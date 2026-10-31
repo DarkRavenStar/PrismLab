@@ -15,33 +15,37 @@ Median of 200 frames after 3 warm-up frames, milliseconds.
 
 ## CPU, DOD against entity store
 
-| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws |
-|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | DOD | 0.36 | 0.003 | 0.004 | 0.000 | 0.008 | 267 | 5 |
-| 1000 | entity store 0 workers | 0.53 | 0.006 | 0.003 | 0.000 | 0.009 | 267 | 5 |
-| 1000 | entity store 4 workers | 0.58 | 0.007 | 0.003 | 0.000 | 0.011 | 267 | 5 |
-| 1000 | entity store 8 workers | 0.48 | 0.010 | 0.003 | 0.000 | 0.013 | 267 | 5 |
-| 10000 | DOD | 0.98 | 0.032 | 0.032 | 0.002 | 0.065 | 2386 | 5 |
-| 10000 | entity store 0 workers | 5.96 | 0.055 | 0.017 | 0.002 | 0.074 | 2386 | 5 |
-| 10000 | entity store 4 workers | 4.09 | 0.036 | 0.017 | 0.002 | 0.056 | 2386 | 5 |
-| 10000 | entity store 8 workers | 4.41 | 0.040 | 0.021 | 0.002 | 0.064 | 2386 | 5 |
-| 100000 | DOD | 7.97 | 0.318 | 0.307 | 0.017 | 0.644 | 22549 | 5 |
-| 100000 | entity store 0 workers | 65.74 | 0.984 | 0.184 | 0.017 | 1.184 | 22549 | 5 |
-| 100000 | entity store 4 workers | 46.57 | 0.317 | 0.180 | 0.017 | 0.514 | 22549 | 5 |
-| 100000 | entity store 8 workers | 44.48 | 0.257 | 0.175 | 0.017 | 0.453 | 22549 | 5 |
+| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | bytes/frame |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1000 | DOD | 0.36 | 0.003 | 0.004 | 0.000 | 0.008 | 267 | 5 | 1112 |
+| 1000 | entity store 0 workers | 0.56 | 0.006 | 0.003 | 0.000 | 0.009 | 267 | 5 | 1112 |
+| 1000 | entity store 4 workers | 0.60 | 0.007 | 0.003 | 0.000 | 0.011 | 267 | 5 | 1112 |
+| 1000 | entity store 8 workers | 0.48 | 0.009 | 0.003 | 0.000 | 0.012 | 267 | 5 | 1112 |
+| 10000 | DOD | 1.11 | 0.031 | 0.030 | 0.002 | 0.064 | 2386 | 5 | 9588 |
+| 10000 | entity store 0 workers | 5.77 | 0.054 | 0.017 | 0.002 | 0.074 | 2386 | 5 | 9588 |
+| 10000 | entity store 4 workers | 4.41 | 0.037 | 0.017 | 0.002 | 0.056 | 2386 | 5 | 9588 |
+| 10000 | entity store 8 workers | 4.47 | 0.038 | 0.017 | 0.002 | 0.057 | 2386 | 5 | 9588 |
+| 100000 | DOD | 8.33 | 0.317 | 0.294 | 0.017 | 0.631 | 22549 | 5 | 90240 |
+| 100000 | entity store 0 workers | 66.71 | 0.922 | 0.172 | 0.017 | 1.113 | 22549 | 5 | 90240 |
+| 100000 | entity store 4 workers | 48.19 | 0.312 | 0.168 | 0.017 | 0.496 | 22549 | 5 | 90240 |
+| 100000 | entity store 8 workers | 49.33 | 0.266 | 0.166 | 0.017 | 0.451 | 22549 | 5 | 90240 |
+
+"bytes/frame" is what the CPU path produces for the GPU each frame: the draw stream words plus the visible-instance row list (4 bytes per visible instance); it is the same for both versions because they build the same stream.
+The dirty-row upload of the instance table comes on top (below).
+Measured twice on 2026-11-01 (this table is the second run; the first differed by under 10 % in every row).
 
 Both versions produce the same draw stream (tested: [tests/render_tests.cpp](tests/render_tests.cpp), `EntityAndDodBuildTheSameStream`, and the entity store result is identical at 0, 3, 8 and 27 workers).
 The "keys+sort" column differs because the entity store collect step already computed the keys inside the cull system, so its second column only holds the radix sort; the CPU column is the fair total.
 
 ### What the numbers say
 
-- At one thread the DOD cull is about 3 times faster (0.32 ms against 0.98 ms for 100k): one tight loop over four float arrays against a function call per entity that reads five components and writes one.
-- With the scheduler's parallel chunks the entity store cull catches up and passes DOD (0.26 to 0.32 ms at 4 to 8 workers, 100k), which is the point of the access declarations: the cut into chunks is free for the programmer.
-  The total CPU time drops below DOD (0.45 to 0.51 ms against 0.64 ms), because the per-entity cull result already carries the sort key.
-- Adding 100k entities costs 44 to 66 ms against 8 ms for the table: every entity is created by commands, and the structural flush moves rows.
+- At one thread the DOD cull is about 3 times faster (0.32 ms against 0.92 ms for 100k): one tight loop over four float arrays against a function call per entity that reads five components and writes one.
+- With the scheduler's parallel chunks the entity store cull catches up and passes DOD (0.27 to 0.31 ms at 4 to 8 workers, 100k), which is the point of the access declarations: the cut into chunks is free for the programmer.
+  The total CPU time drops below DOD (0.45 to 0.50 ms against 0.63 ms), because the per-entity cull result already carries the sort key.
+- Adding 100k entities costs 48 to 67 ms against 8 ms for the table: every entity is created by commands, and the structural flush moves rows.
   That cost is paid on load, not per frame, but it is the argument for building the render table (DOD) from the editor's entity store entities with a sync system instead of making the render path walk entities.
-- More workers help little beyond a few at this size: 4 workers give a 0.32 ms cull and 8 workers 0.26 ms at 100k, because the per-row work is a few dozen instructions and the chunk hand-out starts to matter (one run each, not a statistical comparison).
-- Everything is far below a frame: 0.64 ms is 4 % of a 16.7 ms frame at 100k instances in the DOD path.
+- More workers help little beyond a few at this size: 4 workers give a 0.31 ms cull and 8 workers 0.27 ms at 100k, because the per-row work is a few dozen instructions and the chunk hand-out starts to matter (one run each, not a statistical comparison).
+- Everything is far below a frame: 0.63 ms is 4 % of a 16.7 ms frame at 100k instances in the DOD path.
   The CPU-driven path is not the limit here; the GPU wall time below is.
 
 Verdict: render tables stay DOD; entity store is for the editor-side objects and the same loop can be parallel there.

@@ -3,6 +3,7 @@
 // `--smoke` renders 3 frames headless and exits. `--screenshot out.png --after N` renders N frames headless (dummy video
 // driver, software renderer: no window, no input) and writes the last one as a PNG. `--scene` picks a demo scene.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,6 +16,7 @@
 #include <editor/capture.h>
 #include <editor/selftest.h>
 #include <editor/theme.h>
+#include <editor/touch.h>
 #include <editor/workspace.h>
 #include <profile/profile.h>
 #include <ui/theme.h>
@@ -138,6 +140,60 @@ void* LoadFontFile(const char* name, size_t& size)
     return data;
 }
 
+// Two-finger gestures: pinch zooms (wheel notches) and the finger centre pans (middle button held), see editor/touch.h.
+// One finger stays with SDL's touch-to-mouse mapping (left button). While a gesture runs, SDL's synthesized mouse
+// events are dropped so they do not fight the gesture. Returns true when the event was consumed.
+bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io)
+{
+    editor::TouchPhase phase = editor::TouchPhase::MOVE;
+    switch (event.type)
+    {
+        case SDL_EVENT_FINGER_DOWN:
+            phase = editor::TouchPhase::DOWN;
+            break;
+        case SDL_EVENT_FINGER_MOTION:
+            phase = editor::TouchPhase::MOVE;
+            break;
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+            phase = editor::TouchPhase::UP;
+            break;
+        case SDL_EVENT_MOUSE_MOTION:
+            return touch.m_Gesture && event.motion.which == SDL_TOUCH_MOUSEID;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            return touch.m_Gesture && event.button.which == SDL_TOUCH_MOUSEID;
+        default:
+            return false;
+    }
+    const editor::TouchResult result = editor::TouchUpdate(
+        touch,
+        static_cast<u64>(event.tfinger.fingerID),
+        phase,
+        event.tfinger.x * io.DisplaySize.x,
+        event.tfinger.y * io.DisplaySize.y
+    );
+    if (result.m_GestureStarted)
+    {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);  // drop the first finger's left drag
+        io.AddMousePosEvent(result.m_CenterX, result.m_CenterY);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Middle, true);
+    }
+    else if (result.m_GestureActive)
+    {
+        io.AddMousePosEvent(result.m_CenterX, result.m_CenterY);
+        if (result.m_Wheel != 0.0f)
+        {
+            io.AddMouseWheelEvent(0.0f, result.m_Wheel);
+        }
+    }
+    else if (result.m_GestureEnded)
+    {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Middle, false);
+    }
+    return false;  // finger events themselves are harmless to ImGui; SDL's mouse mapping continues for one finger
+}
+
 float Percentile(std::vector<float> values, float p)
 {
     if (values.empty())
@@ -217,12 +273,18 @@ int main(int argc, char** argv)
     u32 visibleNodes = 0;
     u64 previousMicros = profile::NowMicros();
     f32 smoothedFps = 60.0f;
+    editor::TouchState touch;
+    ui::View loggedView = workspace.m_Canvas.m_View;
     while (running)
     {
         PROFILE_ZONE("Frame");
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
+            if (HandleTouch(touch, event, io))
+            {
+                continue;  // consumed by a two-finger gesture
+            }
             ImGui_ImplSDL3_ProcessEvent(&event);
             if (event.type == SDL_EVENT_QUIT)
             {
@@ -259,6 +321,22 @@ int main(int argc, char** argv)
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
         ++frames;
+        {
+            // Log view changes (touch pan and pinch included) so a headless device run can prove them from logcat.
+            const ui::View& view = workspace.m_Canvas.m_View;
+            if (std::fabs(view.m_Zoom - loggedView.m_Zoom) > 0.005f ||
+                std::fabs(view.m_Pan.x - loggedView.m_Pan.x) > 1.0f ||
+                std::fabs(view.m_Pan.y - loggedView.m_Pan.y) > 1.0f)
+            {
+                CORE_LOG_INFO(
+                    "canvas view: zoom %.3f pan %.1f %.1f",
+                    static_cast<double>(view.m_Zoom),
+                    static_cast<double>(view.m_Pan.x),
+                    static_cast<double>(view.m_Pan.y)
+                );
+                loggedView = view;
+            }
+        }
         if (frames > TIMING_WARMUP_FRAMES)
         {
             canvasMillis.push_back(workspace.m_Canvas.m_Stats.m_CpuMillis);

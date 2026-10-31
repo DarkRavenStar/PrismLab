@@ -343,7 +343,11 @@ bool RenderScene(
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(device.m_Command, &color, 1, &depth);
         if (pass != nullptr)
         {
-            SDL_BindGPUGraphicsPipeline(pass, GetNative(device, renderer.m_Pipeline));
+            const bool overridden = !core::HandleIsNull(renderer.m_Override.m_Pipeline);
+            SDL_BindGPUGraphicsPipeline(
+                pass,
+                GetNative(device, overridden ? renderer.m_Override.m_Pipeline : renderer.m_Pipeline)
+            );
             FrameConstants constants = {};
             constants.m_ViewProj = view.m_ViewProj;
             Fill4(constants.m_CameraPosition, view.m_CameraPosition);
@@ -351,11 +355,37 @@ bool RenderScene(
             Fill4(constants.m_LightColor, view.m_LightColor);
             Fill4(constants.m_AmbientColor, view.m_AmbientColor);
             SDL_PushGPUVertexUniformData(device.m_Command, 0, &constants, sizeof constants);
-            SDL_PushGPUFragmentUniformData(device.m_Command, 0, &constants, sizeof constants);
+            if (overridden)
+            {
+                // Compiled material: slot 0 = its parameter block (the contract of source/material), slot 1 = frame constants.
+                SDL_PushGPUFragmentUniformData(
+                    device.m_Command,
+                    0,
+                    renderer.m_Override.m_Params,
+                    renderer.m_Override.m_ParamBytes
+                );
+                SDL_PushGPUFragmentUniformData(device.m_Command, 1, &constants, sizeof constants);
+                SDL_GPUTextureSamplerBinding samplers[MATERIAL_TEXTURE_SLOTS] = {};
+                for (u32 slot = 0; slot < MATERIAL_TEXTURE_SLOTS; ++slot)
+                {
+                    const TextureRes* texture =
+                        core::HandleGet(device.m_Textures, renderer.m_Override.m_Textures[slot]);
+                    samplers[slot] = { .texture = texture ? texture->m_Native : nullptr,
+                                       .sampler = texture ? texture->m_Sampler : nullptr };
+                }
+                SDL_BindGPUFragmentSamplers(pass, 0, samplers, MATERIAL_TEXTURE_SLOTS);
+            }
+            else
+            {
+                SDL_PushGPUFragmentUniformData(device.m_Command, 0, &constants, sizeof constants);
+            }
             SDL_GPUBuffer* instanceBuffer = GetNative(device, renderer.m_Instances);
             SDL_GPUBuffer* materialBuffer = GetNative(device, renderer.m_Materials);
             SDL_BindGPUVertexStorageBuffers(pass, 0, &instanceBuffer, 1);
-            SDL_BindGPUFragmentStorageBuffers(pass, 0, &materialBuffer, 1);
+            if (!overridden)
+            {
+                SDL_BindGPUFragmentStorageBuffers(pass, 0, &materialBuffer, 1);
+            }
             const SDL_GPUBufferBinding vertexBindings[2] = {
                 { .buffer = GetNative(device, renderer.m_Vertices), .offset = 0 },
                 { .buffer = GetNative(device, renderer.m_InstanceRows), .offset = 0 }

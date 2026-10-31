@@ -22,6 +22,7 @@ import argparse
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -36,11 +37,13 @@ MAIN_SOURCE = ROOT / "source" / "editor" / "main.cpp"
 HOST_PARENT = ROOT / "build" / "android-host"
 LOG_DIR = ROOT / "build" / "android-logs"
 MIN_SDK = 29
+DISPLAY_SIZE = "1280x720"  # emulator display during `run` (logical size, set with wm size)
 TARGET_SDK = 36
 COMPILE_SDK = 36
 ABIS = ("x86_64", "arm64-v8a")
 FRAMES_LOG = "rendered 3 frames"  # printed by source/editor/main.cpp through core::Log (logcat tag "engine")
 WINDOWS = os.name == "nt"
+PNG_SIGNATURE = bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10])
 
 
 def first_existing(candidates):
@@ -165,7 +168,7 @@ def generate_host(abi, found):
     host = host_dir(abi)
     if host.exists():
         # delete only the generated folder, after checking it sits where this script puts it
-        if host.resolve().parent.parent.parent != HOST_PARENT.resolve():
+        if host.resolve().parent.parent != HOST_PARENT.resolve():
             raise SystemExit(f"android.py: refusing to delete {host}")
         shutil.rmtree(host)
     host.parent.mkdir(parents=True, exist_ok=True)
@@ -187,6 +190,11 @@ def generate_host(abi, found):
     gradle.write_text(text, encoding="utf-8", newline="")
     # the project-local SDK path keeps the global configuration untouched
     (host / "local.properties").write_text("sdk.dir=" + found["sdk"].as_posix(), encoding="utf-8", newline="")
+    # Activity with the command line (--es args "--scene showcase") and the touch self test (--ez touchtest true).
+    activity = host / "app" / "src" / "main" / "java" / PACKAGE.replace(".", "/") / "EditorActivity.java"
+    shutil.copyfile(ROOT / "platform" / "android" / "EditorActivity.java", activity)
+    # Bundled fonts: SDL_LoadFile("fonts/...") reads them from the APK assets on Android.
+    shutil.copytree(ROOT / "thirdparty" / "fonts", host / "app" / "src" / "main" / "assets" / "fonts", dirs_exist_ok=True)
     print(f"generated {abi} host: {host}")
     return host
 
@@ -199,9 +207,7 @@ def run_logged(command, cwd, env, log_name):
 
 
 def build_apk(abi, found):
-    host = host_dir(abi)
-    if not (host / "app" / "build.gradle").exists():
-        host = generate_host(abi, found)
+    host = generate_host(abi, found)  # always: it takes seconds and keeps the host equal to the template and fonts
     gradlew = host / ("gradlew.bat" if WINDOWS else "gradlew")
     code, out = run_logged([str(gradlew), "-PBUILD_WITH_CMAKE", "assembleDebug", "--offline", "--no-daemon", "--console=plain"],
                            host, environment(found), f"gradle-{abi}.log")
@@ -229,7 +235,53 @@ def emulator_serial(found):
     return None
 
 
-def run_on_emulator(abi, avd, found, boot_timeout=240, start_timeout=90):
+def screencap(found, serial, path):
+    """Screenshot of the emulator display (what is really on screen) through adb exec-out screencap."""
+    command = [str(found["adb"]), "-s", serial, "exec-out", "screencap", "-p"]
+    data = subprocess.run(command, env=environment(found), capture_output=True, timeout=60).stdout
+    if data[:8] != PNG_SIGNATURE:
+        return f"screencap FAILED ({len(data)} bytes)"
+    path.write_bytes(data)
+    width, height = struct.unpack(">II", data[16:24])
+    return f"screenshot {path.relative_to(ROOT).as_posix()} ({width}x{height}, {len(data) // 1024} KiB)"
+
+
+def view_lines(text):
+    return [tuple(float(v) for v in m.groups()) for m in re.finditer(r"canvas view: zoom ([\d.]+) pan ([-\d.]+) ([-\d.]+)", text)]
+
+
+def touch_test(found, serial, shot_path, wait_seconds=60):
+    """Reads the log of the in-app touch self test (platform/android/EditorActivity.java, intent extra touchtest):
+    a two-finger pinch out, then a two-finger drag, injected into the window; the app logs every canvas view change."""
+    deadline = time.time() + wait_seconds
+    log = ""
+    while time.time() < deadline:
+        time.sleep(3)
+        _, log = adb(found, serial, "logcat", "-d", "-v", "brief")
+        if "touch test done" in log:
+            break
+    evidence = []
+    if "touch test done" not in log:
+        return False, ["touch FAILED: the touch self test did not finish"]
+    start = log.index("touch test start")
+    pinch_end = log.index("pinch end", start)
+    drag_end = log.index("drag end", pinch_end)
+    before = view_lines(log[:start])
+    during_pinch = view_lines(log[start:pinch_end])
+    during_drag = view_lines(log[pinch_end:drag_end])
+    zoom_before = before[-1][0] if before else 1.0
+    zoom_after = during_pinch[-1][0] if during_pinch else zoom_before
+    pan_pinch = (during_pinch[-1][1:] if during_pinch else (before[-1][1:] if before else (0.0, 0.0)))
+    pan_drag = during_drag[-1][1:] if during_drag else pan_pinch
+    zoomed = zoom_after > zoom_before * 1.2
+    panned = abs(pan_drag[0] - pan_pinch[0]) > 5.0 or abs(pan_drag[1] - pan_pinch[1]) > 5.0
+    evidence.append(screencap(found, serial, shot_path))
+    evidence.append(f"touch (injected two-finger events): pinch out zoom {zoom_before:.3f} -> {zoom_after:.3f} ({'OK' if zoomed else 'FAILED'})")
+    evidence.append(f"two-finger drag: pan {pan_pinch[0]:.1f},{pan_pinch[1]:.1f} -> {pan_drag[0]:.1f},{pan_drag[1]:.1f} ({'OK' if panned else 'FAILED'})")
+    return zoomed and panned, evidence
+
+
+def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240, start_timeout=90):
     if abi != "x86_64":
         raise SystemExit("android.py: the emulator image on this PC is x86_64; arm64-v8a is build-only")
     need = missing(found, ("adb", "emulator", "avd_home"))
@@ -267,7 +319,13 @@ def run_on_emulator(abi, avd, found, boot_timeout=240, start_timeout=90):
         if code != 0 or "Success" not in out:
             raise SystemExit("android.py: install failed: " + out.strip())
         evidence.append("apk installed")
-        code, out = adb(found, serial, "shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}")
+        adb(found, serial, "shell", "wm", "size", DISPLAY_SIZE)  # the AVD default is a 320x640 phone; the editor wants room
+        launch = ["shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}"]
+        if app_args:
+            launch += ["--es", "args", f"'{app_args}'"]  # the device shell splits at spaces, so quote for it
+        if touch:
+            launch += ["--ez", "touchtest", "true"]
+        code, out = adb(found, serial, *launch)
         if code != 0 or "Error" in out:
             raise SystemExit("android.py: launch failed: " + out.strip())
 
@@ -278,6 +336,15 @@ def run_on_emulator(abi, avd, found, boot_timeout=240, start_timeout=90):
             _, log = adb(found, serial, "logcat", "-d", "-v", "brief")
             if FRAMES_LOG in log:
                 break
+        time.sleep(3)  # a few more frames before the screenshot
+        scene = (re.search(r"--scene\s+(\w+)", app_args) or [None, "default"])[1]
+        evidence.append(screencap(found, serial, LOG_DIR / f"screen-{abi}-{scene}.png"))
+        touch_ok = True
+        if touch:
+            touch_ok, touch_evidence = touch_test(found, serial, LOG_DIR / f"screen-{abi}-{scene}-touch.png")
+            evidence += touch_evidence
+            time.sleep(1)
+            _, log = adb(found, serial, "logcat", "-d", "-v", "brief")
         (LOG_DIR / f"logcat-{abi}.txt").write_text(log, encoding="utf-8")
         _, pid = adb(found, serial, "shell", "pidof", PACKAGE)
         sdl_lines = [l for l in log.splitlines() if "SDL" in l]
@@ -285,7 +352,7 @@ def run_on_emulator(abi, avd, found, boot_timeout=240, start_timeout=90):
         evidence.append(f"process pid {pid.strip() or 'NONE'}")
         evidence.append(f"{len(sdl_lines)} SDL log lines")
         evidence += engine_lines[:2]
-        ok = bool(pid.strip()) and FRAMES_LOG in log and bool(sdl_lines)
+        ok = bool(pid.strip()) and FRAMES_LOG in log and bool(sdl_lines) and touch_ok
         if not ok:
             evidence.append("FAILED: need a live process, SDL log lines and the line '" + FRAMES_LOG + "'")
     finally:
@@ -306,6 +373,8 @@ def main():
     parser.add_argument("command", choices=["doctor", "host", "build", "run"])
     parser.add_argument("--abi", default="x86_64", choices=ABIS)
     parser.add_argument("--avd", default=None)
+    parser.add_argument("--args", default="", help="command line for the editor, e.g. \"--scene showcase\" (run only)")
+    parser.add_argument("--touch", action="store_true", help="run: pinch and two-finger drag on the canvas, checked from the app log")
     options = parser.parse_args()
     if options.command == "doctor":
         return doctor()
@@ -316,7 +385,7 @@ def main():
     if options.command == "build":
         build_apk(options.abi, found)
         return 0
-    return run_on_emulator(options.abi, options.avd, found)
+    return run_on_emulator(options.abi, options.avd, found, options.args, options.touch)
 
 
 if __name__ == "__main__":

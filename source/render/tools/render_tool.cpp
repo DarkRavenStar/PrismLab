@@ -392,6 +392,7 @@ struct BenchResult
     f32 m_CpuMs = 0.0f;
     u32 m_Visible = 0;
     u32 m_Draws = 0;
+    u32 m_StreamBytes = 0;  // draw stream words + instance row list, what the CPU hands to the GPU path each frame
 };
 
 // The stress camera, orbited around the lattice centre so the visible set changes from frame to frame.
@@ -437,6 +438,7 @@ BenchResult BenchDod(StressScene& scene, const StressDesc& desc, u32 frames, f32
             total.push_back(stats.m_CpuMs);
             r.m_Visible = stats.m_InstancesVisible;
             r.m_Draws = stats.m_DrawCalls;
+            r.m_StreamBytes = (stats.m_StreamWords + stats.m_InstancesVisible) * 4;
         }
     }
     r.m_CullMs = Median(cull);
@@ -487,6 +489,7 @@ BenchResult BenchEntity(
             total.push_back(stats.m_CpuMs);
             r.m_Visible = stats.m_InstancesVisible;
             r.m_Draws = stats.m_DrawCalls;
+            r.m_StreamBytes = (stats.m_StreamWords + stats.m_InstancesVisible) * 4;
         }
     }
     r.m_CullMs = Median(cull);
@@ -517,12 +520,12 @@ int RunStressBench(const Options& o)
         results.push_back(BenchEntity(scene, desc, o.m_Frames, aspect, 4, "entity store 4 workers"));
         results.push_back(BenchEntity(scene, desc, o.m_Frames, aspect, 8, "entity store 8 workers"));
     }
-    std::printf("| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws |\n");
-    std::printf("|---:|---|---:|---:|---:|---:|---:|---:|---:|\n");
+    std::printf("| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | bytes/frame |\n");
+    std::printf("|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|\n");
     for (const BenchResult& r : results)
     {
         std::printf(
-            "| %u | %s | %.2f | %.3f | %.3f | %.3f | %.3f | %u | %u |\n",
+            "| %u | %s | %.2f | %.3f | %.3f | %.3f | %.3f | %u | %u | %u |\n",
             o.m_Instances,
             r.m_Label,
             r.m_BuildMs,
@@ -531,7 +534,8 @@ int RunStressBench(const Options& o)
             r.m_StreamMs,
             r.m_CpuMs,
             r.m_Visible,
-            r.m_Draws
+            r.m_Draws,
+            r.m_StreamBytes
         );
     }
     DestroyStressScene(scene);

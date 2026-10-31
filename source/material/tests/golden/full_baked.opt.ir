@@ -1,0 +1,16 @@
+%0 = attr f2 #0  ; node 0 out 0
+%1 = const f1 (4, 0, 0, 0)  ; node 1 in 1
+%2 = call f3 %0 %1 #0  ; node 1 out 0
+%3 = const f1 (1.5, 0, 0, 0)  ; node 2 in 0
+%4 = attr f3 #1  ; node 2 in 1
+%5 = attr f3 #3  ; node 2 in 2
+%6 = call f1 %3 %4 %5 #1  ; node 2 out 0
+%7 = const f3 (1, 0, 0, 0)  ; node 3 in 0
+%8 = mix f3 %6 %2 %7  ; node 4 out 0
+%9 = const f1 (1, 0, 0, 0)  ; node 5 in 0
+%10 = const f1 (0, 0, 0, 0)  ; node 5 in 1
+%11 = const f1 (0.6, 0, 0, 0)  ; node 11 out 0
+%12 = dot f1 %4 %5  ; node 14 out 0
+%13 = combine3 f3 %11 %12 %10  ; node 15 out 0
+%14 = surface surface %8 %10 %9 %3 %13 %4 %9  ; node 16 out 0
+%15 = output none %14  ; node 17 in 0

@@ -28,6 +28,18 @@ bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs);
 // <folder of the executable>/shaders
 void DefaultShaderDirectory(char* out, u32 size);
 
+// Replaces the fixed forward pixel shader with a compiled material (material_pass.h): the pipeline, and the bytes of the
+// material parameter block that go to fragment uniform slot 0 (the frame constants then move to slot 1).
+constexpr u32 MATERIAL_TEXTURE_SLOTS = 4;  // texture + sampler pairs per material, fragment set 2
+
+struct PassOverride
+{
+    PipelineHandle m_Pipeline;
+    TextureHandle m_Textures[MATERIAL_TEXTURE_SLOTS];  // every slot must hold a texture (the program fills empty ones)
+    const void* m_Params = nullptr;
+    u32 m_ParamBytes = 0;
+};
+
 struct Renderer
 {
     Device* m_Device = nullptr;
@@ -51,6 +63,7 @@ struct Renderer
     u32 m_InstanceRowsCapacity = 0;
     u32 m_GeometryVersion = 0xffffffffu;
     u32 m_MaterialVersion = 0xffffffffu;
+    PassOverride m_Override;  // set by the material preview; a null pipeline means the fixed shader
     FrameScratch m_Scratch;
     DrawStream m_Stream;
     std::vector<RowRange> m_Ranges;

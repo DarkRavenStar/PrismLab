@@ -3,6 +3,7 @@
 #include "device.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 #include <SDL3/SDL.h>
@@ -20,6 +21,8 @@ SDL_GPUTextureFormat ToSdl(TextureFormat format)
     {
         case TextureFormat::RGBA8:
             return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        case TextureFormat::RGBA32F:
+            return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
         case TextureFormat::D32F:
             return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
         case TextureFormat::NONE:
@@ -112,6 +115,12 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
         SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
     );
+    device.m_Caps.m_ColorRgba32F = SDL_GPUTextureSupportsFormat(
+        device.m_Native,
+        SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,
+        SDL_GPU_TEXTURETYPE_2D,
+        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
+    );
     device.m_Caps.m_ColorRgba16F = SDL_GPUTextureSupportsFormat(
         device.m_Native,
         SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
@@ -174,6 +183,7 @@ void DestroyDevice(Device& device)
         {
             if (device.m_Textures.inUse[i])
             {
+                SDL_ReleaseGPUSampler(device.m_Native, device.m_Textures.items[i].m_Sampler);
                 SDL_ReleaseGPUTexture(device.m_Native, device.m_Textures.items[i].m_Native);
             }
         }
@@ -240,11 +250,13 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
     const bool isDepth = desc.m_Format == TextureFormat::D32F;
     const SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetStringProperty(props, SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING, desc.m_DebugName);
+    // 32-bit float targets are not filterable everywhere: colour target only.
+    const SDL_GPUTextureUsageFlags colorUsage =
+        desc.m_Format == TextureFormat::RGBA32F ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
+                                                : (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
     const SDL_GPUTextureCreateInfo info = { .type = SDL_GPU_TEXTURETYPE_2D,
                                             .format = ToSdl(desc.m_Format),
-                                            .usage = isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
-                                                             : (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET |
-                                                                SDL_GPU_TEXTUREUSAGE_SAMPLER),
+                                            .usage = isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET : colorUsage,
                                             .width = desc.m_Width,
                                             .height = desc.m_Height,
                                             .layer_count_or_depth = 1,
@@ -264,12 +276,29 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         );
         return {};
     }
+    SDL_GPUSampler* sampler = nullptr;
+    if (desc.m_Format == TextureFormat::RGBA8)
+    {
+        SDL_GPUSamplerCreateInfo samplerInfo = {};
+        samplerInfo.min_filter = SDL_GPU_FILTER_LINEAR;
+        samplerInfo.mag_filter = SDL_GPU_FILTER_LINEAR;
+        samplerInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+        samplerInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        samplerInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        sampler = SDL_CreateGPUSampler(device.m_Native, &samplerInfo);
+    }
     const TextureHandle handle = core::HandleAlloc(
         device.m_Textures,
-        TextureRes{ .m_Native = native, .m_Width = desc.m_Width, .m_Height = desc.m_Height, .m_Format = desc.m_Format }
+        TextureRes{ .m_Native = native,
+                    .m_Sampler = sampler,
+                    .m_Width = desc.m_Width,
+                    .m_Height = desc.m_Height,
+                    .m_Format = desc.m_Format }
     );
     if (core::HandleIsNull(handle))
     {
+        SDL_ReleaseGPUSampler(device.m_Native, sampler);
         SDL_ReleaseGPUTexture(device.m_Native, native);
     }
     return handle;
@@ -279,6 +308,7 @@ void DestroyTexture(Device& device, TextureHandle handle)
 {
     if (const TextureRes* res = core::HandleGet(device.m_Textures, handle))
     {
+        SDL_ReleaseGPUSampler(device.m_Native, res->m_Sampler);
         SDL_ReleaseGPUTexture(device.m_Native, res->m_Native);
         core::HandleFree(device.m_Textures, handle);
     }
@@ -305,7 +335,7 @@ ShaderHandle CreateShader(Device& device, const ShaderDesc& desc)
                                            .format = useSpirv ? SDL_GPU_SHADERFORMAT_SPIRV : SDL_GPU_SHADERFORMAT_DXIL,
                                            .stage = desc.m_Stage == ShaderStage::VERTEX ? SDL_GPU_SHADERSTAGE_VERTEX
                                                                                         : SDL_GPU_SHADERSTAGE_FRAGMENT,
-                                           .num_samplers = 0,
+                                           .num_samplers = desc.m_Samplers,
                                            .num_storage_textures = 0,
                                            .num_storage_buffers = desc.m_StorageBuffers,
                                            .num_uniform_buffers = desc.m_UniformBuffers,
@@ -453,6 +483,20 @@ void FlushUploads(Device& device)
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_Command);
     for (const UploadCopy& copy : device.m_PendingCopies)
     {
+        if (!core::HandleIsNull(copy.m_DestinationTexture))
+        {
+            const SDL_GPUTextureTransferInfo textureSource = { .transfer_buffer = device.m_Ring,
+                                                               .offset = copy.m_SourceOffset,
+                                                               .pixels_per_row = copy.m_TextureWidth,
+                                                               .rows_per_layer = copy.m_TextureHeight };
+            SDL_GPUTextureRegion textureDestination = {};
+            textureDestination.texture = GetNative(device, copy.m_DestinationTexture);
+            textureDestination.w = copy.m_TextureWidth;
+            textureDestination.h = copy.m_TextureHeight;
+            textureDestination.d = 1;
+            SDL_UploadToGPUTexture(pass, &textureSource, &textureDestination, false);
+            continue;
+        }
         const SDL_GPUTransferBufferLocation source = { .transfer_buffer = device.m_Ring,
                                                        .offset = copy.m_SourceOffset };
         const SDL_GPUBufferRegion destination = { .buffer = GetNative(device, copy.m_Destination),
@@ -478,12 +522,41 @@ void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, 
         FlushUploads(device);  // the ring starts over (MapRing in FlushUploads resets the offset)
         start = 0;
     }
-    device.m_PendingCopies.push_back(
-        { .m_SourceOffset = start, .m_Destination = destination, .m_DestinationOffset = offset, .m_Size = size }
-    );
+    UploadCopy copy;
+    copy.m_SourceOffset = start;
+    copy.m_Destination = destination;
+    copy.m_DestinationOffset = offset;
+    copy.m_Size = size;
+    device.m_PendingCopies.push_back(copy);
     device.m_RingOffset = start + size;
     device.m_BytesUploadedThisFrame += size;
     return device.m_RingMapped + start;
+}
+
+bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height)
+{
+    const u32 size = width * height * 4;
+    if (size > UPLOAD_RING_BYTES || core::HandleIsNull(destination))
+    {
+        return false;
+    }
+    u32 start = (device.m_RingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
+    if (start + size > UPLOAD_RING_BYTES)
+    {
+        FlushUploads(device);
+        start = 0;
+    }
+    std::memcpy(device.m_RingMapped + start, rgba, size);
+    UploadCopy copy;
+    copy.m_SourceOffset = start;
+    copy.m_Size = size;
+    copy.m_DestinationTexture = destination;
+    copy.m_TextureWidth = width;
+    copy.m_TextureHeight = height;
+    device.m_PendingCopies.push_back(copy);
+    device.m_RingOffset = start + size;
+    device.m_BytesUploadedThisFrame += size;
+    return true;
 }
 
 bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const void* data, u32 size)
@@ -513,7 +586,7 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
     u32 downloadBytes = 0;
     if (read != nullptr)
     {
-        downloadBytes = read->m_Width * read->m_Height * 4;
+        downloadBytes = read->m_Width * read->m_Height * (read->m_Format == TextureFormat::RGBA32F ? 16u : 4u);
         const SDL_GPUTransferBufferCreateInfo info = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
                                                        .size = downloadBytes,
                                                        .props = 0 };

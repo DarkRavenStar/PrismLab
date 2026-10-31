@@ -123,7 +123,7 @@ def pin(deps):
         current = head(dep)
         if current:
             lines = [l.replace(dep["commit"], current) if l.startswith(dep["name"] + "\t") else l for l in lines]
-    TSV.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    TSV.write_text("\n".join(lines) + "\n", encoding="utf-8", newline=NEWLINE)
 
 
 def bump(deps):
@@ -132,7 +132,7 @@ def bump(deps):
     for dep in deps:
         newest = git("rev-parse", "HEAD", cwd=Path(dep["reference"]))
         lines = [l.replace(dep["commit"], newest) if l.startswith(dep["name"] + TAB) else l for l in lines]
-    TSV.write_text(NEWLINE.join(lines) + NEWLINE, encoding="utf-8")
+    TSV.write_text(NEWLINE.join(lines) + NEWLINE, encoding="utf-8", newline=NEWLINE)
     names = [d["name"] for d in deps]
     init([d for d in load() if d["name"] in names])
 

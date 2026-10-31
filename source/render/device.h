@@ -16,6 +16,7 @@
 struct SDL_GPUDevice;
 struct SDL_GPUBuffer;
 struct SDL_GPUTexture;
+struct SDL_GPUSampler;
 struct SDL_GPUShader;
 struct SDL_GPUGraphicsPipeline;
 struct SDL_GPUTransferBuffer;
@@ -52,12 +53,14 @@ enum class TextureFormat : u8
 {
     NONE,
     RGBA8,  // R8G8B8A8_UNORM: the colour target of previews and screenshots
+    RGBA32F,  // R32G32B32A32_FLOAT: exact readback (material golden: surface fields, no 8-bit rounding)
     D32F,  // D32_FLOAT
 };
 
 struct TextureRes
 {
     SDL_GPUTexture* m_Native = nullptr;
+    SDL_GPUSampler* m_Sampler = nullptr;  // linear, repeat; made for RGBA8 textures (the material texture slots)
     u32 m_Width = 0;
     u32 m_Height = 0;
     TextureFormat m_Format = TextureFormat::NONE;
@@ -112,6 +115,7 @@ struct ShaderDesc
     u32 m_DxilSize = 0;
     u32 m_StorageBuffers = 0;
     u32 m_UniformBuffers = 0;
+    u32 m_Samplers = 0;  // texture + sampler pairs
 };
 
 enum class VertexFormat : u8
@@ -160,6 +164,7 @@ struct Capabilities
     bool m_ShaderDxil = false;
     bool m_ColorRgba8 = false;  // R8G8B8A8_UNORM as a colour target and a sampled texture
     bool m_DepthD32F = false;  // D32_FLOAT as a depth target
+    bool m_ColorRgba32F = false;  // R32G32B32A32_FLOAT as a colour target
     bool m_ColorRgba16F = false;  // R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
     bool m_IndirectDraw = true;  // SDL GPU has indirect draws; there is no count buffer (needed by the R3 tier)
 };
@@ -171,6 +176,9 @@ struct UploadCopy
     BufferHandle m_Destination;
     u32 m_DestinationOffset = 0;
     u32 m_Size = 0;
+    TextureHandle m_DestinationTexture;  // when set, the copy goes to this texture (m_Size = width x height x 4 bytes)
+    u32 m_TextureWidth = 0;
+    u32 m_TextureHeight = 0;
 };
 
 struct Device
@@ -224,9 +232,11 @@ bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const 
 // Gives the caller `size` bytes of the ring to fill in place (pack straight into it, no staging vector), recorded as a copy
 // to `destination`. Returns nullptr when `size` exceeds the whole ring.
 void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size);
+// Copies tightly packed RGBA8 pixels into a texture through the ring (the texture is a sampled RGBA8 one).
+bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height);
 // Runs the pending copies as one copy pass.
 void FlushUploads(Device& device);
 // Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed
-// pixels of `readTexture` (RGBA8) after the frame's passes.
+// pixels of `readTexture` (RGBA8: 4 bytes, RGBA32F: 16 bytes per pixel) after the frame's passes.
 bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorReadback);
 }  // namespace render

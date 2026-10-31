@@ -1,0 +1,69 @@
+// source/render/editor_preview.h
+// Everything the editor's Viewport panel needs from the renderer, in one object: a GPU device of its own, the fixed shaders,
+// a shader service, the material preview and its compiled program, and the SDL_Texture the ImGui SDL_Renderer backend draws.
+// The editor publishes its material document (version, HLSL, parameter block) once per frame; the preview recompiles when the
+// version changes, rewrites only the parameter block when only values changed, renders when something changed, and returns
+// the texture. Without a GPU (headless runs, no driver, no DXC) it returns nullptr and the panel keeps its placeholder.
+//
+// EDITOR USE (a few lines in main.cpp, after DrawWorkspace of the previous frame):
+//   static render::EditorPreview preview;                               // Create on first use, Destroy at exit
+//   const editor::MaterialResult* m = workspace.m_Doc->Material();
+//   if (m != nullptr && m->m_Version != 0)
+//   {
+//       SDL_Texture* t = render::UpdateEditorPreview(preview, renderer, { .m_Version = m->m_Version, .m_Hlsl = &m->m_Hlsl,
+//                                                                         .m_Params = &m->m_Params });
+//       slot.m_Texture = reinterpret_cast<u64>(t); slot.m_Width = slot.m_Height = render::EDITOR_PREVIEW_SIZE;
+//   }
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <core/types.h>
+
+#include "material_pass.h"
+#include "preview.h"
+#include "renderer.h"
+
+struct SDL_Renderer;
+struct SDL_Texture;
+
+namespace render
+{
+constexpr u32 EDITOR_PREVIEW_SIZE = 256;
+
+struct EditorPreviewInput
+{
+    u64 m_Version = 0;  // editor::MaterialResult::m_Version
+    const std::string* m_Hlsl = nullptr;  // MaterialResult::m_Hlsl (EmitHlsl text, swatch entry included)
+    const std::vector<f32>* m_Params = nullptr;  // MaterialResult::m_Params, 4 floats per slot
+    MeshShape m_Shape = MeshShape::SPHERE;
+    f32 m_Yaw = 0.0f;  // radians, e.g. driven by the panel's mouse drag
+};
+
+struct EditorPreview
+{
+    bool m_Tried = false;  // creation was attempted (a failure is not retried every frame)
+    bool m_Ready = false;
+    Device m_Device;
+    ShaderBlobs m_Blobs;
+    material::ShaderService* m_Service = nullptr;
+    MaterialPreview m_Preview;
+    MaterialProgram m_Program;
+    MaterialFeed m_Feed;
+    SDL_Texture* m_Texture = nullptr;
+    std::vector<u8> m_Pixels;
+    // What the last rendered picture was made from.
+    std::vector<f32> m_RenderedParams;
+    u64 m_RenderedVersion = 0;
+    f32 m_RenderedYaw = -1.0f;
+    MeshShape m_RenderedShape = MeshShape::SPHERE;
+    u32 m_RenderedPipelineStamp = 0;
+    u32 m_Renders = 0;  // pictures rendered so far (tests, statistics)
+};
+
+// Returns the texture to show (nullptr when there is no GPU, no result yet, or nothing compiled yet). Safe to call every frame.
+SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer, const EditorPreviewInput& input);
+void DestroyEditorPreview(EditorPreview& preview);
+}  // namespace render

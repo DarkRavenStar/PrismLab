@@ -8,6 +8,7 @@
 
 #include <core/types.h>
 
+#include "material_pass.h"
 #include "renderer.h"
 #include "scene.h"
 
@@ -27,6 +28,7 @@ struct MaterialPreview
     ViewParams m_View;
     CullView m_Cull;
     FrameStats m_Stats;
+    const MaterialProgram* m_Program = nullptr;  // compiled material graph; null = the fixed shader with m_Material
 };
 
 // The preview shows `shape` with `material`; the camera frames the shape (planes are seen at an angle).
@@ -35,6 +37,10 @@ void DestroyMaterialPreview(MaterialPreview& preview);
 void SetPreviewShape(MaterialPreview& preview, MeshShape shape);
 void SetPreviewMaterial(MaterialPreview& preview, const MaterialRec& material);
 void SetPreviewYaw(MaterialPreview& preview, f32 yaw);
+
+// Draws the shape with a compiled material graph (material_pass.h) instead of the fixed shader; nullptr switches back. The
+// program is not owned. While it compiles, the last good pipeline keeps drawing (or the fixed shader if there is none yet).
+void SetPreviewProgram(MaterialPreview& preview, const MaterialProgram* program);
 
 // Renders one frame; `rgba` receives size x size x 4 bytes, top row first.
 bool RenderPreview(MaterialPreview& preview, std::vector<u8>& rgba);
