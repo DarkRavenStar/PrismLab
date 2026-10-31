@@ -114,6 +114,30 @@ Options ParseOptions(int argc, char** argv)
     return options;
 }
 
+// Bundled fonts (thirdparty/fonts, copied next to the executable or into the APK assets), read with SDL_LoadFile.
+struct BundledFonts
+{
+    void* m_Ui = nullptr;
+    size_t m_UiSize = 0;
+    void* m_Bold = nullptr;
+    size_t m_BoldSize = 0;
+    void* m_Mono = nullptr;
+    size_t m_MonoSize = 0;
+};
+
+void* LoadFontFile(const char* name, size_t& size)
+{
+    char path[512];
+    const char* base = SDL_GetBasePath();
+    std::snprintf(path, sizeof(path), "%sfonts/%s", base ? base : "", name);
+    void* data = SDL_LoadFile(path, &size);
+    if (!data)
+    {
+        CORE_LOG_WARN("bundled font %s not found (%s), using the fallback", path, SDL_GetError());
+    }
+    return data;
+}
+
 float Percentile(std::vector<float> values, float p)
 {
     if (values.empty())
@@ -168,7 +192,18 @@ int main(int argc, char** argv)
     editor::ApplyTheme(ImGui::GetStyle());
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
-    ui::LoadFonts();
+    BundledFonts fonts;
+    fonts.m_Ui = LoadFontFile("NotoSans-Regular.ttf", fonts.m_UiSize);
+    fonts.m_Bold = LoadFontFile("NotoSans-Bold.ttf", fonts.m_BoldSize);
+    fonts.m_Mono = LoadFontFile("CascadiaCode.ttf", fonts.m_MonoSize);
+    ui::FontSources sources;
+    sources.m_UiData = fonts.m_Ui;
+    sources.m_UiSize = static_cast<i32>(fonts.m_UiSize);
+    sources.m_BoldData = fonts.m_Bold;
+    sources.m_BoldSize = static_cast<i32>(fonts.m_BoldSize);
+    sources.m_MonoData = fonts.m_Mono;
+    sources.m_MonoSize = static_cast<i32>(fonts.m_MonoSize);
+    ui::LoadFonts(sources);
 
     static editor::Workspace workspace;  // large (text buffers): not on the stack
     editor::InitWorkspace(workspace, options.workspace);

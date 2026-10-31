@@ -17,6 +17,9 @@ endif()
 target_link_libraries(prismlab_editor PRIVATE prismlab::editor engine::profile imgui ${PRISMLAB_SDL_TARGET})
 engine_target_warnings(prismlab_editor)
 if(NOT ANDROID)
+    # Bundled fonts (thirdparty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
+    add_custom_command(TARGET prismlab_editor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/thirdparty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts")
     engine_embed_manifest(prismlab_editor)
     add_test(NAME prismlab_editor_smoke COMMAND prismlab_editor --smoke)
     # One headless smoke run per demo scene; the screenshot test also proves the PNG path works.

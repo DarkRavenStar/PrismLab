@@ -1,4 +1,4 @@
 name	path	url	reference	commit	licence
-engine	engine	../engine		9130203302840ae3838191c5f1a34cdb6cb146df	own
+engine	engine	../engine		ddda06175ee404c49c08a39f14b41c53087eaf19	own
 sdl	thirdparty/sdl	https://github.com/libsdl-org/SDL.git		8e37db5e797b6167f3a00d697d816a684bd259c7	zlib
 imgui	thirdparty/imgui	https://github.com/ocornut/imgui.git		b916186e66aa3c02b72c6ca17455516512ed8049	MIT
