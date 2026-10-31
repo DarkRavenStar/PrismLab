@@ -1,128 +1,221 @@
 # tools/check.py
-# One command: configure, build, test, smoke run, clang-format, exe manifests, kit tests; prints a PASS/FAIL table.
-"""Usage: python -I tools/check.py [--preset msvc] [--config Debug] [--skip step[,step]] [-v]
+# One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
+"""Usage: python -I tools/check.py [--compilers window|all|a,b,...] [--config Debug] [--skip step,...] [-v]
 
-Steps: configure build test smoke format manifest kit
-Exit code = number of failed steps. On a failure the last lines of that step's output are printed.
+Compilers (CMake presets, see tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64
+linux-gcc linux-clang (the Android presets only configure and build the native library).
+  default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
+  all       every preset; a compiler that is not installed prints SKIP with the reason
+Steps per compiler: configure build test smoke manifest. Once per run: format, engine (the engine repo built on its own
+with MSVC, only when msvc is selected). Logs of every step: build/check-logs/<compiler>-<step>.log.
+Exit code = number of failed steps. A failed step prints the last lines of its output.
 """
 import argparse
+import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KIT = ROOT.parent / "kit"
-VSDEV = ROOT / "tools" / "vsdev.cmd"
+ENGINE = ROOT / "engine"
+LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-FORMAT_DIRS = ("src", "apps", "tests")
+FORMAT_DIRS = ("source", "tests")
+STEPS = ("configure", "build", "test", "smoke", "manifest")
+WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
+NO_APPS = ("zig",)  # presets that build the core libraries and tests only (no SDL/ImGui editor)
+NO_MANIFEST = ("zig",)
+ANDROID_PRESETS = ("android-arm64", "android-x86_64")  # cross builds: nothing to run on this PC (see tools/android.py run)  # zig has no resource compiler, so its exes carry no manifest
 
 
-def run(args, cwd):
-    """Run a command (through vsdev.cmd on Windows so cl.exe is available); returns (code, output)."""
-    if os.name == "nt":
-        args = ["cmd", "/c", str(VSDEV), *args]
-    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return result.returncode, result.stdout + result.stderr
+def load_toolchains():
+    spec = importlib.util.spec_from_file_location("toolchains", ROOT / "tools" / "toolchains.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def tool_step(args, cwd=ROOT):
-    return lambda: run(args, cwd)
+TC = load_toolchains()
 
 
-def smoke_step(preset, config):
-    def step():
-        exe = ROOT / "build" / preset / "bin" / config / ("prismlab_editor.exe" if os.name == "nt" else "prismlab_editor")
-        code, out = run([str(exe), "--smoke"], ROOT)
-        return (code if "smoke ok: 3 frames" in out else code or 1), out
-    return step
+def exe_name(preset, name):
+    return name + (".exe" if preset in WINDOWS_PRESETS and os.name == "nt" else "")
 
 
-def format_step():
-    config = ROOT / ".clang-format"
-    if not config.exists():
-        return None, "no .clang-format at the repo root: skipped"
+def exe_dir(preset, config):
+    return ROOT / "build" / preset / "bin" / config
+
+
+def build_preset(preset, config):
+    return "msvc-release" if (preset == "msvc" and config == "Release") else preset
+
+
+def write_log(preset, step, text):
+    LOGS.mkdir(parents=True, exist_ok=True)
+    (LOGS / f"{preset}-{step}.log").write_text(text, encoding="utf-8")
+
+
+def manifest_problems(preset, config):
+    exes = sorted(exe_dir(preset, config).glob("*.exe"))
+    if not exes:
+        return 1, "no executables found"
+    problems = []
+    for exe in exes:
+        data = exe.read_bytes()
+        if b"asInvoker" not in data:
+            problems.append(f"{exe.name}: no asInvoker manifest")
+        if b"requireAdministrator" in data or b"highestAvailable" in data:
+            problems.append(f"{exe.name}: requests elevation")
+        if FORBIDDEN_NAME.search(exe.stem):
+            problems.append(f"{exe.name}: name triggers installer detection")
+    return (1 if problems else 0), "\n".join(problems) or f"{len(exes)} executables ok"
+
+
+def check_compiler(preset, config, skip, verbose):
+    """Returns (cells {step: PASS|FAIL|SKIP|n/a}, seconds, failure output text, note)."""
+    cells = {step: "SKIP" for step in STEPS}
+    info = TC.resolve(preset)
+    if not info["found"]:
+        return cells, 0.0, "", f"SKIP: {info['detail']}"
+    start = time.time()
+    failures = []
+    broken = False  # an earlier step failed: later ones cannot run
+    wsl = bool(info["wsl"])
+    for step in STEPS:
+        if step in skip:
+            continue
+        if broken:
+            continue
+        code, out = None, ""
+        if step == "configure":
+            code, out = TC.invoke(preset, ["cmake", "--preset", preset], ROOT, info)
+        elif step == "build":
+            code, out = TC.invoke(preset, ["cmake", "--build", "--preset", build_preset(preset, config)], ROOT, info)
+        elif step in ("test", "smoke", "manifest") and preset in ANDROID_PRESETS:
+            cells[step] = "n/a"
+            continue
+        elif step == "test":
+            code, out = TC.invoke(preset, ["ctest", "--preset", preset], ROOT, info)
+        elif step == "smoke":
+            if preset in NO_APPS:
+                cells[step] = "n/a"
+                continue
+            exe = exe_dir(preset, config) / exe_name(preset, "prismlab_editor")
+            target = "./" + exe.relative_to(ROOT).as_posix() if wsl or os.name != "nt" else str(exe)
+            code, out = TC.invoke(preset, [target, "--smoke"], ROOT, info)
+            if code == 0 and "smoke ok: 3 frames" not in out:
+                code = 1
+        elif step == "manifest":
+            if wsl or os.name != "nt" or preset in NO_MANIFEST:
+                cells[step] = "n/a"
+                continue
+            code, out = manifest_problems(preset, config)
+        write_log(preset, step, out)
+        cells[step] = "PASS" if code == 0 else "FAIL"
+        if code != 0:
+            failures.append(f"--- {preset} {step} (last 25 lines; full log build/check-logs/{preset}-{step}.log)\n"
+                            + "\n".join(out.strip().splitlines()[-25:]))
+            broken = step in ("configure", "build")
+        elif verbose:
+            print(out)
+    return cells, time.time() - start, "\n".join(failures), ""
+
+
+CODEFORMAT = ROOT.parent / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
+
+
+def format_step(use_codeformat=False):
+    if not (ROOT / ".clang-format").exists():
+        return None, "no .clang-format"
     files = [str(p) for d in FORMAT_DIRS for p in (ROOT / d).rglob("*") if p.suffix in (".h", ".cpp")]
-    code, out = run(["clang-format", "--dry-run", "--Werror", *files], ROOT)
+    if use_codeformat:
+        # clang-format, then codeformat ('(' on its own line). clang-format alone would flag files in that form.
+        if not CODEFORMAT.exists():
+            return None, f"codeformat not built ({CODEFORMAT})"
+        result = subprocess.run([str(CODEFORMAT), "--check", "--clang-format", *files], cwd=ROOT, capture_output=True,
+                                text=True, encoding="utf-8", errors="replace")
+        listed = result.stdout.strip()
+        return result.returncode, ("files that need formatting (run codeformat -i --clang-format <file>):\n" + listed
+                                   if result.returncode == 1 else listed + result.stderr)
+    llvm = TC.find_llvm()
+    exe = (shutil.which("clang-format", path=str(llvm)) if llvm else None) or shutil.which("clang-format")
+    if not exe:
+        return None, "clang-format not found"
+    result = subprocess.run([exe, "--dry-run", "--Werror", *files], cwd=ROOT, capture_output=True, text=True,
+                            encoding="utf-8", errors="replace")
+    code, out = result.returncode, result.stdout + result.stderr
     return code, out
 
 
-def manifest_step(preset, config):
-    def step():
-        if os.name != "nt":
-            return None, "not Windows: skipped"
-        exes = sorted((ROOT / "build" / preset / "bin" / config).glob("*.exe"))
-        if not exes:
-            return 1, "no executables found"
-        problems = []
-        for exe in exes:
-            data = exe.read_bytes()
-            if b"asInvoker" not in data:
-                problems.append(f"{exe.name}: no asInvoker manifest")
-            if b"requireAdministrator" in data or b"highestAvailable" in data:
-                problems.append(f"{exe.name}: requests elevation")
-            if FORBIDDEN_NAME.search(exe.stem):
-                problems.append(f"{exe.name}: name triggers installer detection")
-        return (1 if problems else 0), "\n".join(problems) or f"{len(exes)} executables ok"
-    return step
-
-
-def kit_step(preset):
-    def step():
-        if not (KIT / "CMakeLists.txt").exists():
-            return None, "kit repo not found: skipped"
-        output = ""
-        for cmd in (["cmake", "--preset", preset], ["cmake", "--build", "--preset", preset], ["ctest", "--preset", preset]):
-            code, out = run(cmd, KIT)
-            output += out
-            if code != 0:
-                return code, output
-        return 0, output
-    return step
+def engine_step():
+    """The engine repo on its own (its CMakePresets.json), MSVC."""
+    if not (ENGINE / "CMakeLists.txt").exists():
+        return None, "engine repo not found"
+    info = TC.resolve("msvc")
+    if not info["found"]:
+        return None, info["detail"]
+    output = ""
+    for cmd in (["cmake", "--preset", "msvc"], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc"]):
+        code, out = TC.invoke("msvc", cmd, ENGINE, info)
+        output += out
+        if code != 0:
+            return code, output
+    return 0, output
 
 
 def main():
     parser = argparse.ArgumentParser(description="PrismLab check")
-    parser.add_argument("--preset", default="msvc" if os.name == "nt" else "linux-gcc")
+    parser.add_argument("--compilers", default="window" if os.name == "nt" else "linux-gcc")
     parser.add_argument("--config", default="Debug")
     parser.add_argument("--skip", default="")
+    parser.add_argument("--format-check", action="store_true",
+                        help="check formatting with clang-format then codeformat (tools/codeformat) instead of clang-format alone")
     parser.add_argument("-v", "--verbose", action="store_true")
     options = parser.parse_args()
     skip = set(filter(None, options.skip.split(",")))
-    p, c = options.preset, options.config
+    presets = list(TC.PRESETS) if options.compilers == "all" else [c for c in options.compilers.split(",") if c]
+    for preset in presets:
+        if preset not in TC.PRESETS:
+            sys.exit(f"unknown compiler {preset}; known: {', '.join(TC.PRESETS)}")
 
-    steps = [
-        ("configure", tool_step(["cmake", "--preset", p])),
-        ("build", tool_step(["cmake", "--build", "--preset", p])),
-        ("test", tool_step(["ctest", "--preset", p])),
-        ("smoke", smoke_step(p, c)),
-        ("format", format_step),
-        ("manifest", manifest_step(p, c)),
-        ("kit", kit_step(p)),
-    ]
-    rows, failures, total = [], 0, time.time()
-    for name, step in steps:
-        if name in skip:
-            rows.append((name, "SKIP", 0.0, "--skip"))
-            continue
+    total, failures = time.time(), 0
+    rows, texts = [], []
+    for preset in presets:
+        cells, seconds, text, note = check_compiler(preset, options.config, skip, options.verbose)
+        failures += sum(1 for v in cells.values() if v == "FAIL")
+        rows.append((preset, cells, seconds, note))
+        if text:
+            texts.append(text)
+
+    extras = []
+    if "format" not in skip:
         start = time.time()
-        code, out = step()
-        seconds = time.time() - start
+        code, out = format_step(options.format_check)
         status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
-        last = [l for l in out.strip().splitlines() if l.strip()]
-        rows.append((name, status, seconds, last[-1].strip()[:70] if last else ""))
+        failures += status == "FAIL"
+        extras.append(("format", status, time.time() - start))
         if status == "FAIL":
-            failures += 1
-            print(f"--- {name} output (last 25 lines)")
-            print("\n".join(out.strip().splitlines()[-25:]))
-        elif options.verbose:
-            print(out)
-    print(f"{'step':<10}{'result':<7}{'sec':>6}  detail")
-    for name, status, seconds, detail in rows:
-        print(f"{name:<10}{status:<7}{seconds:>6.1f}  {detail}")
-    print(f"{'total':<10}{'FAIL' if failures else 'PASS':<7}{time.time() - total:>6.1f}  preset={p} config={c}")
+            texts.append("--- format (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
+    if "engine" not in skip and "msvc" in presets:
+        start = time.time()
+        code, out = engine_step()
+        status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
+        failures += status == "FAIL"
+        extras.append(("engine", status, time.time() - start))
+        if status == "FAIL":
+            texts.append("--- engine (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
+
+    print("\n".join(texts))
+    print(f"{'compiler':<12}" + "".join(f"{s:<10}" for s in STEPS) + f"{'sec':>6}  note")
+    for preset, cells, seconds, note in rows:
+        print(f"{preset:<12}" + "".join(f"{cells[s]:<10}" for s in STEPS) + f"{seconds:>6.1f}  {note}")
+    for name, status, seconds in extras:
+        print(f"{name:<12}{status:<10}{'':<40}{seconds:>6.1f}")
+    print(f"{'total':<12}{'FAIL' if failures else 'PASS':<10}{'':<40}{time.time() - total:>6.1f}  failed steps: {failures}")
     return failures
 
 

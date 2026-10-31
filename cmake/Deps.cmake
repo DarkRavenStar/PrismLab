@@ -1,13 +1,15 @@
 # cmake/Deps.cmake
-# Locates third-party sources: KIT_DEP_<NAME>_DIR (junction mode, from CMakeUserPresets.json) or third_party/<name>.
+# Locates dependency sources: PRISMLAB_DEP_<NAME>_DIR (junction mode, from CMakeUserPresets.json), else engine/ or thirdparty/<name>.
 
 # prismlab_dep_dir(<name> <out-var>)  e.g. prismlab_dep_dir(sdl SDL_DIR)
 function(prismlab_dep_dir name outVar)
     string(TOUPPER "${name}" upper)
-    if(DEFINED KIT_DEP_${upper}_DIR AND NOT "${KIT_DEP_${upper}_DIR}" STREQUAL "")
-        set(dir "${KIT_DEP_${upper}_DIR}")
+    if(DEFINED PRISMLAB_DEP_${upper}_DIR AND NOT "${PRISMLAB_DEP_${upper}_DIR}" STREQUAL "")
+        set(dir "${PRISMLAB_DEP_${upper}_DIR}")
+    elseif(name STREQUAL "engine")
+        set(dir "${CMAKE_SOURCE_DIR}/engine")
     else()
-        set(dir "${CMAKE_SOURCE_DIR}/third_party/${name}")
+        set(dir "${CMAKE_SOURCE_DIR}/thirdparty/${name}")
     endif()
     if(NOT EXISTS "${dir}/CMakeLists.txt" AND NOT EXISTS "${dir}/imgui.h")
         message(FATAL_ERROR "Dependency '${name}' not found at ${dir}. Run: python -I tools/deps.py init")
@@ -15,11 +17,19 @@ function(prismlab_dep_dir name outVar)
     set(${outVar} "${dir}" PARENT_SCOPE)
 endfunction()
 
-# SDL3 as a static library, no tests, no install rules.
+# SDL3, no tests, no install rules. Static, except on Android where the SDL Java classes load libSDL3.so.
+# PRISMLAB_SDL_TARGET names the target to link.
 macro(prismlab_add_sdl)
     prismlab_dep_dir(sdl SDL_DIR)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    if(ANDROID)
+        set(SDL_SHARED ON CACHE BOOL "" FORCE)
+        set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+        set(PRISMLAB_SDL_TARGET SDL3::SDL3)
+    else()
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+        set(PRISMLAB_SDL_TARGET SDL3::SDL3-static)
+    endif()
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
     set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
@@ -28,7 +38,7 @@ macro(prismlab_add_sdl)
         set(SDL_X11_XTEST OFF CACHE BOOL "")
     endif()
     set(SDL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
-    add_subdirectory("${SDL_DIR}" third_party/sdl EXCLUDE_FROM_ALL)
+    add_subdirectory("${SDL_DIR}" thirdparty/sdl EXCLUDE_FROM_ALL)
 endmacro()
 
 # Dear ImGui (docking) core + SDL3 platform backend + SDL_Renderer backend as target `imgui`.
@@ -39,6 +49,6 @@ macro(prismlab_add_imgui)
         "${IMGUI_DIR}/imgui_widgets.cpp" "${IMGUI_DIR}/imgui_demo.cpp"
         "${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp" "${IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
     target_include_directories(imgui SYSTEM PUBLIC "${IMGUI_DIR}" "${IMGUI_DIR}/backends")
-    target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
+    target_link_libraries(imgui PUBLIC ${PRISMLAB_SDL_TARGET})
     target_compile_features(imgui PUBLIC cxx_std_17)
 endmacro()

@@ -1,0 +1,17 @@
+# cmake/toolchain/zig.cmake
+# zig as the C and C++ compiler (zig cc / zig c++, clang based, target x86_64-windows-gnu). Found through the environment
+# variable ZIG_ROOT (folder with zig.exe), then PATH. tools/toolchains.py sets this up for check.py.
+set(CMAKE_TRY_COMPILE_TARGET_TYPE "STATIC_LIBRARY")
+
+set(_zig_hints "")
+if(DEFINED ENV{ZIG_ROOT})
+    list(APPEND _zig_hints "$ENV{ZIG_ROOT}")
+endif()
+find_program(PRISMLAB_ZIG NAMES zig HINTS ${_zig_hints})
+if(NOT PRISMLAB_ZIG)
+    message(FATAL_ERROR "zig not found. Put zig on PATH or set ZIG_ROOT to the folder that contains zig.exe.")
+endif()
+set(CMAKE_C_COMPILER "${PRISMLAB_ZIG}")
+set(CMAKE_C_COMPILER_ARG1 "cc")
+set(CMAKE_CXX_COMPILER "${PRISMLAB_ZIG}")
+set(CMAKE_CXX_COMPILER_ARG1 "c++")

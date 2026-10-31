@@ -1,6 +1,6 @@
 # .clang-format -- the automatic part of the PrismLab / kit code style (prismlab/docs/style/README.md).
 # Source of truth: tools/style/.clang-format; copies sit at the roots of kit and prismlab (tools/style/sync.ps1).
-# Tool: clang-format 19.1.5. Order of tools: clang-format first, then kfmt (tools/kfmt) for what clang-format cannot do.
+# Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (tools/codeformat) for what clang-format cannot do.
 # Every option names the S item it serves; tools/style/README.md lists them.
 BasedOnStyle: Microsoft
 Language: Cpp
@@ -49,7 +49,7 @@ AllowShortLambdasOnASingleLine: None
 AllowShortCaseLabelsOnASingleLine: false
 AllowShortEnumsOnASingleLine: false
 
-# long calls: interim layout `name(` / one argument per line / `)` alone (kfmt moves `(` for the preferred form).
+# long calls: interim layout `name(` / one argument per line / `)` alone (codeformat moves `(` for the preferred form).
 AlignAfterOpenBracket: BlockIndent
 BinPackArguments: false
 BinPackParameters: false

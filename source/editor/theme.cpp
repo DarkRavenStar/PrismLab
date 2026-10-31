@@ -1,10 +1,10 @@
-// src/ui/theme.cpp
+// source/editor/theme.cpp
 // Dark theme: rounded panels, one blue accent.
-#include "ui/theme.h"
+#include <editor/theme.h>
 
 #include "imgui.h"
 
-namespace prismlab::ui
+namespace editor
 {
 namespace
 {
@@ -96,4 +96,4 @@ void ApplyTheme(ImGuiStyle& style)
     c[ImGuiCol_NavCursor] = Hex(COLOR_ACCENT);
     c[ImGuiCol_ModalWindowDimBg] = Hex(0x000000, 0.5f);
 }
-}  // namespace prismlab::ui
+}  // namespace editor

@@ -5,3 +5,5 @@ CMakeUserPresets.json
 *.user
 .vs/
 imgui.ini
+__pycache__/
+/-

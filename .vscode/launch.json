@@ -1,41 +1,67 @@
 {
+    // window tree: gdb from MinGW-w64 (needs gdb on PATH, or set miDebuggerPath in your user settings).
+    // msvc tree: the Visual Studio debugger (cppvsdbg).
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "editor",
+            "name": "window: editor (gdb)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/window/bin/Debug/prismlab_editor.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "gdb",
+            "preLaunchTask": "window: build"
+        },
+        {
+            "name": "window: editor --smoke (gdb)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/window/bin/Debug/prismlab_editor.exe",
+            "args": ["--smoke"],
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "gdb",
+            "preLaunchTask": "window: build"
+        },
+        {
+            "name": "window: tests (gdb)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/window/bin/Debug/prismlab_tests.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "gdb",
+            "preLaunchTask": "window: build"
+        },
+        {
+            "name": "msvc: editor (cppvsdbg)",
             "type": "cppvsdbg",
             "request": "launch",
             "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_editor.exe",
             "args": [],
             "cwd": "${workspaceFolder}",
-            "preLaunchTask": "prismlab: build"
+            "preLaunchTask": "msvc: build"
         },
         {
-            "name": "editor (smoke)",
-            "type": "cppvsdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_editor.exe",
-            "args": ["--smoke"],
-            "cwd": "${workspaceFolder}",
-            "preLaunchTask": "prismlab: build"
-        },
-        {
-            "name": "cli --version",
+            "name": "msvc: cli --version (cppvsdbg)",
             "type": "cppvsdbg",
             "request": "launch",
             "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_cli.exe",
             "args": ["--version"],
             "cwd": "${workspaceFolder}",
-            "preLaunchTask": "prismlab: build"
+            "preLaunchTask": "msvc: build"
         },
         {
-            "name": "tests",
+            "name": "msvc: tests (cppvsdbg)",
             "type": "cppvsdbg",
             "request": "launch",
             "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_tests.exe",
             "args": [],
             "cwd": "${workspaceFolder}",
-            "preLaunchTask": "prismlab: build"
+            "preLaunchTask": "msvc: build"
         }
     ]
 }

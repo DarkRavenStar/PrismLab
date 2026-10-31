@@ -4,13 +4,14 @@
 
 deps.tsv columns: name, path, url, reference, commit, licence.
   url        canonical URL written to .gitmodules (what other people clone from)
-  reference  local clone used instead of the network on this machine
+  reference  local clone used instead of the network on this machine (objects are copied in: init dissociates,
+             so moving the reference later does not break the submodule)
   commit     exact pinned commit
 
 init    register missing submodules from the local reference clone, point the local config at it, check out the pin
 status  one line per dependency: present, at the pin, dirty
-link    write an uncommitted CMakeUserPresets.json that sets KIT_DEP_<NAME>_DIR to the reference clones (junction mode)
-bump    move the pin to the reference clone's HEAD and check it out (kit, after you commit there)
+link    write an uncommitted CMakeUserPresets.json that sets PRISMLAB_DEP_<NAME>_DIR to the reference clones (junction mode)
+bump    move the pin to the reference clone's HEAD and check it out (engine, after you commit there)
 pin     record the current submodule HEAD of the named dependencies in deps.tsv
 """
 import json
@@ -54,6 +55,20 @@ def head(dep):
     return git("rev-parse", "HEAD", cwd=folder, check=False) or None
 
 
+def dissociate(dep):
+    """Copy borrowed objects into the submodule and drop the alternates link.
+
+    `--reference` makes git read objects from the reference clone; if that clone moves or is cleaned, the submodule
+    breaks. After dissociating, the submodule stands alone (cost: its own copy of the objects).
+    """
+    folder = ROOT / dep["path"]
+    gitdir = Path(git("rev-parse", "--absolute-git-dir", cwd=folder))
+    alternates = gitdir / "objects" / "info" / "alternates"
+    if alternates.exists():
+        git("repack", "-a", "-d", cwd=folder)
+        alternates.unlink()
+
+
 def init(deps):
     for dep in deps:
         folder = ROOT / dep["path"]
@@ -66,7 +81,9 @@ def init(deps):
         if not (folder / ".git").exists():
             git("submodule", "update", "--init", "--reference", dep["reference"], dep["path"])
         if head(dep) != dep["commit"]:
+            git("fetch", "-q", dep["reference"], cwd=folder)  # newer commits of the reference (the submodule is dissociated)
             git("checkout", "-q", dep["commit"], cwd=folder)
+        dissociate(dep)
         git("add", ".gitmodules", dep["path"])
         print(f'{dep["name"]}: {dep["path"]} at {head(dep)[:12]}')
 
@@ -88,7 +105,7 @@ def status(deps):
 
 
 def link(deps):
-    variables = {f'KIT_DEP_{d["name"].upper()}_DIR': d["reference"] for d in deps}
+    variables = {f'PRISMLAB_DEP_{d["name"].upper()}_DIR': d["reference"] for d in deps}
     presets = {"version": 6, "configurePresets": [], "buildPresets": [], "testPresets": []}
     for base in ("msvc", "clang-cl", "linux-gcc"):
         name = f"{base}-local"

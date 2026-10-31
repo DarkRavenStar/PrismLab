@@ -2,17 +2,17 @@
 // Version string format.
 #include <cstring>
 
-#include "kit/test/test.h"
-#include "prismlab/version.h"
+#include <app/version.h>
+#include <test/test.h>
 
-KIT_TEST(VersionIsDottedTriple)
+TEST_CASE(VersionIsDottedTriple)
 {
-    const char* version = prismlab::Version();
+    const char* version = app::Version();
     int dots = 0;
     for (const char* c = version; *c; ++c)
     {
         dots += *c == '.';
     }
-    KIT_CHECK(dots == 2);
-    KIT_CHECK(std::strlen(version) >= 5);
+    TEST_CHECK(dots == 2);
+    TEST_CHECK(std::strlen(version) >= 5);
 }

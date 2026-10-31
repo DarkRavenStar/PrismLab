@@ -1,18 +1,18 @@
-// apps/editor/main.cpp
+// source/editor/main.cpp
 // PrismLab editor host: SDL3 window, Dear ImGui docking, dark theme. `--smoke` renders 3 frames headless and exits.
 #include <cstdio>
 #include <cstring>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <app/version.h>
+#include <core/log.h>
+#include <editor/theme.h>
+#include <profile/profile.h>
 
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
-#include "kit/base/log.h"
-#include "kit/profile/profile.h"
-#include "prismlab/version.h"
-#include "ui/theme.h"
 
 namespace
 {
@@ -45,10 +45,10 @@ Options ParseOptions(int argc, char** argv)
 
 void DrawFrame(int frameIndex)
 {
-    KIT_PROFILE_ZONE("DrawFrame");
+    PROFILE_ZONE("DrawFrame");
     ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
     ImGui::Begin("Welcome");
-    ImGui::Text("PrismLab %s", prismlab::Version());
+    ImGui::Text("PrismLab %s", app::Version());
     ImGui::Text("frame %d", frameIndex);
     ImGui::TextDisabled("Node graph material workbench (scaffolding)");
     ImGui::End();
@@ -64,18 +64,18 @@ int main(int argc, char** argv)
     }
     if (options.tracePath)
     {
-        kit::ProfileBegin(options.tracePath);
+        profile::Begin(options.tracePath);
     }
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
-        KIT_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
+        CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
         return 1;
     }
     SDL_Window* window = SDL_CreateWindow("PrismLab", WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_RESIZABLE);
     SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, options.smoke ? "software" : nullptr) : nullptr;
     if (!window || !renderer)
     {
-        KIT_LOG_ERROR("window or renderer creation failed: %s", SDL_GetError());
+        CORE_LOG_ERROR("window or renderer creation failed: %s", SDL_GetError());
         SDL_Quit();
         return 1;
     }
@@ -88,7 +88,10 @@ int main(int argc, char** argv)
     {
         io.IniFilename = nullptr;  // headless runs must not write imgui.ini
     }
-    prismlab::ui::ApplyTheme(ImGui::GetStyle());
+#ifdef __ANDROID__
+    io.IniFilename = nullptr;  // the working directory of an Android app is read-only
+#endif
+    editor::ApplyTheme(ImGui::GetStyle());
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
@@ -96,7 +99,7 @@ int main(int argc, char** argv)
     bool running = true;
     while (running)
     {
-        KIT_PROFILE_ZONE("Frame");
+        PROFILE_ZONE("Frame");
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
@@ -116,8 +119,17 @@ int main(int argc, char** argv)
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
         SDL_RenderPresent(renderer);
-        KIT_PROFILE_FRAME_MARK();
+        PROFILE_FRAME();
         ++frames;
+        if (frames == SMOKE_FRAME_COUNT)
+        {
+            CORE_LOG_INFO(
+                "rendered %d frames: video driver %s, renderer %s",
+                frames,
+                SDL_GetCurrentVideoDriver(),
+                SDL_GetRendererName(renderer)
+            );
+        }
         if (options.smoke && frames >= SMOKE_FRAME_COUNT)
         {
             running = false;
@@ -132,7 +144,7 @@ int main(int argc, char** argv)
     SDL_Quit();
     if (options.tracePath)
     {
-        kit::ProfileEnd();
+        profile::End();
     }
     if (options.smoke)
     {

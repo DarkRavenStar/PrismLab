@@ -5,38 +5,106 @@
         {
             "name": "base",
             "hidden": true,
-            "generator": "Ninja Multi-Config",
             "binaryDir": "${sourceDir}/build/${presetName}",
-            "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+            "cacheVariables": {
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "ENGINE_WARNINGS_AS_ERRORS": "ON"
+            }
+        },
+        {
+            "name": "single-config",
+            "hidden": true,
+            "inherits": "base",
+            "generator": "Ninja",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+        },
+        {
+            "name": "multi-config",
+            "hidden": true,
+            "inherits": "base",
+            "generator": "Ninja Multi-Config"
+        },
+        {
+            "name": "window",
+            "displayName": "Windows default: MinGW GCC + Ninja + ccache; compiler found by tools/toolchains.py",
+            "inherits": "single-config",
+            "toolchainFile": "${sourceDir}/cmake/toolchain/gcc_x86_64-pc-windows.cmake"
         },
         {
             "name": "msvc",
-            "inherits": "base",
-            "displayName": "Windows MSVC (cl)",
+            "displayName": "Windows MSVC (cl); run through tools/vsdev.cmd",
+            "inherits": "multi-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "cl", "CMAKE_CXX_COMPILER": "cl" }
         },
         {
             "name": "clang-cl",
-            "inherits": "base",
-            "displayName": "Windows clang-cl",
+            "displayName": "Windows clang-cl; run through tools/vsdev.cmd",
+            "inherits": "multi-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "clang-cl", "CMAKE_CXX_COMPILER": "clang-cl" }
         },
         {
+            "name": "clang",
+            "displayName": "Windows clang++ (GNU driver, MSVC libraries); run through tools/vsdev.cmd",
+            "inherits": "multi-config",
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++" }
+        },
+        {
+            "name": "zig",
+            "displayName": "zig c++ (core libraries and tests only; no SDL/ImGui editor)",
+            "inherits": "single-config",
+            "toolchainFile": "${sourceDir}/cmake/toolchain/zig.cmake",
+            "cacheVariables": { "PRISMLAB_BUILD_APPS": "OFF" }
+        },
+        {
+            "name": "android-arm64",
+            "displayName": "Android arm64-v8a native build (NDK from ANDROID_NDK_HOME; set by tools/android.py); the APK is built by tools/android.py",
+            "inherits": "single-config",
+            "toolchainFile": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
+            "cacheVariables": {
+                "ANDROID_ABI": "arm64-v8a",
+                "ANDROID_PLATFORM": "android-29",
+                "ANDROID_STL": "c++_shared",
+                "PRISMLAB_BUILD_TESTS": "OFF"
+            }
+        },
+        {
+            "name": "android-x86_64",
+            "displayName": "Android x86_64 native build (emulator); the APK is built by tools/android.py",
+            "inherits": "android-arm64",
+            "cacheVariables": { "ANDROID_ABI": "x86_64" }
+        },
+        {
             "name": "linux-gcc",
-            "inherits": "base",
             "displayName": "Linux GCC (WSL)",
-            "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++" }
+            "inherits": "single-config",
+            "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++", "SDL_X11_XTEST": "OFF" }
+        },
+        {
+            "name": "linux-clang",
+            "displayName": "Linux clang (WSL)",
+            "inherits": "single-config",
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF" }
         }
     ],
     "buildPresets": [
+        { "name": "window", "configurePreset": "window" },
         { "name": "msvc", "configurePreset": "msvc", "configuration": "Debug" },
         { "name": "msvc-release", "configurePreset": "msvc", "configuration": "Release" },
         { "name": "clang-cl", "configurePreset": "clang-cl", "configuration": "Debug" },
-        { "name": "linux-gcc", "configurePreset": "linux-gcc", "configuration": "Debug" }
+        { "name": "clang", "configurePreset": "clang", "configuration": "Debug" },
+        { "name": "zig", "configurePreset": "zig" },
+        { "name": "android-arm64", "configurePreset": "android-arm64" },
+        { "name": "android-x86_64", "configurePreset": "android-x86_64" },
+        { "name": "linux-gcc", "configurePreset": "linux-gcc" },
+        { "name": "linux-clang", "configurePreset": "linux-clang" }
     ],
     "testPresets": [
+        { "name": "window", "configurePreset": "window", "output": { "outputOnFailure": true } },
         { "name": "msvc", "configurePreset": "msvc", "configuration": "Debug", "output": { "outputOnFailure": true } },
         { "name": "clang-cl", "configurePreset": "clang-cl", "configuration": "Debug", "output": { "outputOnFailure": true } },
-        { "name": "linux-gcc", "configurePreset": "linux-gcc", "configuration": "Debug", "output": { "outputOnFailure": true } }
+        { "name": "clang", "configurePreset": "clang", "configuration": "Debug", "output": { "outputOnFailure": true } },
+        { "name": "zig", "configurePreset": "zig", "output": { "outputOnFailure": true } },
+        { "name": "linux-gcc", "configurePreset": "linux-gcc", "output": { "outputOnFailure": true } },
+        { "name": "linux-clang", "configurePreset": "linux-clang", "output": { "outputOnFailure": true } }
     ]
 }

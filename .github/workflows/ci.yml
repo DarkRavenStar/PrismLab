@@ -1,0 +1,48 @@
+# .github/workflows/ci.yml
+# CI for the day a remote exists (not run yet): the Windows msvc and window (MinGW GCC) trees and Linux gcc and clang.
+# Every job is `python tools/check.py --compilers <preset>`; warnings are errors in all presets.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [msvc, window]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ninja and ccache
+        run: choco install ninja ccache --no-progress -y
+      - name: Check
+        shell: bash
+        run: python -I tools/check.py --compilers ${{ matrix.compiler }}
+
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [linux-gcc, linux-clang]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang clang-format libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libasound2-dev libpulse-dev libdrm-dev libgbm-dev libudev-dev
+      - name: Check
+        run: python3 -I tools/check.py --compilers ${{ matrix.compiler }}

@@ -1,12 +1,12 @@
-// src/ui/theme.h
+// source/editor/theme.h
 // Dark editor theme: palette as hex values and ApplyTheme, which fills an ImGuiStyle (geometry and colours).
 #pragma once
 
-#include "kit/base/types.h"
+#include <core/types.h>
 
 struct ImGuiStyle;
 
-namespace prismlab::ui
+namespace editor
 {
     // 0xRRGGBB values. Three neutral steps separate layers; one accent (blue) marks interactive focus.
 constexpr u32 COLOR_CANVAS = 0x141417;
@@ -20,4 +20,4 @@ constexpr u32 COLOR_ACCENT_HOVER = 0x5a9dff;
 constexpr u32 COLOR_DATA_TEAL = 0x3fd1a6;
 
 void ApplyTheme(ImGuiStyle& style);
-}  // namespace prismlab::ui
+}  // namespace editor

@@ -1,2 +1,14 @@
+# clangd settings for this repo (read by clangd in VS Code and on the command line).
 CompileFlags:
-  CompilationDatabase: build/msvc
+  CompilationDatabase: build/window
+---
+# Headers are C++ in this project. A header outside the compile database (docs examples, new files) gets its flags
+# inferred from a nearby file, which can be a C file (SDL's precompiled header); force C++20 and drop C-only flags.
+If:
+  PathMatch: [.*\.h, .*\.hpp, .*\.inl]
+CompileFlags:
+  Add: [-xc++, -std=c++20]
+  Remove: [-xc, -xc-header, -std=*, -include]
+---
+Diagnostics:
+  UnusedIncludes: Strict
