@@ -14,3 +14,54 @@ engine_target_warnings(prismlab_render_core)
 if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_render_tests SOURCES tests/render_tests.cpp LIBS prismlab::render_core)
 endif()
+
+if(PRISMLAB_BUILD_APPS)
+    # GPU side: SDL GPU device wrapper, the forward renderer, the material preview.
+    add_library(prismlab_render_gpu STATIC device.cpp renderer.cpp preview.cpp)
+    add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
+    target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core ${PRISMLAB_SDL_TARGET})
+    engine_target_warnings(prismlab_render_gpu)
+
+    # ImGui stats panel (instances, draws, uploads, CPU split; the editor adds it as a dock tab) and the preview -> SDL_Texture bridge.
+    add_library(prismlab_render_ui STATIC ui/stats_panel.cpp ui/sdl_texture.cpp)
+    add_library(prismlab::render_ui ALIAS prismlab_render_ui)
+    target_link_libraries(prismlab_render_ui PUBLIC prismlab::render_core imgui)
+    engine_target_warnings(prismlab_render_ui)
+    if(PRISMLAB_BUILD_TESTS)
+        engine_add_tests(prismlab_render_ui_tests SOURCES tests/stats_panel_tests.cpp LIBS prismlab::render_ui)
+        target_include_directories(prismlab_render_ui_tests PRIVATE .)
+    endif()
+
+    if(NOT ANDROID)
+        # prismlab_render: --caps, --preview, --golden-check, --scene stress (no window, no input).
+        add_executable(prismlab_render tools/render_tool.cpp)
+        target_link_libraries(prismlab_render PRIVATE prismlab::render_gpu)
+        engine_target_warnings(prismlab_render)
+        engine_embed_manifest(prismlab_render)
+
+        # Shaders: HLSL -> DXIL + SPIR-V with DXC (Vulkan SDK) through tools/compile_shaders.py, next to the executable.
+        # No Python or no DXC is not an error: the script skips, the GPU tests then report SKIP.
+        find_program(PRISMLAB_PYTHON NAMES python3 python)
+        if(PRISMLAB_PYTHON)
+            add_custom_target(
+                prismlab_render_shaders ALL
+                COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:prismlab_render>/shaders"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/forward.hlsl"
+                COMMENT "Compiling shaders (DXC)"
+                VERBATIM
+            )
+            add_dependencies(prismlab_render_shaders prismlab_render)
+        endif()
+
+        # The same picture on both backends against one stored image (tolerance in render_tool.cpp). Exit code 77 = SKIP.
+        foreach(backend direct3d12 vulkan)
+            add_test(
+                NAME prismlab_render_golden_${backend}
+                COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/preview_sphere.png" --backend ${backend}
+            )
+            set_tests_properties(prismlab_render_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77)
+        endforeach()
+        add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)
+    endif()
+endif()

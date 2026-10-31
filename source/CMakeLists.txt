@@ -7,6 +7,9 @@ target_link_libraries(prismlab_app PUBLIC engine::core)
 target_compile_definitions(prismlab_app PUBLIC PRISMLAB_VERSION_STRING="${PROJECT_VERSION}")
 engine_target_warnings(prismlab_app)
 
+# Renderer (R0/R1): host-free tables, culling and the entity store comparison for every preset; the SDL GPU part joins with the apps.
+add_subdirectory(render)
+
 if(PRISMLAB_BUILD_APPS)
     add_subdirectory(editor)
     if(NOT ANDROID)

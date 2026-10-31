@@ -52,6 +52,15 @@ void DestroyStressScene(StressScene& scene);
 // Moves `percent` of the instances a little (deterministic from `frame`), marking their rows dirty. Returns rows moved.
 u32 AnimateStressScene(StressScene& scene, u32 frame, f32 percent);
 
-// Camera for a lattice of `count` instances: outside the volume, looking at its centre.
-void StressCamera(u32 count, f32 spacing, f32 aspect, Mat4& viewProj, Vec3& position, f32& farDistance);
+struct StressCameraState
+{
+    Mat4 m_ViewProj;
+    Vec3 m_Position;
+    f32 m_FarDistance = 0.0f;
+};
+
+// Camera for a lattice of `count` instances: just outside the middle of one face of the volume, looking at its centre, orbited around
+// the vertical axis by `orbitRadians`. A narrow field of view keeps the visible share well below the whole scene, so the
+// cull has real work to reject.
+StressCameraState MakeStressCamera(u32 count, f32 spacing, f32 aspect, f32 orbitRadians);
 }  // namespace render

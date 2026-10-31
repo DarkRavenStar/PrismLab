@@ -1,0 +1,86 @@
+// source/render/renderer.h
+// Renderer: the CPU-driven forward renderer (stage R1). Owns the GPU mirror of the tables (geometry registry, instance
+// records, materials), uploads only what changed, culls and sorts on the CPU (cull.h), and executes the draw stream into an
+// offscreen colour texture that can be read back (material preview, screenshots, golden tests).
+#pragma once
+
+#include <vector>
+
+#include <core/types.h>
+
+#include "cull.h"
+#include "device.h"
+#include "scene.h"
+#include "vecmath.h"
+
+namespace render
+{
+struct ShaderBlobs
+{
+    std::vector<u8> m_VertexSpirv;
+    std::vector<u8> m_VertexDxil;
+    std::vector<u8> m_FragmentSpirv;
+    std::vector<u8> m_FragmentDxil;
+};
+
+// Reads forward.VSMain.{spv,dxil} and forward.PSMain.{spv,dxil} (written by tools/compile_shaders.py) from `directory`.
+bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs);
+// <folder of the executable>/shaders
+void DefaultShaderDirectory(char* out, u32 size);
+
+struct Renderer
+{
+    Device* m_Device = nullptr;
+    u32 m_Width = 0;
+    u32 m_Height = 0;
+    TextureHandle m_Color;
+    TextureHandle m_Depth;
+    ShaderHandle m_VertexShader;
+    ShaderHandle m_FragmentShader;
+    PipelineHandle m_Pipeline;
+    // GPU mirror of the CPU tables.
+    BufferHandle m_Vertices;
+    BufferHandle m_Indices;
+    BufferHandle m_Instances;
+    BufferHandle m_Materials;
+    BufferHandle m_InstanceRows;  // per-draw-order list of instance rows (instance-rate vertex attribute)
+    u32 m_VertexBytes = 0;
+    u32 m_IndexBytes = 0;
+    u32 m_InstanceCapacity = 0;  // rows
+    u32 m_MaterialBytes = 0;
+    u32 m_InstanceRowsCapacity = 0;
+    u32 m_GeometryVersion = 0xffffffffu;
+    u32 m_MaterialVersion = 0xffffffffu;
+    FrameScratch m_Scratch;
+    DrawStream m_Stream;
+    std::vector<RowRange> m_Ranges;
+    std::vector<MaterialGpu> m_MaterialStaging;
+};
+
+// What the shader needs besides the tables.
+struct ViewParams
+{
+    Mat4 m_ViewProj;
+    Vec3 m_CameraPosition;
+    Vec3 m_LightDirection = { -0.4f, -0.8f, -0.45f };  // direction the light travels
+    Vec3 m_LightColor = { 3.0f, 2.9f, 2.7f };
+    Vec3 m_AmbientColor = { 0.18f, 0.2f, 0.24f };
+    f32 m_ClearColor[4] = { 0.07f, 0.075f, 0.09f, 1.0f };
+};
+
+bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, const ShaderBlobs& blobs);
+void DestroyRenderer(Renderer& renderer);
+
+// One frame: sync dirty tables, cull + sort + build the stream, draw, submit. `readback` (optional) receives the RGBA8 pixels
+// of the colour target, tightly packed, top row first. Fills `stats` (CPU timings, uploads, draw counts).
+bool RenderScene(
+    Renderer& renderer,
+    const MeshTable& meshes,
+    const MaterialTable& materials,
+    InstanceTable& instances,
+    const CullView& cullView,
+    const ViewParams& view,
+    FrameStats& stats,
+    std::vector<u8>* readback
+);
+}  // namespace render

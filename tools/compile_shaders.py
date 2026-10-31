@@ -1,0 +1,107 @@
+# tools/compile_shaders.py
+# Compiles HLSL shaders with DXC into DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1) blobs next to each other.
+"""Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force]
+
+Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps
+For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
+DXC is found through --dxc, the DXC environment variable, the newest C:/VulkanSDK/*/Bin/dxc.exe (or $VULKAN_SDK), then PATH.
+DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
+folder is added to PATH for the DXC process only. A missing DXC is not an error: the script prints SKIP and exits 0, so a
+machine without the Vulkan SDK still builds (the GPU tests then SKIP). Up-to-date outputs are not rebuilt (--force).
+Exit code 0 = ok or skipped, 1 = a compile error.
+"""
+import argparse
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps)\s*$", re.MULTILINE)
+PROFILE = {"vs": "vs_6_0", "ps": "ps_6_0"}
+
+
+def find_dxc(explicit):
+    candidates = [explicit, os.environ.get("DXC")]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return Path(candidate)
+    # The Vulkan SDK's dxc first: only that build emits SPIR-V (the one in the Windows SDK or on PATH may not).
+    roots = [os.environ.get("VULKAN_SDK")] + sorted(glob.glob("C:/VulkanSDK/*"), reverse=True)
+    for root in roots:
+        if not root:
+            continue
+        for name in ("dxc.exe", "dxc"):
+            path = Path(root) / "Bin" / name
+            if path.is_file():
+                return path
+    found = shutil.which("dxc")
+    if found:
+        return Path(found)
+    return None
+
+
+def find_dxil_dir(dxc):
+    """Folder holding dxil.dll (needed to sign DXIL), or None (then DXC emits an unsigned DXIL that D3D12 may reject)."""
+    if (dxc.parent / "dxil.dll").is_file():
+        return dxc.parent
+    patterns = [
+        "C:/Program Files (x86)/Windows Kits/10/Redist/D3D/x64",
+        "C:/Program Files (x86)/Windows Kits/10/bin/*/x64",
+    ]
+    for pattern in patterns:
+        for folder in sorted(glob.glob(pattern), reverse=True):
+            if (Path(folder) / "dxil.dll").is_file():
+                return Path(folder)
+    return None
+
+
+def compile_one(dxc, env, source, entry, stage, spirv, out):
+    args = [str(dxc), "-T", PROFILE[stage], "-E", entry, "-Fo", str(out), "-O3", "-Zpr", str(source)]
+    if spirv:
+        args[1:1] = ["-spirv", "-fspv-target-env=vulkan1.1", "-fvk-use-dx-layout"]
+    result = subprocess.run(args, capture_output=True, text=True, env=env)
+    if result.returncode != 0:
+        print(f"FAIL {source.name} {entry} ({'spirv' if spirv else 'dxil'}):\n{result.stdout}{result.stderr}")
+        return False
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source_dir")
+    parser.add_argument("output_dir")
+    parser.add_argument("--dxc")
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args()
+    dxc = find_dxc(args.dxc)
+    if dxc is None:
+        print("SKIP compile_shaders: dxc not found (install the Vulkan SDK or set DXC)")
+        return 0
+    env = dict(os.environ)
+    dxil_dir = find_dxil_dir(dxc)
+    if dxil_dir is not None:
+        env["PATH"] = str(dxil_dir) + os.pathsep + env.get("PATH", "")
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    failed = 0
+    built = 0
+    for source in sorted(Path(args.source_dir).glob("*.hlsl")):
+        text = source.read_text(encoding="utf-8")
+        for entry, stage in ENTRY_RE.findall(text):
+            for spirv, suffix in ((False, "dxil"), (True, "spv")):
+                out = out_dir / f"{source.stem}.{entry}.{suffix}"
+                if not args.force and out.exists() and out.stat().st_mtime >= source.stat().st_mtime:
+                    continue
+                if compile_one(dxc, env, source, entry, stage, spirv, out):
+                    built += 1
+                else:
+                    failed += 1
+    print(f"compile_shaders: dxc {dxc}, dxil.dll {'in ' + str(dxil_dir) if dxil_dir else 'not found'}, built {built}, failed {failed}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

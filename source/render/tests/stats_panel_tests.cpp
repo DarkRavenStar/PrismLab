@@ -1,0 +1,67 @@
+// source/render/tests/stats_panel_tests.cpp
+// The ImGui stats panel runs headless (one frame with a dummy display, no backend, and draws something), and preview pixels
+// reach an SDL_Texture of a software renderer on the dummy video driver.
+#include <vector>
+
+#include <SDL3/SDL.h>
+#include <imgui.h>
+#include <test/test.h>
+
+#include "ui/sdl_texture.h"
+#include "ui/stats_panel.h"
+
+using namespace render;
+
+TEST_CASE(StatsPanelDrawsAFrame)
+{
+    ImGuiContext* context = ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(640.0f, 480.0f);
+    unsigned char* pixels = nullptr;
+    int width = 0;
+    int height = 0;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);  // headless: build the atlas ourselves, no renderer backend
+    FrameStats stats;
+    stats.m_InstancesTotal = 1000;
+    stats.m_InstancesVisible = 250;
+    stats.m_DrawCalls = 5;
+    stats.m_CpuMs = 0.1f;
+    StatsHistory history;
+    PushStats(history, stats);
+    Capabilities caps;
+    for (int frame = 0; frame < 3; ++frame)  // a new window draws nothing on its first frame (it sizes itself first)
+    {
+        ImGui::NewFrame();
+        DrawStatsWindow("Renderer stats", nullptr, stats, &caps, &history);
+        ImGui::Render();
+    }
+    TEST_CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+    TEST_CHECK(history.m_Next == 1 && history.m_CpuMs[0] == 0.1f);
+    ImGui::DestroyContext(context);
+}
+
+TEST_CASE(PreviewPixelsUploadToAnSdlTexture)
+{
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    TEST_REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("test", 64, 64, 0);
+    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, "software") : nullptr;
+    TEST_REQUIRE(renderer != nullptr);
+    std::vector<u8> rgba(4 * 4 * 4, 200);
+    SDL_Texture* texture = nullptr;
+    TEST_CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 4, 4));
+    TEST_REQUIRE(texture != nullptr);
+    float width = 0.0f;
+    float height = 0.0f;
+    SDL_GetTextureSize(texture, &width, &height);
+    TEST_CHECK(width == 4.0f && height == 4.0f);
+    rgba.assign(8 * 2 * 4, 10);
+    TEST_CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 8, 2));  // a new size recreates the texture
+    SDL_GetTextureSize(texture, &width, &height);
+    TEST_CHECK(width == 8.0f && height == 2.0f);
+    SDL_DestroyTexture(texture);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}

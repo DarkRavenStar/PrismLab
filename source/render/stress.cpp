@@ -9,7 +9,7 @@ namespace render
 {
 namespace
 {
-constexpr f32 FOV_Y = 60.0f * PI / 180.0f;
+constexpr f32 FOV_Y = 30.0f * PI / 180.0f;
 constexpr f32 NEAR_PLANE = 0.1f;
 constexpr f32 JITTER = 0.35f;     // fraction of the spacing an instance may move off its lattice point
 constexpr f32 MIN_SCALE = 0.5f;
@@ -59,14 +59,20 @@ std::vector<StressInstance> GenerateStressInstances(const StressDesc& desc)
     return out;
 }
 
-void StressCamera(u32 count, f32 spacing, f32 aspect, Mat4& viewProj, Vec3& position, f32& farDistance)
+StressCameraState MakeStressCamera(u32 count, f32 spacing, f32 aspect, f32 orbitRadians)
 {
-    const f32 side = std::ceil(std::cbrt(static_cast<f64>(std::max(count, 1u))));
+    const f32 side = static_cast<f32>(std::ceil(std::cbrt(static_cast<f64>(std::max(count, 1u)))));
     const f32 extent = side * spacing;
-    position = { extent * 0.25f, extent * 0.35f, extent * 0.95f };
-    farDistance = extent * 2.0f;
-    const Mat4 view = LookAt(position, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f });
-    viewProj = Multiply(Perspective(FOV_Y, aspect, NEAR_PLANE, farDistance), view);
+    const f32 c = std::cos(orbitRadians);
+    const f32 s = std::sin(orbitRadians);
+    StressCameraState camera;
+    camera.m_Position = { extent * 0.6f * s, 0.0f, extent * 0.6f * c };
+    camera.m_FarDistance = extent * 1.7f;
+    camera.m_ViewProj = Multiply(
+        Perspective(FOV_Y, aspect, NEAR_PLANE, camera.m_FarDistance),
+        LookAt(camera.m_Position, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
+    );
+    return camera;
 }
 
 void CreateStressAssets(StressScene& scene, u32 materialVariants)
@@ -107,7 +113,10 @@ void CreateStressScene(StressScene& scene, const StressDesc& desc, f32 aspect)
               .m_WorldFromLocal = source.m_WorldFromLocal }
         );
     }
-    StressCamera(desc.m_Count, desc.m_Spacing, aspect, scene.m_ViewProj, scene.m_CameraPosition, scene.m_FarDistance);
+    const StressCameraState camera = MakeStressCamera(desc.m_Count, desc.m_Spacing, aspect, 0.0f);
+    scene.m_ViewProj = camera.m_ViewProj;
+    scene.m_CameraPosition = camera.m_Position;
+    scene.m_FarDistance = camera.m_FarDistance;
 }
 
 void DestroyStressScene(StressScene& scene)
