@@ -128,7 +128,7 @@ def check_compiler(preset, config, skip, verbose):
 CODEFORMAT = ROOT.parent / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
 
 
-def format_step(use_codeformat=False):
+def format_step(use_codeformat=True):
     if not (ROOT / ".clang-format").exists():
         return None, "no .clang-format"
     files = [str(p) for d in FORMAT_DIRS for p in (ROOT / d).rglob("*") if p.suffix in (".h", ".cpp")]
@@ -172,8 +172,8 @@ def main():
     parser.add_argument("--compilers", default="window" if os.name == "nt" else "linux-gcc")
     parser.add_argument("--config", default="Debug")
     parser.add_argument("--skip", default="")
-    parser.add_argument("--format-check", action="store_true",
-                        help="check formatting with clang-format then codeformat (tools/codeformat) instead of clang-format alone")
+    parser.add_argument("--format-clang-only", action="store_true",
+                        help="check formatting with clang-format alone; the default is clang-format then codeformat (tools/codeformat)")
     parser.add_argument("-v", "--verbose", action="store_true")
     options = parser.parse_args()
     skip = set(filter(None, options.skip.split(",")))
@@ -194,7 +194,7 @@ def main():
     extras = []
     if "format" not in skip:
         start = time.time()
-        code, out = format_step(options.format_check)
+        code, out = format_step(not options.format_clang_only)
         status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
         failures += status == "FAIL"
         extras.append(("format", status, time.time() - start))
