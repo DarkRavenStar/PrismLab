@@ -10,6 +10,7 @@
 
 #include <core/log.h>
 #include <editor/catalogue.h>
+#include <editor/inspector_reflect.h>
 #include <editor/workspace.h>
 #include <profile/profile.h>
 #include <ui/theme.h>
@@ -262,7 +263,7 @@ void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport)
         ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Left, DOCK_PREVIEW_FRACTION, nullptr, &bottom);
     ImGui::DockBuilderDockWindow("Library", left);
     ImGui::DockBuilderDockWindow("Inspector", right);
-    ImGui::DockBuilderDockWindow("Preview", bottomLeft);
+    ImGui::DockBuilderDockWindow("Viewport", bottomLeft);
     ImGui::DockBuilderDockWindow("Log", bottom);
     ImGui::DockBuilderDockWindow("Graph", centre);
     if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(centre))
@@ -647,22 +648,35 @@ void DrawInspector(Workspace& ws)
         ImGui::TextDisabled("%s", Catalogue()[kind].m_Description);
     }
     ImGui::Spacing();
-    bool preview = (row.m_Flags & ui::NODE_PREVIEW) != 0;
-    bool bypass = (row.m_Flags & ui::NODE_BYPASSED) != 0;
-    bool active = (row.m_Flags & ui::NODE_ACTIVE) != 0;
-    if (ImGui::Checkbox("Thumbnail", &preview))
+    if (ReflectionAvailable())
     {
-        ws.m_Doc->ToggleFlag(ws.m_Canvas.m_NodeSelected, ui::NODE_PREVIEW);
+        // Generated from the NodeSettings type table (engine/reflect): add a tagged field there and it shows up here.
+        const NodeSettings before = ReadNodeSettings(row);
+        NodeSettings after = before;
+        if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen) && DrawNodeSettingsInspector(after))
+        {
+            ApplyNodeSettings(*ws.m_Doc, ws.m_Canvas.m_NodeSelected, node, before, after);
+        }
     }
-    ImGui::SameLine();
-    if (ImGui::Checkbox("Bypass", &bypass))
+    else
     {
-        ws.m_Doc->ToggleFlag(ws.m_Canvas.m_NodeSelected, ui::NODE_BYPASSED);
-    }
-    ImGui::SameLine();
-    if (ImGui::Checkbox("Preview this", &active))
-    {
-        ws.m_Doc->SetActive(active ? node : ui::NONE);
+        bool preview = (row.m_Flags & ui::NODE_PREVIEW) != 0;
+        bool bypass = (row.m_Flags & ui::NODE_BYPASSED) != 0;
+        bool active = (row.m_Flags & ui::NODE_ACTIVE) != 0;
+        if (ImGui::Checkbox("Thumbnail", &preview))
+        {
+            ws.m_Doc->ToggleFlag(ws.m_Canvas.m_NodeSelected, ui::NODE_PREVIEW);
+        }
+        ImGui::SameLine();
+        if (ImGui::Checkbox("Bypass", &bypass))
+        {
+            ws.m_Doc->ToggleFlag(ws.m_Canvas.m_NodeSelected, ui::NODE_BYPASSED);
+        }
+        ImGui::SameLine();
+        if (ImGui::Checkbox("Preview this", &active))
+        {
+            ws.m_Doc->SetActive(active ? node : ui::NONE);
+        }
     }
     ImGui::Spacing();
     if (row.m_InputCount > 0 && ImGui::CollapsingHeader("Inputs", ImGuiTreeNodeFlags_DefaultOpen))
@@ -689,50 +703,94 @@ void DrawInspector(Workspace& ws)
     ImGui::End();
 }
 
-void DrawPreview(Workspace& ws)
+void DrawViewport(Workspace& ws)
 {
-    if (!ImGui::Begin("Preview"))
+    if (!ImGui::Begin("Viewport"))
     {
         ImGui::End();
         return;
     }
-    const ui::GraphView view = ws.m_Doc->View();
-    u32 rgb = 0x808080;
-    const char* title = "none";
-    for (const ui::NodeRow& n : view.m_Nodes)
-    {
-        if (n.m_Flags & ui::NODE_ACTIVE)
-        {
-            rgb = n.m_PreviewRgb;
-            title = n.m_Title;
-            break;
-        }
-    }
+    ViewportSlot& slot = ws.m_Viewport;
+    ImGuiIO& io = ImGui::GetIO();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
+    slot.m_PanelOrigin = ui::Vec2{ origin.x, origin.y };
+    slot.m_PanelWidth = static_cast<u32>(std::max(avail.x, 0.0f));
+    slot.m_PanelHeight = static_cast<u32>(std::max(avail.y, 0.0f));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), ui::Color(ui::Role::CANVAS_BG), 6.0f);
-    const ImVec2 centre(origin.x + avail.x * 0.5f, origin.y + avail.y * 0.5f);
-    const f32 radius = std::max(std::min(avail.x, avail.y) * 0.36f, 10.0f);
-    const u32 base = ui::Rgba(rgb);
-    // Lit sphere from stacked discs: dark rim to bright core, drifting toward the light.
-    constexpr int STEPS = 28;
-    for (int i = 0; i < STEPS; ++i)
+    const char* title = "none";
+    if (slot.m_Texture != 0 && slot.m_Width > 0 && slot.m_Height > 0)
     {
-        const f32 t = static_cast<f32>(i) / static_cast<f32>(STEPS - 1);
-        const f32 r = radius * (1.0f - t * 0.92f);
-        const ImVec2 c(centre.x - radius * 0.28f * t, centre.y - radius * 0.32f * t);
-        const u32 color = ui::Mix(ui::Scale(base, 0.35f), ui::Mix(base, ui::Rgba(0xffffff), 0.55f), t);
-        dl->AddCircleFilled(c, r, color, 48);
+        // letterbox: keep the aspect ratio, centre the image
+        const f32 scale = std::min(avail.x / static_cast<f32>(slot.m_Width), avail.y / static_cast<f32>(slot.m_Height));
+        const ImVec2 size(static_cast<f32>(slot.m_Width) * scale, static_cast<f32>(slot.m_Height) * scale);
+        const ImVec2 a(origin.x + (avail.x - size.x) * 0.5f, origin.y + (avail.y - size.y) * 0.5f);
+        dl->AddImage(ImTextureRef(static_cast<ImTextureID>(slot.m_Texture)), a, ImVec2(a.x + size.x, a.y + size.y));
+        title = "renderer";
     }
-    dl->AddCircle(centre, radius, ui::WithAlpha(0x000000u, 90), 64, 1.5f);
+    else
+    {
+        const ui::GraphView view = ws.m_Doc->View();
+        u32 rgb = 0x808080;
+        for (const ui::NodeRow& n : view.m_Nodes)
+        {
+            if (n.m_Flags & ui::NODE_ACTIVE)
+            {
+                rgb = n.m_PreviewRgb;
+                title = n.m_Title;
+                break;
+            }
+        }
+        const ImVec2 centre(origin.x + avail.x * 0.5f, origin.y + avail.y * 0.5f);
+        const f32 radius = std::max(std::min(avail.x, avail.y) * 0.36f, 10.0f);
+        const u32 base = ui::Rgba(rgb);
+        // Lit sphere from stacked discs: dark rim to bright core, drifting toward the light.
+        constexpr int STEPS = 28;
+        for (int i = 0; i < STEPS; ++i)
+        {
+            const f32 t = static_cast<f32>(i) / static_cast<f32>(STEPS - 1);
+            const f32 r = radius * (1.0f - t * 0.92f);
+            const ImVec2 c(centre.x - radius * 0.28f * t, centre.y - radius * 0.32f * t);
+            const u32 color = ui::Mix(ui::Scale(base, 0.35f), ui::Mix(base, ui::Rgba(0xffffff), 0.55f), t);
+            dl->AddCircleFilled(c, r, color, 48);
+        }
+        dl->AddCircle(centre, radius, ui::WithAlpha(0x000000u, 90), 64, 1.5f);
+        dl->AddText(
+            ImVec2(origin.x + 12.0f, origin.y + avail.y - 24.0f),
+            ui::WithAlpha(ui::Color(ui::Role::TEXT_DIM), 150),
+            "Placeholder shading, the renderer arrives later"
+        );
+    }
     dl->AddText(ImVec2(origin.x + 12.0f, origin.y + 10.0f), ui::Color(ui::Role::TEXT_DIM), title);
-    dl->AddText(
-        ImVec2(origin.x + 12.0f, origin.y + avail.y - 24.0f),
-        ui::WithAlpha(ui::Color(ui::Role::TEXT_DIM), 150),
-        "Placeholder shading, the renderer arrives later"
+
+    // Input forwarding: one invisible button over the whole panel; button state is kept while a drag leaves the panel.
+    ImGui::InvisibleButton(
+        "##viewport_input",
+        ImVec2(std::max(avail.x, 1.0f), std::max(avail.y, 1.0f)),
+        ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
     );
-    ImGui::Dummy(avail);
+    ViewportInput& in = slot.m_Input;
+    const bool hovered = ImGui::IsItemHovered();
+    in.m_Hovered = hovered;
+    in.m_Focused = ImGui::IsWindowFocused();
+    in.m_Mouse = ui::Vec2{ io.MousePos.x - origin.x, io.MousePos.y - origin.y };
+    in.m_Delta = ui::Vec2{ io.MouseDelta.x, io.MouseDelta.y };
+    in.m_Wheel = hovered ? io.MouseWheel : 0.0f;
+    constexpr int BUTTONS[3] = { ImGuiMouseButton_Left, ImGuiMouseButton_Right, ImGuiMouseButton_Middle };
+    for (int b = 0; b < 3; ++b)
+    {
+        in.m_Pressed[b] = hovered && ImGui::IsMouseClicked(BUTTONS[b]);
+        in.m_Released[b] = ImGui::IsMouseReleased(BUTTONS[b]);
+        if (in.m_Pressed[b])
+        {
+            in.m_Down[b] = true;
+        }
+        if (!ImGui::IsMouseDown(BUTTONS[b]))
+        {
+            in.m_Down[b] = false;
+        }
+    }
     ImGui::End();
 }
 
@@ -1342,6 +1400,14 @@ void InitWorkspace(Workspace& ws, const WorkspaceOptions& options)
     WorkspaceLog(ws, LogLevel::INFO, "PrismLab editor started");
     WorkspaceLog(ws, LogLevel::INFO, "Document: mock (engine/graph arrives later)");
     WorkspaceLog(ws, LogLevel::WARN, "Compiler and renderer are not connected yet; the preview is a placeholder");
+    if (RegisterEditorReflection())
+    {
+        WorkspaceLog(ws, LogLevel::OK, "Inspector: generated from engine/reflect type tables");
+    }
+    else
+    {
+        WorkspaceLog(ws, LogLevel::WARN, "Inspector: reflection not built in, using the hand-written panel");
+    }
     LoadScene(ws, options.m_Scene);
     if (!ws.m_Doc)
     {
@@ -1379,7 +1445,7 @@ void DrawWorkspace(Workspace& ws, f32 framesPerSecond)
     DrawGraph(ws);
     DrawLibrary(ws);
     DrawInspector(ws);
-    DrawPreview(ws);
+    DrawViewport(ws);
     DrawLog(ws);
     HandleGlobalShortcuts(ws);
     if (!ws.m_StartupApplied && ws.m_FrameIndex >= 3)

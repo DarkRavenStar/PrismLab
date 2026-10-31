@@ -29,6 +29,7 @@ public:
     virtual void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) = 0;
     virtual void ToggleFlag(std::span<const u8> nodes, u32 flag) = 0;
     virtual void SetActive(u32 node) = 0;
+    virtual void SetNodeWidth(u32 node, f32 width) = 0;  // one undo step per drag
     virtual void SetSocketValue(u32 socket, f32 value) = 0;
     virtual void SetSocketColor(u32 socket, u32 rgb) = 0;
     virtual void WrapInFrame(std::span<const u8> nodes, const char* title) = 0;
@@ -43,6 +44,8 @@ public:
 };
 
 // Demo scenes by name: "material", "stress", "showcase", "empty". Returns nullptr for an unknown name.
-std::unique_ptr<IDocument> MakeScene(const char* name);
+std::unique_ptr<IDocument> MakeScene(const char* name);  // backed by engine::graph
+    // useGraph false: the plain-array MockDocument (comparison and tests).
+std::unique_ptr<IDocument> MakeSceneWithBackend(const char* name, bool useGraph);
 const char* const* SceneNames(u32& count);
 }  // namespace editor

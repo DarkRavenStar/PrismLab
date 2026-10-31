@@ -274,6 +274,21 @@ void MockDocument::SetActive(u32 node)
     }
 }
 
+void MockDocument::SetNodeWidth(u32 node, f32 width)
+{
+    if (node >= m_Data.m_Nodes.size() || m_Data.m_Nodes[node].m_Width == width)
+    {
+        return;
+    }
+    const u32 key = 0x80000000u | node;
+    if (key != m_CoalesceSocket || m_Undo.empty())
+    {
+        PushUndo("Resize");
+        m_CoalesceSocket = key;
+    }
+    m_Data.m_Nodes[node].m_Width = width;
+}
+
 void MockDocument::SetSocketValue(u32 socket, f32 value)
 {
     if (socket < m_Data.m_Sockets.size() && m_Data.m_Sockets[socket].m_Value != value)

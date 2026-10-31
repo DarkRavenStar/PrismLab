@@ -6,6 +6,7 @@
 #include <editor/catalogue.h>
 #include <editor/document.h>
 #include <editor/document_mock.h>
+#include <editor/graph_document.h>
 #include <ui/canvas.h>
 
 namespace editor
@@ -61,7 +62,7 @@ void Link(MockDocument& doc, u32 from, const char* outName, u32 to, const char* 
     }
 }
 
-std::unique_ptr<IDocument> BuildMaterial()
+std::unique_ptr<MockDocument> BuildMaterial()
 {
     auto doc = std::make_unique<MockDocument>("Material: copper");
     const u32 coord = Put(*doc, "Texture Coordinate", 0, 140);
@@ -108,7 +109,7 @@ struct Lcg
     }
 };
 
-std::unique_ptr<IDocument> BuildStress()
+std::unique_ptr<MockDocument> BuildStress()
 {
     constexpr u32 COLUMNS = 19;
     constexpr u32 ROWS = 10;
@@ -206,7 +207,7 @@ std::unique_ptr<IDocument> BuildStress()
     return doc;
 }
 
-std::unique_ptr<IDocument> BuildShowcase()
+std::unique_ptr<MockDocument> BuildShowcase()
 {
     auto doc = std::make_unique<MockDocument>("Showcase: card states");
     constexpr f32 DX = 310.0f;
@@ -242,24 +243,38 @@ const char* const* SceneNames(u32& count)
     return SCENE_NAMES;
 }
 
-std::unique_ptr<IDocument> MakeScene(const char* name)
+std::unique_ptr<IDocument> MakeSceneWithBackend(const char* name, bool useGraph)
 {
+    std::unique_ptr<MockDocument> mock;
     if (std::strcmp(name, "material") == 0)
     {
-        return BuildMaterial();
+        mock = BuildMaterial();
     }
-    if (std::strcmp(name, "stress") == 0)
+    else if (std::strcmp(name, "stress") == 0)
     {
-        return BuildStress();
+        mock = BuildStress();
     }
-    if (std::strcmp(name, "showcase") == 0)
+    else if (std::strcmp(name, "showcase") == 0)
     {
-        return BuildShowcase();
+        mock = BuildShowcase();
     }
-    if (std::strcmp(name, "empty") == 0)
+    else if (std::strcmp(name, "empty") == 0)
     {
-        return std::make_unique<MockDocument>("Empty");
+        mock = std::make_unique<MockDocument>("Empty");
     }
-    return nullptr;
+    else
+    {
+        return nullptr;
+    }
+    if (!useGraph)
+    {
+        return mock;
+    }
+    return std::make_unique<GraphDocument>(mock->Name(), mock->Data());
+}
+
+std::unique_ptr<IDocument> MakeScene(const char* name)
+{
+    return MakeSceneWithBackend(name, true);
 }
 }  // namespace editor

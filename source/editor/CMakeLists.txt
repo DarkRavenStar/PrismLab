@@ -1,11 +1,17 @@
 # source/editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC theme.cpp catalogue.cpp document_mock.cpp scenes.cpp workspace.cpp)
+add_library(prismlab_editor_lib STATIC theme.cpp catalogue.cpp document_mock.cpp graph_document.cpp scenes.cpp inspector_reflect.cpp workspace.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
-target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui imgui)
+target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::reflect imgui)
 engine_target_warnings(prismlab_editor_lib)
+if(TARGET metagen)
+    # The inspector is generated from the reflected NodeSettings type; without a host metagen (Android cross build) the
+    # hand-written panel is used.
+    metagen_target(prismlab_editor_lib HEADERS node_settings.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    target_compile_definitions(prismlab_editor_lib PUBLIC PRISMLAB_HAS_REFLECT)
+endif()
 
 if(ANDROID)
     # The SDL Java host loads libmain.so and calls SDL_main (main() with SDL_main.h).

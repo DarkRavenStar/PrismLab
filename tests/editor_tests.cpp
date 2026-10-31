@@ -5,6 +5,8 @@
 
 #include <editor/catalogue.h>
 #include <editor/document.h>
+#include <editor/graph_document.h>
+#include <editor/inspector_reflect.h>
 #include <test/test.h>
 #include <ui/canvas.h>
 
@@ -178,3 +180,139 @@ TEST_CASE(EditorMockDocumentMoveFrameAndFlags)
     TEST_CHECK(doc->View().m_Nodes[0].m_Pos == before);
     TEST_CHECK(doc->View().m_Frames.size() == frames);
 }
+
+TEST_CASE(EditorGraphBackendMatchesMockBackend)
+{
+    u32 count = 0;
+    const char* const* names = editor::SceneNames(count);
+    for (u32 i = 0; i < count; ++i)
+    {
+        std::unique_ptr<editor::IDocument> mock = editor::MakeSceneWithBackend(names[i], false);
+        std::unique_ptr<editor::IDocument> backed = editor::MakeSceneWithBackend(names[i], true);
+        TEST_REQUIRE(mock && backed);
+        const ui::GraphView a = mock->View();
+        const ui::GraphView b = backed->View();
+        TEST_CHECK(a.m_Nodes.size() == b.m_Nodes.size());
+        TEST_CHECK(a.m_Sockets.size() == b.m_Sockets.size());
+        TEST_CHECK(a.m_Links.size() == b.m_Links.size());
+        TEST_CHECK(a.m_Frames.size() == b.m_Frames.size());
+        bool same = a.m_Nodes.size() == b.m_Nodes.size() && a.m_Links.size() == b.m_Links.size();
+        for (std::size_t n = 0; same && n < a.m_Nodes.size(); ++n)
+        {
+            same = a.m_Nodes[n].m_Pos == b.m_Nodes[n].m_Pos &&
+                   a.m_Nodes[n].m_FirstSocket == b.m_Nodes[n].m_FirstSocket &&
+                   a.m_Nodes[n].m_OutputCount == b.m_Nodes[n].m_OutputCount &&
+                   a.m_Nodes[n].m_InputCount == b.m_Nodes[n].m_InputCount;
+        }
+        for (std::size_t l = 0; same && l < a.m_Links.size(); ++l)
+        {
+            // link order may differ (the graph lists links by slot); compare as a set
+            bool found = false;
+            for (const ui::LinkRow& other : b.m_Links)
+            {
+                found = found || (other.m_FromSocket == a.m_Links[l].m_FromSocket &&
+                                  other.m_ToSocket == a.m_Links[l].m_ToSocket);
+            }
+            same = found;
+        }
+        TEST_CHECK(same);
+    }
+}
+
+TEST_CASE(EditorGraphDocumentRejectsCyclesAndKeepsTheEngineGraphInStep)
+{
+    editor::GraphDocument doc("test");
+    const u32 math = editor::FindKind("Math");
+    const u32 a = doc.AddNode(math, { 0.0f, 0.0f });
+    const u32 b = doc.AddNode(math, { 300.0f, 0.0f });
+    ui::GraphView view = doc.View();
+    const u32 aOut = view.m_Nodes[a].m_FirstSocket;
+    const u32 aIn = aOut + view.m_Nodes[a].m_OutputCount;
+    const u32 bOut = view.m_Nodes[b].m_FirstSocket;
+    const u32 bIn = bOut + view.m_Nodes[b].m_OutputCount;
+    TEST_CHECK(doc.Connect(aOut, bIn));
+    TEST_CHECK(!doc.Connect(bOut, aIn));  // closes a cycle: engine::graph refuses it
+    TEST_CHECK(doc.View().m_Links.size() == 1);
+    TEST_CHECK(graph::NodeCount(doc.Graph()) == 2 && graph::LinkCount(doc.Graph()) == 1);
+    // Undo goes through the engine graph's command stack: the link, then the nodes disappear and come back.
+    TEST_CHECK(doc.Undo());  // connect
+    TEST_CHECK(graph::LinkCount(doc.Graph()) == 0);
+    TEST_CHECK(doc.Undo());  // second add
+    TEST_CHECK(graph::NodeCount(doc.Graph()) == 1);
+    TEST_CHECK(doc.Redo() && doc.Redo());
+    TEST_CHECK(graph::NodeCount(doc.Graph()) == 2 && graph::LinkCount(doc.Graph()) == 1);
+    TEST_CHECK(doc.View().m_Links.size() == 1);
+}
+
+TEST_CASE(EditorGraphDocumentMixedUndoOrder)
+{
+    editor::GraphDocument doc("test");
+    const u32 n = doc.AddNode(editor::FindKind("Mix Color"), { 10.0f, 20.0f });
+    const u32 moved[1] = { n };
+    doc.MoveSelection(moved, {}, { 5.0f, 5.0f });  // sidecar entry
+    std::vector<u8> sel(1, 1);
+    doc.ToggleFlag(sel, ui::NODE_BYPASSED);  // sidecar entry
+    doc.DeleteSelection(sel, {});  // graph entry
+    TEST_CHECK(doc.View().m_Nodes.empty());
+    TEST_CHECK(doc.Undo());  // delete: the node returns with its position and flags
+    TEST_REQUIRE(doc.View().m_Nodes.size() == 1);
+    const ui::Vec2 expected{ 15.0f, 25.0f };
+    TEST_CHECK(doc.View().m_Nodes[0].m_Pos == expected);
+    TEST_CHECK((doc.View().m_Nodes[0].m_Flags & ui::NODE_BYPASSED) != 0);
+    TEST_CHECK(doc.Undo());  // bypass
+    TEST_CHECK((doc.View().m_Nodes[0].m_Flags & ui::NODE_BYPASSED) == 0);
+    TEST_CHECK(doc.Undo());  // move
+    const ui::Vec2 original{ 10.0f, 20.0f };
+    TEST_CHECK(doc.View().m_Nodes[0].m_Pos == original);
+    TEST_CHECK(doc.Undo());  // add
+    TEST_CHECK(doc.View().m_Nodes.empty() && !doc.CanUndo());
+}
+
+TEST_CASE(EditorNodeSettingsApplyThroughTheDocumentWithUndo)
+{
+    for (const bool useGraph : { false, true })
+    {
+        std::unique_ptr<editor::IDocument> doc = editor::MakeSceneWithBackend("empty", useGraph);
+        const u32 node = doc->AddNode(editor::FindKind("Mix Color"), { 0.0f, 0.0f });
+        const std::vector<u8> selection(1, 1);
+        const editor::NodeSettings before = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
+        TEST_CHECK(before.m_Thumbnail);  // Mix Color shows a thumbnail by default
+        TEST_CHECK(before.m_Width == ui::NODE_WIDTH);
+        editor::NodeSettings after = before;
+        after.m_Thumbnail = false;
+        after.m_Bypass = true;
+        editor::ApplyNodeSettings(*doc, selection, node, before, after);
+        editor::NodeSettings now = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
+        TEST_CHECK(!now.m_Thumbnail && now.m_Bypass);
+        // a width drag is many calls but one undo step
+        for (f32 w = 250.0f; w <= 300.0f; w += 10.0f)
+        {
+            doc->SetNodeWidth(node, w);
+        }
+        TEST_CHECK(editor::ReadNodeSettings(doc->View().m_Nodes[node]).m_Width == 300.0f);
+        TEST_CHECK(doc->Undo());  // the resize
+        TEST_CHECK(editor::ReadNodeSettings(doc->View().m_Nodes[node]).m_Width == ui::NODE_WIDTH);
+        TEST_CHECK(doc->Undo() && doc->Undo());  // bypass, thumbnail
+        now = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
+        TEST_CHECK(now.m_Thumbnail && !now.m_Bypass);
+    }
+}
+
+#if defined(PRISMLAB_HAS_REFLECT)
+#include <reflect/reflect.h>
+
+TEST_CASE(EditorNodeSettingsTypeTableIsGenerated)
+{
+    TEST_REQUIRE(editor::RegisterEditorReflection());
+    TEST_CHECK(editor::ReflectionAvailable());
+    const reflect::TypeInfo* type = reflect::FindType(reflect::GlobalRegistry(), "editor::NodeSettings");
+    TEST_REQUIRE(type != nullptr);
+    TEST_CHECK(type->m_FieldCount == 5);
+    const reflect::FieldInfo* width = reflect::FindField(*type, "m_Width");
+    TEST_REQUIRE(width != nullptr);
+    const reflect::Attribute* min = reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "min");
+    TEST_REQUIRE(min != nullptr);
+    TEST_CHECK(std::string(min->m_Value) == "160.0f");
+    TEST_CHECK(reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "ui.drag") != nullptr);
+}
+#endif

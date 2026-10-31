@@ -18,6 +18,15 @@ include(cmake/Deps.cmake)
 # The engine comes first: it provides engine_target_warnings / engine_embed_manifest / engine_add_tests.
 set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine tests run in this tree too, with every compiler
 set(ENGINE_BUILD_UI ${PRISMLAB_BUILD_APPS} CACHE BOOL "" FORCE)  # engine::ui needs the imgui target defined below
+# First-party tools (metagen codegen) come from the programs submodule; engine/reflect builds metagen with this compiler.
+if(DEFINED PRISMLAB_DEP_TOOLS_DIR AND NOT "${PRISMLAB_DEP_TOOLS_DIR}" STREQUAL "")
+    set(PRISMLAB_TOOLS_DIR "${PRISMLAB_DEP_TOOLS_DIR}")
+else()
+    set(PRISMLAB_TOOLS_DIR "${CMAKE_SOURCE_DIR}/programs")
+endif()
+if(EXISTS "${PRISMLAB_TOOLS_DIR}/metagen/CMakeLists.txt")
+    set(ENGINE_METAGEN_DIR "${PRISMLAB_TOOLS_DIR}/metagen" CACHE PATH "" FORCE)
+endif()
 prismlab_dep_dir(engine ENGINE_DIR)
 add_subdirectory("${ENGINE_DIR}" engine)
 

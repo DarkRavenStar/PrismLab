@@ -47,6 +47,7 @@ public:
     void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) override;
     void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
     void SetActive(u32 node) override;
+    void SetNodeWidth(u32 node, f32 width) override;
     void SetSocketValue(u32 socket, f32 value) override;
     void SetSocketColor(u32 socket, u32 rgb) override;
     void WrapInFrame(std::span<const u8> nodes, const char* title) override;

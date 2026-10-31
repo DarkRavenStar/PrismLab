@@ -9,6 +9,7 @@
 
 #include <core/types.h>
 #include <editor/document.h>
+#include <editor/viewport.h>
 #include <ui/canvas.h>
 
 namespace editor
@@ -75,6 +76,7 @@ struct Workspace
     ui::Vec2 m_ContextWorld;
 
     ui::Vec2 m_GraphCentreWorld;  // world point at the middle of the canvas, where library clicks add nodes
+    ViewportSlot m_Viewport;  // see viewport.h
     bool m_QuitRequested = false;
     f32 m_FramesPerSecond = 0.0f;
     u64 m_FrameIndex = 0;
@@ -84,5 +86,10 @@ void InitWorkspace(Workspace& ws, const WorkspaceOptions& options);
     // Submits every panel for one ImGui frame. `framesPerSecond` is shown in the status bar.
 void DrawWorkspace(Workspace& ws, f32 framesPerSecond);
 void LoadScene(Workspace& ws, const char* name);
+    // The renderer's slot in the Viewport panel (viewport.h).
+inline ViewportSlot& GetViewport(Workspace& ws)
+{
+    return ws.m_Viewport;
+}
 void WorkspaceLog(Workspace& ws, LogLevel level, const char* format, ...);
 }  // namespace editor

@@ -426,6 +426,26 @@ bool PostShiftA(Env& env)
     return env.m_Ws.m_SearchOpen && env.m_Ws.m_SearchFromSocket == ui::NONE;
 }
 
+void PreViewportHover(Env& env, i32 t)
+{
+    if (t == 1)
+    {
+        const ViewportSlot& slot = env.m_Ws.m_Viewport;
+        MoveMouse(env, slot.m_PanelOrigin + ui::Vec2{ 120.0f, 80.0f });
+    }
+    if (t == 3)
+    {
+        env.m_Io.AddMouseWheelEvent(0.0f, 2.0f);
+    }
+}
+
+bool PostViewportHover(Env& env)
+{
+    const ViewportSlot& slot = env.m_Ws.m_Viewport;
+    return slot.m_PanelWidth > 100 && slot.m_PanelHeight > 50 && slot.m_Input.m_Hovered &&
+           Near(slot.m_Input.m_Mouse.x, 120.0f, 1.0f) && Near(slot.m_Input.m_Mouse.y, 80.0f, 1.0f);
+}
+
 const Case CASES[] = {
     { "wheel zooms at the cursor (the world point under it stays put)", 6, PreWheel, PostWheel },
     { "middle-drag pans by the mouse delta", 4 + DRAG_FRAMES, PrePan, PostPan },
@@ -448,6 +468,10 @@ const Case CASES[] = {
     { "Ctrl+Z restores the deleted nodes", 6, PreUndoKey, PostUndoKey },
     { "Shift+A opens the add-node search", 6, PreShiftA, PostShiftA },
     { "escape closes it again", 6, PreEscape, PostEscape },
+    { "the viewport panel reports its size and the cursor position for the renderer",
+      6,
+      PreViewportHover,
+      PostViewportHover },
 };
 constexpr u32 CASE_COUNT = static_cast<u32>(sizeof(CASES) / sizeof(CASES[0]));
 }  // namespace
