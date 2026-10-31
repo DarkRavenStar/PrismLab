@@ -10,6 +10,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 
 option(PRISMLAB_BUILD_APPS "Build source/editor and source/cli" ON)
 option(PRISMLAB_BUILD_TESTS "Build tests" ON)
+option(PRISMLAB_BUILD_DOCUMENTED "Also compile the commented copies in docs/annotated (written by codeformat annotate)" OFF)
 
 enable_testing()
 include(cmake/Deps.cmake)
@@ -26,6 +27,9 @@ if(PRISMLAB_BUILD_APPS)
 endif()
 
 add_subdirectory(source)
+if(PRISMLAB_BUILD_DOCUMENTED AND PRISMLAB_BUILD_APPS)
+    add_subdirectory(docs/annotated)
+endif()
 if(PRISMLAB_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
