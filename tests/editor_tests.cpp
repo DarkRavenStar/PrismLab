@@ -69,7 +69,7 @@ TEST_CASE(EditorDemoScenesAreConsistent)
 {
     u32 count = 0;
     const char* const* names = editor::SceneNames(count);
-    TEST_CHECK(count == 4);
+    TEST_CHECK(count >= 4);
     for (u32 i = 0; i < count; ++i)
     {
         std::unique_ptr<editor::IDocument> doc = editor::MakeScene(names[i]);
@@ -316,3 +316,116 @@ TEST_CASE(EditorNodeSettingsTypeTableIsGenerated)
     TEST_CHECK(reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "ui.drag") != nullptr);
 }
 #endif
+
+#include <editor/material_document.h>
+
+TEST_CASE(EditorMaterialSceneCompilesAndShowsThumbnails)
+{
+    if (!editor::MaterialSceneAvailable())
+    {
+        return;  // cross build without metagen output: no node catalogue
+    }
+    std::unique_ptr<editor::IDocument> doc = editor::MakeScene("pbr");
+    TEST_REQUIRE(doc != nullptr);
+    doc->Update();
+    const editor::MaterialResult* m = doc->Material();
+    TEST_REQUIRE(m != nullptr);
+    TEST_CHECK(m->m_Ok && m->m_ErrorCount == 0 && m->m_Version == 1);
+    TEST_CHECK(m->m_Hlsl.find("EvaluateMaterial") != std::string::npos);
+    TEST_CHECK(m->m_InstructionCount > 5 && !m->m_Params.empty());
+    // the copper tint (0.85, 0.45, 0.23 linear) mixed into a checker: red above blue
+    TEST_CHECK(m->m_BaseColor[0] > m->m_BaseColor[2]);
+    const ui::GraphView view = doc->View();
+    u32 withThumb = 0;
+    u32 spheres = 0;
+    for (const ui::NodeRow& n : view.m_Nodes)
+    {
+        withThumb += n.m_PreviewPixels != nullptr ? 1u : 0u;
+        spheres += (n.m_Flags & ui::NODE_SPHERE) != 0 ? 1u : 0u;
+        TEST_CHECK((n.m_Flags & ui::NODE_ERROR) == 0);
+    }
+    TEST_CHECK(withThumb >= 5);  // every value-producing node has a swatch
+    TEST_CHECK(spheres == 1);  // the surface node shows a sphere
+}
+
+TEST_CASE(EditorMaterialEditsRecompileAndOnlyDirtyThumbnailsAreEvaluated)
+{
+    if (!editor::MaterialSceneAvailable())
+    {
+        return;
+    }
+    std::unique_ptr<editor::IDocument> doc = editor::MakeScene("pbr");
+    TEST_REQUIRE(doc != nullptr);
+    doc->Update();
+    const u64 version = doc->Material()->m_Version;
+    const f32 redBefore = doc->Material()->m_BaseColor[0];
+    // Edit the tint colour input of the Rgb node (view index 2): the value edit goes through the document.
+    const ui::GraphView view = doc->View();
+    const u32 tintColorSocket = view.m_Nodes[2].m_FirstSocket + view.m_Nodes[2].m_OutputCount;
+    doc->SetSocketColor(tintColorSocket, 0x204060);
+    doc->Update();
+    // A value edit changes the parameter block, not the shader text: the version stays (the renderer keeps its pipeline).
+    TEST_CHECK(doc->Material()->m_Version == version);
+    TEST_CHECK(doc->Material()->m_BaseColor[0] < redBefore);
+    doc->Update();
+    TEST_CHECK(doc->Material()->m_Version == version);
+    // Undo through the timeline restores the colour and recompiles.
+    TEST_CHECK(doc->Undo());
+    doc->Update();
+    TEST_CHECK(doc->Material()->m_BaseColor[0] == redBefore);
+    // Moving a node changes no content: the thumbnails come from the cache (the document counts evaluations).
+    auto* material = dynamic_cast<editor::MaterialDocument*>(doc.get());
+    TEST_REQUIRE(material != nullptr);
+    const u32 moved[1] = { 0 };
+    doc->MoveSelection(moved, {}, { 10.0f, 0.0f });
+    doc->Update();
+    TEST_CHECK(material->LastThumbnailEvaluations() == 0);
+}
+
+TEST_CASE(EditorMaterialDiagnosticsShowOnTheOffendingNode)
+{
+    if (!editor::MaterialSceneAvailable())
+    {
+        return;
+    }
+    std::unique_ptr<editor::IDocument> doc = editor::MakeScene("pbr_error");
+    TEST_REQUIRE(doc != nullptr);
+    doc->Update();
+    TEST_CHECK(!doc->Material()->m_Ok);
+    TEST_CHECK(doc->Material()->m_ErrorCount >= 1);
+    const ui::GraphView view = doc->View();
+    u32 flagged = 0;
+    for (u32 i = 0; i < view.m_Nodes.size(); ++i)
+    {
+        if (view.m_Nodes[i].m_Flags & ui::NODE_ERROR)
+        {
+            ++flagged;
+            TEST_CHECK(doc->NodeMessage(i) != nullptr);
+            TEST_CHECK(std::string(view.m_Nodes[i].m_Title) == "MaterialOutput");  // the unlinked surface input
+        }
+    }
+    TEST_CHECK(flagged == 1);
+    // Connecting the surface fixes it.
+    const u32 surfaceNode = 6;
+    const u32 outputNode = 7;
+    const u32 from = view.m_Nodes[surfaceNode].m_FirstSocket;
+    const u32 to = view.m_Nodes[outputNode].m_FirstSocket + view.m_Nodes[outputNode].m_OutputCount;
+    TEST_CHECK(doc->Connect(from, to));
+    doc->Update();
+    TEST_CHECK(doc->Material()->m_Ok && doc->Material()->m_ErrorCount == 0);
+}
+
+TEST_CASE(EditorMaterialRefusesIncompatibleSocketTypes)
+{
+    if (!editor::MaterialSceneAvailable())
+    {
+        return;
+    }
+    std::unique_ptr<editor::IDocument> doc = editor::MakeScene("pbr");
+    TEST_REQUIRE(doc != nullptr);
+    const ui::GraphView view = doc->View();
+    const u32 uvOut = view.m_Nodes[0].m_FirstSocket;  // TextureCoordinate.uv (vec2)
+    const u32 rough = view.m_Nodes[6].m_FirstSocket + view.m_Nodes[6].m_OutputCount + 2;  // specular_roughness (float)
+    TEST_CHECK(!doc->Connect(uvOut, rough)
+    );  // vec2 may not feed a float: engine::graph refuses with the material type rules
+}

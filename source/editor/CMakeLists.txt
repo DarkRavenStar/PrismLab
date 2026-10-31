@@ -1,10 +1,10 @@
 # source/editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC theme.cpp catalogue.cpp document_mock.cpp graph_document.cpp scenes.cpp inspector_reflect.cpp workspace.cpp touch.cpp)
+add_library(prismlab_editor_lib STATIC theme.cpp catalogue.cpp document_mock.cpp graph_document.cpp scenes.cpp inspector_reflect.cpp material_document.cpp workspace.cpp touch.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
-target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::reflect imgui)
+target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::reflect prismlab::material imgui)
 engine_target_warnings(prismlab_editor_lib)
 if(TARGET metagen)
     # The inspector is generated from the reflected NodeSettings type; without a host metagen (Android cross build) the
@@ -20,7 +20,7 @@ if(ANDROID)
 else()
     add_executable(prismlab_editor main.cpp capture.cpp selftest.cpp)
 endif()
-target_link_libraries(prismlab_editor PRIVATE prismlab::editor engine::profile imgui ${PRISMLAB_SDL_TARGET})
+target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile imgui ${PRISMLAB_SDL_TARGET})
 engine_target_warnings(prismlab_editor)
 if(NOT ANDROID)
     # Bundled fonts (thirdparty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.

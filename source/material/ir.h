@@ -54,8 +54,13 @@ enum class Op : u8
     CALL,  // m_Imm: Builtin
     SURFACE,  // args: the SURFACE_FIELD_COUNT surface inputs in OpenPBR order
     OUTPUT,  // args: the surface; exactly one per IR
+    TEXTURE,  // args: uv (F2); m_Imm: texture slot 0..TEXTURE_SLOTS-1; F3 rgb or F4 rgba of a linear / repeat sample
     COUNT,
 };
+
+// Texture slots per material: Texture2D + SamplerState pairs in fragment set 2 (t0..t3, s0..s3, space2), the renderer's
+// layout (source/render/material_pass.h, MATERIAL_TEXTURE_SLOTS). An empty slot reads white.
+constexpr u32 TEXTURE_SLOTS = 4;
 
 enum class Attribute : u8
 {
@@ -112,7 +117,7 @@ struct Ir
     std::vector<ValueType> m_Type;
     std::vector<u32> m_ArgBegin;  // into m_Args
     std::vector<u8> m_ArgCount;
-    std::vector<u32> m_Imm;  // CONST index, PARAM slot, ATTR, EXTRACT component, CALL builtin
+    std::vector<u32> m_Imm;  // CONST index, PARAM slot, ATTR, EXTRACT component, CALL builtin, TEXTURE slot
     std::vector<SourceRef> m_Source;
 
     std::vector<u32> m_Args;  // operand value ids

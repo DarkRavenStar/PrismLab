@@ -16,6 +16,12 @@ namespace
 constexpr f32 CHECKER_DARK = 0.2f;
 constexpr f32 CHECKER_LIGHT = 0.8f;
 constexpr f32 FRESNEL_EXPONENT = 5.0f;
+// Inputs of an op-texture kind (catalogue.cpp checks the shape): uv, scale (multiplies uv), slot (compile-time).
+constexpr u32 TEXTURE_UV_INPUT = 0;
+constexpr u32 TEXTURE_SCALE_INPUT = 1;
+constexpr u32 TEXTURE_SLOT_INPUT = 2;
+constexpr f32 TEXEL_CENTRE = 0.5f;
+constexpr f32 BYTE_MAX = 255.0f;
 
 void Report(std::vector<Diagnostic>& out, DiagCode code, graph::NodeHandle node, u32 slot, std::string message)
 {
@@ -91,7 +97,8 @@ LinkIndex BuildLinkIndex(const graph::Graph& g)
 const char* DiagName(DiagCode code)
 {
     static const char* const NAMES[] = { "UNKNOWN_KIND",      "SOCKET_MISMATCH", "NO_OUTPUT", "MULTIPLE_OUTPUTS",
-                                         "UNLINKED_REQUIRED", "TYPE_MISMATCH",   "CYCLE",     "INVALID_IR" };
+                                         "UNLINKED_REQUIRED", "TYPE_MISMATCH",   "CYCLE",     "INVALID_IR",
+                                         "NOT_CONSTANT" };
     return NAMES[static_cast<u32>(code)];
 }
 
@@ -179,6 +186,7 @@ bool Lower(
         // Inputs: linked values (converted), or defaults as parameters / constants / attributes.
         std::vector<u32> args(inCount, NO_VALUE);
         bool inputsOk = true;
+        u32 textureSlot = 0;
         for (u32 s = 0; s < inCount; ++s)
         {
             const u32 row = inBegin + s;
@@ -186,12 +194,36 @@ bool Lower(
             const SourceRef source{ node, 0, static_cast<u8>(s) };
             const graph::SocketHandle from =
                 inSockets[s].index < links.m_From.size() ? links.m_From[inSockets[s].index] : graph::SocketHandle{};
+            if (cat.m_KindOp[kind] == Op::TEXTURE && s == TEXTURE_SLOT_INPUT)
+            {
+                // The slot picks a binding, so it is part of the shader text: a typed value, never a parameter or a link.
+                if (graph::IsValid(g, from))
+                {
+                    Report(
+                        diags,
+                        DiagCode::NOT_CONSTANT,
+                        node,
+                        s,
+                        std::string("input '") + cat.m_Sockets.m_Name[row] + "' of " + name +
+                            " is read when compiling; type a number instead of linking it"
+                    );
+                    inputsOk = false;
+                    continue;
+                }
+                const bool set = inSockets[s].index < defaults.m_Set.size() && defaults.m_Set[inSockets[s].index];
+                const f32 value =
+                    std::round(set ? defaults.m_Value[inSockets[s].index].m_X : cat.m_Sockets.m_Default[row].m_X);
+                textureSlot = value <= 0.0f                ? 0u
+                              : value >= TEXTURE_SLOTS - 1 ? TEXTURE_SLOTS - 1
+                                                           : static_cast<u32>(value);
+                continue;
+            }
             if (graph::IsValid(g, from))
             {
                 const u32 v = from.index < valueOfOutput.size() ? valueOfOutput[from.index] : NO_VALUE;
                 if (v == NO_VALUE)
                 {
-                    inputsOk = false; // the source node failed; it has its own diagnostic
+                    inputsOk = false;  // the source node failed; it has its own diagnostic
                     continue;
                 }
                 const ValueType have = IrType(typeOfOutput[from.index]);
@@ -281,9 +313,15 @@ bool Lower(
             const ValueType type = IrType(cat.m_Sockets.m_Type[row]);
             const SourceRef source{ node, 1, static_cast<u8>(s) };
             u32 v = NO_VALUE;
-            if (op == Op::COUNT) // pass
+            if (op == Op::COUNT)  // pass
             {
                 v = args[0];
+            }
+            else if (op == Op::TEXTURE)
+            {
+                const u32 scale = Emit(ir, Op::SPLAT, ValueType::F2, { args[TEXTURE_SCALE_INPUT] }, 0, source);
+                const u32 uv = Emit(ir, Op::MUL, ValueType::F2, { args[TEXTURE_UV_INPUT], scale }, 0, source);
+                v = Emit(ir, Op::TEXTURE, type, { uv }, textureSlot, source);
             }
             else if (op == Op::ATTR || op == Op::EXTRACT)
             {
@@ -397,6 +435,13 @@ bool ValidateIr(const Ir& ir, std::string* error)
                     return fail(i, "needs the surface fields");
                 }
                 break;
+            case Op::TEXTURE:
+                if (!count(1) || argType(0) != ValueType::F2 || ir.m_Imm[i] >= TEXTURE_SLOTS ||
+                    (type != ValueType::F3 && type != ValueType::F4))
+                {
+                    return fail(i, "needs one f2 uv, a slot below TEXTURE_SLOTS and an f3 / f4 result");
+                }
+                break;
             case Op::OUTPUT:
                 if (!count(1) || argType(0) != ValueType::SURFACE)
                 {
@@ -437,7 +482,7 @@ OptimizeStats Optimize(Ir& ir)
         const Op op = ir.m_Op[i];
         // Fold: every argument is a constant and the op is pure arithmetic.
         const bool foldable = op != Op::CONST && op != Op::PARAM && op != Op::ATTR && op != Op::SURFACE &&
-                              op != Op::OUTPUT && ir.m_ArgCount[i] > 0;
+                              op != Op::OUTPUT && op != Op::TEXTURE && ir.m_ArgCount[i] > 0;
         bool allConst = foldable;
         for (u32 a = 0; a < ir.m_ArgCount[i] && allConst; ++a)
         {
@@ -459,7 +504,7 @@ OptimizeStats Optimize(Ir& ir)
         // CSE: same op, type, immediate (constant value for CONST) and arguments.
         if (ir.m_Op[i] == Op::OUTPUT || ir.m_Op[i] == Op::PARAM)
         {
-            continue; // parameters are separate edit slots even with equal values
+            continue;  // parameters are separate edit slots even with equal values
         }
         key.assign(reinterpret_cast<const char*>(&ir.m_Op[i]), 1);
         key.append(reinterpret_cast<const char*>(&ir.m_Type[i]), 1);
@@ -653,6 +698,43 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 argCount)
     return Mask(r, type);
 }
 
+Vec4 SampleTexture(const Texture& texture, f32 u, f32 v)
+{
+    if (!texture.m_Rgba8 || texture.m_Width == 0 || texture.m_Height == 0)
+    {
+        return { 1.0f, 1.0f, 1.0f, 1.0f };
+    }
+    const i64 w = texture.m_Width;
+    const i64 h = texture.m_Height;
+    const f32 tu = u * static_cast<f32>(w) - TEXEL_CENTRE;
+    const f32 tv = v * static_cast<f32>(h) - TEXEL_CENTRE;
+    const f32 fu = std::floor(tu);
+    const f32 fv = std::floor(tv);
+    const f32 au = tu - fu;
+    const f32 av = tv - fv;
+    auto wrap = [](i64 i, i64 n)
+    {
+        const i64 m = i % n;
+        return m < 0 ? m + n : m;
+    };
+    const i64 x0 = wrap(static_cast<i64>(fu), w);
+    const i64 x1 = wrap(static_cast<i64>(fu) + 1, w);
+    const i64 y0 = wrap(static_cast<i64>(fv), h);
+    const i64 y1 = wrap(static_cast<i64>(fv) + 1, h);
+    auto texel = [&](i64 x, i64 y, u32 c)
+    {
+        return static_cast<f32>(texture.m_Rgba8[(y * w + x) * 4 + c]) / BYTE_MAX;
+    };
+    f32 out[4];
+    for (u32 c = 0; c < 4; ++c)
+    {
+        const f32 top = texel(x0, y0, c) + (texel(x1, y0, c) - texel(x0, y0, c)) * au;
+        const f32 bottom = texel(x0, y1, c) + (texel(x1, y1, c) - texel(x0, y1, c)) * au;
+        out[c] = top + (bottom - top) * av;
+    }
+    return { out[0], out[1], out[2], out[3] };
+}
+
 void Interpret(
     const Ir& ir,
     const ShadingInputs& inputs,
@@ -686,9 +768,17 @@ void Interpret(
                 values[i] = Mask(v, type);
                 break;
             }
+            case Op::TEXTURE:
+            {
+                const Vec4& uv = values[Arg(ir, i, 0)];
+                const Texture white{};
+                const Texture& t = inputs.m_Textures ? inputs.m_Textures[ir.m_Imm[i]] : white;
+                values[i] = Mask(SampleTexture(t, uv.m_X, uv.m_Y), type);
+                break;
+            }
             case Op::SURFACE:
             case Op::OUTPUT:
-                break; // records, not values
+                break;  // records, not values
             default:
                 for (u32 a = 0; a < ir.m_ArgCount[i]; ++a)
                 {
@@ -714,4 +804,4 @@ void Interpret(
         }
     }
 }
-} // namespace material
+}  // namespace material

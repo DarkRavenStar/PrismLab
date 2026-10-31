@@ -520,7 +520,8 @@ int RunStressBench(const Options& o)
         results.push_back(BenchEntity(scene, desc, o.m_Frames, aspect, 4, "entity store 4 workers"));
         results.push_back(BenchEntity(scene, desc, o.m_Frames, aspect, 8, "entity store 8 workers"));
     }
-    std::printf("| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | bytes/frame |\n");
+    std::printf("| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | "
+                "bytes/frame |\n");
     std::printf("|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|\n");
     for (const BenchResult& r : results)
     {

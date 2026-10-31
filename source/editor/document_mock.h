@@ -38,6 +38,10 @@ public:
     {
         return m_Data.m_Kinds[node];
     }
+    const std::vector<NodeKind>& Kinds() const override
+    {
+        return Catalogue();
+    }
 
     u32 AddNode(u32 kind, ui::Vec2 pos) override;
     u32 AddReroute(ui::Vec2 pos, ui::SocketType type) override;

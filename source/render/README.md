@@ -64,7 +64,7 @@ render::SetMaterialParam(program, slot, { 0.5f });                              
 
 Bindings (checked on SDL 3.4.10, Direct3D 12 and Vulkan): fragment uniform slot 0 = `cbuffer MaterialParams : register(b0, space3)`, slot 1 = the renderer's frame constants (`b1, space3`), vertex uniform slot 0 = frame constants, vertex storage slot 0 = instance records.
 Texture slots: four `Texture2D` + `SamplerState` pairs in fragment set 2 (`t0..t3`, `s0..s3`, `space2`, combined image samplers in SPIR-V), `prism_texture(slot, uv)` is declared ahead of the generated text, empty slots read a 1 x 1 white texture, textures are RGBA8 with a linear / repeat sampler (`CreateTexture`, `UploadToTexture`, `SetMaterialTexture`).
-The IR has no texture op yet, so `ImageTexture` is still the checker stub and the contract is exercised by a hand-written wrapper in the test.
+`ImageTexture` samples these slots since 5244593 (Op::TEXTURE, slot fixed at compile time, CPU `material::SampleTexture`); the golden test binds a 4 x 4 image to slot 0 and compares the interpreter with the GPU (tolerance 6e-3 absolute for texture fixtures: the GPU filters with fixed-point weights). `CheckerTexture` is the old procedural node.
 
 ### Editor feed ([editor_preview.h](editor_preview.h))
 

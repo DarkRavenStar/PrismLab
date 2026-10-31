@@ -5,12 +5,34 @@
 
 #include <memory>
 #include <span>
+#include <string>
+#include <vector>
 
 #include <core/types.h>
 #include <ui/graph_view.h>
 
 namespace editor
 {
+struct NodeKind;
+
+// Result of compiling the document as a material (material documents only). The renderer consumes it: m_Hlsl is the
+// self-contained text of source/material (EvaluateMaterial), m_Params the constant buffer (float4 per slot).
+struct MaterialResult
+{
+    u64 m_Version =
+        0;  // increases when the HLSL text of a successful compile changed (value edits only change m_Params)
+    bool m_Ok = false;  // the newest edit compiled; when false the fields below are the last good result
+    u32 m_ErrorCount = 0;  // diagnostics of the newest edit
+    u32 m_InstructionCount = 0;
+    f32 m_CompileMillis = 0.0f;
+    std::string m_Hlsl;
+    std::vector<f32> m_Params;  // 4 floats per slot
+    f32 m_BaseColor[3] = {};  // CPU interpreter, centre of the surface (placeholder viewport, tests)
+    f32 m_Metalness = 0.0f;
+    f32 m_Roughness = 0.0f;
+    f32 m_Emission[3] = {};
+};
+
 class IDocument
 {
 public:
@@ -20,6 +42,18 @@ public:
     virtual ui::GraphView View() const = 0;
     virtual const char* Name() const = 0;
     virtual u32 KindOf(u32 node) const = 0;  // catalogue index
+    virtual const std::vector<NodeKind>& Kinds() const = 0;  // the node kinds this document can add (library, search)
+    virtual void Update()
+    {
+    }  // once per frame: recompile and refresh derived data
+    virtual const char* NodeMessage(u32) const
+    {
+        return nullptr;
+    }  // compile diagnostic of a node, or nullptr
+    virtual const MaterialResult* Material() const
+    {
+        return nullptr;
+    }
 
     virtual u32 AddNode(u32 kind, ui::Vec2 pos) = 0;  // returns the new node index
     virtual u32 AddReroute(ui::Vec2 pos, ui::SocketType type) = 0;

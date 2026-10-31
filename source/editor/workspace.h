@@ -31,7 +31,7 @@ struct LogLine
     // Start-up choices from the command line (screenshots and checks drive the editor without input).
 struct WorkspaceOptions
 {
-    const char* m_Scene = "material";
+    const char* m_Scene = "pbr";  // falls back to "material" when the build has no material catalogue
     const char* m_Open = "";        // "palette" or "search": open that popup on the first frames
     const char* m_Select = "";      // comma separated node indices to select on the first frame
     bool m_HaveZoom = false;        // frame the view at this zoom (around m_Focus, or the middle of the graph)
@@ -77,6 +77,8 @@ struct Workspace
 
     ui::Vec2 m_GraphCentreWorld;  // world point at the middle of the canvas, where library clicks add nodes
     ViewportSlot m_Viewport;  // see viewport.h
+    u64 m_LastCompileVersion = 0;
+    u32 m_LastErrorCount = 0;
     bool m_QuitRequested = false;
     f32 m_FramesPerSecond = 0.0f;
     u64 m_FrameIndex = 0;

@@ -4,6 +4,7 @@
 // driver, software renderer: no window, no input) and writes the last one as a PNG. `--scene` picks a demo scene.
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include <editor/touch.h>
 #include <editor/workspace.h>
 #include <profile/profile.h>
+#include <render/editor_preview.h>
 #include <ui/theme.h>
 
 #include "imgui.h"
@@ -33,6 +35,7 @@ constexpr int WINDOW_HEIGHT = 720;
 constexpr int SHOT_WIDTH = 1920;
 constexpr int SHOT_HEIGHT = 1080;
 constexpr int SHOT_DEFAULT_AFTER = 8;
+constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f;  // radians of turn per pixel of drag in the Viewport panel
 constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make the first frames slow
 
 struct Options
@@ -45,6 +48,7 @@ struct Options
     int height = 0;
     bool reportTiming = false;
     bool selftest = false;
+    bool sceneGiven = false;
     const char* demo = "";
     editor::WorkspaceOptions workspace;
 };
@@ -78,6 +82,7 @@ Options ParseOptions(int argc, char** argv)
         else if (std::strcmp(argv[i], "--scene") == 0 && hasValue)
         {
             options.workspace.m_Scene = argv[++i];
+            options.sceneGiven = true;
         }
         else if (std::strcmp(argv[i], "--select") == 0 && hasValue)
         {
@@ -208,7 +213,11 @@ float Percentile(std::vector<float> values, float p)
 
 int main(int argc, char** argv)
 {
-    const Options options = ParseOptions(argc, argv);
+    Options options = ParseOptions(argc, argv);
+    if (options.selftest && !options.sceneGiven)
+    {
+        options.workspace.m_Scene = "material";  // the scripted checks address the nodes of the material scene by index
+    }
     const bool headless = options.smoke || options.selftest || options.screenshotPath != nullptr;
     if (headless)
     {
@@ -274,6 +283,8 @@ int main(int argc, char** argv)
     u64 previousMicros = profile::NowMicros();
     f32 smoothedFps = 60.0f;
     editor::TouchState touch;
+    static render::EditorPreview editorPreview;  // creates its GPU device on first use
+    f32 previewYaw = 0.0f;
     ui::View loggedView = workspace.m_Canvas.m_View;
     while (running)
     {
@@ -310,6 +321,28 @@ int main(int argc, char** argv)
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
         editor::DrawWorkspace(workspace, smoothedFps);
+        if (!options.smoke)
+        {
+            // The renderer's live picture of the material (source/render/editor_preview.h): a new HLSL version recompiles in the
+            // background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU placeholder in the panel.
+            editor::ViewportSlot& slot = editor::GetViewport(workspace);
+            if (const editor::MaterialResult* m = workspace.m_Doc->Material(); m != nullptr && m->m_Version != 0)
+            {
+                if (slot.m_Input.m_Down[0])
+                {
+                    previewYaw += slot.m_Input.m_Delta.x * PREVIEW_YAW_PER_PIXEL;  // drag the preview to turn the shape
+                }
+                render::EditorPreviewInput input;
+                input.m_Version = m->m_Version;
+                input.m_Hlsl = &m->m_Hlsl;
+                input.m_Params = &m->m_Params;
+                input.m_Yaw = previewYaw;
+                SDL_Texture* texture = render::UpdateEditorPreview(editorPreview, renderer, input);
+                slot.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
+                slot.m_Width = texture ? render::EDITOR_PREVIEW_SIZE : 0;
+                slot.m_Height = slot.m_Width;
+            }
+        }
         if (options.selftest)
         {
             editor::SelfTestAfterFrame(selftest, workspace);
@@ -398,6 +431,7 @@ int main(int argc, char** argv)
             static_cast<double>(Percentile(frameMillis, 0.95f))
         );
     }
+    render::DestroyEditorPreview(editorPreview);
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

@@ -56,6 +56,31 @@ float prism_fresnel_schlick(float ior, float3 n, float3 v)
 }
 )";
 
+// The renderer's texture layout (source/render/material_pass.cpp, TEXTURE_DECLS): set 2, TEXTURE_SLOTS pairs, combined
+// image samplers in SPIR-V.
+const char* const TEXTURE_DECLS = R"(
+#ifndef PRISM_TEXTURE_SLOTS_DECLARED
+#define PRISM_TEXTURE_SLOTS_DECLARED
+[[vk::combinedImageSampler]] Texture2D g_Texture0 : register(t0, space2);
+[[vk::combinedImageSampler]] SamplerState g_Sampler0 : register(s0, space2);
+[[vk::combinedImageSampler]] Texture2D g_Texture1 : register(t1, space2);
+[[vk::combinedImageSampler]] SamplerState g_Sampler1 : register(s1, space2);
+[[vk::combinedImageSampler]] Texture2D g_Texture2 : register(t2, space2);
+[[vk::combinedImageSampler]] SamplerState g_Sampler2 : register(s2, space2);
+[[vk::combinedImageSampler]] Texture2D g_Texture3 : register(t3, space2);
+[[vk::combinedImageSampler]] SamplerState g_Sampler3 : register(s3, space2);
+
+float4 prism_texture(uint slot, float2 uv)
+{
+    if (slot == 0) { return g_Texture0.Sample(g_Sampler0, uv); }
+    if (slot == 1) { return g_Texture1.Sample(g_Sampler1, uv); }
+    if (slot == 2) { return g_Texture2.Sample(g_Sampler2, uv); }
+    return g_Texture3.Sample(g_Sampler3, uv);
+}
+#endif
+)";
+static_assert(TEXTURE_SLOTS == 4, "TEXTURE_DECLS declares four slots");
+
 const char* const SWATCH = R"(
 struct PrismSwatchVaryings
 {
@@ -157,6 +182,10 @@ std::string V(u32 id)
 std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
 {
     std::string out = PRELUDE;
+    if (options.m_DeclareTextures)
+    {
+        out += TEXTURE_DECLS;
+    }
     const size_t paramCount = ir.m_Params.size() > 0 ? ir.m_Params.size() : 1; // HLSL has no zero-size arrays
     out += "\ncbuffer MaterialParams : register(b0, space3)\n{\n    float4 g_MaterialParams[" +
            std::to_string(paramCount) + "];\n};\n\n";
@@ -229,6 +258,9 @@ std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
                     expr += (k ? ", " : "") + a(k);
                 }
                 expr += ")";
+                break;
+            case Op::TEXTURE:
+                expr = "prism_texture(" + std::to_string(ir.m_Imm[i]) + ", " + a(0) + ")" + Swizzle(type);
                 break;
             case Op::SURFACE:
                 out += "    MaterialSurface " + V(i) + ";\n";

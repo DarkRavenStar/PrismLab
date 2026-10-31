@@ -42,6 +42,7 @@ const OpName kOps[] = {
     { "call", Op::CALL, 0 },
     { "surface", Op::SURFACE, 0 },
     { "output", Op::OUTPUT, 0 },
+    { "texture", Op::TEXTURE, 0 },
 };
 
 const char* const kAttributes[] = { "uv", "normal", "position", "view" };
@@ -292,6 +293,11 @@ bool AddKind(Catalogue& c, const reflect::Record& r, std::string* errors)
             break;
         case Op::CALL:
             shapeOk = outputCount == 1;
+            break;
+        case Op::TEXTURE: // (uv, scale, slot) -> colour; Lower reads the slot as an immediate
+            shapeOk = inputCount == 3 && outputCount == 1 && types[inputBegin] == SocketType::VEC2 &&
+                      types[inputBegin + 1] == SocketType::FLOAT && types[inputBegin + 2] == SocketType::FLOAT &&
+                      types[outputBegin] == SocketType::COLOR;
             break;
         default:
             shapeOk = inputCount == 2 && outputCount == 1;

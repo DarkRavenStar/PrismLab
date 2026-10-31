@@ -81,7 +81,7 @@ bool Near(f32 a, f32 b)
 void BuildFull(Fixture& f)
 {
     const graph::NodeHandle uv = f.Node("TextureCoordinate");
-    const graph::NodeHandle tex = f.Node("ImageTexture");      // floor(1.2) + floor(2.4) = 3, odd -> 0.8 grey
+    const graph::NodeHandle tex = f.Node("CheckerTexture");    // floor(1.2) + floor(2.4) = 3, odd -> 0.8 grey
     f.Link(uv, 0, tex, 0);
     f.Set(tex, 1, 4.0f);
     const graph::NodeHandle fresnel = f.Node("Fresnel");       // f0 0.04, cos 0.8: 0.04 + 0.96 * 0.2^5 = 0.0403072
@@ -395,6 +395,133 @@ TEST_CASE(MalformedGraphs)
     }
 }
 
+namespace
+{
+// A 2 x 2 RGBA8 test texture: red, green / blue, yellow (top row first).
+const u8 TEXELS[2 * 2 * 4] = { 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 128 };
+
+// uv -> ImageTexture (scale 2, slot 2) -> base colour; returns the output node of the texture for diagnostics.
+graph::NodeHandle BuildTextured(Fixture& f)
+{
+    const graph::NodeHandle uv = f.Node("TextureCoordinate");
+    const graph::NodeHandle tex = f.Node("ImageTexture");
+    f.Link(uv, 0, tex, 0);
+    f.Set(tex, 1, 2.0f);
+    f.Set(tex, 2, 2.0f);
+    const graph::NodeHandle surface = f.Node("OpenPbrSurface");
+    f.Link(tex, 0, surface, 0);
+    const graph::NodeHandle output = f.Node("MaterialOutput");
+    f.Link(surface, 0, output, 0);
+    return tex;
+}
+} // namespace
+
+TEST_CASE(TextureOpSamplesItsSlot)
+{
+    // Sampler by hand: texel centres at 0.25 / 0.75; (0.5, 0.25) lies halfway between red and green on the top row;
+    // (0.5, 0.5) is the average of all four; (1.25, -0.75) wraps to (0.25, 0.25) = red; empty texture = white.
+    const Texture t{ TEXELS, 2, 2 };
+    const Vec4 top = SampleTexture(t, 0.5f, 0.25f);
+    TEST_CHECK(Near(top.m_X, 0.5f) && Near(top.m_Y, 0.5f) && top.m_Z == 0.0f && Near(top.m_W, 1.0f));
+    const Vec4 mid = SampleTexture(t, 0.5f, 0.5f);
+    TEST_CHECK(Near(mid.m_X, 0.5f) && Near(mid.m_Y, 0.5f) && Near(mid.m_Z, 0.25f));
+    TEST_CHECK(Near(mid.m_W, (3.0f + 128.0f / 255.0f) / 4.0f));
+    const Vec4 wrapped = SampleTexture(t, 1.25f, -0.75f);
+    TEST_CHECK(Near(wrapped.m_X, 1.0f) && wrapped.m_Y == 0.0f && wrapped.m_Z == 0.0f);
+    const Vec4 white = SampleTexture(Texture{}, 0.3f, 0.7f);
+    TEST_CHECK(white.m_X == 1.0f && white.m_Y == 1.0f && white.m_Z == 1.0f && white.m_W == 1.0f);
+
+    for (bool bake : { false, true })
+    {
+        Fixture f;
+        BuildTextured(f);
+        TEST_REQUIRE(f.m_Ok);
+        Ir ir;
+        std::vector<Diagnostic> diags;
+        TEST_REQUIRE(Lower(f.m_Graph, Cat(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diags));
+        Optimize(ir);
+        std::string error;
+        TEST_CHECK_MSG(ValidateIr(ir, &error), error.c_str());
+        u32 textures = 0;
+        for (u32 i = 0; i < ir.Count(); ++i)
+        {
+            if (ir.m_Op[i] == Op::TEXTURE)
+            {
+                ++textures;
+                TEST_CHECK(ir.m_Imm[i] == 2 && ir.m_Type[i] == ValueType::F3);
+            }
+        }
+        TEST_CHECK(textures == 1);  // not folded, even with constant uv inputs
+        if (bake)
+        {
+            TEST_CHECK(MatchesGolden("texture_baked.opt.ir", DumpIr(ir)));
+            TEST_CHECK(
+                MatchesGolden("texture_baked.hlsl", EmitHlsl(ir, { .m_SwatchEntry = false, .m_DeclareTextures = true }))
+            );
+        }
+
+        // uv (0.25, 0.125) * scale 2 = (0.5, 0.25): halfway between red and green. The texture sits in slot 2 only.
+        Texture slots[TEXTURE_SLOTS] = {};
+        slots[2] = t;
+        ShadingInputs in;
+        in.m_Uv = { 0.25f, 0.125f, 0.0f, 0.0f };
+        in.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
+        in.m_Textures = slots;
+        std::vector<Vec4> values;
+        MaterialSurface s;
+        Interpret(ir, in, {}, values, &s);
+        TEST_CHECK(Near(s.m_BaseColor.m_X, 0.5f) && Near(s.m_BaseColor.m_Y, 0.5f) && s.m_BaseColor.m_Z == 0.0f);
+        TEST_CHECK(s.m_BaseColor.m_W == 0.0f);  // colour = F3: alpha masked off
+
+        in.m_Textures = nullptr;  // nothing bound: white, like the renderer's empty slots
+        Interpret(ir, in, {}, values, &s);
+        TEST_CHECK(s.m_BaseColor.m_X == 1.0f && s.m_BaseColor.m_Y == 1.0f && s.m_BaseColor.m_Z == 1.0f);
+    }
+
+    // HLSL: the call names the slot; declarations only on request, guarded for a host that declares them too.
+    Fixture f;
+    BuildTextured(f);
+    Ir ir;
+    std::vector<Diagnostic> diags;
+    TEST_REQUIRE(Lower(f.m_Graph, Cat(), f.m_Defaults, {}, ir, diags));
+    Optimize(ir);
+    const std::string plain = EmitHlsl(ir);
+    TEST_CHECK(plain.find("prism_texture(2, ") != std::string::npos);
+    TEST_CHECK(plain.find("register(t0, space2)") == std::string::npos);
+    const std::string declared = EmitHlsl(ir, { .m_DeclareTextures = true });
+    TEST_CHECK(declared.find("Texture2D g_Texture2 : register(t2, space2)") != std::string::npos);
+    TEST_CHECK(declared.find("SamplerState g_Sampler2 : register(s2, space2)") != std::string::npos);
+    TEST_CHECK(declared.find("#ifndef PRISM_TEXTURE_SLOTS_DECLARED") != std::string::npos);
+}
+
+TEST_CASE(TextureSlotMustBeTyped)
+{
+    Fixture f;  // a link into the slot input: NOT_CONSTANT on that node and slot
+    const graph::NodeHandle tex = BuildTextured(f);
+    const graph::NodeHandle value = f.Node("Value");
+    f.Link(value, 0, tex, 2);
+    TEST_REQUIRE(f.m_Ok);
+    Ir ir;
+    std::vector<Diagnostic> diags;
+    TEST_CHECK(!Lower(f.m_Graph, Cat(), f.m_Defaults, {}, ir, diags) && HasCode(diags, DiagCode::NOT_CONSTANT));
+    TEST_CHECK(!diags.empty() && diags[0].m_Node == tex && diags[0].m_Slot == 2);
+
+    Fixture g;  // slot 9 clamps to the last slot; the slot never becomes a parameter
+    const graph::NodeHandle t2 = BuildTextured(g);
+    g.Set(t2, 2, 9.0f);
+    Ir ir2;
+    std::vector<Diagnostic> diags2;
+    TEST_REQUIRE(Lower(g.m_Graph, Cat(), g.m_Defaults, {}, ir2, diags2));
+    for (u32 i = 0; i < ir2.Count(); ++i)
+    {
+        TEST_CHECK(ir2.m_Op[i] != Op::TEXTURE || ir2.m_Imm[i] == TEXTURE_SLOTS - 1);
+    }
+    for (const SourceRef& p : ir2.m_ParamSource)
+    {
+        TEST_CHECK(!(p.m_Node == t2 && p.m_Slot == 2));
+    }
+}
+
 TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
 {
     const std::string dxc = FindDxc();
@@ -429,7 +556,7 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
         {
             TEST_CHECK(
                 r.m_Blob[0] == 0x03 && r.m_Blob[1] == 0x02 && r.m_Blob[2] == 0x23 && r.m_Blob[3] == 0x07
-            ); // SPIR-V magic
+            );  // SPIR-V magic
         }
     }
     // Same text again (another key): served from the cache, no DXC run.
@@ -465,6 +592,28 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     );
     const ShaderServiceStats stats = Stats(*service);
     TEST_CHECK(stats.m_Cancelled >= 1);
+
+    // A textured material with its own texture declarations (set 2) compiles to both targets.
+    {
+        Fixture t;
+        BuildTextured(t);
+        Ir tir;
+        std::vector<Diagnostic> tdiags;
+        TEST_REQUIRE(Lower(t.m_Graph, Cat(), t.m_Defaults, {}, tir, tdiags));
+        Optimize(tir);
+        const std::string textured = EmitHlsl(tir, { .m_DeclareTextures = true });
+        for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
+        {
+            Submit(*service, { .m_Key = 4, .m_Hlsl = textured, .m_Target = target });
+        }
+        WaitIdle(*service);
+        for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
+        {
+            ShaderResult r;
+            TEST_REQUIRE(Query(*service, 4, target, &r));
+            TEST_CHECK_MSG(r.m_State == ShaderState::READY, r.m_Error.c_str());
+        }
+    }
     ShaderServiceDestroy(service);
 
     // A new service finds the blobs on disk.

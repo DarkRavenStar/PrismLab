@@ -7,6 +7,7 @@
 #include <editor/document.h>
 #include <editor/document_mock.h>
 #include <editor/graph_document.h>
+#include <editor/material_document.h>
 #include <ui/canvas.h>
 
 namespace editor
@@ -239,12 +240,22 @@ std::unique_ptr<MockDocument> BuildShowcase()
 
 const char* const* SceneNames(u32& count)
 {
+    static const char* const WITH_MATERIAL[] = { "pbr", "pbr_error", "material", "stress", "showcase", "empty" };
+    if (MaterialSceneAvailable())
+    {
+        count = static_cast<u32>(sizeof(WITH_MATERIAL) / sizeof(WITH_MATERIAL[0]));
+        return WITH_MATERIAL;
+    }
     count = static_cast<u32>(sizeof(SCENE_NAMES) / sizeof(SCENE_NAMES[0]));
     return SCENE_NAMES;
 }
 
 std::unique_ptr<IDocument> MakeSceneWithBackend(const char* name, bool useGraph)
 {
+    if (std::strncmp(name, "pbr", 3) == 0)
+    {
+        return MakeMaterialScene(name);
+    }
     std::unique_ptr<MockDocument> mock;
     if (std::strcmp(name, "material") == 0)
     {

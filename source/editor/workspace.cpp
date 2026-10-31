@@ -357,17 +357,32 @@ void DrawMenuBar(Workspace& ws)
         ImGui::EndMenu();
     }
     // right side: compile status chip
-    const char* chip = "Compile: OK 3.2 ms (mock)";
+    char chipText[96] = "Compile: OK 3.2 ms (mock)";
+    u32 chipColor = ui::Color(ui::Role::STATUS_OK);
+    if (const MaterialResult* m = ws.m_Doc->Material())
+    {
+        if (m->m_Ok)
+        {
+            std::snprintf(
+                chipText,
+                sizeof(chipText),
+                "Compile: OK %.2f ms, %u instr",
+                static_cast<double>(m->m_CompileMillis),
+                m->m_InstructionCount
+            );
+        }
+        else
+        {
+            std::snprintf(chipText, sizeof(chipText), "Compile: %u error(s)", m->m_ErrorCount);
+            chipColor = ui::Color(ui::Role::STATUS_ERROR);
+        }
+    }
+    const char* chip = chipText;
     const f32 chipWidth = ImGui::CalcTextSize(chip).x + 28.0f;
     ImGui::SetCursorPosX(ImGui::GetWindowWidth() - chipWidth - 12.0f);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    DrawDot(
-        dl,
-        ImVec2(p.x + 6.0f, p.y + ImGui::GetTextLineHeight() * 0.5f + 3.0f),
-        3.5f,
-        ui::Color(ui::Role::STATUS_OK)
-    );
+    DrawDot(dl, ImVec2(p.x + 6.0f, p.y + ImGui::GetTextLineHeight() * 0.5f + 3.0f), 3.5f, chipColor);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f);
     ImGui::TextDisabled("%s", chip);
     ImGui::EndMainMenuBar();
@@ -429,7 +444,7 @@ void DrawLibrary(Workspace& ws)
     ImGui::SetNextItemWidth(-1.0f);
     ImGui::InputTextWithHint("##library_filter", "Search nodes...", ws.m_LibraryFilter, sizeof(ws.m_LibraryFilter));
     ImGui::Spacing();
-    const std::vector<NodeKind>& kinds = Catalogue();
+    const std::vector<NodeKind>& kinds = ws.m_Doc->Kinds();
     const bool filtering = ws.m_LibraryFilter[0] != '\0';
     static const ui::Category ORDER[] = { ui::Category::INPUT,  ui::Category::TEXTURE, ui::Category::COLOR,
                                           ui::Category::VECTOR, ui::Category::SHADER,  ui::Category::UTILITY,
@@ -642,10 +657,16 @@ void DrawInspector(Workspace& ws)
     {
         ImGui::TextDisabled("+ %u more selected", static_cast<unsigned>(selected.size() - 1));
     }
+    if (const char* message = ws.m_Doc->NodeMessage(node))
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::Color(ui::Role::STATUS_ERROR));
+        ImGui::TextWrapped("%s", message);
+        ImGui::PopStyleColor();
+    }
     const u32 kind = ws.m_Doc->KindOf(node);
     if (kind != ui::NONE)
     {
-        ImGui::TextDisabled("%s", Catalogue()[kind].m_Description);
+        ImGui::TextDisabled("%s", ws.m_Doc->Kinds()[kind].m_Description);
     }
     ImGui::Spacing();
     if (ReflectionAvailable())
@@ -742,6 +763,16 @@ void DrawViewport(Workspace& ws)
                 break;
             }
         }
+        if (const MaterialResult* m = ws.m_Doc->Material())
+        {
+            // The material's own surface, evaluated by the CPU interpreter, until the renderer publishes a texture.
+            auto enc = [](f32 c)
+            {
+                return static_cast<u32>(std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f + 0.5f);
+            };
+            rgb = (enc(m->m_BaseColor[0]) << 16) | (enc(m->m_BaseColor[1]) << 8) | enc(m->m_BaseColor[2]);
+            title = m->m_Ok ? "material result" : "material (last good compile)";
+        }
         const ImVec2 centre(origin.x + avail.x * 0.5f, origin.y + avail.y * 0.5f);
         const f32 radius = std::max(std::min(avail.x, avail.y) * 0.36f, 10.0f);
         const u32 base = ui::Rgba(rgb);
@@ -759,7 +790,7 @@ void DrawViewport(Workspace& ws)
         dl->AddText(
             ImVec2(origin.x + 12.0f, origin.y + avail.y - 24.0f),
             ui::WithAlpha(ui::Color(ui::Role::TEXT_DIM), 150),
-            "Placeholder shading, the renderer arrives later"
+            "CPU placeholder (no GPU preview available)"
         );
     }
     dl->AddText(ImVec2(origin.x + 12.0f, origin.y + 10.0f), ui::Color(ui::Role::TEXT_DIM), title);
@@ -929,7 +960,7 @@ void DrawGraph(Workspace& ws)
                 ScreenToWorld(ws.m_Canvas.m_View, ws.m_Canvas.m_Origin, FromIm(ImGui::GetIO().MousePos));
             const u32 node = ws.m_Doc->AddNode(kind, world);
             SelectOnly(ws, node);
-            WorkspaceLog(ws, LogLevel::INFO, "Added %s", Catalogue()[kind].m_Name);
+            WorkspaceLog(ws, LogLevel::INFO, "Added %s", ws.m_Doc->Kinds()[kind].m_Name);
         }
         ImGui::EndDragDropTarget();
     }
@@ -1027,7 +1058,7 @@ void DrawSearchPopup(Workspace& ws)
             }
         }
     }
-    const std::vector<NodeKind>& kinds = Catalogue();
+    const std::vector<NodeKind>& kinds = ws.m_Doc->Kinds();
     std::vector<u32> hits;
     for (u32 i = 0; i < kinds.size(); ++i)
     {
@@ -1398,8 +1429,12 @@ void InitWorkspace(Workspace& ws, const WorkspaceOptions& options)
     ws.m_Options = options;
     ws.m_ResetLayout = options.m_ResetLayout;
     WorkspaceLog(ws, LogLevel::INFO, "PrismLab editor started");
-    WorkspaceLog(ws, LogLevel::INFO, "Document: mock (engine/graph arrives later)");
-    WorkspaceLog(ws, LogLevel::WARN, "Compiler and renderer are not connected yet; the preview is a placeholder");
+    WorkspaceLog(ws, LogLevel::INFO, "Document: engine::graph with a UI sidecar (undo through graph command groups)");
+    WorkspaceLog(
+        ws,
+        LogLevel::INFO,
+        "Viewport: live GPU preview when a GPU and DXC are available, else a CPU placeholder"
+    );
     if (RegisterEditorReflection())
     {
         WorkspaceLog(ws, LogLevel::OK, "Inspector: generated from engine/reflect type tables");
@@ -1409,6 +1444,10 @@ void InitWorkspace(Workspace& ws, const WorkspaceOptions& options)
         WorkspaceLog(ws, LogLevel::WARN, "Inspector: reflection not built in, using the hand-written panel");
     }
     LoadScene(ws, options.m_Scene);
+    if (!ws.m_Doc)
+    {
+        LoadScene(ws, "material");
+    }
     if (!ws.m_Doc)
     {
         LoadScene(ws, "material");
@@ -1423,6 +1462,34 @@ void DrawWorkspace(Workspace& ws, f32 framesPerSecond)
     {
         LoadScene(ws, ws.m_PendingScene.c_str());
         ws.m_PendingScene.clear();
+    }
+    ws.m_Doc->Update();
+    if (const MaterialResult* m = ws.m_Doc->Material())
+    {
+        if (m->m_Version != ws.m_LastCompileVersion || m->m_ErrorCount != ws.m_LastErrorCount)
+        {
+            if (m->m_Ok)
+            {
+                WorkspaceLog(
+                    ws,
+                    LogLevel::OK,
+                    "Compiled material: %u instructions, %.2f ms",
+                    m->m_InstructionCount,
+                    static_cast<double>(m->m_CompileMillis)
+                );
+            }
+            else if (m->m_ErrorCount > 0)
+            {
+                WorkspaceLog(
+                    ws,
+                    LogLevel::ERR,
+                    "Material does not compile: %u diagnostic(s), showing the last good result",
+                    m->m_ErrorCount
+                );
+            }
+            ws.m_LastCompileVersion = m->m_Version;
+            ws.m_LastErrorCount = m->m_ErrorCount;
+        }
     }
     DrawMenuBar(ws);
     DrawStatusBar(ws);

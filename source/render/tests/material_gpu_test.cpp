@@ -57,6 +57,7 @@ const material::Catalogue& Cat()
 struct Fixture
 {
     const char* m_Name = "";
+    bool m_SamplesTexture = false;
     graph::Graph m_Graph = graph::GraphCreate({ .rules = material::MakeTypeRules() });
     material::SocketDefaults m_Defaults;
     bool m_Ok = true;
@@ -123,12 +124,35 @@ void BuildOrangeMetal(Fixture& f)
     f.Surface(base, metal, rough, emission);
 }
 
+// A real texture: ImageTexture samples slot 0 at uv * 2 (bilinear, repeat); the test binds a 4 x 4 image there. Roughness comes
+// from the sampled colour's green channel through a Multiply.
+void BuildImageTexture(Fixture& f)
+{
+    f.m_Name = "image_texture";
+    f.m_SamplesTexture = true;
+    const graph::NodeHandle uv = f.Node("TextureCoordinate");
+    const graph::NodeHandle tex = f.Node("ImageTexture");
+    f.Link(uv, 0, tex, 0);
+    f.Set(tex, 1, 2.0f);
+    f.Set(tex, 2, 0.0f);
+    const graph::NodeHandle metal = f.Node("Value");
+    f.Set(metal, 0, 0.0f);
+    const graph::NodeHandle split = f.Node("SeparateXyz");
+    f.Link(tex, 0, split, 0);
+    const graph::NodeHandle rough = f.Node("Multiply");
+    f.Link(split, 1, rough, 0);
+    f.Set(rough, 1, 0.8f);
+    const graph::NodeHandle emission = f.Node("Rgb");
+    f.Set(emission, 0, 0.0f, 0.0f, 0.0f);
+    f.Surface(tex, metal, rough, emission);
+}
+
 // Attributes and a builtin: checker texture (uv), Fresnel against the view, mixed colour; roughness from the normal.
 void BuildCheckerFresnel(Fixture& f)
 {
     f.m_Name = "checker_fresnel";
     const graph::NodeHandle uv = f.Node("TextureCoordinate");
-    const graph::NodeHandle tex = f.Node("ImageTexture");
+    const graph::NodeHandle tex = f.Node("CheckerTexture");
     f.Link(uv, 0, tex, 0);
     f.Set(tex, 1, 8.0f);
     const graph::NodeHandle fresnel = f.Node("Fresnel");
@@ -158,7 +182,7 @@ void BuildFull(Fixture& f)
 {
     f.m_Name = "full";
     const graph::NodeHandle uv = f.Node("TextureCoordinate");
-    const graph::NodeHandle tex = f.Node("ImageTexture");
+    const graph::NodeHandle tex = f.Node("CheckerTexture");
     f.Link(uv, 0, tex, 0);
     f.Set(tex, 1, 4.0f);
     const graph::NodeHandle fresnel = f.Node("Fresnel");
@@ -202,9 +226,14 @@ void BuildFull(Fixture& f)
     f.Link(surface, 0, output, 0);
 }
 
+// Fixtures that sample a texture get a looser bound: the GPU filters with fixed-point weights (about 1/256 of a texel step),
+// the interpreter with floats.
+f32 g_AbsoluteTolerance = TOLERANCE_ABSOLUTE;
+constexpr f32 TOLERANCE_ABSOLUTE_TEXTURE = 6e-3f;
+
 bool Close(f32 gpu, f32 cpu)
 {
-    return std::fabs(gpu - cpu) <= TOLERANCE_ABSOLUTE + TOLERANCE_RELATIVE * std::fabs(cpu);
+    return std::fabs(gpu - cpu) <= g_AbsoluteTolerance + TOLERANCE_RELATIVE * std::fabs(cpu);
 }
 
 struct Comparison
@@ -236,6 +265,7 @@ Comparison CompareWithInterpreter(
     const material::Ir& ir,
     const std::vector<f32>& gpuParams,
     const std::vector<SurfaceSample>& gpu,
+    const material::Texture* textures,
     bool report = true
 )
 {
@@ -256,6 +286,7 @@ Comparison CompareWithInterpreter(
             shading.m_Normal = { in.m_Normal[0], in.m_Normal[1], in.m_Normal[2], 0.0f };
             shading.m_Position = { in.m_Position[0], in.m_Position[1], in.m_Position[2], 0.0f };
             shading.m_View = { in.m_View[0], in.m_View[1], in.m_View[2], 0.0f };
+            shading.m_Textures = textures;
             material::MaterialSurface cpu;
             material::Interpret(ir, shading, params, values, &cpu);
             const SurfaceSample& g = gpu[y * GRID + x];
@@ -299,6 +330,9 @@ struct Context
     ShaderBlobs m_Blobs;
     std::string m_OutDir;
     u64 m_NextKey = 1;
+    TextureHandle m_Texture;  // bound to slot 0 of every program
+    std::vector<u8> m_TexturePixels;  // its 4 x 4 RGBA8 contents
+    material::Texture m_CpuTextures[material::TEXTURE_SLOTS] = {};  // the same image for the interpreter
     u32 m_Failures = 0;
 };
 
@@ -313,6 +347,7 @@ void RunFixture(Context& ctx, void (*build)(Fixture&), bool bake)
     Fixture f;
     build(f);
     std::printf("%s (%s)\n", f.m_Name, bake ? "defaults baked into constants" : "defaults as parameter slots");
+    g_AbsoluteTolerance = f.m_SamplesTexture ? TOLERANCE_ABSOLUTE_TEXTURE : TOLERANCE_ABSOLUTE;
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
     const bool lowered =
@@ -330,6 +365,7 @@ void RunFixture(Context& ctx, void (*build)(Fixture&), bool bake)
 
     MaterialProgram program;
     SubmitMaterial(program, *ctx.m_Device, *ctx.m_Service, ctx.m_NextKey++, ir, true);
+    SetMaterialTexture(program, 0, ctx.m_Texture);
     const ProgramState state = WaitMaterial(program);
     Check(ctx, state == ProgramState::READY, "compiled by DXC and pipelines created");
     if (state != ProgramState::READY)
@@ -344,7 +380,7 @@ void RunFixture(Context& ctx, void (*build)(Fixture&), bool bake)
     Check(ctx, dumped, "surface dump on the GPU");
     if (dumped)
     {
-        const Comparison c = CompareWithInterpreter(ir, program.m_Params, gpu);
+        const Comparison c = CompareWithInterpreter(ir, program.m_Params, gpu, ctx.m_CpuTextures);
         std::printf(
             "    %u values compared per field set, max error %.2e\n",
             GRID * GRID,
@@ -361,12 +397,12 @@ void RunFixture(Context& ctx, void (*build)(Fixture&), bool bake)
         SetMaterialParam(program, 0, edited);
         std::vector<SurfaceSample> after;
         const bool again = DumpSurface(program, GRID, after);
-        const Comparison c = CompareWithInterpreter(ir, program.m_Params, after);
+        const Comparison c = CompareWithInterpreter(ir, program.m_Params, after, ctx.m_CpuTextures);
         Check(ctx, again && c.m_Mismatches == 0, "parameter edit without recompile matches the interpreter");
         // Negative control: against the unedited parameters the same GPU samples must differ, or the comparison proves nothing.
         std::vector<f32> original(program.m_Params);
         original[0] = ir.m_Params[0].m_X;
-        const Comparison control = CompareWithInterpreter(ir, original, after, false);
+        const Comparison control = CompareWithInterpreter(ir, original, after, ctx.m_CpuTextures, false);
         Check(ctx, control.m_Mismatches > 0, "negative control: the edit is visible against the old parameters");
     }
 
@@ -684,7 +720,26 @@ int main(int argc, char** argv)
     ctx.m_Device = &device;
     ctx.m_Service = material::ShaderServiceCreate({});
     std::printf("material golden on %s, DXC %s\n", device.m_Caps.m_Driver, material::DxcPath(*ctx.m_Service).c_str());
-    void (*const fixtures[])(Fixture&) = { BuildOrangeMetal, BuildCheckerFresnel, BuildFull };
+    // A 4 x 4 image with distinct texels, bound to slot 0 of every program (the interpreter gets the same pixels).
+    ctx.m_TexturePixels.resize(4 * 4 * 4);
+    for (u32 i = 0; i < 16; ++i)
+    {
+        ctx.m_TexturePixels[i * 4 + 0] = static_cast<u8>((i * 37 + 20) % 256);
+        ctx.m_TexturePixels[i * 4 + 1] = static_cast<u8>((i * 91 + 60) % 256);
+        ctx.m_TexturePixels[i * 4 + 2] = static_cast<u8>((i * 53 + 140) % 256);
+        ctx.m_TexturePixels[i * 4 + 3] = 255;
+    }
+    ctx.m_Texture = CreateTexture(
+        device,
+        { .m_DebugName = "FixtureImage", .m_Width = 4, .m_Height = 4, .m_Format = TextureFormat::RGBA8 }
+    );
+    if (BeginFrame(device))
+    {
+        UploadToTexture(device, ctx.m_Texture, ctx.m_TexturePixels.data(), 4, 4);
+        EndFrame(device, {}, nullptr);
+    }
+    ctx.m_CpuTextures[0] = { .m_Rgba8 = ctx.m_TexturePixels.data(), .m_Width = 4, .m_Height = 4 };
+    void (*const fixtures[])(Fixture&) = { BuildOrangeMetal, BuildCheckerFresnel, BuildFull, BuildImageTexture };
     for (void (*build)(Fixture&) : fixtures)
     {
         RunFixture(ctx, build, false);
@@ -693,6 +748,7 @@ int main(int argc, char** argv)
     RunTextureSlot(ctx);
     RunEditorFeed(ctx);
     RunEditorPreview(ctx);
+    DestroyTexture(device, ctx.m_Texture);
     material::ShaderServiceDestroy(ctx.m_Service);
     DestroyDevice(device);
     std::printf("%s (%u failed checks)\n", ctx.m_Failures == 0 ? "PASS" : "FAIL", ctx.m_Failures);

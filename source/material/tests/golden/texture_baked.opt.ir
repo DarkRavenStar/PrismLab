@@ -1,0 +1,12 @@
+%0 = attr f2 #0  ; node 0 out 0
+%1 = const f2 (2, 2, 0, 0)  ; node 1 out 0
+%2 = mul f2 %0 %1  ; node 1 out 0
+%3 = texture f3 %2 #2  ; node 1 out 0
+%4 = const f1 (0, 0, 0, 0)  ; node 2 in 1
+%5 = const f1 (0.3, 0, 0, 0)  ; node 2 in 2
+%6 = const f1 (1.5, 0, 0, 0)  ; node 2 in 3
+%7 = const f3 (0, 0, 0, 0)  ; node 2 in 4
+%8 = attr f3 #1  ; node 2 in 5
+%9 = const f1 (1, 0, 0, 0)  ; node 2 in 6
+%10 = surface surface %3 %4 %5 %6 %7 %8 %9  ; node 2 out 0
+%11 = output none %10  ; node 3 in 0

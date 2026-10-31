@@ -18,6 +18,7 @@ struct SocketDecl
     u32 m_Rgb = 0x808080;
     ui::SocketShape m_Shape = ui::SocketShape::CIRCLE;
     bool m_HasValue = true;
+    u8 m_TypeId = 0xff;  // document type id (graph::TypeId); 0xff = the numeric value of m_Type
 };
 
 struct NodeKind

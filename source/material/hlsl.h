@@ -5,6 +5,8 @@
 //                            float3 emission_color; float3 geometry_normal; float geometry_opacity; };
 //   cbuffer MaterialParams : register(b0, space3) { float4 g_MaterialParams[N]; };   // Ir::m_Params, slot order
 //   MaterialSurface EvaluateMaterial(MaterialInputs input);
+//   float4 prism_texture(uint slot, float2 uv);   // TEXTURE op; Texture2D g_Texture0..3 : register(t0..t3, space2) +
+//                                                 // SamplerState g_Sampler0..3 : register(s0..s3, space2)
 //   float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry (simple lighting), for compile tests
 #pragma once
 
@@ -19,7 +21,10 @@ constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
 struct HlslOptions
 {
     bool m_SwatchEntry = true; // emit PrismSwatchPS; false: only the functions (the renderer includes the text)
+    // Emit the texture slot declarations and prism_texture (guarded by PRISM_TEXTURE_SLOTS_DECLARED). Off by default:
+    // the renderer puts its own copy ahead of the text (material_pass.cpp, TEXTURE_DECLS). On for a self-contained text.
+    bool m_DeclareTextures = false;
 };
 
 std::string EmitHlsl(const Ir& ir, const HlslOptions& options = {});
-} // namespace material
+}  // namespace material

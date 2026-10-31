@@ -28,6 +28,7 @@ enum class DiagCode : u8
     TYPE_MISMATCH,  // a link the conversion rules do not allow (graphs loaded with AddLinkUnchecked)
     CYCLE,  // the graph has a cycle
     INVALID_IR,  // ValidateIr found a broken instruction (a compiler bug)
+    NOT_CONSTANT,  // an input read at compile time (ImageTexture slot) has a link
 };
 
 struct Diagnostic
@@ -82,12 +83,24 @@ OptimizeStats Optimize(Ir& ir);
 
 // ---- CPU reference interpreter
 
+// An RGBA8 image for the interpreter's TEXTURE op: rows top to bottom, uv (0, 0) = first texel (as on the GPU).
+struct Texture
+{
+    const u8* m_Rgba8 = nullptr;  // m_Width * m_Height * 4 bytes; nullptr = the renderer's 1 x 1 white
+    u32 m_Width = 0;
+    u32 m_Height = 0;
+};
+
+// Bilinear, repeat, texel centres at (i + 0.5) / size: the renderer's linear / repeat sampler. Values 0..1 (x = red).
+Vec4 SampleTexture(const Texture& texture, f32 u, f32 v);
+
 struct ShadingInputs
 {
     Vec4 m_Uv;  // xy
     Vec4 m_Normal;  // xyz, normalised
     Vec4 m_Position;  // xyz
     Vec4 m_View;  // xyz, normalised
+    const Texture* m_Textures = nullptr;  // TEXTURE_SLOTS entries bound to the slots; nullptr = every slot white
 };
 
 struct MaterialSurface

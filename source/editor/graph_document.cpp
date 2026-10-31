@@ -34,10 +34,10 @@ graph::TypeRules MakeRules()
     return rules;
 }
 
-graph::Graph MakeGraph()
+graph::Graph MakeGraph(const graph::TypeRules* rules)
 {
     graph::GraphDesc desc;
-    desc.rules = MakeRules();
+    desc.rules = rules ? *rules : MakeRules();
     return graph::GraphCreate(desc);
 }
 
@@ -47,9 +47,14 @@ graph::TypeId TypeOf(const ui::SocketRow& row)
 }
 }  // namespace
 
-GraphDocument::GraphDocument(const char* name)
+GraphDocument::GraphDocument(const char* name, const std::vector<NodeKind>* kinds, const graph::TypeRules* rules)
     : m_Name(name)
-    , m_Graph(MakeGraph())
+    , m_Kinds(kinds ? kinds : &Catalogue())
+    , m_Graph(MakeGraph(rules))
+{
+}
+
+void GraphDocument::DecorateViewNode(u32, graph::NodeHandle, ui::NodeRow&) const
 {
 }
 
@@ -76,7 +81,9 @@ u32 GraphDocument::CreateNode(
     const ui::NodeRow& row,
     u32 kind,
     const std::vector<ui::SocketRow>& outputs,
-    const std::vector<ui::SocketRow>& inputs
+    const std::vector<ui::SocketRow>& inputs,
+    const std::vector<graph::TypeId>* outputTypes,
+    const std::vector<graph::TypeId>* inputTypes
 )
 {
     std::vector<graph::TypeId> outTypes;
@@ -88,6 +95,14 @@ u32 GraphDocument::CreateNode(
     for (const ui::SocketRow& s : inputs)
     {
         inTypes.push_back(TypeOf(s));
+    }
+    if (outputTypes)
+    {
+        outTypes = *outputTypes;
+    }
+    if (inputTypes)
+    {
+        inTypes = *inputTypes;
     }
     graph::NodeDesc desc;
     desc.kind = kind;
@@ -205,6 +220,7 @@ void GraphDocument::EnsureView() const
             m_ViewSockets.push_back(m_Side.m_Sockets[socket.index]);
             m_SocketHandles.push_back(socket);
         }
+        DecorateViewNode(static_cast<u32>(m_ViewNodes.size()), handle, row);
         m_ViewNodes.push_back(row);
         m_NodeKinds.push_back(m_Side.m_Kinds[handle.index]);
     }
@@ -264,7 +280,7 @@ void GraphDocument::PushEntry(const char* label, bool graphStep, bool uiSnapshot
 
 u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
 {
-    const NodeKind& kind = Catalogue()[kindIndex];
+    const NodeKind& kind = (*m_Kinds)[kindIndex];
     ui::NodeRow row;
     row.m_Title = kind.m_Name;
     row.m_Category = kind.m_Category;
@@ -281,8 +297,19 @@ u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
         }
         return rows;
     };
+    auto toTypes = [](const std::vector<SocketDecl>& decls)
+    {
+        std::vector<graph::TypeId> ids;
+        for (const SocketDecl& d : decls)
+        {
+            ids.push_back(d.m_TypeId != 0xff ? d.m_TypeId : static_cast<graph::TypeId>(d.m_Type));
+        }
+        return ids;
+    };
+    const std::vector<graph::TypeId> outTypes = toTypes(kind.m_Outputs);
+    const std::vector<graph::TypeId> inTypes = toTypes(kind.m_Inputs);
     graph::BeginCommandGroup(m_Graph);
-    const u32 slot = CreateNode(row, kindIndex, toRows(kind.m_Outputs), toRows(kind.m_Inputs));
+    const u32 slot = CreateNode(row, kindIndex, toRows(kind.m_Outputs), toRows(kind.m_Inputs), &outTypes, &inTypes);
     graph::EndCommandGroup(m_Graph);
     PushEntry("Add node", true, false);
     EnsureView();

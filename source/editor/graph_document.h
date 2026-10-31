@@ -14,10 +14,16 @@
 
 namespace editor
 {
-class GraphDocument final : public IDocument
+class GraphDocument : public IDocument
 {
 public:
-    explicit GraphDocument(const char* name);
+    // `kinds` (default: the mock catalogue) must outlive the document; `rules` are the socket type rules of the graph
+    // (default: every pair ui::SocketsCompatible allows, type id = ui::SocketType).
+    explicit GraphDocument(
+        const char* name,
+        const std::vector<NodeKind>* kinds = nullptr,
+        const graph::TypeRules* rules = nullptr
+    );
     // Builds the graph from the rows of a mock scene (same indices), then forgets the history.
     GraphDocument(const char* name, const MockData& source);
     ~GraphDocument() override;
@@ -30,6 +36,10 @@ public:
         return m_Name;
     }
     u32 KindOf(u32 node) const override;
+    const std::vector<NodeKind>& Kinds() const override
+    {
+        return *m_Kinds;
+    }
 
     u32 AddNode(u32 kind, ui::Vec2 pos) override;
     u32 AddReroute(ui::Vec2 pos, ui::SocketType type) override;
@@ -73,7 +83,7 @@ public:
         return m_Graph;
     }
 
-private:
+protected:
     struct Sidecar
     {
         std::vector<ui::NodeRow> m_Nodes;  // by node slot
@@ -103,11 +113,16 @@ private:
         const ui::NodeRow& row,
         u32 kind,
         const std::vector<ui::SocketRow>& outputs,
-        const std::vector<ui::SocketRow>& inputs
+        const std::vector<ui::SocketRow>& inputs,
+        const std::vector<graph::TypeId>* outputTypes = nullptr,
+        const std::vector<graph::TypeId>* inputTypes = nullptr
     );
+    // Subclass hook: adjust the row the canvas sees (thumbnail, error flag) without touching the stored sidecar.
+    virtual void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const;
     graph::NodeHandle NodeAt(u32 viewIndex) const;
 
     const char* m_Name;
+    const std::vector<NodeKind>* m_Kinds;
     graph::Graph m_Graph;
     Sidecar m_Side;
     std::vector<Entry> m_Undo;

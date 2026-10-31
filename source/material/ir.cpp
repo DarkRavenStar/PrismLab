@@ -30,9 +30,9 @@ u32 ComponentCount(ValueType type)
 
 const char* OpName(Op op)
 {
-    static const char* const NAMES[] = { "const",     "param",    "attr",    "splat",    "add",     "sub",
-                                         "mul",       "div",      "pow",     "saturate", "mix",     "dot",
-                                         "normalize", "combine3", "extract", "call",     "surface", "output" };
+    static const char* const NAMES[] = { "const",   "param", "attr",     "splat",  "add",    "sub",       "mul",
+                                         "div",     "pow",   "saturate", "mix",    "dot",    "normalize", "combine3",
+                                         "extract", "call",  "surface",  "output", "texture" };
     static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(Op::COUNT));
     return op < Op::COUNT ? NAMES[static_cast<u32>(op)] : "?";
 }
@@ -81,7 +81,7 @@ std::string DumpIr(const Ir& ir)
             std::snprintf(line, sizeof(line), " (%g, %g, %g, %g)", c.m_X, c.m_Y, c.m_Z, c.m_W);
             out += line;
         }
-        else if (op == Op::PARAM || op == Op::ATTR || op == Op::EXTRACT || op == Op::CALL)
+        else if (op == Op::PARAM || op == Op::ATTR || op == Op::EXTRACT || op == Op::CALL || op == Op::TEXTURE)
         {
             std::snprintf(line, sizeof(line), " #%u", ir.m_Imm[i]);
             out += line;
