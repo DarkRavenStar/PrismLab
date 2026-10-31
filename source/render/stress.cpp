@@ -48,7 +48,7 @@ std::vector<StressInstance> GenerateStressInstances(const StressDesc& desc)
         const Vec3 position = {
             static_cast<f32>(ix) * desc.m_Spacing - half + (rng.Unit() - 0.5f) * JITTER * desc.m_Spacing,
             static_cast<f32>(iy) * desc.m_Spacing - half + (rng.Unit() - 0.5f) * JITTER * desc.m_Spacing,
-            static_cast<f32>(iz) * desc.m_Spacing - half + (rng.Unit() - 0.5f) * JITTER * desc.m_Spacing
+            static_cast<f32>(iz) * desc.m_Spacing - half + (rng.Unit() - 0.5f) * JITTER * desc.m_Spacing,
         };
         const f32 scale = MIN_SCALE + (MAX_SCALE - MIN_SCALE) * rng.Unit();
         const f32 yaw = rng.Unit() * 2.0f * PI;
@@ -68,7 +68,8 @@ StressCameraState MakeStressCamera(u32 count, f32 spacing, f32 aspect, f32 orbit
     StressCameraState camera;
     camera.m_Position = { extent * 0.6f * s, 0.0f, extent * 0.6f * c };
     camera.m_FarDistance = extent * 1.7f;
-    camera.m_ViewProj = Multiply(
+    camera.m_ViewProj = Multiply
+    (
         Perspective(FOV_Y, aspect, NEAR_PLANE, camera.m_FarDistance),
         LookAt(camera.m_Position, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
     );
@@ -105,7 +106,8 @@ void CreateStressScene(StressScene& scene, const StressDesc& desc, f32 aspect)
     scene.m_Instances.m_BoundsX.reserve(desc.m_Count);
     for (const StressInstance& source : scene.m_Source)
     {
-        AddInstance(
+        AddInstance
+        (
             scene.m_Instances,
             scene.m_Meshes,
             { .m_Mesh = scene.m_Shapes[source.m_Shape],

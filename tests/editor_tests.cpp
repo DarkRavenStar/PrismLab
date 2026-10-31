@@ -170,7 +170,8 @@ TEST_CASE(EditorMockDocumentMoveFrameAndFlags)
     TEST_CHECK(doc->View().m_Frames.size() == frames + 1);
     TEST_CHECK(std::string(doc->View().m_Frames.back().m_Title) == "Group");
     doc->ToggleFlag(select, ui::NODE_BYPASSED);
-    TEST_CHECK(
+    TEST_CHECK
+    (
         (doc->View().m_Nodes[1].m_Flags & ui::NODE_BYPASSED) !=
         (editor::MakeScene("showcase")->View().m_Nodes[1].m_Flags & ui::NODE_BYPASSED)
     );

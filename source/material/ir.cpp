@@ -93,7 +93,8 @@ std::string DumpIr(const Ir& ir)
     for (u32 p = 0; p < ir.m_Params.size(); ++p)
     {
         const Vec4& v = ir.m_Params[p];
-        std::snprintf(
+        std::snprintf
+        (
             line,
             sizeof(line),
             "param #%u = (%g, %g, %g, %g)  ; node %u in %u\n",

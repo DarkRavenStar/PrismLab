@@ -141,7 +141,8 @@ std::unique_ptr<MockDocument> BuildStress()
             {
                 flags = ui::NODE_COLLAPSED;
             }
-            const u32 node = doc->AddNode(
+            const u32 node = doc->AddNode
+            (
                 kind,
                 { static_cast<f32>(c) * COLUMN_SPACING, static_cast<f32>(r) * ROW_SPACING + jitterY }
             );
@@ -197,7 +198,8 @@ std::unique_ptr<MockDocument> BuildStress()
         const u32 r0 = (f / 3) * 5;
         const ui::Vec2 pos = { static_cast<f32>(c0) * COLUMN_SPACING - 30.0f,
                                static_cast<f32>(r0) * ROW_SPACING - 60.0f };
-        doc->AddFrame(
+        doc->AddFrame
+        (
             FRAME_TITLES[f],
             pos,
             { COLUMN_SPACING * 2.0f + 250.0f, ROW_SPACING * 2.0f + 40.0f },

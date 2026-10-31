@@ -28,7 +28,8 @@ void UpdateCamera(MaterialPreview& preview)
     const bool flat = preview.m_Shape == MeshShape::PLANE;
     const Vec3 eye = flat ? Vec3{ 0.0f, 1.5f, 2.3f } : Vec3{ 0.0f, 0.55f, 2.7f };
     const f32 aspect = static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
-    const Mat4 viewProj = Multiply(
+    const Mat4 viewProj = Multiply
+    (
         Perspective(PREVIEW_FOV_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
         LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
     );
@@ -43,7 +44,8 @@ void PlaceShape(MaterialPreview& preview)
     {
         RemoveInstance(preview.m_Instances, preview.m_Row);
     }
-    preview.m_Row = AddInstance(
+    preview.m_Row = AddInstance
+    (
         preview.m_Instances,
         preview.m_Meshes,
         { .m_Mesh = preview.m_Shapes[static_cast<u32>(preview.m_Shape)],
@@ -107,7 +109,8 @@ bool RenderPreview(MaterialPreview& preview, std::vector<u8>& rgba)
     // The override is refreshed every frame: the program's parameter block may have been reallocated or edited.
     const bool useProgram = preview.m_Program != nullptr && !core::HandleIsNull(preview.m_Program->m_Lit);
     preview.m_Renderer.m_Override = useProgram ? MaterialOverride(*preview.m_Program) : PassOverride{};
-    return RenderScene(
+    return RenderScene
+    (
         preview.m_Renderer,
         preview.m_Meshes,
         preview.m_Materials,

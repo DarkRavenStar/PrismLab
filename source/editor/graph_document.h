@@ -19,7 +19,8 @@ class GraphDocument : public IDocument
 public:
     // `kinds` (default: the mock catalogue) must outlive the document; `rules` are the socket type rules of the graph
     // (default: every pair ui::SocketsCompatible allows, type id = ui::SocketType).
-    explicit GraphDocument(
+    explicit GraphDocument
+    (
         const char* name,
         const std::vector<NodeKind>* kinds = nullptr,
         const graph::TypeRules* rules = nullptr
@@ -109,7 +110,8 @@ protected:
         ++m_Revision;
     }
     void FitSidecar(u32 nodeSlots, u32 socketSlots);
-    u32 CreateNode(
+    u32 CreateNode
+    (
         const ui::NodeRow& row,
         u32 kind,
         const std::vector<ui::SocketRow>& outputs,

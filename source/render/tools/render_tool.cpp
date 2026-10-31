@@ -145,7 +145,8 @@ Options ParseOptions(int argc, char** argv)
         }
         else if (arg == "--color" && hasValue)
         {
-            std::sscanf(
+            std::sscanf
+            (
                 argv[++i],
                 "%f,%f,%f",
                 &o.m_Material.m_BaseColor[0],
@@ -171,7 +172,8 @@ Options ParseOptions(int argc, char** argv)
 
 bool SavePng(const char* path, const std::vector<u8>& rgba, u32 width, u32 height)
 {
-    SDL_Surface* surface = SDL_CreateSurfaceFrom(
+    SDL_Surface* surface = SDL_CreateSurfaceFrom
+    (
         static_cast<int>(width),
         static_cast<int>(height),
         SDL_PIXELFORMAT_RGBA32,
@@ -209,7 +211,8 @@ bool LoadPng(const char* path, std::vector<u8>& rgba, u32& width, u32& height)
     rgba.resize(static_cast<size_t>(width) * height * 4);
     for (u32 y = 0; y < height; ++y)
     {
-        std::memcpy(
+        std::memcpy
+        (
             rgba.data() + static_cast<size_t>(y) * width * 4,
             static_cast<const u8*>(converted->pixels) + static_cast<size_t>(y) * converted->pitch,
             static_cast<size_t>(width) * 4
@@ -240,7 +243,8 @@ int OpenGpu(const Options& o, Device& device, ShaderBlobs& blobs)
 
 void PrintCaps(const Capabilities& caps)
 {
-    std::printf(
+    std::printf
+    (
         "driver %s | spirv %d dxil %d | rgba8 %d d32f %d rgba16f %d | indirect draw %d (no count buffer)\n",
         caps.m_Driver,
         caps.m_ShaderSpirv,
@@ -349,7 +353,8 @@ int RunGoldenCheck(const Options& o)
     const f64 mean = sum / (pixels * 3.0);
     const f64 badFraction = bad / pixels;
     const bool ok = mean <= GOLDEN_MAX_MEAN_ERROR && badFraction <= GOLDEN_MAX_BAD_FRACTION;
-    std::printf(
+    std::printf
+    (
         "golden %s on %s: mean error %.3f (max %.1f), off pixels %.3f %% (max %.1f %%), worst channel difference %u -> "
         "%s\n",
         o.m_GoldenPath,
@@ -422,7 +427,8 @@ BenchResult BenchDod(StressScene& scene, const StressDesc& desc, u32 frames, f32
             AnimateStressScene(scene, frame, animatePercent);
             ClearDirty(scene.m_Instances.m_Dirty);
         }
-        PrepareDrawStream(
+        PrepareDrawStream
+        (
             scene.m_Instances,
             scene.m_Materials,
             OrbitView(desc.m_Count, desc.m_Spacing, aspect, frame),
@@ -464,7 +470,8 @@ BenchResult BenchEntity(
     EntityRendererPtr entities = CreateEntityRenderer(jobs, scene.m_Materials);
     for (const StressInstance& source : scene.m_Source)
     {
-        EntityAddInstance(
+        EntityAddInstance
+        (
             *entities,
             scene.m_Meshes,
             { .m_Mesh = scene.m_Shapes[source.m_Shape],
@@ -525,7 +532,8 @@ int RunStressBench(const Options& o)
     std::printf("|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|\n");
     for (const BenchResult& r : results)
     {
-        std::printf(
+        std::printf
+        (
             "| %u | %s | %.2f | %.3f | %.3f | %.3f | %.3f | %u | %u | %u |\n",
             o.m_Instances,
             r.m_Label,
@@ -578,7 +586,8 @@ int RunStressGpu(const Options& o)
         ViewParams view;
         view.m_ViewProj = camera.m_ViewProj;
         view.m_CameraPosition = camera.m_Position;
-        ok = RenderScene(
+        ok = RenderScene
+        (
             renderer,
             scene.m_Meshes,
             scene.m_Materials,
@@ -597,7 +606,8 @@ int RunStressGpu(const Options& o)
     }
     if (ok)
     {
-        std::printf(
+        std::printf
+        (
             "stress %u instances on %s: visible %u, draws %u, triangles %llu, uploaded %u rows (%u KiB) in the last "
             "frame\n",
             o.m_Instances,
@@ -608,7 +618,8 @@ int RunStressGpu(const Options& o)
             stats.m_DirtyRowsUploaded,
             stats.m_BytesUploaded / 1024
         );
-        std::printf(
+        std::printf
+        (
             "median CPU %.3f ms (cull %.3f, sort %.3f, stream %.3f in the last frame), sync+upload %.3f ms, frame wall "
             "time %.3f ms\n",
             Median(cpu),
@@ -658,7 +669,8 @@ int main(int argc, char** argv)
     {
         return (o.m_Bench && o.m_ScreenshotPath == nullptr) ? RunStressBench(o) : RunStressGpu(o);
     }
-    std::fprintf(
+    std::fprintf
+    (
         stderr,
         "usage: prismlab_render --caps | --preview out.png | --golden-check g.png [--write] | --scene stress "
         "[--bench|--screenshot out.png]\n"

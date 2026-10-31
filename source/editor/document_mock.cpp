@@ -163,7 +163,8 @@ bool MockDocument::Connect(u32 outputSocket, u32 inputSocket)
         return false;
     }
     PushUndo("Connect");
-    std::erase_if(
+    std::erase_if
+    (
         m_Data.m_Links,
         [&](const ui::LinkRow& l)
         {
@@ -186,7 +187,8 @@ void MockDocument::Disconnect(u32 link)
 
 void MockDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames)
 {
-    const bool anyNode = std::any_of(
+    const bool anyNode = std::any_of
+    (
         nodes.begin(),
         nodes.end(),
         [](u8 v)
@@ -194,7 +196,8 @@ void MockDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8
             return v != 0;
         }
     );
-    const bool anyFrame = std::any_of(
+    const bool anyFrame = std::any_of
+    (
         frames.begin(),
         frames.end(),
         [](u8 v)

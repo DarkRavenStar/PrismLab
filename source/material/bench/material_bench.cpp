@@ -34,7 +34,8 @@ void BuildChain(graph::Graph& g, const Catalogue& c, u32 nodes)
     };
     auto link = [&](graph::NodeHandle a, u32 out, graph::NodeHandle b, u32 in)
     {
-        graph::AddLink(
+        graph::AddLink
+        (
             g,
             graph::FindSocket(g, a, graph::Direction::OUTPUT, out),
             graph::FindSocket(g, b, graph::Direction::INPUT, in),
@@ -84,7 +85,8 @@ int main(int argc, char** argv)
         return 1;
     }
     std::string hlsl200;
-    std::printf(
+    std::printf
+    (
         "%-8s %-10s %-10s %-10s %-10s %-8s %-8s\n",
         "nodes",
         "lower ms",
@@ -128,7 +130,8 @@ int main(int argc, char** argv)
                 hlsl200 = text;
             }
         }
-        std::printf(
+        std::printf
+        (
             "%-8u %-10.3f %-10.3f %-10.3f %-10.3f %-8u %-8.1f\n",
             graph::NodeCount(g),
             lower * 1e3,
@@ -152,7 +155,8 @@ int main(int argc, char** argv)
         for (int r = 0; r < 3; ++r)
         {
             const double t0 = Now();
-            Submit(
+            Submit
+            (
                 *service,
                 { .m_Key = static_cast<u64>(r + 1),
                   .m_Hlsl = hlsl200 + "\n// run " + std::to_string(r) + "\n",
@@ -161,7 +165,8 @@ int main(int argc, char** argv)
             WaitIdle(*service);
             best = std::min(best, Now() - t0);
         }
-        std::printf(
+        std::printf
+        (
             "dxc %s, 200-node material: %.1f ms (best of 3, process start included)\n",
             target == ShaderTarget::DXIL ? "DXIL " : "SPIR-V",
             best * 1e3

@@ -127,7 +127,8 @@ void ExecuteDrawStream(const DrawStream& stream, Sink& sink)
 void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows);
 
 // One DrawItem per visible row, with its sort key.
-void BuildDrawItems(
+void BuildDrawItems
+(
     const InstanceTable& table,
     const MaterialTable& materials,
     const CullView& view,
@@ -168,7 +169,8 @@ struct FrameScratch
 };
 
 // cull -> keys -> sort -> stream, filling the CPU part of `stats`.
-void PrepareDrawStream(
+void PrepareDrawStream
+(
     const InstanceTable& table,
     const MaterialTable& materials,
     const CullView& view,

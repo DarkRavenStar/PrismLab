@@ -18,7 +18,8 @@ bool ReflectionAvailable();
 NodeSettings ReadNodeSettings(const ui::NodeRow& row);
 // Applies the differences between `before` and `after` to the document (undoable): flags on every selected node,
 // the active node, the width of `node`.
-void ApplyNodeSettings(
+void ApplyNodeSettings
+(
     IDocument& doc,
     std::span<const u8> selection,
     u32 node,

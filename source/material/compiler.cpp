@@ -142,7 +142,8 @@ bool Lower(
         graph::GetNode(g, node, &n);
         if (n.kind >= cat.Count())
         {
-            Report(
+            Report
+            (
                 diags,
                 DiagCode::UNKNOWN_KIND,
                 node,
@@ -199,7 +200,8 @@ bool Lower(
                 // The slot picks a binding, so it is part of the shader text: a typed value, never a parameter or a link.
                 if (graph::IsValid(g, from))
                 {
-                    Report(
+                    Report
+                    (
                         diags,
                         DiagCode::NOT_CONSTANT,
                         node,
@@ -238,7 +240,8 @@ bool Lower(
                 }
                 else
                 {
-                    Report(
+                    Report
+                    (
                         diags,
                         DiagCode::TYPE_MISMATCH,
                         node,
@@ -253,7 +256,8 @@ bool Lower(
             switch (cat.m_Sockets.m_DefaultKind[row])
             {
                 case DefaultKind::NONE:
-                    Report(
+                    Report
+                    (
                         diags,
                         DiagCode::UNLINKED_REQUIRED,
                         node,
@@ -594,7 +598,8 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 argCount)
             r = { a[0].m_X, a[0].m_X, a[0].m_X, a[0].m_X };
             break;
         case Op::ADD:
-            r = PerComponent(
+            r = PerComponent
+            (
                 a[0],
                 a[1],
                 [](f32 x, f32 y)
@@ -604,7 +609,8 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 argCount)
             );
             break;
         case Op::SUB:
-            r = PerComponent(
+            r = PerComponent
+            (
                 a[0],
                 a[1],
                 [](f32 x, f32 y)
@@ -614,7 +620,8 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 argCount)
             );
             break;
         case Op::MUL:
-            r = PerComponent(
+            r = PerComponent
+            (
                 a[0],
                 a[1],
                 [](f32 x, f32 y)
@@ -624,7 +631,8 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 argCount)
             );
             break;
         case Op::DIV:
-            r = PerComponent(
+            r = PerComponent
+            (
                 a[0],
                 a[1],
                 [](f32 x, f32 y)
@@ -634,7 +642,8 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 argCount)
             );
             break;
         case Op::POW:
-            r = PerComponent(
+            r = PerComponent
+            (
                 a[0],
                 a[1],
                 [](f32 x, f32 y)
@@ -649,7 +658,8 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 argCount)
         case Op::MIX:
         {
             const f32 t = a[0].m_X;
-            r = PerComponent(
+            r = PerComponent
+            (
                 a[1],
                 a[2],
                 [t](f32 x, f32 y)

@@ -434,7 +434,8 @@ TEST_CASE(SceneExtractionMatchesTheDodTable)
     std::vector<u32> rows(OBJECTS);
     for (u32 i = 0; i < OBJECTS; ++i)
     {
-        rows[i] = render::AddInstance(
+        rows[i] = render::AddInstance
+        (
             reference,
             meshes,
             { .m_Mesh = cube, .m_Material = red, .m_WorldFromLocal = ReferenceWorld(model, i) }
@@ -454,7 +455,8 @@ TEST_CASE(SceneExtractionMatchesTheDodTable)
         ++destroyedRoot;  // a non-root, so the root survives
     }
     Destroy(scene, model.m_Handles[destroyedRoot]);
-    TEST_CHECK(
+    TEST_CHECK
+    (
         SetRenderable(scene, model.m_Handles[RETARGETED], sphere, blue, render::PassBit(render::PassKind::FORWARD)) ==
         SceneResult::OK
     );
@@ -494,7 +496,8 @@ TEST_CASE(SceneExtractionMatchesTheDodTable)
     }
     if (retargetedAlive)
     {
-        rows[RETARGETED] = render::AddInstance(
+        rows[RETARGETED] = render::AddInstance
+        (
             reference,
             meshes,
             { .m_Mesh = sphere, .m_Material = blue, .m_WorldFromLocal = ReferenceWorld(model, RETARGETED) }

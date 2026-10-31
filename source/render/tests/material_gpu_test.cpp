@@ -75,7 +75,8 @@ struct Fixture
     }
     void Link(graph::NodeHandle from, u32 out, graph::NodeHandle to, u32 in)
     {
-        m_Ok &= graph::AddLink(
+        m_Ok &= graph::AddLink
+                (
                     m_Graph,
                     graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, out),
                     graph::FindSocket(m_Graph, to, graph::Direction::INPUT, in),
@@ -84,7 +85,8 @@ struct Fixture
     }
     void Set(graph::NodeHandle node, u32 in, f32 x, f32 y = 0.0f, f32 z = 0.0f)
     {
-        material::SetDefault(
+        material::SetDefault
+        (
             m_Defaults,
             graph::FindSocket(m_Graph, node, graph::Direction::INPUT, in),
             { x, y, z, 0.0f }
@@ -311,7 +313,8 @@ Comparison CompareWithInterpreter(
 
 bool SavePng(const std::string& path, const std::vector<u8>& rgba, u32 size)
 {
-    SDL_Surface* surface = SDL_CreateSurfaceFrom(
+    SDL_Surface* surface = SDL_CreateSurfaceFrom
+    (
         static_cast<int>(size),
         static_cast<int>(size),
         SDL_PIXELFORMAT_RGBA32,
@@ -381,7 +384,8 @@ void RunFixture(Context& ctx, void (*build)(Fixture&), bool bake)
     if (dumped)
     {
         const Comparison c = CompareWithInterpreter(ir, program.m_Params, gpu, ctx.m_CpuTextures);
-        std::printf(
+        std::printf
+        (
             "    %u values compared per field set, max error %.2e\n",
             GRID * GRID,
             static_cast<double>(c.m_MaxError)
@@ -423,7 +427,8 @@ void RunFixture(Context& ctx, void (*build)(Fixture&), bool bake)
         Check(ctx, drew && covered > 128u * 128u / 8u, "lit preview with the compiled material covers the sphere");
         if (!ctx.m_OutDir.empty())
         {
-            SavePng(
+            SavePng
+            (
                 ctx.m_OutDir + "/material_" + f.m_Name + (bake ? "_baked" : "") + "_" + ctx.m_Device->m_Caps.m_Driver +
                     ".png",
                 rgba,
@@ -480,7 +485,8 @@ void RunTextureSlot(Context& ctx)
         return;
     }
     const u8 texels[2 * 2 * 4] = { 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255 };
-    const TextureHandle texture = CreateTexture(
+    const TextureHandle texture = CreateTexture
+    (
         *ctx.m_Device,
         { .m_DebugName = "TestTexture", .m_Width = 2, .m_Height = 2, .m_Format = TextureFormat::RGBA8 }
     );
@@ -569,7 +575,8 @@ void RunEditorFeed(Context& ctx)
     constexpr u64 KEY = 900;
     SyncMaterial(program, feed, *ctx.m_Device, *ctx.m_Service, KEY, 1, hlsl, params);
     material::WaitIdle(*ctx.m_Service);
-    Check(
+    Check
+    (
         ctx,
         SyncMaterial(program, feed, *ctx.m_Device, *ctx.m_Service, KEY, 1, hlsl, params) == ProgramState::READY,
         "version 1 compiled and ready"
@@ -592,7 +599,8 @@ void RunEditorFeed(Context& ctx)
     material::WaitIdle(*ctx.m_Service);
     const ProgramState failed =
         SyncMaterial(program, feed, *ctx.m_Device, *ctx.m_Service, KEY, 2, "this is not hlsl", edited);
-    Check(
+    Check
+    (
         ctx,
         failed == ProgramState::FAILED && !program.m_Error.empty(),
         "a broken text fails with the compiler's message"
@@ -601,7 +609,8 @@ void RunEditorFeed(Context& ctx)
 
     SyncMaterial(program, feed, *ctx.m_Device, *ctx.m_Service, KEY, 3, hlsl, params);
     material::WaitIdle(*ctx.m_Service);
-    Check(
+    Check
+    (
         ctx,
         SyncMaterial(program, feed, *ctx.m_Device, *ctx.m_Service, KEY, 3, hlsl, params) == ProgramState::READY,
         "version 3 recovers"
@@ -653,7 +662,8 @@ void RunEditorPreview(Context& ctx)
         float width = 0.0f;
         float height = 0.0f;
         SDL_GetTextureSize(texture, &width, &height);
-        Check(
+        Check
+        (
             ctx,
             width == static_cast<float>(EDITOR_PREVIEW_SIZE) && height == static_cast<float>(EDITOR_PREVIEW_SIZE),
             "texture has the preview size"
@@ -729,7 +739,8 @@ int main(int argc, char** argv)
         ctx.m_TexturePixels[i * 4 + 2] = static_cast<u8>((i * 53 + 140) % 256);
         ctx.m_TexturePixels[i * 4 + 3] = 255;
     }
-    ctx.m_Texture = CreateTexture(
+    ctx.m_Texture = CreateTexture
+    (
         device,
         { .m_DebugName = "FixtureImage", .m_Width = 4, .m_Height = 4, .m_Format = TextureFormat::RGBA8 }
     );

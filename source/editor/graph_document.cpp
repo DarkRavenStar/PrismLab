@@ -23,7 +23,8 @@ graph::TypeRules MakeRules()
         {
             if (from != to && ui::SocketsCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to)))
             {
-                graph::TypeRulesAllowConversion(
+                graph::TypeRulesAllowConversion
+                (
                     rules,
                     static_cast<graph::TypeId>(from),
                     static_cast<graph::TypeId>(to)
@@ -145,11 +146,13 @@ GraphDocument::GraphDocument(const char* name, const MockData& source)
     for (u32 i = 0; i < source.m_Nodes.size(); ++i)
     {
         const ui::NodeRow& row = source.m_Nodes[i];
-        std::vector<ui::SocketRow> outputs(
+        std::vector<ui::SocketRow> outputs
+        (
             source.m_Sockets.begin() + row.m_FirstSocket,
             source.m_Sockets.begin() + row.m_FirstSocket + row.m_OutputCount
         );
-        std::vector<ui::SocketRow> inputs(
+        std::vector<ui::SocketRow> inputs
+        (
             source.m_Sockets.begin() + row.m_FirstSocket + row.m_OutputCount,
             source.m_Sockets.begin() + row.m_FirstSocket + row.m_OutputCount + row.m_InputCount
         );
@@ -429,7 +432,8 @@ void GraphDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u
             doomed.push_back(m_NodeHandles[i]);
         }
     }
-    const bool anyFrame = std::any_of(
+    const bool anyFrame = std::any_of
+    (
         frames.begin(),
         frames.end(),
         [](u8 v)

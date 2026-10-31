@@ -58,7 +58,8 @@ struct Fixture
     }
     void Link(graph::NodeHandle from, u32 out, graph::NodeHandle to, u32 in)
     {
-        m_Ok &= graph::AddLink(
+        m_Ok &= graph::AddLink
+                (
                     m_Graph,
                     graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, out),
                     graph::FindSocket(m_Graph, to, graph::Direction::INPUT, in),
@@ -367,7 +368,8 @@ TEST_CASE(MalformedGraphs)
         Fixture f; // a vec3 into a float input (loader path without type checks)
         const graph::NodeHandle n = f.Node("GeometryNormal");
         const graph::NodeHandle add = f.Node("Add");
-        graph::AddLinkUnchecked(
+        graph::AddLinkUnchecked
+        (
             f.m_Graph,
             graph::FindSocket(f.m_Graph, n, graph::Direction::OUTPUT, 0),
             graph::FindSocket(f.m_Graph, add, graph::Direction::INPUT, 0),
@@ -383,7 +385,8 @@ TEST_CASE(MalformedGraphs)
         const graph::NodeHandle a = f.Node("Add");
         const graph::NodeHandle b = f.Node("Add");
         f.Link(a, 0, b, 0);
-        graph::AddLinkUnchecked(
+        graph::AddLinkUnchecked
+        (
             f.m_Graph,
             graph::FindSocket(f.m_Graph, b, graph::Direction::OUTPUT, 0),
             graph::FindSocket(f.m_Graph, a, graph::Direction::INPUT, 0),
@@ -455,7 +458,8 @@ TEST_CASE(TextureOpSamplesItsSlot)
         if (bake)
         {
             TEST_CHECK(MatchesGolden("texture_baked.opt.ir", DumpIr(ir)));
-            TEST_CHECK(
+            TEST_CHECK
+            (
                 MatchesGolden("texture_baked.hlsl", EmitHlsl(ir, { .m_SwatchEntry = false, .m_DeclareTextures = true }))
             );
         }
@@ -554,7 +558,8 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
         TEST_CHECK(r.m_Blob.size() > 100);
         if (target == ShaderTarget::SPIRV && r.m_Blob.size() >= 4)
         {
-            TEST_CHECK(
+            TEST_CHECK
+            (
                 r.m_Blob[0] == 0x03 && r.m_Blob[1] == 0x02 && r.m_Blob[2] == 0x23 && r.m_Blob[3] == 0x07
             );  // SPIR-V magic
         }
@@ -577,7 +582,8 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     // Supersede: a burst of edits on one key; only the last result is kept, earlier ones are cancelled or dropped.
     for (int i = 0; i < 6; ++i)
     {
-        Submit(
+        Submit
+        (
             *service,
             { .m_Key = 3, .m_Hlsl = hlsl + "\n// edit " + std::to_string(i) + "\n", .m_Target = ShaderTarget::DXIL }
         );
@@ -586,7 +592,8 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     ShaderResult last;
     Query(*service, 3, ShaderTarget::DXIL, &last);
     TEST_CHECK(last.m_State == ShaderState::READY);
-    TEST_CHECK(
+    TEST_CHECK
+    (
         last.m_Hash ==
         ShaderHash(*service, { .m_Key = 3, .m_Hlsl = hlsl + "\n// edit 5\n", .m_Target = ShaderTarget::DXIL })
     );

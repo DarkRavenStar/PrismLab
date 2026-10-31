@@ -127,7 +127,8 @@ HierarchyIndex BuildHierarchyIndex(Scene& scene)
     index.m_Handle.assign(limit, entities::INVALID_ENTITY);
     std::vector<u32> parentOf(limit, NO_NODE);
     index.m_ChildStart.assign(limit + 1, 0);
-    ObjectQuery(scene).ForEach(
+    ObjectQuery(scene).ForEach
+    (
         [&](auto entity)
         {
             const u32 i = entity.Handle().m_Index;
@@ -399,13 +400,15 @@ void CollectSelection(Scene& scene, std::vector<entities::EntityHandle>& out)
     required.set(entities::ComponentIndex<Selected>());
     entities::ArchetypeCore& core = scene.m_World.m_Core;
     const entities::Query<entities::Def<entities::Has<Selected>>> query(&core, core.RegisterQuery(required, {}, "scene selection"));
-    query.ForEach(
+    query.ForEach
+    (
         [&](auto entity)
         {
             out.push_back(entity.Handle());
         }
     );
-    std::sort(
+    std::sort
+    (
         out.begin(),
         out.end(),
         [](entities::EntityHandle a, entities::EntityHandle b)
@@ -508,13 +511,15 @@ u64 WorldChecksum(Scene& scene)
     required.set(entities::ComponentIndex<WorldTransform>());
     entities::ArchetypeCore& core = scene.m_World.m_Core;
     const entities::Query<entities::Def<entities::Read<WorldTransform>>> query(&core, core.RegisterQuery(required, {}, "scene world"));
-    query.ForEach(
+    query.ForEach
+    (
         [&](auto entity)
         {
             rows.push_back({ entity.Handle().m_Index, entity.template Get<WorldTransform>().m_Matrix });
         }
     );
-    std::sort(
+    std::sort
+    (
         rows.begin(),
         rows.end(),
         [](const Row& a, const Row& b)

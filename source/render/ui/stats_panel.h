@@ -22,7 +22,8 @@ void PushStats(StatsHistory& history, const FrameStats& stats);
 // The panel's contents (no Begin/End: the host picks the window). `caps` may be null.
 void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const StatsHistory* history);
 // A floating window around DrawStatsContents.
-void DrawStatsWindow(
+void DrawStatsWindow
+(
     const char* title,
     bool* open,
     const FrameStats& stats,

@@ -74,7 +74,8 @@ void DestroyCascade(
     };
     std::vector<Node> nodes;
     u32 indexLimit = 0;
-    objects.ForEach(
+    objects.ForEach
+    (
         [&](auto entity)
         {
             const RenderRow* row = entity.template TryGet<RenderRow>();
@@ -139,7 +140,8 @@ void DestroyCascade(
             }
         }
     }
-    std::sort(
+    std::sort
+    (
         walk.begin(),
         walk.end(),
         [&](u32 a, u32 b)
@@ -238,18 +240,21 @@ void RegisterLevel(entities::Schedule& schedule)
 {
     if constexpr (L == 0)
     {
-        entities::AddSystem<&ComposeRoot>(
+        entities::AddSystem<&ComposeRoot>
+        (
             schedule,
             { .m_Name = std::string(SYSTEM_COMPOSE_PREFIX) + "0", .m_Stage = STAGE_PROPAGATE }
         );
     }
     else
     {
-        entities::AddSystem<&GatherParent<L>>(
+        entities::AddSystem<&GatherParent<L>>
+        (
             schedule,
             { .m_Name = std::string(SYSTEM_GATHER_PREFIX) + std::to_string(L), .m_Stage = STAGE_PROPAGATE }
         );
-        entities::AddSystem<&ComposeChild<L>>(
+        entities::AddSystem<&ComposeChild<L>>
+        (
             schedule,
             { .m_Name = std::string(SYSTEM_COMPOSE_PREFIX) + std::to_string(L), .m_Stage = STAGE_PROPAGATE }
         );
@@ -299,7 +304,8 @@ void ExtractRenderInstances(
     extract.m_RemovedRows.clear();
 
     std::vector<entities::EntityHandle> added;
-    renderables.ForEach(
+    renderables.ForEach
+    (
         [&](auto entity)
         {
             RenderRow& row = entity.template Get<RenderRow>();
@@ -321,7 +327,8 @@ void ExtractRenderInstances(
             }
         }
     );
-    std::sort(
+    std::sort
+    (
         added.begin(),
         added.end(),
         [](entities::EntityHandle a, entities::EntityHandle b)
@@ -334,7 +341,8 @@ void ExtractRenderInstances(
         const auto entity = renderables.Get(handle);
         RenderRow& row = entity->template Get<RenderRow>();
         const MeshRef& mesh = entity->template Get<MeshRef>();
-        row.m_Row = render::AddInstance(
+        row.m_Row = render::AddInstance
+        (
             table,
             meshes,
             {

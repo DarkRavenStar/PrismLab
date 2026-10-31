@@ -118,7 +118,8 @@ bool ApplyPickResult(Scene& scene, const PickResult& pick);
 // RemoveInstance, so the renderer keeps consuming exactly the table it consumes today.
 void AttachRenderTables(Scene& scene, render::InstanceTable* instances, const render::MeshTable* meshes);
 // Changes what a mesh object draws; the row is re-created at the next extraction.
-SceneResult SetRenderable(
+SceneResult SetRenderable
+(
     Scene& scene,
     entities::EntityHandle entity,
     render::MeshHandle mesh,

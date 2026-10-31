@@ -21,7 +21,8 @@ bool UploadRgbaToSdlTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const
     }
     if (texture == nullptr)
     {
-        texture = SDL_CreateTexture(
+        texture = SDL_CreateTexture
+        (
             renderer,
             SDL_PIXELFORMAT_RGBA32,
             SDL_TEXTUREACCESS_STATIC,

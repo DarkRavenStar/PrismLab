@@ -51,7 +51,8 @@ SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer,
     {
         return preview.m_Texture;  // whatever was last good (nullptr at first)
     }
-    SyncMaterial(
+    SyncMaterial
+    (
         preview.m_Program,
         preview.m_Feed,
         preview.m_Device,
@@ -80,7 +81,8 @@ SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer,
         return preview.m_Texture;
     }
     SetPreviewYaw(preview.m_Preview, input.m_Yaw);
-    if (RenderPreview(preview.m_Preview, preview.m_Pixels) && UploadRgbaToSdlTexture(
+    if (RenderPreview(preview.m_Preview, preview.m_Pixels) && UploadRgbaToSdlTexture
+                                                              (
                                                                   renderer,
                                                                   preview.m_Texture,
                                                                   preview.m_Pixels.data(),

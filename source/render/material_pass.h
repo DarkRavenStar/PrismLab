@@ -73,7 +73,8 @@ std::string BuildMaterialHlsl(const material::Ir& ir);
 
 // The same with the material HLSL given as text (EmitHlsl without the swatch entry, or hand-written against the contract),
 // and the initial parameter block.
-void SubmitMaterialHlsl(
+void SubmitMaterialHlsl
+(
     MaterialProgram& program,
     Device& device,
     material::ShaderService& service,
@@ -84,7 +85,8 @@ void SubmitMaterialHlsl(
 );
 
 // Queues the four compiles (lit vertex, lit pixel, and with `withDump` the surface-dump pair). Keeps the previous pipelines.
-void SubmitMaterial(
+void SubmitMaterial
+(
     MaterialProgram& program,
     Device& device,
     material::ShaderService& service,
@@ -114,7 +116,8 @@ struct MaterialFeed
 
 // `hlsl` may include the swatch entry (EmitHlsl default); the wrapper names do not clash with it. Empty `hlsl` = nothing to
 // do yet. `params` is 4 floats per slot. Returns the program state.
-ProgramState SyncMaterial(
+ProgramState SyncMaterial
+(
     MaterialProgram& program,
     MaterialFeed& feed,
     Device& device,

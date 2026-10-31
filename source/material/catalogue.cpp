@@ -109,7 +109,8 @@ bool AddSockets(
         SocketType type = SocketType::FLOAT;
         if (item.m_Key[0] == '\0' || !ParseSocketType(item.m_Text, type))
         {
-            Fail(
+            Fail
+            (
                 errors,
                 r,
                 std::string("socket '") + item.m_Key + "' has unknown type '" + item.m_Text +
@@ -228,7 +229,8 @@ bool AddKind(Catalogue& c, const reflect::Record& r, std::string* errors)
         Attribute a = Attribute::UV;
         if (!ParseAttribute(Text(r, "attr"), a))
         {
-            Fail(
+            Fail
+            (
                 errors,
                 r,
                 std::string("op attr needs `attr: uv|normal|position|view`, found '") + Text(r, "attr") + "'"
@@ -249,7 +251,8 @@ bool AddKind(Catalogue& c, const reflect::Record& r, std::string* errors)
         }
         if (found == NO_KIND || Text(r, "hlsl")[0] == '\0')
         {
-            Fail(
+            Fail
+            (
                 errors,
                 r,
                 std::string("op call needs `cpu:` naming a builtin (checker, fresnel_schlick) and `hlsl:`; found cpu '"

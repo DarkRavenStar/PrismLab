@@ -171,7 +171,8 @@ bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io)
         default:
             return false;
     }
-    const editor::TouchResult result = editor::TouchUpdate(
+    const editor::TouchResult result = editor::TouchUpdate
+    (
         touch,
         static_cast<u64>(event.tfinger.fingerID),
         phase,
@@ -361,7 +362,8 @@ int main(int argc, char** argv)
                 std::fabs(view.m_Pan.x - loggedView.m_Pan.x) > 1.0f ||
                 std::fabs(view.m_Pan.y - loggedView.m_Pan.y) > 1.0f)
             {
-                CORE_LOG_INFO(
+                CORE_LOG_INFO
+                (
                     "canvas view: zoom %.3f pan %.1f %.1f",
                     static_cast<double>(view.m_Zoom),
                     static_cast<double>(view.m_Pan.x),
@@ -380,7 +382,8 @@ int main(int argc, char** argv)
         {
             if (editor::SaveScreenshot(renderer, options.screenshotPath))
             {
-                std::printf(
+                std::printf
+                (
                     "screenshot written: %s (frame %d, %dx%d)\n",
                     options.screenshotPath,
                     frames,
@@ -397,7 +400,8 @@ int main(int argc, char** argv)
         PROFILE_FRAME();
         if (frames == SMOKE_FRAME_COUNT)
         {
-            CORE_LOG_INFO(
+            CORE_LOG_INFO
+            (
                 "rendered %d frames: video driver %s, renderer %s",
                 frames,
                 SDL_GetCurrentVideoDriver(),
@@ -412,20 +416,23 @@ int main(int argc, char** argv)
 
     if (options.reportTiming)
     {
-        std::printf(
+        std::printf
+        (
             "timing scene=%s zoom=%.2f frames=%zu visible_nodes=%u\n",
             options.workspace.m_Scene,
             static_cast<double>(workspace.m_Canvas.m_View.m_Zoom),
             canvasMillis.size(),
             visibleNodes
         );
-        std::printf(
+        std::printf
+        (
             "  canvas cpu ms: median %.3f  p95 %.3f  max %.3f\n",
             static_cast<double>(Percentile(canvasMillis, 0.5f)),
             static_cast<double>(Percentile(canvasMillis, 0.95f)),
             static_cast<double>(Percentile(canvasMillis, 1.0f))
         );
-        std::printf(
+        std::printf
+        (
             "  whole ImGui frame cpu ms (no SDL render): median %.3f  p95 %.3f\n",
             static_cast<double>(Percentile(frameMillis, 0.5f)),
             static_cast<double>(Percentile(frameMillis, 0.95f))

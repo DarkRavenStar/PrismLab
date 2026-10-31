@@ -158,11 +158,13 @@ int main(int argc, char** argv)
             frames = static_cast<u32>(std::max(1, std::atoi(argv[i + 1])));
         }
     }
-    std::printf(
+    std::printf
+    (
         "scene_bench: median of %u frames (ms). moved = every root moved (all objects recompose and re-extract)\n",
         frames
     );
-    std::printf(
+    std::printf
+    (
         "%8s %6s %7s | %9s %9s %9s | %9s | %9s\n",
         "objects",
         "levels",
@@ -180,7 +182,8 @@ int main(int argc, char** argv)
             for (const u32 workers : WORKER_COUNTS)
             {
                 const Result r = Run(count, levels, workers, frames);
-                std::printf(
+                std::printf
+                (
                     "%8u %6u %7u | %9.3f %9.3f %9.3f | %9.3f | %9.1f\n",
                     count,
                     levels,

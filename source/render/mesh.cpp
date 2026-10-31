@@ -84,7 +84,8 @@ void MakeCube(MeshData& mesh)
 
 void MakeSphere(MeshData& mesh, u32 detail)
 {
-    AddGrid(
+    AddGrid
+    (
         mesh,
         SPHERE_SEGMENTS * detail,
         SPHERE_RINGS * detail,
@@ -101,7 +102,8 @@ void MakeSphere(MeshData& mesh, u32 detail)
 
 void MakeTorus(MeshData& mesh, u32 detail)
 {
-    AddGrid(
+    AddGrid
+    (
         mesh,
         TORUS_MAJOR_SEGMENTS * detail,
         TORUS_MINOR_SEGMENTS * detail,
@@ -120,7 +122,8 @@ void MakeTorus(MeshData& mesh, u32 detail)
 void MakeCylinder(MeshData& mesh, u32 detail)
 {
     const u32 segments = CYLINDER_SEGMENTS * detail;
-    AddGrid(
+    AddGrid
+    (
         mesh,
         segments,
         1,

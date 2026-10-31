@@ -65,7 +65,8 @@ ProcessResult RunProcess(const std::vector<std::string>& args, const std::atomic
     startup.hStdOutput = nul;
     startup.hStdError = nul;
     PROCESS_INFORMATION process{};
-    if (!CreateProcessA(
+    if (!CreateProcessA
+        (
             nullptr,
             commandLine.data(),
             nullptr,
@@ -307,7 +308,8 @@ void WorkerLoop(ShaderService& s)
     std::unique_lock<std::mutex> lock(s.m_Mutex);
     while (true)
     {
-        s.m_Wake.wait(
+        s.m_Wake.wait
+        (
             lock,
             [&]
             {
@@ -456,7 +458,8 @@ ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc)
     const u32 workers = std::max(1u, desc.m_Workers);
     for (u32 i = 0; i < workers; ++i)
     {
-        s->m_Threads.emplace_back(
+        s->m_Threads.emplace_back
+        (
             [s]
             {
                 WorkerLoop(*s);
@@ -566,7 +569,8 @@ bool Query(const ShaderService& s, u64 key, ShaderTarget target, ShaderResult* o
 void WaitIdle(ShaderService& s)
 {
     std::unique_lock<std::mutex> lock(s.m_Mutex);
-    s.m_Idle.wait(
+    s.m_Idle.wait
+    (
         lock,
         [&]
         {

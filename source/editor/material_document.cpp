@@ -504,7 +504,8 @@ std::unique_ptr<IDocument> MakeMaterialScene(const char* name)
     {
         return nullptr;
     }
-    auto doc = std::make_unique<MaterialDocument>(
+    auto doc = std::make_unique<MaterialDocument>
+    (
         withOutputLink ? "Material: copper checker" : "Material: unlinked output",
         &kit.m_Kinds,
         &kit.m_Rules

@@ -70,7 +70,8 @@ std::vector<NodeKind> Build()
                   0,
                   0x2f5f8f });
     k.push_back({ "Time", Category::INPUT, "Seconds since start", { Float("Seconds") }, {}, 0, 0x2f5f8f });
-    k.push_back(
+    k.push_back
+    (
         { "Value", Category::INPUT, "A constant number", { Float("Value") }, { Float("Value", 0.5f) }, 0, 0x808080 }
     );
     k.push_back({ "RGB",
@@ -81,7 +82,8 @@ std::vector<NodeKind> Build()
                   preview,
                   0xd96a3a });
     // Texture
-    k.push_back(
+    k.push_back
+    (
         { "Noise Texture",
           Category::TEXTURE,
           "Fractal noise",
@@ -235,7 +237,8 @@ std::vector<NodeKind> Build()
                   { Float("Value", 1.0f), Float("From Min", 0.0f), Float("From Max", 1.0f), Float("To Min", 0.0f) },
                   0,
                   0x5f7a2a });
-    k.push_back(
+    k.push_back
+    (
         { "Integer", Category::UTILITY, "A constant integer", { Int("Integer") }, { Int("Integer", 3) }, 0, 0x598c5c }
     );
     k.push_back({ "Boolean Math",

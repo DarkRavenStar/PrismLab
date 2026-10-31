@@ -58,7 +58,8 @@ struct LowerOptions
 };
 
 // Returns false when there are errors (each one a Diagnostic with node and slot); `ir` is then incomplete.
-bool Lower(
+bool Lower
+(
     graph::Graph& graph,
     const Catalogue& catalogue,
     const SocketDefaults& defaults,
@@ -116,7 +117,8 @@ struct MaterialSurface
 
 // Evaluates every instruction (values[i] = value i, also for the term inspector) and fills `surface` from OUTPUT.
 // `params` overrides ir.m_Params when not empty (the live constant buffer).
-void Interpret(
+void Interpret
+(
     const Ir& ir,
     const ShadingInputs& inputs,
     const std::vector<Vec4>& params,

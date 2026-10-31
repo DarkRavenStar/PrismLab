@@ -86,7 +86,8 @@ void DestroyRenderer(Renderer& renderer);
 
 // One frame: sync dirty tables, cull + sort + build the stream, draw, submit. `readback` (optional) receives the RGBA8 pixels
 // of the colour target, tightly packed, top row first. Fills `stats` (CPU timings, uploads, draw counts).
-bool RenderScene(
+bool RenderScene
+(
     Renderer& renderer,
     const MeshTable& meshes,
     const MaterialTable& materials,

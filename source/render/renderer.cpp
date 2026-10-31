@@ -84,7 +84,8 @@ struct GpuDrawSink
     }
     void Draw(u32 firstInstance, u32 instanceCount)
     {
-        SDL_DrawGPUIndexedPrimitives(
+        SDL_DrawGPUIndexedPrimitives
+        (
             m_Pass,
             m_Mesh->m_IndexCount,
             instanceCount,
@@ -110,7 +111,8 @@ bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
                     ReadFile(directory, "forward.PSMain.dxil", blobs.m_FragmentDxil);
     if (!ok)
     {
-        CORE_LOG_WARN(
+        CORE_LOG_WARN
+        (
             "render: shader blobs not found in %s (run tools/compile_shaders.py; needs DXC from the Vulkan SDK)",
             directory
         );
@@ -124,15 +126,18 @@ bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, c
     renderer.m_Device = &device;
     renderer.m_Width = width;
     renderer.m_Height = height;
-    renderer.m_Color = CreateTexture(
+    renderer.m_Color = CreateTexture
+    (
         device,
         { .m_DebugName = "PreviewColor", .m_Width = width, .m_Height = height, .m_Format = TextureFormat::RGBA8 }
     );
-    renderer.m_Depth = CreateTexture(
+    renderer.m_Depth = CreateTexture
+    (
         device,
         { .m_DebugName = "PreviewDepth", .m_Width = width, .m_Height = height, .m_Format = TextureFormat::D32F }
     );
-    renderer.m_VertexShader = CreateShader(
+    renderer.m_VertexShader = CreateShader
+    (
         device,
         { .m_DebugName = "forward.VSMain",
           .m_Stage = ShaderStage::VERTEX,
@@ -144,7 +149,8 @@ bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, c
           .m_StorageBuffers = 1,
           .m_UniformBuffers = 1 }
     );
-    renderer.m_FragmentShader = CreateShader(
+    renderer.m_FragmentShader = CreateShader
+    (
         device,
         { .m_DebugName = "forward.PSMain",
           .m_Stage = ShaderStage::FRAGMENT,
@@ -234,7 +240,8 @@ bool RenderScene(
         {
             const u32 vertexBytes = static_cast<u32>(meshes.m_Vertices.size() * sizeof(Vertex));
             const u32 indexBytes = static_cast<u32>(meshes.m_Indices.size() * sizeof(u32));
-            EnsureBuffer(
+            EnsureBuffer
+            (
                 device,
                 renderer.m_Vertices,
                 renderer.m_VertexBytes,
@@ -251,7 +258,8 @@ bool RenderScene(
         {
             PackMaterialsGpu(materials, renderer.m_MaterialStaging);
             const u32 bytes = static_cast<u32>(renderer.m_MaterialStaging.size() * sizeof(MaterialGpu));
-            EnsureBuffer(
+            EnsureBuffer
+            (
                 device,
                 renderer.m_Materials,
                 renderer.m_MaterialBytes,
@@ -265,7 +273,8 @@ bool RenderScene(
         const u32 rowCount = InstanceRowCount(instances);
         const u32 needBytes = rowCount * static_cast<u32>(sizeof(InstanceGpu));
         u32 capacityBytes = renderer.m_InstanceCapacity * static_cast<u32>(sizeof(InstanceGpu));
-        const bool recreated = EnsureBuffer(
+        const bool recreated = EnsureBuffer
+        (
             device,
             renderer.m_Instances,
             capacityBytes,
@@ -289,7 +298,8 @@ bool RenderScene(
             for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
             {
                 const RowRange piece = { range.m_First + done, std::min(PIECE_ROWS, range.m_Count - done) };
-                void* target = BeginUploadToBuffer(
+                void* target = BeginUploadToBuffer
+                (
                     device,
                     renderer.m_Instances,
                     piece.m_First * static_cast<u32>(sizeof(InstanceGpu)),
@@ -309,7 +319,8 @@ bool RenderScene(
     // --- the per-draw instance row list
     {
         const u32 rowBytes = static_cast<u32>(renderer.m_Stream.m_InstanceRows.size() * sizeof(u32));
-        EnsureBuffer(
+        EnsureBuffer
+        (
             device,
             renderer.m_InstanceRows,
             renderer.m_InstanceRowsCapacity,
@@ -344,7 +355,8 @@ bool RenderScene(
         if (pass != nullptr)
         {
             const bool overridden = !core::HandleIsNull(renderer.m_Override.m_Pipeline);
-            SDL_BindGPUGraphicsPipeline(
+            SDL_BindGPUGraphicsPipeline
+            (
                 pass,
                 GetNative(device, overridden ? renderer.m_Override.m_Pipeline : renderer.m_Pipeline)
             );
@@ -358,7 +370,8 @@ bool RenderScene(
             if (overridden)
             {
                 // Compiled material: slot 0 = its parameter block (the contract of source/material), slot 1 = frame constants.
-                SDL_PushGPUFragmentUniformData(
+                SDL_PushGPUFragmentUniformData
+                (
                     device.m_Command,
                     0,
                     renderer.m_Override.m_Params,
@@ -388,7 +401,7 @@ bool RenderScene(
             }
             const SDL_GPUBufferBinding vertexBindings[2] = {
                 { .buffer = GetNative(device, renderer.m_Vertices), .offset = 0 },
-                { .buffer = GetNative(device, renderer.m_InstanceRows), .offset = 0 }
+                { .buffer = GetNative(device, renderer.m_InstanceRows), .offset = 0 },
             };
             SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
             const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, renderer.m_Indices), .offset = 0 };

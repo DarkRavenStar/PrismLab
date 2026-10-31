@@ -146,11 +146,13 @@ TEST_CASE(StaleMeshHandleIsRejected)
     MaterialTable materials = CreateMaterialTable(4);
     const MaterialHandle material = AddMaterial(materials, {});
     InstanceTable instances;
-    TEST_CHECK(
+    TEST_CHECK
+    (
         AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} }) == 0
     );
     core::HandleFree(meshes.m_Pool, mesh);
-    TEST_CHECK(
+    TEST_CHECK
+    (
         AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} }) ==
         INVALID_ROW
     );
@@ -176,7 +178,8 @@ TEST_CASE(RemovedRowsAreReused)
     CullInstances(instances, MakeTestView(), visible);
     TEST_REQUIRE(visible.size() == 1);
     TEST_CHECK(visible[0] == b);  // the removed row has pass mask 0
-    TEST_CHECK(
+    TEST_CHECK
+    (
         AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} }) == a
     );  // reused, row ids stay put
     DestroyMaterialTable(materials);
@@ -196,7 +199,7 @@ TEST_CASE(CullMatchesTheBruteForceTest)
     {
         const Sphere sphere = {
             { scene.m_Instances.m_BoundsX[row], scene.m_Instances.m_BoundsY[row], scene.m_Instances.m_BoundsZ[row] },
-            scene.m_Instances.m_BoundsRadius[row]
+            scene.m_Instances.m_BoundsRadius[row],
         };
         if (SphereInFrustum(view.m_Frustum, sphere))
         {
@@ -225,7 +228,8 @@ TEST_CASE(SortKeyFieldsRoundTrip)
         MakeSortKey({ .m_Pass = 2, .m_Pipeline = 7, .m_Mesh = 1234, .m_Material = 4321, .m_Depth01 = 0.5f });
     TEST_CHECK(SortKeyPipeline(key) == 7);
     TEST_CHECK(SortKeyMesh(key) == 1234);
-    TEST_CHECK(
+    TEST_CHECK
+    (
         MakeSortKey({ .m_Mesh = 1 }) > MakeSortKey({ .m_Mesh = 0, .m_Material = 65535, .m_Depth01 = 1.0f })
     );  // mesh outranks material and depth
     TEST_CHECK(MakeSortKey({ .m_Depth01 = 0.2f }) < MakeSortKey({ .m_Depth01 = 0.3f }));  // nearer sorts first
@@ -242,7 +246,8 @@ TEST_CASE(RadixSortIsStableAndMatchesStdSort)
         items.push_back({ .m_Key = (static_cast<u64>(state >> 20) << 40) | (state & 0xff), .m_Instance = i });
     }
     std::vector<DrawItem> expected = items;
-    std::stable_sort(
+    std::stable_sort
+    (
         expected.begin(),
         expected.end(),
         [](const DrawItem& a, const DrawItem& b)
@@ -320,7 +325,8 @@ EntityRendererPtr MakeEntityFromScene(jobs::JobSystem& jobs, const StressScene& 
     EntityRendererPtr entities = CreateEntityRenderer(jobs, scene.m_Materials);
     for (const StressInstance& source : scene.m_Source)
     {
-        EntityAddInstance(
+        EntityAddInstance
+        (
             *entities,
             scene.m_Meshes,
             { .m_Mesh = scene.m_Shapes[source.m_Shape],
@@ -340,7 +346,8 @@ std::vector<std::vector<u32>> RowsPerDraw(const DrawStream& stream)
     ExecuteDrawStream(stream, recorder);
     for (const DrawRecorder::DrawCall& draw : recorder.m_Draws)
     {
-        std::vector<u32> rows(
+        std::vector<u32> rows
+        (
             stream.m_InstanceRows.begin() + draw.m_First,
             stream.m_InstanceRows.begin() + draw.m_First + draw.m_Count
         );

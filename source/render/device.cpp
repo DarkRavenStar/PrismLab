@@ -79,14 +79,16 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
         }
         device.m_OwnsVideoSubsystem = true;
     }
-    device.m_Native = SDL_CreateGPUDevice(
+    device.m_Native = SDL_CreateGPUDevice
+    (
         SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL,
         desc.m_Debug,
         desc.m_PreferredDriver
     );
     if (device.m_Native == nullptr)
     {
-        CORE_LOG_ERROR(
+        CORE_LOG_ERROR
+        (
             "render: no GPU device (%s): %s",
             desc.m_PreferredDriver ? desc.m_PreferredDriver : "any",
             SDL_GetError()
@@ -103,25 +105,29 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
     device.m_Caps.m_ShaderSpirv = (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
     device.m_Caps.m_ShaderDxil = (formats & SDL_GPU_SHADERFORMAT_DXIL) != 0;
     constexpr SDL_GPUTextureUsageFlags COLOR_USAGE = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    device.m_Caps.m_ColorRgba8 = SDL_GPUTextureSupportsFormat(
+    device.m_Caps.m_ColorRgba8 = SDL_GPUTextureSupportsFormat
+    (
         device.m_Native,
         SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
         SDL_GPU_TEXTURETYPE_2D,
         COLOR_USAGE
     );
-    device.m_Caps.m_DepthD32F = SDL_GPUTextureSupportsFormat(
+    device.m_Caps.m_DepthD32F = SDL_GPUTextureSupportsFormat
+    (
         device.m_Native,
         SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
         SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
     );
-    device.m_Caps.m_ColorRgba32F = SDL_GPUTextureSupportsFormat(
+    device.m_Caps.m_ColorRgba32F = SDL_GPUTextureSupportsFormat
+    (
         device.m_Native,
         SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,
         SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
     );
-    device.m_Caps.m_ColorRgba16F = SDL_GPUTextureSupportsFormat(
+    device.m_Caps.m_ColorRgba16F = SDL_GPUTextureSupportsFormat
+    (
         device.m_Native,
         SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
         SDL_GPU_TEXTURETYPE_2D,
@@ -141,7 +147,8 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
         DestroyDevice(device);
         return false;
     }
-    CORE_LOG_INFO(
+    CORE_LOG_INFO
+    (
         "render: GPU device on %s (rgba8 %d, d32f %d, rgba16f %d)",
         device.m_Caps.m_Driver,
         device.m_Caps.m_ColorRgba8,
@@ -225,7 +232,8 @@ BufferHandle CreateBuffer(Device& device, const BufferDesc& desc)
         CORE_LOG_ERROR("render: buffer '%s' (%u bytes) failed: %s", desc.m_DebugName, desc.m_Size, SDL_GetError());
         return {};
     }
-    const BufferHandle handle = core::HandleAlloc(
+    const BufferHandle handle = core::HandleAlloc
+    (
         device.m_Buffers,
         BufferRes{ .m_Native = native, .m_Size = desc.m_Size, .m_Usage = desc.m_Usage }
     );
@@ -267,7 +275,8 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
     SDL_DestroyProperties(props);
     if (native == nullptr)
     {
-        CORE_LOG_ERROR(
+        CORE_LOG_ERROR
+        (
             "render: texture '%s' (%ux%u) failed: %s",
             desc.m_DebugName,
             desc.m_Width,
@@ -288,7 +297,8 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         sampler = SDL_CreateGPUSampler(device.m_Native, &samplerInfo);
     }
-    const TextureHandle handle = core::HandleAlloc(
+    const TextureHandle handle = core::HandleAlloc
+    (
         device.m_Textures,
         TextureRes{ .m_Native = native,
                     .m_Sampler = sampler,
@@ -321,7 +331,8 @@ ShaderHandle CreateShader(Device& device, const ShaderDesc& desc)
     const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
     if (code == nullptr || size == 0)
     {
-        CORE_LOG_ERROR(
+        CORE_LOG_ERROR
+        (
             "render: shader '%s' has no %s blob for the %s backend",
             desc.m_DebugName,
             useSpirv ? "SPIR-V" : "DXIL",

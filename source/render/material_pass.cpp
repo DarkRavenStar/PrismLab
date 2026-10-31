@@ -246,7 +246,8 @@ ShaderHandle MakeShader(
 )
 {
     // The blob is already for this device's backend (TargetFor), so it goes into both slots; CreateShader picks one.
-    return CreateShader(
+    return CreateShader
+    (
         device,
         { .m_DebugName = name,
           .m_Stage = stage,
@@ -289,7 +290,8 @@ void SubmitMaterial(
     bool withDump
 )
 {
-    SubmitMaterialHlsl(
+    SubmitMaterialHlsl
+    (
         program,
         device,
         service,
@@ -315,7 +317,8 @@ void SubmitMaterialHlsl(
     if (core::HandleIsNull(program.m_White))
     {
         // Empty texture slots read white; the pixel shaders always have all slots bound.
-        program.m_White = CreateTexture(
+        program.m_White = CreateTexture
+        (
             device,
             { .m_DebugName = "MaterialWhite", .m_Width = 1, .m_Height = 1, .m_Format = TextureFormat::RGBA8 }
         );
@@ -349,7 +352,8 @@ void SubmitMaterialHlsl(
         {
             continue;
         }
-        material::Submit(
+        material::Submit
+        (
             service,
             { .m_Key = key * PARTS + part,
               .m_Hlsl = hlsl,
@@ -403,7 +407,8 @@ ProgramState PollMaterial(MaterialProgram& program)
     DestroyPipelines(program);
     program.m_LitVertex =
         MakeShader(device, results[PART_LIT_VERTEX].m_Blob, ShaderStage::VERTEX, "MaterialLitVS", "VSLit", 1, 1, 0);
-    program.m_LitPixel = MakeShader(
+    program.m_LitPixel = MakeShader
+    (
         device,
         results[PART_LIT_PIXEL].m_Blob,
         ShaderStage::FRAGMENT,
@@ -429,7 +434,8 @@ ProgramState PollMaterial(MaterialProgram& program)
     bool ok = !core::HandleIsNull(program.m_Lit);
     if (program.m_WantDump)
     {
-        program.m_DumpVertex = MakeShader(
+        program.m_DumpVertex = MakeShader
+        (
             device,
             results[PART_DUMP_VERTEX].m_Blob,
             ShaderStage::VERTEX,
@@ -439,7 +445,8 @@ ProgramState PollMaterial(MaterialProgram& program)
             0,
             0
         );
-        program.m_DumpPixel = MakeShader(
+        program.m_DumpPixel = MakeShader
+        (
             device,
             results[PART_DUMP_PIXEL].m_Blob,
             ShaderStage::FRAGMENT,
@@ -602,7 +609,8 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         return false;
     }
     Device& device = *program.m_Device;
-    const TextureHandle target = CreateTexture(
+    const TextureHandle target = CreateTexture
+    (
         device,
         { .m_DebugName = "SurfaceDump", .m_Width = size, .m_Height = size, .m_Format = TextureFormat::RGBA32F }
     );
@@ -625,7 +633,8 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         color.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(device.m_Command, &color, 1, nullptr);
         SDL_BindGPUGraphicsPipeline(pass, GetNative(device, program.m_Dump));
-        SDL_PushGPUFragmentUniformData(
+        SDL_PushGPUFragmentUniformData
+        (
             device.m_Command,
             0,
             program.m_Params.data(),
@@ -636,7 +645,8 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         SDL_GPUTextureSamplerBinding samplers[TEXTURE_SLOTS] = {};
         for (u32 slot = 0; slot < TEXTURE_SLOTS; ++slot)
         {
-            const TextureRes* texture = core::HandleGet(
+            const TextureRes* texture = core::HandleGet
+            (
                 device.m_Textures,
                 core::HandleIsNull(program.m_Textures[slot]) ? program.m_White : program.m_Textures[slot]
             );

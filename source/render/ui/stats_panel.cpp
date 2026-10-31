@@ -20,7 +20,8 @@ void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const 
     }
     ImGui::SeparatorText("Scene");
     ImGui::Text("Instances: %u total, %u visible", stats.m_InstancesTotal, stats.m_InstancesVisible);
-    ImGui::Text(
+    ImGui::Text
+    (
         "Draw calls: %u (%u mesh changes, %u pipeline changes)",
         stats.m_DrawCalls,
         stats.m_MeshChanges,
@@ -29,7 +30,8 @@ void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const 
     ImGui::Text("Draw stream: %u words", stats.m_StreamWords);
     ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(stats.m_TrianglesSubmitted));
     ImGui::SeparatorText("CPU");
-    ImGui::Text(
+    ImGui::Text
+    (
         "Cull %.3f ms | keys + sort %.3f ms | stream %.3f ms",
         stats.m_CullMs,
         stats.m_SortMs,
@@ -37,7 +39,8 @@ void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const 
     );
     ImGui::Text("Total %.3f ms", stats.m_CpuMs);
     ImGui::SeparatorText("Upload");
-    ImGui::Text(
+    ImGui::Text
+    (
         "%u dirty rows, %.1f KiB this frame, %.3f ms",
         stats.m_DirtyRowsUploaded,
         static_cast<double>(stats.m_BytesUploaded) / 1024.0,
@@ -45,7 +48,8 @@ void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const 
     );
     if (history != nullptr)
     {
-        ImGui::PlotLines(
+        ImGui::PlotLines
+        (
             "CPU ms",
             history->m_CpuMs,
             static_cast<int>(STATS_HISTORY_FRAMES),
