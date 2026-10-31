@@ -1,0 +1,48 @@
+// source/editor/catalogue.h
+// Node catalogue: the node kinds the editor can add (name, category, sockets). A mock until the real node registry
+// (engine/graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
+#pragma once
+
+#include <vector>
+
+#include <core/types.h>
+#include <ui/graph_view.h>
+
+namespace editor
+{
+struct SocketDecl
+{
+    const char* m_Name = "";
+    ui::SocketType m_Type = ui::SocketType::FLOAT;
+    f32 m_Value = 0.0f;
+    u32 m_Rgb = 0x808080;
+    ui::SocketShape m_Shape = ui::SocketShape::CIRCLE;
+    bool m_HasValue = true;
+};
+
+struct NodeKind
+{
+    const char* m_Name = "";
+    ui::Category m_Category = ui::Category::UTILITY;
+    const char* m_Description = "";
+    std::vector<SocketDecl> m_Outputs;
+    std::vector<SocketDecl> m_Inputs;
+    u32 m_Flags = 0;
+    u32 m_PreviewRgb = 0x606060;
+    const char* m_Badge = nullptr;
+};
+
+const std::vector<NodeKind>& Catalogue();
+
+    // Index of the kind with this exact name, or ui::NONE.
+u32 FindKind(const char* name);
+
+    // True when the kind has a socket on the opposite side that a link from `type` could end on.
+    // fromOutput: the dragged link starts at an output, so the new node needs a compatible input.
+bool KindAcceptsLink(const NodeKind& kind, ui::SocketType type, bool fromOutput);
+
+    // Case-insensitive substring test; an empty needle matches everything.
+bool ContainsNoCase(const char* haystack, const char* needle);
+    // Case-insensitive substring match on name, category and description.
+bool KindMatches(const NodeKind& kind, const char* query);
+}  // namespace editor

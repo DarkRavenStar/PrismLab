@@ -16,6 +16,7 @@ include(cmake/Deps.cmake)
 
 # The engine comes first: it provides engine_target_warnings / engine_embed_manifest / engine_add_tests.
 set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine tests run in this tree too, with every compiler
+set(ENGINE_BUILD_UI ${PRISMLAB_BUILD_APPS} CACHE BOOL "" FORCE)  # engine::ui needs the imgui target defined below
 prismlab_dep_dir(engine ENGINE_DIR)
 add_subdirectory("${ENGINE_DIR}" engine)
 

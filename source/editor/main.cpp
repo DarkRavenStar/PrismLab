@@ -1,14 +1,23 @@
 // source/editor/main.cpp
-// PrismLab editor host: SDL3 window, Dear ImGui docking, dark theme. `--smoke` renders 3 frames headless and exits.
+// PrismLab editor host: SDL3 window, Dear ImGui docking, the editor workspace (editor/workspace.h).
+// `--smoke` renders 3 frames headless and exits. `--screenshot out.png --after N` renders N frames headless (dummy video
+// driver, software renderer: no window, no input) and writes the last one as a PNG. `--scene` picks a demo scene.
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <vector>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <app/version.h>
 #include <core/log.h>
+#include <editor/capture.h>
+#include <editor/selftest.h>
 #include <editor/theme.h>
+#include <editor/workspace.h>
 #include <profile/profile.h>
+#include <ui/theme.h>
 
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
@@ -19,11 +28,23 @@ namespace
 constexpr int SMOKE_FRAME_COUNT = 3;
 constexpr int WINDOW_WIDTH = 1280;
 constexpr int WINDOW_HEIGHT = 720;
+constexpr int SHOT_WIDTH = 1920;
+constexpr int SHOT_HEIGHT = 1080;
+constexpr int SHOT_DEFAULT_AFTER = 8;
+constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make the first frames slow
 
 struct Options
 {
     bool smoke = false;
     const char* tracePath = nullptr;
+    const char* screenshotPath = nullptr;
+    int afterFrames = SHOT_DEFAULT_AFTER;
+    int width = 0;
+    int height = 0;
+    bool reportTiming = false;
+    bool selftest = false;
+    const char* demo = "";
+    editor::WorkspaceOptions workspace;
 };
 
 Options ParseOptions(int argc, char** argv)
@@ -31,34 +52,85 @@ Options ParseOptions(int argc, char** argv)
     Options options;
     for (int i = 1; i < argc; ++i)
     {
+        const bool hasValue = i + 1 < argc;
         if (std::strcmp(argv[i], "--smoke") == 0)
         {
             options.smoke = true;
         }
-        else if (std::strcmp(argv[i], "--trace") == 0 && i + 1 < argc)
+        else if (std::strcmp(argv[i], "--trace") == 0 && hasValue)
         {
             options.tracePath = argv[++i];
+        }
+        else if (std::strcmp(argv[i], "--screenshot") == 0 && hasValue)
+        {
+            options.screenshotPath = argv[++i];
+        }
+        else if (std::strcmp(argv[i], "--after") == 0 && hasValue)
+        {
+            options.afterFrames = std::max(std::atoi(argv[++i]), 1);
+        }
+        else if (std::strcmp(argv[i], "--size") == 0 && hasValue)
+        {
+            std::sscanf(argv[++i], "%dx%d", &options.width, &options.height);
+        }
+        else if (std::strcmp(argv[i], "--scene") == 0 && hasValue)
+        {
+            options.workspace.m_Scene = argv[++i];
+        }
+        else if (std::strcmp(argv[i], "--select") == 0 && hasValue)
+        {
+            options.workspace.m_Select = argv[++i];
+        }
+        else if (std::strcmp(argv[i], "--open") == 0 && hasValue)
+        {
+            options.workspace.m_Open = argv[++i];
+        }
+        else if (std::strcmp(argv[i], "--zoom") == 0 && hasValue)
+        {
+            options.workspace.m_HaveZoom = true;
+            options.workspace.m_Zoom = static_cast<f32>(std::atof(argv[++i]));
+        }
+        else if (std::strcmp(argv[i], "--focus") == 0 && hasValue)
+        {
+            options.workspace.m_Focus = std::atoi(argv[++i]);
+        }
+        else if (std::strcmp(argv[i], "--reset-layout") == 0)
+        {
+            options.workspace.m_ResetLayout = true;
+        }
+        else if (std::strcmp(argv[i], "--demo") == 0 && hasValue)
+        {
+            options.demo = argv[++i];
+        }
+        else if (std::strcmp(argv[i], "--selftest") == 0)
+        {
+            options.selftest = true;
+        }
+        else if (std::strcmp(argv[i], "--report-timing") == 0)
+        {
+            options.reportTiming = true;
         }
     }
     return options;
 }
 
-void DrawFrame(int frameIndex)
+float Percentile(std::vector<float> values, float p)
 {
-    PROFILE_ZONE("DrawFrame");
-    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
-    ImGui::Begin("Welcome");
-    ImGui::Text("PrismLab %s", app::Version());
-    ImGui::Text("frame %d", frameIndex);
-    ImGui::TextDisabled("Node graph material workbench (scaffolding)");
-    ImGui::End();
+    if (values.empty())
+    {
+        return 0.0f;
+    }
+    std::sort(values.begin(), values.end());
+    const std::size_t index = static_cast<std::size_t>(p * static_cast<float>(values.size() - 1) + 0.5f);
+    return values[index];
 }
 }  // namespace
 
 int main(int argc, char** argv)
 {
     const Options options = ParseOptions(argc, argv);
-    if (options.smoke)
+    const bool headless = options.smoke || options.selftest || options.screenshotPath != nullptr;
+    if (headless)
     {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");  // no display needed
     }
@@ -71,8 +143,10 @@ int main(int argc, char** argv)
         CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
         return 1;
     }
-    SDL_Window* window = SDL_CreateWindow("PrismLab", WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_RESIZABLE);
-    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, options.smoke ? "software" : nullptr) : nullptr;
+    const int width = options.width > 0 ? options.width : (options.screenshotPath ? SHOT_WIDTH : WINDOW_WIDTH);
+    const int height = options.height > 0 ? options.height : (options.screenshotPath ? SHOT_HEIGHT : WINDOW_HEIGHT);
+    SDL_Window* window = SDL_CreateWindow("PrismLab", width, height, SDL_WINDOW_RESIZABLE);
+    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, headless ? "software" : nullptr) : nullptr;
     if (!window || !renderer)
     {
         CORE_LOG_ERROR("window or renderer creation failed: %s", SDL_GetError());
@@ -84,7 +158,7 @@ int main(int argc, char** argv)
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
-    if (options.smoke)
+    if (headless)
     {
         io.IniFilename = nullptr;  // headless runs must not write imgui.ini
     }
@@ -94,9 +168,20 @@ int main(int argc, char** argv)
     editor::ApplyTheme(ImGui::GetStyle());
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
+    ui::LoadFonts();
 
+    static editor::Workspace workspace;  // large (text buffers): not on the stack
+    editor::InitWorkspace(workspace, options.workspace);
+
+    editor::SelfTest selftest;
     int frames = 0;
+    int target = options.screenshotPath ? options.afterFrames : (options.smoke ? SMOKE_FRAME_COUNT : 0);
     bool running = true;
+    std::vector<float> canvasMillis;
+    std::vector<float> frameMillis;
+    u32 visibleNodes = 0;
+    u64 previousMicros = profile::NowMicros();
+    f32 smoothedFps = 60.0f;
     while (running)
     {
         PROFILE_ZONE("Frame");
@@ -109,18 +194,61 @@ int main(int argc, char** argv)
                 running = false;
             }
         }
+        const u64 startMicros = profile::NowMicros();
+        const f32 dt = static_cast<f32>(startMicros - previousMicros) * 1.0e-6f;
+        previousMicros = startMicros;
+        if (dt > 0.0f)
+        {
+            smoothedFps += (1.0f / dt - smoothedFps) * 0.1f;
+        }
+        if (options.selftest)
+        {
+            editor::SelfTestBeforeFrame(selftest, workspace);
+        }
+        else if (options.demo[0] != '\0')
+        {
+            editor::DemoBeforeFrame(options.demo, frames, workspace);
+        }
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        DrawFrame(frames);
+        editor::DrawWorkspace(workspace, smoothedFps);
+        if (options.selftest)
+        {
+            editor::SelfTestAfterFrame(selftest, workspace);
+        }
         ImGui::Render();
+        const f32 cpuMillis = static_cast<f32>(profile::NowMicros() - startMicros) * 0.001f;
         const ImVec4 canvas = ImGui::GetStyle().Colors[ImGuiCol_DockingEmptyBg];
         SDL_SetRenderDrawColorFloat(renderer, canvas.x, canvas.y, canvas.z, 1.0f);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+        ++frames;
+        if (frames > TIMING_WARMUP_FRAMES)
+        {
+            canvasMillis.push_back(workspace.m_Canvas.m_Stats.m_CpuMillis);
+            frameMillis.push_back(cpuMillis);
+            visibleNodes = workspace.m_Canvas.m_Stats.m_VisibleNodes;
+        }
+        if (options.screenshotPath && frames == target)
+        {
+            if (editor::SaveScreenshot(renderer, options.screenshotPath))
+            {
+                std::printf(
+                    "screenshot written: %s (frame %d, %dx%d)\n",
+                    options.screenshotPath,
+                    frames,
+                    width,
+                    height
+                );
+            }
+            else
+            {
+                std::printf("screenshot FAILED: %s\n", options.screenshotPath);
+            }
+        }
         SDL_RenderPresent(renderer);
         PROFILE_FRAME();
-        ++frames;
         if (frames == SMOKE_FRAME_COUNT)
         {
             CORE_LOG_INFO(
@@ -130,12 +258,33 @@ int main(int argc, char** argv)
                 SDL_GetRendererName(renderer)
             );
         }
-        if (options.smoke && frames >= SMOKE_FRAME_COUNT)
+        if (workspace.m_QuitRequested || (target > 0 && frames >= target) || (options.selftest && selftest.m_Done))
         {
             running = false;
         }
     }
 
+    if (options.reportTiming)
+    {
+        std::printf(
+            "timing scene=%s zoom=%.2f frames=%zu visible_nodes=%u\n",
+            options.workspace.m_Scene,
+            static_cast<double>(workspace.m_Canvas.m_View.m_Zoom),
+            canvasMillis.size(),
+            visibleNodes
+        );
+        std::printf(
+            "  canvas cpu ms: median %.3f  p95 %.3f  max %.3f\n",
+            static_cast<double>(Percentile(canvasMillis, 0.5f)),
+            static_cast<double>(Percentile(canvasMillis, 0.95f)),
+            static_cast<double>(Percentile(canvasMillis, 1.0f))
+        );
+        std::printf(
+            "  whole ImGui frame cpu ms (no SDL render): median %.3f  p95 %.3f\n",
+            static_cast<double>(Percentile(frameMillis, 0.5f)),
+            static_cast<double>(Percentile(frameMillis, 0.95f))
+        );
+    }
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
@@ -146,9 +295,13 @@ int main(int argc, char** argv)
     {
         profile::End();
     }
+    if (options.selftest)
+    {
+        return selftest.m_Done && selftest.m_Failed == 0 ? 0 : 1;
+    }
     if (options.smoke)
     {
-        std::printf("smoke ok: %d frames, driver %s\n", frames, "dummy");
+        std::printf("smoke ok: %d frames, driver %s, scene %s\n", frames, "dummy", options.workspace.m_Scene);
     }
     return 0;
 }
