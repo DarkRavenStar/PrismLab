@@ -1,0 +1,133 @@
+# tools/deps.py
+# Third-party submodules driven by deps.tsv: init (no network), status, link (CMakeUserPresets.json), pin.
+"""Usage: python -I tools/deps.py init|status|link|pin|bump [name ...]
+
+deps.tsv columns: name, path, url, reference, commit, licence.
+  url        canonical URL written to .gitmodules (what other people clone from)
+  reference  local clone used instead of the network on this machine
+  commit     exact pinned commit
+
+init    register missing submodules from the local reference clone, point the local config at it, check out the pin
+status  one line per dependency: present, at the pin, dirty
+link    write an uncommitted CMakeUserPresets.json that sets KIT_DEP_<NAME>_DIR to the reference clones (junction mode)
+bump    move the pin to the reference clone's HEAD and check it out (kit, after you commit there)
+pin     record the current submodule HEAD of the named dependencies in deps.tsv
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TSV = ROOT / "deps.tsv"
+TAB = chr(9)
+NEWLINE = chr(10)
+# The local reference clones are file:// sources; newer git blocks them for submodules unless allowed per command.
+GIT = ["git", "-c", "protocol.file.allow=always"]
+
+
+def load():
+    rows = []
+    for line in TSV.read_text(encoding="utf-8").splitlines()[1:]:
+        if line.strip():
+            name, path, url, reference, commit, licence = line.split("\t")
+            rows.append(dict(name=name, path=path, url=url, reference=reference, commit=commit, licence=licence))
+    return rows
+
+
+def git(*args, cwd=ROOT, check=True):
+    result = subprocess.run([*GIT, *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+    if check and result.returncode != 0:
+        sys.exit(f"git {' '.join(args)} failed in {cwd}:\n{result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def registered(dep):
+    modules = ROOT / ".gitmodules"
+    return modules.exists() and f'path = {dep["path"]}' in modules.read_text(encoding="utf-8")
+
+
+def head(dep):
+    folder = ROOT / dep["path"]
+    if not (folder / ".git").exists():
+        return None
+    return git("rev-parse", "HEAD", cwd=folder, check=False) or None
+
+
+def init(deps):
+    for dep in deps:
+        folder = ROOT / dep["path"]
+        if not registered(dep):
+            # add from the local clone (absolute path), then rewrite .gitmodules to the canonical url
+            git("submodule", "add", "--force", "--reference", dep["reference"], dep["reference"], dep["path"])
+            git("config", "-f", ".gitmodules", f'submodule.{dep["path"]}.url', dep["url"])
+        # local override: never touch the network, clone/fetch from the reference
+        git("config", f'submodule.{dep["path"]}.url', dep["reference"])
+        if not (folder / ".git").exists():
+            git("submodule", "update", "--init", "--reference", dep["reference"], dep["path"])
+        if head(dep) != dep["commit"]:
+            git("checkout", "-q", dep["commit"], cwd=folder)
+        git("add", ".gitmodules", dep["path"])
+        print(f'{dep["name"]}: {dep["path"]} at {head(dep)[:12]}')
+
+
+def status(deps):
+    bad = 0
+    for dep in deps:
+        current = head(dep)
+        if current is None:
+            state = "MISSING (run init)"
+        elif current != dep["commit"]:
+            state = f"DIFFERENT {current[:12]} != pin {dep['commit'][:12]}"
+        else:
+            dirty = git("status", "--porcelain", cwd=ROOT / dep["path"])
+            state = "ok (dirty)" if dirty else "ok"
+        bad += state.startswith(("MISSING", "DIFFERENT"))
+        print(f'{dep["name"]:8} {dep["commit"][:12]} {dep["licence"]:5} {state}')
+    return 1 if bad else 0
+
+
+def link(deps):
+    variables = {f'KIT_DEP_{d["name"].upper()}_DIR': d["reference"] for d in deps}
+    presets = {"version": 6, "configurePresets": [], "buildPresets": [], "testPresets": []}
+    for base in ("msvc", "clang-cl", "linux-gcc"):
+        name = f"{base}-local"
+        presets["configurePresets"].append({"name": name, "inherits": base, "cacheVariables": variables})
+        presets["buildPresets"].append({"name": name, "configurePreset": name, "configuration": "Debug"})
+        presets["testPresets"].append({"name": name, "configurePreset": name, "configuration": "Debug",
+                                       "output": {"outputOnFailure": True}})
+    (ROOT / "CMakeUserPresets.json").write_text(json.dumps(presets, indent=4) + "\n", encoding="utf-8")
+    print("wrote CMakeUserPresets.json (uncommitted): presets msvc-local, clang-cl-local, linux-gcc-local")
+
+
+def pin(deps):
+    lines = TSV.read_text(encoding="utf-8").splitlines()
+    for dep in deps:
+        current = head(dep)
+        if current:
+            lines = [l.replace(dep["commit"], current) if l.startswith(dep["name"] + "\t") else l for l in lines]
+    TSV.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def bump(deps):
+    """Move the pin of the named dependencies to the HEAD of their reference clone, then check it out."""
+    lines = TSV.read_text(encoding="utf-8").splitlines()
+    for dep in deps:
+        newest = git("rev-parse", "HEAD", cwd=Path(dep["reference"]))
+        lines = [l.replace(dep["commit"], newest) if l.startswith(dep["name"] + TAB) else l for l in lines]
+    TSV.write_text(NEWLINE.join(lines) + NEWLINE, encoding="utf-8")
+    names = [d["name"] for d in deps]
+    init([d for d in load() if d["name"] in names])
+
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in ("init", "status", "link", "pin", "bump"):
+        sys.exit(__doc__)
+    deps = [d for d in load() if len(sys.argv) < 3 or d["name"] in sys.argv[2:]]
+    result = {"init": init, "status": status, "link": link, "pin": pin, "bump": bump}[sys.argv[1]](deps)
+    sys.exit(result or 0)
+
+
+if __name__ == "__main__":
+    main()

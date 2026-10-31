@@ -1,0 +1,41 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "editor",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_editor.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "prismlab: build"
+        },
+        {
+            "name": "editor (smoke)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_editor.exe",
+            "args": ["--smoke"],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "prismlab: build"
+        },
+        {
+            "name": "cli --version",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_cli.exe",
+            "args": ["--version"],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "prismlab: build"
+        },
+        {
+            "name": "tests",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_tests.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "prismlab: build"
+        }
+    ]
+}

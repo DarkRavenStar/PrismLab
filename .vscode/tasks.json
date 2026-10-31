@@ -1,0 +1,47 @@
+{
+    // Tasks load the MSVC environment through tools/vsdev.cmd, so they work from any shell.
+    "version": "2.0.0",
+    "options": { "env": { "VSDEV": "${workspaceFolder}\\tools\\vsdev.cmd" } },
+    "tasks": [
+        {
+            "label": "prismlab: deps init",
+            "type": "shell",
+            "command": "python -I tools/deps.py init",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: configure",
+            "type": "shell",
+            "command": "cmd /c \"%VSDEV% cmake --preset msvc\"",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: build",
+            "type": "shell",
+            "command": "cmd /c \"%VSDEV% cmake --build --preset msvc\"",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": ["$msCompile"]
+        },
+        {
+            "label": "prismlab: test",
+            "type": "shell",
+            "command": "cmd /c \"%VSDEV% ctest --preset msvc\"",
+            "group": { "kind": "test", "isDefault": true },
+            "dependsOn": "prismlab: build",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: check",
+            "type": "shell",
+            "command": "python -I tools/check.py",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: run editor",
+            "type": "shell",
+            "command": "${workspaceFolder}\\build\\msvc\\bin\\Debug\\prismlab_editor.exe",
+            "dependsOn": "prismlab: build",
+            "problemMatcher": []
+        }
+    ]
+}
