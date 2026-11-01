@@ -119,3 +119,19 @@ The visible counts in the table differ by a handful (2519 against 2522, 220720 a
 - Draw ID in the shader and per-draw data: the instance row list and `first_instance` stand in for it, which is why the indirect `first_instance` must be non-zero.
 - Timestamp queries (GPU ms), mesh shaders, bindless descriptor tables (a material table indexed by id works only through storage buffers), cluster/meshlet culling, a hierarchical depth buffer pass (it needs compute on a depth texture: possible in principle, not built).
 - Pipeline barriers and queue choice: SDL decides; the four compute passes are separate SDL compute passes so it inserts the barriers between them.
+
+## GPU particles (stage R7)
+
+`prismlab_render --scene stress --instances 3000 --particles N --frames 120 --cull gpu --size 1280x720`, RTX 4070, Debug build of the tool (the shaders are the same in any build), median over the frames after warm-up.
+The numbers are frame wall time: recording, submission and the wait for the GPU, with the 3000-instance GPU-culled scene (cull and draw) included.
+Each frame runs three compute passes (reset, simulate with live-list compaction, draw arguments) and one indirect indexed draw of the live particles as quads; the CPU does none of the per-particle work.
+
+| particles | Vulkan frame ms | Direct3D 12 frame ms | CPU ms spent by the renderer |
+|---:|---:|---:|---:|
+| 0 | 0.244 | 0.308 | 0.014 |
+| 100,000 | 0.396 | 0.512 | 0.016 |
+| 1,000,000 | 1.321 | 1.251 | 0.019 |
+
+- Cost per particle is about 1.1 ns of frame time at one million (the difference to zero particles over a million), simulation and drawing together; GPU-only milliseconds are not measurable (no timestamp queries in SDL GPU), so this is wall time and includes the wait.
+- The live count is only read back for the statistics and the test (`gpu_cull_test`: after 40 steps 19,997 of 20,000 are alive on both backends, the draw command's instance count equals the counter, two runs agree, probability 0 keeps all dead).
+- SDL GPU cannot express here: a draw count from a GPU buffer (the live count is the instance count of one command, which works because there is one particle mesh); blending (the device wrapper has no blend state, so particles are opaque discs); timestamps; the compute passes are not frame graph passes yet.

@@ -3,6 +3,9 @@
 //   --caps                                  print the capabilities of the GPU backend
 //   --preview out.png [--shape S] [--size N] [--color r,g,b] [--metallic M] [--roughness R]
 //   --golden-check golden.png [--write]     render the golden preview and compare it (exit 77 = skipped: no GPU / shaders)
+//   --viewer grid|model.gltf|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size N] --screenshot out.png
+//                                           PBR model viewer: a model lit by an environment (image based lighting)
+//   --viewer-golden golden.png [--write]    the viewer's golden image: the built-in material grid in the procedural sky
 //   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--workers W] [--animate P]
 // --backend direct3d12|vulkan picks the GPU backend; --shaders DIR points at the compiled shaders.
 #include <algorithm>
@@ -21,10 +24,16 @@
 #include <render/cull.h>
 #include <render/device.h>
 #include <render/framegraph/framegraph.h>
+#include <render/gltf_import.h>
 #include <render/gpu_cull.h>
+#include <render/ibl.h>
+#include <render/image_decode.h>
 #include <render/instances_entities.h>
+#include <render/model_viewer.h>
+#include <render/particles.h>
 #include <render/preview.h>
 #include <render/renderer.h>
+#include <render/showcase.h>
 #include <render/stress.h>
 
 using namespace render;
@@ -48,6 +57,13 @@ struct Options
     bool m_PrintCaps = false;
     const char* m_PreviewPath = nullptr;
     const char* m_GoldenPath = nullptr;
+    const char* m_Viewer = nullptr;  // grid or a glTF path
+    u32 m_Particles = 0;  // --particles N: a GPU particle fountain in the stress scene
+    const char* m_Models = nullptr;  // --models a.glb,b.glb: the stress scene made of these models (showcase)
+    const char* m_Environment = "sky";
+    const char* m_ViewerGoldenPath = nullptr;
+    f32 m_Yaw = 0.6f;
+    f32 m_Pitch = 0.25f;
     bool m_WriteGolden = false;
     const char* m_Scene = nullptr;
     const char* m_ScreenshotPath = nullptr;
@@ -97,6 +113,34 @@ Options ParseOptions(int argc, char** argv)
         else if (arg == "--golden-check" && hasValue)
         {
             o.m_GoldenPath = argv[++i];
+        }
+        else if (arg == "--particles" && hasValue)
+        {
+            o.m_Particles = static_cast<u32>(std::atoi(argv[++i]));
+        }
+        else if (arg == "--models" && hasValue)
+        {
+            o.m_Models = argv[++i];
+        }
+        else if (arg == "--viewer" && hasValue)
+        {
+            o.m_Viewer = argv[++i];
+        }
+        else if (arg == "--viewer-golden" && hasValue)
+        {
+            o.m_ViewerGoldenPath = argv[++i];
+        }
+        else if (arg == "--env" && hasValue)
+        {
+            o.m_Environment = argv[++i];
+        }
+        else if (arg == "--yaw" && hasValue)
+        {
+            o.m_Yaw = static_cast<f32>(std::atof(argv[++i]));
+        }
+        else if (arg == "--pitch" && hasValue)
+        {
+            o.m_Pitch = static_cast<f32>(std::atof(argv[++i]));
         }
         else if (arg == "--write")
         {
@@ -320,6 +364,72 @@ bool RenderGolden(Device& device, const ShaderBlobs& blobs, std::vector<u8>& rgb
     return ok;
 }
 
+// Compares `image` (size x size RGBA8) with the stored golden, or writes it when `write`. Prints the verdict; 0 = pass.
+int CompareWithGolden(
+    const std::vector<u8>& image,
+    u32 size,
+    const char* goldenPath,
+    bool write,
+    const std::string& backend
+)
+{
+    if (write)
+    {
+        const bool ok = SavePng(goldenPath, image, size, size);
+        std::printf("golden written to %s from %s\n", goldenPath, backend.c_str());
+        return ok ? 0 : 1;
+    }
+    std::vector<u8> golden;
+    u32 width = 0;
+    u32 height = 0;
+    if (!LoadPng(goldenPath, golden, width, height) || width != size || height != size)
+    {
+        std::printf("FAIL: golden image %s missing or not %ux%u\n", goldenPath, size, size);
+        return 1;
+    }
+    f64 sum = 0.0;
+    u32 bad = 0;
+    u32 maxDifference = 0;
+    for (size_t p = 0; p < static_cast<size_t>(size) * size; ++p)
+    {
+        u32 worst = 0;
+        for (u32 c = 0; c < 3; ++c)  // alpha is always 255
+        {
+            const u32 d =
+                static_cast<u32>(std::abs(static_cast<int>(image[p * 4 + c]) - static_cast<int>(golden[p * 4 + c])));
+            sum += d;
+            worst = std::max(worst, d);
+        }
+        maxDifference = std::max(maxDifference, worst);
+        bad += worst > GOLDEN_BAD_PIXEL_DIFFERENCE ? 1u : 0u;
+    }
+    const f64 pixels = static_cast<f64>(size) * size;
+    const f64 mean = sum / (pixels * 3.0);
+    const f64 badFraction = bad / pixels;
+    const bool ok = mean <= GOLDEN_MAX_MEAN_ERROR && badFraction <= GOLDEN_MAX_BAD_FRACTION;
+    std::printf
+    (
+        "golden %s on %s: mean error %.3f (max %.1f), off pixels %.3f %% (max %.1f %%), worst channel difference %u -> "
+        "%s\n",
+        goldenPath,
+        backend.c_str(),
+        mean,
+        GOLDEN_MAX_MEAN_ERROR,
+        badFraction * 100.0,
+        GOLDEN_MAX_BAD_FRACTION * 100.0,
+        maxDifference,
+        ok ? "PASS" : "FAIL"
+    );
+    if (!ok)
+    {
+        char diffPath[600];
+        std::snprintf(diffPath, sizeof diffPath, "%s.actual-%s.png", goldenPath, backend.c_str());
+        SavePng(diffPath, image, size, size);
+        std::printf("actual image written to %s\n", diffPath);
+    }
+    return ok ? 0 : 1;
+}
+
 int RunGoldenCheck(const Options& o)
 {
     Device device;
@@ -357,61 +467,145 @@ int RunGoldenCheck(const Options& o)
     }
     const std::string backend = device.m_Caps.m_Driver;
     DestroyDevice(device);
-    if (o.m_WriteGolden)
+    return CompareWithGolden(image, GOLDEN_SIZE, o.m_GoldenPath, o.m_WriteGolden, backend);
+}
+
+// ------------------------------------------------------------------------------------------------ PBR model viewer
+constexpr u32 VIEWER_GOLDEN_SIZE = 256;
+constexpr u32 VIEWER_GRID_COLUMNS = 7;
+constexpr u32 VIEWER_GRID_ROWS = 5;
+const IblDesc VIEWER_IBL = { .m_SpecularSize = 128,
+                             .m_SpecularMips = 6,
+                             .m_Samples = 96,
+                             .m_LutSize = 64,
+                             .m_LutSamples = 128 };
+
+bool ReadWholeFile(const char* path, std::vector<u8>& bytes)
+{
+    size_t size = 0;
+    void* data = SDL_LoadFile(path, &size);
+    if (data == nullptr)
     {
-        const bool ok = SavePng(o.m_GoldenPath, image, GOLDEN_SIZE, GOLDEN_SIZE);
-        std::printf("golden written to %s from %s\n", o.m_GoldenPath, backend.c_str());
-        return ok ? 0 : 1;
+        return false;
     }
-    std::vector<u8> golden;
-    u32 width = 0;
-    u32 height = 0;
-    if (!LoadPng(o.m_GoldenPath, golden, width, height) || width != GOLDEN_SIZE || height != GOLDEN_SIZE)
+    bytes.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
+    SDL_free(data);
+    return true;
+}
+
+// The environment named on the command line as lighting data: "sky" or a Radiance .hdr file.
+bool BuildEnvironment(const char* name, IblData& ibl)
+{
+    EnvironmentCube cube;
+    if (std::strcmp(name, "sky") == 0)
     {
-        std::printf("FAIL: golden image %s missing or not %ux%u\n", o.m_GoldenPath, GOLDEN_SIZE, GOLDEN_SIZE);
-        return 1;
+        RenderSkyToCube({}, 256, cube);
     }
-    f64 sum = 0.0;
-    u32 bad = 0;
-    u32 maxDifference = 0;
-    for (size_t p = 0; p < static_cast<size_t>(GOLDEN_SIZE) * GOLDEN_SIZE; ++p)
+    else
     {
-        u32 worst = 0;
-        for (u32 c = 0; c < 3; ++c)  // alpha is always 255
+        std::vector<u8> bytes;
+        std::vector<f32> rgb;
+        u32 width = 0;
+        u32 height = 0;
+        if (!ReadWholeFile(name, bytes) || !(DecodeHdrImage(bytes.data(), bytes.size(), width, height, rgb) ||
+                                             DecodeExrImage(bytes.data(), bytes.size(), width, height, rgb)))
         {
-            const u32 d =
-                static_cast<u32>(std::abs(static_cast<int>(image[p * 4 + c]) - static_cast<int>(golden[p * 4 + c])));
-            sum += d;
-            worst = std::max(worst, d);
+            std::fprintf(stderr, "prismlab_render: cannot read the environment %s (Radiance .hdr or OpenEXR)\n", name);
+            return false;
         }
-        maxDifference = std::max(maxDifference, worst);
-        bad += worst > GOLDEN_BAD_PIXEL_DIFFERENCE ? 1u : 0u;
+        EquirectangularToCube(rgb.data(), width, height, 0.0f, 128, cube);
     }
-    const f64 pixels = static_cast<f64>(GOLDEN_SIZE) * GOLDEN_SIZE;
-    const f64 mean = sum / (pixels * 3.0);
-    const f64 badFraction = bad / pixels;
-    const bool ok = mean <= GOLDEN_MAX_MEAN_ERROR && badFraction <= GOLDEN_MAX_BAD_FRACTION;
-    std::printf
-    (
-        "golden %s on %s: mean error %.3f (max %.1f), off pixels %.3f %% (max %.1f %%), worst channel difference %u -> "
-        "%s\n",
-        o.m_GoldenPath,
-        backend.c_str(),
-        mean,
-        GOLDEN_MAX_MEAN_ERROR,
-        badFraction * 100.0,
-        GOLDEN_MAX_BAD_FRACTION * 100.0,
-        maxDifference,
-        ok ? "PASS" : "FAIL"
-    );
-    if (!ok)
+    BuildIbl(cube, VIEWER_IBL, ibl);
+    return true;
+}
+
+// Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size).
+int RenderViewer(
+    const Options& o,
+    const char* modelName,
+    const char* environment,
+    u32 size,
+    std::vector<u8>& rgba,
+    std::string& backend
+)
+{
+    Device device;
+    if (!CreateDevice(device, { .m_PreferredDriver = o.m_Backend, .m_Debug = false }))
     {
-        char diffPath[600];
-        std::snprintf(diffPath, sizeof diffPath, "%s.actual-%s.png", o.m_GoldenPath, backend.c_str());
-        SavePng(diffPath, image, GOLDEN_SIZE, GOLDEN_SIZE);
-        std::printf("actual image written to %s\n", diffPath);
+        std::printf("SKIP: no GPU device%s%s\n", o.m_Backend ? " for backend " : "", o.m_Backend ? o.m_Backend : "");
+        return EXIT_SKIPPED;
     }
+    char defaultDir[512];
+    DefaultShaderDirectory(defaultDir, sizeof defaultDir);
+    ModelViewer viewer;
+    if (!CreateModelViewer(viewer, device, size, size, o.m_ShaderDir ? o.m_ShaderDir : defaultDir))
+    {
+        std::printf("SKIP: viewer shaders not compiled (DXC missing?)\n");
+        DestroyDevice(device);
+        return EXIT_SKIPPED;
+    }
+    ModelAsset model;
+    if (std::strcmp(modelName, "grid") == 0)
+    {
+        model = MakeMaterialGridModel(VIEWER_GRID_COLUMNS, VIEWER_GRID_ROWS);
+    }
+    else
+    {
+        GltfReport report;
+        if (!ImportGltfFile(modelName, model, report))
+        {
+            std::fprintf(stderr, "prismlab_render: %s\n", report.m_Error.c_str());
+            DestroyModelViewer(viewer);
+            DestroyDevice(device);
+            return 1;
+        }
+        for (const std::string& warning : report.m_Warnings)
+        {
+            std::printf("warning: %s\n", warning.c_str());
+        }
+    }
+    IblData ibl;
+    const bool ready =
+        BuildEnvironment(environment, ibl) && ViewerSetModel(viewer, model) && ViewerSetEnvironment(viewer, ibl);
+    ViewerView view;
+    view.m_Yaw = o.m_Yaw;
+    view.m_Pitch = o.m_Pitch;
+    const bool ok = ready && ViewerRender(viewer, view, &rgba);
+    backend = device.m_Caps.m_Driver;
+    DestroyModelViewer(viewer);
+    DestroyDevice(device);
     return ok ? 0 : 1;
+}
+
+int RunViewer(const Options& o)
+{
+    std::vector<u8> rgba;
+    std::string backend;
+    if (const int code = RenderViewer(o, o.m_Viewer, o.m_Environment, o.m_Size, rgba, backend))
+    {
+        return code;
+    }
+    if (o.m_ScreenshotPath == nullptr)
+    {
+        std::printf("rendered %s on %s (no --screenshot: nothing saved)\n", o.m_Viewer, backend.c_str());
+        return 0;
+    }
+    std::printf("viewer %s in %s on %s -> %s\n", o.m_Viewer, o.m_Environment, backend.c_str(), o.m_ScreenshotPath);
+    return SavePng(o.m_ScreenshotPath, rgba, o.m_Size, o.m_Size) ? 0 : 1;
+}
+
+int RunViewerGolden(const Options& o)
+{
+    std::vector<u8> rgba;
+    std::string backend;
+    Options golden = o;
+    golden.m_Yaw = 0.0f;
+    golden.m_Pitch = 0.0f;
+    if (const int code = RenderViewer(golden, "grid", "sky", VIEWER_GOLDEN_SIZE, rgba, backend))
+    {
+        return code;
+    }
+    return CompareWithGolden(rgba, VIEWER_GOLDEN_SIZE, o.m_ViewerGoldenPath, o.m_WriteGolden, backend);
 }
 
 // ------------------------------------------------------------------------------------------------ stress scene
@@ -589,6 +783,50 @@ int RunStressBench(const Options& o)
     return 0;
 }
 
+// The scene of the GPU stress run: the stress lattice, or with --models copies of those models (showcase). 0 = ok.
+int MakeSceneForRun(const Options& o, StressScene& scene, const StressDesc& desc, f32 aspect)
+{
+    std::vector<ModelAsset> showcaseModels;  // kept alive until the pointers are used
+    if (o.m_Models != nullptr)
+    {
+        // --models a.glb,b.glb: copies of these models instead of the five primitives (grid = the built-in material grid).
+        std::string list = o.m_Models;
+        for (size_t start = 0; start <= list.size();)
+        {
+            const size_t comma = std::min(list.find(',', start), list.size());
+            const std::string path = list.substr(start, comma - start);
+            start = comma + 1;
+            ModelAsset model;
+            GltfReport report;
+            if (path == "grid")
+            {
+                model = MakeMaterialGridModel(3, 3);
+            }
+            else if (!ImportGltfFile(path.c_str(), model, report))
+            {
+                std::fprintf(stderr, "prismlab_render: %s: %s\n", path.c_str(), report.m_Error.c_str());
+                return 1;
+            }
+            showcaseModels.push_back(std::move(model));
+        }
+        std::vector<const ModelAsset*> pointers;
+        for (const ModelAsset& model : showcaseModels)
+        {
+            pointers.push_back(&model);
+        }
+        if (!CreateModelShowcase(scene, pointers, desc, aspect))
+        {
+            std::fprintf(stderr, "prismlab_render: the showcase could not be built\n");
+            return 1;
+        }
+    }
+    else
+    {
+        CreateStressScene(scene, desc, aspect);
+    }
+    return 0;
+}
+
 int RunStressGpu(const Options& o)
 {
     Device device;
@@ -600,7 +838,10 @@ int RunStressGpu(const Options& o)
     const StressDesc desc = { .m_Count = o.m_Instances };
     const f32 aspect = static_cast<f32>(o.m_Width) / static_cast<f32>(o.m_Height);
     StressScene scene;
-    CreateStressScene(scene, desc, aspect);
+    if (const int code = MakeSceneForRun(o, scene, desc, aspect))
+    {
+        return code;
+    }
     Renderer renderer;
     if (!CreateRenderer(renderer, device, o.m_Width, o.m_Height, blobs))
     {
@@ -626,6 +867,30 @@ int RunStressGpu(const Options& o)
         }
         renderer.m_CullMode = o.m_Cull == "gpu" ? CullMode::GPU : (o.m_Cull == "auto" ? CullMode::AUTO : CullMode::CPU);
     }
+    // --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
+    ParticleSystem particles;
+    if (o.m_Particles > 0)
+    {
+        char defaultDir[512];
+        DefaultShaderDirectory(defaultDir, sizeof defaultDir);
+        const f32 extent = std::ceil(std::cbrt(static_cast<f32>(std::max(desc.m_Count, 1u)))) * desc.m_Spacing;
+        const ParticleDesc particleDesc = { .m_Capacity = o.m_Particles,
+                                            .m_Emitter = { 0.0f, -extent * 0.15f, 0.0f },
+                                            .m_SpawnRadius = extent * 0.06f,
+                                            .m_Gravity = { 0.0f, -extent * 0.06f, 0.0f },
+                                            .m_Lifetime = 4.0f,
+                                            .m_Speed = extent * 0.11f,
+                                            .m_RespawnProbability = 0.05f,
+                                            .m_Size = extent * 0.0025f };
+        if (!CreateParticles(particles, device, particleDesc, o.m_ShaderDir ? o.m_ShaderDir : defaultDir))
+        {
+            std::fprintf(stderr, "prismlab_render: particle shaders not found\n");
+        }
+        else
+        {
+            renderer.m_Particles = &particles;
+        }
+    }
     std::vector<u8> rgba;
     FrameStats stats;
     std::vector<f32> cpu, upload, total;
@@ -642,6 +907,7 @@ int RunStressGpu(const Options& o)
         ViewParams view;
         view.m_ViewProj = camera.m_ViewProj;
         view.m_CameraPosition = camera.m_Position;
+        CameraAxes(camera.m_Position, { 0.0f, 0.0f, 0.0f }, view.m_CameraRight, view.m_CameraUp);
         ok = RenderScene
         (
             renderer,
@@ -701,6 +967,12 @@ int RunStressGpu(const Options& o)
             std::printf("screenshot %s\n", o.m_ScreenshotPath);
         }
     }
+    if (renderer.m_Particles != nullptr)
+    {
+        std::printf("particles: %u of %u alive in the last frame\n", ParticleLiveCount(particles), o.m_Particles);
+        DestroyParticles(particles);
+        renderer.m_Particles = nullptr;
+    }
     DestroyRenderer(renderer);
     DestroyStressScene(scene);
     DestroyDevice(device);
@@ -726,6 +998,14 @@ int main(int argc, char** argv)
     if (o.m_GoldenPath != nullptr)
     {
         return RunGoldenCheck(o);
+    }
+    if (o.m_ViewerGoldenPath != nullptr)
+    {
+        return RunViewerGolden(o);
+    }
+    if (o.m_Viewer != nullptr)
+    {
+        return RunViewer(o);
     }
     if (o.m_PreviewPath != nullptr)
     {

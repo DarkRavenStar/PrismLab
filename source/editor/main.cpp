@@ -16,6 +16,7 @@
 #include <app/version.h>
 #include <core/log.h>
 #include <editor/capture.h>
+#include <editor/model_viewer_gpu.h>
 #include <editor/selftest.h>
 #include <editor/stress_gpu.h>
 #include <editor/theme.h>
@@ -291,6 +292,7 @@ int main(int argc, char** argv)
     editor::TouchState touch;
     static render::EditorPreview editorPreview;  // creates its GPU device on first use
     static editor::StressGpu stressGpu;  // the stress scene's 3D picture, same idea
+    static editor::ModelViewerGpu modelViewerGpu;  // the Model Viewer panel's picture
     f32 previewYaw = 0.0f;
     std::string lastFrameGraphText;
     ui::View loggedView = workspace.m_Canvas.m_View;
@@ -334,6 +336,16 @@ int main(int argc, char** argv)
             // The renderer's live picture of the material (source/render/editor_preview.h): a new HLSL version recompiles in the
             // background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU placeholder in the panel.
             editor::ViewportSlot& slot = editor::GetViewport(workspace);
+            editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewer;
+            if (modelViewer.m_WantPicture)
+            {
+                SDL_Texture* modelPicture =
+                    editor::UpdateModelViewerGpu(modelViewerGpu, renderer, modelViewer, workspace.m_Doc->Material());
+                modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
+                modelViewer.m_RendererAvailable = modelViewerGpu.m_Ready;
+                modelViewer.m_TextureWidth = modelPicture ? editor::MODEL_VIEWER_PICTURE_SIZE : 0;
+                modelViewer.m_TextureHeight = modelViewer.m_TextureWidth;
+            }
             editor::StressPanel& stress = workspace.m_Stress;
             if (stress.m_WantPicture)
             {
@@ -475,6 +487,7 @@ int main(int argc, char** argv)
             static_cast<double>(Percentile(frameMillis, 0.95f))
         );
     }
+    editor::DestroyModelViewerGpu(modelViewerGpu);
     editor::DestroyStressGpu(stressGpu);
     editor::DestroyStressPanel(workspace.m_Stress);
     render::DestroyEditorPreview(editorPreview);

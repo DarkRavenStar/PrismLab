@@ -4,12 +4,16 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    mesh.cpp scene.cpp cull.cpp stress.cpp instances_entities.cpp framegraph/framegraph.cpp model.cpp gltf_import.cpp image_decode.cpp ibl.cpp
+    mesh.cpp scene.cpp cull.cpp stress.cpp instances_entities.cpp framegraph/framegraph.cpp model.cpp gltf_import.cpp image_decode.cpp exr_decode.cpp ibl.cpp showcase.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
 # cgltf and stb_image: vendored single headers (thirdparty/cgltf, thirdparty/stb), their warnings are not ours.
-target_include_directories(prismlab_render_core SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty)
+target_include_directories(prismlab_render_core SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
+# miniz (deflate for EXR files): third-party C, compiled without our warning flags.
+add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz/miniz.c)
+target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
+target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz)
 target_link_libraries(prismlab_render_core PUBLIC engine::core engine::entities engine::jobs engine::profile)
 engine_target_warnings(prismlab_render_core)
 
@@ -25,7 +29,7 @@ endif()
 
 if(PRISMLAB_BUILD_APPS)
     # GPU side: SDL GPU device wrapper, the forward renderer, the material preview.
-    add_library(prismlab_render_gpu STATIC device.cpp renderer.cpp preview.cpp material_pass.cpp editor_preview.cpp ui/sdl_texture.cpp framegraph/framegraph_gpu.cpp gpu_cull.cpp model_viewer.cpp)
+    add_library(prismlab_render_gpu STATIC device.cpp renderer.cpp preview.cpp material_pass.cpp editor_preview.cpp ui/sdl_texture.cpp framegraph/framegraph_gpu.cpp gpu_cull.cpp model_viewer.cpp particles.cpp)
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_render_gpu)
@@ -55,7 +59,7 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:prismlab_render>/shaders"
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/forward.hlsl"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particles.hlsl"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
@@ -69,6 +73,12 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/preview_sphere.png" --backend ${backend}
             )
             set_tests_properties(prismlab_render_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+            # The PBR model viewer: a grid of spheres (metallic x roughness) lit by the procedural sky through image based lighting.
+            add_test(
+                NAME prismlab_render_viewer_golden_${backend}
+                COMMAND prismlab_render --viewer-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_material_grid.png" --backend ${backend}
+            )
+            set_tests_properties(prismlab_render_viewer_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
         endforeach()
         # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
         if(TARGET metagen AND PRISMLAB_BUILD_TESTS)

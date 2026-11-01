@@ -150,3 +150,16 @@ TEST_CASE(EquirectangularImageBecomesACubeThatSeesTheSameDirections)
     TEST_CHECK(down.m_Z > 0.8f && down.m_X < 0.2f);
     TEST_CHECK(side.m_Y > 0.5f);
 }
+
+TEST_CASE(HalfFloatConversionMatchesIeee)
+{
+    TEST_CHECK(FloatToHalf(1.0f) == 0x3c00);
+    TEST_CHECK(FloatToHalf(0.5f) == 0x3800);
+    TEST_CHECK(FloatToHalf(-2.0f) == 0xc000);
+    TEST_CHECK(FloatToHalf(0.0f) == 0);
+    TEST_CHECK(FloatToHalf(65504.0f) == 0x7bff);  // the largest half
+    TEST_CHECK(FloatToHalf(1.0e6f) == 0x7c00);  // overflow: infinity
+    TEST_CHECK(FloatToHalf(6.103515625e-5f) == 0x0400);  // the smallest normal half
+    TEST_CHECK(FloatToHalf(5.9604645e-8f) == 0x0001);  // the smallest subnormal half
+    TEST_CHECK(FloatToHalf(1.0e-9f) == 0);  // below it: zero
+}

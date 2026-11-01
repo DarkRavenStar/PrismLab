@@ -1,0 +1,57 @@
+// source/editor/model_viewer_gpu.h
+// The picture of the Model Viewer panel: a GPU device and render::ModelViewer of their own draw the model the panel asks for
+// (a glTF file, or the material-grid test model) lit by an image based environment (the procedural sky for now) and copy the
+// RGBA image to an SDL_Texture that ImGui draws.
+//
+// Without a GPU or compiled shaders UpdateModelViewerGpu returns nullptr and the panel keeps its "no viewer" text.
+//
+// USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_ModelViewer.m_WantPicture)` call
+// UpdateModelViewerGpu with the panel and the SDL_Renderer and store the texture in the panel; DestroyModelViewerGpu at exit.
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include <core/types.h>
+#include <editor/document.h>
+#include <editor/model_viewer_panel.h>
+#include <material/shader_service.h>
+#include <render/device.h>
+#include <render/model_viewer.h>
+
+struct SDL_Renderer;
+struct SDL_Texture;
+
+namespace editor
+{
+constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512;
+
+struct ModelViewerGpu
+{
+    bool m_Tried = false;  // creation was attempted (a failure is not retried every frame)
+    bool m_Ready = false;
+    bool m_Loaded = false;  // the first model and environment were uploaded
+    render::Device m_Device;
+    render::ModelViewer m_Viewer;
+    material::ShaderService* m_Service = nullptr;  // compiles the graph's HLSL on its own threads
+    u64 m_GraphVersion = 0;  // MaterialResult::m_Version last submitted to the viewer
+    std::vector<f32> m_GraphParams;  // MaterialResult::m_Params last sent, to find value edits
+    SDL_Texture* m_Texture = nullptr;
+    std::vector<u8> m_Pixels;
+    std::string m_LoadedModel;  // the request's path the viewer currently holds ("" = the material grid)
+    std::string m_LoadedEnvironment;
+    f32 m_Yaw = 0.6f;
+    u64 m_LastTicks = 0;
+};
+
+// Renders one picture for `panel`'s request and returns the texture (nullptr without a GPU). Load errors go to panel.m_Status.
+// `material` is the open document's compiled material (nullptr when it has none); it is used when the request asks for it.
+SDL_Texture* UpdateModelViewerGpu
+(
+    ModelViewerGpu& gpu,
+    SDL_Renderer* renderer,
+    ModelViewerPanel& panel,
+    const MaterialResult* material
+);
+void DestroyModelViewerGpu(ModelViewerGpu& gpu);
+}  // namespace editor

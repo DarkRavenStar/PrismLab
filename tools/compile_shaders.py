@@ -88,6 +88,9 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     failed = 0
     built = 0
+    # Include files stay readable at run time: the model viewer prepends pbr_lighting.hlsli to generated material shaders.
+    for include in sorted(Path(args.source_dir).glob("*.hlsli")):
+        (out_dir / include.name).write_bytes(include.read_bytes())
     for source in sorted(Path(args.source_dir).glob("*.hlsl")):
         text = source.read_text(encoding="utf-8")
         for entry, stage in ENTRY_RE.findall(text):

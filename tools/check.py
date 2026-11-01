@@ -162,7 +162,9 @@ def engine_step():
     if not info["found"]:
         return None, info["detail"]
     output = ""
-    for cmd in (["cmake", "--preset", "msvc"], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc"]):
+    # The engine preset points at doctest beside a standalone engine checkout; here the engine is prismlab's submodule.
+    doctest = f"-DENGINE_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
+    for cmd in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc"]):
         code, out = TC.invoke("msvc", cmd, ENGINE, info)
         output += out
         if code != 0:

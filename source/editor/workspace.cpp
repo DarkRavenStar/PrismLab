@@ -1471,6 +1471,12 @@ void ApplyStartup(Workspace& workspace)
     {
         ImGui::SetWindowFocus("Frame Graph");
     }
+    else if (std::strncmp(workspace.m_Options.m_Open, "model-viewer", 12) == 0)
+    {
+        workspace.m_ModelViewer.m_Request.m_UseGraphMaterial =
+            std::strcmp(workspace.m_Options.m_Open, "model-viewer-graph") == 0;
+        ImGui::SetWindowFocus("Model Viewer");
+    }
     else if (std::strncmp(workspace.m_Options.m_Open, "stress", 6) == 0)
     {
         workspace.m_Stress.m_Mode = std::strcmp(workspace.m_Options.m_Open, "stress-entities") == 0 ? 1 : 0;

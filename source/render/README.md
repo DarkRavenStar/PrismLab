@@ -186,6 +186,40 @@ The models the tests use and their licences, from each model's own README (check
 | Avocado, BoomBox, WaterBottle, FlightHelmet | CC0 1.0 |
 | DamagedHelmet | excluded: the README credits an earlier version under CC BY-NC 4.0 |
 
+## PBR model viewer ([model_viewer.h](model_viewer.h), [ibl.h](ibl.h), [shaders/pbr.hlsl](shaders/pbr.hlsl), stage R5)
+
+A `ModelAsset` (glTF or the built-in material grid) drawn with metallic-roughness PBR and image based lighting, orbit camera, offscreen.
+`ibl.h` builds the lighting on the CPU (deterministic, so D3D12 and Vulkan get the same bytes): 9 spherical-harmonics coefficients for diffuse, a GGX-prefiltered specular cube (one roughness per mip, importance sampling) and the split-sum BRDF table.
+The environment is the procedural sky or an equirectangular Radiance `.hdr` image; OpenEXR files load through tinyexr ([thirdparty/tinyexr](../../thirdparty/tinyexr/README.md), `DecodeExrImage`), but only the compressions tinyexr knows (none, RLE, ZIP, PIZ): the Blender studio lights are DWAB-compressed (compression 9) and fail with "Unknown compression type"; the ZIP/PIZ path is untested because no such file was at hand. A real environment that works today: a Radiance `.hdr` (checked with a 1k Poly Haven beach image).
+`pbr.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures (sRGB formats for the colour ones, mip chains made on the CPU), builds the tangent frame from screen-space derivatives, and ends with exposure, a filmic curve and display gamma.
+Not done: alpha blending (BLEND materials draw opaque), KHR_texture_transform, KHR extensions beyond the core material, skins and animation, shadows, direct lights (the sky's sun is part of the image based lighting).
+
+```
+prismlab_render --viewer grid|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size 512x512] --screenshot out.png
+prismlab_render --viewer-golden tests/golden/viewer_material_grid.png [--write] [--backend direct3d12|vulkan]
+```
+
+The golden is a 7 x 5 grid of spheres (roughness along the columns, metallic down the rows) in the procedural sky; CTest `prismlab_render_viewer_golden_<backend>` checks both backends against one stored image (they agree to the pixel on this machine).
+Screenshots of real models: [WaterBottle](../../docs/screenshots/render_viewer_waterbottle.png), [FlightHelmet](../../docs/screenshots/render_viewer_flighthelmet.png), the grid [render_viewer_material_grid.png](../../docs/screenshots/render_viewer_material_grid.png).
+Material graph in the viewer: `ViewerSetGraphMaterial(viewer, service, key, materialHlsl, params)` compiles the generated surface (`material::EmitHlsl`) together with [shaders/pbr_lighting.hlsli](shaders/pbr_lighting.hlsli) into one pixel shader (`PSGraph`) on the shader service's threads; `ViewerUseGraphMaterial` switches the draw to it, `ViewerSetGraphParam` edits values without a recompile, `ViewerSetGraphTexture` fills the `prism_texture` slots.
+The graph's base colour, metalness, roughness, index of refraction (as the dielectric reflectance), emission and normal go through the same `ShadePbr` as glTF materials, so graph and glTF look the same under one environment.
+`compile_shaders.py` copies the `.hlsli` next to the blobs because the pixel shader text is assembled at run time. Test: `RunViewerGraph` in `prismlab_render_material_test` (both backends).
+GPU details: `TextureKind::CUBE`, mip levels and sampled-only textures in `device.h`; `UploadToTextureLevel` uploads one face of one mip.
+
+## Model showcase ([showcase.h](showcase.h), stage R6)
+
+`prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models (each normalised to about one unit, tinted in 8 material variants) and draws them through the same CPU or GPU-driven path as the primitives.
+[docs/screenshots/render_showcase_models_20000.png](../../docs/screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms (Direct3D 12, RTX 4070, Debug build of the tool; measured once, not a benchmark table).
+Material parameters are per instance in both paths (material id in the instance record, factors in a storage buffer): `gpu_cull_test` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path and the two pictures are identical (mean difference 0.000) on both backends.
+Textures per instance are the limit: SDL GPU has no bindless tables, so the tables carry colour, metallic and roughness only; a texture array indexed by material is the next step if it is wanted (the viewer draws textured models, one draw per instance).
+
+## GPU particles ([particles.h](particles.h), [shaders/particles.hlsl](shaders/particles.hlsl), stage R7)
+
+A pool of particles simulated by three compute kernels (reset, simulate plus compaction of the live ones, indirect-draw arguments), drawn by one indirect indexed draw of camera-facing quads: the CPU only supplies the time step.
+`renderer.m_Particles = &system` makes `RenderScene` record the simulation before the forward pass and draw inside it (the camera axes come from `ViewParams`).
+`prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [docs/screenshots/render_showcase_particles.png](../../docs/screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
+Numbers and limits are in [BENCHMARKS.md](BENCHMARKS.md), "GPU particles".
+
 ## Tests
 
 | Test | What it proves | Where |

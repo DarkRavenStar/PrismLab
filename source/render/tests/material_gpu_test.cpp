@@ -23,7 +23,10 @@
 #include <render/device.h>
 #include <render/editor_preview.h>
 #include <render/framegraph/framegraph_gpu.h>
+#include <render/ibl.h>
 #include <render/material_pass.h>
+#include <render/model.h>
+#include <render/model_viewer.h>
 #include <render/preview.h>
 #include <render/renderer.h>
 #include <render/ui/sdl_texture.h>
@@ -692,6 +695,79 @@ void RunEditorPreview(Context& ctx)
     SDL_DestroyRenderer(renderer);
     SDL_DestroySurface(surface);
 }
+// A compiled material graph in the PBR model viewer: the same grid is drawn with its own glTF-style materials and with the
+// graph material (orange metal), both lit by the procedural sky. The graph picture must differ from the own-materials one, be
+// lit (not black), and a parameter edit must change it without a recompile. Saves the graph picture for the docs.
+void RunViewerGraph(Context& ctx)
+{
+    std::printf("material graph in the PBR viewer\n");
+    Fixture f;
+    BuildOrangeMetal(f);
+    material::Ir ir;
+    std::vector<material::Diagnostic> diagnostics;
+    if (!f.m_Ok || !material::Lower(f.m_Graph, Cat(), f.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
+    {
+        Check(ctx, false, "lowered");
+        return;
+    }
+    material::Optimize(ir);
+    char shaderDir[512];
+    DefaultShaderDirectory(shaderDir, sizeof shaderDir);
+    constexpr u32 SIZE = 128;
+    ModelViewer viewer;
+    if (!CreateModelViewer(viewer, *ctx.m_Device, SIZE, SIZE, shaderDir))
+    {
+        Check(ctx, false, "viewer created (pbr shaders compiled?)");
+        return;
+    }
+    EnvironmentCube cube;
+    RenderSkyToCube({}, 64, cube);
+    IblData ibl;
+    BuildIbl
+    (
+        cube,
+        { .m_SpecularSize = 32, .m_SpecularMips = 4, .m_Samples = 32, .m_LutSize = 32, .m_LutSamples = 32 },
+        ibl
+    );
+    const ModelAsset grid = MakeMaterialGridModel(3, 3);
+    Check(ctx, ViewerSetModel(viewer, grid) && ViewerSetEnvironment(viewer, ibl), "model and environment uploaded");
+    ViewerView view;
+    std::vector<u8> own;
+    std::vector<u8> graph;
+    std::vector<u8> edited;
+    Check(ctx, ViewerRender(viewer, view, &own), "renders with the model's own materials");
+    ViewerSetGraphMaterial
+    (
+        viewer,
+        *ctx.m_Service,
+        4242,
+        material::EmitHlsl(ir, { .m_SwatchEntry = false }),
+        ir.m_Params
+    );
+    const ProgramState state = ViewerWaitGraphMaterial(viewer);
+    Check(ctx, state == ProgramState::READY, ("graph material compiled: " + viewer.m_GraphError).c_str());
+    ViewerUseGraphMaterial(viewer, true);
+    Check(ctx, ViewerRender(viewer, view, &graph), "renders with the graph material");
+    u64 difference = 0;
+    u64 brightness = 0;
+    for (size_t i = 0; i < own.size() && i < graph.size(); ++i)
+    {
+        difference += static_cast<u64>(std::abs(static_cast<int>(own[i]) - static_cast<int>(graph[i])));
+        brightness += graph[i];
+    }
+    Check(ctx, difference > static_cast<u64>(own.size()), "the graph picture differs from the model's own materials");
+    Check(ctx, brightness > static_cast<u64>(graph.size()) * 20, "and is lit by the environment");
+    // A value edit: every parameter slot to 0.3 changes the picture; the pipeline stays (no recompile).
+    for (u32 slot = 0; slot < ir.m_Params.size(); ++slot)
+    {
+        ViewerSetGraphParam(viewer, slot, { 0.3f, 0.3f, 0.3f, 0.3f });
+    }
+    const u64 hashBefore = viewer.m_GraphBlobHash;
+    Check(ctx, ViewerRender(viewer, view, &edited), "renders after a parameter edit");
+    Check(ctx, viewer.m_GraphBlobHash == hashBefore, "the edit did not recompile");
+    Check(ctx, edited != graph, "the edit changed the picture");
+    DestroyModelViewer(viewer);
+}
 // The frame graph on the GPU (stage R2): a chain of four passes through three transient textures of equal format and size. The
 // pool aliases the first and the third (two GPU textures serve three transients); the last pass clears the imported target to
 // green and the readback must see exactly that. A second frame reuses the same GPU textures (no growth).
@@ -901,6 +977,7 @@ int main(int argc, char** argv)
     RunTextureSlot(ctx);
     RunEditorFeed(ctx);
     RunEditorPreview(ctx);
+    RunViewerGraph(ctx);
     RunFrameGraph(ctx);
     DestroyTexture(device, ctx.m_Texture);
     material::ShaderServiceDestroy(ctx.m_Service);

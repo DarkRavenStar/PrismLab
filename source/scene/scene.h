@@ -24,7 +24,7 @@ enum class SceneResult : u8
 struct ObjectDesc
 {
     entities::EntityHandle m_Parent = entities::INVALID_ENTITY;
-    Transform m_Local;
+    Transform m_Local{};
     u64 m_NameHash = 0;
     // A null mesh (the default) makes an empty object: a group, a light, a camera or a probe. With a mesh, the object
     // gets MeshRef, MaterialRef and RenderRow and is extracted into the attached render::InstanceTable.

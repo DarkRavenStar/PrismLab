@@ -116,7 +116,13 @@ struct CullScratch
     u32 m_Offsets[MAX_CHUNKS + 1] = {};
 };
 
-void CullParallel(jobs::JobSystem& system, const InstanceTable& table, const CullView& view, CullScratch& scratch, std::vector<u32>& visibleRows)
+void CullParallel(
+    jobs::JobSystem& system,
+    const InstanceTable& table,
+    const CullView& view,
+    CullScratch& scratch,
+    std::vector<u32>& visibleRows
+)
 {
     const u32 count = InstanceRowCount(table);
     const u32 grain = GrainFor(count, system.ThreadCount());
@@ -150,15 +156,19 @@ void CullParallel(jobs::JobSystem& system, const InstanceTable& table, const Cul
         {
             for (u32 c = beginChunk; c < endChunk; ++c)
             {
-                std::memcpy(out + scratch.m_Offsets[c], slices + c * grain, scratch.m_Counts[c * COUNTER_STRIDE] * sizeof(u32));
+                std::memcpy
+                (
+                    out + scratch.m_Offsets[c],
+                    slices + c * grain,
+                    scratch.m_Counts[c * COUNTER_STRIDE] * sizeof(u32)
+                );
             }
         }
     );
 }
 
 // ------------------------------------------------------------------------------------------------ draw items
-void BuildDrawItemsParallel
-(
+void BuildDrawItemsParallel(
     jobs::JobSystem& system,
     const InstanceTable& table,
     const MaterialTable& materials,
@@ -209,7 +219,12 @@ struct SortScratch
 };
 
 // Stable LSD radix sort, same digits and same skipped passes as SortDrawItems, so the output is identical.
-void SortParallel(jobs::JobSystem& system, std::vector<DrawItem>& items, std::vector<DrawItem>& scratchItems, SortScratch& scratch)
+void SortParallel(
+    jobs::JobSystem& system,
+    std::vector<DrawItem>& items,
+    std::vector<DrawItem>& scratchItems,
+    SortScratch& scratch
+)
 {
     const u32 n = static_cast<u32>(items.size());
     if (n < 2)
@@ -217,7 +232,8 @@ void SortParallel(jobs::JobSystem& system, std::vector<DrawItem>& items, std::ve
         return;
     }
     scratchItems.resize(n);
-    const u32 chunkTarget = std::clamp(system.ThreadCount(), 1u, std::min(SORT_MAX_CHUNKS, std::max(1u, n / SORT_MINIMUM_CHUNK_ITEMS)));
+    const u32 chunkTarget =
+        std::clamp(system.ThreadCount(), 1u, std::min(SORT_MAX_CHUNKS, std::max(1u, n / SORT_MINIMUM_CHUNK_ITEMS)));
     const u32 grain = (n + chunkTarget - 1) / chunkTarget;
     const u32 chunkCount = (n + grain - 1) / grain;
     constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASSES * SORT_DIGIT_COUNT;
@@ -250,7 +266,9 @@ void SortParallel(jobs::JobSystem& system, std::vector<DrawItem>& items, std::ve
         u32 firstDigitTotal = 0;
         for (u32 c = 0; c < chunkCount; ++c)
         {
-            firstDigitTotal += scratch.m_Histograms[static_cast<size_t>(c) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT + firstDigit];
+            firstDigitTotal +=
+                scratch
+                    .m_Histograms[static_cast<size_t>(c) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT + firstDigit];
         }
         if (firstDigitTotal == n)
         {
@@ -260,7 +278,12 @@ void SortParallel(jobs::JobSystem& system, std::vector<DrawItem>& items, std::ve
         // per-chunk histogram is counted again on the current order (parallel, one digit only).
         for (u32 c = 0; c < chunkCount; ++c)
         {
-            std::memset(&scratch.m_Histograms[static_cast<size_t>(c) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT], 0, SORT_DIGIT_COUNT * sizeof(u32));
+            std::memset
+            (
+                &scratch.m_Histograms[static_cast<size_t>(c) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT],
+                0,
+                SORT_DIGIT_COUNT * sizeof(u32)
+            );
         }
         system.ParallelFor
         (
@@ -269,7 +292,8 @@ void SortParallel(jobs::JobSystem& system, std::vector<DrawItem>& items, std::ve
             grain,
             [&](u32 begin, u32 end, u32 chunk)
             {
-                u32* histogram = &scratch.m_Histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT];
+                u32* histogram =
+                    &scratch.m_Histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT];
                 for (u32 i = begin; i < end; ++i)
                 {
                     ++histogram[DigitOf((*from)[i].m_Key, pass)];
@@ -283,7 +307,8 @@ void SortParallel(jobs::JobSystem& system, std::vector<DrawItem>& items, std::ve
             for (u32 c = 0; c < chunkCount; ++c)
             {
                 scratch.m_Offsets[static_cast<size_t>(c) * SORT_DIGIT_COUNT + d] = running;
-                running += scratch.m_Histograms[static_cast<size_t>(c) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT + d];
+                running +=
+                    scratch.m_Histograms[static_cast<size_t>(c) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT + d];
             }
         }
         const std::vector<DrawItem>& source = *from;
@@ -340,7 +365,8 @@ void FillTableParallel(jobs::JobSystem& system, const StressScene& scene, Instan
             {
                 const StressInstance& source = scene.m_Source[row];
                 const MeshHandle mesh = scene.m_Shapes[source.m_Shape];
-                const Sphere bounds = TransformSphere(scene.m_Meshes.m_Pool.items[mesh.index].m_Bounds, source.m_WorldFromLocal);
+                const Sphere bounds =
+                    TransformSphere(scene.m_Meshes.m_Pool.items[mesh.index].m_Bounds, source.m_WorldFromLocal);
                 table.m_BoundsX[row] = bounds.m_Center.m_X;
                 table.m_BoundsY[row] = bounds.m_Center.m_Y;
                 table.m_BoundsZ[row] = bounds.m_Center.m_Z;
@@ -359,9 +385,15 @@ void FillTableParallel(jobs::JobSystem& system, const StressScene& scene, Instan
 
 bool SameColumns(const InstanceTable& a, const InstanceTable& b)
 {
-    return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ && a.m_BoundsRadius == b.m_BoundsRadius &&
-           a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh && a.m_Material == b.m_Material &&
-           std::memcmp(a.m_WorldFromLocal.data(), b.m_WorldFromLocal.data(), a.m_WorldFromLocal.size() * sizeof(Affine)) == 0;
+    return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
+           a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
+           a.m_Material == b.m_Material &&
+           std::memcmp
+           (
+               a.m_WorldFromLocal.data(),
+               b.m_WorldFromLocal.data(),
+               a.m_WorldFromLocal.size() * sizeof(Affine)
+           ) == 0;
 }
 
 bool SameItems(const std::vector<DrawItem>& a, const std::vector<DrawItem>& b)
@@ -419,7 +451,9 @@ int main(int argc, char** argv)
     CreateStressScene(scene, desc, STRESS_ASPECT);
     const StressCameraState camera = MakeStressCamera(desc.m_Count, desc.m_Spacing, STRESS_ASPECT, 0.0f);
     const CullView view = MakeCullView(camera.m_ViewProj, camera.m_Position, camera.m_FarDistance, PassKind::FORWARD);
-    const auto none = []() {};
+    const auto none = []()
+    {
+    };
 
     // ---- serial library steps ----
     std::vector<u32> referenceRows;
@@ -429,36 +463,65 @@ int main(int argc, char** argv)
     std::vector<DrawItem> scratchItems;
     DrawStream stream;
     InstanceTable builtTable;
-    const f64 buildSerialMs = BestOf(repeat, none, [&]()
-    {
-        BuildTableSerial(scene, builtTable);
-    });
+    const f64 buildSerialMs = BestOf
+    (
+        repeat,
+        none,
+        [&]()
+        {
+            BuildTableSerial(scene, builtTable);
+        }
+    );
     if (!SameColumns(builtTable, scene.m_Instances))
     {
         Fail("serial table build");
     }
-    const f64 cullSerialMs = BestOf(repeat, none, [&]()
-    {
-        CullInstances(scene.m_Instances, view, referenceRows);
-    });
-    const f64 itemsSerialMs = BestOf(repeat, none, [&]()
-    {
-        BuildDrawItems(scene.m_Instances, scene.m_Materials, view, referenceRows, pristineItems);
-    });
-    const f64 sortSerialMs = BestOf(repeat, [&]() { items = pristineItems; }, [&]()
-    {
-        SortDrawItems(items, scratchItems);
-    });
+    const f64 cullSerialMs = BestOf
+    (
+        repeat,
+        none,
+        [&]()
+        {
+            CullInstances(scene.m_Instances, view, referenceRows);
+        }
+    );
+    const f64 itemsSerialMs = BestOf
+    (
+        repeat,
+        none,
+        [&]()
+        {
+            BuildDrawItems(scene.m_Instances, scene.m_Materials, view, referenceRows, pristineItems);
+        }
+    );
+    const f64 sortSerialMs = BestOf
+    (
+        repeat,
+        [&]()
+        {
+            items = pristineItems;
+        },
+        [&]()
+        {
+            SortDrawItems(items, scratchItems);
+        }
+    );
     referenceSorted = items;
-    const f64 streamSerialMs = BestOf(repeat, none, [&]()
-    {
-        BuildDrawStream(referenceSorted, stream);
-    });
+    const f64 streamSerialMs = BestOf
+    (
+        repeat,
+        none,
+        [&]()
+        {
+            BuildDrawStream(referenceSorted, stream);
+        }
+    );
     const f64 serialTotalMs = cullSerialMs + itemsSerialMs + sortSerialMs + streamSerialMs;
     std::printf
     (
         "%u instances, %zu visible, %u draws; best of %u, ms\n"
-        "serial library: cull %.4f   items %.4f   sort %.4f   stream %.4f   | frame CPU (sum) %.4f   | table build (AddInstance x N) %.3f\n\n",
+        "serial library: cull %.4f   items %.4f   sort %.4f   stream %.4f   | frame CPU (sum) %.4f   | table build "
+        "(AddInstance x N) %.3f\n\n",
         instanceCount,
         referenceRows.size(),
         stream.m_DrawCount,
@@ -470,61 +533,114 @@ int main(int argc, char** argv)
         serialTotalMs,
         buildSerialMs
     );
-    std::printf("workers | empty PFor | cull | x | items | x | sort | x | frame CPU (par steps + serial stream) | x | table fill | x\n");
+    std::printf("workers | empty PFor | cull | x | items | x | sort | x | frame CPU (par steps + serial stream) | x | "
+                "table fill | x\n");
     for (const u32 workers : WORKER_COUNTS)
     {
         jobs::JobSystem system(workers);
         // The floor of one ParallelFor call: one tiny chunk per thread, no work in it.
-        const f64 emptyMs = BestOf(repeat * 20, none, [&]()
-        {
-            system.ParallelFor("render.empty", system.ThreadCount(), 1, [](u32, u32, u32) {});
-        });
+        const f64 emptyMs = BestOf
+        (
+            repeat * 20,
+            none,
+            [&]()
+            {
+                system.ParallelFor
+                (
+                    "render.empty",
+                    system.ThreadCount(),
+                    1,
+                    [](u32, u32, u32)
+                    {
+                    }
+                );
+            }
+        );
         CullScratch cullScratch;
         std::vector<u32> rows;
-        const f64 cullMs = BestOf(repeat, none, [&]()
-        {
-            CullParallel(system, scene.m_Instances, view, cullScratch, rows);
-        });
+        const f64 cullMs = BestOf
+        (
+            repeat,
+            none,
+            [&]()
+            {
+                CullParallel(system, scene.m_Instances, view, cullScratch, rows);
+            }
+        );
         if (rows != referenceRows)
         {
             Fail("parallel cull");
         }
         std::vector<DrawItem> parallelItems;
-        const f64 itemsMs = BestOf(repeat, none, [&]()
-        {
-            BuildDrawItemsParallel(system, scene.m_Instances, scene.m_Materials, view, referenceRows, parallelItems);
-        });
+        const f64 itemsMs = BestOf
+        (
+            repeat,
+            none,
+            [&]()
+            {
+                BuildDrawItemsParallel
+                (
+                    system,
+                    scene.m_Instances,
+                    scene.m_Materials,
+                    view,
+                    referenceRows,
+                    parallelItems
+                );
+            }
+        );
         if (!SameItems(parallelItems, pristineItems))
         {
             Fail("parallel items");
         }
         SortScratch sortScratch;
-        const f64 sortMs = BestOf(repeat, [&]() { items = pristineItems; }, [&]()
-        {
-            SortParallel(system, items, scratchItems, sortScratch);
-        });
+        const f64 sortMs = BestOf
+        (
+            repeat,
+            [&]()
+            {
+                items = pristineItems;
+            },
+            [&]()
+            {
+                SortParallel(system, items, scratchItems, sortScratch);
+            }
+        );
         if (!SameItems(items, referenceSorted))
         {
             Fail("parallel sort");
         }
         // The whole frame: parallel cull, items and sort; the stream stays the library's serial function.
         DrawStream parallelStream;
-        const f64 frameMs = BestOf(repeat, none, [&]()
-        {
-            CullParallel(system, scene.m_Instances, view, cullScratch, rows);
-            BuildDrawItemsParallel(system, scene.m_Instances, scene.m_Materials, view, rows, items);
-            SortParallel(system, items, scratchItems, sortScratch);
-            BuildDrawStream(items, parallelStream);
-        });
+        const f64 frameMs = BestOf
+        (
+            repeat,
+            none,
+            [&]()
+            {
+                CullParallel(system, scene.m_Instances, view, cullScratch, rows);
+                BuildDrawItemsParallel(system, scene.m_Instances, scene.m_Materials, view, rows, items);
+                SortParallel(system, items, scratchItems, sortScratch);
+                BuildDrawStream(items, parallelStream);
+            }
+        );
         if (parallelStream.m_Words != stream.m_Words || parallelStream.m_InstanceRows != stream.m_InstanceRows)
         {
             Fail("parallel frame stream");
         }
         InstanceTable filled;
-        const f64 fillMs = BestOf(repeat, [&]() { filled = {}; }, [&]()
-        {
-            FillTableParallel(system, scene, filled);
-        });
+        const f64 fillMs = BestOf
+        (
+            repeat,
+            [&]()
+            {
+                filled = {};
+            },
+            [&]()
+            {
+                FillTableParallel(system, scene, filled);
+            }
+        );
         if (!SameColumns(filled, scene.m_Instances))
         {
             Fail("parallel table fill");

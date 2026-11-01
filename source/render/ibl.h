@@ -77,6 +77,10 @@ void ShBasis(Vec3 direction, f32 (&basis)[SH_COEFFICIENTS]);
 // Builds irradiance SH, prefiltered specular mips and the BRDF table from `source`.
 void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, IblData& out);
 
+// IEEE half precision (round to nearest even, saturates to infinity, flushes values below the smallest half to zero) for
+// uploading the float tables as RGBA16F textures.
+u16 FloatToHalf(f32 value);
+
 // Offset in floats of mip `mip` inside IblData::m_Specular, and its edge in texels.
 u64 SpecularMipOffset(const IblData& ibl, u32 mip);
 u32 SpecularMipSize(const IblData& ibl, u32 mip);

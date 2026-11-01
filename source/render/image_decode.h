@@ -13,4 +13,7 @@ bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vect
 
 // Linear float RGB (3 floats per pixel, row 0 on top) from a Radiance .hdr file's bytes; false otherwise.
 bool DecodeHdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb);
+
+// Linear float RGB from an OpenEXR file's bytes (scanline or tiled, ZIP/PIZ/RLE/none; half or float channels); false otherwise.
+bool DecodeExrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb);
 }  // namespace render

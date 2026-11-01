@@ -62,6 +62,7 @@ struct ModelPrimitive
 struct ModelInstance
 {
     u32 m_Primitive = 0;
+    u32 m_Material = NO_INDEX;  // overrides the primitive's material when set (one mesh, many looks)
     Affine m_World;
 };
 
@@ -78,4 +79,8 @@ struct ModelAsset
 
 // Fills m_Bounds from the instances' primitive bounds.
 void ComputeModelBounds(ModelAsset& model);
+
+// The classic material test: a grid of spheres, metallic 0 to 1 down the rows, roughness 0.05 to 1 along the columns, one
+// base colour. Needs no file, so it is the golden image and the viewer's built-in model.
+ModelAsset MakeMaterialGridModel(u32 columns, u32 rows);
 }  // namespace render

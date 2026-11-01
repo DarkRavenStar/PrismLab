@@ -68,6 +68,8 @@ struct Renderer
     FrameGraph m_Graph;  // rebuilt every frame (stage R2)
     FgPool m_FgPool;  // transient texture slots, persists across frames
     FgGpuPool m_FgGpu;  // their GPU textures
+    struct ParticleSystem* m_Particles =
+        nullptr;  // optional (particles.h): simulated before and drawn inside the forward pass
     GpuCuller m_Culler;  // compute culling (stage R3), created by EnableGpuCulling
     bool m_GpuCullReady = false;
     CullMode m_CullMode = CullMode::CPU;
@@ -89,6 +91,9 @@ struct ViewParams
     Vec3 m_LightColor = { 3.0f, 2.9f, 2.7f };
     Vec3 m_AmbientColor = { 0.18f, 0.2f, 0.24f };
     f32 m_ClearColor[4] = { 0.07f, 0.075f, 0.09f, 1.0f };
+    Vec3 m_CameraRight = { 1.0f, 0.0f, 0.0f };  // camera axes in world space, for particle billboards
+    Vec3 m_CameraUp = { 0.0f, 1.0f, 0.0f };
+    f32 m_ParticleSeconds = 1.0f / 60.0f;  // time step of the particle simulation of this frame
 };
 
 bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, const ShaderBlobs& blobs);

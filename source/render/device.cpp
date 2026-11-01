@@ -21,6 +21,8 @@ SDL_GPUTextureFormat ToSdl(TextureFormat format)
     {
         case TextureFormat::RGBA8:
             return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        case TextureFormat::RGBA8_SRGB:
+            return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
         case TextureFormat::RGBA16F:
             return SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
         case TextureFormat::RGBA32F:
@@ -276,13 +278,17 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
     const SDL_GPUTextureUsageFlags colorUsage =
         desc.m_Format == TextureFormat::RGBA32F ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
                                                 : (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    const SDL_GPUTextureCreateInfo info = { .type = SDL_GPU_TEXTURETYPE_2D,
+    const bool isCube = desc.m_Kind == TextureKind::CUBE;
+    const SDL_GPUTextureUsageFlags usage = desc.m_SampledOnly
+                                               ? SDL_GPU_TEXTUREUSAGE_SAMPLER
+                                               : (isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET : colorUsage);
+    const SDL_GPUTextureCreateInfo info = { .type = isCube ? SDL_GPU_TEXTURETYPE_CUBE : SDL_GPU_TEXTURETYPE_2D,
                                             .format = ToSdl(desc.m_Format),
-                                            .usage = isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET : colorUsage,
+                                            .usage = usage,
                                             .width = desc.m_Width,
                                             .height = desc.m_Height,
-                                            .layer_count_or_depth = 1,
-                                            .num_levels = 1,
+                                            .layer_count_or_depth = isCube ? 6u : 1u,
+                                            .num_levels = std::max(1u, desc.m_MipLevels),
                                             .sample_count = SDL_GPU_SAMPLECOUNT_1,
                                             .props = props };
     SDL_GPUTexture* native = SDL_CreateGPUTexture(device.m_Native, &info);
@@ -300,15 +306,21 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         return {};
     }
     SDL_GPUSampler* sampler = nullptr;
-    if (desc.m_Format == TextureFormat::RGBA8)
+    if (desc.m_Format == TextureFormat::RGBA8 || desc.m_SampledOnly)
     {
+        // Model images wrap (glTF default), environment and lookup tables clamp; all filter linearly, including between mips.
+        const bool repeat = desc.m_Format == TextureFormat::RGBA8 && !isCube;
+        const SDL_GPUSamplerAddressMode address =
+            repeat ? SDL_GPU_SAMPLERADDRESSMODE_REPEAT : SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         SDL_GPUSamplerCreateInfo samplerInfo = {};
         samplerInfo.min_filter = SDL_GPU_FILTER_LINEAR;
         samplerInfo.mag_filter = SDL_GPU_FILTER_LINEAR;
-        samplerInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-        samplerInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
-        samplerInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
-        samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        samplerInfo.mipmap_mode =
+            desc.m_MipLevels > 1 ? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR : SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+        samplerInfo.address_mode_u = address;
+        samplerInfo.address_mode_v = address;
+        samplerInfo.address_mode_w = address;
+        samplerInfo.max_lod = 1000.0f;
         sampler = SDL_CreateGPUSampler(device.m_Native, &samplerInfo);
     }
     const TextureHandle handle = core::HandleAlloc
@@ -318,7 +330,9 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
                     .m_Sampler = sampler,
                     .m_Width = desc.m_Width,
                     .m_Height = desc.m_Height,
-                    .m_Format = desc.m_Format }
+                    .m_MipLevels = std::max(1u, desc.m_MipLevels),
+                    .m_Format = desc.m_Format,
+                    .m_Kind = desc.m_Kind }
     );
     if (core::HandleIsNull(handle))
     {
@@ -577,6 +591,8 @@ void FlushUploads(Device& device)
                                                                .rows_per_layer = copy.m_TextureHeight };
             SDL_GPUTextureRegion textureDestination = {};
             textureDestination.texture = GetNative(device, copy.m_DestinationTexture);
+            textureDestination.mip_level = copy.m_TextureMip;
+            textureDestination.layer = copy.m_TextureLayer;
             textureDestination.w = copy.m_TextureWidth;
             textureDestination.h = copy.m_TextureHeight;
             textureDestination.d = 1;
@@ -642,6 +658,42 @@ bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, 
     device.m_PendingCopies.push_back(copy);
     device.m_RingOffset = start + size;
     device.m_BytesUploadedThisFrame += size;
+    return true;
+}
+
+bool UploadToTextureLevel(
+    Device& device,
+    TextureHandle destination,
+    const void* pixels,
+    u32 bytes,
+    u32 width,
+    u32 height,
+    u32 mip,
+    u32 layer
+)
+{
+    if (bytes > UPLOAD_RING_BYTES || core::HandleIsNull(destination))
+    {
+        return false;
+    }
+    u32 start = (device.m_RingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
+    if (start + bytes > UPLOAD_RING_BYTES)
+    {
+        FlushUploads(device);
+        start = 0;
+    }
+    std::memcpy(device.m_RingMapped + start, pixels, bytes);
+    UploadCopy copy;
+    copy.m_SourceOffset = start;
+    copy.m_Size = bytes;
+    copy.m_DestinationTexture = destination;
+    copy.m_TextureWidth = width;
+    copy.m_TextureHeight = height;
+    copy.m_TextureMip = mip;
+    copy.m_TextureLayer = layer;
+    device.m_PendingCopies.push_back(copy);
+    device.m_RingOffset = start + bytes;
+    device.m_BytesUploadedThisFrame += bytes;
     return true;
 }
 

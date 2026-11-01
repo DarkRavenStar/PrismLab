@@ -5,7 +5,7 @@
 // same split as the Renderer Stress panel and stress_gpu.h. Until then the panel lists the files and shows "no renderer yet".
 //
 // Asset folders are never committed: they come from the environment variables PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS
-// (a folder each; models .gltf/.glb, environments .hdr/.exr), or from the folder fields in the panel.
+// (a folder each; models .gltf/.glb, environments Radiance .hdr), or from the folder fields in the panel.
 #pragma once
 
 #include <string>
@@ -43,6 +43,7 @@ struct ModelViewerPanel
     u32 m_TextureWidth = 0;
     u32 m_TextureHeight = 0;
     bool m_RendererAvailable = false;  // written by the host once the renderer's viewer exists
+    std::string m_Status;  // last load problem or warning, written by the host
     bool m_HaveGraphMaterial = false;  // written by the workspace: the open document has a compiled material
 };
 

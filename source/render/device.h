@@ -58,18 +58,28 @@ enum class TextureFormat : u8
 {
     NONE,
     RGBA8,  // R8G8B8A8_UNORM: the colour target of previews and screenshots
+    RGBA8_SRGB,  // R8G8B8A8_UNORM_SRGB: colour images (base colour, emissive); sampling returns linear values
     RGBA16F,  // R16G16B16A16_FLOAT: HDR targets of the frame graph
     RGBA32F,  // R32G32B32A32_FLOAT: exact readback (material golden: surface fields, no 8-bit rounding)
     D32F,  // D32_FLOAT
 };
 
+enum class TextureKind : u8
+{
+    TEXTURE_2D,
+    CUBE,  // 6 layers, +X -X +Y -Y +Z -Z (see ibl.h)
+};
+
 struct TextureRes
 {
     SDL_GPUTexture* m_Native = nullptr;
-    SDL_GPUSampler* m_Sampler = nullptr;  // linear, repeat; made for RGBA8 textures (the material texture slots)
+    SDL_GPUSampler* m_Sampler =
+        nullptr;  // linear; repeat for 2D RGBA8 (material textures), clamp for sampled-only textures
     u32 m_Width = 0;
     u32 m_Height = 0;
+    u32 m_MipLevels = 1;
     TextureFormat m_Format = TextureFormat::NONE;
+    TextureKind m_Kind = TextureKind::TEXTURE_2D;
 };
 
 enum class ShaderStage : u8
@@ -113,6 +123,9 @@ struct TextureDesc
     u32 m_Width = 0;
     u32 m_Height = 0;
     TextureFormat m_Format = TextureFormat::RGBA8;
+    TextureKind m_Kind = TextureKind::TEXTURE_2D;
+    u32 m_MipLevels = 1;
+    bool m_SampledOnly = false;  // filled by uploads and only sampled (model images, environment cube, BRDF table)
 };
 
 // Both blobs are given; the one matching the device's backend is used (SPIR-V for Vulkan, DXIL for Direct3D 12).
@@ -209,6 +222,8 @@ struct UploadCopy
     TextureHandle m_DestinationTexture;  // when set, the copy goes to this texture (m_Size = width x height x 4 bytes)
     u32 m_TextureWidth = 0;
     u32 m_TextureHeight = 0;
+    u32 m_TextureMip = 0;
+    u32 m_TextureLayer = 0;  // cube face / array layer
 };
 
 // A buffer copied to the CPU at the end of the frame (tests, statistics): see QueueBufferReadback.
@@ -279,6 +294,18 @@ bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const 
 void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size);
 // Copies tightly packed RGBA8 pixels into a texture through the ring (the texture is a sampled RGBA8 one).
 bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height);
+// One mip level of one layer (cube face): `bytes` bytes of tightly packed pixels of the texture's format.
+bool UploadToTextureLevel
+(
+    Device& device,
+    TextureHandle destination,
+    const void* pixels,
+    u32 bytes,
+    u32 width,
+    u32 height,
+    u32 mip,
+    u32 layer
+);
 // Runs the pending copies as one copy pass.
 void FlushUploads(Device& device);
 // Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed

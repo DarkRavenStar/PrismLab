@@ -11,6 +11,8 @@
 #include <core/log.h>
 #include <profile/profile.h>
 
+#include "particles.h"
+
 namespace render
 {
 namespace
@@ -388,6 +390,11 @@ bool RenderScene(
             &renderer.m_StateReadback
         );
     }
+    if (renderer.m_Particles != nullptr)
+    {
+        // Compute passes (simulate, live list, draw arguments) run before the render pass; the draw is inside it below.
+        RecordParticles(*renderer.m_Particles, view.m_ParticleSeconds, true);
+    }
     stats.m_DirtyRowsUploaded = dirtyRows;
     stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
     stats.m_UploadMs = static_cast<f32>((NowSeconds() - syncStart) * 1000.0) - stats.m_CpuMs;
@@ -504,6 +511,10 @@ bool RenderScene(
             {
                 GpuDrawSink sink = { .m_Pass = pass, .m_Meshes = &meshes };
                 ExecuteDrawStream(renderer.m_Stream, sink);
+            }
+            if (renderer.m_Particles != nullptr)
+            {
+                DrawParticles(*renderer.m_Particles, pass, view.m_ViewProj, view.m_CameraRight, view.m_CameraUp);
             }
         }
     );

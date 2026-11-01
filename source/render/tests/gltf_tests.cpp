@@ -2,12 +2,15 @@
 // Host-free tests of the glTF importer. The first tests use a tiny file embedded in this source (always runs). The last test
 // walks real models from a local clone of Khronos' glTF-Sample-Assets when the environment variable PRISMLAB_GLTF_SAMPLES names
 // its "Models" folder; without it that test prints a note and passes (the assets are never committed).
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
+#include <render/cull.h>
 #include <render/gltf_import.h>
+#include <render/showcase.h>
 #include <test/test.h>
 
 using namespace render;
@@ -143,4 +146,34 @@ TEST_CASE(SampleModelsFromTheLocalKhronosCloneImport)
             TEST_CHECK(!ok || model.m_Bounds.m_Radius > 0.0f);
         }
     }
+}
+
+TEST_CASE(ShowcaseMakesCopiesOfModelsWithMaterialVariants)
+{
+    const ModelAsset grid = MakeMaterialGridModel(3, 2);  // 6 instances of one sphere mesh, 6 materials
+    StressScene scene;
+    const StressDesc desc = { .m_Count = 50, .m_MaterialVariants = 4 };
+    TEST_REQUIRE(CreateModelShowcase(scene, { &grid }, desc, 1.0f));
+    TEST_CHECK(InstanceRowCount(scene.m_Instances) == 50 * 6);  // every copy brings all instances of the model
+    TEST_CHECK(scene.m_Meshes.m_Pool.count == 1);  // one mesh shared by all copies
+    std::vector<u32> visible;
+    const CullView view =
+        MakeCullView(scene.m_ViewProj, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+    CullInstances(scene.m_Instances, view, visible);
+    TEST_CHECK(!visible.empty());
+    // Tint variants differ: two copies of the same grid cell with different variants have different base colours.
+    u32 distinct = 0;
+    f32 first[3] = {};
+    for (u32 row = 0; row < InstanceRowCount(scene.m_Instances); row += 6)
+    {
+        const MaterialRec& rec = scene.m_Materials.m_Pool.items[scene.m_Instances.m_Material[row]];
+        if (row == 0)
+        {
+            std::copy(rec.m_BaseColor, rec.m_BaseColor + 3, first);
+        }
+        distinct += (rec.m_BaseColor[0] != first[0] || rec.m_BaseColor[1] != first[1]) ? 1u : 0u;
+    }
+    TEST_CHECK(distinct > 5);
+    TEST_CHECK(!CreateModelShowcase(scene, {}, desc, 1.0f));  // no models: refused
+    DestroyStressScene(scene);
 }

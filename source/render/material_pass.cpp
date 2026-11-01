@@ -276,6 +276,21 @@ void DestroyPipelines(MaterialProgram& program)
 }
 }  // namespace
 
+const char* MaterialTextureDeclarations()
+{
+    return TEXTURE_DECLS;
+}
+
+void PrepareMaterialCompilerEnvironment()
+{
+    PrepareDxcEnvironment();
+}
+
+material::ShaderTarget MaterialShaderTarget(const Device& device)
+{
+    return TargetFor(device);
+}
+
 std::string BuildMaterialHlsl(const material::Ir& ir)
 {
     return std::string(TEXTURE_DECLS) + material::EmitHlsl(ir, { .m_SwatchEntry = false }) + WRAPPER;

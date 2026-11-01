@@ -11,8 +11,11 @@
 
 namespace
 {
+constexpr f32 CONTROLS_WIDTH = 340.0f;
+constexpr f32 CONTROLS_ITEM_WIDTH = 170.0f;
+
 const std::vector<std::string> MODEL_EXTENSIONS = { ".gltf", ".glb" };
-const std::vector<std::string> ENVIRONMENT_EXTENSIONS = { ".hdr", ".exr" };
+const std::vector<std::string> ENVIRONMENT_EXTENSIONS = { ".hdr" };
 
 std::string LowerExtension(const std::filesystem::path& path)
 {
@@ -126,6 +129,9 @@ void DrawModelViewerPanel(ModelViewerPanel& panel)
         Rescan(panel);
     }
     ModelViewerRequest& request = panel.m_Request;
+    // Controls on the left, the picture takes the rest (a short dock tab still shows the picture).
+    ImGui::BeginChild("controls", ImVec2(CONTROLS_WIDTH, 0.0f));
+    ImGui::PushItemWidth(CONTROLS_ITEM_WIDTH);
     bool folderEdited = ImGui::InputText("Model folder", panel.m_ModelFolder, MODEL_PATH_CAPACITY);
     folderEdited |= ImGui::InputText("Environment folder", panel.m_EnvironmentFolder, MODEL_PATH_CAPACITY);
     if (folderEdited)
@@ -164,6 +170,13 @@ void DrawModelViewerPanel(ModelViewerPanel& panel)
     {
         ImGui::TextDisabled("Set PRISMLAB_MODELS / PRISMLAB_ENVIRONMENTS or type a folder above.");
     }
+    if (!panel.m_Status.empty())
+    {
+        ImGui::TextWrapped("%s", panel.m_Status.c_str());
+    }
+    ImGui::PopItemWidth();
+    ImGui::EndChild();
+    ImGui::SameLine();
     if (panel.m_Texture != 0 && panel.m_TextureWidth != 0 && panel.m_TextureHeight != 0)
     {
         const ImVec2 available = ImGui::GetContentRegionAvail();

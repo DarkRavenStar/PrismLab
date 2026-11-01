@@ -68,6 +68,14 @@ struct MaterialProgram
     std::string m_Error;
 };
 
+// The texture slot declarations that precede generated material HLSL (g_Texture0..3, prism_texture); exposed so other
+// pipelines (the model viewer's PBR shader) can compile the same material text.
+const char* MaterialTextureDeclarations();
+// Puts the folder of dxil.dll on PATH for the compiler processes (Direct3D 12 needs signed DXIL); once per process.
+void PrepareMaterialCompilerEnvironment();
+// The shader target for the device's backend (SPIR-V for Vulkan, DXIL otherwise).
+material::ShaderTarget MaterialShaderTarget(const Device& device);
+
 // The HLSL text the service compiles: generated material text plus the renderer's wrapper (exposed for tests and tools).
 std::string BuildMaterialHlsl(const material::Ir& ir);
 
