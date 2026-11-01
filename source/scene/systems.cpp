@@ -54,7 +54,7 @@ constexpr std::array<LevelTagFn, MAX_HIERARCHY_DEPTH> REMOVE_LEVEL_TAG =
 // (counting sort by parent index), then a breadth-first walk from the queued roots. O(objects) on frames that destroy
 // something, nothing otherwise. Destroys are recorded in entity-index order, so the flush and the freed render rows do
 // not depend on the queue order or the thread count.
-void DestroyCascade(
+void DestroyCascadeSystem(
     entities::Query<entities::Def<entities::Read<Parent>, entities::OptRead<RenderRow>>> objects,
     DestroyQueue& queue,
     RenderExtract& extract,
@@ -65,7 +65,7 @@ void DestroyCascade(
     {
         return;
     }
-    PROFILE_ZONE("scene::DestroyCascade");
+    PROFILE_ZONE("scene::DestroyCascadeSystem");
     struct Node
     {
         entities::EntityHandle m_Handle;
@@ -175,7 +175,7 @@ void DestroyCascade(
 // and whose parent did not move keeps its WorldTransform and reports m_WorldChanged = 0, which its children read.
 using ParentQuery = entities::Query<entities::Def<entities::Read<WorldTransform>, entities::Read<TransformState>>>;
 
-void ComposeRoot(
+void ComposeRootSystem(
     entities::Entity<
         entities::Def<entities::Read<Transform>, entities::Write<TransformState>, entities::Write<WorldTransform>, entities::Has<DepthLevel<0>>>>
         entity
@@ -193,7 +193,7 @@ void ComposeRoot(
 }
 
 template <u32 L>
-void GatherParent(
+void GatherParentSystem(
     entities::Entity<
         entities::Def<entities::Read<Parent>, entities::Read<TransformState>, entities::Write<ParentWorld>, entities::Has<DepthLevel<L>>>>
         entity,
@@ -215,12 +215,12 @@ void GatherParent(
 }
 
 template <u32 L>
-void ComposeChild(entities::Entity<entities::Def<
-                      entities::Read<Transform>,
-                      entities::Read<ParentWorld>,
-                      entities::Write<TransformState>,
-                      entities::Write<WorldTransform>,
-                      entities::Has<DepthLevel<L>>>> entity)
+void ComposeChildSystem(entities::Entity<entities::Def<
+                            entities::Read<Transform>,
+                            entities::Read<ParentWorld>,
+                            entities::Write<TransformState>,
+                            entities::Write<WorldTransform>,
+                            entities::Has<DepthLevel<L>>>> entity)
 {
     TransformState& state = entity.template Get<TransformState>();
     const ParentWorld& parent = entity.template Get<ParentWorld>();
@@ -240,7 +240,7 @@ void RegisterLevel(entities::Schedule& schedule)
 {
     if constexpr (L == 0)
     {
-        entities::AddSystem<&ComposeRoot>
+        entities::AddSystem<&ComposeRootSystem>
         (
             schedule,
             { .m_Name = std::string(SYSTEM_COMPOSE_PREFIX) + "0", .m_Stage = STAGE_PROPAGATE }
@@ -248,12 +248,12 @@ void RegisterLevel(entities::Schedule& schedule)
     }
     else
     {
-        entities::AddSystem<&GatherParent<L>>
+        entities::AddSystem<&GatherParentSystem<L>>
         (
             schedule,
             { .m_Name = std::string(SYSTEM_GATHER_PREFIX) + std::to_string(L), .m_Stage = STAGE_PROPAGATE }
         );
-        entities::AddSystem<&ComposeChild<L>>
+        entities::AddSystem<&ComposeChildSystem<L>>
         (
             schedule,
             { .m_Name = std::string(SYSTEM_COMPOSE_PREFIX) + std::to_string(L), .m_Stage = STAGE_PROPAGATE }
@@ -277,7 +277,7 @@ void RegisterLevels(entities::Schedule& schedule, std::integer_sequence<u32, Ls.
 //   4. AddInstance for new rows, sorted by entity index.
 // Serial on purpose: it writes a resource (the table) and appends to its free list, which a parallel version would have
 // to merge in a fixed order; at 100k changed rows it costs what render::SetTransform costs (README numbers).
-void ExtractRenderInstances(
+void ExtractRenderInstancesSystem(
     entities::Query<entities::Def<
         entities::Read<WorldTransform>,
         entities::Read<TransformState>,
@@ -287,7 +287,7 @@ void ExtractRenderInstances(
     RenderExtract& extract
 )
 {
-    PROFILE_ZONE("scene::ExtractRenderInstances");
+    PROFILE_ZONE("scene::ExtractRenderInstancesSystem");
     extract.m_Stats = {};
     if (extract.m_Instances == nullptr || extract.m_Meshes == nullptr)
     {
@@ -375,8 +375,8 @@ void RegisterSceneSystems(entities::World& world)
     entities::AddResource<SceneTime>(world);
     entities::Schedule& schedule = entities::GetSchedule(world);
     schedule.SetStages({ { STAGE_STRUCTURE, true }, { STAGE_PROPAGATE, false }, { STAGE_EXTRACT, false } });
-    entities::AddSystem<&DestroyCascade>(schedule, { .m_Name = SYSTEM_DESTROY_CASCADE, .m_Stage = STAGE_STRUCTURE });
+    entities::AddSystem<&DestroyCascadeSystem>(schedule, { .m_Name = SYSTEM_DESTROY_CASCADE, .m_Stage = STAGE_STRUCTURE });
     RegisterLevels(schedule, std::make_integer_sequence<u32, MAX_HIERARCHY_DEPTH>{});
-    entities::AddSystem<&ExtractRenderInstances>(schedule, { .m_Name = SYSTEM_EXTRACT, .m_Stage = STAGE_EXTRACT });
+    entities::AddSystem<&ExtractRenderInstancesSystem>(schedule, { .m_Name = SYSTEM_EXTRACT, .m_Stage = STAGE_EXTRACT });
 }
 }  // namespace scene

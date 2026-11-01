@@ -170,6 +170,22 @@ Plan SDL_shadercross when an Apple (Metal) target starts, because it produces MS
 Do not adopt Slang unless the material compiler needs generics or automatic differentiation.
 The attribute can be dropped from `cull.hlsl` when the shaders are formatted; it is harmless.
 
+## glTF import and test assets ([gltf_import.h](gltf_import.h), [model.h](model.h))
+
+`ImportGltfFile` / `ImportGltfMemory` turn a `.gltf` or `.glb` into a host-free `ModelAsset` (primitives, metallic-roughness materials, decoded images, flattened instances) with cgltf and stb_image (vendored: [thirdparty/cgltf](../../thirdparty/cgltf/README.md), [thirdparty/stb](../../thirdparty/stb/README.md)).
+What is not imported is listed in the header and reported as warnings.
+
+Real models are never committed.
+`PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets; without it the sample test prints a note and passes.
+The models the tests use and their licences, from each model's own README (checked 2026-11-02):
+
+| Model | Licence |
+|---|---|
+| Box, MetalRoughSpheres | CC BY 4.0 (Cesium; Analytical Graphics) |
+| BoxTextured | CC BY 4.0 with trademark limitations (Cesium) |
+| Avocado, BoomBox, WaterBottle, FlightHelmet | CC0 1.0 |
+| DamagedHelmet | excluded: the README credits an earlier version under CC BY-NC 4.0 |
+
 ## Tests
 
 | Test | What it proves | Where |

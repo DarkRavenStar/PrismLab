@@ -4,15 +4,17 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    mesh.cpp scene.cpp cull.cpp stress.cpp instances_entities.cpp framegraph/framegraph.cpp
+    mesh.cpp scene.cpp cull.cpp stress.cpp instances_entities.cpp framegraph/framegraph.cpp model.cpp gltf_import.cpp image_decode.cpp ibl.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
+# cgltf and stb_image: vendored single headers (thirdparty/cgltf, thirdparty/stb), their warnings are not ours.
+target_include_directories(prismlab_render_core SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty)
 target_link_libraries(prismlab_render_core PUBLIC engine::core engine::entities engine::jobs engine::profile)
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/render_tests.cpp tests/framegraph_tests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/render_tests.cpp tests/framegraph_tests.cpp tests/gltf_tests.cpp tests/ibl_tests.cpp LIBS prismlab::render_core)
 endif()
 
 if(PRISMLAB_BUILD_APPS)

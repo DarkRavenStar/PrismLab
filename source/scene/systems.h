@@ -18,8 +18,8 @@ inline constexpr const char* STAGE_STRUCTURE = "Structure";
 inline constexpr const char* STAGE_PROPAGATE = "Propagate";
 inline constexpr const char* STAGE_EXTRACT = "Extract";
 
-inline constexpr const char* SYSTEM_DESTROY_CASCADE = "scene::DestroyCascade";
-inline constexpr const char* SYSTEM_EXTRACT = "scene::ExtractRenderInstances";
+inline constexpr const char* SYSTEM_DESTROY_CASCADE = "scene::DestroyCascadeSystem";
+inline constexpr const char* SYSTEM_EXTRACT = "scene::ExtractRenderInstancesSystem";
 // Propagation systems are named "scene::Compose L<n>" and "scene::Gather L<n>".
 inline constexpr const char* SYSTEM_COMPOSE_PREFIX = "scene::Compose L";
 inline constexpr const char* SYSTEM_GATHER_PREFIX = "scene::Gather L";

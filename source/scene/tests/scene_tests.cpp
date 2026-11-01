@@ -462,7 +462,7 @@ TEST_CASE(SceneExtractionMatchesTheDodTable)
     );
     Update(scene, FRAME_SECONDS);
 
-    // Mirror it on the DOD table in the order the extraction documents (systems.cpp, ExtractRenderInstances).
+    // Mirror it on the DOD table in the order the extraction documents (systems.cpp, ExtractRenderInstancesSystem).
     auto inside = [&](u32 i, u32 ancestor)
     {
         for (i32 up = static_cast<i32>(i); up >= 0; up = model.m_Parent[static_cast<u32>(up)])

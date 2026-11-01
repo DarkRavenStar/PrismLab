@@ -76,7 +76,7 @@ Keeping the data set uniform means a reparent only swaps the level tag (one arch
 Mutations happen between frames, through the facade:
 - Create reserves the entity id at once (`EntityTable::Create`, the pattern `engine/graph`'s entity store variant uses) and records the components into the world's setup buffer; the next flush places them. A child reads its parent's `Depth`, so creating a tree breadth-first costs one flush per level.
 - `SetParent` flushes pending changes, walks up from the new parent (cycle test and new depth in one walk), finds the child's subtree from `Parent` alone (one O(objects) pass builds a child index), writes `Parent` and every changed `Depth` at once and records the level-tag moves for the next flush.
-- `Destroy` only queues the root. The `DestroyCascade` system, in the `Structure` stage, finds the subtrees and records one destroy per entity (in entity-index order); the stage's sync point applies them, so no later system sees a dangling `Parent`.
+- `Destroy` only queues the root. The `DestroyCascadeSystem` system, in the `Structure` stage, finds the subtrees and records one destroy per entity (in entity-index order); the stage's sync point applies them, so no later system sees a dangling `Parent`.
 - Dirty flags are values (`TransformState::m_LocalDirty`, `m_WorldChanged`), not tags: a tag change is an archetype move, far too expensive for "moved this frame". `Static` was left out for the same reason; dirty skipping already makes an unmoved object cost one flag test per frame.
 
 ## Propagation: why it is race-free and deterministic
@@ -84,9 +84,9 @@ Mutations happen between frames, through the facade:
 Schedule (`DescribeSchedule()` prints it with the edge reasons):
 
 ```
-Structure (sync point)   DestroyCascade
+Structure (sync point)   DestroyCascadeSystem
 Propagate (barrier)      Compose L0 -> Gather L1 -> Compose L1 -> Gather L2 -> ... -> Compose L31
-Extract   (barrier)      ExtractRenderInstances
+Extract   (barrier)      ExtractRenderInstancesSystem
 ```
 
 | System | Declared access |
@@ -132,7 +132,7 @@ build\scene-msvc\bin\Release\scene_bench.exe --frames 30
 
 `scene_bench`, 2026-11-01, Intel Core i7-14700KF (28 threads), 32 GB, Windows 11, MSVC 19.40 Release, median of 30 frames, run under the machine lock.
 `levels` chains of equal size (level L has objects / levels entries, flat = 1 level).
-moved = every root moved, so every object recomposes and every row is re-extracted; propagate = sum of the Gather / Compose systems; extract = `ExtractRenderInstances`; idle = nothing moved (dirty skipping only); build = create everything plus the first `Update` (all rows added).
+moved = every root moved, so every object recomposes and every row is re-extracted; propagate = sum of the Gather / Compose systems; extract = `ExtractRenderInstancesSystem`; idle = nothing moved (dirty skipping only); build = create everything plus the first `Update` (all rows added).
 
 | objects | levels | workers | moved ms | propagate ms | extract ms | idle ms | build ms |
 |---:|---:|---:|---:|---:|---:|---:|---:|
