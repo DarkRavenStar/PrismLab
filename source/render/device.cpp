@@ -21,6 +21,8 @@ SDL_GPUTextureFormat ToSdl(TextureFormat format)
     {
         case TextureFormat::RGBA8:
             return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        case TextureFormat::RGBA16F:
+            return SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
         case TextureFormat::RGBA32F:
             return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
         case TextureFormat::D32F:
@@ -137,6 +139,7 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
     device.m_Textures = core::HandlePoolCreate<TextureRes>(MAX_TEXTURES);
     device.m_Shaders = core::HandlePoolCreate<ShaderRes>(MAX_SHADERS);
     device.m_Pipelines = core::HandlePoolCreate<PipelineRes>(MAX_PIPELINES);
+    device.m_ComputePipelines = core::HandlePoolCreate<ComputePipelineRes>(MAX_COMPUTE_PIPELINES);
     const SDL_GPUTransferBufferCreateInfo ringInfo = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
                                                        .size = UPLOAD_RING_BYTES,
                                                        .props = 0 };
@@ -179,6 +182,13 @@ void DestroyDevice(Device& device)
                 SDL_ReleaseGPUGraphicsPipeline(device.m_Native, device.m_Pipelines.items[i].m_Native);
             }
         }
+        for (u32 i = 0; i < device.m_ComputePipelines.capacity; ++i)
+        {
+            if (device.m_ComputePipelines.inUse[i])
+            {
+                SDL_ReleaseGPUComputePipeline(device.m_Native, device.m_ComputePipelines.items[i].m_Native);
+            }
+        }
         for (u32 i = 0; i < device.m_Shaders.capacity; ++i)
         {
             if (device.m_Shaders.inUse[i])
@@ -207,6 +217,7 @@ void DestroyDevice(Device& device)
     core::HandlePoolDestroy(device.m_Textures);
     core::HandlePoolDestroy(device.m_Shaders);
     core::HandlePoolDestroy(device.m_Pipelines);
+    core::HandlePoolDestroy(device.m_ComputePipelines);
     const bool ownsVideo = device.m_OwnsVideoSubsystem;
     device = Device{};
     if (ownsVideo)
@@ -222,6 +233,9 @@ BufferHandle CreateBuffer(Device& device, const BufferDesc& desc)
     usage |= (desc.m_Usage & BUFFER_USAGE_VERTEX) ? SDL_GPU_BUFFERUSAGE_VERTEX : 0;
     usage |= (desc.m_Usage & BUFFER_USAGE_INDEX) ? SDL_GPU_BUFFERUSAGE_INDEX : 0;
     usage |= (desc.m_Usage & BUFFER_USAGE_STORAGE_READ) ? SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ : 0;
+    usage |= (desc.m_Usage & BUFFER_USAGE_COMPUTE_READ) ? SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ : 0;
+    usage |= (desc.m_Usage & BUFFER_USAGE_COMPUTE_WRITE) ? SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE : 0;
+    usage |= (desc.m_Usage & BUFFER_USAGE_INDIRECT) ? SDL_GPU_BUFFERUSAGE_INDIRECT : 0;
     const SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetStringProperty(props, SDL_PROP_GPU_BUFFER_CREATE_NAME_STRING, desc.m_DebugName);
     const SDL_GPUBufferCreateInfo info = { .usage = usage, .size = desc.m_Size, .props = props };
@@ -448,6 +462,67 @@ void DestroyPipeline(Device& device, PipelineHandle handle)
     }
 }
 
+ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelineDesc& desc)
+{
+    const bool useSpirv = IsDriver(device, "vulkan");
+    const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
+    const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
+    if (code == nullptr || size == 0)
+    {
+        CORE_LOG_ERROR
+        (
+            "render: compute pipeline '%s' has no blob for the %s backend",
+            desc.m_DebugName,
+            device.m_Caps.m_Driver
+        );
+        return {};
+    }
+    SDL_GPUComputePipelineCreateInfo info = {};
+    info.code_size = size;
+    info.code = code;
+    info.entrypoint = desc.m_Entry;
+    info.format = useSpirv ? SDL_GPU_SHADERFORMAT_SPIRV : SDL_GPU_SHADERFORMAT_DXIL;
+    info.num_readonly_storage_buffers = desc.m_ReadOnlyStorageBuffers;
+    info.num_readwrite_storage_buffers = desc.m_ReadWriteStorageBuffers;
+    info.num_uniform_buffers = desc.m_UniformBuffers;
+    info.threadcount_x = desc.m_ThreadsX;
+    info.threadcount_y = desc.m_ThreadsY;
+    info.threadcount_z = desc.m_ThreadsZ;
+    SDL_GPUComputePipeline* native = SDL_CreateGPUComputePipeline(device.m_Native, &info);
+    if (native == nullptr)
+    {
+        CORE_LOG_ERROR("render: compute pipeline '%s' failed: %s", desc.m_DebugName, SDL_GetError());
+        return {};
+    }
+    const ComputePipelineHandle handle =
+        core::HandleAlloc(device.m_ComputePipelines, ComputePipelineRes{ .m_Native = native });
+    if (core::HandleIsNull(handle))
+    {
+        SDL_ReleaseGPUComputePipeline(device.m_Native, native);
+    }
+    return handle;
+}
+
+void DestroyComputePipeline(Device& device, ComputePipelineHandle handle)
+{
+    if (const ComputePipelineRes* res = core::HandleGet(device.m_ComputePipelines, handle))
+    {
+        SDL_ReleaseGPUComputePipeline(device.m_Native, res->m_Native);
+        core::HandleFree(device.m_ComputePipelines, handle);
+    }
+}
+
+SDL_GPUComputePipeline* GetNative(const Device& device, ComputePipelineHandle handle)
+{
+    const ComputePipelineRes* res = core::HandleGet(device.m_ComputePipelines, handle);
+    return res ? res->m_Native : nullptr;
+}
+
+void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* out)
+{
+    device.m_BufferReadbacks.push_back({ source, size, out });
+}
+
 SDL_GPUBuffer* GetNative(const Device& device, BufferHandle handle)
 {
     const BufferRes* res = core::HandleGet(device.m_Buffers, handle);
@@ -615,6 +690,26 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
         SDL_DownloadFromGPUTexture(pass, &region, &destination);
         SDL_EndGPUCopyPass(pass);
     }
+    // Queued buffer readbacks: one download transfer buffer each, copied in one copy pass.
+    std::vector<SDL_GPUTransferBuffer*> bufferDownloads;
+    if (!device.m_BufferReadbacks.empty())
+    {
+        SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_Command);
+        for (const BufferReadback& r : device.m_BufferReadbacks)
+        {
+            const SDL_GPUTransferBufferCreateInfo info = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
+                                                           .size = r.m_Size,
+                                                           .props = 0 };
+            SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(device.m_Native, &info);
+            bufferDownloads.push_back(transfer);
+            const SDL_GPUBufferRegion source = { .buffer = GetNative(device, r.m_Source),
+                                                 .offset = 0,
+                                                 .size = r.m_Size };
+            const SDL_GPUTransferBufferLocation destination = { .transfer_buffer = transfer, .offset = 0 };
+            SDL_DownloadFromGPUBuffer(pass, &source, &destination);
+        }
+        SDL_EndGPUCopyPass(pass);
+    }
     SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(device.m_Command);
     device.m_Command = nullptr;
     bool ok = fence != nullptr;
@@ -623,6 +718,21 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
         ok = SDL_WaitForGPUFences(device.m_Native, true, &fence, 1);
         SDL_ReleaseGPUFence(device.m_Native, fence);
     }
+    for (size_t i = 0; i < bufferDownloads.size(); ++i)
+    {
+        const BufferReadback& r = device.m_BufferReadbacks[i];
+        if (ok && r.m_Out != nullptr)
+        {
+            const void* mapped = SDL_MapGPUTransferBuffer(device.m_Native, bufferDownloads[i], false);
+            if (mapped != nullptr)
+            {
+                r.m_Out->assign(static_cast<const u8*>(mapped), static_cast<const u8*>(mapped) + r.m_Size);
+                SDL_UnmapGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
+            }
+        }
+        SDL_ReleaseGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
+    }
+    device.m_BufferReadbacks.clear();
     if (download != nullptr)
     {
         if (ok)

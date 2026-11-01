@@ -28,6 +28,12 @@ void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const 
         stats.m_PipelineChanges
     );
     ImGui::Text("Draw stream: %u words", stats.m_StreamWords);
+    ImGui::Text
+    (
+        "Render passes: %u (frame graph), attachment traffic %.1f KiB",
+        stats.m_RenderPasses,
+        static_cast<double>(stats.m_AttachmentBytes) / 1024.0
+    );
     ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(stats.m_TrianglesSubmitted));
     ImGui::SeparatorText("CPU");
     ImGui::Text

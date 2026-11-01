@@ -156,7 +156,30 @@ struct MaterialGpu
 };
 static_assert(sizeof(MaterialGpu) == 32);
 
+// 32 bytes per instance for the GPU culling kernels (shaders/cull.hlsl): world-space bounding sphere, mesh pool slot, pass mask.
+struct CullRecordGpu
+{
+    f32 m_Sphere[4];
+    u32 m_Mesh;
+    u32 m_Mask;
+    u32 m_Pad[2];
+};
+static_assert(sizeof(CullRecordGpu) == 32);
+
+// 16 bytes per mesh pool slot: what the indirect draw of that mesh needs (m_Valid 0 = free slot, drawn with 0 indices).
+struct MeshInfoGpu
+{
+    u32 m_IndexCount;
+    u32 m_FirstIndex;
+    i32 m_BaseVertex;
+    u32 m_Valid;
+};
+static_assert(sizeof(MeshInfoGpu) == 16);
+
 void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out);
+void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out);
+// One MeshInfoGpu per pool slot up to the highest slot in use.
+void PackMeshInfos(const MeshTable& meshes, std::vector<MeshInfoGpu>& out);
 // Packs the material slots in pool order up to the highest one in use (free slots stay zero), so that a material id is its
 // pool index.
 void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out);

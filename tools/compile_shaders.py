@@ -2,7 +2,7 @@
 # Compiles HLSL shaders with DXC into DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1) blobs next to each other.
 """Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force]
 
-Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps
+Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
 DXC is found through --dxc, the DXC environment variable, the newest C:/VulkanSDK/*/Bin/dxc.exe (or $VULKAN_SDK), then PATH.
 DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
@@ -19,8 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps)\s*$", re.MULTILINE)
-PROFILE = {"vs": "vs_6_0", "ps": "ps_6_0"}
+ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)\s*$", re.MULTILINE)
+PROFILE = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
 
 
 def find_dxc(explicit):

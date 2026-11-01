@@ -78,3 +78,44 @@ Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../../docs/screenshots/rende
 On this PC both backends match the stored image exactly (mean error 0.000, worst channel difference 0), which was written from the Direct3D 12 run.
 A different image (the plane preview) fails the check (mean error 49.5), so the check discriminates.
 The tolerance is for other GPUs and drivers, where rasterization and `pow` round differently; a mismatch writes `<golden>.actual-<backend>.png` next to the golden for inspection.
+
+## GPU-driven tier (stage R3): compute culling and indirect draws
+
+Same machine and build as above (MSVC Release, RTX 4070), `prismlab_render --scene stress --frames 60..100 --cull cpu|gpu`, median of the frames, Vulkan unless noted.
+"CPU ms" is what the CPU spends per frame on culling (CPU path: cull + sort + stream; GPU path: recording the four compute passes).
+"Frame wall ms" is the whole frame including the wait for the GPU: SDL GPU has no timestamp queries, so the GPU time itself is not measurable; wall time minus CPU ms is an upper bound for it (driver and submit included).
+
+| instances | visible | path | CPU ms | frame wall ms |
+|---:|---:|---|---:|---:|
+| 10k | 2519 | CPU (R1) | 0.064 | 0.219 |
+| 10k | 2522 | GPU (R3) | 0.011 | 0.273 |
+| 30k | n/a | CPU (R1) | 0.197 | 0.531 |
+| 30k | n/a | GPU (R3) | 0.012 | 0.447 |
+| 50k | n/a | CPU (R1) | 0.316 | 0.775 |
+| 50k | n/a | GPU (R3) | 0.015 | 0.593 |
+| 100k | 23430 | CPU (R1) | 0.636 | 1.470 |
+| 100k | 23420 | GPU (R3) | 0.017 | 0.972 |
+| 1M | 220720 | CPU (R1) | 6.686 | 13.168 |
+| 1M | 220811 | GPU (R3) | 0.020 | 6.503 |
+
+With 1 % of the instances moving every frame (dirty rows uploaded): 100k CPU 1.519 ms / GPU 0.998 ms wall; 1M CPU 13.180 / GPU 6.662 ms wall; Direct3D 12 at 1M: CPU 13.108 / GPU 6.680 ms, so the two backends agree.
+The 1M frame uploads 1.5 MiB (CPU path: transforms plus the visible row list) or 960 KiB (GPU path: transforms plus cull records) for 10240 dirty rows.
+
+### Equality of the two paths
+
+`prismlab_render_gpu_cull_*` (both backends) compares the GPU result with `CullInstances` for the 20k stress scene: same visible count, same count per mesh, offsets equal to the prefix sum, indirect arguments (instance count, first instance) per mesh, and for every mesh the same set of visible rows (not only the same count); a pass nobody draws in, an empty frustum and removed rows agree as well.
+The visible counts in the table differ by a handful (2519 against 2522, 220720 against 220811): spheres exactly on a frustum plane are decided by float rounding (the GPU fuses multiply-add), not by a different rule.
+
+### Verdict
+
+- The GPU path pays from about 30k instances (16 % lower frame wall time at 30k, 24 % at 50k, 34 % at 100k, 51 % at 1M); below that the CPU path is as fast or faster (10k: 0.22 against 0.27 ms) and simpler. `CullMode::AUTO` switches at `GPU_CULL_MIN_INSTANCES` = 30000, and only where the probe recommends it.
+- What it buys is mostly CPU time: 6.7 ms per frame at 1M instances for a single-threaded CPU cull. A parallel CPU cull would cost part of that back (the entity store version needed 0.27 ms for 100k at 8 workers, so about 2.7 ms at 1M if it scaled), so the honest claim is "frees one core and about half the frame at 1M", not "the CPU path cannot do it". At 1M the GPU path's 6.5 ms is the rasterization of 64 million triangles.
+- What it costs: no sort by material or depth (the CPU path's keys are not applied; material is a per-instance id so draws still merge by mesh, but front-to-back ordering for early-z is lost), a non-deterministic order inside each mesh bucket, one indirect command per mesh slot even when that mesh is not visible (zero-instance draws are issued), and an extra culling table (32 bytes per instance) on the GPU.
+- Mobile: not measured (no device), so level 0 there. The CPU path is the default on Android, OpenHarmony and iOS (the probe never recommends the GPU path there); the reasons to expect trouble are the non-zero `first_instance` in indirect draws (needs `drawIndirectFirstInstance`, optional on Vulkan), slow storage-buffer loads on tile GPUs and atomics throughput.
+
+### What SDL GPU cannot express (needs the native Vulkan backend)
+
+- A draw count read from a GPU buffer (`vkCmdDrawIndexedIndirectCount`, ExecuteIndirect with a count buffer): SDL's `draw_count` is a CPU argument, so empty meshes still cost an empty draw.
+- Draw ID in the shader and per-draw data: the instance row list and `first_instance` stand in for it, which is why the indirect `first_instance` must be non-zero.
+- Timestamp queries (GPU ms), mesh shaders, bindless descriptor tables (a material table indexed by id works only through storage buffers), cluster/meshlet culling, a hierarchical depth buffer pass (it needs compute on a depth texture: possible in principle, not built).
+- Pipeline barriers and queue choice: SDL decides; the four compute passes are separate SDL compute passes so it inserts the barriers between them.

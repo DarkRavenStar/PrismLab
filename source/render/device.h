@@ -19,6 +19,7 @@ struct SDL_GPUTexture;
 struct SDL_GPUSampler;
 struct SDL_GPUShader;
 struct SDL_GPUGraphicsPipeline;
+struct SDL_GPUComputePipeline;
 struct SDL_GPUTransferBuffer;
 struct SDL_GPUCommandBuffer;
 
@@ -29,6 +30,7 @@ constexpr u32 MAX_BUFFERS = 64;
 constexpr u32 MAX_TEXTURES = 32;
 constexpr u32 MAX_SHADERS = 16;
 constexpr u32 MAX_PIPELINES = 16;
+constexpr u32 MAX_COMPUTE_PIPELINES = 16;
 constexpr u32 UPLOAD_RING_BYTES = 32u * 1024u * 1024u;
 constexpr u32 UPLOAD_ALIGNMENT = 16;
 constexpr u32 MAX_VERTEX_SLOTS = 4;
@@ -40,6 +42,9 @@ enum BufferUsage : u32
     BUFFER_USAGE_VERTEX = 1,
     BUFFER_USAGE_INDEX = 2,
     BUFFER_USAGE_STORAGE_READ = 4,  // read in a vertex or fragment shader
+    BUFFER_USAGE_COMPUTE_READ = 8,  // read-only storage in a compute shader
+    BUFFER_USAGE_COMPUTE_WRITE = 16,  // read-write storage in a compute shader
+    BUFFER_USAGE_INDIRECT = 32,  // draw arguments
 };
 
 struct BufferRes
@@ -53,6 +58,7 @@ enum class TextureFormat : u8
 {
     NONE,
     RGBA8,  // R8G8B8A8_UNORM: the colour target of previews and screenshots
+    RGBA16F,  // R16G16B16A16_FLOAT: HDR targets of the frame graph
     RGBA32F,  // R32G32B32A32_FLOAT: exact readback (material golden: surface fields, no 8-bit rounding)
     D32F,  // D32_FLOAT
 };
@@ -83,6 +89,12 @@ struct PipelineRes
     SDL_GPUGraphicsPipeline* m_Native = nullptr;
 };
 
+struct ComputePipelineRes
+{
+    SDL_GPUComputePipeline* m_Native = nullptr;
+};
+
+using ComputePipelineHandle = core::Handle<ComputePipelineRes>;
 using BufferHandle = core::Handle<BufferRes>;
 using TextureHandle = core::Handle<TextureRes>;
 using ShaderHandle = core::Handle<ShaderRes>;
@@ -139,6 +151,24 @@ struct VertexAttribute
     u32 m_Offset = 0;
 };
 
+// A compute pipeline: both blobs given (the one for the backend is used), resource counts as in the shader (SDL compute
+// convention: read-only storage t / space0, read-write storage u / space1, uniforms b / space2) and its thread group size.
+struct ComputePipelineDesc
+{
+    const char* m_DebugName = "";
+    const char* m_Entry = "main";
+    const u8* m_Spirv = nullptr;
+    u32 m_SpirvSize = 0;
+    const u8* m_Dxil = nullptr;
+    u32 m_DxilSize = 0;
+    u32 m_ReadOnlyStorageBuffers = 0;
+    u32 m_ReadWriteStorageBuffers = 0;
+    u32 m_UniformBuffers = 0;
+    u32 m_ThreadsX = 1;
+    u32 m_ThreadsY = 1;
+    u32 m_ThreadsZ = 1;
+};
+
 struct PipelineDesc
 {
     const char* m_DebugName = "";
@@ -181,6 +211,14 @@ struct UploadCopy
     u32 m_TextureHeight = 0;
 };
 
+// A buffer copied to the CPU at the end of the frame (tests, statistics): see QueueBufferReadback.
+struct BufferReadback
+{
+    BufferHandle m_Source;
+    u32 m_Size = 0;
+    std::vector<u8>* m_Out = nullptr;
+};
+
 struct Device
 {
     SDL_GPUDevice* m_Native = nullptr;
@@ -189,6 +227,8 @@ struct Device
     core::HandlePool<TextureRes> m_Textures;
     core::HandlePool<ShaderRes> m_Shaders;
     core::HandlePool<PipelineRes> m_Pipelines;
+    core::HandlePool<ComputePipelineRes> m_ComputePipelines;
+    std::vector<BufferReadback> m_BufferReadbacks;  // queued by QueueBufferReadback, executed by EndFrame
     bool m_OwnsVideoSubsystem = false;
 
     // Temporary upload ring: one persistent transfer buffer, mapped for the frame, written by bump allocation.
@@ -219,6 +259,11 @@ ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
 void DestroyShader(Device& device, ShaderHandle handle);
 PipelineHandle CreatePipeline(Device& device, const PipelineDesc& desc);
 void DestroyPipeline(Device& device, PipelineHandle handle);
+ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelineDesc& desc);
+void DestroyComputePipeline(Device& device, ComputePipelineHandle handle);
+SDL_GPUComputePipeline* GetNative(const Device& device, ComputePipelineHandle handle);
+// Copies the first `size` bytes of `source` into `*out` when EndFrame has waited for the GPU (the frame's work is done by then).
+void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* out);
 
 SDL_GPUBuffer* GetNative(const Device& device, BufferHandle handle);
 SDL_GPUTexture* GetNative(const Device& device, TextureHandle handle);

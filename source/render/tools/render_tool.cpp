@@ -20,6 +20,8 @@
 #include <profile/profile.h>
 #include <render/cull.h>
 #include <render/device.h>
+#include <render/framegraph/framegraph.h>
+#include <render/gpu_cull.h>
 #include <render/instances_entities.h>
 #include <render/preview.h>
 #include <render/renderer.h>
@@ -60,6 +62,8 @@ struct Options
     int m_Workers = -1;  // -1 = the default set 0, 4 and 8
     f32 m_AnimatePercent = 0.0f;
     bool m_Bench = false;
+    std::string m_Cull = "cpu";  // --cull cpu|gpu|auto
+    bool m_PrintGraph = false;  // --frame-graph: print the frame graph plan of the last frame
     MaterialRec m_Material;
 };
 
@@ -138,6 +142,14 @@ Options ParseOptions(int argc, char** argv)
         else if (arg == "--animate" && hasValue)
         {
             o.m_AnimatePercent = static_cast<f32>(std::atof(argv[++i]));
+        }
+        else if (arg == "--cull" && hasValue)
+        {
+            o.m_Cull = argv[++i];
+        }
+        else if (arg == "--frame-graph")
+        {
+            o.m_PrintGraph = true;
         }
         else if (arg == "--bench")
         {
@@ -275,6 +287,10 @@ int RunPreview(const Options& o, const char* outputPath)
     SetPreviewYaw(preview, GOLDEN_YAW);
     std::vector<u8> rgba;
     const bool ok = RenderPreview(preview, rgba) && SavePng(outputPath, rgba, o.m_Size, o.m_Size);
+    if (o.m_PrintGraph)
+    {
+        std::printf("%s", FgDescribe(preview.m_Renderer.m_Graph).c_str());
+    }
     std::printf("preview %s on %s: %s\n", outputPath, device.m_Caps.m_Driver, ok ? "ok" : "FAILED");
     DestroyMaterialPreview(preview);
     DestroyDevice(device);
@@ -282,7 +298,7 @@ int RunPreview(const Options& o, const char* outputPath)
 }
 
 // The image the golden test renders: a fixed material on a sphere.
-bool RenderGolden(Device& device, const ShaderBlobs& blobs, std::vector<u8>& rgba)
+bool RenderGolden(Device& device, const ShaderBlobs& blobs, std::vector<u8>& rgba, FrameStats& stats)
 {
     MaterialPreview preview;
     if (!CreateMaterialPreview(preview, device, blobs, GOLDEN_SIZE))
@@ -299,6 +315,7 @@ bool RenderGolden(Device& device, const ShaderBlobs& blobs, std::vector<u8>& rgb
     SetPreviewMaterial(preview, material);
     SetPreviewYaw(preview, GOLDEN_YAW);
     const bool ok = RenderPreview(preview, rgba);
+    stats = preview.m_Stats;
     DestroyMaterialPreview(preview);
     return ok;
 }
@@ -312,7 +329,28 @@ int RunGoldenCheck(const Options& o)
         return code;
     }
     std::vector<u8> image;
-    if (!RenderGolden(device, blobs, image))
+    FrameStats planStats;
+    if (!RenderGolden(device, blobs, image, planStats))
+    {
+        DestroyDevice(device);
+        return 1;
+    }
+    // The frame graph's plan for this frame (stage R2): the preview is one render pass, and the only attachment traffic is
+    // storing the colour target; the depth stays in tile memory.
+    constexpr u32 EXPECTED_RENDER_PASSES = 1;
+    constexpr u64 EXPECTED_ATTACHMENT_BYTES = static_cast<u64>(GOLDEN_SIZE) * GOLDEN_SIZE * 4;
+    const bool planOk =
+        planStats.m_RenderPasses == EXPECTED_RENDER_PASSES && planStats.m_AttachmentBytes == EXPECTED_ATTACHMENT_BYTES;
+    std::printf
+    (
+        "frame graph: %u render pass(es), %llu attachment bytes (expected %u, %llu) -> %s\n",
+        planStats.m_RenderPasses,
+        static_cast<unsigned long long>(planStats.m_AttachmentBytes),
+        EXPECTED_RENDER_PASSES,
+        static_cast<unsigned long long>(EXPECTED_ATTACHMENT_BYTES),
+        planOk ? "ok" : "FAIL"
+    );
+    if (!planOk)
     {
         DestroyDevice(device);
         return 1;
@@ -570,6 +608,24 @@ int RunStressGpu(const Options& o)
         DestroyDevice(device);
         return 1;
     }
+    {
+        char defaultDir[512];
+        DefaultShaderDirectory(defaultDir, sizeof defaultDir);
+        const char* shaderDir = o.m_ShaderDir ? o.m_ShaderDir : defaultDir;
+        const GpuDrivenProbe probe = ProbeGpuDriven(device, shaderDir);
+        std::printf
+        (
+            "GPU-driven probe: supported %d, recommended %d (%s)\n",
+            probe.m_Supported,
+            probe.m_Recommended,
+            probe.m_Reason
+        );
+        if (o.m_Cull != "cpu" && !EnableGpuCulling(renderer, shaderDir))
+        {
+            std::printf("GPU culling not available, using the CPU path\n");
+        }
+        renderer.m_CullMode = o.m_Cull == "gpu" ? CullMode::GPU : (o.m_Cull == "auto" ? CullMode::AUTO : CullMode::CPU);
+    }
     std::vector<u8> rgba;
     FrameStats stats;
     std::vector<f32> cpu, upload, total;
@@ -604,6 +660,10 @@ int RunStressGpu(const Options& o)
             total.push_back(stats.m_GpuMs);
         }
     }
+    if (ok && o.m_PrintGraph)
+    {
+        std::printf("%s", FgDescribe(renderer.m_Graph).c_str());
+    }
     if (ok)
     {
         std::printf
@@ -617,6 +677,12 @@ int RunStressGpu(const Options& o)
             static_cast<unsigned long long>(stats.m_TrianglesSubmitted),
             stats.m_DirtyRowsUploaded,
             stats.m_BytesUploaded / 1024
+        );
+        std::printf
+        (
+            "frame graph: %u render pass(es), %llu attachment bytes per frame\n",
+            stats.m_RenderPasses,
+            static_cast<unsigned long long>(stats.m_AttachmentBytes)
         );
         std::printf
         (

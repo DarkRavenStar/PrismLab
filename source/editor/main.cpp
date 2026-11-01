@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -36,6 +37,7 @@ constexpr int SHOT_WIDTH = 1920;
 constexpr int SHOT_HEIGHT = 1080;
 constexpr int SHOT_DEFAULT_AFTER = 8;
 constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f;  // radians of turn per pixel of drag in the Viewport panel
+constexpr int FRAME_GRAPH_REFRESH_FRAMES = 30;  // how often the live frame graph is compared with the shown one
 constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make the first frames slow
 
 struct Options
@@ -286,6 +288,7 @@ int main(int argc, char** argv)
     editor::TouchState touch;
     static render::EditorPreview editorPreview;  // creates its GPU device on first use
     f32 previewYaw = 0.0f;
+    std::string lastFrameGraphText;
     ui::View loggedView = workspace.m_Canvas.m_View;
     while (running)
     {
@@ -342,6 +345,18 @@ int main(int argc, char** argv)
                 slot.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
                 slot.m_Width = texture ? render::EDITOR_PREVIEW_SIZE : 0;
                 slot.m_Height = slot.m_Width;
+                if (editorPreview.m_Ready && frames % FRAME_GRAPH_REFRESH_FRAMES == 0)
+                {
+                    // the renderer's own plan of its last frame replaces the demo graph in the Frame Graph panel
+                    const render::FgDebugView live =
+                        render::FgBuildDebugView(editorPreview.m_Preview.m_Renderer.m_Graph);
+                    if (!live.m_Passes.empty() &&
+                        render::FgDescribe(editorPreview.m_Preview.m_Renderer.m_Graph) != lastFrameGraphText)
+                    {
+                        lastFrameGraphText = render::FgDescribe(editorPreview.m_Preview.m_Renderer.m_Graph);
+                        editor::SetFrameGraph(workspace.m_FrameGraph, live, true);
+                    }
+                }
             }
         }
         if (options.selftest)
@@ -438,6 +453,7 @@ int main(int argc, char** argv)
             static_cast<double>(Percentile(frameMillis, 0.95f))
         );
     }
+    editor::DestroyStressPanel(workspace.m_Stress);
     render::DestroyEditorPreview(editorPreview);
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

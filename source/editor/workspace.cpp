@@ -25,6 +25,7 @@ namespace
 constexpr f32 DOCK_LEFT_FRACTION = 0.19f;
 constexpr f32 DOCK_RIGHT_FRACTION = 0.25f;
 constexpr f32 DOCK_BOTTOM_FRACTION = 0.28f;
+constexpr f32 DOCK_BOTTOM_FRACTION_WIDE = 0.58f;
 constexpr f32 DOCK_PREVIEW_FRACTION = 0.38f;
 constexpr f32 STATUS_BAR_HEIGHT = 28.0f;
 constexpr std::size_t LOG_CAPACITY = 400;
@@ -244,7 +245,7 @@ bool CommandEnabled(const Workspace& ws, Cmd cmd)
 // ---------------------------------------------------------------------------------------------------------------------
 // Dock layout
 
-void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport)
+void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport, f32 bottomFraction)
 {
     ImGui::DockBuilderRemoveNode(dockspace);
     ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
@@ -259,13 +260,15 @@ void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport)
         nullptr,
         &centre
     );
-    ImGuiID bottom = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Down, DOCK_BOTTOM_FRACTION, nullptr, &centre);
+    ImGuiID bottom = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Down, bottomFraction, nullptr, &centre);
     const ImGuiID bottomLeft =
         ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Left, DOCK_PREVIEW_FRACTION, nullptr, &bottom);
     ImGui::DockBuilderDockWindow("Library", left);
     ImGui::DockBuilderDockWindow("Inspector", right);
     ImGui::DockBuilderDockWindow("Viewport", bottomLeft);
     ImGui::DockBuilderDockWindow("Log", bottom);
+    ImGui::DockBuilderDockWindow("Renderer Stress", bottom);
+    ImGui::DockBuilderDockWindow("Frame Graph", bottom);  // a tab beside the log
     ImGui::DockBuilderDockWindow("Graph", centre);
     if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(centre))
     {
@@ -1394,7 +1397,16 @@ void ApplyStartup(Workspace& ws)
         ws.m_Canvas.m_View = ui::CenterOn(ws.m_Canvas.m_View, ws.m_Canvas.m_Size, target);
         ws.m_Canvas.m_FitPending = false;
     }
-    if (std::strcmp(ws.m_Options.m_Open, "palette") == 0)
+    if (std::strcmp(ws.m_Options.m_Open, "framegraph") == 0)
+    {
+        ImGui::SetWindowFocus("Frame Graph");
+    }
+    else if (std::strncmp(ws.m_Options.m_Open, "stress", 6) == 0)
+    {
+        ws.m_Stress.m_Mode = std::strcmp(ws.m_Options.m_Open, "stress-entities") == 0 ? 1 : 0;
+        ImGui::SetWindowFocus("Renderer Stress");
+    }
+    else if (std::strcmp(ws.m_Options.m_Open, "palette") == 0)
     {
         ws.m_PaletteOpen = true;
         ws.m_PaletteJustOpened = true;
@@ -1462,6 +1474,7 @@ void InitWorkspace(Workspace& ws, const WorkspaceOptions& options)
         LogLevel::INFO,
         "Viewport: live GPU preview when a GPU and DXC are available, else a CPU placeholder"
     );
+    SetFrameGraph(ws.m_FrameGraph, MakeDemoFrameGraph(), false);
     if (RegisterEditorReflection())
     {
         WorkspaceLog(ws, LogLevel::OK, "Inspector: generated from engine/reflect type tables");
@@ -1528,7 +1541,15 @@ void DrawWorkspace(Workspace& ws, f32 framesPerSecond)
     const bool firstRun = ImGui::DockBuilderGetNode(dockspace) == nullptr;
     if (firstRun || ws.m_ResetLayout)
     {
-        BuildDefaultLayout(dockspace, viewport);
+        // `--open framegraph` gives the bottom dock most of the height so the plan is readable
+        BuildDefaultLayout
+        (
+            dockspace,
+            viewport,
+            std::strcmp(ws.m_Options.m_Open, "framegraph") == 0 || std::strncmp(ws.m_Options.m_Open, "stress", 6) == 0
+                ? DOCK_BOTTOM_FRACTION_WIDE
+                : DOCK_BOTTOM_FRACTION
+        );
         ws.m_ResetLayout = false;
     }
     ImGui::DockSpaceOverViewport(dockspace, viewport);
@@ -1543,6 +1564,8 @@ void DrawWorkspace(Workspace& ws, f32 framesPerSecond)
     DrawInspector(ws);
     DrawViewport(ws);
     DrawLog(ws);
+    DrawFrameGraphPanel(ws.m_FrameGraph);
+    DrawStressPanel(ws.m_Stress);
     HandleGlobalShortcuts(ws);
     if (!ws.m_StartupApplied && ws.m_FrameIndex >= 3)
     {

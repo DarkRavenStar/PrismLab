@@ -4,7 +4,7 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    mesh.cpp scene.cpp cull.cpp stress.cpp instances_entities.cpp
+    mesh.cpp scene.cpp cull.cpp stress.cpp instances_entities.cpp framegraph/framegraph.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -12,12 +12,12 @@ target_link_libraries(prismlab_render_core PUBLIC engine::core engine::entities 
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/render_tests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/render_tests.cpp tests/framegraph_tests.cpp LIBS prismlab::render_core)
 endif()
 
 if(PRISMLAB_BUILD_APPS)
     # GPU side: SDL GPU device wrapper, the forward renderer, the material preview.
-    add_library(prismlab_render_gpu STATIC device.cpp renderer.cpp preview.cpp material_pass.cpp editor_preview.cpp ui/sdl_texture.cpp)
+    add_library(prismlab_render_gpu STATIC device.cpp renderer.cpp preview.cpp material_pass.cpp editor_preview.cpp ui/sdl_texture.cpp framegraph/framegraph_gpu.cpp gpu_cull.cpp)
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_render_gpu)
@@ -72,6 +72,20 @@ if(PRISMLAB_BUILD_APPS)
             foreach(backend direct3d12 vulkan)
                 add_test(NAME prismlab_render_material_golden_${backend} COMMAND prismlab_render_material_test --backend ${backend})
                 set_tests_properties(prismlab_render_material_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+            endforeach()
+        endif()
+        # GPU-driven culling against the CPU path (stage R3), per backend; exit code 77 = skipped.
+        if(PRISMLAB_BUILD_TESTS)
+            add_executable(prismlab_render_gpu_cull_test tests/gpu_cull_test.cpp)
+            target_link_libraries(prismlab_render_gpu_cull_test PRIVATE prismlab::render_gpu)
+            engine_target_warnings(prismlab_render_gpu_cull_test)
+            engine_embed_manifest(prismlab_render_gpu_cull_test)
+            if(TARGET prismlab_render_shaders)
+                add_dependencies(prismlab_render_gpu_cull_test prismlab_render_shaders)
+            endif()
+            foreach(backend direct3d12 vulkan)
+                add_test(NAME prismlab_render_gpu_cull_${backend} COMMAND prismlab_render_gpu_cull_test --backend ${backend})
+                set_tests_properties(prismlab_render_gpu_cull_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
             endforeach()
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)

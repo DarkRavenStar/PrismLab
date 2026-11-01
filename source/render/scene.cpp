@@ -198,6 +198,40 @@ void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* o
     }
 }
 
+void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out)
+{
+    for (u32 i = 0; i < range.m_Count; ++i)
+    {
+        const u32 row = range.m_First + i;
+        CullRecordGpu& record = out[i];
+        record.m_Sphere[0] = table.m_BoundsX[row];
+        record.m_Sphere[1] = table.m_BoundsY[row];
+        record.m_Sphere[2] = table.m_BoundsZ[row];
+        record.m_Sphere[3] = table.m_BoundsRadius[row];
+        record.m_Mesh = table.m_Mesh[row];
+        record.m_Mask = table.m_PassMask[row];
+        record.m_Pad[0] = record.m_Pad[1] = 0;
+    }
+}
+
+void PackMeshInfos(const MeshTable& meshes, std::vector<MeshInfoGpu>& out)
+{
+    u32 slots = 0;
+    for (u32 i = 0; i < meshes.m_Pool.capacity; ++i)
+    {
+        slots = meshes.m_Pool.inUse[i] != 0 ? i + 1 : slots;
+    }
+    out.assign(slots, MeshInfoGpu{});
+    for (u32 i = 0; i < slots; ++i)
+    {
+        if (meshes.m_Pool.inUse[i] != 0)
+        {
+            const MeshRec& rec = meshes.m_Pool.items[i];
+            out[i] = { rec.m_IndexCount, rec.m_FirstIndex, rec.m_BaseVertex, 1 };
+        }
+    }
+}
+
 void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out)
 {
     u32 used = 0;  // one past the highest slot in use: the GPU array need not cover the whole pool capacity

@@ -159,6 +159,8 @@ struct FrameStats
     f32 m_CpuMs = 0.0f;  // cull + sort + stream (what the benchmark reports)
     f32 m_UploadMs = 0.0f;
     f32 m_GpuMs = 0.0f;  // 0 when not measured
+    u32 m_RenderPasses = 0;  // after the frame graph merged passes
+    u64 m_AttachmentBytes = 0;  // attachment loads + stores the frame graph planned
 };
 
 struct FrameScratch

@@ -9,6 +9,8 @@
 
 #include <core/types.h>
 #include <editor/document.h>
+#include <editor/frame_graph_panel.h>
+#include <editor/stress_panel.h>
 #include <editor/viewport.h>
 #include <ui/canvas.h>
 
@@ -77,6 +79,8 @@ struct Workspace
 
     ui::Vec2 m_GraphCentreWorld;  // world point at the middle of the canvas, where library clicks add nodes
     ViewportSlot m_Viewport;  // see viewport.h
+    StressPanel m_Stress;  // the renderer stress scene culled live, DOD against entity store
+    FrameGraphPanel m_FrameGraph;  // the renderer's frame graph plan (demo until a live renderer feeds it)
     u64 m_LastCompileVersion = 0;
     u32 m_LastErrorCount = 0;
     bool m_QuitRequested = false;

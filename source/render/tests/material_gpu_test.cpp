@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include <reflect/reflect.h>
 #include <render/device.h>
 #include <render/editor_preview.h>
+#include <render/framegraph/framegraph_gpu.h>
 #include <render/material_pass.h>
 #include <render/preview.h>
 #include <render/renderer.h>
@@ -690,6 +692,142 @@ void RunEditorPreview(Context& ctx)
     SDL_DestroyRenderer(renderer);
     SDL_DestroySurface(surface);
 }
+// The frame graph on the GPU (stage R2): a chain of four passes through three transient textures of equal format and size. The
+// pool aliases the first and the third (two GPU textures serve three transients); the last pass clears the imported target to
+// green and the readback must see exactly that. A second frame reuses the same GPU textures (no growth).
+void RunFrameGraph(Context& ctx)
+{
+    std::printf("frame graph on the GPU\n");
+    Device& device = *ctx.m_Device;
+    constexpr u32 SIZE = 64;
+    const TextureHandle target = CreateTexture
+    (
+        device,
+        { .m_DebugName = "FgTarget", .m_Width = SIZE, .m_Height = SIZE, .m_Format = TextureFormat::RGBA8 }
+    );
+    FrameGraph graph;
+    FgPool pool;
+    FgGpuPool gpuPool;
+    const FgTextureDesc desc = { .m_Name = "T", .m_Width = SIZE, .m_Height = SIZE, .m_Format = FgFormat::RGBA8 };
+    std::vector<TextureHandle> firstFrameTextures;
+    for (int frame = 0; frame < 2; ++frame)
+    {
+        FgReset(graph);
+        const FgTexture out = FgImport
+        (
+            graph,
+            { .m_Name = "Target", .m_Width = SIZE, .m_Height = SIZE, .m_Format = FgFormat::RGBA8 },
+            false,
+            FgPackTexture(target)
+        );
+        FgMarkOutput(graph, out);
+        FgTexture a;
+        FgTexture b;
+        FgTexture c;
+        u32 executed = 0;
+        FgAddPass
+        (
+            graph,
+            "P1",
+            [&](FgPassBuilder& p)
+            {
+                a = FgCreate(p, desc);
+                FgWriteColor(p, a, { .m_HasClear = true, .m_Clear = { { 1.0f, 0.0f, 0.0f, 1.0f } } });
+            },
+            [&](const FgPassContext&)
+            {
+                ++executed;
+            }
+        );
+        FgAddPass
+        (
+            graph,
+            "P2",
+            [&](FgPassBuilder& p)
+            {
+                FgSample(p, a);
+                b = FgCreate(p, desc);
+                FgWriteColor(p, b, { .m_HasClear = true, .m_Clear = { { 0.0f, 0.0f, 1.0f, 1.0f } } });
+            },
+            [&](const FgPassContext&)
+            {
+                ++executed;
+            }
+        );
+        FgAddPass
+        (
+            graph,
+            "P3",
+            [&](FgPassBuilder& p)
+            {
+                FgSample(p, b);
+                c = FgCreate(p, desc);
+                FgWriteColor(p, c, { .m_HasClear = true, .m_Clear = { { 1.0f, 1.0f, 0.0f, 1.0f } } });
+            },
+            [&](const FgPassContext&)
+            {
+                ++executed;
+            }
+        );
+        FgAddPass
+        (
+            graph,
+            "P4",
+            [&](FgPassBuilder& p)
+            {
+                FgSample(p, c);
+                FgWriteColor(p, out, { .m_HasClear = true, .m_Clear = { { 0.0f, 1.0f, 0.0f, 1.0f } } });
+            },
+            [&](const FgPassContext&)
+            {
+                ++executed;
+            }
+        );
+        FgAddPass
+        (
+            graph,
+            "Readback",
+            [&](FgPassBuilder& p)
+            {
+                FgReadback(p, out);
+            },
+            [](const FgPassContext&)
+            {
+            }
+        );
+        const bool compiled = FgCompile(graph, pool);
+        Check(ctx, compiled, "graph compiles");
+        if (!compiled || !BeginFrame(device))
+        {
+            return;
+        }
+        const FgExecuteResult result = FgExecute(graph, pool, gpuPool, device);
+        std::vector<u8> pixels;
+        const bool submitted = EndFrame(device, result.m_ReadbackTexture, &pixels);
+        Check(ctx, result.m_Ok && submitted && executed == 4, "four render passes recorded and submitted");
+        Check
+        (
+            ctx,
+            graph.m_Stats.m_RenderPasses == 4 && graph.m_Stats.m_PoolSlotsUsed == 2 &&
+                graph.m_Stats.m_TransientTextures == 3,
+            "four render passes, three transients in two pool slots"
+        );
+        // Each pass clears its target and nobody draws; only the last store (the output) matters, and it is green.
+        const bool green = pixels.size() == SIZE * SIZE * 4 && pixels[0] == 0 && pixels[1] == 255 && pixels[2] == 0 &&
+                           pixels[3] == 255;
+        Check(ctx, green, "the readback of the target is the colour the last pass cleared");
+        if (frame == 0)
+        {
+            firstFrameTextures = gpuPool.m_Textures;
+        }
+        else
+        {
+            Check(ctx, gpuPool.m_Textures == firstFrameTextures, "the second frame reuses the same GPU textures");
+        }
+    }
+    FgDestroyGpuPool(gpuPool, device);
+    DestroyTexture(device, target);
+}
 }  // namespace
 
 int main(int argc, char** argv)
@@ -728,7 +866,11 @@ int main(int argc, char** argv)
         return EXIT_SKIPPED;
     }
     ctx.m_Device = &device;
-    ctx.m_Service = material::ShaderServiceCreate({});
+    // A private work and cache folder per run: the service's default folder is shared by every process, and two test runs
+    // compiling the same text at the same time would overwrite each other's temporary files.
+    const std::filesystem::path privateDir =
+        std::filesystem::temp_directory_path() / ("prismlab_material_test_" + std::to_string(SDL_GetTicksNS()));
+    ctx.m_Service = material::ShaderServiceCreate({ .m_CacheDir = privateDir.string() });
     std::printf("material golden on %s, DXC %s\n", device.m_Caps.m_Driver, material::DxcPath(*ctx.m_Service).c_str());
     // A 4 x 4 image with distinct texels, bound to slot 0 of every program (the interpreter gets the same pixels).
     ctx.m_TexturePixels.resize(4 * 4 * 4);
@@ -759,8 +901,11 @@ int main(int argc, char** argv)
     RunTextureSlot(ctx);
     RunEditorFeed(ctx);
     RunEditorPreview(ctx);
+    RunFrameGraph(ctx);
     DestroyTexture(device, ctx.m_Texture);
     material::ShaderServiceDestroy(ctx.m_Service);
+    std::error_code ignored;
+    std::filesystem::remove_all(privateDir, ignored);
     DestroyDevice(device);
     std::printf("%s (%u failed checks)\n", ctx.m_Failures == 0 ? "PASS" : "FAIL", ctx.m_Failures);
     return ctx.m_Failures == 0 ? 0 : 1;

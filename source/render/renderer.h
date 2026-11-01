@@ -10,6 +10,9 @@
 
 #include "cull.h"
 #include "device.h"
+#include "framegraph/framegraph.h"
+#include "framegraph/framegraph_gpu.h"
+#include "gpu_cull.h"
 #include "scene.h"
 #include "vecmath.h"
 
@@ -46,7 +49,6 @@ struct Renderer
     u32 m_Width = 0;
     u32 m_Height = 0;
     TextureHandle m_Color;
-    TextureHandle m_Depth;
     ShaderHandle m_VertexShader;
     ShaderHandle m_FragmentShader;
     PipelineHandle m_Pipeline;
@@ -63,6 +65,14 @@ struct Renderer
     u32 m_InstanceRowsCapacity = 0;
     u32 m_GeometryVersion = 0xffffffffu;
     u32 m_MaterialVersion = 0xffffffffu;
+    FrameGraph m_Graph;  // rebuilt every frame (stage R2)
+    FgPool m_FgPool;  // transient texture slots, persists across frames
+    FgGpuPool m_FgGpu;  // their GPU textures
+    GpuCuller m_Culler;  // compute culling (stage R3), created by EnableGpuCulling
+    bool m_GpuCullReady = false;
+    CullMode m_CullMode = CullMode::CPU;
+    bool m_CullerStale = true;  // the culler's tables are behind the instance table (CPU frames do not feed it)
+    std::vector<u8> m_StateReadback;
     PassOverride m_Override;  // set by the material preview; a null pipeline means the fixed shader
     FrameScratch m_Scratch;
     DrawStream m_Stream;
@@ -82,6 +92,9 @@ struct ViewParams
 };
 
 bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, const ShaderBlobs& blobs);
+// Creates the GPU culling pipelines (cull.CS*.spv / .dxil in `shaderDir`); false when they are not available. Then
+// renderer.m_CullMode = CullMode::GPU or AUTO selects the GPU-driven path.
+bool EnableGpuCulling(Renderer& renderer, const char* shaderDir);
 void DestroyRenderer(Renderer& renderer);
 
 // One frame: sync dirty tables, cull + sort + build the stream, draw, submit. `readback` (optional) receives the RGBA8 pixels
