@@ -14,6 +14,10 @@ Pictures that show what to expect are committed in [docs/screenshots](screenshot
    python -I tools/toolchains.py list
    ```
    You should see `engine`, `sdl`, `imgui`, `tools` all `ok`, and every preset (`window msvc clang-cl clang zig android-arm64 android-x86_64 linux-gcc linux-clang`) `found`.
+3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each repo (`engine`, `tools/metagen`, `tools/codeformat`, `prismlab`).
+   Run the `window: configure` task (prismlab) and `cmake --preset window` in `engine`, `tools/metagen` and `tools/codeformat` once, then run the command **clangd: Restart language server** (Ctrl+Shift+P).
+   Why the restart: a clangd that started before the compile database existed keeps the flags it guessed (every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'"); I reproduced this with a language-server test client, and neither closing and reopening the file nor touching `.clangd` repaired it, only a new clangd process does.
+   Switch Source/Header (Alt+O) works from headers after clangd's background index has finished the first time.
 
 ## 2. VS Code tasks (Terminal > Run Task)
 
@@ -125,8 +129,8 @@ python -I tools/android.py run --abi x86_64 --args "--scene showcase" --touch
 ```
 
 It builds the APK, starts the headless emulator `PrismLab_API_36_ATD_x86_64`, installs and launches the editor, takes a screenshot, injects a two-finger pinch and drag, reads the log and stops the emulator.
-Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `pinch out: zoom 0.620 -> 2.325 (OK)`, `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer opengles2`, `emulator stopped`, exit code 0.
-Pictures: [android_showcase.png](screenshots/android_showcase.png) (before) and [android_showcase_touch.png](screenshots/android_showcase_touch.png) (after the pinch: one node at 248 percent); the log is `build/android-logs/logcat-x86_64.txt`.
+Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom 0.620 -> 1.550 (OK)`, `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer opengles2`, `emulator stopped`, exit code 0.
+Pictures: [android_showcase.png](screenshots/android_showcase.png) (before) and [android_showcase_touch.png](screenshots/android_showcase_touch.png) (after the pinch and drag: 165 percent, zoom comes from SDL's own pinch event); the log is `build/android-logs/logcat-x86_64.txt`.
 arm64: `python -I tools/android.py build --abi arm64-v8a` builds the APK (not run, no arm64 emulator image).
 Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
 
@@ -137,7 +141,7 @@ python -I tools/check.py --compilers linux-gcc,linux-clang
 wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build/linux-gcc/bin/Debug/prismlab_editor --scene showcase --screenshot build/screenshots/m_wsl.png --after 5"
 ```
 
-Expect two PASS rows (tests and smoke run in Linux), then `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`; the picture matches [linux_showcase.png](screenshots/linux_showcase.png) (same as the Windows one, rendered by the Linux build).
+Expect two PASS rows (tests and smoke run in Linux), then `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`; the picture matches [linux_showcase.png](screenshots/linux_showcase.png) (same as the Windows one, rendered by the Linux build); the `pbr` scene rendered in WSL is [linux_pbr.png](screenshots/linux_pbr.png). `python -I tools/scenes.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 A first build in WSL takes about 2 to 3 minutes.
 
 ## 10. Other compilers

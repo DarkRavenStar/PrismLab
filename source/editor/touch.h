@@ -1,5 +1,6 @@
 // source/editor/touch.h
-// Two-finger touch gestures for the canvas: pinch becomes wheel notches, the finger centre becomes a middle-button pan.
+// Two-finger touch gestures for the canvas: the finger centre becomes a middle-button pan; pinch is SDL's own
+// SDL_EVENT_PINCH_UPDATE, turned into wheel notches by PinchNotches.
 #pragma once
 
 #include <core/types.h>
@@ -30,7 +31,6 @@ struct TouchState
 {
     TouchFinger m_Fingers[TOUCH_MAX_FINGERS];
     bool m_Gesture = false;  // two fingers are down
-    f32 m_LastDistance = 0.0f;
 };
 
 struct TouchResult
@@ -40,10 +40,13 @@ struct TouchResult
     bool m_GestureEnded = false;
     f32 m_CenterX = 0.0f;  // centre of the two fingers (valid while active, and on the frame it ends)
     f32 m_CenterY = 0.0f;
-    f32 m_Wheel = 0.0f;  // notches to send this event (positive = zoom in)
 };
 
 // Feeds one finger event (position in pixels) and returns what the canvas should do. One finger alone returns an
 // all-false result: the host lets SDL's touch-to-mouse mapping drive it.
 TouchResult TouchUpdate(TouchState& state, u64 fingerId, TouchPhase phase, f32 x, f32 y);
+
+// Wheel notches for one SDL pinch update (scale = size change since the last update, above 1 zooms in); 0 for a
+// non-positive scale.
+f32 PinchNotches(f32 scale);
 }  // namespace editor

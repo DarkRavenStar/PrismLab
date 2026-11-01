@@ -8,7 +8,7 @@ A row states only what was run; "not run" is written where it applies.
 |---|---|---|---|---|
 | Windows, MinGW GCC (`window`, default tree) | level 2 | 2026-11-01 | `python -I tools/check.py` and `python -I tools/scenes.py --compilers window` | unit tests and `--smoke` PASS; all 4 scenes rendered headless: `build/screenshots/window-<scene>.png`; level 3 (GPU golden) belongs to the renderer rows in `source/render` |
 | Windows, MSVC | level 2 | 2026-11-01 | `python -I tools/check.py --compilers msvc` and `python -I tools/scenes.py --compilers msvc` | tests, smoke, `asInvoker` manifest check PASS; `build/screenshots/msvc-<scene>.png` |
-| Windows, clang-cl, clang++ | level 2 | 2026-11-01 | `python -I tools/check.py --compilers clang-cl,clang` | tests, smoke, manifest PASS (last full matrix run); scenes not run |
+| Windows, clang-cl, clang++ | level 2 | 2026-11-01 | `python -I tools/check.py --compilers clang-cl,clang` | tests, smoke, manifest PASS (last full matrix run, 2026-11-02, `check.py --compilers all`); scenes not run |
 | Windows, zig c++ | level 1 | 2026-11-01 | `python -I tools/check.py --compilers zig` | libraries, tests and the SDL/ImGui editor build; `--smoke` and a showcase screenshot ran (2026-11-01, `build/zig-app`); `python -I tools/check.py --compilers zig` PASS (configure, build, test, smoke) |
 | Linux (WSL Ubuntu), GCC 13 | level 2 | 2026-11-01 | `python -I tools/check.py --compilers linux-gcc` and `python -I tools/scenes.py --compilers linux-gcc` | tests and `--smoke` PASS; `--scene material|stress|showcase|empty --screenshot` all PASS (1920x1080 PNGs): `build/screenshots/linux-gcc-<scene>.png` |
 | Linux (WSL Ubuntu), clang | level 2 | 2026-11-01 | `python -I tools/check.py --compilers linux-clang` and `python -I tools/scenes.py --compilers linux-clang` | same as GCC: `build/screenshots/linux-clang-<scene>.png` |
@@ -20,7 +20,7 @@ A row states only what was run; "not run" is written where it applies.
 
 Source: `source/editor/touch.cpp` (pure maths, tests in `tests/touch_tests.cpp`) and the glue in `source/editor/main.cpp`.
 One finger keeps SDL's touch-to-mouse mapping (left button: select, move nodes, box select).
-Two fingers: the distance change becomes mouse-wheel notches at the finger centre (pinch zoom, 10 percent per notch like the wheel), the finger centre drives a held middle button (canvas pan).
+Two fingers: SDL's own `SDL_EVENT_PINCH_UPDATE` (Android's scale gesture detector) becomes mouse-wheel notches at the finger centre (pinch zoom, 10 percent per notch like the wheel), the finger centre drives a held middle button (canvas pan; SDL has no two-finger pan event).
 SDL's synthesized mouse events are dropped while a two-finger gesture runs.
 
 Proof on the emulator: `platform/android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`), so the events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas. The app logs each canvas view change; the run showed zoom 0.620 -> 2.325 (clamped at 2.5; screenshot shows 248%) and then pan 627.6,411.2 -> 564.0,418.3.

@@ -178,9 +178,14 @@ using ParentQuery = entities::Query<entities::Def<entities::Read<WorldTransform>
 void ComposeRootSystem(
     entities::Entity<
         entities::Def<entities::Read<Transform>, entities::Write<TransformState>, entities::Write<WorldTransform>, entities::Has<DepthLevel<0>>>>
-        entity
+        entity,
+    const PropagationLevels& levels
 )
 {
+    if (!levels.LevelHasWork(0))
+    {
+        return;
+    }
     TransformState& state = entity.Get<TransformState>();
     if (state.m_LocalDirty == 0)
     {
@@ -190,6 +195,70 @@ void ComposeRootSystem(
     entity.Get<WorldTransform>().m_Matrix = LocalMatrix(entity.Get<Transform>());
     state.m_LocalDirty = 0;
     state.m_WorldChanged = 1;
+    levels.MarkChanged(0);
+}
+
+// Rolls the per-level bookkeeping once per frame, before the first compose (see PropagationLevels).
+void BeginPropagationSystem(PropagationLevels& levels)
+{
+    for (u32 level = 0; level < MAX_HIERARCHY_DEPTH; ++level)
+    {
+        levels.m_Stale[level] = levels.m_Changed[level].load(std::memory_order_relaxed);
+        levels.m_Changed[level].store(0, std::memory_order_relaxed);
+        levels.m_LocalDirty[level] = levels.m_PendingDirty[level];
+        levels.m_PendingDirty[level] = 0;
+    }
+}
+
+// The parent's two columns, resolved once per archetype and thread (not per object). The cache key (archetype, block
+// address, capacity) fixes the column offsets, so a flush that reallocates a block invalidates it by itself.
+struct ParentColumns
+{
+    const entities::Archetype* m_Archetype = nullptr;
+    const u8* m_Block = nullptr;
+    u32 m_Capacity = 0;
+    const WorldTransform* m_World = nullptr;
+    const TransformState* m_State = nullptr;
+};
+
+// Parent's (world, state) pointers for a handle; false when dead or not a scene object. Same checks as Query::Get
+// (liveness, both columns present), different cost: no per-object column search.
+bool FindParentCached(
+    const entities::ArchetypeCore& core,
+    entities::EntityHandle handle,
+    const WorldTransform*& world,
+    const TransformState*& state
+)
+{
+    thread_local ParentColumns cache;
+    if (!core.m_Entities.IsAlive(handle))
+    {
+        return false;
+    }
+    const entities::EntityRecord& record = core.m_Entities[handle.m_Index];
+    const entities::Archetype* archetype = core.m_Archetypes.Get(record.m_Archetype);
+    if (archetype == nullptr)
+    {
+        return false;
+    }
+    if (cache.m_Archetype != archetype || cache.m_Block != archetype->m_Block ||
+        cache.m_Capacity != archetype->m_Capacity)
+    {
+        cache.m_Archetype = archetype;
+        cache.m_Block = archetype->m_Block;
+        cache.m_Capacity = archetype->m_Capacity;
+        cache.m_World =
+            static_cast<const WorldTransform*>(entities::ArchetypeColumnFor(*archetype, entities::ComponentId<WorldTransform>()));
+        cache.m_State =
+            static_cast<const TransformState*>(entities::ArchetypeColumnFor(*archetype, entities::ComponentId<TransformState>()));
+    }
+    if (cache.m_World == nullptr || cache.m_State == nullptr)
+    {
+        return false;
+    }
+    world = cache.m_World + record.m_Row;
+    state = cache.m_State + record.m_Row;
+    return true;
 }
 
 template <u32 L>
@@ -197,31 +266,59 @@ void GatherParentSystem(
     entities::Entity<
         entities::Def<entities::Read<Parent>, entities::Read<TransformState>, entities::Write<ParentWorld>, entities::Has<DepthLevel<L>>>>
         entity,
-    ParentQuery parents
+    ParentQuery parents,
+    const PropagationLevels& levels
 )
 {
-    ParentWorld& out = entity.template Get<ParentWorld>();
-    const auto parent = parents.Get(entity.template Get<Parent>().m_Entity);
-    if (!parent)
+    if (!levels.LevelHasWork(L))
     {
-        out.m_Changed = 0;  // unreachable while the cascade holds (a parent outlives its children); keep the old copy
         return;
     }
-    out.m_Changed = parent->template Get<TransformState>().m_WorldChanged;
+    ParentWorld& out = entity.template Get<ParentWorld>();
+    const WorldTransform* parentWorld = nullptr;
+    const TransformState* parentState = nullptr;
+    if (levels.m_LookupMode == ParentLookupMode::CACHED_COLUMNS)
+    {
+        if (!FindParentCached(*levels.m_Core, entity.template Get<Parent>().m_Entity, parentWorld, parentState))
+        {
+            out.m_Changed =
+                0;  // unreachable while the cascade holds (a parent outlives its children); keep the old copy
+            return;
+        }
+    }
+    else
+    {
+        const auto parent = parents.Get(entity.template Get<Parent>().m_Entity);
+        if (!parent)
+        {
+            out.m_Changed = 0;
+            return;
+        }
+        parentWorld = &parent->template Get<WorldTransform>();
+        parentState = &parent->template Get<TransformState>();
+    }
+    out.m_Changed = parentState->m_WorldChanged;
     if (out.m_Changed != 0 || entity.template Get<TransformState>().m_LocalDirty != 0)
     {
-        out.m_Matrix = parent->template Get<WorldTransform>().m_Matrix;
+        out.m_Matrix = parentWorld->m_Matrix;
     }
 }
 
 template <u32 L>
-void ComposeChildSystem(entities::Entity<entities::Def<
-                            entities::Read<Transform>,
-                            entities::Read<ParentWorld>,
-                            entities::Write<TransformState>,
-                            entities::Write<WorldTransform>,
-                            entities::Has<DepthLevel<L>>>> entity)
+void ComposeChildSystem(
+    entities::Entity<entities::Def<
+        entities::Read<Transform>,
+        entities::Read<ParentWorld>,
+        entities::Write<TransformState>,
+        entities::Write<WorldTransform>,
+        entities::Has<DepthLevel<L>>>> entity,
+    const PropagationLevels& levels
+)
 {
+    if (!levels.LevelHasWork(L))
+    {
+        return;
+    }
     TransformState& state = entity.template Get<TransformState>();
     const ParentWorld& parent = entity.template Get<ParentWorld>();
     if (state.m_LocalDirty == 0 && parent.m_Changed == 0)
@@ -233,6 +330,7 @@ void ComposeChildSystem(entities::Entity<entities::Def<
         MultiplyAffine(parent.m_Matrix, LocalMatrix(entity.template Get<Transform>()));
     state.m_LocalDirty = 0;
     state.m_WorldChanged = 1;
+    levels.MarkChanged(L);
 }
 
 template <u32 L>
@@ -240,6 +338,11 @@ void RegisterLevel(entities::Schedule& schedule)
 {
     if constexpr (L == 0)
     {
+        entities::AddSystem<&BeginPropagationSystem>
+        (
+            schedule,
+            { .m_Name = SYSTEM_BEGIN_PROPAGATION, .m_Stage = STAGE_PROPAGATE }
+        );
         entities::AddSystem<&ComposeRootSystem>
         (
             schedule,
@@ -373,6 +476,7 @@ void RegisterSceneSystems(entities::World& world)
     entities::AddResource<DestroyQueue>(world);
     entities::AddResource<RenderExtract>(world);
     entities::AddResource<SceneTime>(world);
+    entities::AddResource<PropagationLevels>(world).m_Core = &world.m_Core;
     entities::Schedule& schedule = entities::GetSchedule(world);
     schedule.SetStages({ { STAGE_STRUCTURE, true }, { STAGE_PROPAGATE, false }, { STAGE_EXTRACT, false } });
     entities::AddSystem<&DestroyCascadeSystem>(schedule, { .m_Name = SYSTEM_DESTROY_CASCADE, .m_Stage = STAGE_STRUCTURE });

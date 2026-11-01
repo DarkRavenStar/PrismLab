@@ -3,3 +3,4 @@ engine	engine	../engine	232209f57c4dbaa4ae561c462af5a23a157bbede	own
 sdl	thirdparty/sdl	https://github.com/libsdl-org/SDL.git	8e37db5e797b6167f3a00d697d816a684bd259c7	zlib
 imgui	thirdparty/imgui	https://github.com/ocornut/imgui.git	b916186e66aa3c02b72c6ca17455516512ed8049	MIT
 tools	programs	../tools	fc23280ef10901bf0fe8d4eaf5b237dacd2a8b3d	MIT
+doctest	thirdparty/doctest	https://github.com/doctest/doctest.git	2d0a9359a60c51affe2a9bebb1be1dca47868151	MIT

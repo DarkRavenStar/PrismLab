@@ -68,6 +68,12 @@ entities::Query<entities::Def<entities::Read<Parent>>> ObjectQuery(Scene& scene)
     return entities::Query<entities::Def<entities::Read<Parent>>>(&scene.m_World.m_Core, scene.m_ObjectQuery);
 }
 
+// Tells the propagation systems that level `depth` has an object with a dirty local transform (see PropagationLevels).
+void MarkLevelDirty(Scene& scene, u32 depth)
+{
+    entities::GetResource<PropagationLevels>(scene.m_World).m_PendingDirty[depth] = 1;
+}
+
 // ------------------------------------------------------------------------------------------------ creation
 // Reserves the entity id now (EntityTable::Create, the same pattern engine/graph's entity store variant uses) and records the
 // components into the setup buffer; the setup flush moves the entity into its archetype. Depth comes from the parent,
@@ -100,6 +106,7 @@ entities::EntityHandle CreateBase(Scene& scene, const ObjectDesc& desc, entities
     commands.Add(entity, Depth{ depth });
     commands.Add(entity, ParentWorld{});
     commands.Add(entity, TransformState{});
+    MarkLevelDirty(scene, depth);
     commands.Add(entity, NameHash{ desc.m_NameHash });
     AddLevelTag(commands, entity, depth);
     if (!core::HandleIsNull(desc.m_Mesh))
@@ -285,6 +292,7 @@ SceneResult SetParent(Scene& scene, entities::EntityHandle child, entities::Enti
     }
     Find<TransformState>(scene, child)->m_LocalDirty =
         1;  // new parent matrix: recompose; children follow via m_Changed
+    MarkLevelDirty(scene, newDepth);
     return SceneResult::OK;
 }
 
@@ -322,6 +330,7 @@ SceneResult SetLocalTransform(Scene& scene, entities::EntityHandle entity, const
     }
     *transform = local;
     Find<TransformState>(scene, entity)->m_LocalDirty = 1;
+    MarkLevelDirty(scene, Find<Depth>(scene, entity)->m_Value);
     return SceneResult::OK;
 }
 

@@ -65,7 +65,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 
 - `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers (DXIL space3; DXC maps it to SPIR-V set 3, binding 0). **Unverified at run time**: the renderer session confirms it against SDL 3.4.10 (`SDL_PushGPUFragmentUniformData(cmd, 0, params, size)` is the expected call).
 - The renderer can include the text without the swatch entry (`EmitHlsl(ir, { .m_SwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
-- Textures (the renderer's layout in [../render/material_pass.h](../render/material_pass.h)): `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE` (`m_Imm` = slot, one f2 argument), emitted as `prism_texture(slot, uv).xyz`.
+- Textures (four Texture2D + sampler pairs per material in fragment set 2, the renderer's layout in [../render/material_pass.h](../render/material_pass.h)): `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE` (`m_Imm` = slot, one f2 argument), emitted as `prism_texture(slot, uv).xyz`.
   Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, changing it changes the text and recompiles.
   The slots are `Texture2D g_Texture0..3 : register(t0..t3, space2)` with `SamplerState g_Sampler0..3 : register(s0..s3, space2)` (combined image samplers in SPIR-V).
   `EmitHlsl` leaves them out by default because the renderer puts its own declarations ahead of the text; `HlslOptions::m_DeclareTextures = true` adds the same block, guarded by `PRISM_TEXTURE_SLOTS_DECLARED`, for a self-contained text (tests, tools).
@@ -86,7 +86,7 @@ material::ShaderServiceDestroy(service);
 
 - A new `Submit` for the same key and target supersedes the older one: queued requests are dropped, a running DXC process is terminated (polled every 2 ms).
 - Cache key: DXC binary (size and time), target, profile, entry, HLSL text. Memory cache plus `<m_CacheDir>/<hash>.dxil|.spv`; a hit completes inside `Submit`.
-- DXC runs as a child process (no compiler library in the editor). `material::FindDxc()`: `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`, then the newest `C:/VulkanSDK/*/Bin/dxc.exe`. SPIR-V targets Vulkan 1.1 (Android baseline); DXIL is unsigned (the Vulkan SDK's DXC has no `dxil.dll`; D3D12 accepts unsigned DXIL only in developer mode).
+- DXC runs as a child process (no compiler library in the editor). `material::FindDxc()`: `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`, then the newest `C:/VulkanSDK/*/Bin/dxc.exe`. SPIR-V targets Vulkan 1.1 (the Android baseline); DXIL is unsigned (the Vulkan SDK's DXC has no `dxil.dll`; D3D12 accepts unsigned DXIL only in developer mode; signing needs Microsoft's `dxil.dll`, a separate download).
 - `material::WaitIdle(*service)` blocks until nothing is queued or running (tests, tools); `material::Stats` counts compiles, cache hits, cancellations, failures.
 
 ## Tests and benchmark

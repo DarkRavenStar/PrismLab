@@ -106,7 +106,10 @@ def check_compiler(preset, config, skip, verbose):
                 continue
             exe = exe_dir(preset, config) / exe_name(preset, "prismlab_editor")
             target = "./" + exe.relative_to(ROOT).as_posix() if wsl or os.name != "nt" else str(exe)
-            code, out = TC.invoke(preset, [target, "--smoke"], ROOT, info)
+            if not exe.exists():
+                code, out = 1, f"{exe} was not built (stale build folder with the apps off? delete it and run again)"
+            else:
+                code, out = TC.invoke(preset, [target, "--smoke"], ROOT, info)
             if code == 0 and "smoke ok: 3 frames" not in out:
                 code = 1
         elif step == "manifest":

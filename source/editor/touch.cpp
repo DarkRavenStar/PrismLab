@@ -1,5 +1,5 @@
 // source/editor/touch.cpp
-// Finger bookkeeping and pinch maths.
+// Finger bookkeeping (pan centre) and pinch maths.
 #include <cmath>
 
 #include <editor/touch.h>
@@ -18,13 +18,6 @@ TouchFinger* FindFinger(TouchState& state, u64 id)
         }
     }
     return nullptr;
-}
-
-f32 Distance(const TouchState& state)
-{
-    const f32 dx = state.m_Fingers[0].m_X - state.m_Fingers[1].m_X;
-    const f32 dy = state.m_Fingers[0].m_Y - state.m_Fingers[1].m_Y;
-    return std::sqrt(dx * dx + dy * dy);
 }
 
 void SetCenter(const TouchState& state, TouchResult& result)
@@ -54,7 +47,6 @@ TouchResult TouchUpdate(TouchState& state, u64 fingerId, TouchPhase phase, f32 x
         if (state.m_Fingers[0].m_Active && state.m_Fingers[1].m_Active && !state.m_Gesture)
         {
             state.m_Gesture = true;
-            state.m_LastDistance = Distance(state);
             result.m_GestureStarted = true;
             result.m_GestureActive = true;
             SetCenter(state, result);
@@ -72,12 +64,6 @@ TouchResult TouchUpdate(TouchState& state, u64 fingerId, TouchPhase phase, f32 x
     {
         if (state.m_Gesture)
         {
-            const f32 distance = Distance(state);
-            if (state.m_LastDistance > 1.0f && distance > 1.0f)
-            {
-                result.m_Wheel = std::log(distance / state.m_LastDistance) / std::log(PINCH_NOTCH_RATIO);
-            }
-            state.m_LastDistance = distance;
             result.m_GestureActive = true;
             SetCenter(state, result);
         }
@@ -92,5 +78,10 @@ TouchResult TouchUpdate(TouchState& state, u64 fingerId, TouchPhase phase, f32 x
     }
     finger->m_Active = false;
     return result;
+}
+
+f32 PinchNotches(f32 scale)
+{
+    return scale > 0.0f ? std::log(scale) / std::log(PINCH_NOTCH_RATIO) : 0.0f;
 }
 }  // namespace editor

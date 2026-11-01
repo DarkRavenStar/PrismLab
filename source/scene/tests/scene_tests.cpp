@@ -512,6 +512,88 @@ TEST_CASE(SceneExtractionMatchesTheDodTable)
 }
 
 // ------------------------------------------------------------------------------------------------ schedule
+// Changed-only propagation: after the scene settles an idle frame re-extracts nothing, moving one root recomposes
+// exactly its chain, and the result equals the same edits with every level running every frame.
+TEST_CASE(SceneChangedOnlyPropagationTouchesOnlyTheMovedSubtree)
+{
+    constexpr u32 CHAINS = 40;
+    constexpr u32 CHAIN_LENGTH = 5;
+    constexpr u32 FRAMES = 6;
+    jobs::JobSystem jobs(8);
+    render::MeshTable meshes = render::CreateMeshTable();
+    render::MaterialTable materials = render::CreateMaterialTable();
+    const render::MeshHandle cube = render::AddMesh(meshes, render::MakeMesh(render::MeshShape::CUBE));
+    const render::MaterialHandle red = render::AddMaterial(materials, {});
+
+    Scene changedOnly(jobs);
+    Scene everyLevel(jobs);
+    entities::GetResource<PropagationLevels>(everyLevel.m_World).m_ChangedOnly = false;
+    render::InstanceTable tableA;
+    render::InstanceTable tableB;
+    AttachRenderTables(changedOnly, &tableA, &meshes);
+    AttachRenderTables(everyLevel, &tableB, &meshes);
+    std::vector<entities::EntityHandle> rootsA;
+    std::vector<entities::EntityHandle> rootsB;
+    for (Scene* scene : { &changedOnly, &everyLevel })
+    {
+        std::vector<entities::EntityHandle>& roots = scene == &changedOnly ? rootsA : rootsB;
+        std::vector<entities::EntityHandle> previous(CHAINS, entities::INVALID_ENTITY);
+        for (u32 level = 0; level < CHAIN_LENGTH; ++level)
+        {
+            for (u32 chain = 0; chain < CHAINS; ++chain)
+            {
+                ObjectDesc desc;
+                desc.m_Parent = previous[chain];
+                desc.m_Local.m_Position = { static_cast<f32>(chain), 1.0f, 0.0f };
+                desc.m_Mesh = cube;
+                desc.m_Material = red;
+                previous[chain] = CreateObject(*scene, desc);
+                if (level == 0)
+                {
+                    roots.push_back(previous[chain]);
+                }
+            }
+        }
+    }
+    Update(changedOnly, FRAME_SECONDS);
+    Update(everyLevel, FRAME_SECONDS);
+    Update(changedOnly, FRAME_SECONDS);  // flags of the first frame are cleared by this one
+    Update(everyLevel, FRAME_SECONDS);
+    Update(changedOnly, FRAME_SECONDS);
+    TEST_CHECK(GetExtractStats(changedOnly).m_Updated == 0);
+    TEST_CHECK(WorldChecksum(changedOnly) == WorldChecksum(everyLevel));
+
+    for (u32 frame = 0; frame < FRAMES; ++frame)
+    {
+        const u32 moved = (frame * 7) % CHAINS;
+        Transform local;
+        local.m_Position = { static_cast<f32>(moved), 2.0f + static_cast<f32>(frame), 0.5f };
+        SetLocalTransform(changedOnly, rootsA[moved], local);
+        SetLocalTransform(everyLevel, rootsB[moved], local);
+        Update(changedOnly, FRAME_SECONDS);
+        Update(everyLevel, FRAME_SECONDS);
+        TEST_CHECK(GetExtractStats(changedOnly).m_Updated == CHAIN_LENGTH);  // exactly the moved root's chain
+        TEST_CHECK(WorldChecksum(changedOnly) == WorldChecksum(everyLevel));
+        Update(changedOnly, FRAME_SECONDS);
+        Update(everyLevel, FRAME_SECONDS);
+        TEST_CHECK(GetExtractStats(changedOnly).m_Updated == 0);  // the next frame is idle again
+    }
+
+    // A new object reparented to another chain is picked up by the skipped levels too.
+    const entities::EntityHandle child =
+        CreateObject(changedOnly, { .m_Parent = rootsA[3], .m_Mesh = cube, .m_Material = red });
+    const entities::EntityHandle child2 =
+        CreateObject(everyLevel, { .m_Parent = rootsB[3], .m_Mesh = cube, .m_Material = red });
+    TEST_CHECK(SetParent(changedOnly, child, rootsA[9]) == SceneResult::OK);
+    TEST_CHECK(SetParent(everyLevel, child2, rootsB[9]) == SceneResult::OK);
+    Update(changedOnly, FRAME_SECONDS);
+    Update(everyLevel, FRAME_SECONDS);
+    TEST_CHECK(WorldChecksum(changedOnly) == WorldChecksum(everyLevel));
+
+    render::DestroyMaterialTable(materials);
+    render::DestroyMeshTable(meshes);
+}
+
 TEST_CASE(SceneScheduleAccessIsValidated)
 {
     jobs::JobSystem jobs(8);

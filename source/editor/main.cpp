@@ -148,7 +148,7 @@ void* LoadFontFile(const char* name, size_t& size)
     return data;
 }
 
-// Two-finger gestures: pinch zooms (wheel notches) and the finger centre pans (middle button held), see editor/touch.h.
+// Two-finger gestures: SDL's pinch event zooms (wheel notches) and the finger centre pans (middle button held), see editor/touch.h.
 // One finger stays with SDL's touch-to-mouse mapping (left button). While a gesture runs, SDL's synthesized mouse
 // events are dropped so they do not fight the gesture. Returns true when the event was consumed.
 bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io)
@@ -166,6 +166,12 @@ bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io)
         case SDL_EVENT_FINGER_CANCELED:
             phase = editor::TouchPhase::UP;
             break;
+        case SDL_EVENT_PINCH_UPDATE:
+            if (touch.m_Gesture)
+            {
+                io.AddMouseWheelEvent(0.0f, editor::PinchNotches(event.pinch.scale));
+            }
+            return false;
         case SDL_EVENT_MOUSE_MOTION:
             return touch.m_Gesture && event.motion.which == SDL_TOUCH_MOUSEID;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -191,10 +197,6 @@ bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io)
     else if (result.m_GestureActive)
     {
         io.AddMousePosEvent(result.m_CenterX, result.m_CenterY);
-        if (result.m_Wheel != 0.0f)
-        {
-            io.AddMouseWheelEvent(0.0f, result.m_Wheel);
-        }
     }
     else if (result.m_GestureEnded)
     {

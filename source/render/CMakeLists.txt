@@ -15,11 +15,17 @@ engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_render_tests SOURCES tests/render_tests.cpp tests/framegraph_tests.cpp tests/gltf_tests.cpp tests/ibl_tests.cpp LIBS prismlab::render_core)
+
+    # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
+    add_executable(render_dod_parallel_bench bench/render_dod_parallel_bench.cpp)
+    target_link_libraries(render_dod_parallel_bench PRIVATE prismlab::render_core)
+    engine_target_warnings(render_dod_parallel_bench)
+    engine_embed_manifest(render_dod_parallel_bench)
 endif()
 
 if(PRISMLAB_BUILD_APPS)
     # GPU side: SDL GPU device wrapper, the forward renderer, the material preview.
-    add_library(prismlab_render_gpu STATIC device.cpp renderer.cpp preview.cpp material_pass.cpp editor_preview.cpp ui/sdl_texture.cpp framegraph/framegraph_gpu.cpp gpu_cull.cpp)
+    add_library(prismlab_render_gpu STATIC device.cpp renderer.cpp preview.cpp material_pass.cpp editor_preview.cpp ui/sdl_texture.cpp framegraph/framegraph_gpu.cpp gpu_cull.cpp model_viewer.cpp)
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_render_gpu)

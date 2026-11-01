@@ -85,7 +85,7 @@ Schedule (`DescribeSchedule()` prints it with the edge reasons):
 
 ```
 Structure (sync point)   DestroyCascadeSystem
-Propagate (barrier)      Compose L0 -> Gather L1 -> Compose L1 -> Gather L2 -> ... -> Compose L31
+Propagate (barrier)      BeginPropagationSystem -> Compose L0 -> Gather L1 -> Compose L1 -> Gather L2 -> ... -> Compose L31
 Extract   (barrier)      ExtractRenderInstancesSystem
 ```
 
@@ -155,10 +155,56 @@ moved = every root moved, so every object recomposes and every row is re-extract
 | 100k | 12 | 1 | 6.18 | 5.11 | 0.96 | 4.15 | 89.0 |
 | 100k | 12 | 8 | 2.74 | 1.74 | 0.94 | 1.41 | 77.5 |
 
-Reading the numbers:
-- The cost is the parent lookup in `Gather L` (`Query::Get`: liveness, archetype bit, two column lookups per object), not the matrix math: flat scenes (no Gather) propagate 100k objects in 0.13 to 0.66 ms, five levels need 8.7 ms on one thread, and the idle frame (copy skipped, lookup kept) is almost as expensive as the moved one.
+Reading the numbers (the table above was measured before the two fixes below; its propagate and idle columns drop as shown in the next table):
+- The cost was the parent lookup in `Gather L` (`Query::Get`: liveness, archetype bit, one column search per declared component, per object), not the matrix math: flat scenes (no Gather) propagate 100k objects in 0.13 to 0.66 ms, five levels needed 8.7 ms on one thread, and the idle frame (copy skipped, lookup kept) was almost as expensive as the moved one.
 - Parallelism helps where levels are wide (100k, 5 levels: 8.7 -> 1.3 ms at 8 workers) and not where they are narrow: 10k objects in 12 levels has 64 schedule nodes of about 800 objects each, and 8 workers are no faster than 1.
 - Extraction is serial and costs about 10 ns per changed row (it is `render::SetTransform`), independent of the worker count.
 - Build is dominated by the flushes (about 1 us per object).
 
-Possible next steps (not done): an `engine/entities` `Query::Get` variant that caches the last archetype's columns (most parents of one chunk share an archetype), or a per-level "anything changed" count that lets an idle level skip its Gather entirely; both are listed in the status notes, not measured.
+### DOD vs entity store per phase, 100k objects, 5 levels
+
+`scene_bench --phases [--lookup query|cached] [--changed-only 0|1] [--shuffle]`, same machine and settings, median of 30 frames, ms.
+D = the plain-array reference in the bench (same three passes: gather copies the parent matrix, compose multiplies, extraction calls `render::SetTransform`; objects stored level by level), E = the scene systems.
+idle = nothing moved (measured after an idle frame, so flags are settled); one root = one root moved, its chain of 5 recomposes; moved = every root moved.
+
+BEFORE (`--lookup query --changed-only 0`, the original systems):
+
+| workers | scenario | gather D | gather E | compose D | compose E | extract D | extract E | total D | total E |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | idle | 0.058 | 7.164 | 0.067 | 0.598 | 0.055 | 0.095 | 0.180 | 7.881 |
+| 0 | one root | 0.058 | 7.154 | 0.068 | 0.604 | 0.056 | 0.095 | 0.183 | 7.891 |
+| 0 | moved | 0.235 | 7.207 | 0.833 | 2.431 | 0.919 | 0.990 | 1.984 | 10.687 |
+| 8 | idle | 0.075 | 0.973 | 0.095 | 0.144 | 0.056 | 0.091 | 0.224 | 1.280 |
+| 8 | one root | 0.073 | 0.971 | 0.091 | 0.145 | 0.057 | 0.087 | 0.221 | 1.265 |
+| 8 | moved | 0.085 | 0.972 | 0.182 | 0.391 | 0.908 | 0.947 | 1.184 | 2.372 |
+
+AFTER (`--lookup cached --changed-only 1`, defaults now):
+
+| workers | scenario | gather D | gather E | compose D | compose E | extract D | extract E | total D | total E |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | idle | 0.057 | 0.557 | 0.067 | 0.430 | 0.055 | 0.088 | 0.179 | 1.094 |
+| 0 | one root | 0.058 | 1.083 | 0.068 | 0.593 | 0.056 | 0.088 | 0.182 | 1.777 |
+| 0 | moved | 0.243 | 1.102 | 0.832 | 2.430 | 0.893 | 0.969 | 1.978 | 4.529 |
+| 8 | idle | 0.072 | 0.094 | 0.088 | 0.083 | 0.056 | 0.088 | 0.219 | 0.325 |
+| 8 | one root | 0.073 | 0.167 | 0.091 | 0.119 | 0.056 | 0.085 | 0.224 | 0.430 |
+| 8 | moved | 0.085 | 0.175 | 0.183 | 0.378 | 0.912 | 0.949 | 1.181 | 1.562 |
+
+What each fix contributed (E total, ms; 0 workers / 8 workers):
+
+| fix | idle | one root | moved |
+|---|---:|---:|---:|
+| none (original) | 7.88 / 1.28 | 7.89 / 1.27 | 10.69 / 2.37 |
+| a) cached column lookup only | 1.78 / 0.42 | 1.76 / 0.42 | 4.54 / 1.58 |
+| c) changed-only levels only | 1.10 / 0.32 | 7.85 / 1.26 | 10.60 / 2.40 |
+| a + c | 1.09 / 0.33 | 1.78 / 0.43 | 4.53 / 1.56 |
+
+- (a) `FindParentCached` in [systems.cpp](systems.cpp): the parent's `WorldTransform` / `TransformState` columns are resolved once per archetype and thread (cache key: archetype, block address, capacity), so a lookup is the liveness test, the entity record and three compares. Gather drops 7.2 -> 1.1 ms (0 workers) and 0.97 -> 0.17 ms (8 workers). This is the same idea as a column-caching `Query::Get`, kept inside the scene so `engine/entities` is untouched (`--lookup query` still runs the original `Query::Get` for comparison).
+- (c) `PropagationLevels` in [systems.h](systems.h): a level runs only when it has a locally dirty object, a changed level below it, or changed last frame (its flags must be cleared once). An idle frame costs one flag test per row. Idle gather 1.08 -> 0.56 ms, idle compose 0.60 -> 0.43 ms (0 workers). Test: `SceneChangedOnlyPropagationTouchesOnlyTheMovedSubtree` (moving one root re-extracts exactly its chain, the frame after is idle, world checksum equals the every-level run).
+- (b) hierarchy-ordered gather was measured, not built: `--shuffle` creates each level in scrambled order so parent rows are scattered; gather goes from 1.10 to 2.09 ms (0 workers) and 0.17 to 0.42 ms (8 workers) with the cached lookup, from 7.2 to 8.5 ms with `Query::Get`. So ordering children by parent row is worth at most about 1 ms here, and only for scenes whose rows were scrambled by reparenting; the entity store offers no way to choose row order within an archetype, so building it needs an engine feature (ordered insert or an explicit sort of an archetype's rows).
+
+Remaining gap to the DOD version (moved, 0 workers: 4.5 vs 2.0 ms; idle: 1.1 vs 0.18 ms):
+- compose is 2.9x the reference (2.43 vs 0.83 ms): per-row call overhead of an `Entity<>` system (resource reference, level flag test, view construction) on top of 40 B of `LocalMatrix` math that the reference also pays.
+- gather is 4.5x (1.10 vs 0.24 ms): the record read and liveness test per object, versus an index and a pointer add.
+- the gather and compose copy of `ParentWorld` is two passes in both versions; a fused pass would remove both gather columns.
+- idle and one-root frames still visit every row of an active level: the flag test is per row, because a system cannot be skipped for a frame (no run condition in the scheduler). A per-chunk or per-subtree dirty summary, or a run condition on a system, would make idle frames cost nothing.
+- extraction is the same `render::SetTransform` loop in both (0.97 vs 0.89 ms for 100k rows).

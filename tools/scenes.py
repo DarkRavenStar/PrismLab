@@ -18,7 +18,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCENES = ("material", "stress", "showcase", "empty")  # editor/scenes.cpp
+SCENES = ("pbr", "pbr_error", "material", "stress", "showcase", "empty")  # editor/scenes.cpp
 SHOTS = ROOT / "build" / "screenshots"
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
 
