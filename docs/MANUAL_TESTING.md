@@ -27,7 +27,7 @@ The tasks only call the commands below, so the commands are the test. **Clicking
 | `window: run editor` | starts `build\window\bin\Debug\prismlab_editor.exe` |
 | `prismlab: check (window)` / `(all compilers)` | `python -I tools/check.py` / `python -I tools/check.py --compilers all` |
 
-Debugging: Run and Debug > `window: editor (gdb)` (needs `gdb` on PATH, it is in `C:\mingw64\bin`) or `msvc: editor (cppvsdbg)`. **Not run** (`gdb --batch -ex run` on the smoke run exited normally).
+Debugging: Run and Debug > `window: editor (gdb)` (needs `gdb` on PATH, it comes with MinGW-w64) or `msvc: editor (cppvsdbg)`. **Not run** (`gdb --batch -ex run` on the smoke run exited normally).
 
 ## 3. One command for everything
 
@@ -134,7 +134,7 @@ Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
 
 ```
 python -I tools/check.py --compilers linux-gcc,linux-clang
-wsl -d Ubuntu-22.04 -- bash -c "cd <repo folder> && ./build/linux-gcc/bin/Debug/prismlab_editor --scene showcase --screenshot build/screenshots/m_wsl.png --after 5"
+wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build/linux-gcc/bin/Debug/prismlab_editor --scene showcase --screenshot build/screenshots/m_wsl.png --after 5"
 ```
 
 Expect two PASS rows (tests and smoke run in Linux), then `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`; the picture matches [linux_showcase.png](screenshots/linux_showcase.png) (same as the Windows one, rendered by the Linux build).
@@ -142,7 +142,7 @@ A first build in WSL takes about 2 to 3 minutes.
 
 ## 10. Other compilers
 
-`python -I tools/check.py --compilers clang-cl,clang,zig` (zig builds the libraries and tests only, so smoke is `n/a`), and `python -I tools/check.py --compilers android-arm64,android-x86_64` (native library only).
+`python -I tools/check.py --compilers clang-cl,clang,zig` (zig builds the editor too; it has no resource compiler, so no manifest), and `python -I tools/check.py --compilers android-arm64,android-x86_64` (native library only).
 
 ## What is not testable yet
 

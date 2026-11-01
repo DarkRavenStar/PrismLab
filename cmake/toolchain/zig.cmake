@@ -15,3 +15,10 @@ set(CMAKE_C_COMPILER "${PRISMLAB_ZIG}")
 set(CMAKE_C_COMPILER_ARG1 "cc")
 set(CMAKE_CXX_COMPILER "${PRISMLAB_ZIG}")
 set(CMAKE_CXX_COMPILER_ARG1 "c++")
+
+# zig cc switches on trapping UBSan in Debug builds; SDL3 trips it (float conversion in SDL_CreateTextureFromSurface) and
+# the editor dies with an illegal instruction. Off by default for every target; set PRISMLAB_ZIG_UBSAN=1 to keep it.
+if(NOT "$ENV{PRISMLAB_ZIG_UBSAN}" STREQUAL "1")
+    string(APPEND CMAKE_C_FLAGS_INIT " -fno-sanitize=undefined")
+    string(APPEND CMAKE_CXX_FLAGS_INIT " -fno-sanitize=undefined")
+endif()

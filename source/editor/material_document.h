@@ -49,7 +49,7 @@ public:
     u32 Put(const char* kindName, ui::Vec2 pos);
     bool Link(u32 fromNode, const char* output, u32 toNode, const char* input);
     void SetInput(u32 node, const char* input, f32 value);
-    void SetInputColor(u32 node, const char* input, u32 rgb);
+    void SetInputColor(u32 node, const char* input, const ui::ColorRgba& color);
     void ResetHistory();
 
     // Number of thumbnails evaluated by the last Update (tests: unchanged nodes are not evaluated again).

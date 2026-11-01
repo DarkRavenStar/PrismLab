@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <random>
 #include <string>
 
 #include <material/catalogue.h>
@@ -541,7 +542,9 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     TEST_REQUIRE(Lower(f.m_Graph, Cat(), f.m_Defaults, {}, ir, diags));
     Optimize(ir);
     const std::string hlsl = EmitHlsl(ir);
-    const fs::path cache = fs::temp_directory_path() / "prismlab_material_tests_cache";
+    // A folder per run: a fixed name made parallel runs (CTest jobs, several check.py trees) delete each other's cache.
+    std::random_device entropy;
+    const fs::path cache = fs::temp_directory_path() / ("prismlab_material_tests_cache_" + std::to_string(entropy()));
     std::error_code ec;
     fs::remove_all(cache, ec);
     ShaderService* service = ShaderServiceCreate({ .m_CacheDir = cache.string() });

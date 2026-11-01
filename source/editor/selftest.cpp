@@ -9,10 +9,10 @@
 
 #include "imgui.h"
 
-namespace editor
-{
 namespace
 {
+using namespace editor;
+
 constexpr i32 WARMUP_FRAMES = 6;  // the dock layout settles and the canvas fits during the first frames
 constexpr i32 DRAG_STEPS = 6;
 constexpr i32 DRAG_FRAMES = DRAG_STEPS + 4;
@@ -476,11 +476,13 @@ const Case CASES[] = {
 constexpr u32 CASE_COUNT = static_cast<u32>(sizeof(CASES) / sizeof(CASES[0]));
 }  // namespace
 
-void DemoBeforeFrame(const char* demo, i32 frame, Workspace& ws)
+namespace editor
+{
+void DemoBeforeFrame(const char* demo, i32 frame, Workspace& workspace)
 {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigInputTrickleEventQueue = false;
-    Env env{ ws, io };
+    Env env{ workspace, io };
     constexpr i32 START = 6;
     if (frame < START)
     {
@@ -491,7 +493,7 @@ void DemoBeforeFrame(const char* demo, i32 frame, Workspace& ws)
     {
         ZoomedFirst(env, 0);
     }
-    const ui::GraphView view = ws.m_Doc->View();
+    const ui::GraphView view = workspace.m_Doc->View();
     if (std::string(demo) == "link")  // drag a float link from Value toward Metallic, stopped half way
     {
         const ui::NodeRow& p = view.m_Nodes[SCENE_PRINCIPLED_NODE];
@@ -549,7 +551,7 @@ void DemoBeforeFrame(const char* demo, i32 frame, Workspace& ws)
     }
 }
 
-void SelfTestBeforeFrame(SelfTest& test, Workspace& ws)
+void SelfTestBeforeFrame(SelfTest& test, Workspace& workspace)
 {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigInputTrickleEventQueue = false;  // apply a frame's events together, not one per frame
@@ -561,11 +563,11 @@ void SelfTestBeforeFrame(SelfTest& test, Workspace& ws)
     {
         return;
     }
-    Env env{ ws, io };
+    Env env{ workspace, io };
     CASES[test.m_TestIndex].m_Pre(env, test.m_Frame);
 }
 
-void SelfTestAfterFrame(SelfTest& test, Workspace& ws)
+void SelfTestAfterFrame(SelfTest& test, Workspace& workspace)
 {
     if (test.m_Done)
     {
@@ -582,7 +584,7 @@ void SelfTestAfterFrame(SelfTest& test, Workspace& ws)
     {
         return;
     }
-    Env env{ ws, ImGui::GetIO() };
+    Env env{ workspace, ImGui::GetIO() };
     const bool ok = current.m_Post(env);
     std::printf("  [%s] %s\n", ok ? "PASS" : "FAIL", current.m_Name);
     (ok ? test.m_Passed : test.m_Failed) += 1;

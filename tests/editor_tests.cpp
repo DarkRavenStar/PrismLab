@@ -363,7 +363,7 @@ TEST_CASE(EditorMaterialEditsRecompileAndOnlyDirtyThumbnailsAreEvaluated)
     // Edit the tint colour input of the Rgb node (view index 2): the value edit goes through the document.
     const ui::GraphView view = doc->View();
     const u32 tintColorSocket = view.m_Nodes[2].m_FirstSocket + view.m_Nodes[2].m_OutputCount;
-    doc->SetSocketColor(tintColorSocket, 0x204060);
+    doc->SetSocketColor(tintColorSocket, { 0.125f, 0.251f, 0.376f, 1.0f });
     doc->Update();
     // A value edit changes the parameter block, not the shader text: the version stays (the renderer keeps its pipeline).
     TEST_CHECK(doc->Material()->m_Version == version);

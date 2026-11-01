@@ -5,14 +5,16 @@
 #include <editor/document_mock.h>
 #include <ui/canvas.h>
 
-namespace editor
-{
 namespace
 {
+using namespace editor;
+
 constexpr std::size_t UNDO_LIMIT = 64;
 constexpr f32 FRAME_PADDING = 28.0f;
 }  // namespace
 
+namespace editor
+{
 ui::GraphView MockDocument::View() const
 {
     return { std::span<const ui::NodeRow>(m_Data.m_Nodes),
@@ -91,13 +93,13 @@ u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
     node.m_FirstSocket = static_cast<u32>(m_Data.m_Sockets.size());
     node.m_OutputCount = static_cast<u16>(kind.m_Outputs.size());
     node.m_InputCount = static_cast<u16>(kind.m_Inputs.size());
-    node.m_PreviewRgb = kind.m_PreviewRgb;
+    node.m_PreviewColor = kind.m_PreviewColor;
     node.m_Badge = kind.m_Badge;
     for (const std::vector<SocketDecl>* side : { &kind.m_Outputs, &kind.m_Inputs })
     {
         for (const SocketDecl& d : *side)
         {
-            m_Data.m_Sockets.push_back({ d.m_Name, d.m_Type, d.m_Shape, d.m_HasValue, d.m_Value, d.m_Rgb });
+            m_Data.m_Sockets.push_back({ d.m_Name, d.m_Type, d.m_Shape, d.m_HasValue, d.m_Value, d.m_Color });
         }
     }
     m_Data.m_Nodes.push_back(node);
@@ -116,8 +118,8 @@ u32 MockDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
     node.m_FirstSocket = static_cast<u32>(m_Data.m_Sockets.size());
     node.m_OutputCount = 1;
     node.m_InputCount = 1;
-    m_Data.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, 0 });
-    m_Data.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, 0 });
+    m_Data.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} });
+    m_Data.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} });
     m_Data.m_Nodes.push_back(node);
     m_Data.m_Kinds.push_back(ui::NONE);
     return static_cast<u32>(m_Data.m_Nodes.size() - 1);
@@ -305,12 +307,12 @@ void MockDocument::SetSocketValue(u32 socket, f32 value)
     }
 }
 
-void MockDocument::SetSocketColor(u32 socket, u32 rgb)
+void MockDocument::SetSocketColor(u32 socket, const ui::ColorRgba& color)
 {
-    if (socket < m_Data.m_Sockets.size() && m_Data.m_Sockets[socket].m_Rgb != rgb)
+    if (socket < m_Data.m_Sockets.size() && m_Data.m_Sockets[socket].m_Color != color)
     {
         PushUndo("Edit colour");
-        m_Data.m_Sockets[socket].m_Rgb = rgb;
+        m_Data.m_Sockets[socket].m_Color = color;
     }
 }
 

@@ -52,7 +52,7 @@ public:
     void SetActive(u32 node) override;
     void SetNodeWidth(u32 node, f32 width) override;
     void SetSocketValue(u32 socket, f32 value) override;
-    void SetSocketColor(u32 socket, u32 rgb) override;
+    void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
     void WrapInFrame(std::span<const u8> nodes, const char* title) override;
 
     bool CanUndo() const override

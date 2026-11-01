@@ -1,5 +1,5 @@
 # Sidecar notes for source/app/version.cpp. Lines starting with # are not copied.
-# Regenerate the commented copy: codeformat annotate --root prismlab
+# Regenerate the commented copy: codeformat annotate --root <prismlab checkout>
 @file
   What this file is for
   ---------------------

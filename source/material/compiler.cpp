@@ -134,7 +134,6 @@ bool Lower(
     std::vector<u32> valueOfOutput; // by output socket slot
     std::vector<SocketType> typeOfOutput;
     u32 outputs = 0;
-    graph::NodeHandle firstOutput{};
 
     for (graph::NodeHandle node : order)
     {
@@ -301,7 +300,6 @@ bool Lower(
         {
             if (outputs++ == 0)
             {
-                firstOutput = node;
                 Emit(ir, Op::OUTPUT, ValueType::NONE, { args[0] }, 0, { node, 0, 0 });
             }
             else
@@ -349,7 +347,6 @@ bool Lower(
     {
         Report(diags, DiagCode::NO_OUTPUT, {}, 0, "the material has no MaterialOutput node");
     }
-    (void)firstOutput;
     if (diags.size() == errorsBefore)
     {
         std::string error;
@@ -588,9 +585,8 @@ OptimizeStats Optimize(Ir& ir)
     return stats;
 }
 
-Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 argCount)
+Vec4 EvaluateOp(Op op, ValueType type, u32 imm, const Vec4* a, u32 /*argCount: each op knows its arity*/)
 {
-    (void)argCount;
     Vec4 r;
     switch (op)
     {

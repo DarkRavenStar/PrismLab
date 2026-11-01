@@ -65,7 +65,7 @@ public:
     virtual void SetActive(u32 node) = 0;
     virtual void SetNodeWidth(u32 node, f32 width) = 0;  // one undo step per drag
     virtual void SetSocketValue(u32 socket, f32 value) = 0;
-    virtual void SetSocketColor(u32 socket, u32 rgb) = 0;
+    virtual void SetSocketColor(u32 socket, const ui::ColorRgba& color) = 0;
     virtual void WrapInFrame(std::span<const u8> nodes, const char* title) = 0;
 
     virtual bool CanUndo() const = 0;

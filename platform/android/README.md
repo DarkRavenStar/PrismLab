@@ -17,7 +17,7 @@ python -I tools/android.py build --abi x86_64     # generate the host and build 
 python -I tools/android.py run                    # build, start the AVD headless, install, launch, read logcat, stop the emulator
 ```
 
-Wrap emulator runs in the machine lock: `python -I tools/android.py run`.
+Emulator runs are timing-sensitive: run them alone on the machine (the author wraps them in a private machine-lock tool).
 Native only, without Gradle: `cmake --preset android-arm64` (or `android-x86_64`) with `ANDROID_NDK_HOME` set (`python -I tools/toolchains.py run android-arm64 -- cmake --build --preset android-arm64`).
 
 ## What `host` does

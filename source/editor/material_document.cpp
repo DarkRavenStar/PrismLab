@@ -11,10 +11,10 @@
 #include <ui/canvas.h>
 #include <ui/theme.h>
 
-namespace editor
-{
 namespace
 {
+using namespace editor;
+
 struct Kit
 {
     material::Catalogue m_Catalogue;
@@ -71,16 +71,6 @@ ui::Category UiCategory(const std::string& name)
     return ui::Category::UTILITY;  // Math
 }
 
-u32 ByteOf(f32 v)
-{
-    return static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
-}
-
-u32 PackRgb(f32 r, f32 g, f32 b)
-{
-    return (ByteOf(r) << 16) | (ByteOf(g) << 8) | ByteOf(b);
-}
-
 SocketDecl MakeDecl(const material::Catalogue& cat, u32 socket, bool input)
 {
     const material::SocketTable& t = cat.m_Sockets;
@@ -92,7 +82,7 @@ SocketDecl MakeDecl(const material::Catalogue& cat, u32 socket, bool input)
     d.m_HasValue = input && t.m_DefaultKind[socket] == material::DefaultKind::VALUE &&
                    t.m_Type[socket] != material::SocketType::SURFACE;
     d.m_Value = t.m_Default[socket].m_X;
-    d.m_Rgb = PackRgb(t.m_Default[socket].m_X, t.m_Default[socket].m_Y, t.m_Default[socket].m_Z);
+    d.m_Color = { t.m_Default[socket].m_X, t.m_Default[socket].m_Y, t.m_Default[socket].m_Z, 1.0f };
     return d;
 }
 
@@ -132,7 +122,7 @@ Kit BuildKit()
         const bool surface = !kind.m_Outputs.empty() && kind.m_Outputs[0].m_Type == ui::SocketType::SHADER;
         kind.m_Flags = surface ? (ui::NODE_PREVIEW | ui::NODE_SPHERE)
                                : (kind.m_Category == ui::Category::OUTPUT ? 0u : ui::NODE_PREVIEW);
-        kind.m_PreviewRgb = 0x707078;
+        kind.m_PreviewColor = { 0.439f, 0.439f, 0.471f, 1.0f };
         kit.m_Kinds.push_back(std::move(kind));
     }
     kit.m_Rules = material::MakeTypeRules();
@@ -162,17 +152,19 @@ u64 BitsOf(const material::Vec4& v)
     return (static_cast<u64>(a[0]) << 32 | a[1]) ^ (static_cast<u64>(a[2]) << 17 | a[3]);
 }
 
-// Encodes linear 0..1 to a display byte triple (gamma 2.2), packed in ImGui's colour layout.
+// Encodes linear 0..1 to display values (gamma 2.2), packed in ImGui's colour layout.
 u32 Display(f32 r, f32 g, f32 b)
 {
-    auto enc = [](f32 c)
+    auto encode = [](f32 c)
     {
-        return ByteOf(std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / 2.2f));
+        return std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / ui::DISPLAY_GAMMA);
     };
-    return ui::Rgba((enc(r) << 16) | (enc(g) << 8) | enc(b));
+    return ui::PackColor({ encode(r), encode(g), encode(b), 1.0f });
 }
 }  // namespace
 
+namespace editor
+{
 bool MaterialSceneAvailable()
 {
     return GetKit().m_Ok;
@@ -228,12 +220,12 @@ void MaterialDocument::SetInput(u32 node, const char* input, f32 value)
     }
 }
 
-void MaterialDocument::SetInputColor(u32 node, const char* input, u32 rgb)
+void MaterialDocument::SetInputColor(u32 node, const char* input, const ui::ColorRgba& color)
 {
     const u32 socket = FindInput(node, input);
     if (socket != ui::NONE)
     {
-        SetSocketColor(socket, rgb);
+        SetSocketColor(socket, color);
     }
 }
 
@@ -264,9 +256,7 @@ void MaterialDocument::DecorateViewNode(u32, graph::NodeHandle node, ui::NodeRow
     if (node.index < m_NodeSphere.size() && m_NodeSphere[node.index] != 0)
     {
         row.m_Flags |= ui::NODE_SPHERE;
-        const u32 abgr = m_NodeSphere[node.index];
-        row.m_PreviewRgb =
-            ((abgr & 0xffu) << 16) | (abgr & 0xff00u) | ((abgr >> 16) & 0xffu);  // ImGui layout back to 0xRRGGBB
+        row.m_PreviewColor = ui::UnpackColor(m_NodeSphere[node.index]);
     }
     else if (node.index < m_NodeThumb.size() && m_NodeThumb[node.index])
     {
@@ -434,10 +424,7 @@ void MaterialDocument::Update()
             material::Vec4 v{ row.m_Value, row.m_Value, row.m_Value, row.m_Value };
             if (cat.m_Sockets.m_Type[catSocket] == material::SocketType::COLOR)
             {
-                v = { static_cast<f32>((row.m_Rgb >> 16) & 0xffu) / 255.0f,
-                      static_cast<f32>((row.m_Rgb >> 8) & 0xffu) / 255.0f,
-                      static_cast<f32>(row.m_Rgb & 0xffu) / 255.0f,
-                      1.0f };
+                v = { row.m_Color.m_Red, row.m_Color.m_Green, row.m_Color.m_Blue, 1.0f };
             }
             material::SetDefault(defaults, socket, v);
         }
@@ -518,7 +505,7 @@ std::unique_ptr<IDocument> MakeMaterialScene(const char* name)
     const u32 rough = doc->Put("Value", { 620.0f, 330.0f });
     const u32 surface = doc->Put("OpenPbrSurface", { 940.0f, -30.0f });
     const u32 output = doc->Put("MaterialOutput", { 1260.0f, 120.0f });
-    doc->SetInputColor(tint, "color", 0xd9733a);
+    doc->SetInputColor(tint, "color", { 0.851f, 0.451f, 0.227f, 1.0f });
     doc->SetInput(checker, "scale", 6.0f);
     doc->SetInput(rough, "value", 0.35f);
     doc->SetInput(mix, "factor", 0.35f);

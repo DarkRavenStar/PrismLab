@@ -9,10 +9,10 @@
 
 #include "imgui.h"
 
-namespace editor
-{
 namespace
 {
+using namespace editor;
+
 constexpr f32 PASS_COLUMN = 270.0f;
 constexpr f32 PASS_Y = 40.0f;
 constexpr f32 PASS_ROW = 215.0f;
@@ -57,6 +57,8 @@ const char* Stable(FrameGraphPanel& panel, const std::string& text)
 }
 }  // namespace
 
+namespace editor
+{
 render::FgDebugView MakeDemoFrameGraph()
 {
     using namespace render;
@@ -77,11 +79,14 @@ render::FgDebugView MakeDemoFrameGraph()
     (
         graph,
         "ShadowMap",
-        [&](FgPassBuilder& b)
+        [&](FgPassBuilder& builder)
         {
-            shadow =
-                FgCreate(b, { .m_Name = "ShadowMap", .m_Width = 1024, .m_Height = 1024, .m_Format = FgFormat::D32F });
-            FgWriteDepth(b, shadow, { .m_HasClear = true, .m_Clear = { 1.0f } });
+            shadow = FgCreate
+            (
+                builder,
+                { .m_Name = "ShadowMap", .m_Width = 1024, .m_Height = 1024, .m_Format = FgFormat::D32F }
+            );
+            FgWriteDepth(builder, shadow, { .m_HasClear = true, .m_Clear = { 1.0f } });
         },
         none
     );
@@ -89,17 +94,18 @@ render::FgDebugView MakeDemoFrameGraph()
     (
         graph,
         "Forward",
-        [&](FgPassBuilder& b)
+        [&](FgPassBuilder& builder)
         {
-            FgSample(b, shadow);
+            FgSample(builder, shadow);
             scene = FgCreate
             (
-                b,
+                builder,
                 { .m_Name = "SceneColor", .m_Width = 1280, .m_Height = 720, .m_Format = FgFormat::RGBA16F }
             );
-            depth = FgCreate(b, { .m_Name = "Depth", .m_Width = 1280, .m_Height = 720, .m_Format = FgFormat::D32F });
-            FgWriteColor(b, scene, { .m_HasClear = true });
-            FgWriteDepth(b, depth, { .m_HasClear = true, .m_Clear = { 1.0f } });
+            depth =
+                FgCreate(builder, { .m_Name = "Depth", .m_Width = 1280, .m_Height = 720, .m_Format = FgFormat::D32F });
+            FgWriteColor(builder, scene, { .m_HasClear = true });
+            FgWriteDepth(builder, depth, { .m_HasClear = true, .m_Clear = { 1.0f } });
         },
         none
     );
@@ -107,10 +113,10 @@ render::FgDebugView MakeDemoFrameGraph()
     (
         graph,
         "Particles",
-        [&](FgPassBuilder& b)
+        [&](FgPassBuilder& builder)
         {
-            FgWriteColor(b, scene, { .m_LoadPrevious = true });
-            FgWriteDepth(b, depth, { .m_LoadPrevious = true });
+            FgWriteColor(builder, scene, { .m_LoadPrevious = true });
+            FgWriteDepth(builder, depth, { .m_LoadPrevious = true });
         },
         none
     );
@@ -118,12 +124,15 @@ render::FgDebugView MakeDemoFrameGraph()
     (
         graph,
         "Bloom",
-        [&](FgPassBuilder& b)
+        [&](FgPassBuilder& builder)
         {
-            FgSample(b, scene);
-            bloom =
-                FgCreate(b, { .m_Name = "BloomHalf", .m_Width = 640, .m_Height = 360, .m_Format = FgFormat::RGBA16F });
-            FgWriteColor(b, bloom, { .m_HasClear = true });
+            FgSample(builder, scene);
+            bloom = FgCreate
+            (
+                builder,
+                { .m_Name = "BloomHalf", .m_Width = 640, .m_Height = 360, .m_Format = FgFormat::RGBA16F }
+            );
+            FgWriteColor(builder, bloom, { .m_HasClear = true });
         },
         none
     );
@@ -131,11 +140,11 @@ render::FgDebugView MakeDemoFrameGraph()
     (
         graph,
         "Tonemap",
-        [&](FgPassBuilder& b)
+        [&](FgPassBuilder& builder)
         {
-            FgSample(b, scene);
-            FgSample(b, bloom);
-            FgWriteColor(b, backbuffer, { .m_HasClear = true });
+            FgSample(builder, scene);
+            FgSample(builder, bloom);
+            FgWriteColor(builder, backbuffer, { .m_HasClear = true });
         },
         none
     );
@@ -143,10 +152,10 @@ render::FgDebugView MakeDemoFrameGraph()
     (
         graph,
         "DebugOverlay",  // nobody reads its result: culled
-        [&](FgPassBuilder& b)
+        [&](FgPassBuilder& builder)
         {
-            const FgTexture debug = FgCreate(b, { .m_Name = "DebugTex", .m_Width = 1280, .m_Height = 720 });
-            FgWriteColor(b, debug, { .m_HasClear = true });
+            const FgTexture debug = FgCreate(builder, { .m_Name = "DebugTex", .m_Width = 1280, .m_Height = 720 });
+            FgWriteColor(builder, debug, { .m_HasClear = true });
         },
         none
     );
@@ -154,10 +163,10 @@ render::FgDebugView MakeDemoFrameGraph()
     (
         graph,
         "Screenshot",
-        [&](FgPassBuilder& b)
+        [&](FgPassBuilder& builder)
         {
-            FgReadback(b, backbuffer);
-            FgSideEffect(b);
+            FgReadback(builder, backbuffer);
+            FgSideEffect(builder);
         },
         none
     );
@@ -357,16 +366,17 @@ void DrawFrameGraphPanel(FrameGraphPanel& panel)
             ImGui::TableSetColumnIndex(4);
             const ImVec2 p = ImGui::GetCursorScreenPos();
             const f32 h = ImGui::GetTextLineHeight();
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(p, ImVec2(p.x + LIFETIME_BAR_WIDTH, p.y + h), ui::Color(ui::Role::FRAME_BG), 3.0f);
+            ImDrawList* drawList = ImGui::GetWindowDrawList();
+            drawList
+                ->AddRectFilled(p, ImVec2(p.x + LIFETIME_BAR_WIDTH, p.y + h), ui::Color(ui::UiColor::FRAME_BG), 3.0f);
             if (r.m_FirstGroup >= 0)
             {
                 const f32 w = LIFETIME_BAR_WIDTH / static_cast<f32>(groups);
-                dl->AddRectFilled
+                drawList->AddRectFilled
                 (
                     ImVec2(p.x + w * static_cast<f32>(r.m_FirstGroup), p.y),
                     ImVec2(p.x + w * static_cast<f32>(r.m_LastGroup + 1), p.y + h),
-                    r.m_Imported ? ui::Color(ui::Role::ACCENT) : ui::Color(ui::Role::STATUS_OK),
+                    r.m_Imported ? ui::Color(ui::UiColor::ACCENT) : ui::Color(ui::UiColor::STATUS_OK),
                     3.0f
                 );
             }

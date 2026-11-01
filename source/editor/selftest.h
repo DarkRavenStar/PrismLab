@@ -19,11 +19,11 @@ struct SelfTest
 };
 
 // Queues this frame's input; call before ImGui::NewFrame.
-void SelfTestBeforeFrame(SelfTest& test, Workspace& ws);
+void SelfTestBeforeFrame(SelfTest& test, Workspace& workspace);
 // Checks the state after DrawWorkspace; advances to the next test when the current one is finished.
-void SelfTestAfterFrame(SelfTest& test, Workspace& ws);
+void SelfTestAfterFrame(SelfTest& test, Workspace& workspace);
 
 // Holds one interaction for a screenshot (`--demo link|box|hover|menu`): input for frame `frame`, called before ImGui::NewFrame.
 // The mouse button stays down, so the picture shows the interaction in progress.
-void DemoBeforeFrame(const char* demo, i32 frame, Workspace& ws);
+void DemoBeforeFrame(const char* demo, i32 frame, Workspace& workspace);
 }  // namespace editor

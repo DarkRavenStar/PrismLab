@@ -27,9 +27,9 @@ FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE
 FORMAT_DIRS = ("source", "tests")
 STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
-NO_APPS = ("zig",)  # presets that build the core libraries and tests only (no SDL/ImGui editor)
-NO_MANIFEST = ("zig",)
-ANDROID_PRESETS = ("android-arm64", "android-x86_64")  # cross builds: nothing to run on this PC (see tools/android.py run)  # zig has no resource compiler, so its exes carry no manifest
+NO_APPS = ()  # presets that build the core libraries and tests only (none now: zig builds the editor too)
+NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
+ANDROID_PRESETS = ("android-arm64", "android-x86_64")  # cross builds: nothing to run on this PC (see tools/android.py run)
 
 
 def load_toolchains():

@@ -328,16 +328,18 @@ bool AddKind(Catalogue& c, const reflect::Record& r, std::string* errors)
 }
 } // namespace
 
+#ifdef PRISMLAB_MATERIAL_NO_CATALOGUE
+bool RegisterNodeRecords(reflect::Registry& /*registry: this build has no generated records*/)
+{
+    return false;
+}
+#else
 bool RegisterNodeRecords(reflect::Registry& registry)
 {
-#ifdef PRISMLAB_MATERIAL_NO_CATALOGUE
-    (void)registry;
-    return false;
-#else
     MetaRegister_prismlab_material(registry);
     return true;
-#endif
 }
+#endif
 
 bool BuildCatalogue(const reflect::Registry& registry, Catalogue& out, std::string* errors)
 {

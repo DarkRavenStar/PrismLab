@@ -17,6 +17,7 @@
 #include <core/log.h>
 #include <editor/capture.h>
 #include <editor/selftest.h>
+#include <editor/stress_gpu.h>
 #include <editor/theme.h>
 #include <editor/touch.h>
 #include <editor/workspace.h>
@@ -287,6 +288,7 @@ int main(int argc, char** argv)
     f32 smoothedFps = 60.0f;
     editor::TouchState touch;
     static render::EditorPreview editorPreview;  // creates its GPU device on first use
+    static editor::StressGpu stressGpu;  // the stress scene's 3D picture, same idea
     f32 previewYaw = 0.0f;
     std::string lastFrameGraphText;
     ui::View loggedView = workspace.m_Canvas.m_View;
@@ -330,8 +332,26 @@ int main(int argc, char** argv)
             // The renderer's live picture of the material (source/render/editor_preview.h): a new HLSL version recompiles in the
             // background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU placeholder in the panel.
             editor::ViewportSlot& slot = editor::GetViewport(workspace);
-            if (const editor::MaterialResult* m = workspace.m_Doc->Material(); m != nullptr && m->m_Version != 0)
+            editor::StressPanel& stress = workspace.m_Stress;
+            if (stress.m_WantPicture)
             {
+                // The renderer's 3D picture of the stress scene (stress_gpu.h), shown in the panel and/or the Viewport.
+                SDL_Texture* picture = editor::UpdateStressGpu(stressGpu, renderer, stress);
+                stress.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
+                stress.m_TextureWidth = picture ? editor::STRESS_PICTURE_WIDTH : 0;
+                stress.m_TextureHeight = picture ? editor::STRESS_PICTURE_HEIGHT : 0;
+            }
+            const bool stressInViewport = stress.m_ToViewport && stress.m_Texture != 0;
+            if (stressInViewport)
+            {
+                slot.m_Texture = stress.m_Texture;
+                slot.m_Width = stress.m_TextureWidth;
+                slot.m_Height = stress.m_TextureHeight;
+                std::memcpy(slot.m_OverlayText, stress.m_OverlayText, sizeof(slot.m_OverlayText));
+            }
+            else if (const editor::MaterialResult* m = workspace.m_Doc->Material(); m != nullptr && m->m_Version != 0)
+            {
+                slot.m_OverlayText[0] = '\0';
                 if (slot.m_Input.m_Down[0])
                 {
                     previewYaw += slot.m_Input.m_Delta.x * PREVIEW_YAW_PER_PIXEL;  // drag the preview to turn the shape
@@ -453,6 +473,7 @@ int main(int argc, char** argv)
             static_cast<double>(Percentile(frameMillis, 0.95f))
         );
     }
+    editor::DestroyStressGpu(stressGpu);
     editor::DestroyStressPanel(workspace.m_Stress);
     render::DestroyEditorPreview(editorPreview);
     ImGui_ImplSDLRenderer3_Shutdown();

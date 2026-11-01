@@ -10,10 +10,10 @@
 #include <editor/material_document.h>
 #include <ui/canvas.h>
 
-namespace editor
-{
 namespace
 {
+using namespace editor;
+
 constexpr const char* SCENE_NAMES[] = { "material", "stress", "showcase", "empty" };
 
     // Adds a node without an undo entry (scene building).
@@ -240,6 +240,8 @@ std::unique_ptr<MockDocument> BuildShowcase()
 }
 }  // namespace
 
+namespace editor
+{
 const char* const* SceneNames(u32& count)
 {
     static const char* const WITH_MATERIAL[] = { "pbr", "pbr_error", "material", "stress", "showcase", "empty" };

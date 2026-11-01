@@ -10,6 +10,7 @@
 #include <core/types.h>
 #include <editor/document.h>
 #include <editor/frame_graph_panel.h>
+#include <editor/model_viewer_panel.h>
 #include <editor/stress_panel.h>
 #include <editor/viewport.h>
 #include <ui/canvas.h>
@@ -80,6 +81,8 @@ struct Workspace
     ui::Vec2 m_GraphCentreWorld;  // world point at the middle of the canvas, where library clicks add nodes
     ViewportSlot m_Viewport;  // see viewport.h
     StressPanel m_Stress;  // the renderer stress scene culled live, DOD against entity store
+    ModelViewerPanel
+        m_ModelViewer;  // glTF + PBR + IBL viewer controls; the picture comes from the renderer when it lands
     FrameGraphPanel m_FrameGraph;  // the renderer's frame graph plan (demo until a live renderer feeds it)
     u64 m_LastCompileVersion = 0;
     u32 m_LastErrorCount = 0;
@@ -88,14 +91,14 @@ struct Workspace
     u64 m_FrameIndex = 0;
 };
 
-void InitWorkspace(Workspace& ws, const WorkspaceOptions& options);
+void InitWorkspace(Workspace& workspace, const WorkspaceOptions& options);
     // Submits every panel for one ImGui frame. `framesPerSecond` is shown in the status bar.
-void DrawWorkspace(Workspace& ws, f32 framesPerSecond);
-void LoadScene(Workspace& ws, const char* name);
+void DrawWorkspace(Workspace& workspace, f32 framesPerSecond);
+void LoadScene(Workspace& workspace, const char* name);
     // The renderer's slot in the Viewport panel (viewport.h).
-inline ViewportSlot& GetViewport(Workspace& ws)
+inline ViewportSlot& GetViewport(Workspace& workspace)
 {
-    return ws.m_Viewport;
+    return workspace.m_Viewport;
 }
-void WorkspaceLog(Workspace& ws, LogLevel level, const char* format, ...);
+void WorkspaceLog(Workspace& workspace, LogLevel level, const char* format, ...);
 }  // namespace editor

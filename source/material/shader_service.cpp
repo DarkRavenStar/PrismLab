@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <random>
 #include <thread>
 #include <unordered_map>
 
@@ -210,6 +211,8 @@ struct ShaderService
     std::vector<std::thread> m_Threads;
     ShaderServiceStats m_Stats;
     u64 m_NextTicket = 1;
+    u64 m_InstanceId =
+        0; // random per service: temporary file names must differ between processes sharing the work folder
     u32 m_Running = 0;
     bool m_Stop = false;
 };
@@ -219,7 +222,9 @@ namespace
 void CompileJob(ShaderService& s, Job& job)
 {
     const ShaderRequest& r = job.m_Request;
-    const std::string stem = Hex(job.m_Hash) + "_" + std::to_string(job.m_Ticket);
+    // Hash + instance + ticket: the ticket restarts at 1 in every process, so without the instance id two processes
+    // compiling the same text would write, read and delete the same files.
+    const std::string stem = Hex(job.m_Hash) + "_" + Hex(s.m_InstanceId) + "_" + std::to_string(job.m_Ticket);
     const fs::path source = s.m_WorkDir / (stem + ".hlsl");
     const fs::path output = s.m_WorkDir / (stem + Extension(r.m_Target));
     const fs::path errors = s.m_WorkDir / (stem + ".log");
@@ -278,7 +283,7 @@ void CompileJob(ShaderService& s, Job& job)
     std::lock_guard<std::mutex> lock(s.m_Mutex);
     if (ok)
     {
-        s.m_Memory[job.m_Hash] = blob; // useful even when superseded: the user may go back to this graph
+        s.m_Memory[job.m_Hash] = blob;  // useful even when superseded: the user may go back to this graph
     }
     Slot& slot = s.m_Slots[{ r.m_Key, static_cast<u8>(r.m_Target) }];
     if (cancelled || slot.m_Ticket != job.m_Ticket)
@@ -298,7 +303,7 @@ void CompileJob(ShaderService& s, Job& job)
     else
     {
         ++s.m_Stats.m_Failed;
-        slot.m_Result.m_State = ShaderState::FAILED; // the blob stays: last known good
+        slot.m_Result.m_State = ShaderState::FAILED;  // the blob stays: last known good
         slot.m_Result.m_Error = message;
     }
 }
@@ -354,7 +359,7 @@ bool IsFile(const fs::path& p)
     std::error_code ec;
     return fs::is_regular_file(p, ec);
 }
-} // namespace
+}  // namespace
 
 std::string FindDxc()
 {
@@ -436,6 +441,10 @@ std::string FindDxc()
 ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc)
 {
     ShaderService* s = new ShaderService();
+    {
+        std::random_device entropy;
+        s->m_InstanceId = (static_cast<u64>(entropy()) << 32) ^ entropy();
+    }
     s->m_Desc = desc;
     s->m_Dxc = desc.m_Dxc.empty() ? FindDxc() : desc.m_Dxc;
     std::error_code ec;
@@ -482,7 +491,7 @@ void ShaderServiceDestroy(ShaderService* service)
         {
             if (slot.m_Cancel)
             {
-                slot.m_Cancel->store(true); // running DXC processes end at the next poll
+                slot.m_Cancel->store(true);  // running DXC processes end at the next poll
             }
         }
     }
@@ -528,7 +537,7 @@ void Submit(ShaderService& s, const ShaderRequest& request)
     Slot& slot = s.m_Slots[{ request.m_Key, static_cast<u8>(request.m_Target) }];
     if (slot.m_Cancel)
     {
-        slot.m_Cancel->store(true); // supersede the previous request
+        slot.m_Cancel->store(true);  // supersede the previous request
     }
     slot.m_Ticket = s.m_NextTicket++;
     slot.m_Cancel = std::make_shared<std::atomic<bool>>(false);
@@ -584,4 +593,4 @@ ShaderServiceStats Stats(const ShaderService& s)
     std::lock_guard<std::mutex> lock(s.m_Mutex);
     return s.m_Stats;
 }
-} // namespace material
+}  // namespace material

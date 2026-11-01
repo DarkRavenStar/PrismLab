@@ -50,10 +50,9 @@
         },
         {
             "name": "zig",
-            "displayName": "zig c++ (core libraries and tests only; no SDL/ImGui editor)",
+            "displayName": "zig c++ (clang based; libraries, tests and the SDL/ImGui editor)",
             "inherits": "single-config",
-            "toolchainFile": "${sourceDir}/cmake/toolchain/zig.cmake",
-            "cacheVariables": { "PRISMLAB_BUILD_APPS": "OFF" }
+            "toolchainFile": "${sourceDir}/cmake/toolchain/zig.cmake"
         },
         {
             "name": "android-arm64",

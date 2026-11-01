@@ -15,7 +15,7 @@ struct SocketDecl
     const char* m_Name = "";
     ui::SocketType m_Type = ui::SocketType::FLOAT;
     f32 m_Value = 0.0f;
-    u32 m_Rgb = 0x808080;
+    ui::ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };
     ui::SocketShape m_Shape = ui::SocketShape::CIRCLE;
     bool m_HasValue = true;
     u8 m_TypeId = 0xff;  // document type id (graph::TypeId); 0xff = the numeric value of m_Type
@@ -29,7 +29,7 @@ struct NodeKind
     std::vector<SocketDecl> m_Outputs;
     std::vector<SocketDecl> m_Inputs;
     u32 m_Flags = 0;
-    u32 m_PreviewRgb = 0x606060;
+    ui::ColorRgba m_PreviewColor = { 0.376f, 0.376f, 0.376f, 1.0f };
     const char* m_Badge = nullptr;
 };
 

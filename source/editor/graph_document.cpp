@@ -6,10 +6,10 @@
 #include <editor/graph_document.h>
 #include <ui/canvas.h>
 
-namespace editor
-{
 namespace
 {
+using namespace editor;
+
 constexpr std::size_t UNDO_LIMIT = 128;
 constexpr f32 FRAME_PADDING = 28.0f;
 
@@ -48,6 +48,8 @@ graph::TypeId TypeOf(const ui::SocketRow& row)
 }
 }  // namespace
 
+namespace editor
+{
 GraphDocument::GraphDocument(const char* name, const std::vector<NodeKind>* kinds, const graph::TypeRules* rules)
     : m_Name(name)
     , m_Kinds(kinds ? kinds : &Catalogue())
@@ -289,14 +291,14 @@ u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
     row.m_Category = kind.m_Category;
     row.m_Flags = kind.m_Flags;
     row.m_Pos = pos;
-    row.m_PreviewRgb = kind.m_PreviewRgb;
+    row.m_PreviewColor = kind.m_PreviewColor;
     row.m_Badge = kind.m_Badge;
     auto toRows = [](const std::vector<SocketDecl>& decls)
     {
         std::vector<ui::SocketRow> rows;
         for (const SocketDecl& d : decls)
         {
-            rows.push_back({ d.m_Name, d.m_Type, d.m_Shape, d.m_HasValue, d.m_Value, d.m_Rgb });
+            rows.push_back({ d.m_Name, d.m_Type, d.m_Shape, d.m_HasValue, d.m_Value, d.m_Color });
         }
         return rows;
     };
@@ -333,7 +335,7 @@ u32 GraphDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
     row.m_Category = ui::Category::LAYOUT;
     row.m_Flags = ui::NODE_REROUTE;
     row.m_Pos = pos;
-    const ui::SocketRow socket{ "", type, ui::SocketShape::CIRCLE, false, 0.0f, 0 };
+    const ui::SocketRow socket{ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} };
     graph::BeginCommandGroup(m_Graph);
     const u32 slot = CreateNode(row, ui::NONE, { socket }, { socket });
     graph::EndCommandGroup(m_Graph);
@@ -548,15 +550,15 @@ void GraphDocument::SetSocketValue(u32 socket, f32 value)
     Touch();
 }
 
-void GraphDocument::SetSocketColor(u32 socket, u32 rgb)
+void GraphDocument::SetSocketColor(u32 socket, const ui::ColorRgba& color)
 {
     EnsureView();
-    if (socket >= m_SocketHandles.size() || m_Side.m_Sockets[m_SocketHandles[socket].index].m_Rgb == rgb)
+    if (socket >= m_SocketHandles.size() || m_Side.m_Sockets[m_SocketHandles[socket].index].m_Color == color)
     {
         return;
     }
     PushEntry("Edit colour", false, true);
-    m_Side.m_Sockets[m_SocketHandles[socket].index].m_Rgb = rgb;
+    m_Side.m_Sockets[m_SocketHandles[socket].index].m_Color = color;
     Touch();
 }
 

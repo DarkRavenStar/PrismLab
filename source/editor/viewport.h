@@ -38,6 +38,9 @@ struct ViewportSlot
     u32 m_Width = 0;  // size of the texture in pixels
     u32 m_Height = 0;
 
+    // Optional lines drawn over the picture (a renderer statistics overlay); empty = none. Written by the renderer's host.
+    char m_OverlayText[320] = {};
+
     // Written by the editor each frame.
     u32 m_PanelWidth = 0;  // size the renderer should render at, pixels
     u32 m_PanelHeight = 0;

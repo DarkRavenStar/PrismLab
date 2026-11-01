@@ -45,9 +45,9 @@ ui::Vec2 FromIm(ImVec2 v)
 }
 
     // Small dot in front of the next item, in the given colour; advances nothing.
-void DrawDot(ImDrawList* dl, ImVec2 centre, f32 radius, u32 color)
+void DrawDot(ImDrawList* drawList, ImVec2 centre, f32 radius, u32 color)
 {
-    dl->AddCircleFilled(centre, radius, color, 14);
+    drawList->AddCircleFilled(centre, radius, color, 14);
 }
 
 const char* const LEVEL_NAMES[] = { "INFO", "OK", "WARN", "ERROR" };
@@ -57,14 +57,14 @@ u32 LevelColor(LogLevel level)
     switch (level)
     {
         case LogLevel::OK:
-            return ui::Color(ui::Role::STATUS_OK);
+            return ui::Color(ui::UiColor::STATUS_OK);
         case LogLevel::WARN:
-            return ui::Color(ui::Role::STATUS_WARNING);
+            return ui::Color(ui::UiColor::STATUS_WARNING);
         case LogLevel::ERR:
-            return ui::Color(ui::Role::STATUS_ERROR);
+            return ui::Color(ui::UiColor::STATUS_ERROR);
         case LogLevel::INFO:
         default:
-            return ui::Color(ui::Role::TEXT_DIM);
+            return ui::Color(ui::UiColor::TEXT_DIM);
     }
 }
 
@@ -130,36 +130,36 @@ const CommandInfo COMMANDS[] = {
     { Cmd::SCENE_EMPTY, "Scene: Empty", "" },
 };
 
-void OpenSearch(Workspace& ws, ui::Vec2 world, u32 fromSocket)
+void OpenSearch(Workspace& workspace, ui::Vec2 world, u32 fromSocket)
 {
-    ws.m_SearchOpen = true;
-    ws.m_SearchJustOpened = true;
-    ws.m_SearchQuery[0] = '\0';
-    ws.m_SearchIndex = 0;
-    ws.m_SearchWorld = world;
-    ws.m_SearchFromSocket = fromSocket;
+    workspace.m_SearchOpen = true;
+    workspace.m_SearchJustOpened = true;
+    workspace.m_SearchQuery[0] = '\0';
+    workspace.m_SearchIndex = 0;
+    workspace.m_SearchWorld = world;
+    workspace.m_SearchFromSocket = fromSocket;
 }
 
-void SelectOnly(Workspace& ws, u32 node)
+void SelectOnly(Workspace& workspace, u32 node)
 {
-    ui::ClearSelection(ws.m_Canvas);
-    ws.m_Canvas.m_NodeSelected.resize(ws.m_Doc->View().m_Nodes.size(), 0);
-    if (node < ws.m_Canvas.m_NodeSelected.size())
+    ui::ClearSelection(workspace.m_Canvas);
+    workspace.m_Canvas.m_NodeSelected.resize(workspace.m_Doc->View().m_Nodes.size(), 0);
+    if (node < workspace.m_Canvas.m_NodeSelected.size())
     {
-        ws.m_Canvas.m_NodeSelected[node] = 1;
+        workspace.m_Canvas.m_NodeSelected[node] = 1;
     }
 }
 
-void RunCommand(Workspace& ws, Cmd cmd)
+void RunCommand(Workspace& workspace, Cmd cmd)
 {
-    IDocument& doc = *ws.m_Doc;
-    ui::CanvasState& canvas = ws.m_Canvas;
+    IDocument& doc = *workspace.m_Doc;
+    ui::CanvasState& canvas = workspace.m_Canvas;
     switch (cmd)
     {
         case Cmd::UNDO:
             if (doc.CanUndo())
             {
-                WorkspaceLog(ws, LogLevel::INFO, "Undo: %s", doc.UndoLabel());
+                WorkspaceLog(workspace, LogLevel::INFO, "Undo: %s", doc.UndoLabel());
                 doc.Undo();
                 ui::ClearSelection(canvas);
             }
@@ -167,7 +167,7 @@ void RunCommand(Workspace& ws, Cmd cmd)
         case Cmd::REDO:
             if (doc.CanRedo())
             {
-                WorkspaceLog(ws, LogLevel::INFO, "Redo: %s", doc.RedoLabel());
+                WorkspaceLog(workspace, LogLevel::INFO, "Redo: %s", doc.RedoLabel());
                 doc.Redo();
                 ui::ClearSelection(canvas);
             }
@@ -184,7 +184,7 @@ void RunCommand(Workspace& ws, Cmd cmd)
         case Cmd::DELETE_SELECTION:
             if (ui::SelectedNodeCount(canvas) > 0)
             {
-                WorkspaceLog(ws, LogLevel::INFO, "Deleted %u node(s)", ui::SelectedNodeCount(canvas));
+                WorkspaceLog(workspace, LogLevel::INFO, "Deleted %u node(s)", ui::SelectedNodeCount(canvas));
             }
             doc.DeleteSelection(canvas.m_NodeSelected, canvas.m_FrameSelected);
             ui::ClearSelection(canvas);
@@ -196,47 +196,47 @@ void RunCommand(Workspace& ws, Cmd cmd)
             doc.WrapInFrame(canvas.m_NodeSelected, "Frame");
             break;
         case Cmd::ADD_NODE:
-            OpenSearch(ws, ws.m_GraphCentreWorld, ui::NONE);
+            OpenSearch(workspace, workspace.m_GraphCentreWorld, ui::NONE);
             break;
         case Cmd::TOGGLE_MINIMAP:
-            ws.m_CanvasOptions.m_ShowMinimap = !ws.m_CanvasOptions.m_ShowMinimap;
+            workspace.m_CanvasOptions.m_ShowMinimap = !workspace.m_CanvasOptions.m_ShowMinimap;
             break;
         case Cmd::TOGGLE_GRID:
-            ws.m_CanvasOptions.m_ShowGrid = !ws.m_CanvasOptions.m_ShowGrid;
+            workspace.m_CanvasOptions.m_ShowGrid = !workspace.m_CanvasOptions.m_ShowGrid;
             break;
         case Cmd::RESET_LAYOUT:
-            ws.m_ResetLayout = true;
+            workspace.m_ResetLayout = true;
             break;
         case Cmd::SCENE_MATERIAL:
-            ws.m_PendingScene = "material";
+            workspace.m_PendingScene = "material";
             break;
         case Cmd::SCENE_STRESS:
-            ws.m_PendingScene = "stress";
+            workspace.m_PendingScene = "stress";
             break;
         case Cmd::SCENE_SHOWCASE:
-            ws.m_PendingScene = "showcase";
+            workspace.m_PendingScene = "showcase";
             break;
         case Cmd::SCENE_EMPTY:
-            ws.m_PendingScene = "empty";
+            workspace.m_PendingScene = "empty";
             break;
         case Cmd::COUNT:
             break;
     }
 }
 
-bool CommandEnabled(const Workspace& ws, Cmd cmd)
+bool CommandEnabled(const Workspace& workspace, Cmd cmd)
 {
     switch (cmd)
     {
         case Cmd::UNDO:
-            return ws.m_Doc->CanUndo();
+            return workspace.m_Doc->CanUndo();
         case Cmd::REDO:
-            return ws.m_Doc->CanRedo();
+            return workspace.m_Doc->CanRedo();
         case Cmd::DELETE_SELECTION:
         case Cmd::BYPASS:
         case Cmd::FRAME:
         case Cmd::FIT_SELECTION:
-            return ui::SelectedNodeCount(ws.m_Canvas) > 0;
+            return ui::SelectedNodeCount(workspace.m_Canvas) > 0;
         default:
             return true;
     }
@@ -268,6 +268,7 @@ void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport, f32 bo
     ImGui::DockBuilderDockWindow("Viewport", bottomLeft);
     ImGui::DockBuilderDockWindow("Log", bottom);
     ImGui::DockBuilderDockWindow("Renderer Stress", bottom);
+    ImGui::DockBuilderDockWindow("Model Viewer", bottom);
     ImGui::DockBuilderDockWindow("Frame Graph", bottom);  // a tab beside the log
     ImGui::DockBuilderDockWindow("Graph", centre);
     if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(centre))
@@ -283,7 +284,7 @@ void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport, f32 bo
 // ---------------------------------------------------------------------------------------------------------------------
 // Menu bar and status bar
 
-void DrawMenuBar(Workspace& ws)
+void DrawMenuBar(Workspace& workspace)
 {
     if (!ImGui::BeginMainMenuBar())
     {
@@ -291,14 +292,14 @@ void DrawMenuBar(Workspace& ws)
     }
     const ui::Fonts& fonts = ui::GetFonts();
     ImGui::PushFont(fonts.m_UiBold, FONT_HEADING);
-    ImGui::TextColored(Vec4(ui::Color(ui::Role::ACCENT)), "PrismLab");
+    ImGui::TextColored(Vec4(ui::Color(ui::UiColor::ACCENT)), "PrismLab");
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(6.0f, 0.0f));
     auto item = [&](const char* label, Cmd cmd, const char* shortcut)
     {
-        if (ImGui::MenuItem(label, shortcut, false, CommandEnabled(ws, cmd)))
+        if (ImGui::MenuItem(label, shortcut, false, CommandEnabled(workspace, cmd)))
         {
-            RunCommand(ws, cmd);
+            RunCommand(workspace, cmd);
         }
     };
     if (ImGui::BeginMenu("File"))
@@ -310,22 +311,34 @@ void DrawMenuBar(Workspace& ws)
         ImGui::Separator();
         if (ImGui::MenuItem("Quit", "Alt+F4"))
         {
-            ws.m_QuitRequested = true;
+            workspace.m_QuitRequested = true;
         }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Edit"))
     {
         char label[96];
-        std::snprintf(label, sizeof(label), ws.m_Doc->CanUndo() ? "Undo %s" : "Undo", ws.m_Doc->UndoLabel());
-        if (ImGui::MenuItem(label, "Ctrl+Z", false, ws.m_Doc->CanUndo()))
+        std::snprintf
+        (
+            label,
+            sizeof(label),
+            workspace.m_Doc->CanUndo() ? "Undo %s" : "Undo",
+            workspace.m_Doc->UndoLabel()
+        );
+        if (ImGui::MenuItem(label, "Ctrl+Z", false, workspace.m_Doc->CanUndo()))
         {
-            RunCommand(ws, Cmd::UNDO);
+            RunCommand(workspace, Cmd::UNDO);
         }
-        std::snprintf(label, sizeof(label), ws.m_Doc->CanRedo() ? "Redo %s" : "Redo", ws.m_Doc->RedoLabel());
-        if (ImGui::MenuItem(label, "Ctrl+Shift+Z", false, ws.m_Doc->CanRedo()))
+        std::snprintf
+        (
+            label,
+            sizeof(label),
+            workspace.m_Doc->CanRedo() ? "Redo %s" : "Redo",
+            workspace.m_Doc->RedoLabel()
+        );
+        if (ImGui::MenuItem(label, "Ctrl+Shift+Z", false, workspace.m_Doc->CanRedo()))
         {
-            RunCommand(ws, Cmd::REDO);
+            RunCommand(workspace, Cmd::REDO);
         }
         ImGui::Separator();
         item("Select all", Cmd::SELECT_ALL, "A");
@@ -337,9 +350,9 @@ void DrawMenuBar(Workspace& ws)
         item("Fit all", Cmd::FIT, "Home");
         item("Fit selection", Cmd::FIT_SELECTION, ".");
         ImGui::Separator();
-        ImGui::MenuItem("Minimap", nullptr, &ws.m_CanvasOptions.m_ShowMinimap);
-        ImGui::MenuItem("Grid", nullptr, &ws.m_CanvasOptions.m_ShowGrid);
-        ImGui::MenuItem("Zoom controls and status", nullptr, &ws.m_CanvasOptions.m_ShowOverlays);
+        ImGui::MenuItem("Minimap", nullptr, &workspace.m_CanvasOptions.m_ShowMinimap);
+        ImGui::MenuItem("Grid", nullptr, &workspace.m_CanvasOptions.m_ShowGrid);
+        ImGui::MenuItem("Zoom controls and status", nullptr, &workspace.m_CanvasOptions.m_ShowOverlays);
         ImGui::Separator();
         item("Reset panel layout", Cmd::RESET_LAYOUT, "");
         ImGui::EndMenu();
@@ -355,16 +368,16 @@ void DrawMenuBar(Workspace& ws)
     {
         if (ImGui::MenuItem("Command palette...", "Ctrl+P"))
         {
-            ws.m_PaletteOpen = true;
-            ws.m_PaletteJustOpened = true;
-            ws.m_PaletteQuery[0] = '\0';
+            workspace.m_PaletteOpen = true;
+            workspace.m_PaletteJustOpened = true;
+            workspace.m_PaletteQuery[0] = '\0';
         }
         ImGui::EndMenu();
     }
     // right side: compile status chip
     char chipText[96] = "Compile: OK 3.2 ms (mock)";
-    u32 chipColor = ui::Color(ui::Role::STATUS_OK);
-    if (const MaterialResult* m = ws.m_Doc->Material())
+    u32 chipColor = ui::Color(ui::UiColor::STATUS_OK);
+    if (const MaterialResult* m = workspace.m_Doc->Material())
     {
         if (m->m_Ok)
         {
@@ -380,54 +393,60 @@ void DrawMenuBar(Workspace& ws)
         else
         {
             std::snprintf(chipText, sizeof(chipText), "Compile: %u error(s)", m->m_ErrorCount);
-            chipColor = ui::Color(ui::Role::STATUS_ERROR);
+            chipColor = ui::Color(ui::UiColor::STATUS_ERROR);
         }
     }
     const char* chip = chipText;
     const f32 chipWidth = ImGui::CalcTextSize(chip).x + 28.0f;
     ImGui::SetCursorPosX(ImGui::GetWindowWidth() - chipWidth - 12.0f);
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    DrawDot(dl, ImVec2(p.x + 6.0f, p.y + ImGui::GetTextLineHeight() * 0.5f + 3.0f), 3.5f, chipColor);
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    DrawDot(drawList, ImVec2(p.x + 6.0f, p.y + ImGui::GetTextLineHeight() * 0.5f + 3.0f), 3.5f, chipColor);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f);
     ImGui::TextDisabled("%s", chip);
     ImGui::EndMainMenuBar();
 }
 
-void DrawStatusBar(Workspace& ws)
+void DrawStatusBar(Workspace& workspace)
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 5.0f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec4(ui::Color(ui::Role::TITLE_BG)));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec4(ui::Color(ui::UiColor::TITLE_BG)));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
     const bool open =
         ImGui::BeginViewportSideBar("##statusbar", ImGui::GetMainViewport(), ImGuiDir_Down, STATUS_BAR_HEIGHT, flags);
     if (open)
     {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        DrawDot(dl, ImVec2(p.x + 4.0f, p.y + ImGui::GetTextLineHeight() * 0.5f), 4.0f, ui::Color(ui::Role::STATUS_OK));
+        DrawDot
+        (
+            drawList,
+            ImVec2(p.x + 4.0f, p.y + ImGui::GetTextLineHeight() * 0.5f),
+            4.0f,
+            ui::Color(ui::UiColor::STATUS_OK)
+        );
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
         ImGui::TextUnformatted("Ready");
         ImGui::SameLine();
-        ImGui::TextDisabled("   %s", ws.m_Doc->Name());
-        const u32 selected = ui::SelectedNodeCount(ws.m_Canvas);
+        ImGui::TextDisabled("   %s", workspace.m_Doc->Name());
+        const u32 selected = ui::SelectedNodeCount(workspace.m_Canvas);
         if (selected > 0)
         {
             ImGui::SameLine();
             ImGui::TextDisabled("   %u selected", selected);
         }
         char right[160];
-        const ui::CanvasStats& stats = ws.m_Canvas.m_Stats;
+        const ui::CanvasStats& stats = workspace.m_Canvas.m_Stats;
         std::snprintf
         (
             right,
             sizeof(right),
             "%d%%   %u nodes   %u links   canvas %.2f ms   %.0f fps",
-            static_cast<int>(std::lround(ws.m_Canvas.m_View.m_Zoom * 100.0f)),
+            static_cast<int>(std::lround(workspace.m_Canvas.m_View.m_Zoom * 100.0f)),
             stats.m_Nodes,
             stats.m_Links,
             static_cast<double>(stats.m_CpuMillis),
-            static_cast<double>(ws.m_FramesPerSecond)
+            static_cast<double>(workspace.m_FramesPerSecond)
         );
         ImGui::SameLine();
         ImGui::SetCursorPosX(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right).x - 14.0f);
@@ -441,7 +460,7 @@ void DrawStatusBar(Workspace& ws)
 // ---------------------------------------------------------------------------------------------------------------------
 // Panels
 
-void DrawLibrary(Workspace& ws)
+void DrawLibrary(Workspace& workspace)
 {
     if (!ImGui::Begin("Library"))
     {
@@ -449,10 +468,16 @@ void DrawLibrary(Workspace& ws)
         return;
     }
     ImGui::SetNextItemWidth(-1.0f);
-    ImGui::InputTextWithHint("##library_filter", "Search nodes...", ws.m_LibraryFilter, sizeof(ws.m_LibraryFilter));
+    ImGui::InputTextWithHint
+    (
+        "##library_filter",
+        "Search nodes...",
+        workspace.m_LibraryFilter,
+        sizeof(workspace.m_LibraryFilter)
+    );
     ImGui::Spacing();
-    const std::vector<NodeKind>& kinds = ws.m_Doc->Kinds();
-    const bool filtering = ws.m_LibraryFilter[0] != '\0';
+    const std::vector<NodeKind>& kinds = workspace.m_Doc->Kinds();
+    const bool filtering = workspace.m_LibraryFilter[0] != '\0';
     static const ui::Category ORDER[] = { ui::Category::INPUT,  ui::Category::TEXTURE, ui::Category::COLOR,
                                           ui::Category::VECTOR, ui::Category::SHADER,  ui::Category::UTILITY,
                                           ui::Category::OUTPUT };
@@ -462,7 +487,8 @@ void DrawLibrary(Workspace& ws)
         u32 count = 0;
         for (const NodeKind& kind : kinds)
         {
-            count += (kind.m_Category == category && (!filtering || KindMatches(kind, ws.m_LibraryFilter))) ? 1u : 0u;
+            count +=
+                (kind.m_Category == category && (!filtering || KindMatches(kind, workspace.m_LibraryFilter))) ? 1u : 0u;
         }
         if (count == 0)
         {
@@ -489,8 +515,8 @@ void DrawLibrary(Workspace& ws)
         );
         const ImVec2 itemMin = ImGui::GetItemRectMin();
         const f32 midY = (itemMin.y + ImGui::GetItemRectMax().y) * 0.5f;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled
         (
             ImVec2(itemMin.x + 22.0f, midY - 6.0f),
             ImVec2(itemMin.x + 34.0f, midY + 6.0f),
@@ -504,7 +530,7 @@ void DrawLibrary(Workspace& ws)
         for (u32 i = 0; i < kinds.size(); ++i)
         {
             const NodeKind& kind = kinds[i];
-            if (kind.m_Category != category || (filtering && !KindMatches(kind, ws.m_LibraryFilter)))
+            if (kind.m_Category != category || (filtering && !KindMatches(kind, workspace.m_LibraryFilter)))
             {
                 continue;
             }
@@ -513,9 +539,9 @@ void DrawLibrary(Workspace& ws)
             const f32 rowWidth = ImGui::GetContentRegionAvail().x;
             if (ImGui::Selectable("##kind", false, ImGuiSelectableFlags_None, ImVec2(0.0f, ROW_HEIGHT - 2.0f)))
             {
-                const u32 node = ws.m_Doc->AddNode(i, ws.m_GraphCentreWorld);
-                SelectOnly(ws, node);
-                WorkspaceLog(ws, LogLevel::INFO, "Added %s", kind.m_Name);
+                const u32 node = workspace.m_Doc->AddNode(i, workspace.m_GraphCentreWorld);
+                SelectOnly(workspace, node);
+                WorkspaceLog(workspace, LogLevel::INFO, "Added %s", kind.m_Name);
             }
             if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
             {
@@ -532,7 +558,7 @@ void DrawLibrary(Workspace& ws)
             rowDl->AddText
             (
                 ImVec2(rowMin.x + 12.0f, cy - ImGui::GetFontSize() * 0.5f),
-                ui::Color(ui::Role::TEXT),
+                ui::Color(ui::UiColor::TEXT),
                 kind.m_Name
             );
             f32 dotX = rowMin.x + rowWidth - 10.0f;
@@ -549,7 +575,7 @@ void DrawLibrary(Workspace& ws)
     ImGui::End();
 }
 
-void DrawInspectorSocket(Workspace& ws, const ui::GraphView& view, u32 socketIndex, bool isInput)
+void DrawInspectorSocket(Workspace& workspace, const ui::GraphView& view, u32 socketIndex, bool isInput)
 {
     const ui::SocketRow& socket = view.m_Sockets[socketIndex];
     ImGui::PushID(static_cast<int>(socketIndex));
@@ -586,15 +612,10 @@ void DrawInspectorSocket(Workspace& ws, const ui::GraphView& view, u32 socketInd
     }
     else if (socket.m_Type == ui::SocketType::COLOR)
     {
-        f32 rgb[3] = { static_cast<f32>((socket.m_Rgb >> 16) & 0xffu) / 255.0f,
-                       static_cast<f32>((socket.m_Rgb >> 8) & 0xffu) / 255.0f,
-                       static_cast<f32>(socket.m_Rgb & 0xffu) / 255.0f };
-        if (ImGui::ColorEdit3("##c", rgb, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel))
+        f32 channels[3] = { socket.m_Color.m_Red, socket.m_Color.m_Green, socket.m_Color.m_Blue };
+        if (ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel))
         {
-            const u32 packed = (static_cast<u32>(rgb[0] * 255.0f + 0.5f) << 16) |
-                               (static_cast<u32>(rgb[1] * 255.0f + 0.5f) << 8) |
-                               static_cast<u32>(rgb[2] * 255.0f + 0.5f);
-            ws.m_Doc->SetSocketColor(socketIndex, packed);
+            workspace.m_Doc->SetSocketColor(socketIndex, { channels[0], channels[1], channels[2], 1.0f });
         }
     }
     else if (socket.m_Type == ui::SocketType::BOOL)
@@ -602,7 +623,7 @@ void DrawInspectorSocket(Workspace& ws, const ui::GraphView& view, u32 socketInd
         bool on = socket.m_Value > 0.5f;
         if (ImGui::Checkbox("##b", &on))
         {
-            ws.m_Doc->SetSocketValue(socketIndex, on ? 1.0f : 0.0f);
+            workspace.m_Doc->SetSocketValue(socketIndex, on ? 1.0f : 0.0f);
         }
     }
     else if (socket.m_Type == ui::SocketType::INT)
@@ -610,7 +631,7 @@ void DrawInspectorSocket(Workspace& ws, const ui::GraphView& view, u32 socketInd
         int v = static_cast<int>(socket.m_Value);
         if (ImGui::DragInt("##i", &v))
         {
-            ws.m_Doc->SetSocketValue(socketIndex, static_cast<f32>(v));
+            workspace.m_Doc->SetSocketValue(socketIndex, static_cast<f32>(v));
         }
     }
     else
@@ -618,22 +639,22 @@ void DrawInspectorSocket(Workspace& ws, const ui::GraphView& view, u32 socketInd
         f32 v = socket.m_Value;
         if (ImGui::DragFloat("##f", &v, 0.005f, 0.0f, 0.0f, "%.3f"))
         {
-            ws.m_Doc->SetSocketValue(socketIndex, v);
+            workspace.m_Doc->SetSocketValue(socketIndex, v);
         }
     }
     ImGui::PopID();
 }
 
-void DrawInspector(Workspace& ws)
+void DrawInspector(Workspace& workspace)
 {
     if (!ImGui::Begin("Inspector"))
     {
         ImGui::End();
         return;
     }
-    const ui::GraphView view = ws.m_Doc->View();
+    const ui::GraphView view = workspace.m_Doc->View();
     std::vector<u32> selected;
-    SelectedFlags(ws.m_Canvas, selected);
+    SelectedFlags(workspace.m_Canvas, selected);
     if (selected.empty())
     {
         ImGui::Spacing();
@@ -653,16 +674,17 @@ void DrawInspector(Workspace& ws)
     {
         const ImVec2 a = ImGui::GetCursorScreenPos();
         const f32 w = ImGui::GetContentRegionAvail().x;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(a, ImVec2(a.x + w, a.y + 34.0f), ui::Scale(ui::CategoryColor(row.m_Category), 0.9f), 7.0f);
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        drawList
+            ->AddRectFilled(a, ImVec2(a.x + w, a.y + 34.0f), ui::Scale(ui::CategoryColor(row.m_Category), 0.9f), 7.0f);
         ImGui::PushFont(fonts.m_UiBold, FONT_HEADING);
-        dl->AddText(ImVec2(a.x + 12.0f, a.y + 8.0f), ui::Color(ui::Role::TEXT), row.m_Title);
+        drawList->AddText(ImVec2(a.x + 12.0f, a.y + 8.0f), ui::Color(ui::UiColor::TEXT), row.m_Title);
         ImGui::PopFont();
         const char* cat = ui::CategoryName(row.m_Category);
-        dl->AddText
+        drawList->AddText
         (
             ImVec2(a.x + w - ImGui::CalcTextSize(cat).x - 12.0f, a.y + 9.0f),
-            ui::WithAlpha(ui::Color(ui::Role::TEXT), 170),
+            ui::WithAlpha(ui::Color(ui::UiColor::TEXT), 170),
             cat
         );
         ImGui::Dummy(ImVec2(w, 38.0f));
@@ -671,16 +693,16 @@ void DrawInspector(Workspace& ws)
     {
         ImGui::TextDisabled("+ %u more selected", static_cast<unsigned>(selected.size() - 1));
     }
-    if (const char* message = ws.m_Doc->NodeMessage(node))
+    if (const char* message = workspace.m_Doc->NodeMessage(node))
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, ui::Color(ui::Role::STATUS_ERROR));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::Color(ui::UiColor::STATUS_ERROR));
         ImGui::TextWrapped("%s", message);
         ImGui::PopStyleColor();
     }
-    const u32 kind = ws.m_Doc->KindOf(node);
+    const u32 kind = workspace.m_Doc->KindOf(node);
     if (kind != ui::NONE)
     {
-        ImGui::TextDisabled("%s", ws.m_Doc->Kinds()[kind].m_Description);
+        ImGui::TextDisabled("%s", workspace.m_Doc->Kinds()[kind].m_Description);
     }
     ImGui::Spacing();
     if (ReflectionAvailable())
@@ -690,7 +712,7 @@ void DrawInspector(Workspace& ws)
         NodeSettings after = before;
         if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen) && DrawNodeSettingsInspector(after))
         {
-            ApplyNodeSettings(*ws.m_Doc, ws.m_Canvas.m_NodeSelected, node, before, after);
+            ApplyNodeSettings(*workspace.m_Doc, workspace.m_Canvas.m_NodeSelected, node, before, after);
         }
     }
     else
@@ -700,17 +722,17 @@ void DrawInspector(Workspace& ws)
         bool active = (row.m_Flags & ui::NODE_ACTIVE) != 0;
         if (ImGui::Checkbox("Thumbnail", &preview))
         {
-            ws.m_Doc->ToggleFlag(ws.m_Canvas.m_NodeSelected, ui::NODE_PREVIEW);
+            workspace.m_Doc->ToggleFlag(workspace.m_Canvas.m_NodeSelected, ui::NODE_PREVIEW);
         }
         ImGui::SameLine();
         if (ImGui::Checkbox("Bypass", &bypass))
         {
-            ws.m_Doc->ToggleFlag(ws.m_Canvas.m_NodeSelected, ui::NODE_BYPASSED);
+            workspace.m_Doc->ToggleFlag(workspace.m_Canvas.m_NodeSelected, ui::NODE_BYPASSED);
         }
         ImGui::SameLine();
         if (ImGui::Checkbox("Preview this", &active))
         {
-            ws.m_Doc->SetActive(active ? node : ui::NONE);
+            workspace.m_Doc->SetActive(active ? node : ui::NONE);
         }
     }
     ImGui::Spacing();
@@ -718,14 +740,14 @@ void DrawInspector(Workspace& ws)
     {
         for (u32 s = 0; s < row.m_InputCount; ++s)
         {
-            DrawInspectorSocket(ws, view, row.m_FirstSocket + row.m_OutputCount + s, true);
+            DrawInspectorSocket(workspace, view, row.m_FirstSocket + row.m_OutputCount + s, true);
         }
     }
     if (row.m_OutputCount > 0 && ImGui::CollapsingHeader("Outputs", ImGuiTreeNodeFlags_DefaultOpen))
     {
         for (u32 s = 0; s < row.m_OutputCount; ++s)
         {
-            DrawInspectorSocket(ws, view, row.m_FirstSocket + s, false);
+            DrawInspectorSocket(workspace, view, row.m_FirstSocket + s, false);
         }
     }
     if (ImGui::CollapsingHeader("Compiled term", ImGuiTreeNodeFlags_None))
@@ -738,22 +760,28 @@ void DrawInspector(Workspace& ws)
     ImGui::End();
 }
 
-void DrawViewport(Workspace& ws)
+void DrawViewport(Workspace& workspace)
 {
     if (!ImGui::Begin("Viewport"))
     {
         ImGui::End();
         return;
     }
-    ViewportSlot& slot = ws.m_Viewport;
+    ViewportSlot& slot = workspace.m_Viewport;
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     slot.m_PanelOrigin = ui::Vec2{ origin.x, origin.y };
     slot.m_PanelWidth = static_cast<u32>(std::max(avail.x, 0.0f));
     slot.m_PanelHeight = static_cast<u32>(std::max(avail.y, 0.0f));
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), ui::Color(ui::Role::CANVAS_BG), 6.0f);
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    drawList->AddRectFilled
+    (
+        origin,
+        ImVec2(origin.x + avail.x, origin.y + avail.y),
+        ui::Color(ui::UiColor::CANVAS_BG),
+        6.0f
+    );
     const char* title = "none";
     if (slot.m_Texture != 0 && slot.m_Width > 0 && slot.m_Height > 0)
     {
@@ -761,35 +789,36 @@ void DrawViewport(Workspace& ws)
         const f32 scale = std::min(avail.x / static_cast<f32>(slot.m_Width), avail.y / static_cast<f32>(slot.m_Height));
         const ImVec2 size(static_cast<f32>(slot.m_Width) * scale, static_cast<f32>(slot.m_Height) * scale);
         const ImVec2 a(origin.x + (avail.x - size.x) * 0.5f, origin.y + (avail.y - size.y) * 0.5f);
-        dl->AddImage(ImTextureRef(static_cast<ImTextureID>(slot.m_Texture)), a, ImVec2(a.x + size.x, a.y + size.y));
+        drawList
+            ->AddImage(ImTextureRef(static_cast<ImTextureID>(slot.m_Texture)), a, ImVec2(a.x + size.x, a.y + size.y));
         title = "renderer";
     }
     else
     {
-        const ui::GraphView view = ws.m_Doc->View();
-        u32 rgb = 0x808080;
+        const ui::GraphView view = workspace.m_Doc->View();
+        ui::ColorRgba baseColor = { 0.502f, 0.502f, 0.502f, 1.0f };
         for (const ui::NodeRow& n : view.m_Nodes)
         {
             if (n.m_Flags & ui::NODE_ACTIVE)
             {
-                rgb = n.m_PreviewRgb;
+                baseColor = n.m_PreviewColor;
                 title = n.m_Title;
                 break;
             }
         }
-        if (const MaterialResult* m = ws.m_Doc->Material())
+        if (const MaterialResult* m = workspace.m_Doc->Material())
         {
             // The material's own surface, evaluated by the CPU interpreter, until the renderer publishes a texture.
-            auto enc = [](f32 c)
+            auto encode = [](f32 c)
             {
-                return static_cast<u32>(std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f + 0.5f);
+                return std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / ui::DISPLAY_GAMMA);
             };
-            rgb = (enc(m->m_BaseColor[0]) << 16) | (enc(m->m_BaseColor[1]) << 8) | enc(m->m_BaseColor[2]);
+            baseColor = { encode(m->m_BaseColor[0]), encode(m->m_BaseColor[1]), encode(m->m_BaseColor[2]), 1.0f };
             title = m->m_Ok ? "material result" : "material (last good compile)";
         }
         const ImVec2 centre(origin.x + avail.x * 0.5f, origin.y + avail.y * 0.5f);
         const f32 radius = std::max(std::min(avail.x, avail.y) * 0.36f, 10.0f);
-        const u32 base = ui::Rgba(rgb);
+        const u32 base = ui::PackColor(baseColor);
         // Lit sphere from stacked discs: dark rim to bright core, drifting toward the light.
         constexpr int STEPS = 28;
         for (int i = 0; i < STEPS; ++i)
@@ -797,18 +826,31 @@ void DrawViewport(Workspace& ws)
             const f32 t = static_cast<f32>(i) / static_cast<f32>(STEPS - 1);
             const f32 r = radius * (1.0f - t * 0.92f);
             const ImVec2 c(centre.x - radius * 0.28f * t, centre.y - radius * 0.32f * t);
-            const u32 color = ui::Mix(ui::Scale(base, 0.35f), ui::Mix(base, ui::Rgba(0xffffff), 0.55f), t);
-            dl->AddCircleFilled(c, r, color, 48);
+            const u32 color = ui::Mix(ui::Scale(base, 0.35f), ui::Mix(base, ui::PACKED_WHITE, 0.55f), t);
+            drawList->AddCircleFilled(c, r, color, 48);
         }
-        dl->AddCircle(centre, radius, ui::WithAlpha(0x000000u, 90), 64, 1.5f);
-        dl->AddText
+        drawList->AddCircle(centre, radius, ui::WithAlpha(ui::PACKED_BLACK, 90), 64, 1.5f);
+        drawList->AddText
         (
             ImVec2(origin.x + 12.0f, origin.y + avail.y - 24.0f),
-            ui::WithAlpha(ui::Color(ui::Role::TEXT_DIM), 150),
+            ui::WithAlpha(ui::Color(ui::UiColor::TEXT_DIM), 150),
             "CPU placeholder (no GPU preview available)"
         );
     }
-    dl->AddText(ImVec2(origin.x + 12.0f, origin.y + 10.0f), ui::Color(ui::Role::TEXT_DIM), title);
+    drawList->AddText(ImVec2(origin.x + 12.0f, origin.y + 10.0f), ui::Color(ui::UiColor::TEXT_DIM), title);
+    if (slot.m_OverlayText[0] != '\0')
+    {
+        const ImVec2 textSize = ImGui::CalcTextSize(slot.m_OverlayText);
+        const ImVec2 box(origin.x + 10.0f, origin.y + 30.0f);
+        drawList->AddRectFilled
+        (
+            box,
+            ImVec2(box.x + textSize.x + 14.0f, box.y + textSize.y + 10.0f),
+            ui::Color(ui::UiColor::OVERLAY_BG),
+            4.0f
+        );
+        drawList->AddText(ImVec2(box.x + 7.0f, box.y + 5.0f), ui::Color(ui::UiColor::TEXT), slot.m_OverlayText);
+    }
 
     // Input forwarding: one invisible button over the whole panel; button state is kept while a drag leaves the panel.
     ImGui::InvisibleButton
@@ -841,7 +883,7 @@ void DrawViewport(Workspace& ws)
     ImGui::End();
 }
 
-void DrawLog(Workspace& ws)
+void DrawLog(Workspace& workspace)
 {
     if (!ImGui::Begin("Log"))
     {
@@ -850,12 +892,12 @@ void DrawLog(Workspace& ws)
     }
     if (ImGui::SmallButton("Clear"))
     {
-        ws.m_Log.clear();
+        workspace.m_Log.clear();
     }
     ImGui::Separator();
     ImGui::BeginChild("##log_lines", ImVec2(0, 0), ImGuiChildFlags_None);
     ImGui::PushFont(ui::GetFonts().m_Mono, 14.0f);
-    for (const LogLine& line : ws.m_Log)
+    for (const LogLine& line : workspace.m_Log)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, LevelColor(line.m_Level));
         ImGui::Text("%-5s", LEVEL_NAMES[static_cast<u32>(line.m_Level)]);
@@ -864,10 +906,10 @@ void DrawLog(Workspace& ws)
         ImGui::TextUnformatted(line.m_Text.c_str());
     }
     ImGui::PopFont();
-    if (ws.m_LogScrollToEnd)
+    if (workspace.m_LogScrollToEnd)
     {
         ImGui::SetScrollHereY(1.0f);
-        ws.m_LogScrollToEnd = false;
+        workspace.m_LogScrollToEnd = false;
     }
     ImGui::EndChild();
     ImGui::End();
@@ -876,11 +918,11 @@ void DrawLog(Workspace& ws)
 // ---------------------------------------------------------------------------------------------------------------------
 // Graph panel: canvas, drag and drop, context menu, event handling
 
-void ApplyCanvasEvents(Workspace& ws, const ui::GraphView& viewAtDraw)
+void ApplyCanvasEvents(Workspace& workspace, const ui::GraphView& viewAtDraw)
 {
-    ui::CanvasEvents& ev = ws.m_Events;
-    IDocument& doc = *ws.m_Doc;
-    ui::CanvasState& canvas = ws.m_Canvas;
+    ui::CanvasEvents& ev = workspace.m_Events;
+    IDocument& doc = *workspace.m_Doc;
+    ui::CanvasState& canvas = workspace.m_Canvas;
     if (!ev.m_MovedNodes.empty() || !ev.m_MovedFrames.empty())
     {
         doc.MoveSelection(ev.m_MovedNodes, ev.m_MovedFrames, ev.m_MoveDelta);
@@ -896,7 +938,7 @@ void ApplyCanvasEvents(Workspace& ws, const ui::GraphView& viewAtDraw)
         {
             WorkspaceLog
             (
-                ws,
+                workspace,
                 LogLevel::INFO,
                 "Connected %s -> %s",
                 ui::SocketTypeName(viewAtDraw.m_Sockets[c.m_FromSocket].m_Type),
@@ -908,49 +950,49 @@ void ApplyCanvasEvents(Workspace& ws, const ui::GraphView& viewAtDraw)
     {
         OpenSearch
         (
-            ws,
+            workspace,
             ui::ScreenToWorld(canvas.m_View, canvas.m_Origin, FromIm(ImGui::GetIO().MousePos)),
             ev.m_DropSocket
         );
     }
     if (ev.m_DoubleClickEmpty)
     {
-        OpenSearch(ws, ev.m_ClickWorld, ui::NONE);
+        OpenSearch(workspace, ev.m_ClickWorld, ui::NONE);
     }
     if (ev.m_AddRequested)
     {
-        OpenSearch(ws, ev.m_ClickWorld, ui::NONE);
+        OpenSearch(workspace, ev.m_ClickWorld, ui::NONE);
     }
     if (ev.m_SetActiveNode != ui::NONE)
     {
         doc.SetActive(ev.m_SetActiveNode);
-        WorkspaceLog(ws, LogLevel::INFO, "Preview shows %s", viewAtDraw.m_Nodes[ev.m_SetActiveNode].m_Title);
+        WorkspaceLog(workspace, LogLevel::INFO, "Preview shows %s", viewAtDraw.m_Nodes[ev.m_SetActiveNode].m_Title);
     }
     if (ev.m_DeleteRequested)
     {
-        RunCommand(ws, Cmd::DELETE_SELECTION);
+        RunCommand(workspace, Cmd::DELETE_SELECTION);
     }
     if (ev.m_BypassRequested)
     {
-        RunCommand(ws, Cmd::BYPASS);
+        RunCommand(workspace, Cmd::BYPASS);
     }
     if (ev.m_FrameSelectionRequested)
     {
-        RunCommand(ws, Cmd::FRAME);
+        RunCommand(workspace, Cmd::FRAME);
     }
     if (ev.m_ContextMenu)
     {
-        ws.m_ContextOpen = true;
-        ws.m_ContextNode = ev.m_ContextNode;
-        ws.m_ContextWorld = ev.m_ClickWorld;
+        workspace.m_ContextOpen = true;
+        workspace.m_ContextNode = ev.m_ContextNode;
+        workspace.m_ContextWorld = ev.m_ClickWorld;
         ImGui::OpenPopup("##graph_context");
     }
 }
 
-void DrawGraph(Workspace& ws)
+void DrawGraph(Workspace& workspace)
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec4(ui::Color(ui::Role::CANVAS_BG)));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec4(ui::Color(ui::UiColor::CANVAS_BG)));
     const bool open = ImGui::Begin
     (
         "Graph",
@@ -964,10 +1006,14 @@ void DrawGraph(Workspace& ws)
         ImGui::End();
         return;
     }
-    const ui::GraphView view = ws.m_Doc->View();
-    ui::DrawCanvas(ws.m_Canvas, view, ws.m_CanvasOptions, ws.m_Events);
-    ws.m_GraphCentreWorld =
-        ScreenToWorld(ws.m_Canvas.m_View, ws.m_Canvas.m_Origin, ws.m_Canvas.m_Origin + ws.m_Canvas.m_Size * 0.5f);
+    const ui::GraphView view = workspace.m_Doc->View();
+    ui::DrawCanvas(workspace.m_Canvas, view, workspace.m_CanvasOptions, workspace.m_Events);
+    workspace.m_GraphCentreWorld = ScreenToWorld
+    (
+        workspace.m_Canvas.m_View,
+        workspace.m_Canvas.m_Origin,
+        workspace.m_Canvas.m_Origin + workspace.m_Canvas.m_Size * 0.5f
+    );
 
     if (ImGui::BeginDragDropTarget())
     {
@@ -976,49 +1022,49 @@ void DrawGraph(Workspace& ws)
             u32 kind = 0;
             std::memcpy(&kind, payload->Data, sizeof(kind));
             const ui::Vec2 world =
-                ScreenToWorld(ws.m_Canvas.m_View, ws.m_Canvas.m_Origin, FromIm(ImGui::GetIO().MousePos));
-            const u32 node = ws.m_Doc->AddNode(kind, world);
-            SelectOnly(ws, node);
-            WorkspaceLog(ws, LogLevel::INFO, "Added %s", ws.m_Doc->Kinds()[kind].m_Name);
+                ScreenToWorld(workspace.m_Canvas.m_View, workspace.m_Canvas.m_Origin, FromIm(ImGui::GetIO().MousePos));
+            const u32 node = workspace.m_Doc->AddNode(kind, world);
+            SelectOnly(workspace, node);
+            WorkspaceLog(workspace, LogLevel::INFO, "Added %s", workspace.m_Doc->Kinds()[kind].m_Name);
         }
         ImGui::EndDragDropTarget();
     }
     if (ImGui::BeginPopup("##graph_context"))
     {
-        const bool onNode = ws.m_ContextNode != ui::NONE;
+        const bool onNode = workspace.m_ContextNode != ui::NONE;
         if (ImGui::MenuItem("Add node...", "Shift+A"))
         {
-            OpenSearch(ws, ws.m_ContextWorld, ui::NONE);
+            OpenSearch(workspace, workspace.m_ContextWorld, ui::NONE);
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Bypass", "M", false, onNode))
         {
-            RunCommand(ws, Cmd::BYPASS);
+            RunCommand(workspace, Cmd::BYPASS);
         }
         if (ImGui::MenuItem("Frame selection", "Ctrl+J", false, onNode))
         {
-            RunCommand(ws, Cmd::FRAME);
+            RunCommand(workspace, Cmd::FRAME);
         }
         if (ImGui::MenuItem("Preview this node", nullptr, false, onNode))
         {
-            ws.m_Doc->SetActive(ws.m_ContextNode);
+            workspace.m_Doc->SetActive(workspace.m_ContextNode);
         }
         if (ImGui::MenuItem("Delete", "X", false, onNode))
         {
-            RunCommand(ws, Cmd::DELETE_SELECTION);
+            RunCommand(workspace, Cmd::DELETE_SELECTION);
         }
         ImGui::EndPopup();
     }
-    ApplyCanvasEvents(ws, view);
+    ApplyCanvasEvents(workspace, view);
     ImGui::End();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Popups: add-node search and the command palette
 
-void ConnectNewNode(Workspace& ws, u32 newNode, u32 fromSocket)
+void ConnectNewNode(Workspace& workspace, u32 newNode, u32 fromSocket)
 {
-    const ui::GraphView view = ws.m_Doc->View();
+    const ui::GraphView view = workspace.m_Doc->View();
     if (fromSocket >= view.m_Sockets.size())
     {
         return;
@@ -1044,53 +1090,55 @@ void ConnectNewNode(Workspace& ws, u32 newNode, u32 fromSocket)
         {
             if (fromOutput)
             {
-                ws.m_Doc->Connect(fromSocket, candidate);
+                workspace.m_Doc->Connect(fromSocket, candidate);
             }
             else
             {
-                ws.m_Doc->Connect(candidate, fromSocket);
+                workspace.m_Doc->Connect(candidate, fromSocket);
             }
             return;
         }
     }
 }
 
-void DrawSearchPopup(Workspace& ws)
+void DrawSearchPopup(Workspace& workspace)
 {
-    if (!ws.m_SearchOpen)
+    if (!workspace.m_SearchOpen)
     {
         return;
     }
-    const ui::GraphView view = ws.m_Doc->View();
+    const ui::GraphView view = workspace.m_Doc->View();
     bool fromOutput = true;
     ui::SocketType linkType = ui::SocketType::FLOAT;
-    const bool filterByLink = ws.m_SearchFromSocket != ui::NONE && ws.m_SearchFromSocket < view.m_Sockets.size();
+    const bool filterByLink =
+        workspace.m_SearchFromSocket != ui::NONE && workspace.m_SearchFromSocket < view.m_Sockets.size();
     if (filterByLink)
     {
-        linkType = view.m_Sockets[ws.m_SearchFromSocket].m_Type;
+        linkType = view.m_Sockets[workspace.m_SearchFromSocket].m_Type;
         for (const ui::NodeRow& n : view.m_Nodes)
         {
-            if (ws.m_SearchFromSocket >= n.m_FirstSocket &&
-                ws.m_SearchFromSocket < n.m_FirstSocket + n.m_OutputCount + n.m_InputCount)
+            if (workspace.m_SearchFromSocket >= n.m_FirstSocket &&
+                workspace.m_SearchFromSocket < n.m_FirstSocket + n.m_OutputCount + n.m_InputCount)
             {
-                fromOutput = (ws.m_SearchFromSocket - n.m_FirstSocket) < n.m_OutputCount;
+                fromOutput = (workspace.m_SearchFromSocket - n.m_FirstSocket) < n.m_OutputCount;
             }
         }
     }
-    const std::vector<NodeKind>& kinds = ws.m_Doc->Kinds();
+    const std::vector<NodeKind>& kinds = workspace.m_Doc->Kinds();
     std::vector<u32> hits;
     for (u32 i = 0; i < kinds.size(); ++i)
     {
-        if (KindMatches(kinds[i], ws.m_SearchQuery) &&
+        if (KindMatches(kinds[i], workspace.m_SearchQuery) &&
             (!filterByLink || KindAcceptsLink(kinds[i], linkType, fromOutput)))
         {
             hits.push_back(i);
         }
     }
-    ws.m_SearchIndex = hits.empty() ? 0 : std::clamp(ws.m_SearchIndex, 0, static_cast<i32>(hits.size()) - 1);
+    workspace.m_SearchIndex =
+        hits.empty() ? 0 : std::clamp(workspace.m_SearchIndex, 0, static_cast<i32>(hits.size()) - 1);
 
     const ImVec2 mouse = ImGui::GetIO().MousePos;
-    if (ws.m_SearchJustOpened)
+    if (workspace.m_SearchJustOpened)
     {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         const bool mouseKnown = mouse.x > -10000.0f;  // headless runs have no mouse position
@@ -1124,25 +1172,31 @@ void DrawSearchPopup(Workspace& ws)
             ImGui::TextUnformatted("Add node");
         }
         ImGui::PopFont();
-        if (ws.m_SearchJustOpened)
+        if (workspace.m_SearchJustOpened)
         {
             ImGui::SetKeyboardFocusHere();
         }
         ImGui::SetNextItemWidth(-1.0f);
-        if (ImGui::InputTextWithHint("##q", "Type to search...", ws.m_SearchQuery, sizeof(ws.m_SearchQuery)))
+        if (ImGui::InputTextWithHint
+            (
+                "##q",
+                "Type to search...",
+                workspace.m_SearchQuery,
+                sizeof(workspace.m_SearchQuery)
+            ))
         {
-            ws.m_SearchIndex = 0;
+            workspace.m_SearchIndex = 0;
         }
         if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
         {
-            ws.m_SearchIndex = std::min(ws.m_SearchIndex + 1, static_cast<i32>(hits.size()) - 1);
+            workspace.m_SearchIndex = std::min(workspace.m_SearchIndex + 1, static_cast<i32>(hits.size()) - 1);
         }
         if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
         {
-            ws.m_SearchIndex = std::max(ws.m_SearchIndex - 1, 0);
+            workspace.m_SearchIndex = std::max(workspace.m_SearchIndex - 1, 0);
         }
         i32 chosen = -1;
-        const u32 first = static_cast<u32>(std::max(ws.m_SearchIndex - static_cast<i32>(SEARCH_ROWS) + 1, 0));
+        const u32 first = static_cast<u32>(std::max(workspace.m_SearchIndex - static_cast<i32>(SEARCH_ROWS) + 1, 0));
         for (u32 row = first; row < hits.size() && row < first + SEARCH_ROWS; ++row)
         {
             const NodeKind& kind = kinds[hits[row]];
@@ -1151,32 +1205,37 @@ void DrawSearchPopup(Workspace& ws)
             if (ImGui::Selectable
                 (
                     "##hit",
-                    static_cast<i32>(row) == ws.m_SearchIndex,
+                    static_cast<i32>(row) == workspace.m_SearchIndex,
                     ImGuiSelectableFlags_None,
                     ImVec2(0.0f, ROW_HEIGHT - 2.0f)
                 ))
             {
                 chosen = static_cast<i32>(row);
             }
-            ImDrawList* dl = ImGui::GetWindowDrawList();
+            ImDrawList* drawList = ImGui::GetWindowDrawList();
             const f32 cy = p.y + (ROW_HEIGHT - 2.0f) * 0.5f;
-            dl->AddRectFilled
+            drawList->AddRectFilled
             (
                 ImVec2(p.x + 6.0f, cy - 5.0f),
                 ImVec2(p.x + 16.0f, cy + 5.0f),
                 ui::CategoryColor(kind.m_Category),
                 3.0f
             );
-            dl->AddText(ImVec2(p.x + 26.0f, cy - ImGui::GetFontSize() * 0.5f), ui::Color(ui::Role::TEXT), kind.m_Name);
+            drawList->AddText
+            (
+                ImVec2(p.x + 26.0f, cy - ImGui::GetFontSize() * 0.5f),
+                ui::Color(ui::UiColor::TEXT),
+                kind.m_Name
+            );
             const char* cat = ui::CategoryName(kind.m_Category);
-            dl->AddText
+            drawList->AddText
             (
                 ImVec2
                 (
                     p.x + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(cat).x - 6.0f,
                     cy - ImGui::GetFontSize() * 0.5f
                 ),
-                ui::Color(ui::Role::TEXT_DIM),
+                ui::Color(ui::UiColor::TEXT_DIM),
                 cat
             );
             ImGui::PopID();
@@ -1187,44 +1246,44 @@ void DrawSearchPopup(Workspace& ws)
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !hits.empty())
         {
-            chosen = ws.m_SearchIndex;
+            chosen = workspace.m_SearchIndex;
         }
         if (chosen >= 0)
         {
             const u32 kindIndex = hits[static_cast<u32>(chosen)];
-            ui::Vec2 pos = ws.m_SearchWorld;
+            ui::Vec2 pos = workspace.m_SearchWorld;
             pos.y -= 20.0f;
             if (filterByLink && !fromOutput)
             {
                 pos.x -= ui::NODE_WIDTH;
             }
-            const u32 node = ws.m_Doc->AddNode(kindIndex, pos);
+            const u32 node = workspace.m_Doc->AddNode(kindIndex, pos);
             if (filterByLink)
             {
-                ConnectNewNode(ws, node, ws.m_SearchFromSocket);
+                ConnectNewNode(workspace, node, workspace.m_SearchFromSocket);
             }
-            SelectOnly(ws, node);
-            WorkspaceLog(ws, LogLevel::INFO, "Added %s", kinds[kindIndex].m_Name);
+            SelectOnly(workspace, node);
+            WorkspaceLog(workspace, LogLevel::INFO, "Added %s", kinds[kindIndex].m_Name);
             keepOpen = false;
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape))
         {
             keepOpen = false;
         }
-        if (!ws.m_SearchJustOpened && !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+        if (!workspace.m_SearchJustOpened && !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
         {
             keepOpen = false;
         }
     }
     ImGui::End();
     ImGui::PopStyleVar();
-    ws.m_SearchJustOpened = false;
-    ws.m_SearchOpen = keepOpen;
+    workspace.m_SearchJustOpened = false;
+    workspace.m_SearchOpen = keepOpen;
 }
 
-void DrawPalette(Workspace& ws)
+void DrawPalette(Workspace& workspace)
 {
-    if (!ws.m_PaletteOpen)
+    if (!workspace.m_PaletteOpen)
     {
         return;
     }
@@ -1238,7 +1297,7 @@ void DrawPalette(Workspace& ws)
     ImGui::SetNextWindowSize(ImVec2(PALETTE_WIDTH, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 10.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, Vec4(ui::Color(ui::Role::ACCENT)));
+    ImGui::PushStyleColor(ImGuiCol_Border, Vec4(ui::Color(ui::UiColor::ACCENT)));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
@@ -1248,44 +1307,51 @@ void DrawPalette(Workspace& ws)
         std::vector<u32> hits;
         for (u32 i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); ++i)
         {
-            if (ContainsNoCase(COMMANDS[i].m_Name, ws.m_PaletteQuery))
+            if (ContainsNoCase(COMMANDS[i].m_Name, workspace.m_PaletteQuery))
             {
                 hits.push_back(i);
             }
         }
-        ws.m_PaletteIndex = hits.empty() ? 0 : std::clamp(ws.m_PaletteIndex, 0, static_cast<i32>(hits.size()) - 1);
-        if (ws.m_PaletteJustOpened)
+        workspace.m_PaletteIndex =
+            hits.empty() ? 0 : std::clamp(workspace.m_PaletteIndex, 0, static_cast<i32>(hits.size()) - 1);
+        if (workspace.m_PaletteJustOpened)
         {
             ImGui::SetKeyboardFocusHere();
         }
         ImGui::PushFont(ui::GetFonts().m_Ui, 18.0f);
         ImGui::SetNextItemWidth(-1.0f);
-        if (ImGui::InputTextWithHint("##pq", "Type a command...", ws.m_PaletteQuery, sizeof(ws.m_PaletteQuery)))
+        if (ImGui::InputTextWithHint
+            (
+                "##pq",
+                "Type a command...",
+                workspace.m_PaletteQuery,
+                sizeof(workspace.m_PaletteQuery)
+            ))
         {
-            ws.m_PaletteIndex = 0;
+            workspace.m_PaletteIndex = 0;
         }
         ImGui::PopFont();
         if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
         {
-            ws.m_PaletteIndex = std::min(ws.m_PaletteIndex + 1, static_cast<i32>(hits.size()) - 1);
+            workspace.m_PaletteIndex = std::min(workspace.m_PaletteIndex + 1, static_cast<i32>(hits.size()) - 1);
         }
         if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
         {
-            ws.m_PaletteIndex = std::max(ws.m_PaletteIndex - 1, 0);
+            workspace.m_PaletteIndex = std::max(workspace.m_PaletteIndex - 1, 0);
         }
         i32 chosen = -1;
         const u32 maxRows = 12;
-        const u32 first = static_cast<u32>(std::max(ws.m_PaletteIndex - static_cast<i32>(maxRows) + 1, 0));
+        const u32 first = static_cast<u32>(std::max(workspace.m_PaletteIndex - static_cast<i32>(maxRows) + 1, 0));
         for (u32 row = first; row < hits.size() && row < first + maxRows; ++row)
         {
             const CommandInfo& info = COMMANDS[hits[row]];
-            const bool enabled = CommandEnabled(ws, info.m_Id);
+            const bool enabled = CommandEnabled(workspace, info.m_Id);
             ImGui::PushID(static_cast<int>(row));
             const ImVec2 p = ImGui::GetCursorScreenPos();
             if (ImGui::Selectable
                 (
                     "##cmd",
-                    static_cast<i32>(row) == ws.m_PaletteIndex,
+                    static_cast<i32>(row) == workspace.m_PaletteIndex,
                     ImGuiSelectableFlags_None,
                     ImVec2(0.0f, ROW_HEIGHT)
                 ) &&
@@ -1293,23 +1359,23 @@ void DrawPalette(Workspace& ws)
             {
                 chosen = static_cast<i32>(row);
             }
-            ImDrawList* dl = ImGui::GetWindowDrawList();
+            ImDrawList* drawList = ImGui::GetWindowDrawList();
             const f32 cy = p.y + ROW_HEIGHT * 0.5f - ImGui::GetFontSize() * 0.5f;
             const u32 textColor =
-                enabled ? ui::Color(ui::Role::TEXT) : ui::WithAlpha(ui::Color(ui::Role::TEXT_DIM), 110);
-            dl->AddText(ImVec2(p.x + 10.0f, cy), textColor, info.m_Name);
+                enabled ? ui::Color(ui::UiColor::TEXT) : ui::WithAlpha(ui::Color(ui::UiColor::TEXT_DIM), 110);
+            drawList->AddText(ImVec2(p.x + 10.0f, cy), textColor, info.m_Name);
             if (info.m_Shortcut[0])
             {
                 const f32 w = ImGui::CalcTextSize(info.m_Shortcut).x;
                 const ImVec2 a(p.x + ImGui::GetContentRegionAvail().x - w - 16.0f, cy - 2.0f);
-                dl->AddRectFilled
+                drawList->AddRectFilled
                 (
                     a,
                     ImVec2(a.x + w + 12.0f, a.y + ImGui::GetFontSize() + 4.0f),
-                    ui::Color(ui::Role::FRAME_BG),
+                    ui::Color(ui::UiColor::FRAME_BG),
                     5.0f
                 );
-                dl->AddText(ImVec2(a.x + 6.0f, cy), ui::Color(ui::Role::TEXT_DIM), info.m_Shortcut);
+                drawList->AddText(ImVec2(a.x + 6.0f, cy), ui::Color(ui::UiColor::TEXT_DIM), info.m_Shortcut);
             }
             ImGui::PopID();
         }
@@ -1318,17 +1384,17 @@ void DrawPalette(Workspace& ws)
             ImGui::TextDisabled("No matching command");
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !hits.empty() &&
-            CommandEnabled(ws, COMMANDS[hits[static_cast<u32>(ws.m_PaletteIndex)]].m_Id))
+            CommandEnabled(workspace, COMMANDS[hits[static_cast<u32>(workspace.m_PaletteIndex)]].m_Id))
         {
-            chosen = ws.m_PaletteIndex;
+            chosen = workspace.m_PaletteIndex;
         }
         if (chosen >= 0)
         {
-            RunCommand(ws, COMMANDS[hits[static_cast<u32>(chosen)]].m_Id);
+            RunCommand(workspace, COMMANDS[hits[static_cast<u32>(chosen)]].m_Id);
             keepOpen = false;
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape) ||
-            (!ws.m_PaletteJustOpened && !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)))
+            (!workspace.m_PaletteJustOpened && !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)))
         {
             keepOpen = false;
         }
@@ -1336,11 +1402,11 @@ void DrawPalette(Workspace& ws)
     ImGui::End();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
-    ws.m_PaletteJustOpened = false;
-    ws.m_PaletteOpen = keepOpen;
+    workspace.m_PaletteJustOpened = false;
+    workspace.m_PaletteOpen = keepOpen;
 }
 
-void HandleGlobalShortcuts(Workspace& ws)
+void HandleGlobalShortcuts(Workspace& workspace)
 {
     ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput)
@@ -1349,28 +1415,28 @@ void HandleGlobalShortcuts(Workspace& ws)
     }
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
     {
-        RunCommand(ws, io.KeyShift ? Cmd::REDO : Cmd::UNDO);
+        RunCommand(workspace, io.KeyShift ? Cmd::REDO : Cmd::UNDO);
     }
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false))
     {
-        RunCommand(ws, Cmd::REDO);
+        RunCommand(workspace, Cmd::REDO);
     }
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_P, false))
     {
-        ws.m_PaletteOpen = true;
-        ws.m_PaletteJustOpened = true;
-        ws.m_PaletteQuery[0] = '\0';
-        ws.m_PaletteIndex = 0;
+        workspace.m_PaletteOpen = true;
+        workspace.m_PaletteJustOpened = true;
+        workspace.m_PaletteQuery[0] = '\0';
+        workspace.m_PaletteIndex = 0;
     }
 }
 
 // Selection and view requests from the command line, applied once the canvas knows its size (second frame).
-void ApplyStartup(Workspace& ws)
+void ApplyStartup(Workspace& workspace)
 {
-    const ui::GraphView view = ws.m_Doc->View();
-    ws.m_Canvas.m_NodeSelected.assign(view.m_Nodes.size(), 0);
-    ws.m_Canvas.m_FrameSelected.assign(view.m_Frames.size(), 0);
-    const char* s = ws.m_Options.m_Select;
+    const ui::GraphView view = workspace.m_Doc->View();
+    workspace.m_Canvas.m_NodeSelected.assign(view.m_Nodes.size(), 0);
+    workspace.m_Canvas.m_FrameSelected.assign(view.m_Frames.size(), 0);
+    const char* s = workspace.m_Options.m_Select;
     while (*s)
     {
         char* end = nullptr;
@@ -1381,78 +1447,84 @@ void ApplyStartup(Workspace& ws)
         }
         if (index >= 0 && static_cast<std::size_t>(index) < view.m_Nodes.size())
         {
-            ws.m_Canvas.m_NodeSelected[static_cast<std::size_t>(index)] = 1;
+            workspace.m_Canvas.m_NodeSelected[static_cast<std::size_t>(index)] = 1;
         }
         s = (*end == ',') ? end + 1 : end;
     }
-    if (ws.m_Options.m_HaveZoom && ws.m_Canvas.m_Size.x > 1.0f)
+    if (workspace.m_Options.m_HaveZoom && workspace.m_Canvas.m_Size.x > 1.0f)
     {
-        ui::ComputeLayout(ws.m_Canvas, view);
-        ui::Vec2 target = ui::RectCenter(ws.m_Canvas.m_Bounds);
-        if (ws.m_Options.m_Focus >= 0 && static_cast<std::size_t>(ws.m_Options.m_Focus) < view.m_Nodes.size())
+        ui::ComputeLayout(workspace.m_Canvas, view);
+        ui::Vec2 target = ui::RectCenter(workspace.m_Canvas.m_Bounds);
+        if (workspace.m_Options.m_Focus >= 0 &&
+            static_cast<std::size_t>(workspace.m_Options.m_Focus) < view.m_Nodes.size())
         {
-            target = ui::RectCenter(ws.m_Canvas.m_NodeLayout[static_cast<std::size_t>(ws.m_Options.m_Focus)].m_Rect);
+            target = ui::RectCenter
+            (
+                workspace.m_Canvas.m_NodeLayout[static_cast<std::size_t>(workspace.m_Options.m_Focus)].m_Rect
+            );
         }
-        ws.m_Canvas.m_View.m_Zoom = ws.m_Options.m_Zoom;
-        ws.m_Canvas.m_View = ui::CenterOn(ws.m_Canvas.m_View, ws.m_Canvas.m_Size, target);
-        ws.m_Canvas.m_FitPending = false;
+        workspace.m_Canvas.m_View.m_Zoom = workspace.m_Options.m_Zoom;
+        workspace.m_Canvas.m_View = ui::CenterOn(workspace.m_Canvas.m_View, workspace.m_Canvas.m_Size, target);
+        workspace.m_Canvas.m_FitPending = false;
     }
-    if (std::strcmp(ws.m_Options.m_Open, "framegraph") == 0)
+    if (std::strcmp(workspace.m_Options.m_Open, "framegraph") == 0)
     {
         ImGui::SetWindowFocus("Frame Graph");
     }
-    else if (std::strncmp(ws.m_Options.m_Open, "stress", 6) == 0)
+    else if (std::strncmp(workspace.m_Options.m_Open, "stress", 6) == 0)
     {
-        ws.m_Stress.m_Mode = std::strcmp(ws.m_Options.m_Open, "stress-entities") == 0 ? 1 : 0;
+        workspace.m_Stress.m_Mode = std::strcmp(workspace.m_Options.m_Open, "stress-entities") == 0 ? 1 : 0;
+        workspace.m_Stress.m_View = std::strcmp(workspace.m_Options.m_Open, "stress-3d") == 0 ? 1 : 0;
+        workspace.m_Stress.m_ToViewport = std::strcmp(workspace.m_Options.m_Open, "stress-viewport") == 0;
         ImGui::SetWindowFocus("Renderer Stress");
     }
-    else if (std::strcmp(ws.m_Options.m_Open, "palette") == 0)
+    else if (std::strcmp(workspace.m_Options.m_Open, "palette") == 0)
     {
-        ws.m_PaletteOpen = true;
-        ws.m_PaletteJustOpened = true;
+        workspace.m_PaletteOpen = true;
+        workspace.m_PaletteJustOpened = true;
     }
-    else if (std::strcmp(ws.m_Options.m_Open, "search") == 0)
+    else if (std::strcmp(workspace.m_Options.m_Open, "search") == 0)
     {
-        OpenSearch(ws, ws.m_GraphCentreWorld, ui::NONE);
-        std::snprintf(ws.m_SearchQuery, sizeof(ws.m_SearchQuery), "%s", "tex");
+        OpenSearch(workspace, workspace.m_GraphCentreWorld, ui::NONE);
+        std::snprintf(workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery), "%s", "tex");
     }
 }
 }  // namespace
 
-void WorkspaceLog(Workspace& ws, LogLevel level, const char* format, ...)
+void WorkspaceLog(Workspace& workspace, LogLevel level, const char* format, ...)
 {
     char text[256];
     std::va_list args;
     va_start(args, format);
     std::vsnprintf(text, sizeof(text), format, args);
     va_end(args);
-    if (ws.m_Log.size() >= LOG_CAPACITY)
+    if (workspace.m_Log.size() >= LOG_CAPACITY)
     {
-        ws.m_Log.erase(ws.m_Log.begin());
+        workspace.m_Log.erase(workspace.m_Log.begin());
     }
-    ws.m_Log.push_back({ level, text });
-    ws.m_LogScrollToEnd = true;
+    workspace.m_Log.push_back({ level, text });
+    workspace.m_LogScrollToEnd = true;
 }
 
-void LoadScene(Workspace& ws, const char* name)
+void LoadScene(Workspace& workspace, const char* name)
 {
     std::unique_ptr<IDocument> doc = MakeScene(name);
     if (!doc)
     {
-        WorkspaceLog(ws, LogLevel::ERR, "Unknown scene '%s'", name);
+        WorkspaceLog(workspace, LogLevel::ERR, "Unknown scene '%s'", name);
         return;
     }
-    ws.m_Doc = std::move(doc);
-    ws.m_Canvas.m_NodeSelected.clear();
-    ws.m_Canvas.m_FrameSelected.clear();
-    ws.m_Canvas.m_FitPending = true;
-    ws.m_Canvas.m_InitialMinZoom =
+    workspace.m_Doc = std::move(doc);
+    workspace.m_Canvas.m_NodeSelected.clear();
+    workspace.m_Canvas.m_FrameSelected.clear();
+    workspace.m_Canvas.m_FitPending = true;
+    workspace.m_Canvas.m_InitialMinZoom =
         std::strcmp(name, "stress") == 0 ? 0.0f : INITIAL_MIN_ZOOM;  // stress opens zoomed out
-    ws.m_Canvas.m_Mode = ui::DragMode::NONE;
-    const ui::GraphView view = ws.m_Doc->View();
+    workspace.m_Canvas.m_Mode = ui::DragMode::NONE;
+    const ui::GraphView view = workspace.m_Doc->View();
     WorkspaceLog
     (
-        ws,
+        workspace,
         LogLevel::OK,
         "Scene '%s' loaded: %u nodes, %u links, %u frames",
         name,
@@ -1462,57 +1534,62 @@ void LoadScene(Workspace& ws, const char* name)
     );
 }
 
-void InitWorkspace(Workspace& ws, const WorkspaceOptions& options)
+void InitWorkspace(Workspace& workspace, const WorkspaceOptions& options)
 {
-    ws.m_Options = options;
-    ws.m_ResetLayout = options.m_ResetLayout;
-    WorkspaceLog(ws, LogLevel::INFO, "PrismLab editor started");
-    WorkspaceLog(ws, LogLevel::INFO, "Document: engine::graph with a UI sidecar (undo through graph command groups)");
+    workspace.m_Options = options;
+    workspace.m_ResetLayout = options.m_ResetLayout;
+    WorkspaceLog(workspace, LogLevel::INFO, "PrismLab editor started");
     WorkspaceLog
     (
-        ws,
+        workspace,
+        LogLevel::INFO,
+        "Document: engine::graph with a UI sidecar (undo through graph command groups)"
+    );
+    WorkspaceLog
+    (
+        workspace,
         LogLevel::INFO,
         "Viewport: live GPU preview when a GPU and DXC are available, else a CPU placeholder"
     );
-    SetFrameGraph(ws.m_FrameGraph, MakeDemoFrameGraph(), false);
+    SetFrameGraph(workspace.m_FrameGraph, MakeDemoFrameGraph(), false);
     if (RegisterEditorReflection())
     {
-        WorkspaceLog(ws, LogLevel::OK, "Inspector: generated from engine/reflect type tables");
+        WorkspaceLog(workspace, LogLevel::OK, "Inspector: generated from engine/reflect type tables");
     }
     else
     {
-        WorkspaceLog(ws, LogLevel::WARN, "Inspector: reflection not built in, using the hand-written panel");
+        WorkspaceLog(workspace, LogLevel::WARN, "Inspector: reflection not built in, using the hand-written panel");
     }
-    LoadScene(ws, options.m_Scene);
-    if (!ws.m_Doc)
+    LoadScene(workspace, options.m_Scene);
+    if (!workspace.m_Doc)
     {
-        LoadScene(ws, "material");
+        LoadScene(workspace, "material");
     }
-    if (!ws.m_Doc)
+    if (!workspace.m_Doc)
     {
-        LoadScene(ws, "material");
+        LoadScene(workspace, "material");
     }
 }
 
-void DrawWorkspace(Workspace& ws, f32 framesPerSecond)
+void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
 {
     PROFILE_ZONE("DrawWorkspace");
-    ws.m_FramesPerSecond = framesPerSecond;
-    if (!ws.m_PendingScene.empty())
+    workspace.m_FramesPerSecond = framesPerSecond;
+    if (!workspace.m_PendingScene.empty())
     {
-        LoadScene(ws, ws.m_PendingScene.c_str());
-        ws.m_PendingScene.clear();
+        LoadScene(workspace, workspace.m_PendingScene.c_str());
+        workspace.m_PendingScene.clear();
     }
-    ws.m_Doc->Update();
-    if (const MaterialResult* m = ws.m_Doc->Material())
+    workspace.m_Doc->Update();
+    if (const MaterialResult* m = workspace.m_Doc->Material())
     {
-        if (m->m_Version != ws.m_LastCompileVersion || m->m_ErrorCount != ws.m_LastErrorCount)
+        if (m->m_Version != workspace.m_LastCompileVersion || m->m_ErrorCount != workspace.m_LastErrorCount)
         {
             if (m->m_Ok)
             {
                 WorkspaceLog
                 (
-                    ws,
+                    workspace,
                     LogLevel::OK,
                     "Compiled material: %u instructions, %.2f ms",
                     m->m_InstructionCount,
@@ -1523,57 +1600,60 @@ void DrawWorkspace(Workspace& ws, f32 framesPerSecond)
             {
                 WorkspaceLog
                 (
-                    ws,
+                    workspace,
                     LogLevel::ERR,
                     "Material does not compile: %u diagnostic(s), showing the last good result",
                     m->m_ErrorCount
                 );
             }
-            ws.m_LastCompileVersion = m->m_Version;
-            ws.m_LastErrorCount = m->m_ErrorCount;
+            workspace.m_LastCompileVersion = m->m_Version;
+            workspace.m_LastErrorCount = m->m_ErrorCount;
         }
     }
-    DrawMenuBar(ws);
-    DrawStatusBar(ws);
+    DrawMenuBar(workspace);
+    DrawStatusBar(workspace);
 
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const ImGuiID dockspace = ImGui::GetID("PrismLabDock");
     const bool firstRun = ImGui::DockBuilderGetNode(dockspace) == nullptr;
-    if (firstRun || ws.m_ResetLayout)
+    if (firstRun || workspace.m_ResetLayout)
     {
         // `--open framegraph` gives the bottom dock most of the height so the plan is readable
         BuildDefaultLayout
         (
             dockspace,
             viewport,
-            std::strcmp(ws.m_Options.m_Open, "framegraph") == 0 || std::strncmp(ws.m_Options.m_Open, "stress", 6) == 0
+            std::strcmp(workspace.m_Options.m_Open, "framegraph") == 0 ||
+                    std::strncmp(workspace.m_Options.m_Open, "stress", 6) == 0
                 ? DOCK_BOTTOM_FRACTION_WIDE
                 : DOCK_BOTTOM_FRACTION
         );
-        ws.m_ResetLayout = false;
+        workspace.m_ResetLayout = false;
     }
     ImGui::DockSpaceOverViewport(dockspace, viewport);
 
-    if (ws.m_FrameIndex < 3 && !ws.m_Options.m_HaveZoom)
+    if (workspace.m_FrameIndex < 3 && !workspace.m_Options.m_HaveZoom)
     {
-        ws.m_Canvas.m_FitPending =
+        workspace.m_Canvas.m_FitPending =
             true;  // the dock layout settles over the first frames: fit again with the final size
     }
-    DrawGraph(ws);
-    DrawLibrary(ws);
-    DrawInspector(ws);
-    DrawViewport(ws);
-    DrawLog(ws);
-    DrawFrameGraphPanel(ws.m_FrameGraph);
-    DrawStressPanel(ws.m_Stress);
-    HandleGlobalShortcuts(ws);
-    if (!ws.m_StartupApplied && ws.m_FrameIndex >= 3)
+    DrawGraph(workspace);
+    DrawLibrary(workspace);
+    DrawInspector(workspace);
+    DrawViewport(workspace);
+    DrawLog(workspace);
+    DrawFrameGraphPanel(workspace.m_FrameGraph);
+    DrawStressPanel(workspace.m_Stress);
+    workspace.m_ModelViewer.m_HaveGraphMaterial = workspace.m_Doc->Material() != nullptr;
+    DrawModelViewerPanel(workspace.m_ModelViewer);
+    HandleGlobalShortcuts(workspace);
+    if (!workspace.m_StartupApplied && workspace.m_FrameIndex >= 3)
     {
-        ApplyStartup(ws);
-        ws.m_StartupApplied = true;
+        ApplyStartup(workspace);
+        workspace.m_StartupApplied = true;
     }
-    DrawSearchPopup(ws);
-    DrawPalette(ws);
-    ++ws.m_FrameIndex;
+    DrawSearchPopup(workspace);
+    DrawPalette(workspace);
+    ++workspace.m_FrameIndex;
 }
 }  // namespace editor

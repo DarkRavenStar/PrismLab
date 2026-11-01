@@ -51,4 +51,9 @@ macro(prismlab_add_imgui)
     target_include_directories(imgui SYSTEM PUBLIC "${IMGUI_DIR}" "${IMGUI_DIR}/backends")
     target_link_libraries(imgui PUBLIC ${PRISMLAB_SDL_TARGET})
     target_compile_features(imgui PUBLIC cxx_std_17)
+    if(PRISMLAB_ZIG)
+        # zig c++ targets a CPU with AVX but without the crc32 feature, while imgui_internal.h switches to the SSE4.2 crc32
+        # intrinsics when __AVX__ is set; asking for SSE4.2 and crc32 makes the two agree.
+        target_compile_options(imgui PRIVATE -msse4.2 -mcrc32)
+    endif()
 endmacro()
