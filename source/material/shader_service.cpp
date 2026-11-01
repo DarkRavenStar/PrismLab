@@ -47,8 +47,13 @@ struct ProcessResult
     int m_Exit = -1;
 };
 
-// Runs `args` (args[0] = program) with stdout and stderr discarded; polls `cancel` and kills the child when set.
-ProcessResult RunProcess(const std::vector<std::string>& args, const std::atomic<bool>& cancel)
+// Runs `args` (args[0] = program) with stdout and stderr written to `outputPath`; polls `cancel` and kills the child
+// when set.
+ProcessResult RunProcess(
+    const std::vector<std::string>& args,
+    const std::atomic<bool>& cancel,
+    const fs::path& outputPath
+)
 {
     ProcessResult result;
 #ifdef _WIN32
@@ -59,27 +64,75 @@ ProcessResult RunProcess(const std::vector<std::string>& args, const std::atomic
     }
     SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
     HANDLE nul = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
-    STARTUPINFOA startup{};
-    startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdInput = nul;
-    startup.hStdOutput = nul;
-    startup.hStdError = nul;
-    PROCESS_INFORMATION process{};
-    if (!CreateProcessA
-        (
-            nullptr,
-            commandLine.data(),
-            nullptr,
-            nullptr,
-            TRUE,
-            CREATE_NO_WINDOW,
-            nullptr,
-            nullptr,
-            &startup,
-            &process
-        ))
+    const DWORD shareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    HANDLE output = CreateFileA
+    (
+        outputPath.string().c_str(),
+        GENERIC_WRITE,
+        shareAll,
+        &inherit,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    if (output == INVALID_HANDLE_VALUE)
     {
+        output = nul;
+    }
+    // The child inherits only these handles. With plain bInheritHandles = TRUE it would inherit every inheritable
+    // handle of this process, including a file another compile thread has open for writing at that moment (CRT fopen
+    // handles are inheritable): that thread's DXC then fails to open its own source with a sharing violation for as
+    // long as this child runs ("being used by another process", the intermittent material golden failure, 2026-11-02).
+    HANDLE inherited[2] = { nul, output };
+    const DWORD inheritedCount = output == nul ? 1u : 2u;
+    SIZE_T listSize = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &listSize);
+    std::vector<char> listStorage(listSize);
+    LPPROC_THREAD_ATTRIBUTE_LIST list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(listStorage.data());
+    const DWORD inheritedBytes = inheritedCount * sizeof(HANDLE);
+    bool listOk = InitializeProcThreadAttributeList(list, 1, 0, &listSize) != FALSE;
+    if (listOk)
+    {
+        const DWORD_PTR attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST;
+        listOk = UpdateProcThreadAttribute(list, 0, attribute, inherited, inheritedBytes, nullptr, nullptr) != FALSE;
+    }
+    STARTUPINFOEXA startup{};
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = nul;
+    startup.StartupInfo.hStdOutput = output;
+    startup.StartupInfo.hStdError = output;
+    startup.lpAttributeList = listOk ? list : nullptr;
+    PROCESS_INFORMATION process{};
+    const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+    bool created = false;
+    if (listOk)
+    {
+        LPSTARTUPINFOA info = &startup.StartupInfo;
+        created = CreateProcessA
+                  (
+                      nullptr,
+                      commandLine.data(),
+                      nullptr,
+                      nullptr,
+                      TRUE,
+                      flags,
+                      nullptr,
+                      nullptr,
+                      info,
+                      &process
+                  ) != FALSE;
+    }
+    if (listOk)
+    {
+        DeleteProcThreadAttributeList(list);
+    }
+    if (!created)
+    {
+        if (output != nul)
+        {
+            CloseHandle(output);
+        }
         CloseHandle(nul);
         return result;
     }
@@ -99,6 +152,10 @@ ProcessResult RunProcess(const std::vector<std::string>& args, const std::atomic
     result.m_Exit = static_cast<int>(code);
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
+    if (output != nul)
+    {
+        CloseHandle(output);
+    }
     CloseHandle(nul);
 #else
     std::vector<char*> argv;
@@ -109,8 +166,9 @@ ProcessResult RunProcess(const std::vector<std::string>& args, const std::atomic
     argv.push_back(nullptr);
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    const std::string outputName = outputPath.string();
+    posix_spawn_file_actions_addopen(&actions, 1, outputName.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    posix_spawn_file_actions_adddup2(&actions, 1, 2);
     pid_t pid = 0;
     const int spawned = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
@@ -183,7 +241,7 @@ using SlotKey = std::pair<u64, u8>;
 struct Slot
 {
     ShaderResult m_Result;
-    u64 m_Ticket = 0; // latest request
+    u64 m_Ticket = 0;  // latest request
     std::shared_ptr<std::atomic<bool>> m_Cancel;
 };
 
@@ -194,13 +252,13 @@ struct Job
     u64 m_Hash = 0;
     std::shared_ptr<std::atomic<bool>> m_Cancel;
 };
-} // namespace
+}  // namespace
 
 struct ShaderService
 {
     ShaderServiceDesc m_Desc;
     std::string m_Dxc;
-    std::string m_DxcIdentity; // size and time of the DXC binary: part of every cache key
+    std::string m_DxcIdentity;  // size and time of the DXC binary: part of every cache key
     fs::path m_WorkDir;
     mutable std::mutex m_Mutex;
     std::condition_variable m_Wake;
@@ -212,7 +270,7 @@ struct ShaderService
     ShaderServiceStats m_Stats;
     u64 m_NextTicket = 1;
     u64 m_InstanceId =
-        0; // random per service: temporary file names must differ between processes sharing the work folder
+        0;  // random per service: temporary file names must differ between processes sharing the work folder
     u32 m_Running = 0;
     bool m_Stop = false;
 };
@@ -228,6 +286,7 @@ void CompileJob(ShaderService& s, Job& job)
     const fs::path source = s.m_WorkDir / (stem + ".hlsl");
     const fs::path output = s.m_WorkDir / (stem + Extension(r.m_Target));
     const fs::path errors = s.m_WorkDir / (stem + ".log");
+    const fs::path console = s.m_WorkDir / (stem + ".out");  // DXC's stdout and stderr
     bool ok = false;
     bool cancelled = false;
     std::string message;
@@ -250,7 +309,7 @@ void CompileJob(ShaderService& s, Job& job)
             args.push_back("-fspv-target-env=vulkan1.1");
         }
         args.push_back(source.string());
-        const ProcessResult p = RunProcess(args, *job.m_Cancel);
+        const ProcessResult p = RunProcess(args, *job.m_Cancel, console);
         std::string text;
         cancelled = p.m_Cancelled;
         if (!p.m_Started)
@@ -269,22 +328,38 @@ void CompileJob(ShaderService& s, Job& job)
             {
                 message = "dxc exited with code " + std::to_string(p.m_Exit);
             }
+            std::string consoleText;
+            if (ReadFile(console, consoleText) && !consoleText.empty())
+            {
+                message += "\n" + consoleText;  // what DXC printed (file errors go here, not to -Fe)
+            }
         }
     }
     std::error_code ec;
     fs::remove(source, ec);
     fs::remove(output, ec);
     fs::remove(errors, ec);
+    fs::remove(console, ec);
+    if (ok)
+    {
+        // Memory first, so a Submit of the same text from now on never looks at the disk copy being written.
+        std::lock_guard<std::mutex> lock(s.m_Mutex);
+        s.m_Memory[job.m_Hash] = blob;  // useful even when superseded: the user may go back to this graph
+    }
     if (ok && !s.m_Desc.m_CacheDir.empty())
     {
-        WriteFile(fs::path(s.m_Desc.m_CacheDir) / (Hex(job.m_Hash) + Extension(r.m_Target)), blob.data(), blob.size());
+        // Written under this job's own name, then renamed into place: another process sharing the cache folder reads
+        // either no file or a whole one, never a half-written blob.
+        const fs::path cached = fs::path(s.m_Desc.m_CacheDir) / (Hex(job.m_Hash) + Extension(r.m_Target));
+        const fs::path partial = s.m_WorkDir / (stem + ".cache");
+        if (WriteFile(partial, blob.data(), blob.size()))
+        {
+            fs::rename(partial, cached, ec);
+            fs::remove(partial, ec);  // left over when the rename failed (another process placed the same blob first)
+        }
     }
 
     std::lock_guard<std::mutex> lock(s.m_Mutex);
-    if (ok)
-    {
-        s.m_Memory[job.m_Hash] = blob;  // useful even when superseded: the user may go back to this graph
-    }
     Slot& slot = s.m_Slots[{ r.m_Key, static_cast<u8>(r.m_Target) }];
     if (cancelled || slot.m_Ticket != job.m_Ticket)
     {
