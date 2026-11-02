@@ -5,50 +5,30 @@ Reproduce: `python -I tools/check.py --compilers msvc` builds the tool; for Rele
 
 ## What is measured
 
-The CPU work of one frame for one pass, from the camera to a ready draw stream: frustum cull, sort keys, radix sort, draw stream encoding (`PrepareDrawStream` / `EntityPrepareDrawStream`).
-The same scene feeds both versions ([stress.h](stress.h)): N instances on a jittered lattice, 5 procedural shapes (cube, sphere, torus, cylinder, plane), 32 material variants, a 30 degree camera just outside the volume that orbits 0.01 rad per frame, so roughly a quarter of the instances is visible and the visible set changes every frame.
+The CPU work of one frame for one pass, from the camera to a ready draw stream: frustum cull, sort keys, radix sort, draw stream encoding (`PrepareDrawStream`).
+The scene ([stress.h](stress.h)) has N instances on a jittered lattice, 5 procedural shapes (cube, sphere, torus, cylinder, plane), 32 material variants, and a 30 degree camera just outside the volume that orbits 0.01 rad per frame, so roughly a quarter of the instances is visible and the visible set changes every frame.
 Median of 200 frames after 3 warm-up frames, milliseconds.
+The data is [scene.h](scene.h) + [cull.h](cull.h): one struct of arrays, one branch-free loop over four bound arrays and the pass mask.
+"build" is the time to add every instance (`AddInstance` x N).
 
-- **DOD** = [scene.h](scene.h) + [cull.h](cull.h): one struct of arrays, one branch-free loop over four bound arrays and the pass mask.
-- **entity store** = [instances_entities.h](instances_entities.h) on `engine/entities`: a per-entity cull system that writes a result component, then a collect system, then the shared sort and stream.
-- "build" is the time to add every instance (DOD `AddInstance` x N; entity store `Create` + 6 `Add` commands per entity + one flush).
-
-## CPU, DOD against entity store
+## CPU
 
 | instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | bytes/frame |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1000 | DOD | 0.36 | 0.003 | 0.004 | 0.000 | 0.008 | 267 | 5 | 1112 |
-| 1000 | entity store 0 workers | 0.56 | 0.006 | 0.003 | 0.000 | 0.009 | 267 | 5 | 1112 |
-| 1000 | entity store 4 workers | 0.60 | 0.007 | 0.003 | 0.000 | 0.011 | 267 | 5 | 1112 |
-| 1000 | entity store 8 workers | 0.48 | 0.009 | 0.003 | 0.000 | 0.012 | 267 | 5 | 1112 |
 | 10000 | DOD | 1.11 | 0.031 | 0.030 | 0.002 | 0.064 | 2386 | 5 | 9588 |
-| 10000 | entity store 0 workers | 5.77 | 0.054 | 0.017 | 0.002 | 0.074 | 2386 | 5 | 9588 |
-| 10000 | entity store 4 workers | 4.41 | 0.037 | 0.017 | 0.002 | 0.056 | 2386 | 5 | 9588 |
-| 10000 | entity store 8 workers | 4.47 | 0.038 | 0.017 | 0.002 | 0.057 | 2386 | 5 | 9588 |
 | 100000 | DOD | 8.33 | 0.317 | 0.294 | 0.017 | 0.631 | 22549 | 5 | 90240 |
-| 100000 | entity store 0 workers | 66.71 | 0.922 | 0.172 | 0.017 | 1.113 | 22549 | 5 | 90240 |
-| 100000 | entity store 4 workers | 48.19 | 0.312 | 0.168 | 0.017 | 0.496 | 22549 | 5 | 90240 |
-| 100000 | entity store 8 workers | 49.33 | 0.266 | 0.166 | 0.017 | 0.451 | 22549 | 5 | 90240 |
 
-"bytes/frame" is what the CPU path produces for the GPU each frame: the draw stream words plus the visible-instance row list (4 bytes per visible instance); it is the same for both versions because they build the same stream.
+"bytes/frame" is what the CPU path produces for the GPU each frame: the draw stream words plus the visible-instance row list (4 bytes per visible instance).
 The dirty-row upload of the instance table comes on top (below).
 Measured twice on 2026-11-01 (this table is the second run; the first differed by under 10 % in every row).
 
-Both versions produce the same draw stream (tested: [tests/render_tests.cpp](tests/render_tests.cpp), `EntityAndDodBuildTheSameStream`, and the entity store result is identical at 0, 3, 8 and 27 workers).
-The "keys+sort" column differs because the entity store collect step already computed the keys inside the cull system, so its second column only holds the radix sort; the CPU column is the fair total.
-
 ### What the numbers say
 
-- At one thread the DOD cull is about 3 times faster (0.32 ms against 0.92 ms for 100k): one tight loop over four float arrays against a function call per entity that reads five components and writes one.
-- With the scheduler's parallel chunks the entity store cull catches up and passes DOD (0.27 to 0.31 ms at 4 to 8 workers, 100k), which is the point of the access declarations: the cut into chunks is free for the programmer.
-  The total CPU time drops below DOD (0.45 to 0.50 ms against 0.63 ms), because the per-entity cull result already carries the sort key.
-- Adding 100k entities costs 48 to 67 ms against 8 ms for the table: every entity is created by commands, and the structural flush moves rows.
-  That cost is paid on load, not per frame, but it is the argument for building the render table (DOD) from the editor's entity store entities with a sync system instead of making the render path walk entities.
-- More workers help little beyond a few at this size: 4 workers give a 0.31 ms cull and 8 workers 0.27 ms at 100k, because the per-row work is a few dozen instructions and the chunk hand-out starts to matter (one run each, not a statistical comparison).
-- Everything is far below a frame: 0.63 ms is 4 % of a 16.7 ms frame at 100k instances in the DOD path.
+- The cull is one tight loop over four float arrays: 0.32 ms for 100k instances.
+- Adding 100k instances costs 8 ms; the table is filled row by row.
+- Everything is far below a frame: 0.63 ms is 4 % of a 16.7 ms frame at 100k instances.
   The CPU-driven path is not the limit here; the GPU wall time below is.
-
-Verdict: render tables stay DOD; entity store is for the editor-side objects and the same loop can be parallel there.
 
 ## GPU frames (offscreen, 960 x 540, 1 % of the instances move every frame)
 
@@ -109,7 +89,7 @@ The visible counts in the table differ by a handful (2519 against 2522, 220720 a
 ### Verdict
 
 - The GPU path pays from about 30k instances (16 % lower frame wall time at 30k, 24 % at 50k, 34 % at 100k, 51 % at 1M); below that the CPU path is as fast or faster (10k: 0.22 against 0.27 ms) and simpler. `CullMode::AUTO` switches at `GPU_CULL_MIN_INSTANCES` = 30000, and only where the probe recommends it.
-- What it buys is mostly CPU time: 6.7 ms per frame at 1M instances for a single-threaded CPU cull. A parallel CPU cull would cost part of that back (the entity store version needed 0.27 ms for 100k at 8 workers, so about 2.7 ms at 1M if it scaled), so the honest claim is "frees one core and about half the frame at 1M", not "the CPU path cannot do it". At 1M the GPU path's 6.5 ms is the rasterization of 64 million triangles.
+- What it buys is mostly CPU time: 6.7 ms per frame at 1M instances for a single-threaded CPU cull. A parallel CPU cull would cost part of that back (a parallel cull needing about 0.27 ms for 100k at 8 workers would need about 2.7 ms at 1M if it scaled), so the honest claim is "frees one core and about half the frame at 1M", not "the CPU path cannot do it". At 1M the GPU path's 6.5 ms is the rasterization of 64 million triangles.
 - What it costs: no sort by material or depth (the CPU path's keys are not applied; material is a per-instance id so draws still merge by mesh, but front-to-back ordering for early-z is lost), a non-deterministic order inside each mesh bucket, one indirect command per mesh slot even when that mesh is not visible (zero-instance draws are issued), and an extra culling table (32 bytes per instance) on the GPU.
 - Mobile: not measured (no device), so level 0 there. The CPU path is the default on Android, OpenHarmony and iOS (the probe never recommends the GPU path there); the reasons to expect trouble are the non-zero `first_instance` in indirect draws (needs `drawIndirectFirstInstance`, optional on Vulkan), slow storage-buffer loads on tile GPUs and atomics throughput.
 

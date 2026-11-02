@@ -1,9 +1,7 @@
 // engine/graph/include/graph/types.h
-// Types shared by both graph flavours (DOD tables and the entity store variant): handles, errors, type rules, descriptors.
+// Types of the graph: handles, errors, type rules, descriptors.
 // Paradigm: DOD. Plain records, enums and one bit-mask table (TypeRules); no classes, no behaviour in the types.
-// Why shared: both flavours (graph.h = DOD tables, entity_variant/ = the same API on engine/entities) take and return exactly
-// these types, so one test source (tests/api_tests.inl) and one benchmark (bench/graph_bench.cpp) drive both.
-// Who uses it: graph.h, command.h, graph.cpp, types.cpp, entity_variant/, the tests and the benchmark.
+// Who uses it: graph.h, command.h, graph.cpp, types.cpp, the tests and the benchmark.
 #pragma once
 
 #include <span>
@@ -14,7 +12,7 @@
 namespace graph
 {
 // Empty tag types make NodeHandle, SocketHandle and LinkHandle distinct at compile time, so a socket handle cannot be
-// passed where a node is expected. Both flavours use these same handle types; only the storage behind them differs.
+// passed where a node is expected.
 struct NodeTag
 {
 };
@@ -90,7 +88,7 @@ struct NodeDesc
     std::span<const TypeId> outputs = {};
 };
 
-// Creation parameters shared by both flavours. The capacities only pre-size the tables (they grow by doubling).
+// Creation parameters. The capacities only pre-size the tables (they grow by doubling).
 struct GraphDesc
 {
     u32 nodeCapacity = 64;  // initial sizes; the tables grow by doubling

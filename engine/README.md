@@ -9,7 +9,7 @@ Each module has `include/<module>/...` and `src/`, a namespace of the same name,
 | `engine::test` | [test](test/README.md) | `test::` | `TEST_CASE`, `TEST_CHECK`, runner (exit code = failed tests) |
 | `engine::profile` | [profile](profile/README.md) | `profile::` | zones, frame marks, plots; Chrome-trace JSON, optional Tracy |
 
-Later modules: `jobs`, `entities`, `graph`, `reflect`, `ui`, `platform`.
+Later modules: `jobs`, `graph`, `reflect`, `ui`, `platform`.
 The `u8 .. f64` aliases stay global (like reference engine's `uint32`); everything else lives in its module namespace.
 Macros carry the module: `CORE_ASSERT`, `CORE_LOG_INFO`, `PROFILE_ZONE`, `PROFILE_FRAME`, `TEST_CASE`, `TEST_CHECK`.
 

@@ -16,8 +16,6 @@ using namespace editor;
 
 constexpr u32 STRESS_COUNTS[] = { 1000, 10000, 50000, 100000 };
 constexpr const char* STRESS_COUNT_LABELS[] = { "1 000", "10 000", "50 000", "100 000" };
-constexpr u32 STRESS_WORKERS[] = { 0, 4, 8 };
-constexpr const char* STRESS_WORKER_LABELS[] = { "0 workers (inline)", "4 workers", "8 workers" };
 constexpr f32 ORBIT_PER_FRAME = 0.004f;
 constexpr f32 DEFAULT_ASPECT = 16.0f / 9.0f;
 constexpr u32 MAP_POINT_BUDGET = 8000;  // dots drawn per layer, so 100k instances stay cheap to draw
@@ -30,40 +28,15 @@ f64 NowMs()
 
 void Rebuild(StressPanel& panel)
 {
-    panel.m_Entity.reset();
-    panel.m_Jobs.reset();
     render::DestroyStressScene(panel.m_Scene);
     panel.m_Scene = render::StressScene{};
     const u32 count = STRESS_COUNTS[panel.m_CountIndex];
     const f64 t0 = NowMs();
     render::CreateStressScene(panel.m_Scene, { .m_Count = count }, DEFAULT_ASPECT);
-    panel.m_BuildMs[0] = static_cast<f32>(NowMs() - t0);
+    panel.m_BuildMs = static_cast<f32>(NowMs() - t0);
     panel.m_BuiltCount = count;
-    panel.m_BuiltWorkers = -1;
-    panel.m_HistoryNext[0] = panel.m_HistoryNext[1] = 0;
-    std::fill(&panel.m_History[0][0], &panel.m_History[0][0] + 2 * STRESS_HISTORY, 0.0f);
-}
-
-void BuildEntity(StressPanel& panel)
-{
-    panel.m_Entity.reset();
-    panel.m_Jobs = std::make_unique<jobs::JobSystem>(STRESS_WORKERS[panel.m_WorkerIndex]);
-    const f64 t0 = NowMs();
-    panel.m_Entity = render::CreateEntityRenderer(*panel.m_Jobs, panel.m_Scene.m_Materials);
-    for (const render::StressInstance& source : panel.m_Scene.m_Source)
-    {
-        render::EntityAddInstance
-        (
-            *panel.m_Entity,
-            panel.m_Scene.m_Meshes,
-            { .m_Mesh = panel.m_Scene.m_Shapes[source.m_Shape],
-              .m_Material = panel.m_Scene.m_MaterialHandles[source.m_Material],
-              .m_WorldFromLocal = source.m_WorldFromLocal }
-        );
-    }
-    render::EntityFlush(*panel.m_Entity);
-    panel.m_BuildMs[1] = static_cast<f32>(NowMs() - t0);
-    panel.m_BuiltWorkers = static_cast<i32>(panel.m_WorkerIndex);
+    panel.m_HistoryNext = 0;
+    std::fill(std::begin(panel.m_History), std::end(panel.m_History), 0.0f);
 }
 
 void FormatOverlay(StressPanel& panel);
@@ -75,10 +48,6 @@ void Step(StressPanel& panel)
     {
         Rebuild(panel);
     }
-    if (panel.m_Mode == 1 && panel.m_BuiltWorkers != panel.m_WorkerIndex)
-    {
-        BuildEntity(panel);
-    }
     if (panel.m_Running && panel.m_Animate)
     {
         panel.m_Orbit += ORBIT_PER_FRAME;
@@ -88,27 +57,19 @@ void Step(StressPanel& panel)
     const render::CullView view =
         render::MakeCullView(camera.m_ViewProj, camera.m_Position, camera.m_FarDistance, render::PassKind::FORWARD);
     render::FrameStats stats;
-    if (panel.m_Mode == 0)
-    {
-        render::PrepareDrawStream
-        (
-            panel.m_Scene.m_Instances,
-            panel.m_Scene.m_Materials,
-            view,
-            panel.m_Scratch,
-            panel.m_Stream,
-            stats
-        );
-    }
-    else
-    {
-        render::EntityPrepareDrawStream(*panel.m_Entity, view, panel.m_Scratch, panel.m_Stream, stats);
-    }
+    render::PrepareDrawStream
+    (
+        panel.m_Scene.m_Instances,
+        panel.m_Scene.m_Materials,
+        view,
+        panel.m_Scratch,
+        panel.m_Stream,
+        stats
+    );
     panel.m_Stats = stats;
     FormatOverlay(panel);
-    f32* history = panel.m_History[panel.m_Mode];
-    history[panel.m_HistoryNext[panel.m_Mode] % STRESS_HISTORY] = stats.m_CpuMs;
-    ++panel.m_HistoryNext[panel.m_Mode];
+    panel.m_History[panel.m_HistoryNext % STRESS_HISTORY] = stats.m_CpuMs;
+    ++panel.m_HistoryNext;
     ++panel.m_Frame;
 }
 
@@ -154,7 +115,7 @@ void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
     }
     const std::vector<u32>& rows = panel.m_Stream.m_InstanceRows;  // what the camera sees, in draw order
     const u32 visibleStride = static_cast<u32>(rows.size()) / MAP_POINT_BUDGET + 1;
-    const u32 colour = panel.m_Mode == 0 ? ui::Color(ui::UiColor::ACCENT_HOVER) : ui::Color(ui::UiColor::STATUS_OK);
+    const u32 colour = ui::Color(ui::UiColor::ACCENT_HOVER);
     for (u32 i = 0; i < rows.size(); i += visibleStride)
     {
         if (rows[i] >= src.size())
@@ -204,9 +165,7 @@ void FormatOverlay(StressPanel& panel)
     (
         panel.m_OverlayText,
         sizeof(panel.m_OverlayText),
-        "%s%s   instances %u   visible %u (%.1f%%)\ndraws %u   CPU %.3f ms   (cull %.3f, sort %.3f, stream %.3f)",
-        panel.m_Mode == 0 ? "DOD" : "entity store ",
-        panel.m_Mode == 0 ? "" : STRESS_WORKER_LABELS[panel.m_WorkerIndex],
+        "instances %u   visible %u (%.1f%%)\ndraws %u   CPU %.3f ms   (cull %.3f, sort %.3f, stream %.3f)",
         stats.m_InstancesTotal,
         stats.m_InstancesVisible,
         stats.m_InstancesTotal ? 100.0 * stats.m_InstancesVisible / stats.m_InstancesTotal : 0.0,
@@ -231,16 +190,6 @@ void DrawStressPanel(StressPanel& panel)
     }
     ImGui::SetNextItemWidth(130.0f);
     ImGui::Combo("Instances", &panel.m_CountIndex, STRESS_COUNT_LABELS, 4);
-    ImGui::SameLine();
-    ImGui::RadioButton("DOD", &panel.m_Mode, 0);
-    ImGui::SameLine();
-    ImGui::RadioButton("entity store", &panel.m_Mode, 1);
-    if (panel.m_Mode == 1)
-    {
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(160.0f);
-        ImGui::Combo("##workers", &panel.m_WorkerIndex, STRESS_WORKER_LABELS, 3);
-    }
     ImGui::SameLine();
     ImGui::Checkbox("Orbit", &panel.m_Animate);
     ImGui::SameLine();
@@ -269,52 +218,29 @@ void DrawStressPanel(StressPanel& panel)
     );
     ImGui::Text
     (
-        "CPU %.3f ms   cull %.3f   sort %.3f   stream %.3f   (%s%s, scene build %.1f ms)",
+        "CPU %.3f ms   cull %.3f   sort %.3f   stream %.3f   (scene build %.1f ms)",
         static_cast<double>(s.m_CpuMs),
         static_cast<double>(s.m_CullMs),
         static_cast<double>(s.m_SortMs),
         static_cast<double>(s.m_StreamMs),
-        panel.m_Mode == 0 ? "DOD" : "entity store ",
-        panel.m_Mode == 0 ? "" : STRESS_WORKER_LABELS[panel.m_WorkerIndex],
-        static_cast<double>(panel.m_BuildMs[panel.m_Mode])
+        static_cast<double>(panel.m_BuildMs)
     );
-    // History of both paths: the one not selected stops where it was, so the comparison stays on screen.
-    const ImVec2 avail = ImGui::GetContentRegionAvail();
-    const f32 plotWidth = (avail.x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    for (int mode = 0; mode < 2; ++mode)
-    {
-        if (mode > 0)
-        {
-            ImGui::SameLine();
-        }
-        char overlay[48];
-        const u32 last = (panel.m_HistoryNext[mode] + STRESS_HISTORY - 1) % STRESS_HISTORY;
-        std::snprintf
-        (
-            overlay,
-            sizeof(overlay),
-            "%s %.3f ms",
-            mode == 0 ? "DOD" : "entity store",
-            static_cast<double>(panel.m_History[mode][last])
-        );
-        ImGui::PushStyleColor
-        (
-            ImGuiCol_PlotLines,
-            mode == 0 ? ui::Color(ui::UiColor::ACCENT_HOVER) : ui::Color(ui::UiColor::STATUS_OK)
-        );
-        ImGui::PlotLines
-        (
-            mode == 0 ? "##dod" : "##entities",
-            panel.m_History[mode],
-            static_cast<int>(STRESS_HISTORY),
-            static_cast<int>(panel.m_HistoryNext[mode] % STRESS_HISTORY),
-            overlay,
-            0.0f,
-            FLT_MAX,
-            ImVec2(plotWidth, 54.0f)
-        );
-        ImGui::PopStyleColor();
-    }
+    char overlay[48];
+    const u32 last = (panel.m_HistoryNext + STRESS_HISTORY - 1) % STRESS_HISTORY;
+    std::snprintf(overlay, sizeof(overlay), "CPU %.3f ms", static_cast<double>(panel.m_History[last]));
+    ImGui::PushStyleColor(ImGuiCol_PlotLines, ui::Color(ui::UiColor::ACCENT_HOVER));
+    ImGui::PlotLines
+    (
+        "##cpu",
+        panel.m_History,
+        static_cast<int>(STRESS_HISTORY),
+        static_cast<int>(panel.m_HistoryNext % STRESS_HISTORY),
+        overlay,
+        0.0f,
+        FLT_MAX,
+        ImVec2(ImGui::GetContentRegionAvail().x, 54.0f)
+    );
+    ImGui::PopStyleColor();
     if (panel.m_View == 1 && DrawPicture(panel))
     {
         ImGui::End();
@@ -335,8 +261,6 @@ void DrawStressPanel(StressPanel& panel)
 
 void DestroyStressPanel(StressPanel& panel)
 {
-    panel.m_Entity.reset();
-    panel.m_Jobs.reset();
     render::DestroyStressScene(panel.m_Scene);
 }
 }  // namespace editor

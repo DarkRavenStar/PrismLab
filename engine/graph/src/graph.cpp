@@ -1,8 +1,6 @@
 // engine/graph/src/graph.cpp
-// DOD flavour: SoA tables indexed by handle slot, intrusive adjacency lists, retire/revive for undo, Kahn topo cache.
-// Paradigm: DOD. Free functions over the plain tables declared in graph.h; no classes. This is the REAL graph
-// (plan decision). Its twin is entity_variant/src/graph_entity_variant.cpp: same function names, same order, same
-// algorithms, but on engine/entities. Read the two side by side; the differences are called out with "entity store twin" notes.
+// SoA tables indexed by handle slot, intrusive adjacency lists, retire/revive for undo, Kahn topo cache.
+// Paradigm: DOD. Free functions over the plain tables declared in graph.h; no classes.
 // Layout of this file: helpers in the anonymous namespace (columns, adjacency lists, row life cycle, commands, cycle
 // check, topological order), then the public API in the same order as graph.h (life time, edits, history, queries).
 // Design choices and why:
@@ -12,8 +10,8 @@
 //     slot until no command can bring it back.
 //   - Undo stores deltas (command.h), not snapshots: memory grows with the edit, not with the graph.
 //   - Version counters: structureVersion invalidates the topo cache, dataVersion only counts value edits.
-//   - Direct writes: an edit changes the tables at once (the entity store twin has to record commands and flush instead).
-// Measured against the entity store twin in bench/graph_bench.cpp; the numbers are in engine/graph/README.md ("DOD vs entity store").
+//   - Direct writes: an edit changes the tables at once.
+// bench/graph_bench.cpp times insert, delete, validate and topological order.
 #include <algorithm>
 #include <functional>
 
@@ -80,7 +78,7 @@ void FitLinkColumns(LinkTable& table)
     table.nextToLink.resize(size, GRAPH_END);
 }
 
-// Generation-checked liveness: a retired, freed or reused slot reads as invalid. DOD twin of SocketLive (entity store variant).
+// Generation-checked liveness: a retired, freed or reused slot reads as invalid.
 bool SocketValid(const Graph& graph, SocketHandle socket)
 {
     return core::HandleIsValid(graph.sockets.pool, socket);
@@ -169,7 +167,7 @@ void UnthreadLink(Graph& graph, u32 linkIndex)
 // ---- Row life cycle: retire (hidden, slot kept for undo), revive (same handle back), release (slot reusable) -------
 
 // Retire = hide the row but keep its slot: the handle reads as stale, the slot stays off the free list so undo can
-// revive the same handle. entity store twin: add the Retired tag through the command buffer (a flush per step).
+// revive the same handle.
 void RetireLink(Graph& graph, LinkHandle link)
 {
     UnthreadLink(graph, link.index);
@@ -291,7 +289,6 @@ void RemoveNodeRows(Graph& graph, NodeHandle node, bool record)
 // Undo and redo write rows back from the records; the same functions run for the first "do" where possible.
 // RevertCommand undoes one command (called by CommandStackUndo through Undo), ApplyCommand redoes it. Both bump
 // structureVersion (or dataVersion for SET_NODE_DATA), so the topo cache notices undo and redo too.
-// entity store twin: identical structure, but each case needs a Sync (flush) and a Finish step after it.
 void RevertCommand(Graph& graph, const Command& command)
 {
     const std::span<const NodeRecord> nodes = CommandNodes(graph.history, command);
@@ -474,8 +471,7 @@ bool Reaches(Graph& graph, u32 start, u32 target)
 // Called by TopoOrder when builtVersion != structureVersion (the version counter is what makes the cache lazy).
 // Kahn's algorithm. Ready nodes wait in a min-heap of slot indices, so the order depends only on which nodes and
 // links exist, never on list order or insertion history (undo then redo yields the same order).
-// Benchmark "topo" and "validate" (graph_bench.cpp) time this function; entity store twin: the in-degree pass scans the link
-// archetype linearly (cheap) but the propagation pass pays an entity lookup on every hop.
+// Benchmark "topo" and "validate" (graph_bench.cpp) time this function.
 void RebuildTopo(Graph& graph)
 {
     PROFILE_ZONE("graph::TopoRebuild");
@@ -540,8 +536,7 @@ void RebuildTopo(Graph& graph)
 }
 
 // The one place that creates a link row; AddLink (checked) and AddLinkUnchecked (loader path) both end here.
-// Direct writes: allocate the slot, fill the columns, thread it into the lists, record the command. The entity store twin must
-// spawn the entity through the command buffer and flush before it can thread the link.
+// Direct writes: allocate the slot, fill the columns, thread it into the lists, record the command.
 Error CreateLink(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink)
 {
     BeginEdit(graph);
@@ -623,7 +618,7 @@ void SetTypeRules(Graph& graph, const TypeRules& rules)
 
 // Atomic: all argument checks and HandlePoolReserveFree run BEFORE anything is changed, so the node and its sockets
 // either all exist afterwards or nothing changed (out of memory cannot stop half-way). One ADD_NODE command holds the
-// node row and all socket rows. entity store twin: one flush creates the node and all sockets.
+// node row and all socket rows.
 Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode)
 {
     constexpr size_t MAX_SLOTS = 0xffff;  // SocketRecord::slot is u16
@@ -734,7 +729,7 @@ Error AddSocket(Graph& graph, NodeHandle node, Direction direction, TypeId type,
 
 // Removing a node also removes every link on its sockets. With history the command stores the node row, its sockets
 // and the links it took with it (REMOVE_NODE), and every row is only retired; without history the slots are released
-// at once. Benchmark "delete" times this function. entity store twin: the same steps, recorded as commands, one flush.
+// at once. Benchmark "delete" times this function.
 Error RemoveNode(Graph& graph, NodeHandle node)
 {
     PROFILE_ZONE("graph::RemoveNode");
@@ -1005,7 +1000,7 @@ SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction
 }
 
 // The List* functions scan the pool's inUse bytes (holes of removed rows are skipped), so they return handles in
-// ascending slot order. The entity store twin sorts to give the same contract.
+// ascending slot order.
 void ListNodes(const Graph& graph, std::vector<NodeHandle>& out)
 {
     out.clear();
@@ -1058,7 +1053,7 @@ u32 TopoRebuildCount(const Graph& graph)
 }
 
 // The cache check is one integer compare. The returned span points into the cache and is valid until the next
-// structural edit. A cached call (no structural change) costs nothing measurable, see README "DOD vs entity store".
+// structural edit. A cached call (no structural change) costs nothing measurable.
 Error TopoOrder(Graph& graph, std::span<const NodeHandle>* out)
 {
     if (graph.topo.builtVersion != graph.structureVersion)

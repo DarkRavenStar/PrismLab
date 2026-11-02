@@ -80,7 +80,7 @@ struct Workspace
 
     ui::Vec2 m_GraphCentreWorld;  // world point at the middle of the canvas, where library clicks add nodes
     ViewportSlot m_Viewport;  // see viewport.h
-    StressPanel m_Stress;  // the renderer stress scene culled live, DOD against entity store
+    StressPanel m_Stress;  // the renderer stress scene culled live
     ModelViewerPanel
         m_ModelViewer;  // glTF + PBR + IBL viewer controls; the picture comes from the renderer when it lands
     FrameGraphPanel m_FrameGraph;  // the renderer's frame graph plan (demo until a live renderer feeds it)

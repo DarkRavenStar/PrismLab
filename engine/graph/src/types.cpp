@@ -1,7 +1,6 @@
 // engine/graph/src/types.cpp
 // Error names, type rules and the shared command stack.
 // Paradigm: DOD. Free functions over the plain records of types.h and command.h; no state of their own.
-// This file is shared by both flavours (it is part of engine::graph and graph_entity_variant links to it).
 #include <graph/command.h>
 #include <graph/types.h>
 

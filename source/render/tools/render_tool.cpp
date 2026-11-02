@@ -6,7 +6,7 @@
 //   --viewer grid|model.gltf|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size N] --screenshot out.png
 //                                           PBR model viewer: a model lit by an environment (image based lighting)
 //   --viewer-golden golden.png [--write]    the viewer's golden image: the built-in material grid in the procedural sky
-//   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--workers W] [--animate P]
+//   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
 // --backend direct3d12|vulkan picks the GPU backend; --shaders DIR points at the compiled shaders.
 #include <algorithm>
 #include <chrono>
@@ -19,7 +19,6 @@
 
 #include <SDL3/SDL.h>
 #include <core/log.h>
-#include <jobs/jobs.h>
 #include <profile/profile.h>
 #include <render/cull.h>
 #include <render/device.h>
@@ -28,7 +27,6 @@
 #include <render/gpu_cull.h>
 #include <render/ibl.h>
 #include <render/image_decode.h>
-#include <render/instances_entities.h>
 #include <render/model_viewer.h>
 #include <render/particles.h>
 #include <render/preview.h>
@@ -75,7 +73,6 @@ struct Options
     u32 m_Frames = 60;
     u32 m_Width = 1280;
     u32 m_Height = 720;
-    int m_Workers = -1;  // -1 = the default set 0, 4 and 8
     f32 m_AnimatePercent = 0.0f;
     bool m_Bench = false;
     std::string m_Cull = "cpu";  // --cull cpu|gpu|auto
@@ -178,10 +175,6 @@ Options ParseOptions(int argc, char** argv)
         else if (arg == "--frames" && hasValue)
         {
             o.m_Frames = static_cast<u32>(std::max(std::atoi(argv[++i]), 1));
-        }
-        else if (arg == "--workers" && hasValue)
-        {
-            o.m_Workers = std::atoi(argv[++i]);
         }
         else if (arg == "--animate" && hasValue)
         {
@@ -686,58 +679,6 @@ BenchResult BenchDod(StressScene& scene, const StressDesc& desc, u32 frames, f32
     return r;
 }
 
-BenchResult BenchEntity(
-    const StressScene& scene,
-    const StressDesc& desc,
-    u32 frames,
-    f32 aspect,
-    u32 workers,
-    const char* label
-)
-{
-    BenchResult r;
-    r.m_Label = label;
-    jobs::JobSystem jobs(workers);
-    const f64 buildStart = NowSeconds();
-    EntityRendererPtr entities = CreateEntityRenderer(jobs, scene.m_Materials);
-    for (const StressInstance& source : scene.m_Source)
-    {
-        EntityAddInstance
-        (
-            *entities,
-            scene.m_Meshes,
-            { .m_Mesh = scene.m_Shapes[source.m_Shape],
-              .m_Material = scene.m_MaterialHandles[source.m_Material],
-              .m_WorldFromLocal = source.m_WorldFromLocal }
-        );
-    }
-    EntityFlush(*entities);
-    r.m_BuildMs = static_cast<f32>((NowSeconds() - buildStart) * 1000.0);
-    FrameScratch scratch;
-    DrawStream stream;
-    std::vector<f32> cull, sort, streamMs, total;
-    for (u32 frame = 0; frame < frames + BENCH_WARMUP_FRAMES; ++frame)
-    {
-        FrameStats stats;
-        EntityPrepareDrawStream(*entities, OrbitView(desc.m_Count, desc.m_Spacing, aspect, frame), scratch, stream, stats);
-        if (frame >= BENCH_WARMUP_FRAMES)
-        {
-            cull.push_back(stats.m_CullMs);
-            sort.push_back(stats.m_SortMs);
-            streamMs.push_back(stats.m_StreamMs);
-            total.push_back(stats.m_CpuMs);
-            r.m_Visible = stats.m_InstancesVisible;
-            r.m_Draws = stats.m_DrawCalls;
-            r.m_StreamBytes = (stats.m_StreamWords + stats.m_InstancesVisible) * 4;
-        }
-    }
-    r.m_CullMs = Median(cull);
-    r.m_SortMs = Median(sort);
-    r.m_StreamMs = Median(streamMs);
-    r.m_CpuMs = Median(total);
-    return r;
-}
-
 int RunStressBench(const Options& o)
 {
     const StressDesc desc = { .m_Count = o.m_Instances };
@@ -749,16 +690,6 @@ int RunStressBench(const Options& o)
     std::vector<BenchResult> results;
     results.push_back(BenchDod(scene, desc, o.m_Frames, aspect, o.m_AnimatePercent));
     results.back().m_BuildMs = dodBuildMs;
-    if (o.m_Workers >= 0)
-    {
-        results.push_back(BenchEntity(scene, desc, o.m_Frames, aspect, static_cast<u32>(o.m_Workers), "entity store"));
-    }
-    else
-    {
-        results.push_back(BenchEntity(scene, desc, o.m_Frames, aspect, 0, "entity store 0 workers"));
-        results.push_back(BenchEntity(scene, desc, o.m_Frames, aspect, 4, "entity store 4 workers"));
-        results.push_back(BenchEntity(scene, desc, o.m_Frames, aspect, 8, "entity store 8 workers"));
-    }
     std::printf("| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | "
                 "bytes/frame |\n");
     std::printf("|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|\n");

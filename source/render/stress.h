@@ -1,6 +1,5 @@
 // source/render/stress.h
-// The stress scene: N instances of the five procedural shapes on a jittered lattice, with material variants. One generator
-// feeds both the DOD tables and the entity store world, so the two implementations draw the same scene.
+// The stress scene: N instances of the five procedural shapes on a jittered lattice, with material variants.
 #pragma once
 
 #include <vector>
@@ -38,7 +37,7 @@ struct StressScene
     InstanceTable m_Instances;
     MeshHandle m_Shapes[MESH_SHAPE_COUNT];
     std::vector<MaterialHandle> m_MaterialHandles;
-    std::vector<StressInstance> m_Source;  // what the scene was built from (the entity store fill reads the same list)
+    std::vector<StressInstance> m_Source;  // what the scene was built from
     Mat4 m_ViewProj;
     Vec3 m_CameraPosition;
     f32 m_FarDistance = 400.0f;

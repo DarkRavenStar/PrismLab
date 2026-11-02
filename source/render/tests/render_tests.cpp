@@ -1,13 +1,10 @@
 // source/render/tests/render_tests.cpp
-// Host-free tests (no GPU, no window): meshes, frustum, culling, sort keys, draw stream, dirty rows, and the entity store version
-// against the DOD version.
+// Host-free tests (no GPU, no window): meshes, frustum, culling, sort keys, draw stream and dirty rows.
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
-#include <jobs/jobs.h>
 #include <render/cull.h>
-#include <render/instances_entities.h>
 #include <render/mesh.h>
 #include <render/scene.h>
 #include <render/stress.h>
@@ -314,125 +311,5 @@ TEST_CASE(EmptyViewMakesAnEmptyStream)
     FrameStats stats;
     PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
     TEST_CHECK(stream.m_Words.empty() && stats.m_InstancesVisible == 0 && stats.m_DrawCalls == 0);
-    DestroyStressScene(scene);
-}
-
-namespace
-{
-// Fills an entity store renderer from the stress scene's source list; rows match the DOD table.
-EntityRendererPtr MakeEntityFromScene(jobs::JobSystem& jobs, const StressScene& scene)
-{
-    EntityRendererPtr entities = CreateEntityRenderer(jobs, scene.m_Materials);
-    for (const StressInstance& source : scene.m_Source)
-    {
-        EntityAddInstance
-        (
-            *entities,
-            scene.m_Meshes,
-            { .m_Mesh = scene.m_Shapes[source.m_Shape],
-              .m_Material = scene.m_MaterialHandles[source.m_Material],
-              .m_WorldFromLocal = source.m_WorldFromLocal }
-        );
-    }
-    EntityFlush(*entities);
-    return entities;
-}
-
-// Rows of each draw as a sorted list: equal-key ties may come out in a different order, the set per draw may not.
-std::vector<std::vector<u32>> RowsPerDraw(const DrawStream& stream)
-{
-    std::vector<std::vector<u32>> out;
-    DrawRecorder recorder;
-    ExecuteDrawStream(stream, recorder);
-    for (const DrawRecorder::DrawCall& draw : recorder.m_Draws)
-    {
-        std::vector<u32> rows
-        (
-            stream.m_InstanceRows.begin() + draw.m_First,
-            stream.m_InstanceRows.begin() + draw.m_First + draw.m_Count
-        );
-        std::sort(rows.begin(), rows.end());
-        out.push_back(std::move(rows));
-    }
-    return out;
-}
-}  // namespace
-
-TEST_CASE(EntityAndDodBuildTheSameStream)
-{
-    StressScene scene;
-    CreateStressScene(scene, { .m_Count = TEST_INSTANCE_COUNT }, 1.0f);
-    const CullView view =
-        MakeCullView(scene.m_ViewProj, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
-    FrameScratch dodScratch;
-    DrawStream dodStream;
-    FrameStats dodStats;
-    PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, dodScratch, dodStream, dodStats);
-    for (const u32 workers : { 0u, 8u })
-    {
-        jobs::JobSystem jobs(workers);
-        EntityRendererPtr entities = MakeEntityFromScene(jobs, scene);
-        TEST_CHECK(EntityInstanceCount(*entities) == TEST_INSTANCE_COUNT);
-        FrameScratch scratch;
-        DrawStream stream;
-        FrameStats stats;
-        EntityPrepareDrawStream(*entities, view, scratch, stream, stats);
-        TEST_CHECK(stats.m_InstancesVisible == dodStats.m_InstancesVisible);
-        TEST_CHECK(stream.m_Words == dodStream.m_Words);
-        TEST_CHECK(RowsPerDraw(stream) == RowsPerDraw(dodStream));
-    }
-    DestroyStressScene(scene);
-}
-
-TEST_CASE(EntityResultDoesNotDependOnTheWorkerCount)
-{
-    StressScene scene;
-    CreateStressScene(scene, { .m_Count = TEST_INSTANCE_COUNT }, 1.0f);
-    const CullView view =
-        MakeCullView(scene.m_ViewProj, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
-    std::vector<u32> reference;
-    for (const u32 workers : { 0u, 3u, 8u, 27u })
-    {
-        jobs::JobSystem jobs(workers);
-        EntityRendererPtr entities = MakeEntityFromScene(jobs, scene);
-        FrameScratch scratch;
-        DrawStream stream;
-        FrameStats stats;
-        EntityPrepareDrawStream(*entities, view, scratch, stream, stats);
-        if (workers == 0)
-        {
-            reference = stream.m_InstanceRows;
-        }
-        TEST_CHECK(stream.m_InstanceRows == reference);  // identical order, not just the same set
-    }
-    DestroyStressScene(scene);
-}
-
-TEST_CASE(EntityHiddenTagMatchesAZeroPassMask)
-{
-    StressScene scene;
-    CreateStressScene(scene, { .m_Count = 1000 }, 1.0f);
-    const CullView view =
-        MakeCullView(scene.m_ViewProj, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
-    jobs::JobSystem jobs(2);
-    EntityRendererPtr entities = MakeEntityFromScene(jobs, scene);
-    const u32 archetypesBefore = EntityArchetypeCount(*entities);
-    for (u32 row = 0; row < 1000; row += 7)
-    {
-        EntitySetHidden(*entities, row, true);
-        scene.m_Instances.m_PassMask[row] = 0;  // the DOD spelling of "hidden"
-    }
-    EntityFlush(*entities);
-    TEST_CHECK(EntityArchetypeCount(*entities) > archetypesBefore);  // the tag made a second archetype
-    FrameScratch dodScratch;
-    DrawStream dodStream;
-    FrameStats dodStats;
-    PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, dodScratch, dodStream, dodStats);
-    FrameScratch scratch;
-    DrawStream stream;
-    FrameStats stats;
-    EntityPrepareDrawStream(*entities, view, scratch, stream, stats);
-    TEST_CHECK(stats.m_InstancesVisible == dodStats.m_InstancesVisible);
-    TEST_CHECK(RowsPerDraw(stream) == RowsPerDraw(dodStream));
     DestroyStressScene(scene);
 }

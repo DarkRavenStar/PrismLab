@@ -1,10 +1,9 @@
 // engine/graph/include/graph/command.h
-// Undo history shared by both graph flavours: command records holding before/after row deltas, grouped, redo-clearing.
+// Undo history: command records holding before/after row deltas, grouped, redo-clearing.
 // Paradigm: DOD. The history is a set of plain arrays (commands + record rows); there is no command object with
-// virtual apply/undo. Each flavour interprets the records in its own RevertCommand / ApplyCommand (graph.cpp and
-// entity_variant/src/graph_entity_variant.cpp). CommandStackUndo / CommandStackRedo are Template machinery (they take that
-// function as a parameter).
-// Who calls it: graph.cpp and graph_entity_variant.cpp (every edit pushes a command; Undo / Redo walk the stack).
+// virtual apply/undo. graph.cpp interprets the records in its RevertCommand / ApplyCommand. CommandStackUndo / CommandStackRedo are
+// Template machinery (they take that function as a parameter).
+// Who calls it: graph.cpp (every edit pushes a command; Undo / Redo walk the stack).
 #pragma once
 
 #include <vector>
@@ -15,8 +14,8 @@ namespace graph
 {
 // Why deltas and not snapshots: a command stores only the rows it touched (a removed node keeps its node row, its
 // sockets and the links it took with it), so history memory grows with the size of the edits, not of the graph.
-// The records are plain data with handles, so the same CommandStack works for the DOD tables and the entity store variant;
-// each flavour only supplies "apply" and "revert" for the six command types.
+// The records are plain data with handles, so the stack itself
+// only stores them; the graph supplies "apply" and "revert" for the six command types.
 enum class CommandType : u8
 {
     ADD_NODE,       // nodes[0] = the node, sockets = its sockets in list order
@@ -67,10 +66,10 @@ void CommandPushNode(CommandStack& stack, const NodeRecord& record);
 void CommandPushSocket(CommandStack& stack, const SocketRecord& record);
 void CommandPushLink(CommandStack& stack, const LinkRecord& record);
 
-// Truncates the redo tail. Call after the flavour has released the rows those commands kept retired.
+// Truncates the redo tail. Call after the graph has released the rows those commands kept retired.
 void CommandStackTruncateRedo(CommandStack& stack);
 
-// Forgets everything. Call after the flavour has released the rows the commands kept retired.
+// Forgets everything. Call after the graph has released the rows the commands kept retired.
 void CommandStackClear(CommandStack& stack);
 
 // BeginCommandGroup/EndCommandGroup nest; everything pushed between the outermost pair is undone as one step.
@@ -90,7 +89,7 @@ inline std::span<const LinkRecord> CommandLinks(const CommandStack& stack, const
     return { stack.links.data() + command.links.first, command.links.count };
 }
 
-// Undo/redo one step (one command or one whole group) through the flavour's revert/apply function.
+// Undo/redo one step (one command or one whole group) through the graph's revert/apply function.
 template <typename RevertFn>
 Error CommandStackUndo(CommandStack& stack, RevertFn revert)
 {

@@ -1,10 +1,9 @@
 // engine/graph/include/graph/graph.h
-// Typed node graph as DOD tables: SoA node, socket and link tables on core::HandlePool, type rules, topo cache, undo.
-// Paradigm: DOD. This is the real graph implementation (plan decision: the DOD graph is the one to use).
+// Typed node graph as data tables: SoA node, socket and link tables on core::HandlePool, type rules, topo cache, undo.
+// Paradigm: DOD. Plain data and free functions.
 // Plain structs of columns plus free functions that take `Graph&`; no classes, no virtuals, no hidden state.
 // Why DOD here: a graph document is edited and traversed by handle (link -> socket -> node), which is random access,
-// and every hop is one array load by slot index. The entity store flavour (entity_variant/, same API, namespace graph::entity_variant) is
-// kept as a teaching and benchmark variant; it is 2x to 28x slower, see engine/graph/README.md ("DOD vs entity store").
+// and every hop is one array load by slot index.
 // The three ideas of this file:
 //   1. Tables = a core::HandlePool (slot bookkeeping) + one std::vector per column (structure of arrays).
 //   2. A version counter: structureVersion bumps on every topology change, TopoCache::builtVersion remembers which
@@ -23,7 +22,7 @@
 
 namespace graph
 {
-// ---- Data layout (DOD flavour) -------------------------------------------------------------------------------------
+// ---- Data layout (data layout) -------------------------------------------------------------------------------------
 // Each table is a core::HandlePool (it owns the slot bookkeeping: generation, in-use flag, free list) plus one
 // std::vector per column, all indexed by the handle's slot index. The pool's own `items` array holds the empty tag type,
 // so the real data lives in the columns (structure of arrays): a pass that only needs `sockets.node` touches only
@@ -33,7 +32,7 @@ namespace graph
 //   node.firstSocket -> socket.nextSocket -> ...          the node's sockets in creation order
 //   socket.firstFromLink -> link.nextFromLink -> ...      links leaving this socket
 //   socket.firstToLink -> link.nextToLink -> ...          links entering this socket
-// A hop is one array load by index; compare the entity store variant, where every hop goes through the entity table first.
+// A hop is one array load by index.
 constexpr u32 GRAPH_END = core::HANDLE_POOL_END;
 
 // Nodes: one slot per node. firstSocket is the head of the intrusive socket list; visitStamp is scratch.

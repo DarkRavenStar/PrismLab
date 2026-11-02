@@ -14,8 +14,6 @@ Numbers: [BENCHMARKS.md](BENCHMARKS.md) (tool speed), [COMPARISON.md](COMPARISON
 | Kaigen [7] | not documented | not documented | nothing yet | - |
 | C++26 static reflection (P2996) [8] | none: the compiler sees the types | everything at compile time | the long-term replacement for both variants | not usable now: none of our seven compilers implements it |
 
-Kaigen: the public documentation (checked 2026-11-01) lists "Reflection and data" as "soon"; the pages that exist show macro-annotated entity store systems (`entities_system(...)` with `EntityIn(...)` / `EntityInOut(...)` access declarations) but not how component types are declared or reflected.
-
 ## 2. Decisions
 
 ### Tags (reference engine style)

@@ -1,11 +1,8 @@
 // source/render/cull.cpp
 // Frustum cull, sort keys, radix sort and draw-stream encoding.
 //
-// This is the DOD (data-oriented) path, the default of the renderer: one struct of arrays (InstanceTable, scene.h) walked by
-// plain functions, no objects per instance. The entity store version of the same job is instances_entities.cpp; it shares everything from
-// SortDrawItems down (sort keys, radix sort, draw stream) so only the cull and the gather differ. Why both exist: the DOD
-// table is what the benchmarks (BENCHMARKS.md) show to be the cheaper to build and the simpler to hand to the GPU; the entity store
-// version shows what the scheduler gives (parallel chunks, tags as filters) so the two can be read side by side.
+// This is the data-oriented CPU path of the renderer: one struct of arrays (InstanceTable, scene.h) walked by plain
+// functions, no objects per instance. The table is cheap to build and simple to hand to the GPU (BENCHMARKS.md).
 // A frame runs these steps, in order, each in its own function so it can be timed (PROFILE_ZONE) and tested alone:
 //   CullInstances -> BuildDrawItems -> SortDrawItems -> BuildDrawStream   (PrepareDrawStream chains them and fills FrameStats)
 // The GPU-driven tier (gpu_cull.cpp, shaders/cull.hlsl) replaces the first three with compute kernels and gives the same set.
@@ -54,7 +51,6 @@ u64 MakeSortKey(const SortKeyParts& parts)
 // Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask), which is the
 // point of the struct-of-arrays layout: the loop streams 20 bytes per row instead of dragging whole instances through cache.
 // The result is in row order (stable), which the CPU/GPU equality test (gpu_cull_test.cpp) relies on.
-// The entity store twin is EntityCull in instances_entities.cpp.
 void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows)
 {
     PROFILE_ZONE("render::CullInstances");
@@ -230,8 +226,7 @@ void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawStream& strea
 }
 
 // What: the whole CPU-side frame preparation for one pass (cull, keys, sort, stream) plus the timings the stats panel shows.
-// Where: the renderer's CPU path calls it (renderer.cpp, RenderScene); the benchmarks call it directly to time the DOD path
-// against EntityRenderer's equivalent.
+// Where: the renderer's CPU path calls it (renderer.cpp, RenderScene); the benchmarks call it directly to time the CPU path.
 void PrepareDrawStream(
     const InstanceTable& table,
     const MaterialTable& materials,

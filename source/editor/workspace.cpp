@@ -1479,7 +1479,6 @@ void ApplyStartup(Workspace& workspace)
     }
     else if (std::strncmp(workspace.m_Options.m_Open, "stress", 6) == 0)
     {
-        workspace.m_Stress.m_Mode = std::strcmp(workspace.m_Options.m_Open, "stress-entities") == 0 ? 1 : 0;
         workspace.m_Stress.m_View = std::strcmp(workspace.m_Options.m_Open, "stress-3d") == 0 ? 1 : 0;
         workspace.m_Stress.m_ToViewport = std::strcmp(workspace.m_Options.m_Open, "stress-viewport") == 0;
         ImGui::SetWindowFocus("Renderer Stress");

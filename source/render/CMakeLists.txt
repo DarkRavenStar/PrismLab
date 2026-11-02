@@ -1,10 +1,10 @@
 # source/render/CMakeLists.txt
-# prismlab_render_core (prismlab::render_core): host-free renderer data (meshes, tables, cull, sort, draw stream, stress scene,
-# the entity store version of the instance path). No SDL, so it builds and tests with every compiler. The GPU side (SDL GPU device,
+# prismlab_render_core (prismlab::render_core): host-free renderer data (meshes, tables, cull, sort, draw stream, stress scene).
+# No SDL, so it builds and tests with every compiler. The GPU side (SDL GPU device,
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    mesh.cpp scene.cpp cull.cpp stress.cpp instances_entities.cpp framegraph/framegraph.cpp model.cpp gltf_import.cpp image_decode.cpp exr_decode.cpp ibl.cpp showcase.cpp
+    mesh.cpp scene.cpp cull.cpp stress.cpp framegraph/framegraph.cpp model.cpp gltf_import.cpp image_decode.cpp exr_decode.cpp ibl.cpp showcase.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -14,7 +14,7 @@ target_include_directories(prismlab_render_core SYSTEM PRIVATE ${CMAKE_SOURCE_DI
 add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz/miniz.c)
 target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
 target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz)
-target_link_libraries(prismlab_render_core PUBLIC engine::core engine::entities engine::jobs engine::profile)
+target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile)
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)

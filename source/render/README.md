@@ -1,22 +1,16 @@
 # source/render (`render::`)
 
-The renderer: stage R0 (SDL GPU device, material preview, golden test) and stage R1 (DOD tables, CPU culling, sort keys, draw stream, stats, the entity store comparison).
+The renderer: SDL GPU device, material preview, golden test, instance tables, CPU culling, sort keys, draw stream and stats.
 Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Layout
 
 | Target | Files | Needs |
 |---|---|---|
-| `prismlab::render_core` | [vecmath.h](vecmath.h), [mesh.h](mesh.h), [scene.h](scene.h), [cull.h](cull.h), [stress.h](stress.h), [instances_entities.h](instances_entities.h), [framegraph/framegraph.h](framegraph/framegraph.h) | no SDL, no GPU: builds and tests with every compiler |
+| `prismlab::render_core` | [vecmath.h](vecmath.h), [mesh.h](mesh.h), [scene.h](scene.h), [cull.h](cull.h), [stress.h](stress.h), [framegraph/framegraph.h](framegraph/framegraph.h) | no SDL, no GPU: builds and tests with every compiler |
 | `prismlab::render_gpu` | [device.h](device.h), [renderer.h](renderer.h), [preview.h](preview.h), [material_pass.h](material_pass.h), [shaders/forward.hlsl](shaders/forward.hlsl) | SDL3, `prismlab::material` (apps build) |
 | `prismlab::render_ui` | [ui/stats_panel.h](ui/stats_panel.h) | ImGui |
 | `prismlab_render` | [tools/render_tool.cpp](tools/render_tool.cpp) | the command-line tool |
-
-## DOD and entity store side by side
-
-The same job (cull instances, then build the draw stream) exists twice, to read together:
-[scene.cpp](scene.cpp) and [cull.cpp](cull.cpp) are the table version, [instances_entities.cpp](instances_entities.cpp) the `engine/entities` version.
-The header comment of [instances_entities.h](instances_entities.h) lists the differences in one table; sort and stream are shared.
 
 ## Use it
 
@@ -45,7 +39,7 @@ Command line (no window, no input; Windows needs the Vulkan SDK for DXC when the
 prismlab_render --caps [--backend direct3d12|vulkan]
 prismlab_render --preview out.png --shape sphere|plane|cube|torus|cylinder --size 256 --color 0.8,0.3,0.2 --metallic 0 --roughness 0.4
 prismlab_render --golden-check source/render/tests/golden/preview_sphere.png --backend vulkan      # exit 77 = skipped
-prismlab_render --scene stress --bench --instances 100000 --frames 200                             # CPU, DOD against entity store
+prismlab_render --scene stress --bench --instances 100000 --frames 200                             # CPU
 prismlab_render --scene stress --instances 10000 --frames 60 --animate 1 --screenshot out.png      # GPU
 ```
 
@@ -224,7 +218,7 @@ Numbers and limits are in [BENCHMARKS.md](BENCHMARKS.md), "GPU particles".
 
 | Test | What it proves | Where |
 |---|---|---|
-| `prismlab_render_tests` (26: 15 renderer, 11 frame graph) | meshes well formed and wound outwards, frustum, cull equals brute force, radix sort stable, stream grouping and delta encoding, dirty ranges, handle checks, entity store equals DOD at 0 and 8 workers, entity store identical at 0, 3, 8, 27 workers, Hidden tag | host-free, every compiler |
+| `prismlab_render_tests` | meshes well formed and wound outwards, frustum, cull equals brute force, radix sort stable, stream grouping and delta encoding, dirty ranges, handle checks | host-free, every compiler |
 | `prismlab_render_ui_tests` | the stats panel draws a headless ImGui frame | apps build |
 | `prismlab_render_golden_direct3d12`, `_vulkan` | the preview image matches the stored PNG within tolerance, and the frame graph plan of that frame is asserted (1 render pass, 262144 attachment bytes) | needs a GPU and compiled shaders, else SKIP (exit 77) |
 | `prismlab_render_material_golden_direct3d12`, `_vulkan` | per fixture (orange metal, checker + Fresnel, the full node set; parameters and baked), the generated HLSL on the GPU equals the CPU interpreter (`material::Interpret`) at 1024 points, all 13 surface fields; a parameter edit without recompile follows; a negative control proves the comparison can fail; the lit preview draws; texture slot 0 returns the CPU bilinear sample; the editor feed (`SyncMaterial`: recompile on a new version, values only without a compile, a broken text keeps the last good pipeline) and `EditorPreview` (one texture, renders only on change) | needs metagen (host builds), DXC, a GPU, else SKIP (77) |

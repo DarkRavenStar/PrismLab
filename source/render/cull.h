@@ -1,7 +1,6 @@
 // source/render/cull.h
-// CPU frame preparation (DOD version): frustum cull over the SoA bounds, 64-bit sort keys, a stable radix sort and the
-// delta-encoded draw stream. The same DrawItem / sort / stream functions serve the entity store version (instances_entities.h), so the
-// two implementations differ only in how the visible items are found.
+// CPU frame preparation: frustum cull over the SoA bounds, 64-bit sort keys, a stable radix sort and the
+// delta-encoded draw stream.
 #pragma once
 
 #include <vector>

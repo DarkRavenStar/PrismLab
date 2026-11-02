@@ -1,9 +1,8 @@
 // engine/graph/include/graph/handle_pool_ext.h
-// Growth and the retire/revive/release life cycle on top of core::HandlePool, used by both graph flavours.
+// Growth and the retire/revive/release life cycle on top of core::HandlePool, used by the graph tables.
 // Paradigm: DOD for the data (the pool is plain arrays: items, generations, nextFree, inUse, a free-list head), and
 // Template machinery for the code (every function is a template over the pool's item type T, so no .cpp is needed).
-// Used by graph.cpp (DOD tables). The entity store variant does not use it: it has engine::entities's EntityTable instead, where
-// "retired" is a Retired tag component rather than a flipped inUse byte.
+// Used by graph.cpp.
 #pragma once
 
 #include <cstring>

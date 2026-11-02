@@ -223,9 +223,7 @@ void DestroyRenderer(Renderer& renderer)
 //   2. sync the GPU mirror of the tables, uploading only what changed (geometry/material version numbers, dirty row blocks);
 //   3. build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it;
 //   4. fill FrameStats (timings, counts, bytes) for the stats panel and the benchmarks.
-// The DOD path is the default and the one all numbers in BENCHMARKS.md call "CPU path"; the entity store comparison (instances_entities.cpp)
-// is not wired into this function on purpose: it is measured next to it in the benchmark tool, because routing the renderer
-// through the scheduler would add its cost to a hot loop that already runs from plain arrays.
+// The numbers in BENCHMARKS.md call this the "CPU path".
 bool RenderScene(
     Renderer& renderer,
     const MeshTable& meshes,

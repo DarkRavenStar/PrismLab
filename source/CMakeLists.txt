@@ -10,11 +10,8 @@ engine_target_warnings(prismlab_app)
 # Material compiler: built for every preset, apps or not.
 add_subdirectory(material)
 
-# Renderer (R0/R1): host-free tables, culling and the entity store comparison for every preset; the SDL GPU part joins with the apps.
+# Renderer: host-free tables and culling for every preset; the SDL GPU part joins with the apps.
 add_subdirectory(render)
-
-# Editor scene on engine/entities (hierarchy, propagation, selection, extraction into the renderer's instance table).
-add_subdirectory(scene)
 
 if(PRISMLAB_BUILD_APPS)
     add_subdirectory(editor)

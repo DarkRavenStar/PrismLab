@@ -1,10 +1,7 @@
 // engine/graph/tests/support_tests.cpp
 // Building blocks: HandlePool growth and the retire/revive/release life cycle, TypeRules.
 // Paradigm: DOD. Plain test cases over plain data (a HandlePool of a small struct, a TypeRules table); no classes.
-// Covers what the shared API tests (api_tests.inl) cannot see directly: handle_pool_ext.h (DOD flavour only), the
-// type-rule bit masks (types.cpp), and one entity store-only fact: a removed node's entity stays alive in the engine under the
-// Retired tag until the history releases it (the entity store twin of the DOD retired slot).
-#include <graph/entity_variant/graph_entity_variant.h>
+// Covers what the API tests (api_tests.cpp) cannot see directly: handle_pool_ext.h and the type-rule bit masks (types.cpp).
 #include <graph/handle_pool_ext.h>
 #include <graph/types.h>
 #include <doctest/doctest.h>
@@ -60,30 +57,4 @@ TEST_CASE("GraphTypeRules")
     CHECK(graph::TypeRulesAllowConversion(rules, 0, 3) == graph::Error::INVALID_ARGUMENT);
     CHECK(!graph::TypeRulesCanConnect(rules, 0, 5));
     CHECK(graph::ErrorName(graph::Error::CYCLE)[0] == 'C');
-}
-
-// The entity store flavour keeps a removed node's entity alive in the engine (tag Retired) until the history releases it.
-TEST_CASE("GraphEntityVariantRetiredEntityStaysAlive")
-{
-    namespace E = graph::entity_variant;
-    graph::GraphDesc desc;
-    desc.rules = graph::TypeRulesCreate(1);
-    E::Graph g = E::GraphCreate(desc);
-    const graph::TypeId output[] = { 0 };
-    graph::NodeHandle node;
-    REQUIRE(E::AddNode(g, { .kind = 3, .param = 1.5f, .outputs = output }, &node) == graph::Error::NONE);
-    const entities::EntityHandle entity{ node.index, node.generation - 1 };  // graph handles start at generation 1
-    CHECK((g.entities->IsAlive(entity) && (*g.entities)[entity.m_Index].m_Archetype == g.archetypes.node));
-    REQUIRE(E::RemoveNode(g, node) == graph::Error::NONE);
-    CHECK(!E::IsValid(g, node));
-    CHECK((g.entities->IsAlive(entity) && (*g.entities)[entity.m_Index].m_Archetype == g.archetypes.nodeRetired));
-    CHECK((E::NodeCount(g) == 0 && E::SocketCount(g) == 0));
-    REQUIRE(E::Undo(g) == graph::Error::NONE);
-    graph::NodeRecord record;
-    REQUIRE(E::GetNode(g, node, &record) == graph::Error::NONE);
-    CHECK((record.kind == 3 && record.param == 1.5f && E::SocketCount(g) == 1));
-    REQUIRE(E::Redo(g) == graph::Error::NONE);
-    E::ClearHistory(g);  // releases the retired rows: the engine entity is gone, the old handle stays stale
-    CHECK((!g.entities->IsAlive(entity) && !E::IsValid(g, node)));
-    E::GraphDestroy(g);
 }

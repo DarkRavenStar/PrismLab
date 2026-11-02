@@ -302,7 +302,7 @@ int Run(const RunOptions& options, RunStats& stats)
     const fs::path includeRoot =
         options.m_IncludeRoot.empty() ? fs::path() : fs::absolute(options.m_IncludeRoot, ec).lexically_normal();
 
-    // Serial: names. The output is <stem>.meta.cpp; when two inputs share a stem (core/types.h, entities/types.h), each of
+    // Serial: names. The output is <stem>.meta.cpp; when two inputs share a stem (core/types.h, graph/types.h), each of
     // them uses its include path without the extension made an identifier instead (core_types.meta.cpp).
     // cmake/Metagen.cmake applies the same rule, so CMake knows the names at configure time.
     std::vector<Job> jobs;

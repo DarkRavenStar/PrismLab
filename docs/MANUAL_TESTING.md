@@ -110,7 +110,7 @@ build\window\bin\Debug\prismlab_render.exe --scene stress --instances 10000 --fr
 build\window\bin\Debug\prismlab_render.exe --scene stress --bench --instances 100000 --frames 20
 ```
 
-Expect: `driver direct3d12` (the GPU is used, so a real window-less D3D12 device is created), a lit sphere PNG, a 10000-instance PNG with about 2500 visible ([render_stress_10000.png](screenshots/render_stress_10000.png) is the committed one), and a table where DOD is much faster than entity store at 100000 instances.
+Expect: `driver direct3d12` (the GPU is used, so a real window-less D3D12 device is created), a lit sphere PNG, a 10000-instance PNG with about 2500 visible ([render_stress_10000.png](screenshots/render_stress_10000.png) is the committed one), and a table of CPU times for 1000, 10000 and 100000 instances.
 Material pictures: [render_material_checker_fresnel.png](screenshots/render_material_checker_fresnel.png), [render_material_orange_metal.png](screenshots/render_material_orange_metal.png).
 
 ## 7. Stress scene numbers

@@ -3,8 +3,8 @@
 // Renderer Stress panel culls on the CPU) from the same orbiting camera into an RGBA image, and the image is copied to an
 // SDL_Texture that ImGui draws, either inside the Renderer Stress panel or in the Viewport slot.
 //
-// The picture is always made by the renderer's DOD path (render::RenderScene culls and draws the instance table itself); the
-// entity store toggle of the panel changes the CPU numbers it shows, not this picture. Without a GPU (headless runs with no driver, no
+// The picture is made by the renderer (render::RenderScene culls and draws the instance table itself); the panel's CPU
+// numbers come from the CPU path. Without a GPU (headless runs with no driver, no
 // compiled shaders) UpdateStressGpu returns nullptr and the panel keeps the top-down map.
 //
 // USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_Stress.m_WantPicture)` call UpdateStressGpu with the

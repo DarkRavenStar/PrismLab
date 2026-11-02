@@ -48,7 +48,7 @@ Rules a job body must follow:
 
 - Its captured state is at most `JOB_PAYLOAD_BYTES` (40) and trivially copyable: capture references, pointers and small values.
   The `static_assert` in `Submit` says so; a larger state goes into a struct you keep alive, captured by pointer.
-- Each job writes only what it owns, so results do not depend on the thread count (the entity store stages follow this rule).
+- Each job writes only what it owns, so results do not depend on the thread count (the renderer's passes follow this rule).
 - A job may call `Submit`, `ParallelFor` and `Wait` on the same system (nesting depth is bounded only by the shape of the work).
 - Never throw out of a job: the counter would never reach zero.
 
@@ -96,27 +96,19 @@ Round time in microseconds, 2000 rounds, p50 / p99.
 | 64 jobs, 50 us | 1004 / 3483 | 9.0 / 14.2 | 39.3 / 84.7 | 3.8 / 6.0 | 45.8 / 69.5 | 3.6 / 4.3 |
 | 64 jobs, 1 ms | 726 / 1344 | 9.5 / 34.3 | 40.3 / 103 | 4.0 / 18.8 | 43.5 / 124 | 4.2 / 9.9 |
 
-`entities_bench` (20,000 entities, ms per frame, best of 3), 0 / 1 / 8 workers:
-
-| Compiler | Before | After |
-|---|---|---|
-| linux-gcc (WSL) | 0.101 / 0.104 / 1.573 | 0.101 / 0.109 / 0.184 |
-| MSVC 19.40 | 0.128 / 0.125 / 0.176 | 0.132 / 0.129 / 0.141 |
-| clang-cl 19.1.5 | 0.132 / 0.123 / 0.175 | 0.129 / 0.128 / 0.142 |
-
 `jobs_bench` (the throughput table above) did not change beyond run-to-run noise on any compiler: workers rarely sleep while a producer keeps them fed.
 After values, 7 workers, MSVC: 419 ns/job, 369 ns/chunk, fib(27) 3.05 ms; linux-gcc: 411 ns/job, 370 ns/chunk, 2.4 ms; clang-cl: 541 ns/job, 411 ns/chunk, 2.3 ms.
 The 27-worker lines move by more than 20 percent between runs on this PC even without changes (steal-miss storms on an oversubscribed machine), so they are not evidence either way.
 
 Cause: `SubmitJob` called `notify_one` for every submitted job while any worker was marked asleep.
 A sleeper stays counted in `m_Sleepers` until it has been scheduled and re-taken the mutex, so a burst of 64 submits made about 64 futex wake calls on the submitting thread.
-Under WSL2 one such call costs several microseconds, even more when it has to wake a vCPU (the 1 job case shows the price of a single call: 7 us versus 1.6 us on Windows), so 40 chunks per entity store system times a handful of systems per frame cost about 1.4 ms.
+Under WSL2 one such call costs several microseconds, even more when it has to wake a vCPU (the 1 job case shows the price of a single call: 7 us versus 1.6 us on Windows), so 40 chunks per parallel pass times a handful of passes per frame cost about 1.4 ms.
 The sub-millisecond rounds in the table are that cost: 64 jobs with a 50 us gap took 1 ms.
 Fix: at most one notification is in flight (`m_WakePending`), and the woken worker passes the wake-up on to the next sleeper when work is still queued, so wake-ups fan out over the workers instead of running through the submitter.
 Going to sleep and leaving the wait both clear the flag, so a notification nobody consumed cannot silence later submits.
-Determinism is unaffected (the schedule of jobs never mattered; `engine_entities_determinism` passes at 0, 8 and 27 workers on all three compilers).
+Determinism is unaffected: the schedule of jobs never mattered.
 
-Not verified: the exact cost of one futex wake under WSL2 (inferred from the 1 job row, not measured with `perf` or `strace`); that the chain wake adds no latency for very long jobs (the burst table uses 20 ns jobs; the entity store frame uses microsecond jobs and improved).
+Not verified: the exact cost of one futex wake under WSL2 (inferred from the 1 job row, not measured with `perf` or `strace`); that the chain wake adds no latency for very long jobs (the burst table uses 20 ns jobs).
 Not tried: lowering `WORKER_IDLE_POLLS` or the 2 ms sleep timeout, a batch submit path for `ParallelFor` (the single in-flight notification already makes it one wake per burst), and padding `m_Sleepers` and `m_Quit` onto separate cache lines; the numbers above left no gap for them to close.
 Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2), which is the floor of a futex-based wake.
 
@@ -124,7 +116,7 @@ Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2
 
 - A new parallel helper: build it on `ParallelFor` so waiting, zone names and inline mode come for free (for example `ParallelForEach` over a `std::vector`).
 - A different queue: change `Queue`, `TryPop` and `SubmitJob` in [jobs.cpp](src/jobs.cpp) only; the public vocabulary stays.
-- Job dependencies: submit the dependent job from the first job's last line, or use the entity store schedule's graph executor for a whole DAG.
+- Job dependencies: submit the dependent job from the first job's last line, or build the dependency order with `engine::graph` and submit the jobs in that order.
 
 ## Known limits
 

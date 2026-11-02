@@ -13,8 +13,7 @@
 // (ParallelForKind). The measurements for each are in engine/jobs/BENCHMARKS.md.
 // Wait() runs any job while it waits (help-while-wait), so nested parallelism cannot starve the pool.
 // 0 workers = inline mode: Submit runs the job on the spot. See engine/jobs/README.md for the measurements.
-// Who calls it: the entity store layer (engine/entities: schedule, structural change pipeline, graph executor), the benchmarks and
-// the tests. engine/graph reaches it only through engine::entities (the entity_variant flush runs on an inline JobSystem).
+// Who calls it: the renderer (culling and draw-stream passes), the benchmarks and the tests.
 #pragma once
 
 #include <atomic>
