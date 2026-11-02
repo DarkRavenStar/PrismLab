@@ -51,7 +51,7 @@ npm install              # dev dependencies only: typescript, @types/*, @vscode/
 npm run compile
 npm run test:unit        # node:test, real clang and clangd on test/fixtures
 npm run test:host        # starts the installed VS Code with the extension and runs test/host/suite.ts
-npm run test:host:prismlab   # the PrismLab workspace with the clangd extension active: style_options.cpp and an engine header
+npm run test:host:prismlab   # the PrismLab workspace with the clangd extension active: the designated-initializer fixture and an engine header
 npm run package          # dist\prismlab-cpp.vsix
 ```
 

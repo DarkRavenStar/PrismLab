@@ -78,7 +78,7 @@ Writes fully commented copies of source files to `docs/annotated/<path>` from th
 Notes file: `@file` (text goes after the file's leading `//` header) and `@at <text> [#N]` (text goes above the Nth line containing `<text>`, with that line's indentation); text lines are indented two spaces, `#` lines are ignored.
 Added lines start with `//> `, so stripping them returns the source byte for byte: the tool refuses to write a copy that differs in any other way, and a note whose anchor no longer exists is an error (notes cannot rot silently).
 `--check` exits 1 when a copy is missing or out of date (CI / `check.py`).
-The tool also writes `docs/annotated/sources.cmake` (the copies that are translation units); in prismlab `-DPRISMLAB_BUILD_DOCUMENTED=ON` compiles them (`docs/annotated/CMakeLists.txt`), so a copy that drifted or a note that broke the code fails the build.
+The tool also writes `docs/annotated/sources.cmake` (the copies that are translation units), which a project can add to its build so that a copy that drifted or a note that broke the code fails the build.
 Proven on `source/app/version.cpp` and `source/editor/theme.cpp` (both compile as `prismlab_documented`, msvc).
 
 ## Persistent server (`--server`)

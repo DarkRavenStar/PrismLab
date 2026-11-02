@@ -6,8 +6,8 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 const PRISMLAB = process.env.PRISMLAB_ROOT ?? ''; // set by run.ts from the environment; no default
-const STYLE = path.join(PRISMLAB, 'docs', 'style', 'style_options.cpp');
-const HANDLE_POOL = path.resolve(PRISMLAB, '..', 'engine', 'core', 'include', 'core', 'handle_pool.h');
+const STYLE = path.join(PRISMLAB, 'tools', 'vscode', 'prismlab-cpp', 'test', 'host', 'fixtures', 'designated_initializers.cpp');
+const HANDLE_POOL = path.join(PRISMLAB, 'engine', 'core', 'include', 'core', 'handle_pool.h');
 const TIMEOUT = 180_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -51,11 +51,11 @@ test('both extensions are active', async () =>
     assert.ok(vscode.extensions.getExtension('prismlab.prismlab-cpp')?.isActive);
 });
 
-test('completion in style_options.cpp: only fields after the last one set are valid; no duplicate entries', async () =>
+test('completion in the fixture: only fields after the last one set are valid; no duplicate entries', async () =>
 {
     const editor = await open(STYLE);
     const doc = editor.document;
-    // Add a new line `.` after the first `.debugName = "ShadowMap",` of the long-call example (width, height, ... follow it).
+    // Add a new line `.` after the first `.debugName = "ShadowMap",` of the fixture (width, height, ... follow it).
     let line = 0;
     while (!doc.lineAt(line).text.includes('.debugName = "ShadowMap",'))
     {
