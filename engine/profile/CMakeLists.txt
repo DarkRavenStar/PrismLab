@@ -1,0 +1,27 @@
+# engine/profile/CMakeLists.txt
+# Target engine::profile: zones, frame marks, plots. Chrome-trace JSON writer is always built; Tracy is optional.
+add_library(engine_profile STATIC src/profile.cpp)
+add_library(engine::profile ALIAS engine_profile)
+target_include_directories(engine_profile PUBLIC include)
+target_compile_features(engine_profile PUBLIC cxx_std_20)
+target_link_libraries(engine_profile PUBLIC engine::core)
+engine_target_warnings(engine_profile)
+
+if(ENGINE_TRACY_SOURCE_DIR AND EXISTS "${ENGINE_TRACY_SOURCE_DIR}/TracyClient.cpp")
+    add_library(engine_tracy_client STATIC "${ENGINE_TRACY_SOURCE_DIR}/TracyClient.cpp")
+    target_include_directories(engine_tracy_client SYSTEM PUBLIC "${ENGINE_TRACY_SOURCE_DIR}")
+    target_compile_definitions(engine_tracy_client PUBLIC TRACY_ENABLE)
+    target_compile_features(engine_tracy_client PUBLIC cxx_std_17)
+    if(WIN32)
+        target_link_libraries(engine_tracy_client PUBLIC ws2_32 dbghelp)
+    endif()
+    target_link_libraries(engine_profile PUBLIC engine_tracy_client)
+    target_compile_definitions(engine_profile PUBLIC PROFILE_TRACY=1)
+    message(STATUS "engine::profile: Tracy ON (${ENGINE_TRACY_SOURCE_DIR})")
+else()
+    message(STATUS "engine::profile: Tracy OFF (set ENGINE_TRACY_SOURCE_DIR to enable)")
+endif()
+
+if(ENGINE_BUILD_TESTS)
+    engine_add_tests(engine_profile_tests LIBS engine::profile SOURCES tests/profile_tests.cpp)
+endif()

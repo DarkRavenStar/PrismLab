@@ -1,0 +1,545 @@
+// engine/graph/bench/graph_dod_parallel_bench.cpp
+// graph_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD graph's read-only passes (validate, topological sort).
+//
+// Usage: graph_dod_parallel_bench [--repeat N] [--nodes N] [--width W,W,...]
+// Each cell is the best of N runs (default 5) on one graph built with the public API (graph::AddNode / AddLink), 100k nodes by default.
+// Paradigm: DOD. Free functions over the public table columns of graph::Graph; the only class used is jobs::JobSystem.
+//
+// Why this file exists: engine/graph is single-threaded (no thread, atomic or jobs symbol anywhere in include/graph or src/graph.cpp).
+// This bench does NOT change a library function. It re-implements the read-only passes in this file, reading the same public columns,
+// so the cost of making them parallel can be measured and compared with the library's own serial functions:
+//   validate  the library Validate = (A) a scan of the link table and of the socket table + (B) a cold Kahn pass (RebuildTopo).
+//             (A) is one independent check per row: ParallelFor with per-chunk issue counters (summed afterwards).
+//             (B) is the library's own TopoOrder in every row; it is serial because Kahn's order is a chain of dependent steps.
+//   topo      serial library TopoOrder (cold), then two parallel pieces:
+//             - the in-degree pass (one atomic increment per link, which is the only piece of Kahn that is a plain map over links);
+//             - a level-synchronous Kahn (all nodes whose in-degree reached zero are one "level"; a level is processed with a
+//               ParallelFor, and the next level is collected per chunk). It gives a valid order but not the library's
+//               "smallest slot first" order, so it could not replace RebuildTopo without changing the documented determinism.
+//   insert / delete are single-writer by construction (handle pool free list, adjacency lists, command history), measured by graph_bench only.
+// Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the graph_bench default) and 10000 nodes
+// per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a parallel topo sort.
+// The results are checked (same issue count as the library, same node count, every link goes forward in the order), so a fast wrong
+// pass cannot print a number. Run it on an otherwise idle machine. Not a CTest test; build it in Release.
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <span>
+#include <vector>
+
+#include <core/handle_pool.h>
+#include <graph/graph.h>
+#include <jobs/jobs.h>
+
+namespace
+{
+constexpr u32 DEFAULT_NODE_COUNT = 100000;
+constexpr u32 DEFAULT_REPEAT = 5;
+constexpr u32 DEFAULT_WIDTHS[] = { 100, 10000 };
+constexpr u32 WORKER_COUNTS[] = { 0, 2, 4, 8, 16 };
+// Chunks per thread for a flat loop: enough that a slow chunk does not stall the end, few enough that hand-out stays cheap.
+constexpr u32 CHUNKS_PER_THREAD = 4;
+// A chunk smaller than this is not worth a job (about the cost of waking a worker and handing out one chunk).
+constexpr u32 MINIMUM_GRAIN = 1024;
+// Per-chunk counters sit one cache line apart so two chunks never write the same line (false sharing).
+constexpr u32 COUNTER_STRIDE = 16;
+constexpr u32 MAX_CHUNKS = 256;
+constexpr graph::TypeId FLOAT = 0;
+constexpr graph::TypeId INPUTS[] = { FLOAT, FLOAT };
+constexpr graph::TypeId OUTPUTS[] = { FLOAT };
+
+using Clock = std::chrono::steady_clock;
+
+f64 MillisSince(Clock::time_point start)
+{
+    return std::chrono::duration<f64, std::milli>(Clock::now() - start).count();
+}
+
+u32 GrainFor(u32 count, u32 threadCount, u32 minimumGrain)
+{
+    const u32 chunks = threadCount * CHUNKS_PER_THREAD;
+    return std::max(minimumGrain, (count + chunks - 1) / chunks);
+}
+
+// Layered DAG exactly like graph_bench: layers of `width` nodes, each node's two inputs fed from the previous layer.
+struct BuiltGraph
+{
+    graph::Graph m_Graph;
+    std::vector<graph::NodeHandle> m_Nodes;
+};
+
+BuiltGraph BuildLayeredGraph(u32 nodeCount, u32 width)
+{
+    graph::GraphDesc desc;
+    desc.rules = graph::TypeRulesCreate(1);
+    desc.recordHistory = false;  // the passes under test never read the history; keeps the build cheap
+    BuiltGraph built;
+    built.m_Graph = graph::GraphCreate(desc);
+    built.m_Nodes.resize(nodeCount);
+    for (u32 i = 0; i < nodeCount; ++i)
+    {
+        graph::AddNode(built.m_Graph, { .kind = i, .inputs = INPUTS, .outputs = OUTPUTS }, &built.m_Nodes[i]);
+        if (i >= width)
+        {
+            const u32 layerStart = i - i % width;
+            const u32 column = i % width;
+            const u32 a = layerStart - width + column;
+            const u32 b = layerStart - width + (column * 7 + 3) % width;
+            graph::AddLink
+            (
+                built.m_Graph,
+                graph::FindSocket(built.m_Graph, built.m_Nodes[a], graph::Direction::OUTPUT, 0),
+                graph::FindSocket(built.m_Graph, built.m_Nodes[i], graph::Direction::INPUT, 0),
+                nullptr
+            );
+            graph::AddLink
+            (
+                built.m_Graph,
+                graph::FindSocket(built.m_Graph, built.m_Nodes[b], graph::Direction::OUTPUT, 0),
+                graph::FindSocket(built.m_Graph, built.m_Nodes[i], graph::Direction::INPUT, 1),
+                nullptr
+            );
+        }
+    }
+    return built;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Validate, part (A): one independent check per link row and one per socket row. Same checks as graph::Validate, issues counted only.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Checks link rows [begin, end); returns the number of issues. Reads only; safe to run on any number of threads.
+u32 CountLinkIssues(const graph::Graph& g, u32 begin, u32 end)
+{
+    u32 issues = 0;
+    for (u32 l = begin; l < end; ++l)
+    {
+        if (!g.links.pool.inUse[l])
+        {
+            continue;
+        }
+        const graph::SocketHandle from = g.links.from[l];
+        const graph::SocketHandle to = g.links.to[l];
+        if (!core::HandleIsValid(g.sockets.pool, from) || !core::HandleIsValid(g.sockets.pool, to))
+        {
+            ++issues;
+        }
+        else if (g.sockets.direction[from.index] != graph::Direction::OUTPUT || g.sockets.direction[to.index] != graph::Direction::INPUT)
+        {
+            ++issues;
+        }
+        else if (!graph::TypeRulesCanConnect(g.rules, g.sockets.type[from.index], g.sockets.type[to.index]))
+        {
+            ++issues;
+        }
+    }
+    return issues;
+}
+
+// Checks socket rows [begin, end) for the one-link-per-input rule.
+u32 CountSocketIssues(const graph::Graph& g, u32 begin, u32 end)
+{
+    u32 issues = 0;
+    if (!g.rules.oneLinkPerInput)
+    {
+        return 0;
+    }
+    for (u32 s = begin; s < end; ++s)
+    {
+        const u32 first = g.sockets.firstToLink[s];
+        if (g.sockets.pool.inUse[s] && first != graph::GRAPH_END && g.links.nextToLink[first] != graph::GRAPH_END)
+        {
+            ++issues;
+        }
+    }
+    return issues;
+}
+
+u32 ScanSerial(const graph::Graph& g)
+{
+    return CountLinkIssues(g, 0, g.links.pool.capacity) + CountSocketIssues(g, 0, g.sockets.pool.capacity);
+}
+
+u32 ScanParallel(jobs::JobSystem& system, const graph::Graph& g)
+{
+    alignas(64) u32 chunkIssues[MAX_CHUNKS * COUNTER_STRIDE] = {};
+    const u32 threads = system.ThreadCount();
+    system.ParallelFor
+    (
+        "graph.scan.links",
+        g.links.pool.capacity,
+        GrainFor(g.links.pool.capacity, threads, MINIMUM_GRAIN),
+        [&](u32 begin, u32 end, u32 chunk)
+        {
+            chunkIssues[chunk * COUNTER_STRIDE] = CountLinkIssues(g, begin, end);
+        }
+    );
+    u32 total = 0;
+    for (u32 c = 0; c < MAX_CHUNKS; ++c)
+    {
+        total += chunkIssues[c * COUNTER_STRIDE];
+        chunkIssues[c * COUNTER_STRIDE] = 0;
+    }
+    system.ParallelFor
+    (
+        "graph.scan.sockets",
+        g.sockets.pool.capacity,
+        GrainFor(g.sockets.pool.capacity, threads, MINIMUM_GRAIN),
+        [&](u32 begin, u32 end, u32 chunk)
+        {
+            chunkIssues[chunk * COUNTER_STRIDE] = CountSocketIssues(g, begin, end);
+        }
+    );
+    for (u32 c = 0; c < MAX_CHUNKS; ++c)
+    {
+        total += chunkIssues[c * COUNTER_STRIDE];
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Topological sort pieces.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The node a link points into, or GRAPH_END when an end is stale (same rule as RebuildTopo).
+u32 LinkTargetNode(const graph::Graph& g, u32 link)
+{
+    const graph::SocketHandle to = g.links.to[link];
+    return core::HandleIsValid(g.sockets.pool, to) ? g.sockets.node[to.index].index : graph::GRAPH_END;
+}
+
+void InDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
+{
+    inDegree.assign(g.nodes.pool.capacity, 0);
+    for (u32 l = 0; l < g.links.pool.capacity; ++l)
+    {
+        if (g.links.pool.inUse[l] && core::HandleIsValid(g.sockets.pool, g.links.from[l]))
+        {
+            const u32 node = LinkTargetNode(g, l);
+            if (node != graph::GRAPH_END)
+            {
+                ++inDegree[node];
+            }
+        }
+    }
+}
+
+// Many links point at one node, so two chunks can hit the same counter: the increment is atomic (relaxed: only the final
+// value after the join matters, and the join is an acquire/release fence).
+void InDegreeParallel(jobs::JobSystem& system, const graph::Graph& g, std::vector<u32>& inDegree)
+{
+    inDegree.assign(g.nodes.pool.capacity, 0);
+    system.ParallelFor
+    (
+        "graph.indegree",
+        g.links.pool.capacity,
+        GrainFor(g.links.pool.capacity, system.ThreadCount(), MINIMUM_GRAIN),
+        [&](u32 begin, u32 end, u32)
+        {
+            for (u32 l = begin; l < end; ++l)
+            {
+                if (g.links.pool.inUse[l] && core::HandleIsValid(g.sockets.pool, g.links.from[l]))
+                {
+                    const u32 node = LinkTargetNode(g, l);
+                    if (node != graph::GRAPH_END)
+                    {
+                        std::atomic_ref<u32>(inDegree[node]).fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+            }
+        }
+    );
+}
+
+// Scratch for the level-synchronous Kahn, kept between runs so a run allocates nothing once warm.
+struct LevelScratch
+{
+    std::vector<u32> m_InDegree;
+    std::vector<u32> m_Order;  // node slots in the order found
+    std::vector<u32> m_Frontier;
+    std::vector<u32> m_Next;
+    std::vector<std::vector<u32>> m_ChunkNext;
+    u32 m_LevelCount = 0;
+};
+
+// Node slots whose in-degree is zero and that are alive, ascending.
+void CollectSources(const graph::Graph& g, const std::vector<u32>& inDegree, std::vector<u32>& out)
+{
+    out.clear();
+    for (u32 n = 0; n < g.nodes.pool.capacity; ++n)
+    {
+        if (g.nodes.pool.inUse[n] && inDegree[n] == 0)
+        {
+            out.push_back(n);
+        }
+    }
+}
+
+// Level-synchronous Kahn. Per level: ParallelFor over the frontier; each node decrements its successors' in-degree atomically
+// and the thread that brings one to zero owns it (pushes it to its chunk's list). A small frontier is not split (grain >= minimum),
+// so a deep narrow graph degrades to a serial loop plus one ParallelFor call per level.
+void KahnLevels(jobs::JobSystem& system, const graph::Graph& g, LevelScratch& scratch, bool parallelInDegree, u32 minimumFrontierGrain)
+{
+    if (parallelInDegree)
+    {
+        InDegreeParallel(system, g, scratch.m_InDegree);
+    }
+    else
+    {
+        InDegreeSerial(g, scratch.m_InDegree);
+    }
+    scratch.m_Order.clear();
+    scratch.m_LevelCount = 0;
+    CollectSources(g, scratch.m_InDegree, scratch.m_Frontier);
+    if (scratch.m_ChunkNext.size() < MAX_CHUNKS)
+    {
+        scratch.m_ChunkNext.resize(MAX_CHUNKS);
+    }
+    const u32 threads = system.ThreadCount();
+    while (!scratch.m_Frontier.empty())
+    {
+        ++scratch.m_LevelCount;
+        scratch.m_Order.insert(scratch.m_Order.end(), scratch.m_Frontier.begin(), scratch.m_Frontier.end());
+        const u32 frontierSize = static_cast<u32>(scratch.m_Frontier.size());
+        const u32 grain = GrainFor(frontierSize, threads, minimumFrontierGrain);
+        const u32 chunkCount = (frontierSize + grain - 1) / grain;
+        for (u32 c = 0; c < chunkCount; ++c)
+        {
+            scratch.m_ChunkNext[c].clear();
+        }
+        system.ParallelFor
+        (
+            "graph.kahn.level",
+            frontierSize,
+            grain,
+            [&](u32 begin, u32 end, u32 chunk)
+            {
+                std::vector<u32>& next = scratch.m_ChunkNext[chunk];
+                for (u32 i = begin; i < end; ++i)
+                {
+                    const u32 node = scratch.m_Frontier[i];
+                    for (u32 s = g.nodes.firstSocket[node]; s != graph::GRAPH_END; s = g.sockets.nextSocket[s])
+                    {
+                        for (u32 l = g.sockets.firstFromLink[s]; l != graph::GRAPH_END; l = g.links.nextFromLink[l])
+                        {
+                            const u32 target = LinkTargetNode(g, l);
+                            if (target != graph::GRAPH_END &&
+                                std::atomic_ref<u32>(scratch.m_InDegree[target]).fetch_sub(1, std::memory_order_acq_rel) == 1)
+                            {
+                                next.push_back(target);
+                            }
+                        }
+                    }
+                }
+            }
+        );
+        scratch.m_Next.clear();
+        for (u32 c = 0; c < chunkCount; ++c)
+        {
+            scratch.m_Next.insert(scratch.m_Next.end(), scratch.m_ChunkNext[c].begin(), scratch.m_ChunkNext[c].end());
+        }
+        scratch.m_Frontier.swap(scratch.m_Next);
+    }
+}
+
+// True when every node is ordered once and every valid link goes from an earlier to a later node.
+bool OrderIsTopological(const graph::Graph& g, const std::vector<u32>& order)
+{
+    if (order.size() != g.nodes.pool.count)
+    {
+        return false;
+    }
+    std::vector<u32> position(g.nodes.pool.capacity, graph::GRAPH_END);
+    for (u32 i = 0; i < order.size(); ++i)
+    {
+        position[order[i]] = i;
+    }
+    for (u32 l = 0; l < g.links.pool.capacity; ++l)
+    {
+        if (!g.links.pool.inUse[l])
+        {
+            continue;
+        }
+        const graph::SocketHandle from = g.links.from[l];
+        const u32 target = LinkTargetNode(g, l);
+        if (target != graph::GRAPH_END && position[g.sockets.node[from.index].index] >= position[target])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Driver.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Best of `repeat` runs. `prepare` runs before each timed call and is not timed (it bumps the structure version).
+template <typename Prepare, typename Body>
+f64 BestOf(u32 repeat, Prepare&& prepare, Body&& body)
+{
+    f64 best = 1e30;
+    for (u32 r = 0; r < repeat; ++r)
+    {
+        prepare();
+        const Clock::time_point start = Clock::now();
+        body();
+        best = std::min(best, MillisSince(start));
+    }
+    return best;
+}
+
+void Fail(const char* what)
+{
+    std::fprintf(stderr, "graph_dod_parallel_bench: WRONG RESULT in %s\n", what);
+    std::exit(1);
+}
+
+void RunShape(u32 nodeCount, u32 width, u32 repeat)
+{
+    BuiltGraph built = BuildLayeredGraph(nodeCount, width);
+    graph::Graph& g = built.m_Graph;
+    u32 isolatedKind = nodeCount;
+    // One isolated node bumps the structure version, so the next TopoOrder is a cold Kahn rebuild.
+    const auto bump = [&]()
+    {
+        graph::NodeHandle isolated;
+        graph::AddNode(g, { .kind = isolatedKind++, .outputs = OUTPUTS }, &isolated);
+    };
+    const auto none = []() {};
+
+    std::printf("\n== %u nodes, %u per layer (%u levels), %u links; best of %u, ms ==\n", nodeCount, width, nodeCount / width, graph::LinkCount(g), repeat);
+
+    // ---- serial library functions (the baseline) ----
+    const f64 libraryTopo = BestOf(repeat, bump, [&]()
+    {
+        std::span<const graph::NodeHandle> order;
+        if (graph::TopoOrder(g, &order) != graph::Error::NONE || order.size() != graph::NodeCount(g))
+        {
+            Fail("library topo");
+        }
+    });
+    const f64 libraryValidate = BestOf(repeat, bump, [&]()
+    {
+        if (graph::Validate(g, nullptr, 0) != 0)
+        {
+            Fail("library validate");
+        }
+    });
+    u32 scanIssues = 0;
+    const f64 scanSerialMs = BestOf(repeat, none, [&]()
+    {
+        scanIssues = ScanSerial(g);
+    });
+    if (scanIssues != 0)
+    {
+        Fail("serial scan");
+    }
+    std::vector<u32> inDegree;
+    const f64 inDegreeSerialMs = BestOf(repeat, none, [&]()
+    {
+        InDegreeSerial(g, inDegree);
+    });
+    std::printf("library (serial)   validate %8.3f   topo %8.3f   | validate scan only %8.3f   in-degree pass only %8.3f\n", libraryValidate, libraryTopo, scanSerialMs, inDegreeSerialMs);
+    std::printf("so Kahn without the in-degree pass = topo - in-degree = %.3f ms; validate - scan = %.3f ms (the Kahn part)\n", libraryTopo - inDegreeSerialMs, libraryValidate - scanSerialMs);
+
+    // ---- parallel variants ----
+    std::printf("\nworkers | scan (A) | validate = scan(A)+Kahn | speed-up | in-degree | speed-up | Kahn levels (par indeg) | vs serial | levels\n");
+    for (const u32 workers : WORKER_COUNTS)
+    {
+        jobs::JobSystem system(workers);
+        const f64 scanMs = BestOf(repeat, none, [&]()
+        {
+            if (ScanParallel(system, g) != 0)
+            {
+                Fail("parallel scan");
+            }
+        });
+        // Validate with a parallel scan + the library's cold TopoOrder (the Kahn part cannot be split cheaply).
+        const f64 validateMs = BestOf(repeat, bump, [&]()
+        {
+            if (ScanParallel(system, g) != 0)
+            {
+                Fail("parallel validate scan");
+            }
+            std::span<const graph::NodeHandle> order;
+            if (graph::TopoOrder(g, &order) != graph::Error::NONE)
+            {
+                Fail("parallel validate topo");
+            }
+        });
+        const f64 inDegreeMs = BestOf(repeat, none, [&]()
+        {
+            InDegreeParallel(system, g, inDegree);
+        });
+        // Check the in-degree pass against the serial one.
+        std::vector<u32> reference;
+        InDegreeSerial(g, reference);
+        if (reference != inDegree)
+        {
+            Fail("parallel in-degree");
+        }
+        LevelScratch scratch;
+        const f64 levelsMs = BestOf(repeat, none, [&]()
+        {
+            KahnLevels(system, g, scratch, true, MINIMUM_GRAIN);
+        });
+        if (!OrderIsTopological(g, scratch.m_Order))
+        {
+            Fail("level Kahn order");
+        }
+        std::printf
+        (
+            "%7u | %8.3f | %23.3f | %8.2f | %9.3f | %8.2f | %23.3f | %9.2f | %u\n",
+            workers,
+            scanMs,
+            validateMs,
+            libraryValidate / validateMs,
+            inDegreeMs,
+            inDegreeSerialMs / inDegreeMs,
+            levelsMs,
+            libraryTopo / levelsMs,
+            scratch.m_LevelCount
+        );
+    }
+    graph::GraphDestroy(g);
+}
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    u32 repeat = DEFAULT_REPEAT;
+    u32 nodeCount = DEFAULT_NODE_COUNT;
+    std::vector<u32> widths(std::begin(DEFAULT_WIDTHS), std::end(DEFAULT_WIDTHS));
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::strcmp(argv[i], "--repeat") == 0 && i + 1 < argc)
+        {
+            repeat = static_cast<u32>(std::atoi(argv[++i]));
+        }
+        else if (std::strcmp(argv[i], "--nodes") == 0 && i + 1 < argc)
+        {
+            nodeCount = static_cast<u32>(std::atoi(argv[++i]));
+        }
+        else if (std::strcmp(argv[i], "--width") == 0 && i + 1 < argc)
+        {
+            widths.clear();
+            for (const char* p = argv[++i]; *p;)
+            {
+                widths.push_back(static_cast<u32>(std::strtoul(p, const_cast<char**>(&p), 10)));
+                if (*p == ',')
+                {
+                    ++p;
+                }
+            }
+        }
+    }
+    for (const u32 width : widths)
+    {
+        RunShape(nodeCount, width, repeat);
+    }
+    return 0;
+}

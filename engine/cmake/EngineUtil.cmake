@@ -1,0 +1,74 @@
+# engine/cmake/EngineUtil.cmake
+# Helpers shared by the engine and by projects that consume it: warnings, Windows manifest, test registration.
+set(ENGINE_MANIFEST_RC "${CMAKE_CURRENT_LIST_DIR}/asInvoker.rc" CACHE INTERNAL "asInvoker resource")
+set(ENGINE_MANIFEST_FILE "${CMAKE_CURRENT_LIST_DIR}/asInvoker.manifest" CACHE INTERNAL "asInvoker manifest")
+
+# Enables the resource compiler when the toolchain has one (rc.exe, llvm-rc, windres); zig has none, so no manifest there.
+macro(engine_enable_resources)
+    if(WIN32)
+        include(CheckLanguage)
+        check_language(RC)
+        if(CMAKE_RC_COMPILER)
+            enable_language(RC)
+        endif()
+    endif()
+endmacro()
+
+# Warning level and optional warnings-as-errors on one target.
+# MSVC-style front ends (cl, clang-cl) take /W4; GCC, clang, zig and clang++ take -Wall -Wextra -Wpedantic.
+function(engine_target_warnings target)
+    if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC" OR (NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT AND MSVC))
+        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${ENGINE_WARNINGS_AS_ERRORS}>:/WX>)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic $<$<BOOL:${ENGINE_WARNINGS_AS_ERRORS}>:-Werror>)
+    endif()
+    if(WIN32)
+        target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")  # cl, clang-cl and clang++ with the MSVC C runtime
+            target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endif()
+    endif()
+endfunction()
+
+# Embeds the asInvoker manifest into an executable (Windows only; no-op elsewhere).
+#   cl:                      the .manifest file as a source (the linker embeds it).
+#   clang-cl, clang, mingw:  a resource (asInvoker.rc); with an MSVC-style linker the automatic manifest is switched off,
+#                            because merging it through llvm-mt produced exes that fail to start.
+#   zig:                     no resource compiler, so no manifest.
+function(engine_embed_manifest target)
+    if(NOT WIN32)
+        return()
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        target_sources(${target} PRIVATE "${ENGINE_MANIFEST_FILE}")
+    elseif(CMAKE_RC_COMPILER)
+        target_sources(${target} PRIVATE "${ENGINE_MANIFEST_RC}")
+        if(CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+            if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+                # clang++: CMake appends -Xlinker /MANIFEST:EMBED after link options, so the switch has to come later.
+                target_link_libraries(${target} PRIVATE "-Wl,/MANIFEST:NO")
+            else()
+                target_link_options(${target} PRIVATE /MANIFEST:NO)
+            endif()
+        endif()
+    endif()
+endfunction()
+
+# Test executable linked to engine::test (which also supplies main) and registered with CTest.
+#   engine_add_tests(<exe-name> SOURCES a.cpp b.cpp LIBS engine::core)
+# DOCTEST: the sources use doctest (needs ENGINE_DOCTEST_DIR); without it they use the older engine::test macros.
+function(engine_add_tests name)
+    cmake_parse_arguments(ARG "DOCTEST" "" "SOURCES;LIBS" ${ARGN})
+    add_executable(${name} ${ARG_SOURCES})
+    if(ARG_DOCTEST)
+        if(NOT ENGINE_DOCTEST_DIR)
+            message(FATAL_ERROR "${name} uses doctest: set ENGINE_DOCTEST_DIR to the doctest repository folder")
+        endif()
+        target_link_libraries(${name} PRIVATE engine::doctest ${ARG_LIBS})
+    else()
+        target_link_libraries(${name} PRIVATE engine::test ${ARG_LIBS})
+    endif()
+    engine_target_warnings(${name})
+    engine_embed_manifest(${name})
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()

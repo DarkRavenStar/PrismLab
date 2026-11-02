@@ -1,0 +1,29 @@
+{
+    "scopeName": "prismlab.meta-tag.injection",
+    "injectionSelector": "L:comment.line.double-slash",
+    "patterns": [
+        {
+            "include": "#tag"
+        }
+    ],
+    "repository": {
+        "tag": {
+            "begin": "(?<=//)(\\[\\[)\\s*((?:\\w+::)*)(\\w+)",
+            "beginCaptures": {
+                "1": { "name": "punctuation.definition.attribute.begin.cpp" },
+                "2": { "name": "entity.name.namespace.cpp" },
+                "3": { "name": "entity.name.type.struct.cpp" }
+            },
+            "end": "\\]\\]",
+            "endCaptures": {
+                "0": { "name": "punctuation.definition.attribute.end.cpp" }
+            },
+            "contentName": "meta.embedded.prismlab-meta-tag",
+            "patterns": [
+                {
+                    "include": "source.cpp"
+                }
+            ]
+        }
+    }
+}

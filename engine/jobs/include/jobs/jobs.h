@@ -1,0 +1,285 @@
+// engine/jobs/include/jobs/jobs.h
+// JobSystem: per-thread work-stealing deques, caller-owned counters, help-while-wait, inline mode (0 workers).
+// Paradigm: mixed file, labelled per type below.
+//   Job, Counter, JobStats, JobSystemDesc: DOD (plain records, no behaviour; the job is one fixed 64-byte row).
+//   JobSystem: OOP (it owns the worker threads and the queue memory, and enforces the counter / lifetime rules:
+//   a Counter must outlive its jobs, queued jobs are dropped at destruction, thread 0 is the creating thread).
+//   Submit / ParallelFor templates: Template machinery (they erase a lambda into one function pointer + payload).
+// Model in short: thread 0 = the thread that created the system, workers are 1..N, every thread has one ring deque.
+// The owner pushes and pops at the back (LIFO), thieves take from the front (FIFO) starting at a random victim.
+// JobSystemDesc picks the variant: the deque is lock-free Chase-Lev (the default) or spin-locked, or all threads share
+// one bounded ring (JobQueueKind); idle workers sleep on a futex (the default) or a condition variable (JobWakeKind);
+// ParallelFor splits ranges in halves on demand (the default), or submits every chunk up front, or in batches
+// (ParallelForKind). The measurements for each are in engine/jobs/BENCHMARKS.md.
+// Wait() runs any job while it waits (help-while-wait), so nested parallelism cannot starve the pool.
+// 0 workers = inline mode: Submit runs the job on the spot. See engine/jobs/README.md for the measurements.
+// Who calls it: the entity store layer (engine/entities: schedule, structural change pipeline, graph executor), the benchmarks and
+// the tests. engine/graph reaches it only through engine::entities (the entity_variant flush runs on an inline JobSystem).
+#pragma once
+
+#include <atomic>
+#include <new>
+#include <thread>
+#include <type_traits>
+#include <vector>
+
+#include <core/types.h>
+
+namespace jobs
+{
+// Why a fixed record: the queues are plain arrays of these rows, so pushing, popping and stealing are 64-byte copies
+// and one job is exactly one cache line. Why not std::function + shared_ptr: that is what the prototype used, and each
+// job then cost a heap allocation plus atomic refcount traffic (a few hundred ns); a function pointer and an inline
+// payload cost neither.
+// A job is one fixed record: 3 pointers + 40 bytes of captured state. No heap allocation per job (the prototype
+// this was extracted from used std::function + shared_ptr, a few hundred ns each). A lambda that needs more than
+// JOB_PAYLOAD_BYTES captures a pointer to a struct the caller keeps alive (ParallelFor does that for you).
+constexpr u32 JOB_RECORD_BYTES = 64;
+constexpr u32 JOB_PAYLOAD_BYTES = 40;
+// Used by jobs.cpp to align each queue and each stats block, so two threads never share a cache line (false sharing).
+constexpr u32 CACHE_LINE_BYTES = 64;
+// Per-thread ring size (power of two). A push onto a full ring runs the job inline instead of failing.
+constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
+
+// Number of unfinished jobs in a group. The caller owns it (stack, member, pool): no shared_ptr, no allocation.
+// It must outlive every job submitted with it, which Wait() guarantees. It reads zero exactly when all are done.
+// DOD: one atomic integer, no ownership logic; SubmitJob adds one per job, RunJob subtracts one when the job returns.
+// Inline mode never increments it, so it always reads "done" there.
+struct Counter
+{
+    std::atomic<i32> pending{ 0 };
+};
+
+inline bool IsDone(const Counter& counter)
+{
+    // acquire pairs with the release in job completion: everything the jobs wrote is visible after this returns true.
+    return counter.pending.load(std::memory_order_acquire) == 0;
+}
+
+// The variants below are kept side by side so they can be measured against each other on the same build
+// (jobs_bench, engine/jobs/BENCHMARKS.md). Every combination gives the same results; they differ only in cost.
+
+// Where queued jobs live.
+enum class JobQueueKind : u8
+{
+    SpinLock,  // one ring deque per thread behind a test-and-set lock; thieves only try-lock (the original design)
+    ChaseLev,  // one lock-free work-stealing deque per thread (Chase-Lev 2005 in the C11 form of Le et al. 2013)
+    // One bounded lock-free MPMC ring shared by all threads (Vyukov), FIFO, nothing to steal.
+    // Not for recursive fork-join (jobs that submit and Wait, like fib): Wait() helps by taking the OLDEST queued job,
+    // which in a recursion is a high-level node that submits and waits again, so the help-while-wait stack grows with
+    // the number of queued jobs instead of the recursion depth and overflows (fib(18) does on one worker). The deque
+    // kinds pop their own newest job first, which keeps that stack as deep as the recursion. Measured, not a default.
+    SharedRing,
+};
+
+// How an idle worker sleeps and is woken.
+enum class JobWakeKind : u8
+{
+    CondVar,  // mutex + condition variable with a 2 ms timeout as a backstop (the original design)
+    Futex,  // std::atomic wait / notify on a wake epoch (WaitOnAddress on Windows, futex on Linux), no mutex
+};
+
+// How ParallelFor hands out its chunks.
+enum class ParallelForKind : u8
+{
+    EagerChunks,  // the caller submits one job per chunk, then waits (the original design)
+    SplitHalves,  // lazy binary splitting: a range gives away its upper half whenever its thread's queue is empty
+    EagerBatches,  // one job per chunk like EagerChunks, submitted 64 at a time through SubmitBatch
+};
+
+// Construction parameters, usually a designated initialiser: JobSystem({ .m_WorkerThreads = 8 }).
+struct JobSystemDesc
+{
+    u32 m_WorkerThreads = 0;  // 0 = inline mode
+    u32 m_QueueCapacity = DEFAULT_QUEUE_CAPACITY;  // rounded up to a power of two (RoundUpPow2 in jobs.cpp)
+    // Seeds the victim choice of thieves. Different seeds give different steal orders; results must not change.
+    u32 m_StealSeed = 1;
+    // Defaults: the fastest correct combination in BENCHMARKS.md (2 to 5 times cheaper single-producer jobs, 7 to 16 ns
+    // per ParallelFor chunk instead of 84 to 1,180, 5 times faster fan-out / fan-in at 28 threads). Its cost: recursive
+    // fork-join is 15 to 23 percent slower than the spin-locked deque of engine main 5f3c214 (BENCHMARKS.md, open
+    // item).
+    JobQueueKind m_Queue = JobQueueKind::ChaseLev;
+    JobWakeKind m_Wake = JobWakeKind::Futex;
+    ParallelForKind m_ParallelFor = ParallelForKind::SplitHalves;
+};
+
+// Fixed 64-byte record. `Run` receives the payload; the lambda type is erased into that one function pointer.
+// Written by Submit(), copied into a queue slot by SubmitJob, read back by TryPop and executed by RunJob.
+struct Job
+{
+    void (*m_Run)(void* payload) = nullptr;
+    const char* m_Name = nullptr;  // string literal (profiler zone name)
+    Counter* m_Counter = nullptr;
+    alignas(8) unsigned char m_Payload[JOB_PAYLOAD_BYTES];
+};
+static_assert(sizeof(Job) == JOB_RECORD_BYTES, "a job is exactly one cache line");
+
+// Cumulative statistics, summed over all threads by Stats(). Each thread bumps its own padded counters with relaxed
+// atomics, so collecting them costs the hot path one uncontended increment.
+struct JobStats
+{
+    u64 m_Executed = 0;
+    u64 m_Stolen = 0;
+    u64 m_StealMisses = 0;  // a thief found a victim's queue busy (contention signal)
+    u64 m_InlineOverflow = 0;  // pushes that found their ring full and ran the job on the spot
+};
+
+// OOP on purpose: the class owns the worker std::threads, the aligned queue array and the sleep mutex / condition
+// variable, joins and frees them in the destructor, and keeps the invariants (counter incremented before the job is
+// visible, a full ring runs the job inline, one in-flight wake-up). It is not copyable. The data it works on stays in
+// plain records (Job, Queue).
+class JobSystem
+{
+public:
+    // The constructing thread is thread index 0 ("main"); workers are 1..N.
+    explicit JobSystem(const JobSystemDesc& desc);
+    explicit JobSystem(u32 workerThreads);
+    // Joins the workers. Queued jobs are dropped: Wait() on your counters first.
+    ~JobSystem();
+    JobSystem(const JobSystem&) = delete;
+    JobSystem& operator=(const JobSystem&) = delete;
+
+    // Called by user code and by ParallelFor. Template machinery: the lambda is copied into the 40-byte payload and
+    // the static_asserts below reject anything that would not survive a memcpy between queues.
+    // Queues fn(); `counter` (may be null) counts it until it returns. fn must be trivially copyable and fit the
+    // payload: capture references, pointers and small values. Inline mode runs it right here, in submission order.
+    template <typename F>
+    void Submit(const char* name, Counter* counter, F fn)
+    {
+        SubmitJob(MakeJob(name, counter, fn));
+    }
+
+    // Builds the record Submit would queue, without queueing it: fill an array of these and pass it to SubmitBatch.
+    template <typename F>
+    static Job MakeJob(const char* name, Counter* counter, F fn)
+    {
+        static_assert(sizeof(F) <= JOB_PAYLOAD_BYTES, "job captures too much: capture a pointer to a struct instead");
+        static_assert(alignof(F) <= alignof(void*), "job state is over-aligned");
+        static_assert(std::is_trivially_copyable_v<F>, "job state is moved with memcpy between queues");
+        Job job;
+        job.m_Name = name;
+        job.m_Counter = counter;
+        job.m_Run = [](void* payload)
+        {
+            (*static_cast<F*>(payload))();
+        };
+        ::new (static_cast<void*>(job.m_Payload)) F(fn);
+        return job;
+    }
+
+    // Queues `count` jobs at once: one counter update per run of equal counters, one publish of the queue (one lock or
+    // one release store) and at most one wake-up, instead of one of each per job. The records are copied, so the
+    // array may be reused as soon as this returns. Inline mode runs them here, in order.
+    void SubmitBatch(const Job* batch, u32 count);
+
+    // Called by the submitter of a group (and by ParallelFor itself). It never sleeps: see JobSystem::Wait in jobs.cpp.
+    // Runs jobs (any jobs, not only those of `counter`) until the counter reaches zero. Helping instead of sleeping
+    // is what makes nested parallelism safe: a job may ParallelFor and wait without starving the pool.
+    void Wait(Counter& counter);
+
+    // Returns true when a job was run. Typical caller: a loop that waits for something else and wants to stay useful.
+    // Runs one queued job on the calling thread, if there is one. For a scheduling loop that waits on something else.
+    bool HelpOne();
+
+    // The chunk body stays on the caller's stack and is only referenced (void* ctx + a function pointer, see
+    // ParallelForRaw), never copied into a job, so a lambda of any size works.
+    // Splits [0, count) into ceil(count / grain) chunks and runs fn(begin, end, chunkIndex) once per chunk, possibly
+    // on different threads; returns when all chunks are done. One chunk or inline mode runs them here, in order.
+    template <typename F>
+    void ParallelFor(const char* name, u32 count, u32 grain, F&& fn)
+    {
+        ParallelForRaw
+        (
+            name,
+            count,
+            grain,
+            [](void* ctx, u32 begin, u32 end, u32 chunk)
+            {
+                (*static_cast<std::remove_reference_t<F>*>(ctx))(begin, end, chunk);
+            },
+            const_cast<void*>(static_cast<const void*>(&fn))
+        );
+    }
+
+    u32 WorkerCount() const
+    {
+        return static_cast<u32>(m_Threads.size());
+    }
+    u32 ThreadCount() const
+    {
+        return WorkerCount() + 1;
+    }
+    bool InlineMode() const
+    {
+        return m_Threads.empty();
+    }
+
+    // 0 for the main thread and for any thread that is not a worker of this system, 1..N for workers.
+    // Implemented with a thread_local slot that remembers which system set it, so two systems never mix up threads.
+    u32 CurrentThreadIndex() const;
+
+    JobStats Stats() const;  // summed over threads; counters are cumulative
+
+private:
+    // Queue (ring deque + spin lock), ThreadStats (padded counters) and SleepState (mutex + condition variable) are
+    // defined in jobs.cpp so this header stays free of <mutex> and <condition_variable>.
+    struct Queue;
+    struct ThreadStats;
+    struct SharedRing;
+    struct RangeTask;
+    using ChunkFn = void (*)(void* ctx, u32 begin, u32 end, u32 chunk);
+
+    // Inline mode: run now. Otherwise: count, push on the caller's own queue (ring full: run now), wake a sleeper.
+    void SubmitJob(const Job& job);
+    // Pushes up to `count` jobs on queue `self` in one publish; returns how many fit (the rest must run inline).
+    u32 PushJobs(u32 self, const Job* batch, u32 count);
+    // Wakes a sleeper if one exists (after the fence that pairs with the sleeping side, see jobs.cpp).
+    void WakeAfterPush();
+    void ParallelForRaw(const char* name, u32 count, u32 grain, ChunkFn fn, void* ctx);
+    // ParallelForKind::SplitHalves: runs chunks [first, last) of `task`, giving away upper halves while idle threads
+    // could take them.
+    void RunRange(const RangeTask* task, u32 first, u32 last);
+    // The queue the calling thread pushes to: its worker index, 0 for the creating thread, and in ChaseLev mode the
+    // extra locked queue m_QueueCount for any other thread (a Chase-Lev deque allows only one owner).
+    u32 OwnQueue() const;
+    // Approximate, unlocked: is queue `index` empty? (index m_QueueCount is the foreign-thread queue in ChaseLev
+    // mode)
+    bool QueueEmpty(u32 index) const;
+    // True when queue `index` uses the spin-locked ring code (every queue in SpinLock mode, else the foreign queue).
+    bool LockedQueue(u32 index) const
+    {
+        return m_QueueKind == JobQueueKind::SpinLock || index == m_QueueCount;
+    }
+    // Own queue from the back first (LIFO), then one job from the front of another thread's queue (FIFO steal).
+    bool TryPop(u32 self, Job& job);
+    bool TryRunOne(u32 self);
+    // Runs the job, then decrements its counter with release semantics (what the job wrote becomes visible to Wait).
+    void RunJob(u32 self, Job& job);
+    // The worker loop: run, poll, then sleep on the condition variable (see the sleeper scheme in jobs.cpp).
+    void WorkerMain(u32 threadIndex);
+    // Lock-free approximate check of every queue size; idle workers use it to decide whether to sleep.
+    bool AnyQueued() const;
+    // Notifies one sleeper unless a notification is already in flight (m_WakePending).
+    void WakeOneSleeper();
+
+    std::vector<std::thread> m_Threads;
+    // m_Queues and m_Stats hold m_QueueCount + 1 entries each: the main thread, every worker, and one extra queue that
+    // only ChaseLev mode uses (for threads that are neither the creator nor a worker).
+    Queue* m_Queues = nullptr;  // [0] = main, [i] = worker i; allocated aligned, see jobs.cpp
+    ThreadStats* m_Stats = nullptr;
+    SharedRing* m_Ring = nullptr;  // SharedRing mode only
+    u32 m_QueueCount = 0;  // main thread + workers
+    u32 m_ScanCount = 0;  // queues a thief or an idle check scans: m_QueueCount, + 1 in ChaseLev mode
+    u32 m_StealSeed = 1;
+    JobQueueKind m_QueueKind = JobQueueKind::SpinLock;
+    JobWakeKind m_WakeKind = JobWakeKind::CondVar;
+    ParallelForKind m_ParallelForKind = ParallelForKind::EagerChunks;
+    std::thread::id m_Creator;  // owns Chase-Lev deque 0
+    std::atomic<bool> m_Quit{ false };  // set by the destructor; workers leave their loop when they see it
+    std::atomic<u32> m_Sleepers{ 0 };  // workers asleep or about to sleep; Submit reads it
+    std::atomic<bool> m_WakePending{ false };  // a sleeper was notified and has not started looking for work yet
+    std::atomic<u32> m_WakeEpoch{ 0 };  // JobWakeKind::Futex: bumped by every wake; sleepers wait for it to change
+    struct SleepState;
+    SleepState* m_Sleep = nullptr;
+};
+}  // namespace jobs

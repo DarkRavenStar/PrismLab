@@ -1,0 +1,134 @@
+# engine/jobs (`jobs::`)
+
+Work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
+Target `engine::jobs` (links `engine::core`, `engine::profile`).
+Header: [jobs.h](include/jobs/jobs.h). Implementation: [jobs.cpp](src/jobs.cpp). Tests: [jobs_tests.cpp](tests/jobs_tests.cpp). Benchmark: [jobs_bench.cpp](bench/jobs_bench.cpp).
+
+## Model in five lines
+
+- Thread 0 is the thread that created the `JobSystem`; threads 1..N are workers. Every thread has one deque.
+- A thread pushes and pops at the back of its own deque (LIFO: the job it just made is probably hot in cache).
+- Idle threads steal from the front of another deque (FIFO: the oldest job is usually the biggest) starting at a random victim.
+- A `Counter` counts unfinished jobs of a group; `Wait(counter)` runs any available job (not only the group's) until it hits zero.
+  That is what makes nested parallelism safe: a job may `ParallelFor` and wait without starving the pool.
+- `m_WorkerThreads == 0` is inline mode: `Submit` runs the job on the spot, execution order equals submission order, one thread, easy to step through.
+
+`JobSystemDesc` picks the variant: the deque is lock-free Chase-Lev (default) or spin-locked, or all threads share one ring (`m_Queue`); idle workers sleep on a futex (default) or a condition variable (`m_Wake`); `ParallelFor` splits ranges in halves on demand (default), submits every chunk, or submits in batches (`m_ParallelFor`).
+`SubmitBatch` queues an array of jobs built with `MakeJob` at the cost of one submit.
+What each costs, side by side with the code before the variants: [BENCHMARKS.md](BENCHMARKS.md).
+
+## All usages
+
+```cpp
+#include <jobs/jobs.h>
+
+jobs::JobSystem system(8);                          // 8 workers + the calling thread; 0 = inline mode
+jobs::JobSystem system2({ .m_WorkerThreads = 8, .m_QueueCapacity = 4096, .m_StealSeed = 7 });
+
+// One job, one group. The counter is yours: stack, member or pool. It must outlive the jobs (Wait guarantees that).
+jobs::Counter done;
+system.Submit("MyJob", &done, [&result]() { result = Compute(); });
+system.Submit("Other", &done, [=]() { ... });       // more jobs in the same group
+system.Wait(done);                                  // helps with any job until `done` reaches zero
+bool finished = jobs::IsDone(done);                 // poll instead of waiting (acquire load)
+
+system.Submit("FireAndForget", nullptr, fn);        // no counter: you need another way to know it finished
+
+// Data parallel loop: fn(begin, end, chunkIndex) once per chunk of `grain` items; returns when all are done.
+system.ParallelFor("Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { ... });
+
+// A loop that must wait for something else: do useful work meanwhile.
+while (!SomethingElseReady()) { if (!system.HelpOne()) { /* nothing to run */ } }
+
+system.WorkerCount(); system.ThreadCount(); system.InlineMode(); system.CurrentThreadIndex();
+jobs::JobStats s = system.Stats();                  // m_Executed, m_Stolen, m_StealMisses, m_InlineOverflow
+```
+
+Rules a job body must follow:
+
+- Its captured state is at most `JOB_PAYLOAD_BYTES` (40) and trivially copyable: capture references, pointers and small values.
+  The `static_assert` in `Submit` says so; a larger state goes into a struct you keep alive, captured by pointer.
+- Each job writes only what it owns, so results do not depend on the thread count (the entity store stages follow this rule).
+- A job may call `Submit`, `ParallelFor` and `Wait` on the same system (nesting depth is bounded only by the shape of the work).
+- Never throw out of a job: the counter would never reach zero.
+
+## What changed from the prototype it was extracted from
+
+| Prototype | Here | Why |
+|---|---|---|
+| `std::function` per job | fixed 64-byte `Job` record with a type-erased function pointer | no heap allocation per job |
+| `shared_ptr<JobCounter>` per group | caller-owned `Counter` | no allocation, no atomic refcount traffic, lifetime is explicit |
+| mutex-protected `std::deque` | ring buffer behind a test-and-set spin lock (thieves only try-lock) | 2.5x less time per job in the bench below; a Chase-Lev deque needs atomic 64-byte slots, which hides bugs |
+| thieves probe `self+1, self+2, ...` | random start victim per thread (`m_StealSeed`) | idle threads no longer pile onto the same neighbour |
+| one global `queued_` atomic | per-queue size + a sleeper count, fenced | no shared counter touched on every push and pop |
+| a thread-local index shared by all systems | index valid only for the system that set it | a worker of system A that uses system B no longer corrupts its identity |
+| full queue: unbounded growth | full ring: the job runs inline on the submitter | bounded memory, always correct |
+
+## Measurements
+
+The table below is the original spin-locked design, 2026-11-01; every variant, measured again side by side with it, is in [BENCHMARKS.md](BENCHMARKS.md).
+
+Windows 11, 28 logical cores, MSVC 19.44 Release (`/O2`), best of 5, 2026-11-01, `jobs_bench <workers>`.
+`ENGINE_JOBS_MUTEX_QUEUES=ON` builds the mutex variant of the same code.
+
+| Test | Spin lock, 7 workers | Mutex, 7 workers | Spin lock, 27 workers | Mutex, 27 workers |
+|---|---|---|---|---|
+| 1M tiny jobs, one producer (ns/job) | 387 to 421 | 996 to 1134 | 1267 to 1538 | 1550 to 1669 |
+| `ParallelFor`, 65,536 chunks of 16 (ns/chunk) | 438 to 494 | 1008 to 1166 | 1211 to 1581 | 1538 to 1605 |
+| recursive fork-join `fib(27)` (ms) | 3.0 | 4.1 | 1.3 to 1.5 | 1.9 to 2.0 |
+
+Inline mode (0 workers): 11.5 ns per job.
+Reading: a single producer feeding tiny jobs is the worst case for any deque (all thieves contend for one lock); job bodies of a few microseconds hide it.
+27 workers on 28 cores leaves no core for the producer, hence the worse single-producer numbers.
+Tried and dropped: stealing half of the victim's deque per visit (at most 8 jobs) gave no measurable change, so the simpler single-job steal stays.
+
+### Wake-up cost: burst latency and wake-up fix
+
+Measured 2026-11-01 on the same machine (Intel Core i7-14700KF, WSL2 Ubuntu with 12 vCPUs for linux-gcc 13.3), Release, 8 workers, with other builds possibly running on the PC (noise of about 10 to 20 percent on the Windows numbers).
+[jobs_burst_bench.cpp](bench/jobs_burst_bench.cpp) (`jobs_burst_bench [workers] [rounds]`): one round is "submit N tiny jobs (about 20 ns each), `Wait`"; between rounds the submitter idles for a gap, so with 1 ms every worker is asleep and with 0 or 50 us they are still polling or have just gone to sleep.
+Round time in microseconds, 2000 rounds, p50 / p99.
+
+| Burst, gap | linux-gcc before | linux-gcc after | MSVC before | MSVC after | clang-cl before | clang-cl after |
+|---|---|---|---|---|---|---|
+| 1 job, 50 us | 7.0 / 10.3 | 7.2 / 17.3 | 1.6 / 2.4 | 1.6 / 1.9 | 1.7 / 2.5 | 1.6 / 2.1 |
+| 8 jobs, 50 us | 55.7 / 135 | 7.5 / 11.0 | 12.2 / 27.0 | 1.8 / 2.7 | 12.4 / 25.6 | 1.8 / 2.4 |
+| 8 jobs, 1 ms | 62.2 / 182 | 8.1 / 21.4 | 14.3 / 37.0 | 2.2 / 9.0 | 16.7 / 44.6 | 2.1 / 4.9 |
+| 64 jobs, 50 us | 1004 / 3483 | 9.0 / 14.2 | 39.3 / 84.7 | 3.8 / 6.0 | 45.8 / 69.5 | 3.6 / 4.3 |
+| 64 jobs, 1 ms | 726 / 1344 | 9.5 / 34.3 | 40.3 / 103 | 4.0 / 18.8 | 43.5 / 124 | 4.2 / 9.9 |
+
+`entities_bench` (20,000 entities, ms per frame, best of 3), 0 / 1 / 8 workers:
+
+| Compiler | Before | After |
+|---|---|---|
+| linux-gcc (WSL) | 0.101 / 0.104 / 1.573 | 0.101 / 0.109 / 0.184 |
+| MSVC 19.40 | 0.128 / 0.125 / 0.176 | 0.132 / 0.129 / 0.141 |
+| clang-cl 19.1.5 | 0.132 / 0.123 / 0.175 | 0.129 / 0.128 / 0.142 |
+
+`jobs_bench` (the throughput table above) did not change beyond run-to-run noise on any compiler: workers rarely sleep while a producer keeps them fed.
+After values, 7 workers, MSVC: 419 ns/job, 369 ns/chunk, fib(27) 3.05 ms; linux-gcc: 411 ns/job, 370 ns/chunk, 2.4 ms; clang-cl: 541 ns/job, 411 ns/chunk, 2.3 ms.
+The 27-worker lines move by more than 20 percent between runs on this PC even without changes (steal-miss storms on an oversubscribed machine), so they are not evidence either way.
+
+Cause: `SubmitJob` called `notify_one` for every submitted job while any worker was marked asleep.
+A sleeper stays counted in `m_Sleepers` until it has been scheduled and re-taken the mutex, so a burst of 64 submits made about 64 futex wake calls on the submitting thread.
+Under WSL2 one such call costs several microseconds, even more when it has to wake a vCPU (the 1 job case shows the price of a single call: 7 us versus 1.6 us on Windows), so 40 chunks per entity store system times a handful of systems per frame cost about 1.4 ms.
+The sub-millisecond rounds in the table are that cost: 64 jobs with a 50 us gap took 1 ms.
+Fix: at most one notification is in flight (`m_WakePending`), and the woken worker passes the wake-up on to the next sleeper when work is still queued, so wake-ups fan out over the workers instead of running through the submitter.
+Going to sleep and leaving the wait both clear the flag, so a notification nobody consumed cannot silence later submits.
+Determinism is unaffected (the schedule of jobs never mattered; `engine_entities_determinism` passes at 0, 8 and 27 workers on all three compilers).
+
+Not verified: the exact cost of one futex wake under WSL2 (inferred from the 1 job row, not measured with `perf` or `strace`); that the chain wake adds no latency for very long jobs (the burst table uses 20 ns jobs; the entity store frame uses microsecond jobs and improved).
+Not tried: lowering `WORKER_IDLE_POLLS` or the 2 ms sleep timeout, a batch submit path for `ParallelFor` (the single in-flight notification already makes it one wake per burst), and padding `m_Sleepers` and `m_Quit` onto separate cache lines; the numbers above left no gap for them to close.
+Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2), which is the floor of a futex-based wake.
+
+## Extending
+
+- A new parallel helper: build it on `ParallelFor` so waiting, zone names and inline mode come for free (for example `ParallelForEach` over a `std::vector`).
+- A different queue: change `Queue`, `TryPop` and `SubmitJob` in [jobs.cpp](src/jobs.cpp) only; the public vocabulary stays.
+- Job dependencies: submit the dependent job from the first job's last line, or use the entity store schedule's graph executor for a whole DAG.
+
+## Known limits
+
+- `Wait` can nest as deep as the work nests (a job waiting inside a job waiting inside ...); fine for engine workloads, a fiber system would not have the stack depth.
+- Destroying the system drops jobs still queued: wait on your counters first.
+- `JobQueueKind::SharedRing` cannot run jobs that submit and wait (recursive fork-join): help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([BENCHMARKS.md](BENCHMARKS.md), "Known limits").
+- Zone names are string literals; only the pointer is stored.

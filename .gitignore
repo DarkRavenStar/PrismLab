@@ -6,7 +6,8 @@ CMakeUserPresets.json
 .vs/
 imgui.ini
 __pycache__/
-/-
+node_modules/
+*.vsix
 
 # VS Code Local History snapshots
 .history/

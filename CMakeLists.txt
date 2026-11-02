@@ -1,5 +1,5 @@
 # CMakeLists.txt
-# PrismLab: node-graph material workbench. Consumes the engine (submodule engine/), SDL3 and Dear ImGui (docking) from thirdparty/ submodules.
+# PrismLab: node-graph material workbench. Builds the engine (engine/), SDL3 and Dear ImGui (docking, from the thirdparty/ submodules).
 cmake_minimum_required(VERSION 3.22)  # 3.22 so the Android SDK CMake (3.22.1) can build it
 project(prismlab VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -18,11 +18,11 @@ include(cmake/Deps.cmake)
 # The engine comes first: it provides engine_target_warnings / engine_embed_manifest / engine_add_tests.
 set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine tests run in this tree too, with every compiler
 set(ENGINE_BUILD_UI ${PRISMLAB_BUILD_APPS} CACHE BOOL "" FORCE)  # engine::ui needs the imgui target defined below
-# First-party tools (metagen codegen) come from the programs submodule; engine/reflect builds metagen with this compiler.
+# First-party tools (metagen codegen) live in tools/; engine/reflect builds metagen with this compiler.
 if(DEFINED PRISMLAB_DEP_TOOLS_DIR AND NOT "${PRISMLAB_DEP_TOOLS_DIR}" STREQUAL "")
     set(PRISMLAB_TOOLS_DIR "${PRISMLAB_DEP_TOOLS_DIR}")
 else()
-    set(PRISMLAB_TOOLS_DIR "${CMAKE_SOURCE_DIR}/programs")
+    set(PRISMLAB_TOOLS_DIR "${CMAKE_SOURCE_DIR}/tools")
 endif()
 if(EXISTS "${PRISMLAB_TOOLS_DIR}/metagen/CMakeLists.txt")
     set(ENGINE_METAGEN_DIR "${PRISMLAB_TOOLS_DIR}/metagen" CACHE PATH "" FORCE)

@@ -15,7 +15,7 @@ With no reference, init clones from the url.
 init    register missing submodules from the local reference clone, point the local config at it, check out the pin
 status  one line per dependency: present, at the pin, dirty
 link    write an uncommitted CMakeUserPresets.json that sets PRISMLAB_DEP_<NAME>_DIR to the reference clones (junction mode)
-bump    move the pin to the reference clone's HEAD and check it out (engine, after you commit there)
+bump    move the pin to the reference clone's HEAD and check it out
 pin     record the current submodule HEAD of the named dependencies in deps.tsv
 """
 import json

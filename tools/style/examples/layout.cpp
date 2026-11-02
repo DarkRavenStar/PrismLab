@@ -1,0 +1,42 @@
+// examples/layout.cpp -- golden input covering the layout rules and includes.
+#include "render/device.h"
+#include <vector>
+#include <windows.h>
+#include <cstdint>
+#include "layout.h"
+
+namespace ex {
+struct Arena {
+    std::uint8_t *base = nullptr;
+    std::uint32_t capacity = 0;
+    std::uint32_t used    =   0;
+};
+
+enum class Filter : std::uint8_t { Nearest, Linear, };
+
+class Span {
+public:
+    Span(int *first, int *last) : m_Begin(first), m_End(last), m_Count(0) {}
+    int Size() const { return m_Count; }
+private:
+    int *m_Begin;
+    int *m_End;
+    int m_Count;
+};
+
+int Sign(int value) {
+    if (value > 0) return 1;
+    else if (value < 0) { return -1; }
+    for (int i = 0; i < 3; ++i) value += i;
+    while (value > 100) value /= 2;
+    return 0;
+}
+
+void S12(Device &device) {
+    Texture shadowMap = createTexture(device, { .debugName = "ShadowMap", .width = 2048, .height = 2048, .filter = Filter::Nearest, .renderTarget = true, });
+    Buffer b = createBuffer(device, {.debugName="V", .data={1,2,3}});
+    int values[] = {1,2,3};
+    auto fn = [&](int x) { return x + 1; };
+    const int result = SomeVeryLongFunctionName(firstArgumentValue, secondArgumentValue, thirdArgumentValue, fourthArgument);
+}
+}

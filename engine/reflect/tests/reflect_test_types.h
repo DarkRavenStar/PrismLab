@@ -1,0 +1,81 @@
+// engine/reflect/tests/reflect_test_types.h
+// Tagged types for the reflection tests: nested structs, enums, fixed arrays, std::array, vectors (of structs too),
+// strings, namespaces, attributes, skip and transient members.
+#pragma once
+
+#include <array>
+#include <string>
+#include <vector>
+
+#include <core/types.h>
+#include <reflect/meta.h>
+
+namespace rt
+{
+META_ENUM()
+enum class Channel : u8
+{
+    RED,
+    GREEN,
+    BLUE = 7,
+};
+
+META_ENUM()
+enum class Offset : i16
+{
+    BACK = -3,
+    NONE = 0,
+    FORWARD = 300,
+};
+
+META_STRUCT()
+struct Vec3
+{
+    f32 m_X = 0.0f;
+    f32 m_Y = 0.0f;
+    f32 m_Z = 0.0f;
+};
+
+namespace scene
+{
+META_STRUCT(component, category = "Scene")
+struct Transform
+{
+    META_PROPERTY(ui.drag, min = 0.01f)
+    f32 m_Scale = 1.0f;
+    Vec3 m_Position{};          // resolved from rt::scene outwards: rt::Vec3
+    std::array<Vec3, 2> m_Bounds{};
+    Channel m_Channel = Channel::RED;
+    Offset m_Offset = Offset::NONE;
+
+    META_PROPERTY(transient)
+    u32 m_CacheKey = 0;
+    META_PROPERTY(skip)
+    void* m_UserData = nullptr;
+};
+
+META_STRUCT()
+struct Node
+{
+    std::string m_Name;
+    Transform m_Transform{};
+    u8 m_Weights[4] = { 0, 0, 0, 0 };
+    std::vector<i32> m_Ids;
+    std::vector<Vec3> m_Points;
+    std::vector<Channel> m_Channels;
+    bool m_Visible = true;
+    i64 m_Big = 0;
+    u64 m_Huge = 0;
+    f64 m_Precise = 0.0;
+    i8 m_Tiny = 0;
+    u16 m_Short = 0;
+};
+
+META_STRUCT()
+struct Scene
+{
+    std::vector<Node> m_Nodes;
+    int m_Version = 1; // spelled `int`: resolved through the builtin aliases
+};
+} // namespace scene
+} // namespace rt

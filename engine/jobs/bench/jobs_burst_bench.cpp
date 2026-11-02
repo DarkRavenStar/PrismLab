@@ -1,0 +1,113 @@
+// engine/jobs/bench/jobs_burst_bench.cpp
+// Burst latency of the job system: submit N tiny jobs, Wait, repeat, with an idle gap between rounds.
+// Exposes sleep and wake-up cost: after a long gap the workers sleep, so the first jobs of the next burst pay the wake-up.
+// Usage: jobs_burst_bench [workers] [rounds]   prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
+// Paradigm: DOD. A plain measuring program: free functions and local arrays of samples, no classes of its own.
+// Why it exists: jobs_bench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
+// varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
+// fully asleep workers. It produced the "before / after" numbers of the m_WakePending fix, recorded in
+// engine/jobs/README.md ("Wake-up cost: burst latency and wake-up fix").
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include <jobs/jobs.h>
+
+namespace
+{
+using Clock = std::chrono::steady_clock;
+
+constexpr u32 DEFAULT_WORKERS = 8;
+constexpr u32 DEFAULT_ROUNDS = 2000;
+constexpr u32 WARMUP_ROUNDS = 50;
+constexpr u32 BURST_SIZES[] = { 1, 8, 64 };
+constexpr u32 GAP_MICROS[] = { 0, 50, 1000 };
+// Work per job: a few dozen ALU operations, about 20 ns, so the burst cost is scheduling, not work.
+constexpr u32 JOB_SPIN_ITERATIONS = 16;
+
+double MicrosSince(Clock::time_point start)
+{
+    return std::chrono::duration<double, std::micro>(Clock::now() - start).count();
+}
+
+// Busy gap, not sleep_for: Windows sleeps in 1 to 15 ms steps, which would hide the 50 us case.
+void BusyGap(u32 micros)
+{
+    if (micros == 0)
+    {
+        return;
+    }
+    const auto start = Clock::now();
+    while (MicrosSince(start) < static_cast<double>(micros))
+    {
+    }
+}
+
+double Percentile(std::vector<double>& sorted, double fraction)
+{
+    const size_t index = static_cast<size_t>(fraction * static_cast<double>(sorted.size() - 1));
+    return sorted[index];
+}
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    const u32 workers = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : DEFAULT_WORKERS;
+    const u32 rounds = argc > 2 ? static_cast<u32>(std::atoi(argv[2])) : DEFAULT_ROUNDS;
+    std::printf("jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n", workers, rounds);
+    std::printf("%6s %8s %9s %9s %9s %9s\n", "jobs", "gap_us", "p50", "p90", "p99", "max");
+    jobs::JobSystem system(workers);
+    std::atomic<u64> sink{ 0 };
+    for (u32 burst : BURST_SIZES)
+    {
+        for (u32 gap : GAP_MICROS)
+        {
+            std::vector<double> samples;
+            samples.reserve(rounds);
+            for (u32 r = 0; r < rounds + WARMUP_ROUNDS; ++r)
+            {
+                const auto start = Clock::now();
+                jobs::Counter counter;
+                for (u32 i = 0; i < burst; ++i)
+                {
+                    system.Submit
+                    (
+                        "tiny",
+                        &counter,
+                        [&sink]()
+                        {
+                            u64 x = 1;
+                            for (u32 k = 0; k < JOB_SPIN_ITERATIONS; ++k)
+                            {
+                                x = x * 6364136223846793005ull + 1442695040888963407ull;
+                            }
+                            sink.fetch_add(x, std::memory_order_relaxed);
+                        }
+                    );
+                }
+                system.Wait(counter);
+                const double round = MicrosSince(start);
+                if (r >= WARMUP_ROUNDS)
+                {
+                    samples.push_back(round);
+                }
+                BusyGap(gap);
+            }
+            std::sort(samples.begin(), samples.end());
+            std::printf
+            (
+                "%6u %8u %9.1f %9.1f %9.1f %9.1f\n",
+                burst,
+                gap,
+                Percentile(samples, 0.50),
+                Percentile(samples, 0.90),
+                Percentile(samples, 0.99),
+                samples.back()
+            );
+        }
+    }
+    return sink.load() == 0 ? 1 : 0;
+}

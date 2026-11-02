@@ -6,7 +6,7 @@ Compilers (CMake presets, see tools/toolchains.py): window msvc clang-cl clang z
 linux-gcc linux-clang (the Android presets only configure and build the native library).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
   all       every preset; a compiler that is not installed prints SKIP with the reason
-Steps per compiler: configure build test smoke manifest. Once per run: format, engine (the engine repo built on its own
+Steps per compiler: configure build test smoke manifest. Once per run: format, engine (the engine built on its own
 with MSVC, only when msvc is selected). Logs of every step: build/check-logs/<compiler>-<step>.log.
 Exit code = number of failed steps. A failed step prints the last lines of its output.
 """
@@ -155,14 +155,14 @@ def format_step(use_codeformat=True):
 
 
 def engine_step():
-    """The engine repo on its own (its CMakePresets.json), MSVC."""
+    """The engine libraries on their own (engine/CMakePresets.json), MSVC."""
     if not (ENGINE / "CMakeLists.txt").exists():
-        return None, "engine repo not found"
+        return None, "engine folder not found"
     info = TC.resolve("msvc")
     if not info["found"]:
         return None, info["detail"]
     output = ""
-    # The engine preset points at doctest beside a standalone engine checkout; here the engine is prismlab's submodule.
+    # The engine preset points at doctest beside a standalone engine checkout; here the engine is a folder of this repository.
     doctest = f"-DENGINE_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
     for cmd in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc"]):
         code, out = TC.invoke("msvc", cmd, ENGINE, info)

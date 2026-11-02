@@ -1,0 +1,33 @@
+# tools/style
+
+`.clang-format` is the machine-readable half of the code style in `prismlab/docs/style/README.md`.
+It targets clang-format 19.1.5 (Visual Studio 2022 ships it); `codeformat` (`tools/codeformat`) adds what clang-format cannot do.
+Run order: `clang-format`, then `codeformat`.
+This file is the source of truth; copies sit at the roots of `engine` and `prismlab` (`python -I sync.py`).
+
+## Options and the S item they serve
+
+| Option | Serves |
+|---|---|
+| `IndentWidth: 4`, `UseTab: Never`, `ContinuationIndentWidth: 4` | indentation |
+| `BreakBeforeBraces: Custom` + `BraceWrapping` (incl. `BeforeLambdaBody`), `InsertBraces: true` | Allman braces, always braces |
+| `AlignConsecutive*: None`, `AlignArrayOfStructures: None` | fields not column-aligned |
+| `BreakConstructorInitializers: BeforeComma`, `PackConstructorInitializers: Never` | leading-comma initializers |
+| `AllowShort*OnASingleLine: None/Never/false` | (both allowed; clang-format cannot keep existing one-liners, so none) |
+| `ColumnLimit: 120` | column limit |
+| `PointerAlignment: Left`, `ReferenceAlignment: Pointer` | `T* p`, `T& r` |
+| `AlignAfterOpenBracket: BlockIndent`, `BinPackArguments/Parameters: false`, `AllowAll*OnNextLine: false` | interim layout (`(` stays on the name line; codeformat pass `paren-own-line` gives the preferred one) |
+| `Cpp11BracedListStyle: false` | `{ 1, 2, 3 }` |
+| `AllowShortEnumsOnASingleLine: false` | one enum value per line |
+| `IncludeBlocks: Regroup`, `IncludeCategories`, `SortIncludes` | own header, std, other `<>`, project `""` |
+| `ReflowComments: false`, `AlignTrailingComments: Leave` | comments are never touched |
+| `FixNamespaceComments`, `NamespaceIndentation: None`, `IndentCaseLabels`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine` | layout details inherited from the earlier style |
+
+Not enforceable by clang-format: some layout rules (review, codeformat checks later), trailing comma in multi-line braced lists (codeformat pass `trailing-comma`).
+
+## Test
+
+```powershell
+python -I test_golden.py            # formats examples/*.cpp, compares to expected/*.cpp, dry-run --Werror on expected/
+python -I test_golden.py --update   # regenerate expected/ after a deliberate config change; review the diff
+```

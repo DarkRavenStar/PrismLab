@@ -1,0 +1,215 @@
+// tools/metagen/src/main.cpp
+// metagen command line. Every option and usage: ../README.md.
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#include "metagen.h"
+
+namespace
+{
+constexpr int EXIT_USAGE = 2;
+
+const char* const USAGE =
+    "usage: metagen --out-dir <dir> [options] <inputs...> [@response-file]\n"
+    "  inputs                 C++ headers with META_* tags and .meta table files\n"
+    "  --out-dir <dir>        where <stem>.meta.cpp, <target>.registry.meta.cpp and the cache go\n"
+    "  --target <name>        CMake target name; generated function MetaRegister_<name> (default: metagen)\n"
+    "  --variant table|template  runtime variant (default: table; see COMPARISON.md)\n"
+    "  --include-root <dir>   include inputs under <dir> by their relative path (default: absolute paths)\n"
+    "  --depfile <file>       write a Makefile-style depfile for <stamp>\n"
+    "  --stamp <file>         touch <file> after every successful run\n"
+    "  --jobs <n>             worker threads (default: hardware threads)\n"
+    "  --no-cache             ignore and do not write the cache manifest\n"
+    "  --check                write nothing; exit 1 when an output is stale\n"
+    "  --time                 print timing and counts\n"
+    "  -v, --verbose          print every written file\n"
+    "  --version\n";
+
+bool ReadResponseFile(const char* path, std::vector<std::string>& args)
+{
+    std::FILE* file = std::fopen(path, "rb");
+    if (!file)
+    {
+        return false;
+    }
+    std::string text;
+    char buffer[4096];
+    size_t got = 0;
+    while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
+    {
+        text.append(buffer, got);
+    }
+    std::fclose(file);
+    // One argument per line or separated by spaces; "quoted" arguments may contain spaces.
+    std::string current;
+    bool quoted = false;
+    bool any = false;
+    for (char c : text)
+    {
+        if (c == '"')
+        {
+            quoted = !quoted;
+            any = true;
+        }
+        else if (!quoted && (c == ' ' || c == '\n' || c == '\r' || c == '\t'))
+        {
+            if (any)
+            {
+                args.push_back(current);
+            }
+            current.clear();
+            any = false;
+        }
+        else
+        {
+            current.push_back(c);
+            any = true;
+        }
+    }
+    if (any)
+    {
+        args.push_back(current);
+    }
+    return true;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    std::vector<std::string> args;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (argv[i][0] == '@')
+        {
+            if (!ReadResponseFile(argv[i] + 1, args))
+            {
+                std::fprintf(stderr, "metagen: error: cannot read response file %s\n", argv[i] + 1);
+                return EXIT_USAGE;
+            }
+        }
+        else
+        {
+            args.emplace_back(argv[i]);
+        }
+    }
+
+    metagen::RunOptions options;
+    bool printTime = false;
+    for (size_t i = 0; i < args.size(); ++i)
+    {
+        const std::string& a = args[i];
+        auto value = [&](const char* name) -> const std::string*
+        {
+            if (i + 1 >= args.size())
+            {
+                std::fprintf(stderr, "metagen: error: %s needs a value\n", name);
+                return nullptr;
+            }
+            return &args[++i];
+        };
+        if (a == "--out-dir" || a == "--target" || a == "--include-root" || a == "--depfile" || a == "--stamp" ||
+            a == "--variant" || a == "--jobs")
+        {
+            const std::string* v = value(a.c_str());
+            if (!v)
+            {
+                return EXIT_USAGE;
+            }
+            if (a == "--out-dir")
+            {
+                options.m_OutputDirectory = *v;
+            }
+            else if (a == "--target")
+            {
+                options.m_Target = *v;
+            }
+            else if (a == "--include-root")
+            {
+                options.m_IncludeRoot = *v;
+            }
+            else if (a == "--depfile")
+            {
+                options.m_Depfile = *v;
+            }
+            else if (a == "--stamp")
+            {
+                options.m_Stamp = *v;
+            }
+            else if (a == "--jobs")
+            {
+                options.m_Jobs = static_cast<unsigned>(std::strtoul(v->c_str(), nullptr, 10));
+            }
+            else if (*v == "table")
+            {
+                options.m_Variant = metagen::Variant::TABLE;
+            }
+            else if (*v == "template")
+            {
+                options.m_Variant = metagen::Variant::TEMPLATE;
+            }
+            else
+            {
+                std::fprintf(stderr, "metagen: error: --variant must be table or template, not '%s'\n", v->c_str());
+                return EXIT_USAGE;
+            }
+        }
+        else if (a == "--no-cache")
+        {
+            options.m_UseCache = false;
+        }
+        else if (a == "--check")
+        {
+            options.m_Check = true;
+        }
+        else if (a == "--time")
+        {
+            printTime = true;
+        }
+        else if (a == "-v" || a == "--verbose")
+        {
+            options.m_Verbose = true;
+        }
+        else if (a == "--version")
+        {
+            std::printf("%.*s\n", static_cast<int>(metagen::TOOL_VERSION.size()), metagen::TOOL_VERSION.data());
+            return 0;
+        }
+        else if (a == "-h" || a == "--help")
+        {
+            std::fputs(USAGE, stdout);
+            return 0;
+        }
+        else if (!a.empty() && a[0] == '-')
+        {
+            std::fprintf(stderr, "metagen: error: unknown option %s\n%s", a.c_str(), USAGE);
+            return EXIT_USAGE;
+        }
+        else
+        {
+            options.m_Inputs.push_back(a);
+        }
+    }
+    if (options.m_OutputDirectory.empty())
+    {
+        std::fputs(USAGE, stderr);
+        return EXIT_USAGE;
+    }
+
+    metagen::RunStats stats;
+    const int code = metagen::Run(options, stats);
+    if (printTime)
+    {
+        std::printf
+        (
+            "metagen: %u files, %u cache hits, %u parsed, %u written, %u errors, %.3f ms\n",
+            stats.m_Files,
+            stats.m_CacheHits,
+            stats.m_Parsed,
+            stats.m_Written,
+            stats.m_Errors,
+            stats.m_Seconds * 1000.0
+        );
+    }
+    return code;
+}
