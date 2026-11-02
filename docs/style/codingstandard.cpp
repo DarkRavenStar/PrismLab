@@ -278,7 +278,7 @@ namespace layout
     }
 
     // [init.short] A designated initializer with fewer than 3 fields, no nested list, and room on the line stays on one line (no
-    // trailing comma); 3 or more fields is a block [cfm expand-initializer, expand_min_fields = 3; 3+ on one line was allowed].
+    // trailing comma); 3 or more fields is a block [cfm expand-initializer, expand_min_fields = 3; 3 or more fields on one line is allowed].
     // Spaces inside the braces: { .a = 1 } not {.a = 1}. [cf Cpp11BracedListStyle: false]
     u32 ShortInitializers()
     {
@@ -304,7 +304,7 @@ namespace layout
     }
 
     // [init.order] Fields appear in declaration order (C++ requires it); the editor offers only the fields after the last one
-    // written and sorts on request (prismlab-cpp extension). [cfm via extension / codemod]
+    // written and sorts on request (prismlab-cpp extension, field order). [cfm via extension / codemod]
     TextureDesc OrderedFields()
     {
         return { .m_DebugName = "Ordered", .m_Width = 4 };
@@ -384,7 +384,7 @@ namespace layout
 
     // [flow.condition] A long condition breaks BEFORE the logical operator, continuation indented one level, lines filled up to 120
     // columns. [cf BreakBeforeBinaryOperators: NonAssignment] One operand per line is not produced by clang-format (open question
-    // for the user: wanted? it would need a codeformat pass).
+    // optional; it would need a codeformat pass).
     bool LongCondition(const Device& device, u32 id, u32 other, u32 flags)
     {
         if (IsReady(device, flags) && IsVisible(id) && (HasChildren(id) || CanMerge(id, other)) && flags != 0

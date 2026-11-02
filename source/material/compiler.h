@@ -6,7 +6,7 @@
 //   material::Ir ir; std::vector<material::Diagnostic> diags;
 //   if (material::Lower(graph, catalogue, defaults, {}, ir, diags)) { material::Optimize(ir); ... }
 //   for (const material::Diagnostic& d : diags) { ShowOnNode(d.m_Node, d.m_Slot, d.m_Message); }
-// CALLED BY: tests, the shader service user (editor preview, render session), the material benchmark.
+// CALLED BY: tests, the shader service user (editor preview, renderer), the material benchmark.
 #pragma once
 
 #include <string>

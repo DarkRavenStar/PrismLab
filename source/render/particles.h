@@ -1,5 +1,5 @@
 // source/render/particles.h
-// GPU particles (stage R7): a fixed pool of particles simulated by compute kernels (shaders/particles.hlsl); the same kernels
+// GPU particles: a fixed pool of particles simulated by compute kernels (shaders/particles.hlsl); the same kernels
 // compact the live ones into a list and write the arguments of one indexed indirect draw, so the CPU never learns how many
 // particles are alive (only the statistics read the counter back). Used by the showcase: many models plus particles.
 //

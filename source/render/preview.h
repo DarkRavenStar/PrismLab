@@ -1,5 +1,5 @@
 // source/render/preview.h
-// Material preview (stage R0): one shaded shape (sphere, plane, cube, torus, cylinder) rendered offscreen with the forward
+// Material preview: one shaded shape (sphere, plane, cube, torus, cylinder) rendered offscreen with the forward
 // renderer. The editor's Viewport / Preview panel calls RenderPreview when the material changes and uploads the RGBA8 pixels
 // into whatever texture its UI uses; nothing here needs a window.
 #pragma once

@@ -6,7 +6,7 @@
 // Why it exists: jobs_bench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
 // varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
 // fully asleep workers. It produced the "before / after" numbers of the m_WakePending fix, recorded in
-// engine/jobs/README.md ("Wake-up cost: burst latency and wake-up fix").
+// engine/jobs/README.md ("Wake-up cost: burst latency and its fix").
 #include <algorithm>
 #include <atomic>
 #include <chrono>

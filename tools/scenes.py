@@ -6,7 +6,7 @@ For each compiler and each scene it runs
   prismlab_editor --scene <scene> --screenshot build/screenshots/<compiler>-<scene>.png --after N
 (dummy video driver, software renderer: no window, no input), then checks that the file is a PNG of the expected size
 and not one flat colour. Prints one row per compiler and scene; the exit code is the number of failures.
-This is the evidence for desktop platforms; results go to docs/PLATFORM_STATUS.md.
+This is the headless-run evidence for desktop platforms; results go to docs/PLATFORM_STATUS.md.
 """
 import argparse
 import importlib.util

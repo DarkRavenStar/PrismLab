@@ -78,7 +78,7 @@ Sum({ 1, 2, 3 });  Sum(array);  Sum(std::span<const int>(vec));
 
 `{ const T* data; u32 count; }` with `begin/end/operator[]/Empty`.
 Use as a by-value parameter only: a span built from a braced list dangles after the call.
-`std::span` stays the choice for stored ranges (both, to compare in use).
+`std::span` stays the choice for stored ranges (style option ListSpan: both, to compare in use).
 
 ## string_pool.h
 

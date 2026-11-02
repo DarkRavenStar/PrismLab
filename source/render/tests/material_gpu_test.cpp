@@ -768,7 +768,7 @@ void RunViewerGraph(Context& ctx)
     Check(ctx, edited != graph, "the edit changed the picture");
     DestroyModelViewer(viewer);
 }
-// The frame graph on the GPU (stage R2): a chain of four passes through three transient textures of equal format and size. The
+// The frame graph on the GPU: a chain of four passes through three transient textures of equal format and size. The
 // pool aliases the first and the third (two GPU textures serve three transients); the last pass clears the imported target to
 // green and the readback must see exactly that. A second frame reuses the same GPU textures (no growth).
 void RunFrameGraph(Context& ctx)

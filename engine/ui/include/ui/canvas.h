@@ -14,7 +14,7 @@ namespace ui
 {
 constexpr u32 NONE = 0xffffffffu;
 
-// Card geometry in world units (zoom 1).
+// Card geometry in world units (zoom 1). Header colour, rows and sockets follow the theme (ui/theme.h).
 constexpr f32 NODE_WIDTH = 240.0f;
 constexpr f32 NODE_HEADER_HEIGHT = 30.0f;
 constexpr f32 NODE_ROW_HEIGHT = 24.0f;

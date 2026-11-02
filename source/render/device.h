@@ -4,8 +4,8 @@
 // visible through the GetNative functions that device.cpp and renderer.cpp use.
 //
 // Frame model (one frame in flight, kept simple on purpose): BeginFrame -> Upload* (into a temporary upload ring, copied by
-// one copy pass) -> record passes -> EndFrame (submit, wait). The CPU-driven R1 renderer needs nothing more; the later
-// frame-graph stage (R2) replaces this with several frames in flight.
+// one copy pass) -> record passes -> EndFrame (submit, wait). The CPU-driven renderer needs nothing more; a later
+// frame-graph stage replaces this with several frames in flight.
 #pragma once
 
 #include <vector>
@@ -199,7 +199,7 @@ struct PipelineDesc
 };
 
 // ------------------------------------------------------------------------------------------------ capabilities
-// Probed once at creation. Evidence level 3 for the backends the golden test covers (see source/render/BENCHMARKS.md).
+// Probed once at creation. Verified for the backends the golden test covers (see source/render/BENCHMARKS.md).
 struct Capabilities
 {
     char m_Driver[16] = {};  // "direct3d12", "vulkan", "metal", ...
@@ -209,7 +209,8 @@ struct Capabilities
     bool m_DepthD32F = false;  // D32_FLOAT as a depth target
     bool m_ColorRgba32F = false;  // R32G32B32A32_FLOAT as a colour target
     bool m_ColorRgba16F = false;  // R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
-    bool m_IndirectDraw = true;  // SDL GPU has indirect draws; there is no count buffer (needed by the R3 tier)
+    bool m_IndirectDraw =
+        true;  // SDL GPU has indirect draws; there is no count buffer (needed by the GPU culling tier)
 };
 
 // ------------------------------------------------------------------------------------------------ device

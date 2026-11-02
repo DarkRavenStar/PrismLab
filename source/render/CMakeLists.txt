@@ -92,7 +92,7 @@ if(PRISMLAB_BUILD_APPS)
                 set_tests_properties(prismlab_render_material_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
             endforeach()
         endif()
-        # GPU-driven culling against the CPU path (stage R3), per backend; exit code 77 = skipped.
+        # GPU-driven culling against the CPU path, per backend; exit code 77 = skipped.
         if(PRISMLAB_BUILD_TESTS)
             add_executable(prismlab_render_gpu_cull_test tests/gpu_cull_test.cpp)
             target_link_libraries(prismlab_render_gpu_cull_test PRIVATE prismlab::render_gpu)

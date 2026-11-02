@@ -36,11 +36,11 @@ Nothing is downloaded by these scripts. If Gradle needs a plugin that is not in 
 
 ## Evidence
 
-| Claim | Rung | Proof |
+| Claim | Level | Proof |
 |---|---|---|
-| x86_64 APK builds | level 3 | `tools/android.py build` exit 0 |
-| Starts on the Android 16 (API 36) x86_64 emulator, renders 3 frames | level 4 | `build/android-logs/logcat-x86_64.txt`: SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer opengles2`, process alive |
-| arm64-v8a | level 3 at most | built, never run (the emulator image is x86_64) |
-| Real device | level 5 | not done |
+| x86_64 APK builds | builds | `tools/android.py build` exit 0 |
+| Starts on the Android 16 (API 36) x86_64 emulator, renders 3 frames | emulator | `build/android-logs/logcat-x86_64.txt`: SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer opengles2`, process alive |
+| arm64-v8a | builds at most | built, never run (the emulator image is x86_64) |
+| Real device | device | not done |
 
 The emulator is `PrismLab_API_36_ATD_x86_64`; it runs the app on API 36 although the baseline is API 29 (no API 29 system image is installed; installing one is a download and needs a go).

@@ -23,7 +23,7 @@ Every other test is faster, most of them several times.
 - MSVC 19.40.33821, Release (`/O2`), engine preset `msvc`, 2026-11-02.
 - `jobs_bench <workers> <queue> <wake> <parallel-for>`, best of 5 repeats per test, one process per table cell.
 - Threads = workers + 1: the producer (the thread that created the system) counts as one.
-- [jobs_sweep.py](bench/jobs_sweep.py) runs every variant at 1, 2, 4, 8, 12, 16, 20, 24 and 28 threads; the whole sweep ran with no build or other benchmark sharing the machine.
+- [jobs_sweep.py](bench/jobs_sweep.py) runs every variant at 1, 2, 4, 8, 12, 16, 20, 24 and 28 threads; the whole sweep ran with nothing else running, so no build or other benchmark shared the machine.
 - 1 thread is inline mode (no workers), the same code for every variant, so it is run once and repeated in each column.
 
 ### The columns

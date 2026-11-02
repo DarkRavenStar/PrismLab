@@ -1,4 +1,4 @@
-// annotate.hpp - `codeformat annotate`: fully commented copies of source files from a sidecar notes file.
+// annotate.hpp - `codeformat annotate`: fully commented copies of source files from a sidecar notes file (file header).
 #pragma once
 
 #include <string>

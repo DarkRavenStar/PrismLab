@@ -71,7 +71,7 @@ struct Token
 // [file.layout] include/ and src/ are merged: a module is one folder holding its headers and sources side by side
 //   (render/TextureCache.h, render/TextureCache.cpp). Tests and benchmarks live in tests/ and bench/ below it. [rev]
 
-// [file.header] The first line of a file is a comment with its path and a one-line summary; see the first line of
+// [file.header] The first line of a file is a comment with its path and a one-line summary ; see the first line of
 //   StyleExampleTypes.h. The long form lives in the generated annotated copy (codeformat annotate, //> lines). [cfm check, later]
 
 // [header.guard] #pragma once, directly after the file header. No include guards. [rev]
@@ -123,7 +123,7 @@ namespace naming                                  // namespace: lowercase
 }  // namespace naming
 
 // [naming.member] Data members use the m_ prefix so a member, a local and a parameter can be told apart at a glance.
-//   Descriptor structs use it too (.m_Width = 2048). Tools also work on code that does not use the prefix. [rev]
+//   Descriptor structs use it too (.m_Width = 2048). Tools also work on code that does not use the prefix (member prefix). [rev]
 struct Cursor
 {
     u32 m_Row = 0;
@@ -249,7 +249,7 @@ inline u32 PixelCount(const TextureDesc& desc)   // behaviour: a free function o
 
 // [struct.order] Members in this order: 1. identity (names, ids), 2. sizes and counts, 3. the data itself, 4. flags last.
 //   Largest alignment first inside each group to avoid padding. A designated initializer must follow this declaration order
-//   so changing it is a codemod, not a hand edit. TextureDesc above is the example: name, sizes, filter, flag. [rev, codemod]
+//   (field order), so changing it is a codemod, not a hand edit. TextureDesc above is the example: name, sizes, filter, flag. [rev, codemod]
 
 // [struct.align] Member names are not column-aligned in declarations. [allowed variation: aligned columns, if the author wants them] [cf]
 struct AlignedVariation
@@ -272,7 +272,7 @@ private:
     u32 m_Capacity = 8;
 };
 
-// [struct.getter] A getter exists only when it does logic worth containing in the class. One-line and multi-line bodies
+// [struct.getter] A getter exists only when it does logic worth containing in the class (short functions). One-line and multi-line bodies
 //   are both allowed. [rev]
 class RingIndex
 {
@@ -396,13 +396,13 @@ inline constexpr Matrix4 IDENTITY_MATRIX =
 // FUNCTIONS (declarations)
 // --------------------------------------------------------------------------------------------------------------------
 
-// [func.free] Free function where it reads cleanly, namespace where it groups. Functions that change a table take it
+// [func.free] Free function where it reads cleanly, namespace where it groups (function naming). Functions that change a table take it
 //   by reference as the first argument; results come back as values or as explicit error values, no exceptions. [rev]
 struct NodeTable;
 u32 AddNode(NodeTable& nodes, u32 kindIndex);
 
 // [func.params] A declaration that does not fit in 120 columns: "(" on its own line below the name, one parameter per line,
-//   ")" on its own line (S12 form); one that fits stays on one line. Default arguments only in the declaration. [cf + cfm paren-own-line]
+//   ")" on its own line (form); one that fits stays on one line. Default arguments only in the declaration. [cf + cfm paren-own-line]
 Color BlendColorsInLinearSpace
 (
     const Color& sourceColor,
@@ -468,7 +468,7 @@ inline u32 SquareExample(u32 value)
 // BAD ->  #define TILE_SIZE 16               (use constexpr)
 
 // [attr.meta] Reflection tags are comment lines directly above the declaration; one property per line unless the line stays
-//   short (design: the codegen specification in the project review). The tag is a //-comment, so every tool may ignore it. [rev]
+//   short (see tools/metagen/DESIGN.md). The tag is a //-comment, so every tool may ignore it. [rev]
 struct Light
 {
     //[[meta::property[.EditorOnly = true]]]

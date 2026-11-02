@@ -1,5 +1,5 @@
 // source/render/framegraph/framegraph.h
-// A typed frame graph (stage R2), the textbook design (declare, compile, execute;
+// A typed frame graph, the textbook design (declare, compile, execute;
 // declaration order is the timeline) made generic and given what tile GPUs need:
 //   * typed texture handles, formats and sizes (no CPU buffers);
 //   * passes declare what they touch: colour / depth attachments (with a clear value or "load what is there"), sampled reads,
@@ -7,7 +7,7 @@
 //   * compile culls passes that do not contribute to an output, validates read-before-write, merges adjacent passes that use
 //     the same attachments into one render pass, derives each attachment's load / store op (a transient that nobody reads
 //     later is never stored: on a tile GPU it never leaves tile memory), and assigns transient textures to pool slots by
-//     lifetime (equal format and size, disjoint lifetimes share one slot: pool reuse; true memory aliasing is R4);
+//     lifetime (equal format and size, disjoint lifetimes share one slot: pool reuse; true memory aliasing is not implemented);
 //   * the result is plain data (FgPlan, FgDebugView) that the executor (framegraph_gpu.h) and the editor read.
 // This file has no GPU dependency: the planning is tested host-free (tests/framegraph_tests.cpp).
 //

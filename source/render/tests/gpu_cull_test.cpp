@@ -1,5 +1,5 @@
 // source/render/tests/gpu_cull_test.cpp
-// The GPU-driven tier (stage R3) against the CPU path: for the stress scene, the compute culling must produce the same visible
+// The GPU-driven tier against the CPU path: for the stress scene, the compute culling must produce the same visible
 // set as render::CullInstances, the same per-mesh counts, offsets that are the prefix sum of those counts, and one indirect
 // draw per mesh slot that points at its bucket. Also a pass-mask filter and an empty view.
 //   prismlab_render_gpu_cull_test [--backend direct3d12|vulkan] [--instances N]     exit 0 = pass, 1 = fail, 77 = skipped

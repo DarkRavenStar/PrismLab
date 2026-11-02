@@ -5,7 +5,7 @@
 #
 # Usage (from any folder; a timing run: keep the machine idle):
 #   python -I engine/reflect/bench/measure.py [--compilers msvc,clang-cl,clang] [--out results.md]
-# Needs prismlab/tools/toolchains.py in the prismlab checkout beside the engine for the compiler environments.
+# Needs tools/toolchains.py (repository root) for the compiler environments.
 import argparse
 import os
 import subprocess

@@ -20,7 +20,7 @@
 // Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the graph_bench default) and 10000 nodes
 // per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a parallel topo sort.
 // The results are checked (same issue count as the library, same node count, every link goes forward in the order), so a fast wrong
-// pass cannot print a number. Run it on an otherwise idle machine. Not a CTest test; build it in Release.
+// pass cannot print a number. Run with nothing else running. Not a CTest test; build it in Release.
 #include <algorithm>
 #include <atomic>
 #include <chrono>

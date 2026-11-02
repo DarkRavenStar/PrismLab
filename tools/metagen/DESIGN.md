@@ -1,7 +1,7 @@
 # metagen design
 
 metagen reads reflection tags in C++ headers and records in `.meta` table files and writes registration code for `engine/reflect`.
-Tag form: the tag on its own line above the declaration.
+Tag form: reference engine style, the tag on its own line above the declaration.
 Numbers: [BENCHMARKS.md](BENCHMARKS.md) (tool speed), [COMPARISON.md](COMPARISON.md) (table versus template runtime).
 
 ## 1. Prior art (short)
@@ -31,7 +31,7 @@ enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
 
 - The macros expand to nothing ([engine/reflect/include/reflect/meta.h](../../engine/reflect/include/reflect/meta.h)); arguments are free-form `flag` or `key = value` items stored as strings.
 - Known keys: `skip` (drop a member), `transient` (reflected, not serialised), `type = X` (the real type of an alias the registry cannot see). Everything else is for consumers (inspector, editor).
-- An earlier form (`struct META_STRUCT(...) Transform`, `META_PROPERTY` after the field) is not accepted: there is one form.
+- The plan's earlier form (`struct META_STRUCT(...) Transform`, `META_PROPERTY` after the field) is not accepted: one form.
 
 ### Attribute syntax `[[meta::...]]`: tested, not supported
 
@@ -79,7 +79,7 @@ If a future compiler accepts unknown scoped attributes silently (C++26 P2996 ann
 
 ## 3. Known limits (v1)
 
-- No base classes, templates or nested tagged types; reflect a base as a member (base-class support is an open question).
+- No base classes, templates or nested tagged types; reflect a base as a member (base-class support is open).
 - `offsetof` on types that are not standard-layout (a `std::string` member is enough with MSVC's library) is conditionally supported; every compiler in the matrix supports it for types without virtual base classes, and tagged types have no base classes at all (the parser rejects them), so the layout is fixed.
   Each generated file wraps its tables in `#pragma clang diagnostic push` / `ignored "-Winvalid-offsetof"` / `pop` (GCC: the same with `#pragma GCC`); user code keeps the warning. clang targeting MSVC does not define `__GNUC__`, so the clang branch is tested first (the first matrix run failed on exactly that).
   Alternatives considered: rejecting non-standard-layout types (would forbid `std::string` members, which the tests and node data need) and offsets from member pointers at run time (not a constant: the template variant needs offsets as template arguments).

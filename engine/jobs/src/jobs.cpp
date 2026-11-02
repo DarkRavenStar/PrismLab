@@ -894,7 +894,7 @@ bool JobSystem::AnyQueued() const
 // submitter does push, seq_cst fence, read m_Sleepers (store-buffer pattern), so either the worker sees the new job
 // or the submitter sees the sleeper. The 2 ms timeout is the backstop for anything that reasoning misses.
 // m_WakePending fix: SubmitJob used to notify_one for every job while any worker counted as asleep, so a burst of 64
-// jobs made about 64 futex wake calls on the submitter (see README "Wake-up cost: burst latency and wake-up fix").
+// jobs made about 64 futex wake calls on the submitter (see README "Wake-up cost: burst latency and its fix").
 // Now only the submit that flips the flag false -> true notifies; the woken worker (justWoke) passes the wake-up on if
 // work is still queued, and both going to sleep and leaving the wait clear the flag so a stale one never mutes submits.
 void JobSystem::WorkerMain(u32 threadIndex)

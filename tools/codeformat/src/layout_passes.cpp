@@ -1,4 +1,4 @@
-// layout_passes.cpp - the passes behind the PrismLab coding standard (prismlab/docs/style/codingstandard.h/.cpp) that
+// layout_passes.cpp - the passes behind the PrismLab coding standard (docs/style/codingstandard.h/.cpp) that
 // clang-format cannot express: brace-own-line, expand-initializer (with matrix rows) and blank-between-blocks.
 // All three are off unless a .codeformat file or --passes enables them (they change many lines; see tools/style/wave2.py).
 // Like every pass they read tokens and append edits; they never touch the text.

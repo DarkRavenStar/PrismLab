@@ -9,7 +9,7 @@ Select per target with `metagen_target(... VARIANT table|template)`, or the defa
 
 ## Measurements
 
-[engine/reflect/bench](../../engine/reflect/bench): the same 200-struct fixture ([fixture_200.h](../../engine/reflect/bench/fixture_200.h), from `make_fixture.py`: 10 fields each, floats, ints, bool, string, nested struct, enum, fixed array, vector) built in both variants; `python -I engine/reflect/bench/measure.py` (Release, Ninja, best of 3 compiles and best of 5 runs), 2026-11-01, this PC, machine lock free.
+[engine/reflect/bench](../../engine/reflect/bench): the same 200-struct fixture ([fixture_200.h](../../engine/reflect/bench/fixture_200.h), from `make_fixture.py`: 10 fields each, floats, ints, bool, string, nested struct, enum, fixed array, vector) built in both variants; `python -I engine/reflect/bench/measure.py` (Release, Ninja, best of 3 compiles and best of 5 runs), 2026-11-01.
 
 | compiler | variant | compile fixture .meta.cpp (s) | fixture .obj (KB) | exe (KB) | register + Finalize | iterate 10k objects | lookup by name | write JSON 10k | read JSON 10k | write, generic walk | read, generic walk |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -50,4 +50,4 @@ If serialisation speed becomes a real budget item, the better next step for both
 python -I engine/reflect/bench/measure.py --compilers msvc,clang-cl,clang --out results.md
 ```
 
-A timing run: run it while no build, game test or capture runs on the machine (the sessions use a machine-lock script for that). Build folders: `engine/build/bench-<compiler>`.
+A timing run: run it while no build, game test or capture runs on the machine . Build folders: `engine/build/bench-<compiler>`.

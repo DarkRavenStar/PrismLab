@@ -9,7 +9,7 @@
 // The panel draws the texture scaled to fit (aspect kept, letterboxed) with its top-left at uv (0,0). With m_Texture == 0 it
 // draws a placeholder sphere, so the editor looks right without a renderer.
 // m_Texture is the active ImGui backend's ImTextureID: an SDL_Texture* with the SDL_Renderer backend; the SDL GPU backend's
-// binding replaces it when the renderer session moves there (the slot only carries the 64-bit value and does not own it).
+// binding replaces it when the renderer moves there (the slot only carries the 64-bit value and does not own it).
 // OWNER: editor workspace (this file, workspace.cpp). The renderer owns the texture behind m_Texture.
 #pragma once
 

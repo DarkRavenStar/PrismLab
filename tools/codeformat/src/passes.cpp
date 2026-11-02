@@ -43,7 +43,7 @@ bool IsControlKeyword(std::string_view w)
     return false;
 }
 
-// After the closing ')' of a definition or declaration with a body or qualifiers, the pass does not apply.
+// After the closing ')' of a definition or declaration with a body or qualifiers, does not apply.
 bool FollowsLikeDefinition(const Source& source, const TokenArray& tokens, u32 close)
 {
     u32 next = close + 1;
@@ -89,7 +89,7 @@ std::string_view LineIndent(const Source& source, u32 at)
 }
 }  // namespace
 
-// `name(` + arguments on the following lines + `)` first on its line  ->  `(` moves to its own line at the
+// long call layout: `name(` + arguments on the following lines + `)` first on its line  ->  `(` moves to its own line at the
 // indentation of the closing `)`, which in BlockIndent form is the statement's indentation.
 void PassParenOwnLine(
     const Source& source,

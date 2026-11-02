@@ -1,6 +1,6 @@
-# Renderer benchmarks (R1)
+# Renderer benchmarks
 
-Evidence level 3: measured on this PC, 2026-11-01, MSVC 19.40 Release (`/O2`), Intel Core i7-14700KF (28 logical processors), NVIDIA GeForce RTX 4070, Windows 11, run on an otherwise idle machine.
+Measured on 2026-11-01, MSVC 19.40 Release (`/O2`), Intel Core i7-14700KF (28 logical processors), NVIDIA GeForce RTX 4070, Windows 11, with nothing else running.
 Reproduce: `python -I tools/check.py --compilers msvc` builds the tool; for Release use `cmake --build build/msvc --config Release --target prismlab_render`, then `prismlab_render --scene stress --bench --instances N --frames 200`.
 
 ## What is measured
@@ -55,11 +55,11 @@ Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../../docs/screenshots/rende
 ## Golden image
 
 `prismlab_render --golden-check tests/golden/preview_sphere.png --backend direct3d12|vulkan` renders a 256 x 256 sphere preview and compares it with [tests/golden/preview_sphere.png](tests/golden/preview_sphere.png): mean error at most 1.0 of 255 and at most 0.5 % of the pixels off by more than 12 in any channel.
-On this PC both backends match the stored image exactly (mean error 0.000, worst channel difference 0), which was written from the Direct3D 12 run.
+On the test machine both backends match the stored image exactly (mean error 0.000, worst channel difference 0), which was written from the Direct3D 12 run.
 A different image (the plane preview) fails the check (mean error 49.5), so the check discriminates.
 The tolerance is for other GPUs and drivers, where rasterization and `pow` round differently; a mismatch writes `<golden>.actual-<backend>.png` next to the golden for inspection.
 
-## GPU-driven tier (stage R3): compute culling and indirect draws
+## GPU-driven tier: compute culling and indirect draws
 
 Same machine and build as above (MSVC Release, RTX 4070), `prismlab_render --scene stress --frames 60..100 --cull cpu|gpu`, median of the frames, Vulkan unless noted.
 "CPU ms" is what the CPU spends per frame on culling (CPU path: cull + sort + stream; GPU path: recording the four compute passes).
@@ -67,16 +67,16 @@ Same machine and build as above (MSVC Release, RTX 4070), `prismlab_render --sce
 
 | instances | visible | path | CPU ms | frame wall ms |
 |---:|---:|---|---:|---:|
-| 10k | 2519 | CPU (R1) | 0.064 | 0.219 |
-| 10k | 2522 | GPU (R3) | 0.011 | 0.273 |
-| 30k | n/a | CPU (R1) | 0.197 | 0.531 |
-| 30k | n/a | GPU (R3) | 0.012 | 0.447 |
-| 50k | n/a | CPU (R1) | 0.316 | 0.775 |
-| 50k | n/a | GPU (R3) | 0.015 | 0.593 |
-| 100k | 23430 | CPU (R1) | 0.636 | 1.470 |
-| 100k | 23420 | GPU (R3) | 0.017 | 0.972 |
-| 1M | 220720 | CPU (R1) | 6.686 | 13.168 |
-| 1M | 220811 | GPU (R3) | 0.020 | 6.503 |
+| 10k | 2519 | CPU | 0.064 | 0.219 |
+| 10k | 2522 | GPU | 0.011 | 0.273 |
+| 30k | n/a | CPU | 0.197 | 0.531 |
+| 30k | n/a | GPU | 0.012 | 0.447 |
+| 50k | n/a | CPU | 0.316 | 0.775 |
+| 50k | n/a | GPU | 0.015 | 0.593 |
+| 100k | 23430 | CPU | 0.636 | 1.470 |
+| 100k | 23420 | GPU | 0.017 | 0.972 |
+| 1M | 220720 | CPU | 6.686 | 13.168 |
+| 1M | 220811 | GPU | 0.020 | 6.503 |
 
 With 1 % of the instances moving every frame (dirty rows uploaded): 100k CPU 1.519 ms / GPU 0.998 ms wall; 1M CPU 13.180 / GPU 6.662 ms wall; Direct3D 12 at 1M: CPU 13.108 / GPU 6.680 ms, so the two backends agree.
 The 1M frame uploads 1.5 MiB (CPU path: transforms plus the visible row list) or 960 KiB (GPU path: transforms plus cull records) for 10240 dirty rows.
@@ -91,16 +91,16 @@ The visible counts in the table differ by a handful (2519 against 2522, 220720 a
 - The GPU path pays from about 30k instances (16 % lower frame wall time at 30k, 24 % at 50k, 34 % at 100k, 51 % at 1M); below that the CPU path is as fast or faster (10k: 0.22 against 0.27 ms) and simpler. `CullMode::AUTO` switches at `GPU_CULL_MIN_INSTANCES` = 30000, and only where the probe recommends it.
 - What it buys is mostly CPU time: 6.7 ms per frame at 1M instances for a single-threaded CPU cull. A parallel CPU cull would cost part of that back (a parallel cull needing about 0.27 ms for 100k at 8 workers would need about 2.7 ms at 1M if it scaled), so the honest claim is "frees one core and about half the frame at 1M", not "the CPU path cannot do it". At 1M the GPU path's 6.5 ms is the rasterization of 64 million triangles.
 - What it costs: no sort by material or depth (the CPU path's keys are not applied; material is a per-instance id so draws still merge by mesh, but front-to-back ordering for early-z is lost), a non-deterministic order inside each mesh bucket, one indirect command per mesh slot even when that mesh is not visible (zero-instance draws are issued), and an extra culling table (32 bytes per instance) on the GPU.
-- Mobile: not measured (no device), so level 0 there. The CPU path is the default on Android, OpenHarmony and iOS (the probe never recommends the GPU path there); the reasons to expect trouble are the non-zero `first_instance` in indirect draws (needs `drawIndirectFirstInstance`, optional on Vulkan), slow storage-buffer loads on tile GPUs and atomics throughput.
+- Mobile: not measured (no device), so untested there. The CPU path is the default on Android, OpenHarmony and iOS (the probe never recommends the GPU path there); the reasons to expect trouble are the non-zero `first_instance` in indirect draws (needs `drawIndirectFirstInstance`, optional on Vulkan), slow storage-buffer loads on tile GPUs and atomics throughput.
 
-### What SDL GPU cannot express (needs the native Vulkan backend)
+### What SDL GPU cannot express (needs a native Vulkan backend)
 
 - A draw count read from a GPU buffer (`vkCmdDrawIndexedIndirectCount`, ExecuteIndirect with a count buffer): SDL's `draw_count` is a CPU argument, so empty meshes still cost an empty draw.
 - Draw ID in the shader and per-draw data: the instance row list and `first_instance` stand in for it, which is why the indirect `first_instance` must be non-zero.
 - Timestamp queries (GPU ms), mesh shaders, bindless descriptor tables (a material table indexed by id works only through storage buffers), cluster/meshlet culling, a hierarchical depth buffer pass (it needs compute on a depth texture: possible in principle, not built).
 - Pipeline barriers and queue choice: SDL decides; the four compute passes are separate SDL compute passes so it inserts the barriers between them.
 
-## GPU particles (stage R7)
+## GPU particles
 
 `prismlab_render --scene stress --instances 3000 --particles N --frames 120 --cull gpu --size 1280x720`, RTX 4070, Debug build of the tool (the shaders are the same in any build), median over the frames after warm-up.
 The numbers are frame wall time: recording, submission and the wait for the GPU, with the 3000-instance GPU-culled scene (cull and draw) included.

@@ -1,14 +1,14 @@
 # codeformat
 
-A small, fast formatter for what `clang-format` cannot do.
+A small, fast formatter for what `clang-format` cannot do .
 It lexes C++ into structure-of-arrays tokens (kind, offset, length, line), annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
-Style rules it serves: `prismlab/docs/style/README.md` (`(` placement, trailing commas); the clang-format half is in [../style/README.md](../style/README.md).
+Style rules it serves: `docs/style/README.md` (`(` placement, trailing commas); the clang-format half is in [../style/README.md](../style/README.md).
 
 ## Passes (v1)
 
 | Pass | What it does |
 |---|---|
-| `paren-own-line` | `name(` + arguments on the following lines + `)` first on its line becomes `name` / `(` on its own line at the indentation of `)` / arguments / `)`. Skipped for control keywords (`if`, `for`, `while`, ...), for definitions and declarations whose `)` is followed by `{`, `:`, `->`, `= ...`, `const`, `noexcept`, `override`, `final`, and when `(` is followed by a comment on its line. |
+| `paren-own-line` | long call layout: `name(` + arguments on the following lines + `)` first on its line becomes `name` / `(` on its own line at the indentation of `)` / arguments / `)`. Skipped for control keywords (`if`, `for`, `while`, ...), for definitions and declarations whose `)` is followed by `{`, `:`, `->`, `= ...`, `const`, `noexcept`, `override`, `final`, and when `(` is followed by a comment on its line. |
 | `trailing-comma` | Adds `,` after the last element of a braced list or enum body whose `}` is on its own line; a trailing `// comment` stays after the comma. Skipped when a comma exists or the list is empty or on one line. Braces are classified by a heuristic (no parser): a function-like macro whose body ends in `}` can be mistaken for a list. |
 
 Both passes are idempotent (a second run changes nothing) and leave comments, strings, raw strings, character literals and preprocessor lines (including `\` continuations) untouched.
@@ -68,7 +68,7 @@ ctest --preset msvc
 Golden cases are `tests/golden/NAME.in.cpp` and `NAME.out.cpp`, with an optional `NAME.args` containing `passes a,b` and/or `lines A:B`.
 Cases: `paren_basic` and `comma_basic` (each pass), `tricky` (macros, raw strings, comments, lambdas, nested calls, templates, digit separators), `range_*`, `only_comma`, `crlf`.
 
-## Commented copies (`annotate`)
+## Commented copies (`annotate`, file header)
 
 ```powershell
 codeformat annotate --root <prismlab checkout> [--notes docs/notes] [--out docs/annotated] [--check] [files...]
@@ -97,7 +97,7 @@ A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMAR
 
 ## The coding standard's layout passes and `.codeformat`
 
-Three more passes implement what clang-format cannot express in `prismlab/docs/style/codingstandard.h/.cpp`; they are off unless a `.codeformat` file (or `--passes`) switches them on.
+Three more passes implement what clang-format cannot express in `docs/style/codingstandard.h/.cpp`; they are off unless a `.codeformat` file (or `--passes`) switches them on.
 
 | Pass | Does |
 |---|---|

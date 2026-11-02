@@ -1,5 +1,5 @@
 // source/render/shaders/cull.hlsl
-// GPU frustum culling and compaction (stage R3, the GPU-driven capability tier), four small kernels over one resource set:
+// GPU frustum culling and compaction (the GPU-driven capability tier), four small kernels over one resource set:
 //   CSReset    zero the counters
 //   CSCount    one thread per instance: visible? then count it in its mesh's bucket (atomic)
 //   CSOffsets  one thread: prefix sum over the buckets, write one indexed indirect draw per mesh slot

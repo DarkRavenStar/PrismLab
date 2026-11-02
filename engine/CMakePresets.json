@@ -9,7 +9,7 @@
             "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-                "ENGINE_DOCTEST_DIR": "${sourceDir}/../prismlab/thirdparty/doctest"
+                "ENGINE_DOCTEST_DIR": "${sourceDir}/../thirdparty/doctest"
             }
         },
         {
@@ -22,8 +22,8 @@
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CMAKE_BUILD_TYPE": "Debug",
                 "ENGINE_BUILD_UI": "ON",
-                "ENGINE_IMGUI_DIR": "${sourceDir}/../prismlab/thirdparty/imgui",
-                "ENGINE_DOCTEST_DIR": "${sourceDir}/../prismlab/thirdparty/doctest"
+                "ENGINE_IMGUI_DIR": "${sourceDir}/../thirdparty/imgui",
+                "ENGINE_DOCTEST_DIR": "${sourceDir}/../thirdparty/doctest"
             }
         },
         {

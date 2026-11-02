@@ -1,6 +1,6 @@
 // engine/ui/src/theme.cpp
-// Palette, semantic colour lookup, fonts and ImGui style. Values (neutral greys,
-// Blender data-type colours, node category header colours).
+// Palette, semantic colour lookup, fonts and ImGui style. Neutral greys, data-type colours and node category
+// header colours.
 #include <algorithm>
 #include <cstdio>
 

@@ -11,7 +11,7 @@ Converted so far on main: `engine/core`, `engine/graph`, `engine/reflect` (`engi
    A condition with `&&` or `||` becomes `CHECK((a && b))` (doctest cannot decompose it); split such a check into two when you want the operand values in the failure text, but only if the second does not depend on the first (a null check before a dereference stays together).
 2. In the module's `CMakeLists.txt` add `DOCTEST` to `engine_add_tests`: `engine_add_tests(engine_x_tests DOCTEST LIBS engine::x SOURCES ...)`.
    That links `engine::doctest` (doctest plus one shared `main`) instead of `engine::test`; do not define your own `main` or `DOCTEST_CONFIG_IMPLEMENT`.
-3. Build with `ENGINE_DOCTEST_DIR` set: the engine `window` preset sets it to `../prismlab/thirdparty/doctest`; prismlab passes its own `thirdparty/doctest`.
+3. Build with `ENGINE_DOCTEST_DIR` set: the engine presets set it to `../thirdparty/doctest`, the same copy the application build uses.
 4. Run the executable: it prints the numbers of test cases and assertions; `--help` lists the filters (`-tc=<name>`, `-ltc` to list), `--reporters=junit` writes XML.
 5. Gains to use while you are there: `CHECK(a == b)` now prints both values; `CHECK(x == doctest::Approx(1.0))` for floats; `SUBCASE("name")` for shared setup; `TEST_CASE_TEMPLATE` for the same test over several types.
 6. MSVC: `CHECK(stringView == "text")` fails with C2027 (undefined `std::basic_ostream`) because doctest prints the operand through `std::ostream`; add `#include <ostream>` to that test file (MinGW and clang do not need it; found by the reflect conversion).
@@ -21,9 +21,9 @@ Converted so far on main: `engine/core`, `engine/graph`, `engine/reflect` (`engi
 
 `engine/graph`, `engine/jobs`, `engine/profile`, `engine/reflect`, `engine/ui`, `tools/metagen`, `tools/codeformat`, prismlab's `tests/` and the `source/*/tests`; each owner converts their own.
 
-## What was downloaded (recorded 2026-11-02)
+## Where doctest comes from
 
-`git clone https://github.com/doctest/doctest.git` into `.tooling/doctest` of the workspace folder (8.1 MB with history), tag `v2.5.3` (commit `2d0a9359a60c51affe2a9bebb1be1dca47868151`); prismlab's `thirdparty/doctest` is a submodule of it, listed in `deps.tsv`.
+`thirdparty/doctest` is a submodule of https://github.com/doctest/doctest.git, tag `v2.5.3` (commit `2d0a9359a60c51affe2a9bebb1be1dca47868151`), listed in `deps.tsv`.
 
 ## Legacy engine::test (deleted when the last module is converted)
 

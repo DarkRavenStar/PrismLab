@@ -15,7 +15,7 @@ In-process times of `metagen::Run` (the whole pipeline: cache, stat, read, parse
 
 | Input set | Files | Size | Cold | Warm (median of 20) | Touched (stat miss, hash hit) | Parse + emit per file |
 |---|---|---|---|---|---|---|
-| Repository: every `.h`/`.hpp`/`.meta` in `engine`, `prismlab/source`, metagen's golden inputs (6 of them tagged) | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
+| Repository: every `.h`/`.hpp`/`.meta` in `engine`, `source`, metagen's golden inputs (6 of them tagged) | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
 | Synthetic, 10 tagged structs x 9 fields per header | 100 | 344 KB | 36.0 ms | 4.2 ms | 6.0 ms | 0.062 ms median, 0.064 ms worst |
 | Synthetic, same headers | 1000 | 3.45 MB | 348 ms | 38.3 ms | 46.8 ms | 0.062 ms median, 0.102 ms worst |
 
@@ -42,7 +42,7 @@ Process wall time (Python `subprocess`, 20 runs): warm repository run of `metage
 
 Machine: Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, Samsung 990 PRO 2 TB NVMe, Windows 11 Home 10.0.26200, NTFS, Microsoft Defender on.
 Build: MSVC 19.40, Release.
-Every run had the machine to itself (no build, game or capture running).
+Every run had the machine to itself (no build, game or capture running; nothing else was scheduled).
 Corpus: synthetic headers from `metagen_bench`, each with 10 tagged structs × 9 fields (3.4 KB per header).
 
 Commands (PowerShell, from `tools\metagen`, after a Release build of the `msvc` preset; run them while no build or game test is running; `$env:TRACY` is the folder of the Tracy 0.14.1 release, the one holding `bin` and `src`):
@@ -108,7 +108,7 @@ Emitting is the largest part: it builds the text with many small `std::string` c
 
 ### Not measurable here, and why
 
-- A cold operating-system file cache: emptying the Windows standby list needs administrator rights (RAMMap / `NtSetSystemInformation`), which sessions do not use. Every number here has the inputs in the file cache after the first read.
+- A cold operating-system file cache: emptying the Windows standby list needs administrator rights (RAMMap / `NtSetSystemInformation`), which the measurements did not use. Every number here has the inputs in the file cache after the first read.
 - Defender's share of file creation: excluding the output folder from scanning changes a security setting (not done); the gap between "write" and "compare" is the upper bound of creation plus scanning.
 - CPU cache misses and branch counters: hardware performance counters need administrator rights or VTune; not available.
 - Disk throughput was not measured per run. The generated files take 25 MB on disk for 1000 headers and 136 MB for 5000 (allocated size, `du -sm`); at the 2.7 GB/s or more an NVMe SSD writes sequentially, that is under 0.1 s, so the file count, not the bytes, is the likely limit (Unverified: no disk counters were recorded).

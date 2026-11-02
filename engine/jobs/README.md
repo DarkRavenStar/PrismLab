@@ -82,7 +82,7 @@ Reading: a single producer feeding tiny jobs is the worst case for any deque (al
 27 workers on 28 cores leaves no core for the producer, hence the worse single-producer numbers.
 Tried and dropped: stealing half of the victim's deque per visit (at most 8 jobs) gave no measurable change, so the simpler single-job steal stays.
 
-### Wake-up cost: burst latency and wake-up fix
+### Wake-up cost: burst latency and its fix
 
 Measured 2026-11-01 on the same machine (Intel Core i7-14700KF, WSL2 Ubuntu with 12 vCPUs for linux-gcc 13.3), Release, 8 workers, with other builds possibly running on the PC (noise of about 10 to 20 percent on the Windows numbers).
 [jobs_burst_bench.cpp](bench/jobs_burst_bench.cpp) (`jobs_burst_bench [workers] [rounds]`): one round is "submit N tiny jobs (about 20 ns each), `Wait`"; between rounds the submitter idles for a gap, so with 1 ms every worker is asleep and with 0 or 50 us they are still polling or have just gone to sleep.
@@ -98,7 +98,7 @@ Round time in microseconds, 2000 rounds, p50 / p99.
 
 `jobs_bench` (the throughput table above) did not change beyond run-to-run noise on any compiler: workers rarely sleep while a producer keeps them fed.
 After values, 7 workers, MSVC: 419 ns/job, 369 ns/chunk, fib(27) 3.05 ms; linux-gcc: 411 ns/job, 370 ns/chunk, 2.4 ms; clang-cl: 541 ns/job, 411 ns/chunk, 2.3 ms.
-The 27-worker lines move by more than 20 percent between runs on this PC even without changes (steal-miss storms on an oversubscribed machine), so they are not evidence either way.
+The 27-worker lines move by more than 20 percent between runs on the test machine even without changes (steal-miss storms on an oversubscribed machine), so they are not evidence either way.
 
 Cause: `SubmitJob` called `notify_one` for every submitted job while any worker was marked asleep.
 A sleeper stays counted in `m_Sleepers` until it has been scheduled and re-taken the mutex, so a burst of 64 submits made about 64 futex wake calls on the submitting thread.

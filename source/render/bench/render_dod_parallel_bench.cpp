@@ -1,5 +1,5 @@
 // source/render/bench/render_dod_parallel_bench.cpp
-// render_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer (R1 path).
+// render_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer.
 //
 // Usage: render_dod_parallel_bench [--repeat N] [--instances N]
 // Best of N runs (default 5), 100k instances by default, the stress scene of BENCHMARKS.md (stress.h, camera at frame 0, forward pass).
@@ -18,7 +18,7 @@
 //   stream      the run-length encoding is a serial scan over the sorted keys (17 microseconds at 100k): not parallelized, only
 //               timed; a ParallelFor call alone costs about as much (see "empty ParallelFor" below).
 //   table build the library's AddInstance loop (a push_back per column per row) against a resize + ParallelFor fill of the same rows.
-// Run it on an otherwise idle machine. Not a CTest test; build it in Release.
+// Run with nothing else running. Not a CTest test; build it in Release.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>

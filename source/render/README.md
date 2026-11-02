@@ -43,7 +43,7 @@ prismlab_render --scene stress --bench --instances 100000 --frames 200          
 prismlab_render --scene stress --instances 10000 --frames 60 --animate 1 --screenshot out.png      # GPU
 ```
 
-## Frame graph ([framegraph/framegraph.h](framegraph/framegraph.h), stage R2)
+## Frame graph ([framegraph/framegraph.h](framegraph/framegraph.h))
 
 A typed frame graph (declare, compile, execute; declaration order is the timeline), generic and with what tile GPUs need.
 Passes declare what they touch: colour and depth attachments (a clear value, or "load what is there"), sampled reads, a readback, transient textures they create.
@@ -53,19 +53,19 @@ Passes declare what they touch: colour and depth attachments (a clear value, or 
 - validates read-before-write and feedback loops (errors with the pass and texture names; a graph with errors is not executed);
 - merges adjacent passes with the same attachments into one render pass when the later one loads what the earlier drew (the mobile rule);
 - derives each attachment's load op (`LOAD` / `CLEAR` / `DONT_CARE`) and store op (`STORE` only when the result is read later or leaves the graph), so a transient nobody reads again never leaves tile memory;
-- assigns transient textures to pool slots by lifetime: equal format and size with disjoint lifetimes share one slot (pool reuse; true placed-resource aliasing is R4); the pool persists across frames and releases slots idle for 8 frames (`FgTrimPool`).
+- assigns transient textures to pool slots by lifetime: equal format and size with disjoint lifetimes share one slot (pool reuse; true placed-resource aliasing is not implemented); the pool persists across frames and releases slots idle for 8 frames (`FgTrimPool`).
 
 `FgStats` records passes, culled, merged, render passes, copies, attachment bytes (loads plus stores), transient and pool bytes.
 `FgBuildDebugView(graph)` returns plain data (passes with culled / merged flags, resources with lifetimes and which transients share a slot, render passes with each attachment's ops and bytes) for the editor to draw; `FgDescribe(graph)` prints the same as text (`prismlab_render --preview out.png --frame-graph`).
 [framegraph/framegraph_gpu.h](framegraph/framegraph_gpu.h) executes a compiled graph on the Device: pool slots become GPU textures, each compiled render pass is one SDL render pass with the planned ops, the merged passes record their draws in it.
 The renderer builds its frame this way: `Forward` (imported colour target, transient depth) plus `Readback` when the pixels are wanted; the preview is exactly one render pass whose only attachment traffic is storing the colour (`prismlab_render --golden-check` asserts it: 1 pass, width x height x 4 bytes).
-Not in the graph yet: buffer uploads (they stay explicit copy passes before the frame), the material surface-dump pass, compute passes (R3).
+Not in the graph yet: buffer uploads (they stay explicit copy passes before the frame), the material surface-dump pass, compute passes.
 
-## GPU-driven tier ([gpu_cull.h](gpu_cull.h), [shaders/cull.hlsl](shaders/cull.hlsl), stage R3)
+## GPU-driven tier ([gpu_cull.h](gpu_cull.h), [shaders/cull.hlsl](shaders/cull.hlsl))
 
 Four compute kernels cull the instance table on the GPU (a sphere against six planes, the same test as `CullInstances`), count the visible instances per mesh, prefix-sum the counts into one indexed indirect draw per mesh slot, and scatter the visible rows into that layout.
 The forward pass then issues all draws with one `SDL_DrawGPUIndexedPrimitivesIndirect`; the CPU never sees the visible set (only a few hundred bytes of counters come back for the statistics).
-It is a capability tier, the CPU path (R1) is the default:
+It is a capability tier, the CPU path is the default:
 
 ```cpp
 render::EnableGpuCulling(renderer, shaderDir);               // creates the compute pipelines; false = not available
@@ -180,7 +180,7 @@ The models the tests use and their licences, from each model's own README (check
 | Avocado, BoomBox, WaterBottle, FlightHelmet | CC0 1.0 |
 | DamagedHelmet | excluded: the README credits an earlier version under CC BY-NC 4.0 |
 
-## PBR model viewer ([model_viewer.h](model_viewer.h), [ibl.h](ibl.h), [shaders/pbr.hlsl](shaders/pbr.hlsl), stage R5)
+## PBR model viewer ([model_viewer.h](model_viewer.h), [ibl.h](ibl.h), [shaders/pbr.hlsl](shaders/pbr.hlsl))
 
 A `ModelAsset` (glTF or the built-in material grid) drawn with metallic-roughness PBR and image based lighting, orbit camera, offscreen.
 `ibl.h` builds the lighting on the CPU (deterministic, so D3D12 and Vulkan get the same bytes): 9 spherical-harmonics coefficients for diffuse, a GGX-prefiltered specular cube (one roughness per mip, importance sampling) and the split-sum BRDF table.
@@ -200,14 +200,14 @@ The graph's base colour, metalness, roughness, index of refraction (as the diele
 `compile_shaders.py` copies the `.hlsli` next to the blobs because the pixel shader text is assembled at run time. Test: `RunViewerGraph` in `prismlab_render_material_test` (both backends).
 GPU details: `TextureKind::CUBE`, mip levels and sampled-only textures in `device.h`; `UploadToTextureLevel` uploads one face of one mip.
 
-## Model showcase ([showcase.h](showcase.h), stage R6)
+## Model showcase ([showcase.h](showcase.h))
 
 `prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models (each normalised to about one unit, tinted in 8 material variants) and draws them through the same CPU or GPU-driven path as the primitives.
 [docs/screenshots/render_showcase_models_20000.png](../../docs/screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms (Direct3D 12, RTX 4070, Debug build of the tool; measured once, not a benchmark table).
 Material parameters are per instance in both paths (material id in the instance record, factors in a storage buffer): `gpu_cull_test` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path and the two pictures are identical (mean difference 0.000) on both backends.
 Textures per instance are the limit: SDL GPU has no bindless tables, so the tables carry colour, metallic and roughness only; a texture array indexed by material is the next step if it is wanted (the viewer draws textured models, one draw per instance).
 
-## GPU particles ([particles.h](particles.h), [shaders/particles.hlsl](shaders/particles.hlsl), stage R7)
+## GPU particles ([particles.h](particles.h), [shaders/particles.hlsl](shaders/particles.hlsl))
 
 A pool of particles simulated by three compute kernels (reset, simulate plus compaction of the live ones, indirect-draw arguments), drawn by one indirect indexed draw of camera-facing quads: the CPU only supplies the time step.
 `renderer.m_Particles = &system` makes `RenderScene` record the simulation before the forward pass and draw inside it (the camera axes come from `ViewParams`).
@@ -228,7 +228,7 @@ Numbers and limits are in [BENCHMARKS.md](BENCHMARKS.md), "GPU particles".
 Manual test: run `prismlab_render --preview out.png` on each backend and look at the image; a lit orange sphere on a dark background is right.
 To refresh the golden after an intended shading change: `prismlab_render --golden-check <golden.png> --backend direct3d12 --write`, look at it, commit it.
 
-## Limits (stage R2)
+## Limits
 
-One pipeline, one pass, opaque only; materials are a colour, metallic and roughness (the HLSL backend of `source/material` comes later); no textures; one frame in flight (the device waits for the GPU each frame); GPU-driven culling is a capability tier (R3), not the default; pool reuse, not placed-resource aliasing (R4).
-Android: `render_core` and `render_gpu` compile, the tool and shaders are not built there (Vulkan 1.1 path not exercised yet).
+One pipeline, one pass, opaque only; materials are a colour, metallic and roughness (the HLSL backend of `source/material` comes later); no textures; one frame in flight (the device waits for the GPU each frame); GPU-driven culling is a capability tier, not the default; pool reuse, not placed-resource aliasing.
+Android: `render_core` and `render_gpu` compile, the tool and shaders are not built there (the Vulkan 1.1 path is not exercised yet).

@@ -29,7 +29,7 @@ STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
 NO_APPS = ()  # presets that build the core libraries and tests only (none now: zig builds the editor too)
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
-ANDROID_PRESETS = ("android-arm64", "android-x86_64")  # cross builds: nothing to run on this PC (see tools/android.py run)
+ANDROID_PRESETS = ("android-arm64", "android-x86_64")  # cross builds: nothing to run here (see tools/android.py run)
 
 
 def load_toolchains():
@@ -128,7 +128,7 @@ def check_compiler(preset, config, skip, verbose):
     return cells, time.time() - start, "\n".join(failures), ""
 
 
-CODEFORMAT = ROOT.parent / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
+CODEFORMAT = ROOT / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
 
 
 def format_step(use_codeformat=True):
@@ -136,9 +136,9 @@ def format_step(use_codeformat=True):
         return None, "no .clang-format"
     files = [str(p) for d in FORMAT_DIRS for p in (ROOT / d).rglob("*") if p.suffix in (".h", ".cpp")]
     if use_codeformat:
-        # clang-format, then codeformat ('(' on its own line). clang-format alone would flag files in that form.
+        # clang-format, then codeformat (long call layout: '(' on its own line). clang-format alone would flag files in that form.
         if not CODEFORMAT.exists():
-            return None, f"codeformat not built ({CODEFORMAT})"
+            return None, f"codeformat not built ({CODEFORMAT}); build it with: cmake --preset msvc && cmake --build --preset msvc --config Release (in tools/codeformat)"
         result = subprocess.run([str(CODEFORMAT), "--check", "--clang-format", *files], cwd=ROOT, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace")
         listed = result.stdout.strip()

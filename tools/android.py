@@ -6,7 +6,7 @@
   host      generate the disposable Gradle project from the pinned SDL source into build/android-host/<abi>
   build     host (if missing) + gradlew assembleDebug --offline -> build/android-host/<abi>/<package>/app/build/outputs/apk
   run       build, start the AVD headless, install the APK, launch it, read logcat, stop the emulator
-            (run it on an otherwise idle machine)
+            
 
 Nothing is hard-coded: every folder is found, in this order, through an environment variable, then the workspace
 folder next to this repository (`.tooling/android-sdk`, `.tooling/android-avd`, `.tooling/gradle-home`), then the
@@ -16,7 +16,7 @@ usual install folders:
   ANDROID_AVD_HOME                   AVD folder   GRADLE_USER_HOME   Gradle cache (the build runs --offline)
 
 Baseline: minSdk 29 (Android 10), Vulkan 1.1; compileSdk and targetSdk 36.
-Evidence: a built APK is evidence level 3 (compiles); a logged startup on the emulator is evidence level 4.
+Evidence: a built APK shows that it compiles; a logged startup on the emulator shows that it runs.
 """
 import argparse
 import os
@@ -283,7 +283,7 @@ def touch_test(found, serial, shot_path, wait_seconds=60):
 
 def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240, start_timeout=90):
     if abi != "x86_64":
-        raise SystemExit("android.py: the emulator image on this PC is x86_64; arm64-v8a is build-only")
+        raise SystemExit("android.py: the emulator image is x86_64; arm64-v8a is build-only")
     need = missing(found, ("adb", "emulator", "avd_home"))
     if need or not found["avds"]:
         raise SystemExit("android.py: missing " + ", ".join(need or ["avd"]))

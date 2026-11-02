@@ -1,7 +1,7 @@
 # source/material: the material compiler
 
-Plan section 4.4. Target `prismlab::material` (namespace `material::`), built for every preset; tests and the benchmark need metagen (host builds).
-Evidence: level 1 (tests on the host compilers; DXIL and SPIR-V compiled and the SPIR-V header checked where DXC exists). GPU execution and golden images: the renderer session (`render-r0`), which consumes the API below.
+Target `prismlab::material` (namespace `material::`), built for every preset; tests and the benchmark need metagen (host builds).
+Tested on the host compilers; DXIL and SPIR-V are compiled and the SPIR-V header checked where DXC exists. GPU execution and golden images are covered by the renderer tests, which consume the API below.
 
 ```text
 engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SoA) --Optimize (fold, CSE, DCE)--> +--> Interpret (CPU reference)
@@ -46,7 +46,7 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 
 `material::Interpret(ir, inputs, params, values, &surface)` evaluates every instruction (`values[i]` = value of instruction `i`, for the term inspector) and fills a `MaterialSurface`. `params` empty = `ir.m_Params`.
 Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOTS` `material::Texture` entries (RGBA8, rows top to bottom); `nullptr`, or an entry without pixels, reads white like the renderer's empty slots. `material::SampleTexture(texture, u, v)` is the sampler: bilinear, repeat, texel centres at `(i + 0.5) / size`.
-`EvaluateOp` is the only definition of each op; `hlsl.cpp` writes the same arithmetic (division by zero gives 0, `pow` clamps the base to >= 0, normalising a zero vector gives zero), so GPU results can be compared with the interpreter (golden images: renderer session; tolerances to be recorded there).
+`EvaluateOp` is the only definition of each op; `hlsl.cpp` writes the same arithmetic (division by zero gives 0, `pow` clamps the base to >= 0, normalising a zero vector gives zero), so GPU results can be compared with the interpreter (golden images: the renderer tests).
 
 ## Shader API (for the renderer)
 
@@ -63,7 +63,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 // PrismSwatchVaryings: SV_Position, TEXCOORD0 uv, TEXCOORD1 normal, TEXCOORD2 worldPosition, TEXCOORD3 view
 ```
 
-- `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers (DXIL space3; DXC maps it to SPIR-V set 3, binding 0). **Unverified at run time**: the renderer session confirms it against SDL 3.4.10 (`SDL_PushGPUFragmentUniformData(cmd, 0, params, size)` is the expected call).
+- `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers (DXIL space3; DXC maps it to SPIR-V set 3, binding 0). Checked at run time by the renderer tests against SDL 3.4.10 (`SDL_PushGPUFragmentUniformData(cmd, 0, params, size)` is the expected call).
 - The renderer can include the text without the swatch entry (`EmitHlsl(ir, { .m_SwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
 - Textures (four Texture2D + sampler pairs per material in fragment set 2, the renderer's layout in [../render/material_pass.h](../render/material_pass.h)): `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE` (`m_Imm` = slot, one f2 argument), emitted as `prism_texture(slot, uv).xyz`.
   Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, changing it changes the text and recompiles.

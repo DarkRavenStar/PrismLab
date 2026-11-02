@@ -1,5 +1,5 @@
 // source/render/renderer.h
-// Renderer: the CPU-driven forward renderer (stage R1). Owns the GPU mirror of the tables (geometry registry, instance
+// Renderer: the CPU-driven forward renderer. Owns the GPU mirror of the tables (geometry registry, instance
 // records, materials), uploads only what changed, culls and sorts on the CPU (cull.h), and executes the draw stream into an
 // offscreen colour texture that can be read back (material preview, screenshots, golden tests).
 #pragma once
@@ -65,12 +65,12 @@ struct Renderer
     u32 m_InstanceRowsCapacity = 0;
     u32 m_GeometryVersion = 0xffffffffu;
     u32 m_MaterialVersion = 0xffffffffu;
-    FrameGraph m_Graph;  // rebuilt every frame (stage R2)
+    FrameGraph m_Graph;  // rebuilt every frame
     FgPool m_FgPool;  // transient texture slots, persists across frames
     FgGpuPool m_FgGpu;  // their GPU textures
     struct ParticleSystem* m_Particles =
         nullptr;  // optional (particles.h): simulated before and drawn inside the forward pass
-    GpuCuller m_Culler;  // compute culling (stage R3), created by EnableGpuCulling
+    GpuCuller m_Culler;  // compute culling, created by EnableGpuCulling
     bool m_GpuCullReady = false;
     CullMode m_CullMode = CullMode::CPU;
     bool m_CullerStale = true;  // the culler's tables are behind the instance table (CPU frames do not feed it)

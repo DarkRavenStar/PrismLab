@@ -1,4 +1,4 @@
-// annotate.cpp - `codeformat annotate`: writes fully commented copies of source files from the source and a sidecar
+// annotate.cpp - `codeformat annotate`: writes fully commented copies of source files (file header) from the source and a sidecar
 // notes file. The copies differ from the source only by comment lines that start with //> , so stripping those lines
 // gives the source back byte for byte; --check verifies that and that every copy is up to date.
 //

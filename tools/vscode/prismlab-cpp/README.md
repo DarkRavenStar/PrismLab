@@ -1,7 +1,7 @@
 # PrismLab C++ (VS Code extension)
 
 Helpers for the PrismLab code style that sit beside clangd (clangd stays the IntelliSense engine).
-Style rules: `prismlab/docs/style/README.md`.
+Style rules: `docs/style/README.md` (long call layout, brace spacing, field order).
 
 ## Features
 

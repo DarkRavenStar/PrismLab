@@ -1,4 +1,4 @@
-// examples/layout.cpp -- golden input covering the layout rules and includes.
+// examples/layout.cpp -- golden input covering indentation, braces, enums, struct fields, constructor initializers, short functions, column limit, pointers, long calls (interim), brace spacing and includes.
 #include "layout.h"
 
 #include <cstdint>

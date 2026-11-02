@@ -1,5 +1,5 @@
 // source/render/gpu_cull.h
-// GPU-driven culling (stage R3): four compute kernels (shaders/cull.hlsl) cull the instance table on the GPU, compact the
+// GPU-driven culling: four compute kernels (shaders/cull.hlsl) cull the instance table on the GPU, compact the
 // visible rows per mesh and write one indexed indirect draw per mesh slot, so the CPU never sees the visible set. It is the
 // capability tier: the CPU path (cull.h) stays the default, and the same visible set comes out of both (tested).
 //
@@ -10,7 +10,7 @@
 //   * a non-zero `first_instance` in the indirect command: used to point each draw at its bucket of the visible list; needs
 //     drawIndirectFirstInstance on Vulkan (universal on desktop, not on every mobile driver);
 //   * draw ID, mesh shaders, per-draw push constants, bindless descriptor tables, GPU timestamps: no. Those need the native
-//     Vulkan backend (descriptor-indexed bindless, vkCmdDrawIndexedIndirectCount, timestamp queries).
+//     native Vulkan backend (descriptor-indexed bindless, vkCmdDrawIndexedIndirectCount, timestamp queries).
 //   * the order inside a mesh bucket is not deterministic (atomics), and the CPU sort by material and depth is lost.
 #pragma once
 
@@ -65,7 +65,7 @@ struct GpuCuller
 // pipelines are missing: the capability probe uses this.
 bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir);
 // Capability probe: tries to create the compute pipelines. Mobile platforms (Android, OpenHarmony, iOS) are never recommended: the
-// CPU path is the default there until the GPU path is measured on a device (level 0 for mobile).
+// CPU path is the default there until the GPU path is measured on a device (untested on mobile).
 GpuDrivenProbe ProbeGpuDriven(Device& device, const char* shaderDir);
 void DestroyGpuCuller(GpuCuller& culler);
 

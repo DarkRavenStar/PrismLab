@@ -1,5 +1,5 @@
 // source/render/model_viewer.h
-// PBR model viewer (stage R5): a ModelAsset (glTF or built in) drawn with metallic-roughness PBR and image based lighting
+// PBR model viewer: a ModelAsset (glTF or built in) drawn with metallic-roughness PBR and image based lighting
 // (shaders/pbr.hlsl), an orbit camera and a switchable environment, offscreen like every other renderer entry point.
 // One frame graph pass draws the environment as the background and then every instance of the model.
 //

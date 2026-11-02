@@ -1,7 +1,7 @@
 # tools/metagen/bench/build_bench/measure_build.py
 # Times a clean build and a one-header rebuild of the build_bench library for several BATCH_SIZE values (MSVC, Ninja,
 # Release, every hardware thread). Run it from a Developer PowerShell (cl on PATH) while the machine is otherwise idle
-# Results go to ../../BENCHMARKS.md.
+# (with nothing else running). Results go to ../../BENCHMARKS.md.
 #
 # USAGE: python -I measure_build.py <metagen_bench.exe> <work-dir> <count> <batch sizes, comma-separated>
 #   e.g. python -I measure_build.py ..\..\build\msvc\Release\metagen_bench.exe ..\..\build\build-bench 1000 1,16

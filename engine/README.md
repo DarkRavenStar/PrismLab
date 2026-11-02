@@ -2,6 +2,7 @@
 
 Reusable C++20 engine modules for PrismLab and later projects, named after their subsystem (reference engine style): one folder per module, flat.
 Each module has `include/<module>/...` and `src/`, a namespace of the same name, and a CMake target `engine::<module>`.
+No project-wide prefix: the module name is the namespace.
 
 | Target | Folder | Namespace | What |
 |---|---|---|---|
@@ -16,11 +17,11 @@ Macros carry the module: `CORE_ASSERT`, `CORE_LOG_INFO`, `PROFILE_ZONE`, `PROFIL
 ## Build and test (Windows)
 
 ```
-cmake --preset msvc          # also: clang-cl, linux-gcc (needs the MSVC environment on Windows: prismlab/tools/vsdev.cmd)
+cmake --preset msvc          # also: clang-cl, linux-gcc (needs the MSVC environment on Windows: tools/vsdev.cmd)
 cmake --build --preset msvc
 ctest --preset msvc
 ```
 
 Options: `ENGINE_BUILD_TESTS` (default ON when top level), `ENGINE_WARNINGS_AS_ERRORS` (ON), `ENGINE_TRACY_SOURCE_DIR` (empty = Tracy off).
 `cmake/EngineUtil.cmake` offers `engine_target_warnings`, `engine_embed_manifest` (Windows `asInvoker` manifest) and `engine_add_tests` to consumers.
-Style: [prismlab/docs/style/README.md](../prismlab/docs/style/README.md).
+Style: [docs/style/README.md](../docs/style/README.md).

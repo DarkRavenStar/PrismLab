@@ -79,7 +79,7 @@ struct GpuDrawSink
 
     void SetPipeline(u32)
     {
-    }  // one pipeline in R1; the pipeline switch is a no-op until materials bring permutations
+    }  // one pipeline; the pipeline switch is a no-op until materials bring permutations
     void SetMesh(u32 mesh)
     {
         m_Mesh = &m_Meshes->m_Pool.items[mesh];
@@ -397,7 +397,7 @@ bool RenderScene(
     stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
     stats.m_UploadMs = static_cast<f32>((NowSeconds() - syncStart) * 1000.0) - stats.m_CpuMs;
 
-    // --- the frame as a graph (stage R2): one forward pass into the preview target (an imported, persistent texture) with a
+    // --- the frame as a graph: one forward pass into the preview target (an imported, persistent texture) with a
     //     transient depth from the pool, plus a readback pass when the caller wants the pixels. The depth is cleared and never
     //     read again, so the graph gives it DONT_CARE as store op: on a tile GPU it never leaves tile memory.
     FrameGraph& graph = renderer.m_Graph;

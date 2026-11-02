@@ -102,7 +102,7 @@ tag, _ = AskRaw(b"G 3 1 2\nzzz")
 Expect("unknown document is an error", tag == "E")
 server.stdin.close()
 Expect("server exits cleanly on EOF", server.wait(timeout=5) == 0)
-# annotate: commented copies from sidecar notes; //> lines only, so stripping them gives the source back.
+# annotate (file header): commented copies from sidecar notes; //> lines only, so stripping them gives the source back.
 with tempfile.TemporaryDirectory() as tmp:
     root = pathlib.Path(tmp)
     (root / "src").mkdir()

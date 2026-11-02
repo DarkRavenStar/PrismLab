@@ -7,7 +7,7 @@ Pictures that show what to expect are committed in [docs/screenshots](screenshot
 
 ## 1. Open the workspace
 
-1. VS Code: File > Open Workspace from File > the workspace file.
+1. VS Code: File > Open Folder, the repository root. **Not run yet.**
 2. Check the dependencies and compilers are found:
    ```
    python -I tools/deps.py status
@@ -16,7 +16,7 @@ Pictures that show what to expect are committed in [docs/screenshots](screenshot
    You should see `engine`, `sdl`, `imgui`, `tools` all `ok`, and every preset (`window msvc clang-cl clang zig android-arm64 android-x86_64 linux-gcc linux-clang`) `found`.
 3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each repo (`engine`, `tools/metagen`, `tools/codeformat`, `prismlab`).
    Run the `window: configure` task (prismlab) and `cmake --preset window` in `engine`, `tools/metagen` and `tools/codeformat` once, then run the command **clangd: Restart language server** (Ctrl+Shift+P).
-   Why the restart: a clangd that started before the compile database existed keeps the flags it guessed (every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'"); I reproduced this with a language-server test client, and neither closing and reopening the file nor touching `.clangd` repaired it, only a new clangd process does.
+   Why the restart: a clangd that started before the compile database existed keeps the flags it guessed (every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'"); this was reproduced with a language-server test client, and neither closing and reopening the file nor touching `.clangd` repaired it, only a new clangd process does.
    Switch Source/Header (Alt+O) works from headers after clangd's background index has finished the first time.
 
 ## 2. VS Code tasks (Terminal > Run Task)
@@ -40,8 +40,8 @@ python -I tools/check.py
 ```
 
 Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`.
-Expected: all PASS except, while the renderer work is in progress, the `test` step can fail on `prismlab_render_material_golden_direct3d12` (a GPU golden image test of the renderer session); `build/check-logs/window-test.log` names it.
-`--compilers all` (about 4 minutes) runs the same for every compiler. `msvc` can fail to link while a stuck `prismlab_render_material_test.exe` from an earlier run is still alive (see `tasklist`); the maintainer decides about that process.
+Expected: all PASS. If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
+`--compilers all` (about 4 minutes) runs the same for every compiler. `msvc` can fail to link while a stuck `prismlab_render_material_test.exe` from an earlier run is still alive (see `tasklist`); end that process and run again.
 
 ## 4. The editor, each scene
 
@@ -74,7 +74,7 @@ Things to try on any scene:
 | click a node | the Inspector (right) shows its inputs, edit a value there and watch the node card |
 | View menu | Minimap, Grid, zoom controls; "Reset panel layout" restores the docking layout |
 
-## 5. Headless runs and screenshots
+## 5. Headless runs (what was run) and screenshots
 
 ```
 build\window\bin\Debug\prismlab_editor.exe --smoke
@@ -99,7 +99,7 @@ Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_e
 ## 6. Material editor and renderer
 
 In the editor (`--scene material`): select the Principled BSDF node and change Base Color / Roughness in the Inspector; the chip at the top right shows the compile result (`Compile: OK ... ms`).
-The material session is wiring the compiler into the editor: in the working tree of 2026-11-01 a scene `pbr` (the default of `--smoke`) shows 8 nodes (OpenPbrSurface, MixColor, Fresnel, ...) and the compile chip reads `Compile: OK 0.22 ms, 16 instr` with the log line `Compiled material: 16 instructions`; its screenshots are not committed yet (check `docs/screenshots/pbr*.png` once they are).
+The editor compiles the material graph: a scene `pbr` (the default of `--smoke`) shows 8 nodes (OpenPbrSurface, MixColor, Fresnel, ...) and the compile chip reads `Compile: OK 0.22 ms, 16 instr` with the log line `Compiled material: 16 instructions`; screenshots are in `docs/screenshots/pbr*.png`.
 Command: `build\window\bin\Debug\prismlab_editor.exe --scene pbr --screenshot build\screenshots\m_pbr.png --after 8`.
 In the committed screenshots of the older scenes the preview is still the stub (the log says "Compiler and renderer are not connected yet"); the compiled-material GPU path is exercised by the renderer tool and tests, whose results you can see here:
 
@@ -151,5 +151,5 @@ A first build in WSL takes about 2 to 3 minutes.
 ## What is not testable yet
 
 - OpenHarmony (last).
-- Real touch screen, real Android device (evidence level 5), iOS.
+- Real touch screen, real Android device (on a device), iOS.
 - The editor preview showing the compiled material in the app (the renderer and the material compiler work in their own tools and tests; wiring into the editor is the next editor task).

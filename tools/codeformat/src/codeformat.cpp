@@ -584,7 +584,7 @@ namespace
 {
 const PassInfo PASSES[] = {
     { "paren-own-line",
-      "move '(' of a BlockIndent call onto its own line",
+      "long call layout: move '(' of a BlockIndent call onto its own line",
       &Options::parenOwnLine,
       &PassParenOwnLine },
     { "trailing-comma",

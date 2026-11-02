@@ -438,7 +438,7 @@ int RunGoldenCheck(const Options& o)
         DestroyDevice(device);
         return 1;
     }
-    // The frame graph's plan for this frame (stage R2): the preview is one render pass, and the only attachment traffic is
+    // The frame graph's plan for this frame: the preview is one render pass, and the only attachment traffic is
     // storing the colour target; the depth stays in tile memory.
     constexpr u32 EXPECTED_RENDER_PASSES = 1;
     constexpr u64 EXPECTED_ATTACHMENT_BYTES = static_cast<u64>(GOLDEN_SIZE) * GOLDEN_SIZE * 4;
