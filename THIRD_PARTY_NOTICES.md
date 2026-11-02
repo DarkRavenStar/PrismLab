@@ -1,0 +1,28 @@
+# Third-party notices
+
+PrismLab is released under the MIT licence ([LICENSE](LICENSE)).
+It uses the following third-party code.
+The submodules under `thirdparty/` are cloned with `git clone --recursive`; the single-file libraries and fonts are vendored in the repository.
+
+| Component | Where | Version | Licence | Licence text |
+|---|---|---|---|---|
+| SDL3 | `thirdparty/sdl` (submodule) | release-3.4.10 | zlib | [thirdparty/sdl/LICENSE.txt](thirdparty/sdl/LICENSE.txt) |
+| Dear ImGui (docking branch) | `thirdparty/imgui` (submodule) | v1.93.0-docking | MIT | [thirdparty/imgui/LICENSE.txt](thirdparty/imgui/LICENSE.txt) |
+| doctest | `thirdparty/doctest` (submodule) | v2.5.3 | MIT | [thirdparty/doctest/LICENSE.txt](thirdparty/doctest/LICENSE.txt) |
+| cgltf | `thirdparty/cgltf` | v1.15 | MIT | [thirdparty/cgltf/LICENSE](thirdparty/cgltf/LICENSE) |
+| stb_image | `thirdparty/stb` | v2.27 | MIT or public domain | [thirdparty/stb/LICENSE](thirdparty/stb/LICENSE) |
+| tinyexr | `thirdparty/tinyexr` | 2024 copy | BSD-3-Clause | top of [thirdparty/tinyexr/tinyexr.h](thirdparty/tinyexr/tinyexr.h) |
+| miniz | `thirdparty/miniz` | 2.1.0 | public domain (Unlicense) | end of [thirdparty/miniz/miniz.c](thirdparty/miniz/miniz.c) |
+| Noto Sans | `thirdparty/fonts` | 2022 | SIL Open Font License 1.1 | [thirdparty/fonts/OFL.txt](thirdparty/fonts/OFL.txt) |
+| Cascadia Code | `thirdparty/fonts` | see below | SIL Open Font License 1.1 (upstream) | [thirdparty/fonts/OFL.txt](thirdparty/fonts/OFL.txt) |
+
+The Android build also uses the Android SDK and NDK and the Gradle wrapper that SDL's project generator creates; none of them is stored in the repository.
+
+## Notes
+
+- Noto Sans: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic).
+- Cascadia Code: Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code.
+  The bundled `CascadiaCode.ttf` carries the notice "Microsoft supplied font" in its name table, so it is the copy shipped with Windows, whose terms are Microsoft's, not the OFL.
+  Before publishing, replace it with the file from the upstream release at https://github.com/microsoft/cascadia-code/releases, which is under the OFL.
+- tinyexr contains code under the OpenEXR (BSD-3-Clause) notices that its header reproduces.
+- The material node names follow the OpenPBR parameter names (https://academysoftwarefoundation.github.io/OpenPBR/); no OpenPBR source code is included.

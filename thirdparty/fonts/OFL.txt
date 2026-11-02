@@ -1,4 +1,4 @@
-Fonts in this folder and their copyright notices (Unverified: copied from memory of the upstream notices, not from the font files' name tables; check before any release):
+Fonts in this folder and their copyright notices (the notices below match the Noto font name tables):
 
   NotoSans-Regular.ttf, NotoSans-Bold.ttf   Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
   CascadiaCode.ttf                          Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code.
