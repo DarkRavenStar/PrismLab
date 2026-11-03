@@ -74,14 +74,14 @@ struct BuiltGraph
 BuiltGraph BuildLayeredGraph(u32 nodeCount, u32 width)
 {
     graph::GraphDesc desc;
-    desc.rules = graph::MakeTypeRules(1);
-    desc.recordHistory = false;  // the passes under test never read the history; keeps the build cheap
+    desc.m_TypeRules = graph::MakeTypeRules(1);
+    desc.m_ShouldRecordHistory = false;  // the passes under test never read the history; keeps the build cheap
     BuiltGraph built;
     built.m_Graph = graph::CreateGraph(desc);
     built.m_Nodes.resize(nodeCount);
     for (u32 i = 0; i < nodeCount; ++i)
     {
-        graph::AddNode(built.m_Graph, { .kind = i, .inputs = INPUTS, .outputs = OUTPUTS }, &built.m_Nodes[i]);
+        graph::AddNode(built.m_Graph, { .m_Kind = i, .m_InputTypes = INPUTS, .m_OutputTypes = OUTPUTS }, &built.m_Nodes[i]);
         if (i >= width)
         {
             const u32 layerStart = i - i % width;
@@ -117,21 +117,21 @@ u32 CountLinkIssues(const graph::Graph& g, u32 begin, u32 end)
     u32 issues = 0;
     for (u32 l = begin; l < end; ++l)
     {
-        if (!g.links.pool.inUse[l])
+        if (!g.m_Links.m_Pool.m_InUse[l])
         {
             continue;
         }
-        const graph::SocketHandle from = g.links.from[l];
-        const graph::SocketHandle to = g.links.to[l];
-        if (!core::IsHandleValid(g.sockets.pool, from) || !core::IsHandleValid(g.sockets.pool, to))
+        const graph::SocketHandle from = g.m_Links.m_FromSocket[l];
+        const graph::SocketHandle to = g.m_Links.m_ToSocket[l];
+        if (!core::IsHandleValid(g.m_Sockets.m_Pool, from) || !core::IsHandleValid(g.m_Sockets.m_Pool, to))
         {
             ++issues;
         }
-        else if (g.sockets.direction[from.index] != graph::Direction::OUTPUT || g.sockets.direction[to.index] != graph::Direction::INPUT)
+        else if (g.m_Sockets.m_Direction[from.m_Index] != graph::Direction::OUTPUT || g.m_Sockets.m_Direction[to.m_Index] != graph::Direction::INPUT)
         {
             ++issues;
         }
-        else if (!graph::CanConnectTypes(g.rules, g.sockets.type[from.index], g.sockets.type[to.index]))
+        else if (!graph::CanConnectTypes(g.m_TypeRules, g.m_Sockets.m_Type[from.m_Index], g.m_Sockets.m_Type[to.m_Index]))
         {
             ++issues;
         }
@@ -143,14 +143,14 @@ u32 CountLinkIssues(const graph::Graph& g, u32 begin, u32 end)
 u32 CountSocketIssues(const graph::Graph& g, u32 begin, u32 end)
 {
     u32 issues = 0;
-    if (!g.rules.oneLinkPerInput)
+    if (!g.m_TypeRules.m_UsesOneLinkPerInput)
     {
         return 0;
     }
     for (u32 s = begin; s < end; ++s)
     {
-        const u32 first = g.sockets.firstToLink[s];
-        if (g.sockets.pool.inUse[s] && first != graph::INVALID_SLOT_INDEX && g.links.nextToLink[first] != graph::INVALID_SLOT_INDEX)
+        const u32 first = g.m_Sockets.m_FirstToLink[s];
+        if (g.m_Sockets.m_Pool.m_InUse[s] && first != graph::INVALID_SLOT_INDEX && g.m_Links.m_NextToLink[first] != graph::INVALID_SLOT_INDEX)
         {
             ++issues;
         }
@@ -160,7 +160,7 @@ u32 CountSocketIssues(const graph::Graph& g, u32 begin, u32 end)
 
 u32 CountIssuesSerial(const graph::Graph& g)
 {
-    return CountLinkIssues(g, 0, g.links.pool.capacity) + CountSocketIssues(g, 0, g.sockets.pool.capacity);
+    return CountLinkIssues(g, 0, g.m_Links.m_Pool.m_Capacity) + CountSocketIssues(g, 0, g.m_Sockets.m_Pool.m_Capacity);
 }
 
 u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
@@ -170,8 +170,8 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
     system.ParallelFor
     (
         "graph.scan.links",
-        g.links.pool.capacity,
-        ChooseGrain(g.links.pool.capacity, threadCount, MINIMUM_GRAIN),
+        g.m_Links.m_Pool.m_Capacity,
+        ChooseGrain(g.m_Links.m_Pool.m_Capacity, threadCount, MINIMUM_GRAIN),
         [&](u32 begin, u32 end, u32 chunk)
         {
             chunkIssueCounts[chunk * COUNTER_STRIDE] = CountLinkIssues(g, begin, end);
@@ -186,8 +186,8 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
     system.ParallelFor
     (
         "graph.scan.sockets",
-        g.sockets.pool.capacity,
-        ChooseGrain(g.sockets.pool.capacity, threadCount, MINIMUM_GRAIN),
+        g.m_Sockets.m_Pool.m_Capacity,
+        ChooseGrain(g.m_Sockets.m_Pool.m_Capacity, threadCount, MINIMUM_GRAIN),
         [&](u32 begin, u32 end, u32 chunk)
         {
             chunkIssueCounts[chunk * COUNTER_STRIDE] = CountSocketIssues(g, begin, end);
@@ -207,16 +207,16 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
 // The node a link points into, or INVALID_SLOT_INDEX when an end is stale (same rule as RebuildTopologicalOrder).
 u32 LinkTargetNode(const graph::Graph& g, u32 link)
 {
-    const graph::SocketHandle to = g.links.to[link];
-    return core::IsHandleValid(g.sockets.pool, to) ? g.sockets.node[to.index].index : graph::INVALID_SLOT_INDEX;
+    const graph::SocketHandle to = g.m_Links.m_ToSocket[link];
+    return core::IsHandleValid(g.m_Sockets.m_Pool, to) ? g.m_Sockets.m_Node[to.m_Index].m_Index : graph::INVALID_SLOT_INDEX;
 }
 
 void ComputeInDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
 {
-    inDegree.assign(g.nodes.pool.capacity, 0);
-    for (u32 l = 0; l < g.links.pool.capacity; ++l)
+    inDegree.assign(g.m_Nodes.m_Pool.m_Capacity, 0);
+    for (u32 l = 0; l < g.m_Links.m_Pool.m_Capacity; ++l)
     {
-        if (g.links.pool.inUse[l] && core::IsHandleValid(g.sockets.pool, g.links.from[l]))
+        if (g.m_Links.m_Pool.m_InUse[l] && core::IsHandleValid(g.m_Sockets.m_Pool, g.m_Links.m_FromSocket[l]))
         {
             const u32 node = LinkTargetNode(g, l);
             if (node != graph::INVALID_SLOT_INDEX)
@@ -231,17 +231,17 @@ void ComputeInDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
 // value after the join matters, and the join is an acquire/release fence).
 void ComputeInDegreeParallel(jobs::JobSystem& system, const graph::Graph& g, std::vector<u32>& inDegree)
 {
-    inDegree.assign(g.nodes.pool.capacity, 0);
+    inDegree.assign(g.m_Nodes.m_Pool.m_Capacity, 0);
     system.ParallelFor
     (
         "graph.indegree",
-        g.links.pool.capacity,
-        ChooseGrain(g.links.pool.capacity, system.ThreadCount(), MINIMUM_GRAIN),
+        g.m_Links.m_Pool.m_Capacity,
+        ChooseGrain(g.m_Links.m_Pool.m_Capacity, system.ThreadCount(), MINIMUM_GRAIN),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 l = begin; l < end; ++l)
             {
-                if (g.links.pool.inUse[l] && core::IsHandleValid(g.sockets.pool, g.links.from[l]))
+                if (g.m_Links.m_Pool.m_InUse[l] && core::IsHandleValid(g.m_Sockets.m_Pool, g.m_Links.m_FromSocket[l]))
                 {
                     const u32 node = LinkTargetNode(g, l);
                     if (node != graph::INVALID_SLOT_INDEX)
@@ -269,9 +269,9 @@ struct LevelScratch
 void CollectSources(const graph::Graph& g, const std::vector<u32>& inDegree, std::vector<u32>& out)
 {
     out.clear();
-    for (u32 n = 0; n < g.nodes.pool.capacity; ++n)
+    for (u32 n = 0; n < g.m_Nodes.m_Pool.m_Capacity; ++n)
     {
-        if (g.nodes.pool.inUse[n] && inDegree[n] == 0)
+        if (g.m_Nodes.m_Pool.m_InUse[n] && inDegree[n] == 0)
         {
             out.push_back(n);
         }
@@ -294,9 +294,9 @@ void SortKahnByLevels(jobs::JobSystem& system, const graph::Graph& g, LevelScrat
     scratch.m_Order.clear();
     scratch.m_LevelCount = 0;
     CollectSources(g, scratch.m_InDegree, scratch.m_Frontier);
-    if (scratch.m_ChunkNext.size() < MAX_CHUNKS)
+    if (scratch.m_ChunkNextFrontiers.size() < MAX_CHUNKS)
     {
-        scratch.m_ChunkNext.resize(MAX_CHUNKS);
+        scratch.m_ChunkNextFrontiers.resize(MAX_CHUNKS);
     }
     const u32 threads = system.ThreadCount();
     while (!scratch.m_Frontier.empty())
@@ -308,7 +308,7 @@ void SortKahnByLevels(jobs::JobSystem& system, const graph::Graph& g, LevelScrat
         const u32 chunkCount = (frontierCount + grain - 1) / grain;
         for (u32 c = 0; c < chunkCount; ++c)
         {
-            scratch.m_ChunkNext[c].clear();
+            scratch.m_ChunkNextFrontiers[c].clear();
         }
         system.ParallelFor
         (
@@ -317,13 +317,13 @@ void SortKahnByLevels(jobs::JobSystem& system, const graph::Graph& g, LevelScrat
             grain,
             [&](u32 begin, u32 end, u32 chunk)
             {
-                std::vector<u32>& next = scratch.m_ChunkNext[chunk];
+                std::vector<u32>& next = scratch.m_ChunkNextFrontiers[chunk];
                 for (u32 i = begin; i < end; ++i)
                 {
                     const u32 node = scratch.m_Frontier[i];
-                    for (u32 s = g.nodes.firstSocket[node]; s != graph::INVALID_SLOT_INDEX; s = g.sockets.nextSocket[s])
+                    for (u32 s = g.m_Nodes.m_FirstSocket[node]; s != graph::INVALID_SLOT_INDEX; s = g.m_Sockets.m_NextSocket[s])
                     {
-                        for (u32 l = g.sockets.firstFromLink[s]; l != graph::INVALID_SLOT_INDEX; l = g.links.nextFromLink[l])
+                        for (u32 l = g.m_Sockets.m_FirstFromLink[s]; l != graph::INVALID_SLOT_INDEX; l = g.m_Links.m_NextFromLink[l])
                         {
                             const u32 target = LinkTargetNode(g, l);
                             if (target != graph::INVALID_SLOT_INDEX &&
@@ -336,36 +336,36 @@ void SortKahnByLevels(jobs::JobSystem& system, const graph::Graph& g, LevelScrat
                 }
             }
         );
-        scratch.m_Next.clear();
+        scratch.m_NextFrontier.clear();
         for (u32 c = 0; c < chunkCount; ++c)
         {
-            scratch.m_Next.insert(scratch.m_Next.end(), scratch.m_ChunkNext[c].begin(), scratch.m_ChunkNext[c].end());
+            scratch.m_NextFrontier.insert(scratch.m_NextFrontier.end(), scratch.m_ChunkNextFrontiers[c].begin(), scratch.m_ChunkNextFrontiers[c].end());
         }
-        scratch.m_Frontier.swap(scratch.m_Next);
+        scratch.m_Frontier.swap(scratch.m_NextFrontier);
     }
 }
 
 // True when every node is ordered once and every valid link goes from an earlier to a later node.
 bool IsTopologicalOrder(const graph::Graph& g, const std::vector<u32>& order)
 {
-    if (order.size() != g.nodes.pool.count)
+    if (order.size() != g.m_Nodes.m_Pool.m_Count)
     {
         return false;
     }
-    std::vector<u32> position(g.nodes.pool.capacity, graph::INVALID_SLOT_INDEX);
+    std::vector<u32> position(g.m_Nodes.m_Pool.m_Capacity, graph::INVALID_SLOT_INDEX);
     for (u32 i = 0; i < order.size(); ++i)
     {
         position[order[i]] = i;
     }
-    for (u32 l = 0; l < g.links.pool.capacity; ++l)
+    for (u32 l = 0; l < g.m_Links.m_Pool.m_Capacity; ++l)
     {
-        if (!g.links.pool.inUse[l])
+        if (!g.m_Links.m_Pool.m_InUse[l])
         {
             continue;
         }
-        const graph::SocketHandle from = g.links.from[l];
+        const graph::SocketHandle from = g.m_Links.m_FromSocket[l];
         const u32 target = LinkTargetNode(g, l);
-        if (target != graph::INVALID_SLOT_INDEX && position[g.sockets.node[from.index].index] >= position[target])
+        if (target != graph::INVALID_SLOT_INDEX && position[g.m_Sockets.m_Node[from.m_Index].m_Index] >= position[target])
         {
             return false;
         }
@@ -407,7 +407,7 @@ void RunShape(u32 nodeCount, u32 width, u32 repeat)
     const auto bump = [&]()
     {
         graph::NodeHandle isolated;
-        graph::AddNode(g, { .kind = isolatedKind++, .outputs = OUTPUTS }, &isolated);
+        graph::AddNode(g, { .m_Kind = isolatedKind++, .m_OutputTypes = OUTPUTS }, &isolated);
     };
     const auto doNothing = []() {};
 

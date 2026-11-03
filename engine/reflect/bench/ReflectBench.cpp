@@ -156,7 +156,7 @@ int main()
         [&]
         {
             readBack.m_Items.clear();
-            isReadOk &= reflect::ReadJson(text, &readBack, *worldType, fastOptions).m_Ok;
+            isReadOk &= reflect::ReadJson(text, &readBack, *worldType, fastOptions).m_IsOk;
         }
     );
     std::string genericText;
@@ -172,7 +172,7 @@ int main()
         [&]
         {
             readBack.m_Items.clear();
-            isReadOk &= reflect::ReadJson(genericText, &readBack, *worldType, genericOptions).m_Ok;
+            isReadOk &= reflect::ReadJson(genericText, &readBack, *worldType, genericOptions).m_IsOk;
         }
     );
     const bool isRoundTripEqual =

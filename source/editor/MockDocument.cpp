@@ -269,9 +269,9 @@ void MockDocument::ToggleFlag(std::span<const u8> nodes, u32 flag)
 void MockDocument::SetActiveNode(u32 node)
 {
     PushUndo("Set active");
-    for (ui::NodeRow& node : m_Rows.m_Nodes)
+    for (ui::NodeRow& row : m_Rows.m_Nodes)
     {
-        node.m_Flags &= ~ui::NODE_ACTIVE;
+        row.m_Flags &= ~ui::NODE_ACTIVE;
     }
     if (node < m_Rows.m_Nodes.size())
     {

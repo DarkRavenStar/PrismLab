@@ -176,7 +176,7 @@ ProcessResult RunProcess(
     {
         return result;
     }
-    result.m_Started = true;
+    result.m_HasStarted = true;
     int status = 0;
     while (waitpid(pid, &status, WNOHANG) == 0)
     {
@@ -184,13 +184,13 @@ ProcessResult RunProcess(
         {
             kill(pid, SIGKILL);
             waitpid(pid, &status, 0);
-            result.m_Cancelled = true;
+            result.m_WasCanceled = true;
             break;
         }
         const timespec pause{ 0, static_cast<long>(POLL_MS) * 1000000L };
         nanosleep(&pause, nullptr);
     }
-    result.m_Exit = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    result.m_ExitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
     return result;
 }

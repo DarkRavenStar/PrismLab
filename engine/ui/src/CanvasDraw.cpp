@@ -724,7 +724,7 @@ void DrawCard(const Painter& painter, u32 nodeIndex)
         const bool isOutput = socketOffset < node.m_OutputCount;
         const ImVec2 socketScreenPosition = painter.ToScreen(canvasState.m_SocketPositions[socketIndex]);
         const bool isLinked = canvasState.m_IsSocketLinked[socketIndex] != 0;
-        const bool isHovered = canvasState.m_HoveredSocket == socketIndex;
+        const bool isSocketHovered = canvasState.m_HoveredSocket == socketIndex;
         bool isDimmed = false;
         bool glowColor = false;
         if (painter.m_DraggedLinkType != INVALID_INDEX && canvasState.m_LinkSourceSocket != socketIndex)
@@ -750,7 +750,7 @@ void DrawCard(const Painter& painter, u32 nodeIndex)
         }
         if (painter.m_ShowDetail)
         {
-            DrawSocketShape(painter, socketScreenPosition, painter.ToScreenLength(SOCKET_RADIUS), socket, isHovered, isDimmed);
+            DrawSocketShape(painter, socketScreenPosition, painter.ToScreenLength(SOCKET_RADIUS), socket, isSocketHovered, isDimmed);
         }
         if (!painter.m_ShowText)
         {

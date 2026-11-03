@@ -47,13 +47,13 @@ const material::NodeCatalog& Catalog()
     {
         reflect::Registry registry = reflect::MakeRegistry();
         material::RegisterNodeRecords(registry);
-        material::NodeCatalog catalog;
+        material::NodeCatalog builtCatalog;
         std::string errors;
-        if (!material::BuildNodeCatalog(registry, catalog, &errors))
+        if (!material::BuildNodeCatalog(registry, builtCatalog, &errors))
         {
             std::printf("catalogue errors:\n%s", errors.c_str());
         }
-        return catalog;
+        return builtCatalog;
     }();
     return catalog;
 }

@@ -88,10 +88,10 @@ graph::SocketHandle InputSocket(const graph::Graph& g, graph::NodeHandle n, u32 
 }
 
 // One run of the four measurements.
-void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Op::STRING_COUNT)])
+void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Operation::STRING_COUNT)])
 {
     graph::GraphDesc desc;
-    desc.rules = graph::MakeTypeRules(1);
+    desc.m_TypeRules = graph::MakeTypeRules(1);
     graph::Graph g = graph::CreateGraph(desc);
     std::vector<graph::NodeHandle> nodes(nodeCount);
 
@@ -99,7 +99,7 @@ void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Op::STRING_COUNT)])
     Clock::time_point start = Clock::now();
     for (u32 i = 0; i < nodeCount; ++i)
     {
-        graph::AddNode(g, { .kind = i, .inputs = INPUTS, .outputs = OUTPUTS }, &nodes[i]);
+        graph::AddNode(g, { .m_Kind = i, .m_InputTypes = INPUTS, .m_OutputTypes = OUTPUTS }, &nodes[i]);
         if (i >= LAYER_WIDTH)
         {
             const u32 layerStart = i - i % LAYER_WIDTH;
@@ -110,7 +110,7 @@ void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Op::STRING_COUNT)])
             graph::AddLink(g, OutputSocket(g, nodes[secondSource]), InputSocket(g, nodes[i], 1), nullptr);
         }
     }
-    ms[static_cast<u32>(Op::INSERT)] = MillisecondsSince(start);
+    ms[static_cast<u32>(Operation::INSERT)] = MillisecondsSince(start);
 
     // Topo first: a cold rebuild of the cache. Then one isolated node bumps the structure version, so Validate pays
     // for its own cycle check (it runs the same Kahn pass) instead of reading the cache just built.
@@ -118,13 +118,13 @@ void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Op::STRING_COUNT)])
     std::span<const graph::NodeHandle> order;
     graph::TopologicalOrder(g, &order);
     const u32 orderedCount = static_cast<u32>(order.size());
-    ms[static_cast<u32>(Op::TOPO)] = MillisecondsSince(start);
+    ms[static_cast<u32>(Operation::TOPO)] = MillisecondsSince(start);
 
     graph::NodeHandle isolated;
-    graph::AddNode(g, { .kind = nodeCount, .outputs = OUTPUTS }, &isolated);
+    graph::AddNode(g, { .m_Kind = nodeCount, .m_OutputTypes = OUTPUTS }, &isolated);
     start = Clock::now();
     const u32 issueCount = graph::Validate(g, nullptr, 0);
-    ms[static_cast<u32>(Op::VALIDATE)] = MillisecondsSince(start);
+    ms[static_cast<u32>(Operation::VALIDATE)] = MillisecondsSince(start);
     if (issueCount != 0 || orderedCount != nodeCount)
     {
         std::fprintf
@@ -144,12 +144,12 @@ void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Op::STRING_COUNT)])
     {
         graph::RemoveNode(g, nodes[position]);
     }
-    ms[static_cast<u32>(Op::DELETE)] = MillisecondsSince(start);
+    ms[static_cast<u32>(Operation::DELETE)] = MillisecondsSince(start);
     graph::DestroyGraph(g);
 }
 
 // Best of `repeat` runs per operation; each run builds a fresh graph, so no run profits from another's warm tables.
-void Measure(u32 nodeCount, u32 repeat, f64 (&best)[static_cast<u32>(Op::STRING_COUNT)])
+void Measure(u32 nodeCount, u32 repeat, f64 (&best)[static_cast<u32>(Operation::STRING_COUNT)])
 {
     for (f64& cell : best)
     {
@@ -157,9 +157,9 @@ void Measure(u32 nodeCount, u32 repeat, f64 (&best)[static_cast<u32>(Op::STRING_
     }
     for (u32 run = 0; run < repeat; ++run)
     {
-        f64 ms[static_cast<u32>(Op::STRING_COUNT)] = {};
+        f64 ms[static_cast<u32>(Operation::STRING_COUNT)] = {};
         RunOnce(nodeCount, ms);
-        for (u32 op = 0; op < static_cast<u32>(Op::STRING_COUNT); ++op)
+        for (u32 op = 0; op < static_cast<u32>(Operation::STRING_COUNT); ++op)
         {
             best[op] = ms[op] < best[op] ? ms[op] : best[op];
         }
@@ -216,12 +216,12 @@ int main(int argc, char** argv)
     );
     for (u32 nodeCount : sizes)
     {
-        f64 best[static_cast<u32>(Op::STRING_COUNT)];
+        f64 best[static_cast<u32>(Operation::STRING_COUNT)];
         Measure(nodeCount, repeat, best);
-        for (u32 op = 0; op < static_cast<u32>(Op::STRING_COUNT); ++op)
+        for (u32 op = 0; op < static_cast<u32>(Operation::STRING_COUNT); ++op)
         {
             // ns per node of the graph; delete: per removed node (each removal also takes its links)
-            const u32 perCount = op == static_cast<u32>(Op::DELETE) ? nodeCount * DELETE_PERCENT / 100 : nodeCount;
+            const u32 perCount = op == static_cast<u32>(Operation::DELETE) ? nodeCount * DELETE_PERCENT / 100 : nodeCount;
             const f64 toNs = 1e6 / (perCount ? perCount : 1);
             std::printf
             (
