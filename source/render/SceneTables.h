@@ -8,9 +8,9 @@
 
 #include <core/BasicTypes.h>
 #include <core/HandlePool.h>
+#include <core/Math.h>
 
 #include "Mesh.h"
-#include "VectorMath.h"
 
 namespace render
 {
@@ -43,7 +43,7 @@ struct MeshRecord
     u32 m_FirstIndex = 0;
     u32 m_IndexCount = 0;
     i32 m_BaseVertex = 0;
-    Sphere m_BoundingSphere;
+    core::Sphere m_BoundingSphere;
 };
 
 using MeshHandle = core::Handle<MeshRecord>;
@@ -109,7 +109,7 @@ struct InstanceTable
     std::vector<f32> m_BoundsZ;
     std::vector<f32> m_BoundsRadius;
     std::vector<u32> m_PassMask;  // 0 = row is free (or hidden)
-    std::vector<Affine> m_WorldFromLocal;
+    std::vector<core::Affine> m_WorldFromLocal;
     std::vector<u32> m_Mesh;  // index into MeshTable::m_Pool
     std::vector<u32> m_Material;  // index into MaterialTable::m_Pool
     std::vector<u32> m_FreeRows;
@@ -120,7 +120,7 @@ struct InstanceDesc
 {
     MeshHandle m_Mesh;
     MaterialHandle m_Material;
-    Affine m_WorldFromLocal;
+    core::Affine m_WorldFromLocal;
     u32 m_PassMask = PassBit(PassKind::FORWARD);
 };
 
@@ -132,7 +132,7 @@ inline u32 InstanceRowCount(const InstanceTable& table)
 // Returns the row, or INVALID_ROW when the mesh handle is stale. Rows stay put until RemoveInstance frees them.
 u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc);
 void RemoveInstance(InstanceTable& table, u32 row);
-void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const Affine& worldFromLocal);
+void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal);
 u32 LiveInstanceCount(const InstanceTable& table);
 
 // ------------------------------------------------------------------------------------------------ GPU records

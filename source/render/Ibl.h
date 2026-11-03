@@ -11,8 +11,7 @@
 #include <vector>
 
 #include <core/BasicTypes.h>
-
-#include "VectorMath.h"
+#include <core/Math.h>
 
 namespace render
 {
@@ -22,15 +21,15 @@ constexpr u32 SH_COEFFICIENT_COUNT = 9;
 // Linear RGB radiance of a simple sky: zenith/horizon/ground gradient plus a soft sun disc.
 struct SkyDesc
 {
-    Vec3 m_Zenith = { 0.10f, 0.25f, 0.60f };
-    Vec3 m_Horizon = { 0.65f, 0.75f, 0.90f };
-    Vec3 m_Ground = { 0.12f, 0.10f, 0.08f };
-    Vec3 m_SunDirection = { 0.4f, 0.7f, 0.3f };  // towards the sun; normalised on use
-    Vec3 m_SunRadiance = { 40.0f, 36.0f, 30.0f };
+    core::Vec3 m_Zenith = { 0.10f, 0.25f, 0.60f };
+    core::Vec3 m_Horizon = { 0.65f, 0.75f, 0.90f };
+    core::Vec3 m_Ground = { 0.12f, 0.10f, 0.08f };
+    core::Vec3 m_SunDirection = { 0.4f, 0.7f, 0.3f };  // towards the sun; normalised on use
+    core::Vec3 m_SunRadiance = { 40.0f, 36.0f, 30.0f };
     f32 m_SunAngularRadius = 0.12f;  // radians; the disc fades out over the same width again
 };
 
-Vec3 EvaluateSky(const SkyDesc& sky, Vec3 direction);
+core::Vec3 EvaluateSky(const SkyDesc& sky, core::Vec3 direction);
 
 // Linear radiance in 6 faces of size x size texels, 4 floats per texel (alpha unused, 1).
 struct EnvironmentCube
@@ -40,10 +39,10 @@ struct EnvironmentCube
 };
 
 // The direction the centre of texel (column, row) of `face` looks along, normalised.
-Vec3 CubeDirection(u32 face, u32 column, u32 row, u32 size);
+core::Vec3 CubeDirection(u32 face, u32 column, u32 row, u32 size);
 
 // Nearest-texel lookup of the radiance seen along `direction`.
-Vec3 SampleCube(const EnvironmentCube& cube, Vec3 direction);
+core::Vec3 SampleCube(const EnvironmentCube& cube, core::Vec3 direction);
 
 void RenderSkyToCube(const SkyDesc& sky, u32 size, EnvironmentCube& cube);
 
@@ -80,7 +79,7 @@ struct BakedIbl
 };
 
 // Evaluates the 9 real SH basis functions for a unit direction.
-void EvaluateShBasis(Vec3 direction, f32 (&basis)[SH_COEFFICIENT_COUNT]);
+void EvaluateShBasis(core::Vec3 direction, f32 (&basis)[SH_COEFFICIENT_COUNT]);
 
 // Builds irradiance SH, prefiltered specular mips and the BRDF table from `source`.
 void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out);

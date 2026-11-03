@@ -9,7 +9,7 @@ namespace render
 {
 namespace
 {
-constexpr f32 FIELD_OF_VIEW_Y = 30.0f * PI / 180.0f;
+constexpr f32 FIELD_OF_VIEW_Y = 30.0f * core::PI / 180.0f;
 constexpr f32 NEAR_PLANE = 0.1f;
 constexpr f32 JITTER = 0.35f;     // fraction of the spacing an instance may move off its lattice point
 constexpr f32 MIN_SCALE = 0.5f;
@@ -45,13 +45,13 @@ std::vector<StressInstance> GenerateStressInstances(const StressDesc& desc)
         const u32 ix = i % side;
         const u32 iy = (i / side) % side;
         const u32 iz = i / (side * side);
-        const Vec3 position = {
+        const core::Vec3 position = {
             static_cast<f32>(ix) * desc.m_Spacing - half + (rng.NextUnitFloat() - 0.5f) * JITTER * desc.m_Spacing,
             static_cast<f32>(iy) * desc.m_Spacing - half + (rng.NextUnitFloat() - 0.5f) * JITTER * desc.m_Spacing,
             static_cast<f32>(iz) * desc.m_Spacing - half + (rng.NextUnitFloat() - 0.5f) * JITTER * desc.m_Spacing,
         };
         const f32 scale = MIN_SCALE + (MAX_SCALE - MIN_SCALE) * rng.NextUnitFloat();
-        const f32 yaw = rng.NextUnitFloat() * 2.0f * PI;
+        const f32 yaw = rng.NextUnitFloat() * 2.0f * core::PI;
         out.push_back({ .m_Shape = rng.Next() % COUNT,
                         .m_Material = rng.Next() % std::max(desc.m_MaterialVariantCount, 1u),
                         .m_WorldFromLocal = MakeAffine(position, yaw, scale) });
@@ -70,7 +70,7 @@ StressCameraState MakeStressCamera(u32 count, f32 spacing, f32 aspect, f32 orbit
     camera.m_FarDistance = extent * 1.7f;
     camera.m_ViewProjection = Multiply
     (
-        Perspective(FIELD_OF_VIEW_Y, aspect, NEAR_PLANE, camera.m_FarDistance),
+        core::Perspective(FIELD_OF_VIEW_Y, aspect, NEAR_PLANE, camera.m_FarDistance),
         LookAt(camera.m_Position, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
     );
     return camera;
@@ -142,7 +142,7 @@ u32 AnimateStressScene(StressScene& scene, u32 frame, f32 percent)
     for (u32 i = 0; i < moved; ++i)
     {
         const u32 row = (start + i) % count;
-        Affine a = scene.m_SourceInstances[row].m_WorldFromLocal;
+        core::Affine a = scene.m_SourceInstances[row].m_WorldFromLocal;
         a.m_Values[3] += 0.05f * std::sin(static_cast<f32>(frame) * 0.1f + static_cast<f32>(row));
         scene.m_SourceInstances[row].m_WorldFromLocal = a;
         SetTransform(scene.m_Instances, scene.m_Meshes, row, a);

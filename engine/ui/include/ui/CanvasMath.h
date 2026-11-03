@@ -3,31 +3,11 @@
 #pragma once
 
 #include <core/BasicTypes.h>
+#include <core/Math.h>
 
 namespace ui
 {
-struct Vec2
-{
-    f32 x = 0.0f;
-    f32 y = 0.0f;
-};
-
-inline Vec2 operator+(Vec2 a, Vec2 b)
-{
-    return { a.x + b.x, a.y + b.y };
-}
-inline Vec2 operator-(Vec2 a, Vec2 b)
-{
-    return { a.x - b.x, a.y - b.y };
-}
-inline Vec2 operator*(Vec2 a, f32 scale)
-{
-    return { a.x * scale, a.y * scale };
-}
-inline bool operator==(Vec2 a, Vec2 b)
-{
-    return a.x == b.x && a.y == b.y;
-}
+using core::Vec2;
 
 struct Rect
 {

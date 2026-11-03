@@ -8,9 +8,9 @@
 #include <vector>
 
 #include <core/BasicTypes.h>
+#include <core/Math.h>
 
 #include "Mesh.h"
-#include "VectorMath.h"
 
 namespace render
 {
@@ -63,7 +63,7 @@ struct ModelInstance
 {
     u32 m_Primitive = 0;
     u32 m_Material = NO_INDEX;  // overrides the primitive's material when set (one mesh, many looks)
-    Affine m_WorldFromLocal;
+    core::Affine m_WorldFromLocal;
 };
 
 struct ModelAsset
@@ -74,7 +74,7 @@ struct ModelAsset
     std::vector<ModelMaterial> m_Materials;
     std::vector<ModelImage> m_Images;
     std::vector<ModelInstance> m_Instances;
-    Sphere m_BoundingSphere;  // all instances together, in model space
+    core::Sphere m_BoundingSphere;  // all instances together, in model space
 };
 
 // Fills m_Bounds from the instances' primitive bounds.

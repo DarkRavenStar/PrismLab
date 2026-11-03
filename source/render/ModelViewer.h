@@ -46,7 +46,7 @@ struct ViewerDraw
     u32 m_IndexCount = 0;
     i32 m_BaseVertex = 0;
     u32 m_Material = 0;  // index into ModelViewer::m_Materials
-    Affine m_WorldFromLocal;
+    core::Affine m_WorldFromLocal;
     f32 m_NormalRows[12] = {};  // inverse transpose of the linear part, 3 rows of 4
 };
 
@@ -84,7 +84,7 @@ struct ModelViewer
     std::vector<TextureHandle> m_ModelTextures;  // everything ViewerSetModel created, destroyed with the model
     TextureHandle m_DefaultWhite;  // base colour, metal-rough, occlusion, emissive
     TextureHandle m_DefaultNormal;
-    Sphere m_BoundingSphere;
+    core::Sphere m_BoundingSphere;
     // Environment.
     TextureHandle m_SpecularCube;
     TextureHandle m_BrdfLut;

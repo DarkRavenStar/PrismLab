@@ -112,9 +112,9 @@ void ClearDirty(DirtyRows& dirty)
 // ------------------------------------------------------------------------------------------------ instances
 namespace
 {
-void WriteRow(InstanceTable& table, const MeshRecord& mesh, u32 row, const Affine& transform)
+void WriteRow(InstanceTable& table, const MeshRecord& mesh, u32 row, const core::Affine& transform)
 {
-    const Sphere bounds = TransformSphere(mesh.m_BoundingSphere, transform);
+    const core::Sphere bounds = TransformSphere(mesh.m_BoundingSphere, transform);
     table.m_BoundsX[row] = bounds.m_Center.m_X;
     table.m_BoundsY[row] = bounds.m_Center.m_Y;
     table.m_BoundsZ[row] = bounds.m_Center.m_Z;
@@ -168,7 +168,7 @@ void RemoveInstance(InstanceTable& table, u32 row)
     MarkDirty(table.m_DirtyRows, row);
 }
 
-void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const Affine& worldFromLocal)
+void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal)
 {
     if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
     {

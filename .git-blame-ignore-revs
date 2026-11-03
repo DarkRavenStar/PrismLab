@@ -1,3 +1,5 @@
 # Format-only commits, ignored by git blame (git config blame.ignoreRevsFile .git-blame-ignore-revs)
 # Format all C++ in the renderer, editor, material compiler and scene
 8ebe3e01d343df0abea36d20257288b433dc8a68
+# Format all C++ sources after the renames to the coding standard
+6f0f93f932585d194b7fccbb49596ff3a1c916a2

@@ -17,9 +17,12 @@ namespace
 // A view looking down -Z from z = 10 with a 90 degree vertical field of view, near 0.1, far 100.
 CullView MakeTestView(PassKind pass = PassKind::FORWARD)
 {
-    const Vec3 eye = { 0.0f, 0.0f, 10.0f };
-    const Mat4 viewProjection =
-        Multiply(Perspective(PI * 0.5f, 1.0f, 0.1f, 100.0f), LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }));
+    const core::Vec3 eye = { 0.0f, 0.0f, 10.0f };
+    const core::Mat4 viewProjection = Multiply
+    (
+        core::Perspective(core::PI * 0.5f, 1.0f, 0.1f, 100.0f),
+        LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
+    );
     return MakeCullView(viewProjection, eye, 100.0f, pass);
 }
 
@@ -73,9 +76,9 @@ TEST_CASE(MeshesAreWellFormed)
         }
         for (const Vertex& v : mesh.m_Vertices)
         {
-            const Vec3 n = { v.m_Normal[0], v.m_Normal[1], v.m_Normal[2] };
+            const core::Vec3 n = { v.m_Normal[0], v.m_Normal[1], v.m_Normal[2] };
             TEST_CHECK(std::fabs(Length(n) - 1.0f) < 1e-3f);
-            const Vec3 p = { v.m_Position[0], v.m_Position[1], v.m_Position[2] };
+            const core::Vec3 p = { v.m_Position[0], v.m_Position[1], v.m_Position[2] };
             TEST_CHECK(Length(p - mesh.m_BoundingSphere.m_Center) <= mesh.m_BoundingSphere.m_Radius + 1e-4f);
         }
     }
@@ -92,15 +95,15 @@ TEST_CASE(MeshWindingFacesOutwards)
             const Vertex& a = mesh.m_Vertices[mesh.m_Indices[i]];
             const Vertex& b = mesh.m_Vertices[mesh.m_Indices[i + 1]];
             const Vertex& c = mesh.m_Vertices[mesh.m_Indices[i + 2]];
-            const Vec3 pa = { a.m_Position[0], a.m_Position[1], a.m_Position[2] };
-            const Vec3 pb = { b.m_Position[0], b.m_Position[1], b.m_Position[2] };
-            const Vec3 pc = { c.m_Position[0], c.m_Position[1], c.m_Position[2] };
-            const Vec3 geometric = Cross(pb - pa, pc - pa);
+            const core::Vec3 pa = { a.m_Position[0], a.m_Position[1], a.m_Position[2] };
+            const core::Vec3 pb = { b.m_Position[0], b.m_Position[1], b.m_Position[2] };
+            const core::Vec3 pc = { c.m_Position[0], c.m_Position[1], c.m_Position[2] };
+            const core::Vec3 geometric = Cross(pb - pa, pc - pa);
             if (Length(geometric) < 1e-8f)
             {
                 continue;  // degenerate triangle at a pole
             }
-            TEST_CHECK(Dot(geometric, Vec3{ a.m_Normal[0], a.m_Normal[1], a.m_Normal[2] }) > 0.0f);
+            TEST_CHECK(Dot(geometric, core::Vec3{ a.m_Normal[0], a.m_Normal[1], a.m_Normal[2] }) > 0.0f);
         }
     }
 }
@@ -145,13 +148,22 @@ TEST_CASE(StaleMeshHandleIsRejected)
     InstanceTable instances;
     TEST_CHECK
     (
-        AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} }) == 0
+        AddInstance
+        (
+            instances,
+            meshes,
+            { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = core::Affine{} }
+        ) == 0
     );
     core::FreeHandle(meshes.m_Pool, mesh);
     TEST_CHECK
     (
-        AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} }) ==
-        INVALID_ROW
+        AddInstance
+        (
+            instances,
+            meshes,
+            { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = core::Affine{} }
+        ) == INVALID_ROW
     );
     DestroyMaterialTable(materials);
     DestroyMeshTable(meshes);
@@ -165,9 +177,9 @@ TEST_CASE(RemovedRowsAreReused)
     const MaterialHandle material = AddMaterial(materials, {});
     InstanceTable instances;
     const u32 a =
-        AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} });
+        AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = core::Affine{} });
     const u32 b =
-        AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} });
+        AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = core::Affine{} });
     TEST_CHECK(a == 0 && b == 1 && LiveInstanceCount(instances) == 2);
     RemoveInstance(instances, a);
     TEST_CHECK(LiveInstanceCount(instances) == 1);
@@ -177,7 +189,12 @@ TEST_CASE(RemovedRowsAreReused)
     TEST_CHECK(visible[0] == b);  // the removed row has pass mask 0
     TEST_CHECK
     (
-        AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} }) == a
+        AddInstance
+        (
+            instances,
+            meshes,
+            { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = core::Affine{} }
+        ) == a
     );  // reused, row ids stay put
     DestroyMaterialTable(materials);
     DestroyMeshTable(meshes);
@@ -194,7 +211,7 @@ TEST_CASE(CullMatchesTheBruteForceTest)
     std::vector<u32> expected;
     for (u32 row = 0; row < InstanceRowCount(scene.m_Instances); ++row)
     {
-        const Sphere sphere = {
+        const core::Sphere sphere = {
             { scene.m_Instances.m_BoundsX[row], scene.m_Instances.m_BoundsY[row], scene.m_Instances.m_BoundsZ[row] },
             scene.m_Instances.m_BoundsRadius[row],
         };

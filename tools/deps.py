@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEPS_TSV = ROOT / "deps.tsv"
-LOCAL_TSV = ROOT / "deps.local.tsv"  # untracked: this machine's reference clones
+LOCAL_TSV = ROOT / "deps.local.tsv"  # untracked: local reference clones
 TAB = chr(9)
 NEWLINE = chr(10)
 # The local reference clones are file:// sources; newer git blocks them for submodules unless allowed per command.
@@ -91,7 +91,7 @@ def init(deps):
     for dep in deps:
         folder = ROOT / dep["path"]
         if not dep["reference"]:
-            # no local clone on this machine: the canonical url (network)
+            # no local clone: the canonical url (network)
             if not registered(dep):
                 git("submodule", "add", "--force", dep["url"], dep["path"])
             if not (folder / ".git").exists():

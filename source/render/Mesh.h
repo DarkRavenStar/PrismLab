@@ -5,8 +5,7 @@
 #include <vector>
 
 #include <core/BasicTypes.h>
-
-#include "VectorMath.h"
+#include <core/Math.h>
 
 namespace render
 {
@@ -22,7 +21,7 @@ struct MeshGeometry
 {
     std::vector<Vertex> m_Vertices;
     std::vector<u32> m_Indices;
-    Sphere m_BoundingSphere;
+    core::Sphere m_BoundingSphere;
 };
 
 enum class MeshShape : u8

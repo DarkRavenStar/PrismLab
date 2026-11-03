@@ -189,10 +189,10 @@ void ComputeNormals(MeshGeometry& mesh)
         Vertex& a = mesh.m_Vertices[mesh.m_Indices[i]];
         Vertex& b = mesh.m_Vertices[mesh.m_Indices[i + 1]];
         Vertex& c = mesh.m_Vertices[mesh.m_Indices[i + 2]];
-        const Vec3 pa = { a.m_Position[0], a.m_Position[1], a.m_Position[2] };
-        const Vec3 pb = { b.m_Position[0], b.m_Position[1], b.m_Position[2] };
-        const Vec3 pc = { c.m_Position[0], c.m_Position[1], c.m_Position[2] };
-        const Vec3 faceNormal = Cross(pb - pa, pc - pa);  // its length is twice the triangle area: the weight
+        const core::Vec3 pa = { a.m_Position[0], a.m_Position[1], a.m_Position[2] };
+        const core::Vec3 pb = { b.m_Position[0], b.m_Position[1], b.m_Position[2] };
+        const core::Vec3 pc = { c.m_Position[0], c.m_Position[1], c.m_Position[2] };
+        const core::Vec3 faceNormal = Cross(pb - pa, pc - pa);  // its length is twice the triangle area: the weight
         for (Vertex* vertex : { &a, &b, &c })
         {
             vertex->m_Normal[0] += faceNormal.m_X;
@@ -202,7 +202,7 @@ void ComputeNormals(MeshGeometry& mesh)
     }
     for (Vertex& vertex : mesh.m_Vertices)
     {
-        const Vec3 normal = Normalize({ vertex.m_Normal[0], vertex.m_Normal[1], vertex.m_Normal[2] });
+        const core::Vec3 normal = core::Normalize({ vertex.m_Normal[0], vertex.m_Normal[1], vertex.m_Normal[2] });
         vertex.m_Normal[0] = normal.m_X;
         vertex.m_Normal[1] = normal.m_Y;
         vertex.m_Normal[2] = normal.m_Z;
@@ -302,9 +302,9 @@ bool ImportPrimitive(ImportContext& context, const cgltf_primitive& source, Mode
 }
 
 // Row-major Affine from the column-major 4x4 matrix cgltf returns.
-Affine AffineFromColumnMajor(const f32 (&columnMajor)[16])
+core::Affine AffineFromColumnMajor(const f32 (&columnMajor)[16])
 {
-    Affine affine;
+    core::Affine affine;
     for (u32 row = 0; row < 3; ++row)
     {
         for (u32 column = 0; column < 4; ++column)
@@ -321,7 +321,7 @@ void ImportNode(ImportContext& context, const cgltf_node& node)
     {
         f32 world[16];
         cgltf_node_transform_world(&node, world);
-        const Affine worldFromLocal = AffineFromColumnMajor(world);
+        const core::Affine worldFromLocal = AffineFromColumnMajor(world);
         for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p)
         {
             const std::pair<const cgltf_mesh*, u32> key = { node.mesh, static_cast<u32>(p) };

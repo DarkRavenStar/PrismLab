@@ -19,7 +19,7 @@ EnvironmentCube MakeConstantCube(u32 size, f32 value)
     return cube;
 }
 
-f32 EvaluateSh(const BakedIbl& ibl, Vec3 normal, u32 channel)
+f32 EvaluateSh(const BakedIbl& ibl, core::Vec3 normal, u32 channel)
 {
     f32 basis[SH_COEFFICIENT_COUNT];
     EvaluateShBasis(normal, basis);
@@ -59,7 +59,7 @@ TEST_CASE(CubeTexelAndDirectionAreInverse)
         {
             for (u32 column = 0; column < SIZE; ++column)
             {
-                const Vec3 found = SampleCube(cube, CubeDirection(face, column, row, SIZE));
+                const core::Vec3 found = SampleCube(cube, CubeDirection(face, column, row, SIZE));
                 wrong += static_cast<u32>(found.m_X) == (face * SIZE + row) * SIZE + column ? 0u : 1u;
             }
         }
@@ -75,7 +75,8 @@ TEST_CASE(ConstantEnvironmentGivesConstantIrradianceAndSpecular)
 {
     BakedIbl ibl;
     BuildIbl(MakeConstantCube(16, 1.0f), MakeSmallIblDesc(), ibl);
-    for (const Vec3 normal : { Vec3{ 0, 1, 0 }, Vec3{ 0, -1, 0 }, Vec3{ 1, 0, 0 }, Normalize({ 1, 2, -3 }) })
+    for (const core::Vec3 normal :
+         { core::Vec3{ 0, 1, 0 }, core::Vec3{ 0, -1, 0 }, core::Vec3{ 1, 0, 0 }, core::Normalize({ 1, 2, -3 }) })
     {
         TEST_CHECK(std::fabs(EvaluateSh(ibl, normal, 0) - 1.0f) < 0.02f);  // radiance 1: albedo * 1
     }
@@ -113,7 +114,7 @@ TEST_CASE(SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround)
     BuildIbl(cube, MakeSmallIblDesc(), ibl);
     TEST_CHECK(EvaluateSh(ibl, { 0, 1, 0 }, 2) > EvaluateSh(ibl, { 0, -1, 0 }, 2));  // blue channel: sky versus ground
     // The prefiltered mirror mip reproduces the sky: straight up equals the sky colour there.
-    const Vec3 sky = EvaluateSky({}, { 0, 1, 0 });
+    const core::Vec3 sky = EvaluateSky({}, { 0, 1, 0 });
     u32 face = 2;  // +Y
     const size_t center = (static_cast<size_t>(face) * 16 + 8) * 16 + 8;
     TEST_CHECK(std::fabs(ibl.m_PrefilteredSpecular[center * 4 + 2] - sky.m_Z) < 0.2f);
@@ -148,9 +149,9 @@ TEST_CASE(EquirectangularImageBecomesACubeThatSeesTheSameDirections)
     }
     EnvironmentCube cube;
     ConvertEquirectangularToCube(rgb.data(), width, height, 0.0f, 16, cube);
-    const Vec3 up = SampleCube(cube, { 0, 1, 0 });
-    const Vec3 down = SampleCube(cube, { 0, -1, 0 });
-    const Vec3 side = SampleCube(cube, { 0, 0, -1 });
+    const core::Vec3 up = SampleCube(cube, { 0, 1, 0 });
+    const core::Vec3 down = SampleCube(cube, { 0, -1, 0 });
+    const core::Vec3 side = SampleCube(cube, { 0, 0, -1 });
     TEST_CHECK(up.m_X > 0.8f && up.m_Z < 0.2f);
     TEST_CHECK(down.m_Z > 0.8f && down.m_X < 0.2f);
     TEST_CHECK(side.m_Y > 0.5f);

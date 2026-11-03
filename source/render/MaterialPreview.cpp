@@ -6,31 +6,31 @@ namespace render
 {
 namespace
 {
-constexpr f32 PREVIEW_FIELD_OF_VIEW_Y = 32.0f * PI / 180.0f;
+constexpr f32 PREVIEW_FIELD_OF_VIEW_Y = 32.0f * core::PI / 180.0f;
 constexpr f32 PREVIEW_NEAR = 0.1f;
 constexpr f32 PREVIEW_FAR = 20.0f;
 
-Affine ShapeTransform(MeshShape shape, f32 yaw)
+core::Affine ShapeTransform(MeshShape shape, f32 yaw)
 {
     switch (shape)
     {
         case MeshShape::PLANE:
-            return MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
+            return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
         case MeshShape::TORUS:
-            return MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.5f);
+            return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.5f);
         default:
-            return MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
+            return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
     }
 }
 
 void UpdateCamera(MaterialPreview& preview)
 {
     const bool isFlat = preview.m_Shape == MeshShape::PLANE;
-    const Vec3 eye = isFlat ? Vec3{ 0.0f, 1.5f, 2.3f } : Vec3{ 0.0f, 0.55f, 2.7f };
+    const core::Vec3 eye = isFlat ? core::Vec3{ 0.0f, 1.5f, 2.3f } : core::Vec3{ 0.0f, 0.55f, 2.7f };
     const f32 aspect = static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
-    const Mat4 viewProjection = Multiply
+    const core::Mat4 viewProjection = Multiply
     (
-        Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
+        core::Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
         LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
     );
     preview.m_View.m_ViewProjection = viewProjection;

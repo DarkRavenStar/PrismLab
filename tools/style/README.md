@@ -21,7 +21,7 @@ This file is the source of truth; copies sit at the roots of `engine` and `prism
 | `AllowShortEnumsOnASingleLine: false` | one enum value per line |
 | `IncludeBlocks: Regroup`, `IncludeCategories`, `SortIncludes` | own header, std, other `<>`, project `""` |
 | `ReflowComments: false`, `AlignTrailingComments: Leave` | comments are never touched |
-| `FixNamespaceComments`, `NamespaceIndentation: None`, `IndentCaseLabels`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine` | layout details inherited from the earlier style |
+| `FixNamespaceComments`, `NamespaceIndentation: None`, `IndentCaseLabels`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine` | layout details of the project style |
 
 Not enforceable by clang-format: member prefix, function naming, ListSpan, short designated initializers, field order, file header (review, codeformat checks later), trailing comma in multi-line braced lists (codeformat pass `trailing-comma`).
 

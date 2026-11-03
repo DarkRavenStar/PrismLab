@@ -12,11 +12,11 @@ void ComputeModelBounds(ModelAsset& model)
         model.m_BoundingSphere = {};
         return;
     }
-    Vec3 low = { 1e30f, 1e30f, 1e30f };
-    Vec3 high = { -1e30f, -1e30f, -1e30f };
+    core::Vec3 low = { 1e30f, 1e30f, 1e30f };
+    core::Vec3 high = { -1e30f, -1e30f, -1e30f };
     for (const ModelInstance& instance : model.m_Instances)
     {
-        const Sphere sphere = TransformSphere
+        const core::Sphere sphere = TransformSphere
         (
             model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
             instance.m_WorldFromLocal
@@ -28,11 +28,11 @@ void ComputeModelBounds(ModelAsset& model)
                  std::fmax(high.m_Y, sphere.m_Center.m_Y + sphere.m_Radius),
                  std::fmax(high.m_Z, sphere.m_Center.m_Z + sphere.m_Radius) };
     }
-    const Vec3 centre = (low + high) * 0.5f;
+    const core::Vec3 centre = (low + high) * 0.5f;
     f32 radius = 0.0f;
     for (const ModelInstance& instance : model.m_Instances)
     {
-        const Sphere sphere = TransformSphere
+        const core::Sphere sphere = TransformSphere
         (
             model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
             instance.m_WorldFromLocal
@@ -67,7 +67,7 @@ ModelAsset MakeMaterialGridModel(u32 columns, u32 rows)
             ModelInstance instance;
             instance.m_Primitive = 0;
             instance.m_Material = materialIndex;
-            instance.m_WorldFromLocal = MakeAffine
+            instance.m_WorldFromLocal = core::MakeAffine
             (
                 {
                     (static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * SPACING,

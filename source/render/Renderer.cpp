@@ -20,7 +20,7 @@ namespace
 // Layout of the constant buffer in Forward.hlsl.
 struct FrameConstants
 {
-    Mat4 m_ViewProjection;
+    core::Mat4 m_ViewProjection;
     f32 m_CameraPosition[4];
     f32 m_LightDirection[4];
     f32 m_LightColor[4];
@@ -48,7 +48,7 @@ bool ReadFileContents(const char* directory, const char* name, std::vector<u8>& 
     return true;
 }
 
-void CopyToFloat4(f32 (&out)[4], Vec3 v, f32 w = 0.0f)
+void CopyToFloat4(f32 (&out)[4], core::Vec3 v, f32 w = 0.0f)
 {
     out[0] = v.m_X;
     out[1] = v.m_Y;

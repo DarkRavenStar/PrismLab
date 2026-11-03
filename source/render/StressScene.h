@@ -5,10 +5,10 @@
 #include <vector>
 
 #include <core/BasicTypes.h>
+#include <core/Math.h>
 
 #include "Cull.h"
 #include "SceneTables.h"
-#include "VectorMath.h"
 
 namespace render
 {
@@ -24,7 +24,7 @@ struct StressInstance
 {
     u32 m_Shape = 0;  // MeshShape
     u32 m_Material = 0;  // index into StressScene::m_Materials
-    Affine m_WorldFromLocal;
+    core::Affine m_WorldFromLocal;
 };
 
 // Deterministic (xorshift on m_Seed): same desc, same instances, on every platform.
@@ -38,8 +38,8 @@ struct StressScene
     MeshHandle m_Shapes[COUNT];
     std::vector<MaterialHandle> m_MaterialHandles;
     std::vector<StressInstance> m_SourceInstances;  // what the scene was built from
-    Mat4 m_ViewProjection;
-    Vec3 m_CameraPosition;
+    core::Mat4 m_ViewProjection;
+    core::Vec3 m_CameraPosition;
     f32 m_FarDistance = 400.0f;
 };
 
@@ -53,8 +53,8 @@ u32 AnimateStressScene(StressScene& scene, u32 frame, f32 percent);
 
 struct StressCameraState
 {
-    Mat4 m_ViewProjection;
-    Vec3 m_Position;
+    core::Mat4 m_ViewProjection;
+    core::Vec3 m_Position;
     f32 m_FarDistance = 0.0f;
 };
 

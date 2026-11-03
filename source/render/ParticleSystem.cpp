@@ -32,7 +32,7 @@ static_assert(sizeof(SimulationParameters) == 64);
 
 struct DrawConstants
 {
-    Mat4 m_ViewProjection;
+    core::Mat4 m_ViewProjection;
     f32 m_CameraRight[4];
     f32 m_CameraUp[4];
 };
@@ -239,7 +239,13 @@ bool RecordParticles(ParticleSystem& system, f32 seconds, bool readbackCount)
     return true;
 }
 
-void DrawParticles(ParticleSystem& system, SDL_GPURenderPass* pass, const Mat4& viewProjection, Vec3 right, Vec3 up)
+void DrawParticles(
+    ParticleSystem& system,
+    SDL_GPURenderPass* pass,
+    const core::Mat4& viewProjection,
+    core::Vec3 right,
+    core::Vec3 up
+)
 {
     PROFILE_ZONE("render::DrawParticles");
     Device& device = *system.m_Device;
@@ -271,9 +277,9 @@ u32 ParticleLiveCount(const ParticleSystem& system)
     return count;
 }
 
-void ComputeCameraAxes(Vec3 position, Vec3 target, Vec3& right, Vec3& up)
+void ComputeCameraAxes(core::Vec3 position, core::Vec3 target, core::Vec3& right, core::Vec3& up)
 {
-    const Vec3 forward = Normalize(target - position);
+    const core::Vec3 forward = Normalize(target - position);
     right = Normalize(Cross(forward, { 0.0f, 1.0f, 0.0f }));
     up = Cross(right, forward);
 }

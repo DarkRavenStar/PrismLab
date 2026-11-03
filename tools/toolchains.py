@@ -1,5 +1,5 @@
 # tools/toolchains.py
-# Finds the compilers behind the CMake presets on this machine and runs commands inside their environment.
+# Finds the compilers behind the CMake presets on the build host and runs commands inside their environment.
 """Usage:
   python -I tools/toolchains.py list                      table of presets: found or missing, and where
   python -I tools/toolchains.py run <preset> -- <command>  run a command in the preset's environment (PATH, MSVC, WSL)

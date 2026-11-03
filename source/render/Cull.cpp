@@ -23,7 +23,7 @@ f64 NowSeconds()
     return std::chrono::duration<f64>(Clock::now().time_since_epoch()).count();
 }
 
-CullView MakeCullView(const Mat4& viewProjection, Vec3 cameraPosition, f32 farDistance, PassKind pass)
+CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassKind pass)
 {
     return { .m_Frustum = ExtractFrustum(viewProjection),
              .m_CameraPosition = cameraPosition,
@@ -98,9 +98,9 @@ void BuildDrawItems(
     for (size_t i = 0; i < visibleRows.size(); ++i)
     {
         const u32 row = visibleRows[i];
-        const Vec3 delta = { table.m_BoundsX[row] - view.m_CameraPosition.m_X,
-                             table.m_BoundsY[row] - view.m_CameraPosition.m_Y,
-                             table.m_BoundsZ[row] - view.m_CameraPosition.m_Z };
+        const core::Vec3 delta = { table.m_BoundsX[row] - view.m_CameraPosition.m_X,
+                                   table.m_BoundsY[row] - view.m_CameraPosition.m_Y,
+                                   table.m_BoundsZ[row] - view.m_CameraPosition.m_Z };
         const u32 materialIndex = table.m_Material[row];
         items[i] = { .m_Key = MakeSortKey({ .m_Pass = pass,
                                             .m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,

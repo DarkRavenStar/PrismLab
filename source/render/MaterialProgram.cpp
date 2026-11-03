@@ -605,14 +605,14 @@ DumpInputs MakeDumpInputs(u32 x, u32 y, u32 size)
     const f32 inverse = 1.0f / static_cast<f32>(size);
     inputs.m_Uv[0] = (static_cast<f32>(x) + 0.5f) * inverse;
     inputs.m_Uv[1] = (static_cast<f32>(y) + 0.5f) * inverse;
-    const Vec3 normal = Normalize({ inputs.m_Uv[0] - 0.5f, inputs.m_Uv[1] - 0.5f, 1.0f });
+    const core::Vec3 normal = core::Normalize({ inputs.m_Uv[0] - 0.5f, inputs.m_Uv[1] - 0.5f, 1.0f });
     inputs.m_Normal[0] = normal.m_X;
     inputs.m_Normal[1] = normal.m_Y;
     inputs.m_Normal[2] = normal.m_Z;
     inputs.m_Position[0] = inputs.m_Uv[0];
     inputs.m_Position[1] = inputs.m_Uv[1];
     inputs.m_Position[2] = 0.0f;
-    const Vec3 view = Normalize({ 0.3f, 0.2f, 1.0f });
+    const core::Vec3 view = core::Normalize({ 0.3f, 0.2f, 1.0f });
     inputs.m_View[0] = view.m_X;
     inputs.m_View[1] = view.m_Y;
     inputs.m_View[2] = view.m_Z;

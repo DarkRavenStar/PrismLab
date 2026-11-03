@@ -13,9 +13,9 @@
 #pragma once
 
 #include <core/BasicTypes.h>
+#include <core/Math.h>
 
 #include "Device.h"
-#include "VectorMath.h"
 
 struct SDL_GPURenderPass;
 
@@ -28,9 +28,9 @@ constexpr u32 PARTICLE_THREADS_PER_GROUP = 64;
 struct ParticleDesc
 {
     u32 m_Capacity = 65536;
-    Vec3 m_EmitterPosition = { 0.0f, 0.0f, 0.0f };
+    core::Vec3 m_EmitterPosition = { 0.0f, 0.0f, 0.0f };
     f32 m_SpawnRadius = 2.0f;
-    Vec3 m_Gravity = { 0.0f, -4.0f, 0.0f };
+    core::Vec3 m_Gravity = { 0.0f, -4.0f, 0.0f };
     f32 m_Lifetime = 3.0f;  // mean seconds
     f32 m_Speed = 6.0f;  // mean launch speed
     f32 m_RespawnProbability = 0.15f;  // per step, for a dead particle: sets the steady-state share of live ones
@@ -66,11 +66,18 @@ bool RecordParticles(ParticleSystem& system, f32 timeStep, bool readsBackLiveCou
 
 // Draws the live particles inside a render pass of the forward target (indirect, one command). `right` and `up` are the
 // camera's axes in world space.
-void DrawParticles(ParticleSystem& system, SDL_GPURenderPass* pass, const Mat4& viewProjection, Vec3 right, Vec3 up);
+void DrawParticles
+(
+    ParticleSystem& system,
+    SDL_GPURenderPass* pass,
+    const core::Mat4& viewProjection,
+    core::Vec3 right,
+    core::Vec3 up
+);
 
 // The live count read back by the last frame that asked (0 before any).
 u32 ParticleLiveCount(const ParticleSystem& system);
 
 // Camera axes for a camera at `position` looking at `target` with +Y up: for the billboards.
-void ComputeCameraAxes(Vec3 position, Vec3 target, Vec3& right, Vec3& up);
+void ComputeCameraAxes(core::Vec3 position, core::Vec3 target, core::Vec3& right, core::Vec3& up);
 }  // namespace render

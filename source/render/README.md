@@ -7,7 +7,7 @@ Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 | Target | Files | Needs |
 |---|---|---|
-| `prismlab::render_core` | [VectorMath.h](VectorMath.h), [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [framegraph/FrameGraph.h](framegraph/FrameGraph.h) | no SDL, no GPU: builds and tests with every compiler |
+| `prismlab::render_core` | [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [framegraph/FrameGraph.h](framegraph/FrameGraph.h) | no SDL, no GPU: builds and tests with every compiler |
 | `prismlab::render_gpu` | [Device.h](Device.h), [Renderer.h](Renderer.h), [MaterialPreview.h](MaterialPreview.h), [MaterialProgram.h](MaterialProgram.h), [shaders/Forward.hlsl](shaders/Forward.hlsl) | SDL3, `prismlab::material` (apps build) |
 | `prismlab::render_ui` | [ui/StatsPanel.h](ui/StatsPanel.h) | ImGui |
 | `prismlab_render` | [tools/RenderTool.cpp](tools/RenderTool.cpp) | the command-line tool |
@@ -45,7 +45,7 @@ prismlab_render --scene stress --instances 10000 --frames 60 --animate 1 --scree
 
 ## Frame graph ([framegraph/FrameGraph.h](framegraph/FrameGraph.h))
 
-A typed frame graph (declare, compile, execute; declaration order is the timeline), generic and with what tile GPUs need.
+A typed frame graph in the declare / compile / execute style (declaration order is the timeline), generic and with what tile GPUs need.
 Passes declare what they touch: colour and depth attachments (a clear value, or "load what is there"), sampled reads, a readback, transient textures they create.
 `CompileFrameGraph` then:
 
@@ -158,11 +158,11 @@ What a different tool would change:
 | SDL_shadercross | Same DXC and SPIRV-Cross inside one library and tool: HLSL to SPIR-V, DXIL and MSL, SPIR-V to the others, reflection of binding counts for the pipeline create info | A dependency to build and pin; it follows SDL's set convention, so the binding attributes are not needed there either |
 | Slang | One language that targets SPIR-V, DXIL, MSL and GLSL, with its own binding rules (parameter blocks, `-fvk-*` style shifts); can read HLSL | A larger dependency and a language to learn; the material compiler already emits HLSL text, so it would be a second backend, not a replacement |
 
-Unverified: the exact option names Slang uses for binding shifts, and whether SDL_shadercross needs any attribute for storage buffers at all; neither tool was run.
-Recommendation: keep DXC for SPIR-V and DXIL now (it works on both desktop backends, SDL's convention is the register-space convention, and the measured SPIR-V is identical without attributes).
+Not tested: the exact option names Slang uses for binding shifts, and whether SDL_shadercross needs any attribute for storage buffers at all; neither tool has been run.
+Recommendation: keep DXC for SPIR-V and DXIL now (it works on both desktop backends, SDL's convention is the register-space convention, and the SPIR-V is identical without attributes).
 Plan SDL_shadercross when an Apple (Metal) target starts, because it produces MSL from the same HLSL and reports resource counts.
 Do not adopt Slang unless the material compiler needs generics or automatic differentiation.
-The attribute can be dropped from `Cull.hlsl` when the shaders are formatted; it is harmless.
+The attribute can be dropped from `Cull.hlsl` with the next shader formatting change; it is harmless.
 
 ## glTF import and test assets ([GltfImport.h](GltfImport.h), [ModelAsset.h](ModelAsset.h))
 
@@ -193,7 +193,7 @@ prismlab_render --viewer grid|model.glb [--env sky|file.hdr] [--yaw R] [--pitch 
 prismlab_render --viewer-golden tests/golden/viewer_material_grid.png [--write] [--backend direct3d12|vulkan]
 ```
 
-The golden is a 7 x 5 grid of spheres (roughness along the columns, metallic down the rows) in the procedural sky; CTest `prismlab_render_viewer_golden_<backend>` checks both backends against one stored image (they agree to the pixel on this machine).
+The golden is a 7 x 5 grid of spheres (roughness along the columns, metallic down the rows) in the procedural sky; CTest `prismlab_render_viewer_golden_<backend>` checks both backends against one stored image (the two backends agree to the pixel).
 Screenshots of real models: [WaterBottle](../../docs/screenshots/render_viewer_waterbottle.png), [FlightHelmet](../../docs/screenshots/render_viewer_flighthelmet.png), the grid [render_viewer_material_grid.png](../../docs/screenshots/render_viewer_material_grid.png).
 Material graph in the viewer: `ViewerSetGraphMaterial(viewer, service, key, materialHlsl, params)` compiles the generated surface (`material::EmitHlsl`) together with [shaders/PbrLighting.hlsli](shaders/PbrLighting.hlsli) into one pixel shader (`PSGraph`) on the shader service's threads; `ViewerUseGraphMaterial` switches the draw to it, `ViewerSetGraphParameter` edits values without a recompile, `ViewerSetGraphTexture` fills the `prism_texture` slots.
 The graph's base colour, metalness, roughness, index of refraction (as the dielectric reflectance), emission and normal go through the same `ShadePbr` as glTF materials, so graph and glTF look the same under one environment.

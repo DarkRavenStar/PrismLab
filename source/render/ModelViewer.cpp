@@ -28,8 +28,8 @@ constexpr u32 SAMPLER_SLOT_BRDF = 6;
 // Layouts of the constant buffers in Pbr.hlsl.
 struct ViewConstantsVertex
 {
-    Mat4 m_ViewProjection;
-    Mat4 m_InverseViewProjection;
+    core::Mat4 m_ViewProjection;
+    core::Mat4 m_InverseViewProjection;
     f32 m_WorldRows[12];
     f32 m_NormalRows[12];
 };
@@ -97,7 +97,7 @@ ShaderHandle LoadShader(
 }
 
 // Inverse of a general 4x4 matrix (row-major) by cofactors; the identity when singular.
-Mat4 Invert(const Mat4& m)
+core::Mat4 Invert(const core::Mat4& m)
 {
     const f32* a = m.m_Values;
     f32 inverse[16];
@@ -134,7 +134,7 @@ Mat4 Invert(const Mat4& m)
     inverse[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] +
                   a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
     const f32 determinant = a[0] * inverse[0] + a[1] * inverse[4] + a[2] * inverse[8] + a[3] * inverse[12];
-    Mat4 out;
+    core::Mat4 out;
     if (std::fabs(determinant) < 1e-20f)
     {
         return out;
@@ -148,15 +148,15 @@ Mat4 Invert(const Mat4& m)
 
 // Rows of the cofactor matrix of the linear part of `world`: the inverse transpose up to the determinant, which the shader
 // removes by normalising. The fourth column is 0.
-void ComputeNormalRows(const Affine& world, f32 (&rows)[12])
+void ComputeNormalRows(const core::Affine& world, f32 (&rows)[12])
 {
-    const Vec3 r0 = { world.m_Values[0], world.m_Values[1], world.m_Values[2] };
-    const Vec3 r1 = { world.m_Values[4], world.m_Values[5], world.m_Values[6] };
-    const Vec3 r2 = { world.m_Values[8], world.m_Values[9], world.m_Values[10] };
-    const Vec3 c0 = Cross(r1, r2);
-    const Vec3 c1 = Cross(r2, r0);
-    const Vec3 c2 = Cross(r0, r1);
-    const Vec3 cofactors[3] = { c0, c1, c2 };
+    const core::Vec3 r0 = { world.m_Values[0], world.m_Values[1], world.m_Values[2] };
+    const core::Vec3 r1 = { world.m_Values[4], world.m_Values[5], world.m_Values[6] };
+    const core::Vec3 r2 = { world.m_Values[8], world.m_Values[9], world.m_Values[10] };
+    const core::Vec3 c0 = Cross(r1, r2);
+    const core::Vec3 c1 = Cross(r2, r0);
+    const core::Vec3 c2 = Cross(r0, r1);
+    const core::Vec3 cofactors[3] = { c0, c1, c2 };
     for (u32 row = 0; row < 3; ++row)
     {
         rows[row * 4 + 0] = cofactors[row].m_X;
@@ -780,15 +780,15 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     // Orbit camera: looks at the centre of the model's bounding sphere from a distance that fits it.
     const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
     const f32 distance = radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
-    const Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
-    const Vec3 eye = orbitCenter + Vec3{ std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
-                                         std::sin(view.m_Pitch),
-                                         std::cos(view.m_Pitch) * std::cos(view.m_Yaw) } *
-                                       distance;
+    const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
+    const core::Vec3 eye = orbitCenter + core::Vec3{ std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
+                                                     std::sin(view.m_Pitch),
+                                                     std::cos(view.m_Pitch) * std::cos(view.m_Yaw) } *
+                                             distance;
     const f32 aspect = static_cast<f32>(viewer.m_Width) / static_cast<f32>(viewer.m_Height);
-    const Mat4 viewProjection = Multiply
+    const core::Mat4 viewProjection = Multiply
     (
-        Perspective
+        core::Perspective
         (
             view.m_FieldOfView,
             aspect,

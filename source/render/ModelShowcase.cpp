@@ -9,17 +9,17 @@ namespace render
 namespace
 {
 // Model space to a unit-sized, centred model: scale to a bounding sphere of radius 0.5, move the centre to the origin.
-Affine NormalizingTransform(const ModelAsset& model)
+core::Affine NormalizingTransform(const ModelAsset& model)
 {
     const f32 scale = 0.5f / std::fmax(model.m_BoundingSphere.m_Radius, 1e-4f);
-    Affine normalizingTransform = MakeAffine({}, 0.0f, scale);
+    core::Affine normalizingTransform = core::MakeAffine({}, 0.0f, scale);
     normalizingTransform.m_Values[3] = -model.m_BoundingSphere.m_Center.m_X * scale;
     normalizingTransform.m_Values[7] = -model.m_BoundingSphere.m_Center.m_Y * scale;
     normalizingTransform.m_Values[11] = -model.m_BoundingSphere.m_Center.m_Z * scale;
     return normalizingTransform;
 }
 
-Affine Compose(const Affine& outer, const Affine& inner)
+core::Affine Compose(const core::Affine& outer, const core::Affine& inner)
 {
     return ToAffine(Multiply(ToMat4(outer), ToMat4(inner)));
 }
@@ -58,7 +58,7 @@ bool CreateModelShowcase(
         std::vector<MeshHandle> m_Meshes;
         std::vector<MaterialHandle>
             m_Materials;  // [(material index) * variants + variant]; the last block is the default
-        Affine m_NormalizingTransform;
+        core::Affine m_NormalizingTransform;
     };
     std::vector<ModelHandles> handles(models.size());
     for (size_t m = 0; m < models.size(); ++m)
@@ -109,7 +109,7 @@ bool CreateModelShowcase(
         const ModelAsset& model = *models[modelIndex];
         const ModelHandles& modelHandles = handles[modelIndex];
         const u32 variant = placement.m_Material % variants;
-        const Affine outer = Compose(placement.m_WorldFromLocal, modelHandles.m_NormalizingTransform);
+        const core::Affine outer = Compose(placement.m_WorldFromLocal, modelHandles.m_NormalizingTransform);
         for (const ModelInstance& instance : model.m_Instances)
         {
             const u32 materialIndex = instance.m_Material != NO_INDEX

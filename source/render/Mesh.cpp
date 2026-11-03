@@ -17,7 +17,7 @@ constexpr u32 CYLINDER_SEGMENTS = 24;
 constexpr f32 TORUS_MAJOR_RADIUS = 0.35f;
 constexpr f32 TORUS_MINOR_RADIUS = 0.15f;
 
-Vertex MakeVertex(Vec3 position, Vec3 normal, f32 u, f32 v)
+Vertex MakeVertex(core::Vec3 position, core::Vec3 normal, f32 u, f32 v)
 {
     return { .m_Position = { position.m_X, position.m_Y, position.m_Z },
              .m_Normal = { normal.m_X, normal.m_Y, normal.m_Z },
@@ -36,8 +36,8 @@ void AddGrid(MeshGeometry& mesh, u32 columns, u32 rows, SurfaceFunction surface,
         {
             const f32 u = static_cast<f32>(column) / static_cast<f32>(columns);
             const f32 v = static_cast<f32>(row) / static_cast<f32>(rows);
-            Vec3 normal;
-            const Vec3 position = surface(u, v, normal);
+            core::Vec3 normal;
+            const core::Vec3 position = surface(u, v, normal);
             mesh.m_Vertices.push_back(MakeVertex(position, normal, u, v));
         }
     }
@@ -65,7 +65,7 @@ void AddGrid(MeshGeometry& mesh, u32 columns, u32 rows, SurfaceFunction surface,
 void MakeCube(MeshGeometry& mesh)
 {
     // Six faces: normal, then two tangent axes (u, v) with u x v = normal, so the quad is counter-clockwise from outside.
-    const Vec3 faces[6][3] = {
+    const core::Vec3 faces[6][3] = {
         { { 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 } }, { { -1, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 } },
         { { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, -1 } }, { { 0, -1, 0 }, { 1, 0, 0 }, { 0, 0, 1 } },
         { { 0, 0, 1 }, { 1, 0, 0 }, { 0, 1, 0 } },  { { 0, 0, -1 }, { -1, 0, 0 }, { 0, 1, 0 } },
@@ -77,7 +77,7 @@ void MakeCube(MeshGeometry& mesh)
         {
             const f32 u = (corner & 1) ? 0.5f : -0.5f;
             const f32 v = (corner & 2) ? 0.5f : -0.5f;
-            const Vec3 p = face[0] * 0.5f + face[1] * u + face[2] * v;
+            const core::Vec3 p = face[0] * 0.5f + face[1] * u + face[2] * v;
             mesh.m_Vertices.push_back(MakeVertex(p, face[0], u + 0.5f, v + 0.5f));
         }
         mesh.m_Indices.insert(mesh.m_Indices.end(), { first, first + 1, first + 3, first, first + 3, first + 2 });
@@ -91,10 +91,10 @@ void MakeSphere(MeshGeometry& mesh, u32 detail)
         mesh,
         SPHERE_SEGMENTS * detail,
         SPHERE_RINGS * detail,
-        [](f32 u, f32 v, Vec3& normal)
+        [](f32 u, f32 v, core::Vec3& normal)
         {
-            const f32 phi = v * PI;
-            const f32 theta = u * 2.0f * PI;
+            const f32 phi = v * core::PI;
+            const f32 theta = u * 2.0f * core::PI;
             normal = { std::sin(phi) * std::cos(theta), std::cos(phi), std::sin(phi) * std::sin(theta) };
             return normal * 0.5f;
         },
@@ -109,12 +109,12 @@ void MakeTorus(MeshGeometry& mesh, u32 detail)
         mesh,
         TORUS_MAJOR_SEGMENTS * detail,
         TORUS_MINOR_SEGMENTS * detail,
-        [](f32 u, f32 v, Vec3& normal)
+        [](f32 u, f32 v, core::Vec3& normal)
         {
-            const f32 theta = u * 2.0f * PI;
-            const f32 phi = v * 2.0f * PI;
-            const Vec3 ring = { std::cos(theta), 0.0f, std::sin(theta) };
-            normal = ring * std::cos(phi) + Vec3{ 0.0f, std::sin(phi), 0.0f };
+            const f32 theta = u * 2.0f * core::PI;
+            const f32 phi = v * 2.0f * core::PI;
+            const core::Vec3 ring = { std::cos(theta), 0.0f, std::sin(theta) };
+            normal = ring * std::cos(phi) + core::Vec3{ 0.0f, std::sin(phi), 0.0f };
             return ring * TORUS_MAJOR_RADIUS + normal * TORUS_MINOR_RADIUS;
         },
         false
@@ -129,23 +129,23 @@ void MakeCylinder(MeshGeometry& mesh, u32 detail)
         mesh,
         segments,
         1,
-        [](f32 u, f32 v, Vec3& normal)
+        [](f32 u, f32 v, core::Vec3& normal)
         {
-            const f32 theta = u * 2.0f * PI;
+            const f32 theta = u * 2.0f * core::PI;
             normal = { std::cos(theta), 0.0f, std::sin(theta) };
-            return Vec3{ normal.m_X * 0.5f, v - 0.5f, normal.m_Z * 0.5f };
+            return core::Vec3{ normal.m_X * 0.5f, v - 0.5f, normal.m_Z * 0.5f };
         },
         false
     );
     for (u32 cap = 0; cap < 2; ++cap)
     {
         const f32 y = cap == 0 ? 0.5f : -0.5f;
-        const Vec3 normal = { 0.0f, cap == 0 ? 1.0f : -1.0f, 0.0f };
+        const core::Vec3 normal = { 0.0f, cap == 0 ? 1.0f : -1.0f, 0.0f };
         const u32 center = static_cast<u32>(mesh.m_Vertices.size());
         mesh.m_Vertices.push_back(MakeVertex({ 0.0f, y, 0.0f }, normal, 0.5f, 0.5f));
         for (u32 i = 0; i <= segments; ++i)
         {
-            const f32 theta = static_cast<f32>(i) / static_cast<f32>(segments) * 2.0f * PI;
+            const f32 theta = static_cast<f32>(i) / static_cast<f32>(segments) * 2.0f * core::PI;
             const f32 c = std::cos(theta);
             const f32 s = std::sin(theta);
             mesh.m_Vertices.push_back(MakeVertex({ c * 0.5f, y, s * 0.5f }, normal, c * 0.5f + 0.5f, s * 0.5f + 0.5f));
@@ -167,7 +167,7 @@ void MakeCylinder(MeshGeometry& mesh, u32 detail)
 
 void MakePlane(MeshGeometry& mesh)
 {
-    const Vec3 normal = { 0.0f, 1.0f, 0.0f };
+    const core::Vec3 normal = { 0.0f, 1.0f, 0.0f };
     mesh.m_Vertices.push_back(MakeVertex({ -0.5f, 0.0f, -0.5f }, normal, 0.0f, 0.0f));
     mesh.m_Vertices.push_back(MakeVertex({ 0.5f, 0.0f, -0.5f }, normal, 1.0f, 0.0f));
     mesh.m_Vertices.push_back(MakeVertex({ -0.5f, 0.0f, 0.5f }, normal, 0.0f, 1.0f));
@@ -183,8 +183,8 @@ void ComputeBoundingSphere(MeshGeometry& mesh)
         mesh.m_BoundingSphere = {};
         return;
     }
-    Vec3 low = { 1e30f, 1e30f, 1e30f };
-    Vec3 high = { -1e30f, -1e30f, -1e30f };
+    core::Vec3 low = { 1e30f, 1e30f, 1e30f };
+    core::Vec3 high = { -1e30f, -1e30f, -1e30f };
     for (const Vertex& v : mesh.m_Vertices)
     {
         low = { std::fmin(low.m_X, v.m_Position[0]),
@@ -194,11 +194,11 @@ void ComputeBoundingSphere(MeshGeometry& mesh)
                  std::fmax(high.m_Y, v.m_Position[1]),
                  std::fmax(high.m_Z, v.m_Position[2]) };
     }
-    const Vec3 center = (low + high) * 0.5f;
+    const core::Vec3 center = (low + high) * 0.5f;
     f32 radius = 0.0f;
     for (const Vertex& v : mesh.m_Vertices)
     {
-        radius = std::fmax(radius, Length(Vec3{ v.m_Position[0], v.m_Position[1], v.m_Position[2] } - center));
+        radius = std::fmax(radius, Length(core::Vec3{ v.m_Position[0], v.m_Position[1], v.m_Position[2] } - center));
     }
     mesh.m_BoundingSphere = { center, radius };
 }

@@ -191,9 +191,9 @@ void BuildDrawItemsParallel(
             for (u32 i = begin; i < end; ++i)
             {
                 const u32 row = visibleRows[i];
-                const Vec3 delta = { table.m_BoundsX[row] - view.m_CameraPosition.m_X,
-                                     table.m_BoundsY[row] - view.m_CameraPosition.m_Y,
-                                     table.m_BoundsZ[row] - view.m_CameraPosition.m_Z };
+                const core::Vec3 delta = { table.m_BoundsX[row] - view.m_CameraPosition.m_X,
+                                           table.m_BoundsY[row] - view.m_CameraPosition.m_Y,
+                                           table.m_BoundsZ[row] - view.m_CameraPosition.m_Z };
                 const u32 materialIndex = table.m_Material[row];
                 items[i] = { .m_Key = MakeSortKey({ .m_Pass = pass,
                                                     .m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
@@ -369,7 +369,7 @@ void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, Ins
             {
                 const StressInstance& source = scene.m_SourceInstances[row];
                 const MeshHandle mesh = scene.m_Shapes[source.m_Shape];
-                const Sphere bounds = TransformSphere
+                const core::Sphere bounds = TransformSphere
                 (
                     scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
                     source.m_WorldFromLocal
@@ -399,7 +399,7 @@ bool SameColumns(const InstanceTable& a, const InstanceTable& b)
            (
                a.m_WorldFromLocal.data(),
                b.m_WorldFromLocal.data(),
-               a.m_WorldFromLocal.size() * sizeof(Affine)
+               a.m_WorldFromLocal.size() * sizeof(core::Affine)
            ) == 0;
 }
 

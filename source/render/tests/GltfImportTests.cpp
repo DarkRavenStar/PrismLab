@@ -66,8 +66,8 @@ TEST_CASE(EmbeddedTriangleImportsGeometryMaterialAndHierarchy)
     // No normals in the file: computed from the face, the triangle faces +Z.
     TEST_CHECK(std::fabs(mesh.m_Vertices[0].m_Normal[2] - 1.0f) < 1e-5f);
     // Row-major affine: translation in column 3. Child: parent translation + (0, 3, 0), scale 2.
-    const Affine& parent = model.m_Instances[0].m_WorldFromLocal;
-    const Affine& child = model.m_Instances[1].m_WorldFromLocal;
+    const core::Affine& parent = model.m_Instances[0].m_WorldFromLocal;
+    const core::Affine& child = model.m_Instances[1].m_WorldFromLocal;
     TEST_CHECK(parent.m_Values[3] == 2.0f && parent.m_Values[0] == 1.0f);
     TEST_CHECK
     (

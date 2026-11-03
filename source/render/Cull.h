@@ -6,22 +6,22 @@
 #include <vector>
 
 #include <core/BasicTypes.h>
+#include <core/Math.h>
 
 #include "SceneTables.h"
-#include "VectorMath.h"
 
 namespace render
 {
 // ------------------------------------------------------------------------------------------------ view
 struct CullView
 {
-    Frustum m_Frustum;
-    Vec3 m_CameraPosition;
+    core::Frustum m_Frustum;
+    core::Vec3 m_CameraPosition;
     f32 m_FarDistance = 1000.0f;  // depth bits of the sort key quantize distance / m_FarDistance
     PassKind m_Pass = PassKind::FORWARD;
 };
 
-CullView MakeCullView(const Mat4& viewProjection, Vec3 cameraPosition, f32 farDistance, PassKind pass);
+CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassKind pass);
 
 // ------------------------------------------------------------------------------------------------ sort key
 // 64-bit key, most significant first: pass | pipeline | mesh | material | depth (front to back).

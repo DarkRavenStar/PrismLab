@@ -1,14 +1,37 @@
-// source/render/VectorMath.h
-// Small vector / matrix / frustum helpers for the renderer. Column-vector convention (clip = M * p), row-major storage,
-// right-handed view space looking down -Z, clip depth 0..1 (the SDL GPU / D3D convention).
+// engine/core/include/core/Math.h
+// Vector, matrix and frustum math. Column-vector convention (clip = M * p), matrices stored as rows (row-major,
+// m_Values[row * 4 + column]), right-handed view space looking down -Z, clip depth 0..1 (the SDL GPU / D3D convention).
 #pragma once
 
 #include <cmath>
 
 #include <core/BasicTypes.h>
 
-namespace render
+namespace core
 {
+struct Vec2
+{
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+};
+
+inline Vec2 operator+(Vec2 a, Vec2 b)
+{
+    return { a.x + b.x, a.y + b.y };
+}
+inline Vec2 operator-(Vec2 a, Vec2 b)
+{
+    return { a.x - b.x, a.y - b.y };
+}
+inline Vec2 operator*(Vec2 a, f32 scale)
+{
+    return { a.x * scale, a.y * scale };
+}
+inline bool operator==(Vec2 a, Vec2 b)
+{
+    return a.x == b.x && a.y == b.y;
+}
+
 struct Vec3
 {
     f32 m_X = 0.0f;
@@ -223,4 +246,4 @@ inline bool IsSphereInFrustum(const Frustum& frustum, const Sphere& s)
     }
     return true;
 }
-}  // namespace render
+}  // namespace core

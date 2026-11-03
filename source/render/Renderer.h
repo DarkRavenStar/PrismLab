@@ -7,12 +7,12 @@
 #include <vector>
 
 #include <core/BasicTypes.h>
+#include <core/Math.h>
 
 #include "Cull.h"
 #include "Device.h"
 #include "GpuCuller.h"
 #include "SceneTables.h"
-#include "VectorMath.h"
 #include "framegraph/FrameGraph.h"
 #include "framegraph/FrameGraphExecutor.h"
 
@@ -86,14 +86,14 @@ struct Renderer
 // What the shader needs besides the tables.
 struct ViewParameters
 {
-    Mat4 m_ViewProjection;
-    Vec3 m_CameraPosition;
-    Vec3 m_LightDirection = { -0.4f, -0.8f, -0.45f };  // direction the light travels
-    Vec3 m_LightColor = { 3.0f, 2.9f, 2.7f };
-    Vec3 m_AmbientColor = { 0.18f, 0.2f, 0.24f };
+    core::Mat4 m_ViewProjection;
+    core::Vec3 m_CameraPosition;
+    core::Vec3 m_LightDirection = { -0.4f, -0.8f, -0.45f };  // direction the light travels
+    core::Vec3 m_LightColor = { 3.0f, 2.9f, 2.7f };
+    core::Vec3 m_AmbientColor = { 0.18f, 0.2f, 0.24f };
     f32 m_ClearColor[4] = { 0.07f, 0.075f, 0.09f, 1.0f };
-    Vec3 m_CameraRight = { 1.0f, 0.0f, 0.0f };  // camera axes in world space, for particle billboards
-    Vec3 m_CameraUp = { 0.0f, 1.0f, 0.0f };
+    core::Vec3 m_CameraRight = { 1.0f, 0.0f, 0.0f };  // camera axes in world space, for particle billboards
+    core::Vec3 m_CameraUp = { 0.0f, 1.0f, 0.0f };
     f32 m_ParticleTimeStep = 1.0f / 60.0f;  // time step of the particle simulation of this frame
 };
 

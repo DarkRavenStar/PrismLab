@@ -12,5 +12,5 @@ endif()
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_core_tests DOCTEST LIBS engine::core SOURCES
         tests/HashTests.cpp tests/ArenaTests.cpp tests/PoolTests.cpp tests/HandlePoolTests.cpp
-        tests/ListSpanTests.cpp tests/StringPoolTests.cpp tests/LogAssertTests.cpp)
+        tests/ListSpanTests.cpp tests/StringPoolTests.cpp tests/LogAssertTests.cpp tests/MathTests.cpp)
 endif()

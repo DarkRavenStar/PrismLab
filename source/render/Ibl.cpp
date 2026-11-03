@@ -10,7 +10,7 @@ namespace render
 {
 namespace
 {
-constexpr f32 TWO_PI = 2.0f * PI;
+constexpr f32 TWO_PI = 2.0f * core::PI;
 
 f32 Saturate(f32 value)
 {
@@ -23,7 +23,7 @@ f32 SmoothStep(f32 low, f32 high, f32 value)
     return t * t * (3.0f - 2.0f * t);
 }
 
-Vec3 Mix(Vec3 a, Vec3 b, f32 t)
+core::Vec3 Mix(core::Vec3 a, core::Vec3 b, f32 t)
 {
     return a * (1.0f - t) + b * t;
 }
@@ -41,7 +41,7 @@ f32 RadicalInverse(u32 bits)
 }
 
 // The half vector of the GGX distribution for sample (u1, u2) around the +Z axis, in tangent space.
-Vec3 ImportanceSampleGgx(f32 u1, f32 u2, f32 alpha)
+core::Vec3 ImportanceSampleGgx(f32 u1, f32 u2, f32 alpha)
 {
     const f32 phi = TWO_PI * u1;
     const f32 cosTheta = std::sqrt((1.0f - u2) / (1.0f + (alpha * alpha - 1.0f) * u2));
@@ -50,14 +50,15 @@ Vec3 ImportanceSampleGgx(f32 u1, f32 u2, f32 alpha)
 }
 
 // A tangent frame around `normal`: tangent and bitangent out.
-void TangentFrame(Vec3 normal, Vec3& tangent, Vec3& bitangent)
+void TangentFrame(core::Vec3 normal, core::Vec3& tangent, core::Vec3& bitangent)
 {
-    const Vec3 up = std::fabs(normal.m_Y) < 0.999f ? Vec3{ 0.0f, 1.0f, 0.0f } : Vec3{ 1.0f, 0.0f, 0.0f };
+    const core::Vec3 up =
+        std::fabs(normal.m_Y) < 0.999f ? core::Vec3{ 0.0f, 1.0f, 0.0f } : core::Vec3{ 1.0f, 0.0f, 0.0f };
     tangent = Normalize(Cross(up, normal));
     bitangent = Cross(normal, tangent);
 }
 
-void StoreTexel(std::vector<f32>& texels, u64 index, Vec3 value)
+void StoreTexel(std::vector<f32>& texels, u64 index, core::Vec3 value)
 {
     texels[index * 4 + 0] = value.m_X;
     texels[index * 4 + 1] = value.m_Y;
@@ -66,7 +67,7 @@ void StoreTexel(std::vector<f32>& texels, u64 index, Vec3 value)
 }
 
 // Face and texel of a direction on a cube of `size`: the inverse of CubeDirection.
-void CubeTexelFromDirection(Vec3 direction, u32 size, u32& face, u32& column, u32& row)
+void CubeTexelFromDirection(core::Vec3 direction, u32 size, u32& face, u32& column, u32& row)
 {
     const f32 ax = std::fabs(direction.m_X);
     const f32 ay = std::fabs(direction.m_Y);
@@ -102,7 +103,7 @@ void CubeTexelFromDirection(Vec3 direction, u32 size, u32& face, u32& column, u3
     row = static_cast<u32>(std::fmin(std::fmax(fv * static_cast<f32>(size), 0.0f), last));
 }
 
-Vec3 ReadTexel(const std::vector<f32>& texels, u64 index)
+core::Vec3 ReadTexel(const std::vector<f32>& texels, u64 index)
 {
     return { texels[index * 4], texels[index * 4 + 1], texels[index * 4 + 2] };
 }
@@ -127,22 +128,22 @@ void PrefilterMip(const EnvironmentCube& source, f32 roughness, u32 size, u32 sa
         {
             for (u32 column = 0; column < size; ++column)
             {
-                const Vec3 normal = CubeDirection(face, column, row, size);
-                Vec3 tangent;
-                Vec3 bitangent;
+                const core::Vec3 normal = CubeDirection(face, column, row, size);
+                core::Vec3 tangent;
+                core::Vec3 bitangent;
                 TangentFrame(normal, tangent, bitangent);
-                Vec3 sum = {};
+                core::Vec3 sum = {};
                 f32 weight = 0.0f;
                 for (u32 i = 0; i < sampleCount; ++i)
                 {
-                    const Vec3 h = ImportanceSampleGgx
+                    const core::Vec3 h = ImportanceSampleGgx
                     (
                         (static_cast<f32>(i) + 0.5f) / static_cast<f32>(sampleCount),
                         RadicalInverse(i),
                         alpha
                     );
-                    const Vec3 half = tangent * h.m_X + bitangent * h.m_Y + normal * h.m_Z;
-                    const Vec3 light = half * (2.0f * Dot(normal, half)) - normal;
+                    const core::Vec3 half = tangent * h.m_X + bitangent * h.m_Y + normal * h.m_Z;
+                    const core::Vec3 light = half * (2.0f * Dot(normal, half)) - normal;
                     const f32 normalDotLight = Dot(normal, light);
                     if (normalDotLight > 0.0f)
                     {
@@ -150,7 +151,7 @@ void PrefilterMip(const EnvironmentCube& source, f32 roughness, u32 size, u32 sa
                         weight += normalDotLight;
                     }
                 }
-                const Vec3 value = weight > 0.0f ? sum * (1.0f / weight) : SampleCube(source, normal);
+                const core::Vec3 value = weight > 0.0f ? sum * (1.0f / weight) : SampleCube(source, normal);
                 const u64 index = (static_cast<u64>(face) * size + row) * size + column;
                 destination[index * 4 + 0] = value.m_X;
                 destination[index * 4 + 1] = value.m_Y;
@@ -164,16 +165,16 @@ void PrefilterMip(const EnvironmentCube& source, f32 roughness, u32 size, u32 sa
 // Split-sum environment BRDF for one (NdotV, roughness): the scale and bias applied to F0.
 void IntegrateBrdf(f32 normalDotView, f32 roughness, u32 sampleCount, f32& scale, f32& bias)
 {
-    const Vec3 view = { std::sqrt(1.0f - normalDotView * normalDotView), 0.0f, normalDotView };
+    const core::Vec3 view = { std::sqrt(1.0f - normalDotView * normalDotView), 0.0f, normalDotView };
     const f32 alpha = roughness * roughness;
     const f32 k = alpha * 0.5f;  // Smith-Schlick-GGX k for image based lighting
     f32 sumScale = 0.0f;
     f32 sumBias = 0.0f;
     for (u32 i = 0; i < sampleCount; ++i)
     {
-        const Vec3 h =
+        const core::Vec3 h =
             ImportanceSampleGgx((static_cast<f32>(i) + 0.5f) / static_cast<f32>(sampleCount), RadicalInverse(i), alpha);
-        const Vec3 light = h * (2.0f * Dot(view, h)) - view;
+        const core::Vec3 light = h * (2.0f * Dot(view, h)) - view;
         const f32 normalDotLight = Saturate(light.m_Z);
         const f32 normalDotHalf = Saturate(h.m_Z);
         const f32 viewDotHalf = Saturate(Dot(view, h));
@@ -193,21 +194,21 @@ void IntegrateBrdf(f32 normalDotView, f32 roughness, u32 sampleCount, f32& scale
 }
 }  // namespace
 
-Vec3 EvaluateSky(const SkyDesc& sky, Vec3 direction)
+core::Vec3 EvaluateSky(const SkyDesc& sky, core::Vec3 direction)
 {
     const f32 up = direction.m_Y;
-    const Vec3 color = up >= 0.0f ? Mix(sky.m_Horizon, sky.m_Zenith, std::pow(Saturate(up), 0.5f))
-                                  : Mix(sky.m_Horizon, sky.m_Ground, SmoothStep(0.0f, 0.3f, -up));
+    const core::Vec3 color = up >= 0.0f ? Mix(sky.m_Horizon, sky.m_Zenith, std::pow(Saturate(up), 0.5f))
+                                        : Mix(sky.m_Horizon, sky.m_Ground, SmoothStep(0.0f, 0.3f, -up));
     const f32 angle = std::acos(std::fmin(std::fmax(Dot(direction, Normalize(sky.m_SunDirection)), -1.0f), 1.0f));
     const f32 sun = 1.0f - SmoothStep(sky.m_SunAngularRadius, 2.0f * sky.m_SunAngularRadius, angle);
     return color + sky.m_SunRadiance * sun;
 }
 
-Vec3 CubeDirection(u32 face, u32 column, u32 row, u32 size)
+core::Vec3 CubeDirection(u32 face, u32 column, u32 row, u32 size)
 {
     const f32 u = 2.0f * (static_cast<f32>(column) + 0.5f) / static_cast<f32>(size) - 1.0f;
     const f32 v = 2.0f * (static_cast<f32>(row) + 0.5f) / static_cast<f32>(size) - 1.0f;
-    Vec3 d = {};
+    core::Vec3 d = {};
     switch (face)
     {
         case 0:
@@ -232,7 +233,7 @@ Vec3 CubeDirection(u32 face, u32 column, u32 row, u32 size)
     return Normalize(d);
 }
 
-Vec3 SampleCube(const EnvironmentCube& cube, Vec3 direction)
+core::Vec3 SampleCube(const EnvironmentCube& cube, core::Vec3 direction)
 {
     u32 face = 0;
     u32 column = 0;
@@ -282,10 +283,10 @@ void ConvertEquirectangularToCube(
         {
             for (u32 column = 0; column < size; ++column)
             {
-                Vec3 d = CubeDirection(face, column, row, size);
+                core::Vec3 d = CubeDirection(face, column, row, size);
                 d = { cosYaw * d.m_X + sinYaw * d.m_Z, d.m_Y, -sinYaw * d.m_X + cosYaw * d.m_Z };
                 const f32 u = std::atan2(d.m_X, -d.m_Z) / TWO_PI + 0.5f;
-                const f32 v = 0.5f - std::asin(std::fmin(std::fmax(d.m_Y, -1.0f), 1.0f)) / PI;
+                const f32 v = 0.5f - std::asin(std::fmin(std::fmax(d.m_Y, -1.0f), 1.0f)) / core::PI;
                 // Bilinear lookup, wrapping around in longitude.
                 const f32 x = u * static_cast<f32>(width) - 0.5f;
                 const f32 y =
@@ -295,14 +296,14 @@ void ConvertEquirectangularToCube(
                 const i32 y1 = std::min(y0 + 1, static_cast<i32>(height) - 1);
                 const f32 fx = x - static_cast<f32>(x0);
                 const f32 fy = y - static_cast<f32>(y0);
-                Vec3 value = {};
+                core::Vec3 value = {};
                 for (u32 corner = 0; corner < 4; ++corner)
                 {
                     const i32 cx = ((x0 + static_cast<i32>(corner & 1u)) % w + w) % w;
                     const i32 cy = (corner & 2u) ? y1 : y0;
                     const f32 weight = ((corner & 1u) ? fx : 1.0f - fx) * ((corner & 2u) ? fy : 1.0f - fy);
                     const f32* pixel = rgb + (static_cast<size_t>(cy) * width + static_cast<size_t>(cx)) * 3;
-                    value = value + Vec3{ pixel[0], pixel[1], pixel[2] } * weight;
+                    value = value + core::Vec3{ pixel[0], pixel[1], pixel[2] } * weight;
                 }
                 StoreTexel(cube.m_Rgba, (static_cast<u64>(face) * size + row) * size + column, value);
             }
@@ -310,7 +311,7 @@ void ConvertEquirectangularToCube(
     }
 }
 
-void EvaluateShBasis(Vec3 direction, f32 (&basis)[SH_COEFFICIENT_COUNT])
+void EvaluateShBasis(core::Vec3 direction, f32 (&basis)[SH_COEFFICIENT_COUNT])
 {
     basis[0] = 0.282095f;
     basis[1] = 0.488603f * direction.m_Y;
@@ -388,9 +389,9 @@ void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out)
         {
             for (u32 column = 0; column < source.m_Size; ++column)
             {
-                const Vec3 direction = CubeDirection(face, column, row, source.m_Size);
+                const core::Vec3 direction = CubeDirection(face, column, row, source.m_Size);
                 const u64 index = (static_cast<u64>(face) * source.m_Size + row) * source.m_Size + column;
-                const Vec3 radiance = ReadTexel(source.m_Rgba, index);
+                const core::Vec3 radiance = ReadTexel(source.m_Rgba, index);
                 const f32 weight = TexelSolidAngle(column, row, source.m_Size);
                 f32 basis[SH_COEFFICIENT_COUNT];
                 EvaluateShBasis(direction, basis);
@@ -403,13 +404,15 @@ void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out)
             }
         }
     }
-    const f32 lobe[SH_COEFFICIENT_COUNT] = { PI,        2.0f * PI / 3.0f, 2.0f * PI / 3.0f, 2.0f * PI / 3.0f, PI / 4.0f,
-                                             PI / 4.0f, PI / 4.0f,        PI / 4.0f,        PI / 4.0f };
+    const f32 lobe[SH_COEFFICIENT_COUNT] = {
+        core::PI,        2.0f * core::PI / 3.0f, 2.0f * core::PI / 3.0f, 2.0f * core::PI / 3.0f, core::PI / 4.0f,
+        core::PI / 4.0f, core::PI / 4.0f,        core::PI / 4.0f,        core::PI / 4.0f,
+    };
     for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
     {
         for (u32 c = 0; c < 3; ++c)
         {
-            out.m_ShIrradiance[i][c] = projected[i][c] * lobe[i] / PI;
+            out.m_ShIrradiance[i][c] = projected[i][c] * lobe[i] / core::PI;
         }
     }
     // Specular: mip 0 is the mirror (the source resampled), the others are GGX-filtered for rising roughness.
