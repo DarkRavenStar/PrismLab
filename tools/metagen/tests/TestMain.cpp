@@ -1,4 +1,4 @@
-// tools/metagen/tests/test_main.cpp
+// tools/metagen/tests/TestMain.cpp
 // metagen tests: golden outputs, malformed inputs, fuzz-ish random inputs, driver (cache, write-if-changed, check).
 //
 // USAGE: metagen_tests <tests-dir> [--update]   (--update rewrites the golden .expected files; review the diff)
@@ -12,8 +12,8 @@
 #include <string>
 #include <thread>
 
-#include "lexer.h"
-#include "metagen.h"
+#include "Lexer.h"
+#include "Metagen.h"
 
 namespace fs = std::filesystem;
 
@@ -35,7 +35,7 @@ int g_Checks = 0;
         }                                                                 \
     } while (false)
 
-std::string ReadText(const fs::path& path)
+std::string ReadFileContents(const fs::path& path)
 {
     std::string text;
     std::FILE* file = std::fopen(path.string().c_str(), "rb");
@@ -53,7 +53,7 @@ std::string ReadText(const fs::path& path)
     return text;
 }
 
-void WriteText(const fs::path& path, const std::string& text)
+void WriteFileContents(const fs::path& path, const std::string& text)
 {
     std::FILE* file = std::fopen(path.string().c_str(), "wb");
     if (file)
@@ -77,17 +77,17 @@ void TestGolden(const fs::path& dir, bool update)
         {
             continue;
         }
-        const std::string text = ReadText(input);
+        const std::string text = ReadFileContents(input);
         const metagen::FileModel model = Parse(input, text);
         CHECK
         (
-            model.m_Errors.empty(),
+            model.m_Diagnostics.empty(),
             "%s: unexpected error: %s (line %u)",
             input.filename().string().c_str(),
-            model.m_Errors.empty() ? "" : model.m_Errors[0].m_Message.c_str(),
-            model.m_Errors.empty() ? 0u : model.m_Errors[0].m_Line
+            model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str(),
+            model.m_Diagnostics.empty() ? 0u : model.m_Diagnostics[0].m_Line
         );
-        for (metagen::Variant variant : { metagen::Variant::TABLE, metagen::Variant::TEMPLATE })
+        for (metagen::RuntimeVariant variant : { metagen::RuntimeVariant::TABLE, metagen::RuntimeVariant::TEMPLATE })
         {
             metagen::EmitOptions options;
             options.m_Variant = variant;
@@ -97,13 +97,13 @@ void TestGolden(const fs::path& dir, bool update)
             options.m_Stem = metagen::MakeIdentifier(input.stem().string());
             const std::string out = metagen::EmitFile(model, options);
             const fs::path expected =
-                input.string() + (variant == metagen::Variant::TABLE ? ".table.expected" : ".template.expected");
+                input.string() + (variant == metagen::RuntimeVariant::TABLE ? ".table.expected" : ".template.expected");
             if (update)
             {
-                WriteText(expected, out);
+                WriteFileContents(expected, out);
                 continue;
             }
-            const std::string want = ReadText(expected);
+            const std::string want = ReadFileContents(expected);
             CHECK
             (
                 out == want,
@@ -118,55 +118,55 @@ void TestGolden(const fs::path& dir, bool update)
 void TestGoldenModel(const fs::path& dir)
 {
     // Spot checks on the parsed model, independent of the emitter's text.
-    const metagen::FileModel m = metagen::ParseHeader(ReadText(dir / "components.h"));
-    CHECK(m.m_Types.size() == 4, "types: %zu", m.m_Types.size());
-    if (m.m_Types.size() != 4)
+    const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(dir / "components.h"));
+    CHECK(model.m_Types.size() == 4, "types: %zu", model.m_Types.size());
+    if (model.m_Types.size() != 4)
     {
         return;
     }
     CHECK
     (
-        m.m_Types[0].QualifiedName() == "geo::SocketType" && m.m_Types[0].m_Values.size() == 3,
+        model.m_Types[0].QualifiedName() == "geo::SocketType" && model.m_Types[0].m_Enumerators.size() == 3,
         "%s",
-        m.m_Types[0].QualifiedName().c_str()
+        model.m_Types[0].QualifiedName().c_str()
     );
-    CHECK(m.m_Types[0].m_Underlying == "u8", "%s", m.m_Types[0].m_Underlying.c_str());
-    const metagen::TypeDeclaration& t = m.m_Types[2];
-    CHECK(t.QualifiedName() == "scene::nodes::Transform", "%s", t.QualifiedName().c_str());
+    CHECK(model.m_Types[0].m_UnderlyingType == "u8", "%s", model.m_Types[0].m_UnderlyingType.c_str());
+    const metagen::TypeDeclaration& type = model.m_Types[2];
+    CHECK(type.QualifiedName() == "scene::nodes::Transform", "%s", type.QualifiedName().c_str());
     CHECK
     (
-        t.m_Attributes.size() == 3 && t.m_Attributes[2].m_Key == "category" && t.m_Attributes[2].m_Value == "\"Scene\"",
+        type.m_Attributes.size() == 3 && type.m_Attributes[2].m_Key == "category" && type.m_Attributes[2].m_Value == "\"Scene\"",
         "attrs"
     );
     // m_Scale m_Position m_Bounds m_Layer m_Weights m_Sockets m_Name m_CacheKey (m_UserData skipped)
-    CHECK(t.m_Fields.size() == 8, "fields: %zu", t.m_Fields.size());
-    if (t.m_Fields.size() == 8)
+    CHECK(type.m_Fields.size() == 8, "fields: %zu", type.m_Fields.size());
+    if (type.m_Fields.size() == 8)
     {
         CHECK
         (
-            t.m_Fields[0].m_Attributes.size() == 3 && t.m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
+            type.m_Fields[0].m_Attributes.size() == 3 && type.m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
             "m_Scale attrs"
         );
         CHECK
         (
-            t.m_Fields[2].m_Container == metagen::ContainerKind::ARRAY && t.m_Fields[2].m_Type == "geo::Vec3" &&
-                t.m_Fields[2].m_Count == "2",
+            type.m_Fields[2].m_ContainerKind == metagen::ContainerKind::ARRAY && type.m_Fields[2].m_Type == "geo::Vec3" &&
+                type.m_Fields[2].m_CountExpression == "2",
             "m_Bounds: %s [%s]",
-            t.m_Fields[2].m_Type.c_str(),
-            t.m_Fields[2].m_Count.c_str()
+            type.m_Fields[2].m_Type.c_str(),
+            type.m_Fields[2].m_CountExpression.c_str()
         );
-        CHECK(t.m_Fields[4].m_Container == metagen::ContainerKind::ARRAY && t.m_Fields[4].m_Count == "4", "m_Weights");
+        CHECK(type.m_Fields[4].m_ContainerKind == metagen::ContainerKind::ARRAY && type.m_Fields[4].m_CountExpression == "4", "m_Weights");
         CHECK
         (
-            t.m_Fields[5].m_Container == metagen::ContainerKind::VECTOR && t.m_Fields[5].m_Type == "geo::SocketType",
+            type.m_Fields[5].m_ContainerKind == metagen::ContainerKind::VECTOR && type.m_Fields[5].m_Type == "geo::SocketType",
             "m_Sockets"
         );
-        CHECK(t.m_Fields[6].m_Type == "std::string", "m_Name: %s", t.m_Fields[6].m_Type.c_str());
-        CHECK(t.m_Fields[7].m_Name == "m_CacheKey", "%s", t.m_Fields[7].m_Name.c_str());
+        CHECK(type.m_Fields[6].m_Type == "std::string", "m_Name: %s", type.m_Fields[6].m_Type.c_str());
+        CHECK(type.m_Fields[7].m_Name == "m_CacheKey", "%s", type.m_Fields[7].m_Name.c_str());
     }
-    CHECK(m.m_Types[3].QualifiedName() == "scene::nodes::Legacy" && m.m_Types[3].m_Values.size() == 2, "Legacy");
+    CHECK(model.m_Types[3].QualifiedName() == "scene::nodes::Legacy" && model.m_Types[3].m_Enumerators.size() == 2, "Legacy");
 
-    const metagen::FileModel n = metagen::ParseTable(ReadText(dir / "nodes.meta"));
+    const metagen::FileModel n = metagen::ParseTable(ReadFileContents(dir / "nodes.meta"));
     CHECK(n.m_Records.size() == 2, "records: %zu", n.m_Records.size());
     if (n.m_Records.size() == 2)
     {
@@ -198,15 +198,15 @@ void TestMalformed(const fs::path& dir)
     for (const auto& entry : fs::directory_iterator(dir))
     {
         const fs::path input = entry.path();
-        const std::string text = ReadText(input);
+        const std::string text = ReadFileContents(input);
         const metagen::FileModel model = Parse(input, text);
         std::string all;
-        for (const metagen::Diagnostic& d : model.m_Errors)
+        for (const metagen::Diagnostic& d : model.m_Diagnostics)
         {
             all += d.m_Message + "\n";
         }
-        CHECK(!model.m_Errors.empty(), "%s: no error reported", input.filename().string().c_str());
-        CHECK(model.m_Types.empty() || model.m_Errors.size() > 0, "%s", input.filename().string().c_str());
+        CHECK(!model.m_Diagnostics.empty(), "%s: no error reported", input.filename().string().c_str());
+        CHECK(model.m_Types.empty() || model.m_Diagnostics.size() > 0, "%s", input.filename().string().c_str());
         size_t pos = 0;
         int expects = 0;
         while ((pos = text.find("// expect: ", pos)) != std::string::npos)
@@ -225,7 +225,7 @@ void TestMalformed(const fs::path& dir)
             );
         }
         CHECK(expects > 0, "%s has no // expect: line", input.filename().string().c_str());
-        for (const metagen::Diagnostic& d : model.m_Errors)
+        for (const metagen::Diagnostic& d : model.m_Diagnostics)
         {
             CHECK(d.m_Line > 0, "%s: error without a line: %s", input.filename().string().c_str(), d.m_Message.c_str());
         }
@@ -242,15 +242,15 @@ void TestScanner()
         metagen::ParseHeader("// META_STRUCT()\nconst char* s = \"META_ENUM()\";\n/* META_STRUCT() */\n");
     CHECK
     (
-        m.m_Types.empty() && m.m_Errors.empty(),
+        m.m_Types.empty() && m.m_Diagnostics.empty(),
         "comments and strings: %zu types %zu errors",
         m.m_Types.size(),
-        m.m_Errors.size()
+        m.m_Diagnostics.size()
     );
     // Struct body with only functions: zero fields, no error.
     const metagen::FileModel f =
         metagen::ParseHeader("META_STRUCT()\nstruct A\n{\n    void F() {}\n    int G();\n};\n");
-    CHECK(f.m_Errors.empty() && f.m_Types.size() == 1 && f.m_Types[0].m_Fields.empty(), "functions only");
+    CHECK(f.m_Diagnostics.empty() && f.m_Types.size() == 1 && f.m_Types[0].m_Fields.empty(), "functions only");
     // Hash: same bytes same hash; one byte differs: different hash; seed matters.
     const std::string a(1000, 'x');
     std::string b = a;
@@ -285,21 +285,21 @@ void TestCommentTagLexer()
     int offTags = 0;
     for (const metagen::Token& token : off.m_Tokens)
     {
-        offTags += token.m_Kind == metagen::TokenKind::TAG ? 1 : 0;
+        offTags += token.m_Kind == metagen::TokenKind::COMMENT_TAG ? 1 : 0;
     }
-    CHECK(offTags == 0 && !off.m_Error, "flag off: tags are comments (%d tags)", offTags);
+    CHECK(offTags == 0 && !off.m_ErrorMessage, "flag off: tags are comments (%d tags)", offTags);
 
     const metagen::LexResult on = metagen::Tokenize(text, false, true);
     std::vector<const metagen::Token*> tags;
     for (const metagen::Token& token : on.m_Tokens)
     {
-        if (token.m_Kind == metagen::TokenKind::TAG)
+        if (token.m_Kind == metagen::TokenKind::COMMENT_TAG)
         {
             tags.push_back(&token);
         }
     }
-    CHECK(!on.m_Error && tags.size() == 2, "flag on: two tags (%zu), error %s", tags.size(),
-          on.m_Error ? on.m_Error : "none");
+    CHECK(!on.m_ErrorMessage && tags.size() == 2, "flag on: two tags (%zu), error %s", tags.size(),
+          on.m_ErrorMessage ? on.m_ErrorMessage : "none");
     if (tags.size() == 2)
     {
         CHECK(tags[0]->m_Text == "meta::Struct{}" && tags[0]->m_Line == 1, "brace form text and line");
@@ -311,14 +311,14 @@ void TestCommentTagLexer()
     CHECK(on.m_Tokens.size() == off.m_Tokens.size() + tags.size(), "only TAG tokens are added");
 
     const metagen::LexResult open = metagen::Tokenize("int a;\n//[[meta::Property{ .Serialize = true }\n", false, true);
-    CHECK(open.m_Error != nullptr && open.m_ErrorLine == 2, "unclosed tag is an error on its line");
+    CHECK(open.m_ErrorMessage != nullptr && open.m_ErrorLine == 2, "unclosed tag is an error on its line");
 }
 
 // Random inputs: must terminate quickly and never crash, whatever they contain.
 void TestFuzz(const fs::path& goldenDirectory)
 {
     std::mt19937 rng(12345);
-    std::vector<std::string> seeds = { ReadText(goldenDirectory / "components.h"), ReadText(goldenDirectory / "nodes.meta") };
+    std::vector<std::string> seeds = { ReadFileContents(goldenDirectory / "components.h"), ReadFileContents(goldenDirectory / "nodes.meta") };
     const char* const pieces[] = { "META_STRUCT(",
                                    "META_ENUM(",
                                    "META_PROPERTY(",
@@ -429,26 +429,26 @@ void TestDriver(const fs::path& goldenDirectory)
 
     metagen::RunStats cold;
     CHECK(metagen::Run(options, cold) == 0, "cold run failed");
-    CHECK(cold.m_Parsed == 3 && cold.m_Written == 4, "cold: parsed %u written %u", cold.m_Parsed, cold.m_Written);
+    CHECK(cold.m_ParsedCount == 3 && cold.m_WrittenCount == 4, "cold: parsed %u written %u", cold.m_ParsedCount, cold.m_WrittenCount);
     CHECK
     (
         fs::exists(out / "components.meta.cpp") && fs::exists(out / "drv.registry.meta.cpp") &&
             fs::exists(out / "drv.stamp"),
         "outputs"
     );
-    const std::string generated = ReadText(out / "components.meta.cpp");
+    const std::string generated = ReadFileContents(out / "components.meta.cpp");
     CHECK(generated.find("#include \"components.h\"") != std::string::npos, "include relative to the include root");
-    CHECK(ReadText(out / "drv.d").find("components.h") != std::string::npos, "depfile lists inputs");
+    CHECK(ReadFileContents(out / "drv.d").find("components.h") != std::string::npos, "depfile lists inputs");
 
     metagen::RunStats warm;
     CHECK(metagen::Run(options, warm) == 0, "warm run failed");
     CHECK
     (
-        warm.m_CacheHits == 3 && warm.m_Parsed == 0 && warm.m_Written == 0,
+        warm.m_CacheHits == 3 && warm.m_ParsedCount == 0 && warm.m_WrittenCount == 0,
         "warm: hits %u parsed %u written %u",
         warm.m_CacheHits,
-        warm.m_Parsed,
-        warm.m_Written
+        warm.m_ParsedCount,
+        warm.m_WrittenCount
     );
 
     // Touch without change: the content hash still hits; nothing written.
@@ -456,71 +456,71 @@ void TestDriver(const fs::path& goldenDirectory)
     metagen::RunStats touched;
     CHECK
     (
-        metagen::Run(options, touched) == 0 && touched.m_Parsed == 0 && touched.m_Written == 0 &&
+        metagen::Run(options, touched) == 0 && touched.m_ParsedCount == 0 && touched.m_WrittenCount == 0 &&
             touched.m_CacheHits == 3,
         "touched: parsed %u written %u",
-        touched.m_Parsed,
-        touched.m_Written
+        touched.m_ParsedCount,
+        touched.m_WrittenCount
     );
 
     // A comment change: parsed, but the output bytes are equal (no line numbers of fields... the type line moves).
-    std::string text = ReadText(src / "empty.h");
-    WriteText(src / "empty.h", text + "// trailing comment\n");
+    std::string text = ReadFileContents(src / "empty.h");
+    WriteFileContents(src / "empty.h", text + "// trailing comment\n");
     metagen::RunStats edited;
     CHECK
     (
-        metagen::Run(options, edited) == 0 && edited.m_Parsed == 1 && edited.m_Written == 0,
+        metagen::Run(options, edited) == 0 && edited.m_ParsedCount == 1 && edited.m_WrittenCount == 0,
         "edit: parsed %u written %u",
-        edited.m_Parsed,
-        edited.m_Written
+        edited.m_ParsedCount,
+        edited.m_WrittenCount
     );
 
     // A real change: exactly that output is rewritten; the registry stays (same file list).
-    text = ReadText(src / "components.h");
+    text = ReadFileContents(src / "components.h");
     const size_t at = text.find("f32 m_Z = 0.0f;");
     text.insert(at, "f32 m_W = 0.0f;\n    ");
-    WriteText(src / "components.h", text);
-    CHECK(metagen::Run(options, edited) == 0 && edited.m_Written == 1, "change: written %u", edited.m_Written);
-    CHECK(ReadText(out / "components.meta.cpp").find("m_W") != std::string::npos, "new field generated");
+    WriteFileContents(src / "components.h", text);
+    CHECK(metagen::Run(options, edited) == 0 && edited.m_WrittenCount == 1, "change: written %u", edited.m_WrittenCount);
+    CHECK(ReadFileContents(out / "components.meta.cpp").find("m_W") != std::string::npos, "new field generated");
 
     // --check: nothing stale now; then stale after another change, and nothing written by the check.
     metagen::RunOptions check = options;
-    check.m_Check = true;
+    check.m_IsCheckOnly = true;
     metagen::RunStats checked;
     CHECK(metagen::Run(check, checked) == 0, "check on fresh outputs");
-    WriteText(src / "components.h", text + "META_ENUM()\nenum class Late : u8 { A, };\n");
+    WriteFileContents(src / "components.h", text + "META_ENUM()\nenum class Late : u8 { A, };\n");
     CHECK(metagen::Run(check, checked) == 1, "check on stale outputs");
-    CHECK(ReadText(out / "components.meta.cpp").find("Late") == std::string::npos, "check wrote nothing");
+    CHECK(ReadFileContents(out / "components.meta.cpp").find("Late") == std::string::npos, "check wrote nothing");
 
     // Errors: exit code 2, message with file and line, stamp not touched.
-    WriteText(src / "components.h", "META_STRUCT()\nstruct Bad { int* m_P; };\n");
+    WriteFileContents(src / "components.h", "META_STRUCT()\nstruct Bad { int* m_P; };\n");
     fs::remove(out / "drv.stamp");
     metagen::RunStats failed;
     CHECK(metagen::Run(options, failed) == 2 && failed.m_Errors == 1, "error run");
     CHECK(!fs::exists(out / "drv.stamp"), "stamp untouched on error");
 
     // Adding a file rewrites the registry.
-    WriteText(src / "components.h", "META_STRUCT()\nstruct Fine { int m_P; };\n");
-    WriteText(src / "extra.h", "#pragma once\n");
+    WriteFileContents(src / "components.h", "META_STRUCT()\nstruct Fine { int m_P; };\n");
+    WriteFileContents(src / "extra.h", "#pragma once\n");
     options.m_Inputs.push_back((src / "extra.h").string());
     metagen::RunStats added;
     CHECK(metagen::Run(options, added) == 0, "add run");
     CHECK
     (
-        ReadText(out / "drv.registry.meta.cpp").find("MetaRegisterFile_drv_extra") != std::string::npos,
+        ReadFileContents(out / "drv.registry.meta.cpp").find("MetaRegisterFile_drv_extra") != std::string::npos,
         "registry lists the new file"
     );
 
     // Two inputs with the same stem: both use their include path as the output name.
     fs::create_directories(src / "other");
-    WriteText(src / "other" / "extra.h", "#pragma once\n");
+    WriteFileContents(src / "other" / "extra.h", "#pragma once\n");
     options.m_Inputs.push_back((src / "other" / "extra.h").string());
     metagen::RunStats dup;
     CHECK(metagen::Run(options, dup) == 0, "same stems in two folders");
     CHECK(fs::exists(out / "extra.meta.cpp") && fs::exists(out / "other_extra.meta.cpp"), "include-path output names");
     CHECK
     (
-        ReadText(out / "drv.registry.meta.cpp").find("MetaRegisterFile_drv_other_extra") != std::string::npos,
+        ReadFileContents(out / "drv.registry.meta.cpp").find("MetaRegisterFile_drv_other_extra") != std::string::npos,
         "registry uses them"
     );
 

@@ -1,4 +1,4 @@
-// tools/metagen/src/emit.cpp
+// tools/metagen/src/Emit.cpp
 // Writes the generated C++ for one parsed file, in either runtime variant, and the per-target registry file.
 // Generated code never spells a field's C++ type: sizes, counts and vector ops come from decltype/sizeof on the
 // member, so a type name written relative to a namespace inside the header still compiles here at global scope.
@@ -8,7 +8,7 @@
 // output can be read straight from the source.
 #include <cstdio>
 
-#include "metagen.h"
+#include "Metagen.h"
 
 namespace metagen
 {
@@ -110,10 +110,10 @@ struct Writer
 };
 
 // `{ "key", "value" }, ` for each attribute: the items of one initializer line.
-std::string AttributeItems(const std::vector<Attribute>& attributes)
+std::string AttributeItems(const std::vector<Attribute>& attributeExpression)
 {
     std::string items;
-    for (const Attribute& attribute : attributes)
+    for (const Attribute& attribute : attributeExpression)
     {
         items += "{ " + Quote(attribute.m_Key) + ", " + Quote(AttributeValue(attribute.m_Value)) + " }, ";
     }
@@ -150,28 +150,28 @@ std::string EmitAttributeType(Writer& writer, const std::string& name, const std
 // `{ "name", hash, "type", 0, offsetof(T, name), element size, count, container, flags, vector ops, attributes, nullptr },`
 void EmitTableField(
     Writer& writer,
-    const std::string& qualified,
+    const std::string& qualifiedTypeName,
     const FieldDeclaration& field,
     const std::string& attributes
 )
 {
-    const std::string member = qualified + "::" + field.m_Name;
-    const std::string offset = "offsetof(" + qualified + ", " + field.m_Name + ")";
+    const std::string member = qualifiedTypeName + "::" + field.m_Name;
+    const std::string offset = "offsetof(" + qualifiedTypeName + ", " + field.m_Name + ")";
     std::string elementSize = "sizeof(" + member + ")";
     std::string count = "1";
     std::string vectorOps = "nullptr";
-    if (field.m_Container == ContainerKind::ARRAY)
+    if (field.m_ContainerKind == ContainerKind::ARRAY)
     {
         elementSize = "sizeof(" + member + "[0])";
         count = "sizeof(" + member + ") / sizeof(" + member + "[0])";
     }
-    else if (field.m_Container == ContainerKind::VECTOR)
+    else if (field.m_ContainerKind == ContainerKind::VECTOR)
     {
         elementSize = "sizeof(decltype(" + member + ")::value_type)";
         vectorOps = "reflect::VectorOperationsFor<decltype(" + member + ")>()";
     }
     writer << "    { " << Quote(field.m_Name) << ", " << Hex64(Fnv1a64(field.m_Name)) << ", " << Quote(field.m_Type)
-           << ", 0, " << offset << ", " << elementSize << ", " << count << ", " << ContainerName(field.m_Container)
+           << ", 0, " << offset << ", " << elementSize << ", " << count << ", " << ContainerName(field.m_ContainerKind)
            << ", " << static_cast<uint64_t>(FieldFlagsOf(field)) << ", " << vectorOps << ", " << attributes
            << ", nullptr },\n";
 }
@@ -213,10 +213,10 @@ void EmitTableEnum(Writer& writer, const TypeDeclaration& type, const std::strin
 {
     const std::string qualified = "::" + type.QualifiedName();
     const std::string typeAttributes = EmitAttributeArray(writer, "ATTRIBUTES_" + id, type.m_Attributes);
-    if (!type.m_Values.empty())
+    if (!type.m_Enumerators.empty())
     {
         writer << "const reflect::EnumValue VALUES_" << id << "[] = {\n";
-        for (const EnumValueDeclaration& value : type.m_Values)
+        for (const EnumeratorDeclaration& value : type.m_Enumerators)
         {
             writer << "    { " << Quote(value.m_Name) << ", static_cast<i64>(" << qualified << "::" << value.m_Name
                    << ") },\n";
@@ -224,7 +224,7 @@ void EmitTableEnum(Writer& writer, const TypeDeclaration& type, const std::strin
         writer << "};\n";
     }
     const std::string values =
-        type.m_Values.empty() ? "nullptr, 0" : "VALUES_" + id + ", " + std::to_string(type.m_Values.size());
+        type.m_Enumerators.empty() ? "nullptr, 0" : "VALUES_" + id + ", " + std::to_string(type.m_Enumerators.size());
     const std::string isSigned = "std::is_signed_v<std::underlying_type_t<" + qualified + ">>";
     writer << "reflect::TypeInfo TYPE_" << id << " = {\n";
     writer << "    " << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", "
@@ -265,13 +265,13 @@ void EmitTemplateEnum(Writer& writer, const TypeDeclaration& type, const std::st
 {
     const std::string qualified = "::" + type.QualifiedName();
     const std::string typeAttributes = EmitAttributeType(writer, "Attributes_" + id, type.m_Attributes);
-    const char* headEnd = type.m_Values.empty() ? ">;\n" : ",\n";
+    const char* headEnd = type.m_Enumerators.empty() ? ">;\n" : ",\n";
     writer << "using Descriptor_" << id << " = reflect::tmpl::Enum<" << qualified << ", "
            << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", " << typeAttributes << headEnd;
-    for (size_t i = 0; i < type.m_Values.size(); ++i)
+    for (size_t i = 0; i < type.m_Enumerators.size(); ++i)
     {
-        const EnumValueDeclaration& value = type.m_Values[i];
-        const char* lineEnd = i + 1 == type.m_Values.size() ? ">>;\n" : ">,\n";
+        const EnumeratorDeclaration& value = type.m_Enumerators[i];
+        const char* lineEnd = i + 1 == type.m_Enumerators.size() ? ">>;\n" : ">,\n";
         writer << "    reflect::tmpl::Enumerator<" << qualified << "::" << value.m_Name << ", " << Quote(value.m_Name)
                << lineEnd;
     }
@@ -283,7 +283,7 @@ void EmitTemplateEnum(Writer& writer, const TypeDeclaration& type, const std::st
 // translation unit (metagen_target BATCH_SIZE).
 std::string EmitValues(
     Writer& writer,
-    const std::vector<Value>& values,
+    const std::vector<TableValue>& values,
     const std::string& name,
     const std::string& prefix,
     int& counter
@@ -294,7 +294,7 @@ std::string EmitValues(
         return "nullptr, 0";
     }
     std::vector<std::string> children;
-    for (const Value& value : values)
+    for (const TableValue& value : values)
     {
         const std::string child = prefix + "VALUES_" + std::to_string(counter++);
         children.push_back(EmitValues(writer, value.m_Items, child, prefix, counter));
@@ -302,7 +302,7 @@ std::string EmitValues(
     writer << "const reflect::MetaValue " << name << "[] = {\n";
     for (size_t i = 0; i < values.size(); ++i)
     {
-        const Value& value = values[i];
+        const TableValue& value = values[i];
         const char* kind = value.m_Kind == ValueKind::STRING   ? "STRING"
                            : value.m_Kind == ValueKind::LIST   ? "LIST"
                            : value.m_Kind == ValueKind::OBJECT ? "OBJECT"
@@ -342,13 +342,13 @@ std::string MakeIdentifier(std::string_view text)
 std::string EmitFile(const FileModel& model, const EmitOptions& options)
 {
     Writer writer;
-    const bool table = options.m_Variant == Variant::TABLE;
+    const bool table = options.m_Variant == RuntimeVariant::TABLE;
     bool anyVector = false;
     for (const TypeDeclaration& type : model.m_Types)
     {
         for (const FieldDeclaration& field : type.m_Fields)
         {
-            anyVector |= field.m_Container == ContainerKind::VECTOR;
+            anyVector |= field.m_ContainerKind == ContainerKind::VECTOR;
         }
     }
     writer << "// " << options.m_Stem << ".meta.cpp - generated by " << TOOL_VERSION << " (variant: "
@@ -399,7 +399,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             ids.push_back(id);
             // No line numbers here: an edit above the type must not rewrite this file (no recompile, no relink).
             writer << "// ---- " << type.QualifiedName() << "\n";
-            if (type.m_Kind == DeclarationKind::STRUCT)
+            if (type.m_RecordKind == DeclarationKind::STRUCT)
             {
                 table ? EmitTableStruct(writer, type, id, options.m_SourcePath) : EmitTemplateStruct(writer, type, id);
             }

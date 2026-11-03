@@ -1,4 +1,4 @@
-// tools/metagen/src/parse_table.cpp
+// tools/metagen/src/ParseTable.cpp
 // Parses .meta table files: data that is not a C++ type (node catalogues, enums with metadata, shader snippets).
 //
 //   @node Mix { category: Color, inputs: [factor: float = 0.5, a: color, b: color], outputs: [result: color],
@@ -7,9 +7,9 @@
 // Grammar: record := '@' kind Name '{' entries '}' ; entries := (key ':' value ','?)* ;
 //          value := word | "string" | '[' items ']' | '{' entries '}' ; item := name ':' word ('=' word)? | value.
 // A word is any run of identifier, number and . - + tokens ("0.5", "-1", "a.b"). Comments: // and /* */.
-#include "lexer.h"
-#include "zone.h"
-#include "metagen.h"
+#include "Lexer.h"
+#include "ProfileZone.h"
+#include "Metagen.h"
 
 namespace metagen
 {
@@ -39,7 +39,7 @@ struct TableParser
         d.m_Line = at.m_Line;
         d.m_Column = at.m_Column;
         d.m_Message = std::move(message);
-        m_Model.m_Errors.push_back(std::move(d));
+        m_Model.m_Diagnostics.push_back(std::move(d));
     }
 
     static bool IsWordPart(const Token& token)
@@ -63,7 +63,7 @@ struct TableParser
         return true;
     }
 
-    bool ParseValue(Value& value, int depth)
+    bool ParseValue(TableValue& value, int depth)
     {
         if (depth > 32)
         {
@@ -100,11 +100,11 @@ struct TableParser
     }
 
     // key: value pairs up to '}'.
-    bool ParseEntries(std::vector<Value>& out, int depth)
+    bool ParseEntries(std::vector<TableValue>& out, int depth)
     {
         while (!Peek().Is('}'))
         {
-            if (Peek().m_Kind == TokenKind::END)
+            if (Peek().m_Kind == TokenKind::END_OF_TEXT)
             {
                 Error(Peek(), "missing '}'");
                 return false;
@@ -114,7 +114,7 @@ struct TableParser
                 Error(Peek(), "expected `key: value`, found '" + std::string(Peek().m_Text) + "'");
                 return false;
             }
-            Value value;
+            TableValue value;
             value.m_Key = std::string(Peek().m_Text);
             m_Position += 2;
             if (!ParseValue(value, depth))
@@ -132,16 +132,16 @@ struct TableParser
     }
 
     // List items up to `closer`: `name: type = default` or plain values.
-    bool ParseItems(std::vector<Value>& out, char closer, int depth)
+    bool ParseItems(std::vector<TableValue>& out, char closer, int depth)
     {
         while (!Peek().Is(closer))
         {
-            if (Peek().m_Kind == TokenKind::END)
+            if (Peek().m_Kind == TokenKind::END_OF_TEXT)
             {
                 Error(Peek(), std::string("missing '") + closer + "'");
                 return false;
             }
-            Value value;
+            TableValue value;
             if (Peek().m_Kind == TokenKind::IDENTIFIER && Peek(1).Is(':'))
             {
                 value.m_Key = std::string(Peek().m_Text);
@@ -189,7 +189,7 @@ struct TableParser
 
     void Run()
     {
-        while (Peek().m_Kind != TokenKind::END)
+        while (Peek().m_Kind != TokenKind::END_OF_TEXT)
         {
             m_Failed = false;
             const Token& at = Peek();
@@ -225,7 +225,7 @@ struct TableParser
     void SkipToNextRecord()
     {
         ++m_Position;
-        while (Peek().m_Kind != TokenKind::END && !Peek().Is('@'))
+        while (Peek().m_Kind != TokenKind::END_OF_TEXT && !Peek().Is('@'))
         {
             ++m_Position;
         }
@@ -242,12 +242,12 @@ FileModel ParseTable(std::string_view text)
         METAGEN_ZONE("lex");
         lex = Tokenize(text, true);
     }
-    if (lex.m_Error)
+    if (lex.m_ErrorMessage)
     {
         Diagnostic d;
         d.m_Line = lex.m_ErrorLine;
-        d.m_Message = lex.m_Error;
-        model.m_Errors.push_back(d);
+        d.m_Message = lex.m_ErrorMessage;
+        model.m_Diagnostics.push_back(d);
         return model;
     }
     TableParser parser{ lex.m_Tokens, model };

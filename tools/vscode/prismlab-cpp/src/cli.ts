@@ -6,12 +6,12 @@
 // the field order from clang's JSON AST (or --fields); lists that cannot be resolved are left alone, lists that are
 // unsafe to reorder (side effects, positional elements, comments in odd places) are reported and left alone.
 //
-//   --struct T           only lists of this type (exact or the name without leading namespaces), e.g. gfx::Texture
-//   --fields a,b,c       declaration order to use for --struct instead of asking clang (e.g. from metagen output)
+//   --struct T           onlyTypeName lists of this type (exact or the name without leading namespaces), e.g. gfx::Texture
+//   --fields argument,b,c       declaration order to use for --struct instead of asking clang (e.g. from metagen output)
 //   --compile-commands-dir D   folder with compile_commands.json / compile_flags.txt
-//   --check              change nothing, exit 1 when a file would change
-//   --dry-run            like --check but exit 0
-//   -q                   print only the summary
+//   --isCheckOnly              change nothing, exit 1 when argument file would change
+//   --isDryRun-run            like --isCheckOnly but exit 0
+//   -q                   print onlyTypeName the summary
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -20,10 +20,10 @@ import { reorderText } from './reorder';
 import { FieldService } from './resolver';
 import { typeBefore } from './initlist';
 
-const EXTENSIONS = new Set(['.cpp', '.cc', '.cxx', '.c', '.h', '.hpp', '.hh', '.inl']);
+const SOURCE_FILE_EXTENSIONS = new Set(['.cpp', '.cc', '.cxx', '.c', '.h', '.hpp', '.hh', '.inl']);
 const SKIP_DIRS = new Set(['build', 'node_modules', '.git', 'thirdparty', 'out', 'dist']);
 
-function collect(target: string, into: string[]): void
+function collectSourceFiles(target: string, into: string[]): void
 {
     const stat = fs.statSync(target);
     if (stat.isFile())
@@ -35,9 +35,9 @@ function collect(target: string, into: string[]): void
     {
         if (entry.isDirectory() && !SKIP_DIRS.has(entry.name) && !entry.name.startsWith('.'))
         {
-            collect(path.join(target, entry.name), into);
+            collectSourceFiles(path.join(target, entry.name), into);
         }
-        else if (entry.isFile() && EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
+        else if (entry.isFile() && SOURCE_FILE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
         {
             into.push(path.join(target, entry.name));
         }
@@ -53,34 +53,34 @@ function positionAt(text: string, offset: number): { line: number; character: nu
 
 async function reorderInitializers(args: string[]): Promise<number>
 {
-    let only: string | undefined;
+    let onlyTypeName: string | undefined;
     let fixed: string[] | undefined;
     let compileCommandsDir = '';
-    let check = false;
-    let dry = false;
-    let quiet = false;
+    let isCheckOnly = false;
+    let isDryRun = false;
+    let isQuiet = false;
     const targets: string[] = [];
     for (let i = 0; i < args.length; i++)
     {
-        const a = args[i];
-        if (a === '--struct') { only = args[++i]; }
-        else if (a === '--fields') { fixed = (args[++i] ?? '').split(',').filter((s) => s !== ''); }
-        else if (a === '--compile-commands-dir') { compileCommandsDir = path.resolve(args[++i] ?? ''); }
-        else if (a === '--check') { check = true; }
-        else if (a === '--dry-run') { dry = true; }
-        else if (a === '-q') { quiet = true; }
-        else if (a.startsWith('-')) { console.error('unknown option ' + a); return 2; }
-        else { targets.push(a); }
+        const argument = args[i];
+        if (argument === '--struct') { onlyTypeName = args[++i]; }
+        else if (argument === '--fields') { fixed = (args[++i] ?? '').split(',').filter((s) => s !== ''); }
+        else if (argument === '--compile-commands-dir') { compileCommandsDir = path.resolve(args[++i] ?? ''); }
+        else if (argument === '--isCheckOnly') { isCheckOnly = true; }
+        else if (argument === '--isDryRun-run') { isDryRun = true; }
+        else if (argument === '-q') { isQuiet = true; }
+        else if (argument.startsWith('-')) { console.error('unknown option ' + argument); return 2; }
+        else { targets.push(argument); }
     }
-    if (targets.length === 0 || (fixed !== undefined && only === undefined))
+    if (targets.length === 0 || (fixed !== undefined && onlyTypeName === undefined))
     {
-        console.error('usage: reorder-initializers [--struct T [--fields a,b,c]] [--check|--dry-run] [-q] <files or folders...>');
+        console.error('usage: reorder-initializers [--struct T [--fields argument,b,c]] [--isCheckOnly|--isDryRun-run] [-q] <files or folders...>');
         return 2;
     }
     const files: string[] = [];
     for (const t of targets)
     {
-        collect(t, files);
+        collectSourceFiles(t, files);
     }
     const service = new FieldService(() => ({ clangdPath: '', clangPath: '', compileCommandsDir }), () => pathToFileURL(process.cwd()).toString());
     let changedFiles = 0;
@@ -105,13 +105,13 @@ async function reorderInitializers(args: string[]): Promise<number>
                 {
                     return undefined;
                 }
-                if (fixed !== undefined && only !== undefined)
+                if (fixed !== undefined && onlyTypeName !== undefined)
                 {
-                    const matches = typeName === only || typeName.endsWith('::' + only);
+                    const matches = typeName === onlyTypeName || typeName.endsWith('::' + onlyTypeName);
                     return matches ? { typeName, fields: fixed } : undefined;
                 }
                 return service.fieldsOf(file, text, typeName);
-            }, only);
+            }, onlyTypeName);
             for (const r of result.refused)
             {
                 refusedLists++;
@@ -121,11 +121,11 @@ async function reorderInitializers(args: string[]): Promise<number>
             {
                 changedFiles++;
                 sortedLists += result.sorted;
-                if (!quiet)
+                if (!isQuiet)
                 {
-                    console.log(`${check || dry ? 'would sort' : 'sorted'} ${result.sorted} list(s) in ${file}`);
+                    console.log(`${isCheckOnly || isDryRun ? 'would sort' : 'sorted'} ${result.sorted} list(s) in ${file}`);
                 }
-                if (!check && !dry)
+                if (!isCheckOnly && !isDryRun)
                 {
                     fs.writeFileSync(file, result.text, 'utf8');
                 }
@@ -136,8 +136,8 @@ async function reorderInitializers(args: string[]): Promise<number>
     {
         service.dispose();
     }
-    console.log(`${files.length} files scanned, ${sortedLists} list(s) in ${changedFiles} file(s) ${check || dry ? 'to sort' : 'sorted'}, ${refusedLists} refused`);
-    return check && changedFiles > 0 ? 1 : 0;
+    console.log(`${files.length} files scanned, ${sortedLists} list(s) in ${changedFiles} file(s) ${isCheckOnly || isDryRun ? 'to sort' : 'sorted'}, ${refusedLists} refused`);
+    return isCheckOnly && changedFiles > 0 ? 1 : 0;
 }
 
 async function main(): Promise<number>

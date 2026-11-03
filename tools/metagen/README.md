@@ -58,18 +58,18 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 
 ## Make your own
 
-- A new tag: a branch in `Parser::Run` ([src/parse_header.cpp](src/parse_header.cpp)), a field in the model ([src/metagen.h](src/metagen.h)), a case in both emitters ([src/emit.cpp](src/emit.cpp)), a golden input in [tests/golden](tests/golden) and a malformed case in [tests/malformed](tests/malformed) (first line `// expect: <error text>`).
+- A new tag: a branch in `HeaderParser::Run` ([src/ParseHeader.cpp](src/ParseHeader.cpp)), a field in the model ([src/Metagen.h](src/Metagen.h)), a case in both emitters ([src/Emit.cpp](src/Emit.cpp)), a golden input in [tests/golden](tests/golden) and a malformed case in [tests/malformed](tests/malformed) (first line `// expect: <error text>`).
 - A new `.meta` record kind needs no tool change: records are generic trees; the consumer reads them with `reflect::FindRecords(registry, "kind")`.
-- Bump `TOOL_VERSION` in `metagen.h` whenever the generated text changes for the same input: it is part of every cache key.
+- Bump `TOOL_VERSION` in `Metagen.h` whenever the generated text changes for the same input: it is part of every cache key.
 
 ## Files
 
 | File | What |
 |---|---|
-| [src/lexer.cpp](src/lexer.cpp) | tokenizer (comments skipped with memchr, raw strings, preprocessor lines as one token) |
-| [src/parse_header.cpp](src/parse_header.cpp) | tags, namespaces, struct bodies, enums, errors |
-| [src/parse_table.cpp](src/parse_table.cpp) | `.meta` records |
-| [src/emit.cpp](src/emit.cpp) | table and template variants, records, registry |
-| [src/driver.cpp](src/driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
-| [tests/test_main.cpp](tests/test_main.cpp) | golden, malformed, fuzz, driver tests |
-| [bench/bench.cpp](bench/bench.cpp) | tool timings against the budgets |
+| [src/Lexer.cpp](src/Lexer.cpp) | tokenizer (comments skipped with memchr, raw strings, preprocessor lines as one token) |
+| [src/ParseHeader.cpp](src/ParseHeader.cpp) | tags, namespaces, struct bodies, enums, errors |
+| [src/ParseTable.cpp](src/ParseTable.cpp) | `.meta` records |
+| [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, registry |
+| [src/Driver.cpp](src/Driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
+| [tests/TestMain.cpp](tests/TestMain.cpp) | golden, malformed, fuzz, driver tests |
+| [bench/Bench.cpp](bench/Bench.cpp) | tool timings against the budgets |

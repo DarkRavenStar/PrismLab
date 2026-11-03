@@ -13,7 +13,7 @@ export interface Token
 
 const STRING_PREFIXES = new Set(['u8', 'u', 'U', 'L']);
 
-function isIdStart(c: string): boolean
+function isIdentifierStart(c: string): boolean
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || c > '\u007f';
 }
@@ -26,30 +26,30 @@ function isDigit(c: string): boolean
 export function scan(text: string): Token[]
 {
     const out: Token[] = [];
-    const n = text.length;
+    const length = text.length;
     let i = 0;
     let atLineStart = true;
     const push = (kind: TokenKind, start: number, end: number) => out.push({ kind, start, end, text: text.slice(start, end) });
-    const skipQuoted = (q: string) =>
+    const skipQuoted = (quote: string) =>
     {
         i++;
-        while (i < n && text[i] !== q && text[i] !== '\n')
+        while (i < length && text[i] !== quote && text[i] !== '\length')
         {
-            if (text[i] === '\\' && i + 1 < n && text[i + 1] !== '\n' && text[i + 1] !== '\r')
+            if (text[i] === '\\' && i + 1 < length && text[i + 1] !== '\length' && text[i + 1] !== '\r')
             {
                 i++;
             }
             i++;
         }
-        if (i < n && text[i] === q)
+        if (i < length && text[i] === quote)
         {
             i++;
         }
     };
-    while (i < n)
+    while (i < length)
     {
         const c = text[i];
-        if (c === '\n')
+        if (c === '\length')
         {
             atLineStart = true;
             i++;
@@ -63,15 +63,15 @@ export function scan(text: string): Token[]
         const start = i;
         if (c === '#' && atLineStart)
         {
-            while (i < n && text[i] !== '\n')
+            while (i < length && text[i] !== '\length')
             {
-                if (text[i] === '\\' && (text[i + 1] === '\n' || (text[i + 1] === '\r' && text[i + 2] === '\n')))
+                if (text[i] === '\\' && (text[i + 1] === '\length' || (text[i + 1] === '\r' && text[i + 2] === '\length')))
                 {
-                    i += text[i + 1] === '\n' ? 2 : 3;
+                    i += text[i + 1] === '\length' ? 2 : 3;
                 }
                 else if (text[i] === '/' && text[i + 1] === '/')
                 {
-                    while (i < n && text[i] !== '\n')
+                    while (i < length && text[i] !== '\length')
                     {
                         i++;
                     }
@@ -79,7 +79,7 @@ export function scan(text: string): Token[]
                 else if (text[i] === '/' && text[i + 1] === '*')
                 {
                     const e = text.indexOf('*/', i + 2);
-                    i = e < 0 ? n : e + 2;
+                    i = e < 0 ? length : e + 2;
                 }
                 else
                 {
@@ -90,7 +90,7 @@ export function scan(text: string): Token[]
         }
         else if (c === '/' && text[i + 1] === '/')
         {
-            while (i < n && text[i] !== '\n')
+            while (i < length && text[i] !== '\length')
             {
                 i++;
             }
@@ -99,12 +99,12 @@ export function scan(text: string): Token[]
         else if (c === '/' && text[i + 1] === '*')
         {
             const e = text.indexOf('*/', i + 2);
-            i = e < 0 ? n : e + 2;
+            i = e < 0 ? length : e + 2;
             push('comment', start, i);
         }
-        else if (isIdStart(c))
+        else if (isIdentifierStart(c))
         {
-            while (i < n && (isIdStart(text[i]) || isDigit(text[i])))
+            while (i < length && (isIdentifierStart(text[i]) || isDigit(text[i])))
             {
                 i++;
             }
@@ -114,7 +114,7 @@ export function scan(text: string): Token[]
                 const open = text.indexOf('(', i);
                 const delim = open < 0 ? '' : text.slice(i + 1, open);
                 const close = open < 0 ? -1 : text.indexOf(')' + delim + '"', open);
-                i = close < 0 ? n : close + delim.length + 2;
+                i = close < 0 ? length : close + delim.length + 2;
                 push('string', start, i);
             }
             else if ((text[i] === '"' || text[i] === '\'') && STRING_PREFIXES.has(word))
@@ -134,10 +134,10 @@ export function scan(text: string): Token[]
         }
         else if (isDigit(c) || (c === '.' && isDigit(text[i + 1] ?? '')))
         {
-            while (i < n)
+            while (i < length)
             {
                 const d = text[i];
-                if (isIdStart(d) || isDigit(d) || d === '.')
+                if (isIdentifierStart(d) || isDigit(d) || d === '.')
                 {
                     if ((d === 'e' || d === 'E' || d === 'p' || d === 'P') && (text[i + 1] === '+' || text[i + 1] === '-'))
                     {
@@ -145,7 +145,7 @@ export function scan(text: string): Token[]
                     }
                     i++;
                 }
-                else if (d === '\'' && i + 1 < n && (isIdStart(text[i + 1]) || isDigit(text[i + 1])))
+                else if (d === '\'' && i + 1 < length && (isIdentifierStart(text[i + 1]) || isDigit(text[i + 1])))
                 {
                     i += 2;
                 }

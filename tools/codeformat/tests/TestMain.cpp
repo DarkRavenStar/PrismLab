@@ -1,4 +1,4 @@
-// test_main.cpp - golden tests. For every tests/golden/NAME.in.cpp:
+// TestMain.cpp - golden tests. For every tests/golden/NAME.in.cpp:
 //   1. format with the options in NAME.args (optional; lines "passes a,b" and "lines A:B") and compare to NAME.out.cpp;
 //   2. format NAME.out.cpp again: must change nothing (idempotence);
 //   3. format every prefix of the input: must not crash or hang (robustness against broken code).
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "codeformat.hpp"
+#include "CodeFormat.h"
 
 namespace fs = std::filesystem;
 
@@ -31,9 +31,9 @@ std::string ReadAll(const fs::path& path)
     return buffer.str();
 }
 
-codeformat::Options LoadOptions(const fs::path& argsPath)
+codeformat::FormatOptions LoadOptions(const fs::path& argsPath)
 {
-    codeformat::Options options;
+    codeformat::FormatOptions options;
     if (!fs::exists(argsPath))
     {
         return options;
@@ -47,7 +47,7 @@ codeformat::Options LoadOptions(const fs::path& argsPath)
         {
             for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
             {
-                options.*(codeformat::PassAt(i).enabled) = value.find(codeformat::PassAt(i).name) != std::string::npos;
+                options.*(codeformat::PassAt(i).m_EnabledFlag) = value.find(codeformat::PassAt(i).m_Name) != std::string::npos;
             }
         }
         else if (key == "lines")
@@ -60,7 +60,7 @@ codeformat::Options LoadOptions(const fs::path& argsPath)
     return options;
 }
 
-std::string Run(const std::string& text, const codeformat::Options& options, codeformat::Workspace& work)
+std::string FormatText(const std::string& text, const codeformat::FormatOptions& options, codeformat::Workspace& work)
 {
     std::string out;
     return codeformat::Format(text, options, work, out) ? out : text;
@@ -74,7 +74,7 @@ void ShowDiff(const std::string& want, const std::string& got)
 
 namespace
 {
-bool SameTokens(const codeformat::TokenArray& a, const codeformat::TokenArray& b)
+bool SameTokens(const codeformat::TokenTable& a, const codeformat::TokenTable& b)
 {
     if (a.Count() != b.Count())
     {
@@ -82,8 +82,8 @@ bool SameTokens(const codeformat::TokenArray& a, const codeformat::TokenArray& b
     }
     for (codeformat::u32 i = 0; i < a.Count(); ++i)
     {
-        if (a.kind[i] != b.kind[i] || a.offset[i] != b.offset[i] || a.length[i] != b.length[i] ||
-            a.line[i] != b.line[i] || a.endLine[i] != b.endLine[i])
+        if (a.m_Kinds[i] != b.m_Kinds[i] || a.m_Offsets[i] != b.m_Offsets[i] || a.m_Lengths[i] != b.m_Lengths[i] ||
+            a.m_Lines[i] != b.m_Lines[i] || a.m_EndLines[i] != b.m_EndLines[i])
         {
             return false;
         }
@@ -91,15 +91,15 @@ bool SameTokens(const codeformat::TokenArray& a, const codeformat::TokenArray& b
     return true;
 }
 
-std::string ApplyEdits(const std::string& text, const codeformat::EditArray& edits)
+std::string ApplyEdits(const std::string& text, const codeformat::EditTable& edits)
 {
     std::string out;
     std::size_t cursor = 0;
     for (codeformat::u32 e = 0; e < edits.Count(); ++e)
     {
         out.append(text, cursor, edits.offset[e] - cursor);
-        out.append(edits.textPool, edits.textBegin[e], edits.textLength[e]);
-        cursor = edits.offset[e] + edits.remove[e];
+        out.append(edits.m_TextPool, edits.m_TextOffsets[e], edits.m_TextLengths[e]);
+        cursor = edits.offset[e] + edits.m_RemoveLengths[e];
     }
     out.append(text, cursor, std::string::npos);
     return out;
@@ -119,10 +119,10 @@ int CheckIncremental(const std::string& name, const std::string& original)
     int failures = 0;
     codeformat::Workspace work;
     codeformat::Document doc;
-    doc.Set(original);
+    doc.SetText(original);
     codeformat::Document quiet;
-    quiet.Set(original);
-    codeformat::EditArray edits;
+    quiet.SetText(original);
+    codeformat::EditTable edits;
     const int rounds = original.size() > 200000 ? 40 : 150;
     for (int round = 0; round < rounds; ++round)
     {
@@ -137,9 +137,9 @@ int CheckIncremental(const std::string& name, const std::string& original)
         {
             insert += ALPHABET[next() % (sizeof(ALPHABET) - 1)];
         }
-        doc.Apply(offset, remove, insert);
-        codeformat::TokenArray fresh;
-        codeformat::Lex(doc.text, fresh);
+        doc.ApplyEdit(offset, remove, insert);
+        codeformat::TokenTable fresh;
+        codeformat::Tokenize(doc.text, fresh);
         if (!SameTokens(doc.tokens, fresh))
         {
             std::fprintf
@@ -164,16 +164,16 @@ int CheckIncremental(const std::string& name, const std::string& original)
             {
                 harmless += BENIGN[next() % (sizeof(BENIGN) - 1)];
             }
-            quiet.Apply(quiet.text.empty() ? 0 : next() % static_cast<codeformat::u32>(quiet.text.size()), 0, harmless);
-            const codeformat::u32 lines = quiet.tokens.Count() > 0 ? quiet.tokens.endLine[quiet.tokens.Count() - 1] : 1;
-            codeformat::Options local;
+            quiet.ApplyEdit(quiet.text.empty() ? 0 : next() % static_cast<codeformat::u32>(quiet.text.size()), 0, harmless);
+            const codeformat::u32 lines = quiet.tokens.Count() > 0 ? quiet.tokens.m_EndLines[quiet.tokens.Count() - 1] : 1;
+            codeformat::FormatOptions local;
             for (std::size_t p = 0; p < codeformat::PassCount(); ++p)
             {
-                local.*(codeformat::PassAt(p).enabled) = true;  // every pass, the standard's layout passes included
+                local.*(codeformat::PassAt(p).m_EnabledFlag) = true;  // every pass, the standard's layout passes included
             }
             const codeformat::u32 first = 1 + next() % lines;
             local.ranges.push_back({ first, first + next() % 40 });
-            codeformat::Options full = local;
+            codeformat::FormatOptions full = local;
             full.forceFullAnnotate = true;
             std::string expected;
             if (!codeformat::Format(quiet.text, full, work, expected))
@@ -220,10 +220,10 @@ int main(int argc, char** argv)
         const std::string stem = input.filename().string().substr(0, input.filename().string().size() - 7);
         const std::string text = ReadAll(input);
         const std::string want = ReadAll(dir / (stem + ".out.cpp"));
-        const codeformat::Options options = LoadOptions(dir / (stem + ".args"));
+        const codeformat::FormatOptions options = LoadOptions(dir / (stem + ".args"));
         ++cases;
 
-        const std::string got = Run(text, options, work);
+        const std::string got = FormatText(text, options, work);
         if (got != want)
         {
             std::fprintf(stderr, "FAIL %s: output differs\n", stem.c_str());
@@ -232,18 +232,18 @@ int main(int argc, char** argv)
             continue;
         }
         // Idempotence uses the same options but no range: a second full run on the output must be a no-op.
-        codeformat::Options full = options;
+        codeformat::FormatOptions full = options;
         full.ranges.clear();
-        if (options.ranges.empty() && Run(want, full, work) != want)
+        if (options.ranges.empty() && FormatText(want, full, work) != want)
         {
             std::fprintf(stderr, "FAIL %s: not idempotent\n", stem.c_str());
-            ShowDiff(want, Run(want, full, work));
+            ShowDiff(want, FormatText(want, full, work));
             ++failures;
             continue;
         }
         for (std::size_t cut = 0; cut <= text.size(); ++cut)
         {
-            MARK_UNUSED(Run(text.substr(0, cut), options, work));  // must simply not crash
+            MARK_UNUSED(FormatText(text.substr(0, cut), options, work));  // must simply not crash
         }
         std::printf("ok   %s\n", stem.c_str());
     }

@@ -5,7 +5,7 @@ It targets clang-format 19.1.5 (Visual Studio 2022 ships it); `codeformat` (`too
 Run order: `clang-format`, then `codeformat`.
 This file is the source of truth; copies sit at the roots of `engine` and `prismlab` (`python -I sync.py`).
 
-## Options and the S item they serve
+## FormatOptions and the S item they serve
 
 | Option | Serves |
 |---|---|

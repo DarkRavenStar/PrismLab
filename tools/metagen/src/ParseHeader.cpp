@@ -1,4 +1,4 @@
-// tools/metagen/src/parse_header.cpp
+// tools/metagen/src/ParseHeader.cpp
 // Parses META_STRUCT / META_ENUM / META_PROPERTY tags in C++ headers (reference engine style: the tag stands on its own line
 // ABOVE the declaration). Only the tagged declarations are understood; everything else is walked over with brace
 // tracking so namespaces are known. Anything the parser cannot represent exactly is an error with a line number,
@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
-#include "lexer.h"
-#include "zone.h"
-#include "metagen.h"
+#include "Lexer.h"
+#include "ProfileZone.h"
+#include "Metagen.h"
 
 namespace metagen
 {
@@ -47,11 +47,11 @@ std::string JoinTokens(const Token* begin, const Token* end)
 struct Scope
 {
     bool m_IsNamespace = false;
-    bool m_Anonymous = false;
+    bool m_IsAnonymous = false;
     std::string m_Name;
 };
 
-struct Parser
+struct HeaderParser
 {
     const std::vector<Token>& m_Tokens;
     FileModel& m_Model;
@@ -64,33 +64,33 @@ struct Parser
         return at < m_Tokens.size() ? m_Tokens[at] : m_Tokens.back();
     }
 
-    void Error(const Token& at, std::string message)
+    void ReportError(const Token& at, std::string message)
     {
-        Diagnostic d;
-        d.m_Line = at.m_Line;
-        d.m_Column = at.m_Column;
-        d.m_Message = std::move(message);
-        m_Model.m_Errors.push_back(std::move(d));
+        Diagnostic diagnostic;
+        diagnostic.m_Line = at.m_Line;
+        diagnostic.m_Column = at.m_Column;
+        diagnostic.m_Message = std::move(message);
+        m_Model.m_Diagnostics.push_back(std::move(diagnostic));
     }
 
     std::string CurrentNamespace() const
     {
         std::string namespaceName;
-        for (const Scope& s : m_Scopes)
+        for (const Scope& scope : m_Scopes)
         {
-            if (!s.m_Name.empty())
+            if (!scope.m_Name.empty())
             {
                 if (!namespaceName.empty())
                 {
                     namespaceName += "::";
                 }
-                namespaceName += s.m_Name;
+                namespaceName += scope.m_Name;
             }
         }
         return namespaceName;
     }
 
-    bool AtNamespaceScope() const
+    bool IsAtNamespaceScope() const
     {
         for (const Scope& s : m_Scopes)
         {
@@ -102,11 +102,11 @@ struct Parser
         return true;
     }
 
-    bool InAnonymousNamespace() const
+    bool IsInAnonymousNamespace() const
     {
         for (const Scope& s : m_Scopes)
         {
-            if (s.m_Anonymous)
+            if (s.m_IsAnonymous)
             {
                 return true;
             }
@@ -115,7 +115,7 @@ struct Parser
     }
 
     // Index of the token matching the opener at `open` ('(' '[' '{'), or END's index when unbalanced.
-    size_t MatchClose(size_t open) const
+    size_t FindClosingBracket(size_t open) const
     {
         const char opener = m_Tokens[open].m_Text[0];
         const char closer = opener == '(' ? ')' : opener == '[' ? ']' : '}';
@@ -123,7 +123,7 @@ struct Parser
         for (size_t i = open; i < m_Tokens.size(); ++i)
         {
             const Token& token = m_Tokens[i];
-            if (token.m_Kind == TokenKind::END)
+            if (token.m_Kind == TokenKind::END_OF_TEXT)
             {
                 return i;
             }
@@ -144,14 +144,14 @@ struct Parser
     {
         if (!Peek().Is('('))
         {
-            Error(tag, std::string(tag.m_Text) + " needs an argument list, e.g. " + std::string(tag.m_Text) + "()");
+            ReportError(tag, std::string(tag.m_Text) + " needs an argument list, e.g. " + std::string(tag.m_Text) + "()");
             return false;
         }
         const size_t open = m_Position;
-        const size_t close = MatchClose(open);
-        if (m_Tokens[close].m_Kind == TokenKind::END)
+        const size_t close = FindClosingBracket(open);
+        if (m_Tokens[close].m_Kind == TokenKind::END_OF_TEXT)
         {
-            Error(tag, "unbalanced parentheses in " + std::string(tag.m_Text) + "(...)");
+            ReportError(tag, "unbalanced parentheses in " + std::string(tag.m_Text) + "(...)");
             m_Position = close;
             return false;
         }
@@ -170,30 +170,30 @@ struct Parser
             }
             if ((i == close || (depth == 0 && token.Is(','))) && i > itemBegin)
             {
-                const Token* b = &m_Tokens[itemBegin];
+                const Token* firstToken = &m_Tokens[itemBegin];
                 const Token* e = &m_Tokens[i];
-                const Token* eq = nullptr;
-                for (const Token* p = b; p != e; ++p)
+                const Token* equalsToken = nullptr;
+                for (const Token* p = firstToken; p != e; ++p)
                 {
                     if (p->Is('='))
                     {
-                        eq = p;
+                        equalsToken = p;
                         break;
                     }
                 }
                 Attribute attribute;
-                if (eq)
+                if (equalsToken)
                 {
-                    attribute.m_Key = JoinTokens(b, eq);
-                    attribute.m_Value = JoinTokens(eq + 1, e);
+                    attribute.m_Key = JoinTokens(firstToken, equalsToken);
+                    attribute.m_Value = JoinTokens(equalsToken + 1, e);
                 }
                 else
                 {
-                    attribute.m_Key = JoinTokens(b, e);
+                    attribute.m_Key = JoinTokens(firstToken, e);
                 }
                 if (attribute.m_Key.empty())
                 {
-                    Error(*b, "empty attribute name in " + std::string(tag.m_Text) + "(...)");
+                    ReportError(*firstToken, "empty attribute name in " + std::string(tag.m_Text) + "(...)");
                 }
                 else
                 {
@@ -217,11 +217,11 @@ struct Parser
         {
             if (Peek().Is('[') && Peek(1).Is('['))
             {
-                m_Position = MatchClose(m_Position) + 1;
+                m_Position = FindClosingBracket(m_Position) + 1;
             }
             else if (Peek().Is("alignas") && Peek(1).Is('('))
             {
-                m_Position = MatchClose(m_Position + 1) + 1;
+                m_Position = FindClosingBracket(m_Position + 1) + 1;
             }
             else
             {
@@ -232,13 +232,13 @@ struct Parser
 
     void ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration);
     void ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration);
-    bool ParseMember(size_t begin, size_t end, std::vector<Attribute>& pending, TypeDeclaration& declaration);
+    bool ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendingAttributes, TypeDeclaration& declaration);
     void Run();
 };
 
-void Parser::Run()
+void HeaderParser::Run()
 {
-    while (Peek().m_Kind != TokenKind::END)
+    while (Peek().m_Kind != TokenKind::END_OF_TEXT)
     {
         const Token& token = Peek();
         if (token.m_Kind == TokenKind::PREPROCESSOR)
@@ -260,7 +260,7 @@ void Parser::Run()
             {
                 Scope s;
                 s.m_IsNamespace = true;
-                s.m_Anonymous = name.empty();
+                s.m_IsAnonymous = name.empty();
                 s.m_Name = name;
                 m_Scopes.push_back(s);
                 m_Position = i + 1;
@@ -290,7 +290,7 @@ void Parser::Run()
             ++m_Position;
             if (tag.m_Text == TAG_PROPERTY)
             {
-                Error(tag, "META_PROPERTY outside a META_STRUCT body");
+                ReportError(tag, "META_PROPERTY outside a META_STRUCT body");
                 std::vector<Attribute> ignored;
                 ParseTagArguments(tag, ignored);
                 continue;
@@ -298,7 +298,7 @@ void Parser::Run()
             if (tag.m_Text != TAG_STRUCT && tag.m_Text != TAG_ENUM)
             {
                 // Our tag namespace: a typo like META_STRCT must not pass silently.
-                Error
+                ReportError
                 (
                     tag,
                     "unknown tag " + std::string(tag.m_Text) + " (known: META_STRUCT, META_ENUM, META_PROPERTY)"
@@ -306,15 +306,15 @@ void Parser::Run()
                 continue;
             }
             TypeDeclaration declaration;
-            declaration.m_Kind = tag.m_Text == TAG_STRUCT ? DeclarationKind::STRUCT : DeclarationKind::ENUM;
+            declaration.m_RecordKind = tag.m_Text == TAG_STRUCT ? DeclarationKind::STRUCT : DeclarationKind::ENUM;
             declaration.m_Line = tag.m_Line;
             if (!ParseTagArguments(tag, declaration.m_Attributes))
             {
                 continue;
             }
-            if (!AtNamespaceScope())
+            if (!IsAtNamespaceScope())
             {
-                Error
+                ReportError
                 (
                     tag,
                     std::string(tag.m_Text) +
@@ -322,9 +322,9 @@ void Parser::Run()
                 );
                 continue;
             }
-            if (InAnonymousNamespace())
+            if (IsInAnonymousNamespace())
             {
-                Error
+                ReportError
                 (
                     tag,
                     "tagged types cannot live in an anonymous namespace (the generated .meta.cpp cannot name them)"
@@ -332,8 +332,8 @@ void Parser::Run()
                 continue;
             }
             declaration.m_Namespace = CurrentNamespace();
-            const size_t errorsBefore = m_Model.m_Errors.size();
-            if (declaration.m_Kind == DeclarationKind::STRUCT)
+            const size_t errorsBefore = m_Model.m_Diagnostics.size();
+            if (declaration.m_RecordKind == DeclarationKind::STRUCT)
             {
                 ParseTaggedStruct(tag, declaration);
             }
@@ -341,7 +341,7 @@ void Parser::Run()
             {
                 ParseTaggedEnum(tag, declaration);
             }
-            if (m_Model.m_Errors.size() == errorsBefore)
+            if (m_Model.m_Diagnostics.size() == errorsBefore)
             {
                 m_Model.m_Types.push_back(std::move(declaration));
             }
@@ -351,22 +351,22 @@ void Parser::Run()
     }
 }
 
-void Parser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
+void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
 {
     const Token& next = Peek();
-    if (next.m_Kind == TokenKind::END)
+    if (next.m_Kind == TokenKind::END_OF_TEXT)
     {
-        Error(tag, "META_STRUCT at the end of the file: no declaration follows");
+        ReportError(tag, "META_STRUCT at the end of the file: no declaration follows");
         return;
     }
     if (next.m_Kind == TokenKind::PREPROCESSOR)
     {
-        Error(next, "META_STRUCT must be followed by a struct or class definition, found a preprocessor line");
+        ReportError(next, "META_STRUCT must be followed by a struct or class definition, found a preprocessor line");
         return;
     }
     if (next.Is("template"))
     {
-        Error
+        ReportError
         (
             next,
             "templates cannot be reflected: tag a concrete struct (e.g. a `using` of the instantiation is not "
@@ -376,7 +376,7 @@ void Parser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
     }
     if (!next.Is("struct") && !next.Is("class"))
     {
-        Error
+        ReportError
         (
             next,
             "META_STRUCT must be followed by a struct or class definition, found '" + std::string(next.m_Text) +
@@ -388,7 +388,7 @@ void Parser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
     SkipDeclarationAttributes();
     if (Peek().m_Kind != TokenKind::IDENTIFIER)
     {
-        Error(Peek(), "expected the struct name after '" + std::string(next.m_Text) + "'");
+        ReportError(Peek(), "expected the struct name after '" + std::string(next.m_Text) + "'");
         return;
     }
     declaration.m_Name = std::string(Peek().m_Text);
@@ -399,7 +399,7 @@ void Parser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
     }
     if (Peek().Is(':'))
     {
-        Error
+        ReportError
         (
             Peek(),
             "base classes are not supported by metagen v1: '" + declaration.m_Name + "' (reflect the base as a member instead)"
@@ -408,26 +408,26 @@ void Parser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
     }
     if (Peek().Is(';'))
     {
-        Error(Peek(), "META_STRUCT on a forward declaration of '" + declaration.m_Name + "': tag the definition");
+        ReportError(Peek(), "META_STRUCT on a forward declaration of '" + declaration.m_Name + "': tag the definition");
         return;
     }
     if (!Peek().Is('{'))
     {
-        Error(Peek(), "expected '{' after struct " + declaration.m_Name);
+        ReportError(Peek(), "expected '{' after struct " + declaration.m_Name);
         return;
     }
     const size_t open = m_Position;
-    const size_t close = MatchClose(open);
-    if (m_Tokens[close].m_Kind == TokenKind::END)
+    const size_t close = FindClosingBracket(open);
+    if (m_Tokens[close].m_Kind == TokenKind::END_OF_TEXT)
     {
-        Error(Peek(), "unterminated body of struct " + declaration.m_Name);
+        ReportError(Peek(), "unterminated body of struct " + declaration.m_Name);
         m_Position = close;
         return;
     }
 
     // Members: split the body into declarations at top-level ';' (function bodies and nested braces skipped).
     std::vector<Attribute> pending;
-    bool pendingSet = false;
+    bool hasPendingTag = false;
     const Token* pendingTag = nullptr;
     size_t i = open + 1;
     while (i < close)
@@ -435,7 +435,7 @@ void Parser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
         const Token& token = m_Tokens[i];
         if (token.m_Kind == TokenKind::PREPROCESSOR)
         {
-            Error
+            ReportError
             (
                 token,
                 "preprocessor directive inside META_STRUCT " + declaration.m_Name + ": conditional members cannot be reflected"
@@ -455,145 +455,145 @@ void Parser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
         }
         if (token.Is(TAG_PROPERTY))
         {
-            if (pendingSet)
+            if (hasPendingTag)
             {
-                Error(token, "two META_PROPERTY tags in a row: merge them into one");
+                ReportError(token, "two META_PROPERTY tags in a row: merge them into one");
             }
             m_Position = i + 1;
             pending.clear();
             ParseTagArguments(token, pending);
-            pendingSet = true;
+            hasPendingTag = true;
             pendingTag = &token;
             i = m_Position;
             continue;
         }
         if (token.Is(TAG_STRUCT) || token.Is(TAG_ENUM))
         {
-            Error
+            ReportError
             (
                 token,
                 std::string(token.m_Text) + " inside struct " + declaration.m_Name +
                     ": tagged types must be declared at namespace scope"
             );
-            i = (m_Tokens[i + 1].Is('(') ? MatchClose(i + 1) : i) + 1;
+            i = (m_Tokens[i + 1].Is('(') ? FindClosingBracket(i + 1) : i) + 1;
             continue;
         }
         // Find the end of this member declaration.
-        size_t j = i;
-        int angle = 0;
-        bool sawAssign = false;
-        bool sawParen = false; // '(' at the top level before any '=': a function, constructor or operator
-        bool initList = false; // constructor `: m_A(1), m_B{ 2 }` before the body
+        size_t scanIndex = i;
+        int angleDepth = 0;
+        bool hasAssignment = false;
+        bool hasParenthesis = false; // '(' at the top level before any '=': a function, constructor or operator
+        bool isInMemberInitializers = false; // constructor `: m_A(1), m_B{ 2 }` before the body
         bool isFunction = false;
         size_t end = close;
-        while (j < close)
+        while (scanIndex < close)
         {
-            const Token& u = m_Tokens[j];
-            if (u.m_Kind == TokenKind::PREPROCESSOR)
+            const Token& scanToken = m_Tokens[scanIndex];
+            if (scanToken.m_Kind == TokenKind::PREPROCESSOR)
             {
-                end = j;
+                end = scanIndex;
                 break;
             }
-            if (u.Is(';'))
+            if (scanToken.Is(';'))
             {
-                end = j;
+                end = scanIndex;
                 break;
             }
-            if (u.Is("operator"))
+            if (scanToken.Is("operator"))
             {
                 // Operator names (`==`, `()`, `<`) must not count as initializers or template brackets.
-                ++j;
-                if (m_Tokens[j].Is('(') && m_Tokens[j + 1].Is(')'))
+                ++scanIndex;
+                if (m_Tokens[scanIndex].Is('(') && m_Tokens[scanIndex + 1].Is(')'))
                 {
-                    j += 2;
+                    scanIndex += 2;
                 }
-                while (j < close && !m_Tokens[j].Is('('))
+                while (scanIndex < close && !m_Tokens[scanIndex].Is('('))
                 {
-                    ++j;
+                    ++scanIndex;
                 }
                 continue;
             }
-            if (!sawAssign && u.Is('<'))
+            if (!hasAssignment && scanToken.Is('<'))
             {
-                ++angle;
+                ++angleDepth;
             }
-            else if (!sawAssign && u.Is('>') && angle > 0)
+            else if (!hasAssignment && scanToken.Is('>') && angleDepth > 0)
             {
-                --angle;
+                --angleDepth;
             }
-            else if (u.Is('='))
+            else if (scanToken.Is('='))
             {
-                sawAssign = true;
+                hasAssignment = true;
             }
-            else if (u.Is(':') && sawParen)
+            else if (scanToken.Is(':') && hasParenthesis)
             {
-                initList = true;
+                isInMemberInitializers = true;
             }
-            if (u.Is('('))
+            if (scanToken.Is('('))
             {
-                if (!sawAssign && angle == 0 && !sawParen)
+                if (!hasAssignment && angleDepth == 0 && !hasParenthesis)
                 {
-                    sawParen = true;
+                    hasParenthesis = true;
                 }
-                j = MatchClose(j) + 1;
+                scanIndex = FindClosingBracket(scanIndex) + 1;
                 continue;
             }
-            if (u.Is('['))
+            if (scanToken.Is('['))
             {
-                j = MatchClose(j) + 1;
+                scanIndex = FindClosingBracket(scanIndex) + 1;
                 continue;
             }
-            if (u.Is('{'))
+            if (scanToken.Is('{'))
             {
-                const Token& prev = m_Tokens[j - 1];
-                const bool isBody = sawParen && !sawAssign && (!initList || prev.Is(')') || prev.Is('}'));
+                const Token& prev = m_Tokens[scanIndex - 1];
+                const bool isBody = hasParenthesis && !hasAssignment && (!isInMemberInitializers || prev.Is(')') || prev.Is('}'));
                 if (isBody)
                 {
                     isFunction = true;
-                    j = MatchClose(j) + 1;
-                    end = j;  // functions with a body end at their '}'
+                    scanIndex = FindClosingBracket(scanIndex) + 1;
+                    end = scanIndex;  // functions with a body end at their '}'
                     break;
                 }
-                j = MatchClose(j) + 1;
+                scanIndex = FindClosingBracket(scanIndex) + 1;
                 continue;
             }
-            ++j;
+            ++scanIndex;
         }
-        if (j >= close && end == close)
+        if (scanIndex >= close && end == close)
         {
             end = close;
         }
-        if (sawParen)
+        if (hasParenthesis)
         {
             isFunction = true;
         }
         if (isFunction)
         {
-            if (pendingSet)
+            if (hasPendingTag)
             {
-                Error(*pendingTag, "META_PROPERTY must be followed by a data member, found a function");
-                pendingSet = false;
+                ReportError(*pendingTag, "META_PROPERTY must be followed by a data member, found a function");
+                hasPendingTag = false;
             }
         }
         else if (end > i)
         {
-            if (!ParseMember(i, end, pending, declaration) && pendingSet)
+            if (!ParseMember(i, end, pending, declaration) && hasPendingTag)
             {
-                Error(*pendingTag, "META_PROPERTY must be followed by a data member");
+                ReportError(*pendingTag, "META_PROPERTY must be followed by a data member");
             }
-            pendingSet = false;
+            hasPendingTag = false;
             pending.clear();
         }
         i = end < close && m_Tokens[end].Is(';') ? end + 1 : (end > i ? end : i + 1);
     }
-    if (pendingSet)
+    if (hasPendingTag)
     {
-        Error(*pendingTag, "META_PROPERTY at the end of struct " + declaration.m_Name + ": no member follows");
+        ReportError(*pendingTag, "META_PROPERTY at the end of struct " + declaration.m_Name + ": no member follows");
     }
     m_Position = close + 1;
     if (!Peek().Is(';'))
     {
-        Error
+        ReportError
         (
             Peek(),
             "expected ';' after the definition of struct " + declaration.m_Name +
@@ -603,22 +603,22 @@ void Parser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
 }
 
 // Returns false when the declaration is not a data member (static, using, nested type, ...).
-bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pending, TypeDeclaration& declaration)
+bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pending, TypeDeclaration& declaration)
 {
     size_t b = begin;
     // Leading [[...]] / alignas(...)
     while (b < end && ((m_Tokens[b].Is('[') && m_Tokens[b + 1].Is('[')) || m_Tokens[b].Is("alignas")))
     {
-        b = (m_Tokens[b].Is("alignas") ? MatchClose(b + 1) : MatchClose(b)) + 1;
+        b = (m_Tokens[b].Is("alignas") ? FindClosingBracket(b + 1) : FindClosingBracket(b)) + 1;
     }
     if (b >= end)
     {
         return false;
     }
     const Token& first = m_Tokens[b];
-    static const char* const SKIPPED[] = { "static",    "using",  "typedef",   "friend",  "static_assert", "template",
+    static const char* const NON_DATA_MEMBER_KEYWORDS[] = { "static",    "using",  "typedef",   "friend",  "static_assert", "template",
                                            "constexpr", "inline", "consteval", "virtual", "explicit",      "operator" };
-    for (const char* word : SKIPPED)
+    for (const char* word : NON_DATA_MEMBER_KEYWORDS)
     {
         if (first.Is(word))
         {
@@ -632,12 +632,12 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
         {
             if (m_Tokens[k].Is('{'))
             {
-                const size_t c = MatchClose(k);
-                if (c + 1 < end)
+                const size_t closeIndex = FindClosingBracket(k);
+                if (closeIndex + 1 < end)
                 {
-                    Error
+                    ReportError
                     (
-                        m_Tokens[c + 1],
+                        m_Tokens[closeIndex + 1],
                         "member declared with an inline type definition in " + declaration.m_Name +
                             ": declare the type first, then the member"
                     );
@@ -661,12 +661,12 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
     }
     if (first.Is("mutable") || first.Is("const") || first.Is("volatile"))
     {
-        Error(first, "'" + std::string(first.m_Text) + "' members cannot be reflected (" + declaration.m_Name + ")");
+        ReportError(first, "'" + std::string(first.m_Text) + "' members cannot be reflected (" + declaration.m_Name + ")");
         return true;
     }
 
     // Initializer start: first top-level '=' or '{' (outside template angle brackets).
-    size_t declEnd = end;
+    size_t declaratorEnd = end;
     int angle = 0;
     for (size_t k = b; k < end; ++k)
     {
@@ -681,62 +681,62 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
         }
         else if (angle == 0 && (token.Is('=') || token.Is('{')))
         {
-            declEnd = k;
+            declaratorEnd = k;
             break;
         }
         else if (token.Is('(') || token.Is('['))
         {
-            k = MatchClose(k);
+            k = FindClosingBracket(k);
         }
         else if (angle == 0 && token.Is(','))
         {
-            Error(token, "several members in one declaration in " + declaration.m_Name + ": declare one member per line");
+            ReportError(token, "several members in one declaration in " + declaration.m_Name + ": declare one member per line");
             return true;
         }
         else if (angle == 0 && token.Is(':'))
         {
-            Error(token, "bit-field members cannot be reflected (" + declaration.m_Name + ")");
+            ReportError(token, "bit-field members cannot be reflected (" + declaration.m_Name + ")");
             return true;
         }
     }
 
     FieldDeclaration field;
     field.m_Attributes = pending;
-    size_t nameAt = declEnd - 1;
-    if (m_Tokens[nameAt].Is(']'))
+    size_t nameIndex = declaratorEnd - 1;
+    if (m_Tokens[nameIndex].Is(']'))
     {
         // C array: name[N]
-        size_t open = nameAt;
+        size_t open = nameIndex;
         while (open > b && !m_Tokens[open].Is('['))
         {
             --open;
         }
         if (open > b && m_Tokens[open - 1].Is(']'))
         {
-            Error(m_Tokens[open], "multi-dimensional arrays cannot be reflected (" + declaration.m_Name + ")");
+            ReportError(m_Tokens[open], "multi-dimensional arrays cannot be reflected (" + declaration.m_Name + ")");
             return true;
         }
-        field.m_Container = ContainerKind::ARRAY;
-        field.m_Count = JoinTokens(&m_Tokens[open + 1], &m_Tokens[nameAt]);
-        if (field.m_Count.empty())
+        field.m_ContainerKind = ContainerKind::ARRAY;
+        field.m_CountExpression = JoinTokens(&m_Tokens[open + 1], &m_Tokens[nameIndex]);
+        if (field.m_CountExpression.empty())
         {
-            Error(m_Tokens[open], "array member without a size in " + declaration.m_Name);
+            ReportError(m_Tokens[open], "array member without a size in " + declaration.m_Name);
             return true;
         }
-        nameAt = open - 1;
+        nameIndex = open - 1;
     }
-    if (nameAt < b || nameAt >= end || m_Tokens[nameAt].m_Kind != TokenKind::IDENTIFIER || nameAt == b)
+    if (nameIndex < b || nameIndex >= end || m_Tokens[nameIndex].m_Kind != TokenKind::IDENTIFIER || nameIndex == b)
     {
-        Error(m_Tokens[b], "cannot read this member declaration in " + declaration.m_Name + " (expected `Type m_Name;`)");
+        ReportError(m_Tokens[b], "cannot read this member declaration in " + declaration.m_Name + " (expected `Type m_Name;`)");
         return true;
     }
-    field.m_Name = std::string(m_Tokens[nameAt].m_Text);
-    field.m_Line = m_Tokens[nameAt].m_Line;
-    for (size_t k = b; k < nameAt; ++k)
+    field.m_Name = std::string(m_Tokens[nameIndex].m_Text);
+    field.m_Line = m_Tokens[nameIndex].m_Line;
+    for (size_t k = b; k < nameIndex; ++k)
     {
         if (m_Tokens[k].Is('*') || m_Tokens[k].Is('&'))
         {
-            Error
+            ReportError
             (
                 m_Tokens[k],
                 "pointer and reference members cannot be reflected: " + declaration.m_Name + "::" + field.m_Name +
@@ -746,29 +746,29 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
         }
         if (m_Tokens[k].Is("const") || m_Tokens[k].Is("volatile"))
         {
-            Error(m_Tokens[k], "const members cannot be reflected: " + declaration.m_Name + "::" + field.m_Name);
+            ReportError(m_Tokens[k], "const members cannot be reflected: " + declaration.m_Name + "::" + field.m_Name);
             return true;
         }
     }
     // Containers: std::vector<T>, std::array<T, N>.
-    const Token* tb = &m_Tokens[b];
-    const Token* te = &m_Tokens[nameAt];
-    const size_t typeLength = static_cast<size_t>(te - tb);
-    auto isStd = [&](const char* name)
+    const Token* typeBegin = &m_Tokens[b];
+    const Token* typeEnd = &m_Tokens[nameIndex];
+    const size_t typeLength = static_cast<size_t>(typeEnd - typeBegin);
+    auto isStdContainer = [&](const char* name)
     {
-        return typeLength >= 5 && tb[0].Is("std") && tb[1].Is("::") && tb[2].Is(name) && tb[3].Is('<') && te[-1].Is('>');
+        return typeLength >= 5 && typeBegin[0].Is("std") && typeBegin[1].Is("::") && typeBegin[2].Is(name) && typeBegin[3].Is('<') && typeEnd[-1].Is('>');
     };
-    if (field.m_Container == ContainerKind::NONE && isStd("vector"))
+    if (field.m_ContainerKind == ContainerKind::NONE && isStdContainer("vector"))
     {
-        field.m_Container = ContainerKind::VECTOR;
-        field.m_Type = JoinTokens(tb + 4, te - 1);
+        field.m_ContainerKind = ContainerKind::VECTOR;
+        field.m_Type = JoinTokens(typeBegin + 4, typeEnd - 1);
     }
-    else if (field.m_Container == ContainerKind::NONE && isStd("array"))
+    else if (field.m_ContainerKind == ContainerKind::NONE && isStdContainer("array"))
     {
         // Last top-level comma separates the element type and the count.
         const Token* comma = nullptr;
         int depth = 0;
-        for (const Token* p = tb + 4; p != te - 1; ++p)
+        for (const Token* p = typeBegin + 4; p != typeEnd - 1; ++p)
         {
             if (p->Is('<') || p->Is('('))
             {
@@ -785,21 +785,21 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
         }
         if (!comma)
         {
-            Error(*tb, "cannot read std::array arguments of " + declaration.m_Name + "::" + field.m_Name);
+            ReportError(*typeBegin, "cannot read std::array arguments of " + declaration.m_Name + "::" + field.m_Name);
             return true;
         }
-        field.m_Container = ContainerKind::ARRAY;
-        field.m_Type = JoinTokens(tb + 4, comma);
-        field.m_Count = JoinTokens(comma + 1, te - 1);
+        field.m_ContainerKind = ContainerKind::ARRAY;
+        field.m_Type = JoinTokens(typeBegin + 4, comma);
+        field.m_CountExpression = JoinTokens(comma + 1, typeEnd - 1);
     }
-    else if (field.m_Container == ContainerKind::ARRAY && isStd("vector"))
+    else if (field.m_ContainerKind == ContainerKind::ARRAY && isStdContainer("vector"))
     {
-        Error(*tb, "arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")");
+        ReportError(*typeBegin, "arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")");
         return true;
     }
     else
     {
-        field.m_Type = JoinTokens(tb, te);
+        field.m_Type = JoinTokens(typeBegin, typeEnd);
     }
     for (const Attribute& attribute : pending)
     {
@@ -810,9 +810,9 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
     }
     if (field.m_Type.find('<') != std::string::npos && field.m_Type.rfind("std::string", 0) != 0)
     {
-        Error
+        ReportError
         (
-            *tb,
+            *typeBegin,
             "template type '" + field.m_Type + "' in " + declaration.m_Name + "::" + field.m_Name +
                 " cannot be reflected (supported containers: std::vector, std::array; tag it META_PROPERTY(skip))"
         );
@@ -822,17 +822,17 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
     return true;
 }
 
-void Parser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration)
+void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration)
 {
     const Token& next = Peek();
-    if (next.m_Kind == TokenKind::END)
+    if (next.m_Kind == TokenKind::END_OF_TEXT)
     {
-        Error(tag, "META_ENUM at the end of the file: no declaration follows");
+        ReportError(tag, "META_ENUM at the end of the file: no declaration follows");
         return;
     }
     if (!next.Is("enum"))
     {
-        Error(next, "META_ENUM must be followed by an enum definition, found '" + std::string(next.m_Text) + "'");
+        ReportError(next, "META_ENUM must be followed by an enum definition, found '" + std::string(next.m_Text) + "'");
         return;
     }
     ++m_Position;
@@ -843,7 +843,7 @@ void Parser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration)
     SkipDeclarationAttributes();
     if (Peek().m_Kind != TokenKind::IDENTIFIER)
     {
-        Error(Peek(), "expected the enum name (anonymous enums cannot be reflected)");
+        ReportError(Peek(), "expected the enum name (anonymous enums cannot be reflected)");
         return;
     }
     declaration.m_Name = std::string(Peek().m_Text);
@@ -856,22 +856,22 @@ void Parser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration)
         {
             ++m_Position;
         }
-        declaration.m_Underlying = JoinTokens(&m_Tokens[typeBegin], &m_Tokens[m_Position]);
+        declaration.m_UnderlyingType = JoinTokens(&m_Tokens[typeBegin], &m_Tokens[m_Position]);
     }
     if (Peek().Is(';'))
     {
-        Error(Peek(), "META_ENUM on an opaque declaration of '" + declaration.m_Name + "': tag the definition");
+        ReportError(Peek(), "META_ENUM on an opaque declaration of '" + declaration.m_Name + "': tag the definition");
         return;
     }
     if (!Peek().Is('{'))
     {
-        Error(Peek(), "expected '{' after enum " + declaration.m_Name);
+        ReportError(Peek(), "expected '{' after enum " + declaration.m_Name);
         return;
     }
-    const size_t close = MatchClose(m_Position);
-    if (m_Tokens[close].m_Kind == TokenKind::END)
+    const size_t close = FindClosingBracket(m_Position);
+    if (m_Tokens[close].m_Kind == TokenKind::END_OF_TEXT)
     {
-        Error(Peek(), "unterminated body of enum " + declaration.m_Name);
+        ReportError(Peek(), "unterminated body of enum " + declaration.m_Name);
         m_Position = close;
         return;
     }
@@ -881,26 +881,26 @@ void Parser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration)
         const Token& token = m_Tokens[i];
         if (token.m_Kind == TokenKind::PREPROCESSOR)
         {
-            Error(token, "preprocessor directive inside META_ENUM " + declaration.m_Name);
+            ReportError(token, "preprocessor directive inside META_ENUM " + declaration.m_Name);
             ++i;
             continue;
         }
         if (token.m_Kind != TokenKind::IDENTIFIER)
         {
-            Error(token, "expected an enumerator name in " + declaration.m_Name + ", found '" + std::string(token.m_Text) + "'");
+            ReportError(token, "expected an enumerator name in " + declaration.m_Name + ", found '" + std::string(token.m_Text) + "'");
             break;
         }
-        EnumValueDeclaration value;
+        EnumeratorDeclaration value;
         value.m_Name = std::string(token.m_Text);
         value.m_Line = token.m_Line;
-        declaration.m_Values.push_back(value);
+        declaration.m_Enumerators.push_back(value);
         ++i;
         // Skip `= expr` up to the next top-level ','.
         while (i < close && !m_Tokens[i].Is(','))
         {
             if (m_Tokens[i].Is('(') || m_Tokens[i].Is('[') || m_Tokens[i].Is('{'))
             {
-                i = MatchClose(i);
+                i = FindClosingBracket(i);
             }
             ++i;
         }
@@ -909,7 +909,7 @@ void Parser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration)
     m_Position = close + 1;
     if (!Peek().Is(';'))
     {
-        Error(Peek(), "expected ';' after the definition of enum " + declaration.m_Name);
+        ReportError(Peek(), "expected ';' after the definition of enum " + declaration.m_Name);
     }
 }
 }  // namespace
@@ -949,15 +949,15 @@ FileModel ParseHeader(std::string_view text)
         METAGEN_ZONE("lex");
         lex = Tokenize(text, false);
     }
-    if (lex.m_Error)
+    if (lex.m_ErrorMessage)
     {
         Diagnostic d;
         d.m_Line = lex.m_ErrorLine;
-        d.m_Message = lex.m_Error;
-        model.m_Errors.push_back(d);
+        d.m_Message = lex.m_ErrorMessage;
+        model.m_Diagnostics.push_back(d);
         return model;
     }
-    Parser parser{ lex.m_Tokens, model };
+    HeaderParser parser{ lex.m_Tokens, model };
     parser.Run();
     return model;
 }

@@ -8,7 +8,7 @@
 
 namespace
 {
-std::string ReadFile(const char* path)
+std::string ReadFileContents(const char* path)
 {
     std::string text;
     if (std::FILE* file = std::fopen(path, "rb"))
@@ -43,7 +43,7 @@ TEST_CASE(ProfileWritesChromeTrace)
     }
     TEST_REQUIRE(profile::EndCapture());
     TEST_CHECK(!profile::IsCapturing());
-    const std::string json = ReadFile(path);
+    const std::string json = ReadFileContents(path);
     std::remove(path);
     TEST_CHECK(json.find("\"traceEvents\"") != std::string::npos);
     TEST_CHECK(json.find("\"name\":\"Outer\",\"ph\":\"X\"") != std::string::npos);

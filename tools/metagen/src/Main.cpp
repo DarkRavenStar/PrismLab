@@ -1,10 +1,10 @@
-// tools/metagen/src/main.cpp
+// tools/metagen/src/Main.cpp
 // metagen command line. Every option and usage: ../README.md.
 #include <cstdio>
 #include <cstring>
 #include <string>
 
-#include "metagen.h"
+#include "Metagen.h"
 
 namespace
 {
@@ -138,15 +138,15 @@ int main(int argc, char** argv)
             }
             else if (a == "--jobs")
             {
-                options.m_Jobs = static_cast<unsigned>(std::strtoul(v->c_str(), nullptr, 10));
+                options.m_JobCount = static_cast<unsigned>(std::strtoul(v->c_str(), nullptr, 10));
             }
             else if (*v == "table")
             {
-                options.m_Variant = metagen::Variant::TABLE;
+                options.m_Variant = metagen::RuntimeVariant::TABLE;
             }
             else if (*v == "template")
             {
-                options.m_Variant = metagen::Variant::TEMPLATE;
+                options.m_Variant = metagen::RuntimeVariant::TEMPLATE;
             }
             else
             {
@@ -160,7 +160,7 @@ int main(int argc, char** argv)
         }
         else if (a == "--check")
         {
-            options.m_Check = true;
+            options.m_IsCheckOnly = true;
         }
         else if (a == "--time")
         {
@@ -168,7 +168,7 @@ int main(int argc, char** argv)
         }
         else if (a == "-v" || a == "--verbose")
         {
-            options.m_Verbose = true;
+            options.m_IsVerbose = true;
         }
         else if (a == "--version")
         {
@@ -203,10 +203,10 @@ int main(int argc, char** argv)
         std::printf
         (
             "metagen: %u files, %u cache hits, %u parsed, %u written, %u errors, %.3f ms\n",
-            stats.m_Files,
+            stats.m_FileCount,
             stats.m_CacheHits,
-            stats.m_Parsed,
-            stats.m_Written,
+            stats.m_ParsedCount,
+            stats.m_WrittenCount,
             stats.m_Errors,
             stats.m_Seconds * 1000.0
         );

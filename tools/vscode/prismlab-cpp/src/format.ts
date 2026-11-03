@@ -1,4 +1,4 @@
-// format.ts - the formatting pipeline: clang-format first, then codeformat through one persistent process.
+// format.ts - the formatting pipeline: clang-format firstLine, then codeformat through one persistent process.
 // No dependency on vscode.
 
 import { ChildProcess, spawn } from 'child_process';
@@ -63,8 +63,8 @@ export class CodeformatServer
         }
     }
 
-    /** Formats `text`; first/last are 1-based line bounds (0, 0 = whole file). Undefined on any failure. */
-    format(name: string, text: string, first = 0, last = 0): Promise<string | undefined>
+    /** Formats `text`; firstLine/last are 1-based line bounds (0, 0 = whole file). Undefined on any failure. */
+    format(name: string, text: string, firstLine = 0, last = 0): Promise<string | undefined>
     {
         const run = async (): Promise<string | undefined> =>
         {
@@ -75,7 +75,7 @@ export class CodeformatServer
             try
             {
                 const p = this.ensure();
-                p.stdin?.write(Buffer.concat([Buffer.from(`F ${nameBytes.length} ${textBytes.length} ${first} ${last}\n`), nameBytes, textBytes]));
+                p.stdin?.write(Buffer.concat([Buffer.from(`F ${nameBytes.length} ${textBytes.length} ${firstLine} ${last}\n`), nameBytes, textBytes]));
             }
             catch
             {
@@ -155,7 +155,7 @@ export async function formatPipeline(
 }
 
 /** Smallest single edit turning `a` into `b`, in offsets of `a`; undefined when equal. */
-export function minimalEdit(a: string, b: string): { start: number; end: number; newText: string } | undefined
+export function computeMinimalEdit(a: string, b: string): { start: number; end: number; newText: string } | undefined
 {
     if (a === b)
     {

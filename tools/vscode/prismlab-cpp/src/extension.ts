@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { CodeformatServer, formatPipeline, minimalEdit } from './format';
+import { CodeformatServer, formatPipeline, computeMinimalEdit } from './format';
 import { designatedLists, enclosingBrace, ListInfo, mayHaveSideEffects, parse, Parsed, parseList, planSort, typeBefore } from './initlist';
 import { FieldInfo, FieldService, findTool, missingToolMessage, Settings } from './resolver';
 import { stripTags, structNameForTag, tagContextAt, tagFieldAt } from './metatag';
@@ -16,14 +16,14 @@ const SELECTOR: vscode.DocumentSelector = LANGUAGES.map((language) => ({ languag
 const MAX_HINTS_PER_REQUEST = 40;
 const MAX_SORT_PASSES = 20;
 
-function settings(): Settings
+function readConfiguration(): Settings
 {
     const c = vscode.workspace.getConfiguration('prismlabCpp');
     const clangd = vscode.workspace.getConfiguration('clangd');
-    // Share the clangd extension's settings so both processes see the same toolchain; only arguments that describe
+    // Share the clangd extension's readConfiguration so both processes see the same toolchain; only arguments that describe
     // the toolchain are copied (no indexing, clang-tidy or job flags: this process only answers AST questions).
     const toolchainArgs = ['--query-driver', '--compile-commands-dir', '--resource-dir', '--enable-config', '--no-config'];
-    const args = clangd.get<string[]>('arguments', []).filter((a) => toolchainArgs.some((p) => a.startsWith(p)));
+    const args = clangd.get<string[]>('arguments', []).filter((a) => toolchainArgs.some((parsed) => a.startsWith(parsed)));
     return {
         clangdPath: c.get<string>('clangdPath', '') || clangd.get<string>('path', ''),
         clangPath: c.get<string>('clangPath', ''),
@@ -33,7 +33,7 @@ function settings(): Settings
     };
 }
 
-function flag(name: string): boolean
+function isSettingEnabled(name: string): boolean
 {
     return vscode.workspace.getConfiguration('prismlabCpp').get<boolean>(name, false);
 }
@@ -58,7 +58,7 @@ class Features
 
     constructor()
     {
-        this.fields = new FieldService(settings, () => vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? 'file:///');
+        this.fields = new FieldService(readConfiguration, () => vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? 'file:///');
         this.fields.onProblem = (message) =>
         {
             void vscode.window.showErrorMessage(message, 'Open Settings').then((choice) =>
@@ -78,12 +78,12 @@ class Features
     }
 
     /** Type name and declaration-order fields for the '{' at token `open`; undefined when anything is unknown. */
-    async resolve(doc: vscode.TextDocument, text: string, p: Parsed, open: number): Promise<FieldInfo | undefined>
+    async resolve(document: vscode.TextDocument, text: string, parsed: Parsed, open: number): Promise<FieldInfo | undefined>
     {
-        const file = doc.uri.fsPath;
-        const start = toPosition(text, p.tokens[open].start);
-        const end = toPosition(text, p.tokens[open].end);
-        const typeName = await this.fields.typeOf(file, doc.uri.toString(), text, start, end, typeBefore(p, open));
+        const file = document.uri.fsPath;
+        const start = toPosition(text, parsed.tokens[open].start);
+        const end = toPosition(text, parsed.tokens[open].end);
+        const typeName = await this.fields.typeOf(file, document.uri.toString(), text, start, end, typeBefore(parsed, open));
         if (typeName === undefined)
         {
             return undefined;
@@ -94,14 +94,14 @@ class Features
     // (a) completion ---------------------------------------------------------------------------------------------------
 
     /** Designated-initializer context at the cursor: the list, its struct and the half-typed designator; undefined elsewhere. */
-    async designatorContext(doc: vscode.TextDocument, pos: vscode.Position): Promise<{ p: Parsed; list: ListInfo; info: FieldInfo; dot: number; wordStart: number; wordEnd: number } | undefined>
+    async designatorContext(document: vscode.TextDocument, position: vscode.Position): Promise<{ parsed: Parsed; list: ListInfo; info: FieldInfo; dot: number; wordStart: number; wordEnd: number } | undefined>
     {
         if (vscode.workspace.getConfiguration('prismlabCpp').get<string>('completion.mode', 'on') === 'off')
         {
             return undefined;
         }
-        const full = doc.getText();
-        const offset = doc.offsetAt(pos);
+        const full = document.getText();
+        const offset = document.offsetAt(position);
         let wordStart = offset;
         while (wordStart > 0 && /[A-Za-z0-9_]/.test(full[wordStart - 1]))
         {
@@ -119,97 +119,97 @@ class Features
             wordEnd++;
         }
         const text = full.slice(0, dot) + full.slice(wordEnd);
-        const p = parse(text);
-        const open = enclosingBrace(p, dot);
+        const parsed = parse(text);
+        const open = enclosingBrace(parsed, dot);
         if (open < 0)
         {
             return undefined;
         }
-        const list = parseList(p, open);
+        const list = parseList(parsed, open);
         if (list.elements.some((e) => e.name === undefined))
         {
             return undefined; // positional or mixed list: designators do not apply
         }
-        const info = await this.resolve(doc, text, p, open);
-        return info === undefined ? undefined : { p, list, info, dot, wordStart, wordEnd };
+        const info = await this.resolve(document, text, parsed, open);
+        return info === undefined ? undefined : { parsed, list, info, dot, wordStart, wordEnd };
     }
 
     // (e) //[[meta::...]] tags ------------------------------------------------------------------------------------------
 
     /** Fields of the real meta struct a tag stands for: `meta::property` is the struct `meta::Property`. */
-    private async metaFields(doc: vscode.TextDocument, tag: string, kindNamespace: string): Promise<import('./resolver').FieldDetail[] | undefined>
+    private async metaFields(document: vscode.TextDocument, tag: string, kindNamespace: string): Promise<import('./resolver').FieldDetail[] | undefined>
     {
         const c = vscode.workspace.getConfiguration('prismlabCpp');
         const header = c.get<string>('meta.schemaHeader', '');
-        const root = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath ?? path.dirname(doc.uri.fsPath);
+        const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath ?? path.dirname(document.uri.fsPath);
         const flags = header === '' ? [] : ['-include', path.resolve(root, header)];
         const typeName = (kindNamespace !== '' ? kindNamespace : c.get<string>('meta.namespace', 'meta')) + '::' + structNameForTag(tag);
-        return this.fields.detailsOf(doc.uri.fsPath, doc.getText(), typeName, flags);
+        return this.fields.detailsOf(document.uri.fsPath, document.getText(), typeName, flags);
     }
 
-    async metaComplete(doc: vscode.TextDocument, pos: vscode.Position): Promise<vscode.CompletionItem[] | undefined>
+    async provideMetaCompletionItems(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.CompletionItem[] | undefined>
     {
-        const line = doc.lineAt(pos.line).text;
-        const context = tagContextAt(line, pos.character);
+        const line = document.lineAt(position.line).text;
+        const context = tagContextAt(line, position.character);
         if (context === undefined)
         {
             return undefined;
         }
-        const fields = await this.metaFields(doc, context.tag, context.namespace);
+        const fields = await this.metaFields(document, context.tag, context.namespace);
         if (fields === undefined)
         {
             return undefined;
         }
         const hasDot = line[context.prefixStart - 1] === '.';
-        const range = new vscode.Range(pos.line, context.prefixStart, pos.line, pos.character);
-        return fields.filter((f) => !context.used.includes(f.name)).map((f, i) =>
+        const range = new vscode.Range(position.line, context.prefixStart, position.line, position.character);
+        return fields.filter((features) => !context.used.includes(features.name)).map((features, i) =>
         {
-            const item = new vscode.CompletionItem(f.name, vscode.CompletionItemKind.Field);
-            item.detail = f.type;
-            item.insertText = hasDot ? f.name : '.' + f.name;
+            const item = new vscode.CompletionItem(features.name, vscode.CompletionItemKind.Field);
+            item.detail = features.type;
+            item.insertText = hasDot ? features.name : '.' + features.name;
             item.sortText = String(i).padStart(3, '0'); // declaration order
             item.range = range;
             return item;
         });
     }
 
-    async metaHover(doc: vscode.TextDocument, pos: vscode.Position): Promise<vscode.Hover | undefined>
+    async provideMetaHover(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.Hover | undefined>
     {
-        const hit = tagFieldAt(doc.lineAt(pos.line).text, pos.character);
+        const hit = tagFieldAt(document.lineAt(position.line).text, position.character);
         if (hit === undefined)
         {
             return undefined;
         }
-        const field = (await this.metaFields(doc, hit.tag, hit.namespace))?.find((f) => f.name === hit.field);
+        const field = (await this.metaFields(document, hit.tag, hit.namespace))?.find((features) => features.name === hit.field);
         if (field === undefined)
         {
             return undefined;
         }
         const text = new vscode.MarkdownString().appendCodeblock(`${field.type} ${field.name}`, 'cpp');
-        return new vscode.Hover(text, new vscode.Range(pos.line, hit.start, pos.line, hit.end));
+        return new vscode.Hover(text, new vscode.Range(position.line, hit.start, position.line, hit.end));
     }
 
-    async complete(doc: vscode.TextDocument, pos: vscode.Position): Promise<vscode.CompletionItem[] | undefined>
+    async complete(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.CompletionItem[] | undefined>
     {
-        const context = await this.designatorContext(doc, pos);
+        const context = await this.designatorContext(document, position);
         if (context === undefined)
         {
             return undefined;
         }
-        const { p, list, info, dot, wordStart, wordEnd } = context;
-        const index = new Map(info.fields.map((f, i) => [f, i] as const));
+        const { parsed, list, info, dot, wordStart, wordEnd } = context;
+        const index = new Map(info.fields.map((features, i) => [features, i] as const));
         const used = new Set<string>();
         let lastUsed = -1;
         for (const e of list.elements)
         {
             const name = e.name as string;
             used.add(name);
-            if (p.tokens[e.first].start < dot)
+            if (parsed.tokens[e.first].start < dot)
             {
                 lastUsed = Math.max(lastUsed, index.get(name) ?? -1);
             }
         }
-        const replace = new vscode.Range(doc.positionAt(wordStart), doc.positionAt(wordEnd));
+        const replace = new vscode.Range(document.positionAt(wordStart), document.positionAt(wordEnd));
         let preselected = false;
         return info.fields.map((name, i) =>
         {
@@ -235,39 +235,39 @@ class Features
 
     // (b) inlay hints --------------------------------------------------------------------------------------------------
 
-    async hints(doc: vscode.TextDocument, range: vscode.Range, token: vscode.CancellationToken): Promise<vscode.InlayHint[]>
+    async hints(document: vscode.TextDocument, range: vscode.Range, token: vscode.CancellationToken): Promise<vscode.InlayHint[]>
     {
-        if (!flag('inlayHints.enabled'))
+        if (!isSettingEnabled('inlayHints.enabled'))
         {
             return [];
         }
-        const text = doc.getText();
-        const p = parse(text);
-        const from = doc.offsetAt(range.start);
-        const to = doc.offsetAt(range.end);
+        const text = document.getText();
+        const parsed = parse(text);
+        const from = document.offsetAt(range.start);
+        const to = document.offsetAt(range.end);
         const stack: string[] = [];
         const hints: vscode.InlayHint[] = [];
-        for (let i = 0; i < p.tokens.length && hints.length < MAX_HINTS_PER_REQUEST; i++)
+        for (let i = 0; i < parsed.tokens.length && hints.length < MAX_HINTS_PER_REQUEST; i++)
         {
-            const t = p.tokens[i];
+            const t = parsed.tokens[i];
             if (t.kind !== 'punctuation')
             {
                 continue;
             }
             if (t.text === '(' || t.text === '[' || t.text === '{')
             {
-                const prev = p.tokens[i - 1];
+                const prev = parsed.tokens[i - 1];
                 const anonymousArgument = t.text === '{' && stack[stack.length - 1] === '(' && prev !== undefined && prev.kind === 'punctuation' && (prev.text === '(' || prev.text === ',');
-                if (anonymousArgument && t.start >= from && t.start <= to && p.match[i] >= 0)
+                if (anonymousArgument && t.start >= from && t.start <= to && parsed.match[i] >= 0)
                 {
                     if (token.isCancellationRequested)
                     {
                         return hints;
                     }
-                    const type = await this.hintType(doc, text, p, i);
+                    const type = await this.hintType(document, text, parsed, i);
                     if (type !== undefined)
                     {
-                        const hint = new vscode.InlayHint(doc.positionAt(t.start), `${type}`, vscode.InlayHintKind.Type);
+                        const hint = new vscode.InlayHint(document.positionAt(t.start), `${type}`, vscode.InlayHintKind.Type);
                         hint.paddingRight = true;
                         hints.push(hint);
                     }
@@ -282,16 +282,16 @@ class Features
         return hints;
     }
 
-    private async hintType(doc: vscode.TextDocument, text: string, p: Parsed, open: number): Promise<string | undefined>
+    private async hintType(document: vscode.TextDocument, text: string, parsed: Parsed, open: number): Promise<string | undefined>
     {
-        const key = `${doc.uri.toString()}@${doc.version}@${open}`;
+        const key = `${document.uri.toString()}@${document.version}@${open}`;
         if (this.hintCache.has(key))
         {
             return this.hintCache.get(key);
         }
-        const start = toPosition(text, p.tokens[open].start);
-        const end = toPosition(text, p.tokens[open].end);
-        const full = await this.fields.typeOf(doc.uri.fsPath, doc.uri.toString(), text, start, end, undefined);
+        const start = toPosition(text, parsed.tokens[open].start);
+        const end = toPosition(text, parsed.tokens[open].end);
+        const full = await this.fields.typeOf(document.uri.fsPath, document.uri.toString(), text, start, end, undefined);
         const shown = full === undefined ? undefined : (full.split('::').pop() as string);
         if (this.hintCache.size > 2000)
         {
@@ -304,15 +304,15 @@ class Features
     // (c) sort ---------------------------------------------------------------------------------------------------------
 
     /** Sorts one list; returns the new text, or a reason it was refused / nothing to do. */
-    private async sortList(doc: vscode.TextDocument, text: string, open: number): Promise<{ text?: string; message: string }>
+    private async sortList(document: vscode.TextDocument, text: string, open: number): Promise<{ text?: string; message: string }>
     {
-        const p = parse(text);
-        const info = await this.resolve(doc, text, p, open);
+        const parsed = parse(text);
+        const info = await this.resolve(document, text, parsed, open);
         if (info === undefined)
         {
             return { message: 'field order unknown (type not resolved)' };
         }
-        const plan = planSort(p, open, info.fields);
+        const plan = planSort(parsed, open, info.fields);
         if (plan.kind === 'sorted')
         {
             return { message: 'already in declaration order' };
@@ -326,44 +326,44 @@ class Features
 
     async sortAtCursor(editor: vscode.TextEditor): Promise<string>
     {
-        const doc = editor.document;
-        const text = doc.getText();
-        const offset = doc.offsetAt(editor.selection.active);
-        const p = parse(text);
-        const candidates = designatedLists(p).filter((i) => p.tokens[i].start < offset && offset <= p.tokens[p.match[i]].end);
+        const document = editor.document;
+        const text = document.getText();
+        const offset = document.offsetAt(editor.selection.active);
+        const parsed = parse(text);
+        const candidates = designatedLists(parsed).filter((i) => parsed.tokens[i].start < offset && offset <= parsed.tokens[parsed.match[i]].end);
         const open = candidates.length > 0 ? candidates[candidates.length - 1] : -1; // innermost: opened last
         if (open < 0)
         {
             return 'no designated initializer list at the cursor';
         }
-        const r = await this.sortList(doc, text, open);
+        const r = await this.sortList(document, text, open);
         if (r.text === undefined)
         {
             return r.message;
         }
-        const edit = minimalEdit(text, r.text) as { start: number; end: number; newText: string };
-        await editor.edit((b) => b.replace(new vscode.Range(doc.positionAt(edit.start), doc.positionAt(edit.end)), edit.newText));
+        const edit = computeMinimalEdit(text, r.text) as { start: number; end: number; newText: string };
+        await editor.edit((b) => b.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.newText));
         return r.message;
     }
 
     /** Sorts every unsorted, resolvable and safe list of a document; returns edits for will-save. */
-    async sortAll(doc: vscode.TextDocument): Promise<vscode.TextEdit[]>
+    async sortAll(document: vscode.TextDocument): Promise<vscode.TextEdit[]>
     {
-        const original = doc.getText();
+        const original = document.getText();
         let text = original;
         const skipped = new Set<string>();
         for (let pass = 0; pass < MAX_SORT_PASSES; pass++)
         {
-            const p = parse(text);
+            const parsed = parse(text);
             let changed = false;
-            for (const open of designatedLists(p))
+            for (const open of designatedLists(parsed))
             {
-                const key = text.slice(p.tokens[open].start, p.tokens[p.match[open]].end);
+                const key = text.slice(parsed.tokens[open].start, parsed.tokens[parsed.match[open]].end);
                 if (skipped.has(key))
                 {
                     continue;
                 }
-                const r = await this.sortList(doc, text, open);
+                const r = await this.sortList(document, text, open);
                 if (r.text !== undefined)
                 {
                     text = r.text;
@@ -377,8 +377,8 @@ class Features
                 break;
             }
         }
-        const edit = minimalEdit(original, text);
-        return edit === undefined ? [] : [vscode.TextEdit.replace(new vscode.Range(doc.positionAt(edit.start), doc.positionAt(edit.end)), edit.newText)];
+        const edit = computeMinimalEdit(original, text);
+        return edit === undefined ? [] : [vscode.TextEdit.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.newText)];
     }
 
     // (d) formatting ---------------------------------------------------------------------------------------------------
@@ -409,11 +409,11 @@ class Features
         return { clangFormat, server: this.server };
     }
 
-    async format(doc: vscode.TextDocument, range?: vscode.Range): Promise<vscode.TextEdit[]>
+    async format(document: vscode.TextDocument, range?: vscode.Range): Promise<vscode.TextEdit[]>
     {
         try
         {
-            return await this.formatUnsafe(doc, range);
+            return await this.formatUnsafe(document, range);
         }
         catch (e)
         {
@@ -422,22 +422,22 @@ class Features
         }
     }
 
-    private async formatUnsafe(doc: vscode.TextDocument, range?: vscode.Range): Promise<vscode.TextEdit[]>
+    private async formatUnsafe(document: vscode.TextDocument, range?: vscode.Range): Promise<vscode.TextEdit[]>
     {
         const tools = this.tools();
         if (tools === undefined)
         {
             return [];
         }
-        const text = doc.getText();
+        const text = document.getText();
         const lines: [number, number] | undefined = range === undefined ? undefined : [range.start.line + 1, range.end.line + 1];
-        const out = await formatPipeline(tools.clangFormat, tools.server, doc.uri.fsPath, text, lines);
-        const edit = out === undefined ? undefined : minimalEdit(text, out);
-        return edit === undefined ? [] : [vscode.TextEdit.replace(new vscode.Range(doc.positionAt(edit.start), doc.positionAt(edit.end)), edit.newText)];
+        const out = await formatPipeline(tools.clangFormat, tools.server, document.uri.fsPath, text, lines);
+        const edit = out === undefined ? undefined : computeMinimalEdit(text, out);
+        return edit === undefined ? [] : [vscode.TextEdit.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.newText)];
     }
 }
 
-export interface Api
+export interface ExtensionApi
 {
     features: Features;
     mayHaveSideEffects: typeof mayHaveSideEffects;
@@ -445,9 +445,9 @@ export interface Api
 
 interface ClangdMiddleware
 {
-    provideHover?: (doc: vscode.TextDocument, pos: vscode.Position, token: vscode.CancellationToken,
+    provideHover?: (document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken,
         next: (...args: unknown[]) => unknown) => Promise<vscode.Hover | null | undefined>;
-    provideCompletionItem?: (doc: vscode.TextDocument, pos: vscode.Position, ctx: vscode.CompletionContext, token: vscode.CancellationToken,
+    provideCompletionItem?: (document: vscode.TextDocument, position: vscode.Position, ctx: vscode.CompletionContext, token: vscode.CancellationToken,
         next: (...args: unknown[]) => unknown) => Promise<unknown>;
 }
 
@@ -458,7 +458,7 @@ const HOOK_MARK = Symbol.for('prismlab-cpp.completion-hook');
  * language client (getApi(1)), whose completion middleware we wrap so that Field items naming one of the struct's
  * fields are dropped there. Outside designated initializers clangd's answer passes through untouched.
  */
-async function hookClangdCompletion(f: Features, context: vscode.ExtensionContext): Promise<void>
+async function hookClangdCompletion(features: Features, context: vscode.ExtensionContext): Promise<void>
 {
     const ext = vscode.extensions.getExtension('llvm-vs-code-extensions.vscode-clangd');
     if (ext === undefined)
@@ -478,14 +478,14 @@ async function hookClangdCompletion(f: Features, context: vscode.ExtensionContex
             }
             middleware[HOOK_MARK] = true;
             const prior = middleware.provideCompletionItem;
-            middleware.provideCompletionItem = async (doc, pos, ctx, token, next) =>
+            middleware.provideCompletionItem = async (document, position, ctx, token, next) =>
             {
-                const answer = await (prior !== undefined ? prior(doc, pos, ctx, token, next) : next(doc, pos, ctx, token));
+                const answer = await (prior !== undefined ? prior(document, position, ctx, token, next) : next(document, position, ctx, token));
                 if (answer === undefined || answer === null)
                 {
                     return answer;
                 }
-                const designators = await f.designatorContext(doc, pos);
+                const designators = await features.designatorContext(document, position);
                 if (designators === undefined)
                 {
                     return answer;
@@ -503,9 +503,9 @@ async function hookClangdCompletion(f: Features, context: vscode.ExtensionContex
             // Hover: clangd puts the comment lines above a declaration into its documentation, so `//[[meta::...]]` tags show
             // up there. prismlabCpp.hover.metaTags = "hide" removes them from clangd's hover text.
             const priorHover = middleware.provideHover;
-            middleware.provideHover = async (doc, pos, token, next) =>
+            middleware.provideHover = async (document, position, token, next) =>
             {
-                const hover = (await (priorHover !== undefined ? priorHover(doc, pos, token, next) : next(doc, pos, token))) as vscode.Hover | null | undefined;
+                const hover = (await (priorHover !== undefined ? priorHover(document, position, token, next) : next(document, position, token))) as vscode.Hover | null | undefined;
                 if (!hover || vscode.workspace.getConfiguration('prismlabCpp').get<string>('hover.metaTags', 'show') !== 'hide')
                 {
                     return hover;
@@ -521,16 +521,16 @@ async function hookClangdCompletion(f: Features, context: vscode.ExtensionContex
     }
 }
 
-export function activate(context: vscode.ExtensionContext): Api
+export function activate(context: vscode.ExtensionContext): ExtensionApi
 {
-    const f = new Features();
-    context.subscriptions.push({ dispose: () => f.dispose() });
+    const features = new Features();
+    context.subscriptions.push({ dispose: () => features.dispose() });
 
     context.subscriptions.push(
-        vscode.languages.registerCompletionItemProvider(SELECTOR, { provideCompletionItems: (d, p) => f.complete(d, p) }, '.'),
-        vscode.languages.registerInlayHintsProvider(SELECTOR, { provideInlayHints: (d, r, t) => f.hints(d, r, t) }),
-        vscode.languages.registerCompletionItemProvider(SELECTOR, { provideCompletionItems: (d, p) => f.metaComplete(d, p) }, '.', '[', '(', ','),
-        vscode.languages.registerHoverProvider(SELECTOR, { provideHover: (d, p) => f.metaHover(d, p) }),
+        vscode.languages.registerCompletionItemProvider(SELECTOR, { provideCompletionItems: (d, parsed) => features.complete(d, parsed) }, '.'),
+        vscode.languages.registerInlayHintsProvider(SELECTOR, { provideInlayHints: (d, r, t) => features.hints(d, r, t) }),
+        vscode.languages.registerCompletionItemProvider(SELECTOR, { provideCompletionItems: (d, parsed) => features.provideMetaCompletionItems(d, parsed) }, '.', '[', '(', ','),
+        vscode.languages.registerHoverProvider(SELECTOR, { provideHover: (d, parsed) => features.provideMetaHover(d, parsed) }),
         vscode.commands.registerCommand('prismlabCpp.toggleMetaTagsInHover', async (): Promise<string> =>
         {
             const c = vscode.workspace.getConfiguration('prismlabCpp');
@@ -541,7 +541,7 @@ export function activate(context: vscode.ExtensionContext): Api
         vscode.commands.registerCommand('prismlabCpp.sortDesignatedInitializer', async (): Promise<string> =>
         {
             const editor = vscode.window.activeTextEditor;
-            const message = editor === undefined ? 'no active editor' : await f.sortAtCursor(editor);
+            const message = editor === undefined ? 'no active editor' : await features.sortAtCursor(editor);
             void vscode.window.setStatusBarMessage('PrismLab: ' + message, 5000);
             return message; // also the command's result, so tests and other extensions can read why nothing happened
         }),
@@ -550,30 +550,30 @@ export function activate(context: vscode.ExtensionContext): Api
             const editor = vscode.window.activeTextEditor;
             if (editor !== undefined)
             {
-                const edits = await f.format(editor.document);
+                const edits = await features.format(editor.document);
                 await editor.edit((b) => edits.forEach((e) => b.replace(e.range, e.newText)));
             }
         }),
         vscode.workspace.onWillSaveTextDocument((e) =>
         {
-            if (LANGUAGES.includes(e.document.languageId) && flag('sortDesignatedOnSave'))
+            if (LANGUAGES.includes(e.document.languageId) && isSettingEnabled('sortDesignatedOnSave'))
             {
-                e.waitUntil(f.sortAll(e.document));
+                e.waitUntil(features.sortAll(e.document));
             }
         }),
-        vscode.workspace.onDidSaveTextDocument(() => f.fields.invalidate())
+        vscode.workspace.onDidSaveTextDocument(() => features.fields.invalidate())
     );
 
-    void hookClangdCompletion(f, context);
+    void hookClangdCompletion(features, context);
 
     if (vscode.workspace.getConfiguration('prismlabCpp').get<boolean>('format.enabled', true))
     {
         context.subscriptions.push(
-            vscode.languages.registerDocumentFormattingEditProvider(SELECTOR, { provideDocumentFormattingEdits: (d) => f.format(d) }),
-            vscode.languages.registerDocumentRangeFormattingEditProvider(SELECTOR, { provideDocumentRangeFormattingEdits: (d, r) => f.format(d, r) })
+            vscode.languages.registerDocumentFormattingEditProvider(SELECTOR, { provideDocumentFormattingEdits: (d) => features.format(d) }),
+            vscode.languages.registerDocumentRangeFormattingEditProvider(SELECTOR, { provideDocumentRangeFormattingEdits: (d, r) => features.format(d, r) })
         );
     }
-    return { features: f, mayHaveSideEffects };
+    return { features: features, mayHaveSideEffects };
 }
 
 export function deactivate(): void

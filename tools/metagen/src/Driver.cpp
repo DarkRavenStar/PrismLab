@@ -1,4 +1,4 @@
-// tools/metagen/src/driver.cpp
+// tools/metagen/src/Driver.cpp
 // One metagen run over a file list: cache check, parallel parse + emit, write-if-changed, registry, depfile, stamp.
 //
 // Warm path per input (no work for the file at all): stat the input; when size and modification time equal the
@@ -16,8 +16,8 @@
 #include <set>
 #include <thread>
 
-#include "metagen.h"
-#include "zone.h"
+#include "Metagen.h"
+#include "ProfileZone.h"
 
 namespace metagen
 {
@@ -28,17 +28,17 @@ namespace
 constexpr std::string_view CACHE_MAGIC = "metagen-cache 2";
 constexpr size_t PARALLEL_MIN_FILES = 4; // below this, thread start-up costs more than it saves
 
-uint64_t Mix(uint64_t h)
+uint64_t Mix(uint64_t hash)
 {
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdull;
-    h ^= h >> 33;
-    h *= 0xc4ceb9fe1a85ec53ull;
-    h ^= h >> 33;
-    return h;
+    hash ^= hash >> 33;
+    hash *= 0xff51afd7ed558ccdull;
+    hash ^= hash >> 33;
+    hash *= 0xc4ceb9fe1a85ec53ull;
+    hash ^= hash >> 33;
+    return hash;
 }
 
-bool ReadWhole(const std::string& path, std::string& out)
+bool ReadFileContents(const std::string& path, std::string& out)
 {
     std::FILE* file = std::fopen(path.c_str(), "rb");
     if (!file)
@@ -54,7 +54,7 @@ bool ReadWhole(const std::string& path, std::string& out)
     return got == out.size();
 }
 
-bool WriteWhole(const std::string& path, std::string_view data)
+bool WriteFileContents(const std::string& path, std::string_view data)
 {
     std::FILE* file = std::fopen(path.c_str(), "wb");
     if (!file)
@@ -70,7 +70,7 @@ bool WriteWhole(const std::string& path, std::string_view data)
 int WriteIfChanged(const std::string& path, std::string_view data, bool check)
 {
     std::string old;
-    if (ReadWhole(path, old) && old == data)
+    if (ReadFileContents(path, old) && old == data)
     {
         return 0;
     }
@@ -78,10 +78,10 @@ int WriteIfChanged(const std::string& path, std::string_view data, bool check)
     {
         return 1;
     }
-    return WriteWhole(path, data) ? 1 : -1;
+    return WriteFileContents(path, data) ? 1 : -1;
 }
 
-std::string Normalize(const fs::path& p)
+std::string NormalizePath(const fs::path& p)
 {
     std::string s = p.lexically_normal().generic_string();
     return s;
@@ -91,7 +91,7 @@ struct CacheEntry
 {
     uint64_t m_Hash = 0;
     uint64_t m_Size = 0;
-    int64_t m_Time = 0;
+    int64_t m_LastWriteTime = 0;
 };
 
 struct Job
@@ -99,25 +99,25 @@ struct Job
     std::string m_Input;
     std::string m_Stem;
     std::string m_Output;
-    std::string m_Include;
+    std::string m_IncludePath;
     std::string m_Source; // shown in generated comments: include path
     bool m_IsTable = false;
     uint64_t m_Size = 0;
     int64_t m_Time = 0;
-    bool m_Hit = false;
+    bool m_IsCacheHit = false;
     bool m_OutputExists = false;
     // results
     CacheEntry m_NewEntry;
-    bool m_Ok = true;
-    bool m_Parsed = false;
-    int m_Write = 0; // 1 written (or stale in --check), 0 unchanged
+    bool m_Succeeded = true;
+    bool m_WasParsed = false;
+    int m_WriteResult = 0; // 1 written (or stale in --check), 0 unchanged
     std::string m_Messages;
 };
 
 uint64_t OptionsSeed(const RunOptions& options)
 {
     std::string key(TOOL_VERSION);
-    key += options.m_Variant == Variant::TABLE ? "|table|" : "|template|";
+    key += options.m_Variant == RuntimeVariant::TABLE ? "|table|" : "|template|";
     key += options.m_Target;
     key += '|';
     key += options.m_IncludeRoot;
@@ -131,11 +131,11 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     bool read = false;
     {
         METAGEN_ZONE("read");
-        read = ReadWhole(job.m_Input, text);
+        read = ReadFileContents(job.m_Input, text);
     }
     if (!read)
     {
-        job.m_Ok = false;
+        job.m_Succeeded = false;
         job.m_Messages = job.m_Input + ": error: cannot read file\n";
         return;
     }
@@ -144,19 +144,19 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
         job.m_NewEntry.m_Hash = HashBytes(text.data(), text.size(), seed);
     }
     job.m_NewEntry.m_Size = job.m_Size;
-    job.m_NewEntry.m_Time = job.m_Time;
+    job.m_NewEntry.m_LastWriteTime = job.m_Time;
     auto found = cache.find(job.m_Input);
     if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
     {
-        job.m_Hit = true; // touched, not changed
+        job.m_IsCacheHit = true; // touched, not changed
         return;
     }
-    job.m_Parsed = true;
+    job.m_WasParsed = true;
     FileModel model = job.m_IsTable ? ParseTable(text) : ParseHeader(text);
-    if (!model.m_Errors.empty())
+    if (!model.m_Diagnostics.empty())
     {
-        job.m_Ok = false;
-        for (const Diagnostic& d : model.m_Errors)
+        job.m_Succeeded = false;
+        for (const Diagnostic& d : model.m_Diagnostics)
         {
             job.m_Messages += job.m_Input + ":" + std::to_string(d.m_Line) + ":" + std::to_string(d.m_Column) +
                               ": error: " + d.m_Message + "\n";
@@ -166,7 +166,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     EmitOptions emit;
     emit.m_Variant = options.m_Variant;
     emit.m_Target = options.m_Target;
-    emit.m_IncludePath = job.m_Include;
+    emit.m_IncludePath = job.m_IncludePath;
     emit.m_Stem = job.m_Stem;
     emit.m_SourcePath = job.m_Source;
     std::string out;
@@ -177,11 +177,11 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     {
         // Own block: Tracy allows one zone per scope (its ZoneScopedN declares a fixed variable name).
         METAGEN_ZONE("write if changed");
-        job.m_Write = WriteIfChanged(job.m_Output, out, options.m_Check);
+        job.m_WriteResult = WriteIfChanged(job.m_Output, out, options.m_IsCheckOnly);
     }
-    if (job.m_Write < 0)
+    if (job.m_WriteResult < 0)
     {
-        job.m_Ok = false;
+        job.m_Succeeded = false;
         job.m_Messages = job.m_Output + ": error: cannot write file\n";
     }
 }
@@ -190,7 +190,7 @@ std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t se
 {
     std::map<std::string, CacheEntry> cache;
     std::string text;
-    if (!ReadWhole(path, text))
+    if (!ReadFileContents(path, text))
     {
         return cache;
     }
@@ -230,14 +230,14 @@ std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t se
             CacheEntry e;
             e.m_Hash = hash;
             e.m_Size = size;
-            e.m_Time = time;
+            e.m_LastWriteTime = time;
             cache[copy.substr(static_cast<size_t>(consumed))] = e;
         }
     }
     return cache;
 }
 
-std::string DepfileEscape(const std::string& path)
+std::string EscapeDepfilePath(const std::string& path)
 {
     std::string out;
     for (char c : path)
@@ -286,13 +286,13 @@ int Run(const RunOptions& options, RunStats& stats)
         std::fprintf(stderr, "metagen: error: --out-dir is required\n");
         return 2;
     }
-    if (!options.m_Check)
+    if (!options.m_IsCheckOnly)
     {
         fs::create_directories(options.m_OutputDirectory, ec);
     }
     const uint64_t seed = OptionsSeed(options);
     const std::string targetId = MakeIdentifier(options.m_Target);
-    const std::string cachePath = Normalize(fs::path(options.m_OutputDirectory) / (targetId + ".metagen-cache"));
+    const std::string cachePath = NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".metagen-cache"));
     std::map<std::string, CacheEntry> cache;
     if (options.m_UseCache)
     {
@@ -311,20 +311,20 @@ int Run(const RunOptions& options, RunStats& stats)
     for (const std::string& input : options.m_Inputs)
     {
         Job job;
-        const fs::path abs = fs::absolute(input, ec).lexically_normal();
-        job.m_Input = Normalize(abs);
-        job.m_IsTable = abs.extension() == ".meta";
-        job.m_Stem = MakeIdentifier(abs.stem().string());
+        const fs::path absolutePath = fs::absolute(input, ec).lexically_normal();
+        job.m_Input = NormalizePath(absolutePath);
+        job.m_IsTable = absolutePath.extension() == ".meta";
+        job.m_Stem = MakeIdentifier(absolutePath.stem().string());
         std::string include = job.m_Input;
         if (!includeRoot.empty())
         {
-            const fs::path rel = abs.lexically_relative(includeRoot);
-            if (!rel.empty() && rel.native()[0] != '.')
+            const fs::path relativePath = absolutePath.lexically_relative(includeRoot);
+            if (!relativePath.empty() && relativePath.native()[0] != '.')
             {
-                include = rel.generic_string();
+                include = relativePath.generic_string();
             }
         }
-        job.m_Include = include;
+        job.m_IncludePath = include;
         job.m_Source = include;
         ++stemCount[job.m_Stem];
         jobs.push_back(std::move(job));
@@ -334,10 +334,10 @@ int Run(const RunOptions& options, RunStats& stats)
     {
         if (stemCount[job.m_Stem] > 1)
         {
-            const size_t dot = job.m_Include.find_last_of('.');
-            const size_t slash = job.m_Include.find_last_of('/');
+            const size_t dot = job.m_IncludePath.find_last_of('.');
+            const size_t slash = job.m_IncludePath.find_last_of('/');
             const bool hasExtension = dot != std::string::npos && (slash == std::string::npos || dot > slash);
-            job.m_Stem = MakeIdentifier(hasExtension ? job.m_Include.substr(0, dot) : job.m_Include);
+            job.m_Stem = MakeIdentifier(hasExtension ? job.m_IncludePath.substr(0, dot) : job.m_IncludePath);
         }
         auto [it, inserted] = nameOwner.emplace(job.m_Stem, job.m_Input);
         if (!inserted)
@@ -350,11 +350,11 @@ int Run(const RunOptions& options, RunStats& stats)
                 job.m_Stem.c_str(),
                 it->second.c_str()
             );
-            job.m_Ok = false;
+            job.m_Succeeded = false;
             exitCode = 2;
             continue;
         }
-        job.m_Output = Normalize(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
+        job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
     }
     jobs.erase
     (
@@ -364,17 +364,17 @@ int Run(const RunOptions& options, RunStats& stats)
             jobs.end(),
             [](const Job& job)
             {
-                return !job.m_Ok;
+                return !job.m_Succeeded;
             }
         ),
         jobs.end()
     );
 
     // Outputs that exist: one listing of the output folder instead of one query per output.
-    std::set<std::string> existing;
+    std::set<std::string> existingOutputs;
     for (const fs::directory_entry& entry : fs::directory_iterator(options.m_OutputDirectory, ec))
     {
-        existing.insert(Normalize(entry.path()));
+        existingOutputs.insert(NormalizePath(entry.path()));
     }
     ec.clear();
 
@@ -385,19 +385,19 @@ int Run(const RunOptions& options, RunStats& stats)
         if (ec || !entry.is_regular_file(ec))
         {
             std::fprintf(stderr, "%s: error: input file not found\n", job.m_Input.c_str());
-            job.m_Ok = false;
+            job.m_Succeeded = false;
             exitCode = 2;
             ec.clear();
             continue;
         }
         job.m_Size = static_cast<uint64_t>(entry.file_size(ec));
         job.m_Time = static_cast<int64_t>(entry.last_write_time(ec).time_since_epoch().count());
-        job.m_OutputExists = existing.count(job.m_Output) != 0;
+        job.m_OutputExists = existingOutputs.count(job.m_Output) != 0;
         auto found = cache.find(job.m_Input);
-        if (found != cache.end() && found->second.m_Size == job.m_Size && found->second.m_Time == job.m_Time &&
+        if (found != cache.end() && found->second.m_Size == job.m_Size && found->second.m_LastWriteTime == job.m_Time &&
             job.m_OutputExists)
         {
-            job.m_Hit = true;
+            job.m_IsCacheHit = true;
             job.m_NewEntry = found->second;
         }
     }
@@ -409,34 +409,34 @@ int Run(const RunOptions& options, RunStats& stats)
             jobs.end(),
             [](const Job& job)
             {
-                return !job.m_Ok;
+                return !job.m_Succeeded;
             }
         ),
         jobs.end()
     );
-    stats.m_Files = static_cast<uint32_t>(jobs.size());
+    stats.m_FileCount = static_cast<uint32_t>(jobs.size());
 
     // Parallel: everything that was not a stat hit.
-    std::vector<Job*> work;
+    std::vector<Job*> pendingJobs;
     for (Job& job : jobs)
     {
-        if (!job.m_Hit)
+        if (!job.m_IsCacheHit)
         {
-            work.push_back(&job);
+            pendingJobs.push_back(&job);
         }
     }
-    if (work.size() < PARALLEL_MIN_FILES)
+    if (pendingJobs.size() < PARALLEL_MIN_FILES)
     {
-        for (Job* job : work)
+        for (Job* job : pendingJobs)
         {
             ProcessJob(*job, options, seed, cache);
         }
     }
     else
     {
-        unsigned threads = options.m_Jobs ? options.m_Jobs : std::max(1u, std::thread::hardware_concurrency());
-        threads = std::min<unsigned>(threads, static_cast<unsigned>(work.size()));
-        std::atomic<size_t> next{ 0 };
+        unsigned threads = options.m_JobCount ? options.m_JobCount : std::max(1u, std::thread::hardware_concurrency());
+        threads = std::min<unsigned>(threads, static_cast<unsigned>(pendingJobs.size()));
+        std::atomic<size_t> nextJobIndex{ 0 };
         std::vector<std::thread> pool;
         pool.reserve(threads);
         for (unsigned t = 0; t < threads; ++t)
@@ -445,9 +445,9 @@ int Run(const RunOptions& options, RunStats& stats)
             (
                 [&]
                 {
-                    for (size_t i = next++; i < work.size(); i = next++)
+                    for (size_t i = nextJobIndex++; i < pendingJobs.size(); i = nextJobIndex++)
                     {
-                        ProcessJob(*work[i], options, seed, cache);
+                        ProcessJob(*pendingJobs[i], options, seed, cache);
                     }
                 }
             );
@@ -464,34 +464,34 @@ int Run(const RunOptions& options, RunStats& stats)
     for (const Job& job : jobs)
     {
         stems.push_back(job.m_Stem);
-        stats.m_CacheHits += job.m_Hit ? 1 : 0;
-        stats.m_Parsed += job.m_Parsed ? 1 : 0;
-        if (!job.m_Ok)
+        stats.m_CacheHits += job.m_IsCacheHit ? 1 : 0;
+        stats.m_ParsedCount += job.m_WasParsed ? 1 : 0;
+        if (!job.m_Succeeded)
         {
             std::fputs(job.m_Messages.c_str(), stderr);
             ++stats.m_Errors;
             exitCode = 2;
             continue;
         }
-        if (job.m_Write == 1)
+        if (job.m_WriteResult == 1)
         {
-            ++stats.m_Written;
-            if (options.m_Verbose || options.m_Check)
+            ++stats.m_WrittenCount;
+            if (options.m_IsVerbose || options.m_IsCheckOnly)
             {
-                std::printf("%s %s\n", options.m_Check ? "stale" : "wrote", job.m_Output.c_str());
+                std::printf("%s %s\n", options.m_IsCheckOnly ? "stale" : "wrote", job.m_Output.c_str());
             }
         }
         auto found = cache.find(job.m_Input);
         cacheChanged |= found == cache.end() || found->second.m_Hash != job.m_NewEntry.m_Hash ||
-                        found->second.m_Size != job.m_NewEntry.m_Size || found->second.m_Time != job.m_NewEntry.m_Time;
+                        found->second.m_Size != job.m_NewEntry.m_Size || found->second.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
     }
     cacheChanged |= cache.size() != jobs.size();
     std::sort(stems.begin(), stems.end());
-    const std::string registryPath = Normalize(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
+    const std::string registryPath = NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
     const int registryWrite = [&]
     {
         METAGEN_ZONE("registry");
-        return WriteIfChanged(registryPath, EmitRegistry(options.m_Target, stems), options.m_Check);
+        return WriteIfChanged(registryPath, EmitRegistry(options.m_Target, stems), options.m_IsCheckOnly);
     }();
     if (registryWrite < 0)
     {
@@ -500,17 +500,17 @@ int Run(const RunOptions& options, RunStats& stats)
     }
     else if (registryWrite == 1)
     {
-        ++stats.m_Written;
-        if (options.m_Verbose || options.m_Check)
+        ++stats.m_WrittenCount;
+        if (options.m_IsVerbose || options.m_IsCheckOnly)
         {
-            std::printf("%s %s\n", options.m_Check ? "stale" : "wrote", registryPath.c_str());
+            std::printf("%s %s\n", options.m_IsCheckOnly ? "stale" : "wrote", registryPath.c_str());
         }
     }
 
-    if (options.m_Check)
+    if (options.m_IsCheckOnly)
     {
         stats.m_Seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        return exitCode ? exitCode : (stats.m_Written ? 1 : 0);
+        return exitCode ? exitCode : (stats.m_WrittenCount ? 1 : 0);
     }
     if (cacheChanged && options.m_UseCache)
     {
@@ -520,7 +520,7 @@ int Run(const RunOptions& options, RunStats& stats)
         text += line;
         for (const Job& job : jobs)
         {
-            if (!job.m_Ok)
+            if (!job.m_Succeeded)
             {
                 continue;  // retried next run
             }
@@ -531,28 +531,28 @@ int Run(const RunOptions& options, RunStats& stats)
                 "%016llx %llu %lld ",
                 static_cast<unsigned long long>(job.m_NewEntry.m_Hash),
                 static_cast<unsigned long long>(job.m_NewEntry.m_Size),
-                static_cast<long long>(job.m_NewEntry.m_Time)
+                static_cast<long long>(job.m_NewEntry.m_LastWriteTime)
             );
             text += line;
             text += job.m_Input;
             text += '\n';
         }
-        WriteWhole(cachePath, text);
+        WriteFileContents(cachePath, text);
     }
     if (!options.m_Depfile.empty())
     {
         std::string text =
-            DepfileEscape(options.m_Stamp.empty() ? registryPath : Normalize(fs::absolute(options.m_Stamp, ec))) + ":";
+            EscapeDepfilePath(options.m_Stamp.empty() ? registryPath : NormalizePath(fs::absolute(options.m_Stamp, ec))) + ":";
         for (const Job& job : jobs)
         {
-            text += " \\\n  " + DepfileEscape(job.m_Input);
+            text += " \\\n  " + EscapeDepfilePath(job.m_Input);
         }
         text += "\n";
         WriteIfChanged(options.m_Depfile, text, false);
     }
     if (!options.m_Stamp.empty() && exitCode == 0)
     {
-        WriteWhole(options.m_Stamp, "");  // touched on every successful run
+        WriteFileContents(options.m_Stamp, "");  // touched on every successful run
     }
     stats.m_Seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     return exitCode;

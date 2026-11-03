@@ -37,7 +37,7 @@ test('field order from clang: namespace, alias target, template, nested', { skip
     assert.deepStrictEqual(await get('gfx::Texture'), ['debugName', 'width', 'rect', 'height', 'renderTarget']);
     assert.deepStrictEqual(await get('gfx::Rect'), ['x', 'y', 'w']);
     assert.deepStrictEqual(await get('gfx::Box<int>'), ['value', 'count', 'valid']);
-    assert.deepStrictEqual(await get('app::Options'), ['first', 'second', 'third']);
+    assert.deepStrictEqual(await get('app::FormatOptions'), ['first', 'second', 'third']);
     assert.strictEqual(await get('gfx::DoesNotExist'), undefined, 'fail closed on unknown types');
 });
 
@@ -57,7 +57,7 @@ test('clangd reports the initialized type for declarations, aliases, call argume
     try
     {
         const type = (needle: string) => client.initListType(uri, text, at(needle).start, at(needle).end);
-        assert.strictEqual(await type('app::Options a = {'), 'app::Options');
+        assert.strictEqual(await type('app::FormatOptions a = {'), 'app::FormatOptions');
         assert.strictEqual(await type('gfx::Tex t{'), 'gfx::Texture');
         assert.strictEqual(await type('gfx::Box<int> b = {'), 'gfx::Box<int>');
         assert.strictEqual(await type('{ .y = 1, .x = 3 }'), 'gfx::Rect');

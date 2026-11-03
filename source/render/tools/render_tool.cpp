@@ -49,7 +49,7 @@ constexpr f64 GOLDEN_MAX_BAD_FRACTION = 0.005;  // at most 0.5 % of the pixels m
 constexpr u32 BENCH_WARMUP_FRAMES = 3;
 constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f;  // radians; the visible set changes a little every frame
 
-struct Options
+struct FormatOptions
 {
     const char* m_Caps = nullptr;
     bool m_PrintCaps = false;
@@ -92,9 +92,9 @@ MeshShape ParseShape(const std::string& name)
     return MeshShape::SPHERE;
 }
 
-Options ParseOptions(int argc, char** argv)
+FormatOptions ParseOptions(int argc, char** argv)
 {
-    Options o;
+    FormatOptions o;
     for (int i = 1; i < argc; ++i)
     {
         const std::string arg = argv[i];
@@ -272,7 +272,7 @@ bool LoadPng(const char* path, std::vector<u8>& rgba, u32& width, u32& height)
 }
 
 // Opens the device and loads the shaders; returns EXIT_SKIPPED-compatible failure codes.
-int OpenGpu(const Options& o, Device& device, ShaderBlobs& blobs)
+int OpenGpu(const FormatOptions& o, Device& device, ShaderBlobs& blobs)
 {
     if (!CreateDevice(device, { .m_PreferredDriver = o.m_Backend, .m_Debug = false }))
     {
@@ -305,7 +305,7 @@ void PrintCaps(const Capabilities& caps)
     );
 }
 
-int RunPreview(const Options& o, const char* outputPath)
+int RunPreview(const FormatOptions& o, const char* outputPath)
 {
     Device device;
     ShaderBlobs blobs;
@@ -423,7 +423,7 @@ int CompareWithGolden(
     return ok ? 0 : 1;
 }
 
-int RunGoldenCheck(const Options& o)
+int RunGoldenCheck(const FormatOptions& o)
 {
     Device device;
     ShaderBlobs blobs;
@@ -514,7 +514,7 @@ bool BuildEnvironment(const char* name, IblData& ibl)
 
 // Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size).
 int RenderViewer(
-    const Options& o,
+    const FormatOptions& o,
     const char* modelName,
     const char* environment,
     u32 size,
@@ -570,7 +570,7 @@ int RenderViewer(
     return ok ? 0 : 1;
 }
 
-int RunViewer(const Options& o)
+int RunViewer(const FormatOptions& o)
 {
     std::vector<u8> rgba;
     std::string backend;
@@ -587,11 +587,11 @@ int RunViewer(const Options& o)
     return SavePng(o.m_ScreenshotPath, rgba, o.m_Size, o.m_Size) ? 0 : 1;
 }
 
-int RunViewerGolden(const Options& o)
+int RunViewerGolden(const FormatOptions& o)
 {
     std::vector<u8> rgba;
     std::string backend;
-    Options golden = o;
+    FormatOptions golden = o;
     golden.m_Yaw = 0.0f;
     golden.m_Pitch = 0.0f;
     if (const int code = RenderViewer(golden, "grid", "sky", VIEWER_GOLDEN_SIZE, rgba, backend))
@@ -679,7 +679,7 @@ BenchResult BenchDod(StressScene& scene, const StressDesc& desc, u32 frames, f32
     return r;
 }
 
-int RunStressBench(const Options& o)
+int RunStressBench(const FormatOptions& o)
 {
     const StressDesc desc = { .m_Count = o.m_Instances };
     const f32 aspect = static_cast<f32>(o.m_Width) / static_cast<f32>(o.m_Height);
@@ -715,7 +715,7 @@ int RunStressBench(const Options& o)
 }
 
 // The scene of the GPU stress run: the stress lattice, or with --models copies of those models (showcase). 0 = ok.
-int MakeSceneForRun(const Options& o, StressScene& scene, const StressDesc& desc, f32 aspect)
+int MakeSceneForRun(const FormatOptions& o, StressScene& scene, const StressDesc& desc, f32 aspect)
 {
     std::vector<ModelAsset> showcaseModels;  // kept alive until the pointers are used
     if (o.m_Models != nullptr)
@@ -758,7 +758,7 @@ int MakeSceneForRun(const Options& o, StressScene& scene, const StressDesc& desc
     return 0;
 }
 
-int RunStressGpu(const Options& o)
+int RunStressGpu(const FormatOptions& o)
 {
     Device device;
     ShaderBlobs blobs;
@@ -913,7 +913,7 @@ int RunStressGpu(const Options& o)
 
 int main(int argc, char** argv)
 {
-    const Options o = ParseOptions(argc, argv);
+    const FormatOptions o = ParseOptions(argc, argv);
     if (o.m_PrintCaps)
     {
         Device device;

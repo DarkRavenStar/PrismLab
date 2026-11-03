@@ -22,7 +22,7 @@ function(metagen_target_warnings target)
     endif()
 endfunction()
 
-add_library(metagen_core STATIC src/lexer.cpp src/parse_header.cpp src/parse_table.cpp src/emit.cpp src/driver.cpp)
+add_library(metagen_core STATIC src/Lexer.cpp src/ParseHeader.cpp src/ParseTable.cpp src/Emit.cpp src/Driver.cpp)
 target_include_directories(metagen_core PUBLIC src)
 target_compile_features(metagen_core PUBLIC cxx_std_20)
 metagen_target_warnings(metagen_core)
@@ -33,7 +33,7 @@ if(NOT WIN32)
     target_link_libraries(metagen_core PUBLIC Threads::Threads)
 endif()
 
-# Profiler zones (src/zone.h) for measurements only: compiles engine/profile's Chrome-trace writer into metagen_core
+# Profiler zones (src/ProfileZone.h) for measurements only: compiles engine/profile's Chrome-trace writer into metagen_core
 # (it needs nothing from the engine but core/BasicTypes.h), plus the Tracy client when METAGEN_TRACY_SOURCE_DIR names the
 # folder holding TracyClient.cpp. OFF for the shipped tool, so metagen keeps no engine dependency.
 option(METAGEN_PROFILE "Profiler zones through engine/profile (benchmarks only)" OFF)
@@ -61,7 +61,7 @@ if(METAGEN_PROFILE)
     endif()
 endif()
 
-add_executable(metagen src/main.cpp)
+add_executable(metagen src/Main.cpp)
 target_link_libraries(metagen PRIVATE metagen_core)
 metagen_target_warnings(metagen)
 if(COMMAND engine_embed_manifest)
@@ -69,10 +69,10 @@ if(COMMAND engine_embed_manifest)
 endif()
 
 if(METAGEN_BUILD_TESTS)
-    add_executable(metagen_tests tests/test_main.cpp)
+    add_executable(metagen_tests tests/TestMain.cpp)
     target_link_libraries(metagen_tests PRIVATE metagen_core)
     metagen_target_warnings(metagen_tests)
-    add_executable(metagen_bench bench/bench.cpp)
+    add_executable(metagen_bench bench/Bench.cpp)
     target_link_libraries(metagen_bench PRIVATE metagen_core)
     metagen_target_warnings(metagen_bench)
     if(COMMAND engine_embed_manifest)

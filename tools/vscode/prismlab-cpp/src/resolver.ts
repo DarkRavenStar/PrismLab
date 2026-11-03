@@ -15,13 +15,13 @@ export interface FieldInfo
     fields: string[]; // declaration order
 }
 
-export interface Position
+export interface LspPosition
 {
     line: number;
     character: number;
 }
 
-export interface Settings
+export interface PrismlabConfiguration
 {
     clangdPath: string;
     clangPath: string;
@@ -80,7 +80,7 @@ function clangdDatabaseDir(dir: string): string | undefined
     return m === null ? undefined : path.resolve(dir, m[1]);
 }
 
-export function flagsFor(file: string, settings: Settings): string[]
+export function flagsFor(file: string, settings: PrismlabConfiguration): string[]
 {
     const dirs: string[] = [];
     if (settings.compileCommandsDir !== '')
@@ -319,7 +319,7 @@ export class ClangdClient
     }
 
     /** The type initialized by the braced list spanning [start, end], or undefined. */
-    async initListType(uri: string, text: string, start: Position, end: Position): Promise<string | undefined>
+    async initListType(uri: string, text: string, start: LspPosition, end: LspPosition): Promise<string | undefined>
     {
         await this.start();
         await this.sync(uri, text);
@@ -477,7 +477,7 @@ export function runClangDump(clang: string, flags: string[], file: string, text:
 }
 
 /** Strips template arguments: `ns::Box<int>` -> `ns::Box`. */
-export function baseName(qualified: string): string
+export function unqualifiedName(qualified: string): string
 {
     const lt = qualified.indexOf('<');
     return lt < 0 ? qualified : qualified.slice(0, lt);
@@ -494,7 +494,7 @@ export class FieldService
     };
     private readonly cache = new Map<string, { fields: FieldDetail[]; stamp: number }>();
 
-    constructor(private readonly getSettings: () => Settings, private readonly rootUri: () => string)
+    constructor(private readonly getSettings: () => PrismlabConfiguration, private readonly rootUri: () => string)
     {
     }
 
@@ -537,7 +537,7 @@ export class FieldService
     }
 
     /** Type of the '{' at [start,end] using clangd, or the textual guess; undefined when neither is available. */
-    async typeOf(file: string, uri: string, text: string, start: Position, end: Position, guess: string | undefined): Promise<string | undefined>
+    async typeOf(file: string, uri: string, text: string, start: LspPosition, end: LspPosition, guess: string | undefined): Promise<string | undefined>
     {
         const clangd = this.getClangd();
         if (clangd !== undefined)
@@ -573,7 +573,7 @@ export class FieldService
             this.problem(missingToolMessage('clang', 'prismlabCpp.clangPath', s.clangPath));
             return undefined;
         }
-        const simple = baseName(typeName);
+        const simple = unqualifiedName(typeName);
         const out = await runClangDump(clang, [...flagsFor(file, s), ...extraFlags], file, text, simple, 15000);
         const fields = detailsFromDumps(splitJsonDocs(out), simple.split('::').pop() as string);
         if (fields === undefined)

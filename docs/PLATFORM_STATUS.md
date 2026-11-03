@@ -18,7 +18,7 @@ A row states only what was run; "not run" is written where it applies.
 
 ## Android touch mapping
 
-Source: `source/editor/touch.cpp` (pure maths, tests in `tests/touch_tests.cpp`) and the glue in `source/editor/main.cpp`.
+SourceText: `source/editor/touch.cpp` (pure maths, tests in `tests/touch_tests.cpp`) and the glue in `source/editor/main.cpp`.
 One finger keeps SDL's touch-to-mouse mapping (left button: select, move nodes, box select).
 Two fingers: SDL's own `SDL_EVENT_PINCH_UPDATE` (Android's scale gesture detector) becomes mouse-wheel notches at the finger centre (pinch zoom, 10 percent per notch like the wheel), the finger centre drives a held middle button (canvas pan; SDL has no two-finger pan event).
 SDL's synthesized mouse events are dropped while a two-finger gesture runs.

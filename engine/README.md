@@ -22,6 +22,6 @@ cmake --build --preset msvc
 ctest --preset msvc
 ```
 
-Options: `ENGINE_BUILD_TESTS` (default ON when top level), `ENGINE_WARNINGS_AS_ERRORS` (ON), `ENGINE_TRACY_SOURCE_DIR` (empty = Tracy off).
+FormatOptions: `ENGINE_BUILD_TESTS` (default ON when top level), `ENGINE_WARNINGS_AS_ERRORS` (ON), `ENGINE_TRACY_SOURCE_DIR` (empty = Tracy off).
 `cmake/EngineUtil.cmake` offers `engine_target_warnings`, `engine_embed_manifest` (Windows `asInvoker` manifest) and `engine_add_tests` to consumers.
 Style: [docs/style/README.md](../docs/style/README.md).

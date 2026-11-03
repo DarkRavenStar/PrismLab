@@ -47,7 +47,7 @@ test('codemod: --check reports, a run sorts, a second run is a no-op, unsafe lis
         assert.match(text, /\{ \.width = 2, \.height = 1 \}\);/, 'call argument');
         assert.match(text, /\.width = 5,\s+\.rect = \{ \.x = 3, \.y = 1 \},\s+\.height = 2,/, 'nested aggregates, inner and outer');
         assert.match(text, /\.third = gfx::Counter\(\),\s+\.first = gfx::Counter\(\)/, 'side effects stay as written');
-        assert.match(first.out, /designated\.cpp:\d+: refused \(app::Options\): reordering would change the order of initializers with side effects/);
+        assert.match(first.out, /designated\.cpp:\d+: refused \(app::FormatOptions\): reordering would change the order of initializers with side effects/);
         assert.match(text, /\.first = static_cast<int>\(1\.5\),\s+\/\/ leading comment of second\s+\.second = sizeof\(int\),\s+\.third = 3, \/\/ keep with third/);
 
         const second = run(dir, '--check', '-q');
@@ -65,7 +65,7 @@ test('codemod: --struct with --fields applies a new declaration order to that st
     const dir = workspace();
     try
     {
-        const r = run(dir, '--struct', 'app::Options', '--fields', 'third,second,first', '-q');
+        const r = run(dir, '--struct', 'app::FormatOptions', '--fields', 'third,second,first', '-q');
         assert.strictEqual(r.code, 0, r.out);
         const text = read(dir);
         assert.match(text, /\.third = 3,\s+\.first = 1,/, 'Plain() follows the new order');

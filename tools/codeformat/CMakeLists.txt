@@ -5,17 +5,17 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(codeformat_core STATIC src/codeformat.cpp src/passes.cpp src/layout_passes.cpp src/document.cpp src/annotate.cpp)
+add_library(codeformat_core STATIC src/CodeFormat.cpp src/Passes.cpp src/LayoutPasses.cpp src/Document.cpp src/AnnotateCommand.cpp)
 target_include_directories(codeformat_core PUBLIC src)
 
 add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
-add_executable(codeformat src/main.cpp)
+add_executable(codeformat src/Main.cpp)
 target_link_libraries(codeformat PRIVATE codeformat_core)
 
-add_executable(codeformat_tests tests/test_main.cpp)
+add_executable(codeformat_tests tests/TestMain.cpp)
 target_link_libraries(codeformat_tests PRIVATE codeformat_core)
 
-add_executable(codeformat_bench bench/bench.cpp)
+add_executable(codeformat_bench bench/Bench.cpp)
 target_link_libraries(codeformat_bench PRIVATE codeformat_core)
 
 if(MSVC)

@@ -1,12 +1,12 @@
-// tools/metagen/src/metagen.h
+// tools/metagen/src/Metagen.h
 // metagen: reads META_* tags in C++ headers and @records in .meta table files, writes reflection registration code.
 //
 // USAGE: see ../README.md. Pipeline per file (independent of every other file): read, hash (content + tool version +
 //        options) against the cache manifest, quick memmem for "META_" / "@", tokenize, parse only the tagged
 //        declarations, emit <stem>.meta.cpp, write only when the bytes changed. One serial step writes the registry.
-// CALLED BY: main.cpp (command line), tests/test_main.cpp (golden, malformed, fuzz), bench/bench.cpp.
-// EXTENDING: a new tag is a new branch in ParseHeader (parse_header.cpp) and a new emitter case (emit.cpp); a new
-//            runtime variant is a new Variant value and an Emit* function.
+// CALLED BY: Main.cpp (command line), tests/test_main.cpp (golden, malformed, fuzz), bench/bench.cpp.
+// EXTENDING: a new tag is a new branch in ParseHeader (ParseHeader.cpp) and a new emitter case (Emit.cpp); a new
+//            runtime variant is a new RuntimeVariant value and an Emit* function.
 #pragma once
 
 #include <cstdint>
@@ -20,7 +20,7 @@ namespace metagen
 constexpr std::string_view TOOL_VERSION = "metagen 1.0.1";
 
 // Which runtime the generated code targets (tools/metagen/COMPARISON.md compares both).
-enum class Variant : uint8_t
+enum class RuntimeVariant : uint8_t
 {
     TABLE,    // (a) plain arrays of field descriptors; types resolved by spelled name when the registry finalizes
     TEMPLATE, // (b) constexpr type lists over member pointers; per-type JSON code expanded by templates
@@ -43,13 +43,13 @@ struct FieldDeclaration
 {
     std::string m_Name;
     std::string m_Type;  // element type as spelled, normalised spacing ("f32", "ns::Vec3")
-    std::string m_Count; // array length expression for ContainerKind::ARRAY
-    ContainerKind m_Container = ContainerKind::NONE;
+    std::string m_CountExpression; // array length expression for ContainerKind::ARRAY
+    ContainerKind m_ContainerKind = ContainerKind::NONE;
     std::vector<Attribute> m_Attributes;
     uint32_t m_Line = 0;
 };
 
-struct EnumValueDeclaration
+struct EnumeratorDeclaration
 {
     std::string m_Name;
     uint32_t m_Line = 0;
@@ -63,13 +63,13 @@ enum class DeclarationKind : uint8_t
 
 struct TypeDeclaration
 {
-    DeclarationKind m_Kind = DeclarationKind::STRUCT;
+    DeclarationKind m_RecordKind = DeclarationKind::STRUCT;
     std::string m_Name;       // unqualified
     std::string m_Namespace;  // "a::b" or ""
-    std::string m_Underlying; // enums: the explicit underlying type, "" if none
+    std::string m_UnderlyingType; // enums: the explicit underlying type, "" if none
     std::vector<Attribute> m_Attributes;
     std::vector<FieldDeclaration> m_Fields;
-    std::vector<EnumValueDeclaration> m_Values;
+    std::vector<EnumeratorDeclaration> m_Enumerators;
     uint32_t m_Line = 0;
 
     std::string QualifiedName() const
@@ -87,20 +87,20 @@ enum class ValueKind : uint8_t
     OBJECT, // { ... }
 };
 
-struct Value
+struct TableValue
 {
     ValueKind m_Kind = ValueKind::WORD;
     std::string m_Key;  // "" for positional list items
     std::string m_Text; // WORD and STRING; for `name: type = default` items: m_Key=name, m_Text=type, m_Default
     std::string m_Default;
-    std::vector<Value> m_Items; // LIST and OBJECT
+    std::vector<TableValue> m_Items; // LIST and OBJECT
 };
 
 struct RecordDeclaration
 {
     std::string m_Kind; // "node"
     std::string m_Name; // "Mix"
-    std::vector<Value> m_Entries;
+    std::vector<TableValue> m_Entries;
     uint32_t m_Line = 0;
 };
 
@@ -115,7 +115,7 @@ struct FileModel
 {
     std::vector<TypeDeclaration> m_Types;
     std::vector<RecordDeclaration> m_Records;
-    std::vector<Diagnostic> m_Errors;
+    std::vector<Diagnostic> m_Diagnostics;
 };
 
 // True when the text can contain a tag; the warm path for untagged headers ends here (one memchr-driven search).
@@ -129,7 +129,7 @@ FileModel ParseTable(std::string_view text);
 
 struct EmitOptions
 {
-    Variant m_Variant = Variant::TABLE;
+    RuntimeVariant m_Variant = RuntimeVariant::TABLE;
     std::string m_Target;      // CMake target name: part of every generated function name
     std::string m_IncludePath; // what the generated file writes in #include "..."
     std::string m_Stem;        // file stem made into an identifier
@@ -158,7 +158,7 @@ constexpr uint64_t Fnv1a64(std::string_view text, uint64_t hash = 0xcbf29ce48422
 // Fast 64-bit content hash for the cache (8 bytes per step; not FNV, which is one byte per step).
 uint64_t HashBytes(const void* data, size_t size, uint64_t seed);
 
-// Driver: the whole run over a file list (main.cpp parses arguments into this).
+// Driver: the whole run over a file list (Main.cpp parses arguments into this).
 struct RunOptions
 {
     std::vector<std::string> m_Inputs; // headers (.h/.hpp/...) and .meta files
@@ -167,19 +167,19 @@ struct RunOptions
     std::string m_IncludeRoot; // inputs under this folder are included relative to it; others by absolute path
     std::string m_Depfile;     // written when set: "<stamp>: inputs..."
     std::string m_Stamp;       // touched on every successful run (CMake OUTPUT; the .meta.cpp files are BYPRODUCTS)
-    Variant m_Variant = Variant::TABLE;
-    unsigned m_Jobs = 0; // 0 = hardware threads
+    RuntimeVariant m_Variant = RuntimeVariant::TABLE;
+    unsigned m_JobCount = 0; // 0 = hardware threads
     bool m_UseCache = true;
-    bool m_Check = false; // write nothing; exit code 1 when an output would change
-    bool m_Verbose = false;
+    bool m_IsCheckOnly = false; // write nothing; exit code 1 when an output would change
+    bool m_IsVerbose = false;
 };
 
 struct RunStats
 {
-    uint32_t m_Files = 0;
+    uint32_t m_FileCount = 0;
     uint32_t m_CacheHits = 0;
-    uint32_t m_Parsed = 0;
-    uint32_t m_Written = 0;
+    uint32_t m_ParsedCount = 0;
+    uint32_t m_WrittenCount = 0;
     uint32_t m_Errors = 0;
     double m_Seconds = 0.0;
 };

@@ -33,7 +33,7 @@ constexpr f32 GROWTH_FACTOR = 1.5f;
 constexpr u32 VERTEX_PITCH = sizeof(Vertex);
 constexpr u32 INSTANCE_ROW_PITCH = sizeof(u32);
 
-bool ReadFile(const char* directory, const char* name, std::vector<u8>& out)
+bool ReadFileContents(const char* directory, const char* name, std::vector<u8>& out)
 {
     char path[512];
     std::snprintf(path, sizeof path, "%s/%s", directory, name);
@@ -107,10 +107,10 @@ void DefaultShaderDirectory(char* out, u32 size)
 
 bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
 {
-    const bool ok = ReadFile(directory, "forward.VSMain.spv", blobs.m_VertexSpirv) &&
-                    ReadFile(directory, "forward.VSMain.dxil", blobs.m_VertexDxil) &&
-                    ReadFile(directory, "forward.PSMain.spv", blobs.m_FragmentSpirv) &&
-                    ReadFile(directory, "forward.PSMain.dxil", blobs.m_FragmentDxil);
+    const bool ok = ReadFileContents(directory, "forward.VSMain.spv", blobs.m_VertexSpirv) &&
+                    ReadFileContents(directory, "forward.VSMain.dxil", blobs.m_VertexDxil) &&
+                    ReadFileContents(directory, "forward.PSMain.spv", blobs.m_FragmentSpirv) &&
+                    ReadFileContents(directory, "forward.PSMain.dxil", blobs.m_FragmentDxil);
     if (!ok)
     {
         CORE_LOG_WARNING

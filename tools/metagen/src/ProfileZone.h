@@ -1,4 +1,4 @@
-// tools/metagen/src/zone.h
+// tools/metagen/src/ProfileZone.h
 // METAGEN_ZONE("name"): a profiler zone for the rest of the scope. With the CMake option METAGEN_PROFILE it maps to
 // engine/profile's PROFILE_ZONE (Chrome-trace JSON, plus Tracy when METAGEN_TRACY_SOURCE_DIR is set); without it,
 // to nothing, so the shipped tool has no engine dependency. Names must be string literals.

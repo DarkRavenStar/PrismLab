@@ -195,7 +195,7 @@ ProcessResult RunProcess(
     return result;
 }
 
-bool ReadFile(const fs::path& path, std::string& out)
+bool ReadFileContents(const fs::path& path, std::string& out)
 {
     std::FILE* f = std::fopen(path.string().c_str(), "rb");
     if (!f)
@@ -213,7 +213,7 @@ bool ReadFile(const fs::path& path, std::string& out)
     return true;
 }
 
-bool WriteFile(const fs::path& path, const void* data, size_t size)
+bool WriteFileContents(const fs::path& path, const void* data, size_t size)
 {
     std::FILE* f = std::fopen(path.string().c_str(), "wb");
     if (!f)
@@ -295,7 +295,7 @@ void CompileJob(ShaderService& s, Job& job)
     {
         message = "DXC not found (set PRISMLAB_DXC or VULKAN_SDK)";
     }
-    else if (!WriteFile(source, r.m_Hlsl.data(), r.m_Hlsl.size()))
+    else if (!WriteFileContents(source, r.m_Hlsl.data(), r.m_Hlsl.size()))
     {
         message = "cannot write " + source.string();
     }
@@ -316,20 +316,20 @@ void CompileJob(ShaderService& s, Job& job)
         {
             message = "cannot start " + s.m_Dxc;
         }
-        else if (p.m_Exit == 0 && !p.m_Cancelled && ReadFile(output, text))
+        else if (p.m_Exit == 0 && !p.m_Cancelled && ReadFileContents(output, text))
         {
             blob.assign(text.begin(), text.end());
             ok = true;
         }
         else
         {
-            ReadFile(errors, message);
+            ReadFileContents(errors, message);
             if (message.empty())
             {
                 message = "dxc exited with code " + std::to_string(p.m_Exit);
             }
             std::string consoleText;
-            if (ReadFile(console, consoleText) && !consoleText.empty())
+            if (ReadFileContents(console, consoleText) && !consoleText.empty())
             {
                 message += "\n" + consoleText;  // what DXC printed (file errors go here, not to -Fe)
             }
@@ -352,7 +352,7 @@ void CompileJob(ShaderService& s, Job& job)
         // either no file or a whole one, never a half-written blob.
         const fs::path cached = fs::path(s.m_Desc.m_CacheDir) / (Hex(job.m_Hash) + Extension(r.m_Target));
         const fs::path partial = s.m_WorkDir / (stem + ".cache");
-        if (WriteFile(partial, blob.data(), blob.size()))
+        if (WriteFileContents(partial, blob.data(), blob.size()))
         {
             fs::rename(partial, cached, ec);
             fs::remove(partial, ec);  // left over when the rename failed (another process placed the same blob first)
@@ -603,7 +603,7 @@ void Submit(ShaderService& s, const ShaderRequest& request)
     {
         std::lock_guard<std::mutex> lock(s.m_Mutex);
         const bool inMemory = s.m_Memory.count(hash) != 0;
-        if (!inMemory && !diskPath.empty() && ReadFile(diskPath, diskBlob))
+        if (!inMemory && !diskPath.empty() && ReadFileContents(diskPath, diskBlob))
         {
             s.m_Memory[hash].assign(diskBlob.begin(), diskBlob.end());
         }

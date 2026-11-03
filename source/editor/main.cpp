@@ -42,7 +42,7 @@ constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f;  // radians of turn per pixel of dr
 constexpr int FRAME_GRAPH_REFRESH_FRAMES = 30;  // how often the live frame graph is compared with the shown one
 constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make the first frames slow
 
-struct Options
+struct FormatOptions
 {
     bool smoke = false;
     const char* tracePath = nullptr;
@@ -57,9 +57,9 @@ struct Options
     editor::WorkspaceOptions workspace;
 };
 
-Options ParseOptions(int argc, char** argv)
+FormatOptions ParseOptions(int argc, char** argv)
 {
-    Options options;
+    FormatOptions options;
     for (int i = 1; i < argc; ++i)
     {
         const bool hasValue = i + 1 < argc;
@@ -220,7 +220,7 @@ float Percentile(std::vector<float> values, float p)
 
 int main(int argc, char** argv)
 {
-    Options options = ParseOptions(argc, argv);
+    FormatOptions options = ParseOptions(argc, argv);
     if (options.selftest && !options.sceneGiven)
     {
         options.workspace.m_Scene = "material";  // the scripted checks address the nodes of the material scene by index

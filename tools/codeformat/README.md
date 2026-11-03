@@ -83,14 +83,14 @@ Proven on `source/app/version.cpp` and `source/editor/theme.cpp` (both compile a
 
 ## Persistent server (`--server`)
 
-`codeformat --server` keeps documents between requests; protocol (bytes, header line then payload) is documented above `RunServer` in `src/main.cpp`.
+`codeformat --server` keeps documents between requests; protocol (bytes, header line then payload) is documented above `RunServer` in `src/Main.cpp`.
 `F` formats a whole text once; `O` / `C` / `G` open a document, apply a byte-offset edit (only the damaged tokens are re-lexed) and return the edits for a line range, without annotating the file.
 A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Adding a pass
 
-1. Write `void PassX(const Source&, const TokenArray&, const Annotation&, EditArray&)` in `src/passes.cpp`; it only appends edits (`edits.Add(offset, removeBytes, line, text)`), never changes text.
-2. Declare it in `src/codeformat.hpp`, add a `bool x = true;` to `Options`, and a row to `PASSES` in `src/codeformat.cpp` (name, summary, member pointer, function). `--passes` and `--list-passes` pick it up.
+1. Write `void PassX(const SourceText&, const TokenTable&, const StructureTable&, EditTable&)` in `src/Passes.cpp`; it only appends edits (`edits.Add(offset, removeBytes, line, text)`), never changes text.
+2. Declare it in `src/CodeFormat.h`, add a `bool x = true;` to `FormatOptions`, and a row to `PASSES` in `src/CodeFormat.cpp` (name, summary, member pointer, function). `--passes` and `--list-passes` pick it up.
 3. Add `tests/golden/x.in.cpp` / `x.out.cpp` (use `x.args` with `passes x` to test it alone), including a case that must not change (comments, strings, macros).
 4. Keep it idempotent: after the edit, the condition that triggered it must be false.
 5. Rebuild, run the tests, add a row to the table above.

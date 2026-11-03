@@ -1,7 +1,7 @@
 # metagen benchmarks
 
 Budgets: warm run of the repository < 10 ms, cold run < 100 ms, typical header < 1 ms.
-Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `metagen_bench`, NTFS, machine lock free), with [bench/bench.cpp](bench/bench.cpp).
+Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `metagen_bench`, NTFS, machine lock free), with [bench/Bench.cpp](bench/Bench.cpp).
 Re-measure (PowerShell, from `tools\metagen` after a Release build):
 
 ```powershell
@@ -59,7 +59,7 @@ build\msvc-profile\Release\metagen_bench.exe --scaling build\trace\corpus 1000 b
 ```
 
 The Chrome trace (`metagen_trace.json`) opens in ui.perfetto.dev or chrome://tracing; the `.tracy` file opens in `tracy-profiler.exe`.
-Zones (`src/zone.h`, `METAGEN_ZONE`): per file `metagen file` > `read`, `hash`, `parse` > `lex`, `emit`, `write if changed`; per run `metagen run`, `load cache`, `registry`.
+Zones (`src/ProfileZone.h`, `METAGEN_ZONE`): per file `metagen file` > `read`, `hash`, `parse` > `lex`, `emit`, `write if changed`; per run `metagen run`, `load cache`, `registry`.
 The shipped tool is built without them (`METAGEN_PROFILE` is OFF by default).
 
 ### Lex, parse and emit per file (one thread, in memory, best of 5 per file)

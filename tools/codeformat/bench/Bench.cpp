@@ -1,4 +1,4 @@
-// bench.cpp - times codeformat on a corpus. Usage: codeformat_bench <file-or-dir>... [--reps=N]
+// Bench.cpp - times codeformat on a corpus. Usage: codeformat_bench <file-or-dir>... [--reps=N]
 // Reports, per file and in total: full-file Format and range-mode Format (min / median of N repetitions, warm
 // workspace, as an editor server would run it), plus the cost of Lex alone, and the parallel throughput over all files.
 #include <algorithm>
@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 
-#include "codeformat.hpp"
-#include "pool.hpp"
+#include "CodeFormat.h"
+#include "ParallelFor.h"
 
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
@@ -26,11 +26,11 @@ struct Stats
 };
 
 template <class Fn>
-Stats Measure(int reps, Fn&& fn)
+Stats Measure(int repeatCount, Fn&& fn)
 {
     std::vector<double> samples;
-    samples.reserve(static_cast<std::size_t>(reps));
-    for (int i = 0; i < reps; ++i)
+    samples.reserve(static_cast<std::size_t>(repeatCount));
+    for (int i = 0; i < repeatCount; ++i)
     {
         const auto t0 = Clock::now();
         fn();
@@ -82,14 +82,14 @@ int main(int argc, char** argv)
     std::vector<std::string> texts;
     for (const fs::path& f : files)
     {
-        std::ifstream s(f, std::ios::binary);
+        std::ifstream stream(f, std::ios::binary);
         std::ostringstream b;
-        b << s.rdbuf();
+        b << stream.rdbuf();
         texts.push_back(b.str());
     }
 
-    codeformat::Options full;
-    codeformat::Options range;
+    codeformat::FormatOptions full;
+    codeformat::FormatOptions range;
     range.ranges.push_back({ 10, 12 });
     codeformat::Workspace work;
     std::string out;
@@ -115,7 +115,7 @@ int main(int argc, char** argv)
             reps,
             [&]
             {
-                codeformat::Lex(t, work.tokens);
+                codeformat::Tokenize(t, work.tokens);
             }
         );
         const Stats ann = Measure
@@ -123,9 +123,9 @@ int main(int argc, char** argv)
             reps,
             [&]
             {
-                codeformat::Source src{ t, "\n" };
-                codeformat::Lex(t, work.tokens);
-                codeformat::Annotate(src, work.tokens, work.annotation, work);
+                codeformat::SourceText src{ t, "\n" };
+                codeformat::Tokenize(t, work.tokens);
+                codeformat::AnalyzeStructure(src, work.tokens, work.m_Structure, work);
             }
         );
         const Stats fm = Measure
@@ -191,7 +191,7 @@ int main(int argc, char** argv)
             big += texts[i];
         }
         const std::size_t editAt = big.size() / 2;
-        codeformat::Options oneLine;
+        codeformat::FormatOptions oneLine;
         oneLine.ranges.push_back({ 1, 1 });
         {
             // find the line number of the edit to ask for exactly that line
@@ -202,7 +202,7 @@ int main(int argc, char** argv)
             }
             oneLine.ranges[0] = { line, line };
         }
-        codeformat::Options oneLineFull = oneLine;
+        codeformat::FormatOptions oneLineFull = oneLine;
         oneLineFull.forceFullAnnotate = true;
         codeformat::Workspace w;
         std::string result;
@@ -223,8 +223,8 @@ int main(int argc, char** argv)
             }
         );
         codeformat::Document doc;
-        doc.Set(big);
-        codeformat::EditArray edits;
+        doc.SetText(big);
+        codeformat::EditTable edits;
         bool grow = true;
         const Stats incremental = Measure
         (
@@ -234,11 +234,11 @@ int main(int argc, char** argv)
                 // type a character, then ask for the edited line (the next rep deletes it again: size stays stable)
                 if (grow)
                 {
-                    doc.Apply(static_cast<codeformat::u32>(editAt), 0, "x");
+                    doc.ApplyEdit(static_cast<codeformat::u32>(editAt), 0, "x");
                 }
                 else
                 {
-                    doc.Apply(static_cast<codeformat::u32>(editAt), 1, "");
+                    doc.ApplyEdit(static_cast<codeformat::u32>(editAt), 1, "");
                 }
                 grow = !grow;
                 doc.FormatRange(oneLine, w, edits);
@@ -269,8 +269,8 @@ int main(int argc, char** argv)
     for (const unsigned jobs : { 1u, 0u })
     {
         const unsigned workers = codeformat::ResolveWorkerCount(jobs, files.size());
-        std::vector<codeformat::Workspace> spaces(workers);
-        std::vector<std::string> outs(workers);
+        std::vector<codeformat::Workspace> workspaces(workers);
+        std::vector<std::string> outputs(workers);
         const Stats par = Measure
         (
             std::max(5, reps / 20),
@@ -282,7 +282,7 @@ int main(int argc, char** argv)
                     workers,
                     [&](std::size_t idx, unsigned w)
                     {
-                        codeformat::Format(texts[idx], full, spaces[w], outs[w]);
+                        codeformat::Format(texts[idx], full, workspaces[w], outputs[w]);
                     }
                 );
             }

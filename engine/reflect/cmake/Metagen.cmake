@@ -41,7 +41,7 @@ function(metagen_target target)
     endif()
     string(MAKE_C_IDENTIFIER "${target}" targetId)
     set(outDir "${CMAKE_CURRENT_BINARY_DIR}/metagen/${targetId}")
-    # Output names follow metagen's rule (src/driver.cpp): <stem>.meta.cpp, or, for inputs whose stems collide
+    # Output names follow metagen's rule (src/Driver.cpp): <stem>.meta.cpp, or, for inputs whose stems collide
     # (core/BasicTypes.h, graph/GraphTypes.h), the include path without its extension made a C identifier (core_types.meta.cpp).
     set(inputs "")
     set(stemIds "")

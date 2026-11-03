@@ -1,4 +1,4 @@
-// main.cpp - codeformat command line. See README.md for every usage.
+// Main.cpp - codeformat command line. See README.md for every usage.
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "annotate.hpp"
-#include "codeformat.hpp"
-#include "pool.hpp"
+#include "AnnotateCommand.h"
+#include "CodeFormat.h"
+#include "ParallelFor.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -34,18 +34,18 @@ constexpr std::size_t READ_CHUNK = 1 << 16;
 
 struct Config
 {
-    codeformat::Options options;
-    std::vector<std::string> files;
+    codeformat::FormatOptions m_Options;
+    std::vector<std::string> m_Files;
     std::string assumeFilename = "stdin.cpp";
-    std::string clangFormat; // empty: do not run clang-format first
-    bool inPlace = false;
-    bool check = false;
+    std::string m_ClangFormatExecutable; // empty: do not run clang-format first
+    bool m_WritesInPlace = false;
+    bool m_IsCheckOnly = false;
     bool useStdin = false;
-    bool server = false;
-    bool report = false;  // --report: per pass, how many edits and lines it would change
+    bool m_IsServerMode = false;
+    bool m_IsReportMode = false;  // --report: per pass, how many edits and lines it would change
     bool useConfigFile = true;
     std::string configFile;  // --config=FILE; empty: the nearest .codeformat above the current folder
-    unsigned jobs = 0;
+    unsigned m_JobCount = 0;
 };
 
 bool ReadStream(std::FILE* file, std::string& out)
@@ -60,7 +60,7 @@ bool ReadStream(std::FILE* file, std::string& out)
     return !std::ferror(file);
 }
 
-bool ReadFile(const std::string& path, std::string& out)
+bool ReadFileContents(const std::string& path, std::string& out)
 {
     std::FILE* file = std::fopen(path.c_str(), "rb");
     if (!file)
@@ -72,7 +72,7 @@ bool ReadFile(const std::string& path, std::string& out)
     return ok;
 }
 
-bool WriteFile(const std::string& path, const std::string& data)
+bool WriteFileContents(const std::string& path, const std::string& data)
 {
     std::FILE* file = std::fopen(path.c_str(), "wb");
     if (!file)
@@ -86,19 +86,19 @@ bool WriteFile(const std::string& path, const std::string& data)
 std::string g_clangFormatStyle;  // --clang-format-style=FILE: use this .clang-format instead of searching from the file
 
 // Runs `clang-format --assume-filename=<name> < input` and captures stdout. Uses a temp file for the input.
-bool RunClangFormat(const std::string& exe, const std::string& name, const std::string& input, std::string& output)
+bool RunClangFormat(const std::string& executablePath, const std::string& fileName, const std::string& input, std::string& output)
 {
     static std::atomic<unsigned> counter{ 0 };
     const char* tempDir = std::getenv("TEMP");
     std::string temp = std::string(tempDir ? tempDir : ".") + "/codeformat_" + std::to_string(counter.fetch_add(1)) +
                        "_" + std::to_string(reinterpret_cast<std::uintptr_t>(&counter) & 0xFFFF) + ".tmp";
-    if (!WriteFile(temp, input))
+    if (!WriteFileContents(temp, input))
     {
         return false;
     }
     const std::string style = g_clangFormatStyle.empty() ? std::string() : " --style=file:\"" + g_clangFormatStyle + "\"";
     const std::string command =
-        "\"\"" + exe + "\"" + style + " --assume-filename=\"" + name + "\" < \"" + temp + "\"\"";
+        "\"\"" + executablePath + "\"" + style + " --assume-filename=\"" + fileName + "\" < \"" + temp + "\"\"";
     std::FILE* pipe = CODEFORMAT_POPEN(command.c_str(), "rb");
     bool ok = pipe != nullptr;
     if (pipe)
@@ -131,11 +131,11 @@ void ListPasses()
 {
     for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
     {
-        std::printf("%-16s %s\n", codeformat::PassAt(i).name, codeformat::PassAt(i).summary);
+        std::printf("%-16s %s\n", codeformat::PassAt(i).m_Name, codeformat::PassAt(i).m_Summary);
     }
 }
 
-bool StartsWith(const std::string& s, const char* prefix, std::string& value)
+bool TryGetOptionValue(const std::string& s, const char* prefix, std::string& value)
 {
     const std::size_t n = std::strlen(prefix);
     if (s.compare(0, n, prefix) != 0)
@@ -146,11 +146,11 @@ bool StartsWith(const std::string& s, const char* prefix, std::string& value)
     return true;
 }
 
-bool SelectPasses(const std::string& list, codeformat::Options& options)
+bool SelectPasses(const std::string& list, codeformat::FormatOptions& options)
 {
     for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
     {
-        options.*(codeformat::PassAt(i).enabled) = false;
+        options.*(codeformat::PassAt(i).m_EnabledFlag) = false;
     }
     if (list.find_first_not_of(' ') == std::string::npos)
     {
@@ -167,9 +167,9 @@ bool SelectPasses(const std::string& list, codeformat::Options& options)
         bool found = false;
         for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
         {
-            if (name == codeformat::PassAt(i).name)
+            if (name == codeformat::PassAt(i).m_Name)
             {
-                options.*(codeformat::PassAt(i).enabled) = true;
+                options.*(codeformat::PassAt(i).m_EnabledFlag) = true;
                 found = true;
             }
         }
@@ -185,7 +185,7 @@ bool SelectPasses(const std::string& list, codeformat::Options& options)
 
 // .codeformat: `key = value` lines, `#` comments. Keys: passes (comma list, replaces the default set), expand_min_fields,
 // matrix_size. Command-line options are read after it, so they win.
-bool LoadConfigFile(const std::filesystem::path& path, codeformat::Options& options)
+bool LoadConfigFile(const std::filesystem::path& path, codeformat::FormatOptions& options)
 {
     std::ifstream in(path);
     if (!in)
@@ -197,8 +197,8 @@ bool LoadConfigFile(const std::filesystem::path& path, codeformat::Options& opti
     {
         const std::size_t hash = line.find('#');
         line = line.substr(0, hash);
-        const std::size_t eq = line.find('=');
-        if (eq == std::string::npos)
+        const std::size_t equalsPosition = line.find('=');
+        if (equalsPosition == std::string::npos)
         {
             continue;
         }
@@ -209,15 +209,15 @@ bool LoadConfigFile(const std::filesystem::path& path, codeformat::Options& opti
             v.erase(v.find_last_not_of(blanks) + 1);
             return v;
         };
-        const std::string key = trim(line.substr(0, eq));
-        const std::string value = trim(line.substr(eq + 1));
+        const std::string key = trim(line.substr(0, equalsPosition));
+        const std::string value = trim(line.substr(equalsPosition + 1));
         if (key == "passes")
         {
             SelectPasses(value, options);
         }
         else if (key == "expand_min_fields")
         {
-            options.expandMinFields = static_cast<codeformat::u32>(std::strtoul(value.c_str(), nullptr, 10));
+            options.m_ExpandMinFieldCount = static_cast<codeformat::u32>(std::strtoul(value.c_str(), nullptr, 10));
         }
         else if (key == "matrix_size")
         {
@@ -251,13 +251,13 @@ std::filesystem::path FindConfigFile(std::filesystem::path start)
 }
 
 // Returns 0 to continue, otherwise the exit code to stop with.
-int ParseArgs(int argc, char** argv, Config& config)
+int ParseCommandLine(int argc, char** argv, Config& config)
 {
     for (int i = 1; i < argc; ++i)  // first the config file, so that the other options override it
     {
         const std::string arg = argv[i];
         std::string value;
-        if (StartsWith(arg, "--config=", value))
+        if (TryGetOptionValue(arg, "--config=", value))
         {
             config.configFile = value;
         }
@@ -270,7 +270,7 @@ int ParseArgs(int argc, char** argv, Config& config)
     {
         const std::filesystem::path path =
             config.configFile.empty() ? FindConfigFile(std::filesystem::current_path()) : std::filesystem::path(config.configFile);
-        if (!path.empty() && !LoadConfigFile(path, config.options) && !config.configFile.empty())
+        if (!path.empty() && !LoadConfigFile(path, config.m_Options) && !config.configFile.empty())
         {
             std::fprintf(stderr, "codeformat: cannot read %s\n", path.string().c_str());
             return 100 + EXIT_ERROR;
@@ -282,15 +282,15 @@ int ParseArgs(int argc, char** argv, Config& config)
         std::string value;
         if (arg == "-i")
         {
-            config.inPlace = true;
+            config.m_WritesInPlace = true;
         }
         else if (arg == "--check")
         {
-            config.check = true;
+            config.m_IsCheckOnly = true;
         }
         else if (arg == "--server")
         {
-            config.server = true;
+            config.m_IsServerMode = true;
         }
         else if (arg == "--stdin" || arg == "-")
         {
@@ -306,11 +306,11 @@ int ParseArgs(int argc, char** argv, Config& config)
             ListPasses();
             return 100 + EXIT_OK;
         }
-        else if (StartsWith(arg, "--assume-filename=", value))
+        else if (TryGetOptionValue(arg, "--assume-filename=", value))
         {
             config.assumeFilename = value;
         }
-        else if (StartsWith(arg, "--lines=", value))
+        else if (TryGetOptionValue(arg, "--lines=", value))
         {
             const std::size_t colon = value.find(':');
             if (colon == std::string::npos)
@@ -321,38 +321,38 @@ int ParseArgs(int argc, char** argv, Config& config)
             codeformat::LineRange range;
             range.first = static_cast<codeformat::u32>(std::strtoul(value.c_str(), nullptr, 10));
             range.last = static_cast<codeformat::u32>(std::strtoul(value.c_str() + colon + 1, nullptr, 10));
-            config.options.ranges.push_back(range);
+            config.m_Options.ranges.push_back(range);
         }
-        else if (StartsWith(arg, "--passes=", value))
+        else if (TryGetOptionValue(arg, "--passes=", value))
         {
-            if (!SelectPasses(value, config.options))
+            if (!SelectPasses(value, config.m_Options))
             {
                 return 100 + EXIT_ERROR;
             }
         }
-        else if (StartsWith(arg, "--config=", value) || arg == "--no-config")
+        else if (TryGetOptionValue(arg, "--config=", value) || arg == "--no-config")
         {
             // handled above
         }
         else if (arg == "--report")
         {
-            config.report = true;
+            config.m_IsReportMode = true;
         }
-        else if (StartsWith(arg, "--clang-format-style=", value))
+        else if (TryGetOptionValue(arg, "--clang-format-style=", value))
         {
             g_clangFormatStyle = value;
         }
         else if (arg == "--clang-format")
         {
-            config.clangFormat = "clang-format";
+            config.m_ClangFormatExecutable = "clang-format";
         }
-        else if (StartsWith(arg, "--clang-format=", value))
+        else if (TryGetOptionValue(arg, "--clang-format=", value))
         {
-            config.clangFormat = value;
+            config.m_ClangFormatExecutable = value;
         }
-        else if (StartsWith(arg, "--jobs=", value))
+        else if (TryGetOptionValue(arg, "--jobs=", value))
         {
-            config.jobs = static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
+            config.m_JobCount = static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
         }
         else if (arg.size() > 1 && arg[0] == '-')
         {
@@ -361,7 +361,7 @@ int ParseArgs(int argc, char** argv, Config& config)
         }
         else
         {
-            config.files.push_back(arg);
+            config.m_Files.push_back(arg);
         }
     }
     return 0;
@@ -377,38 +377,38 @@ bool FormatPipeline(
     const std::string& text,
     codeformat::Workspace& work,
     std::string& out,
-    std::string& scratch,
-    bool& changed
+    std::string& clangFormatted,
+    bool& changedFlags
 )
 {
     const std::string* current = &text;
-    if (!config.clangFormat.empty())
+    if (!config.m_ClangFormatExecutable.empty())
     {
-        if (!RunClangFormat(config.clangFormat, name, text, scratch))
+        if (!RunClangFormat(config.m_ClangFormatExecutable, name, text, clangFormatted))
         {
             return false;
         }
-        current = &scratch;
+        current = &clangFormatted;
     }
     std::string codeformatOut;
-    const bool codeformatChanged = codeformat::Format(*current, config.options, work, codeformatOut);
+    const bool codeformatChanged = codeformat::Format(*current, config.m_Options, work, codeformatOut);
     out = codeformatChanged ? std::move(codeformatOut) : *current;
-    changed = out != text;
+    changedFlags = out != text;
     // The standard's layout passes can produce text that clang-format would lay out differently again (it joins `= {`
     // and `Call(x, {` back up), so run the pair again until nothing changes. Cheap: files that are already stable stop
     // after the first round, and nothing loops unless one of those passes is on.
-    const codeformat::Options& o = config.options;
-    const bool needsRounds = !config.clangFormat.empty() && config.options.ranges.empty() &&
-                             (o.braceOwnLine || o.expandInitializer || o.blankBetweenBlocks);
-    for (int round = 1; needsRounds && changed && round < MAX_PIPELINE_ROUNDS; ++round)
+    const codeformat::FormatOptions& passOptions = config.m_Options;
+    const bool needsRounds = !config.m_ClangFormatExecutable.empty() && config.m_Options.ranges.empty() &&
+                             (passOptions.m_BraceOwnLine || passOptions.m_ExpandInitializer || passOptions.m_BlankBetweenBlocks);
+    for (int round = 1; needsRounds && changedFlags && round < MAX_PIPELINE_ROUNDS; ++round)
     {
         std::string next;
-        if (!RunClangFormat(config.clangFormat, name, out, scratch))
+        if (!RunClangFormat(config.m_ClangFormatExecutable, name, out, clangFormatted))
         {
             return false;
         }
         std::string formatted;
-        next = codeformat::Format(scratch, config.options, work, formatted) ? std::move(formatted) : scratch;
+        next = codeformat::Format(clangFormatted, config.m_Options, work, formatted) ? std::move(formatted) : clangFormatted;
         if (next == out)
         {
             break;
@@ -448,30 +448,30 @@ bool HandleDocumentRequest(
     const char* header,
     Documents& documents,
     codeformat::Workspace& work,
-    codeformat::EditArray& edits
+    codeformat::EditTable& edits
 )
 {
-    unsigned long idLen = 0;
+    unsigned long idLength = 0;
     unsigned long a = 0;
     unsigned long b = 0;
-    unsigned long c = 0;
+    unsigned long thirdNumber = 0;
     std::string id;
     std::string body;
-    const char kind = header[0];
-    if (kind == 'O'   ? std::sscanf(header, "O %lu %lu", &idLen, &a) != 2
-        : kind == 'C' ? std::sscanf(header, "C %lu %lu %lu %lu", &idLen, &a, &b, &c) != 4
-                      : std::sscanf(header, "G %lu %lu %lu", &idLen, &a, &b) != 3)
+    const char requestKind = header[0];
+    if (requestKind == 'O'   ? std::sscanf(header, "O %lu %lu", &idLength, &a) != 2
+        : requestKind == 'C' ? std::sscanf(header, "C %lu %lu %lu %lu", &idLength, &a, &b, &thirdNumber) != 4
+                      : std::sscanf(header, "G %lu %lu %lu", &idLength, &a, &b) != 3)
     {
         Reply("E", "bad request");
         return true;
     }
-    if (!ReadExact(id, idLen) || !ReadExact(body, kind == 'O' ? a : kind == 'C' ? c : 0))
+    if (!ReadExact(id, idLength) || !ReadExact(body, requestKind == 'O' ? a : requestKind == 'C' ? thirdNumber : 0))
     {
         return false;
     }
-    if (kind == 'O')
+    if (requestKind == 'O')
     {
-        documents[id].Set(std::move(body));
+        documents[id].SetText(std::move(body));
         Reply("K", "");
         return true;
     }
@@ -481,22 +481,22 @@ bool HandleDocumentRequest(
         Reply("E", "unknown document");
         return true;
     }
-    if (kind == 'C')
+    if (requestKind == 'C')
     {
-        it->second.Apply(static_cast<codeformat::u32>(a), static_cast<codeformat::u32>(b), body);
+        it->second.ApplyEdit(static_cast<codeformat::u32>(a), static_cast<codeformat::u32>(b), body);
         Reply("K", "");
         return true;
     }
-    codeformat::Options options = config.options;
+    codeformat::FormatOptions options = config.m_Options;
     options.ranges.clear();
     options.ranges.push_back({ static_cast<codeformat::u32>(a), static_cast<codeformat::u32>(b) });
     it->second.FormatRange(options, work, edits);
     std::string payload;
     for (codeformat::u32 e = 0; e < edits.Count(); ++e)
     {
-        payload += std::to_string(edits.offset[e]) + " " + std::to_string(edits.remove[e]) + " " +
-                   std::to_string(edits.textLength[e]) + "\n";
-        payload.append(edits.textPool, edits.textBegin[e], edits.textLength[e]);
+        payload += std::to_string(edits.offset[e]) + " " + std::to_string(edits.m_RemoveLengths[e]) + " " +
+                   std::to_string(edits.m_TextLengths[e]) + "\n";
+        payload.append(edits.m_TextPool, edits.m_TextOffsets[e], edits.m_TextLengths[e]);
     }
     Reply("X", payload);
     return true;
@@ -505,7 +505,7 @@ bool HandleDocumentRequest(
 int RunServer(const Config& config)
 {
     Documents documents;
-    codeformat::EditArray scratchEdits;
+    codeformat::EditTable scratchEdits;
     codeformat::Workspace work;
     std::string name;
     std::string text;
@@ -521,24 +521,24 @@ int RunServer(const Config& config)
             }
             continue;
         }
-        unsigned long nameLen = 0;
-        unsigned long textLen = 0;
+        unsigned long nameLength = 0;
+        unsigned long textLength = 0;
         unsigned long first = 0;
         unsigned long last = 0;
-        if (std::sscanf(header, "F %lu %lu %lu %lu", &nameLen, &textLen, &first, &last) != 4)
+        if (std::sscanf(header, "F %lu %lu %lu %lu", &nameLength, &textLength, &first, &last) != 4)
         {
             std::fputs("E 11\nbad request", stdout);
             std::fflush(stdout);
             continue;
         }
-        name.resize(nameLen);
-        text.resize(textLen);
-        if ((nameLen > 0 && std::fread(name.data(), 1, nameLen, stdin) != nameLen) ||
-            (textLen > 0 && std::fread(text.data(), 1, textLen, stdin) != textLen))
+        name.resize(nameLength);
+        text.resize(textLength);
+        if ((nameLength > 0 && std::fread(name.data(), 1, nameLength, stdin) != nameLength) ||
+            (textLength > 0 && std::fread(text.data(), 1, textLength, stdin) != textLength))
         {
             return EXIT_ERROR;
         }
-        codeformat::Options options = config.options;
+        codeformat::FormatOptions options = config.m_Options;
         options.ranges.clear();
         if (first != 0 || last != 0)
         {
@@ -569,42 +569,42 @@ int RunReport(const Config& config)
     std::string text;
     std::string scratch;
     std::string out;
-    std::size_t scanned = 0;
-    for (const std::string& path : config.files)
+    std::size_t scannedFileCount = 0;
+    for (const std::string& path : config.m_Files)
     {
-        if (!ReadFile(path, text))
+        if (!ReadFileContents(path, text))
         {
             std::fprintf(stderr, "codeformat: cannot read %s\n", path.c_str());
             continue;
         }
         const std::string* current = &text;
-        if (!config.clangFormat.empty())
+        if (!config.m_ClangFormatExecutable.empty())
         {
-            if (!RunClangFormat(config.clangFormat, path, text, scratch))
+            if (!RunClangFormat(config.m_ClangFormatExecutable, path, text, scratch))
             {
                 std::fprintf(stderr, "codeformat: clang-format failed on %s\n", path.c_str());
                 continue;
             }
             current = &scratch;
         }
-        ++scanned;
+        ++scannedFileCount;
         for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
         {
-            if (!(config.options.*(codeformat::PassAt(i).enabled)))
+            if (!(config.m_Options.*(codeformat::PassAt(i).m_EnabledFlag)))
             {
                 continue;
             }
-            codeformat::Options only = config.options;
+            codeformat::FormatOptions only = config.m_Options;
             for (std::size_t k = 0; k < codeformat::PassCount(); ++k)
             {
-                only.*(codeformat::PassAt(k).enabled) = k == i;
+                only.*(codeformat::PassAt(k).m_EnabledFlag) = k == i;
             }
             codeformat::Format(*current, only, work, out);
-            if (work.edits.Count() > 0)
+            if (work.m_Edits.Count() > 0)
             {
-                const std::set<codeformat::u32> lines(work.edits.line.begin(), work.edits.line.end());
+                const std::set<codeformat::u32> lines(work.m_Edits.line.begin(), work.m_Edits.line.end());
                 rows[i].files += 1;
-                rows[i].edits += work.edits.Count();
+                rows[i].edits += work.m_Edits.Count();
                 rows[i].lines += lines.size();
             }
         }
@@ -612,12 +612,12 @@ int RunReport(const Config& config)
     std::printf("pass\tfiles\tedits\tlines\n");
     for (std::size_t i = 0; i < rows.size(); ++i)
     {
-        if (config.options.*(codeformat::PassAt(i).enabled))
+        if (config.m_Options.*(codeformat::PassAt(i).m_EnabledFlag))
         {
-            std::printf("%s\t%zu\t%zu\t%zu\n", codeformat::PassAt(i).name, rows[i].files, rows[i].edits, rows[i].lines);
+            std::printf("%s\t%zu\t%zu\t%zu\n", codeformat::PassAt(i).m_Name, rows[i].files, rows[i].edits, rows[i].lines);
         }
     }
-    std::printf("scanned\t%zu\t\t\n", scanned);
+    std::printf("scanned\t%zu\t\t\n", scannedFileCount);
     return EXIT_OK;
 }
 
@@ -632,16 +632,16 @@ int main(int argc, char** argv)
         return codeformat::RunAnnotate(argc - 2, argv + 2);
     }
     Config config;
-    if (const int code = ParseArgs(argc, argv, config))
+    if (const int code = ParseCommandLine(argc, argv, config))
     {
         return code - 100;
     }
 
-    if (config.server)
+    if (config.m_IsServerMode)
     {
         return RunServer(config);
     }
-    if (config.report)
+    if (config.m_IsReportMode)
     {
         return RunReport(config);
     }
@@ -658,7 +658,7 @@ int main(int argc, char** argv)
             std::fprintf(stderr, "codeformat: failed to read stdin or run clang-format\n");
             return EXIT_ERROR;
         }
-        if (config.check)
+        if (config.m_IsCheckOnly)
         {
             return changed ? EXIT_CHANGES : EXIT_OK;
         }
@@ -666,22 +666,22 @@ int main(int argc, char** argv)
         return EXIT_OK;
     }
 
-    if (config.files.empty())
+    if (config.m_Files.empty())
     {
         PrintUsage();
         return EXIT_ERROR;
     }
-    if (!config.inPlace && !config.check && config.files.size() > 1)
+    if (!config.m_WritesInPlace && !config.m_IsCheckOnly && config.m_Files.size() > 1)
     {
         std::fprintf(stderr, "codeformat: several files need -i or --check\n");
         return EXIT_ERROR;
     }
 
-    const std::size_t fileCount = config.files.size();
+    const std::size_t fileCount = config.m_Files.size();
     std::vector<unsigned char> changed(fileCount, 0);
     std::vector<unsigned char> failed(fileCount, 0);
     std::atomic<bool> anyFailure{ false };
-    const unsigned workers = codeformat::ResolveWorkerCount(config.jobs, fileCount);
+    const unsigned workers = codeformat::ResolveWorkerCount(config.m_JobCount, fileCount);
     std::vector<codeformat::Workspace> workspaces(workers);
     std::vector<std::string> outputs(fileCount);
 
@@ -694,10 +694,10 @@ int main(int argc, char** argv)
             std::string text;
             std::string scratch;
             bool didChange = false;
-            if (!ReadFile(config.files[index], text) || !FormatPipeline
+            if (!ReadFileContents(config.m_Files[index], text) || !FormatPipeline
                                                         (
                                                             config,
-                                                            config.files[index],
+                                                            config.m_Files[index],
                                                             text,
                                                             workspaces[worker],
                                                             outputs[index],
@@ -710,9 +710,9 @@ int main(int argc, char** argv)
                 return;
             }
             changed[index] = didChange ? 1 : 0;
-            if (didChange && config.inPlace && !config.check)
+            if (didChange && config.m_WritesInPlace && !config.m_IsCheckOnly)
             {
-                if (!WriteFile(config.files[index], outputs[index]))
+                if (!WriteFileContents(config.m_Files[index], outputs[index]))
                 {
                     failed[index] = 1;
                     anyFailure = true;
@@ -727,15 +727,15 @@ int main(int argc, char** argv)
     {
         if (failed[i])
         {
-            std::fprintf(stderr, "codeformat: cannot process '%s'\n", config.files[i].c_str());
+            std::fprintf(stderr, "codeformat: cannot process '%s'\n", config.m_Files[i].c_str());
             exitCode = EXIT_ERROR;
         }
-        else if (config.check && changed[i])
+        else if (config.m_IsCheckOnly && changed[i])
         {
-            std::printf("%s\n", config.files[i].c_str());
+            std::printf("%s\n", config.m_Files[i].c_str());
             exitCode = exitCode == EXIT_ERROR ? exitCode : EXIT_CHANGES;
         }
-        else if (!config.inPlace && !config.check)
+        else if (!config.m_WritesInPlace && !config.m_IsCheckOnly)
         {
             const std::string& data = outputs[i];
             std::fwrite(data.data(), 1, data.size(), stdout);

@@ -31,7 +31,7 @@ TinyGraph MakeTinyGraph()
     graph.m_Sockets[2] = { .m_Name = "B", .m_Type = ui::SocketType::FLOAT };
     graph.m_Sockets[3] = { .m_Name = "", .m_Type = ui::SocketType::FLOAT };
     graph.m_Sockets[4] = { .m_Name = "", .m_Type = ui::SocketType::FLOAT };
-    graph.m_Nodes[0] = { .m_Title = "Source", .m_Position = { 0.0f, 0.0f }, .m_FirstSocket = 0, .m_OutputCount = 1 };
+    graph.m_Nodes[0] = { .m_Title = "SourceText", .m_Position = { 0.0f, 0.0f }, .m_FirstSocket = 0, .m_OutputCount = 1 };
     graph.m_Nodes[1] = { .m_Title = "Mix", .m_Position = { 400.0f, 0.0f }, .m_FirstSocket = 1, .m_InputCount = 2 };
     graph.m_Nodes[2] = { .m_Title = "",
                      .m_Flags = ui::NODE_REROUTE,

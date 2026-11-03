@@ -1,7 +1,7 @@
-// tools/metagen/src/lexer.cpp
+// tools/metagen/src/Lexer.cpp
 // Tokenizer for headers and .meta tables. Skips comments with memchr / memmem-style searches so long comment blocks
 // cost little; everything else is a byte loop (headers are small: a 20 KB header tokenizes in tens of microseconds).
-#include "lexer.h"
+#include "Lexer.h"
 
 #include <cstring>
 #include <string>
@@ -38,12 +38,12 @@ struct Cursor
     {
         while (true)
         {
-            const void* nl = std::memchr(m_Position, '\n', static_cast<size_t>(to - m_Position));
-            if (!nl)
+            const void* newline = std::memchr(m_Position, '\n', static_cast<size_t>(to - m_Position));
+            if (!newline)
             {
                 break;
             }
-            m_Position = static_cast<const char*>(nl) + 1;
+            m_Position = static_cast<const char*>(newline) + 1;
             m_LineStart = m_Position;
             ++m_Line;
         }
@@ -52,7 +52,7 @@ struct Cursor
 };
 
 // Finds "*/" from `from`; nullptr when missing.
-const char* FindBlockEnd(const char* from, const char* end)
+const char* FindBlockCommentEnd(const char* from, const char* end)
 {
     while (from < end)
     {
@@ -122,85 +122,85 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
 {
     LexResult result;
     result.m_Tokens.reserve(text.size() / 6 + 8);
-    Cursor cur{ text.data(), text.data(), text.data() + text.size(), text.data() };
-    bool lineHasToken = false;
+    Cursor cursor{ text.data(), text.data(), text.data() + text.size(), text.data() };
+    bool hasTokenOnLine = false;
 
-    auto push = [&](TokenKind kind, const char* begin, const char* end)
+    auto pushToken = [&](TokenKind kind, const char* begin, const char* end)
     {
         Token token;
         token.m_Kind = kind;
         token.m_Text = std::string_view(begin, static_cast<size_t>(end - begin));
-        token.m_Line = cur.m_Line;
-        token.m_Column = static_cast<uint32_t>(begin - cur.m_LineStart) + 1;
+        token.m_Line = cursor.m_Line;
+        token.m_Column = static_cast<uint32_t>(begin - cursor.m_LineStart) + 1;
         result.m_Tokens.push_back(token);
-        lineHasToken = true;
+        hasTokenOnLine = true;
     };
     auto fail = [&](const char* message)
     {
-        result.m_Error = message;
-        result.m_ErrorLine = cur.m_Line;
+        result.m_ErrorMessage = message;
+        result.m_ErrorLine = cursor.m_Line;
     };
 
-    while (cur.m_Position < cur.m_End && !result.m_Error)
+    while (cursor.m_Position < cursor.m_End && !result.m_ErrorMessage)
     {
-        const char c = *cur.m_Position;
+        const char c = *cursor.m_Position;
         if (c == '\n')
         {
-            ++cur.m_Position;
-            cur.m_LineStart = cur.m_Position;
-            ++cur.m_Line;
-            lineHasToken = false;
+            ++cursor.m_Position;
+            cursor.m_LineStart = cursor.m_Position;
+            ++cursor.m_Line;
+            hasTokenOnLine = false;
             continue;
         }
         if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v')
         {
-            ++cur.m_Position;
+            ++cursor.m_Position;
             continue;
         }
-        if (c == '/' && cur.m_Position + 1 < cur.m_End && cur.m_Position[1] == '/')
+        if (c == '/' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == '/')
         {
-            const void* nl = std::memchr(cur.m_Position, '\n', static_cast<size_t>(cur.m_End - cur.m_Position));
-            const char* lineEnd = nl ? static_cast<const char*>(nl) : cur.m_End;
-            const bool tagStart = commentTags && !lineHasToken && lineEnd - cur.m_Position >= 4 &&
-                                  cur.m_Position[2] == '[' && cur.m_Position[3] == '[';
-            if (tagStart)
+            const void* nl = std::memchr(cursor.m_Position, '\n', static_cast<size_t>(cursor.m_End - cursor.m_Position));
+            const char* lineEnd = nl ? static_cast<const char*>(nl) : cursor.m_End;
+            const bool isCommentTagStart = commentTags && !hasTokenOnLine && lineEnd - cursor.m_Position >= 4 &&
+                                  cursor.m_Position[2] == '[' && cursor.m_Position[3] == '[';
+            if (isCommentTagStart)
             {
                 const char* last = lineEnd;
-                while (last > cur.m_Position && (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
+                while (last > cursor.m_Position && (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
                 {
                     --last;
                 }
-                if (last - cur.m_Position < 6 || last[-1] != ']' || last[-2] != ']')
+                if (last - cursor.m_Position < 6 || last[-1] != ']' || last[-2] != ']')
                 {
                     fail("comment tag without a closing ]] on its line");
                     break;
                 }
-                push(TokenKind::TAG, cur.m_Position + 4, last - 2);
-                lineHasToken = false; // the tag is a comment: a declaration may still start this line's successors
+                pushToken(TokenKind::COMMENT_TAG, cursor.m_Position + 4, last - 2);
+                hasTokenOnLine = false; // the tag is a comment: a declaration may still start this line's successors
             }
-            cur.m_Position = lineEnd;
+            cursor.m_Position = lineEnd;
             continue;
         }
-        if (c == '/' && cur.m_Position + 1 < cur.m_End && cur.m_Position[1] == '*')
+        if (c == '/' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == '*')
         {
-            const char* close = FindBlockEnd(cur.m_Position + 2, cur.m_End);
+            const char* close = FindBlockCommentEnd(cursor.m_Position + 2, cursor.m_End);
             if (!close)
             {
                 fail("unterminated /* comment");
                 break;
             }
-            cur.SkipTo(close);
+            cursor.SkipTo(close);
             continue;
         }
-        if (c == '#' && !hashIsPunctuation && !lineHasToken)
+        if (c == '#' && !hashIsPunctuation && !hasTokenOnLine)
         {
             // Preprocessor directive: to the end of the line, following backslash continuations.
-            const char* begin = cur.m_Position;
+            const char* begin = cursor.m_Position;
             const char* p = begin;
             while (true)
             {
-                const void* nl = std::memchr(p, '\n', static_cast<size_t>(cur.m_End - p));
-                const char* lineEnd = nl ? static_cast<const char*>(nl) : cur.m_End;
+                const void* nl = std::memchr(p, '\n', static_cast<size_t>(cursor.m_End - p));
+                const char* lineEnd = nl ? static_cast<const char*>(nl) : cursor.m_End;
                 const char* last = lineEnd;
                 while (last > p && (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
                 {
@@ -211,29 +211,29 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                     p = lineEnd + 1;
                     continue;
                 }
-                push(TokenKind::PREPROCESSOR, begin, last);
-                cur.SkipTo(lineEnd);
+                pushToken(TokenKind::PREPROCESSOR, begin, last);
+                cursor.SkipTo(lineEnd);
                 break;
             }
             continue;
         }
-        const char* begin = cur.m_Position;
+        const char* begin = cursor.m_Position;
         if (IsIdentifierStart(c))
         {
             const char* p = begin + 1;
-            while (p < cur.m_End && IsIdentifierCharacter(*p))
+            while (p < cursor.m_End && IsIdentifierCharacter(*p))
             {
                 ++p;
             }
             // Literal prefixes: R"..." raw strings, u8"..", L'x' and friends.
-            if (p < cur.m_End && (*p == '"' || *p == '\''))
+            if (p < cursor.m_End && (*p == '"' || *p == '\''))
             {
                 std::string_view prefix(begin, static_cast<size_t>(p - begin));
                 const bool raw = !prefix.empty() && prefix.back() == 'R' && *p == '"';
                 if (raw)
                 {
                     const char* openParen =
-                        static_cast<const char*>(std::memchr(p, '(', static_cast<size_t>(cur.m_End - p)));
+                        static_cast<const char*>(std::memchr(p, '(', static_cast<size_t>(cursor.m_End - p)));
                     if (!openParen || openParen - p > 17)
                     {
                         fail("malformed raw string literal");
@@ -242,7 +242,7 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                     std::string close = ")";
                     close.append(p + 1, openParen);
                     close.push_back('"');
-                    std::string_view rest(openParen, static_cast<size_t>(cur.m_End - openParen));
+                    std::string_view rest(openParen, static_cast<size_t>(cursor.m_End - openParen));
                     const size_t at = rest.find(close);
                     if (at == std::string_view::npos)
                     {
@@ -250,31 +250,31 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                         break;
                     }
                     const char* end = openParen + at + close.size();
-                    push(TokenKind::STRING, begin, end);
-                    cur.SkipTo(end);
+                    pushToken(TokenKind::STRING, begin, end);
+                    cursor.SkipTo(end);
                     continue;
                 }
                 if (prefix == "u8" || prefix == "u" || prefix == "U" || prefix == "L")
                 {
-                    const char* end = FindQuoteEnd(p, cur.m_End);
+                    const char* end = FindQuoteEnd(p, cursor.m_End);
                     if (!end)
                     {
                         fail("unterminated literal");
                         break;
                     }
-                    push(TokenKind::STRING, begin, end);
-                    cur.m_Position = end;
+                    pushToken(TokenKind::STRING, begin, end);
+                    cursor.m_Position = end;
                     continue;
                 }
             }
-            push(TokenKind::IDENTIFIER, begin, p);
-            cur.m_Position = p;
+            pushToken(TokenKind::IDENTIFIER, begin, p);
+            cursor.m_Position = p;
             continue;
         }
-        if (IsDigit(c) || (c == '.' && cur.m_Position + 1 < cur.m_End && IsDigit(cur.m_Position[1])))
+        if (IsDigit(c) || (c == '.' && cursor.m_Position + 1 < cursor.m_End && IsDigit(cursor.m_Position[1])))
         {
             const char* p = begin + 1;
-            while (p < cur.m_End)
+            while (p < cursor.m_End)
             {
                 const char d = *p;
                 if (IsIdentifierCharacter(d) || d == '.' || d == '\'')
@@ -290,36 +290,36 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                     break;
                 }
             }
-            push(TokenKind::NUMBER, begin, p);
-            cur.m_Position = p;
+            pushToken(TokenKind::NUMBER, begin, p);
+            cursor.m_Position = p;
             continue;
         }
         if (c == '"' || c == '\'')
         {
-            const char* end = FindQuoteEnd(begin, cur.m_End);
+            const char* end = FindQuoteEnd(begin, cursor.m_End);
             if (!end)
             {
                 fail("unterminated literal");
                 break;
             }
-            push(TokenKind::STRING, begin, end);
-            cur.m_Position = end;
+            pushToken(TokenKind::STRING, begin, end);
+            cursor.m_Position = end;
             continue;
         }
-        if (c == ':' && cur.m_Position + 1 < cur.m_End && cur.m_Position[1] == ':')
+        if (c == ':' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == ':')
         {
-            push(TokenKind::PUNCTUATION, begin, begin + 2);
-            cur.m_Position += 2;
+            pushToken(TokenKind::PUNCTUATION, begin, begin + 2);
+            cursor.m_Position += 2;
             continue;
         }
-        push(TokenKind::PUNCTUATION, begin, begin + 1);
-        ++cur.m_Position;
+        pushToken(TokenKind::PUNCTUATION, begin, begin + 1);
+        ++cursor.m_Position;
     }
 
     Token end;
-    end.m_Kind = TokenKind::END;
-    end.m_Line = cur.m_Line;
-    end.m_Text = std::string_view(cur.m_End, 0);
+    end.m_Kind = TokenKind::END_OF_TEXT;
+    end.m_Line = cursor.m_Line;
+    end.m_Text = std::string_view(cursor.m_End, 0);
     result.m_Tokens.push_back(end);
     return result;
 }

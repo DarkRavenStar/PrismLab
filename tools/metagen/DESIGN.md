@@ -47,7 +47,7 @@ Only GCC can silence our namespace alone; on the other front ends the switch wou
 So attributes are not supported: the condition "clean or suppressible per-namespace" fails on MSVC and every clang.
 If a future compiler accepts unknown scoped attributes silently (C++26 P2996 annotations are a different syntax, `[[=value]]`), the parser can learn the form in `ParseTaggedStruct` without changing the generated code.
 
-### Parser
+### HeaderParser
 
 - Per file, independent of every other file: a `memchr`-driven search for `META_` decides whether the file has tags at all (untagged headers cost one pass of libc's vectorised `memchr`); only then the whole file is tokenised (comments and strings skipped, so `META_` inside them is not a tag), and namespaces are tracked by brace matching.
 - Only tagged declarations are parsed. Member declarations are split at top-level `;`; functions (a top-level `(` before any `=`, operator names, constructor initialiser lists) and nested types are walked over.

@@ -153,7 +153,7 @@ void CheckFullSurface(const MaterialSurface& s)
     TEST_CHECK(s.m_GeometryOpacity == 1.0f);
 }
 
-std::string ReadText(const fs::path& p)
+std::string ReadFileContents(const fs::path& p)
 {
     std::string text;
     std::FILE* f = std::fopen(p.string().c_str(), "rb");
@@ -187,7 +187,7 @@ bool MatchesGolden(const char* name, const std::string& text)
         std::printf("golden written: %s\n", path.string().c_str());
         return true;
     }
-    const std::string want = ReadText(path);
+    const std::string want = ReadFileContents(path);
     if (want != text)
     {
         std::printf("golden differs: %s (MATERIAL_UPDATE_GOLDEN=1 rewrites it)\n", path.string().c_str());

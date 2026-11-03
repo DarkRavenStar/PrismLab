@@ -86,7 +86,7 @@ test('completion offers fields in declaration order, earlier ones dimmed', async
     const pos = new vscode.Position(line, editor.document.lineAt(line).text.length);
     editor.selection = new vscode.Selection(pos, pos);
     const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', editor.document.uri, pos, '.');
-    const items = list.items.filter((i) => i.detail?.startsWith('app::Options'));
+    const items = list.items.filter((i) => i.detail?.startsWith('app::FormatOptions'));
     assert.deepStrictEqual(items.map((i) => (typeof i.label === 'string' ? i.label : i.label.label)), ['second', 'third', 'first'], 'valid fields first, then the dimmed ones');
     const byLabel = new Map(items.map((i) => [typeof i.label === 'string' ? i.label : i.label.label, i] as const));
     assert.ok(byLabel.get('first')?.tags?.includes(vscode.CompletionItemTag.Deprecated), 'first is already set');
@@ -118,7 +118,7 @@ test('inlay hint shows the struct type before an anonymous call argument only', 
 
 test('sort: plain, alias across headers, template, call argument', async () =>
 {
-    assert.match(excerpt(await sortedText(designated, '.first = 1,'), 'app::Options a', 4), /\.first = 1,\s+\.third = 3,/);
+    assert.match(excerpt(await sortedText(designated, '.first = 1,'), 'app::FormatOptions a', 4), /\.first = 1,\s+\.third = 3,/);
     assert.match(excerpt(await sortedText(designated, 'gfx::Tex t{', 14), 'gfx::Tex t') + lastMessage, /\{ \.debugName = "late", \.width = 4 \}/);
     assert.match(excerpt(await sortedText(designated, 'gfx::Box<int> b', 22), 'gfx::Box<int> b'), /\{ \.value = 7, \.count = 2 \}/);
     assert.match(excerpt(await sortedText(designated, 'CreateTexture(0, {', 22), 'CreateTexture(0'), /\{ \.width = 2, \.height = 1 \}/);

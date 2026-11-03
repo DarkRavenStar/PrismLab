@@ -2,7 +2,7 @@
 
 namespace app
 {
-struct Options
+struct FormatOptions
 {
     int first = 0;
     int second = 0;
@@ -12,7 +12,7 @@ struct Options
 
 void Plain()
 {
-    app::Options a = {
+    app::FormatOptions a = {
         .first = 1,
         .third = 3,
     };
@@ -49,7 +49,7 @@ void Macro()
 
 void SideEffects()
 {
-    app::Options a = {
+    app::FormatOptions a = {
         .third = gfx::Counter(),
         .first = gfx::Counter(),
     };
@@ -57,7 +57,7 @@ void SideEffects()
 
 void PureReorder()
 {
-    app::Options a = {
+    app::FormatOptions a = {
         .third = 3, // keep with third
         .first = static_cast<int>(1.5),
         // leading comment of second
@@ -67,7 +67,7 @@ void PureReorder()
 
 void Completion()
 {
-    app::Options a = {
+    app::FormatOptions a = {
         .first = 1,
         .
     };

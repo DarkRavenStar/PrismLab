@@ -1,4 +1,4 @@
-// tools/metagen/src/lexer.h
+// tools/metagen/src/Lexer.h
 // Tiny C++-ish tokenizer shared by the header and table parsers: no preprocessor, no keywords, only what the parsers
 // need (identifiers, numbers, string and char literals, punctuation, whole preprocessor lines). Comments are skipped.
 #pragma once
@@ -16,13 +16,13 @@ enum class TokenKind : uint8_t
     STRING, // "..." 'x' R"(...)" with the quotes and any prefix
     PUNCTUATION,  // one character, or "::"
     PREPROCESSOR, // a whole directive line, continuations included
-    TAG,          // Tokenize(..., commentTags = true): a `//[[ ... ]]` line; m_Text is what stands between `//[[` and `]]`
-    END,
+    COMMENT_TAG,          // Tokenize(..., commentTags = true): a `//[[ ... ]]` line; m_Text is what stands between `//[[` and `]]`
+    END_OF_TEXT,
 };
 
 struct Token
 {
-    TokenKind m_Kind = TokenKind::END;
+    TokenKind m_Kind = TokenKind::END_OF_TEXT;
     std::string_view m_Text;
     uint32_t m_Line = 0;
     uint32_t m_Column = 0;
@@ -34,7 +34,7 @@ struct Token
     // A word or multi-character punctuation ("::"); never matches inside string literals.
     bool Is(std::string_view word) const
     {
-        return m_Kind != TokenKind::STRING && m_Kind != TokenKind::TAG && m_Text == word;
+        return m_Kind != TokenKind::STRING && m_Kind != TokenKind::COMMENT_TAG && m_Text == word;
     }
 };
 
@@ -42,7 +42,7 @@ struct LexResult
 {
     std::vector<Token> m_Tokens; // always ends with an END token
     uint32_t m_ErrorLine = 0;    // 0 = no error; else an unterminated comment or literal starts here
-    const char* m_Error = nullptr;
+    const char* m_ErrorMessage = nullptr;
 };
 
 // `hashIsPunctuation`: true for table files ('@' and '#' are plain punctuation there, no preprocessor lines).

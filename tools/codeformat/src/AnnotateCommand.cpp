@@ -1,4 +1,4 @@
-// annotate.cpp - `codeformat annotate`: writes fully commented copies of source files (file header) from the source and a sidecar
+// AnnotateCommand.cpp - `codeformat annotate`: writes fully commented copies of source files (file header) from the source and a sidecar
 // notes file. The copies differ from the source only by comment lines that start with //> , so stripping those lines
 // gives the source back byte for byte; --check verifies that and that every copy is up to date.
 //
@@ -7,7 +7,7 @@
 //   @file                          the text below goes after the file's leading // header
 //   @at <substring> [#N]           the text below goes above the Nth (default first) line containing <substring>
 // Text lines belong to the last directive until the next line that starts with @ or #; two leading spaces are removed.
-#include "annotate.hpp"
+#include "AnnotateCommand.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -29,10 +29,10 @@ constexpr const char* NOTE_MARK_EMPTY = "//>";
 
 struct Note
 {
-    bool isFile = false;
-    std::string anchor;
-    int occurrence = 1;
-    std::vector<std::string> lines;
+    bool m_IsFileNote = false;
+    std::string m_Anchor;
+    int m_OccurrenceIndex = 1;
+    std::vector<std::string> m_Lines;
 };
 
 std::vector<std::string> SplitLines(std::string_view text)
@@ -64,10 +64,10 @@ std::vector<std::string> SplitLines(std::string_view text)
 bool ParseNotes(std::string_view notesText, std::vector<Note>& notes, std::string& error)
 {
     Note* current = nullptr;
-    int lineNo = 0;
+    int lineNumber = 0;
     for (const std::string& line : SplitLines(notesText))
     {
-        ++lineNo;
+        ++lineNumber;
         if (!line.empty() && line[0] == '#')
         {
             continue;
@@ -78,7 +78,7 @@ bool ParseNotes(std::string_view notesText, std::vector<Note>& notes, std::strin
             current = &notes.back();
             if (line.compare(0, 5, "@file") == 0 && (line.size() == 5 || line[5] == ' '))
             {
-                current->isFile = true;
+                current->m_IsFileNote = true;
             }
             else if (line.compare(0, 4, "@at ") == 0)
             {
@@ -95,19 +95,19 @@ bool ParseNotes(std::string_view notesText, std::vector<Note>& notes, std::strin
                         }
                     ))
                 {
-                    current->occurrence = std::atoi(anchor.c_str() + hash + 2);
+                    current->m_OccurrenceIndex = std::atoi(anchor.c_str() + hash + 2);
                     anchor.resize(hash);
                 }
-                current->anchor = anchor;
+                current->m_Anchor = anchor;
                 if (anchor.empty())
                 {
-                    error = "notes line " + std::to_string(lineNo) + ": @at needs a text to find";
+                    error = "notes line " + std::to_string(lineNumber) + ": @at needs a text to find";
                     return false;
                 }
             }
             else
             {
-                error = "notes line " + std::to_string(lineNo) + ": unknown directive '" + line + "'";
+                error = "notes line " + std::to_string(lineNumber) + ": unknown directive '" + line + "'";
                 return false;
             }
             continue;
@@ -118,22 +118,22 @@ bool ParseNotes(std::string_view notesText, std::vector<Note>& notes, std::strin
             {
                 continue;
             }
-            error = "notes line " + std::to_string(lineNo) + ": text before the first @ directive";
+            error = "notes line " + std::to_string(lineNumber) + ": text before the first @ directive";
             return false;
         }
-        current->lines.push_back(line.compare(0, 2, "  ") == 0 ? line.substr(2) : line);
+        current->m_Lines.push_back(line.compare(0, 2, "  ") == 0 ? line.substr(2) : line);
     }
     for (Note& n : notes)
     {
-        while (!n.lines.empty() && n.lines.back().empty())
+        while (!n.m_Lines.empty() && n.m_Lines.back().empty())
         {
-            n.lines.pop_back();
+            n.m_Lines.pop_back();
         }
     }
     return true;
 }
 
-std::string Indent(const std::string& line)
+std::string GetLeadingWhitespace(const std::string& line)
 {
     std::size_t n = 0;
     while (n < line.size() && (line[n] == ' ' || line[n] == '\t'))
@@ -145,16 +145,16 @@ std::string Indent(const std::string& line)
 
 bool IsNoteLine(const std::string& line)
 {
-    return line.compare(Indent(line).size(), 3, NOTE_MARK_EMPTY) == 0;
+    return line.compare(GetLeadingWhitespace(line).size(), 3, NOTE_MARK_EMPTY) == 0;
 }
 
-void EmitNote(const Note& n, const std::string& indent, const std::string& eol, std::string& out)
+void EmitNote(const Note& n, const std::string& indent, const std::string& lineEnding, std::string& out)
 {
-    for (const std::string& text : n.lines)
+    for (const std::string& text : n.m_Lines)
     {
         out += indent;
         out += text.empty() ? NOTE_MARK_EMPTY : (std::string(NOTE_MARK) + text);
-        out += eol;
+        out += lineEnding;
     }
 }
 }  // namespace
@@ -173,7 +173,7 @@ bool ApplyNotes(std::string_view source, std::string_view notesText, std::string
     for (const Note& n : notes)
     {
         std::size_t at = 0;
-        if (n.isFile)
+        if (n.m_IsFileNote)
         {
             while (at < lines.size() && lines[at].compare(0, 2, "//") == 0)
             {
@@ -186,7 +186,7 @@ bool ApplyNotes(std::string_view source, std::string_view notesText, std::string
             bool found = false;
             for (std::size_t i = 0; i < lines.size(); ++i)
             {
-                if (lines[i].find(n.anchor) != std::string::npos && ++seen == n.occurrence)
+                if (lines[i].find(n.m_Anchor) != std::string::npos && ++seen == n.m_OccurrenceIndex)
                 {
                     at = i;
                     found = true;
@@ -195,7 +195,7 @@ bool ApplyNotes(std::string_view source, std::string_view notesText, std::string
             }
             if (!found)
             {
-                error = "anchor not found (occurrence " + std::to_string(n.occurrence) + "): " + n.anchor;
+                error = "anchor not found (occurrence " + std::to_string(n.m_OccurrenceIndex) + "): " + n.m_Anchor;
                 return false;
             }
         }
@@ -209,10 +209,10 @@ bool ApplyNotes(std::string_view source, std::string_view notesText, std::string
         {
             if (!firstHere)
             {
-                out += (n->isFile || i == lines.size() ? std::string() : Indent(lines[i])) + NOTE_MARK_EMPTY + eol;
+                out += (n->m_IsFileNote || i == lines.size() ? std::string() : GetLeadingWhitespace(lines[i])) + NOTE_MARK_EMPTY + eol;
             }
             firstHere = false;
-            EmitNote(*n, n->isFile || i == lines.size() ? std::string() : Indent(lines[i]), eol, out);
+            EmitNote(*n, n->m_IsFileNote || i == lines.size() ? std::string() : GetLeadingWhitespace(lines[i]), eol, out);
         }
         if (i < lines.size())
         {
@@ -248,7 +248,7 @@ std::string StripNotes(std::string_view annotated)
 
 namespace
 {
-bool ReadText(const fs::path& path, std::string& out)
+bool ReadFileContents(const fs::path& path, std::string& out)
 {
     std::ifstream in(path, std::ios::binary);
     if (!in)
@@ -261,7 +261,7 @@ bool ReadText(const fs::path& path, std::string& out)
     return true;
 }
 
-bool WriteText(const fs::path& path, const std::string& text)
+bool WriteFileContents(const fs::path& path, const std::string& text)
 {
     fs::create_directories(path.parent_path());
     std::ofstream out(path, std::ios::binary);
@@ -336,7 +336,7 @@ int RunAnnotate(int argc, char** argv)
     {
         std::string source;
         std::string notes;
-        if (!ReadText(root / rel, source) || !ReadText(notesDir / (rel + ".notes"), notes))
+        if (!ReadFileContents(root / rel, source) || !ReadFileContents(notesDir / (rel + ".notes"), notes))
         {
             std::fprintf(stderr, "%s: source or notes file missing\n", rel.c_str());
             ++problems;
@@ -363,7 +363,7 @@ int RunAnnotate(int argc, char** argv)
         }
         const fs::path target = outDir / rel;
         std::string existing;
-        const bool current = ReadText(target, existing) && existing == annotated;
+        const bool current = ReadFileContents(target, existing) && existing == annotated;
         if (check)
         {
             if (!current)
@@ -374,7 +374,7 @@ int RunAnnotate(int argc, char** argv)
         }
         else if (!current)
         {
-            WriteText(target, annotated);
+            WriteFileContents(target, annotated);
             std::printf("wrote %s\n", target.generic_string().c_str());
         }
         const std::string ext = fs::path(rel).extension().string();
@@ -393,15 +393,15 @@ int RunAnnotate(int argc, char** argv)
     std::string existingList;
     if (check)
     {
-        if (!ReadText(outDir / "sources.cmake", existingList) || existingList != list)
+        if (!ReadFileContents(outDir / "sources.cmake", existingList) || existingList != list)
         {
             std::printf("sources.cmake out of date\n");
             ++problems;
         }
     }
-    else if (!ReadText(outDir / "sources.cmake", existingList) || existingList != list)
+    else if (!ReadFileContents(outDir / "sources.cmake", existingList) || existingList != list)
     {
-        WriteText(outDir / "sources.cmake", list);
+        WriteFileContents(outDir / "sources.cmake", list);
     }
     return problems == 0 ? 0 : 1;
 }

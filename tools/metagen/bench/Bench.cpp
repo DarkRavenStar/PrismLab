@@ -1,4 +1,4 @@
-// tools/metagen/bench/bench.cpp
+// tools/metagen/bench/Bench.cpp
 // metagen speed against its budgets: warm run of the repository < 10 ms, cold run
 // < 100 ms, typical header < 1 ms. Results go to ../BENCHMARKS.md.
 //
@@ -20,8 +20,8 @@
 #include <thread>
 #include <vector>
 
-#include "lexer.h"
-#include "metagen.h"
+#include "Lexer.h"
+#include "Metagen.h"
 
 #if defined(METAGEN_PROFILE)
 #include <profile/Profile.h>
@@ -43,7 +43,7 @@ double Now()
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-std::string ReadText(const fs::path& path)
+std::string ReadFileContents(const fs::path& path)
 {
     std::string text;
     std::FILE* file = std::fopen(path.string().c_str(), "rb");
@@ -143,7 +143,7 @@ int Bench(const fs::path& outputDirectory, const std::vector<std::string>& input
     double largestMs = 0.0;
     for (const std::string& f : inputs)
     {
-        const std::string text = ReadText(f);
+        const std::string text = ReadFileContents(f);
         const bool table = fs::path(f).extension() == ".meta";
         double best = 1e9;
         for (int r = 0; r < PARSE_REPEATS; ++r)
@@ -176,14 +176,14 @@ int Bench(const fs::path& outputDirectory, const std::vector<std::string>& input
         "inputs           %zu files, %.1f KB, %u files parsed cold\n",
         inputs.size(),
         static_cast<double>(bytes) / 1024.0,
-        cold.m_Parsed
+        cold.m_ParsedCount
     );
     std::printf
     (
         "cold run         %8.3f ms   (budget < 100 ms)  parsed %u, written %u\n",
         coldMs,
-        cold.m_Parsed,
-        cold.m_Written
+        cold.m_ParsedCount,
+        cold.m_WrittenCount
     );
     std::printf
     (
@@ -198,7 +198,7 @@ int Bench(const fs::path& outputDirectory, const std::vector<std::string>& input
         "touched run      %8.3f ms   (stat miss, hash hit: %u hits, %u parsed)\n",
         touchedMs,
         touched.m_CacheHits,
-        touched.m_Parsed
+        touched.m_ParsedCount
     );
     std::printf
     (
@@ -242,7 +242,7 @@ void StageSplit(const std::vector<std::string>& inputs)
     uint64_t bytes = 0;
     for (const std::string& input : inputs)
     {
-        const std::string text = ReadText(input);
+        const std::string text = ReadFileContents(input);
         bytes += text.size();
         const bool table = fs::path(input).extension() == ".meta";
         double bestLex = 1e9;
@@ -300,7 +300,7 @@ double TimedRun(const fs::path& outputDirectory, const std::vector<std::string>&
     options.m_Inputs = inputs;
     options.m_OutputDirectory = (outputDirectory / "gen-scaling").string();
     options.m_Target = "bench";
-    options.m_Jobs = jobs;
+    options.m_JobCount = jobs;
     options.m_UseCache = false;
     double best = 1e9;
     for (int repeat = 0; repeat < SCALING_REPEATS; ++repeat)
@@ -359,7 +359,7 @@ void CacheCases(const fs::path& outputDirectory, const std::vector<std::string>&
         metagen::Run(options, stats);
         const double ms = (Now() - start) * 1000.0;
         std::printf("  %-44s %8.2f ms  hits %4u  parsed %4u  written %4u\n", label, ms, stats.m_CacheHits,
-                    stats.m_Parsed, stats.m_Written);
+                    stats.m_ParsedCount, stats.m_WrittenCount);
     };
     std::printf("cache cases, %zu files:\n", inputs.size());
     timed("cold: no cache, no outputs");
@@ -391,7 +391,7 @@ int Scaling(const fs::path& outputDirectory, int count, const char* tracePath)
 #if defined(METAGEN_PROFILE)
     if (tracePath)
     {
-        // One cold run with every hardware thread, recorded per file and stage (zones in driver.cpp, parse_*.cpp).
+        // One cold run with every hardware thread, recorded per file and stage (zones in Driver.cpp, parse_*.cpp).
         profile::Begin(tracePath);
         TimedRun(outputDirectory, inputs, 0, true);
         profile::End();
@@ -486,7 +486,7 @@ int Prescan(const std::vector<std::string>& inputs)
     size_t bytes = 0;
     for (const std::string& input : inputs)
     {
-        texts.push_back(ReadText(input));
+        texts.push_back(ReadFileContents(input));
         bytes += texts.back().size();
     }
     auto best = [&](bool (*scan)(std::string_view), int& hits)
@@ -530,7 +530,7 @@ int main(int argc, char** argv)
                 inputs.emplace_back(argv[i]);
                 continue;
             }
-            const std::string list = ReadText(argv[i] + 1); // one path per line
+            const std::string list = ReadFileContents(argv[i] + 1); // one path per line
             size_t position = 0;
             while (position < list.size())
             {
@@ -570,7 +570,7 @@ int main(int argc, char** argv)
     {
         if (argv[i][0] == '@')
         {
-            const std::string list = ReadText(argv[i] + 1);
+            const std::string list = ReadFileContents(argv[i] + 1);
             size_t pos = 0;
             while (pos < list.size())
             {
