@@ -582,7 +582,7 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
 // ---------------------------------------------------------------------------------------------------------------------
 namespace
 {
-const PassInfo PASSES[] = {
+const PassInfo RADIX_PASS_COUNT[] = {
     { "paren-own-line",
       "long call layout: move '(' of a BlockIndent call onto its own line",
       &FormatOptions::m_ParenOwnLine,
@@ -608,12 +608,12 @@ const PassInfo PASSES[] = {
 
 std::size_t PassCount()
 {
-    return sizeof(PASSES) / sizeof(PASSES[0]);
+    return sizeof(RADIX_PASS_COUNT) / sizeof(RADIX_PASS_COUNT[0]);
 }
 
 const PassInfo& PassAt(std::size_t index)
 {
-    return PASSES[index];
+    return RADIX_PASS_COUNT[index];
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

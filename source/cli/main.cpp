@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include <app/version.h>
+#include <app/Version.h>
 
 int main(int argc, char** argv)
 {

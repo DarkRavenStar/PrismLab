@@ -1,0 +1,185 @@
+// source/render/SceneTables.h
+// The renderer's data tables (DOD version): a mesh registry, a material table and the instance table. The instance
+// table is a struct of arrays whose row index is a stable id that is also the row in the GPU instance buffer;
+// dirty blocks say which rows must be uploaded again.
+#pragma once
+
+#include <vector>
+
+#include <core/HandlePool.h>
+#include <core/BasicTypes.h>
+
+#include "Mesh.h"
+#include "VectorMath.h"
+
+namespace render
+{
+// ------------------------------------------------------------------------------------------------ named values
+constexpr u32 INVALID_ROW = 0xffffffffu;
+constexpr u32 DIRTY_BLOCK_ROWS = 256;  // upload granularity: the instance table is mirrored in blocks of this many rows
+constexpr u32 INSTANCE_PAGE_ROWS = 16384;  // GPU page size of the later GPU-driven tier
+constexpr u32 MAX_MESHES = 4096;  // 12 bits of the sort key
+constexpr u32 MAX_MATERIALS = 65536;  // 16 bits of the sort key
+constexpr u32 PIPELINE_OPAQUE = 0;
+
+// Which passes draw an instance: a bit per PassKind in InstanceTable::m_PassMask.
+enum class PassKind : u8
+{
+    FORWARD,
+    DEPTH,
+    SWATCH_ENTRY_SOURCE,
+};
+
+constexpr u32 PassBit(PassKind pass)
+{
+    return 1u << static_cast<u32>(pass);
+}
+
+// ------------------------------------------------------------------------------------------------ meshes
+// A mesh is a slice of the shared vertex and index arrays (a geometry registry): switching mesh is a different slice, not a
+// different vertex buffer binding.
+struct MeshRecord
+{
+    u32 m_FirstIndex = 0;
+    u32 m_IndexCount = 0;
+    i32 m_BaseVertex = 0;
+    Sphere m_BoundingSphere;
+};
+
+using MeshHandle = core::Handle<MeshRecord>;
+
+struct MeshTable
+{
+    core::HandlePool<MeshRecord> m_Pool;
+    std::vector<Vertex> m_Vertices;  // all meshes, back to back
+    std::vector<u32> m_Indices;
+    u32 m_GeometryVersion = 0;  // bumped when vertices/indices were appended: the GPU copy must grow
+};
+
+MeshTable CreateMeshTable(u32 capacity = MAX_MESHES);
+void DestroyMeshTable(MeshTable& table);
+MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data);
+
+// ------------------------------------------------------------------------------------------------ materials
+// The shader reads this record from a storage buffer by material id (16 bytes x 2 on the GPU, see PackMaterialGpu).
+struct MaterialRecord
+{
+    f32 m_BaseColor[3] = { 0.8f, 0.8f, 0.8f };
+    f32 m_Metallic = 0.0f;
+    f32 m_Roughness = 0.5f;
+    u32 m_Pipeline = PIPELINE_OPAQUE;
+};
+
+using MaterialHandle = core::Handle<MaterialRecord>;
+
+struct MaterialTable
+{
+    core::HandlePool<MaterialRecord> m_Pool;
+    u32 m_Version = 0;  // bumped on every add / change: the GPU copy is re-uploaded whole (materials are few)
+};
+
+MaterialTable CreateMaterialTable(u32 capacity = MAX_MATERIALS);
+void DestroyMaterialTable(MaterialTable& table);
+MaterialHandle AddMaterial(MaterialTable& table, const MaterialRecord& rec);
+void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record);
+
+// ------------------------------------------------------------------------------------------------ dirty rows
+struct DirtyRows
+{
+    std::vector<u64> m_Bits;  // one bit per block of DIRTY_BLOCK_ROWS rows
+};
+
+struct RowRange
+{
+    u32 m_First = 0;
+    u32 m_Count = 0;
+};
+
+void MarkDirty(DirtyRows& dirty, u32 row);
+// Merges neighbouring dirty blocks into runs of rows, clipped to `rowCount`.
+void CollectDirtyRanges(const DirtyRows& dirty, u32 rowCount, std::vector<RowRange>& ranges);
+void ClearDirty(DirtyRows& dirty);
+
+// ------------------------------------------------------------------------------------------------ instances
+struct InstanceTable
+{
+    // Bounds first and apart from the rest: the cull loop reads only these four arrays and the pass mask.
+    std::vector<f32> m_BoundsX;
+    std::vector<f32> m_BoundsY;
+    std::vector<f32> m_BoundsZ;
+    std::vector<f32> m_BoundsRadius;
+    std::vector<u32> m_PassMask;  // 0 = row is free (or hidden)
+    std::vector<Affine> m_WorldFromLocal;
+    std::vector<u32> m_Mesh;  // index into MeshTable::m_Pool
+    std::vector<u32> m_Material;  // index into MaterialTable::m_Pool
+    std::vector<u32> m_FreeRows;
+    DirtyRows m_DirtyRows;
+};
+
+struct InstanceDesc
+{
+    MeshHandle m_Mesh;
+    MaterialHandle m_Material;
+    Affine m_WorldFromLocal;
+    u32 m_PassMask = PassBit(PassKind::FORWARD);
+};
+
+inline u32 InstanceRowCount(const InstanceTable& table)
+{
+    return static_cast<u32>(table.m_PassMask.size());
+}
+
+// Returns the row, or INVALID_ROW when the mesh handle is stale. Rows stay put until RemoveInstance frees them.
+u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc);
+void RemoveInstance(InstanceTable& table, u32 row);
+void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const Affine& worldFromLocal);
+u32 LiveInstanceCount(const InstanceTable& table);
+
+// ------------------------------------------------------------------------------------------------ GPU records
+// 64 bytes per instance: the 3x4 transform as three float4 rows, then the material id (the rest is padding).
+struct InstanceGpu
+{
+    f32 m_Row0[4];
+    f32 m_Row1[4];
+    f32 m_Row2[4];
+    u32 m_Material;
+    u32 m_Padding[3];
+};
+static_assert(sizeof(InstanceGpu) == 64);
+
+// 32 bytes per material: base colour + metallic, roughness + padding.
+struct MaterialGpu
+{
+    f32 m_BaseColorMetallic[4];
+    f32 m_RoughnessPadding[4];
+};
+static_assert(sizeof(MaterialGpu) == 32);
+
+// 32 bytes per instance for the GPU culling kernels (shaders/Cull.hlsl): world-space bounding sphere, mesh pool slot, pass mask.
+struct CullRecordGpu
+{
+    f32 m_Sphere[4];
+    u32 m_Mesh;
+    u32 m_PassMask;
+    u32 m_Padding[2];
+};
+static_assert(sizeof(CullRecordGpu) == 32);
+
+// 16 bytes per mesh pool slot: what the indirect draw of that mesh needs (m_Valid 0 = free slot, drawn with 0 indices).
+struct MeshRecordGpu
+{
+    u32 m_IndexCount;
+    u32 m_FirstIndex;
+    i32 m_BaseVertex;
+    u32 m_IsValid;
+};
+static_assert(sizeof(MeshRecordGpu) == 16);
+
+void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out);
+void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out);
+// One MeshRecordGpu per pool slot up to the highest slot in use.
+void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out);
+// Packs the material slots in pool order up to the highest one in use (free slots stay zero), so that a material id is its
+// pool index.
+void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out);
+}  // namespace render

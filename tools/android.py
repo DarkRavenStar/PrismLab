@@ -139,11 +139,11 @@ def doctor():
     for key in ("sdk", "ndk", "jdk", "adb", "emulator", "sdk_cmake", "avd_home", "gradle_home"):
         print(f"{key:<12}{found[key] if found[key] else 'MISSING'}")
     print(f"{'avds':<12}{', '.join(found['avds']) or 'MISSING'}")
-    print(f"{'baseline':<12}minSdk {MIN_SDK}, target {TARGET_SDK}, SDL pin {SDL_HEAD()}")
+    print(f"{'baseline':<12}minSdk {MIN_SDK}, target {TARGET_SDK}, SDL pin {sdl_pin_commit()}")
     return 1 if missing(found, ("sdk", "ndk", "jdk")) else 0
 
 
-def SDL_HEAD():
+def sdl_pin_commit():
     result = subprocess.run(["git", "rev-parse", "--short=8", "HEAD"], cwd=SDL_DIR, capture_output=True, text=True)
     return result.stdout.strip() or "?"
 
@@ -246,7 +246,7 @@ def screencap(found, serial, path):
     return f"screenshot {path.relative_to(ROOT).as_posix()} ({width}x{height}, {len(data) // 1024} KiB)"
 
 
-def view_lines(text):
+def canvas_view_changes(text):
     return [tuple(float(v) for v in m.groups()) for m in re.finditer(r"canvas view: zoom ([\d.]+) pan ([-\d.]+) ([-\d.]+)", text)]
 
 
@@ -266,9 +266,9 @@ def touch_test(found, serial, shot_path, wait_seconds=60):
     start = log.index("touch test start")
     pinch_end = log.index("pinch end", start)
     drag_end = log.index("drag end", pinch_end)
-    before = view_lines(log[:start])
-    during_pinch = view_lines(log[start:pinch_end])
-    during_drag = view_lines(log[pinch_end:drag_end])
+    before = canvas_view_changes(log[:start])
+    during_pinch = canvas_view_changes(log[start:pinch_end])
+    during_drag = canvas_view_changes(log[pinch_end:drag_end])
     zoom_before = before[-1][0] if before else 1.0
     zoom_after = during_pinch[-1][0] if during_pinch else zoom_before
     pan_pinch = (during_pinch[-1][1:] if during_pinch else (before[-1][1:] if before else (0.0, 0.0)))
@@ -347,8 +347,8 @@ def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240,
             _, log = adb(found, serial, "logcat", "-d", "-v", "brief")
         (LOG_DIR / f"logcat-{abi}.txt").write_text(log, encoding="utf-8")
         _, pid = adb(found, serial, "shell", "pidof", PACKAGE)
-        sdl_lines = [l for l in log.splitlines() if "SDL" in l]
-        engine_lines = [l for l in log.splitlines() if re.search(r"\bengine\b", l) and "rendered" in l]
+        sdl_lines = [line for line in log.splitlines() if "SDL" in line]
+        engine_lines = [line for line in log.splitlines() if re.search(r"\bengine\b", line) and "rendered" in line]
         evidence.append(f"process pid {pid.strip() or 'NONE'}")
         evidence.append(f"{len(sdl_lines)} SDL log lines")
         evidence += engine_lines[:2]

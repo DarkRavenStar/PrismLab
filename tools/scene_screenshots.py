@@ -1,0 +1,97 @@
+# tools/scene_screenshots.py
+# Runs the editor headless on every demo scene with --screenshot for a preset (Windows tree or WSL) and checks the PNGs.
+"""Usage: python -I tools/scene_screenshots.py [--compilers window,linux-gcc] [--after 5] [--config Debug]
+
+For each compiler and each scene it runs
+  prismlab_editor --scene <scene> --screenshot build/screenshots/<compiler>-<scene>.png --after N
+(dummy video driver, software renderer: no window, no input), then checks that the file is a PNG of the expected size
+and not one flat colour. Prints one row per compiler and scene; the exit code is the number of failures.
+This is the headless-run evidence for desktop platforms; results go to docs/PLATFORM_STATUS.md.
+"""
+import argparse
+import importlib.util
+import os
+import struct
+import sys
+import time
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCENES = ("pbr", "pbr_error", "material", "stress", "showcase", "empty")  # editor/DemoScenes.cpp
+SCREENSHOT_DIR = ROOT / "build" / "screenshots"
+WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
+
+
+def load_toolchains():
+    spec = importlib.util.spec_from_file_location("toolchains", ROOT / "tools" / "toolchains.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def png_info(path):
+    """(width, height, distinct pixel values in the first rows) of an 8-bit RGB/RGBA PNG, or None."""
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    width, height, depth, color_type = struct.unpack(">IIBB", data[16:26])
+    idat, pos = b"", 8
+    while pos < len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        if kind == b"IDAT":
+            idat += data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+    channels = {2: 3, 6: 4}.get(color_type)
+    if depth != 8 or not channels:
+        return width, height, -1  # other format: size only
+    raw = zlib.decompress(idat)
+    stride = 1 + width * channels
+    values = set()
+    for row in range(0, height, max(1, height // 40)):  # sample rows; filter byte ignored, enough to see more than one colour
+        values.update(raw[row * stride + 1:row * stride + 1 + min(stride - 1, 3000)])
+        if len(values) > 8:
+            break
+    return width, height, len(values)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compilers", default="window" if os.name == "nt" else "linux-gcc")
+    parser.add_argument("--after", type=int, default=5)
+    parser.add_argument("--config", default="Debug")
+    options = parser.parse_args()
+    toolchains = load_toolchains()
+    SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
+    failures = 0
+    print(f"{'compiler':<12}{'scene':<10}{'result':<8}{'size':<12}{'sec':>6}  file")
+    for preset in options.compilers.split(","):
+        info = toolchains.resolve(preset)
+        if not info["found"]:
+            print(f"{preset:<12}{'-':<10}{'SKIP':<8}{'':<12}{'':>6}  {info['detail']}")
+            continue
+        exe_dir = ROOT / "build" / preset / "bin" / options.config
+        exe = exe_dir / ("prismlab_editor.exe" if preset in WINDOWS_PRESETS and os.name == "nt" else "prismlab_editor")
+        for scene in SCENES:
+            png = SCREENSHOT_DIR / f"{preset}-{scene}.png"
+            png.unlink(missing_ok=True)
+            target = ("./" + exe.relative_to(ROOT).as_posix()) if info["wsl"] or os.name != "nt" else str(exe)
+            shot = ("build/screenshots/" + png.name) if info["wsl"] or os.name != "nt" else str(png)
+            start = time.time()
+            code, out = toolchains.invoke(preset, [target, "--scene", scene, "--screenshot", shot, "--after", str(options.after)],
+                                  ROOT, info)
+            seconds = time.time() - start
+            result, size = "FAIL", ""
+            if code == 0 and png.exists():
+                png_data = png_info(png)
+                if png_data and png_data[2] != 1:
+                    result, size = "PASS", f"{png_data[0]}x{png_data[1]}"
+            failures += result == "FAIL"
+            print(f"{preset:<12}{scene:<10}{result:<8}{size:<12}{seconds:>6.1f}  {png.relative_to(ROOT).as_posix()}")
+            if result == "FAIL":
+                print("   " + "\n   ".join(out.strip().splitlines()[-6:]))
+    return failures
+
+
+if __name__ == "__main__":
+    sys.exit(main())

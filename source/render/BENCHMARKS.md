@@ -6,9 +6,9 @@ Reproduce: `python -I tools/check.py --compilers msvc` builds the tool; for Rele
 ## What is measured
 
 The CPU work of one frame for one pass, from the camera to a ready draw stream: frustum cull, sort keys, radix sort, draw stream encoding (`PrepareDrawStream`).
-The scene ([stress.h](stress.h)) has N instances on a jittered lattice, 5 procedural shapes (cube, sphere, torus, cylinder, plane), 32 material variants, and a 30 degree camera just outside the volume that orbits 0.01 rad per frame, so roughly a quarter of the instances is visible and the visible set changes every frame.
+The scene ([StressScene.h](StressScene.h)) has N instances on a jittered lattice, 5 procedural shapes (cube, sphere, torus, cylinder, plane), 32 material variants, and a 30 degree camera just outside the volume that orbits 0.01 rad per frame, so roughly a quarter of the instances is visible and the visible set changes every frame.
 Median of 200 frames after 3 warm-up frames, milliseconds.
-The data is [scene.h](scene.h) + [cull.h](cull.h): one struct of arrays, one branch-free loop over four bound arrays and the pass mask.
+The data is [SceneTables.h](SceneTables.h) + [Cull.h](Cull.h): one struct of arrays, one branch-free loop over four bound arrays and the pass mask.
 "build" is the time to add every instance (`AddInstance` x N).
 
 ## CPU

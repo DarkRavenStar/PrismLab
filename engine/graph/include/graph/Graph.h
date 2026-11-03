@@ -10,8 +10,8 @@
 //      version the cached topological order belongs to, so TopologicalOrder rebuilds lazily and only when needed.
 //   3. Undo / redo through delta command records (CommandStack.h) and RETIRED rows (HandlePoolLifecycle.h): a removed row
 //      keeps its slot, so undo brings back the same handle and later commands still point at the right objects.
-// Who calls it: the prismlab editor (source/editor/graph_document.h) and the material code
-// (source/material/catalogue.h, compiler.h), plus the tests and the benchmark in engine/graph.
+// Who calls it: the prismlab editor (source/editor/GraphDocument.h) and the material code
+// (source/material/NodeCatalog.h, Compiler.h), plus the tests and the benchmark in engine/graph.
 #pragma once
 
 #include <span>

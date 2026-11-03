@@ -1,0 +1,146 @@
+// source/material/Ir.h
+// Material IR: SSA in SoA tables. Instruction i defines value i; operands are earlier values (indices into the same
+// table) listed in m_Args. Every instruction keeps the graph node and socket it came from (diagnostics, term inspector).
+// USAGE: produced by Lower (lower.h), rewritten by Optimize, read by Interpret, EmitHlsl and DumpIr.
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include <core/BasicTypes.h>
+#include <graph/GraphTypes.h>
+
+namespace material
+{
+// Value types of the IR (and of node sockets; COLOR and VEC3 share F3 in the IR).
+enum class ValueType : u8
+{
+    F1,
+    F2,
+    F3,
+    F4,
+    SURFACE,  // the OpenPBR surface record (SURFACE_FIELD_COUNT values)
+    NONE,  // OUTPUT
+};
+
+// Socket types of the catalogue; the numeric values are the graph::SocketTypeId of a material graph.
+enum class SocketType : u8
+{
+    FLOAT,
+    VEC2,
+    VEC3,
+    COLOR,
+    SURFACE,
+    STRING_COUNT,
+};
+
+enum class Op : u8
+{
+    CONSTANT,  // m_Imm: index into Ir::m_Consts
+    PARAMETER,  // m_Imm: parameter slot (float4 in the material constant buffer); editable without recompiling
+    ATTRIBUTE,  // m_Imm: Attribute
+    SPLAT,  // F1 -> FN broadcast, or F3/F4 type change (COLOR <-> VEC3 is free)
+    ADD,
+    SUBTRACT,
+    MULTIPLY,
+    DIVIDE,  // division by zero gives 0
+    POWER,  // base clamped to >= 0
+    SATURATE,
+    MIX,  // args: factor (F1), a, b
+    DOT,
+    NORMALIZE,  // zero vector stays zero
+    COMBINE_XYZ,  // args: x, y, z
+    EXTRACT,  // m_Imm: component 0..3
+    CALL,  // m_Imm: Builtin
+    SURFACE,  // args: the SURFACE_FIELD_COUNT surface inputs in OpenPBR order
+    OUTPUT,  // args: the surface; exactly one per IR
+    TEXTURE,  // args: uv (F2); m_Imm: texture slot 0..TEXTURE_SLOTS-1; F3 rgb or F4 rgba of a linear / repeat sample
+    STRING_COUNT,
+};
+
+// Texture slots per material: Texture2D + SamplerState pairs in fragment set 2 (t0..t3, s0..s3, space2), the renderer's
+// layout (source/render/MaterialProgram.h, MATERIAL_TEXTURE_SLOT_COUNT). An empty slot reads white.
+constexpr u32 TEXTURE_SLOT_COUNT = 4;
+
+enum class Attribute : u8
+{
+    UV,  // F2
+    NORMAL,  // F3, world space, normalised
+    POSITION,  // F3, world space
+    VIEW_DIRECTION,  // F3, surface to camera, normalised
+    STRING_COUNT,
+};
+
+enum class Builtin : u8
+{
+    CHECKER,  // (uv F2, scale F1) -> F3   texture sample stub
+    FRESNEL_SCHLICK,  // (ior F1, normal F3, view F3) -> F1
+    STRING_COUNT,
+};
+
+// OpenPBR metallic-roughness subset, in the order of the SURFACE op's arguments and of MaterialSurface fields.
+enum class SurfaceField : u8
+{
+    BASE_COLOR,
+    BASE_METALNESS,
+    SPECULAR_ROUGHNESS,
+    SPECULAR_IOR,
+    EMISSION_COLOR,
+    GEOMETRY_NORMAL,  // a zero vector means "use the interpolated normal"
+    GEOMETRY_OPACITY,
+    STRING_COUNT,
+};
+constexpr u32 SURFACE_FIELD_COUNT = static_cast<u32>(SurfaceField::STRING_COUNT);
+
+constexpr u32 INVALID_VALUE = 0xffffffffu;
+
+struct Vec4
+{
+    f32 m_X = 0.0f;
+    f32 m_Y = 0.0f;
+    f32 m_Z = 0.0f;
+    f32 m_W = 0.0f;
+};
+
+// Where an instruction came from: a node and one of its sockets (input slot for defaults, output slot otherwise).
+struct SourceRef
+{
+    graph::NodeHandle m_Node{};
+    u8 m_IsOutput = 1;  // 1: m_Slot is an output slot, 0: an input slot (an unlinked input's default)
+    u8 m_Slot = 0;
+};
+
+struct Ir
+{
+    // One row per instruction (= SSA value).
+    std::vector<Op> m_Op;
+    std::vector<ValueType> m_Type;
+    std::vector<u32> m_ArgumentBegin;  // into m_Args
+    std::vector<u8> m_ArgumentCount;
+    std::vector<u32> m_Immediate;  // CONST index, PARAM slot, ATTR, EXTRACT component, CALL builtin, TEXTURE slot
+    std::vector<SourceRef> m_Source;
+
+    std::vector<u32> m_Arguments;  // operand value ids
+    std::vector<Vec4> m_Constants;  // CONST values
+    std::vector<Vec4> m_Parameters;  // PARAM defaults (the initial constant-buffer contents), by slot
+    std::vector<SourceRef> m_ParameterSource;  // which node input each slot edits
+
+    u32 Count() const
+    {
+        return static_cast<u32>(m_Op.size());
+    }
+};
+
+u32 Argument(const Ir& ir, u32 value, u32 index);
+u32 ComponentCount(ValueType type);  // F1..F4 -> 1..4, SURFACE -> 0
+const char* OpKeyword(Op op);
+const char* ValueTypeName(ValueType type);
+
+// Appends one instruction; returns its value id.
+u32 AppendInstruction(Ir& ir, Op op, ValueType type, std::initializer_list<u32> arguments, u32 immediate, SourceRef source);
+u32 EmitArgs(Ir& ir, Op op, ValueType type, const u32* arguments, u32 argumentCount, u32 immediate, SourceRef source);
+
+// Stable text form (golden tests, the term inspector's "show IR"): one line per instruction,
+// `%3 = mul f3 %1 %2 ; node 4 out 0`.
+std::string DumpIr(const Ir& ir);
+}  // namespace material

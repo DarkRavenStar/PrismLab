@@ -79,7 +79,7 @@ Notes file: `@file` (text goes after the file's leading `//` header) and `@at <t
 Added lines start with `//> `, so stripping them returns the source byte for byte: the tool refuses to write a copy that differs in any other way, and a note whose anchor no longer exists is an error (notes cannot rot silently).
 `--check` exits 1 when a copy is missing or out of date (CI / `check.py`).
 The tool also writes `docs/annotated/sources.cmake` (the copies that are translation units), which a project can add to its build so that a copy that drifted or a note that broke the code fails the build.
-Proven on `source/app/version.cpp` and `source/editor/theme.cpp` (both compile as `prismlab_documented`, msvc).
+Proven on `source/app/Version.cpp` and `source/editor/Theme.cpp` (both compile as `prismlab_documented`, msvc).
 
 ## Persistent server (`--server`)
 
@@ -90,14 +90,14 @@ A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMAR
 ## Adding a pass
 
 1. Write `void PassX(const SourceText&, const TokenTable&, const StructureTable&, EditTable&)` in `src/Passes.cpp`; it only appends edits (`edits.Add(offset, removeBytes, line, text)`), never changes text.
-2. Declare it in `src/CodeFormat.h`, add a `bool x = true;` to `FormatOptions`, and a row to `PASSES` in `src/CodeFormat.cpp` (name, summary, member pointer, function). `--passes` and `--list-passes` pick it up.
+2. Declare it in `src/CodeFormat.h`, add a `bool x = true;` to `FormatOptions`, and a row to `RADIX_PASS_COUNT` in `src/CodeFormat.cpp` (name, summary, member pointer, function). `--passes` and `--list-passes` pick it up.
 3. Add `tests/golden/x.in.cpp` / `x.out.cpp` (use `x.args` with `passes x` to test it alone), including a case that must not change (comments, strings, macros).
 4. Keep it idempotent: after the edit, the condition that triggered it must be false.
 5. Rebuild, run the tests, add a row to the table above.
 
 ## The coding standard's layout passes and `.codeformat`
 
-Three more passes implement what clang-format cannot express in `docs/style/codingstandard.h/.cpp`; they are off unless a `.codeformat` file (or `--passes`) switches them on.
+Three more passes implement what clang-format cannot express in `docs/style/CodingStandard.h/.cpp`; they are off unless a `.codeformat` file (or `--passes`) switches them on.
 
 | Pass | Does |
 |---|---|

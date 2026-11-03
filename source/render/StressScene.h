@@ -1,0 +1,65 @@
+// source/render/StressScene.h
+// The stress scene: N instances of the five procedural shapes on a jittered lattice, with material variants.
+#pragma once
+
+#include <vector>
+
+#include <core/BasicTypes.h>
+
+#include "Cull.h"
+#include "SceneTables.h"
+#include "VectorMath.h"
+
+namespace render
+{
+struct StressDesc
+{
+    u32 m_InstanceCount = 10000;
+    u32 m_MaterialVariantCount = 32;
+    u32 m_Seed = 1;
+    f32 m_Spacing = 2.0f;  // lattice spacing in world units
+};
+
+struct StressInstance
+{
+    u32 m_Shape = 0;  // MeshShape
+    u32 m_Material = 0;  // index into StressScene::m_Materials
+    Affine m_WorldFromLocal;
+};
+
+// Deterministic (xorshift on m_Seed): same desc, same instances, on every platform.
+std::vector<StressInstance> GenerateStressInstances(const StressDesc& desc);
+
+struct StressScene
+{
+    MeshTable m_Meshes;
+    MaterialTable m_Materials;
+    InstanceTable m_Instances;
+    MeshHandle m_Shapes[COUNT];
+    std::vector<MaterialHandle> m_MaterialHandles;
+    std::vector<StressInstance> m_SourceInstances;  // what the scene was built from
+    Mat4 m_ViewProjection;
+    Vec3 m_CameraPosition;
+    f32 m_FarDistance = 400.0f;
+};
+
+// Meshes + materials only (shared by both fills).
+void CreateStressAssets(StressScene& scene, u32 materialVariants);
+void CreateStressScene(StressScene& scene, const StressDesc& desc, f32 aspect);
+void DestroyStressScene(StressScene& scene);
+
+// Moves `percent` of the instances a little (deterministic from `frame`), marking their rows dirty. Returns rows moved.
+u32 AnimateStressScene(StressScene& scene, u32 frame, f32 percent);
+
+struct StressCameraState
+{
+    Mat4 m_ViewProjection;
+    Vec3 m_Position;
+    f32 m_FarDistance = 0.0f;
+};
+
+// Camera for a lattice of `count` instances: just outside the middle of one face of the volume, looking at its centre, orbited around
+// the vertical axis by `orbitRadians`. A narrow field of view keeps the visible share well below the whole scene, so the
+// cull has real work to reject.
+StressCameraState MakeStressCamera(u32 count, f32 spacing, f32 aspect, f32 orbitRadians);
+}  // namespace render

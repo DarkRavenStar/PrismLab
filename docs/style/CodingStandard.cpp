@@ -1,0 +1,573 @@
+// clang-format off
+// ====================================================================================================================
+// docs/style/CodingStandard.cpp - PrismLab coding standard, part 2: definitions and statements (.cpp files)
+//
+// Organisation as in CodingStandard.h (and the Splash Damage standard it follows): bracketed rule ids, one-line statement,
+// REAL C++ for the rule (compiled by the target prismlab_style_examples), the wrong form as commented-out code marked
+// BAD ->. Tags: [cf] clang-format, [cfm] codeformat, [rev] review only.
+// ====================================================================================================================
+
+// [header.incl.order] A .cpp: 1. its own header, blank line, 2. standard library, blank line, 3. other libraries (none here),
+//   blank line, 4. project headers. Each group sorted. [cf IncludeBlocks: Regroup, IncludeCategories]
+#include "CodingStandard.h"
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "StyleExampleTypes.h"
+
+// [cpp.order] A .cpp has this order: 1. file header, 2. includes, 3. the anonymous namespace with file-private helpers and
+//   constants, OUTSIDE the named namespace, 4. the named namespace block holding every definition. [rev]
+
+namespace
+{
+    // [cpp.anon] File-private helpers sit here, at the top, so the reader meets them before their use. Anonymous namespace
+    // instead of static. Contents indented like any namespace. [cf]
+    constexpr u32 MAX_TOKENS_PER_LINE = 64;
+
+    u32 ClampToCapacity(u32 value, u32 capacity)
+    {
+        return value < capacity ? value : capacity;
+    }
+    // BAD ->  static u32 ClampToCapacity(u32 value, u32 capacity) { ... }     (static at file scope, helper below its users)
+}  // namespace
+
+// Types and functions the examples below use (a stand-in for the engine API).
+struct Device
+{
+    u32 m_Flags = 0;
+};
+namespace gfx
+{
+    struct Texture
+    {
+        u32 m_Id = 0;
+        u32 m_Width = 0;
+    };
+
+    u32 TextureWidth(const Texture& texture)
+    {
+        return texture.m_Width;
+    }
+}  // namespace gfx
+struct NodeTable
+{
+    std::vector<u32> m_Kinds;
+};
+struct ParticleTable
+{
+    std::vector<float> m_Ages;
+};
+struct Schedule
+{
+    u32 m_StageCount = 0;
+};
+struct StageDesc
+{
+    u32 m_Stage = 0;
+    bool m_IsParallel = false;
+    const char* m_Name = "";
+    u32 m_Order = 0;
+};
+struct Camera
+{
+    Cursor m_Cursor;
+    Color m_ClearColor;
+    float m_FovDegrees = 60.0f;
+};
+gfx::Texture CreateTexture(Device& device, const TextureDesc& desc)
+{
+    MARK_UNUSED(device);
+    return { .m_Id = 1, .m_Width = desc.m_Width };
+}
+void SetStages(Schedule& schedule, std::initializer_list<StageDesc> stages)
+{
+    schedule.m_StageCount = static_cast<u32>(stages.size());
+}
+bool IsReady(const Device& device, u32 flags)
+{
+    return (device.m_Flags & flags) == flags;
+}
+bool IsVisible(u32 id)
+{
+    return id != 0;
+}
+bool HasChildren(u32 id)
+{
+    return id > 1;
+}
+bool CanMerge(u32 first, u32 second)
+{
+    return first != second;
+}
+
+// Definitions of the declarations in CodingStandard.h.
+u32 HandlePool::Create()
+{
+    if (m_Count == m_Capacity)
+    {
+        return 0;
+    }
+
+    return ++m_Count;
+}
+
+void HandlePool::Destroy(u32 handle)
+{
+    MARK_UNUSED(handle);
+    --m_Count;
+}
+
+u32 HandlePool::Count() const
+{
+    return m_Count;
+}
+
+Color GradientSource::Sample(float position) const
+{
+    return { position, position, position, 1.0f };
+}
+
+u32 AddNode(NodeTable& nodes, u32 kindIndex)
+{
+    nodes.m_Kinds.push_back(kindIndex);
+    return static_cast<u32>(nodes.m_Kinds.size() - 1);
+}
+
+Color BlendColors(const Color& from, const Color& to, float amount)
+{
+    return { from.m_R + (to.m_R - from.m_R) * amount, from.m_G + (to.m_G - from.m_G) * amount,
+             from.m_B + (to.m_B - from.m_B) * amount, from.m_A + (to.m_A - from.m_A) * amount };
+}
+
+Color BlendColorsInLinearSpace
+(
+    const Color& sourceColor,
+    const Color& destinationColor,
+    float blendAmount,
+    bool premultipliedAlpha,
+    float gammaExponent,
+    bool clampToUnitRange
+)
+{
+    MARK_UNUSED(premultipliedAlpha);
+    MARK_UNUSED(gammaExponent);
+    MARK_UNUSED(clampToUnitRange);
+    return BlendColors(sourceColor, destinationColor, blendAmount);
+}
+
+namespace ui
+{
+    // [cpp.define.inside] Definitions go INSIDE the namespace block, never qualified at file scope. [rev]
+    u32 SocketColorIndex(u32 socketKind)
+    {
+        return ClampToCapacity(socketKind, MAX_TOKENS_PER_LINE);
+    }
+    // BAD ->  u32 ui::SocketColorIndex(u32 socketKind) { ... }     at file scope, outside the namespace block
+}  // namespace ui
+
+namespace render
+{
+    // [func.blank] One blank line between functions. Exactly one (MaxEmptyLinesToKeep 1). [cf SeparateDefinitionBlocks: Always]
+    void AgeSystem(ParticleTable& particles, float deltaSeconds)
+    {
+        for (float& age : particles.m_Ages)
+        {
+            age += deltaSeconds;
+        }
+    }
+
+    void ClearSystem(ParticleTable& particles)
+    {
+        particles.m_Ages.clear();
+    }
+
+    // [func.short] A body is never joined to the signature: always its own lines (fallback; hand-written one-liners are
+    // tolerated in code that is not reformatted, but the formatter expands them). [cf AllowShortFunctionsOnASingleLine: None]
+    u32 Zero()
+    {
+        return 0;
+    }
+    // BAD ->  u32 Zero() { return 0; }
+}  // namespace render
+
+namespace layout
+{
+    // ----------------------------------------------------------------------------------------------------------------
+    // CALLS
+    // ----------------------------------------------------------------------------------------------------------------
+
+    // [call.short] A call that fits in 120 columns stays on one line, as long as its initializer argument is short (2 fields at
+    // most, no nested list). [cf + cfm]
+    u32 CallsThatFit(Device& device)
+    {
+        gfx::Texture icon = CreateTexture(device, { .m_DebugName = "Icon", .m_Width = 32 });
+        return icon.m_Width;
+    }
+
+    // [call.long] A call that does not fit, or whose initializer has 3 or more fields: the name, then "(" on its own line, one
+    // argument per line, ")" on its own line, then the semicolon (preferred form; the editor colours the call name, hover
+    // shows the type). [cfm paren-own-line + expand-initializer; clang-format alone puts "(" at the end of the name line]
+    u32 CallsThatDoNotFit(Device& device)
+    {
+        gfx::Texture shadowMap = CreateTexture
+        (
+            device,
+            {
+                .m_DebugName = "ShadowMap",
+                .m_Width = 2048,
+                .m_Height = 2048,
+                .m_Filter = Filter::NEAREST,
+                .m_IsRenderTarget = true,
+            }
+        );
+        return shadowMap.m_Width;
+    }
+
+    // [call.interim] [allowed variation, not kept by the pipeline] "(" at the end of the name line, same block otherwise. This is
+    // what clang-format alone produces; codeformat rewrites it into the form above, so it only survives in code that has not been
+    // through the pipeline. [cf]
+    u32 CallsInterim(Device& device)
+    {
+        gfx::Texture shadowMap = CreateTexture(
+            device,
+            {
+                .m_DebugName = "ShadowMap",
+                .m_Width = 2048,
+                .m_Height = 2048,
+            }
+        );
+        return shadowMap.m_Width;
+    }
+
+    // [call.several] Several values, nested structures, or more than the line limit: multi-line, designated, one field per line,
+    // trailing comma after the last one (the comma is what keeps the block). The values are never packed. [cf + cfm]
+    u32 SchedulesAreMultiLine(Schedule& schedule)
+    {
+        SetStages
+        (
+            schedule,
+            {
+                {
+                    .m_Stage = 0,
+                    .m_IsParallel = true,
+                    .m_Name = "Structure",
+                },
+                {
+                    .m_Stage = 1,
+                    .m_IsParallel = false,
+                    .m_Name = "Simulation",
+                },
+            }
+        );
+        return schedule.m_StageCount;
+    }
+    // BAD ->  SetStages(schedule, { { 0, true, "Structure" }, { 1, false, "Simulation" } });      (positional, packed)
+
+    // [call.nested] A nested aggregate is a block inside the block; a short nested one (under 3 fields) stays on its field's
+    // line. [cfm expand-initializer]
+    Camera MakeCamera()
+    {
+        return
+        {
+            .m_Cursor = { .m_Row = 1, .m_Column = 2 },
+            .m_ClearColor = { 0.0f, 0.0f, 0.0f, 1.0f },
+            .m_FovDegrees = 45.0f,
+        };
+    }
+
+    // [init.short] A designated initializer with fewer than 3 fields, no nested list, and room on the line stays on one line (no
+    // trailing comma); 3 or more fields is a block [cfm expand-initializer, expand_min_fields = 3; 3 or more fields on one line is allowed].
+    // Spaces inside the braces: { .a = 1 } not {.a = 1}. [cf Cpp11BracedListStyle: false]
+    u32 ShortInitializers()
+    {
+        Cursor origin = { .m_Row = 0, .m_Column = 0 };
+        return origin.m_Row;
+    }
+    // BAD ->  Cursor origin = {.m_Row = 0, .m_Column = 0};
+
+    // [init.named] [allowed variation] The descriptor is a named const variable first, brace on its own line, so the call stays
+    // short. Equal signs aligned in a column are also allowed when the author wants it. [cfm brace-own-line]
+    u32 NamedDescriptor(Device& device)
+    {
+        const TextureDesc shadowDesc =
+        {
+            .m_DebugName = "ShadowMap",
+            .m_Width = 2048,
+            .m_Height = 2048,
+            .m_Filter = Filter::NEAREST,
+            .m_IsRenderTarget = true,
+        };
+        gfx::Texture shadowMap = CreateTexture(device, shadowDesc);
+        return shadowMap.m_Width;
+    }
+
+    // [init.order] Fields appear in declaration order (C++ requires it); the editor offers only the fields after the last one
+    // written and sorts on request (prismlab-cpp extension, field order). [cfm via extension / codemod]
+    TextureDesc OrderedFields()
+    {
+        return { .m_DebugName = "Ordered", .m_Width = 4 };
+    }
+    // BAD ->  return { .m_Width = 4, .m_DebugName = "Ordered" };     (does not compile in C++: out of declaration order)
+
+    // [matrix.rows] A matrix initializer: four rows of four. The braces of each row and the trailing comma keep the rows.
+    // [cfm expand-initializer; clang-format keeps rows because of the trailing commas]
+    float Matrices()
+    {
+        const Matrix4 rotateZ =
+        {
+            {
+                { 0.0f, -1.0f, 0.0f, 0.0f },
+                { 1.0f, 0.0f, 0.0f, 0.0f },
+                { 0.0f, 0.0f, 1.0f, 0.0f },
+                { 0.0f, 0.0f, 0.0f, 1.0f },
+            },
+        };
+        return rotateZ.m_Rows[0][1];
+    }
+
+    // [color.float] Colours: { 1.0f, 0.0f, 0.0f, 1.0f }. [rev]
+    Color Red()
+    {
+        return { 1.0f, 0.0f, 0.0f, 1.0f };
+    }
+    // BAD ->  return Color::FromHex(0xFF0000FF);
+
+    // ----------------------------------------------------------------------------------------------------------------
+    // CONTROL FLOW
+    // ----------------------------------------------------------------------------------------------------------------
+
+    // [flow.braces] Braces always, even for one statement; each on its own line (Allman). else on its own line. [cf InsertBraces]
+    u32 Braces(u32 value)
+    {
+        if (value == 0)
+        {
+            return 0;
+        }
+        else
+        {
+            return value;
+        }
+    }
+    // BAD ->  if (value == 0) return 0; else return value;
+
+    // [flow.blank] A blank line between unrelated if blocks; related checks of one value stay together. A blank line after a
+    // block's closing brace when something else follows, except for else/else if. [cfm blank-between-blocks]
+    u32 UnrelatedBlocks(const NodeTable& nodes, u32 id)
+    {
+        if (nodes.m_Kinds.empty())
+        {
+            return 0;
+        }
+
+        if (id >= nodes.m_Kinds.size())
+        {
+            return 0;
+        }
+
+        return nodes.m_Kinds[id];
+    }
+    // BAD ->  the same two ifs with no blank line between them
+
+    // [flow.early] Return early; the main path is not nested. [rev]
+    u32 EarlyReturn(const NodeTable& nodes, u32 id)
+    {
+        if (id >= nodes.m_Kinds.size())
+        {
+            return 0;
+        }
+
+        return nodes.m_Kinds[id] + 1;
+    }
+    // BAD ->  if (id < nodes.m_Kinds.size()) { return nodes.m_Kinds[id] + 1; } else { return 0; }
+
+    // [flow.condition] A long condition breaks BEFORE the logical operator, continuation indented one level, lines filled up to 120
+    // columns. [cf BreakBeforeBinaryOperators: NonAssignment] One operand per line is not produced by clang-format (open question
+    // optional; it would need a codeformat pass).
+    bool LongCondition(const Device& device, u32 id, u32 other, u32 flags)
+    {
+        if (IsReady(device, flags) && IsVisible(id) && (HasChildren(id) || CanMerge(id, other)) && flags != 0
+            && other != id && CanMerge(other, id) && HasChildren(other) && IsVisible(other) && IsReady(device, 0))
+        {
+            return true;
+        }
+        return false;
+    }
+
+    // [flow.ternary] A ternary on one line when short; otherwise ? and : lead their lines. [cf]
+    u32 Ternary(bool isVisible, u32 shown, u32 hidden)
+    {
+        const u32 shortForm = isVisible ? shown : hidden;
+        const u32 longForm = isVisible && shown > MAX_TOKENS_PER_LINE && hidden > MAX_TOKENS_PER_LINE
+            ? shown + hidden
+            : shown - hidden;
+        return shortForm + longForm;
+    }
+
+    // [flow.switch] case labels indented one level inside the switch; the body of a case in braces on their own lines;
+    // fallthrough is marked; default is last. [cf IndentCaseLabels: true, AfterCaseLabel: true]
+    const char* FilterName(Filter filter)
+    {
+        switch (filter)
+        {
+            case Filter::NEAREST:
+            {
+                return "nearest";
+            }
+            case Filter::LINEAR:
+            {
+                return "linear";
+            }
+            case Filter::CUBIC:
+            default:
+            {
+                return "cubic";
+            }
+        }
+    }
+
+    // [flow.loop] Range-for with a named element; index loops use u32 and a name that says what is counted. [rev]
+    u32 SumKinds(const NodeTable& nodes)
+    {
+        u32 total = 0;
+        for (u32 kind : nodes.m_Kinds)
+        {
+            total += kind;
+        }
+        for (u32 nodeIndex = 0; nodeIndex < nodes.m_Kinds.size(); ++nodeIndex)
+        {
+            total += nodeIndex;
+        }
+        return total;
+    }
+    // BAD ->  for (int i = 0; i < (int)nodes.m_Kinds.size(); i++) total += nodes.m_Kinds[i];
+
+    // ----------------------------------------------------------------------------------------------------------------
+    // LAMBDAS, TEMPLATES, CONSTRUCTORS
+    // ----------------------------------------------------------------------------------------------------------------
+
+    // [lambda.layout] Lambda: capture list spelled out (no [=] or [&] default), the body brace on its own line like any block.
+    // [cf BeforeLambdaBody + AllowShortLambdasOnASingleLine: None]
+    u32 Lambdas(NodeTable& nodes)
+    {
+        const auto isEven = [](u32 value)
+        {
+            return value % 2 == 0;
+        };
+        u32 count = 0;
+        const auto addIfEven = [&count, &isEven](u32 kind)
+        {
+            count += isEven(kind) ? 1 : 0;
+        };
+        for (u32 kind : nodes.m_Kinds)
+        {
+            addIfEven(kind);
+        }
+        return count;
+    }
+    // BAD ->  auto addIfEven = [&](u32 kind) { count += isEven(kind); };      (default capture, body joined)
+
+    // [ctor.init] See [class.ctor.init] in CodingStandard.h (class Span): leading commas, one initializer per line. [cf]
+    u32 SpanExample()
+    {
+        const u32 values[3] = { 1, 2, 3 };
+        const Span span(values, values + 3);
+        return span.Size();
+    }
+
+    // [template.call] Explicit template arguments only when deduction fails; the closing > is attached. [rev]
+    u32 TemplateCall()
+    {
+        naming::NodeList<u32> list;
+        return list.m_Count + naming::NodeList<u32>().m_Count;
+    }
+    // BAD ->  naming::NodeList< u32 > list;
+
+    // ----------------------------------------------------------------------------------------------------------------
+    // STRINGS, EMITTED TEXT, COMMENTS
+    // ----------------------------------------------------------------------------------------------------------------
+
+    // [string.emit] Code generators lay out generated text so that each emitted source line is one line of source: a call per
+    // emitted line, literal text left-aligned with the output indentation visible. [rev]
+    void EmitStruct(std::string& out, const std::string& name)
+    {
+        out += "struct " + name + "\n";
+        out += "{\n";
+        out += "    u32 m_Command = 0;\n";
+        out += "};\n";
+    }
+    // BAD ->  out += "struct " + name + "\n{\n    u32 m_Command = 0;\n};\n";
+
+    // [string.long] A string literal that does not fit is split into adjacent literals, one per line, aligned. [cf BreakStringLiterals]
+    const char* LongMessage()
+    {
+        return "A string literal that is longer than the column limit is split into adjacent literals, "
+               "one per line, aligned under the first quote, so the compiler joins them.";
+    }
+
+    // [comment.align] Trailing comments are not aligned by the formatter: they stay where written, two spaces after the code. [cf]
+    u32 TrailingComments()
+    {
+        const u32 first = 1;  // two spaces before a trailing comment
+        const u32 second = 22;  // the formatter does not align this one with the line above
+        return first + second;
+    }
+}  // namespace layout
+
+// Runs the examples that have a result; the target prismlab_style_examples fails when one of them is wrong.
+int RunStyleExamples()
+{
+    int failures = 0;
+    auto expect = [&failures](bool condition, const char* what)
+    {
+        if (!condition)
+        {
+            std::fprintf(stderr, "style example failed: %s\n", what);
+            ++failures;
+        }
+    };
+    Device device;
+    Schedule schedule;
+    NodeTable nodes;
+    AddNode(nodes, 7);
+    AddNode(nodes, 8);
+    ParticleTable particles;
+    particles.m_Ages.push_back(1.0f);
+    render::AgeSystem(particles, 0.5f);
+    expect(particles.m_Ages[0] == 1.5f, "AgeSystem");
+    render::ClearSystem(particles);
+    expect(particles.m_Ages.empty(), "ClearSystem");
+    expect(layout::CallsThatFit(device) == 32, "CallsThatFit");
+    expect(layout::CallsThatDoNotFit(device) == 2048, "CallsThatDoNotFit");
+    expect(layout::CallsInterim(device) == 2048, "CallsInterim");
+    expect(layout::SchedulesAreMultiLine(schedule) == 2, "SchedulesAreMultiLine");
+    expect(layout::MakeCamera().m_Cursor.m_Column == 2, "MakeCamera");
+    expect(layout::NamedDescriptor(device) == 2048, "NamedDescriptor");
+    expect(layout::OrderedFields().m_Width == 4, "OrderedFields");
+    expect(layout::Matrices() == -1.0f, "Matrices");
+    expect(IDENTITY_MATRIX.m_Rows[3][3] == 1.0f, "IDENTITY_MATRIX");
+    expect(layout::UnrelatedBlocks(nodes, 1) == 8, "UnrelatedBlocks");
+    expect(layout::UnrelatedBlocks(nodes, 5) == 0, "UnrelatedBlocks out of range");
+    expect(layout::LongCondition(device, 2, 3, 0) == false, "LongCondition");
+    expect(layout::SumKinds(nodes) == 16, "SumKinds");
+    expect(layout::Lambdas(nodes) == 1, "Lambdas");
+    expect(layout::SpanExample() == 3, "SpanExample");
+    HandlePool pool;
+    expect(pool.Create() == 1 && pool.Count() == 1, "HandlePool");
+    expect(OwnedBuffer().IsEmpty(), "OwnedBuffer");
+    expect(RingIndex().Next() == 1, "RingIndex");
+    expect(GradientSource().Sample(0.5f).m_R == 0.5f, "GradientSource");
+    expect(std::string(layout::FilterName(Filter::LINEAR)) == "linear", "FilterName");
+    expect(ui::SocketColorIndex(1000) == MAX_TOKENS_PER_LINE, "SocketColorIndex");
+    expect(ClampedIndex(9, 3) == 2, "ClampedIndex");
+    expect(HasFlag(StageFlags::STRUCTURE | StageFlags::RENDER, StageFlags::RENDER), "StageFlags");
+    expect(render::SquaredBatchCount() == 4096, "SquaredBatchCount");
+    expect(SquareExample(2) == 9, "SquareExample");
+    expect(naming::CanMerge(3, true), "naming::CanMerge");
+    expect(CursorOffset({ .m_Row = 2, .m_Column = 3 }, 10) == 23, "CursorOffset");
+    std::string emitted;
+    layout::EmitStruct(emitted, "Light");
+    expect(emitted == "struct Light\n{\n    u32 m_Command = 0;\n};\n", "EmitStruct");
+    return failures;
+}

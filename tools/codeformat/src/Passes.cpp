@@ -1,5 +1,5 @@
 // Passes.cpp - the formatting passes. A pass reads tokens + annotation and appends edits; it never touches the text.
-// To add a pass: write PassX here, declare it in CodeFormat.h, add a bool to FormatOptions and a row to PASSES in CodeFormat.cpp,
+// To add a pass: write PassX here, declare it in CodeFormat.h, add a bool to FormatOptions and a row to RADIX_PASS_COUNT in CodeFormat.cpp,
 // add golden files tests/golden/<name>.in.cpp / .out.cpp and a switch name in Main.cpp (--passes=...).
 #include <algorithm>
 #include <string>

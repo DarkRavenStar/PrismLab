@@ -1,6 +1,6 @@
 # source/CMakeLists.txt
 # prismlab_app: shared app code (version). Executables and the editor library live in source/editor and source/cli.
-add_library(prismlab_app STATIC app/version.cpp)
+add_library(prismlab_app STATIC app/Version.cpp)
 add_library(prismlab::app ALIAS prismlab_app)
 target_include_directories(prismlab_app PUBLIC .)
 target_link_libraries(prismlab_app PUBLIC engine::core)

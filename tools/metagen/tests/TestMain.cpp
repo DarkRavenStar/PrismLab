@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-int g_Failures = 0;
+int g_FailureCount = 0;
 int g_Checks = 0;
 
 #define CHECK(cond, ...)                                                  \
@@ -28,7 +28,7 @@ int g_Checks = 0;
         ++g_Checks;                                                       \
         if (!(cond))                                                      \
         {                                                                 \
-            ++g_Failures;                                                 \
+            ++g_FailureCount;                                                 \
             std::printf("FAIL %s:%d: %s\n  ", __FILE__, __LINE__, #cond); \
             std::printf(__VA_ARGS__);                                     \
             std::printf("\n");                                            \
@@ -563,8 +563,8 @@ int main(int argc, char** argv)
     (
         "metagen_tests: %d checks, %d failures%s\n",
         g_Checks,
-        g_Failures,
+        g_FailureCount,
         update ? " (golden files updated)" : ""
     );
-    return g_Failures;
+    return g_FailureCount;
 }

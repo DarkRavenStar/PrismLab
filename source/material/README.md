@@ -10,10 +10,10 @@ engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SoA) --Optimize (fold, 
 
 ## Node catalogue (data)
 
-[nodes/openpbr_nodes.meta](nodes/openpbr_nodes.meta): 23 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
-`material::RegisterNodeRecords(registry)` adds the records, `material::BuildCatalogue(registry, catalogue, &errors)` turns them into SoA rows (one error line per bad record), `material::FindKind(catalogue, "MixColor")` gives the row = the graph node's `kind`.
+[nodes/material_nodes.meta](nodes/material_nodes.meta): 23 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
+`material::RegisterNodeRecords(registry)` adds the records, `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SoA rows (one error line per bad record), `material::FindKind(catalogue, "MixColor")` gives the row = the graph node's `kind`.
 Kinds: Value, Rgb, TextureCoordinate, GeometryNormal, ViewDirection, Add, Subtract, Multiply, Divide, Power, Clamp, Mix, MixColor, MultiplyColor, DotProduct, Normalize, CombineXyz, SeparateXyz, ImageTexture (texture slot 0..3), CheckerTexture (procedural), Fresnel (Schlick), OpenPbrSurface (base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal, geometry_opacity), MaterialOutput.
-A new node that lowers to existing ops is one record; a new op touches [ir.h](ir.h), `Lower`, `EvaluateOp` ([compiler.cpp](compiler.cpp)), [hlsl.cpp](hlsl.cpp) and `kOps` in [catalogue.cpp](catalogue.cpp).
+A new node that lowers to existing ops is one record; a new op touches [Ir.h](Ir.h), `Lower`, `EvaluateOp` ([Compiler.cpp](Compiler.cpp)), [HlslBackend.cpp](HlslBackend.cpp) and `kOps` in [NodeCatalog.cpp](NodeCatalog.cpp).
 
 ## Building a material graph
 
@@ -45,8 +45,8 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 ## CPU reference
 
 `material::Interpret(ir, inputs, params, values, &surface)` evaluates every instruction (`values[i]` = value of instruction `i`, for the term inspector) and fills a `MaterialSurface`. `params` empty = `ir.m_Params`.
-Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOTS` `material::Texture` entries (RGBA8, rows top to bottom); `nullptr`, or an entry without pixels, reads white like the renderer's empty slots. `material::SampleTexture(texture, u, v)` is the sampler: bilinear, repeat, texel centres at `(i + 0.5) / size`.
-`EvaluateOp` is the only definition of each op; `hlsl.cpp` writes the same arithmetic (division by zero gives 0, `pow` clamps the base to >= 0, normalising a zero vector gives zero), so GPU results can be compared with the interpreter (golden images: the renderer tests).
+Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material::Texture` entries (RGBA8, rows top to bottom); `nullptr`, or an entry without pixels, reads white like the renderer's empty slots. `material::SampleTexture(texture, u, v)` is the sampler: bilinear, repeat, texel centres at `(i + 0.5) / size`.
+`EvaluateOp` is the only definition of each op; `HlslBackend.cpp` writes the same arithmetic (division by zero gives 0, `pow` clamps the base to >= 0, normalising a zero vector gives zero), so GPU results can be compared with the interpreter (golden images: the renderer tests).
 
 ## Shader API (for the renderer)
 
@@ -65,10 +65,10 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 
 - `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers (DXIL space3; DXC maps it to SPIR-V set 3, binding 0). Checked at run time by the renderer tests against SDL 3.4.10 (`SDL_PushGPUFragmentUniformData(cmd, 0, params, size)` is the expected call).
 - The renderer can include the text without the swatch entry (`EmitHlsl(ir, { .m_SwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
-- Textures (four Texture2D + sampler pairs per material in fragment set 2, the renderer's layout in [../render/material_pass.h](../render/material_pass.h)): `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE` (`m_Imm` = slot, one f2 argument), emitted as `prism_texture(slot, uv).xyz`.
+- Textures (four Texture2D + sampler pairs per material in fragment set 2, the renderer's layout in [../render/MaterialProgram.h](../render/MaterialProgram.h)): `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE` (`m_Imm` = slot, one f2 argument), emitted as `prism_texture(slot, uv).xyz`.
   Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, changing it changes the text and recompiles.
   The slots are `Texture2D g_Texture0..3 : register(t0..t3, space2)` with `SamplerState g_Sampler0..3 : register(s0..s3, space2)` (combined image samplers in SPIR-V).
-  `EmitHlsl` leaves them out by default because the renderer puts its own declarations ahead of the text; `HlslOptions::m_DeclareTextures = true` adds the same block, guarded by `PRISM_TEXTURE_SLOTS_DECLARED`, for a self-contained text (tests, tools).
+  `EmitHlsl` leaves them out by default because the renderer puts its own declarations ahead of the text; `HlslOptions::m_DeclareTextures = true` adds the same block, guarded by `PRISMLAB_TEXTURE_SLOTS_DECLARED`, for a self-contained text (tests, tools).
   `CheckerTexture` is the procedural checker the old `ImageTexture` stub drew.
 
 ### ShaderService: async compile, cancellation, last known good, cache
@@ -91,8 +91,8 @@ material::ShaderServiceDestroy(service);
 
 ## Tests and benchmark
 
-- `prismlab_material_tests` ([tests/material_tests.cpp](tests/material_tests.cpp)): catalogue from the records and bad records; interpreter against hand-computed values (every node kind, baked and parameter mode, before and after optimisation); folding, CSE and DCE counts; parameter edit without recompile; source mapping; malformed graphs (no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch, cycle); textures (the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, a linked slot rejected); golden IR and HLSL in [tests/golden](tests/golden) (`MATERIAL_UPDATE_GOLDEN=1` rewrites them; review the diff); DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, a burst of six superseding edits, a textured material with its own declarations (skipped with a message when DXC is not found, e.g. in WSL).
-- `prismlab_material_bench` ([bench/material_bench.cpp](bench/material_bench.cpp)), Release, MSVC 19.40, 2026-11-01:
+- `prismlab_material_tests` ([tests/MaterialTests.cpp](tests/MaterialTests.cpp)): catalogue from the records and bad records; interpreter against hand-computed values (every node kind, baked and parameter mode, before and after optimisation); folding, CSE and DCE counts; parameter edit without recompile; source mapping; malformed graphs (no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch, cycle); textures (the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, a linked slot rejected); golden IR and HLSL in [tests/golden](tests/golden) (`MATERIAL_UPDATE_GOLDEN=1` rewrites them; review the diff); DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, a burst of six superseding edits, a textured material with its own declarations (skipped with a message when DXC is not found, e.g. in WSL).
+- `prismlab_material_bench` ([bench/MaterialBench.cpp](bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01:
 
 | Nodes | Lower | Optimize | HLSL | Total | Instructions | HLSL size |
 |---|---|---|---|---|---|---|

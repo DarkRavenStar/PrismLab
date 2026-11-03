@@ -18,5 +18,5 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
 - `deps.py`: manages the pinned third-party submodules listed in `deps.tsv`.
 - `android.py`: builds, installs and runs the Android project.
 - `compile_shaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
-- `scenes.py`: runs the editor headless on every demo scene and checks the screenshots.
+- `scene_screenshots.py`: runs the editor headless on every demo scene and checks the screenshots.
 - `vsdev.cmd`: loads the Visual Studio build environment for the current shell.

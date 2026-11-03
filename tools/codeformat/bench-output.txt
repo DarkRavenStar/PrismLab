@@ -15,8 +15,8 @@ corpus/explorer\pinned_panel.cpp             28052    32.8us    69.1us    76.2us
 corpus/explorer\property_panel.cpp           68490   108.3us   255.6us   274.3us   174.5us   188.6us
 corpus/explorer\render_graph_panel.cpp       70279   101.8us   225.3us   242.8us   161.1us   179.6us
 corpus/explorer\schedule_canvas.cpp          96262   173.1us   391.2us   418.9us   288.6us   309.2us
-corpus/explorer\theme.cpp                    11917    12.5us    21.4us    22.1us    16.9us    17.5us
-corpus/explorer\theme.h                      10420     4.1us     5.6us     5.8us     4.9us     5.1us
+corpus/explorer\Theme.cpp                    11917    12.5us    21.4us    22.1us    16.9us    17.5us
+corpus/explorer\Theme.h                      10420     4.1us     5.6us     5.8us     4.9us     5.1us
 corpus/model\access_matrix.cpp               23371    26.3us    51.3us    58.9us    34.7us    37.8us
 corpus/model\access_matrix.h                 17309     7.2us     9.3us     9.8us     8.3us     8.7us
 corpus/model\component_analysis.cpp           5661     5.5us     8.7us     9.0us     7.3us     8.0us

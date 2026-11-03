@@ -5,9 +5,9 @@ import { enclosingBrace, mayHaveSideEffects, parse, parseList, planSort, typeBef
 import { matchBrackets, scan } from '../../src/cppscan';
 import { minimalEdit } from '../../src/format';
 
-const ORDER = ['first', 'second', 'third'];
+const CATEGORY_ORDER = ['first', 'second', 'third'];
 
-function sorted(src: string, order = ORDER): string
+function sorted(src: string, order = CATEGORY_ORDER): string
 {
     const p = parse(src);
     const open = src.indexOf('{');

@@ -79,12 +79,12 @@ Things to try on any scene:
 ```
 build\window\bin\Debug\prismlab_editor.exe --smoke
 build\window\bin\Debug\prismlab_editor.exe --scene showcase --screenshot build\screenshots\m_showcase.png --after 5
-python -I tools/scenes.py --compilers window,linux-gcc
+python -I tools/scene_screenshots.py --compilers window,linux-gcc
 ```
 
 `--smoke` prints `smoke ok: 3 frames, driver dummy`.
 The screenshot command prints `screenshot written: ... (1920x1080)`; open the PNG and compare with [showcase.png](screenshots/showcase.png).
-`tools/scenes.py` renders all four scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
+`tools/scene_screenshots.py` renders all four scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
 Interaction demos (no input injection; the app fakes the pointer for one frame), each compared with its committed picture:
 
 ```
@@ -141,7 +141,7 @@ python -I tools/check.py --compilers linux-gcc,linux-clang
 wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build/linux-gcc/bin/Debug/prismlab_editor --scene showcase --screenshot build/screenshots/m_wsl.png --after 5"
 ```
 
-Expect two PASS rows (tests and smoke run in Linux), then `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`; the picture matches [linux_showcase.png](screenshots/linux_showcase.png) (same as the Windows one, rendered by the Linux build); the `pbr` scene rendered in WSL is [linux_pbr.png](screenshots/linux_pbr.png). `python -I tools/scenes.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
+Expect two PASS rows (tests and smoke run in Linux), then `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`; the picture matches [linux_showcase.png](screenshots/linux_showcase.png) (same as the Windows one, rendered by the Linux build); the `pbr` scene rendered in WSL is [linux_pbr.png](screenshots/linux_pbr.png). `python -I tools/scene_screenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 A first build in WSL takes about 2 to 3 minutes.
 
 ## 10. Other compilers

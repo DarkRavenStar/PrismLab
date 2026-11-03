@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TSV = ROOT / "deps.tsv"
+DEPS_TSV = ROOT / "deps.tsv"
 LOCAL_TSV = ROOT / "deps.local.tsv"  # untracked: this machine's reference clones
 TAB = chr(9)
 NEWLINE = chr(10)
@@ -43,10 +43,10 @@ def local_references():
     return found
 
 
-def load():
+def load_dependencies():
     local = local_references()
     rows = []
-    for line in TSV.read_text(encoding="utf-8").splitlines()[1:]:
+    for line in DEPS_TSV.read_text(encoding="utf-8").splitlines()[1:]:
         if line.strip():
             name, path, url, commit, licence = line.split(TAB)
             reference = os.environ.get(f"PRISMLAB_REF_{name.upper()}") or local.get(name, "")
@@ -66,7 +66,7 @@ def registered(dep):
     return modules.exists() and f'path = {dep["path"]}' in modules.read_text(encoding="utf-8")
 
 
-def head(dep):
+def submodule_head(dep):
     folder = ROOT / dep["path"]
     if not (folder / ".git").exists():
         return None
@@ -96,10 +96,10 @@ def init(deps):
                 git("submodule", "add", "--force", dep["url"], dep["path"])
             if not (folder / ".git").exists():
                 git("submodule", "update", "--init", dep["path"])
-            if head(dep) != dep["commit"]:
+            if submodule_head(dep) != dep["commit"]:
                 git("fetch", "-q", cwd=folder)
                 git("checkout", "-q", dep["commit"], cwd=folder)
-            print(f'{dep["name"]}: {dep["path"]} at {head(dep)[:12]} (from {dep["url"]})')
+            print(f'{dep["name"]}: {dep["path"]} at {submodule_head(dep)[:12]} (from {dep["url"]})')
             continue
         if not registered(dep):
             # add from the local clone (absolute path), then rewrite .gitmodules to the canonical url
@@ -109,18 +109,18 @@ def init(deps):
         git("config", f'submodule.{dep["path"]}.url', dep["reference"])
         if not (folder / ".git").exists():
             git("submodule", "update", "--init", "--reference", dep["reference"], dep["path"])
-        if head(dep) != dep["commit"]:
+        if submodule_head(dep) != dep["commit"]:
             git("fetch", "-q", dep["reference"], cwd=folder)  # newer commits of the reference (the submodule is dissociated)
             git("checkout", "-q", dep["commit"], cwd=folder)
         dissociate(dep)
         git("add", ".gitmodules", dep["path"])
-        print(f'{dep["name"]}: {dep["path"]} at {head(dep)[:12]}')
+        print(f'{dep["name"]}: {dep["path"]} at {submodule_head(dep)[:12]}')
 
 
 def status(deps):
     bad = 0
     for dep in deps:
-        current = head(dep)
+        current = submodule_head(dep)
         if current is None:
             state = "MISSING (run init)"
         elif current != dep["commit"]:
@@ -152,32 +152,32 @@ def link(deps):
 
 
 def pin(deps):
-    lines = TSV.read_text(encoding="utf-8").splitlines()
+    lines = DEPS_TSV.read_text(encoding="utf-8").splitlines()
     for dep in deps:
-        current = head(dep)
+        current = submodule_head(dep)
         if current:
-            lines = [l.replace(dep["commit"], current) if l.startswith(dep["name"] + "\t") else l for l in lines]
-    TSV.write_text("\n".join(lines) + "\n", encoding="utf-8", newline=NEWLINE)
+            lines = [line.replace(dep["commit"], current) if line.startswith(dep["name"] + "\t") else line for line in lines]
+    DEPS_TSV.write_text("\n".join(lines) + "\n", encoding="utf-8", newline=NEWLINE)
 
 
 def bump(deps):
     """Move the pin of the named dependencies to the HEAD of their reference clone, then check it out."""
-    lines = TSV.read_text(encoding="utf-8").splitlines()
+    lines = DEPS_TSV.read_text(encoding="utf-8").splitlines()
     for dep in deps:
         if not dep["reference"]:
             sys.exit(f'deps.py bump: no reference clone for {dep["name"]}; set PRISMLAB_REF_{dep["name"].upper()} or list it in deps.local.tsv')
         newest = git("rev-parse", "HEAD", cwd=Path(dep["reference"]))
-        lines = [l.replace(dep["commit"], newest) if l.startswith(dep["name"] + TAB) else l for l in lines]
-    TSV.write_text(NEWLINE.join(lines) + NEWLINE, encoding="utf-8", newline=NEWLINE)
+        lines = [line.replace(dep["commit"], newest) if line.startswith(dep["name"] + TAB) else line for line in lines]
+    DEPS_TSV.write_text(NEWLINE.join(lines) + NEWLINE, encoding="utf-8", newline=NEWLINE)
     names = [d["name"] for d in deps]
-    init([d for d in load() if d["name"] in names])
+    init([d for d in load_dependencies() if d["name"] in names])
 
 
 
 def main():
     if len(sys.argv) < 2 or sys.argv[1] not in ("init", "status", "link", "pin", "bump"):
         sys.exit(__doc__)
-    deps = [d for d in load() if len(sys.argv) < 3 or d["name"] in sys.argv[2:]]
+    deps = [d for d in load_dependencies() if len(sys.argv) < 3 or d["name"] in sys.argv[2:]]
     result = {"init": init, "status": status, "link": link, "pin": pin, "bump": bump}[sys.argv[1]](deps)
     sys.exit(result or 0)
 

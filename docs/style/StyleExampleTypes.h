@@ -14,7 +14,7 @@ using u32 = std::uint32_t;
 using u64 = std::uint64_t;
 using i32 = std::int32_t;
 
-// [color.float] Colours are float RGBA in 0..1 (see codingstandard.h).
+// [color.float] Colours are float RGBA in 0..1 (see CodingStandard.h).
 struct Color
 {
     float m_R = 0.0f;

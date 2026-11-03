@@ -26,7 +26,7 @@ constexpr u32 TYPE_COUNT = 3;
 constexpr SocketTypeId ONE_FLOAT[] = { FLOAT };
 constexpr SocketTypeId TWO_FLOATS[] = { FLOAT, FLOAT };
 
-graph::TypeRules MakeRules(bool oneLinkPerInput = true)
+graph::TypeRules MakeTypeRules(bool oneLinkPerInput = true)
 {
     graph::TypeRules rules = graph::MakeTypeRules(TYPE_COUNT, oneLinkPerInput);
     graph::AllowTypeConversion(rules, FLOAT, VEC3);  // broadcast a scalar
@@ -40,7 +40,7 @@ graph::Graph MakeGraph(bool oneLinkPerInput = true, bool recordHistory = true, u
     desc.m_NodeCapacity = capacity;
     desc.m_SocketCapacity = capacity;
     desc.m_LinkCapacity = capacity;
-    desc.m_TypeRules = MakeRules(oneLinkPerInput);
+    desc.m_TypeRules = MakeTypeRules(oneLinkPerInput);
     desc.m_ShouldRecordHistory = recordHistory;
     return graph::CreateGraph(desc);
 }

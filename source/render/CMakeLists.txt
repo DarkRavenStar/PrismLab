@@ -4,7 +4,7 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    mesh.cpp scene.cpp cull.cpp stress.cpp framegraph/framegraph.cpp model.cpp gltf_import.cpp image_decode.cpp exr_decode.cpp ibl.cpp showcase.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp ModelShowcase.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -18,10 +18,10 @@ target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engi
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/render_tests.cpp tests/framegraph_tests.cpp tests/gltf_tests.cpp tests/ibl_tests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp LIBS prismlab::render_core)
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
-    add_executable(render_dod_parallel_bench bench/render_dod_parallel_bench.cpp)
+    add_executable(render_dod_parallel_bench bench/DodParallelBench.cpp)
     target_link_libraries(render_dod_parallel_bench PRIVATE prismlab::render_core)
     engine_target_warnings(render_dod_parallel_bench)
     engine_embed_manifest(render_dod_parallel_bench)
@@ -29,24 +29,24 @@ endif()
 
 if(PRISMLAB_BUILD_APPS)
     # GPU side: SDL GPU device wrapper, the forward renderer, the material preview.
-    add_library(prismlab_render_gpu STATIC device.cpp renderer.cpp preview.cpp material_pass.cpp editor_preview.cpp ui/sdl_texture.cpp framegraph/framegraph_gpu.cpp gpu_cull.cpp model_viewer.cpp particles.cpp)
+    add_library(prismlab_render_gpu STATIC Device.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp)
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_render_gpu)
 
     # ImGui stats panel (instances, draws, uploads, CPU split; the editor adds it as a dock tab) and the preview -> SDL_Texture bridge.
-    add_library(prismlab_render_ui STATIC ui/stats_panel.cpp)
+    add_library(prismlab_render_ui STATIC ui/StatsPanel.cpp)
     add_library(prismlab::render_ui ALIAS prismlab_render_ui)
     target_link_libraries(prismlab_render_ui PUBLIC prismlab::render_gpu imgui)
     engine_target_warnings(prismlab_render_ui)
     if(PRISMLAB_BUILD_TESTS)
-        engine_add_tests(prismlab_render_ui_tests SOURCES tests/stats_panel_tests.cpp LIBS prismlab::render_ui)
+        engine_add_tests(prismlab_render_ui_tests SOURCES tests/StatsPanelTests.cpp LIBS prismlab::render_ui)
         target_include_directories(prismlab_render_ui_tests PRIVATE .)
     endif()
 
     if(NOT ANDROID)
         # prismlab_render: --caps, --preview, --golden-check, --scene stress (no window, no input).
-        add_executable(prismlab_render tools/render_tool.cpp)
+        add_executable(prismlab_render tools/RenderTool.cpp)
         target_link_libraries(prismlab_render PRIVATE prismlab::render_gpu)
         engine_target_warnings(prismlab_render)
         engine_embed_manifest(prismlab_render)
@@ -59,14 +59,14 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:prismlab_render>/shaders"
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particles.hlsl"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
             add_dependencies(prismlab_render_shaders prismlab_render)
         endif()
 
-        # The same picture on both backends against one stored image (tolerance in render_tool.cpp). Exit code 77 = SKIP.
+        # The same picture on both backends against one stored image (tolerance in RenderTool.cpp). Exit code 77 = SKIP.
         foreach(backend direct3d12 vulkan)
             add_test(
                 NAME prismlab_render_golden_${backend}
@@ -82,7 +82,7 @@ if(PRISMLAB_BUILD_APPS)
         endforeach()
         # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
         if(TARGET metagen AND PRISMLAB_BUILD_TESTS)
-            add_executable(prismlab_render_material_test tests/material_gpu_test.cpp)
+            add_executable(prismlab_render_material_test tests/MaterialGpuTest.cpp)
             target_link_libraries(prismlab_render_material_test PRIVATE prismlab::render_gpu)
             engine_target_warnings(prismlab_render_material_test)
             engine_embed_manifest(prismlab_render_material_test)
@@ -94,7 +94,7 @@ if(PRISMLAB_BUILD_APPS)
         endif()
         # GPU-driven culling against the CPU path, per backend; exit code 77 = skipped.
         if(PRISMLAB_BUILD_TESTS)
-            add_executable(prismlab_render_gpu_cull_test tests/gpu_cull_test.cpp)
+            add_executable(prismlab_render_gpu_cull_test tests/GpuCullTest.cpp)
             target_link_libraries(prismlab_render_gpu_cull_test PRIVATE prismlab::render_gpu)
             engine_target_warnings(prismlab_render_gpu_cull_test)
             engine_embed_manifest(prismlab_render_gpu_cull_test)

@@ -1,0 +1,565 @@
+// source/render/Renderer.cpp
+// The CPU-driven forward renderer on SDL GPU.
+#include "Renderer.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_gpu.h>
+#include <core/Log.h>
+#include <profile/Profile.h>
+
+#include "ParticleSystem.h"
+
+namespace render
+{
+namespace
+{
+// Layout of the constant buffer in Forward.hlsl.
+struct FrameConstants
+{
+    Mat4 m_ViewProjection;
+    f32 m_CameraPosition[4];
+    f32 m_LightDirection[4];
+    f32 m_LightColor[4];
+    f32 m_AmbientColor[4];
+};
+static_assert(sizeof(FrameConstants) == 128);
+
+constexpr u32 MIN_BUFFER_BYTES = 256;  // SDL does not accept empty buffers
+constexpr f32 GROWTH_FACTOR = 1.5f;
+constexpr u32 VERTEX_STRIDE = sizeof(Vertex);
+constexpr u32 INSTANCE_ROW_STRIDE = sizeof(u32);
+
+bool ReadFileContents(const char* directory, const char* name, std::vector<u8>& out)
+{
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/%s", directory, name);
+    size_t size = 0;
+    void* data = SDL_LoadFile(path, &size);
+    if (data == nullptr)
+    {
+        return false;
+    }
+    out.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
+    SDL_free(data);
+    return true;
+}
+
+void CopyToFloat4(f32 (&out)[4], Vec3 v, f32 w = 0.0f)
+{
+    out[0] = v.m_X;
+    out[1] = v.m_Y;
+    out[2] = v.m_Z;
+    out[3] = w;
+}
+
+// Makes sure `handle` is a buffer of at least `bytes`; recreates it (growing by GROWTH_FACTOR) when it is not. True when
+// the buffer is new and holds no data yet.
+bool EnsureBuffer(Device& device, BufferHandle& handle, u32& capacityBytes, u32 bytes, u32 usage, const char* name)
+{
+    if (capacityBytes >= bytes && !core::IsInvalidHandle(handle))
+    {
+        return false;
+    }
+    DestroyBuffer(device, handle);
+    capacityBytes = std::max({ MIN_BUFFER_BYTES, bytes, static_cast<u32>(static_cast<f32>(bytes) * GROWTH_FACTOR) });
+    handle = CreateBuffer(device, { .m_DebugName = name, .m_Size = capacityBytes, .m_Usage = usage });
+    return true;
+}
+
+// Receives the decoded draw stream and records the draws.
+struct GpuDrawSink
+{
+    SDL_GPURenderPass* m_Pass = nullptr;
+    const MeshTable* m_Meshes = nullptr;
+    const MeshRecord* m_Mesh = nullptr;
+
+    void SetPipeline(u32)
+    {
+    }  // one pipeline; the pipeline switch is a no-op until materials bring permutations
+    void SetMesh(u32 meshIndex)
+    {
+        m_Mesh = &m_Meshes->m_Pool.m_Items[meshIndex];
+    }
+    void Draw(u32 firstInstance, u32 instanceCount)
+    {
+        SDL_DrawGPUIndexedPrimitives
+        (
+            m_Pass,
+            m_Mesh->m_IndexCount,
+            instanceCount,
+            m_Mesh->m_FirstIndex,
+            m_Mesh->m_BaseVertex,
+            firstInstance
+        );
+    }
+};
+}  // namespace
+
+void DefaultShaderDirectory(char* out, u32 size)
+{
+    const char* base = SDL_GetBasePath();
+    std::snprintf(out, size, "%sshaders", base ? base : "./");
+}
+
+bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
+{
+    const bool ok = ReadFileContents(directory, "forward.VSMain.spv", blobs.m_VertexSpirv) &&
+                    ReadFileContents(directory, "forward.VSMain.dxil", blobs.m_VertexDxil) &&
+                    ReadFileContents(directory, "forward.PSMain.spv", blobs.m_FragmentSpirv) &&
+                    ReadFileContents(directory, "forward.PSMain.dxil", blobs.m_FragmentDxil);
+    if (!ok)
+    {
+        CORE_LOG_WARNING
+        (
+            "render: shader blobs not found in %s (run tools/compile_shaders.py; needs DXC from the Vulkan SDK)",
+            directory
+        );
+    }
+    return ok;
+}
+
+bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, const ShaderBlobs& blobs)
+{
+    renderer = Renderer{};
+    renderer.m_Device = &device;
+    renderer.m_Width = width;
+    renderer.m_Height = height;
+    renderer.m_ColorTarget = CreateTexture
+    (
+        device,
+        { .m_DebugName = "PreviewColor", .m_Width = width, .m_Height = height, .m_Format = TextureFormat::RGBA8 }
+    );
+    renderer.m_VertexShader = CreateShader
+    (
+        device,
+        { .m_DebugName = "forward.VSMain",
+          .m_Stage = ShaderStage::VERTEX,
+          .m_EntryPoint = "VSMain",
+          .m_Spirv = blobs.m_VertexSpirv.data(),
+          .m_SpirvSize = static_cast<u32>(blobs.m_VertexSpirv.size()),
+          .m_Dxil = blobs.m_VertexDxil.data(),
+          .m_DxilSize = static_cast<u32>(blobs.m_VertexDxil.size()),
+          .m_StorageBufferCount = 1,
+          .m_UniformBufferCount = 1 }
+    );
+    renderer.m_FragmentShader = CreateShader
+    (
+        device,
+        { .m_DebugName = "forward.PSMain",
+          .m_Stage = ShaderStage::FRAGMENT,
+          .m_EntryPoint = "PSMain",
+          .m_Spirv = blobs.m_FragmentSpirv.data(),
+          .m_SpirvSize = static_cast<u32>(blobs.m_FragmentSpirv.size()),
+          .m_Dxil = blobs.m_FragmentDxil.data(),
+          .m_DxilSize = static_cast<u32>(blobs.m_FragmentDxil.size()),
+          .m_StorageBufferCount = 1,
+          .m_UniformBufferCount = 1 }
+    );
+    GraphicsPipelineDesc pipeline;
+    pipeline.m_DebugName = "forward";
+    pipeline.m_VertexShader = renderer.m_VertexShader;
+    pipeline.m_FragmentShader = renderer.m_FragmentShader;
+    pipeline.m_Slots[0] = { .m_Stride = VERTEX_STRIDE, .m_IsPerInstance = false };
+    pipeline.m_Slots[1] = { .m_Stride = INSTANCE_ROW_STRIDE, .m_IsPerInstance = true };
+    pipeline.m_SlotCount = 2;
+    pipeline.m_Attributes[0] = { .m_Location = 0,
+                                 .m_Slot = 0,
+                                 .m_Format = VertexFormat::FLOAT3,
+                                 .m_Offset = offsetof(Vertex, m_Position) };
+    pipeline.m_Attributes[1] = { .m_Location = 1,
+                                 .m_Slot = 0,
+                                 .m_Format = VertexFormat::FLOAT3,
+                                 .m_Offset = offsetof(Vertex, m_Normal) };
+    pipeline.m_Attributes[2] = { .m_Location = 2,
+                                 .m_Slot = 0,
+                                 .m_Format = VertexFormat::FLOAT2,
+                                 .m_Offset = offsetof(Vertex, m_Uv) };
+    pipeline.m_Attributes[3] = { .m_Location = 3, .m_Slot = 1, .m_Format = VertexFormat::UINT1, .m_Offset = 0 };
+    pipeline.m_AttributeCount = 4;
+    renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
+    const bool ok = !core::IsInvalidHandle(renderer.m_ColorTarget) && !core::IsInvalidHandle(renderer.m_Pipeline);
+    if (!ok)
+    {
+        DestroyRenderer(renderer);
+    }
+    return ok;
+}
+
+bool EnableGpuCulling(Renderer& renderer, const char* shaderDir)
+{
+    renderer.m_IsGpuCullingReady = CreateGpuCuller(renderer.m_GpuCuller, *renderer.m_Device, shaderDir);
+    return renderer.m_IsGpuCullingReady;
+}
+
+void DestroyRenderer(Renderer& renderer)
+{
+    if (renderer.m_Device != nullptr)
+    {
+        Device& device = *renderer.m_Device;
+        DestroyBuffer(device, renderer.m_Vertices);
+        DestroyBuffer(device, renderer.m_Indices);
+        DestroyBuffer(device, renderer.m_Instances);
+        DestroyBuffer(device, renderer.m_Materials);
+        DestroyBuffer(device, renderer.m_InstanceRows);
+        DestroyGraphicsPipeline(device, renderer.m_Pipeline);
+        DestroyShader(device, renderer.m_VertexShader);
+        DestroyShader(device, renderer.m_FragmentShader);
+        DestroyTexture(device, renderer.m_ColorTarget);
+        DestroyGpuPool(renderer.m_FrameGraphGpuPool, device);
+        DestroyGpuCuller(renderer.m_GpuCuller);
+    }
+    renderer = Renderer{};
+}
+
+// What: renders one frame of the scene tables into the renderer's colour target (and optionally reads it back).
+// Where: the stress tool, the preview and the editor feed call it; it is the only place that both reads the tables and talks
+// to the device, so the table code (SceneTables.cpp, Cull.cpp) stays host-free and testable without a GPU.
+// The steps, in order:
+//   1. choose the culling path (DOD CPU path: CullInstances + sort + draw stream; or the GPU-driven tier, GpuCuller.cpp);
+//   2. sync the GPU mirror of the tables, uploading only what changed (geometry/material version numbers, dirty row blocks);
+//   3. build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it;
+//   4. fill FrameStats (timings, counts, bytes) for the stats panel and the benchmarks.
+// The numbers in BENCHMARKS.md call this the "CPU path".
+bool RenderScene(
+    Renderer& renderer,
+    const MeshTable& meshes,
+    const MaterialTable& materials,
+    InstanceTable& instances,
+    const CullView& cullView,
+    const ViewParameters& view,
+    FrameStats& stats,
+    std::vector<u8>* readback
+)
+{
+    PROFILE_ZONE("render::RenderScene");
+    Device& device = *renderer.m_Device;
+    const f64 frameStart = NowSeconds();
+    if (!BeginFrame(device))
+    {
+        return false;
+    }
+
+    // The culling path of this frame: GPU when asked for (and available), or when AUTO and the scene is big enough.
+    // AUTO's threshold is the measured crossover (BENCHMARKS.md); the CPU (DOD) path wins below it and is the only path on mobile.
+    const bool usesGpuCulling =
+        renderer.m_IsGpuCullingReady &&
+        (renderer.m_CullMode == CullMode::GPU ||
+         (renderer.m_CullMode == CullMode::AUTO && InstanceRowCount(instances) >= GPU_CULL_MIN_INSTANCES));
+
+    // --- sync the GPU mirror of the tables: only what changed
+    // Why: the tables live in CPU memory (the source of truth, edited by the app); the GPU holds a copy. A version number per
+    // table says "geometry/materials changed", and 256-row dirty blocks (SceneTables.h DirtyRows) say which instance rows changed, so
+    // a static scene uploads nothing and a moving one uploads only the moved blocks, packed straight into the upload ring.
+    const f64 syncStart = NowSeconds();
+    u32 dirtyRows = 0;
+    {
+        PROFILE_ZONE("render::SyncTables");
+        if (renderer.m_GeometryVersion != meshes.m_GeometryVersion)
+        {
+            const u32 vertexBytes = static_cast<u32>(meshes.m_Vertices.size() * sizeof(Vertex));
+            const u32 indexBytes = static_cast<u32>(meshes.m_Indices.size() * sizeof(u32));
+            EnsureBuffer
+            (
+                device,
+                renderer.m_Vertices,
+                renderer.m_VertexBytes,
+                vertexBytes,
+                BUFFER_USAGE_VERTEX,
+                "Vertices"
+            );
+            EnsureBuffer(device, renderer.m_Indices, renderer.m_IndexBytes, indexBytes, BUFFER_USAGE_INDEX, "Indices");
+            UploadToBuffer(device, renderer.m_Vertices, 0, meshes.m_Vertices.data(), vertexBytes);
+            UploadToBuffer(device, renderer.m_Indices, 0, meshes.m_Indices.data(), indexBytes);
+            renderer.m_GeometryVersion = meshes.m_GeometryVersion;
+        }
+        if (renderer.m_MaterialVersion != materials.m_Version)
+        {
+            PackMaterialsGpu(materials, renderer.m_MaterialStaging);
+            const u32 bytes = static_cast<u32>(renderer.m_MaterialStaging.size() * sizeof(MaterialGpu));
+            EnsureBuffer
+            (
+                device,
+                renderer.m_Materials,
+                renderer.m_MaterialBytes,
+                bytes,
+                BUFFER_USAGE_STORAGE_READ,
+                "Materials"
+            );
+            UploadToBuffer(device, renderer.m_Materials, 0, renderer.m_MaterialStaging.data(), bytes);
+            renderer.m_MaterialVersion = materials.m_Version;
+        }
+        const u32 rowCount = InstanceRowCount(instances);
+        const u32 needBytes = rowCount * static_cast<u32>(sizeof(InstanceGpu));
+        u32 capacityBytes = renderer.m_InstanceCapacity * static_cast<u32>(sizeof(InstanceGpu));
+        const bool recreated = EnsureBuffer
+        (
+            device,
+            renderer.m_Instances,
+            capacityBytes,
+            needBytes,
+            BUFFER_USAGE_STORAGE_READ,
+            "Instances"
+        );
+        renderer.m_InstanceCapacity = capacityBytes / static_cast<u32>(sizeof(InstanceGpu));
+        if (recreated)
+        {
+            renderer.m_RowRanges.assign(1, { 0, rowCount });  // a new buffer holds nothing: upload every row
+        }
+        else
+        {
+            CollectDirtyRanges(instances.m_DirtyRows, rowCount, renderer.m_RowRanges);
+        }
+        for (const RowRange& range : renderer.m_RowRanges)
+        {
+            // Pack straight into the upload ring, in pieces that fit it.
+            constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(InstanceGpu) / 2;
+            for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
+            {
+                const RowRange piece = { range.m_First + done, std::min(PIECE_ROWS, range.m_Count - done) };
+                void* target = BeginUploadToBuffer
+                (
+                    device,
+                    renderer.m_Instances,
+                    piece.m_First * static_cast<u32>(sizeof(InstanceGpu)),
+                    piece.m_Count * static_cast<u32>(sizeof(InstanceGpu))
+                );
+                PackInstancesGpu(instances, piece, static_cast<InstanceGpu*>(target));
+            }
+            dirtyRows += range.m_Count;
+        }
+        if (usesGpuCulling)
+        {
+            UploadCullTables
+            (
+                renderer.m_GpuCuller,
+                meshes,
+                instances,
+                recreated || renderer.m_IsGpuCullerStale,
+                renderer.m_RowRanges
+            );
+        }
+        renderer.m_IsGpuCullerStale = !usesGpuCulling ? renderer.m_IsGpuCullingReady : false;  // a CPU frame leaves the culler behind
+        ClearDirty(instances.m_DirtyRows);
+    }
+
+    // --- cull, sort, build the stream (CPU path); the GPU path culls in compute passes after the uploads
+    if (!usesGpuCulling)
+    {
+        PrepareDrawStream(instances, materials, cullView, renderer.m_Scratch, renderer.m_DrawStream, stats);
+        stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, meshes);
+
+        // --- the per-draw instance row list
+        {
+            const u32 rowBytes = static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
+            EnsureBuffer
+            (
+                device,
+                renderer.m_InstanceRows,
+                renderer.m_InstanceRowsCapacity,
+                rowBytes,
+                BUFFER_USAGE_VERTEX,
+                "InstanceRows"
+            );
+            if (rowBytes != 0)
+            {
+                UploadToBuffer(device, renderer.m_InstanceRows, 0, renderer.m_DrawStream.m_InstanceRows.data(), rowBytes);
+            }
+        }
+    }
+    FlushUploads(device);
+    if (usesGpuCulling)
+    {
+        // Four compute passes: reset, count, offsets + indirect arguments, scatter. The counters come back with the frame (a few
+        // hundred bytes) for the statistics.
+        const f64 cullStart = NowSeconds();
+        RecordGpuCull(renderer.m_GpuCuller, cullView);
+        stats.m_CullMs = static_cast<f32>((NowSeconds() - cullStart) * 1000.0);  // recording the four compute passes
+        stats.m_SortMs = stats.m_StreamMs = 0.0f;
+        stats.m_CpuMs = stats.m_CullMs;
+        QueueBufferReadback
+        (
+            device,
+            renderer.m_GpuCuller.m_State,
+            (renderer.m_GpuCuller.m_MeshSlotCount * 3 + 1) * 4,
+            &renderer.m_StateReadback
+        );
+    }
+    if (renderer.m_Particles != nullptr)
+    {
+        // Compute passes (simulate, live list, draw arguments) run before the render pass; the draw is inside it below.
+        RecordParticles(*renderer.m_Particles, view.m_ParticleTimeStep, true);
+    }
+    stats.m_DirtyRowsUploaded = dirtyRows;
+    stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
+    stats.m_UploadMs = static_cast<f32>((NowSeconds() - syncStart) * 1000.0) - stats.m_CpuMs;
+
+    // --- the frame as a graph: one forward pass into the preview target (an imported, persistent texture) with a
+    //     transient depth from the pool, plus a readback pass when the caller wants the pixels. The depth is cleared and never
+    //     read again, so the graph gives it DONT_CARE as store op: on a tile GPU it never leaves tile memory.
+    FrameGraph& graph = renderer.m_FrameGraph;
+    ResetFrameGraph(graph);
+    const FrameGraphTexture target = ImportTexture
+    (
+        graph,
+        { .m_DebugName = "Preview",
+          .m_Width = renderer.m_Width,
+          .m_Height = renderer.m_Height,
+          .m_Format = FrameGraphTextureFormat::RGBA8 },
+        false,
+        PackTextureHandle(renderer.m_ColorTarget)
+    );
+    MarkOutput(graph, target);
+    AddPass
+    (
+        graph,
+        "Forward",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            FrameGraphAttachmentDesc colorAttachment = { .m_HasClear = true };
+            for (u32 c = 0; c < 4; ++c)
+            {
+                colorAttachment.m_ClearValue.m_Value[c] = view.m_ClearColor[c];
+            }
+            WriteColorAttachment(builder, target, colorAttachment);
+            const FrameGraphTexture depth = CreateTransientTexture
+            (
+                builder,
+                { .m_DebugName = "Depth",
+                  .m_Width = renderer.m_Width,
+                  .m_Height = renderer.m_Height,
+                  .m_Format = FrameGraphTextureFormat::D32F }
+            );
+            FrameGraphAttachmentDesc depthAttachment = { .m_HasClear = true };
+            depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
+            WriteDepthAttachment(builder, depth, depthAttachment);
+        },
+        [&](const FrameGraphPassContext& context)
+        {
+            PROFILE_ZONE("render::ForwardPass");
+            SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
+            const bool hasMaterialBinding = !core::IsInvalidHandle(renderer.m_MaterialBinding.m_Pipeline);
+            SDL_BindGPUGraphicsPipeline
+            (
+                pass,
+                GetNative(device, hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline : renderer.m_Pipeline)
+            );
+            FrameConstants constants = {};
+            constants.m_ViewProjection = view.m_ViewProjection;
+            CopyToFloat4(constants.m_CameraPosition, view.m_CameraPosition);
+            CopyToFloat4(constants.m_LightDirection, view.m_LightDirection);
+            CopyToFloat4(constants.m_LightColor, view.m_LightColor);
+            CopyToFloat4(constants.m_AmbientColor, view.m_AmbientColor);
+            SDL_PushGPUVertexUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
+            if (hasMaterialBinding)
+            {
+                // Compiled material: slot 0 = its parameter block (the contract of source/material), slot 1 = frame constants.
+                SDL_PushGPUFragmentUniformData
+                (
+                    device.m_CommandBuffer,
+                    0,
+                    renderer.m_MaterialBinding.m_Parameters,
+                    renderer.m_MaterialBinding.m_ParameterBytes
+                );
+                SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 1, &constants, sizeof constants);
+                SDL_GPUTextureSamplerBinding samplers[MATERIAL_TEXTURE_SLOT_COUNT] = {};
+                for (u32 slot = 0; slot < MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
+                {
+                    const TextureResource* texture =
+                        core::FindHandlePoolItem(device.m_Textures, renderer.m_MaterialBinding.m_Textures[slot]);
+                    samplers[slot] = { .texture = texture ? texture->m_Native : nullptr,
+                                       .sampler = texture ? texture->m_Sampler : nullptr };
+                }
+                SDL_BindGPUFragmentSamplers(pass, 0, samplers, MATERIAL_TEXTURE_SLOT_COUNT);
+            }
+            else
+            {
+                SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
+            }
+            SDL_GPUBuffer* instanceBuffer = GetNative(device, renderer.m_Instances);
+            SDL_GPUBuffer* materialBuffer = GetNative(device, renderer.m_Materials);
+            SDL_BindGPUVertexStorageBuffers(pass, 0, &instanceBuffer, 1);
+            if (!hasMaterialBinding)
+            {
+                SDL_BindGPUFragmentStorageBuffers(pass, 0, &materialBuffer, 1);
+            }
+            const SDL_GPUBufferBinding vertexBindings[2] = {
+                { .buffer = GetNative(device, renderer.m_Vertices), .offset = 0 },
+                { .buffer = GetNative(device, usesGpuCulling ? renderer.m_GpuCuller.m_VisibleRows : renderer.m_InstanceRows),
+                  .offset = 0 },
+            };
+            SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
+            const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, renderer.m_Indices), .offset = 0 };
+            SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            if (usesGpuCulling)
+            {
+                // One indexed indirect draw per mesh slot, all in one call (SDL has no count buffer: the count is the slots).
+                SDL_DrawGPUIndexedPrimitivesIndirect
+                (
+                    pass,
+                    GetNative(device, renderer.m_GpuCuller.m_DrawArguments),
+                    0,
+                    renderer.m_GpuCuller.m_MeshSlotCount
+                );
+            }
+            else
+            {
+                GpuDrawSink sink = { .m_Pass = pass, .m_Meshes = &meshes };
+                ExecuteDrawStream(renderer.m_DrawStream, sink);
+            }
+            if (renderer.m_Particles != nullptr)
+            {
+                DrawParticles(*renderer.m_Particles, pass, view.m_ViewProjection, view.m_CameraRight, view.m_CameraUp);
+            }
+        }
+    );
+    if (readback != nullptr)
+    {
+        AddPass
+        (
+            graph,
+            "Readback",
+            [&](FrameGraphPassBuilder& builder)
+            {
+                ReadbackTexture(builder, target);
+            },
+            [](const FrameGraphPassContext&)
+            {
+            }
+        );
+    }
+    FrameGraphExecuteResult executed;
+    if (CompileFrameGraph(graph, renderer.m_FrameGraphPool))
+    {
+        executed = ExecuteFrameGraph(graph, renderer.m_FrameGraphPool, renderer.m_FrameGraphGpuPool, device);
+        TrimGpuPool(renderer.m_FrameGraphPool, renderer.m_FrameGraphGpuPool, device);
+    }
+    else
+    {
+        CORE_LOG_ERROR("render: frame graph invalid: %s", DescribeFrameGraph(graph).c_str());
+    }
+    if (usesGpuCulling && renderer.m_StateReadback.size() >= (renderer.m_GpuCuller.m_MeshSlotCount * 3 + 1) * 4)
+    {
+        const u32* state = reinterpret_cast<const u32*>(renderer.m_StateReadback.data());
+        const u32 slots = renderer.m_GpuCuller.m_MeshSlotCount;
+        stats.m_InstancesTotal = LiveInstanceCount(instances);
+        stats.m_InstancesVisible = state[3 * slots];
+        stats.m_DrawCalls = 0;
+        stats.m_TrianglesSubmitted = 0;
+        for (u32 m = 0; m < slots; ++m)
+        {
+            stats.m_DrawCalls += state[m] != 0 ? 1u : 0u;
+            stats.m_TrianglesSubmitted += static_cast<u64>(meshes.m_Pool.m_Items[m].m_IndexCount / 3) * state[m];
+        }
+    }
+    stats.m_RenderPasses = graph.m_Stats.m_RenderPassCount;
+    stats.m_AttachmentBytes = graph.m_Stats.m_AttachmentBytes;
+    const bool ok = EndFrame(device, executed.m_ReadbackTexture, readback) && executed.m_Ok;
+    stats.m_GpuMs =
+        static_cast<f32>((NowSeconds() - frameStart) * 1000.0);  // wall time of the whole frame incl. the GPU wait
+    return ok;
+}
+}  // namespace render

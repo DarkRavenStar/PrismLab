@@ -77,7 +77,7 @@ def find_ninja():
     return Path(found).parent if found else None
 
 
-def vs_install():
+def find_visual_studio():
     vswhere = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Microsoft Visual Studio/Installer/vswhere.exe"
     if not vswhere.exists():
         return None
@@ -95,7 +95,7 @@ def find_llvm():
     candidates = []
     if os.environ.get("LLVM_ROOT"):
         candidates.append(Path(os.environ["LLVM_ROOT"]) / "bin")
-    install = vs_install()
+    install = find_visual_studio()
     if install:
         candidates += [install / "VC/Tools/Llvm/x64/bin", install / "VC/Tools/Llvm/bin"]
     candidates += [Path(p) / "bin" for p in USUAL_LLVM]
@@ -158,7 +158,7 @@ def resolve(preset):
             info.update(found=True, detail=f"gcc {mingw}" + (", ccache" if ccache else ", no ccache"),
                         path=[mingw, ninja] + ([ccache] if ccache else []), env={"MINGW_ROOT": str(mingw.parent)})
     elif preset in ("msvc", "clang-cl", "clang"):
-        install = vs_install() if os.name == "nt" else None
+        install = find_visual_studio() if os.name == "nt" else None
         ninja = find_ninja()
         if not install:
             info["detail"] = "Visual Studio C++ tools not found"

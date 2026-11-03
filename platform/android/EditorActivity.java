@@ -1,7 +1,7 @@
 // platform/android/EditorActivity.java
 // The editor's Android activity (copied into the generated Gradle host by tools/android.py host):
 // passes the intent extra "args" to main() as its command line, and with the extra "touchtest" injects a two-finger
-// pinch and drag into the window so a headless emulator run can prove the touch mapping (source/editor/touch.cpp).
+// pinch and drag into the window so a headless emulator run can prove the touch mapping (source/editor/TouchGestures.cpp).
 package org.prismlab.editor;
 
 import android.os.Handler;
@@ -16,7 +16,7 @@ import org.libsdl.app.SDLActivity;
 
 public class EditorActivity extends SDLActivity {
     private static final String TAG = "PrismTouch";
-    private static final int STEPS = 12;
+    private static final int SPHERE_DISC_COUNT = 12;
     private static final long STEP_MILLIS = 40;
     private static final long START_DELAY_MILLIS = 9000;
 
@@ -74,7 +74,7 @@ public class EditorActivity extends SDLActivity {
         final long downTime = SystemClock.uptimeMillis();
         final Handler handler = new Handler(Looper.getMainLooper());
         final int[] step = { 0 };
-        final int total = 2 + STEPS + STEPS + 2;
+        final int total = 2 + SPHERE_DISC_COUNT + SPHERE_DISC_COUNT + 2;
         Runnable runner = new Runnable() {
             @Override
             public void run() {
@@ -85,17 +85,17 @@ public class EditorActivity extends SDLActivity {
                 } else if (i == 1) {
                     send(event(downTime, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2,
                         cx - gap, cy, cx + gap, cy));
-                } else if (i < 2 + STEPS) {
+                } else if (i < 2 + SPHERE_DISC_COUNT) {
                     float s = spread * (i - 1);
                     send(event(downTime, MotionEvent.ACTION_MOVE, 2, cx - gap - s, cy, cx + gap + s, cy));
-                    if (i == 1 + STEPS) {
+                    if (i == 1 + SPHERE_DISC_COUNT) {
                         Log.i(TAG, "pinch end");
                     }
-                } else if (i < 2 + STEPS + STEPS) {
-                    float s = spread * STEPS;
-                    float d = drift * (i - 1 - STEPS);
+                } else if (i < 2 + SPHERE_DISC_COUNT + SPHERE_DISC_COUNT) {
+                    float s = spread * SPHERE_DISC_COUNT;
+                    float d = drift * (i - 1 - SPHERE_DISC_COUNT);
                     send(event(downTime, MotionEvent.ACTION_MOVE, 2, cx - gap - s + d, cy, cx + gap + s + d, cy));
-                } else if (i == 2 + STEPS + STEPS) {
+                } else if (i == 2 + SPHERE_DISC_COUNT + SPHERE_DISC_COUNT) {
                     Log.i(TAG, "drag end");
                     send(event(downTime, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2,
                         cx - gap, cy, cx + gap, cy));

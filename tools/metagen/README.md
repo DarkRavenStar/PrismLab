@@ -8,7 +8,7 @@ Why it looks like this: [DESIGN.md](DESIGN.md). Speed: [BENCHMARKS.md](BENCHMARK
 ```cmake
 # engine/reflect provides metagen_target() and builds metagen for the host in the same tree.
 add_executable(my_app main.cpp)
-metagen_target(my_app HEADERS src/components.h src/scene.h TABLES data/nodes.meta)   # VARIANT table|template optional
+metagen_target(my_app HEADERS src/components.h src/SceneTables.h TABLES data/nodes.meta)   # VARIANT table|template optional
 ```
 
 ```cpp

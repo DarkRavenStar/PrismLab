@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)\s*$", re.MULTILINE)
-PROFILE = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
+STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
 
 
 def find_dxc(explicit):
@@ -59,7 +59,7 @@ def find_dxil_dir(dxc):
 
 
 def compile_one(dxc, env, source, entry, stage, spirv, out):
-    args = [str(dxc), "-T", PROFILE[stage], "-E", entry, "-Fo", str(out), "-O3", "-Zpr", str(source)]
+    args = [str(dxc), "-T", STAGE_PROFILES[stage], "-E", entry, "-Fo", str(out), "-O3", "-Zpr", str(source)]
     if spirv:
         args[1:1] = ["-spirv", "-fspv-target-env=vulkan1.1", "-fvk-use-dx-layout"]
     result = subprocess.run(args, capture_output=True, text=True, env=env)
@@ -88,7 +88,7 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     failed = 0
     built = 0
-    # Include files stay readable at run time: the model viewer prepends pbr_lighting.hlsli to generated material shaders.
+    # Include files stay readable at run time: the model viewer prepends PbrLighting.hlsli to generated material shaders.
     for include in sorted(Path(args.source_dir).glob("*.hlsli")):
         (out_dir / include.name).write_bytes(include.read_bytes())
     for source in sorted(Path(args.source_dir).glob("*.hlsl")):

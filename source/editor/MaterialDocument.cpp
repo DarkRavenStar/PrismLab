@@ -1,0 +1,528 @@
+// source/editor/MaterialDocument.cpp
+// MaterialDocument: material catalogue as node kinds, recompile on every edit, diagnostics and thumbnails.
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include <editor/MaterialDocument.h>
+#include <material/HlslBackend.h>
+#include <profile/Profile.h>
+#include <reflect/Registry.h>
+#include <ui/Canvas.h>
+#include <ui/Theme.h>
+
+namespace
+{
+using namespace editor;
+
+struct MaterialNodeLibrary
+{
+    material::NodeCatalog m_Catalogue;
+    std::vector<NodeKind> m_NodeKinds;
+    graph::TypeRules m_TypeRules;
+    bool m_IsValid = false;
+};
+
+ui::SocketType ToUiSocketType(material::SocketType type)
+{
+    switch (type)
+    {
+        case material::SocketType::FLOAT:
+            return ui::SocketType::FLOAT;
+        case material::SocketType::VEC2:
+        case material::SocketType::VEC3:
+            return ui::SocketType::VECTOR;
+        case material::SocketType::COLOR:
+            return ui::SocketType::COLOR;
+        case material::SocketType::SURFACE:
+            return ui::SocketType::SHADER;
+        case material::SocketType::STRING_COUNT:
+        default:
+            return ui::SocketType::UNKNOWN;
+    }
+}
+
+ui::NodeCategory ToUiCategory(const std::string& name)
+{
+    if (name == "Input")
+    {
+        return ui::NodeCategory::INPUT;
+    }
+    if (name == "Vector")
+    {
+        return ui::NodeCategory::VECTOR;
+    }
+    if (name == "Color")
+    {
+        return ui::NodeCategory::COLOR;
+    }
+    if (name == "Texture")
+    {
+        return ui::NodeCategory::TEXTURE;
+    }
+    if (name == "Shader")
+    {
+        return ui::NodeCategory::SHADER;
+    }
+    if (name == "Output")
+    {
+        return ui::NodeCategory::OUTPUT;
+    }
+    return ui::NodeCategory::UTILITY;  // Math
+}
+
+SocketDeclaration MakeSocketDeclaration(const material::NodeCatalog& catalog, u32 socket, bool input)
+{
+    const material::SocketTable& sockets = catalog.m_Sockets;
+    SocketDeclaration declaration;
+    declaration.m_Name = sockets.m_Name[socket].c_str();
+    declaration.m_Type = ToUiSocketType(sockets.m_Type[socket]);
+    declaration.m_TypeId = static_cast<u8>(sockets.m_Type[socket]);
+    declaration.m_Shape = ui::SocketShape::CIRCLE;
+    declaration.m_HasValue = input && sockets.m_DefaultKind[socket] == material::DefaultKind::VALUE &&
+                   sockets.m_Type[socket] != material::SocketType::SURFACE;
+    declaration.m_Value = sockets.m_Default[socket].m_X;
+    declaration.m_Color = { sockets.m_Default[socket].m_X, sockets.m_Default[socket].m_Y, sockets.m_Default[socket].m_Z, 1.0f };
+    return declaration;
+}
+
+MaterialNodeLibrary BuildMaterialNodeLibrary()
+{
+    MaterialNodeLibrary kit;
+    reflect::Registry registry = reflect::MakeRegistry();
+    if (!material::RegisterNodeRecords(registry))
+    {
+        return kit;
+    }
+    std::string errors;
+    if (!material::BuildNodeCatalog(registry, kit.m_Catalogue, &errors))
+    {
+        return kit;
+    }
+    const material::NodeCatalog& catalog = kit.m_Catalogue;
+    for (u32 kindIndex = 0; kindIndex < catalog.Count(); ++kindIndex)
+    {
+        NodeKind kind;
+        kind.m_Name = catalog.m_Name[kindIndex].c_str();
+        kind.m_Category = ToUiCategory(catalog.m_Category[kindIndex]);
+        kind.m_Description = catalog.m_Description[kindIndex].c_str();
+        for (u32 i = 0; i < catalog.m_OutputCount[kindIndex]; ++i)
+        {
+            SocketDeclaration declaration = MakeSocketDeclaration(catalog, catalog.m_OutputBegin[kindIndex] + i, false);
+            if (catalog.m_Sockets.m_Op[catalog.m_OutputBegin[kindIndex] + i] == material::Op::ATTRIBUTE)
+            {
+                declaration.m_Shape = ui::SocketShape::DIAMOND;  // varies per pixel
+            }
+            kind.m_Outputs.push_back(declaration);
+        }
+        for (u32 i = 0; i < catalog.m_InputCount[kindIndex]; ++i)
+        {
+            kind.m_Inputs.push_back(MakeSocketDeclaration(catalog, catalog.m_InputBegin[kindIndex] + i, true));
+        }
+        const bool isSurface = !kind.m_Outputs.empty() && kind.m_Outputs[0].m_Type == ui::SocketType::SHADER;
+        kind.m_Flags = isSurface ? (ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE)
+                               : (kind.m_Category == ui::NodeCategory::OUTPUT ? 0u : ui::NODE_SHOW_PREVIEW);
+        kind.m_PreviewColor = { 0.439f, 0.439f, 0.471f, 1.0f };
+        kit.m_NodeKinds.push_back(std::move(kind));
+    }
+    kit.m_TypeRules = material::MakeTypeRules();
+    kit.m_IsValid = catalog.Count() > 0;
+    return kit;
+}
+
+const MaterialNodeLibrary& GetMaterialNodeLibrary()
+{
+    static const MaterialNodeLibrary kit = BuildMaterialNodeLibrary();  // lives for the process: documents point into it
+    return kit;
+}
+
+u64 HashCombine64(u64 hash, u64 value)
+{
+    hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
+    return hash * 0x100000001b3ull;
+}
+
+u64 BitsOf(const material::Vec4& v)
+{
+    u32 bits[4];
+    std::memcpy(&bits[0], &v.m_X, 4);
+    std::memcpy(&bits[1], &v.m_Y, 4);
+    std::memcpy(&bits[2], &v.m_Z, 4);
+    std::memcpy(&bits[3], &v.m_W, 4);
+    return (static_cast<u64>(bits[0]) << 32 | bits[1]) ^ (static_cast<u64>(bits[2]) << 17 | bits[3]);
+}
+
+// Encodes linear 0..1 to display values (gamma 2.2), packed in ImGui's colour layout.
+u32 EncodeDisplayColor(f32 r, f32 g, f32 b)
+{
+    auto encode = [](f32 c)
+    {
+        return std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / ui::DISPLAY_GAMMA);
+    };
+    return ui::PackColor({ encode(r), encode(g), encode(b), 1.0f });
+}
+}  // namespace
+
+namespace editor
+{
+bool IsMaterialSceneAvailable()
+{
+    return GetMaterialNodeLibrary().m_IsValid;
+}
+
+MaterialDocument::MaterialDocument(const char* name, const std::vector<NodeKind>* kinds, const graph::TypeRules* rules)
+    : GraphDocument(name, kinds, rules)
+{
+}
+
+u32 MaterialDocument::AddSceneNode(const char* kindName, ui::Vec2 pos)
+{
+    const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
+    return AddNode(material::FindKind(catalog, kindName), pos);
+}
+
+u32 MaterialDocument::FindInput(u32 node, const char* input) const
+{
+    const ui::GraphView view = View();
+    const ui::NodeRow& row = view.m_Nodes[node];
+    for (u32 s = 0; s < row.m_InputCount; ++s)
+    {
+        const u32 socket = row.m_FirstSocket + row.m_OutputCount + s;
+        if (std::strcmp(view.m_Sockets[socket].m_Name, input) == 0)
+        {
+            return socket;
+        }
+    }
+    return ui::INVALID_INDEX;
+}
+
+bool MaterialDocument::ConnectByName(u32 fromNode, const char* output, u32 toNode, const char* input)
+{
+    const ui::GraphView view = View();
+    const ui::NodeRow& row = view.m_Nodes[fromNode];
+    for (u32 s = 0; s < row.m_OutputCount; ++s)
+    {
+        if (std::strcmp(view.m_Sockets[row.m_FirstSocket + s].m_Name, output) == 0)
+        {
+            const u32 inputs = FindInput(toNode, input);
+            return inputs != ui::INVALID_INDEX && Connect(row.m_FirstSocket + s, inputs);
+        }
+    }
+    return false;
+}
+
+void MaterialDocument::SetInputValue(u32 node, const char* input, f32 value)
+{
+    const u32 socket = FindInput(node, input);
+    if (socket != ui::INVALID_INDEX)
+    {
+        SetSocketValue(socket, value);
+    }
+}
+
+void MaterialDocument::SetInputColor(u32 node, const char* input, const ui::ColorRgba& color)
+{
+    const u32 socket = FindInput(node, input);
+    if (socket != ui::INVALID_INDEX)
+    {
+        SetSocketColor(socket, color);
+    }
+}
+
+void MaterialDocument::ResetHistory()
+{
+    m_Undo.clear();
+    m_Redo.clear();
+    graph::ClearHistory(m_Graph);
+    BumpRevision();
+}
+
+const char* MaterialDocument::NodeDiagnostic(u32 node) const
+{
+    const graph::NodeHandle handle = NodeAt(node);
+    if (handle.m_Generation == 0 || handle.m_Index >= m_NodeDiagnostics.size() || m_NodeDiagnostics[handle.m_Index].empty())
+    {
+        return nullptr;
+    }
+    return m_NodeDiagnostics[handle.m_Index].c_str();
+}
+
+void MaterialDocument::DecorateViewNode(u32, graph::NodeHandle node, ui::NodeRow& row) const
+{
+    if (node.m_Index < m_NodeDiagnostics.size() && !m_NodeDiagnostics[node.m_Index].empty())
+    {
+        row.m_Flags |= ui::NODE_ERROR;
+    }
+    if (node.m_Index < m_NodeSurfaceColors.size() && m_NodeSurfaceColors[node.m_Index] != 0)
+    {
+        row.m_Flags |= ui::NODE_PREVIEW_SPHERE;
+        row.m_PreviewColor = ui::UnpackColor(m_NodeSurfaceColors[node.m_Index]);
+    }
+    else if (node.m_Index < m_NodeThumbnails.size() && m_NodeThumbnails[node.m_Index])
+    {
+        row.m_Flags &= ~ui::NODE_PREVIEW_SPHERE;
+        row.m_PreviewPixels = m_NodeThumbnails[node.m_Index]->data();
+        row.m_PreviewResolution = THUMBNAIL_SIZE;
+    }
+}
+
+void MaterialDocument::BuildThumbnails(const material::Ir& ir)
+{
+    // Content hash per instruction: the op, its immediate (constants and parameter values by value) and the hashes of its operands.
+    std::vector<u64> hashes(ir.Count());
+    for (u32 i = 0; i < ir.Count(); ++i)
+    {
+        u64 h = HashCombine64(HashCombine64(14695981039346656037ull, static_cast<u64>(ir.m_Op[i])), static_cast<u64>(ir.m_Type[i]));
+        if (ir.m_Op[i] == material::Op::CONSTANT)
+        {
+            h = HashCombine64(h, BitsOf(ir.m_Constants[ir.m_Immediate[i]]));
+        }
+        else if (ir.m_Op[i] == material::Op::PARAMETER)
+        {
+            h = HashCombine64(h, BitsOf(ir.m_Parameters[ir.m_Immediate[i]]));
+        }
+        else
+        {
+            h = HashCombine64(h, ir.m_Immediate[i]);
+        }
+        for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+        {
+            h = HashCombine64(h, hashes[ir.m_Arguments[ir.m_ArgumentBegin[i] + a]]);
+        }
+        hashes[i] = h;
+    }
+    // The instruction that holds each node's result: its first output (slot 0), else its last instruction.
+    const u32 slotCount = m_Graph.m_Nodes.m_Pool.m_Capacity;
+    std::vector<u32> resultInstruction(slotCount, material::INVALID_VALUE);
+    std::vector<u8> preferred(slotCount, 0);
+    for (u32 i = 0; i < ir.Count(); ++i)
+    {
+        const material::SourceRef& source = ir.m_Source[i];
+        if (source.m_Node.m_Generation == 0 || source.m_Node.m_Index >= slotCount || preferred[source.m_Node.m_Index])
+        {
+            continue;
+        }
+        resultInstruction[source.m_Node.m_Index] = i;
+        preferred[source.m_Node.m_Index] = (source.m_IsOutput == 1 && source.m_Slot == 0) ? 1 : 0;
+    }
+    if (m_ThumbnailCache.size() > 4096)
+    {
+        m_ThumbnailCache.clear();
+    }
+    m_NodeThumbnails.assign(slotCount, nullptr);
+    m_NodeSurfaceColors.assign(slotCount, 0);
+    std::vector<u32> missingNodes;
+    for (u32 nodeSlot = 0; nodeSlot < slotCount; ++nodeSlot)
+    {
+        if (resultInstruction[nodeSlot] == material::INVALID_VALUE || ir.m_Type[resultInstruction[nodeSlot]] == material::ValueType::NONE)
+        {
+            continue;
+        }
+        if (ir.m_Type[resultInstruction[nodeSlot]] == material::ValueType::SURFACE)
+        {
+            continue;  // sphere, below
+        }
+        if (m_ThumbnailCache.find(hashes[resultInstruction[nodeSlot]]) == m_ThumbnailCache.end())
+        {
+            missingNodes.push_back(nodeSlot);
+            m_ThumbnailCache.emplace(hashes[resultInstruction[nodeSlot]], Thumbnail{});
+        }
+    }
+    m_LastEvaluationCount = static_cast<u32>(missingNodes.size());
+    std::vector<material::Vec4> values;
+    material::MaterialSurface surface;
+    material::MaterialSurface center;
+    for (u32 sy = 0; sy < THUMBNAIL_SIZE; ++sy)
+    {
+        for (u32 sx = 0; sx < THUMBNAIL_SIZE; ++sx)
+        {
+            material::MaterialInputs inputs;
+            const f32 u = (static_cast<f32>(sx) + 0.5f) / static_cast<f32>(THUMBNAIL_SIZE);
+            const f32 v = (static_cast<f32>(sy) + 0.5f) / static_cast<f32>(THUMBNAIL_SIZE);
+            inputs.m_Uv = { u, v, 0.0f, 0.0f };
+            inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
+            inputs.m_Position = { u, v, 0.0f, 0.0f };
+            inputs.m_ViewDirection = { 0.0f, 0.0f, 1.0f, 0.0f };
+            if (missingNodes.empty() && !(sx == THUMBNAIL_SIZE / 2 && sy == THUMBNAIL_SIZE / 2))
+            {
+                continue;  // nothing to evaluate except the surface sample at the centre
+            }
+            material::Interpret(ir, inputs, {}, values, &surface);
+            if (sx == THUMBNAIL_SIZE / 2 && sy == THUMBNAIL_SIZE / 2)
+            {
+                center = surface;
+            }
+            for (u32 nodeSlot : missingNodes)
+            {
+                const material::Vec4& color = values[resultInstruction[nodeSlot]];
+                const material::ValueType type = ir.m_Type[resultInstruction[nodeSlot]];
+                u32 pixel = 0;
+                switch (type)
+                {
+                    case material::ValueType::F1:
+                        pixel = EncodeDisplayColor(color.m_X, color.m_X, color.m_X);
+                        break;
+                    case material::ValueType::F2:
+                        pixel = EncodeDisplayColor(color.m_X, color.m_Y, 0.0f);
+                        break;
+                    default:
+                        pixel = EncodeDisplayColor(color.m_X, color.m_Y, color.m_Z);
+                        break;
+                }
+                m_ThumbnailCache[hashes[resultInstruction[nodeSlot]]][sy * THUMBNAIL_SIZE + sx] = pixel;
+            }
+        }
+    }
+    for (u32 nodeSlot = 0; nodeSlot < slotCount; ++nodeSlot)
+    {
+        if (resultInstruction[nodeSlot] == material::INVALID_VALUE)
+        {
+            continue;
+        }
+        if (ir.m_Type[resultInstruction[nodeSlot]] == material::ValueType::SURFACE)
+        {
+            m_NodeSurfaceColors[nodeSlot] = EncodeDisplayColor(center.m_BaseColor.m_X, center.m_BaseColor.m_Y, center.m_BaseColor.m_Z);
+        }
+        else if (ir.m_Type[resultInstruction[nodeSlot]] != material::ValueType::NONE)
+        {
+            m_NodeThumbnails[nodeSlot] = &m_ThumbnailCache[hashes[resultInstruction[nodeSlot]]];
+        }
+    }
+}
+
+void MaterialDocument::Update()
+{
+    if (m_CompiledRevision == Revision())
+    {
+        return;
+    }
+    m_CompiledRevision = Revision();
+    PROFILE_ZONE("material.update");
+    const u64 start = profile::CurrentTimeMicroseconds();
+    const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
+
+    // Values typed into unlinked inputs, by graph socket slot.
+    material::SocketDefaults defaults;
+    std::vector<graph::NodeHandle> nodes;
+    graph::ListNodes(m_Graph, nodes);
+    for (graph::NodeHandle handle : nodes)
+    {
+        graph::NodeRecord record;
+        if (graph::GetNode(m_Graph, handle, &record) != graph::Error::NONE || record.m_Kind >= catalog.Count())
+        {
+            continue;
+        }
+        for (u32 i = 0; i < catalog.m_InputCount[record.m_Kind]; ++i)
+        {
+            const u32 catalogSocket = catalog.m_InputBegin[record.m_Kind] + i;
+            if (catalog.m_Sockets.m_DefaultKind[catalogSocket] != material::DefaultKind::VALUE)
+            {
+                continue;
+            }
+            const graph::SocketHandle socket = graph::FindSocket(m_Graph, handle, graph::Direction::INPUT, i);
+            const ui::SocketRow& row = m_Sidecar.m_Sockets[socket.m_Index];
+            material::Vec4 defaultValue{ row.m_Value, row.m_Value, row.m_Value, row.m_Value };
+            if (catalog.m_Sockets.m_Type[catalogSocket] == material::SocketType::COLOR)
+            {
+                defaultValue = { row.m_Color.m_Red, row.m_Color.m_Green, row.m_Color.m_Blue, 1.0f };
+            }
+            material::SetDefault(defaults, socket, defaultValue);
+        }
+    }
+
+    material::Ir ir;
+    std::vector<material::Diagnostic> diagnostics;
+    const bool isLowered = material::Lower(m_Graph, catalog, defaults, { .m_BakeDefaults = false }, ir, diagnostics);
+    m_NodeDiagnostics.assign(m_Graph.m_Nodes.m_Pool.m_Capacity, std::string());
+    for (const material::Diagnostic& declaration : diagnostics)
+    {
+        if (declaration.m_Node.m_Generation != 0 && declaration.m_Node.m_Index < m_NodeDiagnostics.size())
+        {
+            std::string& text = m_NodeDiagnostics[declaration.m_Node.m_Index];
+            text += (text.empty() ? "" : "\n") + std::string(material::DiagnosticCodeName(declaration.m_Code)) + ": " + declaration.m_Message;
+        }
+    }
+    m_Result.m_ErrorCount = static_cast<u32>(diagnostics.size());
+    m_Result.m_IsOk = isLowered;
+    if (isLowered)
+    {
+        BuildThumbnails(ir);  // on the unoptimised IR: every node still has its own instructions
+        material::Optimize(ir);
+        material::HlslOptions options;
+        std::string hlsl = material::EmitHlsl(ir, options);
+        const bool hasTextChanged =
+            hlsl != m_Result.m_Hlsl;  // value edits change m_Params only: the renderer keeps its pipeline
+        m_Result.m_Parameters.clear();
+        for (const material::Vec4& p : ir.m_Parameters)
+        {
+            m_Result.m_Parameters.insert(m_Result.m_Parameters.end(), { p.m_X, p.m_Y, p.m_Z, p.m_W });
+        }
+        m_Result.m_InstructionCount = ir.Count();
+        material::MaterialInputs inputs;
+        inputs.m_Uv = { 0.5f, 0.5f, 0.0f, 0.0f };
+        inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
+        inputs.m_ViewDirection = { 0.0f, 0.0f, 1.0f, 0.0f };
+        std::vector<material::Vec4> values;
+        material::MaterialSurface surface;
+        material::Interpret(ir, inputs, {}, values, &surface);
+        m_Result.m_BaseColor[0] = surface.m_BaseColor.m_X;
+        m_Result.m_BaseColor[1] = surface.m_BaseColor.m_Y;
+        m_Result.m_BaseColor[2] = surface.m_BaseColor.m_Z;
+        m_Result.m_Metalness = surface.m_BaseMetalness;
+        m_Result.m_Roughness = surface.m_SpecularRoughness;
+        m_Result.m_Emission[0] = surface.m_EmissionColor.m_X;
+        m_Result.m_Emission[1] = surface.m_EmissionColor.m_Y;
+        m_Result.m_Emission[2] = surface.m_EmissionColor.m_Z;
+        if (hasTextChanged)
+        {
+            m_Result.m_Hlsl = std::move(hlsl);
+            ++m_Result.m_Version;
+        }
+    }
+    m_Result.m_CompileMs = static_cast<f32>(profile::CurrentTimeMicroseconds() - start) * 0.001f;
+    m_BuiltRevision = 0;  // the canvas rows carry thumbnails and error flags: rebuild them
+}
+
+std::unique_ptr<IDocument> MakeMaterialScene(const char* name)
+{
+    const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
+    const bool hasOutputLink = std::strcmp(name, "pbr") == 0;
+    if (!kit.m_IsValid || (!hasOutputLink && std::strcmp(name, "pbr_error") != 0))
+    {
+        return nullptr;
+    }
+    auto document = std::make_unique<MaterialDocument>
+    (
+        hasOutputLink ? "Material: copper checker" : "Material: unlinked output",
+        &kit.m_NodeKinds,
+        &kit.m_TypeRules
+    );
+    const u32 uv = document->AddSceneNode("TextureCoordinate", { 0.0f, 60.0f });
+    const u32 checker = document->AddSceneNode("CheckerTexture", { 300.0f, -10.0f });
+    const u32 tint = document->AddSceneNode("Rgb", { 300.0f, 290.0f });
+    const u32 fresnel = document->AddSceneNode("Fresnel", { 300.0f, 540.0f });
+    const u32 mix = document->AddSceneNode("MixColor", { 620.0f, 40.0f });
+    const u32 roughness = document->AddSceneNode("Value", { 620.0f, 330.0f });
+    const u32 surface = document->AddSceneNode("OpenPbrSurface", { 940.0f, -30.0f });
+    const u32 output = document->AddSceneNode("MaterialOutput", { 1260.0f, 120.0f });
+    document->SetInputColor(tint, "color", { 0.851f, 0.451f, 0.227f, 1.0f });
+    document->SetInputValue(checker, "scale", 6.0f);
+    document->SetInputValue(roughness, "value", 0.35f);
+    document->SetInputValue(mix, "factor", 0.35f);
+    document->ConnectByName(uv, "uv", checker, "uv");
+    document->ConnectByName(checker, "color", mix, "a");
+    document->ConnectByName(tint, "color", mix, "b");
+    document->ConnectByName(fresnel, "factor", surface, "base_metalness");
+    document->ConnectByName(mix, "result", surface, "base_color");
+    document->ConnectByName(roughness, "value", surface, "specular_roughness");
+    if (hasOutputLink)
+    {
+        document->ConnectByName(surface, "surface", output, "surface");
+    }
+    document->SetActiveNode(output);
+    const std::vector<u8> baseColorNodes = { 1, 1, 1, 1, 1, 0, 0, 0 };
+    document->WrapInFrame(baseColorNodes, "Base colour");
+    document->ResetHistory();
+    return document;
+}
+}  // namespace editor

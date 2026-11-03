@@ -42,8 +42,8 @@ float prism_fresnel_schlick(float ior, float3 n, float3 v)
     return f0 + (1.0 - f0) * pow(1.0 - cosTheta, 5.0);
 }
 
-#ifndef PRISM_TEXTURE_SLOTS_DECLARED
-#define PRISM_TEXTURE_SLOTS_DECLARED
+#ifndef PRISMLAB_TEXTURE_SLOTS_DECLARED
+#define PRISMLAB_TEXTURE_SLOTS_DECLARED
 [[vk::combinedImageSampler]] Texture2D g_Texture0 : register(t0, space2);
 [[vk::combinedImageSampler]] SamplerState g_Sampler0 : register(s0, space2);
 [[vk::combinedImageSampler]] Texture2D g_Texture1 : register(t1, space2);

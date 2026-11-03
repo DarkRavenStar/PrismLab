@@ -338,11 +338,11 @@ bool ReadMember(JsonReader& reader, M& member, const TypeInfo* type)
 template <typename Desc>
 struct TypeStorage;
 
-template <typename T, FixedString NAME, FixedString NAMESPACE, typename ATTRS, typename... FIELDS>
-struct TypeStorage<Struct<T, NAME, NAMESPACE, ATTRS, FIELDS...>>
+template <typename T, FixedString NAME, FixedString NAMESPACE, typename ATTRS, typename... SURFACE_FIELD_NAMES>
+struct TypeStorage<Struct<T, NAME, NAMESPACE, ATTRS, SURFACE_FIELD_NAMES...>>
 {
-    static constexpr size_t FIELD_COUNT = sizeof...(FIELDS);
-    using FieldTuple = std::tuple<FIELDS...>;
+    static constexpr size_t FIELD_COUNT = sizeof...(SURFACE_FIELD_NAMES);
+    using FieldTuple = std::tuple<SURFACE_FIELD_NAMES...>;
 
     template <typename FieldDesc>
     static void WriteField(JsonWriter& writer, const T& object, const FieldInfo& info)
@@ -424,7 +424,7 @@ struct TypeStorage<Struct<T, NAME, NAMESPACE, ATTRS, FIELDS...>>
         return reader.m_Error == nullptr;
     }
 
-    static inline FieldInfo FIELD_TABLE[FIELD_COUNT > 0 ? FIELD_COUNT : 1] = { FIELDS::MakeInfo()... };
+    static inline FieldInfo FIELD_TABLE[FIELD_COUNT > 0 ? FIELD_COUNT : 1] = { SURFACE_FIELD_NAMES::MakeInfo()... };
 
     static inline TypeInfo INFO = {
         .m_Name = NAME.View().data(),

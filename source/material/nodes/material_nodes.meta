@@ -1,0 +1,57 @@
+// source/material/nodes/material_nodes.meta
+// The material node catalogue: one record per node kind, read at start-up through metagen + engine/reflect
+// (material::BuildNodeCatalog). Adding a node that lowers to existing IR ops is one record here, no C++ edit.
+//
+// Record fields:
+//   category  library grouping (Input, Math, Vector, Color, Texture, Shader, Output)
+//   inputs    [name: type = default, ...]   types: float, vec2, vec3, color, surface; a default is a number
+//             (repeated over the components) or attr.<uv|normal|position|view> (the shader input itself)
+//   outputs   [name: type, ...]
+//   op        IR operation the node lowers to (material/Ir.h Op names, lower case); for multi-output nodes
+//             `ops` lists one op per output instead; op texture: inputs (uv: vec2, scale: float, slot: float)
+//   attr      for op attribute: which shader input (uv, normal, position, view)
+//   hlsl      HLSL function in the prelude (op call), cpu: the matching C++ function (material/builtins.cpp)
+//   doc       one line for the library panel
+// Names of the surface inputs follow OpenPBR (base_color, base_metalness, specular_roughness, ...).
+
+// ---- inputs
+@node Value { category: Input, outputs: [value: float], inputs: [value: float = 0.5], op: pass, doc: "A constant float" }
+@node Rgb { category: Input, outputs: [color: color], inputs: [color: color = 0.8], op: pass, doc: "A constant colour" }
+@node TextureCoordinate { category: Input, outputs: [uv: vec2], op: attr, attr: uv, doc: "Mesh UV set 0" }
+@node GeometryNormal { category: Input, outputs: [normal: vec3], op: attr, attr: normal, doc: "Interpolated surface normal (world space)" }
+@node ViewDirection { category: Input, outputs: [view: vec3], op: attr, attr: view, doc: "Direction from the surface to the camera" }
+
+// ---- float math
+@node Add { category: Math, inputs: [a: float = 0.0, b: float = 0.0], outputs: [result: float], op: add, doc: "a + b" }
+@node Subtract { category: Math, inputs: [a: float = 0.0, b: float = 0.0], outputs: [result: float], op: sub, doc: "a - b" }
+@node Multiply { category: Math, inputs: [a: float = 1.0, b: float = 1.0], outputs: [result: float], op: mul, doc: "a * b" }
+@node Divide { category: Math, inputs: [a: float = 1.0, b: float = 1.0], outputs: [result: float], op: div, doc: "a / b (0 when b is 0)" }
+@node Power { category: Math, inputs: [base: float = 1.0, exponent: float = 1.0], outputs: [result: float], op: pow, doc: "base ^ exponent (base clamped to >= 0)" }
+@node Clamp { category: Math, inputs: [value: float = 0.0], outputs: [result: float], op: saturate, doc: "Clamp to [0, 1]" }
+@node Mix { category: Math, inputs: [factor: float = 0.5, a: float = 0.0, b: float = 1.0], outputs: [result: float], op: mix, doc: "lerp(a, b, factor)" }
+
+// ---- vectors and colours
+@node MixColor { category: Color, inputs: [factor: float = 0.5, a: color = 0.0, b: color = 1.0], outputs: [result: color], op: mix, doc: "lerp(a, b, factor) per channel" }
+@node MultiplyColor { category: Color, inputs: [a: color = 1.0, b: color = 1.0], outputs: [result: color], op: mul, doc: "a * b per channel" }
+@node DotProduct { category: Vector, inputs: [a: vec3 = 0.0, b: vec3 = 0.0], outputs: [result: float], op: dot, doc: "dot(a, b)" }
+@node Normalize { category: Vector, inputs: [vector: vec3 = 0.0], outputs: [result: vec3], op: normalize, doc: "vector / length (0 for a zero vector)" }
+@node CombineXyz { category: Vector, inputs: [x: float = 0.0, y: float = 0.0, z: float = 0.0], outputs: [vector: vec3], op: combine3, doc: "(x, y, z)" }
+@node SeparateXyz { category: Vector, inputs: [vector: vec3 = 0.0], outputs: [x: float, y: float, z: float], ops: [extract_x, extract_y, extract_z], doc: "Components of a vector" }
+
+// ---- textures
+// ImageTexture samples one of the renderer's texture slots (RGBA8, linear / repeat; an empty slot reads white) at uv * scale.
+// `slot` (0..3) is read at compile time, not as a parameter: it must stay unlinked, and changing it recompiles.
+@node ImageTexture { category: Texture, inputs: [uv: vec2 = attr.uv, scale: float = 1.0, slot: float = 0.0], outputs: [color: color], op: texture, doc: "Sample texture slot 0..3 at uv * scale" }
+@node CheckerTexture { category: Texture, inputs: [uv: vec2 = 0.0, scale: float = 8.0], outputs: [color: color], op: call, hlsl: prism_checker, cpu: checker, doc: "Procedural checker (0.2 / 0.8 grey)" }
+
+// ---- shading
+@node Fresnel { category: Shader, inputs: [ior: float = 1.5, normal: vec3 = attr.normal, view: vec3 = attr.view], outputs: [factor: float], op: call, hlsl: prism_fresnel_schlick, cpu: fresnel_schlick, doc: "Schlick Fresnel from the index of refraction" }
+@node OpenPbrSurface {
+    category: Shader,
+    inputs: [base_color: color = 0.8, base_metalness: float = 0.0, specular_roughness: float = 0.3, specular_ior: float = 1.5,
+             emission_color: color = 0.0, geometry_normal: vec3 = attr.normal, geometry_opacity: float = 1.0],
+    outputs: [surface: surface],
+    op: surface,
+    doc: "OpenPBR metallic-roughness subset",
+}
+@node MaterialOutput { category: Output, inputs: [surface: surface], op: output, doc: "The material result" }
