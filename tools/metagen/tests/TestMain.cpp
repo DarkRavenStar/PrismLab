@@ -28,7 +28,7 @@ int g_Checks = 0;
         ++g_Checks;                                                       \
         if (!(cond))                                                      \
         {                                                                 \
-            ++g_FailureCount;                                                 \
+            ++g_FailureCount;                                             \
             std::printf("FAIL %s:%d: %s\n  ", __FILE__, __LINE__, #cond); \
             std::printf(__VA_ARGS__);                                     \
             std::printf("\n");                                            \
@@ -135,7 +135,8 @@ void TestGoldenModel(const fs::path& dir)
     CHECK(type.QualifiedName() == "scene::nodes::Transform", "%s", type.QualifiedName().c_str());
     CHECK
     (
-        type.m_Attributes.size() == 3 && type.m_Attributes[2].m_Key == "category" && type.m_Attributes[2].m_Value == "\"Scene\"",
+        type.m_Attributes.size() == 3 && type.m_Attributes[2].m_Key == "category" &&
+            type.m_Attributes[2].m_Value == "\"Scene\"",
         "attrs"
     );
     // m_Scale m_Position m_Bounds m_Layer m_Weights m_Sockets m_Name m_CacheKey (m_UserData skipped)
@@ -149,22 +150,32 @@ void TestGoldenModel(const fs::path& dir)
         );
         CHECK
         (
-            type.m_Fields[2].m_ContainerKind == metagen::ContainerKind::ARRAY && type.m_Fields[2].m_Type == "geo::Vec3" &&
-                type.m_Fields[2].m_CountExpression == "2",
+            type.m_Fields[2].m_ContainerKind == metagen::ContainerKind::ARRAY &&
+                type.m_Fields[2].m_Type == "geo::Vec3" && type.m_Fields[2].m_CountExpression == "2",
             "m_Bounds: %s [%s]",
             type.m_Fields[2].m_Type.c_str(),
             type.m_Fields[2].m_CountExpression.c_str()
         );
-        CHECK(type.m_Fields[4].m_ContainerKind == metagen::ContainerKind::ARRAY && type.m_Fields[4].m_CountExpression == "4", "m_Weights");
         CHECK
         (
-            type.m_Fields[5].m_ContainerKind == metagen::ContainerKind::VECTOR && type.m_Fields[5].m_Type == "geo::SocketType",
+            type.m_Fields[4].m_ContainerKind == metagen::ContainerKind::ARRAY &&
+                type.m_Fields[4].m_CountExpression == "4",
+            "m_Weights"
+        );
+        CHECK
+        (
+            type.m_Fields[5].m_ContainerKind == metagen::ContainerKind::VECTOR &&
+                type.m_Fields[5].m_Type == "geo::SocketType",
             "m_Sockets"
         );
         CHECK(type.m_Fields[6].m_Type == "std::string", "m_Name: %s", type.m_Fields[6].m_Type.c_str());
         CHECK(type.m_Fields[7].m_Name == "m_CacheKey", "%s", type.m_Fields[7].m_Name.c_str());
     }
-    CHECK(model.m_Types[3].QualifiedName() == "scene::nodes::Legacy" && model.m_Types[3].m_Enumerators.size() == 2, "Legacy");
+    CHECK
+    (
+        model.m_Types[3].QualifiedName() == "scene::nodes::Legacy" && model.m_Types[3].m_Enumerators.size() == 2,
+        "Legacy"
+    );
 
     const metagen::FileModel n = metagen::ParseTable(ReadFileContents(dir / "nodes.meta"));
     CHECK(n.m_Records.size() == 2, "records: %zu", n.m_Records.size());
@@ -298,13 +309,21 @@ void TestCommentTagLexer()
             tags.push_back(&token);
         }
     }
-    CHECK(!on.m_ErrorMessage && tags.size() == 2, "flag on: two tags (%zu), error %s", tags.size(),
-          on.m_ErrorMessage ? on.m_ErrorMessage : "none");
+    CHECK
+    (
+        !on.m_ErrorMessage && tags.size() == 2,
+        "flag on: two tags (%zu), error %s",
+        tags.size(),
+        on.m_ErrorMessage ? on.m_ErrorMessage : "none"
+    );
     if (tags.size() == 2)
     {
         CHECK(tags[0]->m_Text == "meta::Struct{}" && tags[0]->m_Line == 1, "brace form text and line");
-        CHECK(tags[1]->m_Text == "meta::property[.Serialize = true, .DebugName = \"x\"]" && tags[1]->m_Line == 4,
-              "bracket form keeps its inner ] and drops trailing spaces and \\r");
+        CHECK
+        (
+            tags[1]->m_Text == "meta::property[.Serialize = true, .DebugName = \"x\"]" && tags[1]->m_Line == 4,
+            "bracket form keeps its inner ] and drops trailing spaces and \\r"
+        );
         CHECK(!tags[0]->Is("meta::Struct{}"), "a tag never matches a word");
     }
     // The tokens after the tags are the same as with the flag off (the parsers see the same code).
@@ -318,7 +337,8 @@ void TestCommentTagLexer()
 void TestFuzz(const fs::path& goldenDirectory)
 {
     std::mt19937 rng(12345);
-    std::vector<std::string> seeds = { ReadFileContents(goldenDirectory / "components.h"), ReadFileContents(goldenDirectory / "nodes.meta") };
+    std::vector<std::string> seeds = { ReadFileContents(goldenDirectory / "components.h"),
+                                       ReadFileContents(goldenDirectory / "nodes.meta") };
     const char* const pieces[] = { "META_STRUCT(",
                                    "META_ENUM(",
                                    "META_PROPERTY(",
@@ -429,7 +449,13 @@ void TestDriver(const fs::path& goldenDirectory)
 
     metagen::RunStats cold;
     CHECK(metagen::Run(options, cold) == 0, "cold run failed");
-    CHECK(cold.m_ParsedCount == 3 && cold.m_WrittenCount == 4, "cold: parsed %u written %u", cold.m_ParsedCount, cold.m_WrittenCount);
+    CHECK
+    (
+        cold.m_ParsedCount == 3 && cold.m_WrittenCount == 4,
+        "cold: parsed %u written %u",
+        cold.m_ParsedCount,
+        cold.m_WrittenCount
+    );
     CHECK
     (
         fs::exists(out / "components.meta.cpp") && fs::exists(out / "drv.registry.meta.cpp") &&
@@ -480,7 +506,12 @@ void TestDriver(const fs::path& goldenDirectory)
     const size_t at = text.find("f32 m_Z = 0.0f;");
     text.insert(at, "f32 m_W = 0.0f;\n    ");
     WriteFileContents(src / "components.h", text);
-    CHECK(metagen::Run(options, edited) == 0 && edited.m_WrittenCount == 1, "change: written %u", edited.m_WrittenCount);
+    CHECK
+    (
+        metagen::Run(options, edited) == 0 && edited.m_WrittenCount == 1,
+        "change: written %u",
+        edited.m_WrittenCount
+    );
     CHECK(ReadFileContents(out / "components.meta.cpp").find("m_W") != std::string::npos, "new field generated");
 
     // --check: nothing stale now; then stale after another change, and nothing written by the check.

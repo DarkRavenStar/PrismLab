@@ -190,7 +190,8 @@ void AddRecords(Registry& registry, const Record* records, u32 count)
         bool wasReplaced = false;
         for (const Record*& record : registry.m_Records)
         {
-            if (std::strcmp(record->m_Kind, records[i].m_Kind) == 0 && std::strcmp(record->m_Name, records[i].m_Name) == 0)
+            if (std::strcmp(record->m_Kind, records[i].m_Kind) == 0 &&
+                std::strcmp(record->m_Name, records[i].m_Name) == 0)
             {
                 record = &records[i];
                 wasReplaced = true;
@@ -211,8 +212,9 @@ bool FinalizeRegistry(Registry& registry, std::string* errors)
         for (u32 i = 0; i < type->m_FieldCount; ++i)
         {
             FieldInfo& field = type->m_Fields[i];
-            const TypeInfo* resolved = field.m_TypeId != 0 ? FindTypeById(registry, field.m_TypeId)
-                                                           : ResolveTypeBySpelledName(registry, *type, field.m_TypeName);
+            const TypeInfo* resolved = field.m_TypeId != 0
+                                           ? FindTypeById(registry, field.m_TypeId)
+                                           : ResolveTypeBySpelledName(registry, *type, field.m_TypeName);
             field.m_Type = resolved;
             if (!resolved)
             {

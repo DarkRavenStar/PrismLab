@@ -214,10 +214,14 @@ bool RecordParticles(ParticleSystem& system, f32 seconds, bool readbackCount)
     readWrite[1].buffer = GetNative(device, system.m_LiveIndices);
     readWrite[2].buffer = GetNative(device, system.m_Counter);
     readWrite[3].buffer = GetNative(device, system.m_DrawArguments);
-    const u32 groups[PARTICLE_KERNEL_COUNT] = { 1, (params.m_ParticleCount + PARTICLE_THREADS_PER_GROUP - 1) / PARTICLE_THREADS_PER_GROUP, 1 };
+    const u32 groups[PARTICLE_KERNEL_COUNT] = { 1,
+                                                (params.m_ParticleCount + PARTICLE_THREADS_PER_GROUP - 1) /
+                                                    PARTICLE_THREADS_PER_GROUP,
+                                                1 };
     for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
     {
-        SDL_GPUComputePass* pass = SDL_BeginGPUComputePass(device.m_CommandBuffer, nullptr, 0, readWrite, READ_WRITE_BUFFER_COUNT);
+        SDL_GPUComputePass* pass =
+            SDL_BeginGPUComputePass(device.m_CommandBuffer, nullptr, 0, readWrite, READ_WRITE_BUFFER_COUNT);
         if (pass == nullptr)
         {
             CORE_LOG_ERROR("render: particle compute pass failed: %s", SDL_GetError());

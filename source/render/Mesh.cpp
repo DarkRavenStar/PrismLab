@@ -19,7 +19,9 @@ constexpr f32 TORUS_MINOR_RADIUS = 0.15f;
 
 Vertex MakeVertex(Vec3 position, Vec3 normal, f32 u, f32 v)
 {
-    return { .m_Position = { position.m_X, position.m_Y, position.m_Z }, .m_Normal = { normal.m_X, normal.m_Y, normal.m_Z }, .m_Uv = { u, v } };
+    return { .m_Position = { position.m_X, position.m_Y, position.m_Z },
+             .m_Normal = { normal.m_X, normal.m_Y, normal.m_Z },
+             .m_Uv = { u, v } };
 }
 
 // A grid of (columns x rows) quads over a surface; `at` maps (u, v) in 0..1 to a position and writes the normal.

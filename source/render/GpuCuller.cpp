@@ -220,18 +220,20 @@ bool RecordGpuCull(GpuCuller& culler, const CullView& view)
     parameters.m_MeshSlotCount = culler.m_MeshSlotCount;
     parameters.m_PassBit = PassBit(view.m_Pass);
     SDL_GPUBuffer* readOnly[READ_ONLY_BUFFER_COUNT] = { GetNative(device, culler.m_CullRecords),
-                                                   GetNative(device, culler.m_MeshRecords) };
+                                                        GetNative(device, culler.m_MeshRecords) };
     SDL_GPUStorageBufferReadWriteBinding readWrite[READ_WRITE_BUFFER_COUNT] = {};
     readWrite[0].buffer = GetNative(device, culler.m_State);
     readWrite[1].buffer = GetNative(device, culler.m_VisibleRows);
     readWrite[2].buffer = GetNative(device, culler.m_DrawArguments);
-    const u32 groups[CULL_KERNEL_COUNT] = { (culler.m_MeshSlotCount * 3 + 1 + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP,
-                                       (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP,
-                                       1,
-                                       (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP };
+    const u32 groups[CULL_KERNEL_COUNT] = { (culler.m_MeshSlotCount * 3 + 1 + CULL_THREADS_PER_GROUP - 1) /
+                                                CULL_THREADS_PER_GROUP,
+                                            (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP,
+                                            1,
+                                            (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP };
     for (u32 k = 0; k < CULL_KERNEL_COUNT; ++k)
     {
-        SDL_GPUComputePass* pass = SDL_BeginGPUComputePass(device.m_CommandBuffer, nullptr, 0, readWrite, READ_WRITE_BUFFER_COUNT);
+        SDL_GPUComputePass* pass =
+            SDL_BeginGPUComputePass(device.m_CommandBuffer, nullptr, 0, readWrite, READ_WRITE_BUFFER_COUNT);
         if (pass == nullptr)
         {
             CORE_LOG_ERROR("render: compute pass failed: %s", SDL_GetError());
@@ -251,7 +253,13 @@ void QueueGpuCullReadback(GpuCuller& culler, GpuCullReadbackBytes& raw)
     Device& device = *culler.m_Device;
     QueueBufferReadback(device, culler.m_State, (culler.m_MeshSlotCount * 3 + 1) * 4, &raw.m_State);
     QueueBufferReadback(device, culler.m_VisibleRows, std::max(culler.m_RowCount, 1u) * 4, &raw.m_Visible);
-    QueueBufferReadback(device, culler.m_DrawArguments, std::max(culler.m_MeshSlotCount, 1u) * DRAW_ARGUMENTS_BYTES, &raw.m_DrawArguments);
+    QueueBufferReadback
+    (
+        device,
+        culler.m_DrawArguments,
+        std::max(culler.m_MeshSlotCount, 1u) * DRAW_ARGUMENTS_BYTES,
+        &raw.m_DrawArguments
+    );
 }
 
 GpuCullReadback DecodeGpuCull(const GpuCuller& culler, const GpuCullReadbackBytes& raw)

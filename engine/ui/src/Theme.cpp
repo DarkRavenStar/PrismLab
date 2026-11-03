@@ -68,8 +68,8 @@ constexpr ColorRgba CATEGORY_COLORS[static_cast<u32>(NodeCategory::STRING_COUNT)
 
 constexpr u32 FRAME_COLOR_COUNT = 3;
 constexpr ColorRgba FRAME_COLORS[FRAME_COLOR_COUNT] = { { 0.561f, 0.42f, 0.839f, 1.0f },
-                                                    { 0.184f, 0.71f, 0.627f, 1.0f },
-                                                    { 0.878f, 0.647f, 0.227f, 1.0f } };
+                                                        { 0.184f, 0.71f, 0.627f, 1.0f },
+                                                        { 0.878f, 0.647f, 0.227f, 1.0f } };
 
 constexpr const char* SOCKET_TYPE_NAMES[static_cast<u32>(SocketType::STRING_COUNT)] = {
     "Float", "Vector", "Color", "Int", "Bool", "Shader", "Texture", "Mask", "String", "Unknown",

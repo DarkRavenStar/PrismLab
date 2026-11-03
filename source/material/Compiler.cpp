@@ -23,7 +23,13 @@ constexpr u32 TEXTURE_SLOT_INPUT = 2;
 constexpr f32 TEXEL_CENTER = 0.5f;
 constexpr f32 BYTE_MAX = 255.0f;
 
-void AddDiagnostic(std::vector<Diagnostic>& diagnostics, DiagnosticCode code, graph::NodeHandle node, u32 slot, std::string message)
+void AddDiagnostic(
+    std::vector<Diagnostic>& diagnostics,
+    DiagnosticCode code,
+    graph::NodeHandle node,
+    u32 slot,
+    std::string message
+)
 {
     Diagnostic diagnostic;
     diagnostic.m_Code = code;
@@ -160,26 +166,35 @@ bool Lower(
 
         // Sockets must match the kind: count and types, slot by slot.
         bool isShapeValid = !graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::INPUT, inputCount)) &&
-                       !graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::OUTPUT, outputCount));
+                            !graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::OUTPUT, outputCount));
         std::vector<graph::SocketHandle> inputSockets(inputCount);
         std::vector<graph::SocketHandle> outputSockets(outputCount);
         for (u32 slot = 0; slot < inputCount && isShapeValid; ++slot)
         {
             inputSockets[slot] = graph::FindSocket(g, node, graph::Direction::INPUT, slot);
             graph::SocketRecord socketRecord;
-            isShapeValid = graph::GetSocket(g, inputSockets[slot], &socketRecord) == graph::Error::NONE &&
-                      socketRecord.m_Type == static_cast<graph::SocketTypeId>(catalog.m_Sockets.m_Type[inputBegin + slot]);
+            isShapeValid =
+                graph::GetSocket(g, inputSockets[slot], &socketRecord) == graph::Error::NONE &&
+                socketRecord.m_Type == static_cast<graph::SocketTypeId>(catalog.m_Sockets.m_Type[inputBegin + slot]);
         }
         for (u32 slot = 0; slot < outputCount && isShapeValid; ++slot)
         {
             outputSockets[slot] = graph::FindSocket(g, node, graph::Direction::OUTPUT, slot);
             graph::SocketRecord socketRecord;
-            isShapeValid = graph::GetSocket(g, outputSockets[slot], &socketRecord) == graph::Error::NONE &&
-                      socketRecord.m_Type == static_cast<graph::SocketTypeId>(catalog.m_Sockets.m_Type[outputBegin + slot]);
+            isShapeValid =
+                graph::GetSocket(g, outputSockets[slot], &socketRecord) == graph::Error::NONE &&
+                socketRecord.m_Type == static_cast<graph::SocketTypeId>(catalog.m_Sockets.m_Type[outputBegin + slot]);
         }
         if (!isShapeValid)
         {
-            AddDiagnostic(diagnostics, DiagnosticCode::SOCKET_MISMATCH, node, 0, "the sockets of this node do not match its kind " + name);
+            AddDiagnostic
+            (
+                diagnostics,
+                DiagnosticCode::SOCKET_MISMATCH,
+                node,
+                0,
+                "the sockets of this node do not match its kind " + name
+            );
             continue;
         }
 
@@ -192,8 +207,9 @@ bool Lower(
             const u32 row = inputBegin + slot;
             const SocketType wantedType = catalog.m_Sockets.m_Type[row];
             const SourceRef source{ node, 0, static_cast<u8>(slot) };
-            const graph::SocketHandle from =
-                inputSockets[slot].m_Index < links.m_From.size() ? links.m_From[inputSockets[slot].m_Index] : graph::SocketHandle{};
+            const graph::SocketHandle from = inputSockets[slot].m_Index < links.m_From.size()
+                                                 ? links.m_From[inputSockets[slot].m_Index]
+                                                 : graph::SocketHandle{};
             if (catalog.m_NodeOp[kind] == Op::TEXTURE && slot == TEXTURE_SLOT_INPUT)
             {
                 // The slot picks a binding, so it is part of the shader text: a typed value, never a parameter or a link.
@@ -211,17 +227,21 @@ bool Lower(
                     areInputsValid = false;
                     continue;
                 }
-                const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() && defaults.m_IsSet[inputSockets[slot].m_Index];
-                const f32 value =
-                    std::round(isSet ? defaults.m_Value[inputSockets[slot].m_Index].m_X : catalog.m_Sockets.m_Default[row].m_X);
-                textureSlot = value <= 0.0f                ? 0u
+                const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
+                                   defaults.m_IsSet[inputSockets[slot].m_Index];
+                const f32 value = std::round
+                (
+                    isSet ? defaults.m_Value[inputSockets[slot].m_Index].m_X : catalog.m_Sockets.m_Default[row].m_X
+                );
+                textureSlot = value <= 0.0f                     ? 0u
                               : value >= TEXTURE_SLOT_COUNT - 1 ? TEXTURE_SLOT_COUNT - 1
-                                                           : static_cast<u32>(value);
+                                                                : static_cast<u32>(value);
                 continue;
             }
             if (graph::IsValid(g, from))
             {
-                const u32 linkedValue = from.m_Index < valueOfOutput.size() ? valueOfOutput[from.m_Index] : INVALID_VALUE;
+                const u32 linkedValue =
+                    from.m_Index < valueOfOutput.size() ? valueOfOutput[from.m_Index] : INVALID_VALUE;
                 if (linkedValue == INVALID_VALUE)
                 {
                     areInputsValid = false;  // the source node failed; it has its own diagnostic
@@ -266,26 +286,51 @@ bool Lower(
                     areInputsValid = false;
                     break;
                 case DefaultKind::ATTRIBUTE:
-                    arguments[slot] =
-                        AppendInstruction(ir, Op::ATTRIBUTE, ValueTypeOf(wantedType), {}, static_cast<u32>(catalog.m_Sockets.m_Attribute[row]), source);
+                    arguments[slot] = AppendInstruction
+                    (
+                        ir,
+                        Op::ATTRIBUTE,
+                        ValueTypeOf(wantedType),
+                        {},
+                        static_cast<u32>(catalog.m_Sockets.m_Attribute[row]),
+                        source
+                    );
                     break;
                 case DefaultKind::VALUE:
                 {
-                    const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() && defaults.m_IsSet[inputSockets[slot].m_Index];
-                    const Vec4 value =
-                        MaskToType(isSet ? defaults.m_Value[inputSockets[slot].m_Index] : catalog.m_Sockets.m_Default[row], ValueTypeOf(wantedType));
+                    const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
+                                       defaults.m_IsSet[inputSockets[slot].m_Index];
+                    const Vec4 value = MaskToType
+                    (
+                        isSet ? defaults.m_Value[inputSockets[slot].m_Index] : catalog.m_Sockets.m_Default[row],
+                        ValueTypeOf(wantedType)
+                    );
                     if (options.m_BakeDefaults)
                     {
                         ir.m_Constants.push_back(value);
-                        arguments[slot] =
-                            AppendInstruction(ir, Op::CONSTANT, ValueTypeOf(wantedType), {}, static_cast<u32>(ir.m_Constants.size() - 1), source);
+                        arguments[slot] = AppendInstruction
+                        (
+                            ir,
+                            Op::CONSTANT,
+                            ValueTypeOf(wantedType),
+                            {},
+                            static_cast<u32>(ir.m_Constants.size() - 1),
+                            source
+                        );
                     }
                     else
                     {
                         ir.m_Parameters.push_back(value);
                         ir.m_ParameterSource.push_back(source);
-                        arguments[slot] =
-                            AppendInstruction(ir, Op::PARAMETER, ValueTypeOf(wantedType), {}, static_cast<u32>(ir.m_Parameters.size() - 1), source);
+                        arguments[slot] = AppendInstruction
+                        (
+                            ir,
+                            Op::PARAMETER,
+                            ValueTypeOf(wantedType),
+                            {},
+                            static_cast<u32>(ir.m_Parameters.size() - 1),
+                            source
+                        );
                     }
                     break;
                 }
@@ -304,7 +349,14 @@ bool Lower(
             }
             else
             {
-                AddDiagnostic(diagnostics, DiagnosticCode::MULTIPLE_OUTPUTS, node, 0, "more than one MaterialOutput node");
+                AddDiagnostic
+                (
+                    diagnostics,
+                    DiagnosticCode::MULTIPLE_OUTPUTS,
+                    node,
+                    0,
+                    "more than one MaterialOutput node"
+                );
             }
             continue;
         }
@@ -321,18 +373,38 @@ bool Lower(
             }
             else if (op == Op::TEXTURE)
             {
-                const u32 scale = AppendInstruction(ir, Op::SPLAT, ValueType::F2, { arguments[TEXTURE_SCALE_INPUT] }, 0, source);
-                const u32 uv = AppendInstruction(ir, Op::MULTIPLY, ValueType::F2, { arguments[TEXTURE_UV_INPUT], scale }, 0, source);
+                const u32 scale =
+                    AppendInstruction(ir, Op::SPLAT, ValueType::F2, { arguments[TEXTURE_SCALE_INPUT] }, 0, source);
+                const u32 uv = AppendInstruction
+                (
+                    ir,
+                    Op::MULTIPLY,
+                    ValueType::F2,
+                    { arguments[TEXTURE_UV_INPUT], scale },
+                    0,
+                    source
+                );
                 linkedValue = AppendInstruction(ir, Op::TEXTURE, type, { uv }, textureSlot, source);
             }
             else if (op == Op::ATTRIBUTE || op == Op::EXTRACT)
             {
-                linkedValue = op == Op::ATTRIBUTE ? AppendInstruction(ir, Op::ATTRIBUTE, type, {}, catalog.m_Sockets.m_Immediate[row], source)
-                                   : AppendInstruction(ir, Op::EXTRACT, type, { arguments[0] }, catalog.m_Sockets.m_Immediate[row], source);
+                linkedValue =
+                    op == Op::ATTRIBUTE
+                        ? AppendInstruction(ir, Op::ATTRIBUTE, type, {}, catalog.m_Sockets.m_Immediate[row], source)
+                        : AppendInstruction
+                          (
+                              ir,
+                              Op::EXTRACT,
+                              type,
+                              { arguments[0] },
+                              catalog.m_Sockets.m_Immediate[row],
+                              source
+                          );
             }
             else
             {
-                linkedValue = EmitArgs(ir, op, type, arguments.data(), inputCount, catalog.m_Sockets.m_Immediate[row], source);
+                linkedValue =
+                    EmitArgs(ir, op, type, arguments.data(), inputCount, catalog.m_Sockets.m_Immediate[row], source);
             }
             if (valueOfOutput.size() <= outputSockets[slot].m_Index)
             {
@@ -483,7 +555,7 @@ OptimizeStats Optimize(Ir& ir)
         const Op op = ir.m_Op[i];
         // Fold: every argument is a constant and the op is pure arithmetic.
         const bool isFoldable = op != Op::CONSTANT && op != Op::PARAMETER && op != Op::ATTRIBUTE && op != Op::SURFACE &&
-                              op != Op::OUTPUT && op != Op::TEXTURE && ir.m_ArgumentCount[i] > 0;
+                                op != Op::OUTPUT && op != Op::TEXTURE && ir.m_ArgumentCount[i] > 0;
         bool areArgumentsConstant = isFoldable;
         for (u32 a = 0; a < ir.m_ArgumentCount[i] && areArgumentsConstant; ++a)
         {
@@ -649,7 +721,10 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 immediate, const Vec4* arguments, u32
             );
             break;
         case Op::SATURATE:
-            result = { Saturate(arguments[0].m_X), Saturate(arguments[0].m_Y), Saturate(arguments[0].m_Z), Saturate(arguments[0].m_W) };
+            result = { Saturate(arguments[0].m_X),
+                       Saturate(arguments[0].m_Y),
+                       Saturate(arguments[0].m_Z),
+                       Saturate(arguments[0].m_W) };
             break;
         case Op::MIX:
         {
@@ -671,8 +746,11 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 immediate, const Vec4* arguments, u32
         case Op::NORMALIZE:
         {
             const f32 length = std::sqrt(Dot4(arguments[0], arguments[0]));
-            result = length > 0.0f ? Vec4{ arguments[0].m_X / length, arguments[0].m_Y / length, arguments[0].m_Z / length, arguments[0].m_W / length }
-                              : Vec4{};
+            result = length > 0.0f ? Vec4{ arguments[0].m_X / length,
+                                           arguments[0].m_Y / length,
+                                           arguments[0].m_Z / length,
+                                           arguments[0].m_W / length }
+                                   : Vec4{};
             break;
         }
         case Op::COMBINE_XYZ:
@@ -762,7 +840,11 @@ void Interpret(
                 values[i] = ir.m_Constants[ir.m_Immediate[i]];
                 break;
             case Op::PARAMETER:
-                values[i] = MaskToType(ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]] : Vec4{}, type);
+                values[i] = MaskToType
+                (
+                    ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]] : Vec4{},
+                    type
+                );
                 break;
             case Op::ATTRIBUTE:
             {

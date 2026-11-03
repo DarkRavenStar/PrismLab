@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "Lexer.h"
-#include "ProfileZone.h"
 #include "Metagen.h"
+#include "ProfileZone.h"
 
 namespace metagen
 {
@@ -144,7 +144,11 @@ struct HeaderParser
     {
         if (!Peek().Is('('))
         {
-            ReportError(tag, std::string(tag.m_Text) + " needs an argument list, e.g. " + std::string(tag.m_Text) + "()");
+            ReportError
+            (
+                tag,
+                std::string(tag.m_Text) + " needs an argument list, e.g. " + std::string(tag.m_Text) + "()"
+            );
             return false;
         }
         const size_t open = m_Position;
@@ -402,7 +406,8 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
         ReportError
         (
             Peek(),
-            "base classes are not supported by metagen v1: '" + declaration.m_Name + "' (reflect the base as a member instead)"
+            "base classes are not supported by metagen v1: '" + declaration.m_Name +
+                "' (reflect the base as a member instead)"
         );
         return;
     }
@@ -438,7 +443,8 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
             ReportError
             (
                 token,
-                "preprocessor directive inside META_STRUCT " + declaration.m_Name + ": conditional members cannot be reflected"
+                "preprocessor directive inside META_STRUCT " + declaration.m_Name +
+                    ": conditional members cannot be reflected"
             );
             i++;
             continue;
@@ -546,7 +552,8 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
             if (scanToken.Is('{'))
             {
                 const Token& prev = m_Tokens[scanIndex - 1];
-                const bool isBody = hasParenthesis && !hasAssignment && (!isInMemberInitializers || prev.Is(')') || prev.Is('}'));
+                const bool isBody =
+                    hasParenthesis && !hasAssignment && (!isInMemberInitializers || prev.Is(')') || prev.Is('}'));
                 if (isBody)
                 {
                     isFunction = true;
@@ -616,8 +623,9 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
         return false;
     }
     const Token& first = m_Tokens[b];
-    static const char* const NON_DATA_MEMBER_KEYWORDS[] = { "static",    "using",  "typedef",   "friend",  "static_assert", "template",
-                                           "constexpr", "inline", "consteval", "virtual", "explicit",      "operator" };
+    static const char* const NON_DATA_MEMBER_KEYWORDS[] = { "static",        "using",    "typedef",   "friend",
+                                                            "static_assert", "template", "constexpr", "inline",
+                                                            "consteval",     "virtual",  "explicit",  "operator" };
     for (const char* word : NON_DATA_MEMBER_KEYWORDS)
     {
         if (first.Is(word))
@@ -661,7 +669,11 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
     }
     if (first.Is("mutable") || first.Is("const") || first.Is("volatile"))
     {
-        ReportError(first, "'" + std::string(first.m_Text) + "' members cannot be reflected (" + declaration.m_Name + ")");
+        ReportError
+        (
+            first,
+            "'" + std::string(first.m_Text) + "' members cannot be reflected (" + declaration.m_Name + ")"
+        );
         return true;
     }
 
@@ -690,7 +702,11 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
         }
         else if (angle == 0 && token.Is(','))
         {
-            ReportError(token, "several members in one declaration in " + declaration.m_Name + ": declare one member per line");
+            ReportError
+            (
+                token,
+                "several members in one declaration in " + declaration.m_Name + ": declare one member per line"
+            );
             return true;
         }
         else if (angle == 0 && token.Is(':'))
@@ -727,7 +743,11 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
     }
     if (nameIndex < b || nameIndex >= end || m_Tokens[nameIndex].m_Kind != TokenKind::IDENTIFIER || nameIndex == b)
     {
-        ReportError(m_Tokens[b], "cannot read this member declaration in " + declaration.m_Name + " (expected `Type m_Name;`)");
+        ReportError
+        (
+            m_Tokens[b],
+            "cannot read this member declaration in " + declaration.m_Name + " (expected `Type m_Name;`)"
+        );
         return true;
     }
     field.m_Name = std::string(m_Tokens[nameIndex].m_Text);
@@ -756,7 +776,8 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
     const size_t typeLength = static_cast<size_t>(typeEnd - typeBegin);
     auto isStdContainer = [&](const char* name)
     {
-        return typeLength >= 5 && typeBegin[0].Is("std") && typeBegin[1].Is("::") && typeBegin[2].Is(name) && typeBegin[3].Is('<') && typeEnd[-1].Is('>');
+        return typeLength >= 5 && typeBegin[0].Is("std") && typeBegin[1].Is("::") && typeBegin[2].Is(name) &&
+               typeBegin[3].Is('<') && typeEnd[-1].Is('>');
     };
     if (field.m_ContainerKind == ContainerKind::NONE && isStdContainer("vector"))
     {
@@ -794,7 +815,11 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
     }
     else if (field.m_ContainerKind == ContainerKind::ARRAY && isStdContainer("vector"))
     {
-        ReportError(*typeBegin, "arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")");
+        ReportError
+        (
+            *typeBegin,
+            "arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")"
+        );
         return true;
     }
     else
@@ -887,7 +912,11 @@ void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaratio
         }
         if (token.m_Kind != TokenKind::IDENTIFIER)
         {
-            ReportError(token, "expected an enumerator name in " + declaration.m_Name + ", found '" + std::string(token.m_Text) + "'");
+            ReportError
+            (
+                token,
+                "expected an enumerator name in " + declaration.m_Name + ", found '" + std::string(token.m_Text) + "'"
+            );
             break;
         }
         EnumeratorDeclaration value;

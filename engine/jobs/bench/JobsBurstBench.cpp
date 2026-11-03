@@ -57,7 +57,12 @@ int main(int argc, char** argv)
 {
     const u32 workerCount = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : DEFAULT_WORKER_COUNT;
     const u32 roundCount = argc > 2 ? static_cast<u32>(std::atoi(argv[2])) : DEFAULT_ROUND_COUNT;
-    std::printf("jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n", workerCount, roundCount);
+    std::printf
+    (
+        "jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n",
+        workerCount,
+        roundCount
+    );
     std::printf("%6s %8s %9s %9s %9s %9s\n", "jobs", "gap_us", "p50", "p90", "p99", "max");
     jobs::JobSystem system(workerCount);
     std::atomic<u64> sink{ 0 };

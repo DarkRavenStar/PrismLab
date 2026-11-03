@@ -175,8 +175,8 @@ int main()
             isReadOk &= reflect::ReadJson(genericText, &readBack, *worldType, genericOptions).m_IsOk;
         }
     );
-    const bool isRoundTripEqual =
-        text == genericText && readBack.m_Items.size() == world.m_Items.size() && readBack.m_Items[9999].m_F == "item 9999";
+    const bool isRoundTripEqual = text == genericText && readBack.m_Items.size() == world.m_Items.size() &&
+                                  readBack.m_Items[9999].m_F == "item 9999";
 
     std::printf("variant %s\n", REFLECT_BENCH_VARIANT);
     std::printf("types %zu\n", registry.m_Types.size());

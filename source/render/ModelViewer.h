@@ -19,12 +19,12 @@
 #include <material/ShaderService.h>
 
 #include "Device.h"
-#include "framegraph/FrameGraph.h"
-#include "framegraph/FrameGraphExecutor.h"
 #include "Ibl.h"
 #include "MaterialProgram.h"
 #include "ModelAsset.h"
 #include "Renderer.h"  // DefaultShaderDirectory: the folder of the compiled shaders next to the executable
+#include "framegraph/FrameGraph.h"
+#include "framegraph/FrameGraphExecutor.h"
 
 namespace render
 {

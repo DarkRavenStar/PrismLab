@@ -138,8 +138,8 @@ void ComputeLayout(CanvasState& state, const GraphView& graph)
             else
             {
                 const bool isOutput = socketOffset < node.m_OutputCount;
-                const f32 y =
-                    nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING + (static_cast<f32>(socketOffset) + 0.5f) * NODE_ROW_HEIGHT;
+                const f32 y = nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING +
+                              (static_cast<f32>(socketOffset) + 0.5f) * NODE_ROW_HEIGHT;
                 position = { isOutput ? nodeRect.max.x : nodeRect.min.x, y };
             }
             state.m_SocketPositions[socket] = position;
@@ -255,7 +255,8 @@ void FitView(CanvasState& state, const GraphView& graph, bool selectionOnly)
         {
             if (state.m_IsNodeSelected[i])
             {
-                fitBounds = hasBox ? RectUnion(fitBounds, state.m_NodeLayouts[i].m_Rect) : state.m_NodeLayouts[i].m_Rect;
+                fitBounds =
+                    hasBox ? RectUnion(fitBounds, state.m_NodeLayouts[i].m_Rect) : state.m_NodeLayouts[i].m_Rect;
                 hasBox = true;
             }
         }

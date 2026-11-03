@@ -131,7 +131,8 @@ struct QueueLock
     }
     bool TryLock()
     {
-        return m_LockedFlag.load(std::memory_order_relaxed) == 0 && m_LockedFlag.exchange(1, std::memory_order_acquire) == 0;
+        return m_LockedFlag.load(std::memory_order_relaxed) == 0 &&
+               m_LockedFlag.exchange(1, std::memory_order_acquire) == 0;
     }
     void Unlock()
     {
@@ -200,7 +201,9 @@ enum class StealResult : u8
 struct alignas(CACHE_LINE_SIZE) JobSystem::Queue
 {
     QueueLock m_Lock;
-    std::atomic<u32> m_JobCount{ 0 };  // approximate count, read without the lock by idle workers deciding whether to sleep
+    std::atomic<u32> m_JobCount{
+        0,
+    };  // approximate count, read without the lock by idle workers deciding whether to sleep
     u32 m_Head = 0;  // grows on steal; slot = index & m_Mask
     u32 m_Tail = 0;  // grows on push
     u32 m_IndexMask = 0;
@@ -844,7 +847,12 @@ void JobSystem::Wait(Counter& counter)
         {
             if (idleStartMicroseconds != 0)
             {
-                profile::RecordZone("wait (idle)", idleStartMicroseconds, profile::CurrentTimeMicroseconds() - idleStartMicroseconds);
+                profile::RecordZone
+                (
+                    "wait (idle)",
+                    idleStartMicroseconds,
+                    profile::CurrentTimeMicroseconds() - idleStartMicroseconds
+                );
                 idleStartMicroseconds = 0;
             }
             RunJob(self, job);  // help: any job, possibly unrelated to `counter`, shows nested in the trace
@@ -866,7 +874,12 @@ void JobSystem::Wait(Counter& counter)
     }
     if (idleStartMicroseconds != 0)
     {
-        profile::RecordZone("wait (idle)", idleStartMicroseconds, profile::CurrentTimeMicroseconds() - idleStartMicroseconds);
+        profile::RecordZone
+        (
+            "wait (idle)",
+            idleStartMicroseconds,
+            profile::CurrentTimeMicroseconds() - idleStartMicroseconds
+        );
     }
 }
 
@@ -902,7 +915,8 @@ void JobSystem::WorkerMain(u32 threadIndex)
     t_ThreadSlot.m_System = this;
     t_ThreadSlot.m_Index = threadIndex;
     t_RandomState = (m_StealSeed ^ (threadIndex * 0x85ebca6bu)) | 1u;
-    bool hasJustWoken = false;  // the next job found is the first after a sleep: pass the wake-up on if more work is queued
+    bool hasJustWoken =
+        false;  // the next job found is the first after a sleep: pass the wake-up on if more work is queued
     while (!m_ShouldQuit.load(std::memory_order_acquire))
     {
         if (hasJustWoken)
@@ -956,7 +970,11 @@ void JobSystem::WorkerMain(u32 threadIndex)
         std::atomic_thread_fence(std::memory_order_seq_cst);  // pairs with the fence in SubmitJob
         if (!m_ShouldQuit.load(std::memory_order_relaxed) && !HasQueuedJobs())
         {
-            m_SleepState->m_ConditionVariable.wait_for(lock, std::chrono::milliseconds(WORKER_SLEEP_TIMEOUT_MILLISECONDS));
+            m_SleepState->m_ConditionVariable.wait_for
+            (
+                lock,
+                std::chrono::milliseconds(WORKER_SLEEP_TIMEOUT_MILLISECONDS)
+            );
         }
         m_SleeperCount.fetch_sub(1, std::memory_order_relaxed);
         m_IsWakePending.store(false, std::memory_order_relaxed);

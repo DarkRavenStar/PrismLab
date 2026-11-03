@@ -38,7 +38,10 @@ std::string FormatBytes(u64 bytes)
     return text;
 }
 
-const render::FrameGraphDebugTexture* FindDebugResource(const render::FrameGraphDebugView& view, const std::string& name)
+const render::FrameGraphDebugTexture* FindDebugResource(
+    const render::FrameGraphDebugView& view,
+    const std::string& name
+)
 {
     for (const render::FrameGraphDebugTexture& resource : view.m_Textures)
     {
@@ -84,7 +87,10 @@ render::FrameGraphDebugView MakeDemoFrameGraph()
             shadow = CreateTransientTexture
             (
                 builder,
-                { .m_DebugName = "ShadowMap", .m_Width = 1024, .m_Height = 1024, .m_Format = FrameGraphTextureFormat::D32F }
+                { .m_DebugName = "ShadowMap",
+                  .m_Width = 1024,
+                  .m_Height = 1024,
+                  .m_Format = FrameGraphTextureFormat::D32F }
             );
             WriteDepthAttachment(builder, shadow, { .m_HasClear = true, .m_ClearValue = { 1.0f } });
         },
@@ -100,10 +106,16 @@ render::FrameGraphDebugView MakeDemoFrameGraph()
             sceneColor = CreateTransientTexture
             (
                 builder,
-                { .m_DebugName = "SceneColor", .m_Width = 1280, .m_Height = 720, .m_Format = FrameGraphTextureFormat::RGBA16F }
+                { .m_DebugName = "SceneColor",
+                  .m_Width = 1280,
+                  .m_Height = 720,
+                  .m_Format = FrameGraphTextureFormat::RGBA16F }
             );
-            depth =
-                CreateTransientTexture(builder, { .m_DebugName = "Depth", .m_Width = 1280, .m_Height = 720, .m_Format = FrameGraphTextureFormat::D32F });
+            depth = CreateTransientTexture
+            (
+                builder,
+                { .m_DebugName = "Depth", .m_Width = 1280, .m_Height = 720, .m_Format = FrameGraphTextureFormat::D32F }
+            );
             WriteColorAttachment(builder, sceneColor, { .m_HasClear = true });
             WriteDepthAttachment(builder, depth, { .m_HasClear = true, .m_ClearValue = { 1.0f } });
         },
@@ -130,7 +142,10 @@ render::FrameGraphDebugView MakeDemoFrameGraph()
             bloom = CreateTransientTexture
             (
                 builder,
-                { .m_DebugName = "BloomHalf", .m_Width = 640, .m_Height = 360, .m_Format = FrameGraphTextureFormat::RGBA16F }
+                { .m_DebugName = "BloomHalf",
+                  .m_Width = 640,
+                  .m_Height = 360,
+                  .m_Format = FrameGraphTextureFormat::RGBA16F }
             );
             WriteColorAttachment(builder, bloom, { .m_HasClear = true });
         },
@@ -154,7 +169,8 @@ render::FrameGraphDebugView MakeDemoFrameGraph()
         "DebugOverlay",  // nobody reads its result: culled
         [&](FrameGraphPassBuilder& builder)
         {
-            const FrameGraphTexture debug = CreateTransientTexture(builder, { .m_DebugName = "DebugTex", .m_Width = 1280, .m_Height = 720 });
+            const FrameGraphTexture debug =
+                CreateTransientTexture(builder, { .m_DebugName = "DebugTex", .m_Width = 1280, .m_Height = 720 });
             WriteColorAttachment(builder, debug, { .m_HasClear = true });
         },
         noExecute
@@ -198,12 +214,13 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& vi
         const render::FrameGraphDebugPass& pass = plan.m_Passes[passIndex];
         ui::NodeRow node;
         node.m_Title = StoreName(panel, pass.m_Name);
-        const bool isCopyPass = pass.m_CompiledPass >= 0 && static_cast<u32>(pass.m_CompiledPass) < plan.m_CompiledPasses.size() &&
-                          plan.m_CompiledPasses[static_cast<u32>(pass.m_CompiledPass)].m_Kind == render::FrameGraphPassKind::COPY;
+        const bool isCopyPass =
+            pass.m_CompiledPass >= 0 && static_cast<u32>(pass.m_CompiledPass) < plan.m_CompiledPasses.size() &&
+            plan.m_CompiledPasses[static_cast<u32>(pass.m_CompiledPass)].m_Kind == render::FrameGraphPassKind::COPY;
         node.m_Category = isCopyPass ? ui::NodeCategory::UTILITY : ui::NodeCategory::SHADER;
         node.m_Flags = (pass.m_IsCulled ? ui::NODE_BYPASSED : 0u);
         node.m_Position = { static_cast<f32>(passIndex % PASSES_PER_ROW) * PASS_COLUMN_SPACING,
-                       PASS_TOP + static_cast<f32>(passIndex / PASSES_PER_ROW) * PASS_ROW_SPACING };
+                            PASS_TOP + static_cast<f32>(passIndex / PASSES_PER_ROW) * PASS_ROW_SPACING };
         node.m_FirstSocket = static_cast<u32>(panel.m_Sockets.size());
         node.m_OutputCount = static_cast<u16>(pass.m_Writes.size());
         node.m_InputCount = static_cast<u16>(pass.m_Reads.size());
@@ -217,8 +234,8 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& vi
             ui::SocketRow row;
             row.m_Name = StoreName(panel, name);
             row.m_Type = ui::SocketType::TEXTURE;
-            row.m_Shape =
-                (r && r->m_Format == render::FrameGraphTextureFormat::D32F) ? ui::SocketShape::DIAMOND : ui::SocketShape::SQUARE;
+            row.m_Shape = (r && r->m_Format == render::FrameGraphTextureFormat::D32F) ? ui::SocketShape::DIAMOND
+                                                                                      : ui::SocketShape::SQUARE;
             row.m_HasValue = false;
             resourceSockets.push_back({ passIndex, name, output, static_cast<u32>(panel.m_Sockets.size()) });
             panel.m_Sockets.push_back(row);
@@ -271,8 +288,10 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& vi
         // the member nodes are adjacent in declaration order; with wrapping they may sit in one row only
         const ui::Vec2 firstPosition = panel.m_Nodes[first].m_Position;
         const ui::Vec2 lastPosition = panel.m_Nodes[last].m_Position;
-        frame.m_Position = { std::min(firstPosition.x, lastPosition.x) - 24.0f, std::min(firstPosition.y, lastPosition.y) - 60.0f };
-        frame.m_Size = { std::abs(lastPosition.x - firstPosition.x) + ui::NODE_WIDTH + 48.0f, std::abs(lastPosition.y - firstPosition.y) + 250.0f };
+        frame.m_Position = { std::min(firstPosition.x, lastPosition.x) - 24.0f,
+                             std::min(firstPosition.y, lastPosition.y) - 60.0f };
+        frame.m_Size = { std::abs(lastPosition.x - firstPosition.x) + ui::NODE_WIDTH + 48.0f,
+                         std::abs(lastPosition.y - firstPosition.y) + 250.0f };
         frame.m_NestingDepth = static_cast<u8>(groupIndex % 3);
         panel.m_Frames.push_back(frame);
     }
@@ -367,15 +386,24 @@ void DrawFrameGraphPanel(FrameGraphPanel& panel)
             const ImVec2 barOrigin = ImGui::GetCursorScreenPos();
             const f32 barHeight = ImGui::GetTextLineHeight();
             ImDrawList* drawList = ImGui::GetWindowDrawList();
-            drawList
-                ->AddRectFilled(barOrigin, ImVec2(barOrigin.x + LIFETIME_BAR_WIDTH, barOrigin.y + barHeight), ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND), 3.0f);
+            drawList->AddRectFilled
+            (
+                barOrigin,
+                ImVec2(barOrigin.x + LIFETIME_BAR_WIDTH, barOrigin.y + barHeight),
+                ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
+                3.0f
+            );
             if (r.m_FirstCompiledPass >= 0)
             {
                 const f32 groupWidth = LIFETIME_BAR_WIDTH / static_cast<f32>(groupCount);
                 drawList->AddRectFilled
                 (
                     ImVec2(barOrigin.x + groupWidth * static_cast<f32>(r.m_FirstCompiledPass), barOrigin.y),
-                    ImVec2(barOrigin.x + groupWidth * static_cast<f32>(r.m_LastCompiledPass + 1), barOrigin.y + barHeight),
+                    ImVec2
+                    (
+                        barOrigin.x + groupWidth * static_cast<f32>(r.m_LastCompiledPass + 1),
+                        barOrigin.y + barHeight
+                    ),
                     r.m_IsImported ? ui::ThemeColor(ui::ColorRole::ACCENT) : ui::ThemeColor(ui::ColorRole::STATUS_OK),
                     3.0f
                 );

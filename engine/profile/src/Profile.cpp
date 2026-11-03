@@ -180,30 +180,30 @@ bool EndCapture()
 void RecordZone(const char* name, u64 startMicroseconds, u64 durationMicroseconds)
 {
     PushEvent(Event{ .m_Name = name,
-                .m_StartMicroseconds = startMicroseconds,
-                .m_DurationMicroseconds = durationMicroseconds,
-                .m_Value = 0.0,
-                .m_ThreadId = CurrentThreadId(),
-                .m_Kind = EventKind::ZONE });
+                     .m_StartMicroseconds = startMicroseconds,
+                     .m_DurationMicroseconds = durationMicroseconds,
+                     .m_Value = 0.0,
+                     .m_ThreadId = CurrentThreadId(),
+                     .m_Kind = EventKind::ZONE });
 }
 
 void RecordFrame()
 {
     PushEvent(Event{ .m_Name = "Frame",
-                .m_StartMicroseconds = CurrentTimeMicroseconds(),
-                .m_DurationMicroseconds = 0,
-                .m_Value = 0.0,
-                .m_ThreadId = CurrentThreadId(),
-                .m_Kind = EventKind::FRAME });
+                     .m_StartMicroseconds = CurrentTimeMicroseconds(),
+                     .m_DurationMicroseconds = 0,
+                     .m_Value = 0.0,
+                     .m_ThreadId = CurrentThreadId(),
+                     .m_Kind = EventKind::FRAME });
 }
 
 void RecordPlot(const char* name, f64 value)
 {
     PushEvent(Event{ .m_Name = name,
-                .m_StartMicroseconds = CurrentTimeMicroseconds(),
-                .m_DurationMicroseconds = 0,
-                .m_Value = value,
-                .m_ThreadId = CurrentThreadId(),
-                .m_Kind = EventKind::PLOT });
+                     .m_StartMicroseconds = CurrentTimeMicroseconds(),
+                     .m_DurationMicroseconds = 0,
+                     .m_Value = value,
+                     .m_ThreadId = CurrentThreadId(),
+                     .m_Kind = EventKind::PLOT });
 }
 }  // namespace profile

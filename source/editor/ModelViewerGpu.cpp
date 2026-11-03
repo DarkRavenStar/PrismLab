@@ -86,8 +86,8 @@ bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
         std::vector<f32> rgbPixels;
         u32 width = 0;
         u32 height = 0;
-        const bool decoded =
-            bytes != nullptr && render::DecodeHdrImage(static_cast<const u8*>(bytes), byteCount, width, height, rgbPixels);
+        const bool decoded = bytes != nullptr &&
+                             render::DecodeHdrImage(static_cast<const u8*>(bytes), byteCount, width, height, rgbPixels);
         SDL_free(bytes);
         if (!decoded)
         {
@@ -104,7 +104,8 @@ bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
 // Hands the open document's compiled material to the viewer: a recompile for new HLSL, a plain value update for edits.
 void UpdateGraphMaterial(ModelViewerGpu& gpu, ModelViewerPanel& panel, const MaterialResult* material)
 {
-    const bool usesGraphMaterial = panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
+    const bool usesGraphMaterial =
+        panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
     if (usesGraphMaterial && material->m_Version != gpu.m_GraphVersion)
     {
         std::vector<material::Vec4> parameters(material->m_Parameters.size() / 4);
@@ -113,7 +114,14 @@ void UpdateGraphMaterial(ModelViewerGpu& gpu, ModelViewerPanel& panel, const Mat
             const f32* value = &material->m_Parameters[slot * 4];
             parameters[slot] = { value[0], value[1], value[2], value[3] };
         }
-        render::ViewerSetGraphMaterial(gpu.m_Viewer, *gpu.m_ShaderService, material->m_Version, material->m_Hlsl, parameters);
+        render::ViewerSetGraphMaterial
+        (
+            gpu.m_Viewer,
+            *gpu.m_ShaderService,
+            material->m_Version,
+            material->m_Hlsl,
+            parameters
+        );
         gpu.m_GraphVersion = material->m_Version;
         gpu.m_GraphParameters = material->m_Parameters;
     }

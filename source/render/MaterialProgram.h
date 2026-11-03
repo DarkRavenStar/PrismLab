@@ -54,7 +54,8 @@ struct MaterialProgram
     u64 m_Key = 0;
     bool m_WantsSurfaceDump = false;
     std::vector<f32> m_Parameters;  // float4 per slot: the block that matches the pipelines in use
-    std::vector<f32> m_PendingParameters;  // the block of the newest submit; becomes m_Params when its pipelines are ready
+    std::vector<f32>
+        m_PendingParameters;  // the block of the newest submit; becomes m_Params when its pipelines are ready
     ShaderHandle m_LitVertexShader;
     ShaderHandle m_LitFragmentShader;
     ShaderHandle m_DumpVertexShader;

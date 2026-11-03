@@ -33,7 +33,11 @@ f32 EvaluateSh(const BakedIbl& ibl, Vec3 normal, u32 channel)
 
 IblDesc MakeSmallIblDesc()
 {
-    return { .m_SpecularSize = 16, .m_SpecularMipCount = 4, .m_SpecularSampleCount = 64, .m_LutSize = 16, .m_BrdfLutSampleCount = 64 };
+    return { .m_SpecularSize = 16,
+             .m_SpecularMipCount = 4,
+             .m_SpecularSampleCount = 64,
+             .m_LutSize = 16,
+             .m_BrdfLutSampleCount = 64 };
 }
 }  // namespace
 
@@ -118,7 +122,8 @@ TEST_CASE(SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround)
     for (u32 mip = 0; mip < 4; ++mip)
     {
         const f32* texels = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip);
-        const size_t count = static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) * SpecularMipSize(ibl, mip);
+        const size_t count =
+            static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) * SpecularMipSize(ibl, mip);
         for (size_t i = 0; i < count; ++i)
         {
             peak[mip] = std::fmax(peak[mip], texels[i * 4]);

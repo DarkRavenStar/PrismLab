@@ -342,7 +342,8 @@ bool RenderScene(
                 renderer.m_RowRanges
             );
         }
-        renderer.m_IsGpuCullerStale = !usesGpuCulling ? renderer.m_IsGpuCullingReady : false;  // a CPU frame leaves the culler behind
+        renderer.m_IsGpuCullerStale =
+            !usesGpuCulling ? renderer.m_IsGpuCullingReady : false;  // a CPU frame leaves the culler behind
         ClearDirty(instances.m_DirtyRows);
     }
 
@@ -366,7 +367,14 @@ bool RenderScene(
             );
             if (rowBytes != 0)
             {
-                UploadToBuffer(device, renderer.m_InstanceRows, 0, renderer.m_DrawStream.m_InstanceRows.data(), rowBytes);
+                UploadToBuffer
+                (
+                    device,
+                    renderer.m_InstanceRows,
+                    0,
+                    renderer.m_DrawStream.m_InstanceRows.data(),
+                    rowBytes
+                );
             }
         }
     }
@@ -488,7 +496,8 @@ bool RenderScene(
             }
             const SDL_GPUBufferBinding vertexBindings[2] = {
                 { .buffer = GetNative(device, renderer.m_Vertices), .offset = 0 },
-                { .buffer = GetNative(device, usesGpuCulling ? renderer.m_GpuCuller.m_VisibleRows : renderer.m_InstanceRows),
+                { .buffer =
+                      GetNative(device, usesGpuCulling ? renderer.m_GpuCuller.m_VisibleRows : renderer.m_InstanceRows),
                   .offset = 0 },
             };
             SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);

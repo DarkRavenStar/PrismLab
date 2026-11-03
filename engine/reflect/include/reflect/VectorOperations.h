@@ -16,7 +16,10 @@ template <typename Vector>
 struct VectorOperationsImplementation
 {
     using ContainerTraits = typename Vector::value_type;
-    static_assert(!std::is_same_v<ContainerTraits, bool>, "std::vector<bool> has no contiguous storage: use std::vector<u8>");
+    static_assert(
+        !std::is_same_v<ContainerTraits, bool>,
+        "std::vector<bool> has no contiguous storage: use std::vector<u8>"
+    );
 
     static u64 ElementCount(const void* vector)
     {
@@ -31,13 +34,16 @@ struct VectorOperationsImplementation
         static_cast<Vector*>(vector)->resize(static_cast<size_t>(count));
     }
 
-    static constexpr VectorOperations OPERATIONS = { &ElementCount, &Data, &Resize, static_cast<u32>(sizeof(ContainerTraits)) };
+    static constexpr VectorOperations OPERATIONS = { &ElementCount,
+                                                     &Data,
+                                                     &Resize,
+                                                     static_cast<u32>(sizeof(ContainerTraits)) };
 };
-} // namespace detail
+}  // namespace detail
 
 template <typename Vector>
 constexpr const VectorOperations* VectorOperationsFor()
 {
     return &detail::VectorOperationsImplementation<Vector>::OPERATIONS;
 }
-} // namespace reflect
+}  // namespace reflect

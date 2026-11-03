@@ -22,17 +22,17 @@
 #include <profile/Profile.h>
 #include <render/Cull.h>
 #include <render/Device.h>
-#include <render/framegraph/FrameGraph.h>
 #include <render/GltfImport.h>
 #include <render/GpuCuller.h>
 #include <render/Ibl.h>
 #include <render/ImageDecode.h>
+#include <render/MaterialPreview.h>
+#include <render/ModelShowcase.h>
 #include <render/ModelViewer.h>
 #include <render/ParticleSystem.h>
-#include <render/MaterialPreview.h>
 #include <render/Renderer.h>
-#include <render/ModelShowcase.h>
 #include <render/StressScene.h>
+#include <render/framegraph/FrameGraph.h>
 
 using namespace render;
 
@@ -276,7 +276,12 @@ int OpenDeviceAndShaders(const FormatOptions& options, Device& device, ShaderBlo
 {
     if (!CreateDevice(device, { .m_PreferredDriver = options.m_Backend, .m_IsDebugMode = false }))
     {
-        std::printf("SKIP: no GPU device%s%s\n", options.m_Backend ? " for backend " : "", options.m_Backend ? options.m_Backend : "");
+        std::printf
+        (
+            "SKIP: no GPU device%s%s\n",
+            options.m_Backend ? " for backend " : "",
+            options.m_Backend ? options.m_Backend : ""
+        );
         return EXIT_SKIPPED;
     }
     char defaultDirectory[512];
@@ -525,13 +530,25 @@ int RenderViewer(
     Device device;
     if (!CreateDevice(device, { .m_PreferredDriver = options.m_Backend, .m_IsDebugMode = false }))
     {
-        std::printf("SKIP: no GPU device%s%s\n", options.m_Backend ? " for backend " : "", options.m_Backend ? options.m_Backend : "");
+        std::printf
+        (
+            "SKIP: no GPU device%s%s\n",
+            options.m_Backend ? " for backend " : "",
+            options.m_Backend ? options.m_Backend : ""
+        );
         return EXIT_SKIPPED;
     }
     char defaultDir[512];
     DefaultShaderDirectory(defaultDir, sizeof defaultDir);
     ModelViewer viewer;
-    if (!CreateModelViewer(viewer, device, size, size, options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir))
+    if (!CreateModelViewer
+        (
+            viewer,
+            device,
+            size,
+            size,
+            options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
+        ))
     {
         std::printf("SKIP: viewer shaders not compiled (DXC missing?)\n");
         DestroyDevice(device);
@@ -574,7 +591,8 @@ int RunViewer(const FormatOptions& options)
 {
     std::vector<u8> rgba;
     std::string backend;
-    if (const int code = RenderViewer(options, options.m_ViewerModel, options.m_Environment, options.m_Size, rgba, backend))
+    if (const int code =
+            RenderViewer(options, options.m_ViewerModel, options.m_Environment, options.m_Size, rgba, backend))
     {
         return code;
     }
@@ -583,7 +601,14 @@ int RunViewer(const FormatOptions& options)
         std::printf("rendered %s on %s (no --screenshot: nothing saved)\n", options.m_ViewerModel, backend.c_str());
         return 0;
     }
-    std::printf("viewer %s in %s on %s -> %s\n", options.m_ViewerModel, options.m_Environment, backend.c_str(), options.m_ScreenshotPath);
+    std::printf
+    (
+        "viewer %s in %s on %s -> %s\n",
+        options.m_ViewerModel,
+        options.m_Environment,
+        backend.c_str(),
+        options.m_ScreenshotPath
+    );
     return SavePng(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size) ? 0 : 1;
 }
 
@@ -598,7 +623,14 @@ int RunViewerGolden(const FormatOptions& options)
     {
         return code;
     }
-    return CompareWithGolden(rgba, VIEWER_GOLDEN_SIZE, options.m_ViewerGoldenPath, options.m_ShouldWriteGolden, backend);
+    return CompareWithGolden
+    (
+        rgba,
+        VIEWER_GOLDEN_SIZE,
+        options.m_ViewerGoldenPath,
+        options.m_ShouldWriteGolden,
+        backend
+    );
 }
 
 // ------------------------------------------------------------------------------------------------ stress scene
@@ -796,7 +828,9 @@ int RunStressGpu(const FormatOptions& options)
         {
             std::printf("GPU culling not available, using the CPU path\n");
         }
-        renderer.m_CullMode = options.m_CullMode == "gpu" ? CullMode::GPU : (options.m_CullMode == "auto" ? CullMode::AUTO : CullMode::CPU);
+        renderer.m_CullMode = options.m_CullMode == "gpu"
+                                  ? CullMode::GPU
+                                  : (options.m_CullMode == "auto" ? CullMode::AUTO : CullMode::CPU);
     }
     // --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
     ParticleSystem particles;
@@ -813,7 +847,13 @@ int RunStressGpu(const FormatOptions& options)
                                             .m_Speed = extent * 0.11f,
                                             .m_RespawnProbability = 0.05f,
                                             .m_HalfSize = extent * 0.0025f };
-        if (!CreateParticles(particles, device, particleDesc, options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir))
+        if (!CreateParticles
+            (
+                particles,
+                device,
+                particleDesc,
+                options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
+            ))
         {
             std::fprintf(stderr, "prismlab_render: particle shaders not found\n");
         }
@@ -900,7 +940,12 @@ int RunStressGpu(const FormatOptions& options)
     }
     if (renderer.m_Particles != nullptr)
     {
-        std::printf("particles: %u of %u alive in the last frame\n", ParticleLiveCount(particles), options.m_ParticleCount);
+        std::printf
+        (
+            "particles: %u of %u alive in the last frame\n",
+            ParticleLiveCount(particles),
+            options.m_ParticleCount
+        );
         DestroyParticles(particles);
         renderer.m_Particles = nullptr;
     }
@@ -944,7 +989,8 @@ int main(int argc, char** argv)
     }
     if (options.m_Scene != nullptr && std::strcmp(options.m_Scene, "stress") == 0)
     {
-        return (options.m_IsBenchmark && options.m_ScreenshotPath == nullptr) ? RunStressBench(options) : RunStressGpu(options);
+        return (options.m_IsBenchmark && options.m_ScreenshotPath == nullptr) ? RunStressBench(options)
+                                                                              : RunStressGpu(options);
     }
     std::fprintf
     (

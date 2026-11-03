@@ -21,7 +21,7 @@
 namespace reflect
 {
 struct Registry;
-} // namespace reflect
+}  // namespace reflect
 
 namespace material
 {
@@ -29,9 +29,9 @@ constexpr u32 INVALID_KIND = 0xffffffffu;
 
 enum class DefaultKind : u8
 {
-    VALUE,     // m_Default
-    ATTRIBUTE, // the shader input m_Attribute
-    LINK_REQUIRED,      // must be linked (surface inputs)
+    VALUE,  // m_Default
+    ATTRIBUTE,  // the shader input m_Attribute
+    LINK_REQUIRED,  // must be linked (surface inputs)
 };
 
 // Sockets of all kinds in one SoA table; a kind owns the range [m_InputBegin, +m_InputCount) and the outputs after it.
@@ -42,8 +42,8 @@ struct SocketTable
     std::vector<DefaultKind> m_DefaultKind;
     std::vector<Vec4> m_Default;
     std::vector<Attribute> m_Attribute;
-    std::vector<Op> m_Op; // outputs: the op producing this output
-    std::vector<u32> m_Immediate; // outputs: EXTRACT component, ATTR, CALL builtin
+    std::vector<Op> m_Op;  // outputs: the op producing this output
+    std::vector<u32> m_Immediate;  // outputs: EXTRACT component, ATTR, CALL builtin
 };
 
 struct NodeCatalog
@@ -55,7 +55,7 @@ struct NodeCatalog
     std::vector<u32> m_InputCount;
     std::vector<u32> m_OutputBegin;
     std::vector<u32> m_OutputCount;
-    std::vector<Op> m_NodeOp; // the node's op (PASS-like kinds use Op::STRING_COUNT, see NodeCatalog.cpp)
+    std::vector<Op> m_NodeOp;  // the node's op (PASS-like kinds use Op::STRING_COUNT, see NodeCatalog.cpp)
     SocketTable m_Sockets;
 
     u32 Count() const
@@ -78,4 +78,4 @@ graph::Error AddMaterialNode(graph::Graph& graph, const NodeCatalog& catalogue, 
 // Socket type rules for material graphs: each type accepts itself; float feeds vec2, vec3 and color (broadcast);
 // color and vec3 feed each other.
 graph::TypeRules MakeTypeRules();
-} // namespace material
+}  // namespace material

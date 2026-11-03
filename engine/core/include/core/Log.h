@@ -5,7 +5,8 @@
 #include <core/BasicTypes.h>
 
 #if defined(__GNUC__) || defined(__clang__)
-#define CORE_PRINTF_CHECK(formatIndex, firstArgumentIndex) __attribute__((format(printf, formatIndex, firstArgumentIndex)))
+#define CORE_PRINTF_CHECK(formatIndex, firstArgumentIndex) \
+    __attribute__((format(printf, formatIndex, firstArgumentIndex)))
 #else
 #define CORE_PRINTF_CHECK(formatIndex, firstArgumentIndex)
 #endif

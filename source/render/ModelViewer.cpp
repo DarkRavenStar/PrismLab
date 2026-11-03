@@ -276,17 +276,17 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     modelPipeline.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
     modelPipeline.m_SlotCount = 1;
     modelPipeline.m_Attributes[0] = { .m_Location = 0,
-                              .m_Slot = 0,
-                              .m_Format = VertexFormat::FLOAT3,
-                              .m_Offset = offsetof(Vertex, m_Position) };
+                                      .m_Slot = 0,
+                                      .m_Format = VertexFormat::FLOAT3,
+                                      .m_Offset = offsetof(Vertex, m_Position) };
     modelPipeline.m_Attributes[1] = { .m_Location = 1,
-                              .m_Slot = 0,
-                              .m_Format = VertexFormat::FLOAT3,
-                              .m_Offset = offsetof(Vertex, m_Normal) };
+                                      .m_Slot = 0,
+                                      .m_Format = VertexFormat::FLOAT3,
+                                      .m_Offset = offsetof(Vertex, m_Normal) };
     modelPipeline.m_Attributes[2] = { .m_Location = 2,
-                              .m_Slot = 0,
-                              .m_Format = VertexFormat::FLOAT2,
-                              .m_Offset = offsetof(Vertex, m_Uv) };
+                                      .m_Slot = 0,
+                                      .m_Format = VertexFormat::FLOAT2,
+                                      .m_Offset = offsetof(Vertex, m_Uv) };
     modelPipeline.m_AttributeCount = 3;
     viewer.m_ModelPipeline = CreateGraphicsPipeline(device, modelPipeline);
     modelPipeline.m_DebugName = "pbr model double sided";
@@ -303,11 +303,11 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     viewer.m_DefaultWhite = CreateSolidTexture(viewer, "ViewerWhite");
     viewer.m_DefaultNormal = CreateSolidTexture(viewer, "ViewerFlatNormal");
     // The default textures are uploaded in a short frame of their own.
-    const bool ok = !core::IsInvalidHandle(viewer.m_ModelVertexShader) && !core::IsInvalidHandle(viewer.m_ModelFragment) &&
-                    !core::IsInvalidHandle(viewer.m_BackgroundVertex) &&
-                    !core::IsInvalidHandle(viewer.m_BackgroundFragment) && !core::IsInvalidHandle(viewer.m_ModelPipeline) &&
-                    !core::IsInvalidHandle(viewer.m_ModelPipelineDoubleSided) &&
-                    !core::IsInvalidHandle(viewer.m_BackgroundPipeline) && !core::IsInvalidHandle(viewer.m_ColorTarget);
+    const bool ok =
+        !core::IsInvalidHandle(viewer.m_ModelVertexShader) && !core::IsInvalidHandle(viewer.m_ModelFragment) &&
+        !core::IsInvalidHandle(viewer.m_BackgroundVertex) && !core::IsInvalidHandle(viewer.m_BackgroundFragment) &&
+        !core::IsInvalidHandle(viewer.m_ModelPipeline) && !core::IsInvalidHandle(viewer.m_ModelPipelineDoubleSided) &&
+        !core::IsInvalidHandle(viewer.m_BackgroundPipeline) && !core::IsInvalidHandle(viewer.m_ColorTarget);
     if (!ok)
     {
         DestroyModelViewer(viewer);
@@ -620,8 +620,8 @@ void ViewerSetGraphMaterial(
         viewer.m_GraphParameters = viewer.m_GraphPendingParameters;  // nothing draws with an older layout yet
     }
     // The frame constants of the viewer take fragment slot 1 here: slot 0 belongs to the generated MaterialParams block.
-    const std::string text = "#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" + lighting +
-                             MaterialTextureDeclarations() + materialHlsl + GRAPH_MATERIAL_WRAPPER_HLSL;
+    const std::string text = "#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" +
+                             lighting + MaterialTextureDeclarations() + materialHlsl + GRAPH_MATERIAL_WRAPPER_HLSL;
     material::SubmitShader
     (
         service,
@@ -919,7 +919,13 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                 }
                 if (pipelineChanged)
                 {
-                    SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, frameSlot, &frameConstants, sizeof frameConstants);
+                    SDL_PushGPUFragmentUniformData
+                    (
+                        device.m_CommandBuffer,
+                        frameSlot,
+                        &frameConstants,
+                        sizeof frameConstants
+                    );
                     if (graphDraw)
                     {
                         SDL_PushGPUFragmentUniformData
@@ -932,7 +938,12 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                     }
                     pipelineChanged = false;
                 }
-                std::memcpy(viewConstants.m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof viewConstants.m_WorldRows);
+                std::memcpy
+                (
+                    viewConstants.m_WorldRows,
+                    draw.m_WorldFromLocal.m_Values,
+                    sizeof viewConstants.m_WorldRows
+                );
                 std::memcpy(viewConstants.m_NormalRows, draw.m_NormalRows, sizeof viewConstants.m_NormalRows);
                 SDL_PushGPUVertexUniformData
                 (
@@ -977,7 +988,8 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                 );
                 for (u32 slot = 0; slot < 5; ++slot)
                 {
-                    const TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, material.m_Textures[slot]);
+                    const TextureResource* texture =
+                        core::FindHandlePoolItem(device.m_Textures, material.m_Textures[slot]);
                     bindings[slot] = { .texture = texture->m_Native, .sampler = texture->m_Sampler };
                 }
                 fillEnvironment(bindings);

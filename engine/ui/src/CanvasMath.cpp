@@ -122,7 +122,9 @@ f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b)
 {
     const Vec2 segment = b - a;
     const f32 lengthSquared = segment.x * segment.x + segment.y * segment.y;
-    const f32 t = lengthSquared > 0.0f ? Clamp(((p.x - a.x) * segment.x + (p.y - a.y) * segment.y) / lengthSquared, 0.0f, 1.0f) : 0.0f;
+    const f32 t = lengthSquared > 0.0f
+                      ? Clamp(((p.x - a.x) * segment.x + (p.y - a.y) * segment.y) / lengthSquared, 0.0f, 1.0f)
+                      : 0.0f;
     const Vec2 offset = p - (a + segment * t);
     return std::sqrt(offset.x * offset.x + offset.y * offset.y);
 }

@@ -67,7 +67,12 @@ TextureHandle UnpackTextureHandle(u64 userData)
     return { .m_Index = static_cast<u32>(userData & 0xffffffffu), .m_Generation = static_cast<u32>(userData >> 32) };
 }
 
-FrameGraphExecuteResult ExecuteFrameGraph(const FrameGraph& graph, FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device)
+FrameGraphExecuteResult ExecuteFrameGraph(
+    const FrameGraph& graph,
+    FrameGraphPool& pool,
+    FrameGraphGpuPool& gpuPool,
+    Device& device
+)
 {
     PROFILE_ZONE("render::ExecuteFrameGraph");
     FrameGraphExecuteResult result;
@@ -124,9 +129,9 @@ FrameGraphExecuteResult ExecuteFrameGraph(const FrameGraph& graph, FrameGraphPoo
             const FrameGraphAttachmentPlan& a = group.m_ColorAttachments[c];
             colorTargets[c].texture = GetNative(device, FindGpuTexture(graph, gpuPool, a.m_Texture));
             colorTargets[c].clear_color = { a.m_ClearValue.m_Value[0],
-                                      a.m_ClearValue.m_Value[1],
-                                      a.m_ClearValue.m_Value[2],
-                                      a.m_ClearValue.m_Value[3] };
+                                            a.m_ClearValue.m_Value[1],
+                                            a.m_ClearValue.m_Value[2],
+                                            a.m_ClearValue.m_Value[3] };
             colorTargets[c].load_op = ToSdl(a.m_LoadOp);
             colorTargets[c].store_op = ToSdl(a.m_StoreOp);
         }
@@ -138,8 +143,13 @@ FrameGraphExecuteResult ExecuteFrameGraph(const FrameGraph& graph, FrameGraphPoo
             depthTarget.load_op = ToSdl(group.m_DepthAttachment.m_LoadOp);
             depthTarget.store_op = ToSdl(group.m_DepthAttachment.m_StoreOp);
         }
-        SDL_GPURenderPass* renderPass =
-            SDL_BeginGPURenderPass(device.m_CommandBuffer, colorTargets, colorCount, group.m_HasDepth ? &depthTarget : nullptr);
+        SDL_GPURenderPass* renderPass = SDL_BeginGPURenderPass
+        (
+            device.m_CommandBuffer,
+            colorTargets,
+            colorCount,
+            group.m_HasDepth ? &depthTarget : nullptr
+        );
         if (renderPass == nullptr)
         {
             CORE_LOG_ERROR("render: frame graph render pass failed: %s", SDL_GetError());
@@ -147,7 +157,9 @@ FrameGraphExecuteResult ExecuteFrameGraph(const FrameGraph& graph, FrameGraphPoo
         }
         for (const u32 passIndex : group.m_DeclaredPasses)
         {
-            const FrameGraphPassContext context = { .m_Graph = &graph, .m_PassIndex = passIndex, .m_NativeRenderPass = renderPass };
+            const FrameGraphPassContext context = { .m_Graph = &graph,
+                                                    .m_PassIndex = passIndex,
+                                                    .m_NativeRenderPass = renderPass };
             graph.m_Passes[passIndex].m_Execute(context);
         }
         SDL_EndGPURenderPass(renderPass);

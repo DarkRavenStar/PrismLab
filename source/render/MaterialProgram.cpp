@@ -203,7 +203,7 @@ const char* PartProfile(u32 part)
 material::ShaderTarget TargetFor(const Device& device)
 {
     return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0 ? material::ShaderTarget::SPIRV
-                                                              : material::ShaderTarget::DXIL;
+                                                                      : material::ShaderTarget::DXIL;
 }
 
 // The Vulkan SDK's dxc has no dxil.dll next to it, so it emits unsigned DXIL that Direct3D 12 rejects. The Windows SDK
@@ -272,7 +272,8 @@ void DestroyPipelines(MaterialProgram& program)
     DestroyShader(*program.m_Device, program.m_DumpFragmentShader);
     program.m_LitPipeline = {};
     program.m_DumpPipeline = {};
-    program.m_LitVertexShader = program.m_LitFragmentShader = program.m_DumpVertexShader = program.m_DumpFragmentShader = {};
+    program.m_LitVertexShader = program.m_LitFragmentShader = program.m_DumpVertexShader =
+        program.m_DumpFragmentShader = {};
 }
 }  // namespace
 
@@ -293,7 +294,8 @@ material::ShaderTarget MaterialShaderTarget(const Device& device)
 
 std::string BuildMaterialHlsl(const material::Ir& ir)
 {
-    return std::string(TEXTURE_DECLARATIONS_HLSL) + material::EmitHlsl(ir, { .m_HasSwatchEntry = false }) + MATERIAL_WRAPPER_HLSL;
+    return std::string(TEXTURE_DECLARATIONS_HLSL) + material::EmitHlsl(ir, { .m_HasSwatchEntry = false }) +
+           MATERIAL_WRAPPER_HLSL;
 }
 
 void SubmitMaterial(
@@ -358,7 +360,8 @@ void SubmitMaterialHlsl(
     }
     if (core::IsInvalidHandle(program.m_LitPipeline))
     {
-        program.m_Parameters = program.m_PendingParameters;  // nothing is drawing yet: no older layout to keep consistent
+        program.m_Parameters =
+            program.m_PendingParameters;  // nothing is drawing yet: no older layout to keep consistent
     }
     const std::string hlsl = std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
     for (u32 part = 0; part < PART_COUNT; ++part)
@@ -585,9 +588,9 @@ void DestroyMaterial(MaterialProgram& program)
 MaterialBinding MakeMaterialBinding(const MaterialProgram& program)
 {
     MaterialBinding result = { .m_Pipeline = program.m_LitPipeline,
-                            .m_Textures = {},
-                            .m_Parameters = program.m_Parameters.data(),
-                            .m_ParameterBytes = static_cast<u32>(program.m_Parameters.size() * sizeof(f32)) };
+                               .m_Textures = {},
+                               .m_Parameters = program.m_Parameters.data(),
+                               .m_ParameterBytes = static_cast<u32>(program.m_Parameters.size() * sizeof(f32)) };
     for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
     {
         result.m_Textures[slot] =
@@ -619,7 +622,8 @@ DumpInputs MakeDumpInputs(u32 x, u32 y, u32 size)
 bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>& out)
 {
     PROFILE_ZONE("render::DumpSurface");
-    if (program.m_Device == nullptr || core::IsInvalidHandle(program.m_DumpPipeline) || !program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
+    if (program.m_Device == nullptr || core::IsInvalidHandle(program.m_DumpPipeline) ||
+        !program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
     {
         return false;
     }
@@ -672,7 +676,8 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         SDL_EndGPURenderPass(pass);
         std::vector<u8> bytes;
-        ok = EndFrame(device, target, &bytes) && bytes.size() == channels.size() / SURFACE_DUMP_MODE_COUNT * sizeof(f32);
+        ok =
+            EndFrame(device, target, &bytes) && bytes.size() == channels.size() / SURFACE_DUMP_MODE_COUNT * sizeof(f32);
         if (ok)
         {
             const f32* pixels = reinterpret_cast<const f32*>(bytes.data());

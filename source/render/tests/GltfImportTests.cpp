@@ -69,7 +69,10 @@ TEST_CASE(EmbeddedTriangleImportsGeometryMaterialAndHierarchy)
     const Affine& parent = model.m_Instances[0].m_WorldFromLocal;
     const Affine& child = model.m_Instances[1].m_WorldFromLocal;
     TEST_CHECK(parent.m_Values[3] == 2.0f && parent.m_Values[0] == 1.0f);
-    TEST_CHECK(child.m_Values[3] == 2.0f && child.m_Values[7] == 3.0f && child.m_Values[0] == 2.0f && child.m_Values[5] == 2.0f);
+    TEST_CHECK
+    (
+        child.m_Values[3] == 2.0f && child.m_Values[7] == 3.0f && child.m_Values[0] == 2.0f && child.m_Values[5] == 2.0f
+    );
     TEST_REQUIRE(model.m_Materials.size() == 1);
     const ModelMaterial& material = model.m_Materials[0];
     TEST_CHECK(material.m_Name == "red metal" && model.m_Primitives[0].m_Material == 0);
@@ -171,7 +174,8 @@ TEST_CASE(ShowcaseMakesCopiesOfModelsWithMaterialVariants)
         {
             std::copy(material.m_BaseColor, material.m_BaseColor + 3, firstBaseColor);
         }
-        distinct += (material.m_BaseColor[0] != firstBaseColor[0] || material.m_BaseColor[1] != firstBaseColor[1]) ? 1u : 0u;
+        distinct +=
+            (material.m_BaseColor[0] != firstBaseColor[0] || material.m_BaseColor[1] != firstBaseColor[1]) ? 1u : 0u;
     }
     TEST_CHECK(distinct > 5);
     TEST_CHECK(!CreateModelShowcase(scene, {}, desc, 1.0f));  // no models: refused

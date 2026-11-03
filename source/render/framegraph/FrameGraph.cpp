@@ -73,7 +73,13 @@ void ResetFrameGraph(FrameGraph& graph)
 
 namespace
 {
-FrameGraphTexture AddTexture(FrameGraph& graph, const FrameGraphTextureDesc& desc, bool isImported, bool hasContent, u64 userData)
+FrameGraphTexture AddTexture(
+    FrameGraph& graph,
+    const FrameGraphTextureDesc& desc,
+    bool isImported,
+    bool hasContent,
+    u64 userData
+)
 {
     FrameGraphTextureRecord record;
     record.m_NameStorage = desc.m_DebugName ? desc.m_DebugName : "";
@@ -129,12 +135,20 @@ FrameGraphTexture CreateTransientTexture(FrameGraphPassBuilder& builder, const F
     return texture;
 }
 
-void WriteColorAttachment(FrameGraphPassBuilder& builder, FrameGraphTexture texture, const FrameGraphAttachmentDesc& desc)
+void WriteColorAttachment(
+    FrameGraphPassBuilder& builder,
+    FrameGraphTexture texture,
+    const FrameGraphAttachmentDesc& desc
+)
 {
     builder.m_Graph->m_Passes[builder.m_PassIndex].m_ColorAttachments.push_back({ texture, desc });
 }
 
-void WriteDepthAttachment(FrameGraphPassBuilder& builder, FrameGraphTexture texture, const FrameGraphAttachmentDesc& desc)
+void WriteDepthAttachment(
+    FrameGraphPassBuilder& builder,
+    FrameGraphTexture texture,
+    const FrameGraphAttachmentDesc& desc
+)
 {
     builder.m_Graph->m_Passes[builder.m_PassIndex].m_DepthAttachment = { texture, desc };
 }
@@ -425,12 +439,14 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
         {
             FrameGraphCompiledPass& lastCompiledPass = graph.m_CompiledPasses.back();
             const FrameGraphPassRecord& firstPass = graph.m_Passes[lastCompiledPass.m_DeclaredPasses.front()];
-            bool hasSameAttachments =
-                firstPass.m_ColorAttachments.size() == p.m_ColorAttachments.size() && SameTexture(firstPass.m_DepthAttachment.m_Texture, p.m_DepthAttachment.m_Texture);
-            bool keepsContents = IsValid(p.m_DepthAttachment.m_Texture) ? p.m_DepthAttachment.m_Desc.m_KeepsContents : true;
+            bool hasSameAttachments = firstPass.m_ColorAttachments.size() == p.m_ColorAttachments.size() &&
+                                      SameTexture(firstPass.m_DepthAttachment.m_Texture, p.m_DepthAttachment.m_Texture);
+            bool keepsContents =
+                IsValid(p.m_DepthAttachment.m_Texture) ? p.m_DepthAttachment.m_Desc.m_KeepsContents : true;
             for (size_t c = 0; hasSameAttachments && c < p.m_ColorAttachments.size(); ++c)
             {
-                hasSameAttachments = SameTexture(firstPass.m_ColorAttachments[c].m_Texture, p.m_ColorAttachments[c].m_Texture);
+                hasSameAttachments =
+                    SameTexture(firstPass.m_ColorAttachments[c].m_Texture, p.m_ColorAttachments[c].m_Texture);
                 keepsContents &= p.m_ColorAttachments[c].m_Desc.m_KeepsContents;
             }
             bool samplesAttachment = false;
@@ -465,18 +481,22 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
             compiledPass.m_SampledTextures = p.m_SampledTextures;
             for (const FrameGraphAttachment& c : p.m_ColorAttachments)
             {
-                compiledPass.m_ColorAttachments.push_back({ c.m_Texture, DeriveLoadOp(c.m_Desc), FrameGraphStoreOp::DONT_CARE, c.m_Desc.m_ClearValue });
+                compiledPass.m_ColorAttachments.push_back
+                (
+                    { c.m_Texture, DeriveLoadOp(c.m_Desc), FrameGraphStoreOp::DONT_CARE, c.m_Desc.m_ClearValue }
+                );
             }
             if (IsValid(p.m_DepthAttachment.m_Texture))
             {
                 compiledPass.m_HasDepth = true;
                 compiledPass.m_DepthAttachment = { p.m_DepthAttachment.m_Texture,
-                                  DeriveLoadOp(p.m_DepthAttachment.m_Desc),
-                                  FrameGraphStoreOp::DONT_CARE,
-                                  p.m_DepthAttachment.m_Desc.m_ClearValue };
+                                                   DeriveLoadOp(p.m_DepthAttachment.m_Desc),
+                                                   FrameGraphStoreOp::DONT_CARE,
+                                                   p.m_DepthAttachment.m_Desc.m_ClearValue };
             }
-            const FrameGraphTexture sizeSource =
-                !compiledPass.m_ColorAttachments.empty() ? compiledPass.m_ColorAttachments[0].m_Texture : compiledPass.m_DepthAttachment.m_Texture;
+            const FrameGraphTexture sizeSource = !compiledPass.m_ColorAttachments.empty()
+                                                     ? compiledPass.m_ColorAttachments[0].m_Texture
+                                                     : compiledPass.m_DepthAttachment.m_Texture;
             if (IsValid(sizeSource))
             {
                 compiledPass.m_Width = graph.m_Textures[sizeSource.m_Index].m_Desc.m_Width;
@@ -503,7 +523,9 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
             for (const FrameGraphTexture t : *list)
             {
                 FrameGraphTextureRecord& texture = graph.m_Textures[t.m_Index];
-                texture.m_FirstCompiledPass = texture.m_FirstCompiledPass < 0 ? p.m_CompiledPass : std::min(texture.m_FirstCompiledPass, p.m_CompiledPass);
+                texture.m_FirstCompiledPass = texture.m_FirstCompiledPass < 0
+                                                  ? p.m_CompiledPass
+                                                  : std::min(texture.m_FirstCompiledPass, p.m_CompiledPass);
                 texture.m_LastCompiledPass = std::max(texture.m_LastCompiledPass, p.m_CompiledPass);
             }
         }
@@ -578,7 +600,8 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
         for (size_t s = 0; s < pool.m_Slots.size() && chosen < 0; ++s)
         {
             const FrameGraphPoolSlot& slot = pool.m_Slots[s];
-            if (slot.m_IsAlive && slot.m_BusyUntilCompiledPass < texture.m_FirstCompiledPass && HaveSameSizeAndFormat(slot.m_Desc, texture.m_Desc))
+            if (slot.m_IsAlive && slot.m_BusyUntilCompiledPass < texture.m_FirstCompiledPass &&
+                HaveSameSizeAndFormat(slot.m_Desc, texture.m_Desc))
             {
                 chosen = static_cast<i32>(s);
             }
@@ -647,10 +670,12 @@ FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
         debugPass.m_Name = passRecord.m_Name;
         debugPass.m_IsCulled = passRecord.m_IsCulled;
         debugPass.m_CompiledPass = passRecord.m_CompiledPass;
-        if (passRecord.m_CompiledPass >= 0 && static_cast<size_t>(passRecord.m_CompiledPass) < graph.m_CompiledPasses.size())
+        if (passRecord.m_CompiledPass >= 0 &&
+            static_cast<size_t>(passRecord.m_CompiledPass) < graph.m_CompiledPasses.size())
         {
-            debugPass.m_IsMergedIntoEarlier = graph.m_CompiledPasses[static_cast<size_t>(passRecord.m_CompiledPass)].m_DeclaredPasses.front() !=
-                                       static_cast<u32>(&passRecord - graph.m_Passes.data());
+            debugPass.m_IsMergedIntoEarlier =
+                graph.m_CompiledPasses[static_cast<size_t>(passRecord.m_CompiledPass)].m_DeclaredPasses.front() !=
+                static_cast<u32>(&passRecord - graph.m_Passes.data());
         }
         CollectWrittenTextures(passRecord, list);
         for (const FrameGraphTexture textureRecord : list)
@@ -709,10 +734,10 @@ FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
             const FrameGraphTextureRecord& textureRecord = graph.m_Textures[a.m_Texture.m_Index];
             const u64 bytes = TextureBytes(textureRecord.m_Desc);
             debugCompiledPass.m_Attachments.push_back({ textureRecord.m_NameStorage,
-                                            a.m_LoadOp,
-                                            a.m_StoreOp,
-                                            (a.m_LoadOp == FrameGraphLoadOp::LOAD ? bytes : 0) +
-                                                (a.m_StoreOp == FrameGraphStoreOp::STORE ? bytes : 0) });
+                                                        a.m_LoadOp,
+                                                        a.m_StoreOp,
+                                                        (a.m_LoadOp == FrameGraphLoadOp::LOAD ? bytes : 0) +
+                                                            (a.m_StoreOp == FrameGraphStoreOp::STORE ? bytes : 0) });
         };
         for (const FrameGraphAttachmentPlan& c : compiledPass.m_ColorAttachments)
         {
@@ -746,7 +771,8 @@ std::string DescribeFrameGraph(const FrameGraph& graph)
         out += line;
         if (!p.m_IsCulled && p.m_CompiledPass >= 0)
         {
-            const bool copy = view.m_CompiledPasses[static_cast<size_t>(p.m_CompiledPass)].m_Kind == FrameGraphPassKind::COPY;
+            const bool copy =
+                view.m_CompiledPasses[static_cast<size_t>(p.m_CompiledPass)].m_Kind == FrameGraphPassKind::COPY;
             std::snprintf(line, sizeof line, " %s %d", copy ? "copy" : "render pass", p.m_CompiledPass);
             out += line;
         }
@@ -765,7 +791,14 @@ std::string DescribeFrameGraph(const FrameGraph& graph)
     for (size_t g = 0; g < view.m_CompiledPasses.size(); ++g)
     {
         const FrameGraphDebugCompiledPass& group = view.m_CompiledPasses[g];
-        std::snprintf(line, sizeof line, "%s %zu:", group.m_Kind == FrameGraphPassKind::RENDER ? "render pass" : "copy", g);
+        std::snprintf
+        (
+            line,
+            sizeof line,
+            "%s %zu:",
+            group.m_Kind == FrameGraphPassKind::RENDER ? "render pass" : "copy",
+            g
+        );
         out += line;
         for (const FrameGraphDebugCompiledPass::Attachment& a : group.m_Attachments)
         {

@@ -9,9 +9,9 @@
 #include <random>
 #include <string>
 
-#include <material/NodeCatalog.h>
 #include <material/Compiler.h>
 #include <material/HlslBackend.h>
+#include <material/NodeCatalog.h>
 #include <material/ShaderService.h>
 #include <reflect/Registry.h>
 #include <test/TestFramework.h>
@@ -54,18 +54,19 @@ struct Fixture
     graph::NodeHandle AddNode(const char* kind)
     {
         graph::NodeHandle n;
-        m_AllSucceeded &= AddMaterialNode(m_Graph, TestCatalog(), FindKind(TestCatalog(), kind), &n) == graph::Error::NONE;
+        m_AllSucceeded &=
+            AddMaterialNode(m_Graph, TestCatalog(), FindKind(TestCatalog(), kind), &n) == graph::Error::NONE;
         return n;
     }
     void Link(graph::NodeHandle from, u32 outputSlot, graph::NodeHandle to, u32 inputSlot)
     {
         m_AllSucceeded &= graph::AddLink
-                (
-                    m_Graph,
-                    graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputSlot),
-                    graph::FindSocket(m_Graph, to, graph::Direction::INPUT, inputSlot),
-                    nullptr
-                ) == graph::Error::NONE;
+                          (
+                              m_Graph,
+                              graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputSlot),
+                              graph::FindSocket(m_Graph, to, graph::Direction::INPUT, inputSlot),
+                              nullptr
+                          ) == graph::Error::NONE;
     }
     void SetInputDefault(graph::NodeHandle node, u32 inputSlot, f32 x, f32 y = 0.0f, f32 z = 0.0f)
     {
@@ -86,36 +87,36 @@ void BuildFullGraph(Fixture& f)
     const graph::NodeHandle checker = f.AddNode("CheckerTexture");    // floor(1.2) + floor(2.4) = 3, odd -> 0.8 grey
     f.Link(uv, 0, checker, 0);
     f.SetInputDefault(checker, 1, 4.0f);
-    const graph::NodeHandle fresnel = f.AddNode("Fresnel");       // f0 0.04, cos 0.8: 0.04 + 0.96 * 0.2^5 = 0.0403072
+    const graph::NodeHandle fresnel = f.AddNode("Fresnel");  // f0 0.04, cos 0.8: 0.04 + 0.96 * 0.2^5 = 0.0403072
     const graph::NodeHandle red = f.AddNode("Rgb");
     f.SetInputDefault(red, 0, 1.0f, 0.0f, 0.0f);
-    const graph::NodeHandle mix = f.AddNode("MixColor");          // lerp(0.8 grey, red, F)
+    const graph::NodeHandle mix = f.AddNode("MixColor");  // lerp(0.8 grey, red, F)
     f.Link(fresnel, 0, mix, 0);
     f.Link(checker, 0, mix, 1);
     f.Link(red, 0, mix, 2);
-    const graph::NodeHandle divide = f.AddNode("Divide");         // 1 / 0 -> 0
+    const graph::NodeHandle divide = f.AddNode("Divide");  // 1 / 0 -> 0
     f.SetInputDefault(divide, 1, 0.0f);
-    const graph::NodeHandle power = f.AddNode("Power");           // 0.5^2 = 0.25
+    const graph::NodeHandle power = f.AddNode("Power");  // 0.5^2 = 0.25
     f.SetInputDefault(power, 0, 0.5f);
     f.SetInputDefault(power, 1, 2.0f);
-    const graph::NodeHandle add = f.AddNode("Add");               // 0.25 + 1 = 1.25
+    const graph::NodeHandle add = f.AddNode("Add");  // 0.25 + 1 = 1.25
     f.Link(power, 0, add, 0);
     f.SetInputDefault(add, 1, 1.0f);
-    const graph::NodeHandle clamp = f.AddNode("Clamp");           // 1.0
+    const graph::NodeHandle clamp = f.AddNode("Clamp");  // 1.0
     f.Link(add, 0, clamp, 0);
-    const graph::NodeHandle combine = f.AddNode("CombineXyz");    // (3, 0, 4)
+    const graph::NodeHandle combine = f.AddNode("CombineXyz");  // (3, 0, 4)
     f.SetInputDefault(combine, 0, 3.0f);
     f.SetInputDefault(combine, 2, 4.0f);
-    const graph::NodeHandle normalize = f.AddNode("Normalize");   // (0.6, 0, 0.8)
+    const graph::NodeHandle normalize = f.AddNode("Normalize");  // (0.6, 0, 0.8)
     f.Link(combine, 0, normalize, 0);
     const graph::NodeHandle separate = f.AddNode("SeparateXyz");
     f.Link(normalize, 0, separate, 0);
     const graph::NodeHandle normal = f.AddNode("GeometryNormal");
     const graph::NodeHandle view = f.AddNode("ViewDirection");
-    const graph::NodeHandle dot = f.AddNode("DotProduct");        // 0.8
+    const graph::NodeHandle dot = f.AddNode("DotProduct");  // 0.8
     f.Link(normal, 0, dot, 0);
     f.Link(view, 0, dot, 1);
-    const graph::NodeHandle emission = f.AddNode("CombineXyz");   // (0.6, 0.8, 0)
+    const graph::NodeHandle emission = f.AddNode("CombineXyz");  // (0.6, 0.8, 0)
     f.Link(separate, 0, emission, 0);
     f.Link(dot, 0, emission, 1);
     const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
@@ -148,7 +149,11 @@ void CheckFullSurface(const MaterialSurface& surface)
     TEST_CHECK(surface.m_BaseMetalness == 0.0f);
     TEST_CHECK(IsNearlyEqual(surface.m_SpecularRoughness, 1.0f));
     TEST_CHECK(IsNearlyEqual(surface.m_SpecularIor, 1.5f));
-    TEST_CHECK(IsNearlyEqual(surface.m_EmissionColor.m_X, 0.6f) && IsNearlyEqual(surface.m_EmissionColor.m_Y, 0.8f) && surface.m_EmissionColor.m_Z == 0.0f);
+    TEST_CHECK
+    (
+        IsNearlyEqual(surface.m_EmissionColor.m_X, 0.6f) && IsNearlyEqual(surface.m_EmissionColor.m_Y, 0.8f) &&
+        surface.m_EmissionColor.m_Z == 0.0f
+    );
     TEST_CHECK(surface.m_GeometryNormal.m_Z == 1.0f);
     TEST_CHECK(surface.m_GeometryOpacity == 1.0f);
 }
@@ -206,7 +211,7 @@ bool HasCode(const std::vector<Diagnostic>& diagnostics, DiagnosticCode code)
     }
     return false;
 }
-} // namespace
+}  // namespace
 
 TEST_CASE(CatalogueFromMetaRecords)
 {
@@ -220,7 +225,10 @@ TEST_CASE(CatalogueFromMetaRecords)
     TEST_CHECK(TestCatalog().m_Sockets.m_Op[TestCatalog().m_OutputBegin[separate] + 2] == Op::EXTRACT);
     TEST_CHECK(TestCatalog().m_Sockets.m_Immediate[TestCatalog().m_OutputBegin[separate] + 2] == 2);
     const u32 fresnel = FindKind(TestCatalog(), "Fresnel");
-    TEST_CHECK(TestCatalog().m_Sockets.m_DefaultKind[TestCatalog().m_InputBegin[fresnel] + 1] == DefaultKind::ATTRIBUTE);
+    TEST_CHECK
+    (
+        TestCatalog().m_Sockets.m_DefaultKind[TestCatalog().m_InputBegin[fresnel] + 1] == DefaultKind::ATTRIBUTE
+    );
 }
 
 TEST_CASE(CatalogueRejectsBadRecords)
@@ -275,9 +283,9 @@ TEST_CASE(OptimizerFoldsMergesAndRemoves)
     TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
     const u32 before = ir.Count();
     const OptimizeStats stats = Optimize(ir);
-    TEST_CHECK(stats.m_Folded > 0);    // power, add, clamp, divide, combine, normalize ... are constant
-    TEST_CHECK(stats.m_Merged > 0);    // repeated attributes and equal constants
-    TEST_CHECK(stats.m_Removed > 0);   // the unused Multiply
+    TEST_CHECK(stats.m_Folded > 0);  // power, add, clamp, divide, combine, normalize ... are constant
+    TEST_CHECK(stats.m_Merged > 0);  // repeated attributes and equal constants
+    TEST_CHECK(stats.m_Removed > 0);  // the unused Multiply
     TEST_CHECK(ir.Count() < before);
     TEST_CHECK(MatchesGolden("full_baked.opt.ir", DumpIr(ir)));
 
@@ -286,7 +294,7 @@ TEST_CASE(OptimizerFoldsMergesAndRemoves)
     TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, live, diagnostics));
     TEST_CHECK(MatchesGolden("full_parameters.ir", DumpIr(live)));
     const OptimizeStats liveStats = Optimize(live);
-    TEST_CHECK(liveStats.m_ParametersRemoved > 0); // the unused Multiply's second input
+    TEST_CHECK(liveStats.m_ParametersRemoved > 0);  // the unused Multiply's second input
     TEST_CHECK(MatchesGolden("full_parameters.opt.ir", DumpIr(live)));
     TEST_CHECK(MatchesGolden("full_parameters.hlsl", EmitHlsl(live)));
 }
@@ -301,7 +309,7 @@ TEST_CASE(ParameterEditNeedsNoRecompile)
     Optimize(ir);
     // Find the slot that edits the Rgb node's colour and change it to green.
     std::vector<Vec4> params = ir.m_Parameters;
-    const graph::NodeHandle red{ 3, 1 }; // fourth node added in BuildFullGraph (slot 3)
+    const graph::NodeHandle red{ 3, 1 };  // fourth node added in BuildFullGraph (slot 3)
     bool found = false;
     for (u32 p = 0; p < params.size(); ++p)
     {
@@ -336,14 +344,18 @@ TEST_CASE(SourceMappingPointsAtNodes)
 TEST_CASE(MalformedGraphs)
 {
     {
-        Fixture f; // no output
+        Fixture f;  // no output
         f.AddNode("Value");
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) && HasCode(diagnostics, DiagnosticCode::NO_OUTPUT));
+        TEST_CHECK
+        (
+            !Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
+            HasCode(diagnostics, DiagnosticCode::NO_OUTPUT)
+        );
     }
     {
-        Fixture f; // two outputs, unlinked surface input
+        Fixture f;  // two outputs, unlinked surface input
         const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
         const graph::NodeHandle a = f.AddNode("MaterialOutput");
         f.Link(surface, 0, a, 0);
@@ -354,19 +366,27 @@ TEST_CASE(MalformedGraphs)
         TEST_CHECK(HasCode(diagnostics, DiagnosticCode::REQUIRED_INPUT_UNLINKED));
     }
     {
-        Fixture f; // unknown kind and wrong sockets
+        Fixture f;  // unknown kind and wrong sockets
         graph::NodeHandle n;
         graph::AddNode(f.m_Graph, { .m_Kind = 9999 }, &n);
         const graph::SocketTypeId one[] = { 0 };
-        graph::AddNode(f.m_Graph, { .m_Kind = FindKind(TestCatalog(), "Add"), .m_InputTypes = one, .m_OutputTypes = one }, &n);
+        graph::AddNode
+        (
+            f.m_Graph,
+            { .m_Kind = FindKind(TestCatalog(), "Add"), .m_InputTypes = one, .m_OutputTypes = one },
+            &n
+        );
         Ir ir;
         std::vector<Diagnostic> diagnostics;
         TEST_CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
-        TEST_CHECK(HasCode(diagnostics, DiagnosticCode::UNKNOWN_KIND) && HasCode(diagnostics, DiagnosticCode::SOCKET_MISMATCH));
+        TEST_CHECK
+        (
+            HasCode(diagnostics, DiagnosticCode::UNKNOWN_KIND) && HasCode(diagnostics, DiagnosticCode::SOCKET_MISMATCH)
+        );
         TEST_CHECK(diagnostics[0].m_Message.size() > 10);
     }
     {
-        Fixture f; // a vec3 into a float input (loader path without type checks)
+        Fixture f;  // a vec3 into a float input (loader path without type checks)
         const graph::NodeHandle n = f.AddNode("GeometryNormal");
         const graph::NodeHandle add = f.AddNode("Add");
         graph::AddLinkUnchecked
@@ -378,11 +398,15 @@ TEST_CASE(MalformedGraphs)
         );
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) && HasCode(diagnostics, DiagnosticCode::TYPE_MISMATCH));
+        TEST_CHECK
+        (
+            !Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
+            HasCode(diagnostics, DiagnosticCode::TYPE_MISMATCH)
+        );
         TEST_CHECK(diagnostics[0].m_Node == add && diagnostics[0].m_Slot == 0);
     }
     {
-        Fixture f; // cycle
+        Fixture f;  // cycle
         const graph::NodeHandle a = f.AddNode("Add");
         const graph::NodeHandle b = f.AddNode("Add");
         f.Link(a, 0, b, 0);
@@ -395,7 +419,11 @@ TEST_CASE(MalformedGraphs)
         );
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) && HasCode(diagnostics, DiagnosticCode::CYCLE));
+        TEST_CHECK
+        (
+            !Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
+            HasCode(diagnostics, DiagnosticCode::CYCLE)
+        );
     }
 }
 
@@ -418,7 +446,7 @@ graph::NodeHandle BuildTextured(Fixture& f)
     f.Link(surface, 0, output, 0);
     return imageTexture;
 }
-} // namespace
+}  // namespace
 
 TEST_CASE(TextureOpSamplesItsSlot)
 {
@@ -426,7 +454,10 @@ TEST_CASE(TextureOpSamplesItsSlot)
     // (0.5, 0.5) is the average of all four; (1.25, -0.75) wraps to (0.25, 0.25) = red; empty texture = white.
     const Rgba8Image texture{ TEXELS, 2, 2 };
     const Vec4 top = SampleTexture(texture, 0.5f, 0.25f);
-    TEST_CHECK(IsNearlyEqual(top.m_X, 0.5f) && IsNearlyEqual(top.m_Y, 0.5f) && top.m_Z == 0.0f && IsNearlyEqual(top.m_W, 1.0f));
+    TEST_CHECK
+    (
+        IsNearlyEqual(top.m_X, 0.5f) && IsNearlyEqual(top.m_Y, 0.5f) && top.m_Z == 0.0f && IsNearlyEqual(top.m_W, 1.0f)
+    );
     const Vec4 mid = SampleTexture(texture, 0.5f, 0.5f);
     TEST_CHECK(IsNearlyEqual(mid.m_X, 0.5f) && IsNearlyEqual(mid.m_Y, 0.5f) && IsNearlyEqual(mid.m_Z, 0.25f));
     TEST_CHECK(IsNearlyEqual(mid.m_W, (3.0f + 128.0f / 255.0f) / 4.0f));
@@ -459,10 +490,11 @@ TEST_CASE(TextureOpSamplesItsSlot)
         if (bake)
         {
             TEST_CHECK(MatchesGolden("texture_baked.opt.ir", DumpIr(ir)));
-            TEST_CHECK
+            TEST_CHECK(MatchesGolden
             (
-                MatchesGolden("texture_baked.hlsl", EmitHlsl(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true }))
-            );
+                "texture_baked.hlsl",
+                EmitHlsl(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })
+            ));
         }
 
         // uv (0.25, 0.125) * scale 2 = (0.5, 0.25): halfway between red and green. The texture sits in slot 2 only.
@@ -475,12 +507,19 @@ TEST_CASE(TextureOpSamplesItsSlot)
         std::vector<Vec4> values;
         MaterialSurface surface;
         Interpret(ir, inputSlot, {}, values, &surface);
-        TEST_CHECK(IsNearlyEqual(surface.m_BaseColor.m_X, 0.5f) && IsNearlyEqual(surface.m_BaseColor.m_Y, 0.5f) && surface.m_BaseColor.m_Z == 0.0f);
+        TEST_CHECK
+        (
+            IsNearlyEqual(surface.m_BaseColor.m_X, 0.5f) && IsNearlyEqual(surface.m_BaseColor.m_Y, 0.5f) &&
+            surface.m_BaseColor.m_Z == 0.0f
+        );
         TEST_CHECK(surface.m_BaseColor.m_W == 0.0f);  // colour = F3: alpha masked off
 
         inputSlot.m_Textures = nullptr;  // nothing bound: white, like the renderer's empty slots
         Interpret(ir, inputSlot, {}, values, &surface);
-        TEST_CHECK(surface.m_BaseColor.m_X == 1.0f && surface.m_BaseColor.m_Y == 1.0f && surface.m_BaseColor.m_Z == 1.0f);
+        TEST_CHECK
+        (
+            surface.m_BaseColor.m_X == 1.0f && surface.m_BaseColor.m_Y == 1.0f && surface.m_BaseColor.m_Z == 1.0f
+        );
     }
 
     // HLSL: the call names the slot; declarations only on request, guarded for a host that declares them too.
@@ -508,7 +547,11 @@ TEST_CASE(TextureSlotMustBeTyped)
     TEST_REQUIRE(f.m_AllSucceeded);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) && HasCode(diagnostics, DiagnosticCode::NOT_CONSTANT));
+    TEST_CHECK
+    (
+        !Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
+        HasCode(diagnostics, DiagnosticCode::NOT_CONSTANT)
+    );
     TEST_CHECK(!diagnostics.empty() && diagnostics[0].m_Node == tex && diagnostics[0].m_Slot == 2);
 
     Fixture clampFixture;  // slot 9 clamps to the last slot; the slot never becomes a parameter
@@ -574,7 +617,11 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     TEST_CHECK(again.m_State == ShaderState::READY && again.m_IsFromCache);
 
     // Broken HLSL: FAILED with DXC's message, the last good blob stays.
-    SubmitShader(*service, { .m_Key = 1, .m_Hlsl = hlsl + "\n#error broken on purpose\n", .m_Target = ShaderTarget::SPIRV });
+    SubmitShader
+    (
+        *service,
+        { .m_Key = 1, .m_Hlsl = hlsl + "\n#error broken on purpose\n", .m_Target = ShaderTarget::SPIRV }
+    );
     WaitIdle(*service);
     ShaderResult failed;
     QueryShader(*service, 1, ShaderTarget::SPIRV, &failed);

@@ -169,7 +169,8 @@ std::string ConstantLiteral(const Vec4& c, ValueType type)
         case ValueType::F3:
             return "float3(" + FloatLiteral(c.m_X) + ", " + FloatLiteral(c.m_Y) + ", " + FloatLiteral(c.m_Z) + ")";
         default:
-            return "float4(" + FloatLiteral(c.m_X) + ", " + FloatLiteral(c.m_Y) + ", " + FloatLiteral(c.m_Z) + ", " + FloatLiteral(c.m_W) + ")";
+            return "float4(" + FloatLiteral(c.m_X) + ", " + FloatLiteral(c.m_Y) + ", " + FloatLiteral(c.m_Z) + ", " +
+                   FloatLiteral(c.m_W) + ")";
     }
 }
 
@@ -177,7 +178,7 @@ std::string ValueName(u32 id)
 {
     return "v" + std::to_string(id);
 }
-} // namespace
+}  // namespace
 
 std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
 {
@@ -186,14 +187,16 @@ std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
     {
         out += TEXTURE_DECLARATIONS_HLSL;
     }
-    const size_t parameterCount = ir.m_Parameters.size() > 0 ? ir.m_Parameters.size() : 1; // HLSL has no zero-size arrays
+    const size_t parameterCount =
+        ir.m_Parameters.size() > 0 ? ir.m_Parameters.size() : 1;  // HLSL has no zero-size arrays
     out += "\ncbuffer MaterialParams : register(b0, space3)\n{\n    float4 g_MaterialParams[" +
            std::to_string(parameterCount) + "];\n};\n\n";
     out += "MaterialSurface EvaluateMaterial(MaterialInputs input)\n{\n";
     static const char* const ATTRIBUTES[] = { "input.uv", "input.normal", "input.position", "input.view" };
     static const char* const BUILTINS[] = { "prism_checker", "prism_fresnel_schlick" };
-    static const char* const SURFACE_FIELD_NAMES[] = { "base_color",     "base_metalness",  "specular_roughness", "specular_ior",
-                                          "emission_color", "geometry_normal", "geometry_opacity" };
+    static const char* const SURFACE_FIELD_NAMES[] = { "base_color",      "base_metalness", "specular_roughness",
+                                                       "specular_ior",    "emission_color", "geometry_normal",
+                                                       "geometry_opacity" };
     for (u32 i = 0; i < ir.Count(); ++i)
     {
         const Op op = ir.m_Op[i];
@@ -216,7 +219,8 @@ std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
                 break;
             case Op::SPLAT:
                 expression = std::string(HlslType(type)) + "(" + argument(0) + ", " + argument(0) +
-                       (type == ValueType::F2 ? "" : ", " + argument(0)) + (type == ValueType::F4 ? ", " + argument(0) : "") + ")";
+                             (type == ValueType::F2 ? "" : ", " + argument(0)) +
+                             (type == ValueType::F4 ? ", " + argument(0) : "") + ")";
                 break;
             case Op::ADD:
                 expression = argument(0) + " + " + argument(1);
@@ -260,7 +264,8 @@ std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
                 expression += ")";
                 break;
             case Op::TEXTURE:
-                expression = "prism_texture(" + std::to_string(ir.m_Immediate[i]) + ", " + argument(0) + ")" + Swizzle(type);
+                expression =
+                    "prism_texture(" + std::to_string(ir.m_Immediate[i]) + ", " + argument(0) + ")" + Swizzle(type);
                 break;
             case Op::SURFACE:
                 out += "    MaterialSurface " + ValueName(i) + ";\n";
@@ -284,4 +289,4 @@ std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
     }
     return out;
 }
-} // namespace material
+}  // namespace material

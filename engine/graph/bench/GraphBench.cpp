@@ -206,14 +206,7 @@ int main(int argc, char** argv)
         LAYER_WIDTH,
         DELETE_PERCENT
     );
-    std::printf
-    (
-        "%-9s %8s | %10s %10s\n",
-        "op",
-        "nodes",
-        "ms",
-        "ns/n"
-    );
+    std::printf("%-9s %8s | %10s %10s\n", "op", "nodes", "ms", "ns/n");
     for (u32 nodeCount : sizes)
     {
         f64 best[static_cast<u32>(Operation::STRING_COUNT)];
@@ -221,16 +214,10 @@ int main(int argc, char** argv)
         for (u32 op = 0; op < static_cast<u32>(Operation::STRING_COUNT); ++op)
         {
             // ns per node of the graph; delete: per removed node (each removal also takes its links)
-            const u32 perCount = op == static_cast<u32>(Operation::DELETE) ? nodeCount * DELETE_PERCENT / 100 : nodeCount;
+            const u32 perCount =
+                op == static_cast<u32>(Operation::DELETE) ? nodeCount * DELETE_PERCENT / 100 : nodeCount;
             const f64 toNs = 1e6 / (perCount ? perCount : 1);
-            std::printf
-            (
-                "%-9s %8u | %10.3f %10.1f\n",
-                OPERATION_NAMES[op],
-                nodeCount,
-                best[op],
-                best[op] * toNs
-            );
+            std::printf("%-9s %8u | %10.3f %10.1f\n", OPERATION_NAMES[op], nodeCount, best[op], best[op] * toNs);
         }
     }
     return 0;

@@ -73,7 +73,8 @@ template <typename T>
 bool ReserveFreeSlots(core::HandlePool<T>& pool, u32 count)
 {
     u32 freeCount = 0;
-    for (u32 slot = pool.m_FreeHead; slot != core::INVALID_HANDLE_POOL_INDEX && freeCount < count; slot = pool.m_NextFree[slot])
+    for (u32 slot = pool.m_FreeHead; slot != core::INVALID_HANDLE_POOL_INDEX && freeCount < count;
+         slot = pool.m_NextFree[slot])
     {
         ++freeCount;
     }

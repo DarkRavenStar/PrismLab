@@ -49,7 +49,15 @@ void RenderSkyToCube(const SkyDesc& sky, u32 size, EnvironmentCube& cube);
 
 // Equirectangular image (3 floats per pixel, row 0 on top, longitude 0 at the image centre looking down -Z, like most HDRI
 // files) to a cube map; `yawRadians` turns the environment around the up (+Y) axis.
-void ConvertEquirectangularToCube(const f32* rgb, u32 width, u32 height, f32 yawRadians, u32 size, EnvironmentCube& cube);
+void ConvertEquirectangularToCube
+(
+    const f32* rgb,
+    u32 width,
+    u32 height,
+    f32 yawRadians,
+    u32 size,
+    EnvironmentCube& cube
+);
 
 struct IblDesc
 {

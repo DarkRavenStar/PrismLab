@@ -6,8 +6,8 @@
 
 #include <span>
 
-#include <core/HandlePool.h>
 #include <core/BasicTypes.h>
+#include <core/HandlePool.h>
 
 namespace graph
 {

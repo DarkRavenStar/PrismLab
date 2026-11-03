@@ -3,9 +3,9 @@
 #include <string>
 #include <vector>
 
-#include <editor/MockNodeKinds.h>
 #include <editor/Document.h>
 #include <editor/GraphDocument.h>
+#include <editor/MockNodeKinds.h>
 #include <editor/NodeSettingsInspector.h>
 #include <test/TestFramework.h>
 #include <ui/Canvas.h>
@@ -197,7 +197,8 @@ TEST_CASE(EditorGraphBackendMatchesMockBackend)
         TEST_CHECK(mockView.m_Sockets.size() == graphView.m_Sockets.size());
         TEST_CHECK(mockView.m_Links.size() == graphView.m_Links.size());
         TEST_CHECK(mockView.m_Frames.size() == graphView.m_Frames.size());
-        bool same = mockView.m_Nodes.size() == graphView.m_Nodes.size() && mockView.m_Links.size() == graphView.m_Links.size();
+        bool same =
+            mockView.m_Nodes.size() == graphView.m_Nodes.size() && mockView.m_Links.size() == graphView.m_Links.size();
         for (std::size_t n = 0; same && n < mockView.m_Nodes.size(); ++n)
         {
             same = mockView.m_Nodes[n].m_Position == graphView.m_Nodes[n].m_Position &&
@@ -311,7 +312,8 @@ TEST_CASE(EditorNodeSettingsTypeTableIsGenerated)
     TEST_CHECK(type->m_FieldCount == 5);
     const reflect::FieldInfo* width = reflect::FindField(*type, "m_Width");
     TEST_REQUIRE(width != nullptr);
-    const reflect::Attribute* minAttribute = reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "min");
+    const reflect::Attribute* minAttribute =
+        reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "min");
     TEST_REQUIRE(minAttribute != nullptr);
     TEST_CHECK(std::string(minAttribute->m_Value) == "160.0f");
     TEST_CHECK(reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "ui.drag") != nullptr);
@@ -426,7 +428,8 @@ TEST_CASE(EditorMaterialRefusesIncompatibleSocketTypes)
     TEST_REQUIRE(doc != nullptr);
     const ui::GraphView view = doc->View();
     const u32 uvOutput = view.m_Nodes[0].m_FirstSocket;  // TextureCoordinate.uv (vec2)
-    const u32 roughnessInput = view.m_Nodes[6].m_FirstSocket + view.m_Nodes[6].m_OutputCount + 2;  // specular_roughness (float)
+    const u32 roughnessInput =
+        view.m_Nodes[6].m_FirstSocket + view.m_Nodes[6].m_OutputCount + 2;  // specular_roughness (float)
     TEST_CHECK(!doc->Connect(uvOutput, roughnessInput)
     );  // vec2 may not feed a float: engine::graph refuses with the material type rules
 }

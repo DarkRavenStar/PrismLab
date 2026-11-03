@@ -31,14 +31,17 @@ TinyGraph MakeTinyGraph()
     graph.m_Sockets[2] = { .m_Name = "B", .m_Type = ui::SocketType::FLOAT };
     graph.m_Sockets[3] = { .m_Name = "", .m_Type = ui::SocketType::FLOAT };
     graph.m_Sockets[4] = { .m_Name = "", .m_Type = ui::SocketType::FLOAT };
-    graph.m_Nodes[0] = { .m_Title = "SourceText", .m_Position = { 0.0f, 0.0f }, .m_FirstSocket = 0, .m_OutputCount = 1 };
+    graph.m_Nodes[0] = { .m_Title = "SourceText",
+                         .m_Position = { 0.0f, 0.0f },
+                         .m_FirstSocket = 0,
+                         .m_OutputCount = 1 };
     graph.m_Nodes[1] = { .m_Title = "Mix", .m_Position = { 400.0f, 0.0f }, .m_FirstSocket = 1, .m_InputCount = 2 };
     graph.m_Nodes[2] = { .m_Title = "",
-                     .m_Flags = ui::NODE_REROUTE,
-                     .m_Position = { 200.0f, 300.0f },
-                     .m_FirstSocket = 3,
-                     .m_OutputCount = 1,
-                     .m_InputCount = 1 };
+                         .m_Flags = ui::NODE_REROUTE,
+                         .m_Position = { 200.0f, 300.0f },
+                         .m_FirstSocket = 3,
+                         .m_OutputCount = 1,
+                         .m_InputCount = 1 };
     graph.m_Links[0] = { .m_FromSocket = 0, .m_ToSocket = 1 };
     graph.m_Frames[0] = { .m_Title = "Frame", .m_Position = { -50.0f, -50.0f }, .m_Size = { 800.0f, 200.0f } };
     return graph;
@@ -83,7 +86,10 @@ TEST_CASE(UiHitTestNodeSocketFrame)
     TEST_CHECK(ui::HitTestNode(state, g.View(), { 300.0f, 250.0f }) == ui::INVALID_INDEX);
     const ui::Vec2 outputPosition = state.m_SocketPositions[0];
     TEST_CHECK(ui::HitTestSocket(state, g.View(), { outputPosition.x + 4.0f, outputPosition.y + 3.0f }, 10.0f) == 0);
-    TEST_CHECK(ui::HitTestSocket(state, g.View(), { outputPosition.x + 40.0f, outputPosition.y }, 10.0f) == ui::INVALID_INDEX);
+    TEST_CHECK
+    (
+        ui::HitTestSocket(state, g.View(), { outputPosition.x + 40.0f, outputPosition.y }, 10.0f) == ui::INVALID_INDEX
+    );
     TEST_CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, -40.0f }) == 0);
     TEST_CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, 100.0f }) == ui::INVALID_INDEX);
 }
@@ -145,7 +151,10 @@ TEST_CASE(UiPaletteSemantics)
     TEST_CHECK((error & 0xffu) > ((error >> 16) & 0xffu));
     TEST_CHECK(ui::PackColor({ 0x11 / 255.0f, 0x22 / 255.0f, 0x33 / 255.0f, 0x44 / 255.0f }) == 0x44332211u);
     TEST_CHECK(ui::SocketColor(ui::SocketType::FLOAT) != ui::SocketColor(ui::SocketType::VECTOR));
-    TEST_CHECK(ui::MixColors(ui::PACKED_BLACK, ui::PACKED_WHITE, 0.5f) == ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f }));
+    TEST_CHECK
+    (
+        ui::MixColors(ui::PACKED_BLACK, ui::PACKED_WHITE, 0.5f) == ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f })
+    );
     TEST_CHECK
     (
         ui::ScaleBrightness(ui::PackColor({ 0.251f, 0.251f, 0.251f, 1.0f }), 2.0f) ==

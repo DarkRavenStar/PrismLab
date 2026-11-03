@@ -167,7 +167,8 @@ struct FormatOptions
     bool m_BraceOwnLine = false;
     bool m_ExpandInitializer = false;
     bool m_BlankBetweenBlocks = false;
-    u32 m_ExpandMinFieldCount = 3;  // a designated initializer with this many fields (or a nested list) becomes multi-line
+    u32 m_ExpandMinFieldCount =
+        3;  // a designated initializer with this many fields (or a nested list) becomes multi-line
     u32 matrixSize = 4;  // N x N lists of plain values are written one row per line
     bool forceFullAnnotate =
         false;  // tests: range runs normally use the local query instead of annotating the whole file
@@ -230,7 +231,14 @@ bool TokenizeFrom
     void* context
 );
 void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, StructureTable& out, Workspace& workspace);
-void ApplyEdits(const SourceText& source, const EditTable& edits, const FormatOptions& options, Workspace& work, std::string& out);
+void ApplyEdits
+(
+    const SourceText& source,
+    const EditTable& edits,
+    const FormatOptions& options,
+    Workspace& work,
+    std::string& out
+);
 
 // Passes (pass.cpp-style free functions, registered in the table in CodeFormat.cpp).
 void ParenOwnLinePass

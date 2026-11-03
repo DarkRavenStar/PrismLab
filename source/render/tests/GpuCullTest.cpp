@@ -147,7 +147,13 @@ void CheckParticles(Device& device, const char* shaderDirectory)
             ok = BeginFrame(device) && RecordParticles(particles, 1.0f / 60.0f, true);
             if (step + 1 == SPHERE_DISC_COUNT)
             {
-                QueueBufferReadback(device, particles.m_DrawArguments, sizeof(SDL_GPUIndexedIndirectDrawCommand), &drawArguments);
+                QueueBufferReadback
+                (
+                    device,
+                    particles.m_DrawArguments,
+                    sizeof(SDL_GPUIndexedIndirectDrawCommand),
+                    &drawArguments
+                );
             }
             ok = EndFrame(device, {}, nullptr) && ok;
         }
@@ -233,7 +239,11 @@ int main(int argc, char** argv)
     }
 
     GpuCullReadback gpuReadback;
-    Check(RunGpuCull(device, culler, scene, view, gpuReadback), "four compute passes recorded, submitted and read back");
+    Check
+    (
+        RunGpuCull(device, culler, scene, view, gpuReadback),
+        "four compute passes recorded, submitted and read back"
+    );
     Check(gpuReadback.m_Total == cpuRows.size(), "the visible count equals the CPU's");
     std::printf("    visible %zu of %u\n", cpuRows.size(), instanceCount);
     Check(gpuReadback.m_Counts.size() == meshSlotCount, "one counter per mesh slot");
@@ -246,10 +256,15 @@ int main(int argc, char** argv)
     {
         countsEqual &= gpuReadback.m_Counts[meshSlot] == cpuPerMesh[meshSlot].size();
         offsetsEqual &= gpuReadback.m_Offsets[meshSlot] == running;
-        argsEqual &= gpuReadback.m_DrawInstanceCounts[meshSlot] == cpuPerMesh[meshSlot].size() && gpuReadback.m_DrawFirstInstances[meshSlot] == running;
+        argsEqual &= gpuReadback.m_DrawInstanceCounts[meshSlot] == cpuPerMesh[meshSlot].size() &&
+                     gpuReadback.m_DrawFirstInstances[meshSlot] == running;
         if (countsEqual && running + gpuReadback.m_Counts[meshSlot] <= gpuReadback.m_Visible.size())
         {
-            std::vector<u32> bucket(gpuReadback.m_Visible.begin() + running, gpuReadback.m_Visible.begin() + running + gpuReadback.m_Counts[meshSlot]);
+            std::vector<u32> bucket
+            (
+                gpuReadback.m_Visible.begin() + running,
+                gpuReadback.m_Visible.begin() + running + gpuReadback.m_Counts[meshSlot]
+            );
             std::sort(bucket.begin(), bucket.end());  // the order inside a bucket is not deterministic; the set is
             setsEqual &= bucket == cpuPerMesh[meshSlot];
         }
@@ -280,7 +295,11 @@ int main(int argc, char** argv)
     {
         emptyView.m_Frustum.m_Planes[p][3] = -1e9f;
     }
-    Check(RunGpuCull(device, culler, scene, emptyView, emptyReadback) && emptyReadback.m_Total == 0, "an empty frustum draws nothing");
+    Check
+    (
+        RunGpuCull(device, culler, scene, emptyView, emptyReadback) && emptyReadback.m_Total == 0,
+        "an empty frustum draws nothing"
+    );
 
     // Rows removed on the CPU leave the GPU result too (mask 0).
     for (u32 row = 0; row < instanceCount; row += 3)

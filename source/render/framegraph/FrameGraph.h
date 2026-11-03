@@ -246,7 +246,13 @@ struct FrameGraphPassContext
 // ------------------------------------------------------------------------------------------------ declaring
 void ResetFrameGraph(FrameGraph& graph);
 // An external texture (a persistent target, the back buffer). `userData` is returned to the executor to find it.
-FrameGraphTexture ImportTexture(FrameGraph& graph, const FrameGraphTextureDesc& desc, bool hasContent, u64 externalHandle);
+FrameGraphTexture ImportTexture
+(
+    FrameGraph& graph,
+    const FrameGraphTextureDesc& desc,
+    bool hasContent,
+    u64 externalHandle
+);
 void MarkOutput(FrameGraph& graph, FrameGraphTexture texture);
 // Runs `setup` now (declarations are visible to later passes at once) and stores `execute` for later.
 void AddPass
@@ -263,10 +269,24 @@ FrameGraphTexture CreateTransientTexture
     FrameGraphPassBuilder& builder,
     const FrameGraphTextureDesc& desc
 );  // transient; the creating pass must write it first
-void WriteColorAttachment(FrameGraphPassBuilder& builder, FrameGraphTexture texture, const FrameGraphAttachmentDesc& desc);
-void WriteDepthAttachment(FrameGraphPassBuilder& builder, FrameGraphTexture texture, const FrameGraphAttachmentDesc& desc);
+void WriteColorAttachment
+(
+    FrameGraphPassBuilder& builder,
+    FrameGraphTexture texture,
+    const FrameGraphAttachmentDesc& desc
+);
+void WriteDepthAttachment
+(
+    FrameGraphPassBuilder& builder,
+    FrameGraphTexture texture,
+    const FrameGraphAttachmentDesc& desc
+);
 void SampleTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture);  // read as a texture in a shader
-void ReadbackTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture);  // copy to the CPU; makes the pass a copy pass
+void ReadbackTexture
+(
+    FrameGraphPassBuilder& builder,
+    FrameGraphTexture texture
+);  // copy to the CPU; makes the pass a copy pass
 void MarkSideEffect(FrameGraphPassBuilder& builder);  // never culled
 
 // ------------------------------------------------------------------------------------------------ compiling

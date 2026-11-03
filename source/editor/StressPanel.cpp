@@ -54,8 +54,13 @@ void StepStressFrame(StressPanel& panel)
     }
     const render::StressCameraState camera =
         render::MakeStressCamera(panel.m_BuiltInstanceCount, 2.0f, DEFAULT_ASPECT, panel.m_OrbitAngle);
-    const render::CullView view =
-        render::MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, render::PassKind::FORWARD);
+    const render::CullView view = render::MakeCullView
+    (
+        camera.m_ViewProjection,
+        camera.m_Position,
+        camera.m_FarDistance,
+        render::PassKind::FORWARD
+    );
     render::FrameStats stats;
     render::PrepareDrawStream
     (
@@ -76,8 +81,13 @@ void StepStressFrame(StressPanel& panel)
 void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
 {
     ImDrawList* drawList = ImGui::GetWindowDrawList();
-    drawList
-        ->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND), 6.0f);
+    drawList->AddRectFilled
+    (
+        origin,
+        ImVec2(origin.x + size.x, origin.y + size.y),
+        ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND),
+        6.0f
+    );
     const std::vector<render::StressInstance>& instances = panel.m_Scene.m_SourceInstances;
     if (instances.empty())
     {
@@ -105,7 +115,8 @@ void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
     const u32 stride = static_cast<u32>(instances.size()) / MAP_POINT_BUDGET + 1;
     for (u32 i = 0; i < instances.size(); i += stride)  // every instance, faint
     {
-        const ImVec2 point = toMap(instances[i].m_WorldFromLocal.m_Values[3], instances[i].m_WorldFromLocal.m_Values[11]);
+        const ImVec2 point =
+            toMap(instances[i].m_WorldFromLocal.m_Values[3], instances[i].m_WorldFromLocal.m_Values[11]);
         drawList->AddRectFilled
         (
             point,
@@ -122,7 +133,8 @@ void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
         {
             continue;
         }
-        const ImVec2 point = toMap(instances[rows[i]].m_WorldFromLocal.m_Values[3], instances[rows[i]].m_WorldFromLocal.m_Values[11]);
+        const ImVec2 point =
+            toMap(instances[rows[i]].m_WorldFromLocal.m_Values[3], instances[rows[i]].m_WorldFromLocal.m_Values[11]);
         drawList->AddRectFilled(point, ImVec2(point.x + 2.2f, point.y + 2.2f), colour);
     }
     const render::StressCameraState camera =
@@ -153,7 +165,8 @@ bool DrawPicture(const StressPanel& panel)
         ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
         4.0f
     );
-    drawList->AddText(ImVec2(corner.x + 12.0f, corner.y + 10.0f), ui::ThemeColor(ui::ColorRole::TEXT), panel.m_OverlayText);
+    drawList
+        ->AddText(ImVec2(corner.x + 12.0f, corner.y + 10.0f), ui::ThemeColor(ui::ColorRole::TEXT), panel.m_OverlayText);
     return true;
 }
 

@@ -49,7 +49,10 @@ graph::Graph MakeGraph(bool oneLinkPerInput = true, bool recordHistory = true, u
 NodeHandle AddMath(graph::Graph& g, u32 kind = 1, f32 param = 0.0f)
 {
     NodeHandle node;
-    const graph::NodeDesc desc = { .m_Kind = kind, .m_Parameter = param, .m_InputTypes = TWO_FLOATS, .m_OutputTypes = ONE_FLOAT };
+    const graph::NodeDesc desc = { .m_Kind = kind,
+                                   .m_Parameter = param,
+                                   .m_InputTypes = TWO_FLOATS,
+                                   .m_OutputTypes = ONE_FLOAT };
     return graph::AddNode(g, desc, &node) == Error::NONE ? node : NodeHandle{};
 }
 
@@ -120,8 +123,8 @@ bool Same(const Snapshot& a, const Snapshot& b)
     {
         const graph::SocketRecord& x = a.sockets[i];
         const graph::SocketRecord& y = b.sockets[i];
-        if (x.m_Socket != y.m_Socket || x.m_Node != y.m_Node || x.m_Type != y.m_Type || x.m_Direction != y.m_Direction ||
-            x.m_Position != y.m_Position)
+        if (x.m_Socket != y.m_Socket || x.m_Node != y.m_Node || x.m_Type != y.m_Type ||
+            x.m_Direction != y.m_Direction || x.m_Position != y.m_Position)
         {
             return false;
         }
@@ -154,7 +157,8 @@ bool IsTopologicalOrder(const graph::Graph& g, std::span<const NodeHandle> order
         graph::SocketRecord from;
         graph::SocketRecord to;
         graph::GetLink(g, link, &record);
-        if (graph::GetSocket(g, record.m_FromSocket, &from) != Error::NONE || graph::GetSocket(g, record.m_ToSocket, &to) != Error::NONE)
+        if (graph::GetSocket(g, record.m_FromSocket, &from) != Error::NONE ||
+            graph::GetSocket(g, record.m_ToSocket, &to) != Error::NONE)
         {
             return false;
         }
@@ -208,8 +212,14 @@ TEST_CASE("AddNodeAndQuery")
     const SocketTypeId inputs[] = { FLOAT, VEC3 };
     const SocketTypeId outputs[] = { COLOR };
     NodeHandle node;
-    REQUIRE(
-        graph::AddNode(g, { .m_Kind = 7, .m_Parameter = 0.5f, .m_InputTypes = inputs, .m_OutputTypes = outputs }, &node) == Error::NONE
+    REQUIRE
+    (
+        graph::AddNode
+        (
+            g,
+            { .m_Kind = 7, .m_Parameter = 0.5f, .m_InputTypes = inputs, .m_OutputTypes = outputs },
+            &node
+        ) == Error::NONE
     );
     CHECK(graph::IsValid(g, node));
     CHECK((graph::NodeCount(g) == 1 && graph::SocketCount(g) == 3 && graph::LinkCount(g) == 0));
@@ -218,7 +228,11 @@ TEST_CASE("AddNodeAndQuery")
     CHECK((record.m_Kind == 7 && record.m_Parameter == 0.5f));
     graph::SocketRecord socket;
     REQUIRE(graph::GetSocket(g, In(g, node, 1), &socket) == Error::NONE);
-    CHECK((socket.m_Node == node && socket.m_Type == VEC3 && socket.m_Direction == Direction::INPUT && socket.m_Position == 1));
+    CHECK
+    (
+        (socket.m_Node == node && socket.m_Type == VEC3 && socket.m_Direction == Direction::INPUT &&
+         socket.m_Position == 1)
+    );
     REQUIRE(graph::GetSocket(g, Out(g, node), &socket) == Error::NONE);
     CHECK((socket.m_Type == COLOR && socket.m_Direction == Direction::OUTPUT && socket.m_Position == 0));
     CHECK(core::IsInvalidHandle(In(g, node, 2)));
@@ -306,9 +320,9 @@ TEST_CASE("CyclesAreRejected")
     REQUIRE(Link(g, a, b) == Error::NONE);
     REQUIRE(Link(g, b, c) == Error::NONE);
     const u64 version = graph::StructureVersion(g);
-    CHECK(Link(g, c, a) == Error::CYCLE);     // closes a -> b -> c -> a
+    CHECK(Link(g, c, a) == Error::CYCLE);  // closes a -> b -> c -> a
     CHECK(Link(g, b, b, 1) == Error::CYCLE);  // self loop
-    CHECK(Link(g, a, c, 1) == Error::NONE);   // a shortcut is still acyclic
+    CHECK(Link(g, a, c, 1) == Error::NONE);  // a shortcut is still acyclic
     CHECK(graph::CanLink(g, Out(g, c), In(g, a, 1)) == Error::CYCLE);
     CHECK((graph::LinkCount(g) == 3 && graph::StructureVersion(g) == version + 1));  // rejected links changed nothing
     graph::DestroyGraph(g);

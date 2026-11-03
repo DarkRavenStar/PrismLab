@@ -212,7 +212,8 @@ TEST_CASE(PassMaskFiltersInstances)
 {
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = 500 }, 1.0f);
-    const CullView depth = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::DEPTH);
+    const CullView depth =
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::DEPTH);
     std::vector<u32> visible;
     CullInstances(scene.m_Instances, depth, visible);
     TEST_CHECK(visible.empty());  // the stress scene draws in the forward pass only
@@ -229,7 +230,10 @@ TEST_CASE(SortKeyFieldsRoundTrip)
     (
         MakeSortKey({ .m_Mesh = 1 }) > MakeSortKey({ .m_Mesh = 0, .m_Material = 65535, .m_NormalizedDepth = 1.0f })
     );  // mesh outranks material and depth
-    TEST_CHECK(MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f }));  // nearer sorts first
+    TEST_CHECK
+    (
+        MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f })
+    );  // nearer sorts first
 }
 
 TEST_CASE(RadixSortIsStableAndMatchesStdSort)
@@ -301,7 +305,8 @@ TEST_CASE(EmptyViewMakesAnEmptyStream)
 {
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = 100 }, 1.0f);
-    CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+    CullView view =
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
     for (u32 p = 0; p < 6; ++p)
     {
         view.m_Frustum.m_Planes[p][3] = -1e9f;  // nothing is inside

@@ -483,11 +483,13 @@ int Run(const RunOptions& options, RunStats& stats)
         }
         auto found = cache.find(job.m_Input);
         cacheChanged |= found == cache.end() || found->second.m_Hash != job.m_NewEntry.m_Hash ||
-                        found->second.m_Size != job.m_NewEntry.m_Size || found->second.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
+                        found->second.m_Size != job.m_NewEntry.m_Size ||
+                        found->second.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
     }
     cacheChanged |= cache.size() != jobs.size();
     std::sort(stems.begin(), stems.end());
-    const std::string registryPath = NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
+    const std::string registryPath =
+        NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
     const int registryWrite = [&]
     {
         METAGEN_ZONE("registry");
@@ -541,8 +543,11 @@ int Run(const RunOptions& options, RunStats& stats)
     }
     if (!options.m_Depfile.empty())
     {
-        std::string text =
-            EscapeDepfilePath(options.m_Stamp.empty() ? registryPath : NormalizePath(fs::absolute(options.m_Stamp, ec))) + ":";
+        std::string text = EscapeDepfilePath
+                           (
+                               options.m_Stamp.empty() ? registryPath : NormalizePath(fs::absolute(options.m_Stamp, ec))
+                           ) +
+                           ":";
         for (const Job& job : jobs)
         {
             text += " \\\n  " + EscapeDepfilePath(job.m_Input);

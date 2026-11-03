@@ -90,7 +90,8 @@ enum class ParallelForKind : u8
 struct JobSystemDesc
 {
     u32 m_WorkerThreadCount = 0;  // 0 = inline mode
-    u32 m_QueueCapacity = DEFAULT_QUEUE_CAPACITY;  // rounded up to a power of two (RoundUpToPowerOfTwo in JobSystem.cpp)
+    u32 m_QueueCapacity =
+        DEFAULT_QUEUE_CAPACITY;  // rounded up to a power of two (RoundUpToPowerOfTwo in JobSystem.cpp)
     // Seeds the victim choice of thieves. Different seeds give different steal orders; results must not change.
     u32 m_StealSeed = 1;
     // Defaults: the fastest correct combination in BENCHMARKS.md (2 to 5 times cheaper single-producer jobs, 7 to 16 ns
@@ -152,7 +153,10 @@ public:
     template <typename Function>
     static Job MakeJob(const char* name, Counter* counter, Function fn)
     {
-        static_assert(sizeof(Function) <= JOB_PAYLOAD_SIZE, "job captures too much: capture a pointer to a struct instead");
+        static_assert(
+            sizeof(Function) <= JOB_PAYLOAD_SIZE,
+            "job captures too much: capture a pointer to a struct instead"
+        );
         static_assert(alignof(Function) <= alignof(void*), "job state is over-aligned");
         static_assert(std::is_trivially_copyable_v<Function>, "job state is moved with memcpy between queues");
         Job job;

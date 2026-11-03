@@ -232,8 +232,12 @@ void SortDrawItemsParallel(
         return;
     }
     scratchItems.resize(itemCount);
-    const u32 chunkTarget =
-        std::clamp(jobSystem.ThreadCount(), 1u, std::min(SORT_MAX_CHUNKS, std::max(1u, itemCount / SORT_MINIMUM_CHUNK_ITEMS)));
+    const u32 chunkTarget = std::clamp
+    (
+        jobSystem.ThreadCount(),
+        1u,
+        std::min(SORT_MAX_CHUNKS, std::max(1u, itemCount / SORT_MINIMUM_CHUNK_ITEMS))
+    );
     const u32 grain = (itemCount + chunkTarget - 1) / chunkTarget;
     const u32 chunkCount = (itemCount + grain - 1) / grain;
     constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASSES * SORT_DIGIT_COUNT;
@@ -365,8 +369,11 @@ void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, Ins
             {
                 const StressInstance& source = scene.m_SourceInstances[row];
                 const MeshHandle mesh = scene.m_Shapes[source.m_Shape];
-                const Sphere bounds =
-                    TransformSphere(scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere, source.m_WorldFromLocal);
+                const Sphere bounds = TransformSphere
+                (
+                    scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
+                    source.m_WorldFromLocal
+                );
                 table.m_BoundsX[row] = bounds.m_Center.m_X;
                 table.m_BoundsY[row] = bounds.m_Center.m_Y;
                 table.m_BoundsZ[row] = bounds.m_Center.m_Z;
@@ -450,7 +457,8 @@ int main(int argc, char** argv)
     StressScene scene;
     CreateStressScene(scene, desc, STRESS_ASPECT);
     const StressCameraState camera = MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
-    const CullView view = MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassKind::FORWARD);
+    const CullView view =
+        MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassKind::FORWARD);
     const auto none = []()
     {
     };

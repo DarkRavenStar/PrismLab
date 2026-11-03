@@ -189,7 +189,7 @@ void DrawModelViewerPanel(ModelViewerPanel& panel)
         ImGui::TextDisabled
         (
             panel.m_IsRendererAvailable ? "waiting for the first picture"
-                                      : "no renderer viewer yet (glTF + PBR + IBL are being built in the renderer)"
+                                        : "no renderer viewer yet (glTF + PBR + IBL are being built in the renderer)"
         );
     }
     ImGui::End();

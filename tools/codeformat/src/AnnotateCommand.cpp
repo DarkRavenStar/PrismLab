@@ -209,10 +209,17 @@ bool ApplyNotes(std::string_view source, std::string_view notesText, std::string
         {
             if (!firstHere)
             {
-                out += (n->m_IsFileNote || i == lines.size() ? std::string() : GetLeadingWhitespace(lines[i])) + NOTE_MARK_EMPTY + eol;
+                out += (n->m_IsFileNote || i == lines.size() ? std::string() : GetLeadingWhitespace(lines[i])) +
+                       NOTE_MARK_EMPTY + eol;
             }
             firstHere = false;
-            EmitNote(*n, n->m_IsFileNote || i == lines.size() ? std::string() : GetLeadingWhitespace(lines[i]), eol, out);
+            EmitNote
+            (
+                *n,
+                n->m_IsFileNote || i == lines.size() ? std::string() : GetLeadingWhitespace(lines[i]),
+                eol,
+                out
+            );
         }
         if (i < lines.size())
         {

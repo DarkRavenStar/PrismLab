@@ -104,9 +104,11 @@ ui::Vec2 FindEmptyPoint(const TestContext& context)
     {
         for (f32 fx = 0.1f; fx < 0.7f; fx += 0.05f)
         {
-            const ui::Vec2 screenPoint = canvas.m_ScreenOrigin + ui::Vec2{ canvas.m_ScreenSize.x * fx, canvas.m_ScreenSize.y * fy };
+            const ui::Vec2 screenPoint =
+                canvas.m_ScreenOrigin + ui::Vec2{ canvas.m_ScreenSize.x * fx, canvas.m_ScreenSize.y * fy };
             const ui::Vec2 worldPoint = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, screenPoint);
-            if (ui::HitTestNode(canvas, view, worldPoint) == ui::INVALID_INDEX && ui::HitTestFrameHeader(view, worldPoint) == ui::INVALID_INDEX &&
+            if (ui::HitTestNode(canvas, view, worldPoint) == ui::INVALID_INDEX &&
+                ui::HitTestFrameHeader(view, worldPoint) == ui::INVALID_INDEX &&
                 ui::HitTestSocket(canvas, view, worldPoint, 40.0f) == ui::INVALID_INDEX)
             {
                 bool insideFrame = false;
@@ -241,7 +243,8 @@ bool PostMoveNode(TestContext& context)
     const f32 z = g_CaseMemory.m_Zoom;
     const bool moved = IsNear(nodePosition.x - g_CaseMemory.m_NodePosition.x, 60.0f / z, TOLERANCE_PIXELS / z) &&
                        IsNear(nodePosition.y - g_CaseMemory.m_NodePosition.y, 36.0f / z, TOLERANCE_PIXELS / z);
-    const bool oneUndoStep = context.m_Workspace.m_Document->CanUndo() && std::string(context.m_Workspace.m_Document->UndoLabel()) == "Move";
+    const bool oneUndoStep =
+        context.m_Workspace.m_Document->CanUndo() && std::string(context.m_Workspace.m_Document->UndoLabel()) == "Move";
     context.m_Workspace.m_Document->Undo();
     const ui::Vec2 undone = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
     return moved && oneUndoStep && undone == g_CaseMemory.m_NodePosition;
@@ -323,7 +326,8 @@ void PreDropOnEmpty(TestContext& context, i32 caseFrame)
 bool PostDropOnEmpty(TestContext& context)
 {
     // The picked-up link is removed and the add-node search opens, filtered by the dragged colour link.
-    return LinkCount(context) == g_CaseMemory.m_LinkCount - 1 && context.m_Workspace.m_IsSearchOpen && context.m_Workspace.m_SearchFromSocket != ui::INVALID_INDEX;
+    return LinkCount(context) == g_CaseMemory.m_LinkCount - 1 && context.m_Workspace.m_IsSearchOpen &&
+           context.m_Workspace.m_SearchFromSocket != ui::INVALID_INDEX;
 }
 
 void PreEscape(TestContext& context, i32 caseFrame)
@@ -364,7 +368,8 @@ bool PostBoxSelect(TestContext& context)
     const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
     g_CaseMemory.m_SelectedCount = ui::SelectedNodeCount(canvas);
     g_CaseMemory.m_NodeCount = NodeCount(context);
-    return canvas.m_IsNodeSelected[0] && canvas.m_IsNodeSelected[1] && g_CaseMemory.m_SelectedCount >= 2 && g_CaseMemory.m_SelectedCount < g_CaseMemory.m_NodeCount;
+    return canvas.m_IsNodeSelected[0] && canvas.m_IsNodeSelected[1] && g_CaseMemory.m_SelectedCount >= 2 &&
+           g_CaseMemory.m_SelectedCount < g_CaseMemory.m_NodeCount;
 }
 
 void PreDelete(TestContext& context, i32 caseFrame)
@@ -381,7 +386,8 @@ void PreDelete(TestContext& context, i32 caseFrame)
 
 bool PostDelete(TestContext& context)
 {
-    return NodeCount(context) == g_CaseMemory.m_NodeCount - g_CaseMemory.m_SelectedCount && context.m_Workspace.m_Document->CanUndo();
+    return NodeCount(context) == g_CaseMemory.m_NodeCount - g_CaseMemory.m_SelectedCount &&
+           context.m_Workspace.m_Document->CanUndo();
 }
 
 void PreUndoKey(TestContext& context, i32 caseFrame)

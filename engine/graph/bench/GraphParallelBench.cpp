@@ -81,7 +81,12 @@ BuiltGraph BuildLayeredGraph(u32 nodeCount, u32 width)
     built.m_Nodes.resize(nodeCount);
     for (u32 i = 0; i < nodeCount; ++i)
     {
-        graph::AddNode(built.m_Graph, { .m_Kind = i, .m_InputTypes = INPUTS, .m_OutputTypes = OUTPUTS }, &built.m_Nodes[i]);
+        graph::AddNode
+        (
+            built.m_Graph,
+            { .m_Kind = i, .m_InputTypes = INPUTS, .m_OutputTypes = OUTPUTS },
+            &built.m_Nodes[i]
+        );
         if (i >= width)
         {
             const u32 layerStart = i - i % width;
@@ -127,11 +132,17 @@ u32 CountLinkIssues(const graph::Graph& g, u32 begin, u32 end)
         {
             ++issues;
         }
-        else if (g.m_Sockets.m_Direction[from.m_Index] != graph::Direction::OUTPUT || g.m_Sockets.m_Direction[to.m_Index] != graph::Direction::INPUT)
+        else if (g.m_Sockets.m_Direction[from.m_Index] != graph::Direction::OUTPUT ||
+                 g.m_Sockets.m_Direction[to.m_Index] != graph::Direction::INPUT)
         {
             ++issues;
         }
-        else if (!graph::CanConnectTypes(g.m_TypeRules, g.m_Sockets.m_Type[from.m_Index], g.m_Sockets.m_Type[to.m_Index]))
+        else if (!graph::CanConnectTypes
+                 (
+                     g.m_TypeRules,
+                     g.m_Sockets.m_Type[from.m_Index],
+                     g.m_Sockets.m_Type[to.m_Index]
+                 ))
         {
             ++issues;
         }
@@ -150,7 +161,8 @@ u32 CountSocketIssues(const graph::Graph& g, u32 begin, u32 end)
     for (u32 s = begin; s < end; ++s)
     {
         const u32 first = g.m_Sockets.m_FirstToLink[s];
-        if (g.m_Sockets.m_Pool.m_InUse[s] && first != graph::INVALID_SLOT_INDEX && g.m_Links.m_NextToLink[first] != graph::INVALID_SLOT_INDEX)
+        if (g.m_Sockets.m_Pool.m_InUse[s] && first != graph::INVALID_SLOT_INDEX &&
+            g.m_Links.m_NextToLink[first] != graph::INVALID_SLOT_INDEX)
         {
             ++issues;
         }
@@ -208,7 +220,8 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
 u32 LinkTargetNode(const graph::Graph& g, u32 link)
 {
     const graph::SocketHandle to = g.m_Links.m_ToSocket[link];
-    return core::IsHandleValid(g.m_Sockets.m_Pool, to) ? g.m_Sockets.m_Node[to.m_Index].m_Index : graph::INVALID_SLOT_INDEX;
+    return core::IsHandleValid(g.m_Sockets.m_Pool, to) ? g.m_Sockets.m_Node[to.m_Index].m_Index
+                                                       : graph::INVALID_SLOT_INDEX;
 }
 
 void ComputeInDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
@@ -281,7 +294,13 @@ void CollectSources(const graph::Graph& g, const std::vector<u32>& inDegree, std
 // Level-synchronous Kahn. Per level: ParallelFor over the frontier; each node decrements its successors' in-degree atomically
 // and the thread that brings one to zero owns it (pushes it to its chunk's list). A small frontier is not split (grain >= minimum),
 // so a deep narrow graph degrades to a serial loop plus one ParallelFor call per level.
-void SortKahnByLevels(jobs::JobSystem& system, const graph::Graph& g, LevelScratch& scratch, bool usesParallelInDegree, u32 minimumFrontierGrain)
+void SortKahnByLevels(
+    jobs::JobSystem& system,
+    const graph::Graph& g,
+    LevelScratch& scratch,
+    bool usesParallelInDegree,
+    u32 minimumFrontierGrain
+)
 {
     if (usesParallelInDegree)
     {
@@ -321,13 +340,16 @@ void SortKahnByLevels(jobs::JobSystem& system, const graph::Graph& g, LevelScrat
                 for (u32 i = begin; i < end; ++i)
                 {
                     const u32 node = scratch.m_Frontier[i];
-                    for (u32 s = g.m_Nodes.m_FirstSocket[node]; s != graph::INVALID_SLOT_INDEX; s = g.m_Sockets.m_NextSocket[s])
+                    for (u32 s = g.m_Nodes.m_FirstSocket[node]; s != graph::INVALID_SLOT_INDEX;
+                         s = g.m_Sockets.m_NextSocket[s])
                     {
-                        for (u32 l = g.m_Sockets.m_FirstFromLink[s]; l != graph::INVALID_SLOT_INDEX; l = g.m_Links.m_NextFromLink[l])
+                        for (u32 l = g.m_Sockets.m_FirstFromLink[s]; l != graph::INVALID_SLOT_INDEX;
+                             l = g.m_Links.m_NextFromLink[l])
                         {
                             const u32 target = LinkTargetNode(g, l);
                             if (target != graph::INVALID_SLOT_INDEX &&
-                                std::atomic_ref<u32>(scratch.m_InDegree[target]).fetch_sub(1, std::memory_order_acq_rel) == 1)
+                                std::atomic_ref<u32>(scratch.m_InDegree[target])
+                                        .fetch_sub(1, std::memory_order_acq_rel) == 1)
                             {
                                 next.push_back(target);
                             }
@@ -339,7 +361,12 @@ void SortKahnByLevels(jobs::JobSystem& system, const graph::Graph& g, LevelScrat
         scratch.m_NextFrontier.clear();
         for (u32 c = 0; c < chunkCount; ++c)
         {
-            scratch.m_NextFrontier.insert(scratch.m_NextFrontier.end(), scratch.m_ChunkNextFrontiers[c].begin(), scratch.m_ChunkNextFrontiers[c].end());
+            scratch.m_NextFrontier.insert
+            (
+                scratch.m_NextFrontier.end(),
+                scratch.m_ChunkNextFrontiers[c].begin(),
+                scratch.m_ChunkNextFrontiers[c].end()
+            );
         }
         scratch.m_Frontier.swap(scratch.m_NextFrontier);
     }
@@ -365,7 +392,8 @@ bool IsTopologicalOrder(const graph::Graph& g, const std::vector<u32>& order)
         }
         const graph::SocketHandle from = g.m_Links.m_FromSocket[l];
         const u32 target = LinkTargetNode(g, l);
-        if (target != graph::INVALID_SLOT_INDEX && position[g.m_Sockets.m_Node[from.m_Index].m_Index] >= position[target])
+        if (target != graph::INVALID_SLOT_INDEX &&
+            position[g.m_Sockets.m_Node[from.m_Index].m_Index] >= position[target])
         {
             return false;
         }
@@ -409,72 +437,130 @@ void RunShape(u32 nodeCount, u32 width, u32 repeat)
         graph::NodeHandle isolated;
         graph::AddNode(g, { .m_Kind = isolatedKind++, .m_OutputTypes = OUTPUTS }, &isolated);
     };
-    const auto doNothing = []() {};
+    const auto doNothing = []()
+    {
+    };
 
-    std::printf("\n== %u nodes, %u per layer (%u levels), %u links; best of %u, ms ==\n", nodeCount, width, nodeCount / width, graph::LinkCount(g), repeat);
+    std::printf
+    (
+        "\n== %u nodes, %u per layer (%u levels), %u links; best of %u, ms ==\n",
+        nodeCount,
+        width,
+        nodeCount / width,
+        graph::LinkCount(g),
+        repeat
+    );
 
     // ---- serial library functions (the baseline) ----
-    const f64 libraryTopo = BestOf(repeat, bump, [&]()
-    {
-        std::span<const graph::NodeHandle> order;
-        if (graph::TopologicalOrder(g, &order) != graph::Error::NONE || order.size() != graph::NodeCount(g))
+    const f64 libraryTopo = BestOf
+    (
+        repeat,
+        bump,
+        [&]()
         {
-            Fail("library topo");
+            std::span<const graph::NodeHandle> order;
+            if (graph::TopologicalOrder(g, &order) != graph::Error::NONE || order.size() != graph::NodeCount(g))
+            {
+                Fail("library topo");
+            }
         }
-    });
-    const f64 libraryValidate = BestOf(repeat, bump, [&]()
-    {
-        if (graph::Validate(g, nullptr, 0) != 0)
+    );
+    const f64 libraryValidate = BestOf
+    (
+        repeat,
+        bump,
+        [&]()
         {
-            Fail("library validate");
+            if (graph::Validate(g, nullptr, 0) != 0)
+            {
+                Fail("library validate");
+            }
         }
-    });
+    );
     u32 scanIssues = 0;
-    const f64 scanSerialMs = BestOf(repeat, doNothing, [&]()
-    {
-        scanIssues = CountIssuesSerial(g);
-    });
+    const f64 scanSerialMs = BestOf
+    (
+        repeat,
+        doNothing,
+        [&]()
+        {
+            scanIssues = CountIssuesSerial(g);
+        }
+    );
     if (scanIssues != 0)
     {
         Fail("serial scan");
     }
     std::vector<u32> inDegree;
-    const f64 inDegreeSerialMs = BestOf(repeat, doNothing, [&]()
-    {
-        ComputeInDegreeSerial(g, inDegree);
-    });
-    std::printf("library (serial)   validate %8.3f   topo %8.3f   | validate scan only %8.3f   in-degree pass only %8.3f\n", libraryValidate, libraryTopo, scanSerialMs, inDegreeSerialMs);
-    std::printf("so Kahn without the in-degree pass = topo - in-degree = %.3f ms; validate - scan = %.3f ms (the Kahn part)\n", libraryTopo - inDegreeSerialMs, libraryValidate - scanSerialMs);
+    const f64 inDegreeSerialMs = BestOf
+    (
+        repeat,
+        doNothing,
+        [&]()
+        {
+            ComputeInDegreeSerial(g, inDegree);
+        }
+    );
+    std::printf
+    (
+        "library (serial)   validate %8.3f   topo %8.3f   | validate scan only %8.3f   in-degree pass only %8.3f\n",
+        libraryValidate,
+        libraryTopo,
+        scanSerialMs,
+        inDegreeSerialMs
+    );
+    std::printf
+    (
+        "so Kahn without the in-degree pass = topo - in-degree = %.3f ms; validate - scan = %.3f ms (the Kahn part)\n",
+        libraryTopo - inDegreeSerialMs,
+        libraryValidate - scanSerialMs
+    );
 
     // ---- parallel variants ----
-    std::printf("\nworkers | scan (A) | validate = scan(A)+Kahn | speed-up | in-degree | speed-up | Kahn levels (par indeg) | vs serial | levels\n");
+    std::printf("\nworkers | scan (A) | validate = scan(A)+Kahn | speed-up | in-degree | speed-up | Kahn levels (par "
+                "indeg) | vs serial | levels\n");
     for (const u32 workerCount : WORKER_COUNTS)
     {
         jobs::JobSystem system(workerCount);
-        const f64 scanMs = BestOf(repeat, doNothing, [&]()
-        {
-            if (CountIssuesParallel(system, g) != 0)
+        const f64 scanMs = BestOf
+        (
+            repeat,
+            doNothing,
+            [&]()
             {
-                Fail("parallel scan");
+                if (CountIssuesParallel(system, g) != 0)
+                {
+                    Fail("parallel scan");
+                }
             }
-        });
+        );
         // Validate with a parallel scan + the library's cold TopologicalOrder (the Kahn part cannot be split cheaply).
-        const f64 validateMs = BestOf(repeat, bump, [&]()
-        {
-            if (CountIssuesParallel(system, g) != 0)
+        const f64 validateMs = BestOf
+        (
+            repeat,
+            bump,
+            [&]()
             {
-                Fail("parallel validate scan");
+                if (CountIssuesParallel(system, g) != 0)
+                {
+                    Fail("parallel validate scan");
+                }
+                std::span<const graph::NodeHandle> order;
+                if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
+                {
+                    Fail("parallel validate topo");
+                }
             }
-            std::span<const graph::NodeHandle> order;
-            if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
+        );
+        const f64 inDegreeMs = BestOf
+        (
+            repeat,
+            doNothing,
+            [&]()
             {
-                Fail("parallel validate topo");
+                ComputeInDegreeParallel(system, g, inDegree);
             }
-        });
-        const f64 inDegreeMs = BestOf(repeat, doNothing, [&]()
-        {
-            ComputeInDegreeParallel(system, g, inDegree);
-        });
+        );
         // Check the in-degree pass against the serial one.
         std::vector<u32> reference;
         ComputeInDegreeSerial(g, reference);
@@ -483,10 +569,15 @@ void RunShape(u32 nodeCount, u32 width, u32 repeat)
             Fail("parallel in-degree");
         }
         LevelScratch scratch;
-        const f64 levelsMs = BestOf(repeat, doNothing, [&]()
-        {
-            SortKahnByLevels(system, g, scratch, true, MINIMUM_GRAIN);
-        });
+        const f64 levelsMs = BestOf
+        (
+            repeat,
+            doNothing,
+            [&]()
+            {
+                SortKahnByLevels(system, g, scratch, true, MINIMUM_GRAIN);
+            }
+        );
         if (!IsTopologicalOrder(g, scratch.m_Order))
         {
             Fail("level Kahn order");

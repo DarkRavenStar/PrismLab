@@ -327,12 +327,12 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
     (
         device.m_Textures,
         TextureResource{ .m_Native = native,
-                    .m_Sampler = sampler,
-                    .m_Width = desc.m_Width,
-                    .m_Height = desc.m_Height,
-                    .m_MipLevels = std::max(1u, desc.m_MipLevels),
-                    .m_Format = desc.m_Format,
-                    .m_Type = desc.m_Type }
+                         .m_Sampler = sampler,
+                         .m_Width = desc.m_Width,
+                         .m_Height = desc.m_Height,
+                         .m_MipLevels = std::max(1u, desc.m_MipLevels),
+                         .m_Format = desc.m_Format,
+                         .m_Type = desc.m_Type }
     );
     if (core::IsInvalidHandle(handle))
     {
@@ -418,7 +418,7 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
         slots[i] = { .slot = i,
                      .pitch = desc.m_Slots[i].m_Stride,
                      .input_rate = desc.m_Slots[i].m_IsPerInstance ? SDL_GPU_VERTEXINPUTRATE_INSTANCE
-                                                                 : SDL_GPU_VERTEXINPUTRATE_VERTEX,
+                                                                   : SDL_GPU_VERTEXINPUTRATE_VERTEX,
                      .instance_step_rate = 0 };
     }
     SDL_GPUVertexAttribute attributes[MAX_VERTEX_ATTRIBUTES] = {};
@@ -459,7 +459,8 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
         CORE_LOG_ERROR("render: pipeline '%s' failed: %s", desc.m_DebugName, SDL_GetError());
         return {};
     }
-    const GraphicsPipelineHandle handle = core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{ .m_Native = native });
+    const GraphicsPipelineHandle handle =
+        core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{ .m_Native = native });
     if (core::IsInvalidHandle(handle))
     {
         SDL_ReleaseGPUGraphicsPipeline(device.m_Native, native);
@@ -720,11 +721,13 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
     FlushUploads(device);
     UnmapRing(device);
     SDL_GPUTransferBuffer* download = nullptr;
-    const TextureResource* readbackTexture = colorReadback ? core::FindHandlePoolItem(device.m_Textures, readTexture) : nullptr;
+    const TextureResource* readbackTexture =
+        colorReadback ? core::FindHandlePoolItem(device.m_Textures, readTexture) : nullptr;
     u32 downloadBytes = 0;
     if (readbackTexture != nullptr)
     {
-        downloadBytes = readbackTexture->m_Width * readbackTexture->m_Height * (readbackTexture->m_Format == TextureFormat::RGBA32F ? 16u : 4u);
+        downloadBytes = readbackTexture->m_Width * readbackTexture->m_Height *
+                        (readbackTexture->m_Format == TextureFormat::RGBA32F ? 16u : 4u);
         const SDL_GPUTransferBufferCreateInfo info = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
                                                        .size = downloadBytes,
                                                        .props = 0 };
@@ -778,7 +781,11 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
             const void* mapped = SDL_MapGPUTransferBuffer(device.m_Native, bufferDownloads[i], false);
             if (mapped != nullptr)
             {
-                readback.m_Destination->assign(static_cast<const u8*>(mapped), static_cast<const u8*>(mapped) + readback.m_Size);
+                readback.m_Destination->assign
+                (
+                    static_cast<const u8*>(mapped),
+                    static_cast<const u8*>(mapped) + readback.m_Size
+                );
                 SDL_UnmapGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
             }
         }

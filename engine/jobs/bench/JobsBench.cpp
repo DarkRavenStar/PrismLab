@@ -163,7 +163,15 @@ int main(int argc, char** argv)
         queueName = "mutex";
     }
 #endif
-    std::printf("jobs_bench workers=%u queue=%s wake=%s pfor=%s (best of %d)\n", workerCount, queueName, wakeName, parallelForName, REPEAT_COUNT);
+    std::printf
+    (
+        "jobs_bench workers=%u queue=%s wake=%s pfor=%s (best of %d)\n",
+        workerCount,
+        queueName,
+        wakeName,
+        parallelForName,
+        REPEAT_COUNT
+    );
     jobs::JobSystem system(desc);
     jobs::JobSystem* systemPointer = &system;
     // SharedRing cannot run recursive fork-join (see JobQueueKind::SharedRing): its fib result is reported as -1.
@@ -308,10 +316,23 @@ int main(int argc, char** argv)
     std::printf("tiny-own    %u jobs : %8.2f ms  %7.1f ns/job\n", JOB_COUNT, bestOwn * 1e3, own);
     std::printf("tiny-batch  %u jobs : %8.2f ms  %7.1f ns/job\n", JOB_COUNT, bestBatch * 1e3, batched);
     std::printf("ParallelFor %.0f chunks : %8.2f ms  %7.1f ns/chunk\n", chunkCount, bestParallelFor * 1e3, perChunk);
-    std::printf("fan-out/in  %u x %u jobs : %8.2f ms  %7.2f us/round\n", FAN_ROUND_COUNT, FAN_JOB_COUNT, bestFan * 1e3, fan);
+    std::printf
+    (
+        "fan-out/in  %u x %u jobs : %8.2f ms  %7.2f us/round\n",
+        FAN_ROUND_COUNT,
+        FAN_JOB_COUNT,
+        bestFan * 1e3,
+        fan
+    );
     if (shouldRunFibonacci)
     {
-        std::printf("fork-join fib(%u) : %8.2f ms  %7.1f ns/job\n", FIBONACCI_INDEX, fibonacciMilliseconds, fibonacciNanosecondsPerJob);
+        std::printf
+        (
+            "fork-join fib(%u) : %8.2f ms  %7.1f ns/job\n",
+            FIBONACCI_INDEX,
+            fibonacciMilliseconds,
+            fibonacciNanosecondsPerJob
+        );
     }
     else
     {

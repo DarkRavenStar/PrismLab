@@ -76,7 +76,8 @@ TEST_CASE(UiFitRectShowsEverything)
 
 TEST_CASE(UiFitSmallContentDoesNotZoomPastMax)
 {
-    const ui::View view = ui::FitViewToRect(ui::MakeRect({ 0.0f, 0.0f }, { 10.0f, 10.0f }), { 800.0f, 600.0f }, 20.0f, 1.0f);
+    const ui::View view =
+        ui::FitViewToRect(ui::MakeRect({ 0.0f, 0.0f }, { 10.0f, 10.0f }), { 800.0f, 600.0f }, 20.0f, 1.0f);
     TEST_CHECK(IsNear(view.m_Zoom, 1.0f));
 }
 

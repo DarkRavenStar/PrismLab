@@ -80,9 +80,12 @@ SocketDeclaration MakeSocketDeclaration(const material::NodeCatalog& catalog, u3
     declaration.m_TypeId = static_cast<u8>(sockets.m_Type[socket]);
     declaration.m_Shape = ui::SocketShape::CIRCLE;
     declaration.m_HasValue = input && sockets.m_DefaultKind[socket] == material::DefaultKind::VALUE &&
-                   sockets.m_Type[socket] != material::SocketType::SURFACE;
+                             sockets.m_Type[socket] != material::SocketType::SURFACE;
     declaration.m_Value = sockets.m_Default[socket].m_X;
-    declaration.m_Color = { sockets.m_Default[socket].m_X, sockets.m_Default[socket].m_Y, sockets.m_Default[socket].m_Z, 1.0f };
+    declaration.m_Color = { sockets.m_Default[socket].m_X,
+                            sockets.m_Default[socket].m_Y,
+                            sockets.m_Default[socket].m_Z,
+                            1.0f };
     return declaration;
 }
 
@@ -121,7 +124,7 @@ MaterialNodeLibrary BuildMaterialNodeLibrary()
         }
         const bool isSurface = !kind.m_Outputs.empty() && kind.m_Outputs[0].m_Type == ui::SocketType::SHADER;
         kind.m_Flags = isSurface ? (ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE)
-                               : (kind.m_Category == ui::NodeCategory::OUTPUT ? 0u : ui::NODE_SHOW_PREVIEW);
+                                 : (kind.m_Category == ui::NodeCategory::OUTPUT ? 0u : ui::NODE_SHOW_PREVIEW);
         kind.m_PreviewColor = { 0.439f, 0.439f, 0.471f, 1.0f };
         kit.m_NodeKinds.push_back(std::move(kind));
     }
@@ -132,7 +135,8 @@ MaterialNodeLibrary BuildMaterialNodeLibrary()
 
 const MaterialNodeLibrary& GetMaterialNodeLibrary()
 {
-    static const MaterialNodeLibrary kit = BuildMaterialNodeLibrary();  // lives for the process: documents point into it
+    static const MaterialNodeLibrary kit =
+        BuildMaterialNodeLibrary();  // lives for the process: documents point into it
     return kit;
 }
 
@@ -240,7 +244,8 @@ void MaterialDocument::ResetHistory()
 const char* MaterialDocument::NodeDiagnostic(u32 node) const
 {
     const graph::NodeHandle handle = NodeAt(node);
-    if (handle.m_Generation == 0 || handle.m_Index >= m_NodeDiagnostics.size() || m_NodeDiagnostics[handle.m_Index].empty())
+    if (handle.m_Generation == 0 || handle.m_Index >= m_NodeDiagnostics.size() ||
+        m_NodeDiagnostics[handle.m_Index].empty())
     {
         return nullptr;
     }
@@ -272,7 +277,11 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
     std::vector<u64> hashes(ir.Count());
     for (u32 i = 0; i < ir.Count(); ++i)
     {
-        u64 h = HashCombine64(HashCombine64(14695981039346656037ull, static_cast<u64>(ir.m_Op[i])), static_cast<u64>(ir.m_Type[i]));
+        u64 h = HashCombine64
+        (
+            HashCombine64(14695981039346656037ull, static_cast<u64>(ir.m_Op[i])),
+            static_cast<u64>(ir.m_Type[i])
+        );
         if (ir.m_Op[i] == material::Op::CONSTANT)
         {
             h = HashCombine64(h, BitsOf(ir.m_Constants[ir.m_Immediate[i]]));
@@ -314,7 +323,8 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
     std::vector<u32> missingNodes;
     for (u32 nodeSlot = 0; nodeSlot < slotCount; ++nodeSlot)
     {
-        if (resultInstruction[nodeSlot] == material::INVALID_VALUE || ir.m_Type[resultInstruction[nodeSlot]] == material::ValueType::NONE)
+        if (resultInstruction[nodeSlot] == material::INVALID_VALUE ||
+            ir.m_Type[resultInstruction[nodeSlot]] == material::ValueType::NONE)
         {
             continue;
         }
@@ -381,7 +391,8 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
         }
         if (ir.m_Type[resultInstruction[nodeSlot]] == material::ValueType::SURFACE)
         {
-            m_NodeSurfaceColors[nodeSlot] = EncodeDisplayColor(center.m_BaseColor.m_X, center.m_BaseColor.m_Y, center.m_BaseColor.m_Z);
+            m_NodeSurfaceColors[nodeSlot] =
+                EncodeDisplayColor(center.m_BaseColor.m_X, center.m_BaseColor.m_Y, center.m_BaseColor.m_Z);
         }
         else if (ir.m_Type[resultInstruction[nodeSlot]] != material::ValueType::NONE)
         {
@@ -439,7 +450,8 @@ void MaterialDocument::Update()
         if (declaration.m_Node.m_Generation != 0 && declaration.m_Node.m_Index < m_NodeDiagnostics.size())
         {
             std::string& text = m_NodeDiagnostics[declaration.m_Node.m_Index];
-            text += (text.empty() ? "" : "\n") + std::string(material::DiagnosticCodeName(declaration.m_Code)) + ": " + declaration.m_Message;
+            text += (text.empty() ? "" : "\n") + std::string(material::DiagnosticCodeName(declaration.m_Code)) + ": " +
+                    declaration.m_Message;
         }
     }
     m_Result.m_ErrorCount = static_cast<u32>(diagnostics.size());

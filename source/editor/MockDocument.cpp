@@ -99,7 +99,12 @@ u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
     {
         for (const SocketDeclaration& declaration : *side)
         {
-            m_Rows.m_Sockets.push_back({ declaration.m_Name, declaration.m_Type, declaration.m_Shape, declaration.m_HasValue, declaration.m_Value, declaration.m_Color });
+            m_Rows.m_Sockets.push_back({ declaration.m_Name,
+                                         declaration.m_Type,
+                                         declaration.m_Shape,
+                                         declaration.m_HasValue,
+                                         declaration.m_Value,
+                                         declaration.m_Color });
         }
     }
     m_Rows.m_Nodes.push_back(node);
@@ -329,8 +334,9 @@ void MockDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
         const ui::NodeRow& node = m_Rows.m_Nodes[i];
         const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
         const f32 rowCount = static_cast<f32>(node.m_OutputCount + node.m_InputCount);
-        const f32 h = ui::NODE_HEADER_HEIGHT + ui::NODE_PADDING * 1.5f + rowCount * ui::NODE_ROW_HEIGHT +
-                      ((node.m_Flags & ui::NODE_SHOW_PREVIEW) ? ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f : 0.0f);
+        const f32 h =
+            ui::NODE_HEADER_HEIGHT + ui::NODE_PADDING * 1.5f + rowCount * ui::NODE_ROW_HEIGHT +
+            ((node.m_Flags & ui::NODE_SHOW_PREVIEW) ? ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f : 0.0f);
         const ui::Rect nodeRect = ui::MakeRect(node.m_Position, { w, h });
         bounds = hasBounds ? ui::RectUnion(bounds, nodeRect) : nodeRect;
         hasBounds = true;

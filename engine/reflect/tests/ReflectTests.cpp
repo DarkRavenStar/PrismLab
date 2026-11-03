@@ -7,12 +7,12 @@
 #include <cstring>
 #include <ostream> // doctest prints std::string_view operands through std::ostream; MSVC needs the complete type
 
+#include <doctest/doctest.h>
 #include <reflect/Json.h>
 #include <reflect/Registry.h>
-#include <doctest/doctest.h>
 
-#include "extra/ReflectTestTypes.h"
 #include "ReflectTestTypes.h"
+#include "extra/ReflectTestTypes.h"
 
 REFLECT_DECLARE_MODULE(REFLECT_TEST_MODULE);
 
@@ -75,9 +75,11 @@ bool AreNodesEqual(const reflect_test::scene::Node& a, const reflect_test::scene
            AreVec3Equal(a.m_Transform.m_Bounds[1], b.m_Transform.m_Bounds[1]) &&
            a.m_Transform.m_Channel == b.m_Transform.m_Channel && a.m_Transform.m_Offset == b.m_Transform.m_Offset &&
            std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Ids == b.m_Ids &&
-           a.m_Points.size() == b.m_Points.size() && (a.m_Points.empty() || AreVec3Equal(a.m_Points[1], b.m_Points[1])) &&
-           a.m_Channels == b.m_Channels && a.m_IsVisible == b.m_IsVisible && a.m_LargeSigned == b.m_LargeSigned && a.m_LargeUnsigned == b.m_LargeUnsigned &&
-           a.m_Precise == b.m_Precise && a.m_SmallSigned == b.m_SmallSigned && a.m_SmallUnsigned == b.m_SmallUnsigned;
+           a.m_Points.size() == b.m_Points.size() &&
+           (a.m_Points.empty() || AreVec3Equal(a.m_Points[1], b.m_Points[1])) && a.m_Channels == b.m_Channels &&
+           a.m_IsVisible == b.m_IsVisible && a.m_LargeSigned == b.m_LargeSigned &&
+           a.m_LargeUnsigned == b.m_LargeUnsigned && a.m_Precise == b.m_Precise && a.m_SmallSigned == b.m_SmallSigned &&
+           a.m_SmallUnsigned == b.m_SmallUnsigned;
 }
 } // namespace
 
@@ -86,8 +88,10 @@ TEST_CASE("RegistryFinalizes")
     REQUIRE(FinalizeTestRegistry());
     CHECK(reflect::FindType(TestRegistry(), "reflect_test::scene::Transform") != nullptr);
     CHECK(reflect::FindType(TestRegistry(), "float") == reflect::FindType(TestRegistry(), "f32"));
-    CHECK(
-        reflect::TypeOf<reflect_test::scene::Node>(TestRegistry()) == reflect::FindType(TestRegistry(), "reflect_test::scene::Node")
+    CHECK
+    (
+        reflect::TypeOf<reflect_test::scene::Node>(TestRegistry()) ==
+        reflect::FindType(TestRegistry(), "reflect_test::scene::Node")
     );
     CHECK(reflect::TypeOf<reflect_test::Channel>(TestRegistry()) != nullptr);
 }
@@ -119,11 +123,13 @@ TEST_CASE("FieldsInDeclarationOrder")
     REQUIRE(scale != nullptr);
     CHECK(scale->m_Offset == offsetof(reflect_test::scene::Transform, m_Scale));
     CHECK(scale->m_Type->m_Kind == reflect::TypeKind::F32);
-    const reflect::Attribute* minAttribute = reflect::FindAttribute(scale->m_Attributes, scale->m_AttributeCount, "min");
+    const reflect::Attribute* minAttribute =
+        reflect::FindAttribute(scale->m_Attributes, scale->m_AttributeCount, "min");
     REQUIRE(minAttribute != nullptr);
     CHECK(std::strcmp(minAttribute->m_Value, "0.01f") == 0);
     CHECK(reflect::FindAttribute(scale->m_Attributes, scale->m_AttributeCount, "ui.drag") != nullptr);
-    const reflect::Attribute* category = reflect::FindAttribute(transformType->m_Attributes, transformType->m_AttributeCount, "category");
+    const reflect::Attribute* category =
+        reflect::FindAttribute(transformType->m_Attributes, transformType->m_AttributeCount, "category");
     REQUIRE(category != nullptr);
     CHECK(std::strcmp(category->m_Value, "Scene") == 0);
 
@@ -152,7 +158,10 @@ TEST_CASE("EnumsAndRecords")
     REQUIRE(nodeRecords.size() == 2);
     const reflect::MetaValue* inputs = reflect::FindEntry(*nodeRecords[0], "inputs");
     REQUIRE((inputs != nullptr && inputs->m_Kind == reflect::ValueKind::LIST && inputs->m_ItemCount == 3));
-    CHECK((std::strcmp(inputs->m_Items[0].m_Key, "factor") == 0 && std::strcmp(inputs->m_Items[0].m_Default, "0.5") == 0));
+    CHECK
+    (
+        (std::strcmp(inputs->m_Items[0].m_Key, "factor") == 0 && std::strcmp(inputs->m_Items[0].m_Default, "0.5") == 0)
+    );
     CHECK(std::strcmp(reflect::FindEntry(*nodeRecords[0], "hlsl")->m_Text, "lerp(a, b, factor)") == 0);
 }
 

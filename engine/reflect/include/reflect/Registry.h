@@ -18,8 +18,8 @@
 #include <unordered_map>
 #include <vector>
 
-#include <core/Hash.h>
 #include <core/BasicTypes.h>
+#include <core/Hash.h>
 
 namespace reflect
 {
@@ -76,18 +76,18 @@ struct VectorOperations
 struct FieldInfo
 {
     const char* m_Name;
-    u64 m_NameHash;         // core::Fnv1a64(m_Name)
-    const char* m_TypeName; // element type as spelled in the header (table variant resolves it)
-    u64 m_TypeId;           // 0 = resolve by name (table variant); else the element type's id (template variant)
+    u64 m_NameHash;  // core::Fnv1a64(m_Name)
+    const char* m_TypeName;  // element type as spelled in the header (table variant resolves it)
+    u64 m_TypeId;  // 0 = resolve by name (table variant); else the element type's id (template variant)
     u32 m_Offset;
-    u32 m_ElementSize; // sizeof one element (the member itself when not a container)
-    u32 m_Count;       // elements in place for ARRAY, else 1
+    u32 m_ElementSize;  // sizeof one element (the member itself when not a container)
+    u32 m_Count;  // elements in place for ARRAY, else 1
     ContainerKind m_Container;
-    u32 m_Flags; // field_flags
+    u32 m_Flags;  // field_flags
     const VectorOperations* m_VectorOperations;
     const Attribute* m_Attributes;
     u32 m_AttributeCount;
-    const TypeInfo* m_Type; // element type, set by Finalize
+    const TypeInfo* m_Type;  // element type, set by Finalize
 };
 
 struct EnumValue
@@ -101,20 +101,20 @@ using ReadJsonFunction = bool (*)(JsonReader& reader, void* object, const TypeIn
 
 struct TypeInfo
 {
-    const char* m_Name;      // qualified: "ns::Transform"
-    const char* m_Namespace; // "ns" or "": where the table variant looks up spelled field type names
-    u64 m_Id;                // core::Fnv1a64(m_Name)
+    const char* m_Name;  // qualified: "ns::Transform"
+    const char* m_Namespace;  // "ns" or "": where the table variant looks up spelled field type names
+    u64 m_Id;  // core::Fnv1a64(m_Name)
     TypeKind m_Kind;
     u32 m_Size;
     u32 m_Align;
-    FieldInfo* m_Fields; // STRUCT; mutable so Finalize can store the resolved field types
+    FieldInfo* m_Fields;  // STRUCT; mutable so Finalize can store the resolved field types
     u32 m_FieldCount;
-    const EnumValue* m_EnumValues; // ENUM
+    const EnumValue* m_EnumValues;  // ENUM
     u32 m_EnumValueCount;
-    bool m_IsEnumSigned; // ENUM: underlying type is signed
+    bool m_IsEnumSigned;  // ENUM: underlying type is signed
     const Attribute* m_Attributes;
     u32 m_AttributeCount;
-    WriteJsonFunction m_WriteJson; // optional fast paths (template variant); nullptr = generic table walk
+    WriteJsonFunction m_WriteJson;  // optional fast paths (template variant); nullptr = generic table walk
     ReadJsonFunction m_ReadJson;
     const char* m_SourceFile;
 };
@@ -131,17 +131,17 @@ enum class ValueKind : u8
 struct MetaValue
 {
     ValueKind m_Kind;
-    const char* m_Key;     // "" for positional list items
-    const char* m_Text;    // WORD / STRING; for `name: type = default` items the type
-    const char* m_Default; // "" when none
+    const char* m_Key;  // "" for positional list items
+    const char* m_Text;  // WORD / STRING; for `name: type = default` items the type
+    const char* m_Default;  // "" when none
     const MetaValue* m_Items;
     u32 m_ItemCount;
 };
 
 struct Record
 {
-    const char* m_Kind; // "node"
-    const char* m_Name; // "Mix"
+    const char* m_Kind;  // "node"
+    const char* m_Name;  // "Mix"
     const MetaValue* m_Entries;
     u32 m_EntryCount;
     const char* m_SourceFile;
@@ -150,9 +150,9 @@ struct Record
 
 struct Registry
 {
-    std::vector<TypeInfo*> m_Types;               // registration order
-    std::unordered_map<u64, TypeInfo*> m_TypesById;    // id -> type (builtins included)
-    std::unordered_map<std::string, u64> m_BuiltinIdsByAlias; // "float", "uint32_t", ... -> builtin id
+    std::vector<TypeInfo*> m_Types;  // registration order
+    std::unordered_map<u64, TypeInfo*> m_TypesById;  // id -> type (builtins included)
+    std::unordered_map<std::string, u64> m_BuiltinIdsByAlias;  // "float", "uint32_t", ... -> builtin id
     std::vector<const Record*> m_Records;
     bool m_IsFinalized = false;
 };
@@ -237,17 +237,18 @@ constexpr std::string_view StripKeyword(std::string_view name)
     }
     return name;
 }
-} // namespace detail
+}  // namespace detail
 
 // Qualified type name without keywords ("ns::Transform"); builtins use the engine aliases ("f32", "u8").
 template <typename T>
 constexpr std::string_view TypeNameOf()
 {
     constexpr std::string_view signature = detail::RawSignature<T>();
-    return detail::StripKeyword
+    return detail::StripKeyword(signature.substr
     (
-        signature.substr(detail::PROBE_PREFIX_LENGTH, signature.size() - detail::PROBE_PREFIX_LENGTH - detail::PROBE_SUFFIX_LENGTH)
-    );
+        detail::PROBE_PREFIX_LENGTH,
+        signature.size() - detail::PROBE_PREFIX_LENGTH - detail::PROBE_SUFFIX_LENGTH
+    ));
 }
 
 // clang-format off
@@ -276,7 +277,7 @@ const TypeInfo* TypeOf(const Registry& registry)
 {
     return FindTypeById(registry, TypeIdOf<T>());
 }
-} // namespace reflect
+}  // namespace reflect
 
 // The registration function metagen generates for a CMake target (metagen_target(<name> ...)): MetaRegister_<name>,
 // with <name> made a C identifier. The argument may itself be a macro (expanded first).

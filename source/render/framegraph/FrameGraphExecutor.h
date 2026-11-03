@@ -32,7 +32,13 @@ struct FrameGraphExecuteResult
 u64 PackTextureHandle(TextureHandle handle);
 TextureHandle UnpackTextureHandle(u64 userData);
 
-FrameGraphExecuteResult ExecuteFrameGraph(const FrameGraph& graph, FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device);
+FrameGraphExecuteResult ExecuteFrameGraph
+(
+    const FrameGraph& graph,
+    FrameGraphPool& pool,
+    FrameGraphGpuPool& gpuPool,
+    Device& device
+);
 // TrimPool, then destroys the GPU textures of the released slots.
 void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device);
 void DestroyGpuPool(FrameGraphGpuPool& gpuPool, Device& device);

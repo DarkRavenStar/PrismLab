@@ -809,7 +809,7 @@ bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
                     }
                     const FieldInfo* field = FindField(type, r.m_KeyBuffer);
                     isOk = (!field || (field->m_Flags & field_flags::TRANSIENT)) ? SkipJsonValue(r)
-                                                                              : ReadJsonField(r, value, *field);
+                                                                                 : ReadJsonField(r, value, *field);
                 }
                 isOk = isOk && !r.m_Error;
             }
@@ -851,7 +851,11 @@ bool ReadJsonField(JsonReader& r, void* object, const FieldInfo& field)
         }
         if (field.m_Container == ContainerKind::VECTOR)
         {
-            field.m_VectorOperations->m_Resize(base, index + 1);  // geometric growth inside std::vector keeps this amortised
+            field.m_VectorOperations->m_Resize
+            (
+                base,
+                index + 1
+            );  // geometric growth inside std::vector keeps this amortised
             char* data = static_cast<char*>(field.m_VectorOperations->m_Data(base));
             if (!ReadJsonValue(r, data + index * field.m_ElementSize, *field.m_Type))
             {

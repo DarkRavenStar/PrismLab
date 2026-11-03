@@ -68,7 +68,8 @@ bool StopWhenResynced(void* context, const TokenTable& lexed, u32 index)
     }
     const u32 oldOffset = static_cast<u32>(static_cast<std::int64_t>(lexed.m_Offsets[index]) - r.m_OffsetDelta);
     const u32 j = TokenStartingAt(*r.m_OldTokens, r.m_FirstOldToken, oldOffset);
-    if (j == INVALID_INDEX || r.m_OldTokens->m_Lengths[j] != lexed.m_Lengths[index] || r.m_OldTokens->m_Kinds[j] != lexed.m_Kinds[index])
+    if (j == INVALID_INDEX || r.m_OldTokens->m_Lengths[j] != lexed.m_Lengths[index] ||
+        r.m_OldTokens->m_Kinds[j] != lexed.m_Kinds[index])
     {
         return false;
     }
@@ -148,11 +149,14 @@ void Document::ApplyEdit(u32 offset, u32 removeLength, std::string_view insert)
     TokenizeFrom(text, startOffset, startLine, atLineStart, scratch, &StopWhenResynced, &resync);
 
     const u32 oldCount = tokens.Count();
-    const u32 midCount = resync.m_FoundOldToken != INVALID_INDEX ? resync.mid : scratch.Count(); // the equal token stays an old one
+    const u32 midCount =
+        resync.m_FoundOldToken != INVALID_INDEX ? resync.mid : scratch.Count(); // the equal token stays an old one
     const u32 tailFrom = resync.m_FoundOldToken != INVALID_INDEX ? resync.m_FoundOldToken : oldCount;
     const u32 tailCount = oldCount - tailFrom;
     const std::int64_t lineShift =
-        resync.m_FoundOldToken != INVALID_INDEX ? static_cast<std::int64_t>(scratch.m_Lines[resync.mid]) - tokens.m_Lines[resync.m_FoundOldToken] : 0;
+        resync.m_FoundOldToken != INVALID_INDEX
+            ? static_cast<std::int64_t>(scratch.m_Lines[resync.mid]) - tokens.m_Lines[resync.m_FoundOldToken]
+            : 0;
     const u32 newCount = restartToken + midCount + tailCount;
     tokens.m_Count = oldCount;
     tokens.Reserve(std::max<std::size_t>(newCount + 16, tokens.m_Kinds.m_Capacity));

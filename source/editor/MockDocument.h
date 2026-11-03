@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-#include <editor/MockNodeKinds.h>
 #include <editor/Document.h>
+#include <editor/MockNodeKinds.h>
 
 namespace editor
 {

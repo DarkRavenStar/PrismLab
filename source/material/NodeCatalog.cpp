@@ -14,7 +14,8 @@ namespace material
 {
 namespace
 {
-constexpr Op PASS_THROUGH_OP = Op::STRING_COUNT; // output = input 0 (Value, Rgb): an unlinked input becomes an editable parameter
+constexpr Op PASS_THROUGH_OP =
+    Op::STRING_COUNT; // output = input 0 (Value, Rgb): an unlinked input becomes an editable parameter
 
 struct OpKeyword
 {
@@ -24,24 +25,12 @@ struct OpKeyword
 };
 
 const OpKeyword OP_KEYWORDS[] = {
-    { "pass", PASS_THROUGH_OP, 0 },
-    { "attr", Op::ATTRIBUTE, 0 },
-    { "add", Op::ADD, 0 },
-    { "sub", Op::SUBTRACT, 0 },
-    { "mul", Op::MULTIPLY, 0 },
-    { "div", Op::DIVIDE, 0 },
-    { "pow", Op::POWER, 0 },
-    { "saturate", Op::SATURATE, 0 },
-    { "mix", Op::MIX, 0 },
-    { "dot", Op::DOT, 0 },
-    { "normalize", Op::NORMALIZE, 0 },
-    { "combine3", Op::COMBINE_XYZ, 0 },
-    { "extract_x", Op::EXTRACT, 0 },
-    { "extract_y", Op::EXTRACT, 1 },
-    { "extract_z", Op::EXTRACT, 2 },
-    { "call", Op::CALL, 0 },
-    { "surface", Op::SURFACE, 0 },
-    { "output", Op::OUTPUT, 0 },
+    { "pass", PASS_THROUGH_OP, 0 },  { "attr", Op::ATTRIBUTE, 0 },      { "add", Op::ADD, 0 },
+    { "sub", Op::SUBTRACT, 0 },      { "mul", Op::MULTIPLY, 0 },        { "div", Op::DIVIDE, 0 },
+    { "pow", Op::POWER, 0 },         { "saturate", Op::SATURATE, 0 },   { "mix", Op::MIX, 0 },
+    { "dot", Op::DOT, 0 },           { "normalize", Op::NORMALIZE, 0 }, { "combine3", Op::COMBINE_XYZ, 0 },
+    { "extract_x", Op::EXTRACT, 0 }, { "extract_y", Op::EXTRACT, 1 },   { "extract_z", Op::EXTRACT, 2 },
+    { "call", Op::CALL, 0 },         { "surface", Op::SURFACE, 0 },     { "output", Op::OUTPUT, 0 },
     { "texture", Op::TEXTURE, 0 },
 };
 
@@ -53,8 +42,8 @@ void ReportRecordError(std::string* errors, const reflect::Record& record, const
 {
     if (errors)
     {
-        *errors +=
-            std::string(record.m_SourceFile) + ":" + std::to_string(record.m_Line) + ": node " + record.m_Name + ": " + message + "\n";
+        *errors += std::string(record.m_SourceFile) + ":" + std::to_string(record.m_Line) + ": node " + record.m_Name +
+                   ": " + message + "\n";
     }
 }
 
@@ -142,7 +131,12 @@ bool AddSockets(
             const f32 parsedNumber = std::strtof(item.m_Default, &end);
             if (end == item.m_Default || *end != '\0' || type == SocketType::SURFACE)
             {
-                ReportRecordError(errors, record, std::string("bad default '") + item.m_Default + "' for socket '" + item.m_Key + "'");
+                ReportRecordError
+                (
+                    errors,
+                    record,
+                    std::string("bad default '") + item.m_Default + "' for socket '" + item.m_Key + "'"
+                );
                 return false;
             }
             value = { parsedNumber, parsedNumber, parsedNumber, parsedNumber };
@@ -173,7 +167,9 @@ const OpKeyword* FindOpKeyword(const char* name)
 const char* EntryText(const reflect::Record& record, const char* key)
 {
     const reflect::MetaValue* entry = reflect::FindEntry(record, key);
-    return entry && entry->m_Kind != reflect::ValueKind::LIST && entry->m_Kind != reflect::ValueKind::OBJECT ? entry->m_Text : "";
+    return entry && entry->m_Kind != reflect::ValueKind::LIST && entry->m_Kind != reflect::ValueKind::OBJECT
+               ? entry->m_Text
+               : "";
 }
 
 bool AddKind(NodeCatalog& catalog, const reflect::Record& record, std::string* errors)
@@ -299,8 +295,8 @@ bool AddKind(NodeCatalog& catalog, const reflect::Record& record, std::string* e
             break;
         case Op::TEXTURE: // (uv, scale, slot) -> colour; Lower reads the slot as an immediate
             isShapeValid = inputCount == 3 && outputCount == 1 && types[inputBegin] == SocketType::VEC2 &&
-                      types[inputBegin + 1] == SocketType::FLOAT && types[inputBegin + 2] == SocketType::FLOAT &&
-                      types[outputBegin] == SocketType::COLOR;
+                           types[inputBegin + 1] == SocketType::FLOAT && types[inputBegin + 2] == SocketType::FLOAT &&
+                           types[outputBegin] == SocketType::COLOR;
             break;
         default:
             isShapeValid = inputCount == 2 && outputCount == 1;
@@ -308,7 +304,12 @@ bool AddKind(NodeCatalog& catalog, const reflect::Record& record, std::string* e
     }
     if (!isShapeValid)
     {
-        ReportRecordError(errors, record, std::string("socket count or types do not fit op '") + ops[0]->m_Keyword + "'");
+        ReportRecordError
+        (
+            errors,
+            record,
+            std::string("socket count or types do not fit op '") + ops[0]->m_Keyword + "'"
+        );
         return false;
     }
     for (u32 i = 0; i < outputCount; ++i)
@@ -424,11 +425,13 @@ graph::Error AddMaterialNode(graph::Graph& graph, const NodeCatalog& catalogue, 
     std::vector<graph::SocketTypeId> outputs;
     for (u32 i = 0; i < catalogue.m_InputCount[kind]; ++i)
     {
-        inputs.push_back(static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[kind] + i]));
+        inputs.push_back(static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[kind] + i])
+        );
     }
     for (u32 i = 0; i < catalogue.m_OutputCount[kind]; ++i)
     {
-        outputs.push_back(static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[kind] + i]));
+        outputs.push_back(static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[kind] + i]
+        ));
     }
     return graph::AddNode(graph, { .m_Kind = kind, .m_InputTypes = inputs, .m_OutputTypes = outputs }, outNode);
 }

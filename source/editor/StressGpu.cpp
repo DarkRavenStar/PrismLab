@@ -41,7 +41,14 @@ bool RecreateRenderer(StressGpu& gpu, u32 instanceCount)
         gpu.m_Renderer = render::Renderer{};
         gpu.m_RendererInstanceCount = 0;
     }
-    if (!render::CreateRenderer(gpu.m_Renderer, gpu.m_Device, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT, gpu.m_ShaderBlobs))
+    if (!render::CreateRenderer
+        (
+            gpu.m_Renderer,
+            gpu.m_Device,
+            STRESS_PICTURE_WIDTH,
+            STRESS_PICTURE_HEIGHT,
+            gpu.m_ShaderBlobs
+        ))
     {
         return false;
     }
@@ -70,8 +77,13 @@ SDL_Texture* UpdateStressGpu(StressGpu& gpu, SDL_Renderer* renderer, StressPanel
     const f32 aspect = static_cast<f32>(STRESS_PICTURE_WIDTH) / static_cast<f32>(STRESS_PICTURE_HEIGHT);
     const render::StressCameraState camera =
         render::MakeStressCamera(panel.m_BuiltInstanceCount, STRESS_LATTICE_SPACING, aspect, panel.m_OrbitAngle);
-    const render::CullView cullView =
-        render::MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, render::PassKind::FORWARD);
+    const render::CullView cullView = render::MakeCullView
+    (
+        camera.m_ViewProjection,
+        camera.m_Position,
+        camera.m_FarDistance,
+        render::PassKind::FORWARD
+    );
     render::ViewParameters viewParameters;
     viewParameters.m_ViewProjection = camera.m_ViewProjection;
     viewParameters.m_CameraPosition = camera.m_Position;

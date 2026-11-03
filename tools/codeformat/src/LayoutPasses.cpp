@@ -27,7 +27,7 @@ char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 std::string_view WordAt(const SourceText& source, const TokenTable& tokens, u32 i)
 {
     return tokens.m_Kinds[i] == TokenKind::IDENTIFIER ? source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i])
-                                              : std::string_view();
+                                                      : std::string_view();
 }
 
 u32 EndOf(const TokenTable& tokens, u32 i)
@@ -57,14 +57,7 @@ std::string_view LineIndent(const SourceText& source, u32 at)
 
 // `X x = {` / `return {` followed by a multi-line list  ->  the `{` moves to its own line at the statement's indentation
 // (Allman for initializers, codingstandard [init.named]). One-line lists stay where they are.
-void BraceOwnLinePass(
-    const SourceText& source,
-    const TokenTable& tokens,
-    const StructureQuery& query,
-    TokenRange scope,
-    EditTable& edits,
-    const FormatOptions&
-)
+void BraceOwnLinePass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
 {
     const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
     std::string text;
@@ -75,18 +68,19 @@ void BraceOwnLinePass(
             continue;
         }
         const u32 before = m_Open - 1;
-        const bool isAfterEquals = PunctuationAt(source, tokens, before) == '=' &&
-                                 !(before > 0 && (PunctuationAt(source, tokens, before - 1) == '=' ||
-                                                  PunctuationAt(source, tokens, before - 1) == '!' ||
-                                                  PunctuationAt(source, tokens, before - 1) == '<' ||
-                                                  PunctuationAt(source, tokens, before - 1) == '>'));
+        const bool isAfterEquals =
+            PunctuationAt(source, tokens, before) == '=' &&
+            !(before > 0 &&
+              (PunctuationAt(source, tokens, before - 1) == '=' || PunctuationAt(source, tokens, before - 1) == '!' ||
+               PunctuationAt(source, tokens, before - 1) == '<' || PunctuationAt(source, tokens, before - 1) == '>'));
         const bool isAfterReturn = WordAt(source, tokens, before) == "return";
         if (!isAfterEquals && !isAfterReturn)
         {
             continue;
         }
         const u32 m_Close = query.FindPartnerBracket(m_Open);
-        if (m_Close == INVALID_INDEX || tokens.m_Lines[m_Close] == tokens.m_Lines[m_Open] || tokens.m_EndLines[before] != tokens.m_Lines[m_Open])
+        if (m_Close == INVALID_INDEX || tokens.m_Lines[m_Close] == tokens.m_Lines[m_Open] ||
+            tokens.m_EndLines[before] != tokens.m_Lines[m_Open])
         {
             continue;  // one-line list, or the brace is already on its own line (idempotent)
         }
@@ -114,7 +108,8 @@ struct ParsedList
     u32 close = INVALID_INDEX;
     std::vector<ContainerTraits> m_Elements;
     bool m_HasTrailingComma = false;
-    bool m_IsUnderstood = false;  // false: comments inside, template angle brackets, or unbalanced: leave the list alone
+    bool m_IsUnderstood =
+        false;  // false: comments inside, template angle brackets, or unbalanced: leave the list alone
 };
 
 class InitializerExpander
@@ -205,7 +200,8 @@ private:
 
     bool IsDesignated(const ContainerTraits& element) const
     {
-        return element.last > element.first && IsPunct(element.first, '.') && m_Tokens.m_Kinds[element.first + 1] == TokenKind::IDENTIFIER;
+        return element.last > element.first && IsPunct(element.first, '.') &&
+               m_Tokens.m_Kinds[element.first + 1] == TokenKind::IDENTIFIER;
     }
 
     // The `{` that starts an element's value: `{ ... }` or `.name = { ... }`; NONE when the value is something else.
@@ -282,7 +278,8 @@ private:
             }
         }
         const bool designated = IsDesignated(list.m_Elements.front());
-        const bool isExpandedByShape = designated && (list.m_Elements.size() >= m_Options.m_ExpandMinFieldCount || hasChild);
+        const bool isExpandedByShape =
+            designated && (list.m_Elements.size() >= m_Options.m_ExpandMinFieldCount || hasChild);
         if (isExpandedByShape || childExpands)
         {
             expand.push_back(open);
@@ -393,14 +390,7 @@ bool IsControlBody(const SourceText& source, const TokenTable& tokens, const Str
 
 // A blank line after the closing brace of an if/else/for/while/switch/try block when another statement follows in the
 // same scope. "Unrelated" cannot be known from tokens, so every control block counts (open question in the standard).
-void BlankBetweenBlocksPass(
-    const SourceText& source,
-    const TokenTable& tokens,
-    const StructureQuery& query,
-    TokenRange scope,
-    EditTable& edits,
-    const FormatOptions&
-)
+void BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
 {
     const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
     for (u32 close = std::max(1u, scope.first); close < count && close < tokens.Count(); ++close)
@@ -418,7 +408,8 @@ void BlankBetweenBlocksPass(
         // The next token that is not a comment on the same line as the brace.
         u32 lastOnLine = close;
         u32 next = close + 1;
-        while (next < tokens.Count() && IsCommentKind(tokens.m_Kinds[next]) && tokens.m_Lines[next] == tokens.m_EndLines[lastOnLine])
+        while (next < tokens.Count() && IsCommentKind(tokens.m_Kinds[next]) &&
+               tokens.m_Lines[next] == tokens.m_EndLines[lastOnLine])
         {
             lastOnLine = next;
             ++next;

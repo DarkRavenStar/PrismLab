@@ -91,14 +91,7 @@ std::string_view LineIndent(const SourceText& source, u32 at)
 
 // long call layout: `name(` + arguments on the following lines + `)` first on its line  ->  `(` moves to its own line at the
 // indentation of the closing `)`, which in BlockIndent form is the statement's indentation.
-void ParenOwnLinePass(
-    const SourceText& source,
-    const TokenTable& tokens,
-    const StructureQuery& query,
-    TokenRange tokenRange,
-    EditTable& edits,
-    const FormatOptions&
-)
+void ParenOwnLinePass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange tokenRange, EditTable& edits, const FormatOptions&)
 {
     const u32 count = tokenRange.last == INVALID_INDEX ? tokens.Count() : tokenRange.last;
     std::string text;
@@ -136,14 +129,7 @@ void ParenOwnLinePass(
 }
 
 // Trailing comma after the last element of a braced list or enum body that is written one element per line.
-void TrailingCommaPass(
-    const SourceText& source,
-    const TokenTable& tokens,
-    const StructureQuery& query,
-    TokenRange scope,
-    EditTable& edits,
-    const FormatOptions&
-)
+void TrailingCommaPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
 {
     const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
     // Visits the closing braces in scope, so a narrow scope never needs the (possibly far earlier) opening brace.

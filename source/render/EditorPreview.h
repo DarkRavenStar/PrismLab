@@ -22,8 +22,8 @@
 
 #include <core/BasicTypes.h>
 
-#include "MaterialProgram.h"
 #include "MaterialPreview.h"
+#include "MaterialProgram.h"
 #include "Renderer.h"
 
 struct SDL_Renderer;

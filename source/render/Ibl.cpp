@@ -262,7 +262,14 @@ void RenderSkyToCube(const SkyDesc& sky, u32 size, EnvironmentCube& cube)
     }
 }
 
-void ConvertEquirectangularToCube(const f32* rgb, u32 width, u32 height, f32 yawRadians, u32 size, EnvironmentCube& cube)
+void ConvertEquirectangularToCube(
+    const f32* rgb,
+    u32 width,
+    u32 height,
+    f32 yawRadians,
+    u32 size,
+    EnvironmentCube& cube
+)
 {
     cube.m_Size = size;
     cube.m_Rgba.assign(static_cast<size_t>(CUBE_FACE_COUNT) * size * size * 4, 1.0f);
@@ -397,7 +404,7 @@ void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out)
         }
     }
     const f32 lobe[SH_COEFFICIENT_COUNT] = { PI,        2.0f * PI / 3.0f, 2.0f * PI / 3.0f, 2.0f * PI / 3.0f, PI / 4.0f,
-                                        PI / 4.0f, PI / 4.0f,        PI / 4.0f,        PI / 4.0f };
+                                             PI / 4.0f, PI / 4.0f,        PI / 4.0f,        PI / 4.0f };
     for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
     {
         for (u32 c = 0; c < 3; ++c)

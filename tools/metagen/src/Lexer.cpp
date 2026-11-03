@@ -159,10 +159,11 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
         }
         if (c == '/' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == '/')
         {
-            const void* nl = std::memchr(cursor.m_Position, '\n', static_cast<size_t>(cursor.m_End - cursor.m_Position));
+            const void* nl =
+                std::memchr(cursor.m_Position, '\n', static_cast<size_t>(cursor.m_End - cursor.m_Position));
             const char* lineEnd = nl ? static_cast<const char*>(nl) : cursor.m_End;
             const bool isCommentTagStart = commentTags && !hasTokenOnLine && lineEnd - cursor.m_Position >= 4 &&
-                                  cursor.m_Position[2] == '[' && cursor.m_Position[3] == '[';
+                                           cursor.m_Position[2] == '[' && cursor.m_Position[3] == '[';
             if (isCommentTagStart)
             {
                 const char* last = lineEnd;

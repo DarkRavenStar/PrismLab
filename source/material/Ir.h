@@ -137,7 +137,15 @@ const char* OpKeyword(Op op);
 const char* ValueTypeName(ValueType type);
 
 // Appends one instruction; returns its value id.
-u32 AppendInstruction(Ir& ir, Op op, ValueType type, std::initializer_list<u32> arguments, u32 immediate, SourceRef source);
+u32 AppendInstruction
+(
+    Ir& ir,
+    Op op,
+    ValueType type,
+    std::initializer_list<u32> arguments,
+    u32 immediate,
+    SourceRef source
+);
 u32 EmitArgs(Ir& ir, Op op, ValueType type, const u32* arguments, u32 argumentCount, u32 immediate, SourceRef source);
 
 // Stable text form (golden tests, the term inspector's "show IR"): one line per instruction,

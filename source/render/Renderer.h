@@ -10,11 +10,11 @@
 
 #include "Cull.h"
 #include "Device.h"
-#include "framegraph/FrameGraph.h"
-#include "framegraph/FrameGraphExecutor.h"
 #include "GpuCuller.h"
 #include "SceneTables.h"
 #include "VectorMath.h"
+#include "framegraph/FrameGraph.h"
+#include "framegraph/FrameGraphExecutor.h"
 
 namespace render
 {
@@ -38,7 +38,8 @@ constexpr u32 MATERIAL_TEXTURE_SLOT_COUNT = 4;  // texture + sampler pairs per m
 struct MaterialBinding
 {
     GraphicsPipelineHandle m_Pipeline;
-    TextureHandle m_Textures[MATERIAL_TEXTURE_SLOT_COUNT];  // every slot must hold a texture (the program fills empty ones)
+    TextureHandle
+        m_Textures[MATERIAL_TEXTURE_SLOT_COUNT];  // every slot must hold a texture (the program fills empty ones)
     const void* m_Parameters = nullptr;
     u32 m_ParameterBytes = 0;
 };

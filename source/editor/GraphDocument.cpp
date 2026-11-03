@@ -2,8 +2,8 @@
 // GraphDocument: engine::graph topology plus a UI sidecar, one undo timeline.
 #include <algorithm>
 
-#include <editor/MockNodeKinds.h>
 #include <editor/GraphDocument.h>
+#include <editor/MockNodeKinds.h>
 #include <ui/Canvas.h>
 
 namespace
@@ -21,7 +21,8 @@ graph::TypeRules MakeTypeRules()
     {
         for (u32 to = 0; to < count; ++to)
         {
-            if (from != to && ui::AreSocketsCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to)))
+            if (from != to &&
+                ui::AreSocketsCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to)))
             {
                 graph::AllowTypeConversion
                 (
@@ -119,11 +120,13 @@ u32 GraphDocument::CreateNode(
     u32 socketSlotCount = 0;
     for (u32 slot = 0; slot < outputs.size(); ++slot)
     {
-        socketSlotCount = std::max(socketSlotCount, graph::FindSocket(m_Graph, node, graph::Direction::OUTPUT, slot).m_Index + 1);
+        socketSlotCount =
+            std::max(socketSlotCount, graph::FindSocket(m_Graph, node, graph::Direction::OUTPUT, slot).m_Index + 1);
     }
     for (u32 slot = 0; slot < inputs.size(); ++slot)
     {
-        socketSlotCount = std::max(socketSlotCount, graph::FindSocket(m_Graph, node, graph::Direction::INPUT, slot).m_Index + 1);
+        socketSlotCount =
+            std::max(socketSlotCount, graph::FindSocket(m_Graph, node, graph::Direction::INPUT, slot).m_Index + 1);
     }
     GrowSidecar(node.m_Index + 1, socketSlotCount);
     m_Sidecar.m_Nodes[node.m_Index] = row;
@@ -236,7 +239,8 @@ void GraphDocument::EnsureView() const
         graph::LinkRecord record;
         if (graph::GetLink(m_Graph, handle, &record) == graph::Error::NONE)
         {
-            m_ViewLinks.push_back({ socketToView[record.m_FromSocket.m_Index], socketToView[record.m_ToSocket.m_Index] });
+            m_ViewLinks.push_back({ socketToView[record.m_FromSocket.m_Index], socketToView[record.m_ToSocket.m_Index] }
+            );
             m_LinkHandles.push_back(handle);
         }
     }
@@ -298,7 +302,12 @@ u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
         std::vector<ui::SocketRow> rows;
         for (const SocketDeclaration& declaration : declarations)
         {
-            rows.push_back({ declaration.m_Name, declaration.m_Type, declaration.m_Shape, declaration.m_HasValue, declaration.m_Value, declaration.m_Color });
+            rows.push_back({ declaration.m_Name,
+                             declaration.m_Type,
+                             declaration.m_Shape,
+                             declaration.m_HasValue,
+                             declaration.m_Value,
+                             declaration.m_Color });
         }
         return rows;
     };
@@ -307,14 +316,19 @@ u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
         std::vector<graph::SocketTypeId> ids;
         for (const SocketDeclaration& declaration : declarations)
         {
-            ids.push_back(declaration.m_TypeId != 0xff ? declaration.m_TypeId : static_cast<graph::SocketTypeId>(declaration.m_Type));
+            ids.push_back
+            (
+                declaration.m_TypeId != 0xff ? declaration.m_TypeId
+                                             : static_cast<graph::SocketTypeId>(declaration.m_Type)
+            );
         }
         return ids;
     };
     const std::vector<graph::SocketTypeId> outputTypes = toTypes(kind.m_Outputs);
     const std::vector<graph::SocketTypeId> inputTypes = toTypes(kind.m_Inputs);
     graph::BeginCommandGroup(m_Graph);
-    const u32 slot = CreateNode(row, kindIndex, toRows(kind.m_Outputs), toRows(kind.m_Inputs), &outputTypes, &inputTypes);
+    const u32 slot =
+        CreateNode(row, kindIndex, toRows(kind.m_Outputs), toRows(kind.m_Inputs), &outputTypes, &inputTypes);
     graph::EndCommandGroup(m_Graph);
     PushEntry("Add node", true, false);
     EnsureView();
@@ -576,8 +590,9 @@ void GraphDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
         const ui::NodeRow& node = m_ViewNodes[i];
         const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
         const f32 rows = static_cast<f32>(node.m_OutputCount + node.m_InputCount);
-        const f32 h = ui::NODE_HEADER_HEIGHT + ui::NODE_PADDING * 1.5f + rows * ui::NODE_ROW_HEIGHT +
-                      ((node.m_Flags & ui::NODE_SHOW_PREVIEW) ? ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f : 0.0f);
+        const f32 h =
+            ui::NODE_HEADER_HEIGHT + ui::NODE_PADDING * 1.5f + rows * ui::NODE_ROW_HEIGHT +
+            ((node.m_Flags & ui::NODE_SHOW_PREVIEW) ? ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f : 0.0f);
         const ui::Rect r = ui::MakeRect(node.m_Position, { w, h });
         box = have ? ui::RectUnion(box, r) : r;
         have = true;

@@ -47,7 +47,8 @@ codeformat::FormatOptions LoadOptions(const fs::path& argsPath)
         {
             for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
             {
-                options.*(codeformat::PassAt(i).m_EnabledFlag) = value.find(codeformat::PassAt(i).m_Name) != std::string::npos;
+                options.*(codeformat::PassAt(i).m_EnabledFlag) =
+                    value.find(codeformat::PassAt(i).m_Name) != std::string::npos;
             }
         }
         else if (key == "lines")
@@ -164,12 +165,19 @@ int CheckIncremental(const std::string& name, const std::string& original)
             {
                 harmless += BENIGN[next() % (sizeof(BENIGN) - 1)];
             }
-            quiet.ApplyEdit(quiet.text.empty() ? 0 : next() % static_cast<codeformat::u32>(quiet.text.size()), 0, harmless);
-            const codeformat::u32 lines = quiet.tokens.Count() > 0 ? quiet.tokens.m_EndLines[quiet.tokens.Count() - 1] : 1;
+            quiet.ApplyEdit
+            (
+                quiet.text.empty() ? 0 : next() % static_cast<codeformat::u32>(quiet.text.size()),
+                0,
+                harmless
+            );
+            const codeformat::u32 lines =
+                quiet.tokens.Count() > 0 ? quiet.tokens.m_EndLines[quiet.tokens.Count() - 1] : 1;
             codeformat::FormatOptions local;
             for (std::size_t p = 0; p < codeformat::PassCount(); ++p)
             {
-                local.*(codeformat::PassAt(p).m_EnabledFlag) = true;  // every pass, the standard's layout passes included
+                local.*(codeformat::PassAt(p).m_EnabledFlag) =
+                    true;  // every pass, the standard's layout passes included
             }
             const codeformat::u32 first = 1 + next() % lines;
             local.ranges.push_back({ first, first + next() % 40 });

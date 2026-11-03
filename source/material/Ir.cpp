@@ -78,7 +78,16 @@ std::string DumpIr(const Ir& ir)
         if (op == Op::CONSTANT)
         {
             const Vec4& constant = ir.m_Constants[ir.m_Immediate[i]];
-            std::snprintf(line, sizeof(line), " (%g, %g, %g, %g)", constant.m_X, constant.m_Y, constant.m_Z, constant.m_W);
+            std::snprintf
+            (
+                line,
+                sizeof(line),
+                " (%g, %g, %g, %g)",
+                constant.m_X,
+                constant.m_Y,
+                constant.m_Z,
+                constant.m_W
+            );
             out += line;
         }
         else if (op == Op::PARAMETER || op == Op::ATTRIBUTE || op == Op::EXTRACT || op == Op::CALL || op == Op::TEXTURE)
@@ -87,7 +96,15 @@ std::string DumpIr(const Ir& ir)
             out += line;
         }
         const SourceRef& source = ir.m_Source[i];
-        std::snprintf(line, sizeof(line), "  ; node %u %s %u\n", source.m_Node.m_Index, source.m_IsOutput ? "out" : "in", source.m_Slot);
+        std::snprintf
+        (
+            line,
+            sizeof(line),
+            "  ; node %u %s %u\n",
+            source.m_Node.m_Index,
+            source.m_IsOutput ? "out" : "in",
+            source.m_Slot
+        );
         out += line;
     }
     for (u32 p = 0; p < ir.m_Parameters.size(); ++p)

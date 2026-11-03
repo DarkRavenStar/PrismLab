@@ -697,7 +697,10 @@ TEST_CASE("JobsEveryWakeKindRunsBurstsAfterSleep")
     {
         for (jobs::JobQueueKind queue : QUEUE_KINDS)
         {
-            jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 8, .m_QueueKind = queue, .m_WakeKind = wake });
+            jobs::JobSystem system
+            (
+                jobs::JobSystemDesc{ .m_WorkerThreadCount = 8, .m_QueueKind = queue, .m_WakeKind = wake }
+            );
             std::atomic<u32> total{ 0 };
             for (u32 round = 0; round < 8; ++round)
             {

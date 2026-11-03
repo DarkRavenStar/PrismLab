@@ -2,9 +2,9 @@
 // Building blocks: HandlePool growth and the retire/revive/release life cycle, TypeRules.
 // Paradigm: DOD. Plain test cases over plain data (a HandlePool of a small struct, a TypeRules table); no classes.
 // Covers what the API tests (api_tests.cpp) cannot see directly: HandlePoolLifecycle.h and the type-rule bit masks (GraphTypes.cpp).
-#include <graph/HandlePoolLifecycle.h>
-#include <graph/GraphTypes.h>
 #include <doctest/doctest.h>
+#include <graph/GraphTypes.h>
+#include <graph/HandlePoolLifecycle.h>
 
 namespace
 {

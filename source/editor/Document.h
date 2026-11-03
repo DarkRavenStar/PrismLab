@@ -42,7 +42,8 @@ public:
     virtual ui::GraphView View() const = 0;
     virtual const char* Name() const = 0;
     virtual u32 NodeKindIndex(u32 node) const = 0;  // catalogue index
-    virtual const std::vector<NodeKind>& NodeKinds() const = 0;  // the node kinds this document can add (library, search)
+    virtual const std::vector<NodeKind>& NodeKinds(
+    ) const = 0;  // the node kinds this document can add (library, search)
     virtual void Update()
     {
     }  // once per frame: recompile and refresh derived data

@@ -15,20 +15,20 @@
 
 #include <SDL3/SDL.h>
 #include <core/Log.h>
-#include <material/NodeCatalog.h>
 #include <material/Compiler.h>
 #include <material/HlslBackend.h>
+#include <material/NodeCatalog.h>
 #include <material/ShaderService.h>
 #include <reflect/Registry.h>
 #include <render/Device.h>
 #include <render/EditorPreview.h>
-#include <render/framegraph/FrameGraphExecutor.h>
 #include <render/Ibl.h>
+#include <render/MaterialPreview.h>
 #include <render/MaterialProgram.h>
 #include <render/ModelAsset.h>
 #include <render/ModelViewer.h>
-#include <render/MaterialPreview.h>
 #include <render/Renderer.h>
+#include <render/framegraph/FrameGraphExecutor.h>
 #include <render/ui/SdlTextureUpload.h>
 
 using namespace render;
@@ -75,18 +75,19 @@ struct Fixture
     graph::NodeHandle AddNode(const char* kind)
     {
         graph::NodeHandle n;
-        m_IsValid &= material::AddMaterialNode(m_Graph, Catalog(), material::FindKind(Catalog(), kind), &n) == graph::Error::NONE;
+        m_IsValid &= material::AddMaterialNode(m_Graph, Catalog(), material::FindKind(Catalog(), kind), &n) ==
+                     graph::Error::NONE;
         return n;
     }
     void AddLink(graph::NodeHandle from, u32 outputIndex, graph::NodeHandle to, u32 in)
     {
         m_IsValid &= graph::AddLink
-                (
-                    m_Graph,
-                    graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputIndex),
-                    graph::FindSocket(m_Graph, to, graph::Direction::INPUT, in),
-                    nullptr
-                ) == graph::Error::NONE;
+                     (
+                         m_Graph,
+                         graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputIndex),
+                         graph::FindSocket(m_Graph, to, graph::Direction::INPUT, in),
+                         nullptr
+                     ) == graph::Error::NONE;
     }
     void SetInputDefault(graph::NodeHandle node, u32 inputIndex, f32 x, f32 y = 0.0f, f32 z = 0.0f)
     {
@@ -279,7 +280,10 @@ Comparison CompareWithInterpreter(
     std::vector<material::Vec4> params(ir.m_Parameters.size());
     for (size_t i = 0; i < params.size(); ++i)
     {
-        params[i] = { gpuParameters[i * 4], gpuParameters[i * 4 + 1], gpuParameters[i * 4 + 2], gpuParameters[i * 4 + 3] };
+        params[i] = { gpuParameters[i * 4],
+                      gpuParameters[i * 4 + 1],
+                      gpuParameters[i * 4 + 2],
+                      gpuParameters[i * 4 + 3] };
     }
     Comparison c;
     std::vector<material::Vec4> values;
@@ -354,12 +358,24 @@ void RunFixture(TestContext& context, void (*build)(Fixture&), bool bakeDefaults
 {
     Fixture fixture;
     build(fixture);
-    std::printf("%s (%s)\n", fixture.m_Name, bakeDefaults ? "defaults baked into constants" : "defaults as parameter slots");
+    std::printf
+    (
+        "%s (%s)\n",
+        fixture.m_Name,
+        bakeDefaults ? "defaults baked into constants" : "defaults as parameter slots"
+    );
     g_AbsoluteTolerance = fixture.m_SamplesTexture ? TOLERANCE_ABSOLUTE_TEXTURE : TOLERANCE_ABSOLUTE;
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
-    const bool lowered =
-        fixture.m_IsValid && material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = bakeDefaults }, ir, diagnostics);
+    const bool lowered = fixture.m_IsValid && material::Lower
+                                              (
+                                                  fixture.m_Graph,
+                                                  Catalog(),
+                                                  fixture.m_Defaults,
+                                                  { .m_BakeDefaults = bakeDefaults },
+                                                  ir,
+                                                  diagnostics
+                                              );
     Check(context, lowered, "lowered");
     if (!lowered)
     {
@@ -429,13 +445,18 @@ void RunFixture(TestContext& context, void (*build)(Fixture&), bool bakeDefaults
                 (std::abs(static_cast<int>(rgba[p]) - 18) > 8 || std::abs(static_cast<int>(rgba[p + 1]) - 19) > 8) ? 1u
                                                                                                                    : 0u;
         }
-        Check(context, drew && coveredPixelCount > 128u * 128u / 8u, "lit preview with the compiled material covers the sphere");
+        Check
+        (
+            context,
+            drew && coveredPixelCount > 128u * 128u / 8u,
+            "lit preview with the compiled material covers the sphere"
+        );
         if (!context.m_OutputDirectory.empty())
         {
             SavePng
             (
-                context.m_OutputDirectory + "/material_" + fixture.m_Name + (bakeDefaults ? "_baked" : "") + "_" + context.m_Device->m_Capabilities.m_Driver +
-                    ".png",
+                context.m_OutputDirectory + "/material_" + fixture.m_Name + (bakeDefaults ? "_baked" : "") + "_" +
+                    context.m_Device->m_Capabilities.m_Driver + ".png",
                 rgba,
                 128
             );
@@ -460,7 +481,8 @@ void RunTextureSlot(TestContext& context)
     BuildOrangeMetal(fixture);
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
-    if (!fixture.m_IsValid || !material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
+    if (!fixture.m_IsValid ||
+        !material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
     {
         Check(context, false, "lowered");
         return;
@@ -480,7 +502,16 @@ void RunTextureSlot(TestContext& context)
             "    s.base_color = prism_texture(0, input.uv).rgb;\n"
             "    return s;\n}\n";
     MaterialProgram program;
-    SubmitMaterialHlsl(program, *context.m_Device, *context.m_ShaderService, context.m_NextKey++, hlsl, ir.m_Parameters, true);
+    SubmitMaterialHlsl
+    (
+        program,
+        *context.m_Device,
+        *context.m_ShaderService,
+        context.m_NextKey++,
+        hlsl,
+        ir.m_Parameters,
+        true
+    );
     const MaterialProgramState state = WaitMaterial(program);
     Check(context, state == MaterialProgramState::READY, "compiled with the texture declarations");
     if (state != MaterialProgramState::READY)
@@ -536,7 +567,12 @@ void RunTextureSlot(TestContext& context)
         }
     }
     std::printf("    max difference to the CPU bilinear sample %.4f\n", static_cast<double>(worst));
-    Check(context, gpu.size() == GRID_SIZE * GRID_SIZE && worst < 0.01f, "GPU texture sample equals the CPU bilinear sample");
+    Check
+    (
+        context,
+        gpu.size() == GRID_SIZE * GRID_SIZE && worst < 0.01f,
+        "GPU texture sample equals the CPU bilinear sample"
+    );
     DestroyTexture(*context.m_Device, texture);
     DestroyMaterial(program);
 }
@@ -550,7 +586,8 @@ void RunEditorFeed(TestContext& context)
     BuildOrangeMetal(fixture);
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
-    if (!fixture.m_IsValid || !material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
+    if (!fixture.m_IsValid ||
+        !material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
     {
         Check(context, false, "lowered");
         return;
@@ -583,7 +620,8 @@ void RunEditorFeed(TestContext& context)
     Check
     (
         context,
-        SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params) == MaterialProgramState::READY,
+        SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params) ==
+            MaterialProgramState::READY,
         "version 1 compiled and ready"
     );
     SetPreviewProgram(preview, &program);
@@ -598,7 +636,12 @@ void RunEditorFeed(TestContext& context)
     SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, edited);
     const std::array<int, 3> second = renderCenterPixel();
     Check(context, second != firstPicture, "same version, other values: the picture changes");
-    Check(context, material::Stats(*context.m_ShaderService).m_Compiled == compiledBefore, "same version: no compile started");
+    Check
+    (
+        context,
+        material::Stats(*context.m_ShaderService).m_Compiled == compiledBefore,
+        "same version: no compile started"
+    );
 
     SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 2, "this is not hlsl", edited);
     material::WaitIdle(*context.m_ShaderService);
@@ -617,7 +660,8 @@ void RunEditorFeed(TestContext& context)
     Check
     (
         context,
-        SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params) == MaterialProgramState::READY,
+        SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params) ==
+            MaterialProgramState::READY,
         "version 3 recovers"
     );
     Check(context, renderCenterPixel() == firstPicture, "and draws the original picture again");
@@ -634,7 +678,8 @@ void RunEditorPreview(TestContext& context)
     BuildOrangeMetal(fixture);
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
-    if (!fixture.m_IsValid || !material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
+    if (!fixture.m_IsValid ||
+        !material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
     {
         Check(context, false, "lowered");
         return;
@@ -705,7 +750,8 @@ void RunViewerGraph(TestContext& context)
     BuildOrangeMetal(fixture);
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
-    if (!fixture.m_IsValid || !material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
+    if (!fixture.m_IsValid ||
+        !material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
     {
         Check(context, false, "lowered");
         return;
@@ -726,7 +772,11 @@ void RunViewerGraph(TestContext& context)
     BuildIbl
     (
         cube,
-        { .m_SpecularSize = 32, .m_SpecularMipCount = 4, .m_SpecularSampleCount = 32, .m_LutSize = 32, .m_BrdfLutSampleCount = 32 },
+        { .m_SpecularSize = 32,
+          .m_SpecularMipCount = 4,
+          .m_SpecularSampleCount = 32,
+          .m_LutSize = 32,
+          .m_BrdfLutSampleCount = 32 },
         ibl
     );
     const ModelAsset grid = MakeMaterialGridModel(3, 3);
@@ -752,10 +802,17 @@ void RunViewerGraph(TestContext& context)
     u64 brightness = 0;
     for (size_t i = 0; i < ownMaterialsImage.size() && i < graphMaterialImage.size(); ++i)
     {
-        difference += static_cast<u64>(std::abs(static_cast<int>(ownMaterialsImage[i]) - static_cast<int>(graphMaterialImage[i])));
+        difference +=
+            static_cast<u64>(std::abs(static_cast<int>(ownMaterialsImage[i]) - static_cast<int>(graphMaterialImage[i]))
+            );
         brightness += graphMaterialImage[i];
     }
-    Check(context, difference > static_cast<u64>(ownMaterialsImage.size()), "the graph picture differs from the model's own materials");
+    Check
+    (
+        context,
+        difference > static_cast<u64>(ownMaterialsImage.size()),
+        "the graph picture differs from the model's own materials"
+    );
     Check(context, brightness > static_cast<u64>(graphMaterialImage.size()) * 20, "and is lit by the environment");
     // A value edit: every parameter slot to 0.3 changes the picture; the pipeline stays (no recompile).
     for (u32 slot = 0; slot < ir.m_Parameters.size(); ++slot)
@@ -784,7 +841,10 @@ void RunFrameGraph(TestContext& context)
     FrameGraph graph;
     FrameGraphPool pool;
     FrameGraphGpuPool gpuPool;
-    const FrameGraphTextureDesc desc = { .m_DebugName = "T", .m_Width = SIZE, .m_Height = SIZE, .m_Format = FrameGraphTextureFormat::RGBA8 };
+    const FrameGraphTextureDesc desc = { .m_DebugName = "T",
+                                         .m_Width = SIZE,
+                                         .m_Height = SIZE,
+                                         .m_Format = FrameGraphTextureFormat::RGBA8 };
     std::vector<TextureHandle> firstFrameTextures;
     for (int frame = 0; frame < 2; ++frame)
     {
@@ -808,7 +868,12 @@ void RunFrameGraph(TestContext& context)
             [&](FrameGraphPassBuilder& builder)
             {
                 a = CreateTransientTexture(builder, desc);
-                WriteColorAttachment(builder, a, { .m_HasClear = true, .m_ClearValue = { { 1.0f, 0.0f, 0.0f, 1.0f } } });
+                WriteColorAttachment
+                (
+                    builder,
+                    a,
+                    { .m_HasClear = true, .m_ClearValue = { { 1.0f, 0.0f, 0.0f, 1.0f } } }
+                );
             },
             [&](const FrameGraphPassContext&)
             {
@@ -823,7 +888,12 @@ void RunFrameGraph(TestContext& context)
             {
                 SampleTexture(builder, a);
                 b = CreateTransientTexture(builder, desc);
-                WriteColorAttachment(builder, b, { .m_HasClear = true, .m_ClearValue = { { 0.0f, 0.0f, 1.0f, 1.0f } } });
+                WriteColorAttachment
+                (
+                    builder,
+                    b,
+                    { .m_HasClear = true, .m_ClearValue = { { 0.0f, 0.0f, 1.0f, 1.0f } } }
+                );
             },
             [&](const FrameGraphPassContext&)
             {
@@ -838,7 +908,12 @@ void RunFrameGraph(TestContext& context)
             {
                 SampleTexture(builder, b);
                 c = CreateTransientTexture(builder, desc);
-                WriteColorAttachment(builder, c, { .m_HasClear = true, .m_ClearValue = { { 1.0f, 1.0f, 0.0f, 1.0f } } });
+                WriteColorAttachment
+                (
+                    builder,
+                    c,
+                    { .m_HasClear = true, .m_ClearValue = { { 1.0f, 1.0f, 0.0f, 1.0f } } }
+                );
             },
             [&](const FrameGraphPassContext&)
             {
@@ -852,7 +927,12 @@ void RunFrameGraph(TestContext& context)
             [&](FrameGraphPassBuilder& builder)
             {
                 SampleTexture(builder, c);
-                WriteColorAttachment(builder, outputTexture, { .m_HasClear = true, .m_ClearValue = { { 0.0f, 1.0f, 0.0f, 1.0f } } });
+                WriteColorAttachment
+                (
+                    builder,
+                    outputTexture,
+                    { .m_HasClear = true, .m_ClearValue = { { 0.0f, 1.0f, 0.0f, 1.0f } } }
+                );
             },
             [&](const FrameGraphPassContext&)
             {
@@ -947,7 +1027,12 @@ int main(int argc, char** argv)
     const std::filesystem::path privateDirectory =
         std::filesystem::temp_directory_path() / ("prismlab_material_test_" + std::to_string(SDL_GetTicksNS()));
     context.m_ShaderService = material::ShaderServiceCreate({ .m_CacheDirectory = privateDirectory.string() });
-    std::printf("material golden on %s, DXC %s\n", device.m_Capabilities.m_Driver, material::DxcPath(*context.m_ShaderService).c_str());
+    std::printf
+    (
+        "material golden on %s, DXC %s\n",
+        device.m_Capabilities.m_Driver,
+        material::DxcPath(*context.m_ShaderService).c_str()
+    );
     // A 4 x 4 image with distinct texels, bound to slot 0 of every program (the interpreter gets the same pixels).
     context.m_TexturePixels.resize(4 * 4 * 4);
     for (u32 i = 0; i < 16; ++i)

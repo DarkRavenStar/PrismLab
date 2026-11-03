@@ -13,8 +13,8 @@
 #include <vector>
 
 #include <graph/Graph.h>
-#include <material/NodeCatalog.h>
 #include <material/Ir.h>
+#include <material/NodeCatalog.h>
 
 namespace material
 {
@@ -101,7 +101,8 @@ struct MaterialInputs
     Vec4 m_Normal;  // xyz, normalised
     Vec4 m_Position;  // xyz
     Vec4 m_ViewDirection;  // xyz, normalised
-    const Rgba8Image* m_Textures = nullptr;  // TEXTURE_SLOT_COUNT entries bound to the slots; nullptr = every slot white
+    const Rgba8Image* m_Textures =
+        nullptr;  // TEXTURE_SLOT_COUNT entries bound to the slots; nullptr = every slot white
 };
 
 struct MaterialSurface

@@ -133,7 +133,8 @@ struct Lexer
     void SkipRawString()
     {
         const char* open = ++m_Position;
-        while (m_Position < m_End && *m_Position != '(' && *m_Position != '\n' && m_Position - open <= RAW_DELIMITER_MAX)
+        while (m_Position < m_End && *m_Position != '(' && *m_Position != '\n' && m_Position - open <= RAW_DELIMITER_MAX
+        )
         {
             ++m_Position;
         }
@@ -177,7 +178,8 @@ struct Lexer
     {
         while (m_Position < m_End && *m_Position != '\n')
         {
-            if (*m_Position == '\\' && m_Position + 1 < m_End && (m_Position[1] == '\n' || (m_Position[1] == '\r' && m_Position + 2 < m_End && m_Position[2] == '\n')))
+            if (*m_Position == '\\' && m_Position + 1 < m_End &&
+                (m_Position[1] == '\n' || (m_Position[1] == '\r' && m_Position + 2 < m_End && m_Position[2] == '\n')))
             {
                 m_Position += m_Position[1] == '\n' ? 2 : 3;
                 ++line;
@@ -212,13 +214,15 @@ struct Lexer
             if (IsIdentifierCharacter(c) || c == '.')
             {
                 // exponent signs: 1e+3, 0x1p-2
-                if ((c == 'e' || c == 'E' || c == 'p' || c == 'P') && m_Position + 1 < m_End && (m_Position[1] == '+' || m_Position[1] == '-'))
+                if ((c == 'e' || c == 'E' || c == 'p' || c == 'P') && m_Position + 1 < m_End &&
+                    (m_Position[1] == '+' || m_Position[1] == '-'))
                 {
                     ++m_Position;
                 }
                 ++m_Position;
             }
-            else if (c == '\'' && m_Position + 1 < m_End && IsIdentifierCharacter(static_cast<unsigned char>(m_Position[1])))
+            else if (c == '\'' && m_Position + 1 < m_End &&
+                     IsIdentifierCharacter(static_cast<unsigned char>(m_Position[1])))
             {
                 m_Position += 2;
             }
@@ -310,7 +314,8 @@ struct Lexer
                 SkipQuoted('\'');
                 kind = TokenKind::CHARACTER;
             }
-            else if (IsDigit(c) || (c == '.' && m_Position + 1 < m_End && IsDigit(static_cast<unsigned char>(m_Position[1]))))
+            else if (IsDigit(c) ||
+                     (c == '.' && m_Position + 1 < m_End && IsDigit(static_cast<unsigned char>(m_Position[1]))))
             {
                 SkipNumber();
                 kind = TokenKind::NUMBER;
@@ -411,7 +416,14 @@ bool IsCommentKind(TokenKind kind)
     return kind == TokenKind::LINE_COMMENT || kind == TokenKind::BLOCK_COMMENT;
 }
 
-u8 ClassifyBrace(const SourceText& source, const TokenTable& tokens, u32 previousToken, u32 tokenBeforePrevious, u32 statementState, u32 parentBraceKind)
+u8 ClassifyBrace(
+    const SourceText& source,
+    const TokenTable& tokens,
+    u32 previousToken,
+    u32 tokenBeforePrevious,
+    u32 statementState,
+    u32 parentBraceKind
+)
 {
     char previousPunctuation = '\0';
     bool isIdentifierLike = false;
@@ -453,7 +465,8 @@ u8 ClassifyBrace(const SourceText& source, const TokenTable& tokens, u32 previou
     {
         return StructureTable::BRACE_ENUM;
     }
-    if (!(statementState & FLAG_TYPE_KEYWORD) && (statementState & FLAG_PAREN_CLOSED) && previousWord.size() > 0 && tokenBeforePrevious != INVALID_INDEX)
+    if (!(statementState & FLAG_TYPE_KEYWORD) && (statementState & FLAG_PAREN_CLOSED) && previousWord.size() > 0 &&
+        tokenBeforePrevious != INVALID_INDEX)
     {
         // `Foo() : m_A{ ... }, m_B{ ... }`: a member initializer, not the function body.
         const char before = PunctuationAt(source, tokens, tokenBeforePrevious);
@@ -518,7 +531,8 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
                 case ']':
                 {
                     const char opener = c == ')' ? '(' : '[';
-                    if (!work.m_BracketStack.empty() && PunctuationAt(source, tokens, work.m_BracketStack.back()) == opener)
+                    if (!work.m_BracketStack.empty() &&
+                        PunctuationAt(source, tokens, work.m_BracketStack.back()) == opener)
                     {
                         out.m_PartnerTokens[i] = work.m_BracketStack.back();
                         out.m_PartnerTokens[work.m_BracketStack.back()] = i;
@@ -542,8 +556,8 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
                     break;
                 case '{':
                 {
-                    const u32 parent =
-                        work.m_BraceFrames.empty() ? u32(StructureTable::BRACE_BLOCK) : (work.m_BraceFrames.back() & BRACE_KIND_MASK);
+                    const u32 parent = work.m_BraceFrames.empty() ? u32(StructureTable::BRACE_BLOCK)
+                                                                  : (work.m_BraceFrames.back() & BRACE_KIND_MASK);
                     const u8 brace = ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
                     out.m_BraceKinds[i] = brace;
                     work.m_BracketStack.push_back(i);
@@ -553,7 +567,8 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
                 }
                 case '}':
                 {
-                    if (!work.m_BracketStack.empty() && PunctuationAt(source, tokens, work.m_BracketStack.back()) == '{')
+                    if (!work.m_BracketStack.empty() &&
+                        PunctuationAt(source, tokens, work.m_BracketStack.back()) == '{')
                     {
                         const u32 open = work.m_BracketStack.back();
                         out.m_PartnerTokens[i] = open;
@@ -619,7 +634,13 @@ const PassInfo& PassAt(std::size_t index)
 // ---------------------------------------------------------------------------------------------------------------------
 // Emit
 // ---------------------------------------------------------------------------------------------------------------------
-void ApplyEdits(const SourceText& source, const EditTable& edits, const FormatOptions& options, Workspace& work, std::string& out)
+void ApplyEdits(
+    const SourceText& source,
+    const EditTable& edits,
+    const FormatOptions& options,
+    Workspace& work,
+    std::string& out
+)
 {
     auto& order = work.m_EditOrder;
     order.clear();
@@ -705,8 +726,8 @@ bool Format(std::string_view text, const FormatOptions& options, Workspace& work
     {
         AnalyzeStructure(source, work.tokens, work.m_Structure, work);
     }
-    const StructureQuery query =
-        local ? MakeLocalQuery(source, work.tokens, work.m_LocalMemo) : MakeFullQuery(source, work.tokens, work.m_Structure);
+    const StructureQuery query = local ? MakeLocalQuery(source, work.tokens, work.m_LocalMemo)
+                                       : MakeFullQuery(source, work.tokens, work.m_Structure);
     for (std::size_t i = 0; i < PassCount(); ++i)
     {
         const PassInfo& pass = PassAt(i);

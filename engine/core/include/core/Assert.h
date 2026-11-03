@@ -23,7 +23,8 @@ void ReportAssertFailure(const char* expression, const char* message, const char
 }  // namespace core
 
 #if CORE_ASSERTS_ENABLED
-#define CORE_ASSERT(condition) ((condition) ? (void)0 : ::core::ReportAssertFailure(#condition, nullptr, __FILE__, __LINE__))
+#define CORE_ASSERT(condition) \
+    ((condition) ? (void)0 : ::core::ReportAssertFailure(#condition, nullptr, __FILE__, __LINE__))
 #define CORE_ASSERT_MESSAGE(condition, message) \
     ((condition) ? (void)0 : ::core::ReportAssertFailure(#condition, (message), __FILE__, __LINE__))
 #else

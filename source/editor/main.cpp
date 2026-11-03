@@ -15,8 +15,8 @@
 #include <SDL3/SDL_main.h>
 #include <app/Version.h>
 #include <core/Log.h>
-#include <editor/Screenshot.h>
 #include <editor/ModelViewerGpu.h>
+#include <editor/Screenshot.h>
 #include <editor/SelfTest.h>
 #include <editor/StressGpu.h>
 #include <editor/Theme.h>
@@ -223,7 +223,8 @@ int main(int argc, char** argv)
     FormatOptions options = ParseOptions(argc, argv);
     if (options.m_IsSelfTest && !options.m_HasScene)
     {
-        options.m_Workspace.m_Scene = "material";  // the scripted checks address the nodes of the material scene by index
+        options.m_Workspace.m_Scene =
+            "material";  // the scripted checks address the nodes of the material scene by index
     }
     const bool isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr;
     if (isHeadless)
@@ -239,8 +240,10 @@ int main(int argc, char** argv)
         CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
         return 1;
     }
-    const int width = options.m_Width > 0 ? options.m_Width : (options.m_ScreenshotPath ? SCREENSHOT_WIDTH : WINDOW_WIDTH);
-    const int height = options.m_Height > 0 ? options.m_Height : (options.m_ScreenshotPath ? SCREENSHOT_HEIGHT : WINDOW_HEIGHT);
+    const int width =
+        options.m_Width > 0 ? options.m_Width : (options.m_ScreenshotPath ? SCREENSHOT_WIDTH : WINDOW_WIDTH);
+    const int height =
+        options.m_Height > 0 ? options.m_Height : (options.m_ScreenshotPath ? SCREENSHOT_HEIGHT : WINDOW_HEIGHT);
     SDL_Window* window = SDL_CreateWindow("PrismLab", width, height, SDL_WINDOW_RESIZABLE);
     SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, isHeadless ? "software" : nullptr) : nullptr;
     if (!window || !renderer)
@@ -282,7 +285,8 @@ int main(int argc, char** argv)
 
     editor::SelfTest selftest;
     int frameCount = 0;
-    int targetFrameCount = options.m_ScreenshotPath ? options.m_ScreenshotAfterFrames : (options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0);
+    int targetFrameCount =
+        options.m_ScreenshotPath ? options.m_ScreenshotAfterFrames : (options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0);
     bool isRunning = true;
     std::vector<float> canvasMillis;
     std::vector<float> frameMillis;
@@ -339,8 +343,13 @@ int main(int argc, char** argv)
             editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
             if (modelViewer.m_WantsPicture)
             {
-                SDL_Texture* modelPicture =
-                    editor::UpdateModelViewerGpu(modelViewerGpu, renderer, modelViewer, workspace.m_Document->Material());
+                SDL_Texture* modelPicture = editor::UpdateModelViewerGpu
+                (
+                    modelViewerGpu,
+                    renderer,
+                    modelViewer,
+                    workspace.m_Document->Material()
+                );
                 modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
                 modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
                 modelViewer.m_TextureWidth = modelPicture ? editor::MODEL_VIEWER_PICTURE_SIZE : 0;
@@ -363,12 +372,14 @@ int main(int argc, char** argv)
                 slot.m_Height = stress.m_TextureHeight;
                 std::memcpy(slot.m_OverlayText, stress.m_OverlayText, sizeof(slot.m_OverlayText));
             }
-            else if (const editor::MaterialResult* material = workspace.m_Document->Material(); material != nullptr && material->m_Version != 0)
+            else if (const editor::MaterialResult* material = workspace.m_Document->Material();
+                     material != nullptr && material->m_Version != 0)
             {
                 slot.m_OverlayText[0] = '\0';
                 if (slot.m_Input.m_IsButtonDown[0])
                 {
-                    previewYaw += slot.m_Input.m_MouseDelta.x * PREVIEW_YAW_PER_PIXEL;  // drag the preview to turn the shape
+                    previewYaw +=
+                        slot.m_Input.m_MouseDelta.x * PREVIEW_YAW_PER_PIXEL;  // drag the preview to turn the shape
                 }
                 render::EditorPreviewInput input;
                 input.m_Version = material->m_Version;
@@ -385,9 +396,11 @@ int main(int argc, char** argv)
                     const render::FrameGraphDebugView liveView =
                         render::BuildDebugView(editorPreview.m_Preview.m_Renderer.m_FrameGraph);
                     if (!liveView.m_Passes.empty() &&
-                        render::DescribeFrameGraph(editorPreview.m_Preview.m_Renderer.m_FrameGraph) != lastFrameGraphText)
+                        render::DescribeFrameGraph(editorPreview.m_Preview.m_Renderer.m_FrameGraph) !=
+                            lastFrameGraphText)
                     {
-                        lastFrameGraphText = render::DescribeFrameGraph(editorPreview.m_Preview.m_Renderer.m_FrameGraph);
+                        lastFrameGraphText =
+                            render::DescribeFrameGraph(editorPreview.m_Preview.m_Renderer.m_FrameGraph);
                         editor::SetFrameGraph(workspace.m_FrameGraphPanel, liveView, true);
                     }
                 }
@@ -457,7 +470,8 @@ int main(int argc, char** argv)
                 SDL_GetRendererName(renderer)
             );
         }
-        if (workspace.m_IsQuitRequested || (targetFrameCount > 0 && frameCount >= targetFrameCount) || (options.m_IsSelfTest && selftest.m_IsDone))
+        if (workspace.m_IsQuitRequested || (targetFrameCount > 0 && frameCount >= targetFrameCount) ||
+            (options.m_IsSelfTest && selftest.m_IsDone))
         {
             isRunning = false;
         }

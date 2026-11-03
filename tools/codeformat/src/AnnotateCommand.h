@@ -12,4 +12,4 @@ bool ApplyNotes(std::string_view source, std::string_view notes, std::string& ou
 std::string StripNotes(std::string_view annotated);
 // Entry point of the subcommand; argv excludes the program and subcommand names.
 int RunAnnotate(int argc, char** argv);
-} // namespace codeformat
+}  // namespace codeformat

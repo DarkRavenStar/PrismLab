@@ -8,9 +8,9 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <material/NodeCatalog.h>
 #include <material/Compiler.h>
 #include <material/HlslBackend.h>
+#include <material/NodeCatalog.h>
 #include <material/ShaderService.h>
 #include <reflect/Registry.h>
 

@@ -6,8 +6,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <set>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -86,7 +86,12 @@ bool WriteFileContents(const std::string& path, const std::string& data)
 std::string g_clangFormatStyle;  // --clang-format-style=FILE: use this .clang-format instead of searching from the file
 
 // Runs `clang-format --assume-filename=<name> < input` and captures stdout. Uses a temp file for the input.
-bool RunClangFormat(const std::string& executablePath, const std::string& fileName, const std::string& input, std::string& output)
+bool RunClangFormat(
+    const std::string& executablePath,
+    const std::string& fileName,
+    const std::string& input,
+    std::string& output
+)
 {
     static std::atomic<unsigned> counter{ 0 };
     const char* tempDir = std::getenv("TEMP");
@@ -96,7 +101,8 @@ bool RunClangFormat(const std::string& executablePath, const std::string& fileNa
     {
         return false;
     }
-    const std::string style = g_clangFormatStyle.empty() ? std::string() : " --style=file:\"" + g_clangFormatStyle + "\"";
+    const std::string style =
+        g_clangFormatStyle.empty() ? std::string() : " --style=file:\"" + g_clangFormatStyle + "\"";
     const std::string command =
         "\"\"" + executablePath + "\"" + style + " --assume-filename=\"" + fileName + "\" < \"" + temp + "\"\"";
     std::FILE* pipe = CODEFORMAT_POPEN(command.c_str(), "rb");
@@ -268,8 +274,8 @@ int ParseCommandLine(int argc, char** argv, Config& config)
     }
     if (config.useConfigFile)
     {
-        const std::filesystem::path path =
-            config.configFile.empty() ? FindConfigFile(std::filesystem::current_path()) : std::filesystem::path(config.configFile);
+        const std::filesystem::path path = config.configFile.empty() ? FindConfigFile(std::filesystem::current_path())
+                                                                     : std::filesystem::path(config.configFile);
         if (!path.empty() && !LoadConfigFile(path, config.m_Options) && !config.configFile.empty())
         {
             std::fprintf(stderr, "codeformat: cannot read %s\n", path.string().c_str());
@@ -398,8 +404,9 @@ bool FormatPipeline(
     // and `Call(x, {` back up), so run the pair again until nothing changes. Cheap: files that are already stable stop
     // after the first round, and nothing loops unless one of those passes is on.
     const codeformat::FormatOptions& passOptions = config.m_Options;
-    const bool needsRounds = !config.m_ClangFormatExecutable.empty() && config.m_Options.ranges.empty() &&
-                             (passOptions.m_BraceOwnLine || passOptions.m_ExpandInitializer || passOptions.m_BlankBetweenBlocks);
+    const bool needsRounds =
+        !config.m_ClangFormatExecutable.empty() && config.m_Options.ranges.empty() &&
+        (passOptions.m_BraceOwnLine || passOptions.m_ExpandInitializer || passOptions.m_BlankBetweenBlocks);
     for (int round = 1; needsRounds && changedFlags && round < MAX_PIPELINE_ROUNDS; ++round)
     {
         std::string next;
@@ -408,7 +415,8 @@ bool FormatPipeline(
             return false;
         }
         std::string formatted;
-        next = codeformat::Format(clangFormatted, config.m_Options, work, formatted) ? std::move(formatted) : clangFormatted;
+        next = codeformat::Format(clangFormatted, config.m_Options, work, formatted) ? std::move(formatted)
+                                                                                     : clangFormatted;
         if (next == out)
         {
             break;
@@ -460,7 +468,7 @@ bool HandleDocumentRequest(
     const char requestKind = header[0];
     if (requestKind == 'O'   ? std::sscanf(header, "O %lu %lu", &idLength, &a) != 2
         : requestKind == 'C' ? std::sscanf(header, "C %lu %lu %lu %lu", &idLength, &a, &b, &thirdNumber) != 4
-                      : std::sscanf(header, "G %lu %lu %lu", &idLength, &a, &b) != 3)
+                             : std::sscanf(header, "G %lu %lu %lu", &idLength, &a, &b) != 3)
     {
         Reply("E", "bad request");
         return true;
@@ -614,7 +622,14 @@ int RunReport(const Config& config)
     {
         if (config.m_Options.*(codeformat::PassAt(i).m_EnabledFlag))
         {
-            std::printf("%s\t%zu\t%zu\t%zu\n", codeformat::PassAt(i).m_Name, rows[i].files, rows[i].edits, rows[i].lines);
+            std::printf
+            (
+                "%s\t%zu\t%zu\t%zu\n",
+                codeformat::PassAt(i).m_Name,
+                rows[i].files,
+                rows[i].edits,
+                rows[i].lines
+            );
         }
     }
     std::printf("scanned\t%zu\t\t\n", scannedFileCount);
@@ -695,15 +710,15 @@ int main(int argc, char** argv)
             std::string scratch;
             bool didChange = false;
             if (!ReadFileContents(config.m_Files[index], text) || !FormatPipeline
-                                                        (
-                                                            config,
-                                                            config.m_Files[index],
-                                                            text,
-                                                            workspaces[worker],
-                                                            outputs[index],
-                                                            scratch,
-                                                            didChange
-                                                        ))
+                                                                  (
+                                                                      config,
+                                                                      config.m_Files[index],
+                                                                      text,
+                                                                      workspaces[worker],
+                                                                      outputs[index],
+                                                                      scratch,
+                                                                      didChange
+                                                                  ))
             {
                 failed[index] = 1;
                 anyFailure = true;

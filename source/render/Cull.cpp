@@ -134,7 +134,9 @@ void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)
     {
         for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
         {
-            ++histogram[radixPass * DIGIT_COUNT + static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1))];
+            ++histogram
+                [radixPass * DIGIT_COUNT +
+                 static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1))];
         }
     }
     std::vector<DrawItem>* from = &items;

@@ -8,8 +8,8 @@
 //          value := word | "string" | '[' items ']' | '{' entries '}' ; item := name ':' word ('=' word)? | value.
 // A word is any run of identifier, number and . - + tokens ("0.5", "-1", "a.b"). Comments: // and /* */.
 #include "Lexer.h"
-#include "ProfileZone.h"
 #include "Metagen.h"
+#include "ProfileZone.h"
 
 namespace metagen
 {
@@ -44,8 +44,8 @@ struct TableParser
 
     static bool IsWordPart(const Token& token)
     {
-        return token.m_Kind == TokenKind::IDENTIFIER || token.m_Kind == TokenKind::NUMBER || token.Is('.') || token.Is('-') || token.Is('+') ||
-               token.Is("::");
+        return token.m_Kind == TokenKind::IDENTIFIER || token.m_Kind == TokenKind::NUMBER || token.Is('.') ||
+               token.Is('-') || token.Is('+') || token.Is("::");
     }
 
     bool ParseWord(std::string& out)

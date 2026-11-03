@@ -94,7 +94,9 @@ ProcessResult RunProcess(
     if (isAttributeListReady)
     {
         const DWORD_PTR attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST;
-        isAttributeListReady = UpdateProcThreadAttribute(attributeList, 0, attribute, inherited, inheritedBytes, nullptr, nullptr) != FALSE;
+        isAttributeListReady =
+            UpdateProcThreadAttribute(attributeList, 0, attribute, inherited, inheritedBytes, nullptr, nullptr) !=
+            FALSE;
     }
     STARTUPINFOEXA startup{};
     startup.StartupInfo.cb = sizeof(startup);
@@ -301,8 +303,18 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
     }
     else
     {
-        std::vector<std::string> args = { service.m_DxcPath, "-nologo", "-HV", "2021",          "-T",  request.m_Profile,
-                                          "-E",    request.m_EntryPoint, "-Fo", output.string(), "-Fe", errorLogPath.string() };
+        std::vector<std::string> args = { service.m_DxcPath,
+                                          "-nologo",
+                                          "-HV",
+                                          "2021",
+                                          "-T",
+                                          request.m_Profile,
+                                          "-E",
+                                          request.m_EntryPoint,
+                                          "-Fo",
+                                          output.string(),
+                                          "-Fe",
+                                          errorLogPath.string() };
         if (request.m_Target == ShaderTarget::SPIRV)
         {
             args.push_back("-spirv");
@@ -350,7 +362,8 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
     {
         // Written under this job's own name, then renamed into place: another process sharing the cache folder reads
         // either no file or a whole one, never a half-written blob.
-        const fs::path cached = fs::path(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(request.m_Target));
+        const fs::path cached =
+            fs::path(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(request.m_Target));
         const fs::path partial = service.m_WorkDirectory / (stem + ".cache");
         if (WriteFileContents(partial, blob.data(), blob.size()))
         {
@@ -445,7 +458,8 @@ std::string FindDxc()
     const char* exe = "dxc";
     const char separator = ':';
 #endif
-    if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC"); !explicitPath.empty() && IsFile(explicitPath))
+    if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC");
+        !explicitPath.empty() && IsFile(explicitPath))
     {
         return fs::path(explicitPath).generic_string();
     }
@@ -527,7 +541,8 @@ ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc)
     {
         service->m_DxcIdentity =
             std::to_string(fs::file_size(service->m_DxcPath, ec)) + ":" +
-            std::to_string(static_cast<long long>(fs::last_write_time(service->m_DxcPath, ec).time_since_epoch().count()));
+            std::to_string(static_cast<long long>(fs::last_write_time(service->m_DxcPath, ec).time_since_epoch().count()
+            ));
     }
     if (!desc.m_CacheDirectory.empty())
     {
@@ -597,9 +612,9 @@ void SubmitShader(ShaderService& service, const ShaderRequest& request)
 {
     const u64 hash = ShaderHash(service, request);
     std::string diskBlob;
-    const fs::path diskPath = service.m_Desc.m_CacheDirectory.empty()
-                                  ? fs::path()
-                                  : fs::path(service.m_Desc.m_CacheDirectory) / (Hex(hash) + Extension(request.m_Target));
+    const fs::path diskPath = service.m_Desc.m_CacheDirectory.empty() ? fs::path()
+                                                                      : fs::path(service.m_Desc.m_CacheDirectory) /
+                                                                            (Hex(hash) + Extension(request.m_Target));
     {
         std::lock_guard<std::mutex> lock(service.m_Mutex);
         const bool inMemory = service.m_MemoryCache.count(hash) != 0;

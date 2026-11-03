@@ -73,7 +73,8 @@ int RunAllTests(int argc, char** argv)
             std::printf("[FAIL] %s (%d failed checks)\n", testCase->m_Name, g_CurrentTestFailureCount);
         }
     }
-    const double elapsedMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const double elapsedMilliseconds =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     std::printf("%d tests, %d failed, %.1f ms\n", runCount, failedCount, elapsedMilliseconds);
     return failedCount;
 }

@@ -343,7 +343,8 @@ void ImportNode(ImportContext& context, const cgltf_node& node)
             }
             if (primitiveIndex != NO_INDEX)
             {
-                context.m_Model->m_Instances.push_back({ .m_Primitive = primitiveIndex, .m_WorldFromLocal = worldFromLocal });
+                context.m_Model->m_Instances.push_back({ .m_Primitive = primitiveIndex,
+                                                         .m_WorldFromLocal = worldFromLocal });
             }
         }
     }

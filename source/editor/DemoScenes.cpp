@@ -3,11 +3,11 @@
 // (200 nodes, all socket types, frames and reroutes), "showcase" (every card state) and "empty".
 #include <cstring>
 
-#include <editor/MockNodeKinds.h>
 #include <editor/Document.h>
-#include <editor/MockDocument.h>
 #include <editor/GraphDocument.h>
 #include <editor/MaterialDocument.h>
+#include <editor/MockDocument.h>
+#include <editor/MockNodeKinds.h>
 #include <ui/Canvas.h>
 
 namespace
@@ -182,7 +182,8 @@ std::unique_ptr<MockDocument> BuildStressScene()
         const u32 linkIndex = random.Next() % static_cast<u32>(rows.m_Links.size());
         const ui::LinkRow link = rows.m_Links[linkIndex];
         const u32 fromNode = OwnerNode(rows, link.m_FromSocket);
-        const ui::Vec2 reroutePosition = rows.m_Nodes[fromNode].m_Position + ui::Vec2{ COLUMN_SPACING * 0.5f + 60.0f, 30.0f };
+        const ui::Vec2 reroutePosition =
+            rows.m_Nodes[fromNode].m_Position + ui::Vec2{ COLUMN_SPACING * 0.5f + 60.0f, 30.0f };
         const u32 reroute = document->AddReroute(reroutePosition, rows.m_Sockets[link.m_FromSocket].m_Type);
         const u32 rerouteInput = rows.m_Nodes[reroute].m_FirstSocket + 1;
         const u32 rerouteOutput = rows.m_Nodes[reroute].m_FirstSocket;
@@ -197,7 +198,7 @@ std::unique_ptr<MockDocument> BuildStressScene()
         const u32 firstColumn = 1 + (f % 3) * 6;
         const u32 firstRow = (f / 3) * 5;
         const ui::Vec2 position = { static_cast<f32>(firstColumn) * COLUMN_SPACING - 30.0f,
-                               static_cast<f32>(firstRow) * ROW_SPACING - 60.0f };
+                                    static_cast<f32>(firstRow) * ROW_SPACING - 60.0f };
         document->AddFrame
         (
             FRAME_TITLES[f],
@@ -244,7 +245,8 @@ namespace editor
 {
 const char* const* SceneNames(u32& count)
 {
-    static const char* const SCENE_NAMES_WITH_MATERIAL[] = { "pbr", "pbr_error", "material", "stress", "showcase", "empty" };
+    static const char* const SCENE_NAMES_WITH_MATERIAL[] = { "pbr",    "pbr_error", "material",
+                                                             "stress", "showcase",  "empty" };
     if (IsMaterialSceneAvailable())
     {
         count = static_cast<u32>(sizeof(SCENE_NAMES_WITH_MATERIAL) / sizeof(SCENE_NAMES_WITH_MATERIAL[0]));

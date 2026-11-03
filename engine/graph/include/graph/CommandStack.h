@@ -18,11 +18,11 @@ namespace graph
 // only stores them; the graph supplies "apply" and "revert" for the six command types.
 enum class CommandKind : u8
 {
-    ADD_NODE,       // nodes[0] = the node, sockets = its sockets in list order
-    REMOVE_NODE,    // nodes[0], sockets, links = every link that was attached to the node's sockets
-    ADD_SOCKET,     // sockets[0]
-    ADD_LINK,       // links[0]
-    REMOVE_LINK,    // links[0]
+    ADD_NODE,  // nodes[0] = the node, sockets = its sockets in list order
+    REMOVE_NODE,  // nodes[0], sockets, links = every link that was attached to the node's sockets
+    ADD_SOCKET,  // sockets[0]
+    ADD_LINK,  // links[0]
+    REMOVE_LINK,  // links[0]
     SET_NODE_DATA,  // nodes[0] = before, nodes[1] = after
 };
 

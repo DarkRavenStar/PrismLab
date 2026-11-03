@@ -159,7 +159,11 @@ bool DrawField(void* object, const reflect::FieldInfo& field)
             {
                 for (u32 valueIndex = 0; valueIndex < type->m_EnumValueCount; ++valueIndex)
                 {
-                    if (ImGui::Selectable(type->m_EnumValues[valueIndex].m_Name, type->m_EnumValues[valueIndex].m_Value == current))
+                    if (ImGui::Selectable
+                        (
+                            type->m_EnumValues[valueIndex].m_Name,
+                            type->m_EnumValues[valueIndex].m_Value == current
+                        ))
                     {
                         reflect::WriteEnum(address, *type, type->m_EnumValues[valueIndex].m_Value);
                         changed = true;

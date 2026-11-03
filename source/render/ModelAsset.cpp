@@ -16,8 +16,11 @@ void ComputeModelBounds(ModelAsset& model)
     Vec3 high = { -1e30f, -1e30f, -1e30f };
     for (const ModelInstance& instance : model.m_Instances)
     {
-        const Sphere sphere =
-            TransformSphere(model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere, instance.m_WorldFromLocal);
+        const Sphere sphere = TransformSphere
+        (
+            model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
+            instance.m_WorldFromLocal
+        );
         low = { std::fmin(low.m_X, sphere.m_Center.m_X - sphere.m_Radius),
                 std::fmin(low.m_Y, sphere.m_Center.m_Y - sphere.m_Radius),
                 std::fmin(low.m_Z, sphere.m_Center.m_Z - sphere.m_Radius) };
@@ -29,8 +32,11 @@ void ComputeModelBounds(ModelAsset& model)
     f32 radius = 0.0f;
     for (const ModelInstance& instance : model.m_Instances)
     {
-        const Sphere sphere =
-            TransformSphere(model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere, instance.m_WorldFromLocal);
+        const Sphere sphere = TransformSphere
+        (
+            model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
+            instance.m_WorldFromLocal
+        );
         radius = std::fmax(radius, Length(sphere.m_Center - centre) + sphere.m_Radius);
     }
     model.m_BoundingSphere = { .m_Center = centre, .m_Radius = radius };

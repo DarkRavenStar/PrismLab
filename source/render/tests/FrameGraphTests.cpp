@@ -45,7 +45,8 @@ void BuildPreviewGraph(FrameGraph& graph, bool hasReadback)
         [&](FrameGraphPassBuilder& builder)
         {
             WriteColorAttachment(builder, target, { .m_HasClear = true });
-            const FrameGraphTexture depth = CreateTransientTexture(builder, MakeTextureDesc("Depth", FrameGraphTextureFormat::D32F));
+            const FrameGraphTexture depth =
+                CreateTransientTexture(builder, MakeTextureDesc("Depth", FrameGraphTextureFormat::D32F));
             WriteDepthAttachment(builder, depth, { .m_HasClear = true, .m_ClearValue = { { 1.0f } } });
         },
         [](const FrameGraphPassContext&)
@@ -83,8 +84,16 @@ TEST_CASE(PreviewIsOneRenderPassAndStoresOnlyTheColour)
     TEST_CHECK(stats.m_AttachmentBytes == RGBA8_BYTES);
     const FrameGraphCompiledPass& group = graph.m_CompiledPasses[0];
     TEST_REQUIRE(group.m_ColorAttachments.size() == 1 && group.m_HasDepth);
-    TEST_CHECK(group.m_ColorAttachments[0].m_LoadOp == FrameGraphLoadOp::CLEAR && group.m_ColorAttachments[0].m_StoreOp == FrameGraphStoreOp::STORE);
-    TEST_CHECK(group.m_DepthAttachment.m_LoadOp == FrameGraphLoadOp::CLEAR && group.m_DepthAttachment.m_StoreOp == FrameGraphStoreOp::DONT_CARE);
+    TEST_CHECK
+    (
+        group.m_ColorAttachments[0].m_LoadOp == FrameGraphLoadOp::CLEAR &&
+        group.m_ColorAttachments[0].m_StoreOp == FrameGraphStoreOp::STORE
+    );
+    TEST_CHECK
+    (
+        group.m_DepthAttachment.m_LoadOp == FrameGraphLoadOp::CLEAR &&
+        group.m_DepthAttachment.m_StoreOp == FrameGraphStoreOp::DONT_CARE
+    );
     TEST_CHECK(group.m_Width == TEXTURE_WIDTH && group.m_Height == TEXTURE_HEIGHT);
     TEST_CHECK(stats.m_TransientTextureCount == 1 && stats.m_UsedPoolSlotCount == 1);
 }
@@ -104,7 +113,12 @@ TEST_CASE(UnusedPassesAndTheirProducersAreCulled)
         "Depth",
         [&](FrameGraphPassBuilder& builder)
         {
-            WriteColorAttachment(builder, CreateTransientTexture(builder, MakeTextureDesc("DepthColour")), { .m_HasClear = true });
+            WriteColorAttachment
+            (
+                builder,
+                CreateTransientTexture(builder, MakeTextureDesc("DepthColour")),
+                { .m_HasClear = true }
+            );
         },
         [](const FrameGraphPassContext&)
         {
@@ -150,7 +164,10 @@ TEST_CASE(UnusedPassesAndTheirProducersAreCulled)
         }
     );
     TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(graph.m_Stats.m_DeclaredPassCount == 4 && graph.m_Stats.m_CulledPassCount == 3);  // only Main contributes
+    TEST_CHECK
+    (
+        graph.m_Stats.m_DeclaredPassCount == 4 && graph.m_Stats.m_CulledPassCount == 3
+    );  // only Main contributes
     TEST_CHECK
     (
         graph.m_Stats.m_RenderPassCount == 1 && graph.m_Stats.m_TransientTextureCount == 0 &&
@@ -247,7 +264,8 @@ TEST_CASE(LoadingATextureNobodyWroteIsAnError)
     FrameGraph graph;
     FrameGraphPool pool;
     ResetFrameGraph(graph);
-    const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);  // no content before the frame
+    const FrameGraphTexture target =
+        ImportTexture(graph, MakeTextureDesc("Target"), false, 0);  // no content before the frame
     MarkOutput(graph, target);
     AddPass
     (
@@ -265,7 +283,8 @@ TEST_CASE(LoadingATextureNobodyWroteIsAnError)
     TEST_CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::READ_BEFORE_WRITE) != nullptr);
 
     ResetFrameGraph(graph);
-    const FrameGraphTexture persistent = ImportTexture(graph, MakeTextureDesc("Target"), true, 0);  // a persistent target that keeps its pixels
+    const FrameGraphTexture persistent =
+        ImportTexture(graph, MakeTextureDesc("Target"), true, 0);  // a persistent target that keeps its pixels
     MarkOutput(graph, persistent);
     AddPass
     (
@@ -606,7 +625,12 @@ TEST_CASE(TheDebugViewListsPassesResourcesAndLifetimes)
         "Unused",
         [&](FrameGraphPassBuilder& builder)
         {
-            WriteColorAttachment(builder, CreateTransientTexture(builder, MakeTextureDesc("Nothing")), { .m_HasClear = true });
+            WriteColorAttachment
+            (
+                builder,
+                CreateTransientTexture(builder, MakeTextureDesc("Nothing")),
+                { .m_HasClear = true }
+            );
         },
         [](const FrameGraphPassContext&)
         {
@@ -622,7 +646,11 @@ TEST_CASE(TheDebugViewListsPassesResourcesAndLifetimes)
         view.m_Passes[1].m_Writes[0] == "B"
     );
     const FrameGraphDebugTexture& textureA = view.m_Textures[1];
-    TEST_CHECK(textureA.m_Name == "A" && textureA.m_FirstCompiledPass == 0 && textureA.m_LastCompiledPass == 1 && !textureA.m_IsImported);
+    TEST_CHECK
+    (
+        textureA.m_Name == "A" && textureA.m_FirstCompiledPass == 0 && textureA.m_LastCompiledPass == 1 &&
+        !textureA.m_IsImported
+    );
     TEST_REQUIRE(textureA.m_SharesSlotWith.size() == 1);
     TEST_CHECK(textureA.m_SharesSlotWith[0] == "C");
     TEST_CHECK(view.m_Textures[0].m_IsImported && view.m_Textures[0].m_IsOutput);
