@@ -5,7 +5,7 @@
 //
 // What SDL GPU can express here, and what it cannot (details in BENCHMARKS.md, "GPU-driven tier"):
 //   * compute pipelines, read-write storage buffers, 32-bit atomics: yes (all four kernels);
-//   * indirect indexed draws, several per call (`draw_count` consecutive commands): yes, but the COUNT comes from the CPU
+//   * indirect indexed draws, several per call (`draw_count` consecutive commands): yes, but the STRING_COUNT comes from the CPU
 //     (no count buffer): a mesh nobody sees is a draw with 0 instances, so the draw count is the number of mesh slots;
 //   * a non-zero `first_instance` in the indirect command: used to point each draw at its bucket of the visible list; needs
 //     drawIndirectFirstInstance on Vulkan (universal on desktop, not on every mobile driver);
@@ -16,7 +16,7 @@
 
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 #include "cull.h"
 #include "device.h"

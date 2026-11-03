@@ -11,7 +11,7 @@
 #include <render/cull.h>
 #include <render/gltf_import.h>
 #include <render/showcase.h>
-#include <test/test.h>
+#include <test/TestFramework.h>
 
 using namespace render;
 
@@ -155,7 +155,7 @@ TEST_CASE(ShowcaseMakesCopiesOfModelsWithMaterialVariants)
     const StressDesc desc = { .m_Count = 50, .m_MaterialVariants = 4 };
     TEST_REQUIRE(CreateModelShowcase(scene, { &grid }, desc, 1.0f));
     TEST_CHECK(InstanceRowCount(scene.m_Instances) == 50 * 6);  // every copy brings all instances of the model
-    TEST_CHECK(scene.m_Meshes.m_Pool.count == 1);  // one mesh shared by all copies
+    TEST_CHECK(scene.m_Meshes.m_Pool.m_Count == 1);  // one mesh shared by all copies
     std::vector<u32> visible;
     const CullView view =
         MakeCullView(scene.m_ViewProj, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
@@ -166,7 +166,7 @@ TEST_CASE(ShowcaseMakesCopiesOfModelsWithMaterialVariants)
     f32 first[3] = {};
     for (u32 row = 0; row < InstanceRowCount(scene.m_Instances); row += 6)
     {
-        const MaterialRec& rec = scene.m_Materials.m_Pool.items[scene.m_Instances.m_Material[row]];
+        const MaterialRec& rec = scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[row]];
         if (row == 0)
         {
             std::copy(rec.m_BaseColor, rec.m_BaseColor + 3, first);

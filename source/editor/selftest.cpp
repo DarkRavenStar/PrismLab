@@ -5,7 +5,7 @@
 #include <string>
 
 #include <editor/selftest.h>
-#include <ui/canvas.h>
+#include <ui/Canvas.h>
 
 #include "imgui.h"
 
@@ -44,18 +44,18 @@ Memo g_memo;
 
 ui::Vec2 ToScreen(const Env& env, ui::Vec2 world)
 {
-    return ui::WorldToScreen(env.m_Ws.m_Canvas.m_View, env.m_Ws.m_Canvas.m_Origin, world);
+    return ui::WorldToScreen(env.m_Ws.m_Canvas.m_View, env.m_Ws.m_Canvas.m_ScreenOrigin, world);
 }
 
 ui::Vec2 NodeHeader(const Env& env, u32 node)
 {
-    const ui::Rect& r = env.m_Ws.m_Canvas.m_NodeLayout[node].m_Rect;
+    const ui::Rect& r = env.m_Ws.m_Canvas.m_NodeLayouts[node].m_Rect;
     return ToScreen(env, { r.min.x + 70.0f, r.min.y + ui::NODE_HEADER_HEIGHT * 0.5f });
 }
 
 ui::Vec2 SocketPoint(const Env& env, u32 socket)
 {
-    return ToScreen(env, env.m_Ws.m_Canvas.m_SocketPos[socket]);
+    return ToScreen(env, env.m_Ws.m_Canvas.m_SocketPositions[socket]);
 }
 
 ui::Vec2 MousePoint(const Env& env)
@@ -65,7 +65,7 @@ ui::Vec2 MousePoint(const Env& env)
 
 ui::Vec2 CanvasCentre(const Env& env)
 {
-    return env.m_Ws.m_Canvas.m_Origin + env.m_Ws.m_Canvas.m_Size * 0.5f;
+    return env.m_Ws.m_Canvas.m_ScreenOrigin + env.m_Ws.m_Canvas.m_ScreenSize * 0.5f;
 }
 
 void MoveMouse(Env& env, ui::Vec2 p)
@@ -104,15 +104,15 @@ ui::Vec2 FindEmptyPoint(const Env& env)
     {
         for (f32 fx = 0.1f; fx < 0.7f; fx += 0.05f)
         {
-            const ui::Vec2 p = c.m_Origin + ui::Vec2{ c.m_Size.x * fx, c.m_Size.y * fy };
-            const ui::Vec2 w = ui::ScreenToWorld(c.m_View, c.m_Origin, p);
-            if (ui::HitTestNode(c, view, w) == ui::NONE && ui::HitTestFrameHeader(view, w) == ui::NONE &&
-                ui::HitTestSocket(c, view, w, 40.0f) == ui::NONE)
+            const ui::Vec2 p = c.m_ScreenOrigin + ui::Vec2{ c.m_ScreenSize.x * fx, c.m_ScreenSize.y * fy };
+            const ui::Vec2 w = ui::ScreenToWorld(c.m_View, c.m_ScreenOrigin, p);
+            if (ui::HitTestNode(c, view, w) == ui::INVALID_INDEX && ui::HitTestFrameHeader(view, w) == ui::INVALID_INDEX &&
+                ui::HitTestSocket(c, view, w, 40.0f) == ui::INVALID_INDEX)
             {
                 bool insideFrame = false;
                 for (const ui::FrameRow& f : view.m_Frames)
                 {
-                    insideFrame = insideFrame || ui::RectContains(ui::MakeRect(f.m_Pos, f.m_Size), w);
+                    insideFrame = insideFrame || ui::ContainsPoint(ui::MakeRect(f.m_Position, f.m_Size), w);
                 }
                 if (!insideFrame)
                 {
@@ -162,7 +162,7 @@ void ZoomedFirst(Env& env, i32 t)
     {
         ui::CanvasState& c = env.m_Ws.m_Canvas;
         c.m_View.m_Zoom = 0.8f;
-        c.m_View = ui::CenterOn(c.m_View, c.m_Size, { 1560.0f, 200.0f });
+        c.m_View = ui::CenterViewOn(c.m_View, c.m_ScreenSize, { 1560.0f, 200.0f });
         ui::ClearSelection(c);
     }
 }
@@ -179,7 +179,7 @@ void PreWheel(Env& env, i32 t)
     if (t == 2)
     {
         const ui::CanvasState& c = env.m_Ws.m_Canvas;
-        g_memo.m_World = ui::ScreenToWorld(c.m_View, c.m_Origin, MousePoint(env));
+        g_memo.m_World = ui::ScreenToWorld(c.m_View, c.m_ScreenOrigin, MousePoint(env));
         g_memo.m_Zoom = c.m_View.m_Zoom;
         env.m_Io.AddMouseWheelEvent(0.0f, 3.0f);
     }
@@ -188,7 +188,7 @@ void PreWheel(Env& env, i32 t)
 bool PostWheel(Env& env)
 {
     const ui::CanvasState& c = env.m_Ws.m_Canvas;
-    const ui::Vec2 after = ui::ScreenToWorld(c.m_View, c.m_Origin, MousePoint(env));
+    const ui::Vec2 after = ui::ScreenToWorld(c.m_View, c.m_ScreenOrigin, MousePoint(env));
     return Near(after.x, g_memo.m_World.x, 0.05f) && Near(after.y, g_memo.m_World.y, 0.05f) &&
            c.m_View.m_Zoom > g_memo.m_Zoom * 1.2f;
 }
@@ -224,7 +224,7 @@ void PreMoveNode(Env& env, i32 t)
     ZoomedFirst(env, t);
     if (t == 1)
     {
-        g_memo.m_NodePos = env.m_Ws.m_Doc->View().m_Nodes[SCENE_MIX_NODE].m_Pos;
+        g_memo.m_NodePos = env.m_Ws.m_Doc->View().m_Nodes[SCENE_MIX_NODE].m_Position;
         g_memo.m_Zoom = env.m_Ws.m_Canvas.m_View.m_Zoom;
         g_memo.m_From = NodeHeader(env, SCENE_MIX_NODE);
         g_memo.m_To = g_memo.m_From + ui::Vec2{ 60.0f, 36.0f };
@@ -237,13 +237,13 @@ void PreMoveNode(Env& env, i32 t)
 
 bool PostMoveNode(Env& env)
 {
-    const ui::Vec2 now = env.m_Ws.m_Doc->View().m_Nodes[SCENE_MIX_NODE].m_Pos;
+    const ui::Vec2 now = env.m_Ws.m_Doc->View().m_Nodes[SCENE_MIX_NODE].m_Position;
     const f32 z = g_memo.m_Zoom;
     const bool moved = Near(now.x - g_memo.m_NodePos.x, 60.0f / z, TOLERANCE_PIXELS / z) &&
                        Near(now.y - g_memo.m_NodePos.y, 36.0f / z, TOLERANCE_PIXELS / z);
     const bool oneUndoStep = env.m_Ws.m_Doc->CanUndo() && std::string(env.m_Ws.m_Doc->UndoLabel()) == "Move";
     env.m_Ws.m_Doc->Undo();
-    const ui::Vec2 undone = env.m_Ws.m_Doc->View().m_Nodes[SCENE_MIX_NODE].m_Pos;
+    const ui::Vec2 undone = env.m_Ws.m_Doc->View().m_Nodes[SCENE_MIX_NODE].m_Position;
     return moved && oneUndoStep && undone == g_memo.m_NodePos;
 }
 
@@ -323,7 +323,7 @@ void PreDropOnEmpty(Env& env, i32 t)
 bool PostDropOnEmpty(Env& env)
 {
     // The picked-up link is removed and the add-node search opens, filtered by the dragged colour link.
-    return LinkCount(env) == g_memo.m_Links - 1 && env.m_Ws.m_SearchOpen && env.m_Ws.m_SearchFromSocket != ui::NONE;
+    return LinkCount(env) == g_memo.m_Links - 1 && env.m_Ws.m_SearchOpen && env.m_Ws.m_SearchFromSocket != ui::INVALID_INDEX;
 }
 
 void PreEscape(Env& env, i32 t)
@@ -349,7 +349,7 @@ void PreBoxSelect(Env& env, i32 t)
     if (t == 1)
     {
         const ui::CanvasState& c = env.m_Ws.m_Canvas;
-        const ui::Rect both = ui::RectUnion(c.m_NodeLayout[0].m_Rect, c.m_NodeLayout[1].m_Rect);
+        const ui::Rect both = ui::RectUnion(c.m_NodeLayouts[0].m_Rect, c.m_NodeLayouts[1].m_Rect);
         g_memo.m_From = ToScreen(env, { both.min.x - 14.0f, both.min.y - 14.0f });
         g_memo.m_To = ToScreen(env, { both.max.x + 6.0f, both.max.y + 6.0f });
     }
@@ -364,7 +364,7 @@ bool PostBoxSelect(Env& env)
     const ui::CanvasState& c = env.m_Ws.m_Canvas;
     g_memo.m_Selected = ui::SelectedNodeCount(c);
     g_memo.m_Nodes = NodeCount(env);
-    return c.m_NodeSelected[0] && c.m_NodeSelected[1] && g_memo.m_Selected >= 2 && g_memo.m_Selected < g_memo.m_Nodes;
+    return c.m_IsNodeSelected[0] && c.m_IsNodeSelected[1] && g_memo.m_Selected >= 2 && g_memo.m_Selected < g_memo.m_Nodes;
 }
 
 void PreDelete(Env& env, i32 t)
@@ -423,7 +423,7 @@ void PreShiftA(Env& env, i32 t)
 
 bool PostShiftA(Env& env)
 {
-    return env.m_Ws.m_SearchOpen && env.m_Ws.m_SearchFromSocket == ui::NONE;
+    return env.m_Ws.m_SearchOpen && env.m_Ws.m_SearchFromSocket == ui::INVALID_INDEX;
 }
 
 void PreViewportHover(Env& env, i32 t)

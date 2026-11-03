@@ -13,8 +13,8 @@
 // OWNER: editor workspace (this file, workspace.cpp). The renderer owns the texture behind m_Texture.
 #pragma once
 
-#include <core/types.h>
-#include <ui/canvas_math.h>
+#include <core/BasicTypes.h>
+#include <ui/CanvasMath.h>
 
 namespace editor
 {

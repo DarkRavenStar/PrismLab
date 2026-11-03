@@ -4,8 +4,8 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
-#include <core/log.h>
-#include <profile/profile.h>
+#include <core/Log.h>
+#include <profile/Profile.h>
 
 namespace render
 {
@@ -59,12 +59,12 @@ TextureHandle Resolve(const FrameGraph& graph, const FgGpuPool& gpuPool, FgTextu
 
 u64 FgPackTexture(TextureHandle handle)
 {
-    return (static_cast<u64>(handle.generation) << 32) | handle.index;
+    return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 }
 
 TextureHandle FgUnpackTexture(u64 userData)
 {
-    return { .index = static_cast<u32>(userData & 0xffffffffu), .generation = static_cast<u32>(userData >> 32) };
+    return { .m_Index = static_cast<u32>(userData & 0xffffffffu), .m_Generation = static_cast<u32>(userData >> 32) };
 }
 
 FgExecuteResult FgExecute(const FrameGraph& graph, FgPool& pool, FgGpuPool& gpuPool, Device& device)
@@ -89,7 +89,7 @@ FgExecuteResult FgExecute(const FrameGraph& graph, FgPool& pool, FgGpuPool& gpuP
         }
         const FgTextureDesc& want = slot.m_Desc;
         const FgTextureDesc& have = gpuPool.m_Descs[s];
-        const bool matches = !core::HandleIsNull(gpuPool.m_Textures[s]) && have.m_Width == want.m_Width &&
+        const bool matches = !core::IsInvalidHandle(gpuPool.m_Textures[s]) && have.m_Width == want.m_Width &&
                              have.m_Height == want.m_Height && have.m_Format == want.m_Format;
         if (!matches)
         {
@@ -104,7 +104,7 @@ FgExecuteResult FgExecute(const FrameGraph& graph, FgPool& pool, FgGpuPool& gpuP
                   .m_Format = ToDeviceFormat(want.m_Format) }
             );
             gpuPool.m_Descs[s] = want;
-            if (core::HandleIsNull(gpuPool.m_Textures[s]))
+            if (core::IsInvalidHandle(gpuPool.m_Textures[s]))
             {
                 return result;
             }

@@ -3,10 +3,10 @@
 """Usage: python -I convert_to_doctest.py [--dry-run] <file.cpp|file.inl> [...]
 
 Rewrites in place (UTF-8, line endings kept):
-  #include <test/test.h>              ->  #include <doctest/doctest.h>
+  #include <test/TestFramework.h>              ->  #include <doctest/doctest.h>
   TEST_CASE(Name)                     ->  TEST_CASE("Name")
   TEST_CHECK(c)                       ->  CHECK(c)
-  TEST_CHECK_MSG(c, text)             ->  CHECK_MESSAGE(c, text)
+  TEST_CHECK_MESSAGE(c, text)             ->  CHECK_MESSAGE(c, text)
   TEST_REQUIRE(c)                     ->  REQUIRE(c)
 A condition with a top-level && or || becomes CHECK((c)): doctest refuses to decompose those, and the extra parentheses
 keep the old behaviour (no operand values in the failure text; split the check by hand where the values matter).
@@ -16,8 +16,8 @@ After converting, link the test executable with engine::doctest instead of engin
 import re
 import sys
 
-RENAMES = {"TEST_CHECK_MSG": "CHECK_MESSAGE", "TEST_CHECK": "CHECK", "TEST_REQUIRE": "REQUIRE"}
-MACRO = re.compile(r"\b(TEST_CHECK_MSG|TEST_CHECK|TEST_REQUIRE|TEST_CASE)\s*\(")
+RENAMES = {"TEST_CHECK_MESSAGE": "CHECK_MESSAGE", "TEST_CHECK": "CHECK", "TEST_REQUIRE": "REQUIRE"}
+MACRO = re.compile(r"\b(TEST_CHECK_MESSAGE|TEST_CHECK|TEST_REQUIRE|TEST_CASE)\s*\(")
 
 
 def close_of(text, open_index):
@@ -108,10 +108,10 @@ def convert(text, warnings):
             out.append(text[match.start():close + 1])
         elif name == "TEST_CASE":
             out.append(f'TEST_CASE("{inner.strip()}")')
-        elif name == "TEST_CHECK_MSG":
+        elif name == "TEST_CHECK_MESSAGE":
             comma = first_comma(inner)
             if comma < 0:
-                warnings.append(f"TEST_CHECK_MSG without a message at offset {match.start()}")
+                warnings.append(f"TEST_CHECK_MESSAGE without a message at offset {match.start()}")
                 out.append(text[match.start():close + 1])
             else:
                 out.append(f"CHECK_MESSAGE({wrap(inner[:comma])},{inner[comma + 1:]})")
@@ -133,7 +133,7 @@ def main():
             text = handle.read()
         warnings = []
         result = convert(text, warnings)
-        result = result.replace("#include <test/test.h>", "#include <doctest/doctest.h>")
+        result = result.replace("#include <test/TestFramework.h>", "#include <doctest/doctest.h>")
         changed = result != text
         print(f"{path}: {'changed' if changed else 'unchanged'}" + ("".join(f"\n   warning: {w}" for w in warnings)))
         if changed and not dry:

@@ -5,8 +5,8 @@
 #include <cmath>
 
 #include <editor/stress_panel.h>
-#include <profile/profile.h>
-#include <ui/theme.h>
+#include <profile/Profile.h>
+#include <ui/Theme.h>
 
 #include "imgui.h"
 
@@ -77,7 +77,7 @@ void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
 {
     ImDrawList* drawList = ImGui::GetWindowDrawList();
     drawList
-        ->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), ui::Color(ui::UiColor::CANVAS_BG), 6.0f);
+        ->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND), 6.0f);
     const std::vector<render::StressInstance>& src = panel.m_Scene.m_Source;
     if (src.empty())
     {
@@ -110,12 +110,12 @@ void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
         (
             point,
             ImVec2(point.x + 1.5f, point.y + 1.5f),
-            ui::WithAlpha(ui::Color(ui::UiColor::TEXT_DIM), 70)
+            ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 70)
         );
     }
     const std::vector<u32>& rows = panel.m_Stream.m_InstanceRows;  // what the camera sees, in draw order
     const u32 visibleStride = static_cast<u32>(rows.size()) / MAP_POINT_BUDGET + 1;
-    const u32 colour = ui::Color(ui::UiColor::ACCENT_HOVER);
+    const u32 colour = ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED);
     for (u32 i = 0; i < rows.size(); i += visibleStride)
     {
         if (rows[i] >= src.size())
@@ -128,7 +128,7 @@ void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
     const render::StressCameraState camera =
         render::MakeStressCamera(panel.m_BuiltCount, 2.0f, DEFAULT_ASPECT, panel.m_Orbit);
     const ImVec2 cam = at(camera.m_Position.m_X, camera.m_Position.m_Z);
-    drawList->AddCircleFilled(cam, 5.0f, ui::Color(ui::UiColor::ACTIVE_NODE), 16);
+    drawList->AddCircleFilled(cam, 5.0f, ui::ThemeColor(ui::ColorRole::ACTIVE_NODE), 16);
 }
 
 // The renderer's picture, scaled to the free area with the statistics over its corner; false when there is no picture yet.
@@ -150,10 +150,10 @@ bool DrawPicture(const StressPanel& panel)
     (
         ImVec2(corner.x + 6.0f, corner.y + 6.0f),
         ImVec2(corner.x + 18.0f + textSize.x, corner.y + 14.0f + textSize.y),
-        ui::Color(ui::UiColor::OVERLAY_BG),
+        ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
         4.0f
     );
-    drawList->AddText(ImVec2(corner.x + 12.0f, corner.y + 10.0f), ui::Color(ui::UiColor::TEXT), panel.m_OverlayText);
+    drawList->AddText(ImVec2(corner.x + 12.0f, corner.y + 10.0f), ui::ThemeColor(ui::ColorRole::TEXT), panel.m_OverlayText);
     return true;
 }
 
@@ -228,7 +228,7 @@ void DrawStressPanel(StressPanel& panel)
     char overlay[48];
     const u32 last = (panel.m_HistoryNext + STRESS_HISTORY - 1) % STRESS_HISTORY;
     std::snprintf(overlay, sizeof(overlay), "CPU %.3f ms", static_cast<double>(panel.m_History[last]));
-    ImGui::PushStyleColor(ImGuiCol_PlotLines, ui::Color(ui::UiColor::ACCENT_HOVER));
+    ImGui::PushStyleColor(ImGuiCol_PlotLines, ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED));
     ImGui::PlotLines
     (
         "##cpu",

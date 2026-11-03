@@ -107,7 +107,7 @@ void SetPreviewYaw(MaterialPreview& preview, f32 yaw)
 bool RenderPreview(MaterialPreview& preview, std::vector<u8>& rgba)
 {
     // The override is refreshed every frame: the program's parameter block may have been reallocated or edited.
-    const bool useProgram = preview.m_Program != nullptr && !core::HandleIsNull(preview.m_Program->m_Lit);
+    const bool useProgram = preview.m_Program != nullptr && !core::IsInvalidHandle(preview.m_Program->m_Lit);
     preview.m_Renderer.m_Override = useProgram ? MaterialOverride(*preview.m_Program) : PassOverride{};
     return RenderScene
     (

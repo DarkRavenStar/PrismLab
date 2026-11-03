@@ -8,7 +8,7 @@
 #include <editor/document_mock.h>
 #include <editor/graph_document.h>
 #include <editor/material_document.h>
-#include <ui/canvas.h>
+#include <ui/Canvas.h>
 
 namespace
 {
@@ -50,14 +50,14 @@ u32 FindSocket(const MockData& data, u32 node, const char* name, bool output)
             return n.m_FirstSocket + s;
         }
     }
-    return ui::NONE;
+    return ui::INVALID_INDEX;
 }
 
 void Link(MockDocument& doc, u32 from, const char* outName, u32 to, const char* inName)
 {
     const u32 out = FindSocket(doc.Data(), from, outName, true);
     const u32 in = FindSocket(doc.Data(), to, inName, false);
-    if (out != ui::NONE && in != ui::NONE)
+    if (out != ui::INVALID_INDEX && in != ui::INVALID_INDEX)
     {
         doc.Data().m_Links.push_back({ out, in });
     }
@@ -120,7 +120,7 @@ std::unique_ptr<MockDocument> BuildStress()
     auto doc = std::make_unique<MockDocument>("Stress: 200 nodes (190 cards, 10 reroutes)");
     const std::vector<NodeKind>& kinds = Catalogue();
     Lcg rng;
-    std::vector<u32> grid(COLUMNS * ROWS, ui::NONE);
+    std::vector<u32> grid(COLUMNS * ROWS, ui::INVALID_INDEX);
     for (u32 c = 0; c < COLUMNS; ++c)
     {
         for (u32 r = 0; r < ROWS; ++r)
@@ -166,7 +166,7 @@ std::unique_ptr<MockDocument> BuildStress()
                 for (u32 o = 0; o < from.m_OutputCount; ++o)
                 {
                     const u32 outSocket = from.m_FirstSocket + o;
-                    if (ui::SocketsCompatible(d.m_Sockets[outSocket].m_Type, d.m_Sockets[inSocket].m_Type))
+                    if (ui::AreSocketsCompatible(d.m_Sockets[outSocket].m_Type, d.m_Sockets[inSocket].m_Type))
                     {
                         d.m_Links.push_back({ outSocket, inSocket });
                         ++made;
@@ -182,7 +182,7 @@ std::unique_ptr<MockDocument> BuildStress()
         const u32 linkIndex = rng.Next() % static_cast<u32>(d.m_Links.size());
         const ui::LinkRow link = d.m_Links[linkIndex];
         const u32 fromNode = OwnerNode(d, link.m_FromSocket);
-        const ui::Vec2 at = d.m_Nodes[fromNode].m_Pos + ui::Vec2{ COLUMN_SPACING * 0.5f + 60.0f, 30.0f };
+        const ui::Vec2 at = d.m_Nodes[fromNode].m_Position + ui::Vec2{ COLUMN_SPACING * 0.5f + 60.0f, 30.0f };
         const u32 reroute = doc->AddReroute(at, d.m_Sockets[link.m_FromSocket].m_Type);
         const u32 rin = d.m_Nodes[reroute].m_FirstSocket + 1;
         const u32 rout = d.m_Nodes[reroute].m_FirstSocket;
@@ -223,7 +223,7 @@ std::unique_ptr<MockDocument> BuildShowcase()
     Put(*doc, "Boolean Math", 0 * DX, DY);
     Put(*doc, "Integer", 1 * DX, DY);
     Put(*doc, "Sampler", 2 * DX, DY);
-    Put(*doc, "Threshold", 3 * DX, DY, ui::NODE_MATCH);
+    Put(*doc, "Threshold", 3 * DX, DY, ui::NODE_SEARCH_MATCH);
     Put(*doc, "Mapping", 4 * DX, DY);
     const u32 a = Put(*doc, "Texture Coordinate", 0 * DX, 2 * DY);
     const u32 b = Put(*doc, "Image Texture", 1 * DX, 2 * DY);

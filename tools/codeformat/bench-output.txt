@@ -32,8 +32,8 @@ corpus/model\execution_blocks.cpp             7222     8.8us    14.3us    14.7us
 corpus/model\execution_blocks.h               7935     2.9us     3.7us     3.9us     3.4us     3.6us
 corpus/model\graph_index.cpp                  6311     7.4us    12.8us    13.1us    10.4us    10.7us
 corpus/model\graph_index.h                    8804     3.7us     4.6us     4.9us     4.2us     4.4us
-corpus/model\json.cpp                        55882    81.7us   192.1us   203.5us   125.1us   136.0us
-corpus/model\json.h                           7538     3.5us     4.6us     4.7us     4.1us     4.3us
+corpus/model\Json.cpp                        55882    81.7us   192.1us   203.5us   125.1us   136.0us
+corpus/model\Json.h                           7538     3.5us     4.6us     4.7us     4.1us     4.3us
 corpus/model\model_diff.cpp                  25847    35.7us    78.8us    90.0us    50.5us    55.6us
 corpus/model\model_diff.h                    11872     4.9us     6.2us     6.4us     5.6us     5.9us
 corpus/model\query.cpp                       20332    32.3us    75.9us    86.1us    47.5us    54.2us

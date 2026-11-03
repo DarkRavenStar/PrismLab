@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 #include <material/ir.h>
 #include <material/shader_service.h>
 

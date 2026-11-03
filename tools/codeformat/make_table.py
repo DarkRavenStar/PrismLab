@@ -3,7 +3,7 @@ import pathlib
 import re
 
 HERE = pathlib.Path(__file__).resolve().parent
-WANTED = ["schedule_canvas.cpp", "json.cpp", "render_graph_layout.cpp", "theme.h", "critical_path.cpp", "stage_probe.cpp"]
+WANTED = ["schedule_canvas.cpp", "Json.cpp", "render_graph_layout.cpp", "theme.h", "critical_path.cpp", "stage_probe.cpp"]
 ROW = re.compile(r"(\S.*?)\s+(\d+)\s+([\d.]+)us\s+([\d.]+)us\s+([\d.]+)us\s+([\d.]+)us\s+([\d.]+)us$")
 
 rows = []

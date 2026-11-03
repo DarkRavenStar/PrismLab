@@ -7,7 +7,7 @@ import * as vscode from 'vscode';
 
 const PRISMLAB = process.env.PRISMLAB_ROOT ?? ''; // set by run.ts from the environment; no default
 const STYLE = path.join(PRISMLAB, 'tools', 'vscode', 'prismlab-cpp', 'test', 'host', 'fixtures', 'designated_initializers.cpp');
-const HANDLE_POOL = path.join(PRISMLAB, 'engine', 'core', 'include', 'core', 'handle_pool.h');
+const HANDLE_POOL = path.join(PRISMLAB, 'engine', 'core', 'include', 'core', 'HandlePool.h');
 const TIMEOUT = 180_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

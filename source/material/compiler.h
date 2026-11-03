@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include <graph/graph.h>
+#include <graph/Graph.h>
 #include <material/catalogue.h>
 #include <material/ir.h>
 

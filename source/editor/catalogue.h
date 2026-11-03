@@ -5,8 +5,8 @@
 
 #include <vector>
 
-#include <core/types.h>
-#include <ui/graph_view.h>
+#include <core/BasicTypes.h>
+#include <ui/GraphView.h>
 
 namespace editor
 {
@@ -18,13 +18,13 @@ struct SocketDecl
     ui::ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };
     ui::SocketShape m_Shape = ui::SocketShape::CIRCLE;
     bool m_HasValue = true;
-    u8 m_TypeId = 0xff;  // document type id (graph::TypeId); 0xff = the numeric value of m_Type
+    u8 m_TypeId = 0xff;  // document type id (graph::SocketTypeId); 0xff = the numeric value of m_Type
 };
 
 struct NodeKind
 {
     const char* m_Name = "";
-    ui::Category m_Category = ui::Category::UTILITY;
+    ui::NodeCategory m_Category = ui::NodeCategory::UTILITY;
     const char* m_Description = "";
     std::vector<SocketDecl> m_Outputs;
     std::vector<SocketDecl> m_Inputs;

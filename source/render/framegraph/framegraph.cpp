@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 
-#include <profile/profile.h>
+#include <profile/Profile.h>
 
 namespace render
 {

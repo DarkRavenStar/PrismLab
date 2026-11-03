@@ -4,7 +4,7 @@
 #include <string>
 
 #include <render/framegraph/framegraph.h>
-#include <test/test.h>
+#include <test/TestFramework.h>
 
 using namespace render;
 

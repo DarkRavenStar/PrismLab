@@ -3,7 +3,7 @@
 // SDL_EVENT_PINCH_UPDATE, turned into wheel notches by PinchNotches.
 #pragma once
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 namespace editor
 {

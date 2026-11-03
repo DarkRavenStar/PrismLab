@@ -12,7 +12,7 @@
 #include <material/compiler.h>
 #include <material/hlsl.h>
 #include <material/shader_service.h>
-#include <reflect/reflect.h>
+#include <reflect/Registry.h>
 
 using namespace material;
 
@@ -98,7 +98,7 @@ int main(int argc, char** argv)
     );
     for (u32 nodes : { 20u, 200u, 2000u })
     {
-        graph::Graph g = graph::GraphCreate({ .rules = MakeTypeRules(), .recordHistory = false });
+        graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
         BuildChain(g, catalogue, nodes);
         double lower = 1e9;
         double opt = 1e9;
@@ -141,7 +141,7 @@ int main(int argc, char** argv)
             instructions,
             static_cast<double>(bytes) / 1024.0
         );
-        graph::GraphDestroy(g);
+        graph::DestroyGraph(g);
     }
     if (FindDxc().empty())
     {

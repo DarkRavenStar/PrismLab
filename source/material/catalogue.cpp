@@ -4,7 +4,7 @@
 #include <cstring>
 
 #include <material/catalogue.h>
-#include <reflect/reflect.h>
+#include <reflect/Registry.h>
 
 #ifndef PRISMLAB_MATERIAL_NO_CATALOGUE
 REFLECT_DECLARE_MODULE(prismlab_material);
@@ -14,7 +14,7 @@ namespace material
 {
 namespace
 {
-constexpr Op PASS = Op::COUNT; // output = input 0 (Value, Rgb): an unlinked input becomes an editable parameter
+constexpr Op PASS = Op::STRING_COUNT; // output = input 0 (Value, Rgb): an unlinked input becomes an editable parameter
 
 struct OpName
 {
@@ -60,7 +60,7 @@ void Fail(std::string* errors, const reflect::Record& r, const std::string& mess
 
 bool ParseSocketType(const char* text, SocketType& out)
 {
-    for (u32 i = 0; i < static_cast<u32>(SocketType::COUNT); ++i)
+    for (u32 i = 0; i < static_cast<u32>(SocketType::STRING_COUNT); ++i)
     {
         if (std::strcmp(text, kSocketTypes[i]) == 0)
         {
@@ -73,7 +73,7 @@ bool ParseSocketType(const char* text, SocketType& out)
 
 bool ParseAttribute(std::string_view text, Attribute& out)
 {
-    for (u32 i = 0; i < static_cast<u32>(Attribute::COUNT); ++i)
+    for (u32 i = 0; i < static_cast<u32>(Attribute::STRING_COUNT); ++i)
     {
         if (text == kAttributes[i])
         {
@@ -242,7 +242,7 @@ bool AddKind(Catalogue& c, const reflect::Record& r, std::string* errors)
     else if (kindOp == Op::CALL)
     {
         u32 found = NO_KIND;
-        for (u32 i = 0; i < static_cast<u32>(Builtin::COUNT); ++i)
+        for (u32 i = 0; i < static_cast<u32>(Builtin::STRING_COUNT); ++i)
         {
             if (std::strcmp(Text(r, "cpu"), kBuiltins[i]) == 0)
             {
@@ -278,7 +278,7 @@ bool AddKind(Catalogue& c, const reflect::Record& r, std::string* errors)
         case Op::ATTR:
             shapeOk = inputCount == 0 && outputCount == 1;
             break;
-        case Op::COUNT: // pass
+        case Op::STRING_COUNT: // pass
             shapeOk = inputCount == 1 && outputCount == 1;
             break;
         case Op::MIX:
@@ -411,7 +411,7 @@ ValueType IrType(SocketType type)
 
 const char* SocketTypeName(SocketType type)
 {
-    return type < SocketType::COUNT ? kSocketTypes[static_cast<u32>(type)] : "?";
+    return type < SocketType::STRING_COUNT ? kSocketTypes[static_cast<u32>(type)] : "?";
 }
 
 graph::Error AddMaterialNode(graph::Graph& graph, const Catalogue& catalogue, u32 kind, graph::NodeHandle* outNode)
@@ -420,25 +420,25 @@ graph::Error AddMaterialNode(graph::Graph& graph, const Catalogue& catalogue, u3
     {
         return graph::Error::INVALID_ARGUMENT;
     }
-    std::vector<graph::TypeId> inputs;
-    std::vector<graph::TypeId> outputs;
+    std::vector<graph::SocketTypeId> inputs;
+    std::vector<graph::SocketTypeId> outputs;
     for (u32 i = 0; i < catalogue.m_InputCount[kind]; ++i)
     {
-        inputs.push_back(static_cast<graph::TypeId>(catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[kind] + i]));
+        inputs.push_back(static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[kind] + i]));
     }
     for (u32 i = 0; i < catalogue.m_OutputCount[kind]; ++i)
     {
-        outputs.push_back(static_cast<graph::TypeId>(catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[kind] + i]));
+        outputs.push_back(static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[kind] + i]));
     }
-    return graph::AddNode(graph, { .kind = kind, .inputs = inputs, .outputs = outputs }, outNode);
+    return graph::AddNode(graph, { .m_Kind = kind, .m_InputTypes = inputs, .m_OutputTypes = outputs }, outNode);
 }
 
 graph::TypeRules MakeTypeRules()
 {
-    graph::TypeRules rules = graph::TypeRulesCreate(static_cast<u32>(SocketType::COUNT));
+    graph::TypeRules rules = graph::MakeTypeRules(static_cast<u32>(SocketType::STRING_COUNT));
     auto allow = [&](SocketType from, SocketType to)
     {
-        graph::TypeRulesAllowConversion(rules, static_cast<graph::TypeId>(from), static_cast<graph::TypeId>(to));
+        graph::AllowTypeConversion(rules, static_cast<graph::SocketTypeId>(from), static_cast<graph::SocketTypeId>(to));
     };
     allow(SocketType::FLOAT, SocketType::VEC2);
     allow(SocketType::FLOAT, SocketType::VEC3);

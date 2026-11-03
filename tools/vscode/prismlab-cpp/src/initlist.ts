@@ -3,7 +3,7 @@
 
 import { Token, matchBrackets, scan } from './cppscan';
 
-export interface Element
+export interface ContainerTraits
 {
     first: number; // first / last token index of the element proper (comments in between are inside)
     last: number;
@@ -18,7 +18,7 @@ export interface ListInfo
 {
     open: number;
     close: number; // token index of '}' or tokens.length when the brace is not closed yet
-    elements: Element[];
+    elements: ContainerTraits[];
 }
 
 export interface Parsed
@@ -40,7 +40,7 @@ export function parseList(p: Parsed, open: number): ListInfo
 {
     const { tokens } = p;
     const close = p.match[open] >= 0 ? p.match[open] : tokens.length;
-    const elements: Element[] = [];
+    const elements: ContainerTraits[] = [];
     let depth = 0;
     let cur: { first: number; last: number } | undefined;
     const finish = (comma: number) =>
@@ -93,7 +93,7 @@ export function parseList(p: Parsed, open: number): ListInfo
     return { open, close, elements };
 }
 
-function attachComments(p: Parsed, open: number, close: number, elements: Element[]): void
+function attachComments(p: Parsed, open: number, close: number, elements: ContainerTraits[]): void
 {
     const { tokens, text } = p;
     for (let k = 0; k < elements.length; k++)
@@ -283,7 +283,7 @@ const PURE_CALLS = new Set(['sizeof', 'alignof', 'decltype', 'noexcept', 'static
 const EFFECT_WORDS = new Set(['new', 'delete', 'throw', 'co_await', 'co_yield']);
 
 /** True when evaluating the element may have a side effect or depend on one (calls, assignment, ++/--). */
-export function mayHaveSideEffects(p: Parsed, e: Element): boolean
+export function mayHaveSideEffects(p: Parsed, e: ContainerTraits): boolean
 {
     const { tokens } = p;
     let i = e.first + 3; // after `.name =` or `.name {`
@@ -370,8 +370,8 @@ export function planSort(p: Parsed, open: number, order: string[]): SortPlan
     }
     // Chunks: [lead .. trailing/comma/last], with the comma normalised.
     const lastHadComma = els[els.length - 1].comma >= 0;
-    const spanStart = (e: Element) => tokens[e.lead].start;
-    const spanEnd = (e: Element) =>
+    const spanStart = (e: ContainerTraits) => tokens[e.lead].start;
+    const spanEnd = (e: ContainerTraits) =>
     {
         if (e.trailing >= 0)
         {
@@ -379,7 +379,7 @@ export function planSort(p: Parsed, open: number, order: string[]): SortPlan
         }
         return e.comma >= 0 ? tokens[e.comma].end : tokens[e.last].end;
     };
-    const chunk = (e: Element, isLast: boolean) =>
+    const chunk = (e: ContainerTraits, isLast: boolean) =>
     {
         const core = text.slice(spanStart(e), tokens[e.last].end);
         const comma = isLast ? (lastHadComma ? ',' : '') : ',';

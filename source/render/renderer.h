@@ -6,7 +6,7 @@
 
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 #include "cull.h"
 #include "device.h"

@@ -13,8 +13,8 @@
 #include <material/compiler.h>
 #include <material/hlsl.h>
 #include <material/shader_service.h>
-#include <reflect/reflect.h>
-#include <test/test.h>
+#include <reflect/Registry.h>
+#include <test/TestFramework.h>
 
 namespace fs = std::filesystem;
 using namespace material;
@@ -42,13 +42,13 @@ const Catalogue& Cat()
 
 struct Fixture
 {
-    graph::Graph m_Graph = graph::GraphCreate({ .rules = MakeTypeRules() });
+    graph::Graph m_Graph = graph::CreateGraph({ .m_TypeRules = MakeTypeRules() });
     SocketDefaults m_Defaults;
     bool m_Ok = true;
 
     ~Fixture()
     {
-        graph::GraphDestroy(m_Graph);
+        graph::DestroyGraph(m_Graph);
     }
 
     graph::NodeHandle Node(const char* kind)
@@ -256,7 +256,7 @@ TEST_CASE(InterpreterMatchesHandComputedValues)
             {
                 Optimize(ir);
                 std::string error;
-                TEST_CHECK_MSG(ValidateIr(ir, &error), error.c_str());
+                TEST_CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
             }
             std::vector<Vec4> values;
             MaterialSurface s;
@@ -305,7 +305,7 @@ TEST_CASE(ParameterEditNeedsNoRecompile)
     bool found = false;
     for (u32 p = 0; p < params.size(); ++p)
     {
-        if (ir.m_ParamSource[p].m_Node.index == red.index)
+        if (ir.m_ParamSource[p].m_Node.m_Index == red.m_Index)
         {
             params[p] = { 0.0f, 1.0f, 0.0f, 0.0f };
             found = true;
@@ -356,9 +356,9 @@ TEST_CASE(MalformedGraphs)
     {
         Fixture f; // unknown kind and wrong sockets
         graph::NodeHandle n;
-        graph::AddNode(f.m_Graph, { .kind = 9999 }, &n);
-        const graph::TypeId one[] = { 0 };
-        graph::AddNode(f.m_Graph, { .kind = FindKind(Cat(), "Add"), .inputs = one, .outputs = one }, &n);
+        graph::AddNode(f.m_Graph, { .m_Kind = 9999 }, &n);
+        const graph::SocketTypeId one[] = { 0 };
+        graph::AddNode(f.m_Graph, { .m_Kind = FindKind(Cat(), "Add"), .m_InputTypes = one, .m_OutputTypes = one }, &n);
         Ir ir;
         std::vector<Diagnostic> diags;
         TEST_CHECK(!Lower(f.m_Graph, Cat(), f.m_Defaults, {}, ir, diags));
@@ -445,7 +445,7 @@ TEST_CASE(TextureOpSamplesItsSlot)
         TEST_REQUIRE(Lower(f.m_Graph, Cat(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diags));
         Optimize(ir);
         std::string error;
-        TEST_CHECK_MSG(ValidateIr(ir, &error), error.c_str());
+        TEST_CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
         u32 textures = 0;
         for (u32 i = 0; i < ir.Count(); ++i)
         {
@@ -557,7 +557,7 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     {
         ShaderResult r;
         TEST_REQUIRE(Query(*service, 1, target, &r));
-        TEST_CHECK_MSG(r.m_State == ShaderState::READY, r.m_Error.c_str());
+        TEST_CHECK_MESSAGE(r.m_State == ShaderState::READY, r.m_Error.c_str());
         TEST_CHECK(r.m_Blob.size() > 100);
         if (target == ShaderTarget::SPIRV && r.m_Blob.size() >= 4)
         {
@@ -621,7 +621,7 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
         {
             ShaderResult r;
             TEST_REQUIRE(Query(*service, 4, target, &r));
-            TEST_CHECK_MSG(r.m_State == ShaderState::READY, r.m_Error.c_str());
+            TEST_CHECK_MESSAGE(r.m_State == ShaderState::READY, r.m_Error.c_str());
         }
     }
     ShaderServiceDestroy(service);

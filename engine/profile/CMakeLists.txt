@@ -1,6 +1,6 @@
 # engine/profile/CMakeLists.txt
 # Target engine::profile: zones, frame marks, plots. Chrome-trace JSON writer is always built; Tracy is optional.
-add_library(engine_profile STATIC src/profile.cpp)
+add_library(engine_profile STATIC src/Profile.cpp)
 add_library(engine::profile ALIAS engine_profile)
 target_include_directories(engine_profile PUBLIC include)
 target_compile_features(engine_profile PUBLIC cxx_std_20)
@@ -23,5 +23,5 @@ else()
 endif()
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_profile_tests LIBS engine::profile SOURCES tests/profile_tests.cpp)
+    engine_add_tests(engine_profile_tests LIBS engine::profile SOURCES tests/ProfileTests.cpp)
 endif()

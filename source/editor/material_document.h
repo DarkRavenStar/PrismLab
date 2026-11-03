@@ -17,7 +17,7 @@
 
 #include <editor/graph_document.h>
 #include <material/compiler.h>
-#include <ui/canvas.h>
+#include <ui/Canvas.h>
 
 namespace editor
 {
@@ -42,7 +42,7 @@ public:
     const char* NodeMessage(u32 node) const override;
     u32 AddReroute(ui::Vec2, ui::SocketType) override
     {
-        return ui::NONE;  // material graphs have no reroute kind yet
+        return ui::INVALID_INDEX;  // material graphs have no reroute kind yet
     }
 
     // Scene building helpers (no undo entries when followed by ResetHistory).

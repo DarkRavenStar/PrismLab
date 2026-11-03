@@ -3,7 +3,7 @@
 #include <cstring>
 
 #include <app/version.h>
-#include <test/test.h>
+#include <test/TestFramework.h>
 
 TEST_CASE(VersionIsDottedTriple)
 {

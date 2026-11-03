@@ -5,7 +5,7 @@
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
-#include <test/test.h>
+#include <test/TestFramework.h>
 
 #include "ui/sdl_texture.h"
 #include "ui/stats_panel.h"

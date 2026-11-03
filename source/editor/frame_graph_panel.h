@@ -16,7 +16,7 @@
 #include <vector>
 
 #include <render/framegraph/framegraph.h>
-#include <ui/canvas.h>
+#include <ui/Canvas.h>
 
 namespace editor
 {

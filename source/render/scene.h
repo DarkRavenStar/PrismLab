@@ -6,8 +6,8 @@
 
 #include <vector>
 
-#include <core/handle_pool.h>
-#include <core/types.h>
+#include <core/HandlePool.h>
+#include <core/BasicTypes.h>
 
 #include "mesh.h"
 #include "vecmath.h"

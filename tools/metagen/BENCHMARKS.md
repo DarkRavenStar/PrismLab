@@ -143,7 +143,7 @@ Question from the cold-run profile: is file creation the cost to attack? Measure
 | 16 | 336 ms | 21 ms |
 | 32 / 64 / 128 | 388 / 505 / 733 ms | 12 / 7.9 / 5.7 ms |
 
-`cl` on an empty file takes 40 ms; each translation unit spends about 270 ms more parsing `reflect/reflect.h` and the standard headers, and each generated file adds about 3.4 ms.
+`cl` on an empty file takes 40 ms; each translation unit spends about 270 ms more parsing `reflect/Registry.h` and the standard headers, and each generated file adds about 3.4 ms.
 For 1000 headers compiled one by one that is about 300 s of compiler time, against about 0.3 s for metagen to write the files.
 
 ### Whole build by `BATCH_SIZE` (`bench/build_bench/measure_build.py`, 1000 synthetic headers)

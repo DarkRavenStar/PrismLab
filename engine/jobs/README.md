@@ -2,7 +2,7 @@
 
 Work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
 Target `engine::jobs` (links `engine::core`, `engine::profile`).
-Header: [jobs.h](include/jobs/jobs.h). Implementation: [jobs.cpp](src/jobs.cpp). Tests: [jobs_tests.cpp](tests/jobs_tests.cpp). Benchmark: [jobs_bench.cpp](bench/jobs_bench.cpp).
+Header: [JobSystem.h](include/jobs/JobSystem.h). Implementation: [JobSystem.cpp](src/JobSystem.cpp). Tests: [JobsTests.cpp](tests/JobsTests.cpp). Benchmark: [JobsBench.cpp](bench/JobsBench.cpp).
 
 ## Model in five lines
 
@@ -20,7 +20,7 @@ What each costs, side by side with the code before the variants: [BENCHMARKS.md]
 ## All usages
 
 ```cpp
-#include <jobs/jobs.h>
+#include <jobs/JobSystem.h>
 
 jobs::JobSystem system(8);                          // 8 workers + the calling thread; 0 = inline mode
 jobs::JobSystem system2({ .m_WorkerThreads = 8, .m_QueueCapacity = 4096, .m_StealSeed = 7 });
@@ -30,7 +30,7 @@ jobs::Counter done;
 system.Submit("MyJob", &done, [&result]() { result = Compute(); });
 system.Submit("Other", &done, [=]() { ... });       // more jobs in the same group
 system.Wait(done);                                  // helps with any job until `done` reaches zero
-bool finished = jobs::IsDone(done);                 // poll instead of waiting (acquire load)
+bool finished = jobs::IsCounterDone(done);                 // poll instead of waiting (acquire load)
 
 system.Submit("FireAndForget", nullptr, fn);        // no counter: you need another way to know it finished
 
@@ -46,7 +46,7 @@ jobs::JobStats s = system.Stats();                  // m_Executed, m_Stolen, m_S
 
 Rules a job body must follow:
 
-- Its captured state is at most `JOB_PAYLOAD_BYTES` (40) and trivially copyable: capture references, pointers and small values.
+- Its captured state is at most `JOB_PAYLOAD_SIZE` (40) and trivially copyable: capture references, pointers and small values.
   The `static_assert` in `Submit` says so; a larger state goes into a struct you keep alive, captured by pointer.
 - Each job writes only what it owns, so results do not depend on the thread count (the renderer's passes follow this rule).
 - A job may call `Submit`, `ParallelFor` and `Wait` on the same system (nesting depth is bounded only by the shape of the work).
@@ -85,7 +85,7 @@ Tried and dropped: stealing half of the victim's deque per visit (at most 8 jobs
 ### Wake-up cost: burst latency and its fix
 
 Measured 2026-11-01 on the same machine (Intel Core i7-14700KF, WSL2 Ubuntu with 12 vCPUs for linux-gcc 13.3), Release, 8 workers, with other builds possibly running on the PC (noise of about 10 to 20 percent on the Windows numbers).
-[jobs_burst_bench.cpp](bench/jobs_burst_bench.cpp) (`jobs_burst_bench [workers] [rounds]`): one round is "submit N tiny jobs (about 20 ns each), `Wait`"; between rounds the submitter idles for a gap, so with 1 ms every worker is asleep and with 0 or 50 us they are still polling or have just gone to sleep.
+[JobsBurstBench.cpp](bench/JobsBurstBench.cpp) (`jobs_burst_bench [workers] [rounds]`): one round is "submit N tiny jobs (about 20 ns each), `Wait`"; between rounds the submitter idles for a gap, so with 1 ms every worker is asleep and with 0 or 50 us they are still polling or have just gone to sleep.
 Round time in microseconds, 2000 rounds, p50 / p99.
 
 | Burst, gap | linux-gcc before | linux-gcc after | MSVC before | MSVC after | clang-cl before | clang-cl after |
@@ -109,13 +109,13 @@ Going to sleep and leaving the wait both clear the flag, so a notification nobod
 Determinism is unaffected: the schedule of jobs never mattered.
 
 Not verified: the exact cost of one futex wake under WSL2 (inferred from the 1 job row, not measured with `perf` or `strace`); that the chain wake adds no latency for very long jobs (the burst table uses 20 ns jobs).
-Not tried: lowering `WORKER_IDLE_POLLS` or the 2 ms sleep timeout, a batch submit path for `ParallelFor` (the single in-flight notification already makes it one wake per burst), and padding `m_Sleepers` and `m_Quit` onto separate cache lines; the numbers above left no gap for them to close.
+Not tried: lowering `WORKER_IDLE_POLL_COUNT` or the 2 ms sleep timeout, a batch submit path for `ParallelFor` (the single in-flight notification already makes it one wake per burst), and padding `m_Sleepers` and `m_Quit` onto separate cache lines; the numbers above left no gap for them to close.
 Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2), which is the floor of a futex-based wake.
 
 ## Extending
 
 - A new parallel helper: build it on `ParallelFor` so waiting, zone names and inline mode come for free (for example `ParallelForEach` over a `std::vector`).
-- A different queue: change `Queue`, `TryPop` and `SubmitJob` in [jobs.cpp](src/jobs.cpp) only; the public vocabulary stays.
+- A different queue: change `Queue`, `TryPop` and `SubmitJob` in [JobSystem.cpp](src/JobSystem.cpp) only; the public vocabulary stays.
 - Job dependencies: submit the dependent job from the first job's last line, or build the dependency order with `engine::graph` and submit the jobs in that order.
 
 ## Known limits

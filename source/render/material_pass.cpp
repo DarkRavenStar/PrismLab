@@ -9,9 +9,9 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
-#include <core/log.h>
+#include <core/Log.h>
 #include <material/hlsl.h>
-#include <profile/profile.h>
+#include <profile/Profile.h>
 
 namespace render
 {
@@ -329,7 +329,7 @@ void SubmitMaterialHlsl(
 {
     PrepareDxcEnvironment();
     program.m_Device = &device;
-    if (core::HandleIsNull(program.m_White))
+    if (core::IsInvalidHandle(program.m_White))
     {
         // Empty texture slots read white; the pixel shaders always have all slots bound.
         program.m_White = CreateTexture
@@ -356,7 +356,7 @@ void SubmitMaterialHlsl(
         program.m_PendingParams[i * 4 + 2] = params[i].m_Z;
         program.m_PendingParams[i * 4 + 3] = params[i].m_W;
     }
-    if (core::HandleIsNull(program.m_Lit))
+    if (core::IsInvalidHandle(program.m_Lit))
     {
         program.m_Params = program.m_PendingParams;  // nothing is drawing yet: no older layout to keep consistent
     }
@@ -416,7 +416,7 @@ ProgramState PollMaterial(MaterialProgram& program)
     }
     if (!changed)
     {
-        program.m_State = core::HandleIsNull(program.m_Lit) ? program.m_State : ProgramState::READY;
+        program.m_State = core::IsInvalidHandle(program.m_Lit) ? program.m_State : ProgramState::READY;
         return program.m_State;
     }
     DestroyPipelines(program);
@@ -446,7 +446,7 @@ ProgramState PollMaterial(MaterialProgram& program)
     lit.m_Attributes[3] = { .m_Location = 3, .m_Slot = 1, .m_Format = VertexFormat::UINT1, .m_Offset = 0 };
     lit.m_AttributeCount = 4;
     program.m_Lit = CreatePipeline(device, lit);
-    bool ok = !core::HandleIsNull(program.m_Lit);
+    bool ok = !core::IsInvalidHandle(program.m_Lit);
     if (program.m_WantDump)
     {
         program.m_DumpVertex = MakeShader
@@ -481,7 +481,7 @@ ProgramState PollMaterial(MaterialProgram& program)
         dump.m_DepthWrite = false;
         dump.m_CullBack = false;
         program.m_Dump = CreatePipeline(device, dump);
-        ok &= !core::HandleIsNull(program.m_Dump);
+        ok &= !core::IsInvalidHandle(program.m_Dump);
     }
     for (u32 part = 0; part < parts; ++part)
     {
@@ -591,7 +591,7 @@ PassOverride MaterialOverride(const MaterialProgram& program)
     for (u32 slot = 0; slot < TEXTURE_SLOTS; ++slot)
     {
         result.m_Textures[slot] =
-            core::HandleIsNull(program.m_Textures[slot]) ? program.m_White : program.m_Textures[slot];
+            core::IsInvalidHandle(program.m_Textures[slot]) ? program.m_White : program.m_Textures[slot];
     }
     return result;
 }
@@ -619,7 +619,7 @@ DumpInputs MakeDumpInputs(u32 x, u32 y, u32 size)
 bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>& out)
 {
     PROFILE_ZONE("render::DumpSurface");
-    if (program.m_Device == nullptr || core::HandleIsNull(program.m_Dump) || !program.m_Device->m_Caps.m_ColorRgba32F)
+    if (program.m_Device == nullptr || core::IsInvalidHandle(program.m_Dump) || !program.m_Device->m_Caps.m_ColorRgba32F)
     {
         return false;
     }
@@ -629,7 +629,7 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         device,
         { .m_DebugName = "SurfaceDump", .m_Width = size, .m_Height = size, .m_Format = TextureFormat::RGBA32F }
     );
-    if (core::HandleIsNull(target))
+    if (core::IsInvalidHandle(target))
     {
         return false;
     }
@@ -660,10 +660,10 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         SDL_GPUTextureSamplerBinding samplers[TEXTURE_SLOTS] = {};
         for (u32 slot = 0; slot < TEXTURE_SLOTS; ++slot)
         {
-            const TextureRes* texture = core::HandleGet
+            const TextureRes* texture = core::FindHandlePoolItem
             (
                 device.m_Textures,
-                core::HandleIsNull(program.m_Textures[slot]) ? program.m_White : program.m_Textures[slot]
+                core::IsInvalidHandle(program.m_Textures[slot]) ? program.m_White : program.m_Textures[slot]
             );
             samplers[slot] = { .texture = texture ? texture->m_Native : nullptr,
                                .sampler = texture ? texture->m_Sampler : nullptr };

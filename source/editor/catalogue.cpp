@@ -4,14 +4,14 @@
 #include <cstring>
 
 #include <editor/catalogue.h>
-#include <ui/canvas.h>
-#include <ui/theme.h>
+#include <ui/Canvas.h>
+#include <ui/Theme.h>
 
 namespace
 {
 using namespace editor;
 
-using ui::Category;
+using ui::NodeCategory;
 using ui::ColorRgba;
 using ui::SocketShape;
 using ui::SocketType;
@@ -68,31 +68,31 @@ SocketDecl Text(const char* name)
 std::vector<NodeKind> Build()
 {
     std::vector<NodeKind> k;
-    const u32 preview = ui::NODE_PREVIEW;
+    const u32 preview = ui::NODE_SHOW_PREVIEW;
     // Input
     k.push_back({ "Texture Coordinate",
-                  Category::INPUT,
+                  NodeCategory::INPUT,
                   "UV, object and camera coordinates",
                   { Vector("UV", 0, true, false), Vector("Object", 0, true, false), Vector("Normal", 0, true, false) },
                   {},
                   0,
                   { 0.184f, 0.373f, 0.561f, 1.0f } });
     k.push_back({ "Time",
-                  Category::INPUT,
+                  NodeCategory::INPUT,
                   "Seconds since start",
                   { Float("Seconds") },
                   {},
                   0,
                   { 0.184f, 0.373f, 0.561f, 1.0f } });
     k.push_back({ "Value",
-                  Category::INPUT,
+                  NodeCategory::INPUT,
                   "A constant number",
                   { Float("Value") },
                   { Float("Value", 0.5f) },
                   0,
                   DEFAULT_SOCKET_COLOR });
     k.push_back({ "RGB",
-                  Category::INPUT,
+                  NodeCategory::INPUT,
                   "A constant colour",
                   { Color("Color") },
                   { Color("Color", { 0.851f, 0.416f, 0.227f, 1.0f }) },
@@ -102,7 +102,7 @@ std::vector<NodeKind> Build()
     k.push_back
     (
         { "Noise Texture",
-          Category::TEXTURE,
+          NodeCategory::TEXTURE,
           "Fractal noise",
           { Float("Fac", 0, true), Color("Color", DEFAULT_SOCKET_COLOR, true) },
           { Vector("Vector", 0, true, false), Float("Scale", 5.0f), Float("Detail", 2.0f), Float("Roughness", 0.5f) },
@@ -111,7 +111,7 @@ std::vector<NodeKind> Build()
           "GPU" }
     );
     k.push_back({ "Image Texture",
-                  Category::TEXTURE,
+                  NodeCategory::TEXTURE,
                   "Sample an image",
                   { Color("Color", DEFAULT_SOCKET_COLOR, true), Float("Alpha", 0, true) },
                   { Vector("Vector", 0, true, false), Texture("Image") },
@@ -119,7 +119,7 @@ std::vector<NodeKind> Build()
                   { 0.31f, 0.498f, 0.624f, 1.0f },
                   "GPU" });
     k.push_back({ "Checker Texture",
-                  Category::TEXTURE,
+                  NodeCategory::TEXTURE,
                   "Two-colour checker",
                   { Color("Color", DEFAULT_SOCKET_COLOR, true), Float("Fac", 0, true) },
                   { Vector("Vector", 0, true, false),
@@ -129,14 +129,14 @@ std::vector<NodeKind> Build()
                   preview,
                   { 0.69f, 0.69f, 0.69f, 1.0f } });
     k.push_back({ "Gradient Texture",
-                  Category::TEXTURE,
+                  NodeCategory::TEXTURE,
                   "Linear gradient",
                   { Color("Color", DEFAULT_SOCKET_COLOR, true), Float("Fac", 0, true) },
                   { Vector("Vector", 0, true, false) },
                   preview,
                   { 0.416f, 0.416f, 0.627f, 1.0f } });
     k.push_back({ "Voronoi Texture",
-                  Category::TEXTURE,
+                  NodeCategory::TEXTURE,
                   "Cellular noise",
                   { Float("Distance", 0, true), Color("Color", DEFAULT_SOCKET_COLOR, true) },
                   { Vector("Vector", 0, true, false), Float("Scale", 5.0f), Float("Randomness", 1.0f) },
@@ -145,7 +145,7 @@ std::vector<NodeKind> Build()
                   "GPU" });
     // Colour
     k.push_back({ "Mix Color",
-                  Category::COLOR,
+                  NodeCategory::COLOR,
                   "Blend two colours",
                   { Color("Result", DEFAULT_SOCKET_COLOR, true) },
                   { Float("Factor", 0.5f),
@@ -154,21 +154,21 @@ std::vector<NodeKind> Build()
                   preview,
                   { 0.541f, 0.416f, 0.604f, 1.0f } });
     k.push_back({ "Color Ramp",
-                  Category::COLOR,
+                  NodeCategory::COLOR,
                   "Map a value to a gradient",
                   { Color("Color", DEFAULT_SOCKET_COLOR, true), Float("Alpha", 0, true) },
                   { Float("Fac", 0.5f, true) },
                   preview,
                   { 0.604f, 0.478f, 0.353f, 1.0f } });
     k.push_back({ "Hue Saturation",
-                  Category::COLOR,
+                  NodeCategory::COLOR,
                   "Adjust hue, saturation, value",
                   { Color("Color", DEFAULT_SOCKET_COLOR, true) },
                   { Float("Hue", 0.5f), Float("Saturation", 1.0f), Float("Value", 1.0f), Color("Color") },
                   0,
                   { 0.478f, 0.416f, 0.651f, 1.0f } });
     k.push_back({ "Invert",
-                  Category::COLOR,
+                  NodeCategory::COLOR,
                   "Invert a colour",
                   { Color("Color", DEFAULT_SOCKET_COLOR, true) },
                   { Float("Fac", 1.0f), Color("Color") },
@@ -176,7 +176,7 @@ std::vector<NodeKind> Build()
                   { 0.478f, 0.416f, 0.651f, 1.0f } });
     // Vector
     k.push_back({ "Mapping",
-                  Category::VECTOR,
+                  NodeCategory::VECTOR,
                   "Translate, rotate and scale coordinates",
                   { Vector("Vector") },
                   { Vector("Vector", 0, true, false),
@@ -186,21 +186,21 @@ std::vector<NodeKind> Build()
                   0,
                   { 0.247f, 0.247f, 0.659f, 1.0f } });
     k.push_back({ "Normal Map",
-                  Category::VECTOR,
+                  NodeCategory::VECTOR,
                   "Convert a normal map to a normal",
                   { Vector("Normal") },
                   { Float("Strength", 1.0f), Color("Color", { 0.502f, 0.502f, 1.0f, 1.0f }, true) },
                   0,
                   { 0.247f, 0.247f, 0.659f, 1.0f } });
     k.push_back({ "Vector Math",
-                  Category::VECTOR,
+                  NodeCategory::VECTOR,
                   "Operate on vectors",
                   { Vector("Result"), Float("Value", 0, true) },
                   { Vector("A", 0.0f, true), Vector("B", 1.0f, true) },
                   0,
                   { 0.247f, 0.247f, 0.659f, 1.0f } });
     k.push_back({ "Bump",
-                  Category::VECTOR,
+                  NodeCategory::VECTOR,
                   "Perturb the normal from a height",
                   { Vector("Normal") },
                   { Float("Strength", 1.0f), Float("Height", 0, true), Vector("Normal", 0, true, false) },
@@ -208,7 +208,7 @@ std::vector<NodeKind> Build()
                   { 0.247f, 0.247f, 0.659f, 1.0f } });
     // Shader
     k.push_back({ "Principled BSDF",
-                  Category::SHADER,
+                  NodeCategory::SHADER,
                   "Physically based surface",
                   { Shader("BSDF") },
                   { Color("Base Color", { 0.8f, 0.478f, 0.227f, 1.0f }),
@@ -223,7 +223,7 @@ std::vector<NodeKind> Build()
     k.push_back
     (
         { "Diffuse BSDF",
-          Category::SHADER,
+          NodeCategory::SHADER,
           "Lambert diffuse",
           { Shader("BSDF") },
           { Color("Color", { 0.8f, 0.8f, 0.8f, 1.0f }), Float("Roughness", 0.0f), Vector("Normal", 0, true, false) },
@@ -231,14 +231,14 @@ std::vector<NodeKind> Build()
           { 0.69f, 0.69f, 0.69f, 1.0f } }
     );
     k.push_back({ "Emission",
-                  Category::SHADER,
+                  NodeCategory::SHADER,
                   "Light-emitting surface",
                   { Shader("Emission") },
                   { Color("Color", { 1.0f, 0.851f, 0.541f, 1.0f }), Float("Strength", 1.0f) },
                   preview,
                   { 1.0f, 0.851f, 0.541f, 1.0f } });
     k.push_back({ "Mix Shader",
-                  Category::SHADER,
+                  NodeCategory::SHADER,
                   "Blend two shaders",
                   { Shader("Shader") },
                   { Float("Fac", 0.5f), Shader("Shader"), Shader("Shader") },
@@ -246,42 +246,42 @@ std::vector<NodeKind> Build()
                   { 0.18f, 0.541f, 0.243f, 1.0f } });
     // Utility
     k.push_back({ "Math",
-                  Category::UTILITY,
+                  NodeCategory::UTILITY,
                   "Operate on numbers",
                   { Float("Value") },
                   { Float("A", 0.5f), Float("B", 0.5f) },
                   0,
                   { 0.373f, 0.478f, 0.165f, 1.0f } });
     k.push_back({ "Map Range",
-                  Category::UTILITY,
+                  NodeCategory::UTILITY,
                   "Remap a value between ranges",
                   { Float("Result") },
                   { Float("Value", 1.0f), Float("From Min", 0.0f), Float("From Max", 1.0f), Float("To Min", 0.0f) },
                   0,
                   { 0.373f, 0.478f, 0.165f, 1.0f } });
     k.push_back({ "Integer",
-                  Category::UTILITY,
+                  NodeCategory::UTILITY,
                   "A constant integer",
                   { Int("Integer") },
                   { Int("Integer", 3) },
                   0,
                   { 0.349f, 0.549f, 0.361f, 1.0f } });
     k.push_back({ "Boolean Math",
-                  Category::UTILITY,
+                  NodeCategory::UTILITY,
                   "Operate on booleans",
                   { Bool("Boolean") },
                   { Bool("A", true), Bool("B", false) },
                   0,
                   { 0.373f, 0.478f, 0.165f, 1.0f } });
     k.push_back({ "Threshold",
-                  Category::UTILITY,
+                  NodeCategory::UTILITY,
                   "Turn a value into a mask",
                   { Mask("Mask") },
                   { Float("Value", 0.5f, true), Float("Threshold", 0.5f) },
                   0,
                   { 0.373f, 0.478f, 0.165f, 1.0f } });
     k.push_back({ "Sampler",
-                  Category::UTILITY,
+                  NodeCategory::UTILITY,
                   "A texture sampler resource",
                   { Texture("Sampler") },
                   { Text("Name") },
@@ -289,14 +289,14 @@ std::vector<NodeKind> Build()
                   { 0.373f, 0.478f, 0.165f, 1.0f } });
     // Output
     k.push_back({ "Material Output",
-                  Category::OUTPUT,
+                  NodeCategory::OUTPUT,
                   "The material result",
                   {},
                   { Shader("Surface"), Shader("Volume"), Vector("Displacement", 0, true, false) },
                   0,
                   { 0.541f, 0.184f, 0.271f, 1.0f } });
     k.push_back({ "Preview",
-                  Category::OUTPUT,
+                  NodeCategory::OUTPUT,
                   "Show a value in the preview",
                   {},
                   { Color("Color", { 0.502f, 0.502f, 0.502f, 1.0f }, true) },
@@ -351,7 +351,7 @@ u32 FindKind(const char* name)
             return i;
         }
     }
-    return ui::NONE;
+    return ui::INVALID_INDEX;
 }
 
 bool KindAcceptsLink(const NodeKind& kind, ui::SocketType type, bool fromOutput)
@@ -359,7 +359,7 @@ bool KindAcceptsLink(const NodeKind& kind, ui::SocketType type, bool fromOutput)
     const std::vector<SocketDecl>& side = fromOutput ? kind.m_Inputs : kind.m_Outputs;
     for (const SocketDecl& decl : side)
     {
-        if (fromOutput ? ui::SocketsCompatible(type, decl.m_Type) : ui::SocketsCompatible(decl.m_Type, type))
+        if (fromOutput ? ui::AreSocketsCompatible(type, decl.m_Type) : ui::AreSocketsCompatible(decl.m_Type, type))
         {
             return true;
         }
@@ -369,7 +369,7 @@ bool KindAcceptsLink(const NodeKind& kind, ui::SocketType type, bool fromOutput)
 
 bool KindMatches(const NodeKind& kind, const char* query)
 {
-    return ContainsNoCase(kind.m_Name, query) || ContainsNoCase(ui::CategoryName(kind.m_Category), query) ||
+    return ContainsNoCase(kind.m_Name, query) || ContainsNoCase(ui::NodeCategoryName(kind.m_Category), query) ||
            ContainsNoCase(kind.m_Description, query);
 }
 }  // namespace editor

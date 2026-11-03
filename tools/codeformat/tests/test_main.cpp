@@ -16,7 +16,7 @@
 
 namespace fs = std::filesystem;
 
-// Same definition as engine/core/types.h; codeformat is a standalone tool and does not depend on engine/core.
+// Same definition as engine/core/BasicTypes.h; codeformat is a standalone tool and does not depend on engine/core.
 #ifndef MARK_UNUSED
 #define MARK_UNUSED(x) static_cast<void>(x)
 #endif

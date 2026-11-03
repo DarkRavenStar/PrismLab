@@ -8,8 +8,8 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
-#include <core/log.h>
-#include <profile/profile.h>
+#include <core/Log.h>
+#include <profile/Profile.h>
 
 #include "particles.h"
 
@@ -60,7 +60,7 @@ void Fill4(f32 (&out)[4], Vec3 v, f32 w = 0.0f)
 // the buffer is new and holds no data yet.
 bool EnsureBuffer(Device& device, BufferHandle& handle, u32& capacityBytes, u32 bytes, u32 usage, const char* name)
 {
-    if (capacityBytes >= bytes && !core::HandleIsNull(handle))
+    if (capacityBytes >= bytes && !core::IsInvalidHandle(handle))
     {
         return false;
     }
@@ -82,7 +82,7 @@ struct GpuDrawSink
     }  // one pipeline; the pipeline switch is a no-op until materials bring permutations
     void SetMesh(u32 mesh)
     {
-        m_Mesh = &m_Meshes->m_Pool.items[mesh];
+        m_Mesh = &m_Meshes->m_Pool.m_Items[mesh];
     }
     void Draw(u32 firstInstance, u32 instanceCount)
     {
@@ -113,7 +113,7 @@ bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
                     ReadFile(directory, "forward.PSMain.dxil", blobs.m_FragmentDxil);
     if (!ok)
     {
-        CORE_LOG_WARN
+        CORE_LOG_WARNING
         (
             "render: shader blobs not found in %s (run tools/compile_shaders.py; needs DXC from the Vulkan SDK)",
             directory
@@ -181,7 +181,7 @@ bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, c
     pipeline.m_Attributes[3] = { .m_Location = 3, .m_Slot = 1, .m_Format = VertexFormat::UINT1, .m_Offset = 0 };
     pipeline.m_AttributeCount = 4;
     renderer.m_Pipeline = CreatePipeline(device, pipeline);
-    const bool ok = !core::HandleIsNull(renderer.m_Color) && !core::HandleIsNull(renderer.m_Pipeline);
+    const bool ok = !core::IsInvalidHandle(renderer.m_Color) && !core::IsInvalidHandle(renderer.m_Pipeline);
     if (!ok)
     {
         DestroyRenderer(renderer);
@@ -441,7 +441,7 @@ bool RenderScene(
         {
             PROFILE_ZONE("render::ForwardPass");
             SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_Native);
-            const bool overridden = !core::HandleIsNull(renderer.m_Override.m_Pipeline);
+            const bool overridden = !core::IsInvalidHandle(renderer.m_Override.m_Pipeline);
             SDL_BindGPUGraphicsPipeline
             (
                 pass,
@@ -469,7 +469,7 @@ bool RenderScene(
                 for (u32 slot = 0; slot < MATERIAL_TEXTURE_SLOTS; ++slot)
                 {
                     const TextureRes* texture =
-                        core::HandleGet(device.m_Textures, renderer.m_Override.m_Textures[slot]);
+                        core::FindHandlePoolItem(device.m_Textures, renderer.m_Override.m_Textures[slot]);
                     samplers[slot] = { .texture = texture ? texture->m_Native : nullptr,
                                        .sampler = texture ? texture->m_Sampler : nullptr };
                 }
@@ -552,7 +552,7 @@ bool RenderScene(
         for (u32 m = 0; m < slots; ++m)
         {
             stats.m_DrawCalls += state[m] != 0 ? 1u : 0u;
-            stats.m_TrianglesSubmitted += static_cast<u64>(meshes.m_Pool.items[m].m_IndexCount / 3) * state[m];
+            stats.m_TrianglesSubmitted += static_cast<u64>(meshes.m_Pool.m_Items[m].m_IndexCount / 3) * state[m];
         }
     }
     stats.m_RenderPasses = graph.m_Stats.m_RenderPasses;

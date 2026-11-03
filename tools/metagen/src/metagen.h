@@ -32,7 +32,7 @@ struct Attribute
     std::string m_Value; // "" for flags, "0.01f" for `min = 0.01f`
 };
 
-enum class Container : uint8_t
+enum class ContainerKind : uint8_t
 {
     NONE,
     ARRAY,  // T m[N] or std::array<T, N>: m_Count elements in place
@@ -43,8 +43,8 @@ struct FieldDeclaration
 {
     std::string m_Name;
     std::string m_Type;  // element type as spelled, normalised spacing ("f32", "ns::Vec3")
-    std::string m_Count; // array length expression for Container::ARRAY
-    Container m_Container = Container::NONE;
+    std::string m_Count; // array length expression for ContainerKind::ARRAY
+    ContainerKind m_Container = ContainerKind::NONE;
     std::vector<Attribute> m_Attributes;
     uint32_t m_Line = 0;
 };

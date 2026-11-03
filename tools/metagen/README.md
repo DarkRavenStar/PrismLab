@@ -12,7 +12,7 @@ metagen_target(my_app HEADERS src/components.h src/scene.h TABLES data/nodes.met
 ```
 
 ```cpp
-#include <reflect/reflect.h>
+#include <reflect/Registry.h>
 REFLECT_DECLARE_MODULE(my_app);                 // void MetaRegister_my_app(reflect::Registry&)
 
 reflect::Registry& registry = reflect::GlobalRegistry();
@@ -21,7 +21,7 @@ std::string errors;
 if (!reflect::Finalize(registry, &errors)) { /* unresolved field types, size mismatches: one line each */ }
 ```
 
-Tagging a header: see [engine/reflect/include/reflect/meta.h](../../engine/reflect/include/reflect/meta.h) (tags on their own line above the declaration; members are reflected by default; `META_PROPERTY(skip)`, `(transient)`, `(type = Real)`).
+Tagging a header: see [engine/reflect/include/reflect/MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h) (tags on their own line above the declaration; members are reflected by default; `META_PROPERTY(skip)`, `(transient)`, `(type = Real)`).
 
 ## Command line
 

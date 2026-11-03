@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 #include "mesh.h"
 #include "vecmath.h"

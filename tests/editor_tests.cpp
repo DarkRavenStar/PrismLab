@@ -7,8 +7,8 @@
 #include <editor/document.h>
 #include <editor/graph_document.h>
 #include <editor/inspector_reflect.h>
-#include <test/test.h>
-#include <ui/canvas.h>
+#include <test/TestFramework.h>
+#include <ui/Canvas.h>
 
 namespace
 {
@@ -21,7 +21,7 @@ bool SceneIsConsistent(const ui::GraphView& view)
         {
             return false;
         }
-        if (!ui::SocketsCompatible(view.m_Sockets[link.m_FromSocket].m_Type, view.m_Sockets[link.m_ToSocket].m_Type))
+        if (!ui::AreSocketsCompatible(view.m_Sockets[link.m_FromSocket].m_Type, view.m_Sockets[link.m_ToSocket].m_Type))
         {
             return false;
         }
@@ -42,13 +42,13 @@ TEST_CASE(EditorCatalogueLookupAndSearch)
     const std::vector<editor::NodeKind>& kinds = editor::Catalogue();
     TEST_CHECK(kinds.size() >= 25);
     const u32 noise = editor::FindKind("Noise Texture");
-    TEST_REQUIRE(noise != ui::NONE);
+    TEST_REQUIRE(noise != ui::INVALID_INDEX);
     TEST_CHECK(editor::KindMatches(kinds[noise], "noise"));
     TEST_CHECK(editor::KindMatches(kinds[noise], "TEXTURE"));  // category, case-insensitive
     TEST_CHECK(!editor::KindMatches(kinds[noise], "shader"));
     TEST_CHECK(editor::ContainsNoCase("Principled BSDF", "bsdf"));
     TEST_CHECK(editor::ContainsNoCase("anything", ""));
-    TEST_CHECK(editor::FindKind("No Such Node") == ui::NONE);
+    TEST_CHECK(editor::FindKind("No Such Node") == ui::INVALID_INDEX);
 }
 
 TEST_CASE(EditorCatalogueLinkFilter)
@@ -56,7 +56,7 @@ TEST_CASE(EditorCatalogueLinkFilter)
     const std::vector<editor::NodeKind>& kinds = editor::Catalogue();
     const u32 output = editor::FindKind("Material Output");
     const u32 coord = editor::FindKind("Texture Coordinate");
-    TEST_REQUIRE(output != ui::NONE && coord != ui::NONE);
+    TEST_REQUIRE(output != ui::INVALID_INDEX && coord != ui::INVALID_INDEX);
     // A shader output can end on the material output (it has Shader inputs) but not on a texture coordinate (no inputs).
     TEST_CHECK(editor::KindAcceptsLink(kinds[output], ui::SocketType::SHADER, true));
     TEST_CHECK(!editor::KindAcceptsLink(kinds[coord], ui::SocketType::SHADER, true));
@@ -89,7 +89,7 @@ TEST_CASE(EditorStressSceneHasTwoHundredNodes)
     TEST_CHECK(view.m_Frames.size() == 6);
     TEST_CHECK(view.m_Links.size() > 150);
     // all socket types appear
-    bool seen[static_cast<u32>(ui::SocketType::COUNT)] = {};
+    bool seen[static_cast<u32>(ui::SocketType::STRING_COUNT)] = {};
     for (const ui::SocketRow& s : view.m_Sockets)
     {
         seen[static_cast<u32>(s.m_Type)] = true;
@@ -157,11 +157,11 @@ TEST_CASE(EditorMockDocumentValueEditsCoalesce)
 TEST_CASE(EditorMockDocumentMoveFrameAndFlags)
 {
     std::unique_ptr<editor::IDocument> doc = editor::MakeScene("showcase");
-    const ui::Vec2 before = doc->View().m_Nodes[0].m_Pos;
+    const ui::Vec2 before = doc->View().m_Nodes[0].m_Position;
     const u32 moved[1] = { 0 };
     doc->MoveSelection(moved, {}, { 10.0f, -5.0f });
     const ui::Vec2 expected = before + ui::Vec2{ 10.0f, -5.0f };
-    TEST_CHECK(doc->View().m_Nodes[0].m_Pos == expected);
+    TEST_CHECK(doc->View().m_Nodes[0].m_Position == expected);
     const size_t frames = doc->View().m_Frames.size();
     std::vector<u8> select(doc->View().m_Nodes.size(), 0);
     select[1] = 1;
@@ -178,7 +178,7 @@ TEST_CASE(EditorMockDocumentMoveFrameAndFlags)
     doc->Undo();
     doc->Undo();
     doc->Undo();
-    TEST_CHECK(doc->View().m_Nodes[0].m_Pos == before);
+    TEST_CHECK(doc->View().m_Nodes[0].m_Position == before);
     TEST_CHECK(doc->View().m_Frames.size() == frames);
 }
 
@@ -200,7 +200,7 @@ TEST_CASE(EditorGraphBackendMatchesMockBackend)
         bool same = a.m_Nodes.size() == b.m_Nodes.size() && a.m_Links.size() == b.m_Links.size();
         for (std::size_t n = 0; same && n < a.m_Nodes.size(); ++n)
         {
-            same = a.m_Nodes[n].m_Pos == b.m_Nodes[n].m_Pos &&
+            same = a.m_Nodes[n].m_Position == b.m_Nodes[n].m_Position &&
                    a.m_Nodes[n].m_FirstSocket == b.m_Nodes[n].m_FirstSocket &&
                    a.m_Nodes[n].m_OutputCount == b.m_Nodes[n].m_OutputCount &&
                    a.m_Nodes[n].m_InputCount == b.m_Nodes[n].m_InputCount;
@@ -258,13 +258,13 @@ TEST_CASE(EditorGraphDocumentMixedUndoOrder)
     TEST_CHECK(doc.Undo());  // delete: the node returns with its position and flags
     TEST_REQUIRE(doc.View().m_Nodes.size() == 1);
     const ui::Vec2 expected{ 15.0f, 25.0f };
-    TEST_CHECK(doc.View().m_Nodes[0].m_Pos == expected);
+    TEST_CHECK(doc.View().m_Nodes[0].m_Position == expected);
     TEST_CHECK((doc.View().m_Nodes[0].m_Flags & ui::NODE_BYPASSED) != 0);
     TEST_CHECK(doc.Undo());  // bypass
     TEST_CHECK((doc.View().m_Nodes[0].m_Flags & ui::NODE_BYPASSED) == 0);
     TEST_CHECK(doc.Undo());  // move
     const ui::Vec2 original{ 10.0f, 20.0f };
-    TEST_CHECK(doc.View().m_Nodes[0].m_Pos == original);
+    TEST_CHECK(doc.View().m_Nodes[0].m_Position == original);
     TEST_CHECK(doc.Undo());  // add
     TEST_CHECK(doc.View().m_Nodes.empty() && !doc.CanUndo());
 }
@@ -300,7 +300,7 @@ TEST_CASE(EditorNodeSettingsApplyThroughTheDocumentWithUndo)
 }
 
 #if defined(PRISMLAB_HAS_REFLECT)
-#include <reflect/reflect.h>
+#include <reflect/Registry.h>
 
 TEST_CASE(EditorNodeSettingsTypeTableIsGenerated)
 {
@@ -342,7 +342,7 @@ TEST_CASE(EditorMaterialSceneCompilesAndShowsThumbnails)
     for (const ui::NodeRow& n : view.m_Nodes)
     {
         withThumb += n.m_PreviewPixels != nullptr ? 1u : 0u;
-        spheres += (n.m_Flags & ui::NODE_SPHERE) != 0 ? 1u : 0u;
+        spheres += (n.m_Flags & ui::NODE_PREVIEW_SPHERE) != 0 ? 1u : 0u;
         TEST_CHECK((n.m_Flags & ui::NODE_ERROR) == 0);
     }
     TEST_CHECK(withThumb >= 5);  // every value-producing node has a swatch

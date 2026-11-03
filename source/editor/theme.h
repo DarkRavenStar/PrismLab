@@ -2,7 +2,7 @@
 // Dark editor theme: palette as hex values and ApplyTheme, which fills an ImGuiStyle (geometry and colours).
 #pragma once
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 struct ImGuiStyle;
 

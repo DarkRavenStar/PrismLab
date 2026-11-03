@@ -5,7 +5,7 @@
 
 #include <cmath>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 namespace render
 {

@@ -6,10 +6,10 @@
 
 #include <editor/material_document.h>
 #include <material/hlsl.h>
-#include <profile/profile.h>
-#include <reflect/reflect.h>
-#include <ui/canvas.h>
-#include <ui/theme.h>
+#include <profile/Profile.h>
+#include <reflect/Registry.h>
+#include <ui/Canvas.h>
+#include <ui/Theme.h>
 
 namespace
 {
@@ -36,39 +36,39 @@ ui::SocketType UiType(material::SocketType type)
             return ui::SocketType::COLOR;
         case material::SocketType::SURFACE:
             return ui::SocketType::SHADER;
-        case material::SocketType::COUNT:
+        case material::SocketType::STRING_COUNT:
         default:
             return ui::SocketType::UNKNOWN;
     }
 }
 
-ui::Category UiCategory(const std::string& name)
+ui::NodeCategory UiCategory(const std::string& name)
 {
     if (name == "Input")
     {
-        return ui::Category::INPUT;
+        return ui::NodeCategory::INPUT;
     }
     if (name == "Vector")
     {
-        return ui::Category::VECTOR;
+        return ui::NodeCategory::VECTOR;
     }
     if (name == "Color")
     {
-        return ui::Category::COLOR;
+        return ui::NodeCategory::COLOR;
     }
     if (name == "Texture")
     {
-        return ui::Category::TEXTURE;
+        return ui::NodeCategory::TEXTURE;
     }
     if (name == "Shader")
     {
-        return ui::Category::SHADER;
+        return ui::NodeCategory::SHADER;
     }
     if (name == "Output")
     {
-        return ui::Category::OUTPUT;
+        return ui::NodeCategory::OUTPUT;
     }
-    return ui::Category::UTILITY;  // Math
+    return ui::NodeCategory::UTILITY;  // Math
 }
 
 SocketDecl MakeDecl(const material::Catalogue& cat, u32 socket, bool input)
@@ -120,8 +120,8 @@ Kit BuildKit()
             kind.m_Inputs.push_back(MakeDecl(cat, cat.m_InputBegin[k] + i, true));
         }
         const bool surface = !kind.m_Outputs.empty() && kind.m_Outputs[0].m_Type == ui::SocketType::SHADER;
-        kind.m_Flags = surface ? (ui::NODE_PREVIEW | ui::NODE_SPHERE)
-                               : (kind.m_Category == ui::Category::OUTPUT ? 0u : ui::NODE_PREVIEW);
+        kind.m_Flags = surface ? (ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE)
+                               : (kind.m_Category == ui::NodeCategory::OUTPUT ? 0u : ui::NODE_SHOW_PREVIEW);
         kind.m_PreviewColor = { 0.439f, 0.439f, 0.471f, 1.0f };
         kit.m_Kinds.push_back(std::move(kind));
     }
@@ -193,7 +193,7 @@ u32 MaterialDocument::FindInput(u32 node, const char* input) const
             return socket;
         }
     }
-    return ui::NONE;
+    return ui::INVALID_INDEX;
 }
 
 bool MaterialDocument::Link(u32 fromNode, const char* output, u32 toNode, const char* input)
@@ -205,7 +205,7 @@ bool MaterialDocument::Link(u32 fromNode, const char* output, u32 toNode, const 
         if (std::strcmp(view.m_Sockets[row.m_FirstSocket + s].m_Name, output) == 0)
         {
             const u32 in = FindInput(toNode, input);
-            return in != ui::NONE && Connect(row.m_FirstSocket + s, in);
+            return in != ui::INVALID_INDEX && Connect(row.m_FirstSocket + s, in);
         }
     }
     return false;
@@ -214,7 +214,7 @@ bool MaterialDocument::Link(u32 fromNode, const char* output, u32 toNode, const 
 void MaterialDocument::SetInput(u32 node, const char* input, f32 value)
 {
     const u32 socket = FindInput(node, input);
-    if (socket != ui::NONE)
+    if (socket != ui::INVALID_INDEX)
     {
         SetSocketValue(socket, value);
     }
@@ -223,7 +223,7 @@ void MaterialDocument::SetInput(u32 node, const char* input, f32 value)
 void MaterialDocument::SetInputColor(u32 node, const char* input, const ui::ColorRgba& color)
 {
     const u32 socket = FindInput(node, input);
-    if (socket != ui::NONE)
+    if (socket != ui::INVALID_INDEX)
     {
         SetSocketColor(socket, color);
     }
@@ -240,29 +240,29 @@ void MaterialDocument::ResetHistory()
 const char* MaterialDocument::NodeMessage(u32 node) const
 {
     const graph::NodeHandle handle = NodeAt(node);
-    if (handle.generation == 0 || handle.index >= m_Messages.size() || m_Messages[handle.index].empty())
+    if (handle.m_Generation == 0 || handle.m_Index >= m_Messages.size() || m_Messages[handle.m_Index].empty())
     {
         return nullptr;
     }
-    return m_Messages[handle.index].c_str();
+    return m_Messages[handle.m_Index].c_str();
 }
 
 void MaterialDocument::DecorateViewNode(u32, graph::NodeHandle node, ui::NodeRow& row) const
 {
-    if (node.index < m_Messages.size() && !m_Messages[node.index].empty())
+    if (node.m_Index < m_Messages.size() && !m_Messages[node.m_Index].empty())
     {
         row.m_Flags |= ui::NODE_ERROR;
     }
-    if (node.index < m_NodeSphere.size() && m_NodeSphere[node.index] != 0)
+    if (node.m_Index < m_NodeSphere.size() && m_NodeSphere[node.m_Index] != 0)
     {
-        row.m_Flags |= ui::NODE_SPHERE;
-        row.m_PreviewColor = ui::UnpackColor(m_NodeSphere[node.index]);
+        row.m_Flags |= ui::NODE_PREVIEW_SPHERE;
+        row.m_PreviewColor = ui::UnpackColor(m_NodeSphere[node.m_Index]);
     }
-    else if (node.index < m_NodeThumb.size() && m_NodeThumb[node.index])
+    else if (node.m_Index < m_NodeThumb.size() && m_NodeThumb[node.m_Index])
     {
-        row.m_Flags &= ~ui::NODE_SPHERE;
-        row.m_PreviewPixels = m_NodeThumb[node.index]->data();
-        row.m_PreviewSize = THUMB_SIZE;
+        row.m_Flags &= ~ui::NODE_PREVIEW_SPHERE;
+        row.m_PreviewPixels = m_NodeThumb[node.m_Index]->data();
+        row.m_PreviewResolution = THUMB_SIZE;
     }
 }
 
@@ -292,18 +292,18 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
         hash[i] = h;
     }
     // The instruction that holds each node's result: its first output (slot 0), else its last instruction.
-    const u32 slots = m_Graph.nodes.pool.capacity;
+    const u32 slots = m_Graph.m_Nodes.m_Pool.m_Capacity;
     std::vector<u32> value(slots, material::NO_VALUE);
     std::vector<u8> preferred(slots, 0);
     for (u32 i = 0; i < ir.Count(); ++i)
     {
         const material::SourceRef& src = ir.m_Source[i];
-        if (src.m_Node.generation == 0 || src.m_Node.index >= slots || preferred[src.m_Node.index])
+        if (src.m_Node.m_Generation == 0 || src.m_Node.m_Index >= slots || preferred[src.m_Node.m_Index])
         {
             continue;
         }
-        value[src.m_Node.index] = i;
-        preferred[src.m_Node.index] = (src.m_Output == 1 && src.m_Slot == 0) ? 1 : 0;
+        value[src.m_Node.m_Index] = i;
+        preferred[src.m_Node.m_Index] = (src.m_Output == 1 && src.m_Slot == 0) ? 1 : 0;
     }
     if (m_Cache.size() > 4096)
     {
@@ -398,7 +398,7 @@ void MaterialDocument::Update()
     }
     m_CompiledRevision = Revision();
     PROFILE_ZONE("material.update");
-    const u64 start = profile::NowMicros();
+    const u64 start = profile::CurrentTimeMicroseconds();
     const material::Catalogue& cat = GetKit().m_Catalogue;
 
     // Values typed into unlinked inputs, by graph socket slot.
@@ -408,19 +408,19 @@ void MaterialDocument::Update()
     for (graph::NodeHandle handle : nodes)
     {
         graph::NodeRecord record;
-        if (graph::GetNode(m_Graph, handle, &record) != graph::Error::NONE || record.kind >= cat.Count())
+        if (graph::GetNode(m_Graph, handle, &record) != graph::Error::NONE || record.m_Kind >= cat.Count())
         {
             continue;
         }
-        for (u32 i = 0; i < cat.m_InputCount[record.kind]; ++i)
+        for (u32 i = 0; i < cat.m_InputCount[record.m_Kind]; ++i)
         {
-            const u32 catSocket = cat.m_InputBegin[record.kind] + i;
+            const u32 catSocket = cat.m_InputBegin[record.m_Kind] + i;
             if (cat.m_Sockets.m_DefaultKind[catSocket] != material::DefaultKind::VALUE)
             {
                 continue;
             }
             const graph::SocketHandle socket = graph::FindSocket(m_Graph, handle, graph::Direction::INPUT, i);
-            const ui::SocketRow& row = m_Side.m_Sockets[socket.index];
+            const ui::SocketRow& row = m_Side.m_Sockets[socket.m_Index];
             material::Vec4 v{ row.m_Value, row.m_Value, row.m_Value, row.m_Value };
             if (cat.m_Sockets.m_Type[catSocket] == material::SocketType::COLOR)
             {
@@ -433,12 +433,12 @@ void MaterialDocument::Update()
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
     const bool ok = material::Lower(m_Graph, cat, defaults, { .m_BakeDefaults = false }, ir, diagnostics);
-    m_Messages.assign(m_Graph.nodes.pool.capacity, std::string());
+    m_Messages.assign(m_Graph.m_Nodes.m_Pool.m_Capacity, std::string());
     for (const material::Diagnostic& d : diagnostics)
     {
-        if (d.m_Node.generation != 0 && d.m_Node.index < m_Messages.size())
+        if (d.m_Node.m_Generation != 0 && d.m_Node.m_Index < m_Messages.size())
         {
-            std::string& text = m_Messages[d.m_Node.index];
+            std::string& text = m_Messages[d.m_Node.m_Index];
             text += (text.empty() ? "" : "\n") + std::string(material::DiagName(d.m_Code)) + ": " + d.m_Message;
         }
     }
@@ -479,7 +479,7 @@ void MaterialDocument::Update()
             ++m_Result.m_Version;
         }
     }
-    m_Result.m_CompileMillis = static_cast<f32>(profile::NowMicros() - start) * 0.001f;
+    m_Result.m_CompileMillis = static_cast<f32>(profile::CurrentTimeMicroseconds() - start) * 0.001f;
     m_BuiltRevision = 0;  // the canvas rows carry thumbnails and error flags: rebuild them
 }
 

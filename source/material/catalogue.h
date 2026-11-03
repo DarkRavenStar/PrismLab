@@ -5,7 +5,7 @@
 //   material::Catalogue catalogue; std::string errors;
 //   if (!material::BuildCatalogue(registry, catalogue, &errors)) { ... }   // unknown op, type, builtin: one line each
 //   u32 mix = material::FindKind(catalogue, "MixColor");                   // graph node kind = catalogue row
-//   graph::Graph g = graph::GraphCreate({ .rules = material::MakeTypeRules() });
+//   graph::Graph g = graph::CreateGraph({ .rules = material::MakeTypeRules() });
 // EXTENDING: a node that lowers to existing ops is a new record in nodes/*.meta; a new op needs ir.h, the lowering
 //   switch, the interpreter, the HLSL emitter (and a name in kOps in catalogue.cpp).
 #pragma once
@@ -14,8 +14,8 @@
 #include <string_view>
 #include <vector>
 
-#include <graph/graph.h>
-#include <graph/types.h>
+#include <graph/Graph.h>
+#include <graph/GraphTypes.h>
 #include <material/ir.h>
 
 namespace reflect
@@ -55,7 +55,7 @@ struct Catalogue
     std::vector<u32> m_InputCount;
     std::vector<u32> m_OutputBegin;
     std::vector<u32> m_OutputCount;
-    std::vector<Op> m_KindOp; // the node's op (PASS-like kinds use Op::COUNT, see catalogue.cpp)
+    std::vector<Op> m_KindOp; // the node's op (PASS-like kinds use Op::STRING_COUNT, see catalogue.cpp)
     SocketTable m_Sockets;
 
     u32 Count() const

@@ -15,7 +15,7 @@
 # - VARIANT defaults to REFLECT_METAGEN_VARIANT (tools/metagen/COMPARISON.md explains the choice).
 # - BATCH_SIZE (default REFLECT_METAGEN_BATCH_SIZE): with n > 1 the generated files are not compiled one by one; each
 #   <target>.batch<k>.meta.cpp includes up to n of them and is compiled instead. Every translation unit pays for
-#   parsing reflect.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a
+#   parsing Registry.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a
 #   batch of 16 compiles in about the time of one file (tools/metagen/BENCHMARKS.md, "Compile cost"). The generated
 #   files themselves are unchanged and stay readable; an edit to one header recompiles its batch.
 
@@ -42,7 +42,7 @@ function(metagen_target target)
     string(MAKE_C_IDENTIFIER "${target}" targetId)
     set(outDir "${CMAKE_CURRENT_BINARY_DIR}/metagen/${targetId}")
     # Output names follow metagen's rule (src/driver.cpp): <stem>.meta.cpp, or, for inputs whose stems collide
-    # (core/types.h, graph/types.h), the include path without its extension made a C identifier (core_types.meta.cpp).
+    # (core/BasicTypes.h, graph/GraphTypes.h), the include path without its extension made a C identifier (core_types.meta.cpp).
     set(inputs "")
     set(stemIds "")
     foreach(file IN LISTS ARG_HEADERS ARG_TABLES)

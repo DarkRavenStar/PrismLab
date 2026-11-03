@@ -8,7 +8,7 @@
 #include <render/mesh.h>
 #include <render/scene.h>
 #include <render/stress.h>
-#include <test/test.h>
+#include <test/TestFramework.h>
 
 using namespace render;
 
@@ -147,7 +147,7 @@ TEST_CASE(StaleMeshHandleIsRejected)
     (
         AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} }) == 0
     );
-    core::HandleFree(meshes.m_Pool, mesh);
+    core::FreeHandle(meshes.m_Pool, mesh);
     TEST_CHECK
     (
         AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = Affine{} }) ==

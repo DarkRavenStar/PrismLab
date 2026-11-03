@@ -102,7 +102,7 @@ namespace
 // ---------------------------------------------------------------------------------------------------------------------
 // expand-initializer
 // ---------------------------------------------------------------------------------------------------------------------
-struct Element
+struct ContainerTraits
 {
     u32 first;  // token indexes, inclusive
     u32 last;
@@ -112,7 +112,7 @@ struct ListView
 {
     u32 open = NONE;
     u32 close = NONE;
-    std::vector<Element> elements;
+    std::vector<ContainerTraits> elements;
     bool trailingComma = false;
     bool ok = false;  // false: comments inside, template angle brackets, or unbalanced: leave the list alone
 };
@@ -203,13 +203,13 @@ private:
         return list;
     }
 
-    bool Designated(const Element& e) const
+    bool Designated(const ContainerTraits& e) const
     {
         return e.last > e.first && IsPunct(e.first, '.') && m_Tokens.kind[e.first + 1] == Kind::Identifier;
     }
 
     // The `{` that starts an element's value: `{ ... }` or `.name = { ... }`; NONE when the value is something else.
-    u32 ChildList(const Element& e) const
+    u32 ChildList(const ContainerTraits& e) const
     {
         u32 at = e.first;
         if (Designated(e))
@@ -230,7 +230,7 @@ private:
         {
             return false;
         }
-        for (const Element& row : list.elements)
+        for (const ContainerTraits& row : list.elements)
         {
             const u32 child = Designated(row) ? NONE : ChildList(row);
             if (child == NONE)
@@ -242,7 +242,7 @@ private:
             {
                 return false;
             }
-            for (const Element& cell : cells.elements)
+            for (const ContainerTraits& cell : cells.elements)
             {
                 for (u32 t = cell.first; t <= cell.last; ++t)
                 {
@@ -272,7 +272,7 @@ private:
         }
         bool childExpands = false;
         bool hasChild = false;
-        for (const Element& e : list.elements)
+        for (const ContainerTraits& e : list.elements)
         {
             const u32 child = ChildList(e);
             if (child != NONE)
@@ -312,7 +312,7 @@ private:
         const u32 last = list.elements.back().last;
         const u32 from = list.trailingComma ? EndOf(m_Tokens, last + 1) : EndOf(m_Tokens, last);
         Gap(from, m_Tokens.offset[list.close], line, (list.trailingComma ? "" : ",") + newlineBase);
-        for (const Element& e : list.elements)
+        for (const ContainerTraits& e : list.elements)
         {
             const u32 child = ChildList(e);
             if (child != NONE && std::find(expand.begin(), expand.end(), child) != expand.end())

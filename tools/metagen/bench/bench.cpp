@@ -24,7 +24,7 @@
 #include "metagen.h"
 
 #if defined(METAGEN_PROFILE)
-#include <profile/profile.h>
+#include <profile/Profile.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -68,8 +68,8 @@ std::vector<std::string> WriteSynthetic(const fs::path& dir, int count)
     for (int i = 0; i < count; ++i)
     {
         std::string text =
-            "// synthetic header " + std::to_string(i) + "\n#pragma once\n#include <vector>\n\n#include <core/types.h>\n"
-            "#include <reflect/meta.h>\n\nnamespace bench\n{\n";
+            "// synthetic header " + std::to_string(i) + "\n#pragma once\n#include <vector>\n\n#include <core/BasicTypes.h>\n"
+            "#include <reflect/MetaTags.h>\n\nnamespace bench\n{\n";
         for (int s = 0; s < 10; ++s)
         {
             const std::string name = "S" + std::to_string(i) + "_" + std::to_string(s);
@@ -395,7 +395,7 @@ int Scaling(const fs::path& outputDirectory, int count, const char* tracePath)
         profile::Begin(tracePath);
         TimedRun(outputDirectory, inputs, 0, true);
         profile::End();
-        std::printf("trace written: %s (dropped events %u)\n", tracePath, profile::DroppedEvents());
+        std::printf("trace written: %s (dropped events %u)\n", tracePath, profile::DroppedEventCount());
     }
 #else
     if (tracePath)

@@ -9,8 +9,8 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
-#include <core/log.h>
-#include <profile/profile.h>
+#include <core/Log.h>
+#include <profile/Profile.h>
 
 namespace render
 {
@@ -115,7 +115,7 @@ bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc&
               .m_ThreadsY = 1,
               .m_ThreadsZ = 1 }
         );
-        if (core::HandleIsNull(system.m_Kernels[k]))
+        if (core::IsInvalidHandle(system.m_Kernels[k]))
         {
             DestroyParticles(system);
             return false;
@@ -150,10 +150,10 @@ bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc&
     );
     system.m_Quad =
         CreateBuffer(device, { .m_DebugName = "ParticlesQuad", .m_Size = 6 * 4, .m_Usage = BUFFER_USAGE_INDEX });
-    const bool ok = !core::HandleIsNull(system.m_VertexShader) && !core::HandleIsNull(system.m_FragmentShader) &&
-                    !core::HandleIsNull(system.m_Pipeline) && !core::HandleIsNull(system.m_Particles) &&
-                    !core::HandleIsNull(system.m_Alive) && !core::HandleIsNull(system.m_Counter) &&
-                    !core::HandleIsNull(system.m_Args) && !core::HandleIsNull(system.m_Quad);
+    const bool ok = !core::IsInvalidHandle(system.m_VertexShader) && !core::IsInvalidHandle(system.m_FragmentShader) &&
+                    !core::IsInvalidHandle(system.m_Pipeline) && !core::IsInvalidHandle(system.m_Particles) &&
+                    !core::IsInvalidHandle(system.m_Alive) && !core::IsInvalidHandle(system.m_Counter) &&
+                    !core::IsInvalidHandle(system.m_Args) && !core::IsInvalidHandle(system.m_Quad);
     if (!ok)
     {
         DestroyParticles(system);

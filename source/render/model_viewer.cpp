@@ -9,8 +9,8 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
-#include <core/log.h>
-#include <profile/profile.h>
+#include <core/Log.h>
+#include <profile/Profile.h>
 
 namespace render
 {
@@ -194,7 +194,7 @@ TextureHandle UploadImage(ModelViewer& viewer, const ModelImage& image)
           .m_MipLevels = levels,
           .m_SampledOnly = true }
     );
-    if (core::HandleIsNull(texture))
+    if (core::IsInvalidHandle(texture))
     {
         return texture;
     }
@@ -303,11 +303,11 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     viewer.m_DefaultWhite = CreateSolidTexture(viewer, "ViewerWhite");
     viewer.m_DefaultNormal = CreateSolidTexture(viewer, "ViewerFlatNormal");
     // The default textures are uploaded in a short frame of their own.
-    const bool ok = !core::HandleIsNull(viewer.m_ModelVertex) && !core::HandleIsNull(viewer.m_ModelFragment) &&
-                    !core::HandleIsNull(viewer.m_BackgroundVertex) &&
-                    !core::HandleIsNull(viewer.m_BackgroundFragment) && !core::HandleIsNull(viewer.m_ModelPipeline) &&
-                    !core::HandleIsNull(viewer.m_ModelPipelineBothSides) &&
-                    !core::HandleIsNull(viewer.m_BackgroundPipeline) && !core::HandleIsNull(viewer.m_Color);
+    const bool ok = !core::IsInvalidHandle(viewer.m_ModelVertex) && !core::IsInvalidHandle(viewer.m_ModelFragment) &&
+                    !core::IsInvalidHandle(viewer.m_BackgroundVertex) &&
+                    !core::IsInvalidHandle(viewer.m_BackgroundFragment) && !core::IsInvalidHandle(viewer.m_ModelPipeline) &&
+                    !core::IsInvalidHandle(viewer.m_ModelPipelineBothSides) &&
+                    !core::IsInvalidHandle(viewer.m_BackgroundPipeline) && !core::IsInvalidHandle(viewer.m_Color);
     if (!ok)
     {
         DestroyModelViewer(viewer);
@@ -405,7 +405,7 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model)
     const auto textureOrDefault = [&](u32 imageIndex, TextureHandle fallback)
     {
         return (imageIndex != NO_INDEX && imageIndex < imageTextures.size() &&
-                !core::HandleIsNull(imageTextures[imageIndex]))
+                !core::IsInvalidHandle(imageTextures[imageIndex]))
                    ? imageTextures[imageIndex]
                    : fallback;
     };
@@ -485,7 +485,7 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const IblData& ibl)
           .m_Format = TextureFormat::RGBA16F,
           .m_SampledOnly = true }
     );
-    if (core::HandleIsNull(viewer.m_SpecularCube) || core::HandleIsNull(viewer.m_BrdfTable) || !BeginFrame(device))
+    if (core::IsInvalidHandle(viewer.m_SpecularCube) || core::IsInvalidHandle(viewer.m_BrdfTable) || !BeginFrame(device))
     {
         return false;
     }
@@ -615,7 +615,7 @@ void ViewerSetGraphMaterial(
         viewer.m_GraphPendingParams[i * 4 + 2] = params[i].m_Z;
         viewer.m_GraphPendingParams[i * 4 + 3] = params[i].m_W;
     }
-    if (core::HandleIsNull(viewer.m_GraphPipeline))
+    if (core::IsInvalidHandle(viewer.m_GraphPipeline))
     {
         viewer.m_GraphParams = viewer.m_GraphPendingParams;  // nothing draws with an older layout yet
     }
@@ -666,7 +666,7 @@ bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 wi
         device,
         { .m_DebugName = "GraphTexture", .m_Width = width, .m_Height = height, .m_Format = TextureFormat::RGBA8 }
     );
-    if (core::HandleIsNull(viewer.m_GraphTextures[slot]) || !BeginFrame(device))
+    if (core::IsInvalidHandle(viewer.m_GraphTextures[slot]) || !BeginFrame(device))
     {
         return false;
     }
@@ -704,7 +704,7 @@ ProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
     {
         return viewer.m_GraphState;
     }
-    if (result.m_Hash == viewer.m_GraphBlobHash && !core::HandleIsNull(viewer.m_GraphPipeline))
+    if (result.m_Hash == viewer.m_GraphBlobHash && !core::IsInvalidHandle(viewer.m_GraphPipeline))
     {
         viewer.m_GraphState = ProgramState::READY;
         return viewer.m_GraphState;
@@ -748,7 +748,7 @@ ProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
     viewer.m_GraphPipeline = CreatePipeline(device, model);
     model.m_CullBack = false;
     viewer.m_GraphPipelineBothSides = CreatePipeline(device, model);
-    if (core::HandleIsNull(viewer.m_GraphPipeline) || core::HandleIsNull(viewer.m_GraphPipelineBothSides))
+    if (core::IsInvalidHandle(viewer.m_GraphPipeline) || core::IsInvalidHandle(viewer.m_GraphPipelineBothSides))
     {
         viewer.m_GraphState = ProgramState::FAILED;
         viewer.m_GraphError = "pipeline creation failed";
@@ -773,7 +773,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerView& view, std::vector<u8>* 
 {
     PROFILE_ZONE("render::ViewerRender");
     Device& device = *viewer.m_Device;
-    if (viewer.m_Draws.empty() || core::HandleIsNull(viewer.m_SpecularCube))
+    if (viewer.m_Draws.empty() || core::IsInvalidHandle(viewer.m_SpecularCube))
     {
         return false;
     }
@@ -809,7 +809,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerView& view, std::vector<u8>* 
     frameConstants.m_Settings[1] = static_cast<f32>(viewer.m_SpecularMips - 1);
 
     ViewerPollGraphMaterial(viewer);
-    const bool useGraph = viewer.m_UseGraph && !core::HandleIsNull(viewer.m_GraphPipeline);
+    const bool useGraph = viewer.m_UseGraph && !core::IsInvalidHandle(viewer.m_GraphPipeline);
     if (!BeginFrame(device))
     {
         return false;
@@ -854,8 +854,8 @@ bool ViewerRender(ModelViewer& viewer, const ViewerView& view, std::vector<u8>* 
         [&](const FgPassContext& context)
         {
             SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_Native);
-            const TextureRes* specular = core::HandleGet(device.m_Textures, viewer.m_SpecularCube);
-            const TextureRes* brdf = core::HandleGet(device.m_Textures, viewer.m_BrdfTable);
+            const TextureRes* specular = core::FindHandlePoolItem(device.m_Textures, viewer.m_SpecularCube);
+            const TextureRes* brdf = core::FindHandlePoolItem(device.m_Textures, viewer.m_BrdfTable);
             // Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
             const auto pushViewAndFrame = [&]()
             {
@@ -881,7 +881,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerView& view, std::vector<u8>* 
             };
             // 1. The environment as the background: one triangle over the whole target, no depth.
             {
-                const TextureRes* white = core::HandleGet(device.m_Textures, viewer.m_DefaultWhite);
+                const TextureRes* white = core::FindHandlePoolItem(device.m_Textures, viewer.m_DefaultWhite);
                 SDL_GPUTextureSamplerBinding bindings[VIEWER_TEXTURE_SLOTS];
                 for (u32 slot = 0; slot < VIEWER_TEXTURE_SLOTS; ++slot)
                 {
@@ -944,12 +944,12 @@ bool ViewerRender(ModelViewer& viewer, const ViewerView& view, std::vector<u8>* 
                 SDL_GPUTextureSamplerBinding bindings[VIEWER_TEXTURE_SLOTS];
                 if (graphDraw)
                 {
-                    const TextureRes* white = core::HandleGet(device.m_Textures, viewer.m_DefaultWhite);
+                    const TextureRes* white = core::FindHandlePoolItem(device.m_Textures, viewer.m_DefaultWhite);
                     for (u32 slot = 0; slot < 5; ++slot)
                     {
                         const TextureRes* texture =
                             slot < MATERIAL_TEXTURE_SLOTS
-                                ? core::HandleGet(device.m_Textures, viewer.m_GraphTextures[slot])
+                                ? core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot])
                                 : nullptr;
                         texture = texture != nullptr ? texture : white;
                         bindings[slot] = { .texture = texture->m_Native, .sampler = texture->m_Sampler };
@@ -977,7 +977,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerView& view, std::vector<u8>* 
                 );
                 for (u32 slot = 0; slot < 5; ++slot)
                 {
-                    const TextureRes* texture = core::HandleGet(device.m_Textures, material.m_Textures[slot]);
+                    const TextureRes* texture = core::FindHandlePoolItem(device.m_Textures, material.m_Textures[slot]);
                     bindings[slot] = { .texture = texture->m_Native, .sampler = texture->m_Sampler };
                 }
                 fillEnvironment(bindings);

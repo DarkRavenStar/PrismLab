@@ -7,7 +7,7 @@ Converted so far on main: `engine/core`, `engine/graph`, `engine/reflect` (`engi
 ## Migrating a module (about 10 minutes)
 
 1. Convert the sources: `python -I engine/test/tools/convert_to_doctest.py <your test files>` (`--dry-run` first if you like).
-   It rewrites `#include <test/test.h>` to `#include <doctest/doctest.h>`, `TEST_CASE(Name)` to `TEST_CASE("Name")`, `TEST_CHECK` to `CHECK`, `TEST_CHECK_MSG` to `CHECK_MESSAGE`, `TEST_REQUIRE` to `REQUIRE`.
+   It rewrites `#include <test/TestFramework.h>` to `#include <doctest/doctest.h>`, `TEST_CASE(Name)` to `TEST_CASE("Name")`, `TEST_CHECK` to `CHECK`, `TEST_CHECK_MESSAGE` to `CHECK_MESSAGE`, `TEST_REQUIRE` to `REQUIRE`.
    A condition with `&&` or `||` becomes `CHECK((a && b))` (doctest cannot decompose it); split such a check into two when you want the operand values in the failure text, but only if the second does not depend on the first (a null check before a dereference stays together).
 2. In the module's `CMakeLists.txt` add `DOCTEST` to `engine_add_tests`: `engine_add_tests(engine_x_tests DOCTEST LIBS engine::x SOURCES ...)`.
    That links `engine::doctest` (doctest plus one shared `main`) instead of `engine::test`; do not define your own `main` or `DOCTEST_CONFIG_IMPLEMENT`.
@@ -32,17 +32,17 @@ engine_add_tests(my_tests SOURCES a_tests.cpp b_tests.cpp LIBS engine::core)   #
 ```
 
 ```cpp
-#include <test/test.h>
+#include <test/TestFramework.h>
 
 TEST_CASE(AddsNumbers)
 {
     TEST_CHECK(1 + 1 == 2);                    // records a failure, test continues
-    TEST_CHECK_MSG(x > 0, "x must be positive");
+    TEST_CHECK_MESSAGE(x > 0, "x must be positive");
     TEST_REQUIRE(ptr != nullptr);              // records a failure and returns from the test
 }
 ```
 
-Without `engine_add_tests`: link `engine::test` (it adds `test_main.cpp`, so you do not write `main`), or call `test::RunAllTests(argc, argv)` yourself.
+Without `engine_add_tests`: link `engine::test` (it adds TestMain.cpp`, so you do not write `main`), or call `test::RunAllTests(argc, argv)` yourself.
 
 Command line of a test executable:
 

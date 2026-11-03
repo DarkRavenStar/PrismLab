@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include <core/types.h>
-#include <ui/graph_view.h>
+#include <core/BasicTypes.h>
+#include <ui/GraphView.h>
 
 namespace editor
 {

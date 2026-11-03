@@ -5,7 +5,7 @@
 #include <cstdio>
 
 #include <editor/frame_graph_panel.h>
-#include <ui/theme.h>
+#include <ui/Theme.h>
 
 #include "imgui.h"
 
@@ -200,9 +200,9 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FgDebugView& view, bool
         node.m_Title = Stable(panel, pass.m_Name);
         const bool copy = pass.m_Group >= 0 && static_cast<u32>(pass.m_Group) < v.m_Groups.size() &&
                           v.m_Groups[static_cast<u32>(pass.m_Group)].m_Kind == render::FgPassKind::COPY;
-        node.m_Category = copy ? ui::Category::UTILITY : ui::Category::SHADER;
+        node.m_Category = copy ? ui::NodeCategory::UTILITY : ui::NodeCategory::SHADER;
         node.m_Flags = (pass.m_Culled ? ui::NODE_BYPASSED : 0u);
-        node.m_Pos = { static_cast<f32>(p % PASSES_PER_ROW) * PASS_COLUMN,
+        node.m_Position = { static_cast<f32>(p % PASSES_PER_ROW) * PASS_COLUMN,
                        PASS_Y + static_cast<f32>(p / PASSES_PER_ROW) * PASS_ROW };
         node.m_FirstSocket = static_cast<u32>(panel.m_Sockets.size());
         node.m_OutputCount = static_cast<u16>(pass.m_Writes.size());
@@ -269,14 +269,14 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FgDebugView& view, bool
         ui::FrameRow frame;
         frame.m_Title = Stable(panel, "Render pass " + std::to_string(g) + " (merged)");
         // the member nodes are adjacent in declaration order; with wrapping they may sit in one row only
-        const ui::Vec2 pa = panel.m_Nodes[first].m_Pos;
-        const ui::Vec2 pb = panel.m_Nodes[last].m_Pos;
-        frame.m_Pos = { std::min(pa.x, pb.x) - 24.0f, std::min(pa.y, pb.y) - 60.0f };
+        const ui::Vec2 pa = panel.m_Nodes[first].m_Position;
+        const ui::Vec2 pb = panel.m_Nodes[last].m_Position;
+        frame.m_Position = { std::min(pa.x, pb.x) - 24.0f, std::min(pa.y, pb.y) - 60.0f };
         frame.m_Size = { std::abs(pb.x - pa.x) + ui::NODE_WIDTH + 48.0f, std::abs(pb.y - pa.y) + 250.0f };
-        frame.m_Level = static_cast<u8>(g % 3);
+        frame.m_NestingDepth = static_cast<u8>(g % 3);
         panel.m_Frames.push_back(frame);
     }
-    panel.m_Canvas.m_FitPending = true;
+    panel.m_Canvas.m_IsFitPending = true;
     panel.m_Canvas.m_InitialMinZoom = 0.6f;
     panel.m_Options.m_ShowMinimap = false;
     panel.m_Options.m_EmptyHint = "No frame graph yet";
@@ -368,7 +368,7 @@ void DrawFrameGraphPanel(FrameGraphPanel& panel)
             const f32 h = ImGui::GetTextLineHeight();
             ImDrawList* drawList = ImGui::GetWindowDrawList();
             drawList
-                ->AddRectFilled(p, ImVec2(p.x + LIFETIME_BAR_WIDTH, p.y + h), ui::Color(ui::UiColor::FRAME_BG), 3.0f);
+                ->AddRectFilled(p, ImVec2(p.x + LIFETIME_BAR_WIDTH, p.y + h), ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND), 3.0f);
             if (r.m_FirstGroup >= 0)
             {
                 const f32 w = LIFETIME_BAR_WIDTH / static_cast<f32>(groups);
@@ -376,7 +376,7 @@ void DrawFrameGraphPanel(FrameGraphPanel& panel)
                 (
                     ImVec2(p.x + w * static_cast<f32>(r.m_FirstGroup), p.y),
                     ImVec2(p.x + w * static_cast<f32>(r.m_LastGroup + 1), p.y + h),
-                    r.m_Imported ? ui::Color(ui::UiColor::ACCENT) : ui::Color(ui::UiColor::STATUS_OK),
+                    r.m_Imported ? ui::ThemeColor(ui::ColorRole::ACCENT) : ui::ThemeColor(ui::ColorRole::STATUS_OK),
                     3.0f
                 );
             }

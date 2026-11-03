@@ -18,7 +18,7 @@ A new node that lowers to existing ops is one record; a new op touches [ir.h](ir
 ## Building a material graph
 
 ```cpp
-graph::Graph g = graph::GraphCreate({ .rules = material::MakeTypeRules() });   // float -> vec2/vec3/color, color <-> vec3
+graph::Graph g = graph::CreateGraph({ .rules = material::MakeTypeRules() });   // float -> vec2/vec3/color, color <-> vec3
 graph::NodeHandle mix;
 material::AddMaterialNode(g, catalogue, material::FindKind(catalogue, "MixColor"), &mix);   // sockets in catalogue order
 material::SocketDefaults defaults;                                                         // values typed into unlinked inputs

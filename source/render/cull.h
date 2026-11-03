@@ -5,7 +5,7 @@
 
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 #include "scene.h"
 #include "vecmath.h"

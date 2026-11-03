@@ -3,7 +3,7 @@
 Zones, frame marks and plots with two back ends: a Chrome-trace JSON writer (always built) and Tracy (optional).
 
 ```cpp
-#include <profile/profile.h>
+#include <profile/Profile.h>
 
 profile::Begin("trace.json");              // start recording (optional capacity: profile::Begin(path, events))
 while (running)
@@ -17,7 +17,7 @@ profile::End();                            // writes trace.json; open in chrome:
 ```
 
 - Not started: a zone costs one atomic load; nothing is recorded.
-- Events beyond the capacity (default 262144) are dropped and counted (`profile::DroppedEvents()`, `droppedEvents` in the JSON).
+- Events beyond the capacity (default 262144) are dropped and counted (`profile::DroppedEventCount()`, `droppedEvents` in the JSON).
 - Call `profile::End()` when worker threads are idle.
 - `-DPROFILE_DISABLE` turns every macro into nothing.
 

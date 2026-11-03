@@ -6,7 +6,7 @@
 
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 #include "material_pass.h"
 #include "renderer.h"

@@ -9,7 +9,7 @@ Select per target with `metagen_target(... VARIANT table|template)`, or the defa
 
 ## Measurements
 
-[engine/reflect/bench](../../engine/reflect/bench): the same 200-struct fixture ([fixture_200.h](../../engine/reflect/bench/fixture_200.h), from `make_fixture.py`: 10 fields each, floats, ints, bool, string, nested struct, enum, fixed array, vector) built in both variants; `python -I engine/reflect/bench/measure.py` (Release, Ninja, best of 3 compiles and best of 5 runs), 2026-11-01.
+[engine/reflect/bench](../../engine/reflect/bench): the same 200-struct fixture ([Fixture200.h](../../engine/reflect/bench/Fixture200.h), from `make_fixture.py`: 10 fields each, floats, ints, bool, string, nested struct, enum, fixed array, vector) built in both variants; `python -I engine/reflect/bench/measure.py` (Release, Ninja, best of 3 compiles and best of 5 runs), 2026-11-01.
 
 | compiler | variant | compile fixture .meta.cpp (s) | fixture .obj (KB) | exe (KB) | register + Finalize | iterate 10k objects | lookup by name | write JSON 10k | read JSON 10k | write, generic walk | read, generic walk |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -34,9 +34,9 @@ MSVC's template object is 30 MB because every `Field<&T::m_X, "m_X", ...>` insta
 | Compile time (200 structs) | 1.6 s on all three compilers | 4.7-5.4 s: three times longer, per header, on every rebuild of a changed header |
 | Size | 0.4 MB object, small exe | 2.8-30 MB object, exe up to twice as large |
 | Debugger | `FIELDS_rt__scene__Transform` is a plain array: watch it, read name, offset, type name per row; generic JSON code is one function to step through | the same tables exist at run time, but they are built inside `TypeStorage<Struct<...>>` whose name fills a screen; stepping into JSON goes through fold expressions and one instantiation per field |
-| Error messages | metagen errors name the file and line; a wrong field type is a `Finalize` line ("rt::scene::Node::m_X: type 'Foo' is not reflected ...") at start-up | a wrong type fails at compile time (good), but as a template instantiation error several screens long; a type-name mismatch is a `static_assert` with a clear message |
-| Readability of generated code | one row per field, column header comment, `offsetof` / `sizeof` visible | one compact type list per struct; readable only with [tmpl.h](../../engine/reflect/include/reflect/tmpl.h) in mind |
-| Coupling | generated file needs `reflect.h` (and `vector_ops.h` for vectors) | needs `tmpl.h` (templates, `<tuple>`, `<array>`) in every generated file |
+| Error messages | metagen errors name the file and line; a wrong field type is a `Finalize` line ("reflect_test::scene::Node::m_X: type 'Foo' is not reflected ...") at start-up | a wrong type fails at compile time (good), but as a template instantiation error several screens long; a type-name mismatch is a `static_assert` with a clear message |
+| Readability of generated code | one row per field, column header comment, `offsetof` / `sizeof` visible | one compact type list per struct; readable only with [TemplateReflection.h](../../engine/reflect/include/reflect/TemplateReflection.h) in mind |
+| Coupling | generated file needs `Registry.h` (and `VectorOperations.h` for vectors) | needs `TemplateReflection.h` (templates, `<tuple>`, `<array>`) in every generated file |
 | Portability risk | `offsetof` on non-standard-layout types (warning silenced per file, see DESIGN.md) | the same, plus `TypeNameOf<T>` parsing `__FUNCSIG__` / `__PRETTY_FUNCTION__` (verified on all seven host compilers by a `static_assert` in every generated table) |
 
 ## When to pick (b)

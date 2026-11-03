@@ -12,7 +12,7 @@
 // wrapper, so particles are opaque discs.
 #pragma once
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 #include "device.h"
 #include "vecmath.h"

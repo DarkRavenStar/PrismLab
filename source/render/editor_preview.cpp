@@ -3,7 +3,7 @@
 #include "editor_preview.h"
 
 #include <SDL3/SDL.h>
-#include <core/log.h>
+#include <core/Log.h>
 #include <material/shader_service.h>
 
 #include "ui/sdl_texture.h"
@@ -62,7 +62,7 @@ SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer,
         *input.m_Hlsl,
         *input.m_Params
     );
-    if (core::HandleIsNull(preview.m_Program.m_Lit))
+    if (core::IsInvalidHandle(preview.m_Program.m_Lit))
     {
         return preview.m_Texture;  // first compile still running: nothing to draw with yet
     }
@@ -71,7 +71,7 @@ SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer,
         SetPreviewShape(preview.m_Preview, input.m_Shape);
     }
     // The pipeline stamp changes when a compile finished (the new pipelines read the new parameter layout).
-    const u32 stamp = preview.m_Program.m_Lit.index * 4096u + preview.m_Program.m_Lit.generation;
+    const u32 stamp = preview.m_Program.m_Lit.m_Index * 4096u + preview.m_Program.m_Lit.m_Generation;
     const bool changed = preview.m_RenderedVersion != input.m_Version || stamp != preview.m_RenderedPipelineStamp ||
                          preview.m_RenderedParams != preview.m_Program.m_Params ||
                          preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedShape != input.m_Shape ||

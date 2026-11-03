@@ -14,12 +14,12 @@
 #include <vector>
 
 #include <SDL3/SDL.h>
-#include <core/log.h>
+#include <core/Log.h>
 #include <material/catalogue.h>
 #include <material/compiler.h>
 #include <material/hlsl.h>
 #include <material/shader_service.h>
-#include <reflect/reflect.h>
+#include <reflect/Registry.h>
 #include <render/device.h>
 #include <render/editor_preview.h>
 #include <render/framegraph/framegraph_gpu.h>
@@ -63,13 +63,13 @@ struct Fixture
 {
     const char* m_Name = "";
     bool m_SamplesTexture = false;
-    graph::Graph m_Graph = graph::GraphCreate({ .rules = material::MakeTypeRules() });
+    graph::Graph m_Graph = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
     material::SocketDefaults m_Defaults;
     bool m_Ok = true;
 
     ~Fixture()
     {
-        graph::GraphDestroy(m_Graph);
+        graph::DestroyGraph(m_Graph);
     }
 
     graph::NodeHandle Node(const char* kind)

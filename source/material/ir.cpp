@@ -33,8 +33,8 @@ const char* OpName(Op op)
     static const char* const NAMES[] = { "const",   "param", "attr",     "splat",  "add",    "sub",       "mul",
                                          "div",     "pow",   "saturate", "mix",    "dot",    "normalize", "combine3",
                                          "extract", "call",  "surface",  "output", "texture" };
-    static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(Op::COUNT));
-    return op < Op::COUNT ? NAMES[static_cast<u32>(op)] : "?";
+    static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(Op::STRING_COUNT));
+    return op < Op::STRING_COUNT ? NAMES[static_cast<u32>(op)] : "?";
 }
 
 const char* TypeName(ValueType type)
@@ -87,7 +87,7 @@ std::string DumpIr(const Ir& ir)
             out += line;
         }
         const SourceRef& s = ir.m_Source[i];
-        std::snprintf(line, sizeof(line), "  ; node %u %s %u\n", s.m_Node.index, s.m_Output ? "out" : "in", s.m_Slot);
+        std::snprintf(line, sizeof(line), "  ; node %u %s %u\n", s.m_Node.m_Index, s.m_Output ? "out" : "in", s.m_Slot);
         out += line;
     }
     for (u32 p = 0; p < ir.m_Params.size(); ++p)
@@ -103,7 +103,7 @@ std::string DumpIr(const Ir& ir)
             v.m_Y,
             v.m_Z,
             v.m_W,
-            ir.m_ParamSource[p].m_Node.index,
+            ir.m_ParamSource[p].m_Node.m_Index,
             ir.m_ParamSource[p].m_Slot
         );
         out += line;

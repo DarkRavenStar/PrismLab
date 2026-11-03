@@ -13,7 +13,7 @@
 
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 #include <editor/stress_panel.h>
 #include <render/device.h>
 #include <render/renderer.h>

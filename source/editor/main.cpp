@@ -14,7 +14,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <app/version.h>
-#include <core/log.h>
+#include <core/Log.h>
 #include <editor/capture.h>
 #include <editor/model_viewer_gpu.h>
 #include <editor/selftest.h>
@@ -22,9 +22,9 @@
 #include <editor/theme.h>
 #include <editor/touch.h>
 #include <editor/workspace.h>
-#include <profile/profile.h>
+#include <profile/Profile.h>
 #include <render/editor_preview.h>
-#include <ui/theme.h>
+#include <ui/Theme.h>
 
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
@@ -144,7 +144,7 @@ void* LoadFontFile(const char* name, size_t& size)
     void* data = SDL_LoadFile(path, &size);
     if (!data)
     {
-        CORE_LOG_WARN("bundled font %s not found (%s), using the fallback", path, SDL_GetError());
+        CORE_LOG_WARNING("bundled font %s not found (%s), using the fallback", path, SDL_GetError());
     }
     return data;
 }
@@ -232,7 +232,7 @@ int main(int argc, char** argv)
     }
     if (options.tracePath)
     {
-        profile::Begin(options.tracePath);
+        profile::BeginCapture(options.tracePath);
     }
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
@@ -269,12 +269,12 @@ int main(int argc, char** argv)
     fonts.m_Bold = LoadFontFile("NotoSans-Bold.ttf", fonts.m_BoldSize);
     fonts.m_Mono = LoadFontFile("CascadiaCode.ttf", fonts.m_MonoSize);
     ui::FontSources sources;
-    sources.m_UiData = fonts.m_Ui;
-    sources.m_UiSize = static_cast<i32>(fonts.m_UiSize);
+    sources.m_RegularData = fonts.m_Ui;
+    sources.m_RegularSize = static_cast<i32>(fonts.m_UiSize);
     sources.m_BoldData = fonts.m_Bold;
     sources.m_BoldSize = static_cast<i32>(fonts.m_BoldSize);
-    sources.m_MonoData = fonts.m_Mono;
-    sources.m_MonoSize = static_cast<i32>(fonts.m_MonoSize);
+    sources.m_MonospaceData = fonts.m_Mono;
+    sources.m_MonospaceSize = static_cast<i32>(fonts.m_MonoSize);
     ui::LoadFonts(sources);
 
     static editor::Workspace workspace;  // large (text buffers): not on the stack
@@ -287,7 +287,7 @@ int main(int argc, char** argv)
     std::vector<float> canvasMillis;
     std::vector<float> frameMillis;
     u32 visibleNodes = 0;
-    u64 previousMicros = profile::NowMicros();
+    u64 previousMicros = profile::CurrentTimeMicroseconds();
     f32 smoothedFps = 60.0f;
     editor::TouchState touch;
     static render::EditorPreview editorPreview;  // creates its GPU device on first use
@@ -312,7 +312,7 @@ int main(int argc, char** argv)
                 running = false;
             }
         }
-        const u64 startMicros = profile::NowMicros();
+        const u64 startMicros = profile::CurrentTimeMicroseconds();
         const f32 dt = static_cast<f32>(startMicros - previousMicros) * 1.0e-6f;
         previousMicros = startMicros;
         if (dt > 0.0f)
@@ -398,7 +398,7 @@ int main(int argc, char** argv)
             editor::SelfTestAfterFrame(selftest, workspace);
         }
         ImGui::Render();
-        const f32 cpuMillis = static_cast<f32>(profile::NowMicros() - startMicros) * 0.001f;
+        const f32 cpuMillis = static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicros) * 0.001f;
         const ImVec4 canvas = ImGui::GetStyle().Colors[ImGuiCol_DockingEmptyBg];
         SDL_SetRenderDrawColorFloat(renderer, canvas.x, canvas.y, canvas.z, 1.0f);
         SDL_RenderClear(renderer);
@@ -423,9 +423,9 @@ int main(int argc, char** argv)
         }
         if (frames > TIMING_WARMUP_FRAMES)
         {
-            canvasMillis.push_back(workspace.m_Canvas.m_Stats.m_CpuMillis);
+            canvasMillis.push_back(workspace.m_Canvas.m_Stats.m_CpuMilliseconds);
             frameMillis.push_back(cpuMillis);
-            visibleNodes = workspace.m_Canvas.m_Stats.m_VisibleNodes;
+            visibleNodes = workspace.m_Canvas.m_Stats.m_VisibleNodeCount;
         }
         if (options.screenshotPath && frames == target)
         {
@@ -499,7 +499,7 @@ int main(int argc, char** argv)
     SDL_Quit();
     if (options.tracePath)
     {
-        profile::End();
+        profile::EndCapture();
     }
     if (options.selftest)
     {

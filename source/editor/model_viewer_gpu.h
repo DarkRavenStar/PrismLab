@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 #include <editor/document.h>
 #include <editor/model_viewer_panel.h>
 #include <material/shader_service.h>

@@ -7,13 +7,13 @@
 #include <string>
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 #include <editor/document.h>
 #include <editor/frame_graph_panel.h>
 #include <editor/model_viewer_panel.h>
 #include <editor/stress_panel.h>
 #include <editor/viewport.h>
-#include <ui/canvas.h>
+#include <ui/Canvas.h>
 
 namespace editor
 {
@@ -66,7 +66,7 @@ struct Workspace
     char m_SearchQuery[64] = "";
     i32 m_SearchIndex = 0;
     ui::Vec2 m_SearchWorld;
-    u32 m_SearchFromSocket = ui::NONE;  // socket a dragged link started at, NONE for a plain add
+    u32 m_SearchFromSocket = ui::INVALID_INDEX;  // socket a dragged link started at, NONE for a plain add
 
     // command palette
     bool m_PaletteOpen = false;
@@ -75,7 +75,7 @@ struct Workspace
     i32 m_PaletteIndex = 0;
 
     bool m_ContextOpen = false;
-    u32 m_ContextNode = ui::NONE;
+    u32 m_ContextNode = ui::INVALID_INDEX;
     ui::Vec2 m_ContextWorld;
 
     ui::Vec2 m_GraphCentreWorld;  // world point at the middle of the canvas, where library clicks add nodes

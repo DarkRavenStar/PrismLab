@@ -32,7 +32,7 @@
 #include <string>
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 namespace render
 {

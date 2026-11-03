@@ -3,7 +3,7 @@
 #include <cmath>
 
 #include <editor/touch.h>
-#include <test/test.h>
+#include <test/TestFramework.h>
 
 using namespace editor;
 

@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include <editor/document_mock.h>
-#include <ui/canvas.h>
+#include <ui/Canvas.h>
 
 namespace
 {
@@ -39,7 +39,7 @@ void MockDocument::PushUndo(const char* label)
     }
     m_Undo.push_back({ m_Data, label });
     m_Redo.clear();
-    m_CoalesceSocket = ui::NONE;
+    m_CoalesceSocket = ui::INVALID_INDEX;
     ++m_Revision;
 }
 
@@ -89,7 +89,7 @@ u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
     node.m_Title = kind.m_Name;
     node.m_Category = kind.m_Category;
     node.m_Flags = kind.m_Flags;
-    node.m_Pos = pos;
+    node.m_Position = pos;
     node.m_FirstSocket = static_cast<u32>(m_Data.m_Sockets.size());
     node.m_OutputCount = static_cast<u16>(kind.m_Outputs.size());
     node.m_InputCount = static_cast<u16>(kind.m_Inputs.size());
@@ -112,16 +112,16 @@ u32 MockDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
     PushUndo("Add reroute");
     ui::NodeRow node;
     node.m_Title = "Reroute";
-    node.m_Category = ui::Category::LAYOUT;
+    node.m_Category = ui::NodeCategory::LAYOUT;
     node.m_Flags = ui::NODE_REROUTE;
-    node.m_Pos = pos;
+    node.m_Position = pos;
     node.m_FirstSocket = static_cast<u32>(m_Data.m_Sockets.size());
     node.m_OutputCount = 1;
     node.m_InputCount = 1;
     m_Data.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} });
     m_Data.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} });
     m_Data.m_Nodes.push_back(node);
-    m_Data.m_Kinds.push_back(ui::NONE);
+    m_Data.m_Kinds.push_back(ui::INVALID_INDEX);
     return static_cast<u32>(m_Data.m_Nodes.size() - 1);
 }
 
@@ -129,9 +129,9 @@ u32 MockDocument::AddFrame(const char* title, ui::Vec2 pos, ui::Vec2 size, u8 le
 {
     m_Data.m_FrameTitles.emplace_back(title);
     ui::FrameRow frame;
-    frame.m_Pos = pos;
+    frame.m_Position = pos;
     frame.m_Size = size;
-    frame.m_Level = level;
+    frame.m_NestingDepth = level;
     m_Data.m_Frames.push_back(frame);
     Rebind();
     return static_cast<u32>(m_Data.m_Frames.size() - 1);
@@ -146,11 +146,11 @@ void MockDocument::MoveSelection(std::span<const u32> nodes, std::span<const u32
     PushUndo("Move");
     for (u32 n : nodes)
     {
-        m_Data.m_Nodes[n].m_Pos = m_Data.m_Nodes[n].m_Pos + delta;
+        m_Data.m_Nodes[n].m_Position = m_Data.m_Nodes[n].m_Position + delta;
     }
     for (u32 f : frames)
     {
-        m_Data.m_Frames[f].m_Pos = m_Data.m_Frames[f].m_Pos + delta;
+        m_Data.m_Frames[f].m_Position = m_Data.m_Frames[f].m_Position + delta;
     }
 }
 
@@ -160,7 +160,7 @@ bool MockDocument::Connect(u32 outputSocket, u32 inputSocket)
     {
         return false;
     }
-    if (!ui::SocketsCompatible(m_Data.m_Sockets[outputSocket].m_Type, m_Data.m_Sockets[inputSocket].m_Type))
+    if (!ui::AreSocketsCompatible(m_Data.m_Sockets[outputSocket].m_Type, m_Data.m_Sockets[inputSocket].m_Type))
     {
         return false;
     }
@@ -213,7 +213,7 @@ void MockDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8
     }
     PushUndo("Delete");
     MockData out;
-    std::vector<u32> socketMap(m_Data.m_Sockets.size(), ui::NONE);
+    std::vector<u32> socketMap(m_Data.m_Sockets.size(), ui::INVALID_INDEX);
     for (u32 i = 0; i < m_Data.m_Nodes.size(); ++i)
     {
         if (i < nodes.size() && nodes[i])
@@ -236,7 +236,7 @@ void MockDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8
     {
         const u32 from = socketMap[link.m_FromSocket];
         const u32 to = socketMap[link.m_ToSocket];
-        if (from != ui::NONE && to != ui::NONE)
+        if (from != ui::INVALID_INDEX && to != ui::INVALID_INDEX)
         {
             out.m_Links.push_back({ from, to });
         }
@@ -330,8 +330,8 @@ void MockDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
         const f32 w = n.m_Width > 0.0f ? n.m_Width : ui::NODE_WIDTH;
         const f32 rows = static_cast<f32>(n.m_OutputCount + n.m_InputCount);
         const f32 h = ui::NODE_HEADER_HEIGHT + ui::NODE_PADDING * 1.5f + rows * ui::NODE_ROW_HEIGHT +
-                      ((n.m_Flags & ui::NODE_PREVIEW) ? ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f : 0.0f);
-        const ui::Rect r = ui::MakeRect(n.m_Pos, { w, h });
+                      ((n.m_Flags & ui::NODE_SHOW_PREVIEW) ? ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f : 0.0f);
+        const ui::Rect r = ui::MakeRect(n.m_Position, { w, h });
         box = have ? ui::RectUnion(box, r) : r;
         have = true;
     }
@@ -340,7 +340,7 @@ void MockDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
         return;
     }
     PushUndo("Frame");
-    box = ui::RectExpand(box, FRAME_PADDING);
+    box = ui::ExpandRect(box, FRAME_PADDING);
     box.min.y -= ui::FRAME_HEADER_HEIGHT;
     AddFrame(title, box.min, ui::RectSize(box), static_cast<u8>(m_Data.m_Frames.size() % 3));
 }

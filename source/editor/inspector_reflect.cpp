@@ -4,12 +4,12 @@
 #include <string>
 
 #include <editor/inspector_reflect.h>
-#include <ui/canvas.h>
+#include <ui/Canvas.h>
 
 #include "imgui.h"
 
 #if defined(PRISMLAB_HAS_REFLECT)
-#include <reflect/reflect.h>
+#include <reflect/Registry.h>
 
 REFLECT_DECLARE_MODULE(prismlab_editor_lib);
 #endif
@@ -19,7 +19,7 @@ namespace editor
 NodeSettings ReadNodeSettings(const ui::NodeRow& row)
 {
     NodeSettings s;
-    s.m_Thumbnail = (row.m_Flags & ui::NODE_PREVIEW) != 0;
+    s.m_Thumbnail = (row.m_Flags & ui::NODE_SHOW_PREVIEW) != 0;
     s.m_Bypass = (row.m_Flags & ui::NODE_BYPASSED) != 0;
     s.m_Collapsed = (row.m_Flags & ui::NODE_COLLAPSED) != 0;
     s.m_Active = (row.m_Flags & ui::NODE_ACTIVE) != 0;
@@ -37,7 +37,7 @@ void ApplyNodeSettings(
 {
     if (before.m_Thumbnail != after.m_Thumbnail)
     {
-        doc.ToggleFlag(selection, ui::NODE_PREVIEW);
+        doc.ToggleFlag(selection, ui::NODE_SHOW_PREVIEW);
     }
     if (before.m_Bypass != after.m_Bypass)
     {
@@ -49,7 +49,7 @@ void ApplyNodeSettings(
     }
     if (before.m_Active != after.m_Active)
     {
-        doc.SetActive(after.m_Active ? node : ui::NONE);
+        doc.SetActive(after.m_Active ? node : ui::INVALID_INDEX);
     }
     if (before.m_Width != after.m_Width)
     {
@@ -95,7 +95,7 @@ bool DrawField(void* base, const reflect::FieldInfo& field)
     unsigned char* address = static_cast<unsigned char*>(base) + field.m_Offset;
     const std::string label = Label(field.m_Name);
     const reflect::TypeInfo* type = field.m_Type;
-    if (!type || field.m_Container != reflect::Container::NONE)
+    if (!type || field.m_Container != reflect::ContainerKind::NONE)
     {
         ImGui::TextDisabled("%s: (container)", label.c_str());
         return false;
@@ -148,20 +148,20 @@ bool DrawField(void* base, const reflect::FieldInfo& field)
         {
             const i64 current = reflect::ReadEnum(address, *type);
             const char* shown = "?";
-            for (u32 v = 0; v < type->m_ValueCount; ++v)
+            for (u32 v = 0; v < type->m_EnumValueCount; ++v)
             {
-                if (type->m_Values[v].m_Value == current)
+                if (type->m_EnumValues[v].m_Value == current)
                 {
-                    shown = type->m_Values[v].m_Name;
+                    shown = type->m_EnumValues[v].m_Name;
                 }
             }
             if (ImGui::BeginCombo("##v", shown))
             {
-                for (u32 v = 0; v < type->m_ValueCount; ++v)
+                for (u32 v = 0; v < type->m_EnumValueCount; ++v)
                 {
-                    if (ImGui::Selectable(type->m_Values[v].m_Name, type->m_Values[v].m_Value == current))
+                    if (ImGui::Selectable(type->m_EnumValues[v].m_Name, type->m_EnumValues[v].m_Value == current))
                     {
-                        reflect::WriteEnum(address, *type, type->m_Values[v].m_Value);
+                        reflect::WriteEnum(address, *type, type->m_EnumValues[v].m_Value);
                         changed = true;
                     }
                 }
@@ -205,7 +205,7 @@ bool RegisterEditorReflection()
     reflect::Registry& registry = reflect::GlobalRegistry();
     MetaRegister_prismlab_editor_lib(registry);
     std::string errors;
-    if (!reflect::Finalize(registry, &errors))
+    if (!reflect::FinalizeRegistry(registry, &errors))
     {
         return false;
     }

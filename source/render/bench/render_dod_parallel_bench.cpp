@@ -26,7 +26,7 @@
 #include <cstring>
 #include <vector>
 
-#include <jobs/jobs.h>
+#include <jobs/JobSystem.h>
 #include <render/cull.h>
 #include <render/scene.h>
 #include <render/stress.h>
@@ -52,12 +52,12 @@ constexpr f32 STRESS_ASPECT = 960.0f / 540.0f;
 
 using Clock = std::chrono::steady_clock;
 
-f64 MillisSince(Clock::time_point start)
+f64 MillisecondsSince(Clock::time_point start)
 {
     return std::chrono::duration<f64, std::milli>(Clock::now() - start).count();
 }
 
-u32 GrainFor(u32 count, u32 threadCount)
+u32 ChooseGrain(u32 count, u32 threadCount)
 {
     const u32 chunks = threadCount * CHUNKS_PER_THREAD;
     return std::max(MINIMUM_GRAIN, (count + chunks - 1) / chunks);
@@ -72,7 +72,7 @@ f64 BestOf(u32 repeat, Prepare&& prepare, Body&& body)
         prepare();
         const Clock::time_point start = Clock::now();
         body();
-        best = std::min(best, MillisSince(start));
+        best = std::min(best, MillisecondsSince(start));
     }
     return best;
 }
@@ -125,7 +125,7 @@ void CullParallel(
 )
 {
     const u32 count = InstanceRowCount(table);
-    const u32 grain = GrainFor(count, system.ThreadCount());
+    const u32 grain = ChooseGrain(count, system.ThreadCount());
     const u32 chunkCount = (count + grain - 1) / grain;
     scratch.m_Slices.resize(count);
     u32* slices = scratch.m_Slices.data();
@@ -185,7 +185,7 @@ void BuildDrawItemsParallel(
     (
         "render.items",
         count,
-        GrainFor(count, system.ThreadCount()),
+        ChooseGrain(count, system.ThreadCount()),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 i = begin; i < end; ++i)
@@ -196,7 +196,7 @@ void BuildDrawItemsParallel(
                                      table.m_BoundsZ[row] - view.m_CameraPosition.m_Z };
                 const u32 materialIndex = table.m_Material[row];
                 items[i] = { .m_Key = MakeSortKey({ .m_Pass = pass,
-                                                    .m_Pipeline = materials.m_Pool.items[materialIndex].m_Pipeline,
+                                                    .m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
                                                     .m_Mesh = table.m_Mesh[row],
                                                     .m_Material = materialIndex,
                                                     .m_Depth01 = Length(delta) * inverseFar }),
@@ -358,7 +358,7 @@ void FillTableParallel(jobs::JobSystem& system, const StressScene& scene, Instan
     (
         "render.table.fill",
         count,
-        GrainFor(count, system.ThreadCount()),
+        ChooseGrain(count, system.ThreadCount()),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 row = begin; row < end; ++row)
@@ -366,15 +366,15 @@ void FillTableParallel(jobs::JobSystem& system, const StressScene& scene, Instan
                 const StressInstance& source = scene.m_Source[row];
                 const MeshHandle mesh = scene.m_Shapes[source.m_Shape];
                 const Sphere bounds =
-                    TransformSphere(scene.m_Meshes.m_Pool.items[mesh.index].m_Bounds, source.m_WorldFromLocal);
+                    TransformSphere(scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_Bounds, source.m_WorldFromLocal);
                 table.m_BoundsX[row] = bounds.m_Center.m_X;
                 table.m_BoundsY[row] = bounds.m_Center.m_Y;
                 table.m_BoundsZ[row] = bounds.m_Center.m_Z;
                 table.m_BoundsRadius[row] = bounds.m_Radius;
                 table.m_WorldFromLocal[row] = source.m_WorldFromLocal;
                 table.m_PassMask[row] = PassBit(PassKind::FORWARD);
-                table.m_Mesh[row] = mesh.index;
-                table.m_Material[row] = scene.m_MaterialHandles[source.m_Material].index;
+                table.m_Mesh[row] = mesh.m_Index;
+                table.m_Material[row] = scene.m_MaterialHandles[source.m_Material].m_Index;
             }
         }
     );

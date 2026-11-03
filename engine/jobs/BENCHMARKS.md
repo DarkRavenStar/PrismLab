@@ -1,7 +1,7 @@
 # engine/jobs benchmarks
 
 What each job-system variant costs, measured side by side with the code before the variants existed, and what other job systems publish.
-The variants are picked with `JobSystemDesc` (`m_Queue`, `m_Wake`, `m_ParallelFor`); see [jobs.h](include/jobs/jobs.h).
+The variants are picked with `JobSystemDesc` (`m_Queue`, `m_Wake`, `m_ParallelFor`); see [JobSystem.h](include/jobs/JobSystem.h).
 
 ## Summary
 
@@ -28,7 +28,7 @@ Every other test is faster, most of them several times.
 
 ### The columns
 
-- **HEAD 5f3c214** is engine `main` before this work, measured with the same benchmark source: [jobs_bench.cpp](bench/jobs_bench.cpp) with the variant arguments removed and `SubmitBatch` (which did not exist) replaced by single `Submit` calls, so its tiny-batch column is n/a.
+- **HEAD 5f3c214** is engine `main` before this work, measured with the same benchmark source: [JobsBench.cpp](bench/JobsBench.cpp) with the variant arguments removed and `SubmitBatch` (which did not exist) replaced by single `Submit` calls, so its tiny-batch column is n/a.
   Same compiler, flags, chunk size, thread counts, repeats and result checks; it ran in the same timing hold as the variants.
 - **baseline** is this code with the original choices (`SpinLock`, `CondVar`, `EagerChunks`).
   It is not the same machine code as HEAD: the variant dispatch sits on the same paths, see "Open item".
@@ -43,7 +43,7 @@ A fast wrong answer must not look like a fast right one, so every repeat checks 
 - tiny-own and tiny-batch: the per-thread counters must add up to 2 x 2^20.
 - fib(27) must return 196,418.
 
-The tests check more strictly, in every variant at 1 and 8 workers ([jobs_tests.cpp](tests/jobs_tests.cpp), `JobsEveryVariantGivesTheSameResults`): every ParallelFor index is hit exactly once and every chunk has the bounds `[chunk x grain, min(count, (chunk + 1) x grain))`.
+The tests check more strictly, in every variant at 1 and 8 workers ([JobsTests.cpp](tests/JobsTests.cpp), `JobsEveryVariantGivesTheSameResults`): every ParallelFor index is hit exactly once and every chunk has the bounds `[chunk x grain, min(count, (chunk + 1) x grain))`.
 
 ## The variants
 

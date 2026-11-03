@@ -29,7 +29,7 @@ META_ENUM()
 enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
 ```
 
-- The macros expand to nothing ([engine/reflect/include/reflect/meta.h](../../engine/reflect/include/reflect/meta.h)); arguments are free-form `flag` or `key = value` items stored as strings.
+- The macros expand to nothing ([engine/reflect/include/reflect/MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h)); arguments are free-form `flag` or `key = value` items stored as strings.
 - Known keys: `skip` (drop a member), `transient` (reflected, not serialised), `type = X` (the real type of an alias the registry cannot see). Everything else is for consumers (inspector, editor).
 - The plan's earlier form (`struct META_STRUCT(...) Transform`, `META_PROPERTY` after the field) is not accepted: one form.
 

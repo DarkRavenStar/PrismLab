@@ -16,7 +16,7 @@
 #include <thread>
 #include <unordered_map>
 
-#include <core/hash.h>
+#include <core/Hash.h>
 #include <material/shader_service.h>
 
 #ifdef _WIN32

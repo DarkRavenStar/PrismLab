@@ -34,16 +34,16 @@ if(NOT WIN32)
 endif()
 
 # Profiler zones (src/zone.h) for measurements only: compiles engine/profile's Chrome-trace writer into metagen_core
-# (it needs nothing from the engine but core/types.h), plus the Tracy client when METAGEN_TRACY_SOURCE_DIR names the
+# (it needs nothing from the engine but core/BasicTypes.h), plus the Tracy client when METAGEN_TRACY_SOURCE_DIR names the
 # folder holding TracyClient.cpp. OFF for the shipped tool, so metagen keeps no engine dependency.
 option(METAGEN_PROFILE "Profiler zones through engine/profile (benchmarks only)" OFF)
 set(METAGEN_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../engine" CACHE PATH "engine repository (for METAGEN_PROFILE)")
 set(METAGEN_TRACY_SOURCE_DIR "" CACHE PATH "Tracy's public source folder (TracyClient.cpp), optional")
 if(METAGEN_PROFILE)
-    if(NOT EXISTS "${METAGEN_ENGINE_DIR}/profile/src/profile.cpp")
+    if(NOT EXISTS "${METAGEN_ENGINE_DIR}/profile/src/Profile.cpp")
         message(FATAL_ERROR "METAGEN_PROFILE: engine/profile not found under METAGEN_ENGINE_DIR=${METAGEN_ENGINE_DIR}")
     endif()
-    target_sources(metagen_core PRIVATE "${METAGEN_ENGINE_DIR}/profile/src/profile.cpp")
+    target_sources(metagen_core PRIVATE "${METAGEN_ENGINE_DIR}/profile/src/Profile.cpp")
     target_include_directories(metagen_core PUBLIC "${METAGEN_ENGINE_DIR}/profile/include" "${METAGEN_ENGINE_DIR}/core/include")
     target_compile_definitions(metagen_core PUBLIC METAGEN_PROFILE=1)
     if(METAGEN_TRACY_SOURCE_DIR AND EXISTS "${METAGEN_TRACY_SOURCE_DIR}/TracyClient.cpp")

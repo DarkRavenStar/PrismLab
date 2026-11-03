@@ -1,7 +1,7 @@
 // source/editor/stress_gpu.cpp
 // GPU picture of the stress scene: device + renderer created on first use, one RenderScene per call, readback into an SDL texture.
 #include <SDL3/SDL.h>
-#include <core/log.h>
+#include <core/Log.h>
 #include <editor/stress_gpu.h>
 #include <render/cull.h>
 #include <render/ui/sdl_texture.h>

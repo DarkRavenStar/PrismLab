@@ -18,8 +18,8 @@
 #include <vector>
 
 #include <SDL3/SDL.h>
-#include <core/log.h>
-#include <profile/profile.h>
+#include <core/Log.h>
+#include <profile/Profile.h>
 #include <render/cull.h>
 #include <render/device.h>
 #include <render/framegraph/framegraph.h>

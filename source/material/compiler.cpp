@@ -84,11 +84,11 @@ LinkIndex BuildLinkIndex(const graph::Graph& g)
     {
         graph::LinkRecord r;
         graph::GetLink(g, l, &r);
-        if (index.m_From.size() <= r.to.index)
+        if (index.m_From.size() <= r.m_ToSocket.m_Index)
         {
-            index.m_From.resize(r.to.index + 1);
+            index.m_From.resize(r.m_ToSocket.m_Index + 1);
         }
-        index.m_From[r.to.index] = r.from;
+        index.m_From[r.m_ToSocket.m_Index] = r.m_FromSocket;
     }
     return index;
 }
@@ -104,13 +104,13 @@ const char* DiagName(DiagCode code)
 
 void SetDefault(SocketDefaults& defaults, graph::SocketHandle socket, Vec4 value)
 {
-    if (defaults.m_Value.size() <= socket.index)
+    if (defaults.m_Value.size() <= socket.m_Index)
     {
-        defaults.m_Value.resize(socket.index + 1);
-        defaults.m_Set.resize(socket.index + 1, 0);
+        defaults.m_Value.resize(socket.m_Index + 1);
+        defaults.m_Set.resize(socket.m_Index + 1, 0);
     }
-    defaults.m_Value[socket.index] = value;
-    defaults.m_Set[socket.index] = 1;
+    defaults.m_Value[socket.m_Index] = value;
+    defaults.m_Set[socket.m_Index] = 1;
 }
 
 bool Lower(
@@ -125,7 +125,7 @@ bool Lower(
     ir = Ir{};
     const size_t errorsBefore = diags.size();
     std::span<const graph::NodeHandle> order;
-    if (graph::TopoOrder(g, &order) != graph::Error::NONE)
+    if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
     {
         Report(diags, DiagCode::CYCLE, {}, 0, "the graph has a cycle");
         return false;
@@ -139,7 +139,7 @@ bool Lower(
     {
         graph::NodeRecord n;
         graph::GetNode(g, node, &n);
-        if (n.kind >= cat.Count())
+        if (n.m_Kind >= cat.Count())
         {
             Report
             (
@@ -147,11 +147,11 @@ bool Lower(
                 DiagCode::UNKNOWN_KIND,
                 node,
                 0,
-                "node kind " + std::to_string(n.kind) + " is not in the catalogue"
+                "node kind " + std::to_string(n.m_Kind) + " is not in the catalogue"
             );
             continue;
         }
-        const u32 kind = n.kind;
+        const u32 kind = n.m_Kind;
         const std::string& name = cat.m_Name[kind];
         const u32 inBegin = cat.m_InputBegin[kind];
         const u32 inCount = cat.m_InputCount[kind];
@@ -168,14 +168,14 @@ bool Lower(
             inSockets[s] = graph::FindSocket(g, node, graph::Direction::INPUT, s);
             graph::SocketRecord r;
             shapeOk = graph::GetSocket(g, inSockets[s], &r) == graph::Error::NONE &&
-                      r.type == static_cast<graph::TypeId>(cat.m_Sockets.m_Type[inBegin + s]);
+                      r.m_Type == static_cast<graph::SocketTypeId>(cat.m_Sockets.m_Type[inBegin + s]);
         }
         for (u32 s = 0; s < outCount && shapeOk; ++s)
         {
             outSockets[s] = graph::FindSocket(g, node, graph::Direction::OUTPUT, s);
             graph::SocketRecord r;
             shapeOk = graph::GetSocket(g, outSockets[s], &r) == graph::Error::NONE &&
-                      r.type == static_cast<graph::TypeId>(cat.m_Sockets.m_Type[outBegin + s]);
+                      r.m_Type == static_cast<graph::SocketTypeId>(cat.m_Sockets.m_Type[outBegin + s]);
         }
         if (!shapeOk)
         {
@@ -193,7 +193,7 @@ bool Lower(
             const SocketType want = cat.m_Sockets.m_Type[row];
             const SourceRef source{ node, 0, static_cast<u8>(s) };
             const graph::SocketHandle from =
-                inSockets[s].index < links.m_From.size() ? links.m_From[inSockets[s].index] : graph::SocketHandle{};
+                inSockets[s].m_Index < links.m_From.size() ? links.m_From[inSockets[s].m_Index] : graph::SocketHandle{};
             if (cat.m_KindOp[kind] == Op::TEXTURE && s == TEXTURE_SLOT_INPUT)
             {
                 // The slot picks a binding, so it is part of the shader text: a typed value, never a parameter or a link.
@@ -211,9 +211,9 @@ bool Lower(
                     inputsOk = false;
                     continue;
                 }
-                const bool set = inSockets[s].index < defaults.m_Set.size() && defaults.m_Set[inSockets[s].index];
+                const bool set = inSockets[s].m_Index < defaults.m_Set.size() && defaults.m_Set[inSockets[s].m_Index];
                 const f32 value =
-                    std::round(set ? defaults.m_Value[inSockets[s].index].m_X : cat.m_Sockets.m_Default[row].m_X);
+                    std::round(set ? defaults.m_Value[inSockets[s].m_Index].m_X : cat.m_Sockets.m_Default[row].m_X);
                 textureSlot = value <= 0.0f                ? 0u
                               : value >= TEXTURE_SLOTS - 1 ? TEXTURE_SLOTS - 1
                                                            : static_cast<u32>(value);
@@ -221,13 +221,13 @@ bool Lower(
             }
             if (graph::IsValid(g, from))
             {
-                const u32 v = from.index < valueOfOutput.size() ? valueOfOutput[from.index] : NO_VALUE;
+                const u32 v = from.m_Index < valueOfOutput.size() ? valueOfOutput[from.m_Index] : NO_VALUE;
                 if (v == NO_VALUE)
                 {
                     inputsOk = false;  // the source node failed; it has its own diagnostic
                     continue;
                 }
-                const ValueType have = IrType(typeOfOutput[from.index]);
+                const ValueType have = IrType(typeOfOutput[from.m_Index]);
                 const ValueType need = IrType(want);
                 if (have == need)
                 {
@@ -246,7 +246,7 @@ bool Lower(
                         node,
                         s,
                         std::string("input '") + cat.m_Sockets.m_Name[row] + "' of " + name + " cannot take a " +
-                            SocketTypeName(typeOfOutput[from.index])
+                            SocketTypeName(typeOfOutput[from.m_Index])
                     );
                     inputsOk = false;
                 }
@@ -271,9 +271,9 @@ bool Lower(
                     break;
                 case DefaultKind::VALUE:
                 {
-                    const bool set = inSockets[s].index < defaults.m_Set.size() && defaults.m_Set[inSockets[s].index];
+                    const bool set = inSockets[s].m_Index < defaults.m_Set.size() && defaults.m_Set[inSockets[s].m_Index];
                     const Vec4 value =
-                        Mask(set ? defaults.m_Value[inSockets[s].index] : cat.m_Sockets.m_Default[row], IrType(want));
+                        Mask(set ? defaults.m_Value[inSockets[s].m_Index] : cat.m_Sockets.m_Default[row], IrType(want));
                     if (options.m_BakeDefaults)
                     {
                         ir.m_Consts.push_back(value);
@@ -315,7 +315,7 @@ bool Lower(
             const ValueType type = IrType(cat.m_Sockets.m_Type[row]);
             const SourceRef source{ node, 1, static_cast<u8>(s) };
             u32 v = NO_VALUE;
-            if (op == Op::COUNT)  // pass
+            if (op == Op::STRING_COUNT)  // pass
             {
                 v = args[0];
             }
@@ -334,13 +334,13 @@ bool Lower(
             {
                 v = EmitArgs(ir, op, type, args.data(), inCount, cat.m_Sockets.m_Imm[row], source);
             }
-            if (valueOfOutput.size() <= outSockets[s].index)
+            if (valueOfOutput.size() <= outSockets[s].m_Index)
             {
-                valueOfOutput.resize(outSockets[s].index + 1, NO_VALUE);
-                typeOfOutput.resize(outSockets[s].index + 1, SocketType::FLOAT);
+                valueOfOutput.resize(outSockets[s].m_Index + 1, NO_VALUE);
+                typeOfOutput.resize(outSockets[s].m_Index + 1, SocketType::FLOAT);
             }
-            valueOfOutput[outSockets[s].index] = v;
-            typeOfOutput[outSockets[s].index] = cat.m_Sockets.m_Type[row];
+            valueOfOutput[outSockets[s].m_Index] = v;
+            typeOfOutput[outSockets[s].m_Index] = cat.m_Sockets.m_Type[row];
         }
     }
     if (outputs == 0)

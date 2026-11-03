@@ -13,7 +13,7 @@
 #include <cmath>
 #include <utility>
 
-#include <profile/profile.h>
+#include <profile/Profile.h>
 
 namespace render
 {
@@ -103,7 +103,7 @@ void BuildDrawItems(
                              table.m_BoundsZ[row] - view.m_CameraPosition.m_Z };
         const u32 materialIndex = table.m_Material[row];
         items[i] = { .m_Key = MakeSortKey({ .m_Pass = pass,
-                                            .m_Pipeline = materials.m_Pool.items[materialIndex].m_Pipeline,
+                                            .m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
                                             .m_Mesh = table.m_Mesh[row],
                                             .m_Material = materialIndex,
                                             .m_Depth01 = Length(delta) * inverseFar }),
@@ -276,7 +276,7 @@ struct TriangleCounter
     }
     void Draw(u32, u32 instanceCount)
     {
-        m_Triangles += static_cast<u64>(m_Meshes->m_Pool.items[m_Mesh].m_IndexCount / 3) * instanceCount;
+        m_Triangles += static_cast<u64>(m_Meshes->m_Pool.m_Items[m_Mesh].m_IndexCount / 3) * instanceCount;
     }
 };
 }  // namespace

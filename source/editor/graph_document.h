@@ -10,7 +10,7 @@
 
 #include <editor/document.h>
 #include <editor/document_mock.h>
-#include <graph/graph.h>
+#include <graph/Graph.h>
 
 namespace editor
 {
@@ -18,7 +18,7 @@ class GraphDocument : public IDocument
 {
 public:
     // `kinds` (default: the mock catalogue) must outlive the document; `rules` are the socket type rules of the graph
-    // (default: every pair ui::SocketsCompatible allows, type id = ui::SocketType).
+    // (default: every pair ui::AreSocketsCompatible allows, type id = ui::SocketType).
     explicit GraphDocument
     (
         const char* name,
@@ -116,8 +116,8 @@ protected:
         u32 kind,
         const std::vector<ui::SocketRow>& outputs,
         const std::vector<ui::SocketRow>& inputs,
-        const std::vector<graph::TypeId>* outputTypes = nullptr,
-        const std::vector<graph::TypeId>* inputTypes = nullptr
+        const std::vector<graph::SocketTypeId>* outputTypes = nullptr,
+        const std::vector<graph::SocketTypeId>* inputTypes = nullptr
     );
     // Subclass hook: adjust the row the canvas sees (thumbnail, error flag) without touching the stored sidecar.
     virtual void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const;

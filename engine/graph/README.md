@@ -1,52 +1,52 @@
 # engine::graph
 
 Generic typed node graph: nodes, sockets and links as data tables with generational handles, socket type rules, cycle check, cached topological order, validation and command-based undo/redo.
-Link with `target_link_libraries(app PRIVATE engine::graph)`; include `<graph/graph.h>`; everything is in `namespace graph`.
+Link with `target_link_libraries(app PRIVATE engine::graph)`; include `<graph/Graph.h>`; everything is in `namespace graph`.
 Style: public data structs plus free functions; no exceptions; every fallible call returns a `graph::Error` (`NONE` = success).
 
 | Target | Folder | Namespace | What |
 |---|---|---|---|
 | `engine::graph` | [include/graph](include/graph), [src](src) | `graph::` | graph tables, shared types, command stack |
 | `engine_graph_tests` | [tests](tests) | | CTest |
-| `graph_bench` | [bench](bench/graph_bench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (ON when the engine is the top-level project) |
+| `graph_bench` | [bench](bench/GraphBench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (ON when the engine is the top-level project) |
 
 ## Files
 
 | File | Content |
 |---|---|
-| [types.h](include/graph/types.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
-| [graph.h](include/graph/graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopoCache`) and the whole API |
-| [command.h](include/graph/command.h) | `CommandStack`: delta records, groups, redo truncation |
-| [handle_pool_ext.h](include/graph/handle_pool_ext.h) | `HandlePoolGrow`, `HandleAllocGrow`, `HandlePoolReserveFree`, and the retire / revive / release life cycle on `core::HandlePool` |
+| [types.h](include/graph/GraphTypes.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
+| [Graph.h](include/graph/Graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API |
+| [CommandStack.h](include/graph/CommandStack.h) | `CommandStack`: delta records, groups, redo truncation |
+| [HandlePoolLifecycle.h](include/graph/HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` |
 
 ## Usage
 
 ### Create a graph and define socket types
 
 ```cpp
-#include <graph/graph.h>
+#include <graph/Graph.h>
 
-constexpr graph::TypeId FLOAT = 0;
-constexpr graph::TypeId VEC3 = 1;
-constexpr graph::TypeId COLOR = 2;
+constexpr graph::SocketTypeId FLOAT = 0;
+constexpr graph::SocketTypeId VEC3 = 1;
+constexpr graph::SocketTypeId COLOR = 2;
 
-graph::TypeRules rules = graph::TypeRulesCreate(3);          // 3 types, each accepts only itself; one link per input
-graph::TypeRulesAllowConversion(rules, FLOAT, VEC3);          // a float output may feed a vec3 input (broadcast)
-graph::TypeRulesAllowConversion(rules, COLOR, VEC3);
+graph::TypeRules rules = graph::MakeTypeRules(3);          // 3 types, each accepts only itself; one link per input
+graph::AllowTypeConversion(rules, FLOAT, VEC3);          // a float output may feed a vec3 input (broadcast)
+graph::AllowTypeConversion(rules, COLOR, VEC3);
 
-graph::Graph g = graph::GraphCreate({ .nodeCapacity = 256, .rules = rules });   // tables grow by doubling
+graph::Graph g = graph::CreateGraph({ .nodeCapacity = 256, .rules = rules });   // tables grow by doubling
 ...
-graph::GraphDestroy(g);
+graph::DestroyGraph(g);
 ```
 
 `GraphDesc` fields: `nodeCapacity`, `socketCapacity`, `linkCapacity` (initial sizes), `rules`, `recordHistory` (default true; false = no undo, removed rows are freed at once).
-`TypeRulesCreate(count, false)` allows several links into one input ("multi-input" sockets); the same pair twice is still `LINK_EXISTS`.
+`MakeTypeRules(count, false)` allows several links into one input ("multi-input" sockets); the same pair twice is still `LINK_EXISTS`.
 
 ### Add nodes, sockets and links
 
 ```cpp
-const graph::TypeId inputs[] = { FLOAT, VEC3 };
-const graph::TypeId outputs[] = { COLOR };
+const graph::SocketTypeId inputs[] = { FLOAT, VEC3 };
+const graph::SocketTypeId outputs[] = { COLOR };
 graph::NodeHandle mix;
 if (graph::AddNode(g, { .kind = MIX_KIND, .param = 0.5f, .inputs = inputs, .outputs = outputs }, &mix) != graph::Error::NONE)
 {
@@ -65,7 +65,7 @@ error = graph::AddLink(g, from, to, &link);
 graph::RemoveLink(g, link);
 graph::RemoveNode(g, mix);                     // also removes every link attached to its sockets
 graph::SetNodeKind(g, node, OTHER_KIND);
-graph::SetNodeParam(g, node, 2.0f);
+graph::SetNodeParameter(g, node, 2.0f);
 ```
 
 Handles are 8 bytes (index + generation).
@@ -88,14 +88,14 @@ The tables are public structs, so a system that needs speed reads the columns di
 
 ```cpp
 std::span<const graph::NodeHandle> order;
-if (graph::TopoOrder(g, &order) == graph::Error::NONE)
+if (graph::TopologicalOrder(g, &order) == graph::Error::NONE)
 {
     for (graph::NodeHandle node : order) { Evaluate(node); }   // every link goes from an earlier to a later node
 }
 ```
 
-The order is cached: it is rebuilt (Kahn's algorithm) only when `StructureVersion(g)` changed since the last build; `TopoRebuildCount(g)` counts rebuilds.
-Adding or removing nodes, sockets or links bumps the structure version; `SetNodeKind` and `SetNodeParam` bump only `DataVersion(g)` and keep the cache.
+The order is cached: it is rebuilt (Kahn's algorithm) only when `StructureVersion(g)` changed since the last build; `TopologicalOrderRebuildCount(g)` counts rebuilds.
+Adding or removing nodes, sockets or links bumps the structure version; `SetNodeKind` and `SetNodeParameter` bump only `DataVersion(g)` and keep the cache.
 Ready nodes are taken smallest slot index first, so the order depends only on the graph's content: the same graph built twice, or undone and redone, gives the same order.
 A cyclic graph (possible only through `AddLinkUnchecked`) returns `CYCLE` and an empty span.
 The span stays valid until the next structural edit.
@@ -142,20 +142,20 @@ The order of links inside a socket's adjacency list is not part of the state and
 
 ### Add a socket type or a conversion
 
-1. Pick the next `TypeId` (`MAX_SOCKET_TYPES` is 64; widen `TypeRules::accepts` from `u64` to raise it).
-2. Create the rules with the new count: `TypeRulesCreate(count)`.
-3. Allow conversions with `TypeRulesAllowConversion(rules, from, to)`; a type always accepts itself.
+1. Pick the next `SocketTypeId` (`MAX_SOCKET_TYPES` is 64; widen `TypeRules::accepts` from `u64` to raise it).
+2. Create the rules with the new count: `MakeTypeRules(count)`.
+3. Allow conversions with `AllowTypeConversion(rules, from, to)`; a type always accepts itself.
 4. Changing the rules of a live graph: `SetTypeRules(g, rules)`, then `Validate` lists the links the new rules reject.
 
 ### Extend
 
-- **A new node column** (position, size, flags, title): add a `std::vector` to `NodeTable`, resize it in `FitNodeColumns`, write it in `AddNode`, and add it to `NodeRecord` if undo must restore it (then `GetNode`, `ReviveNodeRows`, `RemoveNode` copy it).
-- **A new command** (move node, set socket default): add a `CommandType`, push its before/after records in the edit function, handle it in `RevertCommand`, `ApplyCommand`, and in `ReleaseUndone`/`ReleaseApplied` if it retires rows.
-- **A new table** (frames, parameters): one `core::HandlePool<Tag>` plus columns, same retire/revive/release life cycle (`handle_pool_ext.h`).
+- **A new node column** (position, size, flags, title): add a `std::vector` to `NodeTable`, resize it in `ResizeNodeColumns`, write it in `AddNode`, and add it to `NodeRecord` if undo must restore it (then `GetNode`, `ReviveNodeRows`, `RemoveNode` copy it).
+- **A new command** (move node, set socket default): add a `CommandKind`, push its before/after records in the edit function, handle it in `RevertCommand`, `ApplyCommand`, and in `FreeUndoneCommandRows`/`FreeAppliedCommandRows` if it retires rows.
+- **A new table** (frames, parameters): one `core::HandlePool<Tag>` plus columns, same retire/revive/release life cycle (`HandlePoolLifecycle.h`).
 
 ## Tests
 
-`engine_graph_tests` (CTest) runs [api_tests.cpp](tests/api_tests.cpp) and [support_tests.cpp](tests/support_tests.cpp).
+`engine_graph_tests` (CTest) runs [api_tests.cpp](tests/api_tests.cpp) and [SupportTests.cpp](tests/SupportTests.cpp).
 The API tests cover: stale handles after removal and after slot reuse, every type-rule and link error, cycle rejection (also self loops) with the graph left unchanged, links removed with their node, topological order valid on a random 300-node DAG, cache rebuilt only on structural change, deterministic order (twin graph, undo), undo/redo of every command type restoring the exact rows and handles (snapshot per step), redo cleared by a new command, command groups, every `Validate` error, no-history mode, and table growth from capacity 1 to 2000 nodes.
 
 ```

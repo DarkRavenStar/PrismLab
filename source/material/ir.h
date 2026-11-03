@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include <core/types.h>
-#include <graph/types.h>
+#include <core/BasicTypes.h>
+#include <graph/GraphTypes.h>
 
 namespace material
 {
@@ -23,7 +23,7 @@ enum class ValueType : u8
     NONE,  // OUTPUT
 };
 
-// Socket types of the catalogue; the numeric values are the graph::TypeId of a material graph.
+// Socket types of the catalogue; the numeric values are the graph::SocketTypeId of a material graph.
 enum class SocketType : u8
 {
     FLOAT,
@@ -31,7 +31,7 @@ enum class SocketType : u8
     VEC3,
     COLOR,
     SURFACE,
-    COUNT,
+    STRING_COUNT,
 };
 
 enum class Op : u8
@@ -55,7 +55,7 @@ enum class Op : u8
     SURFACE,  // args: the SURFACE_FIELD_COUNT surface inputs in OpenPBR order
     OUTPUT,  // args: the surface; exactly one per IR
     TEXTURE,  // args: uv (F2); m_Imm: texture slot 0..TEXTURE_SLOTS-1; F3 rgb or F4 rgba of a linear / repeat sample
-    COUNT,
+    STRING_COUNT,
 };
 
 // Texture slots per material: Texture2D + SamplerState pairs in fragment set 2 (t0..t3, s0..s3, space2), the renderer's
@@ -68,14 +68,14 @@ enum class Attribute : u8
     NORMAL,  // F3, world space, normalised
     POSITION,  // F3, world space
     VIEW,  // F3, surface to camera, normalised
-    COUNT,
+    STRING_COUNT,
 };
 
 enum class Builtin : u8
 {
     CHECKER,  // (uv F2, scale F1) -> F3   texture sample stub
     FRESNEL_SCHLICK,  // (ior F1, normal F3, view F3) -> F1
-    COUNT,
+    STRING_COUNT,
 };
 
 // OpenPBR metallic-roughness subset, in the order of the SURFACE op's arguments and of MaterialSurface fields.
@@ -88,9 +88,9 @@ enum class SurfaceField : u8
     EMISSION_COLOR,
     GEOMETRY_NORMAL,  // a zero vector means "use the interpolated normal"
     GEOMETRY_OPACITY,
-    COUNT,
+    STRING_COUNT,
 };
-constexpr u32 SURFACE_FIELD_COUNT = static_cast<u32>(SurfaceField::COUNT);
+constexpr u32 SURFACE_FIELD_COUNT = static_cast<u32>(SurfaceField::STRING_COUNT);
 
 constexpr u32 NO_VALUE = 0xffffffffu;
 

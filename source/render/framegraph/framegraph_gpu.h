@@ -7,7 +7,7 @@
 
 #include <vector>
 
-#include <core/types.h>
+#include <core/BasicTypes.h>
 
 #include "../device.h"
 #include "framegraph.h"

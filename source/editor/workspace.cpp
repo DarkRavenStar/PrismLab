@@ -8,12 +8,12 @@
 #include <cstring>
 #include <functional>
 
-#include <core/log.h>
+#include <core/Log.h>
 #include <editor/catalogue.h>
 #include <editor/inspector_reflect.h>
 #include <editor/workspace.h>
-#include <profile/profile.h>
-#include <ui/theme.h>
+#include <profile/Profile.h>
+#include <ui/Theme.h>
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -39,7 +39,7 @@ ImVec4 Vec4(u32 packed)
 {
     return ImGui::ColorConvertU32ToFloat4(packed);
 }
-ui::Vec2 FromIm(ImVec2 v)
+ui::Vec2 FromImVec2(ImVec2 v)
 {
     return ui::Vec2{ v.x, v.y };
 }
@@ -57,23 +57,23 @@ u32 LevelColor(LogLevel level)
     switch (level)
     {
         case LogLevel::OK:
-            return ui::Color(ui::UiColor::STATUS_OK);
+            return ui::ThemeColor(ui::ColorRole::STATUS_OK);
         case LogLevel::WARN:
-            return ui::Color(ui::UiColor::STATUS_WARNING);
+            return ui::ThemeColor(ui::ColorRole::STATUS_WARNING);
         case LogLevel::ERR:
-            return ui::Color(ui::UiColor::STATUS_ERROR);
+            return ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
         case LogLevel::INFO:
         default:
-            return ui::Color(ui::UiColor::TEXT_DIM);
+            return ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
     }
 }
 
 void SelectedFlags(const ui::CanvasState& canvas, std::vector<u32>& nodes)
 {
     nodes.clear();
-    for (u32 i = 0; i < canvas.m_NodeSelected.size(); ++i)
+    for (u32 i = 0; i < canvas.m_IsNodeSelected.size(); ++i)
     {
-        if (canvas.m_NodeSelected[i])
+        if (canvas.m_IsNodeSelected[i])
         {
             nodes.push_back(i);
         }
@@ -101,7 +101,7 @@ enum class Cmd : u8
     SCENE_STRESS,
     SCENE_SHOWCASE,
     SCENE_EMPTY,
-    COUNT,
+    STRING_COUNT,
 };
 
 struct CommandInfo
@@ -143,10 +143,10 @@ void OpenSearch(Workspace& workspace, ui::Vec2 world, u32 fromSocket)
 void SelectOnly(Workspace& workspace, u32 node)
 {
     ui::ClearSelection(workspace.m_Canvas);
-    workspace.m_Canvas.m_NodeSelected.resize(workspace.m_Doc->View().m_Nodes.size(), 0);
-    if (node < workspace.m_Canvas.m_NodeSelected.size())
+    workspace.m_Canvas.m_IsNodeSelected.resize(workspace.m_Doc->View().m_Nodes.size(), 0);
+    if (node < workspace.m_Canvas.m_IsNodeSelected.size())
     {
-        workspace.m_Canvas.m_NodeSelected[node] = 1;
+        workspace.m_Canvas.m_IsNodeSelected[node] = 1;
     }
 }
 
@@ -186,17 +186,17 @@ void RunCommand(Workspace& workspace, Cmd cmd)
             {
                 WorkspaceLog(workspace, LogLevel::INFO, "Deleted %u node(s)", ui::SelectedNodeCount(canvas));
             }
-            doc.DeleteSelection(canvas.m_NodeSelected, canvas.m_FrameSelected);
+            doc.DeleteSelection(canvas.m_IsNodeSelected, canvas.m_IsFrameSelected);
             ui::ClearSelection(canvas);
             break;
         case Cmd::BYPASS:
-            doc.ToggleFlag(canvas.m_NodeSelected, ui::NODE_BYPASSED);
+            doc.ToggleFlag(canvas.m_IsNodeSelected, ui::NODE_BYPASSED);
             break;
         case Cmd::FRAME:
-            doc.WrapInFrame(canvas.m_NodeSelected, "Frame");
+            doc.WrapInFrame(canvas.m_IsNodeSelected, "Frame");
             break;
         case Cmd::ADD_NODE:
-            OpenSearch(workspace, workspace.m_GraphCentreWorld, ui::NONE);
+            OpenSearch(workspace, workspace.m_GraphCentreWorld, ui::INVALID_INDEX);
             break;
         case Cmd::TOGGLE_MINIMAP:
             workspace.m_CanvasOptions.m_ShowMinimap = !workspace.m_CanvasOptions.m_ShowMinimap;
@@ -219,7 +219,7 @@ void RunCommand(Workspace& workspace, Cmd cmd)
         case Cmd::SCENE_EMPTY:
             workspace.m_PendingScene = "empty";
             break;
-        case Cmd::COUNT:
+        case Cmd::STRING_COUNT:
             break;
     }
 }
@@ -291,8 +291,8 @@ void DrawMenuBar(Workspace& workspace)
         return;
     }
     const ui::Fonts& fonts = ui::GetFonts();
-    ImGui::PushFont(fonts.m_UiBold, FONT_HEADING);
-    ImGui::TextColored(Vec4(ui::Color(ui::UiColor::ACCENT)), "PrismLab");
+    ImGui::PushFont(fonts.m_Bold, FONT_HEADING);
+    ImGui::TextColored(Vec4(ui::ThemeColor(ui::ColorRole::ACCENT)), "PrismLab");
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(6.0f, 0.0f));
     auto item = [&](const char* label, Cmd cmd, const char* shortcut)
@@ -376,7 +376,7 @@ void DrawMenuBar(Workspace& workspace)
     }
     // right side: compile status chip
     char chipText[96] = "Compile: OK 3.2 ms (mock)";
-    u32 chipColor = ui::Color(ui::UiColor::STATUS_OK);
+    u32 chipColor = ui::ThemeColor(ui::ColorRole::STATUS_OK);
     if (const MaterialResult* m = workspace.m_Doc->Material())
     {
         if (m->m_Ok)
@@ -393,7 +393,7 @@ void DrawMenuBar(Workspace& workspace)
         else
         {
             std::snprintf(chipText, sizeof(chipText), "Compile: %u error(s)", m->m_ErrorCount);
-            chipColor = ui::Color(ui::UiColor::STATUS_ERROR);
+            chipColor = ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
         }
     }
     const char* chip = chipText;
@@ -410,7 +410,7 @@ void DrawMenuBar(Workspace& workspace)
 void DrawStatusBar(Workspace& workspace)
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 5.0f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec4(ui::Color(ui::UiColor::TITLE_BG)));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec4(ui::ThemeColor(ui::ColorRole::TITLE_BACKGROUND)));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
     const bool open =
         ImGui::BeginViewportSideBar("##statusbar", ImGui::GetMainViewport(), ImGuiDir_Down, STATUS_BAR_HEIGHT, flags);
@@ -423,7 +423,7 @@ void DrawStatusBar(Workspace& workspace)
             drawList,
             ImVec2(p.x + 4.0f, p.y + ImGui::GetTextLineHeight() * 0.5f),
             4.0f,
-            ui::Color(ui::UiColor::STATUS_OK)
+            ui::ThemeColor(ui::ColorRole::STATUS_OK)
         );
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
         ImGui::TextUnformatted("Ready");
@@ -443,9 +443,9 @@ void DrawStatusBar(Workspace& workspace)
             sizeof(right),
             "%d%%   %u nodes   %u links   canvas %.2f ms   %.0f fps",
             static_cast<int>(std::lround(workspace.m_Canvas.m_View.m_Zoom * 100.0f)),
-            stats.m_Nodes,
-            stats.m_Links,
-            static_cast<double>(stats.m_CpuMillis),
+            stats.m_NodeCount,
+            stats.m_LinkCount,
+            static_cast<double>(stats.m_CpuMilliseconds),
             static_cast<double>(workspace.m_FramesPerSecond)
         );
         ImGui::SameLine();
@@ -478,11 +478,11 @@ void DrawLibrary(Workspace& workspace)
     ImGui::Spacing();
     const std::vector<NodeKind>& kinds = workspace.m_Doc->Kinds();
     const bool filtering = workspace.m_LibraryFilter[0] != '\0';
-    static const ui::Category ORDER[] = { ui::Category::INPUT,  ui::Category::TEXTURE, ui::Category::COLOR,
-                                          ui::Category::VECTOR, ui::Category::SHADER,  ui::Category::UTILITY,
-                                          ui::Category::OUTPUT };
+    static const ui::NodeCategory ORDER[] = { ui::NodeCategory::INPUT,  ui::NodeCategory::TEXTURE, ui::NodeCategory::COLOR,
+                                          ui::NodeCategory::VECTOR, ui::NodeCategory::SHADER,  ui::NodeCategory::UTILITY,
+                                          ui::NodeCategory::OUTPUT };
     ImGui::BeginChild("##library_list", ImVec2(0, 0), ImGuiChildFlags_None);
-    for (ui::Category category : ORDER)
+    for (ui::NodeCategory category : ORDER)
     {
         u32 count = 0;
         for (const NodeKind& kind : kinds)
@@ -500,7 +500,7 @@ void DrawLibrary(Workspace& workspace)
             header,
             sizeof(header),
             "      %s  (%u)###cat%d",
-            ui::CategoryName(category),
+            ui::NodeCategoryName(category),
             count,
             static_cast<int>(category)
         );
@@ -520,7 +520,7 @@ void DrawLibrary(Workspace& workspace)
         (
             ImVec2(itemMin.x + 22.0f, midY - 6.0f),
             ImVec2(itemMin.x + 34.0f, midY + 6.0f),
-            ui::CategoryColor(category),
+            ui::NodeCategoryColor(category),
             3.0f
         );
         if (!open)
@@ -558,7 +558,7 @@ void DrawLibrary(Workspace& workspace)
             rowDl->AddText
             (
                 ImVec2(rowMin.x + 12.0f, cy - ImGui::GetFontSize() * 0.5f),
-                ui::Color(ui::UiColor::TEXT),
+                ui::ThemeColor(ui::ColorRole::TEXT),
                 kind.m_Name
             );
             f32 dotX = rowMin.x + rowWidth - 10.0f;
@@ -676,15 +676,15 @@ void DrawInspector(Workspace& workspace)
         const f32 w = ImGui::GetContentRegionAvail().x;
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         drawList
-            ->AddRectFilled(a, ImVec2(a.x + w, a.y + 34.0f), ui::Scale(ui::CategoryColor(row.m_Category), 0.9f), 7.0f);
-        ImGui::PushFont(fonts.m_UiBold, FONT_HEADING);
-        drawList->AddText(ImVec2(a.x + 12.0f, a.y + 8.0f), ui::Color(ui::UiColor::TEXT), row.m_Title);
+            ->AddRectFilled(a, ImVec2(a.x + w, a.y + 34.0f), ui::ScaleBrightness(ui::NodeCategoryColor(row.m_Category), 0.9f), 7.0f);
+        ImGui::PushFont(fonts.m_Bold, FONT_HEADING);
+        drawList->AddText(ImVec2(a.x + 12.0f, a.y + 8.0f), ui::ThemeColor(ui::ColorRole::TEXT), row.m_Title);
         ImGui::PopFont();
-        const char* cat = ui::CategoryName(row.m_Category);
+        const char* cat = ui::NodeCategoryName(row.m_Category);
         drawList->AddText
         (
             ImVec2(a.x + w - ImGui::CalcTextSize(cat).x - 12.0f, a.y + 9.0f),
-            ui::WithAlpha(ui::Color(ui::UiColor::TEXT), 170),
+            ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 170),
             cat
         );
         ImGui::Dummy(ImVec2(w, 38.0f));
@@ -695,12 +695,12 @@ void DrawInspector(Workspace& workspace)
     }
     if (const char* message = workspace.m_Doc->NodeMessage(node))
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, ui::Color(ui::UiColor::STATUS_ERROR));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ThemeColor(ui::ColorRole::STATUS_ERROR));
         ImGui::TextWrapped("%s", message);
         ImGui::PopStyleColor();
     }
     const u32 kind = workspace.m_Doc->KindOf(node);
-    if (kind != ui::NONE)
+    if (kind != ui::INVALID_INDEX)
     {
         ImGui::TextDisabled("%s", workspace.m_Doc->Kinds()[kind].m_Description);
     }
@@ -712,27 +712,27 @@ void DrawInspector(Workspace& workspace)
         NodeSettings after = before;
         if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen) && DrawNodeSettingsInspector(after))
         {
-            ApplyNodeSettings(*workspace.m_Doc, workspace.m_Canvas.m_NodeSelected, node, before, after);
+            ApplyNodeSettings(*workspace.m_Doc, workspace.m_Canvas.m_IsNodeSelected, node, before, after);
         }
     }
     else
     {
-        bool preview = (row.m_Flags & ui::NODE_PREVIEW) != 0;
+        bool preview = (row.m_Flags & ui::NODE_SHOW_PREVIEW) != 0;
         bool bypass = (row.m_Flags & ui::NODE_BYPASSED) != 0;
         bool active = (row.m_Flags & ui::NODE_ACTIVE) != 0;
         if (ImGui::Checkbox("Thumbnail", &preview))
         {
-            workspace.m_Doc->ToggleFlag(workspace.m_Canvas.m_NodeSelected, ui::NODE_PREVIEW);
+            workspace.m_Doc->ToggleFlag(workspace.m_Canvas.m_IsNodeSelected, ui::NODE_SHOW_PREVIEW);
         }
         ImGui::SameLine();
         if (ImGui::Checkbox("Bypass", &bypass))
         {
-            workspace.m_Doc->ToggleFlag(workspace.m_Canvas.m_NodeSelected, ui::NODE_BYPASSED);
+            workspace.m_Doc->ToggleFlag(workspace.m_Canvas.m_IsNodeSelected, ui::NODE_BYPASSED);
         }
         ImGui::SameLine();
         if (ImGui::Checkbox("Preview this", &active))
         {
-            workspace.m_Doc->SetActive(active ? node : ui::NONE);
+            workspace.m_Doc->SetActive(active ? node : ui::INVALID_INDEX);
         }
     }
     ImGui::Spacing();
@@ -752,7 +752,7 @@ void DrawInspector(Workspace& workspace)
     }
     if (ImGui::CollapsingHeader("Compiled term", ImGuiTreeNodeFlags_None))
     {
-        ImGui::PushFont(fonts.m_Mono, 14.0f);
+        ImGui::PushFont(fonts.m_Monospace, 14.0f);
         ImGui::TextDisabled("t%u = %s(", node, row.m_Title);
         ImGui::TextDisabled("  ...)  ; term inspector arrives with the compiler");
         ImGui::PopFont();
@@ -779,7 +779,7 @@ void DrawViewport(Workspace& workspace)
     (
         origin,
         ImVec2(origin.x + avail.x, origin.y + avail.y),
-        ui::Color(ui::UiColor::CANVAS_BG),
+        ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND),
         6.0f
     );
     const char* title = "none";
@@ -826,18 +826,18 @@ void DrawViewport(Workspace& workspace)
             const f32 t = static_cast<f32>(i) / static_cast<f32>(STEPS - 1);
             const f32 r = radius * (1.0f - t * 0.92f);
             const ImVec2 c(centre.x - radius * 0.28f * t, centre.y - radius * 0.32f * t);
-            const u32 color = ui::Mix(ui::Scale(base, 0.35f), ui::Mix(base, ui::PACKED_WHITE, 0.55f), t);
+            const u32 color = ui::MixColors(ui::ScaleBrightness(base, 0.35f), ui::MixColors(base, ui::PACKED_WHITE, 0.55f), t);
             drawList->AddCircleFilled(c, r, color, 48);
         }
         drawList->AddCircle(centre, radius, ui::WithAlpha(ui::PACKED_BLACK, 90), 64, 1.5f);
         drawList->AddText
         (
             ImVec2(origin.x + 12.0f, origin.y + avail.y - 24.0f),
-            ui::WithAlpha(ui::Color(ui::UiColor::TEXT_DIM), 150),
+            ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
             "CPU placeholder (no GPU preview available)"
         );
     }
-    drawList->AddText(ImVec2(origin.x + 12.0f, origin.y + 10.0f), ui::Color(ui::UiColor::TEXT_DIM), title);
+    drawList->AddText(ImVec2(origin.x + 12.0f, origin.y + 10.0f), ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), title);
     if (slot.m_OverlayText[0] != '\0')
     {
         const ImVec2 textSize = ImGui::CalcTextSize(slot.m_OverlayText);
@@ -846,10 +846,10 @@ void DrawViewport(Workspace& workspace)
         (
             box,
             ImVec2(box.x + textSize.x + 14.0f, box.y + textSize.y + 10.0f),
-            ui::Color(ui::UiColor::OVERLAY_BG),
+            ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
             4.0f
         );
-        drawList->AddText(ImVec2(box.x + 7.0f, box.y + 5.0f), ui::Color(ui::UiColor::TEXT), slot.m_OverlayText);
+        drawList->AddText(ImVec2(box.x + 7.0f, box.y + 5.0f), ui::ThemeColor(ui::ColorRole::TEXT), slot.m_OverlayText);
     }
 
     // Input forwarding: one invisible button over the whole panel; button state is kept while a drag leaves the panel.
@@ -896,7 +896,7 @@ void DrawLog(Workspace& workspace)
     }
     ImGui::Separator();
     ImGui::BeginChild("##log_lines", ImVec2(0, 0), ImGuiChildFlags_None);
-    ImGui::PushFont(ui::GetFonts().m_Mono, 14.0f);
+    ImGui::PushFont(ui::GetFonts().m_Monospace, 14.0f);
     for (const LogLine& line : workspace.m_Log)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, LevelColor(line.m_Level));
@@ -927,12 +927,12 @@ void ApplyCanvasEvents(Workspace& workspace, const ui::GraphView& viewAtDraw)
     {
         doc.MoveSelection(ev.m_MovedNodes, ev.m_MovedFrames, ev.m_MoveDelta);
     }
-    std::sort(ev.m_Disconnects.begin(), ev.m_Disconnects.end(), std::greater<u32>());
-    for (u32 link : ev.m_Disconnects)
+    std::sort(ev.m_RemovedLinks.begin(), ev.m_RemovedLinks.end(), std::greater<u32>());
+    for (u32 link : ev.m_RemovedLinks)
     {
         doc.Disconnect(link);
     }
-    for (const ui::LinkRow& c : ev.m_Connects)
+    for (const ui::LinkRow& c : ev.m_AddedLinks)
     {
         if (doc.Connect(c.m_FromSocket, c.m_ToSocket))
         {
@@ -946,45 +946,45 @@ void ApplyCanvasEvents(Workspace& workspace, const ui::GraphView& viewAtDraw)
             );
         }
     }
-    if (ev.m_DropOnEmpty)
+    if (ev.m_WasLinkDroppedOnEmpty)
     {
         OpenSearch
         (
             workspace,
-            ui::ScreenToWorld(canvas.m_View, canvas.m_Origin, FromIm(ImGui::GetIO().MousePos)),
-            ev.m_DropSocket
+            ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, FromImVec2(ImGui::GetIO().MousePos)),
+            ev.m_DroppedLinkSocket
         );
     }
-    if (ev.m_DoubleClickEmpty)
+    if (ev.m_WasEmptyDoubleClicked)
     {
-        OpenSearch(workspace, ev.m_ClickWorld, ui::NONE);
+        OpenSearch(workspace, ev.m_ClickWorldPosition, ui::INVALID_INDEX);
     }
-    if (ev.m_AddRequested)
+    if (ev.m_IsAddNodeRequested)
     {
-        OpenSearch(workspace, ev.m_ClickWorld, ui::NONE);
+        OpenSearch(workspace, ev.m_ClickWorldPosition, ui::INVALID_INDEX);
     }
-    if (ev.m_SetActiveNode != ui::NONE)
+    if (ev.m_NewActiveNode != ui::INVALID_INDEX)
     {
-        doc.SetActive(ev.m_SetActiveNode);
-        WorkspaceLog(workspace, LogLevel::INFO, "Preview shows %s", viewAtDraw.m_Nodes[ev.m_SetActiveNode].m_Title);
+        doc.SetActive(ev.m_NewActiveNode);
+        WorkspaceLog(workspace, LogLevel::INFO, "Preview shows %s", viewAtDraw.m_Nodes[ev.m_NewActiveNode].m_Title);
     }
-    if (ev.m_DeleteRequested)
+    if (ev.m_IsDeleteRequested)
     {
         RunCommand(workspace, Cmd::DELETE_SELECTION);
     }
-    if (ev.m_BypassRequested)
+    if (ev.m_IsBypassRequested)
     {
         RunCommand(workspace, Cmd::BYPASS);
     }
-    if (ev.m_FrameSelectionRequested)
+    if (ev.m_IsFrameSelectionRequested)
     {
         RunCommand(workspace, Cmd::FRAME);
     }
-    if (ev.m_ContextMenu)
+    if (ev.m_IsContextMenuRequested)
     {
         workspace.m_ContextOpen = true;
-        workspace.m_ContextNode = ev.m_ContextNode;
-        workspace.m_ContextWorld = ev.m_ClickWorld;
+        workspace.m_ContextNode = ev.m_ContextMenuNode;
+        workspace.m_ContextWorld = ev.m_ClickWorldPosition;
         ImGui::OpenPopup("##graph_context");
     }
 }
@@ -992,7 +992,7 @@ void ApplyCanvasEvents(Workspace& workspace, const ui::GraphView& viewAtDraw)
 void DrawGraph(Workspace& workspace)
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec4(ui::Color(ui::UiColor::CANVAS_BG)));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec4(ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND)));
     const bool open = ImGui::Begin
     (
         "Graph",
@@ -1011,8 +1011,8 @@ void DrawGraph(Workspace& workspace)
     workspace.m_GraphCentreWorld = ScreenToWorld
     (
         workspace.m_Canvas.m_View,
-        workspace.m_Canvas.m_Origin,
-        workspace.m_Canvas.m_Origin + workspace.m_Canvas.m_Size * 0.5f
+        workspace.m_Canvas.m_ScreenOrigin,
+        workspace.m_Canvas.m_ScreenOrigin + workspace.m_Canvas.m_ScreenSize * 0.5f
     );
 
     if (ImGui::BeginDragDropTarget())
@@ -1022,7 +1022,7 @@ void DrawGraph(Workspace& workspace)
             u32 kind = 0;
             std::memcpy(&kind, payload->Data, sizeof(kind));
             const ui::Vec2 world =
-                ScreenToWorld(workspace.m_Canvas.m_View, workspace.m_Canvas.m_Origin, FromIm(ImGui::GetIO().MousePos));
+                ScreenToWorld(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenOrigin, FromImVec2(ImGui::GetIO().MousePos));
             const u32 node = workspace.m_Doc->AddNode(kind, world);
             SelectOnly(workspace, node);
             WorkspaceLog(workspace, LogLevel::INFO, "Added %s", workspace.m_Doc->Kinds()[kind].m_Name);
@@ -1031,10 +1031,10 @@ void DrawGraph(Workspace& workspace)
     }
     if (ImGui::BeginPopup("##graph_context"))
     {
-        const bool onNode = workspace.m_ContextNode != ui::NONE;
+        const bool onNode = workspace.m_ContextNode != ui::INVALID_INDEX;
         if (ImGui::MenuItem("Add node...", "Shift+A"))
         {
-            OpenSearch(workspace, workspace.m_ContextWorld, ui::NONE);
+            OpenSearch(workspace, workspace.m_ContextWorld, ui::INVALID_INDEX);
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Bypass", "M", false, onNode))
@@ -1086,7 +1086,7 @@ void ConnectNewNode(Workspace& workspace, u32 newNode, u32 fromSocket)
     {
         const u32 candidate = fresh.m_FirstSocket + s;
         const ui::SocketType other = view.m_Sockets[candidate].m_Type;
-        if (fromOutput ? ui::SocketsCompatible(type, other) : ui::SocketsCompatible(other, type))
+        if (fromOutput ? ui::AreSocketsCompatible(type, other) : ui::AreSocketsCompatible(other, type))
         {
             if (fromOutput)
             {
@@ -1111,7 +1111,7 @@ void DrawSearchPopup(Workspace& workspace)
     bool fromOutput = true;
     ui::SocketType linkType = ui::SocketType::FLOAT;
     const bool filterByLink =
-        workspace.m_SearchFromSocket != ui::NONE && workspace.m_SearchFromSocket < view.m_Sockets.size();
+        workspace.m_SearchFromSocket != ui::INVALID_INDEX && workspace.m_SearchFromSocket < view.m_Sockets.size();
     if (filterByLink)
     {
         linkType = view.m_Sockets[workspace.m_SearchFromSocket].m_Type;
@@ -1156,7 +1156,7 @@ void DrawSearchPopup(Workspace& workspace)
     bool keepOpen = true;
     if (ImGui::Begin("##add_node_search", &keepOpen, flags))
     {
-        ImGui::PushFont(ui::GetFonts().m_UiBold, FONT_HEADING);
+        ImGui::PushFont(ui::GetFonts().m_Bold, FONT_HEADING);
         if (filterByLink)
         {
             ImGui::TextColored
@@ -1218,16 +1218,16 @@ void DrawSearchPopup(Workspace& workspace)
             (
                 ImVec2(p.x + 6.0f, cy - 5.0f),
                 ImVec2(p.x + 16.0f, cy + 5.0f),
-                ui::CategoryColor(kind.m_Category),
+                ui::NodeCategoryColor(kind.m_Category),
                 3.0f
             );
             drawList->AddText
             (
                 ImVec2(p.x + 26.0f, cy - ImGui::GetFontSize() * 0.5f),
-                ui::Color(ui::UiColor::TEXT),
+                ui::ThemeColor(ui::ColorRole::TEXT),
                 kind.m_Name
             );
-            const char* cat = ui::CategoryName(kind.m_Category);
+            const char* cat = ui::NodeCategoryName(kind.m_Category);
             drawList->AddText
             (
                 ImVec2
@@ -1235,7 +1235,7 @@ void DrawSearchPopup(Workspace& workspace)
                     p.x + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(cat).x - 6.0f,
                     cy - ImGui::GetFontSize() * 0.5f
                 ),
-                ui::Color(ui::UiColor::TEXT_DIM),
+                ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
                 cat
             );
             ImGui::PopID();
@@ -1297,7 +1297,7 @@ void DrawPalette(Workspace& workspace)
     ImGui::SetNextWindowSize(ImVec2(PALETTE_WIDTH, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 10.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, Vec4(ui::Color(ui::UiColor::ACCENT)));
+    ImGui::PushStyleColor(ImGuiCol_Border, Vec4(ui::ThemeColor(ui::ColorRole::ACCENT)));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
@@ -1318,7 +1318,7 @@ void DrawPalette(Workspace& workspace)
         {
             ImGui::SetKeyboardFocusHere();
         }
-        ImGui::PushFont(ui::GetFonts().m_Ui, 18.0f);
+        ImGui::PushFont(ui::GetFonts().m_Regular, 18.0f);
         ImGui::SetNextItemWidth(-1.0f);
         if (ImGui::InputTextWithHint
             (
@@ -1362,7 +1362,7 @@ void DrawPalette(Workspace& workspace)
             ImDrawList* drawList = ImGui::GetWindowDrawList();
             const f32 cy = p.y + ROW_HEIGHT * 0.5f - ImGui::GetFontSize() * 0.5f;
             const u32 textColor =
-                enabled ? ui::Color(ui::UiColor::TEXT) : ui::WithAlpha(ui::Color(ui::UiColor::TEXT_DIM), 110);
+                enabled ? ui::ThemeColor(ui::ColorRole::TEXT) : ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 110);
             drawList->AddText(ImVec2(p.x + 10.0f, cy), textColor, info.m_Name);
             if (info.m_Shortcut[0])
             {
@@ -1372,10 +1372,10 @@ void DrawPalette(Workspace& workspace)
                 (
                     a,
                     ImVec2(a.x + w + 12.0f, a.y + ImGui::GetFontSize() + 4.0f),
-                    ui::Color(ui::UiColor::FRAME_BG),
+                    ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
                     5.0f
                 );
-                drawList->AddText(ImVec2(a.x + 6.0f, cy), ui::Color(ui::UiColor::TEXT_DIM), info.m_Shortcut);
+                drawList->AddText(ImVec2(a.x + 6.0f, cy), ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), info.m_Shortcut);
             }
             ImGui::PopID();
         }
@@ -1434,8 +1434,8 @@ void HandleGlobalShortcuts(Workspace& workspace)
 void ApplyStartup(Workspace& workspace)
 {
     const ui::GraphView view = workspace.m_Doc->View();
-    workspace.m_Canvas.m_NodeSelected.assign(view.m_Nodes.size(), 0);
-    workspace.m_Canvas.m_FrameSelected.assign(view.m_Frames.size(), 0);
+    workspace.m_Canvas.m_IsNodeSelected.assign(view.m_Nodes.size(), 0);
+    workspace.m_Canvas.m_IsFrameSelected.assign(view.m_Frames.size(), 0);
     const char* s = workspace.m_Options.m_Select;
     while (*s)
     {
@@ -1447,11 +1447,11 @@ void ApplyStartup(Workspace& workspace)
         }
         if (index >= 0 && static_cast<std::size_t>(index) < view.m_Nodes.size())
         {
-            workspace.m_Canvas.m_NodeSelected[static_cast<std::size_t>(index)] = 1;
+            workspace.m_Canvas.m_IsNodeSelected[static_cast<std::size_t>(index)] = 1;
         }
         s = (*end == ',') ? end + 1 : end;
     }
-    if (workspace.m_Options.m_HaveZoom && workspace.m_Canvas.m_Size.x > 1.0f)
+    if (workspace.m_Options.m_HaveZoom && workspace.m_Canvas.m_ScreenSize.x > 1.0f)
     {
         ui::ComputeLayout(workspace.m_Canvas, view);
         ui::Vec2 target = ui::RectCenter(workspace.m_Canvas.m_Bounds);
@@ -1460,12 +1460,12 @@ void ApplyStartup(Workspace& workspace)
         {
             target = ui::RectCenter
             (
-                workspace.m_Canvas.m_NodeLayout[static_cast<std::size_t>(workspace.m_Options.m_Focus)].m_Rect
+                workspace.m_Canvas.m_NodeLayouts[static_cast<std::size_t>(workspace.m_Options.m_Focus)].m_Rect
             );
         }
         workspace.m_Canvas.m_View.m_Zoom = workspace.m_Options.m_Zoom;
-        workspace.m_Canvas.m_View = ui::CenterOn(workspace.m_Canvas.m_View, workspace.m_Canvas.m_Size, target);
-        workspace.m_Canvas.m_FitPending = false;
+        workspace.m_Canvas.m_View = ui::CenterViewOn(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenSize, target);
+        workspace.m_Canvas.m_IsFitPending = false;
     }
     if (std::strcmp(workspace.m_Options.m_Open, "framegraph") == 0)
     {
@@ -1490,7 +1490,7 @@ void ApplyStartup(Workspace& workspace)
     }
     else if (std::strcmp(workspace.m_Options.m_Open, "search") == 0)
     {
-        OpenSearch(workspace, workspace.m_GraphCentreWorld, ui::NONE);
+        OpenSearch(workspace, workspace.m_GraphCentreWorld, ui::INVALID_INDEX);
         std::snprintf(workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery), "%s", "tex");
     }
 }
@@ -1520,12 +1520,12 @@ void LoadScene(Workspace& workspace, const char* name)
         return;
     }
     workspace.m_Doc = std::move(doc);
-    workspace.m_Canvas.m_NodeSelected.clear();
-    workspace.m_Canvas.m_FrameSelected.clear();
-    workspace.m_Canvas.m_FitPending = true;
+    workspace.m_Canvas.m_IsNodeSelected.clear();
+    workspace.m_Canvas.m_IsFrameSelected.clear();
+    workspace.m_Canvas.m_IsFitPending = true;
     workspace.m_Canvas.m_InitialMinZoom =
         std::strcmp(name, "stress") == 0 ? 0.0f : INITIAL_MIN_ZOOM;  // stress opens zoomed out
-    workspace.m_Canvas.m_Mode = ui::DragMode::NONE;
+    workspace.m_Canvas.m_DragKind = ui::DragKind::NONE;
     const ui::GraphView view = workspace.m_Doc->View();
     WorkspaceLog
     (
@@ -1639,7 +1639,7 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
 
     if (workspace.m_FrameIndex < 3 && !workspace.m_Options.m_HaveZoom)
     {
-        workspace.m_Canvas.m_FitPending =
+        workspace.m_Canvas.m_IsFitPending =
             true;  // the dock layout settles over the first frames: fit again with the final size
     }
     DrawGraph(workspace);

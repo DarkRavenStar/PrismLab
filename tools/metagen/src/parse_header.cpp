@@ -716,7 +716,7 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
             Error(m_Tokens[open], "multi-dimensional arrays cannot be reflected (" + declaration.m_Name + ")");
             return true;
         }
-        field.m_Container = Container::ARRAY;
+        field.m_Container = ContainerKind::ARRAY;
         field.m_Count = JoinTokens(&m_Tokens[open + 1], &m_Tokens[nameAt]);
         if (field.m_Count.empty())
         {
@@ -758,12 +758,12 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
     {
         return typeLength >= 5 && tb[0].Is("std") && tb[1].Is("::") && tb[2].Is(name) && tb[3].Is('<') && te[-1].Is('>');
     };
-    if (field.m_Container == Container::NONE && isStd("vector"))
+    if (field.m_Container == ContainerKind::NONE && isStd("vector"))
     {
-        field.m_Container = Container::VECTOR;
+        field.m_Container = ContainerKind::VECTOR;
         field.m_Type = JoinTokens(tb + 4, te - 1);
     }
-    else if (field.m_Container == Container::NONE && isStd("array"))
+    else if (field.m_Container == ContainerKind::NONE && isStd("array"))
     {
         // Last top-level comma separates the element type and the count.
         const Token* comma = nullptr;
@@ -788,11 +788,11 @@ bool Parser::ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendi
             Error(*tb, "cannot read std::array arguments of " + declaration.m_Name + "::" + field.m_Name);
             return true;
         }
-        field.m_Container = Container::ARRAY;
+        field.m_Container = ContainerKind::ARRAY;
         field.m_Type = JoinTokens(tb + 4, comma);
         field.m_Count = JoinTokens(comma + 1, te - 1);
     }
-    else if (field.m_Container == Container::ARRAY && isStd("vector"))
+    else if (field.m_Container == ContainerKind::ARRAY && isStd("vector"))
     {
         Error(*tb, "arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")");
         return true;

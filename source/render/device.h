@@ -10,8 +10,8 @@
 
 #include <vector>
 
-#include <core/handle_pool.h>
-#include <core/types.h>
+#include <core/HandlePool.h>
+#include <core/BasicTypes.h>
 
 struct SDL_GPUDevice;
 struct SDL_GPUBuffer;

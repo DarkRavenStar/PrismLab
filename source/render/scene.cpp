@@ -11,13 +11,13 @@ namespace render
 MeshTable CreateMeshTable(u32 capacity)
 {
     MeshTable table;
-    table.m_Pool = core::HandlePoolCreate<MeshRec>(capacity);
+    table.m_Pool = core::CreateHandlePool<MeshRec>(capacity);
     return table;
 }
 
 void DestroyMeshTable(MeshTable& table)
 {
-    core::HandlePoolDestroy(table.m_Pool);
+    core::DestroyHandlePool(table.m_Pool);
     table = MeshTable{};
 }
 
@@ -28,8 +28,8 @@ MeshHandle AddMesh(MeshTable& table, const MeshData& data)
     rec.m_IndexCount = static_cast<u32>(data.m_Indices.size());
     rec.m_BaseVertex = static_cast<i32>(table.m_Vertices.size());
     rec.m_Bounds = data.m_Bounds;
-    const MeshHandle handle = core::HandleAlloc(table.m_Pool, rec);
-    if (core::HandleIsNull(handle))
+    const MeshHandle handle = core::AllocateHandle(table.m_Pool, rec);
+    if (core::IsInvalidHandle(handle))
     {
         return handle;
     }
@@ -43,25 +43,25 @@ MeshHandle AddMesh(MeshTable& table, const MeshData& data)
 MaterialTable CreateMaterialTable(u32 capacity)
 {
     MaterialTable table;
-    table.m_Pool = core::HandlePoolCreate<MaterialRec>(capacity);
+    table.m_Pool = core::CreateHandlePool<MaterialRec>(capacity);
     return table;
 }
 
 void DestroyMaterialTable(MaterialTable& table)
 {
-    core::HandlePoolDestroy(table.m_Pool);
+    core::DestroyHandlePool(table.m_Pool);
     table = MaterialTable{};
 }
 
 MaterialHandle AddMaterial(MaterialTable& table, const MaterialRec& rec)
 {
     ++table.m_Version;
-    return core::HandleAlloc(table.m_Pool, rec);
+    return core::AllocateHandle(table.m_Pool, rec);
 }
 
 void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRec& rec)
 {
-    if (MaterialRec* slot = core::HandleGet(table.m_Pool, handle))
+    if (MaterialRec* slot = core::FindHandlePoolItem(table.m_Pool, handle))
     {
         *slot = rec;
         ++table.m_Version;
@@ -126,7 +126,7 @@ void WriteRow(InstanceTable& table, const MeshRec& mesh, u32 row, const Affine& 
 
 u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc)
 {
-    const MeshRec* mesh = core::HandleGet(meshes.m_Pool, desc.m_Mesh);
+    const MeshRec* mesh = core::FindHandlePoolItem(meshes.m_Pool, desc.m_Mesh);
     if (mesh == nullptr)
     {
         return INVALID_ROW;
@@ -150,8 +150,8 @@ u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDes
         table.m_Material.push_back(0);
     }
     table.m_PassMask[row] = desc.m_PassMask;
-    table.m_Mesh[row] = desc.m_Mesh.index;
-    table.m_Material[row] = desc.m_Material.index;
+    table.m_Mesh[row] = desc.m_Mesh.m_Index;
+    table.m_Material[row] = desc.m_Material.m_Index;
     WriteRow(table, *mesh, row, desc.m_WorldFromLocal);
     return row;
 }
@@ -174,7 +174,7 @@ void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const 
     {
         return;
     }
-    WriteRow(table, meshes.m_Pool.items[table.m_Mesh[row]], row, worldFromLocal);
+    WriteRow(table, meshes.m_Pool.m_Items[table.m_Mesh[row]], row, worldFromLocal);
 }
 
 u32 LiveInstanceCount(const InstanceTable& table)
@@ -217,16 +217,16 @@ void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* 
 void PackMeshInfos(const MeshTable& meshes, std::vector<MeshInfoGpu>& out)
 {
     u32 slots = 0;
-    for (u32 i = 0; i < meshes.m_Pool.capacity; ++i)
+    for (u32 i = 0; i < meshes.m_Pool.m_Capacity; ++i)
     {
-        slots = meshes.m_Pool.inUse[i] != 0 ? i + 1 : slots;
+        slots = meshes.m_Pool.m_InUse[i] != 0 ? i + 1 : slots;
     }
     out.assign(slots, MeshInfoGpu{});
     for (u32 i = 0; i < slots; ++i)
     {
-        if (meshes.m_Pool.inUse[i] != 0)
+        if (meshes.m_Pool.m_InUse[i] != 0)
         {
-            const MeshRec& rec = meshes.m_Pool.items[i];
+            const MeshRec& rec = meshes.m_Pool.m_Items[i];
             out[i] = { rec.m_IndexCount, rec.m_FirstIndex, rec.m_BaseVertex, 1 };
         }
     }
@@ -235,18 +235,18 @@ void PackMeshInfos(const MeshTable& meshes, std::vector<MeshInfoGpu>& out)
 void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out)
 {
     u32 used = 0;  // one past the highest slot in use: the GPU array need not cover the whole pool capacity
-    for (u32 i = 0; i < table.m_Pool.capacity; ++i)
+    for (u32 i = 0; i < table.m_Pool.m_Capacity; ++i)
     {
-        used = table.m_Pool.inUse[i] != 0 ? i + 1 : used;
+        used = table.m_Pool.m_InUse[i] != 0 ? i + 1 : used;
     }
     out.assign(used, MaterialGpu{});
     for (u32 i = 0; i < used; ++i)
     {
-        if (table.m_Pool.inUse[i] == 0)
+        if (table.m_Pool.m_InUse[i] == 0)
         {
             continue;
         }
-        const MaterialRec& rec = table.m_Pool.items[i];
+        const MaterialRec& rec = table.m_Pool.m_Items[i];
         out[i].m_BaseColorMetallic[0] = rec.m_BaseColor[0];
         out[i].m_BaseColorMetallic[1] = rec.m_BaseColor[1];
         out[i].m_BaseColorMetallic[2] = rec.m_BaseColor[2];

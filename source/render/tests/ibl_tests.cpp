@@ -5,7 +5,7 @@
 #include <vector>
 
 #include <render/ibl.h>
-#include <test/test.h>
+#include <test/TestFramework.h>
 
 using namespace render;
 

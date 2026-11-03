@@ -1,7 +1,7 @@
 // source/editor/capture.cpp
 // Screenshot: SDL_RenderReadPixels, drop the alpha channel, SDL_SavePNG (SDL's own PNG writer, no extra dependency).
 #include <SDL3/SDL.h>
-#include <core/log.h>
+#include <core/Log.h>
 #include <editor/capture.h>
 
 namespace editor

@@ -8,8 +8,8 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
-#include <core/log.h>
-#include <profile/profile.h>
+#include <core/Log.h>
+#include <profile/Profile.h>
 
 namespace render
 {
@@ -50,7 +50,7 @@ bool ReadBlob(const char* directory, const char* kernel, const char* extension, 
 // Makes `handle` a buffer of at least `bytes` (grown by half); true when it was created anew.
 bool Ensure(Device& device, BufferHandle& handle, u32 bytes, u32 usage, const char* name)
 {
-    BufferRes* current = core::HandleGet(device.m_Buffers, handle);
+    BufferRes* current = core::FindHandlePoolItem(device.m_Buffers, handle);
     if (current != nullptr && current->m_Size >= bytes)
     {
         return false;
@@ -92,7 +92,7 @@ bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
               .m_ThreadsY = 1,
               .m_ThreadsZ = 1 }
         );
-        if (core::HandleIsNull(culler.m_Kernels[k]))
+        if (core::IsInvalidHandle(culler.m_Kernels[k]))
         {
             DestroyGpuCuller(culler);
             return false;

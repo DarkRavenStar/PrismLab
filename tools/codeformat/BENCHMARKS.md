@@ -12,7 +12,7 @@ Full table: [bench-output.txt](bench-output.txt) (msvc build; clang-cl in [bench
 | schedule_canvas.cpp | 96262 | 173.1 µs | 391.2 / 418.9 µs | 288.6 / 309.2 µs |
 | theme.h | 10420 | 4.1 µs | 5.6 / 5.8 µs | 4.9 / 5.1 µs |
 | critical_path.cpp | 3450 | 3.9 µs | 6.5 / 6.7 µs | 5.8 / 6.0 µs |
-| json.cpp | 55882 | 81.7 µs | 192.1 / 203.5 µs | 125.1 / 136.0 µs |
+| Json.cpp | 55882 | 81.7 µs | 192.1 / 203.5 µs | 125.1 / 136.0 µs |
 | render_graph_layout.cpp | 13282 | 13.5 µs | 21.3 / 22.7 µs | 17.5 / 18.8 µs |
 | stage_probe.cpp | 1187 | 0.5 µs | 0.8 / 0.9 µs | 0.8 / 0.8 µs |
 

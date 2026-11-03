@@ -66,7 +66,7 @@ struct Token
 // [file.name] File names are PascalCase and name what they hold; this folder's own example is StyleExampleTypes.h, included
 //   below. One header and its .cpp share the stem (HandlePool.h / HandlePool.cpp). Folders are lowercase.
 //   GOOD ->  #include "StyleExampleTypes.h"      (core/HandlePool.h, render/TextureCache.cpp, editor/ThemeColors.h)
-//   BAD  ->  #include "style_example_types.h"    (handle_pool.h, types.h)
+//   BAD  ->  #include "style_example_types.h"    (HandlePool.h, types.h)
 
 // [file.layout] include/ and src/ are merged: a module is one folder holding its headers and sources side by side
 //   (render/TextureCache.h, render/TextureCache.cpp). Tests and benchmarks live in tests/ and bench/ below it. [rev]
@@ -108,10 +108,10 @@ namespace naming                                  // namespace: lowercase
 {
     constexpr u32 MAX_NODES = 1024;               // constant: UPPER_SNAKE
 
-    template <class Element>                      // template parameter: PascalCase
+    template <class ContainerTraits>                      // template parameter: PascalCase
     struct NodeList                               // type: PascalCase
     {
-        Element* m_Items = nullptr;               // data member: m_PascalCase
+        ContainerTraits* m_Items = nullptr;               // data member: m_PascalCase
         u32 m_Count = 0;
     };
 
@@ -216,15 +216,15 @@ inline constexpr bool HasFlag(StageFlags flags, StageFlags wanted)
     return (static_cast<u8>(flags) & static_cast<u8>(wanted)) != 0;
 }
 
-// [enum.count] A count or sentinel value is named COUNT and is not a real value. [rev]
+// [enum.count] A count or sentinel value is named STRING_COUNT and is not a real value. [rev]
 enum class Stage : u8
 {
     STRUCTURE,
     SIMULATION,
     RENDER,
-    COUNT,
+    STRING_COUNT,
 };
-inline constexpr u32 STAGE_COUNT = static_cast<u32>(Stage::COUNT);
+inline constexpr u32 STAGE_COUNT = static_cast<u32>(Stage::STRING_COUNT);
 
 // --------------------------------------------------------------------------------------------------------------------
 // STRUCTS AND CLASSES  (data-oriented design first)
@@ -415,7 +415,7 @@ Color BlendColorsInLinearSpace
 Color BlendColors(const Color& from, const Color& to, float amount);   // fits: one line
 
 // [func.unused] An unused parameter or variable is marked with MARK_UNUSED(x) in the body, not (void)x and not a removed name.
-//   Same definition as engine/core/types.h; standalone tools define the same line locally. [rev]
+//   Same definition as engine/core/BasicTypes.h; standalone tools define the same line locally. [rev]
 #define MARK_UNUSED(x) static_cast<void>(x)
 inline u32 NoOpHandler(u32 eventId, void* userData)
 {

@@ -149,16 +149,16 @@ void TestGoldenModel(const fs::path& dir)
         );
         CHECK
         (
-            t.m_Fields[2].m_Container == metagen::Container::ARRAY && t.m_Fields[2].m_Type == "geo::Vec3" &&
+            t.m_Fields[2].m_Container == metagen::ContainerKind::ARRAY && t.m_Fields[2].m_Type == "geo::Vec3" &&
                 t.m_Fields[2].m_Count == "2",
             "m_Bounds: %s [%s]",
             t.m_Fields[2].m_Type.c_str(),
             t.m_Fields[2].m_Count.c_str()
         );
-        CHECK(t.m_Fields[4].m_Container == metagen::Container::ARRAY && t.m_Fields[4].m_Count == "4", "m_Weights");
+        CHECK(t.m_Fields[4].m_Container == metagen::ContainerKind::ARRAY && t.m_Fields[4].m_Count == "4", "m_Weights");
         CHECK
         (
-            t.m_Fields[5].m_Container == metagen::Container::VECTOR && t.m_Fields[5].m_Type == "geo::SocketType",
+            t.m_Fields[5].m_Container == metagen::ContainerKind::VECTOR && t.m_Fields[5].m_Type == "geo::SocketType",
             "m_Sockets"
         );
         CHECK(t.m_Fields[6].m_Type == "std::string", "m_Name: %s", t.m_Fields[6].m_Type.c_str());
