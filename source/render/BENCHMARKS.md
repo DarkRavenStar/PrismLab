@@ -97,8 +97,34 @@ The visible counts in the table differ by a handful (2519 against 2522, 220720 a
 
 - A draw count read from a GPU buffer (`vkCmdDrawIndexedIndirectCount`, ExecuteIndirect with a count buffer): SDL's `draw_count` is a CPU argument, so empty meshes still cost an empty draw.
 - Draw ID in the shader and per-draw data: the instance row list and `first_instance` stand in for it, which is why the indirect `first_instance` must be non-zero.
-- Timestamp queries (GPU ms), mesh shaders, bindless descriptor tables (a material table indexed by id works only through storage buffers), cluster/meshlet culling, a hierarchical depth buffer pass (it needs compute on a depth texture: possible in principle, not built).
+- Timestamp queries (GPU ms), mesh shaders, bindless descriptor tables (a material table indexed by id works only through storage buffers), cluster/meshlet culling (the Hi-Z pyramid is built: see the next section).
 - Pipeline barriers and queue choice: SDL decides; the four compute passes are separate SDL compute passes so it inserts the barriers between them.
+
+## Hi-Z occlusion culling
+
+`prismlab_render --scene stress --instances N --frames 100 --cull cpu|gpu [--occlusion on] --backend vulkan|direct3d12`, 1280 x 720, the stress lattice and camera of the tables above (a camera just outside one face of a dense volume: much of the frustum is hidden behind the near instances), same machine as above, 2026-11-07.
+Debug build of the tool (MinGW GCC, the `window` preset; the shaders are the same in any build, so only the CPU columns are inflated: the CPU path costs 4.1 ms at 100k here against 0.64 ms in the Release table above).
+Median of 100 frames, frame wall time = recording, submission and the wait for the GPU.
+Occlusion needs a few frames to settle (frame 0 draws everything, there is no depth yet); the camera and its orbit are the ones of the tables above.
+
+| instances | path | drawn | triangles | passes (render + compute) | attachment bytes | CPU ms | frame wall ms |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 100k | CPU | 23441 | 6.74 M | 1 + 0 | 3.7 MB | 4.088 | 5.170 |
+| 100k | GPU frustum | 23441 | 6.74 M | 1 + 1 | 3.7 MB | 0.022 | 0.977 |
+| 100k | GPU frustum + Hi-Z | 11007 | 2.57 M | 2 + 14 | 18.4 MB | 0.059 | 0.842 |
+| 1M | CPU | 220750 | 63.9 M | 1 + 0 | 3.7 MB | 39.720 | 48.045 |
+| 1M | GPU frustum | 220750 | 63.9 M | 1 + 1 | 3.7 MB | 0.032 | 6.463 |
+| 1M | GPU frustum + Hi-Z | 66969 | 16.3 M | 2 + 14 | 18.4 MB | 0.064 | 2.274 |
+
+Direct3D 12 at 100k: GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts as Vulkan).
+
+### What the numbers say
+
+- Where the view is mostly hidden the pass pays: at 1M instances the frame goes from 6.5 to 2.3 ms (65 % less) because the rasterizer draws 16 M triangles instead of 64 M; at 100k the gain is 14 % (0.98 to 0.84 ms), the pyramid and the second pass eat most of it.
+- What it costs: 14 compute passes (11 pyramid levels at 1280 x 720, two culling phases, the history update), a second forward pass, and attachment traffic of 18.4 MB per frame against 3.7 MB (the depth is stored once for the pyramid and colour and depth are loaded again by the second pass). On a tile GPU that traffic is the price to check first; it is not measured on one.
+- The drawn count includes instances that phase 1 drew from last frame's history and this frame's depth then hides; they are counted in the stats panel's "occluded" too, so `drawn + occluded` can exceed the frustum count while a view settles.
+- A scene where nothing hides anything gains nothing and pays the cost above: `--occlusion` is off by default.
+- Conservative by test: `prismlab_render_occlusion_test` (both backends) renders a wall over a field of spheres with the camera turning and compares every picture with the frustum-only picture (mean difference 0.000, 765 of 1657 frustum-visible instances hidden over the run).
 
 ## GPU particles
 

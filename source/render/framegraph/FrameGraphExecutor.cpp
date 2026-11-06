@@ -23,6 +23,8 @@ TextureFormat ToDeviceFormat(FrameGraphTextureFormat format)
             return TextureFormat::RGBA32F;
         case FrameGraphTextureFormat::D32F:
             return TextureFormat::D32F;
+        case FrameGraphTextureFormat::R32F:
+            return TextureFormat::R32F;
     }
     return TextureFormat::RGBA8;
 }
@@ -67,6 +69,35 @@ TextureHandle UnpackTextureHandle(u64 userData)
     return { .m_Index = static_cast<u32>(userData & 0xffffffffu), .m_Generation = static_cast<u32>(userData >> 32) };
 }
 
+u64 PackBufferHandle(BufferHandle handle)
+{
+    return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
+}
+
+BufferHandle UnpackBufferHandle(u64 userData)
+{
+    return { .m_Index = static_cast<u32>(userData & 0xffffffffu), .m_Generation = static_cast<u32>(userData >> 32) };
+}
+
+TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture)
+{
+    if (context.m_Graph == nullptr || context.m_GpuPool == nullptr ||
+        texture.m_Index >= context.m_Graph->m_Textures.size())
+    {
+        return {};
+    }
+    return FindGpuTexture(*context.m_Graph, *context.m_GpuPool, texture);
+}
+
+BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer)
+{
+    if (context.m_Graph == nullptr || buffer.m_Index >= context.m_Graph->m_Buffers.size())
+    {
+        return {};
+    }
+    return UnpackBufferHandle(context.m_Graph->m_Buffers[buffer.m_Index].m_ExternalHandle);
+}
+
 FrameGraphExecuteResult ExecuteFrameGraph(
     const FrameGraph& graph,
     FrameGraphPool& pool,
@@ -106,7 +137,9 @@ FrameGraphExecuteResult ExecuteFrameGraph(
                 { .m_DebugName = gpuPool.m_DebugNames[slotIndex].c_str(),
                   .m_Width = want.m_Width,
                   .m_Height = want.m_Height,
-                  .m_Format = ToDeviceFormat(want.m_Format) }
+                  .m_Format = ToDeviceFormat(want.m_Format),
+                  .m_IsSampledDepth = want.m_Format == FrameGraphTextureFormat::D32F,  // Hi-Z reads the depth
+                  .m_IsComputeWritable = want.m_Format == FrameGraphTextureFormat::R32F }
             );
             gpuPool.m_Descs[slotIndex] = want;
             if (core::IsInvalidHandle(gpuPool.m_Textures[slotIndex]))
@@ -120,6 +153,19 @@ FrameGraphExecuteResult ExecuteFrameGraph(
         if (group.m_Kind == FrameGraphPassKind::COPY)
         {
             result.m_ReadbackTexture = FindGpuTexture(graph, gpuPool, group.m_ReadbackSource);
+            continue;
+        }
+        if (group.m_Kind == FrameGraphPassKind::COMPUTE || group.m_Kind == FrameGraphPassKind::TRANSFER)
+        {
+            // No render pass: the callback records its own compute passes or copies in declaration order.
+            for (const u32 passIndex : group.m_DeclaredPasses)
+            {
+                const FrameGraphPassContext context = { .m_Graph = &graph,
+                                                        .m_PassIndex = passIndex,
+                                                        .m_NativeRenderPass = nullptr,
+                                                        .m_GpuPool = &gpuPool };
+                graph.m_Passes[passIndex].m_Execute(context);
+            }
             continue;
         }
         SDL_GPUColorTargetInfo colorTargets[FRAME_GRAPH_MAX_COLOR_ATTACHMENTS] = {};
@@ -159,7 +205,8 @@ FrameGraphExecuteResult ExecuteFrameGraph(
         {
             const FrameGraphPassContext context = { .m_Graph = &graph,
                                                     .m_PassIndex = passIndex,
-                                                    .m_NativeRenderPass = renderPass };
+                                                    .m_NativeRenderPass = renderPass,
+                                                    .m_GpuPool = &gpuPool };
             graph.m_Passes[passIndex].m_Execute(context);
         }
         SDL_EndGPURenderPass(renderPass);

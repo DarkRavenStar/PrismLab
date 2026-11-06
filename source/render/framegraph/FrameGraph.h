@@ -7,6 +7,9 @@
 //     the same attachments into one render pass, derives each attachment's load / store op (a transient that nobody reads
 //     later is never stored: on a tile GPU it never leaves tile memory), and assigns transient textures to pool slots by
 //     lifetime (equal format and size, disjoint lifetimes share one slot: pool reuse; true memory aliasing is not implemented);
+//   * compute and transfer passes: buffers are graph resources (imported, with a size), a compute pass reads and writes buffers and
+//     storage textures and samples textures; the plan derives the barriers between passes (read after write, write after
+//     read, write after write) and refuses a read of something nobody wrote;
 //   * the result is plain data (FgPlan, FrameGraphDebugView) that the executor (FrameGraphExecutor.h) and the editor read.
 // This file has no GPU dependency: the planning is tested host-free (tests/FrameGraphTests.cpp).
 //
@@ -46,6 +49,7 @@ enum class FrameGraphTextureFormat : u8
     RGBA16F,
     RGBA32F,
     D32F,
+    R32F,  // one float channel: the Hi-Z depth pyramid levels (written by compute as a storage texture, sampled later)
 };
 
 u32 BytesPerPixel(FrameGraphTextureFormat format);
@@ -64,6 +68,24 @@ inline u64 TextureBytes(const FrameGraphTextureDesc& desc)
 {
     return static_cast<u64>(desc.m_Width) * desc.m_Height * BytesPerPixel(desc.m_Format);
 }
+
+// Typed handle: an index into the graph's buffer table for this frame. Buffers are imported only (the cull state, the instance
+// table, the visibility history): their GPU objects outlive the frame and the callbacks bind them themselves.
+struct FrameGraphBuffer
+{
+    u32 m_Index = FRAME_GRAPH_INVALID_INDEX;
+};
+
+inline bool IsValid(FrameGraphBuffer buffer)
+{
+    return buffer.m_Index != FRAME_GRAPH_INVALID_INDEX;
+}
+
+struct FrameGraphBufferDesc
+{
+    const char* m_DebugName = "";
+    u64 m_Size = 0;
+};
 
 // Typed handle: an index into the graph's texture table for this frame.
 struct FrameGraphTexture
@@ -93,6 +115,8 @@ enum class FrameGraphPassKind : u8
 {
     RENDER,
     COPY,  // a readback of a texture to the CPU
+    COMPUTE,  // compute dispatches: the callback records its own SDL compute passes (it gets no render pass)
+    TRANSFER,  // buffer / texture uploads: the callback runs the copies (FlushUploads), it gets no render pass
 };
 
 struct FrameGraphClearValue
@@ -126,6 +150,17 @@ struct FrameGraphTextureRecord
     i32 m_PoolSlot = -1;  // pool slot of a transient
 };
 
+struct FrameGraphBufferRecord
+{
+    FrameGraphBufferDesc m_Desc;
+    std::string m_NameStorage;  // m_Desc.m_DebugName points here
+    bool m_HasContent = false;  // holds valid data before the frame (a persistent table, last frame's history)
+    u64 m_ExternalHandle = 0;  // the caller's handle for the GPU buffer
+    // Filled by compile.
+    i32 m_FirstCompiledPass = -1;
+    i32 m_LastCompiledPass = -1;
+};
+
 struct FrameGraphAttachment
 {
     FrameGraphTexture m_Texture;
@@ -141,6 +176,10 @@ struct FrameGraphPassRecord
     std::vector<FrameGraphTexture> m_SampledTextures;
     FrameGraphTexture m_ReadbackSource;
     std::vector<FrameGraphTexture> m_CreatedTextures;
+    std::vector<FrameGraphBuffer> m_ReadBuffers;  // storage / indirect / vertex reads
+    std::vector<FrameGraphBuffer> m_WriteBuffers;  // storage writes, upload targets
+    std::vector<FrameGraphTexture> m_StorageReadTextures;
+    std::vector<FrameGraphTexture> m_StorageWriteTextures;
     bool m_HasSideEffect = false;
     FrameGraphExecuteCallback m_Execute;
     // Filled by compile.
@@ -155,6 +194,7 @@ struct FrameGraphDiagnostic
         READ_BEFORE_WRITE,  // a pass reads a texture no earlier pass writes (and it has no content to start with)
         FEEDBACK_LOOP,  // a pass samples a texture it also writes
         INVALID_TEXTURE_HANDLE,  // a handle that does not belong to this frame's graph
+        INVALID_BUFFER_HANDLE,  // the same for a buffer
     };
     Code m_Code = Code::READ_BEFORE_WRITE;
     std::string m_PassName;
@@ -185,12 +225,36 @@ struct FrameGraphCompiledPass
     u32 m_Height = 0;
 };
 
+// What the order of two passes owes a resource: the later pass must see the earlier one's work (a read after a write), must not
+// overwrite what the earlier one still reads (write after read) or must land after the earlier write (write after write).
+// SDL GPU inserts the native transitions itself; this list is the plan's own record of them (for validation, the debug view
+// and a backend that does insert barriers).
+enum class FrameGraphHazard : u8
+{
+    READ_AFTER_WRITE,
+    WRITE_AFTER_READ,
+    WRITE_AFTER_WRITE,
+};
+
+struct FrameGraphBarrier
+{
+    bool m_IsBuffer = false;  // otherwise a texture
+    u32 m_Resource = 0;  // buffer or texture index
+    u32 m_FromCompiledPass = 0;
+    u32 m_ToCompiledPass = 0;
+    FrameGraphHazard m_Hazard = FrameGraphHazard::READ_AFTER_WRITE;
+};
+
 struct FrameGraphStats
 {
     u32 m_DeclaredPassCount = 0;
     u32 m_CulledPassCount = 0;
     u32 m_RenderPassCount = 0;  // after merging
     u32 m_CopyPassCount = 0;
+    u32 m_ComputePassCount = 0;
+    u32 m_TransferPassCount = 0;
+    u32 m_BufferCount = 0;
+    u32 m_BarrierCount = 0;
     u32 m_MergedPassCount = 0;  // declared passes that joined an earlier render pass
     u64 m_AttachmentBytes = 0;  // bytes loaded from + stored to memory by attachments (tile memory traffic not counted)
     u32 m_TransientTextureCount = 0;
@@ -219,7 +283,9 @@ struct FrameGraphPool
 struct FrameGraph
 {
     std::vector<FrameGraphTextureRecord> m_Textures;
+    std::vector<FrameGraphBufferRecord> m_Buffers;
     std::vector<FrameGraphPassRecord> m_Passes;
+    std::vector<FrameGraphBarrier> m_Barriers;
     std::vector<FrameGraphTexture> m_Outputs;
     std::vector<FrameGraphCompiledPass> m_CompiledPasses;
     std::vector<FrameGraphDiagnostic> m_Diagnostics;
@@ -235,11 +301,16 @@ struct FrameGraphPassBuilder
 };
 
 // What the executor hands to a pass's execute callback.
+struct FrameGraphGpuPool;
+
 struct FrameGraphPassContext
 {
     const FrameGraph* m_Graph = nullptr;
     u32 m_PassIndex = 0;
-    void* m_NativeRenderPass = nullptr;  // the executor's render pass object (SDL_GPURenderPass* for the GPU executor)
+    void* m_NativeRenderPass =
+        nullptr;  // the executor's render pass object (SDL_GPURenderPass*); null for compute and transfer passes
+    const FrameGraphGpuPool* m_GpuPool =
+        nullptr;  // resolves transient textures: ResolveGraphTexture (FrameGraphExecutor.h)
 };
 
 // ------------------------------------------------------------------------------------------------ declaring
@@ -252,6 +323,9 @@ FrameGraphTexture ImportTexture
     bool hasContent,
     u64 externalHandle
 );
+// An external buffer (a persistent table). `hasContent`: valid data before the frame, so a first read is not an error. A pass that
+// writes an imported buffer is never culled (the data outlives the frame).
+FrameGraphBuffer ImportBuffer(FrameGraph& graph, const FrameGraphBufferDesc& desc, bool hasContent, u64 externalHandle);
 void MarkOutput(FrameGraph& graph, FrameGraphTexture texture);
 // Runs `setup` now (declarations are visible to later passes at once) and stores `execute` for later.
 void AddPass
@@ -287,6 +361,20 @@ void ReadbackTexture
     FrameGraphTexture texture
 );  // copy to the CPU; makes the pass a copy pass
 void MarkSideEffect(FrameGraphPassBuilder& builder);  // never culled
+// Pass kinds without attachments. Declare what the pass touches with the calls below, then record the work in the callback.
+void SetPassKind(FrameGraphPassBuilder& builder, FrameGraphPassKind kind);  // COMPUTE or TRANSFER
+void ReadBuffer
+(
+    FrameGraphPassBuilder& builder,
+    FrameGraphBuffer buffer
+);  // storage read, indirect arguments, vertex data
+void WriteBuffer(FrameGraphPassBuilder& builder, FrameGraphBuffer buffer);  // storage write, upload destination
+void ReadStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture);
+void WriteStorageTexture
+(
+    FrameGraphPassBuilder& builder,
+    FrameGraphTexture texture
+);  // a transient is created by the pass that writes it first
 
 // ------------------------------------------------------------------------------------------------ compiling
 // Cull, validate, merge, derive ops, lifetimes, pool slots. Errors are collected in m_Diagnostics (and m_Stats.m_Errors);
@@ -300,11 +388,30 @@ std::vector<u32> TrimPool(FrameGraphPool& pool);
 struct FrameGraphDebugPass
 {
     std::string m_Name;
+    FrameGraphPassKind m_Kind = FrameGraphPassKind::RENDER;
     bool m_IsCulled = false;
     i32 m_CompiledPass = -1;
     bool m_IsMergedIntoEarlier = false;
-    std::vector<std::string> m_Writes;
+    std::vector<std::string> m_Writes;  // textures and buffers, attachments and storage
     std::vector<std::string> m_Reads;
+};
+
+struct FrameGraphDebugBuffer
+{
+    std::string m_Name;
+    u64 m_Size = 0;
+    bool m_HasContent = false;
+    i32 m_FirstCompiledPass = -1;  // -1 = unused (all its users were culled)
+    i32 m_LastCompiledPass = -1;
+};
+
+struct FrameGraphDebugBarrier
+{
+    std::string m_ResourceName;
+    bool m_IsBuffer = false;
+    u32 m_FromCompiledPass = 0;
+    u32 m_ToCompiledPass = 0;
+    FrameGraphHazard m_Hazard = FrameGraphHazard::READ_AFTER_WRITE;
 };
 
 struct FrameGraphDebugTexture
@@ -340,6 +447,8 @@ struct FrameGraphDebugView
 {
     std::vector<FrameGraphDebugPass> m_Passes;
     std::vector<FrameGraphDebugTexture> m_Textures;
+    std::vector<FrameGraphDebugBuffer> m_Buffers;
+    std::vector<FrameGraphDebugBarrier> m_Barriers;
     std::vector<FrameGraphDebugCompiledPass> m_CompiledPasses;
     std::vector<FrameGraphDiagnostic> m_Diagnostics;
     FrameGraphStats m_Stats;
@@ -350,4 +459,6 @@ FrameGraphDebugView BuildDebugView(const FrameGraph& graph);
 std::string DescribeFrameGraph(const FrameGraph& graph);
 const char* LoadOpName(FrameGraphLoadOp op);
 const char* StoreOpName(FrameGraphStoreOp op);
+const char* PassKindName(FrameGraphPassKind kind);
+const char* HazardName(FrameGraphHazard hazard);
 }  // namespace render

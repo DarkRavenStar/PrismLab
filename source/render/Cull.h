@@ -16,6 +16,8 @@ namespace render
 struct CullView
 {
     core::Frustum m_Frustum;
+    core::Mat4
+        m_ViewProjection;  // the matrix the frustum came from (the GPU occlusion test projects bounding spheres with it)
     core::Vec3 m_CameraPosition;
     f32 m_FarDistance = 1000.0f;  // depth bits of the sort key quantize distance / m_FarDistance
     PassKind m_Pass = PassKind::FORWARD;
@@ -144,7 +146,9 @@ void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawStream& strea
 struct FrameStats
 {
     u32 m_InstancesTotal = 0;
-    u32 m_InstancesVisible = 0;
+    u32 m_InstancesVisible = 0;  // drawn (with GPU occlusion: both phases together)
+    u32 m_InstancesOccluded =
+        0;  // GPU Hi-Z only: in the frustum but hidden behind the depth of this frame (0 otherwise)
     u32 m_DrawCalls = 0;
     u32 m_PipelineChanges = 0;
     u32 m_MeshChanges = 0;
@@ -159,6 +163,7 @@ struct FrameStats
     f32 m_UploadMs = 0.0f;
     f32 m_GpuMs = 0.0f;  // 0 when not measured
     u32 m_RenderPasses = 0;  // after the frame graph merged passes
+    u32 m_ComputePasses = 0;  // compute passes of the frame graph (culling phases, pyramid levels, visibility history)
     u64 m_AttachmentBytes = 0;  // attachment loads + stores the frame graph planned
 };
 

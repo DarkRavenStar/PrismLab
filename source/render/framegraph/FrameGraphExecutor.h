@@ -1,7 +1,8 @@
 // source/render/framegraph/FrameGraphExecutor.h
 // Executes a compiled FrameGraph on the SDL GPU Device: pool slots become GPU textures (created and recreated as the pool
 // asks), every compiled render pass becomes one SDL render pass with the planned load / store ops, and the declared passes
-// merged into it record their draws in order. Readback passes name the texture the caller copies out after the frame
+// merged into it record their draws in order. Compute and transfer passes get no render pass: their callbacks record SDL compute
+// passes (or run the uploads) themselves, in declaration order, between the render passes. Readback passes name the texture the caller copies out after the frame
 // (Device EndFrame). The frame's command buffer must already exist (BeginFrame) and uploads must be flushed.
 #pragma once
 
@@ -31,6 +32,12 @@ struct FrameGraphExecuteResult
 // Imported textures carry their handle in FrameGraphTextureRecord::m_UserData.
 u64 PackTextureHandle(TextureHandle handle);
 TextureHandle UnpackTextureHandle(u64 userData);
+// The same for imported buffers (ImportBuffer's `externalHandle`).
+u64 PackBufferHandle(BufferHandle handle);
+BufferHandle UnpackBufferHandle(u64 userData);
+// Inside a pass callback: the GPU object behind a graph handle (a pool slot's texture, an imported texture or buffer).
+TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
+BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
 
 FrameGraphExecuteResult ExecuteFrameGraph
 (

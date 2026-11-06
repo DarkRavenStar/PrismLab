@@ -214,10 +214,22 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& vi
         const render::FrameGraphDebugPass& pass = plan.m_Passes[passIndex];
         ui::NodeRow node;
         node.m_Title = StoreName(panel, pass.m_Name);
-        const bool isCopyPass =
-            pass.m_CompiledPass >= 0 && static_cast<u32>(pass.m_CompiledPass) < plan.m_CompiledPasses.size() &&
-            plan.m_CompiledPasses[static_cast<u32>(pass.m_CompiledPass)].m_Kind == render::FrameGraphPassKind::COPY;
-        node.m_Category = isCopyPass ? ui::NodeCategory::UTILITY : ui::NodeCategory::SHADER;
+        // Header colour by kind: render passes shader, compute vector (blue), transfer input, copy utility.
+        switch (pass.m_Kind)
+        {
+            case render::FrameGraphPassKind::COPY:
+                node.m_Category = ui::NodeCategory::UTILITY;
+                break;
+            case render::FrameGraphPassKind::COMPUTE:
+                node.m_Category = ui::NodeCategory::VECTOR;
+                break;
+            case render::FrameGraphPassKind::TRANSFER:
+                node.m_Category = ui::NodeCategory::INPUT;
+                break;
+            case render::FrameGraphPassKind::RENDER:
+                node.m_Category = ui::NodeCategory::SHADER;
+                break;
+        }
         node.m_Flags = (pass.m_IsCulled ? ui::NODE_BYPASSED : 0u);
         node.m_Position = { static_cast<f32>(passIndex % PASSES_PER_ROW) * PASS_COLUMN_SPACING,
                             PASS_TOP + static_cast<f32>(passIndex / PASSES_PER_ROW) * PASS_ROW_SPACING };
@@ -226,16 +238,21 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& vi
         node.m_InputCount = static_cast<u16>(pass.m_Reads.size());
         if (pass.m_CompiledPass >= 0)
         {
-            node.m_Badge = StoreName(panel, "RP" + std::to_string(pass.m_CompiledPass));
+            const char* const badgePrefix = pass.m_Kind == render::FrameGraphPassKind::COMPUTE    ? "CS"
+                                            : pass.m_Kind == render::FrameGraphPassKind::TRANSFER ? "TR"
+                                                                                                  : "RP";
+            node.m_Badge = StoreName(panel, badgePrefix + std::to_string(pass.m_CompiledPass));
         }
         auto addSocket = [&](const std::string& name, bool output)
         {
             const render::FrameGraphDebugTexture* r = FindDebugResource(plan, name);
             ui::SocketRow row;
             row.m_Name = StoreName(panel, name);
-            row.m_Type = ui::SocketType::TEXTURE;
-            row.m_Shape = (r && r->m_Format == render::FrameGraphTextureFormat::D32F) ? ui::SocketShape::DIAMOND
-                                                                                      : ui::SocketShape::SQUARE;
+            // Textures are squares (depth: diamonds); buffers (imported tables, cull results, history) are circles.
+            row.m_Type = r ? ui::SocketType::TEXTURE : ui::SocketType::MASK;
+            row.m_Shape = !r ? ui::SocketShape::CIRCLE
+                             : (r->m_Format == render::FrameGraphTextureFormat::D32F ? ui::SocketShape::DIAMOND
+                                                                                     : ui::SocketShape::SQUARE);
             row.m_HasValue = false;
             resourceSockets.push_back({ passIndex, name, output, static_cast<u32>(panel.m_Sockets.size()) });
             panel.m_Sockets.push_back(row);
@@ -313,13 +330,16 @@ void DrawFrameGraphPanel(FrameGraphPanel& panel)
     ImGui::SameLine();
     ImGui::Text
     (
-        "   %u passes (%u culled, %u merged)   %u render pass(es), %u copy   attachment traffic %s   transients %s -> "
-        "pool %s (%u slots)",
+        "   %u passes (%u culled, %u merged)   %u render, %u compute, %u transfer, %u copy   %u barriers   attachment "
+        "traffic %s   transients %s -> pool %s (%u slots)",
         stats.m_DeclaredPassCount,
         stats.m_CulledPassCount,
         stats.m_MergedPassCount,
         stats.m_RenderPassCount,
+        stats.m_ComputePassCount,
+        stats.m_TransferPassCount,
         stats.m_CopyPassCount,
+        stats.m_BarrierCount,
         FormatBytes(stats.m_AttachmentBytes).c_str(),
         FormatBytes(stats.m_TransientBytes).c_str(),
         FormatBytes(stats.m_PoolBytesUsed).c_str(),
@@ -427,6 +447,34 @@ void DrawFrameGraphPanel(FrameGraphPanel& panel)
             ImGui::TextUnformatted(shared.c_str());
         }
         ImGui::EndTable();
+    }
+    if (!panel.m_View.m_Buffers.empty() && ImGui::CollapsingHeader("Buffers and barriers"))
+    {
+        for (const render::FrameGraphDebugBuffer& b : panel.m_View.m_Buffers)
+        {
+            ImGui::Text
+            (
+                "%-14s %s  passes %d..%d%s",
+                b.m_Name.c_str(),
+                FormatBytes(b.m_Size).c_str(),
+                b.m_FirstCompiledPass,
+                b.m_LastCompiledPass,
+                b.m_HasContent ? "  (has content)" : ""
+            );
+        }
+        ImGui::Separator();
+        for (const render::FrameGraphDebugBarrier& barrier : panel.m_View.m_Barriers)
+        {
+            ImGui::Text
+            (
+                "%s %s: pass %u -> %u (%s)",
+                barrier.m_IsBuffer ? "buffer " : "texture",
+                barrier.m_ResourceName.c_str(),
+                barrier.m_FromCompiledPass,
+                barrier.m_ToCompiledPass,
+                render::HazardName(barrier.m_Hazard)
+            );
+        }
     }
     ImGui::End();
 }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
@@ -249,6 +250,7 @@ bool RenderScene(
         renderer.m_IsGpuCullingReady &&
         (renderer.m_CullMode == CullMode::GPU ||
          (renderer.m_CullMode == CullMode::AUTO && InstanceRowCount(instances) >= GPU_CULL_MIN_INSTANCES));
+    const bool usesOcclusion = usesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
 
     // --- sync the GPU mirror of the tables: only what changed
     // Why: the tables live in CPU memory (the source of truth, edited by the app); the GPU holds a copy. A version number per
@@ -339,7 +341,8 @@ bool RenderScene(
                 meshes,
                 instances,
                 recreated || renderer.m_IsGpuCullerStale,
-                renderer.m_RowRanges
+                renderer.m_RowRanges,
+                usesOcclusion
             );
         }
         renderer.m_IsGpuCullerStale =
@@ -378,38 +381,140 @@ bool RenderScene(
             }
         }
     }
-    FlushUploads(device);
     if (usesGpuCulling)
     {
-        // Four compute passes: reset, count, offsets + indirect arguments, scatter. The counters come back with the frame (a few
-        // hundred bytes) for the statistics.
-        const f64 cullStart = NowSeconds();
-        RecordGpuCull(renderer.m_GpuCuller, cullView);
-        stats.m_CullMs = static_cast<f32>((NowSeconds() - cullStart) * 1000.0);  // recording the four compute passes
-        stats.m_SortMs = stats.m_StreamMs = 0.0f;
-        stats.m_CpuMs = stats.m_CullMs;
-        QueueBufferReadback
-        (
-            device,
-            renderer.m_GpuCuller.m_State,
-            (renderer.m_GpuCuller.m_MeshSlotCount * 3 + 1) * 4,
-            &renderer.m_StateReadback
-        );
-    }
-    if (renderer.m_Particles != nullptr)
-    {
-        // Compute passes (simulate, live list, draw arguments) run before the render pass; the draw is inside it below.
-        RecordParticles(*renderer.m_Particles, view.m_ParticleTimeStep, true);
+        stats.m_CullMs = stats.m_CpuMs = stats.m_SortMs = stats.m_StreamMs =
+            0.0f;  // the culling passes add their recording time
     }
     stats.m_DirtyRowsUploaded = dirtyRows;
     stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
     stats.m_UploadMs = static_cast<f32>((NowSeconds() - syncStart) * 1000.0) - stats.m_CpuMs;
 
-    // --- the frame as a graph: one forward pass into the preview target (an imported, persistent texture) with a
-    //     transient depth from the pool, plus a readback pass when the caller wants the pixels. The depth is cleared and never
-    //     read again, so the graph gives it DONT_CARE as store op: on a tile GPU it never leaves tile memory.
+    // --- the frame as a graph. Buffers are imported (their GPU objects outlive the frame); the passes are:
+    //       Uploads (transfer)                 the table copies recorded above, flushed
+    //       Particles (compute)                optional GPU particle simulation
+    //       GPU culling, one of
+    //         Cull (compute)                   frustum only: reset, count, offsets, scatter
+    //         CullPhase1 -> Forward ->         what was drawn last frame, drawn first (depth and colour cleared)
+    //         HizLevel0..n (compute) ->        the depth pyramid, one level per pass
+    //         CullPhase2 -> UpdateHistory ->   the rest tested against the pyramid; the history for the next frame
+    //         ForwardPhase2                    loads colour and depth, draws what phase 2 found
+    //     (CPU culling has just the Forward pass)
+    //     then a Readback pass when the caller wants the pixels. A depth nobody samples is DONT_CARE as store op: on a tile GPU it
+    //     never leaves tile memory; with occlusion it is stored once, because the pyramid reads it.
     FrameGraph& graph = renderer.m_FrameGraph;
     ResetFrameGraph(graph);
+    const auto importBuffer = [&](const char* name, BufferHandle handle, bool hasContent) -> FrameGraphBuffer
+    {
+        const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, handle);
+        if (resource == nullptr)
+        {
+            return {};
+        }
+        return ImportBuffer
+        (
+            graph,
+            { .m_DebugName = name, .m_Size = resource->m_Size },
+            hasContent,
+            PackBufferHandle(handle)
+        );
+    };
+    const FrameGraphBuffer instancesBuffer = importBuffer("Instances", renderer.m_Instances, true);
+    const FrameGraphBuffer materialsBuffer = importBuffer("Materials", renderer.m_Materials, true);
+    const FrameGraphBuffer verticesBuffer = importBuffer("Vertices", renderer.m_Vertices, true);
+    const FrameGraphBuffer indicesBuffer = importBuffer("Indices", renderer.m_Indices, true);
+    FrameGraphBuffer instanceRowsBuffer;
+    FrameGraphBuffer cullRecordsBuffer;
+    FrameGraphBuffer meshRecordsBuffer;
+    FrameGraphBuffer historyBuffer;
+    struct OutputBuffers
+    {
+        FrameGraphBuffer m_State;
+        FrameGraphBuffer m_VisibleRows;
+        FrameGraphBuffer m_DrawArguments;
+    };
+    OutputBuffers outputBuffers[CULL_OUTPUT_SET_COUNT];
+    if (usesGpuCulling)
+    {
+        const GpuCuller& culler = renderer.m_GpuCuller;
+        cullRecordsBuffer = importBuffer("CullRecords", culler.m_CullRecords, true);
+        meshRecordsBuffer = importBuffer("CullMeshes", culler.m_MeshRecords, true);
+        historyBuffer = importBuffer("CullHistory", culler.m_History, true);
+        for (u32 set = 0; set < (usesOcclusion ? CULL_OUTPUT_SET_COUNT : 1u); ++set)
+        {
+            const char* const suffix = set == 0 ? "" : "Phase2";
+            char name[48];
+            std::snprintf(name, sizeof name, "CullState%s", suffix);
+            outputBuffers[set].m_State = importBuffer(name, culler.m_Outputs[set].m_State, false);
+            std::snprintf(name, sizeof name, "CullVisible%s", suffix);
+            outputBuffers[set].m_VisibleRows = importBuffer(name, culler.m_Outputs[set].m_VisibleRows, false);
+            std::snprintf(name, sizeof name, "CullArgs%s", suffix);
+            outputBuffers[set].m_DrawArguments = importBuffer(name, culler.m_Outputs[set].m_DrawArguments, false);
+        }
+    }
+    else
+    {
+        instanceRowsBuffer = importBuffer("InstanceRows", renderer.m_InstanceRows, true);
+    }
+    const auto readIf = [](FrameGraphPassBuilder& builder, FrameGraphBuffer buffer)
+    {
+        if (IsValid(buffer))
+        {
+            ReadBuffer(builder, buffer);
+        }
+    };
+    const auto writeIf = [](FrameGraphPassBuilder& builder, FrameGraphBuffer buffer)
+    {
+        if (IsValid(buffer))
+        {
+            WriteBuffer(builder, buffer);
+        }
+    };
+
+    AddPass
+    (
+        graph,
+        "Uploads",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            SetPassKind(builder, FrameGraphPassKind::TRANSFER);
+            for (const FrameGraphBuffer target : { instancesBuffer,
+                                                   materialsBuffer,
+                                                   verticesBuffer,
+                                                   indicesBuffer,
+                                                   instanceRowsBuffer,
+                                                   cullRecordsBuffer,
+                                                   meshRecordsBuffer,
+                                                   historyBuffer })
+            {
+                writeIf(builder, target);
+            }
+        },
+        [&](const FrameGraphPassContext&)
+        {
+            FlushUploads(device);  // the tables must be on the GPU before the passes below read them
+        }
+    );
+    if (renderer.m_Particles != nullptr)
+    {
+        AddPass
+        (
+            graph,
+            "Particles",
+            [&](FrameGraphPassBuilder& builder)
+            {
+                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                MarkSideEffect(builder
+                );  // the system owns its buffers: no graph edges, but it must run before the draw
+            },
+            [&](const FrameGraphPassContext&)
+            {
+                // Simulate, live list, draw arguments; the draw is inside a forward pass below.
+                RecordParticles(*renderer.m_Particles, view.m_ParticleTimeStep, true);
+            }
+        );
+    }
+
     const FrameGraphTexture target = ImportTexture
     (
         graph,
@@ -421,110 +526,305 @@ bool RenderScene(
         PackTextureHandle(renderer.m_ColorTarget)
     );
     MarkOutput(graph, target);
-    AddPass
-    (
-        graph,
-        "Forward",
-        [&](FrameGraphPassBuilder& builder)
+    FrameGraphTexture depth;
+
+    // The forward body: binds the tables and draws, from the CPU stream or from one phase's indirect draws.
+    const auto recordForward = [&](SDL_GPURenderPass* pass, const GpuCullOutputs* gpuOutputs, bool drawsParticles)
+    {
+        PROFILE_ZONE("render::ForwardPass");
+        const bool hasMaterialBinding = !core::IsInvalidHandle(renderer.m_MaterialBinding.m_Pipeline);
+        SDL_BindGPUGraphicsPipeline
+        (
+            pass,
+            GetNative(device, hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline : renderer.m_Pipeline)
+        );
+        FrameConstants constants = {};
+        constants.m_ViewProjection = view.m_ViewProjection;
+        CopyToFloat4(constants.m_CameraPosition, view.m_CameraPosition);
+        CopyToFloat4(constants.m_LightDirection, view.m_LightDirection);
+        CopyToFloat4(constants.m_LightColor, view.m_LightColor);
+        CopyToFloat4(constants.m_AmbientColor, view.m_AmbientColor);
+        SDL_PushGPUVertexUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
+        if (hasMaterialBinding)
         {
-            FrameGraphAttachmentDesc colorAttachment = { .m_HasClear = true };
-            for (u32 c = 0; c < 4; ++c)
-            {
-                colorAttachment.m_ClearValue.m_Value[c] = view.m_ClearColor[c];
-            }
-            WriteColorAttachment(builder, target, colorAttachment);
-            const FrameGraphTexture depth = CreateTransientTexture
+            // Compiled material: slot 0 = its parameter block (the contract of source/material), slot 1 = frame constants.
+            SDL_PushGPUFragmentUniformData
             (
-                builder,
-                { .m_DebugName = "Depth",
-                  .m_Width = renderer.m_Width,
-                  .m_Height = renderer.m_Height,
-                  .m_Format = FrameGraphTextureFormat::D32F }
+                device.m_CommandBuffer,
+                0,
+                renderer.m_MaterialBinding.m_Parameters,
+                renderer.m_MaterialBinding.m_ParameterBytes
             );
-            FrameGraphAttachmentDesc depthAttachment = { .m_HasClear = true };
-            depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
-            WriteDepthAttachment(builder, depth, depthAttachment);
-        },
-        [&](const FrameGraphPassContext& context)
+            SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 1, &constants, sizeof constants);
+            SDL_GPUTextureSamplerBinding samplers[MATERIAL_TEXTURE_SLOT_COUNT] = {};
+            for (u32 slot = 0; slot < MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
+            {
+                const TextureResource* texture =
+                    core::FindHandlePoolItem(device.m_Textures, renderer.m_MaterialBinding.m_Textures[slot]);
+                samplers[slot] = { .texture = texture ? texture->m_Native : nullptr,
+                                   .sampler = texture ? texture->m_Sampler : nullptr };
+            }
+            SDL_BindGPUFragmentSamplers(pass, 0, samplers, MATERIAL_TEXTURE_SLOT_COUNT);
+        }
+        else
         {
-            PROFILE_ZONE("render::ForwardPass");
-            SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
-            const bool hasMaterialBinding = !core::IsInvalidHandle(renderer.m_MaterialBinding.m_Pipeline);
-            SDL_BindGPUGraphicsPipeline
+            SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
+        }
+        SDL_GPUBuffer* instanceBuffer = GetNative(device, renderer.m_Instances);
+        SDL_GPUBuffer* materialBuffer = GetNative(device, renderer.m_Materials);
+        SDL_BindGPUVertexStorageBuffers(pass, 0, &instanceBuffer, 1);
+        if (!hasMaterialBinding)
+        {
+            SDL_BindGPUFragmentStorageBuffers(pass, 0, &materialBuffer, 1);
+        }
+        const SDL_GPUBufferBinding vertexBindings[2] = {
+            { .buffer = GetNative(device, renderer.m_Vertices), .offset = 0 },
+            { .buffer = GetNative(device, gpuOutputs != nullptr ? gpuOutputs->m_VisibleRows : renderer.m_InstanceRows),
+              .offset = 0 },
+        };
+        SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
+        const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, renderer.m_Indices), .offset = 0 };
+        SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        if (gpuOutputs != nullptr)
+        {
+            // One indexed indirect draw per mesh slot, all in one call (SDL has no count buffer: the count is the slots).
+            SDL_DrawGPUIndexedPrimitivesIndirect
             (
                 pass,
-                GetNative(device, hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline : renderer.m_Pipeline)
+                GetNative(device, gpuOutputs->m_DrawArguments),
+                0,
+                renderer.m_GpuCuller.m_MeshSlotCount
             );
-            FrameConstants constants = {};
-            constants.m_ViewProjection = view.m_ViewProjection;
-            CopyToFloat4(constants.m_CameraPosition, view.m_CameraPosition);
-            CopyToFloat4(constants.m_LightDirection, view.m_LightDirection);
-            CopyToFloat4(constants.m_LightColor, view.m_LightColor);
-            CopyToFloat4(constants.m_AmbientColor, view.m_AmbientColor);
-            SDL_PushGPUVertexUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
-            if (hasMaterialBinding)
-            {
-                // Compiled material: slot 0 = its parameter block (the contract of source/material), slot 1 = frame constants.
-                SDL_PushGPUFragmentUniformData
-                (
-                    device.m_CommandBuffer,
-                    0,
-                    renderer.m_MaterialBinding.m_Parameters,
-                    renderer.m_MaterialBinding.m_ParameterBytes
-                );
-                SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 1, &constants, sizeof constants);
-                SDL_GPUTextureSamplerBinding samplers[MATERIAL_TEXTURE_SLOT_COUNT] = {};
-                for (u32 slot = 0; slot < MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
-                {
-                    const TextureResource* texture =
-                        core::FindHandlePoolItem(device.m_Textures, renderer.m_MaterialBinding.m_Textures[slot]);
-                    samplers[slot] = { .texture = texture ? texture->m_Native : nullptr,
-                                       .sampler = texture ? texture->m_Sampler : nullptr };
-                }
-                SDL_BindGPUFragmentSamplers(pass, 0, samplers, MATERIAL_TEXTURE_SLOT_COUNT);
-            }
-            else
-            {
-                SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
-            }
-            SDL_GPUBuffer* instanceBuffer = GetNative(device, renderer.m_Instances);
-            SDL_GPUBuffer* materialBuffer = GetNative(device, renderer.m_Materials);
-            SDL_BindGPUVertexStorageBuffers(pass, 0, &instanceBuffer, 1);
-            if (!hasMaterialBinding)
-            {
-                SDL_BindGPUFragmentStorageBuffers(pass, 0, &materialBuffer, 1);
-            }
-            const SDL_GPUBufferBinding vertexBindings[2] = {
-                { .buffer = GetNative(device, renderer.m_Vertices), .offset = 0 },
-                { .buffer =
-                      GetNative(device, usesGpuCulling ? renderer.m_GpuCuller.m_VisibleRows : renderer.m_InstanceRows),
-                  .offset = 0 },
-            };
-            SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
-            const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, renderer.m_Indices), .offset = 0 };
-            SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            if (usesGpuCulling)
-            {
-                // One indexed indirect draw per mesh slot, all in one call (SDL has no count buffer: the count is the slots).
-                SDL_DrawGPUIndexedPrimitivesIndirect
-                (
-                    pass,
-                    GetNative(device, renderer.m_GpuCuller.m_DrawArguments),
-                    0,
-                    renderer.m_GpuCuller.m_MeshSlotCount
-                );
-            }
-            else
-            {
-                GpuDrawSink sink = { .m_Pass = pass, .m_Meshes = &meshes };
-                ExecuteDrawStream(renderer.m_DrawStream, sink);
-            }
-            if (renderer.m_Particles != nullptr)
-            {
-                DrawParticles(*renderer.m_Particles, pass, view.m_ViewProjection, view.m_CameraRight, view.m_CameraUp);
-            }
         }
-    );
+        else
+        {
+            GpuDrawSink sink = { .m_Pass = pass, .m_Meshes = &meshes };
+            ExecuteDrawStream(renderer.m_DrawStream, sink);
+        }
+        if (drawsParticles && renderer.m_Particles != nullptr)
+        {
+            DrawParticles(*renderer.m_Particles, pass, view.m_ViewProjection, view.m_CameraRight, view.m_CameraUp);
+        }
+    };
+    // `phaseSet` -1 = the CPU stream, otherwise the output set of the GPU culling phase this pass draws.
+    const auto addForwardPass = [&](const char* name, bool isFirst, i32 phaseSet, bool drawsParticles)
+    {
+        AddPass
+        (
+            graph,
+            name,
+            [&](FrameGraphPassBuilder& builder)
+            {
+                FrameGraphAttachmentDesc colorAttachment = { .m_KeepsContents = !isFirst, .m_HasClear = isFirst };
+                for (u32 c = 0; c < 4; ++c)
+                {
+                    colorAttachment.m_ClearValue.m_Value[c] = view.m_ClearColor[c];
+                }
+                WriteColorAttachment(builder, target, colorAttachment);
+                if (isFirst)
+                {
+                    depth = CreateTransientTexture
+                    (
+                        builder,
+                        { .m_DebugName = "Depth",
+                          .m_Width = renderer.m_Width,
+                          .m_Height = renderer.m_Height,
+                          .m_Format = FrameGraphTextureFormat::D32F }
+                    );
+                }
+                FrameGraphAttachmentDesc depthAttachment = { .m_KeepsContents = !isFirst, .m_HasClear = isFirst };
+                depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
+                WriteDepthAttachment(builder, depth, depthAttachment);
+                for (const FrameGraphBuffer input : { instancesBuffer, materialsBuffer, verticesBuffer, indicesBuffer })
+                {
+                    readIf(builder, input);
+                }
+                if (phaseSet >= 0)
+                {
+                    readIf(builder, outputBuffers[phaseSet].m_VisibleRows);
+                    readIf(builder, outputBuffers[phaseSet].m_DrawArguments);
+                }
+                else
+                {
+                    readIf(builder, instanceRowsBuffer);
+                }
+            },
+            [&, phaseSet, drawsParticles](const FrameGraphPassContext& context)
+            {
+                recordForward
+                (
+                    static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass),
+                    phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr,
+                    drawsParticles
+                );
+            }
+        );
+    };
+
+    FrameGraphTexture hizLevels[HIZ_MAX_LEVELS];
+    const auto recordCull = [&](GpuCullPhase phase, const GpuCullPyramid* levels)
+    {
+        const f64 cullStart = NowSeconds();
+        RecordGpuCullPhase(renderer.m_GpuCuller, cullView, phase, levels);
+        stats.m_CullMs += static_cast<f32>((NowSeconds() - cullStart) * 1000.0);  // recording the compute passes
+        stats.m_CpuMs = stats.m_CullMs;
+    };
+    // The pyramid of this frame as the culling kernels bind it (the levels are pool textures, resolved at execution).
+    const auto resolvePyramid = [&](const FrameGraphPassContext& context)
+    {
+        GpuCullPyramid resolved;
+        resolved.m_LevelCount =
+            HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
+        resolved.m_DepthWidth = renderer.m_Width;
+        resolved.m_DepthHeight = renderer.m_Height;
+        resolved.m_DepthBias = renderer.m_Occlusion.m_DepthBias;
+        for (u32 level = 0; level < resolved.m_LevelCount; ++level)
+        {
+            resolved.m_Levels[level] = ResolveGraphTexture(context, hizLevels[level]);
+        }
+        return resolved;
+    };
+
+    if (!usesGpuCulling)
+    {
+        addForwardPass("Forward", true, -1, true);
+    }
+    else if (!usesOcclusion)
+    {
+        AddPass
+        (
+            graph,
+            "Cull",
+            [&](FrameGraphPassBuilder& builder)
+            {
+                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                ReadBuffer(builder, cullRecordsBuffer);
+                ReadBuffer(builder, meshRecordsBuffer);
+                WriteBuffer(builder, outputBuffers[0].m_State);
+                WriteBuffer(builder, outputBuffers[0].m_VisibleRows);
+                WriteBuffer(builder, outputBuffers[0].m_DrawArguments);
+            },
+            [&](const FrameGraphPassContext&)
+            {
+                recordCull(GpuCullPhase::FRUSTUM_ONLY, nullptr);
+            }
+        );
+        addForwardPass("Forward", true, 0, true);
+    }
+    else
+    {
+        AddPass
+        (
+            graph,
+            "CullPhase1",
+            [&](FrameGraphPassBuilder& builder)
+            {
+                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                ReadBuffer(builder, cullRecordsBuffer);
+                ReadBuffer(builder, meshRecordsBuffer);
+                ReadBuffer(builder, historyBuffer);
+                WriteBuffer(builder, outputBuffers[0].m_State);
+                WriteBuffer(builder, outputBuffers[0].m_VisibleRows);
+                WriteBuffer(builder, outputBuffers[0].m_DrawArguments);
+            },
+            [&](const FrameGraphPassContext&)
+            {
+                recordCull(GpuCullPhase::OCCLUSION_PHASE_1, nullptr);
+            }
+        );
+        addForwardPass("Forward", true, 0, false);
+        const u32 levelCount =
+            HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
+        for (u32 level = 0; level < levelCount; ++level)
+        {
+            char name[32];
+            std::snprintf(name, sizeof name, "HizLevel%u", level);
+            AddPass
+            (
+                graph,
+                name,
+                [&, level, levelName = std::string(name)](FrameGraphPassBuilder& builder)
+                {
+                    SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                    SampleTexture(builder, level == 0 ? depth : hizLevels[level - 1]);
+                    hizLevels[level] = CreateTransientTexture
+                    (
+                        builder,
+                        { .m_DebugName = levelName.c_str(),
+                          .m_Width = HizLevelExtent(renderer.m_Width, level),
+                          .m_Height = HizLevelExtent(renderer.m_Height, level),
+                          .m_Format = FrameGraphTextureFormat::R32F }
+                    );
+                    WriteStorageTexture(builder, hizLevels[level]);
+                },
+                [&, level](const FrameGraphPassContext& context)
+                {
+                    const f64 start = NowSeconds();
+                    RecordHizLevel
+                    (
+                        renderer.m_GpuCuller,
+                        ResolveGraphTexture(context, level == 0 ? depth : hizLevels[level - 1]),
+                        level == 0 ? renderer.m_Width : HizLevelExtent(renderer.m_Width, level - 1),
+                        level == 0 ? renderer.m_Height : HizLevelExtent(renderer.m_Height, level - 1),
+                        ResolveGraphTexture(context, hizLevels[level]),
+                        HizLevelExtent(renderer.m_Width, level),
+                        HizLevelExtent(renderer.m_Height, level)
+                    );
+                    stats.m_CullMs += static_cast<f32>((NowSeconds() - start) * 1000.0);
+                    stats.m_CpuMs = stats.m_CullMs;
+                }
+            );
+        }
+        AddPass
+        (
+            graph,
+            "CullPhase2",
+            [&](FrameGraphPassBuilder& builder)
+            {
+                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                ReadBuffer(builder, cullRecordsBuffer);
+                ReadBuffer(builder, meshRecordsBuffer);
+                ReadBuffer(builder, historyBuffer);
+                for (u32 level = 0; level < levelCount; ++level)
+                {
+                    SampleTexture(builder, hizLevels[level]);
+                }
+                WriteBuffer(builder, outputBuffers[1].m_State);
+                WriteBuffer(builder, outputBuffers[1].m_VisibleRows);
+                WriteBuffer(builder, outputBuffers[1].m_DrawArguments);
+            },
+            [&](const FrameGraphPassContext& context)
+            {
+                const GpuCullPyramid resolved = resolvePyramid(context);
+                recordCull(GpuCullPhase::OCCLUSION_PHASE_2, &resolved);
+            }
+        );
+        AddPass
+        (
+            graph,
+            "UpdateHistory",
+            [&](FrameGraphPassBuilder& builder)
+            {
+                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                ReadBuffer(builder, cullRecordsBuffer);
+                for (u32 level = 0; level < levelCount; ++level)
+                {
+                    SampleTexture(builder, hizLevels[level]);
+                }
+                WriteBuffer(builder, historyBuffer);
+                WriteBuffer(builder, outputBuffers[1].m_State);  // the frustum / not-occluded counters
+            },
+            [&](const FrameGraphPassContext& context)
+            {
+                const GpuCullPyramid resolved = resolvePyramid(context);
+                const f64 start = NowSeconds();
+                RecordGpuCullHistory(renderer.m_GpuCuller, cullView, resolved);
+                stats.m_CullMs += static_cast<f32>((NowSeconds() - start) * 1000.0);
+                stats.m_CpuMs = stats.m_CullMs;
+            }
+        );
+        addForwardPass("ForwardPhase2", false, 1, true);
+    }
     if (readback != nullptr)
     {
         AddPass
@@ -550,23 +850,56 @@ bool RenderScene(
     {
         CORE_LOG_ERROR("render: frame graph invalid: %s", DescribeFrameGraph(graph).c_str());
     }
-    if (usesGpuCulling && renderer.m_StateReadback.size() >= (renderer.m_GpuCuller.m_MeshSlotCount * 3 + 1) * 4)
+    const u32 stateBytes = (renderer.m_GpuCuller.m_MeshSlotCount * 3 + CULL_STATE_EXTRA_WORDS) * 4;
+    if (usesGpuCulling)
     {
-        const u32* state = reinterpret_cast<const u32*>(renderer.m_StateReadback.data());
-        const u32 slots = renderer.m_GpuCuller.m_MeshSlotCount;
-        stats.m_InstancesTotal = LiveInstanceCount(instances);
-        stats.m_InstancesVisible = state[3 * slots];
-        stats.m_DrawCalls = 0;
-        stats.m_TrianglesSubmitted = 0;
-        for (u32 m = 0; m < slots; ++m)
+        // The counters come back with the frame (a few hundred bytes) for the statistics.
+        QueueBufferReadback(device, renderer.m_GpuCuller.m_Outputs[0].m_State, stateBytes, &renderer.m_StateReadback);
+        if (usesOcclusion)
         {
-            stats.m_DrawCalls += state[m] != 0 ? 1u : 0u;
-            stats.m_TrianglesSubmitted += static_cast<u64>(meshes.m_Pool.m_Items[m].m_IndexCount / 3) * state[m];
+            QueueBufferReadback
+            (
+                device,
+                renderer.m_GpuCuller.m_Outputs[1].m_State,
+                stateBytes,
+                &renderer.m_SecondStateReadback
+            );
         }
     }
     stats.m_RenderPasses = graph.m_Stats.m_RenderPassCount;
+    stats.m_ComputePasses = graph.m_Stats.m_ComputePassCount;
     stats.m_AttachmentBytes = graph.m_Stats.m_AttachmentBytes;
     const bool ok = EndFrame(device, executed.m_ReadbackTexture, readback) && executed.m_Ok;
+    if (usesGpuCulling && renderer.m_StateReadback.size() >= stateBytes)
+    {
+        // The counters of this frame (EndFrame has waited for the GPU): drawn instances, draw calls and triangles over the phases.
+        const u32 slots = renderer.m_GpuCuller.m_MeshSlotCount;
+        stats.m_InstancesTotal = LiveInstanceCount(instances);
+        stats.m_InstancesVisible = 0;
+        stats.m_InstancesOccluded = 0;
+        stats.m_DrawCalls = 0;
+        stats.m_TrianglesSubmitted = 0;
+        const std::vector<u8>* readbacks[CULL_OUTPUT_SET_COUNT] = { &renderer.m_StateReadback,
+                                                                    &renderer.m_SecondStateReadback };
+        for (u32 set = 0; set < (usesOcclusion ? CULL_OUTPUT_SET_COUNT : 1u); ++set)
+        {
+            if (readbacks[set]->size() < stateBytes)
+            {
+                continue;
+            }
+            const u32* state = reinterpret_cast<const u32*>(readbacks[set]->data());
+            stats.m_InstancesVisible += state[3 * slots];
+            for (u32 m = 0; m < slots; ++m)
+            {
+                stats.m_DrawCalls += state[m] != 0 ? 1u : 0u;
+                stats.m_TrianglesSubmitted += static_cast<u64>(meshes.m_Pool.m_Items[m].m_IndexCount / 3) * state[m];
+            }
+            if (set == 1)
+            {
+                stats.m_InstancesOccluded = state[3 * slots + 1] - state[3 * slots + 2];
+            }
+        }
+    }
     stats.m_GpuMs =
         static_cast<f32>((NowSeconds() - frameStart) * 1000.0);  // wall time of the whole frame incl. the GPU wait
     return ok;

@@ -20,6 +20,10 @@ void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const 
     }
     ImGui::SeparatorText("Scene");
     ImGui::Text("Instances: %u total, %u visible", stats.m_InstancesTotal, stats.m_InstancesVisible);
+    if (stats.m_InstancesOccluded != 0)
+    {
+        ImGui::Text("Occluded (Hi-Z): %u inside the frustum, hidden by this frame's depth", stats.m_InstancesOccluded);
+    }
     ImGui::Text
     (
         "Draw calls: %u (%u mesh changes, %u pipeline changes)",
@@ -30,8 +34,9 @@ void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const 
     ImGui::Text("Draw stream: %u words", stats.m_StreamWords);
     ImGui::Text
     (
-        "Render passes: %u (frame graph), attachment traffic %.1f KiB",
+        "Passes: %u render + %u compute (frame graph), attachment traffic %.1f KiB",
         stats.m_RenderPasses,
+        stats.m_ComputePasses,
         static_cast<double>(stats.m_AttachmentBytes) / 1024.0
     );
     ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(stats.m_TrianglesSubmitted));

@@ -29,6 +29,8 @@ SDL_GPUTextureFormat ToSdl(TextureFormat format)
             return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
         case TextureFormat::D32F:
             return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        case TextureFormat::R32F:
+            return SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
         case TextureFormat::NONE:
             break;
     }
@@ -279,10 +281,16 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         desc.m_Format == TextureFormat::RGBA32F ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
                                                 : (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
     const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
+    // Depth targets are sampled only when asked (shadow maps, Hi-Z build); the Hi-Z pyramid levels are compute storage textures.
     const SDL_GPUTextureUsageFlags depthUsage =
         SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | (desc.m_IsSampledDepth ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0);
-    const SDL_GPUTextureUsageFlags usage =
-        desc.m_IsSampledOnly ? SDL_GPU_TEXTUREUSAGE_SAMPLER : (isDepth ? depthUsage : colorUsage);
+    const SDL_GPUTextureUsageFlags computeWritableUsage =
+        SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
+    SDL_GPUTextureUsageFlags usage = desc.m_IsSampledOnly ? SDL_GPU_TEXTUREUSAGE_SAMPLER : (isDepth ? depthUsage : colorUsage);
+    if (desc.m_IsComputeWritable)
+    {
+        usage = computeWritableUsage;
+    }
     const SDL_GPUTextureCreateInfo info = { .type = isCube ? SDL_GPU_TEXTURETYPE_CUBE : SDL_GPU_TEXTURETYPE_2D,
                                             .format = ToSdl(desc.m_Format),
                                             .usage = usage,
@@ -307,9 +315,10 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         return {};
     }
     SDL_GPUSampler* sampler = nullptr;
-    if (isDepth && desc.m_IsSampledDepth)
+    if ((isDepth && desc.m_IsSampledDepth) || desc.m_IsComputeWritable)
     {
-        // Depth is read with explicit point taps (the shadow filter is in the shader): nearest, clamped.
+        // Depth (shadow point taps, Hi-Z build) and compute-written float data (Hi-Z levels) are read with exact texel values:
+        // nearest, clamped. The shadow filter is in the shader; not every GPU filters 32-bit float.
         SDL_GPUSamplerCreateInfo samplerInfo = {};
         samplerInfo.min_filter = SDL_GPU_FILTER_NEAREST;
         samplerInfo.mag_filter = SDL_GPU_FILTER_NEAREST;
@@ -513,6 +522,8 @@ ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelin
     info.format = useSpirv ? SDL_GPU_SHADERFORMAT_SPIRV : SDL_GPU_SHADERFORMAT_DXIL;
     info.num_readonly_storage_buffers = desc.m_ReadOnlyStorageBufferCount;
     info.num_readwrite_storage_buffers = desc.m_ReadWriteStorageBufferCount;
+    info.num_samplers = desc.m_SamplerCount;
+    info.num_readwrite_storage_textures = desc.m_ReadWriteStorageTextureCount;
     info.num_uniform_buffers = desc.m_UniformBufferCount;
     info.threadcount_x = desc.m_ThreadCountX;
     info.threadcount_y = desc.m_ThreadCountY;

@@ -27,7 +27,7 @@ namespace render
 {
 // ------------------------------------------------------------------------------------------------ named values
 constexpr u32 MAX_BUFFERS = 64;
-constexpr u32 MAX_TEXTURES = 32;
+constexpr u32 MAX_TEXTURES = 64;  // the Hi-Z pyramid levels are separate textures
 constexpr u32 MAX_SHADERS = 16;
 constexpr u32 MAX_GRAPHICS_PIPELINES = 16;
 constexpr u32 MAX_COMPUTE_PIPELINES = 16;
@@ -62,6 +62,7 @@ enum class TextureFormat : u8
     RGBA16F,  // R16G16B16A16_FLOAT: HDR targets of the frame graph
     RGBA32F,  // R32G32B32A32_FLOAT: exact readback (material golden: surface fields, no 8-bit rounding)
     D32F,  // D32_FLOAT
+    R32F,  // R32_FLOAT: one float channel, a compute storage texture that is also sampled (Hi-Z pyramid levels)
 };
 
 enum class TextureType : u8
@@ -126,7 +127,8 @@ struct TextureDesc
     TextureType m_Type = TextureType::TEXTURE_2D;
     u32 m_MipLevels = 1;
     bool m_IsSampledOnly = false;  // filled by uploads and only sampled (model images, environment cube, BRDF table)
-    bool m_IsSampledDepth = false;  // D32F depth target that shaders also read with point taps (shadow maps)
+    bool m_IsSampledDepth = false;  // D32F depth target that shaders also read, graphics or compute, with point taps (shadow maps, Hi-Z build); nearest filtering
+    bool m_IsComputeWritable = false;  // a storage texture written by compute and then sampled (the R32F Hi-Z levels); nearest filtering
 };
 
 // Both blobs are given; the one matching the device's backend is used (SPIR-V for Vulkan, DXIL for Direct3D 12).
@@ -177,6 +179,8 @@ struct ComputePipelineDesc
     u32 m_DxilSize = 0;
     u32 m_ReadOnlyStorageBufferCount = 0;
     u32 m_ReadWriteStorageBufferCount = 0;
+    u32 m_SamplerCount = 0;  // texture + sampler pairs (t / s, space0; they come first in the SPIR-V set 0 numbering)
+    u32 m_ReadWriteStorageTextureCount = 0;  // u, space1 (they come before the read-write buffers in set 1)
     u32 m_UniformBufferCount = 0;
     u32 m_ThreadCountX = 1;
     u32 m_ThreadCountY = 1;

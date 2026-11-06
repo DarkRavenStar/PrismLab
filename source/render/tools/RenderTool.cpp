@@ -86,6 +86,7 @@ struct FormatOptions
     f32 m_AnimatePercent = 0.0f;
     bool m_IsBenchmark = false;
     std::string m_CullMode = "cpu";  // --cull cpu|gpu|auto
+    bool m_IsOcclusionOn = false;  // --occlusion on|off: two-phase Hi-Z occlusion culling (needs the GPU culling path)
     bool m_PrintFrameGraph = false;  // --frame-graph: print the frame graph plan of the last frame
     MaterialRecord m_Material;
 };
@@ -213,6 +214,10 @@ FormatOptions ParseOptions(int argc, char** argv)
         else if (arg == "--cull" && hasValue)
         {
             options.m_CullMode = argv[++i];
+        }
+        else if (arg == "--occlusion" && hasValue)
+        {
+            options.m_IsOcclusionOn = std::strcmp(argv[++i], "on") == 0;
         }
         else if (arg == "--frame-graph")
         {
@@ -948,6 +953,11 @@ int RunStressGpu(const FormatOptions& options)
         renderer.m_CullMode = options.m_CullMode == "gpu"
                                   ? CullMode::GPU
                                   : (options.m_CullMode == "auto" ? CullMode::AUTO : CullMode::CPU);
+        renderer.m_Occlusion.m_IsEnabled = options.m_IsOcclusionOn;
+        if (options.m_IsOcclusionOn && renderer.m_CullMode == CullMode::CPU)
+        {
+            std::printf("--occlusion on needs --cull gpu (or auto): occlusion culling is part of the GPU path\n");
+        }
     }
     // --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
     ParticleSystem particles;
@@ -1034,10 +1044,20 @@ int RunStressGpu(const FormatOptions& options)
         );
         std::printf
         (
-            "frame graph: %u render pass(es), %llu attachment bytes per frame\n",
+            "frame graph: %u render pass(es), %u compute pass(es), %llu attachment bytes per frame\n",
             stats.m_RenderPasses,
+            stats.m_ComputePasses,
             static_cast<unsigned long long>(stats.m_AttachmentBytes)
         );
+        if (renderer.m_Occlusion.m_IsEnabled)
+        {
+            std::printf
+            (
+                "occlusion (Hi-Z, two-phase): %u drawn, %u hidden by this frame depth\n",
+                stats.m_InstancesVisible,
+                stats.m_InstancesOccluded
+            );
+        }
         std::printf
         (
             "median CPU %.3f ms (cull %.3f, sort %.3f, stream %.3f in the last frame), sync+upload %.3f ms, frame wall "

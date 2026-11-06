@@ -4,7 +4,7 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp SceneTables.cpp Cull.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -16,14 +16,15 @@ target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thir
 target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz)
 target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect)
 if(TARGET metagen)
-    # Light and shadow settings are reflected (inspector, JSON); an Android cross build has no host metagen and goes without.
-    metagen_target(prismlab_render_core HEADERS Lights.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables); an Android cross build has no host
+    # metagen and goes without (the macros expand to nothing and the structs are plain ones).
+    metagen_target(prismlab_render_core HEADERS Lights.h Occlusion.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
     target_compile_definitions(prismlab_render_core PUBLIC PRISMLAB_HAS_REFLECT)
 endif()
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp LIBS prismlab::render_core)
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
     add_executable(render_dod_parallel_bench bench/DodParallelBench.cpp)
@@ -64,7 +65,7 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:prismlab_render>/shaders"
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Hiz.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
@@ -115,6 +116,20 @@ if(PRISMLAB_BUILD_APPS)
             foreach(backend direct3d12 vulkan)
                 add_test(NAME prismlab_render_gpu_cull_${backend} COMMAND prismlab_render_gpu_cull_test --backend ${backend})
                 set_tests_properties(prismlab_render_gpu_cull_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+            endforeach()
+        endif()
+        # Hi-Z occlusion culling: conservative (never culls what the picture shows), per backend.
+        if(PRISMLAB_BUILD_TESTS)
+            add_executable(prismlab_render_occlusion_test tests/OcclusionGpuTest.cpp)
+            target_link_libraries(prismlab_render_occlusion_test PRIVATE prismlab::render_gpu)
+            engine_target_warnings(prismlab_render_occlusion_test)
+            engine_embed_manifest(prismlab_render_occlusion_test)
+            if(TARGET prismlab_render_shaders)
+                add_dependencies(prismlab_render_occlusion_test prismlab_render_shaders)
+            endif()
+            foreach(backend direct3d12 vulkan)
+                add_test(NAME prismlab_render_occlusion_${backend} COMMAND prismlab_render_occlusion_test --backend ${backend})
+                set_tests_properties(prismlab_render_occlusion_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
             endforeach()
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)

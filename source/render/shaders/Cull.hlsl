@@ -1,18 +1,26 @@
 // source/render/shaders/Cull.hlsl
-// GPU frustum culling and compaction (the GPU-driven capability tier), four small kernels over one resource set:
+// GPU frustum and Hi-Z occlusion culling and compaction (the GPU-driven capability tier), five small kernels over one resource set:
 //   CSReset    zero the counters
 //   CSCount    one thread per instance: visible? then count it in its mesh's bucket (atomic)
 //   CSOffsets  one thread: prefix sum over the buckets, write one indexed indirect draw per mesh slot
 //   CSScatter  one thread per instance: visible? then write its row at bucket offset + running position (atomic)
-// Visibility is the same test as the CPU path (render::CullInstances): pass bit in the mask and a sphere against six planes.
+//   CSHistory  one thread per instance: remember for the next frame whether it passed frustum and occlusion tests, and count them
+// "Visible" depends on the mode (g_CullParameters.mode):
+//   0  frustum only: the pass bit in the mask and a sphere against six planes (the same test as render::CullInstances)
+//   1  occlusion phase 1: frustum, and the instance was drawn last frame (g_History != 0): drawn without an occlusion test
+//   2  occlusion phase 2: frustum, was NOT drawn in phase 1 (g_History == 0), and not hidden by the depth pyramid built from the
+//      depth phase 1 drew (the Hi-Z test, a copy of Occlusion.cpp). Phase 1 and 2 together draw every instance that is in the
+//      frustum and not hidden by geometry of this very frame, so the result is conservative whatever the camera did.
 // The order of rows inside a bucket is not deterministic (atomics); the SET of rows per mesh is.
-// Resource slots follow SDL GPU's compute convention: read-only storage t0.. space0 (set 0), read-write storage u0.. space1
-// (set 1), uniform buffers b0.. space2 (set 2).
+// CullParameters is mirrored by GpuCullParameters in GpuCuller.h (the one definition, with size and offset checks).
+// Resource slots follow SDL GPU's compute convention: sampled textures t0.. space0 then read-only storage buffers (the numbering
+// continues: the 12 pyramid levels are t0..t11, the buffers t12, t13), read-write storage u0.. space1, uniform buffers b0.. space2.
 //
 // shader: CSReset cs
 // shader: CSCount cs
 // shader: CSOffsets cs
 // shader: CSScatter cs
+// shader: CSHistory cs
 
 struct CullRecord
 {
@@ -42,21 +50,38 @@ struct DrawIndexedArguments  // SDL_GPUIndexedIndirectDrawCommand
 struct CullParameters
 {
     float4 planes[6];
+    float4 viewProjectionRows[4];  // row-major view-projection
     uint instanceCount;
     uint meshSlotCount;
     uint passBit;
-    uint pad;
+    uint mode;
+    uint depthWidth;   // depth buffer size in pixels
+    uint depthHeight;
+    uint levelCount;   // pyramid levels in use
+    float depthBias;   // OcclusionSettings::m_DepthBias
 };
 
-[[vk::binding(0, 0)]] StructuredBuffer<CullRecord> g_CullRecords : register(t0, space0);
-[[vk::binding(1, 0)]] StructuredBuffer<MeshRecord> g_MeshRecords : register(t1, space0);
-// State layout: counts[meshSlotCount], cursors[meshSlotCount], offsets[meshSlotCount], total.
+static const uint MODE_FRUSTUM = 0;
+static const uint MODE_PHASE_1 = 1;
+static const uint MODE_PHASE_2 = 2;
+static const uint HIZ_BASE_SHIFT = 1;
+
+#define HIZ_LEVEL(n) \
+    [[vk::combinedImageSampler]] Texture2D<float> g_HizLevel##n : register(t##n, space0); \
+    [[vk::combinedImageSampler]] SamplerState g_HizSampler##n : register(s##n, space0);
+HIZ_LEVEL(0) HIZ_LEVEL(1) HIZ_LEVEL(2) HIZ_LEVEL(3) HIZ_LEVEL(4) HIZ_LEVEL(5)
+HIZ_LEVEL(6) HIZ_LEVEL(7) HIZ_LEVEL(8) HIZ_LEVEL(9) HIZ_LEVEL(10) HIZ_LEVEL(11)
+
+[[vk::binding(12, 0)]] StructuredBuffer<CullRecord> g_CullRecords : register(t12, space0);
+[[vk::binding(13, 0)]] StructuredBuffer<MeshRecord> g_MeshRecords : register(t13, space0);
+// State layout: counts[meshSlotCount], cursors[meshSlotCount], offsets[meshSlotCount], total, frustum count, not-occluded count.
 [[vk::binding(0, 1)]] RWStructuredBuffer<uint> g_State : register(u0, space1);
 [[vk::binding(1, 1)]] RWStructuredBuffer<uint> g_VisibleRows : register(u1, space1);
 [[vk::binding(2, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments : register(u2, space1);
+[[vk::binding(3, 1)]] RWStructuredBuffer<uint> g_History : register(u3, space1);  // per instance row: 1 = drawn / visible last frame
 [[vk::binding(0, 2)]] ConstantBuffer<CullParameters> g_CullParameters : register(b0, space2);
 
-bool IsVisible(CullRecord record)
+bool IsInFrustum(CullRecord record)
 {
     if ((record.passMask & g_CullParameters.passBit) == 0)
     {
@@ -71,10 +96,107 @@ bool IsVisible(CullRecord record)
     return inside;
 }
 
+// Farthest depth stored in texel (x, y) of pyramid level `level` (x, y clamped to the level).
+float HizTexel(uint level, uint x, uint y)
+{
+    const uint shift = level + HIZ_BASE_SHIFT;
+    const uint block = 1u << shift;
+    const uint2 extent = uint2(max(1u, (g_CullParameters.depthWidth + block - 1) >> shift),
+                               max(1u, (g_CullParameters.depthHeight + block - 1) >> shift));
+    const uint2 texel = min(uint2(x, y), extent - 1);
+    const float2 uv = (float2(texel) + 0.5) / float2(extent);
+    switch (level)
+    {
+        case 0: return g_HizLevel0.SampleLevel(g_HizSampler0, uv, 0);
+        case 1: return g_HizLevel1.SampleLevel(g_HizSampler1, uv, 0);
+        case 2: return g_HizLevel2.SampleLevel(g_HizSampler2, uv, 0);
+        case 3: return g_HizLevel3.SampleLevel(g_HizSampler3, uv, 0);
+        case 4: return g_HizLevel4.SampleLevel(g_HizSampler4, uv, 0);
+        case 5: return g_HizLevel5.SampleLevel(g_HizSampler5, uv, 0);
+        case 6: return g_HizLevel6.SampleLevel(g_HizSampler6, uv, 0);
+        case 7: return g_HizLevel7.SampleLevel(g_HizSampler7, uv, 0);
+        case 8: return g_HizLevel8.SampleLevel(g_HizSampler8, uv, 0);
+        case 9: return g_HizLevel9.SampleLevel(g_HizSampler9, uv, 0);
+        case 10: return g_HizLevel10.SampleLevel(g_HizSampler10, uv, 0);
+        default: return g_HizLevel11.SampleLevel(g_HizSampler11, uv, 0);
+    }
+}
+
+// The Hi-Z test of Occlusion.cpp (ProjectSphere, SelectHizLevel, HizFarthestDepth, IsSphereOccluded).
+bool IsOccluded(float4 sphere)
+{
+    float2 minPixel = float2(1e30, 1e30);
+    float2 maxPixel = float2(-1e30, -1e30);
+    float nearest = 1e30;
+    const float2 depthSize = float2(g_CullParameters.depthWidth, g_CullParameters.depthHeight);
+    for (uint corner = 0; corner < 8; ++corner)
+    {
+        const float4 position = float4(sphere.x + ((corner & 1) != 0 ? sphere.w : -sphere.w),
+                                       sphere.y + ((corner & 2) != 0 ? sphere.w : -sphere.w),
+                                       sphere.z + ((corner & 4) != 0 ? sphere.w : -sphere.w),
+                                       1.0);
+        const float4 clip = float4(dot(g_CullParameters.viewProjectionRows[0], position),
+                                   dot(g_CullParameters.viewProjectionRows[1], position),
+                                   dot(g_CullParameters.viewProjectionRows[2], position),
+                                   dot(g_CullParameters.viewProjectionRows[3], position));
+        if (clip.w <= 1e-6)
+        {
+            return false;  // reaches the camera plane: cannot be tested, counts as visible
+        }
+        const float inverseW = 1.0 / clip.w;
+        const float2 pixel = float2((clip.x * inverseW * 0.5 + 0.5) * depthSize.x, (0.5 - clip.y * inverseW * 0.5) * depthSize.y);
+        minPixel = min(minPixel, pixel);
+        maxPixel = max(maxPixel, pixel);
+        nearest = min(nearest, clip.z * inverseW);
+    }
+    nearest = max(nearest, 0.0);
+    const int2 lastPixel = int2(g_CullParameters.depthWidth, g_CullParameters.depthHeight) - 1;
+    const int2 minTexel = clamp(int2(floor(minPixel)), int2(0, 0), lastPixel);
+    const int2 maxTexel = clamp(int2(floor(maxPixel)), int2(0, 0), lastPixel);
+    uint level = 0;
+    while (level + 1 < g_CullParameters.levelCount)
+    {
+        const uint shift = level + HIZ_BASE_SHIFT;
+        const int2 span = (maxTexel >> shift) - (minTexel >> shift);
+        if (span.x <= 1 && span.y <= 1)
+        {
+            break;
+        }
+        ++level;
+    }
+    const uint shift = level + HIZ_BASE_SHIFT;
+    float farthest = 0.0;
+    for (int y = minTexel.y >> shift; y <= (maxTexel.y >> shift); ++y)
+    {
+        for (int x = minTexel.x >> shift; x <= (maxTexel.x >> shift); ++x)
+        {
+            farthest = max(farthest, HizTexel(level, uint(x), uint(y)));
+        }
+    }
+    return nearest > farthest + g_CullParameters.depthBias;
+}
+
+bool IsVisible(CullRecord record, uint row)
+{
+    if (!IsInFrustum(record))
+    {
+        return false;
+    }
+    if (g_CullParameters.mode == MODE_PHASE_1)
+    {
+        return g_History[row] != 0;
+    }
+    if (g_CullParameters.mode == MODE_PHASE_2)
+    {
+        return g_History[row] == 0 && !IsOccluded(record.sphere);
+    }
+    return true;
+}
+
 [numthreads(64, 1, 1)]
 void CSReset(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x < g_CullParameters.meshSlotCount * 3 + 1)
+    if (id.x < g_CullParameters.meshSlotCount * 3 + 3)
     {
         g_State[id.x] = 0;
     }
@@ -88,7 +210,7 @@ void CSCount(uint3 id : SV_DispatchThreadID)
         return;
     }
     const CullRecord record = g_CullRecords[id.x];
-    if (IsVisible(record))
+    if (IsVisible(record, id.x))
     {
         uint previous;
         InterlockedAdd(g_State[record.mesh], 1, previous);
@@ -125,10 +247,34 @@ void CSScatter(uint3 id : SV_DispatchThreadID)
         return;
     }
     const CullRecord record = g_CullRecords[id.x];
-    if (IsVisible(record))
+    if (IsVisible(record, id.x))
     {
         uint position;
         InterlockedAdd(g_State[g_CullParameters.meshSlotCount + record.mesh], 1, position);
         g_VisibleRows[g_State[2 * g_CullParameters.meshSlotCount + record.mesh] + position] = id.x;
     }
+}
+
+// Runs after phase 2 with the final pyramid, over every row: history = in the frustum and not hidden. State slots 3 * slots + 1
+// and + 2 count the frustum-visible and the not-hidden rows (their difference is the occluded count of the statistics).
+[numthreads(64, 1, 1)]
+void CSHistory(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= g_CullParameters.instanceCount)
+    {
+        return;
+    }
+    const CullRecord record = g_CullRecords[id.x];
+    uint remembered = 0;
+    if (IsInFrustum(record))
+    {
+        uint previous;
+        InterlockedAdd(g_State[3 * g_CullParameters.meshSlotCount + 1], 1, previous);
+        if (!IsOccluded(record.sphere))
+        {
+            remembered = 1;
+            InterlockedAdd(g_State[3 * g_CullParameters.meshSlotCount + 2], 1, previous);
+        }
+    }
+    g_History[id.x] = remembered;
 }

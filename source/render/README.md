@@ -41,16 +41,18 @@ prismlab_render --preview out.png --shape sphere|plane|cube|torus|cylinder --siz
 prismlab_render --golden-check source/render/tests/golden/preview_sphere.png --backend vulkan      # exit 77 = skipped
 prismlab_render --scene stress --bench --instances 100000 --frames 200                             # CPU
 prismlab_render --scene stress --instances 10000 --frames 60 --animate 1 --screenshot out.png      # GPU
+prismlab_render --scene stress --instances 100000 --frames 100 --cull gpu --occlusion on        # GPU culling with Hi-Z occlusion
 ```
 
 ## Frame graph ([framegraph/FrameGraph.h](framegraph/FrameGraph.h))
 
 A typed frame graph in the declare / compile / execute style (declaration order is the timeline), generic and with what tile GPUs need.
-Passes declare what they touch: colour and depth attachments (a clear value, or "load what is there"), sampled reads, a readback, transient textures they create.
+Passes declare what they touch: colour and depth attachments (a clear value, or "load what is there"), sampled reads, a readback, transient textures they create, and for compute and transfer passes imported buffers (`ImportBuffer`, `ReadBuffer`, `WriteBuffer`) and storage textures (`ReadStorageTexture`, `WriteStorageTexture`).
 `CompileFrameGraph` then:
 
 - culls passes that do not contribute to an output or a side effect (and the producers only they needed);
-- validates read-before-write and feedback loops (errors with the pass and texture names; a graph with errors is not executed);
+- validates read-before-write (textures and buffers) and feedback loops (errors with the pass and resource names; a graph with errors is not executed);
+- derives the barriers the declaration order owes (`FrameGraph::m_Barriers`: read after write, write after read, write after write, between different compiled passes); SDL GPU inserts the native transitions itself, so the list is the plan's own record for validation, the debug view and a backend that does insert them;
 - merges adjacent passes with the same attachments into one render pass when the later one loads what the earlier drew (the mobile rule);
 - derives each attachment's load op (`LOAD` / `CLEAR` / `DONT_CARE`) and store op (`STORE` only when the result is read later or leaves the graph), so a transient nobody reads again never leaves tile memory;
 - assigns transient textures to pool slots by lifetime: equal format and size with disjoint lifetimes share one slot (pool reuse; true placed-resource aliasing is not implemented); the pool persists across frames and releases slots idle for 8 frames (`TrimPool`).
@@ -59,7 +61,10 @@ Passes declare what they touch: colour and depth attachments (a clear value, or 
 `BuildDebugView(graph)` returns plain data (passes with culled / merged flags, resources with lifetimes and which transients share a slot, render passes with each attachment's ops and bytes) for the editor to draw; `DescribeFrameGraph(graph)` prints the same as text (`prismlab_render --preview out.png --frame-graph`).
 [framegraph/FrameGraphExecutor.h](framegraph/FrameGraphExecutor.h) executes a compiled graph on the Device: pool slots become GPU textures, each compiled render pass is one SDL render pass with the planned ops, the merged passes record their draws in it.
 The renderer builds its frame this way: `Forward` (imported colour target, transient depth) plus `Readback` when the pixels are wanted; the preview is exactly one render pass whose only attachment traffic is storing the colour (`prismlab_render --golden-check` asserts it: 1 pass, width x height x 4 bytes).
-Not in the graph yet: buffer uploads (they stay explicit copy passes before the frame), the material surface-dump pass, compute passes.
+Pass kinds: `RENDER`, `COPY` (readback), `COMPUTE` and `TRANSFER` (`SetPassKind`). A compute or transfer pass is never merged; the executor gives its callback no render pass (`m_NativeRenderPass` is null): a compute callback records its own SDL compute passes, the `Uploads` transfer pass runs `FlushUploads`. `ResolveGraphTexture` / `ResolveGraphBuffer` ([framegraph/FrameGraphExecutor.h](framegraph/FrameGraphExecutor.h)) turn a graph handle into the GPU object inside a callback. A pass that writes an imported buffer is never culled (the data outlives the frame).
+Buffers are imported only (no transient buffer pool yet); `R32F` is a texture format for compute-written storage textures (the Hi-Z levels).
+Not in the graph yet: the material surface-dump pass (the golden test records it on its own) and the GPU particle system's own buffers (its simulation pass is declared, with no buffer edges).
+The renderer's frame, GPU path with occlusion, is `Uploads` -> `Particles` -> `CullPhase1` -> `Forward` -> `HizLevel0..n` -> `CullPhase2` -> `UpdateHistory` -> `ForwardPhase2` -> `Readback`; `prismlab_render --frame-graph` prints it, the Frame Graph panel draws it (compute passes blue, buffers as circle sockets).
 
 ## GPU-driven tier ([GpuCuller.h](GpuCuller.h), [shaders/Cull.hlsl](shaders/Cull.hlsl))
 
@@ -76,6 +81,19 @@ const render::GpuCullingProbe probe = render::ProbeGpuCulling(device, shaderDir)
 `prismlab_render --scene stress --cull cpu|gpu|auto` runs either path; `prismlab_render_gpu_cull_test` checks that the GPU visible set equals the CPU one.
 What SDL GPU can and cannot express, the numbers at 10k to 1M instances and the instance count at which the GPU path pays are in [BENCHMARKS.md](BENCHMARKS.md).
 Mobile platforms are never recommended by the probe (not measured on a device).
+
+## Hi-Z occlusion culling ([Occlusion.h](Occlusion.h), [shaders/Hiz.hlsl](shaders/Hiz.hlsl), [shaders/Cull.hlsl](shaders/Cull.hlsl))
+
+Two-phase occlusion on top of the GPU-driven tier (`renderer.m_IsOcclusionEnabled = true`, `prismlab_render --scene stress --cull gpu --occlusion on`):
+
+1. **Phase 1** culls with the frustum and keeps only the instances that were drawn last frame (a per-row visibility history buffer); the forward pass draws them and writes the depth.
+2. The depth is reduced to a pyramid: one compute pass per level, each texel the farthest depth of a 2x2 block (level 0 is half the depth resolution, the last level is 1x1; sizes that are not a power of two are handled, the edge block is smaller). The levels are separate `R32F` transient textures of the frame graph (SDL GPU cannot bind one mip of a texture as a sampler while another is a storage target).
+3. **Phase 2** tests every other instance that is inside the frustum against the pyramid: the eight corners of the box around the bounding sphere are projected, the level is the coarsest one that covers the rectangle with at most 2x2 texels, the sphere is hidden when its nearest depth is behind the farthest stored depth (plus `HIZ_DEPTH_BIAS`). A second forward pass loads colour and depth and draws what survived.
+4. `UpdateHistory` re-tests every instance with the final pyramid and stores the result for the next frame (and counts frustum-visible and hidden instances for the statistics).
+
+Why it is conservative: an instance is dropped only when it is behind depth that this frame's phase 1 really drew, so a camera that moved or an object that appeared cannot make it disappear wrongly; the history decides only how much work phase 1 and phase 2 share. The first frame has an empty history: phase 1 draws nothing, there is no depth to hide anything behind, so phase 2 draws everything in the frustum; the next frame draws that set in phase 1 and already hides what its depth covers, and from the third frame of a static view on the history holds only visible instances (an instance drawn in phase 1 that is hidden by this frame's depth is still drawn once, and leaves the history).
+Documented limits: the occlusion test is for opaque geometry (no alpha-tested or transparent occluders exist yet); the bounding sphere is conservative but loose, so the culled share is below the ideal; a box that reaches the camera plane is never culled; instances drawn in phase 1 that turn out hidden are still drawn once (they leave the history for the next frame); two forward passes cost a depth store and two attachment loads (the frame graph plans them: see the attachment bytes in `--frame-graph`).
+`prismlab_render_occlusion_test` (both backends) draws a wall of cubes over a field of spheres while the camera turns, with and without occlusion: the pictures must match (nothing visible was culled), frame 0 must draw everything in the frustum, repeated frames from the third of a static view must satisfy drawn + occluded = frustum-visible, and every later frame must have occluded instances. [tests/OcclusionTests.cpp](tests/OcclusionTests.cpp) tests the maths host-free (pyramid sizes and texels on odd sizes, level choice, projection, and a randomised check that "hidden" means behind every depth pixel of the rectangle). Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Compiled materials ([MaterialProgram.h](MaterialProgram.h))
 

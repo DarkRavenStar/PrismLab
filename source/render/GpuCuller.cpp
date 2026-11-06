@@ -1,5 +1,5 @@
 // source/render/GpuCuller.cpp
-// GPU frustum culling and compaction on SDL GPU compute.
+// GPU frustum and Hi-Z occlusion culling and compaction on SDL GPU compute.
 #include "GpuCuller.h"
 
 #include <algorithm>
@@ -17,25 +17,26 @@ namespace
 {
 constexpr u32 MIN_BUFFER_BYTES = 256;
 constexpr u32 DRAW_ARGUMENTS_BYTES = sizeof(SDL_GPUIndexedIndirectDrawCommand);
-constexpr u32 READ_ONLY_BUFFER_COUNT = 2;   // records, meshes
-constexpr u32 READ_WRITE_BUFFER_COUNT = 3;  // state, visible, args
+constexpr u32 READ_ONLY_BUFFER_COUNT = 2;  // records, meshes
+constexpr u32 READ_WRITE_BUFFER_COUNT = 4;  // state, visible, args, history
+constexpr u32 HIZ_THREAD_GROUP_SIZE = 8;  // Hiz.hlsl: 8 x 8 threads per group
 
-struct CullParameters
+struct LevelParameters
 {
-    f32 m_Planes[24];
-    u32 m_InstanceCount;
-    u32 m_MeshSlotCount;
-    u32 m_PassBit;
-    u32 m_Padding;
+    u32 m_SourceWidth;
+    u32 m_SourceHeight;
+    u32 m_DestinationWidth;
+    u32 m_DestinationHeight;
 };
-static_assert(sizeof(CullParameters) == 112);
 
-const char* const KERNEL_NAMES[CULL_KERNEL_COUNT] = { "CSReset", "CSCount", "CSOffsets", "CSScatter" };
+const char* const KERNEL_NAMES[CULL_KERNEL_COUNT] = { "CSReset", "CSCount", "CSOffsets", "CSScatter", "CSHistory" };
+constexpr u32 KERNEL_OFFSETS = 2;  // index of CSOffsets (a single thread)
+constexpr u32 KERNEL_HISTORY = 4;
 
-bool ReadBlob(const char* directory, const char* kernel, const char* extension, std::vector<u8>& out)
+bool ReadBlob(const char* directory, const char* stem, const char* kernel, const char* extension, std::vector<u8>& out)
 {
     char path[512];
-    std::snprintf(path, sizeof path, "%s/cull.%s.%s", directory, kernel, extension);
+    std::snprintf(path, sizeof path, "%s/%s.%s.%s", directory, stem, kernel, extension);
     size_t size = 0;
     void* data = SDL_LoadFile(path, &size);
     if (data == nullptr)
@@ -60,6 +61,131 @@ bool EnsureBuffer(Device& device, BufferHandle& handle, u32 bytes, u32 usage, co
     handle = CreateBuffer(device, { .m_DebugName = name, .m_Size = size, .m_Usage = usage });
     return true;
 }
+
+u32 StateWords(const GpuCuller& culler)
+{
+    return culler.m_MeshSlotCount * 3 + CULL_STATE_EXTRA_WORDS;
+}
+
+void EnsureOutputs(GpuCuller& culler, GpuCullOutputs& outputs, u32 rows, const char* suffix)
+{
+    Device& device = *culler.m_Device;
+    char name[48];
+    std::snprintf(name, sizeof name, "CullState%s", suffix);
+    EnsureBuffer(device, outputs.m_State, StateWords(culler) * 4, BUFFER_USAGE_COMPUTE_WRITE, name);
+    std::snprintf(name, sizeof name, "CullVisible%s", suffix);
+    EnsureBuffer
+    (
+        device,
+        outputs.m_VisibleRows,
+        std::max(rows, 1u) * 4,
+        BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_VERTEX,
+        name
+    );
+    std::snprintf(name, sizeof name, "CullArgs%s", suffix);
+    EnsureBuffer
+    (
+        device,
+        outputs.m_DrawArguments,
+        std::max(culler.m_MeshSlotCount, 1u) * DRAW_ARGUMENTS_BYTES,
+        BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
+        name
+    );
+}
+
+void DestroyOutputs(Device& device, GpuCullOutputs& outputs)
+{
+    DestroyBuffer(device, outputs.m_State);
+    DestroyBuffer(device, outputs.m_VisibleRows);
+    DestroyBuffer(device, outputs.m_DrawArguments);
+}
+
+// Fills the 12 pyramid sampler slots: the frame's levels, the dummy texture where there is none.
+void FillPyramidBindings(
+    const GpuCuller& culler,
+    const GpuCullPyramid* pyramid,
+    SDL_GPUTextureSamplerBinding (&bindings)[HIZ_MAX_LEVELS]
+)
+{
+    const Device& device = *culler.m_Device;
+    const TextureResource* dummy = core::FindHandlePoolItem(device.m_Textures, culler.m_DummyLevel);
+    for (u32 level = 0; level < HIZ_MAX_LEVELS; ++level)
+    {
+        const TextureResource* texture = (pyramid != nullptr && level < pyramid->m_LevelCount)
+                                             ? core::FindHandlePoolItem(device.m_Textures, pyramid->m_Levels[level])
+                                             : nullptr;
+        if (texture == nullptr)
+        {
+            texture = dummy;
+        }
+        bindings[level] = { .texture = texture ? texture->m_Native : nullptr,
+                            .sampler = texture ? texture->m_Sampler : nullptr };
+    }
+}
+
+// Records one compute pass per listed kernel over the culler's resources.
+bool RecordKernels(
+    GpuCuller& culler,
+    const CullView& view,
+    GpuCullPhase phase,
+    const GpuCullPyramid* pyramid,
+    const GpuCullOutputs& outputs,
+    const u32* kernels,
+    u32 kernelCount
+)
+{
+    Device& device = *culler.m_Device;
+    GpuCullParameters parameters = {};
+    parameters.m_DepthBias = HIZ_DEPTH_BIAS;
+    std::memcpy(parameters.m_Planes, view.m_Frustum.m_Planes, sizeof parameters.m_Planes);
+    std::memcpy
+    (
+        parameters.m_ViewProjectionRows,
+        view.m_ViewProjection.m_Values,
+        sizeof parameters.m_ViewProjectionRows
+    );
+    parameters.m_InstanceCount = culler.m_RowCount;
+    parameters.m_MeshSlotCount = culler.m_MeshSlotCount;
+    parameters.m_PassBit = PassBit(view.m_Pass);
+    parameters.m_Mode = static_cast<u32>(phase);
+    if (pyramid != nullptr)
+    {
+        parameters.m_DepthWidth = pyramid->m_DepthWidth;
+        parameters.m_DepthHeight = pyramid->m_DepthHeight;
+        parameters.m_LevelCount = pyramid->m_LevelCount;
+        parameters.m_DepthBias = pyramid->m_DepthBias;
+    }
+    SDL_GPUBuffer* readOnly[READ_ONLY_BUFFER_COUNT] = { GetNative(device, culler.m_CullRecords),
+                                                        GetNative(device, culler.m_MeshRecords) };
+    SDL_GPUStorageBufferReadWriteBinding readWrite[READ_WRITE_BUFFER_COUNT] = {};
+    readWrite[0].buffer = GetNative(device, outputs.m_State);
+    readWrite[1].buffer = GetNative(device, outputs.m_VisibleRows);
+    readWrite[2].buffer = GetNative(device, outputs.m_DrawArguments);
+    readWrite[3].buffer = GetNative(device, culler.m_History);
+    SDL_GPUTextureSamplerBinding levelBindings[HIZ_MAX_LEVELS] = {};
+    FillPyramidBindings(culler, pyramid, levelBindings);
+    const u32 rowGroups = (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
+    const u32 resetGroups = (StateWords(culler) + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
+    for (u32 index = 0; index < kernelCount; ++index)
+    {
+        const u32 k = kernels[index];
+        const u32 groups = k == 0 ? resetGroups : (k == KERNEL_OFFSETS ? 1u : rowGroups);
+        SDL_GPUComputePass* pass =
+            SDL_BeginGPUComputePass(device.m_CommandBuffer, nullptr, 0, readWrite, READ_WRITE_BUFFER_COUNT);
+        if (pass == nullptr)
+        {
+            CORE_LOG_ERROR("render: compute pass failed: %s", SDL_GetError());
+            return false;
+        }
+        SDL_BindGPUComputePipeline(pass, GetNative(device, culler.m_Kernels[k]));
+        SDL_BindGPUComputeSamplers(pass, 0, levelBindings, HIZ_MAX_LEVELS);
+        SDL_BindGPUComputeStorageBuffers(pass, 0, readOnly, READ_ONLY_BUFFER_COUNT);
+        SDL_PushGPUComputeUniformData(device.m_CommandBuffer, 0, &parameters, sizeof parameters);
+        SDL_DispatchGPUCompute(pass, std::max(groups, 1u), 1, 1);
+        SDL_EndGPUComputePass(pass);
+    }
+    return true;
+}
 }  // namespace
 
 bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
@@ -70,12 +196,13 @@ bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
     {
         std::vector<u8> spirv;
         std::vector<u8> dxil;
-        if (!ReadBlob(shaderDir, KERNEL_NAMES[k], "spv", spirv) || !ReadBlob(shaderDir, KERNEL_NAMES[k], "dxil", dxil))
+        if (!ReadBlob(shaderDir, "cull", KERNEL_NAMES[k], "spv", spirv) ||
+            !ReadBlob(shaderDir, "cull", KERNEL_NAMES[k], "dxil", dxil))
         {
             DestroyGpuCuller(culler);
             return false;
         }
-        const u32 threads = (k == 2) ? 1u : CULL_THREADS_PER_GROUP;  // CSOffsets is a single thread
+        const u32 threads = (k == KERNEL_OFFSETS) ? 1u : CULL_THREADS_PER_GROUP;  // CSOffsets is a single thread
         culler.m_Kernels[k] = CreateComputePipeline
         (
             device,
@@ -87,12 +214,49 @@ bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
               .m_DxilSize = static_cast<u32>(dxil.size()),
               .m_ReadOnlyStorageBufferCount = READ_ONLY_BUFFER_COUNT,
               .m_ReadWriteStorageBufferCount = READ_WRITE_BUFFER_COUNT,
+              .m_SamplerCount = HIZ_MAX_LEVELS,
               .m_UniformBufferCount = 1,
               .m_ThreadCountX = threads,
               .m_ThreadCountY = 1,
               .m_ThreadCountZ = 1 }
         );
         if (core::IsInvalidHandle(culler.m_Kernels[k]))
+        {
+            DestroyGpuCuller(culler);
+            return false;
+        }
+    }
+    {
+        std::vector<u8> spirv;
+        std::vector<u8> dxil;
+        if (!ReadBlob(shaderDir, "Hiz", "CSBuildLevel", "spv", spirv) ||
+            !ReadBlob(shaderDir, "Hiz", "CSBuildLevel", "dxil", dxil))
+        {
+            DestroyGpuCuller(culler);
+            return false;
+        }
+        culler.m_HizKernel = CreateComputePipeline
+        (
+            device,
+            { .m_DebugName = "HizBuildLevel",
+              .m_EntryPoint = "CSBuildLevel",
+              .m_Spirv = spirv.data(),
+              .m_SpirvSize = static_cast<u32>(spirv.size()),
+              .m_Dxil = dxil.data(),
+              .m_DxilSize = static_cast<u32>(dxil.size()),
+              .m_SamplerCount = 1,
+              .m_ReadWriteStorageTextureCount = 1,
+              .m_UniformBufferCount = 1,
+              .m_ThreadCountX = HIZ_THREAD_GROUP_SIZE,
+              .m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
+              .m_ThreadCountZ = 1 }
+        );
+        culler.m_DummyLevel = CreateTexture
+        (
+            device,
+            { .m_DebugName = "HizDummy", .m_Width = 1, .m_Height = 1, .m_Format = TextureFormat::R32F, .m_IsComputeWritable = true }
+        );
+        if (core::IsInvalidHandle(culler.m_HizKernel) || core::IsInvalidHandle(culler.m_DummyLevel))
         {
             DestroyGpuCuller(culler);
             return false;
@@ -128,11 +292,15 @@ void DestroyGpuCuller(GpuCuller& culler)
         {
             DestroyComputePipeline(*culler.m_Device, kernel);
         }
+        DestroyComputePipeline(*culler.m_Device, culler.m_HizKernel);
+        DestroyTexture(*culler.m_Device, culler.m_DummyLevel);
         DestroyBuffer(*culler.m_Device, culler.m_CullRecords);
         DestroyBuffer(*culler.m_Device, culler.m_MeshRecords);
-        DestroyBuffer(*culler.m_Device, culler.m_State);
-        DestroyBuffer(*culler.m_Device, culler.m_VisibleRows);
-        DestroyBuffer(*culler.m_Device, culler.m_DrawArguments);
+        DestroyBuffer(*culler.m_Device, culler.m_History);
+        for (GpuCullOutputs& outputs : culler.m_Outputs)
+        {
+            DestroyOutputs(*culler.m_Device, outputs);
+        }
     }
     culler = GpuCuller{};
 }
@@ -142,7 +310,8 @@ void UploadCullTables(
     const MeshTable& meshes,
     const InstanceTable& instances,
     bool allRows,
-    const std::vector<RowRange>& ranges
+    const std::vector<RowRange>& ranges,
+    bool needsSecondPhase
 )
 {
     PROFILE_ZONE("render::UploadCullTables");
@@ -190,76 +359,109 @@ void UploadCullTables(
         culler.m_MeshVersion = meshes.m_GeometryVersion;
     }
     // The outputs: counters per mesh slot, the visible rows (at most one per instance row), one draw per mesh slot.
-    EnsureBuffer(device, culler.m_State, (culler.m_MeshSlotCount * 3 + 1) * 4, BUFFER_USAGE_COMPUTE_WRITE, "CullState");
-    EnsureBuffer
+    EnsureOutputs(culler, culler.m_Outputs[0], rows, "");
+    if (needsSecondPhase)
+    {
+        EnsureOutputs(culler, culler.m_Outputs[1], rows, "Phase2");
+        const u32 historyBytes = std::max(rows, 1u) * 4;
+        if (EnsureBuffer(device, culler.m_History, historyBytes, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory"))
+        {
+            // A new buffer is undefined memory: nothing was drawn "last frame".
+            const std::vector<u8> zeros(core::FindHandlePoolItem(device.m_Buffers, culler.m_History)->m_Size, 0);
+            UploadToBuffer(device, culler.m_History, 0, zeros.data(), static_cast<u32>(zeros.size()));
+        }
+    }
+    else if (core::IsInvalidHandle(culler.m_History))
+    {
+        // The kernels bind the history in every mode: a small zeroed one when occlusion was never asked for.
+        EnsureBuffer(device, culler.m_History, MIN_BUFFER_BYTES, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory");
+        const std::vector<u8> zeros(MIN_BUFFER_BYTES, 0);
+        UploadToBuffer(device, culler.m_History, 0, zeros.data(), MIN_BUFFER_BYTES);
+    }
+}
+
+bool RecordGpuCullPhase(GpuCuller& culler, const CullView& view, GpuCullPhase phase, const GpuCullPyramid* pyramid)
+{
+    PROFILE_ZONE("render::RecordGpuCullPhase");
+    const u32 kernels[CULL_PHASE_KERNEL_COUNT] = { 0, 1, KERNEL_OFFSETS, 3 };
+    const GpuCullOutputs& outputs = culler.m_Outputs[phase == GpuCullPhase::OCCLUSION_PHASE_2 ? 1 : 0];
+    return RecordKernels(culler, view, phase, pyramid, outputs, kernels, CULL_PHASE_KERNEL_COUNT);
+}
+
+bool RecordGpuCullHistory(GpuCuller& culler, const CullView& view, const GpuCullPyramid& pyramid)
+{
+    PROFILE_ZONE("render::RecordGpuCullHistory");
+    const u32 kernels[1] = { KERNEL_HISTORY };
+    return RecordKernels(culler, view, GpuCullPhase::OCCLUSION_PHASE_2, &pyramid, culler.m_Outputs[1], kernels, 1);
+}
+
+bool RecordHizLevel(
+    GpuCuller& culler,
+    TextureHandle source,
+    u32 sourceWidth,
+    u32 sourceHeight,
+    TextureHandle destination,
+    u32 destinationWidth,
+    u32 destinationHeight
+)
+{
+    PROFILE_ZONE("render::RecordHizLevel");
+    Device& device = *culler.m_Device;
+    const TextureResource* sourceTexture = core::FindHandlePoolItem(device.m_Textures, source);
+    const TextureResource* destinationTexture = core::FindHandlePoolItem(device.m_Textures, destination);
+    if (sourceTexture == nullptr || destinationTexture == nullptr)
+    {
+        return false;
+    }
+    SDL_GPUStorageTextureReadWriteBinding writeBinding = {};
+    writeBinding.texture = destinationTexture->m_Native;
+    SDL_GPUComputePass* pass = SDL_BeginGPUComputePass(device.m_CommandBuffer, &writeBinding, 1, nullptr, 0);
+    if (pass == nullptr)
+    {
+        CORE_LOG_ERROR("render: Hi-Z compute pass failed: %s", SDL_GetError());
+        return false;
+    }
+    const LevelParameters parameters = { sourceWidth, sourceHeight, destinationWidth, destinationHeight };
+    const SDL_GPUTextureSamplerBinding sourceBinding = { .texture = sourceTexture->m_Native,
+                                                         .sampler = sourceTexture->m_Sampler };
+    SDL_BindGPUComputePipeline(pass, GetNative(device, culler.m_HizKernel));
+    SDL_BindGPUComputeSamplers(pass, 0, &sourceBinding, 1);
+    SDL_PushGPUComputeUniformData(device.m_CommandBuffer, 0, &parameters, sizeof parameters);
+    SDL_DispatchGPUCompute
     (
-        device,
-        culler.m_VisibleRows,
-        std::max(rows, 1u) * 4,
-        BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_VERTEX,
-        "CullVisible"
+        pass,
+        (destinationWidth + HIZ_THREAD_GROUP_SIZE - 1) / HIZ_THREAD_GROUP_SIZE,
+        (destinationHeight + HIZ_THREAD_GROUP_SIZE - 1) / HIZ_THREAD_GROUP_SIZE,
+        1
     );
-    EnsureBuffer
-    (
-        device,
-        culler.m_DrawArguments,
-        std::max(culler.m_MeshSlotCount, 1u) * DRAW_ARGUMENTS_BYTES,
-        BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
-        "CullArgs"
-    );
+    SDL_EndGPUComputePass(pass);
+    return true;
 }
 
 bool RecordGpuCull(GpuCuller& culler, const CullView& view)
 {
-    PROFILE_ZONE("render::RecordGpuCull");
-    Device& device = *culler.m_Device;
-    FlushUploads(device);  // the tables must be on the GPU before the compute passes read them
-    CullParameters parameters = {};
-    std::memcpy(parameters.m_Planes, view.m_Frustum.m_Planes, sizeof parameters.m_Planes);
-    parameters.m_InstanceCount = culler.m_RowCount;
-    parameters.m_MeshSlotCount = culler.m_MeshSlotCount;
-    parameters.m_PassBit = PassBit(view.m_Pass);
-    SDL_GPUBuffer* readOnly[READ_ONLY_BUFFER_COUNT] = { GetNative(device, culler.m_CullRecords),
-                                                        GetNative(device, culler.m_MeshRecords) };
-    SDL_GPUStorageBufferReadWriteBinding readWrite[READ_WRITE_BUFFER_COUNT] = {};
-    readWrite[0].buffer = GetNative(device, culler.m_State);
-    readWrite[1].buffer = GetNative(device, culler.m_VisibleRows);
-    readWrite[2].buffer = GetNative(device, culler.m_DrawArguments);
-    const u32 groups[CULL_KERNEL_COUNT] = { (culler.m_MeshSlotCount * 3 + 1 + CULL_THREADS_PER_GROUP - 1) /
-                                                CULL_THREADS_PER_GROUP,
-                                            (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP,
-                                            1,
-                                            (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP };
-    for (u32 k = 0; k < CULL_KERNEL_COUNT; ++k)
-    {
-        SDL_GPUComputePass* pass =
-            SDL_BeginGPUComputePass(device.m_CommandBuffer, nullptr, 0, readWrite, READ_WRITE_BUFFER_COUNT);
-        if (pass == nullptr)
-        {
-            CORE_LOG_ERROR("render: compute pass failed: %s", SDL_GetError());
-            return false;
-        }
-        SDL_BindGPUComputePipeline(pass, GetNative(device, culler.m_Kernels[k]));
-        SDL_BindGPUComputeStorageBuffers(pass, 0, readOnly, READ_ONLY_BUFFER_COUNT);
-        SDL_PushGPUComputeUniformData(device.m_CommandBuffer, 0, &parameters, sizeof parameters);
-        SDL_DispatchGPUCompute(pass, std::max(groups[k], 1u), 1, 1);
-        SDL_EndGPUComputePass(pass);
-    }
-    return true;
+    FlushUploads(*culler.m_Device);  // the tables must be on the GPU before the compute passes read them
+    return RecordGpuCullPhase(culler, view, GpuCullPhase::FRUSTUM_ONLY, nullptr);
 }
 
-void QueueGpuCullReadback(GpuCuller& culler, GpuCullReadbackBytes& raw)
+void QueueGpuCullReadback(GpuCuller& culler, GpuCullReadbackBytes& raw, u32 outputSet)
 {
     Device& device = *culler.m_Device;
-    QueueBufferReadback(device, culler.m_State, (culler.m_MeshSlotCount * 3 + 1) * 4, &raw.m_State);
-    QueueBufferReadback(device, culler.m_VisibleRows, std::max(culler.m_RowCount, 1u) * 4, &raw.m_Visible);
+    const GpuCullOutputs& outputs = culler.m_Outputs[outputSet];
+    QueueBufferReadback(device, outputs.m_State, StateWords(culler) * 4, &raw.m_State);
+    QueueBufferReadback(device, outputs.m_VisibleRows, std::max(culler.m_RowCount, 1u) * 4, &raw.m_Visible);
     QueueBufferReadback
     (
         device,
-        culler.m_DrawArguments,
+        outputs.m_DrawArguments,
         std::max(culler.m_MeshSlotCount, 1u) * DRAW_ARGUMENTS_BYTES,
         &raw.m_DrawArguments
     );
+}
+
+void QueueHistoryReadback(GpuCuller& culler, std::vector<u8>* destination)
+{
+    QueueBufferReadback(*culler.m_Device, culler.m_History, std::max(culler.m_RowCount, 1u) * 4, destination);
 }
 
 GpuCullReadback DecodeGpuCull(const GpuCuller& culler, const GpuCullReadbackBytes& raw)
@@ -267,11 +469,13 @@ GpuCullReadback DecodeGpuCull(const GpuCuller& culler, const GpuCullReadbackByte
     GpuCullReadback out;
     const u32 slots = culler.m_MeshSlotCount;
     const u32* state = reinterpret_cast<const u32*>(raw.m_State.data());
-    if (raw.m_State.size() >= (slots * 3 + 1) * 4)
+    if (raw.m_State.size() >= StateWords(culler) * 4)
     {
         out.m_Counts.assign(state, state + slots);
         out.m_Offsets.assign(state + 2 * slots, state + 3 * slots);
         out.m_Total = state[3 * slots];
+        out.m_FrustumCount = state[3 * slots + 1];
+        out.m_NotOccludedCount = state[3 * slots + 2];
     }
     const u32* visible = reinterpret_cast<const u32*>(raw.m_Visible.data());
     out.m_Visible.assign(visible, visible + std::min<size_t>(out.m_Total, raw.m_Visible.size() / 4));

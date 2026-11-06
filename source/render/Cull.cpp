@@ -26,6 +26,7 @@ f64 NowSeconds()
 CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassKind pass)
 {
     return { .m_Frustum = ExtractFrustum(viewProjection),
+             .m_ViewProjection = viewProjection,
              .m_CameraPosition = cameraPosition,
              .m_FarDistance = farDistance,
              .m_Pass = pass };
