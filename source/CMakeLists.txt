@@ -13,6 +13,9 @@ add_subdirectory(material)
 # Renderer: host-free tables and culling for every preset; the SDL GPU part joins with the apps.
 add_subdirectory(render)
 
+# Editor scene: node tables, transform propagation job, history, JSON through reflection.
+add_subdirectory(scene)
+
 if(PRISMLAB_BUILD_APPS)
     add_subdirectory(editor)
     if(NOT ANDROID)

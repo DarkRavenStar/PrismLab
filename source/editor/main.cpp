@@ -487,7 +487,8 @@ int main(int argc, char** argv)
                     modelViewerGpu,
                     renderer,
                     modelViewer,
-                    workspace.m_Document->Material()
+                    workspace.m_Document->Material(),
+                    &workspace.m_OutlinerPanel
                 );
                 modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
                 modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;

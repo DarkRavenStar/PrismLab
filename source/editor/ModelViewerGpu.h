@@ -15,9 +15,11 @@
 #include <core/BasicTypes.h>
 #include <editor/Document.h>
 #include <editor/ModelViewerPanel.h>
+#include <editor/OutlinerPanel.h>
 #include <material/ShaderService.h>
 #include <render/Device.h>
 #include <render/ModelViewer.h>
+#include <scene/ModelScene.h>
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -41,18 +43,22 @@ struct ModelViewerGpu
     std::vector<render::LightHandle> m_PanelLights;  // the lights made from the panel's list, replaced every frame
     std::string m_LoadedModelPath;  // the request's path the viewer currently holds ("" = the material grid)
     std::string m_LoadedEnvironmentPath;
+    std::vector<core::Affine> m_SceneWorlds;  // scratch: the scene's world matrix per model instance
+    std::vector<u8> m_SceneShown;
     f32 m_Yaw = 0.6f;
     u64 m_LastTicks = 0;
 };
 
 // Renders one picture for `panel`'s request and returns the texture (nullptr without a GPU). Load errors go to panel.m_Status.
 // `material` is the open document's compiled material (nullptr when it has none); it is used when the request asks for it.
+// `outliner` (optional) is filled from the loaded model and sends its world matrices and visibility to the viewer.
 SDL_Texture* UpdateModelViewerGpu
 (
     ModelViewerGpu& gpu,
     SDL_Renderer* renderer,
     ModelViewerPanel& panel,
-    const MaterialResult* material
+    const MaterialResult* material,
+    OutlinerPanel* outliner = nullptr
 );
 void DestroyModelViewerGpu(ModelViewerGpu& gpu);
 }  // namespace editor

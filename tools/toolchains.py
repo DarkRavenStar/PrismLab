@@ -12,7 +12,9 @@ folders. Override with:
   PRISMLAB_WSL_DISTRO   WSL distribution for linux-gcc and linux-clang
 
 Presets: window (MinGW GCC + Ninja + ccache), msvc, clang-cl, clang (clang++ with the MSVC libraries), zig,
-android-arm64 and android-x86_64 (NDK, native build only; the APK is tools/android.py), linux-gcc, linux-clang (WSL).
+android-arm64 and android-x86_64 (NDK, native build only; the APK is tools/android.py), ohos-arm64 (OpenHarmony NDK, native build
+only), linux-gcc, linux-clang (WSL).
+  OHOS_SDK_NATIVE   the `native` folder of the OpenHarmony SDK (holds build/cmake/ohos.toolchain.cmake)
 """
 import glob
 import importlib.util
@@ -25,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VSDEV = ROOT / "tools" / "vsdev.cmd"
-PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "linux-gcc", "linux-clang")
+PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "ohos-arm64", "linux-gcc", "linux-clang")
 # Usual install folders, tried last. Only used to find a compiler, never written into committed files.
 USUAL_MINGW = ("C:/mingw64", "C:/msys64/ucrt64", "C:/msys64/mingw64")
 USUAL_ZIG = "C:/Program Files/zig-windows-*"
@@ -143,6 +145,15 @@ def wsl_path(path):
     return "/mnt/" + drive[0].lower() + rest.replace("\\", "/")
 
 
+def find_ohos():
+    """The `native` folder of the OpenHarmony SDK, or None."""
+    workspace = ROOT.parent
+    sdks = [os.environ.get("OHOS_SDK_NATIVE"), workspace / ".tooling" / "ohos20" / "windows" / "native",
+            workspace / ".tooling" / "ohos20" / "command-line-tools-5.1.1" / "command-line-tools" / "sdk" / "default" / "openharmony" / "native"]
+    sdk = next((Path(p) for p in sdks if p and (Path(p) / "build" / "cmake" / "ohos.toolchain.cmake").exists()), None)
+    return sdk
+
+
 def resolve(preset):
     """Returns dict: found (bool), detail (str), path (list of folders to put first on PATH), env, vsdev, wsl."""
     info = dict(found=False, detail="", path=[], env={}, vsdev=False, wsl=None)
@@ -198,6 +209,16 @@ def resolve(preset):
             env = android.environment(found)
             info.update(found=True, detail=f"NDK {found['ndk'].name}", env={"ANDROID_NDK_HOME": env["ANDROID_NDK_HOME"]},
                         path=([ninja] if ninja else []) + [found["sdk_cmake"] / "bin"] * bool(found["sdk_cmake"]))
+    elif preset == "ohos-arm64":
+        sdk = find_ohos()
+        ninja = find_ninja()
+        if not sdk:
+            info["detail"] = "OpenHarmony SDK not found (set OHOS_SDK_NATIVE to its native folder)"
+        elif not ninja:
+            info["detail"] = "ninja not found"
+        else:
+            info.update(found=True, detail=f"OpenHarmony native SDK {sdk.parent.name}/{sdk.name}",
+                        env={"OHOS_SDK_NATIVE": str(sdk)}, path=[ninja])
     elif preset in ("linux-gcc", "linux-clang"):
         compiler = "g++" if preset == "linux-gcc" else "clang++"
         distro = wsl_distro([compiler, "cmake", "ninja"]) if os.name == "nt" else None

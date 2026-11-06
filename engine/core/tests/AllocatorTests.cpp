@@ -119,9 +119,13 @@ TEST_CASE("ArenaAllocatorAlignsResizesTopAndRewinds")
     Arena arena = CreateArena(64 * 1024);
     Allocator allocator = ArenaAllocator(arena);
     CheckAlignments(allocator);
-    // Reverse-order frees of top blocks pop the blocks, but the padding in front of each aligned block stays (at most
-    // alignment - 1 bytes per block, 1 .. 4096): ResetArena clears it.
-    CHECK(arena.m_UsedSize <= 8178);
+    // Reverse-order frees pop only a block that ends exactly at the top, and the padding in front of an aligned block is not part
+    // of it: the first free leaves the top at the start of the last block, and what lies below stays. At most the padding
+    // padding (alignment - 1 bytes for each of the alignments 1 .. 4096) and the 24-byte blocks themselves remain; ResetArena
+    // clears it. The exact value depends on the address calloc returned.
+    constexpr u64 MAX_ALIGNMENT_PADDING = 8178;  // sum of (alignment - 1) for 1, 2, 4 .. 4096
+    constexpr u64 ALIGNMENT_BLOCKS_BYTES = 13 * 24;  // CheckAlignments allocates 13 blocks of 24 bytes
+    CHECK(arena.m_UsedSize <= MAX_ALIGNMENT_PADDING + ALIGNMENT_BLOCKS_BYTES);
     ResetArena(arena);
     CHECK(arena.m_UsedSize == 0);
 

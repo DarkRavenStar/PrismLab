@@ -135,7 +135,24 @@ int main(int argc, char** argv)
             }
             g_Sink += sum;
         });
-        Report("Mat4 x Vec4", scalarNs, simdNs);
+        Report("Mat4 x Vec4 (single call)", scalarNs, simdNs);
+    }
+    {  // many vectors, one matrix: the batch form transposes the matrix once
+        const Mat4 m = Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f);
+        std::vector<Vec4> in(elements), out(elements);
+        for (u32 i = 0; i < elements; ++i)
+        {
+            in[i] = { x[i], y[i], z[i], 1.0f };
+        }
+        const f64 scalarNs = Measure(repeats, elements, [&] {
+            scalar::TransformVec4s(m, in.data(), elements, out.data());
+            g_Sink += out[elements / 2].m_X;
+        });
+        const f64 simdNs = Measure(repeats, elements, [&] {
+            TransformVec4s(m, in.data(), elements, out.data());
+            g_Sink += out[elements / 2].m_X;
+        });
+        Report("TransformVec4s (Vec4[])", scalarNs, simdNs);
     }
     {
         const f64 scalarNs = Measure(repeats, elements, [&] {

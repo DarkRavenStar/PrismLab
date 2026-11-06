@@ -5,6 +5,8 @@
 #include <string>
 
 #include <editor/SelfTest.h>
+#include <reflect/Registry.h>
+#include <scene/SceneJson.h>
 #include <ui/Canvas.h>
 
 #include "imgui.h"
@@ -452,6 +454,238 @@ bool PostViewportHover(TestContext& context)
            IsNear(slot.m_Input.m_MousePosition.x, 120.0f, 1.0f) && IsNear(slot.m_Input.m_MousePosition.y, 80.0f, 1.0f);
 }
 
+// ------------------------------------------------------------------------------------------------ outliner
+// A known scene: Rig(Arm(Hand), Leg) and Prop. The handles are kept so the checks name nodes, not rows.
+struct OutlinerFixture
+{
+    scene::NodeHandle m_Rig;
+    scene::NodeHandle m_Arm;
+    scene::NodeHandle m_Hand;
+    scene::NodeHandle m_Leg;
+    scene::NodeHandle m_Prop;
+    ui::Vec2 m_DragFrom;
+    ui::Vec2 m_DragTo;
+};
+OutlinerFixture g_Outliner;
+
+const OutlinerRowRect* FindOutlinerRow(const TestContext& context, scene::NodeHandle node)
+{
+    for (const OutlinerRowRect& rect : context.m_Workspace.m_OutlinerPanel.m_RowRects)
+    {
+        if (rect.m_Node == node)
+        {
+            return &rect;
+        }
+    }
+    return nullptr;
+}
+
+// The point on a row that is safe to press: the label area, left of the visibility checkbox.
+bool OutlinerRowPoint(const TestContext& context, scene::NodeHandle node, ui::Vec2& point)
+{
+    const OutlinerRowRect* rect = FindOutlinerRow(context, node);
+    if (rect == nullptr)
+    {
+        return false;
+    }
+    point = { rect->m_MinX + 60.0f, (rect->m_MinY + rect->m_MaxY) * 0.5f };
+    return true;
+}
+
+std::string OutlinerNameOf(OutlinerPanel& panel, scene::NodeHandle node)
+{
+    scene::NodeRecord record;
+    return scene::GetNodeRecord(panel.m_Scene, node, record) ? record.m_Name : std::string("<dead>");
+}
+
+void PreOutlinerSetup(TestContext& context, i32 caseFrame)
+{
+    if (caseFrame != 0)
+    {
+        return;
+    }
+    OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    scene::ClearScene(panel.m_Scene);
+    scene::ClearHistory(panel.m_History);
+    panel.m_ModelKey = "selftest";
+    panel.m_ModelInstanceCount = 0;
+    panel.m_Active = {};
+    g_Outliner.m_Rig = scene::CreateNode(panel.m_Scene, { .m_Name = "Rig" });
+    g_Outliner.m_Arm = scene::CreateNode(panel.m_Scene, { .m_Parent = g_Outliner.m_Rig, .m_Name = "Arm" });
+    g_Outliner.m_Hand = scene::CreateNode(panel.m_Scene, { .m_Parent = g_Outliner.m_Arm, .m_Name = "Hand" });
+    g_Outliner.m_Leg = scene::CreateNode(panel.m_Scene, { .m_Parent = g_Outliner.m_Rig, .m_Name = "Leg" });
+    g_Outliner.m_Prop = scene::CreateNode(panel.m_Scene, { .m_Name = "Prop" });
+}
+
+bool PostOutlinerSetup(TestContext& context)
+{
+    const OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    return panel.m_DrawnRowCount == 5 && panel.m_RowRects.size() == 5;
+}
+
+void PreOutlinerClick(TestContext& context, i32 caseFrame)
+{
+    ui::Vec2 point;
+    if (caseFrame == 0 && OutlinerRowPoint(context, g_Outliner.m_Arm, point))
+    {
+        MoveMouse(context, point);
+    }
+    if (caseFrame == 1)
+    {
+        context.m_Io.AddMouseButtonEvent(0, true);
+    }
+    if (caseFrame == 2)
+    {
+        context.m_Io.AddMouseButtonEvent(0, false);
+    }
+}
+
+bool PostOutlinerClick(TestContext& context)
+{
+    OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    return scene::SelectionCount(panel.m_Scene) == 1 && scene::IsSelected(panel.m_Scene, g_Outliner.m_Arm) &&
+           panel.m_Active == g_Outliner.m_Arm;
+}
+
+void PreOutlinerCtrlClick(TestContext& context, i32 caseFrame)
+{
+    ui::Vec2 point;
+    if (caseFrame == 0 && OutlinerRowPoint(context, g_Outliner.m_Leg, point))
+    {
+        MoveMouse(context, point);
+    }
+    if (caseFrame == 1)
+    {
+        context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        context.m_Io.AddMouseButtonEvent(0, true);
+    }
+    if (caseFrame == 2)
+    {
+        context.m_Io.AddMouseButtonEvent(0, false);
+        context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    }
+}
+
+bool PostOutlinerCtrlClick(TestContext& context)
+{
+    OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    return scene::SelectionCount(panel.m_Scene) == 2 && scene::IsSelected(panel.m_Scene, g_Outliner.m_Arm) &&
+           scene::IsSelected(panel.m_Scene, g_Outliner.m_Leg);
+}
+
+// F2 renames the active node (the leg, clicked last): the text box opens, the typed name replaces the old one, Enter commits.
+void PreOutlinerRename(TestContext& context, i32 caseFrame)
+{
+    if (caseFrame == 1)
+    {
+        context.m_Io.AddKeyEvent(ImGuiKey_F2, true);
+    }
+    if (caseFrame == 2)
+    {
+        context.m_Io.AddKeyEvent(ImGuiKey_F2, false);
+    }
+    if (caseFrame == 4)
+    {
+        context.m_Io.AddInputCharactersUTF8("Foot");
+    }
+    if (caseFrame == 6)
+    {
+        context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
+    }
+    if (caseFrame == 7)
+    {
+        context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
+    }
+}
+
+bool PostOutlinerRename(TestContext& context)
+{
+    OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    return OutlinerNameOf(panel, g_Outliner.m_Leg) == "Foot" && panel.m_History.m_UndoCount == 1 &&
+           panel.m_Renaming.m_Generation == 0;
+}
+
+void PreOutlinerDrag(TestContext& context, i32 caseFrame)
+{
+    if (caseFrame == 0)
+    {
+        OutlinerRowPoint(context, g_Outliner.m_Hand, g_Outliner.m_DragFrom);
+        OutlinerRowPoint(context, g_Outliner.m_Prop, g_Outliner.m_DragTo);
+    }
+    Drag(context, caseFrame, 0, g_Outliner.m_DragFrom, g_Outliner.m_DragTo);
+}
+
+bool PostOutlinerDrag(TestContext& context)
+{
+    OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    return scene::ParentOf(panel.m_Scene, g_Outliner.m_Hand) == g_Outliner.m_Prop && panel.m_History.m_UndoCount == 2 &&
+           scene::CheckInvariants(panel.m_Scene).m_IsValid;
+}
+
+void PreOutlinerUndo(TestContext& context, i32 caseFrame)
+{
+    if (caseFrame == 1)
+    {
+        OutlinerUndo(context.m_Workspace.m_OutlinerPanel);
+    }
+}
+
+bool PostOutlinerUndo(TestContext& context)
+{
+    OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    return scene::ParentOf(panel.m_Scene, g_Outliner.m_Hand) == g_Outliner.m_Arm && scene::CanRedo(panel.m_History) &&
+           OutlinerNameOf(panel, g_Outliner.m_Leg) == "Foot";
+}
+
+// Move the arm and the hand, let the frame loop propagate (the job path), and check the hand's world matrix follows the arm.
+void PreOutlinerPropagate(TestContext& context, i32 caseFrame)
+{
+    if (caseFrame == 1)
+    {
+        OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+        scene::LocalTransform local;
+        local.m_Position[0] = 5.0f;
+        scene::EditSetLocal(panel.m_Scene, panel.m_History, g_Outliner.m_Arm, local);
+        local.m_Position[1] = 2.0f;
+        scene::EditSetLocal(panel.m_Scene, panel.m_History, g_Outliner.m_Hand, local);
+    }
+}
+
+bool PostOutlinerPropagate(TestContext& context)
+{
+    OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    const core::Affine& world = scene::WorldOf(panel.m_Scene, g_Outliner.m_Hand);
+    return IsNear(world.m_Values[3], 10.0f, 1e-4f) && IsNear(world.m_Values[7], 2.0f, 1e-4f);
+}
+
+#if defined(PRISMLAB_HAS_REFLECT)
+// The scene saved through reflection and loaded back gives the same names, parents and world matrices.
+void PreOutlinerJson(TestContext& context, i32 caseFrame)
+{
+    if (caseFrame != 1)
+    {
+        return;
+    }
+    OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+    scene::UpdateTransformsSerial(panel.m_Scene);
+    const u32 nodeCount = scene::NodeCount(panel.m_Scene);
+    const u64 checksum = scene::SceneChecksum(panel.m_Scene);
+    const std::string text = scene::SceneToJson(panel.m_Scene, reflect::GlobalRegistry());
+    scene::SceneTables loaded;
+    const scene::SceneCheck result = scene::SceneFromJson(loaded, text, reflect::GlobalRegistry());
+    scene::UpdateTransformsSerial(loaded);
+    g_CaseMemory.m_LinkCount = !text.empty() && result.m_IsValid && scene::NodeCount(loaded) == nodeCount &&
+                                       scene::SceneChecksum(loaded) == checksum
+                                   ? 1
+                                   : 0;
+}
+
+bool PostOutlinerJson(TestContext&)
+{
+    return g_CaseMemory.m_LinkCount == 1;
+}
+#endif
+
 const SelfTestCase CASES[] = {
     { "wheel zooms at the cursor (the world point under it stays put)", 6, PreWheel, PostWheel },
     { "middle-drag pans by the mouse delta", 4 + DRAG_FRAMES, PrePan, PostPan },
@@ -478,6 +712,19 @@ const SelfTestCase CASES[] = {
       6,
       PreViewportHover,
       PostViewportHover },
+    { "outliner: the scene is drawn as a tree", 4, PreOutlinerSetup, PostOutlinerSetup },
+    { "outliner: clicking a row selects it", 6, PreOutlinerClick, PostOutlinerClick },
+    { "outliner: ctrl-click adds a row to the selection", 6, PreOutlinerCtrlClick, PostOutlinerCtrlClick },
+    { "outliner: F2, typing and Enter rename the active node (one undo step)", 12, PreOutlinerRename, PostOutlinerRename },
+    { "outliner: dragging a row onto another reparents it (second undo step)",
+      4 + DRAG_FRAMES,
+      PreOutlinerDrag,
+      PostOutlinerDrag },
+    { "outliner: undo puts the dragged row back under its old parent", 5, PreOutlinerUndo, PostOutlinerUndo },
+    { "outliner: moving a node moves its children's world matrices", 5, PreOutlinerPropagate, PostOutlinerPropagate },
+#if defined(PRISMLAB_HAS_REFLECT)
+    { "outliner: the scene round-trips through reflected JSON", 4, PreOutlinerJson, PostOutlinerJson },
+#endif
 };
 constexpr u32 CASE_COUNT = static_cast<u32>(sizeof(CASES) / sizeof(CASES[0]));
 }  // namespace

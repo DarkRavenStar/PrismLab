@@ -418,6 +418,19 @@ void DestroyModelViewer(ModelViewer& viewer)
     viewer = ModelViewer{};
 }
 
+void ViewerSetInstanceTransforms(ModelViewer& viewer, std::span<const core::Affine> worlds, std::span<const u8> shown)
+{
+    const size_t count = std::min(viewer.m_Draws.size(), worlds.size());
+    for (size_t i = 0; i < count; ++i)
+    {
+        ViewerDraw& draw = viewer.m_Draws[i];
+        draw.m_WorldFromLocal = worlds[i];
+        ComputeNormalRows(worlds[i], draw.m_NormalRows);
+        draw.m_WorldCenter = core::TransformPoint(worlds[i], draw.m_LocalCenter);
+        draw.m_IsVisible = i >= shown.size() || shown[i] != 0;
+    }
+}
+
 bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs)
 {
     PROFILE_ZONE("render::ViewerSetModel");
@@ -542,7 +555,8 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
             instance.m_Material != NO_INDEX ? instance.m_Material : model.m_Primitives[instance.m_Primitive].m_Material;
         draw.m_Material = materialIndex != NO_INDEX && materialIndex < fallbackIndex ? materialIndex : fallbackIndex;
         draw.m_WorldFromLocal = instance.m_WorldFromLocal;
-        draw.m_WorldCenter = core::TransformPoint(instance.m_WorldFromLocal, model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center);
+        draw.m_LocalCenter = model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center;
+        draw.m_WorldCenter = core::TransformPoint(instance.m_WorldFromLocal, draw.m_LocalCenter);
         ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
         viewer.m_Draws.push_back(draw);
     }
@@ -1029,6 +1043,10 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                 bool isAnyPipelineBound = false;
                 for (const ViewerDraw& draw : viewer.m_Draws)
                 {
+                    if (!draw.m_IsVisible)
+                    {
+                        continue;
+                    }
                     const ViewerMaterial& material = viewer.m_Materials[draw.m_Material];
                     if (material.m_AlphaMode == AlphaMode::BLEND)
                     {
@@ -1066,6 +1084,10 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     std::vector<u32> blendDraws;
     for (u32 i = 0; i < viewer.m_Draws.size(); ++i)
     {
+        if (!viewer.m_Draws[i].m_IsVisible)
+        {
+            continue;
+        }
         const bool isBlended = !usesGraphMaterial && viewer.m_Materials[viewer.m_Draws[i].m_Material].m_AlphaMode == AlphaMode::BLEND;
         (isBlended ? blendDraws : opaqueDraws).push_back(i);
     }

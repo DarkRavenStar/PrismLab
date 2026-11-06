@@ -14,7 +14,8 @@ A row states only what was run; "not run" is written where it applies.
 | Linux (WSL Ubuntu), clang | headless run | 2026-11-01 | `python -I tools/check.py --compilers linux-clang` and `python -I tools/scene_screenshots.py --compilers linux-clang` | same as GCC: `build/screenshots/linux-clang-<scene>.png` |
 | Android x86_64, API 36 emulator (`PrismLab_API_36_ATD_x86_64`), baseline minSdk 29 | emulator | 2026-11-01 | `python -I tools/android.py run --abi x86_64 --args "--scene showcase" --touch` | headless emulator: APK installed and launched, process alive, `libSDL3.so` loaded, `engine: rendered 3 frames: video driver android, renderer opengles2`; screen capture of the real display `build/android-logs/screen-x86_64-showcase.png` (1280x720, `adb exec-out screencap`); touch: `build/android-logs/screen-x86_64-showcase-touch.png` and the log lines below; logcat `build/android-logs/logcat-x86_64.txt` |
 | Android arm64-v8a | compiles | 2026-11-01 | `python -I tools/android.py build --abi arm64-v8a` | APK builds (8.1 MiB); never run (the only emulator image is x86_64) |
-| OpenHarmony | not started | - | - | - |
+| Android x86_64 emulator, SDL GPU on Vulkan (`prismlab_render`) | not run | 2026-11-07 | `python -I tools/android.py render --abi x86_64` | the command is written and builds the tool as a native executable; the first emulator run found Vulkan 1.2 (SwiftShader) in the image but SDL created no device, the next run (Vulkan loader name `libvulkan.so`) is pending; evidence will be `build/android-render/` (report, device Vulkan JSON, rendered PNGs) |
+| OpenHarmony arm64 (`ohos-arm64`) | not run | 2026-11-07 | `python -I tools/check.py --compilers ohos` | preset, toolchain discovery and check step are written (OpenHarmony NDK `ohos.toolchain.cmake`, SDL main with the OpenHarmony port); never configured or built; no runtime: no device or emulator image is installed |
 
 ## Android touch mapping
 
@@ -29,5 +30,6 @@ Not covered: the kernel input path (`sendevent` into the emulator's virtio touch
 ## Notes
 
 - The emulator display is set to 1280x720 during `run` (`wm size`); the AVD default is a 320x640 phone and the editor layout has no phone mode yet.
-- The Android renderer path is SDL_Renderer (OpenGL ES 2 on the emulator); the SDL GPU/Vulkan renderer (source/render) is not exercised on Android yet.
+- The Android editor path is SDL_Renderer (OpenGL ES 2 on the emulator); the SDL GPU/Vulkan renderer (source/render) is exercised on Android only through the command-line tool `prismlab_render` (`tools/android.py render`), not inside the APK.
+- SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) for every platform: release 3.4.10 has no OpenHarmony port.
 - Android builds have reflection (`engine/reflect`) off: metagen cannot run on the target; the hand-written inspector is used (log line `Inspector: reflection not built in`).

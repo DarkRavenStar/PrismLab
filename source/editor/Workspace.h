@@ -11,6 +11,7 @@
 #include <editor/Document.h>
 #include <editor/FrameGraphPanel.h>
 #include <editor/ModelViewerPanel.h>
+#include <editor/OutlinerPanel.h>
 #include <editor/StressPanel.h>
 #include <editor/ViewportSlot.h>
 #include <ui/Canvas.h>
@@ -91,6 +92,7 @@ struct Workspace
     StressPanel m_StressPanel;  // the renderer stress scene culled live
     ModelViewerPanel
         m_ModelViewerPanel;  // glTF + PBR + IBL viewer controls; the picture comes from the renderer when it lands
+    OutlinerPanel m_OutlinerPanel;  // the editor scene as a tree: select, rename, reparent, undo, save / load
     FrameGraphPanel m_FrameGraphPanel;  // the renderer's frame graph plan (demo until a live renderer feeds it)
     u64 m_LastCompileVersion = 0;
     u32 m_LastErrorCount = 0;

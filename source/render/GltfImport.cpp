@@ -479,8 +479,34 @@ void ImportNodeLight(ImportContext& context, const cgltf_node& node)
     context.m_Model->m_Lights.push_back(light);
 }
 
-void ImportNode(ImportContext& context, const cgltf_node& node)
+void ImportNode(ImportContext& context, const cgltf_node& node, u32 parentIndex)
 {
+    // The node itself first, so parents precede children in ModelAsset::m_Nodes.
+    const u32 nodeIndex = static_cast<u32>(context.m_Model->m_Nodes.size());
+    {
+        ModelNode modelNode;
+        modelNode.m_Name = node.name != nullptr ? node.name : "";
+        modelNode.m_Parent = parentIndex;
+        if (node.has_matrix)
+        {
+            f32 matrix[16];
+            cgltf_node_transform_local(&node, matrix);
+            DecomposeAffine(AffineFromColumnMajor(matrix), modelNode.m_Translation, modelNode.m_Rotation, modelNode.m_Scale);
+        }
+        else
+        {
+            for (u32 i = 0; i < 3; ++i)
+            {
+                modelNode.m_Translation[i] = node.has_translation ? node.translation[i] : 0.0f;
+                modelNode.m_Scale[i] = node.has_scale ? node.scale[i] : 1.0f;
+            }
+            for (u32 i = 0; i < 4 && node.has_rotation; ++i)
+            {
+                modelNode.m_Rotation[i] = node.rotation[i];
+            }
+        }
+        context.m_Model->m_Nodes.push_back(std::move(modelNode));
+    }
     if (node.light != nullptr)
     {
         ImportNodeLight(context, node);
@@ -512,6 +538,7 @@ void ImportNode(ImportContext& context, const cgltf_node& node)
             if (primitiveIndex != NO_INDEX)
             {
                 context.m_Model->m_Instances.push_back({ .m_Primitive = primitiveIndex,
+                                                         .m_Node = nodeIndex,
                                                          .m_WorldFromLocal = worldFromLocal });
             }
         }
@@ -522,7 +549,7 @@ void ImportNode(ImportContext& context, const cgltf_node& node)
     }
     for (cgltf_size c = 0; c < node.children_count; ++c)
     {
-        ImportNode(context, *node.children[c]);
+        ImportNode(context, *node.children[c], nodeIndex);
     }
 }
 
@@ -574,7 +601,7 @@ bool ImportParsed(ImportContext& context, const cgltf_data& data)
     {
         for (cgltf_size n = 0; n < scene->nodes_count; ++n)
         {
-            ImportNode(context, *scene->nodes[n]);
+            ImportNode(context, *scene->nodes[n], NO_INDEX);
         }
     }
     else
@@ -583,7 +610,7 @@ bool ImportParsed(ImportContext& context, const cgltf_data& data)
         {
             if (data.nodes[n].parent == nullptr)
             {
-                ImportNode(context, data.nodes[n]);
+                ImportNode(context, data.nodes[n], NO_INDEX);
             }
         }
     }

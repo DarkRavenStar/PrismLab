@@ -417,3 +417,40 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
     CHECK(visible > 0);
     CHECK(visible < COUNT);
 }
+
+TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
+{
+    RandomSource random;
+    for (const u32 count : COUNTS)
+    {
+        const Mat4 m = RandomMat4(random);
+        std::vector<Vec4> in(count);
+        for (Vec4& v : in)
+        {
+            v = { random.Range(-9, 9), random.Range(-9, 9), random.Range(-9, 9), random.Range(-9, 9) };
+        }
+        std::vector<Vec4> out(count), reference(count), inPlace = in;
+        TransformVec4s(m, in.data(), count, out.data());
+        scalar::TransformVec4s(m, in.data(), count, reference.data());
+        TransformVec4s(m, inPlace.data(), count, inPlace.data());
+        for (u32 i = 0; i < count; ++i)
+        {
+            const f32 inputs[4] = { in[i].m_X, in[i].m_Y, in[i].m_Z, in[i].m_W };
+            const f32 fast[4] = { out[i].m_X, out[i].m_Y, out[i].m_Z, out[i].m_W };
+            const f32 expected[4] = { reference[i].m_X, reference[i].m_Y, reference[i].m_Z, reference[i].m_W };
+            const f32 viaMultiply[4] = { Multiply(m, in[i]).m_X, Multiply(m, in[i]).m_Y, Multiply(m, in[i]).m_Z, Multiply(m, in[i]).m_W };
+            const f32 inPlaceValues[4] = { inPlace[i].m_X, inPlace[i].m_Y, inPlace[i].m_Z, inPlace[i].m_W };
+            for (u32 row = 0; row < 4; ++row)
+            {
+                f32 magnitude = 0.0f;
+                for (u32 k = 0; k < 4; ++k)
+                {
+                    magnitude += std::fabs(m.m_Values[row * 4 + k] * inputs[k]);
+                }
+                CHECK(IsClose(fast[row], expected[row], magnitude));
+                CHECK(IsClose(viaMultiply[row], expected[row], magnitude));
+                CHECK(inPlaceValues[row] == fast[row]);
+            }
+        }
+    }
+}

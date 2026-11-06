@@ -303,6 +303,14 @@ inline Vec4 Multiply(const Mat4& m, Vec4 v)
              a[12] * v.m_X + a[13] * v.m_Y + a[14] * v.m_Z + a[15] * v.m_W };
 }
 
+inline void TransformVec4s(const Mat4& m, const Vec4* in, u32 count, Vec4* out)
+{
+    for (u32 i = 0; i < count; ++i)
+    {
+        out[i] = Multiply(m, in[i]);
+    }
+}
+
 inline Affine Compose(const Affine& outer, const Affine& inner)
 {
     return ToAffine(Multiply(ToMat4(outer), ToMat4(inner)));
@@ -407,23 +415,45 @@ inline Mat4 Multiply(const Mat4& a, const Mat4& b)
     }
 }
 
+// One matrix times one vector stays plain code on purpose: with the matrix stored as rows, a vector version needs a 4x4
+// transpose (eight shuffles) per call, and measured on SSE2 it was 1.9 times slower than this loop (1.68 ns against 0.88 ns,
+// engine/core/BENCHMARKS.md), because the compiler overlaps the independent scalar products of neighbouring calls. For many
+// vectors with one matrix use TransformVec4s below, which transposes once.
 inline Vec4 Multiply(const Mat4& m, Vec4 v)
+{
+    return scalar::Multiply(m, v);
+}
+
+static_assert(sizeof(Vec4) == 4 * sizeof(f32), "TransformVec4s loads a Vec4 as one 4-wide vector");
+
+// out[i] = m * in[i] for `count` vectors, same results as Multiply (the products are added in the same order). The matrix is
+// transposed once; each vector is then c0 * x + c1 * y + c2 * z + c3 * w (a broadcast of each component, four multiplies, three
+// adds). In place (out == in) is fine.
+inline void TransformVec4s(const Mat4& m, const Vec4* in, u32 count, Vec4* out)
 {
     if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)
     {
-        return scalar::Multiply(m, v);
+        for (u32 i = 0; i < count; ++i)
+        {
+            out[i] = scalar::Multiply(m, in[i]);
+        }
     }
     else
     {
-        const simd::F32x4 vector = simd::Set(v.m_X, v.m_Y, v.m_Z, v.m_W);
-        simd::F32x4 p0 = simd::Mul(simd::Load(m.m_Values), vector);
-        simd::F32x4 p1 = simd::Mul(simd::Load(m.m_Values + 4), vector);
-        simd::F32x4 p2 = simd::Mul(simd::Load(m.m_Values + 8), vector);
-        simd::F32x4 p3 = simd::Mul(simd::Load(m.m_Values + 12), vector);
-        simd::Transpose4(p0, p1, p2, p3);
-        f32 lanes[4];
-        simd::Store(lanes, simd::Add(simd::Add(simd::Add(p0, p1), p2), p3));
-        return { lanes[0], lanes[1], lanes[2], lanes[3] };
+        simd::F32x4 c0 = simd::Load(m.m_Values);
+        simd::F32x4 c1 = simd::Load(m.m_Values + 4);
+        simd::F32x4 c2 = simd::Load(m.m_Values + 8);
+        simd::F32x4 c3 = simd::Load(m.m_Values + 12);
+        simd::Transpose4(c0, c1, c2, c3);  // now c0 is column 0 of the matrix, and so on
+        for (u32 i = 0; i < count; ++i)
+        {
+            const f32* v = &in[i].m_X;
+            const simd::F32x4 result = simd::Add(
+                simd::Add(simd::Add(simd::Mul(c0, simd::Splat(v[0])), simd::Mul(c1, simd::Splat(v[1]))),
+                          simd::Mul(c2, simd::Splat(v[2]))),
+                simd::Mul(c3, simd::Splat(v[3])));
+            simd::Store(&out[i].m_X, result);
+        }
     }
 }
 

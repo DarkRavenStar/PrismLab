@@ -279,6 +279,25 @@ A new system fits the layers when it:
 5. Opens a profile zone per function and names its jobs.
 6. Declares its GPU work as frame graph passes, with CPU preparation where it has any.
 
+## Porting
+
+The renderer talks to the GPU only through `render::Device` (`source/render/Device.h`), a thin layer over SDL GPU.
+SDL GPU maps to Direct3D 12 on Windows, Vulkan on Linux and Android, Metal on Apple platforms, and Vulkan on OpenHarmony (SDL's OpenHarmony port provides the native window and the `VK_OHOS_surface` surface).
+Shaders are written once in HLSL and compiled by DXC to DXIL and SPIR-V; the device takes the format its backend needs.
+No platform code outside SDL is needed for a new target that has Vulkan and an SDL port: the window, input, file access and the GPU device come from SDL.
+
+| Platform | GPU backend through SDL | Status |
+|---|---|---|
+| Windows | Direct3D 12 (Vulkan also tested) | golden images pass on both |
+| Linux | Vulkan | editor runs; GPU renderer not run in CI |
+| Android | Vulkan (minSdk 29, Vulkan 1.1) | editor runs on SDL_Renderer; the GPU renderer tool is run by `tools/android.py render` |
+| OpenHarmony | Vulkan | build step in `tools/check.py --compilers ohos`; see `docs/PLATFORM_STATUS.md` |
+
+Where SDL GPU stops: it exposes a deliberately small common feature set.
+It has no bindless descriptor arrays, no subpasses or tile memory control, no mesh shaders, and no control over memory heaps or queues.
+If a platform needs one of these (for example subpass-based deferred shading on a tile-based mobile GPU), the place for it is a second implementation of the `Device` functions that calls Vulkan directly, selected at build time; the renderer, frame graph and shaders above the `Device` boundary stay as they are, because they see only handles and the functions in `Device.h`.
+Anything in the frame graph that wants such a feature would first become an optional capability flag in `Capabilities`, with the SDL GPU path as the fallback.
+
 ## Status
 
 | Part | State |

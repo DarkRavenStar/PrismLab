@@ -15,8 +15,6 @@ namespace
 {
 using namespace editor;
 
-constexpr u32 MATERIAL_GRID_COLUMNS = 5;
-constexpr u32 MATERIAL_GRID_ROWS = 5;
 constexpr f32 ORBIT_RADIANS_PER_SECOND = 0.5f;
 constexpr f32 DEGREES_TO_RADIANS = 3.14159265f / 180.0f;
 
@@ -49,7 +47,7 @@ bool CreateModelViewerGpu(ModelViewerGpu& gpu)
 }
 
 // Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
-bool LoadModel(ModelViewerGpu& gpu, ModelViewerPanel& panel)
+bool LoadModel(ModelViewerGpu& gpu, ModelViewerPanel& panel, OutlinerPanel* outliner)
 {
     render::ModelAsset model;
     const char* path = panel.m_Request.m_ModelPath;
@@ -67,7 +65,17 @@ bool LoadModel(ModelViewerGpu& gpu, ModelViewerPanel& panel)
         }
         panel.m_Status = report.m_Warnings.empty() ? std::string() : report.m_Warnings.front();
     }
-    return render::ViewerSetModel(gpu.m_Viewer, model);
+    if (!render::ViewerSetModel(gpu.m_Viewer, model))
+    {
+        return false;
+    }
+    if (outliner != nullptr)
+    {
+        // The outliner shows (and edits) the model's node hierarchy; its world matrices are sent to the viewer every frame they change.
+        SetOutlinerModel(*outliner, model, path);
+        outliner->m_SceneVersionSent = 0;
+    }
+    return true;
 }
 
 // The environment the request names: a Radiance .hdr file, or the procedural sky when the path is empty. false (with
@@ -211,7 +219,8 @@ SDL_Texture* UpdateModelViewerGpu(
     ModelViewerGpu& gpu,
     SDL_Renderer* renderer,
     ModelViewerPanel& panel,
-    const MaterialResult* material
+    const MaterialResult* material,
+    OutlinerPanel* outliner
 )
 {
     if (!gpu.m_HasTriedCreate)
@@ -226,7 +235,7 @@ SDL_Texture* UpdateModelViewerGpu(
     if (!gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath)
     {
         gpu.m_LoadedModelPath = request.m_ModelPath;  // set before loading: a bad file is not retried every frame
-        LoadModel(gpu, panel);
+        LoadModel(gpu, panel, outliner);
     }
     if (!gpu.m_IsLoaded || gpu.m_LoadedEnvironmentPath != request.m_EnvironmentPath)
     {
@@ -234,6 +243,13 @@ SDL_Texture* UpdateModelViewerGpu(
         LoadEnvironment(gpu, panel);
     }
     gpu.m_IsLoaded = true;
+    if (outliner != nullptr && outliner->m_SceneVersionSent != outliner->m_Scene.m_Runtime.m_Version)
+    {
+        // The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
+        scene::ExportInstanceWorlds(outliner->m_Scene, outliner->m_ModelInstanceCount, gpu.m_SceneWorlds, gpu.m_SceneShown);
+        render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
+        outliner->m_SceneVersionSent = outliner->m_Scene.m_Runtime.m_Version;
+    }
     UpdateLights(gpu, request);
     UpdateGraphMaterial(gpu, panel, material);
     const u64 now = SDL_GetTicks();

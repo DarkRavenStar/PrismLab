@@ -237,7 +237,8 @@ The hot functions have a SIMD path; the plain C++ version of each stays availabl
 
 ```cpp
 core::Mat4 viewProjection = core::Multiply(projection, view);                 // SIMD; the same call as before
-core::Vec4 clip = core::Multiply(viewProjection, core::Vec4{ x, y, z, 1.0f });           // Mat4 * Vec4
+core::Vec4 clip = core::Multiply(viewProjection, core::Vec4{ x, y, z, 1.0f });           // Mat4 * Vec4: plain code, see below
+core::TransformVec4s(viewProjection, in, count, out);                          // many Vec4 with one matrix: SIMD, may run in place
 core::Affine world = core::Compose(parent, local);                            // parent * local (3x4)
 core::ComposeAffines(parent, children, childCount, worldOfChildren);          // one parent over many children, may run in place
 
@@ -271,6 +272,7 @@ It uses the formula of the renderer's cull loop (`plane . center + d + radius >=
 | NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | Android and HarmonyOS devices, Apple silicon, Windows on ARM |
 | scalar | everything else, or `-DPRISMLAB_SIMD_FORCE_SCALAR=1` | the fallback; `Math.h` then runs the scalar code |
 
+`Multiply(Mat4, Vec4)` for a single vector is deliberately plain code (a row-major matrix needs a transpose per call, which measured slower than the scalar loop); `TransformVec4s` does many vectors with one matrix and is the SIMD path.
 `core::simd::ACTIVE_LEVEL` and `core::simd::LevelName(...)` say which one a build uses.
 There is no run-time dispatch: build for the oldest CPU you support, or build two variants.
 The type offers `Load Store Splat Zero Set Add Sub Mul Min Max Sqrt Abs GreaterEqual And MoveMask Select Transpose4`.

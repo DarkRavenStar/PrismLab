@@ -7,6 +7,7 @@
 
 #include <editor/Document.h>
 #include <editor/NodeSettings.h>
+#include <reflect/Registry.h>
 
 namespace editor
 {
@@ -30,4 +31,10 @@ void ApplyNodeSettings
 // Draws one widget per reflected field of NodeSettings (checkbox, drag, combo, nested struct). True when the user changed
 // something this frame. Returns false and draws nothing when reflection is not available.
 bool DrawNodeSettingsInspector(NodeSettings& settings);
+
+#if defined(PRISMLAB_HAS_REFLECT)
+// The same widgets for any reflected struct (bool, numbers, f32 arrays, strings, enums, nested structs; vectors are listed as
+// "(container)"). True when the user changed something this frame. Used by the outliner for scene::NodeRecord.
+bool DrawReflectedStruct(void* object, const reflect::TypeInfo& type);
+#endif
 }  // namespace editor

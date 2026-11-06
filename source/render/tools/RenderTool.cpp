@@ -16,6 +16,8 @@
 //   --viewer lit-grid                       the material grid above a ground plane with a cube (for shadows)
 //   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
 // --backend direct3d12|vulkan picks the GPU backend; --shaders DIR points at the compiled shaders.
+// --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
+//                                         so a run on a device can be pulled and looked at (tools/android.py render)
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -55,6 +57,7 @@ constexpr f32 GOLDEN_YAW = 0.6f;
 constexpr f64 GOLDEN_MAX_MEAN_ERROR = 1.0;  // mean absolute channel difference (0..255)
 constexpr f64 GOLDEN_BAD_PIXEL_DIFFERENCE = 12;  // a pixel is "off" when any channel differs by more than this
 constexpr f64 GOLDEN_MAX_BAD_FRACTION = 0.005;  // at most 0.5 % of the pixels may be off
+std::string g_ActualDirectory;  // --actual-dir: where golden checks save the image they rendered ("" = only on failure, next to the golden)
 constexpr u32 BENCH_WARMUP_FRAMES = 3;
 constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f;  // radians; the visible set changes a little every frame
 
@@ -199,6 +202,10 @@ FormatOptions ParseOptions(int argc, char** argv)
         else if (arg == "--backend" && hasValue)
         {
             options.m_Backend = argv[++i];
+        }
+        else if (arg == "--actual-dir" && hasValue)
+        {
+            g_ActualDirectory = argv[++i];
         }
         else if (arg == "--shaders" && hasValue)
         {
@@ -449,6 +456,14 @@ int CompareWithGolden(
         }
         maxDifference = std::max(maxDifference, worst);
         badPixelCount += worst > GOLDEN_BAD_PIXEL_DIFFERENCE ? 1u : 0u;
+    }
+    if (!g_ActualDirectory.empty())
+    {
+        const std::string goldenName = goldenPath;
+        const size_t nameStart = goldenName.find_last_of("/\\") == std::string::npos ? 0 : goldenName.find_last_of("/\\") + 1;
+        const std::string actualPath = g_ActualDirectory + "/" + goldenName.substr(nameStart, goldenName.size() - nameStart - 4) + "." + backend + ".png";
+        SavePng(actualPath.c_str(), image, size, size);
+        std::printf("rendered image saved to %s\n", actualPath.c_str());
     }
     const f64 pixels = static_cast<f64>(size) * size;
     const f64 mean = sum / (pixels * 3.0);
@@ -1152,7 +1167,7 @@ int main(int argc, char** argv)
         Device device;
         if (!CreateDevice(device, { .m_PreferredDriver = options.m_Backend, .m_IsDebugMode = false }))
         {
-            std::printf("SKIP: no GPU device\n");
+            std::printf("SKIP: no GPU device: %s\n", SDL_GetError());
             return EXIT_SKIPPED;
         }
         PrintCapabilities(device.m_Capabilities);

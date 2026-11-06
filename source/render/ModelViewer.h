@@ -12,6 +12,7 @@
 // ViewerSetModel and ViewerSetEnvironment run their own short GPU frame (they upload); call them outside BeginFrame/EndFrame.
 #pragma once
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -51,9 +52,11 @@ struct ViewerDraw
     u32 m_IndexCount = 0;
     i32 m_BaseVertex = 0;
     u32 m_Material = 0;  // index into ModelViewer::m_Materials
-    core::Vec3 m_WorldCenter;  // centre of the primitive's bounding sphere in world space: the sort key of the transparent pass
+    core::Vec3 m_LocalCenter;  // centre of the primitive's bounding sphere in model space
+    core::Vec3 m_WorldCenter;  // the same in world space: the sort key of the transparent pass
     core::Affine m_WorldFromLocal;
     f32 m_NormalRows[12] = {};  // inverse transpose of the linear part, 3 rows of 4
+    bool m_IsVisible = true;  // false: skipped by every pass (a hidden scene node)
 };
 
 struct ViewerMaterial
@@ -133,6 +136,10 @@ void DestroyModelViewer(ModelViewer& viewer);
 // Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. With `jobs` the
 // mip chains of the images are built in parallel on the caller's job system (BuildModelMipChains); the GPU uploads stay serial.
 bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs = nullptr);
+// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
+// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.
+// The editor scene (source/scene, ExportInstanceWorlds) feeds this.
+void ViewerSetInstanceTransforms(ModelViewer& viewer, std::span<const core::Affine> worlds, std::span<const u8> shown);
 // Uploads the lighting built by BuildIbl and the source for the background. Replaces the previous environment.
 bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl);
 

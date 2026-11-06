@@ -6,7 +6,7 @@ The submodules under `thirdparty/` are cloned with `git clone --recursive`; the 
 
 | Component | Where | Version | Licence | Licence text |
 |---|---|---|---|---|
-| SDL3 | `thirdparty/sdl` (submodule) | release-3.4.10 | zlib | [thirdparty/sdl/LICENSE.txt](thirdparty/sdl/LICENSE.txt) |
+| SDL3 | `thirdparty/sdl` (submodule) | main, commit dedb925 (2026-10-25; first with OpenHarmony) | zlib | [thirdparty/sdl/LICENSE.txt](thirdparty/sdl/LICENSE.txt) |
 | Dear ImGui (docking branch) | `thirdparty/imgui` (submodule) | v1.93.0-docking | MIT | [thirdparty/imgui/LICENSE.txt](thirdparty/imgui/LICENSE.txt) |
 | doctest | `thirdparty/doctest` (submodule) | v2.5.3 | MIT | [thirdparty/doctest/LICENSE.txt](thirdparty/doctest/LICENSE.txt) |
 | mimalloc | `thirdparty/mimalloc` (submodule) | v2.1.2 | MIT | [thirdparty/mimalloc/LICENSE](thirdparty/mimalloc/LICENSE) |

@@ -1,9 +1,11 @@
 // source/editor/NodeSettingsInspector.cpp
 // Reflection-driven inspector: one ImGui widget per field of a reflect::TypeInfo, attributes decide the drag range and tooltip.
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 
 #include <editor/NodeSettingsInspector.h>
+#include <scene/SceneJson.h>
 #include <ui/Canvas.h>
 
 #include "imgui.h"
@@ -95,6 +97,35 @@ bool DrawField(void* object, const reflect::FieldInfo& field)
     unsigned char* address = static_cast<unsigned char*>(object) + field.m_Offset;
     const std::string label = FieldLabel(field.m_Name);
     const reflect::TypeInfo* type = field.m_Type;
+    if (type && field.m_Container == reflect::ContainerKind::ARRAY && type->m_Kind == reflect::TypeKind::F32)
+    {
+        // f32 m_Position[3] and the like: one row of drag fields.
+        ImGui::PushID(field.m_Name);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label.c_str());
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.42f + 20.0f);
+        ImGui::SetNextItemWidth(-1.0f);
+        const f32 arraySpeed = static_cast<f32>(NumberAttribute(field, "step", 0.05));
+        const bool isArrayChanged = ImGui::DragScalarN
+        (
+            "##v",
+            ImGuiDataType_Float,
+            address,
+            static_cast<int>(field.m_Count),
+            arraySpeed,
+            nullptr,
+            nullptr,
+            "%.3f"
+        );
+        const reflect::Attribute* arrayTooltip =
+            reflect::FindAttribute(field.m_Attributes, field.m_AttributeCount, "tooltip");
+        if (arrayTooltip && arrayTooltip->m_Value[0] && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        {
+            ImGui::SetTooltip("%s", arrayTooltip->m_Value);
+        }
+        ImGui::PopID();
+        return isArrayChanged;
+    }
     if (!type || field.m_Container != reflect::ContainerKind::NONE)
     {
         ImGui::TextDisabled("%s: (container)", label.c_str());
@@ -140,6 +171,18 @@ bool DrawField(void* object, const reflect::FieldInfo& field)
                 {
                     *reinterpret_cast<u32*>(address) = static_cast<u32>(value);
                 }
+                changed = true;
+            }
+            break;
+        }
+        case reflect::TypeKind::STRING:
+        {
+            std::string* text = reinterpret_cast<std::string*>(address);
+            char buffer[256];
+            std::snprintf(buffer, sizeof(buffer), "%s", text->c_str());
+            if (ImGui::InputText("##v", buffer, sizeof(buffer)))
+            {
+                *text = buffer;
                 changed = true;
             }
             break;
@@ -208,6 +251,7 @@ bool RegisterEditorReflection()
 {
     reflect::Registry& registry = reflect::GlobalRegistry();
     MetaRegister_prismlab_editor_lib(registry);
+    scene::RegisterSceneReflection(registry);  // NodeRecord, LocalTransform, SceneTables: the outliner inspector and the scene file
     std::string errors;
     if (!reflect::FinalizeRegistry(registry, &errors))
     {
@@ -225,6 +269,11 @@ bool IsReflectionAvailable()
 bool DrawNodeSettingsInspector(NodeSettings& settings)
 {
     return g_NodeSettingsType ? DrawStruct(&settings, *g_NodeSettingsType) : false;
+}
+
+bool DrawReflectedStruct(void* object, const reflect::TypeInfo& type)
+{
+    return DrawStruct(object, type);
 }
 #else
 bool RegisterEditorReflection()

@@ -110,6 +110,60 @@ void SortBackToFront(std::vector<u32>& drawOrder, const std::vector<core::Vec3>&
     );
 }
 
+void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3])
+{
+    const f32* v = matrix.m_Values;
+    translation[0] = v[3];
+    translation[1] = v[7];
+    translation[2] = v[11];
+    // Column c of the linear part is the rotation's column c times scale c.
+    for (u32 c = 0; c < 3; ++c)
+    {
+        scale[c] = std::sqrt(v[c] * v[c] + v[4 + c] * v[4 + c] + v[8 + c] * v[8 + c]);
+    }
+    f32 r[9];  // rotation matrix, row-major
+    for (u32 row = 0; row < 3; ++row)
+    {
+        for (u32 c = 0; c < 3; ++c)
+        {
+            r[row * 3 + c] = scale[c] > 0.0f ? v[row * 4 + c] / scale[c] : (row == c ? 1.0f : 0.0f);
+        }
+    }
+    const f32 trace = r[0] + r[4] + r[8];
+    if (trace > 0.0f)
+    {
+        const f32 s = std::sqrt(trace + 1.0f) * 2.0f;
+        rotation[3] = 0.25f * s;
+        rotation[0] = (r[7] - r[5]) / s;
+        rotation[1] = (r[2] - r[6]) / s;
+        rotation[2] = (r[3] - r[1]) / s;
+    }
+    else if (r[0] > r[4] && r[0] > r[8])
+    {
+        const f32 s = std::sqrt(1.0f + r[0] - r[4] - r[8]) * 2.0f;
+        rotation[3] = (r[7] - r[5]) / s;
+        rotation[0] = 0.25f * s;
+        rotation[1] = (r[1] + r[3]) / s;
+        rotation[2] = (r[2] + r[6]) / s;
+    }
+    else if (r[4] > r[8])
+    {
+        const f32 s = std::sqrt(1.0f + r[4] - r[0] - r[8]) * 2.0f;
+        rotation[3] = (r[2] - r[6]) / s;
+        rotation[0] = (r[1] + r[3]) / s;
+        rotation[1] = 0.25f * s;
+        rotation[2] = (r[5] + r[7]) / s;
+    }
+    else
+    {
+        const f32 s = std::sqrt(1.0f + r[8] - r[0] - r[4]) * 2.0f;
+        rotation[3] = (r[3] - r[1]) / s;
+        rotation[0] = (r[2] + r[6]) / s;
+        rotation[1] = (r[5] + r[7]) / s;
+        rotation[2] = 0.25f * s;
+    }
+}
+
 void ComputeModelBounds(ModelAsset& model)
 {
     if (model.m_Instances.empty())

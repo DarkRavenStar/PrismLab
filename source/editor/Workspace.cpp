@@ -14,6 +14,7 @@
 #include <editor/NodeSettingsInspector.h>
 #include <editor/Workspace.h>
 #include <profile/Profile.h>
+#include <render/ModelAsset.h>
 #include <ui/Theme.h>
 
 #include "imgui.h"
@@ -24,6 +25,7 @@ namespace editor
 namespace
 {
 constexpr f32 DOCK_LEFT_FRACTION = 0.19f;
+constexpr f32 DOCK_LEFT_TOP_FRACTION = 0.5f;  // Library above, Outliner below, in the left dock
 constexpr f32 DOCK_RIGHT_FRACTION = 0.25f;
 constexpr f32 DOCK_BOTTOM_FRACTION = 0.28f;
 constexpr f32 DOCK_BOTTOM_FRACTION_WIDE = 0.58f;
@@ -276,7 +278,10 @@ void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport, f32 bo
     ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, bottomFraction, nullptr, &center);
     const ImGuiID bottomLeft =
         ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Left, DOCK_PREVIEW_FRACTION, nullptr, &bottom);
-    ImGui::DockBuilderDockWindow("Library", left);
+    ImGuiID leftBottom = left;
+    const ImGuiID leftTop = ImGui::DockBuilderSplitNode(left, ImGuiDir_Up, DOCK_LEFT_TOP_FRACTION, nullptr, &leftBottom);
+    ImGui::DockBuilderDockWindow("Library", leftTop);
+    ImGui::DockBuilderDockWindow("Outliner", leftBottom);
     ImGui::DockBuilderDockWindow("Inspector", right);
     ImGui::DockBuilderDockWindow("Viewport", bottomLeft);
     ImGui::DockBuilderDockWindow("Log", bottom);
@@ -1635,6 +1640,8 @@ void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options)
         "Viewport: live GPU preview when a GPU and DXC are available, else a CPU placeholder"
     );
     SetFrameGraph(workspace.m_FrameGraphPanel, MakeDemoFrameGraph(), false);
+    // The outliner starts with the viewer's built-in model; the viewer re-fills it when it loads a glTF file.
+    SetOutlinerModel(workspace.m_OutlinerPanel, render::MakeMaterialGridModel(MATERIAL_GRID_COLUMNS, MATERIAL_GRID_ROWS), "");
     if (RegisterEditorReflection())
     {
         LogToWorkspace(workspace, LogLevel::OK, "Inspector: generated from engine/reflect type tables");
@@ -1730,6 +1737,8 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
     DrawStressPanel(workspace.m_StressPanel);
     workspace.m_ModelViewerPanel.m_HasGraphMaterial = workspace.m_Document->Material() != nullptr;
     DrawModelViewerPanel(workspace.m_ModelViewerPanel);
+    UpdateOutliner(workspace.m_OutlinerPanel);
+    DrawOutlinerPanel(workspace.m_OutlinerPanel);
     HandleGlobalShortcuts(workspace);
     if (!workspace.m_IsStartupApplied && workspace.m_FrameIndex >= 3)
     {

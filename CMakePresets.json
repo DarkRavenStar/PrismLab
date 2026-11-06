@@ -52,7 +52,8 @@
             "name": "zig",
             "displayName": "zig c++ (clang based; libraries, tests and the SDL/ImGui editor)",
             "inherits": "single-config",
-            "toolchainFile": "${sourceDir}/cmake/toolchain/zig.cmake"
+            "toolchainFile": "${sourceDir}/cmake/toolchain/zig.cmake",
+            "cacheVariables": { "CMAKE_CXX_SCAN_FOR_MODULES": "OFF" }
         },
         {
             "name": "android-arm64",
@@ -71,6 +72,21 @@
             "displayName": "Android x86_64 native build (emulator); the APK is built by tools/android.py",
             "inherits": "android-arm64",
             "cacheVariables": { "ANDROID_ABI": "x86_64" }
+        },
+        {
+            "name": "ohos-arm64",
+            "displayName": "OpenHarmony arm64-v8a native build (OpenHarmony NDK from OHOS_SDK_NATIVE, set by tools/toolchains.py; SDL has the OpenHarmony port since the pin of 2026-11)",
+            "inherits": "single-config",
+            "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
+            "cacheVariables": {
+                "OHOS_ARCH": "arm64-v8a",
+                "OHOS_STL": "c++_shared",
+                "CMAKE_C_FLAGS": "-Wno-unused-command-line-argument",
+                "CMAKE_CXX_FLAGS": "-Wno-unused-command-line-argument",
+                "SDL_CAMERA": "OFF",
+                "PRISMLAB_BUILD_APPS": "OFF",
+                "PRISMLAB_BUILD_TESTS": "OFF"
+            }
         },
         {
             "name": "linux-gcc",
@@ -94,6 +110,7 @@
         { "name": "zig", "configurePreset": "zig" },
         { "name": "android-arm64", "configurePreset": "android-arm64" },
         { "name": "android-x86_64", "configurePreset": "android-x86_64" },
+        { "name": "ohos-arm64", "configurePreset": "ohos-arm64" },
         { "name": "linux-gcc", "configurePreset": "linux-gcc" },
         { "name": "linux-clang", "configurePreset": "linux-clang" }
     ],

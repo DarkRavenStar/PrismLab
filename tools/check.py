@@ -5,8 +5,8 @@
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step; no standalone engine step).
 Run --compilers all once before committing.
 
-Compilers (CMake presets, see tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64
-linux-gcc linux-clang (the Android presets only configure and build the native library).
+Compilers (CMake presets, see tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
+linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
   all       every preset; a compiler that is not installed prints SKIP with the reason
 Steps per compiler: configure build test smoke manifest. Once per run: format, engine (the engine built on its own
@@ -35,7 +35,8 @@ SPHERE_DISC_COUNT = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
 NO_APPS = ()  # presets that build the core libraries and tests only (none now: zig builds the editor too)
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
-ANDROID_PRESETS = ("android-arm64", "android-x86_64")  # cross builds: nothing to run here (see tools/android.py run)
+ANDROID_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")  # cross builds: nothing to run here (tools/android.py run and render)
+PRESET_ALIASES = {"ohos": "ohos-arm64"}
 GLTF_SAMPLES_ROW = "gltf_samples"  # row in the untracked deps.local.tsv: the Models folder of a glTF-Sample-Assets clone
 GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by source/render/tests/GltfImportTests.cpp
 GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the sample-model test
@@ -243,7 +244,7 @@ def main():
         options.compilers = ("msvc" if options.fast else "window") if os.name == "nt" else "linux-gcc"
     if options.fast:
         skip.add("engine")  # the standalone engine build runs in the full matrix
-    presets = list(TOOLCHAINS.PRESETS) if options.compilers == "all" else [c for c in options.compilers.split(",") if c]
+    presets = list(TOOLCHAINS.PRESETS) if options.compilers == "all" else [PRESET_ALIASES.get(c, c) for c in options.compilers.split(",") if c]
     for preset in presets:
         if preset not in TOOLCHAINS.PRESETS:
             sys.exit(f"unknown compiler {preset}; known: {', '.join(TOOLCHAINS.PRESETS)}")

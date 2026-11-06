@@ -53,19 +53,28 @@ mimalloc is 9.9 times faster than the C runtime heap in the alloc+free pattern; 
 
 ## SIMD math (core/Math.h)
 
-`simd_math_bench`, Release, built with `-DENGINE_CORE_BENCH=ON`, backend SSE2 (the baseline of an x86-64 build without extra flags), 1 048 576 elements, best of 15; ns per element:
+`simd_math_bench`, Release, built with `-DENGINE_CORE_BENCH=ON`, backend SSE2 (the baseline of an x86-64 build without extra flags), MSVC, 1 048 576 elements, best of 15, timing lock held; ns per element:
 
 | Function | scalar | SIMD | speed-up |
 |---|---|---|---|
-| Mat4 x Mat4 (chain) | 11.239 | 4.134 | x2.72 |
-| Mat4 x Vec4 | 0.883 | 1.682 | x0.52 |
-| TransformPoints (SoA) | 1.172 | 0.460 | x2.55 |
-| TransformPoints (Vec3[]) | 1.390 | 0.741 | x1.87 |
-| TransformSpheres | 13.725 | 10.860 | x1.26 |
-| ComposeAffines | 13.165 | 3.763 | x3.50 |
-| TransformAabb | 4.713 | 2.649 | x1.78 |
-| CullSpheres | 3.164 | 1.396 | x2.27 |
+| Mat4 x Mat4 (chain) | 11.205 | 4.142 | x2.71 |
+| Mat4 x Vec4 (single call) | 0.893 | 0.883 | x1.01 (both are the plain code, see below) |
+| TransformVec4s (Vec4[]) | 2.407 | 0.962 | x2.50 |
+| TransformPoints (SoA) | 1.163 | 0.441 | x2.64 |
+| TransformPoints (Vec3[]) | 1.382 | 0.744 | x1.86 |
+| TransformSpheres | 13.698 | 10.524 | x1.30 |
+| ComposeAffines | 12.919 | 3.745 | x3.45 |
+| TransformAabb | 4.860 | 2.649 | x1.83 |
+| CullSpheres | 3.193 | 1.400 | x2.28 |
 
 Both culling paths keep 398 376 of the spheres.
-`Mat4 x Vec4` is slower with SIMD at this backend (0.52 times the scalar speed).
 No AVX2 or SSE4.1 run was made.
+
+### Mat4 x Vec4
+
+A first version of `Multiply(Mat4, Vec4)` used the vector unit for a single vector: multiply each matrix row by the vector, transpose the four products (eight shuffles) and add the columns.
+It measured 1.68 ns against 0.88 ns for the plain loop (x0.52).
+Variants measured in the same loop shape (SSE2, ns per call): loading the `Vec4` as one vector and storing the result straight into a `Vec4`, 3.03 (slower: four scalar stores followed by one 16-byte load cannot be forwarded by the store buffer); the matrix columns held in registers by the caller, 0.95 to 1.00 (level with the plain loop); and the same column form over an array of `Vec4`, 1.15 against 2.45 for the plain loop over an array (x2.1).
+The plain loop wins for one call because the compiler overlaps the independent products of neighbouring calls, and a row-major matrix cannot be used as columns without a transpose.
+So `Multiply(Mat4, Vec4)` is the plain code, and `TransformVec4s` (matrix transposed once, then broadcast of each component) is the SIMD path for many vectors.
+Not measured: a dependent chain of single calls (latency instead of throughput).

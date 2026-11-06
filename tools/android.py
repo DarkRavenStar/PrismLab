@@ -6,6 +6,8 @@
   host      generate the disposable Gradle project from the pinned SDL source into build/android-host/<abi>
   build     host (if missing) + gradlew assembleDebug --offline -> build/android-host/<abi>/<package>/app/build/outputs/apk
   run       build, start the AVD headless, install the APK, launch it, read logcat, stop the emulator
+  render    build prismlab_render (native executable) and run it on the emulator with SDL GPU on Vulkan, offscreen: --caps,
+            the three golden image checks, PNGs pulled to build/android-render, the device's Vulkan JSON (--gpu MODE)
             
 
 Nothing is hard-coded: every folder is found, in this order, through an environment variable, then the workspace
@@ -368,12 +370,132 @@ def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240,
     return 0 if ok else 1
 
 
+DEVICE_DIR = "/data/local/tmp/prismlab"  # where `render` pushes the tool, SDL, the shaders and the goldens
+RENDER_GOLDENS = (  # (golden file, tool option that renders and compares it)
+    ("preview_sphere.png", "--golden-check"),
+    ("viewer_material_grid.png", "--viewer-golden"),
+    ("viewer_lit_grid.png", "--viewer-lights-golden"),
+)
+RENDER_LOG_DIR = ROOT / "build" / "android-render"
+
+
+def build_render_tool(abi, found):
+    """Native build of prismlab_render (an executable, not the APK) and its shaders for the ABI; returns the build folder."""
+    preset = "android-x86_64" if abi == "x86_64" else "android-arm64"
+    env = environment(found)
+    for command in (["cmake", "--preset", preset, "-DPRISMLAB_ANDROID_RENDER_TOOL=ON"],
+                    ["cmake", "--build", f"build/{preset}", "--target", "prismlab_render", "prismlab_render_shaders"]):
+        code, out = run_logged(command, ROOT, env, f"render-{preset}-{command[1].lstrip('-')}.log")
+        if code != 0:
+            print("\n".join(out.strip().splitlines()[-30:]))
+            raise SystemExit("android.py: render tool build failed (logs in build/android-logs)")
+    return ROOT / "build" / preset
+
+
+def render_on_emulator(abi, avd, found, gpu):
+    """Runs the SDL GPU renderer (prismlab_render) on the Android emulator with the Vulkan backend, offscreen: pushes the
+    tool, SDL, the compiled shaders and the golden images, runs --caps and the three golden checks, pulls the rendered PNGs
+    to build/android-render, and records the device's Vulkan properties (`cmd gpu vkjson`)."""
+    if abi != "x86_64":
+        raise SystemExit("android.py: the emulator image is x86_64; arm64-v8a is build-only")
+    need = missing(found, ("adb", "emulator", "avd_home"))
+    if need or not found["avds"]:
+        raise SystemExit("android.py: missing " + ", ".join(need or ["avd"]))
+    avd = avd or found["avds"][0]
+    build = build_render_tool(abi, found)
+    exe = build / "bin" / "Debug" / "prismlab_render"
+    sdl = build / "thirdparty" / "sdl" / "libSDL3.so"
+    stl = found["ndk"] / "toolchains" / "llvm" / "prebuilt" / "windows-x86_64" / "sysroot" / "usr" / "lib" / "x86_64-linux-android" / "libc++_shared.so"
+    if not WINDOWS:
+        stl = next((found["ndk"] / "toolchains" / "llvm" / "prebuilt").glob("*/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so"))
+    if emulator_serial(found):
+        raise SystemExit("android.py: an emulator is already running; stop it first (this run starts and stops its own)")
+    RENDER_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    emulator_log = open(RENDER_LOG_DIR / "emulator.log", "w", encoding="utf-8")
+    process = subprocess.Popen([str(found["emulator"]), "-avd", avd, "-no-window", "-no-audio", "-no-boot-anim",
+                                "-gpu", gpu, "-no-snapshot-save"], env=environment(found),
+                               stdout=emulator_log, stderr=subprocess.STDOUT)
+    serial, report, ok = None, [], False
+    try:
+        deadline = time.time() + 300
+        while not serial and time.time() < deadline:
+            time.sleep(2)
+            serial = emulator_serial(found)
+        if not serial:
+            raise SystemExit("android.py: the emulator did not connect to adb")
+        while time.time() < deadline:
+            _, out = adb(found, serial, "shell", "getprop", "sys.boot_completed")
+            if out.strip() == "1":
+                break
+            time.sleep(2)
+        else:
+            raise SystemExit("android.py: the emulator did not finish booting")
+        report.append(f"emulator {avd} booted as {serial}, -gpu {gpu}")
+        for prop in ("ro.product.cpu.abi", "ro.build.version.sdk", "ro.hardware.vulkan", "ro.hardware.egl", "ro.kernel.qemu.gles"):
+            _, out = adb(found, serial, "shell", "getprop", prop)
+            report.append(f"getprop {prop} = {out.strip() or '(empty)'}")
+        _, vkjson = adb(found, serial, "shell", "cmd", "gpu", "vkjson", timeout=120)
+        (RENDER_LOG_DIR / "vkjson.txt").write_text(vkjson, encoding="utf-8")
+        report.append(f"cmd gpu vkjson: {len(vkjson)} bytes saved to build/android-render/vkjson.txt")
+        _, libs = adb(found, serial, "shell", "ls", "/system/lib64/libvulkan.so", "/vendor/lib64/hw")
+        report.append("libvulkan and vendor drivers: " + " ".join(libs.split()))
+
+        adb(found, serial, "shell", "rm", "-rf", DEVICE_DIR)
+        adb(found, serial, "shell", "mkdir", "-p", f"{DEVICE_DIR}/golden", f"{DEVICE_DIR}/out")
+        pushes = [(exe, f"{DEVICE_DIR}/prismlab_render"), (sdl, f"{DEVICE_DIR}/libSDL3.so"), (stl, f"{DEVICE_DIR}/libc++_shared.so")]
+        pushes += [(g, f"{DEVICE_DIR}/golden/{g.name}") for g in (ROOT / "source" / "render" / "tests" / "golden").glob("*.png")]
+        for local, remote in pushes:
+            code, out = adb(found, serial, "push", str(local), remote, timeout=180)
+            if code != 0:
+                raise SystemExit(f"android.py: push of {local} failed: {out}")
+        code, out = adb(found, serial, "push", str(build / "bin" / "Debug" / "shaders"), f"{DEVICE_DIR}/", timeout=180)
+        if code != 0:
+            raise SystemExit("android.py: push of the shaders failed: " + out)
+        adb(found, serial, "shell", "chmod", "755", f"{DEVICE_DIR}/prismlab_render")
+        # SDL_VIDEO_DRIVER=offscreen: a command-line process has no Activity, so SDL's Android video driver cannot start; the
+        # offscreen driver gives the Vulkan loader what it needs and no window is ever created. Its default loader name is
+        # libvulkan.so.1 (Linux); Android's is libvulkan.so, so SDL_VULKAN_LIBRARY names it.
+        prefix = f"cd {DEVICE_DIR} && LD_LIBRARY_PATH={DEVICE_DIR} SDL_VIDEO_DRIVER=offscreen SDL_VULKAN_LIBRARY=libvulkan.so ./prismlab_render"
+        runs = [("caps", "--caps --backend vulkan")]
+        for golden, option in RENDER_GOLDENS:
+            runs.append((golden, f"{option} golden/{golden} --backend vulkan --actual-dir out"))
+        ok = True
+        for name, arguments in runs:
+            code, out = adb(found, serial, "shell", f"{prefix} {arguments}; echo EXIT=$?", timeout=300)
+            exit_code = (re.search(r"EXIT=(\d+)", out) or [None, "?"])[1]
+            (RENDER_LOG_DIR / f"run-{name}.txt").write_text(out, encoding="utf-8")
+            report.append(f"{name}: exit {exit_code}")
+            report += ["    " + line for line in out.strip().splitlines() if "EXIT=" not in line][:12]
+            ok = ok and exit_code == "0"
+        _, listing = adb(found, serial, "shell", "ls", f"{DEVICE_DIR}/out")
+        for png in listing.split():
+            code, out = adb(found, serial, "pull", f"{DEVICE_DIR}/out/{png}", str(RENDER_LOG_DIR / ("android-" + png)))
+            report.append(f"pulled {png}: " + ("ok" if code == 0 else out.strip()))
+        _, log = adb(found, serial, "logcat", "-d", "-v", "brief", "-s", "SDL:*", "vulkan:*", "libc:*", "DEBUG:*")
+        (RENDER_LOG_DIR / "logcat.txt").write_text(log, encoding="utf-8")
+        if not ok:
+            report.append("FAILED: see build/android-render/run-*.txt")
+    finally:
+        if serial:
+            adb(found, serial, "emu", "kill")
+        try:
+            process.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            process.kill()
+        emulator_log.close()
+        report.append("emulator stopped" + ("" if not emulator_serial(found) else " (STILL LISTED)"))
+        (RENDER_LOG_DIR / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
+        print("\n".join(report))
+    return 0 if ok else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="PrismLab Android tool")
-    parser.add_argument("command", choices=["doctor", "host", "build", "run"])
+    parser.add_argument("command", choices=["doctor", "host", "build", "run", "render"])
     parser.add_argument("--abi", default="x86_64", choices=ABIS)
     parser.add_argument("--avd", default=None)
     parser.add_argument("--args", default="", help="command line for the editor, e.g. \"--scene showcase\" (run only)")
+    parser.add_argument("--gpu", default="swiftshader_indirect", help="render: emulator -gpu mode (swiftshader_indirect, host)")
     parser.add_argument("--touch", action="store_true", help="run: pinch and two-finger drag on the canvas, checked from the app log")
     options = parser.parse_args()
     if options.command == "doctor":
@@ -385,6 +507,8 @@ def main():
     if options.command == "build":
         build_apk(options.abi, found)
         return 0
+    if options.command == "render":
+        return render_on_emulator(options.abi, options.avd, found, options.gpu)
     return run_on_emulator(options.abi, options.avd, found, options.args, options.touch)
 
 

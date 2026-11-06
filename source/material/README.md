@@ -63,7 +63,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 // PrismSwatchVaryings: SV_Position, TEXCOORD0 uv, TEXCOORD1 normal, TEXCOORD2 worldPosition, TEXCOORD3 view
 ```
 
-- `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers (DXIL space3; DXC maps it to SPIR-V set 3, binding 0). Checked at run time by the renderer tests against SDL 3.4.10 (`SDL_PushGPUFragmentUniformData(cmd, 0, params, size)` is the expected call).
+- `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers (DXIL space3; DXC maps it to SPIR-V set 3, binding 0). Checked at run time by the renderer tests against SDL main of 2026-10-25 (dedb925) (`SDL_PushGPUFragmentUniformData(cmd, 0, params, size)` is the expected call).
 - The renderer can include the text without the swatch entry (`EmitHlsl(ir, { .m_SwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
 - Textures (four Texture2D + sampler pairs per material in fragment set 2, the renderer's layout in [../render/MaterialProgram.h](../render/MaterialProgram.h)): `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE` (`m_Imm` = slot, one f2 argument), emitted as `prism_texture(slot, uv).xyz`.
   Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, changing it changes the text and recompiles.

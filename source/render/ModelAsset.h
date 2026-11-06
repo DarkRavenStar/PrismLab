@@ -33,10 +33,22 @@ struct ModelPrimitive
     std::vector<f32> m_SecondUv = {};  // TEXCOORD_1 as (u, v) pairs, one per vertex; empty when the primitive has none
 };
 
-// One draw of one primitive at a world transform (the node hierarchy is flattened on import).
+// One node of the file's hierarchy (glTF node): name, parent, local translation / rotation (x y z w) / scale. Nodes come parents
+// first. The editor scene (source/scene) is filled from these.
+struct ModelNode
+{
+    std::string m_Name;
+    u32 m_Parent = NO_INDEX;  // index into ModelAsset::m_Nodes, NO_INDEX = a root
+    f32 m_Translation[3] = {};
+    f32 m_Rotation[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    f32 m_Scale[3] = { 1.0f, 1.0f, 1.0f };
+};
+
+// One draw of one primitive at a world transform (the importer also flattens the hierarchy into this world matrix).
 struct ModelInstance
 {
     u32 m_Primitive = 0;
+    u32 m_Node = NO_INDEX;  // index into ModelAsset::m_Nodes of the node that carries the mesh, NO_INDEX for built-in models
     u32 m_Material = NO_INDEX;  // overrides the primitive's material when set (one mesh, many looks)
     core::Affine m_WorldFromLocal;
 };
@@ -49,6 +61,7 @@ struct ModelAsset
     std::vector<ModelMaterial> m_Materials;
     std::vector<ModelImage> m_Images;
     std::vector<ModelSampler> m_Samplers;
+    std::vector<ModelNode> m_Nodes;  // the file's node hierarchy; empty for built-in models
     std::vector<ModelInstance> m_Instances;
     std::vector<LightRecord> m_Lights;  // KHR_lights_punctual lights of the file, in model space (position and direction already transformed by the node)
     core::Sphere m_BoundingSphere;  // all instances together, in model space
@@ -71,6 +84,10 @@ std::vector<ImageMipChain> BuildModelMipChains(const ModelAsset& model, jobs::Jo
 // Orders `drawOrder` (indices into `centers`) back to front: farthest from `eye` first, so nearer surfaces blend over farther
 // ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer.
 void SortBackToFront(std::vector<u32>& drawOrder, const std::vector<core::Vec3>& centers, core::Vec3 eye);
+
+// Splits the rotation / scale / translation out of an affine matrix (no shear: scale is the length of each column). `rotation` is a unit
+// quaternion x y z w. The inverse of composing translation * rotation * scale.
+void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3]);
 
 // Fills m_Bounds from the instances' primitive bounds.
 void ComputeModelBounds(ModelAsset& model);

@@ -164,6 +164,21 @@ A first build in WSL takes about 2 to 3 minutes.
 
 `python -I tools/check.py --compilers clang-cl,clang,zig` (zig builds the editor too; it has no resource compiler, so no manifest), and `python -I tools/check.py --compilers android-arm64,android-x86_64` (native library only).
 
+## Outliner (the editor scene)
+
+Headless, no window: `python -I tools/check.py --compilers msvc` runs `prismlab_scene_tests` (hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill, renderer extraction) and `prismlab_editor --selftest`, whose last eight cases click, ctrl-click, rename (F2), drag-reparent and undo rows of the Outliner and round-trip the scene through reflected JSON.
+Expect `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
+
+By hand, with a window: start `prismlab_editor`; the Outliner dock (left, under the Library) shows the built-in model as `Model` with one child per sphere.
+
+1. Click a row: it highlights, the section under the tree shows the node (name, position, rotation, scale, visible).
+2. Drag a position value in that section: one Undo step per drag; the Model Viewer picture moves the sphere.
+3. Double-click a row (or select it and press F2), type a name, press Enter; Undo restores the old name.
+4. Drag a row onto another row: it becomes a child; drag it onto the empty area below the tree: it becomes a root. Dropping a row onto its own subtree shows `reparent: the new parent is inside the node's own subtree` and changes nothing.
+5. Untick the checkbox at the right of a row: the node and its children disappear from the Model Viewer.
+6. Save, then change something, then Load: the scene file `scene.json` (path box in the panel) restores the saved state; Delete and Add clear the Undo history.
+7. Pick a `.gltf`/`.glb` in the Model Viewer panel: the Outliner shows the file's node hierarchy.
+
 ## What is not testable yet
 
 - OpenHarmony (last).

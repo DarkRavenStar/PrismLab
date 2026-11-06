@@ -50,7 +50,8 @@ if(PRISMLAB_BUILD_APPS)
         target_include_directories(prismlab_render_ui_tests PRIVATE .)
     endif()
 
-    if(NOT ANDROID)
+    # On Android only the command-line tool is built, as a native executable pushed with adb (tools/android.py render); the APK carries the editor.
+    if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_TOOL)
         # prismlab_render: --caps, --preview, --golden-check, --scene stress (no window, no input).
         add_executable(prismlab_render tools/RenderTool.cpp)
         target_link_libraries(prismlab_render PRIVATE prismlab::render_gpu)
