@@ -1,7 +1,5 @@
 # cgltf
 
-> **Kind:** Reference
-
 | Item | Value |
 |---|---|
 | What | glTF 2.0 parser, one C header, no exceptions |

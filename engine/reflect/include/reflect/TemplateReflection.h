@@ -8,7 +8,7 @@
 // and the templates here expand it: field tables (element type, container kind, sizes deduced from the member
 // pointer; type ids from TypeIdOf<T>), plus per-type JSON writer and reader functions unrolled by fold expressions.
 // Included by generated .meta.cpp files only, never by user headers (no header cascade).
-// Compare with the table variant (a) in tools/metagen/COMPARISON.md.
+// Compare with the table variant (a) in tools/metagen/RUNTIME_VARIANTS.md.
 #pragma once
 
 #include <array>

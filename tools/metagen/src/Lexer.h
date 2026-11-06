@@ -46,7 +46,7 @@ struct LexResult
 };
 
 // `hashIsPunctuation`: true for table files ('@' and '#' are plain punctuation there, no preprocessor lines).
-// `commentTags` (the proposed `//[[...]]` tag form, not decided yet, so the parsers do not use it): a line comment that is the
+// `commentTags` (the `//[[...]]` tag form; the parsers do not use it): a line comment that is the
 // first thing on its line and starts with `//[[` becomes a TAG token; one without a closing `]]` is an error.
 LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTags = false);
 

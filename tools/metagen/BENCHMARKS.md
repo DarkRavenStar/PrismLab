@@ -23,7 +23,7 @@ Process wall time (Python `subprocess`, 20 runs): warm repository run of `metage
 
 ## Against the budgets
 
-| Budget | Result | Verdict |
+| Budget | Result | Outcome |
 |---|---|---|
 | warm run of the repository < 10 ms | 2.6 ms in process; 11.8 ms as a process, of which 8.0 ms is process start | met for metagen's work; the process start is outside what the tool can change (one process per target per build, never per file) |
 | cold run < 100 ms | 18.8 ms (repository), 36 ms (100 headers) | met; 1000 headers take 348 ms (the repository is far from that) |
@@ -33,7 +33,7 @@ Process wall time (Python `subprocess`, 20 runs): warm repository run of `metage
 
 - First measurement of the warm path: 6.7 ms for 100 headers (67 us per file): `status`, `file_size`, `last_write_time` and an `exists` on the output were four file-system queries per input.
   Now one `directory_entry` per input (one attribute query on Windows) and one listing of the output folder: 4.2 ms for 100 headers (42 us per file), 2.6 ms for the repository.
-  What remains per file is mostly that one attribute query plus path normalisation; 1000 files need 38 ms warm, so a repository ten times larger than today's would break the 10 ms budget. Next step if that happens: one directory listing per input folder (`FindFirstFileEx` returns size and time for every file at once) instead of one query per file.
+  What remains per file is mostly that one attribute query plus path normalisation; 1000 files need 38 ms warm, so a repository ten times larger than today's would break the 10 ms budget.
 - Cold: reading, hashing, parsing and emitting run on all hardware threads; writing 1001 new files dominates the 1000-header cold run.
 - Parse + emit is about 60 us for a 3.4 KB header with 10 tagged structs; the tokenizer skips comments with `memchr`, and untagged headers stop after the `memchr` search for `META_`.
 - Repeated warm runs vary (max 8.4 ms against a 2.6 ms median for the repository): Windows file-system caching and background processes, not the tool.
@@ -87,7 +87,6 @@ Emitting is the largest part: it builds the text with many small `std::string` c
 | 28 | 51 ms (3.29×) | 389 ms (1.65×) | 264 ms (4.02×) | 1875 ms (2.07×) |
 
 - Compare runs stop scaling at about 16 threads: what remains is serial (the per-input `directory_entry` query in the naming loop, the cache file, the registry). The warm run of the same 5000 files, which does only that serial part, takes 229 ms of the 264 ms.
-  Next step if a repository ever gets this large: one directory listing per input folder (`FindFirstFileEx`) instead of one query per file (already noted above).
 - Write runs barely scale: creating a file is the cost, not metagen's work. The profiled cold run (Chrome trace, 28 threads, 3 runs × 1000 files) shows a mean per file of 9.2 ms in `write if changed` against 0.11 ms emit, 0.09 ms read, 0.06 ms parse (lex 0.014 ms) and 0.001 ms hash; one cold run of 1000 files took about 390 ms wall time.
   Those numbers include Tracy's per-zone overhead (the profiled build had the Tracy client on); the stage shares agree with the unprofiled split above.
   Why file creation costs that much is not measured (see below); NTFS file creation plus Defender's scan of each new file is the likely cause.

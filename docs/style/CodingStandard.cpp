@@ -383,8 +383,8 @@ namespace layout
     // BAD ->  if (id < nodes.m_Kinds.size()) { return nodes.m_Kinds[id] + 1; } else { return 0; }
 
     // [flow.condition] A long condition breaks BEFORE the logical operator, continuation indented one level, lines filled up to 120
-    // columns. [cf BreakBeforeBinaryOperators: NonAssignment] One operand per line is not produced by clang-format (open question
-    // optional; it would need a codeformat pass).
+    // columns. [cf BreakBeforeBinaryOperators: NonAssignment] One operand per line is not produced by clang-format
+    // (it would need a codeformat pass).
     bool LongCondition(const Device& device, u32 id, u32 other, u32 flags)
     {
         if (IsReady(device, flags) && IsVisible(id) && (HasChildren(id) || CanMerge(id, other)) && flags != 0

@@ -3,14 +3,15 @@
 `.clang-format` is the machine-readable half of the code style in `docs/style/README.md`.
 It targets clang-format 19.1.5 (Visual Studio 2022 ships it); `codeformat` (`tools/codeformat`) adds what clang-format cannot do.
 Run order: `clang-format`, then `codeformat`.
+The layout of the coding standard (namespace indentation, blank lines between definitions) is in [standard/](standard/README.md).
 This file is the source of truth; copies sit at the roots of `engine` and `prismlab` (`python -I sync.py`).
 
-## FormatOptions and the S item they serve
+## Options
 
-| Option | Serves |
+| Option | Effect |
 |---|---|
 | `IndentWidth: 4`, `UseTab: Never`, `ContinuationIndentWidth: 4` | indentation |
-| `BreakBeforeBraces: Custom` + `BraceWrapping` (incl. `BeforeLambdaBody`), `InsertBraces: true` | Allman braces Allman braces, always braces |
+| `BreakBeforeBraces: Custom` + `BraceWrapping` (incl. `BeforeLambdaBody`), `InsertBraces: true` | Allman braces, always braces |
 | `AlignConsecutive*: None`, `AlignArrayOfStructures: None` | fields not column-aligned |
 | `BreakConstructorInitializers: BeforeComma`, `PackConstructorInitializers: Never` | leading-comma initializers |
 | `AllowShort*OnASingleLine: None/Never/false` | short functions (both allowed; clang-format cannot keep existing one-liners, so none) |

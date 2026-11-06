@@ -12,7 +12,7 @@
 //   enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
 //
 // Arguments are free-form `flag` or `key = value` items; metagen stores them as strings in the type tables
-// (reflect::Attribute). Why macros and not [[meta::...]] attributes: tools/metagen/DESIGN.md, "Attribute syntax".
+// (reflect::Attribute). Why macros and not [[meta::...]] attributes: tools/metagen/HOW_IT_WORKS.md, "Attribute syntax".
 #pragma once
 
 #define META_STRUCT(...)

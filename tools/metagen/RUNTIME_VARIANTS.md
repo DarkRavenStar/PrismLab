@@ -1,11 +1,11 @@
-# Table versus template: the two generated runtime variants
+# Runtime variants: table and template
 
-Both variants come from the same metagen parse of the same headers and fill the same `reflect::TypeInfo` / `FieldInfo` tables (design: [DESIGN.md](DESIGN.md), "Runtime variants").
+Both variants come from the same metagen parse of the same headers and fill the same `reflect::TypeInfo` / `FieldInfo` tables (design: [HOW_IT_WORKS.md](HOW_IT_WORKS.md), "Runtime variants").
 (a) **table**: plain descriptor arrays with `offsetof`, field types resolved by spelled name in `reflect::Finalize`.
 (b) **template**: one `reflect::tmpl::Struct<T, ..., Field<&T::m_X, ...>...>` type list per struct; templates deduce types and sizes from member pointers and unroll per-type JSON writer and reader functions.
 Select per target with `metagen_target(... VARIANT table|template)`, or the default with the CMake cache variable `REFLECT_METAGEN_VARIANT`.
 
-**Verdict: (a) table is the default.** It compiles about 3 times faster, makes object files 7 to 74 times smaller, reads in a debugger and in error messages as plain data, and the template variant's unrolled JSON code wins at most 13% at run time, often less than run-to-run noise. (b) stays selectable and tested on every compiler (`engine_reflect_tests_template`), for a module that serialises a lot and wants the last 10%.
+**The default is (a) table.** It compiles about 3 times faster, makes object files 7 to 74 times smaller, reads in a debugger and in error messages as plain data, and the template variant's unrolled JSON code wins at most 13% at run time, often less than run-to-run noise. (b) is selectable and tested on every compiler (`engine_reflect_tests_template`), for a module that serialises a lot.
 
 ## Measurements
 
@@ -37,12 +37,11 @@ MSVC's template object is 30 MB because every `Field<&T::m_X, "m_X", ...>` insta
 | Error messages | metagen errors name the file and line; a wrong field type is a `Finalize` line ("reflect_test::scene::Node::m_X: type 'Foo' is not reflected ...") at start-up | a wrong type fails at compile time (good), but as a template instantiation error several screens long; a type-name mismatch is a `static_assert` with a clear message |
 | Readability of generated code | one row per field, column header comment, `offsetof` / `sizeof` visible | one compact type list per struct; readable only with [TemplateReflection.h](../../engine/reflect/include/reflect/TemplateReflection.h) in mind |
 | Coupling | generated file needs `Registry.h` (and `VectorOperations.h` for vectors) | needs `TemplateReflection.h` (templates, `<tuple>`, `<array>`) in every generated file |
-| Portability risk | `offsetof` on non-standard-layout types (warning silenced per file, see DESIGN.md) | the same, plus `TypeNameOf<T>` parsing `__FUNCSIG__` / `__PRETTY_FUNCTION__` (verified on all seven host compilers by a `static_assert` in every generated table) |
+| Portability risk | `offsetof` on non-standard-layout types (warning silenced per file, see HOW_IT_WORKS.md) | the same, plus `TypeNameOf<T>` parsing `__FUNCSIG__` / `__PRETTY_FUNCTION__` (verified on all seven host compilers by a `static_assert` in every generated table) |
 
-## When to pick (b)
+## When to use (b)
 
 A target that writes or reads large amounts of JSON in a hot loop and does not change its reflected headers often (the compile cost is paid on every change).
-If serialisation speed becomes a real budget item, the better next step for both variants is a faster number formatter and a binary format over the same tables, not template unrolling.
 
 ## Re-measure
 

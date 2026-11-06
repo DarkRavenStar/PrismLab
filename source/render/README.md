@@ -74,7 +74,7 @@ const render::GpuCullingProbe probe = render::ProbeGpuCulling(device, shaderDir)
 ```
 
 `prismlab_render --scene stress --cull cpu|gpu|auto` runs either path; `prismlab_render_gpu_cull_test` checks that the GPU visible set equals the CPU one.
-What SDL GPU can and cannot express, the numbers at 10k to 1M instances and the verdict are in [BENCHMARKS.md](BENCHMARKS.md).
+What SDL GPU can and cannot express, the numbers at 10k to 1M instances and the instance count at which the GPU path pays are in [BENCHMARKS.md](BENCHMARKS.md).
 Mobile platforms are never recommended by the probe (not measured on a device).
 
 ## Compiled materials ([MaterialProgram.h](MaterialProgram.h))
@@ -113,7 +113,7 @@ if (m && m->m_Version != 0)
 
 A new version recompiles in the background while the old pipeline keeps drawing (and keeps its own parameter layout); the same version with other values rewrites the parameter block only; a broken text fails and the last good picture stays; nothing is rendered when nothing changed.
 `SyncMaterial` ([MaterialProgram.h](MaterialProgram.h)) is the same logic without the texture, for other hosts.
-The editor does not call it yet (editor-ui owns `source/editor`).
+The editor does not call it yet.
 
 ## Shaders
 
@@ -122,7 +122,7 @@ It finds DXC in the Vulkan SDK first (only that build emits SPIR-V), signs DXIL 
 Entry points are declared in the HLSL header as `// shader: VSMain vs`.
 Until `source/material` generates HLSL, `Forward.hlsl` is the fixed shader.
 
-### What `[[vk::binding(0, 2)]]` is for, and whether we need it
+### Vulkan binding attributes (`[[vk::binding(0, 2)]]`)
 
 Example, from [Cull.hlsl](shaders/Cull.hlsl): `[[vk::binding(0, 2)]] ConstantBuffer<CullParameters> g_Params : register(b0, space2);`.
 The `register(b0, space2)` part is the Direct3D 12 address: register 0 of class b (constant buffer) in register space 2.
@@ -141,28 +141,13 @@ SDL GPU fixes the Vulkan descriptor set layout, so the shader must put every res
 
 What DXC does without the attribute: for `-spirv` it maps the register space to the descriptor set and the register number to the binding, so `register(b0, space2)` becomes set 2, binding 0 by itself.
 The collision case is two register classes sharing one space and number (for example `t0` and `u0` in `space0`, or `b0` and `t0`), because SPIR-V has one binding number per set; DXC's `-fvk-b-shift`, `-fvk-t-shift`, `-fvk-s-shift`, `-fvk-u-shift` options add a per-class offset to the binding to separate them.
-Our shaders avoid the collision by choosing the spaces SDL uses for HLSL (the SDL documentation's own convention), so the numbers are already right.
+Our shaders avoid the collision by using the register spaces SDL uses for HLSL, so the numbers are already right.
 
-Checked: I compiled `CSCount` and `CSScatter` of `Cull.hlsl` and `VSMain` and `PSMain` of `Forward.hlsl` with and without the `[[vk::binding]]` attributes using the same DXC options, and the SPIR-V is byte-identical in all four.
-So in our shaders the binding attributes are redundant; they only document the mapping.
-They would be needed only where the same space holds two classes with the same number, or where SDL's order differs from the register numbers; no shader of ours has that case (not checked for the generated material wrapper in `MaterialProgram.cpp`, which also uses `[[vk::combinedImageSampler]]`; that attribute is a different one and is needed to merge a texture and its sampler into one SPIR-V combined image sampler).
+Compiling `CSCount` and `CSScatter` of `Cull.hlsl` and `VSMain` and `PSMain` of `Forward.hlsl` with and without the `[[vk::binding]]` attributes, with the same DXC options, gives byte-identical SPIR-V, so in these shaders the attributes only document the mapping.
+They matter only where one space holds two register classes with the same number, or where SDL's order differs from the register numbers; no shader here has that case.
+The generated material wrapper in `MaterialProgram.cpp` also uses `[[vk::combinedImageSampler]]`, a different attribute that merges a texture and its sampler into one SPIR-V combined image sampler.
 
-Do we need a different route for Android Vulkan?
-No: SDL GPU takes SPIR-V on Vulkan, and the Android driver reads the same blob as a desktop driver; HLSL to GLSL would add a step and a format SDL GPU does not accept.
-The Vulkan 1.1 target (`-fspv-target-env=vulkan1.1`) is what Android devices of the last years expose.
-What a different tool would change:
-
-| Tool | Changes | Cost |
-|---|---|---|
-| DXC alone (today) | Nothing: HLSL to DXIL and SPIR-V, no Metal | Already working; Apple needs another route |
-| SDL_shadercross | Same DXC and SPIRV-Cross inside one library and tool: HLSL to SPIR-V, DXIL and MSL, SPIR-V to the others, reflection of binding counts for the pipeline create info | A dependency to build and pin; it follows SDL's set convention, so the binding attributes are not needed there either |
-| Slang | One language that targets SPIR-V, DXIL, MSL and GLSL, with its own binding rules (parameter blocks, `-fvk-*` style shifts); can read HLSL | A larger dependency and a language to learn; the material compiler already emits HLSL text, so it would be a second backend, not a replacement |
-
-Not tested: the exact option names Slang uses for binding shifts, and whether SDL_shadercross needs any attribute for storage buffers at all; neither tool has been run.
-Recommendation: keep DXC for SPIR-V and DXIL now (it works on both desktop backends, SDL's convention is the register-space convention, and the SPIR-V is identical without attributes).
-Plan SDL_shadercross when an Apple (Metal) target starts, because it produces MSL from the same HLSL and reports resource counts.
-Do not adopt Slang unless the material compiler needs generics or automatic differentiation.
-The attribute can be dropped from `Cull.hlsl` with the next shader formatting change; it is harmless.
+SDL GPU takes SPIR-V on Vulkan, so Android uses the same blob as desktop; the target is Vulkan 1.1 (`-fspv-target-env=vulkan1.1`).
 
 ## glTF import and test assets ([GltfImport.h](GltfImport.h), [ModelAsset.h](ModelAsset.h))
 
@@ -219,7 +204,7 @@ The image based lighting is the ambient term; lights add to it, in the shared li
 `prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models (each normalised to about one unit, tinted in 8 material variants) and draws them through the same CPU or GPU-driven path as the primitives.
 [docs/screenshots/render_showcase_models_20000.png](../../docs/screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms (Direct3D 12, RTX 4070, Debug build of the tool; measured once, not a benchmark table).
 Material parameters are per instance in both paths (material id in the instance record, factors in a storage buffer): `gpu_cull_test` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path and the two pictures are identical (mean difference 0.000) on both backends.
-Textures per instance are the limit: SDL GPU has no bindless tables, so the tables carry colour, metallic and roughness only; a texture array indexed by material is the next step if it is wanted (the viewer draws textured models, one draw per instance).
+Textures per instance are the limit: SDL GPU has no bindless tables, so the tables carry colour, metallic and roughness only; a texture array indexed by material is possible if it is wanted (the viewer draws textured models, one draw per instance).
 
 ## GPU particles ([ParticleSystem.h](ParticleSystem.h), [shaders/Particles.hlsl](shaders/Particles.hlsl))
 

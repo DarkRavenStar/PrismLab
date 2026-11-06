@@ -1,6 +1,6 @@
 # engine/reflect/bench/make_fixture.py
 # Writes Fixture200.h: 200 tagged structs (10 fields each: floats, ints, bool, string, nested struct, enum, fixed
-# array, vector) for the table-versus-template comparison (tools/metagen/COMPARISON.md). Deterministic output.
+# array, vector) for the table-versus-template comparison (tools/metagen/RUNTIME_VARIANTS.md). Deterministic output.
 # Usage: python -I make_fixture.py [count]   (default 200; rewrites fixture_<count>.h next to this script)
 import sys
 from pathlib import Path

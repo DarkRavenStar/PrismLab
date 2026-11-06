@@ -1,7 +1,5 @@
 # stb_image
 
-> **Kind:** Reference
-
 | Item | Value |
 |---|---|
 | What | PNG/JPEG/HDR/... image decoder, one C header |

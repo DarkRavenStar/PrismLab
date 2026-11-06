@@ -49,11 +49,11 @@ clang-format puts `(` back on the name's line, so it undoes `paren-own-line`.
 The pipeline is therefore always **clang-format, then codeformat**, which `--clang-format` does in one call.
 `--check --clang-format` compares the original with the result of that pipeline, so a file in its final form (`(` on its own line) reports clean, although `clang-format --dry-run` alone would flag it.
 `codeformat --check` without `--clang-format` only checks codeformat's own passes and is also clean on final-form files.
-Do not run clang-format alone on files in final form (format-on-save with clang-format only would undo long call layout); the VS Code extension will run both.
+Do not run clang-format alone on files in final form (format-on-save with clang-format only would undo long call layout); the VS Code extension runs both.
 
 ## VS Code (folder-level tasks, until the extension exists)
 
-Open the `tools` folder in VS Code and use *Terminal > Run Task* with [../.vscode/tasks.json](../.vscode/tasks.json):
+Open the `tools` folder in VS Code and use *Terminal > Run Task* with the tasks in the `tools` workspace folder:
 `codeformat: build (msvc)`, `codeformat: test`, `codeformat: bench`, `codeformat: format current file`, `codeformat: check folder`.
 To format on demand in another project, add a task there that runs `codeformat -i --clang-format "${file}"` (`codeformat` on PATH, or its full path).
 
@@ -107,11 +107,11 @@ Three more passes implement what clang-format cannot express in `docs/style/Codi
 
 `.codeformat` (nearest parent folder of the current folder, or `--config=FILE`; `--no-config` ignores it): `key = value` lines, `#` comments.
 Keys: `passes` (comma list), `expand_min_fields`, `matrix_size`. Command-line options are read after the file and win.
-Template with all rules: [../style/proposed/.codeformat](../style/proposed/.codeformat).
+Template with all rules: [../style/standard/.codeformat](../style/standard/.codeformat).
 
 With `--clang-format` the pair clang-format + codeformat repeats (at most four rounds, only when one of these passes is on and the text changed) until nothing changes, because the passes produce text that clang-format would lay out again; the VS Code extension does the same.
 `--clang-format-style=FILE` picks the `.clang-format` for that run.
-`--report` prints, for each enabled pass run on its own after clang-format: files, edits and distinct lines it would change; for a measurement against the files as they are use [../style/wave2.py](../style/wave2.py) (`report`, `check`, `apply`).
+`--report` prints, for each enabled pass run on its own after clang-format: files, edits and distinct lines it would change; run it on a copy of the files to see how many lines the passes would change.
 
 ## Limits
 

@@ -17,7 +17,7 @@ Pictures that show what to expect are committed in [docs/screenshots](screenshot
 3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each repo (`engine`, `tools/metagen`, `tools/codeformat`, `prismlab`).
    Run the `window: configure` task (prismlab) and `cmake --preset window` in `engine`, `tools/metagen` and `tools/codeformat` once, then run the command **clangd: Restart language server** (Ctrl+Shift+P).
    Why the restart: a clangd that started before the compile database existed keeps the flags it guessed (every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'"); this was reproduced with a language-server test client, and neither closing and reopening the file nor touching `.clangd` repaired it, only a new clangd process does.
-   Switch SourceText/Header (Alt+O) works from headers after clangd's background index has finished the first time.
+   Switch Source/Header (Alt+O) works from headers after clangd's background index has finished the first time.
 
 ## 2. VS Code tasks (Terminal > Run Task)
 

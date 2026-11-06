@@ -1,7 +1,7 @@
 # metagen
 
 Reflection and table codegen for `engine/reflect`: reads `META_STRUCT` / `META_ENUM` / `META_PROPERTY` tags in C++ headers and `@kind Name { ... }` records in `.meta` files, writes one `<stem>.meta.cpp` per input plus `<target>.registry.meta.cpp`.
-Why it looks like this: [DESIGN.md](DESIGN.md). Speed: [BENCHMARKS.md](BENCHMARKS.md). Runtime variants: [COMPARISON.md](COMPARISON.md).
+Why it looks like this: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Speed: [BENCHMARKS.md](BENCHMARKS.md). Runtime variants: [RUNTIME_VARIANTS.md](RUNTIME_VARIANTS.md).
 
 ## Usage in a CMake project (the normal way)
 
@@ -72,4 +72,4 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 | [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, registry |
 | [src/Driver.cpp](src/Driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
 | [tests/TestMain.cpp](tests/TestMain.cpp) | golden, malformed, fuzz, driver tests |
-| [bench/Bench.cpp](bench/Bench.cpp) | tool timings against the budgets |
+| [bench/Bench.cpp](bench/Bench.cpp) | tool timings against the time budgets |

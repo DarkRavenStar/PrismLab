@@ -1,6 +1,6 @@
 # engine/jobs benchmarks
 
-What each job-system variant costs, measured side by side with the code before the variants existed, and what other job systems publish.
+What each job-system variant costs, measured side by side with the code before the variants existed.
 The variants are picked with `JobSystemDesc` (`m_Queue`, `m_Wake`, `m_ParallelFor`); see [JobSystem.h](include/jobs/JobSystem.h).
 
 ## Summary
@@ -14,7 +14,7 @@ The defaults of `JobSystemDesc` are the first three rows.
 | ParallelFor | `ParallelForKind::SplitHalves` | 7 to 16 ns per chunk instead of 84 to 1,180 at 2 to 28 threads: most chunks never touch a queue |
 | Not a default | `JobQueueKind::SharedRing` | the cheapest for one producer (70 to 95 ns per job at 4 to 28 threads), but it cannot run jobs that submit and wait (see "Known limits") |
 
-The cost: recursive fork-join (`fib`) is 6 to 13 percent slower than the old code with the old spin-locked deque, and 15 to 23 percent slower with Chase-Lev; see "Open item".
+The cost: recursive fork-join (`fib`) is 6 to 13 percent slower than the old code with the old spin-locked deque, and 15 to 23 percent slower with Chase-Lev.
 Every other test is faster, most of them several times.
 
 ## Machine and method
@@ -31,7 +31,7 @@ Every other test is faster, most of them several times.
 - **HEAD 5f3c214** is engine `main` before this work, measured with the same benchmark source: [JobsBench.cpp](bench/JobsBench.cpp) with the variant arguments removed and `SubmitBatch` (which did not exist) replaced by single `Submit` calls, so its tiny-batch column is n/a.
   Same compiler, flags, chunk size, thread counts, repeats and result checks; it ran in the same timing hold as the variants.
 - **baseline** is this code with the original choices (`SpinLock`, `CondVar`, `EagerChunks`).
-  It is not the same machine code as HEAD: the variant dispatch sits on the same paths, see "Open item".
+  It is not the same machine code as HEAD: the variant dispatch sits on the same paths.
 - The other columns name `queue+wake+parallel-for`; columns without a wake or ParallelFor part use `CondVar` and `EagerChunks`.
 
 ### How the results are checked
@@ -185,63 +185,13 @@ Each job submits two and waits, so almost every job is pushed and popped by one 
 HEAD runs fib(27) 6.3 times faster at 16 threads than in inline mode and 8.8 times faster at 28 threads.
 Going from 16 to 28 threads adds 12 threads but only 1.4 times the speed: consistent with those threads landing on efficiency cores and on the second hardware thread of busy performance cores, both slower than a performance core of its own.
 The benchmark does not pin threads, so which thread ran on which core type is not measured; the ratio is the evidence.
-Every variant scales the same way; they differ only by the constant cost per job in "Open item".
+Every variant scales the same way; they differ only by the constant cost per job.
 
 ## Known limits
 
 - `SharedRing` cannot run recursive fork-join: `Wait` helps by taking the oldest queued job, and in a recursion that is a high-level node that submits and waits again, so the help-while-wait stack grows with the number of queued jobs instead of the recursion depth.
   fib(18) overflowed the stack with one worker; the tests and the benchmark skip fib for this variant, and it is not a default candidate.
 - Chase-Lev deques have a single owner: the creating thread owns deque 0, workers own theirs, and any other thread submits to one extra spin-locked queue (`JobsForeignThreadsShareTheSystem` tests it).
-
-## Open item: fork-join is slower than HEAD
-
-fib(27) runs 6 to 13 percent slower in the baseline column than in HEAD, at every thread count including inline mode (11.3 against 10.7 ms), although the spin-locked path changed only by the variant dispatch.
-An interleaved A/B run (HEAD, baseline, Chase-Lev alternating, 5 rounds) gave the same gap with less than 1 percent spread, so it is real and not drift.
-Tried without effect on fib: pushing a single job without the batch loop, and caching the thieves' index in the Chase-Lev owner.
-The second did make Chase-Lev's tiny jobs about 20 percent and its fan-out 18 to 33 percent cheaper (A/B at 4 and 28 threads), so it stays.
-Chase-Lev adds its own cost on top for fib: nearly every pop is of the last job in the deque, which costs a fence and a compare-and-swap, where the spin lock costs one locked exchange.
-Not yet found; next step is a profile of the fib loop in both builds.
-
-## What others publish
-
-Very few job systems publish a per-job cost measured the way ours is, so read every row with its "comparable to" column.
-Three workload shapes matter, and their numbers must not be mixed:
-(a) one producer feeding many consumers (our tiny tests), (b) a parallel-for (our ParallelFor), (c) recursive fork-join where every worker creates its own work (our fib).
-Shape (c) is the cheapest by far, because almost every job is pushed and popped by the same thread and never crosses to another core.
-
-| System | Published number | Shape | Hardware | Comparable to |
-|---|---|---|---|---|
-| Molecular Matters "Job System 2.0" part 1 (locked deque, `new` per job) | 65,000 jobs: 18.5 ms "single jobs", 5.3 ms parallel_for (about 285 and 82 ns per job) | jobs created through a recursive parallel_for | i7-2600K, 4 cores + HT | (a)/(b) loosely |
-| same, part 2 (thread-local job pool, no allocation) | 9.9 ms and 1.35 ms (about 152 and 21 ns per job) | same | same | (a)/(b) loosely |
-| same, part 3 (lock-free Chase-Lev deque) | 2.93 ms and 0.76 ms (about 45 and 12 ns per job) | same | same | (a)/(b) loosely; not a single producer |
-| moodycamel ConcurrentQueue (a queue, not a scheduler) | 1 thread: enqueue 22.9 ns, dequeue 47.9 ns; bulk 8.7 and 1.8 ns per item | raw MPMC queue | Xeon E5506, 8 cores | a lower bound for the queue part of (a) |
-| Taskflow (arXiv 2004.10908) | about 61 ns per task to build a task graph (oneTBB flow graph about 99 ns) | graph construction, not dispatch | 40 Xeon cores | none (creation cost only) |
-| Cilk-5 (PLDI 1998) | a spawn costs 2 to 6 function calls | (c) | 1998 machines | (c) only |
-| Wool (Faxen) | a spawn costs a few to a few tens of cycles; a steal hundreds to about 2,000 cycles | (c) | not stated | (c) only |
-| Lace (van Dijk) | fib(50) 34 times faster on 48 workers than on 1 | (c) | 48 cores | (c) only |
-| Unity C# job system (2022.2 blog) | no ns figure; with 0.5 us jobs a 500-job graph runs "nearly twice as slow" as without jobs, 1 us jobs barely help | dependency graph of tiny jobs | Ryzen 9 3950X, 31 workers | qualitative: jobs below about 1 us do not pay for themselves |
-| Naughty Dog fibers (GDC 2015), enkiTS, marl, oneTBB | no per-job number found in what is public | | | |
-
-Sources, read 2026-11-02:
-[Job System 2.0 part 1](https://blog.molecular-matters.com/2015/08/24/job-system-2-0-lock-free-work-stealing-part-1-basics/),
-[part 2](https://blog.molecular-matters.com/2015/09/08/job-system-2-0-lock-free-work-stealing-part-2-a-specialized-allocator/),
-[part 3](https://blog.molecular-matters.com/2015/09/25/job-system-2-0-lock-free-work-stealing-part-3-going-lock-free/),
-[part 4](https://blog.molecular-matters.com/2015/11/09/job-system-2-0-lock-free-work-stealing-part-4-parallel_for/) (no timings),
-[moodycamel queue](https://moodycamel.com/blog/2014/a-fast-general-purpose-lock-free-queue-for-c++),
-[Taskflow paper](https://arxiv.org/pdf/2004.10908),
-[Cilk-5 paper](https://people.cs.umass.edu/~emery/classes/cmpsci691w-spring2006/papers/cilk5.pdf),
-[Wool talk](https://www.talks.cam.ac.uk/talk/index/34182/),
-[Lace](https://www.tvandijk.nl/publication/dijkp14/),
-[Unity 2022.2 job system post](https://unity.com/blog/en/engine-platform/improving-job-system-performance-2022-2-part-2),
-[Le et al. 2013 abstract](https://research.manchester.ac.uk/en/publications/correct-and-efficient-work-stealing-for-weak-memory-models/),
-[marl benchmarks page](https://google.github.io/marl/benchmarks) (charts only),
-[enkiTS](https://github.com/dougbinks/enkiTS) (no numbers in the README).
-
-Unverified: the Chase-Lev (SPAA 2005) and Le et al. (PPoPP 2013) papers were not readable (ACM returned 403), so their own measurements are not quoted; the Taskflow figures come from a search snippet of the paper, not its table; the Lace row is read from a slide.
-
-Against these, ours: Molecular Matters part 3 is the closest published shape to our (a)/(b), at about 45 ns per job and 12 ns per parallel_for job on a 4-core i7-2600K.
-Our ParallelFor with `SplitHalves` is 7 to 16 ns per chunk at 2 to 28 threads, the same range; our one-producer tiny jobs (110 to 290 ns with Chase-Lev at 4 to 28 threads) are not the same shape as their recursively spawned jobs, so they do not compare directly.
-The "record" question has no single answer: the fastest published figures are for shape (c), tens of cycles per spawn in Wool and Cilk, which is also the shape where our fib costs the least per job (about 2 ns of wall time per job at 28 threads).
 
 ## Reproduce
 

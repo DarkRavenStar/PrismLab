@@ -28,7 +28,7 @@ Full table: [bench-output.txt](bench-output.txt) (msvc build; clang-cl in [bench
 - **Full file well under a millisecond for typical files: met.** A typical 5-20 KB file takes 5-30 µs; the largest corpus file (96 KB, 2400 lines) takes 0.33-0.42 ms.
 - **Range mode in microseconds: met only for small and medium files.** A 3-line range takes 2-25 µs for files up to ~20 KB, but 0.3-0.4 ms for a 96 KB file: range mode still lexes and annotates the whole file, because a comment, raw string or `#if` earlier in the file decides what a later token is. Only the edit emission is limited to the range, which is why range time equals full-file time within noise.
 - **Why not faster yet:** lexing is about 55% of the time, annotation (bracket matching and brace classification) most of the rest; the passes and emit are negligible on typical input.
-- **Next step for on-type speed (F2/F3):** a long-lived server that keeps the token arrays and re-lexes only the damaged region (relex from the start of the line before the edit to the next token boundary that restores the same lexer state), then re-annotates only the enclosing top-level declaration. That makes the cost proportional to the edit, not the file. Not built in v1.
+- **On-type speed:** `codeformat --server` keeps the token arrays per document and re-lexes only the damaged region, so the cost follows the edit, not the file (see [README.md](README.md)).
 - **Parallel scaling:** the corpus runs 4x faster with the pool, not 28x: 50 small files finish in 3 ms single-threaded, so thread start-up (about 20-30 µs each) and the largest file dominate. The pool pays off for hundreds of files.
 - `-i` / `--check` on disk adds file IO and process start (a few ms on Windows) and, with `--clang-format`, the clang-format process (tens of ms per file), which dominates everything above.
 
@@ -49,7 +49,7 @@ Cause: no allocation problem (the workspace is reused); range mode lexed and ann
 Local fixes made: the passes now visit only the tokens on the requested lines (found by binary search on the line column, 16 lines of slack for comments before `}`); token columns are plain arrays that are never zero-filled and keep their capacity between calls; the lexer classifies bytes with a lookup table; the annotate pass tests keywords by length first.
 Result: range mode is about 25% faster on large files and equals lex + annotate cost.
 What is left cannot be fixed locally: lexing and annotation must see the whole file, because a comment, raw string or `#if` far above decides what a later token is.
-The next step is a persistent server that keeps the token columns per document, finds the changed bytes by comparing with the previous text (about 5 µs for 100 KB), re-lexes only from the token before the change until the new tokens line up with the old ones again, and re-annotates from a checkpoint; that makes the cost proportional to the edit.
+`codeformat --server` addresses this: it keeps the token columns per document, finds the changed bytes by comparing with the previous text (about 5 µs for 100 KB), re-lexes only from the token before the change until the new tokens line up with the old ones again, and re-annotates from a checkpoint.
 For files up to about 20 KB (most files) range mode is already 5-20 µs.
 
 ## Incremental range mode (2026-11-01, second pass)

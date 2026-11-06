@@ -12,7 +12,7 @@
 #   folder (the generated files include the headers relative to it), and engine::reflect.
 # - Generated function: MetaRegister_<target as C identifier>(reflect::Registry&); declare it with
 #   REFLECT_DECLARE_MODULE(<target>) and call it at start-up (or after a hot reload).
-# - VARIANT defaults to REFLECT_METAGEN_VARIANT (tools/metagen/COMPARISON.md explains the choice).
+# - VARIANT defaults to REFLECT_METAGEN_VARIANT (tools/metagen/RUNTIME_VARIANTS.md explains the choice).
 # - BATCH_SIZE (default REFLECT_METAGEN_BATCH_SIZE): with n > 1 the generated files are not compiled one by one; each
 #   <target>.batch<k>.meta.cpp includes up to n of them and is compiled instead. Every translation unit pays for
 #   parsing Registry.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a

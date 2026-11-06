@@ -1,7 +1,5 @@
 # tinyexr and miniz
 
-> **Kind:** Reference
-
 | Item | Value |
 |---|---|
 | What | tinyexr: OpenEXR reader/writer in one header; miniz: the deflate/inflate library it uses for ZIP-compressed EXR files |

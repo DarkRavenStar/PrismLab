@@ -1,5 +1,5 @@
 // engine/reflect/bench/ReflectBench.cpp
-// Runtime side of the table-versus-template comparison (tools/metagen/COMPARISON.md). Built once per variant from
+// Runtime side of the table-versus-template comparison (tools/metagen/RUNTIME_VARIANTS.md). Built once per variant from
 // the same fixture (Fixture200.h); prints one line per measurement, `name value unit`.
 //   register   MetaRegister + Finalize of the 200-struct fixture
 //   iterate    sum of every numeric field of 10k objects through FieldInfo tables

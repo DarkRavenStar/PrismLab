@@ -7,17 +7,15 @@
 //   SplashDamageCodingStandard.h and .cpp, BSD-3-Clause): the standard is live source that compiles; every rule has a
 //   bracketed dotted id such as [naming.member] in a // comment, a one-line statement, then REAL C++ that shows the
 //   rule, and the wrong form as commented-out code marked  BAD ->  (the right form is marked GOOD ->). Only that
-//   organisation is copied; every rule here is ours.
+//   organisation is copied; every rule here is ours (summary: README.md).
 //   Split: this file holds what belongs in headers (names, types, enums, structs, templates, macros);
 //   CodingStandard.cpp holds what belongs in .cpp files (layout of statements, calls, initializers, control flow).
 //   Both are compiled by the target prismlab_style_examples (docs/style/CMakeLists.txt), so the examples stay valid.
 //   Cases that only differ in taste are marked [allowed variation]: both are legal, the author chooses.
 //
-// HOW TO ANSWER
-//
 // WHO ENFORCES WHAT   (tag after each rule)
-//   [cf]  clang-format with the proposed .clang-format (tools/style/proposed/.clang-format)
-//   [cfm] codeformat (tools/codeformat): what clang-format cannot express (rules in tools/style/proposed/.codeformat)
+//   [cf]  clang-format with tools/style/standard/.clang-format
+//   [cfm] codeformat (tools/codeformat): what clang-format cannot express (rules in tools/style/standard/.codeformat)
 //   [rev] review only (no tool yet)
 // ====================================================================================================================
 
@@ -468,7 +466,7 @@ inline u32 SquareExample(u32 value)
 // BAD ->  #define TILE_SIZE 16               (use constexpr)
 
 // [attr.meta] Reflection tags are comment lines directly above the declaration; one property per line unless the line stays
-//   short (see tools/metagen/DESIGN.md). The tag is a //-comment, so every tool may ignore it. [rev]
+//   short (see tools/metagen/HOW_IT_WORKS.md). The tag is a //-comment, so every tool may ignore it. [rev]
 struct Light
 {
     //[[meta::property[.EditorOnly = true]]]

@@ -1,0 +1,6 @@
+# .codeformat - which codeformat passes run in this repository (read from the nearest parent folder of the file).
+# The passes the coding standard (docs/style/CodingStandard.h/.cpp) needs on top of clang-format.
+# Keys: passes (comma list; see `codeformat --list-passes`), expand_min_fields, matrix_size.
+passes = paren-own-line, trailing-comma, brace-own-line, expand-initializer, blank-between-blocks
+expand_min_fields = 3
+matrix_size = 4

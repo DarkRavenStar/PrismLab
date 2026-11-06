@@ -146,9 +146,9 @@ with tempfile.TemporaryDirectory() as tmp:
     Expect("--report counts files, edits and lines per pass", rows.get("expand-initializer", [])[:1] == ["1"] and rows.get("blank-between-blocks", [])[:1] == ["1"] and rows.get("scanned", [""])[0] == "1")
 
 # The pipeline repeats clang-format and codeformat until the text stops changing, so one run reaches the fixed point.
-proposed = STYLE / "proposed" / "x.cpp"
+standard = STYLE / "standard" / "x.cpp"
 pipeline_src = b"const float m[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };\nvoid F()\n{\n    Call(x, { .a = 1, .b = 2, .c = 3 });\n}\n"
-pipeline = ["--stdin", "--clang-format", "--no-config", "--passes=" + LAYOUT_PASSES, "--assume-filename=" + str(proposed)]
+pipeline = ["--stdin", "--clang-format", "--no-config", "--passes=" + LAYOUT_PASSES, "--assume-filename=" + str(standard)]
 first = Run(pipeline, pipeline_src).stdout
 Expect("pipeline with the layout passes produces the standard's shape", b"] =\n{\n    { 1, 0, 0, 0 },\n" in first and b"    Call\n    (\n        x,\n        {\n            .a = 1," in first)
 Expect("pipeline with the layout passes is stable in one run", Run(pipeline + ["--check"], first).returncode == 0)

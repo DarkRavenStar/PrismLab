@@ -1,7 +1,5 @@
 # Bundled fonts
 
-> **Kind:** Reference
-
 | File | Family | Licence | Source |
 |---|---|---|---|
 | `NotoSans-Regular.ttf`, `NotoSans-Bold.ttf` | Noto Sans (UI text, titles) | SIL OFL 1.1 | see [../../THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) |

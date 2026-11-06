@@ -19,7 +19,7 @@ namespace metagen
 // Bump when the generated output changes for the same input: it is part of every cache key.
 constexpr std::string_view TOOL_VERSION = "metagen 1.0.1";
 
-// Which runtime the generated code targets (tools/metagen/COMPARISON.md compares both).
+// Which runtime the generated code targets (tools/metagen/RUNTIME_VARIANTS.md compares both).
 enum class RuntimeVariant : uint8_t
 {
     TABLE,    // (a) plain arrays of field descriptors; types resolved by spelled name when the registry finalizes

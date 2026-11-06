@@ -23,7 +23,7 @@ JSON format: objects keyed by field name, enums as value names (numbers accepted
 ## Variants
 
 Both runtime variants fill the same `TypeInfo` / `FieldInfo` tables; the template variant ([TemplateReflection.h](include/reflect/TemplateReflection.h)) adds per-type JSON fast paths.
-Which to use and why: [tools/metagen/COMPARISON.md](../../tools/metagen/COMPARISON.md).
+Which to use and why: [tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RUNTIME_VARIANTS.md).
 
 ## Tests and benchmark
 

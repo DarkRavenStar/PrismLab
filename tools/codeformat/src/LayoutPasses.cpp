@@ -1,6 +1,6 @@
 // LayoutPasses.cpp - the passes behind the PrismLab coding standard (docs/style/CodingStandard.h/.cpp) that
 // clang-format cannot express: brace-own-line, expand-initializer (with matrix rows) and blank-between-blocks.
-// All three are off unless a .codeformat file or --passes enables them (they change many lines; see tools/style/wave2.py).
+// All three are off unless a .codeformat file or --passes enables them (they change many lines).
 // Like every pass they read tokens and append edits; they never touch the text.
 #include <algorithm>
 #include <string>
@@ -12,7 +12,7 @@ namespace codeformat
 {
 namespace
 {
-constexpr u32 INDENT_WIDTH = 4;  // the standard's indentation
+constexpr u32 INDENT_WIDTH = 4;  // the standard's indentation (docs/style/README.md, indentation)
 
 bool IsCommentKind(TokenKind kind)
 {
@@ -389,7 +389,7 @@ bool IsControlBody(const SourceText& source, const TokenTable& tokens, const Str
 }  // namespace
 
 // A blank line after the closing brace of an if/else/for/while/switch/try block when another statement follows in the
-// same scope. "Unrelated" cannot be known from tokens, so every control block counts (open question in the standard).
+// same scope. "Unrelated" cannot be known from tokens, so every control block counts.
 void BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
 {
     const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;

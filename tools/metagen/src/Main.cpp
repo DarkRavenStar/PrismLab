@@ -15,7 +15,7 @@ const char* const USAGE =
     "  inputs                 C++ headers with META_* tags and .meta table files\n"
     "  --out-dir <dir>        where <stem>.meta.cpp, <target>.registry.meta.cpp and the cache go\n"
     "  --target <name>        CMake target name; generated function MetaRegister_<name> (default: metagen)\n"
-    "  --variant table|template  runtime variant (default: table; see COMPARISON.md)\n"
+    "  --variant table|template  runtime variant (default: table; see RUNTIME_VARIANTS.md)\n"
     "  --include-root <dir>   include inputs under <dir> by their relative path (default: absolute paths)\n"
     "  --depfile <file>       write a Makefile-style depfile for <stamp>\n"
     "  --stamp <file>         touch <file> after every successful run\n"

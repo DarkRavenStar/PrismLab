@@ -57,6 +57,7 @@ flowchart TD
 
 The code is data-oriented: public data structs, free functions, generational handles, no exceptions in core code, explicit error values.
 The coding standard with examples that compile and run as a test is in [docs/style](docs/style/README.md).
+The layers, ownership and the use of jobs, reflection, profiling and the frame graph across them are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Module map
 

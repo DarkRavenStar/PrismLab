@@ -276,7 +276,7 @@ void TestScanner()
     );
 }
 
-// Comment tags (the proposed `//[[...]]` form, behind Tokenize's commentTags flag; the parsers do not use them yet).
+// Comment tags (the `//[[...]]` form, behind Tokenize's commentTags flag; the parsers do not use them).
 void TestCommentTagLexer()
 {
     CHECK(!metagen::HasCommentTags("// plain comment\nint a[4];\n"), "no tag: one '[' and no //[[");

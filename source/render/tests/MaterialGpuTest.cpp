@@ -1,5 +1,5 @@
 // source/render/tests/MaterialGpuTest.cpp
-// Golden comparison of the material compiler's two evaluators (plan 4.4): the CPU interpreter (material::Interpret) against
+// Golden comparison of the material compiler's two evaluators: the CPU interpreter (material::Interpret) against
 // the generated HLSL running on the GPU, per fixture, on both backends. For each fixture the material graph is lowered and
 // optimised, compiled by DXC through the shader service, evaluated on a 32 x 32 grid by the dump pass, and every surface field
 // of every pixel is compared with the interpreter at the same shading inputs. A value edit (parameter block rewrite, no

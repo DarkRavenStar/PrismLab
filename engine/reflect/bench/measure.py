@@ -1,5 +1,5 @@
 # engine/reflect/bench/measure.py
-# Table-versus-template comparison numbers for tools/metagen/COMPARISON.md: per compiler, a Release build of the
+# Table-versus-template comparison numbers for tools/metagen/RUNTIME_VARIANTS.md: per compiler, a Release build of the
 # engine with ENGINE_REFLECT_BENCH=ON, then for each variant the clean compile time of the generated fixture
 # (fixture_200.meta.cpp, best of 3), its object size, the executable size, and the runtime lines of the bench.
 #
