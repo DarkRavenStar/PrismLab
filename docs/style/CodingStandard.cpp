@@ -2,13 +2,20 @@
 // ====================================================================================================================
 // docs/style/CodingStandard.cpp - PrismLab coding standard, part 2: definitions and statements (.cpp files)
 //
-// Organisation as in CodingStandard.h (and the Splash Damage standard it follows): bracketed rule ids, one-line statement,
-// REAL C++ for the rule (compiled by the target prismlab_style_examples), the wrong form as commented-out code marked
-// BAD ->. Tags: [cf] clang-format, [cfm] codeformat, [rev] review only.
+// Organisation as in CodingStandard.h (and the Splash Damage standard it follows).
+// Every rule has a bracketed id and a short statement.
+// Then comes real C++ for the rule, compiled by the target prismlab_style_examples.
+// The wrong form is commented-out code marked BAD ->.
+// The last line of each rule is "Checked by: clang-format | codeformat | review".
 // ====================================================================================================================
 
-// [header.incl.order] A .cpp: 1. its own header, blank line, 2. standard library, blank line, 3. other libraries (none here),
-//   blank line, 4. project headers. Each group sorted. [cf IncludeBlocks: Regroup, IncludeCategories]
+// [header.incl.order] A .cpp has four include groups, with a blank line between groups.
+//   Group 1: its own header.
+//   Group 2: standard library.
+//   Group 3: other libraries (none here).
+//   Group 4: project headers.
+//   Each group is sorted.
+// Checked by: clang-format (IncludeBlocks: Regroup, IncludeCategories).
 #include "CodingStandard.h"
 
 #include <cstdio>
@@ -17,13 +24,19 @@
 
 #include "StyleExampleTypes.h"
 
-// [cpp.order] A .cpp has this order: 1. file header, 2. includes, 3. the anonymous namespace with file-private helpers and
-//   constants, OUTSIDE the named namespace, 4. the named namespace block holding every definition. [rev]
+// [cpp.order] A .cpp has this order.
+//   1. File header.
+//   2. Includes.
+//   3. The anonymous namespace with file-private helpers and constants, OUTSIDE the named namespace.
+//   4. The named namespace block holding every definition.
+// Checked by: review.
 
 namespace
 {
-    // [cpp.anon] File-private helpers sit here, at the top, so the reader meets them before their use. Anonymous namespace
-    // instead of static. Contents indented like any namespace. [cf]
+    // [cpp.anon] File-private helpers sit here, at the top, so the reader meets them before their use.
+    // Anonymous namespace instead of static.
+    // Contents are indented like any namespace.
+    // Checked by: clang-format.
     constexpr u32 MAX_TOKENS_PER_LINE = 64;
 
     u32 ClampToCapacity(u32 value, u32 capacity)
@@ -159,7 +172,8 @@ Color BlendColorsInLinearSpace
 
 namespace ui
 {
-    // [cpp.define.inside] Definitions go INSIDE the namespace block, never qualified at file scope. [rev]
+    // [cpp.define.inside] Definitions go INSIDE the namespace block, never qualified at file scope.
+    // Checked by: review.
     u32 SocketColorIndex(u32 socketKind)
     {
         return ClampToCapacity(socketKind, MAX_TOKENS_PER_LINE);
@@ -169,7 +183,9 @@ namespace ui
 
 namespace render
 {
-    // [func.blank] One blank line between functions. Exactly one (MaxEmptyLinesToKeep 1). [cf SeparateDefinitionBlocks: Always]
+    // [func.blank] One blank line between functions.
+    // Exactly one (MaxEmptyLinesToKeep 1).
+    // Checked by: clang-format (SeparateDefinitionBlocks: Always).
     void AgeSystem(ParticleTable& particles, float deltaSeconds)
     {
         for (float& age : particles.m_Ages)
@@ -183,8 +199,10 @@ namespace render
         particles.m_Ages.clear();
     }
 
-    // [func.short] A body is never joined to the signature: always its own lines (fallback; hand-written one-liners are
-    // tolerated in code that is not reformatted, but the formatter expands them). [cf AllowShortFunctionsOnASingleLine: None]
+    // [func.short] A body is never joined to the signature: it always has its own lines.
+    // Hand-written one-liners are tolerated in code that is not reformatted.
+    // The formatter expands them.
+    // Checked by: clang-format (AllowShortFunctionsOnASingleLine: None).
     u32 Zero()
     {
         return 0;
@@ -198,17 +216,22 @@ namespace layout
     // CALLS
     // ----------------------------------------------------------------------------------------------------------------
 
-    // [call.short] A call that fits in 120 columns stays on one line, as long as its initializer argument is short (2 fields at
-    // most, no nested list). [cf + cfm]
+    // [call.short] A call that fits in 120 columns stays on one line.
+    // Its initializer argument must be short: 2 fields at most, no nested list.
+    // Checked by: clang-format, codeformat.
     u32 CallsThatFit(Device& device)
     {
         gfx::Texture icon = CreateTexture(device, { .m_DebugName = "Icon", .m_Width = 32 });
         return icon.m_Width;
     }
 
-    // [call.long] A call that does not fit, or whose initializer has 3 or more fields: the name, then "(" on its own line, one
-    // argument per line, ")" on its own line, then the semicolon (preferred form; the editor colours the call name, hover
-    // shows the type). [cfm paren-own-line + expand-initializer; clang-format alone puts "(" at the end of the name line]
+    // [call.long] A call that does not fit, or whose initializer has 3 or more fields, has this form.
+    // The name, then "(" on its own line.
+    // One argument per line.
+    // ")" on its own line, then the semicolon.
+    // This is the preferred form: the editor colours the call name, and hover shows the type.
+    // clang-format alone puts "(" at the end of the name line.
+    // Checked by: codeformat (paren-own-line, expand-initializer).
     u32 CallsThatDoNotFit(Device& device)
     {
         gfx::Texture shadowMap = CreateTexture
@@ -225,9 +248,12 @@ namespace layout
         return shadowMap.m_Width;
     }
 
-    // [call.interim] [allowed variation, not kept by the pipeline] "(" at the end of the name line, same block otherwise. This is
-    // what clang-format alone produces; codeformat rewrites it into the form above, so it only survives in code that has not been
-    // through the pipeline. [cf]
+    // [call.interim] [allowed variation, not kept by the pipeline]
+    // "(" at the end of the name line, same block otherwise.
+    // This is what clang-format alone produces.
+    // codeformat rewrites it into the form above.
+    // So it only survives in code that has not been through the pipeline.
+    // Checked by: clang-format.
     u32 CallsInterim(Device& device)
     {
         gfx::Texture shadowMap = CreateTexture(
@@ -241,8 +267,11 @@ namespace layout
         return shadowMap.m_Width;
     }
 
-    // [call.several] Several values, nested structures, or more than the line limit: multi-line, designated, one field per line,
-    // trailing comma after the last one (the comma is what keeps the block). The values are never packed. [cf + cfm]
+    // [call.several] Several values, nested structures, or more than the line limit: multi-line and designated.
+    // One field per line.
+    // A trailing comma after the last one: the comma is what keeps the block.
+    // The values are never packed.
+    // Checked by: clang-format, codeformat.
     u32 SchedulesAreMultiLine(Schedule& schedule)
     {
         SetStages
@@ -265,8 +294,9 @@ namespace layout
     }
     // BAD ->  SetStages(schedule, { { 0, true, "Structure" }, { 1, false, "Simulation" } });      (positional, packed)
 
-    // [call.nested] A nested aggregate is a block inside the block; a short nested one (under 3 fields) stays on its field's
-    // line. [cfm expand-initializer]
+    // [call.nested] A nested aggregate is a block inside the block.
+    // A short nested one (under 3 fields) stays on its field's line.
+    // Checked by: codeformat (expand-initializer).
     Camera MakeCamera()
     {
         return
@@ -277,9 +307,13 @@ namespace layout
         };
     }
 
-    // [init.short] A designated initializer with fewer than 3 fields, no nested list, and room on the line stays on one line (no
-    // trailing comma); 3 or more fields is a block [cfm expand-initializer, expand_min_fields = 3; 3 or more fields on one line is allowed].
-    // Spaces inside the braces: { .a = 1 } not {.a = 1}. [cf Cpp11BracedListStyle: false]
+    // [init.short] A designated initializer stays on one line when it has fewer than 3 fields and no nested list.
+    // It also needs room on the line.
+    // It has no trailing comma.
+    // 3 or more fields is a block (expand_min_fields = 3).
+    // 3 or more fields on one line is allowed.
+    // Spaces inside the braces: { .a = 1 } not {.a = 1}.
+    // Checked by: codeformat (expand-initializer), clang-format (Cpp11BracedListStyle: false).
     u32 ShortInitializers()
     {
         Cursor origin = { .m_Row = 0, .m_Column = 0 };
@@ -287,8 +321,10 @@ namespace layout
     }
     // BAD ->  Cursor origin = {.m_Row = 0, .m_Column = 0};
 
-    // [init.named] [allowed variation] The descriptor is a named const variable first, brace on its own line, so the call stays
-    // short. Equal signs aligned in a column are also allowed when the author wants it. [cfm brace-own-line]
+    // [init.named] [allowed variation] The descriptor is a named const variable first, with the brace on its own line.
+    // That keeps the call short.
+    // Equal signs aligned in a column are also allowed when the author wants it.
+    // Checked by: codeformat (brace-own-line).
     u32 NamedDescriptor(Device& device)
     {
         const TextureDesc shadowDesc =
@@ -303,16 +339,20 @@ namespace layout
         return shadowMap.m_Width;
     }
 
-    // [init.order] Fields appear in declaration order (C++ requires it); the editor offers only the fields after the last one
-    // written and sorts on request (prismlab-cpp extension, field order). [cfm via extension / codemod]
+    // [init.order] Fields appear in declaration order (C++ requires it).
+    // The editor offers only the fields after the last one written.
+    // The editor sorts on request (prismlab-cpp extension, field order).
+    // Checked by: codeformat (via the extension and a codemod).
     TextureDesc OrderedFields()
     {
         return { .m_DebugName = "Ordered", .m_Width = 4 };
     }
     // BAD ->  return { .m_Width = 4, .m_DebugName = "Ordered" };     (does not compile in C++: out of declaration order)
 
-    // [matrix.rows] A matrix initializer: four rows of four. The braces of each row and the trailing comma keep the rows.
-    // [cfm expand-initializer; clang-format keeps rows because of the trailing commas]
+    // [matrix.rows] A matrix initializer: four rows of four.
+    // The braces of each row and the trailing comma keep the rows.
+    // clang-format keeps the rows because of the trailing commas.
+    // Checked by: codeformat (expand-initializer).
     float Matrices()
     {
         const Matrix4 rotateZ =
@@ -327,7 +367,8 @@ namespace layout
         return rotateZ.m_Rows[0][1];
     }
 
-    // [color.float] Colours: { 1.0f, 0.0f, 0.0f, 1.0f }. [rev]
+    // [color.float] Colours: { 1.0f, 0.0f, 0.0f, 1.0f }.
+    // Checked by: review.
     Color Red()
     {
         return { 1.0f, 0.0f, 0.0f, 1.0f };
@@ -338,7 +379,10 @@ namespace layout
     // CONTROL FLOW
     // ----------------------------------------------------------------------------------------------------------------
 
-    // [flow.braces] Braces always, even for one statement; each on its own line (Allman). else on its own line. [cf InsertBraces]
+    // [flow.braces] Braces always, even for one statement.
+    // Each brace on its own line (Allman).
+    // else on its own line.
+    // Checked by: clang-format (InsertBraces).
     u32 Braces(u32 value)
     {
         if (value == 0)
@@ -352,8 +396,10 @@ namespace layout
     }
     // BAD ->  if (value == 0) return 0; else return value;
 
-    // [flow.blank] A blank line between unrelated if blocks; related checks of one value stay together. A blank line after a
-    // block's closing brace when something else follows, except for else/else if. [cfm blank-between-blocks]
+    // [flow.blank] A blank line between unrelated if blocks.
+    // Related checks of one value stay together.
+    // A blank line after a block's closing brace when something else follows, except for else/else if.
+    // Checked by: codeformat (blank-between-blocks).
     u32 UnrelatedBlocks(const NodeTable& nodes, u32 id)
     {
         if (nodes.m_Kinds.empty())
@@ -370,7 +416,9 @@ namespace layout
     }
     // BAD ->  the same two ifs with no blank line between them
 
-    // [flow.early] Return early; the main path is not nested. [rev]
+    // [flow.early] Return early.
+    // The main path is not nested.
+    // Checked by: review.
     u32 EarlyReturn(const NodeTable& nodes, u32 id)
     {
         if (id >= nodes.m_Kinds.size())
@@ -382,9 +430,12 @@ namespace layout
     }
     // BAD ->  if (id < nodes.m_Kinds.size()) { return nodes.m_Kinds[id] + 1; } else { return 0; }
 
-    // [flow.condition] A long condition breaks BEFORE the logical operator, continuation indented one level, lines filled up to 120
-    // columns. [cf BreakBeforeBinaryOperators: NonAssignment] One operand per line is not produced by clang-format
-    // (it would need a codeformat pass).
+    // [flow.condition] A long condition breaks BEFORE the logical operator.
+    // The continuation is indented one level.
+    // Lines are filled up to 120 columns.
+    // One operand per line is not produced by clang-format.
+    // It would need a codeformat pass.
+    // Checked by: clang-format (BreakBeforeBinaryOperators: NonAssignment).
     bool LongCondition(const Device& device, u32 id, u32 other, u32 flags)
     {
         if (IsReady(device, flags) && IsVisible(id) && (HasChildren(id) || CanMerge(id, other)) && flags != 0
@@ -395,7 +446,9 @@ namespace layout
         return false;
     }
 
-    // [flow.ternary] A ternary on one line when short; otherwise ? and : lead their lines. [cf]
+    // [flow.ternary] A ternary on one line when short.
+    // Otherwise ? and : lead their lines.
+    // Checked by: clang-format.
     u32 Ternary(bool isVisible, u32 shown, u32 hidden)
     {
         const u32 shortForm = isVisible ? shown : hidden;
@@ -405,8 +458,11 @@ namespace layout
         return shortForm + longForm;
     }
 
-    // [flow.switch] case labels indented one level inside the switch; the body of a case in braces on their own lines;
-    // fallthrough is marked; default is last. [cf IndentCaseLabels: true, AfterCaseLabel: true]
+    // [flow.switch] case labels are indented one level inside the switch.
+    // The body of a case is in braces on their own lines.
+    // Fallthrough is marked.
+    // default is last.
+    // Checked by: clang-format (IndentCaseLabels: true, AfterCaseLabel: true).
     const char* FilterName(Filter filter)
     {
         switch (filter)
@@ -427,7 +483,9 @@ namespace layout
         }
     }
 
-    // [flow.loop] Range-for with a named element; index loops use u32 and a name that says what is counted. [rev]
+    // [flow.loop] Range-for with a named element.
+    // Index loops use u32 and a name that says what is counted.
+    // Checked by: review.
     u32 SumKinds(const NodeTable& nodes)
     {
         u32 total = 0;
@@ -447,8 +505,9 @@ namespace layout
     // LAMBDAS, TEMPLATES, CONSTRUCTORS
     // ----------------------------------------------------------------------------------------------------------------
 
-    // [lambda.layout] Lambda: capture list spelled out (no [=] or [&] default), the body brace on its own line like any block.
-    // [cf BeforeLambdaBody + AllowShortLambdasOnASingleLine: None]
+    // [lambda.layout] Lambda: the capture list is spelled out (no [=] or [&] default).
+    // The body brace is on its own line like any block.
+    // Checked by: clang-format (BeforeLambdaBody, AllowShortLambdasOnASingleLine: None).
     u32 Lambdas(NodeTable& nodes)
     {
         const auto isEven = [](u32 value)
@@ -468,7 +527,9 @@ namespace layout
     }
     // BAD ->  auto addIfEven = [&](u32 kind) { count += isEven(kind); };      (default capture, body joined)
 
-    // [ctor.init] See [class.ctor.init] in CodingStandard.h (class Span): leading commas, one initializer per line. [cf]
+    // [ctor.init] See [class.ctor.init] in CodingStandard.h (class Span).
+    // Leading commas, one initializer per line.
+    // Checked by: clang-format.
     u32 SpanExample()
     {
         const u32 values[3] = { 1, 2, 3 };
@@ -476,7 +537,9 @@ namespace layout
         return span.Size();
     }
 
-    // [template.call] Explicit template arguments only when deduction fails; the closing > is attached. [rev]
+    // [template.call] Explicit template arguments only when deduction fails.
+    // The closing > is attached.
+    // Checked by: review.
     u32 TemplateCall()
     {
         naming::NodeList<u32> list;
@@ -488,8 +551,10 @@ namespace layout
     // STRINGS, EMITTED TEXT, COMMENTS
     // ----------------------------------------------------------------------------------------------------------------
 
-    // [string.emit] Code generators lay out generated text so that each emitted source line is one line of source: a call per
-    // emitted line, literal text left-aligned with the output indentation visible. [rev]
+    // [string.emit] Code generators lay out generated text so that each emitted source line is one line of source.
+    // One call per emitted line.
+    // Literal text is left-aligned, with the output indentation visible.
+    // Checked by: review.
     void EmitStruct(std::string& out, const std::string& name)
     {
         out += "struct " + name + "\n";
@@ -499,14 +564,18 @@ namespace layout
     }
     // BAD ->  out += "struct " + name + "\n{\n    u32 m_Command = 0;\n};\n";
 
-    // [string.long] A string literal that does not fit is split into adjacent literals, one per line, aligned. [cf BreakStringLiterals]
+    // [string.long] A string literal that does not fit is split into adjacent literals.
+    // One literal per line, aligned.
+    // Checked by: clang-format (BreakStringLiterals).
     const char* LongMessage()
     {
         return "A string literal that is longer than the column limit is split into adjacent literals, "
                "one per line, aligned under the first quote, so the compiler joins them.";
     }
 
-    // [comment.align] Trailing comments are not aligned by the formatter: they stay where written, two spaces after the code. [cf]
+    // [comment.align] Trailing comments are not aligned by the formatter.
+    // They stay where written, two spaces after the code.
+    // Checked by: clang-format.
     u32 TrailingComments()
     {
         const u32 first = 1;  // two spaces before a trailing comment

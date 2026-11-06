@@ -42,4 +42,9 @@ if(NOT ANDROID)
     endforeach()
     add_test(NAME prismlab_editor_screenshot
              COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot.png --after 6 --scene material --size 960x600)
+    # The editor tests may create a GPU device (preview, stress scene): one at a time, like the render tests (RESOURCE_LOCK gpu).
+    set_tests_properties(prismlab_editor_smoke prismlab_editor_selftest prismlab_editor_screenshot PROPERTIES RESOURCE_LOCK gpu)
+    foreach(scene material stress showcase empty)
+        set_tests_properties(prismlab_editor_smoke_${scene} PROPERTIES RESOURCE_LOCK gpu)
+    endforeach()
 endif()

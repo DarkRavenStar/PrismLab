@@ -51,7 +51,8 @@ cd <tools>\vscode\prismlab-cpp
 npm install              # dev dependencies only: typescript, @types/*, @vscode/vsce, @vscode/test-electron
 npm run compile
 npm run test:unit        # node:test, real clang and clangd on test/fixtures
-npm run test:host        # starts the installed VS Code with the extension and runs test/host/suite.ts
+npm test                 # the unit tests only (background, no window)
+npm run test:host        # (opens a visible VS Code window and takes the focus, so it does nothing unless PRISMLAB_ALLOW_WINDOW=1 is set) starts the installed VS Code with the extension and runs test/host/suite.ts
 npm run test:host:prismlab   # the PrismLab workspace with the clangd extension active: the designated-initializer fixture and an engine header
 npm run package          # dist\prismlab-cpp.vsix
 ```

@@ -78,19 +78,19 @@ if(PRISMLAB_BUILD_APPS)
                 NAME prismlab_render_golden_${backend}
                 COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/preview_sphere.png" --backend ${backend}
             )
-            set_tests_properties(prismlab_render_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+            set_tests_properties(prismlab_render_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             # The PBR model viewer: a grid of spheres (metallic x roughness) lit by the procedural sky through image based lighting.
             add_test(
                 NAME prismlab_render_viewer_golden_${backend}
                 COMMAND prismlab_render --viewer-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_material_grid.png" --backend ${backend}
             )
-            set_tests_properties(prismlab_render_viewer_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+            set_tests_properties(prismlab_render_viewer_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
             # Direct lights: the lit grid with the sky's sun as a shadow-casting directional light.
             add_test(
                 NAME prismlab_render_viewer_lights_golden_${backend}
                 COMMAND prismlab_render --viewer-lights-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_lit_grid.png" --backend ${backend}
             )
-            set_tests_properties(prismlab_render_viewer_lights_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+            set_tests_properties(prismlab_render_viewer_lights_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
         endforeach()
         # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
         if(TARGET metagen AND PRISMLAB_BUILD_TESTS)
@@ -101,7 +101,7 @@ if(PRISMLAB_BUILD_APPS)
             add_dependencies(prismlab_render_material_test prismlab_render_shaders)
             foreach(backend direct3d12 vulkan)
                 add_test(NAME prismlab_render_material_golden_${backend} COMMAND prismlab_render_material_test --backend ${backend})
-                set_tests_properties(prismlab_render_material_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+                set_tests_properties(prismlab_render_material_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
         endif()
         # GPU-driven culling against the CPU path, per backend; exit code 77 = skipped.
@@ -115,7 +115,7 @@ if(PRISMLAB_BUILD_APPS)
             endif()
             foreach(backend direct3d12 vulkan)
                 add_test(NAME prismlab_render_gpu_cull_${backend} COMMAND prismlab_render_gpu_cull_test --backend ${backend})
-                set_tests_properties(prismlab_render_gpu_cull_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+                set_tests_properties(prismlab_render_gpu_cull_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
         endif()
         # Hi-Z occlusion culling: conservative (never culls what the picture shows), per backend.
@@ -150,6 +150,6 @@ if(PRISMLAB_BUILD_APPS)
             endforeach()
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)
-        set_tests_properties(prismlab_render_stress_bench PROPERTIES TIMEOUT 60)
+        set_tests_properties(prismlab_render_stress_bench PROPERTIES TIMEOUT 60 RESOURCE_LOCK gpu)
     endif()
 endif()

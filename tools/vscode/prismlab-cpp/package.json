@@ -23,7 +23,8 @@
         "test:unit": "npm run compile && node --test out/test/unit/*.test.js",
         "test:host": "npm run compile && node out/test/host/run.js",
         "test:host:prismlab": "npm run compile && node out/test/host/run_prismlab.js",
-        "test": "npm run test:unit && npm run test:host",
+        "test": "npm run test:unit",
+        "test:all": "npm run test:unit && npm run test:host",
         "package": "npm run compile && vsce package --no-dependencies --allow-missing-repository --skip-license -o dist/prismlab-cpp.vsix"
     },
     "contributes": {

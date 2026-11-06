@@ -28,8 +28,16 @@ function findVSCode(): string | undefined
     return fs.existsSync(exe) ? exe : undefined;
 }
 
+/** The host tests open a visible VS Code window that takes the focus: they run only on request (background-only rule). */
+const ALLOW_WINDOW_VARIABLE = 'PRISMLAB_ALLOW_WINDOW';
+
 async function main(): Promise<void>
 {
+    if (process.env[ALLOW_WINDOW_VARIABLE] !== '1')
+    {
+        console.log(`SKIPPED: the host tests open a visible VS Code window that takes the focus. Set ${ALLOW_WINDOW_VARIABLE}=1 to run them.`);
+        return;
+    }
     const root = path.resolve(__dirname, '..', '..', '..');
     const vscodeExecutablePath = findVSCode();
     if (vscodeExecutablePath === undefined)

@@ -1,13 +1,18 @@
 # tools/check.py
 # One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
-"""Usage: python -I tools/check.py [--compilers window|all|a,b,...] [--config Debug] [--skip step,...] [-v]
+"""Usage: python -I tools/check.py [--fast] [--clean-after] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...] [-v]
+
+Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step; no standalone engine step).
+Run --compilers all once before committing.
 
 Compilers (CMake presets, see tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64
 linux-gcc linux-clang (the Android presets only configure and build the native library).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
   all       every preset; a compiler that is not installed prints SKIP with the reason
 Steps per compiler: configure build test smoke manifest. Once per run: format, engine (the engine built on its own
-with MSVC, only when msvc is selected). Logs of every step: build/check-logs/<compiler>-<step>.log.
+with MSVC, only when msvc is selected), windows (FAIL if a build or test child process opened a visible window on the
+desktop: the checks run in the background only, see tools/window_watch.py; skip it with --skip windows).
+Logs of every step: build/check-logs/<compiler>-<step>.log. A second table prints the seconds of every step.
 Exit code = number of failed steps. A failed step prints the last lines of its output.
 """
 import argparse
@@ -21,6 +26,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share the "gpu" RESOURCE_LOCK so they stay serial
 ENGINE = ROOT / "engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
@@ -40,6 +46,16 @@ def load_toolchains():
 
 
 TOOLCHAINS = load_toolchains()
+
+
+def load_window_watch():
+    spec = importlib.util.spec_from_file_location("window_watch", ROOT / "tools" / "window_watch.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+WINDOW_WATCH = load_window_watch()
 
 
 def exe_name(preset, name):
@@ -76,14 +92,15 @@ def manifest_problems(preset, config):
 
 
 def check_compiler(preset, config, skip, verbose):
-    """Returns (cells {step: PASS|FAIL|SKIP|n/a}, seconds, failure output text, note)."""
+    """Returns (cells {step: PASS|FAIL|SKIP|n/a}, seconds, failure output text, note, step seconds {step: s})."""
     cells = {step: "SKIP" for step in SPHERE_DISC_COUNT}
     info = TOOLCHAINS.resolve(preset)
     if not info["found"]:
-        return cells, 0.0, "", f"SKIP: {info['detail']}"
+        return cells, 0.0, "", f"SKIP: {info['detail']}", {}
     start = time.time()
     failures = []
     broken = False  # an earlier step failed: later ones cannot run
+    step_seconds = {}
     wsl = bool(info["wsl"])
     for step in SPHERE_DISC_COUNT:
         if step in skip:
@@ -91,6 +108,7 @@ def check_compiler(preset, config, skip, verbose):
         if broken:
             continue
         code, out = None, ""
+        step_start = time.time()
         if step == "configure":
             code, out = TOOLCHAINS.invoke(preset, ["cmake", "--preset", preset], ROOT, info)
         elif step == "build":
@@ -99,7 +117,7 @@ def check_compiler(preset, config, skip, verbose):
             cells[step] = "n/a"
             continue
         elif step == "test":
-            code, out = TOOLCHAINS.invoke(preset, ["ctest", "--preset", preset], ROOT, info)
+            code, out = TOOLCHAINS.invoke(preset, ["ctest", "--preset", preset, "-j", str(TEST_JOBS)], ROOT, info)
         elif step == "smoke":
             if preset in NO_APPS:
                 cells[step] = "n/a"
@@ -117,6 +135,7 @@ def check_compiler(preset, config, skip, verbose):
                 cells[step] = "n/a"
                 continue
             code, out = manifest_problems(preset, config)
+        step_seconds[step] = time.time() - step_start
         write_log(preset, step, out)
         cells[step] = "PASS" if code == 0 else "FAIL"
         if code != 0:
@@ -125,7 +144,7 @@ def check_compiler(preset, config, skip, verbose):
             broken = step in ("configure", "build")
         elif verbose:
             print(out)
-    return cells, time.time() - start, "\n".join(failures), ""
+    return cells, time.time() - start, "\n".join(failures), "", step_seconds
 
 
 CODEFORMAT = ROOT / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
@@ -174,7 +193,11 @@ def engine_step():
 
 def main():
     parser = argparse.ArgumentParser(description="PrismLab check")
-    parser.add_argument("--compilers", default="window" if os.name == "nt" else "linux-gcc")
+    parser.add_argument("--fast", action="store_true",
+                        help="iteration run: one compiler (msvc on Windows, linux-gcc elsewhere), no standalone engine step; format stays")
+    parser.add_argument("--clean-after", action="store_true",
+                        help="delete each preset's build folder after all its steps passed (long matrices on a nearly full disk)")
+    parser.add_argument("--compilers", default=None, help="default: window on Windows, linux-gcc elsewhere; with --fast: msvc / linux-gcc")
     parser.add_argument("--config", default="Debug")
     parser.add_argument("--skip", default="")
     parser.add_argument("--format-clang-only", action="store_true",
@@ -182,17 +205,25 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true")
     options = parser.parse_args()
     skip = set(filter(None, options.skip.split(",")))
+    if options.compilers is None:
+        options.compilers = ("msvc" if options.fast else "window") if os.name == "nt" else "linux-gcc"
+    if options.fast:
+        skip.add("engine")  # the standalone engine build runs in the full matrix
     presets = list(TOOLCHAINS.PRESETS) if options.compilers == "all" else [c for c in options.compilers.split(",") if c]
     for preset in presets:
         if preset not in TOOLCHAINS.PRESETS:
             sys.exit(f"unknown compiler {preset}; known: {', '.join(TOOLCHAINS.PRESETS)}")
 
     total, failures = time.time(), 0
-    rows, texts = [], []
+    rows, texts, step_rows = [], [], []
+    watcher = WINDOW_WATCH.WindowWatcher().start() if "windows" not in skip else None
     for preset in presets:
-        cells, seconds, text, note = check_compiler(preset, options.config, skip, options.verbose)
+        cells, seconds, text, note, step_seconds = check_compiler(preset, options.config, skip, options.verbose)
         failures += sum(1 for v in cells.values() if v == "FAIL")
         rows.append((preset, cells, seconds, note))
+        if options.clean_after and "FAIL" not in cells.values():
+            shutil.rmtree(ROOT / "build" / preset, ignore_errors=True)
+        step_rows.append((preset, step_seconds))
         if text:
             texts.append(text)
 
@@ -214,12 +245,23 @@ def main():
         if status == "FAIL":
             texts.append("--- engine (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
 
+    if watcher is not None:
+        culprits = watcher.stop()
+        failures += bool(culprits)
+        extras.append(("windows", "FAIL" if culprits else "PASS", 0.0))
+        if culprits:
+            texts.append("--- windows: a child process opened a visible window (background-only rule)\n"
+                         + "\n".join(WINDOW_WATCH.format_event(e) for e in culprits))
+
     print("\n".join(texts))
     print(f"{'compiler':<12}" + "".join(f"{s:<10}" for s in SPHERE_DISC_COUNT) + f"{'sec':>6}  note")
     for preset, cells, seconds, note in rows:
         print(f"{preset:<12}" + "".join(f"{cells[s]:<10}" for s in SPHERE_DISC_COUNT) + f"{seconds:>6.1f}  {note}")
     for name, status, seconds in extras:
         print(f"{name:<12}{status:<10}{'':<40}{seconds:>6.1f}")
+    print(f"{'step sec':<12}" + "".join(f"{s:<10}" for s in SPHERE_DISC_COUNT))
+    for preset, step_seconds in step_rows:
+        print(f"{preset:<12}" + "".join(f"{step_seconds[s]:<10.1f}" if s in step_seconds else f"{'-':<10}" for s in SPHERE_DISC_COUNT))
     print(f"{'total':<12}{'FAIL' if failures else 'PASS':<10}{'':<40}{time.time() - total:>6.1f}  failed steps: {failures}")
     return failures
 
