@@ -276,7 +276,7 @@ void TestScanner()
     );
 }
 
-// Comment tags (the `//[[...]]` form, behind Tokenize's commentTags flag; the parsers do not use them).
+// Comment tags: `//[[...]]` lines, behind Tokenize's commentTags flag (ParseHeader turns the flag on when HasCommentTags).
 void TestCommentTagLexer()
 {
     CHECK(!metagen::HasCommentTags("// plain comment\nint a[4];\n"), "no tag: one '[' and no //[[");
@@ -331,6 +331,55 @@ void TestCommentTagLexer()
 
     const metagen::LexResult open = metagen::Tokenize("int a;\n//[[meta::Property{ .Serialize = true }\n", false, true);
     CHECK(open.m_ErrorMessage != nullptr && open.m_ErrorLine == 2, "unclosed tag is an error on its line");
+}
+
+// The //[[meta::...]] tags end up as the same model as the macro tags, plus the type check for the generator.
+void TestCommentTagModel(const fs::path& dir)
+{
+    const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(dir / "comment_tags.h"));
+    CHECK(model.m_Diagnostics.empty(), "comment_tags.h: %s", model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str());
+    CHECK(model.m_Types.size() == 4, "types: %zu", model.m_Types.size());
+    if (model.m_Types.size() != 4)
+    {
+        return;
+    }
+    const metagen::TypeDeclaration& channel = model.m_Types[0];
+    CHECK(channel.m_RecordKind == metagen::DeclarationKind::ENUM && channel.m_TagChecks.size() == 1, "enum tag");
+    CHECK(channel.m_TagChecks[0].m_Type == "Enum" && channel.m_Enumerators.size() == 2, "enum check type");
+    const metagen::TypeDeclaration& light = model.m_Types[1];
+    CHECK(light.m_Namespace == "tagged" && light.m_Name == "Light", "struct name");
+    CHECK(light.m_Attributes.size() == 2 && light.m_Attributes[1].m_Key == "DebugName", "struct designators");
+    CHECK(light.m_Attributes[1].m_Value == "\"Light, with a comma\"", "a comma inside a string stays in the value");
+    // m_UserData is skipped; the other seven members are reflected, in declaration order.
+    CHECK(light.m_Fields.size() == 7, "fields: %zu", light.m_Fields.size());
+    if (light.m_Fields.size() != 7)
+    {
+        return;
+    }
+    const metagen::FieldDeclaration& intensity = light.m_Fields[0];
+    CHECK(intensity.m_Name == "m_Intensity" && intensity.m_Attributes.size() == 3, "one property per line adds up");
+    CHECK(intensity.m_TagChecks.size() == 3 && intensity.m_TagChecks[2].m_Type == "Property", "one check per tag");
+    CHECK(intensity.m_Attributes[1].m_Key == "Serialize" && intensity.m_Attributes[1].m_Value == "true", "designator");
+    CHECK(light.m_Fields[1].m_Attributes.size() == 3 && light.m_Fields[1].m_TagChecks.size() == 1, "combined tag");
+    CHECK(light.m_Fields[2].m_Attributes.empty() && light.m_Fields[2].m_TagChecks.size() == 1, "bare tag");
+    CHECK(light.m_Fields[3].m_Attributes.size() == 1 && light.m_Fields[3].m_Attributes[0].m_Key == "transient", "Transient");
+    CHECK(light.m_Fields[4].m_Name == "m_Alias" && light.m_Fields[4].m_Type == "float", "Type designator");
+    // Hlsl struct: Vec3 at 0, float packs into the row (12), Vec3 starts a new row (16), uint 28, Mat4 on a row (32): 96 bytes.
+    const metagen::TypeDeclaration& constants = model.m_Types[2];
+    CHECK(constants.m_Name == "Constants" && constants.m_HlslSize == 96, "hlsl size %u", constants.m_HlslSize);
+    CHECK(constants.m_Fields.size() == 5 && constants.m_Fields[1].m_HlslOffset == 12 && constants.m_Fields[2].m_HlslOffset == 16, "hlsl packing");
+    CHECK(constants.m_Fields[3].m_HlslOffset == 28 && constants.m_Fields[4].m_HlslOffset == 32, "hlsl offsets after the vector");
+    CHECK(constants.m_Attributes.back().m_Key == "HlslSource" && constants.m_Attributes.back().m_Value.find("float4x4 m_Transform;") != std::string::npos, "hlsl text");
+    CHECK(model.m_Types[3].m_Name == "MacroBeside" && model.m_Types[3].m_Fields[0].m_Attributes[0].m_Key == "ui.drag", "macro form still works");
+
+    // The generated file includes the structs and checks every tag.
+    metagen::EmitOptions options;
+    options.m_IncludePath = "comment_tags.h";
+    options.m_Stem = "comment_tags";
+    const std::string generated = metagen::EmitFile(model, options);
+    CHECK(generated.find("#include <reflect/MetaTags.h>") != std::string::npos, "MetaTags.h included");
+    CHECK(generated.find("meta::Property tag{};") != std::string::npos, "property check emitted");
+    CHECK(generated.find("tag.DebugName = \"Test\";") != std::string::npos, "designator assigned");
 }
 
 // Random inputs: must terminate quickly and never crash, whatever they contain.
@@ -587,6 +636,7 @@ int main(int argc, char** argv)
     TestCommentTagLexer();
     TestGolden(dir / "golden", update);
     TestGoldenModel(dir / "golden");
+    TestCommentTagModel(dir / "golden");
     TestMalformed(dir / "malformed");
     TestFuzz(dir / "golden");
     TestDriver(dir / "golden");

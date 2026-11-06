@@ -1,6 +1,6 @@
 # metagen
 
-Reflection and table codegen for `engine/reflect`: reads `META_STRUCT` / `META_ENUM` / `META_PROPERTY` tags in C++ headers and `@kind Name { ... }` records in `.meta` files, writes one `<stem>.meta.cpp` per input plus `<target>.registry.meta.cpp`.
+Reflection and table codegen for `engine/reflect`: reads `//[[meta::struct|enum|property[...]]]` comment tags and `META_STRUCT` / `META_ENUM` / `META_PROPERTY` macro tags in C++ headers and `@kind Name { ... }` records in `.meta` files, writes one `<stem>.meta.cpp` per input plus `<target>.registry.meta.cpp`.
 Why it looks like this: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Speed: [BENCHMARKS.md](BENCHMARKS.md). Runtime variants: [RUNTIME_VARIANTS.md](RUNTIME_VARIANTS.md).
 
 ## Usage in a CMake project (the normal way)
@@ -21,7 +21,37 @@ std::string errors;
 if (!reflect::Finalize(registry, &errors)) { /* unresolved field types, size mismatches: one line each */ }
 ```
 
-Tagging a header: see [engine/reflect/include/reflect/MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h) (tags on their own line above the declaration; members are reflected by default; `META_PROPERTY(skip)`, `(transient)`, `(type = Real)`).
+Tagging a header: see [engine/reflect/include/reflect/MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h) (tags on their own line above the declaration; members are reflected by default).
+
+## Comment tags (the project's form)
+
+```cpp
+//[[meta::struct[.Component = true]]]
+struct Light
+{
+    //[[meta::property[.Serialize = true]]]
+    //[[meta::property[.DebugName = "Intensity"]]]
+    float m_Intensity = 1.0f;
+    //[[meta::property[.Serialize = true, .EditorOnly = true, .DebugName = "Radius"]]]
+    float m_Radius = 2.0f;
+    //[[meta::property[.Skip = true]]]
+    void* m_UserData = nullptr;
+};
+```
+
+| Rule | Detail |
+|---|---|
+| Where | A `//[[` comment that is the first thing on its line, ending with `]]`; directly above the declaration it tags (`meta::struct`, `meta::enum`) or above the member (`meta::property`). Other `//[[...]]` comments (not starting with `meta::`) are ignored. |
+| Items | `.Name = value`, separated by commas that are outside strings and brackets. `meta::property` alone (no brackets) is allowed. |
+| One property per line | Several `meta::property` lines above one member add up (the style: one property per line unless the combined line stays short). The macro form still errors on two `META_PROPERTY` in a row. |
+| Type check | The designators are fields of the structs `meta::Struct`, `meta::Enum`, `meta::Property` in [MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h). The generated file assigns each designator to a `meta::<Type>` object inside a `static_assert`, so an unknown name or a wrong value type is a compile error there (the order the designators are written in does not matter). To allow a new designator, add a field to the struct; metagen needs no change. |
+| In the type tables | Each designator becomes a `reflect::Attribute` (key `Serialize`, value `true`; string values lose their quotes). `Skip = true` drops the member, `Transient = true` keeps it out of serialisation, `Type = "Vec4"` names an alias's real type (the macro flags `skip`, `transient`, `type = Vec4`). |
+| Errors | Unknown tag (`meta::strukt`), item that is not `.Name = value`, `meta::property` outside a struct or at the end of one or before a function, `meta::struct` / `meta::enum` inside a struct or function, a tag without `]]` on its line. All with `path:line:col`; cases in [tests/malformed](tests/malformed) (`comment_*.h`). |
+| Macro form | `META_STRUCT(...)`, `META_ENUM(...)`, `META_PROPERTY(...)` keep working, also in the same file; free-form `key = value` arguments (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`), no type check. |
+| Supported designators today | `meta::Property`: `Skip`, `Transient`, `Serialize`, `EditorOnly`, `DebugName`, `Label`, `Tooltip`, `Type`, `Min`, `Max`, `Step`, `Widget`. `meta::Struct`: `Component`, `Inspect`, `Hlsl`, `HlslName`, `DebugName`. `meta::Enum`: `Flags`, `DebugName`. Every one reaches the type tables as a string attribute through the one generic path (`reflect::FindAttribute`); no type has special cases. |
+| Layer-by-layer use (render settings, lights, camera, job desc, stats, documents) | Tag the struct and its members; the editor reads `Label`/`Min`/`Max`/`Step`/`Widget`, the serialiser honours `Skip`/`Transient`/`Serialize`. Nothing else is needed per type. |
+| GPU constant buffers | `//[[meta::struct[.Hlsl = true, .HlslName = "LightData"]]]` makes metagen lay the members out as an HLSL constant buffer (4-byte `f32` / `i32` / `u32`, `Vec2` / `Vec3` / `Vec4`, `Mat4`; a vector never straddles a 16-byte row, a matrix starts a row) and store the HLSL text as the type attribute `HlslSource` (`reflect::FindAttribute(type, "HlslSource")`; `HlslName` renames the struct). The generated file `static_assert`s every member offset and the total size (a multiple of 16) against that layout, so a C++ struct that does not match fails to compile: add explicit padding members. Not supported yet, with an error: arrays and vectors, other member types. A consumer writes `HlslSource` into the shader build; nothing is per type. |
+| Editor | The prismlab-cpp extension colours the tag, completes the unused designators and shows their types ([README](../vscode/prismlab-cpp/README.md)). |
 
 ## Command line
 
@@ -58,6 +88,7 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 
 ## Make your own
 
+- A new designator of an existing comment tag: a field in the matching `meta::` struct in `MetaTags.h`, nothing else.
 - A new tag: a branch in `HeaderParser::Run` ([src/ParseHeader.cpp](src/ParseHeader.cpp)), a field in the model ([src/Metagen.h](src/Metagen.h)), a case in both emitters ([src/Emit.cpp](src/Emit.cpp)), a golden input in [tests/golden](tests/golden) and a malformed case in [tests/malformed](tests/malformed) (first line `// expect: <error text>`).
 - A new `.meta` record kind needs no tool change: records are generic trees; the consumer reads them with `reflect::FindRecords(registry, "kind")`.
 - Bump `TOOL_VERSION` in `Metagen.h` whenever the generated text changes for the same input: it is part of every cache key.

@@ -561,15 +561,23 @@ inline u32 SquareExample(u32 value)
 // BAD ->  #define SQUARE(x) x * x            (no prefix, no parentheses: SQUARE(a + 1) is wrong)
 // BAD ->  #define TILE_SIZE 16               (use constexpr)
 
-// [attr.meta] Reflection tags are comment lines directly above the declaration.
-//   One property per line, unless the line stays short (see tools/metagen/HOW_IT_WORKS.md).
-//   The tag is a //-comment, so every tool may ignore it.
-// Checked by: review.
+// [attr.meta] Reflection tags are comment lines directly above the declaration: //[[meta::struct[...]]], //[[meta::enum[...]]],
+//   //[[meta::property[...]]]. One property per line unless the combined line stays short; several property lines above one
+//   member add up. The designators (.Name = value) are fields of the structs meta::Struct, meta::Enum and meta::Property
+//   (engine/reflect/include/reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
+//   value of the wrong type is a compile error in the generated file, whatever order the designators are written in. The tag
+//   is a //-comment, so every tool may ignore it; the prismlab-cpp extension colours the tag name, designators and values.
+//   Details and errors: tools/metagen/README.md; design: tools/metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.
+// Checked by: metagen (designators and value types, at compile time), review.
+//[[meta::struct[.Component = true]]]
 struct Light
 {
     //[[meta::property[.EditorOnly = true]]]
-    //[[meta::property[.Slider(0.0f, 1.0f, 0.1f)]]]
+    //[[meta::property[.Serialize = true]]]
+    //[[meta::property[.DebugName = "Intensity"]]]
     float m_Intensity = 1.0f;
+    //[[meta::property[.Serialize = true, .EditorOnly = true, .DebugName = "Radius"]]]
+    float m_Radius = 2.0f;
 };
 // BAD ->  [[meta::property(EditorOnly)]]   as a C++ attribute (MSVC C5030 and clang have no per-namespace switch)
 

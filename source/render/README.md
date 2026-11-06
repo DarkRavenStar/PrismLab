@@ -175,6 +175,7 @@ Images decode in parallel when the caller passes its job system: `ImportGltfFile
 
 Real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets; without it the sample test prints a note and passes.
+`tools/check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `deps.local.tsv` and says in its note column whether the sample models were exercised.
 The models the tests use and their licences, from each model's own README (checked 2026-11-02):
 
 | Model | Licence |

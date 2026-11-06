@@ -21,7 +21,14 @@ enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
 
 - The macros expand to nothing ([engine/reflect/include/reflect/MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h)); arguments are free-form `flag` or `key = value` items stored as strings.
 - Known keys: `skip` (drop a member), `transient` (reflected, not serialised), `type = X` (the real type of an alias the registry cannot see). Everything else is for consumers (inspector, editor).
-- Only this form is accepted: the tag on its own line above the declaration.
+- Macro tags stand on their own line above the declaration; the comment-tag form below is preferred.
+
+### Comment tags `//[[meta::...]]`
+
+`Tokenize(..., commentTags = true)` turns a first-on-line `//[[ ... ]]` comment into a `COMMENT_TAG` token; `ParseHeader` turns the flag on only when `HasCommentTags` finds `//[[` in the text, so untagged headers still cost one pass.
+`HeaderParser` reads the token where it reads a `META_*` identifier; both forms end up as the same `Attribute` lists, so the emitters and the runtime are unchanged.
+The generated file checks each tag: the designators are assigned to a `meta::Property` (or `Struct`, `Enum`) object inside a `static_assert` lambda.
+Consecutive `meta::property` lines above a member add up.
 
 ### Attribute syntax `[[meta::...]]` is not supported
 

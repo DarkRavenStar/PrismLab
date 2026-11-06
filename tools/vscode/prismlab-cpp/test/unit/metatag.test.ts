@@ -61,20 +61,63 @@ function findVSCodeApp(): { exe: string; app: string } | undefined
 
 const vscodeApp = findVSCodeApp();
 
-test('grammar: the text inside //[[meta::...]] gets C++ colouring, other comments stay plain', { skip: vscodeApp === undefined }, () =>
+type Line = { line: string; tokens: { text: string; scopes: string[] }[] };
+
+// Tokenizes `input` with VS Code's cpp grammar plus both injection grammars of this extension.
+function tokenize(input: string): Line[]
 {
     const extension = path.resolve(__dirname, '..', '..', '..');
-    const input = '//[[meta::property[.Slider(0.0f, 1.0f), .Name = "x"]]]\n// 1.0f is only a comment here\nfloat m = 1.0f;\n';
     const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
     const r = spawnSync((vscodeApp as { exe: string }).exe, [path.join(extension, 'test', 'grammar', 'tokenize.js'), (vscodeApp as { app: string }).app, extension], { input, env, encoding: 'utf8' });
     assert.strictEqual(r.status, 0, r.stderr);
-    const lines = JSON.parse(r.stdout) as { tokens: { text: string; scopes: string[] }[] }[];
-    const scopesOf = (line: number, text: string) => lines[line].tokens.filter((t) => t.text === text).map((t) => t.scopes.join(' '));
-    assert.ok(scopesOf(0, 'Slider').some((s) => s.includes('entity.name.function')), 'a call is coloured as a call');
-    assert.ok(scopesOf(0, 'Name').some((s) => s.includes('variable')), 'a field name is a variable');
-    assert.ok(scopesOf(0, '=').some((s) => s.includes('keyword.operator')), 'operators');
-    assert.ok(lines[0].tokens.some((t) => t.scopes.some((s) => s.startsWith('string.quoted'))), 'strings');
-    assert.ok(lines[0].tokens.some((t) => t.scopes.some((s) => s.startsWith('constant.numeric'))), 'numbers');
-    assert.ok(lines[1].tokens.every((t) => !t.scopes.some((s) => s.startsWith('constant.numeric'))), 'an ordinary comment is not coloured');
-    assert.ok(lines[2].tokens.some((t) => t.scopes.some((s) => s.startsWith('constant.numeric'))), 'code after the comment is untouched');
+    return JSON.parse(r.stdout) as Line[];
+}
+
+const scopesOf = (line: Line, text: string): string[] => line.tokens.filter((t) => t.text === text).map((t) => t.scopes.join(' '));
+const hasScope = (line: Line, text: string, scope: string): boolean => scopesOf(line, text).some((s) => s.split(' ').some((x) => x.startsWith(scope)));
+
+test('grammar: meta tag name, designators and values are coloured, other comments stay plain', { skip: vscodeApp === undefined }, () =>
+{
+    const lines = tokenize('//[[meta::property[.Serialize = true, .DebugName = "Test", .Min = 0.5f, .Slider(0.0f, 1.0f)]]]\n//[[meta::struct]]\n// 1.0f is only a comment here\nfloat m = 1.0f;\n');
+    assert.ok(hasScope(lines[0], 'meta::', 'entity.name.namespace'), 'namespace of the tag');
+    assert.ok(hasScope(lines[0], 'property', 'entity.name.type.struct'), 'tag name');
+    assert.ok(hasScope(lines[0], 'Serialize', 'variable.other.property.designator'), 'designator');
+    assert.ok(hasScope(lines[0], 'DebugName', 'variable.other.property.designator'), 'second designator');
+    assert.ok(hasScope(lines[0], 'Slider', 'variable.other.property.designator'), 'designator written as a call');
+    assert.ok(hasScope(lines[0], 'true', 'constant.language'), 'bool value');
+    assert.ok(hasScope(lines[0], 'Test', 'string.quoted'), 'string value');
+    assert.ok(hasScope(lines[0], '5', 'constant.numeric'), 'number value');
+    assert.ok(hasScope(lines[0], '=', 'keyword.operator'), 'operators');
+    assert.ok(hasScope(lines[0], ']]', 'punctuation.definition.attribute.end'), 'closing brackets');
+    assert.ok(hasScope(lines[1], 'struct', 'entity.name.type.struct'), 'a tag without a payload');
+    assert.ok(lines[2].tokens.every((t) => !t.scopes.some((s) => s.startsWith('constant.numeric'))), 'an ordinary comment is not coloured');
+    assert.ok(lines[3].tokens.some((t) => t.scopes.some((s) => s.startsWith('constant.numeric'))), 'code after the comment is untouched');
+});
+
+test('grammar: a call with the open parenthesis on its own line colours the function name', { skip: vscodeApp === undefined }, () =>
+{
+    const lines = tokenize([
+        'Texture shadowMap = createTexture',
+        '(',
+        '    device,',
+        '    { .width = 2 }',
+        ');',
+        'drawScene',
+        '(',
+        ');',
+        'result.value = renderer.draw',
+        '(',
+        ');',
+        'MY_MACRO',
+        'makeIt;',
+        'Texture tile = createTexture(device, 1);',
+        '',
+    ].join('\n'));
+    const isCall = (line: Line, text: string) => hasScope(line, text, 'entity.name.function');
+    assert.ok(isCall(lines[0], 'createTexture'), 'name after = with ( on the next line');
+    assert.ok(isCall(lines[5], 'drawScene'), 'a name alone on its line');
+    assert.ok(isCall(lines[8], 'draw'), 'a member call');
+    assert.ok(!isCall(lines[0], 'Texture') && !isCall(lines[0], 'shadowMap'), 'the declaration around it is not a call');
+    assert.ok(!isCall(lines[11], 'MY_MACRO') && !isCall(lines[12], 'makeIt'), 'an ALL_CAPS name on its own line is a macro, not a call');
+    assert.ok(isCall(lines[13], 'createTexture'), 'the one-line layout keeps the cpp grammar colouring');
 });

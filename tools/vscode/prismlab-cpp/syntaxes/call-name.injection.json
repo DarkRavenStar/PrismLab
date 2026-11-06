@@ -1,0 +1,20 @@
+{
+    "scopeName": "prismlab.call-name.injection",
+    "injectionSelector": "L:source.cpp -comment -string",
+    "patterns": [
+        {
+            "include": "#call-name-before-open-parenthesis-line"
+        }
+    ],
+    "repository": {
+        "call-name-before-open-parenthesis-line": {
+            "comment": "A call whose '(' stands alone on the next line: a line-based grammar cannot look at the next line, so the name is recognised by what precedes it (= return , ( ? : or an object and . or ->) or by standing alone on its line. Keywords and ALL_CAPS names (macros) on their own line are not matched.",
+            "match": "(?:(?:=|\\breturn\\b|,|\\(|(?:\\w+|[\\])])\\s*(?:\\.|->)|\\?|:(?!:))\\s*|^\\s*)((?!(?:if|else|for|while|switch|do|try|catch|return|case|default|const|constexpr|static|inline|extern|struct|class|enum|union|typedef|typename|template|namespace|using|public|private|protected|virtual|explicit|auto|void|bool|char|short|int|long|float|double|signed|unsigned|new|delete|sizeof|alignof|throw|goto|break|continue|noexcept|operator|override|final)\\b)(?:[A-Za-z_]\\w*::)*(?![A-Z0-9_]+\\s*$)[A-Za-z_]\\w*)\\s*$",
+            "captures": {
+                "1": {
+                    "name": "entity.name.function.call.cpp"
+                }
+            }
+        }
+    }
+}

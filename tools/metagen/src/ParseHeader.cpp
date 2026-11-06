@@ -1,6 +1,6 @@
 // tools/metagen/src/ParseHeader.cpp
-// Parses META_STRUCT / META_ENUM / META_PROPERTY tags in C++ headers (reference engine style: the tag stands on its own line
-// ABOVE the declaration). Only the tagged declarations are understood; everything else is walked over with brace
+// Parses META_STRUCT / META_ENUM / META_PROPERTY macro tags and //[[meta::struct|enum|property[.Name = value]]] comment
+// tags in C++ headers (reference engine style: the tag stands on its own line ABOVE the declaration). Only the tagged declarations are understood; everything else is walked over with brace
 // tracking so namespaces are known. Anything the parser cannot represent exactly is an error with a line number,
 // never a silent guess.
 #include <cstring>
@@ -44,6 +44,202 @@ std::string JoinTokens(const Token* begin, const Token* end)
     return out;
 }
 
+// One parsed `//[[meta::property[.Serialize = true, .DebugName = "x"]]]` comment tag.
+struct CommentTag
+{
+    std::string m_Name;  // "struct", "enum" or "property"
+    std::string m_Type;  // the struct in namespace meta that type-checks the designators: "Struct", "Enum", "Property"
+    std::vector<Attribute> m_Designators;  // key without the dot, value as written
+};
+
+std::string_view TrimSpaces(std::string_view text)
+{
+    while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
+    {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t'))
+    {
+        text.remove_suffix(1);
+    }
+    return text;
+}
+
+bool IsWordCharacter(char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+// Splits `a = 1, b = "x,y", c = f(1, 2)` at the commas outside strings and brackets.
+std::vector<std::string_view> SplitTopLevelCommas(std::string_view body)
+{
+    std::vector<std::string_view> items;
+    size_t itemBegin = 0;
+    int depth = 0;
+    char quote = 0;
+    for (size_t i = 0; i < body.size(); ++i)
+    {
+        const char c = body[i];
+        if (quote)
+        {
+            if (c == '\\')
+            {
+                ++i;
+            }
+            else if (c == quote)
+            {
+                quote = 0;
+            }
+        }
+        else if (c == '"' || c == '\'')
+        {
+            quote = c;
+        }
+        else if (c == '(' || c == '[' || c == '{')
+        {
+            ++depth;
+        }
+        else if (c == ')' || c == ']' || c == '}')
+        {
+            --depth;
+        }
+        else if (c == ',' && depth == 0)
+        {
+            items.push_back(body.substr(itemBegin, i - itemBegin));
+            itemBegin = i + 1;
+        }
+    }
+    items.push_back(body.substr(itemBegin));
+    return items;
+}
+
+// Returns an empty string on success, else the error text. `text` is what stands between `//[[` and `]]`.
+// Not ours (does not start with `meta::`): isOurs = false, no error: other tools may use //[[...]] comments.
+std::string ParseCommentTag(std::string_view text, bool& isOurs, CommentTag& out)
+{
+    constexpr std::string_view NAMESPACE_PREFIX = "meta::";
+    text = TrimSpaces(text);
+    isOurs = text.substr(0, NAMESPACE_PREFIX.size()) == NAMESPACE_PREFIX;
+    if (!isOurs)
+    {
+        return {};
+    }
+    text.remove_prefix(NAMESPACE_PREFIX.size());
+    size_t nameEnd = 0;
+    while (nameEnd < text.size() && IsWordCharacter(text[nameEnd]))
+    {
+        ++nameEnd;
+    }
+    out.m_Name = std::string(text.substr(0, nameEnd));
+    if (out.m_Name == "struct")
+    {
+        out.m_Type = "Struct";
+    }
+    else if (out.m_Name == "enum")
+    {
+        out.m_Type = "Enum";
+    }
+    else if (out.m_Name == "property")
+    {
+        out.m_Type = "Property";
+    }
+    else
+    {
+        return "unknown tag meta::" + out.m_Name + " (known: meta::struct, meta::enum, meta::property)";
+    }
+    text = TrimSpaces(text.substr(nameEnd));
+    if (text.empty())
+    {
+        return {};
+    }
+    if (text.front() != '[' || text.back() != ']')
+    {
+        return "expected meta::" + out.m_Name + "[.Designator = value, ...] or just meta::" + out.m_Name;
+    }
+    const std::string_view body = TrimSpaces(text.substr(1, text.size() - 2));
+    if (body.empty())
+    {
+        return {};
+    }
+    for (std::string_view item : SplitTopLevelCommas(body))
+    {
+        item = TrimSpaces(item);
+        if (item.empty() || item.front() != '.')
+        {
+            return "meta::" + out.m_Name + " items are designators like .Name = value, found '" + std::string(item) + "'";
+        }
+        size_t keyEnd = 1;
+        while (keyEnd < item.size() && IsWordCharacter(item[keyEnd]))
+        {
+            ++keyEnd;
+        }
+        const std::string_view rest = TrimSpaces(item.substr(keyEnd));
+        if (keyEnd == 1 || rest.empty() || rest.front() != '=' || TrimSpaces(rest.substr(1)).empty())
+        {
+            return "designator '" + std::string(item) + "' needs a name and a value: .Name = value";
+        }
+        Attribute designator;
+        designator.m_Key = std::string(item.substr(1, keyEnd - 1));
+        designator.m_Value = std::string(TrimSpaces(rest.substr(1)));
+        out.m_Designators.push_back(std::move(designator));
+    }
+    return {};
+}
+
+// A comment tag's designators as the attributes the rest of metagen understands. `Skip` / `Transient` are the flags
+// `skip` / `transient` (only when true); `Type = "Vec4"` is `type = Vec4`; every other designator keeps its name.
+std::vector<Attribute> DesignatorsToAttributes(const std::vector<Attribute>& designators)
+{
+    std::vector<Attribute> attributes;
+    for (const Attribute& designator : designators)
+    {
+        if (designator.m_Key == "Skip" || designator.m_Key == "Transient")
+        {
+            if (designator.m_Value == "true")
+            {
+                Attribute flag;
+                flag.m_Key = designator.m_Key == "Skip" ? "skip" : "transient";
+                attributes.push_back(std::move(flag));
+            }
+            continue;
+        }
+        Attribute attribute = designator;
+        const std::string& value = designator.m_Value;
+        if (designator.m_Key == "Type" && value.size() >= 2 && value.front() == '"' && value.back() == '"')
+        {
+            attribute.m_Key = "type";
+            attribute.m_Value = value.substr(1, value.size() - 2);
+        }
+        attributes.push_back(std::move(attribute));
+    }
+    return attributes;
+}
+
+// HLSL scalar and vector types of a constant buffer and the C++ spellings that mean them (last name component only).
+struct HlslType
+{
+    const char* m_CppName;
+    const char* m_HlslName;
+    uint32_t m_Size;
+};
+
+constexpr HlslType HLSL_TYPES[] = {
+    { "f32", "float", 4 },    { "float", "float", 4 },       { "i32", "int", 4 },       { "int", "int", 4 },
+    { "u32", "uint", 4 },     { "unsigned", "uint", 4 },     { "Vec2", "float2", 8 },   { "float2", "float2", 8 },
+    { "Vec3", "float3", 12 }, { "float3", "float3", 12 },    { "Vec4", "float4", 16 },  { "float4", "float4", 16 },
+    { "Mat4", "float4x4", 64 }, { "float4x4", "float4x4", 64 },
+};
+constexpr uint32_t HLSL_ROW_SIZE = 16;  // constant buffer rows: a member never straddles one
+
+std::string Unquote(const std::string& text)
+{
+    if (text.size() >= 2 && text.front() == '"' && text.back() == '"')
+    {
+        return text.substr(1, text.size() - 2);
+    }
+    return text;
+}
+
 struct Scope
 {
     bool m_IsNamespace = false;
@@ -57,6 +253,7 @@ struct HeaderParser
     FileModel& m_Model;
     size_t m_Position = 0;
     std::vector<Scope> m_Scopes{};
+    std::string m_TagName{};  // tag of the declaration being parsed, for messages: META_STRUCT or meta::struct
 
     const Token& Peek(size_t ahead = 0) const
     {
@@ -234,6 +431,8 @@ struct HeaderParser
         }
     }
 
+    void BuildHlsl(const Token& tag, TypeDeclaration& declaration);
+    void FinishTaggedDeclaration(const Token& tag, const std::string& tagName, TypeDeclaration& declaration);
     void ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration);
     void ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration);
     bool ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendingAttributes, TypeDeclaration& declaration);
@@ -288,6 +487,35 @@ void HeaderParser::Run()
             ++m_Position;
             continue;
         }
+        if (token.m_Kind == TokenKind::COMMENT_TAG)
+        {
+            const Token& tag = token;
+            ++m_Position;
+            CommentTag parsed;
+            bool isOurs = false;
+            const std::string error = ParseCommentTag(tag.m_Text, isOurs, parsed);
+            if (!isOurs)
+            {
+                continue;
+            }
+            if (!error.empty())
+            {
+                ReportError(tag, error);
+                continue;
+            }
+            if (parsed.m_Name == "property")
+            {
+                ReportError(tag, "meta::property outside a meta::struct body");
+                continue;
+            }
+            TypeDeclaration declaration;
+            declaration.m_RecordKind = parsed.m_Name == "struct" ? DeclarationKind::STRUCT : DeclarationKind::ENUM;
+            declaration.m_Line = tag.m_Line;
+            declaration.m_Attributes = DesignatorsToAttributes(parsed.m_Designators);
+            declaration.m_TagChecks.push_back(TagCheck{ parsed.m_Type, parsed.m_Designators, tag.m_Line });
+            FinishTaggedDeclaration(tag, "meta::" + parsed.m_Name, declaration);
+            continue;
+        }
         if (token.m_Kind == TokenKind::IDENTIFIER && token.m_Text.substr(0, TAG_PREFIX.size()) == TAG_PREFIX)
         {
             const Token& tag = token;
@@ -316,42 +544,121 @@ void HeaderParser::Run()
             {
                 continue;
             }
-            if (!IsAtNamespaceScope())
-            {
-                ReportError
-                (
-                    tag,
-                    std::string(tag.m_Text) +
-                        " inside a type or function body: tagged types must be declared at namespace scope"
-                );
-                continue;
-            }
-            if (IsInAnonymousNamespace())
-            {
-                ReportError
-                (
-                    tag,
-                    "tagged types cannot live in an anonymous namespace (the generated .meta.cpp cannot name them)"
-                );
-                continue;
-            }
-            declaration.m_Namespace = CurrentNamespace();
-            const size_t errorsBefore = m_Model.m_Diagnostics.size();
-            if (declaration.m_RecordKind == DeclarationKind::STRUCT)
-            {
-                ParseTaggedStruct(tag, declaration);
-            }
-            else
-            {
-                ParseTaggedEnum(tag, declaration);
-            }
-            if (m_Model.m_Diagnostics.size() == errorsBefore)
-            {
-                m_Model.m_Types.push_back(std::move(declaration));
-            }
+            FinishTaggedDeclaration(tag, std::string(tag.m_Text), declaration);
             continue;
         }
         ++m_Position;
+    }
+}
+
+// For a struct tagged .Hlsl = true: maps each member to its HLSL type, lays them out with constant buffer packing (4-byte
+// scalars, vectors stay inside one 16-byte row, matrices start a row), stores the offsets and size for the generated
+// static_asserts and the HLSL text as the type attribute HlslSource.
+void HeaderParser::BuildHlsl(const Token& tag, TypeDeclaration& declaration)
+{
+    std::string hlslName = declaration.m_Name;
+    for (const Attribute& attribute : declaration.m_Attributes)
+    {
+        if (attribute.m_Key == "HlslName" && !Unquote(attribute.m_Value).empty())
+        {
+            hlslName = Unquote(attribute.m_Value);
+        }
+    }
+    std::string source = "struct " + hlslName + "\n{\n";
+    uint32_t offset = 0;
+    for (FieldDeclaration& field : declaration.m_Fields)
+    {
+        if (field.m_ContainerKind != ContainerKind::NONE)
+        {
+            ReportError(tag, "Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " is an array or vector, not supported yet");
+            return;
+        }
+        std::string last = field.m_Type;
+        const size_t separator = last.rfind("::");
+        if (separator != std::string::npos)
+        {
+            last = last.substr(separator + 2);
+        }
+        const HlslType* found = nullptr;
+        for (const HlslType& candidate : HLSL_TYPES)
+        {
+            if (last == candidate.m_CppName)
+            {
+                found = &candidate;
+            }
+        }
+        if (!found)
+        {
+            ReportError(tag, "Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " has type " + field.m_Type + ", which has no HLSL mapping");
+            return;
+        }
+        const uint32_t rowOffset = offset % HLSL_ROW_SIZE;
+        if (found->m_Size >= HLSL_ROW_SIZE || (rowOffset != 0 && rowOffset + found->m_Size > HLSL_ROW_SIZE))
+        {
+            offset = (offset + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;
+        }
+        field.m_HlslOffset = offset;
+        offset += found->m_Size;
+        source += std::string("    ") + found->m_HlslName + " " + field.m_Name + ";\n";
+    }
+    source += "};\n";
+    declaration.m_HlslSize = (offset + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;
+    if (declaration.m_HlslSize == 0)
+    {
+        ReportError(tag, "Hlsl struct " + declaration.m_Name + " has no members");
+        return;
+    }
+    Attribute generated;
+    generated.m_Key = "HlslSource";
+    generated.m_Value = source;
+    declaration.m_Attributes.push_back(std::move(generated));
+}
+
+void HeaderParser::FinishTaggedDeclaration(const Token& tag, const std::string& tagName, TypeDeclaration& declaration)
+{
+    if (!IsAtNamespaceScope())
+    {
+        ReportError
+        (
+            tag,
+            tagName + " inside a type or function body: tagged types must be declared at namespace scope"
+        );
+        return;
+    }
+    if (IsInAnonymousNamespace())
+    {
+        ReportError
+        (
+            tag,
+            "tagged types cannot live in an anonymous namespace (the generated .meta.cpp cannot name them)"
+        );
+        return;
+    }
+    m_TagName = tagName;
+    declaration.m_Namespace = CurrentNamespace();
+    const size_t errorsBefore = m_Model.m_Diagnostics.size();
+    if (declaration.m_RecordKind == DeclarationKind::STRUCT)
+    {
+        ParseTaggedStruct(tag, declaration);
+    }
+    else
+    {
+        ParseTaggedEnum(tag, declaration);
+    }
+    if (m_Model.m_Diagnostics.size() == errorsBefore && declaration.m_RecordKind == DeclarationKind::STRUCT)
+    {
+        for (const Attribute& attribute : declaration.m_Attributes)
+        {
+            if (attribute.m_Key == "Hlsl" && attribute.m_Value == "true")
+            {
+                BuildHlsl(tag, declaration);
+                break;
+            }
+        }
+    }
+    if (m_Model.m_Diagnostics.size() == errorsBefore)
+    {
+        m_Model.m_Types.push_back(std::move(declaration));
     }
 }
 
@@ -360,12 +667,12 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
     const Token& next = Peek();
     if (next.m_Kind == TokenKind::END_OF_TEXT)
     {
-        ReportError(tag, "META_STRUCT at the end of the file: no declaration follows");
+        ReportError(tag, m_TagName + " at the end of the file: no declaration follows");
         return;
     }
     if (next.m_Kind == TokenKind::PREPROCESSOR)
     {
-        ReportError(next, "META_STRUCT must be followed by a struct or class definition, found a preprocessor line");
+        ReportError(next, m_TagName + " must be followed by a struct or class definition, found a preprocessor line");
         return;
     }
     if (next.Is("template"))
@@ -383,7 +690,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
         ReportError
         (
             next,
-            "META_STRUCT must be followed by a struct or class definition, found '" + std::string(next.m_Text) +
+            m_TagName + " must be followed by a struct or class definition, found '" + std::string(next.m_Text) +
                 "' (a macro that expands to a type cannot be reflected)"
         );
         return;
@@ -413,7 +720,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
     }
     if (Peek().Is(';'))
     {
-        ReportError(Peek(), "META_STRUCT on a forward declaration of '" + declaration.m_Name + "': tag the definition");
+        ReportError(Peek(), m_TagName + " on a forward declaration of '" + declaration.m_Name + "': tag the definition");
         return;
     }
     if (!Peek().Is('{'))
@@ -432,8 +739,10 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
 
     // Members: split the body into declarations at top-level ';' (function bodies and nested braces skipped).
     std::vector<Attribute> pending;
+    std::vector<TagCheck> pendingChecks;  // from a comment tag
     bool hasPendingTag = false;
     const Token* pendingTag = nullptr;
+    std::string pendingTagName = std::string(TAG_PROPERTY);
     size_t i = open + 1;
     while (i < close)
     {
@@ -443,7 +752,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
             ReportError
             (
                 token,
-                "preprocessor directive inside META_STRUCT " + declaration.m_Name +
+                "preprocessor directive inside " + m_TagName + " " + declaration.m_Name +
                     ": conditional members cannot be reflected"
             );
             i++;
@@ -459,6 +768,47 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
             ++i;
             continue;
         }
+        if (token.m_Kind == TokenKind::COMMENT_TAG)
+        {
+            CommentTag parsed;
+            bool isOurs = false;
+            const std::string error = ParseCommentTag(token.m_Text, isOurs, parsed);
+            ++i;
+            if (!isOurs)
+            {
+                continue;
+            }
+            if (!error.empty())
+            {
+                ReportError(token, error);
+                continue;
+            }
+            if (parsed.m_Name != "property")
+            {
+                ReportError
+                (
+                    token,
+                    "meta::" + parsed.m_Name + " inside struct " + declaration.m_Name +
+                        ": tagged types must be declared at namespace scope"
+                );
+                continue;
+            }
+            // One property per line is the style: consecutive tags above one member add up.
+            if (!hasPendingTag)
+            {
+                pending.clear();
+                pendingChecks.clear();
+            }
+            for (Attribute& attribute : DesignatorsToAttributes(parsed.m_Designators))
+            {
+                pending.push_back(std::move(attribute));
+            }
+            pendingChecks.push_back(TagCheck{ parsed.m_Type, parsed.m_Designators, token.m_Line });
+            hasPendingTag = true;
+            pendingTag = &token;
+            pendingTagName = "meta::property";
+            continue;
+        }
         if (token.Is(TAG_PROPERTY))
         {
             if (hasPendingTag)
@@ -467,9 +817,11 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
             }
             m_Position = i + 1;
             pending.clear();
+            pendingChecks.clear();
             ParseTagArguments(token, pending);
             hasPendingTag = true;
             pendingTag = &token;
+            pendingTagName = std::string(TAG_PROPERTY);
             i = m_Position;
             continue;
         }
@@ -495,7 +847,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
         while (scanIndex < close)
         {
             const Token& scanToken = m_Tokens[scanIndex];
-            if (scanToken.m_Kind == TokenKind::PREPROCESSOR)
+            if (scanToken.m_Kind == TokenKind::PREPROCESSOR || scanToken.m_Kind == TokenKind::COMMENT_TAG)
             {
                 end = scanIndex;
                 break;
@@ -578,24 +930,30 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
         {
             if (hasPendingTag)
             {
-                ReportError(*pendingTag, "META_PROPERTY must be followed by a data member, found a function");
+                ReportError(*pendingTag, pendingTagName + " must be followed by a data member, found a function");
                 hasPendingTag = false;
             }
         }
         else if (end > i)
         {
+            const size_t fieldsBefore = declaration.m_Fields.size();
             if (!ParseMember(i, end, pending, declaration) && hasPendingTag)
             {
-                ReportError(*pendingTag, "META_PROPERTY must be followed by a data member");
+                ReportError(*pendingTag, pendingTagName + " must be followed by a data member");
+            }
+            if (declaration.m_Fields.size() > fieldsBefore)
+            {
+                declaration.m_Fields.back().m_TagChecks = std::move(pendingChecks);
             }
             hasPendingTag = false;
             pending.clear();
+            pendingChecks.clear();
         }
         i = end < close && m_Tokens[end].Is(';') ? end + 1 : (end > i ? end : i + 1);
     }
     if (hasPendingTag)
     {
-        ReportError(*pendingTag, "META_PROPERTY at the end of struct " + declaration.m_Name + ": no member follows");
+        ReportError(*pendingTag, pendingTagName + " at the end of struct " + declaration.m_Name + ": no member follows");
     }
     m_Position = close + 1;
     if (!Peek().Is(';'))
@@ -852,12 +1210,12 @@ void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaratio
     const Token& next = Peek();
     if (next.m_Kind == TokenKind::END_OF_TEXT)
     {
-        ReportError(tag, "META_ENUM at the end of the file: no declaration follows");
+        ReportError(tag, m_TagName + " at the end of the file: no declaration follows");
         return;
     }
     if (!next.Is("enum"))
     {
-        ReportError(next, "META_ENUM must be followed by an enum definition, found '" + std::string(next.m_Text) + "'");
+        ReportError(next, m_TagName + " must be followed by an enum definition, found '" + std::string(next.m_Text) + "'");
         return;
     }
     ++m_Position;
@@ -885,7 +1243,7 @@ void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaratio
     }
     if (Peek().Is(';'))
     {
-        ReportError(Peek(), "META_ENUM on an opaque declaration of '" + declaration.m_Name + "': tag the definition");
+        ReportError(Peek(), m_TagName + " on an opaque declaration of '" + declaration.m_Name + "': tag the definition");
         return;
     }
     if (!Peek().Is('{'))
@@ -906,7 +1264,7 @@ void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaratio
         const Token& token = m_Tokens[i];
         if (token.m_Kind == TokenKind::PREPROCESSOR)
         {
-            ReportError(token, "preprocessor directive inside META_ENUM " + declaration.m_Name);
+            ReportError(token, "preprocessor directive inside " + m_TagName + " " + declaration.m_Name);
             ++i;
             continue;
         }
@@ -968,7 +1326,8 @@ bool HasHeaderTags(std::string_view text)
 FileModel ParseHeader(std::string_view text)
 {
     FileModel model;
-    if (!HasHeaderTags(text))
+    const bool hasCommentTags = HasCommentTags(text);
+    if (!hasCommentTags && !HasHeaderTags(text))
     {
         return model;
     }
@@ -976,7 +1335,7 @@ FileModel ParseHeader(std::string_view text)
     LexResult lex;
     {
         METAGEN_ZONE("lex");
-        lex = Tokenize(text, false);
+        lex = Tokenize(text, false, hasCommentTags);
     }
     if (lex.m_ErrorMessage)
     {

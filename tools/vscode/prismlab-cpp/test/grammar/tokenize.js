@@ -11,6 +11,7 @@ const wasm = fs.readFileSync(path.join(modules, 'vscode-oniguruma', 'release', '
 const grammarFiles = {
     'source.cpp': path.join(appDir, 'extensions', 'cpp', 'syntaxes', 'cpp.tmLanguage.json'),
     'prismlab.meta-tag.injection': path.join(extDir, 'syntaxes', 'meta-tag.injection.json'),
+    'prismlab.call-name.injection': path.join(extDir, 'syntaxes', 'call-name.injection.json'),
 };
 const registry = new textmate.Registry({
     onigLib: oniguruma.loadWASM(wasm).then(() => ({
@@ -18,7 +19,7 @@ const registry = new textmate.Registry({
         createOnigString: (s) => new oniguruma.OnigString(s),
     })),
     loadGrammar: async (scope) => (grammarFiles[scope] ? textmate.parseRawGrammar(fs.readFileSync(grammarFiles[scope], 'utf8'), grammarFiles[scope]) : null),
-    getInjections: (scope) => (scope === 'source.cpp' ? ['prismlab.meta-tag.injection'] : undefined),
+    getInjections: (scope) => (scope === 'source.cpp' ? ['prismlab.meta-tag.injection', 'prismlab.call-name.injection'] : undefined),
 });
 (async () => {
     const grammar = await registry.loadGrammar('source.cpp');

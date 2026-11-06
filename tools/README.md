@@ -16,6 +16,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
 - `check.py`: configure, build, test, smoke run and manifest check per compiler, plus the format check; prints a matrix.
   - Iterate with `python -I tools/check.py --fast` (one compiler, msvc on Windows, plus the format check), run `--compilers all` once before committing.
   - `--clean-after` deletes each preset's build folder once all its steps passed (for a nearly full disk).
+  - A row `gltf_samples<TAB><Models folder of a glTF-Sample-Assets clone>` in the untracked `deps.local.tsv` makes the glTF sample-model test run; the note column says `gltf samples: exercised` or `not exercised` (no row: CI and other machines).
   - Prints the seconds of every step; `ctest` runs with `-j` and the tests that use a GPU device share the `gpu` resource lock, so they stay one at a time.
   - Ends with a `windows` step that fails when a build or test child process opened a visible window (the checks are background-only); `--skip windows` turns it off.
 - `window_watch.py`: read-only watcher that logs every window that becomes visible, with its process and command line. `python -I tools/window_watch.py -- <command>` watches while a command runs; it never sends input or touches a window.

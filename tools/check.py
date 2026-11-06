@@ -36,6 +36,11 @@ WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
 NO_APPS = ()  # presets that build the core libraries and tests only (none now: zig builds the editor too)
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
 ANDROID_PRESETS = ("android-arm64", "android-x86_64")  # cross builds: nothing to run here (see tools/android.py run)
+GLTF_SAMPLES_ROW = "gltf_samples"  # row in the untracked deps.local.tsv: the Models folder of a glTF-Sample-Assets clone
+GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by source/render/tests/GltfImportTests.cpp
+GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the sample-model test
+GLTF_SAMPLES_NOT_EXERCISED = "sample-model import not exercised"  # the line that test prints without the variable
+GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the first model that imported
 
 
 def load_toolchains():
@@ -66,6 +71,32 @@ def exe_dir(preset, config):
     return ROOT / "build" / preset / "bin" / config
 
 
+def gltf_samples_folder():
+    """The sample models folder from the machine config (deps.local.tsv), or None when the row is absent or the folder is missing."""
+    spec = importlib.util.spec_from_file_location("deps", ROOT / "tools" / "deps.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    folder = module.local_references().get(GLTF_SAMPLES_ROW, "")
+    return folder if folder and Path(folder).is_dir() else None
+
+
+def gltf_samples_note(preset, info, samples):
+    """Runs the render core tests verbosely once more and says whether the sample models were imported. Returns a note."""
+    if samples is None:
+        return f"gltf samples: not exercised (no {GLTF_SAMPLES_ROW} row in deps.local.tsv)"
+    code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-R", GLTF_SAMPLES_TEST, "-V"]), ROOT, info)
+    if code == 0 and GLTF_SAMPLES_PROOF in out and GLTF_SAMPLES_NOT_EXERCISED not in out:
+        return "gltf samples: exercised"
+    return "gltf samples: NOT exercised"
+
+
+def with_samples(info, samples, args):
+    """Adds the sample folder to a command: Windows-native presets inherit the process environment, WSL ones need it spelled out."""
+    if samples is None or not info["wsl"]:
+        return args
+    return ["env", f"{GLTF_SAMPLES_ENV}={TOOLCHAINS.wsl_path(samples)}", *args]
+
+
 def build_preset(preset, config):
     return "msvc-release" if (preset == "msvc" and config == "Release") else preset
 
@@ -91,7 +122,7 @@ def manifest_problems(preset, config):
     return (1 if problems else 0), "\n".join(problems) or f"{len(exes)} executables ok"
 
 
-def check_compiler(preset, config, skip, verbose):
+def check_compiler(preset, config, skip, verbose, samples=None):
     """Returns (cells {step: PASS|FAIL|SKIP|n/a}, seconds, failure output text, note, step seconds {step: s})."""
     cells = {step: "SKIP" for step in SPHERE_DISC_COUNT}
     info = TOOLCHAINS.resolve(preset)
@@ -102,6 +133,7 @@ def check_compiler(preset, config, skip, verbose):
     broken = False  # an earlier step failed: later ones cannot run
     step_seconds = {}
     wsl = bool(info["wsl"])
+    note = ""
     for step in SPHERE_DISC_COUNT:
         if step in skip:
             continue
@@ -117,7 +149,9 @@ def check_compiler(preset, config, skip, verbose):
             cells[step] = "n/a"
             continue
         elif step == "test":
-            code, out = TOOLCHAINS.invoke(preset, ["ctest", "--preset", preset, "-j", str(TEST_JOBS)], ROOT, info)
+            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-j", str(TEST_JOBS)]), ROOT, info)
+            if code == 0 and preset not in ANDROID_PRESETS:
+                note = gltf_samples_note(preset, info, samples)
         elif step == "smoke":
             if preset in NO_APPS:
                 cells[step] = "n/a"
@@ -144,7 +178,7 @@ def check_compiler(preset, config, skip, verbose):
             broken = step in ("configure", "build")
         elif verbose:
             print(out)
-    return cells, time.time() - start, "\n".join(failures), "", step_seconds
+    return cells, time.time() - start, "\n".join(failures), note, step_seconds
 
 
 CODEFORMAT = ROOT / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
@@ -216,9 +250,12 @@ def main():
 
     total, failures = time.time(), 0
     rows, texts, step_rows = [], [], []
+    samples = gltf_samples_folder()
+    if samples is not None:
+        os.environ[GLTF_SAMPLES_ENV] = samples  # inherited by the Windows-native ctest runs
     watcher = WINDOW_WATCH.WindowWatcher().start() if "windows" not in skip else None
     for preset in presets:
-        cells, seconds, text, note, step_seconds = check_compiler(preset, options.config, skip, options.verbose)
+        cells, seconds, text, note, step_seconds = check_compiler(preset, options.config, skip, options.verbose, samples)
         failures += sum(1 for v in cells.values() if v == "FAIL")
         rows.append((preset, cells, seconds, note))
         if options.clean_after and "FAIL" not in cells.values():

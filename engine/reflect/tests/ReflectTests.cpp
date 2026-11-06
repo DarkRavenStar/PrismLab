@@ -11,6 +11,7 @@
 #include <reflect/Json.h>
 #include <reflect/Registry.h>
 
+#include "ReflectCommentTagTypes.h"
 #include "ReflectTestTypes.h"
 #include "extra/ReflectTestTypes.h"
 
@@ -286,4 +287,59 @@ TEST_CASE("SameFileNameInTwoFolders")
     const reflect::TypeInfo* tag = reflect::TypeOf<reflect_test::extra::Tag>(TestRegistry());
     REQUIRE(tag != nullptr);
     CHECK((tag->m_FieldCount == 1 && reflect::FindField(*tag, "m_Id") != nullptr));
+}
+
+TEST_CASE("CommentTagsReachTheTables")
+{
+    REQUIRE(FinalizeTestRegistry());
+    const reflect::TypeInfo* light = reflect::TypeOf<reflect_test::comment::Light>(TestRegistry());
+    REQUIRE(light != nullptr);
+    // m_Skipped is dropped by Skip = true; the other four members are reflected.
+    CHECK(light->m_FieldCount == 4);
+    CHECK(reflect::FindField(*light, "m_Skipped") == nullptr);
+    const reflect::Attribute* component =
+        reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "Component");
+    REQUIRE(component != nullptr);
+    CHECK(std::strcmp(component->m_Value, "true") == 0);
+    const reflect::Attribute* debugName =
+        reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "DebugName");
+    REQUIRE(debugName != nullptr);
+    CHECK(std::strcmp(debugName->m_Value, "Light settings") == 0);
+
+    // Two tags above one member (one property per line) add up.
+    const reflect::FieldInfo* intensity = reflect::FindField(*light, "m_Intensity");
+    REQUIRE(intensity != nullptr);
+    CHECK(reflect::FindAttribute(intensity->m_Attributes, intensity->m_AttributeCount, "Serialize") != nullptr);
+    CHECK(reflect::FindAttribute(intensity->m_Attributes, intensity->m_AttributeCount, "DebugName") != nullptr);
+    const reflect::FieldInfo* radius = reflect::FindField(*light, "m_Radius");
+    REQUIRE(radius != nullptr);
+    const reflect::Attribute* tooltip = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Tooltip");
+    REQUIRE(tooltip != nullptr);
+    CHECK(std::strcmp(tooltip->m_Value, "Radius, in metres, with a comma") == 0);
+    CHECK(reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Max") != nullptr);
+    const reflect::Attribute* step = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Step");
+    REQUIRE(step != nullptr);
+    CHECK(std::strcmp(step->m_Value, "0.5f") == 0);
+    const reflect::Attribute* widget = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Widget");
+    REQUIRE(widget != nullptr);
+    CHECK(std::strcmp(widget->m_Value, "slider") == 0);
+
+    const reflect::FieldInfo* cacheKey = reflect::FindField(*light, "m_CacheKey");
+    REQUIRE(cacheKey != nullptr);
+    CHECK((cacheKey->m_Flags & reflect::field_flags::TRANSIENT) != 0);
+    CHECK(reflect::FindField(*light, "m_Mode") != nullptr);
+    CHECK(reflect::TypeOf<reflect_test::comment::Mode>(TestRegistry()) != nullptr);
+    CHECK(reflect::TypeOf<reflect_test::comment::MacroBeside>(TestRegistry()) != nullptr);
+
+    const reflect::TypeInfo* lighting = reflect::TypeOf<reflect_test::comment::Lighting>(TestRegistry());
+    REQUIRE(lighting != nullptr);
+    const reflect::Attribute* source =
+        reflect::FindAttribute(lighting->m_Attributes, lighting->m_AttributeCount, "HlslSource");
+    REQUIRE(source != nullptr);
+    const reflect::Attribute* hlsl = reflect::FindAttribute(lighting->m_Attributes, lighting->m_AttributeCount, "Hlsl");
+    REQUIRE(hlsl != nullptr);
+    CHECK(std::strcmp(hlsl->m_Value, "true") == 0);
+    CHECK(std::strstr(source->m_Value, "struct LightData") != nullptr);
+    CHECK(std::strstr(source->m_Value, "float3 m_Color;") != nullptr);
+    CHECK(std::strstr(source->m_Value, "uint m_Flags;") != nullptr);
 }

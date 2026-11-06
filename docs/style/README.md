@@ -19,6 +19,7 @@
 | hover | the struct type of an anonymous `{ ... }` argument is visible through clangd hover and parameter-name inlay hints; the prismlab-cpp extension adds a type inlay hint before `{` | VS Code settings, extension |
 | short designated initializers | one line or block both allowed | - |
 | braces spacing | spaces inside braces: `{ 1, 2, 3 }` (`Cpp11BracedListStyle: false`, clang-format 19.1.5) | `.clang-format` |
+| reflection tags | comment lines `//[[meta::struct[...]]]`, `//[[meta::enum[...]]]`, `//[[meta::property[.Name = value, ...]]]` above the declaration; one property per line unless the combined line stays short; designators are fields of `meta::Struct` / `meta::Enum` / `meta::Property`, type-checked by the generated code; the macro form keeps working | metagen (`tools/metagen/README.md`), prismlab-cpp colouring |
 | field order | completion in declaration order offering only later fields, plus safe reorder on save, plus a codemod that updates every initializer when a struct's declaration order changes | prismlab-cpp extension, codeformat, metagen index |
 | file header | short: path and one-line summary; fully commented copies generated on demand | review |
 

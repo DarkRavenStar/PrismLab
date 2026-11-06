@@ -38,6 +38,13 @@
                 "embeddedLanguages": {
                     "meta.embedded.prismlab-meta-tag": "cpp"
                 }
+            },
+            {
+                "scopeName": "prismlab.call-name.injection",
+                "path": "./syntaxes/call-name.injection.json",
+                "injectTo": [
+                    "source.cpp"
+                ]
             }
         ],
         "commands": [

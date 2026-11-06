@@ -1,5 +1,5 @@
 // tools/metagen/src/Metagen.h
-// metagen: reads META_* tags in C++ headers and @records in .meta table files, writes reflection registration code.
+// metagen: reads META_* macro tags and //[[meta::...]] comment tags in C++ headers and @records in .meta table files, writes reflection registration code.
 //
 // USAGE: see ../README.md. Pipeline per file (independent of every other file): read, hash (content + tool version +
 //        options) against the cache manifest, quick memmem for "META_" / "@", tokenize, parse only the tagged
@@ -17,7 +17,7 @@
 namespace metagen
 {
 // Bump when the generated output changes for the same input: it is part of every cache key.
-constexpr std::string_view TOOL_VERSION = "metagen 1.0.1";
+constexpr std::string_view TOOL_VERSION = "metagen 1.2.0";
 
 // Which runtime the generated code targets (tools/metagen/RUNTIME_VARIANTS.md compares both).
 enum class RuntimeVariant : uint8_t
@@ -30,6 +30,16 @@ struct Attribute
 {
     std::string m_Key;   // "component", "ui.drag", "min"
     std::string m_Value; // "" for flags, "0.01f" for `min = 0.01f`
+};
+
+// A `//[[meta::property[.Serialize = true]]]` comment tag, kept for the generated type check: the designators must be
+// fields of the real struct `meta::<Type>` (reflect/MetaTags.h), so a misspelled name or a wrong value type is a compile
+// error in the generated file. m_Key is the designator without its dot, m_Value the value as written.
+struct TagCheck
+{
+    std::string m_Type;  // "Property", "Struct" or "Enum": the struct in namespace meta
+    std::vector<Attribute> m_Designators;
+    uint32_t m_Line = 0;
 };
 
 enum class ContainerKind : uint8_t
@@ -46,6 +56,8 @@ struct FieldDeclaration
     std::string m_CountExpression; // array length expression for ContainerKind::ARRAY
     ContainerKind m_ContainerKind = ContainerKind::NONE;
     std::vector<Attribute> m_Attributes;
+    std::vector<TagCheck> m_TagChecks;  // from comment tags
+    int64_t m_HlslOffset = -1;  // byte offset in the HLSL constant buffer layout; -1 when the struct is not an Hlsl struct
     uint32_t m_Line = 0;
 };
 
@@ -68,6 +80,8 @@ struct TypeDeclaration
     std::string m_Namespace;  // "a::b" or ""
     std::string m_UnderlyingType; // enums: the explicit underlying type, "" if none
     std::vector<Attribute> m_Attributes;
+    std::vector<TagCheck> m_TagChecks;  // from comment tags
+    uint32_t m_HlslSize = 0;  // size of the HLSL constant buffer struct in bytes (a multiple of 16); 0: not an Hlsl struct
     std::vector<FieldDeclaration> m_Fields;
     std::vector<EnumeratorDeclaration> m_Enumerators;
     uint32_t m_Line = 0;
