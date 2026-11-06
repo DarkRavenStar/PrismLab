@@ -40,5 +40,5 @@ if(ENGINE_BUILD_UI)
         target_include_directories(imgui SYSTEM PUBLIC "${ENGINE_IMGUI_DIR}")
         target_compile_features(imgui PUBLIC cxx_std_17)
     endif()
-    add_subdirectory(ui)
 endif()
+add_subdirectory(ui)  # engine::ui_text always; engine::ui only with ENGINE_BUILD_UI

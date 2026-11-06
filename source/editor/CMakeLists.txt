@@ -15,12 +15,12 @@ endif()
 
 if(ANDROID)
     # The SDL Java host loads libmain.so and calls SDL_main (main() with SDL_main.h).
-    add_library(prismlab_editor SHARED main.cpp Screenshot.cpp SelfTest.cpp)
+    add_library(prismlab_editor SHARED main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp)
     set_target_properties(prismlab_editor PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(prismlab_editor main.cpp Screenshot.cpp SelfTest.cpp)
+    add_executable(prismlab_editor main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp)
 endif()
-target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile imgui ${PRISMLAB_SDL_TARGET})
+target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile engine::jobs imgui ${PRISMLAB_SDL_TARGET})
 engine_target_warnings(prismlab_editor)
 if(NOT ANDROID)
     # Bundled fonts (thirdparty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
@@ -32,6 +32,13 @@ if(NOT ANDROID)
     add_test(NAME prismlab_editor_selftest COMMAND prismlab_editor --selftest --scene material)
     foreach(scene material stress showcase empty)
         add_test(NAME prismlab_editor_smoke_${scene} COMMAND prismlab_editor --smoke --scene ${scene})
+    endforeach()
+    # The GPU renderer (crisp MSDF canvas text) headless: hidden window, per GPU backend; exit code 77 = skipped (no such GPU).
+    foreach(backend direct3d12 vulkan)
+        add_test(NAME prismlab_editor_screenshot_gpu_${backend}
+                 COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot_gpu_${backend}.png --after 6 --scene material --size 960x600 --renderer gpu)
+        set_tests_properties(prismlab_editor_screenshot_gpu_${backend} PROPERTIES
+            ENVIRONMENT "SDL_GPU_DRIVER=${backend}" SKIP_RETURN_CODE 77 TIMEOUT 60)
     endforeach()
     add_test(NAME prismlab_editor_screenshot
              COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot.png --after 6 --scene material --size 960x600)

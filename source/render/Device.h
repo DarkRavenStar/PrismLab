@@ -196,11 +196,14 @@ struct GraphicsPipelineDesc
     u32 m_SlotCount = 0;
     VertexAttribute m_Attributes[MAX_VERTEX_ATTRIBUTES];
     u32 m_AttributeCount = 0;
-    TextureFormat m_ColorFormat = TextureFormat::RGBA8;  // NONE = depth-only pipeline (shadow pass), the fragment shader may be empty
+    TextureFormat m_ColorFormat =
+        TextureFormat::RGBA8;  // NONE = depth-only pipeline (shadow pass), the fragment shader may be empty
     TextureFormat m_DepthFormat = TextureFormat::D32F;
     bool m_IsDepthTestEnabled = true;
     bool m_IsDepthWriteEnabled = true;
     bool m_IsBackFaceCullingEnabled = true;  // counter-clockwise front faces
+    // Straight alpha blending: source alpha and one minus source alpha for colour; one and one minus source alpha for alpha.
+    bool m_IsBlendEnabled = false;
 };
 
 // ------------------------------------------------------------------------------------------------ capabilities

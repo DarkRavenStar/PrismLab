@@ -231,6 +231,13 @@ A pool of particles simulated by three compute kernels (reset, simulate plus com
 `prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [docs/screenshots/render_showcase_particles.png](../../docs/screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
 Numbers and limits are in [BENCHMARKS.md](BENCHMARKS.md), "GPU particles".
 
+## MSDF text ([ui/MsdfTextRenderer.h](ui/MsdfTextRenderer.h), [shaders/MsdfText.hlsl](shaders/MsdfText.hlsl))
+
+Text from a multi-channel signed distance field atlas (`engine/ui`, see [its README](../../engine/ui/README.md)): one textured quad per glyph, one pipeline with straight alpha blending, edges exactly one screen pixel wide at any zoom.
+`CreateMsdfTextRenderer` uploads the atlas and builds the pipeline; `DrawMsdfText` records one pass (clear, then the quads) with weight, outline and shadow from a `ui::TextStyle`.
+The shader has a second fragment entry, `PSMsdfTextSdl`, for SDL's GPU renderer (`SDL_GPURenderState`); the editor uses it with `--renderer gpu`.
+`prismlab_render_text_test` renders the text at 0.25x, 1x and 8x on each backend and compares it with the CPU reference and with `tests/golden/msdf_text_zoom_*.png` (`--write` rewrites them from the CPU reference).
+
 ## Tests
 
 | Test | What it proves | Where |

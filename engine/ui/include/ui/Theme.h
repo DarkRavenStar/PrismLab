@@ -52,11 +52,18 @@ u32 FrameColor(u8 level);
 const char* SocketTypeName(SocketType type);
 const char* NodeCategoryName(NodeCategory category);
 
+struct MsdfTextBackend;
+
 struct Fonts
 {
     ImFont* m_Regular = nullptr;
     ImFont* m_Bold = nullptr;
     ImFont* m_Monospace = nullptr;
+    // Optional crisp-at-any-zoom text for the node canvas (ui/MsdfCanvasText.h): one backend per font above, set by the host when its
+    // renderer can run the MSDF shader. Null = the canvas draws that font with ImGui's bitmap glyphs.
+    const MsdfTextBackend* m_MsdfRegular = nullptr;
+    const MsdfTextBackend* m_MsdfBold = nullptr;
+    const MsdfTextBackend* m_MsdfMonospace = nullptr;
 };
 
 constexpr f32 UI_FONT_SIZE = 16.0f;
@@ -79,6 +86,8 @@ struct FontSources
 // Same, with bundled fonts (thirdparty/fonts) read by the host, so every platform renders the same.
 void LoadFonts(const FontSources& sources);
 const Fonts& GetFonts();
+// Gives the canvas MSDF text backends (ui/MsdfCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
+void SetMsdfText(const MsdfTextBackend* regular, const MsdfTextBackend* bold, const MsdfTextBackend* monospace);
 
 // Fills an ImGuiStyle (geometry and colours) from the palette.
 void ApplyStyle(ImGuiStyle& style);

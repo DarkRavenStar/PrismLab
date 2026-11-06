@@ -429,7 +429,8 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
 {
     const ShaderResource* vertex = core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader);
     const ShaderResource* fragment = core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader);
-    const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;  // shadow maps: no colour target, fragment shader optional
+    const bool isDepthOnly =
+        desc.m_ColorFormat == TextureFormat::NONE;  // shadow maps: no colour target, fragment shader optional
     if (vertex == nullptr || (fragment == nullptr && !isDepthOnly))
     {
         CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
@@ -456,6 +457,16 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
     color.format = ToSdl(desc.m_ColorFormat);
     color.blend_state.color_write_mask =
         SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B | SDL_GPU_COLORCOMPONENT_A;
+    if (desc.m_IsBlendEnabled)
+    {
+        color.blend_state.enable_blend = true;
+        color.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+        color.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        color.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
+        color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    }
     SDL_GPUGraphicsPipelineCreateInfo info = {};
     info.vertex_shader = vertex->m_Native;
     info.fragment_shader = fragment != nullptr ? fragment->m_Native : nullptr;

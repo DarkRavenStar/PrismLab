@@ -35,9 +35,9 @@ endif()
 
 if(PRISMLAB_BUILD_APPS)
     # GPU side: SDL GPU device wrapper, the forward renderer, the material preview.
-    add_library(prismlab_render_gpu STATIC Device.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp)
+    add_library(prismlab_render_gpu STATIC Device.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp ui/MsdfTextRenderer.cpp)
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
-    target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material ${PRISMLAB_SDL_TARGET})
+    target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_render_gpu)
 
     # ImGui stats panel (instances, draws, uploads, CPU split; the editor adds it as a dock tab) and the preview -> SDL_Texture bridge.
@@ -65,7 +65,7 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:prismlab_render>/shaders"
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Hiz.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Hiz.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/MsdfText.hlsl"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
@@ -130,6 +130,23 @@ if(PRISMLAB_BUILD_APPS)
             foreach(backend direct3d12 vulkan)
                 add_test(NAME prismlab_render_occlusion_${backend} COMMAND prismlab_render_occlusion_test --backend ${backend})
                 set_tests_properties(prismlab_render_occlusion_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+            endforeach()
+        endif()
+        # MSDF canvas text at 0.25x, 1x and 8x: CPU reference, GPU and stored goldens, per backend; exit code 77 = skipped.
+        if(PRISMLAB_BUILD_TESTS)
+            add_executable(prismlab_render_text_test tests/MsdfTextGpuTest.cpp)
+            target_link_libraries(prismlab_render_text_test PRIVATE prismlab::render_gpu engine::jobs)
+            target_compile_definitions(prismlab_render_text_test PRIVATE
+                PRISMLAB_TEST_FONT="${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf"
+                PRISMLAB_TEXT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
+            engine_target_warnings(prismlab_render_text_test)
+            engine_embed_manifest(prismlab_render_text_test)
+            if(TARGET prismlab_render_shaders)
+                add_dependencies(prismlab_render_text_test prismlab_render_shaders)
+            endif()
+            foreach(backend direct3d12 vulkan)
+                add_test(NAME prismlab_render_text_golden_${backend} COMMAND prismlab_render_text_test --backend ${backend})
+                set_tests_properties(prismlab_render_text_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
             endforeach()
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)

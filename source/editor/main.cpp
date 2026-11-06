@@ -18,12 +18,14 @@
 #include <core/Log.h>
 #include <editor/MaterialXFile.h>
 #include <editor/ModelViewerGpu.h>
+#include <editor/MsdfTextHost.h>
 #include <editor/Screenshot.h>
 #include <editor/SelfTest.h>
 #include <editor/StressGpu.h>
 #include <editor/Theme.h>
 #include <editor/TouchGestures.h>
 #include <editor/Workspace.h>
+#include <jobs/JobSystem.h>
 #include <profile/Profile.h>
 #include <render/EditorPreview.h>
 #include <ui/Theme.h>
@@ -42,6 +44,8 @@ constexpr int SCREENSHOT_HEIGHT = 1080;
 constexpr int SCREENSHOT_DEFAULT_AFTER_FRAMES = 8;
 constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f;  // radians of turn per pixel of drag in the Viewport panel
 constexpr int FRAME_GRAPH_REFRESH_FRAMES = 30;  // how often the live frame graph is compared with the shown one
+constexpr int EXIT_SKIPPED = 77;  // CTest SKIP_RETURN_CODE
+constexpr u32 MSDF_ATLAS_WORKERS = 3;  // job system workers for the start-up atlas build
 constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make the first frames slow
 
 struct FormatOptions
@@ -56,6 +60,8 @@ struct FormatOptions
     bool m_IsSelfTest = false;
     bool m_HasScene = false;
     const char* m_DemoName = "";
+    const char* m_RendererName =
+        nullptr;  // --renderer: an SDL renderer driver name; "gpu" turns on the crisp MSDF canvas text
     editor::WorkspaceOptions m_Workspace;
 };
 
@@ -84,6 +90,10 @@ FormatOptions ParseOptions(int argc, char** argv)
         else if (std::strcmp(argv[i], "--size") == 0 && hasValue)
         {
             std::sscanf(argv[++i], "%dx%d", &options.m_Width, &options.m_Height);
+        }
+        else if (std::strcmp(argv[i], "--renderer") == 0 && hasValue)
+        {
+            options.m_RendererName = argv[++i];
         }
         else if (std::strcmp(argv[i], "--scene") == 0 && hasValue)
         {
@@ -229,9 +239,9 @@ int main(int argc, char** argv)
             "material";  // the scripted checks address the nodes of the material scene by index
     }
     const bool isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr;
-    if (isHeadless)
+    if (isHeadless && options.m_RendererName == nullptr)
     {
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");  // no display needed
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");  // no display needed (an explicit --renderer needs a real window)
     }
     if (options.m_TracePath)
     {
@@ -246,12 +256,27 @@ int main(int argc, char** argv)
         options.m_Width > 0 ? options.m_Width : (options.m_ScreenshotPath ? SCREENSHOT_WIDTH : WINDOW_WIDTH);
     const int height =
         options.m_Height > 0 ? options.m_Height : (options.m_ScreenshotPath ? SCREENSHOT_HEIGHT : WINDOW_HEIGHT);
-    SDL_Window* window = SDL_CreateWindow("PrismLab", width, height, SDL_WINDOW_RESIZABLE);
-    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, isHeadless ? "software" : nullptr) : nullptr;
+    SDL_Window* window = SDL_CreateWindow
+    (
+        "PrismLab",
+        width,
+        height,
+        isHeadless ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE
+    );  // headless runs never show a window (an explicit --renderer needs a real video driver, hence hidden)
+    SDL_Renderer* renderer =
+        window ? SDL_CreateRenderer(
+                     window,
+                     options.m_RendererName ? options.m_RendererName : (isHeadless ? "software" : nullptr)
+                 )
+               : nullptr;
     if (!window || !renderer)
     {
         CORE_LOG_ERROR("window or renderer creation failed: %s", SDL_GetError());
         SDL_Quit();
+        if (isHeadless && options.m_RendererName != nullptr)
+        {
+            return EXIT_SKIPPED;  // the requested renderer is not available here (CTest SKIP_RETURN_CODE)
+        }
         return 1;
     }
 
@@ -281,6 +306,25 @@ int main(int argc, char** argv)
     sources.m_MonospaceData = fonts.m_MonoData;
     sources.m_MonospaceSize = static_cast<i32>(fonts.m_MonoSize);
     ui::LoadFonts(sources);
+    // Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap glyphs.
+    static editor::MsdfTextHost msdfText;
+    {
+        jobs::JobSystem atlasJobs(MSDF_ATLAS_WORKERS
+        );  // builds the glyph atlases at start-up; gone before the first frame
+        const editor::MsdfFontBytes msdfFonts[editor::MSDF_FONT_COUNT] = { { fonts.m_UiData, fonts.m_UiSize },
+                                                                           { fonts.m_BoldData, fonts.m_BoldSize },
+                                                                           { fonts.m_MonoData, fonts.m_MonoSize } };
+        if (editor::InitMsdfTextHost(msdfText, renderer, msdfFonts, ui::TextStyle{}, &atlasJobs))
+        {
+            ui::SetMsdfText
+            (
+                editor::MsdfBackend(msdfText, 0),
+                editor::MsdfBackend(msdfText, 1),
+                editor::MsdfBackend(msdfText, 2)
+            );
+            CORE_LOG_INFO("canvas text: MSDF on the GPU renderer");
+        }
+    }
 
     static editor::Workspace workspace;  // large (text buffers): not on the stack
     editor::InitializeWorkspace(workspace, options.m_Workspace);
@@ -567,6 +611,8 @@ int main(int argc, char** argv)
     editor::DestroyStressGpu(stressGpu);
     editor::DestroyStressPanel(workspace.m_StressPanel);
     render::DestroyEditorPreview(editorPreview);
+    ui::SetMsdfText(nullptr, nullptr, nullptr);
+    editor::ShutdownMsdfTextHost(msdfText);
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

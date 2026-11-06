@@ -9,6 +9,7 @@
 
 #include <profile/Profile.h>
 #include <ui/Canvas.h>
+#include <ui/MsdfCanvasText.h>
 #include <ui/Theme.h>
 
 #include "imgui.h"
@@ -77,6 +78,25 @@ struct Painter
         return world * m_Zoom;
     }
 
+    // The MSDF backend that draws `font` (null: use ImGui's bitmap glyphs). Its glyphs are exact at any size, so no size rounding.
+    const MsdfTextBackend* MsdfFor(ImFont* font) const
+    {
+        const MsdfTextBackend* backend = nullptr;
+        if (font == m_Fonts->m_Regular)
+        {
+            backend = m_Fonts->m_MsdfRegular;
+        }
+        else if (font == m_Fonts->m_Bold)
+        {
+            backend = m_Fonts->m_MsdfBold;
+        }
+        else if (font == m_Fonts->m_Monospace)
+        {
+            backend = m_Fonts->m_MsdfMonospace;
+        }
+        return backend != nullptr && backend->m_BeginCallback != nullptr && backend->m_EndCallback != nullptr ? backend : nullptr;
+    }
+
     void DrawText(
         ImFont* font,
         f32 worldSize,
@@ -86,11 +106,20 @@ struct Painter
         const ImVec4* clip = nullptr
     ) const
     {
+        if (const MsdfTextBackend* msdf = MsdfFor(font))
+        {
+            AddMsdfText(m_DrawList, *msdf, std::max(worldSize * m_Zoom, 1.0f), position, color, text, clip);
+            return;
+        }
         m_DrawList->AddText(font, FontPixelSize(worldSize, m_Zoom), position, color, text, nullptr, 0.0f, clip);
     }
 
     f32 TextWidth(ImFont* font, f32 worldSize, const char* text) const
     {
+        if (const MsdfTextBackend* msdf = MsdfFor(font))
+        {
+            return MsdfTextWidth(*msdf, std::max(worldSize * m_Zoom, 1.0f), text);
+        }
         return font->CalcTextSizeA(FontPixelSize(worldSize, m_Zoom), FLT_MAX, 0.0f, text).x;
     }
 };

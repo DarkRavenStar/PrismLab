@@ -13,6 +13,8 @@ The submodules under `thirdparty/` are cloned with `git clone --recursive`; the 
 | stb_image | `thirdparty/stb` | v2.27 | MIT or public domain | [thirdparty/stb/LICENSE](thirdparty/stb/LICENSE) |
 | tinyexr | `thirdparty/tinyexr` | 2024 copy | BSD-3-Clause | top of [thirdparty/tinyexr/tinyexr.h](thirdparty/tinyexr/tinyexr.h) |
 | miniz | `thirdparty/miniz` | 2.1.0 | public domain (Unlicense) | end of [thirdparty/miniz/miniz.c](thirdparty/miniz/miniz.c) |
+| msdfgen | `engine/ui/third_party/msdfgen` | 1.13 | MIT | [engine/ui/third_party/msdfgen/LICENSE.txt](engine/ui/third_party/msdfgen/LICENSE.txt) |
+| stb_truetype | `engine/ui/third_party/stb_truetype` | 1.25 | MIT or public domain | end of [engine/ui/third_party/stb_truetype/stb_truetype.h](engine/ui/third_party/stb_truetype/stb_truetype.h) |
 | Noto Sans | `thirdparty/fonts` | 2022 | SIL Open Font License 1.1 | [thirdparty/fonts/OFL.txt](thirdparty/fonts/OFL.txt) |
 | Cascadia Code | `thirdparty/fonts` | see below | SIL Open Font License 1.1 (upstream) | [thirdparty/fonts/OFL.txt](thirdparty/fonts/OFL.txt) |
 
@@ -20,6 +22,8 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 
 ## Notes
 
+- msdfgen: Copyright (c) 2014 - 2025 Viktor Chlumsky; the trimmed copy is the one the Godot engine vendors (generator only). It makes the multi-channel signed distance fields behind the canvas text.
+- stb_truetype: Copyright (c) 2017 Sean Barrett (public domain alternative also offered).
 - Noto Sans: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic).
 - Cascadia Code: Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code.
   The bundled `CascadiaCode.ttf` carries the notice "Microsoft supplied font" in its name table, so it is the copy shipped with Windows, whose terms are Microsoft's, not the OFL.

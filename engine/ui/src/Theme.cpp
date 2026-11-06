@@ -169,6 +169,13 @@ const Fonts& GetFonts()
     return g_Fonts;
 }
 
+void SetMsdfText(const MsdfTextBackend* regular, const MsdfTextBackend* bold, const MsdfTextBackend* monospace)
+{
+    g_Fonts.m_MsdfRegular = regular;
+    g_Fonts.m_MsdfBold = bold;
+    g_Fonts.m_MsdfMonospace = monospace;
+}
+
 void ApplyStyle(ImGuiStyle& style)
 {
     style.FontSizeBase = UI_FONT_SIZE;
