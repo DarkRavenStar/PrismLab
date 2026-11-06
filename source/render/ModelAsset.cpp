@@ -1,10 +1,115 @@
 // source/render/ModelAsset.cpp
 #include "ModelAsset.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace render
 {
+void TextureTransformMatrix(const ModelTextureSlot& slot, f32 (&matrix)[6])
+{
+    const f32 c = std::cos(slot.m_Rotation);
+    const f32 s = std::sin(slot.m_Rotation);
+    matrix[0] = c * slot.m_Scale[0];
+    matrix[1] = s * slot.m_Scale[1];
+    matrix[2] = slot.m_Offset[0];
+    matrix[3] = -s * slot.m_Scale[0];
+    matrix[4] = c * slot.m_Scale[1];
+    matrix[5] = slot.m_Offset[1];
+}
+
+f32 DielectricF0FromIor(f32 ior)
+{
+    const f32 ratio = (ior - 1.0f) / (ior + 1.0f);
+    return ratio * ratio;
+}
+
+ImageMipChain BuildImageMipChain(const ModelImage& image)
+{
+    ImageMipChain chain;
+    if (image.m_Rgba.empty() || image.m_Width == 0 || image.m_Height == 0)
+    {
+        return chain;
+    }
+    std::vector<u8> current = image.m_Rgba;
+    u32 width = image.m_Width;
+    u32 height = image.m_Height;
+    for (;;)
+    {
+        chain.m_Widths.push_back(width);
+        chain.m_Heights.push_back(height);
+        chain.m_Levels.push_back(current);
+        if (width == 1 && height == 1)
+        {
+            break;
+        }
+        const u32 nextWidth = std::max(1u, width / 2);
+        const u32 nextHeight = std::max(1u, height / 2);
+        std::vector<u8> next(static_cast<size_t>(nextWidth) * nextHeight * 4);
+        for (u32 y = 0; y < nextHeight; ++y)
+        {
+            for (u32 x = 0; x < nextWidth; ++x)
+            {
+                for (u32 channel = 0; channel < 4; ++channel)
+                {
+                    u32 sum = 0;
+                    for (u32 dy = 0; dy < 2; ++dy)
+                    {
+                        for (u32 dx = 0; dx < 2; ++dx)
+                        {
+                            const u32 sourceX = std::min(x * 2 + dx, width - 1);
+                            const u32 sourceY = std::min(y * 2 + dy, height - 1);
+                            sum += current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 + channel];
+                        }
+                    }
+                    next[(static_cast<size_t>(y) * nextWidth + x) * 4 + channel] = static_cast<u8>((sum + 2) / 4);
+                }
+            }
+        }
+        current.swap(next);
+        width = nextWidth;
+        height = nextHeight;
+    }
+    return chain;
+}
+
+std::vector<ImageMipChain> BuildModelMipChains(const ModelAsset& model, jobs::JobSystem* jobs)
+{
+    std::vector<ImageMipChain> chains(model.m_Images.size());
+    const auto buildRange = [&](u32 begin, u32 end, u32)
+    {
+        for (u32 i = begin; i < end; ++i)
+        {
+            chains[i] = BuildImageMipChain(model.m_Images[i]);  // each task writes its own element
+        }
+    };
+    const u32 count = static_cast<u32>(chains.size());
+    if (jobs != nullptr && count > 1)
+    {
+        jobs->ParallelFor("model mip chains", count, 1, buildRange);
+    }
+    else
+    {
+        buildRange(0, count, 0);
+    }
+    return chains;
+}
+
+void SortBackToFront(std::vector<u32>& drawOrder, const std::vector<core::Vec3>& centers, core::Vec3 eye)
+{
+    std::stable_sort
+    (
+        drawOrder.begin(),
+        drawOrder.end(),
+        [&](u32 a, u32 b)
+        {
+            const core::Vec3 offsetA = centers[a] - eye;
+            const core::Vec3 offsetB = centers[b] - eye;
+            return Dot(offsetA, offsetA) > Dot(offsetB, offsetB);
+        }
+    );
+}
+
 void ComputeModelBounds(ModelAsset& model)
 {
     if (model.m_Instances.empty())
@@ -123,6 +228,217 @@ ModelAsset MakeMaterialGridModel(u32 columns, u32 rows)
             );
             model.m_Instances.push_back(instance);
         }
+    }
+    ComputeModelBounds(model);
+    return model;
+}
+
+namespace
+{
+// Translation and a per-axis scale (MakeAffine scales uniformly only): the panes and cards of the test scenes are flat boxes.
+core::Affine MakeBoxAffine(core::Vec3 position, core::Vec3 size)
+{
+    core::Affine affine;
+    affine.m_Values[0] = size.m_X;
+    affine.m_Values[3] = position.m_X;
+    affine.m_Values[5] = size.m_Y;
+    affine.m_Values[7] = position.m_Y;
+    affine.m_Values[10] = size.m_Z;
+    affine.m_Values[11] = position.m_Z;
+    return affine;
+}
+
+// A square-pattern image: `squares` x `squares` cells alternate between `colorA` and `colorB`; the first cell (top left) is
+// darkened so a rotation or a mirrored UV set is visible. When `holes` is set, colorB cells are fully transparent.
+ModelImage MakeCheckerImage(u32 size, u32 squares, const u8 (&colorA)[3], const u8 (&colorB)[3], bool holes)
+{
+    ModelImage image;
+    image.m_Width = size;
+    image.m_Height = size;
+    image.m_IsSrgb = true;
+    image.m_Rgba.resize(static_cast<size_t>(size) * size * 4);
+    const u32 cell = std::max(1u, size / squares);
+    for (u32 y = 0; y < size; ++y)
+    {
+        for (u32 x = 0; x < size; ++x)
+        {
+            const u32 cellX = x / cell;
+            const u32 cellY = y / cell;
+            const bool isA = ((cellX + cellY) & 1u) == 0;
+            const bool isMarker = cellX == 0 && cellY == 0;
+            const u8* color = isA ? colorA : colorB;
+            u8* pixel = &image.m_Rgba[(static_cast<size_t>(y) * size + x) * 4];
+            for (u32 c = 0; c < 3; ++c)
+            {
+                pixel[c] = isMarker ? static_cast<u8>(color[c] / 4) : color[c];
+            }
+            pixel[3] = holes && !isA ? 0 : 255;
+        }
+    }
+    return image;
+}
+
+u32 AddMaterial(ModelAsset& model, const ModelMaterial& material)
+{
+    model.m_Materials.push_back(material);
+    return static_cast<u32>(model.m_Materials.size() - 1);
+}
+
+void AddInstance(ModelAsset& model, u32 primitive, u32 material, const core::Affine& transform)
+{
+    model.m_Instances.push_back({ .m_Primitive = primitive, .m_Material = material, .m_WorldFromLocal = transform });
+}
+
+void SetColor(ModelMaterial& material, f32 red, f32 green, f32 blue, f32 alpha = 1.0f)
+{
+    material.m_BaseColor[0] = red;
+    material.m_BaseColor[1] = green;
+    material.m_BaseColor[2] = blue;
+    material.m_BaseColor[3] = alpha;
+}
+}  // namespace
+
+ModelAsset MakeAlphaBlendModel()
+{
+    constexpr f32 GROUND_HEIGHT = -0.8f;
+    constexpr f32 GROUND_SIZE = 5.0f;
+    constexpr f32 PANE_THICKNESS = 0.04f;
+    const u8 orange[3] = { 240, 130, 40 };
+    const u8 cream[3] = { 250, 240, 220 };
+    ModelAsset model;
+    model.m_Name = "alpha blend";
+    const u32 sphere = 0;
+    const u32 plane = 1;
+    const u32 box = 2;
+    model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2), .m_Material = NO_INDEX });
+    model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE), .m_Material = NO_INDEX });
+    model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX });
+    model.m_Images.push_back(MakeCheckerImage(64, 4, orange, cream, true));
+
+    ModelMaterial ground;
+    ground.m_Name = "ground";
+    SetColor(ground, 0.12f, 0.12f, 0.13f);
+    ground.m_Metallic = 0.0f;
+    ground.m_Roughness = 0.9f;
+    ground.m_IsDoubleSided = true;
+    AddInstance(model, plane, AddMaterial(model, ground), core::MakeAffine({ 0.0f, GROUND_HEIGHT, 0.0f }, 0.0f, GROUND_SIZE));
+
+    // Opaque spheres behind the panes.
+    const f32 sphereColors[3][3] = { { 0.9f, 0.2f, 0.15f }, { 0.95f, 0.85f, 0.2f }, { 0.2f, 0.4f, 0.9f } };
+    for (u32 i = 0; i < 3; ++i)
+    {
+        ModelMaterial material;
+        material.m_Name = "sphere";
+        SetColor(material, sphereColors[i][0], sphereColors[i][1], sphereColors[i][2]);
+        material.m_Metallic = 0.0f;
+        material.m_Roughness = 0.35f;
+        AddInstance(model, sphere, AddMaterial(model, material), core::MakeAffine({ (static_cast<f32>(i) - 1.0f) * 1.2f, 0.0f, -0.4f }, 0.0f, 1.0f));
+    }
+
+    // Three panes of different tint and alpha in front of them, overlapping each other. The nearest is added first on purpose:
+    // the renderer must sort them, the order of the instances is not the drawing order.
+    struct Pane
+    {
+        f32 m_X;
+        f32 m_Z;
+        f32 m_Color[4];
+    };
+    const Pane panes[3] = { { 0.0f, 1.0f, { 0.15f, 0.7f, 0.25f, 0.45f } },
+                            { 0.6f, 0.7f, { 0.9f, 0.2f, 0.2f, 0.5f } },
+                            { -0.6f, 0.4f, { 0.2f, 0.3f, 0.95f, 0.55f } } };
+    for (const Pane& pane : panes)
+    {
+        ModelMaterial material;
+        material.m_Name = "glass";
+        SetColor(material, pane.m_Color[0], pane.m_Color[1], pane.m_Color[2], pane.m_Color[3]);
+        material.m_Metallic = 0.0f;
+        material.m_Roughness = 0.1f;
+        material.m_AlphaMode = AlphaMode::BLEND;
+        material.m_IsDoubleSided = true;
+        AddInstance(model, box, AddMaterial(model, material), MakeBoxAffine({ pane.m_X, 0.1f, pane.m_Z }, { 1.3f, 1.6f, PANE_THICKNESS }));
+    }
+
+    // An alpha-masked card: the transparent cells are cut out and do not cast a shadow.
+    ModelMaterial card;
+    card.m_Name = "masked card";
+    card.m_BaseColorTexture.m_Image = 0;
+    card.m_Metallic = 0.0f;
+    card.m_Roughness = 0.6f;
+    card.m_AlphaMode = AlphaMode::MASK;
+    card.m_IsDoubleSided = true;
+    AddInstance(model, box, AddMaterial(model, card), MakeBoxAffine({ -2.4f, 0.0f, 0.3f }, { 1.2f, 1.2f, PANE_THICKNESS }));
+    ComputeModelBounds(model);
+    return model;
+}
+
+ModelAsset MakeClearcoatTransformModel()
+{
+    constexpr u32 COLUMNS = 5;
+    constexpr f32 SPACING = 1.15f;
+    const u8 blue[3] = { 40, 90, 220 };
+    const u8 cream[3] = { 250, 240, 220 };
+    ModelAsset model;
+    model.m_Name = "clearcoat and texture transform";
+    model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2), .m_Material = NO_INDEX });
+    // The sphere that reads UV set 1: the same mesh with the UVs turned a quarter (v, 1 - u), so the marker corner moves.
+    ModelPrimitive turned = model.m_Primitives[0];
+    for (const Vertex& vertex : turned.m_Mesh.m_Vertices)
+    {
+        turned.m_SecondUv.push_back(vertex.m_Uv[1]);
+        turned.m_SecondUv.push_back(1.0f - vertex.m_Uv[0]);
+    }
+    model.m_Primitives.push_back(turned);
+    model.m_Images.push_back(MakeCheckerImage(64, 4, blue, cream, false));
+    model.m_Samplers.push_back({ .m_WrapU = SamplerWrap::MIRRORED_REPEAT, .m_WrapV = SamplerWrap::CLAMP_TO_EDGE });
+
+    // Top row: the checker under five texture transforms.
+    for (u32 column = 0; column < COLUMNS; ++column)
+    {
+        ModelMaterial material;
+        material.m_Name = "transform";
+        material.m_Metallic = 0.0f;
+        material.m_Roughness = 0.5f;
+        material.m_BaseColorTexture.m_Image = 0;
+        ModelTextureSlot& slot = material.m_BaseColorTexture;
+        u32 primitive = 0;
+        switch (column)
+        {
+            case 1:
+                slot.m_Scale[0] = slot.m_Scale[1] = 2.0f;
+                break;
+            case 2:
+                slot.m_Rotation = 0.6f;
+                slot.m_Scale[0] = slot.m_Scale[1] = 1.5f;
+                break;
+            case 3:
+                slot.m_Offset[0] = 0.25f;
+                slot.m_Offset[1] = 0.125f;
+                slot.m_Scale[0] = 1.5f;
+                slot.m_Sampler = 0;  // mirrored in u, clamped in v: the offset shows the sampler
+                break;
+            case 4:
+                slot.m_TexCoord = 1;
+                primitive = 1;
+                break;
+            default:
+                break;
+        }
+        const f32 x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(COLUMNS - 1)) * SPACING;
+        AddInstance(model, primitive, AddMaterial(model, material), core::MakeAffine({ x, 0.6f * SPACING, 0.0f }, 0.0f, 1.0f));
+    }
+
+    // Bottom row: a rough red base under a clearcoat of growing weight (the last one with a rougher coat).
+    for (u32 column = 0; column < COLUMNS; ++column)
+    {
+        ModelMaterial material;
+        material.m_Name = "clearcoat";
+        SetColor(material, 0.55f, 0.03f, 0.03f);
+        material.m_Metallic = 0.0f;
+        material.m_Roughness = 0.8f;
+        material.m_ClearcoatFactor = static_cast<f32>(column) / static_cast<f32>(COLUMNS - 1);
+        material.m_ClearcoatRoughness = column == COLUMNS - 1 ? 0.25f : 0.03f;
+        const f32 x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(COLUMNS - 1)) * SPACING;
+        AddInstance(model, 0, AddMaterial(model, material), core::MakeAffine({ x, -0.6f * SPACING, 0.0f }, 0.0f, 1.0f));
     }
     ComputeModelBounds(model);
     return model;

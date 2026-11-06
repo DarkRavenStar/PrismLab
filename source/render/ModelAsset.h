@@ -9,14 +9,14 @@
 
 #include <core/BasicTypes.h>
 #include <core/Math.h>
+#include <jobs/JobSystem.h>
 
 #include "Lights.h"
 #include "Mesh.h"
+#include "ModelMaterial.h"
 
 namespace render
 {
-constexpr u32 NO_INDEX = 0xffffffffu;
-
 // A decoded 8-bit RGBA image. Colour data (base colour, emissive) is sRGB-encoded, the rest is linear.
 struct ModelImage
 {
@@ -26,37 +26,11 @@ struct ModelImage
     std::vector<u8> m_Rgba;  // m_Width * m_Height * 4; empty when the file could not be decoded
 };
 
-enum class AlphaMode : u8
-{
-    OPAQUE_SURFACE,
-    MASK,
-    BLEND,
-};
-
-// glTF metallic-roughness material. Every texture field is an index into ModelAsset::m_Images or NO_INDEX.
-struct ModelMaterial
-{
-    std::string m_Name;
-    f32 m_BaseColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };  // linear RGBA factor
-    f32 m_Metallic = 1.0f;
-    f32 m_Roughness = 1.0f;
-    f32 m_Emissive[3] = {};  // linear RGB factor
-    f32 m_NormalScale = 1.0f;
-    f32 m_OcclusionStrength = 1.0f;
-    f32 m_AlphaCutoff = 0.5f;
-    AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
-    bool m_IsDoubleSided = false;
-    u32 m_BaseColorImage = NO_INDEX;
-    u32 m_MetallicRoughnessImage = NO_INDEX;  // green = roughness, blue = metallic
-    u32 m_NormalImage = NO_INDEX;
-    u32 m_OcclusionImage = NO_INDEX;  // red
-    u32 m_EmissiveImage = NO_INDEX;
-};
-
 struct ModelPrimitive
 {
     MeshGeometry m_Mesh;
     u32 m_Material = NO_INDEX;  // index into ModelAsset::m_Materials; NO_INDEX = the default material
+    std::vector<f32> m_SecondUv = {};  // TEXCOORD_1 as (u, v) pairs, one per vertex; empty when the primitive has none
 };
 
 // One draw of one primitive at a world transform (the node hierarchy is flattened on import).
@@ -74,10 +48,29 @@ struct ModelAsset
     std::vector<ModelPrimitive> m_Primitives;
     std::vector<ModelMaterial> m_Materials;
     std::vector<ModelImage> m_Images;
+    std::vector<ModelSampler> m_Samplers;
     std::vector<ModelInstance> m_Instances;
     std::vector<LightRecord> m_Lights;  // KHR_lights_punctual lights of the file, in model space (position and direction already transformed by the node)
     core::Sphere m_BoundingSphere;  // all instances together, in model space
 };
+
+// The mip chain of one image: level 0 is the image itself, each next level halves the size (box filter, rounded; odd edges
+// clamp), down to 1 x 1.
+struct ImageMipChain
+{
+    std::vector<std::vector<u8>> m_Levels;  // RGBA8 per level, level 0 first
+    std::vector<u32> m_Widths;
+    std::vector<u32> m_Heights;
+};
+ImageMipChain BuildImageMipChain(const ModelImage& image);
+
+// Mip chains for every image of the model that decoded (empty chain otherwise). With `jobs` the images run in parallel on the
+// job system the caller owns (one task per image); without it they run one after the other. Same result either way.
+std::vector<ImageMipChain> BuildModelMipChains(const ModelAsset& model, jobs::JobSystem* jobs);
+
+// Orders `drawOrder` (indices into `centers`) back to front: farthest from `eye` first, so nearer surfaces blend over farther
+// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer.
+void SortBackToFront(std::vector<u32>& drawOrder, const std::vector<core::Vec3>& centers, core::Vec3 eye);
 
 // Fills m_Bounds from the instances' primitive bounds.
 void ComputeModelBounds(ModelAsset& model);
@@ -89,4 +82,12 @@ ModelAsset MakeMaterialGridModel(u32 columns, u32 rows);
 // The material grid standing above a ground plane, with a cube on the ground in front of it: something to cast shadows on
 // something. No lights of its own (the viewer adds them, prismlab_render --light).
 ModelAsset MakeLitGridModel(u32 columns, u32 rows);
+
+// Alpha test scene: a row of coloured spheres seen through three alpha-blended panes (different alpha and tint) plus one
+// alpha-masked checker card, all in front of a lit back wall. Exercises the sorted transparent pass and masked shadows.
+ModelAsset MakeAlphaBlendModel();
+
+// Clearcoat and texture transform scene: a row of spheres, each with a checker texture and a different KHR_texture_transform
+// (identity, scaled, rotated, offset, UV set 1), and a row of clearcoated spheres (clearcoat 0 to 1, rough base).
+ModelAsset MakeClearcoatTransformModel();
 }  // namespace render

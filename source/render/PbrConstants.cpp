@@ -1,0 +1,74 @@
+// source/render/PbrConstants.cpp
+#include "PbrConstants.h"
+
+#include <cstring>
+
+namespace render
+{
+const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot)
+{
+    switch (slot)
+    {
+        case PBR_SLOT_BASE_COLOR:
+            return material.m_BaseColorTexture;
+        case PBR_SLOT_METALLIC_ROUGHNESS:
+            return material.m_MetallicRoughnessTexture;
+        case PBR_SLOT_NORMAL:
+            return material.m_NormalTexture;
+        case PBR_SLOT_OCCLUSION:
+            return material.m_OcclusionTexture;
+        case PBR_SLOT_EMISSIVE:
+            return material.m_EmissiveTexture;
+        case PBR_SLOT_SPECULAR:
+            return material.m_SpecularTexture;
+        case PBR_SLOT_SPECULAR_COLOR:
+            return material.m_SpecularColorTexture;
+        case PBR_SLOT_CLEARCOAT:
+            return material.m_ClearcoatTexture;
+        case PBR_SLOT_CLEARCOAT_ROUGHNESS:
+            return material.m_ClearcoatRoughnessTexture;
+        default:
+            return material.m_ClearcoatNormalTexture;
+    }
+}
+
+PbrMaterialConstants PackPbrMaterial(const ModelMaterial& material)
+{
+    PbrMaterialConstants constants = {};
+    std::memcpy(constants.m_BaseColor, material.m_BaseColor, sizeof constants.m_BaseColor);
+    constants.m_MetalRoughNormalOcclusion[0] = material.m_Metallic;
+    constants.m_MetalRoughNormalOcclusion[1] = material.m_Roughness;
+    constants.m_MetalRoughNormalOcclusion[2] = material.m_NormalScale;
+    constants.m_MetalRoughNormalOcclusion[3] = material.m_OcclusionStrength;
+    for (u32 c = 0; c < 3; ++c)
+    {
+        constants.m_EmissiveCutoff[c] = material.m_Emissive[c] * material.m_EmissiveStrength;
+    }
+    // Only MASK tests alpha; OPAQUE ignores the texture's alpha, BLEND blends instead.
+    constants.m_EmissiveCutoff[3] = material.m_AlphaMode == AlphaMode::MASK ? material.m_AlphaCutoff : NO_ALPHA_TEST;
+    constants.m_Dielectric[0] = DielectricF0FromIor(material.m_Ior);
+    constants.m_Dielectric[1] = material.m_SpecularFactor;
+    constants.m_Dielectric[2] = material.m_AlphaMode == AlphaMode::BLEND ? 1.0f : 0.0f;
+    std::memcpy(constants.m_SpecularColor, material.m_SpecularColor, sizeof material.m_SpecularColor);
+    constants.m_Clearcoat[0] = material.m_ClearcoatFactor;
+    constants.m_Clearcoat[1] = material.m_ClearcoatRoughness;
+    constants.m_Clearcoat[2] = material.m_ClearcoatNormalScale;
+    for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
+    {
+        const ModelTextureSlot& texture = PbrSlotOf(material, slot);
+        f32 matrix[6];
+        TextureTransformMatrix(texture, matrix);
+        f32* first = constants.m_UvTransform[slot * 2];
+        f32* second = constants.m_UvTransform[slot * 2 + 1];
+        first[0] = matrix[0];
+        first[1] = matrix[1];
+        first[2] = matrix[3];
+        first[3] = matrix[4];
+        second[0] = matrix[2];
+        second[1] = matrix[5];
+        second[2] = texture.m_TexCoord == 1 ? 1.0f : 0.0f;
+        second[3] = 0.0f;
+    }
+    return constants;
+}
+}  // namespace render

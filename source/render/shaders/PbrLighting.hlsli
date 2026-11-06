@@ -98,8 +98,27 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
     return lit / taps;
 }
 
+// Everything the lighting needs about one surface point. Reflectance of the dielectric part is given per channel (f0) and for
+// grazing angles (f90) so KHR_materials_specular can tint and scale it; the clear coat (KHR_materials_clearcoat) is a second,
+// glossy dielectric layer (index of refraction 1.5) over the whole base with its own roughness and normal.
+struct PbrSurface
+{
+    float3 baseColor;
+    float metallic;
+    float roughness;
+    float3 dielectricF0;
+    float dielectricF90;
+    float occlusion;
+    float3 emissive;
+    float clearcoat;  // 0 = no coat layer
+    float clearcoatRoughness;
+    float3 clearcoatNormal;
+};
+
+static const float CLEARCOAT_F0 = 0.04;  // index of refraction 1.5
+
 // GGX distribution, height-correlated Smith visibility, Schlick Fresnel: the Cook-Torrance specular of one light.
-float3 DirectSpecular(float3 f0, float roughness, float normalDotView, float normalDotLight, float normalDotHalf, float viewDotHalf)
+float3 DirectSpecular(float3 f0, float3 f90, float roughness, float normalDotView, float normalDotLight, float normalDotHalf, float viewDotHalf)
 {
     const float alpha = roughness * roughness;
     const float alphaSquared = alpha * alpha;
@@ -108,16 +127,26 @@ float3 DirectSpecular(float3 f0, float roughness, float normalDotView, float nor
     const float visibilityView = normalDotLight * sqrt(normalDotView * normalDotView * (1.0 - alphaSquared) + alphaSquared);
     const float visibilityLight = normalDotView * sqrt(normalDotLight * normalDotLight * (1.0 - alphaSquared) + alphaSquared);
     const float visibility = 0.5 / max(visibilityView + visibilityLight, 1e-5);
-    const float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - viewDotHalf, 5.0);
+    const float3 fresnel = f0 + (f90 - f0) * pow(1.0 - viewDotHalf, 5.0);
     return distribution * visibility * fresnel;
 }
 
+struct DirectLighting
+{
+    float3 base;  // light reaching the base layer (diffuse + specular)
+    float3 coat;  // specular of the clear coat layer, already weighted by its factor
+};
+
 // Radiance the direct lights add at one point: Lambert diffuse (the same diffuse as the image based term: albedo / pi times the
 // irradiance) plus the GGX specular, per light, with the range window, the spot cone and the shadow of the shadow-casting light.
-float3 ShadeDirectLights(float3 diffuseColor, float3 f0, float roughness, float3 worldPosition, float3 normal, float3 view)
+// The clear coat layer gets its own specular lobe from its own normal.
+DirectLighting ShadeDirectLights(PbrSurface surface, float3 diffuseColor, float3 f0, float3 f90, float3 worldPosition, float3 normal, float3 view)
 {
     const float normalDotView = max(dot(normal, view), 1e-4);
-    float3 result = float3(0.0, 0.0, 0.0);
+    const float coatNormalDotView = max(dot(surface.clearcoatNormal, view), 1e-4);
+    DirectLighting result;
+    result.base = float3(0.0, 0.0, 0.0);
+    result.coat = float3(0.0, 0.0, 0.0);
     const uint lightCount = min((uint)g_Frame.lightInfo.x, (uint)PRISMLAB_MAX_LIGHTS);
     for (uint i = 0; i < lightCount; ++i)
     {
@@ -148,7 +177,8 @@ float3 ShadeDirectLights(float3 diffuseColor, float3 f0, float roughness, float3
             }
         }
         const float normalDotLight = saturate(dot(normal, toLight));
-        if (normalDotLight <= 0.0 || attenuation <= 0.0)
+        const float coatNormalDotLight = surface.clearcoat > 0.0 ? saturate(dot(surface.clearcoatNormal, toLight)) : 0.0;
+        if ((normalDotLight <= 0.0 && coatNormalDotLight <= 0.0) || attenuation <= 0.0)
         {
             continue;
         }
@@ -158,29 +188,68 @@ float3 ShadeDirectLights(float3 diffuseColor, float3 f0, float roughness, float3
             visibility = ShadowVisibility(worldPosition, normal, toLight);
         }
         const float3 halfVector = normalize(view + toLight);
-        const float normalDotHalf = saturate(dot(normal, halfVector));
         const float viewDotHalf = saturate(dot(view, halfVector));
-        const float3 specular = DirectSpecular(f0, roughness, normalDotView, normalDotLight, normalDotHalf, viewDotHalf);
-        const float3 radiance = light.colorIntensity.rgb * (attenuation * visibility * normalDotLight);
-        result += (diffuseColor / PI + specular) * radiance;
+        const float3 lightColor = light.colorIntensity.rgb * (attenuation * visibility);
+        if (normalDotLight > 0.0)
+        {
+            const float normalDotHalf = saturate(dot(normal, halfVector));
+            const float3 specular = DirectSpecular(f0, f90, surface.roughness, normalDotView, normalDotLight, normalDotHalf, viewDotHalf);
+            result.base += (diffuseColor / PI + specular) * lightColor * normalDotLight;
+        }
+        if (coatNormalDotLight > 0.0)
+        {
+            const float coatNormalDotHalf = saturate(dot(surface.clearcoatNormal, halfVector));
+            const float3 coatSpecular = DirectSpecular(float3(CLEARCOAT_F0, CLEARCOAT_F0, CLEARCOAT_F0), float3(1.0, 1.0, 1.0), surface.clearcoatRoughness, coatNormalDotView, coatNormalDotLight, coatNormalDotHalf, viewDotHalf);
+            result.coat += coatSpecular * lightColor * (coatNormalDotLight * surface.clearcoat);
+        }
     }
     return result;
 }
 
 // Lighting of one surface point: diffuse from the SH irradiance, specular from the prefiltered cube and the BRDF table
-// (split sum), times occlusion, plus the direct lights (ShadeDirectLights; the occlusion map does not dim them) and
-// emission. f0Dielectric is the reflectance at normal incidence of non-metals (0.04 for glTF, derived from the index of
-// refraction by the material graph). Returns linear radiance before exposure.
-float3 ShadePbr(float3 baseColor, float metallic, float roughness, float f0Dielectric, float3 worldPosition, float3 normal, float3 view, float occlusion, float3 emissive)
+// (split sum), times occlusion, plus the direct lights (the occlusion map does not dim them) and emission. The clear coat, when
+// present, adds its own specular and dims everything below it by (1 - coat weight x coat Fresnel). Returns linear radiance
+// before exposure.
+float3 ShadePbrSurface(PbrSurface surface, float3 worldPosition, float3 normal, float3 view)
 {
     const float normalDotView = max(dot(normal, view), 1e-4);
-    const float3 f0 = lerp(float3(f0Dielectric, f0Dielectric, f0Dielectric), baseColor, metallic);
-    const float3 diffuseColor = baseColor * (1.0 - metallic);
+    const float3 f0 = lerp(surface.dielectricF0, surface.baseColor, surface.metallic);
+    const float3 f90 = lerp(float3(surface.dielectricF90, surface.dielectricF90, surface.dielectricF90), float3(1.0, 1.0, 1.0), surface.metallic);
+    const float3 diffuseColor = surface.baseColor * (1.0 - surface.metallic);
     const float3 irradiance = IrradianceFromSh(normal);
     const float3 reflection = reflect(-view, normal);
-    const float3 prefiltered = g_Specular.SampleLevel(g_SpecularSampler, reflection, roughness * g_Frame.exposureAndSpecularMip.y).rgb;
-    const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(roughness, normalDotView), 0).rg;
-    const float3 specular = prefiltered * (f0 * brdf.x + brdf.y);
-    const float3 direct = ShadeDirectLights(diffuseColor, f0, roughness, worldPosition, normal, view);
-    return (diffuseColor * irradiance + specular) * occlusion + direct + emissive;
+    const float3 prefiltered = g_Specular.SampleLevel(g_SpecularSampler, reflection, surface.roughness * g_Frame.exposureAndSpecularMip.y).rgb;
+    const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.roughness, normalDotView), 0).rg;
+    const float3 specular = prefiltered * (f0 * brdf.x + f90 * brdf.y);
+    const DirectLighting direct = ShadeDirectLights(surface, diffuseColor, f0, f90, worldPosition, normal, view);
+    const float3 baseLayer = (diffuseColor * irradiance + specular) * surface.occlusion + direct.base + surface.emissive;
+    if (surface.clearcoat <= 0.0)
+    {
+        return baseLayer;
+    }
+    const float coatNormalDotView = max(dot(surface.clearcoatNormal, view), 1e-4);
+    const float3 coatReflection = reflect(-view, surface.clearcoatNormal);
+    const float3 coatPrefiltered = g_Specular.SampleLevel(g_SpecularSampler, coatReflection, surface.clearcoatRoughness * g_Frame.exposureAndSpecularMip.y).rgb;
+    const float2 coatBrdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.clearcoatRoughness, coatNormalDotView), 0).rg;
+    const float3 coatSpecular = coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) * (surface.clearcoat * surface.occlusion);
+    const float coatFresnel = CLEARCOAT_F0 + (1.0 - CLEARCOAT_F0) * pow(1.0 - saturate(coatNormalDotView), 5.0);
+    return baseLayer * (1.0 - surface.clearcoat * coatFresnel) + coatSpecular + direct.coat;
+}
+
+// The metallic-roughness model without extensions, for callers that have a scalar reflectance (glTF default 0.04; the material
+// graph derives it from the index of refraction).
+float3 ShadePbr(float3 baseColor, float metallic, float roughness, float f0Dielectric, float3 worldPosition, float3 normal, float3 view, float occlusion, float3 emissive)
+{
+    PbrSurface surface;
+    surface.baseColor = baseColor;
+    surface.metallic = metallic;
+    surface.roughness = roughness;
+    surface.dielectricF0 = float3(f0Dielectric, f0Dielectric, f0Dielectric);
+    surface.dielectricF90 = 1.0;
+    surface.occlusion = occlusion;
+    surface.emissive = emissive;
+    surface.clearcoat = 0.0;
+    surface.clearcoatRoughness = 0.0;
+    surface.clearcoatNormal = normal;
+    return ShadePbrSurface(surface, worldPosition, normal, view);
 }

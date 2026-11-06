@@ -171,6 +171,7 @@ SDL GPU takes SPIR-V on Vulkan, so Android uses the same blob as desktop; the ta
 
 `ImportGltfFile` / `ImportGltfMemory` turn a `.gltf` or `.glb` into a host-free `ModelAsset` (primitives, metallic-roughness materials, decoded images, flattened instances) with cgltf and stb_image (vendored: [thirdparty/cgltf](../../thirdparty/cgltf/README.md), [thirdparty/stb](../../thirdparty/stb/README.md)).
 What is not imported is listed in the header and reported as warnings.
+Images decode in parallel when the caller passes its job system: `ImportGltfFile(path, model, report, { .m_Jobs = &jobSystem })` runs one task per image (the importer starts no threads and reads no globals); without it they decode one after the other, with the same result.
 
 Real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets; without it the sample test prints a note and passes.
@@ -189,12 +190,14 @@ A `ModelAsset` (glTF or the built-in material grid) drawn with metallic-roughnes
 `Ibl.h` builds the lighting on the CPU (deterministic, so D3D12 and Vulkan get the same bytes): 9 spherical-harmonics coefficients for diffuse, a GGX-prefiltered specular cube (one roughness per mip, importance sampling) and the split-sum BRDF table.
 The environment is the procedural sky or an equirectangular Radiance `.hdr` image; OpenEXR files load through tinyexr ([thirdparty/tinyexr](../../thirdparty/tinyexr/README.md), `DecodeExrImage`), but only the compressions tinyexr knows (none, RLE, ZIP, PIZ): the Blender studio lights are DWAB-compressed (compression 9) and fail with "Unknown compression type"; the ZIP/PIZ path is untested because no such file was at hand. A real environment that works today: a Radiance `.hdr` (checked with a 1k Poly Haven beach image).
 `Pbr.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures (sRGB formats for the colour ones, mip chains made on the CPU), builds the tangent frame from screen-space derivatives, and ends with exposure, a filmic curve and display gamma.
-Not done: alpha blending (BLEND materials draw opaque), KHR_texture_transform, KHR extensions beyond the core material, skins and animation, cascaded shadow maps and shadows from point and spot lights (one shadow map, for the first shadow-casting directional light; alpha-masked materials cast solid shadows), area lights.
+Not done: KHR_materials_transmission (and volume, sheen, iridescence, anisotropy, unlit; the importer warns), order-independent transparency (blended surfaces are sorted per instance, not per triangle), skins and animation, cascaded shadow maps and shadows from point and spot lights (one shadow map, for the first shadow-casting directional light), area lights.
 
 ```
 prismlab_render --viewer grid|lit-grid|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size 512x512] [--light model|none|sun|point|spot[,...]] [--shadow on|off] [--shadow-size N] --screenshot out.png
 prismlab_render --viewer-golden tests/golden/viewer_material_grid.png [--write] [--backend direct3d12|vulkan]
 prismlab_render --viewer-lights-golden tests/golden/viewer_lit_grid.png [--write] [--backend direct3d12|vulkan]
+prismlab_render --viewer-alpha-golden tests/golden/viewer_alpha_blend.png [--write] [--backend direct3d12|vulkan]
+prismlab_render --viewer-coat-golden tests/golden/viewer_clearcoat_transform.png [--write] [--backend direct3d12|vulkan]
 ```
 
 The golden is a 7 x 5 grid of spheres (roughness along the columns, metallic down the rows) in the procedural sky; CTest `prismlab_render_viewer_golden_<backend>` checks both backends against one stored image (the two backends agree to the pixel).
@@ -203,6 +206,28 @@ Material graph in the viewer: `ViewerSetGraphMaterial(viewer, service, key, mate
 The graph's base colour, metalness, roughness, index of refraction (as the dielectric reflectance), emission and normal go through the same `ShadePbr` as glTF materials, so graph and glTF look the same under one environment.
 `compile_shaders.py` copies the `.hlsli` next to the blobs because the pixel shader text is assembled at run time. Test: `RunViewerGraph` in `prismlab_render_material_test` (both backends).
 GPU details: `TextureType::CUBE`, mip levels and sampled-only textures in `Device.h`; `UploadToTextureLevel` uploads one face of one mip.
+
+## glTF materials ([ModelMaterial.h](ModelMaterial.h), [PbrConstants.h](PbrConstants.h), [shaders/Pbr.hlsl](shaders/Pbr.hlsl))
+
+`ModelMaterial` carries the metallic-roughness core plus the extensions the renderer draws; its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums) have metagen tags, so the inspector and JSON read them, and `prismlab_render_core` registers them next to the light structs.
+
+| Feature | Import | Rendering |
+|---|---|---|
+| Alpha `MASK` | `alphaMode`, `alphaCutoff` | the pixel shader discards below the cutoff (base colour alpha x factor); masked materials cast alpha-tested shadows (`VSShadowMask` / `PSShadowMask`) |
+| Alpha `BLEND` | `alphaMode` | a second frame graph pass, `Transparent`, draws these instances after the opaque ones: source-alpha blending, depth test on, depth write off, back to front by the distance from the eye to the instance's bounding sphere centre (`SortBackToFront`). The pass loads the colour and depth of `Viewer`, so the compiler merges both into one render pass. Blended surfaces cast no shadow. Blending happens in display space (the tone curve and gamma are applied in the shader), and sorting is per instance, so intersecting or self-overlapping geometry can still sort wrongly |
+| `KHR_texture_transform` | offset, rotation, scale and `texCoord` per texture slot | `SlotUv` applies the 2 x 3 matrix of `TextureTransformMatrix` after choosing UV set 0 or 1 (`TEXCOORD_1` is a second vertex stream, zeros when a primitive has none) |
+| Samplers | `ModelSampler`: wrap per axis, min / mag / mip filter, `m_UsesMips` false for glTF `NEAREST` / `LINEAR` minification | one `SDL_GPUSampler` per glTF sampler, chosen per texture slot (a texture without one gets repeat / linear / mips); mip chains are always built |
+| `KHR_materials_emissive_strength` | factor | multiplies the emissive factor on the CPU (`PackPbrMaterial`) |
+| `KHR_materials_ior` | `m_Ior` | `DielectricF0FromIor`: reflectance `((ior - 1) / (ior + 1))^2` replaces the fixed 0.04 |
+| `KHR_materials_specular` | factor, colour, two textures | dielectric `F0 = min(f0(ior) x specularColor, 1) x specular`, `F90 = specular`; the metal blend and the direct and image based specular use both |
+| `KHR_materials_clearcoat` | factor, roughness, three textures | `ShadePbrSurface` in [shaders/PbrLighting.hlsli](shaders/PbrLighting.hlsli): a second specular lobe (index of refraction 1.5, its own roughness and normal) from the image based lighting and every direct light; the layers below are dimmed by `1 - coat x Fresnel(coat normal . view)` |
+
+The shared lighting include also serves the material graph pixel shader: `ShadePbr` keeps its signature and calls `ShadePbrSurface` without a coat.
+`PbrMaterialConstants` ([PbrConstants.h](PbrConstants.h)) is the one C++ definition of the fragment material block; `struct MaterialConstants` in `Pbr.hlsl` lists the same members, and `static_assert`s pin every offset and the size.
+Texture registers of the model pixel shader: `t0..t4` base colour, metal-rough, normal, occlusion, emissive; `t5..t7` environment (specular cube, BRDF table, shadow map); `t8..t12` specular, specular colour, clearcoat, clearcoat roughness, clearcoat normal (13 samplers; `PbrRegisterOfSlot`).
+Loading: `ViewerSetModel(viewer, model, &jobSystem)` builds the mip chains of all images as one task per image (`BuildModelMipChains`); GPU uploads stay serial because they record into the device's copy pass.
+
+Not drawn: `KHR_materials_transmission` and the volume / sheen / iridescence / anisotropy extensions are reported by the importer and ignored.
 
 ## Direct lights and shadows ([Lights.h](Lights.h), [shaders/PbrLighting.hlsli](shaders/PbrLighting.hlsli))
 
@@ -244,6 +269,9 @@ The shader has a second fragment entry, `PSMsdfTextSdl`, for SDL's GPU renderer 
 |---|---|---|
 | `prismlab_render_tests` | meshes well formed and wound outwards, frustum, cull equals brute force, radix sort stable, stream grouping and delta encoding, dirty ranges, handle checks | host-free, every compiler |
 | `prismlab_render_tests` (lights) | attenuation and range window, spot cone ramp, light table handles, shader packing (disabled lights skipped, one shadow caster), shadow fit contains the bounding sphere and snaps to whole texels, orthographic projection, glTF `KHR_lights_punctual` import | host-free, every compiler |
+| `prismlab_render_tests` (materials) | hand-written `.gltf` files in [tests/MaterialTests.cpp](tests/MaterialTests.cpp): alpha modes and cutoff, texture transform and its UV set override, sampler wrap and filter mapping, `TEXCOORD_1`, emissive strength / IOR / specular / clearcoat values and defaults, the transmission warning, the packed GPU constants and texture registers, `TextureTransformMatrix` against the specification, back-to-front sorting, mip chains with and without a job system, parallel decoding equal to serial, reflected material structs round-trip through JSON | host-free, every compiler |
+| `prismlab_render_viewer_alpha_golden_direct3d12`, `_vulkan` | three blended panes (the nearest is added first, so the order is the sort's), opaque spheres behind them and a masked card with a cut-out shadow match [tests/golden/viewer_alpha_blend.png](tests/golden/viewer_alpha_blend.png) | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_viewer_coat_golden_direct3d12`, `_vulkan` | five texture transforms (identity, scale, rotation, offset with a mirrored / clamped sampler, UV set 1) over five clearcoat weights match [tests/golden/viewer_clearcoat_transform.png](tests/golden/viewer_clearcoat_transform.png) | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_viewer_lights_golden_direct3d12`, `_vulkan` | the lit grid with a shadow-casting sun matches one stored image on both backends | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_ui_tests` | the stats panel draws a headless ImGui frame | apps build |
 | `prismlab_render_golden_direct3d12`, `_vulkan` | the preview image matches the stored PNG within tolerance, and the frame graph plan of that frame is asserted (1 render pass, 262144 attachment bytes) | needs a GPU and compiled shaders, else SKIP (exit 77) |
@@ -256,5 +284,5 @@ To refresh the golden after an intended shading change: `prismlab_render --golde
 
 ## Limits
 
-One pipeline, one pass, opaque only; materials are a colour, metallic and roughness (the HLSL backend of `source/material` comes later); no textures; one frame in flight (the device waits for the GPU each frame); GPU-driven culling is a capability tier, not the default; pool reuse, not placed-resource aliasing.
+The preview and the stress path use one opaque pipeline with colour, metallic and roughness; the model viewer draws glTF materials (see above); one frame in flight (the device waits for the GPU each frame); GPU-driven culling is a capability tier, not the default; pool reuse, not placed-resource aliasing.
 Android: `render_core` and `render_gpu` compile, the tool and shaders are not built there (the Vulkan 1.1 path is not exercised yet).

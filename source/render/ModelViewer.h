@@ -1,7 +1,8 @@
 // source/render/ModelViewer.h
 // PBR model viewer: a ModelAsset (glTF or built in) drawn with metallic-roughness PBR and image based lighting
 // (shaders/Pbr.hlsl), an orbit camera and a switchable environment, offscreen like every other renderer entry point.
-// One frame graph pass draws the environment as the background and then every instance of the model.
+// One frame graph pass draws the environment as the background and then every opaque and alpha-masked instance; a second
+// pass (merged into the same render pass) draws the alpha-blended instances back to front without writing depth.
 //
 // Usage:
 //   ModelViewer viewer;  CreateModelViewer(viewer, device, 512, 512, shaderDirectory);
@@ -23,6 +24,7 @@
 #include "Lights.h"
 #include "MaterialProgram.h"
 #include "ModelAsset.h"
+#include "PbrConstants.h"
 #include "Renderer.h"  // DefaultShaderDirectory: the folder of the compiled shaders next to the executable
 #include "framegraph/FrameGraph.h"
 #include "framegraph/FrameGraphExecutor.h"
@@ -30,7 +32,8 @@
 namespace render
 {
 constexpr u32 VIEWER_TEXTURE_SLOT_COUNT =
-    8;  // base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table, shadow map
+    8;  // graph material and background: base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table, shadow map
+// The model pixel shader (Pbr.hlsl) has PBR_MODEL_SAMPLER_COUNT (PbrConstants.h): the same first eight plus the extension textures.
 constexpr u32 SAMPLER_SLOT_SHADOW = 7;
 
 struct ViewerCamera
@@ -48,17 +51,17 @@ struct ViewerDraw
     u32 m_IndexCount = 0;
     i32 m_BaseVertex = 0;
     u32 m_Material = 0;  // index into ModelViewer::m_Materials
+    core::Vec3 m_WorldCenter;  // centre of the primitive's bounding sphere in world space: the sort key of the transparent pass
     core::Affine m_WorldFromLocal;
     f32 m_NormalRows[12] = {};  // inverse transpose of the linear part, 3 rows of 4
 };
 
 struct ViewerMaterial
 {
-    f32 m_BaseColor[4] = {};
-    f32 m_MetallicRoughnessNormalOcclusion[4] = {};
-    f32 m_EmissiveCutoff[4] = {};  // rgb emissive, w alpha cutoff (negative = opaque)
-    TextureHandle
-        m_Textures[5];  // base colour, metal-rough, normal, occlusion, emissive (defaults when the model has none)
+    PbrMaterialConstants m_Constants;  // what the shader reads (PackPbrMaterial)
+    TextureHandle m_Textures[PBR_TEXTURE_SLOT_COUNT];  // per slot; the defaults when the model has none
+    u32 m_Samplers[PBR_TEXTURE_SLOT_COUNT] = {};  // per slot: index into ModelViewer::m_Samplers
+    AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
     bool m_IsDoubleSided = false;
 };
 
@@ -73,6 +76,8 @@ struct ModelViewer
     ShaderHandle m_BackgroundFragment;
     GraphicsPipelineHandle m_ModelPipeline;
     GraphicsPipelineHandle m_ModelPipelineDoubleSided;
+    GraphicsPipelineHandle m_BlendPipeline;  // alpha blending, depth test without depth write (the transparent pass)
+    GraphicsPipelineHandle m_BlendPipelineDoubleSided;
     GraphicsPipelineHandle m_BackgroundPipeline;
     // Direct lights: the table, the model's own lights (glTF) among them, and the shadow pass.
     LightTable m_Lights;
@@ -82,6 +87,9 @@ struct ModelViewer
     ShaderHandle m_ShadowVertexShader;
     ShaderHandle m_ShadowFragmentShader;
     GraphicsPipelineHandle m_ShadowPipeline;
+    ShaderHandle m_ShadowMaskVertexShader;  // alpha-tested shadows for MASK materials
+    ShaderHandle m_ShadowMaskFragmentShader;
+    GraphicsPipelineHandle m_ShadowMaskPipeline;
     TextureHandle m_ColorTarget;
     FrameGraph m_FrameGraph;
     FrameGraphPool m_FrameGraphPool;
@@ -89,6 +97,8 @@ struct ModelViewer
     // Model.
     BufferHandle m_Vertices;
     BufferHandle m_Indices;
+    BufferHandle m_SecondUvs;  // second vertex stream: TEXCOORD_1 per vertex (zero where a primitive has none)
+    std::vector<SDL_GPUSampler*> m_Samplers;  // one per ModelAsset sampler, then the default; owned, released with the model
     std::vector<ViewerDraw> m_Draws;
     std::vector<ViewerMaterial> m_Materials;
     std::vector<TextureHandle> m_ModelTextures;  // everything ViewerSetModel created, destroyed with the model
@@ -120,8 +130,9 @@ struct ModelViewer
 bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 height, const char* shaderDirectory);
 void DestroyModelViewer(ModelViewer& viewer);
 
-// Uploads the model (vertices, indices, images with mips, materials). Replaces the previous model.
-bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model);
+// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. With `jobs` the
+// mip chains of the images are built in parallel on the caller's job system (BuildModelMipChains); the GPU uploads stay serial.
+bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs = nullptr);
 // Uploads the lighting built by BuildIbl and the source for the background. Replaces the previous environment.
 bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl);
 

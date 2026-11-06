@@ -7,6 +7,9 @@
 //                                           PBR model viewer: a model lit by an environment (image based lighting)
 //   --viewer-golden golden.png [--write]    the viewer's golden image: the built-in material grid in the procedural sky
 //   --viewer-lights-golden golden.png [--write]   the lit grid (ground, cube) with the sky's sun as a shadow-casting light
+//   --viewer-alpha-golden golden.png [--write]    alpha-blended panes over spheres and an alpha-masked card (sorted transparent pass)
+//   --viewer-coat-golden golden.png [--write]     texture transforms (UV set, scale, rotation, offset, sampler) and clearcoat
+//   --viewer alpha-blend | clearcoat-transform    the same two scenes for screenshots
 //   --light model|none|sun|point|spot[,...] direct lights of the viewer: the model's own (default), none, the sun that matches
 //                                           the procedural sky (--sun-scale S multiplies its illuminance), a point light, a spot
 //                                           light; --shadow on|off, --shadow-size N
@@ -27,6 +30,7 @@
 #include <profile/Profile.h>
 #include <render/Cull.h>
 #include <render/Device.h>
+#include <jobs/JobSystem.h>
 #include <render/GltfImport.h>
 #include <render/GpuCuller.h>
 #include <render/Ibl.h>
@@ -66,6 +70,8 @@ struct FormatOptions
     const char* m_Environment = "sky";
     const char* m_ViewerGoldenPath = nullptr;
     const char* m_ViewerLightsGoldenPath = nullptr;
+    const char* m_ViewerAlphaGoldenPath = nullptr;
+    const char* m_ViewerCoatGoldenPath = nullptr;
     std::string m_Light = "model";  // --light
     bool m_IsShadowEnabled = true;  // --shadow on|off
     u32 m_ShadowSize = DEFAULT_SHADOW_RESOLUTION;  // --shadow-size
@@ -141,6 +147,14 @@ FormatOptions ParseOptions(int argc, char** argv)
         else if (arg == "--viewer-lights-golden" && hasValue)
         {
             options.m_ViewerLightsGoldenPath = argv[++i];
+        }
+        else if (arg == "--viewer-alpha-golden" && hasValue)
+        {
+            options.m_ViewerAlphaGoldenPath = argv[++i];
+        }
+        else if (arg == "--viewer-coat-golden" && hasValue)
+        {
+            options.m_ViewerCoatGoldenPath = argv[++i];
         }
         else if (arg == "--light" && hasValue)
         {
@@ -599,6 +613,8 @@ void ApplyLightOption(ModelViewer& viewer, const std::string& names, const core:
     }
 }
 
+constexpr u32 VIEWER_WORKER_THREADS = 3;  // job system threads for loading a model in this tool
+
 // Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size).
 int RenderViewer(
     const FormatOptions& options,
@@ -636,6 +652,8 @@ int RenderViewer(
         DestroyDevice(device);
         return EXIT_SKIPPED;
     }
+    // The app owns the job system: image decoding and mip generation of the model run on it.
+    jobs::JobSystem jobSystem({ .m_WorkerThreadCount = VIEWER_WORKER_THREADS });
     ModelAsset model;
     if (std::strcmp(modelName, "grid") == 0)
     {
@@ -645,10 +663,18 @@ int RenderViewer(
     {
         model = MakeLitGridModel(VIEWER_GRID_COLUMNS, VIEWER_GRID_ROWS);
     }
+    else if (std::strcmp(modelName, "alpha-blend") == 0)
+    {
+        model = MakeAlphaBlendModel();
+    }
+    else if (std::strcmp(modelName, "clearcoat-transform") == 0)
+    {
+        model = MakeClearcoatTransformModel();
+    }
     else
     {
         GltfReport report;
-        if (!ImportGltfFile(modelName, model, report))
+        if (!ImportGltfFile(modelName, model, report, { .m_Jobs = &jobSystem }))
         {
             std::fprintf(stderr, "prismlab_render: %s\n", report.m_Error.c_str());
             DestroyModelViewer(viewer);
@@ -662,7 +688,7 @@ int RenderViewer(
     }
     BakedIbl ibl;
     const bool ready =
-        BuildEnvironment(environment, ibl) && ViewerSetModel(viewer, model) && ViewerSetEnvironment(viewer, ibl);
+        BuildEnvironment(environment, ibl) && ViewerSetModel(viewer, model, &jobSystem) && ViewerSetEnvironment(viewer, ibl);
     ViewerCamera view;
     view.m_Yaw = options.m_Yaw;
     view.m_Pitch = options.m_Pitch;
@@ -753,6 +779,31 @@ int RunViewerLightsGolden(const FormatOptions& options)
         options.m_ShouldWriteGolden,
         backend
     );
+}
+
+constexpr f32 ALPHA_GOLDEN_YAW = 0.3f;
+constexpr f32 ALPHA_GOLDEN_PITCH = 0.25f;
+constexpr f32 COAT_GOLDEN_YAW = 0.0f;
+constexpr f32 COAT_GOLDEN_PITCH = 0.0f;
+
+// One of the material-feature scenes against its stored image. The alpha scene is lit by the sun with a shadow map, so the
+// alpha-masked card's cut-out shadow and the missing shadows of the blended panes are in the picture.
+int RunViewerSceneGolden(const FormatOptions& options, const char* scene, const char* goldenPath, f32 yaw, f32 pitch, const char* light)
+{
+    std::vector<u8> rgba;
+    std::string backend;
+    FormatOptions goldenOptions = options;
+    goldenOptions.m_Yaw = yaw;
+    goldenOptions.m_Pitch = pitch;
+    goldenOptions.m_Light = light;
+    goldenOptions.m_SunScale = LIGHTS_GOLDEN_SUN_SCALE;
+    goldenOptions.m_IsShadowEnabled = true;
+    goldenOptions.m_ShadowSize = DEFAULT_SHADOW_RESOLUTION;
+    if (const int code = RenderViewer(goldenOptions, scene, "sky", VIEWER_GOLDEN_SIZE, rgba, backend))
+    {
+        return code;
+    }
+    return CompareWithGolden(rgba, VIEWER_GOLDEN_SIZE, goldenPath, options.m_ShouldWriteGolden, backend);
 }
 
 // ------------------------------------------------------------------------------------------------ stress scene
@@ -1115,6 +1166,14 @@ int main(int argc, char** argv)
     if (options.m_ViewerLightsGoldenPath != nullptr)
     {
         return RunViewerLightsGolden(options);
+    }
+    if (options.m_ViewerAlphaGoldenPath != nullptr)
+    {
+        return RunViewerSceneGolden(options, "alpha-blend", options.m_ViewerAlphaGoldenPath, ALPHA_GOLDEN_YAW, ALPHA_GOLDEN_PITCH, "sun");
+    }
+    if (options.m_ViewerCoatGoldenPath != nullptr)
+    {
+        return RunViewerSceneGolden(options, "clearcoat-transform", options.m_ViewerCoatGoldenPath, COAT_GOLDEN_YAW, COAT_GOLDEN_PITCH, "sun");
     }
     if (options.m_ViewerGoldenPath != nullptr)
     {

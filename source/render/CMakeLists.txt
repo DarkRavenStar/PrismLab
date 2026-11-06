@@ -4,7 +4,7 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp SceneTables.cpp Cull.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -18,13 +18,13 @@ target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engi
 if(TARGET metagen)
     # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables); an Android cross build has no host
     # metagen and goes without (the macros expand to nothing and the structs are plain ones).
-    metagen_target(prismlab_render_core HEADERS Lights.h Occlusion.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    metagen_target(prismlab_render_core HEADERS Lights.h Occlusion.h ModelMaterial.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
     target_compile_definitions(prismlab_render_core PUBLIC PRISMLAB_HAS_REFLECT)
 endif()
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp LIBS prismlab::render_core)
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
     add_executable(render_dod_parallel_bench bench/DodParallelBench.cpp)
@@ -91,6 +91,18 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND prismlab_render --viewer-lights-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_lit_grid.png" --backend ${backend}
             )
             set_tests_properties(prismlab_render_viewer_lights_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+            # Alpha: blended panes sorted back to front, a masked card with a cut-out shadow.
+            add_test(
+                NAME prismlab_render_viewer_alpha_golden_${backend}
+                COMMAND prismlab_render --viewer-alpha-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_alpha_blend.png" --backend ${backend}
+            )
+            set_tests_properties(prismlab_render_viewer_alpha_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+            # Texture transforms (UV set 1, scale, rotation, offset, sampler wrap) and clearcoat.
+            add_test(
+                NAME prismlab_render_viewer_coat_golden_${backend}
+                COMMAND prismlab_render --viewer-coat-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_clearcoat_transform.png" --backend ${backend}
+            )
+            set_tests_properties(prismlab_render_viewer_coat_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
         endforeach()
         # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
         if(TARGET metagen AND PRISMLAB_BUILD_TESTS)
@@ -129,7 +141,7 @@ if(PRISMLAB_BUILD_APPS)
             endif()
             foreach(backend direct3d12 vulkan)
                 add_test(NAME prismlab_render_occlusion_${backend} COMMAND prismlab_render_occlusion_test --backend ${backend})
-                set_tests_properties(prismlab_render_occlusion_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+                set_tests_properties(prismlab_render_occlusion_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
         endif()
         # MSDF canvas text at 0.25x, 1x and 8x: CPU reference, GPU and stored goldens, per backend; exit code 77 = skipped.
@@ -146,7 +158,7 @@ if(PRISMLAB_BUILD_APPS)
             endif()
             foreach(backend direct3d12 vulkan)
                 add_test(NAME prismlab_render_text_golden_${backend} COMMAND prismlab_render_text_test --backend ${backend})
-                set_tests_properties(prismlab_render_text_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+                set_tests_properties(prismlab_render_text_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)

@@ -55,13 +55,61 @@ static_assert(offsetof(FrameConstantsFragment, m_LightInfo) == 256);
 static_assert(offsetof(FrameConstantsFragment, m_Lights) == 272);
 static_assert(sizeof(FrameConstantsFragment) == 176 + 64 + 16 + 16 + MAX_SHADER_LIGHTS * 64);
 
-struct MaterialConstants
+constexpr u32 SAMPLER_SLOT_FIRST_EXTENSION = PBR_ENVIRONMENT_FIRST_REGISTER + PBR_ENVIRONMENT_REGISTER_COUNT;  // t8
+static_assert(PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == SAMPLER_SLOT_FIRST_EXTENSION);
+static_assert(PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) + 1 == PBR_MODEL_SAMPLER_COUNT);
+constexpr u32 FRAGMENT_UNIFORM_COUNT_MODEL = 2;  // frame constants, material constants
+constexpr u32 SECOND_UV_STREAM_STRIDE = 2 * sizeof(f32);
+constexpr u32 VERTEX_SLOT_SECOND_UV = 1;
+constexpr u32 VERTEX_LOCATION_SECOND_UV = 3;
+
+// The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: stream 0 is Vertex, stream 1 the second UV set.
+void FillModelVertexLayout(GraphicsPipelineDesc& desc)
 {
-    f32 m_BaseColor[4];
-    f32 m_MetalRoughNormalOcclusion[4];
-    f32 m_EmissiveCutoff[4];
-};
-static_assert(sizeof(MaterialConstants) == 48);
+    desc.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
+    desc.m_Slots[VERTEX_SLOT_SECOND_UV] = { .m_Stride = SECOND_UV_STREAM_STRIDE, .m_IsPerInstance = false };
+    desc.m_SlotCount = 2;
+    desc.m_Attributes[0] = { .m_Location = 0, .m_Slot = 0, .m_Format = VertexFormat::FLOAT3, .m_Offset = offsetof(Vertex, m_Position) };
+    desc.m_Attributes[1] = { .m_Location = 1, .m_Slot = 0, .m_Format = VertexFormat::FLOAT3, .m_Offset = offsetof(Vertex, m_Normal) };
+    desc.m_Attributes[2] = { .m_Location = 2, .m_Slot = 0, .m_Format = VertexFormat::FLOAT2, .m_Offset = offsetof(Vertex, m_Uv) };
+    desc.m_Attributes[3] = { .m_Location = VERTEX_LOCATION_SECOND_UV, .m_Slot = VERTEX_SLOT_SECOND_UV, .m_Format = VertexFormat::FLOAT2, .m_Offset = 0 };
+    desc.m_AttributeCount = 4;
+}
+
+SDL_GPUSamplerAddressMode ToSdl(SamplerWrap wrap)
+{
+    switch (wrap)
+    {
+        case SamplerWrap::MIRRORED_REPEAT:
+            return SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT;
+        case SamplerWrap::CLAMP_TO_EDGE:
+            return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        default:
+            return SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    }
+}
+
+SDL_GPUFilter ToSdl(SamplerFilter filter)
+{
+    return filter == SamplerFilter::NEAREST ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
+}
+
+constexpr f32 SAMPLER_MAX_LOD = 1000.0f;
+
+// An SDL sampler for a glTF sampler: wrap per axis, min / mag filter, mip filter, and no mip reads when the glTF minification
+// filter has no mipmap part. Null on failure.
+SDL_GPUSampler* CreateViewerSampler(Device& device, const ModelSampler& sampler)
+{
+    SDL_GPUSamplerCreateInfo info = {};
+    info.min_filter = ToSdl(sampler.m_MinFilter);
+    info.mag_filter = ToSdl(sampler.m_MagFilter);
+    info.mipmap_mode = sampler.m_MipFilter == SamplerFilter::NEAREST ? SDL_GPU_SAMPLERMIPMAPMODE_NEAREST : SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    info.address_mode_u = ToSdl(sampler.m_WrapU);
+    info.address_mode_v = ToSdl(sampler.m_WrapV);
+    info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    info.max_lod = sampler.m_UsesMips ? SAMPLER_MAX_LOD : 0.0f;
+    return SDL_CreateGPUSampler(device.m_Native, &info);
+}
 
 bool ReadBlob(const char* directory, const char* entry, const char* extension, std::vector<u8>& out)
 {
@@ -188,14 +236,9 @@ TextureHandle CreateSolidTexture(ModelViewer& viewer, const char* name)
     );
 }
 
-// A model image with a full mip chain (box filter on the CPU), uploaded level by level.
-TextureHandle CreateImageTexture(ModelViewer& viewer, const ModelImage& image)
+// A model image with its prepared mip chain (BuildModelMipChains), uploaded level by level.
+TextureHandle CreateImageTexture(ModelViewer& viewer, const ModelImage& image, const ImageMipChain& chain)
 {
-    u32 levels = 1;
-    for (u32 size = std::max(image.m_Width, image.m_Height); size > 1; size >>= 1)
-    {
-        ++levels;
-    }
     const TextureHandle texture = CreateTexture
     (
         *viewer.m_Device,
@@ -203,45 +246,18 @@ TextureHandle CreateImageTexture(ModelViewer& viewer, const ModelImage& image)
           .m_Width = image.m_Width,
           .m_Height = image.m_Height,
           .m_Format = image.m_IsSrgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8,
-          .m_MipLevels = levels,
+          .m_MipLevels = static_cast<u32>(chain.m_Levels.size()),
           .m_IsSampledOnly = true }
     );
     if (core::IsInvalidHandle(texture))
     {
         return texture;
     }
-    std::vector<u8> current = image.m_Rgba;
-    u32 width = image.m_Width;
-    u32 height = image.m_Height;
-    for (u32 level = 0; level < levels; ++level)
+    for (u32 level = 0; level < chain.m_Levels.size(); ++level)
     {
-        UploadToTextureLevel(*viewer.m_Device, texture, current.data(), width * height * 4, width, height, level, 0);
-        const u32 nextWidth = std::max(1u, width / 2);
-        const u32 nextHeight = std::max(1u, height / 2);
-        std::vector<u8> next(static_cast<size_t>(nextWidth) * nextHeight * 4);
-        for (u32 y = 0; y < nextHeight; ++y)
-        {
-            for (u32 x = 0; x < nextWidth; ++x)
-            {
-                for (u32 c = 0; c < 4; ++c)
-                {
-                    u32 sum = 0;
-                    for (u32 dy = 0; dy < 2; ++dy)
-                    {
-                        for (u32 dx = 0; dx < 2; ++dx)
-                        {
-                            const u32 sx = std::min(x * 2 + dx, width - 1);
-                            const u32 sy = std::min(y * 2 + dy, height - 1);
-                            sum += current[(static_cast<size_t>(sy) * width + sx) * 4 + c];
-                        }
-                    }
-                    next[(static_cast<size_t>(y) * nextWidth + x) * 4 + c] = static_cast<u8>((sum + 2) / 4);
-                }
-            }
-        }
-        current.swap(next);
-        width = nextWidth;
-        height = nextHeight;
+        const u32 width = chain.m_Widths[level];
+        const u32 height = chain.m_Heights[level];
+        UploadToTextureLevel(*viewer.m_Device, texture, chain.m_Levels[level].data(), width * height * 4, width, height, level, 0);
     }
     return texture;
 }
@@ -256,8 +272,15 @@ void ReleaseModel(ModelViewer& viewer)
     viewer.m_ModelTextures.clear();
     DestroyBuffer(device, viewer.m_Vertices);
     DestroyBuffer(device, viewer.m_Indices);
+    DestroyBuffer(device, viewer.m_SecondUvs);
     viewer.m_Vertices = {};
     viewer.m_Indices = {};
+    viewer.m_SecondUvs = {};
+    for (SDL_GPUSampler* sampler : viewer.m_Samplers)
+    {
+        SDL_ReleaseGPUSampler(device.m_Native, sampler);
+    }
+    viewer.m_Samplers.clear();
     viewer.m_Draws.clear();
     viewer.m_Materials.clear();
     for (const LightHandle light : viewer.m_ModelLights)
@@ -277,10 +300,12 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     viewer.m_Height = height;
     viewer.m_ModelVertexShader = LoadShader(device, shaderDirectory, "VSModel", ShaderStage::VERTEX, 1, 0);
     viewer.m_ModelFragment =
-        LoadShader(device, shaderDirectory, "PSModel", ShaderStage::FRAGMENT, 2, VIEWER_TEXTURE_SLOT_COUNT);
+        LoadShader(device, shaderDirectory, "PSModel", ShaderStage::FRAGMENT, FRAGMENT_UNIFORM_COUNT_MODEL, PBR_MODEL_SAMPLER_COUNT);
     viewer.m_Lights = CreateLightTable();
     viewer.m_ShadowVertexShader = LoadShader(device, shaderDirectory, "VSShadow", ShaderStage::VERTEX, 1, 0);
     viewer.m_ShadowFragmentShader = LoadShader(device, shaderDirectory, "PSShadow", ShaderStage::FRAGMENT, 0, 0);
+    viewer.m_ShadowMaskVertexShader = LoadShader(device, shaderDirectory, "VSShadowMask", ShaderStage::VERTEX, 1, 0);
+    viewer.m_ShadowMaskFragmentShader = LoadShader(device, shaderDirectory, "PSShadowMask", ShaderStage::FRAGMENT, FRAGMENT_UNIFORM_COUNT_MODEL, 1);
     viewer.m_BackgroundVertex = LoadShader(device, shaderDirectory, "VSBackground", ShaderStage::VERTEX, 1, 0);
     viewer.m_BackgroundFragment =
         LoadShader(device, shaderDirectory, "PSBackground", ShaderStage::FRAGMENT, 1, VIEWER_TEXTURE_SLOT_COUNT);
@@ -293,21 +318,7 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     modelPipeline.m_DebugName = "pbr model";
     modelPipeline.m_VertexShader = viewer.m_ModelVertexShader;
     modelPipeline.m_FragmentShader = viewer.m_ModelFragment;
-    modelPipeline.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
-    modelPipeline.m_SlotCount = 1;
-    modelPipeline.m_Attributes[0] = { .m_Location = 0,
-                                      .m_Slot = 0,
-                                      .m_Format = VertexFormat::FLOAT3,
-                                      .m_Offset = offsetof(Vertex, m_Position) };
-    modelPipeline.m_Attributes[1] = { .m_Location = 1,
-                                      .m_Slot = 0,
-                                      .m_Format = VertexFormat::FLOAT3,
-                                      .m_Offset = offsetof(Vertex, m_Normal) };
-    modelPipeline.m_Attributes[2] = { .m_Location = 2,
-                                      .m_Slot = 0,
-                                      .m_Format = VertexFormat::FLOAT2,
-                                      .m_Offset = offsetof(Vertex, m_Uv) };
-    modelPipeline.m_AttributeCount = 3;
+    FillModelVertexLayout(modelPipeline);
     // The shadow pass draws the same vertices into a depth-only target; both faces cast, so thin geometry does not leak light.
     GraphicsPipelineDesc shadowPipeline = modelPipeline;
     shadowPipeline.m_DebugName = "pbr shadow";
@@ -316,6 +327,10 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     shadowPipeline.m_ColorFormat = TextureFormat::NONE;
     shadowPipeline.m_IsBackFaceCullingEnabled = false;
     viewer.m_ShadowPipeline = CreateGraphicsPipeline(device, shadowPipeline);
+    shadowPipeline.m_DebugName = "pbr shadow masked";
+    shadowPipeline.m_VertexShader = viewer.m_ShadowMaskVertexShader;
+    shadowPipeline.m_FragmentShader = viewer.m_ShadowMaskFragmentShader;
+    viewer.m_ShadowMaskPipeline = CreateGraphicsPipeline(device, shadowPipeline);
     viewer.m_ShadowMap = CreateTexture
     (
         device,
@@ -329,6 +344,14 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     modelPipeline.m_DebugName = "pbr model double sided";
     modelPipeline.m_IsBackFaceCullingEnabled = false;
     viewer.m_ModelPipelineDoubleSided = CreateGraphicsPipeline(device, modelPipeline);
+    // Blended materials: the same shaders with source-alpha blending and no depth writes (they test against the opaque depth).
+    modelPipeline.m_DebugName = "pbr model blend double sided";
+    modelPipeline.m_IsBlendEnabled = true;
+    modelPipeline.m_IsDepthWriteEnabled = false;
+    viewer.m_BlendPipelineDoubleSided = CreateGraphicsPipeline(device, modelPipeline);
+    modelPipeline.m_DebugName = "pbr model blend";
+    modelPipeline.m_IsBackFaceCullingEnabled = true;
+    viewer.m_BlendPipeline = CreateGraphicsPipeline(device, modelPipeline);
     GraphicsPipelineDesc background;
     background.m_DebugName = "pbr background";
     background.m_VertexShader = viewer.m_BackgroundVertex;
@@ -345,7 +368,9 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
         !core::IsInvalidHandle(viewer.m_BackgroundVertex) && !core::IsInvalidHandle(viewer.m_BackgroundFragment) &&
         !core::IsInvalidHandle(viewer.m_ModelPipeline) && !core::IsInvalidHandle(viewer.m_ModelPipelineDoubleSided) &&
         !core::IsInvalidHandle(viewer.m_BackgroundPipeline) && !core::IsInvalidHandle(viewer.m_ColorTarget) &&
-        !core::IsInvalidHandle(viewer.m_ShadowPipeline) && !core::IsInvalidHandle(viewer.m_ShadowMap);
+        !core::IsInvalidHandle(viewer.m_ShadowPipeline) && !core::IsInvalidHandle(viewer.m_ShadowMap) &&
+        !core::IsInvalidHandle(viewer.m_ShadowMaskPipeline) && !core::IsInvalidHandle(viewer.m_BlendPipeline) &&
+        !core::IsInvalidHandle(viewer.m_BlendPipelineDoubleSided);
     if (!ok)
     {
         DestroyModelViewer(viewer);
@@ -368,6 +393,11 @@ void DestroyModelViewer(ModelViewer& viewer)
         DestroyGraphicsPipeline(device, viewer.m_ShadowPipeline);
         DestroyShader(device, viewer.m_ShadowVertexShader);
         DestroyShader(device, viewer.m_ShadowFragmentShader);
+        DestroyGraphicsPipeline(device, viewer.m_ShadowMaskPipeline);
+        DestroyShader(device, viewer.m_ShadowMaskVertexShader);
+        DestroyShader(device, viewer.m_ShadowMaskFragmentShader);
+        DestroyGraphicsPipeline(device, viewer.m_BlendPipeline);
+        DestroyGraphicsPipeline(device, viewer.m_BlendPipelineDoubleSided);
         DestroyLightTable(viewer.m_Lights);
         DestroyGraphicsPipeline(device, viewer.m_ModelPipeline);
         DestroyGraphicsPipeline(device, viewer.m_ModelPipelineDoubleSided);
@@ -388,7 +418,7 @@ void DestroyModelViewer(ModelViewer& viewer)
     viewer = ModelViewer{};
 }
 
-bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model)
+bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs)
 {
     PROFILE_ZONE("render::ViewerSetModel");
     Device& device = *viewer.m_Device;
@@ -399,6 +429,7 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model)
     }
     // One vertex buffer and one index buffer for all primitives; each primitive remembers its slice.
     std::vector<Vertex> vertices;
+    std::vector<f32> secondUvs;  // two floats per vertex, zero where the primitive has no TEXCOORD_1
     std::vector<u32> indices;
     std::vector<ViewerDraw> primitiveSlices(model.m_Primitives.size());
     for (size_t p = 0; p < model.m_Primitives.size(); ++p)
@@ -408,6 +439,13 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model)
         primitiveSlices[p].m_FirstIndex = static_cast<u32>(indices.size());
         primitiveSlices[p].m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
         vertices.insert(vertices.end(), mesh.m_Vertices.begin(), mesh.m_Vertices.end());
+        const size_t secondFirst = secondUvs.size();
+        secondUvs.resize(secondFirst + mesh.m_Vertices.size() * 2, 0.0f);
+        const std::vector<f32>& sourceUvs = model.m_Primitives[p].m_SecondUv;
+        if (sourceUvs.size() == mesh.m_Vertices.size() * 2)
+        {
+            std::copy(sourceUvs.begin(), sourceUvs.end(), secondUvs.begin() + static_cast<std::ptrdiff_t>(secondFirst));
+        }
         indices.insert(indices.end(), mesh.m_Indices.begin(), mesh.m_Indices.end());
     }
     viewer.m_Vertices = CreateBuffer
@@ -424,10 +462,20 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model)
           .m_Size = static_cast<u32>(indices.size() * sizeof(u32)),
           .m_Usage = BUFFER_USAGE_INDEX }
     );
+    viewer.m_SecondUvs = CreateBuffer
+    (
+        device,
+        { .m_DebugName = "ViewerSecondUvs",
+          .m_Size = static_cast<u32>(secondUvs.size() * sizeof(f32)),
+          .m_Usage = BUFFER_USAGE_VERTEX }
+    );
+    // CPU work before the frame starts: the mip chains of all images, one task per image when the app gave a job system.
+    const std::vector<ImageMipChain> mipChains = BuildModelMipChains(model, jobs);
     if (!BeginFrame(device))
     {
         return false;
     }
+    UploadToBuffer(device, viewer.m_SecondUvs, 0, secondUvs.data(), static_cast<u32>(secondUvs.size() * sizeof(f32)));
     UploadToBuffer(device, viewer.m_Vertices, 0, vertices.data(), static_cast<u32>(vertices.size() * sizeof(Vertex)));
     UploadToBuffer(device, viewer.m_Indices, 0, indices.data(), static_cast<u32>(indices.size() * sizeof(u32)));
     // The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
@@ -441,51 +489,50 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model)
         const ModelImage& image = model.m_Images[i];
         if (!image.m_Rgba.empty())
         {
-            imageTextures[i] = CreateImageTexture(viewer, image);
+            imageTextures[i] = CreateImageTexture(viewer, image, mipChains[i]);
             viewer.m_ModelTextures.push_back(imageTextures[i]);
         }
     }
-    const auto textureOrDefault = [&](u32 imageIndex, TextureHandle fallback)
+    // Samplers: one per glTF sampler of the file, then the default (repeat, linear, mips) for textures without one.
+    for (const ModelSampler& source : model.m_Samplers)
     {
-        return (imageIndex != NO_INDEX && imageIndex < imageTextures.size() &&
-                !core::IsInvalidHandle(imageTextures[imageIndex]))
-                   ? imageTextures[imageIndex]
-                   : fallback;
+        viewer.m_Samplers.push_back(CreateViewerSampler(device, source));
+    }
+    const u32 defaultSampler = static_cast<u32>(viewer.m_Samplers.size());
+    viewer.m_Samplers.push_back(CreateViewerSampler(device, ModelSampler{}));
+    // Textures that a slot does not fill read a neutral texture: flat for normal maps, white for everything else.
+    const auto fillTextures = [&](ViewerMaterial& target, const ModelMaterial& source)
+    {
+        for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
+        {
+            const ModelTextureSlot& texture = PbrSlotOf(source, slot);
+            const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
+            const bool hasImage = texture.m_Image != NO_INDEX && texture.m_Image < imageTextures.size() &&
+                                  !core::IsInvalidHandle(imageTextures[texture.m_Image]);
+            target.m_Textures[slot] = hasImage ? imageTextures[texture.m_Image] : (isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite);
+            target.m_Samplers[slot] = texture.m_Sampler < model.m_Samplers.size() ? texture.m_Sampler : defaultSampler;
+        }
     };
     viewer.m_Materials.reserve(model.m_Materials.size() + 1);
     for (const ModelMaterial& source : model.m_Materials)
     {
         ViewerMaterial material;
-        std::memcpy(material.m_BaseColor, source.m_BaseColor, sizeof material.m_BaseColor);
-        material.m_MetallicRoughnessNormalOcclusion[0] = source.m_Metallic;
-        material.m_MetallicRoughnessNormalOcclusion[1] = source.m_Roughness;
-        material.m_MetallicRoughnessNormalOcclusion[2] = source.m_NormalScale;
-        material.m_MetallicRoughnessNormalOcclusion[3] = source.m_OcclusionStrength;
-        std::memcpy(material.m_EmissiveCutoff, source.m_Emissive, 3 * sizeof(f32));
-        // Only MASK discards; BLEND is drawn opaque in this version (no blending state in the device wrapper yet).
-        material.m_EmissiveCutoff[3] = source.m_AlphaMode == AlphaMode::MASK ? source.m_AlphaCutoff : -1.0f;
-        material.m_Textures[0] = textureOrDefault(source.m_BaseColorImage, viewer.m_DefaultWhite);
-        material.m_Textures[1] = textureOrDefault(source.m_MetallicRoughnessImage, viewer.m_DefaultWhite);
-        material.m_Textures[2] = textureOrDefault(source.m_NormalImage, viewer.m_DefaultNormal);
-        material.m_Textures[3] = textureOrDefault(source.m_OcclusionImage, viewer.m_DefaultWhite);
-        material.m_Textures[4] = textureOrDefault(source.m_EmissiveImage, viewer.m_DefaultWhite);
+        material.m_Constants = PackPbrMaterial(source);
+        fillTextures(material, source);
+        material.m_AlphaMode = source.m_AlphaMode;
         material.m_IsDoubleSided = source.m_IsDoubleSided;
         viewer.m_Materials.push_back(material);
     }
-    // The material for primitives that name none: the glTF default (white, fully metallic and rough would be harsh; use a
-    // neutral dielectric so a file without materials looks reasonable).
+    // The material for primitives that name none: a neutral dielectric, so a file without materials looks reasonable (the glTF
+    // default, white and fully metallic and rough, would be harsh).
+    ModelMaterial neutral;
+    neutral.m_Name = "default";
+    neutral.m_BaseColor[0] = neutral.m_BaseColor[1] = neutral.m_BaseColor[2] = 0.8f;
+    neutral.m_Metallic = 0.0f;
+    neutral.m_Roughness = 0.5f;
     ViewerMaterial fallback;
-    fallback.m_BaseColor[0] = fallback.m_BaseColor[1] = fallback.m_BaseColor[2] = fallback.m_BaseColor[3] = 0.8f;
-    fallback.m_BaseColor[3] = 1.0f;
-    fallback.m_MetallicRoughnessNormalOcclusion[0] = 0.0f;
-    fallback.m_MetallicRoughnessNormalOcclusion[1] = 0.5f;
-    fallback.m_MetallicRoughnessNormalOcclusion[2] = 1.0f;
-    fallback.m_MetallicRoughnessNormalOcclusion[3] = 1.0f;
-    fallback.m_EmissiveCutoff[3] = -1.0f;
-    for (u32 slot = 0; slot < 5; ++slot)
-    {
-        fallback.m_Textures[slot] = slot == 2 ? viewer.m_DefaultNormal : viewer.m_DefaultWhite;
-    }
+    fallback.m_Constants = PackPbrMaterial(neutral);
+    fillTextures(fallback, neutral);
     const u32 fallbackIndex = static_cast<u32>(viewer.m_Materials.size());
     viewer.m_Materials.push_back(fallback);
     for (const ModelInstance& instance : model.m_Instances)
@@ -495,6 +542,7 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model)
             instance.m_Material != NO_INDEX ? instance.m_Material : model.m_Primitives[instance.m_Primitive].m_Material;
         draw.m_Material = materialIndex != NO_INDEX && materialIndex < fallbackIndex ? materialIndex : fallbackIndex;
         draw.m_WorldFromLocal = instance.m_WorldFromLocal;
+        draw.m_WorldCenter = core::TransformPoint(instance.m_WorldFromLocal, model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center);
         ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
         viewer.m_Draws.push_back(draw);
     }
@@ -781,21 +829,7 @@ MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
     model.m_DebugName = "pbr graph";
     model.m_VertexShader = viewer.m_ModelVertexShader;
     model.m_FragmentShader = viewer.m_GraphFragmentShader;
-    model.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
-    model.m_SlotCount = 1;
-    model.m_Attributes[0] = { .m_Location = 0,
-                              .m_Slot = 0,
-                              .m_Format = VertexFormat::FLOAT3,
-                              .m_Offset = offsetof(Vertex, m_Position) };
-    model.m_Attributes[1] = { .m_Location = 1,
-                              .m_Slot = 0,
-                              .m_Format = VertexFormat::FLOAT3,
-                              .m_Offset = offsetof(Vertex, m_Normal) };
-    model.m_Attributes[2] = { .m_Location = 2,
-                              .m_Slot = 0,
-                              .m_Format = VertexFormat::FLOAT2,
-                              .m_Offset = offsetof(Vertex, m_Uv) };
-    model.m_AttributeCount = 3;
+    FillModelVertexLayout(model);
     viewer.m_GraphPipeline = CreateGraphicsPipeline(device, model);
     model.m_IsBackFaceCullingEnabled = false;
     viewer.m_GraphPipelineBothSides = CreateGraphicsPipeline(device, model);
@@ -984,28 +1018,151 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             [&](const FrameGraphPassContext& context)
             {
                 SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
-                const SDL_GPUBufferBinding vertexBinding = { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 };
+                const SDL_GPUBufferBinding vertexBindings[2] = { { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 },
+                                                                 { .buffer = GetNative(device, viewer.m_SecondUvs), .offset = 0 } };
                 const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, viewer.m_Indices), .offset = 0 };
-                SDL_BindGPUGraphicsPipeline(pass, GetNative(device, viewer.m_ShadowPipeline));
-                SDL_BindGPUVertexBuffers(pass, 0, &vertexBinding, 1);
+                SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
                 SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
                 ViewConstantsVertex shadowView = {};
                 shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
+                bool isMaskPipelineBound = false;
+                bool isAnyPipelineBound = false;
                 for (const ViewerDraw& draw : viewer.m_Draws)
                 {
+                    const ViewerMaterial& material = viewer.m_Materials[draw.m_Material];
+                    if (material.m_AlphaMode == AlphaMode::BLEND)
+                    {
+                        continue;  // blended surfaces cast no shadow: the map only knows opaque and alpha-tested geometry
+                    }
+                    const bool isMasked = material.m_AlphaMode == AlphaMode::MASK;
+                    if (!isAnyPipelineBound || isMasked != isMaskPipelineBound)
+                    {
+                        SDL_BindGPUGraphicsPipeline(pass, GetNative(device, isMasked ? viewer.m_ShadowMaskPipeline : viewer.m_ShadowPipeline));
+                        isMaskPipelineBound = isMasked;
+                        isAnyPipelineBound = true;
+                    }
                     std::memcpy(shadowView.m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof shadowView.m_WorldRows);
-                    SDL_PushGPUVertexUniformData
-                    (
-                        device.m_CommandBuffer,
-                        VERTEX_UNIFORM_SLOT_VIEW,
-                        &shadowView,
-                        sizeof shadowView
-                    );
+                    SDL_PushGPUVertexUniformData(device.m_CommandBuffer, VERTEX_UNIFORM_SLOT_VIEW, &shadowView, sizeof shadowView);
+                    if (isMasked)
+                    {
+                        // The alpha test reads the material's base colour texture, alpha factor and cutoff (slot 0 is unused here).
+                        SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_FRAME, &frameConstants, sizeof frameConstants);
+                        SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_MATERIAL, &material.m_Constants, sizeof material.m_Constants);
+                        const TextureResource* base = core::FindHandlePoolItem(device.m_Textures, material.m_Textures[PBR_SLOT_BASE_COLOR]);
+                        const SDL_GPUTextureSamplerBinding binding = { .texture = base->m_Native,
+                                                                       .sampler = viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]] };
+                        SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+                    }
                     SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
                 }
             }
         );
     }
+
+    // Opaque and alpha-masked draws in model order; alpha-blended draws sorted back to front by the distance from the eye to the
+    // centre of each instance's bounding sphere (nearest last, so it blends over the farther ones). A graph material replaces
+    // every model material and is opaque, so with one all draws are in the first list.
+    std::vector<u32> opaqueDraws;
+    std::vector<u32> blendDraws;
+    for (u32 i = 0; i < viewer.m_Draws.size(); ++i)
+    {
+        const bool isBlended = !usesGraphMaterial && viewer.m_Materials[viewer.m_Draws[i].m_Material].m_AlphaMode == AlphaMode::BLEND;
+        (isBlended ? blendDraws : opaqueDraws).push_back(i);
+    }
+    std::vector<core::Vec3> drawCenters(viewer.m_Draws.size());
+    for (size_t i = 0; i < viewer.m_Draws.size(); ++i)
+    {
+        drawCenters[i] = viewer.m_Draws[i].m_WorldCenter;
+    }
+    SortBackToFront(blendDraws, drawCenters, eye);
+
+    // Records the draws of `order`: model materials (constants, 13 textures with their own samplers) or the graph material.
+    const auto recordDraws = [&](SDL_GPURenderPass* pass, const std::vector<u32>& order, bool isBlendPass)
+    {
+        const SDL_GPUBufferBinding vertexBindings[2] = { { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 },
+                                                         { .buffer = GetNative(device, viewer.m_SecondUvs), .offset = 0 } };
+        const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, viewer.m_Indices), .offset = 0 };
+        SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
+        SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        const TextureResource* specular = core::FindHandlePoolItem(device.m_Textures, viewer.m_SpecularCube);
+        const TextureResource* brdf = core::FindHandlePoolItem(device.m_Textures, viewer.m_BrdfLut);
+        const TextureResource* shadow = core::FindHandlePoolItem(device.m_Textures, viewer.m_ShadowMap);
+        const auto fillEnvironment = [&](SDL_GPUTextureSamplerBinding* bindings)
+        {
+            bindings[SAMPLER_SLOT_SPECULAR] = { .texture = specular->m_Native, .sampler = specular->m_Sampler };
+            bindings[SAMPLER_SLOT_BRDF] = { .texture = brdf->m_Native, .sampler = brdf->m_Sampler };
+            bindings[SAMPLER_SLOT_SHADOW] = { .texture = shadow->m_Native, .sampler = shadow->m_Sampler };
+        };
+        // With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
+        // in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
+        const bool graphDraw = usesGraphMaterial;
+        const GraphicsPipelineHandle singleSided =
+            graphDraw ? viewer.m_GraphPipeline : (isBlendPass ? viewer.m_BlendPipeline : viewer.m_ModelPipeline);
+        const GraphicsPipelineHandle doubleSided =
+            graphDraw ? viewer.m_GraphPipelineBothSides
+                      : (isBlendPass ? viewer.m_BlendPipelineDoubleSided : viewer.m_ModelPipelineDoubleSided);
+        const u32 frameSlot = graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
+        bool bothSides = false;
+        bool pipelineChanged = true;
+        SDL_BindGPUGraphicsPipeline(pass, GetNative(device, singleSided));
+        for (const u32 drawIndex : order)
+        {
+            const ViewerDraw& draw = viewer.m_Draws[drawIndex];
+            const ViewerMaterial& material = viewer.m_Materials[draw.m_Material];
+            if (!graphDraw && material.m_IsDoubleSided != bothSides)
+            {
+                bothSides = material.m_IsDoubleSided;
+                SDL_BindGPUGraphicsPipeline(pass, GetNative(device, bothSides ? doubleSided : singleSided));
+                pipelineChanged = true;
+            }
+            if (pipelineChanged)
+            {
+                SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, frameSlot, &frameConstants, sizeof frameConstants);
+                if (graphDraw)
+                {
+                    SDL_PushGPUFragmentUniformData
+                    (
+                        device.m_CommandBuffer,
+                        0,
+                        viewer.m_GraphParameters.data(),
+                        static_cast<u32>(viewer.m_GraphParameters.size() * sizeof(f32))
+                    );
+                }
+                pipelineChanged = false;
+            }
+            std::memcpy(viewConstants.m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof viewConstants.m_WorldRows);
+            std::memcpy(viewConstants.m_NormalRows, draw.m_NormalRows, sizeof viewConstants.m_NormalRows);
+            SDL_PushGPUVertexUniformData(device.m_CommandBuffer, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+            SDL_GPUTextureSamplerBinding bindings[PBR_MODEL_SAMPLER_COUNT];
+            if (graphDraw)
+            {
+                const TextureResource* white = core::FindHandlePoolItem(device.m_Textures, viewer.m_DefaultWhite);
+                for (u32 slot = 0; slot < 5; ++slot)
+                {
+                    const TextureResource* texture = slot < MATERIAL_TEXTURE_SLOT_COUNT
+                                                         ? core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot])
+                                                         : nullptr;
+                    texture = texture != nullptr ? texture : white;
+                    bindings[slot] = { .texture = texture->m_Native, .sampler = texture->m_Sampler };
+                }
+                fillEnvironment(bindings);
+                SDL_BindGPUFragmentSamplers(pass, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
+                SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+                continue;
+            }
+            SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_MATERIAL, &material.m_Constants, sizeof material.m_Constants);
+            for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
+            {
+                const TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, material.m_Textures[slot]);
+                bindings[PbrRegisterOfSlot(slot)] = { .texture = texture->m_Native, .sampler = viewer.m_Samplers[material.m_Samplers[slot]] };
+            }
+            fillEnvironment(bindings);
+            SDL_BindGPUFragmentSamplers(pass, 0, bindings, PBR_MODEL_SAMPLER_COUNT);
+            SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+        }
+    };
+
+    FrameGraphTexture viewerDepth;  // created by the Viewer pass, loaded and tested (not written) by the Transparent pass
     AddPass
     (
         graph,
@@ -1022,7 +1179,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                 colorDecl.m_ClearValue.m_Value[c] = VIEWER_CLEAR_COLOR[c];
             }
             WriteColorAttachment(builder, target, colorDecl);
-            const FrameGraphTexture depth = CreateTransientTexture
+            viewerDepth = CreateTransientTexture
             (
                 builder,
                 { .m_DebugName = "ViewerDepth",
@@ -1032,157 +1189,59 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             );
             FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
             depthDecl.m_ClearValue.m_Value[0] = 1.0f;
-            WriteDepthAttachment(builder, depth, depthDecl);
+            WriteDepthAttachment(builder, viewerDepth, depthDecl);
         },
         [&](const FrameGraphPassContext& context)
         {
             SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
-            const TextureResource* specular = core::FindHandlePoolItem(device.m_Textures, viewer.m_SpecularCube);
-            const TextureResource* brdf = core::FindHandlePoolItem(device.m_Textures, viewer.m_BrdfLut);
-            const TextureResource* shadow = core::FindHandlePoolItem(device.m_Textures, viewer.m_ShadowMap);
-            // Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
-            const auto pushViewAndFrame = [&]()
-            {
-                SDL_PushGPUVertexUniformData
-                (
-                    device.m_CommandBuffer,
-                    VERTEX_UNIFORM_SLOT_VIEW,
-                    &viewConstants,
-                    sizeof viewConstants
-                );
-                SDL_PushGPUFragmentUniformData
-                (
-                    device.m_CommandBuffer,
-                    FRAGMENT_UNIFORM_SLOT_FRAME,
-                    &frameConstants,
-                    sizeof frameConstants
-                );
-            };
-            const auto fillEnvironment = [&](SDL_GPUTextureSamplerBinding(&bindings)[VIEWER_TEXTURE_SLOT_COUNT])
-            {
-                bindings[SAMPLER_SLOT_SPECULAR] = { .texture = specular->m_Native, .sampler = specular->m_Sampler };
-                bindings[SAMPLER_SLOT_BRDF] = { .texture = brdf->m_Native, .sampler = brdf->m_Sampler };
-                bindings[SAMPLER_SLOT_SHADOW] = { .texture = shadow->m_Native, .sampler = shadow->m_Sampler };
-            };
             // 1. The environment as the background: one triangle over the whole target, no depth.
             {
+                const TextureResource* specular = core::FindHandlePoolItem(device.m_Textures, viewer.m_SpecularCube);
+                const TextureResource* brdf = core::FindHandlePoolItem(device.m_Textures, viewer.m_BrdfLut);
+                const TextureResource* shadow = core::FindHandlePoolItem(device.m_Textures, viewer.m_ShadowMap);
                 const TextureResource* white = core::FindHandlePoolItem(device.m_Textures, viewer.m_DefaultWhite);
                 SDL_GPUTextureSamplerBinding bindings[VIEWER_TEXTURE_SLOT_COUNT];
                 for (u32 slot = 0; slot < VIEWER_TEXTURE_SLOT_COUNT; ++slot)
                 {
                     bindings[slot] = { .texture = white->m_Native, .sampler = white->m_Sampler };
                 }
-                fillEnvironment(bindings);
+                bindings[SAMPLER_SLOT_SPECULAR] = { .texture = specular->m_Native, .sampler = specular->m_Sampler };
+                bindings[SAMPLER_SLOT_BRDF] = { .texture = brdf->m_Native, .sampler = brdf->m_Sampler };
+                bindings[SAMPLER_SLOT_SHADOW] = { .texture = shadow->m_Native, .sampler = shadow->m_Sampler };
                 SDL_BindGPUGraphicsPipeline(pass, GetNative(device, viewer.m_BackgroundPipeline));
-                pushViewAndFrame();
+                // Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
+                SDL_PushGPUVertexUniformData(device.m_CommandBuffer, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+                SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_FRAME, &frameConstants, sizeof frameConstants);
                 SDL_BindGPUFragmentSamplers(pass, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
                 SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
             }
-            // 2. The model: one indexed draw per instance.
-            const SDL_GPUBufferBinding vertexBinding = { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 };
-            const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, viewer.m_Indices), .offset = 0 };
-            SDL_BindGPUVertexBuffers(pass, 0, &vertexBinding, 1);
-            SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            // With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
-            // in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
-            const bool graphDraw = usesGraphMaterial;
-            const GraphicsPipelineHandle singleSided = graphDraw ? viewer.m_GraphPipeline : viewer.m_ModelPipeline;
-            const GraphicsPipelineHandle doubleSided =
-                graphDraw ? viewer.m_GraphPipelineBothSides : viewer.m_ModelPipelineDoubleSided;
-            const u32 frameSlot = graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
-            bool bothSides = false;
-            bool pipelineChanged = true;
-            SDL_BindGPUGraphicsPipeline(pass, GetNative(device, singleSided));
-            for (const ViewerDraw& draw : viewer.m_Draws)
-            {
-                const ViewerMaterial& material = viewer.m_Materials[draw.m_Material];
-                if (material.m_IsDoubleSided != bothSides)
-                {
-                    bothSides = material.m_IsDoubleSided;
-                    SDL_BindGPUGraphicsPipeline(pass, GetNative(device, bothSides ? doubleSided : singleSided));
-                    pipelineChanged = true;
-                }
-                if (pipelineChanged)
-                {
-                    SDL_PushGPUFragmentUniformData
-                    (
-                        device.m_CommandBuffer,
-                        frameSlot,
-                        &frameConstants,
-                        sizeof frameConstants
-                    );
-                    if (graphDraw)
-                    {
-                        SDL_PushGPUFragmentUniformData
-                        (
-                            device.m_CommandBuffer,
-                            0,
-                            viewer.m_GraphParameters.data(),
-                            static_cast<u32>(viewer.m_GraphParameters.size() * sizeof(f32))
-                        );
-                    }
-                    pipelineChanged = false;
-                }
-                std::memcpy
-                (
-                    viewConstants.m_WorldRows,
-                    draw.m_WorldFromLocal.m_Values,
-                    sizeof viewConstants.m_WorldRows
-                );
-                std::memcpy(viewConstants.m_NormalRows, draw.m_NormalRows, sizeof viewConstants.m_NormalRows);
-                SDL_PushGPUVertexUniformData
-                (
-                    device.m_CommandBuffer,
-                    VERTEX_UNIFORM_SLOT_VIEW,
-                    &viewConstants,
-                    sizeof viewConstants
-                );
-                SDL_GPUTextureSamplerBinding bindings[VIEWER_TEXTURE_SLOT_COUNT];
-                if (graphDraw)
-                {
-                    const TextureResource* white = core::FindHandlePoolItem(device.m_Textures, viewer.m_DefaultWhite);
-                    for (u32 slot = 0; slot < 5; ++slot)
-                    {
-                        const TextureResource* texture =
-                            slot < MATERIAL_TEXTURE_SLOT_COUNT
-                                ? core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot])
-                                : nullptr;
-                        texture = texture != nullptr ? texture : white;
-                        bindings[slot] = { .texture = texture->m_Native, .sampler = texture->m_Sampler };
-                    }
-                    fillEnvironment(bindings);
-                    SDL_BindGPUFragmentSamplers(pass, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
-                    SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
-                    continue;
-                }
-                MaterialConstants constants = {};
-                std::memcpy(constants.m_BaseColor, material.m_BaseColor, sizeof constants.m_BaseColor);
-                std::memcpy
-                (
-                    constants.m_MetalRoughNormalOcclusion,
-                    material.m_MetallicRoughnessNormalOcclusion,
-                    sizeof constants.m_MetalRoughNormalOcclusion
-                );
-                std::memcpy(constants.m_EmissiveCutoff, material.m_EmissiveCutoff, sizeof constants.m_EmissiveCutoff);
-                SDL_PushGPUFragmentUniformData
-                (
-                    device.m_CommandBuffer,
-                    FRAGMENT_UNIFORM_SLOT_MATERIAL,
-                    &constants,
-                    sizeof constants
-                );
-                for (u32 slot = 0; slot < 5; ++slot)
-                {
-                    const TextureResource* texture =
-                        core::FindHandlePoolItem(device.m_Textures, material.m_Textures[slot]);
-                    bindings[slot] = { .texture = texture->m_Native, .sampler = texture->m_Sampler };
-                }
-                fillEnvironment(bindings);
-                SDL_BindGPUFragmentSamplers(pass, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
-                SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
-            }
+            // 2. The opaque and alpha-masked instances: one indexed draw per instance.
+            recordDraws(pass, opaqueDraws, false);
         }
     );
+    if (!blendDraws.empty())
+    {
+        // The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque pass wrote
+        // (the blend pipelines have depth writes off). The compiler merges it into the Viewer render pass.
+        AddPass
+        (
+            graph,
+            "Transparent",
+            [&](FrameGraphPassBuilder& builder)
+            {
+                if (hasShadow)
+                {
+                    SampleTexture(builder, shadowTexture);
+                }
+                WriteColorAttachment(builder, target, { .m_KeepsContents = true });
+                WriteDepthAttachment(builder, viewerDepth, { .m_KeepsContents = true });
+            },
+            [&](const FrameGraphPassContext& context)
+            {
+                recordDraws(static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass), blendDraws, true);
+            }
+        );
+    }
     if (pixels != nullptr)
     {
         AddPass
