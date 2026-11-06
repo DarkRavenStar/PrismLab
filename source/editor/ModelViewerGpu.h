@@ -38,6 +38,7 @@ struct ModelViewerGpu
     std::vector<f32> m_GraphParameters;  // MaterialResult::m_Params last sent, to find value edits
     SDL_Texture* m_Texture = nullptr;
     std::vector<u8> m_Pixels;
+    std::vector<render::LightHandle> m_PanelLights;  // the lights made from the panel's list, replaced every frame
     std::string m_LoadedModelPath;  // the request's path the viewer currently holds ("" = the material grid)
     std::string m_LoadedEnvironmentPath;
     f32 m_Yaw = 0.6f;

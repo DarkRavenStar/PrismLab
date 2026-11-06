@@ -1,5 +1,8 @@
 // source/editor/ModelViewerGpu.cpp
 // Device + viewer created on first use; the model and environment are re-uploaded only when the request's choice changes.
+#include <algorithm>
+#include <cmath>
+
 #include <SDL3/SDL.h>
 #include <core/Log.h>
 #include <editor/ModelViewerGpu.h>
@@ -101,6 +104,66 @@ bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
     return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
 }
 
+// The panel's lights as renderer lights: rebuilt every frame (a handful of records), so an edit takes effect at once.
+void UpdateLights(ModelViewerGpu& gpu, const ModelViewerRequest& request)
+{
+    constexpr f32 SPOT_INNER_FRACTION = 0.7f;  // inner cone as a fraction of the outer cone
+    for (const render::LightHandle handle : gpu.m_PanelLights)
+    {
+        render::ViewerRemoveLight(gpu.m_Viewer, handle);
+    }
+    gpu.m_PanelLights.clear();
+    render::ViewerSetModelLightsEnabled(gpu.m_Viewer, request.m_UsesModelLights);
+    const core::Sphere bounds = gpu.m_Viewer.m_BoundingSphere;
+    const f32 radius = std::fmax(bounds.m_Radius, 1e-3f);
+    for (const PanelLight& light : request.m_Lights)
+    {
+        if (!light.m_IsEnabled)
+        {
+            continue;
+        }
+        const f32 azimuth = light.m_AzimuthDegrees * DEGREES_TO_RADIANS;
+        const f32 elevation = light.m_ElevationDegrees * DEGREES_TO_RADIANS;
+        const core::Vec3 towardsLight = { std::cos(elevation) * std::sin(azimuth),
+                                          std::sin(elevation),
+                                          std::cos(elevation) * std::cos(azimuth) };
+        const core::Vec3 position = bounds.m_Center + towardsLight * (radius * light.m_DistanceRadii);
+        const f32 candela = light.m_Intensity * radius * radius;
+        render::LightRecord record;
+        switch (light.m_Type)
+        {
+            case PanelLightType::DIRECTIONAL:
+                record = render::MakeDirectionalLight(towardsLight * -1.0f, light.m_Intensity, light.m_CastsShadow);
+                break;
+            case PanelLightType::POINT:
+                record = render::MakePointLight(position, candela);
+                break;
+            case PanelLightType::SPOT:
+                record = render::MakeSpotLight
+                (
+                    position,
+                    towardsLight * -1.0f,
+                    candela,
+                    light.m_OuterConeDegrees * DEGREES_TO_RADIANS * SPOT_INNER_FRACTION,
+                    light.m_OuterConeDegrees * DEGREES_TO_RADIANS
+                );
+                break;
+        }
+        std::copy(light.m_Color, light.m_Color + 4, record.m_Color);
+        const render::LightHandle handle = render::ViewerAddLight(gpu.m_Viewer, record);
+        if (!core::IsInvalidHandle(handle))
+        {
+            gpu.m_PanelLights.push_back(handle);
+        }
+    }
+    render::ShadowSettings shadow = gpu.m_Viewer.m_Shadow;
+    shadow.m_IsEnabled = request.m_IsShadowEnabled;
+    shadow.m_DepthBiasTexels = request.m_ShadowDepthBiasTexels;
+    shadow.m_NormalBiasTexels = request.m_ShadowNormalBiasTexels;
+    shadow.m_PcfRadius = static_cast<u32>(std::max(request.m_ShadowPcfRadius, 0));
+    render::ViewerSetShadowSettings(gpu.m_Viewer, shadow);
+}
+
 // Hands the open document's compiled material to the viewer: a recompile for new HLSL, a plain value update for edits.
 void UpdateGraphMaterial(ModelViewerGpu& gpu, ModelViewerPanel& panel, const MaterialResult* material)
 {
@@ -171,6 +234,7 @@ SDL_Texture* UpdateModelViewerGpu(
         LoadEnvironment(gpu, panel);
     }
     gpu.m_IsLoaded = true;
+    UpdateLights(gpu, request);
     UpdateGraphMaterial(gpu, panel, material);
     const u64 now = SDL_GetTicks();
     const f32 seconds = gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;

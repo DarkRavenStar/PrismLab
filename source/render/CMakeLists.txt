@@ -4,7 +4,7 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp SceneTables.cpp Cull.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp ModelShowcase.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -14,11 +14,16 @@ target_include_directories(prismlab_render_core SYSTEM PRIVATE ${CMAKE_SOURCE_DI
 add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz/miniz.c)
 target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
 target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz)
-target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile)
+target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect)
+if(TARGET metagen)
+    # Light and shadow settings are reflected (inspector, JSON); an Android cross build has no host metagen and goes without.
+    metagen_target(prismlab_render_core HEADERS Lights.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    target_compile_definitions(prismlab_render_core PUBLIC PRISMLAB_HAS_REFLECT)
+endif()
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp LIBS prismlab::render_core)
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
     add_executable(render_dod_parallel_bench bench/DodParallelBench.cpp)
@@ -59,7 +64,7 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:prismlab_render>/shaders"
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
@@ -79,6 +84,12 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND prismlab_render --viewer-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_material_grid.png" --backend ${backend}
             )
             set_tests_properties(prismlab_render_viewer_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+            # Direct lights: the lit grid with the sky's sun as a shadow-casting directional light.
+            add_test(
+                NAME prismlab_render_viewer_lights_golden_${backend}
+                COMMAND prismlab_render --viewer-lights-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_lit_grid.png" --backend ${backend}
+            )
+            set_tests_properties(prismlab_render_viewer_lights_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
         endforeach()
         # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
         if(TARGET metagen AND PRISMLAB_BUILD_TESTS)

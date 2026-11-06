@@ -6,6 +6,11 @@
 //   --viewer grid|model.gltf|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size N] --screenshot out.png
 //                                           PBR model viewer: a model lit by an environment (image based lighting)
 //   --viewer-golden golden.png [--write]    the viewer's golden image: the built-in material grid in the procedural sky
+//   --viewer-lights-golden golden.png [--write]   the lit grid (ground, cube) with the sky's sun as a shadow-casting light
+//   --light model|none|sun|point|spot[,...] direct lights of the viewer: the model's own (default), none, the sun that matches
+//                                           the procedural sky (--sun-scale S multiplies its illuminance), a point light, a spot
+//                                           light; --shadow on|off, --shadow-size N
+//   --viewer lit-grid                       the material grid above a ground plane with a cube (for shadows)
 //   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
 // --backend direct3d12|vulkan picks the GPU backend; --shaders DIR points at the compiled shaders.
 #include <algorithm>
@@ -60,6 +65,11 @@ struct FormatOptions
     const char* m_Models = nullptr;  // --models a.glb,b.glb: the stress scene made of these models (showcase)
     const char* m_Environment = "sky";
     const char* m_ViewerGoldenPath = nullptr;
+    const char* m_ViewerLightsGoldenPath = nullptr;
+    std::string m_Light = "model";  // --light
+    bool m_IsShadowEnabled = true;  // --shadow on|off
+    u32 m_ShadowSize = DEFAULT_SHADOW_RESOLUTION;  // --shadow-size
+    f32 m_SunScale = 1.0f;  // --sun-scale: the sun light is this many times the illuminance that matches the sky
     f32 m_Yaw = 0.6f;
     f32 m_Pitch = 0.25f;
     bool m_ShouldWriteGolden = false;
@@ -126,6 +136,26 @@ FormatOptions ParseOptions(int argc, char** argv)
         else if (arg == "--viewer-golden" && hasValue)
         {
             options.m_ViewerGoldenPath = argv[++i];
+        }
+        else if (arg == "--viewer-lights-golden" && hasValue)
+        {
+            options.m_ViewerLightsGoldenPath = argv[++i];
+        }
+        else if (arg == "--light" && hasValue)
+        {
+            options.m_Light = argv[++i];
+        }
+        else if (arg == "--shadow" && hasValue)
+        {
+            options.m_IsShadowEnabled = std::strcmp(argv[++i], "off") != 0;
+        }
+        else if (arg == "--sun-scale" && hasValue)
+        {
+            options.m_SunScale = static_cast<f32>(std::atof(argv[++i]));
+        }
+        else if (arg == "--shadow-size" && hasValue)
+        {
+            options.m_ShadowSize = static_cast<u32>(std::atoi(argv[++i]));
         }
         else if (arg == "--env" && hasValue)
         {
@@ -517,6 +547,53 @@ bool BuildEnvironment(const char* name, BakedIbl& ibl)
     return true;
 }
 
+// Adds the lights named by --light (a comma separated list) to the viewer. "model" is already there (ViewerSetModel adds the
+// file's lights), "none" removes everything first. The sun matches the procedural sky; the point and the spot light are placed
+// relative to the model so any model gets a visible effect.
+void ApplyLightOption(ModelViewer& viewer, const std::string& names, const core::Sphere& bounds, f32 sunScale)
+{
+    constexpr f32 POINT_LIGHT_CANDELA_PER_SQUARE_RADIUS = 6.0f;  // illuminance of about 6 lux at one radius
+    constexpr f32 SPOT_INNER_CONE = 0.25f;
+    constexpr f32 SPOT_OUTER_CONE = 0.45f;
+    const SkyDesc sky;
+    size_t begin = 0;
+    while (begin <= names.size())
+    {
+        size_t end = names.find(',', begin);
+        end = end == std::string::npos ? names.size() : end;
+        const std::string name = names.substr(begin, end - begin);
+        const f32 radius = std::fmax(bounds.m_Radius, 1e-3f);
+        if (name == "none")
+        {
+            ViewerClearLights(viewer);
+        }
+        else if (name == "sun")
+        {
+            ViewerAddLight(viewer, MakeSunLight(sky.m_SunDirection, sky.m_SunRadiance * sunScale, sky.m_SunAngularRadius));
+        }
+        else if (name == "point")
+        {
+            const core::Vec3 position = bounds.m_Center + core::Vec3{ -0.6f, 0.7f, 0.8f } * radius;
+            ViewerAddLight(viewer, MakePointLight(position, POINT_LIGHT_CANDELA_PER_SQUARE_RADIUS * radius * radius));
+        }
+        else if (name == "spot")
+        {
+            const core::Vec3 position = bounds.m_Center + core::Vec3{ 0.5f, 1.2f, 1.2f } * radius;
+            const core::Vec3 direction = bounds.m_Center - position;
+            ViewerAddLight
+            (
+                viewer,
+                MakeSpotLight(position, direction, POINT_LIGHT_CANDELA_PER_SQUARE_RADIUS * radius * radius * 3.0f, SPOT_INNER_CONE, SPOT_OUTER_CONE)
+            );
+        }
+        else if (!name.empty() && name != "model")
+        {
+            std::fprintf(stderr, "prismlab_render: unknown --light %s (model|none|sun|point|spot)\n", name.c_str());
+        }
+        begin = end + 1;
+    }
+}
+
 // Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size).
 int RenderViewer(
     const FormatOptions& options,
@@ -559,6 +636,10 @@ int RenderViewer(
     {
         model = MakeMaterialGridModel(VIEWER_GRID_COLUMNS, VIEWER_GRID_ROWS);
     }
+    else if (std::strcmp(modelName, "lit-grid") == 0)
+    {
+        model = MakeLitGridModel(VIEWER_GRID_COLUMNS, VIEWER_GRID_ROWS);
+    }
     else
     {
         GltfReport report;
@@ -580,7 +661,14 @@ int RenderViewer(
     ViewerCamera view;
     view.m_Yaw = options.m_Yaw;
     view.m_Pitch = options.m_Pitch;
-    const bool ok = ready && ViewerRender(viewer, view, &rgba);
+    ShadowSettings shadow;
+    shadow.m_IsEnabled = options.m_IsShadowEnabled;
+    shadow.m_Resolution = options.m_ShadowSize;
+    if (ready)
+    {
+        ApplyLightOption(viewer, options.m_Light, model.m_BoundingSphere, options.m_SunScale);
+    }
+    const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) && ViewerRender(viewer, view, &rgba);
     backend = device.m_Capabilities.m_Driver;
     DestroyModelViewer(viewer);
     DestroyDevice(device);
@@ -628,6 +716,35 @@ int RunViewerGolden(const FormatOptions& options)
         rgba,
         VIEWER_GOLDEN_SIZE,
         options.m_ViewerGoldenPath,
+        options.m_ShouldWriteGolden,
+        backend
+    );
+}
+
+constexpr f32 LIGHTS_GOLDEN_YAW = 0.35f;
+constexpr f32 LIGHTS_GOLDEN_PITCH = 0.5f;
+constexpr f32 LIGHTS_GOLDEN_SUN_SCALE = 5.0f;  // the matching sun is subtle next to the sky; the golden wants visible shadows
+
+int RunViewerLightsGolden(const FormatOptions& options)
+{
+    std::vector<u8> rgba;
+    std::string backend;
+    FormatOptions goldenOptions = options;
+    goldenOptions.m_Yaw = LIGHTS_GOLDEN_YAW;
+    goldenOptions.m_Pitch = LIGHTS_GOLDEN_PITCH;
+    goldenOptions.m_Light = "sun";
+    goldenOptions.m_SunScale = LIGHTS_GOLDEN_SUN_SCALE;
+    goldenOptions.m_IsShadowEnabled = true;
+    goldenOptions.m_ShadowSize = DEFAULT_SHADOW_RESOLUTION;
+    if (const int code = RenderViewer(goldenOptions, "lit-grid", "sky", VIEWER_GOLDEN_SIZE, rgba, backend))
+    {
+        return code;
+    }
+    return CompareWithGolden
+    (
+        rgba,
+        VIEWER_GOLDEN_SIZE,
+        options.m_ViewerLightsGoldenPath,
         options.m_ShouldWriteGolden,
         backend
     );
@@ -974,6 +1091,10 @@ int main(int argc, char** argv)
     if (options.m_GoldenPath != nullptr)
     {
         return RunGoldenCheck(options);
+    }
+    if (options.m_ViewerLightsGoldenPath != nullptr)
+    {
+        return RunViewerLightsGolden(options);
     }
     if (options.m_ViewerGoldenPath != nullptr)
     {

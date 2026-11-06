@@ -202,6 +202,37 @@ inline Mat4 Perspective(f32 fovYRadians, f32 aspect, f32 nearPlane, f32 farPlane
     return m;
 }
 
+// Right-handed orthographic projection with clip depth 0 at the near plane and 1 at the far plane (the same depth
+// convention as Perspective). The box is [left, right] x [bottom, top] x [-nearPlane, -farPlane] in view space.
+inline Mat4 Orthographic(f32 left, f32 right, f32 bottom, f32 top, f32 nearPlane, f32 farPlane)
+{
+    const f32 width = right - left;
+    const f32 height = top - bottom;
+    const f32 depth = nearPlane - farPlane;
+    Mat4 m;
+    const f32 v[16] = { 2.0f / width, 0, 0, -(right + left) / width,
+                        0, 2.0f / height, 0, -(top + bottom) / height,
+                        0, 0, 1.0f / depth, nearPlane / depth,
+                        0, 0, 0, 1 };
+    for (u32 i = 0; i < 16; ++i)
+    {
+        m.m_Values[i] = v[i];
+    }
+    return m;
+}
+
+// `m` applied to the point (x, y, z, 1) and divided by w.
+inline Vec3 ProjectPoint(const Mat4& m, Vec3 p)
+{
+    const f32* a = m.m_Values;
+    const f32 x = a[0] * p.m_X + a[1] * p.m_Y + a[2] * p.m_Z + a[3];
+    const f32 y = a[4] * p.m_X + a[5] * p.m_Y + a[6] * p.m_Z + a[7];
+    const f32 z = a[8] * p.m_X + a[9] * p.m_Y + a[10] * p.m_Z + a[11];
+    const f32 w = a[12] * p.m_X + a[13] * p.m_Y + a[14] * p.m_Z + a[15];
+    const f32 inverseW = w != 0.0f ? 1.0f / w : 1.0f;
+    return { x * inverseW, y * inverseW, z * inverseW };
+}
+
 // Six normalized planes (a, b, c, d), n.p + d >= 0 inside: left, right, bottom, top, near, far.
 struct Frustum
 {

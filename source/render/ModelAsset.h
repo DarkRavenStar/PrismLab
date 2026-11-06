@@ -10,6 +10,7 @@
 #include <core/BasicTypes.h>
 #include <core/Math.h>
 
+#include "Lights.h"
 #include "Mesh.h"
 
 namespace render
@@ -74,6 +75,7 @@ struct ModelAsset
     std::vector<ModelMaterial> m_Materials;
     std::vector<ModelImage> m_Images;
     std::vector<ModelInstance> m_Instances;
+    std::vector<LightRecord> m_Lights;  // KHR_lights_punctual lights of the file, in model space (position and direction already transformed by the node)
     core::Sphere m_BoundingSphere;  // all instances together, in model space
 };
 
@@ -83,4 +85,8 @@ void ComputeModelBounds(ModelAsset& model);
 // The classic material test: a grid of spheres, metallic 0 to 1 down the rows, roughness 0.05 to 1 along the columns, one
 // base colour. Needs no file, so it is the golden image and the viewer's built-in model.
 ModelAsset MakeMaterialGridModel(u32 columns, u32 rows);
+
+// The material grid standing above a ground plane, with a cube on the ground in front of it: something to cast shadows on
+// something. No lights of its own (the viewer adds them, prismlab_render --light).
+ModelAsset MakeLitGridModel(u32 columns, u32 rows);
 }  // namespace render

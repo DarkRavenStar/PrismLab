@@ -40,8 +40,20 @@ struct FrameConstantsFragment
     f32 m_CameraPosition[4];
     f32 m_Sh[SH_COEFFICIENT_COUNT][4];
     f32 m_ExposureAndSpecularMip[4];
+    core::Mat4 m_ShadowViewProjection;
+    f32 m_ShadowParameters[4];  // depth bias (clip depth), normal offset (world units), 1 / resolution, 1 = shadow map valid
+    f32 m_LightInfo[4];  // light count, PCF radius
+    ShaderLight m_Lights[MAX_SHADER_LIGHTS];
 };
-static_assert(sizeof(FrameConstantsFragment) == 176);
+// The HLSL mirror is FrameConstantsFragment in shaders/PbrLighting.hlsli (float4 / row_major float4x4 / PunctualLight, 16-byte
+// aligned members): these offsets are what DXC lays out for it.
+static_assert(offsetof(FrameConstantsFragment, m_Sh) == 16);
+static_assert(offsetof(FrameConstantsFragment, m_ExposureAndSpecularMip) == 160);
+static_assert(offsetof(FrameConstantsFragment, m_ShadowViewProjection) == 176);
+static_assert(offsetof(FrameConstantsFragment, m_ShadowParameters) == 240);
+static_assert(offsetof(FrameConstantsFragment, m_LightInfo) == 256);
+static_assert(offsetof(FrameConstantsFragment, m_Lights) == 272);
+static_assert(sizeof(FrameConstantsFragment) == 176 + 64 + 16 + 16 + MAX_SHADER_LIGHTS * 64);
 
 struct MaterialConstants
 {
@@ -248,6 +260,11 @@ void ReleaseModel(ModelViewer& viewer)
     viewer.m_Indices = {};
     viewer.m_Draws.clear();
     viewer.m_Materials.clear();
+    for (const LightHandle light : viewer.m_ModelLights)
+    {
+        RemoveLight(viewer.m_Lights, light);
+    }
+    viewer.m_ModelLights.clear();
 }
 }  // namespace
 
@@ -261,6 +278,9 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     viewer.m_ModelVertexShader = LoadShader(device, shaderDirectory, "VSModel", ShaderStage::VERTEX, 1, 0);
     viewer.m_ModelFragment =
         LoadShader(device, shaderDirectory, "PSModel", ShaderStage::FRAGMENT, 2, VIEWER_TEXTURE_SLOT_COUNT);
+    viewer.m_Lights = CreateLightTable();
+    viewer.m_ShadowVertexShader = LoadShader(device, shaderDirectory, "VSShadow", ShaderStage::VERTEX, 1, 0);
+    viewer.m_ShadowFragmentShader = LoadShader(device, shaderDirectory, "PSShadow", ShaderStage::FRAGMENT, 0, 0);
     viewer.m_BackgroundVertex = LoadShader(device, shaderDirectory, "VSBackground", ShaderStage::VERTEX, 1, 0);
     viewer.m_BackgroundFragment =
         LoadShader(device, shaderDirectory, "PSBackground", ShaderStage::FRAGMENT, 1, VIEWER_TEXTURE_SLOT_COUNT);
@@ -288,6 +308,23 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
                                       .m_Format = VertexFormat::FLOAT2,
                                       .m_Offset = offsetof(Vertex, m_Uv) };
     modelPipeline.m_AttributeCount = 3;
+    // The shadow pass draws the same vertices into a depth-only target; both faces cast, so thin geometry does not leak light.
+    GraphicsPipelineDesc shadowPipeline = modelPipeline;
+    shadowPipeline.m_DebugName = "pbr shadow";
+    shadowPipeline.m_VertexShader = viewer.m_ShadowVertexShader;
+    shadowPipeline.m_FragmentShader = viewer.m_ShadowFragmentShader;
+    shadowPipeline.m_ColorFormat = TextureFormat::NONE;
+    shadowPipeline.m_IsBackFaceCullingEnabled = false;
+    viewer.m_ShadowPipeline = CreateGraphicsPipeline(device, shadowPipeline);
+    viewer.m_ShadowMap = CreateTexture
+    (
+        device,
+        { .m_DebugName = "ViewerShadowMap",
+          .m_Width = viewer.m_Shadow.m_Resolution,
+          .m_Height = viewer.m_Shadow.m_Resolution,
+          .m_Format = TextureFormat::D32F,
+          .m_IsSampledDepth = true }
+    );
     viewer.m_ModelPipeline = CreateGraphicsPipeline(device, modelPipeline);
     modelPipeline.m_DebugName = "pbr model double sided";
     modelPipeline.m_IsBackFaceCullingEnabled = false;
@@ -307,7 +344,8 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
         !core::IsInvalidHandle(viewer.m_ModelVertexShader) && !core::IsInvalidHandle(viewer.m_ModelFragment) &&
         !core::IsInvalidHandle(viewer.m_BackgroundVertex) && !core::IsInvalidHandle(viewer.m_BackgroundFragment) &&
         !core::IsInvalidHandle(viewer.m_ModelPipeline) && !core::IsInvalidHandle(viewer.m_ModelPipelineDoubleSided) &&
-        !core::IsInvalidHandle(viewer.m_BackgroundPipeline) && !core::IsInvalidHandle(viewer.m_ColorTarget);
+        !core::IsInvalidHandle(viewer.m_BackgroundPipeline) && !core::IsInvalidHandle(viewer.m_ColorTarget) &&
+        !core::IsInvalidHandle(viewer.m_ShadowPipeline) && !core::IsInvalidHandle(viewer.m_ShadowMap);
     if (!ok)
     {
         DestroyModelViewer(viewer);
@@ -326,6 +364,11 @@ void DestroyModelViewer(ModelViewer& viewer)
         DestroyTexture(device, viewer.m_DefaultWhite);
         DestroyTexture(device, viewer.m_DefaultNormal);
         DestroyTexture(device, viewer.m_ColorTarget);
+        DestroyTexture(device, viewer.m_ShadowMap);
+        DestroyGraphicsPipeline(device, viewer.m_ShadowPipeline);
+        DestroyShader(device, viewer.m_ShadowVertexShader);
+        DestroyShader(device, viewer.m_ShadowFragmentShader);
+        DestroyLightTable(viewer.m_Lights);
         DestroyGraphicsPipeline(device, viewer.m_ModelPipeline);
         DestroyGraphicsPipeline(device, viewer.m_ModelPipelineDoubleSided);
         DestroyGraphicsPipeline(device, viewer.m_GraphPipeline);
@@ -456,6 +499,14 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model)
         viewer.m_Draws.push_back(draw);
     }
     viewer.m_BoundingSphere = model.m_BoundingSphere;
+    for (const LightRecord& light : model.m_Lights)
+    {
+        const LightHandle handle = AddLight(viewer.m_Lights, light);
+        if (!core::IsInvalidHandle(handle))
+        {
+            viewer.m_ModelLights.push_back(handle);
+        }
+    }
     return EndFrame(device, {}, nullptr);
 }
 
@@ -567,7 +618,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
     const float ior = max(s.specular_ior, 1.0);
     const float f0Dielectric = ((ior - 1.0) / (ior + 1.0)) * ((ior - 1.0) / (ior + 1.0));
     const float3 n = dot(s.geometry_normal, s.geometry_normal) > 0.0 ? normalize(s.geometry_normal) : mi.normal;
-    const float3 color = ShadePbr(s.base_color, saturate(s.base_metalness), clamp(s.specular_roughness, 0.04, 1.0), f0Dielectric, n, mi.view, 1.0, s.emission_color);
+    const float3 color = ShadePbr(s.base_color, saturate(s.base_metalness), clamp(s.specular_roughness, 0.04, 1.0), f0Dielectric, v.worldPosition, n, mi.view, 1.0, s.emission_color);
     return float4(ToDisplay(color), 1.0);
 }
 )";
@@ -760,6 +811,62 @@ MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
     return viewer.m_GraphState;
 }
 
+LightHandle ViewerAddLight(ModelViewer& viewer, const LightRecord& light)
+{
+    return AddLight(viewer.m_Lights, light);
+}
+
+bool ViewerRemoveLight(ModelViewer& viewer, LightHandle handle)
+{
+    std::erase(viewer.m_ModelLights, handle);
+    return RemoveLight(viewer.m_Lights, handle);
+}
+
+void ViewerClearLights(ModelViewer& viewer)
+{
+    ClearLights(viewer.m_Lights);
+    viewer.m_ModelLights.clear();
+}
+
+void ViewerSetModelLightsEnabled(ModelViewer& viewer, bool isEnabled)
+{
+    for (const LightHandle handle : viewer.m_ModelLights)
+    {
+        if (LightRecord* light = FindLight(viewer.m_Lights, handle))
+        {
+            light->m_IsEnabled = isEnabled;
+        }
+    }
+}
+
+bool ViewerSetShadowSettings(ModelViewer& viewer, const ShadowSettings& settings)
+{
+    ShadowSettings clamped = settings;
+    clamped.m_PcfRadius = std::min(clamped.m_PcfRadius, MAX_SHADOW_PCF_RADIUS);
+    clamped.m_Resolution = std::clamp(clamped.m_Resolution, 64u, 8192u);
+    if (clamped.m_Resolution != viewer.m_Shadow.m_Resolution)
+    {
+        Device& device = *viewer.m_Device;
+        const TextureHandle resized = CreateTexture
+        (
+            device,
+            { .m_DebugName = "ViewerShadowMap",
+              .m_Width = clamped.m_Resolution,
+              .m_Height = clamped.m_Resolution,
+              .m_Format = TextureFormat::D32F,
+              .m_IsSampledDepth = true }
+        );
+        if (core::IsInvalidHandle(resized))
+        {
+            return false;
+        }
+        DestroyTexture(device, viewer.m_ShadowMap);
+        viewer.m_ShadowMap = resized;
+    }
+    viewer.m_Shadow = clamped;
+    return true;
+}
+
 MaterialProgramState ViewerWaitGraphMaterial(ModelViewer& viewer)
 {
     if (viewer.m_GraphService != nullptr)
@@ -807,6 +914,30 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     std::memcpy(frameConstants.m_Sh, viewer.m_ShIrradiance, sizeof frameConstants.m_Sh);
     frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
     frameConstants.m_ExposureAndSpecularMip[1] = static_cast<f32>(viewer.m_SpecularMipCount - 1);
+    // Direct lights and the shadow map of the first shadow-casting directional light.
+    ShaderLights lights;
+    PackLights(viewer.m_Lights, lights);
+    std::memcpy(frameConstants.m_Lights, lights.m_Lights, sizeof frameConstants.m_Lights);
+    frameConstants.m_LightInfo[0] = static_cast<f32>(lights.m_Count);
+    frameConstants.m_LightInfo[1] = static_cast<f32>(viewer.m_Shadow.m_PcfRadius);
+    ShadowFit shadowFit;
+    if (viewer.m_Shadow.m_IsEnabled)
+    {
+        if (const LightRecord* caster = FindLight(viewer.m_Lights, lights.m_ShadowCaster))
+        {
+            shadowFit = FitDirectionalShadow(caster->m_Direction, viewer.m_BoundingSphere, viewer.m_Shadow.m_Resolution);
+        }
+    }
+    const bool hasShadow = shadowFit.m_Resolution != 0;
+    if (hasShadow)
+    {
+        frameConstants.m_ShadowViewProjection = shadowFit.m_ViewProjection;
+        frameConstants.m_ShadowParameters[0] =
+            viewer.m_Shadow.m_DepthBiasTexels * shadowFit.m_WorldUnitsPerTexel / shadowFit.m_DepthRange;
+        frameConstants.m_ShadowParameters[1] = viewer.m_Shadow.m_NormalBiasTexels * shadowFit.m_WorldUnitsPerTexel;
+        frameConstants.m_ShadowParameters[2] = 1.0f / static_cast<f32>(shadowFit.m_Resolution);
+        frameConstants.m_ShadowParameters[3] = 1.0f;
+    }
 
     ViewerPollGraphMaterial(viewer);
     const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && !core::IsInvalidHandle(viewer.m_GraphPipeline);
@@ -827,12 +958,64 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
         PackTextureHandle(viewer.m_ColorTarget)
     );
     MarkOutput(graph, target);
+    FrameGraphTexture shadowTexture;
+    if (hasShadow)
+    {
+        shadowTexture = ImportTexture
+        (
+            graph,
+            { .m_DebugName = "ViewerShadowMap",
+              .m_Width = shadowFit.m_Resolution,
+              .m_Height = shadowFit.m_Resolution,
+              .m_Format = FrameGraphTextureFormat::D32F },
+            false,
+            PackTextureHandle(viewer.m_ShadowMap)
+        );
+        AddPass
+        (
+            graph,
+            "Shadow",
+            [&](FrameGraphPassBuilder& builder)
+            {
+                FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
+                depthDecl.m_ClearValue.m_Value[0] = 1.0f;
+                WriteDepthAttachment(builder, shadowTexture, depthDecl);
+            },
+            [&](const FrameGraphPassContext& context)
+            {
+                SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
+                const SDL_GPUBufferBinding vertexBinding = { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 };
+                const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, viewer.m_Indices), .offset = 0 };
+                SDL_BindGPUGraphicsPipeline(pass, GetNative(device, viewer.m_ShadowPipeline));
+                SDL_BindGPUVertexBuffers(pass, 0, &vertexBinding, 1);
+                SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+                ViewConstantsVertex shadowView = {};
+                shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
+                for (const ViewerDraw& draw : viewer.m_Draws)
+                {
+                    std::memcpy(shadowView.m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof shadowView.m_WorldRows);
+                    SDL_PushGPUVertexUniformData
+                    (
+                        device.m_CommandBuffer,
+                        VERTEX_UNIFORM_SLOT_VIEW,
+                        &shadowView,
+                        sizeof shadowView
+                    );
+                    SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+                }
+            }
+        );
+    }
     AddPass
     (
         graph,
         "Viewer",
         [&](FrameGraphPassBuilder& builder)
         {
+            if (hasShadow)
+            {
+                SampleTexture(builder, shadowTexture);
+            }
             FrameGraphAttachmentDesc colorDecl = { .m_HasClear = true };
             for (u32 c = 0; c < 4; ++c)
             {
@@ -856,6 +1039,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
             const TextureResource* specular = core::FindHandlePoolItem(device.m_Textures, viewer.m_SpecularCube);
             const TextureResource* brdf = core::FindHandlePoolItem(device.m_Textures, viewer.m_BrdfLut);
+            const TextureResource* shadow = core::FindHandlePoolItem(device.m_Textures, viewer.m_ShadowMap);
             // Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
             const auto pushViewAndFrame = [&]()
             {
@@ -878,6 +1062,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             {
                 bindings[SAMPLER_SLOT_SPECULAR] = { .texture = specular->m_Native, .sampler = specular->m_Sampler };
                 bindings[SAMPLER_SLOT_BRDF] = { .texture = brdf->m_Native, .sampler = brdf->m_Sampler };
+                bindings[SAMPLER_SLOT_SHADOW] = { .texture = shadow->m_Native, .sampler = shadow->m_Sampler };
             };
             // 1. The environment as the background: one triangle over the whole target, no depth.
             {

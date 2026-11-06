@@ -20,6 +20,7 @@
 
 #include "Device.h"
 #include "Ibl.h"
+#include "Lights.h"
 #include "MaterialProgram.h"
 #include "ModelAsset.h"
 #include "Renderer.h"  // DefaultShaderDirectory: the folder of the compiled shaders next to the executable
@@ -29,7 +30,8 @@
 namespace render
 {
 constexpr u32 VIEWER_TEXTURE_SLOT_COUNT =
-    7;  // base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table
+    8;  // base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table, shadow map
+constexpr u32 SAMPLER_SLOT_SHADOW = 7;
 
 struct ViewerCamera
 {
@@ -72,6 +74,14 @@ struct ModelViewer
     GraphicsPipelineHandle m_ModelPipeline;
     GraphicsPipelineHandle m_ModelPipelineDoubleSided;
     GraphicsPipelineHandle m_BackgroundPipeline;
+    // Direct lights: the table, the model's own lights (glTF) among them, and the shadow pass.
+    LightTable m_Lights;
+    std::vector<LightHandle> m_ModelLights;  // the table entries that came from the model; replaced with the next model
+    ShadowSettings m_Shadow;
+    TextureHandle m_ShadowMap;  // D32F depth target, sampled by the forward pass
+    ShaderHandle m_ShadowVertexShader;
+    ShaderHandle m_ShadowFragmentShader;
+    GraphicsPipelineHandle m_ShadowPipeline;
     TextureHandle m_ColorTarget;
     FrameGraph m_FrameGraph;
     FrameGraphPool m_FrameGraphPool;
@@ -106,7 +116,7 @@ struct ModelViewer
     std::string m_GraphError;
 };
 
-// Loads pbr.{VSModel,PSModel,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.
+// Loads pbr.{VSModel,PSModel,VSShadow,PSShadow,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.
 bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 height, const char* shaderDirectory);
 void DestroyModelViewer(ModelViewer& viewer);
 
@@ -137,6 +147,15 @@ void ViewerUseGraphMaterial(ModelViewer& viewer, bool isUsed);
 MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer);
 // Blocks until the service is idle, then polls (tests, tools).
 MaterialProgramState ViewerWaitGraphMaterial(ModelViewer& viewer);
+
+// ---- direct lights. The viewer always has the image based lighting; lights add to it. The model's own KHR_lights_punctual
+// lights are added by ViewerSetModel. Up to MAX_SHADER_LIGHTS enabled lights are used, in table order.
+LightHandle ViewerAddLight(ModelViewer& viewer, const LightRecord& light);
+bool ViewerRemoveLight(ModelViewer& viewer, LightHandle handle);
+void ViewerClearLights(ModelViewer& viewer);  // all lights, the model's too
+void ViewerSetModelLightsEnabled(ModelViewer& viewer, bool isEnabled);  // the glTF file's own lights on or off
+// Biases, filter and resolution of the shadow map (a new resolution recreates the map; call outside BeginFrame/EndFrame).
+bool ViewerSetShadowSettings(ModelViewer& viewer, const ShadowSettings& settings);
 
 // Draws one frame; `pixels` (optional) receives the RGBA8 picture.
 bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>* pixels);

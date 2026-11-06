@@ -81,6 +81,45 @@ TEST_CASE(EmbeddedTriangleImportsGeometryMaterialAndHierarchy)
     TEST_CHECK(model.m_BoundingSphere.m_Radius > 1.0f);
 }
 
+TEST_CASE(PunctualLightsImportAsWorldSpaceLights)
+{
+    // The triangle file plus a sun and a spot, both turned so that their local -Z points down.
+    std::string text = TRIANGLE_GLTF;
+    const auto replace = [&](const char* from, const char* to)
+    {
+        const size_t at = text.find(from);
+        TEST_REQUIRE(at != std::string::npos);
+        text.replace(at, std::char_traits<char>::length(from), to);
+    };
+    replace("\"scenes\": [ { \"nodes\": [ 0 ] } ],", "\"scenes\": [ { \"nodes\": [ 0, 2, 3 ] } ],"
+                                                   "\"extensionsUsed\": [ \"KHR_lights_punctual\" ],"
+                                                   "\"extensions\": { \"KHR_lights_punctual\": { \"lights\": ["
+                                                   "{ \"type\": \"directional\", \"color\": [ 1, 0.5, 0.25 ], \"intensity\": 3 },"
+                                                   "{ \"type\": \"spot\", \"intensity\": 40, \"range\": 12,"
+                                                   " \"spot\": { \"innerConeAngle\": 0.2, \"outerConeAngle\": 0.5 } } ] } },");
+    replace("\"scale\": [ 2, 2, 2 ] }",
+            "\"scale\": [ 2, 2, 2 ] },"
+            "{ \"rotation\": [ -0.70710678, 0, 0, 0.70710678 ], \"extensions\": { \"KHR_lights_punctual\": { \"light\": 0 } } },"
+            "{ \"translation\": [ 0, 5, 1 ], \"rotation\": [ -0.70710678, 0, 0, 0.70710678 ],"
+            " \"extensions\": { \"KHR_lights_punctual\": { \"light\": 1 } } }");
+    ModelAsset model;
+    GltfReport report;
+    TEST_REQUIRE(ImportGltfText(text.c_str(), model, report));
+    TEST_REQUIRE(model.m_Lights.size() == 2);
+    const LightRecord& sun = model.m_Lights[0];
+    TEST_CHECK(sun.m_Type == LightType::DIRECTIONAL);
+    TEST_CHECK(std::fabs(sun.m_Direction.m_Y + 1.0f) < 1e-4f && std::fabs(sun.m_Direction.m_X) < 1e-4f);
+    TEST_CHECK(sun.m_Intensity == 3.0f && sun.m_Color[1] == 0.5f);
+    TEST_CHECK(sun.m_CastsShadow);
+    const LightRecord& spot = model.m_Lights[1];
+    TEST_CHECK(spot.m_Type == LightType::SPOT);
+    TEST_CHECK(std::fabs(spot.m_Position.m_Y - 5.0f) < 1e-4f && std::fabs(spot.m_Position.m_Z - 1.0f) < 1e-4f);
+    TEST_CHECK(std::fabs(spot.m_Direction.m_Y + 1.0f) < 1e-4f);
+    TEST_CHECK(spot.m_Range == 12.0f && spot.m_InnerConeAngle == 0.2f && spot.m_OuterConeAngle == 0.5f);
+    TEST_CHECK(!spot.m_CastsShadow);
+    TEST_CHECK(model.m_Instances.size() == 2);  // lights add no geometry
+}
+
 TEST_CASE(BrokenInputIsAnErrorNotACrash)
 {
     ModelAsset model;

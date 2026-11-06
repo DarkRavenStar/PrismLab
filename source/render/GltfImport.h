@@ -4,8 +4,8 @@
 //
 // What is imported: triangle primitives (positions, normals, first UV set, indices; missing normals are computed), the
 // metallic-roughness material with its five textures, the scene's node hierarchy flattened into world transforms, the file's
-// copyright text. What is not (reported in GltfReport::m_Warnings, never a failure): skins, animations, morph targets, cameras,
-// lights, sparse accessors beyond what cgltf unpacks, texture samplers, KHR_texture_transform, non-triangle primitives, images
+// copyright text, KHR_lights_punctual lights (ModelAsset::m_Lights). What is not (reported in GltfReport::m_Warnings, never a failure): skins, animations, morph targets, cameras,
+// sparse accessors beyond what cgltf unpacks, texture samplers, KHR_texture_transform, non-triangle primitives, images
 // in formats stb_image cannot decode (KTX2, WebP).
 #pragma once
 

@@ -279,9 +279,10 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         desc.m_Format == TextureFormat::RGBA32F ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
                                                 : (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
     const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
-    const SDL_GPUTextureUsageFlags usage = desc.m_IsSampledOnly
-                                               ? SDL_GPU_TEXTUREUSAGE_SAMPLER
-                                               : (isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET : colorUsage);
+    const SDL_GPUTextureUsageFlags depthUsage =
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | (desc.m_IsSampledDepth ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0);
+    const SDL_GPUTextureUsageFlags usage =
+        desc.m_IsSampledOnly ? SDL_GPU_TEXTUREUSAGE_SAMPLER : (isDepth ? depthUsage : colorUsage);
     const SDL_GPUTextureCreateInfo info = { .type = isCube ? SDL_GPU_TEXTURETYPE_CUBE : SDL_GPU_TEXTURETYPE_2D,
                                             .format = ToSdl(desc.m_Format),
                                             .usage = usage,
@@ -306,7 +307,19 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         return {};
     }
     SDL_GPUSampler* sampler = nullptr;
-    if (desc.m_Format == TextureFormat::RGBA8 || desc.m_IsSampledOnly)
+    if (isDepth && desc.m_IsSampledDepth)
+    {
+        // Depth is read with explicit point taps (the shadow filter is in the shader): nearest, clamped.
+        SDL_GPUSamplerCreateInfo samplerInfo = {};
+        samplerInfo.min_filter = SDL_GPU_FILTER_NEAREST;
+        samplerInfo.mag_filter = SDL_GPU_FILTER_NEAREST;
+        samplerInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+        samplerInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        samplerInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        sampler = SDL_CreateGPUSampler(device.m_Native, &samplerInfo);
+    }
+    else if (desc.m_Format == TextureFormat::RGBA8 || desc.m_IsSampledOnly)
     {
         // Model images wrap (glTF default), environment and lookup tables clamp; all filter linearly, including between mips.
         const bool repeat = desc.m_Format == TextureFormat::RGBA8 && !isCube;
@@ -407,7 +420,8 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
 {
     const ShaderResource* vertex = core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader);
     const ShaderResource* fragment = core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader);
-    if (vertex == nullptr || fragment == nullptr)
+    const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;  // shadow maps: no colour target, fragment shader optional
+    if (vertex == nullptr || (fragment == nullptr && !isDepthOnly))
     {
         CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
         return {};
@@ -435,7 +449,7 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
         SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B | SDL_GPU_COLORCOMPONENT_A;
     SDL_GPUGraphicsPipelineCreateInfo info = {};
     info.vertex_shader = vertex->m_Native;
-    info.fragment_shader = fragment->m_Native;
+    info.fragment_shader = fragment != nullptr ? fragment->m_Native : nullptr;
     info.vertex_input_state = { .vertex_buffer_descriptions = slots,
                                 .num_vertex_buffers = desc.m_SlotCount,
                                 .vertex_attributes = attributes,
@@ -450,7 +464,7 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
     info.depth_stencil_state.enable_depth_test = desc.m_IsDepthTestEnabled;
     info.depth_stencil_state.enable_depth_write = desc.m_IsDepthWriteEnabled;
     info.target_info.color_target_descriptions = &color;
-    info.target_info.num_color_targets = 1;
+    info.target_info.num_color_targets = isDepthOnly ? 0 : 1;
     info.target_info.depth_stencil_format = ToSdl(desc.m_DepthFormat);
     info.target_info.has_depth_stencil_target = desc.m_DepthFormat != TextureFormat::NONE;
     SDL_GPUGraphicsPipeline* native = SDL_CreateGPUGraphicsPipeline(device.m_Native, &info);

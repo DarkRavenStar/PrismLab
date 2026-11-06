@@ -315,8 +315,41 @@ core::Affine AffineFromColumnMajor(const f32 (&columnMajor)[16])
     return affine;
 }
 
+// KHR_lights_punctual: the light sits at the node's origin and shines along the node's local -Z.
+void ImportNodeLight(ImportContext& context, const cgltf_node& node)
+{
+    if (node.light->type == cgltf_light_type_invalid)
+    {
+        Warn(context, "a light of unknown type was ignored");
+        return;
+    }
+    f32 world[16];
+    cgltf_node_transform_world(&node, world);
+    const core::Affine worldFromLocal = AffineFromColumnMajor(world);
+    LightRecord light;
+    light.m_Type = node.light->type == cgltf_light_type_directional ? LightType::DIRECTIONAL
+                   : node.light->type == cgltf_light_type_point     ? LightType::POINT
+                                                                    : LightType::SPOT;
+    light.m_Color[0] = node.light->color[0];
+    light.m_Color[1] = node.light->color[1];
+    light.m_Color[2] = node.light->color[2];
+    light.m_Intensity = node.light->intensity;
+    light.m_Range = node.light->range;
+    light.m_InnerConeAngle = node.light->spot_inner_cone_angle;
+    light.m_OuterConeAngle = node.light->spot_outer_cone_angle;
+    light.m_Position = core::TransformPoint(worldFromLocal, { 0.0f, 0.0f, 0.0f });
+    const core::Vec3 along = { -worldFromLocal.m_Values[2], -worldFromLocal.m_Values[6], -worldFromLocal.m_Values[10] };
+    light.m_Direction = core::Normalize(along);
+    light.m_CastsShadow = light.m_Type == LightType::DIRECTIONAL;
+    context.m_Model->m_Lights.push_back(light);
+}
+
 void ImportNode(ImportContext& context, const cgltf_node& node)
 {
+    if (node.light != nullptr)
+    {
+        ImportNodeLight(context, node);
+    }
     if (node.mesh != nullptr)
     {
         f32 world[16];

@@ -7,6 +7,8 @@
 //
 // shader: VSModel vs
 // shader: PSModel ps
+// shader: VSShadow vs
+// shader: PSShadow ps
 // shader: VSBackground vs
 // shader: PSBackground ps
 
@@ -112,8 +114,21 @@ float4 PSModel(VertexOutput input) : SV_Target0
     const float2 normalSample = g_Normal.Sample(g_NormalSampler, input.uv).xy * 2.0 - 1.0;
     const float3 normal = PerturbedNormal(geometricNormal, input.worldPosition, input.uv, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
 
-    const float3 color = ShadePbr(baseColor.rgb, metallic, roughness, 0.04, normal, view, occlusion, emissive);
+    const float3 color = ShadePbr(baseColor.rgb, metallic, roughness, 0.04, input.worldPosition, normal, view, occlusion, emissive);
     return float4(ToDisplay(color), 1.0);
+}
+
+// Shadow pass: the model's vertex transform with the light's view-projection (the viewer pushes that matrix as g_View.viewProjection).
+float4 VSShadow(VertexInput input) : SV_Position
+{
+    const float4 local = float4(input.position, 1.0);
+    const float3 world = float3(dot(g_View.worldRow0, local), dot(g_View.worldRow1, local), dot(g_View.worldRow2, local));
+    return mul(g_View.viewProjection, float4(world, 1.0));
+}
+
+// Depth only: the rasteriser writes the depth, the shader has nothing to return.
+void PSShadow()
+{
 }
 
 struct BackgroundOutput

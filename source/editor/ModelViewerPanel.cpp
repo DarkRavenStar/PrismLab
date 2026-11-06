@@ -80,6 +80,55 @@ void DrawFileCombo(
     }
     ImGui::EndCombo();
 }
+
+// The light list: the model's own lights on/off, and a few editable lights with a shadow section.
+void DrawLightControls(editor::ModelViewerRequest& request)
+{
+    if (!ImGui::CollapsingHeader("Lights"))
+    {
+        return;
+    }
+    ImGui::Checkbox("Use the model's lights", &request.m_UsesModelLights);
+    for (u32 index = 0; index < editor::PANEL_LIGHT_COUNT; ++index)
+    {
+        editor::PanelLight& light = request.m_Lights[index];
+        ImGui::PushID(static_cast<int>(index));
+        char title[32];
+        std::snprintf(title, sizeof title, "Light %u", index + 1);
+        ImGui::Checkbox("##enabled", &light.m_IsEnabled);
+        ImGui::SameLine();
+        if (ImGui::TreeNode(title))
+        {
+            int type = static_cast<int>(light.m_Type);
+            ImGui::Combo("Type", &type, "Directional (lux)\0Point (candela)\0Spot (candela)\0");
+            light.m_Type = static_cast<editor::PanelLightType>(type);
+            ImGui::ColorEdit4("Colour", light.m_Color, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float);
+            ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f");
+            ImGui::SliderFloat("Azimuth", &light.m_AzimuthDegrees, 0.0f, 360.0f, "%.0f deg");
+            ImGui::SliderFloat("Elevation", &light.m_ElevationDegrees, -89.0f, 89.0f, "%.0f deg");
+            if (light.m_Type != editor::PanelLightType::DIRECTIONAL)
+            {
+                ImGui::SliderFloat("Distance", &light.m_DistanceRadii, 0.5f, 8.0f, "%.1f radii");
+            }
+            if (light.m_Type == editor::PanelLightType::SPOT)
+            {
+                ImGui::SliderFloat("Cone", &light.m_OuterConeDegrees, 5.0f, 80.0f, "%.0f deg");
+            }
+            if (light.m_Type == editor::PanelLightType::DIRECTIONAL)
+            {
+                ImGui::Checkbox("Casts shadows", &light.m_CastsShadow);
+            }
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+    ImGui::Checkbox("Shadows", &request.m_IsShadowEnabled);
+    ImGui::BeginDisabled(!request.m_IsShadowEnabled);
+    ImGui::SliderFloat("Depth bias (texels)", &request.m_ShadowDepthBiasTexels, 0.0f, 8.0f, "%.1f");
+    ImGui::SliderFloat("Normal bias (texels)", &request.m_ShadowNormalBiasTexels, 0.0f, 8.0f, "%.1f");
+    ImGui::SliderInt("Filter radius (texels)", &request.m_ShadowPcfRadius, 0, 3);
+    ImGui::EndDisabled();
+}
 }  // namespace
 
 namespace editor
@@ -166,6 +215,7 @@ void DrawModelViewerPanel(ModelViewerPanel& panel)
     ImGui::SliderFloat("Exposure", &request.m_Exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Environment rotation", &request.m_EnvironmentRotation, 0.0f, 360.0f, "%.0f deg");
     ImGui::Checkbox("Orbit", &request.m_IsOrbiting);
+    DrawLightControls(request);
     if (panel.m_ModelFileNames.empty() && panel.m_EnvironmentFileNames.empty())
     {
         ImGui::TextDisabled("Set PRISMLAB_MODELS / PRISMLAB_ENVIRONMENTS or type a folder above.");

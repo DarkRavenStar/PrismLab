@@ -126,6 +126,7 @@ struct TextureDesc
     TextureType m_Type = TextureType::TEXTURE_2D;
     u32 m_MipLevels = 1;
     bool m_IsSampledOnly = false;  // filled by uploads and only sampled (model images, environment cube, BRDF table)
+    bool m_IsSampledDepth = false;  // D32F depth target that shaders also read with point taps (shadow maps)
 };
 
 // Both blobs are given; the one matching the device's backend is used (SPIR-V for Vulkan, DXIL for Direct3D 12).
@@ -191,7 +192,7 @@ struct GraphicsPipelineDesc
     u32 m_SlotCount = 0;
     VertexAttribute m_Attributes[MAX_VERTEX_ATTRIBUTES];
     u32 m_AttributeCount = 0;
-    TextureFormat m_ColorFormat = TextureFormat::RGBA8;
+    TextureFormat m_ColorFormat = TextureFormat::RGBA8;  // NONE = depth-only pipeline (shadow pass), the fragment shader may be empty
     TextureFormat m_DepthFormat = TextureFormat::D32F;
     bool m_IsDepthTestEnabled = true;
     bool m_IsDepthWriteEnabled = true;

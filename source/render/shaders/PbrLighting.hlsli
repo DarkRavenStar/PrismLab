@@ -1,5 +1,6 @@
 // source/render/shaders/PbrLighting.hlsli
-// Image based lighting shared by Pbr.hlsl (glTF materials) and the material-graph pixel shader that the model viewer builds at
+// Image based lighting plus direct lights (directional, point, spot; GGX specular and Lambert diffuse) with one shadow-mapped
+// directional light, shared by Pbr.hlsl (glTF materials) and the material-graph pixel shader that the model viewer builds at
 // run time (ModelViewer.cpp prepends this file's text to the generated material HLSL, so it must stay free of #include).
 // Fragment resources, SDL GPU convention: constants set 3, samplers set 2. A user of this file may define PRISMLAB_PBR_FRAME_REGISTER /
 // PRISMLAB_PBR_FRAME_BINDING (default b0 / 0) before including it, when slot 0 is taken by another constant buffer.
@@ -11,11 +12,26 @@ static const float PI = 3.14159265;
 #define PRISMLAB_PBR_FRAME_BINDING 0
 #endif
 
+// One light, the layout of ShaderLight in Lights.h (units: lux for directional, candela for point and spot lights).
+struct PunctualLight
+{
+    float4 positionRange;  // xyz position, w range (0 = unlimited)
+    float4 directionType;  // xyz unit direction the light travels, w type: 0 directional, 1 point, 2 spot
+    float4 colorIntensity;  // rgb colour x intensity
+    float4 spotScaleOffset;  // x, y: cone ramp saturate(cos * x + y)^2 (KHR_lights_punctual); z: 1 = this light uses the shadow map
+};
+
+#define PRISMLAB_MAX_LIGHTS 8
+
 struct FrameConstantsFragment
 {
     float4 cameraPosition;
     float4 sh[9];  // irradiance / pi, rgb in xyz (Ibl.h BuildIbl)
     float4 exposureAndSpecularMip;  // x exposure, y highest specular mip, z unused, w unused
+    row_major float4x4 shadowViewProjection;  // world to the shadow map clip space (depth 0 near, 1 far)
+    float4 shadowParameters;  // x depth bias (clip depth), y normal offset (world units), z 1 / resolution, w 1 = shadow map valid
+    float4 lightInfo;  // x light count, y PCF radius in texels
+    PunctualLight lights[PRISMLAB_MAX_LIGHTS];
 };
 
 [[vk::binding(PRISMLAB_PBR_FRAME_BINDING, 3)]] ConstantBuffer<FrameConstantsFragment> g_Frame : register(PRISMLAB_PBR_FRAME_REGISTER, space3);
@@ -23,6 +39,8 @@ struct FrameConstantsFragment
 [[vk::combinedImageSampler]] SamplerState g_SpecularSampler : register(s5, space2);
 [[vk::combinedImageSampler]] Texture2D g_BrdfLut : register(t6, space2);
 [[vk::combinedImageSampler]] SamplerState g_BrdfLutSampler : register(s6, space2);
+[[vk::combinedImageSampler]] Texture2D<float> g_ShadowMap : register(t7, space2);
+[[vk::combinedImageSampler]] SamplerState g_ShadowMapSampler : register(s7, space2);
 
 float3 IrradianceFromSh(float3 n)
 {
@@ -49,11 +67,111 @@ float3 ToDisplay(float3 linearColor)
     return pow(ToneMap(linearColor * g_Frame.exposureAndSpecularMip.x), 1.0 / 2.2);
 }
 
+// Fraction of the light that reaches worldPosition through the shadow map: the receiver is moved along its normal (more at
+// grazing angles) and compared with a (2r+1)^2 box of point taps. 1 outside the map or when no shadow map is valid.
+float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
+{
+    if (g_Frame.shadowParameters.w < 0.5)
+    {
+        return 1.0;
+    }
+    const float normalDotLight = saturate(dot(normal, toLight));
+    const float3 offsetPosition = worldPosition + normal * (g_Frame.shadowParameters.y * (1.0 - normalDotLight));
+    const float4 clip = mul(g_Frame.shadowViewProjection, float4(offsetPosition, 1.0));
+    const float2 uv = clip.xy * float2(0.5, -0.5) + 0.5;
+    const float receiverDepth = clip.z - g_Frame.shadowParameters.x;
+    if (any(uv < 0.0) || any(uv > 1.0) || clip.z > 1.0)
+    {
+        return 1.0;
+    }
+    const int radius = (int)g_Frame.lightInfo.y;
+    float lit = 0.0;
+    for (int y = -radius; y <= radius; ++y)
+    {
+        for (int x = -radius; x <= radius; ++x)
+        {
+            const float stored = g_ShadowMap.SampleLevel(g_ShadowMapSampler, uv + float2(x, y) * g_Frame.shadowParameters.z, 0);
+            lit += receiverDepth <= stored ? 1.0 : 0.0;
+        }
+    }
+    const float taps = (float)((2 * radius + 1) * (2 * radius + 1));
+    return lit / taps;
+}
+
+// GGX distribution, height-correlated Smith visibility, Schlick Fresnel: the Cook-Torrance specular of one light.
+float3 DirectSpecular(float3 f0, float roughness, float normalDotView, float normalDotLight, float normalDotHalf, float viewDotHalf)
+{
+    const float alpha = roughness * roughness;
+    const float alphaSquared = alpha * alpha;
+    const float denominator = normalDotHalf * normalDotHalf * (alphaSquared - 1.0) + 1.0;
+    const float distribution = alphaSquared / (PI * denominator * denominator);
+    const float visibilityView = normalDotLight * sqrt(normalDotView * normalDotView * (1.0 - alphaSquared) + alphaSquared);
+    const float visibilityLight = normalDotView * sqrt(normalDotLight * normalDotLight * (1.0 - alphaSquared) + alphaSquared);
+    const float visibility = 0.5 / max(visibilityView + visibilityLight, 1e-5);
+    const float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - viewDotHalf, 5.0);
+    return distribution * visibility * fresnel;
+}
+
+// Radiance the direct lights add at one point: Lambert diffuse (the same diffuse as the image based term: albedo / pi times the
+// irradiance) plus the GGX specular, per light, with the range window, the spot cone and the shadow of the shadow-casting light.
+float3 ShadeDirectLights(float3 diffuseColor, float3 f0, float roughness, float3 worldPosition, float3 normal, float3 view)
+{
+    const float normalDotView = max(dot(normal, view), 1e-4);
+    float3 result = float3(0.0, 0.0, 0.0);
+    const uint lightCount = min((uint)g_Frame.lightInfo.x, (uint)PRISMLAB_MAX_LIGHTS);
+    for (uint i = 0; i < lightCount; ++i)
+    {
+        const PunctualLight light = g_Frame.lights[i];
+        const uint type = (uint)(light.directionType.w + 0.5);
+        float3 toLight;
+        float attenuation = 1.0;
+        if (type == 0)
+        {
+            toLight = -light.directionType.xyz;
+        }
+        else
+        {
+            const float3 offset = light.positionRange.xyz - worldPosition;
+            const float distance = max(length(offset), 0.01);
+            toLight = offset / distance;
+            attenuation = 1.0 / (distance * distance);
+            if (light.positionRange.w > 0.0)
+            {
+                const float ratio = distance / light.positionRange.w;
+                const float window = saturate(1.0 - ratio * ratio * ratio * ratio);
+                attenuation *= window * window;
+            }
+            if (type == 2)
+            {
+                const float cone = saturate(dot(-toLight, light.directionType.xyz) * light.spotScaleOffset.x + light.spotScaleOffset.y);
+                attenuation *= cone * cone;
+            }
+        }
+        const float normalDotLight = saturate(dot(normal, toLight));
+        if (normalDotLight <= 0.0 || attenuation <= 0.0)
+        {
+            continue;
+        }
+        float visibility = 1.0;
+        if (light.spotScaleOffset.z > 0.5)
+        {
+            visibility = ShadowVisibility(worldPosition, normal, toLight);
+        }
+        const float3 halfVector = normalize(view + toLight);
+        const float normalDotHalf = saturate(dot(normal, halfVector));
+        const float viewDotHalf = saturate(dot(view, halfVector));
+        const float3 specular = DirectSpecular(f0, roughness, normalDotView, normalDotLight, normalDotHalf, viewDotHalf);
+        const float3 radiance = light.colorIntensity.rgb * (attenuation * visibility * normalDotLight);
+        result += (diffuseColor / PI + specular) * radiance;
+    }
+    return result;
+}
 
 // Lighting of one surface point: diffuse from the SH irradiance, specular from the prefiltered cube and the BRDF table
-// (split sum), times occlusion, plus emission. `f0Dielectric` is the reflectance at normal incidence of non-metals (0.04 for
-// glTF, derived from the index of refraction by the material graph). Returns linear radiance before exposure.
-float3 ShadePbr(float3 baseColor, float metallic, float roughness, float f0Dielectric, float3 normal, float3 view, float occlusion, float3 emissive)
+// (split sum), times occlusion, plus the direct lights (ShadeDirectLights; the occlusion map does not dim them) and
+// emission. f0Dielectric is the reflectance at normal incidence of non-metals (0.04 for glTF, derived from the index of
+// refraction by the material graph). Returns linear radiance before exposure.
+float3 ShadePbr(float3 baseColor, float metallic, float roughness, float f0Dielectric, float3 worldPosition, float3 normal, float3 view, float occlusion, float3 emissive)
 {
     const float normalDotView = max(dot(normal, view), 1e-4);
     const float3 f0 = lerp(float3(f0Dielectric, f0Dielectric, f0Dielectric), baseColor, metallic);
@@ -63,5 +181,6 @@ float3 ShadePbr(float3 baseColor, float metallic, float roughness, float f0Diele
     const float3 prefiltered = g_Specular.SampleLevel(g_SpecularSampler, reflection, roughness * g_Frame.exposureAndSpecularMip.y).rgb;
     const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(roughness, normalDotView), 0).rg;
     const float3 specular = prefiltered * (f0 * brdf.x + brdf.y);
-    return (diffuseColor * irradiance + specular) * occlusion + emissive;
+    const float3 direct = ShadeDirectLights(diffuseColor, f0, roughness, worldPosition, normal, view);
+    return (diffuseColor * irradiance + specular) * occlusion + direct + emissive;
 }
