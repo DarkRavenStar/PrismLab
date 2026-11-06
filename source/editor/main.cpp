@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@
 #include <SDL3/SDL_main.h>
 #include <app/Version.h>
 #include <core/Log.h>
+#include <editor/MaterialXFile.h>
 #include <editor/ModelViewerGpu.h>
 #include <editor/Screenshot.h>
 #include <editor/SelfTest.h>
@@ -294,6 +296,26 @@ int main(int argc, char** argv)
     u64 previousMicros = profile::CurrentTimeMicroseconds();
     f32 smoothedFramesPerSecond = 60.0f;
     editor::TouchState touch;
+    // MaterialX file dialogs (File menu): SDL calls the callback when the user chooses or cancels, possibly on another thread.
+    struct FileDialogResult
+    {
+        std::mutex m_Mutex;
+        bool m_IsOpen = false;  // a dialog is showing
+        bool m_IsReady = false;  // a path was chosen
+        editor::FileRequest m_Request = editor::FileRequest::NONE;
+        std::string m_Path;
+    } fileDialog;
+    auto onFileChosen = [](void* userdata, const char* const* fileList, int)
+    {
+        FileDialogResult& result = *static_cast<FileDialogResult*>(userdata);
+        const std::lock_guard<std::mutex> lock(result.m_Mutex);
+        result.m_IsOpen = false;
+        if (fileList && fileList[0])  // null = error, empty list = cancelled
+        {
+            result.m_Path = fileList[0];
+            result.m_IsReady = true;
+        }
+    };
     static render::EditorPreview editorPreview;  // creates its GPU device on first use
     static editor::StressGpu stressGpu;  // the stress scene's 3D picture, same idea
     static editor::ModelViewerGpu modelViewerGpu;  // the Model Viewer panel's picture
@@ -335,6 +357,46 @@ int main(int argc, char** argv)
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
         editor::DrawWorkspace(workspace, smoothedFramesPerSecond);
+        if (workspace.m_FileRequest != editor::FileRequest::NONE)
+        {
+            const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+            if (!fileDialog.m_IsOpen)
+            {
+                static const SDL_DialogFileFilter MATERIALX_FILTERS[] = { { "MaterialX (*.mtlx)", "mtlx" } };
+                fileDialog.m_IsOpen = true;
+                fileDialog.m_Request = workspace.m_FileRequest;
+                if (workspace.m_FileRequest == editor::FileRequest::IMPORT_MATERIALX)
+                {
+                    SDL_ShowOpenFileDialog(onFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, nullptr, false);
+                }
+                else
+                {
+                    SDL_ShowSaveFileDialog(onFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, "material.mtlx");
+                }
+            }
+            workspace.m_FileRequest = editor::FileRequest::NONE;
+        }
+        {
+            std::string chosenPath;
+            editor::FileRequest chosenRequest = editor::FileRequest::NONE;
+            {
+                const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+                if (fileDialog.m_IsReady)
+                {
+                    chosenPath = fileDialog.m_Path;
+                    chosenRequest = fileDialog.m_Request;
+                    fileDialog.m_IsReady = false;
+                }
+            }
+            if (chosenRequest == editor::FileRequest::IMPORT_MATERIALX)
+            {
+                editor::ImportMaterialXFile(workspace, chosenPath.c_str());
+            }
+            else if (chosenRequest == editor::FileRequest::EXPORT_MATERIALX)
+            {
+                editor::ExportMaterialXFile(workspace, chosenPath.c_str());
+            }
+        }
         if (!options.m_IsSmokeRun)
         {
             // The renderer's live picture of the material (source/render/EditorPreview.h): a new HLSL version recompiles in the

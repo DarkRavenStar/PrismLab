@@ -43,6 +43,14 @@ struct WorkspaceOptions
     bool m_ShouldResetLayout = false;     // rebuild the default dock layout even if imgui.ini has one
 };
 
+// What the File menu asked the window host to do (it opens the file dialog and clears the request).
+enum class FileRequest : u8
+{
+    NONE,
+    IMPORT_MATERIALX,
+    EXPORT_MATERIALX,
+};
+
 struct Workspace
 {
     std::unique_ptr<IDocument> m_Document;
@@ -87,6 +95,7 @@ struct Workspace
     u64 m_LastCompileVersion = 0;
     u32 m_LastErrorCount = 0;
     bool m_IsQuitRequested = false;
+    FileRequest m_FileRequest = FileRequest::NONE;
     f32 m_FramesPerSecond = 0.0f;
     u64 m_FrameIndex = 0;
 };

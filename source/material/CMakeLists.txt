@@ -1,10 +1,11 @@
 # source/material/CMakeLists.txt
 # prismlab_material: node catalogue (nodes/*.meta through metagen), graph -> IR lowering, optimiser, CPU interpreter,
 # HLSL backend, DXC shader service with cache. Tests and the compile benchmark are host-only (they need metagen).
-add_library(prismlab_material STATIC NodeCatalog.cpp Ir.cpp Compiler.cpp HlslBackend.cpp ShaderService.cpp)
+add_library(prismlab_material STATIC NodeCatalog.cpp Ir.cpp Compiler.cpp HlslBackend.cpp ShaderService.cpp
+    Xml.cpp MaterialXMapping.cpp MaterialXExport.cpp MaterialXImport.cpp MaterialXBatch.cpp)
 add_library(prismlab::material ALIAS prismlab_material)
 target_include_directories(prismlab_material PUBLIC ..)
-target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core)
+target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core engine::jobs)
 engine_target_warnings(prismlab_material)
 if(NOT WIN32)
     find_package(Threads REQUIRED)
@@ -19,7 +20,7 @@ else()
 endif()
 
 if(PRISMLAB_BUILD_TESTS AND TARGET metagen)
-    engine_add_tests(prismlab_material_tests SOURCES tests/MaterialTests.cpp LIBS prismlab::material)
+    engine_add_tests(prismlab_material_tests SOURCES tests/MaterialTests.cpp tests/MaterialXTests.cpp LIBS prismlab::material)
     target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/tests")
     add_executable(prismlab_material_bench bench/MaterialBench.cpp)
     target_link_libraries(prismlab_material_bench PRIVATE prismlab::material)

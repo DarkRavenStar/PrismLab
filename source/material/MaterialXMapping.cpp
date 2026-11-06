@@ -1,0 +1,427 @@
+// source/material/MaterialXMapping.cpp
+// The kind table and value text helpers shared by the MaterialX reader and writer (MaterialXMapping.h), plus the Report
+// type, AreEquivalent, DescribeGraph, BuildGraph and the sample material.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+#include <material/MaterialXMapping.h>
+
+namespace material
+{
+void Report::Add(Severity severity, std::string text)
+{
+    m_Messages.push_back({ severity, std::move(text) });
+}
+
+u32 Report::Count(Severity severity) const
+{
+    u32 count = 0;
+    for (const Message& message : m_Messages)
+    {
+        count += message.m_Severity == severity ? 1u : 0u;
+    }
+    return count;
+}
+}  // namespace material
+
+namespace material::mtlx
+{
+namespace
+{
+constexpr int MAX_FLOAT_DIGITS = 9;
+
+}  // namespace
+
+const char* KindMapping::InputName(u32 index) const
+{
+    return m_Catalogue->m_Sockets.m_MaterialXName[m_Catalogue->m_InputBegin[m_Kind] + index].c_str();
+}
+
+const char* KindMapping::OutputName(u32 index) const
+{
+    return m_Catalogue->m_Sockets.m_MaterialXName[m_Catalogue->m_OutputBegin[m_Kind] + index].c_str();
+}
+
+KindMapping MappingFor(const NodeCatalog& catalogue, u32 kind)
+{
+    KindMapping mapping;
+    mapping.m_Catalogue = &catalogue;
+    mapping.m_Kind = kind;
+    if (kind < catalogue.Count() && !catalogue.m_MaterialXCategory[kind].empty())
+    {
+        mapping.m_Form = catalogue.m_MaterialXForm[kind];
+        mapping.m_Category = catalogue.m_MaterialXCategory[kind].c_str();
+        mapping.m_Type = catalogue.m_MaterialXType[kind].c_str();
+    }
+    return mapping;
+}
+
+u32 FindKindByForm(const NodeCatalog& catalogue, Form form)
+{
+    for (u32 kind = 0; kind < catalogue.Count(); ++kind)
+    {
+        if (catalogue.m_MaterialXCategory[kind].size() && catalogue.m_MaterialXForm[kind] == form)
+        {
+            return kind;
+        }
+    }
+    return INVALID_KIND;
+}
+
+const char* TypeName(SocketType type)
+{
+    switch (type)
+    {
+        case SocketType::FLOAT:
+            return "float";
+        case SocketType::VEC2:
+            return "vector2";
+        case SocketType::VEC3:
+            return "vector3";
+        case SocketType::COLOR:
+            return "color3";
+        case SocketType::SURFACE:
+            return "surfaceshader";
+        case SocketType::STRING_COUNT:
+        default:
+            return "float";
+    }
+}
+
+u32 ComponentCount(SocketType type)
+{
+    switch (type)
+    {
+        case SocketType::FLOAT:
+            return 1;
+        case SocketType::VEC2:
+            return 2;
+        case SocketType::VEC3:
+        case SocketType::COLOR:
+            return 3;
+        case SocketType::SURFACE:
+        case SocketType::STRING_COUNT:
+        default:
+            return 0;
+    }
+}
+
+std::string FormatFloat(f32 value)
+{
+    if (value == 0.0f)
+    {
+        return "0";  // also covers -0
+    }
+    // The shortest text that reads back as the same float (at most 9 significant digits).
+    char buffer[32];
+    for (int digits = 1; digits <= MAX_FLOAT_DIGITS; ++digits)
+    {
+        std::snprintf(buffer, sizeof(buffer), "%.*g", digits, static_cast<double>(value));
+        if (std::strtof(buffer, nullptr) == value)
+        {
+            break;
+        }
+    }
+    return buffer;
+}
+
+std::string FormatValue(const Vec4& value, u32 componentCount)
+{
+    const f32 components[3] = { value.m_X, value.m_Y, value.m_Z };
+    std::string text;
+    for (u32 i = 0; i < componentCount && i < 3; ++i)
+    {
+        text += (i ? ", " : "") + FormatFloat(components[i]);
+    }
+    return text;
+}
+
+bool ParseValue(std::string_view text, u32 componentCount, Vec4& value)
+{
+    f32 components[4] = {};
+    u32 count = 0;
+    const std::string copy(text);
+    const char* cursor = copy.c_str();
+    while (*cursor)
+    {
+        while (*cursor == ' ' || *cursor == ',' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r')
+        {
+            ++cursor;
+        }
+        if (!*cursor)
+        {
+            break;
+        }
+        char* end = nullptr;
+        const f32 number = std::strtof(cursor, &end);
+        if (end == cursor || count >= 4)
+        {
+            return false;
+        }
+        components[count++] = number;
+        cursor = end;
+    }
+    if (count != componentCount)
+    {
+        return false;
+    }
+    value = { components[0], components[1], components[2], components[3] };
+    return true;
+}
+
+bool IsSameType(SocketType from, SocketType to)
+{
+    return from == to;
+}
+}  // namespace material::mtlx
+
+namespace material
+{
+Vec4 EffectiveValue(const MaterialDescription& description, const NodeCatalog& catalogue, u32 node, u32 input)
+{
+    for (const DescriptionValue& value : description.m_Values)
+    {
+        if (value.m_Node == node && value.m_Input == input)
+        {
+            return value.m_Value;
+        }
+    }
+    const u32 kind = description.m_Nodes[node].m_Kind;
+    return catalogue.m_Sockets.m_Default[catalogue.m_InputBegin[kind] + input];
+}
+
+bool AreEquivalent(
+    const MaterialDescription& first,
+    const MaterialDescription& second,
+    const NodeCatalog& catalogue,
+    f32 tolerance,
+    std::string* difference
+)
+{
+    auto fail = [&](std::string text)
+    {
+        if (difference)
+        {
+            *difference = std::move(text);
+        }
+        return false;
+    };
+    if (first.m_Nodes.size() != second.m_Nodes.size())
+    {
+        return fail
+        (
+            "node count " + std::to_string(first.m_Nodes.size()) + " vs " + std::to_string(second.m_Nodes.size())
+        );
+    }
+    for (size_t i = 0; i < first.m_Nodes.size(); ++i)
+    {
+        if (first.m_Nodes[i].m_Kind != second.m_Nodes[i].m_Kind)
+        {
+            return fail("node " + std::to_string(i) + " has a different kind");
+        }
+    }
+    auto sortedLinks = [](const MaterialDescription& description)
+    {
+        std::vector<DescriptionLink> links = description.m_Links;
+        std::sort
+        (
+            links.begin(),
+            links.end(),
+            [](const DescriptionLink& a, const DescriptionLink& b)
+            {
+                return std::tie(a.m_ToNode, a.m_ToInput, a.m_FromNode, a.m_FromOutput) <
+                       std::tie(b.m_ToNode, b.m_ToInput, b.m_FromNode, b.m_FromOutput);
+            }
+        );
+        return links;
+    };
+    const std::vector<DescriptionLink> linksA = sortedLinks(first);
+    const std::vector<DescriptionLink> linksB = sortedLinks(second);
+    if (linksA.size() != linksB.size())
+    {
+        return fail("link count " + std::to_string(linksA.size()) + " vs " + std::to_string(linksB.size()));
+    }
+    for (size_t i = 0; i < linksA.size(); ++i)
+    {
+        if (std::tie(linksA[i].m_ToNode, linksA[i].m_ToInput, linksA[i].m_FromNode, linksA[i].m_FromOutput) !=
+            std::tie(linksB[i].m_ToNode, linksB[i].m_ToInput, linksB[i].m_FromNode, linksB[i].m_FromOutput))
+        {
+            return fail
+            (
+                "link into node " + std::to_string(linksA[i].m_ToNode) + " input " +
+                std::to_string(linksA[i].m_ToInput) + " differs"
+            );
+        }
+    }
+    for (u32 node = 0; node < first.m_Nodes.size(); ++node)
+    {
+        const u32 kind = first.m_Nodes[node].m_Kind;
+        for (u32 input = 0; input < catalogue.m_InputCount[kind]; ++input)
+        {
+            const u32 socket = catalogue.m_InputBegin[kind] + input;
+            if (catalogue.m_Sockets.m_DefaultKind[socket] != DefaultKind::VALUE)
+            {
+                continue;
+            }
+            const bool isLinked = std::any_of
+            (
+                linksA.begin(),
+                linksA.end(),
+                [&](const DescriptionLink& link)
+                {
+                    return link.m_ToNode == node && link.m_ToInput == input;
+                }
+            );
+            if (isLinked)
+            {
+                continue;
+            }
+            const Vec4 a = EffectiveValue(first, catalogue, node, input);
+            const Vec4 b = EffectiveValue(second, catalogue, node, input);
+            const f32 componentsA[3] = { a.m_X, a.m_Y, a.m_Z };
+            const f32 componentsB[3] = { b.m_X, b.m_Y, b.m_Z };
+            for (u32 c = 0; c < mtlx::ComponentCount(catalogue.m_Sockets.m_Type[socket]); ++c)
+            {
+                if (std::fabs(componentsA[c] - componentsB[c]) > tolerance)
+                {
+                    return fail
+                    (
+                        "value of node " + std::to_string(node) + " input " + std::to_string(input) + " differs"
+                    );
+                }
+            }
+        }
+    }
+    return true;
+}
+
+MaterialDescription DescribeGraph(
+    const graph::Graph& graph,
+    const NodeCatalog& catalogue,
+    const SocketDefaults& defaults,
+    std::span<const Vec2> positions
+)
+{
+    MaterialDescription description;
+    std::vector<graph::NodeHandle> nodes;
+    graph::ListNodes(graph, nodes);
+    std::vector<u32> indexBySlot(graph.m_Nodes.m_Pool.m_Capacity, 0xffffffffu);
+    for (graph::NodeHandle handle : nodes)
+    {
+        graph::NodeRecord record;
+        if (graph::GetNode(graph, handle, &record) != graph::Error::NONE || record.m_Kind >= catalogue.Count())
+        {
+            continue;
+        }
+        indexBySlot[handle.m_Index] = static_cast<u32>(description.m_Nodes.size());
+        description.m_Nodes.push_back({ record.m_Kind,
+                                        handle.m_Index < positions.size() ? positions[handle.m_Index] : Vec2{} });
+        for (u32 input = 0; input < catalogue.m_InputCount[record.m_Kind]; ++input)
+        {
+            const graph::SocketHandle socket = graph::FindSocket(graph, handle, graph::Direction::INPUT, input);
+            if (socket.m_Index < defaults.m_IsSet.size() && defaults.m_IsSet[socket.m_Index])
+            {
+                description.m_Values.push_back({ indexBySlot[handle.m_Index], input, defaults.m_Value[socket.m_Index] }
+                );
+            }
+        }
+    }
+    std::vector<graph::LinkHandle> links;
+    graph::ListLinks(graph, links);
+    for (graph::LinkHandle handle : links)
+    {
+        graph::LinkRecord link;
+        graph::SocketRecord from;
+        graph::SocketRecord to;
+        if (graph::GetLink(graph, handle, &link) != graph::Error::NONE ||
+            graph::GetSocket(graph, link.m_FromSocket, &from) != graph::Error::NONE ||
+            graph::GetSocket(graph, link.m_ToSocket, &to) != graph::Error::NONE)
+        {
+            continue;
+        }
+        const u32 fromNode = indexBySlot[from.m_Node.m_Index];
+        const u32 toNode = indexBySlot[to.m_Node.m_Index];
+        if (fromNode != 0xffffffffu && toNode != 0xffffffffu)
+        {
+            description.m_Links.push_back({ fromNode, from.m_Position, toNode, to.m_Position });
+        }
+    }
+    return description;
+}
+
+graph::Error BuildGraph(
+    const MaterialDescription& description,
+    const NodeCatalog& catalogue,
+    graph::Graph& graph,
+    SocketDefaults& defaults
+)
+{
+    std::vector<graph::NodeHandle> handles;
+    for (const DescriptionNode& node : description.m_Nodes)
+    {
+        graph::NodeHandle handle;
+        const graph::Error error = AddMaterialNode(graph, catalogue, node.m_Kind, &handle);
+        if (error != graph::Error::NONE)
+        {
+            return error;
+        }
+        handles.push_back(handle);
+    }
+    for (const DescriptionLink& link : description.m_Links)
+    {
+        const graph::Error error = graph::AddLink
+        (
+            graph,
+            graph::FindSocket(graph, handles[link.m_FromNode], graph::Direction::OUTPUT, link.m_FromOutput),
+            graph::FindSocket(graph, handles[link.m_ToNode], graph::Direction::INPUT, link.m_ToInput),
+            nullptr
+        );
+        if (error != graph::Error::NONE)
+        {
+            return error;
+        }
+    }
+    for (const DescriptionValue& value : description.m_Values)
+    {
+        SetDefault
+        (
+            defaults,
+            graph::FindSocket(graph, handles[value.m_Node], graph::Direction::INPUT, value.m_Input),
+            value.m_Value
+        );
+    }
+    return graph::Error::NONE;
+}
+
+MaterialDescription MakeSampleDescription(const NodeCatalog& catalogue, std::string_view name)
+{
+    MaterialDescription description;
+    if (name != "copper")
+    {
+        return description;
+    }
+    const char* kinds[] = { "TextureCoordinate", "CheckerTexture", "Rgb", "Fresnel", "MixColor", "Value",
+                            "OpenPbrSurface",    "MaterialOutput" };
+    const Vec2 positions[] = { { 0, 60 },   { 300, -10 }, { 300, 290 }, { 300, 540 },
+                               { 620, 40 }, { 620, 330 }, { 940, -30 }, { 1260, 120 } };
+    for (u32 i = 0; i < 8; ++i)
+    {
+        const u32 kind = FindKind(catalogue, kinds[i]);
+        if (kind == INVALID_KIND)
+        {
+            return MaterialDescription{};
+        }
+        description.m_Nodes.push_back({ kind, positions[i] });
+    }
+    // uv -> checker.uv; checker -> mix.a; tint -> mix.b; fresnel -> metalness; mix -> base colour; roughness value; surface -> output.
+    description.m_Links = { { 0, 0, 1, 0 }, { 1, 0, 4, 1 }, { 2, 0, 4, 2 }, { 3, 0, 6, 1 },
+                            { 4, 0, 6, 0 }, { 5, 0, 6, 2 }, { 6, 0, 7, 0 } };
+    description.m_Values = { { 1, 1, { 6.0f, 0, 0, 0 } },
+                             { 2, 0, { 0.851f, 0.451f, 0.227f, 1.0f } },
+                             { 4, 0, { 0.35f, 0, 0, 0 } },
+                             { 5, 0, { 0.35f, 0, 0, 0 } } };
+    return description;
+}
+}  // namespace material

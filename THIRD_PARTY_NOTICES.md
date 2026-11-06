@@ -26,3 +26,4 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
   Before publishing, replace it with the file from the upstream release at https://github.com/microsoft/cascadia-code/releases, which is under the OFL.
 - tinyexr contains code under the OpenEXR (BSD-3-Clause) notices that its header reproduces.
 - The material node names follow the OpenPBR parameter names (https://academysoftwarefoundation.github.io/OpenPBR/); no OpenPBR source code is included.
+- MaterialX (.mtlx) files are read and written by PrismLab's own small XML reader (`source/material/Xml.cpp`); no MaterialX SDK or XML library is included, and the MaterialX node and input names are used as data only.

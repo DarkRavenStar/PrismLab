@@ -89,9 +89,60 @@ material::ShaderServiceDestroy(service);
 - DXC runs as a child process (no compiler library in the editor). `material::FindDxc()`: `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`, then the newest `C:/VulkanSDK/*/Bin/dxc.exe`. SPIR-V targets Vulkan 1.1 (the Android baseline); DXIL is unsigned (the Vulkan SDK's DXC has no `dxil.dll`; D3D12 accepts unsigned DXIL only in developer mode; signing needs Microsoft's `dxil.dll`, a separate download).
 - `material::WaitIdle(*service)` blocks until nothing is queued or running (tests, tools); `material::Stats` counts compiles, cache hits, cancellations, failures.
 
+## MaterialX (.mtlx) import and export
+
+[MaterialX.h](MaterialX.h) reads and writes MaterialX 1.39 documents without the MaterialX SDK: [Xml.h](Xml.h) is a small XML reader (elements, attributes, comments, entities; depth limited), [MaterialXExport.cpp](MaterialXExport.cpp) and [MaterialXImport.cpp](MaterialXImport.cpp) map nodes.
+Both directions go through `MaterialDescription` (nodes by catalogue row, links, typed values, positions), so the editor document, a bare `graph::Graph` (`DescribeGraph` / `BuildGraph`) and files share one path.
+
+```cpp
+material::MaterialDescription description; material::Report report;
+if (material::ImportMaterialX(text, catalogue, { .m_MaterialName = "" }, description, report))   // report: INFO / WARNING / ERROR lines
+{
+    material::BuildGraph(description, catalogue, graph, defaults);                                // then Lower as usual
+}
+std::string out; material::ExportMaterialX(material::DescribeGraph(graph, catalogue, defaults), catalogue, out, report);
+```
+
+Nothing is dropped silently: a node kind without a mapping is a warning on export; an unsupported node, input or value on import is a warning that names it, and the input it fed stays at its default.
+`material::AreEquivalent(a, b, catalogue, tolerance, &difference)` compares two descriptions (kinds, links, effective values; positions ignored): the round-trip tests use it.
+
+### Node mapping
+
+The mapping is data of the node records, read through the reflected catalogue, not a table in C++: each `@node` in [nodes/material_nodes.meta](nodes/material_nodes.meta) carries `mtlx` (MaterialX category), `mtlx_type`, `mtlx_form` (the code path: constant, texcoord, geometry, direct, clamp, separate, image, checker, fresnel, surface, output) and `mtlx_inputs` / `mtlx_outputs` (`[our socket: MaterialX name]`); `BuildNodeCatalog` validates them (`NodeCatalog::m_MaterialX*`).
+A node of an existing form (a new `direct` math node) is exported and imported by declaring those entries; a new form needs a case in the writer and the reader.
+`ImportMaterialXBatch` / `ExportMaterialXBatch` run many files as chunks of a `jobs::JobSystem` the caller passes in (null = serial).
+
+| PrismLab kind | MaterialX | Notes |
+|---|---|---|
+| `Value`, `Rgb` | `constant` (float, color3) | |
+| `TextureCoordinate` | `texcoord` (vector2, index 0) | other indices read set 0 with a warning |
+| `GeometryNormal`, `ViewDirection` | `normal`, `viewdirection` (vector3, space world) | model and object space read as world with a warning |
+| `Add`, `Subtract`, `Multiply`, `Divide`, `Power` | `add`, `subtract`, `multiply`, `divide`, `power` (float) | `in1`, `in2` |
+| `Mix`, `MixColor` | `mix` (float, color3) | `a` = `bg`, `b` = `fg`, `factor` = `mix` |
+| `MultiplyColor` | `multiply` (color3) | a float second operand is read too |
+| `Clamp` | `clamp` (float) with `low` 0, `high` 1 | other ranges warn and import as [0, 1] |
+| `DotProduct`, `Normalize`, `CombineXyz` | `dotproduct`, `normalize`, `combine3` | |
+| `SeparateXyz` | `separate3` (multioutput `outx`, `outy`, `outz`) | |
+| `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; foreign file names get slots 0..3 in order of appearance (INFO line, a 5th distinct file warns); non-periodic address modes and `closest` filtering warn |
+| `CheckerTexture` | `checkerboard` (color3) | `color1` 0.2, `color2` 0.8, `uvtiling` = (scale, scale); other colours or offsets warn and are ignored |
+| `Fresnel` | `prism_fresnel`: a `nodedef` plus a `nodegraph` of standard nodes written into the file | Schlick term: `f0 + (1 - f0) * (1 - clamp(dot(n, v), 0, 1))^5`, `f0 = ((ior - 1) / (ior + 1))^2` |
+| `OpenPbrSurface` | `open_pbr_surface` | `base_color`, `base_metalness`, `specular_roughness`, `specular_ior`, `emission_color` (with `emission_luminance` 1: the nodedef default is 0), `geometry_opacity`, `geometry_normal` (omitted when unlinked) |
+| `MaterialOutput` | `surfacematerial` | its `surfaceshader` input |
+
+- Links whose types differ (float into a colour, colour into a vec3) are written with a `convert` node named `<node>__convert_<input>`; on import every `convert` is transparent. A colour or vector feeding a float input (not allowed in PrismLab's graph) gets a `SeparateXyz` and a warning.
+- Attribute defaults (unlinked `uv`, `normal`, `view`) become helper nodes named `<node>__attr_<name>` where MaterialX needs a connection; the importer treats those as unlinked.
+- Node names are `<Kind>_<index>`; the order of the nodes in the file is the order in the graph, so a PrismLab file imports back to the same indices. `xpos` / `ypos` carry the canvas position divided by 200.
+- Import maps `standard_surface` (`base` x `base_color`, `metalness`, `specular_roughness`, `specular_IOR`, `emission` x `emission_color`, `normal`, `opacity` as colour) and `gltf_pbr` (`base_color`, `metallic`, `roughness`, `ior`, `emissive` x `emissive_strength`, `normal`, `alpha`) onto `OpenPbrSurface`; a weight of 1 or 0 is folded, any other weight becomes a `MultiplyColor` node; absent inputs take the default of that shader's nodedef, not PrismLab's.
+  Inputs of any of the three shaders that PrismLab has no socket for (coat, fuzz, transmission, ...) warn unless they are a `*_weight` of 0.
+- A file with several materials imports the first (or `ImportOptions::m_MaterialName`) with the nodes it uses and says which were left; a file without a `surfacematerial` gets a `MaterialOutput`. Nodes inside plain `nodegraph` elements are read (`nodegraph` + `output` connections); nodegraphs that implement a `nodedef`, `interfacename` inputs and `xi:include` are not followed (warning).
+- Evidence: the writer and reader agree on every fixture and the interpreter results match after a round trip (level 1: tests on this machine); the output was not loaded into another MaterialX tool (no SDK or viewer on this machine).
+  **Unverified** against MaterialX's own sources: which of `checkerboard`'s two colours is the tile at the origin (`color1` assumed), the direction of `viewdirection` (surface to eye assumed), and `convert` from float to vector2.
+
+Command line: `prismlab_cli --import-mtlx in.mtlx [--material name] [--export-mtlx out.mtlx] [--hlsl out.hlsl]` and `prismlab_cli --export-mtlx out.mtlx [--sample copper]` ([../cli/main.cpp](../cli/main.cpp)); editor: File > Import MaterialX... / Export MaterialX... ([../editor/MaterialXFile.h](../editor/MaterialXFile.h)); `MaterialDocument::Describe` and `MakeMaterialDocument` bridge the editor document and the description.
+
 ## Tests and benchmark
 
-- `prismlab_material_tests` ([tests/MaterialTests.cpp](tests/MaterialTests.cpp)): catalogue from the records and bad records; interpreter against hand-computed values (every node kind, baked and parameter mode, before and after optimisation); folding, CSE and DCE counts; parameter edit without recompile; source mapping; malformed graphs (no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch, cycle); textures (the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, a linked slot rejected); golden IR and HLSL in [tests/golden](tests/golden) (`MATERIAL_UPDATE_GOLDEN=1` rewrites them; review the diff); DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, a burst of six superseding edits, a textured material with its own declarations (skipped with a message when DXC is not found, e.g. in WSL).
+- `prismlab_material_tests` ([tests/MaterialTests.cpp](tests/MaterialTests.cpp), [tests/MaterialXTests.cpp](tests/MaterialXTests.cpp)): MaterialX round trips of the graph fixtures, the exporter against [tests/golden/copper.mtlx](tests/golden/copper.mtlx), the importer against the hand-written files in [tests/mtlx](tests/mtlx), malformed and truncated input; catalogue from the records and bad records; interpreter against hand-computed values (every node kind, baked and parameter mode, before and after optimisation); folding, CSE and DCE counts; parameter edit without recompile; source mapping; malformed graphs (no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch, cycle); textures (the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, a linked slot rejected); golden IR and HLSL in [tests/golden](tests/golden) (`MATERIAL_UPDATE_GOLDEN=1` rewrites them; review the diff); DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, a burst of six superseding edits, a textured material with its own declarations (skipped with a message when DXC is not found, e.g. in WSL).
 - `prismlab_material_bench` ([bench/MaterialBench.cpp](bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01:
 
 | Nodes | Lower | Optimize | HLSL | Total | Instructions | HLSL size |

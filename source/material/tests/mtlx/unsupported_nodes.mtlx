@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<!-- Nodes PrismLab has no equivalent for: noise, a colour add, a ramp, a second image file, plus a nodedef-free surface with extra inputs.
+     Two materials: the second one is only read when asked for by name. -->
+<materialx version="1.39">
+  <noise3d name="grain" type="color3">
+    <input name="amplitude" type="float" value="0.5" />
+  </noise3d>
+  <add name="grain_plus" type="color3">
+    <input name="in1" type="color3" nodename="grain" />
+    <input name="in2" type="color3" value="0.1, 0.1, 0.1" />
+  </add>
+  <ramplr name="roughness_ramp" type="float">
+    <input name="valuel" type="float" value="0.2" />
+    <input name="valuer" type="float" value="0.9" />
+  </ramplr>
+  <convert name="ramp_color" type="color3">
+    <input name="in" type="float" nodename="roughness_ramp" />
+  </convert>
+  <image name="wood" type="color3">
+    <input name="file" type="filename" value="wood.png" />
+    <input name="uaddressmode" type="string" value="clamp" />
+  </image>
+  <open_pbr_surface name="SR_a" type="surfaceshader">
+    <input name="base_color" type="color3" nodename="wood" />
+    <input name="specular_roughness" type="float" nodename="roughness_ramp" />
+    <input name="emission_color" type="color3" nodename="grain_plus" />
+    <input name="emission_luminance" type="float" value="1" />
+    <input name="fuzz_weight" type="float" value="0.5" />
+    <input name="transmission_weight" type="float" value="0" />
+  </open_pbr_surface>
+  <surfacematerial name="M_a" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_a" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_b" type="surfaceshader">
+    <input name="base_color" type="color3" value="0, 1, 0" />
+  </open_pbr_surface>
+  <surfacematerial name="M_b" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_b" />
+  </surfacematerial>
+</materialx>

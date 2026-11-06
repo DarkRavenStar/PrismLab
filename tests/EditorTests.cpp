@@ -1,12 +1,16 @@
 // tests/EditorTests.cpp
 // Editor logic without a window: catalogue lookup and search, MockDocument edits with undo, demo scene integrity.
+#include <cmath>
 #include <string>
 #include <vector>
 
 #include <editor/Document.h>
 #include <editor/GraphDocument.h>
+#include <editor/MaterialDocument.h>
+#include <editor/MaterialXFile.h>
 #include <editor/MockNodeKinds.h>
 #include <editor/NodeSettingsInspector.h>
+#include <editor/Workspace.h>
 #include <test/TestFramework.h>
 #include <ui/Canvas.h>
 
@@ -432,4 +436,48 @@ TEST_CASE(EditorMaterialRefusesIncompatibleSocketTypes)
         view.m_Nodes[6].m_FirstSocket + view.m_Nodes[6].m_OutputCount + 2;  // specular_roughness (float)
     TEST_CHECK(!doc->Connect(uvOutput, roughnessInput)
     );  // vec2 may not feed a float: engine::graph refuses with the material type rules
+}
+
+TEST_CASE(EditorMaterialXExportImportReplacesTheDocument)
+{
+    if (!editor::IsMaterialSceneAvailable())
+    {
+        return;
+    }
+    editor::Workspace workspace;
+    editor::LoadScene(workspace, "pbr");
+    TEST_REQUIRE(editor::CanExportMaterialX(workspace));
+    const material::MaterialDescription before =
+        static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
+    std::string text;
+    TEST_REQUIRE(editor::ExportMaterialXText(workspace, text));
+    TEST_CHECK(text.find("<open_pbr_surface") != std::string::npos);
+
+    // Import into a different document: the graph, values and positions come back and the material compiles.
+    editor::LoadScene(workspace, "empty");
+    TEST_CHECK(!editor::CanExportMaterialX(workspace));
+    std::string refused;
+    TEST_CHECK(!editor::ExportMaterialXText(workspace, refused));
+    TEST_REQUIRE(editor::ImportMaterialXText(workspace, text, "test"));
+    TEST_REQUIRE(editor::CanExportMaterialX(workspace));
+    workspace.m_Document->Update();
+    const editor::MaterialResult* result = workspace.m_Document->Material();
+    TEST_CHECK(result && result->m_IsOk && result->m_BaseColor[0] > result->m_BaseColor[2]);
+    const material::MaterialDescription after =
+        static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
+    std::string difference;
+    TEST_CHECK_MESSAGE
+    (
+        material::AreEquivalent(before, after, editor::MaterialCatalogue(), 1e-5f, &difference),
+        difference.c_str()
+    );
+    TEST_CHECK
+    (
+        std::fabs(after.m_Nodes[6].m_Position.x - before.m_Nodes[6].m_Position.x) < 0.01f
+    );  // xpos is stored divided by 200
+
+    // A file that is not MaterialX leaves the document alone and logs an error.
+    const editor::IDocument* current = workspace.m_Document.get();
+    TEST_CHECK(!editor::ImportMaterialXText(workspace, "<html/>", "bad") && workspace.m_Document.get() == current);
+    TEST_CHECK(workspace.m_Log.back().m_Level == editor::LogLevel::ERR);
 }

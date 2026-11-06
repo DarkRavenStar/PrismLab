@@ -9,6 +9,7 @@
 #include <functional>
 
 #include <core/Log.h>
+#include <editor/MaterialXFile.h>
 #include <editor/MockNodeKinds.h>
 #include <editor/NodeSettingsInspector.h>
 #include <editor/Workspace.h>
@@ -101,6 +102,8 @@ enum class Command : u8
     SCENE_STRESS,
     SCENE_SHOWCASE,
     SCENE_EMPTY,
+    IMPORT_MATERIALX,
+    EXPORT_MATERIALX,
     STRING_COUNT,
 };
 
@@ -128,6 +131,8 @@ const CommandEntry COMMANDS[] = {
     { Command::SCENE_STRESS, "Scene: Stress (200 nodes)", "" },
     { Command::SCENE_SHOWCASE, "Scene: Showcase (card states)", "" },
     { Command::SCENE_EMPTY, "Scene: Empty", "" },
+    { Command::IMPORT_MATERIALX, "File: Import MaterialX...", "" },
+    { Command::EXPORT_MATERIALX, "File: Export MaterialX...", "" },
 };
 
 void OpenSearch(Workspace& workspace, ui::Vec2 worldPosition, u32 fromSocket)
@@ -219,6 +224,12 @@ void RunCommand(Workspace& workspace, Command command)
         case Command::SCENE_EMPTY:
             workspace.m_PendingScene = "empty";
             break;
+        case Command::IMPORT_MATERIALX:
+            workspace.m_FileRequest = FileRequest::IMPORT_MATERIALX;
+            break;
+        case Command::EXPORT_MATERIALX:
+            workspace.m_FileRequest = FileRequest::EXPORT_MATERIALX;
+            break;
         case Command::STRING_COUNT:
             break;
     }
@@ -237,6 +248,8 @@ bool IsCommandEnabled(const Workspace& workspace, Command command)
         case Command::FRAME_SELECTION:
         case Command::FIT_SELECTION:
             return ui::SelectedNodeCount(workspace.m_Canvas) > 0;
+        case Command::EXPORT_MATERIALX:
+            return CanExportMaterialX(workspace);
         default:
             return true;
     }
@@ -308,6 +321,9 @@ void DrawMenuBar(Workspace& workspace)
         menuItem("New: Stress scene (200 nodes)", Command::SCENE_STRESS, "");
         menuItem("New: Showcase scene", Command::SCENE_SHOWCASE, "");
         menuItem("New: Empty", Command::SCENE_EMPTY, "");
+        ImGui::Separator();
+        menuItem("Import MaterialX...", Command::IMPORT_MATERIALX, "");
+        menuItem("Export MaterialX...", Command::EXPORT_MATERIALX, "");
         ImGui::Separator();
         if (ImGui::MenuItem("Quit", "Alt+F4"))
         {

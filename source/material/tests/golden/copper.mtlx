@@ -1,0 +1,102 @@
+<?xml version="1.0"?>
+<materialx version="1.39" colorspace="lin_rec709">
+  <!-- PrismLab Fresnel (Schlick from the index of refraction) as a nodedef with a standard-node nodegraph -->
+  <nodedef name="ND_prism_fresnel_float" node="prism_fresnel">
+    <input name="ior" type="float" value="1.5" />
+    <input name="normal" type="vector3" defaultgeomprop="Nworld" />
+    <input name="view" type="vector3" value="0, 0, 1" />
+    <output name="out" type="float" default="0" />
+  </nodedef>
+  <nodegraph name="NG_prism_fresnel_float" nodedef="ND_prism_fresnel_float">
+    <subtract name="ior_minus_one" type="float">
+      <input name="in1" type="float" interfacename="ior" />
+      <input name="in2" type="float" value="1" />
+    </subtract>
+    <add name="ior_plus_one" type="float">
+      <input name="in1" type="float" interfacename="ior" />
+      <input name="in2" type="float" value="1" />
+    </add>
+    <divide name="ratio" type="float">
+      <input name="in1" type="float" nodename="ior_minus_one" />
+      <input name="in2" type="float" nodename="ior_plus_one" />
+    </divide>
+    <multiply name="f0" type="float">
+      <input name="in1" type="float" nodename="ratio" />
+      <input name="in2" type="float" nodename="ratio" />
+    </multiply>
+    <dotproduct name="cosine_raw" type="float">
+      <input name="in1" type="vector3" interfacename="normal" />
+      <input name="in2" type="vector3" interfacename="view" />
+    </dotproduct>
+    <clamp name="cosine" type="float">
+      <input name="in" type="float" nodename="cosine_raw" />
+      <input name="low" type="float" value="0" />
+      <input name="high" type="float" value="1" />
+    </clamp>
+    <subtract name="one_minus_cosine" type="float">
+      <input name="in1" type="float" value="1" />
+      <input name="in2" type="float" nodename="cosine" />
+    </subtract>
+    <power name="fifth_power" type="float">
+      <input name="in1" type="float" nodename="one_minus_cosine" />
+      <input name="in2" type="float" value="5" />
+    </power>
+    <subtract name="one_minus_f0" type="float">
+      <input name="in1" type="float" value="1" />
+      <input name="in2" type="float" nodename="f0" />
+    </subtract>
+    <multiply name="scaled" type="float">
+      <input name="in1" type="float" nodename="one_minus_f0" />
+      <input name="in2" type="float" nodename="fifth_power" />
+    </multiply>
+    <add name="result" type="float">
+      <input name="in1" type="float" nodename="f0" />
+      <input name="in2" type="float" nodename="scaled" />
+    </add>
+    <output name="out" type="float" nodename="result" />
+  </nodegraph>
+  <texcoord name="TextureCoordinate_0" type="vector2" xpos="0" ypos="0.3">
+    <input name="index" type="integer" value="0" />
+  </texcoord>
+  <checkerboard name="CheckerTexture_1" type="color3" xpos="1.5" ypos="-0.05">
+    <input name="color1" type="color3" value="0.2, 0.2, 0.2" />
+    <input name="color2" type="color3" value="0.8, 0.8, 0.8" />
+    <input name="texcoord" type="vector2" nodename="TextureCoordinate_0" />
+    <input name="uvtiling" type="vector2" value="6, 6" />
+    <input name="uvoffset" type="vector2" value="0, 0" />
+  </checkerboard>
+  <constant name="Rgb_2" type="color3" xpos="1.5" ypos="1.45">
+    <input name="value" type="color3" value="0.851, 0.451, 0.227" />
+  </constant>
+  <normal name="Fresnel_3__attr_normal" type="vector3">
+    <input name="space" type="string" value="world" />
+  </normal>
+  <viewdirection name="Fresnel_3__attr_view" type="vector3">
+    <input name="space" type="string" value="world" />
+  </viewdirection>
+  <prism_fresnel name="Fresnel_3" type="float" xpos="1.5" ypos="2.7">
+    <input name="ior" type="float" value="1.5" />
+    <input name="normal" type="vector3" nodename="Fresnel_3__attr_normal" />
+    <input name="view" type="vector3" nodename="Fresnel_3__attr_view" />
+  </prism_fresnel>
+  <mix name="MixColor_4" type="color3" xpos="3.1" ypos="0.2">
+    <input name="mix" type="float" value="0.35" />
+    <input name="bg" type="color3" nodename="CheckerTexture_1" />
+    <input name="fg" type="color3" nodename="Rgb_2" />
+  </mix>
+  <constant name="Value_5" type="float" xpos="3.1" ypos="1.65">
+    <input name="value" type="float" value="0.35" />
+  </constant>
+  <open_pbr_surface name="OpenPbrSurface_6" type="surfaceshader" xpos="4.7" ypos="-0.15">
+    <input name="base_color" type="color3" nodename="MixColor_4" />
+    <input name="base_metalness" type="float" nodename="Fresnel_3" />
+    <input name="specular_roughness" type="float" nodename="Value_5" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="emission_luminance" type="float" value="1" />
+    <input name="emission_color" type="color3" value="0, 0, 0" />
+    <input name="geometry_opacity" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="MaterialOutput_7" type="material" xpos="6.3" ypos="0.6">
+    <input name="surfaceshader" type="surfaceshader" nodename="OpenPbrSurface_6" />
+  </surfacematerial>
+</materialx>

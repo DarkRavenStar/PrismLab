@@ -1,7 +1,7 @@
 # source/editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeKinds.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp MaterialDocument.cpp FrameGraphPanel.cpp StressPanel.cpp StressGpu.cpp ModelViewerPanel.cpp ModelViewerGpu.cpp Workspace.cpp TouchGestures.cpp)
+add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeKinds.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp StressGpu.cpp ModelViewerPanel.cpp ModelViewerGpu.cpp Workspace.cpp TouchGestures.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
 target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::reflect prismlab::material prismlab::render_core imgui)

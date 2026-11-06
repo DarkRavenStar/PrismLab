@@ -113,6 +113,22 @@ build\window\bin\Debug\prismlab_render.exe --scene stress --bench --instances 10
 Expect: `driver direct3d12` (the GPU is used, so a real window-less D3D12 device is created), a lit sphere PNG, a 10000-instance PNG with about 2500 visible ([render_stress_10000.png](screenshots/render_stress_10000.png) is the committed one), and a table of CPU times for 1000, 10000 and 100000 instances.
 Material pictures: [render_material_checker_fresnel.png](screenshots/render_material_checker_fresnel.png), [render_material_orange_metal.png](screenshots/render_material_orange_metal.png).
 
+### MaterialX import and export
+
+In the editor (`--scene pbr`): File > Export MaterialX... writes `material.mtlx`; File > New: Empty, then File > Import MaterialX... and choose that file: the copper checker material comes back with the same nodes, values and layout, and the log shows `MaterialX ... imported: 8 nodes, 7 links, 0 warnings`.
+File > Import MaterialX... with `source/material/tests/mtlx/unsupported_nodes.mtlx` shows one warning line per node or input PrismLab cannot map (noise, ramp, colour add, ...) and still opens the rest.
+Export is greyed out when the open document is not a material graph.
+Command line (no window):
+
+```
+build\window\bin\Debug\prismlab_cli.exe --export-mtlx build\sample.mtlx
+build\window\bin\Debug\prismlab_cli.exe --import-mtlx build\sample.mtlx --export-mtlx build\again.mtlx --hlsl build\sample.hlsl
+build\window\bin\Debug\prismlab_cli.exe --import-mtlx source\material\tests\mtlx\standard_surface.mtlx
+```
+
+Expect `exported`, then `imported ...: 8 nodes, 7 links, 0 warnings` and `compile: ok`; `again.mtlx` is identical to `sample.mtlx`; the third command prints two warnings (coloured opacity, the ignored `coat` input).
+The golden export is [source/material/tests/golden/copper.mtlx](../source/material/tests/golden/copper.mtlx).
+
 ## 7. Stress scene numbers
 
 ```

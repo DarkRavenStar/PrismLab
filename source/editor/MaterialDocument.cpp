@@ -6,6 +6,7 @@
 
 #include <editor/MaterialDocument.h>
 #include <material/HlslBackend.h>
+#include <material/MaterialX.h>
 #include <profile/Profile.h>
 #include <reflect/Registry.h>
 #include <ui/Canvas.h>
@@ -401,18 +402,10 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
     }
 }
 
-void MaterialDocument::Update()
+// Values typed into unlinked inputs, by graph socket slot.
+material::SocketDefaults MaterialDocument::BuildDefaults() const
 {
-    if (m_CompiledRevision == Revision())
-    {
-        return;
-    }
-    m_CompiledRevision = Revision();
-    PROFILE_ZONE("material.update");
-    const u64 start = profile::CurrentTimeMicroseconds();
     const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
-
-    // Values typed into unlinked inputs, by graph socket slot.
     material::SocketDefaults defaults;
     std::vector<graph::NodeHandle> nodes;
     graph::ListNodes(m_Graph, nodes);
@@ -440,6 +433,21 @@ void MaterialDocument::Update()
             material::SetDefault(defaults, socket, defaultValue);
         }
     }
+    return defaults;
+}
+
+void MaterialDocument::Update()
+{
+    if (m_CompiledRevision == Revision())
+    {
+        return;
+    }
+    m_CompiledRevision = Revision();
+    PROFILE_ZONE("material.update");
+    const u64 start = profile::CurrentTimeMicroseconds();
+    const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
+
+    const material::SocketDefaults defaults = BuildDefaults();
 
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
@@ -534,6 +542,67 @@ std::unique_ptr<IDocument> MakeMaterialScene(const char* name)
     document->SetActiveNode(output);
     const std::vector<u8> baseColorNodes = { 1, 1, 1, 1, 1, 0, 0, 0 };
     document->WrapInFrame(baseColorNodes, "Base colour");
+    document->ResetHistory();
+    return document;
+}
+
+const material::NodeCatalog& MaterialCatalogue()
+{
+    return GetMaterialNodeLibrary().m_Catalogue;
+}
+
+material::MaterialDescription MaterialDocument::Describe() const
+{
+    std::vector<material::Vec2> positions(m_Sidecar.m_Nodes.size());
+    for (size_t i = 0; i < positions.size(); ++i)
+    {
+        positions[i] = m_Sidecar.m_Nodes[i].m_Position;
+    }
+    return material::DescribeGraph(m_Graph, MaterialCatalogue(), BuildDefaults(), positions);
+}
+
+std::unique_ptr<MaterialDocument> MakeMaterialDocument(
+    const material::MaterialDescription& description,
+    const char* name
+)
+{
+    const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
+    if (!kit.m_IsValid)
+    {
+        return nullptr;
+    }
+    auto document = std::make_unique<MaterialDocument>(name, &kit.m_NodeKinds, &kit.m_TypeRules);
+    std::vector<u32> viewNode;
+    for (const material::DescriptionNode& node : description.m_Nodes)
+    {
+        viewNode.push_back(document->AddNode(node.m_Kind, node.m_Position));
+    }
+    const ui::GraphView view = document->View();
+    for (const material::DescriptionLink& link : description.m_Links)
+    {
+        const ui::NodeRow& from = view.m_Nodes[viewNode[link.m_FromNode]];
+        const ui::NodeRow& to = view.m_Nodes[viewNode[link.m_ToNode]];
+        document->Connect(from.m_FirstSocket + link.m_FromOutput, to.m_FirstSocket + to.m_OutputCount + link.m_ToInput);
+    }
+    const material::NodeCatalog& catalog = kit.m_Catalogue;
+    for (const material::DescriptionValue& value : description.m_Values)
+    {
+        const ui::NodeRow& row = view.m_Nodes[viewNode[value.m_Node]];
+        const u32 socket = row.m_FirstSocket + row.m_OutputCount + value.m_Input;
+        const u32 kind = description.m_Nodes[value.m_Node].m_Kind;
+        if (catalog.m_Sockets.m_Type[catalog.m_InputBegin[kind] + value.m_Input] == material::SocketType::COLOR)
+        {
+            document->SetSocketColor(socket, { value.m_Value.m_X, value.m_Value.m_Y, value.m_Value.m_Z, 1.0f });
+        }
+        else
+        {
+            document->SetSocketValue
+            (
+                socket,
+                value.m_Value.m_X
+            );  // float; vec2 / vec3 inputs hold one value for all components
+        }
+    }
     document->ResetHistory();
     return document;
 }

@@ -11,6 +11,7 @@
 
 #include <material/Compiler.h>
 #include <material/HlslBackend.h>
+#include <material/MaterialX.h>
 #include <material/NodeCatalog.h>
 #include <material/ShaderService.h>
 #include <reflect/Registry.h>
@@ -681,4 +682,78 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     TEST_CHECK(disk.m_State == ShaderState::READY && disk.m_IsFromCache);
     ShaderServiceDestroy(service);
     fs::remove_all(cache, ec);
+}
+
+// ---- MaterialX round trip of the graph fixtures (the parser and file tests are in MaterialXTests.cpp)
+
+namespace
+{
+bool SameSurfaceValues(const MaterialSurface& a, const MaterialSurface& b)
+{
+    return IsNearlyEqual(a.m_BaseColor.m_X, b.m_BaseColor.m_X) && IsNearlyEqual(a.m_BaseColor.m_Y, b.m_BaseColor.m_Y) &&
+           IsNearlyEqual(a.m_BaseColor.m_Z, b.m_BaseColor.m_Z) && IsNearlyEqual(a.m_BaseMetalness, b.m_BaseMetalness) &&
+           IsNearlyEqual(a.m_SpecularRoughness, b.m_SpecularRoughness) &&
+           IsNearlyEqual(a.m_SpecularIor, b.m_SpecularIor) &&
+           IsNearlyEqual(a.m_EmissionColor.m_X, b.m_EmissionColor.m_X) &&
+           IsNearlyEqual(a.m_EmissionColor.m_Y, b.m_EmissionColor.m_Y) &&
+           IsNearlyEqual(a.m_EmissionColor.m_Z, b.m_EmissionColor.m_Z) &&
+           IsNearlyEqual(a.m_GeometryOpacity, b.m_GeometryOpacity);
+}
+
+// graph -> description -> .mtlx -> description -> graph: equal descriptions, equal interpreter results (baked and parameter mode).
+void CheckMaterialXRoundTrip(Fixture& original)
+{
+    TEST_REQUIRE(original.m_AllSucceeded);
+    const MaterialDescription before = DescribeGraph(original.m_Graph, TestCatalog(), original.m_Defaults);
+    std::string text;
+    Report report;
+    TEST_REQUIRE(ExportMaterialX(before, TestCatalog(), text, report));
+    TEST_CHECK(report.m_Messages.empty());
+    MaterialDescription after;
+    Report importReport;
+    TEST_REQUIRE(ImportMaterialX(text, TestCatalog(), {}, after, importReport));
+    TEST_CHECK(importReport.Count(Severity::WARNING) == 0 && importReport.Count(Severity::ERROR) == 0);
+    std::string difference;
+    TEST_CHECK_MESSAGE(AreEquivalent(before, after, TestCatalog(), 1e-6f, &difference), difference.c_str());
+
+    Fixture imported;
+    TEST_REQUIRE(BuildGraph(after, TestCatalog(), imported.m_Graph, imported.m_Defaults) == graph::Error::NONE);
+    for (bool bake : { false, true })
+    {
+        MaterialSurface surfaces[2];
+        Fixture* graphs[2] = { &original, &imported };
+        for (u32 i = 0; i < 2; ++i)
+        {
+            Ir ir;
+            std::vector<Diagnostic> diagnostics;
+            TEST_REQUIRE(Lower
+            (
+                graphs[i]->m_Graph,
+                TestCatalog(),
+                graphs[i]->m_Defaults,
+                { .m_BakeDefaults = bake },
+                ir,
+                diagnostics
+            ));
+            Optimize(ir);
+            std::vector<Vec4> values;
+            Interpret(ir, FullInputs(), {}, values, &surfaces[i]);
+        }
+        TEST_CHECK(SameSurfaceValues(surfaces[0], surfaces[1]));
+    }
+}
+}  // namespace
+
+TEST_CASE(MaterialXRoundTripFullGraph)
+{
+    Fixture f;
+    BuildFullGraph(f);  // every node kind but the textures, including an unconnected node
+    CheckMaterialXRoundTrip(f);
+}
+
+TEST_CASE(MaterialXRoundTripTexturedGraph)
+{
+    Fixture f;
+    BuildTextured(f);  // image texture: slot 2, scale 2, uv linked
+    CheckMaterialXRoundTrip(f);
 }

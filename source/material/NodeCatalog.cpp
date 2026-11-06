@@ -148,6 +148,7 @@ bool AddSockets(
         sockets.m_Attribute.push_back(attribute);
         sockets.m_Op.push_back(PASS_THROUGH_OP);
         sockets.m_Immediate.push_back(0);
+        sockets.m_MaterialXName.emplace_back();
     }
     return true;
 }
@@ -170,6 +171,97 @@ const char* EntryText(const reflect::Record& record, const char* key)
     return entry && entry->m_Kind != reflect::ValueKind::LIST && entry->m_Kind != reflect::ValueKind::OBJECT
                ? entry->m_Text
                : "";
+}
+
+constexpr const char* MATERIALX_FORM_KEYWORDS[] = {
+    "none",     "constant", "texcoord", "geometry", "direct",  "clamp",
+    "separate", "image",    "checker",  "fresnel",  "surface", "output",
+};
+static_assert(
+    sizeof(MATERIALX_FORM_KEYWORDS) / sizeof(MATERIALX_FORM_KEYWORDS[0]) ==
+    static_cast<size_t>(MaterialXForm::STRING_COUNT)
+);
+
+// Reads the `mtlx*` entries of a record: category, type, form and the per-socket MaterialX names (see nodes/*.meta).
+bool AddMaterialX(
+    NodeCatalog& catalog,
+    const reflect::Record& record,
+    u32 inputBegin,
+    u32 inputCount,
+    u32 outputBegin,
+    u32 outputCount,
+    std::string* errors
+)
+{
+    const char* category = EntryText(record, "mtlx");
+    MaterialXForm form = MaterialXForm::NONE;
+    if (category[0] != '\0')
+    {
+        const char* formText = EntryText(record, "mtlx_form");
+        bool isFormFound = false;
+        for (u32 i = 1; i < static_cast<u32>(MaterialXForm::STRING_COUNT); ++i)
+        {
+            if (std::strcmp(formText, MATERIALX_FORM_KEYWORDS[i]) == 0)
+            {
+                form = static_cast<MaterialXForm>(i);
+                isFormFound = true;
+            }
+        }
+        if (!isFormFound || EntryText(record, "mtlx_type")[0] == '\0')
+        {
+            ReportRecordError(errors, record, "`mtlx` needs `mtlx_form` (constant, direct, ...) and `mtlx_type`");
+            return false;
+        }
+    }
+    const char* const listKeys[2] = { "mtlx_inputs", "mtlx_outputs" };
+    const u32 begins[2] = { inputBegin, outputBegin };
+    const u32 counts[2] = { inputCount, outputCount };
+    for (u32 pass = 0; pass < 2; ++pass)
+    {
+        const reflect::MetaValue* list = reflect::FindEntry(record, listKeys[pass]);
+        for (u32 i = 0; list && i < list->m_ItemCount; ++i)
+        {
+            bool isFound = false;
+            for (u32 s = begins[pass]; s < begins[pass] + counts[pass]; ++s)
+            {
+                if (catalog.m_Sockets.m_Name[s] == list->m_Items[i].m_Key)
+                {
+                    catalog.m_Sockets.m_MaterialXName[s] = list->m_Items[i].m_Text;
+                    isFound = true;
+                }
+            }
+            if (!isFound)
+            {
+                ReportRecordError
+                (
+                    errors,
+                    record,
+                    std::string(listKeys[pass]) + " names unknown socket '" + list->m_Items[i].m_Key + "'"
+                );
+                return false;
+            }
+        }
+        if (form == MaterialXForm::DIRECT || form == MaterialXForm::SURFACE)
+        {
+            for (u32 s = begins[pass]; s < begins[pass] + counts[pass] && pass == 0; ++s)
+            {
+                if (catalog.m_Sockets.m_MaterialXName[s].empty())
+                {
+                    ReportRecordError
+                    (
+                        errors,
+                        record,
+                        "`mtlx_inputs` must name input '" + catalog.m_Sockets.m_Name[s] + "'"
+                    );
+                    return false;
+                }
+            }
+        }
+    }
+    catalog.m_MaterialXCategory.emplace_back(category);
+    catalog.m_MaterialXType.emplace_back(EntryText(record, "mtlx_type"));
+    catalog.m_MaterialXForm.push_back(form);
+    return true;
 }
 
 bool AddKind(NodeCatalog& catalog, const reflect::Record& record, std::string* errors)
@@ -317,6 +409,10 @@ bool AddKind(NodeCatalog& catalog, const reflect::Record& record, std::string* e
         catalog.m_Sockets.m_Op[outputBegin + i] = ops[i]->m_Op;
         catalog.m_Sockets.m_Immediate[outputBegin + i] = ops[i]->m_Op == Op::EXTRACT ? ops[i]->m_Immediate : immediate;
     }
+    if (!AddMaterialX(catalog, record, inputBegin, inputCount, outputBegin, outputCount, errors))
+    {
+        return false;
+    }
     catalog.m_Name.emplace_back(record.m_Name);
     catalog.m_Category.emplace_back(EntryText(record, "category"));
     catalog.m_Description.emplace_back(EntryText(record, "doc"));
@@ -367,6 +463,7 @@ bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& out, std::
             s.m_Attribute.resize(socketsBefore);
             s.m_Op.resize(socketsBefore);
             s.m_Immediate.resize(socketsBefore);
+            s.m_MaterialXName.resize(socketsBefore);
         }
     }
     if (out.Count() == 0)

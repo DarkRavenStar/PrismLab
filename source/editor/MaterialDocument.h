@@ -17,6 +17,7 @@
 
 #include <editor/GraphDocument.h>
 #include <material/Compiler.h>
+#include <material/MaterialX.h>
 #include <ui/Canvas.h>
 
 namespace editor
@@ -26,6 +27,8 @@ bool IsMaterialSceneAvailable();
 // "pbr": a small OpenPBR material (checker, tint, Fresnel, roughness). "pbr_error": the same with the output unlinked,
 // to show a diagnostic on a node. nullptr for other names or when IsMaterialSceneAvailable() is false.
 std::unique_ptr<IDocument> MakeMaterialScene(const char* name);
+// The node catalogue of the material documents (empty when IsMaterialSceneAvailable() is false).
+const material::NodeCatalog& MaterialCatalogue();
 
 class MaterialDocument final : public GraphDocument
 {
@@ -52,6 +55,9 @@ public:
     void SetInputColor(u32 node, const char* input, const ui::ColorRgba& color);
     void ResetHistory();
 
+    // MaterialX interchange (source/material/MaterialX.h): the document as nodes, links and values; positions are canvas units.
+    material::MaterialDescription Describe() const;
+
     // Number of thumbnails evaluated by the last Update (tests: unchanged nodes are not evaluated again).
     u32 LastThumbnailEvaluations() const
     {
@@ -62,6 +68,7 @@ protected:
     void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const override;
 
 private:
+    material::SocketDefaults BuildDefaults() const;  // values typed into unlinked inputs
     using Thumbnail = std::array<u32, THUMBNAIL_SIZE * THUMBNAIL_SIZE>;
 
     u32 FindInput(u32 node, const char* input) const;
@@ -75,4 +82,12 @@ private:
     std::vector<u32> m_NodeSurfaceColors;  // by node slot: packed surface colour + 1, 0 = not a surface node
     u32 m_LastEvaluationCount = 0;
 };
+
+// A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build
+// has no material catalogue. `name` must outlive the document.
+std::unique_ptr<MaterialDocument> MakeMaterialDocument
+(
+    const material::MaterialDescription& description,
+    const char* name
+);
 }  // namespace editor

@@ -1,0 +1,25 @@
+// source/editor/MaterialXFile.h
+// MaterialX import and export for the editor's File menu (source/material/MaterialX.h does the work). The window host opens
+// the file dialog (SDL) and calls these with the chosen path; tests call the text versions directly.
+// Results are reported in the workspace log: one line per warning, so nothing the file lost is silent.
+// USAGE: editor::ImportMaterialXFile(workspace, "wall.mtlx");  editor::ExportMaterialXFile(workspace, "out.mtlx");
+#pragma once
+
+#include <string_view>
+
+#include <editor/Workspace.h>
+
+namespace editor
+{
+// True when the open document is a material graph (Export needs one).
+bool CanExportMaterialX(const Workspace& workspace);
+
+// Replaces the workspace's document with the material in `text`. False (document unchanged, reason in the log) when the
+// text cannot be read as MaterialX or the build has no material catalogue. `label` names the source in log lines.
+bool ImportMaterialXText(Workspace& workspace, std::string_view text, const char* label);
+// The open material document as MaterialX text. False (reason in the log) when the document is not a material graph.
+bool ExportMaterialXText(Workspace& workspace, std::string& text);
+
+bool ImportMaterialXFile(Workspace& workspace, const char* path);
+bool ExportMaterialXFile(Workspace& workspace, const char* path);
+}  // namespace editor

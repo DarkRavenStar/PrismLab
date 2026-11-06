@@ -1,0 +1,165 @@
+// source/material/MaterialX.h
+// MaterialX (.mtlx, version 1.39) import and export for material graphs (docs: source/material/README.md "MaterialX").
+// The surface node is `open_pbr_surface`, the rest are standard MaterialX nodes; `standard_surface` and `gltf_pbr` are read
+// and mapped to the OpenPbrSurface subset. No MaterialX SDK: the XML is read by material/Xml.h.
+//
+// Both directions go through MaterialDescription, a flat list of nodes, links and typed values, so the editor document,
+// a bare engine graph (DescribeGraph / BuildGraph) and the files all share one path. Nothing is dropped silently: every
+// node, input or value that has no equivalent produces a Message in the Report.
+//
+// USAGE:
+//   material::MaterialDescription description; material::Report report;
+//   if (material::ImportMaterialX(text, catalogue, {}, description, report)) { material::BuildGraph(description, catalogue, graph, defaults); }
+//   std::string text; material::ExportMaterialX(description, catalogue, text, report);
+//   for (const material::Message& message : report.m_Messages) { ... message.m_Severity, message.m_Text ... }
+#pragma once
+
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <core/Math.h>
+#include <jobs/JobSystem.h>
+#include <material/Compiler.h>
+#include <material/NodeCatalog.h>
+
+namespace material
+{
+using Vec2 = core::Vec2;  // x, y
+
+struct DescriptionNode
+{
+    u32 m_Kind = INVALID_KIND;  // catalogue row
+    Vec2
+        m_Position{};  // canvas position; carried as xpos / ypos in the file (units of the MaterialX node graph editors)
+};
+
+struct DescriptionLink
+{
+    u32 m_FromNode = 0;  // index into MaterialDescription::m_Nodes
+    u32 m_FromOutput = 0;  // output position within the kind
+    u32 m_ToNode = 0;
+    u32 m_ToInput = 0;  // input position within the kind
+};
+
+// A value typed into an unlinked input (only inputs with a plain default take values).
+struct DescriptionValue
+{
+    u32 m_Node = 0;
+    u32 m_Input = 0;
+    Vec4 m_Value{};  // FLOAT: x, VEC2: xy, VEC3 and COLOR: xyz; the other components are ignored
+};
+
+struct MaterialDescription
+{
+    std::vector<DescriptionNode> m_Nodes;
+    std::vector<DescriptionLink> m_Links;
+    std::vector<DescriptionValue> m_Values;
+};
+
+enum class Severity : u8
+{
+    INFO,  // a convention was applied (a default used, a helper node folded)
+    WARNING,  // something in the file has no equivalent and was left out or approximated
+    ERROR,  // the operation failed
+};
+
+struct Message
+{
+    Severity m_Severity = Severity::INFO;
+    std::string m_Text;
+};
+
+struct Report
+{
+    std::vector<Message> m_Messages;
+
+    void Add(Severity severity, std::string text);
+    u32 Count(Severity severity) const;
+};
+
+struct ImportOptions
+{
+    // The surfacematerial to read; empty = the first one. With several materials only the nodes it uses are imported.
+    std::string m_MaterialName;
+};
+
+// Writes `description` as a MaterialX 1.39 document. False only when nothing usable can be written (no catalogue).
+bool ExportMaterialX
+(
+    const MaterialDescription& description,
+    const NodeCatalog& catalogue,
+    std::string& text,
+    Report& report
+);
+
+// Reads a MaterialX document. False with an ERROR message when the text is not XML, is not a MaterialX document, or no
+// surface shader could be mapped. On success `description` is the graph and `report` lists what was approximated or skipped.
+bool ImportMaterialX
+(
+    std::string_view text,
+    const NodeCatalog& catalogue,
+    const ImportOptions& options,
+    MaterialDescription& description,
+    Report& report
+);
+
+// The value of input `input` of node `node` in `description`: the stored value, else the catalogue default.
+Vec4 EffectiveValue(const MaterialDescription& description, const NodeCatalog& catalogue, u32 node, u32 input);
+
+// True when both describe the same graph: same node kinds in the same order, same links, same effective values in every
+// unlinked input (positions are ignored, values compare the components that matter for the socket type, within `tolerance`).
+// On a difference `difference` (optional) names the first one.
+bool AreEquivalent
+(
+    const MaterialDescription& first,
+    const MaterialDescription& second,
+    const NodeCatalog& catalogue,
+    f32 tolerance,
+    std::string* difference
+);
+
+// Many files at once (a folder import, tests, tools). Each item is independent, so the items run as chunks of the caller's
+// job system; `jobs` null runs them one after the other here. The material code never creates threads of its own.
+struct ImportBatchItem
+{
+    std::string_view m_Text;  // input
+    ImportOptions m_Options;  // input
+    MaterialDescription m_Description;  // output
+    Report m_Report;  // output
+    bool m_IsOk = false;  // output
+};
+void ImportMaterialXBatch(std::span<ImportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs);
+
+struct ExportBatchItem
+{
+    const MaterialDescription* m_Description = nullptr;  // input
+    std::string m_Text;  // output
+    Report m_Report;  // output
+    bool m_IsOk = false;  // output
+};
+void ExportMaterialXBatch(std::span<ExportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs);
+
+// Graph <-> description. `positions` (by node slot, optional) become DescriptionNode::m_Position.
+MaterialDescription DescribeGraph
+(
+    const graph::Graph& graph,
+    const NodeCatalog& catalogue,
+    const SocketDefaults& defaults,
+    std::span<const Vec2> positions = {}
+);
+// Adds the nodes, links and values of `description` to `graph` (created with MakeTypeRules()); node i of the description
+// becomes the i-th node added, so on an empty graph slot i = node i. Values land in `defaults`.
+graph::Error BuildGraph
+(
+    const MaterialDescription& description,
+    const NodeCatalog& catalogue,
+    graph::Graph& graph,
+    SocketDefaults& defaults
+);
+
+// A small sample material ("copper": checker and tint mixed into the base colour, Fresnel into metalness, a roughness
+// value) for the command line tool and tests. Empty description when `name` is unknown or the catalogue lacks a kind.
+MaterialDescription MakeSampleDescription(const NodeCatalog& catalogue, std::string_view name);
+}  // namespace material
