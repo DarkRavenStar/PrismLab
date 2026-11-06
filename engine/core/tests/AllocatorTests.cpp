@@ -1,0 +1,612 @@
+// engine/core/tests/AllocatorTests.cpp
+// Allocator interface and implementations: alignment, in-place resize, rewind, double-ended collisions, pool
+// exhaustion, tracking (counts, peak, leaks, guards), frame and scratch arenas, Array and StdAllocator in both modes,
+// and the same heap tests on every general-purpose heap (CRT, mimalloc, BinnedHeap, HeapAllocator).
+#include <cstring>
+
+#include <core/Allocator.h>
+#include <core/Arena.h>
+#include <core/Array.h>
+#include <core/BinnedHeap.h>
+#include <core/BlockPool.h>
+#include <core/LibraryAllocators.h>
+#include <core/Log.h>
+#include <core/MemoryContext.h>
+#include <core/MimallocHeap.h>
+#include <core/StackAllocator.h>
+#include <core/StdAllocator.h>
+#include <core/TrackingAllocator.h>
+#include <core/VirtualMemory.h>
+#include <doctest/doctest.h>
+
+using namespace core;
+
+namespace
+{
+    bool IsAligned(const void* memory, u64 alignment)
+    {
+        return (reinterpret_cast<u64>(memory) & (alignment - 1)) == 0;
+    }
+
+    // Allocates every alignment from 1 to 4096 and checks the address; frees in reverse order.
+    void CheckAlignments(Allocator allocator)
+    {
+        constexpr u32 ALIGNMENT_COUNT = 13;  // 1 .. 4096
+        void* blocks[ALIGNMENT_COUNT] = {};
+        for (u32 i = 0; i < ALIGNMENT_COUNT; ++i)
+        {
+            const u64 alignment = 1ull << i;
+            blocks[i] = Allocate(allocator, 24, alignment);
+            REQUIRE(blocks[i] != nullptr);
+            CHECK(IsAligned(blocks[i], alignment));
+            std::memset(blocks[i], 0x5A, 24);
+        }
+        for (u32 i = ALIGNMENT_COUNT; i > 0; --i)
+        {
+            Free(allocator, blocks[i - 1], 24, 1ull << (i - 1));
+        }
+    }
+
+    u32 g_LoggedWarnings = 0;
+    void CountingSink(void* user, LogLevel level, const char* message)
+    {
+        MARK_UNUSED(user);
+        MARK_UNUSED(message);
+        if (level == LogLevel::WARNING || level == LogLevel::ERR)
+        {
+            ++g_LoggedWarnings;
+        }
+    }
+}  // namespace
+
+TEST_CASE("HeapAndPageAllocatorsAlign")
+{
+    CheckAlignments(HeapAllocator());
+    CheckAlignments(CrtHeapAllocator());
+    CheckAlignments(PageAllocator());
+    void* pages = Allocate(PageAllocator(), 10, 1);
+    REQUIRE(pages);
+    CHECK(IsAligned(pages, GetPageSize()));
+    CHECK(Resize(PageAllocator(), pages, 10, GetPageSize(), 1));  // still inside the first page
+    Free(PageAllocator(), pages, GetPageSize(), 1);
+}
+
+TEST_CASE("ReallocateCopiesWhenResizeFails")
+{
+    Allocator heap = CrtHeapAllocator();  // never grows in place
+    u32* values = AllocateArray<u32>(heap, 4);
+    REQUIRE(values);
+    for (u32 i = 0; i < 4; ++i)
+    {
+        values[i] = i + 1;
+    }
+    u32* grown = static_cast<u32*>(Reallocate(heap, values, 16, 4096, alignof(u32)));
+    REQUIRE(grown);
+    CHECK((grown[0] == 1 && grown[3] == 4));
+    FreeArray(heap, grown, 1024);
+}
+
+TEST_CASE("CreateAndDestroyRunConstructors")
+{
+    struct Counted
+    {
+        Counted(int* destroyed, int value)
+            : m_Destroyed(destroyed)
+            , m_Value(value)
+        {
+        }
+        ~Counted()
+        {
+            ++*m_Destroyed;
+        }
+        Counted(const Counted&) = delete;
+        Counted& operator=(const Counted&) = delete;
+
+        int* m_Destroyed;
+        int m_Value;
+    };
+    int destroyed = 0;
+    Counted* object = Create<Counted>(HeapAllocator(), &destroyed, 7);
+    REQUIRE(object);
+    CHECK(object->m_Value == 7);
+    CHECK(destroyed == 0);
+    Destroy(HeapAllocator(), object);
+    CHECK(destroyed == 1);
+}
+
+TEST_CASE("ArenaAllocatorAlignsResizesTopAndRewinds")
+{
+    Arena arena = CreateArena(64 * 1024);
+    Allocator allocator = ArenaAllocator(arena);
+    CheckAlignments(allocator);
+    // Reverse-order frees of top blocks pop the blocks, but the padding in front of each aligned block stays (at most
+    // alignment - 1 bytes per block, 1 .. 4096): ResetArena clears it.
+    CHECK(arena.m_UsedSize <= 8178);
+    ResetArena(arena);
+    CHECK(arena.m_UsedSize == 0);
+
+    u8* first = static_cast<u8*>(Allocate(allocator, 100, 16));
+    u8* second = static_cast<u8*>(Allocate(allocator, 100, 16));
+    REQUIRE((first && second));
+    CHECK(!Resize(allocator, first, 100, 200, 16));  // not the top block
+    CHECK(Resize(allocator, second, 100, 1000, 16));  // the top block grows in place
+    const u64 usedAfterGrow = arena.m_UsedSize;
+    Free(allocator, first, 100, 16);  // not the top: no-op
+    CHECK(arena.m_UsedSize == usedAfterGrow);
+    Free(allocator, second, 1000, 16);  // top: popped
+    CHECK(arena.m_UsedSize == static_cast<u64>(second - arena.m_Base));
+
+    const u64 mark = GetArenaMark(arena);
+    {
+        ArenaScope scope(arena);
+        CHECK(Allocate(allocator, 4000, 8) != nullptr);
+    }
+    CHECK(arena.m_UsedSize == mark);
+    CHECK(arena.m_PeakUsedSize >= usedAfterGrow);
+    DestroyArena(arena);
+}
+
+TEST_CASE("VirtualArenaCommitsOnDemandAndDecommits")
+{
+    Arena arena = CreateVirtualArena(256ull << 20);
+    REQUIRE(arena.m_Base);
+    CHECK(arena.m_IsVirtual);
+    CHECK(arena.m_CommittedSize == 0);
+    u8* big = static_cast<u8*>(AllocateFromArena(arena, 3ull << 20, 64));
+    REQUIRE(big);
+    big[(3ull << 20) - 1] = 1;  // last byte is writable
+    CHECK(arena.m_CommittedSize >= (3ull << 20));
+    CHECK(arena.m_CommittedSize < (4ull << 20));
+    ResetArena(arena);
+    DecommitArena(arena);
+    CHECK(arena.m_CommittedSize == ARENA_COMMIT_GRANULARITY);
+    CHECK(AllocateFromArena(arena, 512ull << 20, 1) == nullptr);  // past the reservation
+    u8* again = static_cast<u8*>(AllocateFromArena(arena, 1ull << 20, 16));
+    REQUIRE(again);
+    CHECK(again[100] == 0);  // recommitted pages are zero
+    DestroyArena(arena);
+}
+
+TEST_CASE("StackAllocatorBothEndsAndCollision")
+{
+    StackAllocator stack = CreateStackAllocator(1024);
+    REQUIRE(stack.m_Base);
+    Allocator front = StackFrontAllocator(stack);
+    Allocator back = StackBackAllocator(stack);
+
+    u8* persistent = static_cast<u8*>(Allocate(front, 300, 16));
+    u8* temporary = static_cast<u8*>(Allocate(back, 300, 64));
+    REQUIRE((persistent && temporary));
+    CHECK(IsAligned(persistent, 16));
+    CHECK(IsAligned(temporary, 64));
+    CHECK(persistent + 300 <= temporary);  // ends do not overlap
+    CHECK(temporary + 300 <= stack.m_Base + stack.m_Capacity);
+
+    // Collision: neither end may take the bytes between them once they are used up.
+    const u64 freeSize = GetStackFreeSize(stack);
+    CHECK(Allocate(front, freeSize + 1, 1) == nullptr);
+    CHECK(Allocate(back, freeSize + 1, 1) == nullptr);
+    void* rest = Allocate(back, freeSize, 1);
+    CHECK(rest != nullptr);
+    CHECK(GetStackFreeSize(stack) == 0);
+    CHECK(Allocate(front, 1, 1) == nullptr);
+    CHECK(Allocate(back, 1, 1) == nullptr);
+
+    // Marks rewind one end only.
+    const StackMark frontMark = GetStackMark(stack, StackEnd::FRONT);
+    RewindStack(stack, StackMark{ .m_End = StackEnd::BACK, .m_Size = 0 });
+    CHECK(stack.m_BackSize == 0);
+    CHECK(stack.m_FrontSize == frontMark.m_Size);
+    CHECK(Resize(front, persistent, 300, 600, 16));  // front top grows into the freed space
+    CHECK(stack.m_FrontSize == 600);
+    Free(front, persistent, 600, 16);
+    CHECK(stack.m_FrontSize == 0);
+    CHECK(stack.m_PeakSize == 1024);
+    DestroyStackAllocator(stack);
+}
+
+TEST_CASE("BlockPoolExhaustionAndReuse")
+{
+    BlockPool pool = CreateBlockPool(40, 16, 3);
+    REQUIRE(pool.m_Blocks);
+    CHECK(pool.m_BlockSize == 48);  // rounded up to the alignment
+    Allocator allocator = BlockPoolAllocator(pool);
+    void* a = Allocate(allocator, 40, 16);
+    void* b = Allocate(allocator, 8, 8);
+    void* c = Allocate(allocator, 48, 16);
+    REQUIRE((a && b && c));
+    CHECK((IsAligned(a, 16) && IsAligned(b, 16) && IsAligned(c, 16)));
+    CHECK(Allocate(allocator, 8, 8) == nullptr);  // exhausted
+    CHECK(Allocate(allocator, 49, 8) == nullptr);  // larger than a block
+    Free(allocator, b, 8, 8);
+    CHECK(Allocate(allocator, 16, 16) == b);  // the freed block comes back first
+    CHECK(pool.m_PeakUsedCount == 3);
+    CHECK(OwnsBlock(pool, a));
+    int local = 0;
+    CHECK(!OwnsBlock(pool, &local));
+    DestroyBlockPool(pool);
+}
+
+TEST_CASE("TrackingAllocatorCountsPeakLeaksAndGuards")
+{
+    AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "test", .m_GuardSize = 16 };
+    Allocator allocator = TrackingAllocator(tracker);
+    CheckAlignments(allocator);
+
+    void* a = Allocate(allocator, 100, 8);
+    void* b = Allocate(allocator, 200, 64);
+    REQUIRE((a && b));
+    CHECK(IsAligned(b, 64));
+    AllocationStats stats = GetAllocationStats(tracker);
+    CHECK(stats.m_LiveCount == 2);
+    CHECK(stats.m_LiveBytes == 300);
+    CHECK(stats.m_PeakBytes == 312);  // CheckAlignments held 13 blocks of 24 bytes at once; the two blocks above peak at 300
+    Free(allocator, a, 100, 8);
+    CHECK(GetAllocationStats(tracker).m_LiveBytes == 200);
+    CHECK(GetAllocationStats(tracker).m_PeakBytes == 312);
+
+    // Leak report: b is still live.
+    g_LoggedWarnings = 0;
+    SetLogSink(CountingSink, nullptr);
+    CHECK(ReportLeaks(tracker) == 1);
+    CHECK(g_LoggedWarnings == 1);
+
+    // Guards: write one byte past the end of b.
+    CHECK(CheckGuards(tracker) == 0);
+    static_cast<u8*>(b)[200] = 0;
+    CHECK(CheckGuards(tracker) == 1);
+    g_LoggedWarnings = 0;
+    Free(allocator, b, 200, 64);  // reported on free as well
+    CHECK(g_LoggedWarnings == 1);
+    SetLogSink(nullptr, nullptr);
+
+    stats = GetAllocationStats(tracker);
+    CHECK(stats.m_LiveCount == 0);
+    CHECK(stats.m_AllocationCount == stats.m_FreeCount);
+    CHECK(stats.m_AllocationCount == 13 + 2);
+    CHECK(ReportLeaks(tracker, false) == 0);
+}
+
+TEST_CASE("TrackingOverArenaKeepsInPlaceResize")
+{
+    Arena arena = CreateArena(4096);
+    AllocationTracker tracker{ .m_Parent = ArenaAllocator(arena), .m_GuardSize = 8 };
+    Allocator allocator = TrackingAllocator(tracker);
+    u8* block = static_cast<u8*>(Allocate(allocator, 32, 16));
+    REQUIRE(block);
+    CHECK(Resize(allocator, block, 32, 256, 16));  // top of the arena: grows in place, guard moves
+    CHECK(CheckGuards(tracker) == 0);
+    CHECK(GetAllocationStats(tracker).m_LiveBytes == 256);
+    Free(allocator, block, 256, 16);
+    CHECK(arena.m_UsedSize == 0);
+    DestroyArena(arena);
+}
+
+TEST_CASE("FrameArenasAlternateSlots")
+{
+    FrameArenas frames = CreateFrameArenas(16ull << 20);
+    Allocator frame = FrameAllocator(frames);
+    void* first = Allocate(frame, 128, 16);  // frame 0, slot 0
+    REQUIRE(first);
+    BeginFrame(frames);  // frame 1, slot 1: slot 0 keeps its data (the GPU may still read it)
+    CHECK(frames.m_CurrentSlot == 1);
+    CHECK(frames.m_Arenas[0].m_UsedSize == 128);
+    void* second = Allocate(frame, 128, 16);  // the same Allocator value follows the current slot
+    REQUIRE(second);
+    CHECK(GetCurrentFrameArena(frames).m_UsedSize == 128);
+    BeginFrame(frames);  // frame 2, slot 0 again: reset
+    CHECK(frames.m_CurrentSlot == 0);
+    CHECK(frames.m_Arenas[0].m_UsedSize == 0);
+    CHECK(frames.m_Arenas[1].m_UsedSize == 128);
+    DestroyFrameArenas(frames);
+}
+
+TEST_CASE("ScratchScopesRewindAndAvoidTheCallersArena")
+{
+    ScratchArenas scratch = CreateScratchArenas(3, 64ull << 20);
+    MemoryContext memory{ .m_Mode = AllocatorMode::PASSED, .m_Scratch = &scratch };
+    {
+        ScratchScope outer(memory, 2);
+        REQUIRE(outer.m_Arena);
+        CHECK(Allocate(outer.m_Allocator, 1000, 16) != nullptr);
+        {
+            ScratchScope inner(memory, 2, outer.m_Arena);  // a callee given outer's allocator takes the other arena
+            CHECK(inner.m_Arena != outer.m_Arena);
+            CHECK(Allocate(inner.m_Allocator, 1000, 16) != nullptr);
+        }
+        CHECK(GetScratchArena(scratch, 2, outer.m_Arena).m_UsedSize == 0);
+        CHECK(outer.m_Arena->m_UsedSize == 1000);
+    }
+    CHECK(GetScratchArena(scratch, 2).m_UsedSize == 0);
+
+    memory.m_Mode = AllocatorMode::GLOBAL;
+    ScratchScope global(memory, 2);
+    CHECK(global.m_Arena == nullptr);
+    CHECK(global.m_Allocator.m_Functions == CrtHeapAllocator().m_Functions);
+    DestroyScratchArenas(scratch);
+}
+
+TEST_CASE("ArrayGrowsInPlaceOnAnArenaAndFreesOnTheHeap")
+{
+    Arena arena = CreateVirtualArena(64ull << 20);
+    AllocationTracker heapTracker{ .m_Parent = CrtHeapAllocator() };
+    for (AllocatorMode mode : { AllocatorMode::PASSED, AllocatorMode::GLOBAL })
+    {
+        CAPTURE(AllocatorModeName(mode));
+        const Allocator allocator = mode == AllocatorMode::PASSED ? ArenaAllocator(arena) : TrackingAllocator(heapTracker);
+        {
+            Array<u32> values(allocator);
+            for (u32 i = 0; i < 10000; ++i)
+            {
+                REQUIRE(Push(values, i));
+            }
+            CHECK(values.m_Count == 10000);
+            CHECK(values[9999] == 9999);
+            u64 sum = 0;
+            for (u32 value : values)
+            {
+                sum += value;
+            }
+            CHECK(sum == 10000ull * 9999 / 2);
+            Array<u32> moved = static_cast<Array<u32>&&>(values);
+            CHECK((values.m_Items == nullptr && moved.m_Count == 10000));
+            REQUIRE(SetCount(moved, 3));
+            CHECK(AsSpan(moved).size() == 3);
+        }
+        if (mode == AllocatorMode::PASSED)
+        {
+            CHECK(arena.m_UsedSize == 0);  // every growth was in place, so the destructor popped the only block
+            CHECK(arena.m_PeakUsedSize == AlignUp(16384 * sizeof(u32), 1));
+        }
+        else
+        {
+            CHECK(heapTracker.m_Stats.m_LiveCount == 0);
+            CHECK(heapTracker.m_Stats.m_AllocationCount > 1);  // the heap copies on growth
+        }
+    }
+    DestroyArena(arena);
+}
+
+TEST_CASE("StdAllocatorDrivesStdContainers")
+{
+    Arena arena = CreateArena(1 << 20);
+    {
+        StdUnorderedMap<u64, u32> seen(16, std::hash<u64>{}, std::equal_to<u64>{},
+                                       StdAllocator<std::pair<const u64, u32>>(ArenaAllocator(arena)));
+        for (u32 i = 0; i < 100; ++i)
+        {
+            seen.emplace(static_cast<u64>(i) * 7919, i);
+        }
+        CHECK(seen.at(7919 * 42) == 42);
+        StdString text{ StdAllocator<char>(ArenaAllocator(arena)) };
+        text.assign(200, 'x');
+        CHECK(text.size() == 200);
+        CHECK(arena.m_UsedSize > 0);
+    }
+    AllocationTracker tracker{ .m_Parent = HeapAllocator() };
+    {
+        StdVector<u64> values{ StdAllocator<u64>(TrackingAllocator(tracker)) };
+        values.resize(1000);
+    }
+    CHECK(tracker.m_Stats.m_LiveCount == 0);
+    CHECK(tracker.m_Stats.m_AllocationCount >= 1);
+    DestroyArena(arena);
+}
+
+TEST_CASE("VirtualMemoryReserveCommitRelease")
+{
+    const u64 size = 8 * GetPageSize();
+    u8* base = static_cast<u8*>(ReserveVirtualMemory(size));
+    REQUIRE(base);
+    REQUIRE(CommitVirtualMemory(base, GetPageSize()));
+    base[0] = 42;
+    CHECK(base[0] == 42);
+    DecommitVirtualMemory(base, GetPageSize());
+    ReleaseVirtualMemory(base, size);
+}
+
+namespace
+{
+    constexpr u32 HEAP_STRESS_BLOCKS = 4000;
+    constexpr u32 HEAP_STRESS_ROUNDS = 3;
+    constexpr u64 HEAP_STRESS_MAX_SIZE = 70000;  // past BINNED_HEAP_LARGEST_CLASS, so the large path runs too
+
+    // Allocates blocks of varied sizes and alignments, fills each with its own byte, frees every other one, reallocates,
+    // and checks every byte before each free: overlapping blocks or a broken free list show up as a wrong byte.
+    void CheckHeap(Allocator heap)
+    {
+        struct Block
+        {
+            u8* m_Memory;
+            u64 m_Size;
+            u64 m_Alignment;
+        };
+        Block* blocks = AllocateArray<Block>(CrtHeapAllocator(), HEAP_STRESS_BLOCKS);
+        REQUIRE(blocks);
+        u32 state = 2463534242u;
+        auto nextRandom = [&state]()
+        {
+            state ^= state << 13;  // xorshift32 (Marsaglia): fixed sequence every run
+            state ^= state >> 17;
+            state ^= state << 5;
+            return state;
+        };
+        auto fill = [&](u32 i)
+        {
+            const u32 r = nextRandom();
+            const u64 size = r % 8 == 0 ? r % HEAP_STRESS_MAX_SIZE : r % 600;
+            const u64 alignment = 1ull << (r >> 28) % 8;  // 1 .. 128
+            u8* memory = static_cast<u8*>(Allocate(heap, size, alignment));
+            REQUIRE(memory != nullptr);
+            CHECK(IsAligned(memory, alignment));
+            std::memset(memory, static_cast<int>(i & 0xff), static_cast<size_t>(size));
+            blocks[i] = Block{ .m_Memory = memory, .m_Size = size, .m_Alignment = alignment };
+        };
+        auto check = [&](u32 i)
+        {
+            for (u64 b = 0; b < blocks[i].m_Size; ++b)
+            {
+                if (blocks[i].m_Memory[b] != static_cast<u8>(i & 0xff))
+                {
+                    FAIL("heap block " << i << " byte " << b << " was overwritten");
+                }
+            }
+            Free(heap, blocks[i].m_Memory, blocks[i].m_Size, blocks[i].m_Alignment);
+        };
+        for (u32 i = 0; i < HEAP_STRESS_BLOCKS; ++i)
+        {
+            fill(i);
+        }
+        for (u32 round = 0; round < HEAP_STRESS_ROUNDS; ++round)
+        {
+            for (u32 i = round % 2; i < HEAP_STRESS_BLOCKS; i += 2)
+            {
+                check(i);
+                fill(i);
+            }
+        }
+        for (u32 i = 0; i < HEAP_STRESS_BLOCKS; ++i)
+        {
+            check(i);
+        }
+        FreeArray(CrtHeapAllocator(), blocks, HEAP_STRESS_BLOCKS);
+
+        // Growth through Reallocate keeps the contents (in place or copied).
+        u8* grown = static_cast<u8*>(Allocate(heap, 24, 16));
+        REQUIRE(grown);
+        std::memset(grown, 0x3C, 24);
+        u64 size = 24;
+        for (u64 next = 40; next < 300000; next = next * 3 / 2)
+        {
+            grown = static_cast<u8*>(Reallocate(heap, grown, size, next, 16));
+            REQUIRE(grown);
+            CHECK((grown[0] == 0x3C && grown[23] == 0x3C));
+            size = next;
+        }
+        Free(heap, grown, size, 16);
+    }
+}  // namespace
+
+TEST_CASE("EveryHeapPassesTheSameTests")
+{
+    BinnedHeap binned;
+    InitBinnedHeap(binned);
+    const struct
+    {
+        const char* m_Name;
+        Allocator m_Heap;
+    } heaps[] = {
+        { "crt", CrtHeapAllocator() },
+        { "mimalloc", MimallocHeapAllocator() },
+        { "binned", BinnedHeapAllocator(binned) },
+        { HeapAllocatorName(), HeapAllocator() },
+    };
+    for (const auto& heap : heaps)
+    {
+        CAPTURE(heap.m_Name);
+        CheckAlignments(heap.m_Heap);
+        CheckHeap(heap.m_Heap);
+    }
+    for (const BinnedHeapClass& sizeClass : binned.m_Classes)
+    {
+        CHECK(sizeClass.m_UsedCount == 0);  // every block came back
+    }
+    CHECK(binned.m_LargeBytes.load() == 0);
+    DestroyBinnedHeap(binned);
+}
+
+TEST_CASE("BinnedHeapClassTable")
+{
+    CHECK(GetBinnedHeapClassSize(0) == 16);
+    CHECK(GetBinnedHeapClassSize(7) == 128);
+    CHECK(GetBinnedHeapClassSize(8) == 160);
+    CHECK(GetBinnedHeapClassSize(BINNED_HEAP_CLASS_COUNT - 1) == BINNED_HEAP_LARGEST_CLASS);
+    u64 previous = 0;
+    for (u32 i = 0; i < BINNED_HEAP_CLASS_COUNT; ++i)
+    {
+        const u64 classSize = GetBinnedHeapClassSize(i);
+        CHECK(classSize > previous);  // strictly increasing
+        CHECK(classSize % 16 == 0);
+        CHECK(GetBinnedHeapClass(classSize, 1) == i);  // a class's own size maps to it
+        CHECK(GetBinnedHeapClass(previous + 1, 1) == i);  // and so does the smallest size above the previous class
+        previous = classSize;
+    }
+    CHECK(GetBinnedHeapClass(BINNED_HEAP_LARGEST_CLASS + 1, 1) == BINNED_HEAP_CLASS_COUNT);
+    CHECK(GetBinnedHeapClassSize(GetBinnedHeapClass(24, 64)) == 64);  // aligned requests round up to a power of two
+    CHECK(GetBinnedHeapClassSize(GetBinnedHeapClass(3000, 1024)) == 4096);
+}
+
+TEST_CASE("UnsizedBlocksRememberTheirSize")
+{
+    Arena arena = CreateArena(1 << 20);
+    for (Allocator allocator : { HeapAllocator(), CrtHeapAllocator(), ArenaAllocator(arena) })
+    {
+        u8* block = static_cast<u8*>(AllocateUnsized(allocator, 100, 64));
+        REQUIRE(block);
+        CHECK(IsAligned(block, 64));
+        CHECK(GetUnsizedAllocationSize(block) == 100);
+        std::memset(block, 0x42, 100);
+        block = static_cast<u8*>(ReallocateUnsized(allocator, block, 5000, 64));
+        REQUIRE(block);
+        CHECK(IsAligned(block, 64));
+        CHECK((block[0] == 0x42 && block[99] == 0x42));
+        CHECK(GetUnsizedAllocationSize(block) == 5000);
+        CHECK(ReallocateUnsized(allocator, block, 0, 64) == nullptr);  // size 0 frees
+        FreeUnsized(allocator, nullptr);
+    }
+    ResetArena(arena);
+
+    // Tracked parent: every library-style block comes back, sizes match (the tracker asserts sized frees).
+    AllocationTracker tracker{ .m_Parent = HeapAllocator() };
+    LibraryAllocator adaptor{ .m_Allocator = TrackingAllocator(tracker) };
+    void* cgltf = CgltfAllocate(&adaptor, 300);
+    void* imgui = ImGuiAllocate(40, &adaptor);
+    void* miniz = MinizAllocate(&adaptor, 10, 24);
+    REQUIRE((cgltf && imgui && miniz));
+    CHECK(GetUnsizedAllocationSize(miniz) == 240);
+    miniz = MinizReallocate(&adaptor, miniz, 100, 24);
+    REQUIRE(miniz);
+    CHECK(MinizAllocate(&adaptor, ~static_cast<size_t>(0), 2) == nullptr);  // items * size overflows
+    void* c = CallbackRealloc(&adaptor, nullptr, 16);  // realloc(nullptr) allocates
+    REQUIRE(c);
+    CHECK(tracker.m_Stats.m_LiveCount == 4);
+    CgltfFree(&adaptor, cgltf);
+    ImGuiFree(imgui, &adaptor);
+    MinizFree(&adaptor, miniz);
+    CallbackFree(&adaptor, c);
+    CHECK(tracker.m_Stats.m_LiveCount == 0);
+    CHECK(ReportLeaks(tracker, false) == 0);
+    DestroyArena(arena);
+}
+
+TEST_CASE("MimallocScratchScopeFreesEverythingAtTheEnd")
+{
+    {
+        MimallocScratchScope scratch;
+        REQUIRE(IsValid(scratch.m_Allocator));
+        if (HasMimalloc())
+        {
+            CHECK(scratch.m_Heap.m_Heap != nullptr);
+            CheckAlignments(scratch.m_Allocator);
+            for (u32 i = 0; i < 1000; ++i)
+            {
+                CHECK(Allocate(scratch.m_Allocator, 64 + i, 16) != nullptr);  // not freed: the scope end releases them
+            }
+        }
+        else
+        {
+            CHECK(scratch.m_Heap.m_Heap == nullptr);  // falls back to the C runtime heap, so nothing is left unfreed here
+            CHECK(scratch.m_Allocator.m_Functions == CrtHeapAllocator().m_Functions);
+        }
+        Array<u32> values(scratch.m_Allocator);
+        for (u32 i = 0; i < 5000; ++i)
+        {
+            REQUIRE(Push(values, i));
+        }
+        CHECK(values[4999] == 4999);
+    }
+    MimallocHeap heap = CreateMimallocHeap();
+    CHECK(IsValid(MimallocLocalHeapAllocator(heap)) == HasMimalloc());
+    DestroyMimallocHeap(heap);
+    CHECK(heap.m_Heap == nullptr);
+}

@@ -4,7 +4,7 @@ add_library(engine_profile STATIC src/Profile.cpp)
 add_library(engine::profile ALIAS engine_profile)
 target_include_directories(engine_profile PUBLIC include)
 target_compile_features(engine_profile PUBLIC cxx_std_20)
-target_link_libraries(engine_profile PUBLIC engine::core)
+target_link_libraries(engine_profile PUBLIC engine::core engine::platform)
 engine_target_warnings(engine_profile)
 
 if(ENGINE_TRACY_SOURCE_DIR AND EXISTS "${ENGINE_TRACY_SOURCE_DIR}/TracyClient.cpp")

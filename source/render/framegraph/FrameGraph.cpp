@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <span>
+
+#include <core/Array.h>
 
 #include <profile/Profile.h>
 
@@ -249,49 +252,50 @@ void WriteStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture textu
 namespace
 {
 // Textures a pass reads (their contents matter to it).
-void CollectReadTextures(const FrameGraphPassRecord& pass, std::vector<FrameGraphTexture>& out)
+// The lists are reserved by CompileFrameGraph for the largest pass, so these pushes never allocate.
+void CollectReadTextures(const FrameGraphPassRecord& pass, core::Array<FrameGraphTexture>& out)
 {
-    out.clear();
+    core::Clear(out);
     for (const FrameGraphTexture t : pass.m_SampledTextures)
     {
-        out.push_back(t);
+        core::Push(out, t);
     }
     for (const FrameGraphTexture t : pass.m_StorageReadTextures)
     {
-        out.push_back(t);
+        core::Push(out, t);
     }
     for (const FrameGraphAttachment& c : pass.m_ColorAttachments)
     {
         if (c.m_Desc.m_KeepsContents)
         {
-            out.push_back(c.m_Texture);
+            core::Push(out, c.m_Texture);
         }
     }
     if (IsValid(pass.m_DepthAttachment.m_Texture) && pass.m_DepthAttachment.m_Desc.m_KeepsContents)
     {
-        out.push_back(pass.m_DepthAttachment.m_Texture);
+        core::Push(out, pass.m_DepthAttachment.m_Texture);
     }
     if (IsValid(pass.m_ReadbackSource))
     {
-        out.push_back(pass.m_ReadbackSource);
+        core::Push(out, pass.m_ReadbackSource);
     }
 }
 
 // Textures a pass writes.
-void CollectWrittenTextures(const FrameGraphPassRecord& pass, std::vector<FrameGraphTexture>& out)
+void CollectWrittenTextures(const FrameGraphPassRecord& pass, core::Array<FrameGraphTexture>& out)
 {
-    out.clear();
+    core::Clear(out);
     for (const FrameGraphAttachment& c : pass.m_ColorAttachments)
     {
-        out.push_back(c.m_Texture);
+        core::Push(out, c.m_Texture);
     }
     if (IsValid(pass.m_DepthAttachment.m_Texture))
     {
-        out.push_back(pass.m_DepthAttachment.m_Texture);
+        core::Push(out, pass.m_DepthAttachment.m_Texture);
     }
     for (const FrameGraphTexture t : pass.m_StorageWriteTextures)
     {
-        out.push_back(t);
+        core::Push(out, t);
     }
 }
 
@@ -307,7 +311,7 @@ bool ContainsBuffer(const std::vector<FrameGraphBuffer>& list, FrameGraphBuffer 
     return false;
 }
 
-bool Contains(const std::vector<FrameGraphTexture>& list, FrameGraphTexture texture)
+bool Contains(std::span<const FrameGraphTexture> list, FrameGraphTexture texture)
 {
     for (const FrameGraphTexture t : list)
     {
@@ -345,7 +349,7 @@ FrameGraphLoadOp DeriveLoadOp(const FrameGraphAttachmentDesc& desc)
 }
 }  // namespace
 
-bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
+bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator frame)
 {
     PROFILE_ZONE("render::CompileFrameGraph");
     graph.m_CompiledPasses.clear();
@@ -378,15 +382,36 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
         }
     }
 
+    // Temporaries live on `frame` (the per-frame arena in AllocatorMode::PASSED). Every list is reserved once, for the
+    // largest pass or the whole graph, so nothing grows inside the loops below.
+    u64 largestPassTextureCount = 2;  // depth attachment + readback source
+    for (const FrameGraphPassRecord& p : graph.m_Passes)
+    {
+        const u64 count = p.m_SampledTextures.size() + p.m_StorageReadTextures.size() + p.m_StorageWriteTextures.size() +
+                          p.m_ColorAttachments.size() + 2;
+        largestPassTextureCount = count > largestPassTextureCount ? count : largestPassTextureCount;
+    }
+    core::Array<FrameGraphTexture> reads(frame);
+    core::Array<FrameGraphTexture> writes(frame);
+    core::Array<FrameGraphTexture> earlierWrites(frame);
+    core::Array<u32> passesToVisit(frame);
+    core::Array<u32> transients(frame);
+    if (!core::Reserve(reads, largestPassTextureCount) || !core::Reserve(writes, largestPassTextureCount) ||
+        !core::Reserve(earlierWrites, largestPassTextureCount) || !core::Reserve(passesToVisit, passCount) ||
+        !core::Reserve(transients, textureCount))
+    {
+        AddDiagnostic(graph, FrameGraphDiagnostic::Code::OUT_OF_MEMORY, "", "", "out of frame memory while compiling");
+        graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+        return false;
+    }
+
     // 0. handles
-    std::vector<FrameGraphTexture> reads;
-    std::vector<FrameGraphTexture> writes;
     bool areHandlesValid = true;
     for (const FrameGraphPassRecord& p : graph.m_Passes)
     {
         CollectReadTextures(p, reads);
         CollectWrittenTextures(p, writes);
-        for (const std::vector<FrameGraphTexture>* list : { &reads, &writes })
+        for (const core::Array<FrameGraphTexture>* list : { &reads, &writes })
         {
             for (const FrameGraphTexture t : *list)
             {
@@ -435,7 +460,6 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
 
     // 1. culling: passes that write an output or have a side effect are needed, and so is every earlier writer of what a
     //    needed pass reads (declaration order is the timeline: only writers declared before the reader count).
-    std::vector<u32> passesToVisit;
     for (u32 i = 0; i < passCount; ++i)
     {
         FrameGraphPassRecord& p = graph.m_Passes[i];
@@ -449,13 +473,13 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
         if (needed)
         {
             p.m_IsCulled = false;
-            passesToVisit.push_back(i);
+            core::Push(passesToVisit, i);
         }
     }
-    while (!passesToVisit.empty())
+    while (passesToVisit.m_Count > 0)
     {
-        const u32 consumer = passesToVisit.back();
-        passesToVisit.pop_back();
+        const u32 consumer = passesToVisit[passesToVisit.m_Count - 1];
+        --passesToVisit.m_Count;
         CollectReadTextures(graph.m_Passes[consumer], reads);
         for (const FrameGraphTexture r : reads)
         {
@@ -463,10 +487,10 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
             {
                 FrameGraphPassRecord& producer = graph.m_Passes[producerIndex];
                 CollectWrittenTextures(producer, writes);
-                if (producer.m_IsCulled && Contains(writes, r))
+                if (producer.m_IsCulled && Contains(core::AsSpan(writes), r))
                 {
                     producer.m_IsCulled = false;
-                    passesToVisit.push_back(producerIndex);
+                    core::Push(passesToVisit, producerIndex);
                 }
             }
         }
@@ -478,7 +502,7 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
                 if (producer.m_IsCulled && ContainsBuffer(producer.m_WriteBuffers, r))
                 {
                     producer.m_IsCulled = false;
-                    passesToVisit.push_back(producerIndex);
+                    core::Push(passesToVisit, producerIndex);
                 }
             }
         }
@@ -509,9 +533,8 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
                 {
                     continue;
                 }
-                std::vector<FrameGraphTexture> earlierWrites;
                 CollectWrittenTextures(earlier, earlierWrites);
-                written = Contains(earlierWrites, r);
+                written = Contains(core::AsSpan(earlierWrites), r);
             }
             if (!written)
             {
@@ -527,7 +550,7 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
         }
         for (const FrameGraphTexture s : p.m_SampledTextures)
         {
-            if (Contains(writes, s))
+            if (Contains(core::AsSpan(writes), s))
             {
                 AddDiagnostic
                 (
@@ -704,7 +727,7 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
         }
         CollectReadTextures(p, reads);
         CollectWrittenTextures(p, writes);
-        for (const std::vector<FrameGraphTexture>* list : { &reads, &writes })
+        for (const core::Array<FrameGraphTexture>* list : { &reads, &writes })
         {
             for (const FrameGraphTexture t : *list)
             {
@@ -755,7 +778,7 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
                 for (const u32 passIndex : graph.m_CompiledPasses[later].m_DeclaredPasses)
                 {
                     CollectReadTextures(graph.m_Passes[passIndex], reads);
-                    usedLater |= Contains(reads, attachment.m_Texture);
+                    usedLater |= Contains(core::AsSpan(reads), attachment.m_Texture);
                 }
             }
             attachment.m_StoreOp = usedLater ? FrameGraphStoreOp::STORE : FrameGraphStoreOp::DONT_CARE;
@@ -780,18 +803,17 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
         slot.m_BusyUntilCompiledPass = -1;
         slot.m_UseCountThisFrame = 0;
     }
-    std::vector<u32> transients;
     for (u32 t = 0; t < textureCount; ++t)
     {
         if (!graph.m_Textures[t].m_IsImported && graph.m_Textures[t].m_FirstCompiledPass >= 0)
         {
-            transients.push_back(t);
+            core::Push(transients, t);
         }
     }
     std::stable_sort
     (
         transients.begin(),
-        transients.end(),
+        transients.end(),  // std::stable_sort takes its merge buffer from operator new, not from `frame`
         [&](u32 a, u32 b)
         {
             return graph.m_Textures[a].m_FirstCompiledPass < graph.m_Textures[b].m_FirstCompiledPass;
@@ -936,7 +958,7 @@ FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
     FrameGraphDebugView view;
     view.m_Stats = graph.m_Stats;
     view.m_Diagnostics = graph.m_Diagnostics;
-    std::vector<FrameGraphTexture> list;
+    core::Array<FrameGraphTexture> list(core::HeapAllocator());
     for (const FrameGraphPassRecord& passRecord : graph.m_Passes)
     {
         FrameGraphDebugPass debugPass;

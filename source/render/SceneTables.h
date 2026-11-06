@@ -133,6 +133,9 @@ inline u32 InstanceRowCount(const InstanceTable& table)
 u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc);
 void RemoveInstance(InstanceTable& table, u32 row);
 void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal);
+// The same for `count` rows at once: rows[i] gets worldFromLocal[i]. Same result as `count` SetTransform calls (rows that are
+// out of range or free are skipped); the bounds of up to 64 rows are computed together with core::TransformSpheres.
+void SetTransforms(InstanceTable& table, const MeshTable& meshes, const u32* rows, const core::Affine* worldFromLocal, u32 count);
 u32 LiveInstanceCount(const InstanceTable& table);
 
 // ------------------------------------------------------------------------------------------------ GPU records

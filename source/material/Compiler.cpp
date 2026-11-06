@@ -9,6 +9,9 @@
 
 #include <material/Compiler.h>
 
+#include <core/Array.h>
+#include <core/StdAllocator.h>
+
 namespace material
 {
 namespace
@@ -78,33 +81,46 @@ f32 Saturate(f32 x)
 
 struct LinkIndex
 {
-    std::vector<graph::SocketHandle> m_From; // by input socket slot: the output feeding it, or a null handle
+    core::Array<graph::SocketHandle> m_From; // by input socket slot: the output feeding it, or a null handle
 };
 
-LinkIndex BuildLinkIndex(const graph::Graph& g)
+// False when the scratch allocator (the one `index.m_From` uses) is out of memory.
+bool BuildLinkIndex(const graph::Graph& g, LinkIndex& index)
 {
-    LinkIndex index;
-    std::vector<graph::LinkHandle> links;
-    graph::ListLinks(g, links);
+    core::Array<graph::LinkHandle> links(index.m_From.m_Allocator);
+    if (!graph::ListLinks(g, links))
+    {
+        return false;
+    }
     for (graph::LinkHandle link : links)
     {
         graph::LinkRecord linkRecord;
         graph::GetLink(g, link, &linkRecord);
-        if (index.m_From.size() <= linkRecord.m_ToSocket.m_Index)
+        if (index.m_From.m_Count <= linkRecord.m_ToSocket.m_Index &&
+            !core::SetCount(index.m_From, linkRecord.m_ToSocket.m_Index + 1))
         {
-            index.m_From.resize(linkRecord.m_ToSocket.m_Index + 1);
+            return false;
         }
         index.m_From[linkRecord.m_ToSocket.m_Index] = linkRecord.m_FromSocket;
     }
-    return index;
+    return true;
 }
+
+// Hash of the CSE key bytes (std::hash has no specialisation for strings with another allocator).
+struct ByteKeyHash
+{
+    size_t operator()(const core::StdString& key) const
+    {
+        return std::hash<std::string_view>{}(std::string_view(key.data(), key.size()));
+    }
+};
 } // namespace
 
 const char* DiagnosticCodeName(DiagnosticCode code)
 {
     static const char* const NAMES[] = { "UNKNOWN_KIND",      "SOCKET_MISMATCH", "NO_OUTPUT", "MULTIPLE_OUTPUTS",
                                          "UNLINKED_REQUIRED", "TYPE_MISMATCH",   "CYCLE",     "INVALID_IR",
-                                         "NOT_CONSTANT" };
+                                         "NOT_CONSTANT", "OUT_OF_MEMORY" };
     return NAMES[static_cast<u32>(code)];
 }
 
@@ -125,7 +141,8 @@ bool Lower(
     const SocketDefaults& defaults,
     const LowerOptions& options,
     Ir& ir,
-    std::vector<Diagnostic>& diagnostics
+    std::vector<Diagnostic>& diagnostics,
+    core::Allocator scratch
 )
 {
     ir = Ir{};
@@ -136,9 +153,22 @@ bool Lower(
         AddDiagnostic(diagnostics, DiagnosticCode::CYCLE, {}, 0, "the graph has a cycle");
         return false;
     }
-    const LinkIndex links = BuildLinkIndex(g);
-    std::vector<u32> valueOfOutput; // by output socket slot
-    std::vector<SocketType> typeOfOutput;
+    // Temporaries on `scratch`; the per-node arrays are reused for every node (SetCount per node).
+    LinkIndex links{ .m_From = core::Array<graph::SocketHandle>(scratch) };
+    core::Array<u32> valueOfOutput(scratch); // by output socket slot
+    core::Array<SocketType> typeOfOutput(scratch);
+    core::Array<graph::SocketHandle> inputSockets(scratch);
+    core::Array<graph::SocketHandle> outputSockets(scratch);
+    core::Array<u32> arguments(scratch);
+    const auto outOfMemory = [&]()
+    {
+        AddDiagnostic(diagnostics, DiagnosticCode::OUT_OF_MEMORY, {}, 0, "out of scratch memory while lowering");
+        return false;
+    };
+    if (!BuildLinkIndex(g, links))
+    {
+        return outOfMemory();
+    }
     u32 outputNodeCount = 0;
 
     for (graph::NodeHandle node : order)
@@ -167,8 +197,12 @@ bool Lower(
         // Sockets must match the kind: count and types, slot by slot.
         bool isShapeValid = !graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::INPUT, inputCount)) &&
                             !graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::OUTPUT, outputCount));
-        std::vector<graph::SocketHandle> inputSockets(inputCount);
-        std::vector<graph::SocketHandle> outputSockets(outputCount);
+        core::Clear(inputSockets);
+        core::Clear(outputSockets);
+        if (!core::SetCount(inputSockets, inputCount) || !core::SetCount(outputSockets, outputCount))
+        {
+            return outOfMemory();
+        }
         for (u32 slot = 0; slot < inputCount && isShapeValid; ++slot)
         {
             inputSockets[slot] = graph::FindSocket(g, node, graph::Direction::INPUT, slot);
@@ -199,7 +233,11 @@ bool Lower(
         }
 
         // Inputs: linked values (converted), or defaults as parameters / constants / attributes.
-        std::vector<u32> arguments(inputCount, INVALID_VALUE);
+        core::Clear(arguments);
+        if (!core::SetCount(arguments, inputCount, INVALID_VALUE))
+        {
+            return outOfMemory();
+        }
         bool areInputsValid = true;
         u32 textureSlot = 0;
         for (u32 slot = 0; slot < inputCount; ++slot)
@@ -207,7 +245,7 @@ bool Lower(
             const u32 row = inputBegin + slot;
             const SocketType wantedType = catalog.m_Sockets.m_Type[row];
             const SourceRef source{ node, 0, static_cast<u8>(slot) };
-            const graph::SocketHandle from = inputSockets[slot].m_Index < links.m_From.size()
+            const graph::SocketHandle from = inputSockets[slot].m_Index < links.m_From.m_Count
                                                  ? links.m_From[inputSockets[slot].m_Index]
                                                  : graph::SocketHandle{};
             if (catalog.m_NodeOp[kind] == Op::TEXTURE && slot == TEXTURE_SLOT_INPUT)
@@ -241,7 +279,7 @@ bool Lower(
             if (graph::IsValid(g, from))
             {
                 const u32 linkedValue =
-                    from.m_Index < valueOfOutput.size() ? valueOfOutput[from.m_Index] : INVALID_VALUE;
+                    from.m_Index < valueOfOutput.m_Count ? valueOfOutput[from.m_Index] : INVALID_VALUE;
                 if (linkedValue == INVALID_VALUE)
                 {
                     areInputsValid = false;  // the source node failed; it has its own diagnostic
@@ -404,12 +442,13 @@ bool Lower(
             else
             {
                 linkedValue =
-                    EmitArgs(ir, op, type, arguments.data(), inputCount, catalog.m_Sockets.m_Immediate[row], source);
+                    EmitArgs(ir, op, type, arguments.m_Items, inputCount, catalog.m_Sockets.m_Immediate[row], source);
             }
-            if (valueOfOutput.size() <= outputSockets[slot].m_Index)
+            if (valueOfOutput.m_Count <= outputSockets[slot].m_Index &&
+                (!core::SetCount(valueOfOutput, outputSockets[slot].m_Index + 1, INVALID_VALUE) ||
+                 !core::SetCount(typeOfOutput, outputSockets[slot].m_Index + 1, SocketType::FLOAT)))
             {
-                valueOfOutput.resize(outputSockets[slot].m_Index + 1, INVALID_VALUE);
-                typeOfOutput.resize(outputSockets[slot].m_Index + 1, SocketType::FLOAT);
+                return outOfMemory();
             }
             valueOfOutput[outputSockets[slot].m_Index] = linkedValue;
             typeOfOutput[outputSockets[slot].m_Index] = catalog.m_Sockets.m_Type[row];
@@ -537,13 +576,24 @@ bool ValidateIr(const Ir& ir, std::string* error)
     return true;
 }
 
-OptimizeStats Optimize(Ir& ir)
+OptimizeStats Optimize(Ir& ir, core::Allocator scratch)
 {
     OptimizeStats stats;
     const u32 count = ir.Count();
-    std::vector<u32> remap(count);
-    std::unordered_map<std::string, u32> seen;
-    std::string key;
+    core::Array<u32> remap(scratch);
+    core::Array<u8> live(scratch);
+    core::Array<u32> newId(scratch);
+    core::Array<u32> newParameterSlot(scratch);
+    if (!core::SetCount(remap, count) || !core::SetCount(live, count, u8{ 0 }) ||
+        !core::SetCount(newId, count, INVALID_VALUE) ||
+        !core::SetCount(newParameterSlot, ir.m_Parameters.size(), INVALID_VALUE))
+    {
+        return stats;  // out of scratch memory: the IR is left unoptimised (still valid)
+    }
+    core::StdUnorderedMap<core::StdString, u32, ByteKeyHash> seen(
+        count, ByteKeyHash{}, std::equal_to<core::StdString>{},
+        core::StdAllocator<std::pair<const core::StdString, u32>>(scratch));
+    core::StdString key{ core::StdAllocator<char>(scratch) };
     for (u32 i = 0; i < count; ++i)
     {
         remap[i] = i;
@@ -603,7 +653,6 @@ OptimizeStats Optimize(Ir& ir)
     }
 
     // DCE: live = reachable from OUTPUT; then compact values, constants and parameter slots.
-    std::vector<u8> live(count, 0);
     for (u32 i = count; i-- > 0;)
     {
         if (ir.m_Op[i] == Op::OUTPUT)
@@ -620,8 +669,6 @@ OptimizeStats Optimize(Ir& ir)
     }
     Ir out;
     out.m_Op.reserve(count);
-    std::vector<u32> newId(count, INVALID_VALUE);
-    std::vector<u32> newParameterSlot(ir.m_Parameters.size(), INVALID_VALUE);
     for (u32 i = 0; i < count; ++i)
     {
         if (!live[i])

@@ -177,6 +177,43 @@ void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const 
     WriteRow(table, meshes.m_Pool.m_Items[table.m_Mesh[row]], row, worldFromLocal);
 }
 
+void SetTransforms(InstanceTable& table, const MeshTable& meshes, const u32* rows, const core::Affine* worldFromLocal, u32 count)
+{
+    constexpr u32 CHUNK_ROWS = 64;  // the scratch arrays below live on the stack: 64 * (12 + 48 + 16 + 4) bytes
+    core::Sphere localSpheres[CHUNK_ROWS];
+    core::Affine transforms[CHUNK_ROWS];
+    core::Sphere bounds[CHUNK_ROWS];
+    u32 chunkRows[CHUNK_ROWS];
+    u32 index = 0;
+    while (index < count)
+    {
+        u32 inChunk = 0;
+        for (; index < count && inChunk < CHUNK_ROWS; ++index)
+        {
+            const u32 row = rows[index];
+            if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
+            {
+                continue;
+            }
+            chunkRows[inChunk] = row;
+            localSpheres[inChunk] = meshes.m_Pool.m_Items[table.m_Mesh[row]].m_BoundingSphere;
+            transforms[inChunk] = worldFromLocal[index];
+            ++inChunk;
+        }
+        core::TransformSpheres(localSpheres, transforms, inChunk, bounds);
+        for (u32 i = 0; i < inChunk; ++i)
+        {
+            const u32 row = chunkRows[i];
+            table.m_BoundsX[row] = bounds[i].m_Center.m_X;
+            table.m_BoundsY[row] = bounds[i].m_Center.m_Y;
+            table.m_BoundsZ[row] = bounds[i].m_Center.m_Z;
+            table.m_BoundsRadius[row] = bounds[i].m_Radius;
+            table.m_WorldFromLocal[row] = transforms[i];
+            MarkDirty(table.m_DirtyRows, row);
+        }
+    }
+}
+
 u32 LiveInstanceCount(const InstanceTable& table)
 {
     return InstanceRowCount(table) - static_cast<u32>(table.m_FreeRows.size());

@@ -9,6 +9,7 @@ The submodules under `thirdparty/` are cloned with `git clone --recursive`; the 
 | SDL3 | `thirdparty/sdl` (submodule) | release-3.4.10 | zlib | [thirdparty/sdl/LICENSE.txt](thirdparty/sdl/LICENSE.txt) |
 | Dear ImGui (docking branch) | `thirdparty/imgui` (submodule) | v1.93.0-docking | MIT | [thirdparty/imgui/LICENSE.txt](thirdparty/imgui/LICENSE.txt) |
 | doctest | `thirdparty/doctest` (submodule) | v2.5.3 | MIT | [thirdparty/doctest/LICENSE.txt](thirdparty/doctest/LICENSE.txt) |
+| mimalloc | `thirdparty/mimalloc` (submodule) | v2.1.2 | MIT | [thirdparty/mimalloc/LICENSE](thirdparty/mimalloc/LICENSE) |
 | cgltf | `thirdparty/cgltf` | v1.15 | MIT | [thirdparty/cgltf/LICENSE](thirdparty/cgltf/LICENSE) |
 | stb_image | `thirdparty/stb` | v2.27 | MIT or public domain | [thirdparty/stb/LICENSE](thirdparty/stb/LICENSE) |
 | tinyexr | `thirdparty/tinyexr` | 2024 copy | BSD-3-Clause | top of [thirdparty/tinyexr/tinyexr.h](thirdparty/tinyexr/tinyexr.h) |

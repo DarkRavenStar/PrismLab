@@ -1,0 +1,537 @@
+// engine/platform/tests/PlatformTests.cpp
+// Tests for engine::platform: the pure logic on every platform (path rules, core classification, thermal policy, frame
+// target) and the desktop paths against the real system (virtual memory, file mapping, assets, thread role, thermal poll).
+// Paradigm: DOD. Plain TEST_CASEs over local data. Nothing here measures time; the mobile back ends are not run here
+// (they need a device) and are compiled by the Android and HarmonyOS builds only.
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <doctest/doctest.h>
+#include <platform/PlatformContext.h>
+#include <platform/Trace.h>
+#include <platform/VirtualMemory.h>
+
+namespace
+{
+    // A folder under the system temp directory with a few files, removed at the end of the test.
+    struct TempFolder
+    {
+        std::filesystem::path m_Path;
+
+        explicit TempFolder(const char* name)
+        {
+            m_Path = std::filesystem::temp_directory_path() / name;
+            std::filesystem::remove_all(m_Path);
+            std::filesystem::create_directories(m_Path);
+        }
+
+        ~TempFolder()
+        {
+            std::error_code ignored;
+            std::filesystem::remove_all(m_Path, ignored);
+        }
+
+        TempFolder(const TempFolder&) = delete;
+        TempFolder& operator=(const TempFolder&) = delete;
+
+        std::string Write(const char* relativePath, const std::string& contents) const
+        {
+            const std::filesystem::path full = m_Path / relativePath;
+            std::filesystem::create_directories(full.parent_path());
+            if (std::FILE* file = std::fopen(full.string().c_str(), "wb"))
+            {
+                std::fwrite(contents.data(), 1, contents.size(), file);
+                std::fclose(file);
+            }
+            return full.generic_string();
+        }
+    };
+
+    std::string MakePatternText(u32 length)
+    {
+        std::string text(length, ' ');
+        for (u32 i = 0; i < length; ++i)
+        {
+            text[i] = static_cast<char>('a' + (i % 26));
+        }
+        return text;
+    }
+}  // namespace
+
+TEST_CASE("asset paths: accepted and rejected forms")
+{
+    using platform::IsValidAssetPath;
+    CHECK(IsValidAssetPath("shaders/pbr.hlsl"));
+    CHECK(IsValidAssetPath("NotoSans-Regular.ttf"));
+    CHECK(IsValidAssetPath("a/b/c.d.e"));
+    CHECK(IsValidAssetPath("dots...inside/file"));  // "..." is not "." or ".."
+    CHECK_FALSE(IsValidAssetPath(nullptr));
+    CHECK_FALSE(IsValidAssetPath(""));
+    CHECK_FALSE(IsValidAssetPath("/absolute"));
+    CHECK_FALSE(IsValidAssetPath("a//b"));
+    CHECK_FALSE(IsValidAssetPath("a/"));
+    CHECK_FALSE(IsValidAssetPath("./a"));
+    CHECK_FALSE(IsValidAssetPath("a/../b"));
+    CHECK_FALSE(IsValidAssetPath(".."));
+    CHECK_FALSE(IsValidAssetPath("a\\b"));
+    CHECK_FALSE(IsValidAssetPath("C:/windows"));
+    CHECK_FALSE(IsValidAssetPath("tab\there"));
+}
+
+TEST_CASE("asset paths: join adds exactly one separator and checks the capacity")
+{
+    char output[32];
+    CHECK(platform::JoinAssetPath("root", "a/b.txt", output, sizeof(output)) == platform::PlatformStatus::OK);
+    CHECK(std::strcmp(output, "root/a/b.txt") == 0);
+    CHECK(platform::JoinAssetPath("root/", "a.txt", output, sizeof(output)) == platform::PlatformStatus::OK);
+    CHECK(std::strcmp(output, "root/a.txt") == 0);
+    CHECK(platform::JoinAssetPath("", "a.txt", output, sizeof(output)) == platform::PlatformStatus::OK);
+    CHECK(std::strcmp(output, "a.txt") == 0);
+    CHECK(platform::JoinAssetPath("root", "../a.txt", output, sizeof(output)) == platform::PlatformStatus::INVALID_ARGUMENT);
+    char small[8];
+    CHECK(platform::JoinAssetPath("root", "a/b.txt", small, sizeof(small)) == platform::PlatformStatus::INVALID_ARGUMENT);
+}
+
+TEST_CASE("core classification: big.LITTLE splits at three quarters of the best score")
+{
+    // Prime 3000, three gold 2500, four silver 1800 (megahertz-like scores): silver is below 2250.
+    const platform::CpuCoreScore cores[] = {
+        { 0, 1800 }, { 1, 1800 }, { 2, 1800 }, { 3, 1800 }, { 4, 2500 }, { 5, 2500 }, { 6, 2500 }, { 7, 3000 },
+    };
+    const platform::CpuTopology topology = platform::ClassifyCores(cores);
+    CHECK(topology.m_CoreCount == 8);
+    CHECK(topology.m_EfficiencyMask == 0x0Full);
+    CHECK(topology.m_PerformanceMask == 0xF0ull);
+    CHECK((topology.m_EfficiencyMask & topology.m_PerformanceMask) == 0);
+}
+
+TEST_CASE("core classification: equal cores, one core, no cores, Windows efficiency classes, cores beyond 64")
+{
+    const platform::CpuCoreScore equalCores[] = { { 0, 2000 }, { 1, 2000 }, { 2, 2000 } };
+    platform::CpuTopology topology = platform::ClassifyCores(equalCores);
+    CHECK(topology.m_EfficiencyMask == 0);
+    CHECK(topology.m_PerformanceMask == 0x7ull);
+
+    const platform::CpuCoreScore oneCore[] = { { 0, 100 } };
+    topology = platform::ClassifyCores(oneCore);
+    CHECK(topology.m_EfficiencyMask == 0);
+    CHECK(topology.m_PerformanceMask == 0x1ull);
+
+    topology = platform::ClassifyCores({});
+    CHECK(topology.m_CoreCount == 0);
+    CHECK(topology.m_PerformanceMask == 0);
+
+    // Windows: EfficiencyClass 0 (E core) -> score 100, class 1 (P core) -> score 200.
+    const platform::CpuCoreScore hybrid[] = { { 0, 200 }, { 1, 200 }, { 2, 100 }, { 3, 100 } };
+    topology = platform::ClassifyCores(hybrid);
+    CHECK(topology.m_PerformanceMask == 0x3ull);
+    CHECK(topology.m_EfficiencyMask == 0xCull);
+
+    // A core index of 64 or more is counted but has no bit to live in.
+    const platform::CpuCoreScore wide[] = { { 0, 100 }, { 64, 100 } };
+    topology = platform::ClassifyCores(wide);
+    CHECK(topology.m_CoreCount == 2);
+    CHECK(topology.m_PerformanceMask == 0x1ull);
+}
+
+TEST_CASE("core score parser reads sysfs text")
+{
+    u32 score = 0;
+    CHECK(platform::ParseCoreScore("1024\n", score));
+    CHECK(score == 1024);
+    CHECK(platform::ParseCoreScore("2803200", score));
+    CHECK(score == 2803200);
+    CHECK(platform::ParseCoreScore("0 \t\n", score));
+    CHECK(score == 0);
+    score = 7;
+    CHECK_FALSE(platform::ParseCoreScore("", score));
+    CHECK_FALSE(platform::ParseCoreScore("abc", score));
+    CHECK_FALSE(platform::ParseCoreScore("12abc", score));
+    CHECK_FALSE(platform::ParseCoreScore("-5", score));
+    CHECK_FALSE(platform::ParseCoreScore("99999999999", score));  // above 32 bits
+    CHECK_FALSE(platform::ParseCoreScore(nullptr, score));
+    CHECK(score == 7);  // a failed parse leaves the output alone
+}
+
+TEST_CASE("thread role policy: every role has a row and the order of importance holds")
+{
+    using platform::ThreadPriority;
+    using platform::ThreadRole;
+    CHECK(platform::GetThreadRolePolicy(ThreadRole::MAIN).m_Priority == ThreadPriority::USER_INTERACTIVE);
+    CHECK(platform::GetThreadRolePolicy(ThreadRole::RENDER).m_Priority == ThreadPriority::USER_INTERACTIVE);
+    CHECK(platform::GetThreadRolePolicy(ThreadRole::JOB_WORKER).m_Priority == ThreadPriority::USER_INITIATED);
+    CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_Priority == ThreadPriority::BACKGROUND);
+    CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_CoreClass == platform::CoreClass::EFFICIENCY);
+    CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_AllowPowerThrottling);
+    CHECK_FALSE(platform::GetThreadRolePolicy(ThreadRole::RENDER).m_AllowPowerThrottling);
+    // A value outside the enum gives the default row instead of reading past the table.
+    CHECK(platform::GetThreadRolePolicy(ThreadRole::THREAD_ROLE_COUNT).m_Priority == ThreadPriority::DEFAULT);
+}
+
+TEST_CASE("frame target from refresh rate")
+{
+    CHECK(platform::GetFrameTargetNanoseconds(60.0f) == 16666666);
+    CHECK(platform::GetFrameTargetNanoseconds(120.0f) == 8333333);
+    CHECK(platform::GetFrameTargetNanoseconds(0.0f) == 0);
+    CHECK(platform::GetFrameTargetNanoseconds(-30.0f) == 0);
+}
+
+TEST_CASE("thermal level mapping")
+{
+    using platform::ThermalLevel;
+    CHECK(platform::GetThermalLevelFromAndroidStatus(0) == ThermalLevel::NONE);
+    CHECK(platform::GetThermalLevelFromAndroidStatus(3) == ThermalLevel::SEVERE);
+    CHECK(platform::GetThermalLevelFromAndroidStatus(6) == ThermalLevel::SHUTDOWN);
+    CHECK(platform::GetThermalLevelFromAndroidStatus(-1) == ThermalLevel::UNKNOWN);  // ATHERMAL_STATUS_ERROR
+    CHECK(platform::GetThermalLevelFromAndroidStatus(7) == ThermalLevel::UNKNOWN);
+    CHECK(platform::GetThermalLevelFromHarmonyLevel(0) == ThermalLevel::NONE);
+    CHECK(platform::GetThermalLevelFromHarmonyLevel(1) == ThermalLevel::NONE);
+    CHECK(platform::GetThermalLevelFromHarmonyLevel(3) == ThermalLevel::MODERATE);
+    CHECK(platform::GetThermalLevelFromHarmonyLevel(6) == ThermalLevel::EMERGENCY);
+    CHECK(platform::GetThermalLevelFromHarmonyLevel(7) == ThermalLevel::UNKNOWN);
+    CHECK(platform::GetThermalLevelFromHarmonyLevel(-1) == ThermalLevel::UNKNOWN);
+}
+
+TEST_CASE("render scale policy: cooler is never smaller, headroom ramps, power saver caps")
+{
+    const platform::ThermalPolicy policy;
+    platform::ThermalState state;
+
+    state.m_Level = platform::ThermalLevel::UNKNOWN;
+    CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(1.0f));  // unknown means no limit
+
+    f32 previousScale = 2.0f;
+    for (u32 level = 0; level < platform::THERMAL_LEVEL_TABLE_SIZE; ++level)
+    {
+        state.m_Level = static_cast<platform::ThermalLevel>(level);
+        const f32 scale = platform::GetRenderScale(state, policy);
+        CHECK(scale <= previousScale);
+        CHECK(scale >= policy.m_MinimumScale);
+        CHECK(scale <= 1.0f);
+        previousScale = scale;
+    }
+
+    state = platform::ThermalState{};
+    state.m_Level = platform::ThermalLevel::NONE;
+    state.m_HeadroomForecast = 0.5f;  // below the soft limit: no change
+    CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(1.0f));
+    state.m_HeadroomForecast = 1.05f;  // halfway on the ramp from 0.9 to 1.2
+    CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(0.75f));
+    state.m_HeadroomForecast = 3.0f;  // far above: the minimum
+    CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(policy.m_MinimumScale));
+    state.m_HeadroomForecast = platform::THERMAL_HEADROOM_UNKNOWN;  // unknown headroom is ignored, not treated as 0 or huge
+    CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(1.0f));
+
+    state.m_PowerSaver = true;
+    CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(policy.m_PowerSaverScale));
+}
+
+TEST_CASE("thermal change detection ignores headroom")
+{
+    platform::ThermalState before;
+    platform::ThermalState after = before;
+    after.m_HeadroomForecast = 0.7f;
+    CHECK_FALSE(platform::HasThermalStateChanged(before, after));
+    after.m_Level = platform::ThermalLevel::LIGHT;
+    CHECK(platform::HasThermalStateChanged(before, after));
+    after = before;
+    after.m_PowerSaver = true;
+    CHECK(platform::HasThermalStateChanged(before, after));
+    after = before;
+    after.m_OnBattery = true;
+    CHECK(platform::HasThermalStateChanged(before, after));
+}
+
+TEST_CASE("alignment helpers")
+{
+    CHECK(platform::AlignUp(0, 4096) == 0);
+    CHECK(platform::AlignUp(1, 4096) == 4096);
+    CHECK(platform::AlignUp(4096, 4096) == 4096);
+    CHECK(platform::AlignUp(4097, 4096) == 8192);
+    CHECK(platform::IsAligned(8192, 4096));
+    CHECK_FALSE(platform::IsAligned(8193, 4096));
+}
+
+TEST_CASE("status and kind names")
+{
+    CHECK(std::strcmp(platform::GetPlatformStatusName(platform::PlatformStatus::OK), "OK") == 0);
+    CHECK(std::strcmp(platform::GetPlatformStatusName(platform::PlatformStatus::NOT_FOUND), "NOT_FOUND") == 0);
+    CHECK(platform::GetPlatformKind() == platform::GetPlatformKind());
+    CHECK(platform::GetPlatformKindName(platform::GetPlatformKind())[0] != '\0');
+}
+
+TEST_CASE("context: create copies the asset root, rejects a root that does not fit, destroy clears handles")
+{
+    platform::PlatformContext context;
+    platform::PlatformDesc desc;
+    desc.m_AssetRootDirectory = "some/root";
+    CHECK(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::OK);
+    CHECK(std::strcmp(context.m_AssetRootDirectory, "some/root") == 0);
+    CHECK(context.m_Kind == platform::GetPlatformKind());
+    platform::DestroyPlatformContext(context);
+    CHECK(context.m_PerformanceHintSession == nullptr);
+
+    const std::string tooLong(platform::ASSET_ROOT_CAPACITY, 'x');
+    desc.m_AssetRootDirectory = tooLong.c_str();
+    CHECK(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::INVALID_ARGUMENT);
+}
+
+#if !PLATFORM_IS_MOBILE
+
+TEST_CASE("assets (desktop): open, read ranges, size, missing file, bad path")
+{
+    TempFolder folder("platform_tests_assets");
+    const std::string text = MakePatternText(1000);
+    folder.Write("data/blob.bin", text);
+    folder.Write("empty.bin", "");
+
+    platform::PlatformContext context;
+    platform::PlatformDesc desc;
+    const std::string root = folder.m_Path.generic_string();
+    desc.m_AssetRootDirectory = root.c_str();
+    REQUIRE(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::OK);
+
+    platform::Asset asset;
+    REQUIRE(platform::OpenAsset(context, "data/blob.bin", asset) == platform::PlatformStatus::OK);
+    CHECK(asset.m_SizeBytes == 1000);
+
+    u8 buffer[64] = {};
+    u64 bytesRead = 0;
+    CHECK(platform::ReadAsset(asset, 10, std::span<u8>(buffer, 20), bytesRead) == platform::PlatformStatus::OK);
+    CHECK(bytesRead == 20);
+    CHECK(std::memcmp(buffer, text.data() + 10, 20) == 0);
+
+    // A read that crosses the end returns the part that exists.
+    CHECK(platform::ReadAsset(asset, 990, std::span<u8>(buffer, 64), bytesRead) == platform::PlatformStatus::OK);
+    CHECK(bytesRead == 10);
+    CHECK(std::memcmp(buffer, text.data() + 990, 10) == 0);
+
+    // A read at or past the end returns zero bytes and no error.
+    CHECK(platform::ReadAsset(asset, 1000, std::span<u8>(buffer, 64), bytesRead) == platform::PlatformStatus::OK);
+    CHECK(bytesRead == 0);
+
+    // Reading backwards works (random access, no hidden position).
+    CHECK(platform::ReadAsset(asset, 0, std::span<u8>(buffer, 5), bytesRead) == platform::PlatformStatus::OK);
+    CHECK(bytesRead == 5);
+    CHECK(std::memcmp(buffer, text.data(), 5) == 0);
+    platform::CloseAsset(asset);
+    CHECK(asset.m_Native == nullptr);
+
+    CHECK(platform::OpenAsset(context, "data/missing.bin", asset) == platform::PlatformStatus::NOT_FOUND);
+    CHECK(platform::OpenAsset(context, "../escape.bin", asset) == platform::PlatformStatus::INVALID_ARGUMENT);
+    CHECK(platform::ReadAsset(asset, 0, std::span<u8>(buffer, 4), bytesRead) == platform::PlatformStatus::INVALID_ARGUMENT);
+
+    std::vector<u8> bytes;
+    CHECK(platform::ReadWholeAsset(context, "data/blob.bin", bytes) == platform::PlatformStatus::OK);
+    REQUIRE(bytes.size() == 1000);
+    CHECK(std::memcmp(bytes.data(), text.data(), 1000) == 0);
+    CHECK(platform::ReadWholeAsset(context, "empty.bin", bytes) == platform::PlatformStatus::OK);
+    CHECK(bytes.empty());
+    CHECK(platform::ReadWholeAsset(context, "nothing.bin", bytes) == platform::PlatformStatus::NOT_FOUND);
+    CHECK(bytes.empty());
+    platform::DestroyPlatformContext(context);
+}
+
+TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit reads zero, release")
+{
+    const u64 pageSize = platform::GetPageSize();
+    REQUIRE(pageSize >= 4096);
+    CHECK(platform::GetReservationGranularity() >= pageSize);
+
+    platform::VirtualRegion region;
+    const u64 reservedBytes = 64 * pageSize;
+    REQUIRE(platform::ReserveAddressSpace(reservedBytes, region) == platform::PlatformStatus::OK);
+    REQUIRE(region.m_Base != nullptr);
+    CHECK(region.m_SizeBytes >= reservedBytes);
+
+    // Invalid ranges are refused without touching the system.
+    CHECK(platform::CommitPages(region, 1, pageSize) == platform::PlatformStatus::INVALID_ARGUMENT);
+    CHECK(platform::CommitPages(region, 0, pageSize + 1) == platform::PlatformStatus::INVALID_ARGUMENT);
+    CHECK(platform::CommitPages(region, 0, 0) == platform::PlatformStatus::INVALID_ARGUMENT);
+    CHECK(platform::CommitPages(region, region.m_SizeBytes, pageSize) == platform::PlatformStatus::INVALID_ARGUMENT);
+
+    REQUIRE(platform::CommitPages(region, 0, 4 * pageSize) == platform::PlatformStatus::OK);
+    auto* bytes = static_cast<unsigned char*>(region.m_Base);
+    for (u64 i = 0; i < 4 * pageSize; i += 512)
+    {
+        CHECK(bytes[i] == 0);  // committed memory starts as zero
+        bytes[i] = static_cast<unsigned char>(i / 512 + 1);
+    }
+    CHECK(bytes[4 * pageSize - 512] != 0);
+
+    // Commit is idempotent for pages that are already committed.
+    CHECK(platform::CommitPages(region, 0, pageSize) == platform::PlatformStatus::OK);
+    CHECK(bytes[512] == 2);
+
+    CHECK(platform::DecommitPages(region, 0, 4 * pageSize) == platform::PlatformStatus::OK);
+    REQUIRE(platform::CommitPages(region, 0, 4 * pageSize) == platform::PlatformStatus::OK);
+    CHECK(bytes[512] == 0);  // decommit threw the contents away
+    CHECK(bytes[4 * pageSize - 512] == 0);
+
+    CHECK(platform::ReleaseAddressSpace(region) == platform::PlatformStatus::OK);
+    CHECK(region.m_Base == nullptr);
+    CHECK(platform::ReleaseAddressSpace(region) == platform::PlatformStatus::INVALID_ARGUMENT);
+}
+
+TEST_CASE("memory-mapped file (desktop): contents, empty file, missing file, directory")
+{
+    TempFolder folder("platform_tests_mapping");
+    const std::string text = MakePatternText(5000);
+    const std::string path = folder.Write("mapped.bin", text);
+    const std::string emptyPath = folder.Write("empty.bin", "");
+
+    platform::MappedFile file;
+    REQUIRE(platform::MapFileReadOnly(path.c_str(), file) == platform::PlatformStatus::OK);
+    REQUIRE(file.m_SizeBytes == 5000);
+    CHECK(std::memcmp(file.m_Data, text.data(), 5000) == 0);
+    platform::UnmapFile(file);
+    CHECK(file.m_Data == nullptr);
+
+    REQUIRE(platform::MapFileReadOnly(emptyPath.c_str(), file) == platform::PlatformStatus::OK);
+    CHECK(file.m_SizeBytes == 0);
+    CHECK(file.m_Data == nullptr);
+    platform::UnmapFile(file);
+
+    const std::string missing = (folder.m_Path / "missing.bin").generic_string();
+    CHECK(platform::MapFileReadOnly(missing.c_str(), file) == platform::PlatformStatus::NOT_FOUND);
+    CHECK(platform::MapFileReadOnly(nullptr, file) == platform::PlatformStatus::INVALID_ARGUMENT);
+}
+
+TEST_CASE("thread roles (desktop): applying a role never crashes and never reports a wrong-argument error")
+{
+    platform::PlatformContext context;
+    REQUIRE(platform::CreatePlatformContext(platform::PlatformDesc{}, context) == platform::PlatformStatus::OK);
+
+    // Run on a fresh thread so the test runner's own thread keeps its priority.
+    std::vector<platform::PlatformStatus> results;
+    std::thread worker(
+        [&]()
+        {
+            for (u32 role = 0; role < static_cast<u32>(platform::ThreadRole::THREAD_ROLE_COUNT); ++role)
+            {
+                results.push_back(platform::ApplyThreadRole(context, static_cast<platform::ThreadRole>(role)));
+            }
+            platform::ApplyJobWorkerRoleCallback(&context, 0);
+        }
+    );
+    worker.join();
+    REQUIRE(results.size() == static_cast<std::size_t>(platform::ThreadRole::THREAD_ROLE_COUNT));
+    for (const platform::PlatformStatus status : results)
+    {
+        // OK, or PERMISSION_DENIED where the system refuses a raised priority (Linux without privileges).
+        CHECK((status == platform::PlatformStatus::OK || status == platform::PlatformStatus::PERMISSION_DENIED));
+    }
+    CHECK(platform::ApplyThreadRole(context, platform::ThreadRole::THREAD_ROLE_COUNT) == platform::PlatformStatus::INVALID_ARGUMENT);
+
+    // The callback registered the worker thread for the hint session (the thread id is non-zero on desktop).
+    CHECK(context.m_HintThreadCount.load() == 1);
+    // No hint session outside Android.
+    CHECK(platform::CreateFrameHintSession(context, platform::GetFrameTargetNanoseconds(60.0f)) == platform::PlatformStatus::NOT_SUPPORTED);
+    CHECK(platform::ReportFrameDuration(context, 16000000) == platform::PlatformStatus::NOT_SUPPORTED);
+    platform::DestroyPlatformContext(context);
+}
+
+TEST_CASE("hint thread registry: the same thread twice counts once; the table has a limit")
+{
+    platform::PlatformContext context;
+    CHECK(platform::RegisterHintThread(context) == platform::PlatformStatus::OK);
+    CHECK(platform::RegisterHintThread(context) == platform::PlatformStatus::OK);
+    CHECK(context.m_HintThreadCount.load() == 1);
+
+    // All threads are alive at the same time before any registers, so no operating system thread id is reused.
+    constexpr u32 THREAD_COUNT = platform::HINT_THREAD_CAPACITY + 8;
+    std::atomic<u32> arrivedCount{ 0 };
+    std::vector<std::thread> threads;
+    for (u32 i = 0; i < THREAD_COUNT; ++i)
+    {
+        threads.emplace_back(
+            [&context, &arrivedCount]()
+            {
+                arrivedCount.fetch_add(1);
+                while (arrivedCount.load() < THREAD_COUNT)
+                {
+                    std::this_thread::yield();
+                }
+                platform::RegisterHintThread(context);
+            }
+        );
+    }
+    for (std::thread& thread : threads)
+    {
+        thread.join();
+    }
+    CHECK(context.m_HintThreadCount.load() == platform::HINT_THREAD_CAPACITY);
+}
+
+TEST_CASE("CPU topology (desktop): either not supported or a consistent split")
+{
+    platform::CpuTopology topology;
+    const platform::PlatformStatus status = platform::QueryCpuTopology(topology);
+    CHECK((status == platform::PlatformStatus::OK || status == platform::PlatformStatus::NOT_SUPPORTED));
+    if (status == platform::PlatformStatus::OK)
+    {
+        CHECK(topology.m_CoreCount >= 1);
+        CHECK(topology.m_PerformanceMask != 0);
+        CHECK((topology.m_PerformanceMask & topology.m_EfficiencyMask) == 0);
+    }
+}
+
+namespace
+{
+    struct ThermalCallbackCounter
+    {
+        u32 m_CallCount = 0;
+        platform::ThermalState m_LastState;
+    };
+
+    void CountThermalCallback(void* userData, const platform::ThermalState& state)
+    {
+        auto* counter = static_cast<ThermalCallbackCounter*>(userData);
+        ++counter->m_CallCount;
+        counter->m_LastState = state;
+    }
+}  // namespace
+
+TEST_CASE("thermal poll (desktop): fills the power fields; the callback fires on the first poll only")
+{
+    ThermalCallbackCounter counter;
+    platform::PlatformDesc desc;
+    desc.m_ThermalChangedCallback = CountThermalCallback;
+    desc.m_ThermalChangedUserData = &counter;
+    platform::PlatformContext context;
+    REQUIRE(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::OK);
+
+    platform::ThermalState state;
+    const platform::PlatformStatus status = platform::PollThermalState(context, state);
+#if PLATFORM_IS_WINDOWS
+    REQUIRE(status == platform::PlatformStatus::OK);
+    CHECK(state.m_Level == platform::ThermalLevel::UNKNOWN);  // Windows gives no thermal level
+    CHECK(state.m_BatteryPercent >= -1);
+    CHECK(state.m_BatteryPercent <= 100);
+    // The first poll differs from the initial state only if the power mode differs from the defaults (AC power, no saver).
+    const u32 callsAfterFirstPoll = counter.m_CallCount;
+    CHECK(callsAfterFirstPoll <= 1);
+    platform::PollThermalState(context, state);
+    CHECK(counter.m_CallCount == callsAfterFirstPoll);  // nothing changed between two polls
+#else
+    CHECK((status == platform::PlatformStatus::OK || status == platform::PlatformStatus::NOT_SUPPORTED));
+#endif
+    platform::DestroyPlatformContext(context);
+}
+
+TEST_CASE("trace markers (desktop): callable from any thread, no tracer needed")
+{
+    platform::TraceBegin("platform_test_section");
+    platform::TraceBeginAsync("platform_test_async", 1);
+    platform::TraceCounter("platform_test_counter", 42);
+    platform::TraceEndAsync("platform_test_async", 1);
+    platform::TraceEnd();
+    CHECK(true);  // reaching here is the test: the markers must not crash or hang without a tracer
+}
+
+#endif  // !PLATFORM_IS_MOBILE

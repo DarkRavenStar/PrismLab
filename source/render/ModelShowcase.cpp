@@ -19,11 +19,6 @@ core::Affine NormalizingTransform(const ModelAsset& model)
     return normalizingTransform;
 }
 
-core::Affine Compose(const core::Affine& outer, const core::Affine& inner)
-{
-    return ToAffine(Multiply(ToMat4(outer), ToMat4(inner)));
-}
-
 // A deterministic tint per variant: variant 0 keeps the model's colours, the others scale the channels by a fixed pattern.
 void TintFor(u32 variant, f32 (&tint)[3])
 {
@@ -102,6 +97,7 @@ bool CreateModelShowcase(
     }
     scene.m_SourceInstances = GenerateStressInstances(desc);
     scene.m_Instances = {};
+    std::vector<core::Affine> composed;
     for (size_t k = 0; k < scene.m_SourceInstances.size(); ++k)
     {
         const StressInstance& placement = scene.m_SourceInstances[k];
@@ -109,7 +105,15 @@ bool CreateModelShowcase(
         const ModelAsset& model = *models[modelIndex];
         const ModelHandles& modelHandles = handles[modelIndex];
         const u32 variant = placement.m_Material % variants;
-        const core::Affine outer = Compose(placement.m_WorldFromLocal, modelHandles.m_NormalizingTransform);
+        const core::Affine outer = core::Compose(placement.m_WorldFromLocal, modelHandles.m_NormalizingTransform);
+        // Scene transform propagation: the placement (parent) applied to every node transform of the model in one batch.
+        composed.resize(model.m_Instances.size());
+        for (size_t n = 0; n < model.m_Instances.size(); ++n)
+        {
+            composed[n] = model.m_Instances[n].m_WorldFromLocal;
+        }
+        core::ComposeAffines(outer, composed.data(), static_cast<u32>(composed.size()), composed.data());
+        size_t nodeIndex = 0;
         for (const ModelInstance& instance : model.m_Instances)
         {
             const u32 materialIndex = instance.m_Material != NO_INDEX
@@ -124,7 +128,7 @@ bool CreateModelShowcase(
                 scene.m_Meshes,
                 { .m_Mesh = modelHandles.m_Meshes[instance.m_Primitive],
                   .m_Material = modelHandles.m_Materials[block * variants + variant],
-                  .m_WorldFromLocal = Compose(outer, instance.m_WorldFromLocal) }
+                  .m_WorldFromLocal = composed[nodeIndex++] }
             );
         }
     }

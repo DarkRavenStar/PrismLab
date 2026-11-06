@@ -20,7 +20,7 @@ if(ANDROID)
 else()
     add_executable(prismlab_editor main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp)
 endif()
-target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile engine::jobs imgui ${PRISMLAB_SDL_TARGET})
+target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile engine::jobs engine::platform imgui ${PRISMLAB_SDL_TARGET})
 engine_target_warnings(prismlab_editor)
 if(NOT ANDROID)
     # Bundled fonts (thirdparty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.

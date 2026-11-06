@@ -57,27 +57,11 @@ void CullInstances(const InstanceTable& table, const CullView& view, std::vector
     PROFILE_ZONE("render::CullInstances");
     const u32 count = InstanceRowCount(table);
     visibleRows.resize(count);
-    const u32 passBit = PassBit(view.m_Pass);
-    const f32* planes = &view.m_Frustum.m_Planes[0][0];
-    const f32* x = table.m_BoundsX.data();
-    const f32* y = table.m_BoundsY.data();
-    const f32* z = table.m_BoundsZ.data();
-    const f32* radius = table.m_BoundsRadius.data();
-    const u32* mask = table.m_PassMask.data();
-    u32* out = visibleRows.data();
-    u32 visibleCount = 0;
-    for (u32 i = 0; i < count; ++i)
-    {
-        // Branch-free: every plane test is accumulated, the row is written unconditionally and kept by advancing the cursor.
-        bool inside = (mask[i] & passBit) != 0;
-        for (u32 p = 0; p < 6; ++p)
-        {
-            const f32* plane = planes + p * 4;
-            inside &= (plane[0] * x[i] + plane[1] * y[i] + plane[2] * z[i] + plane[3] + radius[i]) >= 0.0f;
-        }
-        out[visibleCount] = i;
-        visibleCount += inside ? 1u : 0u;
-    }
+    // The test itself lives in core::CullSpheres (SIMD, 4 or 8 spheres per step; core/Math.h): same formula and the same
+    // row order as the scalar loop that was here, so the CPU/GPU equality test still holds.
+    const u32 visibleCount = core::CullSpheres(view.m_Frustum, table.m_BoundsX.data(), table.m_BoundsY.data(),
+                                               table.m_BoundsZ.data(), table.m_BoundsRadius.data(),
+                                               table.m_PassMask.data(), PassBit(view.m_Pass), count, visibleRows.data());
     visibleRows.resize(visibleCount);
 }
 

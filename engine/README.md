@@ -8,9 +8,10 @@ No project-wide prefix: the module name is the namespace.
 |---|---|---|---|
 | `engine::core` | [core](core/README.md) | `core::` | types, assert, log, Arena, Pool, HandlePool, ListSpan, StringPool, FNV-1a |
 | `engine::test` | [test](test/README.md) | `test::` | `TEST_CASE`, `TEST_CHECK`, runner (exit code = failed tests) |
+| `engine::platform` | [platform](platform/README.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, bundled assets, virtual memory (Windows, Linux, Android, HarmonyOS) |
 | `engine::profile` | [profile](profile/README.md) | `profile::` | zones, frame marks, plots; Chrome-trace JSON, optional Tracy |
 
-Later modules: `jobs`, `graph`, `reflect`, `ui`, `platform`.
+Later modules: `jobs`, `graph`, `reflect`, `ui`.
 The `u8 .. f64` aliases stay global (like reference engine's `uint32`); everything else lives in its module namespace.
 Macros carry the module: `CORE_ASSERT`, `CORE_LOG_INFO`, `PROFILE_ZONE`, `PROFILE_FRAME`, `TEST_CASE`, `TEST_CHECK`.
 

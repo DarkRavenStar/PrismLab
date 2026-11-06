@@ -139,13 +139,22 @@ u32 AnimateStressScene(StressScene& scene, u32 frame, f32 percent)
     // A contiguous run of rows that slides along the table each frame: dirty rows cluster in a few blocks, as they would
     // when a group of objects is edited together.
     const u32 start = (frame * moved) % count;
-    for (u32 i = 0; i < moved; ++i)
+    constexpr u32 BATCH_ROWS = 256;  // rows moved per SetTransforms call
+    u32 rows[BATCH_ROWS];
+    core::Affine transforms[BATCH_ROWS];
+    for (u32 first = 0; first < moved; first += BATCH_ROWS)
     {
-        const u32 row = (start + i) % count;
-        core::Affine a = scene.m_SourceInstances[row].m_WorldFromLocal;
-        a.m_Values[3] += 0.05f * std::sin(static_cast<f32>(frame) * 0.1f + static_cast<f32>(row));
-        scene.m_SourceInstances[row].m_WorldFromLocal = a;
-        SetTransform(scene.m_Instances, scene.m_Meshes, row, a);
+        const u32 batch = std::min(BATCH_ROWS, moved - first);
+        for (u32 i = 0; i < batch; ++i)
+        {
+            const u32 row = (start + first + i) % count;
+            core::Affine a = scene.m_SourceInstances[row].m_WorldFromLocal;
+            a.m_Values[3] += 0.05f * std::sin(static_cast<f32>(frame) * 0.1f + static_cast<f32>(row));
+            scene.m_SourceInstances[row].m_WorldFromLocal = a;
+            rows[i] = row;
+            transforms[i] = a;
+        }
+        SetTransforms(scene.m_Instances, scene.m_Meshes, rows, transforms, batch);
     }
     return moved;
 }

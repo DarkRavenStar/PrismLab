@@ -2,3 +2,4 @@ name	path	url	commit	licence
 sdl	thirdparty/sdl	https://github.com/libsdl-org/SDL.git	8e37db5e797b6167f3a00d697d816a684bd259c7	zlib
 imgui	thirdparty/imgui	https://github.com/ocornut/imgui.git	b916186e66aa3c02b72c6ca17455516512ed8049	MIT
 doctest	thirdparty/doctest	https://github.com/doctest/doctest.git	2d0a9359a60c51affe2a9bebb1be1dca47868151	MIT
+mimalloc	thirdparty/mimalloc	https://github.com/microsoft/mimalloc.git	43ce4bd7fd34bcc730c1c7471c99995597415488	MIT

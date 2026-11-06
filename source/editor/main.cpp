@@ -26,6 +26,8 @@
 #include <editor/TouchGestures.h>
 #include <editor/Workspace.h>
 #include <jobs/JobSystem.h>
+#include <platform/Assets.h>
+#include <platform/PlatformContext.h>
 #include <profile/Profile.h>
 #include <render/EditorPreview.h>
 #include <ui/Theme.h>
@@ -137,9 +139,14 @@ FormatOptions ParseOptions(int argc, char** argv)
     return options;
 }
 
-// Bundled fonts (thirdparty/fonts, copied next to the executable or into the APK assets), read with SDL_LoadFile.
+// Bundled fonts (thirdparty/fonts, copied next to the executable or into the APK assets). They are read through
+// platform::ReadWholeAsset (plain files, AAssetManager or the HarmonyOS rawfile manager, whichever the context was given);
+// when that cannot open the file (for example an Android build whose context has no asset manager yet) SDL_LoadFile is the fallback.
 struct BundledFonts
 {
+    std::vector<u8> m_UiBytes;
+    std::vector<u8> m_BoldBytes;
+    std::vector<u8> m_MonoBytes;
     void* m_UiData = nullptr;
     size_t m_UiSize = 0;
     void* m_BoldData = nullptr;
@@ -148,17 +155,32 @@ struct BundledFonts
     size_t m_MonoSize = 0;
 };
 
-void* LoadFontFile(const char* name, size_t& size)
+// Fills `bytes` and returns its data pointer (null when the font is missing); `size` receives the byte count.
+void* LoadFontFile(const platform::PlatformContext& platformContext, const char* name, std::vector<u8>& bytes, size_t& size)
 {
-    char path[512];
-    const char* base = SDL_GetBasePath();
-    std::snprintf(path, sizeof(path), "%sfonts/%s", base ? base : "", name);
-    void* data = SDL_LoadFile(path, &size);
-    if (!data)
+    char assetPath[256];
+    std::snprintf(assetPath, sizeof(assetPath), "fonts/%s", name);
+    const platform::PlatformStatus status = platform::ReadWholeAsset(platformContext, assetPath, bytes);
+    if (status != platform::PlatformStatus::OK)
     {
-        CORE_LOG_WARNING("bundled font %s not found (%s), using the fallback", path, SDL_GetError());
+        char path[512];
+        const char* base = SDL_GetBasePath();
+        std::snprintf(path, sizeof(path), "%s%s", base ? base : "", assetPath);
+        void* loaded = SDL_LoadFile(path, &size);
+        if (!loaded)
+        {
+            CORE_LOG_WARNING(
+                "bundled font %s not found (asset: %s, file: %s), using the fallback", assetPath,
+                platform::GetPlatformStatusName(status), SDL_GetError()
+            );
+            size = 0;
+            return nullptr;
+        }
+        bytes.assign(static_cast<const u8*>(loaded), static_cast<const u8*>(loaded) + size);
+        SDL_free(loaded);
     }
-    return data;
+    size = bytes.size();
+    return bytes.data();
 }
 
 // Two-finger gestures: SDL's pinch event zooms (wheel notches) and the finger centre pans (middle button held), see editor/TouchGestures.h.
@@ -294,10 +316,21 @@ int main(int argc, char** argv)
     editor::ApplyTheme(ImGui::GetStyle());
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
+    // The platform layer: bundled-data access now, thread roles, thermal state and tracing for the systems that need them.
+    // Desktop reads assets next to the executable; the Android AAssetManager / HarmonyOS resource manager would be passed in
+    // PlatformDesc::m_NativeAssetManager (until then those builds use the SDL_LoadFile fallback in LoadFontFile).
+    platform::PlatformContext platformContext;
+    platform::PlatformDesc platformDesc;
+    const char* basePath = SDL_GetBasePath();
+    platformDesc.m_AssetRootDirectory = basePath ? basePath : "";
+    if (platform::CreatePlatformContext(platformDesc, platformContext) != platform::PlatformStatus::OK)
+    {
+        CORE_LOG_WARNING("platform context not created (asset root too long?): bundled data falls back to SDL_LoadFile");
+    }
     BundledFonts fonts;
-    fonts.m_UiData = LoadFontFile("NotoSans-Regular.ttf", fonts.m_UiSize);
-    fonts.m_BoldData = LoadFontFile("NotoSans-Bold.ttf", fonts.m_BoldSize);
-    fonts.m_MonoData = LoadFontFile("CascadiaCode.ttf", fonts.m_MonoSize);
+    fonts.m_UiData = LoadFontFile(platformContext, "NotoSans-Regular.ttf", fonts.m_UiBytes, fonts.m_UiSize);
+    fonts.m_BoldData = LoadFontFile(platformContext, "NotoSans-Bold.ttf", fonts.m_BoldBytes, fonts.m_BoldSize);
+    fonts.m_MonoData = LoadFontFile(platformContext, "CascadiaCode.ttf", fonts.m_MonoBytes, fonts.m_MonoSize);
     ui::FontSources sources;
     sources.m_RegularData = fonts.m_UiData;
     sources.m_RegularSize = static_cast<i32>(fonts.m_UiSize);
@@ -616,6 +649,7 @@ int main(int argc, char** argv)
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
+    platform::DestroyPlatformContext(platformContext);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();

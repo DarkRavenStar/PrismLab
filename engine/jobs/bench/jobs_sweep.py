@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# name: jobs_bench arguments (queue, wake, ParallelFor kind). The first is the original design, the baseline.
+# name: jobs_bench arguments (queue, wake, ParallelFor kind[, wait kind]). The first is the original design.
 VARIANTS = {
     "baseline": ("spin", "condvar", "eager"),
     "chaselev": ("chaselev", "condvar", "eager"),
@@ -25,9 +25,12 @@ VARIANTS = {
     "spin+futex+split": ("spin", "futex", "split"),
     "chaselev+futex+split": ("chaselev", "futex", "split"),
     "chaselev+futex+batches": ("chaselev", "futex", "batches"),
+    "chaselev+futex+split+fiber": ("chaselev", "futex", "split", "fiber"),
 }
 DEFAULT_THREADS = "1,2,4,8,12,16,20,24,28"
-COLUMNS = ["threads", "queue", "wake", "pfor", "tiny", "tiny_own", "tiny_batch", "pfor_chunk", "fan_us", "fib_ns", "fib_ms"]
+COLUMNS = [
+    "threads", "queue", "wake", "pfor", "tiny", "tiny_own", "tiny_batch", "pfor_chunk", "fan_us", "fib_ns", "fib_ms", "wait",
+]
 HEADER = (
     "| Threads | tiny (ns/job) | tiny-own (ns/job) | tiny-batch (ns/job) | ParallelFor (ns/chunk) "
     "| fan-out/in (us/round) | fib(27) (ms) |"
@@ -68,7 +71,7 @@ def main():
                 row = run_one(options.bench, count, VARIANTS[name])
             row["variant"] = name
             rows.append(row)
-            print(f"{name:24} {count:3} threads: " + "  ".join(f"{c}={row[c]}" for c in COLUMNS[4:]), flush=True)
+            print(f"{name:26} {count:3} threads: " + "  ".join(f"{c}={row[c]}" for c in COLUMNS[4:11]), flush=True)
     out = []
     for name in names:
         out.append(f"### {name} ({' / '.join(VARIANTS[name])})\n")

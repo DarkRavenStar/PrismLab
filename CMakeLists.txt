@@ -31,6 +31,8 @@ if(PRISMLAB_BUILD_TESTS)
     prismlab_dep_dir(doctest DOCTEST_DIR)  # tests written with doctest (engine::doctest)
     set(ENGINE_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)
 endif()
+prismlab_dep_dir(mimalloc MIMALLOC_DIR)  # general-purpose heap behind core::HeapAllocator (engine/core)
+set(ENGINE_MIMALLOC_DIR "${MIMALLOC_DIR}" CACHE PATH "" FORCE)
 prismlab_dep_dir(engine ENGINE_DIR)
 add_subdirectory("${ENGINE_DIR}" engine)
 

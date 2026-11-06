@@ -34,6 +34,7 @@
 #include <string>
 #include <vector>
 
+#include <core/Allocator.h>
 #include <core/BasicTypes.h>
 
 namespace render
@@ -195,6 +196,7 @@ struct FrameGraphDiagnostic
         FEEDBACK_LOOP,  // a pass samples a texture it also writes
         INVALID_TEXTURE_HANDLE,  // a handle that does not belong to this frame's graph
         INVALID_BUFFER_HANDLE,  // the same for a buffer
+        OUT_OF_MEMORY,  // the frame allocator passed to CompileFrameGraph ran out
     };
     Code m_Code = Code::READ_BEFORE_WRITE;
     std::string m_PassName;
@@ -378,8 +380,13 @@ void WriteStorageTexture
 
 // ------------------------------------------------------------------------------------------------ compiling
 // Cull, validate, merge, derive ops, lifetimes, pool slots. Errors are collected in m_Diagnostics (and m_Stats.m_Errors);
-// a graph with errors must not be executed.
-bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool);
+// a graph with errors must not be executed. Temporaries come from `frame` (core::GetFrameAllocator: the per-frame arena,
+// or the heap in AllocatorMode::GLOBAL); the overload without it uses the heap.
+bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator frame);
+inline bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
+{
+    return CompileFrameGraph(graph, pool, core::HeapAllocator());
+}
 // Releases slots idle for FRAME_GRAPH_POOL_IDLE_FRAMES frames and returns the indices released (the executor frees their textures).
 std::vector<u32> TrimPool(FrameGraphPool& pool);
 

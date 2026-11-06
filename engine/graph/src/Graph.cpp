@@ -1063,6 +1063,23 @@ void ListLinks(const Graph& graph, std::vector<LinkHandle>& out)
     }
 }
 
+bool ListLinks(const Graph& graph, core::Array<LinkHandle>& out)
+{
+    core::Clear(out);
+    if (!core::Reserve(out, graph.m_Links.m_Pool.m_Count))
+    {
+        return false;
+    }
+    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Capacity; ++l)
+    {
+        if (graph.m_Links.m_Pool.m_InUse[l])
+        {
+            core::Push(out, MakeHandle(graph.m_Links.m_Pool, l));
+        }
+    }
+    return true;
+}
+
 u64 StructureVersion(const Graph& graph)
 {
     return graph.m_StructureVersion;

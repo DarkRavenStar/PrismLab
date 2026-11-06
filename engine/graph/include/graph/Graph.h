@@ -17,6 +17,7 @@
 #include <span>
 #include <vector>
 
+#include <core/Array.h>
 #include <graph/CommandStack.h>
 #include <graph/GraphTypes.h>
 
@@ -141,6 +142,8 @@ SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction
 void ListNodes(const Graph& graph, std::vector<NodeHandle>& out);  // live handles, ascending slot index
 void ListSockets(const Graph& graph, std::vector<SocketHandle>& out);
 void ListLinks(const Graph& graph, std::vector<LinkHandle>& out);
+// Same, into an array on the caller's allocator (scratch); false when it is out of memory.
+bool ListLinks(const Graph& graph, core::Array<LinkHandle>& out);
 u64 StructureVersion(const Graph& graph);
 u64 DataVersion(const Graph& graph);
 u32 TopologicalOrderRebuildCount(const Graph& graph);

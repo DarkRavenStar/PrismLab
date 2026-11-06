@@ -44,10 +44,15 @@ constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
 // It must outlive every job submitted with it, which Wait() guarantees. It reads zero exactly when all are done.
 // DOD: one atomic integer, no ownership logic; SubmitJob adds one per job, RunJob subtracts one when the job returns.
 // Inline mode never increments it, so it always reads "done" there.
+// JobWaitKind::SUSPEND_FIBER only: a fiber parked in Wait() adds COUNTER_PARKED_WAITER to m_PendingCount and leaves
+// itself in m_ParkedWaiter, and the job that brings the count back to that flag alone resumes it (JobSystem.cpp).
 struct Counter
 {
     std::atomic<i32> m_PendingCount{ 0 };
+    std::atomic<void*> m_ParkedWaiter{ nullptr };  // JobSystem.cpp's ParkedFiber record, set while the flag is in
 };
+// Far above any real job count, so the flag never mixes with the count of jobs.
+constexpr i32 COUNTER_PARKED_WAITER = 1 << 30;
 
 inline bool IsCounterDone(const Counter& counter)
 {
@@ -86,6 +91,36 @@ enum class ParallelForKind : u8
     EAGER_BATCHES,  // one job per chunk like EagerChunks, submitted 64 at a time through SubmitBatch
 };
 
+// What Wait() does while the counter is not done.
+enum class JobWaitKind : u8
+{
+    // Run other queued jobs on the same stack (the original design). Cheap, but a wait inside a job nests the next
+    // job on top of it, so the stack grows with the nesting of waits.
+    HELP,
+    // A wait inside a job parks that job's fiber and the thread continues on another fiber from a per-thread pool;
+    // the parked fiber resumes, on the same thread, once its counter is done. Stacks stay as deep as one job.
+    // Windows fibers, or a hand-written switch on x86-64 / AArch64 Linux, Android and HarmonyOS (Fiber.h); without a
+    // backend (JOBS_HAS_FIBERS 0), and on threads that are neither the creator nor a worker, it falls back to HELP. Measured in BENCHMARKS.md ("Fiber wait"), not a default.
+    SUSPEND_FIBER,
+};
+
+// JobWaitKind::SUSPEND_FIBER: stack of each pooled fiber (reserved address space; pages are committed on use).
+constexpr u32 DEFAULT_FIBER_STACK_SIZE = 256 * 1024;
+// JobWaitKind::SUSPEND_FIBER: fibers a thread may create; when all are parked a wait falls back to helping.
+constexpr u32 DEFAULT_FIBERS_PER_THREAD = 128;
+
+// SubmitBlocking: threads that run long blocking jobs (a compiler child process, file IO) outside the work-stealing
+// pool, so they never hold a worker while short jobs wait. Two by default: enough to overlap one blocking job with
+// another without making the machine oversubscribed when both block on CPU-heavy children.
+constexpr u32 DEFAULT_BLOCKING_THREAD_COUNT = 2;
+// SubmitBlocking: jobs queued for the blocking threads; a submit that finds the queue full runs the job on the caller.
+constexpr u32 DEFAULT_BLOCKING_QUEUE_CAPACITY = 256;
+
+// Called once on each worker thread, on that thread, before it takes its first job (priority, core placement, trace names).
+// `userData` is JobSystemDesc::m_WorkerStartUserData; `workerIndex` is 1..N (thread 0 is the creating thread).
+// engine/platform provides platform::ApplyJobWorkerRoleCallback for this slot.
+using WorkerStartCallback = void (*)(void* userData, u32 workerIndex);
+
 // Construction parameters, usually a designated initialiser: JobSystem({ .m_WorkerThreads = 8 }).
 struct JobSystemDesc
 {
@@ -94,13 +129,23 @@ struct JobSystemDesc
         DEFAULT_QUEUE_CAPACITY;  // rounded up to a power of two (RoundUpToPowerOfTwo in JobSystem.cpp)
     // Seeds the victim choice of thieves. Different seeds give different steal orders; results must not change.
     u32 m_StealSeed = 1;
-    // Defaults: the fastest correct combination in BENCHMARKS.md (2 to 5 times cheaper single-producer jobs, 7 to 16 ns
-    // per ParallelFor chunk instead of 84 to 1,180, 5 times faster fan-out / fan-in at 28 threads). Its cost: recursive
-    // fork-join is 15 to 23 percent slower than the spin-locked deque of engine main 5f3c214 (BENCHMARKS.md, open
-    // item).
+    // Defaults: the fastest correct combination in BENCHMARKS.md (1.7 to 6.5 times cheaper single-producer jobs, 9 to
+    // 18 ns per ParallelFor chunk instead of 106 to 1,633, 7 times faster fan-out / fan-in at 28 threads), and recursive
+    // fork-join 5 percent faster than the spin-locked deque of engine main 5f3c214 (BENCHMARKS.md, "Recursive
+    // fork-join against 5f3c214"). JobWaitKind::SUSPEND_FIBER is opt-in: it never measured faster than HELP.
     JobQueueKind m_QueueKind = JobQueueKind::CHASE_LEV;
     JobWakeKind m_WakeKind = JobWakeKind::FUTEX;
     ParallelForKind m_ParallelForKind = ParallelForKind::SPLIT_HALVES;
+    JobWaitKind m_WaitKind = JobWaitKind::HELP;
+    u32 m_FiberStackSize = DEFAULT_FIBER_STACK_SIZE;  // JobWaitKind::SUSPEND_FIBER only
+    u32 m_FibersPerThread = DEFAULT_FIBERS_PER_THREAD;  // JobWaitKind::SUSPEND_FIBER only
+    // SubmitBlocking's own threads; 0 = SubmitBlocking runs the job on the calling thread. Inline mode starts none.
+    u32 m_BlockingThreadCount = DEFAULT_BLOCKING_THREAD_COUNT;
+    u32 m_BlockingQueueCapacity = DEFAULT_BLOCKING_QUEUE_CAPACITY;
+    // Every job run while engine/profile captures records a zone named after the job (Submit's `name`).
+    bool m_ShouldRecordJobZones = true;
+    WorkerStartCallback m_WorkerStartCallback = nullptr;  // null = workers start without a hook
+    void* m_WorkerStartUserData = nullptr;
 };
 
 // Fixed 64-byte record. `Run` receives the payload; the lambda type is erased into that one function pointer.
@@ -122,6 +167,7 @@ struct JobStats
     u64 m_StolenCount = 0;
     u64 m_StealMissCount = 0;  // a thief found a victim's queue busy (contention signal)
     u64 m_InlineOverflowCount = 0;  // pushes that found their ring full and ran the job on the spot
+    u64 m_BlockingExecutedCount = 0;  // SubmitBlocking jobs run by the blocking threads (also in m_ExecutedCount)
 };
 
 // OOP on purpose: the class owns the worker std::threads, the aligned queue array and the sleep mutex / condition
@@ -143,15 +189,43 @@ public:
     // the static_asserts below reject anything that would not survive a memcpy between queues.
     // Queues fn(); `counter` (may be null) counts it until it returns. fn must be trivially copyable and fit the
     // payload: capture references, pointers and small values. Inline mode runs it right here, in submission order.
+    // The record is written once, in place: going through MakeJob's return value made MSVC build it in one stack
+    // temporary and copy it into a second, reading back fields it had just stored (BENCHMARKS.md, "Recursive
+    // fork-join against 5f3c214").
     template <typename Function>
     void Submit(const char* name, Counter* counter, Function function)
     {
-        SubmitJob(MakeJob(name, counter, function));
+        Job job;
+        FillJob(job, name, counter, function);
+        SubmitJob(job);
+    }
+
+    // For work that blocks for a long time (waits on a child process, a file, the network): runs fn() on one of the
+    // m_BlockingThreadCount blocking threads, never on a worker, so short jobs keep every worker. FIFO. `counter`
+    // works as for Submit: Wait(counter) and IsCounterDone see blocking and normal jobs alike. Prefer polling the
+    // counter, or submitting the follow-up work from the blocking job, over Wait inside a job: with JobWaitKind::HELP
+    // such a Wait spins and yields until the blocking job ends. Inline mode, or 0 blocking threads, runs it here.
+    template <typename Function>
+    void SubmitBlocking(const char* name, Counter* counter, Function function)
+    {
+        Job job;
+        FillJob(job, name, counter, function);
+        SubmitBlockingJob(job);
     }
 
     // Builds the record Submit would queue, without queueing it: fill an array of these and pass it to SubmitBatch.
     template <typename Function>
-    static Job MakeJob(const char* name, Counter* counter, Function fn)
+    static Job MakeJob(const char* name, Counter* counter, Function function)
+    {
+        Job job;
+        FillJob(job, name, counter, function);
+        return job;
+    }
+
+    // Writes the record for `function` into `job` (Submit and MakeJob). Template machinery: the lambda type is erased
+    // into one function pointer, and the static_asserts reject state that would not survive a memcpy between queues.
+    template <typename Function>
+    static void FillJob(Job& job, const char* name, Counter* counter, const Function& function)
     {
         static_assert(
             sizeof(Function) <= JOB_PAYLOAD_SIZE,
@@ -159,15 +233,13 @@ public:
         );
         static_assert(alignof(Function) <= alignof(void*), "job state is over-aligned");
         static_assert(std::is_trivially_copyable_v<Function>, "job state is moved with memcpy between queues");
-        Job job;
         job.m_Name = name;
         job.m_Counter = counter;
         job.m_RunFunction = [](void* payload)
         {
             (*static_cast<Function*>(payload))();
         };
-        ::new (static_cast<void*>(job.m_Payload)) Function(fn);
-        return job;
+        ::new (static_cast<void*>(job.m_Payload)) Function(function);
     }
 
     // Queues `count` jobs at once: one counter update per run of equal counters, one publish of the queue (one lock or
@@ -230,10 +302,22 @@ private:
     struct ThreadStats;
     struct SharedRing;
     struct RangeTask;
+    struct FiberThread;
+    struct ParkedFiber;
+    struct BlockingLane;
     using ChunkFunction = void (*)(void* ctx, u32 begin, u32 end, u32 chunk);
 
     // Inline mode: run now. Otherwise: count, push on the caller's own queue (ring full: run now), wake a sleeper.
     void SubmitJob(const Job& job);
+    // SubmitBlocking: count, queue for the blocking threads (full, inline mode or none: run now), wake one.
+    void SubmitBlockingJob(const Job& job);
+    // The loop of one blocking thread: take the oldest blocking job, run it, until the system is destroyed.
+    void BlockingThreadMain();
+    // Calls the job's function, inside a profile zone named after the job while engine/profile captures.
+    void CallJobFunction(Job& job) const;
+    // The end of every job: one less pending in its counter (release), resuming a parked fiber waiter if this was
+    // the last job (see COUNTER_PARKED_WAITER).
+    static void CompleteJobCounter(Counter* counter);
     // Pushes up to `count` jobs on queue `self` in one publish; returns how many fit (the rest must run inline).
     u32 PushJobs(u32 ownQueueIndex, const Job* batch, u32 count);
     // Wakes a sleeper if one exists (after the fence that pairs with the sleeping side, see JobSystem.cpp).
@@ -255,6 +339,7 @@ private:
     }
     // Own queue from the back first (LIFO), then one job from the front of another thread's queue (FIFO steal).
     bool TryPopJob(u32 self, Job& job);
+    bool TryPopOwnJob(u32 self, Job& job);
     bool TryRunOneJob(u32 self);
     // Runs the job, then decrements its counter with release semantics (what the job wrote becomes visible to Wait).
     void RunJob(u32 self, Job& job);
@@ -264,6 +349,33 @@ private:
     bool HasQueuedJobs() const;
     // Notifies one sleeper unless a notification is already in flight (m_WakePending).
     void WakeOneSleeper();
+    // The idle part of the worker loop: poll the queues, then sleep unless `canSleep` is false. Returns true when the
+    // worker slept (the caller then passes the wake-up on).
+    bool IdleWorker(bool canSleep);
+    // After a sleep: wake the next sleeper if work is still queued (the chained wake-up, see WakeOneSleeper).
+    void PassWakeOn();
+    void CreateFiberThreads();
+    void DestroyFiberThreads();
+    // JobWaitKind::SUSPEND_FIBER. The calling thread's fiber state: the creator's or a worker's, null for other
+    // threads.
+    FiberThread* CurrentFiberThread() const;
+    // Runs own-deque jobs, then parks; false when the caller must help instead (see JobSystem.cpp).
+    bool WaitBySuspending(FiberThread& fiberThread, Counter& counter);
+    // Parks the running fiber until `counter` is done; false when no fiber was free (the caller helps instead).
+    bool WaitOnFiber(FiberThread& fiberThread, Counter& counter);
+    // The scheduler loop every pooled fiber and every worker's own fiber runs (JobSystem.cpp, "Fiber wait").
+    void RunFiberLoop(FiberThread& fiberThread);
+    // Switches this thread to `to`, then finishes what the fiber that switched back to us left to do.
+    void SwitchThreadToFiber(FiberThread& fiberThread, ParkedFiber* to);
+    void FinishFiberSwitch(FiberThread& fiberThread);
+    // Resumes the oldest ready parked fiber of this thread, releasing the running one to the pool; false if none.
+    bool ResumeReadyFiber(FiberThread& fiberThread);
+    // A fiber from the pool, created on demand up to m_FibersPerThread; null when all exist and none is free.
+    ParkedFiber* AcquireFiber(FiberThread& fiberThread);
+    static void FiberMain(void* fiberThread);
+    // Called by RunJob when its decrement left only COUNTER_PARKED_WAITER: pushes the waiter on its owner's ready
+    // stack.
+    static void ResumeParkedWaiter(Counter& counter);
 
     std::vector<std::thread> m_WorkerThreads;
     // m_Queues and m_Stats hold m_QueueCount + 1 entries each: the main thread, every worker, and one extra queue that
@@ -277,6 +389,11 @@ private:
     JobQueueKind m_QueueKind = JobQueueKind::SPIN_LOCK;
     JobWakeKind m_WakeKind = JobWakeKind::CONDITION_VARIABLE;
     ParallelForKind m_ParallelForKind = ParallelForKind::EAGER_CHUNKS;
+    JobWaitKind m_WaitKind = JobWaitKind::HELP;
+    u32 m_FiberStackSize = DEFAULT_FIBER_STACK_SIZE;
+    u32 m_FibersPerThread = DEFAULT_FIBERS_PER_THREAD;
+    FiberThread* m_FiberThreads = nullptr;  // SUSPEND_FIBER with workers only: one per queue (creator + workers)
+    u64 m_SystemId = 0;  // unique per JobSystem ever made: the thread-local slot names its system by this
     std::thread::id m_CreatorThreadId;  // owns Chase-Lev deque 0
     std::atomic<bool> m_ShouldQuit{ false };  // set by the destructor; workers leave their loop when they see it
     std::atomic<u32> m_SleeperCount{ 0 };  // workers asleep or about to sleep; Submit reads it
@@ -284,5 +401,8 @@ private:
     std::atomic<u32> m_WakeEpoch{ 0 };  // JobWakeKind::Futex: bumped by every wake; sleepers wait for it to change
     struct SleepState;
     SleepState* m_SleepState = nullptr;
+    BlockingLane* m_BlockingLane = nullptr;  // null in inline mode and with 0 blocking threads
+    std::vector<std::thread> m_BlockingThreads;
+    bool m_ShouldRecordJobZones = true;
 };
 }  // namespace jobs

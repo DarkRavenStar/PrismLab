@@ -18,7 +18,8 @@ The [status table](#status) at the end says which parts are implemented.
 | Layer | Modules | Responsibility |
 |---|---|---|
 | 0 | `engine/core` | fixed-width types, assertions, logging, arenas and pools, generational handles, string pool, hashing, vector and matrix math |
-| 1 | `engine/profile` | zones, frame marks, plots; Chrome-trace output, optional Tracy |
+| 1a | `engine/platform` | what SDL does not cover on Windows, Android and HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, virtual memory |
+| 1b | `engine/profile` | zones, frame marks, plots; Chrome-trace output, optional Tracy; forwards zones and plots to `engine/platform` trace markers |
 | 2 | `engine/jobs` | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
 | 3 | `engine/reflect` | generated type tables, attributes, JSON |
 | 4 | `engine/graph`, `engine/ui` | typed node graph with commands and undo; immediate-mode node canvas, theme and the reflected inspector |
@@ -48,7 +49,8 @@ flowchart TD
     end
     reflect["3 reflect: type tables, attributes, JSON"]
     jobs["2 jobs: job system, blocking lane"]
-    profile["1 profile: zones, frames, plots"]
+    platform["1a platform: thread roles, trace markers, thermal, assets, virtual memory"]
+    profile["1b profile: zones, frames, plots"]
     core["0 core: types, memory, handles, math"]
     metagen["metagen (build time)"]
 
@@ -67,7 +69,8 @@ flowchart TD
     ui --> reflect
     reflect --> core
     jobs --> profile
-    profile --> core
+    profile --> platform
+    platform --> core
 
     metagen -. "type tables, node catalogue, HLSL structs, CLI tables" .-> reflect
     metagen -. "HLSL structs" .-> rgpu
@@ -92,6 +95,7 @@ The application owns one instance of each shared service and destroys them in re
 |---|---|---|
 | `jobs::JobSystem` | the application, from a reflected `JobSystemDesc` (worker count from settings or the command line) | the whole process |
 | `reflect::Registry` | the application; each module's generated `MetaRegister_<target>` adds its types, then `Finalize` resolves them | the whole process, read-only after start-up |
+| `platform::PlatformContext` | the application, after SDL init (asset root, native asset manager on mobile) | the whole process |
 | profiler capture | the application (`--trace <file>`) | from start-up to exit |
 | `render::Device` | the application, after the window | until shutdown |
 | `material::ShaderService` | the application | until shutdown |
@@ -283,6 +287,7 @@ A new system fits the layers when it:
 | Dependency check at configure time | not implemented |
 | Context structs instead of the global registry | not implemented |
 | Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; used by benchmarks |
+| Platform layer (`engine/platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory | written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device |
 | Fork-join tuning, fiber-based waits | not implemented |
 | Blocking-work lane; shader service on it | not implemented |
 | Culling, packing, draw streams, decoding and baking as jobs | not implemented |

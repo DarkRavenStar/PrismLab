@@ -8,12 +8,17 @@
 // These tests assert correctness only, no timing; the timing numbers live in engine/jobs/bench and the README.
 #include <atomic>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <thread>
 #include <type_traits>
 #include <vector>
 
 #include <doctest/doctest.h>
 #include <jobs/JobSystem.h>
+#include <profile/Profile.h>
 
 namespace
 {
@@ -415,7 +420,7 @@ TEST_CASE("JobsBurstsAfterIdleGapsRunEverything")
     CHECK(total.load() == ROUND_COUNT * BURST_JOB_COUNT);
 }
 
-// ---- Variants (JobQueueKind x JobWakeKind x ParallelForKind) ----------------------------------------------------
+// ---- Variants (JobQueueKind x JobWakeKind x ParallelForKind x JobWaitKind) --------------------------------------
 // Every combination must give the same results; these run the scenarios above on each of them.
 namespace
 {
@@ -430,6 +435,8 @@ constexpr jobs::ParallelForKind PARALLEL_FOR_KINDS[] = {
     jobs::ParallelForKind::SPLIT_HALVES,
     jobs::ParallelForKind::EAGER_BATCHES,
 };
+// SUSPEND_FIBER runs as HELP where the platform has no fiber backend, so both are valid everywhere.
+constexpr jobs::JobWaitKind WAIT_KINDS[] = { jobs::JobWaitKind::HELP, jobs::JobWaitKind::SUSPEND_FIBER };
 
 std::vector<jobs::JobSystemDesc> MakeAllVariantDescs(u32 workerCount, u32 capacity = jobs::DEFAULT_QUEUE_CAPACITY)
 {
@@ -440,13 +447,17 @@ std::vector<jobs::JobSystemDesc> MakeAllVariantDescs(u32 workerCount, u32 capaci
         {
             for (jobs::ParallelForKind parallelForKind : PARALLEL_FOR_KINDS)
             {
-                descs.push_back(jobs::JobSystemDesc{
-                    .m_WorkerThreadCount = workerCount,
-                    .m_QueueCapacity = capacity,
-                    .m_QueueKind = queueKind,
-                    .m_WakeKind = wakeKind,
-                    .m_ParallelForKind = parallelForKind,
-                });
+                for (jobs::JobWaitKind waitKind : WAIT_KINDS)
+                {
+                    descs.push_back(jobs::JobSystemDesc{
+                        .m_WorkerThreadCount = workerCount,
+                        .m_QueueCapacity = capacity,
+                        .m_QueueKind = queueKind,
+                        .m_WakeKind = wakeKind,
+                        .m_ParallelForKind = parallelForKind,
+                        .m_WaitKind = waitKind,
+                    });
+                }
             }
         }
     }
@@ -546,7 +557,25 @@ TEST_CASE("JobsEveryVariantSurvivesFullQueues")
     {
         jobs::JobSystem system(desc);
         std::atomic<u32> ran{ 0 };
+        std::atomic<bool> isReleased{ false };
         jobs::Counter counter;
+        // One gate job per worker keeps the workers busy until everything is submitted, so the rings really fill up
+        // (without it a fast worker can drain a ring of 8 as quickly as it is filled and no push overflows).
+        for (u32 i = 0; i < desc.m_WorkerThreadCount; ++i)
+        {
+            system.Submit
+            (
+                "gate",
+                &counter,
+                [&isReleased]()
+                {
+                    while (!isReleased.load(std::memory_order_acquire))
+                    {
+                        std::this_thread::yield();
+                    }
+                }
+            );
+        }
         for (u32 i = 0; i < 3000; ++i)
         {
             system.Submit
@@ -576,6 +605,7 @@ TEST_CASE("JobsEveryVariantSurvivesFullQueues")
             }
             system.SubmitBatch(batch, 100);
         }
+        isReleased.store(true, std::memory_order_release);
         system.Wait(counter);
         CHECK(ran.load() == 6000);
         CHECK(system.Stats().m_InlineOverflowCount > 0);
@@ -741,4 +771,280 @@ TEST_CASE("JobsEveryWakeKindRunsBurstsAfterSleep")
             CHECK(hasRun.load());
         }
     }
+}
+
+// ---- Fiber wait (JobWaitKind::SUSPEND_FIBER) ------------------------------------------------------------------------
+// The counter handshake (COUNTER_PARKED_WAITER) must leave every counter clean, the pool limit must fall back to
+// helping instead of failing, and deep fork-join must give the same results as help-while-wait.
+TEST_CASE("JobsFiberWaitRunsForkJoin")
+{
+    for (u32 workers : WORKER_COUNTS)
+    {
+        for (u32 fibersPerThread : { 2u, jobs::DEFAULT_FIBERS_PER_THREAD })
+        {
+            jobs::JobSystem system({
+                .m_WorkerThreadCount = workers,
+                .m_WaitKind = jobs::JobWaitKind::SUSPEND_FIBER,
+                .m_FibersPerThread = fibersPerThread,
+            });
+            CHECK(Fibonacci(system, 22) == 17711);
+        }
+    }
+}
+
+// One counter waited on again and again: after each Wait it must read zero with no waiter left behind.
+TEST_CASE("JobsFiberWaitLeavesCountersClean")
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_WaitKind = jobs::JobWaitKind::SUSPEND_FIBER });
+    jobs::Counter counter;
+    std::atomic<u32> total{ 0 };
+    for (u32 round = 0; round < 2000; ++round)
+    {
+        for (u32 i = 0; i < 8; ++i)
+        {
+            system.Submit
+            (
+                "round",
+                &counter,
+                [&total]()
+                {
+                    std::this_thread::yield();  // long enough that the waiter usually parks before the last job ends
+                    total.fetch_add(1, std::memory_order_relaxed);
+                }
+            );
+        }
+        system.Wait(counter);
+        CHECK(counter.m_PendingCount.load() == 0);
+        CHECK(counter.m_ParkedWaiter.load() == nullptr);
+    }
+    CHECK(total.load() == 2000u * 8u);
+}
+
+// Jobs on a worker wait on one shared counter at the same time: only one fiber may park on a counter, the others
+// must fall back to helping, and every wait must still end.
+TEST_CASE("JobsFiberWaitSharedCounter")
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_WaitKind = jobs::JobWaitKind::SUSPEND_FIBER });
+    jobs::Counter shared;
+    std::atomic<u32> total{ 0 };
+    for (u32 i = 0; i < 256; ++i)
+    {
+        system.Submit
+        (
+            "work",
+            &shared,
+            [&total]()
+            {
+                total.fetch_add(1, std::memory_order_relaxed);
+            }
+        );
+    }
+    jobs::Counter waiters;
+    for (u32 i = 0; i < 6; ++i)
+    {
+        system.Submit
+        (
+            "waiter",
+            &waiters,
+            [&system, &shared]()
+            {
+                system.Wait(shared);
+            }
+        );
+    }
+    system.Wait(waiters);
+    system.Wait(shared);
+    CHECK(total.load() == 256u);
+    CHECK(shared.m_PendingCount.load() == 0);
+}
+
+// ---- Blocking lane (SubmitBlocking) --------------------------------------------------------------------------------
+// Blocking jobs run on their own threads: while every blocking thread is stuck, short jobs must still run on the
+// workers, and the shared Counter must see both kinds.
+TEST_CASE("JobsBlockingJobsDoNotHoldWorkers")
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_BlockingThreadCount = 2 });
+    std::atomic<bool> isReleased{ false };
+    std::atomic<u32> blockingDoneCount{ 0 };
+    jobs::Counter blocking;
+    for (u32 i = 0; i < 2; ++i)
+    {
+        system.SubmitBlocking
+        (
+            "blocking",
+            &blocking,
+            [&isReleased, &blockingDoneCount]()
+            {
+                while (!isReleased.load(std::memory_order_acquire))
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                }
+                blockingDoneCount.fetch_add(1, std::memory_order_relaxed);
+            }
+        );
+    }
+    std::atomic<u32> shortDoneCount{ 0 };
+    jobs::Counter shortJobs;
+    for (u32 i = 0; i < 1000; ++i)
+    {
+        system.Submit
+        (
+            "short",
+            &shortJobs,
+            [&shortDoneCount]()
+            {
+                shortDoneCount.fetch_add(1, std::memory_order_relaxed);
+            }
+        );
+    }
+    system.Wait(shortJobs);  // must not depend on the blocked jobs
+    CHECK(shortDoneCount.load() == 1000u);
+    CHECK_FALSE(jobs::IsCounterDone(blocking));
+    isReleased.store(true, std::memory_order_release);
+    system.Wait(blocking);
+    CHECK(blockingDoneCount.load() == 2u);
+    CHECK(system.Stats().m_BlockingExecutedCount == 2u);
+}
+
+// Inline mode and 0 blocking threads run a blocking job on the caller; a full blocking queue runs it on the caller too.
+TEST_CASE("JobsBlockingJobsWithoutThreadsOrRoom")
+{
+    for (u32 workers : { 0u, 2u })
+    {
+        jobs::JobSystem system({ .m_WorkerThreadCount = workers, .m_BlockingThreadCount = 0 });
+        const std::thread::id caller = std::this_thread::get_id();
+        std::thread::id ranOn;
+        jobs::Counter counter;
+        system.SubmitBlocking
+        (
+            "here",
+            &counter,
+            [&ranOn]()
+            {
+                ranOn = std::this_thread::get_id();
+            }
+        );
+        system.Wait(counter);
+        CHECK(ranOn == caller);
+    }
+    jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_BlockingThreadCount = 1, .m_BlockingQueueCapacity = 2 });
+    std::atomic<u32> total{ 0 };
+    jobs::Counter counter;
+    for (u32 i = 0; i < 20; ++i)
+    {
+        system.SubmitBlocking
+        (
+            "slow",
+            &counter,
+            [&total, &system]()
+            {
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+                // A blocking job may submit normal jobs and wait for them.
+                jobs::Counter inner;
+                system.Submit
+                (
+                    "inner",
+                    &inner,
+                    [&total]()
+                    {
+                        total.fetch_add(1, std::memory_order_relaxed);
+                    }
+                );
+                system.Wait(inner);
+            }
+        );
+    }
+    system.Wait(counter);
+    CHECK(total.load() == 20u);
+}
+
+// While engine/profile captures, every job records a zone named after it.
+TEST_CASE("JobsRecordAZonePerJob")
+{
+    const std::filesystem::path tracePath = std::filesystem::temp_directory_path() / "engine_jobs_zone_test.json";
+    REQUIRE(profile::BeginCapture(tracePath.string().c_str()));
+    {
+        jobs::JobSystem system({ .m_WorkerThreadCount = 2 });
+        jobs::Counter counter;
+        for (u32 i = 0; i < 8; ++i)
+        {
+            system.Submit
+            (
+                "ZoneTestJob",
+                &counter,
+                []()
+                {
+                }
+            );
+        }
+        system.SubmitBlocking
+        (
+            "ZoneTestBlockingJob",
+            &counter,
+            []()
+            {
+            }
+        );
+        system.Wait(counter);
+    }
+    REQUIRE(profile::EndCapture());
+    std::ifstream file(tracePath);
+    const std::string trace((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    file.close();
+    std::filesystem::remove(tracePath);
+    CHECK(trace.find("ZoneTestJob") != std::string::npos);
+    CHECK(trace.find("ZoneTestBlockingJob") != std::string::npos);
+}
+
+namespace
+{
+    struct WorkerStartRecord
+    {
+        std::atomic<u32> m_CallCount{ 0 };
+        std::atomic<u32> m_IndexBits{ 0 };
+        std::atomic<bool> m_OnCreatorThread{ false };
+        std::thread::id m_CreatorThreadId;
+    };
+
+    void RecordWorkerStart(void* userData, u32 workerIndex)
+    {
+        auto* record = static_cast<WorkerStartRecord*>(userData);
+        record->m_CallCount.fetch_add(1);
+        record->m_IndexBits.fetch_or(1u << workerIndex);
+        if (std::this_thread::get_id() == record->m_CreatorThreadId)
+        {
+            record->m_OnCreatorThread = true;
+        }
+    }
+}  // namespace
+
+TEST_CASE("JobsWorkerStartCallbackRunsOncePerWorkerOnTheWorkerThread")
+{
+    constexpr u32 WORKER_COUNT = 4;
+    WorkerStartRecord record;
+    record.m_CreatorThreadId = std::this_thread::get_id();
+    {
+        const jobs::JobSystemDesc desc = { .m_WorkerThreadCount = WORKER_COUNT,
+                                           .m_WorkerStartCallback = RecordWorkerStart,
+                                           .m_WorkerStartUserData = &record };
+        jobs::JobSystem system(desc);
+        // Workers start asynchronously: wait for all hook calls with a deadline instead of a fixed sleep.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (record.m_CallCount.load() < WORKER_COUNT && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::yield();
+        }
+        CHECK(record.m_CallCount.load() == WORKER_COUNT);
+        CHECK(record.m_IndexBits.load() == 0x1Eu);  // workers 1..4
+        CHECK_FALSE(record.m_OnCreatorThread.load());
+    }
+    // Inline mode (0 workers) has no worker threads, so the hook is never called.
+    WorkerStartRecord inlineRecord;
+    {
+        const jobs::JobSystemDesc inlineDesc = { .m_WorkerThreadCount = 0,
+                                                 .m_WorkerStartCallback = RecordWorkerStart,
+                                                 .m_WorkerStartUserData = &inlineRecord };
+        jobs::JobSystem system(inlineDesc);
+    }
+    CHECK(inlineRecord.m_CallCount.load() == 0);
 }

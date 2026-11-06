@@ -13,7 +13,7 @@ Header: [JobSystem.h](include/jobs/JobSystem.h). Implementation: [JobSystem.cpp]
   That is what makes nested parallelism safe: a job may `ParallelFor` and wait without starving the pool.
 - `m_WorkerThreads == 0` is inline mode: `Submit` runs the job on the spot, execution order equals submission order, one thread, easy to step through.
 
-`JobSystemDesc` picks the variant: the deque is lock-free Chase-Lev (default) or spin-locked, or all threads share one ring (`m_Queue`); idle workers sleep on a futex (default) or a condition variable (`m_Wake`); `ParallelFor` splits ranges in halves on demand (default), submits every chunk, or submits in batches (`m_ParallelFor`).
+`JobSystemDesc` picks the variant: the deque is lock-free Chase-Lev (default) or spin-locked, or all threads share one ring (`m_QueueKind`); idle workers sleep on a futex (default) or a condition variable (`m_WakeKind`); `ParallelFor` splits ranges in halves on demand (default), submits every chunk, or submits in batches (`m_ParallelForKind`); `Wait` helps with other jobs (default) or parks the waiting job's fiber (`m_WaitKind`, see "Fiber wait").
 `SubmitBatch` queues an array of jobs built with `MakeJob` at the cost of one submit.
 What each costs, side by side with the code before the variants: [BENCHMARKS.md](BENCHMARKS.md).
 
@@ -23,7 +23,8 @@ What each costs, side by side with the code before the variants: [BENCHMARKS.md]
 #include <jobs/JobSystem.h>
 
 jobs::JobSystem system(8);                          // 8 workers + the calling thread; 0 = inline mode
-jobs::JobSystem system2({ .m_WorkerThreads = 8, .m_QueueCapacity = 4096, .m_StealSeed = 7 });
+jobs::JobSystem system2({ .m_WorkerThreadCount = 8, .m_QueueCapacity = 4096, .m_StealSeed = 7 });
+jobs::JobSystem fibers({ .m_WorkerThreadCount = 8, .m_WaitKind = jobs::JobWaitKind::SUSPEND_FIBER });  // opt-in
 
 // One job, one group. The counter is yours: stack, member or pool. It must outlive the jobs (Wait guarantees that).
 jobs::Counter done;
@@ -34,14 +35,19 @@ bool finished = jobs::IsCounterDone(done);                 // poll instead of wa
 
 system.Submit("FireAndForget", nullptr, fn);        // no counter: you need another way to know it finished
 
+// Long blocking work (a compiler child process, file IO): its own threads, never a worker; same Counter.
+jobs::Counter compiled;
+system.SubmitBlocking("CompileShader", &compiled, [&request]() { RunCompiler(request); });
+if (jobs::IsCounterDone(compiled)) { ... }          // poll from the frame loop instead of waiting inside a job
+
 // Data parallel loop: fn(begin, end, chunkIndex) once per chunk of `grain` items; returns when all are done.
 system.ParallelFor("Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { ... });
 
 // A loop that must wait for something else: do useful work meanwhile.
-while (!SomethingElseReady()) { if (!system.HelpOne()) { /* nothing to run */ } }
+while (!SomethingElseReady()) { if (!system.RunOneQueuedJob()) { /* nothing to run */ } }
 
-system.WorkerCount(); system.ThreadCount(); system.InlineMode(); system.CurrentThreadIndex();
-jobs::JobStats s = system.Stats();                  // m_Executed, m_Stolen, m_StealMisses, m_InlineOverflow
+system.WorkerCount(); system.ThreadCount(); system.IsInlineMode(); system.CurrentThreadIndex();
+jobs::JobStats s = system.Stats();  // m_ExecutedCount, m_StolenCount, m_StealMissCount, m_InlineOverflowCount, m_BlockingExecutedCount
 ```
 
 Rules a job body must follow:
@@ -51,6 +57,29 @@ Rules a job body must follow:
 - Each job writes only what it owns, so results do not depend on the thread count (the renderer's passes follow this rule).
 - A job may call `Submit`, `ParallelFor` and `Wait` on the same system (nesting depth is bounded only by the shape of the work).
 - Never throw out of a job: the counter would never reach zero.
+- A job that blocks for long (a child process, a file, the network) goes through `SubmitBlocking`, not `Submit` (see "Blocking work").
+
+## One system per application
+
+There is no global job system: the application creates one `JobSystem` (usually `std::thread::hardware_concurrency() - 1` workers, so that the creating thread is the last core) and passes a reference down to every subsystem that runs jobs (renderer passes, asset decoding, graph evaluation).
+Tests and tools create their own; two systems in one process work, but each owns a full set of threads, so the cores are oversubscribed.
+The creating thread is thread 0 and keeps queue 0; any other thread may submit and wait too (it shares an extra locked queue).
+
+## Blocking work
+
+`SubmitBlocking(name, counter, fn)` runs `fn` on one of `m_BlockingThreadCount` threads (default 2) that exist only for this, in submission order, so a job that waits on something outside the process never holds a worker while short jobs queue.
+
+- The counter is the ordinary `Counter`: `Wait` and `IsCounterDone` see blocking and normal jobs alike, and one counter may count both kinds.
+- A blocking job may `Submit` normal jobs and `Wait` for them; to the deques it is a thread that is not a worker.
+- Waiting for a blocking job: from the frame loop, poll `IsCounterDone`; from inside a job, prefer submitting the follow-up work at the end of the blocking job. A `Wait` inside a job with `JobWaitKind::HELP` runs other jobs while it can and spins and yields when there are none; with `SUSPEND_FIBER` the waiting job is parked and the worker keeps running other jobs.
+- `m_BlockingThreadCount = 0` or inline mode: `SubmitBlocking` runs the job on the caller. A full queue (`m_BlockingQueueCapacity`, default 256) also runs the job on the caller.
+- Destroying the system stops the blocking threads first: a running blocking job finishes, queued ones are dropped (wait on your counters first).
+
+## Profiling
+
+While `engine/profile` captures (`profile::BeginCapture`), every job records a zone named after its `name` argument, on the thread that ran it, including blocking jobs; `Wait` records "wait (idle)" spans and ParallelFor chunks record "jobs::ParallelFor chunk".
+`m_ShouldRecordJobZones = false` turns the per-job zones off; with no capture running they cost one call and one load per job: fib(27) at 28 threads took 1.165 ms against 1.146 with the check compiled out (best of 7 interleaved rounds, within the run-to-run spread).
+The per-job zones and the wait spans go to the Chrome-trace back end only (`profile::RecordZone`); Tracy sees the ParallelFor chunk zones, which use `PROFILE_ZONE`.
 
 ## What changed from the prototype it was extracted from
 
@@ -112,6 +141,19 @@ Not verified: the exact cost of one futex wake under WSL2 (inferred from the 1 j
 Not tried: lowering `WORKER_IDLE_POLL_COUNT` or the 2 ms sleep timeout, a batch submit path for `ParallelFor` (the single in-flight notification already makes it one wake per burst), and padding `m_Sleepers` and `m_Quit` onto separate cache lines; the numbers above left no gap for them to close.
 Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2), which is the floor of a futex-based wake.
 
+## Fiber wait (`JobWaitKind::SUSPEND_FIBER`)
+
+Opt-in, off by default: on the measured suite it is slower than helping (numbers and verdict in [BENCHMARKS.md](BENCHMARKS.md), "Fiber wait").
+What it buys is bounded stacks: with `HELP`, a job that waits runs the next job on top of its own frame, so a wait inside a wait inside a wait nests stacks; with `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues on another fiber.
+
+- Every thread of the system (the creator and each worker) becomes a fiber and keeps a pool of up to `m_FibersPerThread` fibers with `m_FiberStackSize` bytes of stack each (reserved address space, committed as used), created on demand.
+- `Wait` inside a job: take a free fiber, park the running one on the counter, switch. The new fiber runs the worker loop (resume a ready fiber, else run a job, else idle).
+- The job that finishes the counter pushes the parked fiber on its owner thread's ready stack; the owner resumes it when it is between jobs. Fibers never change threads, so thread-local storage stays right.
+- Falls back to helping: on threads that are neither the creator nor a worker, when a thread's pool is used up, when a second fiber waits on a counter another fiber already waits on, and on platforms without a backend.
+- Backends ([Fiber.h](src/Fiber.h)): Windows fibers; a hand-written switch for x86-64 and AArch64 on Linux, Android and HarmonyOS (it saves only the registers a function call must preserve); glibc `ucontext` on other Linux architectures; none elsewhere (`JOBS_HAS_FIBERS` 0, `SUSPEND_FIBER` runs as `HELP`).
+- The hand-written backend allocates fiber stacks with `malloc`, without a guard page: a fiber that overflows its `m_FiberStackSize` corrupts memory instead of faulting.
+- A worker with parked fibers never sleeps (nobody wakes it when their counters finish); it polls and yields instead.
+
 ## Extending
 
 - A new parallel helper: build it on `ParallelFor` so waiting, zone names and inline mode come for free (for example `ParallelForEach` over a `std::vector`).
@@ -120,7 +162,7 @@ Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2
 
 ## Known limits
 
-- `Wait` can nest as deep as the work nests (a job waiting inside a job waiting inside ...); fine for engine workloads, a fiber system would not have the stack depth.
+- With `JobWaitKind::HELP` (the default), `Wait` can nest as deep as the work nests (a job waiting inside a job waiting inside ...); fine for engine workloads. `JobWaitKind::SUSPEND_FIBER` bounds it, at the cost measured in [BENCHMARKS.md](BENCHMARKS.md).
 - Destroying the system drops jobs still queued: wait on your counters first.
 - `JobQueueKind::SharedRing` cannot run jobs that submit and wait (recursive fork-join): help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([BENCHMARKS.md](BENCHMARKS.md), "Known limits").
 - Zone names are string literals; only the pointer is stored.

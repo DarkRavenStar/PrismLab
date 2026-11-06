@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include <core/BasicTypes.h>
+#include <core/Simd.h>
 
 namespace core
 {
@@ -58,6 +59,21 @@ struct Sphere
     f32 m_Radius = 0.0f;
 };
 
+struct Vec4
+{
+    f32 m_X = 0.0f;
+    f32 m_Y = 0.0f;
+    f32 m_Z = 0.0f;
+    f32 m_W = 0.0f;
+};
+
+// Axis-aligned box by its two corners.
+struct Aabb
+{
+    Vec3 m_Min;
+    Vec3 m_Max;
+};
+
 constexpr f32 PI = 3.14159265358979f;
 
 inline Vec3 operator+(Vec3 a, Vec3 b)
@@ -90,24 +106,6 @@ inline Vec3 Normalize(Vec3 a)
 {
     const f32 length = Length(a);
     return length > 0.0f ? a * (1.0f / length) : Vec3{};
-}
-
-inline Mat4 Multiply(const Mat4& a, const Mat4& b)
-{
-    Mat4 out;
-    for (u32 row = 0; row < 4; ++row)
-    {
-        for (u32 column = 0; column < 4; ++column)
-        {
-            f32 sum = 0.0f;
-            for (u32 k = 0; k < 4; ++k)
-            {
-                sum += a.m_Values[row * 4 + k] * b.m_Values[k * 4 + column];
-            }
-            out.m_Values[row * 4 + column] = sum;
-        }
-    }
-    return out;
 }
 
 inline Mat4 ToMat4(const Affine& a)
@@ -144,11 +142,6 @@ inline f32 MaxAxisScale(const Affine& a)
     const f32 sy = Length({ a.m_Values[1], a.m_Values[5], a.m_Values[9] });
     const f32 sz = Length({ a.m_Values[2], a.m_Values[6], a.m_Values[10] });
     return std::fmax(sx, std::fmax(sy, sz));
-}
-
-inline Sphere TransformSphere(const Sphere& s, const Affine& a)
-{
-    return { TransformPoint(a, s.m_Center), s.m_Radius * MaxAxisScale(a) };
 }
 
 // Translation * rotation about Y * uniform scale (enough for the preview and the stress scenes).
@@ -276,5 +269,597 @@ inline bool IsSphereInFrustum(const Frustum& frustum, const Sphere& s)
         }
     }
     return true;
+}
+
+// ------------------------------------------------------------------------------------------------ scalar reference
+// The plain C++ versions of everything below. They are the specification (the SIMD versions must match them, see
+// engine/core/tests/SimdMathTests.cpp), the fallback on CPUs without a vector backend and the baseline of the benchmark.
+namespace scalar
+{
+inline Mat4 Multiply(const Mat4& a, const Mat4& b)
+{
+    Mat4 out;
+    for (u32 row = 0; row < 4; ++row)
+    {
+        for (u32 column = 0; column < 4; ++column)
+        {
+            f32 sum = 0.0f;
+            for (u32 k = 0; k < 4; ++k)
+            {
+                sum += a.m_Values[row * 4 + k] * b.m_Values[k * 4 + column];
+            }
+            out.m_Values[row * 4 + column] = sum;
+        }
+    }
+    return out;
+}
+
+inline Vec4 Multiply(const Mat4& m, Vec4 v)
+{
+    const f32* a = m.m_Values;
+    return { a[0] * v.m_X + a[1] * v.m_Y + a[2] * v.m_Z + a[3] * v.m_W,
+             a[4] * v.m_X + a[5] * v.m_Y + a[6] * v.m_Z + a[7] * v.m_W,
+             a[8] * v.m_X + a[9] * v.m_Y + a[10] * v.m_Z + a[11] * v.m_W,
+             a[12] * v.m_X + a[13] * v.m_Y + a[14] * v.m_Z + a[15] * v.m_W };
+}
+
+inline Affine Compose(const Affine& outer, const Affine& inner)
+{
+    return ToAffine(Multiply(ToMat4(outer), ToMat4(inner)));
+}
+
+inline void TransformPoints(const Affine& a, const f32* x, const f32* y, const f32* z, u32 count, f32* outX, f32* outY,
+                            f32* outZ)
+{
+    for (u32 i = 0; i < count; ++i)
+    {
+        const Vec3 p = TransformPoint(a, { x[i], y[i], z[i] });
+        outX[i] = p.m_X;
+        outY[i] = p.m_Y;
+        outZ[i] = p.m_Z;
+    }
+}
+
+inline Sphere TransformSphere(const Sphere& s, const Affine& a)
+{
+    return { TransformPoint(a, s.m_Center), s.m_Radius * MaxAxisScale(a) };
+}
+
+// The box that encloses the transformed box: centre transformed, half extents grown by the absolute linear part.
+inline Aabb TransformAabb(const Affine& a, const Aabb& box)
+{
+    const Vec3 center = (box.m_Min + box.m_Max) * 0.5f;
+    const Vec3 extent = (box.m_Max - box.m_Min) * 0.5f;
+    const f32* m = a.m_Values;
+    const Vec3 newCenter = TransformPoint(a, center);
+    const Vec3 newExtent = { std::fabs(m[0]) * extent.m_X + std::fabs(m[1]) * extent.m_Y + std::fabs(m[2]) * extent.m_Z,
+                             std::fabs(m[4]) * extent.m_X + std::fabs(m[5]) * extent.m_Y + std::fabs(m[6]) * extent.m_Z,
+                             std::fabs(m[8]) * extent.m_X + std::fabs(m[9]) * extent.m_Y + std::fabs(m[10]) * extent.m_Z };
+    return { newCenter - newExtent, newCenter + newExtent };
+}
+
+// Row indices (ascending) of the spheres that are inside all six planes and, when passMask is not null, whose mask has
+// passBit. `outRows` needs room for `count` entries. Returns how many were written.
+inline u32 CullSpheres(const Frustum& frustum, const f32* x, const f32* y, const f32* z, const f32* radius,
+                       const u32* passMask, u32 passBit, u32 count, u32* outRows)
+{
+    u32 written = 0;
+    for (u32 i = 0; i < count; ++i)
+    {
+        bool inside = passMask == nullptr || (passMask[i] & passBit) != 0;
+        for (u32 p = 0; p < 6; ++p)
+        {
+            const f32* plane = frustum.m_Planes[p];
+            inside &= (plane[0] * x[i] + plane[1] * y[i] + plane[2] * z[i] + plane[3] + radius[i]) >= 0.0f;
+        }
+        outRows[written] = i;
+        written += inside ? 1u : 0u;
+    }
+    return written;
+}
+}  // namespace scalar
+
+// ------------------------------------------------------------------------------------------------ SIMD versions
+// Same results as core::scalar (bit-identical on x86 without FMA, within a few ULP of the dot-product magnitude elsewhere).
+// With the scalar backend selected (Simd.h) they are the scalar code.
+namespace detail
+{
+// Loads a 3x4 affine as three row vectors.
+struct AffineRows
+{
+    simd::F32x4 m_Row0;
+    simd::F32x4 m_Row1;
+    simd::F32x4 m_Row2;
+};
+
+inline AffineRows LoadAffineRows(const Affine& a)
+{
+    return { simd::Load(a.m_Values), simd::Load(a.m_Values + 4), simd::Load(a.m_Values + 8) };
+}
+
+// One output row of outer * inner: ((a0 * B0 + a1 * B1) + a2 * B2) + a3 * B3, with B0..B3 the rows of the inner matrix.
+inline simd::F32x4 CombineRow(const f32* outerRow, simd::F32x4 b0, simd::F32x4 b1, simd::F32x4 b2, simd::F32x4 b3)
+{
+    using namespace simd;
+    return Add(Add(Add(Mul(Splat(outerRow[0]), b0), Mul(Splat(outerRow[1]), b1)), Mul(Splat(outerRow[2]), b2)),
+               Mul(Splat(outerRow[3]), b3));
+}
+}  // namespace detail
+
+inline Mat4 Multiply(const Mat4& a, const Mat4& b)
+{
+    if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)
+    {
+        return scalar::Multiply(a, b);
+    }
+    else
+    {
+        const simd::F32x4 b0 = simd::Load(b.m_Values);
+        const simd::F32x4 b1 = simd::Load(b.m_Values + 4);
+        const simd::F32x4 b2 = simd::Load(b.m_Values + 8);
+        const simd::F32x4 b3 = simd::Load(b.m_Values + 12);
+        Mat4 out;
+        for (u32 row = 0; row < 4; ++row)
+        {
+            simd::Store(out.m_Values + row * 4, detail::CombineRow(a.m_Values + row * 4, b0, b1, b2, b3));
+        }
+        return out;
+    }
+}
+
+inline Vec4 Multiply(const Mat4& m, Vec4 v)
+{
+    if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)
+    {
+        return scalar::Multiply(m, v);
+    }
+    else
+    {
+        const simd::F32x4 vector = simd::Set(v.m_X, v.m_Y, v.m_Z, v.m_W);
+        simd::F32x4 p0 = simd::Mul(simd::Load(m.m_Values), vector);
+        simd::F32x4 p1 = simd::Mul(simd::Load(m.m_Values + 4), vector);
+        simd::F32x4 p2 = simd::Mul(simd::Load(m.m_Values + 8), vector);
+        simd::F32x4 p3 = simd::Mul(simd::Load(m.m_Values + 12), vector);
+        simd::Transpose4(p0, p1, p2, p3);
+        f32 lanes[4];
+        simd::Store(lanes, simd::Add(simd::Add(simd::Add(p0, p1), p2), p3));
+        return { lanes[0], lanes[1], lanes[2], lanes[3] };
+    }
+}
+
+// outer * inner for two affine transforms (the bottom row (0, 0, 0, 1) is implied).
+inline Affine Compose(const Affine& outer, const Affine& inner)
+{
+    if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)
+    {
+        return scalar::Compose(outer, inner);
+    }
+    else
+    {
+        const detail::AffineRows rows = detail::LoadAffineRows(inner);
+        const simd::F32x4 bottom = simd::Set(0.0f, 0.0f, 0.0f, 1.0f);
+        Affine out;
+        for (u32 row = 0; row < 3; ++row)
+        {
+            simd::Store(out.m_Values + row * 4,
+                        detail::CombineRow(outer.m_Values + row * 4, rows.m_Row0, rows.m_Row1, rows.m_Row2, bottom));
+        }
+        return out;
+    }
+}
+
+// out[i] = outer * inners[i]: scene transform propagation of one parent over its children. `out` may equal `inners`.
+inline void ComposeAffines(const Affine& outer, const Affine* inners, u32 count, Affine* out)
+{
+    if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)
+    {
+        for (u32 i = 0; i < count; ++i)
+        {
+            out[i] = scalar::Compose(outer, inners[i]);
+        }
+    }
+    else
+    {
+        // The twelve outer elements are broadcast once; each child then costs three loads, twelve multiplies and three stores.
+        simd::F32x4 splat[12];
+        for (u32 k = 0; k < 12; ++k)
+        {
+            splat[k] = simd::Splat(outer.m_Values[k]);
+        }
+        const simd::F32x4 bottom = simd::Set(0.0f, 0.0f, 0.0f, 1.0f);
+        for (u32 i = 0; i < count; ++i)
+        {
+            const detail::AffineRows rows = detail::LoadAffineRows(inners[i]);
+            f32* result = out[i].m_Values;
+            for (u32 row = 0; row < 3; ++row)
+            {
+                const simd::F32x4* s = splat + row * 4;
+                simd::Store(result + row * 4,
+                            simd::Add(simd::Add(simd::Add(simd::Mul(s[0], rows.m_Row0), simd::Mul(s[1], rows.m_Row1)),
+                                                simd::Mul(s[2], rows.m_Row2)),
+                                      simd::Mul(s[3], bottom)));
+            }
+        }
+    }
+}
+
+// `count` points given as separate x, y and z arrays (struct of arrays) -> transformed points. In place is fine.
+inline void TransformPoints(const Affine& a, const f32* x, const f32* y, const f32* z, u32 count, f32* outX, f32* outY,
+                            f32* outZ)
+{
+    u32 i = 0;
+    if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
+    {
+        using namespace simd;
+        const f32* m = a.m_Values;
+        const F32x4 m0 = Splat(m[0]), m1 = Splat(m[1]), m2 = Splat(m[2]), m3 = Splat(m[3]);
+        const F32x4 m4 = Splat(m[4]), m5 = Splat(m[5]), m6 = Splat(m[6]), m7 = Splat(m[7]);
+        const F32x4 m8 = Splat(m[8]), m9 = Splat(m[9]), m10 = Splat(m[10]), m11 = Splat(m[11]);
+        for (; i + 4 <= count; i += 4)
+        {
+            const F32x4 px = Load(x + i);
+            const F32x4 py = Load(y + i);
+            const F32x4 pz = Load(z + i);
+            Store(outX + i, Add(Add(Add(Mul(m0, px), Mul(m1, py)), Mul(m2, pz)), m3));
+            Store(outY + i, Add(Add(Add(Mul(m4, px), Mul(m5, py)), Mul(m6, pz)), m7));
+            Store(outZ + i, Add(Add(Add(Mul(m8, px), Mul(m9, py)), Mul(m10, pz)), m11));
+        }
+    }
+    scalar::TransformPoints(a, x + i, y + i, z + i, count - i, outX + i, outY + i, outZ + i);
+}
+
+// The same for an array of Vec3 (struct of arrays is faster: this gathers four points per step). In place is fine.
+inline void TransformPoints(const Affine& a, const Vec3* points, u32 count, Vec3* out)
+{
+    u32 i = 0;
+    if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
+    {
+        using namespace simd;
+        const f32* m = a.m_Values;
+        const F32x4 m0 = Splat(m[0]), m1 = Splat(m[1]), m2 = Splat(m[2]), m3 = Splat(m[3]);
+        const F32x4 m4 = Splat(m[4]), m5 = Splat(m[5]), m6 = Splat(m[6]), m7 = Splat(m[7]);
+        const F32x4 m8 = Splat(m[8]), m9 = Splat(m[9]), m10 = Splat(m[10]), m11 = Splat(m[11]);
+        for (; i + 4 <= count; i += 4)
+        {
+            const Vec3* p = points + i;
+            const F32x4 px = Set(p[0].m_X, p[1].m_X, p[2].m_X, p[3].m_X);
+            const F32x4 py = Set(p[0].m_Y, p[1].m_Y, p[2].m_Y, p[3].m_Y);
+            const F32x4 pz = Set(p[0].m_Z, p[1].m_Z, p[2].m_Z, p[3].m_Z);
+            f32 resultX[4];
+            f32 resultY[4];
+            f32 resultZ[4];
+            Store(resultX, Add(Add(Add(Mul(m0, px), Mul(m1, py)), Mul(m2, pz)), m3));
+            Store(resultY, Add(Add(Add(Mul(m4, px), Mul(m5, py)), Mul(m6, pz)), m7));
+            Store(resultZ, Add(Add(Add(Mul(m8, px), Mul(m9, py)), Mul(m10, pz)), m11));
+            for (u32 lane = 0; lane < 4; ++lane)
+            {
+                out[i + lane] = { resultX[lane], resultY[lane], resultZ[lane] };
+            }
+        }
+    }
+    for (; i < count; ++i)
+    {
+        out[i] = TransformPoint(a, points[i]);
+    }
+}
+
+inline Sphere TransformSphere(const Sphere& s, const Affine& a)
+{
+    if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)
+    {
+        return scalar::TransformSphere(s, a);
+    }
+    else
+    {
+        using namespace simd;
+        const detail::AffineRows rows = detail::LoadAffineRows(a);
+        // Centre: lane i of the sum of the transposed products is ((r_i0 * x + r_i1 * y) + r_i2 * z) + r_i3.
+        const F32x4 point = Set(s.m_Center.m_X, s.m_Center.m_Y, s.m_Center.m_Z, 1.0f);
+        F32x4 p0 = Mul(rows.m_Row0, point);
+        F32x4 p1 = Mul(rows.m_Row1, point);
+        F32x4 p2 = Mul(rows.m_Row2, point);
+        F32x4 p3 = Zero();
+        Transpose4(p0, p1, p2, p3);
+        f32 center[4];
+        Store(center, Add(Add(Add(p0, p1), p2), p3));
+        // Scale: lane c of (r0 * r0 + r1 * r1) + r2 * r2 is the squared length of column c of the linear part.
+        f32 lengths[4];
+        Store(lengths, Sqrt(Add(Add(Mul(rows.m_Row0, rows.m_Row0), Mul(rows.m_Row1, rows.m_Row1)),
+                                Mul(rows.m_Row2, rows.m_Row2))));
+        const f32 scale = std::fmax(lengths[0], std::fmax(lengths[1], lengths[2]));
+        return { { center[0], center[1], center[2] }, s.m_Radius * scale };
+    }
+}
+
+// out[i] = TransformSphere(locals[i], transforms[i]): the batch form used when many instance bounds change together.
+inline void TransformSpheres(const Sphere* locals, const Affine* transforms, u32 count, Sphere* out)
+{
+    for (u32 i = 0; i < count; ++i)
+    {
+        out[i] = TransformSphere(locals[i], transforms[i]);
+    }
+}
+
+inline Aabb TransformAabb(const Affine& a, const Aabb& box)
+{
+    if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)
+    {
+        return scalar::TransformAabb(a, box);
+    }
+    else
+    {
+        using namespace simd;
+        // Columns of the 3x4 matrix: c0..c2 the linear part, c3 the translation (lane 3 is zero).
+        F32x4 c0 = Load(a.m_Values);
+        F32x4 c1 = Load(a.m_Values + 4);
+        F32x4 c2 = Load(a.m_Values + 8);
+        F32x4 c3 = Zero();
+        Transpose4(c0, c1, c2, c3);
+        const Vec3 center = (box.m_Min + box.m_Max) * 0.5f;
+        const Vec3 extent = (box.m_Max - box.m_Min) * 0.5f;
+        const F32x4 newCenter =
+            Add(Add(Add(Mul(c0, Splat(center.m_X)), Mul(c1, Splat(center.m_Y))), Mul(c2, Splat(center.m_Z))), c3);
+        const F32x4 newExtent =
+            Add(Add(Mul(Abs(c0), Splat(extent.m_X)), Mul(Abs(c1), Splat(extent.m_Y))), Mul(Abs(c2), Splat(extent.m_Z)));
+        f32 low[4];
+        f32 high[4];
+        Store(low, Sub(newCenter, newExtent));
+        Store(high, Add(newCenter, newExtent));
+        return { { low[0], low[1], low[2] }, { high[0], high[1], high[2] } };
+    }
+}
+
+// Frustum culling of `count` spheres given as separate x, y, z and radius arrays. Writes the ascending indices of the
+// visible ones to `outRows` (room for `count` entries: slot `written` is overwritten for every rejected sphere) and returns how many.
+// `passMask` (may be null) keeps only entries whose mask has `passBit`.
+inline u32 CullSpheres(const Frustum& frustum, const f32* x, const f32* y, const f32* z, const f32* radius,
+                       const u32* passMask, u32 passBit, u32 count, u32* outRows)
+{
+    u32 i = 0;
+    u32 written = 0;
+    if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
+    {
+        // Appends the rows of one block whose bit is set (and whose pass mask matches); branch-free like the scalar loop.
+        const auto append = [&](u32 bits, u32 first, u32 lanes)
+        {
+            for (u32 lane = 0; lane < lanes; ++lane)
+            {
+                u32 keep = (bits >> lane) & 1u;
+                if (passMask != nullptr)
+                {
+                    keep &= (passMask[first + lane] & passBit) != 0 ? 1u : 0u;
+                }
+                outRows[written] = first + lane;
+                written += keep;
+            }
+        };
+#ifdef PRISMLAB_SIMD_HAS_AVX
+        for (; i + 8 <= count; i += 8)
+        {
+            const __m256 px = _mm256_loadu_ps(x + i);
+            const __m256 py = _mm256_loadu_ps(y + i);
+            const __m256 pz = _mm256_loadu_ps(z + i);
+            const __m256 pr = _mm256_loadu_ps(radius + i);
+            __m256 inside = _mm256_castsi256_ps(_mm256_set1_epi32(-1));
+            for (u32 p = 0; p < 6; ++p)
+            {
+                const f32* plane = frustum.m_Planes[p];
+                __m256 distance = _mm256_add_ps(_mm256_mul_ps(_mm256_set1_ps(plane[0]), px),
+                                                _mm256_mul_ps(_mm256_set1_ps(plane[1]), py));
+                distance = _mm256_add_ps(distance, _mm256_mul_ps(_mm256_set1_ps(plane[2]), pz));
+                distance = _mm256_add_ps(_mm256_add_ps(distance, _mm256_set1_ps(plane[3])), pr);
+                inside = _mm256_and_ps(inside, _mm256_cmp_ps(distance, _mm256_setzero_ps(), _CMP_GE_OQ));
+            }
+            append(static_cast<u32>(_mm256_movemask_ps(inside)), i, 8);
+        }
+#endif
+        for (; i + 4 <= count; i += 4)
+        {
+            using namespace simd;
+            const F32x4 px = Load(x + i);
+            const F32x4 py = Load(y + i);
+            const F32x4 pz = Load(z + i);
+            const F32x4 pr = Load(radius + i);
+            F32x4 inside = GreaterEqual(Splat(1.0f), Zero());  // all lanes true
+            for (u32 p = 0; p < 6; ++p)
+            {
+                const f32* plane = frustum.m_Planes[p];
+                F32x4 distance = Add(Mul(Splat(plane[0]), px), Mul(Splat(plane[1]), py));
+                distance = Add(distance, Mul(Splat(plane[2]), pz));
+                distance = Add(Add(distance, Splat(plane[3])), pr);
+                inside = And(inside, GreaterEqual(distance, Zero()));
+            }
+            append(MoveMask(inside), i, 4);
+        }
+    }
+    // The tail (and the whole range on the scalar backend) uses the reference formula, continuing at index i.
+    for (; i < count; ++i)
+    {
+        bool inside = passMask == nullptr || (passMask[i] & passBit) != 0;
+        for (u32 p = 0; p < 6; ++p)
+        {
+            const f32* plane = frustum.m_Planes[p];
+            inside &= (plane[0] * x[i] + plane[1] * y[i] + plane[2] * z[i] + plane[3] + radius[i]) >= 0.0f;
+        }
+        outRows[written] = i;
+        written += inside ? 1u : 0u;
+    }
+    return written;
+}
+
+// ------------------------------------------------------------------------------------------------ transpose, inverse, rotations
+namespace scalar
+{
+inline Mat4 Transpose(const Mat4& m)
+{
+    Mat4 out;
+    for (u32 row = 0; row < 4; ++row)
+    {
+        for (u32 column = 0; column < 4; ++column)
+        {
+            out.m_Values[column * 4 + row] = m.m_Values[row * 4 + column];
+        }
+    }
+    return out;
+}
+}  // namespace scalar
+
+inline Mat4 Transpose(const Mat4& m)
+{
+    if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)
+    {
+        return scalar::Transpose(m);
+    }
+    else
+    {
+        simd::F32x4 r0 = simd::Load(m.m_Values);
+        simd::F32x4 r1 = simd::Load(m.m_Values + 4);
+        simd::F32x4 r2 = simd::Load(m.m_Values + 8);
+        simd::F32x4 r3 = simd::Load(m.m_Values + 12);
+        simd::Transpose4(r0, r1, r2, r3);
+        Mat4 out;
+        simd::Store(out.m_Values, r0);
+        simd::Store(out.m_Values + 4, r1);
+        simd::Store(out.m_Values + 8, r2);
+        simd::Store(out.m_Values + 12, r3);
+        return out;
+    }
+}
+
+// Pivots smaller than this (in the double precision elimination) make Inverse report a singular matrix.
+constexpr f64 INVERSE_PIVOT_EPSILON = 1e-12;
+
+// General 4x4 inverse by Gauss-Jordan elimination with partial pivoting, computed in double precision. Returns false and
+// leaves `out` untouched when the matrix is singular (or has a non-finite element). Scalar code: it runs once per camera or
+// per edited object, not per instance.
+inline bool Inverse(const Mat4& m, Mat4& out)
+{
+    f64 work[4][8];
+    for (u32 row = 0; row < 4; ++row)
+    {
+        for (u32 column = 0; column < 4; ++column)
+        {
+            work[row][column] = static_cast<f64>(m.m_Values[row * 4 + column]);
+            work[row][4 + column] = row == column ? 1.0 : 0.0;
+        }
+    }
+    for (u32 column = 0; column < 4; ++column)
+    {
+        u32 pivotRow = column;
+        for (u32 row = column + 1; row < 4; ++row)
+        {
+            if (std::fabs(work[row][column]) > std::fabs(work[pivotRow][column]))
+            {
+                pivotRow = row;
+            }
+        }
+        const f64 pivot = work[pivotRow][column];
+        if (!(std::fabs(pivot) >= INVERSE_PIVOT_EPSILON))  // also true for NaN
+        {
+            return false;
+        }
+        for (u32 k = 0; k < 8; ++k)
+        {
+            const f64 swapped = work[column][k];
+            work[column][k] = work[pivotRow][k];
+            work[pivotRow][k] = swapped;
+        }
+        const f64 inversePivot = 1.0 / pivot;
+        for (u32 k = 0; k < 8; ++k)
+        {
+            work[column][k] *= inversePivot;
+        }
+        for (u32 row = 0; row < 4; ++row)
+        {
+            if (row == column)
+            {
+                continue;
+            }
+            const f64 factor = work[row][column];
+            for (u32 k = 0; k < 8; ++k)
+            {
+                work[row][k] -= factor * work[column][k];
+            }
+        }
+    }
+    for (u32 row = 0; row < 4; ++row)
+    {
+        for (u32 column = 0; column < 4; ++column)
+        {
+            out.m_Values[row * 4 + column] = static_cast<f32>(work[row][4 + column]);
+        }
+    }
+    return true;
+}
+
+// Unit quaternion (x, y, z) * sin(angle / 2), w = cos(angle / 2): a rotation by `angle` about the axis (right-handed).
+struct Quat
+{
+    f32 m_X = 0.0f;
+    f32 m_Y = 0.0f;
+    f32 m_Z = 0.0f;
+    f32 m_W = 1.0f;
+};
+
+// `axis` must be normalized.
+inline Quat QuatFromAxisAngle(Vec3 axis, f32 angleRadians)
+{
+    const f32 half = angleRadians * 0.5f;
+    const f32 s = std::sin(half);
+    return { axis.m_X * s, axis.m_Y * s, axis.m_Z * s, std::cos(half) };
+}
+
+// Rotation matrix (column vectors: p' = R * p) of a unit quaternion.
+inline Mat4 QuatToMat4(Quat q)
+{
+    const f32 xx = q.m_X * q.m_X;
+    const f32 yy = q.m_Y * q.m_Y;
+    const f32 zz = q.m_Z * q.m_Z;
+    const f32 xy = q.m_X * q.m_Y;
+    const f32 xz = q.m_X * q.m_Z;
+    const f32 yz = q.m_Y * q.m_Z;
+    const f32 xw = q.m_X * q.m_W;
+    const f32 yw = q.m_Y * q.m_W;
+    const f32 zw = q.m_Z * q.m_W;
+    Mat4 m;
+    const f32 v[16] = { 1.0f - 2.0f * (yy + zz), 2.0f * (xy - zw), 2.0f * (xz + yw), 0.0f,
+                        2.0f * (xy + zw), 1.0f - 2.0f * (xx + zz), 2.0f * (yz - xw), 0.0f,
+                        2.0f * (xz - yw), 2.0f * (yz + xw), 1.0f - 2.0f * (xx + yy), 0.0f,
+                        0.0f, 0.0f, 0.0f, 1.0f };
+    for (u32 i = 0; i < 16; ++i)
+    {
+        m.m_Values[i] = v[i];
+    }
+    return m;
+}
+
+// The unit quaternion of the rotation in the upper 3x3 of `m` (which must be a pure rotation). The sign is not fixed: q and
+// -q are the same rotation. Branches on the largest diagonal term so the square root never sees a value near zero.
+inline Quat Mat4ToQuat(const Mat4& m)
+{
+    const f32* a = m.m_Values;
+    const f32 trace = a[0] + a[5] + a[10];
+    Quat q;
+    if (trace > 0.0f)
+    {
+        const f32 s = std::sqrt(trace + 1.0f) * 2.0f;
+        q = { (a[9] - a[6]) / s, (a[2] - a[8]) / s, (a[4] - a[1]) / s, 0.25f * s };
+    }
+    else if (a[0] > a[5] && a[0] > a[10])
+    {
+        const f32 s = std::sqrt(1.0f + a[0] - a[5] - a[10]) * 2.0f;
+        q = { 0.25f * s, (a[1] + a[4]) / s, (a[2] + a[8]) / s, (a[9] - a[6]) / s };
+    }
+    else if (a[5] > a[10])
+    {
+        const f32 s = std::sqrt(1.0f + a[5] - a[0] - a[10]) * 2.0f;
+        q = { (a[1] + a[4]) / s, 0.25f * s, (a[6] + a[9]) / s, (a[2] - a[8]) / s };
+    }
+    else
+    {
+        const f32 s = std::sqrt(1.0f + a[10] - a[0] - a[5]) * 2.0f;
+        q = { (a[2] + a[8]) / s, (a[6] + a[9]) / s, 0.25f * s, (a[4] - a[1]) / s };
+    }
+    return q;
 }
 }  // namespace core

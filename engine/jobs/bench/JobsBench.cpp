@@ -1,7 +1,7 @@
 // engine/jobs/bench/JobsBench.cpp
 // Throughput of tiny jobs, ParallelFor with small chunks, fan-out / fan-in and recursive fork-join, per variant.
 // Paradigm: DOD. A plain measuring program: free functions and local data, no classes of its own.
-// Usage: jobs_bench <workers> [spin|chaselev|ring] [condvar|futex] [eager|split|batches]
+// Usage: jobs_bench <workers> [spin|chaselev|ring] [condvar|futex] [eager|split|batches] [help|fiber]
 //   (defaults: 7 workers and the JobSystemDesc defaults). Best of REPEAT_COUNT for each test:
 //   tiny        one producer submits 2^20 jobs whose body is one atomic add on a SHARED counter, then waits (ns/job);
 //               the body itself bounces a cache line between all threads, so this is the original, pessimistic test
@@ -131,6 +131,14 @@ int main(int argc, char** argv)
         {
             desc.m_ParallelForKind = jobs::ParallelForKind::EAGER_BATCHES;
         }
+        else if (!std::strcmp(argument, "help"))
+        {
+            desc.m_WaitKind = jobs::JobWaitKind::HELP;
+        }
+        else if (!std::strcmp(argument, "fiber"))
+        {
+            desc.m_WaitKind = jobs::JobWaitKind::SUSPEND_FIBER;
+        }
         else
         {
             std::printf("unknown variant '%s'\n", argument);
@@ -157,19 +165,22 @@ int main(int argc, char** argv)
     const char* queueName = queueNames[static_cast<int>(desc.m_QueueKind)];
     const char* wakeName = wakeNames[static_cast<int>(desc.m_WakeKind)];
     const char* parallelForName = parallelForNames[static_cast<int>(desc.m_ParallelForKind)];
+    const char* waitNames[] = { "help", "fiber" };
+    const char* waitName = waitNames[static_cast<int>(desc.m_WaitKind)];
 #if defined(JOBS_MUTEX_QUEUES)
-    if (desc.m_Queue == jobs::JobQueueKind::SpinLock)
+    if (desc.m_QueueKind == jobs::JobQueueKind::SPIN_LOCK)
     {
         queueName = "mutex";
     }
 #endif
     std::printf
     (
-        "jobs_bench workers=%u queue=%s wake=%s pfor=%s (best of %d)\n",
+        "jobs_bench workers=%u queue=%s wake=%s pfor=%s wait=%s (best of %d)\n",
         workerCount,
         queueName,
         wakeName,
         parallelForName,
+        waitName,
         REPEAT_COUNT
     );
     jobs::JobSystem system(desc);
@@ -348,10 +359,10 @@ int main(int argc, char** argv)
         static_cast<unsigned long long>(stats.m_InlineOverflowCount)
     );
     // threads, queue, wake, pfor, tiny ns/job, tiny-own ns/job, tiny-batch ns/job, pfor ns/chunk, fan us/round,
-    // fib ns/job, fib ms
+    // fib ns/job, fib ms, wait
     std::printf
     (
-        "CSV,%u,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%.2f,%.1f,%.3f\n",
+        "CSV,%u,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%.2f,%.1f,%.3f,%s\n",
         workerCount + 1,
         queueName,
         wakeName,
@@ -362,7 +373,8 @@ int main(int argc, char** argv)
         perChunk,
         fan,
         fibonacciNanosecondsPerJob,
-        fibonacciMilliseconds
+        fibonacciMilliseconds,
+        waitName
     );
     return 0;
 }

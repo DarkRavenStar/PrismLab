@@ -6,12 +6,16 @@
 //   material::Ir ir; std::vector<material::Diagnostic> diags;
 //   if (material::Lower(graph, catalogue, defaults, {}, ir, diags)) { material::Optimize(ir); ... }
 //   for (const material::Diagnostic& d : diags) { ShowOnNode(d.m_Node, d.m_Slot, d.m_Message); }
+// MEMORY: every temporary of Lower and Optimize comes from the `scratch` allocator (a per-thread scratch arena from
+//   core::ScratchScope, or the heap in AllocatorMode::GLOBAL); the results (Ir, diagnostics) use the heap as before.
+//   The overloads without `scratch` use core::HeapAllocator().
 // CALLED BY: tests, the shader service user (editor preview, renderer), the material benchmark.
 #pragma once
 
 #include <string>
 #include <vector>
 
+#include <core/Allocator.h>
 #include <graph/Graph.h>
 #include <material/Ir.h>
 #include <material/NodeCatalog.h>
@@ -29,6 +33,7 @@ enum class DiagnosticCode : u8
     CYCLE,  // the graph has a cycle
     INVALID_IR,  // ValidateIr found a broken instruction (a compiler bug)
     NOT_CONSTANT,  // an input read at compile time (ImageTexture slot) has a link
+    OUT_OF_MEMORY,  // the scratch allocator ran out
 };
 
 struct Diagnostic
@@ -65,8 +70,22 @@ bool Lower
     const SocketDefaults& defaults,
     const LowerOptions& options,
     Ir& ir,
-    std::vector<Diagnostic>& diagnostics
+    std::vector<Diagnostic>& diagnostics,
+    core::Allocator scratch
 );
+
+inline bool Lower
+(
+    graph::Graph& graph,
+    const NodeCatalog& catalogue,
+    const SocketDefaults& defaults,
+    const LowerOptions& options,
+    Ir& ir,
+    std::vector<Diagnostic>& diagnostics
+)
+{
+    return Lower(graph, catalogue, defaults, options, ir, diagnostics, core::HeapAllocator());
+}
 
 // Structural checks: arguments defined before use, argument types, exactly one OUTPUT last-reachable.
 bool ValidateIr(const Ir& ir, std::string* error);
@@ -80,7 +99,13 @@ struct OptimizeStats
 };
 
 // Constant folding and CSE in one forward pass, then DCE with compaction (values and parameter slots renumbered).
-OptimizeStats Optimize(Ir& ir);
+// Out of scratch memory: returns zero stats and leaves `ir` unoptimised (still valid).
+OptimizeStats Optimize(Ir& ir, core::Allocator scratch);
+
+inline OptimizeStats Optimize(Ir& ir)
+{
+    return Optimize(ir, core::HeapAllocator());
+}
 
 // ---- CPU reference interpreter
 
