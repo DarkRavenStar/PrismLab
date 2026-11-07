@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <jobs/JobSystem.h>
 #include <material/Compiler.h>
 #include <material/HlslBackend.h>
 #include <material/NodeCatalog.h>
@@ -148,7 +149,8 @@ int main(int argc, char** argv)
         std::printf("DXC not found: no shader compile timing\n");
         return 0;
     }
-    ShaderService* service = ShaderServiceCreate({ .m_WorkerCount = 1 });
+    jobs::JobSystem compileJobs({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
+    ShaderService* service = ShaderServiceCreate({}, &compileJobs);
     for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
     {
         double best = 1e9;

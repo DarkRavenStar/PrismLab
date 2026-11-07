@@ -568,9 +568,16 @@ void HeaderParser::BuildHlsl(const Token& tag, TypeDeclaration& declaration)
     uint32_t offset = 0;
     for (FieldDeclaration& field : declaration.m_Fields)
     {
-        if (field.m_ContainerKind != ContainerKind::NONE)
+        // A C array of 2 to 4 scalars (`f32 m_Row0[4]`) is the HLSL vector of that width: the bytes are the same.
+        uint32_t vectorWidth = 0;
+        if (field.m_ContainerKind == ContainerKind::ARRAY && field.m_CountExpression.size() == 1 && field.m_CountExpression[0] >= '2' &&
+            field.m_CountExpression[0] <= '4')
         {
-            ReportError(tag, "Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " is an array or vector, not supported yet");
+            vectorWidth = static_cast<uint32_t>(field.m_CountExpression[0] - '0');
+        }
+        if (field.m_ContainerKind != ContainerKind::NONE && vectorWidth == 0)
+        {
+            ReportError(tag, "Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " is a vector or an array that is not 2 to 4 scalars long, not supported yet");
             return;
         }
         std::string last = field.m_Type;
@@ -592,14 +599,26 @@ void HeaderParser::BuildHlsl(const Token& tag, TypeDeclaration& declaration)
             ReportError(tag, "Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " has type " + field.m_Type + ", which has no HLSL mapping");
             return;
         }
+        std::string hlslTypeName = found->m_HlslName;
+        uint32_t memberSize = found->m_Size;
+        if (vectorWidth != 0)
+        {
+            if (found->m_Size != 4)
+            {
+                ReportError(tag, "Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " is an array of " + field.m_Type + ", only f32, i32 and u32 arrays map to vectors");
+                return;
+            }
+            hlslTypeName += std::to_string(vectorWidth);
+            memberSize = 4 * vectorWidth;
+        }
         const uint32_t rowOffset = offset % HLSL_ROW_SIZE;
-        if (found->m_Size >= HLSL_ROW_SIZE || (rowOffset != 0 && rowOffset + found->m_Size > HLSL_ROW_SIZE))
+        if (memberSize >= HLSL_ROW_SIZE || (rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE))
         {
             offset = (offset + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;
         }
         field.m_HlslOffset = offset;
-        offset += found->m_Size;
-        source += std::string("    ") + found->m_HlslName + " " + field.m_Name + ";\n";
+        offset += memberSize;
+        source += "    " + hlslTypeName + " " + field.m_Name + ";\n";
     }
     source += "};\n";
     declaration.m_HlslSize = (offset + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;

@@ -13,10 +13,12 @@
 #include <string>
 
 #include <app/Version.h>
+#include <cli/CliOptions.h>
 #include <material/Compiler.h>
 #include <material/HlslBackend.h>
 #include <material/MaterialX.h>
 #include <material/NodeCatalog.h>
+#include <reflect/CommandLine.h>
 #include <reflect/Registry.h>
 
 namespace
@@ -182,11 +184,11 @@ int RunMaterialX(const Arguments& arguments)
     }
     return EXIT_OK;
 }
-}  // namespace
-
-int main(int argc, char** argv)
+#if !defined(PRISMLAB_HAS_REFLECT)
+// The pre-reflection parser, kept for builds without a host metagen: each option takes one value.
+// Returns -1 when the arguments parsed and the program should carry on, else the exit code.
+int ParseByHand(int argc, char** argv, Arguments& arguments)
 {
-    Arguments arguments;
     for (int i = 1; i < argc; i += 2)  // each option takes one value (--version returns at once)
     {
         const char* argument = argv[i];
@@ -221,6 +223,67 @@ int main(int argc, char** argv)
             std::printf("%s", USAGE);
             return EXIT_USAGE;
         }
+    }
+    return -1;
+}
+#else
+// Flags generated from cli::CliOptions (engine/reflect/CommandLine.h); the spellings of the usage text stay as aliases.
+int ParseReflected(int argc, char** argv, cli::CliOptions& storage, Arguments& arguments)
+{
+    reflect::Registry registry = reflect::MakeRegistry();
+    std::string errors;
+    if (!cli::RegisterCliReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
+    {
+        std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
+        return EXIT_FAILED;
+    }
+    const reflect::CommandLineTarget targets[] = { { "cli", "cli::CliOptions", &storage } };
+    const reflect::CommandLineAlias aliases[] = {
+        { "version", "cli.shows-version" },
+        { "import-mtlx", "cli.import-mtlx" },
+        { "export-mtlx", "cli.export-mtlx" },
+        { "hlsl", "cli.hlsl" },
+        { "material", "cli.material" },
+        { "sample", "cli.sample" },
+    };
+    const reflect::CommandLineResult result = reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
+    if (result.m_WantsHelp)
+    {
+        std::printf("%s\n%s", USAGE, reflect::CommandLineHelp(registry, targets).c_str());
+        return EXIT_OK;
+    }
+    if (!result.m_IsOk)
+    {
+        std::fprintf(stderr, "error: %s\n%s", result.m_Error.c_str(), USAGE);
+        return EXIT_USAGE;
+    }
+    if (storage.m_ShowsVersion)
+    {
+        std::printf("prismlab %s\n", app::Version());
+        return EXIT_OK;
+    }
+    arguments.m_ImportPath = storage.m_ImportMtlx.empty() ? nullptr : storage.m_ImportMtlx.c_str();
+    arguments.m_ExportPath = storage.m_ExportMtlx.empty() ? nullptr : storage.m_ExportMtlx.c_str();
+    arguments.m_HlslPath = storage.m_Hlsl.empty() ? nullptr : storage.m_Hlsl.c_str();
+    arguments.m_Material = storage.m_Material.c_str();
+    arguments.m_Sample = storage.m_Sample.c_str();
+    return -1;
+}
+#endif
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    Arguments arguments;
+#if defined(PRISMLAB_HAS_REFLECT)
+    cli::CliOptions storage;
+    const int parseResult = ParseReflected(argc, argv, storage, arguments);
+#else
+    const int parseResult = ParseByHand(argc, argv, arguments);
+#endif
+    if (parseResult >= 0)
+    {
+        return parseResult;
     }
     if (!arguments.m_ImportPath && !arguments.m_ExportPath)
     {

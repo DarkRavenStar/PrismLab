@@ -10,6 +10,7 @@
 #include <editor/MaterialXFile.h>
 #include <editor/MockNodeKinds.h>
 #include <editor/NodeSettingsInspector.h>
+#include <editor/Settings.h>
 #include <editor/Workspace.h>
 #include <test/TestFramework.h>
 #include <ui/Canvas.h>
@@ -306,12 +307,21 @@ TEST_CASE(EditorNodeSettingsApplyThroughTheDocumentWithUndo)
 
 #if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Registry.h>
+#include <render/Cull.h>
+#include <render/Lights.h>
+#include <render/RenderReflection.h>
+#include <ui/Inspector.h>
 
 TEST_CASE(EditorNodeSettingsTypeTableIsGenerated)
 {
-    TEST_REQUIRE(editor::RegisterEditorReflection());
-    TEST_CHECK(editor::IsReflectionAvailable());
-    const reflect::TypeInfo* type = reflect::FindType(reflect::GlobalRegistry(), "editor::NodeSettings");
+    reflect::Registry registry = reflect::MakeRegistry();
+    TEST_REQUIRE(editor::RegisterEditorReflection(registry));
+    std::string errors;
+    TEST_REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+    editor::NodeSettingsInspector inspector;
+    TEST_REQUIRE(editor::BindNodeSettingsInspector(inspector, registry));
+    TEST_CHECK(editor::IsReflectionAvailable(inspector));
+    const reflect::TypeInfo* type = reflect::FindType(registry, "editor::NodeSettings");
     TEST_REQUIRE(type != nullptr);
     TEST_CHECK(type->m_FieldCount == 5);
     const reflect::FieldInfo* width = reflect::FindField(*type, "m_Width");
@@ -321,6 +331,125 @@ TEST_CASE(EditorNodeSettingsTypeTableIsGenerated)
     TEST_REQUIRE(minAttribute != nullptr);
     TEST_CHECK(std::string(minAttribute->m_Value) == "160.0f");
     TEST_CHECK(reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "ui.drag") != nullptr);
+}
+
+// No process-wide registry: two applications (or two tests) in one process each own one and both inspectors work.
+TEST_CASE(EditorInspectorsBindToIndependentRegistries)
+{
+    reflect::Registry first = reflect::MakeRegistry();
+    reflect::Registry second = reflect::MakeRegistry();
+    std::string errors;
+    TEST_REQUIRE(editor::RegisterEditorReflection(first));
+    TEST_REQUIRE(reflect::FinalizeRegistry(first, &errors));
+    TEST_REQUIRE(editor::RegisterEditorReflection(second));
+    TEST_REQUIRE(reflect::FinalizeRegistry(second, &errors));
+    editor::NodeSettingsInspector firstInspector;
+    editor::NodeSettingsInspector secondInspector;
+    TEST_REQUIRE(editor::BindNodeSettingsInspector(firstInspector, first));
+    TEST_REQUIRE(editor::BindNodeSettingsInspector(secondInspector, second));
+    TEST_CHECK(firstInspector.m_Type == reflect::FindType(first, "editor::NodeSettings"));
+    TEST_CHECK(secondInspector.m_Type == reflect::FindType(second, "editor::NodeSettings"));
+    // An unbound inspector draws nothing and reports no reflection.
+    editor::NodeSettingsInspector unbound;
+    TEST_CHECK(!editor::IsReflectionAvailable(unbound));
+}
+
+// The generic inspector (ui/Inspector.h) builds its rows from the type tables: a different reflected type gives different
+// rows with no inspector code, statistics are read-only, and an edit is a byte record that applies and undoes.
+TEST_CASE(InspectorRowsFollowTheReflectedFields)
+{
+    reflect::Registry registry = reflect::MakeRegistry();
+    TEST_REQUIRE(editor::RegisterEditorReflection(registry));
+    TEST_REQUIRE(render::RegisterRenderReflection(registry));
+    std::string errors;
+    TEST_REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+
+    const reflect::TypeInfo* nodeType = reflect::FindType(registry, "editor::NodeSettings");
+    TEST_REQUIRE(nodeType != nullptr);
+    std::vector<ui::InspectorRow> rows;
+    ui::BuildInspectorRows(*nodeType, rows);
+    TEST_REQUIRE(rows.size() == 5);
+    for (u32 i = 0; i < 4; ++i)
+    {
+        TEST_CHECK(rows[i].m_Widget == ui::InspectorWidget::CHECKBOX);
+    }
+    TEST_CHECK(rows[0].m_Label == "Show Thumbnail");
+    TEST_CHECK(rows[4].m_Widget == ui::InspectorWidget::DRAG_FLOAT);
+    TEST_CHECK(rows[4].m_FieldPath == "m_Width" && rows[4].m_Minimum == 160.0 && rows[4].m_Maximum == 480.0);
+    TEST_CHECK(!rows[4].m_Tooltip.empty());
+
+    // Another type, another rows: the inspector code did not change.
+    const reflect::TypeInfo* shadowType = reflect::FindType(registry, "render::ShadowSettings");
+    TEST_REQUIRE(shadowType != nullptr);
+    ui::BuildInspectorRows(*shadowType, rows);
+    TEST_REQUIRE(rows.size() == 5);
+    TEST_CHECK(rows[0].m_Widget == ui::InspectorWidget::CHECKBOX);
+    TEST_CHECK(rows[1].m_Widget == ui::InspectorWidget::DRAG_INT && rows[1].m_Minimum == 64.0 && rows[1].m_Maximum == 8192.0);
+    TEST_CHECK(rows[2].m_Widget == ui::InspectorWidget::DRAG_FLOAT);
+
+    // A statistics struct is read-only.
+    const reflect::TypeInfo* statsType = reflect::FindType(registry, "render::FrameStats");
+    TEST_REQUIRE(statsType != nullptr);
+    ui::BuildInspectorRows(*statsType, rows);
+    TEST_REQUIRE(rows.size() == statsType->m_FieldCount);
+    for (const ui::InspectorRow& row : rows)
+    {
+        TEST_CHECK(row.m_IsReadOnly);
+    }
+
+    // An edit is bytes: apply forward, undo backward.
+    editor::NodeSettings settings;
+    ui::FieldEdit edit;
+    edit.m_TypeId = nodeType->m_Id;
+    edit.m_FieldPath = "m_Width";
+    edit.m_Offset = reflect::FindField(*nodeType, "m_Width")->m_Offset;
+    const f32 oldWidth = settings.m_Width;
+    const f32 newWidth = 300.0f;
+    edit.m_OldBytes.assign(reinterpret_cast<const u8*>(&oldWidth), reinterpret_cast<const u8*>(&oldWidth) + sizeof oldWidth);
+    edit.m_NewBytes.assign(reinterpret_cast<const u8*>(&newWidth), reinterpret_cast<const u8*>(&newWidth) + sizeof newWidth);
+    ui::ApplyFieldEdit(&settings, edit, true);
+    TEST_CHECK(settings.m_Width == newWidth);
+    ui::ApplyFieldEdit(&settings, edit, false);
+    TEST_CHECK(settings.m_Width == oldWidth);
+}
+
+// Settings are reflected structs saved as versioned JSON: save, load, save gives identical bytes; a file with an extra
+// and a missing field still loads; a broken file is rejected and leaves the settings alone.
+TEST_CASE(EditorSettingsRoundTripAndTolerateChangedFiles)
+{
+    reflect::Registry registry = reflect::MakeRegistry();
+    TEST_REQUIRE(editor::RegisterEditorReflection(registry));
+    std::string errors;
+    TEST_REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+
+    editor::UserSettings settings;
+    settings.m_ShowGrid = false;
+    settings.m_ShowOverlays = false;
+    const std::string first = editor::WriteSettingsText(registry, settings);
+    TEST_REQUIRE(!first.empty());
+    editor::UserSettings loaded;
+    TEST_REQUIRE(editor::ReadSettingsText(registry, first, loaded, nullptr));
+    TEST_CHECK(!loaded.m_ShowGrid && loaded.m_ShowMinimap && !loaded.m_ShowOverlays);
+    TEST_CHECK(editor::WriteSettingsText(registry, loaded) == first);
+
+    // An older or newer build: an unknown field is skipped, a missing field keeps its default.
+    editor::UserSettings fromOtherBuild;
+    const std::string otherText =
+        "{\"m_Version\": 7, \"m_Future\": [1, 2], \"m_Settings\": {\"m_ShowMinimap\": false, \"m_Unknown\": true}}";
+    TEST_REQUIRE(editor::ReadSettingsText(registry, otherText, fromOtherBuild, nullptr));
+    TEST_CHECK(fromOtherBuild.m_ShowGrid && !fromOtherBuild.m_ShowMinimap && fromOtherBuild.m_ShowOverlays);
+
+    // A broken file is an error and changes nothing.
+    editor::UserSettings untouched;
+    std::string readError;
+    TEST_CHECK(!editor::ReadSettingsText(registry, "{\"m_Settings\": ", untouched, &readError));
+    TEST_CHECK(!readError.empty() && untouched.m_ShowGrid);
+
+    // The canvas options map to settings and back.
+    ui::CanvasOptions options;
+    editor::ApplyUserSettings(settings, options);
+    TEST_CHECK(!options.m_ShowGrid && options.m_ShowMinimap && !options.m_ShowOverlays);
+    TEST_CHECK(editor::ReadUserSettings(options).m_ShowGrid == settings.m_ShowGrid);
 }
 #endif
 

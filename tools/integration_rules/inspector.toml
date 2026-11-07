@@ -1,0 +1,8 @@
+# Property widgets come from the generic inspector (engine/ui/Inspector.h), not hand-written ImGui calls.
+# The files in the allowlist still hold hand-written widgets (canvas, menus, panels not yet moved); remove an entry when its panel is swapped.
+[[rule]]
+name = "no-hand-written-property-widgets"
+pattern = 'ImGui::(DragFloat|DragInt|SliderFloat|SliderInt|InputFloat|InputInt|ColorEdit|Checkbox|Combo|BeginCombo)'
+paths = ["source/editor/*", "source/render/ui/*"]
+exclude = ["source/editor/ModelViewerPanel.cpp", "source/editor/StressPanel.cpp", "source/editor/Workspace.cpp"]
+message = "reflect the struct and draw it with ui::DrawInspector"

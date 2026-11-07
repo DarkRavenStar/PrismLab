@@ -1107,6 +1107,66 @@ Error TopologicalOrder(Graph& graph, std::span<const NodeHandle>* out)
     return graph.m_TopologicalOrderCache.m_Error;
 }
 
+u32 LevelCount(const NodeLevels& levels)
+{
+    return levels.m_LevelStart.empty() ? 0 : static_cast<u32>(levels.m_LevelStart.size() - 1);
+}
+
+// level(node) = 1 + the largest level of a node it takes input from. The topological order visits every node after all its
+// predecessors, so one pass pushing levels forward along the outgoing links is enough. The nodes are then bucketed by level
+// in ascending slot order, which makes the result depend only on which nodes and links exist.
+Error TopologicalLevels(Graph& graph, NodeLevels* out)
+{
+    PROFILE_ZONE("graph::TopologicalLevels");
+    out->m_Nodes.clear();
+    out->m_LevelStart.clear();
+    std::span<const NodeHandle> order;
+    const Error error = TopologicalOrder(graph, &order);
+    if (error != Error::NONE || order.empty())
+    {
+        return error;
+    }
+    const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Capacity;
+    std::vector<u32> level(nodeSlotCount, 0);
+    u32 maxLevel = 0;
+    for (const NodeHandle node : order)
+    {
+        const u32 slot = node.m_Index;
+        maxLevel = std::max(maxLevel, level[slot]);
+        for (u32 s = graph.m_Nodes.m_FirstSocket[slot]; s != INVALID_SLOT_INDEX; s = graph.m_Sockets.m_NextSocket[s])
+        {
+            for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX; l = graph.m_Links.m_NextFromLink[l])
+            {
+                const SocketHandle to = graph.m_Links.m_ToSocket[l];
+                if (IsSocketValid(graph, to))
+                {
+                    u32& targetLevel = level[graph.m_Sockets.m_Node[to.m_Index].m_Index];
+                    targetLevel = std::max(targetLevel, level[slot] + 1);
+                }
+            }
+        }
+    }
+    out->m_LevelStart.assign(maxLevel + 2, 0);
+    for (const NodeHandle node : order)
+    {
+        ++out->m_LevelStart[level[node.m_Index] + 1];
+    }
+    for (u32 k = 0; k <= maxLevel; ++k)
+    {
+        out->m_LevelStart[k + 1] += out->m_LevelStart[k];
+    }
+    out->m_Nodes.resize(order.size());
+    std::vector<u32> cursor(out->m_LevelStart.begin(), out->m_LevelStart.end() - 1);
+    for (u32 slot = 0; slot < nodeSlotCount; ++slot)
+    {
+        if (graph.m_Nodes.m_Pool.m_InUse[slot])
+        {
+            out->m_Nodes[cursor[level[slot]]++] = MakeHandle(graph.m_Nodes.m_Pool, slot);
+        }
+    }
+    return Error::NONE;
+}
+
 // Full consistency check; the benchmark "validate" times it (after one isolated node was added, so the topo rebuild is
 // paid inside Validate). It scans the link table once (dangling, direction, type), the socket table for occupied
 // inputs, and runs TopologicalOrder for cycles. Returns the TOTAL number of issues even when `capacity` is smaller.

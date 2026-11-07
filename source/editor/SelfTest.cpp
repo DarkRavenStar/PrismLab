@@ -670,9 +670,14 @@ void PreOutlinerJson(TestContext& context, i32 caseFrame)
     scene::UpdateTransformsSerial(panel.m_Scene);
     const u32 nodeCount = scene::NodeCount(panel.m_Scene);
     const u64 checksum = scene::SceneChecksum(panel.m_Scene);
-    const std::string text = scene::SceneToJson(panel.m_Scene, reflect::GlobalRegistry());
+    if (panel.m_Registry == nullptr)
+    {
+        g_CaseMemory.m_LinkCount = 0;
+        return;
+    }
+    const std::string text = scene::SceneToJson(panel.m_Scene, *panel.m_Registry);
     scene::SceneTables loaded;
-    const scene::SceneCheck result = scene::SceneFromJson(loaded, text, reflect::GlobalRegistry());
+    const scene::SceneCheck result = scene::SceneFromJson(loaded, text, *panel.m_Registry);
     scene::UpdateTransformsSerial(loaded);
     g_CaseMemory.m_LinkCount = !text.empty() && result.m_IsValid && scene::NodeCount(loaded) == nodeCount &&
                                        scene::SceneChecksum(loaded) == checksum

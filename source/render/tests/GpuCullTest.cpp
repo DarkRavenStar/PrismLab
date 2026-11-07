@@ -50,13 +50,17 @@ bool RunGpuCull(Device& device, GpuCuller& culler, const StressScene& scene, con
 // Per-instance materials through both paths: the 32 material variants of the stress scene are chosen per instance by the
 // shader (material id in the instance record, parameters in a storage buffer), so the CPU path (sorted by material) and the GPU
 // path (unsorted buckets) must draw the same picture up to rare depth ties.
+constexpr u32 TEST_WORKER_COUNT = 2;  // workers of the test's own job system
+
 void CompareRenderedPaths(Device& device, const char* shaderDirectory, u32 instances)
 {
     std::printf("CPU path versus GPU path picture, %u instances with 32 material variants\n", instances);
     ShaderBlobs blobs;
     constexpr u32 SIZE = 192;
+    jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+    const RenderContext renderContext{ .m_Jobs = &jobSystem };
     Renderer renderer;
-    if (!LoadShaderBlobs(shaderDirectory, blobs) || !CreateRenderer(renderer, device, SIZE, SIZE, blobs) ||
+    if (!LoadShaderBlobs(shaderDirectory, blobs) || !CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
         !EnableGpuCulling(renderer, shaderDirectory))
     {
         Check(false, "renderer with GPU culling created");

@@ -30,6 +30,7 @@ struct StressGpu
 {
     bool m_HasTriedCreate = false;  // creation was attempted (a failure is not retried every frame)
     bool m_IsReady = false;
+    render::RenderContext m_Context;  // set by the application before the first UpdateStressGpu
     render::Device m_Device;
     render::ShaderBlobs m_ShaderBlobs;
     render::Renderer m_Renderer;

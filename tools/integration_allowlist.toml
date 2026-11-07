@@ -1,0 +1,8 @@
+# tools/integration_allowlist.toml
+# Documented exceptions to the integration rules (tools/integration_rules/*.toml). Each entry needs a reason; an entry
+# without one is ignored. Remove the entry when the exception is gone.
+
+[[allow]]
+rule = "no-raw-threads"
+path = "engine/platform/tests/PlatformTests.cpp"
+reason = "tests the OS thread roles (QoS, core placement) of threads the test starts itself; the platform layer sits below the job system"

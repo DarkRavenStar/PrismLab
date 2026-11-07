@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <editor/GraphDocument.h>
+#include <material/CompileSystem.h>
 #include <material/Compiler.h>
 #include <material/MaterialX.h>
 #include <ui/Canvas.h>
@@ -38,6 +39,10 @@ public:
     MaterialDocument(const char* name, const std::vector<NodeKind>* kinds, const graph::TypeRules* rules);
 
     void Update() override;
+    void SetJobSystem(jobs::JobSystem* jobSystem) override
+    {
+        m_Context.m_Jobs = jobSystem;
+    }
     const MaterialResult* Material() const override
     {
         return &m_Result;
@@ -81,6 +86,7 @@ private:
     std::vector<const Thumbnail*> m_NodeThumbnails;  // by node slot, null = none
     std::vector<u32> m_NodeSurfaceColors;  // by node slot: packed surface colour + 1, 0 = not a surface node
     u32 m_LastEvaluationCount = 0;
+    material::MaterialContext m_Context;  // the application's job system, set by the workspace; null = inline
 };
 
 // A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build

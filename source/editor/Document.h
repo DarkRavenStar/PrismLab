@@ -11,6 +11,11 @@
 #include <core/BasicTypes.h>
 #include <ui/GraphView.h>
 
+namespace jobs
+{
+class JobSystem;
+}  // namespace jobs
+
 namespace editor
 {
 struct NodeKind;
@@ -37,6 +42,11 @@ class IDocument
 {
 public:
     virtual ~IDocument() = default;
+
+    // The application's job system, handed to the document before each Update (documents that do parallel work keep it).
+    virtual void SetJobSystem(jobs::JobSystem*)
+    {
+    }
 
     // Rows for the canvas; valid until the next mutating call.
     virtual ui::GraphView View() const = 0;

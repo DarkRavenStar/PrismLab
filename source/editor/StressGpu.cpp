@@ -47,7 +47,8 @@ bool RecreateRenderer(StressGpu& gpu, u32 instanceCount)
             gpu.m_Device,
             STRESS_PICTURE_WIDTH,
             STRESS_PICTURE_HEIGHT,
-            gpu.m_ShaderBlobs
+            gpu.m_ShaderBlobs,
+            gpu.m_Context
         ))
     {
         return false;

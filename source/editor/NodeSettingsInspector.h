@@ -4,16 +4,33 @@
 #pragma once
 
 #include <span>
+#include <vector>
 
 #include <editor/Document.h>
 #include <editor/NodeSettings.h>
-#include <reflect/Registry.h>
+#include <ui/Inspector.h>
+
+namespace reflect
+{
+struct TypeInfo;
+struct Registry;
+}  // namespace reflect
 
 namespace editor
 {
-// Registers the editor's reflected types (call once at start-up). False when reflection is not built in or Finalize failed.
-bool RegisterEditorReflection();
-bool IsReflectionAvailable();
+// The inspector's view of the application's registry: the reflected type it draws. Owned by the Workspace.
+struct NodeSettingsInspector
+{
+    const reflect::TypeInfo* m_Type = nullptr;
+    std::vector<ui::InspectorRow> m_Rows;  // built once from m_Type (ui/Inspector.h)
+};
+
+// Adds the editor's reflected types to `registry` (the application calls this once at start-up, before Finalize).
+// False when reflection is not built in.
+bool RegisterEditorReflection(reflect::Registry& registry);
+// Looks the NodeSettings type up in a finalized registry. False when reflection is not built in or the type is missing.
+bool BindNodeSettingsInspector(NodeSettingsInspector& inspector, const reflect::Registry& registry);
+bool IsReflectionAvailable(const NodeSettingsInspector& inspector);
 
 // Settings of a node as the canvas row shows them.
 NodeSettings ReadNodeSettings(const ui::NodeRow& row);
@@ -30,11 +47,5 @@ void ApplyNodeSettings
 
 // Draws one widget per reflected field of NodeSettings (checkbox, drag, combo, nested struct). True when the user changed
 // something this frame. Returns false and draws nothing when reflection is not available.
-bool DrawNodeSettingsInspector(NodeSettings& settings);
-
-#if defined(PRISMLAB_HAS_REFLECT)
-// The same widgets for any reflected struct (bool, numbers, f32 arrays, strings, enums, nested structs; vectors are listed as
-// "(container)"). True when the user changed something this frame. Used by the outliner for scene::NodeRecord.
-bool DrawReflectedStruct(void* object, const reflect::TypeInfo& type);
-#endif
+bool DrawNodeSettingsInspector(const NodeSettingsInspector& inspector, NodeSettings& settings);
 }  // namespace editor

@@ -262,6 +262,20 @@ void TestScanner()
     const metagen::FileModel f =
         metagen::ParseHeader("META_STRUCT()\nstruct A\n{\n    void F() {}\n    int G();\n};\n");
     CHECK(f.m_Diagnostics.empty() && f.m_Types.size() == 1 && f.m_Types[0].m_Fields.empty(), "functions only");
+    // An Hlsl struct maps a C array of 2 to 4 scalars to the vector of that width, laid out like a constant buffer:
+    // float4 at 0, uint at 16, uint3 at 20 (ends the row), float2 at 32; 40 bytes round up to 48.
+    const metagen::FileModel v = metagen::ParseHeader(
+        "//[[meta::struct[.Hlsl = true]]]\nstruct G\n{\n    float m_A[4];\n    unsigned m_B;\n    unsigned m_C[3];\n    float m_D[2];\n};\n"
+    );
+    CHECK(v.m_Diagnostics.empty() && v.m_Types.size() == 1, "hlsl vector arrays: %zu errors", v.m_Diagnostics.size());
+    if (v.m_Types.size() == 1)
+    {
+        const metagen::TypeDeclaration& g = v.m_Types[0];
+        CHECK(g.m_Fields.size() == 4 && g.m_Fields[0].m_HlslOffset == 0 && g.m_Fields[1].m_HlslOffset == 16, "array offsets a b");
+        CHECK(g.m_Fields[2].m_HlslOffset == 20 && g.m_Fields[3].m_HlslOffset == 32 && g.m_HlslSize == 48, "array offsets c d size %u", g.m_HlslSize);
+        const std::string& text = g.m_Attributes.back().m_Value;
+        CHECK(text.find("float4 m_A;") != std::string::npos && text.find("uint3 m_C;") != std::string::npos && text.find("float2 m_D;") != std::string::npos, "vector type names");
+    }
     // Hash: same bytes same hash; one byte differs: different hash; seed matters.
     const std::string a(1000, 'x');
     std::string b = a;

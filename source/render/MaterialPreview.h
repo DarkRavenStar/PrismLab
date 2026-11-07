@@ -32,7 +32,14 @@ struct MaterialPreview
 };
 
 // The preview shows `shape` with `material`; the camera frames the shape (planes are seen at an angle).
-bool CreateMaterialPreview(MaterialPreview& preview, Device& device, const ShaderBlobs& blobs, u32 size);
+bool CreateMaterialPreview
+(
+    MaterialPreview& preview,
+    Device& device,
+    const ShaderBlobs& blobs,
+    u32 size,
+    const RenderContext& context
+);
 void DestroyMaterialPreview(MaterialPreview& preview);
 void SetPreviewShape(MaterialPreview& preview, MeshShape shape);
 void SetPreviewMaterial(MaterialPreview& preview, const MaterialRecord& material);

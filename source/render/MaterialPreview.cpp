@@ -56,10 +56,17 @@ void PlaceShape(MaterialPreview& preview)
 }
 }  // namespace
 
-bool CreateMaterialPreview(MaterialPreview& preview, Device& device, const ShaderBlobs& blobs, u32 size)
+bool CreateMaterialPreview
+(
+    MaterialPreview& preview,
+    Device& device,
+    const ShaderBlobs& blobs,
+    u32 size,
+    const RenderContext& context
+)
 {
     preview = MaterialPreview{};
-    if (!CreateRenderer(preview.m_Renderer, device, size, size, blobs))
+    if (!CreateRenderer(preview.m_Renderer, device, size, size, blobs, context))
     {
         return false;
     }

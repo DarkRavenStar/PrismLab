@@ -18,6 +18,7 @@
 #include <editor/OutlinerPanel.h>
 #include <material/ShaderService.h>
 #include <render/Device.h>
+#include <render/RenderSystems.h>
 #include <render/ModelViewer.h>
 #include <scene/ModelScene.h>
 
@@ -33,9 +34,10 @@ struct ModelViewerGpu
     bool m_HasTriedCreate = false;  // creation was attempted (a failure is not retried every frame)
     bool m_IsReady = false;
     bool m_IsLoaded = false;  // the first model and environment were uploaded
+    render::RenderContext m_Context;  // set by the application before the first UpdateModelViewerGpu (compiles use its job system)
     render::Device m_Device;
     render::ModelViewer m_Viewer;
-    material::ShaderService* m_ShaderService = nullptr;  // compiles the graph's HLSL on its own threads
+    material::ShaderService* m_ShaderService = nullptr;  // compiles the graph's HLSL on the job system's blocking lane
     u64 m_GraphVersion = 0;  // MaterialResult::m_Version last submitted to the viewer
     std::vector<f32> m_GraphParameters;  // MaterialResult::m_Params last sent, to find value edits
     SDL_Texture* m_Texture = nullptr;

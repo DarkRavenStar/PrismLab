@@ -303,22 +303,22 @@ Anything in the frame graph that wants such a feature would first become an opti
 | Part | State |
 |---|---|
 | Layers 0 to 6 as libraries with tests | implemented |
-| Dependency check at configure time | not implemented |
-| Context structs instead of the global registry | not implemented |
-| Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; used by benchmarks |
+| Dependency check | `tools/check_layers.py` (table in `tools/layers.toml`) runs in `tools/check.py` and CTest; fails on a link to a higher layer |
+| Context structs instead of the global registry | in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out. The material node library of the editor still builds its own registry |
+| Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems and the material compile system |
 | Platform layer (`engine/platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory | written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device |
 | Fork-join tuning, fiber-based waits | not implemented |
 | Blocking-work lane; shader service on it | not implemented |
-| Culling, packing, draw streams, decoding and baking as jobs | not implemented |
+| Culling, packing, draw streams, decoding and baking as jobs | partial: `CullSystem`, `DrawItemSystem`, `SortSystem` in `source/render/RenderSystems.h` and `CompileMaterials` in `source/material/CompileSystem.h` run on the job system with item-count tests; packing, glTF and image decode, IBL and graph levels are not yet |
 | Frame task graph | not implemented |
 | Profile zone per job | not implemented (worker idle time is recorded today) |
 | Reflection of the material node catalogue and node settings | implemented |
 | Comment-tag syntax with compile-time checked designators | partial |
-| Generic inspector for all reflected types | not implemented |
-| JSON documents and settings through reflection | not implemented (JSON over reflection is in place in `engine/reflect`) |
-| Field-level undo through reflection | not implemented |
-| Command-line flags from reflected options | not implemented |
-| MaterialX import and export | partial; mapping from catalogue attributes not implemented |
+| Generic inspector for all reflected types | partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in `engine/ui` drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets |
+| JSON documents and settings through reflection | partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents are not yet |
+| Field-level undo through reflection | partial: `ui::FieldEditStack` records inspector edits as bytes; the editor panels do not use it yet |
+| Command-line flags from reflected options | in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` is not yet |
+| MaterialX import and export | partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code |
 | HLSL struct generation with layout checks | not implemented (tags parsed today) |
 | Frame graph render passes, transient pool, pass merging | implemented |
 | Compute and transfer passes, buffer resources | partial |

@@ -140,6 +140,7 @@ u32 LiveInstanceCount(const InstanceTable& table);
 
 // ------------------------------------------------------------------------------------------------ GPU records
 // 64 bytes per instance: the 3x4 transform as three float4 rows, then the material id (the rest is padding).
+//[[meta::struct[.Hlsl = true]]]
 struct InstanceGpu
 {
     f32 m_Row0[4];
@@ -151,6 +152,7 @@ struct InstanceGpu
 static_assert(sizeof(InstanceGpu) == 64);
 
 // 32 bytes per material: base colour + metallic, roughness + padding.
+//[[meta::struct[.Hlsl = true]]]
 struct MaterialGpu
 {
     f32 m_BaseColorMetallic[4];
@@ -159,6 +161,7 @@ struct MaterialGpu
 static_assert(sizeof(MaterialGpu) == 32);
 
 // 32 bytes per instance for the GPU culling kernels (shaders/Cull.hlsl): world-space bounding sphere, mesh pool slot, pass mask.
+//[[meta::struct[.Hlsl = true, .HlslName = "CullRecord"]]]
 struct CullRecordGpu
 {
     f32 m_Sphere[4];
@@ -169,6 +172,7 @@ struct CullRecordGpu
 static_assert(sizeof(CullRecordGpu) == 32);
 
 // 16 bytes per mesh pool slot: what the indirect draw of that mesh needs (m_Valid 0 = free slot, drawn with 0 indices).
+//[[meta::struct[.Hlsl = true, .HlslName = "MeshRecord"]]]
 struct MeshRecordGpu
 {
     u32 m_IndexCount;

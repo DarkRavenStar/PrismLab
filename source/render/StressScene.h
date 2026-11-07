@@ -6,17 +6,23 @@
 
 #include <core/BasicTypes.h>
 #include <core/Math.h>
+#include <reflect/MetaTags.h>
 
 #include "Cull.h"
 #include "SceneTables.h"
 
 namespace render
 {
+META_STRUCT(inspect)
 struct StressDesc
 {
+    META_PROPERTY(min = 1, max = 1000000, tooltip = "Instances in the stress scene")
     u32 m_InstanceCount = 10000;
+    META_PROPERTY(min = 1, max = 256, tooltip = "Distinct material variants")
     u32 m_MaterialVariantCount = 32;
+    META_PROPERTY(tooltip = "Seed of the deterministic placement")
     u32 m_Seed = 1;
+    META_PROPERTY(min = 0.5f, max = 100.0f, tooltip = "Lattice spacing in world units")
     f32 m_Spacing = 2.0f;  // lattice spacing in world units
 };
 

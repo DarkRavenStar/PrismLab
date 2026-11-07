@@ -153,6 +153,20 @@ u32 TopologicalOrderRebuildCount(const Graph& graph);
 // The span stays valid until the next structural edit.
 Error TopologicalOrder(Graph& graph, std::span<const NodeHandle>* out);
 
+// The nodes grouped by dependency level: level 0 has no incoming link, level k+1 holds the nodes whose longest chain of
+// predecessors has k+1 links. Nodes of one level never depend on each other, so a level can run in parallel (GraphJobs.h);
+// the levels run one after another. Level k is m_Nodes[m_LevelStart[k] .. m_LevelStart[k + 1]), ascending slot index.
+struct NodeLevels
+{
+    std::vector<NodeHandle> m_Nodes;
+    std::vector<u32> m_LevelStart;  // LevelCount + 1 entries; empty for an empty graph
+};
+
+u32 LevelCount(const NodeLevels& levels);
+
+// Builds the levels from the topological order (CYCLE and empty levels when cyclic). `out` is overwritten.
+Error TopologicalLevels(Graph& graph, NodeLevels* out);
+
 // Full consistency check. Writes up to `capacity` issues to `out` (may be null) and returns how many were found.
 // Reports DANGLING_LINK, DIRECTION_MISMATCH, TYPE_MISMATCH, INPUT_OCCUPIED and CYCLE (one issue, `node` set).
 u32 Validate(Graph& graph, ValidationIssue* out, u32 capacity);

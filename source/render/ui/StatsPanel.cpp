@@ -4,6 +4,10 @@
 
 #include <imgui.h>
 
+#if defined(PRISMLAB_HAS_REFLECT)
+#include <reflect/Registry.h>
+#endif
+
 namespace render
 {
 void PushStats(StatsHistory& history, const FrameStats& stats)
@@ -12,12 +16,29 @@ void PushStats(StatsHistory& history, const FrameStats& stats)
     history.m_Next = (history.m_Next + 1) % STATS_HISTORY_FRAMES;
 }
 
-void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const StatsHistory* history)
+bool BindStatsRows(StatsRows& rows, const reflect::Registry& registry)
 {
-    if (caps != nullptr)
+#if defined(PRISMLAB_HAS_REFLECT)
+    rows.m_Type = reflect::FindType(registry, "render::FrameStats");
+    rows.m_Rows.clear();
+    if (rows.m_Type == nullptr)
     {
-        ImGui::Text("GPU backend: %s", caps->m_Driver);
+        return false;
     }
+    ui::BuildInspectorRows(*rows.m_Type, rows.m_Rows);
+    return true;
+#else
+    MARK_UNUSED(rows);
+    MARK_UNUSED(registry);
+    return false;
+#endif
+}
+
+namespace
+{
+// The hand-written listing, kept for builds without reflection.
+void DrawStatsText(const FrameStats& stats)
+{
     ImGui::SeparatorText("Scene");
     ImGui::Text("Instances: %u total, %u visible", stats.m_InstancesTotal, stats.m_InstancesVisible);
     if (stats.m_InstancesOccluded != 0)
@@ -57,6 +78,24 @@ void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const 
         static_cast<double>(stats.m_BytesUploaded) / 1024.0,
         stats.m_UploadMs
     );
+}
+}  // namespace
+
+void DrawStatsContents(const FrameStats& stats, const Capabilities* caps, const StatsHistory* history, const StatsRows* rows)
+{
+    if (caps != nullptr)
+    {
+        ImGui::Text("GPU backend: %s", caps->m_Driver);
+    }
+    if (rows != nullptr && rows->m_Type != nullptr)
+    {
+        std::vector<ui::FieldEdit> edits;  // the stats rows are read-only, so this stays empty
+        ui::DrawInspector(rows->m_Rows, &stats, rows->m_Type->m_Id, edits);
+    }
+    else
+    {
+        DrawStatsText(stats);
+    }
     if (history != nullptr)
     {
         ImGui::PlotLines
@@ -78,12 +117,13 @@ void DrawStatsWindow(
     bool* open,
     const FrameStats& stats,
     const Capabilities* caps,
-    const StatsHistory* history
+    const StatsHistory* history,
+    const StatsRows* rows
 )
 {
     if (ImGui::Begin(title, open))
     {
-        DrawStatsContents(stats, caps, history);
+        DrawStatsContents(stats, caps, history, rows);
     }
     ImGui::End();
 }

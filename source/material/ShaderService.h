@@ -3,7 +3,7 @@
 // of superseded requests and last-known-good results per material key.
 // USAGE:
 //   material::ShaderServiceDesc desc { .m_CacheDir = "<user cache folder>/shaders" };   // m_Dxc empty: FindDxc()
-//   material::ShaderService* service = material::ShaderServiceCreate(desc);
+//   material::ShaderService* service = material::ShaderServiceCreate(desc, &jobSystem);
 //   material::Submit(*service, { .m_Key = materialId, .m_Hlsl = text, .m_Target = material::ShaderTarget::SPIRV });
 //   material::ShaderResult r;
 //   material::Query(*service, materialId, material::ShaderTarget::SPIRV, &r);  // READY / COMPILING / FAILED + last good
@@ -17,6 +17,12 @@
 #include <vector>
 
 #include <core/BasicTypes.h>
+#include <reflect/MetaTags.h>
+
+namespace jobs
+{
+class JobSystem;
+}  // namespace jobs
 
 namespace material
 {
@@ -52,11 +58,13 @@ struct ShaderResult
     bool m_IsFromCache = false;
 };
 
+META_STRUCT(inspect)
 struct ShaderServiceDesc
 {
+    META_PROPERTY(tooltip = "Folder of the on-disk shader cache, empty = memory cache only")
     std::string m_CacheDirectory{};  // empty: memory cache only
+    META_PROPERTY(tooltip = "Path of dxc, empty = search for it")
     std::string m_DxcPath{};  // empty: FindDxc()
-    u32 m_WorkerCount = 2;
 };
 
 struct ShaderService;
@@ -65,7 +73,9 @@ struct ShaderService;
 // Empty when none is found (compiles then fail with a clear error; tests skip).
 std::string FindDxc();
 
-ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc);
+// Compiles run on the blocking lane of `jobSystem` (jobs::JobSystem::SubmitBlocking; its m_BlockingThreadCount is the number of
+// compiles at the same time). The system must outlive the service. Null: each compile runs on the thread that submits it.
+ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem);
 void ShaderServiceDestroy(ShaderService* service);
 const std::string& DxcPath(const ShaderService& service);
 
@@ -78,6 +88,7 @@ bool QueryShader(const ShaderService& service, u64 key, ShaderTarget target, Sha
 // Blocks until no request is queued or running (tests, tools).
 void WaitIdle(ShaderService& service);
 
+META_STRUCT(inspect, stats)
 struct ShaderServiceStats
 {
     u32 m_Compiled = 0;

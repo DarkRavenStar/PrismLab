@@ -21,7 +21,9 @@
 #include <render/Device.h>
 #include <render/GpuCuller.h>
 #include <render/Mesh.h>
+#include <jobs/JobSystem.h>
 #include <render/Renderer.h>
+#include <render/RenderSystems.h>
 #include <render/SceneTables.h>
 
 using namespace render;
@@ -29,6 +31,7 @@ using namespace render;
 namespace
 {
 constexpr int EXIT_SKIPPED = 77;
+constexpr u32 TEST_WORKER_COUNT = 2;  // workers of the test's own job system
 constexpr u32 IMAGE_SIZE = 192;
 constexpr f32 FIELD_OF_VIEW = 1.0f;
 constexpr f32 NEAR_PLANE = 0.1f;
@@ -147,10 +150,10 @@ core::Mat4 MakeCamera(f32 yaw)
     );
 }
 
-bool MakeRenderer(Renderer& renderer, Device& device, const char* shaderDirectory, bool usesOcclusion)
+bool MakeRenderer(Renderer& renderer, Device& device, const char* shaderDirectory, bool usesOcclusion, const RenderContext& context)
 {
     ShaderBlobs blobs;
-    if (!LoadShaderBlobs(shaderDirectory, blobs) || !CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs) ||
+    if (!LoadShaderBlobs(shaderDirectory, blobs) || !CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context) ||
         !EnableGpuCulling(renderer, shaderDirectory))
     {
         return false;
@@ -235,15 +238,17 @@ int main(int argc, char** argv)
     }
     char shaderDirectory[512];
     DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+    jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+    const RenderContext renderContext{ .m_Jobs = &jobSystem };
     Renderer plain;
     Renderer occluding;
-    if (!MakeRenderer(plain, device, shaderDirectory, false))
+    if (!MakeRenderer(plain, device, shaderDirectory, false, renderContext))
     {
         std::printf("SKIP: shaders missing or compute pipelines not available\n");
         DestroyDevice(device);
         return EXIT_SKIPPED;
     }
-    Check(MakeRenderer(occluding, device, shaderDirectory, true), "renderer with occlusion culling created");
+    Check(MakeRenderer(occluding, device, shaderDirectory, true, renderContext), "renderer with occlusion culling created");
     std::printf("Hi-Z occlusion on %s\n", device.m_Capabilities.m_Driver);
     OcclusionScene scene;
     BuildScene(scene);

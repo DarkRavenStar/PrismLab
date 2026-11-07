@@ -340,49 +340,43 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
         }
     }
     m_LastEvaluationCount = static_cast<u32>(missingNodes.size());
-    std::vector<material::Vec4> values;
-    material::MaterialSurface surface;
-    material::MaterialSurface center;
-    for (u32 sy = 0; sy < THUMBNAIL_SIZE; ++sy)
+    // One interpreter pass over the thumbnail grid for every node whose thumbnail is missing (rows on the job system).
+    std::vector<u32> valueIds;
+    for (u32 nodeSlot : missingNodes)
     {
-        for (u32 sx = 0; sx < THUMBNAIL_SIZE; ++sx)
+        valueIds.push_back(resultInstruction[nodeSlot]);
+    }
+    std::vector<material::Vec4> colors;
+    if (!missingNodes.empty())
+    {
+        material::InterpretImage(m_Context, ir, {}, THUMBNAIL_SIZE, THUMBNAIL_SIZE, valueIds, colors);
+        for (size_t k = 0; k < missingNodes.size(); ++k)
         {
-            material::MaterialInputs inputs;
-            const f32 u = (static_cast<f32>(sx) + 0.5f) / static_cast<f32>(THUMBNAIL_SIZE);
-            const f32 v = (static_cast<f32>(sy) + 0.5f) / static_cast<f32>(THUMBNAIL_SIZE);
-            inputs.m_Uv = { u, v, 0.0f, 0.0f };
-            inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
-            inputs.m_Position = { u, v, 0.0f, 0.0f };
-            inputs.m_ViewDirection = { 0.0f, 0.0f, 1.0f, 0.0f };
-            if (missingNodes.empty() && !(sx == THUMBNAIL_SIZE / 2 && sy == THUMBNAIL_SIZE / 2))
+            const material::ValueType type = ir.m_Type[valueIds[k]];
+            Thumbnail& thumbnail = m_ThumbnailCache[hashes[valueIds[k]]];
+            for (u32 pixelIndex = 0; pixelIndex < THUMBNAIL_SIZE * THUMBNAIL_SIZE; ++pixelIndex)
             {
-                continue;  // nothing to evaluate except the surface sample at the centre
-            }
-            material::Interpret(ir, inputs, {}, values, &surface);
-            if (sx == THUMBNAIL_SIZE / 2 && sy == THUMBNAIL_SIZE / 2)
-            {
-                center = surface;
-            }
-            for (u32 nodeSlot : missingNodes)
-            {
-                const material::Vec4& color = values[resultInstruction[nodeSlot]];
-                const material::ValueType type = ir.m_Type[resultInstruction[nodeSlot]];
-                u32 pixel = 0;
+                const material::Vec4& color = colors[pixelIndex * missingNodes.size() + k];
                 switch (type)
                 {
                     case material::ValueType::F1:
-                        pixel = EncodeDisplayColor(color.m_X, color.m_X, color.m_X);
+                        thumbnail[pixelIndex] = EncodeDisplayColor(color.m_X, color.m_X, color.m_X);
                         break;
                     case material::ValueType::F2:
-                        pixel = EncodeDisplayColor(color.m_X, color.m_Y, 0.0f);
+                        thumbnail[pixelIndex] = EncodeDisplayColor(color.m_X, color.m_Y, 0.0f);
                         break;
                     default:
-                        pixel = EncodeDisplayColor(color.m_X, color.m_Y, color.m_Z);
+                        thumbnail[pixelIndex] = EncodeDisplayColor(color.m_X, color.m_Y, color.m_Z);
                         break;
                 }
-                m_ThumbnailCache[hashes[resultInstruction[nodeSlot]]][sy * THUMBNAIL_SIZE + sx] = pixel;
             }
         }
+    }
+    // The surface at the centre of the grid (the colour shown on surface nodes).
+    material::MaterialSurface center;
+    {
+        std::vector<material::Vec4> values;
+        material::Interpret(ir, material::ImagePixelInputs(THUMBNAIL_SIZE / 2, THUMBNAIL_SIZE / 2, THUMBNAIL_SIZE, THUMBNAIL_SIZE), {}, values, &center);
     }
     for (u32 nodeSlot = 0; nodeSlot < slotCount; ++nodeSlot)
     {

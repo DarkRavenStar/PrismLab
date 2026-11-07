@@ -75,13 +75,6 @@ const char* ResultText(scene::SceneResult result)
     return "";
 }
 
-#if defined(PRISMLAB_HAS_REFLECT)
-const reflect::TypeInfo* NodeRecordTypeOfEditor()
-{
-    return scene::NodeRecordType(reflect::GlobalRegistry());
-}
-#endif
-
 struct RowContext
 {
     editor::OutlinerPanel* m_Panel = nullptr;
@@ -298,7 +291,7 @@ void DrawNodeInspector(editor::OutlinerPanel& panel)
 {
 #if defined(PRISMLAB_HAS_REFLECT)
     scene::NodeRecord record;
-    const reflect::TypeInfo* type = NodeRecordTypeOfEditor();
+    const reflect::TypeInfo* type = panel.m_NodeRecordType;
     if (type == nullptr || !scene::GetNodeRecord(panel.m_Scene, panel.m_Active, record))
     {
         ImGui::TextDisabled("Select a node to inspect it.");
@@ -306,11 +299,16 @@ void DrawNodeInspector(editor::OutlinerPanel& panel)
         return;
     }
     const scene::NodeRecord before = record;
-    const bool isChanged = editor::DrawReflectedStruct(&record, *type);
+    std::vector<ui::FieldEdit> edits;
+    ui::DrawInspector(panel.m_NodeRecordRows, &record, type->m_Id, edits);
+    for (const ui::FieldEdit& edit : edits)
+    {
+        ui::ApplyFieldEdit(&record, edit, true);
+    }
+    const bool isChanged = !edits.empty();
     if (isChanged)
     {
         const bool isContinuation = panel.m_WasInspectorEdited && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-        scene::EditRename(panel.m_Scene, panel.m_History, panel.m_Active, record.m_Name, isContinuation);
         scene::EditSetLocal(panel.m_Scene, panel.m_History, panel.m_Active, record.m_Local, isContinuation);
         if (record.m_IsVisible != before.m_IsVisible)
         {
@@ -327,6 +325,24 @@ void DrawNodeInspector(editor::OutlinerPanel& panel)
 
 namespace editor
 {
+void BindOutliner(OutlinerPanel& panel, const app::EngineContext& engine)
+{
+    panel.m_Jobs = engine.m_Jobs;
+    panel.m_Registry = engine.m_Registry;
+    panel.m_NodeRecordType = nullptr;
+    panel.m_NodeRecordRows.clear();
+#if defined(PRISMLAB_HAS_REFLECT)
+    if (engine.m_Registry != nullptr)
+    {
+        panel.m_NodeRecordType = scene::NodeRecordType(*engine.m_Registry);
+        if (panel.m_NodeRecordType != nullptr)
+        {
+            ui::BuildInspectorRows(*panel.m_NodeRecordType, panel.m_NodeRecordRows);
+        }
+    }
+#endif
+}
+
 bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key)
 {
     if (panel.m_ModelKey == key)
@@ -442,7 +458,7 @@ bool OutlinerSave(OutlinerPanel& panel)
 {
 #if defined(PRISMLAB_HAS_REFLECT)
     std::string error;
-    if (!scene::SaveSceneFile(panel.m_Scene, reflect::GlobalRegistry(), panel.m_ScenePath, &error))
+    if (!panel.m_Registry != nullptr && scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
     {
         panel.m_Status = "save: " + error;
         return false;
@@ -459,7 +475,7 @@ bool OutlinerLoad(OutlinerPanel& panel)
 {
 #if defined(PRISMLAB_HAS_REFLECT)
     std::string error;
-    if (!scene::LoadSceneFile(panel.m_Scene, reflect::GlobalRegistry(), panel.m_ScenePath, &error))
+    if (!panel.m_Registry != nullptr && scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
     {
         panel.m_Status = "load: " + error;
         return false;

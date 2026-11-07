@@ -58,6 +58,7 @@ constexpr f64 GOLDEN_MAX_MEAN_ERROR = 1.0;  // mean absolute channel difference 
 constexpr f64 GOLDEN_BAD_PIXEL_DIFFERENCE = 12;  // a pixel is "off" when any channel differs by more than this
 constexpr f64 GOLDEN_MAX_BAD_FRACTION = 0.005;  // at most 0.5 % of the pixels may be off
 std::string g_ActualDirectory;  // --actual-dir: where golden checks save the image they rendered ("" = only on failure, next to the golden)
+constexpr u32 TOOL_WORKER_COUNT = 2;  // workers of the tool's own job system
 constexpr u32 BENCH_WARMUP_FRAMES = 3;
 constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f;  // radians; the visible set changes a little every frame
 
@@ -374,8 +375,9 @@ int RunPreview(const FormatOptions& options, const char* outputPath)
     {
         return code;
     }
+    jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
     MaterialPreview preview;
-    if (!CreateMaterialPreview(preview, device, blobs, options.m_Size))
+    if (!CreateMaterialPreview(preview, device, blobs, options.m_Size, { .m_Jobs = &jobSystem }))
     {
         DestroyDevice(device);
         return 1;
@@ -398,8 +400,9 @@ int RunPreview(const FormatOptions& options, const char* outputPath)
 // The image the golden test renders: a fixed material on a sphere.
 bool RenderGolden(Device& device, const ShaderBlobs& blobs, std::vector<u8>& rgba, FrameStats& stats)
 {
+    jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
     MaterialPreview preview;
-    if (!CreateMaterialPreview(preview, device, blobs, GOLDEN_SIZE))
+    if (!CreateMaterialPreview(preview, device, blobs, GOLDEN_SIZE, { .m_Jobs = &jobSystem }))
     {
         return false;
     }
@@ -993,8 +996,9 @@ int RunStressGpu(const FormatOptions& options)
     {
         return code;
     }
+    jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
     Renderer renderer;
-    if (!CreateRenderer(renderer, device, options.m_Width, options.m_Height, blobs))
+    if (!CreateRenderer(renderer, device, options.m_Width, options.m_Height, blobs, { .m_Jobs = &jobSystem }))
     {
         DestroyStressScene(scene);
         DestroyDevice(device);

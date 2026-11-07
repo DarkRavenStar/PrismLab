@@ -7,6 +7,7 @@
 
 #include <core/BasicTypes.h>
 #include <core/Math.h>
+#include <reflect/MetaTags.h>
 
 #include "SceneTables.h"
 
@@ -143,12 +144,15 @@ void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)
 void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawStream& stream);
 
 // ------------------------------------------------------------------------------------------------ whole step + stats
+META_STRUCT(inspect, stats)
 struct FrameStats
 {
     u32 m_InstancesTotal = 0;
+    META_PROPERTY(plot)
     u32 m_InstancesVisible = 0;  // drawn (with GPU occlusion: both phases together)
     u32 m_InstancesOccluded =
         0;  // GPU Hi-Z only: in the frustum but hidden behind the depth of this frame (0 otherwise)
+    META_PROPERTY(plot)
     u32 m_DrawCalls = 0;
     u32 m_PipelineChanges = 0;
     u32 m_MeshChanges = 0;
@@ -159,6 +163,7 @@ struct FrameStats
     f32 m_CullMs = 0.0f;
     f32 m_SortMs = 0.0f;  // key build + radix sort
     f32 m_StreamMs = 0.0f;
+    META_PROPERTY(plot)
     f32 m_CpuMs = 0.0f;  // cull + sort + stream (what the benchmark reports)
     f32 m_UploadMs = 0.0f;
     f32 m_GpuMs = 0.0f;  // 0 when not measured
@@ -172,6 +177,12 @@ struct FrameScratch
     std::vector<u32> m_VisibleRows;
     std::vector<DrawItem> m_Items;
     std::vector<DrawItem> m_SortScratch;
+    // Buffers of the parallel systems (RenderSystems.h); unused by the serial reference functions.
+    std::vector<u32> m_CullSlices;  // phase 1 output: chunk c keeps its rows at [c * grain, c * grain + count[c])
+    std::vector<u32> m_CullCounts;  // one padded counter per chunk
+    std::vector<u32> m_CullOffsets;  // prefix sum of the counts
+    std::vector<u32> m_SortHistograms;  // [chunk][pass][digit]
+    std::vector<u32> m_SortOffsets;  // [chunk][digit] for the pass being scattered
 };
 
 // cull -> keys -> sort -> stream, filling the CPU part of `stats`.

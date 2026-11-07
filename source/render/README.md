@@ -264,6 +264,16 @@ Text from a multi-channel signed distance field atlas (`engine/ui`, see [its REA
 The shader has a second fragment entry, `PSMsdfTextSdl`, for SDL's GPU renderer (`SDL_GPURenderState`); the editor uses it with `--renderer gpu`.
 `prismlab_render_text_test` renders the text at 0.25x, 1x and 8x on each backend and compares it with the CPU reference and with `tests/golden/msdf_text_zoom_*.png` (`--write` rewrites them from the CPU reference).
 
+## Frame preparation on the job system ([RenderSystems.h](RenderSystems.h))
+
+The application owns one `jobs::JobSystem` and hands it down in a `render::RenderContext { .m_Jobs = &jobSystem }`; no render code starts a thread.
+`CullSystem`, `DrawItemSystem`, `SortSystem` and `PrepareDrawStreamSystem` take the context and tables and run their rows with `ParallelFor`.
+Their result is identical to the serial functions in [Cull.h](Cull.h) for any worker count and steal seed.
+`CreateRenderer`, `CreateMaterialPreview` and the editor previews take the same context.
+glTF import converts its primitives one job each and decodes images one job each on the job system passed in `GltfImportOptions`; the model is the same for every worker count.
+The statistics structs (`FrameStats`, `FrameGraphStats`, `StressDesc`) are reflected: [ui/StatsPanel.h](ui/StatsPanel.h) lists `FrameStats` from the registry, and the editor plots the tagged fields in its trace.
+The GPU record structs in [SceneTables.h](SceneTables.h) carry the HLSL layout tag: metagen checks their offsets and sizes at compile time, and `tests/GpuLayoutTests.cpp` compares their member types with the structs the shaders declare.
+
 ## Tests
 
 | Test | What it proves | Where |

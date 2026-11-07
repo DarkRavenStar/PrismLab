@@ -7,10 +7,12 @@
 #include <string>
 #include <vector>
 
+#include <app/EngineContext.h>
 #include <core/BasicTypes.h>
 #include <editor/Document.h>
 #include <editor/FrameGraphPanel.h>
 #include <editor/ModelViewerPanel.h>
+#include <editor/NodeSettingsInspector.h>
 #include <editor/OutlinerPanel.h>
 #include <editor/StressPanel.h>
 #include <editor/ViewportSlot.h>
@@ -59,6 +61,8 @@ struct Workspace
     ui::CanvasEvents m_Events;
     ui::CanvasOptions m_CanvasOptions;
     WorkspaceOptions m_Options;
+    app::EngineContext m_Engine;  // the application's job system and reflection registry (not owned)
+    NodeSettingsInspector m_NodeSettingsInspector;  // bound to m_Engine.m_Registry at start-up
 
     std::vector<LogLine> m_Log;
     bool m_ShouldScrollLogToEnd = true;
@@ -102,7 +106,8 @@ struct Workspace
     u64 m_FrameIndex = 0;
 };
 
-void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options);
+// `engine` must outlive the workspace; its registry must be finalized with the editor module registered.
+void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine);
     // Submits every panel for one ImGui frame. `framesPerSecond` is shown in the status bar.
 void DrawWorkspace(Workspace& workspace, f32 framesPerSecond);
 void LoadScene(Workspace& workspace, const char* name);

@@ -4,7 +4,7 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp SceneTables.cpp Cull.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -18,13 +18,14 @@ target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engi
 if(TARGET metagen)
     # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables); an Android cross build has no host
     # metagen and goes without (the macros expand to nothing and the structs are plain ones).
-    metagen_target(prismlab_render_core HEADERS Lights.h Occlusion.h ModelMaterial.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Cull.h framegraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
     target_compile_definitions(prismlab_render_core PUBLIC PRISMLAB_HAS_REFLECT)
 endif()
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp LIBS prismlab::render_core)
+    target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
     add_executable(render_dod_parallel_bench bench/DodParallelBench.cpp)
@@ -43,7 +44,7 @@ if(PRISMLAB_BUILD_APPS)
     # ImGui stats panel (instances, draws, uploads, CPU split; the editor adds it as a dock tab) and the preview -> SDL_Texture bridge.
     add_library(prismlab_render_ui STATIC ui/StatsPanel.cpp)
     add_library(prismlab::render_ui ALIAS prismlab_render_ui)
-    target_link_libraries(prismlab_render_ui PUBLIC prismlab::render_gpu imgui)
+    target_link_libraries(prismlab_render_ui PUBLIC prismlab::render_gpu engine::ui engine::reflect imgui)
     engine_target_warnings(prismlab_render_ui)
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(prismlab_render_ui_tests SOURCES tests/StatsPanelTests.cpp LIBS prismlab::render_ui)

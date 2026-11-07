@@ -46,6 +46,7 @@ struct EditorPreview
 {
     bool m_HasTriedCreate = false;  // creation was attempted (a failure is not retried every frame)
     bool m_IsReady = false;
+    RenderContext m_Context;  // set by the application before the first UpdateEditorPreview
     Device m_Device;
     ShaderBlobs m_Blobs;
     material::ShaderService* m_Service = nullptr;

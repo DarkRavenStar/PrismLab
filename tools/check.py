@@ -208,6 +208,16 @@ def format_step(use_codeformat=True):
     return code, out
 
 
+def lint_step():
+    """Layer check and integration lint (tools/check_layers.py, tools/check_integration.py), each with its selftest."""
+    output, code = "", 0
+    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py"):
+        result = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / script), "--selftest"], capture_output=True, text=True)
+        output += result.stdout + result.stderr
+        code += result.returncode
+    return code, output
+
+
 def engine_step():
     """The engine libraries on their own (engine/CMakePresets.json), MSVC."""
     if not (ENGINE / "CMakeLists.txt").exists():
@@ -274,6 +284,14 @@ def main():
         extras.append(("format", status, time.time() - start))
         if status == "FAIL":
             texts.append("--- format (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
+    if "lint" not in skip:
+        start = time.time()
+        code, out = lint_step()
+        status = "PASS" if code == 0 else "FAIL"
+        failures += status == "FAIL"
+        extras.append(("lint", status, time.time() - start))
+        if status == "FAIL":
+            texts.append("--- lint (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
     if "engine" not in skip and "msvc" in presets:
         start = time.time()
         code, out = engine_step()

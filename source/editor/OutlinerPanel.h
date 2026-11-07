@@ -13,15 +13,23 @@
 #include <string>
 #include <vector>
 
+#include <app/EngineContext.h>
 #include <core/BasicTypes.h>
 #include <render/ModelAsset.h>
 #include <scene/Scene.h>
 #include <scene/SceneHistory.h>
+#include <ui/Inspector.h>
 
 namespace jobs
 {
 class JobSystem;
 }
+
+namespace reflect
+{
+struct Registry;
+struct TypeInfo;
+}  // namespace reflect
 
 namespace editor
 {
@@ -43,6 +51,9 @@ struct OutlinerPanel
     scene::SceneTables m_Scene;
     scene::SceneHistory m_History;
     jobs::JobSystem* m_Jobs = nullptr;  // propagation job system, owned by the host; null = the serial path
+    const reflect::Registry* m_Registry = nullptr;  // the application's finalized registry (scene file, node inspector); null = none
+    const reflect::TypeInfo* m_NodeRecordType = nullptr;  // scene::NodeRecord in that registry
+    std::vector<ui::InspectorRow> m_NodeRecordRows;  // the inspector rows of that type, built once (ui/Inspector.h)
 
     scene::NodeHandle m_Active;  // the node the inspector section shows (the last one clicked)
     scene::NodeHandle m_Renaming;
@@ -57,6 +68,10 @@ struct OutlinerPanel
     u32 m_DrawnRowCount = 0;  // rows the tree drew last frame (tests)
     std::vector<OutlinerRowRect> m_RowRects;  // the rows drawn last frame, for the selftest
 };
+
+// Connects the panel to the application's job system and registry (EngineContext) and builds the node inspector rows. The registry may
+// be null (no reflection in this build): the inspector section and the scene file then say so.
+void BindOutliner(OutlinerPanel& panel, const app::EngineContext& engine);
 
 // Replaces the scene with the nodes of `model` and clears the history and selection. `key` names the model (its path); the call is
 // a no-op when the scene was already filled from the same key, so an edited scene survives the viewer re-reading the same file.

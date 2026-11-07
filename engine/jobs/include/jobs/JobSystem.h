@@ -13,7 +13,9 @@
 // (ParallelForKind). The measurements for each are in engine/jobs/BENCHMARKS.md.
 // Wait() runs any job while it waits (help-while-wait), so nested parallelism cannot starve the pool.
 // 0 workers = inline mode: Submit runs the job on the spot. See engine/jobs/README.md for the measurements.
-// Who calls it: the renderer (culling and draw-stream passes), the benchmarks and the tests.
+// Who calls it: the application owns one (editor main) and passes it down; the render systems (RenderSystems.h), the
+// material and asset systems and the graph evaluation take it through their context structs. The list is kept true by
+// the item-count tests of each system; `git grep "jobs::"` shows the callers.
 #pragma once
 
 #include <atomic>
@@ -167,6 +169,11 @@ struct JobStats
     u64 m_StolenCount = 0;
     u64 m_StealMissCount = 0;  // a thief found a victim's queue busy (contention signal)
     u64 m_InlineOverflowCount = 0;  // pushes that found their ring full and ran the job on the spot
+    // Every ParallelFor call (also in inline mode, also with count 0) adds one call and `count` items. A test runs a system
+    // on a table of known size and requires the item delta to equal the row count: true for any scheduling, false when
+    // the system loops on its own instead of using the job system.
+    u64 m_ParallelForCallCount = 0;
+    u64 m_ParallelForItemCount = 0;
     u64 m_BlockingExecutedCount = 0;  // SubmitBlocking jobs run by the blocking threads (also in m_ExecutedCount)
 };
 

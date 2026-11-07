@@ -123,10 +123,19 @@ bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
     return ok;
 }
 
-bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, const ShaderBlobs& blobs)
+bool CreateRenderer
+(
+    Renderer& renderer,
+    Device& device,
+    u32 width,
+    u32 height,
+    const ShaderBlobs& blobs,
+    const RenderContext& context
+)
 {
     renderer = Renderer{};
     renderer.m_Device = &device;
+    renderer.m_Context = context;
     renderer.m_Width = width;
     renderer.m_Height = height;
     renderer.m_ColorTarget = CreateTexture
@@ -237,6 +246,11 @@ bool RenderScene(
 )
 {
     PROFILE_ZONE("render::RenderScene");
+    if (renderer.m_Context.m_Jobs == nullptr)
+    {
+        CORE_LOG_ERROR("RenderScene: the renderer has no job system (pass a RenderContext to CreateRenderer)");
+        return false;
+    }
     Device& device = *renderer.m_Device;
     const f64 frameStart = NowSeconds();
     if (!BeginFrame(device))
@@ -353,7 +367,16 @@ bool RenderScene(
     // --- cull, sort, build the stream (CPU path); the GPU path culls in compute passes after the uploads
     if (!usesGpuCulling)
     {
-        PrepareDrawStream(instances, materials, cullView, renderer.m_Scratch, renderer.m_DrawStream, stats);
+        PrepareDrawStreamSystem
+        (
+            renderer.m_Context,
+            instances,
+            materials,
+            cullView,
+            renderer.m_Scratch,
+            renderer.m_DrawStream,
+            stats
+        );
         stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, meshes);
 
         // --- the per-draw instance row list

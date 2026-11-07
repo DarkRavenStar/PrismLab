@@ -12,6 +12,7 @@
 
 #include <core/BasicTypes.h>
 #include <core/Math.h>
+#include <reflect/MetaTags.h>
 
 namespace render
 {
@@ -58,12 +59,18 @@ void ConvertEquirectangularToCube
     EnvironmentCube& cube
 );
 
+META_STRUCT(inspect)
 struct IblDesc
 {
+    META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of mip 0 of the specular cube")
     u32 m_SpecularSize = 64;  // edge of mip 0 of the specular cube
+    META_PROPERTY(min = 1, max = 12, tooltip = "Mip i is prefiltered for roughness i / (count - 1)")
     u32 m_SpecularMipCount = 6;  // mip i is prefiltered for roughness i / (m_SpecularMips - 1)
+    META_PROPERTY(min = 1, max = 4096, tooltip = "GGX importance samples per texel")
     u32 m_SpecularSampleCount = 96;  // GGX importance samples per texel
+    META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of the BRDF lookup table")
     u32 m_LutSize = 64;
+    META_PROPERTY(min = 1, max = 4096, tooltip = "Samples per texel of the BRDF lookup table")
     u32 m_BrdfLutSampleCount = 128;
 };
 

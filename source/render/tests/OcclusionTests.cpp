@@ -300,7 +300,7 @@ TEST_CASE(FewerPyramidLevelsStillNeverCullAVisibleSphere)
 // OcclusionSettings is reflected: the field table lists the three settings with their attributes, and JSON round-trips them.
 TEST_CASE(OcclusionSettingsAreReflectedAndRoundTripThroughJson)
 {
-    reflect::Registry& registry = reflect::GlobalRegistry();
+    reflect::Registry registry = reflect::MakeRegistry();
     MetaRegister_prismlab_render_core(registry);
     std::string errors;
     TEST_REQUIRE(reflect::FinalizeRegistry(registry, &errors));

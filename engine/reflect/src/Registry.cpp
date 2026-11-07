@@ -155,12 +155,6 @@ Registry MakeRegistry()
     return registry;
 }
 
-Registry& GlobalRegistry()
-{
-    static Registry registry = MakeRegistry();
-    return registry;
-}
-
 void AddType(Registry& registry, TypeInfo* type)
 {
     auto found = registry.m_TypesById.find(type->m_Id);

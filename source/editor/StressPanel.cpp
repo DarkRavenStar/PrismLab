@@ -45,6 +45,10 @@ void FormatOverlay(StressPanel& panel);
 void StepStressFrame(StressPanel& panel)
 {
     PROFILE_ZONE("stress.step");
+    if (panel.m_Context.m_Jobs == nullptr)
+    {
+        return;
+    }
     if (panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
     {
         RebuildStressScene(panel);
@@ -63,8 +67,9 @@ void StepStressFrame(StressPanel& panel)
         render::PassKind::FORWARD
     );
     render::FrameStats stats;
-    render::PrepareDrawStream
+    render::PrepareDrawStreamSystem
     (
+        panel.m_Context,
         panel.m_Scene.m_Instances,
         panel.m_Scene.m_Materials,
         view,

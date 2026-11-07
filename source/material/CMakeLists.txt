@@ -1,11 +1,11 @@
 # source/material/CMakeLists.txt
 # prismlab_material: node catalogue (nodes/*.meta through metagen), graph -> IR lowering, optimiser, CPU interpreter,
 # HLSL backend, DXC shader service with cache. Tests and the compile benchmark are host-only (they need metagen).
-add_library(prismlab_material STATIC NodeCatalog.cpp Ir.cpp Compiler.cpp HlslBackend.cpp ShaderService.cpp
+add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp Ir.cpp Compiler.cpp HlslBackend.cpp ShaderService.cpp
     Xml.cpp MaterialXMapping.cpp MaterialXExport.cpp MaterialXImport.cpp MaterialXBatch.cpp)
 add_library(prismlab::material ALIAS prismlab_material)
 target_include_directories(prismlab_material PUBLIC ..)
-target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core engine::jobs)
+target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core engine::jobs engine::profile)
 engine_target_warnings(prismlab_material)
 if(NOT WIN32)
     find_package(Threads REQUIRED)
@@ -13,7 +13,7 @@ if(NOT WIN32)
 endif()
 
 if(TARGET metagen)
-    metagen_target(prismlab_material TABLES nodes/material_nodes.meta)
+    metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES nodes/material_nodes.meta)
 else()
     # Cross build without a host metagen (android): the library builds, RegisterNodeRecords returns false.
     target_compile_definitions(prismlab_material PRIVATE PRISMLAB_MATERIAL_NO_CATALOG)

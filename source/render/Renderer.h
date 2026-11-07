@@ -12,6 +12,7 @@
 #include "Cull.h"
 #include "Device.h"
 #include "GpuCuller.h"
+#include "RenderSystems.h"
 #include "SceneTables.h"
 #include "framegraph/FrameGraph.h"
 #include "framegraph/FrameGraphExecutor.h"
@@ -47,6 +48,7 @@ struct MaterialBinding
 struct Renderer
 {
     Device* m_Device = nullptr;
+    RenderContext m_Context;  // the application's job system, set by CreateRenderer; RenderScene needs it
     u32 m_Width = 0;
     u32 m_Height = 0;
     TextureHandle m_ColorTarget;
@@ -100,7 +102,15 @@ struct ViewParameters
     f32 m_ParticleTimeStep = 1.0f / 60.0f;  // time step of the particle simulation of this frame
 };
 
-bool CreateRenderer(Renderer& renderer, Device& device, u32 width, u32 height, const ShaderBlobs& blobs);
+bool CreateRenderer
+(
+    Renderer& renderer,
+    Device& device,
+    u32 width,
+    u32 height,
+    const ShaderBlobs& blobs,
+    const RenderContext& context
+);
 // Creates the GPU culling pipelines (cull.CS*.spv / .dxil in `shaderDir`); false when they are not available. Then
 // renderer.m_CullMode = CullMode::GPU or AUTO selects the GPU-driven path.
 bool EnableGpuCulling(Renderer& renderer, const char* shaderDirectory);

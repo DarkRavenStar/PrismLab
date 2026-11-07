@@ -26,7 +26,8 @@ struct ImportContext
     ModelAsset* m_Model = nullptr;
     jobs::JobSystem* m_Jobs = nullptr;  // decodes images in parallel when set
     std::map<std::pair<const cgltf_mesh*, u32>, u32>
-        m_PrimitiveIndex;  // (mesh, primitive number) -> ModelAsset primitive
+        m_PrimitiveIndex;  // (mesh, primitive number) -> slot in m_PendingPrimitives
+    std::vector<const cgltf_primitive*> m_PendingPrimitives;  // unique primitives in first-use order, converted after the walk
 };
 
 void Warn(ImportContext& context, const std::string& text)
@@ -335,11 +336,13 @@ void ComputeNormals(MeshGeometry& mesh)
 }
 
 // Converts one glTF primitive; false (with a warning) when it is not an indexed or plain triangle list.
-bool ImportPrimitive(ImportContext& context, const cgltf_primitive& source, ModelPrimitive& primitive)
+// Converts one primitive. Reads only the (already loaded) glTF data and writes only its two outputs, so any number of calls
+// run at once; the reason a primitive is skipped goes to `warning`.
+bool ImportPrimitive(const cgltf_data& gltf, const cgltf_primitive& source, ModelPrimitive& primitive, std::string& warning)
 {
     if (source.type != cgltf_primitive_type_triangles)
     {
-        Warn(context, "a primitive that is not a triangle list was skipped");
+        warning = "a primitive that is not a triangle list was skipped";
         return false;
     }
     const cgltf_accessor* positions = nullptr;
@@ -368,7 +371,7 @@ bool ImportPrimitive(ImportContext& context, const cgltf_primitive& source, Mode
     }
     if (positions == nullptr || positions->count == 0)
     {
-        Warn(context, "a primitive without positions was skipped");
+        warning = "a primitive without positions was skipped";
         return false;
     }
     const cgltf_size vertexCount = positions->count;
@@ -422,7 +425,7 @@ bool ImportPrimitive(ImportContext& context, const cgltf_primitive& source, Mode
     {
         if (index >= vertexCount)
         {
-            Warn(context, "a primitive with an out-of-range index was skipped");
+            warning = "a primitive with an out-of-range index was skipped";
             return false;
         }
     }
@@ -432,7 +435,7 @@ bool ImportPrimitive(ImportContext& context, const cgltf_primitive& source, Mode
     }
     ComputeBoundingSphere(mesh);
     primitive.m_Material =
-        source.material != nullptr ? static_cast<u32>(source.material - context.m_Gltf->materials) : NO_INDEX;
+        source.material != nullptr ? static_cast<u32>(source.material - gltf.materials) : NO_INDEX;
     return true;
 }
 
@@ -519,28 +522,20 @@ void ImportNode(ImportContext& context, const cgltf_node& node, u32 parentIndex)
         for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p)
         {
             const std::pair<const cgltf_mesh*, u32> key = { node.mesh, static_cast<u32>(p) };
-            u32 primitiveIndex = NO_INDEX;
+            u32 slot = 0;
             const auto found = context.m_PrimitiveIndex.find(key);
             if (found != context.m_PrimitiveIndex.end())
             {
-                primitiveIndex = found->second;
+                slot = found->second;
             }
             else
             {
-                ModelPrimitive primitive;
-                if (ImportPrimitive(context, node.mesh->primitives[p], primitive))
-                {
-                    primitiveIndex = static_cast<u32>(context.m_Model->m_Primitives.size());
-                    context.m_Model->m_Primitives.push_back(std::move(primitive));
-                }
-                context.m_PrimitiveIndex[key] = primitiveIndex;
+                slot = static_cast<u32>(context.m_PendingPrimitives.size());
+                context.m_PendingPrimitives.push_back(&node.mesh->primitives[p]);
+                context.m_PrimitiveIndex[key] = slot;
             }
-            if (primitiveIndex != NO_INDEX)
-            {
-                context.m_Model->m_Instances.push_back({ .m_Primitive = primitiveIndex,
-                                                         .m_Node = nodeIndex,
-                                                         .m_WorldFromLocal = worldFromLocal });
-            }
+            // Until the pending primitives are converted, m_Primitive holds the slot (ConvertPendingPrimitives remaps it).
+            context.m_Model->m_Instances.push_back({ .m_Primitive = slot, .m_Node = nodeIndex, .m_WorldFromLocal = worldFromLocal });
         }
     }
     if (node.skin != nullptr)
@@ -551,6 +546,60 @@ void ImportNode(ImportContext& context, const cgltf_node& node, u32 parentIndex)
     {
         ImportNode(context, *node.children[c], nodeIndex);
     }
+}
+
+// Converts every pending primitive (bounds, normals, index widening: the second expensive part of an import after image
+// decoding), one job each on the caller's job system, inline without one. Each job writes only its own slot; the survivors
+// are numbered in slot order and the instances that point at a skipped primitive are dropped, so the model is identical for
+// every worker count.
+void ConvertPendingPrimitives(ImportContext& context)
+{
+    const u32 count = static_cast<u32>(context.m_PendingPrimitives.size());
+    std::vector<ModelPrimitive> converted(count);
+    std::vector<std::string> warnings(count);
+    std::vector<u8> isConverted(count, 0);
+    const cgltf_data& gltf = *context.m_Gltf;
+    const auto convertRange = [&](u32 begin, u32 end, u32)
+    {
+        for (u32 i = begin; i < end; ++i)
+        {
+            isConverted[i] = ImportPrimitive(gltf, *context.m_PendingPrimitives[i], converted[i], warnings[i]) ? 1 : 0;
+        }
+    };
+    if (context.m_Jobs != nullptr && count > 1)
+    {
+        context.m_Jobs->ParallelFor("gltf primitive convert", count, 1, convertRange);
+    }
+    else
+    {
+        convertRange(0, count, 0);
+    }
+    std::vector<u32> finalIndex(count, NO_INDEX);
+    for (u32 i = 0; i < count; ++i)
+    {
+        if (isConverted[i] != 0)
+        {
+            finalIndex[i] = static_cast<u32>(context.m_Model->m_Primitives.size());
+            context.m_Model->m_Primitives.push_back(std::move(converted[i]));
+        }
+        else if (!warnings[i].empty())
+        {
+            Warn(context, warnings[i]);
+        }
+    }
+    std::vector<ModelInstance>& instances = context.m_Model->m_Instances;
+    size_t kept = 0;
+    for (const ModelInstance& instance : instances)
+    {
+        const u32 index = finalIndex[instance.m_Primitive];
+        if (index != NO_INDEX)
+        {
+            instances[kept] = instance;
+            instances[kept].m_Primitive = index;
+            ++kept;
+        }
+    }
+    instances.resize(kept);
 }
 
 std::string DirectoryOf(const char* path)
@@ -614,6 +663,7 @@ bool ImportParsed(ImportContext& context, const cgltf_data& data)
             }
         }
     }
+    ConvertPendingPrimitives(context);
     if (data.animations_count > 0)
     {
         Warn(context, "animations were ignored");

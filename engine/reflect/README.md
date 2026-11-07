@@ -20,6 +20,15 @@ Target `engine::reflect`; namespace `reflect::`; tags in [include/reflect/MetaTa
 
 JSON format: objects keyed by field name, enums as value names (numbers accepted), arrays and vectors as arrays, shortest round-trip floats; unknown keys are skipped, missing keys keep their value, `transient` fields are neither written nor read, non-finite floats are written as `null` and read back as NaN.
 
+## What the registry drives
+
+- Inspector: `ui::BuildInspectorRows` and `ui::DrawInspector` ([engine/ui/include/ui/Inspector.h](../ui/include/ui/Inspector.h)) draw any tagged struct; edits come back as byte records for undo (`ui::FieldEditStack`).
+- Command line: `reflect::ParseCommandLine` and `reflect::CommandLineHelp` ([CommandLine.h](include/reflect/CommandLine.h)) turn an options struct into flags and `--help`; the editor and `prismlab_cli` use it.
+- Settings and documents: `reflect::WriteJson` and `reflect::ReadJson` save and load versioned JSON; unknown fields are skipped.
+- Profile plots: `reflect::PlotStats` ([ProfileStats.h](include/reflect/ProfileStats.h)) records the `plot`-tagged fields of a statistics struct as profile counters once per frame.
+- The application creates one `reflect::Registry`, registers each module (`MetaRegister_<target>`), finalizes it and passes it down; there is no global registry.
+
+
 ## Variants
 
 Both runtime variants fill the same `TypeInfo` / `FieldInfo` tables; the template variant ([TemplateReflection.h](include/reflect/TemplateReflection.h)) adds per-type JSON fast paths.

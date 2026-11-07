@@ -9,6 +9,7 @@
 
 #include <core/BasicTypes.h>
 #include <render/Cull.h>
+#include <render/RenderSystems.h>
 #include <render/StressScene.h>
 
 namespace editor
@@ -17,6 +18,7 @@ constexpr u32 STRESS_HISTORY_LENGTH = 120;
 
 struct StressPanel
 {
+    render::RenderContext m_Context;  // the application's job system (the workspace sets it); the panel does nothing without
     // choices
     i32 m_InstanceCountIndex = 1;  // into STRESS_INSTANCE_COUNTS
     bool m_IsOrbiting = true;  // orbit the camera

@@ -1,0 +1,30 @@
+# tools/reflected_types_allow.toml
+# Structs named *Settings, *Desc, *Stats or *Options in public headers that are deliberately not reflected
+# (tools/check_reflected_types.py). Each entry: "path:StructName". Everything else with such a name must be tagged
+# META_STRUCT so the inspector, JSON, command line and profile plots can see it. Remove an entry when the type is tagged.
+allow = [
+    "source/render/GltfImport.h:GltfImportOptions",
+    "source/render/framegraph/FrameGraph.h:FrameGraphBufferDesc",
+    "engine/graph/include/graph/GraphTypes.h:NodeDesc",
+    "engine/graph/include/graph/GraphTypes.h:GraphDesc",
+    "engine/jobs/include/jobs/JobSystem.h:JobSystemDesc",
+    "engine/jobs/include/jobs/JobSystem.h:JobStats",
+    "engine/reflect/include/reflect/Json.h:JsonOptions",
+    "engine/ui/include/ui/Canvas.h:CanvasOptions",
+    "engine/ui/include/ui/Canvas.h:CanvasStats",
+    "source/editor/Workspace.h:WorkspaceOptions",
+    "source/material/Compiler.h:LowerOptions",
+    "source/material/HlslBackend.h:HlslOptions",
+    "source/material/MaterialX.h:ImportOptions",
+    "source/render/Device.h:BufferDesc",
+    "source/render/Device.h:TextureDesc",
+    "source/render/Device.h:ShaderDesc",
+    "source/render/Device.h:ComputePipelineDesc",
+    "source/render/Device.h:GraphicsPipelineDesc",
+    "source/render/Device.h:DeviceDesc",
+    "source/render/Ibl.h:SkyDesc",
+    "source/render/ParticleSystem.h:ParticleDesc",
+    "source/render/SceneTables.h:InstanceDesc",
+    "source/render/framegraph/FrameGraph.h:FrameGraphTextureDesc",
+    "source/render/framegraph/FrameGraph.h:FrameGraphAttachmentDesc",
+]

@@ -3,12 +3,16 @@
 // generated input (REFLECT_TEST_VARIANT says which). Registry, field iteration, lookups, attributes, .meta records,
 // JSON round trips of nested structs, enums, arrays and vectors, malformed JSON.
 #include <cmath>
+#include <iterator>
 #include <cstdio>
 #include <cstring>
 #include <ostream> // doctest prints std::string_view operands through std::ostream; MSVC needs the complete type
 
 #include <doctest/doctest.h>
+#include <reflect/CommandLine.h>
+#include <profile/Profile.h>
 #include <reflect/Json.h>
+#include <reflect/ProfileStats.h>
 #include <reflect/Registry.h>
 
 #include "ReflectCommentTagTypes.h"
@@ -287,6 +291,120 @@ TEST_CASE("SameFileNameInTwoFolders")
     const reflect::TypeInfo* tag = reflect::TypeOf<reflect_test::extra::Tag>(TestRegistry());
     REQUIRE(tag != nullptr);
     CHECK((tag->m_FieldCount == 1 && reflect::FindField(*tag, "m_Id") != nullptr));
+}
+
+// Command-line flags generated from the type tables (reflect/CommandLine.h).
+TEST_CASE("CommandLineSetsEveryFieldKind")
+{
+    REQUIRE(FinalizeTestRegistry());
+    reflect_test::scene::Transform transform;
+    reflect_test::scene::Node node;
+    const reflect::CommandLineTarget targets[] = {
+        { "t", "reflect_test::scene::Transform", &transform },
+        { "n", "reflect_test::scene::Node", &node },
+    };
+    const reflect::CommandLineAlias aliases[] = { { "scale", "t.scale" } };
+    const char* argv[] = { "program",          "positional",       "--t.scale=2.5",     "--t.position.x=1.5",
+                           "--t.channel=blue", "--t.offset",       "back",              "--n.is-visible=false",
+                           "--n.name=hello",   "--n.large-signed=-9000000000", "--n.precise=0.5", "--n.small-unsigned=65535" };
+    reflect::CommandLineResult result = reflect::ParseCommandLine(TestRegistry(), static_cast<int>(std::size(argv)), argv, targets, aliases);
+    CHECK_MESSAGE(result.m_IsOk, result.m_Error);
+    CHECK(result.m_Positional.size() == 1);
+    CHECK(transform.m_Scale == 2.5f);
+    CHECK(transform.m_Position.m_X == 1.5f);
+    CHECK(transform.m_Channel == reflect_test::Channel::BLUE);
+    CHECK(transform.m_Offset == reflect_test::Offset::BACK);
+    CHECK(!node.m_IsVisible);
+    CHECK(node.m_Name == "hello");
+    CHECK(node.m_LargeSigned == -9000000000LL);
+    CHECK(node.m_Precise == 0.5);
+    CHECK(node.m_SmallUnsigned == 65535);
+
+    // A bool flag without a value means true; an alias spells an old flag.
+    const char* second[] = { "program", "--n.is-visible", "--scale", "4" };
+    result = reflect::ParseCommandLine(TestRegistry(), 4, second, targets, aliases);
+    CHECK_MESSAGE(result.m_IsOk, result.m_Error);
+    CHECK(node.m_IsVisible);
+    CHECK(transform.m_Scale == 4.0f);
+}
+
+TEST_CASE("CommandLineReportsBadInput")
+{
+    REQUIRE(FinalizeTestRegistry());
+    reflect_test::scene::Transform transform;
+    reflect_test::scene::Node node;
+    const reflect::CommandLineTarget targets[] = {
+        { "t", "reflect_test::scene::Transform", &transform },
+        { "n", "reflect_test::scene::Node", &node },
+    };
+    auto parse = [&](const char* flag)
+    {
+        const char* argv[] = { "program", flag };
+        return reflect::ParseCommandLine(TestRegistry(), 2, argv, targets);
+    };
+    CHECK(!parse("--t.nope=1").m_IsOk);          // unknown field
+    CHECK(!parse("--zzz.scale=1").m_IsOk);       // unknown prefix
+    CHECK(!parse("--t.scale=0.001").m_IsOk);     // below min = 0.01
+    CHECK(!parse("--t.scale=abc").m_IsOk);       // not a number
+    CHECK(!parse("--t.channel=purple").m_IsOk);  // not an enum value
+    CHECK(!parse("--n.small-signed=200").m_IsOk);  // does not fit i8
+    CHECK(!parse("--n.small-unsigned=-1").m_IsOk);  // negative into unsigned
+    CHECK(!parse("--n.ids=1").m_IsOk);           // vectors are not supported
+    CHECK(!parse("--t.position=1").m_IsOk);      // a struct needs a field name
+    CHECK(!parse("--n.name").m_IsOk);            // missing value
+    CHECK(parse("--help").m_WantsHelp);
+}
+
+TEST_CASE("CommandLineHelpListsFlagsWithRangesAndTooltips")
+{
+    REQUIRE(FinalizeTestRegistry());
+    reflect_test::scene::Transform transform;
+    const reflect::CommandLineTarget targets[] = { { "t", "reflect_test::scene::Transform", &transform } };
+    const std::string help = reflect::CommandLineHelp(TestRegistry(), targets);
+    CHECK(help.find("--t.scale=<f32>  [0.010000 .. inf]") != std::string::npos);
+    CHECK(help.find("--t.position.x=<f32>") != std::string::npos);  // nested struct fields are listed
+    CHECK(help.find("--t.cache-key") == std::string::npos);        // transient fields are not flags
+    CHECK(help.find("--help") != std::string::npos);
+    CHECK(reflect::FlagNameOfField("m_WorkerThreadCount") == "worker-thread-count");
+}
+
+// Fields tagged `plot` become profile plot series named "<Type>.<field>"; untagged and non-numeric fields do not.
+TEST_CASE("PlotStatsSendsTaggedNumericFields")
+{
+    REQUIRE(FinalizeTestRegistry());
+    const reflect::TypeInfo* type = reflect::TypeOf<reflect_test::scene::PlotProbe>(TestRegistry());
+    REQUIRE(type != nullptr);
+    reflect_test::scene::PlotProbe probe;
+    probe.m_Count = 7;
+    probe.m_Milliseconds = 1.5f;
+    probe.m_IsBusy = true;
+    reflect::PlotNames names;
+    // One file per test variant: CTest runs the variants at the same time in the same folder.
+    const std::string pathText = std::string("engine_reflect_test_plots_") + REFLECT_TEST_VARIANT + ".json";
+    const char* path = pathText.c_str();
+    REQUIRE(profile::BeginCapture(path, 64));
+    const u32 sent = reflect::PlotStats(names, *type, &probe);
+    REQUIRE(profile::EndCapture());
+    std::string json;
+    if (FILE* file = std::fopen(path, "rb"))
+    {
+        char buffer[4096];
+        size_t count = 0;
+        while ((count = std::fread(buffer, 1, sizeof buffer, file)) > 0)
+        {
+            json.append(buffer, count);
+        }
+        std::fclose(file);
+    }
+    std::remove(path);
+    CHECK(sent == 3);
+    CHECK(names.m_Names.size() == 3);
+    CHECK(json.find("reflect_test::scene::PlotProbe.m_Count") != std::string::npos);
+    CHECK(json.find("reflect_test::scene::PlotProbe.m_Milliseconds") != std::string::npos);
+    CHECK(json.find("reflect_test::scene::PlotProbe.m_NotPlotted") == std::string::npos);
+    // The same names are reused on the next call.
+    CHECK(reflect::PlotStats(names, *type, &probe) == 3);
+    CHECK(names.m_Names.size() == 3);
 }
 
 TEST_CASE("CommentTagsReachTheTables")

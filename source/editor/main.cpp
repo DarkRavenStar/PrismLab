@@ -10,15 +10,18 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <app/EngineContext.h>
 #include <app/Version.h>
 #include <core/Log.h>
 #include <editor/MaterialXFile.h>
 #include <editor/ModelViewerGpu.h>
 #include <editor/MsdfTextHost.h>
+#include <editor/Settings.h>
 #include <editor/Screenshot.h>
 #include <editor/SelfTest.h>
 #include <editor/StressGpu.h>
@@ -30,6 +33,15 @@
 #include <platform/PlatformContext.h>
 #include <profile/Profile.h>
 #include <render/EditorPreview.h>
+#include <render/RenderReflection.h>
+#include <render/RenderSystems.h>
+#if defined(PRISMLAB_HAS_REFLECT)
+#include <editor/AppOptions.h>
+#include <material/NodeCatalog.h>
+#include <reflect/CommandLine.h>
+#include <reflect/ProfileStats.h>
+#include <reflect/Registry.h>
+#endif
 #include <ui/Theme.h>
 
 #include "imgui.h"
@@ -46,8 +58,8 @@ constexpr int SCREENSHOT_HEIGHT = 1080;
 constexpr int SCREENSHOT_DEFAULT_AFTER_FRAMES = 8;
 constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f;  // radians of turn per pixel of drag in the Viewport panel
 constexpr int FRAME_GRAPH_REFRESH_FRAMES = 30;  // how often the live frame graph is compared with the shown one
+constexpr u32 RESERVED_THREAD_COUNT = 1;  // the main thread is job thread 0; workers fill the other hardware threads
 constexpr int EXIT_SKIPPED = 77;  // CTest SKIP_RETURN_CODE
-constexpr u32 MSDF_ATLAS_WORKERS = 3;  // job system workers for the start-up atlas build
 constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make the first frames slow
 
 struct FormatOptions
@@ -60,6 +72,7 @@ struct FormatOptions
     int m_Height = 0;
     bool m_ShouldReportTiming = false;
     bool m_IsSelfTest = false;
+    i32 m_WorkerThreadCount = -1;  // --jobs N; -1 = hardware threads minus the main thread
     bool m_HasScene = false;
     const char* m_DemoName = "";
     const char* m_RendererName =
@@ -67,7 +80,8 @@ struct FormatOptions
     editor::WorkspaceOptions m_Workspace;
 };
 
-FormatOptions ParseOptions(int argc, char** argv)
+// Hand-written parser: the fallback for builds without reflection (no host metagen, the Android cross build).
+FormatOptions ParseOptionsByHand(int argc, char** argv)
 {
     FormatOptions options;
     for (int i = 1; i < argc; ++i)
@@ -127,6 +141,10 @@ FormatOptions ParseOptions(int argc, char** argv)
         {
             options.m_DemoName = argv[++i];
         }
+        else if (std::strcmp(argv[i], "--jobs") == 0 && hasValue)
+        {
+            options.m_WorkerThreadCount = std::atoi(argv[++i]);
+        }
         else if (std::strcmp(argv[i], "--selftest") == 0)
         {
             options.m_IsSelfTest = true;
@@ -139,6 +157,85 @@ FormatOptions ParseOptions(int argc, char** argv)
     return options;
 }
 
+#if defined(PRISMLAB_HAS_REFLECT)
+// Flags generated from editor::AppOptions (engine/reflect/CommandLine.h). The pre-reflection spellings stay as aliases:
+// tools/scene_screenshots.py, tools/check.py and the Android launcher use them. `storage` owns the strings that
+// `options` points into. Returns false when the program should exit now with *exitCode (--help or a bad flag).
+bool ParseOptionsReflected
+(
+    const reflect::Registry& registry,
+    int argc,
+    char** argv,
+    editor::AppOptions& storage,
+    FormatOptions& options,
+    int* exitCode
+)
+{
+    const reflect::CommandLineTarget targets[] = { { "app", "editor::AppOptions", &storage } };
+    const reflect::CommandLineAlias aliases[] = {
+        { "smoke", "app.is-smoke-run" },
+        { "selftest", "app.is-self-test" },
+        { "trace", "app.trace-path" },
+        { "screenshot", "app.screenshot-path" },
+        { "after", "app.screenshot-after-frames" },
+        { "size", "app.size" },
+        { "report-timing", "app.should-report-timing" },
+        { "scene", "app.scene" },
+        { "renderer", "app.renderer-name" },
+        { "demo", "app.demo-name" },
+        { "select", "app.select-nodes" },
+        { "open", "app.open-panel" },
+        { "zoom", "app.zoom" },
+        { "focus", "app.focus-node" },
+        { "reset-layout", "app.should-reset-layout" },
+        { "jobs", "app.worker-thread-count" },
+    };
+    const reflect::CommandLineResult result =
+        reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
+    if (result.m_WantsHelp)
+    {
+        std::printf("%s", reflect::CommandLineHelp(registry, targets).c_str());
+        *exitCode = 0;
+        return false;
+    }
+    if (!result.m_IsOk)
+    {
+        std::fprintf(stderr, "prismlab_editor: %s (try --help)\n", result.m_Error.c_str());
+        *exitCode = 2;
+        return false;
+    }
+    options.m_IsSmokeRun = storage.m_IsSmokeRun;
+    options.m_IsSelfTest = storage.m_IsSelfTest;
+    options.m_ShouldReportTiming = storage.m_ShouldReportTiming;
+    options.m_TracePath = storage.m_TracePath.empty() ? nullptr : storage.m_TracePath.c_str();
+    options.m_ScreenshotPath = storage.m_ScreenshotPath.empty() ? nullptr : storage.m_ScreenshotPath.c_str();
+    options.m_ScreenshotAfterFrames = std::max(storage.m_ScreenshotAfterFrames, 1);
+    if (!storage.m_Size.empty())
+    {
+        std::sscanf(storage.m_Size.c_str(), "%dx%d", &options.m_Width, &options.m_Height);
+    }
+    if (!storage.m_Scene.empty())
+    {
+        options.m_Workspace.m_Scene = storage.m_Scene.c_str();
+        options.m_HasScene = true;
+    }
+    options.m_RendererName = storage.m_RendererName.empty() ? nullptr : storage.m_RendererName.c_str();
+    options.m_DemoName = storage.m_DemoName.c_str();
+    options.m_Workspace.m_SelectNodes = storage.m_SelectNodes.c_str();
+    options.m_Workspace.m_OpenPanel = storage.m_OpenPanel.c_str();
+    if (storage.m_Zoom > 0.0f)
+    {
+        options.m_Workspace.m_HasZoom = true;
+        options.m_Workspace.m_Zoom = storage.m_Zoom;
+    }
+    options.m_Workspace.m_FocusNode = storage.m_FocusNode;
+    options.m_Workspace.m_ShouldResetLayout = storage.m_ShouldResetLayout;
+    options.m_WorkerThreadCount = storage.m_WorkerThreadCount;
+    return true;
+}
+#endif
+
+// Bundled fonts (thirdparty/fonts, copied next to the executable or into the APK assets), read with SDL_LoadFile.
 // Bundled fonts (thirdparty/fonts, copied next to the executable or into the APK assets). They are read through
 // platform::ReadWholeAsset (plain files, AAssetManager or the HarmonyOS rawfile manager, whichever the context was given);
 // when that cannot open the file (for example an Android build whose context has no asset manager yet) SDL_LoadFile is the fallback.
@@ -254,7 +351,36 @@ float Percentile(std::vector<float> values, float fraction)
 
 int main(int argc, char** argv)
 {
-    FormatOptions options = ParseOptions(argc, argv);
+    // The application owns the one reflection registry (and below the one job system) and passes them down
+    // (app/EngineContext.h). The registry comes first because the command-line flags are generated from it.
+    FormatOptions options;
+#if defined(PRISMLAB_HAS_REFLECT)
+    reflect::Registry registry = reflect::MakeRegistry();
+    editor::RegisterEditorReflection(registry);
+    material::RegisterNodeRecords(registry);
+    render::RegisterRenderReflection(registry);
+    std::string reflectionErrors;
+    const bool isRegistryReady = reflect::FinalizeRegistry(registry, &reflectionErrors);
+    if (!isRegistryReady)
+    {
+        CORE_LOG_ERROR("reflection registry: %s", reflectionErrors.c_str());
+    }
+    editor::AppOptions appOptions;  // the strings FormatOptions points into
+    if (isRegistryReady)
+    {
+        int exitCode = 0;
+        if (!ParseOptionsReflected(registry, argc, argv, appOptions, options, &exitCode))
+        {
+            return exitCode;
+        }
+    }
+    else
+    {
+        options = ParseOptionsByHand(argc, argv);
+    }
+#else
+    options = ParseOptionsByHand(argc, argv);
+#endif
     if (options.m_IsSelfTest && !options.m_HasScene)
     {
         options.m_Workspace.m_Scene =
@@ -339,15 +465,24 @@ int main(int argc, char** argv)
     sources.m_MonospaceData = fonts.m_MonoData;
     sources.m_MonospaceSize = static_cast<i32>(fonts.m_MonoSize);
     ui::LoadFonts(sources);
+    // The application owns the one job system and passes it down with the registry (app/EngineContext.h).
+    const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
+    const u32 defaultWorkerCount = hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
+    jobs::JobSystem jobSystem(options.m_WorkerThreadCount >= 0 ? static_cast<u32>(options.m_WorkerThreadCount) : defaultWorkerCount);
+    app::EngineContext engine;
+    engine.m_Jobs = &jobSystem;
+#if defined(PRISMLAB_HAS_REFLECT)
+    engine.m_Registry = isRegistryReady ? &registry : nullptr;
+#endif
+
     // Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap glyphs.
     static editor::MsdfTextHost msdfText;
     {
-        jobs::JobSystem atlasJobs(MSDF_ATLAS_WORKERS
-        );  // builds the glyph atlases at start-up; gone before the first frame
+        // The glyph atlases are built on the application's one job system.
         const editor::MsdfFontBytes msdfFonts[editor::MSDF_FONT_COUNT] = { { fonts.m_UiData, fonts.m_UiSize },
                                                                            { fonts.m_BoldData, fonts.m_BoldSize },
                                                                            { fonts.m_MonoData, fonts.m_MonoSize } };
-        if (editor::InitMsdfTextHost(msdfText, renderer, msdfFonts, ui::TextStyle{}, &atlasJobs))
+        if (editor::InitMsdfTextHost(msdfText, renderer, msdfFonts, ui::TextStyle{}, &jobSystem))
         {
             ui::SetMsdfText
             (
@@ -360,7 +495,28 @@ int main(int argc, char** argv)
     }
 
     static editor::Workspace workspace;  // large (text buffers): not on the stack
-    editor::InitializeWorkspace(workspace, options.m_Workspace);
+#if defined(PRISMLAB_HAS_REFLECT)
+    reflect::PlotNames plotNames;  // series names of the plotted statistics, alive until the trace is written
+    const reflect::TypeInfo* frameStatsType = isRegistryReady ? reflect::FindType(registry, "render::FrameStats") : nullptr;
+#endif
+    editor::InitializeWorkspace(workspace, options.m_Workspace, engine);
+#if defined(PRISMLAB_HAS_REFLECT)
+    // Persistent user settings (editor/Settings.h): loaded now, saved at exit. Headless runs never read or write the file.
+    std::string settingsPath;
+    if (!isHeadless && isRegistryReady)
+    {
+        if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
+        {
+            settingsPath = std::string(preferencesFolder) + "settings.json";
+            SDL_free(preferencesFolder);
+            editor::UserSettings userSettings = editor::ReadUserSettings(workspace.m_CanvasOptions);
+            if (editor::LoadSettingsFile(registry, settingsPath.c_str(), userSettings))
+            {
+                editor::ApplyUserSettings(userSettings, workspace.m_CanvasOptions);
+            }
+        }
+    }
+#endif
 
     editor::SelfTest selftest;
     int frameCount = 0;
@@ -395,7 +551,10 @@ int main(int argc, char** argv)
     };
     static render::EditorPreview editorPreview;  // creates its GPU device on first use
     static editor::StressGpu stressGpu;  // the stress scene's 3D picture, same idea
+    editorPreview.m_Context = { .m_Jobs = &jobSystem };
+    stressGpu.m_Context = { .m_Jobs = &jobSystem };
     static editor::ModelViewerGpu modelViewerGpu;  // the Model Viewer panel's picture
+    modelViewerGpu.m_Context = { .m_Jobs = &jobSystem };
     f32 previewYaw = 0.0f;
     std::string lastFrameGraphText;
     ui::View loggedView = workspace.m_Canvas.m_View;
@@ -434,6 +593,13 @@ int main(int argc, char** argv)
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
         editor::DrawWorkspace(workspace, smoothedFramesPerSecond);
+#if defined(PRISMLAB_HAS_REFLECT)
+        // Statistics tagged `plot` become profile plot series (reflect/ProfileStats.h): one call per statistics struct.
+        if (frameStatsType != nullptr)
+        {
+            reflect::PlotStats(plotNames, *frameStatsType, &workspace.m_StressPanel.m_Stats);
+        }
+#endif
         if (workspace.m_FileRequest != editor::FileRequest::NONE)
         {
             const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
@@ -653,6 +819,12 @@ int main(int argc, char** argv)
     platform::DestroyPlatformContext(platformContext);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
+#if defined(PRISMLAB_HAS_REFLECT)
+    if (!settingsPath.empty())
+    {
+        editor::SaveSettingsFile(registry, settingsPath.c_str(), editor::ReadUserSettings(workspace.m_CanvasOptions));
+    }
+#endif
     SDL_Quit();
     if (options.m_TracePath)
     {

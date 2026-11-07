@@ -41,6 +41,14 @@ if(PRISMLAB_BUILD_APPS)
     prismlab_add_imgui()
 endif()
 
+# Repository lints as tests: target layers and bypass rules (tools/check_layers.py, tools/check_integration.py).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND NOT ANDROID)
+    foreach(lint check_layers check_integration check_reflected_types)
+        add_test(NAME prismlab_${lint} COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/${lint}.py" --selftest)
+    endforeach()
+endif()
+
 add_subdirectory(source)
 if(PRISMLAB_BUILD_TESTS)
     add_subdirectory(tests)

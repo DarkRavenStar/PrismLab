@@ -1,0 +1,37 @@
+# tools/layers.toml
+# Layer of every library target. A target may link only targets of the same or a lower layer (tools/check_layers.py).
+# Both the real name and the ALIAS name are listed. Targets not listed (tests, benchmarks, tools) are not checked.
+# Layer meaning: 0 core, 1 profile, 2 jobs, 3 reflect, 4 graph / ui, 5 material / render_core, 6 render_gpu / render_ui,
+# 7 editor / cli. docs/ARCHITECTURE.md shows the same table as a diagram.
+
+[layers]
+"engine_core" = 0
+"engine::core" = 0
+"prismlab_app" = 0
+"prismlab::app" = 0
+"engine_platform" = 0
+"engine::platform" = 0
+"engine_profile" = 1
+"engine::profile" = 1
+"engine_jobs" = 2
+"engine::jobs" = 2
+"engine_reflect" = 3
+"engine::reflect" = 3
+"engine_graph" = 4
+"engine::graph" = 4
+"engine_ui" = 4
+"engine_ui_text" = 4
+"engine::ui_text" = 4
+"engine::ui" = 4
+"prismlab_material" = 5
+"prismlab::material" = 5
+"prismlab_render_core" = 5
+"prismlab::render_core" = 5
+"prismlab_render_gpu" = 6
+"prismlab::render_gpu" = 6
+"prismlab_render_ui" = 6
+"prismlab::render_ui" = 6
+"prismlab_editor_lib" = 7
+"prismlab::editor" = 7
+"prismlab_editor" = 7
+"prismlab_cli" = 7

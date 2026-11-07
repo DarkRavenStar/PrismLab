@@ -1,0 +1,306 @@
+// source/render/RenderSystems.cpp
+// The render systems: the library versions of the parallel cull, key build and radix sort that the benchmark
+// source/render/bench/DodParallelBench.cpp used to hold. See RenderSystems.h for the contract.
+#include "RenderSystems.h"
+
+#include <algorithm>
+#include <cstring>
+#include <utility>
+
+#include <profile/Profile.h>
+
+namespace render
+{
+namespace
+{
+u32 ChooseGrain(u32 count, u32 threadCount, u32 minimumGrain, u32 chunksPerThread)
+{
+    const u32 chunks = std::max(1u, threadCount) * chunksPerThread;
+    return std::max(minimumGrain, (count + chunks - 1) / chunks);
+}
+
+// Phase 1 of the cull for rows [begin, end): the library's branch-free test, writing the kept rows to slices[begin + k].
+// Returns k.
+u32 CullChunk(const InstanceTable& table, const CullView& view, u32 begin, u32 end, u32* slices)
+{
+    const u32 passBit = PassBit(view.m_Pass);
+    const f32* planes = &view.m_Frustum.m_Planes[0][0];
+    const f32* x = table.m_BoundsX.data();
+    const f32* y = table.m_BoundsY.data();
+    const f32* z = table.m_BoundsZ.data();
+    const f32* radius = table.m_BoundsRadius.data();
+    const u32* mask = table.m_PassMask.data();
+    u32 kept = 0;
+    for (u32 i = begin; i < end; ++i)
+    {
+        bool inside = (mask[i] & passBit) != 0;
+        for (u32 p = 0; p < 6; ++p)
+        {
+            const f32* plane = planes + p * 4;
+            inside &= (plane[0] * x[i] + plane[1] * y[i] + plane[2] * z[i] + plane[3] + radius[i]) >= 0.0f;
+        }
+        slices[begin + kept] = i;
+        kept += inside ? 1u : 0u;
+    }
+    return kept;
+}
+
+u32 DigitOf(u64 key, u32 pass)
+{
+    return static_cast<u32>((key >> (pass * SORT_DIGIT_BITS)) & (SORT_DIGIT_COUNT - 1));
+}
+}  // namespace
+
+u32 CullGrain(u32 count, u32 threadCount)
+{
+    return ChooseGrain(count, threadCount, CULL_MINIMUM_GRAIN, CULL_CHUNKS_PER_THREAD);
+}
+
+void CullSystem
+(
+    const RenderContext& context,
+    const InstanceTable& table,
+    const CullView& view,
+    FrameScratch& scratch,
+    std::vector<u32>& visibleRows
+)
+{
+    PROFILE_ZONE("render::CullSystem");
+    const u32 count = InstanceRowCount(table);
+    if (count == 0)
+    {
+        visibleRows.clear();
+        return;
+    }
+    jobs::JobSystem& jobs = *context.m_Jobs;
+    const u32 grain = CullGrain(count, jobs.ThreadCount());
+    const u32 chunkCount = (count + grain - 1) / grain;
+    scratch.m_CullSlices.resize(count);
+    scratch.m_CullCounts.assign(static_cast<size_t>(chunkCount) * CULL_COUNTER_STRIDE, 0);
+    scratch.m_CullOffsets.assign(static_cast<size_t>(chunkCount) + 1, 0);
+    u32* slices = scratch.m_CullSlices.data();
+    u32* counts = scratch.m_CullCounts.data();
+    jobs.ParallelFor
+    (
+        "render.cull",
+        count,
+        grain,
+        [&](u32 begin, u32 end, u32 chunk)
+        {
+            counts[chunk * CULL_COUNTER_STRIDE] = CullChunk(table, view, begin, end, slices);
+        }
+    );
+    u32 total = 0;
+    for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+    {
+        scratch.m_CullOffsets[chunk] = total;  // serial prefix over at most a few dozen numbers
+        total += counts[chunk * CULL_COUNTER_STRIDE];
+    }
+    visibleRows.resize(total);
+    u32* out = visibleRows.data();
+    const u32* offsets = scratch.m_CullOffsets.data();
+    jobs.ParallelFor
+    (
+        "render.cull.gather",
+        chunkCount,
+        1,
+        [&](u32 beginChunk, u32 endChunk, u32)
+        {
+            for (u32 chunk = beginChunk; chunk < endChunk; ++chunk)
+            {
+                std::memcpy(out + offsets[chunk], slices + chunk * grain, counts[chunk * CULL_COUNTER_STRIDE] * sizeof(u32));
+            }
+        }
+    );
+}
+
+void DrawItemSystem
+(
+    const RenderContext& context,
+    const InstanceTable& table,
+    const MaterialTable& materials,
+    const CullView& view,
+    const std::vector<u32>& visibleRows,
+    std::vector<DrawItem>& items
+)
+{
+    PROFILE_ZONE("render::DrawItemSystem");
+    jobs::JobSystem& jobs = *context.m_Jobs;
+    const u32 count = static_cast<u32>(visibleRows.size());
+    items.resize(count);
+    const f32 inverseFar = 1.0f / view.m_FarDistance;
+    const u32 pass = static_cast<u32>(view.m_Pass);
+    jobs.ParallelFor
+    (
+        "render.items",
+        count,
+        ChooseGrain(count, jobs.ThreadCount(), ITEM_MINIMUM_GRAIN, ITEM_CHUNKS_PER_THREAD),
+        [&](u32 begin, u32 end, u32)
+        {
+            for (u32 i = begin; i < end; ++i)
+            {
+                const u32 row = visibleRows[i];
+                const core::Vec3 delta = { table.m_BoundsX[row] - view.m_CameraPosition.m_X,
+                                           table.m_BoundsY[row] - view.m_CameraPosition.m_Y,
+                                           table.m_BoundsZ[row] - view.m_CameraPosition.m_Z };
+                const u32 materialIndex = table.m_Material[row];
+                items[i] = { .m_Key = MakeSortKey({ .m_Pass = pass,
+                                                    .m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
+                                                    .m_Mesh = table.m_Mesh[row],
+                                                    .m_Material = materialIndex,
+                                                    .m_NormalizedDepth = Length(delta) * inverseFar }),
+                             .m_InstanceRow = row };
+            }
+        }
+    );
+}
+
+void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, FrameScratch& scratch)
+{
+    PROFILE_ZONE("render::SortSystem");
+    const u32 itemCount = static_cast<u32>(items.size());
+    if (itemCount < 2)
+    {
+        return;
+    }
+    jobs::JobSystem& jobs = *context.m_Jobs;
+    std::vector<DrawItem>& scratchItems = scratch.m_SortScratch;
+    scratchItems.resize(itemCount);
+    const u32 chunkTarget = std::clamp
+    (
+        jobs.ThreadCount(),
+        1u,
+        std::min(SORT_MAX_CHUNKS, std::max(1u, itemCount / SORT_MINIMUM_CHUNK_ITEMS))
+    );
+    const u32 grain = (itemCount + chunkTarget - 1) / chunkTarget;
+    const u32 chunkCount = (itemCount + grain - 1) / grain;
+    constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASS_COUNT * SORT_DIGIT_COUNT;
+    scratch.m_SortHistograms.assign(static_cast<size_t>(chunkCount) * CHUNK_HISTOGRAM_SIZE, 0);
+    scratch.m_SortOffsets.resize(static_cast<size_t>(chunkCount) * SORT_DIGIT_COUNT);
+    std::vector<u32>& histograms = scratch.m_SortHistograms;
+    std::vector<u32>& offsets = scratch.m_SortOffsets;
+    std::vector<DrawItem>* from = &items;
+    std::vector<DrawItem>* to = &scratchItems;
+    // Parallel: the histograms of every pass for every chunk in one scan.
+    jobs.ParallelFor
+    (
+        "render.sort.histogram",
+        itemCount,
+        grain,
+        [&](u32 begin, u32 end, u32 chunk)
+        {
+            u32* histogram = &histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE];
+            for (u32 i = begin; i < end; ++i)
+            {
+                const u64 key = items[i].m_Key;
+                for (u32 pass = 0; pass < SORT_PASS_COUNT; ++pass)
+                {
+                    ++histogram[pass * SORT_DIGIT_COUNT + DigitOf(key, pass)];
+                }
+            }
+        }
+    );
+    for (u32 pass = 0; pass < SORT_PASS_COUNT; ++pass)
+    {
+        const u32 firstDigit = DigitOf((*from)[0].m_Key, pass);
+        u32 firstDigitTotal = 0;
+        for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+        {
+            firstDigitTotal +=
+                histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT + firstDigit];
+        }
+        if (firstDigitTotal == itemCount)
+        {
+            continue;  // every key has the same digit here
+        }
+        // Once an earlier pass moved items, the chunks of `from` hold different keys than at the first scan, so this pass's
+        // per-chunk histogram is counted again on the current order (parallel, one digit only).
+        for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+        {
+            std::memset
+            (
+                &histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT],
+                0,
+                SORT_DIGIT_COUNT * sizeof(u32)
+            );
+        }
+        jobs.ParallelFor
+        (
+            "render.sort.histogram.pass",
+            itemCount,
+            grain,
+            [&](u32 begin, u32 end, u32 chunk)
+            {
+                u32* histogram = &histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT];
+                for (u32 i = begin; i < end; ++i)
+                {
+                    ++histogram[DigitOf((*from)[i].m_Key, pass)];
+                }
+            }
+        );
+        // Serial prefix over digit x chunk: the part that does not shrink with more workers.
+        u32 running = 0;
+        for (u32 digit = 0; digit < SORT_DIGIT_COUNT; ++digit)
+        {
+            for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+            {
+                offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT + digit] = running;
+                running += histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT + digit];
+            }
+        }
+        const std::vector<DrawItem>& source = *from;
+        std::vector<DrawItem>& target = *to;
+        jobs.ParallelFor
+        (
+            "render.sort.scatter",
+            itemCount,
+            grain,
+            [&](u32 begin, u32 end, u32 chunk)
+            {
+                u32* chunkOffsets = &offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT];
+                for (u32 i = begin; i < end; ++i)
+                {
+                    target[chunkOffsets[DigitOf(source[i].m_Key, pass)]++] = source[i];
+                }
+            }
+        );
+        std::swap(from, to);
+    }
+    if (from != &items)
+    {
+        items.swap(scratchItems);
+    }
+}
+
+void PrepareDrawStreamSystem
+(
+    const RenderContext& context,
+    const InstanceTable& table,
+    const MaterialTable& materials,
+    const CullView& view,
+    FrameScratch& scratch,
+    DrawStream& stream,
+    FrameStats& stats
+)
+{
+    PROFILE_ZONE("render::PrepareDrawStreamSystem");
+    const f64 t0 = NowSeconds();
+    CullSystem(context, table, view, scratch, scratch.m_VisibleRows);
+    const f64 t1 = NowSeconds();
+    DrawItemSystem(context, table, materials, view, scratch.m_VisibleRows, scratch.m_Items);
+    SortSystem(context, scratch.m_Items, scratch);
+    const f64 t2 = NowSeconds();
+    BuildDrawStream(scratch.m_Items, stream);
+    const f64 t3 = NowSeconds();
+    stats.m_InstancesTotal = LiveInstanceCount(table);
+    stats.m_InstancesVisible = static_cast<u32>(scratch.m_VisibleRows.size());
+    stats.m_DrawCalls = stream.m_DrawCount;
+    stats.m_PipelineChanges = stream.m_PipelineChanges;
+    stats.m_MeshChanges = stream.m_MeshChanges;
+    stats.m_StreamWords = static_cast<u32>(stream.m_Words.size());
+    stats.m_CullMs = static_cast<f32>((t1 - t0) * 1000.0);
+    stats.m_SortMs = static_cast<f32>((t2 - t1) * 1000.0);
+    stats.m_StreamMs = static_cast<f32>((t3 - t2) * 1000.0);
+    stats.m_CpuMs = static_cast<f32>((t3 - t0) * 1000.0);
+}
+}  // namespace render

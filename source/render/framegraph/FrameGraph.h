@@ -36,6 +36,7 @@
 
 #include <core/Allocator.h>
 #include <core/BasicTypes.h>
+#include <reflect/MetaTags.h>
 
 namespace render
 {
@@ -247,10 +248,12 @@ struct FrameGraphBarrier
     FrameGraphHazard m_Hazard = FrameGraphHazard::READ_AFTER_WRITE;
 };
 
+META_STRUCT(inspect, stats)
 struct FrameGraphStats
 {
     u32 m_DeclaredPassCount = 0;
     u32 m_CulledPassCount = 0;
+    META_PROPERTY(plot)
     u32 m_RenderPassCount = 0;  // after merging
     u32 m_CopyPassCount = 0;
     u32 m_ComputePassCount = 0;

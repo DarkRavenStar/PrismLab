@@ -3,7 +3,7 @@
 //
 // USAGE:
 //   REFLECT_DECLARE_MODULE(my_target);              // declares MetaRegister_my_target (generated per CMake target)
-//   reflect::Registry& registry = reflect::GlobalRegistry();
+//   reflect::Registry registry = reflect::MakeRegistry();   // the application owns one and passes it down (app/EngineContext.h)
 //   MetaRegister_my_target(registry);               // adds the target's types and records (re-runnable: hot reload)
 //   std::string errors;
 //   if (!reflect::Finalize(registry, &errors)) { ... }   // resolves field types, checks sizes
@@ -157,8 +157,8 @@ struct Registry
     bool m_IsFinalized = false;
 };
 
-// Registry with the builtin types already added. Process-wide; tests may create their own with MakeRegistry().
-Registry& GlobalRegistry();
+// Registry with the builtin types already added. There is no process-wide registry: the application creates one,
+// registers its modules, finalizes it and hands out `const Registry&` (see app/EngineContext.h); tests build their own.
 Registry MakeRegistry();
 
 // Adds or replaces (same id: hot reload) a type. Marks the registry as not finalized.

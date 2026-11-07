@@ -1,22 +1,20 @@
 // source/material/ShaderService.cpp
-// DXC discovery, a cancellable child process, the worker pool, and the memory + disk shader cache.
+// DXC discovery, a cancellable child process, the blocking lane of the job system, and the memory + disk shader cache.
 // DXC runs as a separate process (no dxcompiler library linked): nothing to load into the editor, the same code on
 // every OS, and a hung or slow compile can be terminated.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
-#include <deque>
 #include <filesystem>
 #include <map>
 #include <mutex>
 #include <random>
-#include <thread>
 #include <unordered_map>
 
 #include <core/Hash.h>
+#include <jobs/JobSystem.h>
 #include <material/ShaderService.h>
 
 #ifdef _WIN32
@@ -263,18 +261,14 @@ struct ShaderService
     std::string m_DxcIdentity;  // size and time of the DXC binary: part of every cache key
     fs::path m_WorkDirectory;
     mutable std::mutex m_Mutex;
-    std::condition_variable m_WorkAvailable;
-    std::condition_variable m_Idle;
-    std::deque<CompileJob> m_Queue;
     std::map<ResultKey, ResultSlot> m_Slots;
     std::unordered_map<u64, std::vector<u8>> m_MemoryCache;
-    std::vector<std::thread> m_Threads;
+    jobs::JobSystem* m_Jobs = nullptr;  // compiles run on its blocking lane (SubmitBlocking); null = inline on the caller
+    jobs::Counter m_Pending;  // compiles submitted and not finished
     ShaderServiceStats m_Stats;
     u64 m_NextTicket = 1;
     u64 m_InstanceId =
         0;  // random per service: temporary file names must differ between processes sharing the work folder
-    u32 m_RunningCount = 0;
-    bool m_IsStopping = false;
 };
 
 namespace
@@ -396,44 +390,19 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
     }
 }
 
-void WorkerLoop(ShaderService& service)
+// The body of one blocking job: skip a superseded request, else run DXC. Owns and frees `job`.
+void RunQueuedCompile(ShaderService* service, CompileJob* job)
 {
-    std::unique_lock<std::mutex> lock(service.m_Mutex);
-    while (true)
+    if (job->m_Cancel->load())
     {
-        service.m_WorkAvailable.wait
-        (
-            lock,
-            [&]
-            {
-                return service.m_IsStopping || !service.m_Queue.empty();
-            }
-        );
-        if (service.m_IsStopping)
-        {
-            return;
-        }
-        CompileJob job = std::move(service.m_Queue.front());
-        service.m_Queue.pop_front();
-        if (job.m_Cancel->load())
-        {
-            ++service.m_Stats.m_Cancelled;
-            if (service.m_Queue.empty() && service.m_RunningCount == 0)
-            {
-                service.m_Idle.notify_all();
-            }
-            continue;
-        }
-        ++service.m_RunningCount;
-        lock.unlock();
-        RunCompileJob(service, job);
-        lock.lock();
-        --service.m_RunningCount;
-        if (service.m_Queue.empty() && service.m_RunningCount == 0)
-        {
-            service.m_Idle.notify_all();
-        }
+        std::lock_guard<std::mutex> lock(service->m_Mutex);
+        ++service->m_Stats.m_Cancelled;
     }
+    else
+    {
+        RunCompileJob(*service, *job);
+    }
+    delete job;
 }
 
 std::string EnvironmentVariable(const char* name)
@@ -527,7 +496,7 @@ std::string FindDxc()
     return "";
 }
 
-ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc)
+ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem)
 {
     ShaderService* service = new ShaderService();
     {
@@ -535,6 +504,7 @@ ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc)
         service->m_InstanceId = (static_cast<u64>(entropy()) << 32) ^ entropy();
     }
     service->m_Desc = desc;
+    service->m_Jobs = jobSystem;
     service->m_DxcPath = desc.m_DxcPath.empty() ? FindDxc() : desc.m_DxcPath;
     std::error_code ec;
     if (!service->m_DxcPath.empty())
@@ -554,17 +524,6 @@ ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc)
         service->m_WorkDirectory = fs::temp_directory_path(ec) / "prismlab_shaders";
     }
     fs::create_directories(service->m_WorkDirectory, ec);
-    const u32 workers = std::max(1u, desc.m_WorkerCount);
-    for (u32 i = 0; i < workers; ++i)
-    {
-        service->m_Threads.emplace_back
-        (
-            [service]
-            {
-                WorkerLoop(*service);
-            }
-        );
-    }
     return service;
 }
 
@@ -576,19 +535,17 @@ void ShaderServiceDestroy(ShaderService* service)
     }
     {
         std::lock_guard<std::mutex> lock(service->m_Mutex);
-        service->m_IsStopping = true;
         for (auto& [key, slot] : service->m_Slots)
         {
             if (slot.m_IsCancelRequested)
             {
-                slot.m_IsCancelRequested->store(true);  // running DXC processes end at the next poll
+                slot.m_IsCancelRequested->store(true);  // queued compiles are skipped, running DXC processes end at the next poll
             }
         }
     }
-    service->m_WorkAvailable.notify_all();
-    for (std::thread& t : service->m_Threads)
+    if (service->m_Jobs != nullptr)
     {
-        t.join();
+        service->m_Jobs->Wait(service->m_Pending);  // every submitted job holds a pointer to the service
     }
     delete service;
 }
@@ -623,6 +580,8 @@ void SubmitShader(ShaderService& service, const ShaderRequest& request)
             service.m_MemoryCache[hash].assign(diskBlob.begin(), diskBlob.end());
         }
     }
+    CompileJob* job = nullptr;
+    {
     std::lock_guard<std::mutex> lock(service.m_Mutex);
     ResultSlot& slot = service.m_Slots[{ request.m_Key, static_cast<u8>(request.m_Target) }];
     if (slot.m_IsCancelRequested)
@@ -643,13 +602,22 @@ void SubmitShader(ShaderService& service, const ShaderRequest& request)
         return;
     }
     slot.m_Result.m_State = ShaderState::COMPILING;
-    CompileJob job;
-    job.m_Ticket = slot.m_Ticket;
-    job.m_Request = request;
-    job.m_Hash = hash;
-    job.m_Cancel = slot.m_IsCancelRequested;
-    service.m_Queue.push_back(std::move(job));
-    service.m_WorkAvailable.notify_one();
+    job = new CompileJob();
+    job->m_Ticket = slot.m_Ticket;
+    job->m_Request = request;
+    job->m_Hash = hash;
+    job->m_Cancel = slot.m_IsCancelRequested;
+    }
+    // Queued after the lock is released: with no job system (or an inline one) the compile runs right here and takes the lock itself.
+    ShaderService* const servicePointer = &service;
+    if (service.m_Jobs != nullptr)
+    {
+        service.m_Jobs->SubmitBlocking("shader.compile", &service.m_Pending, [servicePointer, job] { RunQueuedCompile(servicePointer, job); });
+    }
+    else
+    {
+        RunQueuedCompile(servicePointer, job);
+    }
 }
 
 bool QueryShader(const ShaderService& service, u64 key, ShaderTarget target, ShaderResult* out)
@@ -667,15 +635,10 @@ bool QueryShader(const ShaderService& service, u64 key, ShaderTarget target, Sha
 
 void WaitIdle(ShaderService& service)
 {
-    std::unique_lock<std::mutex> lock(service.m_Mutex);
-    service.m_Idle.wait
-    (
-        lock,
-        [&]
-        {
-            return service.m_Queue.empty() && service.m_RunningCount == 0;
-        }
-    );
+    if (service.m_Jobs != nullptr)
+    {
+        service.m_Jobs->Wait(service.m_Pending);
+    }
 }
 
 ShaderServiceStats Stats(const ShaderService& service)

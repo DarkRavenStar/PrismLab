@@ -5,10 +5,14 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <memory>
 #include <random>
 #include <string>
+#include <vector>
 
+#include <material/CompileSystem.h>
 #include <material/Compiler.h>
 #include <material/HlslBackend.h>
 #include <material/MaterialX.h>
@@ -591,7 +595,8 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     const fs::path cache = fs::temp_directory_path() / ("prismlab_material_tests_cache_" + std::to_string(entropy()));
     std::error_code ec;
     fs::remove_all(cache, ec);
-    ShaderService* service = ShaderServiceCreate({ .m_CacheDirectory = cache.string() });
+    jobs::JobSystem jobSystem(1);
+    ShaderService* service = ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
     for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
     {
         SubmitShader(*service, { .m_Key = 1, .m_Hlsl = hlsl, .m_Target = target });
@@ -673,9 +678,11 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
         }
     }
     ShaderServiceDestroy(service);
+    // Both compiles ran as blocking jobs of the job system, not on a thread of the service.
+    TEST_CHECK(jobSystem.Stats().m_BlockingExecutedCount >= 2);
 
     // A new service finds the blobs on disk.
-    service = ShaderServiceCreate({ .m_CacheDirectory = cache.string() });
+    service = ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
     SubmitShader(*service, { .m_Key = 9, .m_Hlsl = hlsl, .m_Target = ShaderTarget::DXIL });
     ShaderResult disk;
     QueryShader(*service, 9, ShaderTarget::DXIL, &disk);
@@ -756,4 +763,107 @@ TEST_CASE(MaterialXRoundTripTexturedGraph)
     Fixture f;
     BuildTextured(f);  // image texture: slot 2, scale 2, uv linked
     CheckMaterialXRoundTrip(f);
+}
+
+// CompileMaterials runs one job per material on the shared job system: same text as the serial pipeline at any worker
+// count, and the job system's ParallelFor item counter moves by exactly the number of materials.
+TEST_CASE(CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem)
+{
+    constexpr u32 MATERIAL_COUNT = 6;
+    constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
+    std::vector<std::unique_ptr<Fixture>> fixtures;
+    std::vector<CompileRequest> requests;
+    for (u32 i = 0; i < MATERIAL_COUNT; ++i)
+    {
+        fixtures.push_back(std::make_unique<Fixture>());
+        BuildFullGraph(*fixtures.back());
+        requests.push_back({ .m_Graph = &fixtures.back()->m_Graph, .m_Defaults = &fixtures.back()->m_Defaults, .m_Options = {} });
+    }
+    Ir referenceIr;
+    std::vector<Diagnostic> referenceDiagnostics;
+    TEST_REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics));
+    Optimize(referenceIr);
+    const std::string referenceHlsl = EmitHlsl(referenceIr);
+    const std::string referenceDump = DumpIr(referenceIr);
+
+    for (const u32 workers : WORKER_COUNTS)
+    {
+        jobs::JobSystem jobSystem(workers);
+        std::vector<CompileResult> results(MATERIAL_COUNT);
+        const jobs::JobStats before = jobSystem.Stats();
+        CompileMaterials({ .m_Jobs = &jobSystem }, TestCatalog(), requests, results);
+        const jobs::JobStats after = jobSystem.Stats();
+        TEST_CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == MATERIAL_COUNT);
+        for (const CompileResult& result : results)
+        {
+            TEST_CHECK(result.m_IsOk);
+            TEST_CHECK(result.m_Hlsl == referenceHlsl);
+            TEST_CHECK(DumpIr(result.m_Ir) == referenceDump);
+        }
+    }
+}
+
+// The shader service's description and statistics are reflected (they live in the application's registry).
+TEST_CASE(ShaderServiceTypesAreReflected)
+{
+    reflect::Registry registry = reflect::MakeRegistry();
+    if (!RegisterNodeRecords(registry))
+    {
+        return;  // a build without the catalogue has no generated tables
+    }
+    std::string errors;
+    TEST_REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+    const reflect::TypeInfo* desc = reflect::FindType(registry, "material::ShaderServiceDesc");
+    const reflect::TypeInfo* stats = reflect::FindType(registry, "material::ShaderServiceStats");
+    TEST_REQUIRE(desc != nullptr && stats != nullptr);
+    TEST_CHECK(desc->m_FieldCount == 2);
+    TEST_CHECK(stats->m_FieldCount == 4);
+    const reflect::TypeInfo* optimize = reflect::FindType(registry, "material::OptimizeStats");
+    TEST_REQUIRE(optimize != nullptr);
+    TEST_CHECK(optimize->m_FieldCount == 4);
+}
+
+// The interpreter image equals a per-pixel serial Interpret at any worker count, and moves the ParallelFor counter by one item per row.
+TEST_CASE(InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem)
+{
+    constexpr u32 IMAGE_WIDTH = 17;
+    constexpr u32 IMAGE_HEIGHT = 13;
+    constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
+    Fixture fixture;
+    BuildFullGraph(fixture);
+    Ir ir;
+    std::vector<Diagnostic> diagnostics;
+    TEST_REQUIRE(Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
+    Optimize(ir);
+    TEST_REQUIRE(ir.Count() > 2);
+    const std::vector<u32> valueIds = { 0, ir.Count() / 2, ir.Count() - 1 };
+
+    std::vector<Vec4> reference;
+    for (u32 y = 0; y < IMAGE_HEIGHT; ++y)
+    {
+        for (u32 x = 0; x < IMAGE_WIDTH; ++x)
+        {
+            std::vector<Vec4> values;
+            MaterialSurface surface;
+            Interpret(ir, ImagePixelInputs(x, y, IMAGE_WIDTH, IMAGE_HEIGHT), {}, values, &surface);
+            for (const u32 id : valueIds)
+            {
+                reference.push_back(values[id]);
+            }
+        }
+    }
+    for (const u32 workers : WORKER_COUNTS)
+    {
+        jobs::JobSystem jobSystem(workers);
+        std::vector<Vec4> colors;
+        const jobs::JobStats before = jobSystem.Stats();
+        InterpretImage({ .m_Jobs = &jobSystem }, ir, {}, IMAGE_WIDTH, IMAGE_HEIGHT, valueIds, colors);
+        const jobs::JobStats after = jobSystem.Stats();
+        TEST_CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == IMAGE_HEIGHT);
+        TEST_REQUIRE(colors.size() == reference.size());
+        TEST_CHECK(std::memcmp(colors.data(), reference.data(), colors.size() * sizeof(Vec4)) == 0);
+    }
+    std::vector<Vec4> inlineColors;
+    InterpretImage({}, ir, {}, IMAGE_WIDTH, IMAGE_HEIGHT, valueIds, inlineColors);  // no job system: inline rows
+    TEST_CHECK(std::memcmp(inlineColors.data(), reference.data(), inlineColors.size() * sizeof(Vec4)) == 0);
 }

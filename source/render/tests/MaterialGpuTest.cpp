@@ -335,6 +335,8 @@ bool SavePng(const std::string& path, const std::vector<u8>& rgba, u32 size)
     return ok;
 }
 
+constexpr u32 TEST_WORKER_COUNT = 2;  // workers of the test's own job system
+
 struct TestContext
 {
     Device* m_Device = nullptr;
@@ -432,8 +434,10 @@ void RunFixture(TestContext& context, void (*build)(Fixture&), bool bakeDefaults
     }
 
     // The lit preview draws something other than the background.
+    jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+    const RenderContext renderContext{ .m_Jobs = &jobSystem };
     MaterialPreview preview;
-    if (CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, 128))
+    if (CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, 128, renderContext))
     {
         SetPreviewProgram(preview, &program);
         std::vector<u8> rgba;
@@ -599,8 +603,10 @@ void RunEditorFeed(TestContext& context)
     {
         params.insert(params.end(), { p.m_X, p.m_Y, p.m_Z, p.m_W });
     }
+    jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+    const RenderContext renderContext{ .m_Jobs = &jobSystem };
     MaterialPreview preview;
-    if (!CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, 128))
+    if (!CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, 128, renderContext))
     {
         Check(context, false, "preview created");
         return;
@@ -698,7 +704,9 @@ void RunEditorPreview(TestContext& context)
     {
         return;
     }
+    jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
     EditorPreview preview;
+    preview.m_Context = { .m_Jobs = &jobSystem };
     EditorPreviewInput input = { .m_Version = 1, .m_Hlsl = &hlsl, .m_Parameters = &params };
     SDL_Texture* texture = nullptr;
     for (int attempt = 0; attempt < 400 && texture == nullptr; ++attempt)  // the compile runs in the background
@@ -1026,7 +1034,8 @@ int main(int argc, char** argv)
     // compiling the same text at the same time would overwrite each other's temporary files.
     const std::filesystem::path privateDirectory =
         std::filesystem::temp_directory_path() / ("prismlab_material_test_" + std::to_string(SDL_GetTicksNS()));
-    context.m_ShaderService = material::ShaderServiceCreate({ .m_CacheDirectory = privateDirectory.string() });
+    jobs::JobSystem compileJobs(TEST_WORKER_COUNT);
+    context.m_ShaderService = material::ShaderServiceCreate({ .m_CacheDirectory = privateDirectory.string() }, &compileJobs);
     std::printf
     (
         "material golden on %s, DXC %s\n",

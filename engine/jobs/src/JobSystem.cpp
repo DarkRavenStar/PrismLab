@@ -418,6 +418,8 @@ struct alignas(CACHE_LINE_SIZE) JobSystem::ThreadStats
     std::atomic<u64> m_StolenCount{ 0 };
     std::atomic<u64> m_StealMissCount{ 0 };
     std::atomic<u64> m_InlineOverflowCount{ 0 };
+    std::atomic<u64> m_ParallelForCallCount{ 0 };
+    std::atomic<u64> m_ParallelForItemCount{ 0 };
 };
 
 // JobWaitKind::SUSPEND_FIBER: one fiber of one thread (a pooled fiber, or the thread's own context). It is parked
@@ -1575,6 +1577,11 @@ void JobSystem::ResumeParkedWaiter(Counter&)
 // for every job; that is the lifetime rule the Counter comment in JobSystem.h relies on.
 void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkFunction function, void* context)
 {
+    {
+        ThreadStats& callerStats = m_ThreadStats[CurrentThreadIndex()];
+        callerStats.m_ParallelForCallCount.fetch_add(1, std::memory_order_relaxed);
+        callerStats.m_ParallelForItemCount.fetch_add(count, std::memory_order_relaxed);
+    }
     if (count == 0)
     {
         return;
@@ -1700,6 +1707,8 @@ JobStats JobSystem::Stats() const
         total.m_StolenCount += m_ThreadStats[i].m_StolenCount.load(std::memory_order_relaxed);
         total.m_StealMissCount += m_ThreadStats[i].m_StealMissCount.load(std::memory_order_relaxed);
         total.m_InlineOverflowCount += m_ThreadStats[i].m_InlineOverflowCount.load(std::memory_order_relaxed);
+        total.m_ParallelForCallCount += m_ThreadStats[i].m_ParallelForCallCount.load(std::memory_order_relaxed);
+        total.m_ParallelForItemCount += m_ThreadStats[i].m_ParallelForItemCount.load(std::memory_order_relaxed);
     }
     if (m_BlockingLane != nullptr)
     {

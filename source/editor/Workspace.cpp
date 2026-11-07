@@ -738,12 +738,12 @@ void DrawInspector(Workspace& workspace)
         ImGui::TextDisabled("%s", workspace.m_Document->NodeKinds()[kind].m_Description);
     }
     ImGui::Spacing();
-    if (IsReflectionAvailable())
+    if (IsReflectionAvailable(workspace.m_NodeSettingsInspector))
     {
         // Generated from the NodeSettings type table (engine/reflect): add a tagged field there and it shows up here.
         const NodeSettings before = ReadNodeSettings(row);
         NodeSettings after = before;
-        if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen) && DrawNodeSettingsInspector(after))
+        if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen) && DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, after))
         {
             ApplyNodeSettings(*workspace.m_Document, workspace.m_Canvas.m_IsNodeSelected, node, before, after);
         }
@@ -1622,9 +1622,11 @@ void LoadScene(Workspace& workspace, const char* name)
     );
 }
 
-void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options)
+void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine)
 {
     workspace.m_Options = options;
+    workspace.m_Engine = engine;
+    workspace.m_StressPanel.m_Context = { .m_Jobs = engine.m_Jobs };
     workspace.m_ShouldResetLayout = options.m_ShouldResetLayout;
     LogToWorkspace(workspace, LogLevel::INFO, "PrismLab editor started");
     LogToWorkspace
@@ -1640,9 +1642,10 @@ void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options)
         "Viewport: live GPU preview when a GPU and DXC are available, else a CPU placeholder"
     );
     SetFrameGraph(workspace.m_FrameGraphPanel, MakeDemoFrameGraph(), false);
+    BindOutliner(workspace.m_OutlinerPanel, engine);
     // The outliner starts with the viewer's built-in model; the viewer re-fills it when it loads a glTF file.
     SetOutlinerModel(workspace.m_OutlinerPanel, render::MakeMaterialGridModel(MATERIAL_GRID_COLUMNS, MATERIAL_GRID_ROWS), "");
-    if (RegisterEditorReflection())
+    if (engine.m_Registry && BindNodeSettingsInspector(workspace.m_NodeSettingsInspector, *engine.m_Registry))
     {
         LogToWorkspace(workspace, LogLevel::OK, "Inspector: generated from engine/reflect type tables");
     }
@@ -1670,6 +1673,7 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
         LoadScene(workspace, workspace.m_PendingScene.c_str());
         workspace.m_PendingScene.clear();
     }
+    workspace.m_Document->SetJobSystem(workspace.m_Engine.m_Jobs);
     workspace.m_Document->Update();
     if (const MaterialResult* material = workspace.m_Document->Material())
     {

@@ -18,6 +18,7 @@
 #include <core/Allocator.h>
 #include <graph/Graph.h>
 #include <material/Ir.h>
+#include <reflect/MetaTags.h>
 #include <material/NodeCatalog.h>
 
 namespace material
@@ -90,6 +91,7 @@ inline bool Lower
 // Structural checks: arguments defined before use, argument types, exactly one OUTPUT last-reachable.
 bool ValidateIr(const Ir& ir, std::string* error);
 
+META_STRUCT(inspect, stats)
 struct OptimizeStats
 {
     u32 m_Folded = 0;

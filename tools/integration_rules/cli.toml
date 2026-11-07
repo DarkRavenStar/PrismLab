@@ -1,0 +1,8 @@
+# Command-line flags come from reflected option structs (reflect/CommandLine.h).
+# source/editor/main.cpp keeps a hand parser only as the fallback for builds without reflection.
+[[rule]]
+name = "no-hand-parsed-flags"
+pattern = 'strcmp\(\s*argv'
+paths = ["source/editor/*", "source/app/*"]
+exclude = ["source/editor/main.cpp"]
+message = "declare a reflected option struct and use reflect::ParseCommandLine"

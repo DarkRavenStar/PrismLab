@@ -153,6 +153,13 @@ The order of links inside a socket's adjacency list is not part of the state and
 - **A new command** (move node, set socket default): add a `CommandKind`, push its before/after records in the edit function, handle it in `RevertCommand`, `ApplyCommand`, and in `FreeUndoneCommandRows`/`FreeAppliedCommandRows` if it retires rows.
 - **A new table** (frames, parameters): one `core::HandlePool<Tag>` plus columns, same retire/revive/release life cycle (`HandlePoolLifecycle.h`).
 
+## Levels and parallel evaluation ([Graph.h](include/graph/Graph.h), [GraphJobs.h](include/graph/GraphJobs.h))
+
+`TopologicalLevels(graph, &levels)` groups the nodes by dependency level: nodes of one level never depend on each other.
+`ForEachNodeByLevel(jobSystem, levels, grain, fn)` calls `fn(node, level)` for every node, one `ParallelFor` per level, levels one after another.
+The function reads what earlier levels wrote and writes only data of its own node, so the result does not depend on the worker count.
+
+
 ## Tests
 
 `engine_graph_tests` (CTest) runs [api_tests.cpp](tests/api_tests.cpp) and [SupportTests.cpp](tests/SupportTests.cpp).

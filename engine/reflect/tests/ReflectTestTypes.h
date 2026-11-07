@@ -71,6 +71,19 @@ struct Node
     u16 m_SmallUnsigned = 0;
 };
 
+META_STRUCT(stats)
+struct PlotProbe
+{
+    META_PROPERTY(plot)
+    u32 m_Count = 0;
+    META_PROPERTY(plot)
+    f32 m_Milliseconds = 0.0f;
+    META_PROPERTY(plot)
+    bool m_IsBusy = false;
+    u32 m_NotPlotted = 5;
+    std::string m_Label;
+};
+
 META_STRUCT()
 struct Scene
 {

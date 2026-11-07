@@ -29,12 +29,12 @@ bool CreateEditorPreview(EditorPreview& preview)
     char shaderDirectory[512];
     DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
     if (!LoadShaderBlobs(shaderDirectory, preview.m_Blobs) ||
-        !CreateMaterialPreview(preview.m_Preview, preview.m_Device, preview.m_Blobs, EDITOR_PREVIEW_SIZE))
+        !CreateMaterialPreview(preview.m_Preview, preview.m_Device, preview.m_Blobs, EDITOR_PREVIEW_SIZE, preview.m_Context))
     {
         DestroyDevice(preview.m_Device);
         return false;
     }
-    preview.m_Service = material::ShaderServiceCreate({});
+    preview.m_Service = material::ShaderServiceCreate({}, preview.m_Context.m_Jobs);
     SetPreviewProgram(preview.m_Preview, &preview.m_Program);
     preview.m_IsReady = true;
     return true;

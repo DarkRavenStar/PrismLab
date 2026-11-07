@@ -140,6 +140,14 @@ A node of an existing form (a new `direct` math node) is exported and imported b
 
 Command line: `prismlab_cli --import-mtlx in.mtlx [--material name] [--export-mtlx out.mtlx] [--hlsl out.hlsl]` and `prismlab_cli --export-mtlx out.mtlx [--sample copper]` ([../cli/main.cpp](../cli/main.cpp)); editor: File > Import MaterialX... / Export MaterialX... ([../editor/MaterialXFile.h](../editor/MaterialXFile.h)); `MaterialDocument::Describe` and `MakeMaterialDocument` bridge the editor document and the description.
 
+## Work on the job system ([CompileSystem.h](CompileSystem.h), [ShaderService.h](ShaderService.h))
+
+`material::CompileMaterials(context, catalogue, requests, results)` lowers, optimises and emits HLSL for several graphs, one job per material, on the job system in `MaterialContext`.
+`material::InterpretImage(context, ir, parameters, width, height, valueIds, colors)` evaluates a material over an image, one job per row; the editor's node thumbnails use it.
+Both give the same result for any worker count.
+`ShaderServiceCreate(desc, &jobSystem)` runs each DXC compile as a blocking job (`SubmitBlocking`); the job system's `m_BlockingThreadCount` is the number of compiles that overlap, and the service starts no thread of its own.
+
+
 ## Tests and benchmark
 
 - `prismlab_material_tests` ([tests/MaterialTests.cpp](tests/MaterialTests.cpp), [tests/MaterialXTests.cpp](tests/MaterialXTests.cpp)): MaterialX round trips of the graph fixtures, the exporter against [tests/golden/copper.mtlx](tests/golden/copper.mtlx), the importer against the hand-written files in [tests/mtlx](tests/mtlx), malformed and truncated input; catalogue from the records and bad records; interpreter against hand-computed values (every node kind, baked and parameter mode, before and after optimisation); folding, CSE and DCE counts; parameter edit without recompile; source mapping; malformed graphs (no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch, cycle); textures (the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, a linked slot rejected); golden IR and HLSL in [tests/golden](tests/golden) (`MATERIAL_UPDATE_GOLDEN=1` rewrites them; review the diff); DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, a burst of six superseding edits, a textured material with its own declarations (skipped with a message when DXC is not found, e.g. in WSL).
