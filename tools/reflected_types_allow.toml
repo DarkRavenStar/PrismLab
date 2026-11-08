@@ -27,4 +27,6 @@ allow = [
     "source/render/SceneTables.h:InstanceDesc",
     "source/render/framegraph/FrameGraph.h:FrameGraphTextureDesc",
     "source/render/framegraph/FrameGraph.h:FrameGraphAttachmentDesc",
+    "source/scene/Scene.h:NodeDesc",
+    "source/scene/ModelScene.h:ExtractStats",
 ]

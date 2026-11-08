@@ -27,7 +27,14 @@
 #include <string>
 #include <vector>
 
+#ifdef __ANDROID__
+// A command-line process on Android has no SDL_main entry; SDL_SetMainReady() below tells SDL that this is intended.
+#define SDL_MAIN_HANDLED
+#endif
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h>
+#endif
 #include <core/Log.h>
 #include <profile/Profile.h>
 #include <render/Cull.h>
@@ -1165,6 +1172,9 @@ int RunStressGpu(const FormatOptions& options)
 
 int main(int argc, char** argv)
 {
+#ifdef __ANDROID__
+    SDL_SetMainReady();
+#endif
     const FormatOptions options = ParseOptions(argc, argv);
     if (options.m_PrintCapabilities)
     {

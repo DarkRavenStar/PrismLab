@@ -458,7 +458,7 @@ bool OutlinerSave(OutlinerPanel& panel)
 {
 #if defined(PRISMLAB_HAS_REFLECT)
     std::string error;
-    if (!panel.m_Registry != nullptr && scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
+    if (panel.m_Registry == nullptr || !scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
     {
         panel.m_Status = "save: " + error;
         return false;
@@ -475,7 +475,7 @@ bool OutlinerLoad(OutlinerPanel& panel)
 {
 #if defined(PRISMLAB_HAS_REFLECT)
     std::string error;
-    if (!panel.m_Registry != nullptr && scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
+    if (panel.m_Registry == nullptr || !scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
     {
         panel.m_Status = "load: " + error;
         return false;
