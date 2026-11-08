@@ -78,4 +78,10 @@ They can reach as far as half the field range (`ui::MaxStyleReachEm`); `ui::Clam
 
 ### Third-party code
 
-[msdfgen](third_party/msdfgen) (MIT, generator only) and [stb_truetype](third_party/stb_truetype) (public domain or MIT, outlines and metrics only); see [third_party/README.md](third_party/README.md).
+[msdfgen](third_party/msdfgen) (MIT, generator only), [FreeType](third_party/freetype) (FTL, glyph outlines, metrics and kerning; the default source) and [stb_truetype](third_party/stb_truetype) (public domain or MIT, the same job, kept beside FreeType); see [third_party/README.md](third_party/README.md).
+
+Outline sources: `FontSettings::m_OutlineBackend` picks `FREETYPE` (default) or `STB_TRUETYPE`; both give the same atlas for TrueType fonts (cell sizes within one texel, advances and kerning pair counts equal, the rendered line differs by well under one grey level; test `FreeTypeAndStbGiveTheSameAtlas`).
+FreeType reads the font through the allocator passed to `BuildMsdfAtlas(..., atlas, allocator)`: its library object is made with `FT_New_Library` and an `FT_Memory` whose callbacks call `core::AllocateUnsized` / `ReallocateUnsized` / `FreeUnsized`, everything is released before the call returns (test `FreeTypeReadsTheFontThroughThePassedAllocator`).
+Pair kerning comes from stb_truetype for both backends: FreeType reads only the legacy `kern` table (GPOS pair adjustments need HarfBuzz), stb_truetype reads both, and the default font kerns through GPOS.
+FreeType objects are not thread-safe, so the outline loading runs on the calling thread; the distance fields are still generated in parallel on the job system.
+Only the outline-loading part is built (TrueType and CFF drivers); the module list in `ftmodule.h` and the zlib switch in `ftoption.h` are the two local changes to the vendored copy.

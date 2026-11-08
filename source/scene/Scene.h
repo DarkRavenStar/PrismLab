@@ -11,6 +11,12 @@
 //   scene::UpdateTransforms(scene, jobSystem);                             // ParallelFor per hierarchy level
 //   const core::Affine& world = scene::WorldOf(scene, child);
 //
+// Two backends run the per-frame part (propagation of world matrices and visibility); the tables stay the document in both:
+//   SceneBackend::DOD  the level-order kernel below (ParallelFor per level),
+//   SceneBackend::ENTITIES  an engine/entities world mirrors the rows (scene/entities/EntityMirror.h) and its schedule propagates; a scene deeper
+//                      than ENTITIES_MAX_HIERARCHY_DEPTH, or a build without engine/entities (PRISMLAB_WITH_ENTITIES off), falls back to DOD.
+// The default comes from the CMake option PRISMLAB_SCENE_BACKEND (dod or entities); SetSceneBackend switches one scene at run time.
+//
 // Rows move only inside FlushStructure (Update and every row reader call it): CreateNode appends, SetParent edits the parent
 // column, DestroyNode marks the subtree; the next flush counting-sorts the rows by depth. Handles stay valid across a flush,
 // row numbers do not.
@@ -43,6 +49,34 @@ constexpr u32 SCENE_FILE_VERSION = 1;
 
 struct NodeTag
 {
+};
+
+enum class SceneBackend : u8
+{
+    DOD,  // the level-order kernel in Scene.cpp
+    entity store,  // the engine/entities mirror (scene/entities/EntityMirror.h)
+};
+
+#if defined(PRISMLAB_SCENE_BACKEND_ENTITIES)
+constexpr SceneBackend DEFAULT_SCENE_BACKEND = SceneBackend::ENTITIES;
+#else
+constexpr SceneBackend DEFAULT_SCENE_BACKEND = SceneBackend::DOD;
+#endif
+
+struct EntityMirror;  // scene/entities/EntityMirror.h; only built with PRISMLAB_WITH_ENTITIES
+
+// Owns the entity store mirror of a scene. The mirror is a cache of the tables, so a copied scene starts without one and builds its own
+// on its first entity store update; a moved scene takes it along.
+struct EntityMirrorSlot
+{
+    EntityMirror* m_Mirror = nullptr;
+
+    EntityMirrorSlot() = default;
+    EntityMirrorSlot(const EntityMirrorSlot& other);
+    EntityMirrorSlot(EntityMirrorSlot&& other) noexcept;
+    EntityMirrorSlot& operator=(const EntityMirrorSlot& other);
+    EntityMirrorSlot& operator=(EntityMirrorSlot&& other) noexcept;
+    ~EntityMirrorSlot();
 };
 
 using NodeHandle = core::Handle<NodeTag>;  // 32-bit slot + 32-bit generation; null = default
@@ -95,6 +129,10 @@ struct SceneRuntime
     bool m_HasChangedRows = false;  // some m_WorldChanged byte is 1
     u32 m_DeadCount = 0;
     u64 m_Version = 0;  // bumped by every edit: panels and the renderer link compare it to know when to refresh
+    u64 m_StructureVersion = 0;  // bumped when rows were added, removed or reordered (the entity store mirror rebuilds on a change)
+    SceneBackend m_Backend = DEFAULT_SCENE_BACKEND;
+    u32 m_EntityFallbackCount = 0;  // entity store propagations that ran on the DOD kernel instead (too deep, or no engine/entities in the build)
+    EntityMirrorSlot m_EntityMirror;
 };
 
 // The scene. The reflected columns are the file format (one entry per row, parent as the row number of the parent); rows are in
@@ -165,8 +203,15 @@ u32 SelectionCount(const SceneTables& scene);
 // Propagates local transforms to world matrices (and own-and-ancestors visibility). Level L is one ParallelFor over its rows
 // (levels with few rows run inline); a row is recomputed when it or its parent changed. Does nothing when no row is dirty.
 void UpdateTransforms(SceneTables& scene, jobs::JobSystem& jobs);
-// The same kernel on the calling thread, level by level.
+// The same kernel on the calling thread, level by level (the entity store backend runs its schedule in inline mode).
 void UpdateTransformsSerial(SceneTables& scene);
+// Picks the backend of the next propagation. Switching drops nothing: the tables are the data, the entity store mirror is rebuilt.
+void SetSceneBackend(SceneTables& scene, SceneBackend backend);
+// "dod" / "entities" (command lines: --scene-backend=entities); false for anything else.
+bool ParseSceneBackend(const char* text, SceneBackend& out);
+const char* SceneBackendName(SceneBackend backend);
+// True when this build has the entity store backend (PRISMLAB_WITH_ENTITIES).
+bool IsEntityBackendAvailable();
 // Marks every row dirty (after a load, or to force a full recompute).
 void MarkAllDirty(SceneTables& scene);
 

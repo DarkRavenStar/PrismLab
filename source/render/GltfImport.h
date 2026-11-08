@@ -10,6 +10,13 @@
 // unpacks, KHR_materials_transmission / volume / sheen / iridescence / anisotropy / unlit, specular-glossiness materials,
 // non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
 //
+// Tangents: a TANGENT attribute (VEC4) is imported as is; a primitive whose material has a normal texture and no tangents gets
+// MikkTSpace tangents (GltfImportOptions::m_AreTangentsGenerated), which splits vertices at seams before the mesh optimisation.
+//
+// Mesh optimisation: unless GltfImportOptions::m_IsMeshOptimized is false, every primitive gets its triangles reordered for the
+// GPU vertex cache and its vertices for the vertex fetch (same triangles, so the picture does not change), and optionally LOD
+// levels (ModelPrimitive::m_Lods); the figures are in GltfReport::m_MeshOptimization.
+//
 // Parallel decoding: images are decoded one task each on the job system the caller passes in GltfImportOptions (the importer
 // never creates threads or reads a global); without one they decode one after the other. The result is identical either way.
 #pragma once
@@ -20,19 +27,26 @@
 #include <core/BasicTypes.h>
 #include <jobs/JobSystem.h>
 
+#include "MeshOptimize.h"
 #include "ModelAsset.h"
+#include "Tangents.h"
 
 namespace render
 {
 struct GltfReport
 {
     std::string m_Error;  // empty on success
+    TangentReport m_Tangents;  // tangents made with MikkTSpace for normal-mapped primitives that had none
+    OptimizeReport m_MeshOptimization;  // vertex cache and fetch figures before and after, LOD levels made (when optimised)
     std::vector<std::string> m_Warnings;
 };
 
 struct GltfImportOptions
 {
-    jobs::JobSystem* m_Jobs = nullptr;  // image decoding runs on it when set (the app's job system); null = inline
+    jobs::JobSystem* m_Jobs = nullptr;  // image decoding and mesh optimisation run on it when set (the app's job system); null = inline
+    bool m_AreTangentsGenerated = true;  // MikkTSpace tangents for normal-mapped primitives without a TANGENT attribute (Tangents.h)
+    bool m_IsMeshOptimized = true;  // reorder triangles and vertices with meshoptimizer after the import (MeshOptimize.h)
+    MeshOptimizeOptions m_MeshOptions = {};  // what the optimisation does; set m_LodCount to also build simplified levels
 };
 
 // Reads `path` (a .gltf or .glb); external files are looked up next to it.

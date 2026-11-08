@@ -63,7 +63,7 @@ The layers, ownership and the use of jobs, reflection, profiling and the frame g
 
 | Folder | What |
 |---|---|
-| [engine/](engine/README.md) | Reusable engine modules: `core`, `profile`, `jobs`, `graph`, `reflect`, `ui`, `test` |
+| [engine/](engine/README.md) | Reusable engine modules: `core`, `profile`, `jobs`, `compress`, `graph`, `reflect`, `ui`, `test` |
 | [source/editor](source/editor) | The editor application: panels, canvas document, entry point |
 | [source/material](source/material/README.md) | Material graph compiler and interpreter |
 | [source/render](source/render/README.md) | Renderer, frame graph, GPU culling, glTF and IBL |

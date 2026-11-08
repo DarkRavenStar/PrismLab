@@ -1,7 +1,7 @@
 // source/scene/bench/SceneBench.cpp
 // scene_bench: transform propagation of the scene tables at 10k / 100k / 1M nodes.
 //
-// Usage: scene_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
+// Usage: scene_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8] [--backend dod|entities|both]
 // Best of N runs (default 7). Not a CTest test; build in Release and run with nothing else running.
 // Paradigm: DOD. Free functions over the public tables of Scene.h; the only class used is jobs::JobSystem.
 //
@@ -11,6 +11,9 @@
 // found four ways: (A) parent row index, the shipped layout; (B) parent slot of a handle, one extra indirection through the slot
 // table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks to its
 // root (the cost of not keeping rows sorted). All four produce the same matrices (checked by checksum).
+// --backend runs part 1 on SceneBackend::DOD, ::ENTITIES (the engine/entities mirror, scene/entities/EntityMirror.h) or both (default dod); a
+// shape deeper than ENTITIES_MAX_HIERARCHY_DEPTH prints "dod-fallback". Part 3 (with entities or both) measures a structural edit: one
+// node created and destroyed, each followed by UpdateTransforms (the DOD flush re-sorts rows, the entity store mirror is rebuilt).
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -133,14 +136,16 @@ f64 BestOf(u32 repeat, Function function)
 }
 
 // ------------------------------------------------------------------------------------------------ part 1
-void RunShipped(Shape shape, u32 count, u32 repeat, const std::vector<u32>& workerCounts)
+void RunShipped(Shape shape, u32 count, u32 repeat, const std::vector<u32>& workerCounts, SceneBackend backend)
 {
     SceneTables scene;
+    SetSceneBackend(scene, backend);
     const std::vector<NodeHandle> handles = BuildScene(scene, shape, count);
     jobs::JobSystem inlineJobs({ .m_WorkerThreadCount = 0 });
     UpdateTransforms(scene, inlineJobs);  // first full pass
     const u64 checksum = SceneChecksum(scene);
-    std::printf("%-12s %8u nodes %4u levels | serial full %8.3f ms |", ShapeName(shape), count, LevelCount(scene),
+    std::printf("%s %-12s %8u nodes %4u levels | serial full %8.3f ms |", SceneBackendName(backend), ShapeName(shape), count,
+                LevelCount(scene),
                 BestOf(repeat, [&]() { MarkAllDirty(scene); UpdateTransformsSerial(scene); }));
     for (u32 workers : workerCounts)
     {
@@ -166,7 +171,29 @@ void RunShipped(Shape shape, u32 count, u32 repeat, const std::vector<u32>& work
     }
     MarkAllDirty(scene);
     UpdateTransformsSerial(scene);
-    std::printf(" %s\n", SceneChecksum(scene) == checksum ? "same" : "DIFFERENT");
+    std::printf(" %s%s\n", SceneChecksum(scene) == checksum ? "same" : "DIFFERENT",
+                backend == SceneBackend::ENTITIES && scene.m_Runtime.m_EntityFallbackCount != 0 ? " dod-fallback" : "");
+}
+
+// ------------------------------------------------------------------------------------------------ part 3
+// One structural edit pair per sample: create a node under a root, propagate, destroy it, propagate.
+void RunStructural(Shape shape, u32 count, u32 repeat, u32 workers, SceneBackend backend)
+{
+    SceneTables scene;
+    SetSceneBackend(scene, backend);
+    const std::vector<NodeHandle> handles = BuildScene(scene, shape, count);
+    jobs::JobSystem jobs({ .m_WorkerThreadCount = workers });
+    UpdateTransforms(scene, jobs);
+    const f64 edit = BestOf(repeat, [&]()
+    {
+        const NodeHandle added = CreateNode(scene, { .m_Parent = handles[0], .m_Name = "added" });
+        UpdateTransforms(scene, jobs);
+        DestroyNode(scene, added);
+        UpdateTransforms(scene, jobs);
+    });
+    std::printf("%s %-12s %8u nodes | %uw create+propagate+destroy+propagate %9.3f ms%s\n", SceneBackendName(backend),
+                ShapeName(shape), count, workers, edit,
+                backend == SceneBackend::ENTITIES && scene.m_Runtime.m_EntityFallbackCount != 0 ? " dod-fallback" : "");
 }
 
 // ------------------------------------------------------------------------------------------------ part 2
@@ -341,6 +368,7 @@ int main(int argc, char** argv)
     u32 repeat = DEFAULT_REPEAT;
     std::vector<u32> sizes = { 10000, 100000, 1000000 };
     std::vector<u32> workers = { 0, 4, 8 };
+    std::vector<SceneBackend> backends = { SceneBackend::DOD };
     for (int i = 1; i + 1 < argc; i += 2)
     {
         if (std::strcmp(argv[i], "--repeat") == 0)
@@ -355,6 +383,18 @@ int main(int argc, char** argv)
         {
             workers = ParseList(argv[i + 1]);
         }
+        else if (std::strcmp(argv[i], "--backend") == 0)
+        {
+            SceneBackend backend = SceneBackend::DOD;
+            if (std::strcmp(argv[i + 1], "both") == 0)
+            {
+                backends = { SceneBackend::DOD, SceneBackend::ENTITIES };
+            }
+            else if (ParseSceneBackend(argv[i + 1], backend))
+            {
+                backends = { backend };
+            }
+        }
     }
     const Shape shapes[] = { Shape::FLAT, Shape::WIDE, Shape::NARROW, Shape::CHAINS };
     std::printf("Part 1: UpdateTransforms (best of %u, ms). full = all rows dirty, sparse = %u%% edited, idle = nothing edited\n", repeat,
@@ -363,7 +403,10 @@ int main(int argc, char** argv)
     {
         for (Shape shape : shapes)
         {
-            RunShipped(shape, size, repeat, workers);
+            for (SceneBackend backend : backends)
+            {
+                RunShipped(shape, size, repeat, workers, backend);
+            }
         }
     }
     std::printf("\nPart 2: how the parent matrix is found, full recompute, ms\n");
@@ -373,6 +416,21 @@ int main(int argc, char** argv)
         for (Shape shape : shapes)
         {
             RunLookupVariants(shape, size, repeat, lookupWorkers);
+        }
+    }
+    if (std::find(backends.begin(), backends.end(), SceneBackend::ENTITIES) == backends.end())
+    {
+        return 0;
+    }
+    std::printf("\nPart 3: structural edit (best of %u, ms)\n", repeat);
+    for (u32 size : sizes)
+    {
+        for (Shape shape : shapes)
+        {
+            for (SceneBackend backend : backends)
+            {
+                RunStructural(shape, size, repeat, lookupWorkers, backend);
+            }
         }
     }
     return 0;

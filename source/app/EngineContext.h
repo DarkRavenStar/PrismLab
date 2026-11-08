@@ -17,11 +17,17 @@ namespace reflect
 struct Registry;
 }  // namespace reflect
 
+namespace core
+{
+struct MemoryContext;
+}  // namespace core
+
 namespace app
 {
 struct EngineContext
 {
     jobs::JobSystem* m_Jobs = nullptr;              // shared worker pool; never null in the editor
     const reflect::Registry* m_Registry = nullptr;  // finalized; null when reflection is not built in
+    const core::MemoryContext* m_Memory = nullptr;  // persistent heap and per-thread scratch arenas; null = heap only
 };
 }  // namespace app

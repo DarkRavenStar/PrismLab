@@ -44,6 +44,7 @@ struct WorkspaceOptions
     f32 m_Zoom = 1.0f;
     i32 m_FocusNode = -1;
     bool m_ShouldResetLayout = false;     // rebuild the default dock layout even if imgui.ini has one
+    const char* m_SceneBackend = "";      // "dod" or "entities" (scene::SceneBackend); empty = the build's default
 };
 
 // What the File menu asked the window host to do (it opens the file dialog and clears the request).
@@ -52,6 +53,8 @@ enum class FileRequest : u8
     NONE,
     IMPORT_MATERIALX,
     EXPORT_MATERIALX,
+    OPEN_DOCUMENT,
+    SAVE_DOCUMENT,
 };
 
 struct Workspace

@@ -4,6 +4,7 @@
 
 #include <editor/GraphDocument.h>
 #include <editor/MockNodeKinds.h>
+#include <editor/NodeSettingsInspector.h>
 #include <ui/Canvas.h>
 
 namespace
@@ -284,6 +285,7 @@ void GraphDocument::PushEntry(const char* label, bool graphStep, bool uiSnapshot
     m_Undo.push_back(std::move(entry));
     m_Redo.clear();
     m_CoalesceKey = ui::INVALID_INDEX;
+    m_FieldCoalesceKey = 0;
     BumpRevision();
 }
 
@@ -539,6 +541,54 @@ void GraphDocument::SetNodeWidth(u32 node, f32 width)
     BumpRevision();
 }
 
+void GraphDocument::EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits)
+{
+    EnsureView();
+    if (NodeAt(node).m_Generation == 0 || edits.empty())
+    {
+        return;
+    }
+    // The plan works on view indices over the sidecar rows by slot, so translate through the handles.
+    std::vector<u32> liveSlots;
+    std::vector<u32> selectedSlots;
+    for (u32 i = 0; i < m_NodeHandles.size(); ++i)
+    {
+        liveSlots.push_back(m_NodeHandles[i].m_Index);
+        if (i < selection.size() && selection[i])
+        {
+            selectedSlots.push_back(m_NodeHandles[i].m_Index);
+        }
+    }
+    NodeFieldChanges changes = PlanNodeFieldChanges
+    (
+        m_Sidecar.m_Nodes,
+        liveSlots,
+        NodeAt(node).m_Index,
+        selectedSlots,
+        edits
+    );
+    if (changes.m_Changes.empty())
+    {
+        return;
+    }
+    ApplyNodeFieldChanges(m_Sidecar.m_Nodes, changes, true);
+    UndoEntry* newest = m_Undo.empty() ? nullptr : &m_Undo.back();
+    if (newest != nullptr && changes.m_CoalesceKey != 0 && changes.m_CoalesceKey == m_FieldCoalesceKey &&
+        CanMergeNodeFieldChanges(newest->m_Fields, changes))
+    {
+        MergeNodeFieldChanges(newest->m_Fields, changes);  // one drag of a field is one undo step
+    }
+    else
+    {
+        const u64 key = changes.m_CoalesceKey;
+        PushEntry("Edit", false, false);
+        m_Undo.back().m_FieldLabel = changes.m_Label;
+        m_Undo.back().m_Fields = std::move(changes);
+        m_FieldCoalesceKey = key;
+    }
+    BumpRevision();
+}
+
 void GraphDocument::SetSocketValue(u32 socket, f32 value)
 {
     EnsureView();
@@ -626,6 +676,12 @@ bool GraphDocument::Undo()
     redo.m_Label = entry.m_Label;
     redo.m_HasGraphStep = entry.m_HasGraphStep;
     redo.m_HasUiSnapshot = entry.m_HasUiSnapshot;
+    redo.m_FieldLabel = entry.m_FieldLabel;
+    if (!entry.m_Fields.m_Changes.empty())
+    {
+        ApplyNodeFieldChanges(m_Sidecar.m_Nodes, entry.m_Fields, false);
+        redo.m_Fields = std::move(entry.m_Fields);
+    }
     if (entry.m_HasUiSnapshot)
     {
         redo.m_Snapshot = std::move(m_Sidecar);
@@ -638,6 +694,7 @@ bool GraphDocument::Undo()
     }
     m_Redo.push_back(std::move(redo));
     m_CoalesceKey = ui::INVALID_INDEX;
+    m_FieldCoalesceKey = 0;
     BumpRevision();
     return true;
 }
@@ -654,6 +711,12 @@ bool GraphDocument::Redo()
     undo.m_Label = entry.m_Label;
     undo.m_HasGraphStep = entry.m_HasGraphStep;
     undo.m_HasUiSnapshot = entry.m_HasUiSnapshot;
+    undo.m_FieldLabel = entry.m_FieldLabel;
+    if (!entry.m_Fields.m_Changes.empty())
+    {
+        ApplyNodeFieldChanges(m_Sidecar.m_Nodes, entry.m_Fields, true);
+        undo.m_Fields = std::move(entry.m_Fields);
+    }
     if (entry.m_HasUiSnapshot)
     {
         undo.m_Snapshot = std::move(m_Sidecar);
@@ -666,8 +729,24 @@ bool GraphDocument::Redo()
     }
     m_Undo.push_back(std::move(undo));
     m_CoalesceKey = ui::INVALID_INDEX;
+    m_FieldCoalesceKey = 0;
     BumpRevision();
     return true;
 }
 
+NodeSettings GraphDocument::StoredNodeSettings(u32 node) const
+{
+    const graph::NodeHandle handle = NodeAt(node);
+    return handle.m_Generation == 0 ? NodeSettings{} : ReadNodeSettings(m_Sidecar.m_Nodes[handle.m_Index]);
+}
+
+void GraphDocument::SetStoredNodeSettings(u32 node, const NodeSettings& settings)
+{
+    const graph::NodeHandle handle = NodeAt(node);
+    if (handle.m_Generation != 0)
+    {
+        WriteNodeSettings(m_Sidecar.m_Nodes[handle.m_Index], settings);
+        BumpRevision();
+    }
+}
 }  // namespace editor

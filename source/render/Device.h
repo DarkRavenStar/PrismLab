@@ -63,6 +63,13 @@ enum class TextureFormat : u8
     RGBA32F,  // R32G32B32A32_FLOAT: exact readback (material golden: surface fields, no 8-bit rounding)
     D32F,  // D32_FLOAT
     R32F,  // R32_FLOAT: one float channel, a compute storage texture that is also sampled (Hi-Z pyramid levels)
+    // Block-compressed, sampled-only (TextureCompression.h; UploadToTextureLevel takes one block-row-packed level at a time).
+    BC7,  // BC7_RGBA_UNORM
+    BC7_SRGB,  // BC7_RGBA_UNORM_SRGB
+    BC5,  // BC5_RG_UNORM: normal map x and y
+    BC4,  // BC4_R_UNORM: one channel
+    ASTC_4X4,  // ASTC_4x4_UNORM
+    ASTC_4X4_SRGB,  // ASTC_4x4_UNORM_SRGB
 };
 
 enum class TextureType : u8
@@ -150,6 +157,7 @@ enum class VertexFormat : u8
 {
     FLOAT2,
     FLOAT3,
+    FLOAT4,
     UINT1,
 };
 
@@ -217,6 +225,10 @@ struct Capabilities
     bool m_SupportsD32FDepth = false;  // D32_FLOAT as a depth target
     bool m_SupportsRgba32FColor = false;  // R32G32B32A32_FLOAT as a colour target
     bool m_SupportsRgba16FColor = false;  // R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
+    bool m_SupportsBc7 = false;  // BC7 unorm and sRGB as sampled 2D textures
+    bool m_SupportsBc5 = false;  // BC5 unorm
+    bool m_SupportsBc4 = false;  // BC4 unorm
+    bool m_SupportsAstc4x4 = false;  // ASTC 4x4 unorm and sRGB (LDR)
     bool m_SupportsIndirectDraw =
         true;  // SDL GPU has indirect draws; there is no count buffer (needed by the GPU culling tier)
 };

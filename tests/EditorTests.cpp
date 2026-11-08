@@ -1,5 +1,6 @@
 // tests/EditorTests.cpp
 // Editor logic without a window: catalogue lookup and search, MockDocument edits with undo, demo scene integrity.
+#include <cstddef>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -285,10 +286,22 @@ TEST_CASE(EditorNodeSettingsApplyThroughTheDocumentWithUndo)
         const editor::NodeSettings before = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
         TEST_CHECK(before.m_ShowThumbnail);  // Mix Color shows a thumbnail by default
         TEST_CHECK(before.m_Width == ui::NODE_WIDTH);
-        editor::NodeSettings after = before;
-        after.m_ShowThumbnail = false;
-        after.m_IsBypassed = true;
-        editor::ApplyNodeSettings(*doc, selection, node, before, after);
+        const bool isOff = false;
+        const bool isOn = true;
+        const auto flagEdit = [](const char* path, size_t offset, bool from, bool to)
+        {
+            ui::FieldEdit edit;
+            edit.m_FieldPath = path;
+            edit.m_Offset = static_cast<u32>(offset);
+            edit.m_OldBytes = { static_cast<u8>(from) };
+            edit.m_NewBytes = { static_cast<u8>(to) };
+            return edit;
+        };
+        const ui::FieldEdit edits[] = {
+            flagEdit("m_ShowThumbnail", offsetof(editor::NodeSettings, m_ShowThumbnail), isOn, isOff),
+            flagEdit("m_IsBypassed", offsetof(editor::NodeSettings, m_IsBypassed), isOff, isOn),
+        };
+        doc->EditNodeFields(node, selection, edits);  // field-level edits: both flags are one undo step
         editor::NodeSettings now = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
         TEST_CHECK(!now.m_ShowThumbnail && now.m_IsBypassed);
         // a width drag is many calls but one undo step
@@ -299,7 +312,7 @@ TEST_CASE(EditorNodeSettingsApplyThroughTheDocumentWithUndo)
         TEST_CHECK(editor::ReadNodeSettings(doc->View().m_Nodes[node]).m_Width == 300.0f);
         TEST_CHECK(doc->Undo());  // the resize
         TEST_CHECK(editor::ReadNodeSettings(doc->View().m_Nodes[node]).m_Width == ui::NODE_WIDTH);
-        TEST_CHECK(doc->Undo() && doc->Undo());  // bypass, thumbnail
+        TEST_CHECK(doc->Undo());  // the two flag edits
         now = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
         TEST_CHECK(now.m_ShowThumbnail && !now.m_IsBypassed);
     }

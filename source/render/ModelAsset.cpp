@@ -425,6 +425,59 @@ ModelAsset MakeAlphaBlendModel()
     return model;
 }
 
+ModelAsset MakeNormalMapModel()
+{
+    constexpr u32 IMAGE_SIZE = 128;
+    constexpr u32 CELL_SIZE = 16;  // one dome per cell
+    constexpr f32 DOME_SLOPE = 0.9f;  // how far the dome edge tilts the normal (1 = 45 degrees at the rim)
+    ModelAsset model;
+    model.m_Name = "normal map";
+    model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 4), .m_Material = 0 });
+    ModelImage image;
+    image.m_Width = IMAGE_SIZE;
+    image.m_Height = IMAGE_SIZE;
+    image.m_IsSrgb = false;  // normals are data, not colour
+    image.m_Rgba.resize(static_cast<size_t>(IMAGE_SIZE) * IMAGE_SIZE * 4);
+    const f32 radius = 0.5f * static_cast<f32>(CELL_SIZE);
+    for (u32 y = 0; y < IMAGE_SIZE; ++y)
+    {
+        for (u32 x = 0; x < IMAGE_SIZE; ++x)
+        {
+            // Position inside the cell relative to its centre, in cell radii. Image rows grow downwards, the normal's green channel
+            // points up the image: a dome tilts the normal away from its centre, so green is the negated row offset.
+            const f32 dx = (static_cast<f32>(x % CELL_SIZE) + 0.5f - radius) / radius;
+            const f32 dy = (static_cast<f32>(y % CELL_SIZE) + 0.5f - radius) / radius;
+            const f32 distanceSquared = dx * dx + dy * dy;
+            f32 nx = 0.0f;
+            f32 ny = 0.0f;
+            f32 nz = 1.0f;
+            if (distanceSquared < 1.0f)
+            {
+                nx = dx * DOME_SLOPE;
+                ny = -dy * DOME_SLOPE;
+                nz = std::sqrt(std::fmax(0.0f, 1.0f - nx * nx - ny * ny));
+            }
+            const f32 length = std::sqrt(nx * nx + ny * ny + nz * nz);
+            u8* pixel = &image.m_Rgba[(static_cast<size_t>(y) * IMAGE_SIZE + x) * 4];
+            pixel[0] = static_cast<u8>(std::lround((nx / length * 0.5f + 0.5f) * 255.0f));
+            pixel[1] = static_cast<u8>(std::lround((ny / length * 0.5f + 0.5f) * 255.0f));
+            pixel[2] = static_cast<u8>(std::lround((nz / length * 0.5f + 0.5f) * 255.0f));
+            pixel[3] = 255;
+        }
+    }
+    model.m_Images.push_back(image);
+    ModelMaterial material;
+    material.m_Name = "bumps";
+    SetColor(material, 0.8f, 0.55f, 0.25f);
+    material.m_Metallic = 0.0f;
+    material.m_Roughness = 0.45f;
+    material.m_NormalTexture.m_Image = 0;
+    model.m_Materials.push_back(material);
+    AddInstance(model, 0, 0, core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f));
+    ComputeModelBounds(model);
+    return model;
+}
+
 ModelAsset MakeClearcoatTransformModel()
 {
     constexpr u32 COLUMNS = 5;

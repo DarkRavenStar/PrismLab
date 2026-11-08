@@ -25,6 +25,21 @@ using namespace scene;
 
 namespace
 {
+// prismlab_scene_tests runs every test on the DOD backend, prismlab_scene_tests_entities (CMake) on the entity store mirror: every scene of
+// this file comes from here, so both executables run the same checks against the same reference.
+#if defined(SCENE_TESTS_BACKEND_ENTITIES)
+constexpr SceneBackend TEST_BACKEND = SceneBackend::ENTITIES;
+#else
+constexpr SceneBackend TEST_BACKEND = SceneBackend::DOD;
+#endif
+
+SceneTables NewTestScene()
+{
+    SceneTables scene;
+    SetSceneBackend(scene, TEST_BACKEND);
+    return scene;
+}
+
 constexpr u32 RANDOM_SEED = 12345;
 constexpr f32 MATRIX_TOLERANCE = 1e-4f;
 constexpr u32 WORKER_THREADS = 4;
@@ -173,7 +188,7 @@ bool ImportHierarchy(render::ModelAsset& model)
 TEST_CASE(RandomScenesKeepTheHierarchyInvariants)
 {
     Random random;
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 500);
     FlushStructure(scene);
     SceneCheck check = CheckInvariants(scene);
@@ -215,7 +230,7 @@ TEST_CASE(RandomScenesKeepTheHierarchyInvariants)
 
 TEST_CASE(SetParentRefusesSelfCycleStaleAndTooDeep)
 {
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
     const NodeHandle b = CreateNode(scene, { .m_Parent = a, .m_Name = "b" });
     const NodeHandle c = CreateNode(scene, { .m_Parent = b, .m_Name = "c" });
@@ -230,7 +245,7 @@ TEST_CASE(SetParentRefusesSelfCycleStaleAndTooDeep)
     TEST_CHECK(!CreateNode(scene, { .m_Parent = b }).m_Generation);  // stale parent -> null handle
 
     // A chain as deep as allowed; one more level is refused, by Create and by SetParent.
-    SceneTables chain;
+    SceneTables chain = NewTestScene();
     NodeHandle tip = CreateNode(chain, { .m_Name = "0" });
     for (u32 depth = 1; depth < MAX_HIERARCHY_DEPTH; ++depth)
     {
@@ -244,7 +259,7 @@ TEST_CASE(SetParentRefusesSelfCycleStaleAndTooDeep)
 
 TEST_CASE(HandlesGoStaleOnDestroyAndSlotsAreReused)
 {
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     const NodeHandle first = CreateNode(scene, { .m_Name = "first" });
     const NodeHandle child = CreateNode(scene, { .m_Parent = first, .m_Name = "child" });
     DestroyNode(scene, first);
@@ -262,7 +277,7 @@ TEST_CASE(HandlesGoStaleOnDestroyAndSlotsAreReused)
 TEST_CASE(PropagationMatchesTheSerialReferenceInlineAndWithWorkers)
 {
     Random random;
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     // Wide enough that levels pass PARALLEL_LEVEL_MIN_ROWS: 30000 nodes, most with a parent among the first 3000.
     std::vector<NodeHandle> nodes;
     for (u32 i = 0; i < 30000; ++i)
@@ -295,7 +310,7 @@ TEST_CASE(PropagationMatchesTheSerialReferenceInlineAndWithWorkers)
 TEST_CASE(OnlyTheSubtreeOfAnEditedNodeIsRecomputed)
 {
     Random random;
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     const std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 2000);
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
     UpdateTransforms(scene, jobs);
@@ -332,7 +347,7 @@ TEST_CASE(OnlyTheSubtreeOfAnEditedNodeIsRecomputed)
 
 TEST_CASE(VisibilityIncludesAncestors)
 {
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     const NodeHandle parent = CreateNode(scene, { .m_Name = "parent" });
     const NodeHandle child = CreateNode(scene, { .m_Parent = parent, .m_Name = "child" });
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
@@ -350,7 +365,7 @@ TEST_CASE(VisibilityIncludesAncestors)
 TEST_CASE(SelectionFollowsRowsThroughReorders)
 {
     Random random;
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     const std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 200);
     SetSelected(scene, nodes[3], true);
     SetSelected(scene, nodes[150], true);
@@ -402,7 +417,7 @@ TEST_CASE(SceneRoundTripsThroughReflectedJson)
     SceneRegistry registry;
     TEST_REQUIRE(registry.m_IsReady);
     Random random;
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 1000);
     SetVisible(scene, nodes[7], false);
     SetName(scene, nodes[8], "quote \" and \\ and \n newline");
@@ -412,7 +427,7 @@ TEST_CASE(SceneRoundTripsThroughReflectedJson)
 
     const std::string text = SceneToJson(scene, registry.m_Registry);
     TEST_REQUIRE(!text.empty());
-    SceneTables loaded;
+    SceneTables loaded = NewTestScene();
     const SceneCheck result = SceneFromJson(loaded, text, registry.m_Registry);
     TEST_CHECK_MESSAGE(result.m_IsValid, result.m_Message.c_str());
     UpdateTransforms(loaded, jobs);
@@ -434,7 +449,7 @@ TEST_CASE(BadSceneFilesAreRefusedAndLeaveTheSceneAlone)
 {
     SceneRegistry registry;
     TEST_REQUIRE(registry.m_IsReady);
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     const NodeHandle keep = CreateNode(scene, { .m_Name = "keep" });
     const char* const badFiles[] = {
         "{ \"m_Names\": [ \"a\" ], \"m_Parents\": [ 0 ] ",  // truncated
@@ -478,7 +493,7 @@ TEST_CASE(NodeRecordRoundTripsThroughJson)
 // ------------------------------------------------------------------------------------------------ history
 TEST_CASE(RenameReparentAndTransformEditsUndoAndRedo)
 {
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     SceneHistory history;
     const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
     const NodeHandle b = CreateNode(scene, { .m_Name = "b" });
@@ -520,7 +535,7 @@ TEST_CASE(RenameReparentAndTransformEditsUndoAndRedo)
 
 TEST_CASE(GroupedEditsUndoAsOneStep)
 {
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     SceneHistory history;
     const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
     const NodeHandle b = CreateNode(scene, { .m_Name = "b" });
@@ -543,7 +558,7 @@ TEST_CASE(GroupedEditsUndoAsOneStep)
 
 TEST_CASE(RefusedReparentRecordsNothing)
 {
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     SceneHistory history;
     const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
     const NodeHandle b = CreateNode(scene, { .m_Parent = a, .m_Name = "b" });
@@ -573,7 +588,7 @@ TEST_CASE(GltfNodesFillTheSceneAndMatchTheImportedWorlds)
     TEST_CHECK(model.m_Nodes[1].m_Parent == 0 && model.m_Nodes[0].m_Parent == render::NO_INDEX);
     TEST_CHECK(model.m_Nodes[1].m_Name == "child");
 
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     std::vector<NodeHandle> handles;
     TEST_CHECK(FillSceneFromModel(scene, model, &handles) == 3);
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
@@ -594,7 +609,7 @@ TEST_CASE(GltfNodesFillTheSceneAndMatchTheImportedWorlds)
 TEST_CASE(BuiltInModelsBecomeARootWithOneNodePerInstance)
 {
     const render::ModelAsset model = render::MakeMaterialGridModel(3, 2);
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     TEST_CHECK(FillSceneFromModel(scene, model) == 1 + model.m_Instances.size());
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
     UpdateTransforms(scene, jobs);
@@ -623,7 +638,7 @@ TEST_CASE(ExtractionAddsMovesAndRemovesInstanceRows)
     const ModelBinding binding = { .m_Model = &model, .m_PrimitiveMeshes = primitiveMeshes, .m_DefaultMaterial = material };
     render::InstanceTable instances;
 
-    SceneTables scene;
+    SceneTables scene = NewTestScene();
     std::vector<NodeHandle> handles;
     FillSceneFromModel(scene, model, &handles);
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
@@ -665,4 +680,43 @@ TEST_CASE(ExtractionAddsMovesAndRemovesInstanceRows)
     TEST_CHECK(stats.m_Removed == 1 && render::LiveInstanceCount(instances) == 1);
     render::DestroyMaterialTable(materials);
     render::DestroyMeshTable(meshes);
+}
+
+// ------------------------------------------------------------------------------------------------ backend switch
+TEST_CASE(BackendSwitchGivesTheSameWorldsAndFallsBackWhenTooDeep)
+{
+    Random random;
+    SceneTables dod;
+    SetSceneBackend(dod, SceneBackend::DOD);
+    SceneTables entities;
+    SetSceneBackend(entities, SceneBackend::ENTITIES);
+    BuildRandomScene(dod, random, 500);
+    random = Random{};
+    BuildRandomScene(entities, random, 500);
+    jobs::JobSystem jobs(WORKER_THREADS);
+    UpdateTransforms(dod, jobs);
+    UpdateTransforms(entities, jobs);
+    TEST_CHECK(SceneChecksum(dod) == SceneChecksum(entities));
+    TEST_CHECK(AllWorldsMatchReference(entities));
+    TEST_CHECK(entities.m_Runtime.m_EntityFallbackCount == (IsEntityBackendAvailable() ? 0u : 1u));
+
+    // Switching at run time recomputes every row on the new backend; the result is the same.
+    SetSceneBackend(dod, SceneBackend::ENTITIES);
+    UpdateTransforms(dod, jobs);
+    TEST_CHECK(SceneChecksum(dod) == SceneChecksum(entities));
+
+    // Deeper than the entity store level tags: the DOD kernel runs and the fallback is counted.
+    SceneTables deep;
+    SetSceneBackend(deep, SceneBackend::ENTITIES);
+    NodeHandle tip = CreateNode(deep, { .m_Name = "0" });
+    for (u32 depth = 1; depth < 40; ++depth)
+    {
+        tip = CreateNode(deep, { .m_Parent = tip, .m_Local = { .m_Position = { 1.0f, 0.0f, 0.0f } } });
+    }
+    UpdateTransforms(deep, jobs);
+    TEST_CHECK(deep.m_Runtime.m_EntityFallbackCount == 1);
+    TEST_CHECK(WorldOf(deep, tip).m_Values[3] == 39.0f);
+    SceneBackend parsed = SceneBackend::DOD;
+    TEST_CHECK(ParseSceneBackend("entities", parsed) && parsed == SceneBackend::ENTITIES);
+    TEST_CHECK(!ParseSceneBackend("archetype", parsed));
 }

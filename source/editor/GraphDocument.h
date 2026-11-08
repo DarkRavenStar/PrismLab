@@ -10,6 +10,8 @@
 
 #include <editor/Document.h>
 #include <editor/MockDocument.h>
+#include <editor/NodeSettings.h>
+#include <editor/NodeFieldEdit.h>
 #include <graph/Graph.h>
 
 namespace editor
@@ -51,6 +53,7 @@ public:
     void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
     void SetActiveNode(u32 node) override;
     void SetNodeWidth(u32 node, f32 width) override;
+    void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) override;
     void SetSocketValue(u32 socket, f32 value) override;
     void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
     void WrapInFrame(std::span<const u8> nodes, const char* title) override;
@@ -65,11 +68,11 @@ public:
     }
     const char* UndoLabel() const override
     {
-        return m_Undo.empty() ? "" : m_Undo.back().m_Label;
+        return m_Undo.empty() ? "" : LabelOf(m_Undo.back());
     }
     const char* RedoLabel() const override
     {
-        return m_Redo.empty() ? "" : m_Redo.back().m_Label;
+        return m_Redo.empty() ? "" : LabelOf(m_Redo.back());
     }
     bool Undo() override;
     bool Redo() override;
@@ -77,6 +80,11 @@ public:
     {
         return m_Revision;
     }
+
+    // Settings of the node at view index `node` as stored (not the decorated row the canvas draws), for saving a document.
+    NodeSettings StoredNodeSettings(u32 node) const;
+    // Writes the settings of a node without an undo entry (loading a document; follow with ResetHistory).
+    void SetStoredNodeSettings(u32 node, const NodeSettings& settings);
 
     // The engine graph (read only), for tests and tools.
     const graph::Graph& Graph() const
@@ -100,7 +108,14 @@ protected:
         bool m_HasGraphStep = false;  // one graph::Undo / Redo
         bool m_HasUiSnapshot = false;  // swap m_Side with m_Snapshot
         Sidecar m_Snapshot;
+        NodeFieldChanges m_Fields;  // field-level node edits: the bytes of each changed field, no sidecar copy
+        std::string m_FieldLabel;  // label of a field-level entry (m_Label is a literal)
     };
+
+    static const char* LabelOf(const UndoEntry& entry)
+    {
+        return entry.m_FieldLabel.empty() ? entry.m_Label : entry.m_FieldLabel.c_str();
+    }
 
     void EnsureView() const;
     void PushEntry(const char* label, bool hasGraphStep, bool hasUiSnapshot);
@@ -131,6 +146,7 @@ protected:
     std::vector<UndoEntry> m_Redo;
     u32 m_Revision = 1;
     u32 m_CoalesceKey = 0xffffffffu;
+    u64 m_FieldCoalesceKey = 0;  // key of the newest field-level undo step, 0 = none (NodeFieldChanges::m_CoalesceKey)
 
     // View cache, rebuilt when m_Revision changed.
     mutable u32 m_BuiltRevision = 0;

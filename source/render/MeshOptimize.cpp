@@ -1,0 +1,190 @@
+// source/render/MeshOptimize.cpp
+#include "MeshOptimize.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <meshoptimizer.h>
+
+namespace render
+{
+namespace
+{
+constexpr f32 LOD_MIN_REDUCTION = 0.95f;  // a level that keeps more than this fraction of the previous indices is not worth a level
+constexpr size_t MIN_LOD_INDICES = 12;  // below this (four triangles) a level is not made
+constexpr u32 SECOND_UV_COMPONENTS = 2;
+constexpr u32 TANGENT_FLOATS = 4;
+
+// Reorders one per-vertex float array (`components` floats per vertex) with the remap table of the fetch optimisation.
+void RemapFloatStream(std::vector<f32>& stream, size_t vertexCount, size_t components, const std::vector<u32>& remap, size_t newVertexCount)
+{
+    if (stream.size() != vertexCount * components)
+    {
+        return;  // the primitive has no such stream
+    }
+    std::vector<f32> reordered(newVertexCount * components);
+    meshopt_remapVertexBuffer(reordered.data(), stream.data(), vertexCount, components * sizeof(f32), remap.data());
+    stream.swap(reordered);
+}
+
+void BuildLods(ModelPrimitive& primitive, const MeshOptimizeOptions& options)
+{
+    primitive.m_Lods.clear();
+    primitive.m_LodIndices.clear();
+    const MeshGeometry& mesh = primitive.m_Mesh;
+    const size_t vertexCount = mesh.m_Vertices.size();
+    const f32* positions = mesh.m_Vertices[0].m_Position;
+    const f32 scale = meshopt_simplifyScale(positions, vertexCount, sizeof(Vertex));
+    const u32 levelCount = std::min(options.m_LodCount, MAX_MESH_LODS);
+    std::vector<u32> current = mesh.m_Indices;
+    f32 accumulatedError = 0.0f;
+    for (u32 level = 0; level < levelCount; ++level)
+    {
+        const size_t target = std::max<size_t>(MIN_LOD_INDICES, static_cast<size_t>(static_cast<f32>(current.size()) * options.m_LodIndexRatio) / 3 * 3);
+        std::vector<u32> simplified(current.size());
+        f32 stepError = 0.0f;
+        const size_t kept = meshopt_simplify(simplified.data(), current.data(), current.size(), positions, vertexCount, sizeof(Vertex), target, options.m_LodTargetError, meshopt_SimplifyLockBorder, &stepError);
+        if (kept < MIN_LOD_INDICES || static_cast<f32>(kept) > static_cast<f32>(current.size()) * LOD_MIN_REDUCTION)
+        {
+            break;  // the mesh cannot be reduced further within the error limit
+        }
+        simplified.resize(kept);
+        meshopt_optimizeVertexCache(simplified.data(), simplified.data(), kept, vertexCount);
+        accumulatedError += stepError * scale;  // an upper bound: the error of each step adds to the one before
+        primitive.m_Lods.push_back({ .m_FirstIndex = static_cast<u32>(primitive.m_LodIndices.size()), .m_IndexCount = static_cast<u32>(kept), .m_Error = accumulatedError });
+        primitive.m_LodIndices.insert(primitive.m_LodIndices.end(), simplified.begin(), simplified.end());
+        current.swap(simplified);
+    }
+}
+}  // namespace
+
+MeshQuality AnalyzeMeshQuality(const MeshGeometry& mesh)
+{
+    MeshQuality quality;
+    quality.m_VertexCount = static_cast<u32>(mesh.m_Vertices.size());
+    quality.m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
+    if (mesh.m_Indices.empty() || mesh.m_Vertices.empty())
+    {
+        return quality;
+    }
+    const meshopt_VertexCacheStatistics cache = meshopt_analyzeVertexCache(mesh.m_Indices.data(), mesh.m_Indices.size(), mesh.m_Vertices.size(), VERTEX_CACHE_ANALYSIS_SIZE, 0, 0);
+    const meshopt_VertexFetchStatistics fetch = meshopt_analyzeVertexFetch(mesh.m_Indices.data(), mesh.m_Indices.size(), mesh.m_Vertices.size(), sizeof(Vertex));
+    quality.m_Acmr = cache.acmr;
+    quality.m_Overfetch = fetch.overfetch;
+    return quality;
+}
+
+void OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options)
+{
+    MeshGeometry& mesh = primitive.m_Mesh;
+    const size_t vertexCount = mesh.m_Vertices.size();
+    if (mesh.m_Indices.size() < 3 || vertexCount == 0)
+    {
+        return;
+    }
+    if (options.m_IsCacheOptimized)
+    {
+        meshopt_optimizeVertexCache(mesh.m_Indices.data(), mesh.m_Indices.data(), mesh.m_Indices.size(), vertexCount);
+    }
+    if (options.m_IsFetchOptimized)
+    {
+        // The remap lists every vertex in the order the (cache optimised) triangles first use it; unused vertices are dropped.
+        std::vector<u32> remap(vertexCount);
+        const size_t newVertexCount = meshopt_optimizeVertexFetchRemap(remap.data(), mesh.m_Indices.data(), mesh.m_Indices.size(), vertexCount);
+        std::vector<u32> newIndices(mesh.m_Indices.size());
+        meshopt_remapIndexBuffer(newIndices.data(), mesh.m_Indices.data(), mesh.m_Indices.size(), remap.data());
+        std::vector<Vertex> newVertices(newVertexCount);
+        meshopt_remapVertexBuffer(newVertices.data(), mesh.m_Vertices.data(), vertexCount, sizeof(Vertex), remap.data());
+        RemapFloatStream(primitive.m_SecondUv, vertexCount, SECOND_UV_COMPONENTS, remap, newVertexCount);
+        RemapFloatStream(primitive.m_Tangents, vertexCount, TANGENT_FLOATS, remap, newVertexCount);
+        mesh.m_Indices.swap(newIndices);
+        mesh.m_Vertices.swap(newVertices);
+    }
+    ComputeBoundingSphere(mesh);
+    if (options.m_LodCount > 0 && !mesh.m_Vertices.empty())
+    {
+        BuildLods(primitive, options);
+    }
+}
+
+OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& options, jobs::JobSystem* jobSystem)
+{
+    const u32 count = static_cast<u32>(model.m_Primitives.size());
+    std::vector<MeshQuality> before(count);
+    std::vector<MeshQuality> after(count);
+    const auto optimizeRange = [&](u32 begin, u32 end, u32)
+    {
+        for (u32 i = begin; i < end; ++i)  // each task touches only its own primitive and its own report slots
+        {
+            before[i] = AnalyzeMeshQuality(model.m_Primitives[i].m_Mesh);
+            OptimizePrimitive(model.m_Primitives[i], options);
+            after[i] = AnalyzeMeshQuality(model.m_Primitives[i].m_Mesh);
+        }
+    };
+    if (jobSystem != nullptr && count > 1)
+    {
+        jobSystem->ParallelFor("optimize meshes", count, 1, optimizeRange);
+    }
+    else
+    {
+        optimizeRange(0, count, 0);
+    }
+    OptimizeReport report;
+    report.m_PrimitiveCount = count;
+    f64 beforeAcmr = 0.0;
+    f64 afterAcmr = 0.0;
+    f64 beforeOverfetch = 0.0;
+    f64 afterOverfetch = 0.0;
+    for (u32 i = 0; i < count; ++i)
+    {
+        const f64 beforeWeight = before[i].m_IndexCount;
+        const f64 afterWeight = after[i].m_IndexCount;
+        beforeAcmr += before[i].m_Acmr * beforeWeight;
+        afterAcmr += after[i].m_Acmr * afterWeight;
+        beforeOverfetch += before[i].m_Overfetch * beforeWeight;
+        afterOverfetch += after[i].m_Overfetch * afterWeight;
+        report.m_Before.m_VertexCount += before[i].m_VertexCount;
+        report.m_Before.m_IndexCount += before[i].m_IndexCount;
+        report.m_After.m_VertexCount += after[i].m_VertexCount;
+        report.m_After.m_IndexCount += after[i].m_IndexCount;
+        report.m_LodLevelCount += static_cast<u32>(model.m_Primitives[i].m_Lods.size());
+    }
+    if (report.m_Before.m_IndexCount > 0)
+    {
+        report.m_Before.m_Acmr = static_cast<f32>(beforeAcmr / report.m_Before.m_IndexCount);
+        report.m_Before.m_Overfetch = static_cast<f32>(beforeOverfetch / report.m_Before.m_IndexCount);
+    }
+    if (report.m_After.m_IndexCount > 0)
+    {
+        report.m_After.m_Acmr = static_cast<f32>(afterAcmr / report.m_After.m_IndexCount);
+        report.m_After.m_Overfetch = static_cast<f32>(afterOverfetch / report.m_After.m_IndexCount);
+    }
+    return report;
+}
+
+u32 SelectLod(const ModelPrimitive& primitive, f32 worldScale, f32 distance, f32 pixelsPerWorldUnit)
+{
+    std::vector<f32> errors;
+    for (const MeshLod& lod : primitive.m_Lods)
+    {
+        errors.push_back(lod.m_Error);
+    }
+    return SelectLodByErrors(errors.data(), static_cast<u32>(errors.size()), worldScale, distance, pixelsPerWorldUnit);
+}
+
+u32 SelectLodByErrors(const f32* errors, u32 levelCount, f32 worldScale, f32 distance, f32 pixelsPerWorldUnit)
+{
+    u32 chosen = 0;
+    const f32 safeDistance = std::fmax(distance, 1e-4f);
+    for (u32 level = 0; level < levelCount; ++level)
+    {
+        const f32 errorPixels = errors[level] * worldScale / safeDistance * pixelsPerWorldUnit;
+        if (errorPixels > LOD_MAX_ERROR_PIXELS)
+        {
+            break;  // coarser levels have larger errors
+        }
+        chosen = level + 1;
+    }
+    return chosen;
+}
+}  // namespace render

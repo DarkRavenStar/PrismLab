@@ -24,9 +24,11 @@
 #include "Ibl.h"
 #include "Lights.h"
 #include "MaterialProgram.h"
+#include "MeshOptimize.h"
 #include "ModelAsset.h"
 #include "PbrConstants.h"
 #include "Renderer.h"  // DefaultShaderDirectory: the folder of the compiled shaders next to the executable
+#include "TextureCompression.h"
 #include "framegraph/FrameGraph.h"
 #include "framegraph/FrameGraphExecutor.h"
 
@@ -46,10 +48,21 @@ struct ViewerCamera
     f32 m_Exposure = 1.0f;
 };
 
+// One simplified level of a primitive in the viewer's index buffer (MeshOptimize.h builds them at import).
+struct ViewerLodRange
+{
+    u32 m_FirstIndex = 0;  // into the shared index buffer
+    u32 m_IndexCount = 0;
+    f32 m_Error = 0.0f;  // local units
+};
+
 struct ViewerDraw
 {
     u32 m_FirstIndex = 0;
     u32 m_IndexCount = 0;
+    u32 m_FirstLod = 0;  // into ModelViewer::m_LodRanges
+    u32 m_LodCount = 0;  // 0 = no simplified levels
+    f32 m_WorldScale = 1.0f;  // largest axis scale of the instance: turns a level's local error into world units
     i32 m_BaseVertex = 0;
     u32 m_Material = 0;  // index into ModelViewer::m_Materials
     core::Vec3 m_LocalCenter;  // centre of the primitive's bounding sphere in model space
@@ -100,11 +113,19 @@ struct ModelViewer
     // Model.
     BufferHandle m_Vertices;
     BufferHandle m_Indices;
+    BufferHandle m_TangentStream;  // third vertex stream: tangent (xyz, sign) per vertex, zero where a primitive has none
     BufferHandle m_SecondUvs;  // second vertex stream: TEXCOORD_1 per vertex (zero where a primitive has none)
     std::vector<SDL_GPUSampler*> m_Samplers;  // one per ModelAsset sampler, then the default; owned, released with the model
+    std::vector<ViewerLodRange> m_LodRanges;  // the levels of every primitive, back to back
+    std::vector<f32> m_LodErrors;  // m_Error of each range, in the same order (SelectLodByErrors)
+    bool m_UsesLods = true;  // pick a level per draw by its screen-space error; false always draws the full mesh
     std::vector<ViewerDraw> m_Draws;
     std::vector<ViewerMaterial> m_Materials;
     std::vector<TextureHandle> m_ModelTextures;  // everything ViewerSetModel created, destroyed with the model
+    // Texture compression of model images (TextureCompression.h). Set before ViewerSetModel; the job system is its argument.
+    bool m_IsTextureCompressionEnabled = true;  // false: RGBA8 only (golden images, comparisons)
+    CompressionQuality m_TextureQuality = CompressionQuality::BALANCED;
+    std::string m_TextureCacheDirectory;  // compressed files are kept here (TextureCache.h); empty = no cache
     TextureHandle m_DefaultWhite;  // base colour, metal-rough, occlusion, emissive
     TextureHandle m_DefaultNormal;
     core::Sphere m_BoundingSphere;

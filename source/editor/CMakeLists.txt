@@ -1,7 +1,7 @@
 # source/editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeKinds.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp StressGpu.cpp ModelViewerPanel.cpp ModelViewerGpu.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp)
+add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeKinds.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp StressGpu.cpp ModelViewerPanel.cpp ModelViewerGpu.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
 target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::reflect prismlab::material prismlab::render_core prismlab::scene imgui)
@@ -9,7 +9,7 @@ engine_target_warnings(prismlab_editor_lib)
 if(TARGET metagen)
     # The inspector is generated from the reflected NodeSettings type; without a host metagen (Android cross build) the
     # hand-written panel is used.
-    metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.h DocumentFile.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
     target_compile_definitions(prismlab_editor_lib PUBLIC PRISMLAB_HAS_REFLECT)
 endif()
 
@@ -47,4 +47,9 @@ if(NOT ANDROID)
     foreach(scene material stress showcase empty)
         set_tests_properties(prismlab_editor_smoke_${scene} PROPERTIES RESOURCE_LOCK gpu)
     endforeach()
+endif()
+
+# Headless tests of the document file and of field-level undo (they need the generated node catalogue).
+if(PRISMLAB_BUILD_TESTS AND TARGET metagen AND NOT ANDROID)
+    engine_add_tests(prismlab_editor_document_tests SOURCES tests/DocumentTests.cpp LIBS prismlab::editor)
 endif()

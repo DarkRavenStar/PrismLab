@@ -299,6 +299,30 @@ void MockDocument::SetNodeWidth(u32 node, f32 width)
     m_Rows.m_Nodes[node].m_Width = width;
 }
 
+void MockDocument::EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits)
+{
+    if (node >= m_Rows.m_Nodes.size())
+    {
+        return;
+    }
+    std::vector<u32> liveNodes(m_Rows.m_Nodes.size());
+    std::vector<u32> selectedNodes;
+    for (u32 i = 0; i < liveNodes.size(); ++i)
+    {
+        liveNodes[i] = i;
+        if (i < selection.size() && selection[i])
+        {
+            selectedNodes.push_back(i);
+        }
+    }
+    const NodeFieldChanges changes = PlanNodeFieldChanges(m_Rows.m_Nodes, liveNodes, node, selectedNodes, edits);
+    if (!changes.m_Changes.empty())
+    {
+        PushUndo("Edit node");  // the mock keeps whole-snapshot undo; GraphDocument keeps the changed bytes only
+        ApplyNodeFieldChanges(m_Rows.m_Nodes, changes, true);
+    }
+}
+
 void MockDocument::SetSocketValue(u32 socket, f32 value)
 {
     if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Value != value)

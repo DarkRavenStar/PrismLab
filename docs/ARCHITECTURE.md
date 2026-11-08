@@ -155,7 +155,7 @@ The build-time tools (`metagen`, `codeformat`) are the exception: they are stand
 | Graph evaluation and topological work in large graphs | graph | level-by-level: nodes of one level run in parallel, levels in order |
 | Material lowering and optimisation of several materials | material | one job per material |
 | CPU interpreter reference images | material | `ParallelFor` over pixel rows |
-| Shader compilation (DXC child process) | material | blocking lane, see below |
+| Shader compilation (DXC, in process; dxc child process as the fallback) | material | blocking lane, see below |
 | File reads and writes, GPU readback waits | all | blocking lane |
 
 ### Rules for jobs

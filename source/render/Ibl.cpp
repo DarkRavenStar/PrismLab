@@ -197,11 +197,12 @@ void IntegrateBrdf(f32 normalDotView, f32 roughness, u32 sampleCount, f32& scale
 core::Vec3 EvaluateSky(const SkyDesc& sky, core::Vec3 direction)
 {
     const f32 up = direction.m_Y;
-    const core::Vec3 color = up >= 0.0f ? Mix(sky.m_Horizon, sky.m_Zenith, std::pow(Saturate(up), 0.5f))
-                                        : Mix(sky.m_Horizon, sky.m_Ground, SmoothStep(0.0f, 0.3f, -up));
-    const f32 angle = std::acos(std::fmin(std::fmax(Dot(direction, Normalize(sky.m_SunDirection)), -1.0f), 1.0f));
+    const core::Vec3 horizon = Vec3Of(sky.m_Horizon);
+    const core::Vec3 color = up >= 0.0f ? Mix(horizon, Vec3Of(sky.m_Zenith), std::pow(Saturate(up), 0.5f))
+                                        : Mix(horizon, Vec3Of(sky.m_Ground), SmoothStep(0.0f, 0.3f, -up));
+    const f32 angle = std::acos(std::fmin(std::fmax(Dot(direction, Normalize(Vec3Of(sky.m_SunDirection))), -1.0f), 1.0f));
     const f32 sun = 1.0f - SmoothStep(sky.m_SunAngularRadius, 2.0f * sky.m_SunAngularRadius, angle);
-    return color + sky.m_SunRadiance * sun;
+    return color + Vec3Of(sky.m_SunRadiance) * sun;
 }
 
 core::Vec3 CubeDirection(u32 face, u32 column, u32 row, u32 size)

@@ -26,11 +26,22 @@ struct ModelImage
     std::vector<u8> m_Rgba;  // m_Width * m_Height * 4; empty when the file could not be decoded
 };
 
+// One simplified level of a primitive (MeshOptimize.h): its triangles index the same vertex array as the full mesh.
+struct MeshLod
+{
+    u32 m_FirstIndex = 0;  // into ModelPrimitive::m_LodIndices
+    u32 m_IndexCount = 0;
+    f32 m_Error = 0.0f;  // largest deviation from the full mesh in the mesh's local units
+};
+
 struct ModelPrimitive
 {
     MeshGeometry m_Mesh;
     u32 m_Material = NO_INDEX;  // index into ModelAsset::m_Materials; NO_INDEX = the default material
     std::vector<f32> m_SecondUv = {};  // TEXCOORD_1 as (u, v) pairs, one per vertex; empty when the primitive has none
+    std::vector<f32> m_Tangents = {};  // four floats per vertex (xyz, bitangent sign): from the file or MikkTSpace (Tangents.h); empty = none
+    std::vector<MeshLod> m_Lods = {};  // simplified levels, finest first (empty = the full mesh only)
+    std::vector<u32> m_LodIndices = {};  // the indices of every level, back to back
 };
 
 // One node of the file's hierarchy (glTF node): name, parent, local translation / rotation (x y z w) / scale. Nodes come parents
@@ -107,4 +118,9 @@ ModelAsset MakeAlphaBlendModel();
 // Clearcoat and texture transform scene: a row of spheres, each with a checker texture and a different KHR_texture_transform
 // (identity, scaled, rotated, offset, UV set 1), and a row of clearcoated spheres (clearcoat 0 to 1, rough base).
 ModelAsset MakeClearcoatTransformModel();
+
+// A sphere with a tangent-space normal map of round bumps (a grid of domes), lit from the sky and any lights: it shows whether the
+// tangent frame is right (the domes must look convex from every side). The primitive has no tangents yet; GenerateModelTangents
+// (Tangents.h) adds them, and the viewer then uses them instead of the screen-space derivative frame.
+ModelAsset MakeNormalMapModel();
 }  // namespace render

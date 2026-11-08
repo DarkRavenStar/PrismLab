@@ -18,6 +18,8 @@
 #include <app/EngineContext.h>
 #include <app/Version.h>
 #include <core/Log.h>
+#include <core/MemoryContext.h>
+#include <editor/DocumentFile.h>
 #include <editor/MaterialXFile.h>
 #include <editor/ModelViewerGpu.h>
 #include <editor/MsdfTextHost.h>
@@ -58,6 +60,7 @@ constexpr int SCREENSHOT_HEIGHT = 1080;
 constexpr int SCREENSHOT_DEFAULT_AFTER_FRAMES = 8;
 constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f;  // radians of turn per pixel of drag in the Viewport panel
 constexpr int FRAME_GRAPH_REFRESH_FRAMES = 30;  // how often the live frame graph is compared with the shown one
+constexpr u64 SCRATCH_RESERVE_PER_ARENA = 64ull << 20;  // address space per scratch arena; pages are committed as jobs use them
 constexpr u32 RESERVED_THREAD_COUNT = 1;  // the main thread is job thread 0; workers fill the other hardware threads
 constexpr int EXIT_SKIPPED = 77;  // CTest SKIP_RETURN_CODE
 constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make the first frames slow
@@ -149,6 +152,10 @@ FormatOptions ParseOptionsByHand(int argc, char** argv)
         {
             options.m_IsSelfTest = true;
         }
+        else if (std::strcmp(argv[i], "--scene-backend") == 0 && hasValue)
+        {
+            options.m_Workspace.m_SceneBackend = argv[++i];
+        }
         else if (std::strcmp(argv[i], "--report-timing") == 0)
         {
             options.m_ShouldReportTiming = true;
@@ -230,6 +237,7 @@ bool ParseOptionsReflected
     }
     options.m_Workspace.m_FocusNode = storage.m_FocusNode;
     options.m_Workspace.m_ShouldResetLayout = storage.m_ShouldResetLayout;
+    options.m_Workspace.m_SceneBackend = storage.m_SceneBackend.c_str();
     options.m_WorkerThreadCount = storage.m_WorkerThreadCount;
     return true;
 }
@@ -469,8 +477,31 @@ int main(int argc, char** argv)
     const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
     const u32 defaultWorkerCount = hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
     jobs::JobSystem jobSystem(options.m_WorkerThreadCount >= 0 ? static_cast<u32>(options.m_WorkerThreadCount) : defaultWorkerCount);
+    // Per-thread scratch memory for the temporaries of one job or one function (core/MemoryContext.h): one table sized for the
+    // job system's threads, handed down in the EngineContext. Declared after the job system, so it is released first.
+    struct ScratchOwner
+    {
+        explicit ScratchOwner(u32 threadCount)
+            : m_Arenas(core::CreateScratchArenas(threadCount, SCRATCH_RESERVE_PER_ARENA))
+        {
+        }
+        ~ScratchOwner()
+        {
+            core::DestroyScratchArenas(m_Arenas);
+        }
+        ScratchOwner(const ScratchOwner&) = delete;
+        ScratchOwner& operator=(const ScratchOwner&) = delete;
+        core::ScratchArenas m_Arenas;
+    } scratchOwner(jobSystem.ThreadCount());
+    const core::MemoryContext memoryContext{
+        .m_Mode = core::DEFAULT_ALLOCATOR_MODE,
+        .m_Persistent = core::HeapAllocator(),
+        .m_Frames = nullptr,
+        .m_Scratch = &scratchOwner.m_Arenas,
+    };
     app::EngineContext engine;
     engine.m_Jobs = &jobSystem;
+    engine.m_Memory = &memoryContext;
 #if defined(PRISMLAB_HAS_REFLECT)
     engine.m_Registry = isRegistryReady ? &registry : nullptr;
 #endif
@@ -498,6 +529,7 @@ int main(int argc, char** argv)
 #if defined(PRISMLAB_HAS_REFLECT)
     reflect::PlotNames plotNames;  // series names of the plotted statistics, alive until the trace is written
     const reflect::TypeInfo* frameStatsType = isRegistryReady ? reflect::FindType(registry, "render::FrameStats") : nullptr;
+    const reflect::TypeInfo* canvasStatsType = isRegistryReady ? reflect::FindType(registry, "ui::CanvasStats") : nullptr;
 #endif
     editor::InitializeWorkspace(workspace, options.m_Workspace, engine);
 #if defined(PRISMLAB_HAS_REFLECT)
@@ -599,6 +631,10 @@ int main(int argc, char** argv)
         {
             reflect::PlotStats(plotNames, *frameStatsType, &workspace.m_StressPanel.m_Stats);
         }
+        if (canvasStatsType != nullptr)
+        {
+            reflect::PlotStats(plotNames, *canvasStatsType, &workspace.m_Canvas.m_Stats);
+        }
 #endif
         if (workspace.m_FileRequest != editor::FileRequest::NONE)
         {
@@ -606,15 +642,25 @@ int main(int argc, char** argv)
             if (!fileDialog.m_IsOpen)
             {
                 static const SDL_DialogFileFilter MATERIALX_FILTERS[] = { { "MaterialX (*.mtlx)", "mtlx" } };
+                static const SDL_DialogFileFilter DOCUMENT_FILTERS[] = {
+                    { "PrismLab document (*.prismdoc)", editor::DOCUMENT_FILE_EXTENSION }
+                };
                 fileDialog.m_IsOpen = true;
                 fileDialog.m_Request = workspace.m_FileRequest;
-                if (workspace.m_FileRequest == editor::FileRequest::IMPORT_MATERIALX)
+                switch (workspace.m_FileRequest)
                 {
-                    SDL_ShowOpenFileDialog(onFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, nullptr, false);
-                }
-                else
-                {
-                    SDL_ShowSaveFileDialog(onFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, "material.mtlx");
+                    case editor::FileRequest::IMPORT_MATERIALX:
+                        SDL_ShowOpenFileDialog(onFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, nullptr, false);
+                        break;
+                    case editor::FileRequest::OPEN_DOCUMENT:
+                        SDL_ShowOpenFileDialog(onFileChosen, &fileDialog, window, DOCUMENT_FILTERS, 1, nullptr, false);
+                        break;
+                    case editor::FileRequest::SAVE_DOCUMENT:
+                        SDL_ShowSaveFileDialog(onFileChosen, &fileDialog, window, DOCUMENT_FILTERS, 1, "material.prismdoc");
+                        break;
+                    default:
+                        SDL_ShowSaveFileDialog(onFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, "material.mtlx");
+                        break;
                 }
             }
             workspace.m_FileRequest = editor::FileRequest::NONE;
@@ -638,6 +684,14 @@ int main(int argc, char** argv)
             else if (chosenRequest == editor::FileRequest::EXPORT_MATERIALX)
             {
                 editor::ExportMaterialXFile(workspace, chosenPath.c_str());
+            }
+            else if (chosenRequest == editor::FileRequest::OPEN_DOCUMENT)
+            {
+                editor::OpenDocumentFromPath(workspace, chosenPath.c_str());
+            }
+            else if (chosenRequest == editor::FileRequest::SAVE_DOCUMENT)
+            {
+                editor::SaveDocumentToPath(workspace, chosenPath.c_str());
             }
         }
         if (!options.m_IsSmokeRun)

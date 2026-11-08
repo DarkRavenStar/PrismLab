@@ -6,10 +6,11 @@ No project-wide prefix: the module name is the namespace.
 
 | Target | Folder | Namespace | What |
 |---|---|---|---|
-| `engine::core` | [core](core/README.md) | `core::` | types, assert, log, Arena, Pool, HandlePool, ListSpan, StringPool, FNV-1a |
+| `engine::core` | [core](core/README.md) | `core::` | types, assert, log, Arena, Pool, HandlePool, ListSpan, StringPool, FNV-1a (names), XXH3 (byte ranges) |
 | `engine::test` | [test](test/README.md) | `test::` | `TEST_CASE`, `TEST_CHECK`, runner (exit code = failed tests) |
 | `engine::platform` | [platform](platform/README.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, bundled assets, virtual memory (Windows, Linux, Android, HarmonyOS) |
 | `engine::profile` | [profile](profile/README.md) | `profile::` | zones, frame marks, plots; Chrome-trace JSON, optional Tracy |
+| `engine::compress` | [compress](compress/README.md) | `compress::` | block-parallel compression on zstd (job system for the blocks, allocator for the contexts) |
 
 Later modules: `jobs`, `graph`, `reflect`, `ui`.
 The `u8 .. f64` aliases stay global (like reference engine's `uint32`); everything else lives in its module namespace.

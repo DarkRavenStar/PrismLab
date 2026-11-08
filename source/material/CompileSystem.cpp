@@ -1,23 +1,40 @@
 // source/material/CompileSystem.cpp
 #include "CompileSystem.h"
 
+#include <core/MemoryContext.h>
 #include <material/HlslBackend.h>
 #include <profile/Profile.h>
 
 namespace material
 {
-namespace
+void CompileMaterial
+(
+    const MaterialContext& context,
+    u32 threadIndex,
+    const NodeCatalog& catalogue,
+    const CompileRequest& request,
+    CompileResult& result
+)
 {
-// One material, start to finish. Touches only its own request and result.
-void CompileOne(const NodeCatalog& catalogue, const CompileRequest& request, CompileResult& result)
-{
+    static const core::MemoryContext HEAP_ONLY{};  // no scratch arenas: ScratchScope falls back to the persistent heap
+    // Scratch memory of this thread for the lowering tables; rewound when the material is done.
+    core::ScratchScope scratch(context.m_Memory != nullptr ? *context.m_Memory : HEAP_ONLY, threadIndex);
     result = CompileResult{};
-    result.m_IsOk = Lower(*request.m_Graph, catalogue, *request.m_Defaults, request.m_Options, result.m_Ir, result.m_Diagnostics);
+    result.m_IsOk = Lower
+    (
+        *request.m_Graph,
+        catalogue,
+        *request.m_Defaults,
+        request.m_Options,
+        result.m_Ir,
+        result.m_Diagnostics,
+        scratch.m_Allocator
+    );
     if (!result.m_IsOk)
     {
         return;
     }
-    Optimize(result.m_Ir);
+    Optimize(result.m_Ir, scratch.m_Allocator);
     std::string error;
     if (!ValidateIr(result.m_Ir, &error))
     {
@@ -27,7 +44,6 @@ void CompileOne(const NodeCatalog& catalogue, const CompileRequest& request, Com
     }
     result.m_Hlsl = EmitHlsl(result.m_Ir);
 }
-}  // namespace
 
 void CompileMaterials
 (
@@ -38,17 +54,19 @@ void CompileMaterials
 )
 {
     PROFILE_ZONE("material::CompileMaterials");
+    jobs::JobSystem& jobSystem = *context.m_Jobs;
     const u32 count = static_cast<u32>(requests.size() < results.size() ? requests.size() : results.size());
-    context.m_Jobs->ParallelFor
+    jobSystem.ParallelFor
     (
         "material.compile",
         count,
         1,
         [&](u32 begin, u32 end, u32)
         {
+            const u32 threadIndex = jobSystem.CurrentThreadIndex();
             for (u32 i = begin; i < end; ++i)
             {
-                CompileOne(catalogue, requests[i], results[i]);
+                CompileMaterial(context, threadIndex, catalogue, requests[i], results[i]);
             }
         }
     );

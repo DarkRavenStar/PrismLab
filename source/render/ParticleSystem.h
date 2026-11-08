@@ -16,6 +16,7 @@
 #include <core/Math.h>
 
 #include "Device.h"
+#include "ParticleDesc.h"
 
 struct SDL_GPURenderPass;
 
@@ -24,19 +25,6 @@ namespace render
 constexpr u32 PARTICLE_BYTES = 32;  // float3 position, age, float3 velocity, life
 constexpr u32 PARTICLE_KERNEL_COUNT = 3;  // reset, simulate, args
 constexpr u32 PARTICLE_THREADS_PER_GROUP = 64;
-
-struct ParticleDesc
-{
-    u32 m_Capacity = 65536;
-    core::Vec3 m_EmitterPosition = { 0.0f, 0.0f, 0.0f };
-    f32 m_SpawnRadius = 2.0f;
-    core::Vec3 m_Gravity = { 0.0f, -4.0f, 0.0f };
-    f32 m_Lifetime = 3.0f;  // mean seconds
-    f32 m_Speed = 6.0f;  // mean launch speed
-    f32 m_RespawnProbability = 0.15f;  // per step, for a dead particle: sets the steady-state share of live ones
-    f32 m_FloorHeight = -1e9f;  // particles that fall below die
-    f32 m_HalfSize = 0.05f;  // half edge of a quad, world units
-};
 
 struct ParticleSystem
 {

@@ -103,7 +103,8 @@ TEST_CASE(GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport)
         const jobs::JobStats after = jobSystem.Stats();
         TEST_CHECK(SameModel(model, reference));
         TEST_CHECK(report.m_Warnings == referenceReport.m_Warnings);
-        // One item per unique primitive, the skipped one included; the file has no images.
-        TEST_CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == TRIANGLE_MESH_COUNT + 1);
+        // One item per unique primitive for the conversion, the skipped one included; the file has no images and no normal maps (no
+        // tangent tasks); the mesh optimisation then adds one item per primitive that was kept.
+        TEST_CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == TRIANGLE_MESH_COUNT + 1 + TRIANGLE_MESH_COUNT);
     }
 }

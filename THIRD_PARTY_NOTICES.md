@@ -2,20 +2,29 @@
 
 PrismLab is released under the MIT licence ([LICENSE](LICENSE)).
 It uses the following third-party code.
-The submodules under `thirdparty/` are cloned with `git clone --recursive`; the single-file libraries and fonts are vendored in the repository.
+The submodules under `thirdparty/` are cloned with `git clone --recursive`; their licence links point to the upstream file at the pinned commit, because GitHub does not browse submodule paths; the single-file libraries and fonts are vendored in the repository.
 
 | Component | Where | Version | Licence | Licence text |
 |---|---|---|---|---|
-| SDL3 | `thirdparty/sdl` (submodule) | main, commit dedb925 (2026-10-25; first with OpenHarmony) | zlib | [thirdparty/sdl/LICENSE.txt](thirdparty/sdl/LICENSE.txt) |
-| Dear ImGui (docking branch) | `thirdparty/imgui` (submodule) | v1.93.0-docking | MIT | [thirdparty/imgui/LICENSE.txt](thirdparty/imgui/LICENSE.txt) |
-| doctest | `thirdparty/doctest` (submodule) | v2.5.3 | MIT | [thirdparty/doctest/LICENSE.txt](thirdparty/doctest/LICENSE.txt) |
-| mimalloc | `thirdparty/mimalloc` (submodule) | v2.1.2 | MIT | [thirdparty/mimalloc/LICENSE](thirdparty/mimalloc/LICENSE) |
+| SDL3 | `thirdparty/sdl` (submodule) | main, commit dedb925 (2026-10-25; first with OpenHarmony) | zlib | [LICENSE.txt at dedb925](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/LICENSE.txt) |
+| Dear ImGui (docking branch) | `thirdparty/imgui` (submodule) | v1.93.0-docking | MIT | [LICENSE.txt at b916186](https://github.com/ocornut/imgui/blob/b916186e66aa3c02b72c6ca17455516512ed8049/LICENSE.txt) |
+| doctest | `thirdparty/doctest` (submodule) | v2.5.3 | MIT | [LICENSE.txt at 2d0a935](https://github.com/doctest/doctest/blob/2d0a9359a60c51affe2a9bebb1be1dca47868151/LICENSE.txt) |
+| mimalloc | `thirdparty/mimalloc` (submodule) | v2.1.2 | MIT | [LICENSE at 43ce4bd](https://github.com/microsoft/mimalloc/blob/43ce4bd7fd34bcc730c1c7471c99995597415488/LICENSE) |
 | cgltf | `thirdparty/cgltf` | v1.15 | MIT | [thirdparty/cgltf/LICENSE](thirdparty/cgltf/LICENSE) |
 | stb_image | `thirdparty/stb` | v2.27 | MIT or public domain | [thirdparty/stb/LICENSE](thirdparty/stb/LICENSE) |
 | tinyexr | `thirdparty/tinyexr` | 2024 copy | BSD-3-Clause | top of [thirdparty/tinyexr/tinyexr.h](thirdparty/tinyexr/tinyexr.h) |
 | miniz | `thirdparty/miniz` | 2.1.0 | public domain (Unlicense) | end of [thirdparty/miniz/miniz.c](thirdparty/miniz/miniz.c) |
+| FreeType | `engine/ui/third_party/freetype` | 2.14.3 | FreeType Licence (FTL) | [engine/ui/third_party/freetype/FTL.TXT](engine/ui/third_party/freetype/FTL.TXT) |
+| xxHash (XXH3) | `engine/core/third_party/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [engine/core/third_party/xxhash/LICENSE](engine/core/third_party/xxhash/LICENSE) |
+| zstd | `engine/compress/third_party/zstd` | 1.5.7 | BSD-3-Clause (dual with GPLv2; PrismLab uses it under BSD) | [engine/compress/third_party/zstd/LICENSE](engine/compress/third_party/zstd/LICENSE) |
+| meshoptimizer | `thirdparty/meshoptimizer` | 1.2 (commit 9d9890c) | MIT | [thirdparty/meshoptimizer/LICENSE.md](thirdparty/meshoptimizer/LICENSE.md) |
+| MikkTSpace | `thirdparty/mikktspace` | 2011 reference implementation | zlib | top of [thirdparty/mikktspace/mikktspace.h](thirdparty/mikktspace/mikktspace.h) |
 | msdfgen | `engine/ui/third_party/msdfgen` | 1.13 | MIT | [engine/ui/third_party/msdfgen/LICENSE.txt](engine/ui/third_party/msdfgen/LICENSE.txt) |
 | stb_truetype | `engine/ui/third_party/stb_truetype` | 1.25 | MIT or public domain | end of [engine/ui/third_party/stb_truetype/stb_truetype.h](engine/ui/third_party/stb_truetype/stb_truetype.h) |
+| bc7enc_rdo (BC7 encoder `bc7enc`, BC4/BC5 encoder `rgbcx`, BC7 decoder `bc7decomp`) | `thirdparty/bc7enc_rdo` | local copy; upstream [richgel999/bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo), commit **Unverified** (the local copy has no git metadata); Godot uses cvtt for BC instead ([thirdparty/README.md line 137](https://github.com/godotengine/godot/blob/c8256a8ecec068340753869e423dd478c84ef167/thirdparty/README.md#L137), [ConvectionKernels commit 350416da](https://github.com/elasota/ConvectionKernels/tree/350416daa4e98f1c17ffc273b134d0120a2ef230)) | MIT or public domain (your choice) | [thirdparty/bc7enc_rdo/LICENSE](thirdparty/bc7enc_rdo/LICENSE) |
+| astcenc (ASTC encoder and decoder, library sources only) | `thirdparty/astcenc` | 5.3.0, [ARM-software/astc-encoder commit bf32abd0](https://github.com/ARM-software/astc-encoder/tree/bf32abd05eccaf3042170b2a85cebdf0bfee5873), copied from Godot's copy ([thirdparty/README.md line 62](https://github.com/godotengine/godot/blob/c8256a8ecec068340753869e423dd478c84ef167/thirdparty/README.md#L62), godot commit c8256a8) | Apache-2.0 | [thirdparty/astcenc/LICENSE.txt](thirdparty/astcenc/LICENSE.txt) |
+| libktx (KTX2 reader and writer; no Basis Universal transcoder) | `thirdparty/libktx` | 4.4.2, [KhronosGroup/KTX-Software commit 4d6fc70e](https://github.com/KhronosGroup/KTX-Software/tree/4d6fc70eaf62ad0558e63e8d97eb9766118327a6), copied from Godot's copy ([thirdparty/README.md line 572](https://github.com/godotengine/godot/blob/c8256a8ecec068340753869e423dd478c84ef167/thirdparty/README.md#L572), godot commit c8256a8) | Apache-2.0 (dfdutils: see its LICENSE) | [thirdparty/libktx/LICENSE.md](thirdparty/libktx/LICENSE.md), [Apache-2.0.txt](thirdparty/libktx/Apache-2.0.txt) |
+| zstd (decoder only, for libktx) | `thirdparty/zstd` | 1.5.7, [facebook/zstd commit f8745da6](https://github.com/facebook/zstd/tree/f8745da6ff1ad1e7bab384bd1f9d742439278e99), copied from Godot's copy ([thirdparty/README.md line 1333](https://github.com/godotengine/godot/blob/c8256a8ecec068340753869e423dd478c84ef167/thirdparty/README.md#L1333), godot commit c8256a8) | BSD-3-Clause | [thirdparty/zstd/LICENSE](thirdparty/zstd/LICENSE) |
 | Noto Sans | `thirdparty/fonts` | 2022 | SIL Open Font License 1.1 | [thirdparty/fonts/OFL.txt](thirdparty/fonts/OFL.txt) |
 | Cascadia Code | `thirdparty/fonts` | see below | SIL Open Font License 1.1 (upstream) | [thirdparty/fonts/OFL.txt](thirdparty/fonts/OFL.txt) |
 
@@ -23,12 +32,22 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 
 ## Notes
 
+- MikkTSpace: upstream [mmikk/MikkTSpace](https://github.com/mmikk/MikkTSpace) (the commit of our copy is not recorded: **Unverified**). Copyright (C) 2011 by Morten S. Mikkelsen. The copy is the unchanged reference code (the one NVIDIA Falcor, WickedEngine and Blender-derived engines ship).
+- meshoptimizer: upstream [zeux/meshoptimizer 1.2, commit 9d9890c](https://github.com/zeux/meshoptimizer/tree/9d9890c73011d75920af614485296d1e03e95448). Copyright (c) 2016-2026 Arseny Kapoulkine. The copy is the one the Godot engine vendors (all of upstream `src/`).
+
+- FreeType: upstream [freetype 2.14.3, commit 0a0221a](https://gitlab.freedesktop.org/freetype/freetype/-/tree/0a0221a1347e2f1e07c395263540026e9a0aa7c7). Portions of this software are copyright (c) 2026 The FreeType Project (www.freetype.org). All rights reserved. Only the outline-loading part is built (TrueType and CFF drivers); the copy is the one the Godot engine vendors, with a shorter module list.
+- xxHash: upstream [Cyan4973/xxHash at 1864a50](https://github.com/Cyan4973/xxHash/tree/1864a50c9b5cf8500d8e9e61ed92aa0dd3772750) (header `xxhash.h` reports 0.8.2). Copyright (C) 2012-2023 Yann Collet. One header, compiled in `engine/core/src/Hash.cpp` with the streaming part off.
+- zstd: upstream [facebook/zstd v1.5.7, commit f8745da](https://github.com/facebook/zstd/tree/f8745da6ff1ad1e7bab384bd1f9d742439278e99). Copyright (c) Meta Platforms, Inc. and affiliates. The copy is the `lib/{common,compress,decompress}` folder that the Godot engine vendors; the x86-64 assembly decoder and the multithreading are not built.
+
 - msdfgen: Copyright (c) 2014 - 2025 Viktor Chlumsky; the trimmed copy is the one the Godot engine vendors (generator only). It makes the multi-channel signed distance fields behind the canvas text.
 - stb_truetype: Copyright (c) 2017 Sean Barrett (public domain alternative also offered).
 - Noto Sans: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic).
 - Cascadia Code: Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code.
   The bundled `CascadiaCode.ttf` carries the notice "Microsoft supplied font" in its name table, so it is the copy shipped with Windows, whose terms are Microsoft's, not the OFL.
   Before publishing, replace it with the file from the upstream release at https://github.com/microsoft/cascadia-code/releases, which is under the OFL.
+- bc7enc_rdo: Copyright (c) 2020-2021 Richard Geldreich, Jr.; only the BC7, BC4/BC5 and decoder sources are included (not the ispc kernel, the RDO code or LodePNG).
+- astcenc: Copyright 2011-2025 Arm Limited; only the library sources are included (not the command line tool or its image loaders).
+- libktx: Copyright The Khronos Group Inc.; reader and writer only (as in Godot), the Basis Universal transcoder is not included, and `source/render/ktx_shim` maps its miniz include to the vendored miniz. zstd: Copyright Meta Platforms, Inc.; decoder files only. Production reference: Godot ships the same libktx, zstd and astcenc versions (godot commit [c8256a8](https://github.com/godotengine/godot/tree/c8256a8ecec068340753869e423dd478c84ef167), [thirdparty/README.md](https://github.com/godotengine/godot/blob/c8256a8ecec068340753869e423dd478c84ef167/thirdparty/README.md))
 - tinyexr contains code under the OpenEXR (BSD-3-Clause) notices that its header reproduces.
 - The material node names follow the OpenPBR parameter names (https://academysoftwarefoundation.github.io/OpenPBR/); no OpenPBR source code is included.
 - MaterialX (.mtlx) files are read and written by PrismLab's own small XML reader (`source/material/Xml.cpp`); no MaterialX SDK or XML library is included, and the MaterialX node and input names are used as data only.

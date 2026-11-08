@@ -10,6 +10,10 @@
 #include <core/Hash.h>
 #include <jobs/JobSystem.h>
 
+#if defined(PRISMLAB_WITH_ENTITIES)
+#include "entities/EntityMirror.h"
+#endif
+
 namespace scene
 {
 namespace
@@ -424,6 +428,7 @@ void FlushStructure(SceneTables& scene)
     runtime.m_DeadCount = 0;
     runtime.m_IsStructureDirty = false;
     ++runtime.m_Version;
+    ++runtime.m_StructureVersion;
 }
 
 void ClearScene(SceneTables& scene)
@@ -459,6 +464,7 @@ void ClearScene(SceneTables& scene)
     runtime.m_HasChangedRows = false;
     runtime.m_DeadCount = 0;
     runtime.m_Version = version;
+    ++runtime.m_StructureVersion;
 }
 
 void ReserveNodes(SceneTables& scene, u32 rowCapacity)
@@ -644,6 +650,17 @@ void UpdateTransforms(SceneTables& scene, jobs::JobSystem& jobs)
     {
         return;
     }
+#if defined(PRISMLAB_WITH_ENTITIES)
+    if (scene.m_Runtime.m_Backend == SceneBackend::ENTITIES && PropagateWithEntity(scene, &jobs))
+    {
+        EndPropagation(scene);
+        return;
+    }
+#endif
+    if (scene.m_Runtime.m_Backend == SceneBackend::ENTITIES)
+    {
+        ++scene.m_Runtime.m_EntityFallbackCount;
+    }
     const PropagateColumns columns = MakePropagateColumns(scene);
     const std::vector<u32>& starts = scene.m_Runtime.m_LevelStarts;
     for (size_t level = 0; level + 1 < starts.size(); ++level)
@@ -675,9 +692,106 @@ void UpdateTransformsSerial(SceneTables& scene)
     {
         return;
     }
+#if defined(PRISMLAB_WITH_ENTITIES)
+    if (scene.m_Runtime.m_Backend == SceneBackend::ENTITIES && PropagateWithEntity(scene, nullptr))
+    {
+        EndPropagation(scene);
+        return;
+    }
+#endif
+    if (scene.m_Runtime.m_Backend == SceneBackend::ENTITIES)
+    {
+        ++scene.m_Runtime.m_EntityFallbackCount;
+    }
     const PropagateColumns columns = MakePropagateColumns(scene);
     PropagateRows(columns, 0, static_cast<u32>(scene.m_Parents.size()));  // level order: one pass over all rows is in order
     EndPropagation(scene);
+}
+
+void SetSceneBackend(SceneTables& scene, SceneBackend backend)
+{
+    SceneRuntime& runtime = scene.m_Runtime;
+    if (runtime.m_Backend == backend)
+    {
+        return;
+    }
+    runtime.m_Backend = backend;
+    runtime.m_EntityMirror = EntityMirrorSlot{};  // the next entity store update rebuilds it from the tables
+    MarkAllDirty(scene);  // the new backend recomputes every row, so both start from the same state
+}
+
+bool ParseSceneBackend(const char* text, SceneBackend& out)
+{
+    if (text == nullptr)
+    {
+        return false;
+    }
+    if (std::strcmp(text, "dod") == 0)
+    {
+        out = SceneBackend::DOD;
+        return true;
+    }
+    if (std::strcmp(text, "entities") == 0)
+    {
+        out = SceneBackend::ENTITIES;
+        return true;
+    }
+    return false;
+}
+
+const char* SceneBackendName(SceneBackend backend)
+{
+    return backend == SceneBackend::ENTITIES ? "entities" : "dod";
+}
+
+bool IsEntityBackendAvailable()
+{
+#if defined(PRISMLAB_WITH_ENTITIES)
+    return true;
+#else
+    return false;
+#endif
+}
+
+// ------------------------------------------------------------------------------------------------ entity store mirror slot
+EntityMirrorSlot::EntityMirrorSlot(const EntityMirrorSlot& other)
+{
+    MARK_UNUSED(other);  // a cache: the copy builds its own
+}
+
+EntityMirrorSlot::EntityMirrorSlot(EntityMirrorSlot&& other) noexcept
+    : m_Mirror(other.m_Mirror)
+{
+    other.m_Mirror = nullptr;
+}
+
+EntityMirrorSlot& EntityMirrorSlot::operator=(const EntityMirrorSlot& other)
+{
+    if (this != &other)
+    {
+        *this = EntityMirrorSlot{};
+    }
+    return *this;
+}
+
+EntityMirrorSlot& EntityMirrorSlot::operator=(EntityMirrorSlot&& other) noexcept
+{
+    if (this != &other)
+    {
+#if defined(PRISMLAB_WITH_ENTITIES)
+        DestroyEntityMirror(m_Mirror);
+#endif
+        m_Mirror = other.m_Mirror;
+        other.m_Mirror = nullptr;
+    }
+    return *this;
+}
+
+EntityMirrorSlot::~EntityMirrorSlot()
+{
+#if defined(PRISMLAB_WITH_ENTITIES)
+    DestroyEntityMirror(m_Mirror);
+#endif
 }
 
 void MarkAllDirty(SceneTables& scene)
@@ -828,10 +942,10 @@ SceneCheck RebuildRuntime(SceneTables& scene)
 u64 SceneChecksum(SceneTables& scene)
 {
     FlushStructure(scene);
-    u64 hash = core::FNV1A_64_OFFSET_BASIS;
+    u64 hash = 0;
     auto mix = [&hash](const void* data, size_t size)
     {
-        hash = core::Fnv1a64(std::string_view(static_cast<const char*>(data), size), hash);
+        hash = core::HashBytes64(data, size, hash);
     };
     for (u32 row = 0; row < scene.m_Parents.size(); ++row)
     {

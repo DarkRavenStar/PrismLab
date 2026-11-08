@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include <core/MemoryContext.h>
 #include <graph/Graph.h>
 #include <jobs/JobSystem.h>
 #include <material/Compiler.h>
@@ -22,6 +23,10 @@ namespace material
 struct MaterialContext
 {
     jobs::JobSystem* m_Jobs = nullptr;
+    // Scratch memory for the temporaries of one job (core/MemoryContext.h): each compile job opens a core::ScratchScope on
+    // the arena of its own worker thread, Lower and Optimize take their working tables from it, and the scope rewinds when
+    // the job ends. Null: the temporaries come from the heap. The results (Ir, HLSL, diagnostics) always use the heap.
+    const core::MemoryContext* m_Memory = nullptr;
 };
 
 struct CompileRequest
@@ -38,6 +43,17 @@ struct CompileResult
     std::string m_Hlsl;  // EmitHlsl(m_Ir), empty when not ok
     std::vector<Diagnostic> m_Diagnostics;
 };
+
+// The calling thread's scratch scope and the compile of one request with it (what each CompileMaterials job runs, also used by
+// the editor for its one live material). `threadIndex` is jobs::JobSystem::CurrentThreadIndex() of the calling thread.
+void CompileMaterial
+(
+    const MaterialContext& context,
+    u32 threadIndex,
+    const NodeCatalog& catalogue,
+    const CompileRequest& request,
+    CompileResult& result
+);
 
 // results.size() must be requests.size(). One ParallelFor item per request; zone material::CompileMaterials.
 void CompileMaterials

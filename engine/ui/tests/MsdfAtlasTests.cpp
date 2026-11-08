@@ -7,6 +7,8 @@
 #include <cstring>
 #include <vector>
 
+#include <algorithm>
+#include <core/TrackingAllocator.h>
 #include <jobs/JobSystem.h>
 #include <test/TestFramework.h>
 #include <ui/MsdfText.h>
@@ -326,4 +328,89 @@ TEST_CASE(MsdfTextStyleIsLimitedToTheFieldMargin)
     TEST_CHECK(uniforms.m_EmToField > 0.0f && uniforms.m_AtlasWidth == static_cast<f32>(atlas.m_Width));
     TEST_CHECK(ui::ScreenPixelRange(uniforms, 1.0f, 1.0f) == ui::MIN_SCREEN_PIXEL_RANGE);
     TEST_CHECK(ui::ScreenPixelRange(uniforms, 1.0e-4f, 1.0e-4f) > ui::MIN_SCREEN_PIXEL_RANGE);
+}
+
+// ---- FreeType and stb_truetype as outline sources: the same font gives the same atlas within font-unit rounding.
+TEST_CASE(FreeTypeAndStbGiveTheSameAtlas)
+{
+    std::vector<u8> font;
+    if (!LoadFont(font))
+    {
+        return;
+    }
+    ui::FontSettings freeTypeSettings;
+    freeTypeSettings.m_OutlineBackend = ui::GlyphOutlineBackend::FREETYPE;
+    ui::FontSettings stbSettings;
+    stbSettings.m_OutlineBackend = ui::GlyphOutlineBackend::STB_TRUETYPE;
+    ui::MsdfAtlas freeType;
+    ui::MsdfAtlas stb;
+    TEST_REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), freeTypeSettings, nullptr, freeType));
+    TEST_REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), stbSettings, nullptr, stb));
+    TEST_REQUIRE(freeType.m_Glyphs.size() == stb.m_Glyphs.size());
+    TEST_CHECK(std::fabs(freeType.m_AscentEm - stb.m_AscentEm) < 1e-4f && std::fabs(freeType.m_DescentEm - stb.m_DescentEm) < 1e-4f);
+    TEST_CHECK(std::fabs(freeType.m_LineGapEm - stb.m_LineGapEm) < 1e-4f);
+    u32 largestCellDifference = 0;
+    f32 largestAdvanceDifference = 0.0f;
+    for (size_t i = 0; i < freeType.m_Glyphs.size(); ++i)
+    {
+        const ui::GlyphRecord& a = freeType.m_Glyphs[i];
+        const ui::GlyphRecord& b = stb.m_Glyphs[i];
+        TEST_CHECK(a.m_Codepoint == b.m_Codepoint);
+        largestAdvanceDifference = std::fmax(largestAdvanceDifference, std::fabs(a.m_AdvanceEm - b.m_AdvanceEm));
+        const u32 widthDifference = a.m_AtlasWidth > b.m_AtlasWidth ? a.m_AtlasWidth - b.m_AtlasWidth : b.m_AtlasWidth - a.m_AtlasWidth;
+        const u32 heightDifference = a.m_AtlasHeight > b.m_AtlasHeight ? a.m_AtlasHeight - b.m_AtlasHeight : b.m_AtlasHeight - a.m_AtlasHeight;
+        largestCellDifference = std::max(largestCellDifference, std::max(widthDifference, heightDifference));
+    }
+    TEST_CHECK(largestAdvanceDifference < 1e-4f);  // advances are integers in font units for both
+    TEST_CHECK(largestCellDifference <= 1);  // boxes differ by at most a font unit, which can move a cell by one texel
+    TEST_CHECK(freeType.m_Kerning.size() == stb.m_Kerning.size() && !freeType.m_Kerning.empty());  // kerning (kern and GPOS pairs) is read by stb_truetype for both
+    std::printf("FreeType vs stb_truetype: %zu glyphs, largest cell difference %u texel, largest advance difference %.6f em, %zu kerning pairs\n", freeType.m_Glyphs.size(), largestCellDifference, largestAdvanceDifference, freeType.m_Kerning.size());
+    // The rendered text agrees: the mean difference of the coverage of one line is well under one grey level of 255.
+    const ui::TextStyle style;
+    const std::vector<u8> imageFreeType = Render(freeType, "Hamburgefonstiv 0123", 32.0f, 8.0f, 100.0f, style);
+    const std::vector<u8> imageStb = Render(stb, "Hamburgefonstiv 0123", 32.0f, 8.0f, 100.0f, style);
+    f64 sum = 0.0;
+    for (u32 y = 0; y < IMAGE_SIZE; ++y)
+    {
+        for (u32 x = 0; x < IMAGE_SIZE; ++x)
+        {
+            sum += std::fabs(static_cast<f64>(AlphaAt(imageFreeType, x, y)) - static_cast<f64>(AlphaAt(imageStb, x, y)));
+        }
+    }
+    const f64 meanDifference = sum / (static_cast<f64>(IMAGE_SIZE) * IMAGE_SIZE);
+    std::printf("rendered line, mean coverage difference %.4f of 255\n", meanDifference);
+    TEST_CHECK(meanDifference < 1.0);
+}
+
+TEST_CASE(FreeTypeReadsTheFontThroughThePassedAllocator)
+{
+    std::vector<u8> font;
+    if (!LoadFont(font))
+    {
+        return;
+    }
+    core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_GuardSize = 16 };
+    ui::MsdfAtlas atlas;
+    TEST_REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas, core::TrackingAllocator(tracker)));
+    const core::AllocationStats stats = core::GetAllocationStats(tracker);
+    TEST_CHECK(stats.m_AllocationCount > 100);  // the library, the face and every glyph load went through our allocator
+    TEST_CHECK(stats.m_LiveCount == 0);  // and all of it was freed before the call returned
+    TEST_CHECK(core::CheckGuards(tracker) == 0);
+    std::printf("FreeType through the tracking allocator: %llu allocations, peak %llu bytes\n", static_cast<unsigned long long>(stats.m_AllocationCount), static_cast<unsigned long long>(stats.m_PeakBytes));
+}
+
+TEST_CASE(FreeTypeRejectsGarbageAndTruncatedFonts)
+{
+    std::vector<u8> font;
+    if (!LoadFont(font))
+    {
+        return;
+    }
+    ui::MsdfAtlas atlas;
+    const u8 garbage[64] = { 1, 2, 3 };
+    TEST_CHECK(!ui::BuildMsdfAtlas(garbage, sizeof garbage, ui::FontSettings{}, nullptr, atlas));
+    // A font cut in half either fails to open or loses glyphs; it must not crash or leak.
+    core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+    ui::BuildMsdfAtlas(font.data(), font.size() / 2, ui::FontSettings{}, nullptr, atlas, core::TrackingAllocator(tracker));
+    TEST_CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
 }

@@ -9,11 +9,13 @@
 //   --viewer-lights-golden golden.png [--write]   the lit grid (ground, cube) with the sky's sun as a shadow-casting light
 //   --viewer-alpha-golden golden.png [--write]    alpha-blended panes over spheres and an alpha-masked card (sorted transparent pass)
 //   --viewer-coat-golden golden.png [--write]     texture transforms (UV set, scale, rotation, offset, sampler) and clearcoat
-//   --viewer alpha-blend | clearcoat-transform    the same two scenes for screenshots
+//   --viewer alpha-blend | clearcoat-transform | normal-map   the scenes for screenshots (normal-map: bumps; --tangents on|off)
+//   --viewer-normal-golden golden.png [--write]   the bumps with vertex tangents, checked against the derivative frame too
 //   --light model|none|sun|point|spot[,...] direct lights of the viewer: the model's own (default), none, the sun that matches
 //                                           the procedural sky (--sun-scale S multiplies its illuminance), a point light, a spot
 //                                           light; --shadow on|off, --shadow-size N
 //   --viewer lit-grid                       the material grid above a ground plane with a cube (for shadows)
+//   --lods N                                simplified levels (meshoptimizer) per primitive of an imported model; the viewer picks one per draw
 //   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
 // --backend direct3d12|vulkan picks the GPU backend; --shaders DIR points at the compiled shaders.
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
@@ -41,6 +43,7 @@
 #include <render/Device.h>
 #include <jobs/JobSystem.h>
 #include <render/GltfImport.h>
+#include <render/Tangents.h>
 #include <render/GpuCuller.h>
 #include <render/Ibl.h>
 #include <render/ImageDecode.h>
@@ -86,6 +89,9 @@ struct FormatOptions
     std::string m_Light = "model";  // --light
     bool m_IsShadowEnabled = true;  // --shadow on|off
     u32 m_ShadowSize = DEFAULT_SHADOW_RESOLUTION;  // --shadow-size
+    u32 m_LodCount = 0;  // --lods N: simplified levels per primitive of an imported model
+    bool m_AreTangentsGenerated = true;  // --tangents on|off: MikkTSpace tangents (off = the shader derives the frame)
+    const char* m_ViewerNormalGoldenPath = nullptr;
     f32 m_SunScale = 1.0f;  // --sun-scale: the sun light is this many times the illuminance that matches the sky
     f32 m_Yaw = 0.6f;
     f32 m_Pitch = 0.25f;
@@ -178,6 +184,18 @@ FormatOptions ParseOptions(int argc, char** argv)
         else if (arg == "--sun-scale" && hasValue)
         {
             options.m_SunScale = static_cast<f32>(std::atof(argv[++i]));
+        }
+        else if (arg == "--tangents" && hasValue)
+        {
+            options.m_AreTangentsGenerated = std::strcmp(argv[++i], "off") != 0;
+        }
+        else if (arg == "--viewer-normal-golden" && hasValue)
+        {
+            options.m_ViewerNormalGoldenPath = argv[++i];
+        }
+        else if (arg == "--lods" && hasValue)
+        {
+            options.m_LodCount = static_cast<u32>(std::atoi(argv[++i]));
         }
         else if (arg == "--shadow-size" && hasValue)
         {
@@ -613,7 +631,7 @@ void ApplyLightOption(ModelViewer& viewer, const std::string& names, const core:
         }
         else if (name == "sun")
         {
-            ViewerAddLight(viewer, MakeSunLight(sky.m_SunDirection, sky.m_SunRadiance * sunScale, sky.m_SunAngularRadius));
+            ViewerAddLight(viewer, MakeSunLight(Vec3Of(sky.m_SunDirection), Vec3Of(sky.m_SunRadiance) * sunScale, sky.m_SunAngularRadius));
         }
         else if (name == "point")
         {
@@ -696,10 +714,21 @@ int RenderViewer(
     {
         model = MakeClearcoatTransformModel();
     }
+    else if (std::strcmp(modelName, "normal-map") == 0)
+    {
+        model = MakeNormalMapModel();
+        if (options.m_AreTangentsGenerated)
+        {
+            GenerateModelTangents(model, &jobSystem);
+        }
+    }
     else
     {
         GltfReport report;
-        if (!ImportGltfFile(modelName, model, report, { .m_Jobs = &jobSystem }))
+        GltfImportOptions importOptions = { .m_Jobs = &jobSystem };
+        importOptions.m_MeshOptions.m_LodCount = options.m_LodCount;
+        importOptions.m_AreTangentsGenerated = options.m_AreTangentsGenerated;
+        if (!ImportGltfFile(modelName, model, report, importOptions))
         {
             std::fprintf(stderr, "prismlab_render: %s\n", report.m_Error.c_str());
             DestroyModelViewer(viewer);
@@ -710,6 +739,8 @@ int RenderViewer(
         {
             std::printf("warning: %s\n", warning.c_str());
         }
+        const OptimizeReport& optimized = report.m_MeshOptimization;
+        std::printf("meshes: vertex cache ACMR %.3f -> %.3f, fetch overfetch %.3f -> %.3f, %u LOD levels\n", optimized.m_Before.m_Acmr, optimized.m_After.m_Acmr, optimized.m_Before.m_Overfetch, optimized.m_After.m_Overfetch, optimized.m_LodLevelCount);
     }
     BakedIbl ibl;
     const bool ready =
@@ -829,6 +860,50 @@ int RunViewerSceneGolden(const FormatOptions& options, const char* scene, const 
         return code;
     }
     return CompareWithGolden(rgba, VIEWER_GOLDEN_SIZE, goldenPath, options.m_ShouldWriteGolden, backend);
+}
+
+// The normal-mapped sphere with the vertex tangent frame (MikkTSpace) against its stored image, and against the same scene drawn with
+// the screen-space derivative frame: two independent ways to build the frame must agree, so a flipped tangent or bitangent (domes
+// that look like dents) fails here even though a stored image would have been written from the same wrong result.
+constexpr f64 NORMAL_FRAME_MAX_MEAN_DIFFERENCE = 3.0;  // of 255, over the RGB channels
+
+int RunViewerNormalMapGolden(const FormatOptions& options)
+{
+    FormatOptions goldenOptions = options;
+    goldenOptions.m_Yaw = 0.4f;
+    goldenOptions.m_Pitch = 0.3f;
+    goldenOptions.m_Light = "sun";
+    goldenOptions.m_SunScale = LIGHTS_GOLDEN_SUN_SCALE;
+    goldenOptions.m_IsShadowEnabled = false;
+    std::vector<u8> withTangents;
+    std::vector<u8> withDerivatives;
+    std::string backend;
+    goldenOptions.m_AreTangentsGenerated = true;
+    if (const int code = RenderViewer(goldenOptions, "normal-map", "sky", VIEWER_GOLDEN_SIZE, withTangents, backend))
+    {
+        return code;
+    }
+    goldenOptions.m_AreTangentsGenerated = false;
+    if (const int code = RenderViewer(goldenOptions, "normal-map", "sky", VIEWER_GOLDEN_SIZE, withDerivatives, backend))
+    {
+        return code;
+    }
+    f64 sum = 0.0;
+    for (size_t i = 0; i < withTangents.size(); i += 4)
+    {
+        for (size_t c = 0; c < 3; ++c)
+        {
+            sum += std::fabs(static_cast<f64>(withTangents[i + c]) - static_cast<f64>(withDerivatives[i + c]));
+        }
+    }
+    const f64 mean = sum / (static_cast<f64>(withTangents.size() / 4) * 3.0);
+    std::printf("normal map on %s: vertex tangents vs derivative frame, mean difference %.3f of 255 (limit %.1f)\n", backend.c_str(), mean, NORMAL_FRAME_MAX_MEAN_DIFFERENCE);
+    if (mean > NORMAL_FRAME_MAX_MEAN_DIFFERENCE)
+    {
+        std::printf("FAIL: the two tangent frames disagree\n");
+        return 1;
+    }
+    return CompareWithGolden(withTangents, VIEWER_GOLDEN_SIZE, options.m_ViewerNormalGoldenPath, options.m_ShouldWriteGolden, backend);
 }
 
 // ------------------------------------------------------------------------------------------------ stress scene
@@ -1199,6 +1274,10 @@ int main(int argc, char** argv)
     if (options.m_ViewerAlphaGoldenPath != nullptr)
     {
         return RunViewerSceneGolden(options, "alpha-blend", options.m_ViewerAlphaGoldenPath, ALPHA_GOLDEN_YAW, ALPHA_GOLDEN_PITCH, "sun");
+    }
+    if (options.m_ViewerNormalGoldenPath != nullptr)
+    {
+        return RunViewerNormalMapGolden(options);
     }
     if (options.m_ViewerCoatGoldenPath != nullptr)
     {

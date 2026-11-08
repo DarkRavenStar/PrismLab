@@ -86,7 +86,7 @@ material::ShaderServiceDestroy(service);
 
 - A new `Submit` for the same key and target supersedes the older one: queued requests are dropped, a running DXC process is terminated (polled every 2 ms).
 - Cache key: DXC binary (size and time), target, profile, entry, HLSL text. Memory cache plus `<m_CacheDir>/<hash>.dxil|.spv`; a hit completes inside `Submit`.
-- DXC runs as a child process (no compiler library in the editor). `material::FindDxc()`: `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`, then the newest `C:/VulkanSDK/*/Bin/dxc.exe`. SPIR-V targets Vulkan 1.1 (the Android baseline); DXIL is unsigned (the Vulkan SDK's DXC has no `dxil.dll`; D3D12 accepts unsigned DXIL only in developer mode; signing needs Microsoft's `dxil.dll`, a separate download).
+- DXC compiles in this process by default (`dxcompiler` loaded once, one `IDxcCompiler3` per compiling thread, [DxcInProcess.h](DxcInProcess.h)); `ShaderServiceDesc::m_UseInProcessCompiler = false`, or a build without the DXC API header (Linux, Android, no Vulkan SDK), uses the dxc child process instead. Measurements: [BENCHMARKS.md](BENCHMARKS.md). `material::FindDxc()`: `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`, then the newest `C:/VulkanSDK/*/Bin/dxc.exe`. SPIR-V targets Vulkan 1.1 (the Android baseline); DXIL is unsigned (the Vulkan SDK's DXC has no `dxil.dll`; D3D12 accepts unsigned DXIL only in developer mode; signing needs Microsoft's `dxil.dll`, a separate download).
 - `material::WaitIdle(*service)` blocks until nothing is queued or running (tests, tools); `material::Stats` counts compiles, cache hits, cancellations, failures.
 
 ## MaterialX (.mtlx) import and export
@@ -159,4 +159,4 @@ Both give the same result for any worker count.
 | 200 | 0.043 ms | 0.029 ms | 0.079 ms | 0.151 ms | 449 | 19.8 KB |
 | 2000 | 0.396 ms | 0.365 ms | 0.796 ms | 1.557 ms | 4499 | 184 KB |
 
-DXC (Vulkan SDK 1.4.321.1) for the 200-node material: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3, process start included. The compiler front end is negligible next to DXC; the cache and the parameter slots are what keep editing interactive.
+DXC (Vulkan SDK 1.4.321.1) for the 200-node material: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3, child process start included (the in-process path and its split of start-up from compile time: [BENCHMARKS.md](BENCHMARKS.md)). The compiler front end is negligible next to DXC; the cache and the parameter slots are what keep editing interactive.

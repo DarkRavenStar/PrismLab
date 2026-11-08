@@ -777,11 +777,17 @@ TEST_CASE(CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem)
     {
         fixtures.push_back(std::make_unique<Fixture>());
         BuildFullGraph(*fixtures.back());
-        requests.push_back({ .m_Graph = &fixtures.back()->m_Graph, .m_Defaults = &fixtures.back()->m_Defaults, .m_Options = {} });
+        requests.push_back
+        (
+            { .m_Graph = &fixtures.back()->m_Graph, .m_Defaults = &fixtures.back()->m_Defaults, .m_Options = {} }
+        );
     }
     Ir referenceIr;
     std::vector<Diagnostic> referenceDiagnostics;
-    TEST_REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics));
+    TEST_REQUIRE
+    (
+        Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics)
+    );
     Optimize(referenceIr);
     const std::string referenceHlsl = EmitHlsl(referenceIr);
     const std::string referenceDump = DumpIr(referenceIr);
@@ -803,6 +809,55 @@ TEST_CASE(CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem)
     }
 }
 
+// Per-job scratch memory: with a MemoryContext the compile jobs take their lowering tables from the arena of the thread that runs
+// them. The result is the same text, the arenas were really used (peak > 0 on some thread) and every arena is rewound afterwards.
+TEST_CASE(CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem)
+{
+    constexpr u32 MATERIAL_COUNT = 8;
+    constexpr u32 WORKER_COUNTS[] = { 0, 3 };
+    constexpr u64 ARENA_RESERVE = 16ull << 20;
+    std::vector<std::unique_ptr<Fixture>> fixtures;
+    std::vector<CompileRequest> requests;
+    for (u32 i = 0; i < MATERIAL_COUNT; ++i)
+    {
+        fixtures.push_back(std::make_unique<Fixture>());
+        BuildFullGraph(*fixtures.back());
+        requests.push_back({ .m_Graph = &fixtures.back()->m_Graph, .m_Defaults = &fixtures.back()->m_Defaults, .m_Options = {} });
+    }
+    Ir referenceIr;
+    std::vector<Diagnostic> referenceDiagnostics;
+    TEST_REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics));
+    Optimize(referenceIr);
+    const std::string referenceHlsl = EmitHlsl(referenceIr);
+
+    for (const u32 workers : WORKER_COUNTS)
+    {
+        jobs::JobSystem jobSystem(workers);
+        core::ScratchArenas scratch = core::CreateScratchArenas(jobSystem.ThreadCount(), ARENA_RESERVE);
+        const core::MemoryContext memory{
+            .m_Mode = core::AllocatorMode::PASSED,
+            .m_Persistent = core::HeapAllocator(),
+            .m_Frames = nullptr,
+            .m_Scratch = &scratch,
+        };
+        std::vector<CompileResult> results(MATERIAL_COUNT);
+        CompileMaterials({ .m_Jobs = &jobSystem, .m_Memory = &memory }, TestCatalog(), requests, results);
+        u64 peakBytes = 0;
+        for (u32 i = 0; i < scratch.m_ThreadCount * core::SCRATCH_ARENAS_PER_THREAD; ++i)
+        {
+            peakBytes += scratch.m_Arenas[i].m_PeakUsedSize;
+            TEST_CHECK(scratch.m_Arenas[i].m_UsedSize == 0);  // every scope rewound
+        }
+        TEST_CHECK(peakBytes > 0);  // the lowering really took its tables from the arenas
+        for (const CompileResult& result : results)
+        {
+            TEST_CHECK(result.m_IsOk);
+            TEST_CHECK(result.m_Hlsl == referenceHlsl);
+        }
+        core::DestroyScratchArenas(scratch);
+    }
+}
+
 // The shader service's description and statistics are reflected (they live in the application's registry).
 TEST_CASE(ShaderServiceTypesAreReflected)
 {
@@ -816,7 +871,7 @@ TEST_CASE(ShaderServiceTypesAreReflected)
     const reflect::TypeInfo* desc = reflect::FindType(registry, "material::ShaderServiceDesc");
     const reflect::TypeInfo* stats = reflect::FindType(registry, "material::ShaderServiceStats");
     TEST_REQUIRE(desc != nullptr && stats != nullptr);
-    TEST_CHECK(desc->m_FieldCount == 2);
+    TEST_CHECK(desc->m_FieldCount == 3);
     TEST_CHECK(stats->m_FieldCount == 4);
     const reflect::TypeInfo* optimize = reflect::FindType(registry, "material::OptimizeStats");
     TEST_REQUIRE(optimize != nullptr);
@@ -866,4 +921,80 @@ TEST_CASE(InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem)
     std::vector<Vec4> inlineColors;
     InterpretImage({}, ir, {}, IMAGE_WIDTH, IMAGE_HEIGHT, valueIds, inlineColors);  // no job system: inline rows
     TEST_CHECK(std::memcmp(inlineColors.data(), reference.data(), inlineColors.size() * sizeof(Vec4)) == 0);
+}
+
+TEST_CASE(InProcessDxcMatchesTheChildProcess)
+{
+    // The same text through the dxc child process and through dxcompiler loaded into this process (ShaderServiceDesc::
+    // m_UseInProcessCompiler): same blobs, same failure message, and four compiles at once on the blocking lane.
+    if (FindDxc().empty() || !IsInProcessBuilt())
+    {
+        std::printf("  skipped: DXC or the in-process DXC API is not available\n");
+        return;
+    }
+    Fixture f;
+    BuildFullGraph(f);
+    Ir ir;
+    std::vector<Diagnostic> diagnostics;
+    TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+    Optimize(ir);
+    const std::string hlsl = EmitHlsl(ir);
+    jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 4 });
+    ShaderService* process = ShaderServiceCreate({ .m_UseInProcessCompiler = false }, &jobSystem);
+    ShaderService* inProcess = ShaderServiceCreate({ .m_UseInProcessCompiler = true }, &jobSystem);
+    std::string reason;
+    TEST_CHECK_MESSAGE(IsInProcess(*inProcess, &reason), reason.c_str());
+    TEST_REQUIRE(IsInProcess(*inProcess));
+    TEST_CHECK(!IsInProcess(*process));
+    for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
+    {
+        SubmitShader(*process, { .m_Key = 1, .m_Hlsl = hlsl, .m_Target = target });
+        SubmitShader(*inProcess, { .m_Key = 1, .m_Hlsl = hlsl, .m_Target = target });
+        WaitIdle(*process);
+        WaitIdle(*inProcess);
+        ShaderResult a;
+        ShaderResult b;
+        TEST_REQUIRE(QueryShader(*process, 1, target, &a) && QueryShader(*inProcess, 1, target, &b));
+        TEST_CHECK_MESSAGE(a.m_State == ShaderState::READY, a.m_Error.c_str());
+        TEST_CHECK_MESSAGE(b.m_State == ShaderState::READY, b.m_Error.c_str());
+        TEST_CHECK(!a.m_Blob.empty() && a.m_Blob == b.m_Blob);
+        TEST_CHECK(a.m_CompileMilliseconds > 0.0f && b.m_CompileMilliseconds > 0.0f);
+    }
+    // A failing compile reports the compiler's message and keeps no blob.
+    SubmitShader
+    (
+        *inProcess,
+        { .m_Key = 9, .m_Hlsl = hlsl + "\n#error broken on purpose\n", .m_Target = ShaderTarget::SPIRV }
+    );
+    WaitIdle(*inProcess);
+    ShaderResult failed;
+    QueryShader(*inProcess, 9, ShaderTarget::SPIRV, &failed);
+    TEST_CHECK(failed.m_State == ShaderState::FAILED && failed.m_Error.find("broken on purpose") != std::string::npos);
+    TEST_CHECK(failed.m_Blob.empty());
+    // Eight distinct texts at once: all ready, equal to the process results, and no more compiler instances than compiles that overlapped.
+    for (u32 i = 0; i < 8; ++i)
+    {
+        const std::string text = hlsl + "\n// variant " + std::to_string(i) + "\n";
+        SubmitShader(*process, { .m_Key = 100 + i, .m_Hlsl = text, .m_Target = ShaderTarget::SPIRV });
+        SubmitShader(*inProcess, { .m_Key = 100 + i, .m_Hlsl = text, .m_Target = ShaderTarget::SPIRV });
+    }
+    WaitIdle(*process);
+    WaitIdle(*inProcess);
+    for (u32 i = 0; i < 8; ++i)
+    {
+        ShaderResult a;
+        ShaderResult b;
+        TEST_REQUIRE
+        (
+            QueryShader(*process, 100 + i, ShaderTarget::SPIRV, &a) &&
+            QueryShader(*inProcess, 100 + i, ShaderTarget::SPIRV, &b)
+        );
+        TEST_CHECK(a.m_State == ShaderState::READY && b.m_State == ShaderState::READY && a.m_Blob == b.m_Blob);
+    }
+    TEST_CHECK
+    (
+        InProcessInstanceCount(*inProcess) >= 1 && InProcessInstanceCount(*inProcess) <= 5
+    );  // one per thread that compiled: 4 blocking threads, or the caller when the queue overflowed
+    ShaderServiceDestroy(process);
+    ShaderServiceDestroy(inProcess);
 }

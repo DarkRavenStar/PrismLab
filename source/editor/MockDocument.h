@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <editor/Document.h>
+#include <editor/NodeFieldEdit.h>
 #include <editor/MockNodeKinds.h>
 
 namespace editor
@@ -52,6 +53,7 @@ public:
     void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
     void SetActiveNode(u32 node) override;
     void SetNodeWidth(u32 node, f32 width) override;
+    void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) override;
     void SetSocketValue(u32 socket, f32 value) override;
     void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
     void WrapInFrame(std::span<const u8> nodes, const char* title) override;

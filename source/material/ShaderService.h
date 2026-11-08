@@ -8,7 +8,8 @@
 //   material::ShaderResult r;
 //   material::Query(*service, materialId, material::ShaderTarget::SPIRV, &r);  // READY / COMPILING / FAILED + last good
 //   material::ShaderServiceDestroy(service);
-// A newer Submit with the same key and target cancels the older request (a running DXC process is terminated).
+// A newer Submit with the same key and target cancels the older request: a queued one is skipped, a running dxc process is
+// terminated, a running in-process compile finishes and its result is discarded.
 // The blob of the last successful compile stays available while a newer one compiles or after it failed.
 #pragma once
 
@@ -56,6 +57,8 @@ struct ShaderResult
     u64 m_Hash = 0;  // content hash of the blob's request
     std::string m_Error{};  // DXC output of the latest failed compile
     bool m_IsFromCache = false;
+    f32 m_CompileMilliseconds =
+        0.0f;  // wall time of the compile call alone (child process: start included), 0 for a cache hit
 };
 
 META_STRUCT(inspect)
@@ -65,6 +68,12 @@ struct ShaderServiceDesc
     std::string m_CacheDirectory{};  // empty: memory cache only
     META_PROPERTY(tooltip = "Path of dxc, empty = search for it")
     std::string m_DxcPath{};  // empty: FindDxc()
+    META_PROPERTY
+    (
+        tooltip = "Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
+                  "source/material/BENCHMARKS.md); falls back to the dxc process when the library is not available"
+    )
+    bool m_UseInProcessCompiler = true;
 };
 
 struct ShaderService;
@@ -78,6 +87,16 @@ std::string FindDxc();
 ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem);
 void ShaderServiceDestroy(ShaderService* service);
 const std::string& DxcPath(const ShaderService& service);
+// True when this service compiles in this process (m_UseInProcessCompiler was set and the library loaded); an explanation
+// in `reason` (optional) when it was asked for and could not be loaded.
+bool IsInProcess(const ShaderService& service, std::string* reason = nullptr);
+// Compiler instances the in-process path created (at most the number of compiles that ran at the same time).
+u32 InProcessInstanceCount(const ShaderService& service);
+// True when this build can compile in process (DXC API header found at configure time).
+bool IsInProcessBuilt();
+// Wall time of `dxc -?` (process start, library load, print help, exit) in milliseconds; negative when it cannot run.
+// Splits a child-process compile into start-up cost and compile time (benchmark).
+double MeasureDxcStartup(const std::string& dxcPath);
 
 // Content hash of everything that determines the output: DXC version, target, profile, entry, HLSL.
 u64 ShaderHash(const ShaderService& service, const ShaderRequest& request);

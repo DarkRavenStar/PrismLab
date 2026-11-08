@@ -6,3 +6,8 @@
 rule = "no-raw-threads"
 path = "engine/platform/tests/PlatformTests.cpp"
 reason = "tests the OS thread roles (QoS, core placement) of threads the test starts itself; the platform layer sits below the job system"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "engine/compress/third_party/zstd/common/threading.h"
+reason = "vendored zstd source: the pthread and Win32 thread code in this header is compiled out (ZSTD_MULTITHREAD is not defined, see engine/compress/CMakeLists.txt); the blocks run on the job system"

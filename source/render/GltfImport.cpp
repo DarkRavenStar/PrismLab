@@ -24,7 +24,8 @@ struct ImportContext
     std::string m_BaseDirectory;
     GltfReport* m_Report = nullptr;
     ModelAsset* m_Model = nullptr;
-    jobs::JobSystem* m_Jobs = nullptr;  // decodes images in parallel when set
+    jobs::JobSystem* m_Jobs = nullptr;  // decodes images and optimises meshes in parallel when set
+    const GltfImportOptions* m_Options = nullptr;
     std::map<std::pair<const cgltf_mesh*, u32>, u32>
         m_PrimitiveIndex;  // (mesh, primitive number) -> slot in m_PendingPrimitives
     std::vector<const cgltf_primitive*> m_PendingPrimitives;  // unique primitives in first-use order, converted after the walk
@@ -349,6 +350,7 @@ bool ImportPrimitive(const cgltf_data& gltf, const cgltf_primitive& source, Mode
     const cgltf_accessor* normals = nullptr;
     const cgltf_accessor* uvs = nullptr;
     const cgltf_accessor* secondUvs = nullptr;
+    const cgltf_accessor* tangents = nullptr;
     for (cgltf_size a = 0; a < source.attributes_count; ++a)
     {
         const cgltf_attribute& attribute = source.attributes[a];
@@ -367,6 +369,10 @@ bool ImportPrimitive(const cgltf_data& gltf, const cgltf_primitive& source, Mode
         else if (attribute.type == cgltf_attribute_type_texcoord && attribute.index == 1)
         {
             secondUvs = attribute.data;
+        }
+        else if (attribute.type == cgltf_attribute_type_tangent)
+        {
+            tangents = attribute.data;
         }
     }
     if (positions == nullptr || positions->count == 0)
@@ -403,6 +409,11 @@ bool ImportPrimitive(const cgltf_data& gltf, const cgltf_primitive& source, Mode
     {
         primitive.m_SecondUv.resize(vertexCount * 2);
         cgltf_accessor_unpack_floats(secondUvs, primitive.m_SecondUv.data(), vertexCount * 2);
+    }
+    if (tangents != nullptr && tangents->count == vertexCount && tangents->type == cgltf_type_vec4)
+    {
+        primitive.m_Tangents.resize(vertexCount * 4);
+        cgltf_accessor_unpack_floats(tangents, primitive.m_Tangents.data(), vertexCount * 4);
     }
     if (source.indices != nullptr)
     {
@@ -673,6 +684,15 @@ bool ImportParsed(ImportContext& context, const cgltf_data& data)
         context.m_Report->m_Error = "the file contains no triangle mesh";
         return false;
     }
+    if (context.m_Options != nullptr && context.m_Options->m_AreTangentsGenerated)
+    {
+        // Normal-mapped primitives without tangents in the file get MikkTSpace tangents, as the glTF specification asks.
+        context.m_Report->m_Tangents = GenerateModelTangents(model, context.m_Jobs);
+    }
+    if (context.m_Options != nullptr && context.m_Options->m_IsMeshOptimized)
+    {
+        context.m_Report->m_MeshOptimization = OptimizeModel(model, context.m_Options->m_MeshOptions, context.m_Jobs);
+    }
     ComputeModelBounds(model);
     return true;
 }
@@ -694,6 +714,7 @@ bool ImportGltfMemory(const u8* data, u64 size, const char* baseDirectory, Model
     context.m_Report = &report;
     context.m_Model = &model;
     context.m_Jobs = options.m_Jobs;
+    context.m_Options = &options;
     // cgltf wants a file path to resolve relative buffer URIs; a placeholder name in the directory does the job.
     const std::string fakePath = context.m_BaseDirectory + "model.gltf";
     bool ok = false;

@@ -10,6 +10,15 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 
 option(PRISMLAB_BUILD_APPS "Build source/editor and source/cli" ON)
 option(PRISMLAB_BUILD_TESTS "Build tests" ON)
+# The editor scene has two backends for its per-frame work (source/scene/README.md): DOD tables and an engine/entities mirror.
+# PRISMLAB_WITH_ENTITIES OFF leaves engine::entities out of the app (every scene runs DOD); PRISMLAB_SCENE_BACKEND is the default of a
+# new scene, and the editor's --scene-backend=dod|entities overrides it at run time.
+option(PRISMLAB_WITH_ENTITIES "Build the entity store scene backend (links engine::entities)" ON)
+set(PRISMLAB_SCENE_BACKEND "dod" CACHE STRING "Default scene backend: dod or entities")
+set_property(CACHE PRISMLAB_SCENE_BACKEND PROPERTY STRINGS dod entities)
+if(NOT PRISMLAB_SCENE_BACKEND MATCHES "^(dod|entities)$")
+    message(FATAL_ERROR "PRISMLAB_SCENE_BACKEND must be dod or entities, not '${PRISMLAB_SCENE_BACKEND}'")
+endif()
 
 enable_testing()
 include(cmake/Deps.cmake)

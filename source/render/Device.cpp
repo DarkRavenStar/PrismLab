@@ -31,6 +31,18 @@ SDL_GPUTextureFormat ToSdl(TextureFormat format)
             return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
         case TextureFormat::R32F:
             return SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
+        case TextureFormat::BC7:
+            return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
+        case TextureFormat::BC7_SRGB:
+            return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
+        case TextureFormat::BC5:
+            return SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM;
+        case TextureFormat::BC4:
+            return SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM;
+        case TextureFormat::ASTC_4X4:
+            return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM;
+        case TextureFormat::ASTC_4X4_SRGB:
+            return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB;
         case TextureFormat::NONE:
             break;
     }
@@ -45,6 +57,8 @@ SDL_GPUVertexElementFormat ToSdl(VertexFormat format)
             return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
         case VertexFormat::FLOAT3:
             return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+        case VertexFormat::FLOAT4:
+            return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
         case VertexFormat::UINT1:
             return SDL_GPU_VERTEXELEMENTFORMAT_UINT;
     }
@@ -139,6 +153,17 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
         SDL_GPU_TEXTURETYPE_2D,
         COLOR_USAGE
     );
+    // Compressed texture formats (sampled 2D). This is the whole probe: ChooseTextureFormat reads only these flags.
+    const auto supportsSampled = [&](SDL_GPUTextureFormat format)
+    {
+        return SDL_GPUTextureSupportsFormat(device.m_Native, format, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    };
+    device.m_Capabilities.m_SupportsBc7 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM) &&
+                                          supportsSampled(SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB);
+    device.m_Capabilities.m_SupportsBc5 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM);
+    device.m_Capabilities.m_SupportsBc4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM);
+    device.m_Capabilities.m_SupportsAstc4x4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM) &&
+                                              supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB);
     device.m_Buffers = core::CreateHandlePool<BufferResource>(MAX_BUFFERS);
     device.m_Textures = core::CreateHandlePool<TextureResource>(MAX_TEXTURES);
     device.m_Shaders = core::CreateHandlePool<ShaderResource>(MAX_SHADERS);

@@ -443,9 +443,13 @@ void MaterialDocument::Update()
 
     const material::SocketDefaults defaults = BuildDefaults();
 
+    // The lowering tables live in the main thread's scratch arena (index 0) and are released when this function returns.
+    static const core::MemoryContext HEAP_ONLY{};
+    core::ScratchScope scratch(m_Context.m_Memory != nullptr ? *m_Context.m_Memory : HEAP_ONLY, 0);
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
-    const bool isLowered = material::Lower(m_Graph, catalog, defaults, { .m_BakeDefaults = false }, ir, diagnostics);
+    const bool isLowered =
+        material::Lower(m_Graph, catalog, defaults, { .m_BakeDefaults = false }, ir, diagnostics, scratch.m_Allocator);
     m_NodeDiagnostics.assign(m_Graph.m_Nodes.m_Pool.m_Capacity, std::string());
     for (const material::Diagnostic& declaration : diagnostics)
     {
@@ -461,7 +465,7 @@ void MaterialDocument::Update()
     if (isLowered)
     {
         BuildThumbnails(ir);  // on the unoptimised IR: every node still has its own instructions
-        material::Optimize(ir);
+        material::Optimize(ir, scratch.m_Allocator);
         material::HlslOptions options;
         std::string hlsl = material::EmitHlsl(ir, options);
         const bool hasTextChanged =

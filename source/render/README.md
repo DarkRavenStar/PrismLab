@@ -230,6 +230,33 @@ Loading: `ViewerSetModel(viewer, model, &jobSystem)` builds the mip chains of al
 
 Not drawn: `KHR_materials_transmission` and the volume / sheen / iridescence / anisotropy extensions are reported by the importer and ignored.
 
+## Mesh optimisation ([MeshOptimize.h](MeshOptimize.h))
+
+The importer reorders every primitive with meshoptimizer 1.2 ([thirdparty/meshoptimizer](../../thirdparty/meshoptimizer/README.md), MIT) unless `GltfImportOptions::m_IsMeshOptimized` is false:
+
+- **Vertex cache:** `meshopt_optimizeVertexCache` reorders the triangles for the GPU post-transform cache.
+- **Vertex fetch:** `meshopt_optimizeVertexFetchRemap` puts the vertices in the order the triangles first use them (unused vertices are dropped); the second UV stream of the primitive follows the same remap.
+- **LOD:** `MeshOptimizeOptions::m_LodCount` (command line `--lods N`) adds simplified levels (`meshopt_simplify`, borders locked, each level keeping `m_LodIndexRatio` of the one before, within `m_LodTargetError` of the mesh extent). The levels live in `ModelPrimitive::m_Lods` / `m_LodIndices` and index the same vertex array. The viewer appends them to its shared index buffer and draws, per instance, the coarsest level whose error stays under one pixel at the instance's distance (`SelectLodByErrors`, `ModelViewer::m_UsesLods`); the shadow pass always draws the full mesh.
+
+The triangles do not change, so the picture does not either; `GltfReport::m_MeshOptimization` has the figures before and after (index-weighted ACMR with a 16-entry cache, fetch overfetch), and `prismlab_render --viewer model.glb` prints them.
+
+How it keeps to the engine rules: `OptimizeModel(model, options, &jobSystem)` runs one task per primitive on the caller's job system (without one, in order, same result); meshoptimizer starts no threads.
+The library has no per-call allocator (only a process-wide `meshopt_setAllocator`, which the wrapper never calls), so its scratch memory is internal and short-lived and every buffer that stays is a caller-owned `std::vector` filled through the library's destination pointers.
+`MeshOptimizeOptions` is metagen-reflected (inspector and JSON).
+
+## Tangents ([Tangents.h](Tangents.h))
+
+glTF says a normal map is authored against the MikkTSpace tangent basis ([thirdparty/mikktspace](../../thirdparty/mikktspace/README.md), the reference code, zlib licence).
+The importer reads a `TANGENT` attribute (VEC4) when the file has one; a primitive whose material has a normal texture and no tangents gets MikkTSpace tangents from its normals and the UV set the normal texture reads (`GltfImportOptions::m_AreTangentsGenerated`, `GenerateModelTangents`, one task per primitive on the caller's job system).
+Mikkelsen's algorithm gives one tangent per triangle corner, so vertices are split where the frame differs (UV seams, mirrored islands) and equal corners are merged again with `meshopt_generateVertexRemapMulti`; the triangles stay the same.
+The texture coordinate `v` is flipped on the way into MikkTSpace (glTF's origin is the top left of the image, the normal map's green points up), so the returned sign is the one glTF defines: `bitangent = cross(normal, tangent.xyz) * tangent.w`.
+
+`ModelPrimitive::m_Tangents` (four floats per vertex) is uploaded as a third vertex stream (`TEXCOORD4`, zero where a primitive has none); `Pbr.hlsl` builds the world-space frame from it for the normal map when the normal texture reads UV set 0 without a rotation or scale (`CanUseVertexTangent`), flips it on back faces of double-sided surfaces, and otherwise keeps the frame from screen-space derivatives of the transformed UV (also used for the clearcoat normal map and for primitives without tangents).
+MikkTSpace uses the C heap for scratch arrays during one call and has no allocator hook; nothing it allocates outlives the call.
+
+`prismlab_render --viewer normal-map` draws a sphere with a built-in bump normal map (a grid of domes, [MakeNormalMapModel](ModelAsset.h)); `--tangents on|off` switches between the vertex tangents and the derivative frame.
+`prismlab_render --viewer-normal-golden tests/golden/viewer_normal_map.png` renders it both ways and fails when the two frames differ by more than 3 of 255 on average (a flipped tangent or bitangent turns the domes into dents), then compares the vertex-tangent picture with [tests/golden/viewer_normal_map.png](tests/golden/viewer_normal_map.png) (CTest `prismlab_render_viewer_normal_golden_<backend>`).
+
 ## Direct lights and shadows ([Lights.h](Lights.h), [shaders/PbrLighting.hlsli](shaders/PbrLighting.hlsli))
 
 The image based lighting is the ambient term; lights add to it, in the shared lighting include, so glTF materials (`Pbr.hlsl`) and compiled material graphs (`PSGraph`) get the same result.
@@ -274,15 +301,57 @@ glTF import converts its primitives one job each and decodes images one job each
 The statistics structs (`FrameStats`, `FrameGraphStats`, `StressDesc`) are reflected: [ui/StatsPanel.h](ui/StatsPanel.h) lists `FrameStats` from the registry, and the editor plots the tagged fields in its trace.
 The GPU record structs in [SceneTables.h](SceneTables.h) carry the HLSL layout tag: metagen checks their offsets and sizes at compile time, and `tests/GpuLayoutTests.cpp` compares their member types with the structs the shaders declare.
 
+## Texture compression ([TextureCompression.h](TextureCompression.h), [TextureCache.h](TextureCache.h), [TextureUpload.h](TextureUpload.h))
+
+Model images (glTF) are compressed when they are uploaded, so they take a quarter to an eighth of the GPU memory and bandwidth of RGBA8.
+The format depends on what the image is used for and what the device samples:
+
+| Image role (from the materials that use it) | Desktop (Direct3D 12, Vulkan on Windows) | Android, HarmonyOS | Neither |
+|---|---|---|---|
+| base colour, emissive (`COLOR`, sRGB) | BC7 sRGB, 8 bits per texel | ASTC 4x4 sRGB, 8 bits per texel | RGBA8 sRGB |
+| metallic-roughness, other data (`DATA`) | BC7 | ASTC 4x4 | RGBA8 |
+| normal map used only as a normal (`NORMAL`) | BC5 (red and green; `Pbr.hlsl` reads `.xy`) | ASTC 4x4, blue and alpha constant and not counted by the encoder | RGBA8 |
+| occlusion map no other slot shares (`SINGLE_CHANNEL`) | BC4 (red) | ASTC 4x4, red copied to rgb | RGBA8 |
+
+Images whose width or height is not a multiple of 4 stay RGBA8 (block codecs need whole blocks); so does everything when the device probe reports no compressed format.
+Every texture has a full mip chain built on the CPU (box filter; sRGB colour is averaged in linear light, normals are renormalised); each level is compressed on its own.
+
+```cpp
+// Uses of the pieces:
+const render::TextureCodecSupport support = render::QueryTextureCodecSupport(device.m_Capabilities);   // the device probe
+const render::TextureFormatChoice choice = render::ChooseTextureFormat(support, role, isSrgb, width, height);  // the one place that chooses
+render::CompressedTexture texture;
+render::LoadOrCompressTexture("cache/textures", rgba, width, height, role, choice, { .m_Jobs = &jobs }, texture, nullptr);
+render::TextureHandle handle = render::CreateTextureFromCompressed(device, texture, "Albedo");     // creates the texture, queues every level
+
+// ModelViewer does this for every glTF image; set these before ViewerSetModel:
+viewer.m_Jobs = &jobs;                          // blocks are compressed in parallel (chunks of 32 block rows)
+viewer.m_TextureCacheDirectory = "cache/textures";   // empty = compress on every load
+viewer.m_TextureQuality = render::CompressionQuality::BALANCED;   // FAST, BALANCED, HIGH
+viewer.m_IsTextureCompressionEnabled = false;   // RGBA8 only (golden images)
+```
+
+Libraries (all vendored, see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)): [bc7enc_rdo](../../thirdparty/bc7enc_rdo) (BC7, BC4, BC5; MIT or public domain), [astcenc](../../thirdparty/astcenc) 5.3.0 (ASTC 4x4; Apache-2.0) and [libktx](../../thirdparty/libktx) 4.4.2 with zstd 1.5.7 (the KTX2 cache container; Apache-2.0 and BSD-3-Clause), the same libktx, zstd and astcenc versions the Godot engine ships.
+astcenc is built without SIMD so one build serves every platform and compiler; it is the slowest of the encoders, which the cache hides after the first load.
+All encoding goes through [TextureEncoders.cpp](TextureEncoders.cpp), so replacing an encoder touches one file.
+
+The cache is one `.ktx2` file per image and settings, named by a 64-bit hash of the pixels, size, role, format and quality (a changed image or setting is a different file, nothing is ever stale).
+The file is a standard KTX2 container written and read by libktx (a texture viewer opens it), with the image role and the cache key as key/value entries (see [TextureCache.h](TextureCache.h)); a truncated or inconsistent file is rejected and the image is compressed again.
+The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled in `CreateDevice` from `SDL_GPUTextureSupportsFormat`; the native Vulkan backend only has to fill `TextureCodecSupport`.
+
 ## Tests
 
 | Test | What it proves | Where |
 |---|---|---|
 | `prismlab_render_tests` | meshes well formed and wound outwards, frustum, cull equals brute force, radix sort stable, stream grouping and delta encoding, dirty ranges, handle checks | host-free, every compiler |
 | `prismlab_render_tests` (lights) | attenuation and range window, spot cone ramp, light table handles, shader packing (disabled lights skipped, one shadow caster), shadow fit contains the bounding sphere and snaps to whole texels, orthographic projection, glTF `KHR_lights_punctual` import | host-free, every compiler |
+| `prismlab_render_tests` (tangents) | [tests/TangentTests.cpp](tests/TangentTests.cpp): the tangent follows the UV direction and the bitangent points up the image, a mirrored island flips the sign not the bitangent, unit tangents orthogonal to the normals with split seams on a sphere, UV set 1, only normal-mapped primitives without tangents are processed (serial equals parallel), the importer generates tangents or keeps the file's | host-free, every compiler |
+| `prismlab_render_viewer_normal_golden_direct3d12`, `_vulkan` | the bump sphere with vertex tangents equals the same scene with the derivative frame (mean difference under 3 of 255) and the stored image | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_tests` (mesh optimisation) | [tests/MeshOptimizeTests.cpp](tests/MeshOptimizeTests.cpp): a shuffled sphere keeps its triangle set and loses more than half its ACMR (figures printed), the second UV stream follows the vertex remap, LOD levels shrink with growing error and valid indices, `SelectLod` picks the coarsest level under the pixel limit, serial and job-system runs give the same primitives, the importer optimises unless told not to | host-free, every compiler |
 | `prismlab_render_tests` (materials) | hand-written `.gltf` files in [tests/MaterialTests.cpp](tests/MaterialTests.cpp): alpha modes and cutoff, texture transform and its UV set override, sampler wrap and filter mapping, `TEXCOORD_1`, emissive strength / IOR / specular / clearcoat values and defaults, the transmission warning, the packed GPU constants and texture registers, `TextureTransformMatrix` against the specification, back-to-front sorting, mip chains with and without a job system, parallel decoding equal to serial, reflected material structs round-trip through JSON | host-free, every compiler |
 | `prismlab_render_viewer_alpha_golden_direct3d12`, `_vulkan` | three blended panes (the nearest is added first, so the order is the sort's), opaque spheres behind them and a masked card with a cut-out shadow match [tests/golden/viewer_alpha_blend.png](tests/golden/viewer_alpha_blend.png) | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_viewer_coat_golden_direct3d12`, `_vulkan` | five texture transforms (identity, scale, rotation, offset with a mirrored / clamped sampler, UV set 1) over five clearcoat weights match [tests/golden/viewer_clearcoat_transform.png](tests/golden/viewer_clearcoat_transform.png) | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_tests` (textures) | format choice for desktop, mobile, both and neither capability sets, unaligned sizes fall back; block and mip sizes; image roles from material use; mip filter (linear-light sRGB, renormalised normals); round trip PSNR above a floor for BC7 (sRGB and linear), BC5, BC4 and ASTC (colour, two-channel, one-channel); parallel compression equals serial; cache file (KTX2) round trip, damaged files rejected, cache hit on the second load | host-free, every compiler |
 | `prismlab_render_viewer_lights_golden_direct3d12`, `_vulkan` | the lit grid with a shadow-casting sun matches one stored image on both backends | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_ui_tests` | the stats panel draws a headless ImGui frame | apps build |
 | `prismlab_render_golden_direct3d12`, `_vulkan` | the preview image matches the stored PNG within tolerance, and the frame graph plan of that frame is asserted (1 render pass, 262144 attachment bytes) | needs a GPU and compiled shaders, else SKIP (exit 77) |

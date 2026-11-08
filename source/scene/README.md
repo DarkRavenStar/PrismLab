@@ -1,7 +1,7 @@
 # source/scene (`scene::`)
 
 The editor scene as data tables: nodes in a hierarchy with local and world transforms, visibility, selection, an undo history, links to glTF nodes and to the renderer's instance table, and a JSON file written and read through `engine/reflect`.
-Target `prismlab::scene` (links `prismlab::render_core`, `engine::jobs`, `engine::reflect`); host-free, so it builds and tests with every preset.
+Target `prismlab::scene` (links `prismlab::render_core`, `engine::jobs`, `engine::reflect`, and `engine::entities` when `PRISMLAB_WITH_ENTITIES` is on); host-free, so it builds and tests with every preset.
 The editor's Outliner panel ([source/editor/OutlinerPanel.h](../editor/OutlinerPanel.h)) is the user interface on top of it.
 
 | File | What |
@@ -10,9 +10,46 @@ The editor's Outliner panel ([source/editor/OutlinerPanel.h](../editor/OutlinerP
 | [Scene.h](Scene.h) / [Scene.cpp](Scene.cpp) | `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks |
 | [SceneHistory.h](SceneHistory.h) / [SceneHistory.cpp](SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility; groups |
 | [ModelScene.h](ModelScene.h) / [ModelScene.cpp](ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
+| [entities/EntityScene.h](entities/EntityScene.h) / [entities/EntityScene.cpp](entities/EntityScene.cpp) | `EntityScene`: the same scene on `engine/entities` (objects as entities; lights, cameras, probes and meshes as optional components; `Selected` / `Hovered` tags; destroy cascade; extraction into the renderer's `InstanceTable`) |
+| [entities/EntityComponents.h](entities/EntityComponents.h), [entities/EntitySystems.h](entities/EntitySystems.h) / [entities/EntitySystems.cpp](entities/EntitySystems.cpp) | its components, stages and systems (Gather / Compose per depth level tag) |
+| [entities/EntityMirror.h](entities/EntityMirror.h) / [entities/EntityMirror.cpp](entities/EntityMirror.cpp) | `SceneBackend::ENTITIES`: `SceneTables` rows mirrored into an `EntityScene`, propagated by its schedule, written back |
 | [SceneJson.h](SceneJson.h) / [SceneJson.cpp](SceneJson.cpp) | save and load through reflection |
 | [tests/SceneTests.cpp](tests/SceneTests.cpp) | `prismlab_scene_tests` (CTest) |
 | [bench/SceneBench.cpp](bench/SceneBench.cpp) | `scene_bench` (not a CTest entry); numbers in [BENCHMARKS.md](BENCHMARKS.md) |
+
+## Two backends: DOD tables and entity store
+
+The tables are the document in both cases (file, undo, outliner rows, renderer links); the backend decides how the per-frame work runs.
+
+| | `SceneBackend::DOD` | `SceneBackend::ENTITIES` |
+|---|---|---|
+| Storage of the frame data | runtime columns of `SceneTables`, rows sorted by depth | one entity per row in an `entities::World` (archetype columns), plus `SourceRow` |
+| Propagation | one `ParallelFor` per hierarchy level | a Gather and a Compose system per depth tag, ordered by their declared access, run by the world's schedule on the same `jobs::JobSystem` |
+| Structural edit | counting sort of the rows at the next flush | the same flush, then the mirror is rebuilt |
+| Depth limit | `MAX_HIERARCHY_DEPTH` (4096) | `ENTITIES_MAX_HIERARCHY_DEPTH` (32); deeper scenes run the DOD kernel and count `m_EntityFallbackCount` |
+
+When which one fits: the DOD tables win when every row has the same shape and the work is one pass per level (the editor scene today, BENCHMARKS.md).
+The entity store form pays off when objects carry optional data and systems select by it: `EntityScene` keeps lights, cameras, probes and renderable meshes as components, selection and hover as tags, and runs the destroy cascade, the propagation and the extraction as systems whose order comes from their read / write sets.
+
+Choosing:
+
+- CMake: `-DPRISMLAB_SCENE_BACKEND=dod` (default) or `entities` sets `DEFAULT_SCENE_BACKEND` for every new scene; `-DPRISMLAB_WITH_ENTITIES=OFF` builds without `engine::entities` (every scene runs DOD).
+- Run time: `scene::SetSceneBackend(scene, SceneBackend::ENTITIES)`; the editor takes `--scene-backend=dod|entities` and logs the backend in use.
+- Tests: `prismlab_scene_tests` runs every scene test on DOD, `prismlab_scene_tests_entities` the same file with every scene on entity store, `prismlab_entities_scene_tests` the entity store scene on its own.
+
+```cpp
+#include <scene/Scene.h>
+#include <scene/entities/EntityScene.h>
+
+scene::SceneTables tables;
+scene::SetSceneBackend(tables, scene::SceneBackend::ENTITIES);  // same API, propagation through engine/entities
+scene::UpdateTransforms(tables, jobs);
+
+scene::EntityScene world(jobs);                               // the entity store scene on its own
+const entities::EntityHandle lamp = scene::CreateLight(world, { .m_Local = local }, { .m_Kind = scene::LightKind::SPOT });
+scene::SetSelected(world, lamp, true);                      // a tag: the next flush moves the entity to another archetype
+scene::Update(world, deltaSeconds);                         // cascade, propagation, extraction
+```
 
 ## How the data is laid out
 

@@ -1,6 +1,6 @@
 # tools/check.py
 # One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
-"""Usage: python -I tools/check.py [--fast] [--clean-after] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...] [-v]
+"""Usage: python -I tools/check.py [--fast] [--clean-after] [--enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...] [-v]
 
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step; no standalone engine step).
 Run --compilers all once before committing.
@@ -31,6 +31,7 @@ ENGINE = ROOT / "engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
 FORMAT_DIRS = ("source", "tests")
+FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 SPHERE_DISC_COUNT = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
 NO_APPS = ()  # presets that build the core libraries and tests only (none now: zig builds the editor too)
@@ -185,18 +186,40 @@ def check_compiler(preset, config, skip, verbose, samples=None):
 CODEFORMAT = ROOT / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
 
 
+def ensure_codeformat():
+    """Builds the in-tree tools/codeformat (MSVC, Release) once into its own folder tools/codeformat/build/msvc, which
+    --clean-after leaves alone; later runs find the executable and build nothing.
+    Returns (state, detail): state ok, skip (no MSVC to build it with) or fail (the build failed)."""
+    if CODEFORMAT.exists():
+        return "ok", ""
+    info = TOOLCHAINS.resolve("msvc")
+    if not info["found"]:
+        return "skip", f"codeformat not built ({CODEFORMAT}) and MSVC is not available to build it: {info['detail']}"
+    folder = ROOT / "tools" / "codeformat"
+    output = ""
+    for command in (["cmake", "--preset", "msvc"], ["cmake", "--build", "--preset", "msvc", "--config", "Release"]):
+        code, out = TOOLCHAINS.invoke("msvc", command, folder, info)
+        output += out
+        if code != 0:
+            write_log("codeformat", "build", output)
+            return "fail", "building tools/codeformat failed (build/check-logs/codeformat-build.log):\n" + "\n".join(output.strip().splitlines()[-15:])
+    write_log("codeformat", "build", output)
+    return ("ok", "") if CODEFORMAT.exists() else ("fail", f"codeformat build finished but {CODEFORMAT} is missing")
+
+
 def format_step(use_codeformat=True):
     if not (ROOT / ".clang-format").exists():
         return None, "no .clang-format"
     files = [str(p) for d in FORMAT_DIRS for p in (ROOT / d).rglob("*") if p.suffix in (".h", ".cpp")]
     if use_codeformat:
         # clang-format, then codeformat (long call layout: '(' on its own line). clang-format alone would flag files in that form.
-        if not CODEFORMAT.exists():
-            return None, f"codeformat not built ({CODEFORMAT}); build it with: cmake --preset msvc && cmake --build --preset msvc --config Release (in tools/codeformat)"
+        state, detail = ensure_codeformat()
+        if state != "ok":
+            return (None if state == "skip" else FORMAT_TOOL_FAILED), detail
         result = subprocess.run([str(CODEFORMAT), "--check", "--clang-format", *files], cwd=ROOT, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace")
         listed = result.stdout.strip()
-        return result.returncode, ("files that need formatting (run codeformat -i --clang-format <file>):\n" + listed
+        return result.returncode, (f"{len(listed.splitlines())} of {len(files)} files need formatting (run codeformat -i --clang-format <file>):\n" + listed
                                    if result.returncode == 1 else listed + result.stderr)
     llvm = TOOLCHAINS.find_llvm()
     exe = (shutil.which("clang-format", path=str(llvm)) if llvm else None) or shutil.which("clang-format")
@@ -245,6 +268,8 @@ def main():
     parser.add_argument("--compilers", default=None, help="default: window on Windows, linux-gcc elsewhere; with --fast: msvc / linux-gcc")
     parser.add_argument("--config", default="Debug")
     parser.add_argument("--skip", default="")
+    parser.add_argument("--enforce-format", action="store_true",
+                        help="a file that differs from the formatter's output fails the run (default: reported as WARN, exit code unchanged)")
     parser.add_argument("--format-clang-only", action="store_true",
                         help="check formatting with clang-format alone; the default is clang-format then codeformat (tools/codeformat)")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -279,9 +304,14 @@ def main():
     if "format" not in skip:
         start = time.time()
         code, out = format_step(not options.format_clang_only)
-        status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
+        # Files that differ are a WARN until a coordinated format wave (the coding-standard layout is not approved yet):
+        # --enforce-format makes them a FAIL. A formatter that cannot be built is always a FAIL.
+        differ = code == 1 and not options.enforce_format
+        status = "SKIP" if code is None else "PASS" if code == 0 else "WARN" if differ else "FAIL"
         failures += status == "FAIL"
         extras.append(("format", status, time.time() - start))
+        if status == "WARN":
+            texts.append("format: " + out.strip().splitlines()[0].replace("need formatting", "differ") + " (not enforced; --enforce-format fails the run)")
         if status == "FAIL":
             texts.append("--- format (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
     if "lint" not in skip:

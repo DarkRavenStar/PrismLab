@@ -4,7 +4,7 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp MeshOptimize.cpp Tangents.cpp PbrConstants.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -13,18 +13,73 @@ target_include_directories(prismlab_render_core SYSTEM PRIVATE ${CMAKE_SOURCE_DI
 # miniz (deflate for EXR files): third-party C, compiled without our warning flags.
 add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz/miniz.c)
 target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
+# Texture encoders (vendored, see THIRD_PARTY_NOTICES.md): bc7enc_rdo (BC7, BC4/BC5, BC7 decoder) and astcenc (ASTC 4x4).
+# Third-party code, compiled without our warning flags. astcenc is built without SIMD (ASTCENC_*=0, the portable vector
+# library) so one source list serves Windows, Android and HarmonyOS with every compiler; speed is the price (design note).
+add_library(prismlab_bc7enc STATIC
+    ${CMAKE_SOURCE_DIR}/thirdparty/bc7enc_rdo/bc7enc.cpp ${CMAKE_SOURCE_DIR}/thirdparty/bc7enc_rdo/rgbcx.cpp ${CMAKE_SOURCE_DIR}/thirdparty/bc7enc_rdo/bc7decomp.cpp)
+target_include_directories(prismlab_bc7enc SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/bc7enc_rdo)
+target_compile_definitions(prismlab_bc7enc PUBLIC RGBCX_USE_SMALLER_TABLES=1)
+file(GLOB PRISMLAB_ASTCENC_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/thirdparty/astcenc/astcenc_*.cpp)
+add_library(prismlab_astcenc STATIC ${PRISMLAB_ASTCENC_SOURCES})
+target_include_directories(prismlab_astcenc SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/astcenc)
+target_compile_definitions(prismlab_astcenc PRIVATE ASTCENC_SSE=0 ASTCENC_AVX=0 ASTCENC_POPCNT=0 ASTCENC_F16C=0 ASTCENC_NEON=0 ASTCENC_SVE=0)
+if(NOT WIN32)  # as engine_mimalloc: on Windows the toolchain needs no pthread library (zig would look for pthreads.lib)
+    find_package(Threads REQUIRED)
+    target_link_libraries(prismlab_astcenc PRIVATE Threads::Threads)
+endif()
+
+# libktx 4.4.2 (KTX2 container: the texture cache files) and zstd 1.5.7 (its reader decodes zstd-compressed levels), the
+# same trimmed set Godot ships (thirdparty/README of godotengine/godot). No Basis Universal: basis_transcode.cpp is left out.
+# libktx is built without KTX_FEATURE_WRITE (the writer sources are not part of this set): the write entry points are stubs and
+# TextureKtx2Writer.cpp (compiled into this target for its private headers) serialises the files; KHRONOS_STATIC: no dllimport.
+set(PRISMLAB_LIBKTX_DIR ${CMAKE_SOURCE_DIR}/thirdparty/libktx)
+set(PRISMLAB_ZSTD_DIR ${CMAKE_SOURCE_DIR}/thirdparty/zstd)
+file(GLOB PRISMLAB_ZSTD_SOURCES CONFIGURE_DEPENDS ${PRISMLAB_ZSTD_DIR}/common/*.c ${PRISMLAB_ZSTD_DIR}/decompress/*.c)
+add_library(prismlab_zstd STATIC ${PRISMLAB_ZSTD_SOURCES})
+target_include_directories(prismlab_zstd SYSTEM PUBLIC ${PRISMLAB_ZSTD_DIR})
+target_compile_definitions(prismlab_zstd PRIVATE ZSTD_DISABLE_ASM=1)
+add_library(prismlab_libktx STATIC
+    ${PRISMLAB_LIBKTX_DIR}/lib/checkheader.c ${PRISMLAB_LIBKTX_DIR}/lib/filestream.c ${PRISMLAB_LIBKTX_DIR}/lib/hashlist.c
+    ${PRISMLAB_LIBKTX_DIR}/lib/memstream.c ${PRISMLAB_LIBKTX_DIR}/lib/miniz_wrapper.cpp ${PRISMLAB_LIBKTX_DIR}/lib/swap.c
+    ${PRISMLAB_LIBKTX_DIR}/lib/texture.c ${PRISMLAB_LIBKTX_DIR}/lib/texture1.c ${PRISMLAB_LIBKTX_DIR}/lib/texture2.c
+    ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_check.c ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_check_variant.c
+    ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_typesize.c
+    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/createdfd.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/colourspaces.c
+    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/interpretdfd.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/printdfd.c
+    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/queries.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/vk2dfd.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/TextureKtx2Writer.cpp)
+target_include_directories(prismlab_libktx SYSTEM PUBLIC ${PRISMLAB_LIBKTX_DIR}/include)
+target_include_directories(prismlab_libktx SYSTEM PRIVATE
+    ${PRISMLAB_LIBKTX_DIR}/lib ${PRISMLAB_LIBKTX_DIR}/utils ${PRISMLAB_LIBKTX_DIR}/other_include ${PRISMLAB_LIBKTX_DIR}/external
+    ${CMAKE_CURRENT_SOURCE_DIR}/ktx_shim ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
+target_compile_definitions(prismlab_libktx PUBLIC LIBKTX KHRONOS_STATIC)
+target_link_libraries(prismlab_libktx PRIVATE prismlab_zstd prismlab_miniz engine::core)
 target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz)
+target_link_libraries(prismlab_render_core PRIVATE prismlab_bc7enc prismlab_astcenc prismlab_libktx)
+target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz prismlab_meshoptimizer prismlab_mikktspace)
+# MikkTSpace (zlib licence, thirdparty/mikktspace): tangent generation; C code, no warning flags.
+enable_language(C)
+add_library(prismlab_mikktspace STATIC ${CMAKE_SOURCE_DIR}/thirdparty/mikktspace/mikktspace.c)
+target_include_directories(prismlab_mikktspace SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/mikktspace)
+set_target_properties(prismlab_mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# meshoptimizer (MIT, thirdparty/meshoptimizer): vertex cache / fetch order and simplification; third-party, no warning flags.
+file(GLOB PRISMLAB_MESHOPT_SOURCES ${CMAKE_SOURCE_DIR}/thirdparty/meshoptimizer/*.cpp)
+add_library(prismlab_meshoptimizer STATIC ${PRISMLAB_MESHOPT_SOURCES})
+target_include_directories(prismlab_meshoptimizer SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/meshoptimizer)
+target_compile_features(prismlab_meshoptimizer PUBLIC cxx_std_17)
+set_target_properties(prismlab_meshoptimizer PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect)
 if(TARGET metagen)
     # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables); an Android cross build has no host
     # metagen and goes without (the macros expand to nothing and the structs are plain ones).
-    metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Cull.h framegraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Cull.h framegraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
     target_compile_definitions(prismlab_render_core PUBLIC PRISMLAB_HAS_REFLECT)
 endif()
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/MeshOptimizeTests.cpp tests/TangentTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp tests/TextureCompressionTests.cpp LIBS prismlab::render_core)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
@@ -36,7 +91,7 @@ endif()
 
 if(PRISMLAB_BUILD_APPS)
     # GPU side: SDL GPU device wrapper, the forward renderer, the material preview.
-    add_library(prismlab_render_gpu STATIC Device.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp ui/MsdfTextRenderer.cpp)
+    add_library(prismlab_render_gpu STATIC Device.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp ui/MsdfTextRenderer.cpp TextureUpload.cpp)
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_render_gpu)
@@ -99,6 +154,12 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND prismlab_render --viewer-alpha-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_alpha_blend.png" --backend ${backend}
             )
             set_tests_properties(prismlab_render_viewer_alpha_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+            # MikkTSpace tangents: the normal-mapped sphere against its image and against the derivative frame.
+            add_test(
+                NAME prismlab_render_viewer_normal_golden_${backend}
+                COMMAND prismlab_render --viewer-normal-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_normal_map.png" --backend ${backend}
+            )
+            set_tests_properties(prismlab_render_viewer_normal_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
             # Texture transforms (UV set 1, scale, rotation, offset, sampler wrap) and clearcoat.
             add_test(
                 NAME prismlab_render_viewer_coat_golden_${backend}

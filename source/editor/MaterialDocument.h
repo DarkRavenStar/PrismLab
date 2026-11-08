@@ -43,6 +43,10 @@ public:
     {
         m_Context.m_Jobs = jobSystem;
     }
+    void SetMemory(const core::MemoryContext* memory) override
+    {
+        m_Context.m_Memory = memory;
+    }
     const MaterialResult* Material() const override
     {
         return &m_Result;

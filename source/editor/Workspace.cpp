@@ -9,6 +9,7 @@
 #include <functional>
 
 #include <core/Log.h>
+#include <editor/DocumentFile.h>
 #include <editor/MaterialXFile.h>
 #include <editor/MockNodeKinds.h>
 #include <editor/NodeSettingsInspector.h>
@@ -106,6 +107,8 @@ enum class Command : u8
     SCENE_EMPTY,
     IMPORT_MATERIALX,
     EXPORT_MATERIALX,
+    OPEN_DOCUMENT,
+    SAVE_DOCUMENT,
     STRING_COUNT,
 };
 
@@ -135,6 +138,8 @@ const CommandEntry COMMANDS[] = {
     { Command::SCENE_EMPTY, "Scene: Empty", "" },
     { Command::IMPORT_MATERIALX, "File: Import MaterialX...", "" },
     { Command::EXPORT_MATERIALX, "File: Export MaterialX...", "" },
+    { Command::OPEN_DOCUMENT, "File: Open document...", "" },
+    { Command::SAVE_DOCUMENT, "File: Save document...", "" },
 };
 
 void OpenSearch(Workspace& workspace, ui::Vec2 worldPosition, u32 fromSocket)
@@ -232,6 +237,12 @@ void RunCommand(Workspace& workspace, Command command)
         case Command::EXPORT_MATERIALX:
             workspace.m_FileRequest = FileRequest::EXPORT_MATERIALX;
             break;
+        case Command::OPEN_DOCUMENT:
+            workspace.m_FileRequest = FileRequest::OPEN_DOCUMENT;
+            break;
+        case Command::SAVE_DOCUMENT:
+            workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
+            break;
         case Command::STRING_COUNT:
             break;
     }
@@ -252,6 +263,10 @@ bool IsCommandEnabled(const Workspace& workspace, Command command)
             return ui::SelectedNodeCount(workspace.m_Canvas) > 0;
         case Command::EXPORT_MATERIALX:
             return CanExportMaterialX(workspace);
+        case Command::SAVE_DOCUMENT:
+            return CanSaveDocument(workspace);
+        case Command::OPEN_DOCUMENT:
+            return workspace.m_Engine.m_Registry != nullptr;
         default:
             return true;
     }
@@ -326,6 +341,9 @@ void DrawMenuBar(Workspace& workspace)
         menuItem("New: Stress scene (200 nodes)", Command::SCENE_STRESS, "");
         menuItem("New: Showcase scene", Command::SCENE_SHOWCASE, "");
         menuItem("New: Empty", Command::SCENE_EMPTY, "");
+        ImGui::Separator();
+        menuItem("Open document...", Command::OPEN_DOCUMENT, "");
+        menuItem("Save document...", Command::SAVE_DOCUMENT, "");
         ImGui::Separator();
         menuItem("Import MaterialX...", Command::IMPORT_MATERIALX, "");
         menuItem("Export MaterialX...", Command::EXPORT_MATERIALX, "");
@@ -741,11 +759,12 @@ void DrawInspector(Workspace& workspace)
     if (IsReflectionAvailable(workspace.m_NodeSettingsInspector))
     {
         // Generated from the NodeSettings type table (engine/reflect): add a tagged field there and it shows up here.
-        const NodeSettings before = ReadNodeSettings(row);
-        NodeSettings after = before;
-        if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen) && DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, after))
+        NodeSettings settings = ReadNodeSettings(row);
+        std::vector<ui::FieldEdit> edits;
+        if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen) && DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, settings, edits))
         {
-            ApplyNodeSettings(*workspace.m_Document, workspace.m_Canvas.m_IsNodeSelected, node, before, after);
+            // Field-level undo: the document keeps the bytes of each changed field (flags reach the whole selection).
+            workspace.m_Document->EditNodeFields(node, workspace.m_Canvas.m_IsNodeSelected, edits);
         }
     }
     else
@@ -1643,6 +1662,23 @@ void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, 
     );
     SetFrameGraph(workspace.m_FrameGraphPanel, MakeDemoFrameGraph(), false);
     BindOutliner(workspace.m_OutlinerPanel, engine);
+    if (workspace.m_Options.m_SceneBackend[0] != '\0')
+    {
+        scene::SceneBackend backend = scene::DEFAULT_SCENE_BACKEND;
+        if (!scene::ParseSceneBackend(workspace.m_Options.m_SceneBackend, backend))
+        {
+            LogToWorkspace(workspace, LogLevel::WARN, "Scene: unknown --scene-backend '%s', expected dod or entities", workspace.m_Options.m_SceneBackend);
+        }
+        scene::SetSceneBackend(workspace.m_OutlinerPanel.m_Scene, backend);
+    }
+    LogToWorkspace
+    (
+        workspace,
+        LogLevel::INFO,
+        "Scene: transform propagation on the %s backend%s",
+        scene::SceneBackendName(workspace.m_OutlinerPanel.m_Scene.m_Runtime.m_Backend),
+        scene::IsEntityBackendAvailable() ? "" : " (this build has no entity store backend)"
+    );
     // The outliner starts with the viewer's built-in model; the viewer re-fills it when it loads a glTF file.
     SetOutlinerModel(workspace.m_OutlinerPanel, render::MakeMaterialGridModel(MATERIAL_GRID_COLUMNS, MATERIAL_GRID_ROWS), "");
     if (engine.m_Registry && BindNodeSettingsInspector(workspace.m_NodeSettingsInspector, *engine.m_Registry))
@@ -1674,6 +1710,7 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
         workspace.m_PendingScene.clear();
     }
     workspace.m_Document->SetJobSystem(workspace.m_Engine.m_Jobs);
+    workspace.m_Document->SetMemory(workspace.m_Engine.m_Memory);
     workspace.m_Document->Update();
     if (const MaterialResult* material = workspace.m_Document->Material())
     {

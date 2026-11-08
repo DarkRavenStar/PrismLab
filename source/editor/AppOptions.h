@@ -59,6 +59,9 @@ struct AppOptions
     META_PROPERTY(tooltip = "Rebuild the default dock layout even if imgui.ini has one")
     bool m_ShouldResetLayout = false;
 
+    META_PROPERTY(tooltip = "Scene backend for transform propagation: dod or entities; empty = the build default")
+    std::string m_SceneBackend;
+
     META_PROPERTY(tooltip = "Job system worker threads, -1 = hardware threads minus one, 0 = inline")
     i32 m_WorkerThreadCount = -1;
 };

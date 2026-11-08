@@ -12,6 +12,9 @@
 #include <core/Log.h>
 #include <profile/Profile.h>
 
+#include "TextureCache.h"
+#include "TextureUpload.h"
+
 namespace render
 {
 namespace
@@ -62,18 +65,23 @@ constexpr u32 FRAGMENT_UNIFORM_COUNT_MODEL = 2;  // frame constants, material co
 constexpr u32 SECOND_UV_STREAM_STRIDE = 2 * sizeof(f32);
 constexpr u32 VERTEX_SLOT_SECOND_UV = 1;
 constexpr u32 VERTEX_LOCATION_SECOND_UV = 3;
+constexpr u32 VERTEX_SLOT_TANGENT = 2;
+constexpr u32 VERTEX_LOCATION_TANGENT = 4;
+constexpr u32 TANGENT_STREAM_STRIDE = 4 * sizeof(f32);
 
 // The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: stream 0 is Vertex, stream 1 the second UV set.
 void FillModelVertexLayout(GraphicsPipelineDesc& desc)
 {
     desc.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
     desc.m_Slots[VERTEX_SLOT_SECOND_UV] = { .m_Stride = SECOND_UV_STREAM_STRIDE, .m_IsPerInstance = false };
-    desc.m_SlotCount = 2;
+    desc.m_Slots[VERTEX_SLOT_TANGENT] = { .m_Stride = TANGENT_STREAM_STRIDE, .m_IsPerInstance = false };
+    desc.m_SlotCount = 3;
     desc.m_Attributes[0] = { .m_Location = 0, .m_Slot = 0, .m_Format = VertexFormat::FLOAT3, .m_Offset = offsetof(Vertex, m_Position) };
     desc.m_Attributes[1] = { .m_Location = 1, .m_Slot = 0, .m_Format = VertexFormat::FLOAT3, .m_Offset = offsetof(Vertex, m_Normal) };
     desc.m_Attributes[2] = { .m_Location = 2, .m_Slot = 0, .m_Format = VertexFormat::FLOAT2, .m_Offset = offsetof(Vertex, m_Uv) };
     desc.m_Attributes[3] = { .m_Location = VERTEX_LOCATION_SECOND_UV, .m_Slot = VERTEX_SLOT_SECOND_UV, .m_Format = VertexFormat::FLOAT2, .m_Offset = 0 };
-    desc.m_AttributeCount = 4;
+    desc.m_Attributes[4] = { .m_Location = VERTEX_LOCATION_TANGENT, .m_Slot = VERTEX_SLOT_TANGENT, .m_Format = VertexFormat::FLOAT4, .m_Offset = 0 };
+    desc.m_AttributeCount = 5;
 }
 
 SDL_GPUSamplerAddressMode ToSdl(SamplerWrap wrap)
@@ -236,9 +244,40 @@ TextureHandle CreateSolidTexture(ModelViewer& viewer, const char* name)
     );
 }
 
-// A model image with its prepared mip chain (BuildModelMipChains), uploaded level by level.
-TextureHandle CreateImageTexture(ModelViewer& viewer, const ModelImage& image, const ImageMipChain& chain)
+// A model image with a full mip chain, compressed to the best format the device samples (BC7/BC5/BC4, ASTC 4x4;
+// TextureCompression.h) through the cache directory when the viewer has one. Images that stay RGBA8 use the prepared mip
+// chain (BuildModelMipChains) and are uploaded level by level.
+TextureHandle CreateImageTexture(
+    ModelViewer& viewer,
+    const ModelImage& image,
+    const ImageMipChain& chain,
+    TextureRole role,
+    jobs::JobSystem* jobs
+)
 {
+    const TextureCodecSupport support = viewer.m_IsTextureCompressionEnabled
+                                            ? QueryTextureCodecSupport(viewer.m_Device->m_Capabilities)
+                                            : TextureCodecSupport{};
+    const TextureFormatChoice format = ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
+    if (format.m_Codec != TextureCodec::RGBA8)
+    {
+        const CompressOptions options = { .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs };
+        CompressedTexture compressed;
+        if (LoadOrCompressTexture(
+                viewer.m_TextureCacheDirectory,
+                image.m_Rgba.data(),
+                image.m_Width,
+                image.m_Height,
+                role,
+                format,
+                options,
+                compressed,
+                nullptr
+            ))
+        {
+            return CreateTextureFromCompressed(*viewer.m_Device, compressed, "ModelImage");
+        }
+    }
     const TextureHandle texture = CreateTexture
     (
         *viewer.m_Device,
@@ -273,6 +312,8 @@ void ReleaseModel(ModelViewer& viewer)
     DestroyBuffer(device, viewer.m_Vertices);
     DestroyBuffer(device, viewer.m_Indices);
     DestroyBuffer(device, viewer.m_SecondUvs);
+    DestroyBuffer(device, viewer.m_TangentStream);
+    viewer.m_TangentStream = {};
     viewer.m_Vertices = {};
     viewer.m_Indices = {};
     viewer.m_SecondUvs = {};
@@ -282,6 +323,8 @@ void ReleaseModel(ModelViewer& viewer)
     }
     viewer.m_Samplers.clear();
     viewer.m_Draws.clear();
+    viewer.m_LodRanges.clear();
+    viewer.m_LodErrors.clear();
     viewer.m_Materials.clear();
     for (const LightHandle light : viewer.m_ModelLights)
     {
@@ -443,6 +486,7 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
     // One vertex buffer and one index buffer for all primitives; each primitive remembers its slice.
     std::vector<Vertex> vertices;
     std::vector<f32> secondUvs;  // two floats per vertex, zero where the primitive has no TEXCOORD_1
+    std::vector<f32> tangents;  // four floats per vertex, zero where the primitive has no tangents (the shader then derives the frame)
     std::vector<u32> indices;
     std::vector<ViewerDraw> primitiveSlices(model.m_Primitives.size());
     for (size_t p = 0; p < model.m_Primitives.size(); ++p)
@@ -459,7 +503,24 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
         {
             std::copy(sourceUvs.begin(), sourceUvs.end(), secondUvs.begin() + static_cast<std::ptrdiff_t>(secondFirst));
         }
+        const size_t tangentFirst = tangents.size();
+        tangents.resize(tangentFirst + mesh.m_Vertices.size() * 4, 0.0f);
+        if (model.m_Primitives[p].m_Tangents.size() == mesh.m_Vertices.size() * 4)
+        {
+            std::copy(model.m_Primitives[p].m_Tangents.begin(), model.m_Primitives[p].m_Tangents.end(), tangents.begin() + static_cast<std::ptrdiff_t>(tangentFirst));
+        }
         indices.insert(indices.end(), mesh.m_Indices.begin(), mesh.m_Indices.end());
+        // Simplified levels (MeshOptimize.h) follow the full mesh in the shared index buffer and use the same vertices.
+        const ModelPrimitive& source = model.m_Primitives[p];
+        primitiveSlices[p].m_FirstLod = static_cast<u32>(viewer.m_LodRanges.size());
+        primitiveSlices[p].m_LodCount = static_cast<u32>(source.m_Lods.size());
+        const u32 lodBase = static_cast<u32>(indices.size());
+        indices.insert(indices.end(), source.m_LodIndices.begin(), source.m_LodIndices.end());
+        for (const MeshLod& lod : source.m_Lods)
+        {
+            viewer.m_LodRanges.push_back({ .m_FirstIndex = lodBase + lod.m_FirstIndex, .m_IndexCount = lod.m_IndexCount, .m_Error = lod.m_Error });
+            viewer.m_LodErrors.push_back(lod.m_Error);
+        }
     }
     viewer.m_Vertices = CreateBuffer
     (
@@ -482,6 +543,13 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
           .m_Size = static_cast<u32>(secondUvs.size() * sizeof(f32)),
           .m_Usage = BUFFER_USAGE_VERTEX }
     );
+    viewer.m_TangentStream = CreateBuffer
+    (
+        device,
+        { .m_DebugName = "ViewerTangents",
+          .m_Size = static_cast<u32>(tangents.size() * sizeof(f32)),
+          .m_Usage = BUFFER_USAGE_VERTEX }
+    );
     // CPU work before the frame starts: the mip chains of all images, one task per image when the app gave a job system.
     const std::vector<ImageMipChain> mipChains = BuildModelMipChains(model, jobs);
     if (!BeginFrame(device))
@@ -489,6 +557,7 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
         return false;
     }
     UploadToBuffer(device, viewer.m_SecondUvs, 0, secondUvs.data(), static_cast<u32>(secondUvs.size() * sizeof(f32)));
+    UploadToBuffer(device, viewer.m_TangentStream, 0, tangents.data(), static_cast<u32>(tangents.size() * sizeof(f32)));
     UploadToBuffer(device, viewer.m_Vertices, 0, vertices.data(), static_cast<u32>(vertices.size() * sizeof(Vertex)));
     UploadToBuffer(device, viewer.m_Indices, 0, indices.data(), static_cast<u32>(indices.size() * sizeof(u32)));
     // The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
@@ -496,13 +565,14 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
     const u8 flat[4] = { 128, 128, 255, 255 };
     UploadToTexture(device, viewer.m_DefaultWhite, white, 1, 1);
     UploadToTexture(device, viewer.m_DefaultNormal, flat, 1, 1);
+    const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
     std::vector<TextureHandle> imageTextures(model.m_Images.size());
     for (size_t i = 0; i < model.m_Images.size(); ++i)
     {
         const ModelImage& image = model.m_Images[i];
         if (!image.m_Rgba.empty())
         {
-            imageTextures[i] = CreateImageTexture(viewer, image, mipChains[i]);
+            imageTextures[i] = CreateImageTexture(viewer, image, mipChains[i], imageRoles[i], jobs);
             viewer.m_ModelTextures.push_back(imageTextures[i]);
         }
     }
@@ -555,6 +625,7 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
             instance.m_Material != NO_INDEX ? instance.m_Material : model.m_Primitives[instance.m_Primitive].m_Material;
         draw.m_Material = materialIndex != NO_INDEX && materialIndex < fallbackIndex ? materialIndex : fallbackIndex;
         draw.m_WorldFromLocal = instance.m_WorldFromLocal;
+        draw.m_WorldScale = core::MaxAxisScale(instance.m_WorldFromLocal);
         draw.m_LocalCenter = model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center;
         draw.m_WorldCenter = core::TransformPoint(instance.m_WorldFromLocal, draw.m_LocalCenter);
         ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
@@ -1032,10 +1103,11 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             [&](const FrameGraphPassContext& context)
             {
                 SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
-                const SDL_GPUBufferBinding vertexBindings[2] = { { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 },
-                                                                 { .buffer = GetNative(device, viewer.m_SecondUvs), .offset = 0 } };
+                const SDL_GPUBufferBinding vertexBindings[3] = { { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 },
+                                                                 { .buffer = GetNative(device, viewer.m_SecondUvs), .offset = 0 },
+                                                         { .buffer = GetNative(device, viewer.m_TangentStream), .offset = 0 } };
                 const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, viewer.m_Indices), .offset = 0 };
-                SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
+                SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 3);
                 SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
                 ViewConstantsVertex shadowView = {};
                 shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
@@ -1098,13 +1170,17 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     }
     SortBackToFront(blendDraws, drawCenters, eye);
 
+    // Pixels one world unit covers at distance 1, for the level of detail choice.
+    const f32 lodPixelsPerWorldUnit = static_cast<f32>(viewer.m_Height) / (2.0f * std::tan(view.m_FieldOfView * 0.5f));
+
     // Records the draws of `order`: model materials (constants, 13 textures with their own samplers) or the graph material.
     const auto recordDraws = [&](SDL_GPURenderPass* pass, const std::vector<u32>& order, bool isBlendPass)
     {
-        const SDL_GPUBufferBinding vertexBindings[2] = { { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 },
-                                                         { .buffer = GetNative(device, viewer.m_SecondUvs), .offset = 0 } };
+        const SDL_GPUBufferBinding vertexBindings[3] = { { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 },
+                                                         { .buffer = GetNative(device, viewer.m_SecondUvs), .offset = 0 },
+                                                         { .buffer = GetNative(device, viewer.m_TangentStream), .offset = 0 } };
         const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, viewer.m_Indices), .offset = 0 };
-        SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
+        SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 3);
         SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         const TextureResource* specular = core::FindHandlePoolItem(device.m_Textures, viewer.m_SpecularCube);
         const TextureResource* brdf = core::FindHandlePoolItem(device.m_Textures, viewer.m_BrdfLut);
@@ -1131,6 +1207,19 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
         {
             const ViewerDraw& draw = viewer.m_Draws[drawIndex];
             const ViewerMaterial& material = viewer.m_Materials[draw.m_Material];
+            // Level of detail: the coarsest simplified level whose error stays under LOD_MAX_ERROR_PIXELS at this distance.
+            u32 drawFirstIndex = draw.m_FirstIndex;
+            u32 drawIndexCount = draw.m_IndexCount;
+            if (viewer.m_UsesLods && draw.m_LodCount > 0)
+            {
+                const u32 level = SelectLodByErrors(viewer.m_LodErrors.data() + draw.m_FirstLod, draw.m_LodCount, draw.m_WorldScale, Length(draw.m_WorldCenter - eye), lodPixelsPerWorldUnit);
+                if (level > 0)
+                {
+                    const ViewerLodRange& range = viewer.m_LodRanges[draw.m_FirstLod + level - 1];
+                    drawFirstIndex = range.m_FirstIndex;
+                    drawIndexCount = range.m_IndexCount;
+                }
+            }
             if (!graphDraw && material.m_IsDoubleSided != bothSides)
             {
                 bothSides = material.m_IsDoubleSided;
@@ -1169,7 +1258,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                 }
                 fillEnvironment(bindings);
                 SDL_BindGPUFragmentSamplers(pass, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
-                SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+                SDL_DrawGPUIndexedPrimitives(pass, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
                 continue;
             }
             SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_MATERIAL, &material.m_Constants, sizeof material.m_Constants);
@@ -1180,7 +1269,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             }
             fillEnvironment(bindings);
             SDL_BindGPUFragmentSamplers(pass, 0, bindings, PBR_MODEL_SAMPLER_COUNT);
-            SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+            SDL_DrawGPUIndexedPrimitives(pass, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
         }
     };
 

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <core/BasicTypes.h>
+#include <reflect/MetaTags.h>
 #include <ui/CanvasMath.h>
 #include <ui/GraphView.h>
 
@@ -50,12 +51,16 @@ enum class DragKind : u8
     MINIMAP,
 };
 
+// What the last DrawCanvas call did. Reflected: the stats panel lists it and the editor plots the tagged fields in its trace.
+META_STRUCT(inspect, stats)
 struct CanvasStats
 {
     u32 m_NodeCount = 0;
     u32 m_LinkCount = 0;
+    META_PROPERTY(plot)
     u32 m_VisibleNodeCount = 0;
     u32 m_VisibleLinkCount = 0;
+    META_PROPERTY(plot)
     f32 m_CpuMilliseconds = 0.0f;  // CPU time of the last DrawCanvas call
 };
 

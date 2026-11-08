@@ -34,18 +34,13 @@ bool IsReflectionAvailable(const NodeSettingsInspector& inspector);
 
 // Settings of a node as the canvas row shows them.
 NodeSettings ReadNodeSettings(const ui::NodeRow& row);
-// Applies the differences between `before` and `after` to the document (undoable): flags on every selected node,
-// the active node, the width of `node`.
-void ApplyNodeSettings
-(
-    IDocument& document,
-    std::span<const u8> selection,
-    u32 node,
-    const NodeSettings& before,
-    const NodeSettings& after
-);
+// The inverse of ReadNodeSettings: stores `settings` in the row (flags and width). It does not clear the active flag of other
+// nodes; PlanNodeFieldChanges (NodeFieldEdit.h) records those as changes of their own.
+void WriteNodeSettings(ui::NodeRow& row, const NodeSettings& settings);
 
-// Draws one widget per reflected field of NodeSettings (checkbox, drag, combo, nested struct). True when the user changed
-// something this frame. Returns false and draws nothing when reflection is not available.
-bool DrawNodeSettingsInspector(const NodeSettingsInspector& inspector, NodeSettings& settings);
+// Draws one widget per reflected field of NodeSettings (checkbox, drag, combo, nested struct). Appends one ui::FieldEdit per
+// field the user changed this frame to `edits` (also applied to `settings`, so the next widgets of the frame see it); the
+// document turns them into undo steps (IDocument::EditNodeFields). True when something changed. Returns false and draws
+// nothing when reflection is not available.
+bool DrawNodeSettingsInspector(const NodeSettingsInspector& inspector, NodeSettings& settings, std::vector<ui::FieldEdit>& edits);
 }  // namespace editor

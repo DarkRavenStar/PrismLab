@@ -19,16 +19,29 @@ namespace render
 constexpr u32 CUBE_FACE_COUNT = 6;
 constexpr u32 SH_COEFFICIENT_COUNT = 9;
 
-// Linear RGB radiance of a simple sky: zenith/horizon/ground gradient plus a soft sun disc.
+// Linear RGB radiance of a simple sky: zenith/horizon/ground gradient plus a soft sun disc. Colours and the direction are
+// f32[3] (not core::Vec3) so metagen can reflect them; ColorOf / DirectionOf give the core::Vec3 view.
+META_STRUCT(inspect)
 struct SkyDesc
 {
-    core::Vec3 m_Zenith = { 0.10f, 0.25f, 0.60f };
-    core::Vec3 m_Horizon = { 0.65f, 0.75f, 0.90f };
-    core::Vec3 m_Ground = { 0.12f, 0.10f, 0.08f };
-    core::Vec3 m_SunDirection = { 0.4f, 0.7f, 0.3f };  // towards the sun; normalised on use
-    core::Vec3 m_SunRadiance = { 40.0f, 36.0f, 30.0f };
-    f32 m_SunAngularRadius = 0.12f;  // radians; the disc fades out over the same width again
+    META_PROPERTY(ui.drag, min = 0.0f, step = 0.01f, tooltip = "Linear RGB radiance straight up")
+    f32 m_Zenith[3] = { 0.10f, 0.25f, 0.60f };
+    META_PROPERTY(ui.drag, min = 0.0f, step = 0.01f, tooltip = "Linear RGB radiance at the horizon")
+    f32 m_Horizon[3] = { 0.65f, 0.75f, 0.90f };
+    META_PROPERTY(ui.drag, min = 0.0f, step = 0.01f, tooltip = "Linear RGB radiance straight down")
+    f32 m_Ground[3] = { 0.12f, 0.10f, 0.08f };
+    META_PROPERTY(ui.drag, step = 0.01f, tooltip = "Direction towards the sun; normalised on use")
+    f32 m_SunDirection[3] = { 0.4f, 0.7f, 0.3f };
+    META_PROPERTY(ui.drag, min = 0.0f, step = 0.5f, tooltip = "Linear RGB radiance of the sun disc")
+    f32 m_SunRadiance[3] = { 40.0f, 36.0f, 30.0f };
+    META_PROPERTY(ui.drag, min = 0.0f, max = 1.5f, step = 0.005f, tooltip = "Radians; the disc fades out over the same width again")
+    f32 m_SunAngularRadius = 0.12f;
 };
+
+inline core::Vec3 Vec3Of(const f32 (&values)[3])
+{
+    return { values[0], values[1], values[2] };
+}
 
 core::Vec3 EvaluateSky(const SkyDesc& sky, core::Vec3 direction);
 

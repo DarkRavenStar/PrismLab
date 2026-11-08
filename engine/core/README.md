@@ -1,6 +1,6 @@
 # engine::core
 
-Types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, ListSpan, StringPool, FNV-1a hash.
+Types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, ListSpan, StringPool, FNV-1a and XXH3 hashes.
 Link with `target_link_libraries(app PRIVATE engine::core)`; include as `#include <core/<header>.h>`.
 Everything is in `namespace core` except the `u8 .. f64` aliases.
 Style: public data structs plus free functions; no exceptions; failures are return values (`nullptr`, `false`, null handle).
@@ -226,8 +226,15 @@ Pointers from `GetString` are invalidated by the next `InternString`; keep ids.
 
 ```cpp
 constexpr u32 h = core::Fnv1a32("Multiply");          // also Fnv1a64; string literal at compile time
-u64 g = core::Fnv1a64(bytes, size);                    // raw bytes at run time, optional seed to chain
+u64 g = core::Fnv1a64(bytes, size);                    // short strings at run time, optional seed to chain
+u64 k = core::HashBytes64(bytes, size);                // XXH3: byte ranges of any size (cache keys, checksums)
+u64 k2 = core::HashBytes64(more, moreSize, k);         // chained: the previous hash is the seed of the next range
+core::Hash128 id = core::HashBytes128(bytes, size);    // 128 bit, for content addressing
 ```
+
+Names known at compile time keep FNV-1a (it is `constexpr`); bytes read at run time use XXH3 (xxHash 0.8.2, [third_party/xxhash](third_party/xxhash), used as one header in `src/Hash.cpp` with the streaming API compiled out, so it allocates nothing and starts no threads).
+The two families are never mixed in one key.
+`engine_core_tests` prints both speeds over 16 MiB (`HashThroughputFnvVersusXxh3`).
 
 ## Math.h and Simd.h
 

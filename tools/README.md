@@ -14,6 +14,7 @@ Developer tools of the PrismLab repository.
 Run from the repository root, for example `python -I tools/check.py --compilers window`.
 
 - `check.py`: configure, build, test, smoke run and manifest check per compiler, plus the format check; prints a matrix.
+  - The format check builds `tools/codeformat` once (into `tools/codeformat/build/msvc`, kept by `--clean-after`). Files that differ are a WARN line; `--enforce-format` makes them fail the run.
   - Iterate with `python -I tools/check.py --fast` (one compiler, msvc on Windows, plus the format check), run `--compilers all` once before committing.
   - `--clean-after` deletes each preset's build folder once all its steps passed (for a nearly full disk).
   - A row `gltf_samples<TAB><Models folder of a glTF-Sample-Assets clone>` in the untracked `deps.local.tsv` makes the glTF sample-model test run; the note column says `gltf samples: exercised` or `not exercised` (no row: CI and other machines).

@@ -20,6 +20,7 @@
 
 #include <vector>
 
+#include <core/Allocator.h>
 #include <core/BasicTypes.h>
 #include <reflect/MetaTags.h>
 
@@ -43,10 +44,20 @@ constexpr f32 MIN_SCREEN_PIXEL_RANGE =
     1.0f;  // below one the edge ramp is wider than a pixel and text would blur (msdfgen README)
 constexpr u32 NO_CODEPOINT = 0;
 
+// Which library reads the glyph outlines, metrics and kerning of the font. Both give the same atlas for TrueType fonts (tested).
+META_ENUM()
+enum class GlyphOutlineBackend : u8
+{
+    FREETYPE,  // FreeType 2.14.3 (engine/ui/third_party/freetype): TrueType and CFF outlines, memory through the passed allocator
+    STB_TRUETYPE,  // stb_truetype (public domain): one header, TrueType and basic CFF; allocates with the C heap
+};
+
 // Atlas generation settings. Reflected (inspector, JSON).
 META_STRUCT(inspect)
 struct FontSettings
 {
+    META_PROPERTY(tooltip = "Where glyph outlines come from: FreeType (default), or stb_truetype kept as the small alternative")
+    GlyphOutlineBackend m_OutlineBackend = GlyphOutlineBackend::FREETYPE;
     f32 m_PixelsPerEm = DEFAULT_GLYPH_PIXELS_PER_EM;
     f32 m_FieldRangePixels = DEFAULT_FIELD_RANGE_PIXELS;
     f32 m_CornerAngleDegrees = DEFAULT_CORNER_ANGLE_DEGREES;
@@ -113,14 +124,16 @@ struct MsdfAtlas
 // Builds the atlas from the TrueType/OpenType file in memory (TrueType outlines and CFF outlines both work). The glyph fields are
 // generated in parallel on `jobs` (the caller's job system; nullptr = on the calling thread). The result does not depend on the
 // job system: the same bytes either way. Returns false for an unreadable font, an empty code point range or an atlas that
-// would exceed FontSettings::m_MaxAtlasSize.
+// would exceed FontSettings::m_MaxAtlasSize. `allocator` is the memory FreeType uses while it reads the font (FontSettings::
+// m_OutlineBackend = FREETYPE; stb_truetype always uses the C heap); everything it allocates is released before the call returns.
 bool BuildMsdfAtlas
 (
     const void* fontData,
     size_t fontSize,
     const FontSettings& settings,
     jobs::JobSystem* jobs,
-    MsdfAtlas& atlas
+    MsdfAtlas& atlas,
+    core::Allocator allocator = core::HeapAllocator()
 );
 
 // Half of the field range in em: the farthest an outline, shadow offset or weight can reach without leaving the glyph margin.

@@ -1,7 +1,7 @@
 // source/material/ShaderService.cpp
-// DXC discovery, a cancellable child process, the blocking lane of the job system, and the memory + disk shader cache.
-// DXC runs as a separate process (no dxcompiler library linked): nothing to load into the editor, the same code on
-// every OS, and a hung or slow compile can be terminated.
+// DXC discovery, the blocking lane of the job system, and the memory + disk shader cache. A compile runs in this process
+// through dxcompiler (DxcInProcess.h, the default where the DXC API header was found) or as a dxc child process (every OS;
+// a hung or slow compile can be terminated, which an in-process compile cannot).
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -13,8 +13,10 @@
 #include <random>
 #include <unordered_map>
 
+#include <compress/Compress.h>
 #include <core/Hash.h>
 #include <jobs/JobSystem.h>
+#include <material/DxcInProcess.h>
 #include <material/ShaderService.h>
 
 #ifdef _WIN32
@@ -36,7 +38,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-constexpr u32 POLL_MS = 2; // how often a running DXC is checked for completion or cancellation
+constexpr u32 POLL_MS = 2;  // how often a running DXC is checked for completion or cancellation
 
 struct ProcessResult
 {
@@ -258,12 +260,15 @@ struct ShaderService
 {
     ShaderServiceDesc m_Desc;
     std::string m_DxcPath;
+    DxcLibrary* m_Library = nullptr;  // in-process DXC, null = child processes
+    std::string m_LibraryError;  // why m_Library is null when it was requested
     std::string m_DxcIdentity;  // size and time of the DXC binary: part of every cache key
     fs::path m_WorkDirectory;
     mutable std::mutex m_Mutex;
     std::map<ResultKey, ResultSlot> m_Slots;
     std::unordered_map<u64, std::vector<u8>> m_MemoryCache;
-    jobs::JobSystem* m_Jobs = nullptr;  // compiles run on its blocking lane (SubmitBlocking); null = inline on the caller
+    jobs::JobSystem* m_Jobs =
+        nullptr;  // compiles run on its blocking lane (SubmitBlocking); null = inline on the caller
     jobs::Counter m_Pending;  // compiles submitted and not finished
     ShaderServiceStats m_Stats;
     u64 m_NextTicket = 1;
@@ -287,7 +292,26 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
     bool cancelled = false;
     std::string message;
     std::vector<u8> blob;
-    if (service.m_DxcPath.empty())
+    f32 compileMilliseconds = 0.0f;
+    const auto compileStart = std::chrono::steady_clock::now();
+    if (service.m_Library)
+    {
+        if (job.m_Cancel->load())
+        {
+            cancelled = true;  // a running in-process compile cannot be stopped; one not started yet is skipped
+        }
+        else
+        {
+            DxcCompileOutput compiled = DxcCompileInProcess(*service.m_Library, request);
+            ok = compiled.m_IsOk;
+            blob = std::move(compiled.m_Blob);
+            message = std::move(compiled.m_Message);
+            cancelled = job.m_Cancel->load();
+        }
+        compileMilliseconds =
+            std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - compileStart).count();
+    }
+    else if (service.m_DxcPath.empty())
     {
         message = "DXC not found (set PRISMLAB_DXC or VULKAN_SDK)";
     }
@@ -316,6 +340,8 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
         }
         args.push_back(source.string());
         const ProcessResult processResult = RunProcess(args, *job.m_Cancel, consoleLogPath);
+        compileMilliseconds =
+            std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - compileStart).count();
         std::string text;
         cancelled = processResult.m_WasCanceled;
         if (!processResult.m_HasStarted)
@@ -359,7 +385,10 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
         const fs::path cached =
             fs::path(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(request.m_Target));
         const fs::path partial = service.m_WorkDirectory / (stem + ".cache");
-        if (WriteFileContents(partial, blob.data(), blob.size()))
+        // The disk copy is a compressed frame (engine/compress, zstd); the memory cache keeps the plain blob.
+        std::vector<u8> packed;
+        if (compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK &&
+            WriteFileContents(partial, packed.data(), packed.size()))
         {
             fs::rename(partial, cached, ec);
             fs::remove(partial, ec);  // left over when the rename failed (another process placed the same blob first)
@@ -381,6 +410,7 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
         slot.m_Result.m_Hash = job.m_Hash;
         slot.m_Result.m_Error.clear();
         slot.m_Result.m_IsFromCache = false;
+        slot.m_Result.m_CompileMilliseconds = compileMilliseconds;
     }
     else
     {
@@ -506,6 +536,14 @@ ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSyste
     service->m_Desc = desc;
     service->m_Jobs = jobSystem;
     service->m_DxcPath = desc.m_DxcPath.empty() ? FindDxc() : desc.m_DxcPath;
+    if (desc.m_UseInProcessCompiler && !service->m_DxcPath.empty())
+    {
+        service->m_Library = DxcLibraryLoad(service->m_DxcPath, &service->m_LibraryError);
+    }
+    else if (desc.m_UseInProcessCompiler)
+    {
+        service->m_LibraryError = "DXC not found";
+    }
     std::error_code ec;
     if (!service->m_DxcPath.empty())
     {
@@ -539,7 +577,8 @@ void ShaderServiceDestroy(ShaderService* service)
         {
             if (slot.m_IsCancelRequested)
             {
-                slot.m_IsCancelRequested->store(true);  // queued compiles are skipped, running DXC processes end at the next poll
+                slot.m_IsCancelRequested->store(true
+                );  // queued compiles are skipped, running DXC processes end at the next poll
             }
         }
     }
@@ -547,6 +586,7 @@ void ShaderServiceDestroy(ShaderService* service)
     {
         service->m_Jobs->Wait(service->m_Pending);  // every submitted job holds a pointer to the service
     }
+    DxcLibraryUnload(service->m_Library);
     delete service;
 }
 
@@ -555,14 +595,51 @@ const std::string& DxcPath(const ShaderService& service)
     return service.m_DxcPath;
 }
 
+bool IsInProcess(const ShaderService& service, std::string* reason)
+{
+    if (reason)
+    {
+        *reason = service.m_LibraryError;
+    }
+    return service.m_Library != nullptr;
+}
+
+u32 InProcessInstanceCount(const ShaderService& service)
+{
+    return service.m_Library ? DxcInstanceCount(*service.m_Library) : 0;
+}
+
+bool IsInProcessBuilt()
+{
+    return IsDxcLibraryBuilt();
+}
+
+double MeasureDxcStartup(const std::string& dxcPath)
+{
+    if (dxcPath.empty())
+    {
+        return -1.0;
+    }
+    std::error_code ec;
+    const fs::path sink = fs::temp_directory_path(ec) / "prismlab_dxc_startup.txt";
+    const std::atomic<bool> neverCancel{ false };
+    const auto start = std::chrono::steady_clock::now();
+    const ProcessResult result = RunProcess({ dxcPath, "-?" }, neverCancel, sink);
+    const double milliseconds =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    fs::remove(sink, ec);
+    return result.m_HasStarted && result.m_ExitCode == 0 ? milliseconds : -1.0;
+}
+
 u64 ShaderHash(const ShaderService& service, const ShaderRequest& r)
 {
-    u64 hash = core::Fnv1a64(service.m_DxcIdentity);
+    // The key is the chain of every input: DXC identity, target, profile, entry point and the HLSL text (XXH3, seeded with the previous hash).
+    u64 hash = core::HashBytes64(service.m_DxcIdentity.data(), service.m_DxcIdentity.size());
     const u8 target = static_cast<u8>(r.m_Target);
-    hash = core::Fnv1a64(&target, 1, hash);
-    hash = core::Fnv1a64(r.m_Profile, hash);
-    hash = core::Fnv1a64(r.m_EntryPoint, hash);
-    return core::Fnv1a64(r.m_Hlsl, hash);
+    hash = core::HashBytes64(&target, 1, hash);
+    hash = core::HashBytes64(r.m_Profile.data(), r.m_Profile.size(), hash);
+    hash = core::HashBytes64(r.m_EntryPoint.data(), r.m_EntryPoint.size(), hash);
+    return core::HashBytes64(r.m_Hlsl.data(), r.m_Hlsl.size(), hash);
 }
 
 void SubmitShader(ShaderService& service, const ShaderRequest& request)
@@ -577,42 +654,55 @@ void SubmitShader(ShaderService& service, const ShaderRequest& request)
         const bool inMemory = service.m_MemoryCache.count(hash) != 0;
         if (!inMemory && !diskPath.empty() && ReadFileContents(diskPath, diskBlob))
         {
-            service.m_MemoryCache[hash].assign(diskBlob.begin(), diskBlob.end());
+            // A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
+            std::vector<u8> plain;
+            if (compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain) == compress::Status::OK)
+            {
+                service.m_MemoryCache[hash].assign(plain.begin(), plain.end());
+            }
         }
     }
     CompileJob* job = nullptr;
     {
-    std::lock_guard<std::mutex> lock(service.m_Mutex);
-    ResultSlot& slot = service.m_Slots[{ request.m_Key, static_cast<u8>(request.m_Target) }];
-    if (slot.m_IsCancelRequested)
-    {
-        slot.m_IsCancelRequested->store(true);  // supersede the previous request
-    }
-    slot.m_Ticket = service.m_NextTicket++;
-    slot.m_IsCancelRequested = std::make_shared<std::atomic<bool>>(false);
-    auto cached = service.m_MemoryCache.find(hash);
-    if (cached != service.m_MemoryCache.end())
-    {
-        ++service.m_Stats.m_CacheHits;
-        slot.m_Result.m_State = ShaderState::READY;
-        slot.m_Result.m_Blob = cached->second;
-        slot.m_Result.m_Hash = hash;
-        slot.m_Result.m_Error.clear();
-        slot.m_Result.m_IsFromCache = true;
-        return;
-    }
-    slot.m_Result.m_State = ShaderState::COMPILING;
-    job = new CompileJob();
-    job->m_Ticket = slot.m_Ticket;
-    job->m_Request = request;
-    job->m_Hash = hash;
-    job->m_Cancel = slot.m_IsCancelRequested;
+        std::lock_guard<std::mutex> lock(service.m_Mutex);
+        ResultSlot& slot = service.m_Slots[{ request.m_Key, static_cast<u8>(request.m_Target) }];
+        if (slot.m_IsCancelRequested)
+        {
+            slot.m_IsCancelRequested->store(true);  // supersede the previous request
+        }
+        slot.m_Ticket = service.m_NextTicket++;
+        slot.m_IsCancelRequested = std::make_shared<std::atomic<bool>>(false);
+        auto cached = service.m_MemoryCache.find(hash);
+        if (cached != service.m_MemoryCache.end())
+        {
+            ++service.m_Stats.m_CacheHits;
+            slot.m_Result.m_State = ShaderState::READY;
+            slot.m_Result.m_Blob = cached->second;
+            slot.m_Result.m_Hash = hash;
+            slot.m_Result.m_Error.clear();
+            slot.m_Result.m_IsFromCache = true;
+            return;
+        }
+        slot.m_Result.m_State = ShaderState::COMPILING;
+        job = new CompileJob();
+        job->m_Ticket = slot.m_Ticket;
+        job->m_Request = request;
+        job->m_Hash = hash;
+        job->m_Cancel = slot.m_IsCancelRequested;
     }
     // Queued after the lock is released: with no job system (or an inline one) the compile runs right here and takes the lock itself.
     ShaderService* const servicePointer = &service;
     if (service.m_Jobs != nullptr)
     {
-        service.m_Jobs->SubmitBlocking("shader.compile", &service.m_Pending, [servicePointer, job] { RunQueuedCompile(servicePointer, job); });
+        service.m_Jobs->SubmitBlocking
+        (
+            "shader.compile",
+            &service.m_Pending,
+            [servicePointer, job]
+            {
+                RunQueuedCompile(servicePointer, job);
+            }
+        );
     }
     else
     {

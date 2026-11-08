@@ -10,11 +10,17 @@
 
 #include <core/BasicTypes.h>
 #include <ui/GraphView.h>
+#include <ui/Inspector.h>
 
 namespace jobs
 {
 class JobSystem;
 }  // namespace jobs
+
+namespace core
+{
+struct MemoryContext;
+}  // namespace core
 
 namespace editor
 {
@@ -48,6 +54,11 @@ public:
     {
     }
 
+    // The application's memory (persistent heap and per-thread scratch arenas), handed down like the job system.
+    virtual void SetMemory(const core::MemoryContext*)
+    {
+    }
+
     // Rows for the canvas; valid until the next mutating call.
     virtual ui::GraphView View() const = 0;
     virtual const char* Name() const = 0;
@@ -75,6 +86,10 @@ public:
     virtual void ToggleFlag(std::span<const u8> nodes, u32 flag) = 0;
     virtual void SetActiveNode(u32 node) = 0;
     virtual void SetNodeWidth(u32 node, f32 width) = 0;  // one undo step per drag
+    // Field-level edits of the settings of `node` (editor::NodeSettings, as ui::FieldEdit byte records from the inspector):
+    // one undo step per call, merged with the previous step while the same field is dragged. Flags (bool fields) also reach
+    // the nodes marked in `selection`. See NodeFieldEdit.h.
+    virtual void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) = 0;
     virtual void SetSocketValue(u32 socket, f32 value) = 0;
     virtual void SetSocketColor(u32 socket, const ui::ColorRgba& color) = 0;
     virtual void WrapInFrame(std::span<const u8> nodes, const char* title) = 0;

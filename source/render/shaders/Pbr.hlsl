@@ -73,6 +73,7 @@ struct VertexInput
     float3 normal : TEXCOORD1;
     float2 uv : TEXCOORD2;
     float2 uv1 : TEXCOORD3;  // second vertex stream, zero when the model has no TEXCOORD_1
+    float4 tangent : TEXCOORD4;  // third vertex stream: xyz tangent, w bitangent sign; zero when the model has none
 };
 
 struct VertexOutput
@@ -82,6 +83,7 @@ struct VertexOutput
     float3 worldNormal : TEXCOORD1;
     float2 uv : TEXCOORD2;
     float2 uv1 : TEXCOORD3;
+    float4 worldTangent : TEXCOORD4;  // xyz world-space tangent (unit, or zero without vertex tangents), w bitangent sign
 };
 
 // UV of a material texture slot: the slot's UV set, then its KHR_texture_transform (a 2 x 3 matrix, identity by default).
@@ -104,23 +106,60 @@ VertexOutput VSModel(VertexInput input)
     output.worldNormal = normal;
     output.uv = input.uv;
     output.uv1 = input.uv1;
+    const float3 worldTangent = float3(dot(g_View.worldRow0.xyz, input.tangent.xyz), dot(g_View.worldRow1.xyz, input.tangent.xyz), dot(g_View.worldRow2.xyz, input.tangent.xyz));
+    output.worldTangent = float4(worldTangent, input.tangent.w);
     return output;
 }
 
 // Surface normal with the normal map applied; the tangent frame comes from screen-space derivatives of position and uv, so
 // the vertex format needs no tangents (glTF says to do this when a file has none).
-float3 PerturbedNormal(float3 geometricNormal, float3 worldPosition, float2 uv, float2 tangentSample, float scale)
+float3 PerturbedNormal(float3 geometricNormal, float3 worldPosition, float2 uv, bool isBackFacing, float2 tangentSample, float scale)
 {
     const float3 positionDx = ddx(worldPosition);
     const float3 positionDy = ddy(worldPosition);
     const float2 uvDx = ddx(uv);
     const float2 uvDy = ddy(uv);
     const float determinant = uvDx.x * uvDy.y - uvDy.x * uvDx.y;
-    float3 tangent = (uvDy.y * positionDx - uvDx.y * positionDy) / (abs(determinant) > 1e-12 ? determinant : 1e-12);
+    const float safeDeterminant = abs(determinant) > 1e-12 ? determinant : 1e-12;
+    float3 tangent = (uvDy.y * positionDx - uvDx.y * positionDy) / safeDeterminant;
+    // The direction of growing v on the surface. glTF's v grows down the image, the normal map's green points up the image.
+    const float3 towardsDecreasingV = -(uvDx.x * positionDy - uvDy.x * positionDx) / safeDeterminant;
     tangent = normalize(tangent - geometricNormal * dot(geometricNormal, tangent));
-    const float3 bitangent = cross(geometricNormal, tangent);
+    float3 bitangent = cross(geometricNormal, tangent);
+    // Mirrored UVs (an island flipped in the texture) turn the frame the other way: the sign is what MikkTSpace stores in tangent.w.
+    bitangent *= dot(bitangent, towardsDecreasingV) < 0.0 ? -1.0 : 1.0;
+    if (isBackFacing)
+    {
+        // The normal arrives flipped on the back of a double-sided surface; tangent and bitangent flip with it (as the glTF sample
+        // viewer does), the same frame the vertex tangent path builds.
+        tangent = -tangent;
+        bitangent = -bitangent;
+    }
     const float3 local = float3(tangentSample * scale, sqrt(saturate(1.0 - dot(tangentSample * scale, tangentSample * scale))));
     return normalize(tangent * local.x + bitangent * local.y + geometricNormal * local.z);
+}
+
+// The same with the tangent frame of the vertices (MikkTSpace or the file's TANGENT attribute): bitangent = cross(normal, tangent) * sign.
+// On a back face the normal arrives flipped; the frame flips with it (tangent, bitangent and normal all negated, as the glTF sample
+// viewer does): the bitangent is built from the flipped normal and the original tangent, the tangent itself is negated.
+float3 PerturbedNormalFromTangent(float3 geometricNormal, float4 worldTangent, bool isBackFacing, float2 tangentSample, float scale)
+{
+    const float3 tangent = normalize(worldTangent.xyz - geometricNormal * dot(geometricNormal, worldTangent.xyz));
+    const float3 bitangent = cross(geometricNormal, tangent) * worldTangent.w;
+    const float3 frameTangent = isBackFacing ? -tangent : tangent;
+    const float2 xy = tangentSample * scale;
+    const float3 local = float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
+    return normalize(frameTangent * local.x + bitangent * local.y + geometricNormal * local.z);
+}
+
+// Vertex tangents describe UV set 0 as authored: they are used when the model has them and the normal texture reads set 0 without
+// a rotation or scale that would turn the frame; otherwise the frame comes from the screen-space derivatives of the transformed UV.
+bool CanUseVertexTangent(uint slot, float4 worldTangent)
+{
+    const float4 matrixRows = g_Material.uvTransform[slot * 2];
+    const float4 translationSet = g_Material.uvTransform[slot * 2 + 1];
+    const bool isPlain = translationSet.z < 0.5 && abs(matrixRows.x - 1.0) < 1e-4 && abs(matrixRows.w - 1.0) < 1e-4 && abs(matrixRows.y) < 1e-4 && abs(matrixRows.z) < 1e-4;
+    return isPlain && dot(worldTangent.xyz, worldTangent.xyz) > 0.25;
 }
 
 float4 PSModel(VertexOutput input) : SV_Target0
@@ -140,13 +179,22 @@ float4 PSModel(VertexOutput input) : SV_Target0
 
     float3 geometricNormal = normalize(input.worldNormal);
     const float3 view = normalize(g_Frame.cameraPosition.xyz - input.worldPosition);
-    if (dot(geometricNormal, view) < 0.0)
+    const bool isBackFacing = dot(geometricNormal, view) < 0.0;
+    if (isBackFacing)
     {
         geometricNormal = -geometricNormal;  // double-sided surfaces: shade the side that faces the camera
     }
     const float2 normalUv = SlotUv(2, input.uv, input.uv1);
     const float2 normalSample = g_Normal.Sample(g_NormalSampler, normalUv).xy * 2.0 - 1.0;
-    const float3 normal = PerturbedNormal(geometricNormal, input.worldPosition, normalUv, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
+    float3 normal;
+    if (CanUseVertexTangent(2, input.worldTangent))
+    {
+        normal = PerturbedNormalFromTangent(geometricNormal, input.worldTangent, isBackFacing, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
+    }
+    else
+    {
+        normal = PerturbedNormal(geometricNormal, input.worldPosition, normalUv, isBackFacing, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
+    }
 
     // KHR_materials_specular on top of the IOR: strength from the alpha channel, colour from the colour texture.
     const float specularStrength = g_Material.dielectric.y * g_SpecularStrength.Sample(g_SpecularStrengthSampler, SlotUv(5, input.uv, input.uv1)).a;
@@ -165,7 +213,7 @@ float4 PSModel(VertexOutput input) : SV_Target0
     surface.clearcoatRoughness = clamp(g_Material.clearcoat.y * g_ClearcoatRoughness.Sample(g_ClearcoatRoughnessSampler, SlotUv(8, input.uv, input.uv1)).g, 0.04, 1.0);
     const float2 coatUv = SlotUv(9, input.uv, input.uv1);
     const float2 coatNormalSample = g_ClearcoatNormal.Sample(g_ClearcoatNormalSampler, coatUv).xy * 2.0 - 1.0;
-    surface.clearcoatNormal = PerturbedNormal(geometricNormal, input.worldPosition, coatUv, coatNormalSample, g_Material.clearcoat.z);
+    surface.clearcoatNormal = PerturbedNormal(geometricNormal, input.worldPosition, coatUv, isBackFacing, coatNormalSample, g_Material.clearcoat.z);
 
     const float3 color = ShadePbrSurface(surface, input.worldPosition, normal, view);
     // Alpha only matters to the blended pipeline; the opaque ones have blending off and the target keeps alpha 1.
