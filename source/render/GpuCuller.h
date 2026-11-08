@@ -35,7 +35,8 @@ constexpr u32 CULL_THREADS_PER_GROUP = 64;  // threads per group in Cull.hlsl
 constexpr u32 CULL_KERNEL_COUNT = 5;  // reset, count, offsets, scatter, history
 constexpr u32 CULL_PHASE_KERNEL_COUNT = 4;  // the first four run per phase, the history kernel once after phase 2
 constexpr u32 CULL_OUTPUT_SET_COUNT = 2;  // phase 1 (or the single phase) and phase 2
-constexpr u32 CULL_STATE_EXTRA_WORDS = 3;  // total, frustum count, not-occluded count after counts / cursors / offsets
+// After counts / cursors / offsets: total, frustum count, not-occluded count, draw count (the count buffer of the indirect draw).
+constexpr u32 CULL_STATE_EXTRA_WORDS = 4;
 
 // Which culling path a frame uses. AUTO = the GPU path only when the probe recommends it and the scene is big enough to pay
 // for it (GPU_CULL_MIN_INSTANCES, from BENCHMARKS.md); the CPU path is the default everywhere and the only one on mobile.
@@ -160,6 +161,8 @@ bool RecordHizLevel
 );
 // The single-phase tier in one call: uploads flushed, then FRUSTUM_ONLY (what the test and the first version used).
 bool RecordGpuCull(GpuCuller& culler, const CullView& view);
+// Byte offset of the GPU-written draw count inside an output set's m_State (the count buffer of DrawIndexedIndirectCount).
+u32 GpuCullDrawCountOffset(const GpuCuller& culler);
 
 // What a readback of the result contains (tests, statistics).
 struct GpuCullReadback
@@ -169,6 +172,8 @@ struct GpuCullReadback
     u32 m_Total = 0;
     u32 m_FrustumCount = 0;  // history kernel: instances inside the frustum (output set 1 only)
     u32 m_NotOccludedCount = 0;  // ... of them not hidden by the pyramid
+    u32 m_DrawCount = 0;  // non-empty mesh slots: the GPU-written draw count
+    bool m_AreTrailingDrawsEmpty = true;  // every draw after m_DrawCount has zero instances (the no-count fallback)
     std::vector<u32> m_Visible;  // rows, grouped per mesh at m_Offsets
     std::vector<u32> m_DrawInstanceCounts;
     std::vector<u32> m_DrawFirstInstances;

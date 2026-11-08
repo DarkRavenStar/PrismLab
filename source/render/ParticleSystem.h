@@ -18,8 +18,6 @@
 #include "Device.h"
 #include "ParticleDesc.h"
 
-struct SDL_GPURenderPass;
-
 namespace render
 {
 constexpr u32 PARTICLE_BYTES = 32;  // float3 position, age, float3 velocity, life
@@ -57,7 +55,7 @@ bool RecordParticles(ParticleSystem& system, f32 timeStep, bool readsBackLiveCou
 void DrawParticles
 (
     ParticleSystem& system,
-    SDL_GPURenderPass* pass,
+    Device& device,
     const core::Mat4& viewProjection,
     core::Vec3 right,
     core::Vec3 up

@@ -646,35 +646,34 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         {
             break;
         }
-        SDL_GPUColorTargetInfo color = {};
-        color.texture = GetNative(device, target);
-        color.load_op = SDL_GPU_LOADOP_CLEAR;
-        color.store_op = SDL_GPU_STOREOP_STORE;
-        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(device.m_CommandBuffer, &color, 1, nullptr);
-        SDL_BindGPUGraphicsPipeline(pass, GetNative(device, program.m_DumpPipeline));
-        SDL_PushGPUFragmentUniformData
+        RenderPassDesc passDesc;
+        passDesc.m_DebugName = "SurfaceDump";
+        passDesc.m_ColorCount = 1;
+        passDesc.m_Colors[0] = { .m_Texture = target, .m_LoadOp = LoadOp::CLEAR, .m_StoreOp = StoreOp::STORE };
+        if (!BeginRenderPass(device, passDesc))
+        {
+            EndFrame(device, {}, nullptr);
+            ok = false;
+            break;
+        }
+        BindGraphicsPipeline(device, program.m_DumpPipeline);
+        PushFragmentUniforms
         (
-            device.m_CommandBuffer,
+            device,
             0,
             program.m_Parameters.data(),
             static_cast<u32>(program.m_Parameters.size() * sizeof(f32))
         );
         const f32 constants[4] = { static_cast<f32>(mode), 0.0f, 0.0f, 0.0f };
-        SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 1, constants, sizeof constants);
-        SDL_GPUTextureSamplerBinding samplers[TEXTURE_SLOT_COUNT] = {};
+        PushFragmentUniforms(device, 1, constants, sizeof constants);
+        TextureHandle textures[TEXTURE_SLOT_COUNT];
         for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
         {
-            const TextureResource* texture = core::FindHandlePoolItem
-            (
-                device.m_Textures,
-                core::IsInvalidHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot]
-            );
-            samplers[slot] = { .texture = texture ? texture->m_Native : nullptr,
-                               .sampler = texture ? texture->m_Sampler : nullptr };
+            textures[slot] = core::IsInvalidHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot];
         }
-        SDL_BindGPUFragmentSamplers(pass, 0, samplers, TEXTURE_SLOT_COUNT);
-        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-        SDL_EndGPURenderPass(pass);
+        BindFragmentTextures(device, 0, textures, TEXTURE_SLOT_COUNT);
+        Draw(device, 3, 1, 0, 0);
+        EndRenderPass(device);
         std::vector<u8> bytes;
         ok =
             EndFrame(device, target, &bytes) && bytes.size() == channels.size() / SURFACE_DUMP_MODE_COUNT * sizeof(f32);

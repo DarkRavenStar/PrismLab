@@ -117,7 +117,7 @@ enum class FrameGraphPassKind : u8
 {
     RENDER,
     COPY,  // a readback of a texture to the CPU
-    COMPUTE,  // compute dispatches: the callback records its own SDL compute passes (it gets no render pass)
+    COMPUTE,  // compute dispatches: the callback records its own compute passes (BeginComputePass; it gets no render pass)
     TRANSFER,  // buffer / texture uploads: the callback runs the copies (FlushUploads), it gets no render pass
 };
 
@@ -230,7 +230,7 @@ struct FrameGraphCompiledPass
 
 // What the order of two passes owes a resource: the later pass must see the earlier one's work (a read after a write), must not
 // overwrite what the earlier one still reads (write after read) or must land after the earlier write (write after write).
-// SDL GPU inserts the native transitions itself; this list is the plan's own record of them (for validation, the debug view
+// SDL GPU inserts the native transitions itself and native Vulkan places a barrier at every pass boundary; this list is the plan's own record of them (for validation, the debug view
 // and a backend that does insert barriers).
 enum class FrameGraphHazard : u8
 {
@@ -312,10 +312,9 @@ struct FrameGraphPassContext
 {
     const FrameGraph* m_Graph = nullptr;
     u32 m_PassIndex = 0;
-    void* m_NativeRenderPass =
-        nullptr;  // the executor's render pass object (SDL_GPURenderPass*); null for compute and transfer passes
-    const FrameGraphGpuPool* m_GpuPool =
-        nullptr;  // resolves transient textures: ResolveGraphTexture (FrameGraphExecutor.h)
+    // Resolves transient textures: ResolveGraphTexture (FrameGraphExecutor.h). Passes record through the Device command API
+    // (the executor has begun the render pass of a render pass; compute and transfer passes begin their own work).
+    const FrameGraphGpuPool* m_GpuPool = nullptr;
 };
 
 // ------------------------------------------------------------------------------------------------ declaring
@@ -392,6 +391,24 @@ inline bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
 }
 // Releases slots idle for FRAME_GRAPH_POOL_IDLE_FRAMES frames and returns the indices released (the executor frees their textures).
 std::vector<u32> TrimPool(FrameGraphPool& pool);
+
+// Memory aliasing of pool slots (the executor uses it on native Vulkan with the aliasing tier): every slot used this frame
+// gets an offset in one memory block; two slots whose lifetimes (compiled-pass ranges) overlap never share bytes, two whose
+// lifetimes are disjoint may. Greedy placement, largest first, each at the lowest aligned offset that fits.
+struct FrameGraphAliasingPlan
+{
+    std::vector<u64> m_Offsets;  // per pool slot
+    std::vector<u8> m_IsPlaced;  // per pool slot: 0 = not in the block (unused this frame, or 0 bytes given)
+    u64 m_TotalBytes = 0;  // size of the block
+    u64 m_UnaliasedBytes = 0;  // the sum of the placed slots (what separate allocations would take)
+};
+// `slotBytes` and `slotAlignments` per pool slot (from the device's memory requirements); 0 bytes keeps a slot out.
+FrameGraphAliasingPlan PlanAliasing
+(
+    const FrameGraph& graph,
+    const std::vector<u64>& slotBytes,
+    const std::vector<u64>& slotAlignments
+);
 
 // ------------------------------------------------------------------------------------------------ looking at it
 // Plain data for a UI: passes, resources and lifetimes. The editor draws it later; nothing here depends on ImGui.

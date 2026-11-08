@@ -167,6 +167,7 @@ struct FrameStats
     f32 m_CpuMs = 0.0f;  // cull + sort + stream (what the benchmark reports)
     f32 m_UploadMs = 0.0f;
     f32 m_GpuMs = 0.0f;  // 0 when not measured
+    f32 m_GpuTimestampMs = 0.0f;  // GPU time from timestamps (native Vulkan, timestamps tier); 0 when not measured
     u32 m_RenderPasses = 0;  // after the frame graph merged passes
     u32 m_ComputePasses = 0;  // compute passes of the frame graph (culling phases, pyramid levels, visibility history)
     u64 m_AttachmentBytes = 0;  // attachment loads + stores the frame graph planned

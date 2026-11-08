@@ -25,6 +25,11 @@ struct ShaderBlobs
     std::vector<u8> m_VertexDxil;
     std::vector<u8> m_FragmentSpirv;
     std::vector<u8> m_FragmentDxil;
+    // Native Vulkan bindless variants (ForwardBindless.*.spv, optional): heap indices or buffer addresses in push constants.
+    std::vector<u8> m_BindlessHeapVertexSpirv;
+    std::vector<u8> m_BindlessHeapFragmentSpirv;
+    std::vector<u8> m_BindlessAddressVertexSpirv;
+    std::vector<u8> m_BindlessAddressFragmentSpirv;
 };
 
 // Reads forward.VSMain.{spv,dxil} and forward.PSMain.{spv,dxil} (written by tools/compile_shaders.py) from `directory`.
@@ -55,6 +60,13 @@ struct Renderer
     ShaderHandle m_VertexShader;
     ShaderHandle m_FragmentShader;
     GraphicsPipelineHandle m_Pipeline;
+    // Native Vulkan with the bindless tier: the same forward shading with no per-draw descriptor sets (ForwardBindless.hlsl);
+    // used instead of m_Pipeline when it exists and no compiled material is bound.
+    ShaderHandle m_BindlessVertexShader;
+    ShaderHandle m_BindlessFragmentShader;
+    GraphicsPipelineHandle m_BindlessPipeline;
+    bool m_UsesBufferAddresses = false;  // the bindless pipeline reads the tables through buffer addresses
+    BufferHandle m_FrameData;  // the frame constants as a storage buffer (bindless pipeline)
     // GPU mirror of the CPU tables.
     BufferHandle m_Vertices;
     BufferHandle m_Indices;

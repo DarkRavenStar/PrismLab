@@ -2,7 +2,8 @@
 // GPU frustum and Hi-Z occlusion culling and compaction (the GPU-driven capability tier), five small kernels over one resource set:
 //   CSReset    zero the counters
 //   CSCount    one thread per instance: visible? then count it in its mesh's bucket (atomic)
-//   CSOffsets  one thread: prefix sum over the buckets, write one indexed indirect draw per mesh slot
+//   CSOffsets  one thread: prefix sum over the buckets, write one indexed indirect draw per non-empty mesh slot (compacted),
+//              zero-instance draws after them, and the draw count (read by vkCmdDrawIndexedIndirectCount)
 //   CSScatter  one thread per instance: visible? then write its row at bucket offset + running position (atomic)
 //   CSHistory  one thread per instance: remember for the next frame whether it passed frustum and occlusion tests, and count them
 // "Visible" depends on the mode (g_CullParameters.mode):
@@ -38,7 +39,7 @@ struct MeshRecord
     uint valid;
 };
 
-struct DrawIndexedArguments  // SDL_GPUIndexedIndirectDrawCommand
+struct DrawIndexedArguments  // VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand
 {
     uint indexCount;
     uint instanceCount;
@@ -74,7 +75,8 @@ HIZ_LEVEL(6) HIZ_LEVEL(7) HIZ_LEVEL(8) HIZ_LEVEL(9) HIZ_LEVEL(10) HIZ_LEVEL(11)
 
 [[vk::binding(12, 0)]] StructuredBuffer<CullRecord> g_CullRecords : register(t12, space0);
 [[vk::binding(13, 0)]] StructuredBuffer<MeshRecord> g_MeshRecords : register(t13, space0);
-// State layout: counts[meshSlotCount], cursors[meshSlotCount], offsets[meshSlotCount], total, frustum count, not-occluded count.
+// State layout: counts[meshSlotCount], cursors[meshSlotCount], offsets[meshSlotCount], total, frustum count, not-occluded count,
+// draw count (the count buffer of the indirect-count draw).
 [[vk::binding(0, 1)]] RWStructuredBuffer<uint> g_State : register(u0, space1);
 [[vk::binding(1, 1)]] RWStructuredBuffer<uint> g_VisibleRows : register(u1, space1);
 [[vk::binding(2, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments : register(u2, space1);
@@ -196,7 +198,7 @@ bool IsVisible(CullRecord record, uint row)
 [numthreads(64, 1, 1)]
 void CSReset(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x < g_CullParameters.meshSlotCount * 3 + 3)
+    if (id.x < g_CullParameters.meshSlotCount * 3 + 4)
     {
         g_State[id.x] = 0;
     }
@@ -222,21 +224,38 @@ void CSOffsets(uint3 id : SV_DispatchThreadID)
 {
     const uint slots = g_CullParameters.meshSlotCount;
     uint running = 0;
+    uint drawCount = 0;
     for (uint m = 0; m < slots; ++m)
     {
         const uint count = g_State[m];
         g_State[2 * slots + m] = running;
         const MeshRecord mesh = g_MeshRecords[m];
-        DrawIndexedArguments args;
-        args.indexCount = mesh.valid != 0 ? mesh.indexCount : 0;
-        args.instanceCount = mesh.valid != 0 ? count : 0;
-        args.firstIndex = mesh.firstIndex;
-        args.baseVertex = mesh.baseVertex;
-        args.firstInstance = running;
-        g_DrawArguments[m] = args;
+        if (mesh.valid != 0 && count > 0)
+        {
+            DrawIndexedArguments args;
+            args.indexCount = mesh.indexCount;
+            args.instanceCount = count;
+            args.firstIndex = mesh.firstIndex;
+            args.baseVertex = mesh.baseVertex;
+            args.firstInstance = running;
+            g_DrawArguments[drawCount] = args;
+            drawCount += 1;
+        }
         running += count;
     }
+    // Without a count buffer every slot is drawn: the tail draws nothing.
+    for (uint d = drawCount; d < slots; ++d)
+    {
+        DrawIndexedArguments empty;
+        empty.indexCount = 0;
+        empty.instanceCount = 0;
+        empty.firstIndex = 0;
+        empty.baseVertex = 0;
+        empty.firstInstance = 0;
+        g_DrawArguments[d] = empty;
+    }
     g_State[3 * slots] = running;
+    g_State[3 * slots + 3] = drawCount;
 }
 
 [numthreads(64, 1, 1)]

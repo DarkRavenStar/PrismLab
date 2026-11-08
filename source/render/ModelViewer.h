@@ -115,7 +115,7 @@ struct ModelViewer
     BufferHandle m_Indices;
     BufferHandle m_TangentStream;  // third vertex stream: tangent (xyz, sign) per vertex, zero where a primitive has none
     BufferHandle m_SecondUvs;  // second vertex stream: TEXCOORD_1 per vertex (zero where a primitive has none)
-    std::vector<SDL_GPUSampler*> m_Samplers;  // one per ModelAsset sampler, then the default; owned, released with the model
+    std::vector<SamplerHandle> m_Samplers;  // one per ModelAsset sampler, then the default; owned, destroyed with the model
     std::vector<ViewerLodRange> m_LodRanges;  // the levels of every primitive, back to back
     std::vector<f32> m_LodErrors;  // m_Error of each range, in the same order (SelectLodByErrors)
     bool m_UsesLods = true;  // pick a level per draw by its screen-space error; false always draws the full mesh

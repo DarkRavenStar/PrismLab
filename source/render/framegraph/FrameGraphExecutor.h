@@ -1,8 +1,10 @@
 // source/render/framegraph/FrameGraphExecutor.h
-// Executes a compiled FrameGraph on the SDL GPU Device: pool slots become GPU textures (created and recreated as the pool
-// asks), every compiled render pass becomes one SDL render pass with the planned load / store ops, and the declared passes
-// merged into it record their draws in order. Compute and transfer passes get no render pass: their callbacks record SDL compute
-// passes (or run the uploads) themselves, in declaration order, between the render passes. Readback passes name the texture the caller copies out after the frame
+// Executes a compiled FrameGraph on a Device (either backend): pool slots become GPU textures (created and recreated as the
+// pool asks), every compiled render pass becomes one render pass with the planned load / store ops, and the declared passes
+// merged into it record their draws in order. A pool slot that is never loaded, stored, sampled or read back this frame is
+// created transient (lazily allocated memory on native Vulkan with the transient tier: on a tile GPU it stays on chip).
+// Compute and transfer passes get no render pass: their callbacks record compute passes (or run the uploads) themselves, in
+// declaration order, between the render passes. Readback passes name the texture the caller copies out after the frame
 // (Device EndFrame). The frame's command buffer must already exist (BeginFrame) and uploads must be flushed.
 #pragma once
 
@@ -20,6 +22,12 @@ struct FrameGraphGpuPool
 {
     std::vector<TextureHandle> m_Textures;
     std::vector<FrameGraphTextureDesc> m_Descs;  // what each texture was created for
+    std::vector<u8> m_IsTransient;  // created as a transient attachment (never leaves the render pass)
+    // Aliasing tier: the slots that need memory share one block (offsets from PlanAliasing); rebuilt when the plan changes.
+    AliasingBlock m_Block;
+    std::vector<u64> m_BlockOffsets;  // per slot, the placement the textures were created at
+    u64 m_UnaliasedBytes = 0;  // what the aliased slots would take as separate allocations
+    u64 m_AliasedBytes = 0;  // the block
     std::vector<std::string> m_DebugNames;  // keeps the names alive
 };
 

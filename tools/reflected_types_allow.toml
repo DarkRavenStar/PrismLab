@@ -3,6 +3,8 @@
 # (tools/check_reflected_types.py). Each entry: "path:StructName". Everything else with such a name must be tagged
 # META_STRUCT so the inspector, JSON, command line and profile plots can see it. Remove an entry when the type is tagged.
 allow = [
+    "source/render/Device.h:SamplerDesc",
+    "source/render/Device.h:RenderPassDesc",
     "source/render/GltfImport.h:GltfImportOptions",
     "engine/compress/include/compress/Compress.h:CompressOptions",
     "source/render/framegraph/FrameGraph.h:FrameGraphBufferDesc",

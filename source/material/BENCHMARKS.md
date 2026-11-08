@@ -18,7 +18,7 @@ What the numbers mean for the design is not recorded here.
 
 Machine and tools:
 
-- Intel Core i7-14700KF (20 cores, 28 threads), Windows 11 Home, no other build ran during the measurement.
+- Intel Core i7-14700KF (20 cores, 28 threads), Windows 11 Home, nothing else running.
 - MSVC 19.40 (toolset 14.40.338), release build.
 - DXC 1.8.0.4973 (8f5595872) from Vulkan SDK 1.4.321.1 (`dxc.exe` and `dxcompiler.dll`).
 

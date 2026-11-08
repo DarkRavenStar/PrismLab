@@ -17,7 +17,9 @@
 //   --viewer lit-grid                       the material grid above a ground plane with a cube (for shadows)
 //   --lods N                                simplified levels (meshoptimizer) per primitive of an imported model; the viewer picks one per draw
 //   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
-// --backend direct3d12|vulkan picks the GPU backend; --shaders DIR points at the compiled shaders.
+// --backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan picks the GPU backend (default: native Vulkan when the probe passes, else
+// SDL GPU); --disable-tier bindless,indirect-count,... forces tier fallbacks (native Vulkan); --shaders DIR points at the
+// compiled shaders. --caps prints the backend, the device and every tier with its state.
 // --stdout-file PATH                    write the output to PATH and end it with EXIT=<code> (an Android app has no console)
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
 //                                         so a run on a device can be pulled and looked at (tools/android.py render)
@@ -99,6 +101,7 @@ struct FormatOptions
     const char* m_Scene = nullptr;
     const char* m_ScreenshotPath = nullptr;
     const char* m_Backend = nullptr;
+    u32 m_DisabledTiers = 0;  // --disable-tier
     const char* m_ShaderDirectory = nullptr;
     std::string m_Shape = "sphere";
     u32 m_Size = 256;
@@ -237,6 +240,10 @@ FormatOptions ParseOptions(int argc, char** argv)
         {
             g_ActualDirectory = argv[++i];
         }
+        else if (arg == "--disable-tier" && hasValue)
+        {
+            options.m_DisabledTiers |= ParseTierList(argv[++i]);
+        }
         else if (arg == "--shaders" && hasValue)
         {
             options.m_ShaderDirectory = argv[++i];
@@ -360,7 +367,7 @@ bool LoadPng(const char* path, std::vector<u8>& rgba, u32& width, u32& height)
 // Opens the device and loads the shaders; returns EXIT_SKIPPED-compatible failure codes.
 int OpenDeviceAndShaders(const FormatOptions& options, Device& device, ShaderBlobs& blobs)
 {
-    if (!CreateDevice(device, { .m_PreferredDriver = options.m_Backend, .m_IsDebugMode = false }))
+    if (!CreateDevice(device, { .m_Backend = options.m_Backend, .m_DisabledTiers = options.m_DisabledTiers, .m_IsDebugMode = false }))
     {
         std::printf
         (
@@ -381,19 +388,44 @@ int OpenDeviceAndShaders(const FormatOptions& options, Device& device, ShaderBlo
     return 0;
 }
 
-void PrintCapabilities(const Capabilities& caps)
+void PrintCapabilities(const Device& device)
 {
+    const Capabilities& caps = device.m_Capabilities;
+    std::printf("backend %s | driver %s", GetBackendName(device), caps.m_Driver);
+    if (device.m_Backend == DeviceBackend::VULKAN)
+    {
+        std::printf
+        (
+            " | device %s | api %u.%u.%u",
+            caps.m_DeviceName,
+            (caps.m_ApiVersion >> 22u) & 0x7fu,
+            (caps.m_ApiVersion >> 12u) & 0x3ffu,
+            caps.m_ApiVersion & 0xfffu
+        );
+    }
     std::printf
     (
-        "driver %s | spirv %d dxil %d | rgba8 %d d32f %d rgba16f %d | indirect draw %d (no count buffer)\n",
-        caps.m_Driver,
+        "\nformats: spirv %d dxil %d | rgba8 %d d32f %d rgba16f %d rgba32f %d | indirect draw %d\n",
         caps.m_SupportsSpirv,
         caps.m_SupportsDxil,
         caps.m_SupportsRgba8Color,
         caps.m_SupportsD32FDepth,
         caps.m_SupportsRgba16FColor,
+        caps.m_SupportsRgba32FColor,
         caps.m_SupportsIndirectDraw
     );
+    if (caps.m_FallbackReason[0] != 0)
+    {
+        std::printf("native Vulkan not used: %s\n", caps.m_FallbackReason);
+    }
+    std::printf("tiers (on = probed and not disabled; fallback = probed but --disable-tier; absent = not on this device):\n");
+    for (u32 bit = 0; bit < DEVICE_TIER_COUNT; ++bit)
+    {
+        const u32 tier = 1u << bit;
+        const bool isProbed = (caps.m_ProbedTiers & tier) != 0;
+        const bool isOn = (caps.m_Tiers & tier) != 0;
+        std::printf("  %-15s %s\n", GetTierName(tier), isOn ? "on" : (isProbed ? "fallback" : "absent"));
+    }
 }
 
 int RunPreview(const FormatOptions& options, const char* outputPath)
@@ -420,7 +452,7 @@ int RunPreview(const FormatOptions& options, const char* outputPath)
     {
         std::printf("%s", DescribeFrameGraph(preview.m_Renderer.m_FrameGraph).c_str());
     }
-    std::printf("preview %s on %s: %s\n", outputPath, device.m_Capabilities.m_Driver, ok ? "ok" : "FAILED");
+    std::printf("preview %s on %s: %s\n", outputPath, GetBackendName(device), ok ? "ok" : "FAILED");
     DestroyMaterialPreview(preview);
     DestroyDevice(device);
     return ok ? 0 : 1;
@@ -559,7 +591,7 @@ int RunGoldenCheck(const FormatOptions& options)
         DestroyDevice(device);
         return 1;
     }
-    const std::string backend = device.m_Capabilities.m_Driver;
+    const std::string backend = GetBackendName(device);
     DestroyDevice(device);
     return CompareWithGolden(image, GOLDEN_SIZE, options.m_GoldenPath, options.m_ShouldWriteGolden, backend);
 }
@@ -673,7 +705,7 @@ int RenderViewer(
 )
 {
     Device device;
-    if (!CreateDevice(device, { .m_PreferredDriver = options.m_Backend, .m_IsDebugMode = false }))
+    if (!CreateDevice(device, { .m_Backend = options.m_Backend, .m_DisabledTiers = options.m_DisabledTiers, .m_IsDebugMode = false }))
     {
         std::printf
         (
@@ -760,7 +792,7 @@ int RenderViewer(
         ApplyLightOption(viewer, options.m_Light, model.m_BoundingSphere, options.m_SunScale);
     }
     const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) && ViewerRender(viewer, view, &rgba);
-    backend = device.m_Capabilities.m_Driver;
+    backend = GetBackendName(device);
     DestroyModelViewer(viewer);
     DestroyDevice(device);
     return ok ? 0 : 1;
@@ -1147,7 +1179,8 @@ int RunStressGpu(const FormatOptions& options)
     }
     std::vector<u8> rgba;
     FrameStats stats;
-    std::vector<f32> cpuMs, upload, gpuFrameMs;
+    std::vector<f32> cpuMs, upload, gpuFrameMs, gpuTimestampMs;
+    u32 drawCommands = 0;
     bool ok = true;
     for (u32 frame = 0; frame < options.m_FrameCount && ok; ++frame)
     {
@@ -1178,6 +1211,8 @@ int RunStressGpu(const FormatOptions& options)
             cpuMs.push_back(stats.m_CpuMs);
             upload.push_back(stats.m_UploadMs);
             gpuFrameMs.push_back(stats.m_GpuMs);
+            gpuTimestampMs.push_back(stats.m_GpuTimestampMs);
+            drawCommands = device.m_DrawCallsThisFrame;
         }
     }
     if (ok && options.m_PrintFrameGraph)
@@ -1191,7 +1226,7 @@ int RunStressGpu(const FormatOptions& options)
             "stress %u instances on %s: visible %u, draws %u, triangles %llu, uploaded %u rows (%u KiB) in the last "
             "frame\n",
             options.m_InstanceCount,
-            device.m_Capabilities.m_Driver,
+            GetBackendName(device),
             stats.m_InstancesVisible,
             stats.m_DrawCalls,
             static_cast<unsigned long long>(stats.m_TrianglesSubmitted),
@@ -1225,6 +1260,15 @@ int RunStressGpu(const FormatOptions& options)
             Median(upload),
             Median(gpuFrameMs)
         );
+        // GPU time between the first and last command of the frame (timestamps tier); "n/a" without timestamps (SDL GPU).
+        if (HasTier(device.m_Capabilities, DEVICE_TIER_TIMESTAMPS))
+        {
+            std::printf("median GPU %.3f ms (timestamps), draw commands recorded %u\n", Median(gpuTimestampMs), drawCommands);
+        }
+        else
+        {
+            std::printf("median GPU n/a (no timestamps on this backend), draw commands recorded %u\n", drawCommands);
+        }
         if (options.m_ScreenshotPath != nullptr)
         {
             ok = SavePng(options.m_ScreenshotPath, rgba, options.m_Width, options.m_Height);
@@ -1255,12 +1299,12 @@ int RunTool(int argc, char** argv)
     if (options.m_PrintCapabilities)
     {
         Device device;
-        if (!CreateDevice(device, { .m_PreferredDriver = options.m_Backend, .m_IsDebugMode = false }))
+        if (!CreateDevice(device, { .m_Backend = options.m_Backend, .m_DisabledTiers = options.m_DisabledTiers, .m_IsDebugMode = false }))
         {
             std::printf("SKIP: no GPU device: %s\n", SDL_GetError());
             return EXIT_SKIPPED;
         }
-        PrintCapabilities(device.m_Capabilities);
+        PrintCapabilities(device);
         DestroyDevice(device);
         return 0;
     }

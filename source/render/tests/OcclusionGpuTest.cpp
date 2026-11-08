@@ -9,7 +9,7 @@
 //   * from the third frame of a static view on, the history holds only the not-hidden instances: drawn + occluded = the CPU's
 //     frustum-visible count, exactly (a repeat after a turn too, as the history of the frame before is the same view);
 //   * every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
-//   prismlab_render_occlusion_test [--backend direct3d12|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_occlusion_test [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -223,15 +223,20 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const char* backend = nullptr;
+    u32 disabledTiers = 0;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc)
         {
             backend = argv[++i];
         }
+        else if (std::strcmp(argv[i], "--disable-tier") == 0 && i + 1 < argc)
+        {
+            disabledTiers |= ParseTierList(argv[++i]);
+        }
     }
     Device device;
-    if (!CreateDevice(device, { .m_PreferredDriver = backend, .m_IsDebugMode = false }))
+    if (!CreateDevice(device, { .m_Backend = backend, .m_DisabledTiers = disabledTiers, .m_IsDebugMode = false }))
     {
         std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
@@ -249,7 +254,7 @@ int main(int argc, char** argv)
         return EXIT_SKIPPED;
     }
     Check(MakeRenderer(occluding, device, shaderDirectory, true, renderContext), "renderer with occlusion culling created");
-    std::printf("Hi-Z occlusion on %s\n", device.m_Capabilities.m_Driver);
+    std::printf("Hi-Z occlusion on %s\n", GetBackendName(device));
     OcclusionScene scene;
     BuildScene(scene);
 

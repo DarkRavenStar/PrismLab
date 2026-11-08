@@ -90,10 +90,31 @@ if(PRISMLAB_BUILD_TESTS)
 endif()
 
 if(PRISMLAB_BUILD_APPS)
-    # GPU side: SDL GPU device wrapper, the forward renderer, the material preview.
-    add_library(prismlab_render_gpu STATIC Device.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp ui/MsdfTextRenderer.cpp TextureUpload.cpp)
+    # GPU side: Device (native Vulkan and SDL GPU backends), the forward renderer, the material preview.
+    add_library(
+        prismlab_render_gpu STATIC
+        Device.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp ui/MsdfTextRenderer.cpp TextureUpload.cpp
+        vulkan/VulkanLoader.cpp vulkan/VulkanDevice.cpp vulkan/VulkanCommands.cpp vulkan/VulkanMemory.cpp
+    )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})
+    # Native Vulkan backend: the Khronos headers, volk and VulkanMemoryAllocator are vendored (thirdparty/vulkan, thirdparty/volk,
+    # thirdparty/vma); volk loads the entry points at run time from the loader SDL opens (VK_NO_PROTOTYPES), so nothing links
+    # against a Vulkan library. Third-party Vulkan plumbing, compiled without our warning flags (the versions Godot ships, see
+    # THIRD_PARTY_NOTICES.md): volk (entry points), OffsetAllocator (Aaltonen's O(1) allocator, for bindless heap ranges).
+    add_library(prismlab_vulkan_thirdparty STATIC ${CMAKE_SOURCE_DIR}/thirdparty/volk/volk.c ${CMAKE_SOURCE_DIR}/thirdparty/offset_allocator/offsetAllocator.cpp)
+    target_include_directories(
+        prismlab_vulkan_thirdparty SYSTEM PUBLIC
+        ${CMAKE_SOURCE_DIR}/thirdparty/vulkan/include ${CMAKE_SOURCE_DIR}/thirdparty/volk ${CMAKE_SOURCE_DIR}/thirdparty/offset_allocator ${CMAKE_SOURCE_DIR}/thirdparty/vma
+    )
+    target_compile_definitions(prismlab_vulkan_thirdparty PUBLIC VK_NO_PROTOTYPES)
+    target_link_libraries(prismlab_render_gpu PRIVATE prismlab_vulkan_thirdparty)
+    # Vulkan create-info structs are filled with designated initializers that leave pNext and other fields zero on purpose;
+    # clang's and GCC's -Wextra (and clang-cl's /W4) would flag every one of them.
+    set_source_files_properties(
+        vulkan/VulkanDevice.cpp vulkan/VulkanCommands.cpp vulkan/VulkanMemory.cpp Device.cpp
+        PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-missing-field-initializers>"
+    )
     engine_target_warnings(prismlab_render_gpu)
 
     # ImGui stats panel (instances, draws, uploads, CPU split; the editor adds it as a dock tab) and the preview -> SDL_Texture bridge.
@@ -132,15 +153,16 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "${PRISMLAB_SHADER_OUTPUT}"
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Hiz.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/MsdfText.hlsl"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Hiz.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/MsdfText.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ForwardBindless.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ForwardShading.hlsli"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
             add_dependencies(prismlab_render_shaders prismlab_render)
         endif()
 
-        # The same picture on both backends against one stored image (tolerance in RenderTool.cpp). Exit code 77 = SKIP.
-        foreach(backend direct3d12 vulkan)
+        # The same picture on every backend against one stored image (tolerance in RenderTool.cpp): SDL GPU on Direct3D 12, SDL
+        # GPU on Vulkan, native Vulkan. Exit code 77 = SKIP (no such device, or shaders not compiled).
+        foreach(backend direct3d12 sdlgpu-vulkan vulkan)
             add_test(
                 NAME prismlab_render_golden_${backend}
                 COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/preview_sphere.png" --backend ${backend}
@@ -184,7 +206,7 @@ if(PRISMLAB_BUILD_APPS)
             engine_target_warnings(prismlab_render_material_test)
             engine_embed_manifest(prismlab_render_material_test)
             add_dependencies(prismlab_render_material_test prismlab_render_shaders)
-            foreach(backend direct3d12 vulkan)
+            foreach(backend direct3d12 sdlgpu-vulkan vulkan)
                 add_test(NAME prismlab_render_material_golden_${backend} COMMAND prismlab_render_material_test --backend ${backend})
                 set_tests_properties(prismlab_render_material_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
@@ -198,7 +220,7 @@ if(PRISMLAB_BUILD_APPS)
             if(TARGET prismlab_render_shaders)
                 add_dependencies(prismlab_render_gpu_cull_test prismlab_render_shaders)
             endif()
-            foreach(backend direct3d12 vulkan)
+            foreach(backend direct3d12 sdlgpu-vulkan vulkan)
                 add_test(NAME prismlab_render_gpu_cull_${backend} COMMAND prismlab_render_gpu_cull_test --backend ${backend})
                 set_tests_properties(prismlab_render_gpu_cull_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
@@ -212,7 +234,7 @@ if(PRISMLAB_BUILD_APPS)
             if(TARGET prismlab_render_shaders)
                 add_dependencies(prismlab_render_occlusion_test prismlab_render_shaders)
             endif()
-            foreach(backend direct3d12 vulkan)
+            foreach(backend direct3d12 sdlgpu-vulkan vulkan)
                 add_test(NAME prismlab_render_occlusion_${backend} COMMAND prismlab_render_occlusion_test --backend ${backend})
                 set_tests_properties(prismlab_render_occlusion_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
@@ -229,10 +251,42 @@ if(PRISMLAB_BUILD_APPS)
             if(TARGET prismlab_render_shaders)
                 add_dependencies(prismlab_render_text_test prismlab_render_shaders)
             endif()
-            foreach(backend direct3d12 vulkan)
+            foreach(backend direct3d12 sdlgpu-vulkan vulkan)
                 add_test(NAME prismlab_render_text_golden_${backend} COMMAND prismlab_render_text_test --backend ${backend})
                 set_tests_properties(prismlab_render_text_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
+        endif()
+        # Native Vulkan with each capability tier forced off (and all of them at once): the fallback paths must give the same
+        # pictures and the same culling result as the tiers.
+        if(PRISMLAB_BUILD_TESTS)
+            foreach(tier bindless buffer-address indirect-count transient aliasing async-compute timestamps pipeline-cache all)
+                add_test(
+                    NAME prismlab_render_golden_vulkan_without_${tier}
+                    COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/preview_sphere.png" --backend vulkan --disable-tier ${tier}
+                )
+                set_tests_properties(prismlab_render_golden_vulkan_without_${tier} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
+                add_test(NAME prismlab_render_gpu_cull_vulkan_without_${tier} COMMAND prismlab_render_gpu_cull_test --backend vulkan --disable-tier ${tier})
+                set_tests_properties(prismlab_render_gpu_cull_vulkan_without_${tier} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
+                add_test(NAME prismlab_render_occlusion_vulkan_without_${tier} COMMAND prismlab_render_occlusion_test --backend vulkan --disable-tier ${tier})
+                set_tests_properties(prismlab_render_occlusion_vulkan_without_${tier} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
+            endforeach()
+            add_test(
+                NAME prismlab_render_viewer_lights_golden_vulkan_without_all
+                COMMAND prismlab_render --viewer-lights-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_lit_grid.png" --backend vulkan --disable-tier all
+            )
+            set_tests_properties(prismlab_render_viewer_lights_golden_vulkan_without_all PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+            add_test(
+                NAME prismlab_render_viewer_alpha_golden_vulkan_without_all
+                COMMAND prismlab_render --viewer-alpha-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_alpha_blend.png" --backend vulkan --disable-tier all
+            )
+            set_tests_properties(prismlab_render_viewer_alpha_golden_vulkan_without_all PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+            add_test(
+                NAME prismlab_render_viewer_coat_golden_vulkan_without_all
+                COMMAND prismlab_render --viewer-coat-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_clearcoat_transform.png" --backend vulkan --disable-tier all
+            )
+            set_tests_properties(prismlab_render_viewer_coat_golden_vulkan_without_all PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+            add_test(NAME prismlab_render_caps_vulkan COMMAND prismlab_render --caps --backend vulkan)
+            set_tests_properties(prismlab_render_caps_vulkan PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)
         set_tests_properties(prismlab_render_stress_bench PROPERTIES TIMEOUT 60 RESOURCE_LOCK gpu)

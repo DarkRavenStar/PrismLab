@@ -1,5 +1,5 @@
 // source/render/ui/MsdfTextRenderer.cpp
-// SDL GPU side of the MSDF text: see MsdfTextRenderer.h and shaders/MsdfText.hlsl.
+// GPU side of the MSDF text on the Device command API (both backends): see MsdfTextRenderer.h and shaders/MsdfText.hlsl.
 #include <cstdio>
 
 #include <SDL3/SDL.h>
@@ -213,13 +213,17 @@ bool DrawMsdfText(
         UploadToBuffer(device, renderer.m_Indices, 0, indices.data(), static_cast<u32>(indices.size() * sizeof(u32)));
     }
     FlushUploads(device);  // the buffers must be on the GPU before the pass reads them
-    SDL_GPUColorTargetInfo color = {};
-    color.texture = GetNative(device, target);
-    color.load_op = SDL_GPU_LOADOP_CLEAR;
-    color.store_op = SDL_GPU_STOREOP_STORE;
-    color.clear_color = { clearColor[0], clearColor[1], clearColor[2], clearColor[3] };
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(device.m_CommandBuffer, &color, 1, nullptr);
-    if (pass == nullptr)
+    RenderPassDesc pass;
+    pass.m_DebugName = "MsdfText";
+    pass.m_ColorCount = 1;
+    pass.m_Colors[0].m_Texture = target;
+    pass.m_Colors[0].m_LoadOp = LoadOp::CLEAR;
+    pass.m_Colors[0].m_StoreOp = StoreOp::STORE;
+    for (u32 channel = 0; channel < 4; ++channel)
+    {
+        pass.m_Colors[0].m_ClearColor[channel] = clearColor[channel];
+    }
+    if (!BeginRenderPass(device, pass))
     {
         return false;
     }
@@ -227,20 +231,15 @@ bool DrawMsdfText(
     {
         const f32 viewport[4] = { static_cast<f32>(width), static_cast<f32>(height), 0.0f, 0.0f };
         const ui::TextUniforms uniforms = ui::BuildTextUniforms(*renderer.m_Atlas, style);
-        const TextureResource* atlasTexture = core::FindHandlePoolItem(device.m_Textures, renderer.m_AtlasTexture);
-        const SDL_GPUBufferBinding vertexBinding = { .buffer = GetNative(device, renderer.m_Vertices), .offset = 0 };
-        const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, renderer.m_Indices), .offset = 0 };
-        const SDL_GPUTextureSamplerBinding atlasBinding = { .texture = atlasTexture->m_Native,
-                                                            .sampler = atlasTexture->m_Sampler };
-        SDL_BindGPUGraphicsPipeline(pass, GetNative(device, renderer.m_Pipeline));
-        SDL_BindGPUVertexBuffers(pass, 0, &vertexBinding, 1);
-        SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_BindGPUFragmentSamplers(pass, 0, &atlasBinding, 1);
-        SDL_PushGPUVertexUniformData(device.m_CommandBuffer, VERTEX_UNIFORM_SLOT, viewport, sizeof viewport);
-        SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT, &uniforms, sizeof uniforms);
-        SDL_DrawGPUIndexedPrimitives(pass, glyphCount * ui::INDICES_PER_GLYPH, 1, 0, 0, 0);
+        BindGraphicsPipeline(device, renderer.m_Pipeline);
+        BindVertexBuffers(device, 0, &renderer.m_Vertices, 1);
+        BindIndexBuffer(device, renderer.m_Indices);
+        BindFragmentTextures(device, 0, &renderer.m_AtlasTexture, 1);
+        PushVertexUniforms(device, VERTEX_UNIFORM_SLOT, viewport, sizeof viewport);
+        PushFragmentUniforms(device, FRAGMENT_UNIFORM_SLOT, &uniforms, sizeof uniforms);
+        DrawIndexed(device, glyphCount * ui::INDICES_PER_GLYPH, 1, 0, 0, 0);
     }
-    SDL_EndGPURenderPass(pass);
+    EndRenderPass(device);
     return true;
 }
 }  // namespace render

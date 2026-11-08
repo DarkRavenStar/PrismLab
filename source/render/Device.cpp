@@ -1,5 +1,6 @@
 // source/render/Device.cpp
-// SDL GPU device wrapper: handle pools, capability probe, upload ring, frame submit and readback.
+// Device: backend selection, the handle pools, the shared upload ring, and the SDL GPU backend. Every function switches on
+// device.m_Backend; the native Vulkan backend lives in vulkan/ (VulkanDevice.cpp, VulkanCommands.cpp).
 #include "Device.h"
 
 #include <algorithm>
@@ -10,6 +11,9 @@
 #include <SDL3/SDL_gpu.h>
 #include <core/Log.h>
 #include <profile/Profile.h>
+
+#include "vulkan/VulkanDevice.h"
+#include "vulkan/VulkanMemory.h"
 
 namespace render
 {
@@ -76,6 +80,57 @@ void MapRing(Device& device)
     device.m_RingOffset = 0;
 }
 
+SDL_GPUBuffer* GetNative(const Device& device, BufferHandle handle);
+SDL_GPUTexture* GetNative(const Device& device, TextureHandle handle);
+SDL_GPUGraphicsPipeline* GetNative(const Device& device, GraphicsPipelineHandle handle);
+SDL_GPUComputePipeline* GetNative(const Device& device, ComputePipelineHandle handle);
+
+bool IsVulkan(const Device& device)
+{
+    return device.m_Backend == DeviceBackend::VULKAN;
+}
+
+void CreatePools(Device& device)
+{
+    device.m_Buffers = core::CreateHandlePool<BufferResource>(MAX_BUFFERS);
+    device.m_Textures = core::CreateHandlePool<TextureResource>(MAX_TEXTURES);
+    device.m_Shaders = core::CreateHandlePool<ShaderResource>(MAX_SHADERS);
+    device.m_GraphicsPipelines = core::CreateHandlePool<GraphicsPipelineResource>(MAX_GRAPHICS_PIPELINES);
+    device.m_ComputePipelines = core::CreateHandlePool<ComputePipelineResource>(MAX_COMPUTE_PIPELINES);
+    device.m_Samplers = core::CreateHandlePool<SamplerResource>(MAX_SAMPLERS);
+}
+
+void DestroyPools(Device& device)
+{
+    core::DestroyHandlePool(device.m_Buffers);
+    core::DestroyHandlePool(device.m_Textures);
+    core::DestroyHandlePool(device.m_Shaders);
+    core::DestroyHandlePool(device.m_GraphicsPipelines);
+    core::DestroyHandlePool(device.m_ComputePipelines);
+    core::DestroyHandlePool(device.m_Samplers);
+}
+
+struct TierName
+{
+    u32 m_Bit = 0;
+    const char* m_Name = "";
+};
+
+constexpr f32 SAMPLER_MAX_LOD = 1000.0f;  // every mip level (SDL GPU clamps to the texture's own count)
+
+constexpr TierName TIER_NAMES[DEVICE_TIER_COUNT] = {
+    { DEVICE_TIER_BINDLESS, "bindless" },
+    { DEVICE_TIER_BUFFER_ADDRESS, "buffer-address" },
+    { DEVICE_TIER_INDIRECT_COUNT, "indirect-count" },
+    { DEVICE_TIER_LOCAL_READ, "local-read" },
+    { DEVICE_TIER_TRANSIENT, "transient" },
+    { DEVICE_TIER_ALIASING, "aliasing" },
+    { DEVICE_TIER_ASYNC_COMPUTE, "async-compute" },
+    { DEVICE_TIER_TIMESTAMPS, "timestamps" },
+    { DEVICE_TIER_PIPELINE_CACHE, "pipeline-cache" },
+    { DEVICE_TIER_DEBUG_LABELS, "debug-labels" },
+};
+
 void UnmapRing(Device& device)
 {
     if (device.m_UploadRingMemory != nullptr)
@@ -85,6 +140,100 @@ void UnmapRing(Device& device)
     }
 }
 }  // namespace
+
+namespace
+{
+SDL_GPUComputePipeline* GetNative(const Device& device, ComputePipelineHandle handle)
+{
+    const ComputePipelineResource* resource = core::FindHandlePoolItem(device.m_ComputePipelines, handle);
+    return resource ? resource->m_Native : nullptr;
+}
+
+SDL_GPUBuffer* GetNative(const Device& device, BufferHandle handle)
+{
+    const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, handle);
+    return resource ? resource->m_Native : nullptr;
+}
+
+SDL_GPUTexture* GetNative(const Device& device, TextureHandle handle)
+{
+    const TextureResource* resource = core::FindHandlePoolItem(device.m_Textures, handle);
+    return resource ? resource->m_Native : nullptr;
+}
+
+SDL_GPUGraphicsPipeline* GetNative(const Device& device, GraphicsPipelineHandle handle)
+{
+    const GraphicsPipelineResource* resource = core::FindHandlePoolItem(device.m_GraphicsPipelines, handle);
+    return resource ? resource->m_Native : nullptr;
+}
+}  // namespace
+
+const char* GetTierName(u32 tierBit)
+{
+    for (const TierName& tier : TIER_NAMES)
+    {
+        if (tier.m_Bit == tierBit)
+        {
+            return tier.m_Name;
+        }
+    }
+    return nullptr;
+}
+
+u32 ParseTierName(const char* name)
+{
+    for (const TierName& tier : TIER_NAMES)
+    {
+        if (std::strcmp(tier.m_Name, name) == 0)
+        {
+            return tier.m_Bit;
+        }
+    }
+    return 0;
+}
+
+u32 ParseTierList(const char* list)
+{
+    u32 tiers = 0;
+    const char* cursor = list;
+    while (cursor != nullptr && *cursor != 0)
+    {
+        const char* comma = std::strchr(cursor, ',');
+        const size_t length = comma != nullptr ? static_cast<size_t>(comma - cursor) : std::strlen(cursor);
+        char name[32] = {};
+        std::memcpy(name, cursor, std::min(length, sizeof name - 1));
+        const u32 bit = std::strcmp(name, "all") == 0 ? ((1u << DEVICE_TIER_COUNT) - 1u) : ParseTierName(name);
+        if (bit == 0)
+        {
+            CORE_LOG_WARNING("render: unknown tier '%s'", name);
+        }
+        tiers |= bit;
+        cursor = comma != nullptr ? comma + 1 : nullptr;
+    }
+    return tiers;
+}
+
+const char* GetBackendName(DeviceBackend backend, const char* driver)
+{
+    if (backend == DeviceBackend::VULKAN)
+    {
+        return "vulkan";
+    }
+    if (backend != DeviceBackend::SDL_GPU)
+    {
+        return "none";
+    }
+    if (std::strcmp(driver, "vulkan") == 0)
+    {
+        return "sdlgpu-vulkan";
+    }
+    return std::strcmp(driver, "direct3d12") == 0 ? "sdlgpu-direct3d12" : "sdlgpu";
+}
+
+const char* GetBackendName(const Device& device)
+{
+    return GetBackendName(device.m_Backend, device.m_Capabilities.m_Driver);
+}
 
 bool CreateDevice(Device& device, const DeviceDesc& desc)
 {
@@ -99,18 +248,75 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
         }
         device.m_OwnsVideoSubsystem = true;
     }
+    // Backend: "vulkan" = native Vulkan only; no name = native Vulkan when the probe passes, else SDL GPU.
+    const char* backend = desc.m_Backend;
+    const bool isNamed = backend != nullptr && backend[0] != 0;
+    char fallbackReason[sizeof device.m_Capabilities.m_FallbackReason] = {};
+    if (!isNamed || std::strcmp(backend, "vulkan") == 0)
+    {
+        if (vulkan::CreateVulkanDevice(device, desc, fallbackReason, sizeof fallbackReason))
+        {
+            device.m_Backend = DeviceBackend::VULKAN;
+            CreatePools(device);
+            CORE_LOG_INFO
+            (
+                "render: native Vulkan on %s (api %u.%u, tiers 0x%x of 0x%x)",
+                device.m_Capabilities.m_DeviceName,
+                VK_API_VERSION_MAJOR(device.m_Capabilities.m_ApiVersion),
+                VK_API_VERSION_MINOR(device.m_Capabilities.m_ApiVersion),
+                device.m_Capabilities.m_Tiers,
+                device.m_Capabilities.m_ProbedTiers
+            );
+            return true;
+        }
+        const bool ownsVideo = device.m_OwnsVideoSubsystem;
+        device = Device{};
+        device.m_OwnsVideoSubsystem = ownsVideo;
+        if (isNamed)
+        {
+            CORE_LOG_ERROR("render: native Vulkan unavailable: %s", fallbackReason);
+            if (ownsVideo)
+            {
+                SDL_QuitSubSystem(SDL_INIT_VIDEO);
+            }
+            device = Device{};
+            return false;
+        }
+        CORE_LOG_INFO("render: native Vulkan not used (%s); SDL GPU instead", fallbackReason);
+    }
+    const char* sdlDriver = nullptr;  // "sdlgpu" (or the fallback): SDL's choice
+    if (isNamed && std::strcmp(backend, "direct3d12") == 0)
+    {
+        sdlDriver = "direct3d12";
+    }
+    else if (isNamed && std::strcmp(backend, "sdlgpu-vulkan") == 0)
+    {
+        sdlDriver = "vulkan";
+    }
+    else if (isNamed && std::strcmp(backend, "sdlgpu") != 0)
+    {
+        CORE_LOG_ERROR("render: unknown backend '%s' (vulkan, sdlgpu, direct3d12, sdlgpu-vulkan)", backend);
+        if (device.m_OwnsVideoSubsystem)
+        {
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        }
+        device = Device{};
+        return false;
+    }
+    std::memcpy(device.m_Capabilities.m_FallbackReason, fallbackReason, sizeof fallbackReason);
+    device.m_Backend = DeviceBackend::SDL_GPU;
     device.m_Native = SDL_CreateGPUDevice
     (
         SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL,
         desc.m_IsDebugMode,
-        desc.m_PreferredDriver
+        sdlDriver
     );
     if (device.m_Native == nullptr)
     {
         CORE_LOG_ERROR
         (
             "render: no GPU device (%s): %s",
-            desc.m_PreferredDriver ? desc.m_PreferredDriver : "any",
+            sdlDriver ? sdlDriver : "any",
             SDL_GetError()
         );
         if (device.m_OwnsVideoSubsystem)
@@ -164,11 +370,7 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
     device.m_Capabilities.m_SupportsBc4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM);
     device.m_Capabilities.m_SupportsAstc4x4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM) &&
                                               supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB);
-    device.m_Buffers = core::CreateHandlePool<BufferResource>(MAX_BUFFERS);
-    device.m_Textures = core::CreateHandlePool<TextureResource>(MAX_TEXTURES);
-    device.m_Shaders = core::CreateHandlePool<ShaderResource>(MAX_SHADERS);
-    device.m_GraphicsPipelines = core::CreateHandlePool<GraphicsPipelineResource>(MAX_GRAPHICS_PIPELINES);
-    device.m_ComputePipelines = core::CreateHandlePool<ComputePipelineResource>(MAX_COMPUTE_PIPELINES);
+    CreatePools(device);
     const SDL_GPUTransferBufferCreateInfo ringInfo = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
                                                        .size = UPLOAD_RING_BYTES,
                                                        .props = 0 };
@@ -192,6 +394,18 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
 
 void DestroyDevice(Device& device)
 {
+    if (IsVulkan(device))
+    {
+        vulkan::DestroyVulkanDevice(device);
+        DestroyPools(device);
+        const bool ownsVideo = device.m_OwnsVideoSubsystem;
+        device = Device{};
+        if (ownsVideo)
+        {
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        }
+        return;
+    }
     if (device.m_Native != nullptr)
     {
         SDL_WaitForGPUIdle(device.m_Native);
@@ -225,6 +439,13 @@ void DestroyDevice(Device& device)
                 SDL_ReleaseGPUShader(device.m_Native, device.m_Shaders.m_Items[i].m_Native);
             }
         }
+        for (u32 i = 0; i < device.m_Samplers.m_Capacity; ++i)
+        {
+            if (device.m_Samplers.m_InUse[i])
+            {
+                SDL_ReleaseGPUSampler(device.m_Native, device.m_Samplers.m_Items[i].m_Native);
+            }
+        }
         for (u32 i = 0; i < device.m_Textures.m_Capacity; ++i)
         {
             if (device.m_Textures.m_InUse[i])
@@ -242,11 +463,7 @@ void DestroyDevice(Device& device)
         }
         SDL_DestroyGPUDevice(device.m_Native);
     }
-    core::DestroyHandlePool(device.m_Buffers);
-    core::DestroyHandlePool(device.m_Textures);
-    core::DestroyHandlePool(device.m_Shaders);
-    core::DestroyHandlePool(device.m_GraphicsPipelines);
-    core::DestroyHandlePool(device.m_ComputePipelines);
+    DestroyPools(device);
     const bool ownsVideo = device.m_OwnsVideoSubsystem;
     device = Device{};
     if (ownsVideo)
@@ -258,6 +475,17 @@ void DestroyDevice(Device& device)
 // ------------------------------------------------------------------------------------------------ resources
 BufferHandle CreateBuffer(Device& device, const BufferDesc& desc)
 {
+    if (IsVulkan(device))
+    {
+        const BufferHandle handle =
+            core::AllocateHandle(device.m_Buffers, BufferResource{ .m_Size = desc.m_Size, .m_Usage = desc.m_Usage });
+        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanBuffer(device, handle, desc))
+        {
+            core::FreeHandle(device.m_Buffers, handle);
+            return {};
+        }
+        return handle;
+    }
     SDL_GPUBufferUsageFlags usage = 0;
     usage |= (desc.m_Usage & BUFFER_USAGE_VERTEX) ? SDL_GPU_BUFFERUSAGE_VERTEX : 0;
     usage |= (desc.m_Usage & BUFFER_USAGE_INDEX) ? SDL_GPU_BUFFERUSAGE_INDEX : 0;
@@ -289,6 +517,15 @@ BufferHandle CreateBuffer(Device& device, const BufferDesc& desc)
 
 void DestroyBuffer(Device& device, BufferHandle handle)
 {
+    if (IsVulkan(device))
+    {
+        if (core::FindHandlePoolItem(device.m_Buffers, handle) != nullptr)
+        {
+            vulkan::DestroyVulkanBuffer(device, handle);
+            core::FreeHandle(device.m_Buffers, handle);
+        }
+        return;
+    }
     if (const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, handle))
     {
         SDL_ReleaseGPUBuffer(device.m_Native, resource->m_Native);
@@ -298,6 +535,24 @@ void DestroyBuffer(Device& device, BufferHandle handle)
 
 TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
 {
+    if (IsVulkan(device))
+    {
+        const TextureHandle handle = core::AllocateHandle
+        (
+            device.m_Textures,
+            TextureResource{ .m_Width = desc.m_Width,
+                             .m_Height = desc.m_Height,
+                             .m_MipLevels = std::max(1u, desc.m_MipLevels),
+                             .m_Format = desc.m_Format,
+                             .m_Type = desc.m_Type }
+        );
+        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanTexture(device, handle, desc))
+        {
+            core::FreeHandle(device.m_Textures, handle);
+            return {};
+        }
+        return handle;
+    }
     const bool isDepth = desc.m_Format == TextureFormat::D32F;
     const SDL_PropertiesID properties = SDL_CreateProperties();
     SDL_SetStringProperty(properties, SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING, desc.m_DebugName);
@@ -367,7 +622,7 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         samplerInfo.address_mode_u = address;
         samplerInfo.address_mode_v = address;
         samplerInfo.address_mode_w = address;
-        samplerInfo.max_lod = 1000.0f;
+        samplerInfo.max_lod = SAMPLER_MAX_LOD;
         sampler = SDL_CreateGPUSampler(device.m_Native, &samplerInfo);
     }
     const TextureHandle handle = core::AllocateHandle
@@ -391,6 +646,15 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
 
 void DestroyTexture(Device& device, TextureHandle handle)
 {
+    if (IsVulkan(device))
+    {
+        if (core::FindHandlePoolItem(device.m_Textures, handle) != nullptr)
+        {
+            vulkan::DestroyVulkanTexture(device, handle);
+            core::FreeHandle(device.m_Textures, handle);
+        }
+        return;
+    }
     if (const TextureResource* resource = core::FindHandlePoolItem(device.m_Textures, handle))
     {
         SDL_ReleaseGPUSampler(device.m_Native, resource->m_Sampler);
@@ -401,6 +665,16 @@ void DestroyTexture(Device& device, TextureHandle handle)
 
 ShaderHandle CreateShader(Device& device, const ShaderDesc& desc)
 {
+    if (IsVulkan(device))
+    {
+        const ShaderHandle handle = core::AllocateHandle(device.m_Shaders, ShaderResource{ .m_Stage = desc.m_Stage });
+        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanShader(device, handle, desc))
+        {
+            core::FreeHandle(device.m_Shaders, handle);
+            return {};
+        }
+        return handle;
+    }
     const bool useSpirv = IsDriver(device, "vulkan");
     const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
     const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
@@ -443,6 +717,15 @@ ShaderHandle CreateShader(Device& device, const ShaderDesc& desc)
 
 void DestroyShader(Device& device, ShaderHandle handle)
 {
+    if (IsVulkan(device))
+    {
+        if (core::FindHandlePoolItem(device.m_Shaders, handle) != nullptr)
+        {
+            vulkan::DestroyVulkanShader(device, handle);
+            core::FreeHandle(device.m_Shaders, handle);
+        }
+        return;
+    }
     if (const ShaderResource* resource = core::FindHandlePoolItem(device.m_Shaders, handle))
     {
         SDL_ReleaseGPUShader(device.m_Native, resource->m_Native);
@@ -452,6 +735,26 @@ void DestroyShader(Device& device, ShaderHandle handle)
 
 GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc)
 {
+    if (IsVulkan(device))
+    {
+        if (core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader) == nullptr)
+        {
+            CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
+            return {};
+        }
+        const GraphicsPipelineHandle handle = core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{});
+        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanGraphicsPipeline(device, handle, desc))
+        {
+            core::FreeHandle(device.m_GraphicsPipelines, handle);
+            return {};
+        }
+        return handle;
+    }
+    if (desc.m_IsBindless)
+    {
+        CORE_LOG_ERROR("render: pipeline '%s' is bindless; SDL GPU has no bindless model", desc.m_DebugName);
+        return {};
+    }
     const ShaderResource* vertex = core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader);
     const ShaderResource* fragment = core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader);
     const bool isDepthOnly =
@@ -529,6 +832,15 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
 
 void DestroyGraphicsPipeline(Device& device, GraphicsPipelineHandle handle)
 {
+    if (IsVulkan(device))
+    {
+        if (core::FindHandlePoolItem(device.m_GraphicsPipelines, handle) != nullptr)
+        {
+            vulkan::DestroyVulkanGraphicsPipeline(device, handle);
+            core::FreeHandle(device.m_GraphicsPipelines, handle);
+        }
+        return;
+    }
     if (const GraphicsPipelineResource* resource = core::FindHandlePoolItem(device.m_GraphicsPipelines, handle))
     {
         SDL_ReleaseGPUGraphicsPipeline(device.m_Native, resource->m_Native);
@@ -538,6 +850,16 @@ void DestroyGraphicsPipeline(Device& device, GraphicsPipelineHandle handle)
 
 ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelineDesc& desc)
 {
+    if (IsVulkan(device))
+    {
+        const ComputePipelineHandle handle = core::AllocateHandle(device.m_ComputePipelines, ComputePipelineResource{});
+        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanComputePipeline(device, handle, desc))
+        {
+            core::FreeHandle(device.m_ComputePipelines, handle);
+            return {};
+        }
+        return handle;
+    }
     const bool useSpirv = IsDriver(device, "vulkan");
     const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
     const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
@@ -581,6 +903,15 @@ ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelin
 
 void DestroyComputePipeline(Device& device, ComputePipelineHandle handle)
 {
+    if (IsVulkan(device))
+    {
+        if (core::FindHandlePoolItem(device.m_ComputePipelines, handle) != nullptr)
+        {
+            vulkan::DestroyVulkanComputePipeline(device, handle);
+            core::FreeHandle(device.m_ComputePipelines, handle);
+        }
+        return;
+    }
     if (const ComputePipelineResource* resource = core::FindHandlePoolItem(device.m_ComputePipelines, handle))
     {
         SDL_ReleaseGPUComputePipeline(device.m_Native, resource->m_Native);
@@ -588,10 +919,74 @@ void DestroyComputePipeline(Device& device, ComputePipelineHandle handle)
     }
 }
 
-SDL_GPUComputePipeline* GetNative(const Device& device, ComputePipelineHandle handle)
+SamplerHandle CreateSampler(Device& device, const SamplerDesc& desc)
 {
-    const ComputePipelineResource* resource = core::FindHandlePoolItem(device.m_ComputePipelines, handle);
-    return resource ? resource->m_Native : nullptr;
+    if (IsVulkan(device))
+    {
+        const SamplerHandle handle = core::AllocateHandle(device.m_Samplers, SamplerResource{});
+        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanSampler(device, handle, desc))
+        {
+            core::FreeHandle(device.m_Samplers, handle);
+            return {};
+        }
+        return handle;
+    }
+    const auto toFilter = [](SamplerFilterMode filter)
+    {
+        return filter == SamplerFilterMode::NEAREST ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
+    };
+    const auto toAddress = [](SamplerAddressMode address)
+    {
+        switch (address)
+        {
+            case SamplerAddressMode::MIRRORED_REPEAT:
+                return SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT;
+            case SamplerAddressMode::CLAMP_TO_EDGE:
+                return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            case SamplerAddressMode::REPEAT:
+                break;
+        }
+        return SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    };
+    SDL_GPUSamplerCreateInfo info = {};
+    info.min_filter = toFilter(desc.m_MinFilter);
+    info.mag_filter = toFilter(desc.m_MagFilter);
+    info.mipmap_mode =
+        desc.m_MipFilter == SamplerFilterMode::NEAREST ? SDL_GPU_SAMPLERMIPMAPMODE_NEAREST : SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    info.address_mode_u = toAddress(desc.m_AddressU);
+    info.address_mode_v = toAddress(desc.m_AddressV);
+    info.address_mode_w = toAddress(desc.m_AddressW);
+    info.max_lod = desc.m_UsesMips ? SAMPLER_MAX_LOD : 0.0f;
+    SDL_GPUSampler* native = SDL_CreateGPUSampler(device.m_Native, &info);
+    if (native == nullptr)
+    {
+        CORE_LOG_ERROR("render: sampler '%s' failed: %s", desc.m_DebugName, SDL_GetError());
+        return {};
+    }
+    const SamplerHandle handle = core::AllocateHandle(device.m_Samplers, SamplerResource{ .m_Native = native });
+    if (core::IsInvalidHandle(handle))
+    {
+        SDL_ReleaseGPUSampler(device.m_Native, native);
+    }
+    return handle;
+}
+
+void DestroySampler(Device& device, SamplerHandle handle)
+{
+    if (IsVulkan(device))
+    {
+        if (core::FindHandlePoolItem(device.m_Samplers, handle) != nullptr)
+        {
+            vulkan::DestroyVulkanSampler(device, handle);
+            core::FreeHandle(device.m_Samplers, handle);
+        }
+        return;
+    }
+    if (const SamplerResource* resource = core::FindHandlePoolItem(device.m_Samplers, handle))
+    {
+        SDL_ReleaseGPUSampler(device.m_Native, resource->m_Native);
+        core::FreeHandle(device.m_Samplers, handle);
+    }
 }
 
 void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* out)
@@ -599,28 +994,112 @@ void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vec
     device.m_BufferReadbacks.push_back({ source, size, out });
 }
 
-SDL_GPUBuffer* GetNative(const Device& device, BufferHandle handle)
+u32 GetBindlessIndex(const Device& device, TextureHandle handle)
 {
-    const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, handle);
-    return resource ? resource->m_Native : nullptr;
+    if (!IsVulkan(device) || core::FindHandlePoolItem(device.m_Textures, handle) == nullptr)
+    {
+        return INVALID_BINDLESS_INDEX;
+    }
+    return device.m_Vulkan->m_Textures[handle.m_Index].m_BindlessIndex;
 }
 
-SDL_GPUTexture* GetNative(const Device& device, TextureHandle handle)
+u32 GetBindlessIndex(const Device& device, BufferHandle handle)
 {
-    const TextureResource* resource = core::FindHandlePoolItem(device.m_Textures, handle);
-    return resource ? resource->m_Native : nullptr;
+    if (!IsVulkan(device) || core::FindHandlePoolItem(device.m_Buffers, handle) == nullptr)
+    {
+        return INVALID_BINDLESS_INDEX;
+    }
+    return device.m_Vulkan->m_Buffers[handle.m_Index].m_BindlessIndex;
 }
 
-SDL_GPUGraphicsPipeline* GetNative(const Device& device, GraphicsPipelineHandle handle)
+u64 GetBufferAddress(const Device& device, BufferHandle handle)
 {
-    const GraphicsPipelineResource* resource = core::FindHandlePoolItem(device.m_GraphicsPipelines, handle);
-    return resource ? resource->m_Native : nullptr;
+    if (!IsVulkan(device) || core::FindHandlePoolItem(device.m_Buffers, handle) == nullptr)
+    {
+        return 0;
+    }
+    return device.m_Vulkan->m_Buffers[handle.m_Index].m_Address;
+}
+
+TextureMemoryRequirements GetTextureMemoryRequirements(Device& device, const TextureDesc& desc)
+{
+    if (!IsVulkan(device) || !HasTier(device.m_Capabilities, DEVICE_TIER_ALIASING))
+    {
+        return {};
+    }
+    const VkMemoryRequirements requirements =
+        vulkan::GetImageMemoryRequirements(*device.m_Vulkan, vulkan::MakeImageInfo(*device.m_Vulkan, desc));
+    return { .m_Size = requirements.size,
+             .m_Alignment = requirements.alignment,
+             .m_MemoryTypeBits = requirements.memoryTypeBits };
+}
+
+bool CreateAliasingBlock(Device& device, u64 size, u64 alignment, u32 memoryTypeBits, AliasingBlock& block)
+{
+    block = AliasingBlock{};
+    if (!IsVulkan(device) || !HasTier(device.m_Capabilities, DEVICE_TIER_ALIASING) || size == 0)
+    {
+        return false;
+    }
+    const VkMemoryRequirements requirements = { .size = size, .alignment = alignment, .memoryTypeBits = memoryTypeBits };
+    block.m_Allocation = vulkan::AllocateAliasingBlock(*device.m_Vulkan, requirements);
+    block.m_Size = block.m_Allocation != nullptr ? size : 0;
+    return block.m_Allocation != nullptr;
+}
+
+void DestroyAliasingBlock(Device& device, AliasingBlock& block)
+{
+    if (IsVulkan(device) && block.m_Allocation != nullptr)
+    {
+        vulkan::DeferredDestroy item;
+        item.m_AliasingBlock = static_cast<VmaAllocation>(block.m_Allocation);
+        device.m_Vulkan->m_DeferredDestroys.push_back(item);
+        if (!device.m_Vulkan->m_IsFrameOpen)
+        {
+            vulkan::RunDeferredDestroys(*device.m_Vulkan);
+        }
+    }
+    block = AliasingBlock{};
+}
+
+TextureHandle CreateAliasedTexture(Device& device, const TextureDesc& desc, const AliasingBlock& block, u64 offset)
+{
+    if (!IsVulkan(device) || block.m_Allocation == nullptr)
+    {
+        return {};
+    }
+    const TextureHandle handle = core::AllocateHandle
+    (
+        device.m_Textures,
+        TextureResource{ .m_Width = desc.m_Width,
+                         .m_Height = desc.m_Height,
+                         .m_MipLevels = std::max(1u, desc.m_MipLevels),
+                         .m_Format = desc.m_Format,
+                         .m_Type = desc.m_Type }
+    );
+    if (!core::IsInvalidHandle(handle) &&
+        !vulkan::CreateVulkanAliasedTexture(device, handle, desc, static_cast<VmaAllocation>(block.m_Allocation), offset))
+    {
+        core::FreeHandle(device.m_Textures, handle);
+        return {};
+    }
+    return handle;
 }
 
 // ------------------------------------------------------------------------------------------------ frame
 bool BeginFrame(Device& device)
 {
     PROFILE_ZONE("render::BeginFrame");
+    device.m_DrawCallsThisFrame = 0;
+    device.m_DispatchesThisFrame = 0;
+    if (IsVulkan(device))
+    {
+        device.m_PendingCopies.clear();
+        device.m_BytesUploadedThisFrame = 0;
+        device.m_RingFlushesThisFrame = 0;
+        device.m_RingOffset = 0;
+        return vulkan::BeginVulkanFrame(device);
+    }
     device.m_CommandBuffer = SDL_AcquireGPUCommandBuffer(device.m_Native);
     if (device.m_CommandBuffer == nullptr)
     {
@@ -637,6 +1116,11 @@ bool BeginFrame(Device& device)
 void FlushUploads(Device& device)
 {
     PROFILE_ZONE("render::FlushUploads");
+    if (IsVulkan(device))
+    {
+        vulkan::FlushVulkanUploads(device);
+        return;
+    }
     if (device.m_PendingCopies.empty())
     {
         return;
@@ -674,6 +1158,21 @@ void FlushUploads(Device& device)
     MapRing(device);
 }
 
+namespace
+{
+// The ring is full. SDL GPU: run the pending copies; MapRing cycles to fresh memory. Vulkan: the recorded copies still read
+// the ring, so the frame so far is submitted and waited for before the ring starts over.
+void RecycleUploadRing(Device& device)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::RecycleVulkanUploadRing(device);
+        return;
+    }
+    FlushUploads(device);
+}
+}  // namespace
+
 void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size)
 {
     if (size > UPLOAD_RING_BYTES)
@@ -683,7 +1182,7 @@ void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, 
     u32 start = (device.m_RingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
     if (start + size > UPLOAD_RING_BYTES)
     {
-        FlushUploads(device);  // the ring starts over (MapRing in FlushUploads resets the offset)
+        RecycleUploadRing(device);  // the ring starts over
         start = 0;
     }
     UploadCopy copy;
@@ -707,7 +1206,7 @@ bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, 
     u32 start = (device.m_RingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
     if (start + size > UPLOAD_RING_BYTES)
     {
-        FlushUploads(device);
+        RecycleUploadRing(device);
         start = 0;
     }
     std::memcpy(device.m_UploadRingMemory + start, rgba, size);
@@ -741,7 +1240,7 @@ bool UploadToTextureLevel(
     u32 start = (device.m_RingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
     if (start + bytes > UPLOAD_RING_BYTES)
     {
-        FlushUploads(device);
+        RecycleUploadRing(device);
         start = 0;
     }
     std::memcpy(device.m_UploadRingMemory + start, pixels, bytes);
@@ -780,6 +1279,10 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
 {
     PROFILE_ZONE("render::EndFrame");
     FlushUploads(device);
+    if (IsVulkan(device))
+    {
+        return vulkan::EndVulkanFrame(device, readTexture, colorReadback);
+    }
     UnmapRing(device);
     SDL_GPUTransferBuffer* download = nullptr;
     const TextureResource* readbackTexture =
@@ -875,5 +1378,460 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
         CORE_LOG_ERROR("render: frame submit failed: %s", SDL_GetError());
     }
     return isSubmitted;
+}
+
+// ------------------------------------------------------------------------------------------------ commands
+namespace
+{
+SDL_GPULoadOp ToSdl(LoadOp op)
+{
+    switch (op)
+    {
+        case LoadOp::LOAD:
+            return SDL_GPU_LOADOP_LOAD;
+        case LoadOp::CLEAR:
+            return SDL_GPU_LOADOP_CLEAR;
+        case LoadOp::DONT_CARE:
+            return SDL_GPU_LOADOP_DONT_CARE;
+    }
+    return SDL_GPU_LOADOP_DONT_CARE;
+}
+
+SDL_GPUStoreOp ToSdl(StoreOp op)
+{
+    return op == StoreOp::STORE ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
+}
+
+void GatherNativeBuffers(const Device& device, const BufferHandle* buffers, u32 count, SDL_GPUBuffer** natives)
+{
+    for (u32 i = 0; i < count; ++i)
+    {
+        natives[i] = GetNative(device, buffers[i]);
+    }
+}
+
+// Each texture with its own sampler (TextureResource::m_Sampler).
+void GatherNativeTextures(const Device& device, const TextureHandle* textures, u32 count, SDL_GPUTextureSamplerBinding* bindings)
+{
+    for (u32 i = 0; i < count; ++i)
+    {
+        const TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, textures[i]);
+        bindings[i].texture = texture != nullptr ? texture->m_Native : nullptr;
+        bindings[i].sampler = texture != nullptr ? texture->m_Sampler : nullptr;
+    }
+}
+}  // namespace
+
+bool BeginRenderPass(Device& device, const RenderPassDesc& desc)
+{
+    device.m_IsRenderPassLabelled = desc.m_DebugName != nullptr && desc.m_DebugName[0] != 0;
+    if (IsVulkan(device))
+    {
+        return vulkan::BeginVulkanRenderPass(device, desc);
+    }
+    SDL_GPUColorTargetInfo colors[MAX_COLOR_ATTACHMENTS] = {};
+    for (u32 c = 0; c < desc.m_ColorCount && c < MAX_COLOR_ATTACHMENTS; ++c)
+    {
+        const ColorAttachment& attachment = desc.m_Colors[c];
+        colors[c].texture = GetNative(device, attachment.m_Texture);
+        colors[c].clear_color = { attachment.m_ClearColor[0],
+                                  attachment.m_ClearColor[1],
+                                  attachment.m_ClearColor[2],
+                                  attachment.m_ClearColor[3] };
+        colors[c].load_op = ToSdl(attachment.m_LoadOp);
+        colors[c].store_op = ToSdl(attachment.m_StoreOp);
+    }
+    SDL_GPUDepthStencilTargetInfo depth = {};
+    if (desc.m_HasDepth)
+    {
+        depth.texture = GetNative(device, desc.m_Depth.m_Texture);
+        depth.clear_depth = desc.m_Depth.m_ClearDepth;
+        depth.load_op = ToSdl(desc.m_Depth.m_LoadOp);
+        depth.store_op = ToSdl(desc.m_Depth.m_StoreOp);
+    }
+    PushDebugGroup(device, desc.m_DebugName);
+    device.m_RenderPass =
+        SDL_BeginGPURenderPass(device.m_CommandBuffer, colors, desc.m_ColorCount, desc.m_HasDepth ? &depth : nullptr);
+    if (device.m_RenderPass == nullptr)
+    {
+        CORE_LOG_ERROR("render: render pass '%s' failed: %s", desc.m_DebugName, SDL_GetError());
+        if (device.m_IsRenderPassLabelled)
+        {
+            PopDebugGroup(device);
+        }
+        return false;
+    }
+    return true;
+}
+
+void EndRenderPass(Device& device)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::EndVulkanRenderPass(device);
+        return;
+    }
+    if (device.m_RenderPass != nullptr)
+    {
+        SDL_EndGPURenderPass(device.m_RenderPass);
+        device.m_RenderPass = nullptr;
+        if (device.m_IsRenderPassLabelled)
+        {
+            PopDebugGroup(device);
+        }
+    }
+}
+
+void BindGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanGraphicsPipeline(device, pipeline);
+        return;
+    }
+    SDL_BindGPUGraphicsPipeline(device.m_RenderPass, GetNative(device, pipeline));
+}
+
+void BindVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanVertexBuffers(device, firstSlot, buffers, count);
+        return;
+    }
+    SDL_GPUBufferBinding bindings[MAX_VERTEX_SLOTS] = {};
+    for (u32 i = 0; i < count && i < MAX_VERTEX_SLOTS; ++i)
+    {
+        bindings[i] = { .buffer = GetNative(device, buffers[i]), .offset = 0 };
+    }
+    SDL_BindGPUVertexBuffers(device.m_RenderPass, firstSlot, bindings, count);
+}
+
+void BindIndexBuffer(Device& device, BufferHandle buffer)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanIndexBuffer(device, buffer);
+        return;
+    }
+    const SDL_GPUBufferBinding binding = { .buffer = GetNative(device, buffer), .offset = 0 };
+    SDL_BindGPUIndexBuffer(device.m_RenderPass, &binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+}
+
+void BindVertexStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanStorageBuffers(device, vulkan::STAGE_VERTEX, firstSlot, buffers, count);
+        return;
+    }
+    SDL_GPUBuffer* natives[MAX_BOUND_STORAGE_BUFFERS] = {};
+    const u32 bound = std::min(count, MAX_BOUND_STORAGE_BUFFERS);
+    GatherNativeBuffers(device, buffers, bound, natives);
+    SDL_BindGPUVertexStorageBuffers(device.m_RenderPass, firstSlot, natives, bound);
+}
+
+void BindFragmentStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanStorageBuffers(device, vulkan::STAGE_FRAGMENT, firstSlot, buffers, count);
+        return;
+    }
+    SDL_GPUBuffer* natives[MAX_BOUND_STORAGE_BUFFERS] = {};
+    const u32 bound = std::min(count, MAX_BOUND_STORAGE_BUFFERS);
+    GatherNativeBuffers(device, buffers, bound, natives);
+    SDL_BindGPUFragmentStorageBuffers(device.m_RenderPass, firstSlot, natives, bound);
+}
+
+void BindFragmentTextures(Device& device, u32 firstSlot, const TextureHandle* textures, u32 count)
+{
+    BindFragmentTextures(device, firstSlot, textures, nullptr, count);
+}
+
+void BindFragmentTextures
+(
+    Device& device,
+    u32 firstSlot,
+    const TextureHandle* textures,
+    const SamplerHandle* samplers,
+    u32 count
+)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanTextures(device, vulkan::STAGE_FRAGMENT, firstSlot, textures, samplers, count);
+        return;
+    }
+    SDL_GPUTextureSamplerBinding bindings[MAX_BOUND_TEXTURES] = {};
+    const u32 bound = std::min(count, MAX_BOUND_TEXTURES);
+    GatherNativeTextures(device, textures, bound, bindings);
+    for (u32 i = 0; i < bound && samplers != nullptr; ++i)
+    {
+        if (const SamplerResource* sampler = core::FindHandlePoolItem(device.m_Samplers, samplers[i]))
+        {
+            bindings[i].sampler = sampler->m_Native;
+        }
+    }
+    SDL_BindGPUFragmentSamplers(device.m_RenderPass, firstSlot, bindings, bound);
+}
+
+void PushVertexUniforms(Device& device, u32 slot, const void* data, u32 size)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::PushVulkanUniforms(device, vulkan::STAGE_VERTEX, slot, data, size);
+        return;
+    }
+    SDL_PushGPUVertexUniformData(device.m_CommandBuffer, slot, data, size);
+}
+
+void PushFragmentUniforms(Device& device, u32 slot, const void* data, u32 size)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::PushVulkanUniforms(device, vulkan::STAGE_FRAGMENT, slot, data, size);
+        return;
+    }
+    SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, slot, data, size);
+}
+
+void PushComputeUniforms(Device& device, u32 slot, const void* data, u32 size)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::PushVulkanUniforms(device, vulkan::STAGE_COMPUTE, slot, data, size);
+        return;
+    }
+    SDL_PushGPUComputeUniformData(device.m_CommandBuffer, slot, data, size);
+}
+
+void PushConstants(Device& device, const void* data, u32 size)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::PushVulkanConstants(device, data, size);
+        return;
+    }
+    CORE_LOG_ERROR("render: push constants need native Vulkan with the bindless tier");
+}
+
+void Draw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance)
+{
+    ++device.m_DrawCallsThisFrame;
+    if (IsVulkan(device))
+    {
+        vulkan::VulkanDraw(device, vertexCount, instanceCount, firstVertex, firstInstance);
+        return;
+    }
+    SDL_DrawGPUPrimitives(device.m_RenderPass, vertexCount, instanceCount, firstVertex, firstInstance);
+}
+
+void DrawIndexed(Device& device, u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset, u32 firstInstance)
+{
+    ++device.m_DrawCallsThisFrame;
+    if (IsVulkan(device))
+    {
+        vulkan::VulkanDrawIndexed(device, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+        return;
+    }
+    SDL_DrawGPUIndexedPrimitives(device.m_RenderPass, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+}
+
+void DrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount)
+{
+    ++device.m_DrawCallsThisFrame;
+    if (IsVulkan(device))
+    {
+        vulkan::VulkanDrawIndexedIndirect(device, arguments, offset, drawCount);
+        return;
+    }
+    SDL_DrawGPUIndexedPrimitivesIndirect(device.m_RenderPass, GetNative(device, arguments), offset, drawCount);
+}
+
+void DrawIndexedIndirectCount
+(
+    Device& device,
+    BufferHandle arguments,
+    u32 offset,
+    BufferHandle countBuffer,
+    u32 countOffset,
+    u32 maxDrawCount
+)
+{
+    ++device.m_DrawCallsThisFrame;
+    if (IsVulkan(device))
+    {
+        vulkan::VulkanDrawIndexedIndirectCount(device, arguments, offset, countBuffer, countOffset, maxDrawCount);
+        return;
+    }
+    // SDL GPU has no count buffer: the worst case is drawn, unused commands carry zero instances.
+    SDL_DrawGPUIndexedPrimitivesIndirect(device.m_RenderPass, GetNative(device, arguments), offset, maxDrawCount);
+}
+
+bool BeginComputePass
+(
+    Device& device,
+    const TextureHandle* readWriteTextures,
+    u32 readWriteTextureCount,
+    const BufferHandle* readWriteBuffers,
+    u32 readWriteBufferCount
+)
+{
+    if (IsVulkan(device))
+    {
+        return vulkan::BeginVulkanComputePass
+        (
+            device,
+            readWriteTextures,
+            readWriteTextureCount,
+            readWriteBuffers,
+            readWriteBufferCount
+        );
+    }
+    SDL_GPUStorageTextureReadWriteBinding textureBindings[MAX_BOUND_STORAGE_TEXTURES] = {};
+    const u32 boundTextures = std::min(readWriteTextureCount, MAX_BOUND_STORAGE_TEXTURES);
+    for (u32 i = 0; i < boundTextures; ++i)
+    {
+        const TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, readWriteTextures[i]);
+        textureBindings[i].texture = texture != nullptr ? texture->m_Native : nullptr;
+    }
+    SDL_GPUStorageBufferReadWriteBinding bufferBindings[MAX_BOUND_STORAGE_BUFFERS] = {};
+    const u32 boundBuffers = std::min(readWriteBufferCount, MAX_BOUND_STORAGE_BUFFERS);
+    for (u32 i = 0; i < boundBuffers; ++i)
+    {
+        bufferBindings[i].buffer = GetNative(device, readWriteBuffers[i]);
+    }
+    device.m_ComputePass = SDL_BeginGPUComputePass
+    (
+        device.m_CommandBuffer,
+        boundTextures > 0 ? textureBindings : nullptr,
+        boundTextures,
+        boundBuffers > 0 ? bufferBindings : nullptr,
+        boundBuffers
+    );
+    if (device.m_ComputePass == nullptr)
+    {
+        CORE_LOG_ERROR("render: compute pass failed: %s", SDL_GetError());
+        return false;
+    }
+    return true;
+}
+
+void BindComputePipeline(Device& device, ComputePipelineHandle pipeline)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanComputePipeline(device, pipeline);
+        return;
+    }
+    SDL_BindGPUComputePipeline(device.m_ComputePass, GetNative(device, pipeline));
+}
+
+void BindComputeTextures(Device& device, u32 firstSlot, const TextureHandle* textures, u32 count)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanTextures(device, vulkan::STAGE_COMPUTE, firstSlot, textures, nullptr, count);
+        return;
+    }
+    SDL_GPUTextureSamplerBinding bindings[MAX_BOUND_TEXTURES] = {};
+    const u32 bound = std::min(count, MAX_BOUND_TEXTURES);
+    GatherNativeTextures(device, textures, bound, bindings);
+    SDL_BindGPUComputeSamplers(device.m_ComputePass, firstSlot, bindings, bound);
+}
+
+void BindComputeStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* readOnly, u32 count)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BindVulkanStorageBuffers(device, vulkan::STAGE_COMPUTE, firstSlot, readOnly, count);
+        return;
+    }
+    SDL_GPUBuffer* natives[MAX_BOUND_STORAGE_BUFFERS] = {};
+    const u32 bound = std::min(count, MAX_BOUND_STORAGE_BUFFERS);
+    GatherNativeBuffers(device, readOnly, bound, natives);
+    SDL_BindGPUComputeStorageBuffers(device.m_ComputePass, firstSlot, natives, bound);
+}
+
+void Dispatch(Device& device, u32 groupCountX, u32 groupCountY, u32 groupCountZ)
+{
+    ++device.m_DispatchesThisFrame;
+    if (IsVulkan(device))
+    {
+        vulkan::VulkanDispatch(device, groupCountX, groupCountY, groupCountZ);
+        return;
+    }
+    SDL_DispatchGPUCompute(device.m_ComputePass, groupCountX, groupCountY, groupCountZ);
+}
+
+void EndComputePass(Device& device)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::EndVulkanComputePass(device);
+        return;
+    }
+    if (device.m_ComputePass != nullptr)
+    {
+        SDL_EndGPUComputePass(device.m_ComputePass);
+        device.m_ComputePass = nullptr;
+    }
+}
+
+void BeginAsyncCompute(Device& device)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BeginVulkanAsyncCompute(device);
+    }
+}
+
+void EndAsyncCompute(Device& device)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::EndVulkanAsyncCompute(device);
+    }
+}
+
+void PushDebugGroup(Device& device, const char* name)
+{
+    if (name == nullptr || name[0] == 0)
+    {
+        return;
+    }
+    if (IsVulkan(device))
+    {
+        vulkan::PushVulkanDebugGroup(device, name);
+        return;
+    }
+    SDL_PushGPUDebugGroup(device.m_CommandBuffer, name);
+}
+
+void PopDebugGroup(Device& device)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::PopVulkanDebugGroup(device);
+        return;
+    }
+    SDL_PopGPUDebugGroup(device.m_CommandBuffer);
+}
+
+void BeginGpuTimer(Device& device, const char* name)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::BeginVulkanGpuTimer(device, name);
+    }
+}
+
+void EndGpuTimer(Device& device)
+{
+    if (IsVulkan(device))
+    {
+        vulkan::EndVulkanGpuTimer(device);
+    }
 }
 }  // namespace render

@@ -460,7 +460,7 @@ void RunFixture(TestContext& context, void (*build)(Fixture&), bool bakeDefaults
             SavePng
             (
                 context.m_OutputDirectory + "/material_" + fixture.m_Name + (bakeDefaults ? "_baked" : "") + "_" +
-                    context.m_Device->m_Capabilities.m_Driver + ".png",
+                    GetBackendName(*context.m_Device) + ".png",
                 rgba,
                 128
             );
@@ -998,12 +998,17 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash must not swallow the progress lines
     const char* backend = nullptr;
+    u32 disabledTiers = 0;  // --disable-tier: forced tier fallbacks (native Vulkan)
     TestContext context;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc)
         {
             backend = argv[++i];
+        }
+        else if (std::strcmp(argv[i], "--disable-tier") == 0 && i + 1 < argc)
+        {
+            disabledTiers |= ParseTierList(argv[++i]);
         }
         else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
         {
@@ -1016,7 +1021,7 @@ int main(int argc, char** argv)
         return EXIT_SKIPPED;
     }
     Device device;
-    if (!CreateDevice(device, { .m_PreferredDriver = backend, .m_IsDebugMode = false }))
+    if (!CreateDevice(device, { .m_Backend = backend, .m_DisabledTiers = disabledTiers, .m_IsDebugMode = false }))
     {
         std::printf("SKIP: no GPU device%s%s\n", backend ? " for backend " : "", backend ? backend : "");
         return EXIT_SKIPPED;
@@ -1039,7 +1044,7 @@ int main(int argc, char** argv)
     std::printf
     (
         "material golden on %s, DXC %s\n",
-        device.m_Capabilities.m_Driver,
+        GetBackendName(device),
         material::DxcPath(*context.m_ShaderService).c_str()
     );
     // A 4 x 4 image with distinct texels, bound to slot 0 of every program (the interpreter gets the same pixels).

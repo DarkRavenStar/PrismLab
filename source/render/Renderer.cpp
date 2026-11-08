@@ -8,7 +8,6 @@
 #include <string>
 
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_gpu.h>
 #include <core/Log.h>
 #include <profile/Profile.h>
 
@@ -57,6 +56,79 @@ void CopyToFloat4(f32 (&out)[4], core::Vec3 v, f32 w = 0.0f)
     out[3] = w;
 }
 
+FrameConstants MakeFrameConstants(const ViewParameters& view)
+{
+    FrameConstants constants = {};
+    constants.m_ViewProjection = view.m_ViewProjection;
+    CopyToFloat4(constants.m_CameraPosition, view.m_CameraPosition);
+    CopyToFloat4(constants.m_LightDirection, view.m_LightDirection);
+    CopyToFloat4(constants.m_LightColor, view.m_LightColor);
+    CopyToFloat4(constants.m_AmbientColor, view.m_AmbientColor);
+    return constants;
+}
+
+// Push constants of ForwardBindless.hlsl (BindlessPushConstants): where this frame's tables are.
+struct BindlessPushConstants
+{
+    u64 m_Instances = 0;
+    u64 m_Materials = 0;
+    u64 m_Frame = 0;
+    u32 m_InstanceBuffer = 0;
+    u32 m_MaterialBuffer = 0;
+    u32 m_FrameBuffer = 0;
+    u32 m_Padding = 0;
+};
+static_assert(sizeof(BindlessPushConstants) == 40);
+
+// Creates the bindless forward pipeline when the device has the tier and the blobs exist; the compat pipeline stays the
+// fallback. Not an error when it is unavailable.
+void CreateBindlessPipeline(Renderer& renderer, const ShaderBlobs& blobs, const GraphicsPipelineDesc& compat)
+{
+    Device& device = *renderer.m_Device;
+    if (!HasTier(device.m_Capabilities, DEVICE_TIER_BINDLESS))
+    {
+        return;
+    }
+    const bool usesAddresses = HasTier(device.m_Capabilities, DEVICE_TIER_BUFFER_ADDRESS);
+    const std::vector<u8>& vertex = usesAddresses ? blobs.m_BindlessAddressVertexSpirv : blobs.m_BindlessHeapVertexSpirv;
+    const std::vector<u8>& fragment = usesAddresses ? blobs.m_BindlessAddressFragmentSpirv : blobs.m_BindlessHeapFragmentSpirv;
+    if (vertex.empty() || fragment.empty())
+    {
+        CORE_LOG_WARNING("render: bindless forward shaders not found; the compat pipeline is used");
+        return;
+    }
+    renderer.m_BindlessVertexShader = CreateShader
+    (
+        device,
+        { .m_DebugName = "ForwardBindless.VS",
+          .m_Stage = ShaderStage::VERTEX,
+          .m_EntryPoint = usesAddresses ? "VSBindlessAddress" : "VSBindlessHeap",
+          .m_Spirv = vertex.data(),
+          .m_SpirvSize = static_cast<u32>(vertex.size()) }
+    );
+    renderer.m_BindlessFragmentShader = CreateShader
+    (
+        device,
+        { .m_DebugName = "ForwardBindless.PS",
+          .m_Stage = ShaderStage::FRAGMENT,
+          .m_EntryPoint = usesAddresses ? "PSBindlessAddress" : "PSBindlessHeap",
+          .m_Spirv = fragment.data(),
+          .m_SpirvSize = static_cast<u32>(fragment.size()) }
+    );
+    GraphicsPipelineDesc pipeline = compat;
+    pipeline.m_DebugName = usesAddresses ? "ForwardBindlessAddress" : "ForwardBindlessHeap";
+    pipeline.m_VertexShader = renderer.m_BindlessVertexShader;
+    pipeline.m_FragmentShader = renderer.m_BindlessFragmentShader;
+    pipeline.m_IsBindless = true;
+    renderer.m_BindlessPipeline = CreateGraphicsPipeline(device, pipeline);
+    renderer.m_FrameData = CreateBuffer
+    (
+        device,
+        { .m_DebugName = "FrameConstants", .m_Size = MIN_BUFFER_BYTES, .m_Usage = BUFFER_USAGE_STORAGE_READ }
+    );
+    renderer.m_UsesBufferAddresses = usesAddresses;
+}
+
 // Makes sure `handle` is a buffer of at least `bytes`; recreates it (growing by GROWTH_FACTOR) when it is not. True when
 // the buffer is new and holds no data yet.
 bool EnsureBuffer(Device& device, BufferHandle& handle, u32& capacityBytes, u32 bytes, u32 usage, const char* name)
@@ -74,7 +146,7 @@ bool EnsureBuffer(Device& device, BufferHandle& handle, u32& capacityBytes, u32 
 // Receives the decoded draw stream and records the draws.
 struct GpuDrawSink
 {
-    SDL_GPURenderPass* m_Pass = nullptr;
+    Device* m_Device = nullptr;
     const MeshTable* m_Meshes = nullptr;
     const MeshRecord* m_Mesh = nullptr;
 
@@ -87,9 +159,9 @@ struct GpuDrawSink
     }
     void Draw(u32 firstInstance, u32 instanceCount)
     {
-        SDL_DrawGPUIndexedPrimitives
+        DrawIndexed
         (
-            m_Pass,
+            *m_Device,
             m_Mesh->m_IndexCount,
             instanceCount,
             m_Mesh->m_FirstIndex,
@@ -112,6 +184,11 @@ bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
                     ReadFileContents(directory, "Forward.VSMain.dxil", blobs.m_VertexDxil) &&
                     ReadFileContents(directory, "Forward.PSMain.spv", blobs.m_FragmentSpirv) &&
                     ReadFileContents(directory, "Forward.PSMain.dxil", blobs.m_FragmentDxil);
+    // Optional: only the native Vulkan backend with the bindless tier uses them.
+    ReadFileContents(directory, "ForwardBindless.VSBindlessHeap.spv", blobs.m_BindlessHeapVertexSpirv);
+    ReadFileContents(directory, "ForwardBindless.PSBindlessHeap.spv", blobs.m_BindlessHeapFragmentSpirv);
+    ReadFileContents(directory, "ForwardBindless.VSBindlessAddress.spv", blobs.m_BindlessAddressVertexSpirv);
+    ReadFileContents(directory, "ForwardBindless.PSBindlessAddress.spv", blobs.m_BindlessAddressFragmentSpirv);
     if (!ok)
     {
         CORE_LOG_WARNING
@@ -191,6 +268,7 @@ bool CreateRenderer
     pipeline.m_Attributes[3] = { .m_Location = 3, .m_Slot = 1, .m_Format = VertexFormat::UINT1, .m_Offset = 0 };
     pipeline.m_AttributeCount = 4;
     renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
+    CreateBindlessPipeline(renderer, blobs, pipeline);
     const bool ok = !core::IsInvalidHandle(renderer.m_ColorTarget) && !core::IsInvalidHandle(renderer.m_Pipeline);
     if (!ok)
     {
@@ -216,6 +294,10 @@ void DestroyRenderer(Renderer& renderer)
         DestroyBuffer(device, renderer.m_Materials);
         DestroyBuffer(device, renderer.m_InstanceRows);
         DestroyGraphicsPipeline(device, renderer.m_Pipeline);
+        DestroyGraphicsPipeline(device, renderer.m_BindlessPipeline);
+        DestroyShader(device, renderer.m_BindlessVertexShader);
+        DestroyShader(device, renderer.m_BindlessFragmentShader);
+        DestroyBuffer(device, renderer.m_FrameData);
         DestroyShader(device, renderer.m_VertexShader);
         DestroyShader(device, renderer.m_FragmentShader);
         DestroyTexture(device, renderer.m_ColorTarget);
@@ -404,6 +486,13 @@ bool RenderScene(
             }
         }
     }
+    const FrameConstants frameConstants = MakeFrameConstants(view);
+    const bool usesBindless = !core::IsInvalidHandle(renderer.m_BindlessPipeline) &&
+                              core::IsInvalidHandle(renderer.m_MaterialBinding.m_Pipeline);
+    if (usesBindless)
+    {
+        UploadToBuffer(device, renderer.m_FrameData, 0, &frameConstants, sizeof frameConstants);
+    }
     if (usesGpuCulling)
     {
         stats.m_CullMs = stats.m_CpuMs = stats.m_SortMs = stats.m_StreamMs =
@@ -446,6 +535,8 @@ bool RenderScene(
     const FrameGraphBuffer materialsBuffer = importBuffer("Materials", renderer.m_Materials, true);
     const FrameGraphBuffer verticesBuffer = importBuffer("Vertices", renderer.m_Vertices, true);
     const FrameGraphBuffer indicesBuffer = importBuffer("Indices", renderer.m_Indices, true);
+    const FrameGraphBuffer frameDataBuffer =
+        usesBindless ? importBuffer("FrameConstants", renderer.m_FrameData, true) : FrameGraphBuffer{};
     FrameGraphBuffer instanceRowsBuffer;
     FrameGraphBuffer cullRecordsBuffer;
     FrameGraphBuffer meshRecordsBuffer;
@@ -508,7 +599,8 @@ bool RenderScene(
                                                    instanceRowsBuffer,
                                                    cullRecordsBuffer,
                                                    meshRecordsBuffer,
-                                                   historyBuffer })
+                                                   historyBuffer,
+                                                   frameDataBuffer })
             {
                 writeIf(builder, target);
             }
@@ -552,81 +644,79 @@ bool RenderScene(
     FrameGraphTexture depth;
 
     // The forward body: binds the tables and draws, from the CPU stream or from one phase's indirect draws.
-    const auto recordForward = [&](SDL_GPURenderPass* pass, const GpuCullOutputs* gpuOutputs, bool drawsParticles)
+    const auto recordForward = [&](const GpuCullOutputs* gpuOutputs, bool drawsParticles)
     {
         PROFILE_ZONE("render::ForwardPass");
         const bool hasMaterialBinding = !core::IsInvalidHandle(renderer.m_MaterialBinding.m_Pipeline);
-        SDL_BindGPUGraphicsPipeline
-        (
-            pass,
-            GetNative(device, hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline : renderer.m_Pipeline)
-        );
-        FrameConstants constants = {};
-        constants.m_ViewProjection = view.m_ViewProjection;
-        CopyToFloat4(constants.m_CameraPosition, view.m_CameraPosition);
-        CopyToFloat4(constants.m_LightDirection, view.m_LightDirection);
-        CopyToFloat4(constants.m_LightColor, view.m_LightColor);
-        CopyToFloat4(constants.m_AmbientColor, view.m_AmbientColor);
-        SDL_PushGPUVertexUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
-        if (hasMaterialBinding)
+        const FrameConstants& constants = frameConstants;
+        if (usesBindless)
         {
-            // Compiled material: slot 0 = its parameter block (the contract of source/material), slot 1 = frame constants.
-            SDL_PushGPUFragmentUniformData
-            (
-                device.m_CommandBuffer,
-                0,
-                renderer.m_MaterialBinding.m_Parameters,
-                renderer.m_MaterialBinding.m_ParameterBytes
-            );
-            SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 1, &constants, sizeof constants);
-            SDL_GPUTextureSamplerBinding samplers[MATERIAL_TEXTURE_SLOT_COUNT] = {};
-            for (u32 slot = 0; slot < MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
+            // Bindless: one pipeline bind binds the heap; the tables are named by heap index or buffer address.
+            BindGraphicsPipeline(device, renderer.m_BindlessPipeline);
+            BindlessPushConstants push;
+            if (renderer.m_UsesBufferAddresses)
             {
-                const TextureResource* texture =
-                    core::FindHandlePoolItem(device.m_Textures, renderer.m_MaterialBinding.m_Textures[slot]);
-                samplers[slot] = { .texture = texture ? texture->m_Native : nullptr,
-                                   .sampler = texture ? texture->m_Sampler : nullptr };
+                push.m_Instances = GetBufferAddress(device, renderer.m_Instances);
+                push.m_Materials = GetBufferAddress(device, renderer.m_Materials);
+                push.m_Frame = GetBufferAddress(device, renderer.m_FrameData);
             }
-            SDL_BindGPUFragmentSamplers(pass, 0, samplers, MATERIAL_TEXTURE_SLOT_COUNT);
+            push.m_InstanceBuffer = GetBindlessIndex(device, renderer.m_Instances);
+            push.m_MaterialBuffer = GetBindlessIndex(device, renderer.m_Materials);
+            push.m_FrameBuffer = GetBindlessIndex(device, renderer.m_FrameData);
+            PushConstants(device, &push, sizeof push);
         }
         else
         {
-            SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
+            BindGraphicsPipeline(device, hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline : renderer.m_Pipeline);
+            PushVertexUniforms(device, 0, &constants, sizeof constants);
         }
-        SDL_GPUBuffer* instanceBuffer = GetNative(device, renderer.m_Instances);
-        SDL_GPUBuffer* materialBuffer = GetNative(device, renderer.m_Materials);
-        SDL_BindGPUVertexStorageBuffers(pass, 0, &instanceBuffer, 1);
-        if (!hasMaterialBinding)
+        if (hasMaterialBinding)
         {
-            SDL_BindGPUFragmentStorageBuffers(pass, 0, &materialBuffer, 1);
+            // Compiled material: slot 0 = its parameter block (the contract of source/material), slot 1 = frame constants.
+            PushFragmentUniforms(device, 0, renderer.m_MaterialBinding.m_Parameters, renderer.m_MaterialBinding.m_ParameterBytes);
+            PushFragmentUniforms(device, 1, &constants, sizeof constants);
+            BindFragmentTextures(device, 0, renderer.m_MaterialBinding.m_Textures, MATERIAL_TEXTURE_SLOT_COUNT);
         }
-        const SDL_GPUBufferBinding vertexBindings[2] = {
-            { .buffer = GetNative(device, renderer.m_Vertices), .offset = 0 },
-            { .buffer = GetNative(device, gpuOutputs != nullptr ? gpuOutputs->m_VisibleRows : renderer.m_InstanceRows),
-              .offset = 0 },
+        else if (!usesBindless)
+        {
+            PushFragmentUniforms(device, 0, &constants, sizeof constants);
+        }
+        if (!usesBindless)
+        {
+            BindVertexStorageBuffers(device, 0, &renderer.m_Instances, 1);
+        }
+        if (!hasMaterialBinding && !usesBindless)
+        {
+            BindFragmentStorageBuffers(device, 0, &renderer.m_Materials, 1);
+        }
+        const BufferHandle vertexBuffers[2] = {
+            renderer.m_Vertices,
+            gpuOutputs != nullptr ? gpuOutputs->m_VisibleRows : renderer.m_InstanceRows,
         };
-        SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 2);
-        const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, renderer.m_Indices), .offset = 0 };
-        SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        BindVertexBuffers(device, 0, vertexBuffers, 2);
+        BindIndexBuffer(device, renderer.m_Indices);
         if (gpuOutputs != nullptr)
         {
-            // One indexed indirect draw per mesh slot, all in one call (SDL has no count buffer: the count is the slots).
-            SDL_DrawGPUIndexedPrimitivesIndirect
+            // One indexed indirect draw per non-empty mesh slot; with the indirect-count tier the GPU-written count bounds the
+            // draws, otherwise every slot is drawn (empty ones carry zero instances).
+            DrawIndexedIndirectCount
             (
-                pass,
-                GetNative(device, gpuOutputs->m_DrawArguments),
+                device,
+                gpuOutputs->m_DrawArguments,
                 0,
+                gpuOutputs->m_State,
+                GpuCullDrawCountOffset(renderer.m_GpuCuller),
                 renderer.m_GpuCuller.m_MeshSlotCount
             );
         }
         else
         {
-            GpuDrawSink sink = { .m_Pass = pass, .m_Meshes = &meshes };
+            GpuDrawSink sink = { .m_Device = &device, .m_Meshes = &meshes };
             ExecuteDrawStream(renderer.m_DrawStream, sink);
         }
         if (drawsParticles && renderer.m_Particles != nullptr)
         {
-            DrawParticles(*renderer.m_Particles, pass, view.m_ViewProjection, view.m_CameraRight, view.m_CameraUp);
+            DrawParticles(*renderer.m_Particles, device, view.m_ViewProjection, view.m_CameraRight, view.m_CameraUp);
         }
     };
     // `phaseSet` -1 = the CPU stream, otherwise the output set of the GPU culling phase this pass draws.
@@ -658,7 +748,8 @@ bool RenderScene(
                 FrameGraphAttachmentDesc depthAttachment = { .m_KeepsContents = !isFirst, .m_HasClear = isFirst };
                 depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
                 WriteDepthAttachment(builder, depth, depthAttachment);
-                for (const FrameGraphBuffer input : { instancesBuffer, materialsBuffer, verticesBuffer, indicesBuffer })
+                for (const FrameGraphBuffer input :
+                     { instancesBuffer, materialsBuffer, verticesBuffer, indicesBuffer, frameDataBuffer })
                 {
                     readIf(builder, input);
                 }
@@ -672,14 +763,9 @@ bool RenderScene(
                     readIf(builder, instanceRowsBuffer);
                 }
             },
-            [&, phaseSet, drawsParticles](const FrameGraphPassContext& context)
+            [&, phaseSet, drawsParticles](const FrameGraphPassContext&)
             {
-                recordForward
-                (
-                    static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass),
-                    phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr,
-                    drawsParticles
-                );
+                recordForward(phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr, drawsParticles);
             }
         );
     };
@@ -923,6 +1009,7 @@ bool RenderScene(
             }
         }
     }
+    stats.m_GpuTimestampMs = static_cast<f32>(device.m_LastFrameGpuMilliseconds);
     stats.m_GpuMs =
         static_cast<f32>((NowSeconds() - frameStart) * 1000.0);  // wall time of the whole frame incl. the GPU wait
     return ok;

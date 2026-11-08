@@ -8,7 +8,6 @@
 #include <cstring>
 
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_gpu.h>
 #include <core/Log.h>
 #include <profile/Profile.h>
 
@@ -209,28 +208,26 @@ bool RecordParticles(ParticleSystem& system, f32 seconds, bool readbackCount)
     params.m_Spawn[3] = desc.m_FloorHeight;
     params.m_ParticleCount = std::max(desc.m_Capacity, 1u);
     params.m_Tick = system.m_Tick++;
-    SDL_GPUStorageBufferReadWriteBinding readWrite[READ_WRITE_BUFFER_COUNT] = {};
-    readWrite[0].buffer = GetNative(device, system.m_Particles);
-    readWrite[1].buffer = GetNative(device, system.m_LiveIndices);
-    readWrite[2].buffer = GetNative(device, system.m_Counter);
-    readWrite[3].buffer = GetNative(device, system.m_DrawArguments);
+    const BufferHandle readWrite[READ_WRITE_BUFFER_COUNT] = {
+        system.m_Particles,
+        system.m_LiveIndices,
+        system.m_Counter,
+        system.m_DrawArguments,
+    };
     const u32 groups[PARTICLE_KERNEL_COUNT] = { 1,
                                                 (params.m_ParticleCount + PARTICLE_THREADS_PER_GROUP - 1) /
                                                     PARTICLE_THREADS_PER_GROUP,
                                                 1 };
     for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
     {
-        SDL_GPUComputePass* pass =
-            SDL_BeginGPUComputePass(device.m_CommandBuffer, nullptr, 0, readWrite, READ_WRITE_BUFFER_COUNT);
-        if (pass == nullptr)
+        if (!BeginComputePass(device, readWrite, READ_WRITE_BUFFER_COUNT))
         {
-            CORE_LOG_ERROR("render: particle compute pass failed: %s", SDL_GetError());
             return false;
         }
-        SDL_BindGPUComputePipeline(pass, GetNative(device, system.m_Kernels[k]));
-        SDL_PushGPUComputeUniformData(device.m_CommandBuffer, 0, &params, sizeof params);
-        SDL_DispatchGPUCompute(pass, groups[k], 1, 1);
-        SDL_EndGPUComputePass(pass);
+        BindComputePipeline(device, system.m_Kernels[k]);
+        PushComputeUniforms(device, 0, &params, sizeof params);
+        Dispatch(device, groups[k], 1, 1);
+        EndComputePass(device);
     }
     if (readbackCount)
     {
@@ -241,14 +238,13 @@ bool RecordParticles(ParticleSystem& system, f32 seconds, bool readbackCount)
 
 void DrawParticles(
     ParticleSystem& system,
-    SDL_GPURenderPass* pass,
+    Device& device,
     const core::Mat4& viewProjection,
     core::Vec3 right,
     core::Vec3 up
 )
 {
     PROFILE_ZONE("render::DrawParticles");
-    Device& device = *system.m_Device;
     DrawConstants constants = {};
     constants.m_ViewProjection = viewProjection;
     constants.m_CameraRight[0] = right.m_X;
@@ -258,13 +254,12 @@ void DrawParticles(
     constants.m_CameraUp[0] = up.m_X;
     constants.m_CameraUp[1] = up.m_Y;
     constants.m_CameraUp[2] = up.m_Z;
-    SDL_BindGPUGraphicsPipeline(pass, GetNative(device, system.m_Pipeline));
-    SDL_PushGPUVertexUniformData(device.m_CommandBuffer, 0, &constants, sizeof constants);
-    SDL_GPUBuffer* storage[2] = { GetNative(device, system.m_Particles), GetNative(device, system.m_LiveIndices) };
-    SDL_BindGPUVertexStorageBuffers(pass, 0, storage, 2);
-    const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, system.m_QuadIndices), .offset = 0 };
-    SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-    SDL_DrawGPUIndexedPrimitivesIndirect(pass, GetNative(device, system.m_DrawArguments), 0, 1);
+    BindGraphicsPipeline(device, system.m_Pipeline);
+    PushVertexUniforms(device, 0, &constants, sizeof constants);
+    const BufferHandle storage[2] = { system.m_Particles, system.m_LiveIndices };
+    BindVertexStorageBuffers(device, 0, storage, 2);
+    BindIndexBuffer(device, system.m_QuadIndices);
+    DrawIndexedIndirect(device, system.m_DrawArguments, 0, 1);
 }
 
 u32 ParticleLiveCount(const ParticleSystem& system)

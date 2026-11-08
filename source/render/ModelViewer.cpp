@@ -8,7 +8,6 @@
 #include <cstring>
 
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_gpu.h>
 #include <core/Log.h>
 #include <profile/Profile.h>
 
@@ -84,39 +83,40 @@ void FillModelVertexLayout(GraphicsPipelineDesc& desc)
     desc.m_AttributeCount = 5;
 }
 
-SDL_GPUSamplerAddressMode ToSdl(SamplerWrap wrap)
+SamplerAddressMode ToDevice(SamplerWrap wrap)
 {
     switch (wrap)
     {
         case SamplerWrap::MIRRORED_REPEAT:
-            return SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT;
+            return SamplerAddressMode::MIRRORED_REPEAT;
         case SamplerWrap::CLAMP_TO_EDGE:
-            return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            return SamplerAddressMode::CLAMP_TO_EDGE;
         default:
-            return SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+            return SamplerAddressMode::REPEAT;
     }
 }
 
-SDL_GPUFilter ToSdl(SamplerFilter filter)
+SamplerFilterMode ToDevice(SamplerFilter filter)
 {
-    return filter == SamplerFilter::NEAREST ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
+    return filter == SamplerFilter::NEAREST ? SamplerFilterMode::NEAREST : SamplerFilterMode::LINEAR;
 }
 
-constexpr f32 SAMPLER_MAX_LOD = 1000.0f;
-
-// An SDL sampler for a glTF sampler: wrap per axis, min / mag filter, mip filter, and no mip reads when the glTF minification
-// filter has no mipmap part. Null on failure.
-SDL_GPUSampler* CreateViewerSampler(Device& device, const ModelSampler& sampler)
+// A device sampler for a glTF sampler: wrap per axis, min / mag filter, mip filter, and no mip reads when the glTF
+// minification filter has no mipmap part. Invalid on failure (the binding then keeps the texture's own sampler).
+SamplerHandle CreateViewerSampler(Device& device, const ModelSampler& sampler)
 {
-    SDL_GPUSamplerCreateInfo info = {};
-    info.min_filter = ToSdl(sampler.m_MinFilter);
-    info.mag_filter = ToSdl(sampler.m_MagFilter);
-    info.mipmap_mode = sampler.m_MipFilter == SamplerFilter::NEAREST ? SDL_GPU_SAMPLERMIPMAPMODE_NEAREST : SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
-    info.address_mode_u = ToSdl(sampler.m_WrapU);
-    info.address_mode_v = ToSdl(sampler.m_WrapV);
-    info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
-    info.max_lod = sampler.m_UsesMips ? SAMPLER_MAX_LOD : 0.0f;
-    return SDL_CreateGPUSampler(device.m_Native, &info);
+    return CreateSampler
+    (
+        device,
+        { .m_DebugName = "ModelSampler",
+          .m_MinFilter = ToDevice(sampler.m_MinFilter),
+          .m_MagFilter = ToDevice(sampler.m_MagFilter),
+          .m_MipFilter = ToDevice(sampler.m_MipFilter),
+          .m_AddressU = ToDevice(sampler.m_WrapU),
+          .m_AddressV = ToDevice(sampler.m_WrapV),
+          .m_AddressW = SamplerAddressMode::REPEAT,
+          .m_UsesMips = sampler.m_UsesMips }
+    );
 }
 
 bool ReadBlob(const char* directory, const char* entry, const char* extension, std::vector<u8>& out)
@@ -317,9 +317,9 @@ void ReleaseModel(ModelViewer& viewer)
     viewer.m_Vertices = {};
     viewer.m_Indices = {};
     viewer.m_SecondUvs = {};
-    for (SDL_GPUSampler* sampler : viewer.m_Samplers)
+    for (const SamplerHandle sampler : viewer.m_Samplers)
     {
-        SDL_ReleaseGPUSampler(device.m_Native, sampler);
+        DestroySampler(device, sampler);
     }
     viewer.m_Samplers.clear();
     viewer.m_Draws.clear();
@@ -1100,15 +1100,11 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                 depthDecl.m_ClearValue.m_Value[0] = 1.0f;
                 WriteDepthAttachment(builder, shadowTexture, depthDecl);
             },
-            [&](const FrameGraphPassContext& context)
+            [&](const FrameGraphPassContext&)
             {
-                SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
-                const SDL_GPUBufferBinding vertexBindings[3] = { { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 },
-                                                                 { .buffer = GetNative(device, viewer.m_SecondUvs), .offset = 0 },
-                                                         { .buffer = GetNative(device, viewer.m_TangentStream), .offset = 0 } };
-                const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, viewer.m_Indices), .offset = 0 };
-                SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 3);
-                SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+                const BufferHandle vertexBuffers[3] = { viewer.m_Vertices, viewer.m_SecondUvs, viewer.m_TangentStream };
+                BindVertexBuffers(device, 0, vertexBuffers, 3);
+                BindIndexBuffer(device, viewer.m_Indices);
                 ViewConstantsVertex shadowView = {};
                 shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
                 bool isMaskPipelineBound = false;
@@ -1127,23 +1123,22 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                     const bool isMasked = material.m_AlphaMode == AlphaMode::MASK;
                     if (!isAnyPipelineBound || isMasked != isMaskPipelineBound)
                     {
-                        SDL_BindGPUGraphicsPipeline(pass, GetNative(device, isMasked ? viewer.m_ShadowMaskPipeline : viewer.m_ShadowPipeline));
+                        BindGraphicsPipeline(device, isMasked ? viewer.m_ShadowMaskPipeline : viewer.m_ShadowPipeline);
                         isMaskPipelineBound = isMasked;
                         isAnyPipelineBound = true;
                     }
                     std::memcpy(shadowView.m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof shadowView.m_WorldRows);
-                    SDL_PushGPUVertexUniformData(device.m_CommandBuffer, VERTEX_UNIFORM_SLOT_VIEW, &shadowView, sizeof shadowView);
+                    PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &shadowView, sizeof shadowView);
                     if (isMasked)
                     {
                         // The alpha test reads the material's base colour texture, alpha factor and cutoff (slot 0 is unused here).
-                        SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_FRAME, &frameConstants, sizeof frameConstants);
-                        SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_MATERIAL, &material.m_Constants, sizeof material.m_Constants);
-                        const TextureResource* base = core::FindHandlePoolItem(device.m_Textures, material.m_Textures[PBR_SLOT_BASE_COLOR]);
-                        const SDL_GPUTextureSamplerBinding binding = { .texture = base->m_Native,
-                                                                       .sampler = viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]] };
-                        SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+                        PushFragmentUniforms(device, FRAGMENT_UNIFORM_SLOT_FRAME, &frameConstants, sizeof frameConstants);
+                        PushFragmentUniforms(device, FRAGMENT_UNIFORM_SLOT_MATERIAL, &material.m_Constants, sizeof material.m_Constants);
+                        const TextureHandle base = material.m_Textures[PBR_SLOT_BASE_COLOR];
+                        const SamplerHandle sampler = viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]];
+                        BindFragmentTextures(device, 0, &base, &sampler, 1);
                     }
-                    SDL_DrawGPUIndexedPrimitives(pass, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+                    DrawIndexed(device, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
                 }
             }
         );
@@ -1174,23 +1169,17 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     const f32 lodPixelsPerWorldUnit = static_cast<f32>(viewer.m_Height) / (2.0f * std::tan(view.m_FieldOfView * 0.5f));
 
     // Records the draws of `order`: model materials (constants, 13 textures with their own samplers) or the graph material.
-    const auto recordDraws = [&](SDL_GPURenderPass* pass, const std::vector<u32>& order, bool isBlendPass)
+    const auto fillEnvironment = [&](TextureHandle* bindings)
     {
-        const SDL_GPUBufferBinding vertexBindings[3] = { { .buffer = GetNative(device, viewer.m_Vertices), .offset = 0 },
-                                                         { .buffer = GetNative(device, viewer.m_SecondUvs), .offset = 0 },
-                                                         { .buffer = GetNative(device, viewer.m_TangentStream), .offset = 0 } };
-        const SDL_GPUBufferBinding indexBinding = { .buffer = GetNative(device, viewer.m_Indices), .offset = 0 };
-        SDL_BindGPUVertexBuffers(pass, 0, vertexBindings, 3);
-        SDL_BindGPUIndexBuffer(pass, &indexBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        const TextureResource* specular = core::FindHandlePoolItem(device.m_Textures, viewer.m_SpecularCube);
-        const TextureResource* brdf = core::FindHandlePoolItem(device.m_Textures, viewer.m_BrdfLut);
-        const TextureResource* shadow = core::FindHandlePoolItem(device.m_Textures, viewer.m_ShadowMap);
-        const auto fillEnvironment = [&](SDL_GPUTextureSamplerBinding* bindings)
-        {
-            bindings[SAMPLER_SLOT_SPECULAR] = { .texture = specular->m_Native, .sampler = specular->m_Sampler };
-            bindings[SAMPLER_SLOT_BRDF] = { .texture = brdf->m_Native, .sampler = brdf->m_Sampler };
-            bindings[SAMPLER_SLOT_SHADOW] = { .texture = shadow->m_Native, .sampler = shadow->m_Sampler };
-        };
+        bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_SpecularCube;
+        bindings[SAMPLER_SLOT_BRDF] = viewer.m_BrdfLut;
+        bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
+    };
+    const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)
+    {
+        const BufferHandle vertexBuffers[3] = { viewer.m_Vertices, viewer.m_SecondUvs, viewer.m_TangentStream };
+        BindVertexBuffers(device, 0, vertexBuffers, 3);
+        BindIndexBuffer(device, viewer.m_Indices);
         // With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
         // in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
         const bool graphDraw = usesGraphMaterial;
@@ -1202,7 +1191,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
         const u32 frameSlot = graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
         bool bothSides = false;
         bool pipelineChanged = true;
-        SDL_BindGPUGraphicsPipeline(pass, GetNative(device, singleSided));
+        BindGraphicsPipeline(device, singleSided);
         for (const u32 drawIndex : order)
         {
             const ViewerDraw& draw = viewer.m_Draws[drawIndex];
@@ -1223,17 +1212,17 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             if (!graphDraw && material.m_IsDoubleSided != bothSides)
             {
                 bothSides = material.m_IsDoubleSided;
-                SDL_BindGPUGraphicsPipeline(pass, GetNative(device, bothSides ? doubleSided : singleSided));
+                BindGraphicsPipeline(device, bothSides ? doubleSided : singleSided);
                 pipelineChanged = true;
             }
             if (pipelineChanged)
             {
-                SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, frameSlot, &frameConstants, sizeof frameConstants);
+                PushFragmentUniforms(device, frameSlot, &frameConstants, sizeof frameConstants);
                 if (graphDraw)
                 {
-                    SDL_PushGPUFragmentUniformData
+                    PushFragmentUniforms
                     (
-                        device.m_CommandBuffer,
+                        device,
                         0,
                         viewer.m_GraphParameters.data(),
                         static_cast<u32>(viewer.m_GraphParameters.size() * sizeof(f32))
@@ -1243,33 +1232,31 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             }
             std::memcpy(viewConstants.m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof viewConstants.m_WorldRows);
             std::memcpy(viewConstants.m_NormalRows, draw.m_NormalRows, sizeof viewConstants.m_NormalRows);
-            SDL_PushGPUVertexUniformData(device.m_CommandBuffer, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
-            SDL_GPUTextureSamplerBinding bindings[PBR_MODEL_SAMPLER_COUNT];
+            PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+            TextureHandle bindings[PBR_MODEL_SAMPLER_COUNT];
             if (graphDraw)
             {
-                const TextureResource* white = core::FindHandlePoolItem(device.m_Textures, viewer.m_DefaultWhite);
                 for (u32 slot = 0; slot < 5; ++slot)
                 {
-                    const TextureResource* texture = slot < MATERIAL_TEXTURE_SLOT_COUNT
-                                                         ? core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot])
-                                                         : nullptr;
-                    texture = texture != nullptr ? texture : white;
-                    bindings[slot] = { .texture = texture->m_Native, .sampler = texture->m_Sampler };
+                    const bool hasTexture = slot < MATERIAL_TEXTURE_SLOT_COUNT &&
+                                            core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) != nullptr;
+                    bindings[slot] = hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
                 }
                 fillEnvironment(bindings);
-                SDL_BindGPUFragmentSamplers(pass, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
-                SDL_DrawGPUIndexedPrimitives(pass, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
+                BindFragmentTextures(device, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
+                DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
                 continue;
             }
-            SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_MATERIAL, &material.m_Constants, sizeof material.m_Constants);
+            PushFragmentUniforms(device, FRAGMENT_UNIFORM_SLOT_MATERIAL, &material.m_Constants, sizeof material.m_Constants);
+            SamplerHandle samplers[PBR_MODEL_SAMPLER_COUNT] = {};  // the environment keeps the textures' own samplers
             for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
             {
-                const TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, material.m_Textures[slot]);
-                bindings[PbrRegisterOfSlot(slot)] = { .texture = texture->m_Native, .sampler = viewer.m_Samplers[material.m_Samplers[slot]] };
+                bindings[PbrRegisterOfSlot(slot)] = material.m_Textures[slot];
+                samplers[PbrRegisterOfSlot(slot)] = viewer.m_Samplers[material.m_Samplers[slot]];
             }
             fillEnvironment(bindings);
-            SDL_BindGPUFragmentSamplers(pass, 0, bindings, PBR_MODEL_SAMPLER_COUNT);
-            SDL_DrawGPUIndexedPrimitives(pass, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
+            BindFragmentTextures(device, 0, bindings, samplers, PBR_MODEL_SAMPLER_COUNT);
+            DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
         }
     };
 
@@ -1302,32 +1289,25 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             depthDecl.m_ClearValue.m_Value[0] = 1.0f;
             WriteDepthAttachment(builder, viewerDepth, depthDecl);
         },
-        [&](const FrameGraphPassContext& context)
+        [&](const FrameGraphPassContext&)
         {
-            SDL_GPURenderPass* pass = static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass);
             // 1. The environment as the background: one triangle over the whole target, no depth.
             {
-                const TextureResource* specular = core::FindHandlePoolItem(device.m_Textures, viewer.m_SpecularCube);
-                const TextureResource* brdf = core::FindHandlePoolItem(device.m_Textures, viewer.m_BrdfLut);
-                const TextureResource* shadow = core::FindHandlePoolItem(device.m_Textures, viewer.m_ShadowMap);
-                const TextureResource* white = core::FindHandlePoolItem(device.m_Textures, viewer.m_DefaultWhite);
-                SDL_GPUTextureSamplerBinding bindings[VIEWER_TEXTURE_SLOT_COUNT];
+                TextureHandle bindings[VIEWER_TEXTURE_SLOT_COUNT];
                 for (u32 slot = 0; slot < VIEWER_TEXTURE_SLOT_COUNT; ++slot)
                 {
-                    bindings[slot] = { .texture = white->m_Native, .sampler = white->m_Sampler };
+                    bindings[slot] = viewer.m_DefaultWhite;
                 }
-                bindings[SAMPLER_SLOT_SPECULAR] = { .texture = specular->m_Native, .sampler = specular->m_Sampler };
-                bindings[SAMPLER_SLOT_BRDF] = { .texture = brdf->m_Native, .sampler = brdf->m_Sampler };
-                bindings[SAMPLER_SLOT_SHADOW] = { .texture = shadow->m_Native, .sampler = shadow->m_Sampler };
-                SDL_BindGPUGraphicsPipeline(pass, GetNative(device, viewer.m_BackgroundPipeline));
+                fillEnvironment(bindings);
+                BindGraphicsPipeline(device, viewer.m_BackgroundPipeline);
                 // Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
-                SDL_PushGPUVertexUniformData(device.m_CommandBuffer, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
-                SDL_PushGPUFragmentUniformData(device.m_CommandBuffer, FRAGMENT_UNIFORM_SLOT_FRAME, &frameConstants, sizeof frameConstants);
-                SDL_BindGPUFragmentSamplers(pass, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
-                SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+                PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+                PushFragmentUniforms(device, FRAGMENT_UNIFORM_SLOT_FRAME, &frameConstants, sizeof frameConstants);
+                BindFragmentTextures(device, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
+                Draw(device, 3, 1, 0, 0);
             }
             // 2. The opaque and alpha-masked instances: one indexed draw per instance.
-            recordDraws(pass, opaqueDraws, false);
+            recordDraws(opaqueDraws, false);
         }
     );
     if (!blendDraws.empty())
@@ -1347,9 +1327,9 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                 WriteColorAttachment(builder, target, { .m_KeepsContents = true });
                 WriteDepthAttachment(builder, viewerDepth, { .m_KeepsContents = true });
             },
-            [&](const FrameGraphPassContext& context)
+            [&](const FrameGraphPassContext&)
             {
-                recordDraws(static_cast<SDL_GPURenderPass*>(context.m_NativeRenderPass), blendDraws, true);
+                recordDraws(blendDraws, true);
             }
         );
     }

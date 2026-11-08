@@ -7,6 +7,8 @@
 // shader: VSMain vs
 // shader: PSMain ps
 
+#include "ForwardShading.hlsli"
+
 struct InstanceGpu
 {
     float4 row0;  // 3x4 world-from-local transform, translation in .w
@@ -69,38 +71,19 @@ VertexOutput VSMain(VertexInput input)
     return output;
 }
 
-static const float PI = 3.14159265;
-
 float4 PSMain(VertexOutput input) : SV_Target0
 {
     const MaterialGpu material = g_Materials[input.material];
-    const float3 baseColor = material.baseColorMetallic.rgb;
-    const float metallic = material.baseColorMetallic.a;
-    const float roughness = clamp(material.roughnessPadding.x, 0.04, 1.0);
-
-    const float3 n = normalize(input.worldNormal);
-    const float3 v = normalize(g_FrameFragment.cameraPosition.xyz - input.worldPosition);
-    const float3 l = normalize(-g_FrameFragment.lightDirection.xyz);
-    const float3 h = normalize(v + l);
-    const float nl = saturate(dot(n, l));
-    const float nv = max(dot(n, v), 1e-4);
-    const float nh = saturate(dot(n, h));
-    const float vh = saturate(dot(v, h));
-
-    // GGX distribution, Smith-Schlick visibility, Schlick Fresnel.
-    const float a = roughness * roughness;
-    const float a2 = a * a;
-    const float d = nh * nh * (a2 - 1.0) + 1.0;
-    const float distribution = a2 / (PI * d * d);
-    const float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
-    const float visibility = (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k));
-    const float3 f0 = lerp(float3(0.04, 0.04, 0.04), baseColor, metallic);
-    const float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
-    const float3 specular = distribution * visibility * fresnel / max(4.0 * nv * nl, 1e-4);
-    const float3 diffuse = (1.0 - fresnel) * (1.0 - metallic) * baseColor / PI;
-
-    const float hemisphere = 0.5 + 0.5 * n.y;
-    float3 color = (diffuse + specular) * g_FrameFragment.lightColor.rgb * nl;
-    color += g_FrameFragment.ambientColor.rgb * baseColor * hemisphere * (1.0 - 0.5 * metallic);
-    return float4(pow(saturate(color), 1.0 / 2.2), 1.0);  // linear to display gamma (the target is plain UNORM)
+    return ShadeForward
+    (
+        material.baseColorMetallic.rgb,
+        material.baseColorMetallic.a,
+        material.roughnessPadding.x,
+        input.worldNormal,
+        input.worldPosition,
+        g_FrameFragment.cameraPosition.xyz,
+        g_FrameFragment.lightDirection.xyz,
+        g_FrameFragment.lightColor.rgb,
+        g_FrameFragment.ambientColor.rgb
+    );
 }

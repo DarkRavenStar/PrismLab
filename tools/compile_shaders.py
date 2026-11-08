@@ -3,6 +3,8 @@
 """Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force]
 
 Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
+An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless and
+buffer-address shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
 DXC is found through --dxc, the DXC environment variable, the newest C:/VulkanSDK/*/Bin/dxc.exe (or $VULKAN_SDK), then PATH.
 DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
@@ -19,7 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)\s*$", re.MULTILINE)
+ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)(\s+vulkan1\.3)?\s*$", re.MULTILINE)
 STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
 
 
@@ -58,10 +60,11 @@ def find_dxil_dir(dxc):
     return None
 
 
-def compile_one(dxc, env, source, entry, stage, spirv, out):
-    args = [str(dxc), "-T", STAGE_PROFILES[stage], "-E", entry, "-Fo", str(out), "-O3", "-Zpr", str(source)]
+def compile_one(dxc, env, source, entry, stage, spirv, out, target_env="vulkan1.1"):
+    profile = STAGE_PROFILES[stage] if target_env == "vulkan1.1" else STAGE_PROFILES[stage].replace("6_0", "6_6")
+    args = [str(dxc), "-T", profile, "-E", entry, "-Fo", str(out), "-O3", "-Zpr", str(source)]
     if spirv:
-        args[1:1] = ["-spirv", "-fspv-target-env=vulkan1.1", "-fvk-use-dx-layout"]
+        args[1:1] = ["-spirv", f"-fspv-target-env={target_env}", "-fvk-use-dx-layout"]
     result = subprocess.run(args, capture_output=True, text=True, env=env)
     if result.returncode != 0:
         print(f"FAIL {source.name} {entry} ({'spirv' if spirv else 'dxil'}):\n{result.stdout}{result.stderr}")
@@ -93,12 +96,16 @@ def main():
         (out_dir / include.name).write_bytes(include.read_bytes())
     for source in sorted(Path(args.source_dir).glob("*.hlsl")):
         text = source.read_text(encoding="utf-8")
-        for entry, stage in ENTRY_RE.findall(text):
-            for spirv, suffix in ((False, "dxil"), (True, "spv")):
+        # A shader is as new as its newest include (the .hlsli files beside it).
+        newest = max([source.stat().st_mtime] + [include.stat().st_mtime for include in Path(args.source_dir).glob("*.hlsli")])
+        for entry, stage, vulkan13 in ENTRY_RE.findall(text):
+            outputs = ((True, "spv"),) if vulkan13 else ((False, "dxil"), (True, "spv"))
+            for spirv, suffix in outputs:
                 out = out_dir / f"{source.stem}.{entry}.{suffix}"
-                if not args.force and out.exists() and out.stat().st_mtime >= source.stat().st_mtime:
+                if not args.force and out.exists() and out.stat().st_mtime >= newest:
                     continue
-                if compile_one(dxc, env, source, entry, stage, spirv, out):
+                target_env = "vulkan1.3" if vulkan13 else "vulkan1.1"
+                if compile_one(dxc, env, source, entry, stage, spirv, out, target_env):
                     built += 1
                 else:
                     failed += 1

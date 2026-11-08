@@ -24,7 +24,7 @@ The [status table](#status) at the end says which parts are implemented.
 | 3 | `engine/reflect` | generated type tables, attributes, JSON |
 | 4 | `engine/graph`, `engine/ui` | typed node graph with commands and undo; immediate-mode node canvas, theme and the reflected inspector |
 | 5 | `source/material`, `source/render` (core) | material graph to IR, optimiser, CPU interpreter, HLSL backend, shader service; scene tables, culling, draw streams, frame graph planning, glTF, images, lights |
-| 6 | `source/render` (GPU) | SDL GPU device, frame graph executor, GPU culling, IBL, particles, previews |
+| 6 | `source/render` (GPU) | GPU device over two backends (native Vulkan 1.3, SDL GPU), frame graph executor, GPU culling, IBL, particles, previews |
 | 7 | `source/editor`, `source/cli` | the applications: they create the services, wire the systems together and own the main loop |
 | build time | `tools/metagen`, `tools/codeformat` | code generation from tagged headers and `.meta` tables; formatting |
 
@@ -82,7 +82,7 @@ Arrows show direct dependencies; every module may also use the layers below the 
 
 1. A module may link only to modules in lower layers; modules in the same layer never depend on each other.
 2. Engine modules (layers 0 to 4) never include a header from `source/`.
-3. Only layer 6 and above include SDL GPU headers; only `engine/ui`, the editor and the render UI panels include Dear ImGui.
+3. Only layer 6 and above include SDL GPU or Vulkan headers (and only `Device.cpp` and `source/render/vulkan` use them); only `engine/ui`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `engine/reflect` and on the header it was generated from.
 
 The rule is checked by a configure-time test that reads each target's link libraries and compares them with the layer table, so a new dependency that points up fails the build instead of a review.

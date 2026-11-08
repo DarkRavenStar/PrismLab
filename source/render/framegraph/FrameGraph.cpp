@@ -53,6 +53,87 @@ const char* TextureFormatName(FrameGraphTextureFormat format)
     return "?";
 }
 
+FrameGraphAliasingPlan PlanAliasing
+(
+    const FrameGraph& graph,
+    const std::vector<u64>& slotBytes,
+    const std::vector<u64>& slotAlignments
+)
+{
+    const size_t slotCount = slotBytes.size();
+    FrameGraphAliasingPlan plan;
+    plan.m_Offsets.assign(slotCount, 0);
+    plan.m_IsPlaced.assign(slotCount, 0);
+    // Lifetime of a slot: the union of the compiled-pass ranges of the textures assigned to it this frame.
+    std::vector<i32> first(slotCount, -1);
+    std::vector<i32> last(slotCount, -1);
+    for (const FrameGraphTextureRecord& record : graph.m_Textures)
+    {
+        if (record.m_PoolSlot < 0 || static_cast<size_t>(record.m_PoolSlot) >= slotCount || record.m_FirstCompiledPass < 0)
+        {
+            continue;
+        }
+        const size_t slot = static_cast<size_t>(record.m_PoolSlot);
+        first[slot] = first[slot] < 0 ? record.m_FirstCompiledPass : std::min(first[slot], record.m_FirstCompiledPass);
+        last[slot] = std::max(last[slot], record.m_LastCompiledPass);
+    }
+    std::vector<u32> order;
+    for (u32 slot = 0; slot < slotCount; ++slot)
+    {
+        if (first[slot] >= 0 && slotBytes[slot] > 0)
+        {
+            order.push_back(slot);
+        }
+    }
+    std::sort
+    (
+        order.begin(),
+        order.end(),
+        [&](u32 a, u32 b)
+        {
+            return slotBytes[a] != slotBytes[b] ? slotBytes[a] > slotBytes[b] : a < b;
+        }
+    );
+    std::vector<u32> placed;
+    for (const u32 slot : order)
+    {
+        const u64 alignment = std::max<u64>(1, slot < slotAlignments.size() ? slotAlignments[slot] : 1);
+        // Candidate offsets: 0 and the end of every placed slot that is alive at the same time.
+        std::vector<u64> candidates = { 0 };
+        for (const u32 other : placed)
+        {
+            const bool overlapsInTime = first[slot] <= last[other] && first[other] <= last[slot];
+            if (overlapsInTime)
+            {
+                candidates.push_back(plan.m_Offsets[other] + slotBytes[other]);
+            }
+        }
+        std::sort(candidates.begin(), candidates.end());
+        for (u64 candidate : candidates)
+        {
+            const u64 offset = (candidate + alignment - 1) / alignment * alignment;
+            bool fits = true;
+            for (const u32 other : placed)
+            {
+                const bool overlapsInTime = first[slot] <= last[other] && first[other] <= last[slot];
+                const bool overlapsInMemory =
+                    offset < plan.m_Offsets[other] + slotBytes[other] && plan.m_Offsets[other] < offset + slotBytes[slot];
+                fits = fits && !(overlapsInTime && overlapsInMemory);
+            }
+            if (fits)
+            {
+                plan.m_Offsets[slot] = offset;
+                break;
+            }
+        }
+        plan.m_IsPlaced[slot] = 1;
+        plan.m_TotalBytes = std::max(plan.m_TotalBytes, plan.m_Offsets[slot] + slotBytes[slot]);
+        plan.m_UnaliasedBytes += slotBytes[slot];
+        placed.push_back(slot);
+    }
+    return plan;
+}
+
 const char* LoadOpName(FrameGraphLoadOp op)
 {
     switch (op)

@@ -1,6 +1,6 @@
 # source/render (`render::`)
 
-The renderer: SDL GPU device, material preview, golden test, instance tables, CPU culling, sort keys, draw stream and stats.
+The renderer: a GPU device with two backends (native Vulkan 1.3 and SDL GPU), material preview, golden test, instance tables, CPU culling, sort keys, draw stream and stats.
 Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Layout
@@ -8,7 +8,7 @@ Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 | Target | Files | Needs |
 |---|---|---|
 | `prismlab::render_core` | [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [framegraph/FrameGraph.h](framegraph/FrameGraph.h) | no SDL, no GPU: builds and tests with every compiler |
-| `prismlab::render_gpu` | [Device.h](Device.h), [Renderer.h](Renderer.h), [MaterialPreview.h](MaterialPreview.h), [MaterialProgram.h](MaterialProgram.h), [shaders/Forward.hlsl](shaders/Forward.hlsl) | SDL3, `prismlab::material` (apps build) |
+| `prismlab::render_gpu` | [Device.h](Device.h), [vulkan/VulkanDevice.h](vulkan/VulkanDevice.h), [Renderer.h](Renderer.h), [MaterialPreview.h](MaterialPreview.h), [MaterialProgram.h](MaterialProgram.h), [shaders/Forward.hlsl](shaders/Forward.hlsl) | SDL3, `prismlab::material`, vendored Vulkan headers and VulkanMemoryAllocator (apps build) |
 | `prismlab::render_ui` | [ui/StatsPanel.h](ui/StatsPanel.h) | ImGui |
 | `prismlab_render` | [tools/RenderTool.cpp](tools/RenderTool.cpp) | the command-line tool |
 
@@ -18,7 +18,7 @@ Material preview from the editor (no window needed, the editor uploads the pixel
 
 ```cpp
 render::Device device;
-render::CreateDevice(device, {});                       // SDL GPU: Direct3D 12 or Vulkan, nullptr = SDL's choice
+render::CreateDevice(device, {});                       // native Vulkan when the probe passes, else SDL GPU
 render::ShaderBlobs blobs;
 render::LoadShaderBlobs("<exe folder>/shaders", blobs);  // written by tools/compile_shaders.py next to the executable
 render::MaterialPreview preview;
@@ -36,7 +36,7 @@ Host-free use (tests, tools): `PrepareDrawStream` gives the `DrawStream`, `Execu
 Command line (no window, no input; Windows needs the Vulkan SDK for DXC when the shaders are built):
 
 ```
-prismlab_render --caps [--backend direct3d12|vulkan]
+prismlab_render --caps [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...]
 prismlab_render --preview out.png --shape sphere|plane|cube|torus|cylinder --size 256 --color 0.8,0.3,0.2 --metallic 0 --roughness 0.4
 prismlab_render --golden-check source/render/tests/golden/preview_sphere.png --backend vulkan      # exit 77 = skipped
 prismlab_render --scene stress --bench --instances 100000 --frames 200                             # CPU
@@ -93,7 +93,7 @@ Two-phase occlusion on top of the GPU-driven tier (`renderer.m_IsOcclusionEnable
 
 Why it is conservative: an instance is dropped only when it is behind depth that this frame's phase 1 really drew, so a camera that moved or an object that appeared cannot make it disappear wrongly; the history decides only how much work phase 1 and phase 2 share. The first frame has an empty history: phase 1 draws nothing, there is no depth to hide anything behind, so phase 2 draws everything in the frustum; the next frame draws that set in phase 1 and already hides what its depth covers, and from the third frame of a static view on the history holds only visible instances (an instance drawn in phase 1 that is hidden by this frame's depth is still drawn once, and leaves the history).
 Documented limits: the occlusion test is for opaque geometry (no alpha-tested or transparent occluders exist yet); the bounding sphere is conservative but loose, so the culled share is below the ideal; a box that reaches the camera plane is never culled; instances drawn in phase 1 that turn out hidden are still drawn once (they leave the history for the next frame); two forward passes cost a depth store and two attachment loads (the frame graph plans them: see the attachment bytes in `--frame-graph`).
-`prismlab_render_occlusion_test` (both backends) draws a wall of cubes over a field of spheres while the camera turns, with and without occlusion: the pictures must match (nothing visible was culled), frame 0 must draw everything in the frustum, repeated frames from the third of a static view must satisfy drawn + occluded = frustum-visible, and every later frame must have occluded instances. [tests/OcclusionTests.cpp](tests/OcclusionTests.cpp) tests the maths host-free (pyramid sizes and texels on odd sizes, level choice, projection, and a randomised check that "hidden" means behind every depth pixel of the rectangle). Numbers: [BENCHMARKS.md](BENCHMARKS.md).
+`prismlab_render_occlusion_test` (every backend) draws a wall of cubes over a field of spheres while the camera turns, with and without occlusion: the pictures must match (nothing visible was culled), frame 0 must draw everything in the frustum, repeated frames from the third of a static view must satisfy drawn + occluded = frustum-visible, and every later frame must have occluded instances. [tests/OcclusionTests.cpp](tests/OcclusionTests.cpp) tests the maths host-free (pyramid sizes and texels on odd sizes, level choice, projection, and a randomised check that "hidden" means behind every depth pixel of the rectangle). Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Compiled materials ([MaterialProgram.h](MaterialProgram.h))
 
@@ -301,6 +301,42 @@ glTF import converts its primitives one job each and decodes images one job each
 The statistics structs (`FrameStats`, `FrameGraphStats`, `StressDesc`) are reflected: [ui/StatsPanel.h](ui/StatsPanel.h) lists `FrameStats` from the registry, and the editor plots the tagged fields in its trace.
 The GPU record structs in [SceneTables.h](SceneTables.h) carry the HLSL layout tag: metagen checks their offsets and sizes at compile time, and `tests/GpuLayoutTests.cpp` compares their member types with the structs the shaders declare.
 
+## Backends ([Device.h](Device.h), [vulkan/](vulkan/VulkanDevice.h))
+
+`render::Device` is one API over two backends; every command (`BeginRenderPass`, `BindGraphicsPipeline`, `PushVertexUniforms`, `DrawIndexed`, `DrawIndexedIndirectCount`, `BeginComputePass`, `Dispatch`, ...) is a free function that switches on `Device::m_Backend`.
+Resources are named by the same generational handles on both; the native objects of a resource live in arrays indexed by its pool slot.
+
+| Backend | `--backend` | What it is |
+|---|---|---|
+| native Vulkan | `vulkan` | our own Vulkan 1.3 backend ([vulkan/VulkanDevice.cpp](vulkan/VulkanDevice.cpp), [vulkan/VulkanCommands.cpp](vulkan/VulkanCommands.cpp)); entry points loaded at run time through SDL's Vulkan loader, memory through VulkanMemoryAllocator |
+| SDL GPU | `sdlgpu` (SDL's choice), `direct3d12`, `sdlgpu-vulkan` | SDL3's GPU API: Direct3D 12 on Windows, Vulkan elsewhere |
+
+Choice at start-up: with no `--backend` (and `CreateDevice(device, {})`), native Vulkan is used when the probe finds a Vulkan 1.3 device with dynamic rendering, synchronization2, timeline semaphores, maintenance4 and multi-draw indirect with a first instance; otherwise SDL GPU, and `--caps` prints why.
+SDL stays in charge of the window, input and the Vulkan loader on every platform.
+
+Binding: both backends use SDL GPU's slot convention (vertex shader: textures and storage buffers in set 0, uniforms in set 1; fragment shader: sets 2 and 3; compute: sampled textures and read-only buffers in set 0, read-write storage textures and buffers in set 1, uniforms in set 2), so one SPIR-V blob runs on both.
+The native backend writes a descriptor set once per tuple of resources (textures with their samplers) and reuses it every frame; a uniform push is a copy into a per-frame ring plus a dynamic offset.
+Compute storage textures (`TextureDesc::m_IsComputeWritable`: the Hi-Z levels) rest in the `GENERAL` layout on native Vulkan, where compute writes them and later passes sample them without a transition; sampled depth (shadow maps, the Hi-Z source) rests in `SHADER_READ_ONLY_OPTIMAL` between its depth passes.
+Textures sampled with another filter or wrap than their own (glTF samplers in the model viewer) bind an explicit `SamplerHandle` (`CreateSampler`, `BindFragmentTextures` with samplers).
+CPU memory of the native backend comes from `DeviceDesc::m_Allocator`: the driver and VMA through `VkAllocationCallbacks`, the bindless slot allocators (OffsetAllocator, a documented local patch) and the backend state directly.
+
+Capability tiers of the native backend, probed per device; each has a fallback, and `--disable-tier <name>[,...]` (or `all`) forces the fallback so the tests can compare both paths:
+
+| Tier | Probe | With the tier | Fallback |
+|---|---|---|---|
+| `bindless` | descriptor indexing (runtime arrays, partially bound, update-after-bind) | one global descriptor heap of sampled images, samplers and storage buffers; every texture and storage buffer gets its heap index once at creation; the stress scene's forward pass binds no per-draw sets and names its tables in push constants ([shaders/ForwardBindless.hlsl](shaders/ForwardBindless.hlsl)) | per-stage descriptor sets (cached) |
+| `buffer-address` | buffer device address + 64-bit integers in shaders | the bindless forward pass reads the instance, material and frame tables through GPU addresses | heap indices |
+| `indirect-count` | `drawIndirectCount` | GPU culling compacts the non-empty draws and writes the draw count; `vkCmdDrawIndexedIndirectCount` draws exactly that many | every mesh slot is drawn; the empty ones have zero instances (as on SDL GPU) |
+| `local-read` | `VK_KHR_dynamic_rendering_local_read` | probed and reported; the frame graph does not use it yet | separate render passes |
+| `transient` | a lazily allocated memory type | frame-graph attachments that are never loaded, stored, sampled or read back get transient usage and lazily allocated memory (on a tile GPU they can stay on chip) | ordinary device memory (desktop GPUs have no lazy memory type) |
+| `aliasing` | always (a tier so it can be turned off) | frame-graph pool slots that need memory are placed in one memory block; slots whose lifetimes do not overlap share bytes ([framegraph/FrameGraph.h](framegraph/FrameGraph.h) `PlanAliasing`) | one allocation per pool slot |
+| `async-compute` | a compute-only queue family | the GPU culling phases that read no depth pyramid of this frame (frustum only, occlusion phase 1) are submitted on the compute queue; timeline semaphores order them between the uploads and the draws. Phase 2, the history and the Hi-Z levels stay on the graphics queue, which has just written the depth they read | the frame's command buffer |
+| `timestamps` | timestamp support on graphics and compute | GPU time of every frame (and of named scopes) in `Device::m_LastFrameGpuMilliseconds`, the profiler plot "gpu frame ms" and `--bench` | CPU wall time only |
+| `pipeline-cache` | always | `VkPipelineCache` loaded from and saved to the user's preference folder (checked against the device's cache UUID) | no cache file |
+| `debug-labels` | `VK_EXT_debug_utils` | object names and pass labels for RenderDoc and the validation layer | none |
+
+Set `PRISMLAB_VULKAN_VALIDATION=1` to load the Khronos validation layer (when installed); messages go to the log and are counted.
+
 ## Texture compression ([TextureCompression.h](TextureCompression.h), [TextureCache.h](TextureCache.h), [TextureUpload.h](TextureUpload.h))
 
 Model images (glTF) are compressed when they are uploaded, so they take a quarter to an eighth of the GPU memory and bandwidth of RGBA8.
@@ -349,14 +385,16 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 | `prismlab_render_viewer_normal_golden_direct3d12`, `_vulkan` | the bump sphere with vertex tangents equals the same scene with the derivative frame (mean difference under 3 of 255) and the stored image | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_tests` (mesh optimisation) | [tests/MeshOptimizeTests.cpp](tests/MeshOptimizeTests.cpp): a shuffled sphere keeps its triangle set and loses more than half its ACMR (figures printed), the second UV stream follows the vertex remap, LOD levels shrink with growing error and valid indices, `SelectLod` picks the coarsest level under the pixel limit, serial and job-system runs give the same primitives, the importer optimises unless told not to | host-free, every compiler |
 | `prismlab_render_tests` (materials) | hand-written `.gltf` files in [tests/MaterialTests.cpp](tests/MaterialTests.cpp): alpha modes and cutoff, texture transform and its UV set override, sampler wrap and filter mapping, `TEXCOORD_1`, emissive strength / IOR / specular / clearcoat values and defaults, the transmission warning, the packed GPU constants and texture registers, `TextureTransformMatrix` against the specification, back-to-front sorting, mip chains with and without a job system, parallel decoding equal to serial, reflected material structs round-trip through JSON | host-free, every compiler |
-| `prismlab_render_viewer_alpha_golden_direct3d12`, `_vulkan` | three blended panes (the nearest is added first, so the order is the sort's), opaque spheres behind them and a masked card with a cut-out shadow match [tests/golden/viewer_alpha_blend.png](tests/golden/viewer_alpha_blend.png) | needs a GPU and compiled shaders, else SKIP (77) |
-| `prismlab_render_viewer_coat_golden_direct3d12`, `_vulkan` | five texture transforms (identity, scale, rotation, offset with a mirrored / clamped sampler, UV set 1) over five clearcoat weights match [tests/golden/viewer_clearcoat_transform.png](tests/golden/viewer_clearcoat_transform.png) | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_viewer_alpha_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | three blended panes (the nearest is added first, so the order is the sort's), opaque spheres behind them and a masked card with a cut-out shadow match [tests/golden/viewer_alpha_blend.png](tests/golden/viewer_alpha_blend.png) | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_viewer_coat_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | five texture transforms (identity, scale, rotation, offset with a mirrored / clamped sampler, UV set 1) over five clearcoat weights match [tests/golden/viewer_clearcoat_transform.png](tests/golden/viewer_clearcoat_transform.png) | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_viewer_lights_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | the lit grid with a shadow-casting sun matches one stored image on every backend | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_tests` (textures) | format choice for desktop, mobile, both and neither capability sets, unaligned sizes fall back; block and mip sizes; image roles from material use; mip filter (linear-light sRGB, renormalised normals); round trip PSNR above a floor for BC7 (sRGB and linear), BC5, BC4 and ASTC (colour, two-channel, one-channel); parallel compression equals serial; cache file (KTX2) round trip, damaged files rejected, cache hit on the second load | host-free, every compiler |
-| `prismlab_render_viewer_lights_golden_direct3d12`, `_vulkan` | the lit grid with a shadow-casting sun matches one stored image on both backends | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_ui_tests` | the stats panel draws a headless ImGui frame | apps build |
-| `prismlab_render_golden_direct3d12`, `_vulkan` | the preview image matches the stored PNG within tolerance, and the frame graph plan of that frame is asserted (1 render pass, 262144 attachment bytes) | needs a GPU and compiled shaders, else SKIP (exit 77) |
-| `prismlab_render_material_golden_direct3d12`, `_vulkan` | per fixture (orange metal, checker + Fresnel, the full node set; parameters and baked), the generated HLSL on the GPU equals the CPU interpreter (`material::Interpret`) at 1024 points, all 13 surface fields; a parameter edit without recompile follows; a negative control proves the comparison can fail; the lit preview draws; texture slot 0 returns the CPU bilinear sample; the editor feed (`SyncMaterial`: recompile on a new version, values only without a compile, a broken text keeps the last good pipeline) and `EditorPreview` (one texture, renders only on change) | needs metagen (host builds), DXC, a GPU, else SKIP (77) |
-| `prismlab_render_gpu_cull_direct3d12`, `_vulkan` | GPU culling equals the CPU: visible count, per-mesh counts and row sets, offsets, indirect arguments; empty cases | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | the preview image matches the stored PNG within tolerance, and the frame graph plan of that frame is asserted (1 render pass, 262144 attachment bytes) | needs a GPU and compiled shaders, else SKIP (exit 77) |
+| `prismlab_render_material_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | per fixture (orange metal, checker + Fresnel, the full node set; parameters and baked), the generated HLSL on the GPU equals the CPU interpreter (`material::Interpret`) at 1024 points, all 13 surface fields; a parameter edit without recompile follows; a negative control proves the comparison can fail; the lit preview draws; texture slot 0 returns the CPU bilinear sample; the editor feed (`SyncMaterial`: recompile on a new version, values only without a compile, a broken text keeps the last good pipeline) and `EditorPreview` (one texture, renders only on change) | needs metagen (host builds), DXC, a GPU, else SKIP (77) |
+| `prismlab_render_gpu_cull_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | GPU culling equals the CPU: visible count, per-mesh counts and row sets, offsets, indirect arguments, the GPU-written draw count; empty cases |
+| `prismlab_render_golden_vulkan_without_<tier>`, `prismlab_render_gpu_cull_vulkan_without_<tier>`, `prismlab_render_occlusion_vulkan_without_<tier>`, `prismlab_render_viewer_{lights,alpha,coat}_golden_vulkan_without_all` | native Vulkan with one tier (or all) forced off gives the same image, the same culling result and the same occlusion result | needs a Vulkan 1.3 GPU, else SKIP (77) |
+| `prismlab_render_caps_vulkan` | the capability report of the native backend prints | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_stress_bench` | the stress path runs end to end | any machine |
 
 Manual test: run `prismlab_render --preview out.png` on each backend and look at the image; a lit orange sphere on a dark background is right.
@@ -364,5 +402,5 @@ To refresh the golden after an intended shading change: `prismlab_render --golde
 
 ## Limits
 
-The preview and the stress path use one opaque pipeline with colour, metallic and roughness; the model viewer draws glTF materials (see above); one frame in flight (the device waits for the GPU each frame); GPU-driven culling is a capability tier, not the default; pool reuse, not placed-resource aliasing.
+The preview and the stress path use one opaque pipeline with colour, metallic and roughness; the model viewer draws glTF materials (see above); one frame in flight (the device waits for the GPU each frame); GPU-driven culling is a capability tier, not the default; placed-resource aliasing only on native Vulkan (pool reuse on SDL GPU); the native backend renders offscreen only (no swapchain yet), and its barriers are memory barriers at pass boundaries, not derived from frame-graph edges.
 Android: `render_core` and `render_gpu` compile, the tool and shaders are not built there (the Vulkan 1.1 path is not exercised yet).

@@ -9,7 +9,6 @@
 #include <cstring>
 #include <vector>
 
-#include <SDL3/SDL_gpu.h>
 #include <render/Cull.h>
 #include <render/Device.h>
 #include <render/GpuCuller.h>
@@ -155,7 +154,7 @@ void CheckParticles(Device& device, const char* shaderDirectory)
                 (
                     device,
                     particles.m_DrawArguments,
-                    sizeof(SDL_GPUIndexedIndirectDrawCommand),
+                    sizeof(DrawIndexedArguments),
                     &drawArguments
                 );
             }
@@ -163,12 +162,12 @@ void CheckParticles(Device& device, const char* shaderDirectory)
         }
         Check(ok, "forty steps recorded and submitted");
         liveCounts[run] = ParticleLiveCount(particles);
-        if (run == 0 && drawArguments.size() >= sizeof(SDL_GPUIndexedIndirectDrawCommand))
+        if (run == 0 && drawArguments.size() >= sizeof(DrawIndexedArguments))
         {
-            SDL_GPUIndexedIndirectDrawCommand command;
+            DrawIndexedArguments command;
             std::memcpy(&command, drawArguments.data(), sizeof command);
-            indirectInstanceCount = command.num_instances;
-            Check(command.num_indices == 6, "the draw command draws quads (6 indices)");
+            indirectInstanceCount = command.m_InstanceCount;
+            Check(command.m_IndexCount == 6, "the draw command draws quads (6 indices)");
         }
         DestroyParticles(particles);
     }
@@ -195,6 +194,7 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const char* backend = nullptr;
+    u32 disabledTiers = 0;  // --disable-tier: forced tier fallbacks (native Vulkan)
     u32 instanceCount = 20000;
     for (int i = 1; i < argc; ++i)
     {
@@ -202,13 +202,17 @@ int main(int argc, char** argv)
         {
             backend = argv[++i];
         }
+        else if (std::strcmp(argv[i], "--disable-tier") == 0 && i + 1 < argc)
+        {
+            disabledTiers |= ParseTierList(argv[++i]);
+        }
         else if (std::strcmp(argv[i], "--instances") == 0 && i + 1 < argc)
         {
             instanceCount = static_cast<u32>(std::atoi(argv[++i]));
         }
     }
     Device device;
-    if (!CreateDevice(device, { .m_PreferredDriver = backend, .m_IsDebugMode = false }))
+    if (!CreateDevice(device, { .m_Backend = backend, .m_DisabledTiers = disabledTiers, .m_IsDebugMode = false }))
     {
         std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
@@ -222,7 +226,7 @@ int main(int argc, char** argv)
         DestroyDevice(device);
         return EXIT_SKIPPED;
     }
-    std::printf("GPU culling on %s, %u instances\n", device.m_Capabilities.m_Driver, instanceCount);
+    std::printf("GPU culling on %s, %u instances\n", GetBackendName(device), instanceCount);
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = instanceCount }, 16.0f / 9.0f);
     const CullView view =
@@ -282,6 +286,13 @@ int main(int argc, char** argv)
     Check(offsetsEqual, "offsets are the prefix sum of the counts");
     Check(setsEqual, "the set of visible rows of every mesh equals the CPU's (all instances, not just the count)");
     Check(argsEqual, "indirect draw arguments: instance count and first instance per mesh");
+    u32 nonEmptySlots = 0;
+    for (const std::vector<u32>& rows : cpuPerMesh)
+    {
+        nonEmptySlots += rows.empty() ? 0u : 1u;
+    }
+    Check(gpuReadback.m_DrawCount == nonEmptySlots, "the GPU-written draw count equals the non-empty mesh slots");
+    Check(gpuReadback.m_AreTrailingDrawsEmpty, "draws after the count have zero instances (the no-count fallback)");
 
     // A pass nobody draws in: everything is culled.
     const CullView depthView =

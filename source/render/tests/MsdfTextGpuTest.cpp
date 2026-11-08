@@ -3,7 +3,7 @@
 // Three checks per scene: the CPU reference (ui::RasterizeTextQuads) against the stored golden PNG, the GPU image against the
 // same golden, and the GPU image against the CPU reference. The goldens are written from the CPU reference, so they do not depend on a
 // backend; the GPU is compared with a tolerance (rasterisation, filtering and derivatives round differently).
-//   prismlab_render_text_test [--backend direct3d12|vulkan] [--golden-dir DIR] [--write] [--out DIR] [--font FILE]
+//   prismlab_render_text_test [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR] [--font FILE]
 //   exit 0 = pass, 1 = fail, 77 = skipped (no GPU or no shaders)
 #include <algorithm>
 #include <cmath>
@@ -347,7 +347,7 @@ int main(int argc, char** argv)
     }
 
     Device device;
-    if (!CreateDevice(device, { .m_PreferredDriver = options.m_Backend, .m_IsDebugMode = false }))
+    if (!CreateDevice(device, { .m_Backend = options.m_Backend, .m_IsDebugMode = false }))
     {
         std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
@@ -361,7 +361,7 @@ int main(int argc, char** argv)
         DestroyDevice(device);
         return EXIT_SKIPPED;
     }
-    std::printf("MSDF text on %s\n", device.m_Capabilities.m_Driver);
+    std::printf("MSDF text on %s\n", GetBackendName(device));
     for (size_t s = 0; s < std::size(SCENES); ++s)
     {
         const Scene& scene = SCENES[s];
@@ -376,7 +376,7 @@ int main(int argc, char** argv)
         {
             SavePng
             (
-                options.m_OutDirectory + "/" + scene.m_Name + "." + device.m_Capabilities.m_Driver + ".png",
+                options.m_OutDirectory + "/" + scene.m_Name + "." + GetBackendName(device) + ".png",
                 gpu,
                 scene.m_Width,
                 scene.m_Height

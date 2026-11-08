@@ -2,7 +2,7 @@
 
 Work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
 Target `engine::jobs` (links `engine::core`, `engine::profile`).
-Header: [JobSystem.h](include/jobs/JobSystem.h). Implementation: [JobSystem.cpp](src/JobSystem.cpp). Tests: [JobsTests.cpp](tests/JobsTests.cpp). Benchmark: [JobsBench.cpp](bench/JobsBench.cpp).
+Header: [JobSystem.h](include/jobs/JobSystem.h). Implementation: [JobSystem.cpp](src/JobSystem.cpp). Tests: [JobsTests.cpp](tests/JobsTests.cpp). Benchmarks: [JobsBench.cpp](bench/JobsBench.cpp) (throughput), [JobsFrameBench.cpp](bench/JobsFrameBench.cpp) (frame-shaped latency, `HELP` against `SUSPEND_FIBER`).
 
 ## Model in five lines
 

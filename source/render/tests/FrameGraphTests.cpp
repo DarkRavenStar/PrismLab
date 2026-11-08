@@ -510,6 +510,101 @@ TEST_CASE(DifferentFormatsOrSizesDoNotShareASlot)
     TEST_CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
 }
 
+// A -> B -> C -> target, each sampled by the next pass only: A and C are never alive at the same time, so the aliasing plan
+// lets them share bytes, while B overlaps both in time and must sit apart from each.
+TEST_CASE(AliasingSharesMemoryBetweenDisjointLifetimesOnly)
+{
+    FrameGraph graph;
+    FrameGraphPool pool;
+    ResetFrameGraph(graph);
+    const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+    MarkOutput(graph, target);
+    FrameGraphTexture a;
+    FrameGraphTexture b;
+    FrameGraphTexture c;
+    AddPass
+    (
+        graph,
+        "P1",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            a = CreateTransientTexture(builder, MakeTextureDesc("A"));
+            WriteColorAttachment(builder, a, { .m_HasClear = true });
+        },
+        [](const FrameGraphPassContext&)
+        {
+        }
+    );
+    AddPass
+    (
+        graph,
+        "P2",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            SampleTexture(builder, a);
+            b = CreateTransientTexture(builder, MakeTextureDesc("B", FrameGraphTextureFormat::RGBA16F));
+            WriteColorAttachment(builder, b, { .m_HasClear = true });
+        },
+        [](const FrameGraphPassContext&)
+        {
+        }
+    );
+    AddPass
+    (
+        graph,
+        "P3",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            SampleTexture(builder, b);
+            c = CreateTransientTexture(builder, MakeTextureDesc("C", FrameGraphTextureFormat::RGBA32F));
+            WriteColorAttachment(builder, c, { .m_HasClear = true });
+        },
+        [](const FrameGraphPassContext&)
+        {
+        }
+    );
+    AddPass
+    (
+        graph,
+        "P4",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            SampleTexture(builder, c);
+            WriteColorAttachment(builder, target, {});
+        },
+        [](const FrameGraphPassContext&)
+        {
+        }
+    );
+    TEST_REQUIRE(CompileFrameGraph(graph, pool));
+    TEST_REQUIRE(pool.m_Slots.size() == 3);
+    const auto slotOf = [&](FrameGraphTexture texture)
+    {
+        return static_cast<size_t>(graph.m_Textures[texture.m_Index].m_PoolSlot);
+    };
+    std::vector<u64> bytes(pool.m_Slots.size());
+    for (size_t slot = 0; slot < pool.m_Slots.size(); ++slot)
+    {
+        bytes[slot] = TextureBytes(pool.m_Slots[slot].m_Desc);
+    }
+    const std::vector<u64> alignments(pool.m_Slots.size(), 256);
+    const FrameGraphAliasingPlan plan = PlanAliasing(graph, bytes, alignments);
+    const auto overlaps = [&](size_t x, size_t y)
+    {
+        return plan.m_Offsets[x] < plan.m_Offsets[y] + bytes[y] && plan.m_Offsets[y] < plan.m_Offsets[x] + bytes[x];
+    };
+    TEST_CHECK(plan.m_IsPlaced[slotOf(a)] && plan.m_IsPlaced[slotOf(b)] && plan.m_IsPlaced[slotOf(c)]);
+    TEST_CHECK(!overlaps(slotOf(a), slotOf(b)));
+    TEST_CHECK(!overlaps(slotOf(b), slotOf(c)));
+    TEST_CHECK(overlaps(slotOf(a), slotOf(c)));  // disjoint lifetimes: the smaller one sits inside the larger one's bytes
+    TEST_CHECK(plan.m_TotalBytes < plan.m_UnaliasedBytes);
+    TEST_CHECK(plan.m_TotalBytes == bytes[slotOf(c)] + bytes[slotOf(b)]);
+    for (size_t slot = 0; slot < pool.m_Slots.size(); ++slot)
+    {
+        TEST_CHECK(plan.m_Offsets[slot] % 256 == 0);
+    }
+}
+
 TEST_CASE(ThePoolPersistsAcrossFramesAndTrimsIdleSlots)
 {
     FrameGraph graph;
