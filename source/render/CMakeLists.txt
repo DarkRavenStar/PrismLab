@@ -106,13 +106,23 @@ if(PRISMLAB_BUILD_APPS)
         target_include_directories(prismlab_render_ui_tests PRIVATE .)
     endif()
 
-    # On Android only the command-line tool is built, as a native executable pushed with adb (tools/android.py render); the APK carries the editor.
-    if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_TOOL)
+    # On Android SDL needs a Java VM, so the command-line tool cannot be a plain executable. With PRISMLAB_ANDROID_RENDER_APP it is
+    # built as the SDL main library (libmain.so) of a render-only APK (tools/android.py render); the editor APK carries the editor.
+    if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_APP)
         # prismlab_render: --caps, --preview, --golden-check, --scene stress (no window, no input).
-        add_executable(prismlab_render tools/RenderTool.cpp)
+        if(ANDROID)
+            add_library(prismlab_render SHARED tools/RenderTool.cpp)
+            set_target_properties(prismlab_render PROPERTIES OUTPUT_NAME main)
+            set(PRISMLAB_SHADER_OUTPUT "${CMAKE_BINARY_DIR}/android-shaders")
+        else()
+            add_executable(prismlab_render tools/RenderTool.cpp)
+            set(PRISMLAB_SHADER_OUTPUT "$<TARGET_FILE_DIR:prismlab_render>/shaders")
+        endif()
         target_link_libraries(prismlab_render PRIVATE prismlab::render_gpu)
         engine_target_warnings(prismlab_render)
-        engine_embed_manifest(prismlab_render)
+        if(NOT ANDROID)
+            engine_embed_manifest(prismlab_render)
+        endif()
 
         # Shaders: HLSL -> DXIL + SPIR-V with DXC (Vulkan SDK) through tools/compile_shaders.py, next to the executable.
         # No Python or no DXC is not an error: the script skips, the GPU tests then report SKIP.
@@ -121,7 +131,7 @@ if(PRISMLAB_BUILD_APPS)
             add_custom_target(
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:prismlab_render>/shaders"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "${PRISMLAB_SHADER_OUTPUT}"
                 DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Hiz.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/MsdfText.hlsl"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM

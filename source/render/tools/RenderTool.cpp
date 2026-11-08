@@ -18,10 +18,12 @@
 //   --lods N                                simplified levels (meshoptimizer) per primitive of an imported model; the viewer picks one per draw
 //   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
 // --backend direct3d12|vulkan picks the GPU backend; --shaders DIR points at the compiled shaders.
+// --stdout-file PATH                    write the output to PATH and end it with EXIT=<code> (an Android app has no console)
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
 //                                         so a run on a device can be pulled and looked at (tools/android.py render)
 #include <algorithm>
 #include <chrono>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -29,12 +31,10 @@
 #include <string>
 #include <vector>
 
-#ifdef __ANDROID__
-// A command-line process on Android has no SDL_main entry; SDL_SetMainReady() below tells SDL that this is intended.
-#define SDL_MAIN_HANDLED
-#endif
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
+// On Android this file is the SDL main library of a render-only APK: SDL_main.h turns main() into SDL_main(), which SDL's
+// Java host calls (tools/android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
 #include <SDL3/SDL_main.h>
 #endif
 #include <core/Log.h>
@@ -228,6 +228,10 @@ FormatOptions ParseOptions(int argc, char** argv)
         else if (arg == "--backend" && hasValue)
         {
             options.m_Backend = argv[++i];
+        }
+        else if (arg == "--stdout-file" && hasValue)
+        {
+            ++i;  // handled in main()
         }
         else if (arg == "--actual-dir" && hasValue)
         {
@@ -1245,11 +1249,8 @@ int RunStressGpu(const FormatOptions& options)
 }
 }  // namespace
 
-int main(int argc, char** argv)
+int RunTool(int argc, char** argv)
 {
-#ifdef __ANDROID__
-    SDL_SetMainReady();
-#endif
     const FormatOptions options = ParseOptions(argc, argv);
     if (options.m_PrintCapabilities)
     {
@@ -1307,4 +1308,23 @@ int main(int argc, char** argv)
         "[--bench|--screenshot out.png]\n"
     );
     return 2;
+}
+
+int main(int argc, char** argv)
+{
+    // --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line.
+    for (int i = 1; i + 1 < argc; ++i)
+    {
+        if (std::strcmp(argv[i], "--stdout-file") == 0)
+        {
+            if (std::freopen(argv[i + 1], "w", stdout) == nullptr)
+            {
+                SDL_Log("prismlab_render: cannot open %s: %s", argv[i + 1], std::strerror(errno));
+            }
+        }
+    }
+    const int code = RunTool(argc, argv);
+    std::printf("EXIT=%d\n", code);
+    std::fflush(stdout);
+    return code;
 }

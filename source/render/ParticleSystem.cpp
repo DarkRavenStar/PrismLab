@@ -41,7 +41,7 @@ static_assert(sizeof(DrawConstants) == 96);
 bool ReadBlob(const char* directory, const char* entry, const char* extension, std::vector<u8>& out)
 {
     char path[512];
-    std::snprintf(path, sizeof path, "%s/particles.%s.%s", directory, entry, extension);
+    std::snprintf(path, sizeof path, "%s/Particles.%s.%s", directory, entry, extension);
     size_t size = 0;
     void* data = SDL_LoadFile(path, &size);
     if (data == nullptr)

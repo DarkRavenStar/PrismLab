@@ -122,7 +122,7 @@ SDL_GPUSampler* CreateViewerSampler(Device& device, const ModelSampler& sampler)
 bool ReadBlob(const char* directory, const char* entry, const char* extension, std::vector<u8>& out)
 {
     char path[512];
-    std::snprintf(path, sizeof path, "%s/pbr.%s.%s", directory, entry, extension);
+    std::snprintf(path, sizeof path, "%s/Pbr.%s.%s", directory, entry, extension);
     size_t size = 0;
     void* data = SDL_LoadFile(path, &size);
     if (data == nullptr)

@@ -108,10 +108,10 @@ void DefaultShaderDirectory(char* out, u32 size)
 
 bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
 {
-    const bool ok = ReadFileContents(directory, "forward.VSMain.spv", blobs.m_VertexSpirv) &&
-                    ReadFileContents(directory, "forward.VSMain.dxil", blobs.m_VertexDxil) &&
-                    ReadFileContents(directory, "forward.PSMain.spv", blobs.m_FragmentSpirv) &&
-                    ReadFileContents(directory, "forward.PSMain.dxil", blobs.m_FragmentDxil);
+    const bool ok = ReadFileContents(directory, "Forward.VSMain.spv", blobs.m_VertexSpirv) &&
+                    ReadFileContents(directory, "Forward.VSMain.dxil", blobs.m_VertexDxil) &&
+                    ReadFileContents(directory, "Forward.PSMain.spv", blobs.m_FragmentSpirv) &&
+                    ReadFileContents(directory, "Forward.PSMain.dxil", blobs.m_FragmentDxil);
     if (!ok)
     {
         CORE_LOG_WARNING

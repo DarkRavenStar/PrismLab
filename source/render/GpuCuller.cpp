@@ -196,8 +196,8 @@ bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
     {
         std::vector<u8> spirv;
         std::vector<u8> dxil;
-        if (!ReadBlob(shaderDir, "cull", KERNEL_NAMES[k], "spv", spirv) ||
-            !ReadBlob(shaderDir, "cull", KERNEL_NAMES[k], "dxil", dxil))
+        if (!ReadBlob(shaderDir, "Cull", KERNEL_NAMES[k], "spv", spirv) ||
+            !ReadBlob(shaderDir, "Cull", KERNEL_NAMES[k], "dxil", dxil))
         {
             DestroyGpuCuller(culler);
             return false;
