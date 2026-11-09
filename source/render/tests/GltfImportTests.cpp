@@ -8,8 +8,10 @@
 #include <cstdlib>
 #include <string>
 
+#include <core/TrackingAllocator.h>
 #include <render/Cull.h>
 #include <render/GltfImport.h>
+#include <render/ImageDecode.h>
 #include <render/ModelShowcase.h>
 #include <test/TestFramework.h>
 
@@ -79,6 +81,30 @@ TEST_CASE(EmbeddedTriangleImportsGeometryMaterialAndHierarchy)
     TEST_CHECK(material.m_BaseColor[0] == 0.8f && material.m_Metallic == 0.9f && material.m_Roughness == 0.35f);
     TEST_CHECK(material.m_Emissive[2] == 0.3f && material.m_AlphaMode == AlphaMode::OPAQUE_SURFACE);
     TEST_CHECK(model.m_BoundingSphere.m_Radius > 1.0f);
+}
+
+TEST_CASE(GltfImportAndImageDecodeUseThePassedAllocator)
+{
+    core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "gltf" };
+    GltfImportOptions options;
+    options.m_Allocator = core::TrackingAllocator(tracker);
+    ModelAsset model;
+    GltfReport report;
+    const char* text = TRIANGLE_GLTF;
+    TEST_REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report, options));
+    TEST_CHECK(core::GetAllocationStats(tracker).m_AllocationCount > 0);  // cgltf's data and the base64 buffer came from it
+    TEST_CHECK(core::ReportLeaks(tracker, false) == 0);  // and all of it went back
+
+    // A 2x2 RGBA PNG: stb_image's scratch and pixel memory come from the allocator too.
+    static const u8 PNG_2X2[] = { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x06, 0x00, 0x00, 0x00, 0x72, 0xb6, 0x0d, 0x24, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0x0a, 0x21, 0x14, 0x00, 0x45, 0xcc, 0x07, 0xf9, 0x66, 0xcb, 0xff, 0x39, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82 };
+    core::AllocationTracker imageTracker{ .m_Parent = core::HeapAllocator(), .m_Name = "stb_image" };
+    u32 width = 0;
+    u32 height = 0;
+    std::vector<u8> rgba;
+    TEST_REQUIRE(DecodeLdrImage(PNG_2X2, sizeof(PNG_2X2), width, height, rgba, core::TrackingAllocator(imageTracker)));
+    TEST_CHECK(width == 2 && height == 2 && rgba.size() == 16 && rgba[0] == 255 && rgba[5] == 255);
+    TEST_CHECK(core::GetAllocationStats(imageTracker).m_AllocationCount > 0);
+    TEST_CHECK(core::ReportLeaks(imageTracker, false) == 0);
 }
 
 TEST_CASE(PunctualLightsImportAsWorldSpaceLights)

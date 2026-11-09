@@ -29,16 +29,12 @@ if(NOT WIN32)  # as engine_mimalloc: on Windows the toolchain needs no pthread l
     target_link_libraries(prismlab_astcenc PRIVATE Threads::Threads)
 endif()
 
-# libktx 4.4.2 (KTX2 container: the texture cache files) and zstd 1.5.7 (its reader decodes zstd-compressed levels), the
+# libktx 4.4.2 (KTX2 container: the texture cache files) and zstd 1.5.7 (its reader decodes zstd-compressed levels; the one copy of zstd is
+# engine_zstd in engine/compress/third_party/zstd, shared with engine::compress), the
 # same trimmed set Godot ships (thirdparty/README of godotengine/godot). No Basis Universal: basis_transcode.cpp is left out.
 # libktx is built without KTX_FEATURE_WRITE (the writer sources are not part of this set): the write entry points are stubs and
 # TextureKtx2Writer.cpp (compiled into this target for its private headers) serialises the files; KHRONOS_STATIC: no dllimport.
 set(PRISMLAB_LIBKTX_DIR ${CMAKE_SOURCE_DIR}/thirdparty/libktx)
-set(PRISMLAB_ZSTD_DIR ${CMAKE_SOURCE_DIR}/thirdparty/zstd)
-file(GLOB PRISMLAB_ZSTD_SOURCES CONFIGURE_DEPENDS ${PRISMLAB_ZSTD_DIR}/common/*.c ${PRISMLAB_ZSTD_DIR}/decompress/*.c)
-add_library(prismlab_zstd STATIC ${PRISMLAB_ZSTD_SOURCES})
-target_include_directories(prismlab_zstd SYSTEM PUBLIC ${PRISMLAB_ZSTD_DIR})
-target_compile_definitions(prismlab_zstd PRIVATE ZSTD_DISABLE_ASM=1)
 add_library(prismlab_libktx STATIC
     ${PRISMLAB_LIBKTX_DIR}/lib/checkheader.c ${PRISMLAB_LIBKTX_DIR}/lib/filestream.c ${PRISMLAB_LIBKTX_DIR}/lib/hashlist.c
     ${PRISMLAB_LIBKTX_DIR}/lib/memstream.c ${PRISMLAB_LIBKTX_DIR}/lib/miniz_wrapper.cpp ${PRISMLAB_LIBKTX_DIR}/lib/swap.c
@@ -54,7 +50,7 @@ target_include_directories(prismlab_libktx SYSTEM PRIVATE
     ${PRISMLAB_LIBKTX_DIR}/lib ${PRISMLAB_LIBKTX_DIR}/utils ${PRISMLAB_LIBKTX_DIR}/other_include ${PRISMLAB_LIBKTX_DIR}/external
     ${CMAKE_CURRENT_SOURCE_DIR}/ktx_shim ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
 target_compile_definitions(prismlab_libktx PUBLIC LIBKTX KHRONOS_STATIC)
-target_link_libraries(prismlab_libktx PRIVATE prismlab_zstd prismlab_miniz engine::core)
+target_link_libraries(prismlab_libktx PRIVATE engine_zstd prismlab_miniz engine::core)
 target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz)
 target_link_libraries(prismlab_render_core PRIVATE prismlab_bc7enc prismlab_astcenc prismlab_libktx)
 target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz prismlab_meshoptimizer prismlab_mikktspace)

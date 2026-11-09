@@ -9,7 +9,9 @@
 //   ImGui::SetAllocatorFunctions(core::ImGuiAllocate, core::ImGuiFree, &adaptor);
 //   stream.zalloc = core::MinizAllocate;  stream.zfree = core::MinizFree;  stream.opaque = &adaptor;
 //   Vulkan / VMA: core/VulkanAllocationCallbacks.h (header-only, needs the Vulkan headers).
-// Libraries without runtime allocation callbacks (libktx, basis_universal, astcenc, stb_image, SDL's global
+// stb_truetype takes the adaptor in stbtt_fontinfo::userdata (STBTT_malloc(size, user) -> CallbackMalloc(user, size)); stb_image has only
+// compile-time macros, so source/render/ImageDecode.cpp points a thread-local at the adaptor around each decode.
+// Libraries without runtime allocation callbacks (libktx, basis_universal, astcenc, SDL's global
 // SDL_SetMemoryFunctions) cannot take a per-call allocator; feed them caller-owned buffers where their API allows.
 // The adaptor (and the allocator behind it) must outlive every block the library still holds.
 #pragma once

@@ -131,7 +131,8 @@ const VkAllocationCallbacks callbacks = core::MakeVulkanAllocationCallbacks(adap
 | malloc / realloc / free with a user pointer first | `CallbackMalloc`, `CallbackAlignedMalloc`, `CallbackRealloc`, `CallbackAlignedRealloc`, `CallbackFree` |
 
 These callbacks free without a size, so each block carries a 16-byte header (`AllocateUnsized`, `ReallocateUnsized`, `FreeUnsized`); our own code passes sizes and never pays for it.
-libktx, basis_universal and astcenc have no runtime allocation callbacks (nor do stb_image, which uses compile-time macros, and SDL, whose `SDL_SetMemoryFunctions` is process-wide); give them caller-owned buffers where their API allows.
+libktx, basis_universal and astcenc have no runtime allocation callbacks (nor does SDL, whose `SDL_SetMemoryFunctions` is process-wide); give them caller-owned buffers where their API allows.
+stb_truetype takes the adaptor in `stbtt_fontinfo::userdata`; stb_image has only compile-time macros, so `ImageDecode.cpp` sets a thread-local around each decode.
 A library that allocates from several threads needs a thread-safe allocator behind the adaptor (`HeapAllocator()`, or a tracker with `m_IsThreadSafe`).
 
 ### mimalloc heaps as scratch (MimallocHeap.h)

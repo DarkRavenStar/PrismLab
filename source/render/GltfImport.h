@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include <core/Allocator.h>
 #include <core/BasicTypes.h>
 #include <jobs/JobSystem.h>
 
@@ -43,6 +44,9 @@ struct GltfReport
 
 struct GltfImportOptions
 {
+    // Memory for cgltf (its parsed data, buffers and base64 payloads, through cgltf_options::memory) and for the stb_image decodes
+    // (ImageDecode.h). Must be thread-safe: images decode on the job threads. Everything cgltf holds is freed before the import returns.
+    core::Allocator m_Allocator = core::HeapAllocator();
     jobs::JobSystem* m_Jobs = nullptr;  // image decoding and mesh optimisation run on it when set (the app's job system); null = inline
     bool m_AreTangentsGenerated = true;  // MikkTSpace tangents for normal-mapped primitives without a TANGENT attribute (Tangents.h)
     bool m_IsMeshOptimized = true;  // reorder triangles and vertices with meshoptimizer after the import (MeshOptimize.h)

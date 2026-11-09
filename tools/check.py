@@ -9,7 +9,7 @@ Compilers (CMake presets, see tools/toolchains.py): window msvc clang-cl clang z
 linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
   all       every preset; a compiler that is not installed prints SKIP with the reason
-Steps per compiler: configure build test smoke manifest. Once per run: format, engine (the engine built on its own
+Steps per compiler: configure build test smoke manifest. Once per run: format, lint, spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), engine (the engine built on its own
 with MSVC, only when msvc is selected), windows (FAIL if a build or test child process opened a visible window on the
 desktop: the checks run in the background only, see tools/window_watch.py; skip it with --skip windows).
 Logs of every step: build/check-logs/<compiler>-<step>.log. A second table prints the seconds of every step.
@@ -241,6 +241,47 @@ def lint_step():
     return code, output
 
 
+def find_spirv_val():
+    """spirv-val from the Vulkan SDK ($VULKAN_SDK/Bin, or the newest C:/VulkanSDK/*/Bin) or PATH; None when not installed."""
+    names = ("spirv-val.exe", "spirv-val") if os.name == "nt" else ("spirv-val",)
+    folders = []
+    if os.environ.get("VULKAN_SDK"):
+        folders.append(Path(os.environ["VULKAN_SDK"]) / "Bin")
+    folders += sorted(Path("C:/VulkanSDK").glob("*/Bin"), reverse=True) if os.name == "nt" else []
+    for folder in folders:
+        for name in names:
+            if (folder / name).exists():
+                return str(folder / name)
+    return shutil.which("spirv-val")
+
+
+def spirv_step(presets, config):
+    """spirv-val on every .spv that compile_shaders.py wrote into the build folders of `presets` (SPIR-V target env from the
+    '// shader: ... vulkan1.3' header lines of source/render/shaders). SKIP with a reason without the Vulkan SDK or without blobs."""
+    tool = find_spirv_val()
+    if tool is None:
+        return None, "spirv-val not found (install the Vulkan SDK, set VULKAN_SDK, or put spirv-val on PATH)"
+    entry_pattern = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(?:vs|ps|cs)\s+vulkan1\.3\s*$", re.MULTILINE)
+    vulkan13 = set()
+    for source in (ROOT / "source" / "render" / "shaders").glob("*.hlsl"):
+        vulkan13.update(f"{source.stem}.{entry}.spv" for entry in entry_pattern.findall(source.read_text(encoding="utf-8")))
+    blobs = []
+    for preset in presets:
+        if preset not in ANDROID_PRESETS:
+            blobs += sorted((ROOT / "build" / preset).glob(f"**/{config}/shaders/*.spv"))
+    if not blobs:
+        return None, "no .spv files in the build folders (DXC missing at build time, or the apps are off)"
+    output, failed = "", 0
+    for blob in blobs:
+        env = "vulkan1.3" if blob.name in vulkan13 else "vulkan1.1"
+        result = subprocess.run([tool, "--target-env", env, str(blob)], capture_output=True, text=True)
+        if result.returncode != 0:
+            failed += 1
+            output += f"{blob.relative_to(ROOT).as_posix()} ({env}): {result.stdout}{result.stderr}\n"
+    output += f"spirv-val: {len(blobs)} blob(s), {failed} invalid ({tool})\n"
+    return (1 if failed else 0), output
+
+
 def engine_step():
     """The engine libraries on their own (engine/CMakePresets.json), MSVC."""
     if not (ENGINE / "CMakeLists.txt").exists():
@@ -322,6 +363,16 @@ def main():
         extras.append(("lint", status, time.time() - start))
         if status == "FAIL":
             texts.append("--- lint (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
+    if "spirv" not in skip:
+        start = time.time()
+        code, out = spirv_step(presets, options.config)
+        status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
+        failures += status == "FAIL"
+        extras.append(("spirv", status, time.time() - start))
+        if status == "SKIP":
+            texts.append("spirv: SKIP, " + out.strip())
+        if status == "FAIL":
+            texts.append("--- spirv (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
     if "engine" not in skip and "msvc" in presets:
         start = time.time()
         code, out = engine_step()

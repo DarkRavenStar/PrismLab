@@ -1,6 +1,57 @@
 // source/render/ImageDecode.cpp
 #include "ImageDecode.h"
 
+#include <core/LibraryAllocators.h>
+
+namespace
+{
+// The allocator of the decode running on this thread (set by StbiAllocatorScope); stb_image's macros cannot carry a user pointer.
+thread_local core::LibraryAllocator* t_StbiAllocator = nullptr;
+
+core::Allocator CurrentStbiAllocator()
+{
+    return t_StbiAllocator != nullptr ? t_StbiAllocator->m_Allocator : core::HeapAllocator();
+}
+
+void* StbiAllocate(size_t size)
+{
+    return core::AllocateUnsized(CurrentStbiAllocator(), size);
+}
+
+void* StbiReallocate(void* memory, size_t newSize)
+{
+    return core::ReallocateUnsized(CurrentStbiAllocator(), memory, newSize);
+}
+
+void StbiFree(void* memory)
+{
+    core::FreeUnsized(CurrentStbiAllocator(), memory);
+}
+
+// Points the thread's stb_image allocator at `allocator` until the end of the scope.
+struct StbiAllocatorScope
+{
+    explicit StbiAllocatorScope(core::Allocator allocator) : m_Adaptor{ .m_Allocator = allocator }, m_Previous(t_StbiAllocator)
+    {
+        t_StbiAllocator = &m_Adaptor;
+    }
+
+    ~StbiAllocatorScope()
+    {
+        t_StbiAllocator = m_Previous;
+    }
+
+    StbiAllocatorScope(const StbiAllocatorScope&) = delete;
+    StbiAllocatorScope& operator=(const StbiAllocatorScope&) = delete;
+
+    core::LibraryAllocator m_Adaptor;
+    core::LibraryAllocator* m_Previous;
+};
+}  // namespace
+
+#define STBI_MALLOC(size) StbiAllocate(size)
+#define STBI_REALLOC(memory, newSize) StbiReallocate(memory, newSize)
+#define STBI_FREE(memory) StbiFree(memory)
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
@@ -10,8 +61,9 @@
 
 namespace render
 {
-bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba)
+bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba, core::Allocator allocator)
 {
+    StbiAllocatorScope scope(allocator);
     int w = 0;
     int h = 0;
     int channels = 0;
@@ -27,8 +79,9 @@ bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vect
     return true;
 }
 
-bool DecodeHdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb)
+bool DecodeHdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb, core::Allocator allocator)
 {
+    StbiAllocatorScope scope(allocator);
     if (!stbi_is_hdr_from_memory(data, static_cast<int>(size)))
     {
         return false;

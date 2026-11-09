@@ -9,6 +9,8 @@
 #include <string>
 #include <utility>
 
+#include <core/LibraryAllocators.h>
+
 #define CGLTF_IMPLEMENTATION
 #include <cgltf/cgltf.h>
 
@@ -26,6 +28,7 @@ struct ImportContext
     ModelAsset* m_Model = nullptr;
     jobs::JobSystem* m_Jobs = nullptr;  // decodes images and optimises meshes in parallel when set
     const GltfImportOptions* m_Options = nullptr;
+    core::Allocator m_Allocator = core::HeapAllocator();  // GltfImportOptions::m_Allocator
     std::map<std::pair<const cgltf_mesh*, u32>, u32>
         m_PrimitiveIndex;  // (mesh, primitive number) -> slot in m_PendingPrimitives
     std::vector<const cgltf_primitive*> m_PendingPrimitives;  // unique primitives in first-use order, converted after the walk
@@ -272,7 +275,9 @@ std::string ImportImage(const ImportContext& context, cgltf_size index)
             const size_t padding = (base64Length >= 1 && comma[base64Length] == '=' ? 1u : 0u) +
                                    (base64Length >= 2 && comma[base64Length - 1] == '=' ? 1u : 0u);
             const cgltf_size decodedSize = base64Length / 4 * 3 - padding;
+            core::LibraryAllocator adaptor{ .m_Allocator = context.m_Allocator };
             cgltf_options options = {};
+            options.memory = { core::CgltfAllocate, core::CgltfFree, &adaptor };
             if (cgltf_load_buffer_base64(&options, decodedSize, comma + 1, &allocated) == cgltf_result_success)
             {
                 encoded = static_cast<const u8*>(allocated);
@@ -293,9 +298,9 @@ std::string ImportImage(const ImportContext& context, cgltf_size index)
     }
     if (encoded != nullptr && encodedSize != 0)
     {
-        DecodeLdrImage(encoded, encodedSize, image.m_Width, image.m_Height, image.m_Rgba);
+        DecodeLdrImage(encoded, encodedSize, image.m_Width, image.m_Height, image.m_Rgba, context.m_Allocator);
     }
-    std::free(allocated);
+    core::FreeUnsized(context.m_Allocator, allocated);  // cgltf made it with CgltfAllocate; nullptr is ignored
     if (image.m_Rgba.empty())
     {
         return std::string("image ") + std::to_string(index) + " (" + (source.uri != nullptr ? "uri" : "embedded") +
@@ -702,7 +707,9 @@ bool ImportGltfMemory(const u8* data, u64 size, const char* baseDirectory, Model
 {
     model = ModelAsset{};
     report = GltfReport{};
+    core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };  // outlives `parsed`: cgltf_free runs below
     cgltf_options parseOptions = {};
+    parseOptions.memory = { core::CgltfAllocate, core::CgltfFree, &adaptor };
     cgltf_data* parsed = nullptr;
     if (cgltf_parse(&parseOptions, data, static_cast<cgltf_size>(size), &parsed) != cgltf_result_success)
     {
@@ -715,6 +722,7 @@ bool ImportGltfMemory(const u8* data, u64 size, const char* baseDirectory, Model
     context.m_Model = &model;
     context.m_Jobs = options.m_Jobs;
     context.m_Options = &options;
+    context.m_Allocator = options.m_Allocator;
     // cgltf wants a file path to resolve relative buffer URIs; a placeholder name in the directory does the job.
     const std::string fakePath = context.m_BaseDirectory + "model.gltf";
     bool ok = false;

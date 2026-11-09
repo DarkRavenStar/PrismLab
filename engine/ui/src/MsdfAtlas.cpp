@@ -13,8 +13,13 @@
 #include <cstring>
 #include <utility>
 
+// stb_truetype allocates through STBTT_malloc / STBTT_free with the pointer stored in stbtt_fontinfo::userdata, which the loaders below
+// point at a core::LibraryAllocator (core/LibraryAllocators.h), so the memory comes from the allocator the caller passed.
+#include <core/LibraryAllocators.h>
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
+#define STBTT_malloc(size, user) core::CallbackMalloc(user, size)
+#define STBTT_free(memory, user) core::CallbackFree(user, memory)
 #include <jobs/JobSystem.h>
 #include <msdfgen.h>
 #include <stb_truetype.h>
@@ -143,10 +148,12 @@ bool CodepointInRanges(u32 codepoint, const FontSettings& settings)
     return inFirst || inExtra;
 }
 
-void ReadKerningWithStb(const void* fontData, LoadedFont& loaded)
+void ReadKerningWithStb(const void* fontData, core::Allocator allocator, LoadedFont& loaded)
 {
     const unsigned char* bytes = static_cast<const unsigned char*>(fontData);
+    core::LibraryAllocator adaptor{ .m_Allocator = allocator };
     stbtt_fontinfo font;
+    font.userdata = &adaptor;  // stbtt_InitFont keeps it
     const int fontOffset = stbtt_GetFontOffsetForIndex(bytes, 0);
     if (fontOffset < 0 || stbtt_InitFont(&font, bytes, fontOffset) == 0)
     {
@@ -171,10 +178,12 @@ void ReadKerningWithStb(const void* fontData, LoadedFont& loaded)
     }
 }
 
-bool LoadFontWithStb(const void* fontData, size_t /*fontSize*/, const FontSettings& settings, LoadedFont& loaded)
+bool LoadFontWithStb(const void* fontData, size_t /*fontSize*/, const FontSettings& settings, core::Allocator allocator, LoadedFont& loaded)
 {
     const unsigned char* bytes = static_cast<const unsigned char*>(fontData);
+    core::LibraryAllocator adaptor{ .m_Allocator = allocator };
     stbtt_fontinfo font;
+    font.userdata = &adaptor;  // stbtt_InitFont keeps it
     const int fontOffset = stbtt_GetFontOffsetForIndex(bytes, 0);
     if (fontOffset < 0 || stbtt_InitFont(&font, bytes, fontOffset) == 0)
     {
@@ -254,12 +263,12 @@ bool BuildMsdfAtlas(
     LoadedFont loaded;
     const bool isLoaded = settings.m_OutlineBackend == GlyphOutlineBackend::FREETYPE
                               ? LoadFontWithFreeType(fontData, fontSize, settings, allocator, loaded)
-                              : LoadFontWithStb(fontData, fontSize, settings, loaded);
+                              : LoadFontWithStb(fontData, fontSize, settings, allocator, loaded);
     if (!isLoaded || loaded.m_Works.empty())
     {
         return false;
     }
-    ReadKerningWithStb(fontData, loaded);
+    ReadKerningWithStb(fontData, allocator, loaded);
     atlas.m_PixelsPerEm = settings.m_PixelsPerEm;
     atlas.m_FieldRangePixels = settings.m_FieldRangePixels;
     atlas.m_AscentEm = loaded.m_AscentEm;

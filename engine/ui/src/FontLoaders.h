@@ -40,10 +40,13 @@ struct LoadedFont
 bool CodepointInRanges(u32 codepoint, const FontSettings& settings);
 
 // Kerning pairs for the glyphs already in `font` (stb_truetype: the 'kern' table and GPOS pair adjustments); em units.
-void ReadKerningWithStb(const void* fontData, LoadedFont& font);
+// stb_truetype allocates through `allocator` (STBTT_malloc with stbtt_fontinfo::userdata; core::LibraryAllocator). It runs on the calling
+// thread; the allocator needs no thread safety.
+void ReadKerningWithStb(const void* fontData, core::Allocator allocator, LoadedFont& font);
 
 // stb_truetype (public domain, third_party/stb_truetype): TrueType and basic CFF outlines.
-bool LoadFontWithStb(const void* fontData, size_t fontSize, const FontSettings& settings, LoadedFont& font);
+// Its memory comes from `allocator`, like ReadKerningWithStb.
+bool LoadFontWithStb(const void* fontData, size_t fontSize, const FontSettings& settings, core::Allocator allocator, LoadedFont& font);
 
 // FreeType (FTL, third_party/freetype): TrueType and CFF outlines. The library object is created with `allocator` as its memory
 // (FT_New_Library with an FT_Memory that calls core::AllocateUnsized and friends) and released before the call returns. FreeType
