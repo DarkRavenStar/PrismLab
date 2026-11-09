@@ -253,6 +253,33 @@ Every variant scales the same way; they differ only by a constant cost per job.
   fib(18) overflowed the stack with one worker; the tests and the benchmark skip fib for this variant, and it is not a default candidate.
 - Chase-Lev deques have a single owner: the creating thread owns deque 0, workers own theirs, and any other thread submits to one extra spin-locked queue (`JobsForeignThreadsShareTheSystem` tests it).
 
+## Grain
+
+`ParallelFor` over 4 million items of about 1.4 ns each (a plain loop on one thread: 5.95 ms); ms per pass, best of 7; the machine above, MSVC Release, 2026-11-08. `gN` is a grain of N items.
+
+| Kind, threads | g16 | g64 | g256 | g1024 | g4096 | g16384 | g65536 | g262144 |
+|---|---|---|---|---|---|---|---|---|
+| eager chunks, 8 | 33.515 | 8.109 | 1.991 | 0.565 | 0.529 | 0.578 | 0.563 | 0.747 |
+| eager chunks, 28 | 59.779 | 14.258 | 3.587 | 0.827 | 0.225 | 0.232 | 0.321 | 0.438 |
+| split-halves, 8 | 0.561 | 0.592 | 0.462 | 0.491 | 0.422 | 0.645 | 0.645 | 0.797 |
+| split-halves, 28 | 0.290 | 0.251 | 0.222 | 0.206 | 0.238 | 0.278 | 0.351 | 0.746 |
+
+- One job per chunk: a 16-item chunk (about 23 ns of work) makes the loop 5.6 to 10 times slower than doing it on one thread; the chunk has to reach about 1.5 us (1,024 items) at 8 threads and about 6 us (4,096) at 28 to reach its best time.
+- Split-halves: the grain hardly matters (0.21 to 0.29 ms at 28 threads from 16 to 16,384 items) until it limits parallelism (262,144 items is 16 chunks for 28 threads).
+
+## Per-thread records
+
+Each thread does 20 million relaxed `fetch_add` on its own counter; threads pinned one per P-core of the machine above; ns per increment, best of 3 to 7 repeats, 2026-11-08.
+
+| Threads | 8 bytes apart (one line) | 64 bytes apart | 128 bytes apart |
+|---|---|---|---|
+| 2 | 10.44 | 3.75 | 3.92 |
+| 4 | 26.93 | 3.61 | 6.00 |
+| 8 | 66.43 | 6.65 | 7.12 |
+
+Sharing one line costs 2.8, 7.5 and 10 times the padded cost at 2, 4 and 8 threads.
+128 bytes gave no gain over 64 in this write-write test, so the job system's per-thread records use 64.
+
 ## Frame-shaped work
 
 [JobsFrameBench.cpp](bench/JobsFrameBench.cpp) (`jobs_frame_bench`), the same machine, compiler and timing lock as above, 2026-11-08; one process ran every cell, `HELP` and `SUSPEND_FIBER` alternating per thread count.
@@ -314,6 +341,42 @@ One parent job per four threads forks four 50 us children, works 100 us and wait
 - With `HELP` that job runs on top of the parent's stack; with `SUSPEND_FIBER` the parent's fiber is parked and resumes only on its own thread, which is busy with the unrelated job until it ends. A fiber wait that let another thread resume the parent would avoid it; this one does not.
 - At 2 and 4 threads most parents find their children still in their own deque and run them themselves (median 0), so there is no unrelated job to pick up; at 4 threads more than 1 percent of the fiber waits still hit one (99th percentile 1,982 against 0 us). At 28 threads the median drops (208 and 347 us) because idle threads outnumber the unrelated jobs.
 
+### The background lane against inversion
+
+The same inversion case with the unrelated 2 ms job submitted through `SubmitBackground`, 2026-11-10, same machine and lock; the wait-to-resume latency of the parents:
+
+| Threads | Unrelated job | wait median (us) | wait p99 (us) | wait worst (us) |
+|---|---|---|---|---|
+| 8 | ordinary, `HELP` | 36 | 1999 | 2000 |
+| 8 | background lane, `HELP` | 0 | 32 | 34 |
+| 16 | ordinary, `HELP` | 1887 | 1999 | 2074 |
+| 16 | background lane, `HELP` | 1 | 55 | 218 |
+| 28 | ordinary, `HELP` | 1677 | 2000 | 2136 |
+| 28 | background lane, `HELP` | 10 | 49 | 88 |
+
+A direct form of the same effect, 2026-11-10, 7 workers plus the waiter: the waiter queues one 5 us job and then 64 jobs of 500 us on its own deque and waits for the short one; 200 rounds, us from submit to return, range over 3 process runs.
+
+| Long jobs submitted through | p50 | p90 | p99 |
+|---|---|---|---|
+| `Submit` (before and after this lane, unchanged) | 502.3 to 503.4 | 503.8 to 504.5 | 505 to 584 |
+| `SubmitBackground` | 7.4 to 7.6 | 9.9 to 10.6 | 17.6 to 32.1 |
+
+### Cost on the default path
+
+`SubmitBackground`, the lane and `Isolate` add no work per job on the default path but one comparison in `SubmitJob` and `Wait` and one bit test in `RunJob`. `jobs_bench` before (a46ead4) and after on the default variant, process runs alternating, 5 runs per column, 2026-11-10; median, then range in brackets.
+
+| Test | 8 threads before | 8 threads after | 28 threads before | 28 threads after |
+|---|---|---|---|---|
+| tiny (ns/job) | 167.8 [158.4 to 172.3] | 163.7 [161.2 to 175.0] | 226.3 [222.7 to 239.6] | 240.2 [221.2 to 245.5] |
+| tiny-own (ns/job) | 166.3 [157.4 to 170.1] | 162.7 [153.6 to 170.8] | 226.7 [221.6 to 240.1] | 240.7 [220.6 to 244.1] |
+| tiny-batch (ns/job) | 139.4 [136.8 to 147.7] | 142.9 [134.6 to 143.4] | 204.5 [199.9 to 220.7] | 223.4 [198.0 to 225.1] |
+| ParallelFor (ns/chunk) | 13.8 [12.7 to 14.8] | 10.2 [8.7 to 13.6] | 16.9 [15.6 to 19.3] | 16.1 [12.3 to 18.1] |
+| fan-out/in (us/round) | 10.01 [9.49 to 10.09] | 9.46 [8.95 to 9.66] | 14.83 [14.08 to 15.24] | 15.01 [14.12 to 15.80] |
+| fork-join fib(27) (ms) | 2.972 [2.940 to 2.977] | 2.976 [2.973 to 3.003] | 1.228 [1.212 to 1.235] | 1.233 [1.224 to 1.267] |
+
+- The ranges of each pair overlap in every row. The 28-thread single-producer rows moved 6 to 9 percent in their medians between these runs, inside a range of about 10 percent per column; the same rows move by more than 20 percent between runs on this machine ([README](README.md), "Wake-up cost").
+- The frame-shaped benchmark is level too: 8, 16 and 28 threads with `HELP` took 3.89, 3.30 and 3.30 ms median per frame before and 3.88, 3.30 and 3.30 ms after, with the p99.9 at 6.42, 3.78 and 3.78 ms before and after.
+
 ### When to choose which
 
 | Situation | Choose | Measured above |
@@ -322,7 +385,7 @@ One parent job per four threads forks four 50 us children, works 100 us and wait
 | Frame-shaped work on many threads (12 and more), median and tail | `HELP` | median 3.32 against 3.51 ms, p99.9 3.8 against 4.9 to 5.1 ms, 8 percent more jobs/s |
 | Frame-shaped work on few threads (4 to 8), tail | `SUSPEND_FIBER` | p99.9 8.23 against 9.31 ms (4 threads), 5.51 against 6.68 ms (8) |
 | Prompt resume of jobs that wait deep inside long jobs | `SUSPEND_FIBER` | wait p99 780 to 850 against 1,370 to 1,650 us from 4 threads up |
-| A waiter whose thread may pick up unrelated long work (inversion) | neither | both about 2 ms at 8 to 24 threads |
+| A waiter whose thread may pick up unrelated long work (inversion) | neither wait kind; submit the long work with `SubmitBackground` | both wait kinds about 2 ms at 8 to 24 threads; with the lane, p99 under 60 us |
 | Bounded stack depth when waits nest deeply | `SUSPEND_FIBER` | one fiber per waiting job; in this frame both stay under 7 KB |
 
 ## Reproduce

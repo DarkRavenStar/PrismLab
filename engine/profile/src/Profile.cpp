@@ -1,11 +1,13 @@
 // engine/profile/src/Profile.cpp
 // In-memory event buffer and the Chrome-trace JSON writer behind profile::Profile*.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include <profile/Profile.h>
 
@@ -59,6 +61,26 @@ void PushEvent(const Event& event)
         return;
     }
     g_Events[slot] = event;
+}
+
+// Numerator of the percentile SummarizeZones reports beside the median, over 100.
+constexpr u64 ZONE_SUMMARY_PERCENTILE = 99;
+constexpr u64 PERCENT_DENOMINATOR = 100;
+// Lines WriteZoneSummary needs when SummarizeZones is first asked how many names exist.
+constexpr u32 NO_ZONE_SUMMARY_LINES = 0;
+
+struct ZoneDuration
+{
+    const char* m_Name;
+    u64 m_DurationMicroseconds;
+};
+
+// The duration at the nearest rank of `percent` in a sorted group: the smallest value with at least `percent` percent
+// of the group at or below it.
+u64 DurationAtPercentile(const ZoneDuration* sortedGroup, u32 count, u64 percent)
+{
+    const u64 rank = (count * percent + PERCENT_DENOMINATOR - 1) / PERCENT_DENOMINATOR;
+    return sortedGroup[rank - 1].m_DurationMicroseconds;
 }
 
         // Escapes the characters JSON strings cannot hold raw.
@@ -175,6 +197,113 @@ bool EndCapture()
     g_Events = nullptr;
     g_EventCapacity = 0;
     return wasWritten;
+}
+
+u32 SummarizeZones(ZoneSummary* summaries, u32 capacity)
+{
+    if (!g_IsCapturing.load(std::memory_order_acquire))
+    {
+        return 0;
+    }
+    const u32 eventCount = std::min(g_EventCount.load(), g_EventCapacity);
+    std::vector<ZoneDuration> durations;
+    durations.reserve(eventCount);
+    for (u32 i = 0; i < eventCount; ++i)
+    {
+        if (g_Events[i].m_Kind == EventKind::ZONE && g_Events[i].m_Name != nullptr)
+        {
+            durations.push_back(ZoneDuration{ .m_Name = g_Events[i].m_Name, .m_DurationMicroseconds = g_Events[i].m_DurationMicroseconds });
+        }
+    }
+    std::sort
+    (
+        durations.begin(),
+        durations.end(),
+        [](const ZoneDuration& a, const ZoneDuration& b)
+        {
+            const int order = std::strcmp(a.m_Name, b.m_Name);
+            return order != 0 ? order < 0 : a.m_DurationMicroseconds < b.m_DurationMicroseconds;
+        }
+    );
+    std::vector<ZoneSummary> lines;
+    for (std::size_t begin = 0; begin < durations.size();)
+    {
+        std::size_t end = begin + 1;
+        while (end < durations.size() && std::strcmp(durations[begin].m_Name, durations[end].m_Name) == 0)
+        {
+            ++end;
+        }
+        const u32 count = static_cast<u32>(end - begin);
+        u64 total = 0;
+        for (std::size_t i = begin; i < end; ++i)
+        {
+            total += durations[i].m_DurationMicroseconds;
+        }
+        lines.push_back
+        (
+            ZoneSummary{
+                .m_Name = durations[begin].m_Name,
+                .m_Count = count,
+                .m_TotalMicroseconds = total,
+                .m_MinMicroseconds = durations[begin].m_DurationMicroseconds,
+                .m_MedianMicroseconds = durations[begin + (count - 1) / 2].m_DurationMicroseconds,
+                .m_P99Microseconds = DurationAtPercentile(&durations[begin], count, ZONE_SUMMARY_PERCENTILE),
+                .m_MaxMicroseconds = durations[end - 1].m_DurationMicroseconds,
+            }
+        );
+        begin = end;
+    }
+    std::sort
+    (
+        lines.begin(),
+        lines.end(),
+        [](const ZoneSummary& a, const ZoneSummary& b)
+        {
+            if (a.m_TotalMicroseconds != b.m_TotalMicroseconds)
+            {
+                return a.m_TotalMicroseconds > b.m_TotalMicroseconds;
+            }
+            return std::strcmp(a.m_Name, b.m_Name) < 0;
+        }
+    );
+    const u32 filledCount = std::min(capacity, static_cast<u32>(lines.size()));
+    for (u32 i = 0; i < filledCount; ++i)
+    {
+        summaries[i] = lines[i];
+    }
+    return static_cast<u32>(lines.size());
+}
+
+bool WriteZoneSummary(const char* outputPath)
+{
+    if (!g_IsCapturing.load(std::memory_order_acquire))
+    {
+        return false;
+    }
+    std::vector<ZoneSummary> lines(SummarizeZones(nullptr, NO_ZONE_SUMMARY_LINES));
+    SummarizeZones(lines.data(), static_cast<u32>(lines.size()));
+    std::FILE* file = std::fopen(outputPath, "wb");
+    if (file == nullptr)
+    {
+        return false;
+    }
+    std::fputs("name\tcount\ttotal_us\tmin_us\tmedian_us\tp99_us\tmax_us\n", file);
+    for (const ZoneSummary& line : lines)
+    {
+        std::fprintf
+        (
+            file,
+            "%s\t%u\t%llu\t%llu\t%llu\t%llu\t%llu\n",
+            line.m_Name,
+            line.m_Count,
+            static_cast<unsigned long long>(line.m_TotalMicroseconds),
+            static_cast<unsigned long long>(line.m_MinMicroseconds),
+            static_cast<unsigned long long>(line.m_MedianMicroseconds),
+            static_cast<unsigned long long>(line.m_P99Microseconds),
+            static_cast<unsigned long long>(line.m_MaxMicroseconds)
+        );
+    }
+    return std::fclose(file) == 0;
 }
 
 void RecordZone(const char* name, u64 startMicroseconds, u64 durationMicroseconds)

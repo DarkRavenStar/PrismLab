@@ -1,15 +1,16 @@
 # engine::platform
 
-A thin platform layer for what SDL does not give an application on Windows, Android and HarmonyOS: thread priority and core placement, system trace markers, thermal state, access to bundled data, and virtual memory.
+A thin platform layer for what SDL does not give an application on Windows, Android and HarmonyOS: thread priority and core placement, system trace markers, thermal state, access to bundled data, virtual memory, file change notification and crash files.
 SDL stays responsible for the window, input, audio and the app lifecycle; this module only adds the calls SDL has no equivalent for.
 
 Each call has a desktop implementation (Windows, Linux) and the two mobile ones, chosen at compile time from the compiler's predefined macros (`_WIN32`, `__ANDROID__`, `__OHOS__`, `__linux__`).
 Headers include no platform header.
 Every call returns a `platform::PlatformStatus` (`OK`, `NOT_SUPPORTED`, `UNAVAILABLE`, `NOT_FOUND`, `INVALID_ARGUMENT`, `OUT_OF_MEMORY`, `PERMISSION_DENIED`, `IO_ERROR`); nothing throws.
-There are no globals: the application creates one `platform::PlatformContext` and passes it to the calls that need state.
+There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
 > **Status:** the mobile back ends were written against the Android NDK r29 and OpenHarmony SDK 5.1.1 headers and have not run on a device yet.
 > The desktop paths and all pure logic have unit tests (`tests/PlatformTests.cpp`).
+> The file watcher and crash files have run on Windows and Linux (real folders and real crashes, evidence level 1) and compile for Android and HarmonyOS (level 0).
 
 ## Start-up
 
@@ -124,8 +125,95 @@ For allocators that reserve a large range once and commit pages as they grow.
 
 Offsets and sizes passed to commit and decommit must be multiples of the page size; decommitted memory reads as zero after the next commit.
 
+### File changes for hot reload (`FileWatcher.h`)
+
+`CreateFileWatcher` watches one folder, by default with its sub-folders; `PollFileWatcher` returns what changed since the last poll and never blocks.
+No thread is started: the operating system queues changes between polls, so a poll from the frame loop or from a job is all it takes.
+
+```cpp
+platform::FileWatcher watcher;
+platform::CreateFileWatcher({ .m_RootDirectory = "shaders", .m_Allocator = allocator }, watcher);
+
+// Once per frame, for example from a job; one poll at a time per watcher.
+jobs::Counter counter;
+jobSystem.Submit("PollShaderChanges", &counter, [&watcher]
+{
+    platform::FileChangeBatch batch;
+    if (platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::OK)
+    {
+        platform::CollapseFileChanges(batch);          // one save usually reports several MODIFIED events
+        for (u32 i = 0; i < batch.m_Count; ++i)
+        {
+            QueueReload(batch.m_Changes[i].m_RelativePath);  // UTF-8, '/' separated, relative to the root
+        }
+    }
+});
+```
+
+The paths stay valid until the next poll.
+`OVERFLOWED` means the system dropped changes (a large burst): treat everything as changed.
+A renamed file gives `RENAMED_FROM` and `RENAMED_TO`; moving it out of the watched folder gives only `RENAMED_FROM`.
+
+| Platform | Maps to |
+|---|---|
+| Windows | one `ReadDirectoryChangesW` always outstanding with `OVERLAPPED`; the poll calls `GetOverlappedResult` without waiting. Zero bytes returned means the kernel's queue overflowed |
+| Linux, Android, HarmonyOS | non-blocking `inotify`, one watch per directory; a new folder is watched as soon as its creation is seen and then scanned, because files may already be in it |
+| macOS | not implemented: `NOT_SUPPORTED` |
+
+The watch's event buffer and path tables come from `FileWatcherDesc::m_Allocator`.
+
+**Limits.** On Android, apps can only watch folders they can read (their own storage, for example), and the assets inside an APK are not files, so hot reload there needs a pushed development folder.
+On Linux the number of watches is limited by `/proc/sys/fs/inotify/max_user_watches`; exceeding it is `OUT_OF_MEMORY`.
+
+### Crash files (`CrashHandler.h`)
+
+`InstallCrashHandler` makes a crash leave a file that can be read later on another machine, with no dialog and no service.
+
+```cpp
+platform::CrashHandler crashHandler;
+platform::InstallCrashHandler({ .m_OutputDirectory = logFolder, .m_Allocator = allocator }, crashHandler);
+
+// In the worker start callback and at the start of any other thread:
+platform::RegisterThreadForCrashHandling(crashHandler);
+```
+
+| Platform | Output | Covers |
+|---|---|---|
+| Windows | `crash-<time>-<pid>.dmp`, a minidump from `MiniDumpWriteDump` (`dbghelp.dll`, loaded from the system folder at install) | access violations, division by zero, stack overflow, `abort`, invalid C runtime parameters, pure virtual calls, on any thread |
+| Linux, Android, HarmonyOS | `crash-<time>-<pid>.txt`, a text report | `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT`, `SIGTRAP` |
+
+Afterwards the process ends with its original reason: the exception code on Windows, the signal elsewhere.
+The previous signal handlers run too, so on Android the system's own crash report should still be written (not yet tried on a device).
+Installing also turns off the Windows error dialog and the C runtime's assert dialogs for the whole process.
+
+The state is allocated once from `CrashHandlerDesc::m_Allocator`, and a crash allocates nothing.
+The one global in this module is a pointer to that state, because crash callbacks take no user data; a second install returns `UNAVAILABLE`.
+The handler starts no thread of its own, except that on Windows a short-lived thread is created during the crash to write the dump, as the `MiniDumpWriteDump` documentation advises.
+
+Reading the output, with no symbols in the shipped program:
+
+| Output | How |
+|---|---|
+| `.dmp` | open it in Visual Studio or WinDbg with the build's `.pdb` files on the symbol path |
+| `.txt` | `python -I tools/symbolize_crash.py report.txt --symbols <folder of unstripped files>` matches each module by build id and runs `llvm-symbolizer` or `addr2line` |
+
+The report's frames come from a frame-pointer walk, so it is complete only when the program keeps frame pointers (`-fno-omit-frame-pointer`).
+`stack_candidate` lines list words on the stack that point into a loaded module: they are likely return addresses, and may be stale.
+
+**Limits.**
+A thread that did not register cannot report a stack overflow on Linux, because it has no alternate signal stack.
+Windows `__fastfail` (some C runtime checks and security cookies) ends the process before any handler runs, so it leaves no dump.
+A stack overflow on a job fiber has not been tested on either platform.
+Memory reads during a crash use `process_vm_readv`; if a system forbids it, the report still has the signal and registers, but no modules or frames.
+
 ## Build
 
-`engine::platform` links `engine::core` only.
+`engine::platform` links `engine::core` only; `dbghelp.dll` is loaded at run time rather than linked.
 On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`; on HarmonyOS it links `qos`, `hitrace_ndk.z` and `rawfile.z`.
-Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`).
+Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`). It starts `engine_platform_crash_child`, which crashes on purpose, and checks the file it leaves; it also watches a real folder under the system temp directory.
+
+## Manual test
+
+1. Build `engine_platform_tests` and run it: the `file watcher` and `crash handler` cases pass and no window or dialog appears.
+2. Run `engine_platform_crash_child <folder> access` by hand. On Windows, open the `.dmp` in Visual Studio with the program's `.pdb`: the stack shows `CrashWithBadPointer`. On Linux, run `tools/symbolize_crash.py` on the `.txt`: frame 0 names `CrashWithBadPointer`.
+3. Run a program that polls a watcher on a folder and save a file there from an editor: one `MODIFIED` after `CollapseFileChanges` per poll.

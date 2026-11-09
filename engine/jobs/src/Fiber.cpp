@@ -5,6 +5,7 @@
 
 #if JOBS_HAS_FIBERS
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 
@@ -18,6 +19,11 @@
 #include <windows.h>
 #elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT
 #include <ucontext.h>
+#endif
+
+#if JOBS_FIBER_HAS_STACK_GUARD
+#include <sys/mman.h>
+#include <unistd.h>
 #endif
 
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
@@ -34,6 +40,48 @@ extern "C" void JobsFiberStart(void* context);
 
 namespace
 {
+#if JOBS_FIBER_HAS_STACK_GUARD
+// Inaccessible pages below each stack. One is enough for frames up to a page; a single frame larger than a page could
+// step over it.
+constexpr std::size_t STACK_GUARD_PAGE_COUNT = 1;
+
+// One mapping per fiber: the guard pages, then the usable stack. The usable part is `stackSize` rounded up to whole
+// pages, so the fiber never has less than it asked for.
+struct StackMapping
+{
+    void* m_Mapping = nullptr;  // start of the guard pages; what munmap takes
+    std::size_t m_MappingSize = 0;
+    std::size_t m_GuardSize = 0;
+    void* m_Stack = nullptr;  // lowest usable byte
+    std::size_t m_StackSize = 0;
+};
+
+// Returns false when the address space or the protection change cannot be had. Pages are committed on first touch,
+// so an unused stack still costs only address space.
+bool MapStackWithGuard(u32 stackSize, StackMapping& mapping)
+{
+    const std::size_t pageSize = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));  // 4 KB, or 16 KB on some arm64
+    const std::size_t usableSize = (static_cast<std::size_t>(stackSize) + pageSize - 1) & ~(pageSize - 1);
+    const std::size_t guardSize = STACK_GUARD_PAGE_COUNT * pageSize;
+    void* base = mmap(nullptr, guardSize + usableSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (base == MAP_FAILED)
+    {
+        return false;
+    }
+    if (mprotect(base, guardSize, PROT_NONE) != 0)
+    {
+        munmap(base, guardSize + usableSize);
+        return false;
+    }
+    mapping.m_Mapping = base;
+    mapping.m_MappingSize = guardSize + usableSize;
+    mapping.m_GuardSize = guardSize;
+    mapping.m_Stack = static_cast<unsigned char*>(base) + guardSize;
+    mapping.m_StackSize = usableSize;
+    return true;
+}
+#endif
+
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 // The OS calls the entry with the WINAPI convention and one argument: this trampoline adapts it to FiberEntry.
 VOID WINAPI RunFiberEntry(LPVOID parameter);
@@ -72,10 +120,10 @@ namespace jobs::fiber
         bool m_IsConvertedThread = false;  // AcquireThreadFiber converted the thread: release converts it back
 #elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
         void* m_StackPointer = nullptr;  // where the switch frame of this fiber sits while it is suspended
-        void* m_Stack = nullptr;  // malloc'ed; null for a thread fiber, which runs on the thread's own stack
+        StackMapping m_StackMapping;  // empty for a thread fiber, which runs on the thread's own stack
 #else
         ucontext_t m_Context{};
-        void* m_Stack = nullptr;  // malloc'ed; null for a thread fiber, which runs on the thread's own stack
+        StackMapping m_StackMapping;  // empty for a thread fiber, which runs on the thread's own stack
 #endif
         FiberEntry m_Entry = nullptr;
         void* m_Argument = nullptr;
@@ -130,8 +178,7 @@ namespace jobs::fiber
             return nullptr;
         }
 #elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
-        context->m_Stack = std::malloc(stackSize);  // pages are committed on first touch; no guard page
-        if (context->m_Stack == nullptr)
+        if (!MapStackWithGuard(stackSize, context->m_StackMapping))
         {
             delete context;
             return nullptr;
@@ -140,7 +187,9 @@ namespace jobs::fiber
         // with the context in a callee-saved register. The top keeps 16 spare bytes and stays 16-byte aligned, so the
         // trampoline starts with an aligned stack (it calls JobsFiberStart without pushing anything first).
         const std::uintptr_t top =
-            (reinterpret_cast<std::uintptr_t>(context->m_Stack) + stackSize - STACK_ALIGNMENT) & ~(STACK_ALIGNMENT - 1);
+            (reinterpret_cast<std::uintptr_t>(context->m_StackMapping.m_Stack) + context->m_StackMapping.m_StackSize -
+             STACK_ALIGNMENT) &
+            ~(STACK_ALIGNMENT - 1);
         u64* frame = reinterpret_cast<u64*>(top) - SWITCH_FRAME_SLOT_COUNT;
         for (u32 i = 0; i < SWITCH_FRAME_SLOT_COUNT; ++i)
         {
@@ -156,15 +205,19 @@ namespace jobs::fiber
 #endif
         context->m_StackPointer = frame;
 #else
-        context->m_Stack = std::malloc(stackSize);  // Linux commits the pages on first touch
-        if (context->m_Stack == nullptr || getcontext(&context->m_Context) != 0)
+        if (!MapStackWithGuard(stackSize, context->m_StackMapping))
         {
-            std::free(context->m_Stack);
             delete context;
             return nullptr;
         }
-        context->m_Context.uc_stack.ss_sp = context->m_Stack;
-        context->m_Context.uc_stack.ss_size = stackSize;
+        if (getcontext(&context->m_Context) != 0)
+        {
+            munmap(context->m_StackMapping.m_Mapping, context->m_StackMapping.m_MappingSize);
+            delete context;
+            return nullptr;
+        }
+        context->m_Context.uc_stack.ss_sp = context->m_StackMapping.m_Stack;
+        context->m_Context.uc_stack.ss_size = context->m_StackMapping.m_StackSize;
         context->m_Context.uc_link = nullptr;  // the entry never returns (see FiberEntry)
         const auto address = reinterpret_cast<std::uintptr_t>(context);
         makecontext
@@ -184,7 +237,7 @@ namespace jobs::fiber
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
         DeleteFiber(context->m_Handle);
 #else
-        std::free(context->m_Stack);
+        munmap(context->m_StackMapping.m_Mapping, context->m_StackMapping.m_MappingSize);
 #endif
         delete context;
     }
@@ -200,6 +253,17 @@ namespace jobs::fiber
         swapcontext(&from->m_Context, &to->m_Context);
 #endif
     }
+
+#if JOBS_FIBER_HAS_STACK_GUARD
+    FiberStackGuard GetFiberStackGuard(const FiberContext* context)
+    {
+        unsigned char* const begin = static_cast<unsigned char*>(context->m_StackMapping.m_Mapping);
+        return FiberStackGuard{
+            .m_Begin = begin,
+            .m_End = begin + context->m_StackMapping.m_GuardSize,
+        };
+    }
+#endif
 }  // namespace jobs::fiber
 
 namespace

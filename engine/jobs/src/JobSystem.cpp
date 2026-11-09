@@ -25,6 +25,7 @@
 // Where the numbers are: engine/jobs/README.md ("Measurements", "Wake-up cost") and engine/jobs/BENCHMARKS.md.
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 
@@ -71,16 +72,38 @@ constexpr bool OWN_JOBS_BEFORE_PARKING = true;
 // every other thread (a foreign thread, or a worker of a different JobSystem) misses and OwnQueueIndex decides.
 // The system is named by a unique id, not its address: a later system allocated at the same address must not
 // inherit a slot that a destroyed one left on some thread.
+// The Isolate region is here too, not in a thread_local of its own: SubmitJob and Wait read this block anyway, and a
+// second thread_local meant one more TLS lookup per submit and wait, on the path where fib(27) showed a slowdown.
 struct ThreadSlot
 {
     u64 m_SystemId = 0;
     u32 m_Index = 0;
+    IsolationRegion m_Isolation;  // set by Isolate and by a thread that runs a job of a region (RunIsolatedJob)
 };
 thread_local ThreadSlot t_ThreadSlot;
 // Source of JobSystem::m_SystemId; 0 is never handed out, so an untouched slot matches no system.
 std::atomic<u64> g_NextSystemId{ 1 };
 // Victim-choice state, per thread (not per system): a thread that is not a worker keeps one too, seeded on first use.
 thread_local u32 t_RandomState = 0;
+// A job submitted inside a region carries one bit, in the low bit of its counter pointer: the 64-byte record has no
+// free field. The bit tells a thief to run the job in a region of its own. It exists only between the push and RunJob.
+constexpr std::uintptr_t JOB_ISOLATED_COUNTER_BIT = 1;
+static_assert(alignof(Counter) > JOB_ISOLATED_COUNTER_BIT, "the low bit of a Counter pointer must be free");
+
+Counter* TagCounterAsIsolated(Counter* counter)
+{
+    return reinterpret_cast<Counter*>(reinterpret_cast<std::uintptr_t>(counter) | JOB_ISOLATED_COUNTER_BIT);
+}
+
+Counter* RemoveIsolatedTag(Counter* counter)
+{
+    return reinterpret_cast<Counter*>(reinterpret_cast<std::uintptr_t>(counter) & ~JOB_ISOLATED_COUNTER_BIT);
+}
+
+bool IsCounterTaggedIsolated(const Counter* counter)
+{
+    return (reinterpret_cast<std::uintptr_t>(counter) & JOB_ISOLATED_COUNTER_BIT) != 0;
+}
 
 // Small, fast pseudo-random generator for the victim choice. Quality does not matter, only that threads differ.
 u32 NextXorShift32(u32& state)
@@ -287,6 +310,17 @@ struct alignas(CACHE_LINE_SIZE) JobSystem::Queue
         return hasWonRace;
     }
 
+    // Owner only. ChaseLevPop that leaves everything below `watermark` (the bottom when a region began) in the deque.
+    // m_Bottom is exact for its owner, so one relaxed load decides.
+    bool ChaseLevPopAbove(i64 watermark, Job& job)
+    {
+        if (m_Bottom.load(std::memory_order_relaxed) <= watermark)
+        {
+            return false;
+        }
+        return ChaseLevPop(job);
+    }
+
     // Any thread but the owner. Takes the oldest job (FIFO).
     StealResult ChaseLevSteal(Job& job)
     {
@@ -472,6 +506,21 @@ struct JobSystem::BlockingLane
     std::atomic<u64> m_ExecutedCount{ 0 };
 };
 
+// SubmitBackground's queue: a FIFO ring behind a mutex, taken only by workers that have nothing else to run and by a
+// Wait on a counter with background jobs. A job here runs for at least hundreds of microseconds, so the lock is never
+// the cost, and the deques stay as they are: a worker looks at this lane only once its ordinary pop has failed.
+struct JobSystem::BackgroundLane
+{
+    std::mutex m_Mutex;
+    Job* m_Ring = nullptr;  // m_Capacity records
+    u32 m_Capacity = 0;
+    u32 m_Head = 0;  // oldest queued job; under m_Mutex
+    u32 m_WorkerLimit = 1;
+    std::atomic<u32> m_QueuedCount{ 0 };  // written under m_Mutex; idle workers read it without the lock
+    std::atomic<u32> m_RunningCount{ 0 };  // workers inside TryRunBackgroundJob
+    std::atomic<u64> m_ExecutedCount{ 0 };
+};
+
 // Idle workers wait here. Shared by all workers; only touched when a worker goes to sleep or is woken, never on the
 // hot submit / pop path (which only reads m_Sleepers and m_WakePending).
 struct JobSystem::SleepState
@@ -489,6 +538,12 @@ JobSystem::JobSystem(u32 workerThreadCount)
 // Runs on the creating thread, which becomes thread 0 (it gets queue 0 but no std::thread: it is the caller itself).
 JobSystem::JobSystem(const JobSystemDesc& desc)
 {
+    // Records written by one thread and read by another each own whole cache lines: two threads on one line cost 2.8
+    // to 10 times a padded line (BENCHMARKS.md, "Per-thread records"). The checks live here because the types are
+    // private to this class.
+    static_assert(alignof(Queue) == CACHE_LINE_SIZE && sizeof(Queue) % CACHE_LINE_SIZE == 0);
+    static_assert(alignof(ThreadStats) == CACHE_LINE_SIZE && sizeof(ThreadStats) % CACHE_LINE_SIZE == 0);
+    static_assert(alignof(FiberThread) == CACHE_LINE_SIZE && sizeof(FiberThread) % CACHE_LINE_SIZE == 0);
     m_QueueCount = desc.m_WorkerThreadCount + 1;
     m_StealSeed = desc.m_StealSeed ? desc.m_StealSeed : 1;
     m_QueueKind = desc.m_QueueKind;
@@ -510,6 +565,9 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
     m_ScannedQueueCount = m_QueueCount + (m_QueueKind == JobQueueKind::CHASE_LEV ? 1 : 0);
     m_Queues = new Queue[m_QueueCount + 1];
     m_ThreadStats = new ThreadStats[m_QueueCount + 1];
+    // Over-aligned new[] is C++17; this catches a toolchain or replaced operator new that ignores the alignment.
+    CORE_ASSERT(reinterpret_cast<std::uintptr_t>(m_Queues) % CACHE_LINE_SIZE == 0);
+    CORE_ASSERT(reinterpret_cast<std::uintptr_t>(m_ThreadStats) % CACHE_LINE_SIZE == 0);
     m_SleepState = new SleepState;
     const u32 capacity = RoundUpToPowerOfTwo(desc.m_QueueCapacity);
     if (m_QueueKind == JobQueueKind::SHARED_RING)
@@ -550,6 +608,18 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
         m_BlockingLane = new BlockingLane;
         m_BlockingLane->m_Capacity = desc.m_BlockingQueueCapacity != 0 ? desc.m_BlockingQueueCapacity : 1;
         m_BlockingLane->m_Ring = new Job[m_BlockingLane->m_Capacity];
+    }
+    if (desc.m_WorkerThreadCount != 0 && desc.m_BackgroundQueueCapacity != 0)
+    {
+        const u32 workerCount = desc.m_WorkerThreadCount;
+        const u32 maxWorkers = workerCount > 1 ? workerCount - 1 : 1;
+        const u32 shareWorkers = workerCount * DEFAULT_BACKGROUND_WORKER_PERCENT / 100;
+        const u32 defaultLimit = shareWorkers < 1 ? 1 : (shareWorkers > maxWorkers ? maxWorkers : shareWorkers);
+        m_BackgroundLane = new BackgroundLane;
+        m_BackgroundLane->m_Capacity = desc.m_BackgroundQueueCapacity;
+        m_BackgroundLane->m_Ring = new Job[m_BackgroundLane->m_Capacity];
+        m_BackgroundLane->m_WorkerLimit =
+            desc.m_BackgroundWorkerLimit != 0 ? desc.m_BackgroundWorkerLimit : defaultLimit;
     }
     // Workers start last: every queue exists before anyone can steal.
     m_WorkerThreads.reserve(desc.m_WorkerThreadCount);
@@ -627,6 +697,11 @@ JobSystem::~JobSystem()
     {
         DestroyFiberThreads();
     }
+    if (m_BackgroundLane != nullptr)
+    {
+        delete[] m_BackgroundLane->m_Ring;  // after the workers joined; queued jobs are dropped like normal ones
+        delete m_BackgroundLane;
+    }
     if (t_ThreadSlot.m_SystemId == m_SystemId)
     {
         t_ThreadSlot.m_SystemId = 0;  // destroyed on its creator thread: free the slot for the next system
@@ -664,13 +739,20 @@ void JobSystem::SubmitJob(const Job& job)
         m_ThreadStats[0].m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
         return;
     }
+    // One thread-local lookup for both questions: this is the hottest function in the system.
+    const ThreadSlot& slot = t_ThreadSlot;
+    if (slot.m_Isolation.m_SystemId == m_SystemId) [[unlikely]]
+    {
+        SubmitIsolatedJob(job);
+        return;
+    }
     // Increment BEFORE the job is visible to other threads: a fast thief could otherwise finish it and drive the
     // counter to zero while the submitter still believes work is outstanding.
     if (job.m_Counter)
     {
         job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed);
     }
-    const u32 ownQueueIndex = OwnQueueIndex();
+    const u32 ownQueueIndex = slot.m_SystemId == m_SystemId ? slot.m_Index : OwnQueueIndex();
     bool wasPushed;
     if (IsLockedQueue(ownQueueIndex))
     {
@@ -713,6 +795,14 @@ void JobSystem::SubmitBatch(const Job* batch, u32 count)
             CallJobFunction(copy);
         }
         m_ThreadStats[0].m_ExecutedCount.fetch_add(count, std::memory_order_relaxed);
+        return;
+    }
+    if (t_ThreadSlot.m_Isolation.m_SystemId == m_SystemId)
+    {
+        for (u32 i = 0; i < count; ++i)
+        {
+            SubmitIsolatedJob(batch[i]);
+        }
         return;
     }
     // Count every job before any becomes visible (see SubmitJob), one atomic add per run of jobs sharing a counter.
@@ -843,6 +933,11 @@ bool JobSystem::IsQueueEmpty(u32 index) const
 // Executes one job and retires it. Called by TryRunOne (workers, HelpOne), Wait (help) and SubmitJob (ring-full path).
 void JobSystem::RunJob(u32 self, Job& job)
 {
+    if (IsCounterTaggedIsolated(job.m_Counter)) [[unlikely]]
+    {
+        RunIsolatedJob(self, job);
+        return;
+    }
     CallJobFunction(job);
     m_ThreadStats[self].m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
     CompleteJobCounter(job.m_Counter);
@@ -917,6 +1012,106 @@ void JobSystem::SubmitBlockingJob(const Job& job)
     CallJobFunction(copy);
     lane.m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
     CompleteJobCounter(copy.m_Counter);
+}
+
+// ---- Background lane (SubmitBackground) ------------------------------------------------------------------------------
+// The waiter of a frame-critical job must not be handed a long job. Marking the long job does what marking the short
+// job cannot: a Wait whose job is already running on another thread would still help with anything queued. So
+// help-while-wait sees only the ordinary deques, and the ordinary path pays nothing per job: the lane is read when a
+// worker is about to idle, and by HasQueuedJobs on that same idle path.
+void JobSystem::SubmitBackgroundJob(const Job& job)
+{
+    if (m_BackgroundLane == nullptr || t_ThreadSlot.m_Isolation.m_SystemId == m_SystemId)
+    {
+        // Inline mode, no lane, or inside a region (which must not depend on another thread): run here, like an
+        // inline-mode Submit (the counter is never touched).
+        Job copy = job;
+        CallJobFunction(copy);
+        m_ThreadStats[0].m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    BackgroundLane& lane = *m_BackgroundLane;
+    bool wasQueued = false;
+    {
+        std::lock_guard<std::mutex> lock(lane.m_Mutex);
+        const u32 queuedCount = lane.m_QueuedCount.load(std::memory_order_relaxed);
+        if (queuedCount != lane.m_Capacity)
+        {
+            if (job.m_Counter)
+            {
+                job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed);  // before the job is visible
+                job.m_Counter->m_BackgroundPendingCount.fetch_add(1, std::memory_order_relaxed);
+            }
+            lane.m_Ring[(lane.m_Head + queuedCount) % lane.m_Capacity] = job;
+            lane.m_QueuedCount.store(queuedCount + 1, std::memory_order_relaxed);
+            wasQueued = true;
+        }
+    }
+    if (wasQueued)
+    {
+        WakeAfterPush();
+        return;
+    }
+    // Full: plenty of background work is queued already; running this one here is correct and bounds memory.
+    Job copy = job;
+    CallJobFunction(copy);
+    lane.m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+bool JobSystem::TryPopBackgroundJob(Job& job)
+{
+    BackgroundLane& lane = *m_BackgroundLane;
+    std::lock_guard<std::mutex> lock(lane.m_Mutex);
+    const u32 queuedCount = lane.m_QueuedCount.load(std::memory_order_relaxed);
+    if (queuedCount == 0)
+    {
+        return false;
+    }
+    job = lane.m_Ring[lane.m_Head];
+    lane.m_Head = (lane.m_Head + 1) % lane.m_Capacity;
+    lane.m_QueuedCount.store(queuedCount - 1, std::memory_order_relaxed);
+    return true;
+}
+
+void JobSystem::RunBackgroundJob(Job& job)
+{
+    CallJobFunction(job);
+    m_BackgroundLane->m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
+    if (job.m_Counter)
+    {
+        // Before the counter can reach zero: the caller may destroy it as soon as it reads done.
+        job.m_Counter->m_BackgroundPendingCount.fetch_sub(1, std::memory_order_relaxed);
+    }
+    CompleteJobCounter(job.m_Counter);
+}
+
+bool JobSystem::TryRunBackgroundJob()
+{
+    if (m_BackgroundLane == nullptr)
+    {
+        return false;
+    }
+    BackgroundLane& lane = *m_BackgroundLane;
+    if (lane.m_QueuedCount.load(std::memory_order_relaxed) == 0)
+    {
+        return false;
+    }
+    u32 runningCount = lane.m_RunningCount.load(std::memory_order_relaxed);
+    do
+    {
+        if (runningCount >= lane.m_WorkerLimit)
+        {
+            return false;
+        }
+    } while (!lane.m_RunningCount.compare_exchange_weak(runningCount, runningCount + 1, std::memory_order_relaxed));
+    Job job;
+    const bool wasPopped = TryPopBackgroundJob(job);
+    if (wasPopped)
+    {
+        RunBackgroundJob(job);
+    }
+    lane.m_RunningCount.fetch_sub(1, std::memory_order_relaxed);
+    return wasPopped;
 }
 
 void JobSystem::BlockingThreadMain()
@@ -1055,10 +1250,37 @@ bool JobSystem::TryRunOneJob(u32 self)
     return true;
 }
 
+// Closes a "wait (idle)" span if one is open; returns the new start time (none). By value so that Wait's start time
+// stays in a register: taking its address in a lambda put it in memory on the path of every help.
+static u64 RecordIdleSpan(u64 idleStartMicroseconds)
+{
+    if (idleStartMicroseconds != 0)
+    {
+        profile::RecordZone
+        (
+            "wait (idle)",
+            idleStartMicroseconds,
+            profile::CurrentTimeMicroseconds() - idleStartMicroseconds
+        );
+    }
+    return 0;
+}
+
 // Public form of TryRunOne for the calling thread: lets a loop that waits on something else run queued jobs.
 bool JobSystem::RunOneQueuedJob()
 {
-    return TryRunOneJob(OwnQueueIndex());
+    const u32 self = OwnQueueIndex();
+    if (t_ThreadSlot.m_Isolation.m_SystemId == m_SystemId)
+    {
+        Job job;
+        if (!TryPopIsolatedJob(self, job))
+        {
+            return false;
+        }
+        RunJob(self, job);
+        return true;
+    }
+    return TryRunOneJob(self);
 }
 
 // Help-while-wait. Why it never sleeps: the awaited jobs run on other threads and may finish any microsecond, and
@@ -1067,7 +1289,14 @@ bool JobSystem::RunOneQueuedJob()
 // Back-off when there is nothing to run: WAIT_SPINS_BEFORE_YIELD pause instructions, then a yield per iteration.
 void JobSystem::Wait(Counter& counter)
 {
-    if (m_FiberThreads != nullptr && !IsCounterDone(counter))
+    const ThreadSlot& slot = t_ThreadSlot;
+    const bool isIsolated = slot.m_Isolation.m_SystemId == m_SystemId;
+    // A region does not park: the thread would go on to run unrelated jobs on another fiber, and a parked lock holder
+    // resumes only on this thread (Isolate), so one of those jobs waiting for that lock would deadlock it.
+    // A wait on background jobs does not park either: if it runs inside a background job it holds a slot of the worker
+    // limit, and with all slots parked like that nobody could take the jobs it waits for.
+    if (m_FiberThreads != nullptr && !isIsolated && !IsCounterDone(counter) &&
+        counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) == 0)
     {
         FiberThread* fiberThread = CurrentFiberThread();
         if (fiberThread != nullptr && WaitBySuspending(*fiberThread, counter))
@@ -1075,7 +1304,7 @@ void JobSystem::Wait(Counter& counter)
             return;
         }
     }
-    const u32 self = OwnQueueIndex();
+    const u32 self = slot.m_SystemId == m_SystemId ? slot.m_Index : OwnQueueIndex();
     u32 spinCount = 0;
     u64 idleStartMicroseconds = 0;  // time with nothing to run shows up as "wait (idle)" in the trace
     Job job;
@@ -1083,19 +1312,19 @@ void JobSystem::Wait(Counter& counter)
     {
         // Pop and run are split so the idle span closes *before* the job starts; otherwise the trace would show the
         // stolen job nested inside "wait (idle)".
-        if (TryPopJob(self, job))
+        if (isIsolated ? TryPopIsolatedJob(self, job) : TryPopJob(self, job))
         {
-            if (idleStartMicroseconds != 0)
-            {
-                profile::RecordZone
-                (
-                    "wait (idle)",
-                    idleStartMicroseconds,
-                    profile::CurrentTimeMicroseconds() - idleStartMicroseconds
-                );
-                idleStartMicroseconds = 0;
-            }
+            idleStartMicroseconds = RecordIdleSpan(idleStartMicroseconds);
             RunJob(self, job);  // help: any job, possibly unrelated to `counter`, shows nested in the trace
+            spinCount = 0;
+            continue;
+        }
+        // Only a wait that asked for background work runs it. No limit here: this thread is waiting for that work.
+        if (!isIsolated && m_BackgroundLane != nullptr &&
+            counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) != 0 && TryPopBackgroundJob(job))
+        {
+            idleStartMicroseconds = RecordIdleSpan(idleStartMicroseconds);
+            RunBackgroundJob(job);
             spinCount = 0;
             continue;
         }
@@ -1112,21 +1341,92 @@ void JobSystem::Wait(Counter& counter)
             std::this_thread::yield();
         }
     }
-    if (idleStartMicroseconds != 0)
+    RecordIdleSpan(idleStartMicroseconds);
+}
+
+// ---- Isolation (Isolate) ---------------------------------------------------------------------------------------------
+// A job that holds a lock and Waits may help with an unrelated job on the same thread, and that job may want the same
+// lock. A region restricts what its Wait runs, without an id in the record. A thread that owns a Chase-Lev deque remembers
+// m_Bottom when the region begins: everything it pops above that was submitted inside the region by this thread, and it
+// never steals. A thief that takes a job of the region runs it in a region of its own (the tag on the counter), because
+// otherwise its nested Wait could help with an unrelated job that blocks on the holder's lock while the holder waits
+// for this job.
+// A thread without a deque of its own has no bottom to remember (a foreign thread, or the JobQueueKind variants that
+// share queues): its region's jobs run where they were submitted. Serial, but the same guarantee.
+IsolationRegion JobSystem::EnterIsolation()
+{
+    const IsolationRegion previous = t_ThreadSlot.m_Isolation;
+    const u32 self = OwnQueueIndex();
+    const bool canQueueJobs = !m_WorkerThreads.empty() && m_QueueKind == JobQueueKind::CHASE_LEV && !IsLockedQueue(self);
+    t_ThreadSlot.m_Isolation = IsolationRegion{
+        .m_SystemId = m_SystemId,
+        .m_WatermarkBottom = canQueueJobs ? m_Queues[self].m_Bottom.load(std::memory_order_relaxed) : 0,
+        .m_CanQueueJobs = canQueueJobs,
+    };
+    return previous;
+}
+
+Isolate::Isolate(JobSystem& system)
+    : m_PreviousRegion(system.EnterIsolation())
+{
+}
+
+Isolate::~Isolate()
+{
+    t_ThreadSlot.m_Isolation = m_PreviousRegion;
+}
+
+void JobSystem::SubmitIsolatedJob(const Job& job)
+{
+    if (job.m_Counter != nullptr)
     {
-        profile::RecordZone
-        (
-            "wait (idle)",
-            idleStartMicroseconds,
-            profile::CurrentTimeMicroseconds() - idleStartMicroseconds
-        );
+        job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed);  // before the job is visible
     }
+    const u32 self = OwnQueueIndex();
+    Job tagged = job;
+    tagged.m_Counter = TagCounterAsIsolated(job.m_Counter);
+    if (!t_ThreadSlot.m_Isolation.m_CanQueueJobs)
+    {
+        RunJob(self, tagged);
+        return;
+    }
+    if (PushJobs(self, &tagged, 1) == 0)
+    {
+        RunJob(self, tagged);
+        m_ThreadStats[self].m_InlineOverflowCount.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    WakeAfterPush();
+}
+
+bool JobSystem::TryPopIsolatedJob(u32 self, Job& job)
+{
+    return t_ThreadSlot.m_Isolation.m_CanQueueJobs && m_Queues[self].ChaseLevPopAbove(t_ThreadSlot.m_Isolation.m_WatermarkBottom, job);
+}
+
+void JobSystem::RunIsolatedJob(u32 self, Job& job)
+{
+    job.m_Counter = RemoveIsolatedTag(job.m_Counter);
+    if (t_ThreadSlot.m_Isolation.m_SystemId == m_SystemId)
+    {
+        RunJob(self, job);  // already in a region of this system: the job's waits belong to that region
+        return;
+    }
+    const IsolationRegion previous = EnterIsolation();
+    RunJob(self, job);
+    t_ThreadSlot.m_Isolation = previous;
 }
 
 // Approximate (relaxed, unlocked) answer. A false positive or negative only costs one extra poll or a short sleep,
 // because sleeping is bounded by WORKER_SLEEP_TIMEOUT_MILLISECONDS and the fence pairing in SubmitJob / WorkerMain.
 bool JobSystem::HasQueuedJobs() const
 {
+    // At the worker limit the lane is not work for this worker: counting it would keep idle workers polling forever.
+    if (m_BackgroundLane != nullptr && m_BackgroundLane->m_QueuedCount.load(std::memory_order_relaxed) != 0 &&
+        m_BackgroundLane->m_RunningCount.load(std::memory_order_relaxed) < m_BackgroundLane->m_WorkerLimit)
+    {
+        return true;
+    }
     if (m_QueueKind == JobQueueKind::SHARED_RING)
     {
         return !m_SharedRing->IsEmpty();
@@ -1181,6 +1481,10 @@ void JobSystem::WorkerMain(u32 threadIndex)
             PassWakeOn();
         }
         if (TryRunOneJob(threadIndex))
+        {
+            continue;
+        }
+        if (TryRunBackgroundJob())
         {
             continue;
         }
@@ -1529,6 +1833,11 @@ void JobSystem::RunFiberLoop(FiberThread& fiberThread)
             spinCount = 0;
             continue;
         }
+        if (isWorker && TryRunBackgroundJob())
+        {
+            spinCount = 0;
+            continue;
+        }
         if (isWorker)
         {
             hasJustWoken = IdleWorker(fiberThread.m_ParkedFiberCount == 0);
@@ -1714,6 +2023,11 @@ JobStats JobSystem::Stats() const
     {
         total.m_BlockingExecutedCount = m_BlockingLane->m_ExecutedCount.load(std::memory_order_relaxed);
         total.m_ExecutedCount += total.m_BlockingExecutedCount;
+    }
+    if (m_BackgroundLane != nullptr)
+    {
+        total.m_BackgroundExecutedCount = m_BackgroundLane->m_ExecutedCount.load(std::memory_order_relaxed);
+        total.m_ExecutedCount += total.m_BackgroundExecutedCount;
     }
     return total;
 }

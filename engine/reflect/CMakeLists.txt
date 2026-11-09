@@ -1,7 +1,7 @@
 # engine/reflect/CMakeLists.txt
 # Target engine::reflect (runtime type registry + JSON), the metagen tool built for the host in the same tree, and
 # metagen_target() (cmake/Metagen.cmake). Tests run every reflected type through both runtime variants.
-add_library(engine_reflect STATIC src/Registry.cpp src/Json.cpp src/CommandLine.cpp src/ProfileStats.cpp)
+add_library(engine_reflect STATIC src/Registry.cpp src/Json.cpp src/Binary.cpp src/CommandLine.cpp src/ProfileStats.cpp)
 add_library(engine::reflect ALIAS engine_reflect)
 target_include_directories(engine_reflect PUBLIC include)
 target_compile_features(engine_reflect PUBLIC cxx_std_20)
@@ -42,8 +42,8 @@ option(ENGINE_REFLECT_BENCH "Build the reflection variant benchmark (200-struct 
 if(ENGINE_BUILD_TESTS AND TARGET metagen)
     foreach(variant table template)
         set(name engine_reflect_tests_${variant})
-        engine_add_tests(${name} DOCTEST LIBS engine::reflect SOURCES tests/ReflectTests.cpp)
-        metagen_target(${name} HEADERS tests/ReflectTestTypes.h tests/ReflectCommentTagTypes.h tests/extra/ReflectTestTypes.h TABLES tests/ReflectTestNodes.meta VARIANT ${variant}
+        engine_add_tests(${name} DOCTEST LIBS engine::reflect SOURCES tests/ReflectTests.cpp tests/ReflectBinaryTests.cpp)
+        metagen_target(${name} HEADERS tests/ReflectTestTypes.h tests/ReflectBinaryTestTypes.h tests/ReflectCommentTagTypes.h tests/extra/ReflectTestTypes.h TABLES tests/ReflectTestNodes.meta VARIANT ${variant}
                        INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/tests")
         target_compile_definitions(${name} PRIVATE REFLECT_TEST_MODULE=${name} REFLECT_TEST_VARIANT="${variant}")
     endforeach()

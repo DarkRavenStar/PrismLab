@@ -1,6 +1,7 @@
 // engine/profile/tests/ProfileTests.cpp
 // Writes a Chrome-trace file with zones, a frame mark and a plot, then checks the JSON text.
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include <profile/Profile.h>
@@ -66,4 +67,56 @@ TEST_CASE(ProfileDropsWhenFullAndIdleIsFree)
     TEST_CHECK(profile::DroppedEventCount() == 3);
     TEST_CHECK(profile::EndCapture());
     std::remove("engine_profile_test_full.json");
+}
+
+// Known durations in, exact numbers out; the same name in a second array must merge with the first.
+TEST_CASE(ProfileSummarizesZonesPerName)
+{
+    const char* path = "engine_profile_test_summary.json";
+    TEST_REQUIRE(profile::BeginCapture(path, 256));
+    constexpr u64 SHORT_DURATIONS[] = { 7, 1, 3, 9, 5 };
+    for (u64 duration : SHORT_DURATIONS)
+    {
+        profile::RecordZone("Short", 100, duration);
+    }
+    profile::RecordZone("Long", 100, 1000);
+    profile::RecordZone("Long", 100, 2000);
+    static const char anotherShortName[] = "Short";
+    profile::RecordZone(anotherShortName, 100, 11);
+    PROFILE_PLOT("NotAZone", 3);
+    PROFILE_FRAME();
+
+    profile::ZoneSummary lines[4];
+    const u32 nameCount = profile::SummarizeZones(lines, 4);
+    TEST_REQUIRE(nameCount == 2);
+    TEST_CHECK(std::strcmp(lines[0].m_Name, "Long") == 0);  // most total time first
+    TEST_CHECK(lines[0].m_Count == 2);
+    TEST_CHECK(lines[0].m_TotalMicroseconds == 3000);
+    TEST_CHECK(lines[0].m_MinMicroseconds == 1000);
+    TEST_CHECK(lines[0].m_MaxMicroseconds == 2000);
+    TEST_CHECK(lines[0].m_MedianMicroseconds == 1000);  // lower middle of an even count
+    TEST_CHECK(lines[0].m_P99Microseconds == 2000);
+    TEST_CHECK(std::strcmp(lines[1].m_Name, "Short") == 0);
+    TEST_CHECK(lines[1].m_Count == 6);
+    TEST_CHECK(lines[1].m_TotalMicroseconds == 36);
+    TEST_CHECK(lines[1].m_MinMicroseconds == 1);
+    TEST_CHECK(lines[1].m_MedianMicroseconds == 5);
+    TEST_CHECK(lines[1].m_P99Microseconds == 11);
+    TEST_CHECK(lines[1].m_MaxMicroseconds == 11);
+
+    profile::ZoneSummary oneLine;
+    TEST_CHECK(profile::SummarizeZones(&oneLine, 1) == 2);  // the count of names, not of lines filled
+    TEST_CHECK(std::strcmp(oneLine.m_Name, "Long") == 0);
+    TEST_CHECK(profile::SummarizeZones(nullptr, 0) == 2);
+
+    const char* summaryPath = "engine_profile_test_summary.txt";
+    TEST_REQUIRE(profile::WriteZoneSummary(summaryPath));
+    TEST_REQUIRE(profile::EndCapture());
+    const std::string table = ReadFileContents(summaryPath);
+    std::remove(summaryPath);
+    std::remove(path);
+    TEST_CHECK(table.find("Long\t2\t3000\t1000\t1000\t2000\t2000\n") != std::string::npos);
+    TEST_CHECK(table.find("Short\t6\t36\t1\t5\t11\t11\n") != std::string::npos);
+    TEST_CHECK(table.find("NotAZone") == std::string::npos);
+    TEST_CHECK(profile::SummarizeZones(nullptr, 0) == 0);  // not capturing any more
 }

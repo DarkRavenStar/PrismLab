@@ -6,11 +6,14 @@
 // deadlock), a full ring runs the job inline instead of losing it, the steal seed changes order but never results,
 // and the 64-byte Job record. Run with 0, 1 and 8 workers so inline mode, one thread and real stealing are all hit.
 // These tests assert correctness only, no timing; the timing numbers live in engine/jobs/bench and the README.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -19,6 +22,15 @@
 #include <doctest/doctest.h>
 #include <jobs/JobSystem.h>
 #include <profile/Profile.h>
+
+#include "../src/Fiber.h"
+
+#if JOBS_FIBER_HAS_STACK_GUARD && defined(__linux__)
+#include <csignal>
+
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -856,6 +868,789 @@ TEST_CASE("JobsFiberWaitSharedCounter")
     system.Wait(shared);
     CHECK(total.load() == 256u);
     CHECK(shared.m_PendingCount.load() == 0);
+}
+
+#if JOBS_FIBER_HAS_STACK_GUARD && defined(__linux__)
+// ---- Fiber stack guard page -----------------------------------------------------------------------------------------
+// The overflow runs in a forked child, because the point of the guard is that the process faults. A signal handler on
+// an alternate stack (the overflowed one cannot run it) reports whether the faulting address was inside the guard
+// page, so the test fails when the overflow runs into anything else, which is what an unguarded stack would do.
+namespace
+{
+constexpr int CHILD_EXIT_FAULT_IN_GUARD = 42;
+constexpr int CHILD_EXIT_FAULT_ELSEWHERE = 43;
+constexpr int CHILD_EXIT_NO_FAULT = 44;
+constexpr std::size_t FAULT_HANDLER_STACK_SIZE = 64 * 1024;
+constexpr u32 GUARD_TEST_FIBER_STACK_SIZE = 64 * 1024;
+// Far more frames than fit in the test's stack; a bound only so the compiler does not call the recursion infinite.
+constexpr u32 OVERFLOW_RECURSION_LIMIT = 1u << 24;
+
+jobs::fiber::FiberStackGuard g_GuardUnderTest;
+
+void ReportFaultAddress(int, siginfo_t* info, void*)
+{
+    const char* const address = static_cast<const char*>(info->si_addr);
+    const bool isInGuard = address >= static_cast<const char*>(g_GuardUnderTest.m_Begin) &&
+                           address < static_cast<const char*>(g_GuardUnderTest.m_End);
+    _exit(isInGuard ? CHILD_EXIT_FAULT_IN_GUARD : CHILD_EXIT_FAULT_ELSEWHERE);
+}
+
+// A frame of 512 bytes, smaller than a page, so the recursion cannot step over the guard.
+u32 RecurseUntilFault(u32 depth)
+{
+    volatile unsigned char frame[512];
+    frame[0] = static_cast<unsigned char>(depth);
+    if (depth == OVERFLOW_RECURSION_LIMIT)
+    {
+        return frame[0];
+    }
+    return RecurseUntilFault(depth + 1) + frame[0];
+}
+
+void OverflowingFiberEntry(void*)
+{
+    RecurseUntilFault(0);
+    _exit(CHILD_EXIT_NO_FAULT);
+}
+
+void IgnoreFiberEntry(void*)
+{
+}
+
+[[noreturn]] void RunOverflowInThisProcess()
+{
+    static unsigned char handlerStack[FAULT_HANDLER_STACK_SIZE];
+    stack_t alternateStack{};
+    alternateStack.ss_sp = handlerStack;
+    alternateStack.ss_size = sizeof(handlerStack);
+    sigaltstack(&alternateStack, nullptr);
+    struct sigaction action{};
+    action.sa_sigaction = ReportFaultAddress;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigaction(SIGSEGV, &action, nullptr);
+    sigaction(SIGBUS, &action, nullptr);
+    jobs::fiber::FiberContext* const threadFiber = jobs::fiber::AcquireThreadFiber();
+    jobs::fiber::FiberContext* const overflowing =
+        jobs::fiber::CreateFiberContext(GUARD_TEST_FIBER_STACK_SIZE, OverflowingFiberEntry, nullptr);
+    g_GuardUnderTest = jobs::fiber::GetFiberStackGuard(overflowing);
+    jobs::fiber::SwitchFiber(threadFiber, overflowing);
+    _exit(CHILD_EXIT_NO_FAULT);
+}
+}  // namespace
+
+TEST_CASE("JobsFiberStackOverflowFaultsInTheGuardPage")
+{
+    const pid_t child = fork();
+    REQUIRE(child >= 0);
+    if (child == 0)
+    {
+        RunOverflowInThisProcess();
+    }
+    int status = 0;
+    REQUIRE(waitpid(child, &status, 0) == child);
+    REQUIRE(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) == CHILD_EXIT_FAULT_IN_GUARD);
+}
+
+// The guard must not cost the fiber any of the stack it asked for, and the byte just above the guard is usable.
+TEST_CASE("JobsFiberStackBytesAboveTheGuardAreUsable")
+{
+    jobs::fiber::FiberContext* const fiber =
+        jobs::fiber::CreateFiberContext(GUARD_TEST_FIBER_STACK_SIZE, IgnoreFiberEntry, nullptr);
+    REQUIRE(fiber != nullptr);
+    const jobs::fiber::FiberStackGuard guard = jobs::fiber::GetFiberStackGuard(fiber);
+    CHECK(guard.m_End > guard.m_Begin);
+    volatile unsigned char* const lowestUsableByte = static_cast<volatile unsigned char*>(guard.m_End);
+    *lowestUsableByte = 0x5A;
+    CHECK(*lowestUsableByte == 0x5A);
+    lowestUsableByte[GUARD_TEST_FIBER_STACK_SIZE - 1] = 0xA5;
+    CHECK(lowestUsableByte[GUARD_TEST_FIBER_STACK_SIZE - 1] == 0xA5);
+    jobs::fiber::DestroyFiberContext(fiber);
+}
+#endif
+
+// ---- Isolation (Isolate) ---------------------------------------------------------------------------------------------
+// Each test runs once without Isolate as the control: the hazard must really happen there, or the isolated run would
+// prove nothing. The one worker is kept busy or the steal order forced, so neither run depends on timing.
+namespace
+{
+constexpr u32 ISOLATION_CONTROL_WAIT_MILLISECONDS = 30;  // long enough for an unrelated job to be picked up if it can be
+
+void SpinUntil(const std::atomic<bool>& flag)
+{
+    while (!flag.load(std::memory_order_acquire))
+    {
+        std::this_thread::yield();
+    }
+}
+
+struct LockThenWaitResult
+{
+    bool m_WasUnrelatedRunInsideLock = false;
+    bool m_WasUnrelatedHelpedAfterTheRegion = false;
+};
+
+// The holder is the only thread that can take the unrelated job: the one worker is held by a blocker. The awaited job
+// runs on a blocking thread, so while the holder waits it has nothing of its own to do.
+LockThenWaitResult RunLockThenWait(bool useIsolate, jobs::JobWaitKind waitKind)
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitKind = waitKind, .m_BlockingThreadCount = 1 });
+    std::atomic<bool> isBlockerRunning{ false };
+    std::atomic<bool> isBlockerReleased{ false };
+    jobs::Counter blocker;
+    system.Submit
+    (
+        "blocker",
+        &blocker,
+        [&isBlockerRunning, &isBlockerReleased]()
+        {
+            isBlockerRunning.store(true, std::memory_order_release);
+            SpinUntil(isBlockerReleased);
+        }
+    );
+    SpinUntil(isBlockerRunning);
+    const std::thread::id holderThread = std::this_thread::get_id();
+    std::atomic<bool> isHoldingLock{ false };
+    std::atomic<bool> wasRunInsideLock{ false };
+    jobs::Counter unrelated;
+    system.Submit
+    (
+        "unrelated",
+        &unrelated,
+        [&isHoldingLock, &wasRunInsideLock, holderThread]()
+        {
+            if (std::this_thread::get_id() == holderThread && isHoldingLock.load(std::memory_order_acquire))
+            {
+                wasRunInsideLock.store(true, std::memory_order_release);
+            }
+        }
+    );
+    {
+        std::optional<jobs::Isolate> isolate;
+        if (useIsolate)
+        {
+            isolate.emplace(system);
+        }
+        isHoldingLock.store(true, std::memory_order_release);
+        jobs::Counter awaited;
+        system.SubmitBlocking
+        (
+            "awaited",
+            &awaited,
+            []()
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(ISOLATION_CONTROL_WAIT_MILLISECONDS));
+            }
+        );
+        system.Wait(awaited);
+        isHoldingLock.store(false, std::memory_order_release);
+    }
+    LockThenWaitResult result;
+    result.m_WasUnrelatedRunInsideLock = wasRunInsideLock.load(std::memory_order_acquire);
+    system.Wait(unrelated);  // the worker is still held: only the end of the region lets this thread help again
+    result.m_WasUnrelatedHelpedAfterTheRegion = jobs::IsCounterDone(unrelated);
+    isBlockerReleased.store(true, std::memory_order_release);
+    system.Wait(blocker);
+    return result;
+}
+
+// A job of the region is stolen by the worker, whose nested Wait must not help with an unrelated job. The unrelated
+// job is queued only once the worker is inside the stolen job, so the worker's steal cannot reach it first.
+bool RunStolenJobWait(bool useIsolate, jobs::JobWaitKind waitKind)
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitKind = waitKind, .m_BlockingThreadCount = 1 });
+    struct StolenJobState  // one pointer in the job's capture: its payload is 40 bytes
+    {
+        std::atomic<bool> m_IsRunning{ false };
+        std::atomic<bool> m_IsUnrelatedQueued{ false };
+        std::atomic<bool> m_IsWaiting{ false };
+        std::atomic<bool> m_WasUnrelatedRun{ false };
+        std::atomic<bool> m_WasRunInside{ false };
+        std::atomic<std::thread::id> m_Thread{ std::thread::id() };
+    };
+    StolenJobState state;
+    StolenJobState* const statePointer = &state;
+    jobs::Counter stolen;
+    {
+        std::optional<jobs::Isolate> isolate;
+        if (useIsolate)
+        {
+            isolate.emplace(system);
+        }
+        jobs::JobSystem* const systemPointer = &system;
+        system.Submit
+        (
+            "stolen",
+            &stolen,
+            [systemPointer, statePointer]()
+            {
+                statePointer->m_Thread.store(std::this_thread::get_id(), std::memory_order_release);
+                statePointer->m_IsRunning.store(true, std::memory_order_release);
+                SpinUntil(statePointer->m_IsUnrelatedQueued);
+                jobs::Counter awaited;
+                systemPointer->SubmitBlocking
+                (
+                    "awaited",
+                    &awaited,
+                    [statePointer]()
+                    {
+                        const auto deadline = std::chrono::steady_clock::now() +
+                                              std::chrono::milliseconds(ISOLATION_CONTROL_WAIT_MILLISECONDS);
+                        while (!statePointer->m_WasUnrelatedRun.load(std::memory_order_acquire) &&
+                               std::chrono::steady_clock::now() < deadline)
+                        {
+                            std::this_thread::yield();
+                        }
+                    }
+                );
+                statePointer->m_IsWaiting.store(true, std::memory_order_release);
+                systemPointer->Wait(awaited);
+                statePointer->m_IsWaiting.store(false, std::memory_order_release);
+            }
+        );
+    }
+    SpinUntil(state.m_IsRunning);
+    jobs::Counter unrelated;
+    system.Submit
+    (
+        "unrelated",
+        &unrelated,
+        [statePointer]()
+        {
+            if (std::this_thread::get_id() == statePointer->m_Thread.load(std::memory_order_acquire) &&
+                statePointer->m_IsWaiting.load(std::memory_order_acquire))
+            {
+                statePointer->m_WasRunInside.store(true, std::memory_order_release);
+            }
+            statePointer->m_WasUnrelatedRun.store(true, std::memory_order_release);
+        }
+    );
+    state.m_IsUnrelatedQueued.store(true, std::memory_order_release);
+    while (!jobs::IsCounterDone(stolen))  // poll: this thread must not help, or it would take the unrelated job itself
+    {
+        std::this_thread::yield();
+    }
+    system.Wait(unrelated);
+    return state.m_WasRunInside.load(std::memory_order_acquire);
+}
+}  // namespace
+
+TEST_CASE("JobsIsolationKeepsUnrelatedJobsOffALockHolder")
+{
+    for (jobs::JobWaitKind waitKind : { jobs::JobWaitKind::HELP, jobs::JobWaitKind::SUSPEND_FIBER })
+    {
+        CAPTURE(static_cast<int>(waitKind));
+        const LockThenWaitResult control = RunLockThenWait(false, waitKind);
+        CHECK(control.m_WasUnrelatedRunInsideLock);
+        const LockThenWaitResult isolated = RunLockThenWait(true, waitKind);
+        CHECK_FALSE(isolated.m_WasUnrelatedRunInsideLock);
+        CHECK(isolated.m_WasUnrelatedHelpedAfterTheRegion);
+    }
+}
+
+TEST_CASE("JobsIsolationCoversStolenJobs")
+{
+    for (jobs::JobWaitKind waitKind : { jobs::JobWaitKind::HELP, jobs::JobWaitKind::SUSPEND_FIBER })
+    {
+        CAPTURE(static_cast<int>(waitKind));
+        CHECK(RunStolenJobWait(false, waitKind));
+        CHECK_FALSE(RunStolenJobWait(true, waitKind));
+    }
+}
+
+// The inner region leaves the outer region's job queued, and RunOneQueuedJob obeys the region like Wait.
+TEST_CASE("JobsNestedIsolationIsStricter")
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1 });
+    std::atomic<bool> isBlockerRunning{ false };
+    std::atomic<bool> isBlockerReleased{ false };
+    jobs::Counter blocker;
+    system.Submit
+    (
+        "blocker",
+        &blocker,
+        [&isBlockerRunning, &isBlockerReleased]()
+        {
+            isBlockerRunning.store(true, std::memory_order_release);
+            SpinUntil(isBlockerReleased);
+        }
+    );
+    SpinUntil(isBlockerRunning);
+    std::atomic<bool> wasOuterRun{ false };
+    {
+        jobs::Isolate outerRegion(system);
+        jobs::Counter outer;
+        system.Submit
+        (
+            "outer",
+            &outer,
+            [&wasOuterRun]()
+            {
+                wasOuterRun.store(true, std::memory_order_release);
+            }
+        );
+        {
+            jobs::Isolate innerRegion(system);
+            CHECK_FALSE(system.RunOneQueuedJob());
+            std::atomic<bool> wasInnerRun{ false };
+            jobs::Counter inner;
+            system.Submit
+            (
+                "inner",
+                &inner,
+                [&wasInnerRun]()
+                {
+                    wasInnerRun.store(true, std::memory_order_release);
+                }
+            );
+            system.Wait(inner);
+            CHECK(wasInnerRun.load(std::memory_order_acquire));
+            CHECK_FALSE(wasOuterRun.load(std::memory_order_acquire));
+        }
+        system.Wait(outer);  // back in the outer region, where this job belongs
+        CHECK(wasOuterRun.load(std::memory_order_acquire));
+    }
+    isBlockerReleased.store(true, std::memory_order_release);
+    system.Wait(blocker);
+}
+
+// A region must not turn into serial work on the variant that can queue, and must finish on every variant.
+TEST_CASE("JobsIsolationCompletesOnEveryVariant")
+{
+    const jobs::JobQueueKind queueKinds[] = {
+        jobs::JobQueueKind::CHASE_LEV,
+        jobs::JobQueueKind::SPIN_LOCK,
+        jobs::JobQueueKind::SHARED_RING,
+    };
+    const jobs::ParallelForKind parallelForKinds[] = {
+        jobs::ParallelForKind::SPLIT_HALVES,
+        jobs::ParallelForKind::EAGER_CHUNKS,
+        jobs::ParallelForKind::EAGER_BATCHES,
+    };
+    constexpr u32 ITEM_COUNT = 64;
+    for (jobs::JobQueueKind queueKind : queueKinds)
+    {
+        for (jobs::ParallelForKind parallelForKind : parallelForKinds)
+        {
+            for (u32 workers : WORKER_COUNTS)
+            {
+                CAPTURE(static_cast<int>(queueKind));
+                CAPTURE(static_cast<int>(parallelForKind));
+                CAPTURE(workers);
+                jobs::JobSystem system({
+                    .m_WorkerThreadCount = workers,
+                    .m_QueueKind = queueKind,
+                    .m_ParallelForKind = parallelForKind,
+                });
+                jobs::Isolate isolate(system);
+                std::atomic<u32> visitedCount{ 0 };
+                std::atomic<u64> threadMask{ 0 };
+                jobs::JobSystem* const systemPointer = &system;
+                system.ParallelFor
+                (
+                    "isolated",
+                    ITEM_COUNT,
+                    1,
+                    [&visitedCount, &threadMask, systemPointer](u32 begin, u32 end, u32)
+                    {
+                        const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(100);
+                        while (std::chrono::steady_clock::now() < deadline)
+                        {
+                        }
+                        threadMask.fetch_or(u64{ 1 } << systemPointer->CurrentThreadIndex(), std::memory_order_relaxed);
+                        visitedCount.fetch_add(end - begin, std::memory_order_relaxed);
+                    }
+                );
+                CHECK(visitedCount.load() == ITEM_COUNT);
+                if (queueKind == jobs::JobQueueKind::CHASE_LEV && workers == 8)
+                {
+                    CHECK((threadMask.load() & (threadMask.load() - 1)) != 0);  // more than one thread took a chunk
+                }
+                if (queueKind != jobs::JobQueueKind::SHARED_RING)
+                {
+                    CHECK(Fibonacci(system, 15) == 610u);  // a recursive fork-join stays bounded inside a region
+                }
+            }
+        }
+    }
+}
+
+// ---- Background lane (SubmitBackground) ------------------------------------------------------------------------------
+namespace
+{
+constexpr u32 BACKGROUND_TEST_WAIT_MILLISECONDS = 30;
+constexpr u32 SLEEP_PAST_WORKER_IDLE_MILLISECONDS = 20;  // long enough for the workers to be asleep
+
+// Holds the one worker of a system until `release` is set, so nothing can leave a queue on its own.
+struct BlockedWorker
+{
+    std::atomic<bool> m_IsRunning{ false };
+    std::atomic<bool> m_IsReleased{ false };
+    jobs::Counter m_Counter;
+
+    void Block(jobs::JobSystem& system)
+    {
+        BlockedWorker* const self = this;
+        system.Submit
+        (
+            "blocker",
+            &m_Counter,
+            [self]()
+            {
+                self->m_IsRunning.store(true, std::memory_order_release);
+                SpinUntil(self->m_IsReleased);
+            }
+        );
+        SpinUntil(m_IsRunning);
+    }
+
+    void Release(jobs::JobSystem& system)
+    {
+        m_IsReleased.store(true, std::memory_order_release);
+        system.Wait(m_Counter);
+    }
+};
+}  // namespace
+
+// The claim of the lane: a thread waiting for something else does not pick up a long job, and a plain Submit of the
+// same job in the same position is exactly what it picks up (the control).
+TEST_CASE("JobsWaitDoesNotPickUpBackgroundJobs")
+{
+    for (bool useBackgroundLane : { true, false })
+    {
+        CAPTURE(useBackgroundLane);
+        jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
+        BlockedWorker worker;
+        worker.Block(system);
+        std::atomic<bool> wasRun{ false };
+        jobs::Counter longJob;
+        const auto body = [&wasRun]()
+        {
+            wasRun.store(true, std::memory_order_release);
+        };
+        if (useBackgroundLane)
+        {
+            system.SubmitBackground("long", &longJob, body);
+        }
+        else
+        {
+            system.Submit("long", &longJob, body);
+        }
+        jobs::Counter awaited;
+        system.SubmitBlocking
+        (
+            "awaited",
+            &awaited,
+            []()
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(BACKGROUND_TEST_WAIT_MILLISECONDS));
+            }
+        );
+        system.Wait(awaited);
+        CHECK(wasRun.load(std::memory_order_acquire) == !useBackgroundLane);
+        worker.Release(system);
+        system.Wait(longJob);
+        CHECK(wasRun.load(std::memory_order_acquire));
+    }
+}
+
+// A Wait on a background counter must help, or a pool whose workers are all busy or waiting would never reach the job.
+TEST_CASE("JobsWaitOnABackgroundCounterRunsTheJob")
+{
+    for (jobs::JobWaitKind waitKind : { jobs::JobWaitKind::HELP, jobs::JobWaitKind::SUSPEND_FIBER })
+    {
+        CAPTURE(static_cast<int>(waitKind));
+        jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitKind = waitKind });
+        BlockedWorker worker;
+        worker.Block(system);
+        jobs::Counter longJob;
+        BlockedWorker* const workerPointer = &worker;
+        system.SubmitBackground
+        (
+            "long",
+            &longJob,
+            [workerPointer]()
+            {
+                workerPointer->m_IsReleased.store(true, std::memory_order_release);  // only this job frees the worker
+            }
+        );
+        system.Wait(longJob);
+        CHECK(jobs::IsCounterDone(longJob));
+        CHECK(longJob.m_BackgroundPendingCount.load() == 0);
+        worker.Release(system);
+    }
+}
+
+TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
+{
+    struct LimitCase
+    {
+        u32 m_WorkerCount;
+        u32 m_RequestedLimit;
+        u32 m_ExpectedLimit;
+    };
+    const LimitCase limitCases[] = {
+        { 1, 0, 1 },
+        { 2, 0, 1 },
+        { 4, 0, 3 },
+        { 8, 0, 6 },
+        { 4, 2, 2 },
+    };
+    constexpr u32 JOB_COUNT = 24;
+    for (const LimitCase limitCase : limitCases)
+    {
+        CAPTURE(limitCase.m_WorkerCount);
+        CAPTURE(limitCase.m_RequestedLimit);
+        jobs::JobSystem system({
+            .m_WorkerThreadCount = limitCase.m_WorkerCount,
+            .m_BackgroundWorkerLimit = limitCase.m_RequestedLimit,
+        });
+        struct Running
+        {
+            std::atomic<u32> m_Count{ 0 };
+            std::atomic<u32> m_Peak{ 0 };
+        };
+        Running running;
+        Running* const runningPointer = &running;
+        jobs::Counter longJobs;
+        for (u32 i = 0; i < JOB_COUNT; ++i)
+        {
+            system.SubmitBackground
+            (
+                "long",
+                &longJobs,
+                [runningPointer]()
+                {
+                    const u32 count = runningPointer->m_Count.fetch_add(1, std::memory_order_relaxed) + 1;
+                    u32 peak = runningPointer->m_Peak.load(std::memory_order_relaxed);
+                    while (peak < count && !runningPointer->m_Peak.compare_exchange_weak(peak, count))
+                    {
+                    }
+                    std::this_thread::sleep_for(std::chrono::microseconds(500));
+                    runningPointer->m_Count.fetch_sub(1, std::memory_order_relaxed);
+                }
+            );
+        }
+        // Poll, not Wait: a Wait on this counter would run jobs on this thread, outside the worker limit.
+        while (!jobs::IsCounterDone(longJobs))
+        {
+            std::this_thread::sleep_for(std::chrono::microseconds(50));
+        }
+        CHECK(running.m_Peak.load() <= limitCase.m_ExpectedLimit);
+        CHECK(running.m_Peak.load() >= 1);
+        CHECK(system.Stats().m_BackgroundExecutedCount == JOB_COUNT);
+        CHECK(system.Stats().m_ExecutedCount == JOB_COUNT);
+    }
+}
+
+// Ordinary work goes first: the worker is freed with one job of each kind queued, the background job queued first.
+TEST_CASE("JobsWorkersPreferOrdinaryJobsOverBackgroundJobs")
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1 });
+    BlockedWorker worker;
+    worker.Block(system);
+    std::atomic<u32> nextRank{ 0 };
+    std::atomic<u32> backgroundRank{ 0 };
+    std::atomic<u32> ordinaryRank{ 0 };
+    jobs::Counter counter;
+    system.SubmitBackground
+    (
+        "background",
+        &counter,
+        [&nextRank, &backgroundRank]()
+        {
+            backgroundRank.store(nextRank.fetch_add(1) + 1);
+        }
+    );
+    system.Submit
+    (
+        "ordinary",
+        &counter,
+        [&nextRank, &ordinaryRank]()
+        {
+            ordinaryRank.store(nextRank.fetch_add(1) + 1);
+        }
+    );
+    worker.m_IsReleased.store(true, std::memory_order_release);
+    while (!jobs::IsCounterDone(counter))  // poll: this thread must not run either job itself
+    {
+        std::this_thread::yield();
+    }
+    system.Wait(worker.m_Counter);
+    CHECK(ordinaryRank.load() == 1u);
+    CHECK(backgroundRank.load() == 2u);
+}
+
+// A background job waiting for another one, with one slot of the limit: the waiter must take the nested job itself.
+TEST_CASE("JobsNestedBackgroundJobsFinishAtALimitOfOne")
+{
+    for (jobs::JobWaitKind waitKind : { jobs::JobWaitKind::HELP, jobs::JobWaitKind::SUSPEND_FIBER })
+    {
+        CAPTURE(static_cast<int>(waitKind));
+        jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WaitKind = waitKind, .m_BackgroundWorkerLimit = 1 });
+        std::atomic<bool> wasNestedRun{ false };
+        jobs::Counter outer;
+        jobs::JobSystem* const systemPointer = &system;
+        std::atomic<bool>* const wasNestedRunPointer = &wasNestedRun;
+        system.SubmitBackground
+        (
+            "outer",
+            &outer,
+            [systemPointer, wasNestedRunPointer]()
+            {
+                jobs::Counter nested;
+                systemPointer->SubmitBackground
+                (
+                    "nested",
+                    &nested,
+                    [wasNestedRunPointer]()
+                    {
+                        wasNestedRunPointer->store(true, std::memory_order_release);
+                    }
+                );
+                systemPointer->Wait(nested);
+            }
+        );
+        system.Wait(outer);
+        CHECK(wasNestedRun.load(std::memory_order_acquire));
+    }
+}
+
+// A worker asleep must be woken by a background submit; nothing else would ever run the job (this thread only polls).
+TEST_CASE("JobsBackgroundSubmitWakesASleepingWorker")
+{
+    for (jobs::JobWakeKind wakeKind : { jobs::JobWakeKind::FUTEX, jobs::JobWakeKind::CONDITION_VARIABLE })
+    {
+        CAPTURE(static_cast<int>(wakeKind));
+        jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WakeKind = wakeKind });
+        for (u32 round = 0; round < 10; ++round)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_PAST_WORKER_IDLE_MILLISECONDS));
+            std::atomic<bool> wasRun{ false };
+            jobs::Counter counter;
+            system.SubmitBackground
+            (
+                "long",
+                &counter,
+                [&wasRun]()
+                {
+                    wasRun.store(true, std::memory_order_release);
+                }
+            );
+            while (!jobs::IsCounterDone(counter))
+            {
+                std::this_thread::yield();
+            }
+            CHECK(wasRun.load(std::memory_order_acquire));
+        }
+    }
+}
+
+// Where SubmitBackground runs the job on the caller: inline mode, capacity 0, a full lane, inside an Isolate.
+TEST_CASE("JobsBackgroundJobsOnTheCaller")
+{
+    const std::thread::id caller = std::this_thread::get_id();
+    const auto runsOnCaller = [caller](jobs::JobSystem& system)
+    {
+        std::thread::id ranOn;
+        jobs::Counter counter;
+        system.SubmitBackground
+        (
+            "long",
+            &counter,
+            [&ranOn]()
+            {
+                ranOn = std::this_thread::get_id();
+            }
+        );
+        const bool wasDoneAtOnce = jobs::IsCounterDone(counter);
+        system.Wait(counter);
+        return wasDoneAtOnce && ranOn == caller;
+    };
+    {
+        jobs::JobSystem inlineSystem(0u);
+        CHECK(runsOnCaller(inlineSystem));
+    }
+    {
+        jobs::JobSystem noLane({ .m_WorkerThreadCount = 1, .m_BackgroundQueueCapacity = 0 });
+        CHECK(runsOnCaller(noLane));
+    }
+    {
+        jobs::JobSystem regionSystem({ .m_WorkerThreadCount = 1 });
+        jobs::Isolate isolate(regionSystem);
+        CHECK(runsOnCaller(regionSystem));
+    }
+    {
+        jobs::JobSystem fullLane({ .m_WorkerThreadCount = 1, .m_BackgroundQueueCapacity = 1 });
+        BlockedWorker worker;
+        worker.Block(fullLane);
+        std::atomic<bool> wasQueuedRun{ false };
+        jobs::Counter queued;
+        fullLane.SubmitBackground
+        (
+            "fills the lane",
+            &queued,
+            [&wasQueuedRun]()
+            {
+                wasQueuedRun.store(true, std::memory_order_release);
+            }
+        );
+        CHECK(runsOnCaller(fullLane));
+        CHECK_FALSE(wasQueuedRun.load(std::memory_order_acquire));
+        worker.Release(fullLane);
+        fullLane.Wait(queued);
+        CHECK(wasQueuedRun.load(std::memory_order_acquire));
+    }
+}
+
+// The profiler's per-name summary sees every job by its Submit name: exact counts, durations at least the time spent.
+TEST_CASE("JobsZoneSummaryCountsJobsPerName")
+{
+    const char* path = "engine_jobs_test_zone_summary.json";
+    REQUIRE(profile::BeginCapture(path, 4096));
+    {
+        jobs::JobSystem system({ .m_WorkerThreadCount = 4 });
+        const auto spinTwentyMicroseconds = []()
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(20);
+            while (std::chrono::steady_clock::now() < deadline)
+            {
+            }
+        };
+        jobs::Counter counter;
+        for (u32 i = 0; i < 100; ++i)
+        {
+            system.Submit("alpha", &counter, spinTwentyMicroseconds);
+        }
+        for (u32 i = 0; i < 40; ++i)
+        {
+            system.Submit("beta", &counter, spinTwentyMicroseconds);
+        }
+        system.Wait(counter);
+    }
+    profile::ZoneSummary lines[8];
+    const u32 nameCount = profile::SummarizeZones(lines, 8);
+    u32 alphaCount = 0;
+    u32 betaCount = 0;
+    u64 alphaMinimum = 0;
+    for (u32 i = 0; i < std::min(nameCount, 8u); ++i)
+    {
+        if (std::strcmp(lines[i].m_Name, "alpha") == 0)
+        {
+            alphaCount = lines[i].m_Count;
+            alphaMinimum = lines[i].m_MinMicroseconds;
+        }
+        if (std::strcmp(lines[i].m_Name, "beta") == 0)
+        {
+            betaCount = lines[i].m_Count;
+        }
+    }
+    CHECK(profile::DroppedEventCount() == 0);
+    REQUIRE(profile::EndCapture());
+    std::filesystem::remove(path);
+    CHECK(alphaCount == 100u);
+    CHECK(betaCount == 40u);
+    CHECK(alphaMinimum >= 19u);  // the clock truncates each end to whole microseconds
 }
 
 // ---- Blocking lane (SubmitBlocking) --------------------------------------------------------------------------------

@@ -7,11 +7,17 @@
 //   write      WriteJson of 10k objects (one vector), fast paths on (template variant has them)
 //   read       ReadJson of the same text
 //   write/read generic: the same with JsonOptions::m_UseFastPaths = false (the table walk in both variants)
+//   binary_write/read: WriteBinary and ReadBinary of the same 10k objects (with strings and small vectors)
+//   bulk_*: JSON and binary of 1M tightly packed points, where binary copies whole runs
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
+#include <core/Allocator.h>
+#include <core/Array.h>
+#include <reflect/Binary.h>
 #include <reflect/Json.h>
 #include <reflect/Registry.h>
 
@@ -23,6 +29,7 @@ namespace
 {
 constexpr int OBJECT_COUNT = 10000;
 constexpr int LOOKUP_COUNT = 1000000;
+constexpr int BULK_POINT_COUNT = 1000000;
 constexpr int REPEAT_COUNT = 5; // best of
 
 double NowSeconds()
@@ -178,6 +185,79 @@ int main()
     const bool isRoundTripEqual = text == genericText && readBack.m_Items.size() == world.m_Items.size() &&
                                   readBack.m_Items[9999].m_F == "item 9999";
 
+    core::Allocator allocator = core::HeapAllocator();
+    core::Array<u8> binaryBytes(allocator);
+    bool isBinaryOk = true;
+    const double binaryWriteSeconds = MeasureBestSeconds
+    (
+        [&]
+        {
+            isBinaryOk &= reflect::WriteBinary(binaryBytes, &world, *worldType, {}, allocator) == reflect::BinaryStatus::OK;
+        }
+    );
+    bench::World binaryReadBack;
+    const double binaryReadSeconds = MeasureBestSeconds
+    (
+        [&]
+        {
+            binaryReadBack.m_Items.clear();
+            isBinaryOk &= reflect::ReadBinary(core::AsSpan(std::as_const(binaryBytes)), &binaryReadBack, *worldType, allocator).m_Status == reflect::BinaryStatus::OK;
+        }
+    );
+    isBinaryOk = isBinaryOk && binaryReadBack.m_Items.size() == world.m_Items.size() && binaryReadBack.m_Items[9999].m_F == "item 9999";
+
+    const reflect::TypeInfo* bulkType = reflect::TypeOf<bench::BulkWorld>(registry);
+    if (!bulkType)
+    {
+        std::printf("bulk type missing\n");
+        return 1;
+    }
+
+    bench::BulkWorld bulk;
+    bulk.m_Points.resize(BULK_POINT_COUNT);
+    for (int i = 0; i < BULK_POINT_COUNT; ++i)
+    {
+        const f32 value = static_cast<f32>(i) * 0.25f;
+        bulk.m_Points[static_cast<size_t>(i)] = { value, value + 1.5f, value * 3.0f, static_cast<u32>(i) };
+    }
+
+    std::string bulkText;
+    const double bulkJsonWriteSeconds = MeasureBestSeconds
+    (
+        [&]
+        {
+            reflect::WriteJson(bulkText, &bulk, *bulkType, fastOptions);
+        }
+    );
+    bench::BulkWorld bulkJsonReadBack;
+    const double bulkJsonReadSeconds = MeasureBestSeconds
+    (
+        [&]
+        {
+            bulkJsonReadBack.m_Points.clear();
+            isBinaryOk &= reflect::ReadJson(bulkText, &bulkJsonReadBack, *bulkType, fastOptions).m_IsOk;
+        }
+    );
+    core::Array<u8> bulkBytes(allocator);
+    const double bulkBinaryWriteSeconds = MeasureBestSeconds
+    (
+        [&]
+        {
+            isBinaryOk &= reflect::WriteBinary(bulkBytes, &bulk, *bulkType, {}, allocator) == reflect::BinaryStatus::OK;
+        }
+    );
+    bench::BulkWorld bulkBinaryReadBack;
+    const double bulkBinaryReadSeconds = MeasureBestSeconds
+    (
+        [&]
+        {
+            bulkBinaryReadBack.m_Points.clear();
+            isBinaryOk &= reflect::ReadBinary(core::AsSpan(std::as_const(bulkBytes)), &bulkBinaryReadBack, *bulkType, allocator).m_Status == reflect::BinaryStatus::OK;
+        }
+    );
+    isBinaryOk = isBinaryOk && bulkBinaryReadBack.m_Points.size() == bulk.m_Points.size() &&
+                 std::memcmp(bulkBinaryReadBack.m_Points.data(), bulk.m_Points.data(), bulk.m_Points.size() * sizeof(bench::BulkPoint)) == 0;
+
     std::printf("variant %s\n", REFLECT_BENCH_VARIANT);
     std::printf("types %zu\n", registry.m_Types.size());
     std::printf("register %.3f ms\n", registerSeconds * 1000.0);
@@ -188,6 +268,15 @@ int main()
     std::printf("write_generic %.3f ms\n", writeGenericSeconds * 1000.0);
     std::printf("read_generic %.3f ms\n", readGenericSeconds * 1000.0);
     std::printf("json_bytes %zu\n", jsonSize);
-    std::printf("roundtrip %s\n", isReadOk && isRoundTripEqual ? "ok" : "FAILED");
-    return isReadOk && isRoundTripEqual ? 0 : 1;
+    std::printf("binary_write %.3f ms\n", binaryWriteSeconds * 1000.0);
+    std::printf("binary_read %.3f ms\n", binaryReadSeconds * 1000.0);
+    std::printf("binary_bytes %llu\n", static_cast<unsigned long long>(binaryBytes.m_Count));
+    std::printf("bulk_json_write %.3f ms\n", bulkJsonWriteSeconds * 1000.0);
+    std::printf("bulk_json_read %.3f ms\n", bulkJsonReadSeconds * 1000.0);
+    std::printf("bulk_json_bytes %zu\n", bulkText.size());
+    std::printf("bulk_binary_write %.3f ms\n", bulkBinaryWriteSeconds * 1000.0);
+    std::printf("bulk_binary_read %.3f ms\n", bulkBinaryReadSeconds * 1000.0);
+    std::printf("bulk_binary_bytes %llu\n", static_cast<unsigned long long>(bulkBytes.m_Count));
+    std::printf("roundtrip %s\n", isReadOk && isRoundTripEqual && isBinaryOk ? "ok" : "FAILED");
+    return isReadOk && isRoundTripEqual && isBinaryOk ? 0 : 1;
 }

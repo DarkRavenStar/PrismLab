@@ -27,3 +27,4 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
 - `compile_shaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
 - `scene_screenshots.py`: runs the editor headless on every demo scene and checks the screenshots.
 - `vsdev.cmd`: loads the Visual Studio build environment for the current shell.
+- `symbolize_crash.py`: turns a crash report from `engine::platform` (Linux, Android, HarmonyOS) into function names, using kept unstripped files matched by build id. `--selftest` checks the parser.

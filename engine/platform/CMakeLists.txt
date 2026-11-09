@@ -1,10 +1,13 @@
 # engine/platform/CMakeLists.txt
-# Target engine::platform: thread QoS and core placement, native trace markers, thermal state, bundled assets, virtual memory.
+# Target engine::platform: thread QoS and core placement, native trace markers, thermal state, bundled assets, virtual memory,
+# file change notification and crash files.
 # The back end is chosen by the compiler's predefined macros (_WIN32, __ANDROID__, __OHOS__, __linux__), not by CMake options.
 set(ENGINE_PLATFORM_PIX_INCLUDE_DIR "" CACHE PATH "Folder holding pix3.h (WinPixEventRuntime); empty = no PIX markers on Windows")
 
 add_library(engine_platform STATIC
     src/Assets.cpp
+    src/CrashHandler.cpp
+    src/FileWatcher.cpp
     src/PlatformContext.cpp
     src/Thermal.cpp
     src/ThreadQos.cpp
@@ -38,5 +41,14 @@ if(WIN32 AND ENGINE_PLATFORM_PIX_INCLUDE_DIR AND EXISTS "${ENGINE_PLATFORM_PIX_I
 endif()
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_platform_tests DOCTEST LIBS engine::platform SOURCES tests/PlatformTests.cpp)
+    # The program CrashHandlerTests.cpp starts: it installs the handler and crashes on purpose.
+    add_executable(engine_platform_crash_child tests/CrashChild.cpp)
+    target_link_libraries(engine_platform_crash_child PRIVATE engine::platform)
+    engine_target_warnings(engine_platform_crash_child)
+    engine_embed_manifest(engine_platform_crash_child)
+
+    engine_add_tests(engine_platform_tests DOCTEST LIBS engine::platform engine::jobs
+                     SOURCES tests/PlatformTests.cpp tests/FileWatcherTests.cpp tests/CrashHandlerTests.cpp)
+    add_dependencies(engine_platform_tests engine_platform_crash_child)
+    target_compile_definitions(engine_platform_tests PRIVATE ENGINE_CRASH_CHILD_PATH="$<TARGET_FILE:engine_platform_crash_child>")
 endif()

@@ -51,8 +51,12 @@ constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
 struct Counter
 {
     std::atomic<i32> m_PendingCount{ 0 };
+    // How many of the pending jobs are background jobs (SubmitBackground): Wait on this counter may run those.
+    // Beside m_PendingCount on purpose: it fills the padding before the pointer, so the record stays 16 bytes.
+    std::atomic<i32> m_BackgroundPendingCount{ 0 };
     std::atomic<void*> m_ParkedWaiter{ nullptr };  // JobSystem.cpp's ParkedFiber record, set while the flag is in
 };
+static_assert(sizeof(void*) != 8 || sizeof(Counter) == 16, "a counter stays two words: many are made per frame");
 // Far above any real job count, so the flag never mixes with the count of jobs.
 constexpr i32 COUNTER_PARKED_WAITER = 1 << 30;
 
@@ -118,6 +122,12 @@ constexpr u32 DEFAULT_BLOCKING_THREAD_COUNT = 2;
 // SubmitBlocking: jobs queued for the blocking threads; a submit that finds the queue full runs the job on the caller.
 constexpr u32 DEFAULT_BLOCKING_QUEUE_CAPACITY = 256;
 
+// SubmitBackground: the share of the workers that may run background jobs at once, as reference engine caps its low-priority
+// tasks (ratio 0.75), so frame-critical jobs always find a thread.
+constexpr u32 DEFAULT_BACKGROUND_WORKER_PERCENT = 75;
+// SubmitBackground: jobs queued for the background lane; a submit that finds the lane full runs the job on the caller.
+constexpr u32 DEFAULT_BACKGROUND_QUEUE_CAPACITY = 1024;
+
 // Called once on each worker thread, on that thread, before it takes its first job (priority, core placement, trace names).
 // `userData` is JobSystemDesc::m_WorkerStartUserData; `workerIndex` is 1..N (thread 0 is the creating thread).
 // engine/platform provides platform::ApplyJobWorkerRoleCallback for this slot.
@@ -144,6 +154,10 @@ struct JobSystemDesc
     // SubmitBlocking's own threads; 0 = SubmitBlocking runs the job on the calling thread. Inline mode starts none.
     u32 m_BlockingThreadCount = DEFAULT_BLOCKING_THREAD_COUNT;
     u32 m_BlockingQueueCapacity = DEFAULT_BLOCKING_QUEUE_CAPACITY;
+    // SubmitBackground: workers that may run background jobs at once. 0 = DEFAULT_BACKGROUND_WORKER_PERCENT of the
+    // workers, at least 1, and at most all but one (one worker on a one-worker system).
+    u32 m_BackgroundWorkerLimit = 0;
+    u32 m_BackgroundQueueCapacity = DEFAULT_BACKGROUND_QUEUE_CAPACITY;  // 0 = SubmitBackground runs the job on the caller
     // Every job run while engine/profile captures records a zone named after the job (Submit's `name`).
     bool m_ShouldRecordJobZones = true;
     WorkerStartCallback m_WorkerStartCallback = nullptr;  // null = workers start without a hook
@@ -156,7 +170,7 @@ struct Job
 {
     void (*m_RunFunction)(void* payload) = nullptr;
     const char* m_Name = nullptr;  // string literal (profiler zone name)
-    Counter* m_Counter = nullptr;
+    Counter* m_Counter = nullptr;  // while queued, its low bit says "submitted inside an Isolate" (JobSystem.cpp)
     alignas(8) unsigned char m_Payload[JOB_PAYLOAD_SIZE];
 };
 static_assert(sizeof(Job) == JOB_RECORD_SIZE, "a job is exactly one cache line");
@@ -175,6 +189,17 @@ struct JobStats
     u64 m_ParallelForCallCount = 0;
     u64 m_ParallelForItemCount = 0;
     u64 m_BlockingExecutedCount = 0;  // SubmitBlocking jobs run by the blocking threads (also in m_ExecutedCount)
+    u64 m_BackgroundExecutedCount = 0;  // SubmitBackground jobs (also in m_ExecutedCount)
+};
+
+// What a thread remembers about the isolated region it is in: which system, the bottom of its own deque when the region
+// began (jobs at or above it were submitted inside the region), and whether it has a deque of its own to queue on.
+// DOD: a plain record, held in a thread_local of JobSystem.cpp and saved and restored by Isolate.
+struct IsolationRegion
+{
+    u64 m_SystemId = 0;  // 0 = not in a region
+    i64 m_WatermarkBottom = 0;
+    bool m_CanQueueJobs = false;
 };
 
 // OOP on purpose: the class owns the worker std::threads, the aligned queue array and the sleep mutex / condition
@@ -220,6 +245,22 @@ public:
         SubmitBlockingJob(job);
     }
 
+    // For long work that computes (a shader compile, a mesh build, an upload preparation): a job that takes a long
+    // time on a worker and that a frame must not wait behind. It goes in a FIFO lane apart from the deques:
+    //   - Wait does not run it, except a Wait on a counter that has background jobs pending. So a waiter returns as soon
+    //     as its own jobs are done instead of being held by a long job it picked up.
+    //   - Workers take it only when no ordinary job is left, and at most m_BackgroundWorkerLimit of them at once, so
+    //     ordinary jobs always find a worker.
+    // `counter` works as for Submit. Work that sleeps instead of computing (a file, a child process) goes through
+    // SubmitBlocking. Inline mode, a lane of capacity 0, a full lane or a call inside an Isolate run it here.
+    template <typename Function>
+    void SubmitBackground(const char* name, Counter* counter, Function function)
+    {
+        Job job;
+        FillJob(job, name, counter, function);
+        SubmitBackgroundJob(job);
+    }
+
     // Builds the record Submit would queue, without queueing it: fill an array of these and pass it to SubmitBatch.
     template <typename Function>
     static Job MakeJob(const char* name, Counter* counter, Function function)
@@ -255,18 +296,24 @@ public:
     void SubmitBatch(const Job* batch, u32 count);
 
     // Called by the submitter of a group (and by ParallelFor itself). It never sleeps: see JobSystem::Wait in JobSystem.cpp.
-    // Runs jobs (any jobs, not only those of `counter`) until the counter reaches zero. Helping instead of sleeping
-    // is what makes nested parallelism safe: a job may ParallelFor and wait without starving the pool.
+    // Runs jobs (any jobs, not only those of `counter`, but no background job unless `counter` has one) until the
+    // counter reaches zero. Helping instead of sleeping is what makes nested parallelism safe: a job may ParallelFor
+    // and wait without starving the pool.
+    // Inside an Isolate it runs only jobs of that region; holding a lock across a Wait needs one (see Isolate).
     void Wait(Counter& counter);
 
     // Returns true when a job was run. Typical caller: a loop that waits for something else and wants to stay useful.
     // Runs one queued job on the calling thread, if there is one. For a scheduling loop that waits on something else.
+    // Inside an Isolate only a job of that region counts.
     bool RunOneQueuedJob();
 
     // The chunk body stays on the caller's stack and is only referenced (void* ctx + a function pointer, see
     // ParallelForRaw), never copied into a job, so a lambda of any size works.
     // Splits [0, count) into ceil(count / grain) chunks and runs fn(begin, end, chunkIndex) once per chunk, possibly
     // on different threads; returns when all chunks are done. One chunk or inline mode runs them here, in order.
+    // Choosing `grain`: from time, not from an item count. A chunk of about 1 us of work is enough with the default
+    // SPLIT_HALVES, where a smaller grain costs little; one job per chunk (EAGER_CHUNKS) needs about 5 to 10 us per job
+    // to reach its best time, measured in BENCHMARKS.md ("Grain"). profile::SummarizeZones shows the real durations.
     template <typename Function>
     void ParallelFor(const char* name, u32 count, u32 grain, Function&& fn)
     {
@@ -312,12 +359,21 @@ private:
     struct FiberThread;
     struct ParkedFiber;
     struct BlockingLane;
+    struct BackgroundLane;
+    friend class Isolate;
     using ChunkFunction = void (*)(void* ctx, u32 begin, u32 end, u32 chunk);
 
     // Inline mode: run now. Otherwise: count, push on the caller's own queue (ring full: run now), wake a sleeper.
     void SubmitJob(const Job& job);
     // SubmitBlocking: count, queue for the blocking threads (full, inline mode or none: run now), wake one.
     void SubmitBlockingJob(const Job& job);
+    // SubmitBackground: count, queue in the lane (see SubmitBackground for when it runs here instead), wake one.
+    void SubmitBackgroundJob(const Job& job);
+    // The oldest background job, if any.
+    bool TryPopBackgroundJob(Job& job);
+    // A worker with nothing else to run takes one, within the worker limit; false when none was run.
+    bool TryRunBackgroundJob();
+    void RunBackgroundJob(Job& job);
     // The loop of one blocking thread: take the oldest blocking job, run it, until the system is destroyed.
     void BlockingThreadMain();
     // Calls the job's function, inside a profile zone named after the job while engine/profile captures.
@@ -325,6 +381,14 @@ private:
     // The end of every job: one less pending in its counter (release), resuming a parked fiber waiter if this was
     // the last job (see COUNTER_PARKED_WAITER).
     static void CompleteJobCounter(Counter* counter);
+    // Isolate: makes this thread enter a region of this system and returns the region it was in before.
+    IsolationRegion EnterIsolation();
+    // Isolate: Submit inside a region (the job is tagged, or runs here when this thread has no deque of its own).
+    void SubmitIsolatedJob(const Job& job);
+    // Isolate: the newest job this thread submitted inside its current region; never another thread's.
+    bool TryPopIsolatedJob(u32 self, Job& job);
+    // RunJob for a job submitted inside a region: runs it in a region, so its own waits stay isolated too.
+    void RunIsolatedJob(u32 self, Job& job);
     // Pushes up to `count` jobs on queue `self` in one publish; returns how many fit (the rest must run inline).
     u32 PushJobs(u32 ownQueueIndex, const Job* batch, u32 count);
     // Wakes a sleeper if one exists (after the fence that pairs with the sleeping side, see JobSystem.cpp).
@@ -410,6 +474,36 @@ private:
     SleepState* m_SleepState = nullptr;
     BlockingLane* m_BlockingLane = nullptr;  // null in inline mode and with 0 blocking threads
     std::vector<std::thread> m_BlockingThreads;
+    BackgroundLane* m_BackgroundLane = nullptr;  // null in inline mode and with a capacity of 0
     bool m_ShouldRecordJobZones = true;
+};
+
+// A scope in which this thread's Wait runs only jobs submitted inside the scope. For a job that holds a lock and then
+// waits: without it, Wait may pick up an unrelated job that wants the same lock, on the same thread, and deadlock.
+//
+//     std::lock_guard<std::mutex> lock(cache.m_Mutex);
+//     if (!cache.m_IsValid)
+//     {
+//         jobs::Isolate isolate(system);
+//         system.ParallelFor("BuildCache", count, grain, build);  // threads that take a chunk are isolated too
+//         cache.m_IsValid = true;
+//     }
+//
+// RAII because the region must end on every path out of the scope. Regions nest; the inner one is stricter.
+// Rule: inside a region, wait only for jobs submitted inside it. A job submitted before the region stays queued and
+// another thread has to take it, so waiting for it can stall when no other thread is free.
+// Not covered: SubmitBlocking jobs (they run on their own threads and may help with anything if they Wait).
+// One region per thread at a time across JobSystems: a region of another system on the same thread replaces this one
+// until it ends.
+class Isolate
+{
+public:
+    explicit Isolate(JobSystem& system);
+    ~Isolate();
+    Isolate(const Isolate&) = delete;
+    Isolate& operator=(const Isolate&) = delete;
+
+private:
+    IsolationRegion m_PreviousRegion;
 };
 }  // namespace jobs

@@ -327,7 +327,14 @@ struct InversionResult
     double m_WorstWaitMicroseconds = 0;
 };
 
-InversionResult RunInversion(u32 workerCount, jobs::JobWaitKind waitKind, u32 roundCount)
+// How the unrelated long job of the inversion case is submitted.
+enum class UnrelatedJobLane : u8
+{
+    ORDINARY,  // Submit: on the deque of the thread that made it, where a waiting parent can pick it up
+    BACKGROUND,  // SubmitBackground: in the lane, which Wait does not take from
+};
+
+InversionResult RunInversion(u32 workerCount, jobs::JobWaitKind waitKind, u32 roundCount, UnrelatedJobLane lane)
 {
     RunMetrics metrics;
     g_Metrics = &metrics;
@@ -351,7 +358,7 @@ InversionResult RunInversion(u32 workerCount, jobs::JobWaitKind waitKind, u32 ro
             (
                 "parent",
                 &parents,
-                [systemPointer, unrelatedPointer]()
+                [systemPointer, unrelatedPointer, lane]()
                 {
                     RecordStackUse();
                     WaitPoint waitPoint;
@@ -362,19 +369,22 @@ InversionResult RunInversion(u32 workerCount, jobs::JobWaitKind waitKind, u32 ro
                         (
                             "parent-child",
                             &waitPoint.m_Counter,
-                            [systemPointer, unrelatedPointer, waitPointPointer]()
+                            [systemPointer, unrelatedPointer, waitPointPointer, lane]()
                             {
                                 // Leaves unrelated long work on this (the thief's) deque, where a waiting parent
-                                // with an empty deque of its own finds it.
-                                systemPointer->Submit
-                                (
-                                    "unrelated-long",
-                                    unrelatedPointer,
-                                    []()
-                                    {
-                                        ShortJob(UNRELATED_JOB_MICROSECONDS, nullptr);
-                                    }
-                                );
+                                // with an empty deque of its own finds it, unless it went to the background lane.
+                                const auto unrelatedBody = []()
+                                {
+                                    ShortJob(UNRELATED_JOB_MICROSECONDS, nullptr);
+                                };
+                                if (lane == UnrelatedJobLane::BACKGROUND)
+                                {
+                                    systemPointer->SubmitBackground("unrelated-long", unrelatedPointer, unrelatedBody);
+                                }
+                                else
+                                {
+                                    systemPointer->Submit("unrelated-long", unrelatedPointer, unrelatedBody);
+                                }
                                 ShortJob(INVERSION_CHILD_MICROSECONDS, waitPointPointer);
                             }
                         );
@@ -474,7 +484,7 @@ int main(int argc, char** argv)
         }
         for (u32 k = 0; k < 2; ++k)
         {
-            const InversionResult r = RunInversion(threads - 1, waitKinds[k], roundCount);
+            const InversionResult r = RunInversion(threads - 1, waitKinds[k], roundCount, UnrelatedJobLane::ORDINARY);
             std::printf
             (
                 "| %u | %s | %.0f | %.0f | %.0f |\n",
@@ -486,6 +496,22 @@ int main(int argc, char** argv)
             );
             std::fflush(stdout);
         }
+        const InversionResult lane = RunInversion
+        (
+            threads - 1,
+            jobs::JobWaitKind::HELP,
+            roundCount,
+            UnrelatedJobLane::BACKGROUND
+        );
+        std::printf
+        (
+            "| %u | HELP, background lane | %.0f | %.0f | %.0f |\n",
+            threads,
+            lane.m_MedianWaitMicroseconds,
+            lane.m_P99WaitMicroseconds,
+            lane.m_WorstWaitMicroseconds
+        );
+        std::fflush(stdout);
     }
     return 0;
 }

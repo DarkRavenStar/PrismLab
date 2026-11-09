@@ -16,9 +16,74 @@ Target `engine::reflect`; namespace `reflect::`; tags in [include/reflect/MetaTa
 | Enums as numbers | `ReadEnum(ptr, type)`, `WriteEnum(ptr, type, value)` |
 | Table records | `FindRecords(registry, "node")`, `FindEntry(record, "inputs")` ([Registry.h](include/reflect/Registry.h) `Record`, `MetaValue`) |
 | JSON | `WriteJson(text, &obj, *type, { .m_Pretty = true })`, `ReadJson(text, &obj, *type)` returns `{ m_Ok, m_Offset, m_Message }` ([Json.h](include/reflect/Json.h)) |
+| Binary | `WriteBinary(bytes, &obj, *type, { .m_DocumentVersion = 3 }, scratch)`, `ReadBinary(core::AsSpan(bytes), &obj, *type, scratch)` returns `{ m_Status, m_Offset, m_DocumentVersion }` ([Binary.h](include/reflect/Binary.h)) |
 | Hot reload | call the module's `MetaRegister_<target>` again: same ids replace the old tables; then `Finalize` |
 
 JSON format: objects keyed by field name, enums as value names (numbers accepted), arrays and vectors as arrays, shortest round-trip floats; unknown keys are skipped, missing keys keep their value, `transient` fields are neither written nor read, non-finite floats are written as `null` and read back as NaN.
+
+## Binary format
+
+For large scenes and caches, where JSON is too big and too slow.
+It uses the same tables as JSON, so a type tagged for one works with the other and both variants behave the same; there is no generated per-type code.
+Memory for the output comes from the `core::Array<u8>` you pass, and temporary tables from the `scratch` allocator.
+
+```cpp
+core::Array<u8> bytes(allocator);
+reflect::WriteBinary(bytes, &scene, *type, { .m_DocumentVersion = 3 }, scratch);
+
+reflect::BinaryHeader header;
+reflect::ReadBinaryHeader(core::AsSpan(std::as_const(bytes)), header);     // branch on header.m_DocumentVersion first if you need to
+reflect::BinaryReadResult result = reflect::ReadBinary(core::AsSpan(std::as_const(bytes)), &scene, *type, scratch);
+```
+
+Layout, little-endian:
+
+| Part | Contents |
+|---|---|
+| Header, 32 bytes | magic `PRBN`, `u16` format version, `u16` reserved, `u32` document version, `u32` schema bytes, `u64` root type id, `u64` payload bytes |
+| Schema | root kind and type index; then each reachable struct once (field name hash, container, array length, kind, type index) and each enum once (size, sign, value name hashes and values) |
+| Payload | the root value: numbers, bools and enums as in memory, strings and vectors as a variable-length count followed by the contents; struct fields in schema order with no tags |
+
+The schema is why the payload needs no tags and why old files still read.
+The reader binds each stored field to the current field by name hash once per struct, then walks the payload.
+
+| Change between writing and reading | Result |
+|---|---|
+| Field added | keeps its current value |
+| Field removed, or now `transient` | skipped |
+| Fields reordered, struct renamed | no effect |
+| Number width or sign changed | converted; `VALUE_OUT_OF_RANGE` when the value does not fit |
+| Integer to float | converted |
+| Float to integer | converted when whole and in range, else `VALUE_OUT_OF_RANGE` |
+| Fixed array length changed | extra elements dropped, missing ones keep their value |
+| Fixed array and vector swapped | converted |
+| Enum renumbered | matched by value name; an unnamed number is kept as it is |
+| Enum value's name removed | `UNKNOWN_ENUM_VALUE` |
+| Any other change of kind (string to number, value to list) | `KIND_MISMATCH` |
+
+These are the same rules as JSON, with one improvement: infinities and NaN round-trip exactly, while JSON turns them into `null` and reads NaN.
+
+A corrupt file returns a status and never crashes: every length is checked against the bytes that remain, nesting is limited as in JSON, and a schema whose struct contains itself by value is `MALFORMED`.
+The object may be partly modified when reading fails.
+As with JSON, a corrupt count can make `std::vector` allocate up to the element size times the number of stored bytes, so check the size of untrusted files first.
+
+The format is not meant to be mapped and used in place: strings and vectors are packed inline, and `ReadBinary` builds normal objects.
+
+### Size and speed against JSON
+
+From `engine_reflect_bench_template` (`ENGINE_REFLECT_BENCH=ON`), Release builds, best of 5 runs, with JSON using its generated fast paths (its fastest case); the table variant's binary times are within 15 percent of these.
+Times are in milliseconds.
+
+| Data | Measure | JSON (msvc / clang) | Binary (msvc / clang) | Binary against JSON |
+|---|---|---|---|---|
+| 10,000 mixed objects (strings, small vectors) | Size | 1,593,539 bytes | 649,129 bytes | 41 percent of the size |
+| | Write | 4.33 / 3.07 | 0.66 / 0.45 | 6.5 / 6.9 times faster |
+| | Read | 6.01 / 5.59 | 1.27 / 1.10 | 4.7 / 5.1 times faster |
+| 1,000,000 packed points (`std::vector` of 16-byte structs) | Size | 60,851,898 bytes | 16,000,093 bytes | 26 percent of the size |
+| | Write | 118.46 / 89.15 | 0.40 / 0.39 | 300 / 227 times faster |
+| | Read | 183.23 / 175.83 | 1.39 / 1.28 | 132 / 137 times faster |
+
+The packed points are where the format pays most: a run of structs whose memory equals their stored form is written and read as one copy.
 
 ## What the registry drives
 
@@ -36,12 +101,13 @@ Which to use and why: [tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RU
 
 ## Tests and benchmark
 
-- `engine_reflect_tests_table`, `engine_reflect_tests_template`: the same [tests/ReflectTests.cpp](tests/ReflectTests.cpp) against both variants of [tests/ReflectTestTypes.h](tests/ReflectTestTypes.h) and [tests/ReflectTestNodes.meta](tests/ReflectTestNodes.meta) (registry, fields, attributes, records, JSON round trips, malformed JSON, hot reload). Run with `ctest`.
-- `ENGINE_REFLECT_BENCH=ON` builds [bench/](bench/) (200-struct fixture from `make_fixture.py`); `python -I bench/measure.py` measures both variants per compiler.
+- `engine_reflect_tests_table`, `engine_reflect_tests_template`: the same [tests/ReflectTests.cpp](tests/ReflectTests.cpp) against both variants of [tests/ReflectTestTypes.h](tests/ReflectTestTypes.h) and [tests/ReflectTestNodes.meta](tests/ReflectTestNodes.meta) (registry, fields, attributes, records, JSON round trips, malformed JSON, hot reload), and [tests/ReflectBinaryTests.cpp](tests/ReflectBinaryTests.cpp) for the binary format (round trips, the version field, schema changes through the `Before` / `After` types of [tests/ReflectBinaryTestTypes.h](tests/ReflectBinaryTestTypes.h), every truncation and single-bit change of a file). Run with `ctest`.
+- `ENGINE_REFLECT_BENCH=ON` builds [bench/](bench/) (200-struct fixture from `make_fixture.py`); `python -I bench/measure.py` measures both variants per compiler. Its `binary_*` and `bulk_*` lines compare the binary format with JSON.
 
 ## Manual test
 
 1. Build the engine (`cmake --preset msvc`, `cmake --build --preset msvc` in a VS developer shell) and run `ctest --preset msvc`: `engine_reflect_tests_table`, `engine_reflect_tests_template` and `metagen_tests` pass.
 2. Add `f32 m_Extra = 0.0f;` to `Transform` in `tests/ReflectTestTypes.h`, build: the build log shows `metagen engine_reflect_tests_table (table)` and recompiles `reflect_test_types.meta.cpp`; `FieldsInDeclarationOrder` now fails on the field count (revert).
 3. Touch `tests/ReflectTestNodes.meta` without changing it and build: metagen runs, nothing is recompiled; build again: `ninja: no work to do`.
-4. Write `int* m_P;` into a tagged struct: the build stops with `ReflectTestTypes.h:<line>:<col>: error: pointer and reference members cannot be reflected ...`.
+4. Run `engine_reflect_tests_table --test-case="binary:*"`: all pass, including the case that changes every bit of a file in turn.
+5. Write `int* m_P;` into a tagged struct: the build stops with `ReflectTestTypes.h:<line>:<col>: error: pointer and reference members cannot be reflected ...`.

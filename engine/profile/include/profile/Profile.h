@@ -31,6 +31,29 @@ void RecordZone(const char* name, u64 startMicroseconds, u64 durationMicrosecond
 void RecordFrame();
 void RecordPlot(const char* name, f64 value);
 
+// One line of the per-name summary of the zones captured so far (microseconds; the profiler clock has no finer unit,
+// so a job shorter than 1 us reads as 0).
+struct ZoneSummary
+{
+    const char* m_Name = nullptr;
+    u32 m_Count = 0;
+    u64 m_TotalMicroseconds = 0;
+    u64 m_MinMicroseconds = 0;
+    u64 m_MedianMicroseconds = 0;
+    u64 m_P99Microseconds = 0;
+    u64 m_MaxMicroseconds = 0;
+};
+
+// Fills up to `capacity` lines, most total time first, one per zone name (names are compared as text, so the same
+// literal in two translation units is one line). Returns how many names exist, which may be more than `capacity`:
+// call with 0 first to size the array. Works on the capture in progress; call it, like EndCapture, while worker
+// threads are idle, and before EndCapture, which frees the events. Every job run while capturing is a zone named after
+// its job (engine/jobs), so this is the job-duration table per system. The cost is the sort, paid here, never per zone.
+u32 SummarizeZones(ZoneSummary* summaries, u32 capacity);
+
+// The same summary as a text table. Returns false when not capturing or the file could not be written.
+bool WriteZoneSummary(const char* outputPath);
+
 // Scope guard behind PROFILE_ZONE.
 class Zone
 {

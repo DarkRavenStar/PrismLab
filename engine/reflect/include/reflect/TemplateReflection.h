@@ -387,7 +387,7 @@ struct TypeStorage<Struct<T, NAME, NAMESPACE, ATTRS, SURFACE_FIELD_NAMES...>>
 
     template <size_t... Indices>
     static bool
-    ReadMatchingField(JsonReader& reader, T& object, u64 keyHash, const TypeInfo& type, std::index_sequence<Indices...>)
+    ReadMatchingField(JsonReader& reader, T& object, [[maybe_unused]] u64 keyHash, [[maybe_unused]] const TypeInfo& type, std::index_sequence<Indices...>)
     {
         bool wasHandled = false;
         ((wasHandled =

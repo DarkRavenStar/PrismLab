@@ -58,6 +58,8 @@ Rules a job body must follow:
 - A job may call `Submit`, `ParallelFor` and `Wait` on the same system (nesting depth is bounded only by the shape of the work).
 - Never throw out of a job: the counter would never reach zero.
 - A job that blocks for long (a child process, a file, the network) goes through `SubmitBlocking`, not `Submit` (see "Blocking work").
+- A job that holds a lock across a `Wait` or a `ParallelFor` puts that wait in a `jobs::Isolate` (see "Isolation").
+- A job that computes for a long time and that a frame does not wait for goes through `SubmitBackground` (see "Background work").
 
 ## One system per application
 
@@ -75,11 +77,58 @@ The creating thread is thread 0 and keeps queue 0; any other thread may submit a
 - `m_BlockingThreadCount = 0` or inline mode: `SubmitBlocking` runs the job on the caller. A full queue (`m_BlockingQueueCapacity`, default 256) also runs the job on the caller.
 - Destroying the system stops the blocking threads first: a running blocking job finishes, queued ones are dropped (wait on your counters first).
 
+## Background work
+
+`SubmitBackground(name, counter, fn)` is for long work that computes: a shader compile, a mesh build.
+`Wait` helps with any job in the deques, so a thread waiting for a short frame job can pick up a long one and return late; a job submitted here cannot be picked up that way.
+
+- `Wait` runs a background job only when the counter it waits on has one pending. A plain `Wait` never does, so the frame-critical path stays free of it.
+- Workers take background jobs only when their ordinary pop failed, and at most `m_BackgroundWorkerLimit` at once (default: 75 percent of the workers, at least one, at most all but one), so ordinary jobs always find a worker.
+- A background job may `Submit`, `SubmitBackground` and `Wait`; a job waiting on background work helps instead of parking under `SUSPEND_FIBER`.
+- Waiting for one from the frame loop: poll `IsCounterDone`, as for `SubmitBlocking`.
+- Inline mode, a lane of capacity 0 (`m_BackgroundQueueCapacity`), a full lane and a call inside an `Isolate` run the job on the caller.
+- Destroying the system drops queued background jobs, like queued ordinary jobs.
+- Work that sleeps rather than computes (a file, a child process) still goes through `SubmitBlocking`.
+
+## Isolation
+
+`Wait` helps with any job, so a thread that holds a lock and waits can pick up an unrelated job that wants the same lock, on the same thread, and deadlock.
+`jobs::Isolate isolate(system);` opens a scope in which this thread's `Wait` runs only jobs submitted inside the scope:
+
+```cpp
+std::lock_guard<std::mutex> lock(cache.m_Mutex);
+if (!cache.m_IsValid)
+{
+    jobs::Isolate isolate(system);
+    system.ParallelFor("BuildCache", count, grain, build);
+    cache.m_IsValid = true;
+}
+```
+
+- Other threads still take the region's jobs, and a thread that does runs them isolated too, so their waits cannot pick up something unrelated either.
+- With `SUSPEND_FIBER`, a `Wait` inside a region helps instead of parking: a parked lock holder resumes only on its own thread, and that thread must not go on to run unrelated jobs.
+- A thread that has no deque of its own (one that is neither the creator nor a worker, and every thread with `SPIN_LOCK` or `SHARED_RING`) runs its region's jobs where they are submitted: the same guarantee, without parallelism.
+- Inside a region, wait only for jobs submitted inside it: a job submitted before the region stays queued, and if no other thread is free to take it, the wait stalls.
+- `SubmitBlocking` jobs are not part of the region. Regions nest, and the inner one is stricter.
+
+## Choosing a grain
+
+`ParallelFor`'s `grain` is the items per chunk; pick it from the time a chunk takes, not from a count.
+
+- With the default `SPLIT_HALVES`, about 1 us of work per chunk is enough: below that the loop slows only a little, because few jobs are created.
+- With one job per chunk (`EAGER_CHUNKS`, `EAGER_BATCHES`) or with `Submit` per item, a job needs about 5 to 10 us of work to reach its best time.
+- A grain so large that there are fewer chunks than threads limits the parallelism.
+
+The measurements behind these are in [BENCHMARKS.md](BENCHMARKS.md), "Grain". To see how long your jobs really take, use the zone summary under "Profiling".
+
 ## Profiling
 
 While `engine/profile` captures (`profile::BeginCapture`), every job records a zone named after its `name` argument, on the thread that ran it, including blocking jobs; `Wait` records "wait (idle)" spans and ParallelFor chunks record "jobs::ParallelFor chunk".
 `m_ShouldRecordJobZones = false` turns the per-job zones off; with no capture running they cost one call and one load per job: fib(27) at 28 threads took 1.165 ms against 1.146 with the check compiled out (best of 7 interleaved rounds, within the run-to-run spread).
 The per-job zones and the wait spans go to the Chrome-trace back end only (`profile::RecordZone`); Tracy sees the ParallelFor chunk zones, which use `PROFILE_ZONE`.
+
+`profile::SummarizeZones` gives the same zones per name, while a capture is running and the workers are idle: count, total, minimum, median, 99th percentile and maximum, in microseconds, most total time first. `profile::WriteZoneSummary` writes that as a tab-separated table.
+Job names are system names (`"Integrate"`, `"BuildCache"`), so this is the duration of each system's jobs; compare a median against "Choosing a grain" to see whether a system's jobs are too small.
 
 ## What changed from the prototype it was extracted from
 
@@ -151,8 +200,13 @@ What it buys is bounded stacks: with `HELP`, a job that waits runs the next job 
 - The job that finishes the counter pushes the parked fiber on its owner thread's ready stack; the owner resumes it when it is between jobs. Fibers never change threads, so thread-local storage stays right.
 - Falls back to helping: on threads that are neither the creator nor a worker, when a thread's pool is used up, when a second fiber waits on a counter another fiber already waits on, and on platforms without a backend.
 - Backends ([Fiber.h](src/Fiber.h)): Windows fibers; a hand-written switch for x86-64 and AArch64 on Linux, Android and HarmonyOS (it saves only the registers a function call must preserve); glibc `ucontext` on other Linux architectures; none elsewhere (`JOBS_HAS_FIBERS` 0, `SUSPEND_FIBER` runs as `HELP`).
-- The hand-written backend allocates fiber stacks with `malloc`, without a guard page: a fiber that overflows its `m_FiberStackSize` corrupts memory instead of faulting.
+- Every backend has a guard page below each fiber stack, so a fiber that overflows its `m_FiberStackSize` faults instead of corrupting memory: Windows through `CreateFiberEx`, the Linux, Android and HarmonyOS backends through one `PROT_NONE` page of their own. A single frame larger than a page could step over it.
 - A worker with parked fibers never sleeps (nobody wakes it when their counters finish); it polls and yields instead.
+
+## Per-thread records
+
+`Queue`, `ThreadStats`, `FiberThread` and `RingCell` are aligned to `CACHE_LINE_SIZE` (64 bytes) and a `static_assert` in the constructor keeps the first three whole lines, so two threads never write to one line.
+A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](BENCHMARKS.md), "Per-thread records").
 
 ## Extending
 
