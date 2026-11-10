@@ -83,6 +83,7 @@ struct Renderer
     FrameGraph m_FrameGraph;  // rebuilt every frame
     FrameGraphPool m_FrameGraphPool;  // transient texture slots, persists across frames
     FrameGraphGpuPool m_FrameGraphGpuPool;  // their GPU textures
+    u32 m_LastPreparedPassCount = 0;  // prepare jobs the last RenderScene ran: 1 on the CPU path (Forward builds its stream), 0 on the GPU path
     struct ParticleSystem* m_Particles =
         nullptr;  // optional (ParticleSystem.h): simulated before and drawn inside the forward pass
     GpuCuller m_GpuCuller;  // compute culling, created by EnableGpuCulling

@@ -1351,7 +1351,8 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     FrameGraphExecuteResult executed;
     if (CompileFrameGraph(graph, viewer.m_FrameGraphPool))
     {
-        executed = ExecuteFrameGraph(graph, viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device);
+        // The viewer's passes have no prepare step and it holds no job system.
+        executed = ExecuteFrameGraph(graph, viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device, RenderContext{});
         TrimGpuPool(viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device);
     }
     else

@@ -381,20 +381,32 @@ RENDER_GOLDENS = (  # (golden file, tool option that renders and compares it)
     ("viewer_lit_grid.png", "--viewer-lights-golden"),
 )
 RENDER_LOG_DIR = ROOT / "build" / "android-render"
+DEVICE_TRANSFER_DIR = "/data/local/tmp/prismlab-transfer"  # adb can write here and run-as can read it
+APP_START_GRACE_SECONDS = 15  # the app has its process well before this; afterwards a missing process means it crashed
 
 
 def push_to_app(found, serial, local_dir, remote_name):
-    """Copies the files of local_dir into the app's private folder INTERNAL_DIR/remote_name through run-as (the app cannot read
-    adb-pushed shared storage, and adb cannot write the private folder directly): each file is streamed to `cat >`."""
-    adb(found, serial, "shell", "run-as", PACKAGE, "mkdir", "-p", f"{INTERNAL_DIR}/{remote_name}")
-    for path in sorted(Path(local_dir).iterdir()):
-        if not path.is_file():
-            continue
-        result = subprocess.run([str(found["adb"]), "-s", serial, "shell", "run-as", PACKAGE, "sh", "-c",
-                                 f"'cat > {INTERNAL_DIR}/{remote_name}/{path.name}'"],
-                                env=environment(found), input=path.read_bytes(), capture_output=True, timeout=120)
-        if result.returncode != 0:
-            raise SystemExit(f"android.py: copy of {path.name} into the app failed: {result.stderr.decode(errors='replace')}")
+    """Copies the files of local_dir into the app's private folder INTERNAL_DIR/remote_name: `adb push` to DEVICE_TRANSFER_DIR, then
+    `run-as cp` (the app's folder is not writable for adb). Not through `adb shell ... cat >`: adb on Windows reads its stdin as text
+    and stops at the first byte 0x1A, which silently cut the SPIR-V files short. Every size is checked afterwards."""
+    transfer = f"{DEVICE_TRANSFER_DIR}/{remote_name}"
+    adb(found, serial, "shell", "rm", "-rf", transfer)
+    adb(found, serial, "shell", "mkdir", "-p", transfer)
+    files = sorted(path for path in Path(local_dir).iterdir() if path.is_file())
+    for path in files:
+        code, out = adb(found, serial, "push", str(path), f"{transfer}/{path.name}", timeout=120)
+        if code != 0:
+            raise SystemExit(f"android.py: adb push of {path.name} failed: {out.strip()}")
+    target = f"{INTERNAL_DIR}/{remote_name}"
+    code, out = adb(found, serial, "shell", "run-as", PACKAGE, "sh", "-c", f"'mkdir -p {target} && cp {transfer}/* {target}/'", timeout=120)
+    if code != 0:
+        raise SystemExit(f"android.py: copy into the app failed: {out.strip()}")
+    adb(found, serial, "shell", "rm", "-rf", transfer)
+    _, listing = adb(found, serial, "shell", "run-as", PACKAGE, "sh", "-c", f"'cd {target} && wc -c *'", timeout=60)
+    sizes = {match.group(2): int(match.group(1)) for match in re.finditer(r"^\s*(\d+)\s+(\S+)\s*$", listing, re.MULTILINE)}
+    wrong = [path.name for path in files if sizes.get(path.name) != path.stat().st_size]
+    if wrong:
+        raise SystemExit(f"android.py: wrong size in the app after the copy: {', '.join(wrong[:8])}")
 
 
 def render_app_run(found, serial, name, arguments, timeout=120):
@@ -407,6 +419,7 @@ def render_app_run(found, serial, name, arguments, timeout=120):
     if code != 0 or "Error" in out:
         return None, "launch failed: " + out.strip()
     deadline = time.time() + timeout
+    started = time.time()
     text = ""
     while time.time() < deadline:
         time.sleep(3)
@@ -415,10 +428,14 @@ def render_app_run(found, serial, name, arguments, timeout=120):
         if match:
             (RENDER_LOG_DIR / f"run-{name}.txt").write_text(text, encoding="utf-8")
             return int(match.group(1)), text
+        if time.time() - started > APP_START_GRACE_SECONDS:
+            code, pid = adb(found, serial, "shell", "pidof", PACKAGE)
+            if not pid.strip() or code != 0:  # crashed, or the emulator itself is gone: waiting longer shows nothing new
+                return None, "process gone before an EXIT= line (%s); output so far:\n%s" % (pid.strip() or "no pid", text)
     return None, "no EXIT= line after %d s; output so far:\n%s" % (timeout, text)
 
 
-def render_on_emulator(abi, avd, found, gpu):
+def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     """Runs the SDL GPU renderer (prismlab_render, built as the main library of a render-only APK) on the Android emulator with
     the Vulkan backend, offscreen: installs the APK, pushes the shaders and the golden images, runs --caps and the golden
     checks, pulls the rendered PNGs to build/android-render, records the device's Vulkan properties (`cmd gpu vkjson`)."""
@@ -428,7 +445,12 @@ def render_on_emulator(abi, avd, found, gpu):
     if need or not found["avds"]:
         raise SystemExit("android.py: missing " + ", ".join(need or ["avd"]))
     avd = avd or found["avds"][0]
-    apk = build_apk(abi, found, render_app=True)
+    if skip_build:
+        apk = host_dir(abi, "-render") / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+        if not apk.exists():
+            raise SystemExit(f"android.py: --skip-build but no APK at {apk}")
+    else:
+        apk = build_apk(abi, found, render_app=True)
     # Gradle builds only the native libraries, so the shaders (HLSL -> SPIR-V with DXC) are compiled here, as for the desktop build.
     shaders = RENDER_LOG_DIR / "shaders"
     shaders.mkdir(parents=True, exist_ok=True)
@@ -458,7 +480,7 @@ def render_on_emulator(abi, avd, found, gpu):
             time.sleep(2)
         else:
             raise SystemExit("android.py: the emulator did not finish booting")
-        report.append(f"emulator {avd} booted as {serial}, -gpu {gpu}")
+        report.append(f"emulator {avd} booted as {serial}, -gpu {gpu}, renderer backend {backend}")
         for prop in ("ro.product.cpu.abi", "ro.build.version.sdk", "ro.hardware.vulkan", "ro.hardware.egl"):
             _, out = adb(found, serial, "shell", "getprop", prop)
             report.append(f"getprop {prop} = {out.strip() or '(empty)'}")
@@ -473,7 +495,7 @@ def render_on_emulator(abi, avd, found, gpu):
         adb(found, serial, "shell", "run-as", PACKAGE, "mkdir", "-p", f"{INTERNAL_DIR}/out")
         push_to_app(found, serial, shaders, "shaders")
         push_to_app(found, serial, ROOT / "source" / "render" / "tests" / "golden", "golden")
-        base = f"--backend vulkan --shaders {INTERNAL_DIR}/shaders"
+        base = f"--backend {backend} --shaders {INTERNAL_DIR}/shaders"
         runs = [("caps", f"--caps {base}")]
         for golden, option in RENDER_GOLDENS:
             runs.append((golden, f"{option} {INTERNAL_DIR}/golden/{golden} {base} --actual-dir {INTERNAL_DIR}/out"))
@@ -502,11 +524,14 @@ def render_on_emulator(abi, avd, found, gpu):
             report.append("FAILED: see build/android-render/run-*.txt and logcat.txt")
     finally:
         if serial:
-            adb(found, serial, "emu", "kill")
+            try:
+                adb(found, serial, "emu", "kill")
+            except subprocess.TimeoutExpired:
+                report.append("adb emu kill timed out: the emulator is not answering")
         try:
             process.wait(timeout=60)
         except subprocess.TimeoutExpired:
-            process.kill()
+            report.append(f"the emulator (pid {process.pid}) did not exit within 60 s; it was left running, stop it by hand")
         emulator_log.close()
         report.append("emulator stopped" + ("" if not emulator_serial(found) else " (STILL LISTED)"))
         (RENDER_LOG_DIR / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
@@ -521,6 +546,8 @@ def main():
     parser.add_argument("--avd", default=None)
     parser.add_argument("--args", default="", help="command line for the editor, e.g. \"--scene showcase\" (run only)")
     parser.add_argument("--gpu", default="swiftshader_indirect", help="render: emulator -gpu mode (swiftshader_indirect, host)")
+    parser.add_argument("--backend", default="vulkan", choices=["vulkan", "sdlgpu-vulkan"], help="render: native Vulkan or SDL GPU on Vulkan")
+    parser.add_argument("--skip-build", action="store_true", help="render: reuse the APK of the previous render build")
     parser.add_argument("--touch", action="store_true", help="run: pinch and two-finger drag on the canvas, checked from the app log")
     options = parser.parse_args()
     if options.command == "doctor":
@@ -533,7 +560,7 @@ def main():
         build_apk(options.abi, found)
         return 0
     if options.command == "render":
-        return render_on_emulator(options.abi, options.avd, found, options.gpu)
+        return render_on_emulator(options.abi, options.avd, found, options.gpu, options.backend, options.skip_build)
     return run_on_emulator(options.abi, options.avd, found, options.args, options.touch)
 
 

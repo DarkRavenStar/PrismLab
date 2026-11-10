@@ -84,6 +84,18 @@ namespace
     };
 
 #if defined(CORE_HAS_MIMALLOC) && CORE_HAS_MIMALLOC
+#if defined(__ANDROID__)
+    // mimalloc counts NUMA nodes with a raw access() system call wherever SYS_access exists (x86_64, not arm64), and
+    // Android's seccomp filter for apps kills the process for that call (SIGSYS, system call 21) on the first allocation.
+    // Giving the node count explicitly skips the probe. This runs at library load, before any allocation.
+    constexpr long ANDROID_NUMA_NODE_COUNT = 1;
+    [[maybe_unused]] const bool IS_ANDROID_NUMA_NODE_COUNT_SET = []
+    {
+        mi_option_set(mi_option_use_numa_nodes, ANDROID_NUMA_NODE_COUNT);
+        return true;
+    }();
+#endif
+
     // ---- mimalloc: thread-safe with per-thread heaps; aligned and sized calls map one to one onto the interface.
 
     void* MimallocAllocate(void* context, u64 size, u64 alignment)

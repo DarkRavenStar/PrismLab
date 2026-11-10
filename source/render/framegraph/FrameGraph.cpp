@@ -8,7 +8,10 @@
 
 #include <core/Array.h>
 
+#include <jobs/JobSystem.h>
 #include <profile/Profile.h>
+
+#include "../RenderSystems.h"
 
 namespace render
 {
@@ -253,12 +256,68 @@ void AddPass(
     FrameGraphExecuteCallback execute
 )
 {
+    AddPass(graph, name, setup, FrameGraphPrepareCallback{}, std::move(execute));
+}
+
+void AddPass(
+    FrameGraph& graph,
+    const char* name,
+    const std::function<void(FrameGraphPassBuilder&)>& setup,
+    FrameGraphPrepareCallback prepare,
+    FrameGraphExecuteCallback execute
+)
+{
     FrameGraphPassRecord pass;
     pass.m_Name = name;
+    pass.m_Prepare = std::move(prepare);
     pass.m_Execute = std::move(execute);
     graph.m_Passes.push_back(std::move(pass));
     FrameGraphPassBuilder builder = { .m_Graph = &graph, .m_PassIndex = static_cast<u32>(graph.m_Passes.size() - 1) };
     setup(builder);
+}
+
+u32 RunFrameGraphPrepares(const FrameGraph& graph, const RenderContext& context)
+{
+    PROFILE_ZONE("render::RunFrameGraphPrepares");
+    if (!graph.m_IsCompiled || graph.m_Stats.m_ErrorCount != 0)
+    {
+        return 0;
+    }
+    u32 preparedCount = 0;
+    jobs::Counter counter;
+    // The compiled passes hold exactly the passes that survived culling, so a culled pass is never looked at.
+    for (const FrameGraphCompiledPass& group : graph.m_CompiledPasses)
+    {
+        for (const u32 passIndex : group.m_DeclaredPasses)
+        {
+            const FrameGraphPassRecord* pass = &graph.m_Passes[passIndex];
+            if (!pass->m_Prepare)
+            {
+                continue;
+            }
+            ++preparedCount;
+            if (context.m_Jobs == nullptr)
+            {
+                pass->m_Prepare();
+                continue;
+            }
+            // The job name is a literal: the profiler keeps the pointer, and pass names die with the frame's graph.
+            context.m_Jobs->Submit
+            (
+                "render::FrameGraphPrepare",
+                &counter,
+                [pass]()
+                {
+                    pass->m_Prepare();
+                }
+            );
+        }
+    }
+    if (context.m_Jobs != nullptr)
+    {
+        context.m_Jobs->Wait(counter);
+    }
+    return preparedCount;
 }
 
 FrameGraphTexture CreateTransientTexture(FrameGraphPassBuilder& builder, const FrameGraphTextureDesc& desc)

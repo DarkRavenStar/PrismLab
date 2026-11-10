@@ -141,3 +141,45 @@ Each frame runs three compute passes (reset, simulate with live-list compaction,
 - Cost per particle is about 1.1 ns of frame time at one million (the difference to zero particles over a million), simulation and drawing together; GPU-only milliseconds are not measurable (no timestamp queries in SDL GPU), so this is wall time and includes the wait.
 - The live count is only read back for the statistics and the test (`gpu_cull_test`: after 40 steps 19,997 of 20,000 are alive on both backends, the draw command's instance count equals the counter, two runs agree, probability 0 keeps all dead).
 - SDL GPU cannot express here: a draw count from a GPU buffer (the live count is the instance count of one command, which works because there is one particle mesh); blending (the device wrapper has no blend state, so particles are opaque discs); timestamps; the compute passes are not frame graph passes yet.
+
+## Native Vulkan against SDL GPU
+
+The same stress scene through the two backends behind `render::Device`, on commit 49d0df2, measured on 2026-11-10.
+Machine: Intel Core i7-14700KF (28 logical processors), NVIDIA GeForce RTX 4070 (driver 610.88), Windows 11, MSVC Release.
+Other processes were running on the machine during the runs (GPU timing tests were kept apart by a machine-wide lock; other CPU work was not).
+Reproduce: `cmake --build --preset msvc-release --target prismlab_render prismlab_render_shaders`, then `prismlab_render --scene stress --instances N --frames 200 --size 960x540 --cull cpu|gpu --backend vulkan|sdlgpu-vulkan|direct3d12`.
+Each number is the median of three runs, each run being the median of its frames after 3 warm-up frames, in milliseconds; the orbit camera moves every frame and no instance moves.
+"CPU ms" is cull + sort + stream on the CPU path and the recording of the culling passes on the GPU path; the CPU path runs as the Forward pass's prepare job on a job system with 2 workers plus the calling thread (`TOOL_WORKER_COUNT` in [tools/RenderTool.cpp](tools/RenderTool.cpp)), so it is not comparable with the single-threaded tables above.
+"Frame wall ms" is the whole frame: upload, CPU work, recording, submit and the wait for the GPU.
+All three backends drew the same number of visible instances and 5 draws in every row.
+
+| instances | cull | visible | backend | CPU ms | frame wall ms |
+|---:|---|---:|---|---:|---:|
+| 10k | CPU | 2381 | native Vulkan | 0.062 | 0.240 |
+| 10k | CPU | 2381 | SDL GPU on Vulkan | 0.061 | 0.223 |
+| 10k | CPU | 2381 | SDL GPU on Direct3D 12 | 0.060 | 0.264 |
+| 10k | GPU | 2381 | native Vulkan | 0.027 | 0.261 |
+| 10k | GPU | 2381 | SDL GPU on Vulkan | 0.019 | 0.307 |
+| 10k | GPU | 2381 | SDL GPU on Direct3D 12 | 0.019 | 0.347 |
+| 100k | CPU | 22505 | native Vulkan | 0.368 | 1.130 |
+| 100k | CPU | 22505 | SDL GPU on Vulkan | 0.364 | 1.001 |
+| 100k | CPU | 22505 | SDL GPU on Direct3D 12 | 0.360 | 1.174 |
+| 100k | GPU | 22505 | native Vulkan | 0.026 | 0.839 |
+| 100k | GPU | 22505 | SDL GPU on Vulkan | 0.018 | 0.767 |
+| 100k | GPU | 22505 | SDL GPU on Direct3D 12 | 0.020 | 0.918 |
+| 1M | CPU | 222239 | native Vulkan | 2.748 | 8.779 |
+| 1M | CPU | 222239 | SDL GPU on Vulkan | 3.032 | 8.822 |
+| 1M | CPU | 222239 | SDL GPU on Direct3D 12 | 2.759 | 8.972 |
+| 1M | GPU | 222239 | native Vulkan | 0.050 | 6.037 |
+| 1M | GPU | 222239 | SDL GPU on Vulkan | 0.026 | 5.897 |
+| 1M | GPU | 222239 | SDL GPU on Direct3D 12 | 0.028 | 6.152 |
+
+### What the numbers say
+
+- Native Vulkan is not faster than SDL GPU on Vulkan for this scene: of six rows it is clearly ahead in one (10k GPU culling, 15 % less frame wall time), and at 1M instances the two are within 3 %.
+- SDL GPU on Vulkan is ahead at 100k instances: 13 % less frame wall time on the CPU path and 9 % on the GPU path. The cause was not investigated.
+- Runs of the same case differed by up to 8 % (native Vulkan, 100k, CPU path: 1.129 to 1.224 ms), so smaller differences are noise.
+- SDL GPU on Direct3D 12 had the highest frame wall time in every row (2 % to 20 % more than SDL GPU on Vulkan).
+- The CPU path's work does not depend on the backend, and its CPU ms agree except at 1M, where SDL GPU on Vulkan measured 3.032 against about 2.75; that one row is unexplained.
+- On the GPU path the native backend's CPU ms is higher (0.050 against 0.026 at 1M): recording the culling passes costs more there, by microseconds per frame. The cause was not investigated.
+- With 5 draws per frame the scene hardly exercises recording, which is where a thinner native backend would be expected to help; a many-draw scene was not measured.

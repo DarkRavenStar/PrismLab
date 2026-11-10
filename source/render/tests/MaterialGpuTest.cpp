@@ -965,7 +965,7 @@ void RunFrameGraph(TestContext& context)
         {
             return;
         }
-        const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device);
+        const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, RenderContext{});
         std::vector<u8> pixels;
         const bool submitted = EndFrame(device, result.m_ReadbackTexture, &pixels);
         Check(context, result.m_Ok && submitted && executedPassCount == 4, "four render passes recorded and submitted");

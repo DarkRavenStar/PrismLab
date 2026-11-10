@@ -28,6 +28,11 @@
 //       [&](const render::FrameGraphPassContext& c) { /* record draws */ });
 //   render::CompileFrameGraph(graph, pool);                       // cull, validate, merge, ops, lifetimes, slots
 //   render::DescribeFrameGraph(graph)                              // text of the plan; BuildDebugView(graph) for a UI
+// A pass with CPU work to do before recording (a cull, a draw stream) passes a prepare callback between setup and execute:
+//   render::AddPass(graph, "Forward", setup, [&] { /* build the draw stream */ }, [&](const render::FrameGraphPassContext& c) { ... });
+// After compile, RunFrameGraphPrepares runs the prepare of every surviving pass as one job each (the executor calls it before
+// it records). A culled pass costs nothing: its prepare is never submitted. Prepares of one frame may overlap, so a prepare
+// reads only what its pass declared or what no prepare writes, writes only what its own execute reads, and makes no GPU call.
 #pragma once
 
 #include <functional>
@@ -136,7 +141,9 @@ struct FrameGraphAttachmentDesc
 
 // ------------------------------------------------------------------------------------------------ the graph
 struct FrameGraphPassContext;
+struct RenderContext;  // RenderSystems.h: the application's job system, passed down
 using FrameGraphExecuteCallback = std::function<void(const FrameGraphPassContext&)>;
+using FrameGraphPrepareCallback = std::function<void()>;
 
 struct FrameGraphTextureRecord
 {
@@ -183,6 +190,7 @@ struct FrameGraphPassRecord
     std::vector<FrameGraphTexture> m_StorageReadTextures;
     std::vector<FrameGraphTexture> m_StorageWriteTextures;
     bool m_HasSideEffect = false;
+    FrameGraphPrepareCallback m_Prepare;  // empty = the pass has no CPU work before recording
     FrameGraphExecuteCallback m_Execute;
     // Filled by compile.
     bool m_IsCulled = true;
@@ -339,6 +347,15 @@ void AddPass
     const std::function<void(FrameGraphPassBuilder&)>& setup,
     FrameGraphExecuteCallback execute
 );
+// The same with CPU work to run before recording; `prepare` may be empty.
+void AddPass
+(
+    FrameGraph& graph,
+    const char* name,
+    const std::function<void(FrameGraphPassBuilder&)>& setup,
+    FrameGraphPrepareCallback prepare,
+    FrameGraphExecuteCallback execute
+);
 
 // Inside setup:
 FrameGraphTexture CreateTransientTexture
@@ -391,6 +408,11 @@ inline bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
 }
 // Releases slots idle for FRAME_GRAPH_POOL_IDLE_FRAMES frames and returns the indices released (the executor frees their textures).
 std::vector<u32> TrimPool(FrameGraphPool& pool);
+
+// Submits the prepare of every pass that survived compile as one job on context.m_Jobs, waits for them (the calling thread helps)
+// and returns how many ran. Culled passes are skipped. Without a job system the prepares run here, in plan order, with the same
+// result. Does nothing on a graph that is not compiled or has errors. ExecuteFrameGraph calls this before it records.
+u32 RunFrameGraphPrepares(const FrameGraph& graph, const RenderContext& context);
 
 // Memory aliasing of pool slots (the executor uses it on native Vulkan with the aliasing tier): every slot used this frame
 // gets an offset in one memory block; two slots whose lifetimes (compiled-pass ranges) overlap never share bytes, two whose

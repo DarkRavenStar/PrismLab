@@ -313,7 +313,8 @@ void DestroyRenderer(Renderer& renderer)
 // The steps, in order:
 //   1. choose the culling path (DOD CPU path: CullInstances + sort + draw stream; or the GPU-driven tier, GpuCuller.cpp);
 //   2. sync the GPU mirror of the tables, uploading only what changed (geometry/material version numbers, dirty row blocks);
-//   3. build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it;
+//   3. build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it; on the CPU path
+//      the Forward pass's prepare job does the cull, sort and stream, and the Uploads pass then uploads the row list it built;
 //   4. fill FrameStats (timings, counts, bytes) for the stats panel and the benchmarks.
 // The numbers in BENCHMARKS.md call this the "CPU path".
 bool RenderScene(
@@ -446,45 +447,20 @@ bool RenderScene(
         ClearDirty(instances.m_DirtyRows);
     }
 
-    // --- cull, sort, build the stream (CPU path); the GPU path culls in compute passes after the uploads
+    // --- the per-draw instance row list (CPU path). Its contents come from the Forward pass's prepare job, so the buffer is sized
+    // here for the worst case (every row visible): the graph imports the handle before the job has run. The GPU path culls in
+    // compute passes after the uploads.
     if (!usesGpuCulling)
     {
-        PrepareDrawStreamSystem
+        EnsureBuffer
         (
-            renderer.m_Context,
-            instances,
-            materials,
-            cullView,
-            renderer.m_Scratch,
-            renderer.m_DrawStream,
-            stats
+            device,
+            renderer.m_InstanceRows,
+            renderer.m_InstanceRowsCapacity,
+            InstanceRowCount(instances) * static_cast<u32>(sizeof(u32)),
+            BUFFER_USAGE_VERTEX,
+            "InstanceRows"
         );
-        stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, meshes);
-
-        // --- the per-draw instance row list
-        {
-            const u32 rowBytes = static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
-            EnsureBuffer
-            (
-                device,
-                renderer.m_InstanceRows,
-                renderer.m_InstanceRowsCapacity,
-                rowBytes,
-                BUFFER_USAGE_VERTEX,
-                "InstanceRows"
-            );
-            if (rowBytes != 0)
-            {
-                UploadToBuffer
-                (
-                    device,
-                    renderer.m_InstanceRows,
-                    0,
-                    renderer.m_DrawStream.m_InstanceRows.data(),
-                    rowBytes
-                );
-            }
-        }
     }
     const FrameConstants frameConstants = MakeFrameConstants(view);
     const bool usesBindless = !core::IsInvalidHandle(renderer.m_BindlessPipeline) &&
@@ -499,8 +475,7 @@ bool RenderScene(
             0.0f;  // the culling passes add their recording time
     }
     stats.m_DirtyRowsUploaded = dirtyRows;
-    stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
-    stats.m_UploadMs = static_cast<f32>((NowSeconds() - syncStart) * 1000.0) - stats.m_CpuMs;
+    stats.m_UploadMs = static_cast<f32>((NowSeconds() - syncStart) * 1000.0);  // the Uploads pass adds the row list
 
     // --- the frame as a graph. Buffers are imported (their GPU objects outlive the frame); the passes are:
     //       Uploads (transfer)                 the table copies recorded above, flushed
@@ -607,6 +582,16 @@ bool RenderScene(
         },
         [&](const FrameGraphPassContext&)
         {
+            // Device thread, after the prepare jobs: the row list the Forward prepare built goes into the upload ring here.
+            const f64 rowUploadStart = NowSeconds();
+            const u32 rowBytes =
+                usesGpuCulling ? 0u : static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
+            if (rowBytes != 0)
+            {
+                UploadToBuffer(device, renderer.m_InstanceRows, 0, renderer.m_DrawStream.m_InstanceRows.data(), rowBytes);
+            }
+            stats.m_UploadMs += static_cast<f32>((NowSeconds() - rowUploadStart) * 1000.0);
+            stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
             FlushUploads(device);  // the tables must be on the GPU before the passes below read them
         }
     );
@@ -722,6 +707,26 @@ bool RenderScene(
     // `phaseSet` -1 = the CPU stream, otherwise the output set of the GPU culling phase this pass draws.
     const auto addForwardPass = [&](const char* name, bool isFirst, i32 phaseSet, bool drawsParticles)
     {
+        // CPU path: cull, sort and stream are this pass's prepare job; it writes the scratch, the stream and these stats, which
+        // only this pass's recording reads. A GPU phase has nothing to prepare (its cull is a compute pass).
+        FrameGraphPrepareCallback prepare;
+        if (phaseSet < 0)
+        {
+            prepare = [&]()
+            {
+                PrepareDrawStreamSystem
+                (
+                    renderer.m_Context,
+                    instances,
+                    materials,
+                    cullView,
+                    renderer.m_Scratch,
+                    renderer.m_DrawStream,
+                    stats
+                );
+                stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, meshes);
+            };
+        }
         AddPass
         (
             graph,
@@ -763,6 +768,7 @@ bool RenderScene(
                     readIf(builder, instanceRowsBuffer);
                 }
             },
+            std::move(prepare),
             [&, phaseSet, drawsParticles](const FrameGraphPassContext&)
             {
                 recordForward(phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr, drawsParticles);
@@ -952,7 +958,15 @@ bool RenderScene(
     FrameGraphExecuteResult executed;
     if (CompileFrameGraph(graph, renderer.m_FrameGraphPool))
     {
-        executed = ExecuteFrameGraph(graph, renderer.m_FrameGraphPool, renderer.m_FrameGraphGpuPool, device);
+        executed = ExecuteFrameGraph
+        (
+            graph,
+            renderer.m_FrameGraphPool,
+            renderer.m_FrameGraphGpuPool,
+            device,
+            renderer.m_Context
+        );
+        renderer.m_LastPreparedPassCount = executed.m_PreparedPassCount;
         TrimGpuPool(renderer.m_FrameGraphPool, renderer.m_FrameGraphGpuPool, device);
     }
     else

@@ -9,5 +9,15 @@ reason = "tests the OS thread roles (QoS, core placement) of threads the test st
 
 [[allow]]
 rule = "no-raw-threads"
+path = "engine/platform/src/CrashHandler.cpp"
+reason = "one thread started only after a crash, to write the dump from a fresh stack: the crashing thread may have overflowed its stack and the job system may be what crashed; the platform layer sits below the job system"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "engine/platform/tests/CrashChild.cpp"
+reason = "test child that crashes on a second thread on purpose, to prove the crash handler covers threads it did not start"
+
+[[allow]]
+rule = "no-raw-threads"
 path = "engine/compress/third_party/zstd/common/threading.h"
 reason = "vendored zstd source: the pthread and Win32 thread code in this header is compiled out (ZSTD_MULTITHREAD is not defined, see engine/compress/CMakeLists.txt); the blocks run on the job system"

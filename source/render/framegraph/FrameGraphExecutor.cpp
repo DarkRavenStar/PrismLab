@@ -270,7 +270,8 @@ FrameGraphExecuteResult ExecuteFrameGraph(
     const FrameGraph& graph,
     FrameGraphPool& pool,
     FrameGraphGpuPool& gpuPool,
-    Device& device
+    Device& device,
+    const RenderContext& context
 )
 {
     PROFILE_ZONE("render::ExecuteFrameGraph");
@@ -327,6 +328,9 @@ FrameGraphExecuteResult ExecuteFrameGraph(
             }
         }
     }
+    // After the pool, so a frame that cannot get its textures does no CPU work; before the first command, so recording reads
+    // finished data.
+    result.m_PreparedPassCount = RunFrameGraphPrepares(graph, context);
     for (const FrameGraphCompiledPass& group : graph.m_CompiledPasses)
     {
         if (group.m_Kind == FrameGraphPassKind::COPY)
@@ -339,8 +343,8 @@ FrameGraphExecuteResult ExecuteFrameGraph(
             // No render pass: the callback records its own compute passes (BeginComputePass) or copies, in declaration order.
             for (const u32 passIndex : group.m_DeclaredPasses)
             {
-                const FrameGraphPassContext context = { .m_Graph = &graph, .m_PassIndex = passIndex, .m_GpuPool = &gpuPool };
-                graph.m_Passes[passIndex].m_Execute(context);
+                const FrameGraphPassContext passContext = { .m_Graph = &graph, .m_PassIndex = passIndex, .m_GpuPool = &gpuPool };
+                graph.m_Passes[passIndex].m_Execute(passContext);
             }
             continue;
         }
@@ -376,8 +380,8 @@ FrameGraphExecuteResult ExecuteFrameGraph(
         }
         for (const u32 passIndex : group.m_DeclaredPasses)
         {
-            const FrameGraphPassContext context = { .m_Graph = &graph, .m_PassIndex = passIndex, .m_GpuPool = &gpuPool };
-            graph.m_Passes[passIndex].m_Execute(context);
+            const FrameGraphPassContext passContext = { .m_Graph = &graph, .m_PassIndex = passIndex, .m_GpuPool = &gpuPool };
+            graph.m_Passes[passIndex].m_Execute(passContext);
         }
         EndRenderPass(device);
     }

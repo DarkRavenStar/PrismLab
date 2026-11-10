@@ -23,6 +23,13 @@ namespace
 constexpr u32 REQUIRED_API_VERSION = VK_API_VERSION_1_3;
 constexpr const char* VALIDATION_LAYER = "VK_LAYER_KHRONOS_validation";
 constexpr const char* VALIDATION_ENVIRONMENT = "PRISMLAB_VULKAN_VALIDATION";  // "1": load the layer without --debug
+#if defined(__ANDROID__)
+// The Android emulator's Vulkan driver (vulkan.ranchu.so) crashes inside vkSetDebugUtilsObjectNameEXT although it lists
+// VK_EXT_debug_utils, so on Android object names and labels are used only when validation was asked for.
+constexpr bool USE_DEBUG_UTILS_WITHOUT_VALIDATION = false;
+#else
+constexpr bool USE_DEBUG_UTILS_WITHOUT_VALIDATION = true;
+#endif
 constexpr u32 BINDLESS_BINDING_TEXTURES = 0;
 constexpr u32 BINDLESS_BINDING_SAMPLERS = 1;
 constexpr u32 BINDLESS_BINDING_BUFFERS = 2;
@@ -641,7 +648,8 @@ bool CreateVulkanDevice(Device& device, const DeviceDesc& desc, char* reason, u3
             CORE_LOG_WARNING("render: Vulkan validation requested but %s is not installed", VALIDATION_LAYER);
         }
     }
-    const bool useDebugUtils = hasDebugUtils && (desc.m_DisabledTiers & DEVICE_TIER_DEBUG_LABELS) == 0;
+    const bool useDebugUtils =
+        hasDebugUtils && (desc.m_DisabledTiers & DEVICE_TIER_DEBUG_LABELS) == 0 && (USE_DEBUG_UTILS_WITHOUT_VALIDATION || wantsValidation);
     const char* enabledInstanceExtensions[1] = { VK_EXT_DEBUG_UTILS_EXTENSION_NAME };
     const VkApplicationInfo application = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                                             .pApplicationName = "PrismLab",
@@ -1565,9 +1573,10 @@ bool CreateVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle,
                                                 .pColorBlendState = &blend,
                                                 .pDynamicState = &dynamic,
                                                 .layout = pipeline.m_Layout };
-    if (vkCreateGraphicsPipelines(vk.m_Device, vk.m_PipelineCache, 1, &info, vk.m_AllocationCallbacks, &pipeline.m_Pipeline) != VK_SUCCESS)
+    const VkResult result = vkCreateGraphicsPipelines(vk.m_Device, vk.m_PipelineCache, 1, &info, vk.m_AllocationCallbacks, &pipeline.m_Pipeline);
+    if (result != VK_SUCCESS)
     {
-        CORE_LOG_ERROR("render: Vulkan pipeline '%s' failed", desc.m_DebugName);
+        CORE_LOG_ERROR("render: Vulkan pipeline '%s' failed (VkResult %d)", desc.m_DebugName, static_cast<int>(result));
         DestroyVulkanGraphicsPipeline(device, handle);
         return false;
     }
@@ -1628,7 +1637,7 @@ bool CreateVulkanComputePipeline(Device& device, ComputePipelineHandle handle, c
     vkDestroyShaderModule(vk.m_Device, module, vk.m_AllocationCallbacks);
     if (result != VK_SUCCESS)
     {
-        CORE_LOG_ERROR("render: Vulkan compute pipeline '%s' failed", desc.m_DebugName);
+        CORE_LOG_ERROR("render: Vulkan compute pipeline '%s' failed (VkResult %d)", desc.m_DebugName, static_cast<int>(result));
         DestroyVulkanComputePipeline(device, handle);
         return false;
     }

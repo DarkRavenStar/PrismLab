@@ -322,4 +322,4 @@ Anything in the frame graph that wants such a feature would first become an opti
 | HLSL struct generation with layout checks | not implemented (tags parsed today) |
 | Frame graph render passes, transient pool, pass merging | implemented |
 | Compute and transfer passes, buffer resources | partial |
-| CPU preparation callbacks in the frame graph | not implemented |
+| CPU preparation callbacks in the frame graph | implemented (the renderer's CPU path; the model viewer has no prepare step and no job system yet) |
