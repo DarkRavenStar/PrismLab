@@ -1,8 +1,8 @@
 # engine/graph/CMakeLists.txt
 # Targets engine::graph (the graph tables), tests, graph_bench.
-add_library(engine_graph STATIC src/GraphTypes.cpp src/Graph.cpp)
+add_library(engine_graph STATIC GraphTypes.cpp Graph.cpp)
 add_library(engine::graph ALIAS engine_graph)
-target_include_directories(engine_graph PUBLIC include)
+target_include_directories(engine_graph PUBLIC ..)
 target_compile_features(engine_graph PUBLIC cxx_std_20)
 target_link_libraries(engine_graph PUBLIC engine::core engine::profile engine::jobs)
 engine_target_warnings(engine_graph)

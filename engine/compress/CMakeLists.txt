@@ -12,9 +12,9 @@ target_include_directories(engine_zstd SYSTEM PUBLIC "${ENGINE_ZSTD_DIR}")
 target_compile_definitions(engine_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0)
 set_target_properties(engine_zstd PROPERTIES POSITION_INDEPENDENT_CODE ON)  # linked into the Android .so
 
-add_library(engine_compress STATIC src/Compress.cpp)
+add_library(engine_compress STATIC Compress.cpp)
 add_library(engine::compress ALIAS engine_compress)
-target_include_directories(engine_compress PUBLIC include)
+target_include_directories(engine_compress PUBLIC ..)
 target_compile_features(engine_compress PUBLIC cxx_std_20)
 target_link_libraries(engine_compress PUBLIC engine::core engine::jobs PRIVATE engine_zstd)
 engine_target_warnings(engine_compress)

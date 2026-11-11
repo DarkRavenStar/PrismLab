@@ -23,7 +23,7 @@
 #include <jobs/JobSystem.h>
 #include <profile/Profile.h>
 
-#include "../src/Fiber.h"
+#include "../Fiber.h"
 
 #if JOBS_FIBER_HAS_STACK_GUARD && defined(__linux__)
 #include <csignal>

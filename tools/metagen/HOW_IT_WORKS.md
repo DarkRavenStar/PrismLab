@@ -22,7 +22,7 @@ META_ENUM()
 enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
 ```
 
-- The macros expand to nothing ([engine/reflect/include/reflect/MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h)).
+- The macros expand to nothing ([engine/reflect/MetaTags.h](../../engine/reflect/MetaTags.h)).
 - Arguments are free-form `flag` or `key = value` items stored as strings.
 - Known keys:
   - `skip` drops a member.

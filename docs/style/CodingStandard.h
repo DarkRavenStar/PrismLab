@@ -564,7 +564,7 @@ inline u32 SquareExample(u32 value)
 // [attr.meta] Reflection tags are comment lines directly above the declaration: //[[meta::struct[...]]], //[[meta::enum[...]]],
 //   //[[meta::property[...]]]. One property per line unless the combined line stays short; several property lines above one
 //   member add up. The designators (.Name = value) are fields of the structs meta::Struct, meta::Enum and meta::Property
-//   (engine/reflect/include/reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
+//   (engine/reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
 //   value of the wrong type is a compile error in the generated file, whatever order the designators are written in. The tag
 //   is a //-comment, so every tool may ignore it; the prismlab-cpp extension colours the tag name, designators and values.
 //   Details and errors: tools/metagen/README.md; design: tools/metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.

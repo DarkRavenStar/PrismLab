@@ -2,9 +2,9 @@
 # Target engine::jobs (static library), its tests and a throughput benchmark.
 option(ENGINE_JOBS_MUTEX_QUEUES "jobs: std::mutex deques instead of spin locks (for measuring)" OFF)
 
-add_library(engine_jobs STATIC src/JobSystem.cpp src/Fiber.cpp)
+add_library(engine_jobs STATIC JobSystem.cpp Fiber.cpp)
 add_library(engine::jobs ALIAS engine_jobs)
-target_include_directories(engine_jobs PUBLIC include)
+target_include_directories(engine_jobs PUBLIC ..)
 target_compile_features(engine_jobs PUBLIC cxx_std_20)
 target_link_libraries(engine_jobs PUBLIC engine::core PRIVATE engine::profile)
 if(ENGINE_JOBS_MUTEX_QUEUES)

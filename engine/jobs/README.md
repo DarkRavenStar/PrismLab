@@ -3,8 +3,8 @@
 Work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
 Target `engine::jobs` (links `engine::core`, `engine::profile`).
 
-- Header: [JobSystem.h](include/jobs/JobSystem.h)
-- Implementation: [JobSystem.cpp](src/JobSystem.cpp)
+- Header: [JobSystem.h](JobSystem.h)
+- Implementation: [JobSystem.cpp](JobSystem.cpp)
 - Tests: [JobsTests.cpp](tests/JobsTests.cpp)
 - Benchmark for throughput: [JobsBench.cpp](bench/JobsBench.cpp)
 - Benchmark for frame-shaped latency, `HELP` against `SUSPEND_FIBER`: [JobsFrameBench.cpp](bench/JobsFrameBench.cpp)
@@ -292,7 +292,7 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
   - when a thread's pool is used up
   - when a second fiber waits on a counter another fiber already waits on
   - on platforms without a backend
-- Backends ([Fiber.h](src/Fiber.h)):
+- Backends ([Fiber.h](Fiber.h)):
   - Windows fibers.
   - A hand-written switch for x86-64 and AArch64 on Linux, Android and HarmonyOS. It saves only the registers a function call must preserve.
   - glibc `ucontext` on other Linux architectures.
@@ -313,7 +313,7 @@ A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](B
 ## Extending
 
 - A new parallel helper: build it on `ParallelFor` so waiting, zone names and inline mode come for free (for example `ParallelForEach` over a `std::vector`).
-- A different queue: change `Queue`, `TryPop` and `SubmitJob` in [JobSystem.cpp](src/JobSystem.cpp) only.
+- A different queue: change `Queue`, `TryPop` and `SubmitJob` in [JobSystem.cpp](JobSystem.cpp) only.
   The public vocabulary stays.
 - Job dependencies: submit the dependent job from the first job's last line.
   Or build the dependency order with `engine::graph` and submit the jobs in that order.

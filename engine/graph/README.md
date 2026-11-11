@@ -17,7 +17,7 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
 
 | Target | Folder | Namespace | What |
 |---|---|---|---|
-| `engine::graph` | [include/graph](include/graph), [src](src) | `graph::` | graph tables, shared types, command stack |
+| `engine::graph` | [graph](.) | `graph::` | graph tables, shared types, command stack |
 | `engine_graph_tests` | [tests](tests) | | CTest |
 | `graph_bench` | [bench](bench/GraphBench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (ON when the engine is the top-level project) |
 
@@ -25,10 +25,10 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
 
 | File | Content |
 |---|---|
-| [types.h](include/graph/GraphTypes.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
-| [Graph.h](include/graph/Graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API |
-| [CommandStack.h](include/graph/CommandStack.h) | `CommandStack`: delta records, groups, redo truncation |
-| [HandlePoolLifecycle.h](include/graph/HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` |
+| [types.h](GraphTypes.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
+| [Graph.h](Graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API |
+| [CommandStack.h](CommandStack.h) | `CommandStack`: delta records, groups, redo truncation |
+| [HandlePoolLifecycle.h](HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` |
 
 ## Usage
 
@@ -208,7 +208,7 @@ The order of links inside a socket's adjacency list is not part of the state and
 - **A new table**, such as frames or parameters: one `core::HandlePool<Tag>` plus columns.
   It uses the same retire/revive/release life cycle as the others, in `HandlePoolLifecycle.h`.
 
-## Levels and parallel evaluation ([Graph.h](include/graph/Graph.h), [GraphJobs.h](include/graph/GraphJobs.h))
+## Levels and parallel evaluation ([Graph.h](Graph.h), [GraphJobs.h](GraphJobs.h))
 
 `TopologicalLevels(graph, &levels)` groups the nodes by dependency level: nodes of one level never depend on each other.
 `ForEachNodeByLevel(jobSystem, levels, grain, fn)` calls `fn(node, level)` for every node, one `ParallelFor` per level, levels one after another.

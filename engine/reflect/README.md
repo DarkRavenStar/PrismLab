@@ -11,22 +11,22 @@ They hold:
 - JSON write/read over all of these, using only the standard library
 
 The target is `engine::reflect` and the namespace is `reflect::`.
-The tags are in [include/reflect/MetaTags.h](include/reflect/MetaTags.h).
+The tags are in [MetaTags.h](MetaTags.h).
 
 ## Usages
 
 | What | How |
 |---|---|
-| Tag a type | `META_STRUCT(...)` / `META_ENUM(...)` on the line above, `META_PROPERTY(...)` above a member ([MetaTags.h](include/reflect/MetaTags.h)) |
+| Tag a type | `META_STRUCT(...)` / `META_ENUM(...)` on the line above, `META_PROPERTY(...)` above a member ([MetaTags.h](MetaTags.h)) |
 | Generate | `metagen_target(<target> HEADERS ... [TABLES ...] [VARIANT table\|template])` ([cmake/Metagen.cmake](cmake/Metagen.cmake)) |
 | Register | `REFLECT_DECLARE_MODULE(<target>);` then `MetaRegister_<target>(registry)` and `reflect::Finalize(registry, &errors)` |
 | Find a type | `reflect::TypeOf<T>(registry)`, `reflect::FindType(registry, "ns::T")`, builtin aliases (`"float"`) too |
 | Iterate fields | `for (const reflect::FieldInfo& f : reflect::Fields(*type))`: `m_Name`, `m_Offset`, `m_Type`, `m_Container`, `m_Count`, `m_Attributes` |
 | Look up | `FindField(type, "m_Scale")`, `FindEnumValue(type, "RED")`, `FindAttribute(f.m_Attributes, f.m_AttributeCount, "min")` |
 | Enums as numbers | `ReadEnum(ptr, type)`, `WriteEnum(ptr, type, value)` |
-| Table records | `FindRecords(registry, "node")`, `FindEntry(record, "inputs")` ([Registry.h](include/reflect/Registry.h) `Record`, `MetaValue`) |
-| JSON | `WriteJson(text, &obj, *type, { .m_Pretty = true })`, `ReadJson(text, &obj, *type)` returns `{ m_Ok, m_Offset, m_Message }` ([Json.h](include/reflect/Json.h)) |
-| Binary | `WriteBinary(bytes, &obj, *type, { .m_DocumentVersion = 3 }, scratch)`, `ReadBinary(core::AsSpan(bytes), &obj, *type, scratch)` returns `{ m_Status, m_Offset, m_DocumentVersion }` ([Binary.h](include/reflect/Binary.h)) |
+| Table records | `FindRecords(registry, "node")`, `FindEntry(record, "inputs")` ([Registry.h](Registry.h) `Record`, `MetaValue`) |
+| JSON | `WriteJson(text, &obj, *type, { .m_Pretty = true })`, `ReadJson(text, &obj, *type)` returns `{ m_Ok, m_Offset, m_Message }` ([Json.h](Json.h)) |
+| Binary | `WriteBinary(bytes, &obj, *type, { .m_DocumentVersion = 3 }, scratch)`, `ReadBinary(core::AsSpan(bytes), &obj, *type, scratch)` returns `{ m_Status, m_Offset, m_DocumentVersion }` ([Binary.h](Binary.h)) |
 | Hot reload | call the module's `MetaRegister_<target>` again: same ids replace the old tables; then `Finalize` |
 
 The JSON format:
@@ -113,13 +113,13 @@ A run of structs whose memory equals their stored form is written and read as on
 
 ## What the registry drives
 
-- Inspector: `ui::BuildInspectorRows` and `ui::DrawInspector` ([engine/ui/include/ui/Inspector.h](../ui/include/ui/Inspector.h)) draw any tagged struct.
+- Inspector: `ui::BuildInspectorRows` and `ui::DrawInspector` ([engine/ui/Inspector.h](../ui/Inspector.h)) draw any tagged struct.
   Edits come back as byte records for undo, in `ui::FieldEditStack`.
-- Command line: `reflect::ParseCommandLine` and `reflect::CommandLineHelp` ([CommandLine.h](include/reflect/CommandLine.h)) turn an options struct into flags and `--help`.
+- Command line: `reflect::ParseCommandLine` and `reflect::CommandLineHelp` ([CommandLine.h](CommandLine.h)) turn an options struct into flags and `--help`.
   The editor and `prismlab_cli` use it.
 - Settings and documents: `reflect::WriteJson` and `reflect::ReadJson` save and load versioned JSON.
   Unknown fields are skipped.
-- Profile plots: `reflect::PlotStats` ([ProfileStats.h](include/reflect/ProfileStats.h)) records the `plot`-tagged fields of a statistics struct as profile counters once per frame.
+- Profile plots: `reflect::PlotStats` ([ProfileStats.h](ProfileStats.h)) records the `plot`-tagged fields of a statistics struct as profile counters once per frame.
 - The application creates one `reflect::Registry`, registers each module with `MetaRegister_<target>`, finalizes it and passes it down.
   There is no global registry.
 
@@ -127,7 +127,7 @@ A run of structs whose memory equals their stored form is written and read as on
 ## Variants
 
 Both runtime variants fill the same `TypeInfo` / `FieldInfo` tables.
-The template variant ([TemplateReflection.h](include/reflect/TemplateReflection.h)) adds per-type JSON fast paths.
+The template variant ([TemplateReflection.h](TemplateReflection.h)) adds per-type JSON fast paths.
 Which to use and why: [tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RUNTIME_VARIANTS.md).
 
 ## Tests and benchmark

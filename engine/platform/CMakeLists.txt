@@ -5,16 +5,16 @@
 set(ENGINE_PLATFORM_PIX_INCLUDE_DIR "" CACHE PATH "Folder holding pix3.h (WinPixEventRuntime); empty = no PIX markers on Windows")
 
 add_library(engine_platform STATIC
-    src/Assets.cpp
-    src/CrashHandler.cpp
-    src/FileWatcher.cpp
-    src/PlatformContext.cpp
-    src/Thermal.cpp
-    src/ThreadQos.cpp
-    src/Trace.cpp
-    src/VirtualMemory.cpp)
+    Assets.cpp
+    CrashHandler.cpp
+    FileWatcher.cpp
+    PlatformContext.cpp
+    Thermal.cpp
+    ThreadQos.cpp
+    Trace.cpp
+    VirtualMemory.cpp)
 add_library(engine::platform ALIAS engine_platform)
-target_include_directories(engine_platform PUBLIC include)
+target_include_directories(engine_platform PUBLIC ..)
 target_compile_features(engine_platform PUBLIC cxx_std_20)
 target_link_libraries(engine_platform PUBLIC engine::core)
 engine_target_warnings(engine_platform)

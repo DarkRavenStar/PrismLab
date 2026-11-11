@@ -1,11 +1,11 @@
 # engine/core/CMakeLists.txt
 # Target engine::core (static library) and its tests.
-add_library(engine_core STATIC src/Log.cpp src/Assert.cpp src/Arena.cpp src/StringPool.cpp
-    src/Hash.cpp src/Allocator.cpp src/BinnedHeap.cpp src/LibraryAllocators.cpp src/MimallocHeap.cpp src/StackAllocator.cpp src/BlockPool.cpp src/TrackingAllocator.cpp src/MemoryContext.cpp)
+add_library(engine_core STATIC Log.cpp Assert.cpp Arena.cpp StringPool.cpp
+    Hash.cpp Allocator.cpp BinnedHeap.cpp LibraryAllocators.cpp MimallocHeap.cpp StackAllocator.cpp BlockPool.cpp TrackingAllocator.cpp MemoryContext.cpp)
 add_library(engine::core ALIAS engine_core)
-target_include_directories(engine_core PUBLIC include)
+target_include_directories(engine_core PUBLIC ..)
 target_compile_features(engine_core PUBLIC cxx_std_20)
-# xxHash (XXH3, BSD-2-Clause): one header, used in src/Hash.cpp only; a SYSTEM include so its warnings are not ours.
+# xxHash (XXH3, BSD-2-Clause): one header, used in Hash.cpp only; a SYSTEM include so its warnings are not ours.
 target_include_directories(engine_core SYSTEM PRIVATE third_party/xxhash)
 engine_target_warnings(engine_core)
 # Default core::AllocatorMode (core/Allocator.h); MemoryContext::m_Mode can still be changed at run time.

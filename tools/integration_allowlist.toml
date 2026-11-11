@@ -9,7 +9,7 @@ reason = "tests the OS thread roles (QoS, core placement) of threads the test st
 
 [[allow]]
 rule = "no-raw-threads"
-path = "engine/platform/src/CrashHandler.cpp"
+path = "engine/platform/CrashHandler.cpp"
 reason = "one thread started only after a crash, to write the dump from a fresh stack: the crashing thread may have overflowed its stack and the job system may be what crashed; the platform layer sits below the job system"
 
 [[allow]]

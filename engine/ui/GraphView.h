@@ -1,0 +1,114 @@
+// engine/ui/GraphView.h
+// The plain data the node canvas reads: arrays of node, socket, link and frame rows. The canvas never owns or mutates them;
+// a document (a mock now, engine/graph later) fills the rows each frame and applies the CanvasEvents the canvas returns.
+#pragma once
+
+#include <span>
+
+#include <core/BasicTypes.h>
+#include <ui/CanvasMath.h>
+#include <ui/Color.h>
+
+namespace ui
+{
+// Data type of a socket: picks the socket and link colour.
+enum class SocketType : u8
+{
+    FLOAT,
+    VECTOR,
+    COLOR,
+    INT,
+    BOOL,
+    SHADER,
+    TEXTURE,
+    MASK,
+    STRING,
+    UNKNOWN,
+    STRING_COUNT,
+};
+
+// Meaning of a socket: circle = one value for the material, diamond = varying per pixel, square = resource handle.
+enum class SocketShape : u8
+{
+    CIRCLE,
+    DIAMOND,
+    DIAMOND_DOT,
+    SQUARE,
+};
+
+// Node category: picks the header colour.
+enum class NodeCategory : u8
+{
+    OUTPUT,
+    INPUT,
+    TEXTURE,
+    COLOR,
+    VECTOR,
+    SHADER,
+    UTILITY,
+    LAYOUT,
+    STRING_COUNT,
+};
+
+constexpr u32 NODE_BYPASSED = 1u << 0;
+constexpr u32 NODE_ERROR = 1u << 1;
+constexpr u32 NODE_ACTIVE = 1u << 2;  // the node whose output the preview shows (orange outline)
+constexpr u32 NODE_SHOW_PREVIEW = 1u << 3;  // show the inline thumbnail area
+constexpr u32 NODE_COLLAPSED = 1u << 4;  // header only
+constexpr u32 NODE_REROUTE = 1u << 5;  // a dot with one input and one output socket, no card
+constexpr u32 NODE_COMPILING = 1u << 6;  // spinner badge
+constexpr u32 NODE_SEARCH_MATCH = 1u << 7;  // search match outline
+constexpr u32 NODE_PREVIEW_SPHERE = 1u << 8;  // the thumbnail is a lit sphere in m_PreviewColor (surface results)
+
+// One socket. Outputs of a node come first in the socket array, then its inputs.
+struct SocketRow
+{
+    const char* m_Name = "";
+    SocketType m_Type = SocketType::FLOAT;
+    SocketShape m_Shape = SocketShape::CIRCLE;
+    bool m_HasValue = true;  // unlinked inputs show an inline value field
+    f32 m_Value = 0.0f;  // FLOAT/INT/BOOL display value; 0..1 also drives the fill bar
+    ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };  // COLOR display value
+};
+
+struct NodeRow
+{
+    const char* m_Title = "";
+    NodeCategory m_Category = NodeCategory::UTILITY;
+    u32 m_Flags = 0;
+    Vec2 m_Position;  // world position of the top-left corner
+    f32 m_Width = 0.0f;  // 0 = default card width
+    u32 m_FirstSocket = 0;  // index into the socket array
+    u16 m_OutputCount = 0;
+    u16 m_InputCount = 0;
+    ColorRgba m_PreviewColor = { 0.376f, 0.376f, 0.376f, 1.0f };  // thumbnail base colour
+    const char* m_Badge = nullptr;  // small chip in the header ("GPU", "CPU")
+    // Thumbnail of the node's own result: m_PreviewSize x m_PreviewSize packed colours (Rgba layout, row-major), owned by the
+    // document and valid until its next mutation. nullptr = draw the m_PreviewColor placeholder.
+    const u32* m_PreviewPixels = nullptr;
+    u32 m_PreviewResolution = 0;
+};
+
+// A link from an output socket to an input socket (indices into the socket array).
+struct LinkRow
+{
+    u32 m_FromSocket = 0;
+    u32 m_ToSocket = 0;
+};
+
+struct FrameRow
+{
+    const char* m_Title = "";
+    Vec2 m_Position;
+    Vec2 m_Size;
+    u8 m_NestingDepth = 0;  // nesting depth: picks the hue (violet, teal, amber)
+};
+
+struct GraphView
+{
+    std::span<const NodeRow> m_Nodes;
+    std::span<const SocketRow> m_Sockets;
+    std::span<const LinkRow> m_Links;
+    std::span<const FrameRow> m_Frames;
+};
+}  // namespace ui

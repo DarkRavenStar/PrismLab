@@ -2,7 +2,7 @@
 
 Reusable C++20 engine modules for PrismLab and later projects.
 Each module is one folder, named after its subsystem (as in reference engine).
-Each module has `include/<module>/...` and `src/`, a namespace of the same name, and a CMake target `engine::<module>`.
+Each module is one folder with its headers and sources side by side (`#include <module/File.h>`), a namespace of the same name, and a CMake target `engine::<module>`.
 There is no project-wide prefix: the module name is the namespace.
 
 | Target | Folder | Namespace | What |

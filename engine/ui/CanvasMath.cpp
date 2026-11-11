@@ -1,0 +1,145 @@
+// engine/ui/CanvasMath.cpp
+// Canvas geometry: see CanvasMath.h.
+#include <algorithm>
+#include <cmath>
+
+#include <ui/CanvasMath.h>
+
+namespace
+{
+using namespace ui;
+
+f32 Clamp(f32 value, f32 low, f32 high)
+{
+    return std::min(std::max(value, low), high);
+}
+}  // namespace
+
+namespace ui
+{
+bool ContainsPoint(const Rect& rect, Vec2 point)
+{
+    return point.x >= rect.min.x && point.x <= rect.max.x && point.y >= rect.min.y && point.y <= rect.max.y;
+}
+
+bool ContainsRect(const Rect& outer, const Rect& inner)
+{
+    return inner.min.x >= outer.min.x && inner.min.y >= outer.min.y && inner.max.x <= outer.max.x &&
+           inner.max.y <= outer.max.y;
+}
+
+bool DoRectsOverlap(const Rect& a, const Rect& b)
+{
+    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y;
+}
+
+Rect ExpandRect(const Rect& r, f32 amount)
+{
+    return { { r.min.x - amount, r.min.y - amount }, { r.max.x + amount, r.max.y + amount } };
+}
+
+Rect RectUnion(const Rect& a, const Rect& b)
+{
+    return { { std::min(a.min.x, b.min.x), std::min(a.min.y, b.min.y) },
+             { std::max(a.max.x, b.max.x), std::max(a.max.y, b.max.y) } };
+}
+
+Rect MakeRectFromCorners(Vec2 a, Vec2 b)
+{
+    return { { std::min(a.x, b.x), std::min(a.y, b.y) }, { std::max(a.x, b.x), std::max(a.y, b.y) } };
+}
+
+Vec2 WorldToScreen(const View& view, Vec2 origin, Vec2 world)
+{
+    return origin + (world - view.m_Pan) * view.m_Zoom;
+}
+
+Vec2 ScreenToWorld(const View& view, Vec2 origin, Vec2 screen)
+{
+    return (screen - origin) * (1.0f / view.m_Zoom) + view.m_Pan;
+}
+
+Rect VisibleWorldRect(const View& view, Vec2 screenSize)
+{
+    return { view.m_Pan, view.m_Pan + screenSize * (1.0f / view.m_Zoom) };
+}
+
+View ZoomAtCursor(const View& view, Vec2 origin, Vec2 cursor, f32 steps)
+{
+    const f32 newZoom = Clamp(view.m_Zoom * std::pow(ZOOM_STEP_FACTOR, steps), MIN_ZOOM, MAX_ZOOM);
+    const Vec2 anchor = ScreenToWorld(view, origin, cursor);
+    View result;
+    result.m_Zoom = newZoom;
+    result.m_Pan = anchor - (cursor - origin) * (1.0f / newZoom);
+    return result;
+}
+
+View CenterViewOn(const View& view, Vec2 screenSize, Vec2 world)
+{
+    View out = view;
+    out.m_Pan = world - screenSize * (0.5f / view.m_Zoom);
+    return out;
+}
+
+View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom)
+{
+    const Vec2 size = RectSize(world);
+    const f32 availableWidth = std::max(screenSize.x - 2.0f * margin, 1.0f);
+    const f32 availableHeight = std::max(screenSize.y - 2.0f * margin, 1.0f);
+    const f32 widthZoom = size.x > 0.0f ? availableWidth / size.x : maxZoom;
+    const f32 heightZoom = size.y > 0.0f ? availableHeight / size.y : maxZoom;
+    View out;
+    out.m_Zoom = Clamp(std::min(widthZoom, heightZoom), MIN_ZOOM, maxZoom);
+    return CenterViewOn(out, screenSize, RectCenter(world));
+}
+
+Bezier MakeLinkCurve(Vec2 from, Vec2 to)
+{
+    const f32 handleLength = Clamp(std::fabs(to.x - from.x) * 0.5f, MIN_LINK_HANDLE_LENGTH, MAX_LINK_HANDLE_LENGTH);
+    return { from, { from.x + handleLength, from.y }, { to.x - handleLength, to.y }, to };
+}
+
+Vec2 EvaluateBezier(const Bezier& curve, f32 t)
+{
+    const f32 u = 1.0f - t;
+    const f32 w0 = u * u * u;
+    const f32 w1 = 3.0f * u * u * t;
+    const f32 w2 = 3.0f * u * t * t;
+    const f32 w3 = t * t * t;
+    return { w0 * curve.p0.x + w1 * curve.p1.x + w2 * curve.p2.x + w3 * curve.p3.x,
+             w0 * curve.p0.y + w1 * curve.p1.y + w2 * curve.p2.y + w3 * curve.p3.y };
+}
+
+Rect BezierBounds(const Bezier& c)
+{
+    return { { std::min(std::min(c.p0.x, c.p1.x), std::min(c.p2.x, c.p3.x)),
+               std::min(std::min(c.p0.y, c.p1.y), std::min(c.p2.y, c.p3.y)) },
+             { std::max(std::max(c.p0.x, c.p1.x), std::max(c.p2.x, c.p3.x)),
+               std::max(std::max(c.p0.y, c.p1.y), std::max(c.p2.y, c.p3.y)) } };
+}
+
+f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b)
+{
+    const Vec2 segment = b - a;
+    const f32 lengthSquared = segment.x * segment.x + segment.y * segment.y;
+    const f32 t = lengthSquared > 0.0f
+                      ? Clamp(((p.x - a.x) * segment.x + (p.y - a.y) * segment.y) / lengthSquared, 0.0f, 1.0f)
+                      : 0.0f;
+    const Vec2 offset = p - (a + segment * t);
+    return std::sqrt(offset.x * offset.x + offset.y * offset.y);
+}
+
+f32 DistanceToBezier(const Bezier& curve, Vec2 p, u32 segments)
+{
+    const u32 sampleCount = std::max(segments, 1u);
+    f32 bestDistance = 1.0e30f;
+    Vec2 previous = curve.p0;
+    for (u32 i = 1; i <= sampleCount; ++i)
+    {
+        const Vec2 next = EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
+        bestDistance = std::min(bestDistance, DistanceToSegment(p, previous, next));
+        previous = next;
+    }
+    return bestDistance;
+}
+}  // namespace ui

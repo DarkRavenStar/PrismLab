@@ -5,7 +5,7 @@
 // Each cell is the best of N runs (default 5) on one graph built with the public API (graph::AddNode / AddLink), 100k nodes by default.
 // Paradigm: DOD. Free functions over the public table columns of graph::Graph; the only class used is jobs::JobSystem.
 //
-// Why this file exists: engine/graph is single-threaded (no thread, atomic or jobs symbol anywhere in include/graph or src/Graph.cpp).
+// Why this file exists: engine/graph is single-threaded (no thread, atomic or jobs symbol anywhere in engine/graph).
 // This bench does NOT change a library function. It re-implements the read-only passes in this file, reading the same public columns,
 // so the cost of making them parallel can be measured and compared with the library's own serial functions:
 //   validate  the library Validate = (A) a scan of the link table and of the socket table + (B) a cold Kahn pass (RebuildTopologicalOrder).

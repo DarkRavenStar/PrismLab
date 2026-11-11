@@ -1,0 +1,898 @@
+// engine/platform/FileWatcher.cpp
+// File change notification without a thread of its own.
+// Windows: one overlapped ReadDirectoryChangesW is always outstanding; a poll checks it with GetOverlappedResult
+// (no wait), converts the finished buffer and issues the next read. The kernel keeps queueing changes in between.
+// Linux, Android, HarmonyOS: a non-blocking inotify descriptor; a poll reads until EAGAIN. inotify is not recursive, so
+// every directory has its own watch and new directories are added as their creation is reported.
+#include <platform/FileWatcher.h>
+
+#include <cstring>
+
+#include <core/Array.h>
+
+#if PLATFORM_IS_WINDOWS
+#include <windows.h>
+#elif PLATFORM_HAS_LINUX_KERNEL
+#include <dirent.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sys/inotify.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstdio>
+#endif
+
+namespace
+{
+    constexpr u32 PATH_TEXT_INITIAL_BYTES = 4096;
+    constexpr u32 MINIMUM_EVENT_BUFFER_BYTES = 4096;
+    constexpr u64 EVENT_BUFFER_ALIGNMENT = alignof(u64);  // enough for FILE_NOTIFY_INFORMATION and inotify_event records
+
+    // A path being collected for this poll: an offset, because the text block may move while it grows.
+    struct PendingChange
+    {
+        u32 m_TextOffset = 0;
+        u32 m_PathLength = 0;
+        platform::FileChangeKind m_Kind = platform::FileChangeKind::MODIFIED;
+    };
+
+    bool IsSamePath(const platform::FileChange& a, const platform::FileChange& b)
+    {
+        return a.m_PathLength == b.m_PathLength && std::memcmp(a.m_RelativePath, b.m_RelativePath, a.m_PathLength) == 0;
+    }
+
+#if PLATFORM_IS_WINDOWS
+    constexpr DWORD WATCH_FILTER = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE |
+                                   FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_CREATION;
+    constexpr int UTF8_BYTES_PER_WCHAR = 3;  // the most one UTF-16 unit can need
+    constexpr u32 ROOT_PATH_CAPACITY = 1024;
+
+    platform::PlatformStatus GetStatusFromLastError()
+    {
+        switch (GetLastError())
+        {
+            case ERROR_FILE_NOT_FOUND:
+            case ERROR_PATH_NOT_FOUND:
+                return platform::PlatformStatus::NOT_FOUND;
+            case ERROR_ACCESS_DENIED:
+                return platform::PlatformStatus::PERMISSION_DENIED;
+            case ERROR_NOT_ENOUGH_MEMORY:
+            case ERROR_OUTOFMEMORY:
+                return platform::PlatformStatus::OUT_OF_MEMORY;
+            default:
+                return platform::PlatformStatus::IO_ERROR;
+        }
+    }
+#elif PLATFORM_HAS_LINUX_KERNEL
+    constexpr u32 WATCH_MASK = IN_CREATE | IN_DELETE | IN_MODIFY | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_ATTRIB;
+    constexpr int INVALID_DESCRIPTOR = -1;
+
+    platform::PlatformStatus GetStatusFromErrno()
+    {
+        switch (errno)
+        {
+            case ENOENT:
+            case ENOTDIR:
+                return platform::PlatformStatus::NOT_FOUND;
+            case EACCES:
+            case EPERM:
+                return platform::PlatformStatus::PERMISSION_DENIED;
+            case ENOMEM:
+            case ENOSPC:  // inotify's per-user watch limit
+            case EMFILE:
+                return platform::PlatformStatus::OUT_OF_MEMORY;
+            default:
+                return platform::PlatformStatus::IO_ERROR;
+        }
+    }
+
+    // One watched directory. m_DirectoryOffset and m_DirectoryLength select its path (relative to the root) in m_DirectoryText.
+    struct WatchRow
+    {
+        i32 m_WatchDescriptor = -1;
+        u32 m_DirectoryOffset = 0;
+        u32 m_DirectoryLength = 0;
+    };
+#endif
+}  // namespace
+
+namespace platform
+{
+    struct FileWatcherNative
+    {
+        explicit FileWatcherNative(core::Allocator allocator)
+            : m_Allocator(allocator)
+            , m_Text(allocator)
+            , m_Pending(allocator)
+            , m_Changes(allocator)
+#if PLATFORM_HAS_LINUX_KERNEL
+            , m_Watches(allocator)
+            , m_DirectoryText(allocator)
+#endif
+        {
+        }
+
+        core::Allocator m_Allocator;
+        u8* m_EventBuffer = nullptr;
+        u32 m_EventBufferBytes = 0;
+        bool m_IsRecursive = true;
+        core::Array<char> m_Text;  // zero-terminated relative paths of the current batch
+        core::Array<PendingChange> m_Pending;
+        core::Array<FileChange> m_Changes;
+
+#if PLATFORM_IS_WINDOWS
+        HANDLE m_Directory = INVALID_HANDLE_VALUE;
+        HANDLE m_Event = nullptr;
+        OVERLAPPED m_Overlapped = {};
+        bool m_IsReadPending = false;
+#elif PLATFORM_HAS_LINUX_KERNEL
+        int m_InotifyDescriptor = -1;
+        core::Array<WatchRow> m_Watches;
+        core::Array<char> m_DirectoryText;
+        char m_RootPath[PATH_MAX] = {};
+        u32 m_RootPathLength = 0;
+#endif
+    };
+}  // namespace platform
+
+namespace
+{
+    using platform::FileChangeKind;
+    using platform::FileWatcherNative;
+    using platform::PlatformStatus;
+
+    // Appends `first` + `second` plus a terminator to this batch. False when out of memory.
+    bool AppendChange(FileWatcherNative& native, FileChangeKind kind, const char* first, u32 firstLength, const char* second, u32 secondLength)
+    {
+        PendingChange pending;
+        pending.m_TextOffset = static_cast<u32>(native.m_Text.m_Count);
+        pending.m_PathLength = firstLength + secondLength;
+        pending.m_Kind = kind;
+        const u64 newCount = native.m_Text.m_Count + firstLength + secondLength + 1;
+
+        if (newCount > native.m_Text.m_Capacity)
+        {
+            u64 capacity = native.m_Text.m_Capacity * 2;
+            capacity = capacity < PATH_TEXT_INITIAL_BYTES ? PATH_TEXT_INITIAL_BYTES : capacity;
+            capacity = capacity < newCount ? newCount : capacity;
+
+            if (!core::Reserve(native.m_Text, capacity))
+            {
+                return false;
+            }
+        }
+
+        char* target = native.m_Text.m_Items + native.m_Text.m_Count;
+
+        if (firstLength > 0)
+        {
+            std::memcpy(target, first, firstLength);
+        }
+
+        if (secondLength > 0)
+        {
+            std::memcpy(target + firstLength, second, secondLength);
+        }
+
+        target[firstLength + secondLength] = '\0';
+        native.m_Text.m_Count = newCount;
+        return core::Push(native.m_Pending, pending);
+    }
+
+    PlatformStatus FinishBatch(FileWatcherNative& native, platform::FileChangeBatch& batch)
+    {
+        core::Clear(native.m_Changes);
+
+        if (!core::Reserve(native.m_Changes, native.m_Pending.m_Count))
+        {
+            return PlatformStatus::OUT_OF_MEMORY;
+        }
+
+        for (const PendingChange& pending : native.m_Pending)
+        {
+            platform::FileChange change;
+            change.m_RelativePath = native.m_Text.m_Items + pending.m_TextOffset;
+            change.m_PathLength = pending.m_PathLength;
+            change.m_Kind = pending.m_Kind;
+            core::Push(native.m_Changes, change);
+        }
+
+        batch.m_Changes = native.m_Changes.m_Items;
+        batch.m_Count = static_cast<u32>(native.m_Changes.m_Count);
+        return PlatformStatus::OK;
+    }
+
+#if PLATFORM_IS_WINDOWS
+    PlatformStatus IssueRead(FileWatcherNative& native)
+    {
+        ResetEvent(native.m_Event);
+        native.m_Overlapped = {};
+        native.m_Overlapped.hEvent = native.m_Event;
+        const BOOL isIssued = ReadDirectoryChangesW(
+            native.m_Directory,
+            native.m_EventBuffer,
+            native.m_EventBufferBytes,
+            native.m_IsRecursive ? TRUE : FALSE,
+            WATCH_FILTER,
+            nullptr,
+            &native.m_Overlapped,
+            nullptr
+        );
+
+        if (!isIssued)
+        {
+            native.m_IsReadPending = false;
+            return GetStatusFromLastError();
+        }
+
+        native.m_IsReadPending = true;
+        return PlatformStatus::OK;
+    }
+
+    FileChangeKind GetKindFromAction(DWORD action)
+    {
+        switch (action)
+        {
+            case FILE_ACTION_ADDED:
+                return FileChangeKind::ADDED;
+            case FILE_ACTION_REMOVED:
+                return FileChangeKind::REMOVED;
+            case FILE_ACTION_RENAMED_OLD_NAME:
+                return FileChangeKind::RENAMED_FROM;
+            case FILE_ACTION_RENAMED_NEW_NAME:
+                return FileChangeKind::RENAMED_TO;
+            default:
+                return FileChangeKind::MODIFIED;
+        }
+    }
+
+    bool ConvertEvents(FileWatcherNative& native, DWORD byteCount)
+    {
+        const u8* cursor = native.m_EventBuffer;
+        const u8* end = cursor + byteCount;
+        char path[ROOT_PATH_CAPACITY * UTF8_BYTES_PER_WCHAR];
+
+        while (cursor + sizeof(FILE_NOTIFY_INFORMATION) <= end)
+        {
+            const FILE_NOTIFY_INFORMATION* event = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(cursor);
+            const int wideLength = static_cast<int>(event->FileNameLength / sizeof(WCHAR));
+            const int length = WideCharToMultiByte(CP_UTF8, 0, event->FileName, wideLength, path, static_cast<int>(sizeof(path)), nullptr, nullptr);
+
+            if (length > 0)
+            {
+                for (int i = 0; i < length; ++i)
+                {
+                    path[i] = path[i] == '\\' ? '/' : path[i];
+                }
+
+                if (!AppendChange(native, GetKindFromAction(event->Action), path, static_cast<u32>(length), nullptr, 0))
+                {
+                    return false;
+                }
+            }
+            else if (!AppendChange(native, FileChangeKind::OVERFLOWED, nullptr, 0, nullptr, 0))  // a name longer than our buffer
+            {
+                return false;
+            }
+
+            if (event->NextEntryOffset == 0)
+            {
+                break;
+            }
+
+            cursor += event->NextEntryOffset;
+        }
+
+        return true;
+    }
+
+    PlatformStatus CreateNative(const platform::FileWatcherDesc& desc, FileWatcherNative& native)
+    {
+        WCHAR widePath[ROOT_PATH_CAPACITY];
+
+        if (MultiByteToWideChar(CP_UTF8, 0, desc.m_RootDirectory, -1, widePath, ROOT_PATH_CAPACITY) == 0)
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+
+        native.m_Directory = CreateFileW(
+            widePath,
+            FILE_LIST_DIRECTORY,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr,
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,  // BACKUP_SEMANTICS is what lets CreateFile open a folder
+            nullptr
+        );
+
+        if (native.m_Directory == INVALID_HANDLE_VALUE)
+        {
+            return GetStatusFromLastError();
+        }
+
+        native.m_Event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+
+        if (native.m_Event == nullptr)
+        {
+            return GetStatusFromLastError();
+        }
+
+        return IssueRead(native);
+    }
+
+    void DestroyNative(FileWatcherNative& native)
+    {
+        if (native.m_IsReadPending)
+        {
+            // The kernel writes into m_EventBuffer until the read ends, so it must end before the buffer is freed.
+            DWORD ignoredBytes = 0;
+            CancelIoEx(native.m_Directory, &native.m_Overlapped);
+            GetOverlappedResult(native.m_Directory, &native.m_Overlapped, &ignoredBytes, TRUE);
+        }
+
+        if (native.m_Directory != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(native.m_Directory);
+        }
+
+        if (native.m_Event != nullptr)
+        {
+            CloseHandle(native.m_Event);
+        }
+    }
+
+    PlatformStatus PollNative(FileWatcherNative& native)
+    {
+        if (!native.m_IsReadPending)
+        {
+            const PlatformStatus status = IssueRead(native);
+
+            if (status != PlatformStatus::OK)
+            {
+                return status;
+            }
+        }
+
+        DWORD byteCount = 0;
+
+        if (!GetOverlappedResult(native.m_Directory, &native.m_Overlapped, &byteCount, FALSE))
+        {
+            const DWORD error = GetLastError();
+
+            if (error == ERROR_IO_INCOMPLETE)
+            {
+                return PlatformStatus::OK;
+            }
+
+            native.m_IsReadPending = false;
+
+            // ABORTED: the read was cancelled, for example because the thread that issued it ended. Issue it again.
+            if (error != ERROR_OPERATION_ABORTED && error != ERROR_NOTIFY_ENUM_DIR)
+            {
+                return error == ERROR_ACCESS_DENIED ? PlatformStatus::PERMISSION_DENIED : PlatformStatus::IO_ERROR;
+            }
+
+            AppendChange(native, FileChangeKind::OVERFLOWED, nullptr, 0, nullptr, 0);
+            return IssueRead(native);
+        }
+
+        native.m_IsReadPending = false;
+        const bool isConverted = byteCount == 0 ? AppendChange(native, FileChangeKind::OVERFLOWED, nullptr, 0, nullptr, 0)  // the kernel's queue overflowed
+                                                : ConvertEvents(native, byteCount);
+
+        if (!isConverted)
+        {
+            return PlatformStatus::OUT_OF_MEMORY;
+        }
+
+        return IssueRead(native);
+    }
+
+#elif PLATFORM_HAS_LINUX_KERNEL
+    PlatformStatus AddWatch(FileWatcherNative& native, const char* relativeDirectory, u32 relativeLength)
+    {
+        char fullPath[PATH_MAX];
+
+        if (native.m_RootPathLength + 1 + relativeLength + 1 > sizeof(fullPath))
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+
+        std::memcpy(fullPath, native.m_RootPath, native.m_RootPathLength);
+        fullPath[native.m_RootPathLength] = '/';
+        std::memcpy(fullPath + native.m_RootPathLength + 1, relativeDirectory, relativeLength);
+        fullPath[native.m_RootPathLength + 1 + relativeLength] = '\0';
+
+        const int descriptor = inotify_add_watch(native.m_InotifyDescriptor, fullPath, WATCH_MASK);
+
+        if (descriptor < 0)
+        {
+            return GetStatusFromErrno();
+        }
+
+        const u32 offset = static_cast<u32>(native.m_DirectoryText.m_Count);
+
+        if (!core::SetCount(native.m_DirectoryText, offset + relativeLength + 1))
+        {
+            return PlatformStatus::OUT_OF_MEMORY;
+        }
+
+        if (relativeLength > 0)
+        {
+            std::memcpy(native.m_DirectoryText.m_Items + offset, relativeDirectory, relativeLength);
+        }
+
+        native.m_DirectoryText.m_Items[offset + relativeLength] = '\0';
+
+        // inotify returns the same descriptor for a directory it already watches: update that row.
+        for (WatchRow& row : native.m_Watches)
+        {
+            if (row.m_WatchDescriptor == descriptor)
+            {
+                row.m_DirectoryOffset = offset;
+                row.m_DirectoryLength = relativeLength;
+                return PlatformStatus::OK;
+            }
+        }
+
+        WatchRow row;
+        row.m_WatchDescriptor = descriptor;
+        row.m_DirectoryOffset = offset;
+        row.m_DirectoryLength = relativeLength;
+        return core::Push(native.m_Watches, row) ? PlatformStatus::OK : PlatformStatus::OUT_OF_MEMORY;
+    }
+
+    bool IsDotEntry(const char* name)
+    {
+        return name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'));
+    }
+
+    // Watches every directory below `relativeDirectory`. With `reportFiles`, files found are reported as ADDED: they
+    // were created before the new directory's watch existed, so no event for them will come.
+    PlatformStatus AddSubtreeWatches(FileWatcherNative& native, const char* relativeDirectory, u32 relativeLength, bool reportFiles)
+    {
+        char fullPath[PATH_MAX];
+
+        if (native.m_RootPathLength + 1 + relativeLength + 1 > sizeof(fullPath))
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+
+        std::memcpy(fullPath, native.m_RootPath, native.m_RootPathLength);
+        fullPath[native.m_RootPathLength] = '/';
+        std::memcpy(fullPath + native.m_RootPathLength + 1, relativeDirectory, relativeLength);
+        fullPath[native.m_RootPathLength + 1 + relativeLength] = '\0';
+
+        DIR* directory = opendir(fullPath);
+
+        if (directory == nullptr)
+        {
+            return errno == ENOENT ? PlatformStatus::OK : GetStatusFromErrno();  // removed again already
+        }
+
+        PlatformStatus result = PlatformStatus::OK;
+
+        while (result == PlatformStatus::OK)
+        {
+            const dirent* entry = readdir(directory);
+
+            if (entry == nullptr)
+            {
+                break;
+            }
+
+            if (IsDotEntry(entry->d_name))
+            {
+                continue;
+            }
+
+            char childRelative[PATH_MAX];
+            const u32 nameLength = static_cast<u32>(std::strlen(entry->d_name));
+            const u32 separatorLength = relativeLength > 0 ? 1 : 0;
+
+            if (relativeLength + separatorLength + nameLength + 1 > sizeof(childRelative))
+            {
+                continue;
+            }
+
+            std::memcpy(childRelative, relativeDirectory, relativeLength);
+            childRelative[relativeLength] = '/';
+            std::memcpy(childRelative + relativeLength + separatorLength, entry->d_name, nameLength + 1);
+            const u32 childLength = relativeLength + separatorLength + nameLength;
+
+            struct stat information;
+            char childFull[PATH_MAX];
+            const int written = std::snprintf(childFull, sizeof(childFull), "%s/%s", native.m_RootPath, childRelative);
+
+            if (written <= 0 || written >= static_cast<int>(sizeof(childFull)) || lstat(childFull, &information) != 0)
+            {
+                continue;
+            }
+
+            if (S_ISDIR(information.st_mode))
+            {
+                result = AddWatch(native, childRelative, childLength);
+
+                if (result == PlatformStatus::OK)
+                {
+                    result = AddSubtreeWatches(native, childRelative, childLength, reportFiles);
+                }
+            }
+            else if (reportFiles && !AppendChange(native, FileChangeKind::ADDED, childRelative, childLength, nullptr, 0))
+            {
+                result = PlatformStatus::OUT_OF_MEMORY;
+            }
+        }
+
+        closedir(directory);
+        return result;
+    }
+
+    const WatchRow* FindWatch(const FileWatcherNative& native, int descriptor)
+    {
+        for (const WatchRow& row : native.m_Watches)
+        {
+            if (row.m_WatchDescriptor == descriptor)
+            {
+                return &row;
+            }
+        }
+
+        return nullptr;
+    }
+
+    void RemoveWatchRow(FileWatcherNative& native, int descriptor)
+    {
+        for (u64 i = 0; i < native.m_Watches.m_Count; ++i)
+        {
+            if (native.m_Watches.m_Items[i].m_WatchDescriptor == descriptor)
+            {
+                native.m_Watches.m_Items[i] = native.m_Watches.m_Items[native.m_Watches.m_Count - 1];
+                --native.m_Watches.m_Count;
+                return;
+            }
+        }
+    }
+
+    // After a directory is moved away its watches would keep reporting under the old path, so they end here.
+    // If it moved within the root, the IN_MOVED_TO that follows adds new watches.
+    void RemoveWatchesUnder(FileWatcherNative& native, const char* relative, u32 relativeLength)
+    {
+        u64 index = 0;
+
+        while (index < native.m_Watches.m_Count)
+        {
+            const WatchRow row = native.m_Watches.m_Items[index];
+            const char* directory = native.m_DirectoryText.m_Items + row.m_DirectoryOffset;
+            const bool isPrefix = row.m_DirectoryLength >= relativeLength && std::memcmp(directory, relative, relativeLength) == 0;
+            const bool isUnder = isPrefix && (row.m_DirectoryLength == relativeLength || directory[relativeLength] == '/');
+
+            if (isUnder)
+            {
+                inotify_rm_watch(native.m_InotifyDescriptor, row.m_WatchDescriptor);
+                native.m_Watches.m_Items[index] = native.m_Watches.m_Items[native.m_Watches.m_Count - 1];
+                --native.m_Watches.m_Count;
+                continue;
+            }
+
+            ++index;
+        }
+    }
+
+    FileChangeKind GetKindFromMask(u32 mask)
+    {
+        if ((mask & IN_CREATE) != 0)
+        {
+            return FileChangeKind::ADDED;
+        }
+
+        if ((mask & IN_DELETE) != 0)
+        {
+            return FileChangeKind::REMOVED;
+        }
+
+        if ((mask & IN_MOVED_FROM) != 0)
+        {
+            return FileChangeKind::RENAMED_FROM;
+        }
+
+        if ((mask & IN_MOVED_TO) != 0)
+        {
+            return FileChangeKind::RENAMED_TO;
+        }
+
+        return FileChangeKind::MODIFIED;
+    }
+
+    PlatformStatus HandleInotifyEvent(FileWatcherNative& native, const inotify_event& event)
+    {
+        if ((event.mask & IN_Q_OVERFLOW) != 0)
+        {
+            return AppendChange(native, FileChangeKind::OVERFLOWED, nullptr, 0, nullptr, 0) ? PlatformStatus::OK : PlatformStatus::OUT_OF_MEMORY;
+        }
+
+        if ((event.mask & IN_IGNORED) != 0)  // the kernel dropped the watch: its directory went away
+        {
+            RemoveWatchRow(native, event.wd);
+            return PlatformStatus::OK;
+        }
+
+        if ((event.mask & IN_DELETE_SELF) != 0)
+        {
+            return PlatformStatus::OK;  // the parent's IN_DELETE reports it; the root has no parent and simply goes quiet
+        }
+
+        const WatchRow* row = FindWatch(native, event.wd);
+
+        if (row == nullptr || event.len == 0)
+        {
+            return PlatformStatus::OK;
+        }
+
+        // The relative path is built first: the calls below may move the tables that `row` and its text live in.
+        char relative[PATH_MAX];
+        const u32 nameLength = static_cast<u32>(std::strlen(event.name));
+        const u32 directoryLength = row->m_DirectoryLength;
+        const u32 separatorLength = directoryLength > 0 ? 1 : 0;
+
+        if (directoryLength + separatorLength + nameLength + 1 > sizeof(relative))
+        {
+            return PlatformStatus::OK;
+        }
+
+        if (directoryLength > 0)
+        {
+            std::memcpy(relative, native.m_DirectoryText.m_Items + row->m_DirectoryOffset, directoryLength);
+            relative[directoryLength] = '/';
+        }
+
+        std::memcpy(relative + directoryLength + separatorLength, event.name, nameLength + 1);
+        const u32 relativeLength = directoryLength + separatorLength + nameLength;
+
+        if (!AppendChange(native, GetKindFromMask(event.mask), relative, relativeLength, nullptr, 0))
+        {
+            return PlatformStatus::OUT_OF_MEMORY;
+        }
+
+        if ((event.mask & IN_ISDIR) != 0 && (event.mask & IN_MOVED_FROM) != 0)
+        {
+            RemoveWatchesUnder(native, relative, relativeLength);
+            return PlatformStatus::OK;
+        }
+
+        const bool isNewDirectory = (event.mask & IN_ISDIR) != 0 && (event.mask & (IN_CREATE | IN_MOVED_TO)) != 0;
+
+        if (isNewDirectory && native.m_IsRecursive)
+        {
+            PlatformStatus status = AddWatch(native, relative, relativeLength);
+
+            if (status == PlatformStatus::OK)
+            {
+                status = AddSubtreeWatches(native, relative, relativeLength, true);
+            }
+
+            // A directory that vanished between the event and the scan is normal.
+            return status == PlatformStatus::NOT_FOUND ? PlatformStatus::OK : status;
+        }
+
+        return PlatformStatus::OK;
+    }
+
+    PlatformStatus CreateNative(const platform::FileWatcherDesc& desc, FileWatcherNative& native)
+    {
+        const size_t rootLength = std::strlen(desc.m_RootDirectory);
+
+        if (rootLength == 0 || rootLength >= sizeof(native.m_RootPath))
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+
+        std::memcpy(native.m_RootPath, desc.m_RootDirectory, rootLength + 1);
+        native.m_RootPathLength = static_cast<u32>(rootLength);
+
+        while (native.m_RootPathLength > 1 && native.m_RootPath[native.m_RootPathLength - 1] == '/')
+        {
+            native.m_RootPath[--native.m_RootPathLength] = '\0';
+        }
+
+        struct stat information;
+
+        if (stat(native.m_RootPath, &information) != 0)
+        {
+            return GetStatusFromErrno();
+        }
+
+        if (!S_ISDIR(information.st_mode))
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+
+        native.m_InotifyDescriptor = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+
+        if (native.m_InotifyDescriptor < 0)
+        {
+            return GetStatusFromErrno();
+        }
+
+        const PlatformStatus status = AddWatch(native, "", 0);
+
+        if (status != PlatformStatus::OK || !native.m_IsRecursive)
+        {
+            return status;
+        }
+
+        return AddSubtreeWatches(native, "", 0, false);
+    }
+
+    void DestroyNative(FileWatcherNative& native)
+    {
+        if (native.m_InotifyDescriptor != INVALID_DESCRIPTOR)
+        {
+            close(native.m_InotifyDescriptor);  // also removes every watch
+        }
+    }
+
+    PlatformStatus PollNative(FileWatcherNative& native)
+    {
+        while (true)
+        {
+            const ssize_t byteCount = read(native.m_InotifyDescriptor, native.m_EventBuffer, native.m_EventBufferBytes);
+
+            if (byteCount < 0)
+            {
+                if (errno == EAGAIN || errno == EWOULDBLOCK)
+                {
+                    return PlatformStatus::OK;
+                }
+
+                if (errno == EINTR)
+                {
+                    continue;
+                }
+
+                return GetStatusFromErrno();
+            }
+
+            if (byteCount == 0)
+            {
+                return PlatformStatus::OK;
+            }
+
+            ssize_t position = 0;
+
+            while (position < byteCount)
+            {
+                // The kernel aligns each record to inotify_event and the buffer is aligned for it; the name follows.
+                const inotify_event* event = reinterpret_cast<const inotify_event*>(native.m_EventBuffer + position);
+                const PlatformStatus status = HandleInotifyEvent(native, *event);
+
+                if (status != PlatformStatus::OK)
+                {
+                    return status;
+                }
+
+                position += static_cast<ssize_t>(sizeof(inotify_event) + event->len);
+            }
+        }
+    }
+
+#else
+    PlatformStatus CreateNative(const platform::FileWatcherDesc&, FileWatcherNative&)
+    {
+        return PlatformStatus::NOT_SUPPORTED;
+    }
+
+    void DestroyNative(FileWatcherNative&)
+    {
+    }
+
+    PlatformStatus PollNative(FileWatcherNative&)
+    {
+        return PlatformStatus::NOT_SUPPORTED;
+    }
+
+#endif
+}  // namespace
+
+namespace platform
+{
+    PlatformStatus CreateFileWatcher(const FileWatcherDesc& desc, FileWatcher& watcher)
+    {
+        if (desc.m_RootDirectory == nullptr || desc.m_RootDirectory[0] == '\0' || !core::IsValid(desc.m_Allocator))
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+
+        const u32 bufferBytes = desc.m_EventBufferBytes < MINIMUM_EVENT_BUFFER_BYTES ? MINIMUM_EVENT_BUFFER_BYTES : desc.m_EventBufferBytes;
+        FileWatcherNative* native = static_cast<FileWatcherNative*>(core::Allocate(desc.m_Allocator, sizeof(FileWatcherNative), alignof(FileWatcherNative)));
+
+        if (native == nullptr)
+        {
+            return PlatformStatus::OUT_OF_MEMORY;
+        }
+
+        new (native) FileWatcherNative(desc.m_Allocator);
+        native->m_IsRecursive = desc.m_IsRecursive;
+        native->m_EventBufferBytes = bufferBytes;
+        native->m_EventBuffer = static_cast<u8*>(core::Allocate(desc.m_Allocator, bufferBytes, EVENT_BUFFER_ALIGNMENT));
+
+        PlatformStatus status = native->m_EventBuffer != nullptr ? PlatformStatus::OK : PlatformStatus::OUT_OF_MEMORY;
+
+        if (status == PlatformStatus::OK)
+        {
+            status = CreateNative(desc, *native);
+        }
+
+        watcher.m_Native = native;
+
+        if (status != PlatformStatus::OK)
+        {
+            DestroyFileWatcher(watcher);
+        }
+
+        return status;
+    }
+
+    void DestroyFileWatcher(FileWatcher& watcher)
+    {
+        if (watcher.m_Native == nullptr)
+        {
+            return;
+        }
+
+        FileWatcherNative* native = watcher.m_Native;
+        DestroyNative(*native);
+        const core::Allocator allocator = native->m_Allocator;
+        core::Free(allocator, native->m_EventBuffer, native->m_EventBufferBytes, EVENT_BUFFER_ALIGNMENT);
+        native->~FileWatcherNative();
+        core::Free(allocator, native, sizeof(FileWatcherNative), alignof(FileWatcherNative));
+        watcher.m_Native = nullptr;
+    }
+
+    PlatformStatus PollFileWatcher(FileWatcher& watcher, FileChangeBatch& batch)
+    {
+        batch.m_Changes = nullptr;
+        batch.m_Count = 0;
+
+        if (watcher.m_Native == nullptr)
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+
+        FileWatcherNative& native = *watcher.m_Native;
+        core::Clear(native.m_Text);
+        core::Clear(native.m_Pending);
+        const PlatformStatus status = PollNative(native);
+
+        if (status != PlatformStatus::OK)
+        {
+            return status;
+        }
+
+        return FinishBatch(native, batch);
+    }
+
+    void CollapseFileChanges(FileChangeBatch& batch)
+    {
+        u32 keptCount = 0;
+
+        for (u32 i = 0; i < batch.m_Count; ++i)
+        {
+            bool isRepeat = false;
+
+            for (u32 k = 0; k < keptCount && !isRepeat; ++k)
+            {
+                isRepeat = batch.m_Changes[k].m_Kind == batch.m_Changes[i].m_Kind && IsSamePath(batch.m_Changes[k], batch.m_Changes[i]);
+            }
+
+            if (!isRepeat)
+            {
+                batch.m_Changes[keptCount++] = batch.m_Changes[i];
+            }
+        }
+
+        batch.m_Count = keptCount;
+    }
+}  // namespace platform

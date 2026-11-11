@@ -2,7 +2,7 @@
 
 What each job-system variant costs on one machine, and the defaults that follow from it.
 The variants are picked with `JobSystemDesc`: `m_QueueKind`, `m_WakeKind`, `m_ParallelForKind` and `m_WaitKind`.
-See [JobSystem.h](include/jobs/JobSystem.h).
+See [JobSystem.h](JobSystem.h).
 
 ## Summary
 
