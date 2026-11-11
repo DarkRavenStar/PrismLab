@@ -1,6 +1,9 @@
 # metagen
 
-Reflection and table codegen for `engine/reflect`: reads `//[[meta::struct|enum|property[...]]]` comment tags and `META_STRUCT` / `META_ENUM` / `META_PROPERTY` macro tags in C++ headers and `@kind Name { ... }` records in `.meta` files, writes one `<stem>.meta.cpp` per input plus `<target>.registry.meta.cpp`.
+Reflection and table codegen for `engine/reflect`.
+It reads `//[[meta::struct|enum|property[...]]]` comment tags and `META_STRUCT` / `META_ENUM` / `META_PROPERTY` macro tags in C++ headers.
+It also reads `@kind Name { ... }` records in `.meta` files.
+It writes one `<stem>.meta.cpp` per input plus `<target>.registry.meta.cpp`.
 Why it looks like this: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Speed: [BENCHMARKS.md](BENCHMARKS.md). Runtime variants: [RUNTIME_VARIANTS.md](RUNTIME_VARIANTS.md).
 
 ## Usage in a CMake project (the normal way)
@@ -21,7 +24,8 @@ std::string errors;
 if (!reflect::Finalize(registry, &errors)) { /* unresolved field types, size mismatches: one line each */ }
 ```
 
-Tagging a header: see [engine/reflect/include/reflect/MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h) (tags on their own line above the declaration; members are reflected by default).
+Tagging a header: see [engine/reflect/include/reflect/MetaTags.h](../../engine/reflect/include/reflect/MetaTags.h).
+Tags go on their own line above the declaration, and members are reflected by default.
 
 ## Comment tags (the project's form)
 
@@ -73,7 +77,8 @@ Exit codes: 0 ok, 1 stale outputs (`--check`), 2 errors. Errors are `path:line:c
 
 ## Build, test, benchmark by hand
 
-The VS Code tasks of the `tools` folder do not cover metagen yet; from a PowerShell terminal (the Terminal panel's shell), in the `tools/metagen` folder of the checkout:
+There are no VS Code tasks for metagen in the `tools` folder yet.
+Run these from a PowerShell terminal, in the `tools/metagen` folder of the checkout:
 
 ```powershell
 python -I ..\..\prismlab\tools\toolchains.py run msvc -- cmake --preset msvc
@@ -83,14 +88,23 @@ build\msvc\Release\metagen_tests.exe tests --update              # rewrite golde
 build\msvc\Release\metagen_bench.exe --synthetic build\bench 100 # 100 synthetic headers: cold/warm/touched/per file
 ```
 
-The runtime comparison of the two variants: `python -I engine/reflect/bench/measure.py` from the folder that holds the `engine` checkout (Release builds per compiler; hold the machine lock, it is a timing run).
+To compare the runtime of the two variants, run `python -I engine/reflect/bench/measure.py` from the folder that holds the `engine` checkout.
+It builds Release per compiler.
+It is a timing run, so keep the machine otherwise idle.
 Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_tests_*` run with `ctest` on every matrix compiler.
 
 ## Make your own
 
 - A new designator of an existing comment tag: a field in the matching `meta::` struct in `MetaTags.h`, nothing else.
-- A new tag: a branch in `HeaderParser::Run` ([src/ParseHeader.cpp](src/ParseHeader.cpp)), a field in the model ([src/Metagen.h](src/Metagen.h)), a case in both emitters ([src/Emit.cpp](src/Emit.cpp)), a golden input in [tests/golden](tests/golden) and a malformed case in [tests/malformed](tests/malformed) (first line `// expect: <error text>`).
-- A new `.meta` record kind needs no tool change: records are generic trees; the consumer reads them with `reflect::FindRecords(registry, "kind")`.
+- A new tag needs these changes:
+  - a branch in `HeaderParser::Run` ([src/ParseHeader.cpp](src/ParseHeader.cpp))
+  - a field in the model ([src/Metagen.h](src/Metagen.h))
+  - a case in both emitters ([src/Emit.cpp](src/Emit.cpp))
+  - a golden input in [tests/golden](tests/golden)
+  - a malformed case in [tests/malformed](tests/malformed), whose first line is `// expect: <error text>`
+- A new `.meta` record kind needs no tool change.
+  Records are generic trees.
+  The consumer reads them with `reflect::FindRecords(registry, "kind")`.
 - Bump `TOOL_VERSION` in `Metagen.h` whenever the generated text changes for the same input: it is part of every cache key.
 
 ## Files

@@ -1,6 +1,8 @@
 # engine::profile
 
-Zones, frame marks and plots with two back ends: a Chrome-trace JSON writer (always built) and Tracy (optional).
+Zones, frame marks and plots with two back ends.
+One is a Chrome-trace JSON writer, which is always built.
+The other is Tracy, which is optional.
 
 ```cpp
 #include <profile/Profile.h>
@@ -16,8 +18,11 @@ while (running)
 profile::End();                            // writes trace.json; open in chrome://tracing or ui.perfetto.dev
 ```
 
-- Not started: a zone costs one atomic load; nothing is recorded.
-- Events beyond the capacity (default 262144) are dropped and counted (`profile::DroppedEventCount()`, `droppedEvents` in the JSON).
+- Not started: a zone costs one atomic load.
+  Nothing is recorded.
+- Events beyond the capacity are dropped and counted.
+  The default capacity is 262144.
+  The count is `profile::DroppedEventCount()`, and `droppedEvents` in the JSON.
 - Call `profile::End()` when worker threads are idle.
 - `-DPROFILE_DISABLE` turns every macro into nothing.
 
@@ -27,4 +32,4 @@ Configure with `-DENGINE_TRACY_SOURCE_DIR=<Tracy 0.14.1 sources>/public` (the fo
 Then `engine::profile` builds the Tracy client (`TRACY_ENABLE`), defines `PROFILE_TRACY`, and the macros also call `ZoneScopedN`, `FrameMark`, `TracyPlot`.
 Run the Tracy profiler GUI of the same release to view.
 
-The Tracy source folder is passed by path (not committed, not a submodule).
+The Tracy source folder is passed by path. It is not committed and not a submodule.

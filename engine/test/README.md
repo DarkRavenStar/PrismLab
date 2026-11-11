@@ -1,25 +1,35 @@
 # engine/test: test frameworks
 
 All tests move to [doctest](https://github.com/doctest/doctest) (MIT, v2.5.3, pinned commit in prismlab's `deps.tsv`).
-`engine::test` (our 140-line `TEST_CASE` / `TEST_CHECK` registry) stays only until every module is converted, then it is deleted.
+`engine::test` (our 140-line `TEST_CASE` / `TEST_CHECK` registry) stays until every module is converted, then it goes.
 Converted so far on main: `engine/core`, `engine/graph`, `engine/reflect` (`engine/jobs` on branch `perf/jobs-lockfree`).
 
 ## Migrating a module (about 10 minutes)
 
-1. Convert the sources: `python -I engine/test/tools/convert_to_doctest.py <your test files>` (`--dry-run` first if you like).
+1. Convert the sources: `python -I engine/test/tools/convert_to_doctest.py <your test files>` (add `--dry-run` to preview).
    It rewrites `#include <test/TestFramework.h>` to `#include <doctest/doctest.h>`, `TEST_CASE(Name)` to `TEST_CASE("Name")`, `TEST_CHECK` to `CHECK`, `TEST_CHECK_MESSAGE` to `CHECK_MESSAGE`, `TEST_REQUIRE` to `REQUIRE`.
-   A condition with `&&` or `||` becomes `CHECK((a && b))` (doctest cannot decompose it); split such a check into two when you want the operand values in the failure text, but only if the second does not depend on the first (a null check before a dereference stays together).
+   A condition with `&&` or `||` becomes `CHECK((a && b))`, because doctest cannot decompose it.
+   Split such a check into two when you want the operand values in the failure text.
+   Keep it together when the second part depends on the first (a null check before a dereference).
 2. In the module's `CMakeLists.txt` add `DOCTEST` to `engine_add_tests`: `engine_add_tests(engine_x_tests DOCTEST LIBS engine::x SOURCES ...)`.
-   That links `engine::doctest` (doctest plus one shared `main`) instead of `engine::test`; do not define your own `main` or `DOCTEST_CONFIG_IMPLEMENT`.
-3. Build with `ENGINE_DOCTEST_DIR` set: the engine presets set it to `../thirdparty/doctest`, the same copy the application build uses.
-4. Run the executable: it prints the numbers of test cases and assertions; `--help` lists the filters (`-tc=<name>`, `-ltc` to list), `--reporters=junit` writes XML.
-5. Gains to use while you are there: `CHECK(a == b)` now prints both values; `CHECK(x == doctest::Approx(1.0))` for floats; `SUBCASE("name")` for shared setup; `TEST_CASE_TEMPLATE` for the same test over several types.
-6. MSVC: `CHECK(stringView == "text")` fails with C2027 (undefined `std::basic_ostream`) because doctest prints the operand through `std::ostream`; add `#include <ostream>` to that test file (MinGW and clang do not need it; found by the reflect conversion).
-7. Anything that used `test::` functions directly (`RunAllTests`, `ReportFailure`) has no replacement and needs a rewrite; none exist outside `engine/test` today.
+   That links `engine::doctest` (doctest plus one shared `main`) instead of `engine::test`.
+   Do not define your own `main` or `DOCTEST_CONFIG_IMPLEMENT`.
+3. Build with `ENGINE_DOCTEST_DIR` set: the engine presets set it to `../thirdparty/doctest`, the copy the application build uses too.
+4. Run the executable. It prints the number of test cases and assertions.
+   `--help` lists the filters (`-tc=<name>`, `-ltc` to list), and `--reporters=junit` writes XML.
+5. Useful features while you are there:
+   - `CHECK(a == b)` prints both values.
+   - `CHECK(x == doctest::Approx(1.0))` compares floats.
+   - `SUBCASE("name")` shares setup.
+   - `TEST_CASE_TEMPLATE` runs the same test over several types.
+6. MSVC: `CHECK(stringView == "text")` fails with C2027 (undefined `std::basic_ostream`) because doctest prints the operand through `std::ostream`.
+   Add `#include <ostream>` to that test file. MinGW and clang do not need it.
+7. Anything that used `test::` functions directly (`RunAllTests`, `ReportFailure`) has no replacement and needs a rewrite. Nothing outside `engine/test` uses them today.
 
 ## Left to convert
 
-`engine/graph`, `engine/jobs`, `engine/profile`, `engine/reflect`, `engine/ui`, `tools/metagen`, `tools/codeformat`, prismlab's `tests/` and the `source/*/tests`; each owner converts their own.
+`engine/graph`, `engine/jobs`, `engine/profile`, `engine/reflect`, `engine/ui`, `tools/metagen`, `tools/codeformat`, prismlab's `tests/` and the `source/*/tests`.
+Each owner converts their own module.
 
 ## Where doctest comes from
 
@@ -42,7 +52,8 @@ TEST_CASE(AddsNumbers)
 }
 ```
 
-Without `engine_add_tests`: link `engine::test` (it adds TestMain.cpp`, so you do not write `main`), or call `test::RunAllTests(argc, argv)` yourself.
+Without `engine_add_tests`, link `engine::test` (it adds `TestMain.cpp`, so you do not write `main`).
+Or call `test::RunAllTests(argc, argv)` yourself.
 
 Command line of a test executable:
 

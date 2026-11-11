@@ -2,7 +2,8 @@
 
 `prismlab_allocator_bench` (source/material/bench/AllocatorModesBench.cpp) runs each case in both allocator modes:
 
-- `passed`: scratch and frame memory from arenas handed down (`core::ScratchScope`, `core::GetFrameAllocator`), other memory from `core::HeapAllocator()` (mimalloc);
+- `passed`: scratch and frame memory come from arenas handed down, through `core::ScratchScope` and `core::GetFrameAllocator`.
+  Other memory comes from `core::HeapAllocator()`, which is mimalloc.
 - `global`: the same code with every allocator replaced by `core::CrtHeapAllocator()` (malloc and free).
 
 Cases:
@@ -14,7 +15,13 @@ Cases:
 | 100k alloc+free 16..256 B | 100 000 blocks of 16 to 256 bytes, freed in reverse order: C runtime heap, mimalloc, BinnedHeap (ours), arena, stack (back end), block pool |
 | Array<u32> push 1M | `core::Array<u32>` grown by one million pushes, on an arena, mimalloc, BinnedHeap and the C runtime heap |
 
-Columns: `memory`, the mode (`passed`, `global`) or, for the core patterns, the allocator; median and best time over `--repeat` runs (default 50); `new/run`, the calls to operator new in one run (std containers, counted by a replaced operator new in the benchmark only); `alloc/run` and `peak KiB`, the allocations through the allocator passed to the system and their peak live bytes, from a separate run through `core::AllocationTracker` so the timed runs carry no tracking cost.
+Columns:
+
+- `memory`: the mode (`passed`, `global`) or, for the core patterns, the allocator.
+- median and best time over `--repeat` runs (default 50).
+- `new/run`: the calls to operator new in one run. A replaced operator new in the benchmark counts them, for std containers.
+- `alloc/run` and `peak KiB`: the allocations through the allocator passed to the system, and their peak live bytes.
+  They come from a separate run through `core::AllocationTracker`, so the timed runs carry no tracking cost.
 
 Run (Release):
 
@@ -26,7 +33,9 @@ build/msvc/bin/Release/prismlab_allocator_bench --repeat 50
 
 ## Results
 
-Measured on Intel Core i7-14700KF (20 cores, 28 logical processors), Windows 11, MSVC 19.40.33821 Release (`/O2`), engine preset `msvc`, 2026-11-07, nothing else running (timing lock held).
+Measured on 2026-11-07 on an Intel Core i7-14700KF with 20 cores and 28 logical processors.
+The system was Windows 11 with nothing else running.
+The build was MSVC 19.40.33821 Release (`/O2`) with the engine preset `msvc`.
 
 | Case | memory | median ms | best ms | new/run | alloc/run | peak KiB |
 |---|---|---|---|---|---|---|
@@ -47,13 +56,20 @@ Measured on Intel Core i7-14700KF (20 cores, 28 logical processors), Windows 11,
 | Array<u32> push 1M | binned | 1.531 | 1.468 | 0 | 18 | 6144.0 |
 | Array<u32> push 1M | crt | 1.411 | 1.330 | 0 | 18 | 6144.0 |
 
-`--repeat 50`; scratch arena peak 64498.7 KiB, frame arena peak 0.8 KiB.
-In the material cases `passed` is about 2.4 times (200 nodes) and 1.5 times (2000 nodes) faster than `global` by median; `CompileFrameGraph` is level in both modes (it makes 5 allocations).
-mimalloc is 9.9 times faster than the C runtime heap in the alloc+free pattern; the arena and the stack are 2.3 and 3.3 times faster than mimalloc.
+These runs used `--repeat 50`.
+The scratch arena peak was 64498.7 KiB and the frame arena peak was 0.8 KiB.
+In the material cases `passed` is faster than `global` by median.
+It is about 2.4 times faster with 200 nodes and 1.5 times with 2000 nodes.
+`CompileFrameGraph` is level in both modes, because it makes 5 allocations.
+mimalloc is 9.9 times faster than the C runtime heap in the alloc+free pattern.
+The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 
 ## SIMD math (core/Math.h)
 
-`simd_math_bench`, Release, built with `-DENGINE_CORE_BENCH=ON`, backend SSE2 (the baseline of an x86-64 build without extra flags), MSVC, 1 048 576 elements, best of 15, timing lock held; ns per element:
+`simd_math_bench` was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
+The backend is SSE2, the baseline of an x86-64 build without extra flags.
+Each run used 1 048 576 elements, best of 15.
+Times are ns per element:
 
 | Function | scalar | SIMD | speed-up |
 |---|---|---|---|
@@ -68,13 +84,22 @@ mimalloc is 9.9 times faster than the C runtime heap in the alloc+free pattern; 
 | CullSpheres | 3.193 | 1.400 | x2.28 |
 
 Both culling paths keep 398 376 of the spheres.
-No AVX2 or SSE4.1 run was made.
+AVX2 and SSE4.1 are not benchmarked here.
 
 ### Mat4 x Vec4
 
-A first version of `Multiply(Mat4, Vec4)` used the vector unit for a single vector: multiply each matrix row by the vector, transpose the four products (eight shuffles) and add the columns.
-It measured 1.68 ns against 0.88 ns for the plain loop (x0.52).
-Variants measured in the same loop shape (SSE2, ns per call): loading the `Vec4` as one vector and storing the result straight into a `Vec4`, 3.03 (slower: four scalar stores followed by one 16-byte load cannot be forwarded by the store buffer); the matrix columns held in registers by the caller, 0.95 to 1.00 (level with the plain loop); and the same column form over an array of `Vec4`, 1.15 against 2.45 for the plain loop over an array (x2.1).
-The plain loop wins for one call because the compiler overlaps the independent products of neighbouring calls, and a row-major matrix cannot be used as columns without a transpose.
+An early version of `Multiply(Mat4, Vec4)` used the vector unit for a single vector.
+It multiplied each matrix row by the vector, transposed the four products (eight shuffles) and added the columns.
+It took 1.68 ns against 0.88 ns for the plain loop (x0.52).
+Other variants, in the same loop shape (SSE2, ns per call):
+
+- Loading the `Vec4` as one vector and storing the result straight into a `Vec4` took 3.03.
+  This is slower because four scalar stores followed by one 16-byte load cannot be forwarded by the store buffer.
+- Holding the matrix columns in registers in the caller took 0.95 to 1.00, level with the plain loop.
+- The same column form over an array of `Vec4` took 1.15 against 2.45 for the plain loop over an array (x2.1).
+
+The plain loop wins for one call.
+The compiler overlaps the independent products of neighbouring calls.
+A row-major matrix also cannot be used as columns without a transpose.
 So `Multiply(Mat4, Vec4)` is the plain code, and `TransformVec4s` (matrix transposed once, then broadcast of each component) is the SIMD path for many vectors.
-Not measured: a dependent chain of single calls (latency instead of throughput).
+A dependent chain of single calls (latency instead of throughput) is not benchmarked.

@@ -1,8 +1,19 @@
 # engine::graph
 
-Generic typed node graph: nodes, sockets and links as data tables with generational handles, socket type rules, cycle check, cached topological order, validation and command-based undo/redo.
-Link with `target_link_libraries(app PRIVATE engine::graph)`; include `<graph/Graph.h>`; everything is in `namespace graph`.
-Style: public data structs plus free functions; no exceptions; every fallible call returns a `graph::Error` (`NONE` = success).
+Generic typed node graph.
+It provides:
+
+- nodes, sockets and links as data tables with generational handles
+- socket type rules
+- a cycle check
+- a cached topological order
+- validation
+- command-based undo/redo
+
+Link with `target_link_libraries(app PRIVATE engine::graph)` and include `<graph/Graph.h>`.
+Everything is in `namespace graph`.
+Style: public data structs plus free functions, and no exceptions.
+Every fallible call returns a `graph::Error`, where `NONE` means success.
 
 | Target | Folder | Namespace | What |
 |---|---|---|---|
@@ -39,8 +50,14 @@ graph::Graph g = graph::CreateGraph({ .nodeCapacity = 256, .rules = rules });   
 graph::DestroyGraph(g);
 ```
 
-`GraphDesc` fields: `nodeCapacity`, `socketCapacity`, `linkCapacity` (initial sizes), `rules`, `recordHistory` (default true; false = no undo, removed rows are freed at once).
-`MakeTypeRules(count, false)` allows several links into one input ("multi-input" sockets); the same pair twice is still `LINK_EXISTS`.
+`GraphDesc` has these fields:
+
+- `nodeCapacity`, `socketCapacity`, `linkCapacity`: initial sizes.
+- `rules`: the socket type rules.
+- `recordHistory`: default true. False means no undo, and removed rows are freed at once.
+
+`MakeTypeRules(count, false)` allows several links into one input, the "multi-input" sockets.
+The same pair twice is still `LINK_EXISTS`.
 
 ### Add nodes, sockets and links
 
@@ -94,9 +111,14 @@ if (graph::TopologicalOrder(g, &order) == graph::Error::NONE)
 }
 ```
 
-The order is cached: it is rebuilt (Kahn's algorithm) only when `StructureVersion(g)` changed since the last build; `TopologicalOrderRebuildCount(g)` counts rebuilds.
-Adding or removing nodes, sockets or links bumps the structure version; `SetNodeKind` and `SetNodeParameter` bump only `DataVersion(g)` and keep the cache.
-Ready nodes are taken smallest slot index first, so the order depends only on the graph's content: the same graph built twice, or undone and redone, gives the same order.
+The order is cached.
+It is rebuilt with Kahn's algorithm, and only when `StructureVersion(g)` changed since the last build.
+`TopologicalOrderRebuildCount(g)` counts rebuilds.
+Adding or removing nodes, sockets or links bumps the structure version.
+`SetNodeKind` and `SetNodeParameter` bump only `DataVersion(g)` and keep the cache.
+Ready nodes are taken smallest slot index first.
+So the order depends only on the graph's content.
+The same graph built twice, or undone and redone, gives the same order.
 A cyclic graph (possible only through `AddLinkUnchecked`) returns `CYCLE` and an empty span.
 The span stays valid until the next structural edit.
 
@@ -111,8 +133,16 @@ for (u32 i = 0; i < count && i < 32; ++i)
 }
 ```
 
-Reported: `DANGLING_LINK` (an end socket no longer exists), `DIRECTION_MISMATCH`, `TYPE_MISMATCH` (for example after `SetTypeRules` tightened the rules), `INPUT_OCCUPIED` (with `node` = the input's node), `CYCLE` (one issue, `node` on or behind the cycle).
-Graphs edited only through `AddLink` stay valid; the checks matter for the loader path:
+`Validate` reports:
+
+- `DANGLING_LINK`: an end socket no longer exists.
+- `DIRECTION_MISMATCH`.
+- `TYPE_MISMATCH`: for example after `SetTypeRules` tightened the rules.
+- `INPUT_OCCUPIED`: with `node` set to the input's node.
+- `CYCLE`: one issue, with `node` on or behind the cycle.
+
+Graphs edited only through `AddLink` stay valid.
+The checks matter for the loader path:
 
 ```cpp
 graph::AddLinkUnchecked(g, from, to, &link);   // bulk load: no per-link cycle search
@@ -134,24 +164,49 @@ graph::EndCommandGroup(g);         // groups nest; INVALID_ARGUMENT without a ma
 graph::ClearHistory(g);            // frees the rows the history kept; old handles stay stale
 ```
 
-Each edit is one command record with the rows it touched (a delta): `ADD_NODE` (node + its sockets), `REMOVE_NODE` (node, sockets and every removed link), `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA` (before and after).
+Each edit is one command record holding the rows it touched, a delta.
+The kinds are:
+
+- `ADD_NODE`: the node and its sockets.
+- `REMOVE_NODE`: the node, its sockets and every removed link.
+- `ADD_SOCKET`
+- `ADD_LINK`
+- `REMOVE_LINK`
+- `SET_NODE_DATA`: before and after.
+
 History memory grows with the size of the edits, not of the graph.
-Undo restores the exact rows **with the same handles**: a removed row is *retired* (its handle reads as stale, but the slot is kept off the free list) until no command can bring it back; then it is *released* (generation bumped, slot reusable).
-So a handle stored in the redo stack, in the UI or in a later command still names the same object after undo/redo, and an old handle can never alias a new object.
+Undo restores the exact rows **with the same handles**.
+A removed row is *retired* until no command can bring it back.
+A retired row's handle reads as stale, but the slot is kept off the free list.
+Then the row is *released*: the generation is bumped and the slot is reusable.
+So a handle stored in the redo stack, in the UI or in a later command still names the same object after undo/redo.
+An old handle can never alias a new object.
 The order of links inside a socket's adjacency list is not part of the state and may differ after undo.
 
 ### Add a socket type or a conversion
 
-1. Pick the next `SocketTypeId` (`MAX_SOCKET_TYPES` is 64; widen `TypeRules::accepts` from `u64` to raise it).
+1. Pick the next `SocketTypeId`.
+   `MAX_SOCKET_TYPES` is 64.
+   Widen `TypeRules::accepts` from `u64` to raise it.
 2. Create the rules with the new count: `MakeTypeRules(count)`.
-3. Allow conversions with `AllowTypeConversion(rules, from, to)`; a type always accepts itself.
+3. Allow conversions with `AllowTypeConversion(rules, from, to)`.
+   A type always accepts itself.
 4. Changing the rules of a live graph: `SetTypeRules(g, rules)`, then `Validate` lists the links the new rules reject.
 
 ### Extend
 
-- **A new node column** (position, size, flags, title): add a `std::vector` to `NodeTable`, resize it in `ResizeNodeColumns`, write it in `AddNode`, and add it to `NodeRecord` if undo must restore it (then `GetNode`, `ReviveNodeRows`, `RemoveNode` copy it).
-- **A new command** (move node, set socket default): add a `CommandKind`, push its before/after records in the edit function, handle it in `RevertCommand`, `ApplyCommand`, and in `FreeUndoneCommandRows`/`FreeAppliedCommandRows` if it retires rows.
-- **A new table** (frames, parameters): one `core::HandlePool<Tag>` plus columns, same retire/revive/release life cycle (`HandlePoolLifecycle.h`).
+- **A new node column**, such as position, size, flags or title:
+  - add a `std::vector` to `NodeTable`
+  - resize it in `ResizeNodeColumns`
+  - write it in `AddNode`
+  - add it to `NodeRecord` if undo must restore it, and then `GetNode`, `ReviveNodeRows` and `RemoveNode` copy it
+- **A new command**, such as move node or set socket default:
+  - add a `CommandKind`
+  - push its before/after records in the edit function
+  - handle it in `RevertCommand` and `ApplyCommand`
+  - handle it in `FreeUndoneCommandRows` and `FreeAppliedCommandRows` if it retires rows
+- **A new table**, such as frames or parameters: one `core::HandlePool<Tag>` plus columns.
+  It uses the same retire/revive/release life cycle as the others, in `HandlePoolLifecycle.h`.
 
 ## Levels and parallel evaluation ([Graph.h](include/graph/Graph.h), [GraphJobs.h](include/graph/GraphJobs.h))
 
@@ -163,7 +218,21 @@ The function reads what earlier levels wrote and writes only data of its own nod
 ## Tests
 
 `engine_graph_tests` (CTest) runs [api_tests.cpp](tests/api_tests.cpp) and [SupportTests.cpp](tests/SupportTests.cpp).
-The API tests cover: stale handles after removal and after slot reuse, every type-rule and link error, cycle rejection (also self loops) with the graph left unchanged, links removed with their node, topological order valid on a random 300-node DAG, cache rebuilt only on structural change, deterministic order (twin graph, undo), undo/redo of every command type restoring the exact rows and handles (snapshot per step), redo cleared by a new command, command groups, every `Validate` error, no-history mode, and table growth from capacity 1 to 2000 nodes.
+The API tests cover:
+
+- stale handles after removal and after slot reuse
+- every type-rule and link error
+- cycle rejection, also self loops, with the graph left unchanged
+- links removed with their node
+- topological order valid on a random 300-node DAG
+- cache rebuilt only on structural change
+- deterministic order (twin graph, undo)
+- undo/redo of every command type restoring the exact rows and handles (snapshot per step)
+- redo cleared by a new command
+- command groups
+- every `Validate` error
+- no-history mode
+- table growth from capacity 1 to 2000 nodes
 
 ```
 cmake --preset msvc && cmake --build --preset msvc --target engine_graph_tests && ctest --preset msvc -R graph
@@ -171,5 +240,6 @@ cmake --preset msvc && cmake --build --preset msvc --target engine_graph_tests &
 
 ## Benchmarks
 
-`graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes); `graph_dod_parallel_bench` measures what `jobs::JobSystem::ParallelFor` gives the read-only passes.
+`graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
+`graph_dod_parallel_bench` measures what `jobs::JobSystem::ParallelFor` gives the read-only passes.
 Run the Release build: `build/<preset>/graph/Release/graph_bench` (options `--repeat N`, `--sizes 1000,10000`).

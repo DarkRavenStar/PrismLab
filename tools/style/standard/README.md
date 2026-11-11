@@ -2,7 +2,8 @@
 
 [CodingStandard.h](../../../docs/style/CodingStandard.h) and [CodingStandard.cpp](../../../docs/style/CodingStandard.cpp) show the layout the project uses.
 This folder holds the formatter configuration that produces it: [.clang-format](.clang-format) and [.codeformat](.codeformat).
-The root `.clang-format` ([../.clang-format](../.clang-format)) is the older layout; the files here differ from it in three options.
+The root `.clang-format` ([../.clang-format](../.clang-format)) is the older layout.
+The files here differ from it in three options.
 
 ## clang-format options
 
@@ -12,12 +13,23 @@ The root `.clang-format` ([../.clang-format](../.clang-format)) is the older lay
 | `SeparateDefinitionBlocks` | default (`Leave`) | `Always` | one blank line between function definitions |
 | `BreakBeforeBinaryOperators` | `None` | `NonAssignment` | long conditions break before `&&` and `\|\|` |
 
-Both files share: enums never on one line (`AllowShortEnumsOnASingleLine: false`), Allman braces, 4 spaces, 120 columns, `Cpp11BracedListStyle: false`, leading-comma constructor initializers, pointers aligned left, designated-initializer blocks and matrix rows kept by their trailing commas.
+Both files share these settings:
+
+- enums never on one line (`AllowShortEnumsOnASingleLine: false`)
+- Allman braces
+- 4 spaces
+- 120 columns
+- `Cpp11BracedListStyle: false`
+- leading-comma constructor initializers
+- pointers aligned left
+- designated-initializer blocks and matrix rows kept by their trailing commas
+
 `FixNamespaceComments` writes `}  // namespace x` with two spaces before the comment.
 
 ## Layout that needs codeformat
 
-clang-format cannot produce these; the [codeformat](../../codeformat/README.md) passes in [.codeformat](.codeformat) do.
+clang-format cannot produce these.
+The [codeformat](../../codeformat/README.md) passes in [.codeformat](.codeformat) do.
 
 | Pass | Layout | What clang-format does instead |
 |---|---|---|
@@ -28,7 +40,8 @@ clang-format cannot produce these; the [codeformat](../../codeformat/README.md) 
 | `expand-initializer` | a designated initializer with 3 or more fields, or a nested one, is always multi-line; an N x N list of plain values (`matrix_size = 4`) is written one row per line | keeps it on one line if it fits |
 
 Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../codeformat/tests](../../codeformat/tests).
-A rule for one operand per line in long conditions is not implemented; clang-format fills lines.
+A rule for one operand per line in long conditions is not implemented.
+clang-format fills lines instead.
 
 ## Running
 

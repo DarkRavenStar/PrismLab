@@ -1,35 +1,56 @@
 # Platform status
 
-One row per platform and compiler: the highest level reached, when, the command, and where the evidence is.
-Levels: compiles, unit tests pass, headless app run (dummy video driver), GPU run with image readback compared to a golden image, runs in an emulator with a log or screenshot, interactive check on a device.
-A row states only what was run; "not run" is written where it applies.
+One row per platform and compiler: the highest level reached, the date, the command, and where to find the output.
+The levels, lowest first:
+
+- Compiles.
+- Unit tests pass.
+- Headless app run, with the dummy video driver.
+- GPU run with image readback compared to a golden image.
+- Runs in an emulator, with a log or screenshot.
+- Interactive check on a device.
+
+A row lists only what has been run.
 
 | Platform | Level | Date | Command | Evidence |
 |---|---|---|---|---|
 | Windows, MinGW GCC (`window`, default tree) | headless run | 2026-11-01 | `python -I tools/check.py` and `python -I tools/scene_screenshots.py --compilers window` | unit tests and `--smoke` PASS; all 4 scenes rendered headless: `build/screenshots/window-<scene>.png`; GPU golden-image rows are in `source/render` |
 | Windows, MSVC | headless run | 2026-11-01 | `python -I tools/check.py --compilers msvc` and `python -I tools/scene_screenshots.py --compilers msvc` | tests, smoke, `asInvoker` manifest check PASS; `build/screenshots/msvc-<scene>.png` |
-| Windows, clang-cl, clang++ | headless run | 2026-11-01 | `python -I tools/check.py --compilers clang-cl,clang` | tests, smoke, manifest PASS (last full matrix run, 2026-11-02, `check.py --compilers all`); scenes not run |
+| Windows, clang-cl, clang++ | headless run | 2026-11-01 | `python -I tools/check.py --compilers clang-cl,clang` | tests, smoke, manifest PASS (last full matrix run, 2026-11-02, `check.py --compilers all`); the scenes were not rendered |
 | Windows, zig c++ | unit tests | 2026-11-01 | `python -I tools/check.py --compilers zig` | libraries, tests and the SDL/ImGui editor build; `--smoke` and a showcase screenshot ran (2026-11-01, `build/zig-app`); `python -I tools/check.py --compilers zig` PASS (configure, build, test, smoke) |
 | Linux (WSL Ubuntu), GCC 13 | headless run | 2026-11-01 | `python -I tools/check.py --compilers linux-gcc` and `python -I tools/scene_screenshots.py --compilers linux-gcc` | tests and `--smoke` PASS; `--scene material|stress|showcase|empty --screenshot` all PASS (1920x1080 PNGs): `build/screenshots/linux-gcc-<scene>.png` |
 | Linux (WSL Ubuntu), clang | headless run | 2026-11-01 | `python -I tools/check.py --compilers linux-clang` and `python -I tools/scene_screenshots.py --compilers linux-clang` | same as GCC: `build/screenshots/linux-clang-<scene>.png` |
 | Android x86_64, API 36 emulator (`PrismLab_API_36_ATD_x86_64`), baseline minSdk 29 | emulator | 2026-11-01 | `python -I tools/android.py run --abi x86_64 --args "--scene showcase" --touch` | headless emulator: APK installed and launched, process alive, `libSDL3.so` loaded, `engine: rendered 3 frames: video driver android, renderer opengles2`; screen capture of the real display `build/android-logs/screen-x86_64-showcase.png` (1280x720, `adb exec-out screencap`); touch: `build/android-logs/screen-x86_64-showcase-touch.png` and the log lines below; logcat `build/android-logs/logcat-x86_64.txt` |
 | Android arm64-v8a | compiles | 2026-11-01 | `python -I tools/android.py build --abi arm64-v8a` | APK builds (8.1 MiB); never run (the only emulator image is x86_64) |
-| Android x86_64 emulator, Vulkan (`prismlab_render` as a render-only APK) | emulator: images rendered and compared with the goldens, with `-gpu host` on both backends; on SwiftShader one golden only | 2026-11-10 | `python -I tools/android.py render --abi x86_64 --gpu host` (native Vulkan) and the same with `--backend sdlgpu-vulkan`; SwiftShader: `--gpu swiftshader_indirect --backend sdlgpu-vulkan` | With `-gpu host` (host card NVIDIA GeForce RTX 4070 through the emulator's Vulkan translation, API 1.3) native Vulkan and SDL GPU on Vulkan each render `preview_sphere`, `viewer_material_grid` and `viewer_lit_grid` and pass the golden comparison in the app, exit 0: mean error 0.000, 0.152 and 0.075 (limit 1.0), off pixels 0.000, 0.006 and 0.005 % (limit 0.5 %), the same numbers on both backends; the rendered PNGs are pulled from the device. With `-gpu swiftshader_indirect` SDL GPU passes `preview_sphere` (mean error 0.024, off pixels 0.011 %); the emulator then stops answering during `viewer_material_grid`, with no fatal line in its log, cause not found, so the other SwiftShader goldens and native Vulkan on SwiftShader did not run. This host-GPU path proves API and shader correctness on Android; it is not a mobile GPU, and no physical arm64 device has been tried. Fixed on the way: shader and golden files were cut at their first byte 0x1A when copied through `adb shell` standard input (`VUID-VkShaderModuleCreateInfo-pCode-08737`, end of input at word 354), now `adb push` and `run-as cp` with a size check; mimalloc's NUMA probe made a raw `access` system call that Android's seccomp filter answers with SIGSYS on x86_64 (the node count is now set explicitly); `vkSetDebugUtilsObjectNameEXT` crashes in the emulator's driver `vulkan.ranchu.so` (object names are used on Android only with validation). Results are written to `build/android-render/` |
-| OpenHarmony arm64 (`ohos-arm64`) | compiles | 2026-11-08 | `python -I tools/check.py --compilers ohos` (core libraries, part of `--compilers all`: PASS); `python -I tools/toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B build/ohos-apps -DPRISMLAB_BUILD_APPS=ON` then `cmake --build build/ohos-apps --target prismlab_render` | the OpenHarmony NDK (`ohos.toolchain.cmake`, clang for aarch64-linux-ohos) builds the core libraries and, with the apps switched on, SDL's OpenHarmony port, the GPU renderer and the tool `prismlab_render`: 461 build steps, 0 failures, `file` reports `ELF 64-bit LSB pie executable, ARM aarch64 ... interpreter /lib/ld-musl-aarch64.so.1` (25 MB). The preset keeps the apps off, so `check.py --compilers ohos` builds only the libraries. The editor target was not built for OpenHarmony. Never run: this PC has the OpenHarmony SDK and DevEco command-line tools but no OpenHarmony system image, and the DevEco emulator is a windowed application (the background-only rule forbids it); an image comes through DevEco's SDK manager (a download and a Huawei account). Nothing was downloaded |
+| Android x86_64 emulator, Vulkan (`prismlab_render` as a render-only APK) | emulator: images rendered and compared with the goldens, with `-gpu host` on both backends; on SwiftShader one golden only | 2026-11-10 | `python -I tools/android.py render --abi x86_64 --gpu host` (native Vulkan) and the same with `--backend sdlgpu-vulkan`; SwiftShader: `--gpu swiftshader_indirect --backend sdlgpu-vulkan` | With `-gpu host` (host card NVIDIA GeForce RTX 4070 through the emulator's Vulkan translation, API 1.3) native Vulkan and SDL GPU on Vulkan each render `preview_sphere`, `viewer_material_grid` and `viewer_lit_grid` and pass the golden comparison in the app, exit 0: mean error 0.000, 0.152 and 0.075 (limit 1.0), off pixels 0.000, 0.006 and 0.005 % (limit 0.5 %), the same numbers on both backends; the rendered PNGs are pulled from the device. With `-gpu swiftshader_indirect` SDL GPU passes `preview_sphere` (mean error 0.024, off pixels 0.011 %); the emulator then stops answering during `viewer_material_grid`, with no fatal line in its log, cause not found, so the other SwiftShader goldens and native Vulkan on SwiftShader did not run. This host-GPU path checks API and shader correctness on Android. It is not a mobile GPU, and no physical arm64 device has been tried. Fixed along the way: shader and golden files were cut at their first byte 0x1A when copied through `adb shell` standard input (`VUID-VkShaderModuleCreateInfo-pCode-08737`, end of input at word 354), now `adb push` and `run-as cp` with a size check; mimalloc's NUMA probe made a raw `access` system call that Android's seccomp filter answers with SIGSYS on x86_64 (the node count is now set explicitly); `vkSetDebugUtilsObjectNameEXT` crashes in the emulator's driver `vulkan.ranchu.so` (object names are used on Android only with validation). Results are written to `build/android-render/` |
+| OpenHarmony arm64 (`ohos-arm64`) | compiles | 2026-11-08 | `python -I tools/check.py --compilers ohos` (core libraries, part of `--compilers all`: PASS); `python -I tools/toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B build/ohos-apps -DPRISMLAB_BUILD_APPS=ON` then `cmake --build build/ohos-apps --target prismlab_render` | the OpenHarmony NDK (`ohos.toolchain.cmake`, clang for aarch64-linux-ohos) builds the core libraries and, with the apps switched on, SDL's OpenHarmony port, the GPU renderer and the tool `prismlab_render`: 461 build steps, 0 failures, `file` reports `ELF 64-bit LSB pie executable, ARM aarch64 ... interpreter /lib/ld-musl-aarch64.so.1` (25 MB). The preset keeps the apps off, so `check.py --compilers ohos` builds only the libraries. The editor target was not built for OpenHarmony. Never run: there is no OpenHarmony system image, and the DevEco emulator is a windowed application, so it was not used. An image comes through DevEco's SDK manager (a download and a Huawei account) |
 
 ## Android touch mapping
 
 Source: `source/editor/TouchGestures.cpp` (pure maths, tests in `tests/TouchGestureTests.cpp`) and the glue in `source/editor/main.cpp`.
-One finger keeps SDL's touch-to-mouse mapping (left button: select, move nodes, box select).
-Two fingers: SDL's own `SDL_EVENT_PINCH_UPDATE` (Android's scale gesture detector) becomes mouse-wheel notches at the finger centre (pinch zoom, 10 percent per notch like the wheel), the finger centre drives a held middle button (canvas pan; SDL has no two-finger pan event).
+One finger keeps SDL's touch-to-mouse mapping. The left button selects, moves nodes and box selects.
+Two fingers do two things:
+
+- SDL's own `SDL_EVENT_PINCH_UPDATE` comes from Android's scale gesture detector. It becomes mouse-wheel notches at the finger centre. This is pinch zoom, at 10 percent per notch like the wheel.
+- The finger centre drives a held middle button, which pans the canvas. SDL has no two-finger pan event.
+
 SDL's synthesized mouse events are dropped while a two-finger gesture runs.
 
-Proof on the emulator: `platform/android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`), so the events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas. The app logs each canvas view change; the run showed zoom 0.620 -> 2.325 (clamped at 2.5; screenshot shows 248%) and then pan 627.6,411.2 -> 564.0,418.3.
-Not covered: the kernel input path (`sendevent` into the emulator's virtio touch devices did not reach the app on this headless emulator: Android reports those devices as inoperable until their display exists), and any real touch screen (a device).
+Emulator test: `platform/android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
+The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas. The app logs each canvas view change.
+The log shows zoom 0.620 -> 2.325, clamped at 2.5. The screenshot shows 248%.
+Then it shows pan 627.6,411.2 -> 564.0,418.3.
+Not covered:
+
+- The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator. Android reports those devices as inoperable until their display exists.
+- Any real touch screen on a device.
 
 ## Notes
 
-- The emulator display is set to 1280x720 during `run` (`wm size`); the AVD default is a 320x640 phone and the editor layout has no phone mode yet.
-- The Android editor path is SDL_Renderer (OpenGL ES 2 on the emulator). The SDL GPU renderer runs on Android only as the tool `prismlab_render`, packaged as the SDL main library of a render-only APK by `tools/android.py render`: a plain native executable cannot use SDL on Android because SDL needs the Java VM (it crashed with a null JNI environment), so the tool needs an app process.
+- `run` sets the emulator display to 1280x720 with `wm size`. The AVD default is a 320x640 phone, and the editor layout has no phone mode yet.
+- The Android editor path is SDL_Renderer, which is OpenGL ES 2 on the emulator.
+- The SDL GPU renderer runs on Android only as the tool `prismlab_render`. `tools/android.py render` packages it as the SDL main library of a render-only APK.
+- A plain native executable cannot use SDL on Android, because SDL needs the Java VM. It crashed with a null JNI environment. The tool therefore needs an app process.
 - SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) for every platform: release 3.4.10 has no OpenHarmony port.
-- Android builds have reflection (`engine/reflect`) off: metagen cannot run on the target; the hand-written inspector is used (log line `Inspector: reflection not built in`).
+- Android builds have reflection (`engine/reflect`) off, because metagen cannot run on the target.
+  The hand-written inspector is used instead. The log line is `Inspector: reflection not built in`.

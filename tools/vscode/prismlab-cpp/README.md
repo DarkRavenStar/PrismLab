@@ -16,23 +16,59 @@ Style rules: `docs/style/README.md` (long call layout, brace spacing, field orde
 
 ### Meta tags (e)
 
-- Colouring: `syntaxes/meta-tag.injection.json` colours a `//[[meta::name[.Designator = value, ...]]]` comment: the namespace (`meta::`), the tag name, each designator (`variable.other.property.designator`) and the values (strings, numbers, `true`, calls) through the C++ grammar; other comments are untouched. Tested by tokenizing with the installed VS Code's own `vscode-textmate` (`test/unit/metatag.test.ts`, skipped without VS Code).
-- Function name with the open parenthesis on its own line: `syntaxes/call-name.injection.json` colours `createTexture` in `Texture t = createTexture` followed by a line holding only `(`. A TextMate grammar sees one line at a time, so it cannot look at the next line; the name is recognised by what comes before it (`=`, `return`, `,`, `(`, `?`, `:`, `obj.` / `obj->`) or by standing alone on its line, and only when it ends the line. Keywords and ALL_CAPS names alone on a line are skipped. Without this rule the cpp grammar colours the name as a plain variable. With clangd's semantic highlighting on, clangd's colour wins and the rule is redundant. Tested in the same file; a call with `(` on the same line is the cpp grammar's own rule.
-- Completion and hover: fields come from the real struct, so they can never drift from the code. Completion lists only fields not yet written in the tag, in declaration order; hover shows `type name`. Tag names (`meta::` completion) and argument checking are not built: they need the tag list from metagen.
-- clangd and the tag lines: clangd attaches the comment lines above a declaration to its hover documentation, so each `//[[meta::...]]` line appears there (verified against clangd: the tags are joined with the ordinary comment text in one paragraph). `prismlabCpp.hover.metaTags` = `hide` removes them from clangd's hover text (through the clangd extension's hover middleware); command **PrismLab: Show or Hide //[[meta::...]] Tags in Hover** flips it. Default `show`. The strip function is unit-tested; the live middleware path is not covered by a host test yet.
+- Colouring: `syntaxes/meta-tag.injection.json` colours a `//[[meta::name[.Designator = value, ...]]]` comment.
+  - It colours the namespace `meta::`, the tag name, each designator and the values.
+  - Designators use the scope `variable.other.property.designator`.
+  - Values (strings, numbers, `true`, calls) are coloured through the C++ grammar.
+  - Other comments are untouched.
+  - The test tokenizes with the installed VS Code's own `vscode-textmate` (`test/unit/metatag.test.ts`) and is skipped without VS Code.
+- Function name with the open parenthesis on its own line: `syntaxes/call-name.injection.json` colours `createTexture` in `Texture t = createTexture` followed by a line holding only `(`.
+  - A TextMate grammar sees one line at a time, so it cannot look at the next line.
+  - The name is recognised by what comes before it: `=`, `return`, `,`, `(`, `?`, `:`, `obj.` / `obj->`.
+  - It is also recognised when it stands alone on its line.
+  - In both cases it must end the line.
+  - Keywords and ALL_CAPS names alone on a line are skipped.
+  - Without this rule the cpp grammar colours the name as a plain variable.
+  - With clangd's semantic highlighting on, clangd's colour wins and the rule is redundant.
+  - The same test file covers it.
+  - A call with `(` on the same line is the cpp grammar's own rule.
+- Completion and hover: fields come from the real struct, so they can never drift from the code.
+  - Completion lists only fields not yet written in the tag, in declaration order.
+  - Hover shows `type name`.
+  - Tag names (`meta::` completion) and argument checking are not built, because they need the tag list from metagen.
+- clangd and the tag lines: clangd attaches the comment lines above a declaration to its hover documentation, so each `//[[meta::...]]` line appears there.
+  - The tags are joined with the ordinary comment text in one paragraph.
+  - `prismlabCpp.hover.metaTags` = `hide` removes them from clangd's hover text, through the clangd extension's hover middleware.
+  - The command **PrismLab: Show or Hide //[[meta::...]] Tags in Hover** flips the setting.
+  - The default is `show`.
+  - The strip function is unit-tested.
+  - The live middleware path is not covered by a host test yet.
 
-Everything fails closed: if the type or the fields cannot be determined (no clangd, no clang, macro that hides the braces, template not instantiated), nothing is offered and nothing is changed.
+Everything fails closed: if the type or the fields cannot be determined, nothing is offered and nothing is changed.
+That covers no clangd, no clang, a macro that hides the braces, and a template that is not instantiated.
 Braced lists written inside a macro argument list (`MAKE(.a = 1)`) are not lists to the scanner and are left alone.
 
 ## Requirements
 
-- clangd and clang: the setting (`prismlabCpp.clangdPath` / `clangPath`) if set, else `PATH`; if neither finds it you get an error message that names the setting. Nothing else is searched.
-- clang-format 19 (same order; `prismlabCpp.clangFormatPath`).
+- clangd and clang: the setting (`prismlabCpp.clangdPath` / `clangPath`) if set, else `PATH`.
+  If neither finds it you get an error message that names the setting.
+  Nothing else is searched.
+- clang-format 19: looked up in the same order, with the setting `prismlabCpp.clangFormatPath`.
 - `codeformat` built from `tools/codeformat`, on `PATH` or set in `prismlabCpp.codeformatPath`. The four path settings are global and can be overridden per workspace or folder (scope machine-overridable).
-- Compile flags: `compile_commands.json` or `compile_flags.txt` in a parent folder of the file (or `prismlabCpp.compileCommandsDir`); default `-std=c++20`.
+- Compile flags: `compile_commands.json` or `compile_flags.txt` in a parent folder of the file, or in `prismlabCpp.compileCommandsDir`.
+  The default is `-std=c++20`.
 
-The extension starts its own clangd for AST queries (indexing off, one process per window) so it works without the clangd extension; it does not replace it.
-With the clangd extension active, clangd also offers its own designator entry per field (ranked by fuzzy score). The extension uses clangd's public API (`getApi(1).languageClient`) and wraps its completion middleware: inside a designated initializer it resolved, clangd's entries that name one of the struct's fields are dropped, so each field appears once, in declaration order, out-of-order ones dimmed. Everywhere else clangd's answer is untouched. `prismlabCpp.completion.mode`: `on` (default) or `off` (then clangd's entries stay). If a clangd extension update changes the middleware shape, the hook does nothing and the duplicates return; `npm run test:host:prismlab` would fail.
+The extension starts its own clangd for AST queries, with indexing off and one process per window.
+It therefore works without the clangd extension, and it does not replace it.
+With the clangd extension active, clangd also offers its own designator entry per field (ranked by fuzzy score).
+The extension uses clangd's public API (`getApi(1).languageClient`) and wraps its completion middleware.
+Inside a designated initializer it resolved, clangd's entries that name one of the struct's fields are dropped.
+Each field then appears once, in declaration order, with out-of-order ones dimmed.
+Everywhere else clangd's answer is untouched.
+`prismlabCpp.completion.mode` is `on` (default) or `off`.
+With `off`, clangd's entries stay.
+If a clangd extension update changes the middleware shape, the hook does nothing and the duplicates return.
+`npm run test:host:prismlab` would then fail.
 
 ## Command line: reorder-initializers (codemod)
 
@@ -40,9 +76,15 @@ With the clangd extension active, clangd also offers its own designator entry pe
 node out\src\cli.js reorder-initializers [--struct gfx::Texture [--fields a,b,c]] [--check | --dry-run] [-q] <files or folders>
 ```
 
-Rewrites every designated initializer found under the given paths into declaration order (all structs, or only `--struct`; `--fields` gives the new order explicitly, e.g. after changing a struct, or from metagen output).
-The type of each `{` comes from clangd, the field order from clang's JSON AST; unresolvable lists are skipped silently, unsafe ones (side effects that would change order, positional elements, comments between value and comma) are listed as `file:line: refused (...)` and left alone.
-`--check` changes nothing and exits 1 when a file would change; a second run changes nothing.
+Rewrites every designated initializer found under the given paths into declaration order.
+It covers all structs, or only `--struct`.
+`--fields` gives the new order explicitly, for example after changing a struct or from metagen output.
+The type of each `{` comes from clangd, and the field order from clang's JSON AST.
+Unresolvable lists are skipped silently.
+Unsafe ones are listed as `file:line: refused (...)` and left alone.
+Unsafe means side effects that would change order, positional elements, or comments between value and comma.
+`--check` changes nothing and exits 1 when a file would change.
+A second run changes nothing.
 Run it from a folder that has the compile database (or pass `--compile-commands-dir`), after the struct change.
 
 ## Build, test, package
@@ -58,7 +100,10 @@ npm run test:host:prismlab   # the PrismLab workspace with the clangd extension 
 npm run package          # dist\prismlab-cpp.vsix
 ```
 
-`test:host` uses the installed VS Code: `VSCODE_EXE` if set, else the one beside the `code` launcher on PATH; nothing is downloaded. `SUITE=prismlab` also needs `PRISMLAB_ROOT` (the prismlab checkout). The tests that use codeformat read `CODEFORMAT_EXE` or PATH and are skipped without it.
+`test:host` uses the installed VS Code: `VSCODE_EXE` if set, else the one beside the `code` launcher on PATH.
+Nothing is downloaded.
+`SUITE=prismlab` also needs `PRISMLAB_ROOT` (the prismlab checkout).
+The tests that use codeformat read `CODEFORMAT_EXE` or PATH and are skipped without it.
 
 ## Install
 
@@ -83,6 +128,9 @@ Uninstall: `code --uninstall-extension prismlab.prismlab-cpp`.
 
 ## Limits
 
-- The field cache lives 60 s and is cleared on save; edit a struct and wait or save before expecting the new order.
-- The first request starts clangd and clang (about 0.3-2 s); later ones reuse the process and the cache.
-- Aggregates with base classes list only their own fields; anonymous unions are not expanded.
+- The field cache lives 60 s and is cleared on save.
+  After editing a struct, wait or save before expecting the new order.
+- The first request starts clangd and clang, which takes about 0.3-2 s.
+  Later requests reuse the process and the cache.
+- Aggregates with base classes list only their own fields.
+- Anonymous unions are not expanded.

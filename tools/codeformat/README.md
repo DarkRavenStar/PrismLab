@@ -1,8 +1,10 @@
 # codeformat
 
-A small, fast formatter for what `clang-format` cannot do .
-It lexes C++ into structure-of-arrays tokens (kind, offset, length, line), annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
-Style rules it serves: `docs/style/README.md` (`(` placement, trailing commas); the clang-format half is in [../style/README.md](../style/README.md).
+A small, fast formatter for what `clang-format` cannot do.
+It lexes C++ into structure-of-arrays tokens (kind, offset, length, line).
+It annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
+It serves the style rules in `docs/style/README.md`, such as `(` placement and trailing commas.
+The clang-format half is in [../style/README.md](../style/README.md).
 
 ## Passes (v1)
 
@@ -11,7 +13,8 @@ Style rules it serves: `docs/style/README.md` (`(` placement, trailing commas); 
 | `paren-own-line` | long call layout: `name(` + arguments on the following lines + `)` first on its line becomes `name` / `(` on its own line at the indentation of `)` / arguments / `)`. Skipped for control keywords (`if`, `for`, `while`, ...), for definitions and declarations whose `)` is followed by `{`, `:`, `->`, `= ...`, `const`, `noexcept`, `override`, `final`, and when `(` is followed by a comment on its line. |
 | `trailing-comma` | Adds `,` after the last element of a braced list or enum body whose `}` is on its own line; a trailing `// comment` stays after the comma. Skipped when a comma exists or the list is empty or on one line. Braces are classified by a heuristic (no parser): a function-like macro whose body ends in `}` can be mistaken for a list. |
 
-Both passes are idempotent (a second run changes nothing) and leave comments, strings, raw strings, character literals and preprocessor lines (including `\` continuations) untouched.
+Both passes are idempotent, so a second run changes nothing.
+They leave comments, strings, raw strings, character literals and preprocessor lines untouched, including `\` continuations.
 
 ## Build
 
@@ -47,9 +50,12 @@ codeformat.exe --passes=trailing-comma -i a.cpp
 
 clang-format puts `(` back on the name's line, so it undoes `paren-own-line`.
 The pipeline is therefore always **clang-format, then codeformat**, which `--clang-format` does in one call.
-`--check --clang-format` compares the original with the result of that pipeline, so a file in its final form (`(` on its own line) reports clean, although `clang-format --dry-run` alone would flag it.
+`--check --clang-format` compares the original with the result of that pipeline.
+A file in its final form (`(` on its own line) therefore reports clean, although `clang-format --dry-run` alone would flag it.
 `codeformat --check` without `--clang-format` only checks codeformat's own passes and is also clean on final-form files.
-Do not run clang-format alone on files in final form (format-on-save with clang-format only would undo long call layout); the VS Code extension runs both.
+Do not run clang-format alone on files in final form.
+Format-on-save with clang-format only would undo long call layout.
+The VS Code extension runs both.
 
 ## VS Code (folder-level tasks, until the extension exists)
 
@@ -66,7 +72,13 @@ ctest --preset msvc
 ```
 
 Golden cases are `tests/golden/NAME.in.cpp` and `NAME.out.cpp`, with an optional `NAME.args` containing `passes a,b` and/or `lines A:B`.
-Cases: `paren_basic` and `comma_basic` (each pass), `tricky` (macros, raw strings, comments, lambdas, nested calls, templates, digit separators), `range_*`, `only_comma`, `crlf`.
+Cases:
+
+- `paren_basic` and `comma_basic`: each pass
+- `tricky`: macros, raw strings, comments, lambdas, nested calls, templates, digit separators
+- `range_*`
+- `only_comma`
+- `crlf`
 
 ## Commented copies (`annotate`, file header)
 
@@ -74,30 +86,53 @@ Cases: `paren_basic` and `comma_basic` (each pass), `tricky` (macros, raw string
 codeformat annotate --root <prismlab checkout> [--notes docs/notes] [--out docs/annotated] [--check] [files...]
 ```
 
-Writes fully commented copies of source files to `docs/annotated/<path>` from the source plus a sidecar notes file `docs/notes/<path>.notes`; with no file arguments every notes file is processed.
-Notes file: `@file` (text goes after the file's leading `//` header) and `@at <text> [#N]` (text goes above the Nth line containing `<text>`, with that line's indentation); text lines are indented two spaces, `#` lines are ignored.
-Added lines start with `//> `, so stripping them returns the source byte for byte: the tool refuses to write a copy that differs in any other way, and a note whose anchor no longer exists is an error (notes cannot rot silently).
+It writes fully commented copies of source files to `docs/annotated/<path>`.
+The input is the source plus a sidecar notes file `docs/notes/<path>.notes`.
+With no file arguments every notes file is processed.
+A notes file has two kinds of entry:
+
+- `@file`: the text goes after the file's leading `//` header.
+- `@at <text> [#N]`: the text goes above the Nth line containing `<text>`, with that line's indentation.
+
+Text lines are indented two spaces.
+`#` lines are ignored.
+Added lines start with `//> `, so stripping them returns the source byte for byte.
+The tool refuses to write a copy that differs in any other way.
+A note whose anchor no longer exists is an error, so notes cannot rot silently.
 `--check` exits 1 when a copy is missing or out of date (CI / `check.py`).
-The tool also writes `docs/annotated/sources.cmake` (the copies that are translation units), which a project can add to its build so that a copy that drifted or a note that broke the code fails the build.
-Proven on `source/app/Version.cpp` and `source/editor/Theme.cpp` (both compile as `prismlab_documented`, msvc).
+The tool also writes `docs/annotated/sources.cmake`, which lists the copies that are translation units.
+A project can add it to its build.
+A copy that drifted or a note that broke the code then fails the build.
+Examples: `source/app/Version.cpp` and `source/editor/Theme.cpp`.
+Both copies compile as `prismlab_documented` (msvc).
 
 ## Persistent server (`--server`)
 
-`codeformat --server` keeps documents between requests; protocol (bytes, header line then payload) is documented above `RunServer` in `src/Main.cpp`.
-`F` formats a whole text once; `O` / `C` / `G` open a document, apply a byte-offset edit (only the damaged tokens are re-lexed) and return the edits for a line range, without annotating the file.
+`codeformat --server` keeps documents between requests.
+The protocol (bytes, header line then payload) is documented above `RunServer` in `src/Main.cpp`.
+`F` formats a whole text once.
+`O` / `C` / `G` open a document, apply a byte-offset edit and return the edits for a line range.
+Only the damaged tokens are re-lexed, and the file is not annotated.
 A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Adding a pass
 
-1. Write `void PassX(const SourceText&, const TokenTable&, const StructureTable&, EditTable&)` in `src/Passes.cpp`; it only appends edits (`edits.Add(offset, removeBytes, line, text)`), never changes text.
-2. Declare it in `src/CodeFormat.h`, add a `bool x = true;` to `FormatOptions`, and a row to `RADIX_PASS_COUNT` in `src/CodeFormat.cpp` (name, summary, member pointer, function). `--passes` and `--list-passes` pick it up.
-3. Add `tests/golden/x.in.cpp` / `x.out.cpp` (use `x.args` with `passes x` to test it alone), including a case that must not change (comments, strings, macros).
+1. Write `void PassX(const SourceText&, const TokenTable&, const StructureTable&, EditTable&)` in `src/Passes.cpp`.
+   It only appends edits (`edits.Add(offset, removeBytes, line, text)`) and never changes text.
+2. Declare it in `src/CodeFormat.h`.
+   Add a `bool x = true;` to `FormatOptions`.
+   Add a row to `RADIX_PASS_COUNT` in `src/CodeFormat.cpp` with name, summary, member pointer and function.
+   `--passes` and `--list-passes` pick it up.
+3. Add `tests/golden/x.in.cpp` / `x.out.cpp`.
+   Use `x.args` with `passes x` to test it alone.
+   Include a case that must not change, such as comments, strings or macros.
 4. Keep it idempotent: after the edit, the condition that triggered it must be false.
 5. Rebuild, run the tests, add a row to the table above.
 
 ## The coding standard's layout passes and `.codeformat`
 
-Three more passes implement what clang-format cannot express in `docs/style/CodingStandard.h/.cpp`; they are off unless a `.codeformat` file (or `--passes`) switches them on.
+Three more passes implement what clang-format cannot express in `docs/style/CodingStandard.h/.cpp`.
+They are off unless a `.codeformat` file or `--passes` switches them on.
 
 | Pass | Does |
 |---|---|
@@ -105,16 +140,25 @@ Three more passes implement what clang-format cannot express in `docs/style/Codi
 | `expand-initializer` | a one-line designated initializer with `expand_min_fields` (default 3) or more fields, or with a nested list, becomes one field per line with a trailing comma; an N x N list of plain values (`matrix_size`, default 4) becomes one row per line; a list holding such a list expands too; lists with comments or template angle brackets are left alone |
 | `blank-between-blocks` | a blank line after the closing brace of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope |
 
-`.codeformat` (nearest parent folder of the current folder, or `--config=FILE`; `--no-config` ignores it): `key = value` lines, `#` comments.
+`.codeformat` is found in the nearest parent folder of the current folder, or through `--config=FILE`.
+`--no-config` ignores it.
+It holds `key = value` lines and `#` comments.
 Keys: `passes` (comma list), `expand_min_fields`, `matrix_size`. Command-line options are read after the file and win.
 Template with all rules: [../style/standard/.codeformat](../style/standard/.codeformat).
 
-With `--clang-format` the pair clang-format + codeformat repeats (at most four rounds, only when one of these passes is on and the text changed) until nothing changes, because the passes produce text that clang-format would lay out again; the VS Code extension does the same.
+With `--clang-format` the pair clang-format + codeformat repeats until nothing changes.
+The passes produce text that clang-format would lay out again.
+There are at most four rounds, and only when one of these passes is on and the text changed.
+The VS Code extension does the same.
 `--clang-format-style=FILE` picks the `.clang-format` for that run.
-`--report` prints, for each enabled pass run on its own after clang-format: files, edits and distinct lines it would change; run it on a copy of the files to see how many lines the passes would change.
+`--report` runs each enabled pass on its own after clang-format.
+For each pass it prints the files, edits and distinct lines it would change.
+Run it on a copy of the files to see how many lines the passes would change.
 
 ## Limits
 
 - Heuristic brace and call detection without a parser or preprocessor (the same text is formatted whatever `#if` branch is active).
-- Edits of different passes that would overlap are resolved by skipping the later one; the next run applies it.
-- Range mode filters edits by line but still lexes the whole file; see [BENCHMARKS.md](BENCHMARKS.md).
+- Edits of different passes that would overlap are resolved by skipping the later one.
+  The next run applies it.
+- Range mode filters edits by line but still lexes the whole file.
+  See [BENCHMARKS.md](BENCHMARKS.md).

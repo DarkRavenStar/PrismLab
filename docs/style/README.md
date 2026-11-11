@@ -1,6 +1,7 @@
 # Code style
 
-[CodingStandard.h](CodingStandard.h) and [CodingStandard.cpp](CodingStandard.cpp) state every rule with examples; this page summarises the rules and says what enforces each.
+[CodingStandard.h](CodingStandard.h) and [CodingStandard.cpp](CodingStandard.cpp) state every rule with examples.
+This page summarises the rules and says what enforces each.
 
 | Item | Rule | Enforced by |
 |---|---|---|

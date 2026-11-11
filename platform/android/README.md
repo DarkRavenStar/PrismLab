@@ -2,12 +2,15 @@
 
 PrismLab on Android is the same editor source (`source/editor/main.cpp`) built as `libmain.so` and started by SDL3's Java host.
 The Java/Gradle project is generated, disposable and ignored: `build/android-host/<abi>/org.prismlab.editor/`.
-Everything is driven by [tools/android.py](../../tools/android.py); nothing machine specific is stored in the repository.
+Everything is driven by [tools/android.py](../../tools/android.py).
+Nothing machine specific is stored in the repository.
 
 ## Baseline
 
-Android 10 (minSdk 29), Vulkan 1.1; compileSdk and targetSdk 36.
-The editor uses the SDL_Renderer backend (OpenGL ES 2 on the emulator) for now; the Vulkan renderer comes with the renderer stages.
+The baseline is Android 10 (minSdk 29) and Vulkan 1.1.
+compileSdk and targetSdk are 36.
+For now the editor uses the SDL_Renderer backend, which is OpenGL ES 2 on the emulator.
+The Vulkan renderer comes with the renderer stages.
 
 ## Commands
 
@@ -17,30 +20,41 @@ python -I tools/android.py build --abi x86_64     # generate the host and build 
 python -I tools/android.py run                    # build, start the AVD headless, install, launch, read logcat, stop the emulator
 ```
 
-Emulator runs are timing-sensitive: run them alone on the machine (the author wraps them in a private machine-lock tool).
-Native only, without Gradle: `cmake --preset android-arm64` (or `android-x86_64`) with `ANDROID_NDK_HOME` set (`python -I tools/toolchains.py run android-arm64 -- cmake --build --preset android-arm64`).
+Emulator runs are timing-sensitive: run them alone on the machine.
+For a native build without Gradle, set `ANDROID_NDK_HOME` and run `cmake --preset android-arm64`, or `android-x86_64`.
+Build with `python -I tools/toolchains.py run android-arm64 -- cmake --build --preset android-arm64`.
 
 ## What `host` does
 
 1. Runs SDL's `build-scripts/create-android-project.py` from the pinned SDL submodule (`thirdparty/sdl`) for package `org.prismlab.editor`.
-2. Patches the generated `app/build.gradle` (each replacement is checked, so a changed SDL template fails loudly): SDK levels, discovered NDK version, ABI, `-DANDROID_STL=c++_shared`, and the CMake root pointed at this repository's `CMakeLists.txt`.
+2. Patches the generated `app/build.gradle`.
+   It sets the SDK levels, the discovered NDK version, the ABI and `-DANDROID_STL=c++_shared`.
+   It also points the CMake root at this repository's `CMakeLists.txt`.
+   Each replacement is checked, so a changed SDL template fails the build.
 3. Writes `local.properties` with the discovered SDK (the global configuration stays untouched).
 
-On Android the root CMake builds SDL as a shared library (the Java classes load `libSDL3.so`), the editor as `libmain.so`, and skips the CLI and the tests.
+On Android the root CMake builds SDL as a shared library, because the Java classes load `libSDL3.so`.
+It builds the editor as `libmain.so` and skips the CLI and the tests.
 
 ## Discovery
 
 Environment variable first, then the `.tooling` folder next to the repository, then the usual install folders:
-`ANDROID_HOME`/`ANDROID_SDK_ROOT`, `ANDROID_NDK_HOME`, `JAVA_HOME` (JDK 17 or 21; Eclipse Adoptium is scanned), `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` (the Gradle build runs `--offline` from this cache).
-Nothing is downloaded by these scripts. If Gradle needs a plugin that is not in the cache, the build fails; ask before downloading.
+- `ANDROID_HOME` or `ANDROID_SDK_ROOT`
+- `ANDROID_NDK_HOME`
+- `JAVA_HOME`: JDK 17 or 21. Eclipse Adoptium is scanned.
+- `ANDROID_AVD_HOME`
+- `GRADLE_USER_HOME`: the Gradle build runs `--offline` from this cache.
 
-## Evidence
+The scripts download nothing. If Gradle needs a plugin that is not in the cache, the build fails.
 
-| Claim | Level | Proof |
+## Test status
+
+| What | Status | How to check |
 |---|---|---|
 | x86_64 APK builds | builds | `tools/android.py build` exit 0 |
 | Starts on the Android 16 (API 36) x86_64 emulator, renders 3 frames | emulator | `build/android-logs/logcat-x86_64.txt`: SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer opengles2`, process alive |
 | arm64-v8a | builds at most | built, never run (the emulator image is x86_64) |
-| Real device | device | not done |
+| Real device | device | not tested yet |
 
-The emulator is `PrismLab_API_36_ATD_x86_64`; it runs the app on API 36 although the baseline is API 29 (no API 29 system image is installed; installing one is a download and needs a go).
+The emulator is `PrismLab_API_36_ATD_x86_64`.
+It runs the app on API 36 although the baseline is API 29, because no API 29 system image is installed.

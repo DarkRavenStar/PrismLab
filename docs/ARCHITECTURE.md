@@ -1,16 +1,25 @@
 # Architecture
 
-This document describes how PrismLab is put together: the layers, the dependency rule, who owns what, and how the cross-cutting engine systems (jobs, reflection, profiling, the frame graph) are used by every layer on the CPU and the GPU.
+PrismLab is built from layers with one dependency rule.
+This page covers the layers and who owns what.
+It also shows how the shared engine systems (jobs, reflection, profiling, the frame graph) are used on the CPU and the GPU.
 The [status table](#status) at the end says which parts are implemented.
 
 ## Principles
 
-- **Data first.** Every concept is a table of plain structs addressed by a generational handle or a stable row index; behaviour is free functions over tables.
-- **Layers point down.** A module depends only on modules below it; engine modules know nothing about PrismLab.
+- **Data first.** Every concept is a table of plain structs addressed by a generational handle or a stable row index.
+  Behaviour is free functions over tables.
+- **Layers point down.** A module depends only on modules below it.
+  Engine modules know nothing about PrismLab.
 - **Explicit ownership, no globals.** The application creates each shared service once and passes it down by reference inside small context structs.
-- **One description, many uses.** A type is described once, in its header, and the build generates what other parts need from that description: inspector panels, JSON, undo records, command-line flags, interchange mappings and GPU struct layouts.
-- **Shared systems are used, not wrapped.** Every parallel loop goes through the job system, every editable type goes through reflection, every pass goes through the frame graph, every system records profile zones; there is no second, private way to do the same thing.
-- **Loose coupling.** Systems exchange tables and handles, not pointers into each other's internals; a system can be tested alone with its inputs built by hand.
+- **One description, many uses.** A type is described once, in its header.
+  The build generates what other parts need from that description: inspector panels, JSON, undo records, command-line flags, interchange mappings and GPU struct layouts.
+- **Shared systems are used, not wrapped.** Every parallel loop goes through the job system.
+  Every editable type goes through reflection, and every pass goes through the frame graph.
+  Every system records profile zones.
+  There is no second, private way to do the same thing.
+- **Loose coupling.** Systems exchange tables and handles, not pointers into each other's internals.
+  A system can be tested alone with its inputs built by hand.
 - **C-like C++20.** Aggregates with default member values, designated initializers, `std::span`, no inheritance hierarchies, no exceptions in core code, explicit error values.
 
 ## Layers
@@ -28,7 +37,8 @@ The [status table](#status) at the end says which parts are implemented.
 | 7 | `source/editor`, `source/cli` | the applications: they create the services, wire the systems together and own the main loop |
 | build time | `tools/metagen`, `tools/codeformat` | code generation from tagged headers and `.meta` tables; formatting |
 
-The split of `source/render` into a host-free core and a GPU half is deliberate: everything that can be tested without a GPU (planning, culling, packing, light math) lives in the core library and runs in every compiler's test suite.
+`source/render` is split into a host-free core and a GPU half.
+Everything that can be tested without a GPU (planning, culling, packing, light math) lives in the core library and runs in every compiler's test suite.
 
 ```mermaid
 flowchart TD
@@ -76,16 +86,17 @@ flowchart TD
     metagen -. "HLSL structs" .-> rgpu
 ```
 
-Arrows show direct dependencies; every module may also use the layers below the ones it points at.
+Arrows show direct dependencies.
+Every module may also use the layers below the ones it points at.
 
 ### The dependency rule
 
-1. A module may link only to modules in lower layers; modules in the same layer never depend on each other.
+1. A module may link only to modules in lower layers. Modules in the same layer never depend on each other.
 2. Engine modules (layers 0 to 4) never include a header from `source/`.
-3. Only layer 6 and above include SDL GPU or Vulkan headers (and only `Device.cpp` and `source/render/vulkan` use them); only `engine/ui`, the editor and the render UI panels include Dear ImGui.
+3. Only layer 6 and above include SDL GPU or Vulkan headers, and only `Device.cpp` and `source/render/vulkan` use them. Only `engine/ui`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `engine/reflect` and on the header it was generated from.
 
-The rule is checked by a configure-time test that reads each target's link libraries and compares them with the layer table, so a new dependency that points up fails the build instead of a review.
+A configure-time test reads each target's link libraries and compares them with the layer table, so a new dependency that points up fails the build.
 
 ## Ownership and context structs
 
@@ -124,23 +135,35 @@ void UpdateInstanceSystem(const RenderContext& context, render::InstanceTable& i
 
 Consequences:
 
-- A test builds its own `JobSystem` (inline mode with zero workers for step-by-step debugging, several workers for stress tests) and its own registry, so tests never share hidden state.
-- No module calls a function such as `GlobalRegistry()` or keeps a static job system; generated registration functions take the registry as a parameter.
-- A system that does not need a service cannot reach it, which keeps the coupling visible in function signatures.
+- A test builds its own `JobSystem` and its own registry, so tests never share hidden state.
+  Zero workers (inline mode) allows step-by-step debugging, and several workers serve stress tests.
+- No module calls a function such as `GlobalRegistry()` or keeps a static job system.
+  Generated registration functions take the registry as a parameter.
+- A system that does not need a service cannot reach it, so the coupling shows in function signatures.
 
 ## Data-oriented design throughout
 
-- **Tables.** Scene data (meshes, materials, instances, lights), graph data (nodes, sockets, links) and material IR are struct-of-arrays tables; a row index is stable and, for GPU-visible tables, is also the row in the GPU buffer.
-- **Handles.** Rows that can be removed are addressed by 32-bit index plus 32-bit generation (`core::HandlePool`), so a stale handle is detected instead of silently reading a reused row.
-- **Free functions.** Systems are free functions over tables, named after what they update (`UpdateInstanceSystem`, `CullSystem`), taking a context struct plus the tables they read and write.
-- **Dirty rows.** Tables track changed rows (`DirtyRows`, version counters), and systems process only dirty ranges; the same ranges drive GPU uploads.
-- **Derived data is a cache.** Topological order, compiled IR, shaders, packed GPU rows and frame graph plans are rebuilt from their inputs when a version counter changes, never edited in place.
+- **Tables.** Scene data, graph data and material IR are struct-of-arrays tables.
+  Scene data means meshes, materials, instances and lights.
+  Graph data means nodes, sockets and links.
+  A row index is stable and, for GPU-visible tables, is also the row in the GPU buffer.
+- **Handles.** Rows that can be removed are addressed by 32-bit index plus 32-bit generation (`core::HandlePool`).
+  A stale handle is detected instead of silently reading a reused row.
+- **Free functions.** Systems are free functions over tables.
+  They are named after what they update (`UpdateInstanceSystem`, `CullSystem`).
+  They take a context struct plus the tables they read and write.
+- **Dirty rows.** Tables track changed rows (`DirtyRows`, version counters), and systems process only dirty ranges.
+  The same ranges drive GPU uploads.
+- **Derived data is a cache.** Topological order, compiled IR, shaders, packed GPU rows and frame graph plans are rebuilt from their inputs.
+  The rebuild happens when a version counter changes.
+  They are never edited in place.
 
 ## Jobs
 
 All CPU parallelism goes through the one `jobs::JobSystem`.
-No module creates its own threads; a test checks that `std::thread`, `std::async` and `std::jthread` appear only inside `engine/jobs`.
-The build-time tools (`metagen`, `codeformat`) are the exception: they are standalone programs with no engine dependency and keep their own small thread pools.
+No module creates its own threads. A test checks that `std::thread`, `std::async` and `std::jthread` appear only inside `engine/jobs`.
+The build-time tools (`metagen`, `codeformat`) are the exception.
+They are standalone programs with no engine dependency and keep their own small thread pools.
 
 ### What runs as jobs
 
@@ -160,44 +183,62 @@ The build-time tools (`metagen`, `codeformat`) are the exception: they are stand
 
 ### Rules for jobs
 
-- **Disjoint writes.** A chunk writes only its own output slice; reductions use one partial result per chunk, combined in chunk order afterwards, so the result never depends on the worker count or the steal order.
-- **No allocation per job.** A job is a 64-byte record with a 40-byte payload; larger state lives in a struct the submitter keeps alive and the job captures a pointer to it.
-- **Counters are owned by the caller** and must outlive their jobs; `Wait` runs other jobs while it waits, so nested `ParallelFor` cannot starve the pool.
-- **Deterministic results.** Every parallel system has a test that runs it with zero, one and several workers and different steal seeds and compares the outputs byte for byte.
-- **Grain sizes are named values** next to the system that uses them, chosen from measurements in that system's benchmark.
+- **Disjoint writes.** A chunk writes only its own output slice.
+  Reductions use one partial result per chunk, combined in chunk order afterwards, so the result never depends on the worker count or the steal order.
+- **No allocation per job.** A job is a 64-byte record with a 40-byte payload.
+  Larger state lives in a struct the submitter keeps alive, and the job captures a pointer to it.
+- **Counters are owned by the caller** and must outlive their jobs.
+  `Wait` runs other jobs while it waits, so nested `ParallelFor` cannot starve the pool.
+- **Deterministic results.** Every parallel system has a test that runs it with zero, one and several workers.
+  The test also varies the steal seeds and compares the outputs byte for byte.
+- **Grain sizes are named values** next to the system that uses them, taken from that system's benchmark.
 
 ### The blocking lane
 
-Worker threads must never block on the operating system: a worker that waits for a child process or a disk read takes one core out of every `ParallelFor`.
-Blocking work therefore goes to a separate lane inside the job system: a small, fixed set of threads that only run work submitted as blocking.
-A blocking job signals an ordinary `Counter` when it finishes, so the submitter can poll `IsCounterDone` from the frame loop or `Wait` on it (helping with normal jobs meanwhile).
-The shader service submits each DXC compile to this lane; asset loading reads files on it and hands the decode to normal jobs.
+Worker threads must never block on the operating system.
+A worker that waits for a child process or a disk read takes one core out of every `ParallelFor`.
+Blocking work therefore goes to a separate lane inside the job system.
+The lane is a small, fixed set of threads that only run work submitted as blocking.
+A blocking job signals an ordinary `Counter` when it finishes.
+The submitter can poll `IsCounterDone` from the frame loop.
+It can also `Wait` on the counter, helping with normal jobs meanwhile.
+The shader service submits each DXC compile to this lane.
+Asset loading is meant to read files on it and hand the decode to normal jobs. It does not do so yet.
 
 ### Frame task graph and per-system `ParallelFor`
 
 There are two levels of parallelism, and both use the same job system:
 
 - **Inside a system**, `ParallelFor` splits one loop over rows (culling, packing, decoding).
-- **Across systems**, the frame is a small task graph: each stage is submitted as a job with a counter, and a stage waits only on the counters of the stages whose tables it reads.
+- **Across systems**, the frame is planned as a small task graph. It is not built yet (see the status table).
+  Each stage is submitted as a job with a counter.
+  A stage waits only on the counters of the stages whose tables it reads.
   Independent stages, such as culling the camera view and each shadow view, or packing instances while the material system compiles, run at the same time.
 
 A typical editor frame:
 
-1. Input and tools produce commands; commands apply to the documents (main thread).
-2. Dirty caches rebuild: graph topology, material IR, shader requests (jobs; compiles go to the blocking lane).
+1. Input and tools produce commands.
+   Commands apply to the documents on the main thread.
+2. Dirty caches rebuild: graph topology, material IR and shader requests.
+   These run as jobs, and compiles go to the blocking lane.
 3. Scene systems update transforms, lights and instance rows (jobs).
-4. The frame graph is declared and compiled; the CPU preparation of every pass that survived culling runs as jobs (culling per view, draw streams, upload packing).
+4. The frame graph is declared and compiled.
+   The CPU preparation of every pass that survived culling runs as jobs: culling per view, draw streams and upload packing.
 5. GPU passes are recorded in plan order on the thread that owns the SDL GPU device, from the data step 4 produced, and submitted.
-6. Panels draw; the frame mark closes the profile frame.
+6. Panels draw.
+   The frame mark closes the profile frame.
 
 ### Profile zones per job
 
-Every job carries a name (`Job::m_Name`, a string literal), and the job system opens a profile zone with that name around each job it runs, on the thread that runs it.
-A captured trace therefore shows, per worker, which system's chunks ran where, and idle time between jobs; `JobStats` (executed, stolen, steal misses, inline overflows) is reflected and shown in the stats panel.
+Every job carries a name (`Job::m_Name`, a string literal).
+The job system opens a profile zone with that name around each job it runs, on the thread that runs it.
+A captured trace therefore shows, per worker, which system's chunks ran where, and idle time between jobs.
+`JobStats` (executed, stolen, steal misses, inline overflows) is reflected and shown in the stats panel.
 
 ## Reflection
 
-`tools/metagen` reads tagged headers and `.meta` table files at build time and generates type tables; `engine/reflect` holds them at run time.
+`tools/metagen` reads tagged headers and `.meta` table files at build time and generates type tables.
+`engine/reflect` holds them at run time.
 Every type a user can see, edit, save, pass on the command line, exchange with another tool or upload to the GPU is reflected.
 
 ### Tags
@@ -217,8 +258,10 @@ struct RenderSettings
 };
 ```
 
-The designators are fields of plain structs in `reflect/MetaTags.h`, and the generated code compiles each tag against them, so a misspelt designator or a value of the wrong type is a compile error.
-Types of the layers below reflection (`core`, `profile`, `jobs`) are tagged in their own headers, but their generated tables are compiled into a separate `<module>_reflect` library, so the lower module itself never links `engine/reflect`.
+The designators are fields of plain structs in `reflect/MetaTags.h`, and the generated code compiles each tag against them.
+A misspelt designator or a value of the wrong type is therefore a compile error.
+Types of the layers below reflection (`core`, `profile`, `jobs`) are tagged in their own headers.
+Their generated tables are compiled into a separate `<module>_reflect` library, so the lower module itself never links `engine/reflect`.
 
 ### What is reflected
 
@@ -234,43 +277,73 @@ Types of the layers below reflection (`core`, `profile`, `jobs`) are tagged in t
 
 ### Uses
 
-- **Inspector.** One generic inspector walks a `TypeInfo` and draws a widget per field, choosing the widget from the field type and the `Widget`, `Min`, `Max`, `Step`, `Label` and `Tooltip` attributes.
-  No panel contains hand-written widgets for a reflected type; statistics panels are the same inspector in read-only mode.
-- **JSON documents and settings.** Documents, user settings and scene descriptions are written and read by `reflect::WriteJson` and `ReadJson`; fields are matched by name, unknown fields are skipped and missing fields keep their default, so files survive added and removed fields.
+- **Inspector.** One generic inspector walks a `TypeInfo` and draws a widget per field.
+  It chooses the widget from the field type and the `Widget`, `Min`, `Max`, `Step`, `Label` and `Tooltip` attributes.
+  No panel contains hand-written widgets for a reflected type.
+  Statistics panels are the same inspector in read-only mode.
+- **JSON documents and settings.** Documents, user settings and scene descriptions are written and read by `reflect::WriteJson` and `ReadJson`.
+  Fields are matched by name, unknown fields are skipped and missing fields keep their default, so files survive added and removed fields.
   `Transient` fields are never written.
-- **Undo diffs.** An edit to a reflected field is recorded as one command: the type id, the field path, and the old and new bytes of that field.
-  Applying or reverting it is a generic function over the type table, so every inspector edit is undoable without per-type command code, and the memory of an edit is the size of the field, not of the document.
-- **Command-line flags.** The editor and the CLI derive their flags from reflected option structs: `--render.exposure-ev=1.5`, `--jobs.worker-thread-count=8`; the help text comes from the `Tooltip` attributes and the parser checks types and ranges from the same table.
-- **MaterialX mapping.** Each node record in the catalogue carries the MaterialX node name and the mapping of its inputs and outputs, so import and export read one table that cannot drift from the node definitions.
+- **Undo diffs.** An edit to a reflected field is recorded as one command.
+  The command holds the type id, the field path, and the old and new bytes of that field.
+  Applying or reverting it is a generic function over the type table.
+  Every inspector edit is therefore undoable without per-type command code, and an edit takes the memory of the field, not of the document.
+- **Command-line flags.** The editor and the CLI derive their flags from reflected option structs: `--render.exposure-ev=1.5`, `--jobs.worker-thread-count=8`.
+  The help text comes from the `Tooltip` attributes, and the parser checks types and ranges from the same table.
+- **MaterialX mapping.** Each node record in the catalogue carries the MaterialX node name and the mapping of its inputs and outputs.
+  Import and export read one table that cannot drift from the node definitions.
 - **HLSL structs for GPU data.** A struct tagged `.Hlsl = true` gets a generated HLSL declaration (`*.gen.hlsli`) that shaders include instead of a hand-copied struct.
-  The generator maps `f32` to `float`, `core::Vec4` to `float4`, matrices to `float4x4` (row major, as the C++ side stores them), places members in 16-byte rows so that no member straddles a row, and writes explicit padding members.
-  The same pass emits `static_assert(sizeof(...))` and `static_assert(offsetof(...))` lines for the C++ side, so a reordered or resized member fails the build on both sides; a GPU test writes known values through each struct and reads them back from a compute shader.
+  The generator maps `f32` to `float`, `core::Vec4` to `float4`, and matrices to `float4x4` (row major, as the C++ side stores them).
+  It places members in 16-byte rows so that no member straddles a row.
+  It writes explicit padding members.
+  The same pass emits `static_assert(sizeof(...))` and `static_assert(offsetof(...))` lines for the C++ side, so a reordered or resized member fails the build on both sides.
+  A GPU test writes known values through each struct and reads them back from a compute shader.
 
 ## Profiling
 
-- Every system function opens a `PROFILE_ZONE` named after the system; every job is a zone (see above); the main loop calls `PROFILE_FRAME`.
-- Statistics structs are reflected, and fields tagged for plotting are sent as `PROFILE_PLOT` values each frame by one generic function, so a new counter appears in the trace and in the stats panel without extra code.
-- The Chrome-trace back end is always built (`--trace <file>` writes it); Tracy is used when the build enables it.
-- SDL's GPU API has no timestamp queries, so the frame graph reports the CPU time to record each pass, and whole-frame GPU time is measured by the time between submissions under a fixed workload.
+- Every system function opens a `PROFILE_ZONE` named after the system.
+  Every job is a zone (see above).
+  The main loop calls `PROFILE_FRAME`.
+- Statistics structs are reflected.
+  One generic function sends the fields tagged for plotting as `PROFILE_PLOT` values each frame.
+  A new counter therefore appears in the trace and in the stats panel without extra code.
+- The Chrome-trace back end is always built, and `--trace <file>` writes it.
+  Tracy is used when the build enables it.
+- SDL's GPU API has no timestamp queries.
+  The frame graph reports the CPU time to record each pass, and whole-frame GPU time is the time between submissions under a fixed workload.
 - Benchmarks (`*_bench` targets) measure each parallel system at several worker counts and record the results next to the system's README.
 
 ## Frame graph
 
 The frame graph is the only way GPU work is scheduled.
-Each frame, the renderer declares passes and the resources they read and write; compiling the graph culls passes that contribute to no output, validates read-before-write, merges compatible render passes, derives load and store operations, and assigns transient textures to pool slots by lifetime.
+Each frame, the renderer declares passes and the resources they read and write.
+Compiling the graph does the following:
+- It culls passes that contribute to no output.
+- It validates read-before-write.
+- It merges compatible render passes.
+- It derives load and store operations.
+- It assigns transient textures to pool slots by lifetime.
 
-- **Pass kinds.** Render passes (colour and depth attachments), compute passes (dispatches that read and write storage buffers and textures, such as GPU culling and the Hi-Z depth pyramid) and transfer passes (uploads and copies).
-  Buffers are graph resources with a size, so a compute pass that writes the visible-instance buffer and the render pass that draws from it are ordered by their declared reads and writes, not by call order alone.
+- **Pass kinds.** There are three.
+  Render passes have colour and depth attachments.
+  Compute passes are dispatches that read and write storage buffers and textures, such as GPU culling and the Hi-Z depth pyramid.
+  Transfer passes are uploads and copies.
+  Buffers are graph resources with a size.
+  A compute pass writes the visible-instance buffer, and a render pass draws from it.
+  Their declared reads and writes order them, not call order alone.
 - **CPU preparation.** A pass may declare a CPU preparation callback next to its GPU recording callback.
-  After compilation, the executor submits the preparation of every surviving pass as a job and waits on their counters before recording; a culled pass costs no CPU time at all.
-  Preparation writes only the pass's own outputs (a draw stream, an upload slice), which keeps the jobs independent.
+  After compilation, the executor submits the preparation of every surviving pass as a job and waits on their counters before recording.
+  A culled pass costs no CPU time at all.
+  Preparation writes only the pass's own outputs (a draw stream, an upload slice), so the jobs stay independent.
 - **Recording.** GPU recording runs in plan order on the thread that owns the device, reading only data that preparation produced.
-- **Debug data.** The compiled plan and the debug view are plain reflected data; the frame graph panel shows them through the generic inspector and a timeline view.
-- **Testing.** Planning has no GPU dependency and is tested on every compiler; the executor is covered by offscreen golden-image tests.
+- **Debug data.** The compiled plan and the debug view are plain reflected data.
+  The frame graph panel shows them through the generic inspector and a timeline view.
+- **Testing.** Planning has no GPU dependency and is tested on every compiler.
+  Offscreen golden-image tests cover the executor.
 
 ## Adding a system
 
-A new system fits the layers when it:
+A new system fits the layers when it does the following:
 
 1. Lives in the lowest layer that has everything it needs, and passes the dependency check.
 2. Keeps its data in tables with handles or stable rows, and exposes free functions that take a context struct.
@@ -282,9 +355,15 @@ A new system fits the layers when it:
 ## Porting
 
 The renderer talks to the GPU only through `render::Device` (`source/render/Device.h`), a thin layer over SDL GPU.
-SDL GPU maps to Direct3D 12 on Windows, Vulkan on Linux and Android, Metal on Apple platforms, and Vulkan on OpenHarmony (SDL's OpenHarmony port provides the native window and the `VK_OHOS_surface` surface).
-Shaders are written once in HLSL and compiled by DXC to DXIL and SPIR-V; the device takes the format its backend needs.
-No platform code outside SDL is needed for a new target that has Vulkan and an SDL port: the window, input, file access and the GPU device come from SDL.
+SDL GPU maps to these backends:
+- Direct3D 12 on Windows
+- Vulkan on Linux and Android
+- Metal on Apple platforms
+- Vulkan on OpenHarmony, where SDL's port provides the native window and the `VK_OHOS_surface` surface
+Shaders are written once in HLSL and compiled by DXC to DXIL and SPIR-V.
+The device takes the format its backend needs.
+A new target that has Vulkan and an SDL port needs no platform code outside SDL.
+The window, input, file access and the GPU device come from SDL.
 
 | Platform | GPU backend through SDL | Status |
 |---|---|---|
@@ -293,10 +372,14 @@ No platform code outside SDL is needed for a new target that has Vulkan and an S
 | Android | Vulkan (minSdk 29, Vulkan 1.1) | editor runs on SDL_Renderer; the GPU renderer tool is run by `tools/android.py render` |
 | OpenHarmony | Vulkan | build step in `tools/check.py --compilers ohos`; see `docs/PLATFORM_STATUS.md` |
 
-Where SDL GPU stops: it exposes a deliberately small common feature set.
+SDL GPU exposes a small common feature set.
 It has no bindless descriptor arrays, no subpasses or tile memory control, no mesh shaders, and no control over memory heaps or queues.
-If a platform needs one of these (for example subpass-based deferred shading on a tile-based mobile GPU), the place for it is a second implementation of the `Device` functions that calls Vulkan directly, selected at build time; the renderer, frame graph and shaders above the `Device` boundary stay as they are, because they see only handles and the functions in `Device.h`.
-Anything in the frame graph that wants such a feature would first become an optional capability flag in `Capabilities`, with the SDL GPU path as the fallback.
+If a platform needs one of these, the place for it is a second implementation of the `Device` functions that calls Vulkan directly.
+An example is subpass-based deferred shading on a tile-based mobile GPU.
+The second implementation is selected at build time.
+The renderer, frame graph and shaders above the `Device` boundary stay as they are, because they see only handles and the functions in `Device.h`.
+A frame graph feature that needs such a capability would first become an optional capability flag in `Capabilities`.
+The SDL GPU path is the fallback.
 
 ## Status
 
@@ -307,11 +390,11 @@ Anything in the frame graph that wants such a feature would first become an opti
 | Context structs instead of the global registry | in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out. The material node library of the editor still builds its own registry |
 | Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems and the material compile system |
 | Platform layer (`engine/platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory | written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device |
-| Fork-join tuning, fiber-based waits | not implemented |
-| Blocking-work lane; shader service on it | not implemented |
+| Fork-join tuning, fiber-based waits | implemented: three `ParallelForKind` strategies and `JobWaitKind::SUSPEND_FIBER` (opt-in); costs in `engine/jobs/BENCHMARKS.md` |
+| Blocking-work lane; shader service on it | implemented: `SubmitBlocking` (two threads by default); the shader service submits its compiles to it. File reads do not use it yet |
 | Culling, packing, draw streams, decoding and baking as jobs | partial: `CullSystem`, `DrawItemSystem`, `SortSystem` in `source/render/RenderSystems.h` and `CompileMaterials` in `source/material/CompileSystem.h` run on the job system with item-count tests; packing, glTF and image decode, IBL and graph levels are not yet |
 | Frame task graph | not implemented |
-| Profile zone per job | not implemented (worker idle time is recorded today) |
+| Profile zone per job | implemented: each job records a zone named after `Job::m_Name` while a capture runs (`m_ShouldRecordJobZones`, on by default) |
 | Reflection of the material node catalogue and node settings | implemented |
 | Comment-tag syntax with compile-time checked designators | partial |
 | Generic inspector for all reflected types | partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in `engine/ui` drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets |

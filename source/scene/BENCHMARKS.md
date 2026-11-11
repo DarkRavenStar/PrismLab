@@ -1,7 +1,16 @@
 # source/scene benchmarks
 
-`scene_bench` ([bench/SceneBench.cpp](bench/SceneBench.cpp), not a CTest entry) measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes, on the DOD backend and (`--backend both`) on the entity store backend.
-Measured on an Intel Core i7-14700KF (20 cores, 28 logical processors), Windows 11, MSVC 19.40.33821 Release (`/O2`), engine preset `msvc`, 2026-11-08, with the timing lock held and nothing else running; best of 7 runs, milliseconds.
+`scene_bench` ([bench/SceneBench.cpp](bench/SceneBench.cpp)) is not a CTest entry.
+It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
+It runs on the DOD backend, and on the entity store backend with `--backend both`.
+Machine and build:
+
+- Intel Core i7-14700KF with 20 cores and 28 logical processors.
+- Windows 11.
+- MSVC 19.40.33821 Release with `/O2`, engine preset `msvc`.
+- Measured on 2026-11-08 with nothing else running.
+
+All times are the best of 7 runs, in milliseconds.
 
 Run (Release):
 
@@ -13,11 +22,14 @@ build/msvc/bin/Release/scene_bench.exe [--repeat N] [--sizes 10000,100000,100000
 
 ## Transform propagation (`UpdateTransforms`)
 
-`full` = every row dirty, `sparse` = 1 percent of the rows edited, `idle` = nothing edited (0.000 ms for every case, so it is not listed).
-`serial` is the single-threaded reference; `0w`, `4w` and `8w` use the job system with that many workers (`0w` runs inline).
+- `full` = every row dirty.
+- `sparse` = 1 percent of the rows edited.
+- `idle` = nothing edited. It is 0.000 ms for every case, so it is not listed.
+- `serial` is the single-threaded reference.
+- `0w`, `4w` and `8w` use the job system with that many workers. `0w` runs inline.
 
-| Shape | Nodes | Levels | serial full | 0w sparse | 4w full | 4w sparse | 8w full | 8w sparse |
-|---|---|---|---|---|---|---|---|---|
+| Shape | Nodes | Levels | serial full | 0w full | 0w sparse | 4w full | 4w sparse | 8w full | 8w sparse |
+|---|---|---|---|---|---|---|---|---|---|
 | flat | 10000 | 1 | 0.034 | 0.034 | 0.007 | 0.034 | 0.007 | 0.011 | 0.005 |
 | wide (x16) | 10000 | 5 | 0.087 | 0.087 | 0.009 | 0.043 | 0.007 | 0.043 | 0.009 |
 | narrow (x2) | 10000 | 14 | 0.087 | 0.087 | 0.015 | 0.075 | 0.014 | 0.071 | 0.016 |
@@ -32,13 +44,23 @@ build/msvc/bin/Release/scene_bench.exe [--repeat N] [--sizes 10000,100000,100000
 | 1000 chains | 1000000 | 1000 | 8.957 | 8.957 | 8.926 | 8.942 | 8.873 | 8.940 | 8.870 |
 
 Reading the table:
-- Wide and flat hierarchies speed up with workers: at 1 000 000 nodes the full update takes 4.9 ms serial on the flat shape and 1.9 ms with 4 or 8 workers, and 9.0 ms against 2.0 to 2.4 ms on the wide and narrow shapes.
-- The 1000-chain shape has 1000 levels at 1 000 000 nodes: every level is a small job, so workers do not help (8.9 ms in every column).
+- Wide and flat hierarchies speed up with workers.
+  At 1 000 000 nodes the full update on the flat shape takes 4.9 ms serial and 1.9 ms with 4 or 8 workers.
+  On the wide and narrow shapes it takes 9.0 ms serial against 2.0 to 2.4 ms.
+- The 1000-chain shape has 1000 levels at 1 000 000 nodes.
+  Every level is a small job, so workers do not help. It takes 8.9 ms in every column.
 - An idle scene costs nothing.
 
 ## How the parent matrix is found (full recompute)
 
-The same level-by-level kernel with the parent found four ways: `row` is the parent row index (the layout in use), `slot` the parent slot of a handle (one extra indirection), `handle` the parent handle checked against the slot's generation, `walk` no level order (each node walks to its root). All four give the same matrices.
+The same level-by-level kernel finds the parent four ways:
+
+- `row` is the parent row index. This is the layout in use.
+- `slot` is the parent slot of a handle, one extra indirection.
+- `handle` is the parent handle checked against the slot's generation.
+- `walk` uses no level order. Each node walks to its root.
+
+All four give the same matrices.
 
 | Shape | Nodes | 1 thread row | slot | handle | walk | 8w row | 8w slot | 8w handle |
 |---|---|---|---|---|---|---|---|---|
@@ -56,15 +78,25 @@ The same level-by-level kernel with the parent found four ways: `row` is the par
 | 1000 chains | 1000000 | 9.586 | 9.532 | 9.868 | n/a | 9.666 | 9.598 | 9.798 |
 
 Reading the table:
-- Row, slot and handle differ by at most a few percent; the row index in use is as fast as any of them.
-- Walking to the root costs about 4 to 60 times more on every shape but the flat one (188 ms against 10 ms on the narrow shape at 1 000 000 nodes, 57 ms against 0.9 ms on the 1000 chains at 100 000); it is not used.
+- Row, slot and handle differ by at most a few percent.
+  The row index in use is as fast as any of them.
+- Walking to the root costs about 4 to 60 times more on every shape but the flat one.
+  - On the narrow shape at 1 000 000 nodes it takes 188 ms against 10 ms.
+  - On the 1000 chains at 100 000 nodes it takes 57 ms against 0.9 ms.
+  - It is not used.
 
 ## DOD tables against the entity store backend (`--backend both`)
 
-Same machine and compiler, 2026-11-08, `scene_bench --repeat 7 --backend both` at `7c2394c`, timing lock held.
-`dod` is `SceneBackend::DOD`; `entities` is `SceneBackend::ENTITIES`: the rows mirrored into an `EntityScene`, propagated by its schedule and written back ([entities/EntityMirror.h](entities/EntityMirror.h)).
-Both give the same world matrices: the scene tests run on each backend against the same reference, and `BackendSwitchGivesTheSameWorldsAndFallsBackWhenTooDeep` compares the two checksums; the bench's `same` column only checks each backend against its own first pass.
-Best of 7, milliseconds; `full` = every row dirty, `sparse` = 1 percent edited, idle = 0.000 for both and not listed.
+Same machine and compiler, 2026-11-08, `scene_bench --repeat 7 --backend both` at `7c2394c`.
+`dod` is `SceneBackend::DOD`.
+`entities` is `SceneBackend::ENTITIES`. The rows are mirrored into an `EntityScene`, propagated by its schedule and written back ([entities/EntityMirror.h](entities/EntityMirror.h)).
+Both give the same world matrices.
+The scene tests run on each backend against the same reference.
+`BackendSwitchGivesTheSameWorldsAndFallsBackWhenTooDeep` compares the two checksums.
+The bench's `same` column only checks each backend against its own first pass.
+Best of 7, in milliseconds.
+`full` = every row dirty, and `sparse` = 1 percent edited.
+Idle is 0.000 for both and not listed.
 
 | Shape | Nodes | Levels | dod serial full | entities serial full | dod 8w full | entities 8w full | dod 8w sparse | entities 8w sparse |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -91,8 +123,15 @@ Structural edit: one node created under a root, propagated, destroyed, propagate
 | wide (x16) | 1000000 | 121.397 | 516.896 |
 
 Reading the tables:
-- For the scene as it is (one row shape, a pass per level), the DOD tables are 6 to 7 times faster on a full serial update (8.9 against 54 ms at 1 000 000 nodes), 4 to 6 times with 8 workers (1.7 against 10 ms), and 4 to 16 times on a sparse edit: the mirror pushes and writes back every row, and each level is two systems (gather, compose) instead of one pass.
-- The entity store backend scales with workers as the DOD one does (54 ms serial, 10 ms with 8 workers at 1 000 000 nodes, wide shape).
-- A structural edit rebuilds the whole mirror, 4 to 13 times the DOD flush (473 against 81 ms at 1 000 000 nodes, flat).
-- Scenes deeper than 32 levels (the 1000-chain shape at 100 000 and 1 000 000 nodes) run the DOD kernel on the entity store backend, so both columns match.
+- For the scene as it is, with one row shape and a pass per level, the DOD tables are faster:
+  - 6 to 7 times on a full serial update. At 1 000 000 nodes that is 8.9 against 54 ms.
+  - 4 to 6 times with 8 workers. That is 1.7 against 10 ms.
+  - 4 to 16 times on a sparse edit.
+  - The reason is that the mirror pushes and writes back every row, and each level is two systems (gather, compose) instead of one pass.
+- The entity store backend scales with workers as the DOD one does.
+  On the wide shape at 1 000 000 nodes it takes 54 ms serial and 10 ms with 8 workers.
+- A structural edit rebuilds the whole mirror.
+  It takes 4 to 13 times the DOD flush: 473 against 81 ms at 1 000 000 nodes, flat.
+- Scenes deeper than 32 levels run the DOD kernel on the entity store backend, so both columns match.
+  The 1000-chain shape at 100 000 and 1 000 000 nodes is such a scene.
 - An idle scene costs nothing on either backend.

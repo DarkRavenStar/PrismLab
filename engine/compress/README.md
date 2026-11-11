@@ -1,6 +1,8 @@
 # engine/compress (`compress::`)
 
-Block-parallel compression on zstd 1.5.7 ([third_party/zstd](third_party/zstd), BSD-3-Clause), behind plain structs and free functions ([include/compress/Compress.h](include/compress/Compress.h)).
+Block-parallel compression on zstd 1.5.7, behind plain structs and free functions.
+The zstd copy is in [third_party/zstd](third_party/zstd) under BSD-3-Clause.
+The API is [include/compress/Compress.h](include/compress/Compress.h).
 
 ```cpp
 std::vector<u8> packed;
@@ -25,14 +27,23 @@ Every block but the last holds exactly one block size of plain data, so a reader
 ## Where it is used
 
 `material::ShaderService` writes its on-disk shader cache as one frame per blob (a file that is not a valid frame counts as a cache miss).
-Shader blobs are far smaller than one block, so the cache itself does not use the job system; large assets do (pass `m_Jobs`).
+Shader blobs are far smaller than one block, so the cache itself does not use the job system.
+Large assets do: pass `m_Jobs`.
 
 ## zstd copy
 
-The folders `common/`, `compress/`, `decompress/` and `zstd.h`, `zstd_errors.h` of zstd 1.5.7 (commit f8745da), taken from the copy the Godot engine vendors, unchanged.
-The x86-64 assembly Huffman decoder (`huf_decompress_amd64.S`) is not included and `ZSTD_DISABLE_ASM` is set, so every compiler (MSVC, GCC, clang, zig, Android) builds the same C.
+The folders `common/`, `compress/`, `decompress/` and `zstd.h`, `zstd_errors.h` of zstd 1.5.7 (commit f8745da), taken unchanged from the copy the Godot engine vendors.
+The x86-64 assembly Huffman decoder, `huf_decompress_amd64.S`, is not included, and `ZSTD_DISABLE_ASM` is set.
+So every compiler builds the same C: MSVC, GCC, clang, zig and Android.
 The `zstdmt_compress.c`, `pool.c` and `threading.c` files are in the folder but compile to stubs without `ZSTD_MULTITHREAD`.
 
 ## Test
 
-`engine_compress_tests`: round trips from 0 bytes to 1 MB, identical frames with and without a job system, incompressible data, truncated, damaged and lying frames, allocator accounting, and the compression ratio on generated shader-like text (printed).
+`engine_compress_tests` covers:
+
+- round trips from 0 bytes to 1 MB
+- identical frames with and without a job system
+- incompressible data
+- truncated, damaged and lying frames
+- allocator accounting
+- the compression ratio on generated shader-like text, which the test prints

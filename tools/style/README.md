@@ -1,10 +1,13 @@
 # tools/style
 
 `.clang-format` is the machine-readable half of the code style in `docs/style/README.md`.
-It targets clang-format 19.1.5 (Visual Studio 2022 ships it); `codeformat` (`tools/codeformat`) adds what clang-format cannot do.
+It targets clang-format 19.1.5, which Visual Studio 2022 ships.
+`codeformat` (`tools/codeformat`) adds what clang-format cannot do.
 Run order: `clang-format`, then `codeformat`.
 The layout of the coding standard (namespace indentation, blank lines between definitions) is in [standard/](standard/README.md).
-This file is the source of truth; copies sit at the roots of `engine` and `prismlab` (`python -I sync.py`).
+This file is the source of truth.
+Copies sit at the roots of `engine` and `prismlab`.
+Run `python -I sync.py` to update them.
 
 ## Options
 
@@ -24,7 +27,15 @@ This file is the source of truth; copies sit at the roots of `engine` and `prism
 | `ReflowComments: false`, `AlignTrailingComments: Leave` | comments are never touched |
 | `FixNamespaceComments`, `NamespaceIndentation: None`, `IndentCaseLabels`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine` | layout details of the project style |
 
-Not enforceable by clang-format: member prefix, function naming, ListSpan, short designated initializers, field order, file header (review, codeformat checks later), trailing comma in multi-line braced lists (codeformat pass `trailing-comma`).
+clang-format cannot enforce these:
+
+- member prefix
+- function naming
+- ListSpan
+- short designated initializers
+- field order
+- file header (checked in review, later by codeformat)
+- trailing comma in multi-line braced lists (codeformat pass `trailing-comma`)
 
 ## Test
 

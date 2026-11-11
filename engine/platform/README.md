@@ -1,16 +1,31 @@
 # engine::platform
 
-A thin platform layer for what SDL does not give an application on Windows, Android and HarmonyOS: thread priority and core placement, system trace markers, thermal state, access to bundled data, virtual memory, file change notification and crash files.
-SDL stays responsible for the window, input, audio and the app lifecycle; this module only adds the calls SDL has no equivalent for.
+A thin platform layer for what SDL does not give an application on Windows, Android and HarmonyOS.
+It covers:
 
-Each call has a desktop implementation (Windows, Linux) and the two mobile ones, chosen at compile time from the compiler's predefined macros (`_WIN32`, `__ANDROID__`, `__OHOS__`, `__linux__`).
+- thread priority and core placement
+- system trace markers
+- thermal state
+- access to bundled data
+- virtual memory
+- file change notification
+- crash files
+
+SDL stays responsible for the window, input, audio and the app lifecycle.
+This module only adds the calls SDL has no equivalent for.
+
+Each call has a desktop implementation for Windows and Linux, and two mobile ones.
+The compiler's predefined macros choose between them at compile time: `_WIN32`, `__ANDROID__`, `__OHOS__` and `__linux__`.
 Headers include no platform header.
-Every call returns a `platform::PlatformStatus` (`OK`, `NOT_SUPPORTED`, `UNAVAILABLE`, `NOT_FOUND`, `INVALID_ARGUMENT`, `OUT_OF_MEMORY`, `PERMISSION_DENIED`, `IO_ERROR`); nothing throws.
+Every call returns a `platform::PlatformStatus`.
+The values are `OK`, `NOT_SUPPORTED`, `UNAVAILABLE`, `NOT_FOUND`, `INVALID_ARGUMENT`, `OUT_OF_MEMORY`, `PERMISSION_DENIED` and `IO_ERROR`.
+Nothing throws.
 There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
-> **Status:** the mobile back ends were written against the Android NDK r29 and OpenHarmony SDK 5.1.1 headers and have not run on a device yet.
+> **Status:** the Android and HarmonyOS back ends are written against the Android NDK r29 and OpenHarmony SDK 5.1.1 headers.
+> They have not run on a device yet.
 > The desktop paths and all pure logic have unit tests (`tests/PlatformTests.cpp`).
-> The file watcher and crash files have run on Windows and Linux (real folders and real crashes, evidence level 1) and compile for Android and HarmonyOS (level 0).
+> The file watcher and crash files work on Windows and Linux, with real folders and real crashes, and they compile for Android and HarmonyOS.
 
 ## Start-up
 
@@ -32,7 +47,9 @@ platform::DestroyPlatformContext(platformContext);
 
 ### Thread roles and core placement (`ThreadQos.h`)
 
-`ThreadRole` (`MAIN`, `RENDER`, `JOB_WORKER`, `STREAMING`, `BACKGROUND`) selects a row of `ThreadRolePolicy` (priority, core class, power-throttling opt-in).
+`ThreadRole` selects a row of `ThreadRolePolicy`.
+The roles are `MAIN`, `RENDER`, `JOB_WORKER`, `STREAMING` and `BACKGROUND`.
+A row holds priority, core class and the power-throttling opt-in.
 `platform::ApplyThreadRole(context, role)` applies it to the calling thread.
 
 | Platform | Priority | Core placement | Notes |
@@ -42,9 +59,11 @@ platform::DestroyPlatformContext(platformContext);
 | Android | `setpriority` on the thread id | `sched_setaffinity` from `cpu_capacity` or `cpuinfo_max_freq` in sysfs | sysfs may be hidden from apps: then no placement (`QueryCpuTopology` returns `NOT_SUPPORTED`); the hint session below is the main tool |
 | HarmonyOS | `OH_QoS_SetThreadQoS` (`QOS_BACKGROUND` to `QOS_USER_INTERACTIVE`) | none; the system places the thread by QoS level | the `ThreadPriority` enum has the same order as `QoS_Level` (checked by `static_assert`) |
 
-Performance roles are not pinned to big cores unless `PlatformDesc::m_PinPerformanceRoles` is set; efficiency roles always stay on efficiency cores when the topology is known.
+Performance roles are not pinned to big cores unless `PlatformDesc::m_PinPerformanceRoles` is set.
+Efficiency roles always stay on efficiency cores when the topology is known.
 
-**Job workers.** `jobs::JobSystemDesc` has an optional `m_WorkerStartCallback`; `platform::ApplyJobWorkerRoleCallback` fits it:
+**Job workers.** `jobs::JobSystemDesc` has an optional `m_WorkerStartCallback`.
+`platform::ApplyJobWorkerRoleCallback` fits it:
 
 ```cpp
 jobs::JobSystem system({ .m_WorkerThreadCount = 8,
@@ -63,8 +82,10 @@ platform::CreateFrameHintSession(platformContext, platform::GetFrameTargetNanose
 platform::ReportFrameDuration(platformContext, frameNanoseconds);
 ```
 
-`RefreshFrameHintSessionThreads` re-sends the thread list (API 34); `SetFrameHintPowerEfficiency` (API 35) prefers low power.
-Calls above the device's API level return `NOT_SUPPORTED`; the NDK functions are called behind `__builtin_available`.
+`RefreshFrameHintSessionThreads` re-sends the thread list and needs API 34.
+`SetFrameHintPowerEfficiency` prefers low power and needs API 35.
+Calls above the device's API level return `NOT_SUPPORTED`.
+The NDK functions are called behind `__builtin_available`.
 Other platforms return `NOT_SUPPORTED` for the whole session group.
 
 ### Trace markers (`Trace.h`)
@@ -83,7 +104,12 @@ The functions are stateless because the system tracer is process-wide.
 
 ### Thermal state and power (`Thermal.h`)
 
-`platform::PollThermalState(context, state)` returns a `ThermalState`: `m_Level` (`NONE` to `SHUTDOWN`, or `UNKNOWN`), `m_HeadroomForecast` (1.0 = throttling starts), battery percent, on-battery and power-saver flags.
+`platform::PollThermalState(context, state)` returns a `ThermalState` with these fields:
+
+- `m_Level`: `NONE` to `SHUTDOWN`, or `UNKNOWN`.
+- `m_HeadroomForecast`: 1.0 means throttling starts.
+- battery percent, plus on-battery and power-saver flags.
+
 Poll about once per second.
 When level, battery mode or power saver changed, the context's `ThermalChangedCallback` is called.
 
@@ -94,7 +120,9 @@ When level, battery mode or power saver changed, the context's `ThermalChangedCa
 | Windows | `GetSystemPowerStatus` (battery, battery saver); the level stays `UNKNOWN` |
 | Linux | `NOT_SUPPORTED` |
 
-The renderer turns the state into a resolution factor with the pure function `platform::GetRenderScale(state, ThermalPolicy)`: the smallest of a per-level table, a ramp over the headroom forecast and a power-saver cap, never below `m_MinimumScale`.
+The renderer turns the state into a resolution factor with the pure function `platform::GetRenderScale(state, ThermalPolicy)`.
+The factor is the smallest of a per-level table, a ramp over the headroom forecast and a power-saver cap.
+It never goes below `m_MinimumScale`.
 
 ### Bundled assets (`Assets.h`)
 
@@ -107,7 +135,8 @@ Paths are relative, use `/`, and may not contain `.`/`..` components, backslashe
 | Android | `AAssetManager_open` (`AASSET_MODE_RANDOM`), `AAsset_seek64`, `AAsset_read`, `AAsset_close` |
 | HarmonyOS | `OH_ResourceManager_OpenRawFile64`, `SeekRawFile64`, `ReadRawFile64`, `CloseRawFile64` (`resources/rawfile`) |
 
-A missing file is `NOT_FOUND`; a mobile context without a native manager is `UNAVAILABLE`.
+A missing file is `NOT_FOUND`.
+A mobile context without a native manager is `UNAVAILABLE`.
 An `Asset` is used by one thread at a time.
 
 ### Virtual memory and mapped files (`VirtualMemory.h`)
@@ -123,12 +152,15 @@ For allocators that reserve a large range once and commit pages as they grow.
 | `MapFileReadOnly` / `UnmapFile` | `CreateFileMappingW`, `MapViewOfFile` | `open`, `mmap(PROT_READ)` |
 | `GetPageSize` | `GetSystemInfo` | `sysconf(_SC_PAGESIZE)` (16 KiB pages exist on newer phones: never assume 4096) |
 
-Offsets and sizes passed to commit and decommit must be multiples of the page size; decommitted memory reads as zero after the next commit.
+Offsets and sizes passed to commit and decommit must be multiples of the page size.
+Decommitted memory reads as zero after the next commit.
 
 ### File changes for hot reload (`FileWatcher.h`)
 
-`CreateFileWatcher` watches one folder, by default with its sub-folders; `PollFileWatcher` returns what changed since the last poll and never blocks.
-No thread is started: the operating system queues changes between polls, so a poll from the frame loop or from a job is all it takes.
+`CreateFileWatcher` watches one folder, by default with its sub-folders.
+`PollFileWatcher` returns what changed since the last poll and never blocks.
+No thread is started.
+The operating system queues changes between polls, so a poll from the frame loop or from a job is all it takes.
 
 ```cpp
 platform::FileWatcher watcher;
@@ -152,7 +184,8 @@ jobSystem.Submit("PollShaderChanges", &counter, [&watcher]
 
 The paths stay valid until the next poll.
 `OVERFLOWED` means the system dropped changes (a large burst): treat everything as changed.
-A renamed file gives `RENAMED_FROM` and `RENAMED_TO`; moving it out of the watched folder gives only `RENAMED_FROM`.
+A renamed file gives `RENAMED_FROM` and `RENAMED_TO`.
+Moving it out of the watched folder gives only `RENAMED_FROM`.
 
 | Platform | Maps to |
 |---|---|
@@ -162,8 +195,10 @@ A renamed file gives `RENAMED_FROM` and `RENAMED_TO`; moving it out of the watch
 
 The watch's event buffer and path tables come from `FileWatcherDesc::m_Allocator`.
 
-**Limits.** On Android, apps can only watch folders they can read (their own storage, for example), and the assets inside an APK are not files, so hot reload there needs a pushed development folder.
-On Linux the number of watches is limited by `/proc/sys/fs/inotify/max_user_watches`; exceeding it is `OUT_OF_MEMORY`.
+**Limits.** On Android, apps can only watch folders they can read, such as their own storage.
+The assets inside an APK are not files, so hot reload there needs a pushed development folder.
+On Linux the number of watches is limited by `/proc/sys/fs/inotify/max_user_watches`.
+Exceeding it is `OUT_OF_MEMORY`.
 
 ### Crash files (`CrashHandler.h`)
 
@@ -183,12 +218,14 @@ platform::RegisterThreadForCrashHandling(crashHandler);
 | Linux, Android, HarmonyOS | `crash-<time>-<pid>.txt`, a text report | `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT`, `SIGTRAP` |
 
 Afterwards the process ends with its original reason: the exception code on Windows, the signal elsewhere.
-The previous signal handlers run too, so on Android the system's own crash report should still be written (not yet tried on a device).
+The previous signal handlers run too, so on Android the system's own crash report should still be written (not tried on a device yet).
 Installing also turns off the Windows error dialog and the C runtime's assert dialogs for the whole process.
 
 The state is allocated once from `CrashHandlerDesc::m_Allocator`, and a crash allocates nothing.
-The one global in this module is a pointer to that state, because crash callbacks take no user data; a second install returns `UNAVAILABLE`.
-The handler starts no thread of its own, except that on Windows a short-lived thread is created during the crash to write the dump, as the `MiniDumpWriteDump` documentation advises.
+The one global in this module is a pointer to that state, because crash callbacks take no user data.
+A second install returns `UNAVAILABLE`.
+The handler starts no thread of its own.
+On Windows a short-lived thread is created during the crash to write the dump, as the `MiniDumpWriteDump` documentation advises.
 
 Reading the output, with no symbols in the shipped program:
 
@@ -203,14 +240,19 @@ The report's frames come from a frame-pointer walk, so it is complete only when 
 **Limits.**
 A thread that did not register cannot report a stack overflow on Linux, because it has no alternate signal stack.
 Windows `__fastfail` (some C runtime checks and security cookies) ends the process before any handler runs, so it leaves no dump.
-A stack overflow on a job fiber has not been tested on either platform.
-Memory reads during a crash use `process_vm_readv`; if a system forbids it, the report still has the signal and registers, but no modules or frames.
+A stack overflow on a job fiber is untested on both platforms.
+Memory reads during a crash use `process_vm_readv`.
+If a system forbids it, the report still has the signal and registers, but no modules or frames.
 
 ## Build
 
-`engine::platform` links `engine::core` only; `dbghelp.dll` is loaded at run time rather than linked.
-On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`; on HarmonyOS it links `qos`, `hitrace_ndk.z` and `rawfile.z`.
-Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`). It starts `engine_platform_crash_child`, which crashes on purpose, and checks the file it leaves; it also watches a real folder under the system temp directory.
+`engine::platform` links `engine::core` only.
+`dbghelp.dll` is loaded at run time rather than linked.
+On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`.
+On HarmonyOS it links `qos`, `hitrace_ndk.z` and `rawfile.z`.
+Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`).
+It starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.
+It also watches a real folder under the system temp directory.
 
 ## Manual test
 

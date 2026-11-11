@@ -2,26 +2,30 @@
 
 Numbered steps to see everything that exists, in about 30 minutes.
 Commands are for a PowerShell terminal opened in the repository root unless it says otherwise.
-Every command below was run on 2026-11-01; the only things not run are marked **not run** (they open a window or need a look at the screen).
+Steps that open a window or need your eyes are marked: check those by eye.
 Pictures that show what to expect are committed in [docs/screenshots](screenshots).
 
 ## 1. Open the workspace
 
-1. VS Code: File > Open Folder, the repository root. **Not run yet.**
+1. VS Code: File > Open Folder, the repository root.
 2. Check the dependencies and compilers are found:
    ```
    python -I tools/deps.py status
    python -I tools/toolchains.py list
    ```
    You should see `engine`, `sdl`, `imgui`, `tools` all `ok`, and every preset (`window msvc clang-cl clang zig android-arm64 android-x86_64 linux-gcc linux-clang`) `found`.
-3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each repo (`engine`, `tools/metagen`, `tools/codeformat`, `prismlab`).
-   Run the `window: configure` task (prismlab) and `cmake --preset window` in `engine`, `tools/metagen` and `tools/codeformat` once, then run the command **clangd: Restart language server** (Ctrl+Shift+P).
-   Why the restart: a clangd that started before the compile database existed keeps the flags it guessed (every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'"); this was reproduced with a language-server test client, and neither closing and reopening the file nor touching `.clangd` repaired it, only a new clangd process does.
+3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each of these repos: `engine`, `tools/metagen`, `tools/codeformat` and `prismlab`.
+   Run the `window: configure` task in prismlab.
+   Run `cmake --preset window` once in `engine`, `tools/metagen` and `tools/codeformat`.
+   Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
+   The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed.
+   Every header then shows "Unknown type name 'u8'" or "undeclared identifier 'core'".
+   Closing and reopening the file or touching `.clangd` does not help. Only a new clangd process does.
    Switch Source/Header (Alt+O) works from headers after clangd's background index has finished the first time.
 
 ## 2. VS Code tasks (Terminal > Run Task)
 
-The tasks only call the commands below, so the commands are the test. **Clicking the tasks in VS Code: not run.**
+The tasks only call the commands below. Click each one in VS Code and check that it does the same as the command.
 
 | Task | Same as |
 |---|---|
@@ -31,7 +35,7 @@ The tasks only call the commands below, so the commands are the test. **Clicking
 | `window: run editor` | starts `build\window\bin\Debug\prismlab_editor.exe` |
 | `prismlab: check (window)` / `(all compilers)` | `python -I tools/check.py` / `python -I tools/check.py --compilers all` |
 
-Debugging: Run and Debug > `window: editor (gdb)` (needs `gdb` on PATH, it comes with MinGW-w64) or `msvc: editor (cppvsdbg)`. **Not run** (`gdb --batch -ex run` on the smoke run exited normally).
+Debugging: Run and Debug > `window: editor (gdb)` (needs `gdb` on PATH, it comes with MinGW-w64) or `msvc: editor (cppvsdbg)`.
 
 ## 3. One command for everything
 
@@ -41,11 +45,13 @@ python -I tools/check.py
 
 Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`.
 Expected: all PASS. If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
-`--compilers all` (about 4 minutes) runs the same for every compiler. `msvc` can fail to link while a stuck `prismlab_render_material_test.exe` from an earlier run is still alive (see `tasklist`); end that process and run again.
+`--compilers all` runs the same for every compiler and takes about 4 minutes.
+`msvc` can fail to link while a stuck `prismlab_render_material_test.exe` from an earlier run is still alive. Check with `tasklist`.
+End that process and run again.
 
 ## 4. The editor, each scene
 
-Interactive launch (opens a window on your desktop; **not run**, the same code ran headless in step 5):
+Interactive launch. This opens a window on your desktop, so check it by eye. Step 5 runs the same code headless:
 
 ```
 build\window\bin\Debug\prismlab_editor.exe --scene material
@@ -74,7 +80,7 @@ Things to try on any scene:
 | click a node | the Inspector (right) shows its inputs, edit a value there and watch the node card |
 | View menu | Minimap, Grid, zoom controls; "Reset panel layout" restores the docking layout |
 
-## 5. Headless runs (what was run) and screenshots
+## 5. Headless runs and screenshots
 
 ```
 build\window\bin\Debug\prismlab_editor.exe --smoke
@@ -83,9 +89,10 @@ python -I tools/scene_screenshots.py --compilers window,linux-gcc
 ```
 
 `--smoke` prints `smoke ok: 3 frames, driver dummy`.
-The screenshot command prints `screenshot written: ... (1920x1080)`; open the PNG and compare with [showcase.png](screenshots/showcase.png).
+The screenshot command prints `screenshot written: ... (1920x1080)`.
+Open the PNG and compare it with [showcase.png](screenshots/showcase.png).
 `tools/scene_screenshots.py` renders all four scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
-Interaction demos (no input injection; the app fakes the pointer for one frame), each compared with its committed picture:
+Interaction demos. The app fakes the pointer for one frame, so no input injection is needed. Compare each result with its committed picture:
 
 ```
 build\window\bin\Debug\prismlab_editor.exe --demo link  --screenshot build\screenshots\m_link.png  --after 6   # demo_link.png
@@ -98,10 +105,16 @@ Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_e
 
 ## 6. Material editor and renderer
 
-In the editor (`--scene material`): select the Principled BSDF node and change Base Color / Roughness in the Inspector; the chip at the top right shows the compile result (`Compile: OK ... ms`).
-The editor compiles the material graph: a scene `pbr` (the default of `--smoke`) shows 8 nodes (OpenPbrSurface, MixColor, Fresnel, ...) and the compile chip reads `Compile: OK 0.22 ms, 16 instr` with the log line `Compiled material: 16 instructions`; screenshots are in `docs/screenshots/pbr*.png`.
+In the editor (`--scene material`), select the Principled BSDF node and change Base Color / Roughness in the Inspector.
+The chip at the top right shows the compile result (`Compile: OK ... ms`).
+The editor compiles the material graph.
+The scene `pbr` is the default of `--smoke`. It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.
+The compile chip reads `Compile: OK 0.22 ms, 16 instr`, and the log line is `Compiled material: 16 instructions`.
+Screenshots are in `docs/screenshots/pbr*.png`.
 Command: `build\window\bin\Debug\prismlab_editor.exe --scene pbr --screenshot build\screenshots\m_pbr.png --after 8`.
-In the committed screenshots of the older scenes the preview is still the stub (the log says "Compiler and renderer are not connected yet"); the compiled-material GPU path is exercised by the renderer tool and tests, whose results you can see here:
+In the committed screenshots of the older scenes the preview is still the stub.
+Their log says "Compiler and renderer are not connected yet".
+The renderer tool and its tests exercise the compiled-material GPU path. Run them to see the results:
 
 ```
 build\window\bin\Debug\prismlab_render.exe --caps
@@ -110,13 +123,28 @@ build\window\bin\Debug\prismlab_render.exe --scene stress --instances 10000 --fr
 build\window\bin\Debug\prismlab_render.exe --scene stress --bench --instances 100000 --frames 20
 ```
 
-Expect: `driver direct3d12` (the GPU is used, so a real window-less D3D12 device is created), a lit sphere PNG, a 10000-instance PNG with about 2500 visible ([render_stress_10000.png](screenshots/render_stress_10000.png) is the committed one), and a table of CPU times for 1000, 10000 and 100000 instances.
+Expect:
+
+- `driver direct3d12`. A real window-less D3D12 device is created, so the GPU is used.
+- A lit sphere PNG.
+- A 10000-instance PNG with about 2500 visible. [render_stress_10000.png](screenshots/render_stress_10000.png) is the committed one.
+- A table of CPU times for 1000, 10000 and 100000 instances.
+
 Material pictures: [render_material_checker_fresnel.png](screenshots/render_material_checker_fresnel.png), [render_material_orange_metal.png](screenshots/render_material_orange_metal.png).
 
 ### MaterialX import and export
 
-In the editor (`--scene pbr`): File > Export MaterialX... writes `material.mtlx`; File > New: Empty, then File > Import MaterialX... and choose that file: the copper checker material comes back with the same nodes, values and layout, and the log shows `MaterialX ... imported: 8 nodes, 7 links, 0 warnings`.
-File > Import MaterialX... with `source/material/tests/mtlx/unsupported_nodes.mtlx` shows one warning line per node or input PrismLab cannot map (noise, ramp, colour add, ...) and still opens the rest.
+In the editor (`--scene pbr`):
+
+1. File > Export MaterialX... writes `material.mtlx`.
+2. File > New: Empty.
+3. File > Import MaterialX... and choose that file.
+
+The copper checker material comes back with the same nodes, values and layout.
+The log shows `MaterialX ... imported: 8 nodes, 7 links, 0 warnings`.
+
+File > Import MaterialX... with `source/material/tests/mtlx/unsupported_nodes.mtlx` shows one warning line for each node or input PrismLab cannot map, such as noise, ramp and colour add.
+It still opens the rest.
 Export is greyed out when the open document is not a material graph.
 Command line (no window):
 
@@ -126,7 +154,9 @@ build\window\bin\Debug\prismlab_cli.exe --import-mtlx build\sample.mtlx --export
 build\window\bin\Debug\prismlab_cli.exe --import-mtlx source\material\tests\mtlx\standard_surface.mtlx
 ```
 
-Expect `exported`, then `imported ...: 8 nodes, 7 links, 0 warnings` and `compile: ok`; `again.mtlx` is identical to `sample.mtlx`; the third command prints two warnings (coloured opacity, the ignored `coat` input).
+Expect `exported`, then `imported ...: 8 nodes, 7 links, 0 warnings` and `compile: ok`.
+`again.mtlx` is identical to `sample.mtlx`.
+The third command prints two warnings: coloured opacity and the ignored `coat` input.
 The golden export is [source/material/tests/golden/copper.mtlx](../source/material/tests/golden/copper.mtlx).
 
 ## 7. Stress scene numbers
@@ -135,7 +165,7 @@ The golden export is [source/material/tests/golden/copper.mtlx](../source/materi
 build\window\bin\Debug\prismlab_editor.exe --scene stress --report-timing --screenshot build\screenshots\m_stress.png --after 30
 ```
 
-Expect `timing scene=stress ... visible_nodes=200` and canvas CPU time well under 1 ms (median 0.58 ms here, software renderer, no window).
+Expect `timing scene=stress ... visible_nodes=200` and canvas CPU time well under 1 ms (median 0.58 ms, software renderer, no window).
 
 ## 8. Android emulator (about 4 minutes, uses the machine lock)
 
@@ -144,10 +174,23 @@ python -I tools/android.py doctor
 python -I tools/android.py run --abi x86_64 --args "--scene showcase" --touch
 ```
 
-It builds the APK, starts the headless emulator `PrismLab_API_36_ATD_x86_64`, installs and launches the editor, takes a screenshot, injects a two-finger pinch and drag, reads the log and stops the emulator.
+The command does the following:
+
+- Builds the APK.
+- Starts the headless emulator `PrismLab_API_36_ATD_x86_64`.
+- Installs and launches the editor.
+- Takes a screenshot.
+- Injects a two-finger pinch and drag.
+- Reads the log and stops the emulator.
+
 Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom 0.620 -> 1.550 (OK)`, `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer opengles2`, `emulator stopped`, exit code 0.
-Pictures: [android_showcase.png](screenshots/android_showcase.png) (before) and [android_showcase_touch.png](screenshots/android_showcase_touch.png) (after the pinch and drag: 165 percent, zoom comes from SDL's own pinch event); the log is `build/android-logs/logcat-x86_64.txt`.
-arm64: `python -I tools/android.py build --abi arm64-v8a` builds the APK (not run, no arm64 emulator image).
+Pictures:
+
+- [android_showcase.png](screenshots/android_showcase.png) is the view before.
+- [android_showcase_touch.png](screenshots/android_showcase_touch.png) is the view after the pinch and drag. It shows 165 percent, and the zoom comes from SDL's own pinch event.
+
+The log is `build/android-logs/logcat-x86_64.txt`.
+arm64: `python -I tools/android.py build --abi arm64-v8a` builds the APK. There is no arm64 emulator image, so it has not been run.
 Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
 
 ## 9. Linux (WSL)
@@ -157,30 +200,44 @@ python -I tools/check.py --compilers linux-gcc,linux-clang
 wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build/linux-gcc/bin/Debug/prismlab_editor --scene showcase --screenshot build/screenshots/m_wsl.png --after 5"
 ```
 
-Expect two PASS rows (tests and smoke run in Linux), then `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`; the picture matches [linux_showcase.png](screenshots/linux_showcase.png) (same as the Windows one, rendered by the Linux build); the `pbr` scene rendered in WSL is [linux_pbr.png](screenshots/linux_pbr.png). `python -I tools/scene_screenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
+Expect two PASS rows, because tests and smoke run in Linux.
+Then expect `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`.
+The picture matches [linux_showcase.png](screenshots/linux_showcase.png), which looks the same as the Windows one but is rendered by the Linux build.
+The `pbr` scene rendered in WSL is [linux_pbr.png](screenshots/linux_pbr.png).
+`python -I tools/scene_screenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 A first build in WSL takes about 2 to 3 minutes.
 
 ## 10. Other compilers
 
-`python -I tools/check.py --compilers clang-cl,clang,zig` (zig builds the editor too; it has no resource compiler, so no manifest), and `python -I tools/check.py --compilers android-arm64,android-x86_64` (native library only).
+- `python -I tools/check.py --compilers clang-cl,clang,zig`. Zig builds the editor too. It has no resource compiler, so it has no manifest.
+- `python -I tools/check.py --compilers android-arm64,android-x86_64`. This builds the native library only.
 
 ## Outliner (the editor scene)
 
-Headless, no window: `python -I tools/check.py --compilers msvc` runs `prismlab_scene_tests` (hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill, renderer extraction) and `prismlab_editor --selftest`, whose last eight cases click, ctrl-click, rename (F2), drag-reparent and undo rows of the Outliner and round-trip the scene through reflected JSON.
+Headless, no window: `python -I tools/check.py --compilers msvc` runs two things.
+
+- `prismlab_scene_tests`: hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill and renderer extraction.
+- `prismlab_editor --selftest`. Its last eight cases click, ctrl-click, rename (F2), drag-reparent and undo rows of the Outliner. They also round-trip the scene through reflected JSON.
+
 Expect `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
 
-By hand, with a window: start `prismlab_editor`; the Outliner dock (left, under the Library) shows the built-in model as `Model` with one child per sphere.
+By hand, with a window (check by eye): start `prismlab_editor`.
+The Outliner dock is on the left, under the Library. It shows the built-in model as `Model` with one child per sphere.
 
 1. Click a row: it highlights, the section under the tree shows the node (name, position, rotation, scale, visible).
-2. Drag a position value in that section: one Undo step per drag; the Model Viewer picture moves the sphere.
-3. Double-click a row (or select it and press F2), type a name, press Enter; Undo restores the old name.
-4. Drag a row onto another row: it becomes a child; drag it onto the empty area below the tree: it becomes a root. Dropping a row onto its own subtree shows `reparent: the new parent is inside the node's own subtree` and changes nothing.
+2. Drag a position value in that section. Each drag is one Undo step, and the Model Viewer picture moves the sphere.
+3. Double-click a row, or select it and press F2. Type a name and press Enter. Undo restores the old name.
+4. Drag a row onto another row. It becomes a child.
+   Drag it onto the empty area below the tree. It becomes a root.
+   Dropping a row onto its own subtree shows `reparent: the new parent is inside the node's own subtree` and changes nothing.
 5. Untick the checkbox at the right of a row: the node and its children disappear from the Model Viewer.
-6. Save, then change something, then Load: the scene file `scene.json` (path box in the panel) restores the saved state; Delete and Add clear the Undo history.
+6. Save, then change something, then Load. The scene file `scene.json` restores the saved state. Its path is in the box in the panel.
+   Delete and Add clear the Undo history.
 7. Pick a `.gltf`/`.glb` in the Model Viewer panel: the Outliner shows the file's node hierarchy.
 
 ## What is not testable yet
 
 - OpenHarmony (last).
 - Real touch screen, real Android device (on a device), iOS.
-- The editor preview showing the compiled material in the app (the renderer and the material compiler work in their own tools and tests; wiring into the editor is the next editor task).
+- The editor preview showing the compiled material in the app.
+  The renderer and the material compiler work in their own tools and tests. Wiring them into the editor is the next editor task.

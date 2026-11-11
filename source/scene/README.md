@@ -1,7 +1,17 @@
 # source/scene (`scene::`)
 
-The editor scene as data tables: nodes in a hierarchy with local and world transforms, visibility, selection, an undo history, links to glTF nodes and to the renderer's instance table, and a JSON file written and read through `engine/reflect`.
-Target `prismlab::scene` (links `prismlab::render_core`, `engine::jobs`, `engine::reflect`, and `engine::entities` when `PRISMLAB_WITH_ENTITIES` is on); host-free, so it builds and tests with every preset.
+The editor scene as data tables.
+It holds:
+
+- Nodes in a hierarchy with local and world transforms.
+- Visibility and selection.
+- An undo history.
+- Links to glTF nodes and to the renderer's instance table.
+- A JSON file, written and read through `engine/reflect`.
+
+Target `prismlab::scene` links `prismlab::render_core`, `engine::jobs` and `engine::reflect`.
+It also links `engine::entities` when `PRISMLAB_WITH_ENTITIES` is on.
+It is host-free, so it builds and tests with every preset.
 The editor's Outliner panel ([source/editor/OutlinerPanel.h](../editor/OutlinerPanel.h)) is the user interface on top of it.
 
 | File | What |
@@ -19,7 +29,7 @@ The editor's Outliner panel ([source/editor/OutlinerPanel.h](../editor/OutlinerP
 
 ## Two backends: DOD tables and entity store
 
-The tables are the document in both cases (file, undo, outliner rows, renderer links); the backend decides how the per-frame work runs.
+In both cases the tables are the document (file, undo, outliner rows, renderer links). The backend decides how the per-frame work runs.
 
 | | `SceneBackend::DOD` | `SceneBackend::ENTITIES` |
 |---|---|---|
@@ -28,13 +38,18 @@ The tables are the document in both cases (file, undo, outliner rows, renderer l
 | Structural edit | counting sort of the rows at the next flush | the same flush, then the mirror is rebuilt |
 | Depth limit | `MAX_HIERARCHY_DEPTH` (4096) | `ENTITIES_MAX_HIERARCHY_DEPTH` (32); deeper scenes run the DOD kernel and count `m_EntityFallbackCount` |
 
-When which one fits: the DOD tables win when every row has the same shape and the work is one pass per level (the editor scene today, BENCHMARKS.md).
-The entity store form pays off when objects carry optional data and systems select by it: `EntityScene` keeps lights, cameras, probes and renderable meshes as components, selection and hover as tags, and runs the destroy cascade, the propagation and the extraction as systems whose order comes from their read / write sets.
+Use the DOD tables when every row has the same shape and the work is one pass per level.
+The editor scene is like that today. See [BENCHMARKS.md](BENCHMARKS.md).
+Use the entity store form when objects carry optional data and systems select by it.
+`EntityScene` keeps lights, cameras, probes and renderable meshes as components and selection and hover as tags. The destroy cascade, the propagation and the extraction are systems, and their order comes from their read / write sets.
 
 Choosing:
 
-- CMake: `-DPRISMLAB_SCENE_BACKEND=dod` (default) or `entities` sets `DEFAULT_SCENE_BACKEND` for every new scene; `-DPRISMLAB_WITH_ENTITIES=OFF` builds without `engine::entities` (every scene runs DOD).
-- Run time: `scene::SetSceneBackend(scene, SceneBackend::ENTITIES)`; the editor takes `--scene-backend=dod|entities` and logs the backend in use.
+- CMake:
+  - `-DPRISMLAB_SCENE_BACKEND=dod` (the default) or `entities` sets `DEFAULT_SCENE_BACKEND` for every new scene.
+  - `-DPRISMLAB_WITH_ENTITIES=OFF` builds without `engine::entities`. Every scene then runs DOD.
+- Run time: call `scene::SetSceneBackend(scene, SceneBackend::ENTITIES)`.
+  The editor takes `--scene-backend=dod|entities` and logs the backend in use.
 - Tests: `prismlab_scene_tests` runs every scene test on DOD, `prismlab_scene_tests_entities` the same file with every scene on entity store, `prismlab_entities_scene_tests` the entity store scene on its own.
 
 ```cpp
@@ -54,15 +69,22 @@ scene::Update(world, deltaSeconds);                         // cascade, propagat
 ## How the data is laid out
 
 One row per node, columns in separate arrays (`SceneTables`).
-Rows are kept in level order: every parent row is before its children, and the rows of one depth are contiguous (`m_Runtime.m_LevelStarts` gives each level's range).
+Rows are kept in level order.
+Every parent row is before its children, and the rows of one depth are contiguous.
+`m_Runtime.m_LevelStarts` gives each level's range.
 Because of that the parent of a row is a plain row number in a `u32` column, and propagation needs no lookup structure.
-Handles (`NodeHandle`, a `core::Handle` with slot and generation) are what the editor keeps; they stay valid when rows move and go stale when the node is destroyed.
+The editor keeps handles, which are `NodeHandle` values.
+A `NodeHandle` is a `core::Handle` with slot and generation.
+It stays valid when rows move and goes stale when the node is destroyed.
 
 Rows move only in `FlushStructure`, which every row reader calls first.
-`CreateNode` appends, `SetParent` edits the parent column, `DestroyNode` marks the subtree; the flush then removes dead rows and counting-sorts by depth in O(rows).
+`CreateNode` appends, `SetParent` edits the parent column, and `DestroyNode` marks the subtree.
+The flush then removes dead rows and counting-sorts by depth in O(rows).
 A flush with nothing to do costs one flag test.
 
-The saved columns (`m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances`, `m_SourceNodes`) are the reflected part of `SceneTables`; everything in `SceneRuntime` is recomputed (world matrices, depths, handle map, dirty flags, selection, render rows).
+The saved columns are the reflected part of `SceneTables`.
+They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`.
+Everything in `SceneRuntime` is recomputed: world matrices, depths, handle map, dirty flags, selection and render rows.
 
 ## Usages
 
@@ -124,8 +146,14 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
 
 ## Make your own
 
-- A new saved column: add a `std::vector<T>` to `SceneTables` (the type must be reflected or a builtin), append it in `CreateNode`, permute it in `FlushStructure` (`PermuteColumn`), clear it in `ClearScene`, size-check it in `CheckSavedColumns`.
-- A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](Scene.cpp); rows of one level are independent, so a row may read its parent's row and write only its own.
+- A new saved column:
+  - Add a `std::vector<T>` to `SceneTables`. The type must be reflected or a builtin.
+  - Append it in `CreateNode`.
+  - Permute it in `FlushStructure` (`PermuteColumn`).
+  - Clear it in `ClearScene`.
+  - Size-check it in `CheckSavedColumns`.
+- A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](Scene.cpp).
+  Rows of one level are independent, so a row may read its parent's row and write only its own.
 - A new undoable edit: a `EditKind` value, its fields in `SceneEdit`, a case in `Apply` and an `Edit...` function in [SceneHistory.cpp](SceneHistory.cpp).
 
 ## Run it by hand

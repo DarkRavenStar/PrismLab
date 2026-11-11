@@ -1,9 +1,11 @@
 # engine::core
 
 Types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, ListSpan, StringPool, FNV-1a and XXH3 hashes.
-Link with `target_link_libraries(app PRIVATE engine::core)`; include as `#include <core/<header>.h>`.
+Link with `target_link_libraries(app PRIVATE engine::core)`.
+Include headers as `#include <core/<header>.h>`.
 Everything is in `namespace core` except the `u8 .. f64` aliases.
-Style: public data structs plus free functions; no exceptions; failures are return values (`nullptr`, `false`, null handle).
+Style: public data structs plus free functions, and no exceptions.
+Failures are return values (`nullptr`, `false`, null handle).
 
 ## types.h
 
@@ -18,7 +20,8 @@ core::AssertHandler old = core::SetAssertHandler(MyHandler);  // MyHandler(expr,
 core::SetAssertHandler(nullptr);                              // back to log + abort
 ```
 
-Active unless `NDEBUG`; force with `-DCORE_ASSERTS_ENABLED=0/1`.
+Asserts are active unless `NDEBUG` is defined.
+Force them with `-DCORE_ASSERTS_ENABLED=0/1`.
 When disabled the condition is not evaluated.
 
 ## Log.h
@@ -94,25 +97,42 @@ render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory));
 | frame | `GetFrameAllocator(memory)` | the current frame arena, reset two frames later | `CrtHeapAllocator()` |
 | scratch | `ScratchScope(memory, threadIndex)` | the thread's scratch arena, rewound at the end of the scope | `CrtHeapAllocator()` |
 
-`AllocatorMode` is chosen at run time in `MemoryContext::m_Mode`; the CMake option `PRISMLAB_ALLOCATORS` (`passed` or `global`, default `passed`) sets `core::DEFAULT_ALLOCATOR_MODE`.
-In GLOBAL mode every allocation is a C runtime heap block that its owner frees, which `Array` and the std containers do in their destructors, so the same code is correct in both modes.
+`AllocatorMode` is chosen at run time in `MemoryContext::m_Mode`.
+The CMake option `PRISMLAB_ALLOCATORS` sets `core::DEFAULT_ALLOCATOR_MODE`.
+It takes `passed` or `global`, and the default is `passed`.
+In GLOBAL mode every allocation is a C runtime heap block, and its owner frees it.
+`Array` and the std containers do this in their destructors, so the same code is correct in both modes.
 
-Scratch and the job system: the application owns one `ScratchArenas` table with two arenas per thread, indexed by `jobs::JobSystem::CurrentThreadIndex()` (0 is the main thread); `engine/jobs` does not know about it.
+Scratch memory works with the job system like this.
+The application owns one `ScratchArenas` table with two arenas per thread, indexed by `jobs::JobSystem::CurrentThreadIndex()` (0 is the main thread).
+`engine/jobs` does not know about the table.
 A function that receives scratch memory from its caller and needs temporaries of its own passes the caller's arena as `conflict` (`ScratchScope(memory, thread, callerArena)`).
 It then takes the thread's other arena, so its rewind cannot free what it returns.
 
-Systems that take allocators: `material::Lower` and `material::Optimize` (scratch), `render::CompileFrameGraph` (frame).
+These systems take allocators:
+
+- `material::Lower` and `material::Optimize` take scratch memory.
+- `render::CompileFrameGraph` takes frame memory.
+
 Their older signatures without an allocator remain and use the heap.
 Measurements: [BENCHMARKS.md](BENCHMARKS.md).
 
 The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`thirdparty/mimalloc`, v2.1.2, MIT).
-PrismLab sets `ENGINE_MIMALLOC_DIR` to it; engine/core then compiles `src/static.c` as the static library `engine::mimalloc` (no malloc override) and `HeapAllocator()` calls `mi_malloc_aligned`, `mi_expand` and `mi_free_size_aligned`.
-The CMake option `PRISMLAB_HEAP` (`mimalloc`, `binned` or `crt`) picks what `HeapAllocator()` is; a standalone engine build without `ENGINE_MIMALLOC_DIR` uses the C runtime heap, and `core::HeapAllocatorName()` says which one a build has.
-`MimallocHeapAllocator()`, `CrtHeapAllocator()` and `BinnedHeapAllocator(heap)` stay available in every build for comparisons; every heap passes the same tests (`EveryHeapPassesTheSameTests`).
+PrismLab sets `ENGINE_MIMALLOC_DIR` to it.
+engine/core then compiles `src/static.c` as the static library `engine::mimalloc`, without a malloc override.
+`HeapAllocator()` calls `mi_malloc_aligned`, `mi_expand` and `mi_free_size_aligned`.
+The CMake option `PRISMLAB_HEAP` picks what `HeapAllocator()` is.
+It takes `mimalloc`, `binned` or `crt`.
+A standalone engine build without `ENGINE_MIMALLOC_DIR` uses the C runtime heap.
+`core::HeapAllocatorName()` says which heap a build has.
+`MimallocHeapAllocator()`, `CrtHeapAllocator()` and `BinnedHeapAllocator(heap)` stay available in every build for comparisons.
+Every heap passes the same tests (`EveryHeapPassesTheSameTests`).
 
 ### Third-party libraries take our allocators
 
-Libraries sit under our interface, never the other way round: mimalloc is reached only through `core::Allocator` (no malloc override), and libraries with allocation callbacks get one of our allocators through `LibraryAllocators.h`.
+Libraries sit under our interface, never the other way round.
+mimalloc is reached only through `core::Allocator`, with no malloc override.
+Libraries with allocation callbacks get one of our allocators through `LibraryAllocators.h`.
 
 ```cpp
 core::LibraryAllocator adaptor{ .m_Allocator = core::HeapAllocator() };   // the callbacks' user pointer
@@ -130,9 +150,14 @@ const VkAllocationCallbacks callbacks = core::MakeVulkanAllocationCallbacks(adap
 | Vulkan `VkAllocationCallbacks` (vkCreate*, VMA `pAllocationCallbacks`) | `MakeVulkanAllocationCallbacks` (header-only, include after the Vulkan headers) |
 | malloc / realloc / free with a user pointer first | `CallbackMalloc`, `CallbackAlignedMalloc`, `CallbackRealloc`, `CallbackAlignedRealloc`, `CallbackFree` |
 
-These callbacks free without a size, so each block carries a 16-byte header (`AllocateUnsized`, `ReallocateUnsized`, `FreeUnsized`); our own code passes sizes and never pays for it.
-libktx, basis_universal and astcenc have no runtime allocation callbacks (nor does SDL, whose `SDL_SetMemoryFunctions` is process-wide); give them caller-owned buffers where their API allows.
-stb_truetype takes the adaptor in `stbtt_fontinfo::userdata`; stb_image has only compile-time macros, so `ImageDecode.cpp` sets a thread-local around each decode.
+These callbacks free without a size, so each block carries a 16-byte header.
+The functions are `AllocateUnsized`, `ReallocateUnsized` and `FreeUnsized`.
+Our own code passes sizes and never pays for the header.
+libktx, basis_universal and astcenc have no runtime allocation callbacks.
+SDL has none either, since its `SDL_SetMemoryFunctions` is process-wide.
+Give these libraries caller-owned buffers where their API allows.
+stb_truetype takes the adaptor in `stbtt_fontinfo::userdata`.
+stb_image has only compile-time macros, so `ImageDecode.cpp` sets a thread-local around each decode.
 A library that allocates from several threads needs a thread-safe allocator behind the adaptor (`HeapAllocator()`, or a tracker with `m_IsThreadSafe`).
 
 ### mimalloc heaps as scratch (MimallocHeap.h)
@@ -142,8 +167,11 @@ core::MimallocScratchScope scratch;          // mi_heap_new; mi_heap_destroy (ev
 Decode(bytes, persistent, scratch.m_Allocator);
 ```
 
-A `mi_heap_t` belongs to the thread or job that created it, like a scratch arena, but supports real free and realloc, which suits temporaries whose sizes are not known up front (decoders, parsers).
-Only the creating thread allocates from it or destroys it; any thread may free a block.
+A `mi_heap_t` belongs to the thread or job that created it, like a scratch arena.
+Unlike an arena it supports real free and realloc.
+That suits temporaries whose sizes are not known up front, such as decoders and parsers.
+Only the creating thread allocates from it or destroys it.
+Any thread may free a block.
 Without mimalloc in the build the scope uses the C runtime heap and its owners free their blocks.
 
 ## VirtualMemory.h
@@ -173,7 +201,7 @@ core::Allocator allocator = core::ArenaAllocator(big);    // the Allocator inter
 core::DecommitArena(big);                                 // returns committed pages above the used size
 ```
 
-Never runs destructors: only trivially destructible types.
+It never runs destructors, so use it only for trivially destructible types.
 `m_PeakUsedSize` records the high-water mark (kept across resets) for sizing.
 
 ## Pool.h
@@ -209,7 +237,7 @@ Sum({ 1, 2, 3 });  Sum(array);  Sum(std::span<const int>(vec));
 
 `{ const T* data; u32 count; }` with `begin/end/operator[]/Empty`.
 Use as a by-value parameter only: a span built from a braced list dangles after the call.
-`std::span` stays the choice for stored ranges (style option ListSpan: both, to compare in use).
+Use `std::span` for stored ranges.
 
 ## StringPool.h
 
@@ -221,7 +249,8 @@ core::FindString(pool, "Add");                              // id 0 if absent, n
 core::DestroyStringPool(pool);
 ```
 
-Pointers from `GetString` are invalidated by the next `InternString`; keep ids.
+The next `InternString` invalidates pointers from `GetString`.
+Keep ids instead.
 
 ## Hash.h
 
@@ -233,15 +262,21 @@ u64 k2 = core::HashBytes64(more, moreSize, k);         // chained: the previous 
 core::Hash128 id = core::HashBytes128(bytes, size);    // 128 bit, for content addressing
 ```
 
-Names known at compile time keep FNV-1a (it is `constexpr`); bytes read at run time use XXH3 (xxHash 0.8.2, [third_party/xxhash](third_party/xxhash), used as one header in `src/Hash.cpp` with the streaming API compiled out, so it allocates nothing and starts no threads).
+Names known at compile time keep FNV-1a, which is `constexpr`.
+Bytes read at run time use XXH3.
+That is xxHash 0.8.2, in [third_party/xxhash](third_party/xxhash).
+`src/Hash.cpp` uses it as one header with the streaming API compiled out, so it allocates nothing and starts no threads.
 The two families are never mixed in one key.
 `engine_core_tests` prints both speeds over 16 MiB (`HashThroughputFnvVersusXxh3`).
 
 ## Math.h and Simd.h
 
 Vectors, matrices, affine transforms, spheres, boxes and frustum culling.
-Matrices are stored as rows (`m_Values[row * 4 + column]`), column-vector convention (`clip = M * p`).
-The hot functions have a SIMD path; the plain C++ version of each stays available as `core::scalar::<Name>` (it is the reference the tests compare against).
+Matrices are stored as rows (`m_Values[row * 4 + column]`).
+They use the column-vector convention, `clip = M * p`.
+The hot functions have a SIMD path.
+The plain C++ version of each stays available as `core::scalar::<Name>`.
+The tests compare against it as the reference.
 
 ```cpp
 core::Mat4 viewProjection = core::Multiply(projection, view);                 // SIMD; the same call as before
@@ -266,7 +301,9 @@ u32 visible = core::CullSpheres(frustum, xs, ys, zs, radii, passMask, passBit, c
 ```
 
 `CullSpheres` needs room for `count` entries in `rows`.
-It uses the formula of the renderer's cull loop (`plane . center + d + radius >= 0` for all six planes), not `IsSphereInFrustum` (which compares `< -radius`); the two only differ for a sphere within rounding of a plane.
+It uses the formula of the renderer's cull loop: `plane . center + d + radius >= 0` for all six planes.
+It does not use `IsSphereInFrustum`, which compares `< -radius`.
+The two differ only for a sphere within rounding of a plane.
 
 ### Which paths exist
 
@@ -280,17 +317,22 @@ It uses the formula of the renderer's cull loop (`plane . center + d + radius >=
 | NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | Android and HarmonyOS devices, Apple silicon, Windows on ARM |
 | scalar | everything else, or `-DPRISMLAB_SIMD_FORCE_SCALAR=1` | the fallback; `Math.h` then runs the scalar code |
 
-`Multiply(Mat4, Vec4)` for a single vector is deliberately plain code (a row-major matrix needs a transpose per call, which measured slower than the scalar loop); `TransformVec4s` does many vectors with one matrix and is the SIMD path.
+`Multiply(Mat4, Vec4)` for a single vector is plain code, not SIMD.
+A row-major matrix needs a transpose per call, and that is slower than the scalar loop.
+`TransformVec4s` does many vectors with one matrix and is the SIMD path.
 `core::simd::ACTIVE_LEVEL` and `core::simd::LevelName(...)` say which one a build uses.
 There is no run-time dispatch: build for the oldest CPU you support, or build two variants.
 The type offers `Load Store Splat Zero Set Add Sub Mul Min Max Sqrt Abs GreaterEqual And MoveMask Select Transpose4`.
-There is deliberately no fused multiply-add, so a vector lane rounds exactly like the scalar `a * b + c`.
+There is no fused multiply-add, so a vector lane rounds exactly like the scalar `a * b + c`.
 
 ### Accuracy
 
 The SIMD versions add the products in the same order as the scalar code.
-On x86 without FMA (`core::simd::IS_BITWISE_EXACT`) the results are equal (a result of `0` may differ in the sign of the zero).
-On ARM64 and in x86 builds with FMA the compiler may fuse the scalar reference, so a result can differ by the rounding of one addition: the tests accept `4 * FLT_EPSILON * (sum of the absolute values of the terms)`.
+On x86 without FMA (`core::simd::IS_BITWISE_EXACT`) the results are equal.
+A result of `0` may differ in the sign of the zero.
+On ARM64 and in x86 builds with FMA the compiler may fuse the scalar reference.
+A result can then differ by the rounding of one addition.
+The tests accept `4 * FLT_EPSILON * (sum of the absolute values of the terms)`.
 A cull decision can only differ for a sphere within about `1e-3` of a frustum plane.
 
 ### Writing your own SIMD loop
@@ -307,8 +349,16 @@ for (u32 i = 0; i + 4 <= count; i += 4)
 Keep the order of the additions the same as the scalar version if the two must agree.
 Math tests come in three layers, none of them depending on another math library:
 1. `tests/SimdMathTests.cpp`: every SIMD function against the scalar path (`core::scalar`) on random inputs.
-2. `tests/MathIdentityTests.cpp`: mathematical identities (`M * Inverse(M) = I`, rotations keep lengths and angles, quaternion to matrix to quaternion round trip, the transpose of a rotation is its inverse, projections map near to depth 0 and far to depth 1, frustum planes contain their corner points, `Inverse` reports singular matrices).
-3. `tests/MathKnownValueTests.cpp`: a small table of hand-derived values (perspective, orthographic and look-at matrices, a projected point, products, rotations, frustum planes and sphere cases) with the derivation written next to each value.
+2. `tests/MathIdentityTests.cpp`: mathematical identities.
+   - `M * Inverse(M) = I`
+   - rotations keep lengths and angles
+   - quaternion to matrix to quaternion round trip
+   - the transpose of a rotation is its inverse
+   - projections map near to depth 0 and far to depth 1
+   - frustum planes contain their corner points
+   - `Inverse` reports singular matrices
+3. `tests/MathKnownValueTests.cpp`: a small table of hand-derived values, with the derivation written next to each.
+   The values cover perspective, orthographic and look-at matrices, a projected point, products, rotations, frustum planes and sphere cases.
 `bench/SimdMathBench.cpp` (target `simd_math_bench`, Release build) prints the scalar and the SIMD time of each function.
 
 ## StackAllocator.h
@@ -345,4 +395,5 @@ core::CheckGuards(tracker);          // guard bytes are also checked on every fr
 ## Tests
 
 `engine_core_tests` (CTest name the same): `hash`, `arena`, `pool`, `handle_pool`, `list_span`, `string_pool`, log and assert, the three math layers above and the allocators.
-The allocator tests cover alignment, in-place resize, rewind, double-ended collisions, pool exhaustion, tracking counts, leaks and guards, frame and scratch arenas, and `Array` and `StdAllocator` in both modes.
+The allocator tests cover alignment, in-place resize, rewind, double-ended collisions and pool exhaustion.
+They also cover tracking counts, leaks and guards, frame and scratch arenas, and `Array` and `StdAllocator` in both modes.

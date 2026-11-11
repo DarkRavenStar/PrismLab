@@ -2,14 +2,29 @@
 
 Both variants come from the same metagen parse of the same headers and fill the same `reflect::TypeInfo` / `FieldInfo` tables (design: [HOW_IT_WORKS.md](HOW_IT_WORKS.md), "Runtime variants").
 (a) **table**: plain descriptor arrays with `offsetof`, field types resolved by spelled name in `reflect::Finalize`.
-(b) **template**: one `reflect::tmpl::Struct<T, ..., Field<&T::m_X, ...>...>` type list per struct; templates deduce types and sizes from member pointers and unroll per-type JSON writer and reader functions.
+(b) **template**: one `reflect::tmpl::Struct<T, ..., Field<&T::m_X, ...>...>` type list per struct.
+Templates deduce types and sizes from member pointers.
+They unroll per-type JSON writer and reader functions.
 Select per target with `metagen_target(... VARIANT table|template)`, or the default with the CMake cache variable `REFLECT_METAGEN_VARIANT`.
 
-**The default is (a) table.** It compiles about 3 times faster, makes object files 7 to 74 times smaller, reads in a debugger and in error messages as plain data, and the template variant's unrolled JSON code wins at most 13% at run time, often less than run-to-run noise. (b) is selectable and tested on every compiler (`engine_reflect_tests_template`), for a module that serialises a lot.
+**The default is (a) table.**
+It has these advantages:
+
+- It compiles about 3 times faster.
+- Its object files are 7 to 74 times smaller.
+- A debugger and error messages show it as plain data.
+
+The template variant's unrolled JSON code wins at most 13% at run time, often less than run-to-run noise.
+(b) can be selected for a module that serialises a lot.
+It is tested on every compiler (`engine_reflect_tests_template`).
 
 ## Measurements
 
-[engine/reflect/bench](../../engine/reflect/bench): the same 200-struct fixture ([Fixture200.h](../../engine/reflect/bench/Fixture200.h), from `make_fixture.py`: 10 fields each, floats, ints, bool, string, nested struct, enum, fixed array, vector) built in both variants; `python -I engine/reflect/bench/measure.py` (Release, Ninja, best of 3 compiles and best of 5 runs), 2026-11-01.
+The benchmark lives in [engine/reflect/bench](../../engine/reflect/bench).
+It builds the same 200-struct fixture in both variants.
+The fixture is [Fixture200.h](../../engine/reflect/bench/Fixture200.h), made by `make_fixture.py`.
+Each struct has 10 fields: floats, ints, bool, string, nested struct, enum, fixed array, vector.
+The run is `python -I engine/reflect/bench/measure.py` (Release, Ninja, best of 3 compiles and best of 5 runs), 2026-11-01.
 
 | compiler | variant | compile fixture .meta.cpp (s) | fixture .obj (KB) | exe (KB) | register + Finalize | iterate 10k objects | lookup by name | write JSON 10k | read JSON 10k | write, generic walk | read, generic walk |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -20,9 +35,13 @@ Select per target with `metagen_target(... VARIANT table|template)`, or the defa
 | clang | table | 1.61 | 386 | 432 | 0.152 ms | 0.092 ms | 9.8 ns | 3.50 ms | 6.20 ms | 3.50 ms | 6.11 ms |
 | clang | template | 5.42 | 2760 | 813 | 0.018 ms | 0.092 ms | 9.4 ns | 3.06 ms | 5.55 ms | 3.35 ms | 6.20 ms |
 
-JSON: 10 000 objects, 1.59 MB of text, written and read back equal in every row ("roundtrip ok"); "generic walk" is the same call with `JsonOptions::m_UseFastPaths = false`, i.e. the table interpreter, in both builds.
-Iteration and lookup use the same `FieldInfo` arrays in both variants, so they cannot differ beyond noise; they are listed to show that.
-MSVC's template object is 30 MB because every `Field<&T::m_X, "m_X", ...>` instantiation carries its long decorated name and its own COMDAT sections; clang keeps it at 2.8 MB. The linker throws most of it away (exe 846 KB versus 410 KB).
+JSON: 10 000 objects, 1.59 MB of text, written and read back equal in every row ("roundtrip ok").
+"generic walk" is the same call with `JsonOptions::m_UseFastPaths = false`, which runs the table interpreter in both builds.
+Iteration and lookup use the same `FieldInfo` arrays in both variants, so they cannot differ beyond noise.
+MSVC's template object is 30 MB.
+Every `Field<&T::m_X, "m_X", ...>` instantiation carries its long decorated name and its own COMDAT sections.
+clang keeps the object at 2.8 MB.
+The linker throws most of it away: the exe is 846 KB versus 410 KB.
 
 ## Criteria
 
@@ -37,11 +56,12 @@ MSVC's template object is 30 MB because every `Field<&T::m_X, "m_X", ...>` insta
 | Error messages | metagen errors name the file and line; a wrong field type is a `Finalize` line ("reflect_test::scene::Node::m_X: type 'Foo' is not reflected ...") at start-up | a wrong type fails at compile time (good), but as a template instantiation error several screens long; a type-name mismatch is a `static_assert` with a clear message |
 | Readability of generated code | one row per field, column header comment, `offsetof` / `sizeof` visible | one compact type list per struct; readable only with [TemplateReflection.h](../../engine/reflect/include/reflect/TemplateReflection.h) in mind |
 | Coupling | generated file needs `Registry.h` (and `VectorOperations.h` for vectors) | needs `TemplateReflection.h` (templates, `<tuple>`, `<array>`) in every generated file |
-| Portability risk | `offsetof` on non-standard-layout types (warning silenced per file, see HOW_IT_WORKS.md) | the same, plus `TypeNameOf<T>` parsing `__FUNCSIG__` / `__PRETTY_FUNCTION__` (verified on all seven host compilers by a `static_assert` in every generated table) |
+| Portability risk | `offsetof` on non-standard-layout types (warning silenced per file, see HOW_IT_WORKS.md) | the same, plus `TypeNameOf<T>` parsing `__FUNCSIG__` / `__PRETTY_FUNCTION__` (a `static_assert` in every generated table checks it on all seven host compilers) |
 
 ## When to use (b)
 
-A target that writes or reads large amounts of JSON in a hot loop and does not change its reflected headers often (the compile cost is paid on every change).
+Use it for a target that writes or reads large amounts of JSON in a hot loop.
+The target should not change its reflected headers often, because the compile cost is paid on every change.
 
 ## Re-measure
 
@@ -49,4 +69,4 @@ A target that writes or reads large amounts of JSON in a hot loop and does not c
 python -I engine/reflect/bench/measure.py --compilers msvc,clang-cl,clang --out results.md
 ```
 
-A timing run: run it while no build, game test or capture runs on the machine . Build folders: `engine/build/bench-<compiler>`.
+This is a timing run: start it when no build, game test or capture is running. Build folders: `engine/build/bench-<compiler>`.
