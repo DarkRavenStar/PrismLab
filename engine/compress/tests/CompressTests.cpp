@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <compress/Compress.h>
+#include <core/Array.h>
 #include <core/TrackingAllocator.h>
 #include <jobs/JobSystem.h>
 #include <test/TestFramework.h>
@@ -41,6 +42,22 @@ std::vector<u8> MakeNoise(size_t size)
     }
     return bytes;
 }
+
+void* RefuseAllocate(void*, u64, u64)
+{
+    return nullptr;
+}
+
+bool RefuseResize(void*, void*, u64, u64, u64)
+{
+    return false;
+}
+
+void IgnoreFree(void*, void*, u64, u64)
+{
+}
+
+const core::AllocatorFunctions REFUSING_FUNCTIONS = { .m_Allocate = RefuseAllocate, .m_Resize = RefuseResize, .m_Free = IgnoreFree };
 }  // namespace
 
 TEST_CASE(RoundTripWithoutJobs)
@@ -109,6 +126,55 @@ TEST_CASE(BadFramesAreRejectedWithoutCrashing)
     std::vector<u8> lying = packed;
     lying[16] ^= 1u;
     TEST_CHECK(Decompress(lying.data(), lying.size(), {}, out) == Status::CORRUPT);
+}
+
+// A 20-byte frame whose size field is all ones: the old block-count check wrapped to 0 == 0 and passed, and the output
+// vector was then asked for 2^64 - 1 bytes (std::length_error from code that promises status values).
+TEST_CASE(HeaderSizeThatWrapsTheBlockCountIsCorrupt)
+{
+    constexpr u64 ALL_ONES_SIZE = ~0ull;
+    constexpr u32 SMALLEST_BLOCK = MIN_BLOCK_SIZE;
+    constexpr u32 NO_BLOCKS = 0;
+    u8 frame[20] = {};
+    const u32 magic = FRAME_MAGIC;
+    std::memcpy(frame, &magic, sizeof magic);
+    std::memcpy(frame + 4, &ALL_ONES_SIZE, sizeof ALL_ONES_SIZE);
+    std::memcpy(frame + 12, &SMALLEST_BLOCK, sizeof SMALLEST_BLOCK);
+    std::memcpy(frame + 16, &NO_BLOCKS, sizeof NO_BLOCKS);
+    std::vector<u8> out;
+    TEST_CHECK(Decompress(frame, sizeof frame, {}, out) == Status::CORRUPT);
+    TEST_CHECK(out.empty());
+    core::Array<u8> array;
+    TEST_CHECK(Decompress(frame, sizeof frame, {}, array) == Status::CORRUPT);
+    TEST_CHECK(array.m_Count == 0);
+}
+
+// A consistent frame that records more bytes than the caller allows is refused before anything is allocated.
+TEST_CASE(OutputAboveTheCallersMaximumIsRefused)
+{
+    constexpr u64 SMALL_MAXIMUM = 1000;
+    const std::vector<u8> input = MakeShaderLikeBytes(100000);
+    std::vector<u8> packed;
+    TEST_REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+    std::vector<u8> out;
+    TEST_CHECK(Decompress(packed.data(), packed.size(), { .m_MaximumOutputBytes = SMALL_MAXIMUM }, out) == Status::OUTPUT_TOO_LARGE);
+    TEST_CHECK(out.empty());
+    TEST_CHECK(Decompress(packed.data(), packed.size(), { .m_MaximumOutputBytes = input.size() }, out) == Status::OK);
+    TEST_CHECK(out == input);
+}
+
+// The core::Array form allocates the output through the array's allocator, so out of memory is a status, not a throw.
+TEST_CASE(DecompressIntoAnArrayReportsOutOfMemory)
+{
+    const std::vector<u8> input = MakeShaderLikeBytes(100000);
+    std::vector<u8> packed;
+    TEST_REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+    core::Array<u8> refused(core::Allocator{ .m_Context = nullptr, .m_Functions = &REFUSING_FUNCTIONS });
+    TEST_CHECK(Decompress(packed.data(), packed.size(), {}, refused) == Status::OUT_OF_MEMORY);
+    TEST_CHECK(refused.m_Count == 0);
+    core::Array<u8> restored;
+    TEST_REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
+    TEST_CHECK(restored.m_Count == input.size() && std::memcmp(restored.m_Items, input.data(), input.size()) == 0);
 }
 
 TEST_CASE(ZstdAllocatesThroughThePassedAllocator)

@@ -200,6 +200,20 @@ namespace reflect_test::binary
         u32 m_Tail = 0;
     };
 
+    // A 1 KiB element: a file may describe it as an empty struct, which costs no bytes on the wire, so the reader has to
+    // bound the local bytes a vector of it allocates, not only the wire bytes.
+    META_STRUCT()
+    struct KilobyteElement
+    {
+        std::array<u64, 128> m_Words{};
+    };
+
+    META_STRUCT()
+    struct HoldsKilobytes
+    {
+        std::vector<KilobyteElement> m_Items;
+    };
+
     META_STRUCT()
     struct Mixed
     {

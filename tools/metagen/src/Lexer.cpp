@@ -230,7 +230,10 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
             if (p < cursor.m_End && (*p == '"' || *p == '\''))
             {
                 std::string_view prefix(begin, static_cast<size_t>(p - begin));
-                const bool raw = !prefix.empty() && prefix.back() == 'R' && *p == '"';
+                // Only the five raw-string prefixes of C++ open a raw string; any other identifier that ends in R
+                // (BAR"x") is an identifier followed by an ordinary string.
+                const bool isRawPrefix = prefix == "R" || prefix == "u8R" || prefix == "uR" || prefix == "UR" || prefix == "LR";
+                const bool raw = isRawPrefix && *p == '"';
                 if (raw)
                 {
                     const char* openParen =

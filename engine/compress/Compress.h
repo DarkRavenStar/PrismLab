@@ -21,6 +21,7 @@
 #include <vector>
 
 #include <core/Allocator.h>
+#include <core/Array.h>
 #include <core/BasicTypes.h>
 #include <jobs/JobSystem.h>
 
@@ -30,6 +31,10 @@ constexpr i32 DEFAULT_LEVEL = 3;  // zstd default: fast, a few times smaller on 
 constexpr u32 DEFAULT_BLOCK_SIZE = 256u * 1024u;
 constexpr u32 MIN_BLOCK_SIZE = 4096u;
 constexpr u32 FRAME_MAGIC = 0x315a4c50u;  // "PLZ1"
+// Decompress refuses a frame that records more plain bytes than this unless the caller raises it: the size field comes
+// from the file, so without a cap a 20-byte frame could ask for terabytes. 1 GiB is far above any blob the engine stores
+// (shader cache entries are a few KiB to a few MiB).
+constexpr u64 DEFAULT_MAXIMUM_OUTPUT_BYTES = 1ull << 30;
 
 struct CompressOptions
 {
@@ -37,6 +42,7 @@ struct CompressOptions
     u32 m_BlockSize = DEFAULT_BLOCK_SIZE;  // raised to MIN_BLOCK_SIZE when smaller; only used by Compress
     jobs::JobSystem* m_Jobs = nullptr;  // blocks run as parallel tasks on it; null = one after the other
     core::Allocator m_Allocator = core::HeapAllocator();  // for zstd contexts; thread-safe when m_Jobs is set
+    u64 m_MaximumOutputBytes = DEFAULT_MAXIMUM_OUTPUT_BYTES;  // Decompress only: a larger recorded size is OUTPUT_TOO_LARGE
 };
 
 enum class Status : u8
@@ -45,6 +51,7 @@ enum class Status : u8
     OUT_OF_MEMORY,
     NOT_A_FRAME,  // wrong magic, or too short to hold the header
     CORRUPT,  // the header disagrees with the data, or a block does not decode to its size
+    OUTPUT_TOO_LARGE,  // the frame is consistent but records more than CompressOptions::m_MaximumOutputBytes
 };
 
 const char* StatusName(Status status);
@@ -55,8 +62,13 @@ Status Compress(const void* data, u64 size, const CompressOptions& options, std:
 // The uncompressed size recorded in the frame header (no decoding).
 Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size);
 
-// `out` is resized to the recorded size and filled. m_BlockSize and m_Level of the options are ignored.
+// `out` is resized to the recorded size and filled. m_BlockSize and m_Level of the options are ignored. The header is
+// checked against the frame and against m_MaximumOutputBytes before anything is allocated. On any status but OK, `out`
+// is empty.
+// The std::vector form keeps std::vector's allocation (out of memory throws inside the vector); use the core::Array form
+// to get OUT_OF_MEMORY instead: it allocates through the array's own allocator.
 Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, std::vector<u8>& out);
+Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, core::Array<u8>& out);
 
 // Upper bound of the frame Compress can produce for `size` bytes (for callers that reserve).
 u64 CompressedSizeBound(u64 size, u32 blockSize = DEFAULT_BLOCK_SIZE);

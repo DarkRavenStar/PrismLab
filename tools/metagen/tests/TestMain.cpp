@@ -347,6 +347,33 @@ void TestCommentTagLexer()
     CHECK(open.m_ErrorMessage != nullptr && open.m_ErrorLine == 2, "unclosed tag is an error on its line");
 }
 
+// Only R, u8R, uR, UR and LR open a raw string. An identifier that merely ends in R (BAR"x") is an identifier followed
+// by an ordinary string; it used to start a raw string and search the rest of the file for '('.
+void TestRawStringPrefixes()
+{
+    const metagen::LexResult plain = metagen::Tokenize("int BAR\"x\"; int y;", false);
+    CHECK(!plain.m_ErrorMessage, "BAR\"x\" lexes without error: %s", plain.m_ErrorMessage ? plain.m_ErrorMessage : "none");
+    CHECK
+    (
+        plain.m_Tokens.size() > 2 && plain.m_Tokens[1].m_Kind == metagen::TokenKind::IDENTIFIER && plain.m_Tokens[1].m_Text == "BAR" &&
+            plain.m_Tokens[2].m_Kind == metagen::TokenKind::STRING && plain.m_Tokens[2].m_Text == "\"x\"",
+        "BAR is an identifier and \"x\" a string"
+    );
+
+    const char* const rawPrefixes[] = { "R", "u8R", "uR", "UR", "LR" };
+    for (const char* prefix : rawPrefixes)
+    {
+        const std::string text = std::string("auto s = ") + prefix + "\"tag(a \"quoted\" )tag\";";
+        const metagen::LexResult raw = metagen::Tokenize(text, false);
+        bool isOneRawToken = false;
+        for (const metagen::Token& token : raw.m_Tokens)
+        {
+            isOneRawToken = isOneRawToken || (token.m_Kind == metagen::TokenKind::STRING && token.m_Text == text.substr(9, text.size() - 10));
+        }
+        CHECK(!raw.m_ErrorMessage && isOneRawToken, "%s\"...\" is one raw string token", prefix);
+    }
+}
+
 // The //[[meta::...]] tags end up as the same model as the macro tags, plus the type check for the generator.
 void TestCommentTagModel(const fs::path& dir)
 {
@@ -648,6 +675,7 @@ int main(int argc, char** argv)
     const bool update = argc > 2 && std::strcmp(argv[2], "--update") == 0;
     TestScanner();
     TestCommentTagLexer();
+    TestRawStringPrefixes();
     TestGolden(dir / "golden", update);
     TestGoldenModel(dir / "golden");
     TestCommentTagModel(dir / "golden");

@@ -453,6 +453,19 @@ TEST_CASE("binary: recursive types and structs with no fields")
         CHECK(readBack.m_Items.size() == 7);
         CHECK(readBack.m_Tail == 99);
     }
+
+    SUBCASE("a short vector of large elements still reads")
+    {
+        constexpr u64 MARKED_WORD = 127;
+        binary::HoldsKilobytes source;
+        source.m_Items.resize(3);
+        source.m_Items[2].m_Words[MARKED_WORD] = 42;
+
+        binary::HoldsKilobytes readBack;
+        REQUIRE(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::OK);
+        REQUIRE(readBack.m_Items.size() == 3);
+        CHECK(readBack.m_Items[2].m_Words[MARKED_WORD] == 42);
+    }
 }
 
 TEST_CASE("binary: corrupt input ends in a status, never a crash")
@@ -524,6 +537,32 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
         binary::ListValue readBack;
         CHECK(FromBytes(bytes, readBack) == reflect::BinaryStatus::TRUNCATED);
         CHECK(readBack.m_Value.empty());
+    }
+
+    SUBCASE("a vector of empty wire elements that are large locally")
+    {
+        // Type 0 (the root): one vector field of type 1. Type 1: a struct with no fields, so its elements cost no wire
+        // bytes. Locally the element is 1 KiB, so 2^24 of them would be 16 GiB from a file of a few dozen bytes.
+        constexpr u64 ZERO_WIRE_ELEMENT_LIMIT = 1ull << 24;
+        const u64 nameHash = TypeInfoOf<binary::HoldsKilobytes>().m_Fields[0].m_NameHash;
+        std::vector<u8> schema;
+        schema.push_back(KIND_STRUCT);
+        AppendVarint(schema, 0);  // root is type 0
+        AppendVarint(schema, 2);  // two types
+        schema.push_back(KIND_STRUCT);
+        AppendVarint(schema, 1);  // one field
+        AppendU64(schema, nameHash);
+        schema.push_back(CONTAINER_VECTOR);
+        schema.push_back(KIND_STRUCT);
+        AppendVarint(schema, 1);  // of type 1
+        schema.push_back(KIND_STRUCT);
+        AppendVarint(schema, 0);  // no fields
+        std::vector<u8> payload;
+        AppendVarint(payload, ZERO_WIRE_ELEMENT_LIMIT);
+
+        binary::HoldsKilobytes readBack;
+        CHECK(FromBytes(MakeFile(schema, payload), readBack) == reflect::BinaryStatus::MALFORMED);
+        CHECK(readBack.m_Items.empty());
     }
 
     SUBCASE("a struct containing itself by value")

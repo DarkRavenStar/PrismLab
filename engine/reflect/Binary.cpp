@@ -34,6 +34,10 @@ namespace
     constexpr u8 VARINT_CONTINUE_BIT = 0x80;
     constexpr u64 MINIMUM_OUTPUT_CAPACITY = 256;
     constexpr u64 MAX_ZERO_WIRE_ELEMENTS = 1ull << 24;  // elements of an empty struct cost no bytes, so nothing else bounds them
+    // A vector read from a file never allocates more local bytes than this. The wire bounds above count wire elements
+    // and wire bytes; a small or empty wire element can stand for a large local one (a 1 KiB struct times 2^24 is 16 GiB
+    // from a file of a few dozen bytes), so the local size needs its own bound. 1 GiB is far above any document vector.
+    constexpr u64 MAX_VECTOR_LOCAL_BYTES = 1ull << 30;
     constexpr u64 SATURATED_BYTES = ~0ull;
     constexpr f64 TWO_POW_64 = 18446744073709551616.0;
 
@@ -1423,6 +1427,11 @@ namespace
 
         if (local.m_Container == ContainerKind::VECTOR)
         {
+            if (local.m_ElementSize > 0 && count > MAX_VECTOR_LOCAL_BYTES / local.m_ElementSize)
+            {
+                return Fail(reader, BinaryStatus::MALFORMED);
+            }
+
             // Two steps so that elements read from the file start from defaults, as in the JSON reader.
             local.m_VectorOperations->m_Resize(address, 0);
             local.m_VectorOperations->m_Resize(address, count);
