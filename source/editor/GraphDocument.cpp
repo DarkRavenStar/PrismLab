@@ -291,6 +291,10 @@ void GraphDocument::PushEntry(const char* label, bool graphStep, bool uiSnapshot
 
 u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
 {
+    if (kindIndex >= m_Kinds->size())
+    {
+        return ui::INVALID_INDEX;  // an unknown kind name gives an invalid kind index: refuse it, do not read past the table
+    }
     const NodeKind& kind = (*m_Kinds)[kindIndex];
     ui::NodeRow row;
     row.m_Title = kind.m_Name;
@@ -412,16 +416,20 @@ bool GraphDocument::Connect(u32 outputSocket, u32 inputSocket)
         graph::RemoveLink(m_Graph, m_LinkHandles[replacedLink]);
     }
     const graph::Error error = graph::AddLink(m_Graph, from, to, nullptr);
-    graph::EndCommandGroup(m_Graph);
     if (error != graph::Error::NONE)
     {
+        // A failed edit leaves no step: the group is reverted and dropped, so the replaced link is back and the graph history
+        // holds nothing for it. (graph::Undo would keep the group as a redo step the editor does not know about.)
+        graph::CancelCommandGroup(m_Graph);
         if (replacedLink != ui::INVALID_INDEX)
         {
-            graph::Undo(m_Graph);  // put the replaced link back: the group held only the removal
+            // Removing the old link already dropped the graph's redo tail, so the editor's redo entries have no graph steps left.
+            m_Redo.clear();
         }
         BumpRevision();
         return false;
     }
+    graph::EndCommandGroup(m_Graph);
     PushEntry("Connect", true, false);
     return true;
 }
@@ -738,6 +746,11 @@ NodeSettings GraphDocument::StoredNodeSettings(u32 node) const
 {
     const graph::NodeHandle handle = NodeAt(node);
     return handle.m_Generation == 0 ? NodeSettings{} : ReadNodeSettings(m_Sidecar.m_Nodes[handle.m_Index]);
+}
+
+NodeSettings GraphDocument::StoredNodeSettingsOfSlot(u32 slot) const
+{
+    return slot < m_Sidecar.m_Nodes.size() ? ReadNodeSettings(m_Sidecar.m_Nodes[slot]) : NodeSettings{};
 }
 
 void GraphDocument::SetStoredNodeSettings(u32 node, const NodeSettings& settings)

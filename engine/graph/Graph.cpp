@@ -939,6 +939,22 @@ Error EndCommandGroup(Graph& graph)
     return EndCommandGroup(graph.m_History);
 }
 
+Error CancelCommandGroup(Graph& graph)
+{
+    return CancelCommandGroup
+    (
+        graph.m_History,
+        [&graph](const Command& command)
+        {
+            RevertCommand(graph, command);
+        },
+        [&graph](const Command& command)
+        {
+            FreeUndoneCommandRows(graph, command);
+        }
+    );
+}
+
 // ---- Queries -------------------------------------------------------------------------------------------------------
 
 bool IsValid(const Graph& graph, NodeHandle node)

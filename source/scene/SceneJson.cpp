@@ -2,9 +2,11 @@
 // Scene JSON through engine/reflect. Paradigm: DOD (free functions).
 #include "SceneJson.h"
 
-#include <fstream>
-#include <sstream>
+#include <cstdio>
 #include <utility>
+#include <vector>
+
+#include <platform/FileWrite.h>
 
 #if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Json.h>
@@ -17,7 +19,36 @@ namespace scene
 namespace
 {
 const char* const NOT_BUILT_IN = "reflection is not built in";
+
+// `error` may be null: callers that only want the yes or no pass nothing.
+void SetError(std::string* error, const std::string& text)
+{
+    if (error != nullptr)
+    {
+        *error = text;
+    }
 }
+
+// False on a missing file and on a read error (fread returns 0 for both the end and an error: ferror tells them apart).
+bool ReadWholeFile(const char* path, std::string& text)
+{
+    std::FILE* file = std::fopen(path, "rb");
+    if (file == nullptr)
+    {
+        return false;
+    }
+    char buffer[4096];
+    size_t count = 0;
+    text.clear();
+    while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
+    {
+        text.append(buffer, count);
+    }
+    const bool isReadError = std::ferror(file) != 0;
+    std::fclose(file);
+    return !isReadError;
+}
+}  // namespace
 
 #if defined(PRISMLAB_HAS_REFLECT)
 void RegisterSceneReflection(reflect::Registry& registry)
@@ -66,6 +97,13 @@ SceneCheck SceneFromJson(SceneTables& scene, std::string_view text, const reflec
     {
         return saved;
     }
+    // Build the runtime of the incoming scene aside first: if that fails, `scene` has not been touched. Only then is the
+    // old content cleared (which keeps its handle generations, so old handles go stale) and the new columns moved in.
+    const SceneCheck prepared = RebuildRuntime(incoming);
+    if (!prepared.m_IsValid)
+    {
+        return prepared;
+    }
     ClearScene(scene);  // frees the old handles and keeps their generations
     scene.m_FileVersion = incoming.m_FileVersion;
     scene.m_Names = std::move(incoming.m_Names);
@@ -104,17 +142,18 @@ SceneCheck SceneFromJson(SceneTables&, std::string_view, const reflect::Registry
 
 bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error)
 {
-    const std::string text = SceneToJson(scene, registry, true);
+    std::string text = SceneToJson(scene, registry, true);
     if (text.empty())
     {
-        *error = NOT_BUILT_IN;
+        SetError(error, NOT_BUILT_IN);
         return false;
     }
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    file << text << '\n';
-    if (!file)
+    text += '\n';
+    const std::vector<u8> bytes(text.begin(), text.end());
+    const platform::PlatformStatus status = platform::WriteFileAtomically(path, bytes);
+    if (status != platform::PlatformStatus::OK)
     {
-        *error = std::string("cannot write ") + path;
+        SetError(error, std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")");
         return false;
     }
     return true;
@@ -122,18 +161,16 @@ bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const 
 
 bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error)
 {
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
+    std::string text;
+    if (!ReadWholeFile(path, text))
     {
-        *error = std::string("cannot read ") + path;
+        SetError(error, std::string("cannot read ") + path);
         return false;
     }
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    const SceneCheck result = SceneFromJson(scene, buffer.str(), registry);
+    const SceneCheck result = SceneFromJson(scene, text, registry);
     if (!result.m_IsValid)
     {
-        *error = result.m_Message;
+        SetError(error, result.m_Message);
     }
     return result.m_IsValid;
 }

@@ -94,10 +94,12 @@ private:
 };
 
 // A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build
-// has no material catalogue. `name` must outlive the document.
+// has no material catalogue or the description names a kind it does not have. `name` must outlive the document.
+// A link the graph refuses (type rule, cycle, second link into one input) is left out; `skippedLinkCount` (optional) receives how many.
 std::unique_ptr<MaterialDocument> MakeMaterialDocument
 (
     const material::MaterialDescription& description,
-    const char* name
+    const char* name,
+    u32* skippedLinkCount = nullptr
 );
 }  // namespace editor

@@ -2,7 +2,9 @@
 #include "Settings.h"
 
 #include <cstdio>
+#include <vector>
 
+#include <platform/FileWrite.h>
 #include <reflect/Json.h>
 
 namespace editor
@@ -55,14 +57,9 @@ bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const
     {
         return false;
     }
-    std::FILE* file = std::fopen(path, "wb");
-    if (file == nullptr)
-    {
-        return false;
-    }
-    const size_t written = std::fwrite(text.data(), 1, text.size(), file);
-    const bool isClosed = std::fclose(file) == 0;
-    return written == text.size() && isClosed;
+    // Settings are written when the application exits: a crash or a full disk there must not leave an empty settings file.
+    const std::vector<u8> bytes(text.begin(), text.end());
+    return platform::WriteFileAtomically(path, bytes) == platform::PlatformStatus::OK;
 }
 
 bool LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
@@ -79,7 +76,12 @@ bool LoadSettingsFile(const reflect::Registry& registry, const char* path, UserS
     {
         text.append(buffer, count);
     }
+    const bool isReadError = std::ferror(file) != 0;  // a short read is not a whole file
     std::fclose(file);
+    if (isReadError)
+    {
+        return false;
+    }
     UserSettings loaded = settings;
     if (!ReadSettingsText(registry, text, loaded, nullptr))
     {

@@ -1,10 +1,12 @@
 // source/editor/MaterialXFile.cpp
 // MaterialX import and export for the editor (see MaterialXFile.h).
 #include <cstdio>
+#include <vector>
 
 #include <editor/MaterialDocument.h>
 #include <editor/MaterialXFile.h>
 #include <material/MaterialX.h>
+#include <platform/FileWrite.h>
 
 namespace editor
 {
@@ -42,19 +44,15 @@ bool ReadFile(const char* path, std::string& text)
     {
         text.append(buffer, count);
     }
+    const bool isReadError = std::ferror(file) != 0;  // fread returns 0 on an error too
     std::fclose(file);
-    return true;
+    return !isReadError;
 }
 
 bool WriteFile(const char* path, const std::string& text)
 {
-    std::FILE* file = std::fopen(path, "wb");
-    if (!file)
-    {
-        return false;
-    }
-    const bool isComplete = std::fwrite(text.data(), 1, text.size(), file) == text.size();
-    return std::fclose(file) == 0 && isComplete;
+    const std::vector<u8> bytes(text.begin(), text.end());
+    return platform::WriteFileAtomically(path, bytes) == platform::PlatformStatus::OK;
 }
 }  // namespace
 

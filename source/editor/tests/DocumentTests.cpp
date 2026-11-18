@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -296,4 +297,200 @@ TEST_CASE(MockDocumentAppliesFieldEdits)
     TEST_CHECK(mock->View().m_Nodes[0].m_Width == WIDTH_A);
     TEST_REQUIRE(mock->Undo());
     TEST_CHECK(mock->View().m_Nodes[0].m_Width != WIDTH_A);
+}
+
+// ------------------------------------------------------------------------------------------------ saves, load diagnostics, history
+namespace
+{
+// A path under the working directory that no other test uses; removed by the test.
+const char* const ATOMIC_SAVE_PATH = "document_tests_atomic.prismdoc";
+
+std::string ReadTextFile(const char* path)
+{
+    std::string text;
+    std::FILE* file = std::fopen(path, "rb");
+    if (file == nullptr)
+    {
+        return text;
+    }
+    char buffer[4096];
+    size_t count = 0;
+    while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
+    {
+        text.append(buffer, count);
+    }
+    std::fclose(file);
+    return text;
+}
+}  // namespace
+
+TEST_CASE(DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten)
+{
+    std::unique_ptr<MaterialDocument> document = MakePbr();
+    TEST_REQUIRE(document != nullptr);
+    const reflect::Registry& registry = TestRegistry();
+    std::string error;
+    TEST_REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
+    const std::string saved = ReadTextFile(ATOMIC_SAVE_PATH);
+    TEST_REQUIRE(!saved.empty());
+
+    // Block the temporary file the save writes first (a folder has its name). The save must fail without touching the target:
+    // the old code opened the target itself with "wb", so it succeeded and replaced the file in place.
+    const std::string temporaryPath = std::string(ATOMIC_SAVE_PATH) + ".tmp";
+    std::filesystem::create_directories(temporaryPath);
+    const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
+    const std::vector<u8> none;
+    document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&width, 1));
+    TEST_CHECK(!SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
+    TEST_CHECK(error.find("cannot write") != std::string::npos);
+    TEST_CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == saved);
+    std::filesystem::remove_all(temporaryPath);
+
+    // With the way clear the save goes through and nothing is left beside it; the file loads and saves to the same bytes.
+    TEST_REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
+    TEST_CHECK(!std::filesystem::exists(temporaryPath));
+    std::unique_ptr<MaterialDocument> loaded = LoadDocumentFile(registry, ATOMIC_SAVE_PATH, &error);
+    TEST_REQUIRE(loaded != nullptr);
+    const std::string written = ReadTextFile(ATOMIC_SAVE_PATH);
+    TEST_REQUIRE(SaveDocumentFile(registry, *loaded, ATOMIC_SAVE_PATH, &error));
+    TEST_CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == written);  // load, save, byte-compare round trip
+    std::remove(ATOMIC_SAVE_PATH);
+}
+
+TEST_CASE(DocumentValidationRejectsDoubleInputsAndCycles)
+{
+    std::unique_ptr<MaterialDocument> document = MakePbr();
+    TEST_REQUIRE(document != nullptr);
+    const DocumentFile good = DescribeDocumentFile(*document);
+    TEST_REQUIRE(!good.m_Links.empty());
+    std::string error;
+
+    // A second link into an input that already has one used to load as "OK" with the last link winning.
+    DocumentFile doubled = good;
+    DocumentLink extra = good.m_Links[0];
+    extra.m_FromNode = (extra.m_FromNode + 1) % static_cast<u32>(good.m_Nodes.size());
+    doubled.m_Links.push_back(extra);
+    TEST_CHECK(!ValidateDocumentFile(doubled, &error));
+    TEST_CHECK(error.find("both feed input") != std::string::npos);
+    TEST_CHECK(BuildDocumentFromFile(doubled, "x", &error) == nullptr);
+
+    // A cycle: two MixColor nodes feeding each other (output 0 into input 0 both ways; the ranges are valid).
+    DocumentFile loop;
+    loop.m_Nodes.resize(2);
+    loop.m_Nodes[0].m_Kind = "MixColor";
+    loop.m_Nodes[1].m_Kind = "MixColor";
+    loop.m_Links.push_back({ 0, 0, 1, 0 });
+    loop.m_Links.push_back({ 1, 0, 0, 0 });
+    TEST_CHECK(!ValidateDocumentFile(loop, &error));
+    TEST_CHECK(error.find("cycle") != std::string::npos);
+    TEST_CHECK(BuildDocumentFromFile(loop, "x", &error) == nullptr);
+}
+
+TEST_CASE(DocumentLoadCountsLinksTheGraphRefuses)
+{
+    TEST_REQUIRE(IsMaterialSceneAvailable());
+    const material::NodeCatalog& catalogue = MaterialCatalogue();
+    const u32 mix = material::FindKind(catalogue, "MixColor");
+    TEST_REQUIRE(mix != material::INVALID_KIND);
+    // Two nodes linked both ways: the second link closes a cycle, which the graph refuses. The description path has no
+    // validation (a MaterialX import), so the document must report the link it left out instead of dropping it silently.
+    // The link must pass the type rule on its own, so pick an input whose type equals the type of output 0.
+    const material::SocketType outputType = catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[mix]];
+    u32 input = catalogue.m_InputCount[mix];
+    for (u32 i = 0; i < catalogue.m_InputCount[mix]; ++i)
+    {
+        if (catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[mix] + i] == outputType)
+        {
+            input = i;
+            break;
+        }
+    }
+    TEST_REQUIRE(input < catalogue.m_InputCount[mix]);
+    material::MaterialDescription description;
+    description.m_Nodes.push_back({ mix, { 0.0f, 0.0f } });
+    description.m_Nodes.push_back({ mix, { 300.0f, 0.0f } });
+    description.m_Links.push_back({ 0, 0, 1, input });
+    description.m_Links.push_back({ 1, 0, 0, input });
+    u32 skippedLinkCount = 0;
+    std::unique_ptr<MaterialDocument> document = MakeMaterialDocument(description, "cycle", &skippedLinkCount);
+    TEST_REQUIRE(document != nullptr);
+    TEST_CHECK(skippedLinkCount == 1);
+    TEST_CHECK(document->View().m_Links.size() == 1);
+}
+
+TEST_CASE(NodeSettingsAreSavedBySlotNotByListPosition)
+{
+    TEST_REQUIRE(IsMaterialSceneAvailable());
+    // A node the catalogue does not know (a reroute, made through the base class: material documents do not offer one yet)
+    // sits first. Describe() skips it, so the saved node 0 is the first catalogue node; its settings must be its own.
+    std::unique_ptr<MaterialDocument> document = MakeMaterialDocument({}, "slots");
+    TEST_REQUIRE(document != nullptr);
+    TEST_REQUIRE(document->GraphDocument::AddReroute({ 0.0f, 0.0f }, ui::SocketType::FLOAT) != ui::INVALID_INDEX);
+    const u32 value = document->AddSceneNode("Value", { 100.0f, 0.0f });
+    const u32 second = document->AddSceneNode("Value", { 200.0f, 0.0f });
+    TEST_REQUIRE(value != ui::INVALID_INDEX && second != ui::INVALID_INDEX);
+    NodeSettings settings;
+    settings.m_Width = WIDTH_A;
+    document->SetStoredNodeSettings(value, settings);
+    const DocumentFile file = DescribeDocumentFile(*document);
+    TEST_REQUIRE(file.m_Nodes.size() == 2);
+    TEST_CHECK(file.m_Nodes[0].m_Settings.m_Width == WIDTH_A);
+    TEST_CHECK(file.m_Nodes[1].m_Settings.m_Width == DEFAULT_WIDTH);
+}
+
+TEST_CASE(UnknownNodeKindIsRefusedNotIndexed)
+{
+    TEST_REQUIRE(IsMaterialSceneAvailable());
+    std::unique_ptr<MaterialDocument> document = MakeMaterialDocument({}, "kinds");
+    TEST_REQUIRE(document != nullptr);
+    TEST_CHECK(document->AddSceneNode("NoSuchNodeKind", { 0.0f, 0.0f }) == ui::INVALID_INDEX);
+    TEST_CHECK(document->View().m_Nodes.empty());
+}
+
+TEST_CASE(FailedConnectLeavesGraphAndEditorHistoryInStep)
+{
+    // Find a connect that replaces an occupied input and then fails (a cycle or a type rule): try every output against every
+    // linked input, each on a fresh document, until the graph refuses one.
+    TEST_REQUIRE(IsMaterialSceneAvailable());
+    bool isFound = false;
+    const u32 nodeCount = static_cast<u32>(MakePbr()->View().m_Nodes.size());
+    const u32 linkCount = static_cast<u32>(MakePbr()->View().m_Links.size());
+    for (u32 linkIndex = 0; linkIndex < linkCount && !isFound; ++linkIndex)
+    {
+        for (u32 outputNode = 0; outputNode < nodeCount && !isFound; ++outputNode)
+        {
+            std::unique_ptr<MaterialDocument> document = MakePbr();
+            TEST_REQUIRE(document != nullptr);
+            // Leave one undone-able edit on the stack so a stray history step would show.
+            const u32 added = document->AddSceneNode("Value", { 0.0f, 900.0f });
+            TEST_REQUIRE(added != ui::INVALID_INDEX);
+            const ui::GraphView view = document->View();
+            if (view.m_Nodes[outputNode].m_OutputCount == 0)
+            {
+                continue;
+            }
+            const u32 occupiedInput = view.m_Links[linkIndex].m_ToSocket;
+            const u32 outputSocket = view.m_Nodes[outputNode].m_FirstSocket;
+            const std::string before = WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document));
+            const bool couldUndoBefore = document->CanUndo();
+            const std::string undoLabelBefore = document->UndoLabel();
+            if (document->Connect(outputSocket, occupiedInput))
+            {
+                continue;  // this pair connects: no failure to examine
+            }
+            isFound = true;
+            // The failed connect changed nothing: same graph text, same undo state, no stray redo step.
+            TEST_CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
+            TEST_CHECK(document->CanUndo() == couldUndoBefore);
+            TEST_CHECK(undoLabelBefore == document->UndoLabel());
+            TEST_CHECK(!document->CanRedo());
+            // Undo and redo walk the editor and graph stacks together: the added node goes and comes back.
+            TEST_REQUIRE(document->Undo());
+            TEST_CHECK(document->View().m_Nodes.size() == nodeCount);
+            TEST_REQUIRE(document->Redo());
+            TEST_CHECK(document->View().m_Nodes.size() == nodeCount + 1);
+            TEST_CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
+        }
+    }
+    TEST_CHECK(isFound);
 }

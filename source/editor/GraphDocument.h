@@ -83,6 +83,9 @@ public:
 
     // Settings of the node at view index `node` as stored (not the decorated row the canvas draws), for saving a document.
     NodeSettings StoredNodeSettings(u32 node) const;
+    // The same by node slot (the handle index of the graph node), which does not move when the view list has nodes the
+    // description skips (a reroute has no catalogue kind).
+    NodeSettings StoredNodeSettingsOfSlot(u32 slot) const;
     // Writes the settings of a node without an undo entry (loading a document; follow with ResetHistory).
     void SetStoredNodeSettings(u32 node, const NodeSettings& settings);
 

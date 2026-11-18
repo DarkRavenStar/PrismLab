@@ -468,6 +468,54 @@ TEST_CASE("NewCommandClearsRedo")
     graph::DestroyGraph(g);
 }
 
+TEST_CASE("CancelCommandGroupLeavesNoStepAndKeepsTheState")
+{
+    graph::Graph g = MakeGraph();
+    const NodeHandle a = AddMath(g);
+    const NodeHandle b = AddMath(g);
+    LinkHandle old;
+    REQUIRE(Link(g, a, b, 0, &old) == Error::NONE);
+    const Snapshot before = Take(g);
+    const bool couldUndoBefore = graph::CanUndo(g);
+    // "Replace the link into b" where the second half fails: remove, add, give up.
+    graph::BeginCommandGroup(g);
+    REQUIRE(graph::RemoveLink(g, old) == Error::NONE);
+    CHECK(graph::CancelCommandGroup(g) == Error::NONE);
+    CHECK(Same(Take(g), before));  // the removed link is back, same handle
+    CHECK(graph::IsValid(g, old));
+    CHECK(graph::CanUndo(g) == couldUndoBefore);
+    CHECK(!graph::CanRedo(g));
+    // The next undo takes the step before the group, not a stray "remove link" step.
+    REQUIRE(graph::Undo(g) == Error::NONE);
+    CHECK(!graph::IsValid(g, old));
+    REQUIRE(graph::Redo(g) == Error::NONE);
+    CHECK(graph::IsValid(g, old));
+    CHECK(graph::EndCommandGroup(g) == Error::INVALID_ARGUMENT);  // the cancel closed the group
+    CHECK(graph::CancelCommandGroup(g) == Error::INVALID_ARGUMENT);  // nothing open
+    graph::DestroyGraph(g);
+}
+
+TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
+{
+    graph::Graph g = MakeGraph();
+    const NodeHandle a = AddMath(g);
+    const NodeHandle b = AddMath(g);
+    const Snapshot before = Take(g);
+    graph::BeginCommandGroup(g);
+    const NodeHandle c = AddMath(g);
+    REQUIRE(Link(g, a, c) == Error::NONE);
+    REQUIRE(graph::RemoveNode(g, b) == Error::NONE);
+    CHECK(graph::CancelCommandGroup(g) == Error::NONE);
+    CHECK(Same(Take(g), before));
+    CHECK(!graph::IsValid(g, c));
+    // The freed row is reusable and the history still works.
+    const NodeHandle d = AddMath(g);
+    CHECK(graph::IsValid(g, d));
+    REQUIRE(graph::Undo(g) == Error::NONE);
+    CHECK(Same(Take(g), before));
+    graph::DestroyGraph(g);
+}
+
 TEST_CASE("CommandGroupUndoesAsOneStep")
 {
     graph::Graph g = MakeGraph();

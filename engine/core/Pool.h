@@ -33,14 +33,28 @@ Pool<T> CreatePool(u32 capacity)
     static_assert(std::is_trivially_destructible_v<T>);
     const u32 slotCount = capacity ? capacity : 1;
     Pool<T> pool;
+    // Stop at the first failed allocation: allocating the other arrays after one failed would commit memory for nothing
+    // (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile, 2026-11-18).
     pool.m_Items = static_cast<T*>(std::calloc(slotCount, sizeof(T)));
-    pool.m_NextFree = static_cast<u32*>(std::calloc(slotCount, sizeof(u32)));
-    pool.m_InUse = static_cast<u8*>(std::calloc(slotCount, sizeof(u8)));
-    if (!pool.m_Items || !pool.m_NextFree || !pool.m_InUse)
+    if (!pool.m_Items)
     {
-        DestroyPool(pool);  // frees whatever was allocated and leaves an empty pool: m_Items == nullptr, capacity 0
+        return pool;  // empty pool: m_Items == nullptr, capacity 0
+    }
+
+    pool.m_NextFree = static_cast<u32*>(std::calloc(slotCount, sizeof(u32)));
+    if (!pool.m_NextFree)
+    {
+        DestroyPool(pool);  // frees what was allocated and leaves an empty pool
         return pool;
     }
+
+    pool.m_InUse = static_cast<u8*>(std::calloc(slotCount, sizeof(u8)));
+    if (!pool.m_InUse)
+    {
+        DestroyPool(pool);  // frees what was allocated and leaves an empty pool
+        return pool;
+    }
+
     pool.m_Capacity = capacity;
     for (u32 i = capacity; i > 0; --i)
     {

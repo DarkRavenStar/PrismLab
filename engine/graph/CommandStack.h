@@ -6,6 +6,7 @@
 // Who calls it: Graph.cpp (every edit pushes a command; Undo / Redo walk the stack).
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include <graph/GraphTypes.h>
@@ -75,6 +76,53 @@ void ClearCommandStack(CommandStack& stack);
 // BeginCommandGroup/EndCommandGroup nest; everything pushed between the outermost pair is undone as one step.
 void BeginCommandGroup(CommandStack& stack);
 Error EndCommandGroup(CommandStack& stack);
+
+// The commands of the open group (the newest commands that carry the open group id). Empty when no group is open.
+// Used by CancelCommandGroup, which needs them before they are dropped.
+inline std::span<const Command> OpenGroupCommands(const CommandStack& stack)
+{
+    if (stack.m_GroupDepth == 0)
+    {
+        return {};
+    }
+    u32 first = static_cast<u32>(stack.m_Commands.size());
+    while (first > 0 && stack.m_Commands[first - 1].m_GroupId == stack.m_OpenGroupId)
+    {
+        --first;
+    }
+    return { stack.m_Commands.data() + first, stack.m_Commands.size() - first };
+}
+
+// Drops the newest `count` commands and their records (they must be the last ones: the redo tail is empty because every edit
+// drops it first). Call after the graph reverted them and released the rows they kept retired.
+void DropNewestCommands(CommandStack& stack, u32 count);
+
+// CancelEdit: abandons the open group. Reverts its commands newest first through `revert`, then drops them so the history
+// looks as if the group never started, and closes the group (all nesting levels). Returns INVALID_ARGUMENT when no group is
+// open. `release` frees the rows a reverted command kept retired (the graph's FreeUndoneCommandRows).
+// Why: a failed multi-step edit (remove the old link, add the new one, the add fails) must leave no step to undo or redo.
+template <typename RevertFunction, typename ReleaseFunction>
+Error CancelCommandGroup(CommandStack& stack, RevertFunction revert, ReleaseFunction release)
+{
+    if (stack.m_GroupDepth == 0)
+    {
+        return Error::INVALID_ARGUMENT;
+    }
+    const std::span<const Command> open = OpenGroupCommands(stack);
+    const u32 count = static_cast<u32>(open.size());
+    for (size_t i = open.size(); i > 0; --i)
+    {
+        revert(open[i - 1]);
+    }
+    for (const Command& command : open)
+    {
+        release(command);
+    }
+    DropNewestCommands(stack, count);
+    stack.m_GroupDepth = 0;
+    stack.m_OpenGroupId = 0;
+    return Error::NONE;
+}
 
 inline std::span<const NodeRecord> CommandNodeRecords(const CommandStack& stack, const Command& command)
 {

@@ -3,7 +3,7 @@
 // (DocumentFile -> DocumentNode, DocumentLink, DocumentValue, with the reflected NodeSettings nested in each node), written
 // and read by reflect::WriteJson / ReadJson. There is no hand-written serialiser; a new field in these structs or in
 // NodeSettings.h is in the file after a rebuild. Reading skips unknown keys and keeps defaults for missing ones, so files of
-// older and newer builds load.
+// older builds load; a file with a newer m_Version than this build reads is refused (ValidateDocumentFile).
 // Nodes are stored by catalogue name (not row), links and values by node index and socket position, so the file survives a
 // reordered catalogue. Undo history is not saved.
 // Needs the metagen build (PRISMLAB_HAS_REFLECT) and the material catalogue; otherwise every call reports why it cannot work.
@@ -70,19 +70,31 @@ struct DocumentFile
 
 // The content of an open material document (nodes in view order, so m_Nodes[i] is canvas node i).
 DocumentFile DescribeDocumentFile(const MaterialDocument& document);
-// Checks `file` against the catalogue (kinds exist, indices and socket positions are in range, version is not newer than this
-// build); false with the first problem in `error`.
+// Checks `file` against the catalogue (kinds exist, indices and socket positions are in range, no two links feed one input, the
+// links form no cycle, version is not newer than this build); false with the first problem in `error`.
 bool ValidateDocumentFile(const DocumentFile& file, std::string* error);
 // A new document from `file` (validated first); null with `error` set when it cannot be built. `name` must outlive the document.
-std::unique_ptr<MaterialDocument> BuildDocumentFromFile(const DocumentFile& file, const char* name, std::string* error);
+// `skippedLinkCount` (optional) receives the links the graph refused after validation (a type rule): they are not in the document.
+std::unique_ptr<MaterialDocument> BuildDocumentFromFile(
+    const DocumentFile& file,
+    const char* name,
+    std::string* error,
+    u32* skippedLinkCount = nullptr
+);
 
 // Pretty-printed JSON text; empty when the registry has no editor::DocumentFile.
 std::string WriteDocumentText(const reflect::Registry& registry, const DocumentFile& file);
 bool ReadDocumentText(const reflect::Registry& registry, std::string_view text, DocumentFile& file, std::string* error);
 
 bool SaveDocumentFile(const reflect::Registry& registry, const MaterialDocument& document, const char* path, std::string* error);
-// Null with `error` set when the file cannot be read, parsed or built.
-std::unique_ptr<MaterialDocument> LoadDocumentFile(const reflect::Registry& registry, const char* path, std::string* error);
+// Null with `error` set when the file cannot be read (a read error counts), parsed or built. `skippedLinkCount` as above.
+// The save writes a temporary file and renames it over `path`, so a failed save leaves the old file as it was.
+std::unique_ptr<MaterialDocument> LoadDocumentFile(
+    const reflect::Registry& registry,
+    const char* path,
+    std::string* error,
+    u32* skippedLinkCount = nullptr
+);
 
 struct Workspace;
 

@@ -144,6 +144,10 @@ scene::SceneCheck result = scene::SceneFromJson(scene, text, registry);      // 
 scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFile(scene, registry, "scene.json", &error);
 ```
 
+`SaveSceneFile` writes through `platform::WriteFileAtomically`, so a failed save leaves the old file.
+`SceneFromJson` builds the incoming scene aside and checks it fully before it touches `scene`.
+`error` may be null in both file functions.
+
 ## Make your own
 
 - A new saved column:

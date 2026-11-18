@@ -161,6 +161,13 @@ graph::RemoveLink(g, oldLink);
 graph::AddLink(g, newFrom, to, nullptr);
 graph::EndCommandGroup(g);         // groups nest; INVALID_ARGUMENT without a matching Begin
 
+graph::BeginCommandGroup(g);       // a multi-step edit whose last step fails:
+graph::RemoveLink(g, oldLink);
+if (graph::AddLink(g, newFrom, to, nullptr) != graph::Error::NONE)
+{
+    graph::CancelCommandGroup(g);  // reverts the removal and leaves no undo step; closes the group
+}
+
 graph::ClearHistory(g);            // frees the rows the history kept; old handles stay stale
 ```
 
@@ -176,6 +183,8 @@ The kinds are:
 
 History memory grows with the size of the edits, not of the graph.
 Undo restores the exact rows **with the same handles**.
+`CancelCommandGroup` does the same for an edit that failed half way: it reverts the open group's commands and drops them, so there is nothing to undo or redo for it.
+The redo steps that the group's first edit already dropped do not come back.
 A removed row is *retired* until no command can bring it back.
 A retired row's handle reads as stale, but the slot is kept off the free list.
 Then the row is *released*: the generation is bumped and the slot is reusable.
@@ -230,6 +239,7 @@ The API tests cover:
 - undo/redo of every command type restoring the exact rows and handles (snapshot per step)
 - redo cleared by a new command
 - command groups
+- a cancelled group leaving the state, the undo count and the redo stack as before
 - every `Validate` error
 - no-history mode
 - table growth from capacity 1 to 2000 nodes

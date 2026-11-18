@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include <editor/Workspace.h>
+#include <platform/FileWrite.h>
 #include <reflect/Json.h>
 
 namespace editor
@@ -34,19 +35,44 @@ bool ReadWholeFile(const char* path, std::string& text)
     {
         text.append(buffer, count);
     }
+    // fread returns 0 at the end of the file and on an error alike: only ferror tells a short read from a whole file.
+    const bool isReadError = std::ferror(file) != 0;
     std::fclose(file);
-    return true;
+    return !isReadError;
 }
 
-bool WriteWholeFile(const char* path, const std::string& text)
+// True when following the links from some node leads back to it. Kahn's algorithm: nodes with no incoming link are peeled
+// off repeatedly; whatever is left sits on a cycle (or downstream of one). The links are already range-checked.
+bool HasLinkCycle(const DocumentFile& file)
 {
-    std::FILE* file = std::fopen(path, "wb");
-    if (file == nullptr)
+    std::vector<u32> incomingCount(file.m_Nodes.size(), 0);
+    for (const DocumentLink& link : file.m_Links)
     {
-        return false;
+        ++incomingCount[link.m_ToNode];
     }
-    const bool isComplete = std::fwrite(text.data(), 1, text.size(), file) == text.size();
-    return std::fclose(file) == 0 && isComplete;
+    std::vector<u32> ready;
+    for (u32 node = 0; node < incomingCount.size(); ++node)
+    {
+        if (incomingCount[node] == 0)
+        {
+            ready.push_back(node);
+        }
+    }
+    size_t peeledCount = 0;
+    while (!ready.empty())
+    {
+        const u32 node = ready.back();
+        ready.pop_back();
+        ++peeledCount;
+        for (const DocumentLink& link : file.m_Links)
+        {
+            if (link.m_FromNode == node && --incomingCount[link.m_ToNode] == 0)
+            {
+                ready.push_back(link.m_ToNode);
+            }
+        }
+    }
+    return peeledCount != file.m_Nodes.size();
 }
 }  // namespace
 
@@ -55,6 +81,19 @@ DocumentFile DescribeDocumentFile(const MaterialDocument& document)
     const material::NodeCatalog& catalogue = MaterialCatalogue();
     const material::MaterialDescription description = document.Describe();
     DocumentFile file;
+    // Describe() skips nodes the catalogue does not know, so its list and the canvas list can differ. The settings are looked
+    // up by node slot, in the order Describe() lists the nodes (graph::ListNodes, skipping the same nodes).
+    std::vector<graph::NodeHandle> graphNodes;
+    graph::ListNodes(document.Graph(), graphNodes);
+    std::vector<u32> describedSlots;
+    for (graph::NodeHandle handle : graphNodes)
+    {
+        graph::NodeRecord record;
+        if (graph::GetNode(document.Graph(), handle, &record) == graph::Error::NONE && record.m_Kind < catalogue.Count())
+        {
+            describedSlots.push_back(handle.m_Index);
+        }
+    }
     for (u32 i = 0; i < description.m_Nodes.size(); ++i)
     {
         const material::DescriptionNode& node = description.m_Nodes[i];
@@ -62,7 +101,7 @@ DocumentFile DescribeDocumentFile(const MaterialDocument& document)
         saved.m_Kind = catalogue.m_Name[node.m_Kind];
         saved.m_Position[0] = node.m_Position.x;
         saved.m_Position[1] = node.m_Position.y;
-        saved.m_Settings = document.StoredNodeSettings(i);
+        saved.m_Settings = i < describedSlots.size() ? document.StoredNodeSettingsOfSlot(describedSlots[i]) : NodeSettings{};
     }
     for (const material::DescriptionLink& link : description.m_Links)
     {
@@ -123,6 +162,28 @@ bool ValidateDocumentFile(const DocumentFile& file, std::string* error)
             return false;
         }
     }
+    // One link per input: a second one would silently replace the first when the document is built.
+    for (size_t i = 0; i < file.m_Links.size(); ++i)
+    {
+        for (size_t j = i + 1; j < file.m_Links.size(); ++j)
+        {
+            if (file.m_Links[i].m_ToNode == file.m_Links[j].m_ToNode && file.m_Links[i].m_ToInput == file.m_Links[j].m_ToInput)
+            {
+                SetError
+                (
+                    error,
+                    "links " + std::to_string(i) + " and " + std::to_string(j) + " both feed input " +
+                        std::to_string(file.m_Links[i].m_ToInput) + " of node " + std::to_string(file.m_Links[i].m_ToNode)
+                );
+                return false;
+            }
+        }
+    }
+    if (HasLinkCycle(file))
+    {
+        SetError(error, "the links form a cycle");
+        return false;
+    }
     for (size_t i = 0; i < file.m_Values.size(); ++i)
     {
         const DocumentValue& value = file.m_Values[i];
@@ -135,8 +196,17 @@ bool ValidateDocumentFile(const DocumentFile& file, std::string* error)
     return true;
 }
 
-std::unique_ptr<MaterialDocument> BuildDocumentFromFile(const DocumentFile& file, const char* name, std::string* error)
+std::unique_ptr<MaterialDocument> BuildDocumentFromFile(
+    const DocumentFile& file,
+    const char* name,
+    std::string* error,
+    u32* skippedLinkCount
+)
 {
+    if (skippedLinkCount != nullptr)
+    {
+        *skippedLinkCount = 0;
+    }
     if (!ValidateDocumentFile(file, error))
     {
         return nullptr;
@@ -162,7 +232,7 @@ std::unique_ptr<MaterialDocument> BuildDocumentFromFile(const DocumentFile& file
         );
     }
     std::unique_ptr<MaterialDocument> document =
-        MakeMaterialDocument(description, name != nullptr ? name : LOADED_DOCUMENT_NAME);
+        MakeMaterialDocument(description, name != nullptr ? name : LOADED_DOCUMENT_NAME, skippedLinkCount);
     if (!document)
     {
         SetError(error, "the document could not be created");
@@ -221,16 +291,27 @@ bool SaveDocumentFile(
         SetError(error, "editor::DocumentFile is not registered");
         return false;
     }
-    if (!WriteWholeFile(path, text))
+    const std::vector<u8> bytes(text.begin(), text.end());
+    const platform::PlatformStatus status = platform::WriteFileAtomically(path, bytes);
+    if (status != platform::PlatformStatus::OK)
     {
-        SetError(error, std::string("cannot write ") + path);
+        SetError(error, std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")");
         return false;
     }
     return true;
 }
 
-std::unique_ptr<MaterialDocument> LoadDocumentFile(const reflect::Registry& registry, const char* path, std::string* error)
+std::unique_ptr<MaterialDocument> LoadDocumentFile(
+    const reflect::Registry& registry,
+    const char* path,
+    std::string* error,
+    u32* skippedLinkCount
+)
 {
+    if (skippedLinkCount != nullptr)
+    {
+        *skippedLinkCount = 0;
+    }
     std::string text;
     if (!ReadWholeFile(path, text))
     {
@@ -242,7 +323,7 @@ std::unique_ptr<MaterialDocument> LoadDocumentFile(const reflect::Registry& regi
     {
         return nullptr;
     }
-    return BuildDocumentFromFile(file, LOADED_DOCUMENT_NAME, error);
+    return BuildDocumentFromFile(file, LOADED_DOCUMENT_NAME, error, skippedLinkCount);
 }
 
 bool CanSaveDocument(const Workspace& workspace)
@@ -281,11 +362,24 @@ bool OpenDocumentFromPath(Workspace& workspace, const char* path)
         return false;
     }
     std::string error;
-    std::unique_ptr<MaterialDocument> document = LoadDocumentFile(*workspace.m_Engine.m_Registry, path, &error);
+    u32 skippedLinkCount = 0;
+    std::unique_ptr<MaterialDocument> document =
+        LoadDocumentFile(*workspace.m_Engine.m_Registry, path, &error, &skippedLinkCount);
     if (!document)
     {
         LogToWorkspace(workspace, LogLevel::ERR, "Open %s: %s", path, error.c_str());
         return false;
+    }
+    if (skippedLinkCount > 0)
+    {
+        LogToWorkspace
+        (
+            workspace,
+            LogLevel::WARN,
+            "Open %s: %u link(s) were left out because the graph refuses them (type rule); saving would drop them",
+            path,
+            static_cast<unsigned>(skippedLinkCount)
+        );
     }
     workspace.m_Document = std::move(document);
     workspace.m_Canvas.m_IsNodeSelected.clear();

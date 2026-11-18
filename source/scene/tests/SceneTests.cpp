@@ -3,7 +3,9 @@
 // (inline, 4 workers, serial path), incremental updates, JSON round trip through reflection, undo / redo, glTF fill and renderer
 // extraction.
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -487,6 +489,55 @@ TEST_CASE(NodeRecordRoundTripsThroughJson)
     TEST_REQUIRE(reflect::ReadJson(text, &back, *type).m_IsOk);
     TEST_CHECK(back.m_Name == "wheel" && back.m_Local.m_Position[1] == 2.5f && back.m_Local.m_Rotation[2] == 0.5f);
     TEST_CHECK(!back.m_IsVisible && back.m_ModelInstance == 3 && back.m_SourceNode == NO_LINK);
+}
+
+TEST_CASE(SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically)
+{
+    SceneRegistry registry;
+    TEST_REQUIRE(registry.m_IsReady);
+    SceneTables scene = NewTestScene();
+    CreateNode(scene, { .m_Name = "keep" });
+    // A null error pointer used to be written through (a crash) on every failure path.
+    TEST_CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", nullptr));
+    TEST_CHECK(!SaveSceneFile(scene, registry.m_Registry, "no_such_scene_folder/scene.json", nullptr));
+    std::string error;
+    TEST_CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", &error));
+    TEST_CHECK(!error.empty());
+
+    // The save goes through a temporary file: when that file cannot be made, the old scene file stays as it was.
+    const char* const path = "scene_tests_atomic.json";
+    TEST_REQUIRE(SaveSceneFile(scene, registry.m_Registry, path, &error));
+    std::string saved;
+    {
+        std::FILE* file = std::fopen(path, "rb");
+        TEST_REQUIRE(file != nullptr);
+        char buffer[4096];
+        size_t count = 0;
+        while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
+        {
+            saved.append(buffer, count);
+        }
+        std::fclose(file);
+    }
+    const std::string temporaryPath = std::string(path) + ".tmp";
+    std::filesystem::create_directories(temporaryPath);
+    CreateNode(scene, { .m_Name = "second" });
+    TEST_CHECK(!SaveSceneFile(scene, registry.m_Registry, path, &error));
+    std::string after;
+    {
+        std::FILE* file = std::fopen(path, "rb");
+        TEST_REQUIRE(file != nullptr);
+        char buffer[4096];
+        size_t count = 0;
+        while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
+        {
+            after.append(buffer, count);
+        }
+        std::fclose(file);
+    }
+    TEST_CHECK(after == saved);
+    std::filesystem::remove_all(temporaryPath);
+    std::remove(path);
 }
 #endif
 

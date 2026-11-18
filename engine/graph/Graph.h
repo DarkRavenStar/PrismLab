@@ -127,6 +127,9 @@ bool CanRedo(const Graph& graph);
 void ClearHistory(Graph& graph);  // releases retired rows; old handles stay stale forever
 void BeginCommandGroup(Graph& graph);
 Error EndCommandGroup(Graph& graph);
+// Abandons the open group: its edits are reverted and leave no undo step (a failed multi-step edit). Closes the group.
+// The redo steps the group's first edit already dropped do not come back; INVALID_ARGUMENT when no group is open.
+Error CancelCommandGroup(Graph& graph);
 
 // ---- Queries -------------------------------------------------------------------------------------------------------
 bool IsValid(const Graph& graph, NodeHandle node);

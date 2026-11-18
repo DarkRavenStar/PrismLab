@@ -10,6 +10,7 @@ It covers:
 - virtual memory
 - file change notification
 - crash files
+- atomic file writing
 
 SDL stays responsible for the window, input, audio and the app lifecycle.
 This module only adds the calls SDL has no equivalent for.
@@ -155,6 +156,16 @@ For allocators that reserve a large range once and commit pages as they grow.
 Offsets and sizes passed to commit and decommit must be multiples of the page size.
 Decommitted memory reads as zero after the next commit.
 
+### Atomic file writing (`FileWrite.h`)
+
+`platform::WriteFileAtomically(path, bytes)` writes `<path>.tmp`, flushes it to the disk and renames it over `path`.
+On Windows the rename is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`; elsewhere it is `rename`.
+A crash or a full disk during the save leaves the old file whole.
+If the write or flush fails, the temporary file is removed.
+If only the replace fails (the target is read-only, or another program holds it open without share-delete), the temporary file stays so the new content is not lost, and the call returns `PERMISSION_DENIED`.
+The paths are UTF-8.
+The editor uses it for documents, settings, MaterialX export and scenes.
+
 ### File changes for hot reload (`FileWatcher.h`)
 
 `CreateFileWatcher` watches one folder, by default with its sub-folders.
@@ -251,6 +262,7 @@ If a system forbids it, the report still has the signal and registers, but no mo
 On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`.
 On HarmonyOS it links `qos`, `hitrace_ndk.z` and `rawfile.z`.
 Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`).
+`tests/FileWriteTests.cpp` writes into a folder under the system temp directory: a new file, a replaced file, a missing folder and a target that cannot be replaced.
 It starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.
 It also watches a real folder under the system temp directory.
 

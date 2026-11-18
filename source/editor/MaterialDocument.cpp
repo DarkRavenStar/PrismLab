@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include <editor/MaterialDocument.h>
+#include <jobs/JobSystem.h>
 #include <material/HlslBackend.h>
 #include <material/MaterialX.h>
 #include <profile/Profile.h>
@@ -443,9 +444,12 @@ void MaterialDocument::Update()
 
     const material::SocketDefaults defaults = BuildDefaults();
 
-    // The lowering tables live in the main thread's scratch arena (index 0) and are released when this function returns.
+    // The lowering tables live in the calling thread's scratch arena and are released when this function returns. The slot
+    // comes from the job system (the caller is not always the main thread); without one the scope takes the heap.
     static const core::MemoryContext HEAP_ONLY{};
-    core::ScratchScope scratch(m_Context.m_Memory != nullptr ? *m_Context.m_Memory : HEAP_ONLY, 0);
+    const u32 scratchSlot =
+        m_Context.m_Jobs != nullptr ? m_Context.m_Jobs->CurrentScratchSlot() : core::NO_SCRATCH_SLOT;
+    core::ScratchScope scratch(m_Context.m_Memory != nullptr ? *m_Context.m_Memory : HEAP_ONLY, scratchSlot);
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
     const bool isLowered =
@@ -561,9 +565,14 @@ material::MaterialDescription MaterialDocument::Describe() const
 
 std::unique_ptr<MaterialDocument> MakeMaterialDocument(
     const material::MaterialDescription& description,
-    const char* name
+    const char* name,
+    u32* skippedLinkCount
 )
 {
+    if (skippedLinkCount != nullptr)
+    {
+        *skippedLinkCount = 0;
+    }
     const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
     if (!kit.m_IsValid)
     {
@@ -573,14 +582,26 @@ std::unique_ptr<MaterialDocument> MakeMaterialDocument(
     std::vector<u32> viewNode;
     for (const material::DescriptionNode& node : description.m_Nodes)
     {
-        viewNode.push_back(document->AddNode(node.m_Kind, node.m_Position));
+        const u32 viewIndex = document->AddNode(node.m_Kind, node.m_Position);
+        if (viewIndex == ui::INVALID_INDEX)
+        {
+            return nullptr;  // a kind the catalogue does not have: the description cannot be built
+        }
+        viewNode.push_back(viewIndex);
     }
     const ui::GraphView view = document->View();
     for (const material::DescriptionLink& link : description.m_Links)
     {
         const ui::NodeRow& from = view.m_Nodes[viewNode[link.m_FromNode]];
         const ui::NodeRow& to = view.m_Nodes[viewNode[link.m_ToNode]];
-        document->Connect(from.m_FirstSocket + link.m_FromOutput, to.m_FirstSocket + to.m_OutputCount + link.m_ToInput);
+        // The graph refuses a link that breaks a type rule, closes a cycle or doubles an input: count it so the caller can warn
+        // instead of loading a document that silently differs from its file.
+        const bool isConnected =
+            document->Connect(from.m_FirstSocket + link.m_FromOutput, to.m_FirstSocket + to.m_OutputCount + link.m_ToInput);
+        if (!isConnected && skippedLinkCount != nullptr)
+        {
+            ++*skippedLinkCount;
+        }
     }
     const material::NodeCatalog& catalog = kit.m_Catalogue;
     for (const material::DescriptionValue& value : description.m_Values)

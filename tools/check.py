@@ -27,6 +27,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share the "gpu" RESOURCE_LOCK so they stay serial
+# ctest --timeout: the default limit of a test with no TIMEOUT property of its own. The slowest test takes about a minute;
+# without a limit, a test stuck on a dialog or a deadlock held the shared machine lock for 7.5 hours (2026-11-18).
+TEST_TIMEOUT_SECONDS = 600
 ENGINE = ROOT / "engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
@@ -86,7 +89,7 @@ def gltf_samples_note(preset, info, samples):
     """Runs the render core tests verbosely once more and says whether the sample models were imported. Returns a note."""
     if samples is None:
         return f"gltf samples: not exercised (no {GLTF_SAMPLES_ROW} row in deps.local.tsv)"
-    code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-R", GLTF_SAMPLES_TEST, "-V"]), ROOT, info)
+    code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-R", GLTF_SAMPLES_TEST, "-V", "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info)
     if code == 0 and GLTF_SAMPLES_PROOF in out and GLTF_SAMPLES_NOT_EXERCISED not in out:
         return "gltf samples: exercised"
     return "gltf samples: NOT exercised"
@@ -151,7 +154,7 @@ def check_compiler(preset, config, skip, verbose, samples=None):
             cells[step] = "n/a"
             continue
         elif step == "test":
-            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-j", str(TEST_JOBS)]), ROOT, info)
+            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info)
             if code == 0 and preset not in ANDROID_PRESETS:
                 note = gltf_samples_note(preset, info, samples)
         elif step == "smoke":
@@ -292,7 +295,7 @@ def engine_step():
     output = ""
     # The engine preset points at doctest beside a standalone engine checkout; here the engine is a folder of this repository.
     doctest = f"-DENGINE_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
-    for cmd in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc"]):
+    for cmd in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc", "--timeout", str(TEST_TIMEOUT_SECONDS)]):
         code, out = TOOLCHAINS.invoke("msvc", cmd, ENGINE, info)
         output += out
         if code != 0:

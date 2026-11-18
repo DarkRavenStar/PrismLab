@@ -116,6 +116,20 @@ void ClearRedoCommands(CommandStack& stack)
     stack.m_Commands.resize(stack.m_UndoCount);
 }
 
+void DropNewestCommands(CommandStack& stack, u32 count)
+{
+    if (count == 0 || count > stack.m_Commands.size())
+    {
+        return;
+    }
+    const Command& firstDropped = stack.m_Commands[stack.m_Commands.size() - count];
+    stack.m_NodeRecords.resize(firstDropped.m_NodeRecordRange.m_First);
+    stack.m_SocketRecords.resize(firstDropped.m_SocketRecordRange.m_First);
+    stack.m_LinkRecords.resize(firstDropped.m_LinkRecordRange.m_First);
+    stack.m_Commands.resize(stack.m_Commands.size() - count);
+    stack.m_UndoCount = static_cast<u32>(stack.m_Commands.size());
+}
+
 void ClearCommandStack(CommandStack& stack)
 {
     stack.m_Commands.clear();
