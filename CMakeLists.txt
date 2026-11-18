@@ -21,6 +21,7 @@ if(NOT PRISMLAB_SCENE_BACKEND MATCHES "^(dod|entities)$")
 endif()
 
 enable_testing()
+include(cmake/Sanitizers.cmake)  # before any target: the flags apply to every target created after it
 include(cmake/Deps.cmake)
 
 # The engine comes first: it provides engine_target_warnings / engine_embed_manifest / engine_add_tests.

@@ -689,5 +689,6 @@ int main(int argc, char** argv)
         g_FailureCount,
         update ? " (golden files updated)" : ""
     );
-    return g_FailureCount;
+    // Not the count itself: a process exit code is taken modulo 256, so 256 failures would read as success.
+    return g_FailureCount == 0 ? 0 : 1;
 }

@@ -142,13 +142,19 @@ if(PRISMLAB_BUILD_APPS)
         endif()
 
         # Shaders: HLSL -> DXIL + SPIR-V with DXC (Vulkan SDK) through tools/compile_shaders.py, next to the executable.
-        # No Python or no DXC is not an error: the script skips, the GPU tests then report SKIP.
+        # No Python is not an error (the GPU tests then report SKIP). A missing DXC skips too unless PRISMLAB_REQUIRE_DXC is ON
+        # (tools/check.py sets it when "dxc" is a required capability): then the shader step fails the build.
+        option(PRISMLAB_REQUIRE_DXC "A missing DXC fails the shader step instead of skipping it" OFF)
+        set(PRISMLAB_DXC_MISSING_ARGUMENT "--allow-missing")
+        if(PRISMLAB_REQUIRE_DXC)
+            set(PRISMLAB_DXC_MISSING_ARGUMENT "")
+        endif()
         find_program(PRISMLAB_PYTHON NAMES python3 python)
         if(PRISMLAB_PYTHON)
             add_custom_target(
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "${PRISMLAB_SHADER_OUTPUT}"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "${PRISMLAB_SHADER_OUTPUT}" ${PRISMLAB_DXC_MISSING_ARGUMENT}
                 DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Hiz.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/MsdfText.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ForwardBindless.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ForwardShading.hlsli"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
@@ -187,7 +193,8 @@ if(PRISMLAB_BUILD_APPS)
                 NAME prismlab_render_viewer_normal_golden_${backend}
                 COMMAND prismlab_render --viewer-normal-golden "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/viewer_normal_map.png" --backend ${backend}
             )
-            set_tests_properties(prismlab_render_viewer_normal_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+            # RESOURCE_LOCK gpu like every other GPU test: without it this one ran beside them and its frame times and device use overlapped.
+            set_tests_properties(prismlab_render_viewer_normal_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
             # Texture transforms (UV set 1, scale, rotation, offset, sampler wrap) and clearcoat.
             add_test(
                 NAME prismlab_render_viewer_coat_golden_${backend}

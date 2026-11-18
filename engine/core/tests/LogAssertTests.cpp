@@ -1,6 +1,7 @@
 // engine/core/tests/LogAssertTests.cpp
 // Log level filtering and sink, assert handler replacement, type sizes.
 #include <cstring>
+#include <limits>
 
 #include <core/Assert.h>
 #include <core/Log.h>
@@ -77,7 +78,12 @@ TEST_CASE("TypeAliasSizes")
     static_assert(sizeof(u8) == 1 && sizeof(u16) == 2 && sizeof(u32) == 4 && sizeof(u64) == 8);
     static_assert(sizeof(i8) == 1 && sizeof(i16) == 2 && sizeof(i32) == 4 && sizeof(i64) == 8);
     static_assert(sizeof(f32) == 4 && sizeof(f64) == 8);
-    CHECK(true);
+    // The sizes above are compile-time facts; these check the value ranges the aliases are used for (a placeholder CHECK(true) proved nothing).
+    CHECK(std::numeric_limits<u8>::max() == 255u);
+    CHECK(std::numeric_limits<i8>::min() == -128);
+    CHECK(std::numeric_limits<u32>::max() == 4294967295u);
+    CHECK(std::numeric_limits<i64>::min() == -9223372036854775807ll - 1);
+    CHECK(std::numeric_limits<f32>::is_iec559);
 }
 
 TEST_CASE("MarkUnused")

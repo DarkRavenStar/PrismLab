@@ -56,6 +56,24 @@
             "cacheVariables": { "CMAKE_CXX_SCAN_FOR_MODULES": "OFF" }
         },
         {
+            "name": "msvc-asan",
+            "displayName": "Windows MSVC with AddressSanitizer (Debug); run through tools/vsdev.cmd, driven by tools/sanitize.py",
+            "inherits": "multi-config",
+            "cacheVariables": { "CMAKE_C_COMPILER": "cl", "CMAKE_CXX_COMPILER": "cl", "PRISMLAB_SANITIZE": "address" }
+        },
+        {
+            "name": "linux-clang-asan-ubsan",
+            "displayName": "Linux clang with AddressSanitizer and UBSan (WSL), driven by tools/sanitize.py",
+            "inherits": "single-config",
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "PRISMLAB_SANITIZE": "address;undefined" }
+        },
+        {
+            "name": "linux-clang-tsan",
+            "displayName": "Linux clang with ThreadSanitizer (WSL), driven by tools/sanitize.py",
+            "inherits": "single-config",
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "PRISMLAB_SANITIZE": "thread" }
+        },
+        {
             "name": "android-arm64",
             "displayName": "Android arm64-v8a native build (NDK from ANDROID_NDK_HOME; set by tools/android.py); the APK is built by tools/android.py",
             "inherits": "single-config",
@@ -112,7 +130,10 @@
         { "name": "android-x86_64", "configurePreset": "android-x86_64" },
         { "name": "ohos-arm64", "configurePreset": "ohos-arm64" },
         { "name": "linux-gcc", "configurePreset": "linux-gcc" },
-        { "name": "linux-clang", "configurePreset": "linux-clang" }
+        { "name": "linux-clang", "configurePreset": "linux-clang" },
+        { "name": "msvc-asan", "configurePreset": "msvc-asan", "configuration": "Debug" },
+        { "name": "linux-clang-asan-ubsan", "configurePreset": "linux-clang-asan-ubsan" },
+        { "name": "linux-clang-tsan", "configurePreset": "linux-clang-tsan" }
     ],
     "testPresets": [
         { "name": "window", "configurePreset": "window", "output": { "outputOnFailure": true } },
@@ -121,6 +142,9 @@
         { "name": "clang", "configurePreset": "clang", "configuration": "Debug", "output": { "outputOnFailure": true } },
         { "name": "zig", "configurePreset": "zig", "output": { "outputOnFailure": true } },
         { "name": "linux-gcc", "configurePreset": "linux-gcc", "output": { "outputOnFailure": true } },
-        { "name": "linux-clang", "configurePreset": "linux-clang", "output": { "outputOnFailure": true } }
+        { "name": "linux-clang", "configurePreset": "linux-clang", "output": { "outputOnFailure": true } },
+        { "name": "msvc-asan", "configurePreset": "msvc-asan", "configuration": "Debug", "output": { "outputOnFailure": true } },
+        { "name": "linux-clang-asan-ubsan", "configurePreset": "linux-clang-asan-ubsan", "output": { "outputOnFailure": true } },
+        { "name": "linux-clang-tsan", "configurePreset": "linux-clang-tsan", "output": { "outputOnFailure": true } }
     ]
 }

@@ -27,6 +27,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VSDEV = ROOT / "tools" / "vsdev.cmd"
+# Sanitizer presets (CMakePresets.json, tools/sanitize.py): resolved like their plain compilers, never part of "all" (they are slow).
+SANITIZER_PRESETS = ("msvc-asan", "linux-clang-asan-ubsan", "linux-clang-tsan")
 PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "ohos-arm64", "linux-gcc", "linux-clang")
 # Usual install folders, tried last. Only used to find a compiler, never written into committed files.
 USUAL_MINGW = ("C:/mingw64", "C:/msys64/ucrt64", "C:/msys64/mingw64")
@@ -168,7 +170,7 @@ def resolve(preset):
         else:
             info.update(found=True, detail=f"gcc {mingw}" + (", ccache" if ccache else ", no ccache"),
                         path=[mingw, ninja] + ([ccache] if ccache else []), env={"MINGW_ROOT": str(mingw.parent)})
-    elif preset in ("msvc", "clang-cl", "clang"):
+    elif preset in ("msvc", "clang-cl", "clang", "msvc-asan"):
         install = find_visual_studio() if os.name == "nt" else None
         ninja = find_ninja()
         if not install:
@@ -219,7 +221,7 @@ def resolve(preset):
         else:
             info.update(found=True, detail=f"OpenHarmony native SDK {sdk.parent.name}/{sdk.name}",
                         env={"OHOS_SDK_NATIVE": str(sdk)}, path=[ninja])
-    elif preset in ("linux-gcc", "linux-clang"):
+    elif preset in ("linux-gcc", "linux-clang") + SANITIZER_PRESETS[1:]:
         compiler = "g++" if preset == "linux-gcc" else "clang++"
         distro = wsl_distro([compiler, "cmake", "ninja"]) if os.name == "nt" else None
         if os.name != "nt":
@@ -241,8 +243,20 @@ def environment(info):
     return env
 
 
-def invoke(preset, args, cwd, info=None):
-    """Run args (a list) in the preset's environment; returns (exit code, combined output)."""
+EXIT_TIMEOUT = 124  # the exit code `timeout` uses: the command was killed after its time limit
+
+
+def kill_tree(process):
+    """Kills a process and everything it started (cmd -> cmake -> ninja -> compiler would survive a plain kill)."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+    else:
+        process.kill()
+
+
+def invoke(preset, args, cwd, info=None, timeout=None):
+    """Run args (a list) in the preset's environment; returns (exit code, combined output).
+    `timeout` (seconds): the whole process tree is killed after it and the code is EXIT_TIMEOUT with a final line saying so."""
     info = info or resolve(preset)
     if info["wsl"]:
         script = f"cd {shlex.quote(wsl_path(cwd))} && " + " ".join(shlex.quote(a) for a in args)
@@ -251,9 +265,18 @@ def invoke(preset, args, cwd, info=None):
         command = ["cmd", "/c", str(VSDEV), *args]
     else:
         command = list(args)
-    result = subprocess.run(command, cwd=cwd, env=environment(info), capture_output=True, text=True,
-                            encoding="utf-8", errors="replace")
-    return result.returncode, result.stdout + result.stderr
+    process = subprocess.Popen(command, cwd=cwd, env=environment(info), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, encoding="utf-8", errors="replace")
+    try:
+        out, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_tree(process)
+        try:
+            out, _ = process.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            out = ""
+        return EXIT_TIMEOUT, (out or "") + f"\nTIMEOUT: killed after {timeout} s ({' '.join(args[:3])} ...)\n"
+    return process.returncode, out
 
 
 def main():

@@ -30,13 +30,32 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   - Ends with a `windows` step that fails when a build or test child process opened a visible window.
     The checks are background-only.
     `--skip windows` turns the step off.
+  - A requested compiler or toolchain that is not installed fails the run (cell `MISSING`).
+    `--allow-missing a,b` lets the named presets be absent (they print `SKIP`).
+  - A skipped test (exit code 77, for example a GPU test without an adapter) is not a pass: the cell reads `PASS+<n>SKIP` and the skipped names are listed.
+    `--require gpu` turns a skipped GPU test on a Windows preset into a failure; `--require dxc` makes a missing DXC fail the shader step.
+    Both are on by default with `--compilers all`; `--require none` turns them off.
+  - Every test runs under a 1 GB per-process commit cap (`test_memory_cap.py`, set as `CMAKE_TEST_LAUNCHER` on the Windows presets).
+    A test that commits more fails and is named in a `memory cap` block.
+  - Every step has a time limit (`STEP_TIMEOUT_SECONDS`); a step that runs over is killed with its process tree and fails.
+  - A `tools` step runs the codeformat unit tests and `test_cli.py`, and the VS Code extension unit tests when Node and `npm install` are present (otherwise the reason is printed).
+  - `--sanitizers` also runs `sanitize.py`.
+- `test_memory_cap.py`: runs one command inside a Windows Job Object that caps its commit; `python -I tools/test_memory_cap.py --limit-mb 1024 -- <command>`.
+- `sanitize.py` (`sanitize.bat`): builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `cmake/Sanitizers.cmake`) and runs `ctest -L "stress|fuzz"`.
+  Tests are labelled with `engine_add_tests(... LABELS stress|fuzz)`.
+  Fiber tests are excluded until the fiber stack-switch annotations exist.
+  It is slow and not part of `--compilers all`.
 - `window_watch.py`: read-only watcher that logs every window that becomes visible, with its process and command line.
+  Only windows of processes that descend from the watching process count as culprits; ancestors (the terminal, the desktop app) and unrelated processes never do.
+  `--selftest` checks that on a synthetic process table.
   `python -I tools/window_watch.py -- <command>` watches while a command runs.
   It never sends input or touches a window.
 - `toolchains.py`: finds the compilers and CMake presets that `check.py` uses.
 - `deps.py`: manages the pinned third-party submodules listed in `deps.tsv`.
 - `android.py`: builds, installs and runs the Android project.
 - `compile_shaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
+  DXC is found through `--dxc`, `DXC`, `VULKAN_SDK` or PATH.
+  A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`check.py --require dxc` sets it).
 - `scene_screenshots.py`: runs the editor headless on every demo scene and checks the screenshots.
 - `vsdev.cmd`: loads the Visual Studio build environment for the current shell.
 - `symbolize_crash.py`: turns a crash report from `engine::platform` into function names.

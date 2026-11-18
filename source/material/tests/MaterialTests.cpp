@@ -181,11 +181,19 @@ std::string ReadFileContents(const fs::path& p)
     return text;
 }
 
-// Compares with tests/golden/<name>; writes it when missing or when MATERIAL_UPDATE_GOLDEN is set.
+// Compares with tests/golden/<name>. A missing golden FAILS (a deleted file used to be rewritten from the current output and
+// pass, so a regression could never show). MATERIAL_UPDATE_GOLDEN=1 rewrites the files, but never under ctest (which sets
+// DASHBOARD_TEST_FROM_CTEST for every test process): the update is a deliberate run by hand, reviewed in the diff.
 bool MatchesGolden(const char* name, const std::string& text)
 {
     const fs::path path = fs::path(PRISMLAB_MATERIAL_TEST_DIRECTORY) / "golden" / name;
-    if (std::getenv("MATERIAL_UPDATE_GOLDEN") || !fs::exists(path))
+    const bool isUnderCtest = std::getenv("DASHBOARD_TEST_FROM_CTEST") != nullptr;
+    if (std::getenv("MATERIAL_UPDATE_GOLDEN") && isUnderCtest)
+    {
+        std::printf("golden NOT written: MATERIAL_UPDATE_GOLDEN is refused under ctest (run the test executable by hand): %s\n", path.string().c_str());
+        return false;
+    }
+    if (std::getenv("MATERIAL_UPDATE_GOLDEN"))
     {
         fs::create_directories(path.parent_path());
         std::FILE* f = std::fopen(path.string().c_str(), "wb");
@@ -196,6 +204,11 @@ bool MatchesGolden(const char* name, const std::string& text)
         }
         std::printf("golden written: %s\n", path.string().c_str());
         return true;
+    }
+    if (!fs::exists(path))
+    {
+        std::printf("golden MISSING: %s (MATERIAL_UPDATE_GOLDEN=1 writes it when run by hand)\n", path.string().c_str());
+        return false;
     }
     const std::string want = ReadFileContents(path);
     if (want != text)

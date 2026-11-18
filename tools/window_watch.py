@@ -6,14 +6,18 @@
 
 Never sends input and never moves, focuses or closes a window: it only calls EnumWindows, GetWindowThreadProcessId,
 GetForegroundWindow and the process snapshot API.
-A window counts as a "culprit" when its process is a descendant of the watching process (a build or test launched a
-visible window), or when it belongs to the WSLg bridge (msrdc.exe: a Linux GUI window shown on the Windows desktop).
+A window counts as a "culprit" only when its process is a descendant of the watching process (a build or test launched a
+visible window), or when it belongs to the WSLg bridge (msrdc.exe: a Linux GUI window shown on the Windows desktop) AND a
+descendant wsl.exe was seen during the run (the bridge is not our child, so without that evidence it is unrelated).
+Ancestors of the watching process (the terminal, the shell) and unrelated processes never count:
+their windows are listed as "other" (2026-11-18: the host app's own window was reported as a child's).
 Windows that were already open at the start are ignored. check.py uses WindowWatcher for its "windows" step.
 Exit code of the command line form = the command's exit code, or 99 when a culprit window appeared and the command passed.
 Windows only; on other systems the watcher reports nothing.
 """
 import argparse
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -25,7 +29,8 @@ WSLG_PROCESS_NAMES = ("msrdc.exe", "wslg.exe")  # WSLg shows Linux windows throu
 EXIT_CULPRIT = 99
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 TH32CS_SNAPPROCESS = 0x2
-INVALID_HANDLE = -1
+INVALID_HANDLE = (1 << (8 * struct.calcsize("P"))) - 1  # INVALID_HANDLE_VALUE as the unsigned pointer value ctypes returns
+WSL_LAUNCHER_NAMES = ("wsl.exe", "wslhost.exe", "wslrelay.exe")  # our own children that start a Linux session
 MAX_PATH_CHARS = 1024
 
 if IS_WINDOWS:
@@ -34,9 +39,22 @@ if IS_WINDOWS:
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    # Every handle is pointer sized: without argtypes/restype ctypes passes and returns a 32 bit int, which overflowed at
+    # kernel32.Process32FirstW(snapshot, ...) on 64 bit Windows (2026-11-18).
     kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
     kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
     ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.EnumWindows.argtypes = [ENUM_PROC, wintypes.LPARAM]
 
     class ProcessEntry(ctypes.Structure):
         _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
@@ -44,12 +62,17 @@ if IS_WINDOWS:
                     ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
                     ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260)]
 
+    kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+    kernel32.Process32FirstW.restype = wintypes.BOOL
+    kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+    kernel32.Process32NextW.restype = wintypes.BOOL
+
 
 def process_table():
     """{pid: (parent pid, exe name)} of every running process."""
     table = {}
     snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-    if snapshot in (None, INVALID_HANDLE):
+    if snapshot in (None, 0, INVALID_HANDLE):
         return table
     entry = ProcessEntry()
     entry.dwSize = ctypes.sizeof(ProcessEntry)
@@ -59,6 +82,65 @@ def process_table():
         more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
     kernel32.CloseHandle(snapshot)
     return table
+
+
+def ancestors_of(table, pid):
+    """Pids above `pid` (parent, grandparent, ...) in a {pid: (parent pid, exe name)} table; stops at a missing or repeated pid."""
+    found = set()
+    current = table.get(pid, (0, ""))[0]
+    while current and current in table and current not in found:
+        found.add(current)
+        current = table[current][0]
+    return found
+
+
+def descendants_of(table, root_pid, known=None):
+    """Pids below `root_pid`, plus `known` ones whose process may have exited (their children can live on).
+    Ancestors of root_pid are never added: a process that is both listed as a child and an ancestor is a reused pid."""
+    below = dict(known or {root_pid: None})
+    below[root_pid] = None
+    barred = ancestors_of(table, root_pid)
+    changed = True
+    while changed:
+        changed = False
+        for pid, (parent, _) in table.items():
+            if parent in below and pid not in below and pid not in barred:
+                below[pid] = parent
+                changed = True
+    return below
+
+
+def classify_window(pid, name, table, below, has_wsl_child):
+    """'descendant' (a child of the run opened it), 'wslg' (WSLg bridge while a descendant wsl.exe was seen) or 'other'."""
+    if pid in below and pid in table:
+        return "descendant"
+    if pid in below:  # exited already: it was a descendant when seen
+        return "descendant"
+    if name.lower() in WSLG_PROCESS_NAMES and has_wsl_child:
+        return "wslg"
+    return "other"
+
+
+def selftest():
+    """Synthetic process table: root 10 (check.py) under shell 5 under terminal 1; 11 child of 10; 12 child of 11; 2 unrelated."""
+    table = {1: (0, "terminal.exe"), 5: (1, "pwsh.exe"), 10: (5, "python.exe"), 11: (10, "cmake.exe"), 12: (11, "test.exe"),
+             2: (0, "explorer.exe"), 20: (0, "msrdc.exe"), 13: (10, "wsl.exe")}
+    assert ancestors_of(table, 10) == {5, 1}, ancestors_of(table, 10)
+    below = descendants_of(table, 10)
+    assert set(below) == {10, 11, 12, 13}, below
+    assert classify_window(12, "test.exe", table, below, False) == "descendant"
+    assert classify_window(1, "terminal.exe", table, below, False) == "other", "an ancestor must never count"
+    assert classify_window(5, "pwsh.exe", table, below, True) == "other"
+    assert classify_window(2, "explorer.exe", table, below, False) == "other", "an unrelated process must never count"
+    assert classify_window(20, "msrdc.exe", table, below, False) == "other", "WSLg without a wsl.exe child of ours is unrelated"
+    assert classify_window(20, "msrdc.exe", table, below, True) == "wslg"
+    # A reused pid: the remembered child 11 now has another parent (5) and so is dropped by the caller; an ancestor listed
+    # as a child of its own descendant must still never join.
+    cyclic = dict(table)
+    cyclic[1] = (12, "terminal.exe")
+    assert 1 not in descendants_of(cyclic, 10), "an ancestor joined the descendants"
+    print("window_watch selftest ok")
+    return 0
 
 
 def command_line(pid):
@@ -115,6 +197,7 @@ class WindowWatcher:
         self._stop = threading.Event()
         self._thread = None
         self._known = set()
+        self._has_wsl_child = False  # a wsl.exe below root_pid was seen: only then does a WSLg window count
         # pid -> parent pid of every process seen below root_pid; survives the child exiting (its own children may live on),
         # but an entry is dropped when a live process with that pid has another parent (the pid was reused).
         self._children = {self.root_pid: None}
@@ -143,28 +226,22 @@ class WindowWatcher:
         table = process_table()
         for pid in [p for p, parent in self._children.items()
                     if p != self.root_pid and p in table and table[p][0] != parent]:
-            del self._children[pid]
-        # Grow the descendant set to a fixpoint (a parent may be listed after its child).
-        changed = True
-        while changed:
-            changed = False
-            for pid, (parent, _) in table.items():
-                if parent in self._children and pid not in self._children:
-                    self._children[pid] = parent
-                    changed = True
+            del self._children[pid]  # the pid was reused by a process with another parent
+        self._children = descendants_of(table, self.root_pid, self._children)
+        if any(name.lower() in WSL_LAUNCHER_NAMES for pid, (_, name) in table.items() if pid in self._children):
+            self._has_wsl_child = True
         for hwnd, (pid, title, klass, width, height) in visible_windows().items():
             if hwnd in self._known:
                 continue
             self._known.add(hwnd)
             name = table.get(pid, (0, "(exited)"))[1]
-            is_descendant = pid in self._children
-            is_wsl = name.lower() in WSLG_PROCESS_NAMES
+            kind = classify_window(pid, name, table, self._children, self._has_wsl_child)
             event = {"time": time.strftime("%H:%M:%S"), "pid": pid, "process": name, "title": title, "class": klass,
                      "size": f"{width}x{height}", "foreground": foreground_pid() == pid,
-                     "descendant": is_descendant, "wslg": is_wsl,
-                     "command": command_line(pid) if (is_descendant or is_wsl) else ""}
+                     "descendant": kind == "descendant", "wslg": kind == "wslg",
+                     "command": command_line(pid) if kind != "other" else ""}
             self.events.append(event)
-            if is_descendant or is_wsl:
+            if kind != "other":
                 self.culprits.append(event)
 
 
@@ -183,7 +260,10 @@ def main():
     parser = argparse.ArgumentParser(description="PrismLab window watcher")
     parser.add_argument("--log", default="")
     parser.add_argument("--interval", type=float, default=POLL_SECONDS)
+    parser.add_argument("--selftest", action="store_true", help="check the process-tree classification on a synthetic table and exit")
     options = parser.parse_args(arguments)
+    if options.selftest:
+        return selftest()
     watcher = WindowWatcher(interval=options.interval).start()
     code = 0
     try:

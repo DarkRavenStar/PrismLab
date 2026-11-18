@@ -1,16 +1,17 @@
 # tools/compile_shaders.py
 # Compiles HLSL shaders with DXC into DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1) blobs next to each other.
-"""Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force]
+"""Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing]
 
 Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
 An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless and
 buffer-address shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
-DXC is found through --dxc, the DXC environment variable, the newest C:/VulkanSDK/*/Bin/dxc.exe (or $VULKAN_SDK), then PATH.
+DXC is found through --dxc, the DXC environment variable, $VULKAN_SDK/Bin, then PATH (no machine-specific default folder).
 DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
-folder is added to PATH for the DXC process only. A missing DXC is not an error: the script prints SKIP and exits 0, so a
-machine without the Vulkan SDK still builds (the GPU tests then SKIP). Up-to-date outputs are not rebuilt (--force).
-Exit code 0 = ok or skipped, 1 = a compile error.
+folder is added to PATH for the DXC process only. A missing DXC is an error (exit 2) unless --allow-missing is given: then the
+script prints SKIP and exits 0, so a machine without the Vulkan SDK still builds (the GPU tests then SKIP, and check.py counts
+them; with --require dxc a skip fails the run). Up-to-date outputs are not rebuilt (--force).
+Exit code 0 = ok or skipped on request, 1 = a compile error, 2 = DXC missing without --allow-missing.
 """
 import argparse
 import glob
@@ -22,6 +23,7 @@ import sys
 from pathlib import Path
 
 ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)(\s+vulkan1\.3)?\s*$", re.MULTILINE)
+EXIT_DXC_MISSING = 2
 STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
 
 
@@ -31,8 +33,7 @@ def find_dxc(explicit):
         if candidate and Path(candidate).is_file():
             return Path(candidate)
     # The Vulkan SDK's dxc first: only that build emits SPIR-V (the one in the Windows SDK or on PATH may not).
-    roots = [os.environ.get("VULKAN_SDK")] + sorted(glob.glob("C:/VulkanSDK/*"), reverse=True)
-    for root in roots:
+    for root in [os.environ.get("VULKAN_SDK")]:
         if not root:
             continue
         for name in ("dxc.exe", "dxc"):
@@ -49,10 +50,8 @@ def find_dxil_dir(dxc):
     """Folder holding dxil.dll (needed to sign DXIL), or None (then DXC emits an unsigned DXIL that D3D12 may reject)."""
     if (dxc.parent / "dxil.dll").is_file():
         return dxc.parent
-    patterns = [
-        "C:/Program Files (x86)/Windows Kits/10/Redist/D3D/x64",
-        "C:/Program Files (x86)/Windows Kits/10/bin/*/x64",
-    ]
+    kits = os.environ.get("WindowsSdkDir") or os.path.join(os.environ.get("ProgramFiles(x86)", ""), "Windows Kits", "10")
+    patterns = [f"{kits}/Redist/D3D/x64", f"{kits}/bin/*/x64"] if kits else []
     for pattern in patterns:
         for folder in sorted(glob.glob(pattern), reverse=True):
             if (Path(folder) / "dxil.dll").is_file():
@@ -78,11 +77,15 @@ def main():
     parser.add_argument("output_dir")
     parser.add_argument("--dxc")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--allow-missing", action="store_true", help="a missing DXC prints SKIP and exits 0 instead of failing")
     args = parser.parse_args()
     dxc = find_dxc(args.dxc)
     if dxc is None:
-        print("SKIP compile_shaders: dxc not found (install the Vulkan SDK or set DXC)")
-        return 0
+        if args.allow_missing:
+            print("SKIP compile_shaders: dxc not found (install the Vulkan SDK, set VULKAN_SDK or DXC)")
+            return 0
+        print("FAIL compile_shaders: dxc not found (install the Vulkan SDK, set VULKAN_SDK or DXC; --allow-missing skips instead)")
+        return EXIT_DXC_MISSING
     env = dict(os.environ)
     dxil_dir = find_dxil_dir(dxc)
     if dxil_dir is not None:

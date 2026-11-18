@@ -58,7 +58,7 @@ endfunction()
 #   engine_add_tests(<exe-name> SOURCES a.cpp b.cpp LIBS engine::core)
 # DOCTEST: the sources use doctest (needs ENGINE_DOCTEST_DIR); without it they use the older engine::test macros.
 function(engine_add_tests name)
-    cmake_parse_arguments(ARG "DOCTEST" "" "SOURCES;LIBS" ${ARGN})
+    cmake_parse_arguments(ARG "DOCTEST" "" "SOURCES;LIBS;LABELS" ${ARGN})
     add_executable(${name} ${ARG_SOURCES})
     if(ARG_DOCTEST)
         if(NOT ENGINE_DOCTEST_DIR)
@@ -71,4 +71,9 @@ function(engine_add_tests name)
     engine_target_warnings(${name})
     engine_embed_manifest(${name})
     add_test(NAME ${name} COMMAND ${name})
+    # LABELS: "stress" marks tests of lock-free or threaded code and "fuzz" tests that feed damaged input; tools/sanitize.py runs
+    # `ctest -L "stress|fuzz"` under AddressSanitizer, UBSan and ThreadSanitizer (cmake/Sanitizers.cmake).
+    if(ARG_LABELS)
+        set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
+    endif()
 endfunction()

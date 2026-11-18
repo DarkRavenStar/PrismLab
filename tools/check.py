@@ -1,6 +1,7 @@
 # tools/check.py
 # One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
-"""Usage: python -I tools/check.py [--fast] [--clean-after] [--enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...] [-v]
+"""Usage: python -I tools/check.py [--fast] [--clean-after] [--enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
+                                [--require gpu,dxc] [--allow-missing a,b] [--sanitizers] [-v]
 
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step; no standalone engine step).
 Run --compilers all once before committing.
@@ -8,8 +9,15 @@ Run --compilers all once before committing.
 Compilers (CMake presets, see tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
 linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
-  all       every preset; a compiler that is not installed prints SKIP with the reason
-Steps per compiler: configure build test smoke manifest. Once per run: format, lint, spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), engine (the engine built on its own
+  all       every preset
+A requested compiler or toolchain that is not installed FAILS (cell MISSING) unless it is named in --allow-missing.
+A test that skipped (ctest: exit code 77) is not a pass: the cell reads PASS+nSKIP and the skipped names are listed; with
+--require gpu (default with --compilers all; "--require none" turns it off) a skipped GPU test on a Windows preset fails the
+step, and --require dxc (same default) makes a missing DXC fail the shader step. WSL and Android presets may skip GPU tests.
+Every test runs under a 1 GB per-process commit cap (tools/test_memory_cap.py as CMAKE_TEST_LAUNCHER, Windows presets): a
+test that commits more fails and is named. Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
+killed and fails. --sanitizers also runs tools/sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests; slow, never default).
+Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, test_cli.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), engine (the engine built on its own
 with MSVC, only when msvc is selected), windows (FAIL if a build or test child process opened a visible window on the
 desktop: the checks run in the background only, see tools/window_watch.py; skip it with --skip windows).
 Logs of every step: build/check-logs/<compiler>-<step>.log. A second table prints the seconds of every step.
@@ -17,6 +25,7 @@ Exit code = number of failed steps. A failed step prints the last lines of its o
 """
 import argparse
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -30,12 +39,20 @@ TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share
 # ctest --timeout: the default limit of a test with no TIMEOUT property of its own. The slowest test takes about a minute;
 # without a limit, a test stuck on a dialog or a deadlock held the shared machine lock for 7.5 hours (2026-11-18).
 TEST_TIMEOUT_SECONDS = 600
+# Time limit of each step in seconds: a hung step (a deadlock, a dialog, a stuck compiler) held the shared machine lock for 7.5 h.
+STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600, "smoke": 300}
+EXTRA_STEP_TIMEOUT_SECONDS = 1800  # format, lint, tools, spirv, engine and the single commands inside them
+MEMORY_CAP_MB = 1024  # per-process commit cap of every test (2026-11-18: two pool tests committed 20 GB and 36 GB)
+MEMORY_CAP_LAUNCHER = ROOT / "tools" / "test_memory_cap.py"
+CELL_WIDTH = 13  # fits PASS+12SKIP
+REQUIRABLE = ("gpu", "dxc")
+GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
 ENGINE = ROOT / "engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
 FORMAT_DIRS = ("source", "tests")
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
-SPHERE_DISC_COUNT = ("configure", "build", "test", "smoke", "manifest")
+BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
 NO_APPS = ()  # presets that build the core libraries and tests only (none now: zig builds the editor too)
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
@@ -89,7 +106,7 @@ def gltf_samples_note(preset, info, samples):
     """Runs the render core tests verbosely once more and says whether the sample models were imported. Returns a note."""
     if samples is None:
         return f"gltf samples: not exercised (no {GLTF_SAMPLES_ROW} row in deps.local.tsv)"
-    code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-R", GLTF_SAMPLES_TEST, "-V", "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info)
+    code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-R", GLTF_SAMPLES_TEST, "-V", "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info, EXTRA_STEP_TIMEOUT_SECONDS)
     if code == 0 and GLTF_SAMPLES_PROOF in out and GLTF_SAMPLES_NOT_EXERCISED not in out:
         return "gltf samples: exercised"
     return "gltf samples: NOT exercised"
@@ -100,6 +117,69 @@ def with_samples(info, samples, args):
     if samples is None or not info["wsl"]:
         return args
     return ["env", f"{GLTF_SAMPLES_ENV}={TOOLCHAINS.wsl_path(samples)}", *args]
+
+
+def memory_cap_report(preset):
+    return LOGS / f"memory-cap-{preset}.txt"
+
+
+def memory_cap_init_cache(preset):
+    """Writes a CMake initial-cache file that makes every test target run through the memory-cap launcher; returns its path.
+    A file, not -D on the command line: the list holds paths with spaces and passes through cmd.exe and vsdev.cmd."""
+    LOGS.mkdir(parents=True, exist_ok=True)
+    launcher = ";".join([Path(sys.executable).as_posix(), "-I", MEMORY_CAP_LAUNCHER.as_posix(), "--limit-mb", str(MEMORY_CAP_MB),
+                         "--report", memory_cap_report(preset).as_posix(), "--"])
+    path = LOGS / f"memory-cap-{preset}.cmake"
+    path.write_text(f'set(CMAKE_TEST_LAUNCHER "{launcher}" CACHE STRING "memory cap launcher (tools/check.py)" FORCE)\n', encoding="utf-8")
+    return path
+
+
+SKIPPED_LINE = re.compile(r"^\s*\d+\s*-\s*(\S+)\s*\((?:Skipped|Not Run)\)", re.MULTILINE)
+
+
+def skipped_tests(ctest_output):
+    """Names of the tests ctest lists under 'The following tests did not run' (exit code 77 = SKIP_RETURN_CODE counts as skipped)."""
+    return SKIPPED_LINE.findall(ctest_output)
+
+
+def gpu_test_names(preset, info):
+    """Names of the tests that hold the gpu RESOURCE_LOCK (ctest --show-only=json-v1); empty when the list cannot be read."""
+    code, out = TOOLCHAINS.invoke(preset, ["ctest", "--preset", preset, "--show-only=json-v1"], ROOT, info, EXTRA_STEP_TIMEOUT_SECONDS)
+    start = out.find("{")
+    if code != 0 or start < 0:
+        return set()
+    try:
+        tests = json.loads(out[start:]).get("tests", [])
+    except json.JSONDecodeError:
+        return set()
+    names = set()
+    for test in tests:
+        for prop in test.get("properties", []):
+            if prop.get("name") == "RESOURCE_LOCK" and GPU_RESOURCE_LOCK in prop.get("value", []):
+                names.add(test["name"])
+    return names
+
+
+def test_step_result(preset, info, out, code, require):
+    """Judges a finished ctest run. Returns (code, cell, text): skips make the cell PASS+nSKIP, a required capability that
+    skipped fails, and a test that went over the memory cap fails and is named. Text lines starting with '---' are failures."""
+    skipped = skipped_tests(out)
+    report = memory_cap_report(preset)
+    capped = report.read_text(encoding="utf-8").strip().splitlines() if report.exists() else []
+    text = []
+    if capped:
+        code = code or 1
+        text.append(f"--- {preset} test: memory cap ({MEMORY_CAP_MB} MB commit per process) exceeded:\n" + "\n".join(capped))
+    cell = "PASS" if code == 0 else "FAIL"
+    if skipped:
+        gpu_names = gpu_test_names(preset, info) if preset in WINDOWS_PRESETS else set()
+        gpu = [name for name in skipped if name in gpu_names]
+        cell = f"PASS+{len(skipped)}SKIP" if code == 0 else cell
+        text.append(f"{preset} test: {len(skipped)} skipped ({len(gpu)} gpu): " + ", ".join(skipped[:12]) + (" ..." if len(skipped) > 12 else ""))
+        if gpu and "gpu" in require:
+            code, cell = code or 1, "FAIL"
+            text.append(f"--- {preset} test: --require gpu, but {len(gpu)} GPU test(s) skipped (no adapter, no DXC or no shaders): " + ", ".join(gpu[:12]))
+    return code, cell, "\n".join(text)
 
 
 def build_preset(preset, config):
@@ -127,19 +207,25 @@ def manifest_problems(preset, config):
     return (1 if problems else 0), "\n".join(problems) or f"{len(exes)} executables ok"
 
 
-def check_compiler(preset, config, skip, verbose, samples=None):
+def check_compiler(preset, config, skip, verbose, samples=None, require=(), allow_missing=()):
     """Returns (cells {step: PASS|FAIL|SKIP|n/a}, seconds, failure output text, note, step seconds {step: s})."""
-    cells = {step: "SKIP" for step in SPHERE_DISC_COUNT}
+    cells = {step: "SKIP" for step in BUILD_STEPS}
     info = TOOLCHAINS.resolve(preset)
     if not info["found"]:
-        return cells, 0.0, "", f"SKIP: {info['detail']}", {}
+        # A requested toolchain that is absent is a failure, not a pass-by-omission, unless the run allows it.
+        if preset in allow_missing:
+            return cells, 0.0, "", f"SKIP (allowed): {info['detail']}", {}
+        cells = {step: "MISSING" for step in BUILD_STEPS}
+        return cells, 0.0, f"--- {preset}: toolchain missing: {info['detail']} (--allow-missing {preset} to skip it)", f"MISSING: {info['detail']}", {}
     start = time.time()
     failures = []
     broken = False  # an earlier step failed: later ones cannot run
     step_seconds = {}
     wsl = bool(info["wsl"])
     note = ""
-    for step in SPHERE_DISC_COUNT:
+    test_cell = "PASS"
+    extra_text = []  # the skipped-test note (not a failure) and failure blocks the test judgement added (start with '---')
+    for step in BUILD_STEPS:
         if step in skip:
             continue
         if broken:
@@ -147,14 +233,23 @@ def check_compiler(preset, config, skip, verbose, samples=None):
         code, out = None, ""
         step_start = time.time()
         if step == "configure":
-            code, out = TOOLCHAINS.invoke(preset, ["cmake", "--preset", preset], ROOT, info)
+            arguments = ["cmake", "--preset", preset]
+            if preset in WINDOWS_PRESETS and os.name == "nt":
+                memory_cap_report(preset).unlink(missing_ok=True)
+                arguments += ["-C", memory_cap_init_cache(preset).as_posix()]
+            if "dxc" in require and preset in WINDOWS_PRESETS:
+                arguments.append("-DPRISMLAB_REQUIRE_DXC=ON")
+            code, out = TOOLCHAINS.invoke(preset, arguments, ROOT, info, STEP_TIMEOUT_SECONDS[step])
         elif step == "build":
-            code, out = TOOLCHAINS.invoke(preset, ["cmake", "--build", "--preset", build_preset(preset, config)], ROOT, info)
+            code, out = TOOLCHAINS.invoke(preset, ["cmake", "--build", "--preset", build_preset(preset, config)], ROOT, info, STEP_TIMEOUT_SECONDS[step])
         elif step in ("test", "smoke", "manifest") and preset in ANDROID_PRESETS:
             cells[step] = "n/a"
             continue
         elif step == "test":
-            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info)
+            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info, STEP_TIMEOUT_SECONDS[step])
+            code, test_cell, test_text = test_step_result(preset, info, out, code, require)
+            if test_text:
+                extra_text.append(test_text)
             if code == 0 and preset not in ANDROID_PRESETS:
                 note = gltf_samples_note(preset, info, samples)
         elif step == "smoke":
@@ -166,7 +261,7 @@ def check_compiler(preset, config, skip, verbose, samples=None):
             if not exe.exists():
                 code, out = 1, f"{exe} was not built (stale build folder with the apps off? delete it and run again)"
             else:
-                code, out = TOOLCHAINS.invoke(preset, [target, "--smoke"], ROOT, info)
+                code, out = TOOLCHAINS.invoke(preset, [target, "--smoke"], ROOT, info, STEP_TIMEOUT_SECONDS[step])
             if code == 0 and "smoke ok: 3 frames" not in out:
                 code = 1
         elif step == "manifest":
@@ -176,14 +271,16 @@ def check_compiler(preset, config, skip, verbose, samples=None):
             code, out = manifest_problems(preset, config)
         step_seconds[step] = time.time() - step_start
         write_log(preset, step, out)
-        cells[step] = "PASS" if code == 0 else "FAIL"
+        cells[step] = (test_cell if step == "test" else "PASS") if code == 0 else "FAIL"
+        if step == "test" and code != 0:
+            failures.extend(t for t in extra_text if t.startswith("---"))
         if code != 0:
             failures.append(f"--- {preset} {step} (last 25 lines; full log build/check-logs/{preset}-{step}.log)\n"
                             + "\n".join(out.strip().splitlines()[-25:]))
             broken = step in ("configure", "build")
         elif verbose:
             print(out)
-    return cells, time.time() - start, "\n".join(failures), note, step_seconds
+    return cells, time.time() - start, "\n".join(failures + [t for t in extra_text if not t.startswith("---")]), note, step_seconds
 
 
 CODEFORMAT = ROOT / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
@@ -201,7 +298,7 @@ def ensure_codeformat():
     folder = ROOT / "tools" / "codeformat"
     output = ""
     for command in (["cmake", "--preset", "msvc"], ["cmake", "--build", "--preset", "msvc", "--config", "Release"]):
-        code, out = TOOLCHAINS.invoke("msvc", command, folder, info)
+        code, out = TOOLCHAINS.invoke("msvc", command, folder, info, STEP_TIMEOUT_SECONDS["build"])
         output += out
         if code != 0:
             write_log("codeformat", "build", output)
@@ -219,8 +316,7 @@ def format_step(use_codeformat=True):
         state, detail = ensure_codeformat()
         if state != "ok":
             return (None if state == "skip" else FORMAT_TOOL_FAILED), detail
-        result = subprocess.run([str(CODEFORMAT), "--check", "--clang-format", *files], cwd=ROOT, capture_output=True,
-                                text=True, encoding="utf-8", errors="replace")
+        result = run_limited([str(CODEFORMAT), "--check", "--clang-format", *files], cwd=ROOT)
         listed = result.stdout.strip()
         return result.returncode, (f"{len(listed.splitlines())} of {len(files)} files need formatting (run codeformat -i --clang-format <file>):\n" + listed
                                    if result.returncode == 1 else listed + result.stderr)
@@ -228,17 +324,66 @@ def format_step(use_codeformat=True):
     exe = (shutil.which("clang-format", path=str(llvm)) if llvm else None) or shutil.which("clang-format")
     if not exe:
         return None, "clang-format not found"
-    result = subprocess.run([exe, "--dry-run", "--Werror", *files], cwd=ROOT, capture_output=True, text=True,
-                            encoding="utf-8", errors="replace")
+    result = run_limited([exe, "--dry-run", "--Werror", *files], cwd=ROOT)
     code, out = result.returncode, result.stdout + result.stderr
     return code, out
+
+
+def run_limited(command, cwd=None):
+    """subprocess.run with the extra-step time limit and captured text; a run over the limit returns code 124 and says so."""
+    try:
+        return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=EXTRA_STEP_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired as expired:
+        return subprocess.CompletedProcess(command, TOOLCHAINS.EXIT_TIMEOUT, stdout=str(expired.stdout or ""),
+                                           stderr=f"TIMEOUT: killed after {EXTRA_STEP_TIMEOUT_SECONDS} s ({' '.join(command[:3])} ...)\n")
+
+
+def tools_step():
+    """Unit tests of the in-tree tools, which no ctest run reaches (they never ran): the codeformat golden tests and
+    test_cli.py with the codeformat built by ensure_codeformat, the metagen tests when built, and the VS Code extension's unit
+    tests when Node and its installed dependencies are present. Returns (code or None for SKIP, output): the first line says
+    which parts ran and which were skipped, with the reason."""
+    state, detail = ensure_codeformat()
+    if state != "ok":
+        return (None if state == "skip" else 1), detail
+    output, code, ran, skipped = "", 0, [], []
+    formatter = ROOT / "tools" / "codeformat"
+    result = run_limited(["ctest", "--test-dir", str(formatter / "build" / "msvc"), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure"])
+    output += result.stdout + result.stderr
+    code += result.returncode != 0
+    ran.append("codeformat tests")
+    result = run_limited([sys.executable, "-I", str(formatter / "tests" / "test_cli.py"), str(CODEFORMAT)])
+    output += result.stdout + result.stderr
+    code += result.returncode != 0
+    ran.append("codeformat test_cli.py")
+    extension = ROOT / "tools" / "vscode" / "prismlab-cpp"
+    node = shutil.which("node")
+    npm = shutil.which("npm")
+    if not node or not npm:
+        skipped.append("VS Code extension tests (node or npm not on PATH)")
+    elif not (extension / "node_modules").is_dir():
+        skipped.append("VS Code extension tests (npm install not run in tools/vscode/prismlab-cpp)")
+    else:
+        result = run_limited([npm, "run", "test:unit"], cwd=extension)
+        output += result.stdout + result.stderr
+        code += result.returncode != 0
+        ran.append("vscode unit tests")
+    summary = "ran: " + ", ".join(ran) + ("; skipped: " + "; ".join(skipped) if skipped else "")
+    return code, summary + "\n" + output
 
 
 def lint_step():
     """Layer check and integration lint (tools/check_layers.py, tools/check_integration.py), each with its selftest."""
     output, code = "", 0
-    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py"):
-        result = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / script), "--selftest"], capture_output=True, text=True)
+    # Every option the documentation promises must be on the parser (2026-11-18: --require was documented but never added).
+    helped = run_limited([sys.executable, "-I", str(Path(__file__).resolve()), "--help"])
+    missing = [name for name in ("--require", "--allow-missing", "--sanitizers", "--compilers") if name not in helped.stdout]
+    if helped.returncode != 0 or missing:
+        output += f"check --help is missing options {missing} (exit {helped.returncode})\n"
+        code += 1
+    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "window_watch.py"):
+        result = run_limited([sys.executable, "-I", str(ROOT / "tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode
     return code, output
@@ -277,7 +422,7 @@ def spirv_step(presets, config):
     output, failed = "", 0
     for blob in blobs:
         env = "vulkan1.3" if blob.name in vulkan13 else "vulkan1.1"
-        result = subprocess.run([tool, "--target-env", env, str(blob)], capture_output=True, text=True)
+        result = run_limited([tool, "--target-env", env, str(blob)])
         if result.returncode != 0:
             failed += 1
             output += f"{blob.relative_to(ROOT).as_posix()} ({env}): {result.stdout}{result.stderr}\n"
@@ -296,7 +441,7 @@ def engine_step():
     # The engine preset points at doctest beside a standalone engine checkout; here the engine is a folder of this repository.
     doctest = f"-DENGINE_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
     for cmd in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc", "--timeout", str(TEST_TIMEOUT_SECONDS)]):
-        code, out = TOOLCHAINS.invoke("msvc", cmd, ENGINE, info)
+        code, out = TOOLCHAINS.invoke("msvc", cmd, ENGINE, info, STEP_TIMEOUT_SECONDS["build"])
         output += out
         if code != 0:
             return code, output
@@ -316,8 +461,22 @@ def main():
                         help="a file that differs from the formatter's output fails the run (default: reported as WARN, exit code unchanged)")
     parser.add_argument("--format-clang-only", action="store_true",
                         help="check formatting with clang-format alone; the default is clang-format then codeformat (tools/codeformat)")
+    parser.add_argument("--require", default=None,
+                        help="capabilities whose skip fails the run: gpu (a skipped GPU test on a Windows preset), dxc (no DXC at build time); "
+                             "'none' for nothing. Default: gpu,dxc with --compilers all, else none")
+    parser.add_argument("--allow-missing", default="",
+                        help="comma list of presets that may be absent without failing (they print SKIP); any other requested but missing toolchain fails")
+    parser.add_argument("--sanitizers", action="store_true",
+                        help="also run tools/sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests); slow, so never part of a default run")
     parser.add_argument("-v", "--verbose", action="store_true")
     options = parser.parse_args()
+    if options.require is None:
+        options.require = ",".join(REQUIRABLE) if options.compilers == "all" else "none"
+    require = set(filter(None, options.require.split(","))) - {"none"}
+    for name in require:
+        if name not in REQUIRABLE:
+            sys.exit(f"unknown --require {name}; known: {', '.join(REQUIRABLE)}")
+    allow_missing = {PRESET_ALIASES.get(name, name) for name in options.allow_missing.split(",") if name}
     skip = set(filter(None, options.skip.split(",")))
     if options.compilers is None:
         options.compilers = ("msvc" if options.fast else "window") if os.name == "nt" else "linux-gcc"
@@ -335,8 +494,9 @@ def main():
         os.environ[GLTF_SAMPLES_ENV] = samples  # inherited by the Windows-native ctest runs
     watcher = WINDOW_WATCH.WindowWatcher().start() if "windows" not in skip else None
     for preset in presets:
-        cells, seconds, text, note, step_seconds = check_compiler(preset, options.config, skip, options.verbose, samples)
-        failures += sum(1 for v in cells.values() if v == "FAIL")
+        cells, seconds, text, note, step_seconds = check_compiler(preset, options.config, skip, options.verbose, samples, require, allow_missing)
+        # A missing toolchain counts as one failed step (all its cells read MISSING).
+        failures += sum(1 for v in cells.values() if v == "FAIL") + (1 if set(cells.values()) == {"MISSING"} else 0)
         rows.append((preset, cells, seconds, note))
         if options.clean_after and "FAIL" not in cells.values():
             shutil.rmtree(ROOT / "build" / preset, ignore_errors=True)
@@ -366,6 +526,27 @@ def main():
         extras.append(("lint", status, time.time() - start))
         if status == "FAIL":
             texts.append("--- lint (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
+    if "tools" not in skip:
+        start = time.time()
+        code, out = tools_step()
+        status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
+        failures += status == "FAIL"
+        extras.append(("tools", status, time.time() - start))
+        first = out.strip().splitlines()[0] if out.strip() else ""
+        if status == "SKIP":
+            texts.append("tools: SKIP, " + first)
+        elif first.startswith("ran:") and "skipped:" in first:
+            texts.append("tools: " + first)  # part of it ran; the skipped part and its reason stay visible
+        if status == "FAIL":
+            texts.append("--- tools (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
+    if options.sanitizers and "sanitizers" not in skip:
+        start = time.time()
+        result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "sanitize.py")], cwd=ROOT)
+        status = "PASS" if result.returncode == 0 else "FAIL"
+        failures += status == "FAIL"
+        extras.append(("sanitizers", status, time.time() - start))
+        if status == "FAIL":
+            texts.append("--- sanitizers (last 25 lines)\n" + "\n".join((result.stdout + result.stderr).strip().splitlines()[-25:]))
     if "spirv" not in skip:
         start = time.time()
         code, out = spirv_step(presets, options.config)
@@ -394,15 +575,15 @@ def main():
                          + "\n".join(WINDOW_WATCH.format_event(e) for e in culprits))
 
     print("\n".join(texts))
-    print(f"{'compiler':<12}" + "".join(f"{s:<10}" for s in SPHERE_DISC_COUNT) + f"{'sec':>6}  note")
+    print(f"{'compiler':<12}" + "".join(f"{s:<{CELL_WIDTH}}" for s in BUILD_STEPS) + f"{'sec':>6}  note")
     for preset, cells, seconds, note in rows:
-        print(f"{preset:<12}" + "".join(f"{cells[s]:<10}" for s in SPHERE_DISC_COUNT) + f"{seconds:>6.1f}  {note}")
+        print(f"{preset:<12}" + "".join(f"{cells[s]:<{CELL_WIDTH}}" for s in BUILD_STEPS) + f"{seconds:>6.1f}  {note}")
     for name, status, seconds in extras:
-        print(f"{name:<12}{status:<10}{'':<40}{seconds:>6.1f}")
-    print(f"{'step sec':<12}" + "".join(f"{s:<10}" for s in SPHERE_DISC_COUNT))
+        print(f"{name:<12}{status:<{CELL_WIDTH}}{'':<{CELL_WIDTH * len(BUILD_STEPS) - CELL_WIDTH}}{seconds:>6.1f}")
+    print(f"{'step sec':<12}" + "".join(f"{s:<{CELL_WIDTH}}" for s in BUILD_STEPS))
     for preset, step_seconds in step_rows:
-        print(f"{preset:<12}" + "".join(f"{step_seconds[s]:<10.1f}" if s in step_seconds else f"{'-':<10}" for s in SPHERE_DISC_COUNT))
-    print(f"{'total':<12}{'FAIL' if failures else 'PASS':<10}{'':<40}{time.time() - total:>6.1f}  failed steps: {failures}")
+        print(f"{preset:<12}" + "".join(f"{step_seconds[s]:<{CELL_WIDTH}.1f}" if s in step_seconds else f"{'-':<{CELL_WIDTH}}" for s in BUILD_STEPS))
+    print(f"{'total':<12}{'FAIL' if failures else 'PASS':<{CELL_WIDTH}}{'':<{CELL_WIDTH * len(BUILD_STEPS) - CELL_WIDTH}}{time.time() - total:>6.1f}  failed steps: {failures}")
     return failures
 
 

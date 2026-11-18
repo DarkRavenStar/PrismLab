@@ -318,6 +318,7 @@ TEST_CASE("JobsFullRingLosesNoJob")
 // Determinism guard: m_RandomSeedForTakingJobs only changes which victim a thief picks first, so the result must be identical.
 TEST_CASE("JobsStealSeedsChangeOrderNotResult")
 {
+    std::vector<u64> firstSquares;
     for (u32 seed : { 1u, 7u, 12345u })
     {
         jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 8, .m_RandomSeedForTakingJobs = seed });
@@ -341,6 +342,16 @@ TEST_CASE("JobsStealSeedsChangeOrderNotResult")
             sum += square;
         }
         CHECK(sum == 255ull * 256ull * 511ull / 6ull);
+        // The sum alone cannot see two wrong entries cancel: every entry must be right, and equal for every seed.
+        for (u32 i = 0; i < 256; ++i)
+        {
+            CHECK(squares[i] == static_cast<u64>(i) * i);
+        }
+        if (firstSquares.empty())
+        {
+            firstSquares = squares;
+        }
+        CHECK(squares == firstSquares);
     }
 }
 

@@ -42,7 +42,7 @@ option(ENGINE_REFLECT_BENCH "Build the reflection variant benchmark (200-struct 
 if(ENGINE_BUILD_TESTS AND TARGET metagen)
     foreach(variant table template)
         set(name engine_reflect_tests_${variant})
-        engine_add_tests(${name} DOCTEST LIBS engine::reflect SOURCES tests/ReflectTests.cpp tests/ReflectBinaryTests.cpp)
+        engine_add_tests(${name} DOCTEST LABELS fuzz LIBS engine::reflect SOURCES tests/ReflectTests.cpp tests/ReflectBinaryTests.cpp)
         metagen_target(${name} HEADERS tests/ReflectTestTypes.h tests/ReflectBinaryTestTypes.h tests/ReflectCommentTagTypes.h tests/extra/ReflectTestTypes.h TABLES tests/ReflectTestNodes.meta VARIANT ${variant}
                        INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/tests")
         target_compile_definitions(${name} PRIVATE REFLECT_TEST_MODULE=${name} REFLECT_TEST_VARIANT="${variant}")

@@ -23,5 +23,5 @@ else()
 endif()
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_profile_tests LIBS engine::profile SOURCES tests/ProfileTests.cpp)
+    engine_add_tests(engine_profile_tests LABELS stress LIBS engine::profile SOURCES tests/ProfileTests.cpp)
 endif()
