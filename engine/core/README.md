@@ -55,7 +55,7 @@ void* grown = core::Reallocate(allocator, p, oldSize, newSize, 16);    // in pla
 | `HeapAllocator()` | Allocator.h | general memory: mimalloc when built with `ENGINE_MIMALLOC_DIR`, else the C runtime heap | yes |
 | `CrtHeapAllocator()` | Allocator.h | malloc and free (aligned variants above 16 bytes); the reference for measurements | yes |
 | `BinnedHeapAllocator(heap)` | BinnedHeap.h | our general-purpose heap: 40 size classes in 64 KiB spans, pages above 32 KiB; kept to compare with mimalloc | yes |
-| `PageAllocator()` | Allocator.h | large blocks straight from the OS (VirtualAlloc, mmap) | yes |
+| `PageAllocator()` | Allocator.h | large blocks straight from the OS (VirtualAlloc, mmap); Resize succeeds only when the page count stays the same | yes |
 | `ArenaAllocator(arena)` | Arena.h | temporaries freed together; free and resize of the newest block are exact | no |
 | `StackFrontAllocator`, `StackBackAllocator` | StackAllocator.h | one block from both ends: persistent at the front, temporaries at the back | no |
 | `BlockPoolAllocator(pool)` | BlockPool.h | many objects of one size; O(1) free list | no |
@@ -81,12 +81,12 @@ When it runs out of memory it logs and aborts, because std containers have no ot
 ```cpp
 // Application, once:
 core::FrameArenas frames = core::CreateFrameArenas(256ull << 20);                // address space per frame slot
-core::ScratchArenas scratch = core::CreateScratchArenas(jobs.ThreadCount(), 1ull << 30);
+core::ScratchArenas scratch = core::CreateScratchArenas(jobs.ScratchSlotCount(), 1ull << 30);  // one slot per thread
 core::MemoryContext memory{ .m_Mode = mode, .m_Frames = &frames, .m_Scratch = &scratch };
 // Every frame, after waiting for the GPU fence of the frame that last used the slot:
 core::BeginFrame(frames);
 // In a system or a job:
-core::ScratchScope temporary(memory, jobs.CurrentThreadIndex());               // rewound at the end of the scope
+core::ScratchScope temporary(memory, jobs.CurrentScratchSlot());               // rewound at the end of the scope
 material::Lower(graph, catalogue, defaults, options, ir, diagnostics, temporary.m_Allocator);
 render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory));
 ```
@@ -97,6 +97,11 @@ render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory));
 | frame | `GetFrameAllocator(memory)` | the current frame arena, reset two frames later | `CrtHeapAllocator()` |
 | scratch | `ScratchScope(memory, threadIndex)` | the thread's scratch arena, rewound at the end of the scope | `CrtHeapAllocator()` |
 
+Each thread needs a scratch slot of its own: the arenas have no lock.
+`jobs::JobSystem::CurrentScratchSlot()` gives one to the creator, every worker and every blocking thread.
+Any other thread gets `NO_SCRATCH_SLOT`, and its `ScratchScope` takes the persistent heap.
+A debug build asserts when two threads have a scope open on one slot.
+
 `AllocatorMode` is chosen at run time in `MemoryContext::m_Mode`.
 The CMake option `PRISMLAB_ALLOCATORS` sets `core::DEFAULT_ALLOCATOR_MODE`.
 It takes `passed` or `global`, and the default is `passed`.
@@ -104,7 +109,7 @@ In GLOBAL mode every allocation is a C runtime heap block, and its owner frees i
 `Array` and the std containers do this in their destructors, so the same code is correct in both modes.
 
 Scratch memory works with the job system like this.
-The application owns one `ScratchArenas` table with two arenas per thread, indexed by `jobs::JobSystem::CurrentThreadIndex()` (0 is the main thread).
+The application owns one `ScratchArenas` table with two arenas per thread, indexed by `jobs::JobSystem::CurrentScratchSlot()` (0 is the main thread).
 `engine/jobs` does not know about the table.
 A function that receives scratch memory from its caller and needs temporaries of its own passes the caller's arena as `conflict` (`ScratchScope(memory, thread, callerArena)`).
 It then takes the thread's other arena, so its rewind cannot free what it returns.
@@ -194,6 +199,8 @@ u64 mark = core::GetArenaMark(arena);  /* scratch work */  core::RewindArena(are
 core::ResetArena(arena);  core::DestroyArena(arena);
 ```
 
+`AllocateArrayFromArena` returns nullptr when `sizeof(T) * count` does not fit in 64 bits, like `core::AllocateArray`.
+
 ```cpp
 core::Arena big = core::CreateVirtualArena(1ull << 30);   // reserves 1 GiB, commits in 64 KiB steps as it fills
 core::Allocator allocator = core::ArenaAllocator(big);    // the Allocator interface (memory not zeroed)
@@ -214,6 +221,9 @@ core::FreePoolSlot(pool, i);                  // false on double free / bad inde
 core::DestroyPool(pool);
 ```
 
+When memory runs out, `CreatePool` and `CreateHandlePool` return an empty pool (`m_Items == nullptr`, capacity 0) that behaves as full.
+Check `m_Items` after creating a large pool.
+
 ## HandlePool.h
 
 ```cpp
@@ -226,6 +236,7 @@ core::IsInvalidHandle(h);  core::IsHandleValid(pool, h);
 
 `Handle<T>` is `{ u32 index; u32 generation; }`, 8 bytes, generation 0 is never issued (default handle = null).
 Handles of different `T` do not convert.
+The generation is 32 bits and wraps after 2^32 releases of one slot, skipping 0.
 Capacity is fixed at creation.
 
 ## ListSpan.h
@@ -251,6 +262,8 @@ core::DestroyStringPool(pool);
 
 The next `InternString` invalidates pointers from `GetString`.
 Keep ids instead.
+Text may contain NUL characters; `GetStringView` returns all of it.
+`InternString` returns id 0 for text of 4 GiB or more and when memory runs out; the pool stays valid.
 
 ## Hash.h
 
@@ -373,6 +386,8 @@ core::DestroyStackAllocator(stack);
 ```
 
 Either end returns nullptr when the two ends would overlap.
+Freeing the newest back-end block gives back its alignment padding too.
+The stack remembers the newest 16 back-end blocks; an older or unrecorded block is released by a rewind.
 
 ## BlockPool.h
 
@@ -381,6 +396,8 @@ core::BlockPool pool = core::CreateBlockPool(sizeof(Node), alignof(Node), 4096);
 core::Allocator nodes = core::BlockPoolAllocator(pool);   // requests up to the block size; nullptr when all are used
 core::DestroyBlockPool(pool);
 ```
+
+`FreeBlock` ignores a block that was just freed again, and debug builds assert on any block that is already free.
 
 ## TrackingAllocator.h
 

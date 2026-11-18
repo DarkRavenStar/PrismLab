@@ -55,3 +55,16 @@ TEST_CASE("HandleIsEightBytes")
     static_assert(sizeof(Handle<Thing>) == 8);
     CHECK(sizeof(Handle<Thing>) == 8);
 }
+
+TEST_CASE("HandlePoolCreationFailureReturnsEmptyPool")
+{
+    struct Large
+    {
+        u8 m_Bytes[1024];
+    };
+    HandlePool<Large> pool = CreateHandlePool<Large>(0xffffffffu);  // 4 TiB: the allocation fails
+    CHECK(pool.m_Items == nullptr);
+    CHECK(pool.m_Capacity == 0);
+    CHECK(IsInvalidHandle(AllocateHandle(pool)));
+    DestroyHandlePool(pool);
+}

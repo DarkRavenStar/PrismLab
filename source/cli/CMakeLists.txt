@@ -27,6 +27,11 @@ if(TARGET metagen)
     add_test(NAME prismlab_cli_import_unsupported
              COMMAND prismlab_cli --import-mtlx ${CMAKE_SOURCE_DIR}/source/material/tests/mtlx/unsupported_nodes.mtlx)
     set_tests_properties(prismlab_cli_import_unsupported PROPERTIES PASS_REGULAR_EXPRESSION "imported .*3 nodes")
+    # A material that imports but does not compile (0 ^ -1 folds to infinity) must exit with code 1, not 0.
+    add_test(NAME prismlab_cli_compile_failure_exits_1
+             COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;--import-mtlx;${CMAKE_SOURCE_DIR}/source/material/tests/mtlx/non_finite_power.mtlx"
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/ExpectExitCode.cmake)
     # The flags come from the reflected struct: --help lists them, an unknown flag is a usage error.
     add_test(NAME prismlab_cli_help COMMAND prismlab_cli --help)
     set_tests_properties(prismlab_cli_help PROPERTIES PASS_REGULAR_EXPRESSION "--cli.import-mtlx")

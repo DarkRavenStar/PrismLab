@@ -39,7 +39,8 @@ constexpr u32 JOB_RECORD_SIZE = 64;
 constexpr u32 JOB_PAYLOAD_SIZE = 40;
 // Used by JobSystem.cpp to align each queue and each stats block, so two threads never share a cache line (false sharing).
 constexpr u32 CACHE_LINE_SIZE = 64;
-// Per-thread ring size (power of two). A push onto a full ring runs the job inline instead of failing.
+// Per-thread ring size (power of two). The jobs of a push that finds its ring full go to an unbounded overflow list
+// that every thread takes from; nothing runs on the submitter before the whole batch is queued.
 constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
 
 // Number of unfinished jobs in a group. The caller owns it (stack, member, pool): no shared_ptr, no allocation.
@@ -182,7 +183,9 @@ struct JobStats
     u64 m_ExecutedCount = 0;
     u64 m_StolenCount = 0;
     u64 m_StealMissCount = 0;  // a thief found a victim's queue busy (contention signal)
-    u64 m_InlineOverflowCount = 0;  // pushes that found their ring full and ran the job on the spot
+    // Jobs whose push found the ring full and went to the overflow list instead (the name is older than that list:
+    // such jobs used to run on the submitter).
+    u64 m_InlineOverflowCount = 0;
     // Every ParallelFor call (also in inline mode, also with count 0) adds one call and `count` items. A test runs a system
     // on a table of known size and requires the item delta to equal the row count: true for any scheduling, false when
     // the system loops on its own instead of using the job system.
@@ -204,15 +207,17 @@ struct IsolationRegion
 
 // OOP on purpose: the class owns the worker std::threads, the aligned queue array and the sleep mutex / condition
 // variable, joins and frees them in the destructor, and keeps the invariants (counter incremented before the job is
-// visible, a full ring runs the job inline, one in-flight wake-up). It is not copyable. The data it works on stays in
-// plain records (Job, Queue).
+// visible, a full ring queues the rest in the overflow list, one in-flight wake-up). It is not copyable. The data it
+// works on stays in plain records (Job, Queue).
 class JobSystem
 {
 public:
     // The constructing thread is thread index 0 ("main"); workers are 1..N.
     explicit JobSystem(const JobSystemDesc& desc);
     explicit JobSystem(u32 workerThreadCount);
-    // Joins the workers. Queued jobs are dropped: Wait() on your counters first.
+    // Joins the workers, then the blocking threads. Queued jobs are dropped: Wait() on your counters first. Dropped
+    // blocking jobs still count their counters down. A SubmitBlocking that runs during destruction asserts and runs
+    // the job on the caller.
     ~JobSystem();
     JobSystem(const JobSystem&) = delete;
     JobSystem& operator=(const JobSystem&) = delete;
@@ -345,7 +350,16 @@ public:
 
     // 0 for the main thread and for any thread that is not a worker of this system, 1..N for workers.
     // Implemented with a thread_local slot that remembers which system set it, so two systems never mix up threads.
+    // Not a scratch-arena index: blocking and foreign threads share 0 with the main thread. Use CurrentScratchSlot.
     u32 CurrentThreadIndex() const;
+
+    // The calling thread's index into a core::ScratchArenas table: 0 for the creating thread, 1..N for the workers,
+    // N + 1 .. N + B for the blocking threads. Any other thread gets core::NO_SCRATCH_SLOT, and a core::ScratchScope
+    // opened with it falls back to the persistent heap. No two threads of a system share a slot, so their scratch
+    // arenas never mix (CurrentThreadIndex gives 0 to every thread that is not a worker).
+    u32 CurrentScratchSlot() const;
+    // Slots a core::ScratchArenas table for this system needs: ThreadCount() plus the blocking threads.
+    u32 ScratchSlotCount() const;
 
     JobStats Stats() const;  // summed over threads; counters are cumulative
 
@@ -360,10 +374,12 @@ private:
     struct ParkedFiber;
     struct BlockingLane;
     struct BackgroundLane;
+    struct OverflowLane;
     friend class Isolate;
     using ChunkFunction = void (*)(void* ctx, u32 begin, u32 end, u32 chunk);
 
-    // Inline mode: run now. Otherwise: count, push on the caller's own queue (ring full: run now), wake a sleeper.
+    // Inline mode: run now. Otherwise: count, push on the caller's own queue (ring full: the overflow list), wake a
+    // sleeper.
     void SubmitJob(const Job& job);
     // SubmitBlocking: count, queue for the blocking threads (full, inline mode or none: run now), wake one.
     void SubmitBlockingJob(const Job& job);
@@ -375,7 +391,14 @@ private:
     bool TryRunBackgroundJob();
     void RunBackgroundJob(Job& job);
     // The loop of one blocking thread: take the oldest blocking job, run it, until the system is destroyed.
-    void BlockingThreadMain();
+    // `scratchSlot` is what CurrentScratchSlot returns on this thread.
+    void BlockingThreadMain(u32 scratchSlot);
+    // A full ring: queues the jobs that did not fit in the overflow list (any thread takes them, see TryPopJob).
+    void PushOverflowJobs(u32 ownQueueIndex, const Job* batch, u32 count);
+    // The oldest job of the overflow list, if any.
+    bool TryPopOverflowJob(Job& job);
+    // The destructor's second half: stops the blocking threads after the workers have joined.
+    void StopBlockingLane();
     // Calls the job's function, inside a profile zone named after the job while engine/profile captures.
     void CallJobFunction(Job& job) const;
     // The end of every job: one less pending in its counter (release), resuming a parked fiber waiter if this was
@@ -389,7 +412,8 @@ private:
     bool TryPopIsolatedJob(u32 self, Job& job);
     // RunJob for a job submitted inside a region: runs it in a region, so its own waits stay isolated too.
     void RunIsolatedJob(u32 self, Job& job);
-    // Pushes up to `count` jobs on queue `self` in one publish; returns how many fit (the rest must run inline).
+    // Pushes up to `count` jobs on queue `self` in one publish; returns how many fit (the caller queues the rest in the
+    // overflow list).
     u32 PushJobs(u32 ownQueueIndex, const Job* batch, u32 count);
     // Wakes a sleeper if one exists (after the fence that pairs with the sleeping side, see JobSystem.cpp).
     void WakeAfterPush();
@@ -408,7 +432,8 @@ private:
     {
         return m_QueueKind == JobQueueKind::SPIN_LOCK || index == m_QueueCount;
     }
-    // Own queue from the back first (LIFO), then one job from the front of another thread's queue (FIFO steal).
+    // Own queue from the back first (LIFO), then the overflow list, then one job from the front of another thread's
+    // queue (FIFO steal).
     bool TryPopJob(u32 self, Job& job);
     bool TryPopOwnJob(u32 self, Job& job);
     bool TryRunOneJob(u32 self);
@@ -475,6 +500,7 @@ private:
     BlockingLane* m_BlockingLane = nullptr;  // null in inline mode and with 0 blocking threads
     std::vector<std::thread> m_BlockingThreads;
     BackgroundLane* m_BackgroundLane = nullptr;  // null in inline mode and with a capacity of 0
+    OverflowLane* m_OverflowLane = nullptr;  // null in inline mode (which has no rings)
     bool m_ShouldRecordJobZones = true;
 };
 

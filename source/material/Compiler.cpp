@@ -120,7 +120,8 @@ const char* DiagnosticCodeName(DiagnosticCode code)
 {
     static const char* const NAMES[] = { "UNKNOWN_KIND",      "SOCKET_MISMATCH", "NO_OUTPUT", "MULTIPLE_OUTPUTS",
                                          "UNLINKED_REQUIRED", "TYPE_MISMATCH",   "CYCLE",     "INVALID_IR",
-                                         "NOT_CONSTANT", "OUT_OF_MEMORY" };
+                                         "NOT_CONSTANT", "OUT_OF_MEMORY", "NON_FINITE_CONSTANT" };
+    static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(DiagnosticCode::NON_FINITE_CONSTANT) + 1);
     return NAMES[static_cast<u32>(code)];
 }
 
@@ -469,6 +470,46 @@ bool Lower(
     return diagnostics.size() == errorsBefore;
 }
 
+namespace
+{
+constexpr u32 NO_ARGUMENT_COUNT = 0xffffffffu;  // ExpectedArgumentCount: the operation takes whatever its type rules say
+
+// The number of arguments an operation takes, from the operation and (for a call) its builtin.
+u32 ExpectedArgumentCount(Op op, u32 immediate)
+{
+    switch (op)
+    {
+        case Op::CONSTANT:
+        case Op::PARAMETER:
+        case Op::ATTRIBUTE:
+            return 0;
+        case Op::SPLAT:
+        case Op::SATURATE:
+        case Op::NORMALIZE:
+        case Op::EXTRACT:
+        case Op::OUTPUT:
+        case Op::TEXTURE:
+            return 1;
+        case Op::ADD:
+        case Op::SUBTRACT:
+        case Op::MULTIPLY:
+        case Op::DIVIDE:
+        case Op::POWER:
+        case Op::DOT:
+            return 2;
+        case Op::MIX:
+        case Op::COMBINE_XYZ:
+            return 3;
+        case Op::SURFACE:
+            return SURFACE_FIELD_COUNT;
+        case Op::CALL:
+            return immediate == static_cast<u32>(Builtin::CHECKER) ? 2 : 3;  // FRESNEL_SCHLICK: ior, normal, view
+        default:
+            return NO_ARGUMENT_COUNT;
+    }
+}
+}  // namespace
+
 bool ValidateIr(const Ir& ir, std::string* error)
 {
     auto fail = [&](u32 i, const char* what)
@@ -499,8 +540,30 @@ bool ValidateIr(const Ir& ir, std::string* error)
         {
             return ir.m_ArgumentCount[i] == n;
         };
+        // The immediate of a call selects its arity, so it is checked before the arity.
+        if (op == Op::CALL && ir.m_Immediate[i] >= static_cast<u32>(Builtin::STRING_COUNT))
+        {
+            return fail(i, "builtin index out of range");
+        }
+        const u32 expectedArgumentCount = ExpectedArgumentCount(op, ir.m_Immediate[i]);
+        if (expectedArgumentCount != NO_ARGUMENT_COUNT && !hasArgumentCount(expectedArgumentCount))
+        {
+            return fail(i, "wrong number of arguments for this operation");
+        }
         switch (op)
         {
+            case Op::ATTRIBUTE:
+                if (ir.m_Immediate[i] >= static_cast<u32>(Attribute::STRING_COUNT))
+                {
+                    return fail(i, "attribute index out of range");
+                }
+                break;
+            case Op::EXTRACT:
+                if (ir.m_Immediate[i] >= ComponentCount(argType(0)))
+                {
+                    return fail(i, "component outside the argument's vector");
+                }
+                break;
             case Op::CONSTANT:
                 if (ir.m_Immediate[i] >= ir.m_Constants.size())
                 {
@@ -574,6 +637,44 @@ bool ValidateIr(const Ir& ir, std::string* error)
         return false;
     }
     return true;
+}
+
+bool CheckFiniteConstants(const Ir& ir, std::vector<Diagnostic>& diagnostics)
+{
+    const auto isFinite = [](const Vec4& value)
+    {
+        return std::isfinite(value.m_X) && std::isfinite(value.m_Y) && std::isfinite(value.m_Z) &&
+               std::isfinite(value.m_W);
+    };
+    const size_t errorsBefore = diagnostics.size();
+    for (u32 i = 0; i < ir.Count(); ++i)
+    {
+        if (ir.m_Op[i] == Op::CONSTANT && !isFinite(ir.m_Constants[ir.m_Immediate[i]]))
+        {
+            // An output slot is reported as slot 0: the diagnostic's slot is an input slot, and the node is what matters.
+            AddDiagnostic(
+                diagnostics,
+                DiagnosticCode::NON_FINITE_CONSTANT,
+                ir.m_Source[i].m_Node,
+                ir.m_Source[i].m_IsOutput ? 0 : ir.m_Source[i].m_Slot,
+                "the value is infinite or not a number (for example 0 raised to a negative power)"
+            );
+        }
+    }
+    for (u32 p = 0; p < ir.m_Parameters.size(); ++p)
+    {
+        if (!isFinite(ir.m_Parameters[p]))
+        {
+            AddDiagnostic(
+                diagnostics,
+                DiagnosticCode::NON_FINITE_CONSTANT,
+                ir.m_ParameterSource[p].m_Node,
+                ir.m_ParameterSource[p].m_Slot,
+                "this input holds a value that is infinite or not a number"
+            );
+        }
+    }
+    return diagnostics.size() == errorsBefore;
 }
 
 OptimizeStats Optimize(Ir& ir, core::Allocator scratch)

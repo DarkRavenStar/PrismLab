@@ -32,6 +32,7 @@ namespace core
 
     // nullptr when every block is in use.
     void* AllocateBlock(BlockPool& pool);
+    // A block that is already free is ignored when it was the last one freed, and reported in debug builds wherever it sits.
     void FreeBlock(BlockPool& pool, void* block);
     bool OwnsBlock(const BlockPool& pool, const void* memory);
 

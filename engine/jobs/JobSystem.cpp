@@ -6,7 +6,7 @@
 //   The anonymous-namespace helpers: plain free functions and constants.
 // The scheme, end to end:
 //   Submit (SubmitJob): inline mode runs the job now. Otherwise the counter is incremented first, then the job is
-//     pushed on the BACK of the calling thread's own ring. A full ring runs the job inline (bounded memory).
+//     pushed on the BACK of the calling thread's own ring. What a full ring cannot take goes to the overflow list.
 //   Pop (TryPop): the owner takes from the back of its ring (LIFO), then tries to steal ONE job from the FRONT of
 //     another ring (FIFO), starting at a random victim and only try-locking, so a busy victim is skipped.
 //   Wait: runs any job it can pop (help-while-wait), spins a little, then yields; it never sleeps.
@@ -27,9 +27,11 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <mutex>
 
 #include <core/Assert.h>
+#include <core/MemoryContext.h>
 #include <jobs/JobSystem.h>
 #include <profile/Profile.h>
 
@@ -81,6 +83,14 @@ struct ThreadSlot
     IsolationRegion m_Isolation;  // set by Isolate and by a thread that runs a job of a region (RunIsolatedJob)
 };
 thread_local ThreadSlot t_ThreadSlot;
+// A blocking thread's identity, apart from ThreadSlot: a blocking thread owns no deque, so OwnQueueIndex must keep
+// treating it as a foreign thread, but it still needs a scratch slot of its own (CurrentScratchSlot).
+struct BlockingThreadSlot
+{
+    u64 m_SystemId = 0;
+    u32 m_ScratchSlot = 0;
+};
+thread_local BlockingThreadSlot t_BlockingThreadSlot;
 // Source of JobSystem::m_SystemId; 0 is never handed out, so an untouched slot matches no system.
 std::atomic<u64> g_NextSystemId{ 1 };
 // Victim-choice state, per thread (not per system): a thread that is not a worker keeps one too, seeded on first use.
@@ -125,6 +135,28 @@ u32 RoundUpToPowerOfTwo(u32 value)
         power <<= 1;
     }
     return power;
+}
+
+// ParallelFor: ceil(count / grain) without `count + grain - 1`, which wraps in 32 bits when grain is near UINT32_MAX
+// (the chunk count then came out 0 and nothing ran). `grain` is at least 1.
+u32 ComputeChunkCount(u32 count, u32 grain)
+{
+    return count / grain + (count % grain != 0 ? 1u : 0u);
+}
+
+// ParallelFor: the item range of chunk `chunkIndex`, computed in 64 bits because `begin + grain` wraps in 32 bits for
+// a large grain (end then came out below begin). Both bounds fit in u32 again: begin < count and end <= count.
+struct ChunkRange
+{
+    u32 m_Begin = 0;
+    u32 m_End = 0;
+};
+
+ChunkRange ComputeChunkRange(u32 chunkIndex, u32 grain, u32 count)
+{
+    const u64 begin = static_cast<u64>(chunkIndex) * grain;
+    const u64 end = begin + grain < count ? begin + grain : count;
+    return ChunkRange{ .m_Begin = static_cast<u32>(begin), .m_End = static_cast<u32>(end) };
 }
 }  // namespace
 
@@ -521,6 +553,18 @@ struct JobSystem::BackgroundLane
     std::atomic<u64> m_ExecutedCount{ 0 };
 };
 
+// A push that finds its ring full puts the jobs that did not fit here, so no job runs before the rest of its batch is
+// queued: running one on the submitter (the old way) hung when it waited for a later job of the same batch, which was
+// not queued yet. reference engine's WorkerThreadPool queues instead of running inline too (core/object/worker_thread_pool.cpp).
+// Unbounded and behind a mutex: it is used only when a ring of DEFAULT_QUEUE_CAPACITY is full, so the lock is never on
+// the common path. Every thread takes from it (TryPopJob) right after its own deque, before stealing.
+struct JobSystem::OverflowLane
+{
+    std::mutex m_Mutex;
+    std::deque<Job> m_Jobs;  // FIFO; under m_Mutex
+    std::atomic<u32> m_QueuedCount{ 0 };  // written under m_Mutex; read without the lock to skip an empty list
+};
+
 // Idle workers wait here. Shared by all workers; only touched when a worker goes to sleep or is woken, never on the
 // hot submit / pop path (which only reads m_Sleepers and m_WakePending).
 struct JobSystem::SleepState
@@ -603,6 +647,10 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
         CreateFiberThreads();
     }
     m_ShouldRecordJobZones = desc.m_ShouldRecordJobZones;
+    if (desc.m_WorkerThreadCount != 0)
+    {
+        m_OverflowLane = new OverflowLane;
+    }
     if (desc.m_WorkerThreadCount != 0 && desc.m_BlockingThreadCount != 0)
     {
         m_BlockingLane = new BlockingLane;
@@ -642,11 +690,13 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
         m_BlockingThreads.reserve(desc.m_BlockingThreadCount);
         for (u32 i = 0; i < desc.m_BlockingThreadCount; ++i)
         {
+            // Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
+            const u32 scratchSlot = m_QueueCount + i;
             m_BlockingThreads.emplace_back
             (
-                [this]
+                [this, scratchSlot]
                 {
-                    BlockingThreadMain();
+                    BlockingThreadMain(scratchSlot);
                 }
             );
         }
@@ -655,24 +705,11 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
 
 // Stops the workers and frees everything. Jobs still queued are dropped, never run: callers Wait() on their counters
 // first. A worker that is in the middle of a job finishes it before it sees m_Quit.
+// Order: workers first, blocking threads second. A running worker job may still call SubmitBlocking (a broken contract,
+// which asserts), so the blocking lane must outlive every worker; freeing it first was a use after free. A running
+// blocking job that submits normal jobs and waits needs no worker: Wait runs them on its own thread.
 JobSystem::~JobSystem()
 {
-    // Blocking threads first: a blocking job may still submit normal jobs and wait for them, which needs the workers.
-    // A blocking job that is running finishes; queued ones are dropped like queued normal jobs.
-    if (m_BlockingLane != nullptr)
-    {
-        {
-            std::lock_guard<std::mutex> lock(m_BlockingLane->m_Mutex);
-            m_BlockingLane->m_ShouldQuit = true;
-        }
-        m_BlockingLane->m_HasWork.notify_all();
-        for (std::thread& thread : m_BlockingThreads)
-        {
-            thread.join();
-        }
-        delete[] m_BlockingLane->m_Ring;
-        delete m_BlockingLane;
-    }
     m_ShouldQuit.store(true);
     if (m_WakeKind == JobWakeKind::FUTEX)
     {
@@ -693,10 +730,13 @@ JobSystem::~JobSystem()
     {
         thread.join();
     }
+    StopBlockingLane();
     if (m_FiberThreads)
     {
         DestroyFiberThreads();
     }
+    delete m_OverflowLane;  // after every thread joined; queued jobs are dropped like the ones in the rings
+    m_OverflowLane = nullptr;
     if (m_BackgroundLane != nullptr)
     {
         delete[] m_BackgroundLane->m_Ring;  // after the workers joined; queued jobs are dropped like normal ones
@@ -721,10 +761,67 @@ JobSystem::~JobSystem()
     delete m_SleepState;
 }
 
+// Called by the destructor once the workers have joined. Queued blocking jobs are dropped, but their counters still
+// count down: a running blocking job may wait on one of them, and its thread could then never be joined.
+void JobSystem::StopBlockingLane()
+{
+    if (m_BlockingLane == nullptr)
+    {
+        return;
+    }
+    BlockingLane& lane = *m_BlockingLane;
+    std::deque<Counter*> droppedCounters;
+    {
+        std::lock_guard<std::mutex> lock(lane.m_Mutex);
+        lane.m_ShouldQuit = true;
+        for (u32 i = 0; i < lane.m_QueuedCount; ++i)
+        {
+            droppedCounters.push_back(lane.m_Ring[(lane.m_Head + i) % lane.m_Capacity].m_Counter);
+        }
+        lane.m_QueuedCount = 0;
+    }
+    lane.m_HasWork.notify_all();
+    for (Counter* counter : droppedCounters)
+    {
+        CompleteJobCounter(counter);
+    }
+    for (std::thread& thread : m_BlockingThreads)
+    {
+        thread.join();
+    }
+    delete[] lane.m_Ring;
+    delete m_BlockingLane;
+    m_BlockingLane = nullptr;  // a late SubmitBlocking (a broken contract) then runs on its caller
+}
+
 // Queue index of the calling thread: its own index if it is a worker of this system, else 0 (shares the main queue).
 u32 JobSystem::CurrentThreadIndex() const
 {
     return t_ThreadSlot.m_SystemId == m_SystemId ? t_ThreadSlot.m_Index : 0;
+}
+
+// The creator and the workers keep their queue index; blocking threads were numbered when they started; a creator
+// whose thread slot belongs to another system is still found by its thread id. Everyone else has no slot.
+u32 JobSystem::CurrentScratchSlot() const
+{
+    if (t_ThreadSlot.m_SystemId == m_SystemId)
+    {
+        return t_ThreadSlot.m_Index;
+    }
+    if (t_BlockingThreadSlot.m_SystemId == m_SystemId)
+    {
+        return t_BlockingThreadSlot.m_ScratchSlot;
+    }
+    if (std::this_thread::get_id() == m_CreatorThreadId)
+    {
+        return 0;
+    }
+    return core::NO_SCRATCH_SLOT;
+}
+
+u32 JobSystem::ScratchSlotCount() const
+{
+    return ThreadCount() + static_cast<u32>(m_BlockingThreads.size());
 }
 
 // Called by the Submit template. Any thread may call it, including a job running on a worker (nested submit).
@@ -775,11 +872,8 @@ void JobSystem::SubmitJob(const Job& job)
     }
     if (!wasPushed)
     {
-        // A full ring means plenty of work is already queued: running this one here is correct and bounds memory.
-        Job copy = job;
-        RunJob(ownQueueIndex, copy);
-        m_ThreadStats[ownQueueIndex].m_InlineOverflowCount.fetch_add(1, std::memory_order_relaxed);
-        return;
+        // Not run here: the caller may submit, right after this, a job that this one waits for (see OverflowLane).
+        PushOverflowJobs(ownQueueIndex, &job, 1);
     }
     WakeAfterPush();
 }
@@ -821,22 +915,44 @@ void JobSystem::SubmitBatch(const Job* batch, u32 count)
         i = end;
     }
     const u32 self = OwnQueueIndex();
-    u32 submittedCount = 0;
-    while (submittedCount < count)
+    const u32 pushedCount = PushJobs(self, batch, count);
+    if (pushedCount != count)
     {
-        const u32 pushed = PushJobs(self, batch + submittedCount, count - submittedCount);
-        if (pushed != 0)
-        {
-            submittedCount += pushed;
-            WakeAfterPush();  // before any inline run below, so sleepers start on what was pushed
-            continue;
-        }
-        // Ring full: run one job here (thieves meanwhile drain the ring), then try to push the rest again.
-        Job copy = batch[submittedCount];
-        RunJob(self, copy);
-        m_ThreadStats[self].m_InlineOverflowCount.fetch_add(1, std::memory_order_relaxed);
-        ++submittedCount;
+        // Ring full: the rest goes to the overflow list, so the whole batch is queued before any of it runs. A job of
+        // the batch may wait for a later one (see OverflowLane).
+        PushOverflowJobs(self, batch + pushedCount, count - pushedCount);
     }
+    WakeAfterPush();
+}
+
+void JobSystem::PushOverflowJobs(u32 ownQueueIndex, const Job* batch, u32 count)
+{
+    OverflowLane& lane = *m_OverflowLane;
+    {
+        std::lock_guard<std::mutex> lock(lane.m_Mutex);
+        lane.m_Jobs.insert(lane.m_Jobs.end(), batch, batch + count);
+        // Before the caller's WakeAfterPush fence: a sleeper that checks after it sees the count (HasQueuedJobs).
+        lane.m_QueuedCount.store(static_cast<u32>(lane.m_Jobs.size()), std::memory_order_relaxed);
+    }
+    m_ThreadStats[ownQueueIndex].m_InlineOverflowCount.fetch_add(count, std::memory_order_relaxed);
+}
+
+bool JobSystem::TryPopOverflowJob(Job& job)
+{
+    if (m_OverflowLane == nullptr || m_OverflowLane->m_QueuedCount.load(std::memory_order_relaxed) == 0)
+    {
+        return false;
+    }
+    OverflowLane& lane = *m_OverflowLane;
+    std::lock_guard<std::mutex> lock(lane.m_Mutex);
+    if (lane.m_Jobs.empty())
+    {
+        return false;
+    }
+    job = lane.m_Jobs.front();
+    lane.m_Jobs.pop_front();
+    lane.m_QueuedCount.store(static_cast<u32>(lane.m_Jobs.size()), std::memory_order_relaxed);
+    return true;
 }
 
 // The one place that knows how each queue kind stores a job. Returns how many of `batch` it queued (0 = full).
@@ -984,7 +1100,11 @@ void JobSystem::CompleteJobCounter(Counter* counter)
 // deques (OwnQueueIndex), and a Wait on it helps like any non-worker thread.
 void JobSystem::SubmitBlockingJob(const Job& job)
 {
-    if (m_BlockingLane == nullptr)
+    // m_ShouldQuit is set when destruction starts. Submitting then breaks the contract (wait on your counters first);
+    // the job runs here instead of in a lane that is about to stop.
+    const bool isShuttingDown = m_ShouldQuit.load(std::memory_order_relaxed);
+    CORE_ASSERT_MESSAGE(!isShuttingDown, "SubmitBlocking while the JobSystem is being destroyed: Wait on your counters first");
+    if (m_BlockingLane == nullptr || isShuttingDown)
     {
         // Inline mode or no blocking threads: run here, like an inline-mode Submit (the counter is never touched).
         Job copy = job;
@@ -1114,8 +1234,10 @@ bool JobSystem::TryRunBackgroundJob()
     return wasPopped;
 }
 
-void JobSystem::BlockingThreadMain()
+void JobSystem::BlockingThreadMain(u32 scratchSlot)
 {
+    t_BlockingThreadSlot.m_SystemId = m_SystemId;
+    t_BlockingThreadSlot.m_ScratchSlot = scratchSlot;
     BlockingLane& lane = *m_BlockingLane;
     for (;;)
     {
@@ -1175,9 +1297,9 @@ bool JobSystem::TryPopJob(u32 self, Job& job)
 {
     if (m_QueueKind == JobQueueKind::SHARED_RING)
     {
-        return m_SharedRing->Pop(job);  // one queue for all: nothing to steal
+        return m_SharedRing->Pop(job) || TryPopOverflowJob(job);  // one queue for all: nothing to steal
     }
-    if (TryPopOwnJob(self, job))
+    if (TryPopOwnJob(self, job) || TryPopOverflowJob(job))
     {
         return true;
     }
@@ -1392,6 +1514,8 @@ void JobSystem::SubmitIsolatedJob(const Job& job)
     }
     if (PushJobs(self, &tagged, 1) == 0)
     {
+        // Still run here, not in the overflow list: only this thread may take a job of its region (TryPopIsolatedJob
+        // never looks at the list), and another thread may be blocked on the lock the region protects.
         RunJob(self, tagged);
         m_ThreadStats[self].m_InlineOverflowCount.fetch_add(1, std::memory_order_relaxed);
         return;
@@ -1424,6 +1548,10 @@ bool JobSystem::HasQueuedJobs() const
     // At the worker limit the lane is not work for this worker: counting it would keep idle workers polling forever.
     if (m_BackgroundLane != nullptr && m_BackgroundLane->m_QueuedCount.load(std::memory_order_relaxed) != 0 &&
         m_BackgroundLane->m_RunningCount.load(std::memory_order_relaxed) < m_BackgroundLane->m_WorkerLimit)
+    {
+        return true;
+    }
+    if (m_OverflowLane != nullptr && m_OverflowLane->m_QueuedCount.load(std::memory_order_relaxed) != 0)
     {
         return true;
     }
@@ -1659,6 +1787,10 @@ bool JobSystem::WaitOnFiber(FiberThread& fiberThread, Counter& counter)
     {
         return false;  // every fiber of this thread is parked: help on this stack instead
     }
+    // A scratch scope rewinds its arena like a stack, but parked jobs resume in any order: a job run meanwhile on this
+    // thread takes the same arena, and whichever scope ends first frees what the other still uses. Until scratch is
+    // taken per fiber, a job closes its scratch scopes before it waits.
+    CORE_ASSERT_MESSAGE(core::OpenScratchScopeCount() == 0, "a job parks with a core::ScratchScope open (SUSPEND_FIBER)");
     fiberThread.m_FiberToPark = fiberThread.m_RunningFiber;
     fiberThread.m_CounterToPark = &counter;
     SwitchThreadToFiber(fiberThread, next);
@@ -1895,20 +2027,17 @@ void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkF
     {
         return;
     }
-    if (grain == 0)
-    {
-        grain = 1;
-    }
-    const u32 chunkCount = (count + grain - 1) / grain;
+    // Clamped to [1, count]: 0 means 1, and a grain above the count is one chunk of `count` items.
+    grain = grain == 0 ? 1 : (grain > count ? count : grain);
+    const u32 chunkCount = ComputeChunkCount(count, grain);
     if (chunkCount == 1 || m_WorkerThreads.empty())
     {
         // Not worth a job: run the chunks here, in order (this is also the inline-mode path).
         for (u32 chunk = 0; chunk < chunkCount; ++chunk)
         {
             PROFILE_ZONE("jobs::ParallelFor chunk");
-            const u32 begin = chunk * grain;
-            const u32 end = begin + grain < count ? begin + grain : count;
-            function(context, begin, end, chunk);
+            const ChunkRange range = ComputeChunkRange(chunk, grain, count);
+            function(context, range.m_Begin, range.m_End, chunk);
         }
         return;
     }
@@ -1934,8 +2063,9 @@ void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkF
         u32 filledCount = 0;
         for (u32 chunk = 0; chunk < chunkCount; ++chunk)
         {
-            const u32 begin = chunk * grain;
-            const u32 end = begin + grain < count ? begin + grain : count;
+            const ChunkRange range = ComputeChunkRange(chunk, grain, count);
+            const u32 begin = range.m_Begin;
+            const u32 end = range.m_End;
             batch[filledCount++] = MakeJob
             (
                 name,
@@ -1957,8 +2087,9 @@ void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkF
     }
     for (u32 chunk = 0; chunk < chunkCount; ++chunk)
     {
-        const u32 begin = chunk * grain;
-        const u32 end = begin + grain < count ? begin + grain : count;
+        const ChunkRange range = ComputeChunkRange(chunk, grain, count);
+        const u32 begin = range.m_Begin;
+        const u32 end = range.m_End;
         // `fn` and `ctx` stay valid because this function does not return before Wait() below.
         Submit
         (
@@ -1999,9 +2130,8 @@ void JobSystem::RunRange(const RangeTask* task, u32 first, u32 last)
             continue;
         }
         PROFILE_ZONE("jobs::ParallelFor chunk");
-        const u32 begin = first * task->m_Grain;
-        const u32 end = begin + task->m_Grain < task->m_Count ? begin + task->m_Grain : task->m_Count;
-        task->m_ChunkFunction(task->m_Context, begin, end, first);
+        const ChunkRange range = ComputeChunkRange(first, task->m_Grain, task->m_Count);
+        task->m_ChunkFunction(task->m_Context, range.m_Begin, range.m_End, first);
         ++first;
     }
 }

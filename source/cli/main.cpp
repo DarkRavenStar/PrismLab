@@ -93,10 +93,36 @@ bool Compile(
 {
     graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
     material::SocketDefaults defaults;
-    bool isOk = material::BuildGraph(description, catalogue, g, defaults) == graph::Error::NONE;
+    u32 failedLink = material::NO_FAILED_LINK;
+    const graph::Error buildError = material::BuildGraph(description, catalogue, g, defaults, &failedLink);
+    bool isOk = buildError == graph::Error::NONE;
+    if (!isOk)
+    {
+        // Without this message the user would read "compile: failed (see messages above)" and find none.
+        if (failedLink != material::NO_FAILED_LINK)
+        {
+            std::fprintf
+            (
+                stderr,
+                "error: link %u of the material cannot be built: %s\n",
+                failedLink,
+                graph::ErrorName(buildError)
+            );
+        }
+        else
+        {
+            std::fprintf(stderr, "error: the material graph cannot be built: %s\n", graph::ErrorName(buildError));
+        }
+    }
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;
     isOk = isOk && material::Lower(g, catalogue, defaults, { .m_BakeDefaults = true }, ir, diagnostics);
+    if (isOk)
+    {
+        material::Optimize(ir);
+        // After folding: 0 ^ -1 is infinite only once it is folded to a constant.
+        isOk = material::CheckFiniteConstants(ir, diagnostics);
+    }
     for (const material::Diagnostic& diagnostic : diagnostics)
     {
         std::fprintf
@@ -109,7 +135,6 @@ bool Compile(
     }
     if (isOk)
     {
-        material::Optimize(ir);
         hlsl = material::EmitHlsl(ir);
     }
     graph::DestroyGraph(g);
@@ -154,7 +179,11 @@ int RunMaterialX(const Arguments& arguments)
         std::string hlsl;
         const bool isCompiled = Compile(description, catalogue, hlsl);
         std::printf("compile: %s\n", isCompiled ? "ok" : "failed (see messages above)");
-        if (isCompiled && arguments.m_HlslPath && !WriteFile(arguments.m_HlslPath, hlsl))
+        if (!isCompiled)
+        {
+            return EXIT_FAILED;  // scripts and CI read the exit code: the header promises 1 for a failed operation
+        }
+        if (arguments.m_HlslPath && !WriteFile(arguments.m_HlslPath, hlsl))
         {
             std::fprintf(stderr, "error: cannot write %s\n", arguments.m_HlslPath);
             return EXIT_FAILED;

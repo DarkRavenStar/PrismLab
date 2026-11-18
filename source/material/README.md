@@ -57,7 +57,11 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
   `ir.m_Params` holds the initial values, and `ir.m_ParamSource[slot]` holds the node and input the slot edits.
   Changing a value means writing that slot of the constant buffer. No recompile is needed.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
-- Diagnostics: `UNKNOWN_KIND`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `UNLINKED_REQUIRED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`).
+- Diagnostics: `UNKNOWN_KIND`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `UNLINKED_REQUIRED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`.
+- `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHlsl`.
+  A folded value such as `0 ^ -1` is infinite, and HLSL text has no spelling for it.
+  The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.
+- `ValidateIr` checks the argument count of every operation and the immediate of attributes, components, builtins and slots.
 - `material::DumpIr(ir)` prints one line per instruction with its source node (term inspector, golden tests).
 
 ## CPU reference
@@ -120,6 +124,7 @@ material::ShaderServiceDestroy(service);
 - A new `Submit` for the same key and target supersedes the older one.
   Queued requests are dropped, and a running DXC process is terminated. The service polls every 2 ms.
 - Cache key: DXC binary (size and time), target, profile, entry, HLSL text.
+  Without a cache folder, Linux and Android make a new private folder (`mkdtemp`, mode 0700) under the user's cache folder for DXC's temporary files and remove it at destroy.
   The cache is in memory plus `<m_CacheDir>/<hash>.dxil|.spv`. A hit completes inside `Submit`.
 - DXC compiles in this process by default.
   `dxcompiler` is loaded once, with one `IDxcCompiler3` per compiling thread ([DxcInProcess.h](DxcInProcess.h)).
@@ -152,6 +157,12 @@ if (material::ImportMaterialX(text, catalogue, { .m_MaterialName = "" }, descrip
 }
 std::string out; material::ExportMaterialX(material::DescribeGraph(graph, catalogue, defaults), catalogue, out, report);
 ```
+
+`BuildGraph` never indexes outside the description.
+A link that names a missing node or socket makes it return an error.
+Its optional last parameter receives the index of that link (`NO_FAILED_LINK` when the failure was not a link).
+Numbers in `.mtlx` files are read without the C locale, and `nan`, `inf` and hex floats are refused with a warning.
+A `boolean` input reads `true` as 1 and `false` as 0.
 
 Nothing is dropped silently.
 On export, a node kind without a mapping gives a warning.

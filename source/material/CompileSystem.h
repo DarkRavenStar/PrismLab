@@ -45,7 +45,7 @@ struct CompileResult
 };
 
 // The calling thread's scratch scope and the compile of one request with it (what each CompileMaterials job runs, also used by
-// the editor for its one live material). `threadIndex` is jobs::JobSystem::CurrentThreadIndex() of the calling thread.
+// the editor for its one live material). `threadIndex` is jobs::JobSystem::CurrentScratchSlot() of the calling thread.
 void CompileMaterial
 (
     const MaterialContext& context,

@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- A power node whose folded result is infinite: 0 ^ -1. The file imports, the compile must fail with a diagnostic. -->
+<materialx version="1.39">
+  <power name="reciprocal_of_zero" type="float">
+    <input name="in1" type="float" value="0" />
+    <input name="in2" type="float" value="-1" />
+  </power>
+  <open_pbr_surface name="SR_infinite" type="surfaceshader">
+    <input name="base_metalness" type="float" nodename="reciprocal_of_zero" />
+  </open_pbr_surface>
+  <surfacematerial name="M_infinite" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_infinite" />
+  </surfacematerial>
+</materialx>

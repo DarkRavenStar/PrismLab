@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include <material/MaterialXMapping.h>
 
@@ -138,29 +139,89 @@ std::string FormatValue(const Vec4& value, u32 componentCount)
     return text;
 }
 
+namespace
+{
+bool IsValueSeparator(char c)
+{
+    return c == ' ' || c == ',' || c == '\t' || c == '\n' || c == '\r';
+}
+}  // namespace
+
+bool ParseFiniteFloat(std::string_view token, f32& number)
+{
+    // strtof, not std::from_chars: libc++ before 20 (zig and the OHOS NDK) has no floating-point from_chars (same
+    // reason as engine/reflect/Json.cpp). strtof would also take leading spaces, hex floats, "inf" and "nan", so the
+    // token is first limited to the characters of a plain decimal number; the engine never calls setlocale, so the
+    // decimal point is '.'. A result that overflows to infinity is refused as well.
+    constexpr u32 MAX_NUMBER_LENGTH = 63;
+    if (token.empty() || token.size() > MAX_NUMBER_LENGTH)
+    {
+        return false;
+    }
+
+    for (const char character : token)
+    {
+        const bool isDigit = character >= '0' && character <= '9';
+        const bool isSignOrPoint = character == '+' || character == '-' || character == '.';
+        if (!isDigit && !isSignOrPoint && character != 'e' && character != 'E')
+        {
+            return false;
+        }
+    }
+
+    char buffer[MAX_NUMBER_LENGTH + 1];
+    std::memcpy(buffer, token.data(), token.size());
+    buffer[token.size()] = '\0';
+    char* end = nullptr;
+    const f32 parsed = std::strtof(buffer, &end);
+    if (end != buffer + token.size() || !std::isfinite(parsed))
+    {
+        return false;
+    }
+    number = parsed;
+    return true;
+}
+
+bool ParseBoolean(std::string_view text, f32& number)
+{
+    if (text == "true")
+    {
+        number = 1.0f;
+        return true;
+    }
+    if (text == "false")
+    {
+        number = 0.0f;
+        return true;
+    }
+    return false;
+}
+
 bool ParseValue(std::string_view text, u32 componentCount, Vec4& value)
 {
     f32 components[4] = {};
     u32 count = 0;
-    const std::string copy(text);
-    const char* cursor = copy.c_str();
-    while (*cursor)
+    size_t cursor = 0;
+    while (cursor < text.size())
     {
-        while (*cursor == ' ' || *cursor == ',' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r')
+        while (cursor < text.size() && IsValueSeparator(text[cursor]))
         {
             ++cursor;
         }
-        if (!*cursor)
+        if (cursor >= text.size())
         {
             break;
         }
-        char* end = nullptr;
-        const f32 number = std::strtof(cursor, &end);
-        if (end == cursor || count >= 4)
+        size_t end = cursor;
+        while (end < text.size() && !IsValueSeparator(text[end]))
+        {
+            ++end;
+        }
+        if (count >= 4 || !ParseFiniteFloat(text.substr(cursor, end - cursor), components[count]))
         {
             return false;
         }
-        components[count++] = number;
+        ++count;
         cursor = end;
     }
     if (count != componentCount)
@@ -355,9 +416,14 @@ graph::Error BuildGraph(
     const MaterialDescription& description,
     const NodeCatalog& catalogue,
     graph::Graph& graph,
-    SocketDefaults& defaults
+    SocketDefaults& defaults,
+    u32* failedLink
 )
 {
+    if (failedLink)
+    {
+        *failedLink = NO_FAILED_LINK;
+    }
     std::vector<graph::NodeHandle> handles;
     for (const DescriptionNode& node : description.m_Nodes)
     {
@@ -369,22 +435,35 @@ graph::Error BuildGraph(
         }
         handles.push_back(handle);
     }
-    for (const DescriptionLink& link : description.m_Links)
+    for (u32 linkIndex = 0; linkIndex < description.m_Links.size(); ++linkIndex)
     {
-        const graph::Error error = graph::AddLink
-        (
-            graph,
-            graph::FindSocket(graph, handles[link.m_FromNode], graph::Direction::OUTPUT, link.m_FromOutput),
-            graph::FindSocket(graph, handles[link.m_ToNode], graph::Direction::INPUT, link.m_ToInput),
-            nullptr
-        );
+        const DescriptionLink& link = description.m_Links[linkIndex];
+        graph::Error error = graph::Error::INVALID_ARGUMENT;  // a node index outside the description
+        if (link.m_FromNode < handles.size() && link.m_ToNode < handles.size())
+        {
+            error = graph::AddLink
+            (
+                graph,
+                graph::FindSocket(graph, handles[link.m_FromNode], graph::Direction::OUTPUT, link.m_FromOutput),
+                graph::FindSocket(graph, handles[link.m_ToNode], graph::Direction::INPUT, link.m_ToInput),
+                nullptr
+            );
+        }
         if (error != graph::Error::NONE)
         {
+            if (failedLink)
+            {
+                *failedLink = linkIndex;
+            }
             return error;
         }
     }
     for (const DescriptionValue& value : description.m_Values)
     {
+        if (value.m_Node >= handles.size())
+        {
+            return graph::Error::INVALID_ARGUMENT;
+        }
         SetDefault
         (
             defaults,

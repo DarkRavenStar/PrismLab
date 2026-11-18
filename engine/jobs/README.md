@@ -20,6 +20,9 @@ Target `engine::jobs` (links `engine::core`, `engine::profile`).
   `Wait(counter)` runs any available job, not only the group's, until it hits zero.
   That is what makes nested parallelism safe: a job may `ParallelFor` and wait without starving the pool.
 - `m_WorkerThreads == 0` is inline mode: `Submit` runs the job on the spot, execution order equals submission order, one thread, easy to step through.
+- A push that finds its ring full puts the jobs that did not fit in an overflow list.
+  Every thread takes from that list after its own deque.
+  Nothing runs on the submitter, so a job may wait for a later job of the same batch.
 
 `JobSystemDesc` picks the variants:
 
@@ -56,12 +59,16 @@ system.SubmitBlocking("CompileShader", &compiled, [&request]() { RunCompiler(req
 if (jobs::IsCounterDone(compiled)) { ... }          // poll from the frame loop instead of waiting inside a job
 
 // Data parallel loop: fn(begin, end, chunkIndex) once per chunk of `grain` items; returns when all are done.
+// Any grain works: 0 means 1, and a grain above `count` (UINT32_MAX too) gives one chunk.
 system.ParallelFor("Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { ... });
 
 // A loop that must wait for something else: do useful work meanwhile.
 while (!SomethingElseReady()) { if (!system.RunOneQueuedJob()) { /* nothing to run */ } }
 
 system.WorkerCount(); system.ThreadCount(); system.IsInlineMode(); system.CurrentThreadIndex();
+// Per-thread scratch memory: size the table with ScratchSlotCount(), index it with CurrentScratchSlot().
+core::ScratchArenas scratch = core::CreateScratchArenas(system.ScratchSlotCount(), 1ull << 30);
+core::ScratchScope temporary(memory, system.CurrentScratchSlot());
 jobs::JobStats s = system.Stats();  // m_ExecutedCount, m_StolenCount, m_StealMissCount, m_InlineOverflowCount, m_BlockingExecutedCount
 ```
 
@@ -105,7 +112,9 @@ So a job that waits on something outside the process never holds a worker while 
   When there are none it spins and yields.
 - With `SUSPEND_FIBER` the waiting job is parked and the worker keeps running other jobs.
 - `m_BlockingThreadCount = 0` or inline mode: `SubmitBlocking` runs the job on the caller. A full queue (`m_BlockingQueueCapacity`, default 256) also runs the job on the caller.
-- Destroying the system stops the blocking threads first: a running blocking job finishes, queued ones are dropped (wait on your counters first).
+- Destroying the system stops the workers first and the blocking threads second.
+  A running blocking job finishes; queued ones are dropped, but their counters still count down.
+  Wait on your counters first: a `SubmitBlocking` during destruction asserts, then runs the job on the caller.
 
 ## Background work
 
@@ -196,7 +205,7 @@ Compare a median against "Choosing a grain" to see whether a system's jobs are t
 | thieves probe `self+1, self+2, ...` | random start victim per thread (`m_StealSeed`) | idle threads no longer pile onto the same neighbour |
 | one global `queued_` atomic | per-queue size + a sleeper count, fenced | no shared counter touched on every push and pop |
 | a thread-local index shared by all systems | index valid only for the system that set it | a worker of system A that uses system B no longer corrupts its identity |
-| full queue: unbounded growth | full ring: the job runs inline on the submitter | bounded memory, always correct |
+| full queue: unbounded growth | full ring: the jobs that do not fit go to an overflow list | memory grows only while a ring is full; no job runs before the rest of its batch is queued |
 
 ## Measurements
 
@@ -283,6 +292,9 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
 - Every thread of the system, the creator and each worker, becomes a fiber.
   Each keeps a pool of up to `m_FibersPerThread` fibers, created on demand.
   Each fiber has `m_FiberStackSize` bytes of stack, reserved as address space and committed as used.
+  On Linux, Android and HarmonyOS the stack is mapped with `MAP_NORESERVE`, so strict overcommit does not charge it up front.
+- A job must close its `core::ScratchScope`s before it waits: a scope rewinds like a stack, but parked fibers resume in any order.
+  A debug build asserts when a job parks with a scope open.
 - `Wait` inside a job: take a free fiber, park the running one on the counter, switch. The new fiber runs the worker loop (resume a ready fiber, else run a job, else idle).
 - The job that finishes the counter pushes the parked fiber on its owner thread's ready stack.
   The owner resumes it when it is between jobs.
@@ -324,6 +336,8 @@ A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](B
   This is fine for engine workloads.
   `JobWaitKind::SUSPEND_FIBER` bounds it, at the cost measured in [BENCHMARKS.md](BENCHMARKS.md).
 - Destroying the system drops jobs still queued: wait on your counters first.
+- Inside an `Isolate`, a push onto a full ring still runs the job on the submitter: only that thread may take a job of its region.
+- A full blocking or background queue still runs the job on the caller.
 - `JobQueueKind::SharedRing` cannot run jobs that submit and wait, as in recursive fork-join.
   Help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([BENCHMARKS.md](BENCHMARKS.md), "Known limits").
 - Zone names are string literals.

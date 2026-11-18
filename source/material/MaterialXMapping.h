@@ -51,7 +51,11 @@ u32 ComponentCount(SocketType type);
 std::string FormatValue(const Vec4& value, u32 componentCount);
 std::string FormatFloat(f32 value);
 // Parses a MaterialX value of `componentCount` numbers (comma or space separated). False when the count is wrong.
+// Numbers are read locale-independently and must be finite: "nan", "inf", hex floats and a number that overflows are refused.
 bool ParseValue(std::string_view text, u32 componentCount, Vec4& value);
+bool ParseFiniteFloat(std::string_view token, f32& number);
+// MaterialX booleans are exactly "true" and "false"; the number is 1 or 0.
+bool ParseBoolean(std::string_view text, f32& number);
 
 // True when an output of type `from` may feed an input of type `to` without a MaterialX convert node
 // (identical types); the PrismLab rules (float broadcast, colour <-> vec3) need a convert in the file.

@@ -3,8 +3,8 @@
 // Paradigm: DOD. Plain test cases (TEST_CASE) over local data; the classes under test are in JobSystem.h.
 // Each test pins one rule of the model: inline mode runs in submission order, a Counter reads zero exactly when all
 // its jobs finished, ParallelFor covers every index once, Wait() helps (so nesting and a parked worker cannot
-// deadlock), a full ring runs the job inline instead of losing it, the steal seed changes order but never results,
-// and the 64-byte Job record. Run with 0, 1 and 8 workers so inline mode, one thread and real stealing are all hit.
+// deadlock), a full ring queues the rest in the overflow list instead of losing it, the steal seed changes order but
+// never results, and the 64-byte Job record. Run with 0, 1 and 8 workers so inline mode, one thread and real stealing are all hit.
 // These tests assert correctness only, no timing; the timing numbers live in engine/jobs/bench and the README.
 #include <algorithm>
 #include <atomic>
@@ -19,6 +19,8 @@
 #include <type_traits>
 #include <vector>
 
+#include <core/Assert.h>
+#include <core/MemoryContext.h>
 #include <doctest/doctest.h>
 #include <jobs/JobSystem.h>
 #include <profile/Profile.h>
@@ -290,9 +292,9 @@ TEST_CASE("JobsWaitHelpsWithUnrelatedJobs")
     system.Wait(parkedCounter);
 }
 
-// Capacity 8 with 10000 submits forces the ring-full path in SubmitJob (job runs on the submitter, counted in
-// JobStats::m_InlineOverflow); the test checks that no job is lost.
-TEST_CASE("JobsFullRingRunsOverflowInline")
+// Capacity 8 with 10000 submits forces the ring-full path in SubmitJob (the job goes to the overflow list, counted in
+// JobStats::m_InlineOverflowCount); the test checks that no job is lost.
+TEST_CASE("JobsFullRingLosesNoJob")
 {
     jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 2, .m_QueueCapacity = 8 });
     std::atomic<u32> runCount{ 0 };
@@ -562,7 +564,7 @@ TEST_CASE("JobsEveryVariantGivesTheSameResults")
     }
 }
 
-// A ring of 8 forces the full-queue path (inline run) for single submits and batches, in every queue kind.
+// A ring of 8 forces the full-queue path (the overflow list) for single submits and batches, in every queue kind.
 TEST_CASE("JobsEveryVariantSurvivesFullQueues")
 {
     for (const jobs::JobSystemDesc& desc : MakeAllVariantDescs(2, 8))
@@ -1843,3 +1845,489 @@ TEST_CASE("JobsWorkerStartCallbackRunsOncePerWorkerOnTheWorkerThread")
     }
     CHECK(inlineRecord.m_CallCount.load() == 0);
 }
+
+// ---- Edge cases: chunk math near the u32 limit, a full ring, shutdown ----------------------------------------------
+namespace
+{
+// A test whose bug would hang waits at most this long, then reports a failure instead of hanging the run.
+constexpr std::chrono::seconds EDGE_CASE_WATCHDOG_TIMEOUT{ 5 };
+// Ring size for the full-ring tests: small, so a short batch overflows it.
+constexpr u32 SMALL_QUEUE_CAPACITY = 8;
+// Grains close to UINT32_MAX, where `count + grain - 1` and `begin + grain` wrap in 32 bits for most counts.
+// UINT32_MAX is the natural way to ask for "one chunk".
+constexpr u32 HUGE_GRAINS[] = { 0xFFFFFFF0u, UINT32_MAX };
+// The property test below: how many random (count, grain) pairs, and at most how many chunks each may have.
+constexpr u32 CHUNK_PROPERTY_ROUND_COUNT = 200;
+constexpr u32 CHUNK_PROPERTY_MAX_CHUNK_COUNT = 64;
+// Counts in the property test lie within this distance below UINT32_MAX.
+constexpr u32 CHUNK_PROPERTY_COUNT_SPREAD = 4096;
+// How long the shutdown test's job sleeps before it submits, so the destructor has started by then.
+constexpr std::chrono::milliseconds LATE_SUBMIT_DELAY{ 20 };
+
+// Spins until `flag` is set; false when the watchdog ran out first.
+bool SpinUntilOrTimeout(const std::atomic<bool>& flag)
+{
+    const auto deadline = std::chrono::steady_clock::now() + EDGE_CASE_WATCHDOG_TIMEOUT;
+    while (!flag.load(std::memory_order_acquire))
+    {
+        if (std::chrono::steady_clock::now() > deadline)
+        {
+            return false;
+        }
+        std::this_thread::yield();
+    }
+    return true;
+}
+
+// xorshift64: a fixed seed gives the same pairs on every run, so a failure can be replayed.
+u64 NextTestRandom(u64& state)
+{
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    return state;
+}
+
+// Counts failed asserts instead of aborting, so a test can check that a contract break is reported.
+std::atomic<u32> g_ReportedAssertCount{ 0 };
+
+void CountAssert(const char* expression, const char* message, const char* file, int line)
+{
+    MARK_UNUSED(expression);
+    MARK_UNUSED(message);
+    MARK_UNUSED(file);
+    MARK_UNUSED(line);
+    g_ReportedAssertCount.fetch_add(1, std::memory_order_relaxed);
+}
+}  // namespace
+
+// A grain larger than the count is one chunk. With grain near UINT32_MAX, `count + grain - 1` wrapped to a small number
+// and the chunk count became 0, so nothing ran.
+TEST_CASE("JobsParallelForWithAHugeGrainVisitsEveryItemOnce")
+{
+    constexpr u32 MAX_ITEM_COUNT = 100;
+    for (u32 workers : WORKER_COUNTS)
+    {
+        for (jobs::ParallelForKind parallelForKind : PARALLEL_FOR_KINDS)
+        {
+            jobs::JobSystem system({ .m_WorkerThreadCount = workers, .m_ParallelForKind = parallelForKind });
+            for (u32 grain : HUGE_GRAINS)
+            {
+                for (u32 itemCount : { 10u, MAX_ITEM_COUNT })
+                {
+                    CAPTURE(grain);
+                    CAPTURE(itemCount);
+                    std::atomic<u32> visitCounts[MAX_ITEM_COUNT] = {};
+                    system.ParallelFor
+                    (
+                        "huge grain",
+                        itemCount,
+                        grain,
+                        [&visitCounts](u32 begin, u32 end, u32 chunk)
+                        {
+                            MARK_UNUSED(chunk);
+                            for (u32 i = begin; i < end && i < MAX_ITEM_COUNT; ++i)
+                            {
+                                visitCounts[i].fetch_add(1, std::memory_order_relaxed);
+                            }
+                        }
+                    );
+                    for (u32 i = 0; i < MAX_ITEM_COUNT; ++i)
+                    {
+                        CHECK(visitCounts[i].load() == (i < itemCount ? 1u : 0u));
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Random counts and grains near UINT32_MAX: the chunks never wrap (begin < end <= count), there are ceil(count / grain)
+// of them, and their sizes add up to the count. The body only adds sizes, so billions of items cost nothing.
+TEST_CASE("JobsParallelForChunksAddUpToTheCountNearTheU32Limit")
+{
+    u64 randomState = 0x9E3779B97F4A7C15ull;
+    for (jobs::ParallelForKind parallelForKind : PARALLEL_FOR_KINDS)
+    {
+        jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_ParallelForKind = parallelForKind });
+        for (u32 round = 0; round < CHUNK_PROPERTY_ROUND_COUNT; ++round)
+        {
+            const u32 count = UINT32_MAX - static_cast<u32>(NextTestRandom(randomState) % CHUNK_PROPERTY_COUNT_SPREAD);
+            // Any grain from count / 64 (64 chunks) up to UINT32_MAX (one chunk).
+            const u64 smallestGrain = count / CHUNK_PROPERTY_MAX_CHUNK_COUNT;
+            const u32 grain = static_cast<u32>(smallestGrain + NextTestRandom(randomState) % (u64{ UINT32_MAX } - smallestGrain + 1));
+            const u64 expectedChunkCount = (u64{ count } + grain - 1) / grain;
+            std::atomic<u64> itemTotal{ 0 };
+            std::atomic<u64> chunkTotal{ 0 };
+            std::atomic<u32> badRangeCount{ 0 };
+            system.ParallelFor
+            (
+                "near the limit",
+                count,
+                grain,
+                [&itemTotal, &chunkTotal, &badRangeCount, count](u32 begin, u32 end, u32 chunk)
+                {
+                    MARK_UNUSED(chunk);
+                    if (begin >= end || end > count)
+                    {
+                        badRangeCount.fetch_add(1, std::memory_order_relaxed);
+                        return;
+                    }
+                    itemTotal.fetch_add(end - begin, std::memory_order_relaxed);
+                    chunkTotal.fetch_add(1, std::memory_order_relaxed);
+                }
+            );
+            CAPTURE(count);
+            CAPTURE(grain);
+            CHECK(badRangeCount.load() == 0u);
+            CHECK(itemTotal.load() == count);
+            CHECK(chunkTotal.load() == expectedChunkCount);
+        }
+    }
+}
+
+// A job may wait for a job queued after it: here job SMALL_QUEUE_CAPACITY (the first that does not fit the ring) waits
+// for the next one. The worker is held by a gate, so the ring stays full. Running that job on the submitter before the
+// rest was queued made it wait for a job that could never be queued; the watchdog turns that hang into a failure.
+TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
+{
+    for (jobs::JobQueueKind queueKind : { jobs::JobQueueKind::SPIN_LOCK, jobs::JobQueueKind::CHASE_LEV })
+    {
+        for (bool useBatch : { true, false })
+        {
+            CAPTURE(static_cast<u32>(queueKind));
+            CAPTURE(useBatch);
+            jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_QueueCapacity = SMALL_QUEUE_CAPACITY, .m_QueueKind = queueKind });
+            std::atomic<bool> isGateRunning{ false };
+            std::atomic<bool> isGateReleased{ false };
+            jobs::Counter gate;
+            system.Submit
+            (
+                "gate",
+                &gate,
+                [&isGateRunning, &isGateReleased]()
+                {
+                    isGateRunning.store(true, std::memory_order_release);
+                    SpinUntil(isGateReleased);
+                }
+            );
+            SpinUntil(isGateRunning);  // the worker took the gate: the creator's ring is empty and nobody drains it
+
+            std::atomic<bool> hasLaterJobRun{ false };
+            std::atomic<bool> didWaitTimeOut{ false };
+            std::atomic<u32> fillerRunCount{ 0 };
+            jobs::Counter counter;
+            const auto filler = [&fillerRunCount]()
+            {
+                fillerRunCount.fetch_add(1, std::memory_order_relaxed);
+            };
+            const auto waitsForNextJob = [&hasLaterJobRun, &didWaitTimeOut]()
+            {
+                if (!SpinUntilOrTimeout(hasLaterJobRun))
+                {
+                    didWaitTimeOut.store(true, std::memory_order_relaxed);
+                }
+            };
+            const auto nextJob = [&hasLaterJobRun]()
+            {
+                hasLaterJobRun.store(true, std::memory_order_release);
+            };
+            if (useBatch)
+            {
+                std::vector<jobs::Job> jobList;
+                for (u32 i = 0; i < SMALL_QUEUE_CAPACITY; ++i)
+                {
+                    jobList.push_back(jobs::JobSystem::MakeJob("filler", &counter, filler));
+                }
+                jobList.push_back(jobs::JobSystem::MakeJob("waits for the next job", &counter, waitsForNextJob));
+                jobList.push_back(jobs::JobSystem::MakeJob("next job", &counter, nextJob));
+                system.SubmitBatch(jobList.data(), static_cast<u32>(jobList.size()));
+            }
+            else
+            {
+                for (u32 i = 0; i < SMALL_QUEUE_CAPACITY; ++i)
+                {
+                    system.Submit("filler", &counter, filler);
+                }
+                system.Submit("waits for the next job", &counter, waitsForNextJob);
+                system.Submit("next job", &counter, nextJob);
+            }
+            isGateReleased.store(true, std::memory_order_release);
+            system.Wait(counter);
+            system.Wait(gate);
+            CHECK_FALSE(didWaitTimeOut.load());
+            CHECK(fillerRunCount.load() == SMALL_QUEUE_CAPACITY);
+            CHECK(system.Stats().m_InlineOverflowCount > 0);  // the ring really was full
+        }
+    }
+}
+
+// Destroying the system while a running job is about to call SubmitBlocking. The destructor used to free the blocking
+// lane before it told the workers to stop, so the job read freed memory (meaningful under AddressSanitizer; the MSVC
+// debug heap usually crashes on it). Submitting during destruction breaks the contract and asserts; it must still be
+// safe: the late job runs and its counter reaches zero.
+TEST_CASE("JobsDestroyWhileAJobSubmitsBlockingWork")
+{
+    const core::AssertHandler previousHandler = core::SetAssertHandler(CountAssert);
+    g_ReportedAssertCount.store(0);
+    std::atomic<bool> isJobRunning{ false };
+    std::atomic<bool> hasLateJobRun{ false };
+    std::atomic<bool> hasSubmitReturned{ false };
+    jobs::Counter lateCounter;  // outlives the system, as the counter rules require
+    {
+        jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
+        jobs::JobSystem* systemPointer = &system;
+        system.Submit
+        (
+            "submits late",
+            nullptr,
+            [systemPointer, &isJobRunning, &hasLateJobRun, &hasSubmitReturned, &lateCounter]()
+            {
+                isJobRunning.store(true, std::memory_order_release);
+                std::this_thread::sleep_for(LATE_SUBMIT_DELAY);
+                systemPointer->SubmitBlocking
+                (
+                    "late",
+                    &lateCounter,
+                    [&hasLateJobRun]()
+                    {
+                        hasLateJobRun.store(true, std::memory_order_release);
+                    }
+                );
+                hasSubmitReturned.store(true, std::memory_order_release);
+            }
+        );
+        SpinUntil(isJobRunning);
+    }  // the destructor runs while the job sleeps
+    core::SetAssertHandler(previousHandler);
+    CHECK(hasSubmitReturned.load());
+    CHECK(hasLateJobRun.load());
+    CHECK(jobs::IsCounterDone(lateCounter));
+#if CORE_ASSERTS_ENABLED
+    CHECK(g_ReportedAssertCount.load() == 1u);  // the late submit is reported
+#endif
+}
+
+// ---- Scratch slots (core::ScratchArenas indexed by CurrentScratchSlot) ----------------------------------------------
+namespace
+{
+// Address space reserved per scratch arena in these tests; pages are committed only when used.
+constexpr u64 TEST_SCRATCH_RESERVE = 1ull << 20;
+constexpr u32 SCRATCH_TEST_WORKER_COUNT = 2;
+constexpr u32 SCRATCH_TEST_BLOCKING_COUNT = 2;
+// How long the fiber test's blocking job keeps its counter pending, so the waiting job really parks.
+constexpr std::chrono::milliseconds PARKED_WAIT_DELAY{ 20 };
+
+// Holds every caller until `count` threads have arrived, so each job of a group runs on a thread of its own.
+// False when the watchdog ran out first.
+bool ArriveAndWaitForAll(std::atomic<u32>& arrivedCount, u32 count)
+{
+    arrivedCount.fetch_add(1, std::memory_order_acq_rel);
+    const auto deadline = std::chrono::steady_clock::now() + EDGE_CASE_WATCHDOG_TIMEOUT;
+    while (arrivedCount.load(std::memory_order_acquire) < count)
+    {
+        if (std::chrono::steady_clock::now() > deadline)
+        {
+            return false;
+        }
+        std::this_thread::yield();
+    }
+    return true;
+}
+
+core::MemoryContext MakeScratchMemory(core::ScratchArenas& scratch)
+{
+    return core::MemoryContext{
+        .m_Mode = core::AllocatorMode::PASSED,
+        .m_Persistent = core::HeapAllocator(),
+        .m_Frames = nullptr,
+        .m_Scratch = &scratch,
+    };
+}
+}  // namespace
+
+// The material compile used CurrentThreadIndex as its scratch index, which is 0 for the main thread and for every
+// blocking or foreign thread, so they shared one arena without a lock. CurrentScratchSlot gives the creator 0, the
+// workers 1..N and the blocking threads N + 1 .. N + B; any other thread gets NO_SCRATCH_SLOT and the heap.
+// (Written with the fix: before it, CurrentScratchSlot and ScratchSlotCount did not exist.)
+TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = SCRATCH_TEST_WORKER_COUNT, .m_BlockingThreadCount = SCRATCH_TEST_BLOCKING_COUNT });
+    jobs::JobSystem* systemPointer = &system;
+    CHECK(system.ScratchSlotCount() == 1 + SCRATCH_TEST_WORKER_COUNT + SCRATCH_TEST_BLOCKING_COUNT);
+    CHECK(system.CurrentScratchSlot() == 0);
+
+    // What the blocking jobs record; one pointer to it keeps each job within the 40-byte payload.
+    struct BlockingRecord
+    {
+        jobs::JobSystem* m_System = nullptr;
+        std::atomic<u32> m_Slots[SCRATCH_TEST_BLOCKING_COUNT] = {};
+        std::atomic<u32> m_ThreadIndices[SCRATCH_TEST_BLOCKING_COUNT] = {};
+        std::atomic<u32> m_ArrivedCount{ 0 };
+        std::atomic<bool> m_DidAllArrive{ true };
+    } record;
+    record.m_System = &system;
+    jobs::Counter blocking;
+    for (u32 i = 0; i < SCRATCH_TEST_BLOCKING_COUNT; ++i)
+    {
+        system.SubmitBlocking
+        (
+            "scratch slot",
+            &blocking,
+            [&record, i]()
+            {
+                record.m_Slots[i].store(record.m_System->CurrentScratchSlot());
+                record.m_ThreadIndices[i].store(record.m_System->CurrentThreadIndex());
+                if (!ArriveAndWaitForAll(record.m_ArrivedCount, SCRATCH_TEST_BLOCKING_COUNT))
+                {
+                    record.m_DidAllArrive.store(false);
+                }
+            }
+        );
+    }
+    system.Wait(blocking);
+    REQUIRE(record.m_DidAllArrive.load());
+    const u32 firstBlockingSlot = 1 + SCRATCH_TEST_WORKER_COUNT;
+    for (u32 i = 0; i < SCRATCH_TEST_BLOCKING_COUNT; ++i)
+    {
+        CHECK(record.m_ThreadIndices[i].load() == 0u);  // the old index: the same as the main thread's
+        CHECK(record.m_Slots[i].load() >= firstBlockingSlot);
+        CHECK(record.m_Slots[i].load() < system.ScratchSlotCount());
+    }
+    CHECK(record.m_Slots[0].load() != record.m_Slots[1].load());
+
+    // Workers keep their thread index as their slot.
+    std::atomic<u32> workerSlotMismatchCount{ 0 };
+    system.ParallelFor
+    (
+        "worker slots",
+        64,
+        1,
+        [systemPointer, &workerSlotMismatchCount](u32 begin, u32 end, u32 chunk)
+        {
+            MARK_UNUSED(begin);
+            MARK_UNUSED(end);
+            MARK_UNUSED(chunk);
+            if (systemPointer->CurrentScratchSlot() != systemPointer->CurrentThreadIndex())
+            {
+                workerSlotMismatchCount.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+    );
+    CHECK(workerSlotMismatchCount.load() == 0u);
+
+    u32 foreignSlot = 0;
+    std::thread
+    (
+        [systemPointer, &foreignSlot]()
+        {
+            foreignSlot = systemPointer->CurrentScratchSlot();
+        }
+    ).join();
+    CHECK(foreignSlot == core::NO_SCRATCH_SLOT);
+
+    // A thread without a slot gets the persistent heap, not somebody else's arena.
+    core::ScratchArenas scratch = core::CreateScratchArenas(system.ScratchSlotCount(), TEST_SCRATCH_RESERVE);
+    const core::MemoryContext memory = MakeScratchMemory(scratch);
+    {
+        core::ScratchScope scope(memory, core::NO_SCRATCH_SLOT);
+        CHECK(scope.m_Arena == nullptr);
+        void* memoryBlock = core::Allocate(scope.m_Allocator, 64);
+        CHECK(memoryBlock != nullptr);
+        core::Free(scope.m_Allocator, memoryBlock, 64);
+    }
+    core::DestroyScratchArenas(scratch);
+
+    jobs::JobSystem inlineSystem(0u);
+    CHECK(inlineSystem.ScratchSlotCount() == 1u);  // inline mode starts no blocking threads
+}
+
+#if CORE_ASSERTS_ENABLED
+// Two threads with a scope open on one slot at the same time is reported; one after the other, or on their own slots,
+// is fine.
+TEST_CASE("JobsScratchSlotSharedByTwoThreadsAsserts")
+{
+    core::ScratchArenas scratch = core::CreateScratchArenas(2, TEST_SCRATCH_RESERVE);
+    const core::MemoryContext memory = MakeScratchMemory(scratch);
+    const core::AssertHandler previousHandler = core::SetAssertHandler(CountAssert);
+    g_ReportedAssertCount.store(0);
+    {
+        core::ScratchScope mainScope(memory, 0);
+        {
+            core::ScratchScope nestedScope(memory, 0);  // the same thread may nest
+        }
+        std::thread
+        (
+            [&memory]()
+            {
+                core::ScratchScope otherThreadScope(memory, 0);  // slot 0 is held by the main thread
+            }
+        ).join();
+        CHECK(g_ReportedAssertCount.load() == 1u);
+        std::thread
+        (
+            [&memory]()
+            {
+                core::ScratchScope ownSlotScope(memory, 1);
+            }
+        ).join();
+        CHECK(g_ReportedAssertCount.load() == 1u);
+    }
+    std::thread
+    (
+        [&memory]()
+        {
+            core::ScratchScope laterScope(memory, 0);  // released when the main thread's scopes ended
+        }
+    ).join();
+    core::SetAssertHandler(previousHandler);
+    CHECK(g_ReportedAssertCount.load() == 1u);
+    core::DestroyScratchArenas(scratch);
+}
+#endif
+
+#if JOBS_HAS_FIBERS && CORE_ASSERTS_ENABLED
+// A scratch scope rewinds like a stack, but parked fibers resume in any order, so a job must not park with a scope
+// open. The job here waits on a blocking job, which is never on its own deque, so the wait really parks.
+TEST_CASE("JobsFiberParkWithAnOpenScratchScopeAsserts")
+{
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitKind = jobs::JobWaitKind::SUSPEND_FIBER, .m_BlockingThreadCount = 1 });
+    jobs::JobSystem* systemPointer = &system;
+    core::ScratchArenas scratch = core::CreateScratchArenas(system.ScratchSlotCount(), TEST_SCRATCH_RESERVE);
+    const core::MemoryContext memory = MakeScratchMemory(scratch);
+    const core::AssertHandler previousHandler = core::SetAssertHandler(CountAssert);
+    g_ReportedAssertCount.store(0);
+    for (bool isScopeOpen : { false, true })
+    {
+        jobs::Counter outer;
+        system.Submit
+        (
+            "parks",
+            &outer,
+            [systemPointer, &memory, isScopeOpen]()
+            {
+                std::optional<core::ScratchScope> scope;
+                if (isScopeOpen)
+                {
+                    scope.emplace(memory, systemPointer->CurrentScratchSlot());
+                }
+                jobs::Counter slow;
+                systemPointer->SubmitBlocking
+                (
+                    "slow",
+                    &slow,
+                    []()
+                    {
+                        std::this_thread::sleep_for(PARKED_WAIT_DELAY);
+                    }
+                );
+                systemPointer->Wait(slow);
+            }
+        );
+        system.Wait(outer);
+        CHECK(g_ReportedAssertCount.load() == (isScopeOpen ? 1u : 0u));
+    }
+    core::SetAssertHandler(previousHandler);
+    core::DestroyScratchArenas(scratch);
+}
+#endif

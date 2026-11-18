@@ -22,6 +22,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <cerrno>
 #include <csignal>
 
 #include <fcntl.h>
@@ -180,8 +181,20 @@ ProcessResult RunProcess(
     }
     result.m_HasStarted = true;
     int status = 0;
-    while (waitpid(pid, &status, WNOHANG) == 0)
+    bool isWaitFailed = false;
+    while (true)
     {
+        const pid_t waited = waitpid(pid, &status, WNOHANG);
+        if (waited == pid)
+        {
+            break;  // the child ended; `status` describes how
+        }
+        if (waited < 0 && errno != EINTR)
+        {
+            // Not a result: `status` was never written, and zero would read as "exited with code 0".
+            isWaitFailed = true;
+            break;
+        }
         if (isCancelRequested.load())
         {
             kill(pid, SIGKILL);
@@ -192,10 +205,39 @@ ProcessResult RunProcess(
         const timespec pause{ 0, static_cast<long>(POLL_MS) * 1000000L };
         nanosleep(&pause, nullptr);
     }
-    result.m_ExitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    result.m_ExitCode = !isWaitFailed && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
     return result;
 }
+
+#ifndef _WIN32
+// A new directory that only this user can open, named unpredictably (mkdtemp makes it with mode 0700). A fixed folder such
+// as /tmp/prismlab_shaders can be created in advance by another user, who then reads or replaces the files DXC writes.
+// The parent is the user's cache folder when there is one, else the temp folder. Empty path when it cannot be made.
+fs::path MakePrivateDirectory(const char* prefix)
+{
+    fs::path parent;
+    if (const char* cacheHome = std::getenv("XDG_CACHE_HOME"); cacheHome != nullptr && cacheHome[0] == '/')
+    {
+        parent = fs::path(cacheHome) / "prismlab";
+    }
+    else if (const char* home = std::getenv("HOME"); home != nullptr && home[0] == '/')
+    {
+        parent = fs::path(home) / ".cache" / "prismlab";
+    }
+    std::error_code ec;
+    if (!parent.empty())
+    {
+        fs::create_directories(parent, ec);
+    }
+    if (parent.empty() || ec)
+    {
+        parent = fs::temp_directory_path(ec);  // mkdtemp keeps the new folder private even in a shared temp folder
+    }
+    std::string pattern = (parent / (std::string(prefix) + "XXXXXX")).string();
+    return mkdtemp(pattern.data()) != nullptr ? fs::path(pattern) : fs::path();
+}
+#endif
 
 bool ReadFileContents(const fs::path& path, std::string& out)
 {
@@ -264,6 +306,7 @@ struct ShaderService
     std::string m_LibraryError;  // why m_Library is null when it was requested
     std::string m_DxcIdentity;  // size and time of the DXC binary: part of every cache key
     fs::path m_WorkDirectory;
+    bool m_OwnsWorkDirectory = false;  // made by this service with mkdtemp: removed again in ShaderServiceDestroy
     mutable std::mutex m_Mutex;
     std::map<ResultKey, ResultSlot> m_Slots;
     std::unordered_map<u64, std::vector<u8>> m_MemoryCache;
@@ -559,7 +602,12 @@ ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSyste
     }
     else
     {
-        service->m_WorkDirectory = fs::temp_directory_path(ec) / "prismlab_shaders";
+#ifdef _WIN32
+        service->m_WorkDirectory = fs::temp_directory_path(ec) / "prismlab_shaders";  // %TEMP% is per user
+#else
+        service->m_WorkDirectory = MakePrivateDirectory("prismlab_shaders_");
+        service->m_OwnsWorkDirectory = true;
+#endif
     }
     fs::create_directories(service->m_WorkDirectory, ec);
     return service;
@@ -587,6 +635,11 @@ void ShaderServiceDestroy(ShaderService* service)
         service->m_Jobs->Wait(service->m_Pending);  // every submitted job holds a pointer to the service
     }
     DxcLibraryUnload(service->m_Library);
+    if (service->m_OwnsWorkDirectory && !service->m_WorkDirectory.empty())
+    {
+        std::error_code ec;
+        fs::remove_all(service->m_WorkDirectory, ec);
+    }
     delete service;
 }
 
@@ -621,13 +674,25 @@ double MeasureDxcStartup(const std::string& dxcPath)
         return -1.0;
     }
     std::error_code ec;
+#ifdef _WIN32
     const fs::path sink = fs::temp_directory_path(ec) / "prismlab_dxc_startup.txt";
+#else
+    const fs::path sinkDirectory = MakePrivateDirectory("prismlab_dxc_startup_");
+    if (sinkDirectory.empty())
+    {
+        return -1.0;
+    }
+    const fs::path sink = sinkDirectory / "output.txt";
+#endif
     const std::atomic<bool> neverCancel{ false };
     const auto start = std::chrono::steady_clock::now();
     const ProcessResult result = RunProcess({ dxcPath, "-?" }, neverCancel, sink);
     const double milliseconds =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     fs::remove(sink, ec);
+#ifndef _WIN32
+    fs::remove(sinkDirectory, ec);
+#endif
     return result.m_HasStarted && result.m_ExitCode == 0 ? milliseconds : -1.0;
 }
 

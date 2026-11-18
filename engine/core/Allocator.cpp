@@ -3,6 +3,7 @@
 // memory calls they share.
 #include <core/Allocator.h>
 
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 
@@ -35,12 +36,16 @@ namespace
     // ---- C runtime heap: malloc for the common alignments, the platform's aligned allocation above them. The sized free
     // says which of the two made the block, so no header is needed.
 
+    // What plain malloc guarantees here. core::MALLOC_ALIGNMENT (16) is what callers may ask for without thinking, but
+    // 32-bit MSVC malloc gives 8, so anything above this takes the aligned path instead of trusting malloc.
+    constexpr u64 CRT_MALLOC_ALIGNMENT = alignof(std::max_align_t);
+
     void* CrtHeapAllocate(void* context, u64 size, u64 alignment)
     {
         MARK_UNUSED(context);
         CORE_ASSERT(core::IsPowerOfTwo(alignment));
         const size_t bytes = static_cast<size_t>(size ? size : 1);
-        if (alignment <= core::MALLOC_ALIGNMENT)
+        if (alignment <= CRT_MALLOC_ALIGNMENT)
         {
             return std::malloc(bytes);
         }
@@ -65,7 +70,7 @@ namespace
     {
         MARK_UNUSED(context);
         MARK_UNUSED(size);
-        if (alignment <= core::MALLOC_ALIGNMENT)
+        if (alignment <= CRT_MALLOC_ALIGNMENT)
         {
             std::free(memory);
             return;
@@ -168,8 +173,10 @@ namespace
         MARK_UNUSED(memory);
         MARK_UNUSED(alignment);
         const u64 pageSize = core::GetPageSize();
-        // Within the pages already mapped: nothing to do. Growing past them would need the next pages to be free.
-        return core::AlignUp(newSize ? newSize : 1, pageSize) <= core::AlignUp(oldSize ? oldSize : 1, pageSize);
+        // Only an unchanged page count may keep the block. Shrinking by whole pages must fail: PageFree unmaps the size
+        // it is given (POSIX munmap), so a block that kept its old extent would leak the pages beyond the new size.
+        // Growing past the mapped pages would need the next pages to be free, so that fails too and callers copy.
+        return core::AlignUp(newSize ? newSize : 1, pageSize) == core::AlignUp(oldSize ? oldSize : 1, pageSize);
     }
 
     void PageFree(void* context, void* memory, u64 size, u64 alignment)

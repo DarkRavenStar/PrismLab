@@ -54,3 +54,14 @@ TEST_CASE("ArenaFromBufferAndCopyString")
     DestroyArena(arena);  // does not free the stack buffer
     CHECK(arena.m_Base == nullptr);
 }
+
+TEST_CASE("AllocateArrayFromArenaRefusesOverflowingCount")
+{
+    Arena arena = CreateArena(256);
+    // 8 bytes per element: this count makes sizeof(T) * count wrap around to 16, a size the arena can serve.
+    // Without the overflow check the caller would get 16 bytes for 2^61 + 2 elements.
+    const u64 wrappingCount = (~0ull / sizeof(u64)) + 2;
+    CHECK(AllocateArrayFromArena<u64>(arena, wrappingCount) == nullptr);
+    CHECK(arena.m_UsedSize == 0);  // the refused request took nothing
+    DestroyArena(arena);
+}

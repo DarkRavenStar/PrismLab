@@ -4,11 +4,11 @@
 // this frame stay valid while the GPU reads them), scratch (per thread, until the end of the current task).
 // USAGE (application, once):
 //   core::FrameArenas frames = core::CreateFrameArenas(256ull << 20);                     // reserve per frame slot
-//   core::ScratchArenas scratch = core::CreateScratchArenas(jobs.ThreadCount(), 1ull << 30);
+//   core::ScratchArenas scratch = core::CreateScratchArenas(jobs.ScratchSlotCount(), 1ull << 30);
 //   core::MemoryContext memory{ .m_Mode = mode, .m_Persistent = core::HeapAllocator(), .m_Frames = &frames, .m_Scratch = &scratch };
 //   every frame: core::BeginFrame(frames);   (after waiting for the GPU fence of the frame that used this slot)
 // USAGE (system or job):
-//   core::ScratchScope scratch(memory, jobs.CurrentThreadIndex());   // rewound when the scope ends
+//   core::ScratchScope scratch(memory, jobs.CurrentScratchSlot());   // rewound when the scope ends
 //   Compile(graph, core::GetPersistentAllocator(memory), scratch.m_Allocator);
 // AllocatorMode::GLOBAL turns every getter into CrtHeapAllocator, so the same code runs with plain malloc / free.
 #pragma once
@@ -44,19 +44,39 @@ namespace core
         return frames.m_Arenas[frames.m_CurrentSlot];
     }
 
-    // One table owned by the application, indexed by jobs::JobSystem::CurrentThreadIndex() (0 = main thread).
-    // engine/core does not know about the job system: the caller passes the index.
+    // A thread that owns no scratch slot (jobs::JobSystem::CurrentScratchSlot on a thread the system did not start).
+    // A ScratchScope opened with it takes the persistent heap instead of an arena.
+    constexpr u32 NO_SCRATCH_SLOT = 0xFFFFFFFFu;
+
+    // Which thread has scopes open on one slot (debug check, MemoryContext.cpp).
+    struct ScratchSlotOwner;
+
+    // One table owned by the application, indexed by jobs::JobSystem::CurrentScratchSlot() (0 = main thread). Size it
+    // with jobs::JobSystem::ScratchSlotCount(), which counts the blocking threads too.
+    // engine/core does not know about the job system: the caller passes the index ("slot"; m_ThreadCount is the
+    // number of slots). Every thread needs a slot of its own: the arenas have no lock, and a scope rewinds like a
+    // stack.
     struct ScratchArenas
     {
         Arena* m_Arenas = nullptr;  // m_ThreadCount * SCRATCH_ARENAS_PER_THREAD, thread-major
+        ScratchSlotOwner* m_SlotOwners = nullptr;  // m_ThreadCount records, used only while asserts are on
         u32 m_ThreadCount = 0;
     };
 
     ScratchArenas CreateScratchArenas(u32 threadCount, u64 reservePerArena);
     void DestroyScratchArenas(ScratchArenas& scratch);
     // The calling thread's scratch arena that is not `conflict` (pass the arena behind the scratch allocator you were
-    // given, or nullptr). Only the thread `threadIndex` may use the result.
+    // given, or nullptr). Only the thread `threadIndex` may use the result: with asserts on, it asserts that the slot
+    // is in the table and that no other thread has a ScratchScope open on it.
     Arena& GetScratchArena(ScratchArenas& scratch, u32 threadIndex, const Arena* conflict = nullptr);
+
+    // ScratchScope's bookkeeping (no-ops when asserts are off). The first scope a thread opens on a slot claims the
+    // slot for that thread until its last scope there ends; GetScratchArena then catches a second thread on the slot.
+    void BeginScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
+    void EndScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
+    // ScratchScopes open on the calling thread (0 when asserts are off). JobWaitKind::SUSPEND_FIBER asserts it is 0
+    // when a job parks: parked jobs resume in any order, which breaks the stack order a scope relies on.
+    u32 OpenScratchScopeCount();
 
     struct MemoryContext
     {
@@ -82,15 +102,20 @@ namespace core
 
     // A scratch allocation scope: arena + mark in PASSED mode, the C runtime heap in GLOBAL mode (where every temporary
     // must be freed by its owner, which core::Array and StdAllocator containers do in their destructors).
+    // `threadIndex` is the caller's slot (jobs::JobSystem::CurrentScratchSlot); NO_SCRATCH_SLOT takes the persistent
+    // heap, with the same rule as GLOBAL mode.
     struct ScratchScope
     {
         ScratchScope(const MemoryContext& memory, u32 threadIndex, const Arena* conflict = nullptr)
         {
-            if (memory.m_Mode == AllocatorMode::GLOBAL || !memory.m_Scratch)
+            if (memory.m_Mode == AllocatorMode::GLOBAL || !memory.m_Scratch || threadIndex == NO_SCRATCH_SLOT)
             {
                 m_Allocator = GetPersistentAllocator(memory);
                 return;
             }
+            BeginScratchSlotUse(*memory.m_Scratch, threadIndex);
+            m_Scratch = memory.m_Scratch;
+            m_Slot = threadIndex;
             m_Arena = &GetScratchArena(*memory.m_Scratch, threadIndex, conflict);
             m_Mark = GetArenaMark(*m_Arena);
             m_Allocator = ArenaAllocator(*m_Arena);
@@ -101,12 +126,18 @@ namespace core
             {
                 RewindArena(*m_Arena, m_Mark);
             }
+            if (m_Scratch)
+            {
+                EndScratchSlotUse(*m_Scratch, m_Slot);
+            }
         }
         ScratchScope(const ScratchScope&) = delete;
         ScratchScope& operator=(const ScratchScope&) = delete;
 
         Allocator m_Allocator{};
-        Arena* m_Arena = nullptr;  // nullptr in GLOBAL mode
+        Arena* m_Arena = nullptr;  // nullptr in GLOBAL mode and without a slot
         u64 m_Mark = 0;
+        ScratchArenas* m_Scratch = nullptr;  // the table whose slot this scope holds (EndScratchSlotUse)
+        u32 m_Slot = 0;
     };
 }  // namespace core

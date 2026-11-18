@@ -39,3 +39,28 @@ TEST_CASE("PoolZeroCapacity")
     CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);
     DestroyPool(pool);
 }
+
+TEST_CASE("PoolConstGetItemReadsTheSlot")
+{
+    // Instantiates the const overload of GetPoolItem, which did not compile while nothing used it.
+    Pool<Item> pool = CreatePool<Item>(2);
+    const u32 index = AllocatePoolSlot(pool);
+    GetPoolItem(pool, index).m_Value = 41;
+    const Pool<Item>& constPool = pool;
+    CHECK(GetPoolItem(constPool, index).m_Value == 41);
+    DestroyPool(pool);
+}
+
+TEST_CASE("PoolCreationFailureReturnsEmptyPool")
+{
+    // 4 billion slots of 1 KiB is 4 TiB: the allocation fails on every platform, so creation must report it.
+    struct Large
+    {
+        u8 m_Bytes[1024];
+    };
+    Pool<Large> pool = CreatePool<Large>(0xffffffffu);
+    CHECK(pool.m_Items == nullptr);
+    CHECK(pool.m_Capacity == 0);
+    CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);  // an empty pool behaves as a full one
+    DestroyPool(pool);
+}

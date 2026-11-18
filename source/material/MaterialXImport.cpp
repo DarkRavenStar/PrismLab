@@ -324,7 +324,9 @@ Source ReadValue(Importer& importer, const Node& consumer, std::string_view inpu
     const std::string_view type = xml::AttributeOr(input, "type");
     const u32 count = ComponentsOfTypeName(type);
     Vec4 value;
-    if (count == 0 || !ParseValue(xml::AttributeOr(input, "value"), count, value))
+    const std::string_view valueText = xml::AttributeOr(input, "value");
+    const bool isRead = type == "boolean" ? ParseBoolean(valueText, value.m_X) : ParseValue(valueText, count, value);
+    if (count == 0 || !isRead)
     {
         Warn
         (

@@ -17,7 +17,8 @@ namespace graph
 // inUse = 0 (every handle to it reads as stale, so stale-handle detection still works) but the slot stays off the free
 // list, so nothing else can take it. The slot is RELEASED (generation bumped, pushed on the free list) only when no
 // command can bring it back any more: the redo entry is discarded, the history is cleared, or history is off.
-// Because generations only ever grow, an old handle can never alias a later object (no ABA through undo).
+// Generations are 32 bits and wrap around after 2^32 releases of one slot (skipping 0), so an old handle could alias a
+// later object only after that many reuses of the same slot: stale-handle detection is not absolute.
 // Candidate for engine/core once a second module needs it.
 
 // Grows the pool to `newCapacity` slots, keeping every handle valid. False when out of memory (pool unchanged).

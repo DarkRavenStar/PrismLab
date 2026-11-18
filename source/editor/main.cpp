@@ -492,7 +492,7 @@ int main(int argc, char** argv)
         ScratchOwner(const ScratchOwner&) = delete;
         ScratchOwner& operator=(const ScratchOwner&) = delete;
         core::ScratchArenas m_Arenas;
-    } scratchOwner(jobSystem.ThreadCount());
+    } scratchOwner(jobSystem.ScratchSlotCount());  // creator, workers and blocking threads each own a slot
     const core::MemoryContext memoryContext{
         .m_Mode = core::DEFAULT_ALLOCATOR_MODE,
         .m_Persistent = core::HeapAllocator(),

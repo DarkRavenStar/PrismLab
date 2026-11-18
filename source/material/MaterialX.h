@@ -151,12 +151,17 @@ MaterialDescription DescribeGraph
 );
 // Adds the nodes, links and values of `description` to `graph` (created with MakeTypeRules()); node i of the description
 // becomes the i-th node added, so on an empty graph slot i = node i. Values land in `defaults`.
+// A link or value that names a node outside the description, or a socket the node does not have, is an error
+// (INVALID_ARGUMENT or the graph's own error) and never an out-of-range read. `failedLink`, when given, receives the index
+// of the link that failed, or NO_FAILED_LINK when the failure was not a link (a node, a value, or success).
+constexpr u32 NO_FAILED_LINK = 0xffffffffu;
 graph::Error BuildGraph
 (
     const MaterialDescription& description,
     const NodeCatalog& catalogue,
     graph::Graph& graph,
-    SocketDefaults& defaults
+    SocketDefaults& defaults,
+    u32* failedLink = nullptr
 );
 
 // A small sample material ("copper": checker and tint mixed into the base colour, Fresnel into metalness, a roughness

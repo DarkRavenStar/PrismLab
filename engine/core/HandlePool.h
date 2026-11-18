@@ -41,6 +41,10 @@ struct HandlePool
 };
 
 template <typename T>
+void DestroyHandlePool(HandlePool<T>& pool);
+
+    // Out of memory is reported by the result: an empty pool (m_Items == nullptr, m_Capacity == 0) that behaves as full.
+template <typename T>
 HandlePool<T> CreateHandlePool(u32 capacity)
 {
     static_assert(std::is_trivially_destructible_v<T>);
@@ -50,6 +54,11 @@ HandlePool<T> CreateHandlePool(u32 capacity)
     pool.m_Generations = static_cast<u32*>(std::calloc(slotCount, sizeof(u32)));
     pool.m_NextFree = static_cast<u32*>(std::calloc(slotCount, sizeof(u32)));
     pool.m_InUse = static_cast<u8*>(std::calloc(slotCount, sizeof(u8)));
+    if (!pool.m_Items || !pool.m_Generations || !pool.m_NextFree || !pool.m_InUse)
+    {
+        DestroyHandlePool(pool);  // frees whatever was allocated and leaves an empty pool: m_Items == nullptr, capacity 0
+        return pool;
+    }
     pool.m_Capacity = capacity;
     for (u32 i = capacity; i > 0; --i)
     {

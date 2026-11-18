@@ -7,6 +7,10 @@
 #include <cstring>
 #include <new>
 
+#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+#include <intrin.h>
+#endif
+
 #include <core/Assert.h>
 
 namespace
@@ -38,6 +42,18 @@ namespace
         return result;
     }
 
+    // Tells the CPU this is a spin loop (saves power, frees the hyper-thread sibling). The same instructions as
+    // JOBS_CPU_PAUSE in jobs/JobSystem.cpp; core cannot include that file, so the three-line table is repeated here.
+#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+#define BINNED_CPU_PAUSE() _mm_pause()
+#elif defined(__x86_64__) || defined(__i386__)
+#define BINNED_CPU_PAUSE() __builtin_ia32_pause()
+#elif defined(__aarch64__) || defined(__arm__)
+#define BINNED_CPU_PAUSE() __asm__ __volatile__("yield")
+#else
+#define BINNED_CPU_PAUSE() ((void)0)
+#endif
+
     struct SpinLock
     {
         explicit SpinLock(std::atomic<bool>& flag)
@@ -47,6 +63,7 @@ namespace
             {
                 while (m_Flag.load(std::memory_order_relaxed))
                 {
+                    BINNED_CPU_PAUSE();
                 }
             }
         }
@@ -60,35 +77,67 @@ namespace
         std::atomic<bool>& m_Flag;
     };
 
-    // Takes a new span for `sizeClass` and records it; false when the OS is out of memory.
-    bool AddSpan(core::BinnedHeap& heap, core::BinnedHeapClass& sizeClass)
+    // Appends `span` to the heap's span list so DestroyBinnedHeap can release it; false when the list cannot grow.
+    // The list is replaced outside the lock: the lock guards only the pointer swap and the append, never an OS call
+    // (a thread holding it while the kernel maps pages would stall every other thread that needs a new span).
+    bool RecordSpan(core::BinnedHeap& heap, void* span)
+    {
+        for (;;)
+        {
+            u32 capacity = 0;
+            {
+                SpinLock lock(heap.m_IsSpanListLocked);
+                if (heap.m_SpanCount < heap.m_SpanCapacity)
+                {
+                    heap.m_Spans[heap.m_SpanCount++] = span;
+                    return true;
+                }
+                capacity = heap.m_SpanCapacity ? heap.m_SpanCapacity * 2 : INITIAL_SPAN_CAPACITY;
+            }
+            void** grown = static_cast<void**>(core::Allocate(core::PageAllocator(), sizeof(void*) * capacity, alignof(void*)));
+            if (!grown)
+            {
+                return false;
+            }
+            void** replaced = nullptr;
+            u32 replacedCapacity = 0;
+            {
+                SpinLock lock(heap.m_IsSpanListLocked);
+                if (heap.m_SpanCapacity < capacity)
+                {
+                    if (heap.m_SpanCount > 0)
+                    {
+                        std::memcpy(grown, heap.m_Spans, sizeof(void*) * heap.m_SpanCount);
+                    }
+                    replaced = heap.m_Spans;
+                    replacedCapacity = heap.m_SpanCapacity;
+                    heap.m_Spans = grown;
+                    heap.m_SpanCapacity = capacity;
+                    grown = nullptr;
+                }
+            }
+            // Either the old list (we replaced it) or our spare one (another thread grew first) is released here.
+            if (grown)
+            {
+                core::Free(core::PageAllocator(), grown, sizeof(void*) * capacity, alignof(void*));
+            }
+            else if (replaced)
+            {
+                core::Free(core::PageAllocator(), replaced, sizeof(void*) * replacedCapacity, alignof(void*));
+            }
+        }
+    }
+
+    // Takes a fresh span from the OS (no lock held) and records it. nullptr when the OS is out of memory.
+    u8* TakeNewSpan(core::BinnedHeap& heap)
     {
         u8* span = static_cast<u8*>(core::Allocate(core::PageAllocator(), core::BINNED_HEAP_SPAN_SIZE, 1));
-        if (!span)
+        if (span && !RecordSpan(heap, span))
         {
-            return false;
+            core::Free(core::PageAllocator(), span, core::BINNED_HEAP_SPAN_SIZE, 1);
+            return nullptr;
         }
-        {
-            SpinLock lock(heap.m_IsSpanListLocked);
-            if (heap.m_SpanCount == heap.m_SpanCapacity)
-            {
-                const u32 capacity = heap.m_SpanCapacity ? heap.m_SpanCapacity * 2 : INITIAL_SPAN_CAPACITY;
-                void* spans = core::Reallocate(core::PageAllocator(), heap.m_Spans, sizeof(void*) * heap.m_SpanCapacity,
-                                               sizeof(void*) * capacity, alignof(void*));
-                if (!spans)
-                {
-                    core::Free(core::PageAllocator(), span, core::BINNED_HEAP_SPAN_SIZE, 1);
-                    return false;
-                }
-                heap.m_Spans = static_cast<void**>(spans);
-                heap.m_SpanCapacity = capacity;
-            }
-            heap.m_Spans[heap.m_SpanCount++] = span;
-        }
-        // Blocks are carved lazily: untouched pages of the span are never written.
-        sizeClass.m_SpanCursor = span;
-        sizeClass.m_SpanEnd = span + core::BINNED_HEAP_SPAN_SIZE - core::BINNED_HEAP_SPAN_SIZE % sizeClass.m_BlockSize;
-        return true;
+        return span;
     }
 
     void* BinnedAllocate(void* context, u64 size, u64 alignment)
@@ -105,23 +154,42 @@ namespace
             return block;
         }
         core::BinnedHeapClass& sizeClass = heap.m_Classes[classIndex];
-        SpinLock lock(sizeClass.m_IsLocked);
-        void* block = sizeClass.m_FreeHead;
-        if (block)
+        for (;;)
         {
-            std::memcpy(&sizeClass.m_FreeHead, block, sizeof(void*));
-        }
-        else
-        {
-            if (sizeClass.m_SpanCursor == sizeClass.m_SpanEnd && !AddSpan(heap, sizeClass))
+            {
+                SpinLock lock(sizeClass.m_IsLocked);
+                void* block = sizeClass.m_FreeHead;
+                if (block)
+                {
+                    std::memcpy(&sizeClass.m_FreeHead, block, sizeof(void*));
+                }
+                else if (sizeClass.m_SpanCursor != sizeClass.m_SpanEnd)
+                {
+                    block = sizeClass.m_SpanCursor;
+                    sizeClass.m_SpanCursor += sizeClass.m_BlockSize;
+                }
+                if (block)
+                {
+                    ++sizeClass.m_UsedCount;
+                    return block;
+                }
+            }
+            // The class is out of blocks: the OS call happens with the lock released.
+            u8* span = TakeNewSpan(heap);
+            if (!span)
             {
                 return nullptr;
             }
-            block = sizeClass.m_SpanCursor;
-            sizeClass.m_SpanCursor += sizeClass.m_BlockSize;
+            // Blocks are carved lazily: untouched pages of the span are never written.
+            SpinLock lock(sizeClass.m_IsLocked);
+            if (!sizeClass.m_FreeHead && sizeClass.m_SpanCursor == sizeClass.m_SpanEnd)
+            {
+                sizeClass.m_SpanCursor = span;
+                sizeClass.m_SpanEnd = span + core::BINNED_HEAP_SPAN_SIZE - core::BINNED_HEAP_SPAN_SIZE % sizeClass.m_BlockSize;
+            }
+            // Otherwise another thread refilled the class first: this span stays recorded (released at destroy) and the
+            // loop serves the request from what that thread installed. The race is rare and costs one span of address space.
         }
-        ++sizeClass.m_UsedCount;
-        return block;
     }
 
     bool BinnedResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)

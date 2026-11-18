@@ -463,6 +463,77 @@ TEST_CASE(ImportRejectsMalformedAndSurvivesTruncation)
     }
 }
 
+// A boolean reads as 0 or 1 (it used to warn "cannot be read"); nan, inf, hex floats and trailing text are not numbers.
+TEST_CASE(ImportReadsBooleansAndRejectsNonFiniteNumbers)
+{
+    auto importMetalness = [](const char* type, const char* value, MaterialDescription& d, Report& report)
+    {
+        const std::string text = std::string("<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\">") +
+                                 "<input name=\"base_metalness\" type=\"" + type + "\" value=\"" + value + "\" />" +
+                                 "</open_pbr_surface></materialx>";
+        return ImportMaterialX(text, Catalog(), {}, d, report);
+    };
+    const u32 metalnessInput = 1;
+    {
+        MaterialDescription d;
+        Report report;
+        TEST_REQUIRE(importMetalness("boolean", "true", d, report));
+        const u32 surface = FindNode(d, "OpenPbrSurface");
+        TEST_CHECK(surface != 0xffffffffu && report.Count(Severity::WARNING) == 0);
+        TEST_CHECK(ValueIs(d, surface, metalnessInput, 1.0f));
+    }
+    {
+        MaterialDescription d;
+        Report report;
+        TEST_REQUIRE(importMetalness("boolean", "false", d, report));
+        TEST_CHECK(report.Count(Severity::WARNING) == 0 && ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, 0.0f));
+    }
+    for (const char* value : { "nan", "inf", "-inf", "infinity", "0x1p3", "1.5abc", "1e999" })
+    {
+        MaterialDescription d;
+        Report report;
+        TEST_REQUIRE(importMetalness("float", value, d, report));
+        TEST_CHECK(HasMessage(report, Severity::WARNING, "cannot be read"));
+        // The rejected value leaves the input at its catalogue default.
+        const Vec4 defaultValue = Catalog().m_Sockets.m_Default[Catalog().m_InputBegin[FindKind(Catalog(), "OpenPbrSurface")] + metalnessInput];
+        TEST_CHECK(ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, defaultValue.m_X));
+    }
+    {
+        MaterialDescription d;
+        Report report;
+        TEST_REQUIRE(importMetalness("boolean", "maybe", d, report));
+        TEST_CHECK(HasMessage(report, Severity::WARNING, "cannot be read"));
+    }
+}
+
+// A link or value that names a node outside the description is reported with its index, never indexed.
+TEST_CASE(BuildGraphRejectsBadIndicesAndNamesTheFailingLink)
+{
+    MaterialDescription d = MakeSampleDescription(Catalog(), "copper");
+    TEST_REQUIRE(!d.m_Nodes.empty() && d.m_Links.size() >= 3);
+    const auto build = [&](const MaterialDescription& description, u32* failedLink)
+    {
+        graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules() });
+        SocketDefaults defaults;
+        const graph::Error error = BuildGraph(description, Catalog(), g, defaults, failedLink);
+        graph::DestroyGraph(g);
+        return error;
+    };
+    u32 failedLink = NO_FAILED_LINK;
+    TEST_CHECK(build(d, &failedLink) == graph::Error::NONE && failedLink == NO_FAILED_LINK);
+    MaterialDescription badNode = d;
+    badNode.m_Links[2].m_FromNode = 9999;
+    TEST_CHECK(build(badNode, &failedLink) == graph::Error::INVALID_ARGUMENT && failedLink == 2);
+    MaterialDescription badSocket = d;
+    badSocket.m_Links[1].m_ToInput = 200;
+    failedLink = NO_FAILED_LINK;
+    TEST_CHECK(build(badSocket, &failedLink) != graph::Error::NONE && failedLink == 1);
+    MaterialDescription badValue = d;
+    badValue.m_Values[0].m_Node = 9999;
+    failedLink = NO_FAILED_LINK;
+    TEST_CHECK(build(badValue, &failedLink) == graph::Error::INVALID_ARGUMENT && failedLink == NO_FAILED_LINK);
+}
+
 TEST_CASE(ExportedTextureSlotsAndScaleRoundTrip)
 {
     MaterialDescription d;

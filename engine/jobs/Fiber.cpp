@@ -56,14 +56,20 @@ struct StackMapping
     std::size_t m_StackSize = 0;
 };
 
-// Returns false when the address space or the protection change cannot be had. Pages are committed on first touch,
-// so an unused stack still costs only address space.
+// Returns false when the address space or the protection change cannot be had. Pages are committed on first touch.
+// MAP_NORESERVE keeps an unused stack at address space only: without it, a system in strict overcommit mode
+// (vm.overcommit_memory = 2) charges the whole writable mapping against its commit limit up front.
 bool MapStackWithGuard(u32 stackSize, StackMapping& mapping)
 {
     const std::size_t pageSize = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));  // 4 KB, or 16 KB on some arm64
     const std::size_t usableSize = (static_cast<std::size_t>(stackSize) + pageSize - 1) & ~(pageSize - 1);
     const std::size_t guardSize = STACK_GUARD_PAGE_COUNT * pageSize;
-    void* base = mmap(nullptr, guardSize + usableSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+#if defined(MAP_NORESERVE)
+    constexpr int STACK_MAP_FLAGS = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
+#else
+    constexpr int STACK_MAP_FLAGS = MAP_PRIVATE | MAP_ANONYMOUS;
+#endif
+    void* base = mmap(nullptr, guardSize + usableSize, PROT_READ | PROT_WRITE, STACK_MAP_FLAGS, -1, 0);
     if (base == MAP_FAILED)
     {
         return false;

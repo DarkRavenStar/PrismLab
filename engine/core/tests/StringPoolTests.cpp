@@ -52,3 +52,34 @@ TEST_CASE("StringPoolGrowsAndKeepsIds")
     CHECK(pool.m_StringCount == STRING_COUNT);
     DestroyStringPool(pool);
 }
+
+TEST_CASE("StringPoolInternsTextWithEmbeddedNulOnce")
+{
+    StringPool pool = CreateStringPool();
+    const std::string_view text("a\0b", 3);
+    const StringId first = InternString(pool, text);
+    const StringId second = InternString(pool, text);
+    CHECK(first == second);
+    CHECK(pool.m_StringCount == 1);
+    CHECK(GetStringView(pool, first) == text);
+    // "a" is a prefix of "a\0b" up to the NUL: it must stay a different string.
+    const StringId prefix = InternString(pool, "a");
+    CHECK(prefix != first);
+    CHECK(GetStringView(pool, prefix) == "a");
+    DestroyStringPool(pool);
+}
+
+TEST_CASE("StringPoolRefusesTextTooLongForItsOffsets")
+{
+    if constexpr (sizeof(size_t) > 4)
+    {
+        StringPool pool = CreateStringPool();
+        char dummy = 'x';
+        // Never read: the size check comes before hashing. Offsets are 32 bits, so 4 GiB cannot be stored.
+        const std::string_view tooLong(&dummy, static_cast<size_t>(0x100000000ull));
+        CHECK(InternString(pool, tooLong) == StringId{});
+        CHECK(FindString(pool, tooLong) == StringId{});
+        CHECK(pool.m_StringCount == 0);
+        DestroyStringPool(pool);
+    }
+}

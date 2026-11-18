@@ -432,6 +432,73 @@ TEST_CASE(MalformedGraphs)
     }
 }
 
+// ValidateIr checks the immediate of every instruction against its operation, and the argument count of every operation.
+TEST_CASE(ValidateIrRejectsBadImmediatesAndArity)
+{
+    // A valid prefix: a constant uv-sized value (f2) and a float, then one instruction under test.
+    struct Case
+    {
+        const char* m_Name;
+        Op m_Op;
+        ValueType m_Type;
+        u32 m_Immediate;
+        u32 m_ArgumentCount;  // arguments are value 0 (f2) and value 1 (f1)
+    };
+    const Case cases[] = {
+        { "attribute past the table", Op::ATTRIBUTE, ValueType::F2, static_cast<u32>(Attribute::STRING_COUNT), 0 },
+        { "extract component 4", Op::EXTRACT, ValueType::F1, 4, 1 },
+        { "extract past the argument (f2 has x, y)", Op::EXTRACT, ValueType::F1, 2, 1 },
+        { "builtin past the table", Op::CALL, ValueType::F3, static_cast<u32>(Builtin::STRING_COUNT), 2 },
+        { "checker with one argument", Op::CALL, ValueType::F3, static_cast<u32>(Builtin::CHECKER), 1 },
+        { "saturate with two arguments", Op::SATURATE, ValueType::F1, 0, 2 },
+        { "normalize with no argument", Op::NORMALIZE, ValueType::F2, 0, 0 },
+        { "combine with one argument", Op::COMBINE_XYZ, ValueType::F3, 0, 1 },
+    };
+    for (const Case& testCase : cases)
+    {
+        Ir ir;
+        ir.m_Constants.push_back({ 1.0f, 2.0f, 0.0f, 0.0f });
+        AppendInstruction(ir, Op::CONSTANT, ValueType::F2, {}, 0, {});
+        AppendInstruction(ir, Op::CONSTANT, ValueType::F1, {}, 0, {});
+        const u32 arguments[] = { 0, 1 };
+        EmitArgs(ir, testCase.m_Op, testCase.m_Type, arguments, testCase.m_ArgumentCount, testCase.m_Immediate, {});
+        std::string error;
+        const bool isValid = ValidateIr(ir, &error);
+        // The IR also lacks an output, so require the message of the instruction, not only a failure.
+        if (isValid || error.find("instruction %2") == std::string::npos)
+        {
+            std::printf("not rejected as expected: %s (%s)\n", testCase.m_Name, error.c_str());
+            TEST_CHECK(false);
+        }
+    }
+}
+
+// A folded constant that is not finite (0 ^ -1) is a diagnostic on its source node; no HLSL is produced for it.
+TEST_CASE(NonFiniteConstantIsADiagnosticOnItsNode)
+{
+    Fixture f;
+    const graph::NodeHandle power = f.AddNode("Power");
+    f.SetInputDefault(power, 0, 0.0f);
+    f.SetInputDefault(power, 1, -1.0f);
+    const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+    f.Link(power, 0, surface, 1);
+    const graph::NodeHandle output = f.AddNode("MaterialOutput");
+    f.Link(surface, 0, output, 0);
+    TEST_REQUIRE(f.m_AllSucceeded);
+    CompileRequest request{ .m_Graph = &f.m_Graph, .m_Defaults = &f.m_Defaults, .m_Options = { .m_BakeDefaults = true } };
+    jobs::JobSystem jobSystem(0);
+    CompileResult result;
+    CompileMaterials({ .m_Jobs = &jobSystem }, TestCatalog(), { &request, 1 }, { &result, 1 });
+    TEST_CHECK(!result.m_IsOk);
+    TEST_CHECK(result.m_Hlsl.empty());
+    bool isOnPowerNode = false;
+    for (const Diagnostic& diagnostic : result.m_Diagnostics)
+    {
+        isOnPowerNode |= diagnostic.m_Code == DiagnosticCode::NON_FINITE_CONSTANT && diagnostic.m_Node == power;
+    }
+    TEST_CHECK(isOnPowerNode);
+}
+
 namespace
 {
 // A 2 x 2 RGBA8 test texture: red, green / blue, yellow (top row first).
@@ -833,7 +900,7 @@ TEST_CASE(CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem)
     for (const u32 workers : WORKER_COUNTS)
     {
         jobs::JobSystem jobSystem(workers);
-        core::ScratchArenas scratch = core::CreateScratchArenas(jobSystem.ThreadCount(), ARENA_RESERVE);
+        core::ScratchArenas scratch = core::CreateScratchArenas(jobSystem.ScratchSlotCount(), ARENA_RESERVE);
         const core::MemoryContext memory{
             .m_Mode = core::AllocatorMode::PASSED,
             .m_Persistent = core::HeapAllocator(),

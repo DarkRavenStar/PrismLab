@@ -614,3 +614,68 @@ TEST_CASE("MimallocScratchScopeFreesEverythingAtTheEnd")
     DestroyMimallocHeap(heap);
     CHECK(heap.m_Heap == nullptr);
 }
+
+namespace
+{
+    u32 g_FailedAssertCount = 0;
+
+    void CountFailedAsserts(const char*, const char*, const char*, int)
+    {
+        ++g_FailedAssertCount;
+    }
+}  // namespace
+
+TEST_CASE("BlockPoolDoubleFreeIsRefused")
+{
+    BlockPool pool = CreateBlockPool(32, 16, 4);
+    void* first = AllocateBlock(pool);
+    void* second = AllocateBlock(pool);
+    REQUIRE((first && second));
+    FreeBlock(pool, first);
+    g_FailedAssertCount = 0;
+    const AssertHandler previous = SetAssertHandler(CountFailedAsserts);
+    FreeBlock(pool, first);  // the block is already free
+    SetAssertHandler(previous);
+#if CORE_ASSERTS_ENABLED
+    CHECK(g_FailedAssertCount == 1);  // debug builds report it
+#endif
+    // Either way the free list must not hold the block twice: two allocations never return the same block.
+    CHECK(pool.m_UsedCount == 1);
+    void* thirdBlock = AllocateBlock(pool);
+    void* fourthBlock = AllocateBlock(pool);
+    CHECK(thirdBlock != fourthBlock);
+    CHECK(pool.m_UsedCount == 3);
+    DestroyBlockPool(pool);
+}
+
+TEST_CASE("StackBackEndPopsAfterAlignedBlocks")
+{
+    StackAllocator stack = CreateStackAllocator(1024);
+    REQUIRE(stack.m_Base);
+    Allocator back = StackBackAllocator(stack);
+    void* small = Allocate(back, 10, 1);
+    void* aligned = Allocate(back, 10, 64);  // aligning down leaves padding between the two blocks
+    REQUIRE((small && aligned));
+    CHECK(IsAligned(aligned, 64));
+    Free(back, aligned, 10, 64);
+    Free(back, small, 10, 1);
+    CHECK(stack.m_BackSize == 0);  // the padding was given back with the blocks
+    void* again = Allocate(back, 10, 64);
+    CHECK(again != nullptr);
+    Free(back, again, 10, 64);
+    CHECK(stack.m_BackSize == 0);
+    DestroyStackAllocator(stack);
+}
+
+TEST_CASE("PageAllocatorResizeSucceedsOnlyWithTheSamePageCount")
+{
+    const u64 pageSize = GetPageSize();
+    Allocator pages = PageAllocator();
+    void* memory = Allocate(pages, pageSize * 3, 1);
+    REQUIRE(memory);
+    // Shrinking by whole pages must report false: the page free later unmaps the size it is given, and POSIX would
+    // leak the pages beyond it if the block silently kept its old extent.
+    CHECK(!Resize(pages, memory, pageSize * 3, pageSize, 1));
+    CHECK(Resize(pages, memory, pageSize * 3, pageSize * 2 + 1, 1));  // same three pages
+    Free(pages, memory, pageSize * 3, 1);
+}

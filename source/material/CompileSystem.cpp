@@ -42,6 +42,11 @@ void CompileMaterial
         result.m_Diagnostics.push_back({ .m_Code = DiagnosticCode::INVALID_IR, .m_Message = error });
         return;
     }
+    if (!CheckFiniteConstants(result.m_Ir, result.m_Diagnostics))
+    {
+        result.m_IsOk = false;
+        return;
+    }
     result.m_Hlsl = EmitHlsl(result.m_Ir);
 }
 
@@ -63,7 +68,9 @@ void CompileMaterials
         1,
         [&](u32 begin, u32 end, u32)
         {
-            const u32 threadIndex = jobSystem.CurrentThreadIndex();
+            // The scratch slot, not CurrentThreadIndex: that is 0 for blocking and foreign threads too, so a chunk they
+            // run would share the main thread's arena.
+            const u32 threadIndex = jobSystem.CurrentScratchSlot();
             for (u32 i = begin; i < end; ++i)
             {
                 CompileMaterial(context, threadIndex, catalogue, requests[i], results[i]);

@@ -69,11 +69,17 @@ namespace
         MARK_UNUSED(alignment);
         core::StackAllocator& stack = *static_cast<core::StackAllocator*>(context);
         const u64 offset = static_cast<u64>(static_cast<u8*>(memory) - stack.m_Base);
-        if (offset == stack.m_Capacity - stack.m_BackSize)
+        if (stack.m_BackBlockCount == 0 || offset != stack.m_Capacity - stack.m_BackSize)
         {
-            // The top of the back stack is its lowest address; the block ends at the previous top plus padding, which
-            // is not recorded, so a pop returns the block's bytes and leaves the alignment padding until the rewind.
-            stack.m_BackSize -= size;
+            return;  // not the top block: it is released by a rewind
+        }
+        // The top of the back stack is its lowest address. The block ends where the previous block started minus the
+        // padding that aligning it down left, and only the record knows that padding, so it restores the old size.
+        const core::StackBackBlock& newest = stack.m_BackBlocks[stack.m_BackBlockCount - 1];
+        if (newest.m_Start == offset)
+        {
+            stack.m_BackSize = newest.m_PreviousBackSize;
+            --stack.m_BackBlockCount;
         }
     }
 
@@ -145,6 +151,10 @@ namespace core
             return nullptr;
         }
         const u64 start = alignedAddress - base;
+        if (stack.m_BackBlockCount < STACK_BACK_BLOCK_HISTORY)
+        {
+            stack.m_BackBlocks[stack.m_BackBlockCount++] = StackBackBlock{ .m_Start = start, .m_PreviousBackSize = stack.m_BackSize };
+        }
         stack.m_BackSize = stack.m_Capacity - start;
         UpdatePeak(stack);
         return stack.m_Base + start;
@@ -161,6 +171,11 @@ namespace core
         {
             CORE_ASSERT(mark.m_Size <= stack.m_BackSize);
             stack.m_BackSize = mark.m_Size;
+            // Blocks that began at or after the mark are gone with it.
+            while (stack.m_BackBlockCount > 0 && stack.m_BackBlocks[stack.m_BackBlockCount - 1].m_PreviousBackSize >= mark.m_Size)
+            {
+                --stack.m_BackBlockCount;
+            }
         }
     }
 

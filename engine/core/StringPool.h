@@ -18,7 +18,7 @@ struct StringId
 
 struct StringPool
 {
-    char* m_Characters = nullptr;  // byte 0 is a NUL so offset 0 is the empty string
+    char* m_Characters = nullptr;  // byte 0 is a NUL so offset 0 is the empty string; then [u32 length][text][NUL] per string
     u32 m_UsedCharacterCount = 0;
     u32 m_CharacterCapacity = 0;
     u32* m_Slots = nullptr;  // open-addressing table of offsets into chars (0 = empty slot)
@@ -26,10 +26,12 @@ struct StringPool
     u32 m_StringCount = 0;
 };
 
+    // Out of memory gives an empty pool (m_Characters == nullptr); InternString and FindString then return the null id.
 StringPool CreateStringPool(u32 initialCharacterCapacity = 4096);
 void DestroyStringPool(StringPool& pool);
 
-    // Interns `text` (copying it on first sight) and returns its id.
+    // Interns `text` (copying it on first sight) and returns its id. Text may contain NUL characters; GetStringView keeps
+    // them. Returns the null id (0) for empty text, for text of 4 GiB or more, and when memory runs out (nothing changes).
 StringId InternString(StringPool& pool, std::string_view text);
 
     // The interned text. The pointer is invalidated by the next InternString call (the buffer may grow); keep the id.

@@ -24,6 +24,10 @@ struct Pool
 };
 
 template <typename T>
+void DestroyPool(Pool<T>& pool);
+
+    // Out of memory is reported by the result: an empty pool (m_Items == nullptr, m_Capacity == 0) that behaves as full.
+template <typename T>
 Pool<T> CreatePool(u32 capacity)
 {
     static_assert(std::is_trivially_destructible_v<T>);
@@ -32,6 +36,11 @@ Pool<T> CreatePool(u32 capacity)
     pool.m_Items = static_cast<T*>(std::calloc(slotCount, sizeof(T)));
     pool.m_NextFree = static_cast<u32*>(std::calloc(slotCount, sizeof(u32)));
     pool.m_InUse = static_cast<u8*>(std::calloc(slotCount, sizeof(u8)));
+    if (!pool.m_Items || !pool.m_NextFree || !pool.m_InUse)
+    {
+        DestroyPool(pool);  // frees whatever was allocated and leaves an empty pool: m_Items == nullptr, capacity 0
+        return pool;
+    }
     pool.m_Capacity = capacity;
     for (u32 i = capacity; i > 0; --i)
     {
@@ -98,6 +107,6 @@ template <typename T>
 const T& GetPoolItem(const Pool<T>& pool, u32 index)
 {
     CORE_ASSERT(IsPoolSlotUsed(pool, index));
-    return pool.items[index];
+    return pool.m_Items[index];
 }
 }  // namespace core

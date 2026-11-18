@@ -35,6 +35,7 @@ enum class DiagnosticCode : u8
     INVALID_IR,  // ValidateIr found a broken instruction (a compiler bug)
     NOT_CONSTANT,  // an input read at compile time (ImageTexture slot) has a link
     OUT_OF_MEMORY,  // the scratch allocator ran out
+    NON_FINITE_CONSTANT,  // a constant or parameter is infinite or NaN (0 ^ -1 folds to infinity): no valid shader text
 };
 
 struct Diagnostic
@@ -88,8 +89,14 @@ inline bool Lower
     return Lower(graph, catalogue, defaults, options, ir, diagnostics, core::HeapAllocator());
 }
 
-// Structural checks: arguments defined before use, argument types, exactly one OUTPUT last-reachable.
+// Structural checks: arguments defined before use, argument count and types, the immediate of every operation (attribute,
+// component, builtin, slot, index) in range, exactly one OUTPUT last-reachable.
 bool ValidateIr(const Ir& ir, std::string* error);
+
+// Adds one NON_FINITE_CONSTANT diagnostic per constant or parameter that is infinite or NaN, on the node it came from.
+// Run it after Optimize (folding creates most of them; dead constants are gone by then) and before EmitHlsl: the HLSL text
+// has no spelling for those values. True when every constant is finite.
+bool CheckFiniteConstants(const Ir& ir, std::vector<Diagnostic>& diagnostics);
 
 META_STRUCT(inspect, stats)
 struct OptimizeStats

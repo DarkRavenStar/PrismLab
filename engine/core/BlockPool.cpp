@@ -99,7 +99,20 @@ namespace core
             return;
         }
         CORE_ASSERT_MESSAGE(OwnsBlock(pool, block), "block does not belong to this pool");
-        CORE_ASSERT(pool.m_UsedCount > 0);
+#if CORE_ASSERTS_ENABLED
+        // Debug builds walk the whole free list: a block that is already on it is a double free, wherever it sits.
+        for (void* free = pool.m_FreeHead; free; std::memcpy(&free, free, sizeof(void*)))
+        {
+            CORE_ASSERT_MESSAGE(free != block, "block freed twice");
+        }
+#endif
+        // Cheap checks that stay in release builds: the free list is threaded through the blocks, so freeing the same
+        // block twice in a row would make it point at itself and hand it out twice. These refuse that case and a free
+        // with nothing allocated. A double free that is not directly repeated is caught only by the debug walk above.
+        if (block == pool.m_FreeHead || pool.m_UsedCount == 0)
+        {
+            return;
+        }
         std::memcpy(block, &pool.m_FreeHead, sizeof(void*));
         pool.m_FreeHead = block;
         --pool.m_UsedCount;

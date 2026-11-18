@@ -46,10 +46,16 @@ void* AllocateFromArena(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_AL
 void* AllocateFromArenaUninitialized(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
 
     // Typed array of `count` zeroed elements; T must be trivially destructible (the arena never runs destructors).
+    // nullptr when the arena is full or sizeof(T) * count does not fit in 64 bits.
 template <typename T>
 T* AllocateArrayFromArena(Arena& arena, u64 count)
 {
     static_assert(std::is_trivially_destructible_v<T>);
+        // Same guard as core::AllocateArray: a product that wraps around would hand out less than `count` elements.
+    if (count > ~0ull / sizeof(T))
+    {
+        return nullptr;
+    }
     return static_cast<T*>(AllocateFromArena(arena, sizeof(T) * count, alignof(T)));
 }
 
