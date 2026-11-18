@@ -10,7 +10,7 @@
 //   const reflect::TypeInfo* t = reflect::TypeOf<Transform>(registry);
 //   for (const reflect::FieldInfo& f : reflect::Fields(*t)) { ... f.m_Name, f.m_Offset, f.m_Type ... }
 // CALLED BY: generated *.meta.cpp files, reflect/Json.h, tests and tools.
-// EXTENDING: a new builtin type is a TypeKind value plus a row in Registry.cpp BUILTINS (and the JSON and binary switches).
+// EXTENDING: a new builtin type is a TypeCode value plus a row in Registry.cpp BUILTINS (and the JSON and binary switches).
 #pragma once
 
 #include <string>
@@ -23,7 +23,7 @@
 
 namespace reflect
 {
-enum class TypeKind : u8
+enum class TypeCode : u8
 {
     NONE,
     BOOL,
@@ -42,7 +42,7 @@ enum class TypeKind : u8
     STRUCT,
 };
 
-enum class ContainerKind : u8
+enum class ContainerType : u8
 {
     NONE,
     ARRAY,  // m_Count elements in place (T m[N], std::array<T, N>)
@@ -82,7 +82,7 @@ struct FieldInfo
     u32 m_Offset;
     u32 m_ElementSize;  // sizeof one element (the member itself when not a container)
     u32 m_Count;  // elements in place for ARRAY, else 1
-    ContainerKind m_Container;
+    ContainerType m_Container;
     u32 m_Flags;  // field_flags
     const VectorOperations* m_VectorOperations;
     const Attribute* m_Attributes;
@@ -104,9 +104,9 @@ struct TypeInfo
     const char* m_Name;  // qualified: "ns::Transform"
     const char* m_Namespace;  // "ns" or "": where the table variant looks up spelled field type names
     u64 m_Id;  // core::Fnv1a64(m_Name)
-    TypeKind m_Kind;
+    TypeCode m_Type;
     u32 m_Size;
-    u32 m_Align;
+    u32 m_AlignmentBytes;
     FieldInfo* m_Fields;  // STRUCT; mutable so Finalize can store the resolved field types
     u32 m_FieldCount;
     const EnumValue* m_EnumValues;  // ENUM
@@ -120,7 +120,7 @@ struct TypeInfo
 };
 
 // .meta table records (`@node Mix { ... }`), kept as generic string trees for the consumer to interpret.
-enum class ValueKind : u8
+enum class MetaValueType : u8
 {
     WORD,
     STRING,
@@ -130,7 +130,7 @@ enum class ValueKind : u8
 
 struct MetaValue
 {
-    ValueKind m_Kind;
+    MetaValueType m_Type;
     const char* m_Key;  // "" for positional list items
     const char* m_Text;  // WORD / STRING; for `name: type = default` items the type
     const char* m_Default;  // "" when none
@@ -140,7 +140,7 @@ struct MetaValue
 
 struct Record
 {
-    const char* m_Kind;  // "node"
+    const char* m_Type;  // "node"
     const char* m_Name;  // "Mix"
     const MetaValue* m_Entries;
     u32 m_EntryCount;

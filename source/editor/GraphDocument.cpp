@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include <editor/GraphDocument.h>
-#include <editor/MockNodeKinds.h>
+#include <editor/MockNodeTypes.h>
 #include <editor/NodeSettingsInspector.h>
 #include <ui/Canvas.h>
 
@@ -52,9 +52,9 @@ graph::SocketTypeId TypeOf(const ui::SocketRow& row)
 
 namespace editor
 {
-GraphDocument::GraphDocument(const char* name, const std::vector<NodeKind>* kinds, const graph::TypeRules* rules)
+GraphDocument::GraphDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules)
     : m_Name(name)
-    , m_Kinds(kinds ? kinds : &MockNodeKinds())
+    , m_Types(kinds ? kinds : &MockNodeTypes())
     , m_Graph(MakeGraph(rules))
 {
 }
@@ -73,7 +73,7 @@ void GraphDocument::GrowSidecar(u32 nodeSlots, u32 socketSlots)
     if (m_Sidecar.m_Nodes.size() < nodeSlots)
     {
         m_Sidecar.m_Nodes.resize(nodeSlots);
-        m_Sidecar.m_NodeKinds.resize(nodeSlots, ui::INVALID_INDEX);
+        m_Sidecar.m_NodeTypes.resize(nodeSlots, ui::INVALID_INDEX);
     }
     if (m_Sidecar.m_Sockets.size() < socketSlots)
     {
@@ -110,7 +110,7 @@ u32 GraphDocument::CreateNode(
         resolvedInputTypes = *inputTypes;
     }
     graph::NodeDesc desc;
-    desc.m_Kind = kind;
+    desc.m_Type = kind;
     desc.m_InputTypes = resolvedInputTypes;
     desc.m_OutputTypes = resolvedOutputTypes;
     graph::NodeHandle node;
@@ -133,7 +133,7 @@ u32 GraphDocument::CreateNode(
     m_Sidecar.m_Nodes[node.m_Index] = row;
     m_Sidecar.m_Nodes[node.m_Index].m_OutputCount = static_cast<u16>(outputs.size());
     m_Sidecar.m_Nodes[node.m_Index].m_InputCount = static_cast<u16>(inputs.size());
-    m_Sidecar.m_NodeKinds[node.m_Index] = kind;
+    m_Sidecar.m_NodeTypes[node.m_Index] = kind;
     for (u32 slot = 0; slot < outputs.size(); ++slot)
     {
         m_Sidecar.m_Sockets[graph::FindSocket(m_Graph, node, graph::Direction::OUTPUT, slot).m_Index] = outputs[slot];
@@ -162,7 +162,7 @@ GraphDocument::GraphDocument(const char* name, const MockGraphRows& source)
             source.m_Sockets.begin() + row.m_FirstSocket + row.m_OutputCount,
             source.m_Sockets.begin() + row.m_FirstSocket + row.m_OutputCount + row.m_InputCount
         );
-        const u32 slot = CreateNode(row, source.m_NodeKinds[i], outputs, inputs);
+        const u32 slot = CreateNode(row, source.m_NodeTypes[i], outputs, inputs);
         graph::NodeHandle handle;
         handle.m_Index = slot;
         handle.m_Generation = m_Graph.m_Nodes.m_Pool.m_Generations[slot];
@@ -208,7 +208,7 @@ void GraphDocument::EnsureView() const
     m_NodeHandles.clear();
     m_SocketHandles.clear();
     m_LinkHandles.clear();
-    m_ViewNodeKinds.clear();
+    m_ViewNodeTypes.clear();
     graph::ListNodes(m_Graph, m_NodeHandles);
     std::vector<u32> socketToView(m_Graph.m_Sockets.m_Pool.m_Capacity, ui::INVALID_INDEX);
     for (graph::NodeHandle handle : m_NodeHandles)
@@ -231,7 +231,7 @@ void GraphDocument::EnsureView() const
         }
         DecorateViewNode(static_cast<u32>(m_ViewNodes.size()), handle, row);
         m_ViewNodes.push_back(row);
-        m_ViewNodeKinds.push_back(m_Sidecar.m_NodeKinds[handle.m_Index]);
+        m_ViewNodeTypes.push_back(m_Sidecar.m_NodeTypes[handle.m_Index]);
     }
     std::vector<graph::LinkHandle> links;
     graph::ListLinks(m_Graph, links);
@@ -256,10 +256,10 @@ ui::GraphView GraphDocument::View() const
              std::span<const ui::FrameRow>(m_Sidecar.m_Frames) };
 }
 
-u32 GraphDocument::NodeKindIndex(u32 node) const
+u32 GraphDocument::NodeTypeIndex(u32 node) const
 {
     EnsureView();
-    return node < m_ViewNodeKinds.size() ? m_ViewNodeKinds[node] : ui::INVALID_INDEX;
+    return node < m_ViewNodeTypes.size() ? m_ViewNodeTypes[node] : ui::INVALID_INDEX;
 }
 
 graph::NodeHandle GraphDocument::NodeAt(u32 viewIndex) const
@@ -291,11 +291,11 @@ void GraphDocument::PushEntry(const char* label, bool graphStep, bool uiSnapshot
 
 u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
 {
-    if (kindIndex >= m_Kinds->size())
+    if (kindIndex >= m_Types->size())
     {
         return ui::INVALID_INDEX;  // an unknown kind name gives an invalid kind index: refuse it, do not read past the table
     }
-    const NodeKind& kind = (*m_Kinds)[kindIndex];
+    const NodeType& kind = (*m_Types)[kindIndex];
     ui::NodeRow row;
     row.m_Title = kind.m_Name;
     row.m_Category = kind.m_Category;

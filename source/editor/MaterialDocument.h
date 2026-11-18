@@ -36,7 +36,7 @@ class MaterialDocument final : public GraphDocument
 public:
     static constexpr u32 THUMBNAIL_SIZE = 12;  // samples per side
 
-    MaterialDocument(const char* name, const std::vector<NodeKind>* kinds, const graph::TypeRules* rules);
+    MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules);
 
     void Update() override;
     void SetJobSystem(jobs::JobSystem* jobSystem) override

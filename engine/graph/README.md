@@ -65,7 +65,7 @@ The same pair twice is still `LINK_EXISTS`.
 const graph::SocketTypeId inputs[] = { FLOAT, VEC3 };
 const graph::SocketTypeId outputs[] = { COLOR };
 graph::NodeHandle mix;
-if (graph::AddNode(g, { .kind = MIX_KIND, .param = 0.5f, .inputs = inputs, .outputs = outputs }, &mix) != graph::Error::NONE)
+if (graph::AddNode(g, { .kind = MIX_TYPE, .param = 0.5f, .inputs = inputs, .outputs = outputs }, &mix) != graph::Error::NONE)
 {
     // INVALID_ARGUMENT (unknown type id) or OUT_OF_MEMORY
 }
@@ -81,7 +81,7 @@ error = graph::AddLink(g, from, to, &link);
 
 graph::RemoveLink(g, link);
 graph::RemoveNode(g, mix);                     // also removes every link attached to its sockets
-graph::SetNodeKind(g, node, OTHER_KIND);
+graph::SetNodeType(g, node, OTHER_TYPE);
 graph::SetNodeParameter(g, node, 2.0f);
 ```
 
@@ -115,7 +115,7 @@ The order is cached.
 It is rebuilt with Kahn's algorithm, and only when `StructureVersion(g)` changed since the last build.
 `TopologicalOrderRebuildCount(g)` counts rebuilds.
 Adding or removing nodes, sockets or links bumps the structure version.
-`SetNodeKind` and `SetNodeParameter` bump only `DataVersion(g)` and keep the cache.
+`SetNodeType` and `SetNodeParameter` bump only `DataVersion(g)` and keep the cache.
 Ready nodes are taken smallest slot index first.
 So the order depends only on the graph's content.
 The same graph built twice, or undone and redone, gives the same order.
@@ -210,7 +210,7 @@ The order of links inside a socket's adjacency list is not part of the state and
   - write it in `AddNode`
   - add it to `NodeRecord` if undo must restore it, and then `GetNode`, `ReviveNodeRows` and `RemoveNode` copy it
 - **A new command**, such as move node or set socket default:
-  - add a `CommandKind`
+  - add a `CommandType`
   - push its before/after records in the edit function
   - handle it in `RevertCommand` and `ApplyCommand`
   - handle it in `FreeUndoneCommandRows` and `FreeAppliedCommandRows` if it retires rows

@@ -118,7 +118,7 @@ struct ByteKeyHash
 
 const char* DiagnosticCodeName(DiagnosticCode code)
 {
-    static const char* const NAMES[] = { "UNKNOWN_KIND",      "SOCKET_MISMATCH", "NO_OUTPUT", "MULTIPLE_OUTPUTS",
+    static const char* const NAMES[] = { "UNKNOWN_TYPE",      "SOCKET_MISMATCH", "NO_OUTPUT", "MULTIPLE_OUTPUTS",
                                          "UNLINKED_REQUIRED", "TYPE_MISMATCH",   "CYCLE",     "INVALID_IR",
                                          "NOT_CONSTANT", "OUT_OF_MEMORY", "NON_FINITE_CONSTANT" };
     static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(DiagnosticCode::NON_FINITE_CONSTANT) + 1);
@@ -176,19 +176,19 @@ bool Lower(
     {
         graph::NodeRecord nodeRecord;
         graph::GetNode(g, node, &nodeRecord);
-        if (nodeRecord.m_Kind >= catalog.Count())
+        if (nodeRecord.m_Type >= catalog.Count())
         {
             AddDiagnostic
             (
                 diagnostics,
-                DiagnosticCode::UNKNOWN_KIND,
+                DiagnosticCode::UNKNOWN_TYPE,
                 node,
                 0,
-                "node kind " + std::to_string(nodeRecord.m_Kind) + " is not in the catalogue"
+                "node kind " + std::to_string(nodeRecord.m_Type) + " is not in the catalogue"
             );
             continue;
         }
-        const u32 kind = nodeRecord.m_Kind;
+        const u32 kind = nodeRecord.m_Type;
         const std::string& name = catalog.m_Name[kind];
         const u32 inputBegin = catalog.m_InputBegin[kind];
         const u32 inputCount = catalog.m_InputCount[kind];
@@ -311,9 +311,9 @@ bool Lower(
                 }
                 continue;
             }
-            switch (catalog.m_Sockets.m_DefaultKind[row])
+            switch (catalog.m_Sockets.m_DefaultType[row])
             {
-                case DefaultKind::LINK_REQUIRED:
+                case DefaultType::LINK_REQUIRED:
                     AddDiagnostic
                     (
                         diagnostics,
@@ -324,7 +324,7 @@ bool Lower(
                     );
                     areInputsValid = false;
                     break;
-                case DefaultKind::ATTRIBUTE:
+                case DefaultType::ATTRIBUTE:
                     arguments[slot] = AppendInstruction
                     (
                         ir,
@@ -335,7 +335,7 @@ bool Lower(
                         source
                     );
                     break;
-                case DefaultKind::VALUE:
+                case DefaultType::VALUE:
                 {
                     const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
                                        defaults.m_IsSet[inputSockets[slot].m_Index];

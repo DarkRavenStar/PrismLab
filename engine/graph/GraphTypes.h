@@ -82,7 +82,7 @@ bool CanConnectTypes(const TypeRules& rules, SocketTypeId from, SocketTypeId to)
 // the socket types in slot order.
 struct NodeDesc
 {
-    u32 m_Kind = 0;
+    u32 m_Type = 0;
     f32 m_Parameter = 0.0f;
     std::span<const SocketTypeId> m_InputTypes = {};
     std::span<const SocketTypeId> m_OutputTypes = {};
@@ -102,7 +102,7 @@ struct GraphDesc
 struct NodeRecord
 {
     NodeHandle m_Node = {};
-    u32 m_Kind = 0;
+    u32 m_Type = 0;
     f32 m_Parameter = 0.0f;
 };
 

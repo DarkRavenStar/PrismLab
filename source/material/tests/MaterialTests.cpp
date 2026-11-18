@@ -60,7 +60,7 @@ struct Fixture
     {
         graph::NodeHandle n;
         m_AllSucceeded &=
-            AddMaterialNode(m_Graph, TestCatalog(), FindKind(TestCatalog(), kind), &n) == graph::Error::NONE;
+            AddMaterialNode(m_Graph, TestCatalog(), FindNodeType(TestCatalog(), kind), &n) == graph::Error::NONE;
         return n;
     }
     void Link(graph::NodeHandle from, u32 outputSlot, graph::NodeHandle to, u32 inputSlot)
@@ -234,27 +234,27 @@ bool HasCode(const std::vector<Diagnostic>& diagnostics, DiagnosticCode code)
 TEST_CASE(CatalogueFromMetaRecords)
 {
     TEST_REQUIRE(TestCatalog().Count() >= 15);
-    const u32 surface = FindKind(TestCatalog(), "OpenPbrSurface");
-    TEST_REQUIRE(surface != INVALID_KIND);
+    const u32 surface = FindNodeType(TestCatalog(), "OpenPbrSurface");
+    TEST_REQUIRE(surface != INVALID_TYPE);
     TEST_CHECK(TestCatalog().m_InputCount[surface] == SURFACE_FIELD_COUNT);
     TEST_CHECK(TestCatalog().m_Sockets.m_Name[TestCatalog().m_InputBegin[surface]] == "base_color");
-    const u32 separate = FindKind(TestCatalog(), "SeparateXyz");
-    TEST_REQUIRE(separate != INVALID_KIND);
+    const u32 separate = FindNodeType(TestCatalog(), "SeparateXyz");
+    TEST_REQUIRE(separate != INVALID_TYPE);
     TEST_CHECK(TestCatalog().m_Sockets.m_Op[TestCatalog().m_OutputBegin[separate] + 2] == Op::EXTRACT);
     TEST_CHECK(TestCatalog().m_Sockets.m_Immediate[TestCatalog().m_OutputBegin[separate] + 2] == 2);
-    const u32 fresnel = FindKind(TestCatalog(), "Fresnel");
+    const u32 fresnel = FindNodeType(TestCatalog(), "Fresnel");
     TEST_CHECK
     (
-        TestCatalog().m_Sockets.m_DefaultKind[TestCatalog().m_InputBegin[fresnel] + 1] == DefaultKind::ATTRIBUTE
+        TestCatalog().m_Sockets.m_DefaultType[TestCatalog().m_InputBegin[fresnel] + 1] == DefaultType::ATTRIBUTE
     );
 }
 
 TEST_CASE(CatalogueRejectsBadRecords)
 {
-    static const reflect::MetaValue badInputs[] = { { reflect::ValueKind::WORD, "a", "quaternion", "", nullptr, 0 } };
-    static const reflect::MetaValue badEntries[] = { { reflect::ValueKind::LIST, "inputs", "", "", badInputs, 1 },
-                                                     { reflect::ValueKind::WORD, "op", "add", "", nullptr, 0 } };
-    static const reflect::MetaValue noOp[] = { { reflect::ValueKind::WORD, "op", "teleport", "", nullptr, 0 } };
+    static const reflect::MetaValue badInputs[] = { { reflect::MetaValueType::WORD, "a", "quaternion", "", nullptr, 0 } };
+    static const reflect::MetaValue badEntries[] = { { reflect::MetaValueType::LIST, "inputs", "", "", badInputs, 1 },
+                                                     { reflect::MetaValueType::WORD, "op", "add", "", nullptr, 0 } };
+    static const reflect::MetaValue noOp[] = { { reflect::MetaValueType::WORD, "op", "teleport", "", nullptr, 0 } };
     static const reflect::Record records[] = { { "node", "BadType", badEntries, 2, "test.meta", 1 },
                                                { "node", "BadOp", noOp, 1, "test.meta", 2 } };
     reflect::Registry registry = reflect::MakeRegistry();
@@ -386,12 +386,12 @@ TEST_CASE(MalformedGraphs)
     {
         Fixture f;  // unknown kind and wrong sockets
         graph::NodeHandle n;
-        graph::AddNode(f.m_Graph, { .m_Kind = 9999 }, &n);
+        graph::AddNode(f.m_Graph, { .m_Type = 9999 }, &n);
         const graph::SocketTypeId one[] = { 0 };
         graph::AddNode
         (
             f.m_Graph,
-            { .m_Kind = FindKind(TestCatalog(), "Add"), .m_InputTypes = one, .m_OutputTypes = one },
+            { .m_Type = FindNodeType(TestCatalog(), "Add"), .m_InputTypes = one, .m_OutputTypes = one },
             &n
         );
         Ir ir;
@@ -399,7 +399,7 @@ TEST_CASE(MalformedGraphs)
         TEST_CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
         TEST_CHECK
         (
-            HasCode(diagnostics, DiagnosticCode::UNKNOWN_KIND) && HasCode(diagnostics, DiagnosticCode::SOCKET_MISMATCH)
+            HasCode(diagnostics, DiagnosticCode::UNKNOWN_TYPE) && HasCode(diagnostics, DiagnosticCode::SOCKET_MISMATCH)
         );
         TEST_CHECK(diagnostics[0].m_Message.size() > 10);
     }

@@ -1,5 +1,5 @@
 // engine/graph/Graph.cpp
-// SoA tables indexed by handle slot, intrusive adjacency lists, retire/revive for undo, Kahn topo cache.
+// SoA tables indexed by handle slot, intrusive adjacency lists, retire/revive for undo, Kahn topologicalOrder cache.
 // Paradigm: DOD. Free functions over the plain tables declared in Graph.h; no classes.
 // Layout of this file: helpers in the anonymous namespace (columns, adjacency lists, row life cycle, commands, cycle
 // check, topological order), then the public API in the same order as Graph.h (life time, edits, history, queries).
@@ -9,7 +9,7 @@
 //   - Retire / revive / release (HandlePoolLifecycle.h): undo restores the SAME handle, because a removed row keeps its
 //     slot until no command can bring it back.
 //   - Undo stores deltas (CommandStack.h), not snapshots: memory grows with the edit, not with the graph.
-//   - Version counters: structureVersion invalidates the topo cache, dataVersion only counts value edits.
+//   - Version counters: structureVersion invalidates the topologicalOrder cache, dataVersion only counts value edits.
 //   - Direct writes: an edit changes the tables at once.
 // bench/GraphBench.cpp times insert, delete, validate and topological order.
 #include <algorithm>
@@ -39,11 +39,11 @@ core::Handle<T> MakeHandle(const core::HandlePool<T>& pool, u32 index)
 void ResizeNodeColumns(NodeTable& table)
 {
     const size_t size = table.m_Pool.m_Capacity;
-    if (table.m_Kind.size() == size)
+    if (table.m_Type.size() == size)
     {
         return;
     }
-    table.m_Kind.resize(size, 0);
+    table.m_Type.resize(size, 0);
     table.m_Parameter.resize(size, 0.0f);
     table.m_FirstSocket.resize(size, INVALID_SLOT_INDEX);
     table.m_VisitStamp.resize(size, 0);
@@ -240,7 +240,7 @@ void ReviveNodeRows(Graph& graph, const NodeRecord& nodeRecord, std::span<const 
     const bool revived = ReviveHandle(graph.m_Nodes.m_Pool, nodeRecord.m_Node);
     CORE_ASSERT(revived);
     MARK_UNUSED(revived);
-    graph.m_Nodes.m_Kind[nodeRecord.m_Node.m_Index] = nodeRecord.m_Kind;
+    graph.m_Nodes.m_Type[nodeRecord.m_Node.m_Index] = nodeRecord.m_Type;
     graph.m_Nodes.m_Parameter[nodeRecord.m_Node.m_Index] = nodeRecord.m_Parameter;
     graph.m_Nodes.m_FirstSocket[nodeRecord.m_Node.m_Index] = INVALID_SLOT_INDEX;
     for (const SocketRecord& socket : socketRecords)
@@ -294,35 +294,35 @@ void RemoveNodeRows(Graph& graph, NodeHandle node, bool shouldRecord)
 
 // Undo and redo write rows back from the records; the same functions run for the first "do" where possible.
 // RevertCommand undoes one command (called by UndoCommandStep through Undo), ApplyCommand redoes it. Both bump
-// structureVersion (or dataVersion for SET_NODE_DATA), so the topo cache notices undo and redo too.
+// structureVersion (or dataVersion for SET_NODE_DATA), so the topologicalOrder cache notices undo and redo too.
 void RevertCommand(Graph& graph, const Command& command)
 {
     const std::span<const NodeRecord> nodes = CommandNodeRecords(graph.m_History, command);
     const std::span<const SocketRecord> sockets = CommandSocketRecords(graph.m_History, command);
     const std::span<const LinkRecord> links = CommandLinkRecords(graph.m_History, command);
-    switch (command.m_Kind)
+    switch (command.m_Type)
     {
-        case CommandKind::ADD_NODE:
+        case CommandType::ADD_NODE:
             RetireNodeRows(graph, nodes[0].m_Node);
             break;
-        case CommandKind::REMOVE_NODE:
+        case CommandType::REMOVE_NODE:
             ReviveNodeRows(graph, nodes[0], sockets);
             for (size_t i = links.size(); i > 0; --i)  // reverse: push-front restores each list's original order
             {
                 ReviveLink(graph, links[i - 1]);
             }
             break;
-        case CommandKind::ADD_SOCKET:
+        case CommandType::ADD_SOCKET:
             RetireSocket(graph, sockets[0].m_Socket, true);
             break;
-        case CommandKind::ADD_LINK:
+        case CommandType::ADD_LINK:
             RetireLink(graph, links[0].m_Link);
             break;
-        case CommandKind::REMOVE_LINK:
+        case CommandType::REMOVE_LINK:
             ReviveLink(graph, links[0]);
             break;
-        case CommandKind::SET_NODE_DATA:
-            graph.m_Nodes.m_Kind[nodes[0].m_Node.m_Index] = nodes[0].m_Kind;
+        case CommandType::SET_NODE_DATA:
+            graph.m_Nodes.m_Type[nodes[0].m_Node.m_Index] = nodes[0].m_Type;
             graph.m_Nodes.m_Parameter[nodes[0].m_Node.m_Index] = nodes[0].m_Parameter;
             ++graph.m_DataVersion;
             return;
@@ -335,29 +335,29 @@ void ApplyCommand(Graph& graph, const Command& command)
     const std::span<const NodeRecord> nodes = CommandNodeRecords(graph.m_History, command);
     const std::span<const SocketRecord> sockets = CommandSocketRecords(graph.m_History, command);
     const std::span<const LinkRecord> links = CommandLinkRecords(graph.m_History, command);
-    switch (command.m_Kind)
+    switch (command.m_Type)
     {
-        case CommandKind::ADD_NODE:
+        case CommandType::ADD_NODE:
             ReviveNodeRows(graph, nodes[0], sockets);
             break;
-        case CommandKind::REMOVE_NODE:
+        case CommandType::REMOVE_NODE:
             for (const LinkRecord& link : links)
             {
                 RetireLink(graph, link.m_Link);
             }
             RetireNodeRows(graph, nodes[0].m_Node);
             break;
-        case CommandKind::ADD_SOCKET:
+        case CommandType::ADD_SOCKET:
             ReviveSocket(graph, sockets[0]);
             break;
-        case CommandKind::ADD_LINK:
+        case CommandType::ADD_LINK:
             ReviveLink(graph, links[0]);
             break;
-        case CommandKind::REMOVE_LINK:
+        case CommandType::REMOVE_LINK:
             RetireLink(graph, links[0].m_Link);
             break;
-        case CommandKind::SET_NODE_DATA:
-            graph.m_Nodes.m_Kind[nodes[1].m_Node.m_Index] = nodes[1].m_Kind;
+        case CommandType::SET_NODE_DATA:
+            graph.m_Nodes.m_Type[nodes[1].m_Node.m_Index] = nodes[1].m_Type;
             graph.m_Nodes.m_Parameter[nodes[1].m_Node.m_Index] = nodes[1].m_Parameter;
             ++graph.m_DataVersion;
             return;
@@ -371,15 +371,15 @@ void FreeUndoneCommandRows(Graph& graph, const Command& command)
     const std::span<const NodeRecord> nodes = CommandNodeRecords(graph.m_History, command);
     const std::span<const SocketRecord> sockets = CommandSocketRecords(graph.m_History, command);
     const std::span<const LinkRecord> links = CommandLinkRecords(graph.m_History, command);
-    switch (command.m_Kind)
+    switch (command.m_Type)
     {
-        case CommandKind::ADD_NODE:
+        case CommandType::ADD_NODE:
             FreeNodeRows(graph, nodes[0], sockets);
             break;
-        case CommandKind::ADD_SOCKET:
+        case CommandType::ADD_SOCKET:
             FreeRetiredHandle(graph.m_Sockets.m_Pool, sockets[0].m_Socket);
             break;
-        case CommandKind::ADD_LINK:
+        case CommandType::ADD_LINK:
             FreeRetiredHandle(graph.m_Links.m_Pool, links[0].m_Link);
             break;
         default:
@@ -393,16 +393,16 @@ void FreeAppliedCommandRows(Graph& graph, const Command& command)
     const std::span<const NodeRecord> nodes = CommandNodeRecords(graph.m_History, command);
     const std::span<const SocketRecord> sockets = CommandSocketRecords(graph.m_History, command);
     const std::span<const LinkRecord> links = CommandLinkRecords(graph.m_History, command);
-    switch (command.m_Kind)
+    switch (command.m_Type)
     {
-        case CommandKind::REMOVE_NODE:
+        case CommandType::REMOVE_NODE:
             for (const LinkRecord& link : links)
             {
                 FreeRetiredHandle(graph.m_Links.m_Pool, link.m_Link);
             }
             FreeNodeRows(graph, nodes[0], sockets);
             break;
-        case CommandKind::REMOVE_LINK:
+        case CommandType::REMOVE_LINK:
             FreeRetiredHandle(graph.m_Links.m_Pool, links[0].m_Link);
             break;
         default:
@@ -478,15 +478,15 @@ bool CanReach(Graph& graph, u32 start, u32 target)
 // Called by TopologicalOrder when builtVersion != structureVersion (the version counter is what makes the cache lazy).
 // Kahn's algorithm. Ready nodes wait in a min-heap of slot indices, so the order depends only on which nodes and
 // links exist, never on list order or insertion history (undo then redo yields the same order).
-// Benchmark "topo" and "validate" (GraphBench.cpp) time this function.
+// Benchmark "topologicalOrder" and "validate" (GraphBench.cpp) time this function.
 void RebuildTopologicalOrder(Graph& graph)
 {
     PROFILE_ZONE("graph::TopoRebuild");
-    TopologicalOrderCache& topo = graph.m_TopologicalOrderCache;
+    TopologicalOrderCache& topologicalOrder = graph.m_TopologicalOrderCache;
     const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Capacity;
-    topo.m_InDegree.assign(nodeSlotCount, 0);
-    topo.m_Order.clear();
-    topo.m_ReadyHeap.clear();
+    topologicalOrder.m_InDegree.assign(nodeSlotCount, 0);
+    topologicalOrder.m_Order.clear();
+    topologicalOrder.m_ReadyHeap.clear();
     // In-degree: one pass over the link table, two dependent loads per link (link -> socket -> node).
     for (u32 l = 0; l < graph.m_Links.m_Pool.m_Capacity; ++l)
     {
@@ -498,23 +498,23 @@ void RebuildTopologicalOrder(Graph& graph)
         const SocketHandle to = graph.m_Links.m_ToSocket[l];
         if (IsSocketValid(graph, from) && IsSocketValid(graph, to))
         {
-            ++topo.m_InDegree[graph.m_Sockets.m_Node[to.m_Index].m_Index];
+            ++topologicalOrder.m_InDegree[graph.m_Sockets.m_Node[to.m_Index].m_Index];
         }
     }
     for (u32 nodeSlot = 0; nodeSlot < nodeSlotCount; ++nodeSlot)
     {
-        if (graph.m_Nodes.m_Pool.m_InUse[nodeSlot] && topo.m_InDegree[nodeSlot] == 0)
+        if (graph.m_Nodes.m_Pool.m_InUse[nodeSlot] && topologicalOrder.m_InDegree[nodeSlot] == 0)
         {
-            topo.m_ReadyHeap.push_back(nodeSlot);  // ascending pushes already form a valid min-heap
+            topologicalOrder.m_ReadyHeap.push_back(nodeSlot);  // ascending pushes already form a valid min-heap
         }
     }
     const std::greater<u32> minFirst{};
-    while (!topo.m_ReadyHeap.empty())
+    while (!topologicalOrder.m_ReadyHeap.empty())
     {
-        std::pop_heap(topo.m_ReadyHeap.begin(), topo.m_ReadyHeap.end(), minFirst);
-        const u32 node = topo.m_ReadyHeap.back();
-        topo.m_ReadyHeap.pop_back();
-        topo.m_Order.push_back(MakeHandle(graph.m_Nodes.m_Pool, node));
+        std::pop_heap(topologicalOrder.m_ReadyHeap.begin(), topologicalOrder.m_ReadyHeap.end(), minFirst);
+        const u32 node = topologicalOrder.m_ReadyHeap.back();
+        topologicalOrder.m_ReadyHeap.pop_back();
+        topologicalOrder.m_Order.push_back(MakeHandle(graph.m_Nodes.m_Pool, node));
         for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX; s = graph.m_Sockets.m_NextSocket[s])
         {
             for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
@@ -526,21 +526,21 @@ void RebuildTopologicalOrder(Graph& graph)
                     continue;
                 }
                 const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
-                if (--topo.m_InDegree[next] == 0)
+                if (--topologicalOrder.m_InDegree[next] == 0)
                 {
-                    topo.m_ReadyHeap.push_back(next);
-                    std::push_heap(topo.m_ReadyHeap.begin(), topo.m_ReadyHeap.end(), minFirst);
+                    topologicalOrder.m_ReadyHeap.push_back(next);
+                    std::push_heap(topologicalOrder.m_ReadyHeap.begin(), topologicalOrder.m_ReadyHeap.end(), minFirst);
                 }
             }
         }
     }
-    topo.m_Error = topo.m_Order.size() == graph.m_Nodes.m_Pool.m_Count ? Error::NONE : Error::CYCLE;
-    if (topo.m_Error != Error::NONE)
+    topologicalOrder.m_Error = topologicalOrder.m_Order.size() == graph.m_Nodes.m_Pool.m_Count ? Error::NONE : Error::CYCLE;
+    if (topologicalOrder.m_Error != Error::NONE)
     {
-        topo.m_Order.clear();
+        topologicalOrder.m_Order.clear();
     }
-    topo.m_BuiltVersion = graph.m_StructureVersion;
-    ++topo.m_RebuildCount;
+    topologicalOrder.m_BuiltVersion = graph.m_StructureVersion;
+    ++topologicalOrder.m_RebuildCount;
 }
 
 // The one place that creates a link row; AddLink (checked) and AddLinkUnchecked (loader path) both end here.
@@ -559,7 +559,7 @@ Error AddLinkRow(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* o
     AddLinkToSocketLists(graph, link.m_Index);
     if (graph.m_ShouldRecordHistory)
     {
-        PushCommand(graph.m_History, CommandKind::ADD_LINK);
+        PushCommand(graph.m_History, CommandType::ADD_LINK);
         AddLinkRecord(graph.m_History, { link, from, to });
     }
     ++graph.m_StructureVersion;
@@ -570,8 +570,8 @@ Error AddLinkRow(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* o
     return Error::NONE;
 }
 
-// Shared by SetNodeKind and SetNodeParameter: records before and after as two node records (SET_NODE_DATA) and bumps only
-// dataVersion, because the topology did not change and the topo cache stays valid.
+// Shared by SetNodeType and SetNodeParameter: records before and after as two node records (SET_NODE_DATA) and bumps only
+// dataVersion, because the topology did not change and the topologicalOrder cache stays valid.
 Error SetNodeData(Graph& graph, NodeHandle node, u32 kind, f32 param)
 {
     if (!IsValid(graph, node))
@@ -581,15 +581,15 @@ Error SetNodeData(Graph& graph, NodeHandle node, u32 kind, f32 param)
     BeginEdit(graph);
     if (graph.m_ShouldRecordHistory)
     {
-        PushCommand(graph.m_History, CommandKind::SET_NODE_DATA);
+        PushCommand(graph.m_History, CommandType::SET_NODE_DATA);
         AddNodeRecord
         (
             graph.m_History,
-            { node, graph.m_Nodes.m_Kind[node.m_Index], graph.m_Nodes.m_Parameter[node.m_Index] }
+            { node, graph.m_Nodes.m_Type[node.m_Index], graph.m_Nodes.m_Parameter[node.m_Index] }
         );
         AddNodeRecord(graph.m_History, { node, kind, param });
     }
-    graph.m_Nodes.m_Kind[node.m_Index] = kind;
+    graph.m_Nodes.m_Type[node.m_Index] = kind;
     graph.m_Nodes.m_Parameter[node.m_Index] = param;
     ++graph.m_DataVersion;
     return Error::NONE;
@@ -662,13 +662,13 @@ Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode)
     BeginEdit(graph);
 
     const NodeHandle node = core::AllocateHandle(graph.m_Nodes.m_Pool);
-    graph.m_Nodes.m_Kind[node.m_Index] = desc.m_Kind;
+    graph.m_Nodes.m_Type[node.m_Index] = desc.m_Type;
     graph.m_Nodes.m_Parameter[node.m_Index] = desc.m_Parameter;
     graph.m_Nodes.m_FirstSocket[node.m_Index] = INVALID_SLOT_INDEX;
     if (graph.m_ShouldRecordHistory)
     {
-        PushCommand(graph.m_History, CommandKind::ADD_NODE);
-        AddNodeRecord(graph.m_History, { node, desc.m_Kind, desc.m_Parameter });
+        PushCommand(graph.m_History, CommandType::ADD_NODE);
+        AddNodeRecord(graph.m_History, { node, desc.m_Type, desc.m_Parameter });
     }
     const std::span<const SocketTypeId> socketTypeLists[2] = { desc.m_InputTypes, desc.m_OutputTypes };
     for (u32 directionIndex = 0; directionIndex < 2; ++directionIndex)
@@ -729,7 +729,7 @@ Error AddSocket(Graph& graph, NodeHandle node, Direction direction, SocketTypeId
     WriteSocket(graph, record);
     if (graph.m_ShouldRecordHistory)
     {
-        PushCommand(graph.m_History, CommandKind::ADD_SOCKET);
+        PushCommand(graph.m_History, CommandType::ADD_SOCKET);
         AddSocketRecord(graph.m_History, record);
     }
     ++graph.m_StructureVersion;
@@ -754,11 +754,11 @@ Error RemoveNode(Graph& graph, NodeHandle node)
     const bool shouldRecord = graph.m_ShouldRecordHistory;
     if (shouldRecord)
     {
-        PushCommand(graph.m_History, CommandKind::REMOVE_NODE);
+        PushCommand(graph.m_History, CommandType::REMOVE_NODE);
         AddNodeRecord
         (
             graph.m_History,
-            { node, graph.m_Nodes.m_Kind[node.m_Index], graph.m_Nodes.m_Parameter[node.m_Index] }
+            { node, graph.m_Nodes.m_Type[node.m_Index], graph.m_Nodes.m_Parameter[node.m_Index] }
         );
         for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != INVALID_SLOT_INDEX;
              s = graph.m_Sockets.m_NextSocket[s])
@@ -790,7 +790,7 @@ Error RemoveNode(Graph& graph, NodeHandle node)
     return Error::NONE;
 }
 
-Error SetNodeKind(Graph& graph, NodeHandle node, u32 kind)
+Error SetNodeType(Graph& graph, NodeHandle node, u32 kind)
 {
     return IsValid(graph, node) ? SetNodeData(graph, node, kind, graph.m_Nodes.m_Parameter[node.m_Index])
                                 : Error::STALE_HANDLE;
@@ -798,7 +798,7 @@ Error SetNodeKind(Graph& graph, NodeHandle node, u32 kind)
 
 Error SetNodeParameter(Graph& graph, NodeHandle node, f32 param)
 {
-    return IsValid(graph, node) ? SetNodeData(graph, node, graph.m_Nodes.m_Kind[node.m_Index], param)
+    return IsValid(graph, node) ? SetNodeData(graph, node, graph.m_Nodes.m_Type[node.m_Index], param)
                                 : Error::STALE_HANDLE;
 }
 
@@ -863,7 +863,7 @@ Error RemoveLink(Graph& graph, LinkHandle link)
     BeginEdit(graph);
     if (graph.m_ShouldRecordHistory)
     {
-        PushCommand(graph.m_History, CommandKind::REMOVE_LINK);
+        PushCommand(graph.m_History, CommandType::REMOVE_LINK);
         AddLinkRecord
         (
             graph.m_History,
@@ -993,7 +993,7 @@ Error GetNode(const Graph& graph, NodeHandle node, NodeRecord* out)
     {
         return Error::STALE_HANDLE;
     }
-    *out = { node, graph.m_Nodes.m_Kind[node.m_Index], graph.m_Nodes.m_Parameter[node.m_Index] };
+    *out = { node, graph.m_Nodes.m_Type[node.m_Index], graph.m_Nodes.m_Parameter[node.m_Index] };
     return Error::NONE;
 }
 
@@ -1183,7 +1183,7 @@ Error TopologicalLevels(Graph& graph, NodeLevels* out)
     return Error::NONE;
 }
 
-// Full consistency check; the benchmark "validate" times it (after one isolated node was added, so the topo rebuild is
+// Full consistency check; the benchmark "validate" times it (after one isolated node was added, so the topologicalOrder rebuild is
 // paid inside Validate). It scans the link table once (dangling, direction, type), the socket table for occupied
 // inputs, and runs TopologicalOrder for cycles. Returns the TOTAL number of issues even when `capacity` is smaller.
 u32 Validate(Graph& graph, ValidationIssue* out, u32 capacity)

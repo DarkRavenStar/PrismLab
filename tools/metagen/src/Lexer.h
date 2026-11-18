@@ -9,7 +9,7 @@
 
 namespace metagen
 {
-enum class TokenKind : uint8_t
+enum class TokenType : uint8_t
 {
     IDENTIFIER,
     NUMBER,
@@ -22,19 +22,19 @@ enum class TokenKind : uint8_t
 
 struct Token
 {
-    TokenKind m_Kind = TokenKind::END_OF_TEXT;
+    TokenType m_Type = TokenType::END_OF_TEXT;
     std::string_view m_Text;
     uint32_t m_Line = 0;
     uint32_t m_Column = 0;
 
     bool Is(char c) const
     {
-        return m_Kind == TokenKind::PUNCTUATION && m_Text.size() == 1 && m_Text[0] == c;
+        return m_Type == TokenType::PUNCTUATION && m_Text.size() == 1 && m_Text[0] == c;
     }
     // A word or multi-character punctuation ("::"); never matches inside string literals.
     bool Is(std::string_view word) const
     {
-        return m_Kind != TokenKind::STRING && m_Kind != TokenKind::COMMENT_TAG && m_Text == word;
+        return m_Type != TokenType::STRING && m_Type != TokenType::COMMENT_TAG && m_Text == word;
     }
 };
 

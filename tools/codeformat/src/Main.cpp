@@ -465,19 +465,19 @@ bool HandleDocumentRequest(
     unsigned long thirdNumber = 0;
     std::string id;
     std::string body;
-    const char requestKind = header[0];
-    if (requestKind == 'O'   ? std::sscanf(header, "O %lu %lu", &idLength, &a) != 2
-        : requestKind == 'C' ? std::sscanf(header, "C %lu %lu %lu %lu", &idLength, &a, &b, &thirdNumber) != 4
+    const char requestType = header[0];
+    if (requestType == 'O'   ? std::sscanf(header, "O %lu %lu", &idLength, &a) != 2
+        : requestType == 'C' ? std::sscanf(header, "C %lu %lu %lu %lu", &idLength, &a, &b, &thirdNumber) != 4
                              : std::sscanf(header, "G %lu %lu %lu", &idLength, &a, &b) != 3)
     {
         Reply("E", "bad request");
         return true;
     }
-    if (!ReadExact(id, idLength) || !ReadExact(body, requestKind == 'O' ? a : requestKind == 'C' ? thirdNumber : 0))
+    if (!ReadExact(id, idLength) || !ReadExact(body, requestType == 'O' ? a : requestType == 'C' ? thirdNumber : 0))
     {
         return false;
     }
-    if (requestKind == 'O')
+    if (requestType == 'O')
     {
         documents[id].SetText(std::move(body));
         Reply("K", "");
@@ -489,7 +489,7 @@ bool HandleDocumentRequest(
         Reply("E", "unknown document");
         return true;
     }
-    if (requestKind == 'C')
+    if (requestType == 'C')
     {
         it->second.ApplyEdit(static_cast<codeformat::u32>(a), static_cast<codeformat::u32>(b), body);
         Reply("K", "");

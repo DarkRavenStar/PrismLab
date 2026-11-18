@@ -13,7 +13,7 @@
 // Like JSON, the reader matches fields by name (a 64-bit name hash), so fields may be added, removed or reordered:
 // unknown fields are skipped, missing fields keep their current value, and TRANSIENT fields are neither written nor read.
 // Compatible number types convert with a range check, enums match by value name, and a fixed array and a vector can
-// replace each other. A change JSON would also refuse (a string that became a number) is KIND_MISMATCH.
+// replace each other. A change JSON would also refuse (a string that became a number) is TYPE_MISMATCH.
 // The object may be partly modified when reading fails.
 #pragma once
 
@@ -40,7 +40,7 @@ namespace reflect
         UNSUPPORTED_FORMAT_VERSION,  // written by a newer container layout
         TRUNCATED,  // the data ends before what the header or schema promises
         MALFORMED,  // an inconsistent schema, a bad length or trailing bytes
-        KIND_MISMATCH,  // a field changed to a kind that cannot be converted
+        TYPE_MISMATCH,  // a field changed to a kind that cannot be converted
         VALUE_OUT_OF_RANGE,  // a stored number does not fit the field's current type
         UNKNOWN_ENUM_VALUE,  // the stored enum value's name no longer exists
         NESTING_TOO_DEEP,

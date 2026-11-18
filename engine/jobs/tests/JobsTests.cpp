@@ -293,7 +293,7 @@ TEST_CASE("JobsWaitHelpsWithUnrelatedJobs")
 }
 
 // Capacity 8 with 10000 submits forces the ring-full path in SubmitJob (the job goes to the overflow list, counted in
-// JobStats::m_RanInPlaceBecauseQueueFullCount); the test checks that no job is lost.
+// JobStats::m_QueueFullInlineCount); the test checks that no job is lost.
 TEST_CASE("JobsFullRingLosesNoJob")
 {
     jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 2, .m_QueueCapacity = 8 });
@@ -315,13 +315,13 @@ TEST_CASE("JobsFullRingLosesNoJob")
     CHECK(runCount.load() == 10000);  // nothing is lost when a ring is full
 }
 
-// Determinism guard: m_RandomSeedForTakingJobs only changes which victim a thief picks first, so the result must be identical.
+// Determinism guard: m_StealSeed only changes which victim a thief picks first, so the result must be identical.
 TEST_CASE("JobsStealSeedsChangeOrderNotResult")
 {
     std::vector<u64> firstSquares;
     for (u32 seed : { 1u, 7u, 12345u })
     {
-        jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 8, .m_RandomSeedForTakingJobs = seed });
+        jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 8, .m_StealSeed = seed });
         std::vector<u64> squares(256, 0);
         system.ParallelFor
         (
@@ -445,42 +445,42 @@ TEST_CASE("JobsBurstsAfterIdleGapsRunEverything")
     CHECK(total.load() == ROUND_COUNT * BURST_JOB_COUNT);
 }
 
-// ---- Variants (JobQueueKind x JobWakeKind x ParallelForKind x JobWaitKind) --------------------------------------
+// ---- Variants (JobQueueType x JobWakeType x ParallelForType x JobWaitType) --------------------------------------
 // Every combination must give the same results; these run the scenarios above on each of them.
 namespace
 {
-constexpr jobs::JobQueueKind QUEUE_KINDS[] = {
-    jobs::JobQueueKind::LOCKED_QUEUE_PER_THREAD,
-    jobs::JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE,
-    jobs::JobQueueKind::SHARED_CIRCULAR_QUEUE,
+constexpr jobs::JobQueueType QUEUE_KINDS[] = {
+    jobs::JobQueueType::SPIN_LOCKED_DEQUE,
+    jobs::JobQueueType::CHASE_LEV_DEQUE,
+    jobs::JobQueueType::SHARED_RING_BUFFER,
 };
-constexpr jobs::JobWakeKind WAKE_KINDS[] = { jobs::JobWakeKind::CONDITION_VARIABLE, jobs::JobWakeKind::WAIT_ON_ADDRESS };
-constexpr jobs::ParallelForKind PARALLEL_FOR_KINDS[] = {
-    jobs::ParallelForKind::ONE_JOB_PER_CHUNK,
-    jobs::ParallelForKind::SPLIT_RANGE_WHEN_IDLE,
-    jobs::ParallelForKind::ONE_JOB_PER_CHUNK_SUBMITTED_IN_GROUPS,
+constexpr jobs::JobWakeType WAKE_KINDS[] = { jobs::JobWakeType::CONDITION_VARIABLE, jobs::JobWakeType::WAIT_ON_ADDRESS };
+constexpr jobs::ParallelForType PARALLEL_FOR_KINDS[] = {
+    jobs::ParallelForType::ONE_JOB_PER_CHUNK,
+    jobs::ParallelForType::LAZY_BINARY_SPLITTING,
+    jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED,
 };
-// PAUSE_JOB_AND_RUN_OTHERS runs as HELP where the platform has no fiber backend, so both are valid everywhere.
-constexpr jobs::JobWaitKind WAIT_KINDS[] = { jobs::JobWaitKind::HELP, jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS };
+// SUSPEND_FIBER runs as HELP where the platform has no fiber backend, so both are valid everywhere.
+constexpr jobs::JobWaitType WAIT_KINDS[] = { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER };
 
 std::vector<jobs::JobSystemDesc> MakeAllVariantDescs(u32 workerCount, u32 capacity = jobs::DEFAULT_QUEUE_CAPACITY)
 {
     std::vector<jobs::JobSystemDesc> descs;
-    for (jobs::JobQueueKind queueKind : QUEUE_KINDS)
+    for (jobs::JobQueueType queueType : QUEUE_KINDS)
     {
-        for (jobs::JobWakeKind wakeKind : WAKE_KINDS)
+        for (jobs::JobWakeType wakeType : WAKE_KINDS)
         {
-            for (jobs::ParallelForKind parallelForKind : PARALLEL_FOR_KINDS)
+            for (jobs::ParallelForType parallelForType : PARALLEL_FOR_KINDS)
             {
-                for (jobs::JobWaitKind waitKind : WAIT_KINDS)
+                for (jobs::JobWaitType waitType : WAIT_KINDS)
                 {
                     descs.push_back(jobs::JobSystemDesc{
                         .m_WorkerThreadCount = workerCount,
                         .m_QueueCapacity = capacity,
-                        .m_QueueKind = queueKind,
-                        .m_WakeKind = wakeKind,
-                        .m_ParallelForKind = parallelForKind,
-                        .m_WaitKind = waitKind,
+                        .m_QueueType = queueType,
+                        .m_WakeType = wakeType,
+                        .m_ParallelForType = parallelForType,
+                        .m_WaitType = waitType,
                     });
                 }
             }
@@ -565,8 +565,8 @@ TEST_CASE("JobsEveryVariantGivesTheSameResults")
                 }
             );
             CHECK(nestedTotal.load() == 3200);
-            // SharedCircularQueue cannot run recursive fork-join (help-while-wait takes the oldest job; see JobSystem.h).
-            if (desc.m_QueueKind != jobs::JobQueueKind::SHARED_CIRCULAR_QUEUE)
+            // SharedRingBuffer cannot run recursive fork-join (help-while-wait takes the oldest job; see JobSystem.h).
+            if (desc.m_QueueType != jobs::JobQueueType::SHARED_RING_BUFFER)
             {
                 CHECK(Fibonacci(system, 18) == 2584);
             }
@@ -633,7 +633,7 @@ TEST_CASE("JobsEveryVariantSurvivesFullQueues")
         isReleased.store(true, std::memory_order_release);
         system.Wait(counter);
         CHECK(ran.load() == 6000);
-        CHECK(system.Stats().m_RanInPlaceBecauseQueueFullCount > 0);
+        CHECK(system.Stats().m_QueueFullInlineCount > 0);
     }
 }
 
@@ -745,16 +745,16 @@ TEST_CASE("JobsForeignThreadsShareTheSystem")
 }
 
 // Every wake kind must pick bursts up after the workers went to sleep (the Futex path has no timeout to fall back on).
-TEST_CASE("JobsEveryWakeKindRunsBurstsAfterSleep")
+TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 {
     constexpr auto GAP = std::chrono::milliseconds(3);  // longer than the idle polls and the CondVar sleep timeout
-    for (jobs::JobWakeKind wake : WAKE_KINDS)
+    for (jobs::JobWakeType wake : WAKE_KINDS)
     {
-        for (jobs::JobQueueKind queue : QUEUE_KINDS)
+        for (jobs::JobQueueType queue : QUEUE_KINDS)
         {
             jobs::JobSystem system
             (
-                jobs::JobSystemDesc{ .m_WorkerThreadCount = 8, .m_QueueKind = queue, .m_WakeKind = wake }
+                jobs::JobSystemDesc{ .m_WorkerThreadCount = 8, .m_QueueType = queue, .m_WakeType = wake }
             );
             std::atomic<u32> total{ 0 };
             for (u32 round = 0; round < 8; ++round)
@@ -798,8 +798,8 @@ TEST_CASE("JobsEveryWakeKindRunsBurstsAfterSleep")
     }
 }
 
-// ---- Fiber wait (JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS) ------------------------------------------------------------------------
-// The counter handshake (COUNTER_HAS_SUSPENDED_WAITER_FLAG) must leave every counter clean, the pool limit must fall back to
+// ---- Fiber wait (JobWaitType::SUSPEND_FIBER) ------------------------------------------------------------------------
+// The counter handshake (COUNTER_WAITER_BIT) must leave every counter clean, the pool limit must fall back to
 // helping instead of failing, and deep fork-join must give the same results as help-while-wait.
 TEST_CASE("JobsFiberWaitRunsForkJoin")
 {
@@ -809,7 +809,7 @@ TEST_CASE("JobsFiberWaitRunsForkJoin")
         {
             jobs::JobSystem system({
                 .m_WorkerThreadCount = workers,
-                .m_WaitKind = jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS,
+                .m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
                 .m_FibersPerThread = fibersPerThread,
             });
             CHECK(Fibonacci(system, 22) == 17711);
@@ -820,7 +820,7 @@ TEST_CASE("JobsFiberWaitRunsForkJoin")
 // One counter waited on again and again: after each Wait it must read zero with no waiter left behind.
 TEST_CASE("JobsFiberWaitLeavesCountersClean")
 {
-    jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_WaitKind = jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS });
+    jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_WaitType = jobs::JobWaitType::SUSPEND_FIBER });
     jobs::Counter counter;
     std::atomic<u32> total{ 0 };
     for (u32 round = 0; round < 2000; ++round)
@@ -849,7 +849,7 @@ TEST_CASE("JobsFiberWaitLeavesCountersClean")
 // must fall back to helping, and every wait must still end.
 TEST_CASE("JobsFiberWaitSharedCounter")
 {
-    jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_WaitKind = jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS });
+    jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_WaitType = jobs::JobWaitType::SUSPEND_FIBER });
     jobs::Counter shared;
     std::atomic<u32> total{ 0 };
     for (u32 i = 0; i < 256; ++i)
@@ -942,8 +942,8 @@ void IgnoreFiberEntry(void*)
     action.sa_flags = SA_SIGINFO | SA_ONSTACK;
     sigaction(SIGSEGV, &action, nullptr);
     sigaction(SIGBUS, &action, nullptr);
-    jobs::fiber::PausableJobContext* const threadFiber = jobs::fiber::AcquireThreadFiber();
-    jobs::fiber::PausableJobContext* const overflowing =
+    jobs::fiber::FiberContext* const threadFiber = jobs::fiber::AcquireThreadFiber();
+    jobs::fiber::FiberContext* const overflowing =
         jobs::fiber::CreateFiberContext(GUARD_TEST_FIBER_STACK_SIZE, OverflowingFiberEntry, nullptr);
     g_GuardUnderTest = jobs::fiber::GetFiberStackGuard(overflowing);
     jobs::fiber::SwitchFiber(threadFiber, overflowing);
@@ -968,7 +968,7 @@ TEST_CASE("JobsFiberStackOverflowFaultsInTheGuardPage")
 // The guard must not cost the fiber any of the stack it asked for, and the byte just above the guard is usable.
 TEST_CASE("JobsFiberStackBytesAboveTheGuardAreUsable")
 {
-    jobs::fiber::PausableJobContext* const fiber =
+    jobs::fiber::FiberContext* const fiber =
         jobs::fiber::CreateFiberContext(GUARD_TEST_FIBER_STACK_SIZE, IgnoreFiberEntry, nullptr);
     REQUIRE(fiber != nullptr);
     const jobs::fiber::StackOverflowGuard guard = jobs::fiber::GetFiberStackGuard(fiber);
@@ -982,8 +982,8 @@ TEST_CASE("JobsFiberStackBytesAboveTheGuardAreUsable")
 }
 #endif
 
-// ---- Isolation (OwnJobsOnlyScope) ---------------------------------------------------------------------------------------------
-// Each test runs once without OwnJobsOnlyScope as the control: the hazard must really happen there, or the isolated run would
+// ---- Isolation (IsolationScope) ---------------------------------------------------------------------------------------------
+// Each test runs once without IsolationScope as the control: the hazard must really happen there, or the isolated run would
 // prove nothing. The one worker is kept busy or the steal order forced, so neither run depends on timing.
 namespace
 {
@@ -1005,9 +1005,9 @@ struct LockThenWaitResult
 
 // The holder is the only thread that can take the unrelated job: the one worker is held by a blocker. The awaited job
 // runs on a blocking thread, so while the holder waits it has nothing of its own to do.
-LockThenWaitResult RunLockThenWait(bool useIsolate, jobs::JobWaitKind waitKind)
+LockThenWaitResult RunLockThenWait(bool useIsolate, jobs::JobWaitType waitType)
 {
-    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitKind = waitKind, .m_BlockingThreadCount = 1 });
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitType = waitType, .m_BlockingThreadCount = 1 });
     std::atomic<bool> isBlockerRunning{ false };
     std::atomic<bool> isBlockerReleased{ false };
     jobs::Counter blocker;
@@ -1039,7 +1039,7 @@ LockThenWaitResult RunLockThenWait(bool useIsolate, jobs::JobWaitKind waitKind)
         }
     );
     {
-        std::optional<jobs::OwnJobsOnlyScope> isolate;
+        std::optional<jobs::IsolationScope> isolate;
         if (useIsolate)
         {
             isolate.emplace(system);
@@ -1069,9 +1069,9 @@ LockThenWaitResult RunLockThenWait(bool useIsolate, jobs::JobWaitKind waitKind)
 
 // A job of the region is stolen by the worker, whose nested Wait must not help with an unrelated job. The unrelated
 // job is queued only once the worker is inside the stolen job, so the worker's steal cannot reach it first.
-bool RunStolenJobWait(bool useIsolate, jobs::JobWaitKind waitKind)
+bool RunStolenJobWait(bool useIsolate, jobs::JobWaitType waitType)
 {
-    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitKind = waitKind, .m_BlockingThreadCount = 1 });
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitType = waitType, .m_BlockingThreadCount = 1 });
     struct StolenJobState  // one pointer in the job's capture: its payload is 40 bytes
     {
         std::atomic<bool> m_IsRunning{ false };
@@ -1085,7 +1085,7 @@ bool RunStolenJobWait(bool useIsolate, jobs::JobWaitKind waitKind)
     StolenJobState* const statePointer = &state;
     jobs::Counter stolen;
     {
-        std::optional<jobs::OwnJobsOnlyScope> isolate;
+        std::optional<jobs::IsolationScope> isolate;
         if (useIsolate)
         {
             isolate.emplace(system);
@@ -1150,12 +1150,12 @@ bool RunStolenJobWait(bool useIsolate, jobs::JobWaitKind waitKind)
 
 TEST_CASE("JobsIsolationKeepsUnrelatedJobsOffALockHolder")
 {
-    for (jobs::JobWaitKind waitKind : { jobs::JobWaitKind::HELP, jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS })
+    for (jobs::JobWaitType waitType : { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER })
     {
-        CAPTURE(static_cast<int>(waitKind));
-        const LockThenWaitResult control = RunLockThenWait(false, waitKind);
+        CAPTURE(static_cast<int>(waitType));
+        const LockThenWaitResult control = RunLockThenWait(false, waitType);
         CHECK(control.m_WasUnrelatedRunInsideLock);
-        const LockThenWaitResult isolated = RunLockThenWait(true, waitKind);
+        const LockThenWaitResult isolated = RunLockThenWait(true, waitType);
         CHECK_FALSE(isolated.m_WasUnrelatedRunInsideLock);
         CHECK(isolated.m_WasUnrelatedHelpedAfterTheRegion);
     }
@@ -1163,11 +1163,11 @@ TEST_CASE("JobsIsolationKeepsUnrelatedJobsOffALockHolder")
 
 TEST_CASE("JobsIsolationCoversStolenJobs")
 {
-    for (jobs::JobWaitKind waitKind : { jobs::JobWaitKind::HELP, jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS })
+    for (jobs::JobWaitType waitType : { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER })
     {
-        CAPTURE(static_cast<int>(waitKind));
-        CHECK(RunStolenJobWait(false, waitKind));
-        CHECK_FALSE(RunStolenJobWait(true, waitKind));
+        CAPTURE(static_cast<int>(waitType));
+        CHECK(RunStolenJobWait(false, waitType));
+        CHECK_FALSE(RunStolenJobWait(true, waitType));
     }
 }
 
@@ -1191,7 +1191,7 @@ TEST_CASE("JobsNestedIsolationIsStricter")
     SpinUntil(isBlockerRunning);
     std::atomic<bool> wasOuterRun{ false };
     {
-        jobs::OwnJobsOnlyScope outerRegion(system);
+        jobs::IsolationScope outerRegion(system);
         jobs::Counter outer;
         system.Submit
         (
@@ -1203,7 +1203,7 @@ TEST_CASE("JobsNestedIsolationIsStricter")
             }
         );
         {
-            jobs::OwnJobsOnlyScope innerRegion(system);
+            jobs::IsolationScope innerRegion(system);
             CHECK_FALSE(system.RunOneQueuedJob());
             std::atomic<bool> wasInnerRun{ false };
             jobs::Counter inner;
@@ -1230,32 +1230,32 @@ TEST_CASE("JobsNestedIsolationIsStricter")
 // A region must not turn into serial work on the variant that can queue, and must finish on every variant.
 TEST_CASE("JobsIsolationCompletesOnEveryVariant")
 {
-    const jobs::JobQueueKind queueKinds[] = {
-        jobs::JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE,
-        jobs::JobQueueKind::LOCKED_QUEUE_PER_THREAD,
-        jobs::JobQueueKind::SHARED_CIRCULAR_QUEUE,
+    const jobs::JobQueueType queueTypes[] = {
+        jobs::JobQueueType::CHASE_LEV_DEQUE,
+        jobs::JobQueueType::SPIN_LOCKED_DEQUE,
+        jobs::JobQueueType::SHARED_RING_BUFFER,
     };
-    const jobs::ParallelForKind parallelForKinds[] = {
-        jobs::ParallelForKind::SPLIT_RANGE_WHEN_IDLE,
-        jobs::ParallelForKind::ONE_JOB_PER_CHUNK,
-        jobs::ParallelForKind::ONE_JOB_PER_CHUNK_SUBMITTED_IN_GROUPS,
+    const jobs::ParallelForType parallelForTypes[] = {
+        jobs::ParallelForType::LAZY_BINARY_SPLITTING,
+        jobs::ParallelForType::ONE_JOB_PER_CHUNK,
+        jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED,
     };
     constexpr u32 ITEM_COUNT = 64;
-    for (jobs::JobQueueKind queueKind : queueKinds)
+    for (jobs::JobQueueType queueType : queueTypes)
     {
-        for (jobs::ParallelForKind parallelForKind : parallelForKinds)
+        for (jobs::ParallelForType parallelForType : parallelForTypes)
         {
             for (u32 workers : WORKER_COUNTS)
             {
-                CAPTURE(static_cast<int>(queueKind));
-                CAPTURE(static_cast<int>(parallelForKind));
+                CAPTURE(static_cast<int>(queueType));
+                CAPTURE(static_cast<int>(parallelForType));
                 CAPTURE(workers);
                 jobs::JobSystem system({
                     .m_WorkerThreadCount = workers,
-                    .m_QueueKind = queueKind,
-                    .m_ParallelForKind = parallelForKind,
+                    .m_QueueType = queueType,
+                    .m_ParallelForType = parallelForType,
                 });
-                jobs::OwnJobsOnlyScope isolate(system);
+                jobs::IsolationScope isolate(system);
                 std::atomic<u32> visitedCount{ 0 };
                 std::atomic<u64> threadMask{ 0 };
                 jobs::JobSystem* const systemPointer = &system;
@@ -1275,11 +1275,11 @@ TEST_CASE("JobsIsolationCompletesOnEveryVariant")
                     }
                 );
                 CHECK(visitedCount.load() == ITEM_COUNT);
-                if (queueKind == jobs::JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE && workers == 8)
+                if (queueType == jobs::JobQueueType::CHASE_LEV_DEQUE && workers == 8)
                 {
                     CHECK((threadMask.load() & (threadMask.load() - 1)) != 0);  // more than one thread took a chunk
                 }
-                if (queueKind != jobs::JobQueueKind::SHARED_CIRCULAR_QUEUE)
+                if (queueType != jobs::JobQueueType::SHARED_RING_BUFFER)
                 {
                     CHECK(Fibonacci(system, 15) == 610u);  // a recursive fork-join stays bounded inside a region
                 }
@@ -1370,10 +1370,10 @@ TEST_CASE("JobsWaitDoesNotPickUpBackgroundJobs")
 // A Wait on a background counter must help, or a pool whose workers are all busy or waiting would never reach the job.
 TEST_CASE("JobsWaitOnABackgroundCounterRunsTheJob")
 {
-    for (jobs::JobWaitKind waitKind : { jobs::JobWaitKind::HELP, jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS })
+    for (jobs::JobWaitType waitType : { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER })
     {
-        CAPTURE(static_cast<int>(waitKind));
-        jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitKind = waitKind });
+        CAPTURE(static_cast<int>(waitType));
+        jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitType = waitType });
         BlockedWorker worker;
         worker.Block(system);
         jobs::Counter longJob;
@@ -1497,10 +1497,10 @@ TEST_CASE("JobsWorkersPreferOrdinaryJobsOverBackgroundJobs")
 // A background job waiting for another one, with one slot of the limit: the waiter must take the nested job itself.
 TEST_CASE("JobsNestedBackgroundJobsFinishAtALimitOfOne")
 {
-    for (jobs::JobWaitKind waitKind : { jobs::JobWaitKind::HELP, jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS })
+    for (jobs::JobWaitType waitType : { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER })
     {
-        CAPTURE(static_cast<int>(waitKind));
-        jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WaitKind = waitKind, .m_BackgroundWorkerLimit = 1 });
+        CAPTURE(static_cast<int>(waitType));
+        jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WaitType = waitType, .m_BackgroundWorkerLimit = 1 });
         std::atomic<bool> wasNestedRun{ false };
         jobs::Counter outer;
         jobs::JobSystem* const systemPointer = &system;
@@ -1532,10 +1532,10 @@ TEST_CASE("JobsNestedBackgroundJobsFinishAtALimitOfOne")
 // A worker asleep must be woken by a background submit; nothing else would ever run the job (this thread only polls).
 TEST_CASE("JobsBackgroundSubmitWakesASleepingWorker")
 {
-    for (jobs::JobWakeKind wakeKind : { jobs::JobWakeKind::WAIT_ON_ADDRESS, jobs::JobWakeKind::CONDITION_VARIABLE })
+    for (jobs::JobWakeType wakeType : { jobs::JobWakeType::WAIT_ON_ADDRESS, jobs::JobWakeType::CONDITION_VARIABLE })
     {
-        CAPTURE(static_cast<int>(wakeKind));
-        jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WakeKind = wakeKind });
+        CAPTURE(static_cast<int>(wakeType));
+        jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WakeType = wakeType });
         for (u32 round = 0; round < 10; ++round)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_PAST_WORKER_IDLE_MILLISECONDS));
@@ -1559,7 +1559,7 @@ TEST_CASE("JobsBackgroundSubmitWakesASleepingWorker")
     }
 }
 
-// Where SubmitBackground runs the job on the caller: inline mode, capacity 0, a full lane, inside an OwnJobsOnlyScope.
+// Where SubmitBackground runs the job on the caller: inline mode, capacity 0, a full lane, inside an IsolationScope.
 TEST_CASE("JobsBackgroundJobsOnTheCaller")
 {
     const std::thread::id caller = std::this_thread::get_id();
@@ -1590,7 +1590,7 @@ TEST_CASE("JobsBackgroundJobsOnTheCaller")
     }
     {
         jobs::JobSystem regionSystem({ .m_WorkerThreadCount = 1 });
-        jobs::OwnJobsOnlyScope isolate(regionSystem);
+        jobs::IsolationScope isolate(regionSystem);
         CHECK(runsOnCaller(regionSystem));
     }
     {
@@ -1919,9 +1919,9 @@ TEST_CASE("JobsParallelForWithAHugeMinimumItemsPerJobVisitsEveryItemOnce")
     constexpr u32 MAX_ITEM_COUNT = 100;
     for (u32 workers : WORKER_COUNTS)
     {
-        for (jobs::ParallelForKind parallelForKind : PARALLEL_FOR_KINDS)
+        for (jobs::ParallelForType parallelForType : PARALLEL_FOR_KINDS)
         {
-            jobs::JobSystem system({ .m_WorkerThreadCount = workers, .m_ParallelForKind = parallelForKind });
+            jobs::JobSystem system({ .m_WorkerThreadCount = workers, .m_ParallelForType = parallelForType });
             for (u32 minimumItemsPerJob : HUGE_ITEMS_PER_JOB_VALUES)
             {
                 for (u32 itemCount : { 10u, MAX_ITEM_COUNT })
@@ -1958,9 +1958,9 @@ TEST_CASE("JobsParallelForWithAHugeMinimumItemsPerJobVisitsEveryItemOnce")
 TEST_CASE("JobsParallelForChunksAddUpToTheCountNearTheU32Limit")
 {
     u64 randomState = 0x9E3779B97F4A7C15ull;
-    for (jobs::ParallelForKind parallelForKind : PARALLEL_FOR_KINDS)
+    for (jobs::ParallelForType parallelForType : PARALLEL_FOR_KINDS)
     {
-        jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_ParallelForKind = parallelForKind });
+        jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_ParallelForType = parallelForType });
         for (u32 round = 0; round < CHUNK_PROPERTY_ROUND_COUNT; ++round)
         {
             const u32 count = UINT32_MAX - static_cast<u32>(NextTestRandom(randomState) % CHUNK_PROPERTY_COUNT_SPREAD);
@@ -2002,13 +2002,13 @@ TEST_CASE("JobsParallelForChunksAddUpToTheCountNearTheU32Limit")
 // rest was queued made it wait for a job that could never be queued; the watchdog turns that hang into a failure.
 TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
 {
-    for (jobs::JobQueueKind queueKind : { jobs::JobQueueKind::LOCKED_QUEUE_PER_THREAD, jobs::JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE })
+    for (jobs::JobQueueType queueType : { jobs::JobQueueType::SPIN_LOCKED_DEQUE, jobs::JobQueueType::CHASE_LEV_DEQUE })
     {
         for (bool useBatch : { true, false })
         {
-            CAPTURE(static_cast<u32>(queueKind));
+            CAPTURE(static_cast<u32>(queueType));
             CAPTURE(useBatch);
-            jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_QueueCapacity = SMALL_QUEUE_CAPACITY, .m_QueueKind = queueKind });
+            jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_QueueCapacity = SMALL_QUEUE_CAPACITY, .m_QueueType = queueType });
             std::atomic<bool> isGateRunning{ false };
             std::atomic<bool> isGateReleased{ false };
             jobs::Counter gate;
@@ -2068,7 +2068,7 @@ TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
             system.Wait(gate);
             CHECK_FALSE(didWaitTimeOut.load());
             CHECK(fillerRunCount.load() == SMALL_QUEUE_CAPACITY);
-            CHECK(system.Stats().m_RanInPlaceBecauseQueueFullCount > 0);  // the ring really was full
+            CHECK(system.Stats().m_QueueFullInlineCount > 0);  // the ring really was full
         }
     }
 }
@@ -2302,7 +2302,7 @@ TEST_CASE("JobsScratchSlotSharedByTwoThreadsAsserts")
 // open. The job here waits on a blocking job, which is never on its own deque, so the wait really parks.
 TEST_CASE("JobsFiberParkWithAnOpenScratchScopeAsserts")
 {
-    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitKind = jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS, .m_BlockingThreadCount = 1 });
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitType = jobs::JobWaitType::SUSPEND_FIBER, .m_BlockingThreadCount = 1 });
     jobs::JobSystem* systemPointer = &system;
     core::ScratchArenas scratch = core::CreateScratchArenas(system.ScratchSlotCount(), TEST_SCRATCH_RESERVE);
     const core::MemoryContext memory = MakeScratchMemory(scratch);

@@ -156,17 +156,17 @@ const char* StoreOpName(FrameGraphStoreOp op)
     return op == FrameGraphStoreOp::STORE ? "STORE" : "DONT_CARE";
 }
 
-const char* PassKindName(FrameGraphPassKind kind)
+const char* PassTypeName(FrameGraphPassType kind)
 {
     switch (kind)
     {
-        case FrameGraphPassKind::RENDER:
+        case FrameGraphPassType::RENDER:
             return "render pass";
-        case FrameGraphPassKind::COPY:
+        case FrameGraphPassType::COPY:
             return "copy";
-        case FrameGraphPassKind::COMPUTE:
+        case FrameGraphPassType::COMPUTE:
             return "compute";
-        case FrameGraphPassKind::TRANSFER:
+        case FrameGraphPassType::TRANSFER:
             return "transfer";
     }
     return "?";
@@ -353,7 +353,7 @@ void SampleTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
 void ReadbackTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
 {
     FrameGraphPassRecord& pass = builder.m_Graph->m_Passes[builder.m_PassIndex];
-    pass.m_Kind = FrameGraphPassKind::COPY;
+    pass.m_Type = FrameGraphPassType::COPY;
     pass.m_ReadbackSource = texture;
     pass.m_HasSideEffect = true;  // the CPU wants the pixels: the pass and its producers are never culled
 }
@@ -363,9 +363,9 @@ void MarkSideEffect(FrameGraphPassBuilder& builder)
     builder.m_Graph->m_Passes[builder.m_PassIndex].m_HasSideEffect = true;
 }
 
-void SetPassKind(FrameGraphPassBuilder& builder, FrameGraphPassKind kind)
+void SetPassType(FrameGraphPassBuilder& builder, FrameGraphPassType kind)
 {
-    builder.m_Graph->m_Passes[builder.m_PassIndex].m_Kind = kind;
+    builder.m_Graph->m_Passes[builder.m_PassIndex].m_Type = kind;
 }
 
 void ReadBuffer(FrameGraphPassBuilder& builder, FrameGraphBuffer buffer)
@@ -722,7 +722,7 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
                     "'" + p.m_Name + "' reads buffer '" + buffer.m_NameStorage + "' before any pass writes it"
                 );
             }
-            if (ContainsBuffer(p.m_WriteBuffers, r) && p.m_Kind == FrameGraphPassKind::RENDER)
+            if (ContainsBuffer(p.m_WriteBuffers, r) && p.m_Type == FrameGraphPassType::RENDER)
             {
                 AddDiagnostic
                 (
@@ -750,10 +750,10 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
         {
             continue;
         }
-        if (p.m_Kind == FrameGraphPassKind::COPY)
+        if (p.m_Type == FrameGraphPassType::COPY)
         {
             FrameGraphCompiledPass compiledPass;
-            compiledPass.m_Kind = FrameGraphPassKind::COPY;
+            compiledPass.m_Type = FrameGraphPassType::COPY;
             compiledPass.m_DeclaredPasses.push_back(i);
             compiledPass.m_ReadbackSource = p.m_ReadbackSource;
             const FrameGraphTextureDesc& readbackDesc = graph.m_Textures[p.m_ReadbackSource.m_Index].m_Desc;
@@ -764,16 +764,16 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
             ++graph.m_Stats.m_CopyPassCount;
             continue;
         }
-        if (p.m_Kind == FrameGraphPassKind::COMPUTE || p.m_Kind == FrameGraphPassKind::TRANSFER)
+        if (p.m_Type == FrameGraphPassType::COMPUTE || p.m_Type == FrameGraphPassType::TRANSFER)
         {
             // Never merged: the callback records its own work between the render passes around it.
             FrameGraphCompiledPass compiledPass;
-            compiledPass.m_Kind = p.m_Kind;
+            compiledPass.m_Type = p.m_Type;
             compiledPass.m_DeclaredPasses.push_back(i);
             compiledPass.m_SampledTextures = p.m_SampledTextures;
             p.m_CompiledPass = static_cast<i32>(graph.m_CompiledPasses.size());
             graph.m_CompiledPasses.push_back(std::move(compiledPass));
-            if (p.m_Kind == FrameGraphPassKind::COMPUTE)
+            if (p.m_Type == FrameGraphPassType::COMPUTE)
             {
                 ++graph.m_Stats.m_ComputePassCount;
             }
@@ -784,7 +784,7 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
             continue;
         }
         bool merged = false;
-        if (!graph.m_CompiledPasses.empty() && graph.m_CompiledPasses.back().m_Kind == FrameGraphPassKind::RENDER)
+        if (!graph.m_CompiledPasses.empty() && graph.m_CompiledPasses.back().m_Type == FrameGraphPassType::RENDER)
         {
             FrameGraphCompiledPass& lastCompiledPass = graph.m_CompiledPasses.back();
             const FrameGraphPassRecord& firstPass = graph.m_Passes[lastCompiledPass.m_DeclaredPasses.front()];
@@ -825,7 +825,7 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
         if (!merged)
         {
             FrameGraphCompiledPass compiledPass;
-            compiledPass.m_Kind = FrameGraphPassKind::RENDER;
+            compiledPass.m_Type = FrameGraphPassType::RENDER;
             compiledPass.m_DeclaredPasses.push_back(i);
             compiledPass.m_SampledTextures = p.m_SampledTextures;
             for (const FrameGraphAttachment& c : p.m_ColorAttachments)
@@ -905,7 +905,7 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
     for (u32 g = 0; g < graph.m_CompiledPasses.size(); ++g)
     {
         FrameGraphCompiledPass& compiledPass = graph.m_CompiledPasses[g];
-        if (compiledPass.m_Kind != FrameGraphPassKind::RENDER)
+        if (compiledPass.m_Type != FrameGraphPassType::RENDER)
         {
             continue;
         }
@@ -1103,7 +1103,7 @@ FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
     {
         FrameGraphDebugPass debugPass;
         debugPass.m_Name = passRecord.m_Name;
-        debugPass.m_Kind = passRecord.m_Kind;
+        debugPass.m_Type = passRecord.m_Type;
         debugPass.m_IsCulled = passRecord.m_IsCulled;
         debugPass.m_CompiledPass = passRecord.m_CompiledPass;
         if (passRecord.m_CompiledPass >= 0 &&
@@ -1191,7 +1191,7 @@ FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
     for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
     {
         FrameGraphDebugCompiledPass debugCompiledPass;
-        debugCompiledPass.m_Kind = compiledPass.m_Kind;
+        debugCompiledPass.m_Type = compiledPass.m_Type;
         for (const u32 passRecord : compiledPass.m_DeclaredPasses)
         {
             debugCompiledPass.m_PassNames.push_back(graph.m_Passes[passRecord].m_Name);
@@ -1243,7 +1243,7 @@ std::string DescribeFrameGraph(const FrameGraph& graph)
                 line,
                 sizeof line,
                 " %s %d",
-                PassKindName(view.m_CompiledPasses[static_cast<size_t>(p.m_CompiledPass)].m_Kind),
+                PassTypeName(view.m_CompiledPasses[static_cast<size_t>(p.m_CompiledPass)].m_Type),
                 p.m_CompiledPass
             );
             out += line;
@@ -1263,7 +1263,7 @@ std::string DescribeFrameGraph(const FrameGraph& graph)
     for (size_t g = 0; g < view.m_CompiledPasses.size(); ++g)
     {
         const FrameGraphDebugCompiledPass& group = view.m_CompiledPasses[g];
-        std::snprintf(line, sizeof line, "%s %zu:", PassKindName(group.m_Kind), g);
+        std::snprintf(line, sizeof line, "%s %zu:", PassTypeName(group.m_Type), g);
         out += line;
         for (const FrameGraphDebugCompiledPass::Attachment& a : group.m_Attachments)
         {

@@ -30,7 +30,7 @@ struct RenderContext
 // source/render/README.md, "Parallel frame preparation").
 constexpr u32 CULL_MINIMUM_ITEMS_PER_JOB = 2048;
 constexpr u32 CULL_CHUNKS_PER_THREAD = 4;  // a few chunks per thread so one slow chunk does not stall the join
-constexpr u32 VISIBILITY_COUNTER_SPACING_BYTES = 16;  // u32 per padded per-chunk counter (one 64-byte cache line)
+constexpr u32 CULL_COUNTER_STRIDE = 16;  // u32 per padded per-chunk counter (one 64-byte cache line)
 constexpr u32 ITEM_MINIMUM_ITEMS_PER_JOB = 2048;
 constexpr u32 ITEM_CHUNKS_PER_THREAD = 4;
 constexpr u32 SORT_MINIMUM_CHUNK_ITEMS = 2048;  // the radix sort uses one chunk per thread, at least this many items each

@@ -118,7 +118,7 @@ enum class FrameGraphStoreOp : u8
     DONT_CARE,  // nobody does: the contents never leave tile memory
 };
 
-enum class FrameGraphPassKind : u8
+enum class FrameGraphPassType : u8
 {
     RENDER,
     COPY,  // a readback of a texture to the CPU
@@ -179,7 +179,7 @@ struct FrameGraphAttachment
 struct FrameGraphPassRecord
 {
     std::string m_Name;
-    FrameGraphPassKind m_Kind = FrameGraphPassKind::RENDER;
+    FrameGraphPassType m_Type = FrameGraphPassType::RENDER;
     std::vector<FrameGraphAttachment> m_ColorAttachments;
     FrameGraphAttachment m_DepthAttachment;  // m_Texture invalid = none
     std::vector<FrameGraphTexture> m_SampledTextures;
@@ -225,7 +225,7 @@ struct FrameGraphAttachmentPlan
 // A compiled render pass (or copy): one or more declared passes merged.
 struct FrameGraphCompiledPass
 {
-    FrameGraphPassKind m_Kind = FrameGraphPassKind::RENDER;
+    FrameGraphPassType m_Type = FrameGraphPassType::RENDER;
     std::vector<u32> m_DeclaredPasses;  // declared pass indices, in order
     std::vector<FrameGraphAttachmentPlan> m_ColorAttachments;
     bool m_HasDepth = false;
@@ -383,7 +383,7 @@ void ReadbackTexture
 );  // copy to the CPU; makes the pass a copy pass
 void MarkSideEffect(FrameGraphPassBuilder& builder);  // never culled
 // Pass kinds without attachments. Declare what the pass touches with the calls below, then record the work in the callback.
-void SetPassKind(FrameGraphPassBuilder& builder, FrameGraphPassKind kind);  // COMPUTE or TRANSFER
+void SetPassType(FrameGraphPassBuilder& builder, FrameGraphPassType kind);  // COMPUTE or TRANSFER
 void ReadBuffer
 (
     FrameGraphPassBuilder& builder,
@@ -437,7 +437,7 @@ FrameGraphAliasingPlan PlanAliasing
 struct FrameGraphDebugPass
 {
     std::string m_Name;
-    FrameGraphPassKind m_Kind = FrameGraphPassKind::RENDER;
+    FrameGraphPassType m_Type = FrameGraphPassType::RENDER;
     bool m_IsCulled = false;
     i32 m_CompiledPass = -1;
     bool m_IsMergedIntoEarlier = false;
@@ -480,7 +480,7 @@ struct FrameGraphDebugTexture
 
 struct FrameGraphDebugCompiledPass
 {
-    FrameGraphPassKind m_Kind = FrameGraphPassKind::RENDER;
+    FrameGraphPassType m_Type = FrameGraphPassType::RENDER;
     std::vector<std::string> m_PassNames;
     struct Attachment
     {
@@ -508,6 +508,6 @@ FrameGraphDebugView BuildDebugView(const FrameGraph& graph);
 std::string DescribeFrameGraph(const FrameGraph& graph);
 const char* LoadOpName(FrameGraphLoadOp op);
 const char* StoreOpName(FrameGraphStoreOp op);
-const char* PassKindName(FrameGraphPassKind kind);
+const char* PassTypeName(FrameGraphPassType kind);
 const char* HazardName(FrameGraphHazard hazard);
 }  // namespace render

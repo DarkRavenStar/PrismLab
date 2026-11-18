@@ -23,7 +23,7 @@ f64 GetTimeInSeconds()
     return std::chrono::duration<f64>(Clock::now().time_since_epoch()).count();
 }
 
-CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassKind pass)
+CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass)
 {
     return { .m_Frustum = ExtractFrustum(viewProjection),
              .m_ViewProjection = viewProjection,

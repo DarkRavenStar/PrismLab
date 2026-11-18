@@ -309,45 +309,45 @@ void WriteJsonString(JsonWriter& w, std::string_view value)
 
 void WriteJsonValue(JsonWriter& w, const void* value, const TypeInfo& type)
 {
-    switch (type.m_Kind)
+    switch (type.m_Type)
     {
-        case TypeKind::BOOL:
+        case TypeCode::BOOL:
             WriteJsonBool(w, *static_cast<const bool*>(value));
             break;
-        case TypeKind::I8:
+        case TypeCode::I8:
             WriteJsonI64(w, *static_cast<const i8*>(value));
             break;
-        case TypeKind::I16:
+        case TypeCode::I16:
             WriteJsonI64(w, *static_cast<const i16*>(value));
             break;
-        case TypeKind::I32:
+        case TypeCode::I32:
             WriteJsonI64(w, *static_cast<const i32*>(value));
             break;
-        case TypeKind::I64:
+        case TypeCode::I64:
             WriteJsonI64(w, *static_cast<const i64*>(value));
             break;
-        case TypeKind::U8:
+        case TypeCode::U8:
             WriteJsonU64(w, *static_cast<const u8*>(value));
             break;
-        case TypeKind::U16:
+        case TypeCode::U16:
             WriteJsonU64(w, *static_cast<const u16*>(value));
             break;
-        case TypeKind::U32:
+        case TypeCode::U32:
             WriteJsonU64(w, *static_cast<const u32*>(value));
             break;
-        case TypeKind::U64:
+        case TypeCode::U64:
             WriteJsonU64(w, *static_cast<const u64*>(value));
             break;
-        case TypeKind::F32:
+        case TypeCode::F32:
             WriteJsonF32(w, *static_cast<const f32*>(value));
             break;
-        case TypeKind::F64:
+        case TypeCode::F64:
             WriteJsonF64(w, *static_cast<const f64*>(value));
             break;
-        case TypeKind::STRING:
+        case TypeCode::STRING:
             WriteJsonString(w, *static_cast<const std::string*>(value));
             break;
-        case TypeKind::ENUM:
+        case TypeCode::ENUM:
         {
             const i64 number = ReadEnum(value, type);
             if (const EnumValue* namedValue = FindEnumValue(type, number))
@@ -360,7 +360,7 @@ void WriteJsonValue(JsonWriter& w, const void* value, const TypeInfo& type)
             }
             break;
         }
-        case TypeKind::STRUCT:
+        case TypeCode::STRUCT:
             if (type.m_WriteJson && w.m_Options.m_UseFastPaths)
             {
                 type.m_WriteJson(w, value, type);
@@ -379,7 +379,7 @@ void WriteJsonValue(JsonWriter& w, const void* value, const TypeInfo& type)
             }
             EndJsonObject(w);
             break;
-        case TypeKind::NONE:
+        case TypeCode::NONE:
             WriteValueSeparator(w);
             w.m_Output->append("null");
             break;
@@ -391,10 +391,10 @@ void WriteJsonField(JsonWriter& w, const void* object, const FieldInfo& field)
     const char* fieldAddress = static_cast<const char*>(object) + field.m_Offset;
     switch (field.m_Container)
     {
-        case ContainerKind::NONE:
+        case ContainerType::NONE:
             WriteJsonValue(w, fieldAddress, *field.m_Type);
             break;
-        case ContainerKind::ARRAY:
+        case ContainerType::ARRAY:
             BeginJsonArray(w);
             for (u32 i = 0; i < field.m_Count; ++i)
             {
@@ -402,7 +402,7 @@ void WriteJsonField(JsonWriter& w, const void* object, const FieldInfo& field)
             }
             EndJsonArray(w);
             break;
-        case ContainerKind::VECTOR:
+        case ContainerType::VECTOR:
         {
             void* vector = const_cast<char*>(fieldAddress); // m_Data needs a non-const vector; nothing is modified
             const u64 count = field.m_VectorOperations->m_ElementCount(vector);
@@ -698,55 +698,55 @@ bool AdvanceToNextJsonMember(JsonReader& r, bool first)
 
 bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
 {
-    switch (type.m_Kind)
+    switch (type.m_Type)
     {
-        case TypeKind::BOOL:
+        case TypeCode::BOOL:
             return ReadJsonBool(r, *static_cast<bool*>(value));
-        case TypeKind::I8:
-        case TypeKind::I16:
-        case TypeKind::I32:
-        case TypeKind::I64:
+        case TypeCode::I8:
+        case TypeCode::I16:
+        case TypeCode::I32:
+        case TypeCode::I64:
         {
             i64 number = 0;
             if (!ReadJsonI64(r, number))
             {
                 return false;
             }
-            switch (type.m_Kind)
+            switch (type.m_Type)
             {
-                case TypeKind::I8:
+                case TypeCode::I8:
                     return StoreInteger<i8>(r, value, number, INT8_MIN, INT8_MAX);
-                case TypeKind::I16:
+                case TypeCode::I16:
                     return StoreInteger<i16>(r, value, number, INT16_MIN, INT16_MAX);
-                case TypeKind::I32:
+                case TypeCode::I32:
                     return StoreInteger<i32>(r, value, number, INT32_MIN, INT32_MAX);
                 default:
                     return StoreInteger<i64>(r, value, number, INT64_MIN, INT64_MAX);
             }
         }
-        case TypeKind::U8:
-        case TypeKind::U16:
-        case TypeKind::U32:
-        case TypeKind::U64:
+        case TypeCode::U8:
+        case TypeCode::U16:
+        case TypeCode::U32:
+        case TypeCode::U64:
         {
             u64 number = 0;
             if (!ReadJsonU64(r, number))
             {
                 return false;
             }
-            switch (type.m_Kind)
+            switch (type.m_Type)
             {
-                case TypeKind::U8:
+                case TypeCode::U8:
                     return StoreUnsignedInteger<u8>(r, value, number, UINT8_MAX);
-                case TypeKind::U16:
+                case TypeCode::U16:
                     return StoreUnsignedInteger<u16>(r, value, number, UINT16_MAX);
-                case TypeKind::U32:
+                case TypeCode::U32:
                     return StoreUnsignedInteger<u32>(r, value, number, UINT32_MAX);
                 default:
                     return StoreUnsignedInteger<u64>(r, value, number, UINT64_MAX);
             }
         }
-        case TypeKind::F32:
+        case TypeCode::F32:
         {
             f64 number = 0;
             if (!ReadJsonF64(r, number))
@@ -756,11 +756,11 @@ bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
             *static_cast<f32*>(value) = static_cast<f32>(number);
             return true;
         }
-        case TypeKind::F64:
+        case TypeCode::F64:
             return ReadJsonF64(r, *static_cast<f64*>(value));
-        case TypeKind::STRING:
+        case TypeCode::STRING:
             return ReadJsonString(r, *static_cast<std::string*>(value));
-        case TypeKind::ENUM:
+        case TypeCode::ENUM:
         {
             if (PeekJsonCharacter(r, '"'))
             {
@@ -784,7 +784,7 @@ bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
             WriteEnum(value, type, number);
             return true;
         }
-        case TypeKind::STRUCT:
+        case TypeCode::STRUCT:
         {
             if (++r.m_Depth > MAX_NESTING_DEPTH)
             {
@@ -816,7 +816,7 @@ bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
             --r.m_Depth;
             return isOk;
         }
-        case TypeKind::NONE:
+        case TypeCode::NONE:
             return SkipJsonValue(r);
     }
     return Fail(r, "unknown type kind");
@@ -825,7 +825,7 @@ bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
 bool ReadJsonField(JsonReader& r, void* object, const FieldInfo& field)
 {
     char* base = static_cast<char*>(object) + field.m_Offset;
-    if (field.m_Container == ContainerKind::NONE)
+    if (field.m_Container == ContainerType::NONE)
     {
         return ReadJsonValue(r, base, *field.m_Type);
     }
@@ -833,7 +833,7 @@ bool ReadJsonField(JsonReader& r, void* object, const FieldInfo& field)
     {
         return false;
     }
-    if (field.m_Container == ContainerKind::VECTOR)
+    if (field.m_Container == ContainerType::VECTOR)
     {
         field.m_VectorOperations->m_Resize(base, 0);
     }
@@ -849,7 +849,7 @@ bool ReadJsonField(JsonReader& r, void* object, const FieldInfo& field)
         {
             return false;
         }
-        if (field.m_Container == ContainerKind::VECTOR)
+        if (field.m_Container == ContainerType::VECTOR)
         {
             field.m_VectorOperations->m_Resize
             (

@@ -86,7 +86,7 @@ bool ImportMaterialXText(Workspace& workspace, std::string_view text, const char
     workspace.m_Canvas.m_IsNodeSelected.clear();
     workspace.m_Canvas.m_IsFrameSelected.clear();
     workspace.m_Canvas.m_IsFitPending = true;
-    workspace.m_Canvas.m_DragKind = ui::DragKind::NONE;
+    workspace.m_Canvas.m_DragType = ui::DragType::NONE;
     LogToWorkspace
     (
         workspace,

@@ -20,7 +20,7 @@
 
 namespace scene
 {
-enum class EditKind : u8
+enum class EditType : u8
 {
     RENAME,
     REPARENT,
@@ -31,7 +31,7 @@ enum class EditKind : u8
 // One undoable step. Only the fields of its kind are used. Strings live in SceneHistory::m_Strings (indices keep the record small).
 struct SceneEdit
 {
-    EditKind m_Kind = EditKind::RENAME;
+    EditType m_Type = EditType::RENAME;
     u32 m_GroupId = 0;  // 0 = alone; edits with the same nonzero id are undone together
     NodeHandle m_Node;
     NodeHandle m_ParentBefore;

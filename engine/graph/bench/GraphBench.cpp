@@ -5,7 +5,7 @@
 // Each cell is the best of N runs (default 5) on a freshly built graph. Not a CTest test; build it in Release.
 // What it measures, per size (nodes arranged in layers of LAYER_WIDTH, 2 inputs and 1 output per node):
 //   insert   AddNode + two AddLink per node (each AddLink includes its CanLink cycle check), history on.
-//   topo     a cold TopologicalOrder (one Kahn rebuild of the cache).
+//   topologicalOrder     a cold TopologicalOrder (one Kahn rebuild of the cache).
 //   validate Validate right after one more node was added, so it pays the Kahn pass itself (no cache read).
 //   delete   RemoveNode for DELETE_PERCENT of the nodes, each with its links (seeded shuffle), history on.
 // It also checks the results (no validation issues, all nodes ordered), so a wrong graph cannot produce a good-looking
@@ -99,7 +99,7 @@ void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Operation::STRING_COUNT)]
     Clock::time_point start = Clock::now();
     for (u32 i = 0; i < nodeCount; ++i)
     {
-        graph::AddNode(g, { .m_Kind = i, .m_InputTypes = INPUTS, .m_OutputTypes = OUTPUTS }, &nodes[i]);
+        graph::AddNode(g, { .m_Type = i, .m_InputTypes = INPUTS, .m_OutputTypes = OUTPUTS }, &nodes[i]);
         if (i >= LAYER_WIDTH)
         {
             const u32 layerStart = i - i % LAYER_WIDTH;
@@ -121,7 +121,7 @@ void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Operation::STRING_COUNT)]
     ms[static_cast<u32>(Operation::TOPO)] = MillisecondsSince(start);
 
     graph::NodeHandle isolated;
-    graph::AddNode(g, { .m_Kind = nodeCount, .m_OutputTypes = OUTPUTS }, &isolated);
+    graph::AddNode(g, { .m_Type = nodeCount, .m_OutputTypes = OUTPUTS }, &isolated);
     start = Clock::now();
     const u32 issueCount = graph::Validate(g, nullptr, 0);
     ms[static_cast<u32>(Operation::VALIDATE)] = MillisecondsSince(start);

@@ -4,7 +4,7 @@
 //   reflect::Registry registry = reflect::MakeRegistry(); MetaRegister_prismlab_material(registry);
 //   material::Catalogue catalogue; std::string errors;
 //   if (!material::BuildNodeCatalog(registry, catalogue, &errors)) { ... }   // unknown op, type, builtin: one line each
-//   u32 mix = material::FindKind(catalogue, "MixColor");                   // graph node kind = catalogue row
+//   u32 mix = material::FindNodeType(catalogue, "MixColor");                   // graph node kind = catalogue row
 //   graph::Graph g = graph::CreateGraph({ .rules = material::MakeTypeRules() });
 // EXTENDING: a node that lowers to existing ops is a new record in nodes/*.meta; a new op needs Ir.h, the lowering
 //   switch, the interpreter, the HLSL emitter (and a name in kOps in NodeCatalog.cpp).
@@ -25,9 +25,9 @@ struct Registry;
 
 namespace material
 {
-constexpr u32 INVALID_KIND = 0xffffffffu;
+constexpr u32 INVALID_TYPE = 0xffffffffu;
 
-enum class DefaultKind : u8
+enum class DefaultType : u8
 {
     VALUE,  // m_Default
     ATTRIBUTE,  // the shader input m_Attribute
@@ -59,7 +59,7 @@ struct SocketTable
 {
     std::vector<std::string> m_Name;
     std::vector<SocketType> m_Type;
-    std::vector<DefaultKind> m_DefaultKind;
+    std::vector<DefaultType> m_DefaultType;
     std::vector<Vec4> m_Default;
     std::vector<Attribute> m_Attribute;
     std::vector<Op> m_Op;  // outputs: the op producing this output
@@ -93,7 +93,7 @@ struct NodeCatalog
 // (cross builds without a host metagen).
 bool RegisterNodeRecords(reflect::Registry& registry);
 bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& catalog, std::string* errors);
-u32 FindKind(const NodeCatalog& catalogue, std::string_view name);
+u32 FindNodeType(const NodeCatalog& catalogue, std::string_view name);
 ValueType ValueTypeOf(SocketType type);
 const char* SocketTypeName(SocketType type);
 

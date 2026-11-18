@@ -620,7 +620,7 @@ bool ReadWholeFile(const char* path, std::vector<u8>& bytes)
 }
 
 // The environment named on the command line as lighting data: "sky" or a Radiance .hdr file.
-bool BuildEnvironment(const char* name, PrecomputedEnvironmentLighting& ibl)
+bool BuildEnvironment(const char* name, BakedIbl& ibl)
 {
     EnvironmentCube cube;
     if (std::strcmp(name, "sky") == 0)
@@ -641,7 +641,7 @@ bool BuildEnvironment(const char* name, PrecomputedEnvironmentLighting& ibl)
         }
         ConvertEquirectangularToCube(rgb.data(), width, height, 0.0f, 128, cube);
     }
-    BuildEnvironmentLighting(cube, VIEWER_IBL, ibl);
+    BuildIbl(cube, VIEWER_IBL, ibl);
     return true;
 }
 
@@ -776,9 +776,9 @@ int RenderViewer(
             std::printf("warning: %s\n", warning.c_str());
         }
         const OptimizeReport& optimized = report.m_MeshOptimization;
-        std::printf("meshes: vertex cache ACMR %.3f -> %.3f, fetch overfetch %.3f -> %.3f, %u LOD levels\n", optimized.m_Before.m_AverageCacheMissesPerTriangle, optimized.m_After.m_AverageCacheMissesPerTriangle, optimized.m_Before.m_ExtraVertexReadRatio, optimized.m_After.m_ExtraVertexReadRatio, optimized.m_LodLevelCount);
+        std::printf("meshes: vertex cache ACMR %.3f -> %.3f, fetch overfetch %.3f -> %.3f, %u LOD levels\n", optimized.m_Before.m_AverageCacheMissRatio, optimized.m_After.m_AverageCacheMissRatio, optimized.m_Before.m_Overfetch, optimized.m_After.m_Overfetch, optimized.m_LodLevelCount);
     }
-    PrecomputedEnvironmentLighting ibl;
+    BakedIbl ibl;
     const bool ready =
         BuildEnvironment(environment, ibl) && ViewerSetModel(viewer, model, &jobSystem) && ViewerSetEnvironment(viewer, ibl);
     ViewerCamera view;
@@ -975,7 +975,7 @@ StressCameraState MakeOrbitCamera(u32 count, f32 spacing, f32 aspect, u32 frame)
 CullView MakeOrbitCullView(u32 count, f32 spacing, f32 aspect, u32 frame)
 {
     const StressCameraState camera = MakeOrbitCamera(count, spacing, aspect, frame);
-    return MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassKind::FORWARD);
+    return MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassType::FORWARD);
 }
 
 BenchResult BenchDod(StressScene& scene, const StressDesc& desc, u32 frames, f32 aspect, f32 animatePercent)
@@ -1190,7 +1190,7 @@ int RunStressGpu(const FormatOptions& options)
         }
         const StressCameraState camera = MakeOrbitCamera(desc.m_InstanceCount, desc.m_Spacing, aspect, frame);
         const CullView cull =
-            MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassKind::FORWARD);
+            MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassType::FORWARD);
         ViewParameters view;
         view.m_ViewProjection = camera.m_ViewProjection;
         view.m_CameraPosition = camera.m_Position;

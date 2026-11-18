@@ -125,10 +125,10 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
     Cursor cursor{ text.data(), text.data(), text.data() + text.size(), text.data() };
     bool hasTokenOnLine = false;
 
-    auto pushToken = [&](TokenKind kind, const char* begin, const char* end)
+    auto pushToken = [&](TokenType kind, const char* begin, const char* end)
     {
         Token token;
-        token.m_Kind = kind;
+        token.m_Type = kind;
         token.m_Text = std::string_view(begin, static_cast<size_t>(end - begin));
         token.m_Line = cursor.m_Line;
         token.m_Column = static_cast<uint32_t>(begin - cursor.m_LineStart) + 1;
@@ -176,7 +176,7 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                     fail("comment tag without a closing ]] on its line");
                     break;
                 }
-                pushToken(TokenKind::COMMENT_TAG, cursor.m_Position + 4, last - 2);
+                pushToken(TokenType::COMMENT_TAG, cursor.m_Position + 4, last - 2);
                 hasTokenOnLine = false; // the tag is a comment: a declaration may still start this line's successors
             }
             cursor.m_Position = lineEnd;
@@ -212,7 +212,7 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                     p = lineEnd + 1;
                     continue;
                 }
-                pushToken(TokenKind::PREPROCESSOR, begin, last);
+                pushToken(TokenType::PREPROCESSOR, begin, last);
                 cursor.SkipTo(lineEnd);
                 break;
             }
@@ -254,7 +254,7 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                         break;
                     }
                     const char* end = openParen + at + close.size();
-                    pushToken(TokenKind::STRING, begin, end);
+                    pushToken(TokenType::STRING, begin, end);
                     cursor.SkipTo(end);
                     continue;
                 }
@@ -266,12 +266,12 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                         fail("unterminated literal");
                         break;
                     }
-                    pushToken(TokenKind::STRING, begin, end);
+                    pushToken(TokenType::STRING, begin, end);
                     cursor.m_Position = end;
                     continue;
                 }
             }
-            pushToken(TokenKind::IDENTIFIER, begin, p);
+            pushToken(TokenType::IDENTIFIER, begin, p);
             cursor.m_Position = p;
             continue;
         }
@@ -294,7 +294,7 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                     break;
                 }
             }
-            pushToken(TokenKind::NUMBER, begin, p);
+            pushToken(TokenType::NUMBER, begin, p);
             cursor.m_Position = p;
             continue;
         }
@@ -306,22 +306,22 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
                 fail("unterminated literal");
                 break;
             }
-            pushToken(TokenKind::STRING, begin, end);
+            pushToken(TokenType::STRING, begin, end);
             cursor.m_Position = end;
             continue;
         }
         if (c == ':' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == ':')
         {
-            pushToken(TokenKind::PUNCTUATION, begin, begin + 2);
+            pushToken(TokenType::PUNCTUATION, begin, begin + 2);
             cursor.m_Position += 2;
             continue;
         }
-        pushToken(TokenKind::PUNCTUATION, begin, begin + 1);
+        pushToken(TokenType::PUNCTUATION, begin, begin + 1);
         ++cursor.m_Position;
     }
 
     Token end;
-    end.m_Kind = TokenKind::END_OF_TEXT;
+    end.m_Type = TokenType::END_OF_TEXT;
     end.m_Line = cursor.m_Line;
     end.m_Text = std::string_view(cursor.m_End, 0);
     result.m_Tokens.push_back(end);

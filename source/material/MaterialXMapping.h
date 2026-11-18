@@ -22,7 +22,7 @@ struct KindMapping
     const char* m_Category = "";
     const char* m_Type = "";
     const NodeCatalog* m_Catalogue = nullptr;
-    u32 m_Kind = 0;
+    u32 m_NodeType = 0;  // index of the node type in the catalogue
 
     // MaterialX name of input / output `index` ("" when the record names none).
     const char* InputName(u32 index) const;
@@ -30,7 +30,7 @@ struct KindMapping
 };
 
 KindMapping MappingFor(const NodeCatalog& catalogue, u32 kind);
-// First kind with this code path, INVALID_KIND when the catalogue has none.
+// First kind with this code path, INVALID_TYPE when the catalogue has none.
 u32 FindKindByForm(const NodeCatalog& catalogue, Form form);
 
 // Names that tie a PrismLab convention to a MaterialX construct (documented in the README).

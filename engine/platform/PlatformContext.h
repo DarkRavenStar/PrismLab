@@ -30,7 +30,7 @@ namespace platform
 
     struct PlatformContext
     {
-        PlatformKind m_Kind = GetPlatformKind();
+        PlatformType m_Type = GetPlatformType();
         char m_AssetRootDirectory[ASSET_ROOT_CAPACITY] = {};
         void* m_NativeAssetManager = nullptr;
         // Android: APerformanceHintManager*, APerformanceHintSession*, AThermalManager*. Null elsewhere.

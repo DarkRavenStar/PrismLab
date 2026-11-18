@@ -362,12 +362,12 @@ u16 FloatToHalf(f32 value)
     return static_cast<u16>(half);
 }
 
-u32 SpecularMipSize(const PrecomputedEnvironmentLighting& ibl, u32 mip)
+u32 SpecularMipSize(const BakedIbl& ibl, u32 mip)
 {
     return std::max(1u, ibl.m_SpecularSize >> mip);
 }
 
-u64 SpecularMipOffset(const PrecomputedEnvironmentLighting& ibl, u32 mip)
+u64 SpecularMipOffset(const BakedIbl& ibl, u32 mip)
 {
     u64 offset = 0;
     for (u32 i = 0; i < mip; ++i)
@@ -378,9 +378,9 @@ u64 SpecularMipOffset(const PrecomputedEnvironmentLighting& ibl, u32 mip)
     return offset;
 }
 
-void BuildEnvironmentLighting(const EnvironmentCube& source, const IblDesc& desc, PrecomputedEnvironmentLighting& out)
+void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out)
 {
-    out = PrecomputedEnvironmentLighting{};
+    out = BakedIbl{};
     // Diffuse: project the radiance onto the 9 SH basis functions (weighted by solid angle), then fold in the cosine lobe
     // (A0 = pi, A1 = 2 pi / 3, A2 = pi / 4) and the Lambert 1 / pi, so the shader only evaluates sum(c_i * basis_i(n)).
     f32 projected[SH_COEFFICIENT_COUNT][3] = {};
@@ -413,7 +413,7 @@ void BuildEnvironmentLighting(const EnvironmentCube& source, const IblDesc& desc
     {
         for (u32 c = 0; c < 3; ++c)
         {
-            out.m_DiffuseLightCoefficients[i][c] = projected[i][c] * lobe[i] / core::PI;
+            out.m_ShIrradiance[i][c] = projected[i][c] * lobe[i] / core::PI;
         }
     }
     // Specular: mip 0 is the mirror (the source resampled), the others are GGX-filtered for rising roughness.
@@ -435,7 +435,7 @@ void BuildEnvironmentLighting(const EnvironmentCube& source, const IblDesc& desc
     }
     // The BRDF table: row = NdotV, column = roughness, texel centres.
     out.m_LutSize = desc.m_LutSize;
-    out.m_ReflectionLookupTable.assign(static_cast<size_t>(desc.m_LutSize) * desc.m_LutSize * 2, 0.0f);
+    out.m_BrdfLut.assign(static_cast<size_t>(desc.m_LutSize) * desc.m_LutSize * 2, 0.0f);
     for (u32 row = 0; row < desc.m_LutSize; ++row)
     {
         const f32 normalDotView = std::fmax((static_cast<f32>(row) + 0.5f) / static_cast<f32>(desc.m_LutSize), 1e-3f);
@@ -446,8 +446,8 @@ void BuildEnvironmentLighting(const EnvironmentCube& source, const IblDesc& desc
             f32 scale = 0.0f;
             f32 bias = 0.0f;
             IntegrateBrdf(normalDotView, roughness, desc.m_BrdfLutSampleCount, scale, bias);
-            out.m_ReflectionLookupTable[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 0] = scale;
-            out.m_ReflectionLookupTable[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 1] = bias;
+            out.m_BrdfLut[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 0] = scale;
+            out.m_BrdfLut[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 1] = bias;
         }
     }
 }

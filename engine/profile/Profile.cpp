@@ -29,7 +29,7 @@ struct Event
     u64 m_DurationMicroseconds;  // ZONE only
     f64 m_Value;           // PLOT only
     u32 m_ThreadId;
-    EventKind m_Kind;
+    EventKind m_Type;
 };
 
 Event* g_Events = nullptr;
@@ -157,7 +157,7 @@ bool EndCapture()
             std::fputs(i == 0 ? "\n" : ",\n", file);
             std::fputs("{\"name\":\"", file);
             WriteEscapedJsonString(file, event.m_Name);
-            switch (event.m_Kind)
+            switch (event.m_Type)
             {
                 case EventKind::ZONE:
                     std::fprintf
@@ -210,7 +210,7 @@ u32 SummarizeZones(ZoneSummary* summaries, u32 capacity)
     durations.reserve(eventCount);
     for (u32 i = 0; i < eventCount; ++i)
     {
-        if (g_Events[i].m_Kind == EventKind::ZONE && g_Events[i].m_Name != nullptr)
+        if (g_Events[i].m_Type == EventKind::ZONE && g_Events[i].m_Name != nullptr)
         {
             durations.push_back(ZoneDuration{ .m_Name = g_Events[i].m_Name, .m_DurationMicroseconds = g_Events[i].m_DurationMicroseconds });
         }
@@ -313,7 +313,7 @@ void RecordZone(const char* name, u64 startMicroseconds, u64 durationMicrosecond
                      .m_DurationMicroseconds = durationMicroseconds,
                      .m_Value = 0.0,
                      .m_ThreadId = CurrentThreadId(),
-                     .m_Kind = EventKind::ZONE });
+                     .m_Type = EventKind::ZONE });
 }
 
 void RecordFrame()
@@ -323,7 +323,7 @@ void RecordFrame()
                      .m_DurationMicroseconds = 0,
                      .m_Value = 0.0,
                      .m_ThreadId = CurrentThreadId(),
-                     .m_Kind = EventKind::FRAME });
+                     .m_Type = EventKind::FRAME });
 }
 
 void RecordPlot(const char* name, f64 value)
@@ -333,6 +333,6 @@ void RecordPlot(const char* name, f64 value)
                      .m_DurationMicroseconds = 0,
                      .m_Value = value,
                      .m_ThreadId = CurrentThreadId(),
-                     .m_Kind = EventKind::PLOT });
+                     .m_Type = EventKind::PLOT });
 }
 }  // namespace profile

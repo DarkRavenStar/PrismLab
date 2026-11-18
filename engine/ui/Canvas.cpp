@@ -99,7 +99,7 @@ void ComputeLayout(CanvasState& state, const GraphView& graph)
     state.m_IsNodeSelected.resize(nodeCount, 0);
     state.m_IsFrameSelected.resize(graph.m_Frames.size(), 0);
 
-    const bool isMoving = state.m_DragKind == DragKind::MOVE;
+    const bool isMoving = state.m_DragType == DragType::MOVE;
     bool hasBounds = false;
     Rect bounds{};
     for (u32 i = 0; i < nodeCount; ++i)

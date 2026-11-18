@@ -335,7 +335,7 @@ A row-major matrix needs a transpose per call, and that is slower than the scala
 `TransformVec4s` does many vectors with one matrix and is the SIMD path.
 `core::simd::ACTIVE_LEVEL` and `core::simd::LevelName(...)` say which one a build uses.
 There is no run-time dispatch: build for the oldest CPU you support, or build two variants.
-The type offers `Load Store SetAllFour Zero Set Add Sub Mul Min Max Sqrt Abs GreaterEqual And GetComparisonBits Select TransposeFourByFour`.
+The type offers `Load Store Splat Zero Set Add Sub Mul Min Max Sqrt Abs GreaterEqual And MoveMask Select Transpose4x4`.
 There is no fused multiply-add, so a vector lane rounds exactly like the scalar `a * b + c`.
 
 ### Accuracy
@@ -354,7 +354,7 @@ A cull decision can only differ for a sphere within about `1e-3` of a frustum pl
 using namespace core::simd;
 for (u32 i = 0; i + 4 <= count; i += 4)
 {
-    Store(out + i, Add(Mul(Load(a + i), SetAllFour(scale)), Load(b + i)));   // out = a * scale + b, four at a time
+    Store(out + i, Add(Mul(Load(a + i), Splat(scale)), Load(b + i)));   // out = a * scale + b, four at a time
 }
 // handle the last count % 4 elements with plain code
 ```

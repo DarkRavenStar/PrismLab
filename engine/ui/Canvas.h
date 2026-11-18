@@ -41,7 +41,7 @@ struct CanvasOptions
     const char* m_EmptyHint = "Double-click or press Shift+A to add a node";
 };
 
-enum class DragKind : u8
+enum class DragType : u8
 {
     NONE,
     PAN,
@@ -83,7 +83,7 @@ struct CanvasState
     std::vector<u8> m_IsFrameSelected;
     u32 m_ActiveNode = INVALID_INDEX;
 
-    DragKind m_DragKind = DragKind::NONE;
+    DragType m_DragType = DragType::NONE;
     Vec2 m_DragStart;  // screen position where the drag began
     Vec2 m_DragDelta;  // world offset applied to the selection while moving
     u32 m_LinkSourceSocket = INVALID_INDEX;  // socket the live link comes from

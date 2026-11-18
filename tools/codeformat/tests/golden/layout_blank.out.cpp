@@ -1,11 +1,11 @@
 u32 F(const NodeTable& nodes, u32 id)
 {
-    if (nodes.m_Kinds.empty())
+    if (nodes.m_Types.empty())
     {
         return 0;
     }
 
-    if (id >= nodes.m_Kinds.size())
+    if (id >= nodes.m_Types.size())
     {
         return 0;
     }
@@ -14,7 +14,7 @@ u32 F(const NodeTable& nodes, u32 id)
         id = 1;
     }
 
-    for (u32 k : nodes.m_Kinds)
+    for (u32 k : nodes.m_Types)
     {
         id += k;
     }  // trailing comment

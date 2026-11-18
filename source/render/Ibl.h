@@ -87,28 +87,28 @@ struct IblDesc
     u32 m_BrdfLutSampleCount = 128;
 };
 
-struct PrecomputedEnvironmentLighting
+struct BakedIbl
 {
     // E(n) / pi for the cosine lobe: radiance * albedo = albedo * sum(m_Sh[i] * basis_i(n)); rgb in xyz, w unused.
-    f32 m_DiffuseLightCoefficients[SH_COEFFICIENT_COUNT][4] = {};
+    f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
     u32 m_SpecularSize = 0;
     u32 m_SpecularMipCount = 0;
     std::vector<f32> m_PrefilteredSpecular;  // mips in order, each CUBE_FACE_COUNT * size * size texels of 4 floats
     u32 m_LutSize = 0;
-    std::vector<f32> m_ReflectionLookupTable;  // row = NdotV (0..1), column = roughness (0..1), 2 floats: scale, bias
+    std::vector<f32> m_BrdfLut;  // row = NdotV (0..1), column = roughness (0..1), 2 floats: scale, bias
 };
 
 // Evaluates the 9 real SH basis functions for a unit direction.
 void EvaluateShBasis(core::Vec3 direction, f32 (&basis)[SH_COEFFICIENT_COUNT]);
 
 // Builds irradiance SH, prefiltered specular mips and the BRDF table from `source`.
-void BuildEnvironmentLighting(const EnvironmentCube& source, const IblDesc& desc, PrecomputedEnvironmentLighting& out);
+void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out);
 
 // IEEE half precision (round to nearest even, saturates to infinity, flushes values below the smallest half to zero) for
 // uploading the float tables as RGBA16F textures.
 u16 FloatToHalf(f32 value);
 
-// Offset in floats of mip `mip` inside PrecomputedEnvironmentLighting::m_Specular, and its edge in texels.
-u64 SpecularMipOffset(const PrecomputedEnvironmentLighting& ibl, u32 mip);
-u32 SpecularMipSize(const PrecomputedEnvironmentLighting& ibl, u32 mip);
+// Offset in floats of mip `mip` inside BakedIbl::m_Specular, and its edge in texels.
+u64 SpecularMipOffset(const BakedIbl& ibl, u32 mip);
+u32 SpecularMipSize(const BakedIbl& ibl, u32 mip);
 }  // namespace render

@@ -10,32 +10,32 @@ namespace reflect
 {
 namespace
 {
-TypeInfo MakeBuiltinType(const char* name, TypeKind kind, u32 size, u32 align)
+TypeInfo MakeBuiltinType(const char* name, TypeCode kind, u32 size, u32 align)
 {
     TypeInfo type{};
     type.m_Name = name;
     type.m_Namespace = "";
     type.m_Id = TypeIdFromName(name);
-    type.m_Kind = kind;
+    type.m_Type = kind;
     type.m_Size = size;
-    type.m_Align = align;
+    type.m_AlignmentBytes = align;
     return type;
 }
 
 // Builtin element types. The names are the ones TypeNameOf<T>() gives (Registry.h), so both variants agree on ids.
 TypeInfo g_Builtins[] = {
-    MakeBuiltinType("bool", TypeKind::BOOL, sizeof(bool), alignof(bool)),
-    MakeBuiltinType("i8", TypeKind::I8, 1, 1),
-    MakeBuiltinType("i16", TypeKind::I16, 2, 2),
-    MakeBuiltinType("i32", TypeKind::I32, 4, 4),
-    MakeBuiltinType("i64", TypeKind::I64, 8, alignof(i64)),
-    MakeBuiltinType("u8", TypeKind::U8, 1, 1),
-    MakeBuiltinType("u16", TypeKind::U16, 2, 2),
-    MakeBuiltinType("u32", TypeKind::U32, 4, 4),
-    MakeBuiltinType("u64", TypeKind::U64, 8, alignof(u64)),
-    MakeBuiltinType("f32", TypeKind::F32, 4, 4),
-    MakeBuiltinType("f64", TypeKind::F64, 8, alignof(f64)),
-    MakeBuiltinType("std::string", TypeKind::STRING, sizeof(std::string), alignof(std::string)),
+    MakeBuiltinType("bool", TypeCode::BOOL, sizeof(bool), alignof(bool)),
+    MakeBuiltinType("i8", TypeCode::I8, 1, 1),
+    MakeBuiltinType("i16", TypeCode::I16, 2, 2),
+    MakeBuiltinType("i32", TypeCode::I32, 4, 4),
+    MakeBuiltinType("i64", TypeCode::I64, 8, alignof(i64)),
+    MakeBuiltinType("u8", TypeCode::U8, 1, 1),
+    MakeBuiltinType("u16", TypeCode::U16, 2, 2),
+    MakeBuiltinType("u32", TypeCode::U32, 4, 4),
+    MakeBuiltinType("u64", TypeCode::U64, 8, alignof(u64)),
+    MakeBuiltinType("f32", TypeCode::F32, 4, 4),
+    MakeBuiltinType("f64", TypeCode::F64, 8, alignof(f64)),
+    MakeBuiltinType("std::string", TypeCode::STRING, sizeof(std::string), alignof(std::string)),
 };
 
 const char* IntegerTypeName(bool isSigned, size_t size)
@@ -184,7 +184,7 @@ void AddRecords(Registry& registry, const Record* records, u32 count)
         bool wasReplaced = false;
         for (const Record*& record : registry.m_Records)
         {
-            if (std::strcmp(record->m_Kind, records[i].m_Kind) == 0 &&
+            if (std::strcmp(record->m_Type, records[i].m_Type) == 0 &&
                 std::strcmp(record->m_Name, records[i].m_Name) == 0)
             {
                 record = &records[i];
@@ -236,7 +236,7 @@ bool FinalizeRegistry(Registry& registry, std::string* errors)
                         "' of size " + std::to_string(resolved->m_Size) + " (spelled '" + field.m_TypeName + "')"
                 );
             }
-            if (field.m_Container == ContainerKind::VECTOR && !field.m_VectorOperations)
+            if (field.m_Container == ContainerType::VECTOR && !field.m_VectorOperations)
             {
                 isValid = false;
                 AppendError(errors, *type, field, "vector field without vector operations");
@@ -321,7 +321,7 @@ std::vector<const Record*> FindRecords(const Registry& registry, std::string_vie
     std::vector<const Record*> matchingRecords;
     for (const Record* r : registry.m_Records)
     {
-        if (kind == r->m_Kind)
+        if (kind == r->m_Type)
         {
             matchingRecords.push_back(r);
         }

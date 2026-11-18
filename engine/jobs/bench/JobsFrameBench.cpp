@@ -1,5 +1,5 @@
 // engine/jobs/bench/JobsFrameBench.cpp
-// Frame-shaped workloads for JobWaitKind::HELP against JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS: latency and stack, not throughput
+// Frame-shaped workloads for JobWaitType::HELP against JobWaitType::SUSPEND_FIBER: latency and stack, not throughput
 // of tiny jobs (that is jobs_bench). Prints Markdown tables for engine/jobs/BENCHMARKS.md ("Frame-shaped work").
 // Paradigm: DOD. A plain measuring program: plain structs, free functions, no classes of its own.
 // Usage: jobs_frame_bench [--threads 2,4,8,...] [--frames N] [--rounds N]
@@ -267,13 +267,13 @@ struct FrameResult
     double m_JobsPerSecond = 0;
 };
 
-FrameResult RunFrames(u32 workerCount, jobs::JobWaitKind waitKind, u32 frameCount)
+FrameResult RunFrames(u32 workerCount, jobs::JobWaitType waitType, u32 frameCount)
 {
     RunMetrics metrics;
     g_Metrics = &metrics;
     jobs::JobSystem system({
         .m_WorkerThreadCount = workerCount,
-        .m_WaitKind = waitKind,
+        .m_WaitType = waitType,
         .m_BlockingThreadCount = 0,
         .m_ShouldRecordJobZones = false,
     });
@@ -334,13 +334,13 @@ enum class UnrelatedJobLane : u8
     BACKGROUND,  // SubmitBackground: in the lane, which Wait does not take from
 };
 
-InversionResult RunInversion(u32 workerCount, jobs::JobWaitKind waitKind, u32 roundCount, UnrelatedJobLane lane)
+InversionResult RunInversion(u32 workerCount, jobs::JobWaitType waitType, u32 roundCount, UnrelatedJobLane lane)
 {
     RunMetrics metrics;
     g_Metrics = &metrics;
     jobs::JobSystem system({
         .m_WorkerThreadCount = workerCount,
-        .m_WaitKind = waitKind,
+        .m_WaitType = waitType,
         .m_BlockingThreadCount = 0,
         .m_ShouldRecordJobZones = false,
     });
@@ -441,8 +441,8 @@ int main(int argc, char** argv)
             roundCount = static_cast<u32>(std::atoi(argv[i + 1]));
         }
     }
-    const jobs::JobWaitKind waitKinds[] = { jobs::JobWaitKind::HELP, jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS };
-    const char* waitNames[] = { "HELP", "PAUSE_JOB_AND_RUN_OTHERS" };
+    const jobs::JobWaitType waitTypes[] = { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER };
+    const char* waitNames[] = { "HELP", "SUSPEND_FIBER" };
     std::printf("### Frame: %u frames per cell after %u warm-up frames\n\n", frameCount, WARMUP_FRAME_COUNT);
     std::printf
     (
@@ -457,7 +457,7 @@ int main(int argc, char** argv)
         }
         for (u32 k = 0; k < 2; ++k)
         {
-            const FrameResult r = RunFrames(threads - 1, waitKinds[k], frameCount);
+            const FrameResult r = RunFrames(threads - 1, waitTypes[k], frameCount);
             std::printf
             (
                 "| %u | %s | %.2f | %.2f | %.2f | %.0f | %.0f | %.1f | %.0f |\n",
@@ -484,7 +484,7 @@ int main(int argc, char** argv)
         }
         for (u32 k = 0; k < 2; ++k)
         {
-            const InversionResult r = RunInversion(threads - 1, waitKinds[k], roundCount, UnrelatedJobLane::ORDINARY);
+            const InversionResult r = RunInversion(threads - 1, waitTypes[k], roundCount, UnrelatedJobLane::ORDINARY);
             std::printf
             (
                 "| %u | %s | %.0f | %.0f | %.0f |\n",
@@ -499,7 +499,7 @@ int main(int argc, char** argv)
         const InversionResult lane = RunInversion
         (
             threads - 1,
-            jobs::JobWaitKind::HELP,
+            jobs::JobWaitType::HELP,
             roundCount,
             UnrelatedJobLane::BACKGROUND
         );

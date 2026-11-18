@@ -35,7 +35,7 @@ constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
 META_STRUCT(document)
 struct DocumentNode
 {
-    std::string m_Kind;  // catalogue name, e.g. "MixColor"
+    std::string m_Type;  // catalogue name, e.g. "MixColor"
     f32 m_Position[2] = { 0.0f, 0.0f };  // canvas units
     NodeSettings m_Settings;
 };

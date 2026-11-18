@@ -47,8 +47,8 @@ struct MeshQuality
 {
     u32 m_VertexCount = 0;
     u32 m_IndexCount = 0;
-    f32 m_AverageCacheMissesPerTriangle = 0.0f;
-    f32 m_ExtraVertexReadRatio = 0.0f;
+    f32 m_AverageCacheMissRatio = 0.0f;
+    f32 m_Overfetch = 0.0f;
 };
 
 MeshQuality AnalyzeMeshQuality(const MeshGeometry& mesh);

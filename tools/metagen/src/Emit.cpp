@@ -80,16 +80,16 @@ uint32_t FieldFlagsOf(const FieldDeclaration& field)
     return flags;
 }
 
-const char* ContainerName(ContainerKind container)
+const char* ContainerName(ContainerType container)
 {
     switch (container)
     {
-        case ContainerKind::ARRAY:
-            return "reflect::ContainerKind::ARRAY";
-        case ContainerKind::VECTOR:
-            return "reflect::ContainerKind::VECTOR";
+        case ContainerType::ARRAY:
+            return "reflect::ContainerType::ARRAY";
+        case ContainerType::VECTOR:
+            return "reflect::ContainerType::VECTOR";
         default:
-            return "reflect::ContainerKind::NONE";
+            return "reflect::ContainerType::NONE";
     }
 }
 
@@ -201,18 +201,18 @@ void EmitTableField(
     std::string elementSize = "sizeof(" + member + ")";
     std::string count = "1";
     std::string vectorOps = "nullptr";
-    if (field.m_ContainerKind == ContainerKind::ARRAY)
+    if (field.m_ContainerType == ContainerType::ARRAY)
     {
         elementSize = "sizeof(" + member + "[0])";
         count = "sizeof(" + member + ") / sizeof(" + member + "[0])";
     }
-    else if (field.m_ContainerKind == ContainerKind::VECTOR)
+    else if (field.m_ContainerType == ContainerType::VECTOR)
     {
         elementSize = "sizeof(decltype(" + member + ")::value_type)";
         vectorOps = "reflect::VectorOperationsFor<decltype(" + member + ")>()";
     }
     writer << "    { " << Quote(field.m_Name) << ", " << Hex64(Fnv1a64(field.m_Name)) << ", " << Quote(field.m_Type)
-           << ", 0, " << offset << ", " << elementSize << ", " << count << ", " << ContainerName(field.m_ContainerKind)
+           << ", 0, " << offset << ", " << elementSize << ", " << count << ", " << ContainerName(field.m_ContainerType)
            << ", " << static_cast<uint64_t>(FieldFlagsOf(field)) << ", " << vectorOps << ", " << attributes
            << ", nullptr },\n";
 }
@@ -243,7 +243,7 @@ void EmitTableStruct(Writer& writer, const TypeDeclaration& type, const std::str
         type.m_Fields.empty() ? "nullptr, 0" : "FIELDS_" + id + ", " + std::to_string(type.m_Fields.size());
     writer << "reflect::TypeInfo TYPE_" << id << " = {\n";
     writer << "    " << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", "
-           << Hex64(Fnv1a64(type.QualifiedName())) << ", reflect::TypeKind::STRUCT,\n";
+           << Hex64(Fnv1a64(type.QualifiedName())) << ", reflect::TypeCode::STRUCT,\n";
     writer << "    sizeof(" << qualified << "), alignof(" << qualified << "), " << fields << ", nullptr, 0, false, "
            << typeAttributes << ",\n";
     writer << "    nullptr, nullptr, " << Quote(source) << ",\n";
@@ -270,7 +270,7 @@ void EmitTableEnum(Writer& writer, const TypeDeclaration& type, const std::strin
     const std::string isSigned = "std::is_signed_v<std::underlying_type_t<" + qualified + ">>";
     writer << "reflect::TypeInfo TYPE_" << id << " = {\n";
     writer << "    " << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", "
-           << Hex64(Fnv1a64(type.QualifiedName())) << ", reflect::TypeKind::ENUM,\n";
+           << Hex64(Fnv1a64(type.QualifiedName())) << ", reflect::TypeCode::ENUM,\n";
     writer << "    sizeof(" << qualified << "), alignof(" << qualified << "), nullptr, 0, " << values << ", "
            << isSigned << ", " << typeAttributes << ",\n";
     writer << "    nullptr, nullptr, " << Quote(source) << ",\n";
@@ -345,18 +345,18 @@ std::string EmitValues(
     for (size_t i = 0; i < values.size(); ++i)
     {
         const TableValue& value = values[i];
-        const char* kind = value.m_Kind == ValueKind::STRING   ? "STRING"
-                           : value.m_Kind == ValueKind::LIST   ? "LIST"
-                           : value.m_Kind == ValueKind::OBJECT ? "OBJECT"
+        const char* kind = value.m_Type == MetaValueType::STRING   ? "STRING"
+                           : value.m_Type == MetaValueType::LIST   ? "LIST"
+                           : value.m_Type == MetaValueType::OBJECT ? "OBJECT"
                                                                : "WORD";
         // STRING text keeps its escapes as written in the .meta file: emit it between quotes unchanged.
-        const std::string text = value.m_Kind == ValueKind::STRING ? "\"" + value.m_Text + "\"" : Quote(value.m_Text);
+        const std::string text = value.m_Type == MetaValueType::STRING ? "\"" + value.m_Text + "\"" : Quote(value.m_Text);
         std::string defaultText = value.m_Default;
         if (!(defaultText.size() >= 2 && defaultText.front() == '"'))
         {
             defaultText = Quote(defaultText);
         }
-        writer << "    { reflect::ValueKind::" << kind << ", " << Quote(value.m_Key) << ", " << text << ", "
+        writer << "    { reflect::MetaValueType::" << kind << ", " << Quote(value.m_Key) << ", " << text << ", "
                << defaultText << ", " << children[i] << " },\n";
     }
     writer << "};\n";
@@ -392,7 +392,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
         anyTagCheck |= !type.m_TagChecks.empty();
         for (const FieldDeclaration& field : type.m_Fields)
         {
-            anyVector |= field.m_ContainerKind == ContainerKind::VECTOR;
+            anyVector |= field.m_ContainerType == ContainerType::VECTOR;
             anyTagCheck |= !field.m_TagChecks.empty();
         }
     }
@@ -455,7 +455,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             {
                 EmitTagChecks(writer, type.QualifiedName() + "::" + field.m_Name, field.m_TagChecks);
             }
-            if (type.m_RecordKind == DeclarationKind::STRUCT)
+            if (type.m_RecordType == DeclarationType::STRUCT)
             {
                 table ? EmitTableStruct(writer, type, id, options.m_SourcePath) : EmitTemplateStruct(writer, type, id);
             }
@@ -479,7 +479,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             for (size_t i = 0; i < model.m_Records.size(); ++i)
             {
                 const RecordDeclaration& record = model.m_Records[i];
-                writer << "    { " << Quote(record.m_Kind) << ", " << Quote(record.m_Name) << ", " << entries[i] << ", "
+                writer << "    { " << Quote(record.m_Type) << ", " << Quote(record.m_Name) << ", " << entries[i] << ", "
                        << Quote(options.m_SourcePath) << ", " << static_cast<uint64_t>(record.m_Line) << " },\n";
             }
             writer << "};\n";

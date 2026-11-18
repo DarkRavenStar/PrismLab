@@ -24,7 +24,7 @@ constexpr f32 VALUE_TOLERANCE = 1e-4f;
 
 enum class Role : u8
 {
-    MAPPED,  // becomes a description node of the kind in m_Kind
+    MAPPED,  // becomes a description node of the kind in m_Type
     CONVERT,  // convert: transparent (PrismLab converts float, colour and vector sockets itself)
     ATTRIBUTE_HELPER,  // texcoord / normal / viewdirection written beside a node: stands for the unlinked attribute default
     UV_SCALE,  // multiply (vector2, float): folded into ImageTexture's scale
@@ -47,7 +47,7 @@ struct Node
     std::string m_Category;
     std::string m_Prefix;  // "" at the top level, "<nodegraph>/" inside a nodegraph
     Role m_Role = Role::UNSUPPORTED;
-    u32 m_Kind = INVALID_KIND;  // catalogue row for MAPPED
+    u32 m_Type = INVALID_TYPE;  // catalogue row for MAPPED
     SurfaceVariant m_Variant = SurfaceVariant::OPEN_PBR;
     bool m_IsIncluded = false;
     u32 m_Description = NONE;  // description node index
@@ -63,7 +63,7 @@ struct Source
         LINK,
         VALUE,
     };
-    Kind m_Kind = Kind::NONE;
+    Kind m_Type = Kind::NONE;
     u32 m_Node = NONE;  // LINK: description node
     u32 m_Output = 0;
     Vec4 m_Value{};  // VALUE
@@ -80,8 +80,8 @@ struct Importer
     std::unordered_map<std::string, u32> m_NodeByKey;  // prefix + name -> index in m_Nodes
     std::vector<u8> m_HasPosition;  // by description node
     std::unordered_map<std::string, u32> m_TextureSlots;  // foreign file names -> slot
-    u32 m_MultiplyColorKind = INVALID_KIND;
-    u32 m_SeparateKind = INVALID_KIND;
+    u32 m_MultiplyColorKind = INVALID_TYPE;
+    u32 m_SeparateKind = INVALID_TYPE;
 };
 
 const xml::Element& ElementOf(const Importer& importer, u32 element)
@@ -182,20 +182,20 @@ void Classify(Importer& importer, Node& node)
     const u32 outputKind = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
     // The catalogue's own surface and output categories, plus the other shaders that map onto the surface kind.
     const bool isOwnSurface =
-        surfaceKind != INVALID_KIND && category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
-    if (surfaceKind != INVALID_KIND && (isOwnSurface || category == "standard_surface" || category == "gltf_pbr"))
+        surfaceKind != INVALID_TYPE && category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
+    if (surfaceKind != INVALID_TYPE && (isOwnSurface || category == "standard_surface" || category == "gltf_pbr"))
     {
         node.m_Role = Role::SURFACE;
         node.m_Variant = isOwnSurface                     ? SurfaceVariant::OPEN_PBR
                          : category == "standard_surface" ? SurfaceVariant::STANDARD
                                                           : SurfaceVariant::GLTF;
-        node.m_Kind = surfaceKind;
+        node.m_Type = surfaceKind;
         return;
     }
-    if (outputKind != INVALID_KIND && category == importer.m_Catalogue.m_MaterialXCategory[outputKind])
+    if (outputKind != INVALID_TYPE && category == importer.m_Catalogue.m_MaterialXCategory[outputKind])
     {
         node.m_Role = Role::MATERIAL;
-        node.m_Kind = outputKind;
+        node.m_Type = outputKind;
         return;
     }
     for (u32 kind = 0; kind < importer.m_Catalogue.Count(); ++kind)
@@ -209,7 +209,7 @@ void Classify(Importer& importer, Node& node)
         if (type == mapping.m_Type)
         {
             node.m_Role = Role::MAPPED;
-            node.m_Kind = kind;
+            node.m_Type = kind;
             return;
         }
     }
@@ -218,7 +218,7 @@ void Classify(Importer& importer, Node& node)
 
 KindMapping MappingOfNode(const Importer& importer, const Node& node)
 {
-    return MappingFor(importer.m_Catalogue, node.m_Kind);
+    return MappingFor(importer.m_Catalogue, node.m_Type);
 }
 
 void IndexNodes(Importer& importer)
@@ -308,7 +308,7 @@ u32 ResolveConnection(const Importer& importer, const Node& consumer, u32 inputE
 // Output position of a multioutput node by its MaterialX output name (0 when absent or unknown).
 u32 OutputIndexByName(const KindMapping& mapping, std::string_view name)
 {
-    for (u32 index = 0; index < mapping.m_Catalogue->m_OutputCount[mapping.m_Kind]; ++index)
+    for (u32 index = 0; index < mapping.m_Catalogue->m_OutputCount[mapping.m_NodeType]; ++index)
     {
         if (name == mapping.OutputName(index))
         {
@@ -336,7 +336,7 @@ Source ReadValue(Importer& importer, const Node& consumer, std::string_view inpu
         );
         return source;
     }
-    source.m_Kind = Source::Kind::VALUE;
+    source.m_Type = Source::Kind::VALUE;
     source.m_Value = value;
     source.m_Count = count;
     return source;
@@ -368,7 +368,7 @@ Source SourceOfNode(
         case Role::MAPPED:
         case Role::SURFACE:
         case Role::MATERIAL:
-            source.m_Kind = Source::Kind::LINK;
+            source.m_Type = Source::Kind::LINK;
             source.m_Node = target.m_Description;
             source.m_Output = MappingOfNode(importer, target).m_Form == Form::SEPARATE
                                   ? OutputIndexByName(MappingOfNode(importer, target), outputName)
@@ -465,7 +465,7 @@ Source ReadInput(Importer& importer, const Node& consumer, std::string_view inpu
 Source ValueSource(f32 x, f32 y = 0.0f, f32 z = 0.0f, u32 count = 1)
 {
     Source source;
-    source.m_Kind = Source::Kind::VALUE;
+    source.m_Type = Source::Kind::VALUE;
     source.m_Value = { x, y, z, 0.0f };
     source.m_Count = count;
     return source;
@@ -490,7 +490,7 @@ bool FitValue(const Source& source, SocketType type, Vec4& out)
 
 SocketType OutputTypeOf(const Importer& importer, u32 descriptionNode, u32 output)
 {
-    const u32 kind = importer.m_Description.m_Nodes[descriptionNode].m_Kind;
+    const u32 kind = importer.m_Description.m_Nodes[descriptionNode].m_Type;
     return importer.m_Catalogue.m_Sockets.m_Type[importer.m_Catalogue.m_OutputBegin[kind] + output];
 }
 
@@ -510,10 +510,10 @@ void AddLinkDescription(Importer& importer, u32 fromNode, u32 fromOutput, u32 to
 void Apply(Importer& importer, u32 toNode, u32 input, const Source& source, const std::string& consumerLabel)
 {
     const NodeCatalog& catalogue = importer.m_Catalogue;
-    const u32 kind = importer.m_Description.m_Nodes[toNode].m_Kind;
+    const u32 kind = importer.m_Description.m_Nodes[toNode].m_Type;
     const u32 socket = catalogue.m_InputBegin[kind] + input;
     const SocketType type = catalogue.m_Sockets.m_Type[socket];
-    if (source.m_Kind == Source::Kind::VALUE)
+    if (source.m_Type == Source::Kind::VALUE)
     {
         Vec4 value;
         if (!FitValue(source, type, value))
@@ -529,7 +529,7 @@ void Apply(Importer& importer, u32 toNode, u32 input, const Source& source, cons
         importer.m_Description.m_Values.push_back({ toNode, input, value });
         return;
     }
-    if (source.m_Kind != Source::Kind::LINK)
+    if (source.m_Type != Source::Kind::LINK)
     {
         return;
     }
@@ -543,7 +543,7 @@ void Apply(Importer& importer, u32 toNode, u32 input, const Source& source, cons
         AddLinkDescription(importer, source.m_Node, source.m_Output, toNode, input);
     }
     else if ((from == SocketType::COLOR || from == SocketType::VEC3) && type == SocketType::FLOAT &&
-             importer.m_SeparateKind != INVALID_KIND)
+             importer.m_SeparateKind != INVALID_TYPE)
     {
         // PrismLab has no implicit colour -> float conversion: take the first channel through SeparateXyz.
         const u32 separate = AddDescriptionNode(importer, importer.m_SeparateKind, {}, false);
@@ -573,7 +573,7 @@ void ImportDirect(Importer& importer, const Node& node)
 {
     const KindMapping mapping = MappingOfNode(importer, node);
     const NodeCatalog& catalogue = importer.m_Catalogue;
-    const u32 inputCount = catalogue.m_InputCount[node.m_Kind];
+    const u32 inputCount = catalogue.m_InputCount[node.m_Type];
     std::string missing;
     for (u32 input = 0; input < inputCount; ++input)
     {
@@ -616,7 +616,7 @@ void ImportChecker(Importer& importer, const Node& node)
     const std::string label = Label(importer, node);
     Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
     const Source tiling = ReadInput(importer, node, mapping.InputName(1));
-    if (tiling.m_Kind == Source::Kind::VALUE && tiling.m_Count == 2)
+    if (tiling.m_Type == Source::Kind::VALUE && tiling.m_Count == 2)
     {
         if (std::fabs(tiling.m_Value.m_X - tiling.m_Value.m_Y) > VALUE_TOLERANCE)
         {
@@ -634,9 +634,9 @@ void ImportChecker(Importer& importer, const Node& node)
     }
     const Source first = ReadInput(importer, node, "color1");
     const Source second = ReadInput(importer, node, "color2");
-    const bool isDefaultColors = first.m_Kind == Source::Kind::VALUE && second.m_Kind == Source::Kind::VALUE &&
+    const bool isDefaultColors = first.m_Type == Source::Kind::VALUE && second.m_Type == Source::Kind::VALUE &&
                                  IsGrey(first.m_Value, CHECKER_DARK) && IsGrey(second.m_Value, CHECKER_LIGHT);
-    if (!isDefaultColors && (first.m_Kind != Source::Kind::NONE || second.m_Kind != Source::Kind::NONE))
+    if (!isDefaultColors && (first.m_Type != Source::Kind::NONE || second.m_Type != Source::Kind::NONE))
     {
         Warn
         (
@@ -645,8 +645,8 @@ void ImportChecker(Importer& importer, const Node& node)
         );
     }
     const Source offset = ReadInput(importer, node, "uvoffset");
-    if (offset.m_Kind != Source::Kind::NONE &&
-        !(offset.m_Kind == Source::Kind::VALUE &&
+    if (offset.m_Type != Source::Kind::NONE &&
+        !(offset.m_Type == Source::Kind::VALUE &&
           std::fabs(offset.m_Value.m_X) + std::fabs(offset.m_Value.m_Y) < VALUE_TOLERANCE))
     {
         Warn(importer, label + ": uvoffset is not supported and is ignored");
@@ -752,22 +752,22 @@ void ImportImage(Importer& importer, const Node& node)
 // color * weight as a Source: folded when both are values or the weight is 0 or 1, else a MultiplyColor node.
 Source Weighted(Importer& importer, const Source& color, const Source& weight, const std::string& label)
 {
-    if (weight.m_Kind == Source::Kind::VALUE && std::fabs(weight.m_Value.m_X - 1.0f) < VALUE_TOLERANCE)
+    if (weight.m_Type == Source::Kind::VALUE && std::fabs(weight.m_Value.m_X - 1.0f) < VALUE_TOLERANCE)
     {
         return color;
     }
-    if (weight.m_Kind == Source::Kind::VALUE && std::fabs(weight.m_Value.m_X) < VALUE_TOLERANCE)
+    if (weight.m_Type == Source::Kind::VALUE && std::fabs(weight.m_Value.m_X) < VALUE_TOLERANCE)
     {
         return ValueSource(0.0f, 0.0f, 0.0f, 3);
     }
-    if (color.m_Kind == Source::Kind::VALUE && weight.m_Kind == Source::Kind::VALUE)
+    if (color.m_Type == Source::Kind::VALUE && weight.m_Type == Source::Kind::VALUE)
     {
         Vec4 base;
         FitValue(color, SocketType::COLOR, base);
         const f32 factor = weight.m_Value.m_X;
         return ValueSource(base.m_X * factor, base.m_Y * factor, base.m_Z * factor, 3);
     }
-    if (importer.m_MultiplyColorKind == INVALID_KIND)
+    if (importer.m_MultiplyColorKind == INVALID_TYPE)
     {
         Warn(importer, label + ": weight input ignored (the catalogue has no MultiplyColor node)");
         return color;
@@ -776,7 +776,7 @@ Source Weighted(Importer& importer, const Source& color, const Source& weight, c
     Apply(importer, multiply, 0, color, label);
     Apply(importer, multiply, 1, weight, label);
     Source result;
-    result.m_Kind = Source::Kind::LINK;
+    result.m_Type = Source::Kind::LINK;
     result.m_Node = multiply;
     return result;
 }
@@ -784,7 +784,7 @@ Source Weighted(Importer& importer, const Source& color, const Source& weight, c
 // An opacity read as a colour (standard_surface): equal channels become the float, unequal ones their mean with a warning.
 Source OpacityFromColor(Importer& importer, const Source& colorSource, const std::string& label)
 {
-    if (colorSource.m_Kind != Source::Kind::VALUE || colorSource.m_Count != 3)
+    if (colorSource.m_Type != Source::Kind::VALUE || colorSource.m_Count != 3)
     {
         return colorSource;
     }
@@ -798,7 +798,7 @@ Source OpacityFromColor(Importer& importer, const Source& colorSource, const std
 
 Source OrDefault(const Source& source, const Source& fallback)
 {
-    return source.m_Kind == Source::Kind::NONE ? fallback : source;
+    return source.m_Type == Source::Kind::NONE ? fallback : source;
 }
 
 void ImportSurface(Importer& importer, const Node& node)
@@ -1004,10 +1004,10 @@ void ImportNodeLinks(Importer& importer, const Node& node)
             Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
             const Source low = ReadInput(importer, node, "low");
             const Source high = ReadInput(importer, node, "high");
-            const bool isUnit = low.m_Kind == Source::Kind::VALUE && high.m_Kind == Source::Kind::VALUE &&
+            const bool isUnit = low.m_Type == Source::Kind::VALUE && high.m_Type == Source::Kind::VALUE &&
                                 std::fabs(low.m_Value.m_X) < VALUE_TOLERANCE &&
                                 std::fabs(high.m_Value.m_X - 1.0f) < VALUE_TOLERANCE;
-            if (!isUnit && (low.m_Kind != Source::Kind::NONE || high.m_Kind != Source::Kind::NONE))
+            if (!isUnit && (low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
             {
                 Warn(importer, label + ": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored");
             }
@@ -1118,7 +1118,7 @@ bool ImportMaterialX(
 )
 {
     description = MaterialDescription{};
-    Importer importer{ catalogue, description, report, {}, {}, {}, {}, {}, INVALID_KIND, INVALID_KIND };
+    Importer importer{ catalogue, description, report, {}, {}, {}, {}, {}, INVALID_TYPE, INVALID_TYPE };
     std::string error;
     if (!xml::Parse(text, importer.m_Xml, &error))
     {
@@ -1141,7 +1141,7 @@ bool ImportMaterialX(
         Warn(importer, "MaterialX version " + std::string(version) + " is not 1.x: the file may not read correctly");
     }
     importer.m_MultiplyColorKind =
-        FindKind(catalogue, "MultiplyColor");  // the one kind the weights and conversions insert
+        FindNodeType(catalogue, "MultiplyColor");  // the one kind the weights and conversions insert
     importer.m_SeparateKind = FindKindByForm(catalogue, Form::SEPARATE);
     IndexNodes(importer);
 
@@ -1222,7 +1222,7 @@ bool ImportMaterialX(
         const bool hasPosition =
             ParseFloat(xml::AttributeOr(element, "xpos"), x) && ParseFloat(xml::AttributeOr(element, "ypos"), y);
         node.m_Description =
-            AddDescriptionNode(importer, node.m_Kind, { x * POSITION_UNIT, y * POSITION_UNIT }, hasPosition);
+            AddDescriptionNode(importer, node.m_Type, { x * POSITION_UNIT, y * POSITION_UNIT }, hasPosition);
     }
     for (const Node& node : importer.m_Nodes)
     {
@@ -1236,7 +1236,7 @@ bool ImportMaterialX(
     {
         const u32 outputKind = FindKindByForm(catalogue, Form::OUTPUT);
         const Node& shader = importer.m_Nodes[shaders[0]];
-        if (outputKind != INVALID_KIND && shader.m_Description != NONE)
+        if (outputKind != INVALID_TYPE && shader.m_Description != NONE)
         {
             const u32 output = AddDescriptionNode(importer, outputKind, {}, false);
             AddLinkDescription(importer, shader.m_Description, 0, output, 0);

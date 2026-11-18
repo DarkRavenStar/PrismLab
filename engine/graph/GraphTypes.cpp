@@ -70,10 +70,10 @@ bool CanConnectTypes(const TypeRules& rules, SocketTypeId from, SocketTypeId to)
 // Opens a command: it records where its rows start in each record array; the Push* functions below then append rows
 // and grow the counts of the LAST command. undoCount moves to the end, so a push always makes the new command the
 // next one to undo (the caller dropped the redo tail first, see BeginEdit in Graph.cpp).
-Command& PushCommand(CommandStack& stack, CommandKind type)
+Command& PushCommand(CommandStack& stack, CommandType type)
 {
     Command command;
-    command.m_Kind = type;
+    command.m_Type = type;
     command.m_GroupId = stack.m_GroupDepth > 0 ? stack.m_OpenGroupId : 0;
     command.m_NodeRecordRange.m_First = static_cast<u32>(stack.m_NodeRecords.size());
     command.m_SocketRecordRange.m_First = static_cast<u32>(stack.m_SocketRecords.size());

@@ -79,7 +79,7 @@ The reader binds each stored field to the current field by name hash once per st
 | Fixed array and vector swapped | converted |
 | Enum renumbered | matched by value name; an unnamed number is kept as it is |
 | Enum value's name removed | `UNKNOWN_ENUM_VALUE` |
-| Any other change of kind (string to number, value to list) | `KIND_MISMATCH` |
+| Any other change of kind (string to number, value to list) | `TYPE_MISMATCH` |
 
 These are the same rules as JSON, except that infinities and NaN round-trip exactly, while JSON turns them into `null` and reads NaN.
 

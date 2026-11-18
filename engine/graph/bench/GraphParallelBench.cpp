@@ -11,14 +11,14 @@
 //   validate  the library Validate = (A) a scan of the link table and of the socket table + (B) a cold Kahn pass (RebuildTopologicalOrder).
 //             (A) is one independent check per row: ParallelFor with per-chunk issue counters (summed afterwards).
 //             (B) is the library's own TopologicalOrder in every row; it is serial because Kahn's order is a chain of dependent steps.
-//   topo      serial library TopologicalOrder (cold), then two parallel pieces:
+//   topologicalOrder      serial library TopologicalOrder (cold), then two parallel pieces:
 //             - the in-degree pass (one atomic increment per link, which is the only piece of Kahn that is a plain map over links);
 //             - a level-synchronous Kahn (all nodes whose in-degree reached zero are one "level"; a level is processed with a
 //               ParallelFor, and the next level is collected per chunk). It gives a valid order but not the library's
 //               "smallest slot first" order, so it could not replace RebuildTopologicalOrder without changing the documented determinism.
 //   insert / delete are single-writer by construction (handle pool free list, adjacency lists, command history), measured by graph_bench only.
 // Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the graph_bench default) and 10000 nodes
-// per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a parallel topo sort.
+// per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a parallel topologicalOrder sort.
 // The results are checked (same issue count as the library, same node count, every link goes forward in the order), so a fast wrong
 // pass cannot print a number. Run with nothing else running. Not a CTest test; build it in Release.
 #include <algorithm>
@@ -84,7 +84,7 @@ BuiltGraph BuildLayeredGraph(u32 nodeCount, u32 width)
         graph::AddNode
         (
             built.m_Graph,
-            { .m_Kind = i, .m_InputTypes = INPUTS, .m_OutputTypes = OUTPUTS },
+            { .m_Type = i, .m_InputTypes = INPUTS, .m_OutputTypes = OUTPUTS },
             &built.m_Nodes[i]
         );
         if (i >= width)
@@ -430,12 +430,12 @@ void RunShape(u32 nodeCount, u32 width, u32 repeat)
 {
     BuiltGraph built = BuildLayeredGraph(nodeCount, width);
     graph::Graph& g = built.m_Graph;
-    u32 isolatedKind = nodeCount;
+    u32 isolatedType = nodeCount;
     // One isolated node bumps the structure version, so the next TopologicalOrder is a cold Kahn rebuild.
     const auto bump = [&]()
     {
         graph::NodeHandle isolated;
-        graph::AddNode(g, { .m_Kind = isolatedKind++, .m_OutputTypes = OUTPUTS }, &isolated);
+        graph::AddNode(g, { .m_Type = isolatedType++, .m_OutputTypes = OUTPUTS }, &isolated);
     };
     const auto doNothing = []()
     {

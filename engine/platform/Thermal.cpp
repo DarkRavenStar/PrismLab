@@ -145,7 +145,7 @@ namespace platform
         {
             // HarmonyOS: no event received yet. Others: nothing readable (old Android, unknown desktop).
             state = context.m_LastThermalState;
-            return context.m_Kind == PlatformKind::HARMONY_OS ? PlatformStatus::UNAVAILABLE : PlatformStatus::NOT_SUPPORTED;
+            return context.m_Type == PlatformType::HARMONY_OS ? PlatformStatus::UNAVAILABLE : PlatformStatus::NOT_SUPPORTED;
         }
         const bool didChange = HasThermalStateChanged(context.m_LastThermalState, polled);
         context.m_LastThermalState = polled;

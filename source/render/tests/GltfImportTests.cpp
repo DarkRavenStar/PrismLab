@@ -226,7 +226,7 @@ TEST_CASE(ShowcaseMakesCopiesOfModelsWithMaterialVariants)
     TEST_CHECK(scene.m_Meshes.m_Pool.m_Count == 1);  // one mesh shared by all copies
     std::vector<u32> visible;
     const CullView view =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
     CullInstances(scene.m_Instances, view, visible);
     TEST_CHECK(!visible.empty());
     // Tint variants differ: two copies of the same grid cell with different variants have different base colours.

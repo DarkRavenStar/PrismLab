@@ -50,35 +50,35 @@ void AppendRows
         row.m_Minimum = NumberAttribute(field, "min", 0.0);
         row.m_Maximum = NumberAttribute(field, "max", 0.0);
         row.m_Step = NumberAttribute(field, "step", DEFAULT_DRAG_STEP);
-        if (field.m_Container == reflect::ContainerKind::ARRAY && field.m_Type->m_Kind == reflect::TypeKind::F32)
+        if (field.m_Container == reflect::ContainerType::ARRAY && field.m_Type->m_Type == reflect::TypeCode::F32)
         {
             row.m_Widget = InspectorWidget::DRAG_FLOAT_ARRAY;
             row.m_ElementCount = field.m_Count;
             rows.push_back(row);
             continue;
         }
-        if (field.m_Container != reflect::ContainerKind::NONE)
+        if (field.m_Container != reflect::ContainerType::NONE)
         {
             row.m_Widget = InspectorWidget::READ_ONLY_TEXT;
             rows.push_back(row);
             continue;
         }
-        switch (field.m_Type->m_Kind)
+        switch (field.m_Type->m_Type)
         {
-            case reflect::TypeKind::BOOL:
+            case reflect::TypeCode::BOOL:
                 row.m_Widget = InspectorWidget::CHECKBOX;
                 break;
-            case reflect::TypeKind::F32:
+            case reflect::TypeCode::F32:
                 row.m_Widget = InspectorWidget::DRAG_FLOAT;
                 break;
-            case reflect::TypeKind::I32:
-            case reflect::TypeKind::U32:
+            case reflect::TypeCode::I32:
+            case reflect::TypeCode::U32:
                 row.m_Widget = InspectorWidget::DRAG_INT;
                 break;
-            case reflect::TypeKind::ENUM:
+            case reflect::TypeCode::ENUM:
                 row.m_Widget = InspectorWidget::COMBO;
                 break;
-            case reflect::TypeKind::STRUCT:
+            case reflect::TypeCode::STRUCT:
             {
                 row.m_Widget = InspectorWidget::GROUP_BEGIN;
                 rows.push_back(row);
@@ -112,41 +112,41 @@ std::string DescribeValue(const InspectorRow& row, const unsigned char* address)
         return "";
     }
     char buffer[64];
-    switch (row.m_FieldType->m_Kind)
+    switch (row.m_FieldType->m_Type)
     {
-        case reflect::TypeKind::BOOL:
+        case reflect::TypeCode::BOOL:
             return *address != 0 ? "true" : "false";
-        case reflect::TypeKind::I8:
+        case reflect::TypeCode::I8:
             std::snprintf(buffer, sizeof buffer, "%d", static_cast<int>(ReadValue<i8>(address)));
             return buffer;
-        case reflect::TypeKind::U8:
+        case reflect::TypeCode::U8:
             std::snprintf(buffer, sizeof buffer, "%u", static_cast<unsigned>(ReadValue<u8>(address)));
             return buffer;
-        case reflect::TypeKind::I16:
+        case reflect::TypeCode::I16:
             std::snprintf(buffer, sizeof buffer, "%d", static_cast<int>(ReadValue<i16>(address)));
             return buffer;
-        case reflect::TypeKind::U16:
+        case reflect::TypeCode::U16:
             std::snprintf(buffer, sizeof buffer, "%u", static_cast<unsigned>(ReadValue<u16>(address)));
             return buffer;
-        case reflect::TypeKind::I32:
+        case reflect::TypeCode::I32:
             std::snprintf(buffer, sizeof buffer, "%d", static_cast<int>(ReadValue<i32>(address)));
             return buffer;
-        case reflect::TypeKind::U32:
+        case reflect::TypeCode::U32:
             std::snprintf(buffer, sizeof buffer, "%u", static_cast<unsigned>(ReadValue<u32>(address)));
             return buffer;
-        case reflect::TypeKind::I64:
+        case reflect::TypeCode::I64:
             std::snprintf(buffer, sizeof buffer, "%lld", static_cast<long long>(ReadValue<i64>(address)));
             return buffer;
-        case reflect::TypeKind::U64:
+        case reflect::TypeCode::U64:
             std::snprintf(buffer, sizeof buffer, "%llu", static_cast<unsigned long long>(ReadValue<u64>(address)));
             return buffer;
-        case reflect::TypeKind::F32:
+        case reflect::TypeCode::F32:
             std::snprintf(buffer, sizeof buffer, "%.3f", static_cast<double>(ReadValue<f32>(address)));
             return buffer;
-        case reflect::TypeKind::F64:
+        case reflect::TypeCode::F64:
             std::snprintf(buffer, sizeof buffer, "%.3f", static_cast<double>(ReadValue<f64>(address)));
             return buffer;
-        case reflect::TypeKind::STRING:
+        case reflect::TypeCode::STRING:
             return *reinterpret_cast<const std::string*>(address);
         default:
             return std::string("(") + row.m_FieldType->m_Name + ")";
@@ -200,7 +200,7 @@ bool DrawEditor(const InspectorRow& row, std::vector<u8>& bytes)
         }
         case InspectorWidget::DRAG_INT:
         {
-            const bool isSigned = row.m_FieldType->m_Kind == reflect::TypeKind::I32;
+            const bool isSigned = row.m_FieldType->m_Type == reflect::TypeCode::I32;
             int value = isSigned ? static_cast<int>(ReadValue<i32>(bytes.data())) : static_cast<int>(ReadValue<u32>(bytes.data()));
             const f32 step = static_cast<f32>(row.m_Step);
             const f32 speed = step < MINIMUM_INTEGER_DRAG_SPEED ? MINIMUM_INTEGER_DRAG_SPEED : step;

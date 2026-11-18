@@ -102,10 +102,10 @@ TEST_CASE(OptimizationKeepsTheTrianglesAndImprovesCacheAndFetch)
     OptimizePrimitive(primitive, {});
     const MeshQuality qualityAfter = AnalyzeMeshQuality(primitive.m_Mesh);
     TEST_CHECK(TriangleSet(primitive.m_Mesh) == before);  // same triangles, same winding
-    TEST_CHECK(qualityAfter.m_AverageCacheMissesPerTriangle < qualityBefore.m_AverageCacheMissesPerTriangle * 0.5f);  // shuffled meshes sit near 3, optimised ones near 0.6
-    TEST_CHECK(qualityAfter.m_ExtraVertexReadRatio <= qualityBefore.m_ExtraVertexReadRatio);
+    TEST_CHECK(qualityAfter.m_AverageCacheMissRatio < qualityBefore.m_AverageCacheMissRatio * 0.5f);  // shuffled meshes sit near 3, optimised ones near 0.6
+    TEST_CHECK(qualityAfter.m_Overfetch <= qualityBefore.m_Overfetch);
     TEST_CHECK(qualityAfter.m_VertexCount <= qualityBefore.m_VertexCount);
-    std::printf("shuffled sphere, %u triangles: ACMR %.3f -> %.3f, overfetch %.3f -> %.3f\n", qualityBefore.m_IndexCount / 3, qualityBefore.m_AverageCacheMissesPerTriangle, qualityAfter.m_AverageCacheMissesPerTriangle, qualityBefore.m_ExtraVertexReadRatio, qualityAfter.m_ExtraVertexReadRatio);
+    std::printf("shuffled sphere, %u triangles: ACMR %.3f -> %.3f, overfetch %.3f -> %.3f\n", qualityBefore.m_IndexCount / 3, qualityBefore.m_AverageCacheMissRatio, qualityAfter.m_AverageCacheMissRatio, qualityBefore.m_Overfetch, qualityAfter.m_Overfetch);
 }
 
 TEST_CASE(SecondUvStreamFollowsTheVertexReordering)
@@ -195,8 +195,8 @@ TEST_CASE(ModelOptimizationGivesTheSameResultWithAndWithoutJobs)
         TEST_CHECK(serial.m_Primitives[i].m_LodIndices == parallel.m_Primitives[i].m_LodIndices);
         TEST_CHECK(serial.m_Primitives[i].m_SecondUv == parallel.m_Primitives[i].m_SecondUv);
     }
-    TEST_CHECK(serialReport.m_After.m_AverageCacheMissesPerTriangle == parallelReport.m_After.m_AverageCacheMissesPerTriangle);
-    TEST_CHECK(serialReport.m_Before.m_AverageCacheMissesPerTriangle > serialReport.m_After.m_AverageCacheMissesPerTriangle && serialReport.m_LodLevelCount > 0);
+    TEST_CHECK(serialReport.m_After.m_AverageCacheMissRatio == parallelReport.m_After.m_AverageCacheMissRatio);
+    TEST_CHECK(serialReport.m_Before.m_AverageCacheMissRatio > serialReport.m_After.m_AverageCacheMissRatio && serialReport.m_LodLevelCount > 0);
 }
 
 namespace

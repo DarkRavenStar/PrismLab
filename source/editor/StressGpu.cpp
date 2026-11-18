@@ -83,7 +83,7 @@ SDL_Texture* UpdateStressGpu(StressGpu& gpu, SDL_Renderer* renderer, StressPanel
         camera.m_ViewProjection,
         camera.m_Position,
         camera.m_FarDistance,
-        render::PassKind::FORWARD
+        render::PassType::FORWARD
     );
     render::ViewParameters viewParameters;
     viewParameters.m_ViewProjection = camera.m_ViewProjection;

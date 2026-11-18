@@ -333,12 +333,12 @@ FrameGraphExecuteResult ExecuteFrameGraph(
     result.m_PreparedPassCount = RunFrameGraphPrepares(graph, context);
     for (const FrameGraphCompiledPass& group : graph.m_CompiledPasses)
     {
-        if (group.m_Kind == FrameGraphPassKind::COPY)
+        if (group.m_Type == FrameGraphPassType::COPY)
         {
             result.m_ReadbackTexture = FindGpuTexture(graph, gpuPool, group.m_ReadbackSource);
             continue;
         }
-        if (group.m_Kind == FrameGraphPassKind::COMPUTE || group.m_Kind == FrameGraphPassKind::TRANSFER)
+        if (group.m_Type == FrameGraphPassType::COMPUTE || group.m_Type == FrameGraphPassType::TRANSFER)
         {
             // No render pass: the callback records its own compute passes (BeginComputePass) or copies, in declaration order.
             for (const u32 passIndex : group.m_DeclaredPasses)

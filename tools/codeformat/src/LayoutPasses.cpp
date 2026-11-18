@@ -14,19 +14,19 @@ namespace
 {
 constexpr u32 INDENT_WIDTH = 4;  // the standard's indentation (docs/style/README.md, indentation)
 
-bool IsCommentKind(TokenKind kind)
+bool IsCommentType(TokenType kind)
 {
-    return kind == TokenKind::LINE_COMMENT || kind == TokenKind::BLOCK_COMMENT;
+    return kind == TokenType::LINE_COMMENT || kind == TokenType::BLOCK_COMMENT;
 }
 
 char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 {
-    return tokens.m_Kinds[i] == TokenKind::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]] : '\0';
+    return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]] : '\0';
 }
 
 std::string_view WordAt(const SourceText& source, const TokenTable& tokens, u32 i)
 {
-    return tokens.m_Kinds[i] == TokenKind::IDENTIFIER ? source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i])
+    return tokens.m_Types[i] == TokenType::IDENTIFIER ? source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i])
                                                       : std::string_view();
 }
 
@@ -63,7 +63,7 @@ void BraceOwnLinePass(const SourceText& source, const TokenTable& tokens, const 
     std::string text;
     for (u32 m_Open = std::max(1u, scope.first); m_Open < count && m_Open < tokens.Count(); ++m_Open)
     {
-        if (PunctuationAt(source, tokens, m_Open) != '{' || query.GetBraceKind(m_Open) != StructureTable::BRACE_LIST)
+        if (PunctuationAt(source, tokens, m_Open) != '{' || query.GetBraceType(m_Open) != StructureTable::BRACE_LIST)
         {
             continue;
         }
@@ -168,7 +168,7 @@ private:
             while (i < list.close && !IsPunct(i, ','))
             {
                 const char c = PunctuationAt(m_Source, m_Tokens, i);
-                if (IsCommentKind(m_Tokens.m_Kinds[i]) || m_Tokens.m_Kinds[i] == TokenKind::PREPROCESSOR || c == '<')
+                if (IsCommentType(m_Tokens.m_Types[i]) || m_Tokens.m_Types[i] == TokenType::PREPROCESSOR || c == '<')
                 {
                     return list;  // fail closed
                 }
@@ -201,7 +201,7 @@ private:
     bool IsDesignated(const ContainerTraits& element) const
     {
         return element.last > element.first && IsPunct(element.first, '.') &&
-               m_Tokens.m_Kinds[element.first + 1] == TokenKind::IDENTIFIER;
+               m_Tokens.m_Types[element.first + 1] == TokenType::IDENTIFIER;
     }
 
     // The `{` that starts an element's value: `{ ... }` or `.name = { ... }`; NONE when the value is something else.
@@ -339,7 +339,7 @@ void ExpandInitializerPass(
     for (u32 open = std::max(1u, scope.first); open < count && open < tokens.Count(); ++open)
     {
         if (open < skipUntil || PunctuationAt(source, tokens, open) != '{' ||
-            query.GetBraceKind(open) != StructureTable::BRACE_LIST)
+            query.GetBraceType(open) != StructureTable::BRACE_LIST)
         {
             continue;
         }
@@ -374,7 +374,7 @@ bool IsControlBody(const SourceText& source, const TokenTable& tokens, const Str
         return false;
     }
     const u32 before = open - 1;
-    if (tokens.m_Kinds[before] == TokenKind::IDENTIFIER)
+    if (tokens.m_Types[before] == TokenType::IDENTIFIER)
     {
         const std::string_view w = WordAt(source, tokens, before);
         return w == "else" || w == "do" || w == "try";
@@ -400,7 +400,7 @@ void BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, 
             continue;
         }
         const u32 open = query.FindPartnerBracket(close);
-        if (open == INVALID_INDEX || query.GetBraceKind(open) != StructureTable::BRACE_BLOCK ||
+        if (open == INVALID_INDEX || query.GetBraceType(open) != StructureTable::BRACE_BLOCK ||
             !IsControlBody(source, tokens, query, open))
         {
             continue;
@@ -408,7 +408,7 @@ void BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, 
         // The next token that is not a comment on the same line as the brace.
         u32 lastOnLine = close;
         u32 next = close + 1;
-        while (next < tokens.Count() && IsCommentKind(tokens.m_Kinds[next]) &&
+        while (next < tokens.Count() && IsCommentType(tokens.m_Types[next]) &&
                tokens.m_Lines[next] == tokens.m_EndLines[lastOnLine])
         {
             lastOnLine = next;
@@ -429,7 +429,7 @@ void BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, 
         const char c = PunctuationAt(source, tokens, next);
         const std::string_view w = WordAt(source, tokens, next);
         if (c == '}' || c == ')' || c == ']' || c == ',' || c == ';' || w == "else" || w == "catch" || w == "case" ||
-            w == "default" || tokens.m_Kinds[next] == TokenKind::PREPROCESSOR)
+            w == "default" || tokens.m_Types[next] == TokenType::PREPROCESSOR)
         {
             continue;  // end of scope, a continuation, or a label
         }

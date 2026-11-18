@@ -76,7 +76,7 @@ void CullSystem
     const u32 minimumItemsPerJob = CullMinimumItemsPerJob(count, jobs.ThreadCount());
     const u32 chunkCount = (count + minimumItemsPerJob - 1) / minimumItemsPerJob;
     scratch.m_CullSlices.resize(count);
-    scratch.m_CullCounts.assign(static_cast<size_t>(chunkCount) * VISIBILITY_COUNTER_SPACING_BYTES, 0);
+    scratch.m_CullCounts.assign(static_cast<size_t>(chunkCount) * CULL_COUNTER_STRIDE, 0);
     scratch.m_CullOffsets.assign(static_cast<size_t>(chunkCount) + 1, 0);
     u32* slices = scratch.m_CullSlices.data();
     u32* counts = scratch.m_CullCounts.data();
@@ -87,14 +87,14 @@ void CullSystem
         minimumItemsPerJob,
         [&](u32 begin, u32 end, u32 chunk)
         {
-            counts[chunk * VISIBILITY_COUNTER_SPACING_BYTES] = CullChunk(table, view, begin, end, slices);
+            counts[chunk * CULL_COUNTER_STRIDE] = CullChunk(table, view, begin, end, slices);
         }
     );
     u32 total = 0;
     for (u32 chunk = 0; chunk < chunkCount; ++chunk)
     {
         scratch.m_CullOffsets[chunk] = total;  // serial prefix over at most a few dozen numbers
-        total += counts[chunk * VISIBILITY_COUNTER_SPACING_BYTES];
+        total += counts[chunk * CULL_COUNTER_STRIDE];
     }
     visibleRows.resize(total);
     u32* out = visibleRows.data();
@@ -108,7 +108,7 @@ void CullSystem
         {
             for (u32 chunk = beginChunk; chunk < endChunk; ++chunk)
             {
-                std::memcpy(out + offsets[chunk], slices + chunk * minimumItemsPerJob, counts[chunk * VISIBILITY_COUNTER_SPACING_BYTES] * sizeof(u32));
+                std::memcpy(out + offsets[chunk], slices + chunk * minimumItemsPerJob, counts[chunk * CULL_COUNTER_STRIDE] * sizeof(u32));
             }
         }
     );
@@ -175,9 +175,9 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
     const u32 minimumItemsPerJob = (itemCount + chunkTarget - 1) / chunkTarget;
     const u32 chunkCount = (itemCount + minimumItemsPerJob - 1) / minimumItemsPerJob;
     constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASS_COUNT * SORT_DIGIT_COUNT;
-    scratch.m_SortDigitCounts.assign(static_cast<size_t>(chunkCount) * CHUNK_HISTOGRAM_SIZE, 0);
+    scratch.m_SortHistograms.assign(static_cast<size_t>(chunkCount) * CHUNK_HISTOGRAM_SIZE, 0);
     scratch.m_SortOffsets.resize(static_cast<size_t>(chunkCount) * SORT_DIGIT_COUNT);
-    std::vector<u32>& histograms = scratch.m_SortDigitCounts;
+    std::vector<u32>& histograms = scratch.m_SortHistograms;
     std::vector<u32>& offsets = scratch.m_SortOffsets;
     std::vector<DrawItem>* from = &items;
     std::vector<DrawItem>* to = &scratchItems;

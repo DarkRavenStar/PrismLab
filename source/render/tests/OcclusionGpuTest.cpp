@@ -175,7 +175,7 @@ FrameResult RenderFrame(Renderer& renderer, OcclusionScene& scene, f32 yaw)
 {
     FrameResult result;
     const core::Mat4 camera = MakeCamera(yaw);
-    const CullView cullView = MakeCullView(camera, { 0.0f, 0.0f, 0.0f }, FAR_PLANE, PassKind::FORWARD);
+    const CullView cullView = MakeCullView(camera, { 0.0f, 0.0f, 0.0f }, FAR_PLANE, PassType::FORWARD);
     std::vector<u32> frustumRows;
     CullInstances(scene.m_Instances, cullView, frustumRows);
     result.m_FrustumCount = static_cast<u32>(frustumRows.size());

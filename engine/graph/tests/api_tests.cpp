@@ -49,7 +49,7 @@ graph::Graph MakeGraph(bool oneLinkPerInput = true, bool recordHistory = true, u
 NodeHandle AddMath(graph::Graph& g, u32 kind = 1, f32 param = 0.0f)
 {
     NodeHandle node;
-    const graph::NodeDesc desc = { .m_Kind = kind,
+    const graph::NodeDesc desc = { .m_Type = kind,
                                    .m_Parameter = param,
                                    .m_InputTypes = TWO_FLOATS,
                                    .m_OutputTypes = ONE_FLOAT };
@@ -114,7 +114,7 @@ bool Same(const Snapshot& a, const Snapshot& b)
     {
         const graph::NodeRecord& x = a.nodes[i];
         const graph::NodeRecord& y = b.nodes[i];
-        if (x.m_Node != y.m_Node || x.m_Kind != y.m_Kind || x.m_Parameter != y.m_Parameter)
+        if (x.m_Node != y.m_Node || x.m_Type != y.m_Type || x.m_Parameter != y.m_Parameter)
         {
             return false;
         }
@@ -217,7 +217,7 @@ TEST_CASE("AddNodeAndQuery")
         graph::AddNode
         (
             g,
-            { .m_Kind = 7, .m_Parameter = 0.5f, .m_InputTypes = inputs, .m_OutputTypes = outputs },
+            { .m_Type = 7, .m_Parameter = 0.5f, .m_InputTypes = inputs, .m_OutputTypes = outputs },
             &node
         ) == Error::NONE
     );
@@ -225,7 +225,7 @@ TEST_CASE("AddNodeAndQuery")
     CHECK((graph::NodeCount(g) == 1 && graph::SocketCount(g) == 3 && graph::LinkCount(g) == 0));
     graph::NodeRecord record;
     REQUIRE(graph::GetNode(g, node, &record) == Error::NONE);
-    CHECK((record.m_Kind == 7 && record.m_Parameter == 0.5f));
+    CHECK((record.m_Type == 7 && record.m_Parameter == 0.5f));
     graph::SocketRecord socket;
     REQUIRE(graph::GetSocket(g, In(g, node, 1), &socket) == Error::NONE);
     CHECK
@@ -406,7 +406,7 @@ TEST_CASE("UndoRedoRestoresExactState")
     // A mix of every command type, snapshot after each.
     REQUIRE(graph::RemoveNode(g, nodes[5]) == Error::NONE);
     states.push_back(Take(g));
-    REQUIRE(graph::SetNodeKind(g, nodes[6], 99) == Error::NONE);
+    REQUIRE(graph::SetNodeType(g, nodes[6], 99) == Error::NONE);
     states.push_back(Take(g));
     REQUIRE(graph::SetNodeParameter(g, nodes[6], -2.5f) == Error::NONE);
     states.push_back(Take(g));
@@ -621,7 +621,7 @@ TEST_CASE("TablesGrowAndKeepHandles")
     for (u32 i = 0; i < nodes.size(); i += 97)
     {
         graph::NodeRecord record;
-        CHECK((graph::GetNode(g, nodes[i], &record) == Error::NONE && record.m_Kind == i));
+        CHECK((graph::GetNode(g, nodes[i], &record) == Error::NONE && record.m_Type == i));
     }
     std::span<const NodeHandle> order;
     REQUIRE(graph::TopologicalOrder(g, &order) == Error::NONE);

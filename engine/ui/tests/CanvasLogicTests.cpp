@@ -100,7 +100,7 @@ TEST_CASE(UiDragOffsetMovesOnlySelectedNodes)
     ui::CanvasState state;
     ui::ComputeLayout(state, g.View());
     state.m_IsNodeSelected[0] = 1;
-    state.m_DragKind = ui::DragKind::MOVE;
+    state.m_DragType = ui::DragType::MOVE;
     state.m_DragDelta = { 30.0f, 12.0f };
     ui::ComputeLayout(state, g.View());
     TEST_CHECK(state.m_NodeLayouts[0].m_Rect.min == ui::Vec2(30.0f, 12.0f));

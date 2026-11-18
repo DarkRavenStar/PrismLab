@@ -51,7 +51,7 @@ graph::Graph MakeDag(u32 seed, std::vector<NodeHandle>& nodes)
     for (u32 i = 0; i < FUZZ_NODE_COUNT; ++i)
     {
         NodeHandle node;
-        const graph::NodeDesc nodeDesc = { .m_Kind = 1, .m_Parameter = 0.0f, .m_InputTypes = TWO_FLOATS, .m_OutputTypes = ONE_FLOAT };
+        const graph::NodeDesc nodeDesc = { .m_Type = 1, .m_Parameter = 0.0f, .m_InputTypes = TWO_FLOATS, .m_OutputTypes = ONE_FLOAT };
         REQUIRE(graph::AddNode(g, nodeDesc, &node) == Error::NONE);
         nodes.push_back(node);
         for (u32 slot = 0; slot < INPUTS_PER_NODE && i > 0; ++slot)

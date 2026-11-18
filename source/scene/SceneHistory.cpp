@@ -20,14 +20,14 @@ u32 AddString(SceneHistory& history, const std::string& text)
 }
 
 // Starts a record: drops the redo tail (its strings stay in m_Strings until ClearHistory) and stamps the open group.
-SceneEdit& PushEdit(SceneHistory& history, EditKind kind, NodeHandle node)
+SceneEdit& PushEdit(SceneHistory& history, EditType kind, NodeHandle node)
 {
     if (history.m_UndoCount < history.m_Edits.size())
     {
         history.m_Edits.resize(history.m_UndoCount);
     }
     SceneEdit edit;
-    edit.m_Kind = kind;
+    edit.m_Type = kind;
     edit.m_GroupId = history.m_GroupDepth > 0 ? history.m_OpenGroupId : 0;
     edit.m_Node = node;
     history.m_Edits.push_back(edit);
@@ -36,31 +36,31 @@ SceneEdit& PushEdit(SceneHistory& history, EditKind kind, NodeHandle node)
 }
 
 // The newest edit when it is `kind` on `node`, nothing was undone since and it is not in a group: the one a continuation extends.
-SceneEdit* FindContinuable(SceneHistory& history, EditKind kind, NodeHandle node)
+SceneEdit* FindContinuable(SceneHistory& history, EditType kind, NodeHandle node)
 {
     if (history.m_UndoCount == 0 || history.m_UndoCount != history.m_Edits.size())
     {
         return nullptr;
     }
     SceneEdit& last = history.m_Edits.back();
-    return last.m_Kind == kind && last.m_Node == node && last.m_GroupId == 0 ? &last : nullptr;
+    return last.m_Type == kind && last.m_Node == node && last.m_GroupId == 0 ? &last : nullptr;
 }
 
 // Applies one edit forwards (isRedo) or backwards. A dead node skips the edit.
 void Apply(SceneTables& scene, const SceneHistory& history, const SceneEdit& edit, bool isRedo)
 {
-    switch (edit.m_Kind)
+    switch (edit.m_Type)
     {
-        case EditKind::RENAME:
+        case EditType::RENAME:
             SetName(scene, edit.m_Node, history.m_Strings[isRedo ? edit.m_NameAfter : edit.m_NameBefore]);
             break;
-        case EditKind::REPARENT:
+        case EditType::REPARENT:
             SetParent(scene, edit.m_Node, isRedo ? edit.m_ParentAfter : edit.m_ParentBefore);
             break;
-        case EditKind::SET_LOCAL:
+        case EditType::SET_LOCAL:
             SetLocal(scene, edit.m_Node, isRedo ? edit.m_LocalAfter : edit.m_LocalBefore);
             break;
-        case EditKind::SET_VISIBLE:
+        case EditType::SET_VISIBLE:
             SetVisible(scene, edit.m_Node, isRedo ? edit.m_VisibleAfter : edit.m_VisibleBefore);
             break;
     }
@@ -97,14 +97,14 @@ bool EditRename(SceneTables& scene, SceneHistory& history, NodeHandle node, cons
     {
         return false;
     }
-    if (SceneEdit* last = isContinuation ? FindContinuable(history, EditKind::RENAME, node) : nullptr)
+    if (SceneEdit* last = isContinuation ? FindContinuable(history, EditType::RENAME, node) : nullptr)
     {
         history.m_Strings[last->m_NameAfter] = name;
         return SetName(scene, node, name);
     }
     const u32 nameBefore = AddString(history, before.m_Name);
     const u32 nameAfter = AddString(history, name);
-    SceneEdit& edit = PushEdit(history, EditKind::RENAME, node);
+    SceneEdit& edit = PushEdit(history, EditType::RENAME, node);
     edit.m_NameBefore = nameBefore;
     edit.m_NameAfter = nameAfter;
     return SetName(scene, node, name);
@@ -116,7 +116,7 @@ SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle n
     const SceneResult result = SetParent(scene, node, parent);
     if (result == SceneResult::OK && !(before == parent))
     {
-        SceneEdit& edit = PushEdit(history, EditKind::REPARENT, node);
+        SceneEdit& edit = PushEdit(history, EditType::REPARENT, node);
         edit.m_ParentBefore = before;
         edit.m_ParentAfter = parent;
     }
@@ -130,12 +130,12 @@ bool EditSetLocal(SceneTables& scene, SceneHistory& history, NodeHandle node, co
     {
         return false;
     }
-    if (SceneEdit* last = isContinuation ? FindContinuable(history, EditKind::SET_LOCAL, node) : nullptr)
+    if (SceneEdit* last = isContinuation ? FindContinuable(history, EditType::SET_LOCAL, node) : nullptr)
     {
         last->m_LocalAfter = local;
         return SetLocal(scene, node, local);
     }
-    SceneEdit& edit = PushEdit(history, EditKind::SET_LOCAL, node);
+    SceneEdit& edit = PushEdit(history, EditType::SET_LOCAL, node);
     edit.m_LocalBefore = before.m_Local;
     edit.m_LocalAfter = local;
     return SetLocal(scene, node, local);
@@ -148,7 +148,7 @@ bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, 
     {
         return false;
     }
-    SceneEdit& edit = PushEdit(history, EditKind::SET_VISIBLE, node);
+    SceneEdit& edit = PushEdit(history, EditType::SET_VISIBLE, node);
     edit.m_VisibleBefore = before.m_IsVisible;
     edit.m_VisibleAfter = isVisible;
     return SetVisible(scene, node, isVisible);

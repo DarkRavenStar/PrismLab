@@ -19,14 +19,14 @@ EnvironmentCube MakeConstantCube(u32 size, f32 value)
     return cube;
 }
 
-f32 EvaluateSh(const PrecomputedEnvironmentLighting& ibl, core::Vec3 normal, u32 channel)
+f32 EvaluateSh(const BakedIbl& ibl, core::Vec3 normal, u32 channel)
 {
     f32 basis[SH_COEFFICIENT_COUNT];
     EvaluateShBasis(normal, basis);
     f32 sum = 0.0f;
     for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
     {
-        sum += ibl.m_DiffuseLightCoefficients[i][channel] * basis[i];
+        sum += ibl.m_ShIrradiance[i][channel] * basis[i];
     }
     return sum;
 }
@@ -73,8 +73,8 @@ TEST_CASE(CubeTexelAndDirectionAreInverse)
 
 TEST_CASE(ConstantEnvironmentGivesConstantIrradianceAndSpecular)
 {
-    PrecomputedEnvironmentLighting ibl;
-    BuildEnvironmentLighting(MakeConstantCube(16, 1.0f), MakeSmallIblDesc(), ibl);
+    BakedIbl ibl;
+    BuildIbl(MakeConstantCube(16, 1.0f), MakeSmallIblDesc(), ibl);
     for (const core::Vec3 normal :
          { core::Vec3{ 0, 1, 0 }, core::Vec3{ 0, -1, 0 }, core::Vec3{ 1, 0, 0 }, core::Normalize({ 1, 2, -3 }) })
     {
@@ -91,27 +91,27 @@ TEST_CASE(ConstantEnvironmentGivesConstantIrradianceAndSpecular)
 
 TEST_CASE(BrdfTableIsAnEnergyBoundedSplitSum)
 {
-    PrecomputedEnvironmentLighting ibl;
-    BuildEnvironmentLighting(MakeConstantCube(4, 1.0f), MakeSmallIblDesc(), ibl);
+    BakedIbl ibl;
+    BuildIbl(MakeConstantCube(4, 1.0f), MakeSmallIblDesc(), ibl);
     const u32 size = ibl.m_LutSize;
     for (u32 i = 0; i < size * size; ++i)
     {
-        const f32 scale = ibl.m_ReflectionLookupTable[i * 2];
-        const f32 bias = ibl.m_ReflectionLookupTable[i * 2 + 1];
+        const f32 scale = ibl.m_BrdfLut[i * 2];
+        const f32 bias = ibl.m_BrdfLut[i * 2 + 1];
         TEST_CHECK(scale >= 0.0f && bias >= 0.0f && scale + bias <= 1.05f);
     }
     // Smooth surface seen head-on: almost all reflected energy goes through the scale term.
-    TEST_CHECK(ibl.m_ReflectionLookupTable[((size - 1) * size + 0) * 2] > 0.9f);
+    TEST_CHECK(ibl.m_BrdfLut[((size - 1) * size + 0) * 2] > 0.9f);
     // A rough surface seen at a grazing angle gains much more through the bias term than a smooth one head-on.
-    TEST_CHECK(ibl.m_ReflectionLookupTable[(0 * size + (size - 1)) * 2 + 1] > ibl.m_ReflectionLookupTable[((size - 1) * size + 0) * 2 + 1]);
+    TEST_CHECK(ibl.m_BrdfLut[(0 * size + (size - 1)) * 2 + 1] > ibl.m_BrdfLut[((size - 1) * size + 0) * 2 + 1]);
 }
 
 TEST_CASE(SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround)
 {
     EnvironmentCube cube;
     RenderSkyToCube({}, 32, cube);
-    PrecomputedEnvironmentLighting ibl;
-    BuildEnvironmentLighting(cube, MakeSmallIblDesc(), ibl);
+    BakedIbl ibl;
+    BuildIbl(cube, MakeSmallIblDesc(), ibl);
     TEST_CHECK(EvaluateSh(ibl, { 0, 1, 0 }, 2) > EvaluateSh(ibl, { 0, -1, 0 }, 2));  // blue channel: sky versus ground
     // The prefiltered mirror mip reproduces the sky: straight up equals the sky colour there.
     const core::Vec3 sky = EvaluateSky({}, { 0, 1, 0 });

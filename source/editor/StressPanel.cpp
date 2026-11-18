@@ -64,7 +64,7 @@ void StepStressFrame(StressPanel& panel)
         camera.m_ViewProjection,
         camera.m_Position,
         camera.m_FarDistance,
-        render::PassKind::FORWARD
+        render::PassType::FORWARD
     );
     render::FrameStats stats;
     render::PrepareDrawStreamSystem

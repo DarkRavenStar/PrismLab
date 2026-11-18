@@ -35,7 +35,7 @@ void UpdateCamera(MaterialPreview& preview)
     );
     preview.m_View.m_ViewProjection = viewProjection;
     preview.m_View.m_CameraPosition = eye;
-    preview.m_CullView = MakeCullView(viewProjection, eye, PREVIEW_FAR, PassKind::FORWARD);
+    preview.m_CullView = MakeCullView(viewProjection, eye, PREVIEW_FAR, PassType::FORWARD);
 }
 
 void PlaceShape(MaterialPreview& preview)

@@ -44,7 +44,7 @@ struct TableParser
 
     static bool IsWordPart(const Token& token)
     {
-        return token.m_Kind == TokenKind::IDENTIFIER || token.m_Kind == TokenKind::NUMBER || token.Is('.') ||
+        return token.m_Type == TokenType::IDENTIFIER || token.m_Type == TokenType::NUMBER || token.Is('.') ||
                token.Is('-') || token.Is('+') || token.Is("::");
     }
 
@@ -71,31 +71,31 @@ struct TableParser
             return false;
         }
         const Token& token = Peek();
-        if (token.m_Kind == TokenKind::STRING)
+        if (token.m_Type == TokenType::STRING)
         {
             if (token.m_Text.size() < 2 || token.m_Text.front() != '"')
             {
                 Error(token, "only plain \"...\" strings are allowed in .meta files");
                 return false;
             }
-            value.m_Kind = ValueKind::STRING;
+            value.m_Type = MetaValueType::STRING;
             value.m_Text = std::string(token.m_Text.substr(1, token.m_Text.size() - 2));
             ++m_Position;
             return true;
         }
         if (token.Is('['))
         {
-            value.m_Kind = ValueKind::LIST;
+            value.m_Type = MetaValueType::LIST;
             ++m_Position;
             return ParseItems(value.m_Items, ']', depth + 1);
         }
         if (token.Is('{'))
         {
-            value.m_Kind = ValueKind::OBJECT;
+            value.m_Type = MetaValueType::OBJECT;
             ++m_Position;
             return ParseEntries(value.m_Items, depth + 1);
         }
-        value.m_Kind = ValueKind::WORD;
+        value.m_Type = MetaValueType::WORD;
         return ParseWord(value.m_Text);
     }
 
@@ -104,12 +104,12 @@ struct TableParser
     {
         while (!Peek().Is('}'))
         {
-            if (Peek().m_Kind == TokenKind::END_OF_TEXT)
+            if (Peek().m_Type == TokenType::END_OF_TEXT)
             {
                 Error(Peek(), "missing '}'");
                 return false;
             }
-            if (Peek().m_Kind != TokenKind::IDENTIFIER || !Peek(1).Is(':'))
+            if (Peek().m_Type != TokenType::IDENTIFIER || !Peek(1).Is(':'))
             {
                 Error(Peek(), "expected `key: value`, found '" + std::string(Peek().m_Text) + "'");
                 return false;
@@ -136,13 +136,13 @@ struct TableParser
     {
         while (!Peek().Is(closer))
         {
-            if (Peek().m_Kind == TokenKind::END_OF_TEXT)
+            if (Peek().m_Type == TokenType::END_OF_TEXT)
             {
                 Error(Peek(), std::string("missing '") + closer + "'");
                 return false;
             }
             TableValue value;
-            if (Peek().m_Kind == TokenKind::IDENTIFIER && Peek(1).Is(':'))
+            if (Peek().m_Type == TokenType::IDENTIFIER && Peek(1).Is(':'))
             {
                 value.m_Key = std::string(Peek().m_Text);
                 m_Position += 2;
@@ -153,7 +153,7 @@ struct TableParser
                 if (Peek().Is('='))
                 {
                     ++m_Position;
-                    if (Peek().m_Kind == TokenKind::STRING)
+                    if (Peek().m_Type == TokenType::STRING)
                     {
                         value.m_Default = std::string(Peek().m_Text);
                         ++m_Position;
@@ -189,7 +189,7 @@ struct TableParser
 
     void Run()
     {
-        while (Peek().m_Kind != TokenKind::END_OF_TEXT)
+        while (Peek().m_Type != TokenType::END_OF_TEXT)
         {
             m_Failed = false;
             const Token& at = Peek();
@@ -202,13 +202,13 @@ struct TableParser
             RecordDeclaration record;
             record.m_Line = at.m_Line;
             ++m_Position;
-            if (Peek().m_Kind != TokenKind::IDENTIFIER || Peek(1).m_Kind != TokenKind::IDENTIFIER || !Peek(2).Is('{'))
+            if (Peek().m_Type != TokenType::IDENTIFIER || Peek(1).m_Type != TokenType::IDENTIFIER || !Peek(2).Is('{'))
             {
                 Error(Peek(), "expected '@kind Name {' after '@'");
                 SkipToNextRecord();
                 continue;
             }
-            record.m_Kind = std::string(Peek().m_Text);
+            record.m_Type = std::string(Peek().m_Text);
             record.m_Name = std::string(Peek(1).m_Text);
             m_Position += 3;
             if (ParseEntries(record.m_Entries, 0))
@@ -225,7 +225,7 @@ struct TableParser
     void SkipToNextRecord()
     {
         ++m_Position;
-        while (Peek().m_Kind != TokenKind::END_OF_TEXT && !Peek().Is('@'))
+        while (Peek().m_Type != TokenType::END_OF_TEXT && !Peek().Is('@'))
         {
             ++m_Position;
         }

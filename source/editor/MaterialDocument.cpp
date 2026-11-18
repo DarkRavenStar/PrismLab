@@ -20,7 +20,7 @@ using namespace editor;
 struct MaterialNodeLibrary
 {
     material::NodeCatalog m_Catalogue;
-    std::vector<NodeKind> m_NodeKinds;
+    std::vector<NodeType> m_NodeTypes;
     graph::TypeRules m_TypeRules;
     bool m_IsValid = false;
 };
@@ -81,7 +81,7 @@ SocketDeclaration MakeSocketDeclaration(const material::NodeCatalog& catalog, u3
     declaration.m_Type = ToUiSocketType(sockets.m_Type[socket]);
     declaration.m_TypeId = static_cast<u8>(sockets.m_Type[socket]);
     declaration.m_Shape = ui::SocketShape::CIRCLE;
-    declaration.m_HasValue = input && sockets.m_DefaultKind[socket] == material::DefaultKind::VALUE &&
+    declaration.m_HasValue = input && sockets.m_DefaultType[socket] == material::DefaultType::VALUE &&
                              sockets.m_Type[socket] != material::SocketType::SURFACE;
     declaration.m_Value = sockets.m_Default[socket].m_X;
     declaration.m_Color = { sockets.m_Default[socket].m_X,
@@ -107,7 +107,7 @@ MaterialNodeLibrary BuildMaterialNodeLibrary()
     const material::NodeCatalog& catalog = kit.m_Catalogue;
     for (u32 kindIndex = 0; kindIndex < catalog.Count(); ++kindIndex)
     {
-        NodeKind kind;
+        NodeType kind;
         kind.m_Name = catalog.m_Name[kindIndex].c_str();
         kind.m_Category = ToUiCategory(catalog.m_Category[kindIndex]);
         kind.m_Description = catalog.m_Description[kindIndex].c_str();
@@ -128,7 +128,7 @@ MaterialNodeLibrary BuildMaterialNodeLibrary()
         kind.m_Flags = isSurface ? (ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE)
                                  : (kind.m_Category == ui::NodeCategory::OUTPUT ? 0u : ui::NODE_SHOW_PREVIEW);
         kind.m_PreviewColor = { 0.439f, 0.439f, 0.471f, 1.0f };
-        kit.m_NodeKinds.push_back(std::move(kind));
+        kit.m_NodeTypes.push_back(std::move(kind));
     }
     kit.m_TypeRules = material::MakeTypeRules();
     kit.m_IsValid = catalog.Count() > 0;
@@ -176,7 +176,7 @@ bool IsMaterialSceneAvailable()
     return GetMaterialNodeLibrary().m_IsValid;
 }
 
-MaterialDocument::MaterialDocument(const char* name, const std::vector<NodeKind>* kinds, const graph::TypeRules* rules)
+MaterialDocument::MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules)
     : GraphDocument(name, kinds, rules)
 {
 }
@@ -184,7 +184,7 @@ MaterialDocument::MaterialDocument(const char* name, const std::vector<NodeKind>
 u32 MaterialDocument::AddSceneNode(const char* kindName, ui::Vec2 pos)
 {
     const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
-    return AddNode(material::FindKind(catalog, kindName), pos);
+    return AddNode(material::FindNodeType(catalog, kindName), pos);
 }
 
 u32 MaterialDocument::FindInput(u32 node, const char* input) const
@@ -407,14 +407,14 @@ material::SocketDefaults MaterialDocument::BuildDefaults() const
     for (graph::NodeHandle handle : nodes)
     {
         graph::NodeRecord record;
-        if (graph::GetNode(m_Graph, handle, &record) != graph::Error::NONE || record.m_Kind >= catalog.Count())
+        if (graph::GetNode(m_Graph, handle, &record) != graph::Error::NONE || record.m_Type >= catalog.Count())
         {
             continue;
         }
-        for (u32 i = 0; i < catalog.m_InputCount[record.m_Kind]; ++i)
+        for (u32 i = 0; i < catalog.m_InputCount[record.m_Type]; ++i)
         {
-            const u32 catalogSocket = catalog.m_InputBegin[record.m_Kind] + i;
-            if (catalog.m_Sockets.m_DefaultKind[catalogSocket] != material::DefaultKind::VALUE)
+            const u32 catalogSocket = catalog.m_InputBegin[record.m_Type] + i;
+            if (catalog.m_Sockets.m_DefaultType[catalogSocket] != material::DefaultType::VALUE)
             {
                 continue;
             }
@@ -516,7 +516,7 @@ std::unique_ptr<IDocument> MakeMaterialScene(const char* name)
     auto document = std::make_unique<MaterialDocument>
     (
         hasOutputLink ? "Material: copper checker" : "Material: unlinked output",
-        &kit.m_NodeKinds,
+        &kit.m_NodeTypes,
         &kit.m_TypeRules
     );
     const u32 uv = document->AddSceneNode("TextureCoordinate", { 0.0f, 60.0f });
@@ -578,11 +578,11 @@ std::unique_ptr<MaterialDocument> MakeMaterialDocument(
     {
         return nullptr;
     }
-    auto document = std::make_unique<MaterialDocument>(name, &kit.m_NodeKinds, &kit.m_TypeRules);
+    auto document = std::make_unique<MaterialDocument>(name, &kit.m_NodeTypes, &kit.m_TypeRules);
     std::vector<u32> viewNode;
     for (const material::DescriptionNode& node : description.m_Nodes)
     {
-        const u32 viewIndex = document->AddNode(node.m_Kind, node.m_Position);
+        const u32 viewIndex = document->AddNode(node.m_Type, node.m_Position);
         if (viewIndex == ui::INVALID_INDEX)
         {
             return nullptr;  // a kind the catalogue does not have: the description cannot be built
@@ -608,7 +608,7 @@ std::unique_ptr<MaterialDocument> MakeMaterialDocument(
     {
         const ui::NodeRow& row = view.m_Nodes[viewNode[value.m_Node]];
         const u32 socket = row.m_FirstSocket + row.m_OutputCount + value.m_Input;
-        const u32 kind = description.m_Nodes[value.m_Node].m_Kind;
+        const u32 kind = description.m_Nodes[value.m_Node].m_Type;
         if (catalog.m_Sockets.m_Type[catalog.m_InputBegin[kind] + value.m_Input] == material::SocketType::COLOR)
         {
             document->SetSocketColor(socket, { value.m_Value.m_X, value.m_Value.m_Y, value.m_Value.m_Z, 1.0f });

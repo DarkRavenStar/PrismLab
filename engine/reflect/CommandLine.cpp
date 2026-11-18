@@ -53,7 +53,7 @@ std::vector<std::string_view> SplitPath(std::string_view text)
 
 bool IsSettable(const FieldInfo& field)
 {
-    return field.m_Container == ContainerKind::NONE && field.m_Type != nullptr && (field.m_Flags & field_flags::TRANSIENT) == 0;
+    return field.m_Container == ContainerType::NONE && field.m_Type != nullptr && (field.m_Flags & field_flags::TRANSIENT) == 0;
 }
 
 // A field located by a flag path: where it lives inside the target object, and its description.
@@ -79,7 +79,7 @@ FoundField ResolvePath(const TypeInfo& type, void* object, std::span<const std::
             continue;
         }
         void* address = static_cast<unsigned char*>(object) + field.m_Offset;
-        if (field.m_Container != ContainerKind::NONE)
+        if (field.m_Container != ContainerType::NONE)
         {
             *problem = std::string("flag for ") + field.m_Name + ": arrays and vectors are not supported";
             return {};
@@ -91,14 +91,14 @@ FoundField ResolvePath(const TypeInfo& type, void* object, std::span<const std::
         }
         if (path.size() > 1)
         {
-            if (field.m_Type->m_Kind != TypeKind::STRUCT)
+            if (field.m_Type->m_Type != TypeCode::STRUCT)
             {
                 *problem = std::string(field.m_Name) + " has no sub-fields";
                 return {};
             }
             return ResolvePath(*field.m_Type, address, path.subspan(1), problem);
         }
-        if (field.m_Type->m_Kind == TypeKind::STRUCT)
+        if (field.m_Type->m_Type == TypeCode::STRUCT)
         {
             *problem = std::string(field.m_Name) + " is a struct: name one of its fields";
             return {};
@@ -136,22 +136,22 @@ bool AttributeNumber(const FieldInfo& field, const char* key, double* out)
     return true;
 }
 
-bool IsIntegerKind(TypeKind kind)
+bool IsIntegerType(TypeCode kind)
 {
-    return kind >= TypeKind::I8 && kind <= TypeKind::U64;
+    return kind >= TypeCode::I8 && kind <= TypeCode::U64;
 }
 
-bool IsSignedKind(TypeKind kind)
+bool IsSignedType(TypeCode kind)
 {
-    return kind >= TypeKind::I8 && kind <= TypeKind::I64;
+    return kind >= TypeCode::I8 && kind <= TypeCode::I64;
 }
 
 // Smallest / largest value an integer kind holds, as doubles for the range message and long long / unsigned long long
 // comparisons below.
-bool FitsInteger(TypeKind kind, u32 size, bool isNegative, unsigned long long magnitude)
+bool FitsInteger(TypeCode kind, u32 size, bool isNegative, unsigned long long magnitude)
 {
     const unsigned bits = size * 8;
-    if (IsSignedKind(kind))
+    if (IsSignedType(kind))
     {
         const unsigned long long limit = (1ull << (bits - 1)) - (isNegative ? 0ull : 1ull);
         return magnitude <= limit;
@@ -217,9 +217,9 @@ bool SetFieldFromText(const FoundField& found, std::string_view text, std::strin
         }
         return true;
     };
-    switch (type.m_Kind)
+    switch (type.m_Type)
     {
-        case TypeKind::BOOL:
+        case TypeCode::BOOL:
         {
             bool flag = false;
             if (!ParseBool(text, &flag))
@@ -231,8 +231,8 @@ bool SetFieldFromText(const FoundField& found, std::string_view text, std::strin
             std::memcpy(found.m_Address, &stored, sizeof stored);
             return true;
         }
-        case TypeKind::F32:
-        case TypeKind::F64:
+        case TypeCode::F32:
+        case TypeCode::F64:
         {
             char* end = nullptr;
             errno = 0;
@@ -246,7 +246,7 @@ bool SetFieldFromText(const FoundField& found, std::string_view text, std::strin
             {
                 return false;
             }
-            if (type.m_Kind == TypeKind::F32)
+            if (type.m_Type == TypeCode::F32)
             {
                 const f32 stored = static_cast<f32>(value);
                 std::memcpy(found.m_Address, &stored, sizeof stored);
@@ -257,12 +257,12 @@ bool SetFieldFromText(const FoundField& found, std::string_view text, std::strin
             }
             return true;
         }
-        case TypeKind::STRING:
+        case TypeCode::STRING:
         {
             *static_cast<std::string*>(found.m_Address) = valueText;
             return true;
         }
-        case TypeKind::ENUM:
+        case TypeCode::ENUM:
         {
             for (u32 i = 0; i < type.m_EnumValueCount; ++i)
             {
@@ -286,7 +286,7 @@ bool SetFieldFromText(const FoundField& found, std::string_view text, std::strin
         default:
             break;
     }
-    if (IsIntegerKind(type.m_Kind))
+    if (IsIntegerType(type.m_Type))
     {
         const bool isNegative = !valueText.empty() && valueText[0] == '-';
         char* end = nullptr;
@@ -297,7 +297,7 @@ bool SetFieldFromText(const FoundField& found, std::string_view text, std::strin
             *problem = label + "'" + valueText + "' is not an integer";
             return false;
         }
-        if (!FitsInteger(type.m_Kind, type.m_Size, isNegative, magnitude))
+        if (!FitsInteger(type.m_Type, type.m_Size, isNegative, magnitude))
         {
             *problem = label + "'" + valueText + "' does not fit " + type.m_Name;
             return false;
@@ -324,7 +324,7 @@ void AppendHelp(const TypeInfo& type, const std::string& path, std::string& out)
             continue;
         }
         const std::string name = path + "." + FlagNameOfField(field.m_Name);
-        if (field.m_Type->m_Kind == TypeKind::STRUCT)
+        if (field.m_Type->m_Type == TypeCode::STRUCT)
         {
             AppendHelp(*field.m_Type, name, out);
             continue;
@@ -444,7 +444,7 @@ CommandLineResult ParseCommandLine
         }
         if (!hasValue)
         {
-            if (found.m_Field->m_Type->m_Kind == TypeKind::BOOL)
+            if (found.m_Field->m_Type->m_Type == TypeCode::BOOL)
             {
                 value = "true";
             }

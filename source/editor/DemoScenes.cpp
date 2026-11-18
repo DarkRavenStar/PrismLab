@@ -7,7 +7,7 @@
 #include <editor/GraphDocument.h>
 #include <editor/MaterialDocument.h>
 #include <editor/MockDocument.h>
-#include <editor/MockNodeKinds.h>
+#include <editor/MockNodeTypes.h>
 #include <ui/Canvas.h>
 
 namespace
@@ -19,7 +19,7 @@ constexpr const char* MOCK_SCENE_NAMES[] = { "material", "stress", "showcase", "
     // Adds a node without an undo entry (scene building).
 u32 AddSceneNode(MockDocument& document, const char* kindName, f32 x, f32 y, u32 flags = 0)
 {
-    const u32 kindIndex = FindKind(kindName);
+    const u32 kindIndex = FindNodeType(kindName);
     const u32 node = document.AddNode(kindIndex, { x, y });
     document.Rows().m_Nodes[node].m_Flags |= flags;
     return node;
@@ -118,7 +118,7 @@ std::unique_ptr<MockDocument> BuildStressScene()
     constexpr f32 COLUMN_SPACING = 310.0f;
     constexpr f32 ROW_SPACING = 340.0f;
     auto document = std::make_unique<MockDocument>("Stress: 200 nodes (190 cards, 10 reroutes)");
-    const std::vector<NodeKind>& kinds = MockNodeKinds();
+    const std::vector<NodeType>& kinds = MockNodeTypes();
     Lcg random;
     std::vector<u32> grid(COLUMNS * ROWS, ui::INVALID_INDEX);
     for (u32 c = 0; c < COLUMNS; ++c)

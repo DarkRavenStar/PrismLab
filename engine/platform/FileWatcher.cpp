@@ -35,7 +35,7 @@ namespace
     {
         u32 m_TextOffset = 0;
         u32 m_PathLength = 0;
-        platform::FileChangeKind m_Kind = platform::FileChangeKind::MODIFIED;
+        platform::FileChangeType m_Type = platform::FileChangeType::MODIFIED;
     };
 
     bool IsSamePath(const platform::FileChange& a, const platform::FileChange& b)
@@ -139,17 +139,17 @@ namespace platform
 
 namespace
 {
-    using platform::FileChangeKind;
+    using platform::FileChangeType;
     using platform::FileWatcherNative;
     using platform::PlatformStatus;
 
     // Appends `first` + `second` plus a terminator to this batch. False when out of memory.
-    bool AppendChange(FileWatcherNative& native, FileChangeKind kind, const char* first, u32 firstLength, const char* second, u32 secondLength)
+    bool AppendChange(FileWatcherNative& native, FileChangeType kind, const char* first, u32 firstLength, const char* second, u32 secondLength)
     {
         PendingChange pending;
         pending.m_TextOffset = static_cast<u32>(native.m_Text.m_Count);
         pending.m_PathLength = firstLength + secondLength;
-        pending.m_Kind = kind;
+        pending.m_Type = kind;
         const u64 newCount = native.m_Text.m_Count + firstLength + secondLength + 1;
 
         if (newCount > native.m_Text.m_Capacity)
@@ -195,7 +195,7 @@ namespace
             platform::FileChange change;
             change.m_RelativePath = native.m_Text.m_Items + pending.m_TextOffset;
             change.m_PathLength = pending.m_PathLength;
-            change.m_Kind = pending.m_Kind;
+            change.m_Type = pending.m_Type;
             core::Push(native.m_Changes, change);
         }
 
@@ -231,20 +231,20 @@ namespace
         return PlatformStatus::OK;
     }
 
-    FileChangeKind GetKindFromAction(DWORD action)
+    FileChangeType GetTypeFromAction(DWORD action)
     {
         switch (action)
         {
             case FILE_ACTION_ADDED:
-                return FileChangeKind::ADDED;
+                return FileChangeType::ADDED;
             case FILE_ACTION_REMOVED:
-                return FileChangeKind::REMOVED;
+                return FileChangeType::REMOVED;
             case FILE_ACTION_RENAMED_OLD_NAME:
-                return FileChangeKind::RENAMED_FROM;
+                return FileChangeType::RENAMED_FROM;
             case FILE_ACTION_RENAMED_NEW_NAME:
-                return FileChangeKind::RENAMED_TO;
+                return FileChangeType::RENAMED_TO;
             default:
-                return FileChangeKind::MODIFIED;
+                return FileChangeType::MODIFIED;
         }
     }
 
@@ -267,12 +267,12 @@ namespace
                     path[i] = path[i] == '\\' ? '/' : path[i];
                 }
 
-                if (!AppendChange(native, GetKindFromAction(event->Action), path, static_cast<u32>(length), nullptr, 0))
+                if (!AppendChange(native, GetTypeFromAction(event->Action), path, static_cast<u32>(length), nullptr, 0))
                 {
                     return false;
                 }
             }
-            else if (!AppendChange(native, FileChangeKind::OVERFLOWED, nullptr, 0, nullptr, 0))  // a name longer than our buffer
+            else if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))  // a name longer than our buffer
             {
                 return false;
             }
@@ -374,12 +374,12 @@ namespace
                 return error == ERROR_ACCESS_DENIED ? PlatformStatus::PERMISSION_DENIED : PlatformStatus::IO_ERROR;
             }
 
-            AppendChange(native, FileChangeKind::OVERFLOWED, nullptr, 0, nullptr, 0);
+            AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0);
             return IssueRead(native);
         }
 
         native.m_IsReadPending = false;
-        const bool isConverted = byteCount == 0 ? AppendChange(native, FileChangeKind::OVERFLOWED, nullptr, 0, nullptr, 0)  // the kernel's queue overflowed
+        const bool isConverted = byteCount == 0 ? AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0)  // the kernel's queue overflowed
                                                 : ConvertEvents(native, byteCount);
 
         if (!isConverted)
@@ -520,7 +520,7 @@ namespace
                     result = AddSubtreeWatches(native, childRelative, childLength, reportFiles);
                 }
             }
-            else if (reportFiles && !AppendChange(native, FileChangeKind::ADDED, childRelative, childLength, nullptr, 0))
+            else if (reportFiles && !AppendChange(native, FileChangeType::ADDED, childRelative, childLength, nullptr, 0))
             {
                 result = PlatformStatus::OUT_OF_MEMORY;
             }
@@ -581,36 +581,36 @@ namespace
         }
     }
 
-    FileChangeKind GetKindFromMask(u32 mask)
+    FileChangeType GetTypeFromMask(u32 mask)
     {
         if ((mask & IN_CREATE) != 0)
         {
-            return FileChangeKind::ADDED;
+            return FileChangeType::ADDED;
         }
 
         if ((mask & IN_DELETE) != 0)
         {
-            return FileChangeKind::REMOVED;
+            return FileChangeType::REMOVED;
         }
 
         if ((mask & IN_MOVED_FROM) != 0)
         {
-            return FileChangeKind::RENAMED_FROM;
+            return FileChangeType::RENAMED_FROM;
         }
 
         if ((mask & IN_MOVED_TO) != 0)
         {
-            return FileChangeKind::RENAMED_TO;
+            return FileChangeType::RENAMED_TO;
         }
 
-        return FileChangeKind::MODIFIED;
+        return FileChangeType::MODIFIED;
     }
 
     PlatformStatus HandleInotifyEvent(FileWatcherNative& native, const inotify_event& event)
     {
         if ((event.mask & IN_Q_OVERFLOW) != 0)
         {
-            return AppendChange(native, FileChangeKind::OVERFLOWED, nullptr, 0, nullptr, 0) ? PlatformStatus::OK : PlatformStatus::OUT_OF_MEMORY;
+            return AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0) ? PlatformStatus::OK : PlatformStatus::OUT_OF_MEMORY;
         }
 
         if ((event.mask & IN_IGNORED) != 0)  // the kernel dropped the watch: its directory went away
@@ -651,7 +651,7 @@ namespace
         std::memcpy(relative + directoryLength + separatorLength, event.name, nameLength + 1);
         const u32 relativeLength = directoryLength + separatorLength + nameLength;
 
-        if (!AppendChange(native, GetKindFromMask(event.mask), relative, relativeLength, nullptr, 0))
+        if (!AppendChange(native, GetTypeFromMask(event.mask), relative, relativeLength, nullptr, 0))
         {
             return PlatformStatus::OUT_OF_MEMORY;
         }
@@ -884,7 +884,7 @@ namespace platform
 
             for (u32 k = 0; k < keptCount && !isRepeat; ++k)
             {
-                isRepeat = batch.m_Changes[k].m_Kind == batch.m_Changes[i].m_Kind && IsSamePath(batch.m_Changes[k], batch.m_Changes[i]);
+                isRepeat = batch.m_Changes[k].m_Type == batch.m_Changes[i].m_Type && IsSamePath(batch.m_Changes[k], batch.m_Changes[i]);
             }
 
             if (!isRepeat)

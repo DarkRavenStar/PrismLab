@@ -261,8 +261,8 @@ TEST_CASE("status and kind names")
 {
     CHECK(std::strcmp(platform::GetPlatformStatusName(platform::PlatformStatus::OK), "OK") == 0);
     CHECK(std::strcmp(platform::GetPlatformStatusName(platform::PlatformStatus::NOT_FOUND), "NOT_FOUND") == 0);
-    CHECK(platform::GetPlatformKind() == platform::GetPlatformKind());
-    CHECK(platform::GetPlatformKindName(platform::GetPlatformKind())[0] != '\0');
+    CHECK(platform::GetPlatformType() == platform::GetPlatformType());
+    CHECK(platform::GetPlatformTypeName(platform::GetPlatformType())[0] != '\0');
 }
 
 TEST_CASE("context: create copies the asset root, rejects a root that does not fit, destroy clears handles")
@@ -272,7 +272,7 @@ TEST_CASE("context: create copies the asset root, rejects a root that does not f
     desc.m_AssetRootDirectory = "some/root";
     CHECK(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::OK);
     CHECK(std::strcmp(context.m_AssetRootDirectory, "some/root") == 0);
-    CHECK(context.m_Kind == platform::GetPlatformKind());
+    CHECK(context.m_Type == platform::GetPlatformType());
     platform::DestroyPlatformContext(context);
     CHECK(context.m_PerformanceHintSession == nullptr);
 

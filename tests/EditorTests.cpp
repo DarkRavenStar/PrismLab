@@ -9,7 +9,7 @@
 #include <editor/GraphDocument.h>
 #include <editor/MaterialDocument.h>
 #include <editor/MaterialXFile.h>
-#include <editor/MockNodeKinds.h>
+#include <editor/MockNodeTypes.h>
 #include <editor/NodeSettingsInspector.h>
 #include <editor/Settings.h>
 #include <editor/Workspace.h>
@@ -45,30 +45,30 @@ bool SceneIsConsistent(const ui::GraphView& view)
 
 TEST_CASE(EditorCatalogueLookupAndSearch)
 {
-    const std::vector<editor::NodeKind>& kinds = editor::MockNodeKinds();
+    const std::vector<editor::NodeType>& kinds = editor::MockNodeTypes();
     TEST_CHECK(kinds.size() >= 25);
-    const u32 noise = editor::FindKind("Noise Texture");
+    const u32 noise = editor::FindNodeType("Noise Texture");
     TEST_REQUIRE(noise != ui::INVALID_INDEX);
-    TEST_CHECK(editor::KindMatches(kinds[noise], "noise"));
-    TEST_CHECK(editor::KindMatches(kinds[noise], "TEXTURE"));  // category, case-insensitive
-    TEST_CHECK(!editor::KindMatches(kinds[noise], "shader"));
+    TEST_CHECK(editor::TypeMatches(kinds[noise], "noise"));
+    TEST_CHECK(editor::TypeMatches(kinds[noise], "TEXTURE"));  // category, case-insensitive
+    TEST_CHECK(!editor::TypeMatches(kinds[noise], "shader"));
     TEST_CHECK(editor::ContainsIgnoreCase("Principled BSDF", "bsdf"));
     TEST_CHECK(editor::ContainsIgnoreCase("anything", ""));
-    TEST_CHECK(editor::FindKind("No Such Node") == ui::INVALID_INDEX);
+    TEST_CHECK(editor::FindNodeType("No Such Node") == ui::INVALID_INDEX);
 }
 
 TEST_CASE(EditorCatalogueLinkFilter)
 {
-    const std::vector<editor::NodeKind>& kinds = editor::MockNodeKinds();
-    const u32 output = editor::FindKind("Material Output");
-    const u32 textureCoordinate = editor::FindKind("Texture Coordinate");
+    const std::vector<editor::NodeType>& kinds = editor::MockNodeTypes();
+    const u32 output = editor::FindNodeType("Material Output");
+    const u32 textureCoordinate = editor::FindNodeType("Texture Coordinate");
     TEST_REQUIRE(output != ui::INVALID_INDEX && textureCoordinate != ui::INVALID_INDEX);
     // A shader output can end on the material output (it has Shader inputs) but not on a texture coordinate (no inputs).
-    TEST_CHECK(editor::KindAcceptsLink(kinds[output], ui::SocketType::SHADER, true));
-    TEST_CHECK(!editor::KindAcceptsLink(kinds[textureCoordinate], ui::SocketType::SHADER, true));
+    TEST_CHECK(editor::TypeAcceptsLink(kinds[output], ui::SocketType::SHADER, true));
+    TEST_CHECK(!editor::TypeAcceptsLink(kinds[textureCoordinate], ui::SocketType::SHADER, true));
     // A dragged input needs a node with a compatible output.
-    TEST_CHECK(editor::KindAcceptsLink(kinds[textureCoordinate], ui::SocketType::VECTOR, false));
-    TEST_CHECK(!editor::KindAcceptsLink(kinds[output], ui::SocketType::VECTOR, false));
+    TEST_CHECK(editor::TypeAcceptsLink(kinds[textureCoordinate], ui::SocketType::VECTOR, false));
+    TEST_CHECK(!editor::TypeAcceptsLink(kinds[output], ui::SocketType::VECTOR, false));
 }
 
 TEST_CASE(EditorDemoScenesAreConsistent)
@@ -110,8 +110,8 @@ TEST_CASE(EditorMockDocumentConnectDeleteUndo)
 {
     std::unique_ptr<editor::IDocument> doc = editor::MakeScene("empty");
     TEST_REQUIRE(doc != nullptr);
-    const u32 coord = doc->AddNode(editor::FindKind("Texture Coordinate"), { 0.0f, 0.0f });
-    const u32 noise = doc->AddNode(editor::FindKind("Noise Texture"), { 400.0f, 0.0f });
+    const u32 coord = doc->AddNode(editor::FindNodeType("Texture Coordinate"), { 0.0f, 0.0f });
+    const u32 noise = doc->AddNode(editor::FindNodeType("Noise Texture"), { 400.0f, 0.0f });
     ui::GraphView view = doc->View();
     TEST_REQUIRE(view.m_Nodes.size() == 2);
     const u32 uv = view.m_Nodes[coord].m_FirstSocket;  // output 0: UV (vector)
@@ -145,7 +145,7 @@ TEST_CASE(EditorMockDocumentConnectDeleteUndo)
 TEST_CASE(EditorMockDocumentValueEditsCoalesce)
 {
     std::unique_ptr<editor::IDocument> doc = editor::MakeScene("empty");
-    const u32 node = doc->AddNode(editor::FindKind("Math"), { 0.0f, 0.0f });
+    const u32 node = doc->AddNode(editor::FindNodeType("Math"), { 0.0f, 0.0f });
     const ui::NodeRow row = doc->View().m_Nodes[node];
     const u32 inputA = row.m_FirstSocket + row.m_OutputCount;
     for (u32 i = 1; i <= 10; ++i)  // a drag of a value is many calls but one undo step
@@ -230,7 +230,7 @@ TEST_CASE(EditorGraphBackendMatchesMockBackend)
 TEST_CASE(EditorGraphDocumentRejectsCyclesAndKeepsTheEngineGraphInStep)
 {
     editor::GraphDocument doc("test");
-    const u32 math = editor::FindKind("Math");
+    const u32 math = editor::FindNodeType("Math");
     const u32 firstNode = doc.AddNode(math, { 0.0f, 0.0f });
     const u32 secondNode = doc.AddNode(math, { 300.0f, 0.0f });
     ui::GraphView view = doc.View();
@@ -255,7 +255,7 @@ TEST_CASE(EditorGraphDocumentRejectsCyclesAndKeepsTheEngineGraphInStep)
 TEST_CASE(EditorGraphDocumentMixedUndoOrder)
 {
     editor::GraphDocument doc("test");
-    const u32 node = doc.AddNode(editor::FindKind("Mix Color"), { 10.0f, 20.0f });
+    const u32 node = doc.AddNode(editor::FindNodeType("Mix Color"), { 10.0f, 20.0f });
     const u32 moved[1] = { node };
     doc.MoveSelection(moved, {}, { 5.0f, 5.0f });  // sidecar entry
     std::vector<u8> selection(1, 1);
@@ -281,7 +281,7 @@ TEST_CASE(EditorNodeSettingsApplyThroughTheDocumentWithUndo)
     for (const bool useGraph : { false, true })
     {
         std::unique_ptr<editor::IDocument> doc = editor::MakeSceneWithBackend("empty", useGraph);
-        const u32 node = doc->AddNode(editor::FindKind("Mix Color"), { 0.0f, 0.0f });
+        const u32 node = doc->AddNode(editor::FindNodeType("Mix Color"), { 0.0f, 0.0f });
         const std::vector<u8> selection(1, 1);
         const editor::NodeSettings before = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
         TEST_CHECK(before.m_ShowThumbnail);  // Mix Color shows a thumbnail by default

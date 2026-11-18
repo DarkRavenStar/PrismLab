@@ -16,8 +16,8 @@ engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SoA) --Optimize (fold, 
 [nodes/material_nodes.meta](nodes/material_nodes.meta): 23 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
 - `material::RegisterNodeRecords(registry)` adds the records.
 - `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SoA rows. Each bad record gives one error line.
-- `material::FindKind(catalogue, "MixColor")` gives the row, which is the graph node's `kind`.
-Kinds:
+- `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `kind`.
+Types:
 
 - Value, Rgb, TextureCoordinate, GeometryNormal, ViewDirection.
 - Add, Subtract, Multiply, Divide, Power, Clamp, Mix, MixColor, MultiplyColor.
@@ -35,7 +35,7 @@ A new node that lowers to existing ops is one record. A new op touches [Ir.h](Ir
 ```cpp
 graph::Graph g = graph::CreateGraph({ .rules = material::MakeTypeRules() });   // float -> vec2/vec3/color, color <-> vec3
 graph::NodeHandle mix;
-material::AddMaterialNode(g, catalogue, material::FindKind(catalogue, "MixColor"), &mix);   // sockets in catalogue order
+material::AddMaterialNode(g, catalogue, material::FindNodeType(catalogue, "MixColor"), &mix);   // sockets in catalogue order
 material::SocketDefaults defaults;                                                         // values typed into unlinked inputs
 material::SetDefault(defaults, graph::FindSocket(g, mix, graph::Direction::INPUT, 0), { 0.25f });
 ```
@@ -57,7 +57,7 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
   `ir.m_Params` holds the initial values, and `ir.m_ParamSource[slot]` holds the node and input the slot edits.
   Changing a value means writing that slot of the constant buffer. No recompile is needed.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
-- Diagnostics: `UNKNOWN_KIND`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `UNLINKED_REQUIRED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`.
+- Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `UNLINKED_REQUIRED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`.
 - `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHlsl`.
   A folded value such as `0 ^ -1` is infinite, and HLSL text has no spelling for it.
   The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.
@@ -209,7 +209,7 @@ A new form needs a case in the writer and the reader.
   A colour or vector feeding a float input gets a `SeparateXyz` and a warning. PrismLab's graph does not allow this link.
 - Attribute defaults of unlinked `uv`, `normal` and `view` become helper nodes named `<node>__attr_<name>` where MaterialX needs a connection.
   The importer treats those as unlinked.
-- Node names are `<Kind>_<index>`.
+- Node names are `<Type>_<index>`.
   The order of the nodes in the file is the order in the graph, so a PrismLab file imports back to the same indices.
   `xpos` / `ypos` carry the canvas position divided by 200.
 - Import maps two shaders onto `OpenPbrSurface`:

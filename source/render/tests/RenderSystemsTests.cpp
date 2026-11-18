@@ -43,7 +43,7 @@ struct SystemFixture
     SystemFixture()
     {
         CreateStressScene(m_Scene, { .m_InstanceCount = SYSTEM_TEST_INSTANCE_COUNT }, 1.0f);
-        m_View = MakeCullView(m_Scene.m_ViewProjection, m_Scene.m_CameraPosition, m_Scene.m_FarDistance, PassKind::FORWARD);
+        m_View = MakeCullView(m_Scene.m_ViewProjection, m_Scene.m_CameraPosition, m_Scene.m_FarDistance, PassType::FORWARD);
     }
     ~SystemFixture()
     {
@@ -68,7 +68,7 @@ TEST_CASE(RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed)
     {
         for (const u32 seed : STEAL_SEEDS)
         {
-            jobs::JobSystem jobSystem({ .m_WorkerThreadCount = workers, .m_RandomSeedForTakingJobs = seed });
+            jobs::JobSystem jobSystem({ .m_WorkerThreadCount = workers, .m_StealSeed = seed });
             const RenderContext context{ .m_Jobs = &jobSystem };
             FrameScratch scratch;
             DrawList stream;

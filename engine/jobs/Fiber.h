@@ -1,5 +1,5 @@
 // engine/jobs/Fiber.h
-// The smallest fiber layer JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS needs: turn the running thread into a fiber, create a fiber with
+// The smallest fiber layer JobWaitType::SUSPEND_FIBER needs: turn the running thread into a fiber, create a fiber with
 // its own stack, switch between two fibers of the same thread, destroy one. Private to engine/jobs.
 // Paradigm: DOD. One opaque record per fiber and free functions; no ownership logic beyond create / destroy.
 // Backends, picked at compile time (JOBS_FIBER_BACKEND; JOBS_HAS_FIBERS says whether there is one):
@@ -11,7 +11,7 @@
 //     the low halves of v8-v15 on AArch64), which is all a switch inside a function call has to keep.
 //   UCONTEXT: glibc's getcontext / makecontext / swapcontext, for other glibc architectures. Correct, not tuned.
 //   NONE: anything else (macOS, 32-bit targets); the functions below are not defined, and JobSystem runs
-//     JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS as JobWaitKind::HELP.
+//     JobWaitType::SUSPEND_FIBER as JobWaitType::HELP.
 // A fiber here never moves to another thread: JobSystem resumes a parked fiber only on the thread that parked it, so
 // thread-local storage read on a fiber always belongs to the thread it runs on.
 #pragma once
@@ -22,15 +22,15 @@
 
 #define JOBS_FIBER_BACKEND_NONE 0
 #define JOBS_FIBER_BACKEND_WINDOWS 1
-#define JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY 2
-#define JOBS_FIBER_BACKEND_POSIX_CONTEXT 3
+#define JOBS_FIBER_BACKEND_ASSEMBLY 2
+#define JOBS_FIBER_BACKEND_UCONTEXT 3
 
 #if defined(_WIN32)
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_WINDOWS
 #elif (defined(__linux__) || defined(__ANDROID__) || defined(__OHOS__)) && (defined(__x86_64__) || defined(__aarch64__))
-#define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY
+#define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_ASSEMBLY
 #elif defined(__linux__) && defined(__GLIBC__)
-#define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_POSIX_CONTEXT
+#define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_UCONTEXT
 #else
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_NONE
 #endif
@@ -38,12 +38,12 @@
 // The backends that allocate fiber stacks themselves map an inaccessible page below each one. Windows does the same
 // inside CreateFiberEx, so an overflow faults on every backend instead of overwriting the memory below the stack.
 #define JOBS_FIBER_HAS_STACK_GUARD \
-    (JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY || JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_POSIX_CONTEXT)
+    (JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY || JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT)
 
 namespace jobs::fiber
 {
 // Opaque: a Windows fiber handle, or a ucontext_t and its stack. Defined in Fiber.cpp.
-struct PausableJobContext;
+struct FiberContext;
 
 // What a created fiber runs. It must never return: it ends by switching to another fiber for good, and the fiber is
 // then destroyed from elsewhere (returning would end the thread on Windows and the process on Linux).
@@ -52,17 +52,17 @@ using FiberEntry = void (*)(void* argument);
 #if JOBS_HAS_FIBERS
 // Makes the calling thread a fiber (if it is not one already) and returns its context. Pair with ReleaseThreadFiber
 // on the same thread. Null when the thread cannot become a fiber.
-PausableJobContext* AcquireThreadFiber();
+FiberContext* AcquireThreadFiber();
 // Turns the thread back into a plain thread if AcquireThreadFiber converted it, and frees the context.
-void ReleaseThreadFiber(PausableJobContext* context);
+void ReleaseThreadFiber(FiberContext* context);
 // A new fiber with `stackSize` bytes of stack (address space; pages are committed as the stack grows). It first
 // runs when something switches to it. Returns null when the stack cannot be allocated.
-PausableJobContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument);
+FiberContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument);
 // Frees a fiber that is not running.
-void DestroyFiberContext(PausableJobContext* context);
+void DestroyFiberContext(FiberContext* context);
 // Suspends `from` (the fiber running on this thread) and runs `to` on this thread; returns when something switches
 // back to `from`.
-void SwitchFiber(PausableJobContext* from, PausableJobContext* to);
+void SwitchFiber(FiberContext* from, FiberContext* to);
 #endif
 
 #if JOBS_FIBER_HAS_STACK_GUARD
@@ -73,6 +73,6 @@ struct StackOverflowGuard
     void* m_End = nullptr;
 };
 // For the tests that check a stack overflow really lands in this range.
-StackOverflowGuard GetFiberStackGuard(const PausableJobContext* context);
+StackOverflowGuard GetFiberStackGuard(const FiberContext* context);
 #endif
 }  // namespace jobs::fiber

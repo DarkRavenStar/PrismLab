@@ -22,7 +22,7 @@ constexpr std::string_view TAG_PREFIX = "META_";
 
 bool IsWordToken(const Token& token)
 {
-    return token.m_Kind == TokenKind::IDENTIFIER || token.m_Kind == TokenKind::NUMBER;
+    return token.m_Type == TokenType::IDENTIFIER || token.m_Type == TokenType::NUMBER;
 }
 
 // Joins tokens into normalised source text: no spaces except between two words and after commas.
@@ -320,7 +320,7 @@ struct HeaderParser
         for (size_t i = open; i < m_Tokens.size(); ++i)
         {
             const Token& token = m_Tokens[i];
-            if (token.m_Kind == TokenKind::END_OF_TEXT)
+            if (token.m_Type == TokenType::END_OF_TEXT)
             {
                 return i;
             }
@@ -350,7 +350,7 @@ struct HeaderParser
         }
         const size_t open = m_Position;
         const size_t close = FindClosingBracket(open);
-        if (m_Tokens[close].m_Kind == TokenKind::END_OF_TEXT)
+        if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
         {
             ReportError(tag, "unbalanced parentheses in " + std::string(tag.m_Text) + "(...)");
             m_Position = close;
@@ -441,10 +441,10 @@ struct HeaderParser
 
 void HeaderParser::Run()
 {
-    while (Peek().m_Kind != TokenKind::END_OF_TEXT)
+    while (Peek().m_Type != TokenType::END_OF_TEXT)
     {
         const Token& token = Peek();
-        if (token.m_Kind == TokenKind::PREPROCESSOR)
+        if (token.m_Type == TokenType::PREPROCESSOR)
         {
             ++m_Position;
             continue;
@@ -454,7 +454,7 @@ void HeaderParser::Run()
             // namespace a::b {   |   namespace {   |   namespace x = y;
             size_t i = m_Position + 1;
             std::string name;
-            while (m_Tokens[i].m_Kind == TokenKind::IDENTIFIER || m_Tokens[i].Is("::"))
+            while (m_Tokens[i].m_Type == TokenType::IDENTIFIER || m_Tokens[i].Is("::"))
             {
                 name.append(m_Tokens[i].m_Text);
                 ++i;
@@ -487,7 +487,7 @@ void HeaderParser::Run()
             ++m_Position;
             continue;
         }
-        if (token.m_Kind == TokenKind::COMMENT_TAG)
+        if (token.m_Type == TokenType::COMMENT_TAG)
         {
             const Token& tag = token;
             ++m_Position;
@@ -509,14 +509,14 @@ void HeaderParser::Run()
                 continue;
             }
             TypeDeclaration declaration;
-            declaration.m_RecordKind = parsed.m_Name == "struct" ? DeclarationKind::STRUCT : DeclarationKind::ENUM;
+            declaration.m_RecordType = parsed.m_Name == "struct" ? DeclarationType::STRUCT : DeclarationType::ENUM;
             declaration.m_Line = tag.m_Line;
             declaration.m_Attributes = DesignatorsToAttributes(parsed.m_Designators);
             declaration.m_TagChecks.push_back(TagCheck{ parsed.m_Type, parsed.m_Designators, tag.m_Line });
             FinishTaggedDeclaration(tag, "meta::" + parsed.m_Name, declaration);
             continue;
         }
-        if (token.m_Kind == TokenKind::IDENTIFIER && token.m_Text.substr(0, TAG_PREFIX.size()) == TAG_PREFIX)
+        if (token.m_Type == TokenType::IDENTIFIER && token.m_Text.substr(0, TAG_PREFIX.size()) == TAG_PREFIX)
         {
             const Token& tag = token;
             ++m_Position;
@@ -538,7 +538,7 @@ void HeaderParser::Run()
                 continue;
             }
             TypeDeclaration declaration;
-            declaration.m_RecordKind = tag.m_Text == TAG_STRUCT ? DeclarationKind::STRUCT : DeclarationKind::ENUM;
+            declaration.m_RecordType = tag.m_Text == TAG_STRUCT ? DeclarationType::STRUCT : DeclarationType::ENUM;
             declaration.m_Line = tag.m_Line;
             if (!ParseTagArguments(tag, declaration.m_Attributes))
             {
@@ -570,12 +570,12 @@ void HeaderParser::BuildHlsl(const Token& tag, TypeDeclaration& declaration)
     {
         // A C array of 2 to 4 scalars (`f32 m_Row0[4]`) is the HLSL vector of that width: the bytes are the same.
         uint32_t vectorWidth = 0;
-        if (field.m_ContainerKind == ContainerKind::ARRAY && field.m_CountExpression.size() == 1 && field.m_CountExpression[0] >= '2' &&
+        if (field.m_ContainerType == ContainerType::ARRAY && field.m_CountExpression.size() == 1 && field.m_CountExpression[0] >= '2' &&
             field.m_CountExpression[0] <= '4')
         {
             vectorWidth = static_cast<uint32_t>(field.m_CountExpression[0] - '0');
         }
-        if (field.m_ContainerKind != ContainerKind::NONE && vectorWidth == 0)
+        if (field.m_ContainerType != ContainerType::NONE && vectorWidth == 0)
         {
             ReportError(tag, "Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " is a vector or an array that is not 2 to 4 scalars long, not supported yet");
             return;
@@ -656,7 +656,7 @@ void HeaderParser::FinishTaggedDeclaration(const Token& tag, const std::string& 
     m_TagName = tagName;
     declaration.m_Namespace = CurrentNamespace();
     const size_t errorsBefore = m_Model.m_Diagnostics.size();
-    if (declaration.m_RecordKind == DeclarationKind::STRUCT)
+    if (declaration.m_RecordType == DeclarationType::STRUCT)
     {
         ParseTaggedStruct(tag, declaration);
     }
@@ -664,7 +664,7 @@ void HeaderParser::FinishTaggedDeclaration(const Token& tag, const std::string& 
     {
         ParseTaggedEnum(tag, declaration);
     }
-    if (m_Model.m_Diagnostics.size() == errorsBefore && declaration.m_RecordKind == DeclarationKind::STRUCT)
+    if (m_Model.m_Diagnostics.size() == errorsBefore && declaration.m_RecordType == DeclarationType::STRUCT)
     {
         for (const Attribute& attribute : declaration.m_Attributes)
         {
@@ -684,12 +684,12 @@ void HeaderParser::FinishTaggedDeclaration(const Token& tag, const std::string& 
 void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
 {
     const Token& next = Peek();
-    if (next.m_Kind == TokenKind::END_OF_TEXT)
+    if (next.m_Type == TokenType::END_OF_TEXT)
     {
         ReportError(tag, m_TagName + " at the end of the file: no declaration follows");
         return;
     }
-    if (next.m_Kind == TokenKind::PREPROCESSOR)
+    if (next.m_Type == TokenType::PREPROCESSOR)
     {
         ReportError(next, m_TagName + " must be followed by a struct or class definition, found a preprocessor line");
         return;
@@ -716,7 +716,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
     }
     ++m_Position;
     SkipDeclarationAttributes();
-    if (Peek().m_Kind != TokenKind::IDENTIFIER)
+    if (Peek().m_Type != TokenType::IDENTIFIER)
     {
         ReportError(Peek(), "expected the struct name after '" + std::string(next.m_Text) + "'");
         return;
@@ -749,7 +749,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
     }
     const size_t open = m_Position;
     const size_t close = FindClosingBracket(open);
-    if (m_Tokens[close].m_Kind == TokenKind::END_OF_TEXT)
+    if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
     {
         ReportError(Peek(), "unterminated body of struct " + declaration.m_Name);
         m_Position = close;
@@ -766,7 +766,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
     while (i < close)
     {
         const Token& token = m_Tokens[i];
-        if (token.m_Kind == TokenKind::PREPROCESSOR)
+        if (token.m_Type == TokenType::PREPROCESSOR)
         {
             ReportError
             (
@@ -787,7 +787,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
             ++i;
             continue;
         }
-        if (token.m_Kind == TokenKind::COMMENT_TAG)
+        if (token.m_Type == TokenType::COMMENT_TAG)
         {
             CommentTag parsed;
             bool isOurs = false;
@@ -866,7 +866,7 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
         while (scanIndex < close)
         {
             const Token& scanToken = m_Tokens[scanIndex];
-            if (scanToken.m_Kind == TokenKind::PREPROCESSOR || scanToken.m_Kind == TokenKind::COMMENT_TAG)
+            if (scanToken.m_Type == TokenType::PREPROCESSOR || scanToken.m_Type == TokenType::COMMENT_TAG)
             {
                 end = scanIndex;
                 break;
@@ -1109,7 +1109,7 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
             ReportError(m_Tokens[open], "multi-dimensional arrays cannot be reflected (" + declaration.m_Name + ")");
             return true;
         }
-        field.m_ContainerKind = ContainerKind::ARRAY;
+        field.m_ContainerType = ContainerType::ARRAY;
         field.m_CountExpression = JoinTokens(&m_Tokens[open + 1], &m_Tokens[nameIndex]);
         if (field.m_CountExpression.empty())
         {
@@ -1118,7 +1118,7 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
         }
         nameIndex = open - 1;
     }
-    if (nameIndex < b || nameIndex >= end || m_Tokens[nameIndex].m_Kind != TokenKind::IDENTIFIER || nameIndex == b)
+    if (nameIndex < b || nameIndex >= end || m_Tokens[nameIndex].m_Type != TokenType::IDENTIFIER || nameIndex == b)
     {
         ReportError
         (
@@ -1156,12 +1156,12 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
         return typeLength >= 5 && typeBegin[0].Is("std") && typeBegin[1].Is("::") && typeBegin[2].Is(name) &&
                typeBegin[3].Is('<') && typeEnd[-1].Is('>');
     };
-    if (field.m_ContainerKind == ContainerKind::NONE && isStdContainer("vector"))
+    if (field.m_ContainerType == ContainerType::NONE && isStdContainer("vector"))
     {
-        field.m_ContainerKind = ContainerKind::VECTOR;
+        field.m_ContainerType = ContainerType::VECTOR;
         field.m_Type = JoinTokens(typeBegin + 4, typeEnd - 1);
     }
-    else if (field.m_ContainerKind == ContainerKind::NONE && isStdContainer("array"))
+    else if (field.m_ContainerType == ContainerType::NONE && isStdContainer("array"))
     {
         // Last top-level comma separates the element type and the count.
         const Token* comma = nullptr;
@@ -1186,11 +1186,11 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
             ReportError(*typeBegin, "cannot read std::array arguments of " + declaration.m_Name + "::" + field.m_Name);
             return true;
         }
-        field.m_ContainerKind = ContainerKind::ARRAY;
+        field.m_ContainerType = ContainerType::ARRAY;
         field.m_Type = JoinTokens(typeBegin + 4, comma);
         field.m_CountExpression = JoinTokens(comma + 1, typeEnd - 1);
     }
-    else if (field.m_ContainerKind == ContainerKind::ARRAY && isStdContainer("vector"))
+    else if (field.m_ContainerType == ContainerType::ARRAY && isStdContainer("vector"))
     {
         ReportError
         (
@@ -1227,7 +1227,7 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
 void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration)
 {
     const Token& next = Peek();
-    if (next.m_Kind == TokenKind::END_OF_TEXT)
+    if (next.m_Type == TokenType::END_OF_TEXT)
     {
         ReportError(tag, m_TagName + " at the end of the file: no declaration follows");
         return;
@@ -1243,7 +1243,7 @@ void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaratio
         ++m_Position;
     }
     SkipDeclarationAttributes();
-    if (Peek().m_Kind != TokenKind::IDENTIFIER)
+    if (Peek().m_Type != TokenType::IDENTIFIER)
     {
         ReportError(Peek(), "expected the enum name (anonymous enums cannot be reflected)");
         return;
@@ -1254,7 +1254,7 @@ void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaratio
     {
         ++m_Position;
         const size_t typeBegin = m_Position;
-        while (Peek().m_Kind == TokenKind::IDENTIFIER || Peek().Is("::"))
+        while (Peek().m_Type == TokenType::IDENTIFIER || Peek().Is("::"))
         {
             ++m_Position;
         }
@@ -1271,7 +1271,7 @@ void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaratio
         return;
     }
     const size_t close = FindClosingBracket(m_Position);
-    if (m_Tokens[close].m_Kind == TokenKind::END_OF_TEXT)
+    if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
     {
         ReportError(Peek(), "unterminated body of enum " + declaration.m_Name);
         m_Position = close;
@@ -1281,13 +1281,13 @@ void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaratio
     while (i < close)
     {
         const Token& token = m_Tokens[i];
-        if (token.m_Kind == TokenKind::PREPROCESSOR)
+        if (token.m_Type == TokenType::PREPROCESSOR)
         {
             ReportError(token, "preprocessor directive inside " + m_TagName + " " + declaration.m_Name);
             ++i;
             continue;
         }
-        if (token.m_Kind != TokenKind::IDENTIFIER)
+        if (token.m_Type != TokenType::IDENTIFIER)
         {
             ReportError
             (

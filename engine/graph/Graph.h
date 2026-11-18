@@ -1,5 +1,5 @@
 // engine/graph/Graph.h
-// Typed node graph as data tables: SoA node, socket and link tables on core::HandlePool, type rules, topo cache, undo.
+// Typed node graph as data tables: SoA node, socket and link tables on core::HandlePool, type rules, topologicalOrder cache, undo.
 // Paradigm: DOD. Plain data and free functions.
 // Plain structs of columns plus free functions that take `Graph&`; no classes, no virtuals, no hidden state.
 // Why DOD here: a graph document is edited and traversed by handle (link -> socket -> node), which is random access,
@@ -40,7 +40,7 @@ constexpr u32 INVALID_SLOT_INDEX = core::INVALID_HANDLE_POOL_INDEX;
 struct NodeTable
 {
     core::HandlePool<NodeTag> m_Pool;
-    std::vector<u32> m_Kind;
+    std::vector<u32> m_Type;
     std::vector<f32> m_Parameter;
     std::vector<u32> m_FirstSocket;
     std::vector<u32> m_VisitStamp;  // scratch for the cycle check: "visited" = stamp == the current epoch, no clearing
@@ -94,7 +94,7 @@ struct Graph
     CommandStack m_History;
     bool m_ShouldRecordHistory = true;
     u64 m_StructureVersion = 0;  // bumps on add/remove of nodes, sockets, links (topology may have changed)
-    u64 m_DataVersion = 0;  // bumps on SetNodeKind/SetNodeParameter (values changed, topology did not)
+    u64 m_DataVersion = 0;  // bumps on SetNodeType/SetNodeParameter (values changed, topology did not)
     TopologicalOrderCache m_TopologicalOrderCache;
     u32 m_VisitEpoch = 0;
     std::vector<u32> m_DepthFirstStack;  // scratch for the cycle check
@@ -109,7 +109,7 @@ void SetTypeRules(Graph& graph, const TypeRules& rules);  // existing links are 
 Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode);
 Error AddSocket(Graph& graph, NodeHandle node, Direction direction, SocketTypeId type, SocketHandle* outSocket);
 Error RemoveNode(Graph& graph, NodeHandle node);  // also removes every link attached to the node
-Error SetNodeKind(Graph& graph, NodeHandle node, u32 kind);
+Error SetNodeType(Graph& graph, NodeHandle node, u32 kind);
 Error SetNodeParameter(Graph& graph, NodeHandle node, f32 parameter);
 
 // Checks handles, direction, types, the one-link-per-input rule, duplicates and cycles (in that order).

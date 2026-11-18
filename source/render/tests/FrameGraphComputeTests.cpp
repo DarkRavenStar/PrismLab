@@ -71,7 +71,7 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
         "HizLevel0",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+            SetPassType(builder, FrameGraphPassType::COMPUTE);
             SampleTexture(builder, depth);
             level0 = CreateTransientTexture(builder, MakeTextureDesc("Level0", FrameGraphTextureFormat::R32F));
             WriteStorageTexture(builder, level0);
@@ -84,7 +84,7 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
         "HizLevel1",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+            SetPassType(builder, FrameGraphPassType::COMPUTE);
             SampleTexture(builder, level0);
             level1 = CreateTransientTexture(builder, MakeTextureDesc("Level1", FrameGraphTextureFormat::R32F));
             WriteStorageTexture(builder, level1);
@@ -97,7 +97,7 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
         "Cull2",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+            SetPassType(builder, FrameGraphPassType::COMPUTE);
             ReadBuffer(builder, history);
             SampleTexture(builder, level1);
             WriteBuffer(builder, arguments);
@@ -121,7 +121,7 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
     TEST_CHECK(stats.m_DeclaredPassCount == 5 && stats.m_CulledPassCount == 0);
     TEST_CHECK(stats.m_RenderPassCount == 2 && stats.m_ComputePassCount == 3 && stats.m_MergedPassCount == 0);
     TEST_REQUIRE(graph.m_CompiledPasses.size() == 5);
-    TEST_CHECK(graph.m_CompiledPasses[1].m_Kind == FrameGraphPassKind::COMPUTE);
+    TEST_CHECK(graph.m_CompiledPasses[1].m_Type == FrameGraphPassType::COMPUTE);
     // Depth: the first pass stores it (the pyramid reads it), the second one loads it.
     TEST_CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == FrameGraphStoreOp::STORE);
     TEST_CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == FrameGraphLoadOp::LOAD);
@@ -136,7 +136,7 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
     const std::string text = DescribeFrameGraph(graph);
     TEST_CHECK(text.find("compute") != std::string::npos && text.find("barrier") != std::string::npos);
     const FrameGraphDebugView view = BuildDebugView(graph);
-    TEST_CHECK(view.m_Passes[1].m_Kind == FrameGraphPassKind::COMPUTE && view.m_Buffers.size() == 2);
+    TEST_CHECK(view.m_Passes[1].m_Type == FrameGraphPassType::COMPUTE && view.m_Buffers.size() == 2);
 }
 
 TEST_CASE(ComputePassesAreCulledUnlessTheyWriteSomethingThatLives)
@@ -153,7 +153,7 @@ TEST_CASE(ComputePassesAreCulledUnlessTheyWriteSomethingThatLives)
         "Scratch",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+            SetPassType(builder, FrameGraphPassType::COMPUTE);
             const FrameGraphTexture unused =
                 CreateTransientTexture(builder, MakeTextureDesc("Unused", FrameGraphTextureFormat::R32F));
             WriteStorageTexture(builder, unused);
@@ -166,7 +166,7 @@ TEST_CASE(ComputePassesAreCulledUnlessTheyWriteSomethingThatLives)
         "Update",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+            SetPassType(builder, FrameGraphPassType::COMPUTE);
             WriteBuffer(builder, table);
         },
         Nothing
@@ -201,7 +201,7 @@ TEST_CASE(BufferReadBeforeWriteIsAnErrorUnlessItHasContent)
         "Reader",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+            SetPassType(builder, FrameGraphPassType::COMPUTE);
             ReadBuffer(builder, empty);
             ReadBuffer(builder, filled);
             WriteBuffer(builder, out);
@@ -228,7 +228,7 @@ TEST_CASE(ReadsBeforeAWriteOwnTheWriteAfterRead)
             name,
             [&](FrameGraphPassBuilder& builder)
             {
-                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                SetPassType(builder, FrameGraphPassType::COMPUTE);
                 ReadBuffer(builder, history);
                 MarkSideEffect(builder);
             },
@@ -241,7 +241,7 @@ TEST_CASE(ReadsBeforeAWriteOwnTheWriteAfterRead)
         "Writes",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+            SetPassType(builder, FrameGraphPassType::COMPUTE);
             WriteBuffer(builder, history);
         },
         Nothing
@@ -263,7 +263,7 @@ TEST_CASE(ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop)
         "Loop",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+            SetPassType(builder, FrameGraphPassType::COMPUTE);
             MarkSideEffect(builder);
             const FrameGraphTexture level =
                 CreateTransientTexture(builder, MakeTextureDesc("Level", FrameGraphTextureFormat::R32F));

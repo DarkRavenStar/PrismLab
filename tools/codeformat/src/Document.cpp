@@ -69,7 +69,7 @@ bool StopWhenResynced(void* context, const TokenTable& lexed, u32 index)
     const u32 oldOffset = static_cast<u32>(static_cast<std::int64_t>(lexed.m_Offsets[index]) - r.m_OffsetDelta);
     const u32 j = TokenStartingAt(*r.m_OldTokens, r.m_FirstOldToken, oldOffset);
     if (j == INVALID_INDEX || r.m_OldTokens->m_Lengths[j] != lexed.m_Lengths[index] ||
-        r.m_OldTokens->m_Kinds[j] != lexed.m_Kinds[index])
+        r.m_OldTokens->m_Types[j] != lexed.m_Types[index])
     {
         return false;
     }
@@ -85,7 +85,7 @@ void MoveTail(TokenTable& tokens, u32 from, u32 to, u32 count, std::int64_t offs
     {
         return;
     }
-    std::memmove(&tokens.m_Kinds[to], &tokens.m_Kinds[from], count * sizeof(TokenKind));
+    std::memmove(&tokens.m_Types[to], &tokens.m_Types[from], count * sizeof(TokenType));
     std::memmove(&tokens.m_Lengths[to], &tokens.m_Lengths[from], count * sizeof(u32));
     auto shift = [&](Column<u32>& column, std::int64_t by)
     {
@@ -159,11 +159,11 @@ void Document::ApplyEdit(u32 offset, u32 removeLength, std::string_view insert)
             : 0;
     const u32 newCount = restartToken + midCount + tailCount;
     tokens.m_Count = oldCount;
-    tokens.Reserve(std::max<std::size_t>(newCount + 16, tokens.m_Kinds.m_Capacity));
+    tokens.Reserve(std::max<std::size_t>(newCount + 16, tokens.m_Types.m_Capacity));
     MoveTail(tokens, tailFrom, restartToken + midCount, tailCount, delta, lineShift);
     for (u32 i = 0; i < midCount; ++i)
     {
-        tokens.m_Kinds[restartToken + i] = scratch.m_Kinds[i];
+        tokens.m_Types[restartToken + i] = scratch.m_Types[i];
         tokens.m_Offsets[restartToken + i] = scratch.m_Offsets[i];
         tokens.m_Lengths[restartToken + i] = scratch.m_Lengths[i];
         tokens.m_Lines[restartToken + i] = scratch.m_Lines[i];

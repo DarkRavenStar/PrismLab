@@ -215,18 +215,18 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& vi
         ui::NodeRow node;
         node.m_Title = StoreName(panel, pass.m_Name);
         // Header colour by kind: render passes shader, compute vector (blue), transfer input, copy utility.
-        switch (pass.m_Kind)
+        switch (pass.m_Type)
         {
-            case render::FrameGraphPassKind::COPY:
+            case render::FrameGraphPassType::COPY:
                 node.m_Category = ui::NodeCategory::UTILITY;
                 break;
-            case render::FrameGraphPassKind::COMPUTE:
+            case render::FrameGraphPassType::COMPUTE:
                 node.m_Category = ui::NodeCategory::VECTOR;
                 break;
-            case render::FrameGraphPassKind::TRANSFER:
+            case render::FrameGraphPassType::TRANSFER:
                 node.m_Category = ui::NodeCategory::INPUT;
                 break;
-            case render::FrameGraphPassKind::RENDER:
+            case render::FrameGraphPassType::RENDER:
                 node.m_Category = ui::NodeCategory::SHADER;
                 break;
         }
@@ -238,8 +238,8 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& vi
         node.m_InputCount = static_cast<u16>(pass.m_Reads.size());
         if (pass.m_CompiledPass >= 0)
         {
-            const char* const badgePrefix = pass.m_Kind == render::FrameGraphPassKind::COMPUTE    ? "CS"
-                                            : pass.m_Kind == render::FrameGraphPassKind::TRANSFER ? "TR"
+            const char* const badgePrefix = pass.m_Type == render::FrameGraphPassType::COMPUTE    ? "CS"
+                                            : pass.m_Type == render::FrameGraphPassType::TRANSFER ? "TR"
                                                                                                   : "RP";
             node.m_Badge = StoreName(panel, badgePrefix + std::to_string(pass.m_CompiledPass));
         }

@@ -38,7 +38,7 @@
 namespace platform
 {
     // The platform this binary was built for. Names avoid ANDROID and linux, which toolchains define as macros.
-    enum class PlatformKind : u8
+    enum class PlatformType : u8
     {
         WINDOWS,
         LINUX,
@@ -47,18 +47,18 @@ namespace platform
         OTHER,
     };
 
-    constexpr PlatformKind GetPlatformKind()
+    constexpr PlatformType GetPlatformType()
     {
 #if PLATFORM_IS_WINDOWS
-        return PlatformKind::WINDOWS;
+        return PlatformType::WINDOWS;
 #elif PLATFORM_IS_ANDROID
-        return PlatformKind::ANDROID_OS;
+        return PlatformType::ANDROID_OS;
 #elif PLATFORM_IS_HARMONY
-        return PlatformKind::HARMONY_OS;
+        return PlatformType::HARMONY_OS;
 #elif PLATFORM_IS_LINUX
-        return PlatformKind::LINUX;
+        return PlatformType::LINUX;
 #else
-        return PlatformKind::OTHER;
+        return PlatformType::OTHER;
 #endif
     }
 
@@ -76,5 +76,5 @@ namespace platform
     };
 
     const char* GetPlatformStatusName(PlatformStatus status);
-    const char* GetPlatformKindName(PlatformKind kind);
+    const char* GetPlatformTypeName(PlatformType kind);
 }  // namespace platform

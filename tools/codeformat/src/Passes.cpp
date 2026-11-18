@@ -10,14 +10,14 @@ namespace codeformat
 {
 namespace
 {
-bool IsCommentKind(TokenKind kind)
+bool IsCommentType(TokenType kind)
 {
-    return kind == TokenKind::LINE_COMMENT || kind == TokenKind::BLOCK_COMMENT;
+    return kind == TokenType::LINE_COMMENT || kind == TokenType::BLOCK_COMMENT;
 }
 
 char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 {
-    return tokens.m_Kinds[i] == TokenKind::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]] : '\0';
+    return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]] : '\0';
 }
 
 std::string_view WordAt(const SourceText& source, const TokenTable& tokens, u32 i)
@@ -47,7 +47,7 @@ bool IsNonCallKeyword(std::string_view w)
 bool IsDefinitionTail(const SourceText& source, const TokenTable& tokens, u32 close)
 {
     u32 next = close + 1;
-    while (next < tokens.Count() && IsCommentKind(tokens.m_Kinds[next]))
+    while (next < tokens.Count() && IsCommentType(tokens.m_Types[next]))
     {
         ++next;
     }
@@ -55,7 +55,7 @@ bool IsDefinitionTail(const SourceText& source, const TokenTable& tokens, u32 cl
     {
         return false;
     }
-    if (tokens.m_Kinds[next] == TokenKind::IDENTIFIER)
+    if (tokens.m_Types[next] == TokenType::IDENTIFIER)
     {
         const std::string_view w = WordAt(source, tokens, next);
         return w == "const" || w == "noexcept" || w == "override" || w == "final" || w == "volatile" || w == "requires";
@@ -97,7 +97,7 @@ void ParenOwnLinePass(const SourceText& source, const TokenTable& tokens, const 
     std::string text;
     for (u32 i = std::max(1u, tokenRange.first); i + 1 < count && i + 1 < tokens.Count(); ++i)
     {
-        if (tokens.m_Kinds[i] != TokenKind::PUNCTUATION || source.m_Text[tokens.m_Offsets[i]] != '(')
+        if (tokens.m_Types[i] != TokenType::PUNCTUATION || source.m_Text[tokens.m_Offsets[i]] != '(')
         {
             continue;
         }
@@ -107,7 +107,7 @@ void ParenOwnLinePass(const SourceText& source, const TokenTable& tokens, const 
             continue;
         }
         const bool isAfterName =
-            (tokens.m_Kinds[i - 1] == TokenKind::IDENTIFIER && !IsNonCallKeyword(WordAt(source, tokens, i - 1))) ||
+            (tokens.m_Types[i - 1] == TokenType::IDENTIFIER && !IsNonCallKeyword(WordAt(source, tokens, i - 1))) ||
             PunctuationAt(source, tokens, i - 1) == '>';
         if (!isAfterName || tokens.m_EndLines[i - 1] != tokens.m_Lines[i])
         {
@@ -135,7 +135,7 @@ void TrailingCommaPass(const SourceText& source, const TokenTable& tokens, const
     // Visits the closing braces in scope, so a narrow scope never needs the (possibly far earlier) opening brace.
     for (u32 close = std::max(1u, scope.first); close < count && close < tokens.Count(); ++close)
     {
-        if (tokens.m_Kinds[close] != TokenKind::PUNCTUATION || source.m_Text[tokens.m_Offsets[close]] != '}')
+        if (tokens.m_Types[close] != TokenType::PUNCTUATION || source.m_Text[tokens.m_Offsets[close]] != '}')
         {
             continue;
         }
@@ -144,14 +144,14 @@ void TrailingCommaPass(const SourceText& source, const TokenTable& tokens, const
         {
             continue;
         }
-        const u8 brace = query.GetBraceKind(open);
+        const u8 brace = query.GetBraceType(open);
         if ((brace != StructureTable::BRACE_LIST && brace != StructureTable::BRACE_ENUM) ||
             tokens.m_EndLines[close - 1] >= tokens.m_Lines[close])
         {
             continue;  // not a list, or '}' not first on its line
         }
         u32 last = close - 1;
-        while (last > open && IsCommentKind(tokens.m_Kinds[last]))
+        while (last > open && IsCommentType(tokens.m_Types[last]))
         {
             --last;
         }
@@ -160,7 +160,7 @@ void TrailingCommaPass(const SourceText& source, const TokenTable& tokens, const
             continue;  // empty (only comments inside)
         }
         const char c = PunctuationAt(source, tokens, last);
-        if (c == ',' || c == ';' || tokens.m_Kinds[last] == TokenKind::PREPROCESSOR)
+        if (c == ',' || c == ';' || tokens.m_Types[last] == TokenType::PREPROCESSOR)
         {
             continue;
         }

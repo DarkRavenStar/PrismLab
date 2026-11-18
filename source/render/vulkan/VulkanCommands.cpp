@@ -275,7 +275,7 @@ VkDescriptorSet GetResourceSet(Device& device, u32 setLayout, const SetResources
             CORE_LOG_ERROR("render: draw samples texture slot %u, which is not a valid texture", i);
             return VK_NULL_HANDLE;
         }
-        VkSampler sampler = vk.m_Samplers[static_cast<u32>(texture->m_SamplerKind)];
+        VkSampler sampler = vk.m_Samplers[static_cast<u32>(texture->m_SamplerType)];
         if (bound.m_Samplers != nullptr && core::FindHandlePoolItem(device.m_Samplers, bound.m_Samplers[i]) != nullptr)
         {
             sampler = vk.m_ExplicitSamplers[bound.m_Samplers[i].m_Index];

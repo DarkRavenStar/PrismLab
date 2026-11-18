@@ -15,7 +15,7 @@ using namespace render;
 namespace
 {
 // A view looking down -Z from z = 10 with a 90 degree vertical field of view, near 0.1, far 100.
-CullView MakeTestView(PassKind pass = PassKind::FORWARD)
+CullView MakeTestView(PassType pass = PassType::FORWARD)
 {
     const core::Vec3 eye = { 0.0f, 0.0f, 10.0f };
     const core::Mat4 viewProjection = Multiply
@@ -205,7 +205,7 @@ TEST_CASE(CullMatchesTheBruteForceTest)
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
     const CullView view =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
     std::vector<u32> visible;
     CullInstances(scene.m_Instances, view, visible);
     std::vector<u32> expected;
@@ -230,7 +230,7 @@ TEST_CASE(PassMaskFiltersInstances)
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = 500 }, 1.0f);
     const CullView depth =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::DEPTH);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::DEPTH);
     std::vector<u32> visible;
     CullInstances(scene.m_Instances, depth, visible);
     TEST_CHECK(visible.empty());  // the stress scene draws in the forward pass only
@@ -289,7 +289,7 @@ TEST_CASE(DrawStreamGroupsByMeshAndIsDeltaEncoded)
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
     const CullView view =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
     FrameScratch scratch;
     DrawList stream;
     FrameStats stats;
@@ -323,7 +323,7 @@ TEST_CASE(EmptyViewMakesAnEmptyStream)
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = 100 }, 1.0f);
     CullView view =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
     for (u32 p = 0; p < 6; ++p)
     {
         view.m_Frustum.m_Planes[p][3] = -1e9f;  // nothing is inside

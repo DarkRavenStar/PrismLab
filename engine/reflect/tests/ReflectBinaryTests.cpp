@@ -154,19 +154,19 @@ namespace
         return bytes;
     }
 
-    const u8 KIND_U32 = static_cast<u8>(reflect::TypeKind::U32);
-    const u8 KIND_STRUCT = static_cast<u8>(reflect::TypeKind::STRUCT);
-    const u8 CONTAINER_NONE = static_cast<u8>(reflect::ContainerKind::NONE);
-    const u8 CONTAINER_VECTOR = static_cast<u8>(reflect::ContainerKind::VECTOR);
+    const u8 TYPE_U32 = static_cast<u8>(reflect::TypeCode::U32);
+    const u8 TYPE_STRUCT = static_cast<u8>(reflect::TypeCode::STRUCT);
+    const u8 CONTAINER_NONE = static_cast<u8>(reflect::ContainerType::NONE);
+    const u8 CONTAINER_VECTOR = static_cast<u8>(reflect::ContainerType::VECTOR);
 
     // One struct with one field; the caller's schema bytes for a root of that struct.
     std::vector<u8> MakeOneFieldSchema(u64 nameHash, u8 container, u8 kind, bool hasTypeIndex)
     {
         std::vector<u8> schema;
-        schema.push_back(KIND_STRUCT);
+        schema.push_back(TYPE_STRUCT);
         AppendVarint(schema, 0);  // root is type 0
         AppendVarint(schema, 1);  // one type
-        schema.push_back(KIND_STRUCT);
+        schema.push_back(TYPE_STRUCT);
         AppendVarint(schema, 1);  // one field
         AppendU64(schema, nameHash);
         schema.push_back(container);
@@ -326,14 +326,14 @@ TEST_CASE("binary: changes JSON refuses are refused too")
         binary::TextValue source;
         source.m_Value = "12";
         binary::IntegerValue target;
-        CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::KIND_MISMATCH);
+        CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::TYPE_MISMATCH);
     }
 
     SUBCASE("a value became a list")
     {
         binary::IntegerValue source;
         binary::ListValue target;
-        CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::KIND_MISMATCH);
+        CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::TYPE_MISMATCH);
     }
 
     SUBCASE("a number too large for the new type")
@@ -532,7 +532,7 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
         const u64 nameHash = TypeInfoOf<binary::ListValue>().m_Fields[0].m_NameHash;
         std::vector<u8> payload;
         AppendVarint(payload, HUGE_ELEMENT_COUNT);
-        const std::vector<u8> bytes = MakeFile(MakeOneFieldSchema(nameHash, CONTAINER_VECTOR, KIND_U32, false), payload);
+        const std::vector<u8> bytes = MakeFile(MakeOneFieldSchema(nameHash, CONTAINER_VECTOR, TYPE_U32, false), payload);
 
         binary::ListValue readBack;
         CHECK(FromBytes(bytes, readBack) == reflect::BinaryStatus::TRUNCATED);
@@ -546,16 +546,16 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
         constexpr u64 ZERO_WIRE_ELEMENT_LIMIT = 1ull << 24;
         const u64 nameHash = TypeInfoOf<binary::HoldsKilobytes>().m_Fields[0].m_NameHash;
         std::vector<u8> schema;
-        schema.push_back(KIND_STRUCT);
+        schema.push_back(TYPE_STRUCT);
         AppendVarint(schema, 0);  // root is type 0
         AppendVarint(schema, 2);  // two types
-        schema.push_back(KIND_STRUCT);
+        schema.push_back(TYPE_STRUCT);
         AppendVarint(schema, 1);  // one field
         AppendU64(schema, nameHash);
         schema.push_back(CONTAINER_VECTOR);
-        schema.push_back(KIND_STRUCT);
+        schema.push_back(TYPE_STRUCT);
         AppendVarint(schema, 1);  // of type 1
-        schema.push_back(KIND_STRUCT);
+        schema.push_back(TYPE_STRUCT);
         AppendVarint(schema, 0);  // no fields
         std::vector<u8> payload;
         AppendVarint(payload, ZERO_WIRE_ELEMENT_LIMIT);
@@ -567,7 +567,7 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 
     SUBCASE("a struct containing itself by value")
     {
-        const std::vector<u8> bytes = MakeFile(MakeOneFieldSchema(1, CONTAINER_NONE, KIND_STRUCT, true), {});
+        const std::vector<u8> bytes = MakeFile(MakeOneFieldSchema(1, CONTAINER_NONE, TYPE_STRUCT, true), {});
         binary::ListValue readBack;
         CHECK(FromBytes(bytes, readBack) == reflect::BinaryStatus::MALFORMED);
     }

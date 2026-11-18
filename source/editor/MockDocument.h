@@ -7,7 +7,7 @@
 
 #include <editor/Document.h>
 #include <editor/NodeFieldEdit.h>
-#include <editor/MockNodeKinds.h>
+#include <editor/MockNodeTypes.h>
 
 namespace editor
 {
@@ -15,7 +15,7 @@ namespace editor
 struct MockGraphRows
 {
     std::vector<ui::NodeRow> m_Nodes;
-    std::vector<u32> m_NodeKinds;
+    std::vector<u32> m_NodeTypes;
     std::vector<ui::SocketRow> m_Sockets;
     std::vector<ui::LinkRow> m_Links;
     std::vector<ui::FrameRow> m_Frames;
@@ -35,13 +35,13 @@ public:
     {
         return m_Name;
     }
-    u32 NodeKindIndex(u32 node) const override
+    u32 NodeTypeIndex(u32 node) const override
     {
-        return m_Rows.m_NodeKinds[node];
+        return m_Rows.m_NodeTypes[node];
     }
-    const std::vector<NodeKind>& NodeKinds() const override
+    const std::vector<NodeType>& NodeTypes() const override
     {
-        return MockNodeKinds();
+        return MockNodeTypes();
     }
 
     u32 AddNode(u32 kind, ui::Vec2 position) override;

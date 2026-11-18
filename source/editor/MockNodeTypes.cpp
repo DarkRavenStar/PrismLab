@@ -1,9 +1,9 @@
-// source/editor/MockNodeKinds.cpp
+// source/editor/MockNodeTypes.cpp
 // The mock node catalogue (about thirty kinds across all categories and all socket types).
 #include <cctype>
 #include <cstring>
 
-#include <editor/MockNodeKinds.h>
+#include <editor/MockNodeTypes.h>
 #include <ui/Canvas.h>
 #include <ui/Theme.h>
 
@@ -65,9 +65,9 @@ SocketDeclaration StringSocket(const char* name)
     return { name, SocketType::STRING, 0.0f, DEFAULT_SOCKET_COLOR, SocketShape::CIRCLE, false };
 }
 
-std::vector<NodeKind> BuildMockNodeKinds()
+std::vector<NodeType> BuildMockNodeTypes()
 {
-    std::vector<NodeKind> kinds;
+    std::vector<NodeType> kinds;
     const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
     // Input
     kinds.push_back({ "Texture Coordinate",
@@ -348,15 +348,15 @@ bool ContainsIgnoreCase(const char* haystack, const char* needle)
     return false;
 }
 
-const std::vector<NodeKind>& MockNodeKinds()
+const std::vector<NodeType>& MockNodeTypes()
 {
-    static const std::vector<NodeKind> kinds = BuildMockNodeKinds();
+    static const std::vector<NodeType> kinds = BuildMockNodeTypes();
     return kinds;
 }
 
-u32 FindKind(const char* name)
+u32 FindNodeType(const char* name)
 {
-    const std::vector<NodeKind>& kinds = MockNodeKinds();
+    const std::vector<NodeType>& kinds = MockNodeTypes();
     for (u32 i = 0; i < kinds.size(); ++i)
     {
         if (std::strcmp(kinds[i].m_Name, name) == 0)
@@ -367,7 +367,7 @@ u32 FindKind(const char* name)
     return ui::INVALID_INDEX;
 }
 
-bool KindAcceptsLink(const NodeKind& kind, ui::SocketType type, bool fromOutput)
+bool TypeAcceptsLink(const NodeType& kind, ui::SocketType type, bool fromOutput)
 {
     const std::vector<SocketDeclaration>& candidateSockets = fromOutput ? kind.m_Inputs : kind.m_Outputs;
     for (const SocketDeclaration& declaration : candidateSockets)
@@ -381,7 +381,7 @@ bool KindAcceptsLink(const NodeKind& kind, ui::SocketType type, bool fromOutput)
     return false;
 }
 
-bool KindMatches(const NodeKind& kind, const char* query)
+bool TypeMatches(const NodeType& kind, const char* query)
 {
     return ContainsIgnoreCase(kind.m_Name, query) || ContainsIgnoreCase(ui::NodeCategoryName(kind.m_Category), query) ||
            ContainsIgnoreCase(kind.m_Description, query);

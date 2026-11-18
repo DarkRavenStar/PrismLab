@@ -149,7 +149,7 @@ void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, Ins
                 table.m_BoundsZ[row] = bounds.m_Center.m_Z;
                 table.m_BoundsRadius[row] = bounds.m_Radius;
                 table.m_WorldFromLocal[row] = source.m_WorldFromLocal;
-                table.m_PassMask[row] = PassBit(PassKind::FORWARD);
+                table.m_PassMask[row] = PassBit(PassType::FORWARD);
                 table.m_Mesh[row] = mesh.m_Index;
                 table.m_Material[row] = scene.m_MaterialHandles[source.m_Material].m_Index;
             }
@@ -228,7 +228,7 @@ int main(int argc, char** argv)
     CreateStressScene(scene, desc, STRESS_ASPECT);
     const StressCameraState camera = MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
     const CullView view =
-        MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassKind::FORWARD);
+        MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassType::FORWARD);
     const auto none = []()
     {
     };

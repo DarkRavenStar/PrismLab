@@ -25,7 +25,7 @@ namespace material
 {
 enum class DiagnosticCode : u8
 {
-    UNKNOWN_KIND,  // node kind is not a catalogue row
+    UNKNOWN_TYPE,  // node kind is not a catalogue row
     SOCKET_MISMATCH,  // the node's sockets do not match its kind (count or type)
     NO_OUTPUT,  // no MaterialOutput node
     MULTIPLE_OUTPUTS,  // more than one MaterialOutput node
@@ -40,7 +40,7 @@ enum class DiagnosticCode : u8
 
 struct Diagnostic
 {
-    DiagnosticCode m_Code = DiagnosticCode::UNKNOWN_KIND;
+    DiagnosticCode m_Code = DiagnosticCode::UNKNOWN_TYPE;
     graph::NodeHandle m_Node{};
     u32 m_Slot = 0;  // input slot where it applies
     std::string m_Message{};

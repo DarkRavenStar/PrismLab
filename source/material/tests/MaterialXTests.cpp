@@ -118,10 +118,10 @@ void PrintReport(const Report& report)
 // First node of the named kind, or ~0.
 u32 FindNode(const MaterialDescription& description, const char* kindName, u32 occurrence = 0)
 {
-    const u32 kind = FindKind(Catalog(), kindName);
+    const u32 kind = FindNodeType(Catalog(), kindName);
     for (u32 i = 0; i < description.m_Nodes.size(); ++i)
     {
-        if (description.m_Nodes[i].m_Kind == kind && occurrence-- == 0)
+        if (description.m_Nodes[i].m_Type == kind && occurrence-- == 0)
         {
             return i;
         }
@@ -269,10 +269,10 @@ TEST_CASE(ExportConvertsTypesAndWarnsForUnknownNodes)
 {
     // float -> colour and colour -> vec3 links need MaterialX convert nodes; a node without a mapping is reported.
     MaterialDescription description;
-    const u32 value = FindKind(Catalog(), "Value");
-    const u32 normalize = FindKind(Catalog(), "Normalize");
-    const u32 rgb = FindKind(Catalog(), "Rgb");
-    const u32 multiplyColor = FindKind(Catalog(), "MultiplyColor");
+    const u32 value = FindNodeType(Catalog(), "Value");
+    const u32 normalize = FindNodeType(Catalog(), "Normalize");
+    const u32 rgb = FindNodeType(Catalog(), "Rgb");
+    const u32 multiplyColor = FindNodeType(Catalog(), "MultiplyColor");
     description.m_Nodes = { { value, {} }, { rgb, {} }, { multiplyColor, {} }, { normalize, {} } };
     description.m_Links = { { 0, 0, 2, 0 }, { 1, 0, 3, 0 } };  // float -> colour input, colour -> vec3 input
     std::string text;
@@ -509,7 +509,7 @@ TEST_CASE(ImportReadsBooleansAndRejectsNonFiniteNumbers)
         TEST_REQUIRE(importMetalness("float", value, d, report));
         TEST_CHECK(HasMessage(report, Severity::WARNING, "cannot be read"));
         // The rejected value leaves the input at its catalogue default.
-        const Vec4 defaultValue = Catalog().m_Sockets.m_Default[Catalog().m_InputBegin[FindKind(Catalog(), "OpenPbrSurface")] + metalnessInput];
+        const Vec4 defaultValue = Catalog().m_Sockets.m_Default[Catalog().m_InputBegin[FindNodeType(Catalog(), "OpenPbrSurface")] + metalnessInput];
         TEST_CHECK(ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, defaultValue.m_X));
     }
     {
@@ -551,10 +551,10 @@ TEST_CASE(BuildGraphRejectsBadIndicesAndNamesTheFailingLink)
 TEST_CASE(ExportedTextureSlotsAndScaleRoundTrip)
 {
     MaterialDescription d;
-    d.m_Nodes = { { FindKind(Catalog(), "ImageTexture"), {} },
-                  { FindKind(Catalog(), "ImageTexture"), {} },
-                  { FindKind(Catalog(), "OpenPbrSurface"), {} },
-                  { FindKind(Catalog(), "MaterialOutput"), {} } };
+    d.m_Nodes = { { FindNodeType(Catalog(), "ImageTexture"), {} },
+                  { FindNodeType(Catalog(), "ImageTexture"), {} },
+                  { FindNodeType(Catalog(), "OpenPbrSurface"), {} },
+                  { FindNodeType(Catalog(), "MaterialOutput"), {} } };
     d.m_Values = { { 0, 1, { 2.5f, 0, 0, 0 } }, { 0, 2, { 3.0f, 0, 0, 0 } }, { 1, 2, { 1.0f, 0, 0, 0 } } };
     d.m_Links = { { 0, 0, 2, 0 }, { 1, 0, 2, 4 }, { 2, 0, 3, 0 } };
     std::string text;
@@ -621,8 +621,8 @@ TEST_CASE(CatalogueCarriesTheMaterialXMapping)
 {
     // The mapping is data of the node records (nodes/material_nodes.meta), read through the reflected catalogue.
     const NodeCatalog& c = Catalog();
-    const u32 mix = FindKind(c, "MixColor");
-    TEST_REQUIRE(mix != INVALID_KIND);
+    const u32 mix = FindNodeType(c, "MixColor");
+    TEST_REQUIRE(mix != INVALID_TYPE);
     TEST_CHECK
     (
         c.m_MaterialXCategory[mix] == "mix" && c.m_MaterialXType[mix] == "color3" &&
@@ -633,7 +633,7 @@ TEST_CASE(CatalogueCarriesTheMaterialXMapping)
         c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix]] == "mix" &&
         c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix] + 1] == "bg"
     );
-    const u32 separate = FindKind(c, "SeparateXyz");
+    const u32 separate = FindNodeType(c, "SeparateXyz");
     TEST_CHECK(c.m_Sockets.m_MaterialXName[c.m_OutputBegin[separate] + 2] == "outz");
     // every catalogue kind is mapped, so none is ever skipped on export
     for (u32 kind = 0; kind < c.Count(); ++kind)

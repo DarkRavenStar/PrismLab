@@ -69,8 +69,8 @@ MeshQuality AnalyzeMeshQuality(const MeshGeometry& mesh)
     }
     const meshopt_VertexCacheStatistics cache = meshopt_analyzeVertexCache(mesh.m_Indices.data(), mesh.m_Indices.size(), mesh.m_Vertices.size(), VERTEX_CACHE_ANALYSIS_SIZE, 0, 0);
     const meshopt_VertexFetchStatistics fetch = meshopt_analyzeVertexFetch(mesh.m_Indices.data(), mesh.m_Indices.size(), mesh.m_Vertices.size(), sizeof(Vertex));
-    quality.m_AverageCacheMissesPerTriangle = cache.acmr;
-    quality.m_ExtraVertexReadRatio = fetch.overfetch;
+    quality.m_AverageCacheMissRatio = cache.acmr;
+    quality.m_Overfetch = fetch.overfetch;
     return quality;
 }
 
@@ -139,10 +139,10 @@ OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& optio
     {
         const f64 beforeWeight = before[i].m_IndexCount;
         const f64 afterWeight = after[i].m_IndexCount;
-        beforeAcmr += before[i].m_AverageCacheMissesPerTriangle * beforeWeight;
-        afterAcmr += after[i].m_AverageCacheMissesPerTriangle * afterWeight;
-        beforeOverfetch += before[i].m_ExtraVertexReadRatio * beforeWeight;
-        afterOverfetch += after[i].m_ExtraVertexReadRatio * afterWeight;
+        beforeAcmr += before[i].m_AverageCacheMissRatio * beforeWeight;
+        afterAcmr += after[i].m_AverageCacheMissRatio * afterWeight;
+        beforeOverfetch += before[i].m_Overfetch * beforeWeight;
+        afterOverfetch += after[i].m_Overfetch * afterWeight;
         report.m_Before.m_VertexCount += before[i].m_VertexCount;
         report.m_Before.m_IndexCount += before[i].m_IndexCount;
         report.m_After.m_VertexCount += after[i].m_VertexCount;
@@ -151,13 +151,13 @@ OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& optio
     }
     if (report.m_Before.m_IndexCount > 0)
     {
-        report.m_Before.m_AverageCacheMissesPerTriangle = static_cast<f32>(beforeAcmr / report.m_Before.m_IndexCount);
-        report.m_Before.m_ExtraVertexReadRatio = static_cast<f32>(beforeOverfetch / report.m_Before.m_IndexCount);
+        report.m_Before.m_AverageCacheMissRatio = static_cast<f32>(beforeAcmr / report.m_Before.m_IndexCount);
+        report.m_Before.m_Overfetch = static_cast<f32>(beforeOverfetch / report.m_Before.m_IndexCount);
     }
     if (report.m_After.m_IndexCount > 0)
     {
-        report.m_After.m_AverageCacheMissesPerTriangle = static_cast<f32>(afterAcmr / report.m_After.m_IndexCount);
-        report.m_After.m_ExtraVertexReadRatio = static_cast<f32>(afterOverfetch / report.m_After.m_IndexCount);
+        report.m_After.m_AverageCacheMissRatio = static_cast<f32>(afterAcmr / report.m_After.m_IndexCount);
+        report.m_After.m_Overfetch = static_cast<f32>(afterOverfetch / report.m_After.m_IndexCount);
     }
     return report;
 }

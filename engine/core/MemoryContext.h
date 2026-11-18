@@ -74,7 +74,7 @@ namespace core
     // slot for that thread until its last scope there ends; GetScratchArena then catches a second thread on the slot.
     void BeginScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
     void EndScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
-    // ScratchScopes open on the calling thread (0 when asserts are off). JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS asserts it is 0
+    // ScratchScopes open on the calling thread (0 when asserts are off). JobWaitType::SUSPEND_FIBER asserts it is 0
     // when a job parks: parked jobs resume in any order, which breaks the stack order a scope relies on.
     u32 OpenScratchScopeCount();
 

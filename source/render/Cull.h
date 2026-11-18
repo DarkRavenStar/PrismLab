@@ -21,10 +21,10 @@ struct CullView
         m_ViewProjection;  // the matrix the frustum came from (the GPU occlusion test projects bounding spheres with it)
     core::Vec3 m_CameraPosition;
     f32 m_FarDistance = 1000.0f;  // depth bits of the sort key quantize distance / m_FarDistance
-    PassKind m_Pass = PassKind::FORWARD;
+    PassType m_Pass = PassType::FORWARD;
 };
 
-CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassKind pass);
+CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass);
 
 // ------------------------------------------------------------------------------------------------ sort key
 // 64-bit key, most significant first: pass | pipeline | mesh | material | depth (front to back).
@@ -182,7 +182,7 @@ struct FrameScratch
     std::vector<u32> m_CullSlices;  // phase 1 output: chunk c keeps its rows at [c * minimumItemsPerJob, c * minimumItemsPerJob + count[c])
     std::vector<u32> m_CullCounts;  // one padded counter per chunk
     std::vector<u32> m_CullOffsets;  // prefix sum of the counts
-    std::vector<u32> m_SortDigitCounts;  // [chunk][pass][digit]
+    std::vector<u32> m_SortHistograms;  // [chunk][pass][digit]
     std::vector<u32> m_SortOffsets;  // [chunk][digit] for the pass being scattered
 };
 

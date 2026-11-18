@@ -9,7 +9,7 @@ namespace codeformat
 void StructureTable::Clear()
 {
     m_PartnerTokens.clear();
-    m_BraceKinds.clear();
+    m_BraceTypes.clear();
 }
 
 void EditTable::Add(u32 at, u32 removeBytes, u32 atLine, std::string_view text)
@@ -97,14 +97,14 @@ struct Lexer
     TokenTable& m_Tokens;
     bool m_IsAtLineStart = true;
 
-    void PushToken(TokenKind kind, const char* start, u32 startLine)
+    void PushToken(TokenType kind, const char* start, u32 startLine)
     {
-        if (m_Tokens.m_Count == m_Tokens.m_Kinds.m_Capacity)
+        if (m_Tokens.m_Count == m_Tokens.m_Types.m_Capacity)
         {
-            m_Tokens.Reserve(m_Tokens.m_Kinds.m_Capacity * 2);
+            m_Tokens.Reserve(m_Tokens.m_Types.m_Capacity * 2);
         }
         const u32 i = m_Tokens.m_Count++;
-        m_Tokens.m_Kinds[i] = kind;
+        m_Tokens.m_Types[i] = kind;
         m_Tokens.m_Offsets[i] = static_cast<u32>(start - m_Begin);
         m_Tokens.m_Lengths[i] = static_cast<u32>(m_Position - start);
         m_Tokens.m_Lines[i] = startLine;
@@ -233,7 +233,7 @@ struct Lexer
         }
     }
 
-    TokenKind LexWord(const char* start)
+    TokenType LexWord(const char* start)
     {
         while (m_Position < m_End && IsIdentifierCharacter(static_cast<unsigned char>(*m_Position)))
         {
@@ -251,14 +251,14 @@ struct Lexer
             {
                 SkipQuoted('"');
             }
-            return TokenKind::STRING;
+            return TokenType::STRING;
         }
         if (m_Position < m_End && *m_Position == '\'' && IsStringPrefix(start, n, raw) && !raw)
         {
             SkipQuoted('\'');
-            return TokenKind::CHARACTER;
+            return TokenType::CHARACTER;
         }
-        return TokenKind::IDENTIFIER;
+        return TokenType::IDENTIFIER;
     }
 
     // Lexes the next token and returns true, or returns false at the end of the text.
@@ -281,11 +281,11 @@ struct Lexer
             }
             const char* start = m_Position;
             const u32 startLine = line;
-            TokenKind kind = TokenKind::PUNCTUATION;
+            TokenType kind = TokenType::PUNCTUATION;
             if (c == '#' && m_IsAtLineStart)
             {
                 SkipDirective();
-                kind = TokenKind::PREPROCESSOR;
+                kind = TokenType::PREPROCESSOR;
             }
             else if (c == '/' && m_Position + 1 < m_End && m_Position[1] == '/')
             {
@@ -293,12 +293,12 @@ struct Lexer
                 {
                     ++m_Position;
                 }
-                kind = TokenKind::LINE_COMMENT;
+                kind = TokenType::LINE_COMMENT;
             }
             else if (c == '/' && m_Position + 1 < m_End && m_Position[1] == '*')
             {
                 SkipBlockComment();
-                kind = TokenKind::BLOCK_COMMENT;
+                kind = TokenType::BLOCK_COMMENT;
             }
             else if (IsIdentifierStart(c))
             {
@@ -307,18 +307,18 @@ struct Lexer
             else if (c == '"')
             {
                 SkipQuoted('"');
-                kind = TokenKind::STRING;
+                kind = TokenType::STRING;
             }
             else if (c == '\'')
             {
                 SkipQuoted('\'');
-                kind = TokenKind::CHARACTER;
+                kind = TokenType::CHARACTER;
             }
             else if (IsDigit(c) ||
                      (c == '.' && m_Position + 1 < m_End && IsDigit(static_cast<unsigned char>(m_Position[1]))))
             {
                 SkipNumber();
-                kind = TokenKind::NUMBER;
+                kind = TokenType::NUMBER;
             }
             else
             {
@@ -376,7 +376,7 @@ void Tokenize(std::string_view text, TokenTable& out)
 namespace
 {
 // Statement state packed into a frame word: kind(8) | flags(8) | parenDepth(16).
-constexpr u32 BRACE_KIND_MASK = 0xFF;
+constexpr u32 BRACE_TYPE_MASK = 0xFF;
 constexpr u32 FLAG_TYPE_KEYWORD = 1u << 8;  // struct/class/union/enum/namespace/extern seen in this statement
 constexpr u32 FLAG_ENUM_KEYWORD = 1u << 9;
 constexpr u32 FLAG_PAREN_CLOSED = 1u << 10;  // a ( ... ) at depth 0 closed in this statement (function-like)
@@ -408,12 +408,12 @@ bool IsTypeKeyword(std::string_view s)
 
 char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 {
-    return tokens.m_Kinds[i] == TokenKind::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]] : '\0';
+    return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]] : '\0';
 }
 
-bool IsCommentKind(TokenKind kind)
+bool IsCommentType(TokenType kind)
 {
-    return kind == TokenKind::LINE_COMMENT || kind == TokenKind::BLOCK_COMMENT;
+    return kind == TokenType::LINE_COMMENT || kind == TokenType::BLOCK_COMMENT;
 }
 
 u8 ClassifyBrace(
@@ -422,7 +422,7 @@ u8 ClassifyBrace(
     u32 previousToken,
     u32 tokenBeforePrevious,
     u32 statementState,
-    u32 parentBraceKind
+    u32 parentBraceType
 )
 {
     char previousPunctuation = '\0';
@@ -431,7 +431,7 @@ u8 ClassifyBrace(
     if (previousToken != INVALID_INDEX)
     {
         previousPunctuation = PunctuationAt(source, tokens, previousToken);
-        if (tokens.m_Kinds[previousToken] == TokenKind::IDENTIFIER)
+        if (tokens.m_Types[previousToken] == TokenType::IDENTIFIER)
         {
             isIdentifierLike = true;
             previousWord = source.m_Text.substr(tokens.m_Offsets[previousToken], tokens.m_Lengths[previousToken]);
@@ -447,7 +447,7 @@ u8 ClassifyBrace(
     }
     if (previousPunctuation == '{')
     {
-        return parentBraceKind == StructureTable::BRACE_LIST ? StructureTable::BRACE_LIST : StructureTable::BRACE_BLOCK;
+        return parentBraceType == StructureTable::BRACE_LIST ? StructureTable::BRACE_LIST : StructureTable::BRACE_BLOCK;
     }
     if (!isIdentifierLike)
     {
@@ -487,7 +487,7 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
 {
     const u32 count = tokens.Count();
     out.m_PartnerTokens.assign(count, INVALID_INDEX);
-    out.m_BraceKinds.assign(count, StructureTable::BRACE_NONE);
+    out.m_BraceTypes.assign(count, StructureTable::BRACE_NONE);
     work.m_BracketStack.clear();
     work.m_BraceFrames.clear();
 
@@ -496,12 +496,12 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
     u32 beforePrev = INVALID_INDEX;
     for (u32 i = 0; i < count; ++i)
     {
-        const TokenKind kind = tokens.m_Kinds[i];
-        if (IsCommentKind(kind) || kind == TokenKind::PREPROCESSOR)
+        const TokenType kind = tokens.m_Types[i];
+        if (IsCommentType(kind) || kind == TokenType::PREPROCESSOR)
         {
             continue;
         }
-        if (kind == TokenKind::IDENTIFIER)
+        if (kind == TokenType::IDENTIFIER)
         {
             const std::string_view word = source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i]);
             if (IsTypeKeyword(word))
@@ -513,7 +513,7 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
                 state |= FLAG_TYPE_KEYWORD | FLAG_ENUM_KEYWORD;
             }
         }
-        else if (kind == TokenKind::PUNCTUATION)
+        else if (kind == TokenType::PUNCTUATION)
         {
             const char c = source.m_Text[tokens.m_Offsets[i]];
             const u32 depth = state >> DEPTH_SHIFT;
@@ -557,11 +557,11 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
                 case '{':
                 {
                     const u32 parent = work.m_BraceFrames.empty() ? u32(StructureTable::BRACE_BLOCK)
-                                                                  : (work.m_BraceFrames.back() & BRACE_KIND_MASK);
+                                                                  : (work.m_BraceFrames.back() & BRACE_TYPE_MASK);
                     const u8 brace = ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
-                    out.m_BraceKinds[i] = brace;
+                    out.m_BraceTypes[i] = brace;
                     work.m_BracketStack.push_back(i);
-                    work.m_BraceFrames.push_back((state & ~BRACE_KIND_MASK) | brace);
+                    work.m_BraceFrames.push_back((state & ~BRACE_TYPE_MASK) | brace);
                     state = 0;
                     break;
                 }
@@ -577,7 +577,7 @@ void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, Struct
                         const u32 frame = work.m_BraceFrames.back();
                         work.m_BraceFrames.pop_back();
                         // A list is part of the statement around it; blocks and enum bodies end the statement.
-                        state = (out.m_BraceKinds[open] == StructureTable::BRACE_LIST) ? (frame & ~BRACE_KIND_MASK) : 0;
+                        state = (out.m_BraceTypes[open] == StructureTable::BRACE_LIST) ? (frame & ~BRACE_TYPE_MASK) : 0;
                     }
                     break;
                 }

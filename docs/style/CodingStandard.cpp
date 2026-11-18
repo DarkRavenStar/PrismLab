@@ -66,7 +66,7 @@ namespace gfx
 }  // namespace gfx
 struct NodeTable
 {
-    std::vector<u32> m_Kinds;
+    std::vector<u32> m_Types;
 };
 struct ParticleTable
 {
@@ -144,8 +144,8 @@ Color GradientSource::Sample(float position) const
 
 u32 AddNode(NodeTable& nodes, u32 kindIndex)
 {
-    nodes.m_Kinds.push_back(kindIndex);
-    return static_cast<u32>(nodes.m_Kinds.size() - 1);
+    nodes.m_Types.push_back(kindIndex);
+    return static_cast<u32>(nodes.m_Types.size() - 1);
 }
 
 Color BlendColors(const Color& from, const Color& to, float amount)
@@ -174,11 +174,11 @@ namespace ui
 {
     // [cpp.define.inside] Definitions go INSIDE the namespace block, never qualified at file scope.
     // Checked by: review.
-    u32 SocketColorIndex(u32 socketKind)
+    u32 SocketColorIndex(u32 socketType)
     {
-        return ClampToCapacity(socketKind, MAX_TOKENS_PER_LINE);
+        return ClampToCapacity(socketType, MAX_TOKENS_PER_LINE);
     }
-    // BAD ->  u32 ui::SocketColorIndex(u32 socketKind) { ... }     at file scope, outside the namespace block
+    // BAD ->  u32 ui::SocketColorIndex(u32 socketType) { ... }     at file scope, outside the namespace block
 }  // namespace ui
 
 namespace render
@@ -402,17 +402,17 @@ namespace layout
     // Checked by: codeformat (blank-between-blocks).
     u32 UnrelatedBlocks(const NodeTable& nodes, u32 id)
     {
-        if (nodes.m_Kinds.empty())
+        if (nodes.m_Types.empty())
         {
             return 0;
         }
 
-        if (id >= nodes.m_Kinds.size())
+        if (id >= nodes.m_Types.size())
         {
             return 0;
         }
 
-        return nodes.m_Kinds[id];
+        return nodes.m_Types[id];
     }
     // BAD ->  the same two ifs with no blank line between them
 
@@ -421,14 +421,14 @@ namespace layout
     // Checked by: review.
     u32 EarlyReturn(const NodeTable& nodes, u32 id)
     {
-        if (id >= nodes.m_Kinds.size())
+        if (id >= nodes.m_Types.size())
         {
             return 0;
         }
 
-        return nodes.m_Kinds[id] + 1;
+        return nodes.m_Types[id] + 1;
     }
-    // BAD ->  if (id < nodes.m_Kinds.size()) { return nodes.m_Kinds[id] + 1; } else { return 0; }
+    // BAD ->  if (id < nodes.m_Types.size()) { return nodes.m_Types[id] + 1; } else { return 0; }
 
     // [flow.condition] A long condition breaks BEFORE the logical operator.
     // The continuation is indented one level.
@@ -486,20 +486,20 @@ namespace layout
     // [flow.loop] Range-for with a named element.
     // Index loops use u32 and a name that says what is counted.
     // Checked by: review.
-    u32 SumKinds(const NodeTable& nodes)
+    u32 SumTypes(const NodeTable& nodes)
     {
         u32 total = 0;
-        for (u32 kind : nodes.m_Kinds)
+        for (u32 kind : nodes.m_Types)
         {
             total += kind;
         }
-        for (u32 nodeIndex = 0; nodeIndex < nodes.m_Kinds.size(); ++nodeIndex)
+        for (u32 nodeIndex = 0; nodeIndex < nodes.m_Types.size(); ++nodeIndex)
         {
             total += nodeIndex;
         }
         return total;
     }
-    // BAD ->  for (int i = 0; i < (int)nodes.m_Kinds.size(); i++) total += nodes.m_Kinds[i];
+    // BAD ->  for (int i = 0; i < (int)nodes.m_Types.size(); i++) total += nodes.m_Types[i];
 
     // ----------------------------------------------------------------------------------------------------------------
     // LAMBDAS, TEMPLATES, CONSTRUCTORS
@@ -519,7 +519,7 @@ namespace layout
         {
             count += isEven(kind) ? 1 : 0;
         };
-        for (u32 kind : nodes.m_Kinds)
+        for (u32 kind : nodes.m_Types)
         {
             addIfEven(kind);
         }
@@ -619,7 +619,7 @@ int RunStyleExamples()
     expect(layout::UnrelatedBlocks(nodes, 1) == 8, "UnrelatedBlocks");
     expect(layout::UnrelatedBlocks(nodes, 5) == 0, "UnrelatedBlocks out of range");
     expect(layout::LongCondition(device, 2, 3, 0) == false, "LongCondition");
-    expect(layout::SumKinds(nodes) == 16, "SumKinds");
+    expect(layout::SumTypes(nodes) == 16, "SumTypes");
     expect(layout::Lambdas(nodes) == 1, "Lambdas");
     expect(layout::SpanExample() == 3, "SpanExample");
     HandlePool pool;

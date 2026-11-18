@@ -150,7 +150,7 @@ void TestGoldenModel(const fs::path& dir)
         );
         CHECK
         (
-            type.m_Fields[2].m_ContainerKind == metagen::ContainerKind::ARRAY &&
+            type.m_Fields[2].m_ContainerType == metagen::ContainerType::ARRAY &&
                 type.m_Fields[2].m_Type == "geo::Vec3" && type.m_Fields[2].m_CountExpression == "2",
             "m_Bounds: %s [%s]",
             type.m_Fields[2].m_Type.c_str(),
@@ -158,13 +158,13 @@ void TestGoldenModel(const fs::path& dir)
         );
         CHECK
         (
-            type.m_Fields[4].m_ContainerKind == metagen::ContainerKind::ARRAY &&
+            type.m_Fields[4].m_ContainerType == metagen::ContainerType::ARRAY &&
                 type.m_Fields[4].m_CountExpression == "4",
             "m_Weights"
         );
         CHECK
         (
-            type.m_Fields[5].m_ContainerKind == metagen::ContainerKind::VECTOR &&
+            type.m_Fields[5].m_ContainerType == metagen::ContainerType::VECTOR &&
                 type.m_Fields[5].m_Type == "geo::SocketType",
             "m_Sockets"
         );
@@ -182,7 +182,7 @@ void TestGoldenModel(const fs::path& dir)
     if (n.m_Records.size() == 2)
     {
         const metagen::RecordDeclaration& mix = n.m_Records[0];
-        CHECK(mix.m_Kind == "node" && mix.m_Name == "Mix" && mix.m_Entries.size() == 5, "Mix");
+        CHECK(mix.m_Type == "node" && mix.m_Name == "Mix" && mix.m_Entries.size() == 5, "Mix");
         CHECK
         (
             mix.m_Entries[1].m_Key == "inputs" && mix.m_Entries[1].m_Items.size() == 3 &&
@@ -192,10 +192,10 @@ void TestGoldenModel(const fs::path& dir)
         );
         CHECK
         (
-            mix.m_Entries[3].m_Kind == metagen::ValueKind::STRING && mix.m_Entries[3].m_Text == "lerp(a, b, factor)",
+            mix.m_Entries[3].m_Type == metagen::MetaValueType::STRING && mix.m_Entries[3].m_Text == "lerp(a, b, factor)",
             "hlsl"
         );
-        CHECK(n.m_Records[1].m_Entries[3].m_Kind == metagen::ValueKind::OBJECT, "Clamp ui");
+        CHECK(n.m_Records[1].m_Entries[3].m_Type == metagen::MetaValueType::OBJECT, "Clamp ui");
         CHECK
         (
             n.m_Records[1].m_Entries[4].m_Items.size() == 3 && n.m_Records[1].m_Entries[4].m_Items[1].m_Text == "-1",
@@ -310,7 +310,7 @@ void TestCommentTagLexer()
     int offTags = 0;
     for (const metagen::Token& token : off.m_Tokens)
     {
-        offTags += token.m_Kind == metagen::TokenKind::COMMENT_TAG ? 1 : 0;
+        offTags += token.m_Type == metagen::TokenType::COMMENT_TAG ? 1 : 0;
     }
     CHECK(offTags == 0 && !off.m_ErrorMessage, "flag off: tags are comments (%d tags)", offTags);
 
@@ -318,7 +318,7 @@ void TestCommentTagLexer()
     std::vector<const metagen::Token*> tags;
     for (const metagen::Token& token : on.m_Tokens)
     {
-        if (token.m_Kind == metagen::TokenKind::COMMENT_TAG)
+        if (token.m_Type == metagen::TokenType::COMMENT_TAG)
         {
             tags.push_back(&token);
         }
@@ -355,8 +355,8 @@ void TestRawStringPrefixes()
     CHECK(!plain.m_ErrorMessage, "BAR\"x\" lexes without error: %s", plain.m_ErrorMessage ? plain.m_ErrorMessage : "none");
     CHECK
     (
-        plain.m_Tokens.size() > 2 && plain.m_Tokens[1].m_Kind == metagen::TokenKind::IDENTIFIER && plain.m_Tokens[1].m_Text == "BAR" &&
-            plain.m_Tokens[2].m_Kind == metagen::TokenKind::STRING && plain.m_Tokens[2].m_Text == "\"x\"",
+        plain.m_Tokens.size() > 2 && plain.m_Tokens[1].m_Type == metagen::TokenType::IDENTIFIER && plain.m_Tokens[1].m_Text == "BAR" &&
+            plain.m_Tokens[2].m_Type == metagen::TokenType::STRING && plain.m_Tokens[2].m_Text == "\"x\"",
         "BAR is an identifier and \"x\" a string"
     );
 
@@ -368,7 +368,7 @@ void TestRawStringPrefixes()
         bool isOneRawToken = false;
         for (const metagen::Token& token : raw.m_Tokens)
         {
-            isOneRawToken = isOneRawToken || (token.m_Kind == metagen::TokenKind::STRING && token.m_Text == text.substr(9, text.size() - 10));
+            isOneRawToken = isOneRawToken || (token.m_Type == metagen::TokenType::STRING && token.m_Text == text.substr(9, text.size() - 10));
         }
         CHECK(!raw.m_ErrorMessage && isOneRawToken, "%s\"...\" is one raw string token", prefix);
     }
@@ -385,7 +385,7 @@ void TestCommentTagModel(const fs::path& dir)
         return;
     }
     const metagen::TypeDeclaration& channel = model.m_Types[0];
-    CHECK(channel.m_RecordKind == metagen::DeclarationKind::ENUM && channel.m_TagChecks.size() == 1, "enum tag");
+    CHECK(channel.m_RecordType == metagen::DeclarationType::ENUM && channel.m_TagChecks.size() == 1, "enum tag");
     CHECK(channel.m_TagChecks[0].m_Type == "Enum" && channel.m_Enumerators.size() == 2, "enum check type");
     const metagen::TypeDeclaration& light = model.m_Types[1];
     CHECK(light.m_Namespace == "tagged" && light.m_Name == "Light", "struct name");

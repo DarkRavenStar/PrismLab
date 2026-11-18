@@ -29,7 +29,7 @@ class JobSystem;
 
 namespace render
 {
-constexpr u32 DEPTH_MIP_MAX_LEVELS = 12;  // levels the shaders bind (one texture each); 12 reach 1x1 for sizes up to 8192
+constexpr u32 HIZ_MAX_LEVELS = 12;  // levels the shaders bind (one texture each); 12 reach 1x1 for sizes up to 8192
 constexpr u32 HIZ_BASE_SHIFT = 1;  // level 0 texel = 2 x 2 depth pixels
 constexpr f32 HIZ_DEPTH_BIAS = 1e-5f;  // slack against depth rounding: hidden only when behind by more than this
 
@@ -58,13 +58,13 @@ struct OcclusionSettings
         tooltip =
             "Most pyramid levels (each is a texture and a compute pass); fewer levels test big spheres less tightly"
     )
-    u32 m_MaxPyramidLevels = DEPTH_MIP_MAX_LEVELS;
+    u32 m_MaxPyramidLevels = HIZ_MAX_LEVELS;
 };
 
 // Texels per side of `level` for a depth buffer `fullSize` pixels wide (or high).
 u32 HizLevelExtent(u32 fullSize, u32 level);
-// Levels needed to reach a 1x1 level for a depth buffer of this size, at most `maxLevels` (and DEPTH_MIP_MAX_LEVELS).
-u32 HizLevelCount(u32 width, u32 height, u32 maxLevels = DEPTH_MIP_MAX_LEVELS);
+// Levels needed to reach a 1x1 level for a depth buffer of this size, at most `maxLevels` (and HIZ_MAX_LEVELS).
+u32 HizLevelCount(u32 width, u32 height, u32 maxLevels = HIZ_MAX_LEVELS);
 
 // A sphere as the depth buffer sees it.
 struct SphereScreenBounds
@@ -81,24 +81,24 @@ SphereScreenBounds ProjectSphere(const core::Mat4& viewProjection, const core::S
 
 // The lowest-resolution level whose texels cover the rectangle with at most two texels per side (all of them are then read at
 // one level), at most `levelCount - 1`.
-u32 SelectDepthMipLevel(const SphereScreenBounds& bounds, u32 levelCount);
+u32 SelectHizLevel(const SphereScreenBounds& bounds, u32 levelCount);
 
 // CPU pyramid (reference for the tests; the GPU builds the same one with compute passes).
-struct DepthMipChain
+struct HizPyramid
 {
     u32 m_LevelCount = 0;
-    u32 m_Width[DEPTH_MIP_MAX_LEVELS] = {};
-    u32 m_Height[DEPTH_MIP_MAX_LEVELS] = {};
-    std::vector<f32> m_Levels[DEPTH_MIP_MAX_LEVELS];  // row-major, farthest depth
+    u32 m_Width[HIZ_MAX_LEVELS] = {};
+    u32 m_Height[HIZ_MAX_LEVELS] = {};
+    std::vector<f32> m_Levels[HIZ_MAX_LEVELS];  // row-major, farthest depth
 };
 
 // Every level is a parallel loop over its rows on `jobs` (the app's job system; null = on the calling thread).
-void BuildDepthMipChain(const f32* depth, u32 width, u32 height, DepthMipChain& pyramid, jobs::JobSystem* jobs = nullptr);
+void BuildHizPyramid(const f32* depth, u32 width, u32 height, HizPyramid& pyramid, jobs::JobSystem* jobs = nullptr);
 // The farthest depth over the pyramid texels that cover `bounds` at `level`.
-f32 HizFarthestDepth(const DepthMipChain& pyramid, const SphereScreenBounds& bounds, u32 level);
+f32 HizFarthestDepth(const HizPyramid& pyramid, const SphereScreenBounds& bounds, u32 level);
 bool IsSphereOccluded
 (
-    const DepthMipChain& pyramid,
+    const HizPyramid& pyramid,
     const core::Mat4& viewProjection,
     const core::Sphere& sphere,
     u32 width,

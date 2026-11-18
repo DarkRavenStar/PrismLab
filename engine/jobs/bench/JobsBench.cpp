@@ -31,7 +31,7 @@ using Clock = std::chrono::steady_clock;
 #pragma warning(push)
 #pragma warning(disable : 4324)  // "structure was padded due to alignment specifier": the padding is the point
 #endif
-struct alignas(jobs::CPU_CACHE_LINE_BYTES) PaddedJobCounter
+struct alignas(jobs::CACHE_LINE_BYTES) PaddedJobCounter
 {
     u64 m_Value = 0;
 };
@@ -101,43 +101,43 @@ int main(int argc, char** argv)
         const char* argument = argv[argumentIndex];
         if (!std::strcmp(argument, "spin"))
         {
-            desc.m_QueueKind = jobs::JobQueueKind::LOCKED_QUEUE_PER_THREAD;
+            desc.m_QueueType = jobs::JobQueueType::SPIN_LOCKED_DEQUE;
         }
         else if (!std::strcmp(argument, "chaselev"))
         {
-            desc.m_QueueKind = jobs::JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE;
+            desc.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE;
         }
         else if (!std::strcmp(argument, "ring"))
         {
-            desc.m_QueueKind = jobs::JobQueueKind::SHARED_CIRCULAR_QUEUE;
+            desc.m_QueueType = jobs::JobQueueType::SHARED_RING_BUFFER;
         }
         else if (!std::strcmp(argument, "condvar"))
         {
-            desc.m_WakeKind = jobs::JobWakeKind::CONDITION_VARIABLE;
+            desc.m_WakeType = jobs::JobWakeType::CONDITION_VARIABLE;
         }
         else if (!std::strcmp(argument, "futex"))
         {
-            desc.m_WakeKind = jobs::JobWakeKind::WAIT_ON_ADDRESS;
+            desc.m_WakeType = jobs::JobWakeType::WAIT_ON_ADDRESS;
         }
         else if (!std::strcmp(argument, "eager"))
         {
-            desc.m_ParallelForKind = jobs::ParallelForKind::ONE_JOB_PER_CHUNK;
+            desc.m_ParallelForType = jobs::ParallelForType::ONE_JOB_PER_CHUNK;
         }
         else if (!std::strcmp(argument, "split"))
         {
-            desc.m_ParallelForKind = jobs::ParallelForKind::SPLIT_RANGE_WHEN_IDLE;
+            desc.m_ParallelForType = jobs::ParallelForType::LAZY_BINARY_SPLITTING;
         }
         else if (!std::strcmp(argument, "batches"))
         {
-            desc.m_ParallelForKind = jobs::ParallelForKind::ONE_JOB_PER_CHUNK_SUBMITTED_IN_GROUPS;
+            desc.m_ParallelForType = jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED;
         }
         else if (!std::strcmp(argument, "help"))
         {
-            desc.m_WaitKind = jobs::JobWaitKind::HELP;
+            desc.m_WaitType = jobs::JobWaitType::HELP;
         }
         else if (!std::strcmp(argument, "fiber"))
         {
-            desc.m_WaitKind = jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS;
+            desc.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER;
         }
         else
         {
@@ -162,13 +162,13 @@ int main(int argc, char** argv)
     const char* queueNames[] = { "spin", "chaselev", "ring" };
     const char* wakeNames[] = { "condvar", "futex" };
     const char* parallelForNames[] = { "eager", "split", "batches" };
-    const char* queueName = queueNames[static_cast<int>(desc.m_QueueKind)];
-    const char* wakeName = wakeNames[static_cast<int>(desc.m_WakeKind)];
-    const char* parallelForName = parallelForNames[static_cast<int>(desc.m_ParallelForKind)];
+    const char* queueName = queueNames[static_cast<int>(desc.m_QueueType)];
+    const char* wakeName = wakeNames[static_cast<int>(desc.m_WakeType)];
+    const char* parallelForName = parallelForNames[static_cast<int>(desc.m_ParallelForType)];
     const char* waitNames[] = { "help", "fiber" };
-    const char* waitName = waitNames[static_cast<int>(desc.m_WaitKind)];
+    const char* waitName = waitNames[static_cast<int>(desc.m_WaitType)];
 #if defined(JOBS_MUTEX_QUEUES)
-    if (desc.m_QueueKind == jobs::JobQueueKind::LOCKED_QUEUE_PER_THREAD)
+    if (desc.m_QueueType == jobs::JobQueueType::SPIN_LOCKED_DEQUE)
     {
         queueName = "mutex";
     }
@@ -185,8 +185,8 @@ int main(int argc, char** argv)
     );
     jobs::JobSystem system(desc);
     jobs::JobSystem* systemPointer = &system;
-    // SharedCircularQueue cannot run recursive fork-join (see JobQueueKind::SharedCircularQueue): its fib result is reported as -1.
-    const bool shouldRunFibonacci = desc.m_QueueKind != jobs::JobQueueKind::SHARED_CIRCULAR_QUEUE;
+    // SharedRingBuffer cannot run recursive fork-join (see JobQueueType::SHARED_RING_BUFFER): its fib result is reported as -1.
+    const bool shouldRunFibonacci = desc.m_QueueType != jobs::JobQueueType::SHARED_RING_BUFFER;
 
     double bestTiny = 1e9;
     double bestOwn = 1e9;
@@ -354,9 +354,9 @@ int main(int argc, char** argv)
     (
         "executed %llu stolen %llu steal-misses %llu inline-overflow %llu\n",
         static_cast<unsigned long long>(stats.m_ExecutedCount),
-        static_cast<unsigned long long>(stats.m_JobsTakenFromOtherThreadsCount),
-        static_cast<unsigned long long>(stats.m_FailedTakeAttemptCount),
-        static_cast<unsigned long long>(stats.m_RanInPlaceBecauseQueueFullCount)
+        static_cast<unsigned long long>(stats.m_StealCount),
+        static_cast<unsigned long long>(stats.m_FailedStealCount),
+        static_cast<unsigned long long>(stats.m_QueueFullInlineCount)
     );
     // threads, queue, wake, pfor, tiny ns/job, tiny-own ns/job, tiny-batch ns/job, pfor ns/chunk, fan us/round,
     // fib ns/job, fib ms, wait

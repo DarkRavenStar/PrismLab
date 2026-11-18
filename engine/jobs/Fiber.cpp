@@ -17,7 +17,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_POSIX_CONTEXT
+#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT
 #include <ucontext.h>
 #endif
 
@@ -26,7 +26,7 @@
 #include <unistd.h>
 #endif
 
-#if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY
+#if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
 // The hand-written switch. Both functions are defined in the asm blocks at the end of this file; they keep C names
 // because the assembler refers to them by symbol.
 // JobsFiberSwitch: pushes the callee-saved state of the running fiber on its own stack, stores the stack pointer in
@@ -91,12 +91,12 @@ bool MapStackWithGuard(u32 stackSize, StackMapping& mapping)
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 // The OS calls the entry with the WINAPI convention and one argument: this trampoline adapts it to FiberEntry.
 VOID WINAPI RunFiberEntry(LPVOID parameter);
-#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_POSIX_CONTEXT
+#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT
 // makecontext passes int arguments only, so the record pointer travels as two 32-bit halves.
 void RunFiberEntry(int lowBits, int highBits);
 #endif
 
-#if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY
+#if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
 // Both ABIs want the stack pointer 16-byte aligned at a call.
 constexpr std::uintptr_t STACK_ALIGNMENT = 16;
 #if defined(__x86_64__)
@@ -119,12 +119,12 @@ constexpr u32 FRAME_SLOT_X30 = 11;
 
 namespace jobs::fiber
 {
-    struct PausableJobContext
+    struct FiberContext
     {
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
         void* m_Handle = nullptr;  // fiber handle from ConvertThreadToFiber / CreateFiberEx / GetCurrentFiber
         bool m_IsConvertedThread = false;  // AcquireThreadFiber converted the thread: release converts it back
-#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY
+#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
         void* m_StackPointer = nullptr;  // where the switch frame of this fiber sits while it is suspended
         StackMapping m_StackMapping;  // empty for a thread fiber, which runs on the thread's own stack
 #else
@@ -135,9 +135,9 @@ namespace jobs::fiber
         void* m_Argument = nullptr;
     };
 
-    PausableJobContext* AcquireThreadFiber()
+    FiberContext* AcquireThreadFiber()
     {
-        PausableJobContext* context = new PausableJobContext;
+        FiberContext* context = new FiberContext;
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
         if (IsThreadAFiber())
         {
@@ -159,7 +159,7 @@ namespace jobs::fiber
         return context;
     }
 
-    void ReleaseThreadFiber(PausableJobContext* context)
+    void ReleaseThreadFiber(FiberContext* context)
     {
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
         if (context->m_IsConvertedThread)
@@ -170,9 +170,9 @@ namespace jobs::fiber
         delete context;
     }
 
-    PausableJobContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument)
+    FiberContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument)
     {
-        PausableJobContext* context = new PausableJobContext;
+        FiberContext* context = new FiberContext;
         context->m_Entry = entry;
         context->m_Argument = argument;
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
@@ -183,7 +183,7 @@ namespace jobs::fiber
             delete context;
             return nullptr;
         }
-#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY
+#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
         if (!MapStackWithGuard(stackSize, context->m_StackMapping))
         {
             delete context;
@@ -238,7 +238,7 @@ namespace jobs::fiber
         return context;
     }
 
-    void DestroyFiberContext(PausableJobContext* context)
+    void DestroyFiberContext(FiberContext* context)
     {
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
         DeleteFiber(context->m_Handle);
@@ -248,12 +248,12 @@ namespace jobs::fiber
         delete context;
     }
 
-    void SwitchFiber(PausableJobContext* from, PausableJobContext* to)
+    void SwitchFiber(FiberContext* from, FiberContext* to)
     {
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
         MARK_UNUSED(from);  // Windows remembers the running fiber itself
         SwitchToFiber(to->m_Handle);
-#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY
+#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
         JobsFiberSwitch(&from->m_StackPointer, to->m_StackPointer);
 #else
         swapcontext(&from->m_Context, &to->m_Context);
@@ -261,7 +261,7 @@ namespace jobs::fiber
     }
 
 #if JOBS_FIBER_HAS_STACK_GUARD
-    StackOverflowGuard GetFiberStackGuard(const PausableJobContext* context)
+    StackOverflowGuard GetFiberStackGuard(const FiberContext* context)
     {
         unsigned char* const begin = static_cast<unsigned char*>(context->m_StackMapping.m_Mapping);
         return StackOverflowGuard{
@@ -277,26 +277,26 @@ namespace
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 VOID WINAPI RunFiberEntry(LPVOID parameter)
 {
-    const jobs::fiber::PausableJobContext* context = static_cast<const jobs::fiber::PausableJobContext*>(parameter);
+    const jobs::fiber::FiberContext* context = static_cast<const jobs::fiber::FiberContext*>(parameter);
     context->m_Entry(context->m_Argument);
 }
-#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_POSIX_CONTEXT
+#elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT
 void RunFiberEntry(int lowBits, int highBits)
 {
     const std::uintptr_t address =
         static_cast<std::uintptr_t>((static_cast<u64>(static_cast<u32>(highBits)) << 32) | static_cast<u32>(lowBits));
-    const jobs::fiber::PausableJobContext* context = reinterpret_cast<const jobs::fiber::PausableJobContext*>(address);
+    const jobs::fiber::FiberContext* context = reinterpret_cast<const jobs::fiber::FiberContext*>(address);
     context->m_Entry(context->m_Argument);
 }
 #endif
 }  // namespace
 
-#if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY
+#if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
 // Called once per fiber, on its own stack, by JobsFiberTrampoline. The entry never returns (FiberEntry); if it did,
 // there would be no frame to return to, so stop the process instead of running off the stack.
 extern "C" void JobsFiberStart(void* context)
 {
-    const jobs::fiber::PausableJobContext* fiberContext = static_cast<const jobs::fiber::PausableJobContext*>(context);
+    const jobs::fiber::FiberContext* fiberContext = static_cast<const jobs::fiber::FiberContext*>(context);
     fiberContext->m_Entry(fiberContext->m_Argument);
     std::abort();
 }
@@ -395,6 +395,6 @@ __asm__
     ".size JobsFiberTrampoline, .-JobsFiberTrampoline\n"
 );
 #endif
-#endif  // JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_HAND_WRITTEN_ASSEMBLY
+#endif  // JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
 
 #endif  // JOBS_HAS_FIBERS

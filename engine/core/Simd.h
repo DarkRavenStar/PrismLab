@@ -99,7 +99,7 @@ inline void Store(f32* values, Float4 v)
 {
     _mm_storeu_ps(values, v.m_Native);
 }
-inline Float4 SetAllFour(f32 value)
+inline Float4 Splat(f32 value)
 {
     return { _mm_set1_ps(value) };
 }
@@ -148,7 +148,7 @@ inline Float4 And(Float4 a, Float4 b)
 {
     return { _mm_and_ps(a.m_Native, b.m_Native) };
 }
-inline u32 GetComparisonBits(Float4 mask)  // bit i = lane i
+inline u32 MoveMask(Float4 mask)  // bit i = lane i
 {
     return static_cast<u32>(_mm_movemask_ps(mask.m_Native));
 }
@@ -162,7 +162,7 @@ inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 #endif
 }
 // Rows in, columns out: out0 = (r0[0], r1[0], r2[0], r3[0]) and so on.
-inline void TransposeFourByFour(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
+inline void Transpose4x4(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 {
     _MM_TRANSPOSE4_PS(r0.m_Native, r1.m_Native, r2.m_Native, r3.m_Native);
 }
@@ -182,7 +182,7 @@ inline void Store(f32* values, Float4 v)
 {
     vst1q_f32(values, v.m_Native);
 }
-inline Float4 SetAllFour(f32 value)
+inline Float4 Splat(f32 value)
 {
     return { vdupq_n_f32(value) };
 }
@@ -232,7 +232,7 @@ inline Float4 And(Float4 a, Float4 b)
 {
     return { vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(a.m_Native), vreinterpretq_u32_f32(b.m_Native))) };
 }
-inline u32 GetComparisonBits(Float4 mask)
+inline u32 MoveMask(Float4 mask)
 {
     const uint32x4_t bits = vshrq_n_u32(vreinterpretq_u32_f32(mask.m_Native), 31);  // 1 where the lane is all ones
     const uint32x4_t weights = { 1u, 2u, 4u, 8u };
@@ -242,7 +242,7 @@ inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 {
     return { vbslq_f32(vreinterpretq_u32_f32(mask.m_Native), whenTrue.m_Native, whenFalse.m_Native) };
 }
-inline void TransposeFourByFour(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
+inline void Transpose4x4(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 {
     const float32x4_t t0 = vtrn1q_f32(r0.m_Native, r1.m_Native);  // r0[0] r1[0] r0[2] r1[2]
     const float32x4_t t1 = vtrn2q_f32(r0.m_Native, r1.m_Native);  // r0[1] r1[1] r0[3] r1[3]
@@ -272,13 +272,13 @@ inline void Store(f32* values, Float4 v)
         values[i] = v.m_Lanes[i];
     }
 }
-inline Float4 SetAllFour(f32 value)
+inline Float4 Splat(f32 value)
 {
     return { { value, value, value, value } };
 }
 inline Float4 Zero()
 {
-    return SetAllFour(0.0f);
+    return Splat(0.0f);
 }
 inline Float4 Set(f32 a, f32 b, f32 c, f32 d)
 {
@@ -327,7 +327,7 @@ inline Float4 Abs(Float4 a)
 {
     return scalar_backend::PerLane(a, a, [](f32 x, f32) { return x < 0.0f ? -x : x; });
 }
-// A mask lane is 1.0f (true) or 0.0f (false) here; only And, GetComparisonBits and Select read it.
+// A mask lane is 1.0f (true) or 0.0f (false) here; only And, MoveMask and Select read it.
 inline Float4 GreaterEqual(Float4 a, Float4 b)
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return x >= y ? 1.0f : 0.0f; });
@@ -336,7 +336,7 @@ inline Float4 And(Float4 a, Float4 b)
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return (x != 0.0f && y != 0.0f) ? 1.0f : 0.0f; });
 }
-inline u32 GetComparisonBits(Float4 mask)
+inline u32 MoveMask(Float4 mask)
 {
     u32 bits = 0;
     for (u32 i = 0; i < 4; ++i)
@@ -354,7 +354,7 @@ inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
     }
     return out;
 }
-inline void TransposeFourByFour(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
+inline void Transpose4x4(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 {
     Float4* rows[4] = { &r0, &r1, &r2, &r3 };
     f32 values[4][4];
@@ -372,7 +372,7 @@ inline void TransposeFourByFour(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 
 // ---------------------------------------------------------------------------------------------------------------- helpers
 // Lane `index` as a float (index 0..3). Use for the occasional horizontal step, not inside an inner loop.
-inline f32 GetElement(Float4 v, u32 index)
+inline f32 GetLane(Float4 v, u32 index)
 {
     f32 lanes[4];
     Store(lanes, v);
@@ -380,7 +380,7 @@ inline f32 GetElement(Float4 v, u32 index)
 }
 
 // out[i] = ((c0[i] * s0 + c1[i] * s1) + c2[i] * s2) + c3[i] * s3, with the columns given as vectors: the matrix-times-vector
-// product of a matrix stored as rows after TransposeFourByFour. The fixed summation order is the scalar code's order.
+// product of a matrix stored as rows after Transpose4x4. The fixed summation order is the scalar code's order.
 inline Float4 DotColumns(Float4 c0, Float4 c1, Float4 c2, Float4 c3, Float4 s0, Float4 s1, Float4 s2, Float4 s3)
 {
     return Add(Add(Add(Mul(c0, s0), Mul(c1, s1)), Mul(c2, s2)), Mul(c3, s3));

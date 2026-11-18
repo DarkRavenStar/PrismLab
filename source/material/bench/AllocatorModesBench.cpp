@@ -122,7 +122,7 @@ namespace
         auto add = [&](const char* kind)
         {
             graph::NodeHandle n;
-            material::AddMaterialNode(g, catalog, material::FindKind(catalog, kind), &n);
+            material::AddMaterialNode(g, catalog, material::FindNodeType(catalog, kind), &n);
             return n;
         };
         auto linkSockets = [&](graph::NodeHandle a, u32 out, graph::NodeHandle b, u32 in)

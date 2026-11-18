@@ -30,7 +30,7 @@ using Vec2 = core::Vec2;  // x, y
 
 struct DescriptionNode
 {
-    u32 m_Kind = INVALID_KIND;  // catalogue row
+    u32 m_Type = INVALID_TYPE;  // catalogue row
     Vec2
         m_Position{};  // canvas position; carried as xpos / ypos in the file (units of the MaterialX node graph editors)
 };

@@ -22,15 +22,15 @@ constexpr u32 MAX_MESHES = 4096;  // 12 bits of the sort key
 constexpr u32 MAX_MATERIALS = 65536;  // 16 bits of the sort key
 constexpr u32 PIPELINE_OPAQUE = 0;
 
-// Which passes draw an instance: a bit per PassKind in InstanceTable::m_PassMask.
-enum class PassKind : u8
+// Which passes draw an instance: a bit per PassType in InstanceTable::m_PassMask.
+enum class PassType : u8
 {
     FORWARD,
     DEPTH,
     SWATCH_ENTRY_SOURCE,
 };
 
-constexpr u32 PassBit(PassKind pass)
+constexpr u32 PassBit(PassType pass)
 {
     return 1u << static_cast<u32>(pass);
 }
@@ -121,7 +121,7 @@ struct InstanceDesc
     MeshHandle m_Mesh;
     MaterialHandle m_Material;
     core::Affine m_WorldFromLocal;
-    u32 m_PassMask = PassBit(PassKind::FORWARD);
+    u32 m_PassMask = PassBit(PassType::FORWARD);
 };
 
 inline u32 InstanceRowCount(const InstanceTable& table)

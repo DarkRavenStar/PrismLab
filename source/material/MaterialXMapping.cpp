@@ -37,19 +37,19 @@ constexpr int MAX_FLOAT_DIGITS = 9;
 
 const char* KindMapping::InputName(u32 index) const
 {
-    return m_Catalogue->m_Sockets.m_MaterialXName[m_Catalogue->m_InputBegin[m_Kind] + index].c_str();
+    return m_Catalogue->m_Sockets.m_MaterialXName[m_Catalogue->m_InputBegin[m_NodeType] + index].c_str();
 }
 
 const char* KindMapping::OutputName(u32 index) const
 {
-    return m_Catalogue->m_Sockets.m_MaterialXName[m_Catalogue->m_OutputBegin[m_Kind] + index].c_str();
+    return m_Catalogue->m_Sockets.m_MaterialXName[m_Catalogue->m_OutputBegin[m_NodeType] + index].c_str();
 }
 
 KindMapping MappingFor(const NodeCatalog& catalogue, u32 kind)
 {
     KindMapping mapping;
     mapping.m_Catalogue = &catalogue;
-    mapping.m_Kind = kind;
+    mapping.m_NodeType = kind;
     if (kind < catalogue.Count() && !catalogue.m_MaterialXCategory[kind].empty())
     {
         mapping.m_Form = catalogue.m_MaterialXForm[kind];
@@ -68,7 +68,7 @@ u32 FindKindByForm(const NodeCatalog& catalogue, Form form)
             return kind;
         }
     }
-    return INVALID_KIND;
+    return INVALID_TYPE;
 }
 
 const char* TypeName(SocketType type)
@@ -249,7 +249,7 @@ Vec4 EffectiveValue(const MaterialDescription& description, const NodeCatalog& c
             return value.m_Value;
         }
     }
-    const u32 kind = description.m_Nodes[node].m_Kind;
+    const u32 kind = description.m_Nodes[node].m_Type;
     return catalogue.m_Sockets.m_Default[catalogue.m_InputBegin[kind] + input];
 }
 
@@ -278,7 +278,7 @@ bool AreEquivalent(
     }
     for (size_t i = 0; i < first.m_Nodes.size(); ++i)
     {
-        if (first.m_Nodes[i].m_Kind != second.m_Nodes[i].m_Kind)
+        if (first.m_Nodes[i].m_Type != second.m_Nodes[i].m_Type)
         {
             return fail("node " + std::to_string(i) + " has a different kind");
         }
@@ -318,11 +318,11 @@ bool AreEquivalent(
     }
     for (u32 node = 0; node < first.m_Nodes.size(); ++node)
     {
-        const u32 kind = first.m_Nodes[node].m_Kind;
+        const u32 kind = first.m_Nodes[node].m_Type;
         for (u32 input = 0; input < catalogue.m_InputCount[kind]; ++input)
         {
             const u32 socket = catalogue.m_InputBegin[kind] + input;
-            if (catalogue.m_Sockets.m_DefaultKind[socket] != DefaultKind::VALUE)
+            if (catalogue.m_Sockets.m_DefaultType[socket] != DefaultType::VALUE)
             {
                 continue;
             }
@@ -372,14 +372,14 @@ MaterialDescription DescribeGraph(
     for (graph::NodeHandle handle : nodes)
     {
         graph::NodeRecord record;
-        if (graph::GetNode(graph, handle, &record) != graph::Error::NONE || record.m_Kind >= catalogue.Count())
+        if (graph::GetNode(graph, handle, &record) != graph::Error::NONE || record.m_Type >= catalogue.Count())
         {
             continue;
         }
         indexBySlot[handle.m_Index] = static_cast<u32>(description.m_Nodes.size());
-        description.m_Nodes.push_back({ record.m_Kind,
+        description.m_Nodes.push_back({ record.m_Type,
                                         handle.m_Index < positions.size() ? positions[handle.m_Index] : Vec2{} });
-        for (u32 input = 0; input < catalogue.m_InputCount[record.m_Kind]; ++input)
+        for (u32 input = 0; input < catalogue.m_InputCount[record.m_Type]; ++input)
         {
             const graph::SocketHandle socket = graph::FindSocket(graph, handle, graph::Direction::INPUT, input);
             if (socket.m_Index < defaults.m_IsSet.size() && defaults.m_IsSet[socket.m_Index])
@@ -428,7 +428,7 @@ graph::Error BuildGraph(
     for (const DescriptionNode& node : description.m_Nodes)
     {
         graph::NodeHandle handle;
-        const graph::Error error = AddMaterialNode(graph, catalogue, node.m_Kind, &handle);
+        const graph::Error error = AddMaterialNode(graph, catalogue, node.m_Type, &handle);
         if (error != graph::Error::NONE)
         {
             return error;
@@ -487,8 +487,8 @@ MaterialDescription MakeSampleDescription(const NodeCatalog& catalogue, std::str
                                { 620, 40 }, { 620, 330 }, { 940, -30 }, { 1260, 120 } };
     for (u32 i = 0; i < 8; ++i)
     {
-        const u32 kind = FindKind(catalogue, kinds[i]);
-        if (kind == INVALID_KIND)
+        const u32 kind = FindNodeType(catalogue, kinds[i]);
+        if (kind == INVALID_TYPE)
         {
             return MaterialDescription{};
         }

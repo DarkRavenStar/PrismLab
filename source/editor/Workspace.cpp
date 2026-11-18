@@ -11,7 +11,7 @@
 #include <core/Log.h>
 #include <editor/DocumentFile.h>
 #include <editor/MaterialXFile.h>
-#include <editor/MockNodeKinds.h>
+#include <editor/MockNodeTypes.h>
 #include <editor/NodeSettingsInspector.h>
 #include <editor/Workspace.h>
 #include <profile/Profile.h>
@@ -515,7 +515,7 @@ void DrawLibrary(Workspace& workspace)
         sizeof(workspace.m_LibraryFilter)
     );
     ImGui::Spacing();
-    const std::vector<NodeKind>& kinds = workspace.m_Document->NodeKinds();
+    const std::vector<NodeType>& kinds = workspace.m_Document->NodeTypes();
     const bool isFiltering = workspace.m_LibraryFilter[0] != '\0';
     static const ui::NodeCategory CATEGORY_ORDER[] = { ui::NodeCategory::INPUT,  ui::NodeCategory::TEXTURE,
                                                        ui::NodeCategory::COLOR,  ui::NodeCategory::VECTOR,
@@ -525,9 +525,9 @@ void DrawLibrary(Workspace& workspace)
     for (ui::NodeCategory category : CATEGORY_ORDER)
     {
         u32 count = 0;
-        for (const NodeKind& kind : kinds)
+        for (const NodeType& kind : kinds)
         {
-            count += (kind.m_Category == category && (!isFiltering || KindMatches(kind, workspace.m_LibraryFilter)))
+            count += (kind.m_Category == category && (!isFiltering || TypeMatches(kind, workspace.m_LibraryFilter)))
                          ? 1u
                          : 0u;
         }
@@ -570,8 +570,8 @@ void DrawLibrary(Workspace& workspace)
         }
         for (u32 i = 0; i < kinds.size(); ++i)
         {
-            const NodeKind& kind = kinds[i];
-            if (kind.m_Category != category || (isFiltering && !KindMatches(kind, workspace.m_LibraryFilter)))
+            const NodeType& kind = kinds[i];
+            if (kind.m_Category != category || (isFiltering && !TypeMatches(kind, workspace.m_LibraryFilter)))
             {
                 continue;
             }
@@ -586,7 +586,7 @@ void DrawLibrary(Workspace& workspace)
             }
             if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
             {
-                ImGui::SetDragDropPayload("NODE_KIND", &i, sizeof(i));
+                ImGui::SetDragDropPayload("NODE_TYPE", &i, sizeof(i));
                 ImGui::TextUnformatted(kind.m_Name);
                 ImGui::EndDragDropSource();
             }
@@ -750,10 +750,10 @@ void DrawInspector(Workspace& workspace)
         ImGui::TextWrapped("%s", message);
         ImGui::PopStyleColor();
     }
-    const u32 kind = workspace.m_Document->NodeKindIndex(node);
+    const u32 kind = workspace.m_Document->NodeTypeIndex(node);
     if (kind != ui::INVALID_INDEX)
     {
-        ImGui::TextDisabled("%s", workspace.m_Document->NodeKinds()[kind].m_Description);
+        ImGui::TextDisabled("%s", workspace.m_Document->NodeTypes()[kind].m_Description);
     }
     ImGui::Spacing();
     if (IsReflectionAvailable(workspace.m_NodeSettingsInspector))
@@ -1093,7 +1093,7 @@ void DrawGraph(Workspace& workspace)
 
     if (ImGui::BeginDragDropTarget())
     {
-        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("NODE_KIND"))
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("NODE_TYPE"))
         {
             u32 kind = 0;
             std::memcpy(&kind, payload->Data, sizeof(kind));
@@ -1105,7 +1105,7 @@ void DrawGraph(Workspace& workspace)
             );
             const u32 node = workspace.m_Document->AddNode(kind, world);
             SelectOnly(workspace, node);
-            LogToWorkspace(workspace, LogLevel::INFO, "Added %s", workspace.m_Document->NodeKinds()[kind].m_Name);
+            LogToWorkspace(workspace, LogLevel::INFO, "Added %s", workspace.m_Document->NodeTypes()[kind].m_Name);
         }
         ImGui::EndDragDropTarget();
     }
@@ -1205,12 +1205,12 @@ void DrawSearchPopup(Workspace& workspace)
             }
         }
     }
-    const std::vector<NodeKind>& kinds = workspace.m_Document->NodeKinds();
+    const std::vector<NodeType>& kinds = workspace.m_Document->NodeTypes();
     std::vector<u32> hits;
     for (u32 i = 0; i < kinds.size(); ++i)
     {
-        if (KindMatches(kinds[i], workspace.m_SearchQuery) &&
-            (!filterByLink || KindAcceptsLink(kinds[i], linkType, fromOutput)))
+        if (TypeMatches(kinds[i], workspace.m_SearchQuery) &&
+            (!filterByLink || TypeAcceptsLink(kinds[i], linkType, fromOutput)))
         {
             hits.push_back(i);
         }
@@ -1285,7 +1285,7 @@ void DrawSearchPopup(Workspace& workspace)
             static_cast<u32>(std::max(workspace.m_SearchIndex - static_cast<i32>(SEARCH_VISIBLE_ROWS) + 1, 0));
         for (u32 row = first; row < hits.size() && row < first + SEARCH_VISIBLE_ROWS; ++row)
         {
-            const NodeKind& kind = kinds[hits[row]];
+            const NodeType& kind = kinds[hits[row]];
             ImGui::PushID(static_cast<int>(row));
             const ImVec2 origin = ImGui::GetCursorScreenPos();
             if (ImGui::Selectable
@@ -1627,7 +1627,7 @@ void LoadScene(Workspace& workspace, const char* name)
     workspace.m_Canvas.m_IsFitPending = true;
     workspace.m_Canvas.m_InitialMinZoom =
         std::strcmp(name, "stress") == 0 ? 0.0f : INITIAL_MIN_ZOOM;  // stress opens zoomed out
-    workspace.m_Canvas.m_DragKind = ui::DragKind::NONE;
+    workspace.m_Canvas.m_DragType = ui::DragType::NONE;
     const ui::GraphView view = workspace.m_Document->View();
     LogToWorkspace
     (

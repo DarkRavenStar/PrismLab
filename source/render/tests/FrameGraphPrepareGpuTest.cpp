@@ -162,7 +162,7 @@ void CheckRenderer(Device& device, const char* shaderDirectory, jobs::JobSystem&
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = STRESS_INSTANCE_COUNT }, 1.0f);
     const CullView cullView =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
     ViewParameters view;
     view.m_ViewProjection = scene.m_ViewProjection;
     view.m_CameraPosition = scene.m_CameraPosition;

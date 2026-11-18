@@ -505,7 +505,13 @@ TEST_CASE(SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically)
     TEST_CHECK(!error.empty());
 
     // The save goes through a temporary file: when that file cannot be made, the old scene file stays as it was.
+    // Each backend's test executable gets its own file: ctest runs prismlab_scene_tests and prismlab_scene_tests_entities in
+    // parallel in the same folder, and a shared name made one fail with "File exists" on the other's temporary file.
+#if defined(SCENE_TESTS_BACKEND_ENTITIES)
+    const char* const path = "scene_tests_atomic_entities.json";
+#else
     const char* const path = "scene_tests_atomic.json";
+#endif
     TEST_REQUIRE(SaveSceneFile(scene, registry.m_Registry, path, &error));
     std::string saved;
     {

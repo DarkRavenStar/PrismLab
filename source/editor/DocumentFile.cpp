@@ -89,7 +89,7 @@ DocumentFile DescribeDocumentFile(const MaterialDocument& document)
     for (graph::NodeHandle handle : graphNodes)
     {
         graph::NodeRecord record;
-        if (graph::GetNode(document.Graph(), handle, &record) == graph::Error::NONE && record.m_Kind < catalogue.Count())
+        if (graph::GetNode(document.Graph(), handle, &record) == graph::Error::NONE && record.m_Type < catalogue.Count())
         {
             describedSlots.push_back(handle.m_Index);
         }
@@ -98,7 +98,7 @@ DocumentFile DescribeDocumentFile(const MaterialDocument& document)
     {
         const material::DescriptionNode& node = description.m_Nodes[i];
         DocumentNode& saved = file.m_Nodes.emplace_back();
-        saved.m_Kind = catalogue.m_Name[node.m_Kind];
+        saved.m_Type = catalogue.m_Name[node.m_Type];
         saved.m_Position[0] = node.m_Position.x;
         saved.m_Position[1] = node.m_Position.y;
         saved.m_Settings = i < describedSlots.size() ? document.StoredNodeSettingsOfSlot(describedSlots[i]) : NodeSettings{};
@@ -143,10 +143,10 @@ bool ValidateDocumentFile(const DocumentFile& file, std::string* error)
     std::vector<u32> kinds;
     for (size_t i = 0; i < file.m_Nodes.size(); ++i)
     {
-        const u32 kind = material::FindKind(catalogue, file.m_Nodes[i].m_Kind);
-        if (kind == material::INVALID_KIND)
+        const u32 kind = material::FindNodeType(catalogue, file.m_Nodes[i].m_Type);
+        if (kind == material::INVALID_TYPE)
         {
-            SetError(error, "node " + std::to_string(i) + " has the unknown kind \"" + file.m_Nodes[i].m_Kind + "\"");
+            SetError(error, "node " + std::to_string(i) + " has the unknown kind \"" + file.m_Nodes[i].m_Type + "\"");
             return false;
         }
         kinds.push_back(kind);
@@ -217,7 +217,7 @@ std::unique_ptr<MaterialDocument> BuildDocumentFromFile(
     {
         description.m_Nodes.push_back
         (
-            { material::FindKind(catalogue, node.m_Kind), { node.m_Position[0], node.m_Position[1] } }
+            { material::FindNodeType(catalogue, node.m_Type), { node.m_Position[0], node.m_Position[1] } }
         );
     }
     for (const DocumentLink& link : file.m_Links)
@@ -385,7 +385,7 @@ bool OpenDocumentFromPath(Workspace& workspace, const char* path)
     workspace.m_Canvas.m_IsNodeSelected.clear();
     workspace.m_Canvas.m_IsFrameSelected.clear();
     workspace.m_Canvas.m_IsFitPending = true;
-    workspace.m_Canvas.m_DragKind = ui::DragKind::NONE;
+    workspace.m_Canvas.m_DragType = ui::DragType::NONE;
     LogToWorkspace(workspace, LogLevel::OK, "Opened %s", path);
     return true;
 }

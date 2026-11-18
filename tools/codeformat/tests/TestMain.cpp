@@ -83,7 +83,7 @@ bool SameTokens(const codeformat::TokenTable& a, const codeformat::TokenTable& b
     }
     for (codeformat::u32 i = 0; i < a.Count(); ++i)
     {
-        if (a.m_Kinds[i] != b.m_Kinds[i] || a.m_Offsets[i] != b.m_Offsets[i] || a.m_Lengths[i] != b.m_Lengths[i] ||
+        if (a.m_Types[i] != b.m_Types[i] || a.m_Offsets[i] != b.m_Offsets[i] || a.m_Lengths[i] != b.m_Lengths[i] ||
             a.m_Lines[i] != b.m_Lines[i] || a.m_EndLines[i] != b.m_EndLines[i])
         {
             return false;

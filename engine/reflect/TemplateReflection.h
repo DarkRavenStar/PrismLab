@@ -82,7 +82,7 @@ template <typename T>
 struct ContainerTraits
 {
     using Type = T;
-    static constexpr ContainerKind CONTAINER = ContainerKind::NONE;
+    static constexpr ContainerType CONTAINER = ContainerType::NONE;
     static constexpr u32 STRING_COUNT = 1;
 };
 
@@ -90,7 +90,7 @@ template <typename T, size_t Count>
 struct ContainerTraits<T[Count]>
 {
     using Type = T;
-    static constexpr ContainerKind CONTAINER = ContainerKind::ARRAY;
+    static constexpr ContainerType CONTAINER = ContainerType::ARRAY;
     static constexpr u32 STRING_COUNT = static_cast<u32>(Count);
 };
 
@@ -98,7 +98,7 @@ template <typename E, size_t N>
 struct ContainerTraits<std::array<E, N>>
 {
     using Type = E;
-    static constexpr ContainerKind CONTAINER = ContainerKind::ARRAY;
+    static constexpr ContainerType CONTAINER = ContainerType::ARRAY;
     static constexpr u32 STRING_COUNT = static_cast<u32>(N);
 };
 
@@ -106,7 +106,7 @@ template <typename E, typename Allocator>
 struct ContainerTraits<std::vector<E, Allocator>>
 {
     using Type = E;
-    static constexpr ContainerKind CONTAINER = ContainerKind::VECTOR;
+    static constexpr ContainerType CONTAINER = ContainerType::VECTOR;
     static constexpr u32 STRING_COUNT = 1;
 };
 
@@ -126,7 +126,7 @@ struct Field
     static constexpr FieldInfo MakeInfo()
     {
         const VectorOperations* vectorOps = nullptr;
-        if constexpr (ElementTraits::CONTAINER == ContainerKind::VECTOR)
+        if constexpr (ElementTraits::CONTAINER == ContainerType::VECTOR)
         {
             vectorOps = VectorOperationsFor<Member>();
         }
@@ -264,7 +264,7 @@ template <typename M>
 void WriteMember(JsonWriter& writer, const M& member, const TypeInfo* type)
 {
     using MemberPointerTraits = ContainerTraits<M>;
-    if constexpr (MemberPointerTraits::CONTAINER == ContainerKind::NONE)
+    if constexpr (MemberPointerTraits::CONTAINER == ContainerType::NONE)
     {
         WriteElement(writer, member, type);
     }
@@ -283,7 +283,7 @@ template <typename M>
 bool ReadMember(JsonReader& reader, M& member, const TypeInfo* type)
 {
     using MemberPointerTraits = ContainerTraits<M>;
-    if constexpr (MemberPointerTraits::CONTAINER == ContainerKind::NONE)
+    if constexpr (MemberPointerTraits::CONTAINER == ContainerType::NONE)
     {
         return ReadElement(reader, member, type);
     }
@@ -294,7 +294,7 @@ bool ReadMember(JsonReader& reader, M& member, const TypeInfo* type)
             return false;
         }
         size_t index = 0;
-        if constexpr (MemberPointerTraits::CONTAINER == ContainerKind::VECTOR)
+        if constexpr (MemberPointerTraits::CONTAINER == ContainerType::VECTOR)
         {
             member.clear();
         }
@@ -311,7 +311,7 @@ bool ReadMember(JsonReader& reader, M& member, const TypeInfo* type)
                 return false;
             }
             isFirst = false;
-            if constexpr (MemberPointerTraits::CONTAINER == ContainerKind::VECTOR)
+            if constexpr (MemberPointerTraits::CONTAINER == ContainerType::VECTOR)
             {
                 member.emplace_back();
                 if (!ReadElement(reader, member.back(), type))
@@ -432,9 +432,9 @@ struct TypeStorage<Struct<T, NAME, NAMESPACE, ATTRS, SURFACE_FIELD_NAMES...>>
         .m_Name = NAME.View().data(),
         .m_Namespace = NAMESPACE.View().data(),
         .m_Id = TypeIdFromName(NAME.View()),
-        .m_Kind = TypeKind::STRUCT,
+        .m_Type = TypeCode::STRUCT,
         .m_Size = static_cast<u32>(sizeof(T)),
-        .m_Align = static_cast<u32>(alignof(T)),
+        .m_AlignmentBytes = static_cast<u32>(alignof(T)),
         .m_Fields = FIELD_TABLE,
         .m_FieldCount = static_cast<u32>(FIELD_COUNT),
         .m_EnumValues = nullptr,
@@ -461,9 +461,9 @@ struct TypeStorage<Enum<E, NAME, NAMESPACE, ATTRS, VALUES...>>
         .m_Name = NAME.View().data(),
         .m_Namespace = NAMESPACE.View().data(),
         .m_Id = TypeIdFromName(NAME.View()),
-        .m_Kind = TypeKind::ENUM,
+        .m_Type = TypeCode::ENUM,
         .m_Size = static_cast<u32>(sizeof(E)),
-        .m_Align = static_cast<u32>(alignof(E)),
+        .m_AlignmentBytes = static_cast<u32>(alignof(E)),
         .m_Fields = nullptr,
         .m_FieldCount = 0,
         .m_EnumValues = VALUE_TABLE,

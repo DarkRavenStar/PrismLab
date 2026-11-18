@@ -1,4 +1,4 @@
-// source/editor/MockNodeKinds.h
+// source/editor/MockNodeTypes.h
 // Node catalogue: the node kinds the editor can add (name, category, sockets). A mock until the real node registry
 // (engine/graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
 #pragma once
@@ -21,7 +21,7 @@ struct SocketDeclaration
     u8 m_TypeId = 0xff;  // document type id (graph::SocketTypeId); 0xff = the numeric value of m_Type
 };
 
-struct NodeKind
+struct NodeType
 {
     const char* m_Name = "";
     ui::NodeCategory m_Category = ui::NodeCategory::UTILITY;
@@ -33,17 +33,17 @@ struct NodeKind
     const char* m_Badge = nullptr;
 };
 
-const std::vector<NodeKind>& MockNodeKinds();
+const std::vector<NodeType>& MockNodeTypes();
 
     // Index of the kind with this exact name, or ui::NONE.
-u32 FindKind(const char* name);
+u32 FindNodeType(const char* name);
 
     // True when the kind has a socket on the opposite side that a link from `type` could end on.
     // fromOutput: the dragged link starts at an output, so the new node needs a compatible input.
-bool KindAcceptsLink(const NodeKind& kind, ui::SocketType type, bool fromOutput);
+bool TypeAcceptsLink(const NodeType& kind, ui::SocketType type, bool fromOutput);
 
     // Case-insensitive substring test; an empty needle matches everything.
 bool ContainsIgnoreCase(const char* haystack, const char* needle);
     // Case-insensitive substring match on name, category and description.
-bool KindMatches(const NodeKind& kind, const char* query);
+bool TypeMatches(const NodeType& kind, const char* query);
 }  // namespace editor

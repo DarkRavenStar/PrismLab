@@ -24,7 +24,7 @@ u32 HizLevelExtent(u32 fullSize, u32 level)
 
 u32 HizLevelCount(u32 width, u32 height, u32 maxLevels)
 {
-    const u32 limit = std::clamp(maxLevels, 1u, DEPTH_MIP_MAX_LEVELS);
+    const u32 limit = std::clamp(maxLevels, 1u, HIZ_MAX_LEVELS);
     u32 levels = 1;
     while (levels < limit && (HizLevelExtent(width, levels - 1) > 1 || HizLevelExtent(height, levels - 1) > 1))
     {
@@ -75,7 +75,7 @@ SphereScreenBounds ProjectSphere(const core::Mat4& viewProjection, const core::S
     return bounds;
 }
 
-u32 SelectDepthMipLevel(const SphereScreenBounds& bounds, u32 levelCount)
+u32 SelectHizLevel(const SphereScreenBounds& bounds, u32 levelCount)
 {
     u32 level = 0;
     while (level + 1 < levelCount)
@@ -92,9 +92,9 @@ u32 SelectDepthMipLevel(const SphereScreenBounds& bounds, u32 levelCount)
     return level;
 }
 
-void BuildDepthMipChain(const f32* depth, u32 width, u32 height, DepthMipChain& pyramid, jobs::JobSystem* jobs)
+void BuildHizPyramid(const f32* depth, u32 width, u32 height, HizPyramid& pyramid, jobs::JobSystem* jobs)
 {
-    pyramid = DepthMipChain{};
+    pyramid = HizPyramid{};
     pyramid.m_LevelCount = HizLevelCount(width, height);
     for (u32 level = 0; level < pyramid.m_LevelCount; ++level)
     {
@@ -141,7 +141,7 @@ void BuildDepthMipChain(const f32* depth, u32 width, u32 height, DepthMipChain& 
     }
 }
 
-f32 HizFarthestDepth(const DepthMipChain& pyramid, const SphereScreenBounds& bounds, u32 level)
+f32 HizFarthestDepth(const HizPyramid& pyramid, const SphereScreenBounds& bounds, u32 level)
 {
     const u32 shift = level + HIZ_BASE_SHIFT;
     f32 farthest = 0.0f;
@@ -159,7 +159,7 @@ f32 HizFarthestDepth(const DepthMipChain& pyramid, const SphereScreenBounds& bou
 }
 
 bool IsSphereOccluded(
-    const DepthMipChain& pyramid,
+    const HizPyramid& pyramid,
     const core::Mat4& viewProjection,
     const core::Sphere& sphere,
     u32 width,
@@ -172,7 +172,7 @@ bool IsSphereOccluded(
     {
         return false;
     }
-    const u32 level = SelectDepthMipLevel(bounds, pyramid.m_LevelCount);
+    const u32 level = SelectHizLevel(bounds, pyramid.m_LevelCount);
     return bounds.m_NearestDepth > HizFarthestDepth(pyramid, bounds, level) + depthBias;
 }
 }  // namespace render

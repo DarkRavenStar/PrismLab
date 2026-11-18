@@ -19,7 +19,7 @@ using u32 = std::uint32_t;
 
 constexpr u32 INVALID_INDEX = 0xFFFFFFFFu;
 
-enum class TokenKind : u8
+enum class TokenType : u8
 {
     IDENTIFIER,  // identifiers and keywords (also bytes >= 0x80)
     NUMBER,  // 1, 0x1F, 1'000, 1.5e+3f
@@ -66,7 +66,7 @@ struct Column
 // Token arrays, one entry per token. Index i of every column describes token i.
 struct TokenTable
 {
-    Column<TokenKind> m_Kinds;
+    Column<TokenType> m_Types;
     Column<u32> m_Offsets;  // byte offset in the source
     Column<u32> m_Lengths;  // bytes
     Column<u32> m_Lines;  // 1-based line of the first byte
@@ -86,7 +86,7 @@ struct TokenTable
     // once per size class.
     void Reserve(std::size_t maxTokens)
     {
-        m_Kinds.Grow(maxTokens, m_Count);
+        m_Types.Grow(maxTokens, m_Count);
         m_Offsets.Grow(maxTokens, m_Count);
         m_Lengths.Grow(maxTokens, m_Count);
         m_Lines.Grow(maxTokens, m_Count);
@@ -97,7 +97,7 @@ struct TokenTable
 // What the annotate pass learned. Index i describes token i.
 struct StructureTable
 {
-    enum BraceKind : u8
+    enum BraceType : u8
     {
         BRACE_NONE = 0,
         BRACE_BLOCK,  // function/namespace/class/control body
@@ -106,7 +106,7 @@ struct StructureTable
     };
 
     std::vector<u32> m_PartnerTokens;  // partner token of ( ) [ ] { }, or NONE
-    std::vector<u8> m_BraceKinds;  // BraceKind for '{' tokens
+    std::vector<u8> m_BraceTypes;  // BraceType for '{' tokens
 
     void Clear();
 };
@@ -139,7 +139,7 @@ struct EditTable
 struct LocalQueryMemo
 {
     std::vector<u32> m_OpenBraces;  // '{' token indexes already classified in this run
-    std::vector<u8> m_BraceKinds;
+    std::vector<u8> m_BraceTypes;
 };
 
 struct Workspace
@@ -188,7 +188,7 @@ struct TokenRange
 struct StructureQuery
 {
     u32 (*match)(const StructureQuery&, u32 token);
-    u8 (*braceKind)(const StructureQuery&, u32 open);
+    u8 (*braceType)(const StructureQuery&, u32 open);
     const SourceText* source = nullptr;
     const TokenTable* tokens = nullptr;
     const StructureTable* annotation = nullptr;  // full implementation
@@ -198,9 +198,9 @@ struct StructureQuery
     {
         return match(*this, token);
     }
-    u8 GetBraceKind(u32 open) const
+    u8 GetBraceType(u32 open) const
     {
-        return braceKind(*this, open);
+        return braceType(*this, open);
     }
 };
 

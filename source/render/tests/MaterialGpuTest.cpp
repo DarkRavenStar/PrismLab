@@ -75,7 +75,7 @@ struct Fixture
     graph::NodeHandle AddNode(const char* kind)
     {
         graph::NodeHandle n;
-        m_IsValid &= material::AddMaterialNode(m_Graph, Catalog(), material::FindKind(Catalog(), kind), &n) ==
+        m_IsValid &= material::AddMaterialNode(m_Graph, Catalog(), material::FindNodeType(Catalog(), kind), &n) ==
                      graph::Error::NONE;
         return n;
     }
@@ -776,8 +776,8 @@ void RunViewerGraph(TestContext& context)
     }
     EnvironmentCube cube;
     RenderSkyToCube({}, 64, cube);
-    PrecomputedEnvironmentLighting ibl;
-    BuildEnvironmentLighting
+    BakedIbl ibl;
+    BuildIbl
     (
         cube,
         { .m_SpecularSize = 32,

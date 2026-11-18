@@ -37,19 +37,19 @@ namespace platform
         return "UNKNOWN_STATUS";
     }
 
-    const char* GetPlatformKindName(PlatformKind kind)
+    const char* GetPlatformTypeName(PlatformType kind)
     {
         switch (kind)
         {
-        case PlatformKind::WINDOWS:
+        case PlatformType::WINDOWS:
             return "Windows";
-        case PlatformKind::LINUX:
+        case PlatformType::LINUX:
             return "Linux";
-        case PlatformKind::ANDROID_OS:
+        case PlatformType::ANDROID_OS:
             return "Android";
-        case PlatformKind::HARMONY_OS:
+        case PlatformType::HARMONY_OS:
             return "HarmonyOS";
-        case PlatformKind::OTHER:
+        case PlatformType::OTHER:
             return "Other";
         }
         return "Unknown";
@@ -63,7 +63,7 @@ namespace platform
         {
             return PlatformStatus::INVALID_ARGUMENT;
         }
-        context.m_Kind = GetPlatformKind();
+        context.m_Type = GetPlatformType();
         std::memcpy(context.m_AssetRootDirectory, assetRoot, assetRootLength + 1);
         context.m_NativeAssetManager = desc.m_NativeAssetManager;
         context.m_PinPerformanceRoles = desc.m_PinPerformanceRoles;

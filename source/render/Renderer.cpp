@@ -566,7 +566,7 @@ bool RenderScene(
         "Uploads",
         [&](FrameGraphPassBuilder& builder)
         {
-            SetPassKind(builder, FrameGraphPassKind::TRANSFER);
+            SetPassType(builder, FrameGraphPassType::TRANSFER);
             for (const FrameGraphBuffer target : { instancesBuffer,
                                                    materialsBuffer,
                                                    verticesBuffer,
@@ -603,7 +603,7 @@ bool RenderScene(
             "Particles",
             [&](FrameGraphPassBuilder& builder)
             {
-                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                SetPassType(builder, FrameGraphPassType::COMPUTE);
                 MarkSideEffect(builder
                 );  // the system owns its buffers: no graph edges, but it must run before the draw
             },
@@ -776,7 +776,7 @@ bool RenderScene(
         );
     };
 
-    FrameGraphTexture hizLevels[DEPTH_MIP_MAX_LEVELS];
+    FrameGraphTexture hizLevels[HIZ_MAX_LEVELS];
     const auto recordCull = [&](GpuCullPhase phase, const GpuCullPyramid* levels)
     {
         const f64 cullStart = GetTimeInSeconds();
@@ -812,7 +812,7 @@ bool RenderScene(
             "Cull",
             [&](FrameGraphPassBuilder& builder)
             {
-                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                SetPassType(builder, FrameGraphPassType::COMPUTE);
                 ReadBuffer(builder, cullRecordsBuffer);
                 ReadBuffer(builder, meshRecordsBuffer);
                 WriteBuffer(builder, outputBuffers[0].m_State);
@@ -834,7 +834,7 @@ bool RenderScene(
             "CullPhase1",
             [&](FrameGraphPassBuilder& builder)
             {
-                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                SetPassType(builder, FrameGraphPassType::COMPUTE);
                 ReadBuffer(builder, cullRecordsBuffer);
                 ReadBuffer(builder, meshRecordsBuffer);
                 ReadBuffer(builder, historyBuffer);
@@ -860,7 +860,7 @@ bool RenderScene(
                 name,
                 [&, level, levelName = std::string(name)](FrameGraphPassBuilder& builder)
                 {
-                    SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                    SetPassType(builder, FrameGraphPassType::COMPUTE);
                     SampleTexture(builder, level == 0 ? depth : hizLevels[level - 1]);
                     hizLevels[level] = CreateTransientTexture
                     (
@@ -896,7 +896,7 @@ bool RenderScene(
             "CullPhase2",
             [&](FrameGraphPassBuilder& builder)
             {
-                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                SetPassType(builder, FrameGraphPassType::COMPUTE);
                 ReadBuffer(builder, cullRecordsBuffer);
                 ReadBuffer(builder, meshRecordsBuffer);
                 ReadBuffer(builder, historyBuffer);
@@ -920,7 +920,7 @@ bool RenderScene(
             "UpdateHistory",
             [&](FrameGraphPassBuilder& builder)
             {
-                SetPassKind(builder, FrameGraphPassKind::COMPUTE);
+                SetPassType(builder, FrameGraphPassType::COMPUTE);
                 ReadBuffer(builder, cullRecordsBuffer);
                 for (u32 level = 0; level < levelCount; ++level)
                 {

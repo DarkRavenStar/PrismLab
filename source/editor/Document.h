@@ -24,7 +24,7 @@ struct MemoryContext;
 
 namespace editor
 {
-struct NodeKind;
+struct NodeType;
 
 // Result of compiling the document as a material (material documents only). The renderer consumes it: m_Hlsl is the
 // self-contained text of source/material (EvaluateMaterial), m_Params the constant buffer (float4 per slot).
@@ -62,8 +62,8 @@ public:
     // Rows for the canvas; valid until the next mutating call.
     virtual ui::GraphView View() const = 0;
     virtual const char* Name() const = 0;
-    virtual u32 NodeKindIndex(u32 node) const = 0;  // catalogue index
-    virtual const std::vector<NodeKind>& NodeKinds(
+    virtual u32 NodeTypeIndex(u32 node) const = 0;  // catalogue index
+    virtual const std::vector<NodeType>& NodeTypes(
     ) const = 0;  // the node kinds this document can add (library, search)
     virtual void Update()
     {

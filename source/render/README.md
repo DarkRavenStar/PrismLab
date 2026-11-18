@@ -97,7 +97,7 @@ The renderer builds its frame this way: `Forward` plus `Readback` when the pixel
 `Forward` has an imported colour target and a transient depth.
 The preview is exactly one render pass whose only attachment traffic is storing the colour.
 `prismlab_render --golden-check` asserts it: 1 pass, width x height x 4 bytes.
-Pass kinds are `RENDER`, `COPY` (readback), `COMPUTE` and `TRANSFER`, set with `SetPassKind`.
+Pass kinds are `RENDER`, `COPY` (readback), `COMPUTE` and `TRANSFER`, set with `SetPassType`.
 A compute or transfer pass is never merged.
 The executor gives its callback no render pass, so `m_NativeRenderPass` is null.
 A compute callback records its own SDL compute passes, and the `Uploads` transfer pass runs `FlushUploads`.

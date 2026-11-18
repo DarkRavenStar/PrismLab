@@ -40,7 +40,7 @@ const KindMapping& MappingOf(const Writer& writer, u32 node)
 
 u32 KindOf(const Writer& writer, u32 node)
 {
-    return writer.m_Description.m_Nodes[node].m_Kind;
+    return writer.m_Description.m_Nodes[node].m_Type;
 }
 
 SocketType InputType(const Writer& writer, u32 node, u32 input)
@@ -53,9 +53,9 @@ SocketType OutputType(const Writer& writer, u32 node, u32 output)
     return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_OutputBegin[KindOf(writer, node)] + output];
 }
 
-DefaultKind InputDefaultKind(const Writer& writer, u32 node, u32 input)
+DefaultType InputDefaultKind(const Writer& writer, u32 node, u32 input)
 {
-    return writer.m_Catalogue.m_Sockets.m_DefaultKind[writer.m_Catalogue.m_InputBegin[KindOf(writer, node)] + input];
+    return writer.m_Catalogue.m_Sockets.m_DefaultType[writer.m_Catalogue.m_InputBegin[KindOf(writer, node)] + input];
 }
 
 u32 IncomingLink(const Writer& writer, u32 node, u32 input)
@@ -206,7 +206,7 @@ void WriteInput(Writer& writer, u32 node, u32 input, std::string_view name, std:
         );
         return;
     }
-    if (InputDefaultKind(writer, node, input) == DefaultKind::ATTRIBUTE)
+    if (InputDefaultKind(writer, node, input) == DefaultType::ATTRIBUTE)
     {
         if (!attributeNode.empty())
         {
@@ -502,7 +502,7 @@ bool ExportMaterialX(
     u32 inputTotal = 0;
     for (u32 node = 0; node < nodeCount; ++node)
     {
-        const u32 kind = description.m_Nodes[node].m_Kind;
+        const u32 kind = description.m_Nodes[node].m_Type;
         if (kind >= catalogue.Count())
         {
             report.Add(Severity::ERROR, "MaterialX export: node " + std::to_string(node) + " has an invalid kind");
@@ -527,8 +527,8 @@ bool ExportMaterialX(
     {
         const DescriptionLink& link = description.m_Links[i];
         if (link.m_FromNode >= nodeCount || link.m_ToNode >= nodeCount ||
-            link.m_FromOutput >= catalogue.m_OutputCount[description.m_Nodes[link.m_FromNode].m_Kind] ||
-            link.m_ToInput >= catalogue.m_InputCount[description.m_Nodes[link.m_ToNode].m_Kind])
+            link.m_FromOutput >= catalogue.m_OutputCount[description.m_Nodes[link.m_FromNode].m_Type] ||
+            link.m_ToInput >= catalogue.m_InputCount[description.m_Nodes[link.m_ToNode].m_Type])
         {
             report.Add
             (

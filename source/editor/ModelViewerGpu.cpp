@@ -107,8 +107,8 @@ bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
         }
         render::ConvertEquirectangularToCube(rgbPixels.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
     }
-    render::PrecomputedEnvironmentLighting ibl;
-    render::BuildEnvironmentLighting(cube, render::IblDesc{}, ibl);
+    render::BakedIbl ibl;
+    render::BuildIbl(cube, render::IblDesc{}, ibl);
     return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
 }
 

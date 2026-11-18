@@ -17,7 +17,7 @@
 namespace metagen
 {
 // Bump when the generated output changes for the same input: it is part of every cache key.
-constexpr std::string_view TOOL_VERSION = "metagen 1.2.0";
+constexpr std::string_view TOOL_VERSION = "metagen 1.3.0";  // 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
 
 // Which runtime the generated code targets (tools/metagen/RUNTIME_VARIANTS.md compares both).
 enum class RuntimeVariant : uint8_t
@@ -42,7 +42,7 @@ struct TagCheck
     uint32_t m_Line = 0;
 };
 
-enum class ContainerKind : uint8_t
+enum class ContainerType : uint8_t
 {
     NONE,
     ARRAY,  // T m[N] or std::array<T, N>: m_Count elements in place
@@ -53,8 +53,8 @@ struct FieldDeclaration
 {
     std::string m_Name;
     std::string m_Type;  // element type as spelled, normalised spacing ("f32", "ns::Vec3")
-    std::string m_CountExpression; // array length expression for ContainerKind::ARRAY
-    ContainerKind m_ContainerKind = ContainerKind::NONE;
+    std::string m_CountExpression; // array length expression for ContainerType::ARRAY
+    ContainerType m_ContainerType = ContainerType::NONE;
     std::vector<Attribute> m_Attributes;
     std::vector<TagCheck> m_TagChecks;  // from comment tags
     int64_t m_HlslOffset = -1;  // byte offset in the HLSL constant buffer layout; -1 when the struct is not an Hlsl struct
@@ -67,7 +67,7 @@ struct EnumeratorDeclaration
     uint32_t m_Line = 0;
 };
 
-enum class DeclarationKind : uint8_t
+enum class DeclarationType : uint8_t
 {
     STRUCT,
     ENUM,
@@ -75,7 +75,7 @@ enum class DeclarationKind : uint8_t
 
 struct TypeDeclaration
 {
-    DeclarationKind m_RecordKind = DeclarationKind::STRUCT;
+    DeclarationType m_RecordType = DeclarationType::STRUCT;
     std::string m_Name;       // unqualified
     std::string m_Namespace;  // "a::b" or ""
     std::string m_UnderlyingType; // enums: the explicit underlying type, "" if none
@@ -93,7 +93,7 @@ struct TypeDeclaration
 };
 
 // .meta table files: `@kind Name { key: value, key: [item, name: type = default], ... }`.
-enum class ValueKind : uint8_t
+enum class MetaValueType : uint8_t
 {
     WORD,   // identifier or number as written
     STRING, // "..." without the quotes, escapes kept as written
@@ -103,7 +103,7 @@ enum class ValueKind : uint8_t
 
 struct TableValue
 {
-    ValueKind m_Kind = ValueKind::WORD;
+    MetaValueType m_Type = MetaValueType::WORD;
     std::string m_Key;  // "" for positional list items
     std::string m_Text; // WORD and STRING; for `name: type = default` items: m_Key=name, m_Text=type, m_Default
     std::string m_Default;
@@ -112,7 +112,7 @@ struct TableValue
 
 struct RecordDeclaration
 {
-    std::string m_Kind; // "node"
+    std::string m_Type; // "node"
     std::string m_Name; // "Mix"
     std::vector<TableValue> m_Entries;
     uint32_t m_Line = 0;

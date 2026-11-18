@@ -443,7 +443,7 @@ VkFormat ToVulkanVertexFormat(VertexFormat format)
 void WriteBindlessTexture(VulkanDevice& vk, const VulkanTexture& texture)
 {
     const VkDescriptorImageInfo image = { .imageView = texture.m_View, .imageLayout = texture.m_RestingLayout };
-    const VkDescriptorImageInfo sampler = { .sampler = vk.m_Samplers[static_cast<u32>(texture.m_SamplerKind)] };
+    const VkDescriptorImageInfo sampler = { .sampler = vk.m_Samplers[static_cast<u32>(texture.m_SamplerType)] };
     const VkWriteDescriptorSet writes[2] = {
         { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
           .dstSet = vk.m_HeapSet,
@@ -502,15 +502,15 @@ bool FinishTexture(Device& device, TextureHandle handle, const TextureDesc& desc
     const bool hasMips = mips > 1;
     if (isDepth || desc.m_IsComputeWritable)
     {
-        texture.m_SamplerKind = SamplerKind::NEAREST_CLAMP;
+        texture.m_SamplerType = SamplerType::NEAREST_CLAMP;
     }
     else if (desc.m_Format == TextureFormat::RGBA8 && !isCube)
     {
-        texture.m_SamplerKind = hasMips ? SamplerKind::LINEAR_REPEAT_MIPS : SamplerKind::LINEAR_REPEAT;
+        texture.m_SamplerType = hasMips ? SamplerType::LINEAR_REPEAT_MIPS : SamplerType::LINEAR_REPEAT;
     }
     else
     {
-        texture.m_SamplerKind = hasMips ? SamplerKind::LINEAR_CLAMP_MIPS : SamplerKind::LINEAR_CLAMP;
+        texture.m_SamplerType = hasMips ? SamplerType::LINEAR_CLAMP_MIPS : SamplerType::LINEAR_CLAMP;
     }
     const VkImageViewCreateInfo viewInfo = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -950,13 +950,13 @@ bool CreateVulkanDevice(Device& device, const DeviceDesc& desc, char* reason, u3
                                                   .queryCount = TIMESTAMP_QUERY_COUNT };
         vkCreateQueryPool(vk->m_Device, &queryInfo, vk->m_AllocationCallbacks, &vk->m_TimestampPool);
     }
-    vk->m_Samplers[static_cast<u32>(SamplerKind::NEAREST_CLAMP)] =
+    vk->m_Samplers[static_cast<u32>(SamplerType::NEAREST_CLAMP)] =
         CreateSampler(*vk, VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, 0.0f);
-    vk->m_Samplers[static_cast<u32>(SamplerKind::LINEAR_REPEAT)] =
+    vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT)] =
         CreateSampler(*vk, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_REPEAT, NO_MIP_CLAMP);
-    vk->m_Samplers[static_cast<u32>(SamplerKind::LINEAR_REPEAT_MIPS)] =
+    vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT_MIPS)] =
         CreateSampler(*vk, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_SAMPLER_ADDRESS_MODE_REPEAT, NO_MIP_CLAMP);
-    vk->m_Samplers[static_cast<u32>(SamplerKind::LINEAR_CLAMP)] = CreateSampler
+    vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP)] = CreateSampler
     (
         *vk,
         VK_FILTER_LINEAR,
@@ -964,7 +964,7 @@ bool CreateVulkanDevice(Device& device, const DeviceDesc& desc, char* reason, u3
         VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
         NO_MIP_CLAMP
     );
-    vk->m_Samplers[static_cast<u32>(SamplerKind::LINEAR_CLAMP_MIPS)] = CreateSampler
+    vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP_MIPS)] = CreateSampler
     (
         *vk,
         VK_FILTER_LINEAR,

@@ -1,7 +1,7 @@
 # engine/jobs benchmarks
 
 What each job-system variant costs on one machine, and the defaults that follow from it.
-The variants are picked with `JobSystemDesc`: `m_QueueKind`, `m_WakeKind`, `m_ParallelForKind` and `m_WaitKind`.
+The variants are picked with `JobSystemDesc`: `m_QueueType`, `m_WakeType`, `m_ParallelForType` and `m_WaitType`.
 See [JobSystem.h](JobSystem.h).
 
 ## Summary
@@ -10,12 +10,12 @@ The defaults of `JobSystemDesc` are the first three rows.
 
 | Choice | Pick | Why |
 |---|---|---|
-| Queue | `JobQueueKind::ChaseLev` | 1.7 to 6.5 times cheaper than the spin-locked deque for one producer at 4 to 28 threads (tiny), and it runs recursive fork-join |
-| Wake | `JobWakeKind::Futex` | no timeout polling; against `CondVar` (tables `chaselev` and `chaselev+futex+split`) ahead in fan-out from 16 threads up (10 to 12 against 12 to 14 us) and mixed in tiny jobs (14 percent faster at 4 threads, 33 percent slower at 8) |
-| ParallelFor | `ParallelForKind::SplitHalves` | 9 to 18 ns per chunk instead of 106 to 1,633 at 2 to 28 threads: most chunks never touch a queue |
-| Not a default | `JobQueueKind::SharedCircularQueue` | the cheapest for one producer (69 to 81 ns per job at 4 to 28 threads), but it cannot run jobs that submit and wait (see "Known limits") |
-| Wait (default) | `JobWaitKind::HELP` | help-while-wait: as fast or faster in every throughput test, and in frame-shaped work from 12 threads up ("Fiber wait", "Frame-shaped work") |
-| Not a default | `JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS` | shorter frame tails at 4 and 8 threads and about half the 99th-percentile wait-to-resume latency inside long jobs; see "When to choose which" |
+| Queue | `JobQueueType::CHASE_LEV_DEQUE` | 1.7 to 6.5 times cheaper than the spin-locked deque for one producer at 4 to 28 threads (tiny), and it runs recursive fork-join |
+| Wake | `JobWakeType::WAIT_ON_ADDRESS` | no timeout polling; against `CondVar` (tables `chaselev` and `chaselev+futex+split`) ahead in fan-out from 16 threads up (10 to 12 against 12 to 14 us) and mixed in tiny jobs (14 percent faster at 4 threads, 33 percent slower at 8) |
+| ParallelFor | `ParallelForType::LAZY_BINARY_SPLITTING` | 9 to 18 ns per chunk instead of 106 to 1,633 at 2 to 28 threads: most chunks never touch a queue |
+| Not a default | `JobQueueType::SHARED_RING_BUFFER` | the cheapest for one producer (69 to 81 ns per job at 4 to 28 threads), but it cannot run jobs that submit and wait (see "Known limits") |
+| Wait (default) | `JobWaitType::HELP` | help-while-wait: as fast or faster in every throughput test, and in frame-shaped work from 12 threads up ("Fiber wait", "Frame-shaped work") |
+| Not a default | `JobWaitType::SUSPEND_FIBER` | shorter frame tails at 4 and 8 threads and about half the 99th-percentile wait-to-resume latency inside long jobs; see "When to choose which" |
 
 At 4 to 28 threads the defaults beat the original design, `baseline`, in every test.
 Most tests are several times faster.
@@ -57,25 +57,25 @@ The tests are stricter. They run every variant at 1 and 8 workers ([JobsTests.cp
 
 | Name in code | What it is |
 |---|---|
-| `JobQueueKind::SpinLock` | One ring deque per thread behind a test-and-set lock; thieves only try-lock; the original design. |
-| `JobQueueKind::ChaseLev` | One lock-free work-stealing deque per thread (Chase and Lev 2005, in the C11 form of Le et al. 2013): the owner pushes with a release store and pops with one fence; only popping the last job and stealing cost a compare-and-swap. |
-| `JobQueueKind::SharedCircularQueue` | One bounded lock-free ring for all threads (Vyukov's MPMC queue, a sequence number per cell): FIFO, nothing to steal. |
-| `JobWakeKind::CondVar` | Idle workers sleep on a condition variable with a short timeout (the original). |
-| `JobWakeKind::Futex` | Idle workers sleep in `std::atomic::wait` on a wake counter; one wake per push, chained: the woken worker wakes the next if work is left. |
-| `ParallelForKind::EagerChunks` | `ParallelFor` submits one job per chunk up front (the original). |
-| `ParallelForKind::EagerBatches` | The same jobs, submitted 64 at a time through `SubmitBatch`: one counter add, one publish and one wake per batch. |
-| `ParallelForKind::SplitHalves` | The caller runs the range itself and, whenever its own queue is empty, submits the upper half of what is left as one job (lazy binary splitting); thieves split what they take the same way. |
+| `JobQueueType::SPIN_LOCKED_DEQUE` | One ring deque per thread behind a test-and-set lock; thieves only try-lock; the original design. |
+| `JobQueueType::CHASE_LEV_DEQUE` | One lock-free work-stealing deque per thread (Chase and Lev 2005, in the C11 form of Le et al. 2013): the owner pushes with a release store and pops with one fence; only popping the last job and stealing cost a compare-and-swap. |
+| `JobQueueType::SHARED_RING_BUFFER` | One bounded lock-free ring for all threads (Vyukov's MPMC queue, a sequence number per cell): FIFO, nothing to steal. |
+| `JobWakeType::CONDITION_VARIABLE` | Idle workers sleep on a condition variable with a short timeout (the original). |
+| `JobWakeType::WAIT_ON_ADDRESS` | Idle workers sleep in `std::atomic::wait` on a wake counter; one wake per push, chained: the woken worker wakes the next if work is left. |
+| `ParallelForType::ONE_JOB_PER_CHUNK` | `ParallelFor` submits one job per chunk up front (the original). |
+| `ParallelForType::ONE_JOB_PER_CHUNK_BATCHED` | The same jobs, submitted 64 at a time through `SubmitBatch`: one counter add, one publish and one wake per batch. |
+| `ParallelForType::LAZY_BINARY_SPLITTING` | The caller runs the range itself and, whenever its own queue is empty, submits the upper half of what is left as one job (lazy binary splitting); thieves split what they take the same way. |
 
 Records stay fixed 64-byte rows in every variant: no allocation per job.
 `SubmitBatch(jobs, count)` is new public API in every variant.
 `MakeJob` builds the rows for it.
 
-The wait kinds (`JobSystemDesc::m_WaitKind`):
+The wait kinds (`JobSystemDesc::m_WaitType`):
 
 | Name in code | What it is |
 |---|---|
-| `JobWaitKind::HELP` | `Wait` runs other queued jobs on the same stack until its counter is done (the original). |
-| `JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS` | A wait inside a job runs the jobs on top of its own deque, then parks its fiber; the thread continues on a pooled fiber, and the parked one resumes on the same thread once the counter is done ([README.md](README.md), "Fiber wait"). |
+| `JobWaitType::HELP` | `Wait` runs other queued jobs on the same stack until its counter is done (the original). |
+| `JobWaitType::SUSPEND_FIBER` | A wait inside a job runs the jobs on top of its own deque, then parks its fiber; the thread continues on a pooled fiber, and the parked one resumes on the same thread once the counter is done ([README.md](README.md), "Fiber wait"). |
 
 ## Results
 
@@ -191,7 +191,7 @@ Each cell is the best time in ms over 7 rounds of 9 to 21 runs per process:
 | engine main 5f3c214 (spin-locked deque, help) | 10.75 | 2.94 | 1.21 |
 | this code, `SpinLock` | 10.84 | 2.98 | 1.22 |
 | this code, `ChaseLev` (the default) | 10.84 | 2.82 | 1.14 |
-| this code, `ChaseLev` + `PAUSE_JOB_AND_RUN_OTHERS` | 10.84 | 2.87 | 1.32 |
+| this code, `ChaseLev` + `SUSPEND_FIBER` | 10.84 | 2.87 | 1.32 |
 
 Inline mode (1 thread) runs the same code for every queue and wait kind.
 
@@ -220,7 +220,7 @@ The code is the job system with the fork-join rework, the blocking lane, the job
 | Wait kind | tiny ns/job | tiny-own ns/job | tiny-batch ns/job | ParallelFor ns/chunk | fan-out/in us/round | fib(27) ms |
 |---|---|---|---|---|---|---|
 | `HELP` | 164.7 | 169.3 | 141.4 | 14.4 | 10.89 | 2.87 |
-| `PAUSE_JOB_AND_RUN_OTHERS` | 169.6 | 166.5 | 141.5 | 15.1 | 10.15 | 2.95 |
+| `SUSPEND_FIBER` | 169.6 | 166.5 | 141.5 | 15.1 | 10.15 | 2.95 |
 
 The fib column is the total time of the benchmark's fork-join test.
 Its "ns/job" figure divides that total by a different job count, so it is not repeated here.
@@ -290,7 +290,7 @@ They differ only by a constant cost per job.
 
 ## Known limits
 
-- `SharedCircularQueue` cannot run recursive fork-join with `JobWaitKind::HELP`.
+- `SharedRingBuffer` cannot run recursive fork-join with `JobWaitType::HELP`.
   `Wait` helps by taking the oldest queued job.
   In a recursion that is a high-level node that submits and waits again.
   So the help-while-wait stack grows with the number of queued jobs instead of the recursion depth.
@@ -307,7 +307,7 @@ A plain loop on one thread takes 5.95 ms.
 Times are ms per pass, best of 7, on the machine above with MSVC Release, 2026-11-08.
 `gN` is a minimumItemsPerJob of N items.
 
-| Kind, threads | g16 | g64 | g256 | g1024 | g4096 | g16384 | g65536 | g262144 |
+| Type, threads | g16 | g64 | g256 | g1024 | g4096 | g16384 | g65536 | g262144 |
 |---|---|---|---|---|---|---|---|---|
 | eager chunks, 8 | 33.515 | 8.109 | 1.991 | 0.565 | 0.529 | 0.578 | 0.563 | 0.747 |
 | eager chunks, 28 | 59.779 | 14.258 | 3.587 | 0.827 | 0.225 | 0.232 | 0.321 | 0.438 |
@@ -340,7 +340,7 @@ Sharing one line costs 2.8, 7.5 and 10 times the padded cost at 2, 4 and 8 threa
 ## Frame-shaped work
 
 [JobsFrameBench.cpp](bench/JobsFrameBench.cpp) (`jobs_frame_bench`) ran on the same machine and compiler as above, 2026-11-08.
-One process ran every cell, with `HELP` and `PAUSE_JOB_AND_RUN_OTHERS` alternating per thread count.
+One process ran every cell, with `HELP` and `SUSPEND_FIBER` alternating per thread count.
 
 - **Frame:** each frame is one main job.
   It fans out 8 long jobs of 0.5 to 2 ms and 64 short jobs of 5 to 50 us.
@@ -360,35 +360,35 @@ One process ran every cell, with `HELP` and `PAUSE_JOB_AND_RUN_OTHERS` alternati
 | Threads | Wait | median (ms) | p99 (ms) | p99.9 (ms) | wait p99 (us) | wait worst (us) | peak stack (KB) | jobs/s |
 |---|---|---|---|---|---|---|---|---|
 | 2 | HELP | 10.67 | 13.57 | 14.36 | 1 | 231 | 5.2 | 12823 |
-| 2 | PAUSE_JOB_AND_RUN_OTHERS | 10.67 | 13.54 | 14.17 | 5 | 52 | 5.2 | 12837 |
+| 2 | SUSPEND_FIBER | 10.67 | 13.54 | 14.17 | 5 | 52 | 5.2 | 12837 |
 | 4 | HELP | 6.05 | 8.10 | 9.31 | 1479 | 5602 | 6.3 | 22495 |
-| 4 | PAUSE_JOB_AND_RUN_OTHERS | 6.05 | 7.87 | 8.23 | 793 | 3445 | 5.2 | 22621 |
+| 4 | SUSPEND_FIBER | 6.05 | 7.87 | 8.23 | 793 | 3445 | 5.2 | 22621 |
 | 8 | HELP | 3.94 | 5.88 | 6.68 | 1374 | 3493 | 5.6 | 34039 |
-| 8 | PAUSE_JOB_AND_RUN_OTHERS | 3.89 | 5.33 | 5.51 | 782 | 1687 | 4.0 | 34695 |
+| 8 | SUSPEND_FIBER | 3.89 | 5.33 | 5.51 | 782 | 1687 | 4.0 | 34695 |
 | 12 | HELP | 3.32 | 3.77 | 3.80 | 1592 | 2522 | 5.1 | 42185 |
-| 12 | PAUSE_JOB_AND_RUN_OTHERS | 3.51 | 4.64 | 4.97 | 838 | 7687 | 3.6 | 38647 |
+| 12 | SUSPEND_FIBER | 3.51 | 4.64 | 4.97 | 838 | 7687 | 3.6 | 38647 |
 | 16 | HELP | 3.32 | 3.77 | 3.78 | 1638 | 2456 | 5.1 | 42158 |
-| 16 | PAUSE_JOB_AND_RUN_OTHERS | 3.51 | 4.80 | 5.13 | 847 | 1549 | 3.6 | 38850 |
+| 16 | SUSPEND_FIBER | 3.51 | 4.80 | 5.13 | 847 | 1549 | 3.6 | 38850 |
 | 20 | HELP | 3.32 | 3.77 | 3.79 | 1644 | 2685 | 5.1 | 42119 |
-| 20 | PAUSE_JOB_AND_RUN_OTHERS | 3.51 | 4.67 | 4.95 | 838 | 1634 | 3.6 | 38871 |
+| 20 | SUSPEND_FIBER | 3.51 | 4.67 | 4.95 | 838 | 1634 | 3.6 | 38871 |
 | 24 | HELP | 3.32 | 3.77 | 3.81 | 1604 | 2440 | 5.3 | 42140 |
-| 24 | PAUSE_JOB_AND_RUN_OTHERS | 3.51 | 4.75 | 5.01 | 833 | 1554 | 3.6 | 38886 |
+| 24 | SUSPEND_FIBER | 3.51 | 4.75 | 5.01 | 833 | 1554 | 3.6 | 38886 |
 | 28 | HELP | 3.32 | 3.76 | 3.80 | 1580 | 2434 | 5.1 | 42156 |
-| 28 | PAUSE_JOB_AND_RUN_OTHERS | 3.52 | 4.68 | 4.91 | 852 | 1550 | 3.6 | 38946 |
+| 28 | SUSPEND_FIBER | 3.52 | 4.68 | 4.91 | 852 | 1550 | 3.6 | 38946 |
 
 - Median frame time: equal up to 8 threads.
   From 12 threads up the frame is bound by its longest chain of nested long jobs, which takes 3.32 ms with `HELP`.
-  `PAUSE_JOB_AND_RUN_OTHERS` takes 3.51 ms.
-- Tails: `PAUSE_JOB_AND_RUN_OTHERS` is shorter at 4 and 8 threads.
+  `SUSPEND_FIBER` takes 3.51 ms.
+- Tails: `SUSPEND_FIBER` is shorter at 4 and 8 threads.
   The 99.9th percentile is 8.23 against 9.31 ms and 5.51 against 6.68 ms.
   From 12 threads up it is longer: 4.9 to 5.1 against 3.8 ms.
-- Wait-to-resume latency: the 99th percentile is about half with `PAUSE_JOB_AND_RUN_OTHERS` from 4 threads up, 780 to 850 against 1,370 to 1,650 us.
+- Wait-to-resume latency: the 99th percentile is about half with `SUSPEND_FIBER` from 4 threads up, 780 to 850 against 1,370 to 1,650 us.
   The worst case is lower at 2, 4, 8 and 16 to 28 threads.
   It is higher at 12 threads, at 7,687 us from one wait.
 - Peak stack: 3.6 to 6.3 KB in every cell.
   This frame does not nest deeply in either mode.
   A waiting job first runs its own children, the newest jobs of its own deque, in both modes.
-- Throughput: equal up to 8 threads, about 8 percent lower with `PAUSE_JOB_AND_RUN_OTHERS` from 12 threads up.
+- Throughput: equal up to 8 threads, about 8 percent lower with `SUSPEND_FIBER` from 12 threads up.
 
 ### Latency inversion
 
@@ -400,27 +400,27 @@ The table gives the wait-to-resume latency of the parents:
 | Threads | Wait | wait median (us) | wait p99 (us) | wait worst (us) |
 |---|---|---|---|---|
 | 2 | HELP | 0 | 0 | 0 |
-| 2 | PAUSE_JOB_AND_RUN_OTHERS | 0 | 0 | 1970 |
+| 2 | SUSPEND_FIBER | 0 | 0 | 1970 |
 | 4 | HELP | 0 | 0 | 1994 |
-| 4 | PAUSE_JOB_AND_RUN_OTHERS | 0 | 1982 | 1996 |
+| 4 | SUSPEND_FIBER | 0 | 1982 | 1996 |
 | 8 | HELP | 1946 | 1998 | 2001 |
-| 8 | PAUSE_JOB_AND_RUN_OTHERS | 1940 | 1999 | 2000 |
+| 8 | SUSPEND_FIBER | 1940 | 1999 | 2000 |
 | 12 | HELP | 1917 | 1999 | 2000 |
-| 12 | PAUSE_JOB_AND_RUN_OTHERS | 1886 | 1998 | 2001 |
+| 12 | SUSPEND_FIBER | 1886 | 1998 | 2001 |
 | 16 | HELP | 1887 | 1999 | 2100 |
-| 16 | PAUSE_JOB_AND_RUN_OTHERS | 1892 | 1999 | 2001 |
+| 16 | SUSPEND_FIBER | 1892 | 1999 | 2001 |
 | 20 | HELP | 1889 | 1999 | 2148 |
-| 20 | PAUSE_JOB_AND_RUN_OTHERS | 1879 | 1998 | 2000 |
+| 20 | SUSPEND_FIBER | 1879 | 1998 | 2000 |
 | 24 | HELP | 1828 | 2000 | 2134 |
-| 24 | PAUSE_JOB_AND_RUN_OTHERS | 1824 | 2000 | 2150 |
+| 24 | SUSPEND_FIBER | 1824 | 2000 | 2150 |
 | 28 | HELP | 208 | 2005 | 2160 |
-| 28 | PAUSE_JOB_AND_RUN_OTHERS | 347 | 2000 | 2205 |
+| 28 | SUSPEND_FIBER | 347 | 2000 | 2205 |
 
 - From 8 threads up, both wait kinds return from `Wait` about 2 ms after the children ended.
   The median is 1.82 to 1.95 ms up to 24 threads, and the 99th percentile is 2.0 ms.
   The waiting thread has started one of the unrelated jobs before the children end.
 - With `HELP` that job runs on top of the parent's stack.
-- With `PAUSE_JOB_AND_RUN_OTHERS` the parent's fiber is parked and resumes only on its own thread.
+- With `SUSPEND_FIBER` the parent's fiber is parked and resumes only on its own thread.
   That thread is busy with the unrelated job until it ends.
   A fiber wait that let another thread resume the parent would avoid this.
   This one does not.
@@ -456,7 +456,7 @@ Times are us from submit to return, as a range over 3 process runs:
 
 ### Cost on the default path
 
-`SubmitBackground`, the lane and `OwnJobsOnlyScope` add no work per job on the default path.
+`SubmitBackground`, the lane and `IsolationScope` add no work per job on the default path.
 They add only one comparison in `SubmitJob` and `Wait` and one bit test in `RunJob`.
 `jobs_bench` ran before (a46ead4) and after on the default variant, with process runs alternating, on 2026-11-10.
 Each column has 5 runs, given as median and then range in brackets.
@@ -483,10 +483,10 @@ Each column has 5 runs, given as median and then range in brackets.
 |---|---|---|
 | Throughput of many small jobs, recursive fork-join | `HELP` | fib(27) 3 to 16 percent slower with fibers at 12 to 28 threads; the rest level |
 | Frame-shaped work on many threads (12 and more), median and tail | `HELP` | median 3.32 against 3.51 ms, p99.9 3.8 against 4.9 to 5.1 ms, 8 percent more jobs/s |
-| Frame-shaped work on few threads (4 to 8), tail | `PAUSE_JOB_AND_RUN_OTHERS` | p99.9 8.23 against 9.31 ms (4 threads), 5.51 against 6.68 ms (8) |
-| Prompt resume of jobs that wait deep inside long jobs | `PAUSE_JOB_AND_RUN_OTHERS` | wait p99 780 to 850 against 1,370 to 1,650 us from 4 threads up |
+| Frame-shaped work on few threads (4 to 8), tail | `SUSPEND_FIBER` | p99.9 8.23 against 9.31 ms (4 threads), 5.51 against 6.68 ms (8) |
+| Prompt resume of jobs that wait deep inside long jobs | `SUSPEND_FIBER` | wait p99 780 to 850 against 1,370 to 1,650 us from 4 threads up |
 | A waiter whose thread may pick up unrelated long work (inversion) | neither wait kind; submit the long work with `SubmitBackground` | both wait kinds about 2 ms at 8 to 24 threads; with the lane, p99 under 60 us |
-| Bounded stack depth when waits nest deeply | `PAUSE_JOB_AND_RUN_OTHERS` | one fiber per waiting job; in this frame both stay under 7 KB |
+| Bounded stack depth when waits nest deeply | `SUSPEND_FIBER` | one fiber per waiting job; in this frame both stay under 7 KB |
 
 ## Reproduce
 

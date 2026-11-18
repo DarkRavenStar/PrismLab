@@ -192,7 +192,7 @@ void DrawFrames(const Painter& painter)
     {
         const FrameRow& frame = graphView.m_Frames[frameIndex];
         Rect worldRect = MakeRect(frame.m_Position, frame.m_Size);
-        if (canvasState.m_DragKind == DragKind::MOVE && canvasState.m_IsFrameSelected[frameIndex])
+        if (canvasState.m_DragType == DragType::MOVE && canvasState.m_IsFrameSelected[frameIndex])
         {
             worldRect.min = worldRect.min + canvasState.m_DragDelta;
             worldRect.max = worldRect.max + canvasState.m_DragDelta;
@@ -1438,7 +1438,7 @@ void DrawCanvas(
     }
 
     const Vec2 mouseWorld = ScreenToWorld(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen);
-    const bool isIdle = canvasState.m_DragKind == DragKind::NONE || canvasState.m_DragKind == DragKind::LINK;
+    const bool isIdle = canvasState.m_DragType == DragType::NONE || canvasState.m_DragType == DragType::LINK;
 
     Painter painter;
     painter.m_DrawList = drawList;
@@ -1472,7 +1472,7 @@ void DrawCanvas(
         {
             canvasState.m_HoveredFrame = HitTestFrameHeader(graphView, mouseWorld);
             if (canvasState.m_HoveredFrame == INVALID_INDEX && painter.m_ShowDetail &&
-                canvasState.m_DragKind == DragKind::NONE)
+                canvasState.m_DragType == DragType::NONE)
             {
                 canvasState.m_HoveredLink = FindHoveredLink(painter, canvasState);
             }
@@ -1481,12 +1481,12 @@ void DrawCanvas(
 
     // --- mouse press ------------------------------------------------------------------------------------------
     const bool isSpaceHeld = ImGui::IsKeyDown(ImGuiKey_Space);
-    if (hovered && canvasState.m_DragKind == DragKind::NONE)
+    if (hovered && canvasState.m_DragType == DragType::NONE)
     {
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) ||
             (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && isSpaceHeld))
         {
-            canvasState.m_DragKind = DragKind::PAN;
+            canvasState.m_DragType = DragType::PAN;
         }
         else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         {
@@ -1509,11 +1509,11 @@ void DrawCanvas(
             }
             else if (isOverMinimap)
             {
-                canvasState.m_DragKind = DragKind::MINIMAP;
+                canvasState.m_DragType = DragType::MINIMAP;
             }
             else if (canvasState.m_HoveredSocket != INVALID_INDEX)
             {
-                canvasState.m_DragKind = DragKind::LINK;
+                canvasState.m_DragType = DragType::LINK;
                 canvasState.m_LinkSourceSocket = canvasState.m_HoveredSocket;
                 canvasState.m_DetachedLink = INVALID_INDEX;
                 const u32 feedingLink = canvasState.m_SocketInputLinks[canvasState.m_HoveredSocket];
@@ -1543,7 +1543,7 @@ void DrawCanvas(
                 canvasState.m_PressedNode = canvasState.m_HoveredNode;
                 if (canvasState.m_IsNodeSelected[canvasState.m_HoveredNode])
                 {
-                    canvasState.m_DragKind = DragKind::MOVE;
+                    canvasState.m_DragType = DragType::MOVE;
                 }
             }
             else if (canvasState.m_HoveredFrame != INVALID_INDEX)
@@ -1554,7 +1554,7 @@ void DrawCanvas(
                 }
                 SelectFrameWithChildren(canvasState, graphView, canvasState.m_HoveredFrame);
                 canvasState.m_PressedNode = INVALID_INDEX;
-                canvasState.m_DragKind = DragKind::MOVE;
+                canvasState.m_DragType = DragType::MOVE;
                 events.m_HasSelectionChanged = true;
             }
             else
@@ -1568,7 +1568,7 @@ void DrawCanvas(
                     std::fill(canvasState.m_BoxBaseFrames.begin(), canvasState.m_BoxBaseFrames.end(), u8(0));
                     events.m_HasSelectionChanged = true;
                 }
-                canvasState.m_DragKind = DragKind::BOX_SELECT;
+                canvasState.m_DragType = DragType::BOX_SELECT;
             }
         }
         if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && canvasState.m_HoveredNode == INVALID_INDEX &&
@@ -1592,18 +1592,18 @@ void DrawCanvas(
 
     // --- drag update and release ------------------------------------------------------------------------------
     const bool isLeftButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
-    switch (canvasState.m_DragKind)
+    switch (canvasState.m_DragType)
     {
-        case DragKind::PAN:
+        case DragType::PAN:
             canvasState.m_View.m_Pan =
                 canvasState.m_View.m_Pan - FromImVec2(io.MouseDelta) * (1.0f / canvasState.m_View.m_Zoom);
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !isLeftButtonDown)
             {
-                canvasState.m_DragKind = DragKind::NONE;
+                canvasState.m_DragType = DragType::NONE;
             }
             break;
-        case DragKind::MOVE:
+        case DragType::MOVE:
         {
             Vec2 delta = (mouseScreen - canvasState.m_DragStart) * (1.0f / canvasState.m_View.m_Zoom);
             if (std::fabs(delta.x) * canvasState.m_View.m_Zoom > CLICK_THRESHOLD_PIXELS ||
@@ -1649,13 +1649,13 @@ void DrawCanvas(
                     );  // a click on one of several selected nodes keeps just that node
                     events.m_HasSelectionChanged = true;
                 }
-                canvasState.m_DragKind = DragKind::NONE;
+                canvasState.m_DragType = DragType::NONE;
                 canvasState.m_DragDelta = {};
                 canvasState.m_PressedNode = INVALID_INDEX;
             }
             break;
         }
-        case DragKind::BOX_SELECT:
+        case DragType::BOX_SELECT:
         {
             const Rect box = MakeRectFromCorners
             (
@@ -1677,11 +1677,11 @@ void DrawCanvas(
             if (!isLeftButtonDown)
             {
                 events.m_HasSelectionChanged = true;
-                canvasState.m_DragKind = DragKind::NONE;
+                canvasState.m_DragType = DragType::NONE;
             }
             break;
         }
-        case DragKind::LINK:
+        case DragType::LINK:
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             if (!isLeftButtonDown)
             {
@@ -1694,12 +1694,12 @@ void DrawCanvas(
                 {
                     FinishLink(canvasState, graphView, targetSocket, events);
                 }
-                canvasState.m_DragKind = DragKind::NONE;
+                canvasState.m_DragType = DragType::NONE;
                 canvasState.m_LinkSourceSocket = INVALID_INDEX;
                 canvasState.m_DetachedLink = INVALID_INDEX;
             }
             break;
-        case DragKind::MINIMAP:
+        case DragType::MINIMAP:
         {
             const MinimapTransform map = MakeMinimapTransform
             (
@@ -1711,11 +1711,11 @@ void DrawCanvas(
                 CenterViewOn(canvasState.m_View, canvasState.m_ScreenSize, MinimapToWorld(map, mouseScreen));
             if (!isLeftButtonDown)
             {
-                canvasState.m_DragKind = DragKind::NONE;
+                canvasState.m_DragType = DragType::NONE;
             }
             break;
         }
-        case DragKind::NONE:
+        case DragType::NONE:
         default:
             break;
     }
@@ -1775,7 +1775,7 @@ void DrawCanvas(
     DrawFrames(painter);
     DrawLinks(painter, canvasState);
 
-    if (canvasState.m_DragKind == DragKind::LINK && canvasState.m_LinkSourceSocket != INVALID_INDEX)
+    if (canvasState.m_DragType == DragType::LINK && canvasState.m_LinkSourceSocket != INVALID_INDEX)
     {
         painter.m_DraggedLinkType = static_cast<u32>(graphView.m_Sockets[canvasState.m_LinkSourceSocket].m_Type);
         const NodeRow& fromNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[canvasState.m_LinkSourceSocket]];
@@ -1803,7 +1803,7 @@ void DrawCanvas(
         canvasState.m_Stats.m_VisibleNodeCount = visibleNodeCount;
     }
 
-    if (canvasState.m_DragKind == DragKind::LINK && canvasState.m_LinkSourceSocket != INVALID_INDEX)  // the live link
+    if (canvasState.m_DragType == DragType::LINK && canvasState.m_LinkSourceSocket != INVALID_INDEX)  // the live link
     {
         const Vec2 from = WorldToScreen
         (
@@ -1838,7 +1838,7 @@ void DrawCanvas(
         StrokeBezier(painter, curve, color, std::max(LINK_WIDTH * painter.m_Zoom, 1.5f) + 0.5f);
     }
 
-    if (canvasState.m_DragKind == DragKind::BOX_SELECT)
+    if (canvasState.m_DragType == DragType::BOX_SELECT)
     {
         const Rect box = MakeRectFromCorners(canvasState.m_DragStart, mouseScreen);
         drawList
@@ -1881,7 +1881,7 @@ void DrawCanvas(
     drawList->PopClipRect();
 
     // Tooltips (drawn through ImGui windows, so after the clip rectangle is popped).
-    if (hovered && canvasState.m_DragKind == DragKind::NONE)
+    if (hovered && canvasState.m_DragType == DragType::NONE)
     {
         if (canvasState.m_HoveredSocket != INVALID_INDEX)
         {

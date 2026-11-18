@@ -15,17 +15,17 @@
 namespace
 {
     using reflect::BinaryStatus;
-    using reflect::ContainerKind;
+    using reflect::ContainerType;
     using reflect::FieldInfo;
     using reflect::TypeInfo;
-    using reflect::TypeKind;
+    using reflect::TypeCode;
 
     static_assert(std::endian::native == std::endian::little, "the format stores values as they are in memory");
 
-    // TypeKind and ContainerKind numbers are stored in files: new values may only be appended.
-    static_assert(static_cast<u8>(TypeKind::STRING) == 12 && static_cast<u8>(TypeKind::ENUM) == 13);
-    static_assert(static_cast<u8>(TypeKind::STRUCT) == 14);
-    static_assert(static_cast<u8>(ContainerKind::ARRAY) == 1 && static_cast<u8>(ContainerKind::VECTOR) == 2);
+    // TypeCode and ContainerType numbers are stored in files: new values may only be appended.
+    static_assert(static_cast<u8>(TypeCode::STRING) == 12 && static_cast<u8>(TypeCode::ENUM) == 13);
+    static_assert(static_cast<u8>(TypeCode::STRUCT) == 14);
+    static_assert(static_cast<u8>(ContainerType::ARRAY) == 1 && static_cast<u8>(ContainerType::VECTOR) == 2);
 
     constexpr u32 MAX_NESTING_DEPTH = 256;  // the same guard as the JSON reader
     constexpr u32 MAX_VARINT_BYTES = 10;  // a u64 in 7-bit groups
@@ -49,39 +49,39 @@ namespace
     constexpr u32 HEADER_OFFSET_PAYLOAD_BYTES = 24;
     static_assert(HEADER_OFFSET_PAYLOAD_BYTES + sizeof(u64) == reflect::BINARY_HEADER_BYTES);
 
-    bool IsNumberKind(TypeKind kind)
+    bool IsNumberType(TypeCode kind)
     {
-        return kind >= TypeKind::I8 && kind <= TypeKind::F64;
+        return kind >= TypeCode::I8 && kind <= TypeCode::F64;
     }
 
-    bool IsIntegerKind(TypeKind kind)
+    bool IsIntegerType(TypeCode kind)
     {
-        return kind >= TypeKind::I8 && kind <= TypeKind::U64;
+        return kind >= TypeCode::I8 && kind <= TypeCode::U64;
     }
 
-    bool HasTypeIndex(TypeKind kind)
+    bool HasTypeIndex(TypeCode kind)
     {
-        return kind == TypeKind::STRUCT || kind == TypeKind::ENUM;
+        return kind == TypeCode::STRUCT || kind == TypeCode::ENUM;
     }
 
-    u32 GetScalarBytes(TypeKind kind)
+    u32 GetScalarBytes(TypeCode kind)
     {
         switch (kind)
         {
-            case TypeKind::BOOL:
-            case TypeKind::I8:
-            case TypeKind::U8:
+            case TypeCode::BOOL:
+            case TypeCode::I8:
+            case TypeCode::U8:
                 return 1;
-            case TypeKind::I16:
-            case TypeKind::U16:
+            case TypeCode::I16:
+            case TypeCode::U16:
                 return 2;
-            case TypeKind::I32:
-            case TypeKind::U32:
-            case TypeKind::F32:
+            case TypeCode::I32:
+            case TypeCode::U32:
+            case TypeCode::F32:
                 return 4;
-            case TypeKind::I64:
-            case TypeKind::U64:
-            case TypeKind::F64:
+            case TypeCode::I64:
+            case TypeCode::U64:
+            case TypeCode::F64:
                 return 8;
             default:
                 return 0;
@@ -159,7 +159,7 @@ namespace
     // True when the struct's memory is exactly its stored form, so a run of them can be copied in one call.
     bool IsPackedStruct(const TypeInfo& type)
     {
-        if (type.m_Kind != TypeKind::STRUCT || type.m_FieldCount == 0)
+        if (type.m_Type != TypeCode::STRUCT || type.m_FieldCount == 0)
         {
             return false;
         }
@@ -171,7 +171,7 @@ namespace
             const FieldInfo& field = type.m_Fields[i];
             const bool isTransient = (field.m_Flags & reflect::field_flags::TRANSIENT) != 0;
 
-            if (isTransient || field.m_Container == ContainerKind::VECTOR || field.m_Offset != expectedOffset)
+            if (isTransient || field.m_Container == ContainerType::VECTOR || field.m_Offset != expectedOffset)
             {
                 return false;
             }
@@ -181,7 +181,7 @@ namespace
                 return false;
             }
 
-            expectedOffset += field.m_ElementSize * (field.m_Container == ContainerKind::ARRAY ? field.m_Count : 1);
+            expectedOffset += field.m_ElementSize * (field.m_Container == ContainerType::ARRAY ? field.m_Count : 1);
         }
 
         return expectedOffset == type.m_Size;
@@ -189,12 +189,12 @@ namespace
 
     bool IsStoredAsInMemory(const TypeInfo& type)
     {
-        switch (type.m_Kind)
+        switch (type.m_Type)
         {
-            case TypeKind::NONE:
-            case TypeKind::STRING:
+            case TypeCode::NONE:
+            case TypeCode::STRING:
                 return false;
-            case TypeKind::STRUCT:
+            case TypeCode::STRUCT:
                 return IsPackedStruct(type);
             default:
                 return true;
@@ -234,7 +234,7 @@ namespace
         const TypeInfo& type
     )
     {
-        if (!HasTypeIndex(type.m_Kind) || ContainsType(types, &type))
+        if (!HasTypeIndex(type.m_Type) || ContainsType(types, &type))
         {
             return true;
         }
@@ -244,7 +244,7 @@ namespace
             return false;
         }
 
-        if (type.m_Kind == TypeKind::ENUM)
+        if (type.m_Type == TypeCode::ENUM)
         {
             return true;
         }
@@ -272,11 +272,11 @@ namespace
         return true;
     }
 
-    void AppendKindAndTypeIndex(WriteState& writer, const core::Array<const TypeInfo*>& types, const TypeInfo& type)
+    void AppendTypeAndTypeIndex(WriteState& writer, const core::Array<const TypeInfo*>& types, const TypeInfo& type)
     {
-        AppendU8(writer, static_cast<u8>(type.m_Kind));
+        AppendU8(writer, static_cast<u8>(type.m_Type));
 
-        if (HasTypeIndex(type.m_Kind))
+        if (HasTypeIndex(type.m_Type))
         {
             AppendVarint(writer, FindTypeIndex(types, &type));
         }
@@ -284,14 +284,14 @@ namespace
 
     void AppendSchema(WriteState& writer, const core::Array<const TypeInfo*>& types, const TypeInfo& root)
     {
-        AppendKindAndTypeIndex(writer, types, root);
+        AppendTypeAndTypeIndex(writer, types, root);
         AppendVarint(writer, types.m_Count);
 
         for (const TypeInfo* type : types)
         {
-            AppendU8(writer, static_cast<u8>(type->m_Kind));
+            AppendU8(writer, static_cast<u8>(type->m_Type));
 
-            if (type->m_Kind == TypeKind::ENUM)
+            if (type->m_Type == TypeCode::ENUM)
             {
                 AppendU8(writer, static_cast<u8>(type->m_Size));
                 AppendU8(writer, static_cast<u8>(type->m_IsEnumSigned));
@@ -328,12 +328,12 @@ namespace
                 AppendU64(writer, field.m_NameHash);
                 AppendU8(writer, static_cast<u8>(field.m_Container));
 
-                if (field.m_Container == ContainerKind::ARRAY)
+                if (field.m_Container == ContainerType::ARRAY)
                 {
                     AppendVarint(writer, field.m_Count);
                 }
 
-                AppendKindAndTypeIndex(writer, types, *field.m_Type);
+                AppendTypeAndTypeIndex(writer, types, *field.m_Type);
             }
         }
     }
@@ -342,12 +342,12 @@ namespace
 
     void WriteValue(WriteState& writer, const char* value, const TypeInfo& type)
     {
-        switch (type.m_Kind)
+        switch (type.m_Type)
         {
-            case TypeKind::NONE:
+            case TypeCode::NONE:
                 return;
 
-            case TypeKind::STRING:
+            case TypeCode::STRING:
             {
                 const std::string& text = *reinterpret_cast<const std::string*>(value);
                 AppendVarint(writer, text.size());
@@ -355,7 +355,7 @@ namespace
                 return;
             }
 
-            case TypeKind::STRUCT:
+            case TypeCode::STRUCT:
                 for (u32 i = 0; i < type.m_FieldCount; ++i)
                 {
                     const FieldInfo& field = type.m_Fields[i];
@@ -382,19 +382,19 @@ namespace
             return false;
         }
 
-        if (element.m_Kind == TypeKind::STRUCT)
+        if (element.m_Type == TypeCode::STRUCT)
         {
             return ContainsType(*writer.m_PackedStructs, &element);
         }
 
-        return element.m_Kind != TypeKind::STRING && element.m_Kind != TypeKind::NONE;
+        return element.m_Type != TypeCode::STRING && element.m_Type != TypeCode::NONE;
     }
 
     void WriteField(WriteState& writer, const char* object, const FieldInfo& field)
     {
         const char* address = object + field.m_Offset;
 
-        if (field.m_Container == ContainerKind::NONE)
+        if (field.m_Container == ContainerType::NONE)
         {
             WriteValue(writer, address, *field.m_Type);
             return;
@@ -403,7 +403,7 @@ namespace
         u64 count = field.m_Count;
         const char* elements = address;
 
-        if (field.m_Container == ContainerKind::VECTOR)
+        if (field.m_Container == ContainerType::VECTOR)
         {
             void* vector = const_cast<char*>(address);  // m_Data needs a non-const vector; nothing is modified
             count = field.m_VectorOperations->m_ElementCount(vector);
@@ -459,7 +459,7 @@ namespace
         const TypeInfo* m_BoundLocalType = nullptr;  // the current type the rows of m_LocalFields were bound to
         u32 m_FirstItem = 0;
         u32 m_ItemCount = 0;
-        TypeKind m_Kind = TypeKind::NONE;
+        TypeCode m_Type = TypeCode::NONE;
         u8 m_EnumBytes = 0;
         bool m_IsEnumSigned = false;
         bool m_IsEnumIdentity = false;  // every stored value has the same number in the current enum
@@ -473,8 +473,8 @@ namespace
         u64 m_NameHash = 0;
         u32 m_Count = 1;
         u32 m_TypeIndex = 0;
-        TypeKind m_Kind = TypeKind::NONE;
-        ContainerKind m_Container = ContainerKind::NONE;
+        TypeCode m_Type = TypeCode::NONE;
+        ContainerType m_Container = ContainerType::NONE;
     };
 
     struct WireEnumValue
@@ -611,7 +611,7 @@ namespace
         return true;
     }
 
-    bool ReadKind(ReadState& reader, TypeKind& kind)
+    bool ReadType(ReadState& reader, TypeCode& kind)
     {
         u8 raw = 0;
 
@@ -620,18 +620,18 @@ namespace
             return false;
         }
 
-        if (raw > static_cast<u8>(TypeKind::STRUCT))
+        if (raw > static_cast<u8>(TypeCode::STRUCT))
         {
             return Fail(reader, BinaryStatus::MALFORMED);
         }
 
-        kind = static_cast<TypeKind>(raw);
+        kind = static_cast<TypeCode>(raw);
         return true;
     }
 
-    bool ReadKindAndTypeIndex(ReadState& reader, TypeKind& kind, u32& typeIndex)
+    bool ReadTypeAndTypeIndex(ReadState& reader, TypeCode& kind, u32& typeIndex)
     {
-        if (!ReadKind(reader, kind))
+        if (!ReadType(reader, kind))
         {
             return false;
         }
@@ -701,19 +701,19 @@ namespace
                 return false;
             }
 
-            if (container > static_cast<u8>(ContainerKind::VECTOR))
+            if (container > static_cast<u8>(ContainerType::VECTOR))
             {
                 return Fail(reader, BinaryStatus::MALFORMED);
             }
 
-            field.m_Container = static_cast<ContainerKind>(container);
+            field.m_Container = static_cast<ContainerType>(container);
 
-            if (field.m_Container == ContainerKind::ARRAY && !ReadVarintU32(reader, field.m_Count))
+            if (field.m_Container == ContainerType::ARRAY && !ReadVarintU32(reader, field.m_Count))
             {
                 return false;
             }
 
-            if (!ReadKindAndTypeIndex(reader, field.m_Kind, field.m_TypeIndex))
+            if (!ReadTypeAndTypeIndex(reader, field.m_Type, field.m_TypeIndex))
             {
                 return false;
             }
@@ -727,9 +727,9 @@ namespace
         return true;
     }
 
-    bool IsValidTypeReference(const ReadState& reader, TypeKind kind, u32 typeIndex)
+    bool IsValidTypeReference(const ReadState& reader, TypeCode kind, u32 typeIndex)
     {
-        return !HasTypeIndex(kind) || (typeIndex < reader.m_Types.m_Count && reader.m_Types.m_Items[typeIndex].m_Kind == kind);
+        return !HasTypeIndex(kind) || (typeIndex < reader.m_Types.m_Count && reader.m_Types.m_Items[typeIndex].m_Type == kind);
     }
 
     u64 MultiplySaturated(u64 a, u64 b)
@@ -742,30 +742,30 @@ namespace
         return b > SATURATED_BYTES - a ? SATURATED_BYTES : a + b;
     }
 
-    u64 GetElementMinimumBytes(const ReadState& reader, TypeKind kind, u32 typeIndex)
+    u64 GetElementMinimumBytes(const ReadState& reader, TypeCode kind, u32 typeIndex)
     {
         switch (kind)
         {
-            case TypeKind::NONE:
+            case TypeCode::NONE:
                 return 0;
-            case TypeKind::STRING:
+            case TypeCode::STRING:
                 return 1;  // the length
-            case TypeKind::ENUM:
-            case TypeKind::STRUCT:
+            case TypeCode::ENUM:
+            case TypeCode::STRUCT:
                 return reader.m_Types.m_Items[typeIndex].m_MinimumBytes;
             default:
                 return GetScalarBytes(kind);
         }
     }
 
-    bool IsElementFixedSize(const ReadState& reader, TypeKind kind, u32 typeIndex)
+    bool IsElementFixedSize(const ReadState& reader, TypeCode kind, u32 typeIndex)
     {
-        if (kind == TypeKind::STRING)
+        if (kind == TypeCode::STRING)
         {
             return false;
         }
 
-        return kind != TypeKind::STRUCT || reader.m_Types.m_Items[typeIndex].m_IsFixedSize;
+        return kind != TypeCode::STRUCT || reader.m_Types.m_Items[typeIndex].m_IsFixedSize;
     }
 
     // Computes the minimum and fixed sizes. A struct can only contain itself through a vector, so a cycle through
@@ -797,21 +797,21 @@ namespace
         {
             const WireField& field = reader.m_Fields.m_Items[type.m_FirstItem + i];
 
-            if (field.m_Container == ContainerKind::VECTOR)
+            if (field.m_Container == ContainerType::VECTOR)
             {
                 minimumBytes = AddSaturated(minimumBytes, 1);  // the count
                 isFixedSize = false;
                 continue;
             }
 
-            if (field.m_Kind == TypeKind::STRUCT && !ComputeStructSizes(reader, field.m_TypeIndex, depth + 1))
+            if (field.m_Type == TypeCode::STRUCT && !ComputeStructSizes(reader, field.m_TypeIndex, depth + 1))
             {
                 return false;
             }
 
-            const u64 elementBytes = GetElementMinimumBytes(reader, field.m_Kind, field.m_TypeIndex);
+            const u64 elementBytes = GetElementMinimumBytes(reader, field.m_Type, field.m_TypeIndex);
             minimumBytes = AddSaturated(minimumBytes, MultiplySaturated(elementBytes, field.m_Count));
-            isFixedSize = isFixedSize && IsElementFixedSize(reader, field.m_Kind, field.m_TypeIndex);
+            isFixedSize = isFixedSize && IsElementFixedSize(reader, field.m_Type, field.m_TypeIndex);
         }
 
         type.m_MinimumBytes = minimumBytes;
@@ -820,9 +820,9 @@ namespace
         return true;
     }
 
-    bool ParseSchema(ReadState& reader, TypeKind& rootKind, u32& rootTypeIndex)
+    bool ParseSchema(ReadState& reader, TypeCode& rootType, u32& rootTypeIndex)
     {
-        if (!ReadKindAndTypeIndex(reader, rootKind, rootTypeIndex))
+        if (!ReadTypeAndTypeIndex(reader, rootType, rootTypeIndex))
         {
             return false;
         }
@@ -848,17 +848,17 @@ namespace
         {
             WireType& type = reader.m_Types.m_Items[i];
 
-            if (!ReadKind(reader, type.m_Kind))
+            if (!ReadType(reader, type.m_Type))
             {
                 return false;
             }
 
-            if (!HasTypeIndex(type.m_Kind))
+            if (!HasTypeIndex(type.m_Type))
             {
                 return Fail(reader, BinaryStatus::MALFORMED);
             }
 
-            const bool isParsed = type.m_Kind == TypeKind::ENUM ? ParseEnumType(reader, type) : ParseStructType(reader, type);
+            const bool isParsed = type.m_Type == TypeCode::ENUM ? ParseEnumType(reader, type) : ParseStructType(reader, type);
 
             if (!isParsed)
             {
@@ -866,14 +866,14 @@ namespace
             }
         }
 
-        if (GetRemainingBytes(reader) != 0 || !IsValidTypeReference(reader, rootKind, rootTypeIndex))
+        if (GetRemainingBytes(reader) != 0 || !IsValidTypeReference(reader, rootType, rootTypeIndex))
         {
             return Fail(reader, BinaryStatus::MALFORMED);
         }
 
         for (const WireField& field : reader.m_Fields)
         {
-            if (!IsValidTypeReference(reader, field.m_Kind, field.m_TypeIndex))
+            if (!IsValidTypeReference(reader, field.m_Type, field.m_TypeIndex))
             {
                 return Fail(reader, BinaryStatus::MALFORMED);
             }
@@ -916,8 +916,8 @@ namespace
     bool IsCopyableField(ReadState& reader, const WireField& wire, const FieldInfo& local, u32 expectedOffset)
     {
         const TypeInfo& element = *local.m_Type;
-        const bool isSameShape = wire.m_Kind == element.m_Kind && wire.m_Container == local.m_Container &&
-                                 wire.m_Container != ContainerKind::VECTOR && wire.m_Count == local.m_Count &&
+        const bool isSameShape = wire.m_Type == element.m_Type && wire.m_Container == local.m_Container &&
+                                 wire.m_Container != ContainerType::VECTOR && wire.m_Count == local.m_Count &&
                                  local.m_Offset == expectedOffset && local.m_ElementSize == element.m_Size;
 
         if (!isSameShape)
@@ -925,9 +925,9 @@ namespace
             return false;
         }
 
-        if (element.m_Kind != TypeKind::STRUCT)
+        if (element.m_Type != TypeCode::STRUCT)
         {
-            return IsNumberKind(element.m_Kind);  // bools are normalised and enums remapped one at a time
+            return IsNumberType(element.m_Type);  // bools are normalised and enums remapped one at a time
         }
 
         BindStruct(reader, wire.m_TypeIndex, element);
@@ -961,7 +961,7 @@ namespace
 
             if (canCopyWhole)
             {
-                expectedOffset += field->m_ElementSize * (field->m_Container == ContainerKind::ARRAY ? field->m_Count : 1);
+                expectedOffset += field->m_ElementSize * (field->m_Container == ContainerType::ARRAY ? field->m_Count : 1);
             }
         }
 
@@ -1010,19 +1010,19 @@ namespace
         bool m_IsSigned = false;
     };
 
-    NumberValue DecodeNumber(TypeKind kind, const u8* data)
+    NumberValue DecodeNumber(TypeCode kind, const u8* data)
     {
         NumberValue number;
-        number.m_IsFloat = kind == TypeKind::F32 || kind == TypeKind::F64;
-        number.m_IsSigned = kind >= TypeKind::I8 && kind <= TypeKind::I64;
+        number.m_IsFloat = kind == TypeCode::F32 || kind == TypeCode::F64;
+        number.m_IsSigned = kind >= TypeCode::I8 && kind <= TypeCode::I64;
 
-        if (kind == TypeKind::F32)
+        if (kind == TypeCode::F32)
         {
             f32 value = 0.0f;
             std::memcpy(&value, data, sizeof(value));
             number.m_Float = value;
         }
-        else if (kind == TypeKind::F64)
+        else if (kind == TypeCode::F64)
         {
             std::memcpy(&number.m_Float, data, sizeof(number.m_Float));
         }
@@ -1076,9 +1076,9 @@ namespace
         return true;
     }
 
-    bool StoreNumber(ReadState& reader, const NumberValue& number, TypeKind kind, void* target)
+    bool StoreNumber(ReadState& reader, const NumberValue& number, TypeCode kind, void* target)
     {
-        if (kind == TypeKind::F32 || kind == TypeKind::F64)
+        if (kind == TypeCode::F32 || kind == TypeCode::F64)
         {
             f64 value = number.m_Float;
 
@@ -1087,7 +1087,7 @@ namespace
                 value = number.m_IsSigned ? static_cast<f64>(number.m_Signed) : static_cast<f64>(number.m_Unsigned);
             }
 
-            if (kind == TypeKind::F64)
+            if (kind == TypeCode::F64)
             {
                 std::memcpy(target, &value, sizeof(value));
             }
@@ -1110,7 +1110,7 @@ namespace
 
         const u32 bytes = GetScalarBytes(kind);
         const u32 bits = bytes * 8;
-        const bool isSignedTarget = kind >= TypeKind::I8 && kind <= TypeKind::I64;
+        const bool isSignedTarget = kind >= TypeCode::I8 && kind <= TypeCode::I64;
         const u64 topBit = 1ull << (bits - 1);
         const u64 positiveLimit = isSignedTarget ? topBit - 1 : (bits == 64 ? ~0ull : (1ull << bits) - 1);
         const u64 negativeLimit = isSignedTarget ? topBit : 0;
@@ -1125,22 +1125,22 @@ namespace
         return true;
     }
 
-    bool SkipElements(ReadState& reader, TypeKind kind, u32 typeIndex, u64 count);
+    bool SkipElements(ReadState& reader, TypeCode kind, u32 typeIndex, u64 count);
     bool ReadField(ReadState& reader, const WireField& wire, char* object, const FieldInfo& local);
 
     bool SkipField(ReadState& reader, const WireField& wire)
     {
         u64 count = wire.m_Count;
 
-        if (wire.m_Container == ContainerKind::VECTOR && !ReadVarint(reader, count))
+        if (wire.m_Container == ContainerType::VECTOR && !ReadVarint(reader, count))
         {
             return false;
         }
 
-        return SkipElements(reader, wire.m_Kind, wire.m_TypeIndex, count);
+        return SkipElements(reader, wire.m_Type, wire.m_TypeIndex, count);
     }
 
-    bool SkipElements(ReadState& reader, TypeKind kind, u32 typeIndex, u64 count)
+    bool SkipElements(ReadState& reader, TypeCode kind, u32 typeIndex, u64 count)
     {
         const u64 elementBytes = GetElementMinimumBytes(reader, kind, typeIndex);
 
@@ -1160,7 +1160,7 @@ namespace
             return true;
         }
 
-        if (kind == TypeKind::STRING)
+        if (kind == TypeCode::STRING)
         {
             for (u64 i = 0; i < count; ++i)
             {
@@ -1198,25 +1198,25 @@ namespace
         return true;
     }
 
-    bool ReadEnumValue(ReadState& reader, TypeKind wireKind, u32 wireTypeIndex, void* target, const TypeInfo& local)
+    bool ReadEnumValue(ReadState& reader, TypeCode wireType, u32 wireTypeIndex, void* target, const TypeInfo& local)
     {
-        if (IsIntegerKind(wireKind))
+        if (IsIntegerType(wireType))
         {
             const u8* data = nullptr;
 
-            if (!TakeBytes(reader, GetScalarBytes(wireKind), data))
+            if (!TakeBytes(reader, GetScalarBytes(wireType), data))
             {
                 return false;
             }
 
-            const NumberValue number = DecodeNumber(wireKind, data);
+            const NumberValue number = DecodeNumber(wireType, data);
             reflect::WriteEnum(target, local, number.m_IsSigned ? number.m_Signed : static_cast<i64>(number.m_Unsigned));
             return true;
         }
 
-        if (wireKind != TypeKind::ENUM)
+        if (wireType != TypeCode::ENUM)
         {
-            return Fail(reader, BinaryStatus::KIND_MISMATCH);
+            return Fail(reader, BinaryStatus::TYPE_MISMATCH);
         }
 
         BindEnum(reader, wireTypeIndex, local);
@@ -1289,26 +1289,26 @@ namespace
         return true;
     }
 
-    bool ReadValue(ReadState& reader, TypeKind wireKind, u32 wireTypeIndex, char* target, const TypeInfo& local)
+    bool ReadValue(ReadState& reader, TypeCode wireType, u32 wireTypeIndex, char* target, const TypeInfo& local)
     {
-        switch (local.m_Kind)
+        switch (local.m_Type)
         {
-            case TypeKind::NONE:
-                return SkipElements(reader, wireKind, wireTypeIndex, 1);
+            case TypeCode::NONE:
+                return SkipElements(reader, wireType, wireTypeIndex, 1);
 
-            case TypeKind::STRUCT:
-                if (wireKind != TypeKind::STRUCT)
+            case TypeCode::STRUCT:
+                if (wireType != TypeCode::STRUCT)
                 {
-                    return Fail(reader, BinaryStatus::KIND_MISMATCH);
+                    return Fail(reader, BinaryStatus::TYPE_MISMATCH);
                 }
 
                 return ReadStruct(reader, wireTypeIndex, target, local);
 
-            case TypeKind::STRING:
+            case TypeCode::STRING:
             {
-                if (wireKind != TypeKind::STRING)
+                if (wireType != TypeCode::STRING)
                 {
-                    return Fail(reader, BinaryStatus::KIND_MISMATCH);
+                    return Fail(reader, BinaryStatus::TYPE_MISMATCH);
                 }
 
                 u64 length = 0;
@@ -1323,11 +1323,11 @@ namespace
                 return true;
             }
 
-            case TypeKind::BOOL:
+            case TypeCode::BOOL:
             {
-                if (wireKind != TypeKind::BOOL)
+                if (wireType != TypeCode::BOOL)
                 {
-                    return Fail(reader, BinaryStatus::KIND_MISMATCH);
+                    return Fail(reader, BinaryStatus::TYPE_MISMATCH);
                 }
 
                 u8 value = 0;
@@ -1341,46 +1341,46 @@ namespace
                 return true;
             }
 
-            case TypeKind::ENUM:
-                return ReadEnumValue(reader, wireKind, wireTypeIndex, target, local);
+            case TypeCode::ENUM:
+                return ReadEnumValue(reader, wireType, wireTypeIndex, target, local);
 
             default:
                 break;
         }
 
-        if (!IsNumberKind(wireKind))
+        if (!IsNumberType(wireType))
         {
-            return Fail(reader, BinaryStatus::KIND_MISMATCH);
+            return Fail(reader, BinaryStatus::TYPE_MISMATCH);
         }
 
         const u8* data = nullptr;
 
-        if (!TakeBytes(reader, GetScalarBytes(wireKind), data))
+        if (!TakeBytes(reader, GetScalarBytes(wireType), data))
         {
             return false;
         }
 
-        if (wireKind == local.m_Kind)
+        if (wireType == local.m_Type)
         {
-            std::memcpy(target, data, GetScalarBytes(wireKind));
+            std::memcpy(target, data, GetScalarBytes(wireType));
             return true;
         }
 
-        return StoreNumber(reader, DecodeNumber(wireKind, data), local.m_Kind, target);
+        return StoreNumber(reader, DecodeNumber(wireType, data), local.m_Type, target);
     }
 
     bool CanCopyWireElements(ReadState& reader, const WireField& wire, const FieldInfo& local)
     {
         const TypeInfo& element = *local.m_Type;
 
-        if (wire.m_Kind != element.m_Kind || local.m_ElementSize != element.m_Size)
+        if (wire.m_Type != element.m_Type || local.m_ElementSize != element.m_Size)
         {
             return false;
         }
 
-        if (element.m_Kind != TypeKind::STRUCT)
+        if (element.m_Type != TypeCode::STRUCT)
         {
-            return IsNumberKind(element.m_Kind);
+            return IsNumberType(element.m_Type);
         }
 
         BindStruct(reader, wire.m_TypeIndex, element);
@@ -1391,24 +1391,24 @@ namespace
     {
         char* address = object + local.m_Offset;
 
-        if ((wire.m_Container == ContainerKind::NONE) != (local.m_Container == ContainerKind::NONE))
+        if ((wire.m_Container == ContainerType::NONE) != (local.m_Container == ContainerType::NONE))
         {
-            return Fail(reader, BinaryStatus::KIND_MISMATCH);
+            return Fail(reader, BinaryStatus::TYPE_MISMATCH);
         }
 
-        if (wire.m_Container == ContainerKind::NONE)
+        if (wire.m_Container == ContainerType::NONE)
         {
-            return ReadValue(reader, wire.m_Kind, wire.m_TypeIndex, address, *local.m_Type);
+            return ReadValue(reader, wire.m_Type, wire.m_TypeIndex, address, *local.m_Type);
         }
 
         u64 count = wire.m_Count;
 
-        if (wire.m_Container == ContainerKind::VECTOR && !ReadVarint(reader, count))
+        if (wire.m_Container == ContainerType::VECTOR && !ReadVarint(reader, count))
         {
             return false;
         }
 
-        const u64 elementBytes = GetElementMinimumBytes(reader, wire.m_Kind, wire.m_TypeIndex);
+        const u64 elementBytes = GetElementMinimumBytes(reader, wire.m_Type, wire.m_TypeIndex);
 
         if (elementBytes == 0)
         {
@@ -1425,7 +1425,7 @@ namespace
         char* elements = address;
         u64 readCount = count < local.m_Count ? count : local.m_Count;
 
-        if (local.m_Container == ContainerKind::VECTOR)
+        if (local.m_Container == ContainerType::VECTOR)
         {
             if (local.m_ElementSize > 0 && count > MAX_VECTOR_LOCAL_BYTES / local.m_ElementSize)
             {
@@ -1456,7 +1456,7 @@ namespace
             {
                 for (u64 i = 0; i < readCount; ++i)
                 {
-                    if (!ReadValue(reader, wire.m_Kind, wire.m_TypeIndex, elements + i * local.m_ElementSize, *local.m_Type))
+                    if (!ReadValue(reader, wire.m_Type, wire.m_TypeIndex, elements + i * local.m_ElementSize, *local.m_Type))
                     {
                         return false;
                     }
@@ -1464,7 +1464,7 @@ namespace
             }
         }
 
-        return SkipElements(reader, wire.m_Kind, wire.m_TypeIndex, count - readCount);
+        return SkipElements(reader, wire.m_Type, wire.m_TypeIndex, count - readCount);
     }
 
     u32 GetU32(const u8* data)
@@ -1507,8 +1507,8 @@ namespace reflect
                 return "TRUNCATED";
             case BinaryStatus::MALFORMED:
                 return "MALFORMED";
-            case BinaryStatus::KIND_MISMATCH:
-                return "KIND_MISMATCH";
+            case BinaryStatus::TYPE_MISMATCH:
+                return "TYPE_MISMATCH";
             case BinaryStatus::VALUE_OUT_OF_RANGE:
                 return "VALUE_OUT_OF_RANGE";
             case BinaryStatus::UNKNOWN_ENUM_VALUE:
@@ -1622,14 +1622,14 @@ namespace reflect
         reader.m_Data = bytes.data();
         reader.m_Position = BINARY_HEADER_BYTES;
         reader.m_End = schemaEnd;
-        TypeKind rootKind = TypeKind::NONE;
+        TypeCode rootType = TypeCode::NONE;
         u32 rootTypeIndex = 0;
 
-        if (ParseSchema(reader, rootKind, rootTypeIndex))
+        if (ParseSchema(reader, rootType, rootTypeIndex))
         {
             reader.m_End = fileEnd;
 
-            if (ReadValue(reader, rootKind, rootTypeIndex, static_cast<char*>(object), type) && reader.m_Position != fileEnd)
+            if (ReadValue(reader, rootType, rootTypeIndex, static_cast<char*>(object), type) && reader.m_Position != fileEnd)
             {
                 Fail(reader, BinaryStatus::MALFORMED);
             }

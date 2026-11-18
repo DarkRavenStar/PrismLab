@@ -68,7 +68,7 @@ void CompareRenderedPaths(Device& device, const char* shaderDirectory, u32 insta
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = instances, .m_MaterialVariantCount = 32 }, 1.0f);
     const CullView cullView =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
     ViewParameters view;
     view.m_ViewProjection = scene.m_ViewProjection;
     view.m_CameraPosition = scene.m_CameraPosition;
@@ -230,7 +230,7 @@ int main(int argc, char** argv)
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = instanceCount }, 16.0f / 9.0f);
     const CullView view =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
     // CPU reference: visible rows in row order, grouped by mesh.
     std::vector<u32> cpuRows;
@@ -296,7 +296,7 @@ int main(int argc, char** argv)
 
     // A pass nobody draws in: everything is culled.
     const CullView depthView =
-        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::DEPTH);
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::DEPTH);
     GpuCullReadback emptyReadback;
     Check
     (

@@ -54,15 +54,15 @@ volatile f64 g_Sink = 0; // keeps the optimiser from dropping the measured loops
 
 f64 ReadNumericValue(const char* address, const reflect::TypeInfo& type)
 {
-    switch (type.m_Kind)
+    switch (type.m_Type)
     {
-        case reflect::TypeKind::F32:
+        case reflect::TypeCode::F32:
             return *reinterpret_cast<const f32*>(address);
-        case reflect::TypeKind::I32:
+        case reflect::TypeCode::I32:
             return *reinterpret_cast<const i32*>(address);
-        case reflect::TypeKind::U32:
+        case reflect::TypeCode::U32:
             return *reinterpret_cast<const u32*>(address);
-        case reflect::TypeKind::BOOL:
+        case reflect::TypeCode::BOOL:
             return *reinterpret_cast<const bool*>(address) ? 1.0 : 0.0;
         default:
             return 0.0;
@@ -120,7 +120,7 @@ int main()
                 const char* itemAddress = reinterpret_cast<const char*>(&item);
                 for (const reflect::FieldInfo& field : reflect::Fields(*itemType))
                 {
-                    if (field.m_Container == reflect::ContainerKind::NONE)
+                    if (field.m_Container == reflect::ContainerType::NONE)
                     {
                         sum += ReadNumericValue(itemAddress + field.m_Offset, *field.m_Type);
                     }

@@ -86,7 +86,7 @@ bool AddSockets(
     {
         return true;
     }
-    if (list->m_Kind != reflect::ValueKind::LIST)
+    if (list->m_Type != reflect::MetaValueType::LIST)
     {
         ReportRecordError(errors, record, isInputList ? "inputs must be a list" : "outputs must be a list");
         return false;
@@ -107,7 +107,7 @@ bool AddSockets(
             );
             return false;
         }
-        DefaultKind defaultKind = type == SocketType::SURFACE ? DefaultKind::LINK_REQUIRED : DefaultKind::VALUE;
+        DefaultType defaultType = type == SocketType::SURFACE ? DefaultType::LINK_REQUIRED : DefaultType::VALUE;
         Vec4 value;
         Attribute attribute = Attribute::UV;
         const std::string_view defaultText = item.m_Default;
@@ -123,7 +123,7 @@ bool AddSockets(
                 ReportRecordError(errors, record, std::string("unknown attribute default '") + item.m_Default + "'");
                 return false;
             }
-            defaultKind = DefaultKind::ATTRIBUTE;
+            defaultType = DefaultType::ATTRIBUTE;
         }
         else if (!defaultText.empty())
         {
@@ -143,7 +143,7 @@ bool AddSockets(
         }
         sockets.m_Name.emplace_back(item.m_Key);
         sockets.m_Type.push_back(type);
-        sockets.m_DefaultKind.push_back(defaultKind);
+        sockets.m_DefaultType.push_back(defaultType);
         sockets.m_Default.push_back(value);
         sockets.m_Attribute.push_back(attribute);
         sockets.m_Op.push_back(PASS_THROUGH_OP);
@@ -168,7 +168,7 @@ const OpKeyword* FindOpKeyword(const char* name)
 const char* EntryText(const reflect::Record& record, const char* key)
 {
     const reflect::MetaValue* entry = reflect::FindEntry(record, key);
-    return entry && entry->m_Kind != reflect::ValueKind::LIST && entry->m_Kind != reflect::ValueKind::OBJECT
+    return entry && entry->m_Type != reflect::MetaValueType::LIST && entry->m_Type != reflect::MetaValueType::OBJECT
                ? entry->m_Text
                : "";
 }
@@ -264,7 +264,7 @@ bool AddMaterialX(
     return true;
 }
 
-bool AddKind(NodeCatalog& catalog, const reflect::Record& record, std::string* errors)
+bool AddNodeType(NodeCatalog& catalog, const reflect::Record& record, std::string* errors)
 {
     const u32 inputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
     if (!AddSockets(catalog, record, reflect::FindEntry(record, "inputs"), true, errors))
@@ -329,7 +329,7 @@ bool AddKind(NodeCatalog& catalog, const reflect::Record& record, std::string* e
     }
     else if (nodeOp == Op::CALL)
     {
-        u32 found = INVALID_KIND;
+        u32 found = INVALID_TYPE;
         for (u32 i = 0; i < static_cast<u32>(Builtin::STRING_COUNT); ++i)
         {
             if (std::strcmp(EntryText(record, "cpu"), BUILTIN_NAMES[i]) == 0)
@@ -337,7 +337,7 @@ bool AddKind(NodeCatalog& catalog, const reflect::Record& record, std::string* e
                 found = i;
             }
         }
-        if (found == INVALID_KIND || EntryText(record, "hlsl")[0] == '\0')
+        if (found == INVALID_TYPE || EntryText(record, "hlsl")[0] == '\0')
         {
             ReportRecordError
             (
@@ -444,21 +444,21 @@ bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& out, std::
     bool ok = true;
     for (const reflect::Record* record : reflect::FindRecords(registry, "node"))
     {
-        if (FindKind(out, record->m_Name) != INVALID_KIND)
+        if (FindNodeType(out, record->m_Name) != INVALID_TYPE)
         {
             ReportRecordError(errors, *record, "defined twice");
             ok = false;
             continue;
         }
         const size_t socketsBefore = out.m_Sockets.m_Name.size();
-        if (!AddKind(out, *record, errors))
+        if (!AddNodeType(out, *record, errors))
         {
             ok = false;
             // Drop the half-added sockets so the tables stay consistent.
             SocketTable& s = out.m_Sockets;
             s.m_Name.resize(socketsBefore);
             s.m_Type.resize(socketsBefore);
-            s.m_DefaultKind.resize(socketsBefore);
+            s.m_DefaultType.resize(socketsBefore);
             s.m_Default.resize(socketsBefore);
             s.m_Attribute.resize(socketsBefore);
             s.m_Op.resize(socketsBefore);
@@ -477,7 +477,7 @@ bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& out, std::
     return ok;
 }
 
-u32 FindKind(const NodeCatalog& catalogue, std::string_view name)
+u32 FindNodeType(const NodeCatalog& catalogue, std::string_view name)
 {
     for (u32 i = 0; i < catalogue.Count(); ++i)
     {
@@ -486,7 +486,7 @@ u32 FindKind(const NodeCatalog& catalogue, std::string_view name)
             return i;
         }
     }
-    return INVALID_KIND;
+    return INVALID_TYPE;
 }
 
 ValueType ValueTypeOf(SocketType type)
@@ -530,7 +530,7 @@ graph::Error AddMaterialNode(graph::Graph& graph, const NodeCatalog& catalogue, 
         outputs.push_back(static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[kind] + i]
         ));
     }
-    return graph::AddNode(graph, { .m_Kind = kind, .m_InputTypes = inputs, .m_OutputTypes = outputs }, outNode);
+    return graph::AddNode(graph, { .m_Type = kind, .m_InputTypes = inputs, .m_OutputTypes = outputs }, outNode);
 }
 
 graph::TypeRules MakeTypeRules()

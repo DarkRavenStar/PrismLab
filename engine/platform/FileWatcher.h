@@ -26,7 +26,7 @@ namespace platform
 {
     constexpr u32 FILE_WATCHER_DEFAULT_BUFFER_BYTES = 64 * 1024;
 
-    enum class FileChangeKind : u8
+    enum class FileChangeType : u8
     {
         ADDED,
         REMOVED,
@@ -40,7 +40,7 @@ namespace platform
     {
         const char* m_RelativePath = "";  // UTF-8, '/' separated, relative to the root, zero terminated
         u32 m_PathLength = 0;
-        FileChangeKind m_Kind = FileChangeKind::MODIFIED;
+        FileChangeType m_Type = FileChangeType::MODIFIED;
     };
 
     // The changes found by one poll. The pointers stay valid until the next poll or until the watcher is destroyed.

@@ -61,7 +61,7 @@ scene::SetSceneBackend(tables, scene::SceneBackend::ENTITIES);  // same API, pro
 scene::UpdateTransforms(tables, jobs);
 
 scene::EntityScene world(jobs);                               // the entity store scene on its own
-const entities::EntityHandle lamp = scene::CreateLight(world, { .m_Local = local }, { .m_Kind = scene::LightKind::SPOT });
+const entities::EntityHandle lamp = scene::CreateLight(world, { .m_Local = local }, { .m_Type = scene::LightType::SPOT });
 scene::SetSelected(world, lamp, true);                      // a tag: the next flush moves the entity to another archetype
 scene::Update(world, deltaSeconds);                         // cascade, propagation, extraction
 ```
@@ -158,7 +158,7 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
   - Size-check it in `CheckSavedColumns`.
 - A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](Scene.cpp).
   Rows of one level are independent, so a row may read its parent's row and write only its own.
-- A new undoable edit: a `EditKind` value, its fields in `SceneEdit`, a case in `Apply` and an `Edit...` function in [SceneHistory.cpp](SceneHistory.cpp).
+- A new undoable edit: a `EditType` value, its fields in `SceneEdit`, a case in `Apply` and an `Edit...` function in [SceneHistory.cpp](SceneHistory.cpp).
 
 ## Run it by hand
 

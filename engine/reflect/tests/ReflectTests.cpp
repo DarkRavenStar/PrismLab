@@ -127,7 +127,7 @@ TEST_CASE("FieldsInDeclarationOrder")
     const reflect::FieldInfo* scale = reflect::FindField(*transformType, "m_Scale");
     REQUIRE(scale != nullptr);
     CHECK(scale->m_Offset == offsetof(reflect_test::scene::Transform, m_Scale));
-    CHECK(scale->m_Type->m_Kind == reflect::TypeKind::F32);
+    CHECK(scale->m_Type->m_Type == reflect::TypeCode::F32);
     const reflect::Attribute* minAttribute =
         reflect::FindAttribute(scale->m_Attributes, scale->m_AttributeCount, "min");
     REQUIRE(minAttribute != nullptr);
@@ -140,7 +140,7 @@ TEST_CASE("FieldsInDeclarationOrder")
 
     const reflect::FieldInfo* bounds = reflect::FindField(*transformType, "m_Bounds");
     REQUIRE(bounds != nullptr);
-    CHECK((bounds->m_Container == reflect::ContainerKind::ARRAY && bounds->m_Count == 2));
+    CHECK((bounds->m_Container == reflect::ContainerType::ARRAY && bounds->m_Count == 2));
     CHECK(bounds->m_Type == reflect::TypeOf<reflect_test::Vec3>(TestRegistry()));
     CHECK((reflect::FindField(*transformType, "m_CacheKey")->m_Flags & reflect::field_flags::TRANSIENT) != 0);
     CHECK(reflect::FindField(*transformType, "m_UserData") == nullptr);
@@ -162,7 +162,7 @@ TEST_CASE("EnumsAndRecords")
     const std::vector<const reflect::Record*> nodeRecords = reflect::FindRecords(TestRegistry(), "node");
     REQUIRE(nodeRecords.size() == 2);
     const reflect::MetaValue* inputs = reflect::FindEntry(*nodeRecords[0], "inputs");
-    REQUIRE((inputs != nullptr && inputs->m_Kind == reflect::ValueKind::LIST && inputs->m_ItemCount == 3));
+    REQUIRE((inputs != nullptr && inputs->m_Type == reflect::MetaValueType::LIST && inputs->m_ItemCount == 3));
     CHECK
     (
         (std::strcmp(inputs->m_Items[0].m_Key, "factor") == 0 && std::strcmp(inputs->m_Items[0].m_Default, "0.5") == 0)
@@ -294,7 +294,7 @@ TEST_CASE("SameFileNameInTwoFolders")
 }
 
 // Command-line flags generated from the type tables (reflect/CommandLine.h).
-TEST_CASE("CommandLineSetsEveryFieldKind")
+TEST_CASE("CommandLineSetsEveryFieldType")
 {
     REQUIRE(FinalizeTestRegistry());
     reflect_test::scene::Transform transform;

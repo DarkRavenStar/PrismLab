@@ -83,7 +83,7 @@ bool MockDocument::Redo()
 
 u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
 {
-    const NodeKind& kind = MockNodeKinds()[kindIndex];
+    const NodeType& kind = MockNodeTypes()[kindIndex];
     PushUndo("Add node");
     ui::NodeRow node;
     node.m_Title = kind.m_Name;
@@ -108,7 +108,7 @@ u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
         }
     }
     m_Rows.m_Nodes.push_back(node);
-    m_Rows.m_NodeKinds.push_back(kindIndex);
+    m_Rows.m_NodeTypes.push_back(kindIndex);
     return static_cast<u32>(m_Rows.m_Nodes.size() - 1);
 }
 
@@ -126,7 +126,7 @@ u32 MockDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
     m_Rows.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} });
     m_Rows.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} });
     m_Rows.m_Nodes.push_back(node);
-    m_Rows.m_NodeKinds.push_back(ui::INVALID_INDEX);
+    m_Rows.m_NodeTypes.push_back(ui::INVALID_INDEX);
     return static_cast<u32>(m_Rows.m_Nodes.size() - 1);
 }
 
@@ -235,7 +235,7 @@ void MockDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8
         }
         node.m_FirstSocket = firstSocket;
         remaining.m_Nodes.push_back(node);
-        remaining.m_NodeKinds.push_back(m_Rows.m_NodeKinds[i]);
+        remaining.m_NodeTypes.push_back(m_Rows.m_NodeTypes[i]);
     }
     for (const ui::LinkRow& link : m_Rows.m_Links)
     {

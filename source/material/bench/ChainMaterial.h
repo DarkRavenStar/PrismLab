@@ -19,7 +19,7 @@ inline void BuildChain(graph::Graph& g, const NodeCatalog& catalog, u32 nodeCoun
     auto add = [&](const char* kind)
     {
         graph::NodeHandle n;
-        AddMaterialNode(g, catalog, FindKind(catalog, kind), &n);
+        AddMaterialNode(g, catalog, FindNodeType(catalog, kind), &n);
         return n;
     };
     auto linkSockets = [&](graph::NodeHandle a, u32 out, graph::NodeHandle b, u32 in)

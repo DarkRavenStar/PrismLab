@@ -147,15 +147,15 @@ TEST_CASE(DocumentFileReadingFollowsTheJsonRules)
     DocumentFile file;
     std::string error;
     // Unknown keys are skipped, missing keys keep their defaults.
-    TEST_REQUIRE(ReadDocumentText(registry, R"({"m_Version":1,"m_Future":{"a":[1,2,3]},"m_Nodes":[{"m_Kind":"MixColor","m_Other":7}]})", file, &error));
+    TEST_REQUIRE(ReadDocumentText(registry, R"({"m_Version":1,"m_Future":{"a":[1,2,3]},"m_Nodes":[{"m_Type":"MixColor","m_Other":7}]})", file, &error));
     TEST_REQUIRE(file.m_Nodes.size() == 1);
-    TEST_CHECK(file.m_Nodes[0].m_Kind == "MixColor");
+    TEST_CHECK(file.m_Nodes[0].m_Type == "MixColor");
     TEST_CHECK(file.m_Nodes[0].m_Settings.m_Width == DEFAULT_WIDTH);
     TEST_CHECK(file.m_Type == DOCUMENT_TYPE_MATERIAL);
     // Truncated and malformed text is an error with a position, and the output object is untouched.
     DocumentFile untouched;
     untouched.m_Nodes.resize(2);
-    TEST_CHECK(!ReadDocumentText(registry, R"({"m_Nodes":[{"m_Kind":)", untouched, &error));
+    TEST_CHECK(!ReadDocumentText(registry, R"({"m_Nodes":[{"m_Type":)", untouched, &error));
     TEST_CHECK(!error.empty());
     TEST_CHECK(untouched.m_Nodes.size() == 2);
 }
@@ -173,10 +173,10 @@ TEST_CASE(DocumentFileValidationRejectsWhatCannotBeBuilt)
     TEST_CHECK(!ValidateDocumentFile(newer, &error));
     TEST_CHECK(error.find("version") != std::string::npos);
 
-    DocumentFile unknownKind = good;
-    unknownKind.m_Nodes[0].m_Kind = "NoSuchNode";
-    TEST_CHECK(!ValidateDocumentFile(unknownKind, &error));
-    TEST_CHECK(BuildDocumentFromFile(unknownKind, "x", &error) == nullptr);
+    DocumentFile unknownType = good;
+    unknownType.m_Nodes[0].m_Type = "NoSuchNode";
+    TEST_CHECK(!ValidateDocumentFile(unknownType, &error));
+    TEST_CHECK(BuildDocumentFromFile(unknownType, "x", &error) == nullptr);
 
     DocumentFile badLink = good;
     badLink.m_Links.push_back({ 0, 0, 9999, 0 });
@@ -377,8 +377,8 @@ TEST_CASE(DocumentValidationRejectsDoubleInputsAndCycles)
     // A cycle: two MixColor nodes feeding each other (output 0 into input 0 both ways; the ranges are valid).
     DocumentFile loop;
     loop.m_Nodes.resize(2);
-    loop.m_Nodes[0].m_Kind = "MixColor";
-    loop.m_Nodes[1].m_Kind = "MixColor";
+    loop.m_Nodes[0].m_Type = "MixColor";
+    loop.m_Nodes[1].m_Type = "MixColor";
     loop.m_Links.push_back({ 0, 0, 1, 0 });
     loop.m_Links.push_back({ 1, 0, 0, 0 });
     TEST_CHECK(!ValidateDocumentFile(loop, &error));
@@ -390,8 +390,8 @@ TEST_CASE(DocumentLoadCountsLinksTheGraphRefuses)
 {
     TEST_REQUIRE(IsMaterialSceneAvailable());
     const material::NodeCatalog& catalogue = MaterialCatalogue();
-    const u32 mix = material::FindKind(catalogue, "MixColor");
-    TEST_REQUIRE(mix != material::INVALID_KIND);
+    const u32 mix = material::FindNodeType(catalogue, "MixColor");
+    TEST_REQUIRE(mix != material::INVALID_TYPE);
     // Two nodes linked both ways: the second link closes a cycle, which the graph refuses. The description path has no
     // validation (a MaterialX import), so the document must report the link it left out instead of dropping it silently.
     // The link must pass the type rule on its own, so pick an input whose type equals the type of output 0.
@@ -438,12 +438,12 @@ TEST_CASE(NodeSettingsAreSavedBySlotNotByListPosition)
     TEST_CHECK(file.m_Nodes[1].m_Settings.m_Width == DEFAULT_WIDTH);
 }
 
-TEST_CASE(UnknownNodeKindIsRefusedNotIndexed)
+TEST_CASE(UnknownNodeTypeIsRefusedNotIndexed)
 {
     TEST_REQUIRE(IsMaterialSceneAvailable());
     std::unique_ptr<MaterialDocument> document = MakeMaterialDocument({}, "kinds");
     TEST_REQUIRE(document != nullptr);
-    TEST_CHECK(document->AddSceneNode("NoSuchNodeKind", { 0.0f, 0.0f }) == ui::INVALID_INDEX);
+    TEST_CHECK(document->AddSceneNode("NoSuchNodeType", { 0.0f, 0.0f }) == ui::INVALID_INDEX);
     TEST_CHECK(document->View().m_Nodes.empty());
 }
 

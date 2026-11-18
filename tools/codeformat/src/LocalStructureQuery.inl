@@ -8,19 +8,19 @@ namespace
 {
 bool IsTrivia(const TokenTable& tokens, u32 i)
 {
-    return IsCommentKind(tokens.m_Kinds[i]) || tokens.m_Kinds[i] == TokenKind::PREPROCESSOR;
+    return IsCommentType(tokens.m_Types[i]) || tokens.m_Types[i] == TokenType::PREPROCESSOR;
 }
 
 bool IsPunctuationCharacter(const SourceText& source, const TokenTable& tokens, u32 i, char c)
 {
-    return tokens.m_Kinds[i] == TokenKind::PUNCTUATION && source.m_Text[tokens.m_Offsets[i]] == c;
+    return tokens.m_Types[i] == TokenType::PUNCTUATION && source.m_Text[tokens.m_Offsets[i]] == c;
 }
 
 u32 FindLocalPartnerBracket(const StructureQuery& query, u32 token)
 {
     const SourceText& source = *query.source;
     const TokenTable& tokens = *query.tokens;
-    if (tokens.m_Kinds[token] != TokenKind::PUNCTUATION)
+    if (tokens.m_Types[token] != TokenType::PUNCTUATION)
     {
         return INVALID_INDEX;
     }
@@ -56,7 +56,7 @@ u32 FindLocalPartnerBracket(const StructureQuery& query, u32 token)
          j >= 0 && j < static_cast<std::int64_t>(tokens.Count());
          j += direction)
     {
-        if (tokens.m_Kinds[j] != TokenKind::PUNCTUATION)
+        if (tokens.m_Types[j] != TokenType::PUNCTUATION)
         {
             continue;
         }
@@ -77,7 +77,7 @@ u32 FindLocalPartnerBracket(const StructureQuery& query, u32 token)
     return INVALID_INDEX;
 }
 
-u8 GetLocalBraceKind(const StructureQuery& q, u32 open);
+u8 GetLocalBraceType(const StructureQuery& q, u32 open);
 
 u8 ClassifyBraceLocally(const StructureQuery& q, u32 open)
 {
@@ -107,7 +107,7 @@ u8 ClassifyBraceLocally(const StructureQuery& q, u32 open)
             continue;
         }
         bool isStatementBoundary = false;
-        if (tokens.m_Kinds[t] == TokenKind::IDENTIFIER)
+        if (tokens.m_Types[t] == TokenType::IDENTIFIER)
         {
             const std::string_view word = source.m_Text.substr(tokens.m_Offsets[t], tokens.m_Lengths[t]);
             if (IsTypeKeyword(word))
@@ -119,7 +119,7 @@ u8 ClassifyBraceLocally(const StructureQuery& q, u32 open)
                 state |= FLAG_TYPE_KEYWORD | FLAG_ENUM_KEYWORD;
             }
         }
-        else if (tokens.m_Kinds[t] == TokenKind::PUNCTUATION)
+        else if (tokens.m_Types[t] == TokenType::PUNCTUATION)
         {
             switch (source.m_Text[tokens.m_Offsets[t]])
             {
@@ -150,7 +150,7 @@ u8 ClassifyBraceLocally(const StructureQuery& q, u32 open)
                 case '}':
                 {
                     const u32 openingBrace = FindLocalPartnerBracket(q, t);
-                    if (openingBrace != INVALID_INDEX && GetLocalBraceKind(q, openingBrace) == StructureTable::BRACE_LIST)
+                    if (openingBrace != INVALID_INDEX && GetLocalBraceType(q, openingBrace) == StructureTable::BRACE_LIST)
                     {
                         j = static_cast<std::int64_t>(openingBrace);  // part of this statement: skip over the list
                     }
@@ -172,24 +172,24 @@ u8 ClassifyBraceLocally(const StructureQuery& q, u32 open)
     u32 parent = StructureTable::BRACE_BLOCK;
     if (enclosingBrace != INVALID_INDEX && prev != INVALID_INDEX && IsPunctuationCharacter(source, tokens, prev, '{'))
     {
-        parent = GetLocalBraceKind(q, enclosingBrace);
+        parent = GetLocalBraceType(q, enclosingBrace);
     }
     return ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
 }
 
-u8 GetLocalBraceKind(const StructureQuery& q, u32 open)
+u8 GetLocalBraceType(const StructureQuery& q, u32 open)
 {
     auto& scratch = *static_cast<LocalQueryMemo*>(q.scratch);
     for (std::size_t i = 0; i < scratch.m_OpenBraces.size(); ++i)
     {
         if (scratch.m_OpenBraces[i] == open)
         {
-            return scratch.m_BraceKinds[i];
+            return scratch.m_BraceTypes[i];
         }
     }
     const u8 kind = ClassifyBraceLocally(q, open);
     scratch.m_OpenBraces.push_back(open);
-    scratch.m_BraceKinds.push_back(kind);
+    scratch.m_BraceTypes.push_back(kind);
     return kind;
 }
 
@@ -198,20 +198,20 @@ u32 FindFullPartnerBracket(const StructureQuery& q, u32 token)
     return q.annotation->m_PartnerTokens[token];
 }
 
-u8 GetFullBraceKind(const StructureQuery& q, u32 open)
+u8 GetFullBraceType(const StructureQuery& q, u32 open)
 {
-    return q.annotation->m_BraceKinds[open];
+    return q.annotation->m_BraceTypes[open];
 }
 }  // namespace
 
 StructureQuery MakeFullQuery(const SourceText& source, const TokenTable& tokens, const StructureTable& annotation)
 {
-    return StructureQuery{ &FindFullPartnerBracket, &GetFullBraceKind, &source, &tokens, &annotation, nullptr };
+    return StructureQuery{ &FindFullPartnerBracket, &GetFullBraceType, &source, &tokens, &annotation, nullptr };
 }
 
 StructureQuery MakeLocalQuery(const SourceText& source, const TokenTable& tokens, LocalQueryMemo& scratch)
 {
     scratch.m_OpenBraces.clear();
-    scratch.m_BraceKinds.clear();
-    return StructureQuery{ &FindLocalPartnerBracket, &GetLocalBraceKind, &source, &tokens, nullptr, &scratch };
+    scratch.m_BraceTypes.clear();
+    return StructureQuery{ &FindLocalPartnerBracket, &GetLocalBraceType, &source, &tokens, nullptr, &scratch };
 }

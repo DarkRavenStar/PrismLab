@@ -42,7 +42,7 @@ constexpr u32 FRAME_DESCRIPTOR_SETS = 4096;
 constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
 constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS;  // frame begin/end, then begin/end per scope
 
-enum class SamplerKind : u8
+enum class SamplerType : u8
 {
     NONE,
     NEAREST_CLAMP,  // sampled depth (shadow maps, Hi-Z build) and compute-written float data (Hi-Z levels): exact texels
@@ -50,7 +50,7 @@ enum class SamplerKind : u8
     LINEAR_REPEAT_MIPS,
     LINEAR_CLAMP,  // environment, lookup tables, frame-graph targets
     LINEAR_CLAMP_MIPS,
-    SAMPLER_KIND_COUNT,
+    SAMPLER_TYPE_COUNT,
 };
 
 struct VulkanBuffer
@@ -75,7 +75,7 @@ struct VulkanTexture
     u32 m_LayerCount = 1;
     u32 m_BindlessIndex = INVALID_BINDLESS_INDEX;
     u32 m_BindlessMetadata = 0;
-    SamplerKind m_SamplerKind = SamplerKind::NONE;
+    SamplerType m_SamplerType = SamplerType::NONE;
     bool m_IsAliased = false;  // memory belongs to an aliasing block (not freed with the image)
     // Aliased storage textures: the frame (VulkanDevice::m_FrameIndex) of the last storage write. The first write of a frame
     // discards the old contents (another image may have used the memory since).
@@ -219,7 +219,7 @@ struct VulkanDevice
     std::vector<VulkanShader> m_Shaders;
     std::vector<VulkanGraphicsPipeline> m_GraphicsPipelines;
     std::vector<VulkanComputePipeline> m_ComputePipelines;
-    VkSampler m_Samplers[static_cast<u32>(SamplerKind::SAMPLER_KIND_COUNT)] = {};
+    VkSampler m_Samplers[static_cast<u32>(SamplerType::SAMPLER_TYPE_COUNT)] = {};
     std::vector<VkSampler> m_ExplicitSamplers;  // Device::m_Samplers slots (CreateSampler)
     VkPipelineCache m_PipelineCache = VK_NULL_HANDLE;
     std::string m_PipelineCachePath;

@@ -428,7 +428,7 @@ void DestroyModelViewer(ModelViewer& viewer)
         Device& device = *viewer.m_Device;
         ReleaseModel(viewer);
         DestroyTexture(device, viewer.m_SpecularCube);
-        DestroyTexture(device, viewer.m_ReflectionLookupTable);
+        DestroyTexture(device, viewer.m_BrdfLut);
         DestroyTexture(device, viewer.m_DefaultWhite);
         DestroyTexture(device, viewer.m_DefaultNormal);
         DestroyTexture(device, viewer.m_ColorTarget);
@@ -643,12 +643,12 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
     return EndFrame(device, {}, nullptr);
 }
 
-bool ViewerSetEnvironment(ModelViewer& viewer, const PrecomputedEnvironmentLighting& ibl)
+bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
 {
     PROFILE_ZONE("render::ViewerSetEnvironment");
     Device& device = *viewer.m_Device;
     DestroyTexture(device, viewer.m_SpecularCube);
-    DestroyTexture(device, viewer.m_ReflectionLookupTable);
+    DestroyTexture(device, viewer.m_BrdfLut);
     viewer.m_SpecularCube = CreateTexture
     (
         device,
@@ -660,7 +660,7 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const PrecomputedEnvironmentLight
           .m_MipLevels = ibl.m_SpecularMipCount,
           .m_IsSampledOnly = true }
     );
-    viewer.m_ReflectionLookupTable = CreateTexture
+    viewer.m_BrdfLut = CreateTexture
     (
         device,
         { .m_DebugName = "BrdfTable",
@@ -669,7 +669,7 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const PrecomputedEnvironmentLight
           .m_Format = TextureFormat::RGBA16F,
           .m_IsSampledOnly = true }
     );
-    if (core::IsNullHandle(viewer.m_SpecularCube) || core::IsNullHandle(viewer.m_ReflectionLookupTable) || !BeginFrame(device))
+    if (core::IsNullHandle(viewer.m_SpecularCube) || core::IsNullHandle(viewer.m_BrdfLut) || !BeginFrame(device))
     {
         return false;
     }
@@ -702,14 +702,14 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const PrecomputedEnvironmentLight
     half.assign(static_cast<size_t>(ibl.m_LutSize) * ibl.m_LutSize * 4, 0);
     for (size_t i = 0; i < static_cast<size_t>(ibl.m_LutSize) * ibl.m_LutSize; ++i)
     {
-        half[i * 4 + 0] = FloatToHalf(ibl.m_ReflectionLookupTable[i * 2 + 0]);
-        half[i * 4 + 1] = FloatToHalf(ibl.m_ReflectionLookupTable[i * 2 + 1]);
+        half[i * 4 + 0] = FloatToHalf(ibl.m_BrdfLut[i * 2 + 0]);
+        half[i * 4 + 1] = FloatToHalf(ibl.m_BrdfLut[i * 2 + 1]);
         half[i * 4 + 3] = FloatToHalf(1.0f);
     }
     UploadToTextureLevel
     (
         device,
-        viewer.m_ReflectionLookupTable,
+        viewer.m_BrdfLut,
         half.data(),
         static_cast<u32>(half.size() * 2),
         ibl.m_LutSize,
@@ -717,7 +717,7 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const PrecomputedEnvironmentLight
         0,
         0
     );
-    std::memcpy(viewer.m_DiffuseLightCoefficients, ibl.m_DiffuseLightCoefficients, sizeof viewer.m_DiffuseLightCoefficients);
+    std::memcpy(viewer.m_ShIrradiance, ibl.m_ShIrradiance, sizeof viewer.m_ShIrradiance);
     viewer.m_SpecularMipCount = ibl.m_SpecularMipCount;
     return EndFrame(device, {}, nullptr);
 }
@@ -1030,7 +1030,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     frameConstants.m_CameraPosition[0] = eye.m_X;
     frameConstants.m_CameraPosition[1] = eye.m_Y;
     frameConstants.m_CameraPosition[2] = eye.m_Z;
-    std::memcpy(frameConstants.m_Sh, viewer.m_DiffuseLightCoefficients, sizeof frameConstants.m_Sh);
+    std::memcpy(frameConstants.m_Sh, viewer.m_ShIrradiance, sizeof frameConstants.m_Sh);
     frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
     frameConstants.m_ExposureAndSpecularMip[1] = static_cast<f32>(viewer.m_SpecularMipCount - 1);
     // Direct lights and the shadow map of the first shadow-casting directional light.
@@ -1172,7 +1172,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     const auto fillEnvironment = [&](TextureHandle* bindings)
     {
         bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_SpecularCube;
-        bindings[SAMPLER_SLOT_BRDF] = viewer.m_ReflectionLookupTable;
+        bindings[SAMPLER_SLOT_BRDF] = viewer.m_BrdfLut;
         bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
     };
     const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)

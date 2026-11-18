@@ -17,7 +17,7 @@ namespace graph
 // sockets and the links it took with it), so history memory grows with the size of the edits, not of the graph.
 // The records are plain data with handles, so the stack itself
 // only stores them; the graph supplies "apply" and "revert" for the six command types.
-enum class CommandKind : u8
+enum class CommandType : u8
 {
     ADD_NODE,  // nodes[0] = the node, sockets = its sockets in list order
     REMOVE_NODE,  // nodes[0], sockets, links = every link that was attached to the node's sockets
@@ -38,7 +38,7 @@ struct RecordRange
 // One undoable step: its type, its group id and where its records live.
 struct Command
 {
-    CommandKind m_Kind = CommandKind::ADD_NODE;
+    CommandType m_Type = CommandType::ADD_NODE;
     u32 m_GroupId = 0;  // 0 = undone alone; commands with the same nonzero group are undone together
     RecordRange m_NodeRecordRange = {};
     RecordRange m_SocketRecordRange = {};
@@ -62,7 +62,7 @@ struct CommandStack
 };
 
 // Starts a command record after the redo tail was dropped. Append its records with the Push* functions below.
-Command& PushCommand(CommandStack& stack, CommandKind type);
+Command& PushCommand(CommandStack& stack, CommandType type);
 void AddNodeRecord(CommandStack& stack, const NodeRecord& record);
 void AddSocketRecord(CommandStack& stack, const SocketRecord& record);
 void AddLinkRecord(CommandStack& stack, const LinkRecord& record);
