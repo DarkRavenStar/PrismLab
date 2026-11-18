@@ -1,5 +1,5 @@
 // engine/jobs/bench/JobsFrameBench.cpp
-// Frame-shaped workloads for JobWaitKind::HELP against JobWaitKind::SUSPEND_FIBER: latency and stack, not throughput
+// Frame-shaped workloads for JobWaitKind::HELP against JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS: latency and stack, not throughput
 // of tiny jobs (that is jobs_bench). Prints Markdown tables for engine/jobs/BENCHMARKS.md ("Frame-shaped work").
 // Paradigm: DOD. A plain measuring program: plain structs, free functions, no classes of its own.
 // Usage: jobs_frame_bench [--threads 2,4,8,...] [--frames N] [--rounds N]
@@ -441,8 +441,8 @@ int main(int argc, char** argv)
             roundCount = static_cast<u32>(std::atoi(argv[i + 1]));
         }
     }
-    const jobs::JobWaitKind waitKinds[] = { jobs::JobWaitKind::HELP, jobs::JobWaitKind::SUSPEND_FIBER };
-    const char* waitNames[] = { "HELP", "SUSPEND_FIBER" };
+    const jobs::JobWaitKind waitKinds[] = { jobs::JobWaitKind::HELP, jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS };
+    const char* waitNames[] = { "HELP", "PAUSE_JOB_AND_RUN_OTHERS" };
     std::printf("### Frame: %u frames per cell after %u warm-up frames\n\n", frameCount, WARMUP_FRAME_COUNT);
     std::printf
     (

@@ -160,6 +160,9 @@ namespace naming                                  // namespace: lowercase
 //   A member, a local and a parameter can then be told apart at a glance.
 //   Descriptor structs use it too (.m_Width = 2048).
 //   Tools also work on code that does not use the prefix (member prefix).
+//   One exception: the tag structs of engine/reflect/MetaTags.h keep bare field names (Inspect, HlslName, ...),
+//   because a tag line names them by their field spelling (//[[meta::struct[HlslName = ...]]]) and the metagen tag parser
+//   matches those keys as written.
 // Checked by: review.
 struct Cursor
 {

@@ -288,7 +288,7 @@ TextureHandle CreateImageTexture(
           .m_MipLevels = static_cast<u32>(chain.m_Levels.size()),
           .m_IsSampledOnly = true }
     );
-    if (core::IsInvalidHandle(texture))
+    if (core::IsNullHandle(texture))
     {
         return texture;
     }
@@ -407,13 +407,13 @@ bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 heigh
     viewer.m_DefaultNormal = CreateSolidTexture(viewer, "ViewerFlatNormal");
     // The default textures are uploaded in a short frame of their own.
     const bool ok =
-        !core::IsInvalidHandle(viewer.m_ModelVertexShader) && !core::IsInvalidHandle(viewer.m_ModelFragment) &&
-        !core::IsInvalidHandle(viewer.m_BackgroundVertex) && !core::IsInvalidHandle(viewer.m_BackgroundFragment) &&
-        !core::IsInvalidHandle(viewer.m_ModelPipeline) && !core::IsInvalidHandle(viewer.m_ModelPipelineDoubleSided) &&
-        !core::IsInvalidHandle(viewer.m_BackgroundPipeline) && !core::IsInvalidHandle(viewer.m_ColorTarget) &&
-        !core::IsInvalidHandle(viewer.m_ShadowPipeline) && !core::IsInvalidHandle(viewer.m_ShadowMap) &&
-        !core::IsInvalidHandle(viewer.m_ShadowMaskPipeline) && !core::IsInvalidHandle(viewer.m_BlendPipeline) &&
-        !core::IsInvalidHandle(viewer.m_BlendPipelineDoubleSided);
+        !core::IsNullHandle(viewer.m_ModelVertexShader) && !core::IsNullHandle(viewer.m_ModelFragment) &&
+        !core::IsNullHandle(viewer.m_BackgroundVertex) && !core::IsNullHandle(viewer.m_BackgroundFragment) &&
+        !core::IsNullHandle(viewer.m_ModelPipeline) && !core::IsNullHandle(viewer.m_ModelPipelineDoubleSided) &&
+        !core::IsNullHandle(viewer.m_BackgroundPipeline) && !core::IsNullHandle(viewer.m_ColorTarget) &&
+        !core::IsNullHandle(viewer.m_ShadowPipeline) && !core::IsNullHandle(viewer.m_ShadowMap) &&
+        !core::IsNullHandle(viewer.m_ShadowMaskPipeline) && !core::IsNullHandle(viewer.m_BlendPipeline) &&
+        !core::IsNullHandle(viewer.m_BlendPipelineDoubleSided);
     if (!ok)
     {
         DestroyModelViewer(viewer);
@@ -428,7 +428,7 @@ void DestroyModelViewer(ModelViewer& viewer)
         Device& device = *viewer.m_Device;
         ReleaseModel(viewer);
         DestroyTexture(device, viewer.m_SpecularCube);
-        DestroyTexture(device, viewer.m_BrdfLut);
+        DestroyTexture(device, viewer.m_ReflectionLookupTable);
         DestroyTexture(device, viewer.m_DefaultWhite);
         DestroyTexture(device, viewer.m_DefaultNormal);
         DestroyTexture(device, viewer.m_ColorTarget);
@@ -591,7 +591,7 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
             const ModelTextureSlot& texture = PbrSlotOf(source, slot);
             const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
             const bool hasImage = texture.m_Image != NO_INDEX && texture.m_Image < imageTextures.size() &&
-                                  !core::IsInvalidHandle(imageTextures[texture.m_Image]);
+                                  !core::IsNullHandle(imageTextures[texture.m_Image]);
             target.m_Textures[slot] = hasImage ? imageTextures[texture.m_Image] : (isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite);
             target.m_Samplers[slot] = texture.m_Sampler < model.m_Samplers.size() ? texture.m_Sampler : defaultSampler;
         }
@@ -635,7 +635,7 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
     for (const LightRecord& light : model.m_Lights)
     {
         const LightHandle handle = AddLight(viewer.m_Lights, light);
-        if (!core::IsInvalidHandle(handle))
+        if (!core::IsNullHandle(handle))
         {
             viewer.m_ModelLights.push_back(handle);
         }
@@ -643,12 +643,12 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
     return EndFrame(device, {}, nullptr);
 }
 
-bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
+bool ViewerSetEnvironment(ModelViewer& viewer, const PrecomputedEnvironmentLighting& ibl)
 {
     PROFILE_ZONE("render::ViewerSetEnvironment");
     Device& device = *viewer.m_Device;
     DestroyTexture(device, viewer.m_SpecularCube);
-    DestroyTexture(device, viewer.m_BrdfLut);
+    DestroyTexture(device, viewer.m_ReflectionLookupTable);
     viewer.m_SpecularCube = CreateTexture
     (
         device,
@@ -660,7 +660,7 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
           .m_MipLevels = ibl.m_SpecularMipCount,
           .m_IsSampledOnly = true }
     );
-    viewer.m_BrdfLut = CreateTexture
+    viewer.m_ReflectionLookupTable = CreateTexture
     (
         device,
         { .m_DebugName = "BrdfTable",
@@ -669,7 +669,7 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
           .m_Format = TextureFormat::RGBA16F,
           .m_IsSampledOnly = true }
     );
-    if (core::IsInvalidHandle(viewer.m_SpecularCube) || core::IsInvalidHandle(viewer.m_BrdfLut) || !BeginFrame(device))
+    if (core::IsNullHandle(viewer.m_SpecularCube) || core::IsNullHandle(viewer.m_ReflectionLookupTable) || !BeginFrame(device))
     {
         return false;
     }
@@ -702,14 +702,14 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
     half.assign(static_cast<size_t>(ibl.m_LutSize) * ibl.m_LutSize * 4, 0);
     for (size_t i = 0; i < static_cast<size_t>(ibl.m_LutSize) * ibl.m_LutSize; ++i)
     {
-        half[i * 4 + 0] = FloatToHalf(ibl.m_BrdfLut[i * 2 + 0]);
-        half[i * 4 + 1] = FloatToHalf(ibl.m_BrdfLut[i * 2 + 1]);
+        half[i * 4 + 0] = FloatToHalf(ibl.m_ReflectionLookupTable[i * 2 + 0]);
+        half[i * 4 + 1] = FloatToHalf(ibl.m_ReflectionLookupTable[i * 2 + 1]);
         half[i * 4 + 3] = FloatToHalf(1.0f);
     }
     UploadToTextureLevel
     (
         device,
-        viewer.m_BrdfLut,
+        viewer.m_ReflectionLookupTable,
         half.data(),
         static_cast<u32>(half.size() * 2),
         ibl.m_LutSize,
@@ -717,7 +717,7 @@ bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
         0,
         0
     );
-    std::memcpy(viewer.m_ShIrradiance, ibl.m_ShIrradiance, sizeof viewer.m_ShIrradiance);
+    std::memcpy(viewer.m_DiffuseLightCoefficients, ibl.m_DiffuseLightCoefficients, sizeof viewer.m_DiffuseLightCoefficients);
     viewer.m_SpecularMipCount = ibl.m_SpecularMipCount;
     return EndFrame(device, {}, nullptr);
 }
@@ -799,7 +799,7 @@ void ViewerSetGraphMaterial(
         viewer.m_GraphPendingParameters[i * 4 + 2] = params[i].m_Z;
         viewer.m_GraphPendingParameters[i * 4 + 3] = params[i].m_W;
     }
-    if (core::IsInvalidHandle(viewer.m_GraphPipeline))
+    if (core::IsNullHandle(viewer.m_GraphPipeline))
     {
         viewer.m_GraphParameters = viewer.m_GraphPendingParameters;  // nothing draws with an older layout yet
     }
@@ -850,7 +850,7 @@ bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 wi
         device,
         { .m_DebugName = "GraphTexture", .m_Width = width, .m_Height = height, .m_Format = TextureFormat::RGBA8 }
     );
-    if (core::IsInvalidHandle(viewer.m_GraphTextures[slot]) || !BeginFrame(device))
+    if (core::IsNullHandle(viewer.m_GraphTextures[slot]) || !BeginFrame(device))
     {
         return false;
     }
@@ -888,7 +888,7 @@ MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
     {
         return viewer.m_GraphState;
     }
-    if (result.m_Hash == viewer.m_GraphBlobHash && !core::IsInvalidHandle(viewer.m_GraphPipeline))
+    if (result.m_Hash == viewer.m_GraphBlobHash && !core::IsNullHandle(viewer.m_GraphPipeline))
     {
         viewer.m_GraphState = MaterialProgramState::READY;
         return viewer.m_GraphState;
@@ -918,7 +918,7 @@ MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
     viewer.m_GraphPipeline = CreateGraphicsPipeline(device, model);
     model.m_IsBackFaceCullingEnabled = false;
     viewer.m_GraphPipelineBothSides = CreateGraphicsPipeline(device, model);
-    if (core::IsInvalidHandle(viewer.m_GraphPipeline) || core::IsInvalidHandle(viewer.m_GraphPipelineBothSides))
+    if (core::IsNullHandle(viewer.m_GraphPipeline) || core::IsNullHandle(viewer.m_GraphPipelineBothSides))
     {
         viewer.m_GraphState = MaterialProgramState::FAILED;
         viewer.m_GraphError = "pipeline creation failed";
@@ -975,7 +975,7 @@ bool ViewerSetShadowSettings(ModelViewer& viewer, const ShadowSettings& settings
               .m_Format = TextureFormat::D32F,
               .m_IsSampledDepth = true }
         );
-        if (core::IsInvalidHandle(resized))
+        if (core::IsNullHandle(resized))
         {
             return false;
         }
@@ -999,7 +999,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
 {
     PROFILE_ZONE("render::ViewerRender");
     Device& device = *viewer.m_Device;
-    if (viewer.m_Draws.empty() || core::IsInvalidHandle(viewer.m_SpecularCube))
+    if (viewer.m_Draws.empty() || core::IsNullHandle(viewer.m_SpecularCube))
     {
         return false;
     }
@@ -1030,7 +1030,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     frameConstants.m_CameraPosition[0] = eye.m_X;
     frameConstants.m_CameraPosition[1] = eye.m_Y;
     frameConstants.m_CameraPosition[2] = eye.m_Z;
-    std::memcpy(frameConstants.m_Sh, viewer.m_ShIrradiance, sizeof frameConstants.m_Sh);
+    std::memcpy(frameConstants.m_Sh, viewer.m_DiffuseLightCoefficients, sizeof frameConstants.m_Sh);
     frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
     frameConstants.m_ExposureAndSpecularMip[1] = static_cast<f32>(viewer.m_SpecularMipCount - 1);
     // Direct lights and the shadow map of the first shadow-casting directional light.
@@ -1059,7 +1059,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     }
 
     ViewerPollGraphMaterial(viewer);
-    const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && !core::IsInvalidHandle(viewer.m_GraphPipeline);
+    const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && !core::IsNullHandle(viewer.m_GraphPipeline);
     if (!BeginFrame(device))
     {
         return false;
@@ -1172,7 +1172,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     const auto fillEnvironment = [&](TextureHandle* bindings)
     {
         bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_SpecularCube;
-        bindings[SAMPLER_SLOT_BRDF] = viewer.m_BrdfLut;
+        bindings[SAMPLER_SLOT_BRDF] = viewer.m_ReflectionLookupTable;
         bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
     };
     const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)

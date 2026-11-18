@@ -117,14 +117,14 @@ TEST_CASE("SimdVectorOperationsMatchScalarMath")
     simd::Store(out, simd::Sqrt(simd::Set(4.0f, 9.0f, 0.0f, 2.25f)));
     CHECK((out[0] == 2.0f && out[1] == 3.0f && out[2] == 0.0f && out[3] == 1.5f));
     // GreaterEqual: lanes 0, 2 and 3 true (1.5 >= -0.5, 0.25 >= 0.25, 8 >= -8); lane 1 false (-2 < 4).
-    CHECK(simd::MoveMask(simd::GreaterEqual(simd::Load(a), simd::Load(b))) == 13u);
-    simd::Store(out, simd::Select(simd::GreaterEqual(simd::Load(a), simd::Load(b)), simd::Splat(1.0f), simd::Splat(2.0f)));
+    CHECK(simd::GetComparisonBits(simd::GreaterEqual(simd::Load(a), simd::Load(b))) == 13u);
+    simd::Store(out, simd::Select(simd::GreaterEqual(simd::Load(a), simd::Load(b)), simd::SetAllFour(1.0f), simd::SetAllFour(2.0f)));
     CHECK((out[0] == 1.0f && out[1] == 2.0f && out[2] == 1.0f && out[3] == 1.0f));
-    simd::F32x4 r0 = simd::Set(0, 1, 2, 3);
-    simd::F32x4 r1 = simd::Set(4, 5, 6, 7);
-    simd::F32x4 r2 = simd::Set(8, 9, 10, 11);
-    simd::F32x4 r3 = simd::Set(12, 13, 14, 15);
-    simd::Transpose4(r0, r1, r2, r3);
+    simd::Float4 r0 = simd::Set(0, 1, 2, 3);
+    simd::Float4 r1 = simd::Set(4, 5, 6, 7);
+    simd::Float4 r2 = simd::Set(8, 9, 10, 11);
+    simd::Float4 r3 = simd::Set(12, 13, 14, 15);
+    simd::TransposeFourByFour(r0, r1, r2, r3);
     simd::Store(out, r1);
     CHECK((out[0] == 1.0f && out[1] == 5.0f && out[2] == 9.0f && out[3] == 13.0f));
     simd::Store(out, r3);

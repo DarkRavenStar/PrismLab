@@ -65,7 +65,7 @@ TEST_CASE(PyramidLevelSizesFollowTheDepthBuffer)
         HizLevelExtent(1280, HizLevelCount(1280, 720) - 1) == 1 &&
         HizLevelExtent(720, HizLevelCount(1280, 720) - 1) == 1
     );
-    TEST_CHECK(HizLevelCount(100000, 100000) == HIZ_MAX_LEVELS);
+    TEST_CHECK(HizLevelCount(100000, 100000) == DEPTH_MIP_MAX_LEVELS);
 }
 
 TEST_CASE(PyramidTexelsAreTheFarthestDepthOfTheirBlock)
@@ -78,8 +78,8 @@ TEST_CASE(PyramidTexelsAreTheFarthestDepthOfTheirBlock)
     {
         d = random.Next();
     }
-    HizPyramid pyramid;
-    BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+    DepthMipChain pyramid;
+    BuildDepthMipChain(depth.data(), WIDTH, HEIGHT, pyramid);
     TEST_REQUIRE(pyramid.m_LevelCount == HizLevelCount(WIDTH, HEIGHT));
     bool areAllTexelsRight = true;
     for (u32 level = 0; level < pyramid.m_LevelCount; ++level)
@@ -111,18 +111,18 @@ TEST_CASE(LevelChoiceCoversTheRectangleWithTwoTexels)
     bounds.m_IsValid = true;
     bounds.m_MinX = bounds.m_MinY = 0;
     bounds.m_MaxX = bounds.m_MaxY = 1;
-    TEST_CHECK(SelectHizLevel(bounds, 10) == 0);  // one level-0 texel
+    TEST_CHECK(SelectDepthMipLevel(bounds, 10) == 0);  // one level-0 texel
     bounds.m_MaxX = bounds.m_MaxY = 3;
-    TEST_CHECK(SelectHizLevel(bounds, 10) == 0);  // two texels per side is allowed
+    TEST_CHECK(SelectDepthMipLevel(bounds, 10) == 0);  // two texels per side is allowed
     bounds.m_MaxX = bounds.m_MaxY = 5;
-    TEST_CHECK(SelectHizLevel(bounds, 10) == 1);  // three at level 0, two at level 1
+    TEST_CHECK(SelectDepthMipLevel(bounds, 10) == 1);  // three at level 0, two at level 1
     bounds.m_MinX = bounds.m_MinY = 3;  // 3..5 straddles a level-1 boundary at 4: texels 1 and 1..2
     bounds.m_MaxX = bounds.m_MaxY = 5;
-    TEST_CHECK(SelectHizLevel(bounds, 10) == 0);
+    TEST_CHECK(SelectDepthMipLevel(bounds, 10) == 0);
     bounds.m_MinX = bounds.m_MinY = 0;
     bounds.m_MaxX = bounds.m_MaxY = 1000;
-    TEST_CHECK(SelectHizLevel(bounds, 4) == 3);  // never past the last level
-    TEST_CHECK(SelectHizLevel(bounds, 1) == 0);
+    TEST_CHECK(SelectDepthMipLevel(bounds, 4) == 3);  // never past the last level
+    TEST_CHECK(SelectDepthMipLevel(bounds, 1) == 0);
 }
 
 TEST_CASE(SphereProjectionGivesTheRectangleAndTheNearestDepth)
@@ -165,8 +165,8 @@ TEST_CASE(AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside)
     const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
     const f32 wallDepth = AxisDepth(camera, 10.0f);
     const std::vector<f32> wall(static_cast<size_t>(WIDTH) * HEIGHT, wallDepth);
-    HizPyramid pyramid;
-    BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
+    DepthMipChain pyramid;
+    BuildDepthMipChain(wall.data(), WIDTH, HEIGHT, pyramid);
     TEST_CHECK(IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -20.0f }, 1.0f }, WIDTH, HEIGHT));  // behind
     TEST_CHECK(!IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -5.0f }, 1.0f }, WIDTH, HEIGHT));  // in front
     TEST_CHECK(!IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -10.0f }, 1.0f }, WIDTH, HEIGHT)
@@ -181,12 +181,12 @@ TEST_CASE(AHoleInTheDepthKeepsTheSphereVisible)
     const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
     std::vector<f32> depth(static_cast<size_t>(WIDTH) * HEIGHT, AxisDepth(camera, 10.0f));
     const core::Sphere sphere = { { 0.0f, 0.0f, -20.0f }, 1.0f };
-    HizPyramid pyramid;
-    BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+    DepthMipChain pyramid;
+    BuildDepthMipChain(depth.data(), WIDTH, HEIGHT, pyramid);
     TEST_REQUIRE(IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
     // One far pixel (the clear value) inside the rectangle: the farthest depth over the rectangle is now the far plane.
     depth[static_cast<size_t>(HEIGHT / 2) * WIDTH + WIDTH / 2] = 1.0f;
-    BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+    BuildDepthMipChain(depth.data(), WIDTH, HEIGHT, pyramid);
     TEST_CHECK(!IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
 }
 
@@ -220,8 +220,8 @@ TEST_CASE(OccludedMeansBehindEveryPixelOfTheRectangle)
                 }
             }
         }
-        HizPyramid pyramid;
-        BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+        DepthMipChain pyramid;
+        BuildDepthMipChain(depth.data(), WIDTH, HEIGHT, pyramid);
         for (u32 sphereIndex = 0; sphereIndex < 200; ++sphereIndex)
         {
             const core::Sphere sphere = {
@@ -261,10 +261,10 @@ TEST_CASE(PyramidOnTheJobSystemEqualsTheSerialBuild)
         d = random.Next();
     }
     jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 4 });
-    HizPyramid serial;
-    HizPyramid parallel;
-    BuildHizPyramid(depth.data(), WIDTH, HEIGHT, serial);
-    BuildHizPyramid(depth.data(), WIDTH, HEIGHT, parallel, &jobSystem);
+    DepthMipChain serial;
+    DepthMipChain parallel;
+    BuildDepthMipChain(depth.data(), WIDTH, HEIGHT, serial);
+    BuildDepthMipChain(depth.data(), WIDTH, HEIGHT, parallel, &jobSystem);
     TEST_REQUIRE(serial.m_LevelCount == parallel.m_LevelCount);
     bool areLevelsEqual = true;
     for (u32 level = 0; level < serial.m_LevelCount; ++level)
@@ -285,8 +285,8 @@ TEST_CASE(FewerPyramidLevelsStillNeverCullAVisibleSphere)
     const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
     std::vector<f32> depth(static_cast<size_t>(WIDTH) * HEIGHT, AxisDepth(camera, 10.0f));
     depth[static_cast<size_t>(HEIGHT / 2) * WIDTH + WIDTH / 2] = 1.0f;  // one far pixel in the middle
-    HizPyramid pyramid;
-    BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+    DepthMipChain pyramid;
+    BuildDepthMipChain(depth.data(), WIDTH, HEIGHT, pyramid);
     const core::Sphere sphere = { { 0.0f, 0.0f, -20.0f }, 1.0f };
     TEST_CHECK(!IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
     // A larger bias only ever hides less.

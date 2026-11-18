@@ -102,10 +102,10 @@ void DestroyOutputs(Device& device, GpuCullOutputs& outputs)
 }
 
 // Fills the 12 pyramid sampler slots: the frame's levels, the dummy texture where there is none.
-void FillPyramidBindings(const GpuCuller& culler, const GpuCullPyramid* pyramid, TextureHandle (&bindings)[HIZ_MAX_LEVELS])
+void FillPyramidBindings(const GpuCuller& culler, const GpuCullPyramid* pyramid, TextureHandle (&bindings)[DEPTH_MIP_MAX_LEVELS])
 {
     const Device& device = *culler.m_Device;
-    for (u32 level = 0; level < HIZ_MAX_LEVELS; ++level)
+    for (u32 level = 0; level < DEPTH_MIP_MAX_LEVELS; ++level)
     {
         const bool hasLevel = pyramid != nullptr && level < pyramid->m_LevelCount &&
                               core::FindHandlePoolItem(device.m_Textures, pyramid->m_Levels[level]) != nullptr;
@@ -150,7 +150,7 @@ bool RecordKernels(
                                                               outputs.m_VisibleRows,
                                                               outputs.m_DrawArguments,
                                                               culler.m_History };
-    TextureHandle levelBindings[HIZ_MAX_LEVELS];
+    TextureHandle levelBindings[DEPTH_MIP_MAX_LEVELS];
     FillPyramidBindings(culler, pyramid, levelBindings);
     const u32 rowGroups = (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
     const u32 resetGroups = (StateWords(culler) + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
@@ -175,7 +175,7 @@ bool RecordKernels(
             break;
         }
         BindComputePipeline(device, culler.m_Kernels[k]);
-        BindComputeTextures(device, 0, levelBindings, HIZ_MAX_LEVELS);
+        BindComputeTextures(device, 0, levelBindings, DEPTH_MIP_MAX_LEVELS);
         BindComputeStorageBuffers(device, 0, readOnly, READ_ONLY_BUFFER_COUNT);
         PushComputeUniforms(device, 0, &parameters, sizeof parameters);
         Dispatch(device, std::max(groups, 1u), 1, 1);
@@ -216,13 +216,13 @@ bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
               .m_DxilSize = static_cast<u32>(dxil.size()),
               .m_ReadOnlyStorageBufferCount = READ_ONLY_BUFFER_COUNT,
               .m_ReadWriteStorageBufferCount = READ_WRITE_BUFFER_COUNT,
-              .m_SamplerCount = HIZ_MAX_LEVELS,
+              .m_SamplerCount = DEPTH_MIP_MAX_LEVELS,
               .m_UniformBufferCount = 1,
               .m_ThreadCountX = threads,
               .m_ThreadCountY = 1,
               .m_ThreadCountZ = 1 }
         );
-        if (core::IsInvalidHandle(culler.m_Kernels[k]))
+        if (core::IsNullHandle(culler.m_Kernels[k]))
         {
             DestroyGpuCuller(culler);
             return false;
@@ -258,7 +258,7 @@ bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
             device,
             { .m_DebugName = "HizDummy", .m_Width = 1, .m_Height = 1, .m_Format = TextureFormat::R32F, .m_IsComputeWritable = true }
         );
-        if (core::IsInvalidHandle(culler.m_HizKernel) || core::IsInvalidHandle(culler.m_DummyLevel))
+        if (core::IsNullHandle(culler.m_HizKernel) || core::IsNullHandle(culler.m_DummyLevel))
         {
             DestroyGpuCuller(culler);
             return false;
@@ -373,7 +373,7 @@ void UploadCullTables(
             UploadToBuffer(device, culler.m_History, 0, zeros.data(), static_cast<u32>(zeros.size()));
         }
     }
-    else if (core::IsInvalidHandle(culler.m_History))
+    else if (core::IsNullHandle(culler.m_History))
     {
         // The kernels bind the history in every mode: a small zeroed one when occlusion was never asked for.
         EnsureBuffer(device, culler.m_History, MIN_BUFFER_BYTES, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory");

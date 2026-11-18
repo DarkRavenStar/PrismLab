@@ -63,7 +63,7 @@ ShaderHandle LoadShader(
 
 bool EnsureCapacity(MsdfTextRenderer& renderer, u32 glyphCount)
 {
-    if (glyphCount <= renderer.m_GlyphCapacity && !core::IsInvalidHandle(renderer.m_Vertices))
+    if (glyphCount <= renderer.m_GlyphCapacity && !core::IsNullHandle(renderer.m_Vertices))
     {
         return true;
     }
@@ -90,7 +90,7 @@ bool EnsureCapacity(MsdfTextRenderer& renderer, u32 glyphCount)
           .m_Usage = BUFFER_USAGE_INDEX }
     );
     renderer.m_GlyphCapacity = capacity;
-    return !core::IsInvalidHandle(renderer.m_Vertices) && !core::IsInvalidHandle(renderer.m_Indices);
+    return !core::IsNullHandle(renderer.m_Vertices) && !core::IsNullHandle(renderer.m_Indices);
 }
 }  // namespace
 
@@ -107,7 +107,7 @@ bool CreateMsdfTextRenderer(
     renderer.m_Atlas = &atlas;
     renderer.m_VertexShader = LoadShader(device, shaderDirectory, "VSMsdfText", ShaderStage::VERTEX, 1, 0);
     renderer.m_FragmentShader = LoadShader(device, shaderDirectory, "PSMsdfText", ShaderStage::FRAGMENT, 1, 1);
-    if (core::IsInvalidHandle(renderer.m_VertexShader) || core::IsInvalidHandle(renderer.m_FragmentShader))
+    if (core::IsNullHandle(renderer.m_VertexShader) || core::IsNullHandle(renderer.m_FragmentShader))
     {
         CORE_LOG_ERROR("render: MSDF text shaders not found in '%s'", shaderDirectory);
         DestroyMsdfTextRenderer(renderer);
@@ -148,7 +148,7 @@ bool CreateMsdfTextRenderer(
           .m_Format = TextureFormat::RGBA8,
           .m_IsSampledOnly = true }
     );
-    if (core::IsInvalidHandle(renderer.m_Pipeline) || core::IsInvalidHandle(renderer.m_AtlasTexture) ||
+    if (core::IsNullHandle(renderer.m_Pipeline) || core::IsNullHandle(renderer.m_AtlasTexture) ||
         !BeginFrame(device))
     {
         DestroyMsdfTextRenderer(renderer);

@@ -131,8 +131,8 @@ struct ModelViewer
     core::Sphere m_BoundingSphere;
     // Environment.
     TextureHandle m_SpecularCube;
-    TextureHandle m_BrdfLut;
-    f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
+    TextureHandle m_ReflectionLookupTable;
+    f32 m_DiffuseLightCoefficients[SH_COEFFICIENT_COUNT][4] = {};
     u32 m_SpecularMipCount = 1;
     // Material graph (ViewerSetGraphMaterial): the generated surface lit by the same image based lighting.
     std::string m_ShaderDirectory;
@@ -161,8 +161,8 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
 // draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.
 // The editor scene (source/scene, ExportInstanceWorlds) feeds this.
 void ViewerSetInstanceTransforms(ModelViewer& viewer, std::span<const core::Affine> worlds, std::span<const u8> shown);
-// Uploads the lighting built by BuildIbl and the source for the background. Replaces the previous environment.
-bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl);
+// Uploads the lighting built by BuildEnvironmentLighting and the source for the background. Replaces the previous environment.
+bool ViewerSetEnvironment(ModelViewer& viewer, const PrecomputedEnvironmentLighting& ibl);
 
 // ---- material graph: replaces the model's own materials with a compiled graph (source/material), lit by the environment.
 // `materialHlsl` is material::EmitHlsl text (swatch entry or not), `params` its parameter block. The compile runs on the

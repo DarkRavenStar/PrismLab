@@ -107,8 +107,8 @@ bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
         }
         render::ConvertEquirectangularToCube(rgbPixels.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
     }
-    render::BakedIbl ibl;
-    render::BuildIbl(cube, render::IblDesc{}, ibl);
+    render::PrecomputedEnvironmentLighting ibl;
+    render::BuildEnvironmentLighting(cube, render::IblDesc{}, ibl);
     return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
 }
 
@@ -159,7 +159,7 @@ void UpdateLights(ModelViewerGpu& gpu, const ModelViewerRequest& request)
         }
         std::copy(light.m_Color, light.m_Color + 4, record.m_Color);
         const render::LightHandle handle = render::ViewerAddLight(gpu.m_Viewer, record);
-        if (!core::IsInvalidHandle(handle))
+        if (!core::IsNullHandle(handle))
         {
             gpu.m_PanelLights.push_back(handle);
         }

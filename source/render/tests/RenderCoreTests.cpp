@@ -291,13 +291,13 @@ TEST_CASE(DrawStreamGroupsByMeshAndIsDeltaEncoded)
     const CullView view =
         MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassKind::FORWARD);
     FrameScratch scratch;
-    DrawStream stream;
+    DrawList stream;
     FrameStats stats;
     PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
     TEST_CHECK(stats.m_InstancesVisible == stream.m_InstanceRows.size());
 
     DrawRecorder recorder;
-    ExecuteDrawStream(stream, recorder);
+    RunDrawList(stream, recorder);
     TEST_CHECK(recorder.m_Draws.size() == stream.m_DrawCount);
     TEST_CHECK(stream.m_DrawCount <= COUNT);  // one draw per mesh: material does not split draws
     TEST_CHECK(recorder.m_SetPipelineCalls == 1);  // one pipeline, set once
@@ -329,7 +329,7 @@ TEST_CASE(EmptyViewMakesAnEmptyStream)
         view.m_Frustum.m_Planes[p][3] = -1e9f;  // nothing is inside
     }
     FrameScratch scratch;
-    DrawStream stream;
+    DrawList stream;
     FrameStats stats;
     PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
     TEST_CHECK(stream.m_Words.empty() && stats.m_InstancesVisible == 0 && stats.m_DrawCalls == 0);

@@ -645,11 +645,11 @@ void FlushVulkanUploads(Device& device)
     {
         return;
     }
-    FlushMapped(vk, vk.m_UploadRingAllocation, 0, device.m_RingOffset);
+    FlushMapped(vk, vk.m_UploadRingAllocation, 0, device.m_UploadRingOffset);
     FullBarrier(vk.m_CommandBuffer);  // earlier reads of the destinations finish before the copies overwrite them
     for (const UploadCopy& copy : device.m_PendingCopies)
     {
-        if (core::IsInvalidHandle(copy.m_DestinationTexture))
+        if (core::IsNullHandle(copy.m_DestinationTexture))
         {
             const VulkanBuffer* destination = FindBuffer(device, copy.m_DestinationBuffer);
             if (destination == nullptr)
@@ -708,7 +708,7 @@ void RecycleVulkanUploadRing(Device& device)
     }
     BeginCommandBuffer(vk, vk.m_Graphics);
     ResetBindings(vk);
-    device.m_RingOffset = 0;
+    device.m_UploadRingOffset = 0;
 }
 
 bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback)

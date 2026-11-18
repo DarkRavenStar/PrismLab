@@ -43,7 +43,7 @@ constexpr u32 WORKER_COUNTS[] = { 0, 2, 4, 8, 16 };
 // Chunks per thread for a flat loop: enough that a slow chunk does not stall the end, few enough that hand-out stays cheap.
 constexpr u32 CHUNKS_PER_THREAD = 4;
 // A chunk smaller than this is not worth a job (about the cost of waking a worker and handing out one chunk).
-constexpr u32 MINIMUM_GRAIN = 1024;
+constexpr u32 MINIMUM_ITEMS_PER_JOB = 1024;
 // Per-chunk counters sit one cache line apart so two chunks never write the same line (false sharing).
 constexpr u32 COUNTER_STRIDE = 16;
 constexpr u32 MAX_CHUNKS = 256;
@@ -58,10 +58,10 @@ f64 MillisecondsSince(Clock::time_point start)
     return std::chrono::duration<f64, std::milli>(Clock::now() - start).count();
 }
 
-u32 ChooseGrain(u32 count, u32 threadCount, u32 minimumGrain)
+u32 ChooseMinimumItemsPerJob(u32 count, u32 threadCount, u32 minimumItemsPerJobFloor)
 {
     const u32 chunks = threadCount * CHUNKS_PER_THREAD;
-    return std::max(minimumGrain, (count + chunks - 1) / chunks);
+    return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
 }
 
 // Layered DAG exactly like graph_bench: layers of `width` nodes, each node's two inputs fed from the previous layer.
@@ -183,7 +183,7 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
     (
         "graph.scan.links",
         g.m_Links.m_Pool.m_Capacity,
-        ChooseGrain(g.m_Links.m_Pool.m_Capacity, threadCount, MINIMUM_GRAIN),
+        ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
         [&](u32 begin, u32 end, u32 chunk)
         {
             chunkIssueCounts[chunk * COUNTER_STRIDE] = CountLinkIssues(g, begin, end);
@@ -199,7 +199,7 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
     (
         "graph.scan.sockets",
         g.m_Sockets.m_Pool.m_Capacity,
-        ChooseGrain(g.m_Sockets.m_Pool.m_Capacity, threadCount, MINIMUM_GRAIN),
+        ChooseMinimumItemsPerJob(g.m_Sockets.m_Pool.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
         [&](u32 begin, u32 end, u32 chunk)
         {
             chunkIssueCounts[chunk * COUNTER_STRIDE] = CountSocketIssues(g, begin, end);
@@ -249,7 +249,7 @@ void ComputeInDegreeParallel(jobs::JobSystem& system, const graph::Graph& g, std
     (
         "graph.indegree",
         g.m_Links.m_Pool.m_Capacity,
-        ChooseGrain(g.m_Links.m_Pool.m_Capacity, system.ThreadCount(), MINIMUM_GRAIN),
+        ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Capacity, system.ThreadCount(), MINIMUM_ITEMS_PER_JOB),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 l = begin; l < end; ++l)
@@ -292,14 +292,14 @@ void CollectSources(const graph::Graph& g, const std::vector<u32>& inDegree, std
 }
 
 // Level-synchronous Kahn. Per level: ParallelFor over the frontier; each node decrements its successors' in-degree atomically
-// and the thread that brings one to zero owns it (pushes it to its chunk's list). A small frontier is not split (grain >= minimum),
+// and the thread that brings one to zero owns it (pushes it to its chunk's list). A small frontier is not split (minimumItemsPerJob >= minimum),
 // so a deep narrow graph degrades to a serial loop plus one ParallelFor call per level.
 void SortKahnByLevels(
     jobs::JobSystem& system,
     const graph::Graph& g,
     LevelScratch& scratch,
     bool usesParallelInDegree,
-    u32 minimumFrontierGrain
+    u32 minimumFrontierItemsPerJob
 )
 {
     if (usesParallelInDegree)
@@ -323,8 +323,8 @@ void SortKahnByLevels(
         ++scratch.m_LevelCount;
         scratch.m_Order.insert(scratch.m_Order.end(), scratch.m_Frontier.begin(), scratch.m_Frontier.end());
         const u32 frontierCount = static_cast<u32>(scratch.m_Frontier.size());
-        const u32 grain = ChooseGrain(frontierCount, threads, minimumFrontierGrain);
-        const u32 chunkCount = (frontierCount + grain - 1) / grain;
+        const u32 minimumItemsPerJob = ChooseMinimumItemsPerJob(frontierCount, threads, minimumFrontierItemsPerJob);
+        const u32 chunkCount = (frontierCount + minimumItemsPerJob - 1) / minimumItemsPerJob;
         for (u32 c = 0; c < chunkCount; ++c)
         {
             scratch.m_ChunkNextFrontiers[c].clear();
@@ -333,7 +333,7 @@ void SortKahnByLevels(
         (
             "graph.kahn.level",
             frontierCount,
-            grain,
+            minimumItemsPerJob,
             [&](u32 begin, u32 end, u32 chunk)
             {
                 std::vector<u32>& next = scratch.m_ChunkNextFrontiers[chunk];
@@ -575,7 +575,7 @@ void RunShape(u32 nodeCount, u32 width, u32 repeat)
             doNothing,
             [&]()
             {
-                SortKahnByLevels(system, g, scratch, true, MINIMUM_GRAIN);
+                SortKahnByLevels(system, g, scratch, true, MINIMUM_ITEMS_PER_JOB);
             }
         );
         if (!IsTopologicalOrder(g, scratch.m_Order))

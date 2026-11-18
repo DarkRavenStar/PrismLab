@@ -63,7 +63,7 @@ bool CreateModelShowcase(
         for (const ModelPrimitive& primitive : model.m_Primitives)
         {
             const MeshHandle mesh = AddMesh(scene.m_Meshes, primitive.m_Mesh);
-            if (core::IsInvalidHandle(mesh))
+            if (core::IsNullHandle(mesh))
             {
                 return false;
             }
@@ -87,7 +87,7 @@ bool CreateModelShowcase(
                     record.m_Roughness = source.m_Roughness;
                 }
                 const MaterialHandle handle = AddMaterial(scene.m_Materials, record);
-                if (core::IsInvalidHandle(handle))
+                if (core::IsNullHandle(handle))
                 {
                     return false;
                 }

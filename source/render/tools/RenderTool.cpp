@@ -620,7 +620,7 @@ bool ReadWholeFile(const char* path, std::vector<u8>& bytes)
 }
 
 // The environment named on the command line as lighting data: "sky" or a Radiance .hdr file.
-bool BuildEnvironment(const char* name, BakedIbl& ibl)
+bool BuildEnvironment(const char* name, PrecomputedEnvironmentLighting& ibl)
 {
     EnvironmentCube cube;
     if (std::strcmp(name, "sky") == 0)
@@ -641,7 +641,7 @@ bool BuildEnvironment(const char* name, BakedIbl& ibl)
         }
         ConvertEquirectangularToCube(rgb.data(), width, height, 0.0f, 128, cube);
     }
-    BuildIbl(cube, VIEWER_IBL, ibl);
+    BuildEnvironmentLighting(cube, VIEWER_IBL, ibl);
     return true;
 }
 
@@ -776,9 +776,9 @@ int RenderViewer(
             std::printf("warning: %s\n", warning.c_str());
         }
         const OptimizeReport& optimized = report.m_MeshOptimization;
-        std::printf("meshes: vertex cache ACMR %.3f -> %.3f, fetch overfetch %.3f -> %.3f, %u LOD levels\n", optimized.m_Before.m_Acmr, optimized.m_After.m_Acmr, optimized.m_Before.m_Overfetch, optimized.m_After.m_Overfetch, optimized.m_LodLevelCount);
+        std::printf("meshes: vertex cache ACMR %.3f -> %.3f, fetch overfetch %.3f -> %.3f, %u LOD levels\n", optimized.m_Before.m_AverageCacheMissesPerTriangle, optimized.m_After.m_AverageCacheMissesPerTriangle, optimized.m_Before.m_ExtraVertexReadRatio, optimized.m_After.m_ExtraVertexReadRatio, optimized.m_LodLevelCount);
     }
-    BakedIbl ibl;
+    PrecomputedEnvironmentLighting ibl;
     const bool ready =
         BuildEnvironment(environment, ibl) && ViewerSetModel(viewer, model, &jobSystem) && ViewerSetEnvironment(viewer, ibl);
     ViewerCamera view;
@@ -983,7 +983,7 @@ BenchResult BenchDod(StressScene& scene, const StressDesc& desc, u32 frames, f32
     BenchResult result;
     result.m_Label = "DOD";
     FrameScratch scratch;
-    DrawStream stream;
+    DrawList stream;
     std::vector<f32> cullMs, sort, streamMs, total;
     for (u32 frame = 0; frame < frames + BENCH_WARMUP_FRAMES; ++frame)
     {
@@ -1025,9 +1025,9 @@ int RunStressBench(const FormatOptions& options)
     const StressDesc desc = { .m_InstanceCount = options.m_InstanceCount };
     const f32 aspect = static_cast<f32>(options.m_Width) / static_cast<f32>(options.m_Height);
     StressScene scene;
-    const f64 buildStart = NowSeconds();
+    const f64 buildStart = GetTimeInSeconds();
     CreateStressScene(scene, desc, aspect);
-    const f32 dodBuildMs = static_cast<f32>((NowSeconds() - buildStart) * 1000.0);
+    const f32 dodBuildMs = static_cast<f32>((GetTimeInSeconds() - buildStart) * 1000.0);
     std::vector<BenchResult> results;
     results.push_back(BenchDod(scene, desc, options.m_FrameCount, aspect, options.m_AnimatePercent));
     results.back().m_BuildMs = dodBuildMs;

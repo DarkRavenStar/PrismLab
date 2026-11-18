@@ -24,7 +24,7 @@ constexpr u32 FUZZ_NODE_COUNT = 300;
 constexpr u32 INPUTS_PER_NODE = 2;
 constexpr u32 LINK_ONE_IN_N = 3;  // an input is left open one time in three
 constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
-constexpr u32 NODE_GRAIN = 4;
+constexpr u32 NODE_ITEMS_PER_JOB = 4;
 
 struct Xorshift
 {
@@ -152,7 +152,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
         graph::ForEachNodeByLevel(
             jobSystem,
             levels,
-            NODE_GRAIN,
+            NODE_ITEMS_PER_JOB,
             [&](NodeHandle node, u32)
             {
                 u32 best = 0;

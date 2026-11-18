@@ -29,7 +29,7 @@ MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data)
     record.m_BaseVertex = static_cast<i32>(table.m_Vertices.size());
     record.m_BoundingSphere = data.m_BoundingSphere;
     const MeshHandle handle = core::AllocateHandle(table.m_Pool, record);
-    if (core::IsInvalidHandle(handle))
+    if (core::IsNullHandle(handle))
     {
         return handle;
     }

@@ -63,7 +63,7 @@ struct TableParser
         return true;
     }
 
-    bool ParseValue(TableValue& value, int depth)
+    bool ParseFloatList(TableValue& value, int depth)
     {
         if (depth > 32)
         {
@@ -117,7 +117,7 @@ struct TableParser
             TableValue value;
             value.m_Key = std::string(Peek().m_Text);
             m_Position += 2;
-            if (!ParseValue(value, depth))
+            if (!ParseFloatList(value, depth))
             {
                 return false;
             }
@@ -146,7 +146,7 @@ struct TableParser
             {
                 value.m_Key = std::string(Peek().m_Text);
                 m_Position += 2;
-                if (!ParseValue(value, depth))
+                if (!ParseFloatList(value, depth))
                 {
                     return false;
                 }
@@ -164,7 +164,7 @@ struct TableParser
                     }
                 }
             }
-            else if (!ParseValue(value, depth))
+            else if (!ParseFloatList(value, depth))
             {
                 return false;
             }

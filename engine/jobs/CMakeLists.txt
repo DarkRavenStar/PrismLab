@@ -24,7 +24,7 @@ if(ENGINE_BUILD_TESTS)
     engine_target_warnings(jobs_bench)
     engine_embed_manifest(jobs_bench)
 
-    # Frame-shaped latency and stack, HELP against SUSPEND_FIBER: jobs_frame_bench [--threads 2,4,...] [--frames N].
+    # Frame-shaped latency and stack, HELP against PAUSE_JOB_AND_RUN_OTHERS: jobs_frame_bench [--threads 2,4,...] [--frames N].
     add_executable(jobs_frame_bench bench/JobsFrameBench.cpp)
     target_link_libraries(jobs_frame_bench PRIVATE engine::jobs)
     engine_target_warnings(jobs_frame_bench)

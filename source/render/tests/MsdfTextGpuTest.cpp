@@ -191,7 +191,7 @@ bool RenderOnGpu(
           .m_Height = scene.m_Height,
           .m_Format = TextureFormat::RGBA8 }
     );
-    if (core::IsInvalidHandle(target) || !BeginFrame(device))
+    if (core::IsNullHandle(target) || !BeginFrame(device))
     {
         return false;
     }

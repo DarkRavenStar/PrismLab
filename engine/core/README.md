@@ -231,7 +231,7 @@ core::HandlePool<Node> pool = core::CreateHandlePool<Node>(4096);
 core::Handle<Node> h = core::AllocateHandle(pool, Node{ .id = 5 });   // null handle when full
 if (Node* node = core::FindHandlePoolItem(pool, h)) { /* valid */ }         // nullptr when stale or null
 core::FreeHandle(pool, h);                                         // bumps the generation: copies of h go stale
-core::IsInvalidHandle(h);  core::IsHandleValid(pool, h);
+core::IsNullHandle(h);  core::IsHandleValid(pool, h);
 ```
 
 `Handle<T>` is `{ u32 index; u32 generation; }`, 8 bytes, generation 0 is never issued (default handle = null).
@@ -320,7 +320,7 @@ The two differ only for a sphere within rounding of a plane.
 
 ### Which paths exist
 
-`core/Simd.h` holds a 4-wide float type, `core::simd::F32x4`, with one backend chosen at compile time from the compiler flags:
+`core/Simd.h` holds a 4-wide float type, `core::simd::Float4`, with one backend chosen at compile time from the compiler flags:
 
 | Backend | Chosen when | Used by |
 |---|---|---|
@@ -335,7 +335,7 @@ A row-major matrix needs a transpose per call, and that is slower than the scala
 `TransformVec4s` does many vectors with one matrix and is the SIMD path.
 `core::simd::ACTIVE_LEVEL` and `core::simd::LevelName(...)` say which one a build uses.
 There is no run-time dispatch: build for the oldest CPU you support, or build two variants.
-The type offers `Load Store Splat Zero Set Add Sub Mul Min Max Sqrt Abs GreaterEqual And MoveMask Select Transpose4`.
+The type offers `Load Store SetAllFour Zero Set Add Sub Mul Min Max Sqrt Abs GreaterEqual And GetComparisonBits Select TransposeFourByFour`.
 There is no fused multiply-add, so a vector lane rounds exactly like the scalar `a * b + c`.
 
 ### Accuracy
@@ -354,7 +354,7 @@ A cull decision can only differ for a sphere within about `1e-3` of a frustum pl
 using namespace core::simd;
 for (u32 i = 0; i + 4 <= count; i += 4)
 {
-    Store(out + i, Add(Mul(Load(a + i), Splat(scale)), Load(b + i)));   // out = a * scale + b, four at a time
+    Store(out + i, Add(Mul(Load(a + i), SetAllFour(scale)), Load(b + i)));   // out = a * scale + b, four at a time
 }
 // handle the last count % 4 elements with plain code
 ```

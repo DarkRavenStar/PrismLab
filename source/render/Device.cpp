@@ -77,7 +77,7 @@ bool IsDriver(const Device& device, const char* name)
 void MapRing(Device& device)
 {
     device.m_UploadRingMemory = static_cast<u8*>(SDL_MapGPUTransferBuffer(device.m_Native, device.m_UploadRing, true));
-    device.m_RingOffset = 0;
+    device.m_UploadRingOffset = 0;
 }
 
 SDL_GPUBuffer* GetNative(const Device& device, BufferHandle handle);
@@ -479,7 +479,7 @@ BufferHandle CreateBuffer(Device& device, const BufferDesc& desc)
     {
         const BufferHandle handle =
             core::AllocateHandle(device.m_Buffers, BufferResource{ .m_Size = desc.m_Size, .m_Usage = desc.m_Usage });
-        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanBuffer(device, handle, desc))
+        if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanBuffer(device, handle, desc))
         {
             core::FreeHandle(device.m_Buffers, handle);
             return {};
@@ -508,7 +508,7 @@ BufferHandle CreateBuffer(Device& device, const BufferDesc& desc)
         device.m_Buffers,
         BufferResource{ .m_Native = native, .m_Size = desc.m_Size, .m_Usage = desc.m_Usage }
     );
-    if (core::IsInvalidHandle(handle))
+    if (core::IsNullHandle(handle))
     {
         SDL_ReleaseGPUBuffer(device.m_Native, native);
     }
@@ -546,7 +546,7 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
                              .m_Format = desc.m_Format,
                              .m_Type = desc.m_Type }
         );
-        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanTexture(device, handle, desc))
+        if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanTexture(device, handle, desc))
         {
             core::FreeHandle(device.m_Textures, handle);
             return {};
@@ -636,7 +636,7 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
                          .m_Format = desc.m_Format,
                          .m_Type = desc.m_Type }
     );
-    if (core::IsInvalidHandle(handle))
+    if (core::IsNullHandle(handle))
     {
         SDL_ReleaseGPUSampler(device.m_Native, sampler);
         SDL_ReleaseGPUTexture(device.m_Native, native);
@@ -668,7 +668,7 @@ ShaderHandle CreateShader(Device& device, const ShaderDesc& desc)
     if (IsVulkan(device))
     {
         const ShaderHandle handle = core::AllocateHandle(device.m_Shaders, ShaderResource{ .m_Stage = desc.m_Stage });
-        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanShader(device, handle, desc))
+        if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanShader(device, handle, desc))
         {
             core::FreeHandle(device.m_Shaders, handle);
             return {};
@@ -708,7 +708,7 @@ ShaderHandle CreateShader(Device& device, const ShaderDesc& desc)
     }
     const ShaderHandle handle =
         core::AllocateHandle(device.m_Shaders, ShaderResource{ .m_Native = native, .m_Stage = desc.m_Stage });
-    if (core::IsInvalidHandle(handle))
+    if (core::IsNullHandle(handle))
     {
         SDL_ReleaseGPUShader(device.m_Native, native);
     }
@@ -743,7 +743,7 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
             return {};
         }
         const GraphicsPipelineHandle handle = core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{});
-        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanGraphicsPipeline(device, handle, desc))
+        if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanGraphicsPipeline(device, handle, desc))
         {
             core::FreeHandle(device.m_GraphicsPipelines, handle);
             return {};
@@ -823,7 +823,7 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
     }
     const GraphicsPipelineHandle handle =
         core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{ .m_Native = native });
-    if (core::IsInvalidHandle(handle))
+    if (core::IsNullHandle(handle))
     {
         SDL_ReleaseGPUGraphicsPipeline(device.m_Native, native);
     }
@@ -853,7 +853,7 @@ ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelin
     if (IsVulkan(device))
     {
         const ComputePipelineHandle handle = core::AllocateHandle(device.m_ComputePipelines, ComputePipelineResource{});
-        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanComputePipeline(device, handle, desc))
+        if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanComputePipeline(device, handle, desc))
         {
             core::FreeHandle(device.m_ComputePipelines, handle);
             return {};
@@ -894,7 +894,7 @@ ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelin
     }
     const ComputePipelineHandle handle =
         core::AllocateHandle(device.m_ComputePipelines, ComputePipelineResource{ .m_Native = native });
-    if (core::IsInvalidHandle(handle))
+    if (core::IsNullHandle(handle))
     {
         SDL_ReleaseGPUComputePipeline(device.m_Native, native);
     }
@@ -924,7 +924,7 @@ SamplerHandle CreateSampler(Device& device, const SamplerDesc& desc)
     if (IsVulkan(device))
     {
         const SamplerHandle handle = core::AllocateHandle(device.m_Samplers, SamplerResource{});
-        if (!core::IsInvalidHandle(handle) && !vulkan::CreateVulkanSampler(device, handle, desc))
+        if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanSampler(device, handle, desc))
         {
             core::FreeHandle(device.m_Samplers, handle);
             return {};
@@ -964,7 +964,7 @@ SamplerHandle CreateSampler(Device& device, const SamplerDesc& desc)
         return {};
     }
     const SamplerHandle handle = core::AllocateHandle(device.m_Samplers, SamplerResource{ .m_Native = native });
-    if (core::IsInvalidHandle(handle))
+    if (core::IsNullHandle(handle))
     {
         SDL_ReleaseGPUSampler(device.m_Native, native);
     }
@@ -1077,7 +1077,7 @@ TextureHandle CreateAliasedTexture(Device& device, const TextureDesc& desc, cons
                          .m_Format = desc.m_Format,
                          .m_Type = desc.m_Type }
     );
-    if (!core::IsInvalidHandle(handle) &&
+    if (!core::IsNullHandle(handle) &&
         !vulkan::CreateVulkanAliasedTexture(device, handle, desc, static_cast<VmaAllocation>(block.m_Allocation), offset))
     {
         core::FreeHandle(device.m_Textures, handle);
@@ -1097,7 +1097,7 @@ bool BeginFrame(Device& device)
         device.m_PendingCopies.clear();
         device.m_BytesUploadedThisFrame = 0;
         device.m_RingFlushesThisFrame = 0;
-        device.m_RingOffset = 0;
+        device.m_UploadRingOffset = 0;
         return vulkan::BeginVulkanFrame(device);
     }
     device.m_CommandBuffer = SDL_AcquireGPUCommandBuffer(device.m_Native);
@@ -1129,7 +1129,7 @@ void FlushUploads(Device& device)
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
     for (const UploadCopy& copy : device.m_PendingCopies)
     {
-        if (!core::IsInvalidHandle(copy.m_DestinationTexture))
+        if (!core::IsNullHandle(copy.m_DestinationTexture))
         {
             const SDL_GPUTextureTransferInfo textureSource = { .transfer_buffer = device.m_UploadRing,
                                                                .offset = copy.m_SourceOffset,
@@ -1179,7 +1179,7 @@ void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, 
     {
         return nullptr;
     }
-    u32 start = (device.m_RingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
+    u32 start = (device.m_UploadRingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
     if (start + size > UPLOAD_RING_BYTES)
     {
         RecycleUploadRing(device);  // the ring starts over
@@ -1191,7 +1191,7 @@ void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, 
     copy.m_DestinationOffset = offset;
     copy.m_Size = size;
     device.m_PendingCopies.push_back(copy);
-    device.m_RingOffset = start + size;
+    device.m_UploadRingOffset = start + size;
     device.m_BytesUploadedThisFrame += size;
     return device.m_UploadRingMemory + start;
 }
@@ -1199,11 +1199,11 @@ void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, 
 bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height)
 {
     const u32 size = width * height * 4;
-    if (size > UPLOAD_RING_BYTES || core::IsInvalidHandle(destination))
+    if (size > UPLOAD_RING_BYTES || core::IsNullHandle(destination))
     {
         return false;
     }
-    u32 start = (device.m_RingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
+    u32 start = (device.m_UploadRingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
     if (start + size > UPLOAD_RING_BYTES)
     {
         RecycleUploadRing(device);
@@ -1217,7 +1217,7 @@ bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, 
     copy.m_TextureWidth = width;
     copy.m_TextureHeight = height;
     device.m_PendingCopies.push_back(copy);
-    device.m_RingOffset = start + size;
+    device.m_UploadRingOffset = start + size;
     device.m_BytesUploadedThisFrame += size;
     return true;
 }
@@ -1233,11 +1233,11 @@ bool UploadToTextureLevel(
     u32 layer
 )
 {
-    if (bytes > UPLOAD_RING_BYTES || core::IsInvalidHandle(destination))
+    if (bytes > UPLOAD_RING_BYTES || core::IsNullHandle(destination))
     {
         return false;
     }
-    u32 start = (device.m_RingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
+    u32 start = (device.m_UploadRingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
     if (start + bytes > UPLOAD_RING_BYTES)
     {
         RecycleUploadRing(device);
@@ -1253,7 +1253,7 @@ bool UploadToTextureLevel(
     copy.m_TextureMip = mip;
     copy.m_TextureLayer = layer;
     device.m_PendingCopies.push_back(copy);
-    device.m_RingOffset = start + bytes;
+    device.m_UploadRingOffset = start + bytes;
     device.m_BytesUploadedThisFrame += bytes;
     return true;
 }

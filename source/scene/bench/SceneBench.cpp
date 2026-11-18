@@ -261,7 +261,7 @@ void RunLevels(const VariantColumns& columns, const std::vector<u32>& starts, jo
         }
         else
         {
-            jobs->ParallelFor("bench.compose", count, PROPAGATE_GRAIN_ROWS,
+            jobs->ParallelFor("bench.compose", count, PROPAGATE_ROWS_PER_JOB,
                               [&columns, first](u32 begin, u32 end, u32) { ComposeRows<LOOKUP>(columns, first + begin, first + end); });
         }
     }

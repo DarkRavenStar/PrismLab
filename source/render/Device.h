@@ -286,7 +286,7 @@ enum class DeviceBackend : u8
 
 // Features above the Vulkan 1.3 baseline, probed per device. Each has a fallback path; DeviceDesc::m_DisabledTiers forces the
 // fallback (tests run every golden with each tier off). The SDL GPU backend has none of them.
-enum DeviceTier : u32
+enum DeviceFeature : u32
 {
     DEVICE_TIER_BINDLESS = 1u << 0,  // descriptor indexing: one global heap of textures, samplers and storage buffers
     DEVICE_TIER_BUFFER_ADDRESS = 1u << 1,  // buffer device address: shaders read tables through 64-bit pointers
@@ -315,8 +315,8 @@ struct Capabilities
     char m_DeviceName[64] = {};  // adapter name (native Vulkan; SDL GPU does not report it)
     char m_FallbackReason[128] = {};  // why native Vulkan was not used when no backend was named
     u32 m_ApiVersion = 0;  // native Vulkan: the device's VkPhysicalDeviceProperties::apiVersion
-    u32 m_Tiers = 0;  // DeviceTier bits that are on (probed and not disabled)
-    u32 m_ProbedTiers = 0;  // DeviceTier bits the device supports, before DeviceDesc::m_DisabledTiers
+    u32 m_Tiers = 0;  // DeviceFeature bits that are on (probed and not disabled)
+    u32 m_ProbedTiers = 0;  // DeviceFeature bits the device supports, before DeviceDesc::m_DisabledTiers
     float m_TimestampPeriodNs = 0.0f;  // nanoseconds per timestamp tick (timestamps tier)
     bool m_SupportsSpirv = false;
     bool m_SupportsDxil = false;
@@ -383,7 +383,7 @@ struct Device
     // Temporary upload ring: persistent CPU-visible memory, mapped for the frame, written by bump allocation.
     SDL_GPUTransferBuffer* m_UploadRing = nullptr;  // SDL GPU backend
     u8* m_UploadRingMemory = nullptr;
-    u32 m_RingOffset = 0;
+    u32 m_UploadRingOffset = 0;
     std::vector<UploadCopy> m_PendingCopies;
     SDL_GPUCommandBuffer* m_CommandBuffer = nullptr;  // SDL GPU backend
     SDL_GPURenderPass* m_RenderPass = nullptr;  // SDL GPU backend: the open render pass
@@ -404,7 +404,7 @@ struct DeviceDesc
     // "vulkan" (native), "sdlgpu" (SDL GPU, SDL's choice of driver), "direct3d12" or "sdlgpu-vulkan" (SDL GPU, driver pinned);
     // nullptr = probe native Vulkan and fall back to SDL GPU.
     const char* m_Backend = nullptr;
-    u32 m_DisabledTiers = 0;  // DeviceTier bits forced off (their fallback paths run)
+    u32 m_DisabledTiers = 0;  // DeviceFeature bits forced off (their fallback paths run)
     // CPU memory of the native Vulkan backend: the driver's allocations (VkAllocationCallbacks over it), VMA's, the bindless
     // slot allocators and the backend's own state. Must be thread-safe (drivers allocate from their own threads) and outlive
     // the device.

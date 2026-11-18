@@ -676,7 +676,7 @@ void UpdateTransforms(SceneTables& scene, jobs::JobSystem& jobs)
         (
             "scene.propagate",
             count,
-            PROPAGATE_GRAIN_ROWS,
+            PROPAGATE_ROWS_PER_JOB,
             [&columns, first](u32 begin, u32 end, u32)
             {
                 PropagateRows(columns, first + begin, first + end);

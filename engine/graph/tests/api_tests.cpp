@@ -235,7 +235,7 @@ TEST_CASE("AddNodeAndQuery")
     );
     REQUIRE(graph::GetSocket(g, Out(g, node), &socket) == Error::NONE);
     CHECK((socket.m_Type == COLOR && socket.m_Direction == Direction::OUTPUT && socket.m_Position == 0));
-    CHECK(core::IsInvalidHandle(In(g, node, 2)));
+    CHECK(core::IsNullHandle(In(g, node, 2)));
     // An unknown socket type is rejected up front.
     const SocketTypeId bad[] = { 9 };
     CHECK(graph::AddNode(g, { .m_InputTypes = bad }, nullptr) == Error::INVALID_ARGUMENT);

@@ -191,7 +191,7 @@ They are standalone programs with no engine dependency and keep their own small 
   `Wait` runs other jobs while it waits, so nested `ParallelFor` cannot starve the pool.
 - **Deterministic results.** Every parallel system has a test that runs it with zero, one and several workers.
   The test also varies the steal seeds and compares the outputs byte for byte.
-- **Grain sizes are named values** next to the system that uses them, taken from that system's benchmark.
+- **Minimum items per job are named values** next to the system that uses them, taken from that system's benchmark.
 
 ### The blocking lane
 
@@ -390,7 +390,7 @@ The SDL GPU path is the fallback.
 | Context structs instead of the global registry | in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out. The material node library of the editor still builds its own registry |
 | Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems and the material compile system |
 | Platform layer (`engine/platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory | written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device |
-| Fork-join tuning, fiber-based waits | implemented: three `ParallelForKind` strategies and `JobWaitKind::SUSPEND_FIBER` (opt-in); costs in `engine/jobs/BENCHMARKS.md` |
+| Fork-join tuning, fiber-based waits | implemented: three `ParallelForKind` strategies and `JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS` (opt-in); costs in `engine/jobs/BENCHMARKS.md` |
 | Blocking-work lane; shader service on it | implemented: `SubmitBlocking` (two threads by default); the shader service submits its compiles to it. File reads do not use it yet |
 | Culling, packing, draw streams, decoding and baking as jobs | partial: `CullSystem`, `DrawItemSystem`, `SortSystem` in `source/render/RenderSystems.h` and `CompileMaterials` in `source/material/CompileSystem.h` run on the job system with item-count tests; packing, glTF and image decode, IBL and graph levels are not yet |
 | Frame task graph | not implemented |

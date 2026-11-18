@@ -13,10 +13,10 @@ namespace render
 {
 namespace
 {
-u32 ChooseGrain(u32 count, u32 threadCount, u32 minimumGrain, u32 chunksPerThread)
+u32 ChooseMinimumItemsPerJob(u32 count, u32 threadCount, u32 minimumItemsPerJobFloor, u32 chunksPerThread)
 {
     const u32 chunks = std::max(1u, threadCount) * chunksPerThread;
-    return std::max(minimumGrain, (count + chunks - 1) / chunks);
+    return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
 }
 
 // Phase 1 of the cull for rows [begin, end): the library's branch-free test, writing the kept rows to slices[begin + k].
@@ -47,13 +47,13 @@ u32 CullChunk(const InstanceTable& table, const CullView& view, u32 begin, u32 e
 
 u32 DigitOf(u64 key, u32 pass)
 {
-    return static_cast<u32>((key >> (pass * SORT_DIGIT_BITS)) & (SORT_DIGIT_COUNT - 1));
+    return static_cast<u32>((key >> (pass * SORT_BITS_PER_PASS)) & (SORT_DIGIT_COUNT - 1));
 }
 }  // namespace
 
-u32 CullGrain(u32 count, u32 threadCount)
+u32 CullMinimumItemsPerJob(u32 count, u32 threadCount)
 {
-    return ChooseGrain(count, threadCount, CULL_MINIMUM_GRAIN, CULL_CHUNKS_PER_THREAD);
+    return ChooseMinimumItemsPerJob(count, threadCount, CULL_MINIMUM_ITEMS_PER_JOB, CULL_CHUNKS_PER_THREAD);
 }
 
 void CullSystem
@@ -73,10 +73,10 @@ void CullSystem
         return;
     }
     jobs::JobSystem& jobs = *context.m_Jobs;
-    const u32 grain = CullGrain(count, jobs.ThreadCount());
-    const u32 chunkCount = (count + grain - 1) / grain;
+    const u32 minimumItemsPerJob = CullMinimumItemsPerJob(count, jobs.ThreadCount());
+    const u32 chunkCount = (count + minimumItemsPerJob - 1) / minimumItemsPerJob;
     scratch.m_CullSlices.resize(count);
-    scratch.m_CullCounts.assign(static_cast<size_t>(chunkCount) * CULL_COUNTER_STRIDE, 0);
+    scratch.m_CullCounts.assign(static_cast<size_t>(chunkCount) * VISIBILITY_COUNTER_SPACING_BYTES, 0);
     scratch.m_CullOffsets.assign(static_cast<size_t>(chunkCount) + 1, 0);
     u32* slices = scratch.m_CullSlices.data();
     u32* counts = scratch.m_CullCounts.data();
@@ -84,17 +84,17 @@ void CullSystem
     (
         "render.cull",
         count,
-        grain,
+        minimumItemsPerJob,
         [&](u32 begin, u32 end, u32 chunk)
         {
-            counts[chunk * CULL_COUNTER_STRIDE] = CullChunk(table, view, begin, end, slices);
+            counts[chunk * VISIBILITY_COUNTER_SPACING_BYTES] = CullChunk(table, view, begin, end, slices);
         }
     );
     u32 total = 0;
     for (u32 chunk = 0; chunk < chunkCount; ++chunk)
     {
         scratch.m_CullOffsets[chunk] = total;  // serial prefix over at most a few dozen numbers
-        total += counts[chunk * CULL_COUNTER_STRIDE];
+        total += counts[chunk * VISIBILITY_COUNTER_SPACING_BYTES];
     }
     visibleRows.resize(total);
     u32* out = visibleRows.data();
@@ -108,7 +108,7 @@ void CullSystem
         {
             for (u32 chunk = beginChunk; chunk < endChunk; ++chunk)
             {
-                std::memcpy(out + offsets[chunk], slices + chunk * grain, counts[chunk * CULL_COUNTER_STRIDE] * sizeof(u32));
+                std::memcpy(out + offsets[chunk], slices + chunk * minimumItemsPerJob, counts[chunk * VISIBILITY_COUNTER_SPACING_BYTES] * sizeof(u32));
             }
         }
     );
@@ -134,7 +134,7 @@ void DrawItemSystem
     (
         "render.items",
         count,
-        ChooseGrain(count, jobs.ThreadCount(), ITEM_MINIMUM_GRAIN, ITEM_CHUNKS_PER_THREAD),
+        ChooseMinimumItemsPerJob(count, jobs.ThreadCount(), ITEM_MINIMUM_ITEMS_PER_JOB, ITEM_CHUNKS_PER_THREAD),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 i = begin; i < end; ++i)
@@ -172,12 +172,12 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
         1u,
         std::min(SORT_MAX_CHUNKS, std::max(1u, itemCount / SORT_MINIMUM_CHUNK_ITEMS))
     );
-    const u32 grain = (itemCount + chunkTarget - 1) / chunkTarget;
-    const u32 chunkCount = (itemCount + grain - 1) / grain;
+    const u32 minimumItemsPerJob = (itemCount + chunkTarget - 1) / chunkTarget;
+    const u32 chunkCount = (itemCount + minimumItemsPerJob - 1) / minimumItemsPerJob;
     constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASS_COUNT * SORT_DIGIT_COUNT;
-    scratch.m_SortHistograms.assign(static_cast<size_t>(chunkCount) * CHUNK_HISTOGRAM_SIZE, 0);
+    scratch.m_SortDigitCounts.assign(static_cast<size_t>(chunkCount) * CHUNK_HISTOGRAM_SIZE, 0);
     scratch.m_SortOffsets.resize(static_cast<size_t>(chunkCount) * SORT_DIGIT_COUNT);
-    std::vector<u32>& histograms = scratch.m_SortHistograms;
+    std::vector<u32>& histograms = scratch.m_SortDigitCounts;
     std::vector<u32>& offsets = scratch.m_SortOffsets;
     std::vector<DrawItem>* from = &items;
     std::vector<DrawItem>* to = &scratchItems;
@@ -186,7 +186,7 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
     (
         "render.sort.histogram",
         itemCount,
-        grain,
+        minimumItemsPerJob,
         [&](u32 begin, u32 end, u32 chunk)
         {
             u32* histogram = &histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE];
@@ -228,7 +228,7 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
         (
             "render.sort.histogram.pass",
             itemCount,
-            grain,
+            minimumItemsPerJob,
             [&](u32 begin, u32 end, u32 chunk)
             {
                 u32* histogram = &histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT];
@@ -254,7 +254,7 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
         (
             "render.sort.scatter",
             itemCount,
-            grain,
+            minimumItemsPerJob,
             [&](u32 begin, u32 end, u32 chunk)
             {
                 u32* chunkOffsets = &offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT];
@@ -279,19 +279,19 @@ void PrepareDrawStreamSystem
     const MaterialTable& materials,
     const CullView& view,
     FrameScratch& scratch,
-    DrawStream& stream,
+    DrawList& stream,
     FrameStats& stats
 )
 {
     PROFILE_ZONE("render::PrepareDrawStreamSystem");
-    const f64 t0 = NowSeconds();
+    const f64 t0 = GetTimeInSeconds();
     CullSystem(context, table, view, scratch, scratch.m_VisibleRows);
-    const f64 t1 = NowSeconds();
+    const f64 t1 = GetTimeInSeconds();
     DrawItemSystem(context, table, materials, view, scratch.m_VisibleRows, scratch.m_Items);
     SortSystem(context, scratch.m_Items, scratch);
-    const f64 t2 = NowSeconds();
+    const f64 t2 = GetTimeInSeconds();
     BuildDrawStream(scratch.m_Items, stream);
-    const f64 t3 = NowSeconds();
+    const f64 t3 = GetTimeInSeconds();
     stats.m_InstancesTotal = LiveInstanceCount(table);
     stats.m_InstancesVisible = static_cast<u32>(scratch.m_VisibleRows.size());
     stats.m_DrawCalls = stream.m_DrawCount;

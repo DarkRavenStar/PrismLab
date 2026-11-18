@@ -375,9 +375,9 @@ namespace detail
 // Loads a 3x4 affine as three row vectors.
 struct AffineRows
 {
-    simd::F32x4 m_Row0;
-    simd::F32x4 m_Row1;
-    simd::F32x4 m_Row2;
+    simd::Float4 m_Row0;
+    simd::Float4 m_Row1;
+    simd::Float4 m_Row2;
 };
 
 inline AffineRows LoadAffineRows(const Affine& a)
@@ -386,11 +386,11 @@ inline AffineRows LoadAffineRows(const Affine& a)
 }
 
 // One output row of outer * inner: ((a0 * B0 + a1 * B1) + a2 * B2) + a3 * B3, with B0..B3 the rows of the inner matrix.
-inline simd::F32x4 CombineRow(const f32* outerRow, simd::F32x4 b0, simd::F32x4 b1, simd::F32x4 b2, simd::F32x4 b3)
+inline simd::Float4 CombineRow(const f32* outerRow, simd::Float4 b0, simd::Float4 b1, simd::Float4 b2, simd::Float4 b3)
 {
     using namespace simd;
-    return Add(Add(Add(Mul(Splat(outerRow[0]), b0), Mul(Splat(outerRow[1]), b1)), Mul(Splat(outerRow[2]), b2)),
-               Mul(Splat(outerRow[3]), b3));
+    return Add(Add(Add(Mul(SetAllFour(outerRow[0]), b0), Mul(SetAllFour(outerRow[1]), b1)), Mul(SetAllFour(outerRow[2]), b2)),
+               Mul(SetAllFour(outerRow[3]), b3));
 }
 }  // namespace detail
 
@@ -402,10 +402,10 @@ inline Mat4 Multiply(const Mat4& a, const Mat4& b)
     }
     else
     {
-        const simd::F32x4 b0 = simd::Load(b.m_Values);
-        const simd::F32x4 b1 = simd::Load(b.m_Values + 4);
-        const simd::F32x4 b2 = simd::Load(b.m_Values + 8);
-        const simd::F32x4 b3 = simd::Load(b.m_Values + 12);
+        const simd::Float4 b0 = simd::Load(b.m_Values);
+        const simd::Float4 b1 = simd::Load(b.m_Values + 4);
+        const simd::Float4 b2 = simd::Load(b.m_Values + 8);
+        const simd::Float4 b3 = simd::Load(b.m_Values + 12);
         Mat4 out;
         for (u32 row = 0; row < 4; ++row)
         {
@@ -440,18 +440,18 @@ inline void TransformVec4s(const Mat4& m, const Vec4* in, u32 count, Vec4* out)
     }
     else
     {
-        simd::F32x4 c0 = simd::Load(m.m_Values);
-        simd::F32x4 c1 = simd::Load(m.m_Values + 4);
-        simd::F32x4 c2 = simd::Load(m.m_Values + 8);
-        simd::F32x4 c3 = simd::Load(m.m_Values + 12);
-        simd::Transpose4(c0, c1, c2, c3);  // now c0 is column 0 of the matrix, and so on
+        simd::Float4 c0 = simd::Load(m.m_Values);
+        simd::Float4 c1 = simd::Load(m.m_Values + 4);
+        simd::Float4 c2 = simd::Load(m.m_Values + 8);
+        simd::Float4 c3 = simd::Load(m.m_Values + 12);
+        simd::TransposeFourByFour(c0, c1, c2, c3);  // now c0 is column 0 of the matrix, and so on
         for (u32 i = 0; i < count; ++i)
         {
             const f32* v = &in[i].m_X;
-            const simd::F32x4 result = simd::Add(
-                simd::Add(simd::Add(simd::Mul(c0, simd::Splat(v[0])), simd::Mul(c1, simd::Splat(v[1]))),
-                          simd::Mul(c2, simd::Splat(v[2]))),
-                simd::Mul(c3, simd::Splat(v[3])));
+            const simd::Float4 result = simd::Add(
+                simd::Add(simd::Add(simd::Mul(c0, simd::SetAllFour(v[0])), simd::Mul(c1, simd::SetAllFour(v[1]))),
+                          simd::Mul(c2, simd::SetAllFour(v[2]))),
+                simd::Mul(c3, simd::SetAllFour(v[3])));
             simd::Store(&out[i].m_X, result);
         }
     }
@@ -467,7 +467,7 @@ inline Affine Compose(const Affine& outer, const Affine& inner)
     else
     {
         const detail::AffineRows rows = detail::LoadAffineRows(inner);
-        const simd::F32x4 bottom = simd::Set(0.0f, 0.0f, 0.0f, 1.0f);
+        const simd::Float4 bottom = simd::Set(0.0f, 0.0f, 0.0f, 1.0f);
         Affine out;
         for (u32 row = 0; row < 3; ++row)
         {
@@ -491,19 +491,19 @@ inline void ComposeAffines(const Affine& outer, const Affine* inners, u32 count,
     else
     {
         // The twelve outer elements are broadcast once; each child then costs three loads, twelve multiplies and three stores.
-        simd::F32x4 splat[12];
+        simd::Float4 splat[12];
         for (u32 k = 0; k < 12; ++k)
         {
-            splat[k] = simd::Splat(outer.m_Values[k]);
+            splat[k] = simd::SetAllFour(outer.m_Values[k]);
         }
-        const simd::F32x4 bottom = simd::Set(0.0f, 0.0f, 0.0f, 1.0f);
+        const simd::Float4 bottom = simd::Set(0.0f, 0.0f, 0.0f, 1.0f);
         for (u32 i = 0; i < count; ++i)
         {
             const detail::AffineRows rows = detail::LoadAffineRows(inners[i]);
             f32* result = out[i].m_Values;
             for (u32 row = 0; row < 3; ++row)
             {
-                const simd::F32x4* s = splat + row * 4;
+                const simd::Float4* s = splat + row * 4;
                 simd::Store(result + row * 4,
                             simd::Add(simd::Add(simd::Add(simd::Mul(s[0], rows.m_Row0), simd::Mul(s[1], rows.m_Row1)),
                                                 simd::Mul(s[2], rows.m_Row2)),
@@ -522,14 +522,14 @@ inline void TransformPoints(const Affine& a, const f32* x, const f32* y, const f
     {
         using namespace simd;
         const f32* m = a.m_Values;
-        const F32x4 m0 = Splat(m[0]), m1 = Splat(m[1]), m2 = Splat(m[2]), m3 = Splat(m[3]);
-        const F32x4 m4 = Splat(m[4]), m5 = Splat(m[5]), m6 = Splat(m[6]), m7 = Splat(m[7]);
-        const F32x4 m8 = Splat(m[8]), m9 = Splat(m[9]), m10 = Splat(m[10]), m11 = Splat(m[11]);
+        const Float4 m0 = SetAllFour(m[0]), m1 = SetAllFour(m[1]), m2 = SetAllFour(m[2]), m3 = SetAllFour(m[3]);
+        const Float4 m4 = SetAllFour(m[4]), m5 = SetAllFour(m[5]), m6 = SetAllFour(m[6]), m7 = SetAllFour(m[7]);
+        const Float4 m8 = SetAllFour(m[8]), m9 = SetAllFour(m[9]), m10 = SetAllFour(m[10]), m11 = SetAllFour(m[11]);
         for (; i + 4 <= count; i += 4)
         {
-            const F32x4 px = Load(x + i);
-            const F32x4 py = Load(y + i);
-            const F32x4 pz = Load(z + i);
+            const Float4 px = Load(x + i);
+            const Float4 py = Load(y + i);
+            const Float4 pz = Load(z + i);
             Store(outX + i, Add(Add(Add(Mul(m0, px), Mul(m1, py)), Mul(m2, pz)), m3));
             Store(outY + i, Add(Add(Add(Mul(m4, px), Mul(m5, py)), Mul(m6, pz)), m7));
             Store(outZ + i, Add(Add(Add(Mul(m8, px), Mul(m9, py)), Mul(m10, pz)), m11));
@@ -546,15 +546,15 @@ inline void TransformPoints(const Affine& a, const Vec3* points, u32 count, Vec3
     {
         using namespace simd;
         const f32* m = a.m_Values;
-        const F32x4 m0 = Splat(m[0]), m1 = Splat(m[1]), m2 = Splat(m[2]), m3 = Splat(m[3]);
-        const F32x4 m4 = Splat(m[4]), m5 = Splat(m[5]), m6 = Splat(m[6]), m7 = Splat(m[7]);
-        const F32x4 m8 = Splat(m[8]), m9 = Splat(m[9]), m10 = Splat(m[10]), m11 = Splat(m[11]);
+        const Float4 m0 = SetAllFour(m[0]), m1 = SetAllFour(m[1]), m2 = SetAllFour(m[2]), m3 = SetAllFour(m[3]);
+        const Float4 m4 = SetAllFour(m[4]), m5 = SetAllFour(m[5]), m6 = SetAllFour(m[6]), m7 = SetAllFour(m[7]);
+        const Float4 m8 = SetAllFour(m[8]), m9 = SetAllFour(m[9]), m10 = SetAllFour(m[10]), m11 = SetAllFour(m[11]);
         for (; i + 4 <= count; i += 4)
         {
             const Vec3* p = points + i;
-            const F32x4 px = Set(p[0].m_X, p[1].m_X, p[2].m_X, p[3].m_X);
-            const F32x4 py = Set(p[0].m_Y, p[1].m_Y, p[2].m_Y, p[3].m_Y);
-            const F32x4 pz = Set(p[0].m_Z, p[1].m_Z, p[2].m_Z, p[3].m_Z);
+            const Float4 px = Set(p[0].m_X, p[1].m_X, p[2].m_X, p[3].m_X);
+            const Float4 py = Set(p[0].m_Y, p[1].m_Y, p[2].m_Y, p[3].m_Y);
+            const Float4 pz = Set(p[0].m_Z, p[1].m_Z, p[2].m_Z, p[3].m_Z);
             f32 resultX[4];
             f32 resultY[4];
             f32 resultZ[4];
@@ -584,12 +584,12 @@ inline Sphere TransformSphere(const Sphere& s, const Affine& a)
         using namespace simd;
         const detail::AffineRows rows = detail::LoadAffineRows(a);
         // Centre: lane i of the sum of the transposed products is ((r_i0 * x + r_i1 * y) + r_i2 * z) + r_i3.
-        const F32x4 point = Set(s.m_Center.m_X, s.m_Center.m_Y, s.m_Center.m_Z, 1.0f);
-        F32x4 p0 = Mul(rows.m_Row0, point);
-        F32x4 p1 = Mul(rows.m_Row1, point);
-        F32x4 p2 = Mul(rows.m_Row2, point);
-        F32x4 p3 = Zero();
-        Transpose4(p0, p1, p2, p3);
+        const Float4 point = Set(s.m_Center.m_X, s.m_Center.m_Y, s.m_Center.m_Z, 1.0f);
+        Float4 p0 = Mul(rows.m_Row0, point);
+        Float4 p1 = Mul(rows.m_Row1, point);
+        Float4 p2 = Mul(rows.m_Row2, point);
+        Float4 p3 = Zero();
+        TransposeFourByFour(p0, p1, p2, p3);
         f32 center[4];
         Store(center, Add(Add(Add(p0, p1), p2), p3));
         // Scale: lane c of (r0 * r0 + r1 * r1) + r2 * r2 is the squared length of column c of the linear part.
@@ -620,17 +620,17 @@ inline Aabb TransformAabb(const Affine& a, const Aabb& box)
     {
         using namespace simd;
         // Columns of the 3x4 matrix: c0..c2 the linear part, c3 the translation (lane 3 is zero).
-        F32x4 c0 = Load(a.m_Values);
-        F32x4 c1 = Load(a.m_Values + 4);
-        F32x4 c2 = Load(a.m_Values + 8);
-        F32x4 c3 = Zero();
-        Transpose4(c0, c1, c2, c3);
+        Float4 c0 = Load(a.m_Values);
+        Float4 c1 = Load(a.m_Values + 4);
+        Float4 c2 = Load(a.m_Values + 8);
+        Float4 c3 = Zero();
+        TransposeFourByFour(c0, c1, c2, c3);
         const Vec3 center = (box.m_Min + box.m_Max) * 0.5f;
         const Vec3 extent = (box.m_Max - box.m_Min) * 0.5f;
-        const F32x4 newCenter =
-            Add(Add(Add(Mul(c0, Splat(center.m_X)), Mul(c1, Splat(center.m_Y))), Mul(c2, Splat(center.m_Z))), c3);
-        const F32x4 newExtent =
-            Add(Add(Mul(Abs(c0), Splat(extent.m_X)), Mul(Abs(c1), Splat(extent.m_Y))), Mul(Abs(c2), Splat(extent.m_Z)));
+        const Float4 newCenter =
+            Add(Add(Add(Mul(c0, SetAllFour(center.m_X)), Mul(c1, SetAllFour(center.m_Y))), Mul(c2, SetAllFour(center.m_Z))), c3);
+        const Float4 newExtent =
+            Add(Add(Mul(Abs(c0), SetAllFour(extent.m_X)), Mul(Abs(c1), SetAllFour(extent.m_Y))), Mul(Abs(c2), SetAllFour(extent.m_Z)));
         f32 low[4];
         f32 high[4];
         Store(low, Sub(newCenter, newExtent));
@@ -686,20 +686,20 @@ inline u32 CullSpheres(const Frustum& frustum, const f32* x, const f32* y, const
         for (; i + 4 <= count; i += 4)
         {
             using namespace simd;
-            const F32x4 px = Load(x + i);
-            const F32x4 py = Load(y + i);
-            const F32x4 pz = Load(z + i);
-            const F32x4 pr = Load(radius + i);
-            F32x4 inside = GreaterEqual(Splat(1.0f), Zero());  // all lanes true
+            const Float4 px = Load(x + i);
+            const Float4 py = Load(y + i);
+            const Float4 pz = Load(z + i);
+            const Float4 pr = Load(radius + i);
+            Float4 inside = GreaterEqual(SetAllFour(1.0f), Zero());  // all lanes true
             for (u32 p = 0; p < 6; ++p)
             {
                 const f32* plane = frustum.m_Planes[p];
-                F32x4 distance = Add(Mul(Splat(plane[0]), px), Mul(Splat(plane[1]), py));
-                distance = Add(distance, Mul(Splat(plane[2]), pz));
-                distance = Add(Add(distance, Splat(plane[3])), pr);
+                Float4 distance = Add(Mul(SetAllFour(plane[0]), px), Mul(SetAllFour(plane[1]), py));
+                distance = Add(distance, Mul(SetAllFour(plane[2]), pz));
+                distance = Add(Add(distance, SetAllFour(plane[3])), pr);
                 inside = And(inside, GreaterEqual(distance, Zero()));
             }
-            append(MoveMask(inside), i, 4);
+            append(GetComparisonBits(inside), i, 4);
         }
     }
     // The tail (and the whole range on the scalar backend) uses the reference formula, continuing at index i.
@@ -742,11 +742,11 @@ inline Mat4 Transpose(const Mat4& m)
     }
     else
     {
-        simd::F32x4 r0 = simd::Load(m.m_Values);
-        simd::F32x4 r1 = simd::Load(m.m_Values + 4);
-        simd::F32x4 r2 = simd::Load(m.m_Values + 8);
-        simd::F32x4 r3 = simd::Load(m.m_Values + 12);
-        simd::Transpose4(r0, r1, r2, r3);
+        simd::Float4 r0 = simd::Load(m.m_Values);
+        simd::Float4 r1 = simd::Load(m.m_Values + 4);
+        simd::Float4 r2 = simd::Load(m.m_Values + 8);
+        simd::Float4 r3 = simd::Load(m.m_Values + 12);
+        simd::TransposeFourByFour(r0, r1, r2, r3);
         Mat4 out;
         simd::Store(out.m_Values, r0);
         simd::Store(out.m_Values + 4, r1);

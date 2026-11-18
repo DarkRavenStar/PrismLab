@@ -10,9 +10,9 @@
 
 namespace graph
 {
-// fn(NodeHandle node, u32 level) is called once per node. `grain` is the smallest number of nodes one job takes.
+// fn(NodeHandle node, u32 level) is called once per node. `minimumItemsPerJob` is the smallest number of nodes one job takes.
 template <typename Function>
-void ForEachNodeByLevel(jobs::JobSystem& jobSystem, const NodeLevels& levels, u32 grain, Function&& function)
+void ForEachNodeByLevel(jobs::JobSystem& jobSystem, const NodeLevels& levels, u32 minimumItemsPerJob, Function&& function)
 {
     const u32 levelCount = LevelCount(levels);
     for (u32 level = 0; level < levelCount; ++level)
@@ -22,7 +22,7 @@ void ForEachNodeByLevel(jobs::JobSystem& jobSystem, const NodeLevels& levels, u3
         jobSystem.ParallelFor(
             "graph::Level",
             count,
-            grain,
+            minimumItemsPerJob,
             [&](u32 begin, u32 end, u32)
             {
                 for (u32 i = begin; i < end; ++i)

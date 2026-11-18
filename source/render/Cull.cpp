@@ -17,7 +17,7 @@
 
 namespace render
 {
-f64 NowSeconds()
+f64 GetTimeInSeconds()
 {
     using Clock = std::chrono::steady_clock;
     return std::chrono::duration<f64>(Clock::now().time_since_epoch()).count();
@@ -158,8 +158,8 @@ void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)
 // state word emitted only when the pipeline or mesh actually changes, and runs of equal (pass, pipeline, mesh) merged into one
 // instanced draw (SortKeyGroup drops the material and depth bits, so materials of one mesh share a draw). m_InstanceRows holds the rows in draw order; the renderer uploads them as the per-instance index buffer.
 // Why a stream and not a list of draw structs: it is 4 bytes per command, replayable by any backend through
-// ExecuteDrawStream (Cull.h), and countable in tests without a GPU (CountStreamTriangles below).
-void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawStream& stream)
+// RunDrawList (Cull.h), and countable in tests without a GPU (CountStreamTriangles below).
+void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream)
 {
     PROFILE_ZONE("render::BuildDrawStream");
     stream.m_Words.clear();
@@ -176,7 +176,7 @@ void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawStream& strea
     {
         if (runCount != 0)
         {
-            stream.m_Words.push_back(EncodeStreamWord(DrawOp::DRAW, runCount));
+            stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::DRAW, runCount));
             ++stream.m_DrawCount;
             runCount = 0;
         }
@@ -195,13 +195,13 @@ void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawStream& strea
             const u32 itemMesh = SortKeyMesh(item.m_Key);
             if (itemPipeline != pipeline)
             {
-                stream.m_Words.push_back(EncodeStreamWord(DrawOp::SET_PIPELINE, itemPipeline));
+                stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline));
                 pipeline = itemPipeline;
                 ++stream.m_PipelineChanges;
             }
             if (itemMesh != mesh)
             {
-                stream.m_Words.push_back(EncodeStreamWord(DrawOp::SET_MESH, itemMesh));
+                stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_MESH, itemMesh));
                 mesh = itemMesh;
                 ++stream.m_MeshChanges;
             }
@@ -219,19 +219,19 @@ void PrepareDrawStream(
     const MaterialTable& materials,
     const CullView& view,
     FrameScratch& scratch,
-    DrawStream& stream,
+    DrawList& stream,
     FrameStats& stats
 )
 {
     PROFILE_ZONE("render::PrepareDrawStream");
-    const f64 t0 = NowSeconds();
+    const f64 t0 = GetTimeInSeconds();
     CullInstances(table, view, scratch.m_VisibleRows);
-    const f64 t1 = NowSeconds();
+    const f64 t1 = GetTimeInSeconds();
     BuildDrawItems(table, materials, view, scratch.m_VisibleRows, scratch.m_Items);
     SortDrawItems(scratch.m_Items, scratch.m_SortScratch);
-    const f64 t2 = NowSeconds();
+    const f64 t2 = GetTimeInSeconds();
     BuildDrawStream(scratch.m_Items, stream);
-    const f64 t3 = NowSeconds();
+    const f64 t3 = GetTimeInSeconds();
     stats.m_InstancesTotal = LiveInstanceCount(table);
     stats.m_InstancesVisible = static_cast<u32>(scratch.m_VisibleRows.size());
     stats.m_DrawCalls = stream.m_DrawCount;
@@ -246,7 +246,7 @@ void PrepareDrawStream(
 
 namespace
 {
-// A "backend" for ExecuteDrawStream that draws nothing and only adds up triangles: proves the stream is replayable without a
+// A "backend" for RunDrawList that draws nothing and only adds up triangles: proves the stream is replayable without a
 // GPU and gives the tests an independent triangle count to compare with the statistics.
 struct TriangleCounter
 {
@@ -268,10 +268,10 @@ struct TriangleCounter
 };
 }  // namespace
 
-u64 CountStreamTriangles(const DrawStream& stream, const MeshTable& meshes)
+u64 CountStreamTriangles(const DrawList& stream, const MeshTable& meshes)
 {
     TriangleCounter counter{ .m_Meshes = &meshes };
-    ExecuteDrawStream(stream, counter);
+    RunDrawList(stream, counter);
     return counter.m_Triangles;
 }
 }  // namespace render

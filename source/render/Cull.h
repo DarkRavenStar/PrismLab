@@ -82,15 +82,15 @@ enum class DrawOp : u8
     DRAW = 3,
 };
 
-constexpr u32 STREAM_ARGUMENT_BITS = 24;
-constexpr u32 STREAM_ARGUMENT_MASK = (1u << STREAM_ARGUMENT_BITS) - 1u;
+constexpr u32 DRAW_LIST_ARGUMENT_BITS = 24;
+constexpr u32 STREAM_ARGUMENT_MASK = (1u << DRAW_LIST_ARGUMENT_BITS) - 1u;
 
-inline u32 EncodeStreamWord(DrawOp op, u32 argument)
+inline u32 EncodeDrawListEntry(DrawOp op, u32 argument)
 {
-    return (static_cast<u32>(op) << STREAM_ARGUMENT_BITS) | (argument & STREAM_ARGUMENT_MASK);
+    return (static_cast<u32>(op) << DRAW_LIST_ARGUMENT_BITS) | (argument & STREAM_ARGUMENT_MASK);
 }
 
-struct DrawStream
+struct DrawList
 {
     std::vector<u32> m_Words;
     std::vector<u32>
@@ -102,13 +102,13 @@ struct DrawStream
 
 // Receives the decoded commands: SetPipeline(id), SetMesh(id), Draw(firstInstance, instanceCount).
 template <typename Sink>
-void ExecuteDrawStream(const DrawStream& stream, Sink& sink)
+void RunDrawList(const DrawList& stream, Sink& sink)
 {
     u32 firstInstance = 0;
     for (const u32 word : stream.m_Words)
     {
         const u32 arg = word & STREAM_ARGUMENT_MASK;
-        switch (static_cast<DrawOp>(word >> STREAM_ARGUMENT_BITS))
+        switch (static_cast<DrawOp>(word >> DRAW_LIST_ARGUMENT_BITS))
         {
             case DrawOp::SET_PIPELINE:
                 sink.SetPipeline(arg);
@@ -141,7 +141,7 @@ void BuildDrawItems
 // Stable LSD radix sort by key (ties keep their input order, so the result is deterministic).
 void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch);
 
-void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawStream& stream);
+void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream);
 
 // ------------------------------------------------------------------------------------------------ whole step + stats
 META_STRUCT(inspect, stats)
@@ -179,10 +179,10 @@ struct FrameScratch
     std::vector<DrawItem> m_Items;
     std::vector<DrawItem> m_SortScratch;
     // Buffers of the parallel systems (RenderSystems.h); unused by the serial reference functions.
-    std::vector<u32> m_CullSlices;  // phase 1 output: chunk c keeps its rows at [c * grain, c * grain + count[c])
+    std::vector<u32> m_CullSlices;  // phase 1 output: chunk c keeps its rows at [c * minimumItemsPerJob, c * minimumItemsPerJob + count[c])
     std::vector<u32> m_CullCounts;  // one padded counter per chunk
     std::vector<u32> m_CullOffsets;  // prefix sum of the counts
-    std::vector<u32> m_SortHistograms;  // [chunk][pass][digit]
+    std::vector<u32> m_SortDigitCounts;  // [chunk][pass][digit]
     std::vector<u32> m_SortOffsets;  // [chunk][digit] for the pass being scattered
 };
 
@@ -193,13 +193,13 @@ void PrepareDrawStream
     const MaterialTable& materials,
     const CullView& view,
     FrameScratch& scratch,
-    DrawStream& stream,
+    DrawList& stream,
     FrameStats& stats
 );
 
 // Triangles the stream submits (needs the mesh table for the index counts).
-u64 CountStreamTriangles(const DrawStream& stream, const MeshTable& meshes);
+u64 CountStreamTriangles(const DrawList& stream, const MeshTable& meshes);
 
 // Seconds from a monotonic clock, for the CPU timings above.
-f64 NowSeconds();
+f64 GetTimeInSeconds();
 }  // namespace render

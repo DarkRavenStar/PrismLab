@@ -549,7 +549,7 @@ Error AddLinkRow(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* o
 {
     BeginEdit(graph);
     const LinkHandle link = AllocateHandleWithGrowth(graph.m_Links.m_Pool);
-    if (core::IsInvalidHandle(link))
+    if (core::IsNullHandle(link))
     {
         return Error::OUT_OF_MEMORY;
     }

@@ -161,7 +161,7 @@ It is not a different rule.
 
 `prismlab_render --scene stress --instances N --frames 100 --cull cpu|gpu [--occlusion on] --backend vulkan|direct3d12`, 1280 x 720, on the same machine as above, 2026-11-07.
 The scene is the stress lattice and camera of the tables above.
-The camera sits just outside one face of a dense volume, so much of the frustum is hidden behind the near instances.
+The camera sits just outside one face of a componentIndex volume, so much of the frustum is hidden behind the near instances.
 This is a Debug build of the tool, MinGW GCC with the `window` preset.
 The shaders are the same in any build, so only the CPU columns are inflated.
 The CPU path costs 4.1 ms at 100k here against 0.64 ms in the Release table above.

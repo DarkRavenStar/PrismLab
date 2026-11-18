@@ -21,7 +21,7 @@ struct Handle
 };
 
 template <typename T>
-bool IsInvalidHandle(Handle<T> handle)
+bool IsNullHandle(Handle<T> handle)
 {
     return handle.m_Generation == 0;
 }

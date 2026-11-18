@@ -200,7 +200,7 @@ u32 PackLights(const LightTable& table, ShaderLights& out)
         packed.m_SpotScaleOffset[0] = scale;
         packed.m_SpotScaleOffset[1] = -cosOuter * scale;
         const bool isShadowCaster = light.m_Type == LightType::DIRECTIONAL && light.m_CastsShadow &&
-                                    core::IsInvalidHandle(out.m_ShadowCaster);
+                                    core::IsNullHandle(out.m_ShadowCaster);
         packed.m_SpotScaleOffset[2] = isShadowCaster ? 1.0f : 0.0f;
         packed.m_SpotScaleOffset[3] = 0.0f;
         if (isShadowCaster)

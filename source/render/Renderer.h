@@ -96,7 +96,7 @@ struct Renderer
     std::vector<u8> m_StateReadback;
     MaterialBinding m_MaterialBinding;  // set by the material preview; a null pipeline means the fixed shader
     FrameScratch m_Scratch;
-    DrawStream m_DrawStream;
+    DrawList m_DrawStream;
     std::vector<RowRange> m_RowRanges;
     std::vector<MaterialGpu> m_MaterialStaging;
 };

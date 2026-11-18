@@ -1443,7 +1443,7 @@ bool CreateVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle,
     }
     const VulkanShader& vertex = vk.m_Shaders[desc.m_VertexShader.m_Index];
     const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;
-    const bool hasFragment = !core::IsInvalidHandle(desc.m_FragmentShader);
+    const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
     const VulkanShader& fragment = vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
     if (vertex.m_Module == VK_NULL_HANDLE || (!hasFragment && !isDepthOnly))
     {

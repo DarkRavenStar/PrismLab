@@ -40,7 +40,7 @@ constexpr u32 DEFAULT_INSTANCE_COUNT = 100000;
 constexpr u32 DEFAULT_REPEAT = 5;
 constexpr u32 WORKER_COUNTS[] = { 0, 2, 4, 8, 16 };
 constexpr u32 CHUNKS_PER_THREAD = 4;  // flat loops: a few chunks per thread so one slow chunk does not stall the join
-constexpr u32 MINIMUM_GRAIN = 2048;  // rows per chunk below which a job costs more than it saves
+constexpr u32 MINIMUM_ITEMS_PER_JOB = 2048;  // rows per chunk below which a job costs more than it saves
 constexpr f32 STRESS_ASPECT = 960.0f / 540.0f;
 
 using Clock = std::chrono::steady_clock;
@@ -50,10 +50,10 @@ f64 MillisecondsSince(Clock::time_point start)
     return std::chrono::duration<f64, std::milli>(Clock::now() - start).count();
 }
 
-u32 ChooseGrain(u32 count, u32 threadCount)
+u32 ChooseMinimumItemsPerJob(u32 count, u32 threadCount)
 {
     const u32 chunks = threadCount * CHUNKS_PER_THREAD;
-    return std::max(MINIMUM_GRAIN, (count + chunks - 1) / chunks);
+    return std::max(MINIMUM_ITEMS_PER_JOB, (count + chunks - 1) / chunks);
 }
 
 template <typename Prepare, typename Body>
@@ -132,7 +132,7 @@ void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, Ins
     (
         "render.table.fill",
         count,
-        ChooseGrain(count, jobSystem.ThreadCount()),
+        ChooseMinimumItemsPerJob(count, jobSystem.ThreadCount()),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 row = begin; row < end; ++row)
@@ -239,7 +239,7 @@ int main(int argc, char** argv)
     std::vector<DrawItem> referenceSorted;
     std::vector<DrawItem> items;
     std::vector<DrawItem> scratchItems;
-    DrawStream stream;
+    DrawList stream;
     InstanceTable builtTable;
     const f64 buildSerialMs = BestOf
     (
@@ -389,7 +389,7 @@ int main(int argc, char** argv)
             Fail("parallel sort");
         }
         // The whole frame: parallel cull, items and sort; the stream stays the library's serial function.
-        DrawStream parallelStream;
+        DrawList parallelStream;
         const f64 frameMs = BestOf
         (
             repeat,

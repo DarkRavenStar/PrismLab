@@ -11,7 +11,7 @@ namespace render
 {
     // Encodes block rows [firstBlockRow, firstBlockRow + blockRowCount) of one RGBA8 level into `output`, which starts at
     // the first byte of that row range (blocksPerRow * CodecBlockBytes bytes per block row). Edge blocks repeat the last row
-    // and column. ASTC runs one single-thread astcenc context per call, so give it many rows per call (GRAIN_BLOCK_ROWS).
+    // and column. ASTC runs one single-thread astcenc context per call, so give it many rows per call (BLOCK_ROWS_PER_JOB).
     bool EncodeBlockRows(
         TextureCodec codec,
         TextureRole role,

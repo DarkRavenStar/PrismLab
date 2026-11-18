@@ -47,7 +47,7 @@ namespace render
               .m_MipLevels = static_cast<u32>(texture.m_Levels.size()),
               .m_IsSampledOnly = true }
         );
-        if (core::IsInvalidHandle(handle))
+        if (core::IsNullHandle(handle))
         {
             return handle;
         }

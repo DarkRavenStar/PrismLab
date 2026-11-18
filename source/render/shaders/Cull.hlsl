@@ -124,7 +124,7 @@ float HizTexel(uint level, uint x, uint y)
     }
 }
 
-// The Hi-Z test of Occlusion.cpp (ProjectSphere, SelectHizLevel, HizFarthestDepth, IsSphereOccluded).
+// The Hi-Z test of Occlusion.cpp (ProjectSphere, SelectDepthMipLevel, HizFarthestDepth, IsSphereOccluded).
 bool IsOccluded(float4 sphere)
 {
     float2 minPixel = float2(1e30, 1e30);

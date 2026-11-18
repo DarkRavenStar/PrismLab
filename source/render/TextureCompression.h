@@ -130,11 +130,11 @@ namespace render
     struct CompressOptions
     {
         CompressionQuality m_Quality = CompressionQuality::BALANCED;
-        // Runs the blocks of every level in parallel (chunks of GRAIN_BLOCK_ROWS rows); nullptr = on the calling thread.
+        // Runs the blocks of every level in parallel (chunks of BLOCK_ROWS_PER_JOB rows); nullptr = on the calling thread.
         jobs::JobSystem* m_Jobs = nullptr;
     };
 
-    constexpr u32 GRAIN_BLOCK_ROWS = 32;  // block rows per job: 128 texel rows of one level
+    constexpr u32 BLOCK_ROWS_PER_JOB = 32;  // block rows per job: 128 texel rows of one level
 
     // Mip chain + compression of every level. `rgba` is width x height x 4 bytes. false = unsupported size or an encoder error.
     bool CompressTexture(

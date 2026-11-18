@@ -213,7 +213,7 @@ bool PlaceAliasedSlots
         gpuPool.m_DebugNames[slotIndex] = std::string("FrameGraphAliased") + std::to_string(slotIndex);
         descs[slotIndex].m_DebugName = gpuPool.m_DebugNames[slotIndex].c_str();
         gpuPool.m_Textures[slotIndex] = CreateAliasedTexture(device, descs[slotIndex], gpuPool.m_Block, offsets[slotIndex]);
-        if (core::IsInvalidHandle(gpuPool.m_Textures[slotIndex]))
+        if (core::IsNullHandle(gpuPool.m_Textures[slotIndex]))
         {
             return false;
         }
@@ -308,7 +308,7 @@ FrameGraphExecuteResult ExecuteFrameGraph(
         const FrameGraphTextureDesc& want = slot.m_Desc;
         const FrameGraphTextureDesc& have = gpuPool.m_Descs[slotIndex];
         const u8 isTransient = needsMemory[slotIndex] == 0 ? 1 : 0;
-        const bool matches = !core::IsInvalidHandle(gpuPool.m_Textures[slotIndex]) && have.m_Width == want.m_Width &&
+        const bool matches = !core::IsNullHandle(gpuPool.m_Textures[slotIndex]) && have.m_Width == want.m_Width &&
                              have.m_Height == want.m_Height && have.m_Format == want.m_Format &&
                              gpuPool.m_IsTransient[slotIndex] == isTransient;
         if (!matches)
@@ -322,7 +322,7 @@ FrameGraphExecuteResult ExecuteFrameGraph(
             );
             gpuPool.m_Descs[slotIndex] = want;
             gpuPool.m_IsTransient[slotIndex] = isTransient;
-            if (core::IsInvalidHandle(gpuPool.m_Textures[slotIndex]))
+            if (core::IsNullHandle(gpuPool.m_Textures[slotIndex]))
             {
                 return result;
             }

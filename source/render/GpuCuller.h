@@ -96,7 +96,7 @@ struct GpuCullOutputs
 // The depth pyramid the occlusion test reads (the levels are the frame graph's transient textures of this frame).
 struct GpuCullPyramid
 {
-    TextureHandle m_Levels[HIZ_MAX_LEVELS];
+    TextureHandle m_Levels[DEPTH_MIP_MAX_LEVELS];
     u32 m_LevelCount = 0;
     u32 m_DepthWidth = 0;
     u32 m_DepthHeight = 0;

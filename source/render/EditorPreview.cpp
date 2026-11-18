@@ -62,7 +62,7 @@ SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer,
         *input.m_Hlsl,
         *input.m_Parameters
     );
-    if (core::IsInvalidHandle(preview.m_Program.m_LitPipeline))
+    if (core::IsNullHandle(preview.m_Program.m_LitPipeline))
     {
         return preview.m_Texture;  // first compile still running: nothing to draw with yet
     }

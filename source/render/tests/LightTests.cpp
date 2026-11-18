@@ -88,8 +88,8 @@ TEST_CASE(LightTableHandlesDetectStaleUse)
     LightTable table = CreateLightTable(2);
     const LightHandle first = AddLight(table, MakePointLight({}, 1.0f));
     const LightHandle second = AddLight(table, MakePointLight({}, 2.0f));
-    TEST_REQUIRE(!core::IsInvalidHandle(first) && !core::IsInvalidHandle(second));
-    TEST_CHECK(core::IsInvalidHandle(AddLight(table, MakePointLight({}, 3.0f))));  // full
+    TEST_REQUIRE(!core::IsNullHandle(first) && !core::IsNullHandle(second));
+    TEST_CHECK(core::IsNullHandle(AddLight(table, MakePointLight({}, 3.0f))));  // full
     TEST_CHECK(LightCount(table) == 2);
     TEST_CHECK(RemoveLight(table, first));
     TEST_CHECK(!RemoveLight(table, first));  // stale

@@ -21,7 +21,7 @@ namespace
 {
     constexpr u32 FIXTURE_SIZE = 64;
     constexpr u32 PARALLEL_FIXTURE_WIDTH = 128;
-    constexpr u32 PARALLEL_FIXTURE_HEIGHT = 256;  // 64 block rows: two chunks of GRAIN_BLOCK_ROWS
+    constexpr u32 PARALLEL_FIXTURE_HEIGHT = 256;  // 64 block rows: two chunks of BLOCK_ROWS_PER_JOB
     constexpr u32 WORKER_COUNT = 3;
     constexpr u32 KTX2_IDENTIFIER_BYTES = 12;  // the file identifier; the u32 vkFormat follows
 

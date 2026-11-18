@@ -23,7 +23,7 @@ TEST_CASE("GraphPoolGrowKeepsHandles")
     core::FreeHandle(pool, a);  // a hole on the old free list must survive the growth
     for (u32 i = 0; i < 40; ++i)
     {
-        REQUIRE(!core::IsInvalidHandle(graph::AllocateHandleWithGrowth(pool, PoolItem{ 100 + i })));
+        REQUIRE(!core::IsNullHandle(graph::AllocateHandleWithGrowth(pool, PoolItem{ 100 + i })));
     }
     CHECK((pool.m_Capacity >= 41 && pool.m_Count == 41));
     CHECK((core::FindHandlePoolItem(pool, b)->value == 2 && core::FindHandlePoolItem(pool, a) == nullptr));
@@ -38,7 +38,7 @@ TEST_CASE("GraphPoolRetireReviveRelease")
     const core::Handle<PoolItem> a = core::AllocateHandle(pool, PoolItem{ 5 });
     CHECK(graph::RetireHandle(pool, a));
     CHECK((!core::IsHandleValid(pool, a) && pool.m_Count == 0));
-    CHECK(core::IsInvalidHandle(core::AllocateHandle(pool)));  // retired slot is not free
+    CHECK(core::IsNullHandle(core::AllocateHandle(pool)));  // retired slot is not free
     CHECK((graph::ReviveHandle(pool, a) && core::FindHandlePoolItem(pool, a)->value == 5));
     CHECK((graph::RetireHandle(pool, a) && graph::FreeRetiredHandle(pool, a)));
     CHECK(!graph::ReviveHandle(pool, a));  // generation moved on: the old handle is stale for good

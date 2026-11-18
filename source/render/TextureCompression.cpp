@@ -371,7 +371,7 @@ namespace render
             };
             if (options.m_Jobs != nullptr)
             {
-                options.m_Jobs->ParallelFor("CompressTextureLevel", blockRows, GRAIN_BLOCK_ROWS, encodeRows);
+                options.m_Jobs->ParallelFor("CompressTextureLevel", blockRows, BLOCK_ROWS_PER_JOB, encodeRows);
             }
             else
             {

@@ -17,8 +17,8 @@
 // through JobSystemDesc:
 //   ChaseLev: the same per-thread deque, lock-free. The owner's push is a slot write and one release store; its pop
 //     takes one seq_cst fence and a CAS only for the last job; a thief takes one fence and one CAS on `top`.
-//   SharedRing: no per-thread deques; every thread pushes to and pops from one bounded Vyukov MPMC ring (FIFO).
-//   Futex: sleepers wait on m_WakeEpoch with std::atomic::wait instead of a condition variable.
+//   SharedCircularQueue: no per-thread deques; every thread pushes to and pops from one bounded Vyukov MPMC ring (FIFO).
+//   Futex: sleepers wait on m_WakeCounter with std::atomic::wait instead of a condition variable.
 //   SplitHalves: ParallelFor runs its range on the caller and gives away the upper half whenever the caller's queue
 //     is empty (a thief took the last half), so a few jobs carry all chunks instead of one job per chunk.
 //   EagerBatches: ParallelFor submits its per-chunk jobs through SubmitBatch, 64 at a time.
@@ -61,10 +61,10 @@ constexpr u32 WORKER_IDLE_POLL_COUNT = 256;
 constexpr u32 WORKER_SLEEP_TIMEOUT_MILLISECONDS = 2;
 // ParallelForKind::EagerBatches: chunk jobs built on the stack per SubmitBatch call (64 records = 4 KB of stack).
 constexpr u32 PARALLEL_FOR_BATCH_JOB_COUNT = 64;
-// JobQueueKind::SharedRing: the one ring holds this many per-thread capacities (see the constructor).
+// JobQueueKind::SharedCircularQueue: the one ring holds this many per-thread capacities (see the constructor).
 constexpr u32 SHARED_RING_CAPACITY_MULTIPLIER = 4;
 #if JOBS_HAS_FIBERS
-// JobWaitKind::SUSPEND_FIBER: a waiting fiber first runs the jobs on top of its own deque (see WaitBySuspending).
+// JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS: a waiting fiber first runs the jobs on top of its own deque (see WaitBySuspending).
 constexpr bool OWN_JOBS_BEFORE_PARKING = true;
 #endif
 
@@ -74,13 +74,13 @@ constexpr bool OWN_JOBS_BEFORE_PARKING = true;
 // every other thread (a foreign thread, or a worker of a different JobSystem) misses and OwnQueueIndex decides.
 // The system is named by a unique id, not its address: a later system allocated at the same address must not
 // inherit a slot that a destroyed one left on some thread.
-// The Isolate region is here too, not in a thread_local of its own: SubmitJob and Wait read this block anyway, and a
+// The OwnJobsOnlyScope region is here too, not in a thread_local of its own: SubmitJob and Wait read this block anyway, and a
 // second thread_local meant one more TLS lookup per submit and wait, on the path where fib(27) showed a slowdown.
 struct ThreadSlot
 {
     u64 m_SystemId = 0;
     u32 m_Index = 0;
-    IsolationRegion m_Isolation;  // set by Isolate and by a thread that runs a job of a region (RunIsolatedJob)
+    OwnJobsOnlyRegion m_Isolation;  // set by OwnJobsOnlyScope and by a thread that runs a job of a region (RunIsolatedJob)
 };
 thread_local ThreadSlot t_ThreadSlot;
 // A blocking thread's identity, apart from ThreadSlot: a blocking thread owns no deque, so OwnQueueIndex must keep
@@ -137,25 +137,25 @@ u32 RoundUpToPowerOfTwo(u32 value)
     return power;
 }
 
-// ParallelFor: ceil(count / grain) without `count + grain - 1`, which wraps in 32 bits when grain is near UINT32_MAX
-// (the chunk count then came out 0 and nothing ran). `grain` is at least 1.
-u32 ComputeChunkCount(u32 count, u32 grain)
+// ParallelFor: ceil(count / minimumItemsPerJob) without `count + minimumItemsPerJob - 1`, which wraps in 32 bits when minimumItemsPerJob is near UINT32_MAX
+// (the chunk count then came out 0 and nothing ran). `minimumItemsPerJob` is at least 1.
+u32 ComputeChunkCount(u32 count, u32 minimumItemsPerJob)
 {
-    return count / grain + (count % grain != 0 ? 1u : 0u);
+    return count / minimumItemsPerJob + (count % minimumItemsPerJob != 0 ? 1u : 0u);
 }
 
-// ParallelFor: the item range of chunk `chunkIndex`, computed in 64 bits because `begin + grain` wraps in 32 bits for
-// a large grain (end then came out below begin). Both bounds fit in u32 again: begin < count and end <= count.
+// ParallelFor: the item range of chunk `chunkIndex`, computed in 64 bits because `begin + minimumItemsPerJob` wraps in 32 bits for
+// a large minimumItemsPerJob (end then came out below begin). Both bounds fit in u32 again: begin < count and end <= count.
 struct ChunkRange
 {
     u32 m_Begin = 0;
     u32 m_End = 0;
 };
 
-ChunkRange ComputeChunkRange(u32 chunkIndex, u32 grain, u32 count)
+ChunkRange ComputeChunkRange(u32 chunkIndex, u32 minimumItemsPerJob, u32 count)
 {
-    const u64 begin = static_cast<u64>(chunkIndex) * grain;
-    const u64 end = begin + grain < count ? begin + grain : count;
+    const u64 begin = static_cast<u64>(chunkIndex) * minimumItemsPerJob;
+    const u64 end = begin + minimumItemsPerJob < count ? begin + minimumItemsPerJob : count;
     return ChunkRange{ .m_Begin = static_cast<u32>(begin), .m_End = static_cast<u32>(end) };
 }
 }  // namespace
@@ -223,8 +223,8 @@ namespace
 // 16-byte loads, which cannot be forwarded from the store buffer and stall until the stores retire (and the array
 // added a /GS stack cookie and kept the function out of line). That copy was the whole extra cost of Chase-Lev in
 // recursive fork-join.
-constexpr u32 JOB_WORD_COUNT = JOB_RECORD_SIZE / sizeof(u64);
-struct alignas(CACHE_LINE_SIZE) JobSlot
+constexpr u32 JOB_WORD_COUNT = JOB_SIZE_BYTES / sizeof(u64);
+struct alignas(CPU_CACHE_LINE_BYTES) JobSlot
 {
     std::atomic<u64> m_Words[JOB_WORD_COUNT];
 };
@@ -267,7 +267,7 @@ enum class StealResult : u8
 // The first cache line is the spin-locked ring (JobQueueKind::SpinLock, and the foreign-thread queue of ChaseLev mode);
 // the Chase-Lev indices follow on lines of their own: thieves CAS m_Top while the owner writes m_Bottom on every push,
 // and sharing one line would make every push pay for the thieves' traffic.
-struct alignas(CACHE_LINE_SIZE) JobSystem::Queue
+struct alignas(CPU_CACHE_LINE_BYTES) JobSystem::Queue
 {
     QueueLock m_Lock;
     std::atomic<u32> m_JobCount{
@@ -280,8 +280,8 @@ struct alignas(CACHE_LINE_SIZE) JobSystem::Queue
 
     // Chase-Lev deque: jobs live at indices [m_Top, m_Bottom); signed so that the owner's tentative m_Bottom - 1 may
     // drop below m_Top while it races a thief for the last job.
-    alignas(CACHE_LINE_SIZE) std::atomic<i64> m_Top{ 0 };
-    alignas(CACHE_LINE_SIZE) std::atomic<i64> m_Bottom{ 0 };
+    alignas(CPU_CACHE_LINE_BYTES) std::atomic<i64> m_Top{ 0 };
+    alignas(CPU_CACHE_LINE_BYTES) std::atomic<i64> m_Bottom{ 0 };
     i64 m_OwnerTop = 0;  // ChaseLev: the owner's last reading of m_Top (see ChaseLevPush); same line as m_Bottom
     JobSlot* m_Slots = nullptr;
 
@@ -379,25 +379,25 @@ struct alignas(CACHE_LINE_SIZE) JobSystem::Queue
     }
 };
 
-// JobQueueKind::SharedRing: Dmitry Vyukov's bounded MPMC queue. Each cell carries a sequence number that says whose
+// JobQueueKind::SharedCircularQueue: Dmitry Vyukov's bounded MPMC queue. Each cell carries a sequence number that says whose
 // turn it is: `pos` means free for the producer that reserves position pos, `pos + 1` means filled for the consumer
 // of position pos. Producers and consumers each CAS one shared position counter, so all threads meet on two cache
 // lines (no per-thread queues, no stealing, FIFO for everyone). A cell is 128 bytes (sequence + 64-byte job, padded
 // to two lines) so neighbouring cells written by different threads do not share a line.
 namespace
 {
-struct alignas(CACHE_LINE_SIZE) RingCell
+struct alignas(CPU_CACHE_LINE_BYTES) RingCell
 {
     std::atomic<u64> m_Sequence{ 0 };
     Job m_Job;
 };
 }  // namespace
 
-struct JobSystem::SharedRing
+struct JobSystem::SharedCircularQueue
 {
-    alignas(CACHE_LINE_SIZE) std::atomic<u64> m_EnqueuePosition{ 0 };
-    alignas(CACHE_LINE_SIZE) std::atomic<u64> m_DequeuePosition{ 0 };
-    alignas(CACHE_LINE_SIZE) u64 m_IndexMask = 0;
+    alignas(CPU_CACHE_LINE_BYTES) std::atomic<u64> m_EnqueuePosition{ 0 };
+    alignas(CPU_CACHE_LINE_BYTES) std::atomic<u64> m_DequeuePosition{ 0 };
+    alignas(CPU_CACHE_LINE_BYTES) u64 m_IndexMask = 0;
     RingCell* m_Cells = nullptr;
 
     bool Push(const Job& job)
@@ -466,57 +466,57 @@ struct JobSystem::SharedRing
 
 // ParallelForKind::SplitHalves: what every range job of one ParallelFor shares. It lives on the caller's stack, which
 // stays alive because ParallelForRaw waits for the counter before returning.
-struct JobSystem::RangeTask
+struct JobSystem::RangeJob
 {
     const char* m_Name = nullptr;
     ChunkFunction m_ChunkFunction = nullptr;
     void* m_Context = nullptr;
     u32 m_Count = 0;
-    u32 m_Grain = 1;
+    u32 m_MinimumItemsPerJob = 1;
     Counter* m_Counter = nullptr;
 };
 
 // One block per thread, each thread writing only its own, so the relaxed increments never bounce a cache line.
 // Stats() sums them. The counters are atomic only so that Stats() may read them from another thread without a race.
-struct alignas(CACHE_LINE_SIZE) JobSystem::ThreadStats
+struct alignas(CPU_CACHE_LINE_BYTES) JobSystem::ThreadStats
 {
     std::atomic<u64> m_ExecutedCount{ 0 };
-    std::atomic<u64> m_StolenCount{ 0 };
-    std::atomic<u64> m_StealMissCount{ 0 };
-    std::atomic<u64> m_InlineOverflowCount{ 0 };
+    std::atomic<u64> m_JobsTakenFromOtherThreadsCount{ 0 };
+    std::atomic<u64> m_FailedTakeAttemptCount{ 0 };
+    std::atomic<u64> m_RanInPlaceBecauseQueueFullCount{ 0 };
     std::atomic<u64> m_ParallelForCallCount{ 0 };
     std::atomic<u64> m_ParallelForItemCount{ 0 };
 };
 
-// JobWaitKind::SUSPEND_FIBER: one fiber of one thread (a pooled fiber, or the thread's own context). It is parked
+// JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS: one fiber of one thread (a pooled fiber, or the thread's own context). It is parked
 // while its job waits on a counter, and is then resumed only by its owner thread (fibers never change threads).
-struct JobSystem::ParkedFiber
+struct JobSystem::SuspendedJob
 {
-    fiber::FiberContext* m_Context = nullptr;
-    FiberThread* m_Owner = nullptr;
-    ParkedFiber* m_NextReady = nullptr;  // link in the owner's ready stack / list
+    fiber::PausableJobContext* m_Context = nullptr;
+    PausableJobThread* m_Owner = nullptr;
+    SuspendedJob* m_NextReady = nullptr;  // link in the owner's ready stack / list
 };
 
-// JobWaitKind::SUSPEND_FIBER: the fiber state of one thread (the creator's or a worker's). Everything but the ready
+// JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS: the fiber state of one thread (the creator's or a worker's). Everything but the ready
 // stack is touched only by its own thread. A fiber cannot park or release itself while it still runs, so it leaves
 // that to the fiber that runs next (m_FiberToRelease, m_FiberToPark), which does it in FinishFiberSwitch.
-struct alignas(CACHE_LINE_SIZE) JobSystem::FiberThread
+struct alignas(CPU_CACHE_LINE_BYTES) JobSystem::PausableJobThread
 {
     JobSystem* m_System = nullptr;
     u32 m_ThreadIndex = 0;
-    ParkedFiber m_ThreadFiber;  // the thread's own context: the creator's caller, or the worker loop
-    ParkedFiber* m_RunningFiber = nullptr;  // null until the thread is a fiber (then fiber waits are possible)
-    ParkedFiber* m_PooledFibers = nullptr;  // m_FibersPerThread records, created on demand
+    SuspendedJob m_ThreadFiber;  // the thread's own context: the creator's caller, or the worker loop
+    SuspendedJob* m_RunningFiber = nullptr;  // null until the thread is a fiber (then fiber waits are possible)
+    SuspendedJob* m_PooledFibers = nullptr;  // m_FibersPerThread records, created on demand
     u32 m_CreatedFiberCount = 0;
-    ParkedFiber** m_FreeFibers = nullptr;  // stack of fibers ready to run the loop (a worker's own fiber can be one)
+    SuspendedJob** m_FreeFibers = nullptr;  // stack of fibers ready to run the loop (a worker's own fiber can be one)
     u32 m_FreeFiberCount = 0;
     u32 m_ParkedFiberCount = 0;  // parked and not yet resumed; a worker with any never sleeps (nobody would wake it)
-    ParkedFiber* m_FiberToRelease = nullptr;
-    ParkedFiber* m_FiberToPark = nullptr;
+    SuspendedJob* m_FiberToRelease = nullptr;
+    SuspendedJob* m_FiberToPark = nullptr;
     Counter* m_CounterToPark = nullptr;
-    ParkedFiber* m_ReadyList = nullptr;  // owner only: ready fibers taken from m_ReadyStack, resumed one by one
+    SuspendedJob* m_ReadyList = nullptr;  // owner only: ready fibers taken from m_ReadyStack, resumed one by one
     // Parked fibers whose counter is done, pushed by the job that finished the counter (any thread).
-    alignas(CACHE_LINE_SIZE) std::atomic<ParkedFiber*> m_ReadyStack{ nullptr };
+    alignas(CPU_CACHE_LINE_BYTES) std::atomic<SuspendedJob*> m_ReadyStack{ nullptr };
 };
 
 #if defined(_MSC_VER)
@@ -526,7 +526,7 @@ struct alignas(CACHE_LINE_SIZE) JobSystem::FiberThread
 // SubmitBlocking's queue: a FIFO ring behind a mutex, served by m_BlockingThreads. A mutex and a condition variable
 // are the right tools here: a blocking job runs for milliseconds to seconds, so the lock is never the cost, and the
 // threads sleep in the condition variable (no polling) while nothing blocking is queued.
-struct JobSystem::BlockingLane
+struct JobSystem::BlockingJobQueue
 {
     std::mutex m_Mutex;
     std::condition_variable m_HasWork;
@@ -541,7 +541,7 @@ struct JobSystem::BlockingLane
 // SubmitBackground's queue: a FIFO ring behind a mutex, taken only by workers that have nothing else to run and by a
 // Wait on a counter with background jobs. A job here runs for at least hundreds of microseconds, so the lock is never
 // the cost, and the deques stay as they are: a worker looks at this lane only once its ordinary pop has failed.
-struct JobSystem::BackgroundLane
+struct JobSystem::BackgroundJobQueue
 {
     std::mutex m_Mutex;
     Job* m_Ring = nullptr;  // m_Capacity records
@@ -585,11 +585,11 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
     // Records written by one thread and read by another each own whole cache lines: two threads on one line cost 2.8
     // to 10 times a padded line (BENCHMARKS.md, "Per-thread records"). The checks live here because the types are
     // private to this class.
-    static_assert(alignof(Queue) == CACHE_LINE_SIZE && sizeof(Queue) % CACHE_LINE_SIZE == 0);
-    static_assert(alignof(ThreadStats) == CACHE_LINE_SIZE && sizeof(ThreadStats) % CACHE_LINE_SIZE == 0);
-    static_assert(alignof(FiberThread) == CACHE_LINE_SIZE && sizeof(FiberThread) % CACHE_LINE_SIZE == 0);
+    static_assert(alignof(Queue) == CPU_CACHE_LINE_BYTES && sizeof(Queue) % CPU_CACHE_LINE_BYTES == 0);
+    static_assert(alignof(ThreadStats) == CPU_CACHE_LINE_BYTES && sizeof(ThreadStats) % CPU_CACHE_LINE_BYTES == 0);
+    static_assert(alignof(PausableJobThread) == CPU_CACHE_LINE_BYTES && sizeof(PausableJobThread) % CPU_CACHE_LINE_BYTES == 0);
     m_QueueCount = desc.m_WorkerThreadCount + 1;
-    m_StealSeed = desc.m_StealSeed ? desc.m_StealSeed : 1;
+    m_RandomSeedForTakingJobs = desc.m_RandomSeedForTakingJobs ? desc.m_RandomSeedForTakingJobs : 1;
     m_QueueKind = desc.m_QueueKind;
     m_WakeKind = desc.m_WakeKind;
     m_ParallelForKind = desc.m_ParallelForKind;
@@ -606,20 +606,20 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
         t_ThreadSlot.m_SystemId = m_SystemId;
         t_ThreadSlot.m_Index = 0;
     }
-    m_ScannedQueueCount = m_QueueCount + (m_QueueKind == JobQueueKind::CHASE_LEV ? 1 : 0);
+    m_ScannedQueueCount = m_QueueCount + (m_QueueKind == JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE ? 1 : 0);
     m_Queues = new Queue[m_QueueCount + 1];
     m_ThreadStats = new ThreadStats[m_QueueCount + 1];
     // Over-aligned new[] is C++17; this catches a toolchain or replaced operator new that ignores the alignment.
-    CORE_ASSERT(reinterpret_cast<std::uintptr_t>(m_Queues) % CACHE_LINE_SIZE == 0);
-    CORE_ASSERT(reinterpret_cast<std::uintptr_t>(m_ThreadStats) % CACHE_LINE_SIZE == 0);
+    CORE_ASSERT(reinterpret_cast<std::uintptr_t>(m_Queues) % CPU_CACHE_LINE_BYTES == 0);
+    CORE_ASSERT(reinterpret_cast<std::uintptr_t>(m_ThreadStats) % CPU_CACHE_LINE_BYTES == 0);
     m_SleepState = new SleepState;
     const u32 capacity = RoundUpToPowerOfTwo(desc.m_QueueCapacity);
-    if (m_QueueKind == JobQueueKind::SHARED_RING)
+    if (m_QueueKind == JobQueueKind::SHARED_CIRCULAR_QUEUE)
     {
         // One ring for everybody, SHARED_RING_CAPACITY_MULTIPLIER per-thread rings' worth: a single producer gets more room than its
         // own deque would give it, without 128 bytes x capacity x threads (16 MB at 28 threads) per system.
         const u32 cellCount = RoundUpToPowerOfTwo(capacity * SHARED_RING_CAPACITY_MULTIPLIER);
-        m_SharedRing = new SharedRing;
+        m_SharedRing = new SharedCircularQueue;
         m_SharedRing->m_Cells = new RingCell[cellCount];
         m_SharedRing->m_IndexMask = cellCount - 1;
         for (u32 i = 0; i < cellCount; ++i)
@@ -642,7 +642,7 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
             m_Queues[i].m_IndexMask = capacity - 1;
         }
     }
-    if (m_WaitKind == JobWaitKind::SUSPEND_FIBER && desc.m_WorkerThreadCount != 0)
+    if (m_WaitKind == JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS && desc.m_WorkerThreadCount != 0)
     {
         CreateFiberThreads();
     }
@@ -653,7 +653,7 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
     }
     if (desc.m_WorkerThreadCount != 0 && desc.m_BlockingThreadCount != 0)
     {
-        m_BlockingLane = new BlockingLane;
+        m_BlockingLane = new BlockingJobQueue;
         m_BlockingLane->m_Capacity = desc.m_BlockingQueueCapacity != 0 ? desc.m_BlockingQueueCapacity : 1;
         m_BlockingLane->m_Ring = new Job[m_BlockingLane->m_Capacity];
     }
@@ -663,7 +663,7 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
         const u32 maxWorkers = workerCount > 1 ? workerCount - 1 : 1;
         const u32 shareWorkers = workerCount * DEFAULT_BACKGROUND_WORKER_PERCENT / 100;
         const u32 defaultLimit = shareWorkers < 1 ? 1 : (shareWorkers > maxWorkers ? maxWorkers : shareWorkers);
-        m_BackgroundLane = new BackgroundLane;
+        m_BackgroundLane = new BackgroundJobQueue;
         m_BackgroundLane->m_Capacity = desc.m_BackgroundQueueCapacity;
         m_BackgroundLane->m_Ring = new Job[m_BackgroundLane->m_Capacity];
         m_BackgroundLane->m_WorkerLimit =
@@ -711,11 +711,11 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
 JobSystem::~JobSystem()
 {
     m_ShouldQuit.store(true);
-    if (m_WakeKind == JobWakeKind::FUTEX)
+    if (m_WakeKind == JobWakeKind::WAIT_ON_ADDRESS)
     {
         // seq_cst after the quit store: a sleeper whose epoch read sees this bump also sees m_Quit (WorkerMain).
-        m_WakeEpoch.fetch_add(1);
-        m_WakeEpoch.notify_all();
+        m_WakeCounter.fetch_add(1);
+        m_WakeCounter.notify_all();
     }
     else
     {
@@ -769,7 +769,7 @@ void JobSystem::StopBlockingLane()
     {
         return;
     }
-    BlockingLane& lane = *m_BlockingLane;
+    BlockingJobQueue& lane = *m_BlockingLane;
     std::deque<Counter*> droppedCounters;
     {
         std::lock_guard<std::mutex> lock(lane.m_Mutex);
@@ -934,7 +934,7 @@ void JobSystem::PushOverflowJobs(u32 ownQueueIndex, const Job* batch, u32 count)
         // Before the caller's WakeAfterPush fence: a sleeper that checks after it sees the count (HasQueuedJobs).
         lane.m_QueuedCount.store(static_cast<u32>(lane.m_Jobs.size()), std::memory_order_relaxed);
     }
-    m_ThreadStats[ownQueueIndex].m_InlineOverflowCount.fetch_add(count, std::memory_order_relaxed);
+    m_ThreadStats[ownQueueIndex].m_RanInPlaceBecauseQueueFullCount.fetch_add(count, std::memory_order_relaxed);
 }
 
 bool JobSystem::TryPopOverflowJob(Job& job)
@@ -958,7 +958,7 @@ bool JobSystem::TryPopOverflowJob(Job& job)
 // The one place that knows how each queue kind stores a job. Returns how many of `batch` it queued (0 = full).
 u32 JobSystem::PushJobs(u32 ownQueueIndex, const Job* batch, u32 count)
 {
-    if (m_QueueKind == JobQueueKind::SHARED_RING)
+    if (m_QueueKind == JobQueueKind::SHARED_CIRCULAR_QUEUE)
     {
         u32 pushed = 0;
         while (pushed < count && m_SharedRing->Push(batch[pushed]))
@@ -1005,11 +1005,11 @@ void JobSystem::WakeOneSleeper()
 {
     if (!m_IsWakePending.load(std::memory_order_relaxed) && !m_IsWakePending.exchange(true, std::memory_order_acq_rel))
     {
-        if (m_WakeKind == JobWakeKind::FUTEX)
+        if (m_WakeKind == JobWakeKind::WAIT_ON_ADDRESS)
         {
             // release: a sleeper whose epoch read sees this bump also sees the job pushed before it.
-            m_WakeEpoch.fetch_add(1, std::memory_order_release);
-            m_WakeEpoch.notify_one();
+            m_WakeCounter.fetch_add(1, std::memory_order_release);
+            m_WakeCounter.notify_one();
         }
         else
         {
@@ -1025,7 +1025,7 @@ u32 JobSystem::OwnQueueIndex() const
     {
         return t_ThreadSlot.m_Index;
     }
-    if (m_QueueKind != JobQueueKind::CHASE_LEV)
+    if (m_QueueKind != JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE)
     {
         return 0;
     }
@@ -1034,7 +1034,7 @@ u32 JobSystem::OwnQueueIndex() const
 
 bool JobSystem::IsQueueEmpty(u32 index) const
 {
-    if (m_QueueKind == JobQueueKind::SHARED_RING)
+    if (m_QueueKind == JobQueueKind::SHARED_CIRCULAR_QUEUE)
     {
         return m_SharedRing->IsEmpty();
     }
@@ -1066,7 +1066,7 @@ void JobSystem::CallJobFunction(Job& job) const
     if (m_ShouldRecordJobZones && profile::IsCapturing())
     {
         const u64 startMicroseconds = profile::CurrentTimeMicroseconds();
-        job.m_RunFunction(job.m_Payload);
+        job.m_RunFunction(job.m_CapturedData);
         profile::RecordZone
         (
             job.m_Name != nullptr ? job.m_Name : "job",
@@ -1075,7 +1075,7 @@ void JobSystem::CallJobFunction(Job& job) const
         );
         return;
     }
-    job.m_RunFunction(job.m_Payload);
+    job.m_RunFunction(job.m_CapturedData);
 }
 
 void JobSystem::CompleteJobCounter(Counter* counter)
@@ -1085,7 +1085,7 @@ void JobSystem::CompleteJobCounter(Counter* counter)
     if (counter != nullptr)
     {
         const i32 previousCount = counter->m_PendingCount.fetch_sub(1, std::memory_order_acq_rel);
-        if (previousCount == COUNTER_PARKED_WAITER + 1)
+        if (previousCount == COUNTER_HAS_SUSPENDED_WAITER_FLAG + 1)
         {
             ResumeParkedWaiter(*counter);
         }
@@ -1116,7 +1116,7 @@ void JobSystem::SubmitBlockingJob(const Job& job)
     {
         job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed);  // before the job is visible
     }
-    BlockingLane& lane = *m_BlockingLane;
+    BlockingJobQueue& lane = *m_BlockingLane;
     {
         std::lock_guard<std::mutex> lock(lane.m_Mutex);
         if (lane.m_QueuedCount != lane.m_Capacity)
@@ -1150,7 +1150,7 @@ void JobSystem::SubmitBackgroundJob(const Job& job)
         m_ThreadStats[0].m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    BackgroundLane& lane = *m_BackgroundLane;
+    BackgroundJobQueue& lane = *m_BackgroundLane;
     bool wasQueued = false;
     {
         std::lock_guard<std::mutex> lock(lane.m_Mutex);
@@ -1180,7 +1180,7 @@ void JobSystem::SubmitBackgroundJob(const Job& job)
 
 bool JobSystem::TryPopBackgroundJob(Job& job)
 {
-    BackgroundLane& lane = *m_BackgroundLane;
+    BackgroundJobQueue& lane = *m_BackgroundLane;
     std::lock_guard<std::mutex> lock(lane.m_Mutex);
     const u32 queuedCount = lane.m_QueuedCount.load(std::memory_order_relaxed);
     if (queuedCount == 0)
@@ -1211,7 +1211,7 @@ bool JobSystem::TryRunBackgroundJob()
     {
         return false;
     }
-    BackgroundLane& lane = *m_BackgroundLane;
+    BackgroundJobQueue& lane = *m_BackgroundLane;
     if (lane.m_QueuedCount.load(std::memory_order_relaxed) == 0)
     {
         return false;
@@ -1238,7 +1238,7 @@ void JobSystem::BlockingThreadMain(u32 scratchSlot)
 {
     t_BlockingThreadSlot.m_SystemId = m_SystemId;
     t_BlockingThreadSlot.m_ScratchSlot = scratchSlot;
-    BlockingLane& lane = *m_BlockingLane;
+    BlockingJobQueue& lane = *m_BlockingLane;
     for (;;)
     {
         Job job;
@@ -1268,7 +1268,7 @@ void JobSystem::BlockingThreadMain(u32 scratchSlot)
 
 // Called by TryRunOne and Wait. Returns false when the own ring is empty and every victim was empty or busy.
 // The unlocked m_Size peeks are only hints to skip empty queues cheaply; the real check repeats under the lock.
-// The newest job of the calling thread's own deque (LIFO); never called in SharedRing mode, which has no own queue.
+// The newest job of the calling thread's own deque (LIFO); never called in SharedCircularQueue mode, which has no own queue.
 bool JobSystem::TryPopOwnJob(u32 self, Job& job)
 {
     Queue& ownQueue = m_Queues[self];
@@ -1295,7 +1295,7 @@ bool JobSystem::TryPopOwnJob(u32 self, Job& job)
 
 bool JobSystem::TryPopJob(u32 self, Job& job)
 {
-    if (m_QueueKind == JobQueueKind::SHARED_RING)
+    if (m_QueueKind == JobQueueKind::SHARED_CIRCULAR_QUEUE)
     {
         return m_SharedRing->Pop(job) || TryPopOverflowJob(job);  // one queue for all: nothing to steal
     }
@@ -1312,7 +1312,7 @@ bool JobSystem::TryPopJob(u32 self, Job& job)
     }
     if (t_RandomState == 0)
     {
-        t_RandomState = (m_StealSeed * 2654435761u + self) | 1u;
+        t_RandomState = (m_RandomSeedForTakingJobs * 2654435761u + self) | 1u;
     }
     const u32 startVictimIndex = NextXorShift32(t_RandomState) % m_ScannedQueueCount;
     for (u32 k = 0; k < m_ScannedQueueCount; ++k)
@@ -1328,12 +1328,12 @@ bool JobSystem::TryPopJob(u32 self, Job& job)
             const StealResult result = victim.ChaseLevSteal(job);
             if (result == StealResult::STOLEN)
             {
-                m_ThreadStats[self].m_StolenCount.fetch_add(1, std::memory_order_relaxed);
+                m_ThreadStats[self].m_JobsTakenFromOtherThreadsCount.fetch_add(1, std::memory_order_relaxed);
                 return true;
             }
             if (result == StealResult::LOST)
             {
-                m_ThreadStats[self].m_StealMissCount.fetch_add(1, std::memory_order_relaxed);
+                m_ThreadStats[self].m_FailedTakeAttemptCount.fetch_add(1, std::memory_order_relaxed);
             }
             continue;
         }
@@ -1343,7 +1343,7 @@ bool JobSystem::TryPopJob(u32 self, Job& job)
         }
         if (!victim.m_Lock.TryLock())
         {
-            m_ThreadStats[self].m_StealMissCount.fetch_add(1, std::memory_order_relaxed);
+            m_ThreadStats[self].m_FailedTakeAttemptCount.fetch_add(1, std::memory_order_relaxed);
             continue;
         }
         if (victim.m_Tail != victim.m_Head)
@@ -1352,7 +1352,7 @@ bool JobSystem::TryPopJob(u32 self, Job& job)
             ++victim.m_Head;
             victim.m_JobCount.store(victim.m_Tail - victim.m_Head, std::memory_order_relaxed);
             victim.m_Lock.Unlock();
-            m_ThreadStats[self].m_StolenCount.fetch_add(1, std::memory_order_relaxed);
+            m_ThreadStats[self].m_JobsTakenFromOtherThreadsCount.fetch_add(1, std::memory_order_relaxed);
             return true;
         }
         victim.m_Lock.Unlock();
@@ -1414,13 +1414,13 @@ void JobSystem::Wait(Counter& counter)
     const ThreadSlot& slot = t_ThreadSlot;
     const bool isIsolated = slot.m_Isolation.m_SystemId == m_SystemId;
     // A region does not park: the thread would go on to run unrelated jobs on another fiber, and a parked lock holder
-    // resumes only on this thread (Isolate), so one of those jobs waiting for that lock would deadlock it.
+    // resumes only on this thread (OwnJobsOnlyScope), so one of those jobs waiting for that lock would deadlock it.
     // A wait on background jobs does not park either: if it runs inside a background job it holds a slot of the worker
     // limit, and with all slots parked like that nobody could take the jobs it waits for.
     if (m_FiberThreads != nullptr && !isIsolated && !IsCounterDone(counter) &&
         counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) == 0)
     {
-        FiberThread* fiberThread = CurrentFiberThread();
+        PausableJobThread* fiberThread = CurrentFiberThread();
         if (fiberThread != nullptr && WaitBySuspending(*fiberThread, counter))
         {
             return;
@@ -1466,7 +1466,7 @@ void JobSystem::Wait(Counter& counter)
     RecordIdleSpan(idleStartMicroseconds);
 }
 
-// ---- Isolation (Isolate) ---------------------------------------------------------------------------------------------
+// ---- Isolation (OwnJobsOnlyScope) ---------------------------------------------------------------------------------------------
 // A job that holds a lock and Waits may help with an unrelated job on the same thread, and that job may want the same
 // lock. A region restricts what its Wait runs, without an id in the record. A thread that owns a Chase-Lev deque remembers
 // m_Bottom when the region begins: everything it pops above that was submitted inside the region by this thread, and it
@@ -1475,25 +1475,25 @@ void JobSystem::Wait(Counter& counter)
 // for this job.
 // A thread without a deque of its own has no bottom to remember (a foreign thread, or the JobQueueKind variants that
 // share queues): its region's jobs run where they were submitted. Serial, but the same guarantee.
-IsolationRegion JobSystem::EnterIsolation()
+OwnJobsOnlyRegion JobSystem::EnterIsolation()
 {
-    const IsolationRegion previous = t_ThreadSlot.m_Isolation;
+    const OwnJobsOnlyRegion previous = t_ThreadSlot.m_Isolation;
     const u32 self = OwnQueueIndex();
-    const bool canQueueJobs = !m_WorkerThreads.empty() && m_QueueKind == JobQueueKind::CHASE_LEV && !IsLockedQueue(self);
-    t_ThreadSlot.m_Isolation = IsolationRegion{
+    const bool canQueueJobs = !m_WorkerThreads.empty() && m_QueueKind == JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE && !IsLockedQueue(self);
+    t_ThreadSlot.m_Isolation = OwnJobsOnlyRegion{
         .m_SystemId = m_SystemId,
-        .m_WatermarkBottom = canQueueJobs ? m_Queues[self].m_Bottom.load(std::memory_order_relaxed) : 0,
+        .m_QueueBottomAtEntry = canQueueJobs ? m_Queues[self].m_Bottom.load(std::memory_order_relaxed) : 0,
         .m_CanQueueJobs = canQueueJobs,
     };
     return previous;
 }
 
-Isolate::Isolate(JobSystem& system)
+OwnJobsOnlyScope::OwnJobsOnlyScope(JobSystem& system)
     : m_PreviousRegion(system.EnterIsolation())
 {
 }
 
-Isolate::~Isolate()
+OwnJobsOnlyScope::~OwnJobsOnlyScope()
 {
     t_ThreadSlot.m_Isolation = m_PreviousRegion;
 }
@@ -1517,7 +1517,7 @@ void JobSystem::SubmitIsolatedJob(const Job& job)
         // Still run here, not in the overflow list: only this thread may take a job of its region (TryPopIsolatedJob
         // never looks at the list), and another thread may be blocked on the lock the region protects.
         RunJob(self, tagged);
-        m_ThreadStats[self].m_InlineOverflowCount.fetch_add(1, std::memory_order_relaxed);
+        m_ThreadStats[self].m_RanInPlaceBecauseQueueFullCount.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     WakeAfterPush();
@@ -1525,7 +1525,7 @@ void JobSystem::SubmitIsolatedJob(const Job& job)
 
 bool JobSystem::TryPopIsolatedJob(u32 self, Job& job)
 {
-    return t_ThreadSlot.m_Isolation.m_CanQueueJobs && m_Queues[self].ChaseLevPopAbove(t_ThreadSlot.m_Isolation.m_WatermarkBottom, job);
+    return t_ThreadSlot.m_Isolation.m_CanQueueJobs && m_Queues[self].ChaseLevPopAbove(t_ThreadSlot.m_Isolation.m_QueueBottomAtEntry, job);
 }
 
 void JobSystem::RunIsolatedJob(u32 self, Job& job)
@@ -1536,7 +1536,7 @@ void JobSystem::RunIsolatedJob(u32 self, Job& job)
         RunJob(self, job);  // already in a region of this system: the job's waits belong to that region
         return;
     }
-    const IsolationRegion previous = EnterIsolation();
+    const OwnJobsOnlyRegion previous = EnterIsolation();
     RunJob(self, job);
     t_ThreadSlot.m_Isolation = previous;
 }
@@ -1555,7 +1555,7 @@ bool JobSystem::HasQueuedJobs() const
     {
         return true;
     }
-    if (m_QueueKind == JobQueueKind::SHARED_RING)
+    if (m_QueueKind == JobQueueKind::SHARED_CIRCULAR_QUEUE)
     {
         return !m_SharedRing->IsEmpty();
     }
@@ -1582,11 +1582,11 @@ void JobSystem::WorkerMain(u32 threadIndex)
 {
     t_ThreadSlot.m_SystemId = m_SystemId;
     t_ThreadSlot.m_Index = threadIndex;
-    t_RandomState = (m_StealSeed ^ (threadIndex * 0x85ebca6bu)) | 1u;
+    t_RandomState = (m_RandomSeedForTakingJobs ^ (threadIndex * 0x85ebca6bu)) | 1u;
 #if JOBS_HAS_FIBERS
     if (m_FiberThreads != nullptr)
     {
-        FiberThread& fiberThread = m_FiberThreads[threadIndex];
+        PausableJobThread& fiberThread = m_FiberThreads[threadIndex];
         fiberThread.m_ThreadFiber.m_Context = fiber::AcquireThreadFiber();
         if (fiberThread.m_ThreadFiber.m_Context != nullptr)
         {
@@ -1606,7 +1606,7 @@ void JobSystem::WorkerMain(u32 threadIndex)
         if (hasJustWoken)
         {
             hasJustWoken = false;
-            PassWakeOn();
+            WakeAnotherSleepingWorker();
         }
         if (TryRunOneJob(threadIndex))
         {
@@ -1616,11 +1616,11 @@ void JobSystem::WorkerMain(u32 threadIndex)
         {
             continue;
         }
-        hasJustWoken = IdleWorker(true);
+        hasJustWoken = WaitForWork(true);
     }
 }
 
-void JobSystem::PassWakeOn()
+void JobSystem::WakeAnotherSleepingWorker()
 {
     if (HasQueuedJobs() && m_SleeperCount.load(std::memory_order_relaxed) != 0)
     {
@@ -1631,7 +1631,7 @@ void JobSystem::PassWakeOn()
 // Stages (2) and (3) of the worker loop: poll HasQueuedJobs up to WORKER_IDLE_POLL_COUNT times (cheap wake-up for
 // bursts), then sleep. A worker with parked fibers passes canSleep = false and yields instead: the job that finishes
 // a parked fiber's counter wakes nobody, so the owner has to keep looking at its ready stack.
-bool JobSystem::IdleWorker(bool canSleep)
+bool JobSystem::WaitForWork(bool canSleep)
 {
     for (u32 i = 0; i < WORKER_IDLE_POLL_COUNT; ++i)
     {
@@ -1646,7 +1646,7 @@ bool JobSystem::IdleWorker(bool canSleep)
         std::this_thread::yield();
         return false;
     }
-    if (m_WakeKind == JobWakeKind::FUTEX)
+    if (m_WakeKind == JobWakeKind::WAIT_ON_ADDRESS)
     {
         // No mutex and no timeout: the epoch read before the queue check closes the gap a timeout would cover.
         // The submitter pushes, fences, then reads m_Sleepers and m_WakePending; we raise m_Sleepers, clear
@@ -1657,11 +1657,11 @@ bool JobSystem::IdleWorker(bool canSleep)
         // acquire), so the queue check fails and we never wait.
         m_SleeperCount.fetch_add(1, std::memory_order_relaxed);
         m_IsWakePending.store(false, std::memory_order_relaxed);
-        const u32 epoch = m_WakeEpoch.load(std::memory_order_acquire);
+        const u32 epoch = m_WakeCounter.load(std::memory_order_acquire);
         std::atomic_thread_fence(std::memory_order_seq_cst);  // pairs with the fence in WakeAfterPush
         if (!m_ShouldQuit.load(std::memory_order_relaxed) && !HasQueuedJobs())
         {
-            m_WakeEpoch.wait(epoch, std::memory_order_acquire);
+            m_WakeCounter.wait(epoch, std::memory_order_acquire);
         }
         m_SleeperCount.fetch_sub(1, std::memory_order_relaxed);
         m_IsWakePending.store(false, std::memory_order_relaxed);
@@ -1685,16 +1685,16 @@ bool JobSystem::IdleWorker(bool canSleep)
     return true;
 }
 
-// ---- Fiber wait (JobWaitKind::SUSPEND_FIBER) ------------------------------------------------------------------------
-// Every thread of the system (the creator and each worker) gets a FiberThread: its own context as a fiber, plus a pool
+// ---- Fiber wait (JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS) ------------------------------------------------------------------------
+// Every thread of the system (the creator and each worker) gets a PausableJobThread: its own context as a fiber, plus a pool
 // of fibers that run RunFiberLoop, the same loop as a worker (resume a ready fiber, else run a job, else idle).
 // Wait inside a job: take a free fiber, leave the running one to be parked, switch. The fiber that now runs registers
 // the parked one on the counter (FinishFiberSwitch), and the job that finishes the counter pushes it on its owner's
 // ready stack (ResumeParkedWaiter). The owner's loop resumes it and releases the fiber it ran on to the pool.
 // The handshake on the counter, so that exactly one side resumes the waiter and nobody touches the counter after:
-//   waiter (after the switch): claim m_ParkedWaiter (CAS null -> fiber), then add COUNTER_PARKED_WAITER to the count
+//   waiter (after the switch): claim m_SuspendedWaiter (CAS null -> fiber), then add COUNTER_HAS_SUSPENDED_WAITER_FLAG to the count
 //     with a CAS that refuses a count of 0 (all done: resume the fiber at once) or one that has the flag already.
-//   last job (RunJob): its decrement leaves exactly the flag (previous == flag + 1): take m_ParkedWaiter, remove the
+//   last job (RunJob): its decrement leaves exactly the flag (previous == flag + 1): take m_SuspendedWaiter, remove the
 //     flag (the count reads 0 now), then push the fiber. Only the resumed waiter touches the counter after that push.
 // Fibers never move between threads: a parked fiber is resumed only from its owner's ready stack. That keeps thread-
 // local storage right (the compilers may cache a TLS address across the switch) at the price of a ready fiber waiting
@@ -1702,18 +1702,18 @@ bool JobSystem::IdleWorker(bool canSleep)
 #if JOBS_HAS_FIBERS
 void JobSystem::CreateFiberThreads()
 {
-    m_FiberThreads = new FiberThread[m_QueueCount];
+    m_FiberThreads = new PausableJobThread[m_QueueCount];
     for (u32 i = 0; i < m_QueueCount; ++i)
     {
-        FiberThread& fiberThread = m_FiberThreads[i];
+        PausableJobThread& fiberThread = m_FiberThreads[i];
         fiberThread.m_System = this;
         fiberThread.m_ThreadIndex = i;
         fiberThread.m_ThreadFiber.m_Owner = &fiberThread;
-        fiberThread.m_PooledFibers = new ParkedFiber[m_FibersPerThread];
-        fiberThread.m_FreeFibers = new ParkedFiber*[m_FibersPerThread + 1];  // + the worker's own fiber
+        fiberThread.m_PooledFibers = new SuspendedJob[m_FibersPerThread];
+        fiberThread.m_FreeFibers = new SuspendedJob*[m_FibersPerThread + 1];  // + the worker's own fiber
     }
     // The creator (thread 0) becomes a fiber now; workers convert themselves in WorkerMain.
-    FiberThread& creator = m_FiberThreads[0];
+    PausableJobThread& creator = m_FiberThreads[0];
     creator.m_ThreadFiber.m_Context = fiber::AcquireThreadFiber();
     creator.m_RunningFiber = creator.m_ThreadFiber.m_Context != nullptr ? &creator.m_ThreadFiber : nullptr;
 }
@@ -1723,7 +1723,7 @@ void JobSystem::DestroyFiberThreads()
 {
     for (u32 i = 0; i < m_QueueCount; ++i)
     {
-        FiberThread& fiberThread = m_FiberThreads[i];
+        PausableJobThread& fiberThread = m_FiberThreads[i];
         for (u32 k = 0; k < fiberThread.m_CreatedFiberCount; ++k)
         {
             fiber::DestroyFiberContext(fiberThread.m_PooledFibers[k].m_Context);
@@ -1731,7 +1731,7 @@ void JobSystem::DestroyFiberThreads()
         delete[] fiberThread.m_PooledFibers;
         delete[] fiberThread.m_FreeFibers;
     }
-    FiberThread& creator = m_FiberThreads[0];
+    PausableJobThread& creator = m_FiberThreads[0];
     if (creator.m_ThreadFiber.m_Context != nullptr)
     {
         // Converting back is only right on the creator thread; elsewhere the creator stays a fiber (Windows only).
@@ -1744,7 +1744,7 @@ void JobSystem::DestroyFiberThreads()
     m_FiberThreads = nullptr;
 }
 
-JobSystem::FiberThread* JobSystem::CurrentFiberThread() const
+JobSystem::PausableJobThread* JobSystem::CurrentFiberThread() const
 {
     u32 index = 0;
     if (t_ThreadSlot.m_SystemId == m_SystemId)
@@ -1755,22 +1755,22 @@ JobSystem::FiberThread* JobSystem::CurrentFiberThread() const
     {
         return nullptr;  // a foreign thread: it has no fibers here and helps instead
     }
-    FiberThread& fiberThread = m_FiberThreads[index];
+    PausableJobThread& fiberThread = m_FiberThreads[index];
     return fiberThread.m_RunningFiber != nullptr ? &fiberThread : nullptr;
 }
 
-// JobWaitKind::SUSPEND_FIBER. First the jobs on top of this thread's own deque: in fork-join those are the waiter's
+// JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS. First the jobs on top of this thread's own deque: in fork-join those are the waiter's
 // own children, and running them here nests the stack only as deep as the recursion itself (a deque pops LIFO, so
 // it never reaches an unrelated older job while a newer one is queued). Only when the own deque is empty does the
 // fiber park, instead of stealing someone else's job onto this stack. Parking every time (no own pops) cost 2.2 to
 // 2.4 times the help-while-wait time in fib(27). False: helping must take over.
-bool JobSystem::WaitBySuspending(FiberThread& fiberThread, Counter& counter)
+bool JobSystem::WaitBySuspending(PausableJobThread& fiberThread, Counter& counter)
 {
     const u32 self = fiberThread.m_ThreadIndex;
     Job job;
     while (!IsCounterDone(counter))
     {
-        if (OWN_JOBS_BEFORE_PARKING && m_QueueKind != JobQueueKind::SHARED_RING && TryPopOwnJob(self, job))
+        if (OWN_JOBS_BEFORE_PARKING && m_QueueKind != JobQueueKind::SHARED_CIRCULAR_QUEUE && TryPopOwnJob(self, job))
         {
             RunJob(self, job);
             continue;
@@ -1780,9 +1780,9 @@ bool JobSystem::WaitBySuspending(FiberThread& fiberThread, Counter& counter)
     return true;
 }
 
-bool JobSystem::WaitOnFiber(FiberThread& fiberThread, Counter& counter)
+bool JobSystem::WaitOnFiber(PausableJobThread& fiberThread, Counter& counter)
 {
-    ParkedFiber* next = AcquireFiber(fiberThread);
+    SuspendedJob* next = AcquireFiber(fiberThread);
     if (next == nullptr)
     {
         return false;  // every fiber of this thread is parked: help on this stack instead
@@ -1790,7 +1790,7 @@ bool JobSystem::WaitOnFiber(FiberThread& fiberThread, Counter& counter)
     // A scratch scope rewinds its arena like a stack, but parked jobs resume in any order: a job run meanwhile on this
     // thread takes the same arena, and whichever scope ends first frees what the other still uses. Until scratch is
     // taken per fiber, a job closes its scratch scopes before it waits.
-    CORE_ASSERT_MESSAGE(core::OpenScratchScopeCount() == 0, "a job parks with a core::ScratchScope open (SUSPEND_FIBER)");
+    CORE_ASSERT_MESSAGE(core::OpenScratchScopeCount() == 0, "a job parks with a core::ScratchScope open (PAUSE_JOB_AND_RUN_OTHERS)");
     fiberThread.m_FiberToPark = fiberThread.m_RunningFiber;
     fiberThread.m_CounterToPark = &counter;
     SwitchThreadToFiber(fiberThread, next);
@@ -1799,15 +1799,15 @@ bool JobSystem::WaitOnFiber(FiberThread& fiberThread, Counter& counter)
     return IsCounterDone(counter);
 }
 
-void JobSystem::SwitchThreadToFiber(FiberThread& fiberThread, ParkedFiber* to)
+void JobSystem::SwitchThreadToFiber(PausableJobThread& fiberThread, SuspendedJob* to)
 {
-    ParkedFiber* from = fiberThread.m_RunningFiber;
+    SuspendedJob* from = fiberThread.m_RunningFiber;
     fiberThread.m_RunningFiber = to;
     fiber::SwitchFiber(from->m_Context, to->m_Context);
     FinishFiberSwitch(fiberThread);
 }
 
-void JobSystem::FinishFiberSwitch(FiberThread& fiberThread)
+void JobSystem::FinishFiberSwitch(PausableJobThread& fiberThread)
 {
     if (fiberThread.m_FiberToRelease != nullptr)
     {
@@ -1818,31 +1818,31 @@ void JobSystem::FinishFiberSwitch(FiberThread& fiberThread)
     {
         return;
     }
-    ParkedFiber* parked = fiberThread.m_FiberToPark;
+    SuspendedJob* parked = fiberThread.m_FiberToPark;
     Counter& counter = *fiberThread.m_CounterToPark;
     fiberThread.m_FiberToPark = nullptr;
     fiberThread.m_CounterToPark = nullptr;
     ++fiberThread.m_ParkedFiberCount;
     void* noWaiter = nullptr;
     bool isRegistered = false;
-    if (counter.m_ParkedWaiter.compare_exchange_strong(noWaiter, parked, std::memory_order_relaxed))
+    if (counter.m_SuspendedWaiter.compare_exchange_strong(noWaiter, parked, std::memory_order_relaxed))
     {
-        // release: the job whose decrement leaves only the flag (acquire) sees m_ParkedWaiter set above.
+        // release: the job whose decrement leaves only the flag (acquire) sees m_SuspendedWaiter set above.
         i32 count = counter.m_PendingCount.load(std::memory_order_relaxed);
-        while (count != 0 && count < COUNTER_PARKED_WAITER &&
+        while (count != 0 && count < COUNTER_HAS_SUSPENDED_WAITER_FLAG &&
                !counter.m_PendingCount.compare_exchange_weak
                (
                    count,
-                   count + COUNTER_PARKED_WAITER,
+                   count + COUNTER_HAS_SUSPENDED_WAITER_FLAG,
                    std::memory_order_acq_rel,
                    std::memory_order_relaxed
                ))
         {
         }
-        isRegistered = count != 0 && count < COUNTER_PARKED_WAITER;
+        isRegistered = count != 0 && count < COUNTER_HAS_SUSPENDED_WAITER_FLAG;
         if (!isRegistered)
         {
-            counter.m_ParkedWaiter.store(nullptr, std::memory_order_relaxed);
+            counter.m_SuspendedWaiter.store(nullptr, std::memory_order_relaxed);
         }
     }
     if (!isRegistered)
@@ -1857,12 +1857,12 @@ void JobSystem::FinishFiberSwitch(FiberThread& fiberThread)
 // Called by RunJob when its decrement left only the parked-waiter flag: this job finished the waiter's counter.
 void JobSystem::ResumeParkedWaiter(Counter& counter)
 {
-    void* const waiterPointer = counter.m_ParkedWaiter.exchange(nullptr, std::memory_order_relaxed);
-    ParkedFiber* waiter = static_cast<ParkedFiber*>(waiterPointer);
+    void* const waiterPointer = counter.m_SuspendedWaiter.exchange(nullptr, std::memory_order_relaxed);
+    SuspendedJob* waiter = static_cast<SuspendedJob*>(waiterPointer);
     // release: the waiter that reads 0 after its resume sees every job's writes (they were acquired by our RMW).
-    counter.m_PendingCount.fetch_sub(COUNTER_PARKED_WAITER, std::memory_order_release);
-    FiberThread& owner = *waiter->m_Owner;
-    ParkedFiber* head = owner.m_ReadyStack.load(std::memory_order_relaxed);
+    counter.m_PendingCount.fetch_sub(COUNTER_HAS_SUSPENDED_WAITER_FLAG, std::memory_order_release);
+    PausableJobThread& owner = *waiter->m_Owner;
+    SuspendedJob* head = owner.m_ReadyStack.load(std::memory_order_relaxed);
     do
     {
         waiter->m_NextReady = head;
@@ -1875,7 +1875,7 @@ void JobSystem::ResumeParkedWaiter(Counter& counter)
              ));
 }
 
-bool JobSystem::ResumeReadyFiber(FiberThread& fiberThread)
+bool JobSystem::ResumeReadyFiber(PausableJobThread& fiberThread)
 {
     if (fiberThread.m_ReadyList == nullptr)
     {
@@ -1885,7 +1885,7 @@ bool JobSystem::ResumeReadyFiber(FiberThread& fiberThread)
         }
         fiberThread.m_ReadyList = fiberThread.m_ReadyStack.exchange(nullptr, std::memory_order_acquire);
     }
-    ParkedFiber* next = fiberThread.m_ReadyList;
+    SuspendedJob* next = fiberThread.m_ReadyList;
     fiberThread.m_ReadyList = next->m_NextReady;
     --fiberThread.m_ParkedFiberCount;
     fiberThread.m_FiberToRelease = fiberThread.m_RunningFiber;
@@ -1893,7 +1893,7 @@ bool JobSystem::ResumeReadyFiber(FiberThread& fiberThread)
     return true;
 }
 
-JobSystem::ParkedFiber* JobSystem::AcquireFiber(FiberThread& fiberThread)
+JobSystem::SuspendedJob* JobSystem::AcquireFiber(PausableJobThread& fiberThread)
 {
     if (fiberThread.m_FreeFiberCount != 0)
     {
@@ -1903,7 +1903,7 @@ JobSystem::ParkedFiber* JobSystem::AcquireFiber(FiberThread& fiberThread)
     {
         return nullptr;
     }
-    ParkedFiber& created = fiberThread.m_PooledFibers[fiberThread.m_CreatedFiberCount];
+    SuspendedJob& created = fiberThread.m_PooledFibers[fiberThread.m_CreatedFiberCount];
     created.m_Context = fiber::CreateFiberContext(m_FiberStackSize, FiberMain, &fiberThread);
     if (created.m_Context == nullptr)
     {
@@ -1916,7 +1916,7 @@ JobSystem::ParkedFiber* JobSystem::AcquireFiber(FiberThread& fiberThread)
 
 void JobSystem::FiberMain(void* fiberThreadPointer)
 {
-    FiberThread& fiberThread = *static_cast<FiberThread*>(fiberThreadPointer);
+    PausableJobThread& fiberThread = *static_cast<PausableJobThread*>(fiberThreadPointer);
     fiberThread.m_System->FinishFiberSwitch(fiberThread);  // the switch that started this fiber
     fiberThread.m_System->RunFiberLoop(fiberThread);
 }
@@ -1924,7 +1924,7 @@ void JobSystem::FiberMain(void* fiberThreadPointer)
 // Runs on a worker's own fiber (from WorkerMain) and on every pooled fiber. A pooled fiber never leaves it: it is
 // switched away from inside (parked in a job's Wait, or released in ResumeReadyFiber) and later continues here.
 // Only a worker's own fiber returns, at shutdown, once nothing of this thread is parked.
-void JobSystem::RunFiberLoop(FiberThread& fiberThread)
+void JobSystem::RunFiberLoop(PausableJobThread& fiberThread)
 {
     const u32 threadIndex = fiberThread.m_ThreadIndex;
     const bool isWorker = threadIndex != 0;
@@ -1958,7 +1958,7 @@ void JobSystem::RunFiberLoop(FiberThread& fiberThread)
         if (hasJustWoken)
         {
             hasJustWoken = false;
-            PassWakeOn();
+            WakeAnotherSleepingWorker();
         }
         if (TryRunOneJob(threadIndex))
         {
@@ -1972,7 +1972,7 @@ void JobSystem::RunFiberLoop(FiberThread& fiberThread)
         }
         if (isWorker)
         {
-            hasJustWoken = IdleWorker(fiberThread.m_ParkedFiberCount == 0);
+            hasJustWoken = WaitForWork(fiberThread.m_ParkedFiberCount == 0);
         }
         else if (++spinCount < WAIT_SPINS_BEFORE_YIELD)
         {
@@ -1993,17 +1993,17 @@ void JobSystem::DestroyFiberThreads()
 {
 }
 
-JobSystem::FiberThread* JobSystem::CurrentFiberThread() const
+JobSystem::PausableJobThread* JobSystem::CurrentFiberThread() const
 {
     return nullptr;
 }
 
-bool JobSystem::WaitBySuspending(FiberThread&, Counter&)
+bool JobSystem::WaitBySuspending(PausableJobThread&, Counter&)
 {
     return false;
 }
 
-bool JobSystem::WaitOnFiber(FiberThread&, Counter&)
+bool JobSystem::WaitOnFiber(PausableJobThread&, Counter&)
 {
     return false;
 }
@@ -2016,7 +2016,7 @@ void JobSystem::ResumeParkedWaiter(Counter&)
 // Non-template body of ParallelFor (keeps the code out of every instantiation). Called with a type-erased chunk
 // function and a pointer to the caller's lambda. Blocks until all chunks ran, so `ctx` and the local Counter stay alive
 // for every job; that is the lifetime rule the Counter comment in JobSystem.h relies on.
-void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkFunction function, void* context)
+void JobSystem::ParallelForErased(const char* name, u32 count, u32 minimumItemsPerJob, ChunkFunction function, void* context)
 {
     {
         ThreadStats& callerStats = m_ThreadStats[CurrentThreadIndex()];
@@ -2027,29 +2027,29 @@ void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkF
     {
         return;
     }
-    // Clamped to [1, count]: 0 means 1, and a grain above the count is one chunk of `count` items.
-    grain = grain == 0 ? 1 : (grain > count ? count : grain);
-    const u32 chunkCount = ComputeChunkCount(count, grain);
+    // Clamped to [1, count]: 0 means 1, and a minimumItemsPerJob above the count is one chunk of `count` items.
+    minimumItemsPerJob = minimumItemsPerJob == 0 ? 1 : (minimumItemsPerJob > count ? count : minimumItemsPerJob);
+    const u32 chunkCount = ComputeChunkCount(count, minimumItemsPerJob);
     if (chunkCount == 1 || m_WorkerThreads.empty())
     {
         // Not worth a job: run the chunks here, in order (this is also the inline-mode path).
         for (u32 chunk = 0; chunk < chunkCount; ++chunk)
         {
             PROFILE_ZONE("jobs::ParallelFor chunk");
-            const ChunkRange range = ComputeChunkRange(chunk, grain, count);
+            const ChunkRange range = ComputeChunkRange(chunk, minimumItemsPerJob, count);
             function(context, range.m_Begin, range.m_End, chunk);
         }
         return;
     }
-    if (m_ParallelForKind == ParallelForKind::SPLIT_HALVES)
+    if (m_ParallelForKind == ParallelForKind::SPLIT_RANGE_WHEN_IDLE)
     {
         Counter counter;
-        const RangeTask task{
+        const RangeJob task{
             .m_Name = name,
             .m_ChunkFunction = function,
             .m_Context = context,
             .m_Count = count,
-            .m_Grain = grain,
+            .m_MinimumItemsPerJob = minimumItemsPerJob,
             .m_Counter = &counter,
         };
         RunRange(&task, 0, chunkCount);
@@ -2057,13 +2057,13 @@ void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkF
         return;
     }
     Counter counter;
-    if (m_ParallelForKind == ParallelForKind::EAGER_BATCHES)
+    if (m_ParallelForKind == ParallelForKind::ONE_JOB_PER_CHUNK_SUBMITTED_IN_GROUPS)
     {
         Job batch[PARALLEL_FOR_BATCH_JOB_COUNT];
         u32 filledCount = 0;
         for (u32 chunk = 0; chunk < chunkCount; ++chunk)
         {
-            const ChunkRange range = ComputeChunkRange(chunk, grain, count);
+            const ChunkRange range = ComputeChunkRange(chunk, minimumItemsPerJob, count);
             const u32 begin = range.m_Begin;
             const u32 end = range.m_End;
             batch[filledCount++] = MakeJob
@@ -2087,7 +2087,7 @@ void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkF
     }
     for (u32 chunk = 0; chunk < chunkCount; ++chunk)
     {
-        const ChunkRange range = ComputeChunkRange(chunk, grain, count);
+        const ChunkRange range = ComputeChunkRange(chunk, minimumItemsPerJob, count);
         const u32 begin = range.m_Begin;
         const u32 end = range.m_End;
         // `fn` and `ctx` stay valid because this function does not return before Wait() below.
@@ -2109,7 +2109,7 @@ void JobSystem::ParallelForErased(const char* name, u32 count, u32 grain, ChunkF
 // ParallelForKind::SplitHalves (lazy binary splitting). Splitting only when our own queue is empty means a half is
 // offered exactly when the previous one was taken, i.e. when some thread is idle; with every thread busy, a range
 // runs its chunks back to back without creating jobs. Chunk indices and bounds are the same as in EagerChunks.
-void JobSystem::RunRange(const RangeTask* task, u32 first, u32 last)
+void JobSystem::RunRange(const RangeJob* task, u32 first, u32 last)
 {
     const u32 self = OwnQueueIndex();
     while (first < last)
@@ -2130,7 +2130,7 @@ void JobSystem::RunRange(const RangeTask* task, u32 first, u32 last)
             continue;
         }
         PROFILE_ZONE("jobs::ParallelFor chunk");
-        const ChunkRange range = ComputeChunkRange(first, task->m_Grain, task->m_Count);
+        const ChunkRange range = ComputeChunkRange(first, task->m_MinimumItemsPerJob, task->m_Count);
         task->m_ChunkFunction(task->m_Context, range.m_Begin, range.m_End, first);
         ++first;
     }
@@ -2143,9 +2143,9 @@ JobStats JobSystem::Stats() const
     for (u32 i = 0; i <= m_QueueCount; ++i)
     {
         total.m_ExecutedCount += m_ThreadStats[i].m_ExecutedCount.load(std::memory_order_relaxed);
-        total.m_StolenCount += m_ThreadStats[i].m_StolenCount.load(std::memory_order_relaxed);
-        total.m_StealMissCount += m_ThreadStats[i].m_StealMissCount.load(std::memory_order_relaxed);
-        total.m_InlineOverflowCount += m_ThreadStats[i].m_InlineOverflowCount.load(std::memory_order_relaxed);
+        total.m_JobsTakenFromOtherThreadsCount += m_ThreadStats[i].m_JobsTakenFromOtherThreadsCount.load(std::memory_order_relaxed);
+        total.m_FailedTakeAttemptCount += m_ThreadStats[i].m_FailedTakeAttemptCount.load(std::memory_order_relaxed);
+        total.m_RanInPlaceBecauseQueueFullCount += m_ThreadStats[i].m_RanInPlaceBecauseQueueFullCount.load(std::memory_order_relaxed);
         total.m_ParallelForCallCount += m_ThreadStats[i].m_ParallelForCallCount.load(std::memory_order_relaxed);
         total.m_ParallelForItemCount += m_ThreadStats[i].m_ParallelForItemCount.load(std::memory_order_relaxed);
     }

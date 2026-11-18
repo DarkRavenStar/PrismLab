@@ -776,8 +776,8 @@ void RunViewerGraph(TestContext& context)
     }
     EnvironmentCube cube;
     RenderSkyToCube({}, 64, cube);
-    BakedIbl ibl;
-    BuildIbl
+    PrecomputedEnvironmentLighting ibl;
+    BuildEnvironmentLighting
     (
         cube,
         { .m_SpecularSize = 32,

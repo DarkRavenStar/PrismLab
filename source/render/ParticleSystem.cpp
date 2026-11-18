@@ -114,7 +114,7 @@ bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc&
               .m_ThreadCountY = 1,
               .m_ThreadCountZ = 1 }
         );
-        if (core::IsInvalidHandle(system.m_Kernels[k]))
+        if (core::IsNullHandle(system.m_Kernels[k]))
         {
             DestroyParticles(system);
             return false;
@@ -149,10 +149,10 @@ bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc&
     );
     system.m_QuadIndices =
         CreateBuffer(device, { .m_DebugName = "ParticlesQuad", .m_Size = 6 * 4, .m_Usage = BUFFER_USAGE_INDEX });
-    const bool ok = !core::IsInvalidHandle(system.m_VertexShader) && !core::IsInvalidHandle(system.m_FragmentShader) &&
-                    !core::IsInvalidHandle(system.m_Pipeline) && !core::IsInvalidHandle(system.m_Particles) &&
-                    !core::IsInvalidHandle(system.m_LiveIndices) && !core::IsInvalidHandle(system.m_Counter) &&
-                    !core::IsInvalidHandle(system.m_DrawArguments) && !core::IsInvalidHandle(system.m_QuadIndices);
+    const bool ok = !core::IsNullHandle(system.m_VertexShader) && !core::IsNullHandle(system.m_FragmentShader) &&
+                    !core::IsNullHandle(system.m_Pipeline) && !core::IsNullHandle(system.m_Particles) &&
+                    !core::IsNullHandle(system.m_LiveIndices) && !core::IsNullHandle(system.m_Counter) &&
+                    !core::IsNullHandle(system.m_DrawArguments) && !core::IsNullHandle(system.m_QuadIndices);
     if (!ok)
     {
         DestroyParticles(system);

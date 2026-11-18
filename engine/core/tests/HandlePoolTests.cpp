@@ -17,7 +17,7 @@ TEST_CASE("HandleLifecycle")
 {
     HandlePool<Thing> pool = CreateHandlePool<Thing>(2);
     Handle<Thing> firstHandle = AllocateHandle(pool, Thing{ .m_Id = 11 });
-    REQUIRE(!IsInvalidHandle(firstHandle));
+    REQUIRE(!IsNullHandle(firstHandle));
     CHECK(FindHandlePoolItem(pool, firstHandle)->m_Id == 11);
     CHECK(FreeHandle(pool, firstHandle));
     CHECK(FindHandlePoolItem(pool, firstHandle) == nullptr);  // stale
@@ -31,11 +31,11 @@ TEST_CASE("HandleLifecycle")
 TEST_CASE("HandlePoolFullReturnsInvalidHandle")
 {
     HandlePool<Thing> pool = CreateHandlePool<Thing>(1);
-    CHECK(IsInvalidHandle(Handle<Thing>{}));
+    CHECK(IsNullHandle(Handle<Thing>{}));
     CHECK(FindHandlePoolItem(pool, Handle<Thing>{}) == nullptr);
     Handle<Thing> a = AllocateHandle(pool);
-    CHECK(!IsInvalidHandle(a));
-    CHECK(IsInvalidHandle(AllocateHandle(pool)));
+    CHECK(!IsNullHandle(a));
+    CHECK(IsNullHandle(AllocateHandle(pool)));
     CHECK(pool.m_Count == 1);
     DestroyHandlePool(pool);
 }
@@ -65,6 +65,6 @@ TEST_CASE("HandlePoolCreationFailureReturnsEmptyPool")
     HandlePool<Large> pool = CreateHandlePool<Large>(0xffffffffu);  // 4 TiB: the allocation fails
     CHECK(pool.m_Items == nullptr);
     CHECK(pool.m_Capacity == 0);
-    CHECK(IsInvalidHandle(AllocateHandle(pool)));
+    CHECK(IsNullHandle(AllocateHandle(pool)));
     DestroyHandlePool(pool);
 }

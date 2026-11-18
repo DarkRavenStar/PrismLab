@@ -331,7 +331,7 @@ void SubmitMaterialHlsl(
 {
     PrepareDxcEnvironment();
     program.m_Device = &device;
-    if (core::IsInvalidHandle(program.m_WhiteTexture))
+    if (core::IsNullHandle(program.m_WhiteTexture))
     {
         // Empty texture slots read white; the pixel shaders always have all slots bound.
         program.m_WhiteTexture = CreateTexture
@@ -358,7 +358,7 @@ void SubmitMaterialHlsl(
         program.m_PendingParameters[i * 4 + 2] = params[i].m_Z;
         program.m_PendingParameters[i * 4 + 3] = params[i].m_W;
     }
-    if (core::IsInvalidHandle(program.m_LitPipeline))
+    if (core::IsNullHandle(program.m_LitPipeline))
     {
         program.m_Parameters =
             program.m_PendingParameters;  // nothing is drawing yet: no older layout to keep consistent
@@ -419,7 +419,7 @@ MaterialProgramState PollMaterial(MaterialProgram& program)
     }
     if (!hasChanged)
     {
-        program.m_State = core::IsInvalidHandle(program.m_LitPipeline) ? program.m_State : MaterialProgramState::READY;
+        program.m_State = core::IsNullHandle(program.m_LitPipeline) ? program.m_State : MaterialProgramState::READY;
         return program.m_State;
     }
     DestroyPipelines(program);
@@ -449,7 +449,7 @@ MaterialProgramState PollMaterial(MaterialProgram& program)
     lit.m_Attributes[3] = { .m_Location = 3, .m_Slot = 1, .m_Format = VertexFormat::UINT1, .m_Offset = 0 };
     lit.m_AttributeCount = 4;
     program.m_LitPipeline = CreateGraphicsPipeline(device, lit);
-    bool ok = !core::IsInvalidHandle(program.m_LitPipeline);
+    bool ok = !core::IsNullHandle(program.m_LitPipeline);
     if (program.m_WantsSurfaceDump)
     {
         program.m_DumpVertexShader = MakeShader
@@ -484,7 +484,7 @@ MaterialProgramState PollMaterial(MaterialProgram& program)
         dump.m_IsDepthWriteEnabled = false;
         dump.m_IsBackFaceCullingEnabled = false;
         program.m_DumpPipeline = CreateGraphicsPipeline(device, dump);
-        ok &= !core::IsInvalidHandle(program.m_DumpPipeline);
+        ok &= !core::IsNullHandle(program.m_DumpPipeline);
     }
     for (u32 part = 0; part < partCount; ++part)
     {
@@ -594,7 +594,7 @@ MaterialBinding MakeMaterialBinding(const MaterialProgram& program)
     for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
     {
         result.m_Textures[slot] =
-            core::IsInvalidHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot];
+            core::IsNullHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot];
     }
     return result;
 }
@@ -622,7 +622,7 @@ DumpInputs MakeDumpInputs(u32 x, u32 y, u32 size)
 bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>& out)
 {
     PROFILE_ZONE("render::DumpSurface");
-    if (program.m_Device == nullptr || core::IsInvalidHandle(program.m_DumpPipeline) ||
+    if (program.m_Device == nullptr || core::IsNullHandle(program.m_DumpPipeline) ||
         !program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
     {
         return false;
@@ -633,7 +633,7 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         device,
         { .m_DebugName = "SurfaceDump", .m_Width = size, .m_Height = size, .m_Format = TextureFormat::RGBA32F }
     );
-    if (core::IsInvalidHandle(target))
+    if (core::IsNullHandle(target))
     {
         return false;
     }
@@ -669,7 +669,7 @@ bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>&
         TextureHandle textures[TEXTURE_SLOT_COUNT];
         for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
         {
-            textures[slot] = core::IsInvalidHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot];
+            textures[slot] = core::IsNullHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot];
         }
         BindFragmentTextures(device, 0, textures, TEXTURE_SLOT_COUNT);
         Draw(device, 3, 1, 0, 0);

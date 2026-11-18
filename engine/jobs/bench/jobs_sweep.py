@@ -46,7 +46,7 @@ def run_one(bench, threads, args):
     row = dict(zip(COLUMNS, lines[-1].split(",")[1:]))
     for key in ("fib_ns", "fib_ms"):
         if row[key].startswith("-"):
-            row[key] = "n/a"  # SharedRing cannot run recursive fork-join (JobSystem.h, JobQueueKind::SharedRing)
+            row[key] = "n/a"  # SharedCircularQueue cannot run recursive fork-join (JobSystem.h, JobQueueKind::SharedCircularQueue)
     return row
 
 

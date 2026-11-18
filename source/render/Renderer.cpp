@@ -133,7 +133,7 @@ void CreateBindlessPipeline(Renderer& renderer, const ShaderBlobs& blobs, const 
 // the buffer is new and holds no data yet.
 bool EnsureBuffer(Device& device, BufferHandle& handle, u32& capacityBytes, u32 bytes, u32 usage, const char* name)
 {
-    if (capacityBytes >= bytes && !core::IsInvalidHandle(handle))
+    if (capacityBytes >= bytes && !core::IsNullHandle(handle))
     {
         return false;
     }
@@ -269,7 +269,7 @@ bool CreateRenderer
     pipeline.m_AttributeCount = 4;
     renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
     CreateBindlessPipeline(renderer, blobs, pipeline);
-    const bool ok = !core::IsInvalidHandle(renderer.m_ColorTarget) && !core::IsInvalidHandle(renderer.m_Pipeline);
+    const bool ok = !core::IsNullHandle(renderer.m_ColorTarget) && !core::IsNullHandle(renderer.m_Pipeline);
     if (!ok)
     {
         DestroyRenderer(renderer);
@@ -335,7 +335,7 @@ bool RenderScene(
         return false;
     }
     Device& device = *renderer.m_Device;
-    const f64 frameStart = NowSeconds();
+    const f64 frameStart = GetTimeInSeconds();
     if (!BeginFrame(device))
     {
         return false;
@@ -353,7 +353,7 @@ bool RenderScene(
     // Why: the tables live in CPU memory (the source of truth, edited by the app); the GPU holds a copy. A version number per
     // table says "geometry/materials changed", and 256-row dirty blocks (SceneTables.h DirtyRows) say which instance rows changed, so
     // a static scene uploads nothing and a moving one uploads only the moved blocks, packed straight into the upload ring.
-    const f64 syncStart = NowSeconds();
+    const f64 syncStart = GetTimeInSeconds();
     u32 dirtyRows = 0;
     {
         PROFILE_ZONE("render::SyncTables");
@@ -463,8 +463,8 @@ bool RenderScene(
         );
     }
     const FrameConstants frameConstants = MakeFrameConstants(view);
-    const bool usesBindless = !core::IsInvalidHandle(renderer.m_BindlessPipeline) &&
-                              core::IsInvalidHandle(renderer.m_MaterialBinding.m_Pipeline);
+    const bool usesBindless = !core::IsNullHandle(renderer.m_BindlessPipeline) &&
+                              core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
     if (usesBindless)
     {
         UploadToBuffer(device, renderer.m_FrameData, 0, &frameConstants, sizeof frameConstants);
@@ -475,7 +475,7 @@ bool RenderScene(
             0.0f;  // the culling passes add their recording time
     }
     stats.m_DirtyRowsUploaded = dirtyRows;
-    stats.m_UploadMs = static_cast<f32>((NowSeconds() - syncStart) * 1000.0);  // the Uploads pass adds the row list
+    stats.m_UploadMs = static_cast<f32>((GetTimeInSeconds() - syncStart) * 1000.0);  // the Uploads pass adds the row list
 
     // --- the frame as a graph. Buffers are imported (their GPU objects outlive the frame); the passes are:
     //       Uploads (transfer)                 the table copies recorded above, flushed
@@ -583,14 +583,14 @@ bool RenderScene(
         [&](const FrameGraphPassContext&)
         {
             // Device thread, after the prepare jobs: the row list the Forward prepare built goes into the upload ring here.
-            const f64 rowUploadStart = NowSeconds();
+            const f64 rowUploadStart = GetTimeInSeconds();
             const u32 rowBytes =
                 usesGpuCulling ? 0u : static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
             if (rowBytes != 0)
             {
                 UploadToBuffer(device, renderer.m_InstanceRows, 0, renderer.m_DrawStream.m_InstanceRows.data(), rowBytes);
             }
-            stats.m_UploadMs += static_cast<f32>((NowSeconds() - rowUploadStart) * 1000.0);
+            stats.m_UploadMs += static_cast<f32>((GetTimeInSeconds() - rowUploadStart) * 1000.0);
             stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
             FlushUploads(device);  // the tables must be on the GPU before the passes below read them
         }
@@ -632,7 +632,7 @@ bool RenderScene(
     const auto recordForward = [&](const GpuCullOutputs* gpuOutputs, bool drawsParticles)
     {
         PROFILE_ZONE("render::ForwardPass");
-        const bool hasMaterialBinding = !core::IsInvalidHandle(renderer.m_MaterialBinding.m_Pipeline);
+        const bool hasMaterialBinding = !core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
         const FrameConstants& constants = frameConstants;
         if (usesBindless)
         {
@@ -697,7 +697,7 @@ bool RenderScene(
         else
         {
             GpuDrawSink sink = { .m_Device = &device, .m_Meshes = &meshes };
-            ExecuteDrawStream(renderer.m_DrawStream, sink);
+            RunDrawList(renderer.m_DrawStream, sink);
         }
         if (drawsParticles && renderer.m_Particles != nullptr)
         {
@@ -776,12 +776,12 @@ bool RenderScene(
         );
     };
 
-    FrameGraphTexture hizLevels[HIZ_MAX_LEVELS];
+    FrameGraphTexture hizLevels[DEPTH_MIP_MAX_LEVELS];
     const auto recordCull = [&](GpuCullPhase phase, const GpuCullPyramid* levels)
     {
-        const f64 cullStart = NowSeconds();
+        const f64 cullStart = GetTimeInSeconds();
         RecordGpuCullPhase(renderer.m_GpuCuller, cullView, phase, levels);
-        stats.m_CullMs += static_cast<f32>((NowSeconds() - cullStart) * 1000.0);  // recording the compute passes
+        stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - cullStart) * 1000.0);  // recording the compute passes
         stats.m_CpuMs = stats.m_CullMs;
     };
     // The pyramid of this frame as the culling kernels bind it (the levels are pool textures, resolved at execution).
@@ -874,7 +874,7 @@ bool RenderScene(
                 },
                 [&, level](const FrameGraphPassContext& context)
                 {
-                    const f64 start = NowSeconds();
+                    const f64 start = GetTimeInSeconds();
                     RecordHizLevel
                     (
                         renderer.m_GpuCuller,
@@ -885,7 +885,7 @@ bool RenderScene(
                         HizLevelExtent(renderer.m_Width, level),
                         HizLevelExtent(renderer.m_Height, level)
                     );
-                    stats.m_CullMs += static_cast<f32>((NowSeconds() - start) * 1000.0);
+                    stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - start) * 1000.0);
                     stats.m_CpuMs = stats.m_CullMs;
                 }
             );
@@ -932,9 +932,9 @@ bool RenderScene(
             [&](const FrameGraphPassContext& context)
             {
                 const GpuCullPyramid resolved = resolvePyramid(context);
-                const f64 start = NowSeconds();
+                const f64 start = GetTimeInSeconds();
                 RecordGpuCullHistory(renderer.m_GpuCuller, cullView, resolved);
-                stats.m_CullMs += static_cast<f32>((NowSeconds() - start) * 1000.0);
+                stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - start) * 1000.0);
                 stats.m_CpuMs = stats.m_CullMs;
             }
         );
@@ -1025,7 +1025,7 @@ bool RenderScene(
     }
     stats.m_GpuTimestampMs = static_cast<f32>(device.m_LastFrameGpuMilliseconds);
     stats.m_GpuMs =
-        static_cast<f32>((NowSeconds() - frameStart) * 1000.0);  // wall time of the whole frame incl. the GPU wait
+        static_cast<f32>((GetTimeInSeconds() - frameStart) * 1000.0);  // wall time of the whole frame incl. the GPU wait
     return ok;
 }
 }  // namespace render

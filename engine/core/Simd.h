@@ -1,5 +1,5 @@
 // engine/core/Simd.h
-// A small 4-wide float vector (F32x4) with one backend chosen at compile time: SSE2, SSE4.1 or AVX2 on x86-64, NEON on
+// A small 4-wide float vector (Float4) with one backend chosen at compile time: SSE2, SSE4.1 or AVX2 on x86-64, NEON on
 // ARM64 (Android, HarmonyOS, Apple silicon, Windows on ARM), or plain scalar code anywhere else. Math.h builds its
 // matrix, point, sphere and frustum functions on it. The operations are deliberately the small common subset: no fused
 // multiply-add, so every backend rounds exactly like the scalar code and the results match it (see engine/core/README.md).
@@ -83,77 +83,77 @@ inline const char* LevelName(Level level)
     return "scalar";
 }
 
-// ---------------------------------------------------------------------------------------------------------------- F32x4
+// ---------------------------------------------------------------------------------------------------------------- Float4
 #if defined(PRISMLAB_SIMD_X86)
 
-struct F32x4
+struct Float4
 {
     __m128 m_Native;
 };
 
-inline F32x4 Load(const f32* values)  // unaligned
+inline Float4 Load(const f32* values)  // unaligned
 {
     return { _mm_loadu_ps(values) };
 }
-inline void Store(f32* values, F32x4 v)
+inline void Store(f32* values, Float4 v)
 {
     _mm_storeu_ps(values, v.m_Native);
 }
-inline F32x4 Splat(f32 value)
+inline Float4 SetAllFour(f32 value)
 {
     return { _mm_set1_ps(value) };
 }
-inline F32x4 Zero()
+inline Float4 Zero()
 {
     return { _mm_setzero_ps() };
 }
-inline F32x4 Set(f32 a, f32 b, f32 c, f32 d)  // lane 0 = a
+inline Float4 Set(f32 a, f32 b, f32 c, f32 d)  // lane 0 = a
 {
     return { _mm_set_ps(d, c, b, a) };
 }
-inline F32x4 Add(F32x4 a, F32x4 b)
+inline Float4 Add(Float4 a, Float4 b)
 {
     return { _mm_add_ps(a.m_Native, b.m_Native) };
 }
-inline F32x4 Sub(F32x4 a, F32x4 b)
+inline Float4 Sub(Float4 a, Float4 b)
 {
     return { _mm_sub_ps(a.m_Native, b.m_Native) };
 }
-inline F32x4 Mul(F32x4 a, F32x4 b)
+inline Float4 Mul(Float4 a, Float4 b)
 {
     return { _mm_mul_ps(a.m_Native, b.m_Native) };
 }
-inline F32x4 Min(F32x4 a, F32x4 b)
+inline Float4 Min(Float4 a, Float4 b)
 {
     return { _mm_min_ps(a.m_Native, b.m_Native) };
 }
-inline F32x4 Max(F32x4 a, F32x4 b)
+inline Float4 Max(Float4 a, Float4 b)
 {
     return { _mm_max_ps(a.m_Native, b.m_Native) };
 }
-inline F32x4 Sqrt(F32x4 a)
+inline Float4 Sqrt(Float4 a)
 {
     return { _mm_sqrt_ps(a.m_Native) };
 }
-inline F32x4 Abs(F32x4 a)
+inline Float4 Abs(Float4 a)
 {
     return { _mm_andnot_ps(_mm_set1_ps(-0.0f), a.m_Native) };
 }
 // Lane masks: all bits set where true. NaN compares false (same as the scalar operators).
-inline F32x4 GreaterEqual(F32x4 a, F32x4 b)
+inline Float4 GreaterEqual(Float4 a, Float4 b)
 {
     return { _mm_cmpge_ps(a.m_Native, b.m_Native) };
 }
-inline F32x4 And(F32x4 a, F32x4 b)
+inline Float4 And(Float4 a, Float4 b)
 {
     return { _mm_and_ps(a.m_Native, b.m_Native) };
 }
-inline u32 MoveMask(F32x4 mask)  // bit i = lane i
+inline u32 GetComparisonBits(Float4 mask)  // bit i = lane i
 {
     return static_cast<u32>(_mm_movemask_ps(mask.m_Native));
 }
 // Per lane: mask ? whenTrue : whenFalse.
-inline F32x4 Select(F32x4 mask, F32x4 whenTrue, F32x4 whenFalse)
+inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 {
 #if PRISMLAB_SIMD_LEVEL_VALUE >= 2
     return { _mm_blendv_ps(whenFalse.m_Native, whenTrue.m_Native, mask.m_Native) };
@@ -162,87 +162,87 @@ inline F32x4 Select(F32x4 mask, F32x4 whenTrue, F32x4 whenFalse)
 #endif
 }
 // Rows in, columns out: out0 = (r0[0], r1[0], r2[0], r3[0]) and so on.
-inline void Transpose4(F32x4& r0, F32x4& r1, F32x4& r2, F32x4& r3)
+inline void TransposeFourByFour(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 {
     _MM_TRANSPOSE4_PS(r0.m_Native, r1.m_Native, r2.m_Native, r3.m_Native);
 }
 
 #elif defined(PRISMLAB_SIMD_NEON)
 
-struct F32x4
+struct Float4
 {
     float32x4_t m_Native;
 };
 
-inline F32x4 Load(const f32* values)
+inline Float4 Load(const f32* values)
 {
     return { vld1q_f32(values) };
 }
-inline void Store(f32* values, F32x4 v)
+inline void Store(f32* values, Float4 v)
 {
     vst1q_f32(values, v.m_Native);
 }
-inline F32x4 Splat(f32 value)
+inline Float4 SetAllFour(f32 value)
 {
     return { vdupq_n_f32(value) };
 }
-inline F32x4 Zero()
+inline Float4 Zero()
 {
     return { vdupq_n_f32(0.0f) };
 }
-inline F32x4 Set(f32 a, f32 b, f32 c, f32 d)
+inline Float4 Set(f32 a, f32 b, f32 c, f32 d)
 {
     const f32 lanes[4] = { a, b, c, d };
     return { vld1q_f32(lanes) };
 }
-inline F32x4 Add(F32x4 a, F32x4 b)
+inline Float4 Add(Float4 a, Float4 b)
 {
     return { vaddq_f32(a.m_Native, b.m_Native) };
 }
-inline F32x4 Sub(F32x4 a, F32x4 b)
+inline Float4 Sub(Float4 a, Float4 b)
 {
     return { vsubq_f32(a.m_Native, b.m_Native) };
 }
-inline F32x4 Mul(F32x4 a, F32x4 b)
+inline Float4 Mul(Float4 a, Float4 b)
 {
     return { vmulq_f32(a.m_Native, b.m_Native) };
 }
 // The x86 min/max return the second operand when either is NaN; vminq/vmaxq propagate NaN. Inputs here are finite.
-inline F32x4 Min(F32x4 a, F32x4 b)
+inline Float4 Min(Float4 a, Float4 b)
 {
     return { vminq_f32(a.m_Native, b.m_Native) };
 }
-inline F32x4 Max(F32x4 a, F32x4 b)
+inline Float4 Max(Float4 a, Float4 b)
 {
     return { vmaxq_f32(a.m_Native, b.m_Native) };
 }
-inline F32x4 Sqrt(F32x4 a)
+inline Float4 Sqrt(Float4 a)
 {
     return { vsqrtq_f32(a.m_Native) };
 }
-inline F32x4 Abs(F32x4 a)
+inline Float4 Abs(Float4 a)
 {
     return { vabsq_f32(a.m_Native) };
 }
-inline F32x4 GreaterEqual(F32x4 a, F32x4 b)
+inline Float4 GreaterEqual(Float4 a, Float4 b)
 {
     return { vreinterpretq_f32_u32(vcgeq_f32(a.m_Native, b.m_Native)) };
 }
-inline F32x4 And(F32x4 a, F32x4 b)
+inline Float4 And(Float4 a, Float4 b)
 {
     return { vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(a.m_Native), vreinterpretq_u32_f32(b.m_Native))) };
 }
-inline u32 MoveMask(F32x4 mask)
+inline u32 GetComparisonBits(Float4 mask)
 {
     const uint32x4_t bits = vshrq_n_u32(vreinterpretq_u32_f32(mask.m_Native), 31);  // 1 where the lane is all ones
     const uint32x4_t weights = { 1u, 2u, 4u, 8u };
     return vaddvq_u32(vmulq_u32(bits, weights));
 }
-inline F32x4 Select(F32x4 mask, F32x4 whenTrue, F32x4 whenFalse)
+inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 {
     return { vbslq_f32(vreinterpretq_u32_f32(mask.m_Native), whenTrue.m_Native, whenFalse.m_Native) };
 }
-inline void Transpose4(F32x4& r0, F32x4& r1, F32x4& r2, F32x4& r3)
+inline void TransposeFourByFour(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 {
     const float32x4_t t0 = vtrn1q_f32(r0.m_Native, r1.m_Native);  // r0[0] r1[0] r0[2] r1[2]
     const float32x4_t t1 = vtrn2q_f32(r0.m_Native, r1.m_Native);  // r0[1] r1[1] r0[3] r1[3]
@@ -256,31 +256,31 @@ inline void Transpose4(F32x4& r0, F32x4& r1, F32x4& r2, F32x4& r3)
 
 #else  // scalar backend
 
-struct F32x4
+struct Float4
 {
     f32 m_Lanes[4];
 };
 
-inline F32x4 Load(const f32* values)
+inline Float4 Load(const f32* values)
 {
     return { { values[0], values[1], values[2], values[3] } };
 }
-inline void Store(f32* values, F32x4 v)
+inline void Store(f32* values, Float4 v)
 {
     for (u32 i = 0; i < 4; ++i)
     {
         values[i] = v.m_Lanes[i];
     }
 }
-inline F32x4 Splat(f32 value)
+inline Float4 SetAllFour(f32 value)
 {
     return { { value, value, value, value } };
 }
-inline F32x4 Zero()
+inline Float4 Zero()
 {
-    return Splat(0.0f);
+    return SetAllFour(0.0f);
 }
-inline F32x4 Set(f32 a, f32 b, f32 c, f32 d)
+inline Float4 Set(f32 a, f32 b, f32 c, f32 d)
 {
     return { { a, b, c, d } };
 }
@@ -288,9 +288,9 @@ inline F32x4 Set(f32 a, f32 b, f32 c, f32 d)
 namespace scalar_backend
 {
 template <typename Operation>
-inline F32x4 PerLane(F32x4 a, F32x4 b, Operation operation)
+inline Float4 PerLane(Float4 a, Float4 b, Operation operation)
 {
-    F32x4 out;
+    Float4 out;
     for (u32 i = 0; i < 4; ++i)
     {
         out.m_Lanes[i] = operation(a.m_Lanes[i], b.m_Lanes[i]);
@@ -299,44 +299,44 @@ inline F32x4 PerLane(F32x4 a, F32x4 b, Operation operation)
 }
 }  // namespace scalar_backend
 
-inline F32x4 Add(F32x4 a, F32x4 b)
+inline Float4 Add(Float4 a, Float4 b)
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return x + y; });
 }
-inline F32x4 Sub(F32x4 a, F32x4 b)
+inline Float4 Sub(Float4 a, Float4 b)
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return x - y; });
 }
-inline F32x4 Mul(F32x4 a, F32x4 b)
+inline Float4 Mul(Float4 a, Float4 b)
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return x * y; });
 }
-inline F32x4 Min(F32x4 a, F32x4 b)  // x86 rule: the second operand when unordered
+inline Float4 Min(Float4 a, Float4 b)  // x86 rule: the second operand when unordered
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return x < y ? x : y; });
 }
-inline F32x4 Max(F32x4 a, F32x4 b)
+inline Float4 Max(Float4 a, Float4 b)
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return x > y ? x : y; });
 }
-inline F32x4 Sqrt(F32x4 a)
+inline Float4 Sqrt(Float4 a)
 {
     return scalar_backend::PerLane(a, a, [](f32 x, f32) { return std::sqrt(x); });
 }
-inline F32x4 Abs(F32x4 a)
+inline Float4 Abs(Float4 a)
 {
     return scalar_backend::PerLane(a, a, [](f32 x, f32) { return x < 0.0f ? -x : x; });
 }
-// A mask lane is 1.0f (true) or 0.0f (false) here; only And, MoveMask and Select read it.
-inline F32x4 GreaterEqual(F32x4 a, F32x4 b)
+// A mask lane is 1.0f (true) or 0.0f (false) here; only And, GetComparisonBits and Select read it.
+inline Float4 GreaterEqual(Float4 a, Float4 b)
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return x >= y ? 1.0f : 0.0f; });
 }
-inline F32x4 And(F32x4 a, F32x4 b)
+inline Float4 And(Float4 a, Float4 b)
 {
     return scalar_backend::PerLane(a, b, [](f32 x, f32 y) { return (x != 0.0f && y != 0.0f) ? 1.0f : 0.0f; });
 }
-inline u32 MoveMask(F32x4 mask)
+inline u32 GetComparisonBits(Float4 mask)
 {
     u32 bits = 0;
     for (u32 i = 0; i < 4; ++i)
@@ -345,18 +345,18 @@ inline u32 MoveMask(F32x4 mask)
     }
     return bits;
 }
-inline F32x4 Select(F32x4 mask, F32x4 whenTrue, F32x4 whenFalse)
+inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 {
-    F32x4 out;
+    Float4 out;
     for (u32 i = 0; i < 4; ++i)
     {
         out.m_Lanes[i] = mask.m_Lanes[i] != 0.0f ? whenTrue.m_Lanes[i] : whenFalse.m_Lanes[i];
     }
     return out;
 }
-inline void Transpose4(F32x4& r0, F32x4& r1, F32x4& r2, F32x4& r3)
+inline void TransposeFourByFour(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 {
-    F32x4* rows[4] = { &r0, &r1, &r2, &r3 };
+    Float4* rows[4] = { &r0, &r1, &r2, &r3 };
     f32 values[4][4];
     for (u32 row = 0; row < 4; ++row)
     {
@@ -372,7 +372,7 @@ inline void Transpose4(F32x4& r0, F32x4& r1, F32x4& r2, F32x4& r3)
 
 // ---------------------------------------------------------------------------------------------------------------- helpers
 // Lane `index` as a float (index 0..3). Use for the occasional horizontal step, not inside an inner loop.
-inline f32 GetLane(F32x4 v, u32 index)
+inline f32 GetElement(Float4 v, u32 index)
 {
     f32 lanes[4];
     Store(lanes, v);
@@ -380,8 +380,8 @@ inline f32 GetLane(F32x4 v, u32 index)
 }
 
 // out[i] = ((c0[i] * s0 + c1[i] * s1) + c2[i] * s2) + c3[i] * s3, with the columns given as vectors: the matrix-times-vector
-// product of a matrix stored as rows after Transpose4. The fixed summation order is the scalar code's order.
-inline F32x4 DotColumns(F32x4 c0, F32x4 c1, F32x4 c2, F32x4 c3, F32x4 s0, F32x4 s1, F32x4 s2, F32x4 s3)
+// product of a matrix stored as rows after TransposeFourByFour. The fixed summation order is the scalar code's order.
+inline Float4 DotColumns(Float4 c0, Float4 c1, Float4 c2, Float4 c3, Float4 s0, Float4 s1, Float4 s2, Float4 s3)
 {
     return Add(Add(Add(Mul(c0, s0), Mul(c1, s1)), Mul(c2, s2)), Mul(c3, s3));
 }

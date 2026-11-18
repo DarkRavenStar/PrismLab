@@ -31,7 +31,7 @@ using Clock = std::chrono::steady_clock;
 #pragma warning(push)
 #pragma warning(disable : 4324)  // "structure was padded due to alignment specifier": the padding is the point
 #endif
-struct alignas(jobs::CACHE_LINE_SIZE) PaddedJobCounter
+struct alignas(jobs::CPU_CACHE_LINE_BYTES) PaddedJobCounter
 {
     u64 m_Value = 0;
 };
@@ -101,15 +101,15 @@ int main(int argc, char** argv)
         const char* argument = argv[argumentIndex];
         if (!std::strcmp(argument, "spin"))
         {
-            desc.m_QueueKind = jobs::JobQueueKind::SPIN_LOCK;
+            desc.m_QueueKind = jobs::JobQueueKind::LOCKED_QUEUE_PER_THREAD;
         }
         else if (!std::strcmp(argument, "chaselev"))
         {
-            desc.m_QueueKind = jobs::JobQueueKind::CHASE_LEV;
+            desc.m_QueueKind = jobs::JobQueueKind::LOCK_FREE_WORK_STEALING_QUEUE;
         }
         else if (!std::strcmp(argument, "ring"))
         {
-            desc.m_QueueKind = jobs::JobQueueKind::SHARED_RING;
+            desc.m_QueueKind = jobs::JobQueueKind::SHARED_CIRCULAR_QUEUE;
         }
         else if (!std::strcmp(argument, "condvar"))
         {
@@ -117,19 +117,19 @@ int main(int argc, char** argv)
         }
         else if (!std::strcmp(argument, "futex"))
         {
-            desc.m_WakeKind = jobs::JobWakeKind::FUTEX;
+            desc.m_WakeKind = jobs::JobWakeKind::WAIT_ON_ADDRESS;
         }
         else if (!std::strcmp(argument, "eager"))
         {
-            desc.m_ParallelForKind = jobs::ParallelForKind::EAGER_CHUNKS;
+            desc.m_ParallelForKind = jobs::ParallelForKind::ONE_JOB_PER_CHUNK;
         }
         else if (!std::strcmp(argument, "split"))
         {
-            desc.m_ParallelForKind = jobs::ParallelForKind::SPLIT_HALVES;
+            desc.m_ParallelForKind = jobs::ParallelForKind::SPLIT_RANGE_WHEN_IDLE;
         }
         else if (!std::strcmp(argument, "batches"))
         {
-            desc.m_ParallelForKind = jobs::ParallelForKind::EAGER_BATCHES;
+            desc.m_ParallelForKind = jobs::ParallelForKind::ONE_JOB_PER_CHUNK_SUBMITTED_IN_GROUPS;
         }
         else if (!std::strcmp(argument, "help"))
         {
@@ -137,7 +137,7 @@ int main(int argc, char** argv)
         }
         else if (!std::strcmp(argument, "fiber"))
         {
-            desc.m_WaitKind = jobs::JobWaitKind::SUSPEND_FIBER;
+            desc.m_WaitKind = jobs::JobWaitKind::PAUSE_JOB_AND_RUN_OTHERS;
         }
         else
         {
@@ -152,7 +152,7 @@ int main(int argc, char** argv)
     }
     constexpr u32 JOB_COUNT = 1u << 20;
     constexpr u32 BATCH_JOB_COUNT = 256;
-    constexpr u32 CHUNK_GRAIN = 16;
+    constexpr u32 CHUNK_ITEMS_PER_JOB = 16;
     constexpr u32 FAN_ROUND_COUNT = 2000;
     constexpr u32 FAN_JOB_COUNT = 64;
     constexpr u32 FIBONACCI_INDEX = 27;
@@ -168,7 +168,7 @@ int main(int argc, char** argv)
     const char* waitNames[] = { "help", "fiber" };
     const char* waitName = waitNames[static_cast<int>(desc.m_WaitKind)];
 #if defined(JOBS_MUTEX_QUEUES)
-    if (desc.m_QueueKind == jobs::JobQueueKind::SPIN_LOCK)
+    if (desc.m_QueueKind == jobs::JobQueueKind::LOCKED_QUEUE_PER_THREAD)
     {
         queueName = "mutex";
     }
@@ -185,8 +185,8 @@ int main(int argc, char** argv)
     );
     jobs::JobSystem system(desc);
     jobs::JobSystem* systemPointer = &system;
-    // SharedRing cannot run recursive fork-join (see JobQueueKind::SharedRing): its fib result is reported as -1.
-    const bool shouldRunFibonacci = desc.m_QueueKind != jobs::JobQueueKind::SHARED_RING;
+    // SharedCircularQueue cannot run recursive fork-join (see JobQueueKind::SharedCircularQueue): its fib result is reported as -1.
+    const bool shouldRunFibonacci = desc.m_QueueKind != jobs::JobQueueKind::SHARED_CIRCULAR_QUEUE;
 
     double bestTiny = 1e9;
     double bestOwn = 1e9;
@@ -273,7 +273,7 @@ int main(int argc, char** argv)
         (
             "chunks",
             JOB_COUNT,
-            CHUNK_GRAIN,
+            CHUNK_ITEMS_PER_JOB,
             [&sum](u32 begin, u32 end, u32)
             {
                 sum.fetch_add(end - begin, std::memory_order_relaxed);
@@ -315,7 +315,7 @@ int main(int argc, char** argv)
             return 1;
         }
     }
-    const double chunkCount = JOB_COUNT / CHUNK_GRAIN;
+    const double chunkCount = JOB_COUNT / CHUNK_ITEMS_PER_JOB;
     const double tiny = bestTiny * 1e9 / JOB_COUNT;
     const double own = bestOwn * 1e9 / JOB_COUNT;
     const double batched = bestBatch * 1e9 / JOB_COUNT;
@@ -347,16 +347,16 @@ int main(int argc, char** argv)
     }
     else
     {
-        std::printf("fork-join fib(%u) : skipped (SharedRing cannot run recursive fork-join)\n", FIBONACCI_INDEX);
+        std::printf("fork-join fib(%u) : skipped (SharedCircularQueue cannot run recursive fork-join)\n", FIBONACCI_INDEX);
     }
     const jobs::JobStats stats = system.Stats();
     std::printf
     (
         "executed %llu stolen %llu steal-misses %llu inline-overflow %llu\n",
         static_cast<unsigned long long>(stats.m_ExecutedCount),
-        static_cast<unsigned long long>(stats.m_StolenCount),
-        static_cast<unsigned long long>(stats.m_StealMissCount),
-        static_cast<unsigned long long>(stats.m_InlineOverflowCount)
+        static_cast<unsigned long long>(stats.m_JobsTakenFromOtherThreadsCount),
+        static_cast<unsigned long long>(stats.m_FailedTakeAttemptCount),
+        static_cast<unsigned long long>(stats.m_RanInPlaceBecauseQueueFullCount)
     );
     // threads, queue, wake, pfor, tiny ns/job, tiny-own ns/job, tiny-batch ns/job, pfor ns/chunk, fan us/round,
     // fib ns/job, fib ms, wait

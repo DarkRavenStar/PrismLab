@@ -37,7 +37,7 @@ struct StressPanel
     u32 m_BuiltInstanceCount = 0;
     render::StressScene m_Scene;
     render::FrameScratch m_Scratch;
-    render::DrawStream m_DrawStream;
+    render::DrawList m_DrawStream;
     render::FrameStats m_Stats;
 
     // timeline

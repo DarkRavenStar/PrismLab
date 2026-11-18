@@ -15,7 +15,7 @@ using namespace render;
 
 namespace
 {
-constexpr u32 SYSTEM_TEST_INSTANCE_COUNT = 20000;  // several chunks of CULL_MINIMUM_GRAIN rows
+constexpr u32 SYSTEM_TEST_INSTANCE_COUNT = 20000;  // several chunks of CULL_MINIMUM_ITEMS_PER_JOB rows
 constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
 constexpr u32 STEAL_SEEDS[] = { 1, 2, 3 };
 
@@ -59,7 +59,7 @@ TEST_CASE(RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed)
     const MaterialTable& materials = fixture.m_Scene.m_Materials;
 
     FrameScratch referenceScratch;
-    DrawStream referenceStream;
+    DrawList referenceStream;
     FrameStats referenceStats;
     PrepareDrawStream(table, materials, fixture.m_View, referenceScratch, referenceStream, referenceStats);
     TEST_REQUIRE(referenceStats.m_InstancesVisible > 0);
@@ -68,10 +68,10 @@ TEST_CASE(RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed)
     {
         for (const u32 seed : STEAL_SEEDS)
         {
-            jobs::JobSystem jobSystem({ .m_WorkerThreadCount = workers, .m_StealSeed = seed });
+            jobs::JobSystem jobSystem({ .m_WorkerThreadCount = workers, .m_RandomSeedForTakingJobs = seed });
             const RenderContext context{ .m_Jobs = &jobSystem };
             FrameScratch scratch;
-            DrawStream stream;
+            DrawList stream;
             FrameStats stats;
             PrepareDrawStreamSystem(context, table, materials, fixture.m_View, scratch, stream, stats);
             TEST_CHECK(scratch.m_VisibleRows == referenceScratch.m_VisibleRows);
@@ -99,8 +99,8 @@ TEST_CASE(RenderSystemsCountTheirRowsInTheJobSystem)
         const jobs::JobStats beforeCull = jobSystem.Stats();
         CullSystem(context, table, fixture.m_View, scratch, scratch.m_VisibleRows);
         const jobs::JobStats afterCull = jobSystem.Stats();
-        const u32 grain = CullGrain(rows, jobSystem.ThreadCount());
-        const u32 chunks = (rows + grain - 1) / grain;
+        const u32 minimumItemsPerJob = CullMinimumItemsPerJob(rows, jobSystem.ThreadCount());
+        const u32 chunks = (rows + minimumItemsPerJob - 1) / minimumItemsPerJob;
         TEST_CHECK(afterCull.m_ParallelForItemCount - beforeCull.m_ParallelForItemCount == static_cast<u64>(rows) + chunks);
         TEST_CHECK(afterCull.m_ParallelForCallCount - beforeCull.m_ParallelForCallCount == 2);
 
