@@ -20,8 +20,11 @@ struct AppOptions
     META_PROPERTY(tooltip = "Run the scripted self test headless and exit")
     bool m_IsSelfTest = false;
 
-    META_PROPERTY(tooltip = "Write a Chrome trace of the run to this file")
-    std::string m_TracePath;
+    META_PROPERTY(tooltip = "Start the Tracy profiler; connect tracy-profiler or tracy-capture to 127.0.0.1")
+    bool m_ShouldStartProfiler = false;
+
+    META_PROPERTY(tooltip = "Write a per-zone timing table of the run (count, total, median, p99) to this file")
+    std::string m_ZoneSummaryPath;
 
     META_PROPERTY(tooltip = "Render headless and write the last frame as a PNG")
     std::string m_ScreenshotPath;

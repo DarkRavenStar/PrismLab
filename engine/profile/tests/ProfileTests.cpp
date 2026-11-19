@@ -1,8 +1,12 @@
 // engine/profile/tests/ProfileTests.cpp
-// Writes a Chrome-trace file with zones, a frame mark and a plot, then checks the JSON text.
+// Zone statistics (per-name summary, capacity, ending while other threads record) and the profiler macros with Tracy
+// compiled in but not started. No test starts Tracy: that would open a listening socket, and tests open none.
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <profile/Profile.h>
 #include <test/TestFramework.h>
@@ -29,51 +33,58 @@ void Work()
 {
     PROFILE_ZONE("Work");
 }
+
+// Threads that record zones in a loop while the main thread starts and ends collections.
+constexpr u32 RECORDING_THREAD_COUNT = 4;
+// Begin/End rounds while those threads record; enough for the old free-while-writing bug to hit a write.
+constexpr u32 COLLECTION_ROUND_COUNT = 300;
+// Small, so the recorders also run into the full path.
+constexpr u32 SMALL_ZONE_CAPACITY = 64;
 }  // namespace
 
-TEST_CASE(ProfileWritesChromeTrace)
+// Tracy is compiled in by default but started by hand: before StartProfiler every macro and zone type must leave Tracy
+// alone (with TRACY_MANUAL_LIFETIME, touching it before the start dereferences a null profiler).
+TEST_CASE(ProfileMacrosAreSafeWhileTracyIsStopped)
 {
-    const char* path = "engine_profile_test_trace.json";
-    TEST_REQUIRE(profile::BeginCapture(path, 64));
-    TEST_CHECK(profile::IsCapturing());
+    TEST_CHECK(!profile::IsProfilerRunning());
+    std::printf("Tracy compiled in: %s\n", profile::HAS_TRACY ? "yes" : "no");
+    profile::SetThreadName("Profile test thread");
     {
         PROFILE_ZONE("Outer");
+        PROFILE_ZONE("Second zone in the same scope");
         Work();
+        const char* runtimeName = "Runtime name";
+        profile::Zone runtimeZone(runtimeName);
+        profile::TracyZone tracyOnlyZone(runtimeName);
         PROFILE_PLOT("Items", 12);
         PROFILE_FRAME();
     }
-    TEST_REQUIRE(profile::EndCapture());
-    TEST_CHECK(!profile::IsCapturing());
-    const std::string json = ReadFileContents(path);
-    std::remove(path);
-    TEST_CHECK(json.find("\"traceEvents\"") != std::string::npos);
-    TEST_CHECK(json.find("\"name\":\"Outer\",\"ph\":\"X\"") != std::string::npos);
-    TEST_CHECK(json.find("\"name\":\"Work\",\"ph\":\"X\"") != std::string::npos);
-    TEST_CHECK(json.find("\"name\":\"Items\",\"ph\":\"C\"") != std::string::npos);
-    TEST_CHECK(json.find("\"ph\":\"i\"") != std::string::npos);
+    profile::StopProfiler();  // not running: nothing to do
+    TEST_CHECK(!profile::IsProfilerRunning());
 }
 
 TEST_CASE(ProfileDropsWhenFullAndIdleIsFree)
 {
     {
-        PROFILE_ZONE("NotRecorded");  // inactive: nothing happens
+        PROFILE_ZONE("NotRecorded");  // not collecting: nothing happens
     }
-    TEST_CHECK(!profile::EndCapture());
-    TEST_REQUIRE(profile::BeginCapture("engine_profile_test_full.json", 2));
+    TEST_CHECK(!profile::EndZoneStatistics());
+    TEST_REQUIRE(profile::BeginZoneStatistics(2));
+    TEST_CHECK(profile::IsCollectingZoneStatistics());
+    TEST_CHECK(!profile::BeginZoneStatistics(2));  // already collecting
     for (int i = 0; i < 5; ++i)
     {
         PROFILE_ZONE("Spin");
     }
-    TEST_CHECK(profile::DroppedEventCount() == 3);
-    TEST_CHECK(profile::EndCapture());
-    std::remove("engine_profile_test_full.json");
+    TEST_CHECK(profile::DroppedZoneCount() == 3);
+    TEST_CHECK(profile::EndZoneStatistics());
+    TEST_CHECK(!profile::IsCollectingZoneStatistics());
 }
 
 // Known durations in, exact numbers out; the same name in a second array must merge with the first.
 TEST_CASE(ProfileSummarizesZonesPerName)
 {
-    const char* path = "engine_profile_test_summary.json";
-    TEST_REQUIRE(profile::BeginCapture(path, 256));
+    TEST_REQUIRE(profile::BeginZoneStatistics(256));
     constexpr u64 SHORT_DURATIONS[] = { 7, 1, 3, 9, 5 };
     for (u64 duration : SHORT_DURATIONS)
     {
@@ -111,12 +122,57 @@ TEST_CASE(ProfileSummarizesZonesPerName)
 
     const char* summaryPath = "engine_profile_test_summary.txt";
     TEST_REQUIRE(profile::WriteZoneSummary(summaryPath));
-    TEST_REQUIRE(profile::EndCapture());
+    TEST_REQUIRE(profile::EndZoneStatistics());
     const std::string table = ReadFileContents(summaryPath);
     std::remove(summaryPath);
-    std::remove(path);
     TEST_CHECK(table.find("Long\t2\t3000\t1000\t1000\t2000\t2000\n") != std::string::npos);
     TEST_CHECK(table.find("Short\t6\t36\t1\t5\t11\t11\n") != std::string::npos);
     TEST_CHECK(table.find("NotAZone") == std::string::npos);
-    TEST_CHECK(profile::SummarizeZones(nullptr, 0) == 0);  // not capturing any more
+    TEST_CHECK(profile::SummarizeZones(nullptr, 0) == 0);  // not collecting any more
+    TEST_CHECK(!profile::WriteZoneSummary(summaryPath));
+}
+
+// Ending a collection while other threads record must not free the array under a write in progress: EndZoneStatistics
+// waits for recorders that already saw the switch on. Before that wait existed, a recorder could write into freed
+// memory (heap corruption, found by the debug heap or a sanitizer, not always by a crash).
+TEST_CASE(ProfileEndsWhileOtherThreadsRecord)
+{
+    std::atomic<bool> shouldStop{ false };
+    std::atomic<u64> recordedCount{ 0 };
+    std::vector<std::thread> recorders;
+    for (u32 i = 0; i < RECORDING_THREAD_COUNT; ++i)
+    {
+        recorders.emplace_back
+        (
+            [&shouldStop, &recordedCount]
+            {
+                while (!shouldStop.load(std::memory_order_relaxed))
+                {
+                    profile::RecordZone("Recorder", 1, 1);
+                    recordedCount.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        );
+    }
+    // Every recorder is running before the first round, so the rounds really overlap with recording.
+    while (recordedCount.load(std::memory_order_relaxed) < RECORDING_THREAD_COUNT)
+    {
+        std::this_thread::yield();
+    }
+    u32 completedRoundCount = 0;
+    for (u32 round = 0; round < COLLECTION_ROUND_COUNT; ++round)
+    {
+        if (profile::BeginZoneStatistics(SMALL_ZONE_CAPACITY))
+        {
+            std::this_thread::yield();
+            completedRoundCount += profile::EndZoneStatistics() ? 1u : 0u;
+        }
+    }
+    shouldStop.store(true);
+    for (std::thread& recorder : recorders)
+    {
+        recorder.join();
+    }
+    TEST_CHECK(completedRoundCount == COLLECTION_ROUND_COUNT);
+    TEST_CHECK(!profile::IsCollectingZoneStatistics());
 }

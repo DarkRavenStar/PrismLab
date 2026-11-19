@@ -28,7 +28,7 @@ The [status table](#status) at the end says which parts are implemented.
 |---|---|---|
 | 0 | `engine/core` | fixed-width types, assertions, logging, arenas and pools, generational handles, string pool, hashing, vector and matrix math |
 | 1a | `engine/platform` | what SDL does not cover on Windows, Android and HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, virtual memory |
-| 1b | `engine/profile` | zones, frame marks, plots; Chrome-trace output, optional Tracy; forwards zones and plots to `engine/platform` trace markers |
+| 1b | `engine/profile` | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `engine/platform` trace markers |
 | 2 | `engine/jobs` | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
 | 3 | `engine/reflect` | generated type tables, attributes, JSON |
 | 4 | `engine/graph`, `engine/ui` | typed node graph with commands and undo; immediate-mode node canvas, theme and the reflected inspector |
@@ -107,7 +107,8 @@ The application owns one instance of each shared service and destroys them in re
 | `jobs::JobSystem` | the application, from a reflected `JobSystemDesc` (worker count from settings or the command line) | the whole process |
 | `reflect::Registry` | the application; each module's generated `MetaRegister_<target>` adds its types, then `Finalize` resolves them | the whole process, read-only after start-up |
 | `platform::PlatformContext` | the application, after SDL init (asset root, native asset manager on mobile) | the whole process |
-| profiler capture | the application (`--trace <file>`) | from start-up to exit |
+| Tracy client | the application (`--profile`), before the job system | from start-up to exit, after the job system |
+| zone statistics | the application (`--zone-summary <file>`) | from start-up to exit |
 | `render::Device` | the application, after the window | until shutdown |
 | `material::ShaderService` | the application | until shutdown |
 | documents | the editor, one per open file | while the file is open |
@@ -307,8 +308,9 @@ Their generated tables are compiled into a separate `<module>_reflect` library, 
 - Statistics structs are reflected.
   One generic function sends the fields tagged for plotting as `PROFILE_PLOT` values each frame.
   A new counter therefore appears in the trace and in the stats panel without extra code.
-- The Chrome-trace back end is always built, and `--trace <file>` writes it.
-  Tracy is used when the build enables it.
+- Tracy is the profiler, compiled in by default (CMake `ENGINE_PROFILER=tracy`).
+  `--profile` starts it; connect the Tracy viewer to 127.0.0.1 ([engine/profile/README.md](../engine/profile/README.md)).
+  `--zone-summary <file>` writes a per-zone timing table at exit, with no viewer needed.
 - SDL's GPU API has no timestamp queries.
   The frame graph reports the CPU time to record each pass, and whole-frame GPU time is the time between submissions under a fixed workload.
 - Benchmarks (`*_bench` targets) measure each parallel system at several worker counts and record the results next to the system's README.

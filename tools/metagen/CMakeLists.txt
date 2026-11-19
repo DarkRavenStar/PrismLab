@@ -33,32 +33,24 @@ if(NOT WIN32)
     target_link_libraries(metagen_core PUBLIC Threads::Threads)
 endif()
 
-# Profiler zones (src/ProfileZone.h) for measurements only: compiles engine/profile's Chrome-trace writer into metagen_core
-# (it needs nothing from the engine but core/BasicTypes.h), plus the Tracy client when METAGEN_TRACY_SOURCE_DIR names the
-# folder holding TracyClient.cpp. OFF for the shipped tool, so metagen keeps no engine dependency.
+# Profiler zones (src/ProfileZone.h) for measurements only: compiles engine/profile/Profile.cpp into metagen_core (it
+# needs nothing from the engine but headers of core and platform) plus the Tracy client vendored in thirdparty/tracy,
+# with the same settings as the engine (engine/cmake/TracyClient.cmake). OFF for the shipped tool, so metagen keeps no
+# engine dependency.
 option(METAGEN_PROFILE "Profiler zones through engine/profile (benchmarks only)" OFF)
-set(METAGEN_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../engine" CACHE PATH "engine repository (for METAGEN_PROFILE)")
-set(METAGEN_TRACY_SOURCE_DIR "" CACHE PATH "Tracy's public source folder (TracyClient.cpp), optional")
+set(METAGEN_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../engine" CACHE PATH "engine folder (for METAGEN_PROFILE)")
+set(METAGEN_TRACY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../thirdparty/tracy" CACHE PATH "Tracy folder (for METAGEN_PROFILE)")
 if(METAGEN_PROFILE)
-    if(NOT EXISTS "${METAGEN_ENGINE_DIR}/profile/src/Profile.cpp")
+    if(NOT EXISTS "${METAGEN_ENGINE_DIR}/profile/Profile.cpp")
         message(FATAL_ERROR "METAGEN_PROFILE: engine/profile not found under METAGEN_ENGINE_DIR=${METAGEN_ENGINE_DIR}")
     endif()
-    target_sources(metagen_core PRIVATE "${METAGEN_ENGINE_DIR}/profile/src/Profile.cpp")
-    target_include_directories(metagen_core PUBLIC "${METAGEN_ENGINE_DIR}/profile/include" "${METAGEN_ENGINE_DIR}/core/include")
-    target_compile_definitions(metagen_core PUBLIC METAGEN_PROFILE=1)
-    if(METAGEN_TRACY_SOURCE_DIR AND EXISTS "${METAGEN_TRACY_SOURCE_DIR}/TracyClient.cpp")
-        add_library(metagen_tracy_client STATIC "${METAGEN_TRACY_SOURCE_DIR}/TracyClient.cpp")
-        target_include_directories(metagen_tracy_client SYSTEM PUBLIC "${METAGEN_TRACY_SOURCE_DIR}")
-        target_compile_definitions(metagen_tracy_client PUBLIC TRACY_ENABLE)
-        if(WIN32)
-            target_link_libraries(metagen_tracy_client PUBLIC ws2_32 dbghelp)
-        endif()
-        target_link_libraries(metagen_core PUBLIC metagen_tracy_client)
-        target_compile_definitions(metagen_core PUBLIC PROFILE_TRACY=1)
-        message(STATUS "metagen: profiler zones ON (Chrome trace + Tracy)")
-    else()
-        message(STATUS "metagen: profiler zones ON (Chrome trace)")
-    endif()
+    include("${METAGEN_ENGINE_DIR}/cmake/TracyClient.cmake")
+    engine_add_tracy_client(metagen_tracy_client "${METAGEN_TRACY_DIR}")
+    target_sources(metagen_core PRIVATE "${METAGEN_ENGINE_DIR}/profile/Profile.cpp")
+    target_include_directories(metagen_core PUBLIC "${METAGEN_ENGINE_DIR}")
+    target_compile_definitions(metagen_core PUBLIC METAGEN_PROFILE=1 PROFILE_TRACY=1)
+    target_link_libraries(metagen_core PUBLIC metagen_tracy_client)
+    message(STATUS "metagen: profiler zones ON (Tracy and zone statistics)")
 endif()
 
 add_executable(metagen src/Main.cpp)

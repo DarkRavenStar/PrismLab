@@ -26,6 +26,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -33,6 +34,7 @@
 #include <core/Assert.h>
 #include <core/MemoryContext.h>
 #include <jobs/JobSystem.h>
+#include <platform/ThreadQos.h>
 #include <profile/Profile.h>
 
 #include "Fiber.h"
@@ -52,6 +54,18 @@ namespace jobs
 {
 namespace
 {
+// Room for a job thread's name ("Job worker 27"); Linux keeps 15 bytes of it, which these names fit.
+constexpr std::size_t JOB_THREAD_NAME_CAPACITY = 32;
+
+// Names a job thread in the debugger and, when Tracy runs, in its timeline: "Job worker 3", "Job blocking 0".
+void NameJobThread(const char* role, u32 index)
+{
+    char name[JOB_THREAD_NAME_CAPACITY];
+    std::snprintf(name, sizeof(name), "Job %s %u", role, index);
+    platform::SetCurrentThreadName(name);
+    profile::SetThreadName(name);
+}
+
 // How many pause instructions a waiting thread burns before it starts yielding its time slice. Never sleeps: the
 // jobs it waits for are running on other threads and may finish any microsecond.
 constexpr u32 WAIT_SPINS_BEFORE_YIELD = 64;
@@ -677,6 +691,7 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
         (
             [this, i, startCallback = desc.m_WorkerStartCallback, startUserData = desc.m_WorkerStartUserData]
             {
+                NameJobThread("worker", i + 1);
                 if (startCallback != nullptr)
                 {
                     startCallback(startUserData, i + 1);
@@ -694,8 +709,9 @@ JobSystem::JobSystem(const JobSystemDesc& desc)
             const u32 scratchSlot = m_QueueCount + i;
             m_BlockingThreads.emplace_back
             (
-                [this, scratchSlot]
+                [this, scratchSlot, i]
                 {
+                    NameJobThread("blocking", i);
                     BlockingThreadMain(scratchSlot);
                 }
             );
@@ -1059,20 +1075,27 @@ void JobSystem::RunJob(u32 self, Job& job)
     CompleteJobCounter(job.m_Counter);
 }
 
-// The zone check costs one call and one load per job when nothing captures (profile::IsCapturing is not inline).
-// The name pointer is stored, not copied: job names are string literals (Submit's contract).
+// Every job is a zone named after the job: in Tracy while it runs, and in the zone statistics while they collect.
+// With nothing recording the check costs two loads. The statistics store the name pointer, not a copy: job names are
+// string literals (Submit's contract).
+// With fiber waits (SUSPEND_FIBER) a job can park in the middle of its zone while the thread runs other jobs, so zones
+// on one thread stop nesting; Tracy requires nesting per thread, so then only the statistics time the job (they record
+// a finished span and need no nesting).
 void JobSystem::CallJobFunction(Job& job) const
 {
-    if (m_ShouldRecordJobZones && profile::IsCapturing())
+    const bool isCollecting = profile::IsCollectingZoneStatistics();
+    if (m_ShouldRecordJobZones && (isCollecting || profile::IsProfilerRunning()))
     {
-        const u64 startMicroseconds = profile::CurrentTimeMicroseconds();
-        job.m_RunFunction(job.m_CapturedData);
-        profile::RecordZone
-        (
-            job.m_Name != nullptr ? job.m_Name : "job",
-            startMicroseconds,
-            profile::CurrentTimeMicroseconds() - startMicroseconds
-        );
+        const char* name = job.m_Name != nullptr ? job.m_Name : "job";
+        const u64 startMicroseconds = isCollecting ? profile::CurrentTimeMicroseconds() : 0;
+        {
+            const profile::TracyZone tracyZone(name, m_FiberThreads == nullptr);
+            job.m_RunFunction(job.m_CapturedData);
+        }
+        if (startMicroseconds != 0)
+        {
+            profile::RecordZone(name, startMicroseconds, profile::CurrentTimeMicroseconds() - startMicroseconds);
+        }
         return;
     }
     job.m_RunFunction(job.m_CapturedData);
@@ -1450,7 +1473,7 @@ void JobSystem::Wait(Counter& counter)
             spinCount = 0;
             continue;
         }
-        if (idleStartMicroseconds == 0 && profile::IsCapturing())
+        if (idleStartMicroseconds == 0 && profile::IsCollectingZoneStatistics())
         {
             idleStartMicroseconds = profile::CurrentTimeMicroseconds();
         }

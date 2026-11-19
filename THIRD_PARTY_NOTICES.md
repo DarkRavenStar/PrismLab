@@ -14,6 +14,7 @@ The submodules under `thirdparty/` are cloned with `git clone --recursive`; thei
 | stb_image | `thirdparty/stb` | v2.27 | MIT or public domain | [thirdparty/stb/LICENSE](thirdparty/stb/LICENSE) |
 | tinyexr | `thirdparty/tinyexr` | 2024 copy | BSD-3-Clause | top of [thirdparty/tinyexr/tinyexr.h](thirdparty/tinyexr/tinyexr.h) |
 | miniz | `thirdparty/miniz` | 2.1.0 | public domain (Unlicense) | end of [thirdparty/miniz/miniz.c](thirdparty/miniz/miniz.c) |
+| Tracy profiler client | `thirdparty/tracy` (the client sources `public/` and the licence) | [v0.14.1](https://github.com/wolfpld/tracy/releases/tag/v0.14.1), unchanged copy of the release's source archive | BSD-3-Clause (bundled code: see the notes) | [thirdparty/tracy/LICENSE](thirdparty/tracy/LICENSE) |
 | FreeType | `engine/ui/third_party/freetype` | 2.14.3 | FreeType Licence (FTL) | [engine/ui/third_party/freetype/FTL.TXT](engine/ui/third_party/freetype/FTL.TXT) |
 | xxHash (XXH3) | `engine/core/third_party/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [engine/core/third_party/xxhash/LICENSE](engine/core/third_party/xxhash/LICENSE) |
 | zstd (engine::compress, and the KTX2 reader of libktx) | `engine/compress/third_party/zstd` | 1.5.7 | BSD-3-Clause (dual with GPLv2; PrismLab uses it under BSD) | [engine/compress/third_party/zstd/LICENSE](engine/compress/third_party/zstd/LICENSE) |
@@ -34,6 +35,8 @@ The submodules under `thirdparty/` are cloned with `git clone --recursive`; thei
 The Android build also uses the Android SDK and NDK and the Gradle wrapper that SDL's project generator creates; none of them is stored in the repository.
 
 ## Notes
+
+- Tracy: upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), release tag v0.14.1; the source archive `codeload.github.com/wolfpld/tracy/zip/refs/tags/v0.14.1` had SHA-256 `908f3a2917fa86a247abfcf85dcf04bad1db6986a4d40f94b70512f3e9e98d5b` (GitHub publishes no digest for source archives). Copyright (c) 2017-2026 Bartosz Taudul. The client bundles libbacktrace (BSD-3-Clause, [thirdparty/tracy/public/libbacktrace/LICENSE](thirdparty/tracy/public/libbacktrace/LICENSE)) and rpmalloc (public domain, header of `thirdparty/tracy/public/client/tracy_rpmalloc.cpp`).
 
 - MikkTSpace: upstream [mmikk/MikkTSpace](https://github.com/mmikk/MikkTSpace) (the commit of our copy is not recorded: **Unverified**). Copyright (C) 2011 by Morten S. Mikkelsen. The copy is the unchanged reference code (the one NVIDIA Falcor, WickedEngine and Blender-derived engines ship).
 - meshoptimizer: upstream [zeux/meshoptimizer 1.2, commit 9d9890c](https://github.com/zeux/meshoptimizer/tree/9d9890c73011d75920af614485296d1e03e95448). Copyright (c) 2016-2026 Arseny Kapoulkine. The copy is the one the Godot engine vendors (all of upstream `src/`).

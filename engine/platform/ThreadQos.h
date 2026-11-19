@@ -96,6 +96,11 @@ namespace platform
     // Operating system id of the calling thread (gettid on Linux and Android, GetCurrentThreadId on Windows).
     u32 GetCurrentThreadNativeId();
 
+    // Names the calling thread for debuggers and system profilers: SetThreadDescription on Windows (looked up at run
+    // time, it exists from Windows 10 1607), PR_SET_NAME on the Linux kernel (Linux, Android, HarmonyOS), which keeps
+    // the first 15 bytes. NOT_SUPPORTED elsewhere or on an older Windows.
+    PlatformStatus SetCurrentThreadName(const char* name);
+
     // ---- Frame hint session (Android ADPF `APerformanceHint`; NOT_SUPPORTED elsewhere) ----------------------------------
 
     // Records the calling thread for the next CreateFrameHintSession / RefreshFrameHintSessionThreads. Thread safe.

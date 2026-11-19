@@ -24,10 +24,18 @@ set(ENGINE_DOCTEST_DIR "" CACHE PATH "doctest repository folder (holds doctest/d
 # mimalloc (https://github.com/microsoft/mimalloc): the repository folder (include/mimalloc.h, src/static.c).
 # Empty = core::HeapAllocator uses the C runtime heap.
 set(ENGINE_MIMALLOC_DIR "" CACHE PATH "mimalloc repository folder; empty keeps core::HeapAllocator on the C runtime heap")
-# Tracy client source folder: the folder that holds TracyClient.cpp. Empty = Tracy OFF.
-set(ENGINE_TRACY_SOURCE_DIR "" CACHE PATH "Folder holding TracyClient.cpp (Tracy 0.14.1 src); empty keeps Tracy off")
+# Profiler behind PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT (engine/profile/README.md):
+#   tracy   the Tracy client is compiled in and idle until profile::StartProfiler() (default);
+#   native  no Tracy: zones and plots reach only the system tracer (ATrace, HiTrace, PIX) and the zone statistics.
+#           HarmonyOS always builds this way when tracy is asked for (profile/CMakeLists.txt says why);
+#   off     every profiler macro compiles to nothing and Tracy is not built (PROFILE_DISABLE).
+set(ENGINE_PROFILER "tracy" CACHE STRING "Profiler behind the PROFILE_* macros: tracy, native or off")
+set_property(CACHE ENGINE_PROFILER PROPERTY STRINGS tracy native off)
+# Tracy (https://github.com/wolfpld/tracy): the folder that holds public/TracyClient.cpp, vendored beside the engine.
+set(ENGINE_TRACY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/tracy" CACHE PATH "Tracy folder (holds public/TracyClient.cpp)")
 
 include(cmake/EngineUtil.cmake)
+include(cmake/TracyClient.cmake)
 engine_enable_resources()
 
 add_subdirectory(core)

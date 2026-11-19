@@ -10,7 +10,7 @@ There is no project-wide prefix: the module name is the namespace.
 | `engine::core` | [core](core/README.md) | `core::` | types, assert, log, Arena, Pool, HandlePool, ListSpan, StringPool, FNV-1a (names), XXH3 (byte ranges) |
 | `engine::test` | [test](test/README.md) | `test::` | `TEST_CASE`, `TEST_CHECK`, runner (exit code = failed tests) |
 | `engine::platform` | [platform](platform/README.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, bundled assets, virtual memory, file change notification, crash files (Windows, Linux, Android, HarmonyOS) |
-| `engine::profile` | [profile](profile/README.md) | `profile::` | zones, frame marks, plots; Chrome-trace JSON, optional Tracy |
+| `engine::profile` | [profile](profile/README.md) | `profile::` | zones, frame marks, plots through Tracy; in-process zone statistics |
 | `engine::compress` | [compress](compress/README.md) | `compress::` | block-parallel compression on zstd (job system for the blocks, allocator for the contexts) |
 | `engine::jobs` | [jobs](jobs/README.md) | `jobs::` | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking lane, fiber waits |
 | `engine::entities` | [entities](entities/README.md) | `entities::` | archetype entity store with a system schedule |
@@ -33,7 +33,8 @@ Options:
 
 - `ENGINE_BUILD_TESTS`: default ON when top level.
 - `ENGINE_WARNINGS_AS_ERRORS`: default ON.
-- `ENGINE_TRACY_SOURCE_DIR`: empty means Tracy off.
+- `ENGINE_PROFILER`: `tracy` (default, the Tracy client vendored in `thirdparty/tracy`), `native` (system tracer and zone statistics only; what HarmonyOS builds) or `off` (profiler macros compile to nothing); see [profile/README.md](profile/README.md).
+- `ENGINE_TRACY_DIR`: the Tracy folder, default `../thirdparty/tracy`.
 
 `cmake/EngineUtil.cmake` gives consumers `engine_target_warnings`, `engine_embed_manifest` (Windows `asInvoker` manifest) and `engine_add_tests`.
 Style: [docs/style/README.md](../docs/style/README.md).

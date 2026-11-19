@@ -159,7 +159,8 @@ struct JobSystemDesc
     // workers, at least 1, and at most all but one (one worker on a one-worker system).
     u32 m_BackgroundWorkerLimit = 0;
     u32 m_BackgroundQueueCapacity = DEFAULT_BACKGROUND_QUEUE_CAPACITY;  // 0 = SubmitBackground runs the job on the caller
-    // Every job run while engine/profile captures records a zone named after the job (Submit's `name`).
+    // Every job is a profiler zone named after the job (Submit's `name`): in Tracy while it runs, in the zone
+    // statistics while they collect (engine/profile).
     bool m_ShouldRecordJobZones = true;
     WorkerStartCallback m_WorkerStartCallback = nullptr;  // null = workers start without a hook
     void* m_WorkerStartUserData = nullptr;

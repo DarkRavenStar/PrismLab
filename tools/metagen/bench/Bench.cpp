@@ -7,7 +7,7 @@
 //        metagen_bench --synthetic <out-dir> <count>             writes <count> tagged headers into <out-dir>/src
 //          (10 structs x 8 fields each, about 6 KB) and benchmarks them.
 //        metagen_bench --scaling <out-dir> <count> [trace.json]   the same headers: lex / parse / emit split, thread
-//          scaling (with and without writes), cache cases; trace.json when built with -DMETAGEN_PROFILE=ON.
+//          scaling (with and without writes), cache cases; a per-zone table (and Tracy zones) when built with -DMETAGEN_PROFILE=ON.
 //        metagen_bench --create <dir> <count>   file creation alone: extension, size, threads, folders.
 //        metagen_bench --prescan <files...>      cost of the META_ and //[[ pre-scans over real headers.
 #include <algorithm>
@@ -431,25 +431,35 @@ void CacheCases(const fs::path& outputDirectory, const std::vector<std::string>&
     timed("about 11 % of outputs deleted");
 }
 
-int Scaling(const fs::path& outputDirectory, int count, const char* tracePath)
+int Scaling(const fs::path& outputDirectory, int count, const char* zoneSummaryPath)
 {
     const std::vector<std::string> inputs = WriteSynthetic(outputDirectory / "src", count);
     StageSplit(inputs);
     ThreadScaling(outputDirectory, inputs);
     CacheCases(outputDirectory, inputs);
 #if defined(METAGEN_PROFILE)
-    if (tracePath)
+    if (zoneSummaryPath)
     {
-        // One cold run with every hardware thread, recorded per file and stage (zones in Driver.cpp, parse_*.cpp).
-        profile::Begin(tracePath);
+        // One cold run with every hardware thread, recorded per file and stage (zones in Driver.cpp, parse_*.cpp):
+        // a per-zone table written here, and the timeline in Tracy when tracy-capture or the viewer is connected.
+        profile::ProfilerLifetime profilerLifetime(true);
+        profile::BeginZoneStatistics();
         TimedRun(outputDirectory, inputs, 0, true);
-        profile::End();
-        std::printf("trace written: %s (dropped events %u)\n", tracePath, profile::DroppedEventCount());
+        const bool isWritten = profile::WriteZoneSummary(zoneSummaryPath);
+        const u32 droppedZoneCount = profile::DroppedZoneCount();
+        profile::EndZoneStatistics();
+        std::printf
+        (
+            "zone summary %s: %s (dropped zones %u)\n",
+            isWritten ? "written" : "NOT written",
+            zoneSummaryPath,
+            droppedZoneCount
+        );
     }
 #else
-    if (tracePath)
+    if (zoneSummaryPath)
     {
-        std::printf("trace not written: configure with -DMETAGEN_PROFILE=ON\n");
+        std::printf("zone summary not written: configure with -DMETAGEN_PROFILE=ON\n");
     }
 #endif
     return 0;

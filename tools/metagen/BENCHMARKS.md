@@ -64,15 +64,15 @@ Commands (PowerShell, from `tools\metagen`, after a Release build of the `msvc` 
 ```powershell
 build\msvc\Release\metagen_bench.exe --scaling build\bench-scale-1000 1000
 build\msvc\Release\metagen_bench.exe --scaling build\bench-scale-5000 5000
-# Profiled build (zones on, Tracy client on): configure once, then capture with Tracy's headless tools
-cmake --preset msvc -B build\msvc-profile -DMETAGEN_PROFILE=ON "-DMETAGEN_TRACY_SOURCE_DIR=$env:TRACY/src/public"
+# Profiled build (zones on, Tracy client from thirdparty/tracy): configure once, then capture with Tracy's headless tools
+cmake --preset msvc -B build\msvc-profile -DMETAGEN_PROFILE=ON
 cmake --build build\msvc-profile --config Release
 & "$env:TRACY\bin\tracy-capture.exe" -o build\trace\metagen.tracy -f -a 127.0.0.1   # in a second terminal, before the run
-build\msvc-profile\Release\metagen_bench.exe --scaling build\trace\corpus 1000 build\trace\metagen_trace.json
+build\msvc-profile\Release\metagen_bench.exe --scaling build\trace\corpus 1000 build\trace\zones.tsv
 & "$env:TRACY\bin\tracy-csvexport.exe" build\trace\metagen.tracy > build\trace\zones.csv
 ```
 
-The Chrome trace (`metagen_trace.json`) opens in ui.perfetto.dev or chrome://tracing.
+`zones.tsv` is the per-zone table of the profiled run, written by the bench itself (count, total, median, p99 per zone name).
 The `.tracy` file opens in `tracy-profiler.exe`.
 Zones (`src/ProfileZone.h`, `METAGEN_ZONE`):
 
@@ -112,7 +112,7 @@ It does not today, see the next tables.
   That is the per-input `directory_entry` query in the naming loop, the cache file and the registry.
   The warm run of the same 5000 files does only that serial part and takes 229 ms of the 264 ms.
 - Write runs barely scale: creating a file is the cost, not metagen's work.
-  The profiled cold run used a Chrome trace, 28 threads and 3 runs × 1000 files.
+  The profiled cold run used a Chrome trace (the writer engine/profile had then), 28 threads and 3 runs × 1000 files.
   It shows a mean per file of 9.2 ms in `write if changed`.
   The other stages are 0.11 ms emit, 0.09 ms read, 0.06 ms parse (lex 0.014 ms) and 0.001 ms hash.
   One cold run of 1000 files took about 390 ms wall time.

@@ -2,6 +2,7 @@
 // Reflection tests, compiled twice: once against the table variant, once against the template variant of the same
 // generated input (REFLECT_TEST_VARIANT says which). Registry, field iteration, lookups, attributes, .meta records,
 // JSON round trips of nested structs, enums, arrays and vectors, malformed JSON.
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <cstdio>
@@ -379,29 +380,17 @@ TEST_CASE("PlotStatsSendsTaggedNumericFields")
     probe.m_Milliseconds = 1.5f;
     probe.m_IsBusy = true;
     reflect::PlotNames names;
-    // One file per test variant: CTest runs the variants at the same time in the same folder.
-    const std::string pathText = std::string("engine_reflect_test_plots_") + REFLECT_TEST_VARIANT + ".json";
-    const char* path = pathText.c_str();
-    REQUIRE(profile::BeginCapture(path, 64));
+    // The series go to Tracy and the system tracer, which a test cannot read back; the names table is what they get.
     const u32 sent = reflect::PlotStats(names, *type, &probe);
-    REQUIRE(profile::EndCapture());
-    std::string json;
-    if (FILE* file = std::fopen(path, "rb"))
-    {
-        char buffer[4096];
-        size_t count = 0;
-        while ((count = std::fread(buffer, 1, sizeof buffer, file)) > 0)
-        {
-            json.append(buffer, count);
-        }
-        std::fclose(file);
-    }
-    std::remove(path);
     CHECK(sent == 3);
     CHECK(names.m_Names.size() == 3);
-    CHECK(json.find("reflect_test::scene::PlotProbe.m_Count") != std::string::npos);
-    CHECK(json.find("reflect_test::scene::PlotProbe.m_Milliseconds") != std::string::npos);
-    CHECK(json.find("reflect_test::scene::PlotProbe.m_NotPlotted") == std::string::npos);
+    const auto hasName = [&names](const char* name)
+    {
+        return std::find(names.m_Names.begin(), names.m_Names.end(), name) != names.m_Names.end();
+    };
+    CHECK(hasName("reflect_test::scene::PlotProbe.m_Count"));
+    CHECK(hasName("reflect_test::scene::PlotProbe.m_Milliseconds"));
+    CHECK(!hasName("reflect_test::scene::PlotProbe.m_NotPlotted"));
     // The same names are reused on the next call.
     CHECK(reflect::PlotStats(names, *type, &probe) == 3);
     CHECK(names.m_Names.size() == 3);

@@ -179,17 +179,19 @@ The measurements behind these are in [BENCHMARKS.md](BENCHMARKS.md), "Minimum it
 
 ## Profiling
 
-While `engine/profile` captures (`profile::BeginCapture`), every job records a zone named after its `name` argument.
+Every job is a profiler zone named after its `name` argument (see [engine/profile](../profile/README.md)).
 The zone is on the thread that ran the job, and blocking jobs record one too.
+In Tracy it shows while Tracy runs and a viewer is connected; in the zone statistics while they collect (`profile::BeginZoneStatistics`).
+Worker threads are named "Job worker N" and blocking-lane threads "Job blocking N", in the debugger and in Tracy.
 `Wait` records "wait (idle)" spans and ParallelFor chunks record "jobs::ParallelFor chunk".
+The wait spans go to the zone statistics only: their start is known only once the wait has gone on for a while, and Tracy shows idle time as the gaps between zones anyway.
+With fiber waits (`JobWaitType::SUSPEND_FIBER`) the per-job zones go to the zone statistics only, because a parked job's zone would not nest in Tracy.
 `m_ShouldRecordJobZones = false` turns the per-job zones off.
-With no capture running they cost one call and one load per job.
-fib(27) at 28 threads took 1.165 ms against 1.146 with the check compiled out.
+With nothing recording they cost two loads per job.
+Measured before Tracy was the default, with one call and one load per job: fib(27) at 28 threads took 1.165 ms against 1.146 with the check compiled out.
 That is the best of 7 interleaved rounds, within the run-to-run spread.
-The per-job zones and the wait spans go to the Chrome-trace back end only (`profile::RecordZone`).
-Tracy sees the ParallelFor chunk zones, which use `PROFILE_ZONE`.
 
-`profile::SummarizeZones` gives the same zones per name, while a capture is running and the workers are idle.
+`profile::SummarizeZones` gives the same zones per name, while the statistics collect and the workers are idle.
 It reports count, total, minimum, median, 99th percentile and maximum, in microseconds, most total time first.
 `profile::WriteZoneSummary` writes that as a tab-separated table.
 Job names are system names such as `"Integrate"` and `"BuildCache"`, so this is the duration of each system's jobs.

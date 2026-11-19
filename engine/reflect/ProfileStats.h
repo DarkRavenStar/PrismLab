@@ -4,7 +4,7 @@
 // Paradigm: DOD. A plain name table owned by the caller plus one free function.
 //
 // USAGE (once per frame, after the statistics are filled):
-//   static reflect::PlotNames names;                      // keeps the series names alive until profile::EndCapture
+//   static reflect::PlotNames names;                      // keeps the series names alive: Tracy reads them by pointer
 //   reflect::PlotStats(names, *reflect::TypeOf<render::FrameStats>(registry), &stats);
 // Who calls it: source/editor/main.cpp, once per frame for each statistics struct.
 #pragma once

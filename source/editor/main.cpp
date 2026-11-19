@@ -68,7 +68,8 @@ constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make 
 struct FormatOptions
 {
     bool m_IsSmokeRun = false;
-    const char* m_TracePath = nullptr;
+    bool m_ShouldStartProfiler = false;
+    const char* m_ZoneSummaryPath = nullptr;
     const char* m_ScreenshotPath = nullptr;
     int m_ScreenshotAfterFrames = SCREENSHOT_DEFAULT_AFTER_FRAMES;
     int m_Width = 0;
@@ -94,9 +95,13 @@ FormatOptions ParseOptionsByHand(int argc, char** argv)
         {
             options.m_IsSmokeRun = true;
         }
-        else if (std::strcmp(argv[i], "--trace") == 0 && hasValue)
+        else if (std::strcmp(argv[i], "--profile") == 0)
         {
-            options.m_TracePath = argv[++i];
+            options.m_ShouldStartProfiler = true;
+        }
+        else if (std::strcmp(argv[i], "--zone-summary") == 0 && hasValue)
+        {
+            options.m_ZoneSummaryPath = argv[++i];
         }
         else if (std::strcmp(argv[i], "--screenshot") == 0 && hasValue)
         {
@@ -182,7 +187,8 @@ bool ParseOptionsReflected
     const reflect::CommandLineAlias aliases[] = {
         { "smoke", "app.is-smoke-run" },
         { "selftest", "app.is-self-test" },
-        { "trace", "app.trace-path" },
+        { "profile", "app.should-start-profiler" },
+        { "zone-summary", "app.zone-summary-path" },
         { "screenshot", "app.screenshot-path" },
         { "after", "app.screenshot-after-frames" },
         { "size", "app.size" },
@@ -214,7 +220,8 @@ bool ParseOptionsReflected
     options.m_IsSmokeRun = storage.m_IsSmokeRun;
     options.m_IsSelfTest = storage.m_IsSelfTest;
     options.m_ShouldReportTiming = storage.m_ShouldReportTiming;
-    options.m_TracePath = storage.m_TracePath.empty() ? nullptr : storage.m_TracePath.c_str();
+    options.m_ShouldStartProfiler = storage.m_ShouldStartProfiler;
+    options.m_ZoneSummaryPath = storage.m_ZoneSummaryPath.empty() ? nullptr : storage.m_ZoneSummaryPath.c_str();
     options.m_ScreenshotPath = storage.m_ScreenshotPath.empty() ? nullptr : storage.m_ScreenshotPath.c_str();
     options.m_ScreenshotAfterFrames = std::max(storage.m_ScreenshotAfterFrames, 1);
     if (!storage.m_Size.empty())
@@ -399,9 +406,16 @@ int main(int argc, char** argv)
     {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");  // no display needed (an explicit --renderer needs a real window)
     }
-    if (options.m_TracePath)
+    // Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
+    const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
+    if (options.m_ShouldStartProfiler && !profile::IsProfilerRunning())
     {
-        profile::BeginCapture(options.m_TracePath);
+        CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)");
+    }
+    profile::SetThreadName("Main thread");
+    if (options.m_ZoneSummaryPath)
+    {
+        profile::BeginZoneStatistics();
     }
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
@@ -880,9 +894,13 @@ int main(int argc, char** argv)
     }
 #endif
     SDL_Quit();
-    if (options.m_TracePath)
+    if (options.m_ZoneSummaryPath)
     {
-        profile::EndCapture();
+        if (!profile::WriteZoneSummary(options.m_ZoneSummaryPath))
+        {
+            CORE_LOG_ERROR("zone summary not written: %s", options.m_ZoneSummaryPath);
+        }
+        profile::EndZoneStatistics();
     }
     if (options.m_IsSelfTest)
     {

@@ -10,8 +10,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -1619,8 +1617,7 @@ TEST_CASE("JobsBackgroundJobsOnTheCaller")
 // The profiler's per-name summary sees every job by its Submit name: exact counts, durations at least the time spent.
 TEST_CASE("JobsZoneSummaryCountsJobsPerName")
 {
-    const char* path = "engine_jobs_test_zone_summary.json";
-    REQUIRE(profile::BeginCapture(path, 4096));
+    REQUIRE(profile::BeginZoneStatistics(4096));
     {
         jobs::JobSystem system({ .m_WorkerThreadCount = 4 });
         const auto spinTwentyMicroseconds = []()
@@ -1658,9 +1655,8 @@ TEST_CASE("JobsZoneSummaryCountsJobsPerName")
             betaCount = lines[i].m_Count;
         }
     }
-    CHECK(profile::DroppedEventCount() == 0);
-    REQUIRE(profile::EndCapture());
-    std::filesystem::remove(path);
+    CHECK(profile::DroppedZoneCount() == 0);
+    REQUIRE(profile::EndZoneStatistics());
     CHECK(alphaCount == 100u);
     CHECK(betaCount == 40u);
     CHECK(alphaMinimum >= 19u);  // the clock truncates each end to whole microseconds
@@ -1766,11 +1762,10 @@ TEST_CASE("JobsBlockingJobsWithoutThreadsOrRoom")
     CHECK(total.load() == 20u);
 }
 
-// While engine/profile captures, every job records a zone named after it.
+// While engine/profile collects zone statistics, every job records a zone named after it, blocking-lane jobs too.
 TEST_CASE("JobsRecordAZonePerJob")
 {
-    const std::filesystem::path tracePath = std::filesystem::temp_directory_path() / "engine_jobs_zone_test.json";
-    REQUIRE(profile::BeginCapture(tracePath.string().c_str()));
+    REQUIRE(profile::BeginZoneStatistics(1024));
     {
         jobs::JobSystem system({ .m_WorkerThreadCount = 2 });
         jobs::Counter counter;
@@ -1795,13 +1790,24 @@ TEST_CASE("JobsRecordAZonePerJob")
         );
         system.Wait(counter);
     }
-    REQUIRE(profile::EndCapture());
-    std::ifstream file(tracePath);
-    const std::string trace((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    file.close();
-    std::filesystem::remove(tracePath);
-    CHECK(trace.find("ZoneTestJob") != std::string::npos);
-    CHECK(trace.find("ZoneTestBlockingJob") != std::string::npos);
+    profile::ZoneSummary lines[8];
+    const u32 nameCount = profile::SummarizeZones(lines, 8);
+    REQUIRE(profile::EndZoneStatistics());
+    u32 jobCount = 0;
+    u32 blockingJobCount = 0;
+    for (u32 i = 0; i < std::min(nameCount, 8u); ++i)
+    {
+        if (std::strcmp(lines[i].m_Name, "ZoneTestJob") == 0)
+        {
+            jobCount = lines[i].m_Count;
+        }
+        if (std::strcmp(lines[i].m_Name, "ZoneTestBlockingJob") == 0)
+        {
+            blockingJobCount = lines[i].m_Count;
+        }
+    }
+    CHECK(jobCount == 8u);
+    CHECK(blockingJobCount == 1u);
 }
 
 namespace

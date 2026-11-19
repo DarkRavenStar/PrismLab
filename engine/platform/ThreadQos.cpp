@@ -15,6 +15,7 @@
 #elif PLATFORM_HAS_LINUX_KERNEL
 #include <sched.h>
 #include <sys/resource.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -418,6 +419,39 @@ namespace platform
         return static_cast<u32>(GetKernelThreadId());
 #else
         return 0;
+#endif
+    }
+
+    PlatformStatus SetCurrentThreadName(const char* name)
+    {
+        if (name == nullptr)
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+#if PLATFORM_IS_WINDOWS
+        // Looked up by name: the function is newer than some SDK headers (MinGW) and than Windows 10 before 1607.
+        using SetThreadDescriptionFunction = HRESULT(WINAPI*)(HANDLE, PCWSTR);
+        static const SetThreadDescriptionFunction setThreadDescription = reinterpret_cast<SetThreadDescriptionFunction>
+        (
+            reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription"))
+        );
+        if (setThreadDescription == nullptr)
+        {
+            return PlatformStatus::NOT_SUPPORTED;
+        }
+        constexpr int THREAD_NAME_CAPACITY = 64;  // characters kept, the NUL included; longer names are cut
+        wchar_t wideName[THREAD_NAME_CAPACITY] = {};
+        const int length = MultiByteToWideChar(CP_UTF8, 0, name, -1, wideName, THREAD_NAME_CAPACITY - 1);
+        if (length == 0)
+        {
+            return PlatformStatus::INVALID_ARGUMENT;
+        }
+        return SUCCEEDED(setThreadDescription(GetCurrentThread(), wideName)) ? PlatformStatus::OK
+                                                                             : PlatformStatus::UNAVAILABLE;
+#elif PLATFORM_HAS_LINUX_KERNEL
+        return prctl(PR_SET_NAME, name, 0, 0, 0) == 0 ? PlatformStatus::OK : PlatformStatus::INVALID_ARGUMENT;
+#else
+        return PlatformStatus::NOT_SUPPORTED;
 #endif
     }
 
