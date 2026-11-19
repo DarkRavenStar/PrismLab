@@ -79,7 +79,8 @@ constexpr const char* CATEGORY_NAMES[static_cast<u32>(NodeCategory::STRING_COUNT
     "Output", "Input", "Texture", "Color", "Vector", "Shader", "Utility", "Layout",
 };
 
-Fonts g_Fonts;
+Context g_BuiltInContext;
+Context* g_CurrentContext = nullptr;  // nullptr: g_BuiltInContext
 
 ImVec4 ToImVec4(ColorRole role)
 {
@@ -143,7 +144,22 @@ void LoadFonts()
     LoadFonts(FontSources{});
 }
 
+Context& GetCurrentContext()
+{
+    return g_CurrentContext ? *g_CurrentContext : g_BuiltInContext;
+}
+
+void SetCurrentContext(Context* context)
+{
+    g_CurrentContext = context;
+}
+
 void LoadFonts(const FontSources& sources)
+{
+    LoadFonts(GetCurrentContext(), sources);
+}
+
+void LoadFonts(Context& context, const FontSources& sources)
 {
     ImGuiIO& io = ImGui::GetIO();
     ImFont* regular = AddFontFromMemory(sources.m_RegularData, sources.m_RegularSize);
@@ -154,26 +170,38 @@ void LoadFonts(const FontSources& sources)
     ImFont* bold = AddFontFromMemory(sources.m_BoldData, sources.m_BoldSize);
     ImFont* monospace = AddFontFromMemory(sources.m_MonospaceData, sources.m_MonospaceSize);
     io.FontDefault = regular;
-    g_Fonts.m_Regular = regular;
-    g_Fonts.m_Bold = bold ? bold : regular;
-    g_Fonts.m_Monospace = monospace ? monospace : regular;
+    context.m_Fonts.m_Regular = regular;
+    context.m_Fonts.m_Bold = bold ? bold : regular;
+    context.m_Fonts.m_Monospace = monospace ? monospace : regular;
 }
 
 const Fonts& GetFonts()
 {
-    if (!g_Fonts.m_Regular)
+    return GetFonts(GetCurrentContext());
+}
+
+const Fonts& GetFonts(Context& context)
+{
+    if (!context.m_Fonts.m_Regular)
     {
         ImFont* font = ImGui::GetFont();
-        g_Fonts = { font, font, font };
+        context.m_Fonts.m_Regular = font;
+        context.m_Fonts.m_Bold = font;
+        context.m_Fonts.m_Monospace = font;
     }
-    return g_Fonts;
+    return context.m_Fonts;
 }
 
 void SetMsdfText(const MsdfTextBackend* regular, const MsdfTextBackend* bold, const MsdfTextBackend* monospace)
 {
-    g_Fonts.m_MsdfRegular = regular;
-    g_Fonts.m_MsdfBold = bold;
-    g_Fonts.m_MsdfMonospace = monospace;
+    SetMsdfText(GetCurrentContext(), regular, bold, monospace);
+}
+
+void SetMsdfText(Context& context, const MsdfTextBackend* regular, const MsdfTextBackend* bold, const MsdfTextBackend* monospace)
+{
+    context.m_Fonts.m_MsdfRegular = regular;
+    context.m_Fonts.m_MsdfBold = bold;
+    context.m_Fonts.m_MsdfMonospace = monospace;
 }
 
 void ApplyStyle(ImGuiStyle& style)

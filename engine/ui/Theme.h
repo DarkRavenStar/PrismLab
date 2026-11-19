@@ -66,6 +66,18 @@ struct Fonts
     const MsdfTextBackend* m_MsdfMonospace = nullptr;
 };
 
+// What one UI instance owns beyond Dear ImGui's own context: its fonts. Plain data, so a test or a second window holds its own;
+// the application creates one next to its ImGui context and makes it current (SetCurrentContext), as ImGui does with its context.
+struct Context
+{
+    Fonts m_Fonts;
+};
+
+// The context the calls without a `Context&` parameter use; never null. Until SetCurrentContext is called it is a built-in one.
+Context& GetCurrentContext();
+// Makes `context` current; nullptr goes back to the built-in one. The caller keeps `context` alive while it is current.
+void SetCurrentContext(Context* context);
+
 constexpr f32 UI_FONT_SIZE = 16.0f;
 
 // Loads the bundled fonts (see FontSources); an entry that is missing falls back to the regular font, or to ImGui's default. Dear ImGui 1.93 bakes glyphs per size on demand, so any size passed to PushFont stays sharp.
@@ -84,10 +96,13 @@ struct FontSources
 };
 
 // Same, with bundled fonts (thirdparty/fonts) read by the host, so every platform renders the same.
-void LoadFonts(const FontSources& sources);
-const Fonts& GetFonts();
+void LoadFonts(const FontSources& sources);  // into the current context
+void LoadFonts(Context& context, const FontSources& sources);
+const Fonts& GetFonts();  // of the current context
+const Fonts& GetFonts(Context& context);
 // Gives the canvas MSDF text backends (ui/MsdfCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
-void SetMsdfText(const MsdfTextBackend* regular, const MsdfTextBackend* bold, const MsdfTextBackend* monospace);
+void SetMsdfText(const MsdfTextBackend* regular, const MsdfTextBackend* bold, const MsdfTextBackend* monospace);  // current context
+void SetMsdfText(Context& context, const MsdfTextBackend* regular, const MsdfTextBackend* bold, const MsdfTextBackend* monospace);
 
 // Fills an ImGuiStyle (geometry and colours) from the palette.
 void ApplyStyle(ImGuiStyle& style);

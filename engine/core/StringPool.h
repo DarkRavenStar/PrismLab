@@ -4,6 +4,7 @@
 
 #include <string_view>
 
+#include <core/Allocator.h>
 #include <core/BasicTypes.h>
 
 namespace core
@@ -24,10 +25,11 @@ struct StringPool
     u32* m_Slots = nullptr;  // open-addressing table of offsets into chars (0 = empty slot)
     u32 m_SlotCount = 0;     // power of two
     u32 m_StringCount = 0;
+    Allocator m_Allocator{};  // both buffers come from it and go back to it
 };
 
     // Out of memory gives an empty pool (m_Characters == nullptr); InternString and FindString then return the null id.
-StringPool CreateStringPool(u32 initialCharacterCapacity = 4096);
+StringPool CreateStringPool(u32 initialCharacterCapacity = 4096, Allocator allocator = HeapAllocator());
 void DestroyStringPool(StringPool& pool);
 
     // Interns `text` (copying it on first sight) and returns its id. Text may contain NUL characters; GetStringView keeps

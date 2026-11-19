@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <map>
 #include <mutex>
@@ -48,12 +49,50 @@ struct ProcessResult
     int m_ExitCode = -1;
 };
 
+#ifdef _WIN32
+// The environment of this process with `folder` put in front of PATH, as the double-NUL-terminated block CreateProcess takes. Only
+// the child sees it: the PATH of this process is not touched (it used to be edited with SDL_setenv_unsafe, which other threads may
+// be reading).
+std::vector<char> EnvironmentBlockWithPathFirst(const std::string& folder)
+{
+    std::vector<char> block;
+    char* strings = GetEnvironmentStringsA();
+    if (!strings)
+    {
+        return block;
+    }
+    bool isPathWritten = false;
+    for (const char* entry = strings; *entry; entry += std::strlen(entry) + 1)
+    {
+        const size_t length = std::strlen(entry);
+        std::string text(entry, length);
+        if (!isPathWritten && length > 5 && _strnicmp(entry, "PATH=", 5) == 0)
+        {
+            text = "PATH=" + folder + ";" + (entry + 5);
+            isPathWritten = true;
+        }
+        block.insert(block.end(), text.begin(), text.end());
+        block.push_back('\0');
+    }
+    if (!isPathWritten)
+    {
+        const std::string text = "PATH=" + folder;
+        block.insert(block.end(), text.begin(), text.end());
+        block.push_back('\0');
+    }
+    block.push_back('\0');
+    FreeEnvironmentStringsA(strings);
+    return block;
+}
+#endif
+
 // Runs `args` (args[0] = program) with stdout and stderr written to `outputPath`; polls `cancel` and kills the child
 // when set.
 ProcessResult RunProcess(
     const std::vector<std::string>& args,
     const std::atomic<bool>& isCancelRequested,
-    const fs::path& outputPath
+    const fs::path& outputPath,
+    const std::string& dxilFolder = {}
 )
 {
     ProcessResult result;
@@ -107,6 +146,11 @@ ProcessResult RunProcess(
     startup.StartupInfo.hStdError = output;
     startup.lpAttributeList = isAttributeListReady ? attributeList : nullptr;
     PROCESS_INFORMATION process{};
+    std::vector<char> environment;
+    if (!dxilFolder.empty())
+    {
+        environment = EnvironmentBlockWithPathFirst(dxilFolder);
+    }
     const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
     bool created = false;
     if (isAttributeListReady)
@@ -120,7 +164,7 @@ ProcessResult RunProcess(
                       nullptr,
                       TRUE,
                       flags,
-                      nullptr,
+                      environment.empty() ? nullptr : environment.data(),
                       nullptr,
                       info,
                       &process
@@ -382,7 +426,7 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
             args.push_back("-fspv-target-env=vulkan1.1");
         }
         args.push_back(source.string());
-        const ProcessResult processResult = RunProcess(args, *job.m_Cancel, consoleLogPath);
+        const ProcessResult processResult = RunProcess(args, *job.m_Cancel, consoleLogPath, service.m_Desc.m_DxilFolder);
         compileMilliseconds =
             std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - compileStart).count();
         std::string text;
@@ -491,6 +535,45 @@ bool IsFile(const fs::path& p)
 }
 }  // namespace
 
+std::string FindDxilFolder()
+{
+#ifdef _WIN32
+    constexpr const char* DXIL_SUBFOLDER = "Redist/D3D/x64";  // inside a Windows Kits 10 root
+    std::vector<fs::path> roots;
+    if (const std::string sdkDirectory = EnvironmentVariable("WindowsSdkDir"); !sdkDirectory.empty())
+    {
+        roots.emplace_back(sdkDirectory);
+    }
+    char registryRoot[MAX_PATH] = {};
+    DWORD registryRootSize = sizeof(registryRoot);
+    if (RegGetValueA(
+            HKEY_LOCAL_MACHINE,
+            "SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots",
+            "KitsRoot10",
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY,
+            nullptr,
+            registryRoot,
+            &registryRootSize
+        ) == ERROR_SUCCESS)
+    {
+        roots.emplace_back(registryRoot);
+    }
+    if (const std::string programFiles = EnvironmentVariable("ProgramFiles(x86)"); !programFiles.empty())
+    {
+        roots.emplace_back(fs::path(programFiles) / "Windows Kits" / "10");
+    }
+    for (const fs::path& root : roots)
+    {
+        const fs::path folder = root / DXIL_SUBFOLDER;
+        if (IsFile(folder / "dxil.dll"))
+        {
+            return folder.generic_string();
+        }
+    }
+#endif
+    return {};
+}
+
 std::string FindDxc()
 {
 #ifdef _WIN32
@@ -581,7 +664,7 @@ ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSyste
     service->m_DxcPath = desc.m_DxcPath.empty() ? FindDxc() : desc.m_DxcPath;
     if (desc.m_UseInProcessCompiler && !service->m_DxcPath.empty())
     {
-        service->m_Library = DxcLibraryLoad(service->m_DxcPath, &service->m_LibraryError);
+        service->m_Library = DxcLibraryLoad(service->m_DxcPath, desc.m_DxilFolder, &service->m_LibraryError);
     }
     else if (desc.m_UseInProcessCompiler)
     {

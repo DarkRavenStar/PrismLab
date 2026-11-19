@@ -955,7 +955,7 @@ TEST_CASE(ShaderServiceTypesAreReflected)
     const reflect::TypeInfo* desc = reflect::FindType(registry, "material::ShaderServiceDesc");
     const reflect::TypeInfo* stats = reflect::FindType(registry, "material::ShaderServiceStats");
     TEST_REQUIRE(desc != nullptr && stats != nullptr);
-    TEST_CHECK(desc->m_FieldCount == 3);
+    TEST_CHECK(desc->m_FieldCount == 4);  // cache folder, dxc path, in-process switch, dxil folder
     TEST_CHECK(stats->m_FieldCount == 4);
     const reflect::TypeInfo* optimize = reflect::FindType(registry, "material::OptimizeStats");
     TEST_REQUIRE(optimize != nullptr);
@@ -1081,4 +1081,21 @@ TEST_CASE(InProcessDxcMatchesTheChildProcess)
     );  // one per thread that compiled: 4 blocking threads, or the caller when the queue overflowed
     ShaderServiceDestroy(process);
     ShaderServiceDestroy(inProcess);
+}
+
+TEST_CASE(DxilFolderIsFoundAndHandedOnWithoutEditingPath)
+{
+    const char* pathBefore = std::getenv("PATH");
+    const std::string pathCopy = pathBefore ? pathBefore : "";
+    const std::string dxilFolder = FindDxilFolder();
+    if (!dxilFolder.empty())
+    {
+        std::error_code error;
+        TEST_CHECK(std::filesystem::exists(std::filesystem::path(dxilFolder) / "dxil.dll", error));
+    }
+    jobs::JobSystem jobSystem(1);
+    ShaderService* service = ShaderServiceCreate({ .m_DxilFolder = dxilFolder }, &jobSystem);
+    ShaderServiceDestroy(service);
+    const char* pathAfter = std::getenv("PATH");
+    TEST_CHECK(pathCopy == (pathAfter ? pathAfter : ""));  // the folder reaches the compiler through its environment block, never the process PATH
 }

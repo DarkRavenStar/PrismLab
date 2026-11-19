@@ -139,6 +139,9 @@ void BuildDrawItems
 );
 
 // Stable LSD radix sort by key (ties keep their input order, so the result is deterministic).
+// `histogram` is the counting scratch (resized here, kept by the caller so a frame allocates nothing once warm; FrameScratch::m_SortHistogram).
+void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram);
+// Same with a histogram of its own (one allocation per call): for tests and tools.
 void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch);
 
 void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream);
@@ -178,6 +181,7 @@ struct FrameScratch
     std::vector<u32> m_VisibleRows;
     std::vector<DrawItem> m_Items;
     std::vector<DrawItem> m_SortScratch;
+    std::vector<u32> m_SortHistogram;  // counting scratch of the serial SortDrawItems (was a thread_local inside it)
     // Buffers of the parallel systems (RenderSystems.h); unused by the serial reference functions.
     std::vector<u32> m_CullSlices;  // phase 1 output: chunk c keeps its rows at [c * minimumItemsPerJob, c * minimumItemsPerJob + count[c])
     std::vector<u32> m_CullCounts;  // one padded counter per chunk

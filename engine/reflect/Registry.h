@@ -151,7 +151,7 @@ struct Record
 struct Registry
 {
     std::vector<TypeInfo*> m_Types;  // registration order
-    std::unordered_map<u64, TypeInfo*> m_TypesById;  // id -> type (builtins included)
+    std::unordered_map<u64, const TypeInfo*> m_TypesById;  // id -> type (builtins included)
     std::unordered_map<std::string, u64> m_BuiltinIdsByAlias;  // "float", "uint32_t", ... -> builtin id
     std::vector<const Record*> m_Records;
     bool m_IsFinalized = false;

@@ -156,6 +156,23 @@ namespace core
         return items;
     }
 
+    // `count` items of raw zero bytes, no constructors run (what calloc gave pools). nullptr when out of memory or too big.
+    template <typename T>
+    T* AllocateZeroedArray(Allocator allocator, u64 count)
+    {
+        static_assert(std::is_trivially_destructible_v<T>);
+        if (count > ~0ull / sizeof(T))
+        {
+            return nullptr;
+        }
+        void* items = Allocate(allocator, sizeof(T) * count, alignof(T));
+        if (items)
+        {
+            std::memset(items, 0, static_cast<size_t>(sizeof(T) * count));
+        }
+        return static_cast<T*>(items);
+    }
+
     template <typename T>
     void FreeArray(Allocator allocator, T* items, u64 count)
     {

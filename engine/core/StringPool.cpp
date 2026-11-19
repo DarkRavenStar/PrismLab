@@ -1,6 +1,5 @@
 // engine/core/StringPool.cpp
 // Open-addressing intern table over a growing character buffer.
-#include <cstdlib>
 #include <cstring>
 
 #include <core/Hash.h>
@@ -54,7 +53,7 @@ bool GrowSlots(StringPool& pool)
         return false;
     }
     const u32 newSlotCount = pool.m_SlotCount * 2;
-    u32* newSlots = static_cast<u32*>(std::calloc(newSlotCount, sizeof(u32)));
+    u32* newSlots = AllocateZeroedArray<u32>(pool.m_Allocator, newSlotCount);
     if (!newSlots)
     {
         return false;
@@ -70,20 +69,21 @@ bool GrowSlots(StringPool& pool)
             pool.m_Slots[FindSlot(pool, StoredText(pool, oldSlots[i]))] = oldSlots[i];
         }
     }
-    std::free(oldSlots);
+    FreeArray(pool.m_Allocator, oldSlots, oldSlotCount);
     return true;
 }
 }  // namespace
 
-StringPool CreateStringPool(u32 initialCharacterCapacity)
+StringPool CreateStringPool(u32 initialCharacterCapacity, Allocator allocator)
 {
     StringPool pool;
+    pool.m_Allocator = allocator;
     pool.m_CharacterCapacity =
         initialCharacterCapacity < MIN_CHARACTER_CAPACITY ? MIN_CHARACTER_CAPACITY : initialCharacterCapacity;
-    pool.m_Characters = static_cast<char*>(std::calloc(pool.m_CharacterCapacity, 1));
+    pool.m_Characters = AllocateZeroedArray<char>(allocator, pool.m_CharacterCapacity);
     pool.m_UsedCharacterCount = 1;  // byte 0 is the empty string
     pool.m_SlotCount = INITIAL_SLOT_COUNT;
-    pool.m_Slots = static_cast<u32*>(std::calloc(pool.m_SlotCount, sizeof(u32)));
+    pool.m_Slots = AllocateZeroedArray<u32>(allocator, pool.m_SlotCount);
     if (!pool.m_Characters || !pool.m_Slots)
     {
         DestroyStringPool(pool);  // out of memory: an empty pool, which InternString and FindString answer with a null id
@@ -93,8 +93,11 @@ StringPool CreateStringPool(u32 initialCharacterCapacity)
 
 void DestroyStringPool(StringPool& pool)
 {
-    std::free(pool.m_Characters);
-    std::free(pool.m_Slots);
+    if (IsValid(pool.m_Allocator))
+    {
+        FreeArray(pool.m_Allocator, pool.m_Characters, pool.m_CharacterCapacity);
+        FreeArray(pool.m_Allocator, pool.m_Slots, pool.m_SlotCount);
+    }
     pool = StringPool{};
 }
 
@@ -143,7 +146,7 @@ StringId InternString(StringPool& pool, std::string_view text)
         {
             capacity = MAX_CHARACTER_BUFFER_SIZE;
         }
-        char* grown = static_cast<char*>(std::realloc(pool.m_Characters, static_cast<size_t>(capacity)));
+        char* grown = static_cast<char*>(Reallocate(pool.m_Allocator, pool.m_Characters, pool.m_CharacterCapacity, capacity, 1));
         if (!grown)
         {
             return StringId{};  // the old buffer is still valid and still owned by the pool

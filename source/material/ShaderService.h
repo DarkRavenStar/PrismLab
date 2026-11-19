@@ -74,6 +74,8 @@ struct ShaderServiceDesc
                   "source/material/BENCHMARKS.md); falls back to the dxc process when the library is not available"
     )
     bool m_UseInProcessCompiler = true;
+    META_PROPERTY(tooltip = "Folder holding Microsoft's signing dxil.dll (FindDxilFolder()); empty = whatever the compiler finds itself")
+    std::string m_DxilFolder{};  // Direct3D 12 rejects unsigned DXIL; the process PATH is never edited, this folder is handed to the compiler
 };
 
 struct ShaderService;
@@ -81,6 +83,11 @@ struct ShaderService;
 // DXC location: $PRISMLAB_DXC, $VULKAN_SDK/Bin/dxc(.exe), PATH, then the newest C:/VulkanSDK/*/Bin/dxc.exe on Windows.
 // Empty when none is found (compiles then fail with a clear error; tests skip).
 std::string FindDxc();
+
+// Folder with the Windows SDK's dxil.dll, which signs DXIL (the Vulkan SDK's dxc has none, and Direct3D 12 rejects unsigned DXIL).
+// Looks at $WindowsSdkDir, then the Windows Kits install root in the registry, then Program Files (x86). Empty when not found
+// and on other platforms. The application calls it once and passes the result in ShaderServiceDesc::m_DxilFolder.
+std::string FindDxilFolder();
 
 // Compiles run on the blocking lane of `jobSystem` (jobs::JobSystem::SubmitBlocking; its m_BlockingThreadCount is the number of
 // compiles at the same time). The system must outlive the service. Null: each compile runs on the thread that submits it.

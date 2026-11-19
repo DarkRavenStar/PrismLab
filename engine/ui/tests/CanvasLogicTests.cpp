@@ -161,3 +161,25 @@ TEST_CASE(UiPaletteSemantics)
         ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f })
     );
 }
+
+TEST_CASE(UiContextsKeepTheirOwnFonts)
+{
+    // Two contexts hold different fonts and answer independently; the current one decides what the no-argument GetFonts returns.
+    // The ImFont pointers are never dereferenced here, so distinct addresses stand in for loaded fonts.
+    static int regularA = 0;
+    static int regularB = 0;
+    ui::Context contextA;
+    ui::Context contextB;
+    contextA.m_Fonts.m_Regular = reinterpret_cast<ImFont*>(&regularA);
+    contextB.m_Fonts.m_Regular = reinterpret_cast<ImFont*>(&regularB);
+    TEST_CHECK(ui::GetFonts(contextA).m_Regular != ui::GetFonts(contextB).m_Regular);
+    ui::SetCurrentContext(&contextA);
+    TEST_CHECK(&ui::GetCurrentContext() == &contextA);
+    TEST_CHECK(ui::GetFonts().m_Regular == contextA.m_Fonts.m_Regular);
+    ui::SetCurrentContext(&contextB);
+    TEST_CHECK(ui::GetFonts().m_Regular == contextB.m_Fonts.m_Regular);
+    ui::SetCurrentContext(nullptr);
+    TEST_CHECK(&ui::GetCurrentContext() != &contextA && &ui::GetCurrentContext() != &contextB);
+    ui::SetMsdfText(contextA, nullptr, nullptr, nullptr);
+    TEST_CHECK(contextA.m_Fonts.m_MsdfRegular == nullptr);
+}

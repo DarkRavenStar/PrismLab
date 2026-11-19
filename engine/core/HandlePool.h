@@ -2,9 +2,10 @@
 // HandlePool<T>: fixed-capacity pool whose Handle<T> (32-bit index + 32-bit generation) detects use after free.
 #pragma once
 
-#include <cstdlib>
+#include <cstring>
 #include <type_traits>
 
+#include <core/Allocator.h>
 #include <core/BasicTypes.h>
 
 namespace core
@@ -38,48 +39,52 @@ struct HandlePool
     u32 m_Capacity = 0;
     u32 m_Count = 0;
     u32 m_FreeHead = INVALID_HANDLE_POOL_INDEX;
+    Allocator m_Allocator{};  // where the arrays came from and go back to; every byte of the pool goes through it
 };
 
 template <typename T>
 void DestroyHandlePool(HandlePool<T>& pool);
 
     // Out of memory is reported by the result: an empty pool (m_Items == nullptr, m_Capacity == 0) that behaves as full.
+    // The arrays come from `allocator` (zeroed); the default is the process heap, which is for tests and tools: systems pass
+    // theirs down (the same shape Arena and the other containers have).
 template <typename T>
-HandlePool<T> CreateHandlePool(u32 capacity)
+HandlePool<T> CreateHandlePool(u32 capacity, Allocator allocator = HeapAllocator())
 {
     static_assert(std::is_trivially_destructible_v<T>);
     const u32 slotCount = capacity ? capacity : 1;
     HandlePool<T> pool;
+    pool.m_Allocator = allocator;
+    pool.m_Capacity = capacity;  // DestroyPool frees by it; an empty result is reset to 0 by the failure paths below
     // Stop at the first failed allocation: allocating the other arrays after one failed would commit memory for nothing
     // (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile, 2026-11-18).
-    pool.m_Items = static_cast<T*>(std::calloc(slotCount, sizeof(T)));
+    pool.m_Items = AllocateZeroedArray<T>(allocator, slotCount);
     if (!pool.m_Items)
     {
-        return pool;  // empty pool: m_Items == nullptr, capacity 0
+        return {};  // empty pool: m_Items == nullptr, capacity 0
     }
 
-    pool.m_Generations = static_cast<u32*>(std::calloc(slotCount, sizeof(u32)));
+    pool.m_Generations = AllocateZeroedArray<u32>(allocator, slotCount);
     if (!pool.m_Generations)
     {
         DestroyHandlePool(pool);  // frees what was allocated and leaves an empty pool
         return pool;
     }
 
-    pool.m_NextFree = static_cast<u32*>(std::calloc(slotCount, sizeof(u32)));
+    pool.m_NextFree = AllocateZeroedArray<u32>(allocator, slotCount);
     if (!pool.m_NextFree)
     {
         DestroyHandlePool(pool);  // frees what was allocated and leaves an empty pool
         return pool;
     }
 
-    pool.m_InUse = static_cast<u8*>(std::calloc(slotCount, sizeof(u8)));
+    pool.m_InUse = AllocateZeroedArray<u8>(allocator, slotCount);
     if (!pool.m_InUse)
     {
         DestroyHandlePool(pool);  // frees what was allocated and leaves an empty pool
         return pool;
     }
 
-    pool.m_Capacity = capacity;
     for (u32 i = capacity; i > 0; --i)
     {
         pool.m_Generations[i - 1] = 1;
@@ -92,10 +97,14 @@ HandlePool<T> CreateHandlePool(u32 capacity)
 template <typename T>
 void DestroyHandlePool(HandlePool<T>& pool)
 {
-    std::free(pool.m_Items);
-    std::free(pool.m_Generations);
-    std::free(pool.m_NextFree);
-    std::free(pool.m_InUse);
+    const u64 slotCount = pool.m_Capacity ? pool.m_Capacity : 1;  // creation allocated at least one slot
+    if (IsValid(pool.m_Allocator))
+    {
+        FreeArray(pool.m_Allocator, pool.m_Items, slotCount);
+        FreeArray(pool.m_Allocator, pool.m_Generations, slotCount);
+        FreeArray(pool.m_Allocator, pool.m_NextFree, slotCount);
+        FreeArray(pool.m_Allocator, pool.m_InUse, slotCount);
+    }
     pool = HandlePool<T>{};
 }
 

@@ -90,3 +90,23 @@ TEST_CASE("MarkUnused")
 {
     CHECK(MarkUnusedAndReturnValue(7, 9) == 7);
 }
+
+TEST_CASE("LogContextsFilterAndDeliverIndependently")
+{
+    CapturedLog quiet;
+    CapturedLog loud;
+    LogContext quietContext{ .m_MinimumLevel = LogLevel::ERR, .m_Sink = CaptureSink, .m_SinkUserData = &quiet };
+    LogContext loudContext{ .m_MinimumLevel = LogLevel::TRACE, .m_Sink = CaptureSink, .m_SinkUserData = &loud };
+    LogTo(quietContext, LogLevel::INFO, "info %d", 1);
+    LogTo(loudContext, LogLevel::INFO, "info %d", 1);
+    LogTo(quietContext, LogLevel::ERR, "error");
+    CHECK(quiet.m_LineCount == 1);
+    CHECK(loud.m_LineCount == 1);
+    CHECK(std::strcmp(loud.m_LastText, "info 1") == 0);
+    SetMinimumLogLevel(quietContext, LogLevel::TRACE);
+    LogTo(quietContext, LogLevel::TRACE, "now visible");
+    CHECK(quiet.m_LineCount == 2);
+    // The process default is a context too, and the macros write to it.
+    CHECK(&DefaultLogContext() != &quietContext);
+    CHECK(GetMinimumLogLevel() == DefaultLogContext().m_MinimumLevel);
+}

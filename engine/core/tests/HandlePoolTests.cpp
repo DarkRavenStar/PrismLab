@@ -1,6 +1,7 @@
 // engine/core/tests/HandlePoolTests.cpp
 // HandlePool<T>: stale handles fail after free, generations advance, full pool returns a null handle.
 #include <core/HandlePool.h>
+#include <core/TrackingAllocator.h>
 #include <doctest/doctest.h>
 
 using namespace core;
@@ -67,4 +68,21 @@ TEST_CASE("HandlePoolCreationFailureReturnsEmptyPool")
     CHECK(pool.m_Capacity == 0);
     CHECK(IsNullHandle(AllocateHandle(pool)));
     DestroyHandlePool(pool);
+}
+
+TEST_CASE("HandlePoolTakesEveryByteFromItsAllocator")
+{
+    struct Row
+    {
+        i32 m_Value = 0;
+    };
+    AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "handle pool test" };
+    HandlePool<Row> pool = CreateHandlePool<Row>(8, TrackingAllocator(tracker));
+    CHECK(GetAllocationStats(tracker).m_AllocationCount == 4);  // items, generations, free links, in-use flags
+    CHECK(GetAllocationStats(tracker).m_LiveBytes == 8 * (sizeof(Row) + 2 * sizeof(u32) + sizeof(u8)));
+    const Handle<Row> handle = AllocateHandle(pool, Row{ .m_Value = 5 });
+    CHECK(FindHandlePoolItem(pool, handle)->m_Value == 5);
+    DestroyHandlePool(pool);
+    CHECK(GetAllocationStats(tracker).m_LiveBytes == 0);
+    CHECK(ReportLeaks(tracker, false) == 0);
 }

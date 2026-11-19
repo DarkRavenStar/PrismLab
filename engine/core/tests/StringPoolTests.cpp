@@ -5,6 +5,7 @@
 #include <vector>
 
 #include <core/StringPool.h>
+#include <core/TrackingAllocator.h>
 #include <doctest/doctest.h>
 
 using namespace core;
@@ -82,4 +83,20 @@ TEST_CASE("StringPoolRefusesTextTooLongForItsOffsets")
         CHECK(pool.m_StringCount == 0);
         DestroyStringPool(pool);
     }
+}
+
+TEST_CASE("StringPoolGrowsAndFreesThroughItsAllocator")
+{
+    AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "string pool test" };
+    StringPool pool = CreateStringPool(16, TrackingAllocator(tracker));
+    for (u32 i = 0; i < 500; ++i)  // forces both the character buffer and the slot table to grow
+    {
+        const std::string text = "string number " + std::to_string(i);
+        CHECK(InternString(pool, text).m_Value != 0);
+    }
+    CHECK(pool.m_StringCount == 500);
+    CHECK(GetAllocationStats(tracker).m_LiveCount == 2);  // one character buffer, one slot table, nothing else
+    DestroyStringPool(pool);
+    CHECK(GetAllocationStats(tracker).m_LiveBytes == 0);
+    CHECK(ReportLeaks(tracker, false) == 0);
 }

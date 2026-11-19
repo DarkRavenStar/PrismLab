@@ -10,7 +10,7 @@ namespace reflect
 {
 namespace
 {
-TypeInfo MakeBuiltinType(const char* name, TypeCode kind, u32 size, u32 align)
+constexpr TypeInfo MakeBuiltinType(const char* name, TypeCode kind, u32 size, u32 align)
 {
     TypeInfo type{};
     type.m_Name = name;
@@ -22,8 +22,8 @@ TypeInfo MakeBuiltinType(const char* name, TypeCode kind, u32 size, u32 align)
     return type;
 }
 
-// Builtin element types. The names are the ones TypeNameOf<T>() gives (Registry.h), so both variants agree on ids.
-TypeInfo g_Builtins[] = {
+// Builtin element types, constant data (no mutable global; the registry points at these rows). The names are the ones TypeNameOf<T>() gives (Registry.h), so both variants agree on ids.
+constexpr TypeInfo BUILTIN_TYPES[] = {
     MakeBuiltinType("bool", TypeCode::BOOL, sizeof(bool), alignof(bool)),
     MakeBuiltinType("i8", TypeCode::I8, 1, 1),
     MakeBuiltinType("i16", TypeCode::I16, 2, 2),
@@ -55,7 +55,7 @@ const char* IntegerTypeName(bool isSigned, size_t size)
 
 void AddBuiltins(Registry& registry)
 {
-    for (TypeInfo& builtin : g_Builtins)
+    for (const TypeInfo& builtin : BUILTIN_TYPES)
     {
         registry.m_TypesById[builtin.m_Id] = &builtin;
     }

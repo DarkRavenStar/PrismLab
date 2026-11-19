@@ -132,6 +132,9 @@ material::ShaderServiceDestroy(service);
   So does a build without the DXC API header, such as Linux, Android and builds with no Vulkan SDK.
   Measurements are in [BENCHMARKS.md](BENCHMARKS.md).
 - `material::FindDxc()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`, then the newest `C:/VulkanSDK/*/Bin/dxc.exe`.
+- `material::FindDxilFolder()` finds the Windows SDK folder with `dxil.dll` (`$WindowsSdkDir`, the registry, Program Files).
+  The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
+  The `PATH` of the editor process is never changed.
 - SPIR-V targets Vulkan 1.1, the Android baseline.
 - DXIL is unsigned.
   The Vulkan SDK's DXC has no `dxil.dll`.

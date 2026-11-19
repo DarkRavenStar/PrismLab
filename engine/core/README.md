@@ -30,6 +30,8 @@ When disabled the condition is not evaluated.
 CORE_LOG_INFO("loaded %u nodes from %s", count, path);   // TRACE DEBUG INFO WARN ERROR
 core::SetMinimumLogLevel(core::LogLevel::DEBUG);                  // default INFO
 core::SetLogSink(MySink, &userData);                      // MySink(user, level, message); nullptr = stderr
+core::LogContext mine{ .m_MinimumLevel = core::LogLevel::TRACE, .m_Sink = MySink, .m_SinkUserData = &userData };
+core::LogTo(mine, core::LogLevel::INFO, "own log %d", 1);  // a log with its own level and sink; the macros use core::DefaultLogContext()
 ```
 
 The enum value is `LogLevel::ERR` (not `ERROR`, a `<windows.h>` macro).
@@ -214,7 +216,7 @@ It never runs destructors, so use it only for trivially destructible types.
 ## Pool.h
 
 ```cpp
-core::Pool<Item> pool = core::CreatePool<Item>(1024);
+core::Pool<Item> pool = core::CreatePool<Item>(1024, allocator);   // arrays come from `allocator` (default: HeapAllocator(), for tests and tools); HandlePool and StringPool take one the same way
 u32 i = core::AllocatePoolSlot(pool);            // INVALID_POOL_INDEX when full; slot is Item{}
 core::GetPoolItem(pool, i).value = 3;
 core::FreePoolSlot(pool, i);                  // false on double free / bad index

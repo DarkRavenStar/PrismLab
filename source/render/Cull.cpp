@@ -102,6 +102,12 @@ void BuildDrawItems(
 // `scratch` is the ping-pong buffer, owned by the caller (FrameScratch) so a frame allocates nothing once warm.
 void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)
 {
+    std::vector<u32> histogram;
+    SortDrawItems(items, scratch, histogram);
+}
+
+void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram)
+{
     PROFILE_ZONE("render::SortDrawItems");
     constexpr u32 DIGIT_BITS = 11;
     constexpr u32 DIGIT_COUNT = 1u << DIGIT_BITS;
@@ -113,7 +119,6 @@ void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)
     }
     scratch.resize(n);
     // All histograms in one scan.
-    static thread_local std::vector<u32> histogram;
     histogram.assign(static_cast<size_t>(RADIX_PASS_COUNT) * DIGIT_COUNT, 0);
     for (const DrawItem& item : items)
     {
@@ -228,7 +233,7 @@ void PrepareDrawStream(
     CullInstances(table, view, scratch.m_VisibleRows);
     const f64 t1 = GetTimeInSeconds();
     BuildDrawItems(table, materials, view, scratch.m_VisibleRows, scratch.m_Items);
-    SortDrawItems(scratch.m_Items, scratch.m_SortScratch);
+    SortDrawItems(scratch.m_Items, scratch.m_SortScratch, scratch.m_SortHistogram);
     const f64 t2 = GetTimeInSeconds();
     BuildDrawStream(scratch.m_Items, stream);
     const f64 t3 = GetTimeInSeconds();

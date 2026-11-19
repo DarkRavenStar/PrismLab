@@ -34,7 +34,7 @@ bool CreateEditorPreview(EditorPreview& preview)
         DestroyDevice(preview.m_Device);
         return false;
     }
-    preview.m_Service = material::ShaderServiceCreate({}, preview.m_Context.m_Jobs);
+    preview.m_Service = material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, preview.m_Context.m_Jobs);
     SetPreviewProgram(preview.m_Preview, &preview.m_Program);
     preview.m_IsReady = true;
     return true;

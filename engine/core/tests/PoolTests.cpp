@@ -1,6 +1,7 @@
 // engine/core/tests/PoolTests.cpp
 // Pool<T>: allocate until full, free, reuse, double free and invalid index.
 #include <core/Pool.h>
+#include <core/TrackingAllocator.h>
 #include <doctest/doctest.h>
 
 using namespace core;
@@ -62,5 +63,34 @@ TEST_CASE("PoolCreationFailureReturnsEmptyPool")
     CHECK(pool.m_Items == nullptr);
     CHECK(pool.m_Capacity == 0);
     CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);  // an empty pool behaves as a full one
+    DestroyPool(pool);
+}
+
+TEST_CASE("PoolTakesEveryByteFromItsAllocator")
+{
+    AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "pool test" };
+    Pool<Item> pool = CreatePool<Item>(10, TrackingAllocator(tracker));
+    const u64 expectedBytes = 10 * (sizeof(Item) + sizeof(u32) + sizeof(u8));
+    CHECK(GetAllocationStats(tracker).m_AllocationCount == 3);  // items, free links, in-use flags
+    CHECK(GetAllocationStats(tracker).m_LiveBytes == expectedBytes);
+    CHECK(AllocatePoolSlot(pool) != INVALID_POOL_INDEX);
+    DestroyPool(pool);
+    CHECK(GetAllocationStats(tracker).m_LiveBytes == 0);
+    CHECK(GetAllocationStats(tracker).m_FreeCount == 3);
+    CHECK(ReportLeaks(tracker, false) == 0);
+}
+
+TEST_CASE("PoolOutOfMemoryFromItsAllocatorGivesAnEmptyPool")
+{
+    // A parent that refuses everything: creation must hand back the empty pool, with nothing leaked.
+    constexpr AllocatorFunctions REFUSE = {
+        .m_Allocate = [](void*, u64, u64) -> void* { return nullptr; },
+        .m_Resize = [](void*, void*, u64, u64, u64) { return false; },
+        .m_Free = [](void*, void*, u64, u64) {},
+    };
+    Pool<Item> pool = CreatePool<Item>(4, Allocator{ .m_Context = nullptr, .m_Functions = &REFUSE });
+    CHECK(pool.m_Items == nullptr);
+    CHECK(pool.m_Capacity == 0);
+    CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);
     DestroyPool(pool);
 }

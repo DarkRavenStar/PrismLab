@@ -41,7 +41,7 @@ bool CreateModelViewerGpu(ModelViewerGpu& gpu)
         render::DestroyDevice(gpu.m_Device);
         return false;
     }
-    gpu.m_ShaderService = material::ShaderServiceCreate({}, gpu.m_Context.m_Jobs);
+    gpu.m_ShaderService = material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, gpu.m_Context.m_Jobs);
     gpu.m_IsReady = true;
     return true;
 }

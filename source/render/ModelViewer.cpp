@@ -786,7 +786,6 @@ void ViewerSetGraphMaterial(
     const std::vector<material::Vec4>& params
 )
 {
-    PrepareMaterialCompilerEnvironment();
     std::string lighting;
     if (!ReadTextFile(viewer.m_ShaderDirectory + "/PbrLighting.hlsli", lighting))
     {

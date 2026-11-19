@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -490,7 +491,21 @@ int main(int argc, char** argv)
     sources.m_BoldSize = static_cast<i32>(fonts.m_BoldSize);
     sources.m_MonospaceData = fonts.m_MonoData;
     sources.m_MonospaceSize = static_cast<i32>(fonts.m_MonoSize);
-    ui::LoadFonts(sources);
+    // Everything the editor owns for its lifetime, in one struct (these were function-local statics). Large (text buffers), so it
+    // lives on the heap; its members are destroyed in reverse order when `application` goes out of scope, after the explicit
+    // shutdown calls below.
+    struct EditorApplication
+    {
+        ui::Context m_Ui;  // fonts and canvas text backends
+        editor::MsdfTextHost m_MsdfText;
+        editor::Workspace m_Workspace;
+        render::EditorPreview m_EditorPreview;  // creates its GPU device on first use
+        editor::StressGpu m_StressGpu;  // the stress scene's 3D picture, same idea
+        editor::ModelViewerGpu m_ModelViewerGpu;  // the Model Viewer panel's picture
+    };
+    const std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
+    ui::SetCurrentContext(&application->m_Ui);
+    ui::LoadFonts(application->m_Ui, sources);
     // The application owns the one job system and passes it down with the registry (app/EngineContext.h).
     const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
     const u32 defaultWorkerCount = hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
@@ -525,7 +540,7 @@ int main(int argc, char** argv)
 #endif
 
     // Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap glyphs.
-    static editor::MsdfTextHost msdfText;
+    editor::MsdfTextHost& msdfText = application->m_MsdfText;
     {
         // The glyph atlases are built on the application's one job system.
         const editor::MsdfFontBytes msdfFonts[editor::MSDF_FONT_COUNT] = { { fonts.m_UiData, fonts.m_UiSize },
@@ -535,6 +550,7 @@ int main(int argc, char** argv)
         {
             ui::SetMsdfText
             (
+                application->m_Ui,
                 editor::MsdfBackend(msdfText, 0),
                 editor::MsdfBackend(msdfText, 1),
                 editor::MsdfBackend(msdfText, 2)
@@ -543,7 +559,7 @@ int main(int argc, char** argv)
         }
     }
 
-    static editor::Workspace workspace;  // large (text buffers): not on the stack
+    editor::Workspace& workspace = application->m_Workspace;
 #if defined(PRISMLAB_HAS_REFLECT)
     reflect::PlotNames plotNames;  // series names of the plotted statistics, alive until the trace is written
     const reflect::TypeInfo* frameStatsType = isRegistryReady ? reflect::FindType(registry, "render::FrameStats") : nullptr;
@@ -602,11 +618,11 @@ int main(int argc, char** argv)
             result.m_IsReady = true;
         }
     };
-    static render::EditorPreview editorPreview;  // creates its GPU device on first use
-    static editor::StressGpu stressGpu;  // the stress scene's 3D picture, same idea
+    render::EditorPreview& editorPreview = application->m_EditorPreview;
+    editor::StressGpu& stressGpu = application->m_StressGpu;
     editorPreview.m_Context = { .m_Jobs = &jobSystem };
     stressGpu.m_Context = { .m_Jobs = &jobSystem };
-    static editor::ModelViewerGpu modelViewerGpu;  // the Model Viewer panel's picture
+    editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
     modelViewerGpu.m_Context = { .m_Jobs = &jobSystem };
     f32 previewYaw = 0.0f;
     std::string lastFrameGraphText;
@@ -886,7 +902,7 @@ int main(int argc, char** argv)
     editor::DestroyStressGpu(stressGpu);
     editor::DestroyStressPanel(workspace.m_StressPanel);
     render::DestroyEditorPreview(editorPreview);
-    ui::SetMsdfText(nullptr, nullptr, nullptr);
+    ui::SetMsdfText(application->m_Ui, nullptr, nullptr, nullptr);
     editor::ShutdownMsdfTextHost(msdfText);
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

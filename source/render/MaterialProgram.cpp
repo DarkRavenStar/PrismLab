@@ -206,34 +206,6 @@ material::ShaderTarget TargetFor(const Device& device)
                                                                       : material::ShaderTarget::DXIL;
 }
 
-// The Vulkan SDK's dxc has no dxil.dll next to it, so it emits unsigned DXIL that Direct3D 12 rejects. The Windows SDK
-// ships dxil.dll; its folder goes on PATH for the compiler processes the shader service starts (once per process).
-void PrepareDxcEnvironment()
-{
-#ifdef _WIN32
-    static bool isPrepared = false;
-    if (isPrepared)
-    {
-        return;
-    }
-    isPrepared = true;
-    static const char* const CANDIDATES[] = { "C:/Program Files (x86)/Windows Kits/10/Redist/D3D/x64" };
-    for (const char* folder : CANDIDATES)
-    {
-        char file[512];
-        SDL_snprintf(file, sizeof file, "%s/dxil.dll", folder);
-        SDL_PathInfo info;
-        if (SDL_GetPathInfo(file, &info))
-        {
-            const char* path = SDL_getenv_unsafe("PATH");
-            std::string value = std::string(folder) + ";" + (path ? path : "");
-            SDL_setenv_unsafe("PATH", value.c_str(), 1);
-            return;
-        }
-    }
-#endif
-}
-
 ShaderHandle MakeShader(
     Device& device,
     const std::vector<u8>& blob,
@@ -282,11 +254,6 @@ const char* MaterialTextureDeclarations()
     return TEXTURE_DECLARATIONS_HLSL;
 }
 
-void PrepareMaterialCompilerEnvironment()
-{
-    PrepareDxcEnvironment();
-}
-
 material::ShaderTarget MaterialShaderTarget(const Device& device)
 {
     return TargetFor(device);
@@ -329,7 +296,6 @@ void SubmitMaterialHlsl(
     bool withDump
 )
 {
-    PrepareDxcEnvironment();
     program.m_Device = &device;
     if (core::IsNullHandle(program.m_WhiteTexture))
     {

@@ -67,6 +67,7 @@ std::wstring Widen(const std::string& text)
 struct DxcLibrary
 {
     HMODULE m_Module = nullptr;
+    HMODULE m_DxilModule = nullptr;  // the signing dxil.dll preloaded by path, or null
     DxcCreateInstanceFunction m_CreateInstance = nullptr;
     std::mutex m_Mutex;
     std::vector<std::pair<DWORD, IDxcCompiler3*>>
@@ -79,14 +80,24 @@ bool IsDxcLibraryBuilt()
     return true;
 }
 
-DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, std::string* error)
+DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error)
 {
+    HMODULE dxilModule = nullptr;
+    if (!dxilFolder.empty())
+    {
+        const std::string dxilPath = dxilFolder + "/dxil.dll";
+        dxilModule = LoadLibraryExA(dxilPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);  // stays loaded: dxcompiler resolves "dxil.dll" to it
+    }
     const size_t slash = dxcPath.find_last_of("/\\");
     const std::string folder = slash == std::string::npos ? std::string() : dxcPath.substr(0, slash + 1);
     const std::string libraryPath = folder + "dxcompiler.dll";
     HMODULE module = LoadLibraryExA(libraryPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!module)
     {
+        if (dxilModule)
+        {
+            FreeLibrary(dxilModule);
+        }
         if (error)
         {
             *error = "cannot load " + libraryPath;
@@ -97,6 +108,10 @@ DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, std::string* error)
     if (!create)
     {
         FreeLibrary(module);
+        if (dxilModule)
+        {
+            FreeLibrary(dxilModule);
+        }
         if (error)
         {
             *error = libraryPath + " has no DxcCreateInstance";
@@ -105,6 +120,7 @@ DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, std::string* error)
     }
     DxcLibrary* library = new DxcLibrary();
     library->m_Module = module;
+    library->m_DxilModule = dxilModule;
     library->m_CreateInstance = reinterpret_cast<DxcCreateInstanceFunction>(reinterpret_cast<void*>(create));
     return library;
 }
@@ -120,6 +136,10 @@ void DxcLibraryUnload(DxcLibrary* library)
         entry.second->Release();
     }
     FreeLibrary(library->m_Module);
+    if (library->m_DxilModule)
+    {
+        FreeLibrary(library->m_DxilModule);
+    }
     delete library;
 }
 
@@ -232,7 +252,7 @@ bool IsDxcLibraryBuilt()
     return false;
 }
 
-DxcLibrary* DxcLibraryLoad(const std::string&, std::string* error)
+DxcLibrary* DxcLibraryLoad(const std::string&, const std::string&, std::string* error)
 {
     if (error)
     {

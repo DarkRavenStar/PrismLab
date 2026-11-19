@@ -24,8 +24,10 @@ struct DxcLibrary;
 // True when this build can load the DXC library (header found, Windows).
 bool IsDxcLibraryBuilt();
 
-// Loads dxcompiler(.dll) from the folder of `dxcPath` (the dxc executable). Null with `error` set when it cannot.
-DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, std::string* error);
+// Loads dxcompiler(.dll) from the folder of `dxcPath` (the dxc executable). `dxilFolder` (may be empty) is the folder of the
+// signing dxil.dll: it is loaded first by full path, so dxcompiler finds it by name without any change to PATH.
+// Null with `error` set when dxcompiler cannot be loaded.
+DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error);
 void DxcLibraryUnload(DxcLibrary* library);
 
 struct DxcCompileOutput

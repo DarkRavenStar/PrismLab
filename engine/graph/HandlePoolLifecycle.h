@@ -30,7 +30,7 @@ bool GrowHandlePool(core::HandlePool<T>& pool, u32 newCapacity)
     {
         return true;
     }
-    core::HandlePool<T> grownPool = core::CreateHandlePool<T>(newCapacity);
+    core::HandlePool<T> grownPool = core::CreateHandlePool<T>(newCapacity, pool.m_Allocator);
     if (!grownPool.m_Items || !grownPool.m_Generations || !grownPool.m_NextFree || !grownPool.m_InUse)
     {
         core::DestroyHandlePool(grownPool);

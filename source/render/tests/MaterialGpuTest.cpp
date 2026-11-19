@@ -1040,7 +1040,7 @@ int main(int argc, char** argv)
     const std::filesystem::path privateDirectory =
         std::filesystem::temp_directory_path() / ("prismlab_material_test_" + std::to_string(SDL_GetTicksNS()));
     jobs::JobSystem compileJobs(TEST_WORKER_COUNT);
-    context.m_ShaderService = material::ShaderServiceCreate({ .m_CacheDirectory = privateDirectory.string() }, &compileJobs);
+    context.m_ShaderService = material::ShaderServiceCreate({ .m_CacheDirectory = privateDirectory.string(), .m_DxilFolder = material::FindDxilFolder() }, &compileJobs);
     std::printf
     (
         "material golden on %s, DXC %s\n",

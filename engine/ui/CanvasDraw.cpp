@@ -1444,7 +1444,7 @@ void DrawCanvas(
     painter.m_DrawList = drawList;
     painter.m_State = &canvasState;
     painter.m_Graph = &graphView;
-    painter.m_Fonts = &GetFonts();
+    painter.m_Fonts = options.m_Context ? &GetFonts(*options.m_Context) : &GetFonts();
     painter.m_Origin = canvasState.m_ScreenOrigin;
     painter.m_Zoom = canvasState.m_View.m_Zoom;
     painter.m_VisibleWorldRect = VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize);

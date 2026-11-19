@@ -335,3 +335,28 @@ TEST_CASE(EmptyViewMakesAnEmptyStream)
     TEST_CHECK(stream.m_Words.empty() && stats.m_InstancesVisible == 0 && stats.m_DrawCalls == 0);
     DestroyStressScene(scene);
 }
+
+TEST_CASE(SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload)
+{
+    std::vector<DrawItem> first;
+    for (u32 i = 0; i < 300; ++i)
+    {
+        DrawItem item{};
+        item.m_Key = (static_cast<u64>(i) * 2654435761ull) ^ (static_cast<u64>(i) << 40);
+        item.m_InstanceRow = i;
+        first.push_back(item);
+    }
+    std::vector<DrawItem> second = first;
+    std::vector<DrawItem> scratch;
+    std::vector<u32> histogram;
+    SortDrawItems(first, scratch, histogram);
+    TEST_CHECK(!histogram.empty());  // the counting scratch lives in the caller's vector now, not in a thread_local
+    std::vector<DrawItem> scratchTwo;
+    SortDrawItems(second, scratchTwo);
+    bool same = first.size() == second.size();
+    for (size_t i = 0; same && i < first.size(); ++i)
+    {
+        same = first[i].m_Key == second[i].m_Key && first[i].m_InstanceRow == second[i].m_InstanceRow;
+    }
+    TEST_CHECK(same);
+}

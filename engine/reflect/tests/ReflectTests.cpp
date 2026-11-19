@@ -450,3 +450,15 @@ TEST_CASE("CommentTagsReachTheTables")
     CHECK(std::strstr(source->m_Value, "float3 m_Color;") != nullptr);
     CHECK(std::strstr(source->m_Value, "uint m_Flags;") != nullptr);
 }
+
+TEST_CASE("BuiltinTypesAreOneConstantTableSharedByEveryRegistry")
+{
+    reflect::Registry first = reflect::MakeRegistry();
+    reflect::Registry second = reflect::MakeRegistry();
+    const reflect::TypeInfo* u32InFirst = reflect::FindType(first, "u32");
+    const reflect::TypeInfo* u32InSecond = reflect::FindType(second, "u32");
+    REQUIRE(u32InFirst != nullptr);
+    CHECK(u32InFirst == u32InSecond);  // the same constant row, not a copy in mutable global storage
+    CHECK(u32InFirst->m_Size == 4);
+    CHECK(reflect::FindType(first, "unsigned int") == u32InFirst);  // spelled aliases resolve to it
+}

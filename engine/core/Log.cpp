@@ -15,9 +15,7 @@ namespace
 {
 constexpr int LOG_LINE_CAPACITY = 1024;
 
-LogLevel g_MinimumLevel = LogLevel::INFO;
-LogSink g_Sink = nullptr;
-void* g_SinkUserData = nullptr;
+LogContext g_DefaultContext;
 
 void DefaultSink(void*, LogLevel level, const char* message)
 {
@@ -35,19 +33,34 @@ void DefaultSink(void*, LogLevel level, const char* message)
 }
 }  // namespace
 
+LogContext& DefaultLogContext()
+{
+    return g_DefaultContext;
+}
+
+void SetMinimumLogLevel(LogContext& context, LogLevel minimum)
+{
+    context.m_MinimumLevel = minimum;
+}
+
+void SetLogSink(LogContext& context, LogSink sink, void* userData)
+{
+    context.m_Sink = sink;
+    context.m_SinkUserData = userData;
+}
+
 void SetMinimumLogLevel(LogLevel minimum)
 {
-    g_MinimumLevel = minimum;
+    SetMinimumLogLevel(g_DefaultContext, minimum);
 }
 LogLevel GetMinimumLogLevel()
 {
-    return g_MinimumLevel;
+    return g_DefaultContext.m_MinimumLevel;
 }
 
 void SetLogSink(LogSink sink, void* userData)
 {
-    g_Sink = sink;
-    g_SinkUserData = userData;
+    SetLogSink(g_DefaultContext, sink, userData);
 }
 
 const char* LogLevelName(LogLevel level)
@@ -68,9 +81,9 @@ const char* LogLevelName(LogLevel level)
     return "?";
 }
 
-void Log(LogLevel level, const char*, int, const char* format, ...)
+void LogTo(const LogContext& context, LogLevel level, const char* format, ...)
 {
-    if (level < g_MinimumLevel)
+    if (level < context.m_MinimumLevel)
     {
         return;
     }
@@ -79,6 +92,20 @@ void Log(LogLevel level, const char*, int, const char* format, ...)
     va_start(args, format);
     std::vsnprintf(line, sizeof(line), format, args);
     va_end(args);
-    (g_Sink ? g_Sink : DefaultSink)(g_SinkUserData, level, line);
+    (context.m_Sink ? context.m_Sink : DefaultSink)(context.m_SinkUserData, level, line);
+}
+
+void Log(LogLevel level, const char*, int, const char* format, ...)
+{
+    if (level < g_DefaultContext.m_MinimumLevel)
+    {
+        return;
+    }
+    char line[LOG_LINE_CAPACITY];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    (g_DefaultContext.m_Sink ? g_DefaultContext.m_Sink : DefaultSink)(g_DefaultContext.m_SinkUserData, level, line);
 }
 }  // namespace core

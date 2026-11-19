@@ -54,6 +54,7 @@ ui::SetMsdfText(&backend, &backend, &backend);      // the canvas now draws its 
 ui::AddMsdfText(drawList, backend, lineHeight, position, color, "Base Color", nullptr);   // like ImDrawList::AddText
 ```
 
+Fonts live in a `ui::Context` (`ui::SetCurrentContext(&context)` makes it the one the calls without a context argument use; `ui::LoadFonts(context, sources)`, `ui::SetMsdfText(context, ...)` and `CanvasOptions::m_Context` name one explicitly), so two windows or tests can hold different fonts.
 The canvas uses the backend automatically when `ui::Fonts::m_MsdfRegular`, `m_MsdfBold` or `m_MsdfMonospace` is set (`ui::SetMsdfText`).
 A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.

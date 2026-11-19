@@ -33,8 +33,11 @@ constexpr f32 FIT_MARGIN = 48.0f;  // pixels kept free around the graph by FitVi
 constexpr f32 TEXT_MIN_ZOOM = 0.55f;
 constexpr f32 CURVE_MIN_ZOOM = 0.32f;
 
+struct Context;
+
 struct CanvasOptions
 {
+    Context* m_Context = nullptr;  // fonts come from this context; nullptr = the current one (GetCurrentContext)
     bool m_ShowGrid = true;
     bool m_ShowMinimap = true;
     bool m_ShowOverlays = true;  // zoom buttons and the status line
