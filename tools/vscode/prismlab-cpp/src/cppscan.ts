@@ -33,9 +33,9 @@ export function scan(text: string): Token[]
     const skipQuoted = (quote: string) =>
     {
         i++;
-        while (i < length && text[i] !== quote && text[i] !== '\length')
+        while (i < length && text[i] !== quote && text[i] !== '\n')
         {
-            if (text[i] === '\\' && i + 1 < length && text[i + 1] !== '\length' && text[i + 1] !== '\r')
+            if (text[i] === '\\' && i + 1 < length && text[i + 1] !== '\n' && text[i + 1] !== '\r')
             {
                 i++;
             }
@@ -49,7 +49,7 @@ export function scan(text: string): Token[]
     while (i < length)
     {
         const c = text[i];
-        if (c === '\length')
+        if (c === '\n')
         {
             atLineStart = true;
             i++;
@@ -63,15 +63,15 @@ export function scan(text: string): Token[]
         const start = i;
         if (c === '#' && atLineStart)
         {
-            while (i < length && text[i] !== '\length')
+            while (i < length && text[i] !== '\n')
             {
-                if (text[i] === '\\' && (text[i + 1] === '\length' || (text[i + 1] === '\r' && text[i + 2] === '\length')))
+                if (text[i] === '\\' && (text[i + 1] === '\n' || (text[i + 1] === '\r' && text[i + 2] === '\n')))
                 {
-                    i += text[i + 1] === '\length' ? 2 : 3;
+                    i += text[i + 1] === '\n' ? 2 : 3;
                 }
                 else if (text[i] === '/' && text[i + 1] === '/')
                 {
-                    while (i < length && text[i] !== '\length')
+                    while (i < length && text[i] !== '\n')
                     {
                         i++;
                     }
@@ -90,7 +90,7 @@ export function scan(text: string): Token[]
         }
         else if (c === '/' && text[i + 1] === '/')
         {
-            while (i < length && text[i] !== '\length')
+            while (i < length && text[i] !== '\n')
             {
                 i++;
             }

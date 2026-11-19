@@ -1,7 +1,7 @@
 // reorder.ts - rewrites every designated initializer in a text into declaration order (codemod core).
 // No dependency on vscode: the command line (cli.ts) and tests use it directly.
 
-import { designatedLists, parse, Parsed, planSort } from './initlist';
+import { designatedLists, parseText, ParsedText, planSort } from './initlist';
 import { FieldInfo } from './resolver';
 
 export interface Refusal
@@ -18,7 +18,7 @@ export interface ReorderResult
     refused: Refusal[];
 }
 
-export type FieldSource = (text: string, parsed: Parsed, open: number) => Promise<FieldInfo | undefined>;
+export type FieldSource = (text: string, parsed: ParsedText, open: number) => Promise<FieldInfo | undefined>;
 
 const MAX_PASSES = 200;
 
@@ -41,7 +41,7 @@ export async function reorderText(text: string, fields: FieldSource, only?: stri
     let sorted = 0;
     for (let pass = 0; pass < MAX_PASSES; pass++)
     {
-        const p = parse(text);
+        const p = parseText(text);
         let changed = false;
         for (const open of designatedLists(p))
         {
@@ -66,7 +66,7 @@ export async function reorderText(text: string, fields: FieldSource, only?: stri
                 text = text.slice(0, plan.edit.start) + plan.edit.newText + text.slice(plan.edit.end);
                 sorted++;
                 changed = true;
-                break; // offsets moved: parse again
+                break; // offsets moved: parseText again
             }
         }
         if (!changed)

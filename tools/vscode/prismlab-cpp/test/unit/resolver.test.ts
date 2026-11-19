@@ -3,7 +3,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { test } from 'node:test';
-import { ClangdClient, FieldService, baseName, cleanType, findTool, typeFromArcana, splitJsonDocs, fieldsFromDumps } from '../../src/resolver';
+import { ClangdClient, FieldService, unqualifiedName, cleanType, findTool, typeFromArcana, splitJsonDocs, fieldsFromDumps } from '../../src/resolver';
 import { CodeformatServer, formatPipeline } from '../../src/format';
 
 const FIXTURES = path.resolve(__dirname, '..', '..', '..', 'test', 'fixtures');
@@ -19,7 +19,7 @@ test('typeFromArcana prefers the desugared type and strips qualifiers', () =>
     assert.strictEqual(typeFromArcana("InitListExpr 0x1 <a.cpp:1:2> 'int[3]'"), undefined);
     assert.strictEqual(typeFromArcana('CallExpr 0x1'), undefined);
     assert.strictEqual(cleanType('const Foo &'), 'Foo');
-    assert.strictEqual(baseName('ns::Box<int>'), 'ns::Box');
+    assert.strictEqual(unqualifiedName('ns::Box<int>'), 'ns::Box');
 });
 
 test('splitJsonDocs reads concatenated documents and strings with braces', () =>

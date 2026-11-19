@@ -6,9 +6,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { candidateFiles, lineLinksInMarkdown, pathsInCppComment, PathLink } from './doclinks';
 import { CodeformatServer, formatPipeline, computeMinimalEdit } from './format';
-import { designatedLists, enclosingBrace, ListInfo, mayHaveSideEffects, parse, Parsed, parseList, planSort, typeBefore } from './initlist';
-import { FieldInfo, FieldService, findTool, missingToolMessage, Settings } from './resolver';
+import { designatedLists, enclosingBrace, ListInfo, mayHaveSideEffects, parseText, ParsedText, parseList, planSort, typeBefore } from './initlist';
+import { FieldInfo, FieldService, findTool, missingToolMessage, PrismlabConfiguration } from './resolver';
 import { stripTags, structNameForTag, tagContextAt, tagFieldAt } from './metatag';
 
 const LANGUAGES = ['cpp', 'c'];
@@ -16,7 +17,7 @@ const SELECTOR: vscode.DocumentSelector = LANGUAGES.map((language) => ({ languag
 const MAX_HINTS_PER_REQUEST = 40;
 const MAX_SORT_PASSES = 20;
 
-function readConfiguration(): Settings
+function readConfiguration(): PrismlabConfiguration
 {
     const c = vscode.workspace.getConfiguration('prismlabCpp');
     const clangd = vscode.workspace.getConfiguration('clangd');
@@ -78,7 +79,7 @@ class Features
     }
 
     /** Type name and declaration-order fields for the '{' at token `open`; undefined when anything is unknown. */
-    async resolve(document: vscode.TextDocument, text: string, parsed: Parsed, open: number): Promise<FieldInfo | undefined>
+    async resolve(document: vscode.TextDocument, text: string, parsed: ParsedText, open: number): Promise<FieldInfo | undefined>
     {
         const file = document.uri.fsPath;
         const start = toPosition(text, parsed.tokens[open].start);
@@ -94,7 +95,7 @@ class Features
     // (a) completion ---------------------------------------------------------------------------------------------------
 
     /** Designated-initializer context at the cursor: the list, its struct and the half-typed designator; undefined elsewhere. */
-    async designatorContext(document: vscode.TextDocument, position: vscode.Position): Promise<{ parsed: Parsed; list: ListInfo; info: FieldInfo; dot: number; wordStart: number; wordEnd: number } | undefined>
+    async designatorContext(document: vscode.TextDocument, position: vscode.Position): Promise<{ parsed: ParsedText; list: ListInfo; info: FieldInfo; dot: number; wordStart: number; wordEnd: number } | undefined>
     {
         if (vscode.workspace.getConfiguration('prismlabCpp').get<string>('completion.mode', 'on') === 'off')
         {
@@ -119,7 +120,7 @@ class Features
             wordEnd++;
         }
         const text = full.slice(0, dot) + full.slice(wordEnd);
-        const parsed = parse(text);
+        const parsed = parseText(text);
         const open = enclosingBrace(parsed, dot);
         if (open < 0)
         {
@@ -242,7 +243,7 @@ class Features
             return [];
         }
         const text = document.getText();
-        const parsed = parse(text);
+        const parsed = parseText(text);
         const from = document.offsetAt(range.start);
         const to = document.offsetAt(range.end);
         const stack: string[] = [];
@@ -282,7 +283,7 @@ class Features
         return hints;
     }
 
-    private async hintType(document: vscode.TextDocument, text: string, parsed: Parsed, open: number): Promise<string | undefined>
+    private async hintType(document: vscode.TextDocument, text: string, parsed: ParsedText, open: number): Promise<string | undefined>
     {
         const key = `${document.uri.toString()}@${document.version}@${open}`;
         if (this.hintCache.has(key))
@@ -306,7 +307,7 @@ class Features
     /** Sorts one list; returns the new text, or a reason it was refused / nothing to do. */
     private async sortList(document: vscode.TextDocument, text: string, open: number): Promise<{ text?: string; message: string }>
     {
-        const parsed = parse(text);
+        const parsed = parseText(text);
         const info = await this.resolve(document, text, parsed, open);
         if (info === undefined)
         {
@@ -329,7 +330,7 @@ class Features
         const document = editor.document;
         const text = document.getText();
         const offset = document.offsetAt(editor.selection.active);
-        const parsed = parse(text);
+        const parsed = parseText(text);
         const candidates = designatedLists(parsed).filter((i) => parsed.tokens[i].start < offset && offset <= parsed.tokens[parsed.match[i]].end);
         const open = candidates.length > 0 ? candidates[candidates.length - 1] : -1; // innermost: opened last
         if (open < 0)
@@ -354,7 +355,7 @@ class Features
         const skipped = new Set<string>();
         for (let pass = 0; pass < MAX_SORT_PASSES; pass++)
         {
-            const parsed = parse(text);
+            const parsed = parseText(text);
             let changed = false;
             for (const open of designatedLists(parsed))
             {
@@ -521,6 +522,30 @@ async function hookClangdCompletion(features: Features, context: vscode.Extensio
     }
 }
 
+/** Clickable guide paths: `// Guide: docs/learn/x.md` in C and C++ comments, `[text](../a/B.h#L40)` in Markdown. Only paths of files that exist become links. */
+function provideDocumentLinks(document: vscode.TextDocument, find: (line: string) => PathLink[]): vscode.DocumentLink[]
+{
+    const links: vscode.DocumentLink[] = [];
+    const documentFolder = path.dirname(document.uri.fsPath);
+    const workspaceFolder = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath;
+    for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++)
+    {
+        for (const found of find(document.lineAt(lineNumber).text))
+        {
+            const target = candidateFiles(documentFolder, workspaceFolder, found.path).find((file) => fs.existsSync(file) && fs.statSync(file).isFile());
+            if (target === undefined)
+            {
+                continue;
+            }
+            const uri = vscode.Uri.file(target).with({ fragment: found.line === undefined ? '' : `L${found.line}` });
+            const link = new vscode.DocumentLink(new vscode.Range(lineNumber, found.start, lineNumber, found.end), uri);
+            link.tooltip = found.line === undefined ? 'Open ' + found.path : `Open ${found.path} at line ${found.line}`;
+            links.push(link);
+        }
+    }
+    return links;
+}
+
 export function activate(context: vscode.ExtensionContext): ExtensionApi
 {
     const features = new Features();
@@ -530,6 +555,8 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi
         vscode.languages.registerCompletionItemProvider(SELECTOR, { provideCompletionItems: (d, parsed) => features.complete(d, parsed) }, '.'),
         vscode.languages.registerInlayHintsProvider(SELECTOR, { provideInlayHints: (d, r, t) => features.hints(d, r, t) }),
         vscode.languages.registerCompletionItemProvider(SELECTOR, { provideCompletionItems: (d, parsed) => features.provideMetaCompletionItems(d, parsed) }, '.', '[', '(', ','),
+        vscode.languages.registerDocumentLinkProvider(SELECTOR, { provideDocumentLinks: (d) => provideDocumentLinks(d, pathsInCppComment) }),
+        vscode.languages.registerDocumentLinkProvider({ language: 'markdown', scheme: 'file' }, { provideDocumentLinks: (d) => provideDocumentLinks(d, lineLinksInMarkdown) }),
         vscode.languages.registerHoverProvider(SELECTOR, { provideHover: (d, parsed) => features.provideMetaHover(d, parsed) }),
         vscode.commands.registerCommand('prismlabCpp.toggleMetaTagsInHover', async (): Promise<string> =>
         {

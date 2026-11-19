@@ -1,15 +1,15 @@
 // Unit tests for the text-only logic: scanner, list parsing, type guess, sort planning. Run: npm run test:unit
 import * as assert from 'assert';
 import { test } from 'node:test';
-import { enclosingBrace, mayHaveSideEffects, parse, parseList, planSort, typeBefore, designatedLists } from '../../src/initlist';
+import { enclosingBrace, mayHaveSideEffects, parseText, parseList, planSort, typeBefore, designatedLists } from '../../src/initlist';
 import { matchBrackets, scan } from '../../src/cppscan';
-import { minimalEdit } from '../../src/format';
+import { computeMinimalEdit } from '../../src/format';
 
 const CATEGORY_ORDER = ['first', 'second', 'third'];
 
 function sorted(src: string, order = CATEGORY_ORDER): string
 {
-    const p = parse(src);
+    const p = parseText(src);
     const open = src.indexOf('{');
     const idx = p.tokens.findIndex((t) => t.start === open);
     const plan = planSort(p, idx, order);
@@ -37,7 +37,7 @@ test('bracket matching pairs nested brackets', () =>
 test('enclosingBrace finds the innermost open brace and ignores closed ones', () =>
 {
     const src = 'X a = { .p = {1}, . };';
-    const p = parse(src);
+    const p = parseText(src);
     const open = enclosingBrace(p, src.indexOf('. }'));
     assert.strictEqual(p.tokens[open].start, src.indexOf('{'));
     assert.strictEqual(enclosingBrace(p, src.length), -1);
@@ -46,7 +46,7 @@ test('enclosingBrace finds the innermost open brace and ignores closed ones', ()
 test('parseList reads designators, commas and comments', () =>
 {
     const src = 'X a = {\n  .first = 1, // one\n  // above\n  .third{ 3 }\n};';
-    const p = parse(src);
+    const p = parseText(src);
     const list = parseList(p, p.tokens.findIndex((t) => t.text === '{'));
     assert.deepStrictEqual(list.elements.map((e) => e.name), ['first', 'third']);
     assert.ok(list.elements[0].trailing >= 0, 'same-line comment is trailing');
@@ -67,7 +67,7 @@ test('typeBefore handles declarations, temporaries, namespaces and templates', (
     ];
     for (const [src, want] of cases)
     {
-        const p = parse(src);
+        const p = parseText(src);
         const open = p.tokens.findIndex((t) => t.text === '{');
         assert.strictEqual(typeBefore(p, open), want, src);
     }
@@ -113,7 +113,7 @@ test('side-effect detector', () =>
 {
     const effect = (value: string) =>
     {
-        const p = parse(`X a = { .first = ${value} };`);
+        const p = parseText(`X a = { .first = ${value} };`);
         const open = p.tokens.findIndex((t) => t.text === '{');
         return mayHaveSideEffects(p, parseList(p, open).elements[0]);
     };
@@ -129,12 +129,12 @@ test('side-effect detector', () =>
 
 test('designatedLists finds lists nested in values', () =>
 {
-    const p = parse('X a = { .first = { .x = 1 }, .second = {1, 2} };');
+    const p = parseText('X a = { .first = { .x = 1 }, .second = {1, 2} };');
     assert.strictEqual(designatedLists(p).length, 2);
 });
 
-test('minimalEdit', () =>
+test('computeMinimalEdit', () =>
 {
-    assert.deepStrictEqual(minimalEdit('abcdef', 'abXdef'), { start: 2, end: 3, newText: 'X' });
-    assert.strictEqual(minimalEdit('same', 'same'), undefined);
+    assert.deepStrictEqual(computeMinimalEdit('abcdef', 'abXdef'), { start: 2, end: 3, newText: 'X' });
+    assert.strictEqual(computeMinimalEdit('same', 'same'), undefined);
 });

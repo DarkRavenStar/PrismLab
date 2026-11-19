@@ -216,6 +216,23 @@ test('meta tags: completion and hover read the real meta struct, the unused fiel
     assert.ok(!outside.items.some((i) => i.kind === vscode.CompletionItemKind.Field && (typeof i.label === 'string' ? i.label : i.label.label) === 'EditorOnly'), 'no field offered outside a tag (plain word suggestions do not count)');
 });
 
+test('document links: a guide path in a comment, a path with a line, and a Markdown link with a line', async () =>
+{
+    const editor = await open(path.join(FIXTURES, 'guide_links.cpp'));
+    let links: vscode.DocumentLink[] = [];
+    for (let attempt = 0; attempt < 30 && links.length === 0; attempt++)
+    {
+        links = (await vscode.commands.executeCommand<vscode.DocumentLink[]>('vscode.executeLinkProvider', editor.document.uri)) ?? [];
+        await new Promise((r) => setTimeout(r, 200));
+    }
+    const ours = links.filter((l) => l.target?.scheme === 'file' && /learn[\\/]command-buffer\.md$|guide_links\.h$/.test(l.target.fsPath));
+    assert.deepStrictEqual(ours.map((l) => editor.document.getText(l.range)), ['learn/command-buffer.md', 'guide_links.h#L3'], 'the missing file is not a link');
+    assert.strictEqual(ours[1].target?.fragment, 'L3');
+    const guide = await open(path.join(FIXTURES, 'learn', 'command-buffer.md'));
+    const mdLinks = (await vscode.commands.executeCommand<vscode.DocumentLink[]>('vscode.executeLinkProvider', guide.document.uri)) ?? [];
+    assert.ok(mdLinks.some((l) => guide.document.getText(l.range) === '../guide_links.h#L3' && l.target?.fragment === 'L3'), 'Markdown link with a line fragment');
+});
+
 export async function run(): Promise<void>
 {
     const ext = vscode.extensions.getExtension('prismlab.prismlab-cpp');

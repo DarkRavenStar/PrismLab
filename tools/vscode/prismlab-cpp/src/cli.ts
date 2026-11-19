@@ -6,12 +6,12 @@
 // the field order from clang's JSON AST (or --fields); lists that cannot be resolved are left alone, lists that are
 // unsafe to reorder (side effects, positional elements, comments in odd places) are reported and left alone.
 //
-//   --struct T           onlyTypeName lists of this type (exact or the name without leading namespaces), e.g. gfx::Texture
-//   --fields argument,b,c       declaration order to use for --struct instead of asking clang (e.g. from metagen output)
+//   --struct T           only lists of this type (exact or the name without leading namespaces), e.g. gfx::Texture
+//   --fields a,b,c       declaration order to use for --struct instead of asking clang (e.g. from metagen output)
 //   --compile-commands-dir D   folder with compile_commands.json / compile_flags.txt
-//   --isCheckOnly              change nothing, exit 1 when argument file would change
-//   --isDryRun-run            like --isCheckOnly but exit 0
-//   -q                   print onlyTypeName the summary
+//   --check              change nothing, exit 1 when a file would change
+//   --dry-run            like --check but exit 0
+//   -q                   print only the summary
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -66,15 +66,15 @@ async function reorderInitializers(args: string[]): Promise<number>
         if (argument === '--struct') { onlyTypeName = args[++i]; }
         else if (argument === '--fields') { fixed = (args[++i] ?? '').split(',').filter((s) => s !== ''); }
         else if (argument === '--compile-commands-dir') { compileCommandsDir = path.resolve(args[++i] ?? ''); }
-        else if (argument === '--isCheckOnly') { isCheckOnly = true; }
-        else if (argument === '--isDryRun-run') { isDryRun = true; }
+        else if (argument === '--check') { isCheckOnly = true; }
+        else if (argument === '--dry-run') { isDryRun = true; }
         else if (argument === '-q') { isQuiet = true; }
         else if (argument.startsWith('-')) { console.error('unknown option ' + argument); return 2; }
         else { targets.push(argument); }
     }
     if (targets.length === 0 || (fixed !== undefined && onlyTypeName === undefined))
     {
-        console.error('usage: reorder-initializers [--struct T [--fields argument,b,c]] [--isCheckOnly|--isDryRun-run] [-q] <files or folders...>');
+        console.error('usage: reorder-initializers [--struct T [--fields a,b,c]] [--check|--dry-run] [-q] <files or folders...>');
         return 2;
     }
     const files: string[] = [];

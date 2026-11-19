@@ -15,7 +15,8 @@
     ],
     "activationEvents": [
         "onLanguage:cpp",
-        "onLanguage:c"
+        "onLanguage:c",
+        "onLanguage:markdown"
     ],
     "main": "./out/src/extension.js",
     "scripts": {
@@ -25,7 +26,7 @@
         "test:host:prismlab": "npm run compile && node out/test/host/run_prismlab.js",
         "test": "npm run test:unit",
         "test:all": "npm run test:unit && npm run test:host",
-        "package": "npm run compile && vsce package --no-dependencies --allow-missing-repository --skip-license -o dist/prismlab-cpp.vsix"
+        "package": "npm run compile && node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --no-dependencies --allow-missing-repository --skip-license -o dist/prismlab-cpp.vsix"
     },
     "contributes": {
         "grammars": [
@@ -146,10 +147,10 @@
         }
     },
     "devDependencies": {
-        "@types/node": "^22.20.5",
-        "@types/vscode": "^1.90.0",
-        "@vscode/test-electron": "^3.1.0",
-        "@vscode/vsce": "^4.1.0",
-        "typescript": "^7.0.2"
+        "@types/node": "22.20.5",
+        "@types/vscode": "1.90.0",
+        "@vscode/test-electron": "3.1.0",
+        "@vscode/vsce": "4.1.0",
+        "typescript": "7.0.2"
     }
 }
