@@ -795,6 +795,10 @@ void CheckMaterialXRoundTrip(Fixture& original)
     std::string text;
     Report report;
     TEST_REQUIRE(ExportMaterialX(before, TestCatalog(), text, report));
+    for (const Message& message : report.m_Messages)
+    {
+        std::printf("  export [%d] %s\n", static_cast<int>(message.m_Severity), message.m_Text.c_str());
+    }
     TEST_CHECK(report.m_Messages.empty());
     MaterialDescription after;
     Report importReport;

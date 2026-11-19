@@ -14,7 +14,7 @@ Rendering uses SDL3's GPU API, so the same code runs on Direct3D 12, Vulkan and 
   A CPU interpreter checks the generated shader.
 - **MaterialX interchange** (`source/material`): import and export of MaterialX 1.39 `.mtlx` files, with `open_pbr_surface` as the surface node.
   `standard_surface` and `gltf_pbr` files are read too.
-  Nodes and inputs that have no mapping are listed in a report, never dropped silently.
+  The official MaterialX library reads, validates and writes the files; nodes, inputs and outputs that have no mapping are listed in the import report as warnings.
   Use the File menu in the editor, or `prismlab_cli --import-mtlx` / `--export-mtlx` on the command line.
 - **Renderer** (`source/render`):
   - glTF 2.0 import: alpha mask and sorted alpha blending, KHR_texture_transform, samplers, emissive strength, IOR, specular, clearcoat.

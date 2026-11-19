@@ -142,10 +142,19 @@ material::ShaderServiceDestroy(service);
 
 ## MaterialX (.mtlx) import and export
 
-[MaterialX.h](MaterialX.h) reads and writes MaterialX 1.39 documents without the MaterialX SDK.
+[MaterialX.h](MaterialX.h) reads and writes MaterialX 1.39 documents.
+The file format itself is handled by the official MaterialX library (MaterialXCore and MaterialXFormat 1.39.5, vendored in `thirdparty/materialx`); the node mapping is ours.
 
-- [Xml.h](Xml.h) is a small XML reader. It handles elements, attributes, comments and entities, and limits the depth.
-- [MaterialXExport.cpp](MaterialXExport.cpp) and [MaterialXImport.cpp](MaterialXImport.cpp) map nodes.
+- [MaterialXDocument.h](MaterialXDocument.h) is the only place that calls the library.
+  The library parses the XML (with the pugixml it carries), upgrades older MaterialX versions to 1.39, validates the document and writes the text.
+  It reports errors by throwing; `MaterialXDocument.cpp` catches every exception and turns it into an ERROR line, so the rest of the material code stays exception-free.
+  What comes out is a plain table: one `mtlx::Element` row per XML element (category, name, attributes, child indices), parents before children, readable in the debugger as it is.
+- [MaterialXExport.cpp](MaterialXExport.cpp) and [MaterialXImport.cpp](MaterialXImport.cpp) map nodes between that table and `MaterialDescription`. They never see a library type.
+
+```
+ .mtlx text --ReadDocument--> MaterialX library --copy--> mtlx::Document table --ImportMaterialX--> MaterialDescription
+ .mtlx text <--WriteDocument-- MaterialX library <--copy-- mtlx::Document table <--ExportMaterialX-- MaterialDescription
+```
 
 Both directions go through `MaterialDescription` (nodes by catalogue row, links, typed values, positions). The editor document, a bare `graph::Graph` (`DescribeGraph` / `BuildGraph`) and files therefore share one path.
 
@@ -164,9 +173,16 @@ Its optional last parameter receives the index of that link (`NO_FAILED_LINK` wh
 Numbers in `.mtlx` files are read without the C locale, and `nan`, `inf` and hex floats are refused with a warning.
 A `boolean` input reads `true` as 1 and `false` as 0.
 
-Nothing is dropped silently.
-On export, a node kind without a mapping gives a warning.
+On export, a node kind without a mapping gives a warning, and the written document is validated by the library (a validation message is a warning).
 On import, an unsupported node, input or value gives a warning that names it. The input it fed stays at its default.
+These are warnings too:
+- an input of an imported node that no import step reads (an image's `default` or `layer`, a third input on a two-input node, a `surfacematerial`'s `displacementshader`); an input with neither a value nor a connection says nothing and is not listed;
+- an `output` name the source node does not have (it used to read the first output);
+- a `prismlab-slot-<n>` file past the last slot (slot 3 is used);
+- a second element with the name of an earlier one in the same parent (the library keeps the first);
+- an `xi:include` (never followed: files are not opened on behalf of a document).
+
+The library's own validation messages for an imported file are INFO lines: the warnings above already name what the import leaves out.
 `material::AreEquivalent(a, b, catalogue, tolerance, &difference)` compares two descriptions.
 It compares kinds, links and effective values, and ignores positions.
 The round-trip tests use it.
@@ -255,6 +271,8 @@ The service starts no thread of its own.
   - MaterialX round trips of the graph fixtures.
   - The exporter against [tests/golden/copper.mtlx](tests/golden/copper.mtlx).
   - The importer against the hand-written files in [tests/mtlx](tests/mtlx), and against malformed and truncated input.
+  - The library boundary: escaping, malformed text, a foreign root, a tree deeper than the library allows, `xi:include` and duplicate names, a 1.38 file upgraded.
+  - Every dropped input, output name, texture slot and duplicate name is reported, and what is kept round-trips without warnings.
   - The catalogue built from the records, and bad records.
   - The interpreter against hand-computed values: every node kind, baked and parameter mode, before and after optimisation.
   - Folding, CSE and DCE counts.

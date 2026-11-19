@@ -1,14 +1,15 @@
 // source/material/MaterialXImport.cpp
 // MaterialX reader: .mtlx text -> MaterialDescription (see MaterialX.h and the README for the node mapping).
-// Steps: parse the XML; index every node element (top level and inside plain nodegraphs); classify each by category and
-// type; choose the nodes to import; create one description node per mapped element; then read inputs, links and values
-// per node. Anything that cannot be mapped is reported and left at its default, never dropped silently.
+// Steps: the MaterialX library reads the file into the element table (MaterialXDocument.h); index every node element (top
+// level and inside plain nodegraphs); classify each by category and type; choose the nodes to import; create one
+// description node per mapped element; then read inputs, links and values per node. A node, input, output or value that
+// cannot be mapped is reported (WARNING) and left at its default; inputs no step reads are listed by ReportUnreadInputs.
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
 
 #include <material/MaterialXMapping.h>
-#include <material/Xml.h>
+#include <material/MaterialXDocument.h>
 
 namespace material
 {
@@ -75,7 +76,8 @@ struct Importer
     const NodeCatalog& m_Catalogue;
     MaterialDescription& m_Description;
     Report& m_Report;
-    xml::Document m_Xml;
+    Document m_File;  // the .mtlx file as the plain element table (MaterialXDocument.h)
+    std::vector<u8> m_IsInputRead;  // by element: an <input> some import step looked up; the rest is reported
     std::vector<Node> m_Nodes;
     std::unordered_map<std::string, u32> m_NodeByKey;  // prefix + name -> index in m_Nodes
     std::vector<u8> m_HasPosition;  // by description node
@@ -84,9 +86,9 @@ struct Importer
     u32 m_SeparateKind = INVALID_TYPE;
 };
 
-const xml::Element& ElementOf(const Importer& importer, u32 element)
+const Element& ElementOf(const Importer& importer, u32 element)
 {
-    return importer.m_Xml.m_Elements[element];
+    return importer.m_File.m_Elements[element];
 }
 
 std::string Label(const Importer&, const Node& node)
@@ -99,14 +101,16 @@ void Warn(Importer& importer, std::string text)
     importer.m_Report.Add(Severity::WARNING, std::move(text));
 }
 
-// The <input> child named `name`, or NONE.
-u32 FindInputElement(const Importer& importer, u32 element, std::string_view name)
+// The <input> child named `name`, or NONE. The input counts as read: the step that asked for it uses it or reports it,
+// and ReportUnreadInputs lists every input no step asked for.
+u32 FindInputElement(Importer& importer, u32 element, std::string_view name)
 {
     for (const u32 child : ElementOf(importer, element).m_Children)
     {
-        const xml::Element& candidate = ElementOf(importer, child);
-        if (candidate.m_Name == "input" && xml::AttributeOr(candidate, "name") == name)
+        const Element& candidate = ElementOf(importer, child);
+        if (candidate.m_Category == "input" && candidate.m_Name == name)
         {
+            importer.m_IsInputRead[child] = 1;
             return child;
         }
     }
@@ -130,20 +134,20 @@ u32 ComponentsOfTypeName(std::string_view type)
     return 0;
 }
 
-bool IsNodeElement(const xml::Element& element)
+bool IsNodeElement(const Element& element)
 {
     static const char* const NON_NODES[] = { "nodedef",     "nodegraph",    "output",         "implementation",
                                              "typedef",     "look",         "materialassign", "variantassign",
                                              "variantset",  "collection",   "geominfo",       "unitdef",
                                              "unittypedef", "attributedef", "targetdef",      "visibility",
                                              "property",    "propertyset",  "input",          "token" };
-    if (!xml::FindAttribute(element, "type"))
+    if (!FindAttribute(element, "type"))
     {
         return false;
     }
     for (const char* name : NON_NODES)
     {
-        if (element.m_Name == name)
+        if (element.m_Category == name)
         {
             return false;
         }
@@ -154,8 +158,8 @@ bool IsNodeElement(const xml::Element& element)
 // Decides how a node element is imported (role, kind, surface variant).
 void Classify(Importer& importer, Node& node)
 {
-    const xml::Element& element = ElementOf(importer, node.m_Element);
-    const std::string_view type = xml::AttributeOr(element, "type");
+    const Element& element = ElementOf(importer, node.m_Element);
+    const std::string_view type = AttributeOr(element, "type");
     const std::string& category = node.m_Category;
     const bool isHelperName = node.m_Name.find(HELPER_MARK) != std::string::npos;
     if (category == "convert")
@@ -172,7 +176,7 @@ void Classify(Importer& importer, Node& node)
     if (category == "multiply" && type == "vector2")
     {
         const u32 second = FindInputElement(importer, node.m_Element, "in2");
-        if (second != NONE && xml::AttributeOr(ElementOf(importer, second), "type") == "float")
+        if (second != NONE && AttributeOr(ElementOf(importer, second), "type") == "float")
         {
             node.m_Role = Role::UV_SCALE;
             return;
@@ -223,14 +227,14 @@ KindMapping MappingOfNode(const Importer& importer, const Node& node)
 
 void IndexNodes(Importer& importer)
 {
-    const xml::Element& root = ElementOf(importer, importer.m_Xml.m_Root);
+    const Element& root = ElementOf(importer, importer.m_File.m_Root);
     auto addNode = [&](u32 element, const std::string& prefix)
     {
-        const xml::Element& source = ElementOf(importer, element);
+        const Element& source = ElementOf(importer, element);
         Node node;
         node.m_Element = element;
-        node.m_Name = std::string(xml::AttributeOr(source, "name"));
-        node.m_Category = source.m_Name;
+        node.m_Name = source.m_Name;
+        node.m_Category = source.m_Category;
         node.m_Prefix = prefix;
         Classify(importer, node);
         importer.m_NodeByKey[prefix + node.m_Name] = static_cast<u32>(importer.m_Nodes.size());
@@ -238,10 +242,10 @@ void IndexNodes(Importer& importer)
     };
     for (const u32 child : root.m_Children)
     {
-        const xml::Element& element = ElementOf(importer, child);
-        if (element.m_Name == "nodegraph" && !xml::FindAttribute(element, "nodedef"))
+        const Element& element = ElementOf(importer, child);
+        if (element.m_Category == "nodegraph" && !FindAttribute(element, "nodedef"))
         {
-            const std::string prefix = std::string(xml::AttributeOr(element, "name")) + "/";
+            const std::string prefix = element.m_Name + "/";
             for (const u32 inner : element.m_Children)
             {
                 if (IsNodeElement(ElementOf(importer, inner)))
@@ -250,16 +254,7 @@ void IndexNodes(Importer& importer)
                 }
             }
         }
-        else if (element.m_Name == "xi:include")
-        {
-            Warn
-            (
-                importer,
-                "xi:include '" + std::string(xml::AttributeOr(element, "href")) +
-                    "' is not followed: its nodes are missing"
-            );
-        }
-        else if (IsNodeElement(element))
+        else if (IsNodeElement(element))  // (xi:include never reaches the table: ReadDocument reports it)
         {
             addNode(child, "");
         }
@@ -272,31 +267,31 @@ void IndexNodes(Importer& importer)
 // `outputName` receives the "output" attribute (separate3). Handles `nodename` and `nodegraph` + `output`.
 u32 ResolveConnection(const Importer& importer, const Node& consumer, u32 inputElement, std::string& outputName)
 {
-    const xml::Element& input = ElementOf(importer, inputElement);
-    outputName = std::string(xml::AttributeOr(input, "output"));
-    if (const std::string* nodeName = xml::FindAttribute(input, "nodename"))
+    const Element& input = ElementOf(importer, inputElement);
+    outputName = std::string(AttributeOr(input, "output"));
+    if (const std::string* nodeName = FindAttribute(input, "nodename"))
     {
         const auto found = importer.m_NodeByKey.find(consumer.m_Prefix + *nodeName);
         return found == importer.m_NodeByKey.end() ? NONE : found->second;
     }
-    if (const std::string* graphName = xml::FindAttribute(input, "nodegraph"))
+    if (const std::string* graphName = FindAttribute(input, "nodegraph"))
     {
-        const xml::Element& root = ElementOf(importer, importer.m_Xml.m_Root);
+        const Element& root = ElementOf(importer, importer.m_File.m_Root);
         for (const u32 child : root.m_Children)
         {
-            const xml::Element& graphElement = ElementOf(importer, child);
-            if (graphElement.m_Name != "nodegraph" || xml::AttributeOr(graphElement, "name") != *graphName)
+            const Element& graphElement = ElementOf(importer, child);
+            if (graphElement.m_Category != "nodegraph" || graphElement.m_Name != *graphName)
             {
                 continue;
             }
             for (const u32 outputChild : graphElement.m_Children)
             {
-                const xml::Element& output = ElementOf(importer, outputChild);
-                if (output.m_Name == "output" && (outputName.empty() || xml::AttributeOr(output, "name") == outputName))
+                const Element& output = ElementOf(importer, outputChild);
+                if (output.m_Category == "output" && (outputName.empty() || output.m_Name == outputName))
                 {
-                    const std::string_view target = xml::AttributeOr(output, "nodename");
+                    const std::string_view target = AttributeOr(output, "nodename");
                     const auto found = importer.m_NodeByKey.find(*graphName + "/" + std::string(target));
-                    outputName = std::string(xml::AttributeOr(output, "output"));
+                    outputName = std::string(AttributeOr(output, "output"));
                     return found == importer.m_NodeByKey.end() ? NONE : found->second;
                 }
             }
@@ -305,9 +300,14 @@ u32 ResolveConnection(const Importer& importer, const Node& consumer, u32 inputE
     return NONE;
 }
 
-// Output position of a multioutput node by its MaterialX output name (0 when absent or unknown).
+// Output position of a multioutput node by its MaterialX output name: 0 when the name is absent (the first output),
+// NONE when the node has no output of that name.
 u32 OutputIndexByName(const KindMapping& mapping, std::string_view name)
 {
+    if (name.empty())
+    {
+        return 0;
+    }
     for (u32 index = 0; index < mapping.m_Catalogue->m_OutputCount[mapping.m_NodeType]; ++index)
     {
         if (name == mapping.OutputName(index))
@@ -315,16 +315,16 @@ u32 OutputIndexByName(const KindMapping& mapping, std::string_view name)
             return index;
         }
     }
-    return 0;
+    return NONE;
 }
 
-Source ReadValue(Importer& importer, const Node& consumer, std::string_view inputName, const xml::Element& input)
+Source ReadValue(Importer& importer, const Node& consumer, std::string_view inputName, const Element& input)
 {
     Source source;
-    const std::string_view type = xml::AttributeOr(input, "type");
+    const std::string_view type = AttributeOr(input, "type");
     const u32 count = ComponentsOfTypeName(type);
     Vec4 value;
-    const std::string_view valueText = xml::AttributeOr(input, "value");
+    const std::string_view valueText = AttributeOr(input, "value");
     const bool isRead = type == "boolean" ? ParseBoolean(valueText, value.m_X) : ParseValue(valueText, count, value);
     if (count == 0 || !isRead)
     {
@@ -332,7 +332,7 @@ Source ReadValue(Importer& importer, const Node& consumer, std::string_view inpu
         (
             importer,
             Label(importer, consumer) + ": input '" + std::string(inputName) + "' has a value of type '" +
-                std::string(type) + "' that cannot be read (" + std::string(xml::AttributeOr(input, "value")) + ")"
+                std::string(type) + "' that cannot be read (" + std::string(AttributeOr(input, "value")) + ")"
         );
         return source;
     }
@@ -373,6 +373,16 @@ Source SourceOfNode(
             source.m_Output = MappingOfNode(importer, target).m_Form == Form::SEPARATE
                                   ? OutputIndexByName(MappingOfNode(importer, target), outputName)
                                   : 0;
+            if (source.m_Output == NONE)
+            {
+                Warn
+                (
+                    importer,
+                    Label(importer, consumer) + ": input '" + std::string(inputName) + "' reads output '" + outputName +
+                        "' of " + Label(importer, target) + ", which has no such output (left at its default)"
+                );
+                return Source{};
+            }
             if (target.m_Description == NONE)
             {
                 source = Source{};
@@ -404,7 +414,7 @@ Source SourceOfNode(
                 (
                     importer,
                     "unsupported node " + Label(importer, target) + " (type " +
-                        std::string(xml::AttributeOr(ElementOf(importer, target.m_Element), "type")) + "): " +
+                        std::string(AttributeOr(ElementOf(importer, target.m_Element), "type")) + "): " +
                         Label(importer, consumer) + " input '" + std::string(inputName) + "' is left at its default"
                 );
                 target.m_IsReported = true;
@@ -421,19 +431,19 @@ Source ReadInputFromElement(
     u32 depth
 )
 {
-    const xml::Element& input = ElementOf(importer, inputElement);
-    if (xml::FindAttribute(input, "interfacename"))
+    const Element& input = ElementOf(importer, inputElement);
+    if (FindAttribute(input, "interfacename"))
     {
         Warn
         (
             importer,
             Label(importer, consumer) + ": input '" + std::string(inputName) + "' uses interfacename '" +
-                std::string(xml::AttributeOr(input, "interfacename")) +
+                std::string(AttributeOr(input, "interfacename")) +
                 "', which is not supported (left at its default)"
         );
         return Source{};
     }
-    if (xml::FindAttribute(input, "nodename") || xml::FindAttribute(input, "nodegraph"))
+    if (FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph"))
     {
         std::string outputName;
         const u32 sourceIndex = ResolveConnection(importer, consumer, inputElement, outputName);
@@ -449,7 +459,7 @@ Source ReadInputFromElement(
         }
         return SourceOfNode(importer, consumer, inputName, sourceIndex, outputName, depth);
     }
-    if (xml::FindAttribute(input, "value"))
+    if (FindAttribute(input, "value"))
     {
         return ReadValue(importer, consumer, inputName, input);
     }
@@ -659,7 +669,22 @@ u32 TextureSlotOf(Importer& importer, const Node& node, std::string_view file)
     if (file.substr(0, prefix.size()) == prefix && file.size() > prefix.size() && file[prefix.size()] >= '0' &&
         file[prefix.size()] <= '9')
     {
-        return std::min(static_cast<u32>(file[prefix.size()] - '0'), TEXTURE_SLOT_LIMIT - 1);
+        // "prismlab-slot-<n>.png": every digit of n counts, and a slot past the last one is said, not clamped quietly.
+        u32 slot = 0;
+        for (size_t at = prefix.size(); at < file.size() && file[at] >= '0' && file[at] <= '9' && slot < TEXTURE_SLOT_LIMIT; ++at)
+        {
+            slot = slot * 10 + static_cast<u32>(file[at] - '0');
+        }
+        if (slot >= TEXTURE_SLOT_LIMIT)
+        {
+            Warn
+            (
+                importer,
+                Label(importer, node) + ": file '" + std::string(file) + "' names a texture slot past the last one (" +
+                    std::to_string(TEXTURE_SLOT_LIMIT - 1) + "): slot " + std::to_string(TEXTURE_SLOT_LIMIT - 1) + " is used"
+            );
+        }
+        return std::min(slot, TEXTURE_SLOT_LIMIT - 1);
     }
     const std::string key(file);
     const auto found = importer.m_TextureSlots.find(key);
@@ -697,7 +722,7 @@ void ImportImage(Importer& importer, const Node& node)
     const std::string label = Label(importer, node);
     const u32 fileElement = FindInputElement(importer, node.m_Element, "file");
     const std::string_view file =
-        fileElement == NONE ? std::string_view() : xml::AttributeOr(ElementOf(importer, fileElement), "value");
+        fileElement == NONE ? std::string_view() : AttributeOr(ElementOf(importer, fileElement), "value");
     Apply(importer, node.m_Description, 2, ValueSource(static_cast<f32>(TextureSlotOf(importer, node, file))), label);
     const u32 texcoord = FindInputElement(importer, node.m_Element, MappingOfNode(importer, node).InputName(0));
     if (texcoord != NONE)
@@ -726,7 +751,7 @@ void ImportImage(Importer& importer, const Node& node)
     {
         const u32 element = FindInputElement(importer, node.m_Element, mode);
         const std::string_view value =
-            element == NONE ? std::string_view() : xml::AttributeOr(ElementOf(importer, element), "value");
+            element == NONE ? std::string_view() : AttributeOr(ElementOf(importer, element), "value");
         if (!value.empty() && value != "periodic")
         {
             Warn
@@ -738,7 +763,7 @@ void ImportImage(Importer& importer, const Node& node)
     }
     const u32 filter = FindInputElement(importer, node.m_Element, "filtertype");
     const std::string_view filterValue =
-        filter == NONE ? std::string_view() : xml::AttributeOr(ElementOf(importer, filter), "value");
+        filter == NONE ? std::string_view() : AttributeOr(ElementOf(importer, filter), "value");
     if (!filterValue.empty() && filterValue != "linear")
     {
         Warn
@@ -929,14 +954,14 @@ void ImportSurface(Importer& importer, const Node& node)
     // Inputs of the shader that PrismLab's subset does not have: reported unless they are switched off.
     for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
     {
-        const xml::Element& input = ElementOf(importer, child);
-        const std::string name(xml::AttributeOr(input, "name"));
-        if (input.m_Name != "input" || std::find(used.begin(), used.end(), name) != used.end())
+        const Element& input = ElementOf(importer, child);
+        const std::string& name = input.m_Name;
+        if (input.m_Category != "input" || std::find(used.begin(), used.end(), name) != used.end())
         {
             continue;
         }
-        const std::string_view value = xml::AttributeOr(input, "value");
-        const bool isConnected = xml::FindAttribute(input, "nodename") || xml::FindAttribute(input, "nodegraph");
+        const std::string_view value = AttributeOr(input, "value");
+        const bool isConnected = FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph");
         const bool isOff = !isConnected && name.size() > 7 && name.compare(name.size() - 7, 7, "_weight") == 0 &&
                            (value == "0" || value == "0.0");
         if (!isOff && (isConnected || !value.empty()))
@@ -969,13 +994,13 @@ void ImportNodeLinks(Importer& importer, const Node& node)
         case Form::TEXCOORD:
         {
             const u32 index = FindInputElement(importer, node.m_Element, "index");
-            if (index != NONE && xml::AttributeOr(ElementOf(importer, index), "value") != "0")
+            if (index != NONE && AttributeOr(ElementOf(importer, index), "value") != "0")
             {
                 Warn
                 (
                     importer,
                     label + ": only UV set 0 is available, index " +
-                        std::string(xml::AttributeOr(ElementOf(importer, index), "value")) + " reads set 0"
+                        std::string(AttributeOr(ElementOf(importer, index), "value")) + " reads set 0"
                 );
             }
             break;
@@ -984,7 +1009,7 @@ void ImportNodeLinks(Importer& importer, const Node& node)
         {
             const u32 space = FindInputElement(importer, node.m_Element, "space");
             const std::string_view value =
-                space == NONE ? std::string_view() : xml::AttributeOr(ElementOf(importer, space), "value");
+                space == NONE ? std::string_view() : AttributeOr(ElementOf(importer, space), "value");
             if (!value.empty() && value != "world")
             {
                 Warn
@@ -1050,7 +1075,7 @@ void IncludeReachable(Importer& importer, u32 start)
         const Node& node = importer.m_Nodes[index];
         for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
         {
-            if (ElementOf(importer, child).m_Name != "input")
+            if (ElementOf(importer, child).m_Category != "input")
             {
                 continue;
             }
@@ -1097,6 +1122,36 @@ void LayoutUnpositioned(Importer& importer)
     }
 }
 
+// Every <input> of an imported node that no import step asked for: an input PrismLab has no equivalent for (an image's
+// `default` or `layer`, an extra input on a math node, a surfacematerial's `displacementshader`). Surface shaders report
+// their own leftovers (ImportSurface), so they are skipped here. An input with neither a value nor a connection says
+// nothing and is not reported.
+void ReportUnreadInputs(Importer& importer)
+{
+    for (const Node& node : importer.m_Nodes)
+    {
+        if (node.m_Description == NONE || node.m_Role == Role::SURFACE)
+        {
+            continue;
+        }
+        for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
+        {
+            const Element& input = ElementOf(importer, child);
+            const bool isSet = FindAttribute(input, "value") || FindAttribute(input, "nodename") ||
+                               FindAttribute(input, "nodegraph") || FindAttribute(input, "interfacename");
+            if (input.m_Category != "input" || importer.m_IsInputRead[child] || !isSet)
+            {
+                continue;
+            }
+            Warn
+            (
+                importer,
+                Label(importer, node) + ": input '" + input.m_Name + "' has no equivalent in PrismLab and is ignored"
+            );
+        }
+    }
+}
+
 bool ParseFloat(std::string_view text, f32& out)
 {
     Vec4 value;
@@ -1118,20 +1173,16 @@ bool ImportMaterialX(
 )
 {
     description = MaterialDescription{};
-    Importer importer{ catalogue, description, report, {}, {}, {}, {}, {}, INVALID_TYPE, INVALID_TYPE };
-    std::string error;
-    if (!xml::Parse(text, importer.m_Xml, &error))
+    Importer importer{ catalogue, description, report, {}, {}, {}, {}, {}, {}, INVALID_TYPE, INVALID_TYPE };
+    // The MaterialX library parses, upgrades older versions to 1.39 and validates; it reports a non-XML file, a root
+    // other than <materialx> and what it skips (MaterialXDocument.h).
+    if (!ReadDocument(text, importer.m_File, report))
     {
-        report.Add(Severity::ERROR, "MaterialX import: the file is not valid XML (" + error + ")");
         return false;
     }
-    const xml::Element& root = ElementOf(importer, importer.m_Xml.m_Root);
-    if (root.m_Name != "materialx")
-    {
-        report.Add(Severity::ERROR, "MaterialX import: the root element is <" + root.m_Name + ">, not <materialx>");
-        return false;
-    }
-    const std::string_view version = xml::AttributeOr(root, "version");
+    importer.m_IsInputRead.assign(importer.m_File.m_Elements.size(), 0);
+    const Element& root = ElementOf(importer, importer.m_File.m_Root);
+    const std::string_view version = AttributeOr(root, "version");
     if (version.empty())
     {
         Warn(importer, "the <materialx> element has no version attribute");
@@ -1216,11 +1267,11 @@ bool ImportMaterialX(
         {
             continue;
         }
-        const xml::Element& element = ElementOf(importer, node.m_Element);
+        const Element& element = ElementOf(importer, node.m_Element);
         f32 x = 0.0f;
         f32 y = 0.0f;
         const bool hasPosition =
-            ParseFloat(xml::AttributeOr(element, "xpos"), x) && ParseFloat(xml::AttributeOr(element, "ypos"), y);
+            ParseFloat(AttributeOr(element, "xpos"), x) && ParseFloat(AttributeOr(element, "ypos"), y);
         node.m_Description =
             AddDescriptionNode(importer, node.m_Type, { x * POSITION_UNIT, y * POSITION_UNIT }, hasPosition);
     }
@@ -1256,11 +1307,12 @@ bool ImportMaterialX(
             (
                 importer,
                 "unsupported node " + Label(importer, node) + " (type " +
-                    std::string(xml::AttributeOr(ElementOf(importer, node.m_Element), "type")) + ") is not imported"
+                    std::string(AttributeOr(ElementOf(importer, node.m_Element), "type")) + ") is not imported"
             );
             node.m_IsReported = true;
         }
     }
+    ReportUnreadInputs(importer);
     LayoutUnpositioned(importer);
     return true;
 }

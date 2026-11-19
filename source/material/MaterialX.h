@@ -1,11 +1,12 @@
 // source/material/MaterialX.h
 // MaterialX (.mtlx, version 1.39) import and export for material graphs (docs: source/material/README.md "MaterialX").
 // The surface node is `open_pbr_surface`, the rest are standard MaterialX nodes; `standard_surface` and `gltf_pbr` are read
-// and mapped to the OpenPbrSurface subset. No MaterialX SDK: the XML is read by material/Xml.h.
+// and mapped to the OpenPbrSurface subset. The official MaterialX library reads, upgrades, validates and writes the
+// files; it is called only from MaterialXDocument.cpp, which turns its exceptions into ERROR messages (MaterialXDocument.h).
 //
 // Both directions go through MaterialDescription, a flat list of nodes, links and typed values, so the editor document,
-// a bare engine graph (DescribeGraph / BuildGraph) and the files all share one path. Nothing is dropped silently: every
-// node, input or value that has no equivalent produces a Message in the Report.
+// a bare engine graph (DescribeGraph / BuildGraph) and the files all share one path. Every node, input, output name or
+// value of the file that has no equivalent produces a WARNING Message in the Report (README "MaterialX" lists them).
 //
 // USAGE:
 //   material::MaterialDescription description; material::Report report;

@@ -1,5 +1,5 @@
 // source/material/tests/MaterialXTests.cpp
-// MaterialX interchange tests: the XML reader, the exporter (golden text), the importer against hand-written files in
+// MaterialX interchange tests: the library boundary (MaterialXDocument.h), the exporter (golden text), the importer against hand-written files in
 // tests/mtlx (open_pbr_surface, standard_surface, gltf_pbr, unsupported nodes), malformed and truncated input, and the
 // round trip description -> .mtlx -> description with the interpreter result compared before and after.
 // The round trip of the graph fixtures of MaterialTests.cpp lives there (RoundTrip... cases).
@@ -13,7 +13,7 @@
 #include <material/Compiler.h>
 #include <material/MaterialX.h>
 #include <material/NodeCatalog.h>
-#include <material/Xml.h>
+#include <material/MaterialXDocument.h>
 #include <reflect/Registry.h>
 #include <test/TestFramework.h>
 
@@ -192,35 +192,71 @@ bool SameSurface(const MaterialSurface& a, const MaterialSurface& b)
 }
 }  // namespace
 
-TEST_CASE(XmlReaderParsesAndRejects)
+// The library boundary: .mtlx text <-> element table. Escaped attribute values come back decoded and are escaped again on
+// write; malformed text, a foreign root and a too-deep tree are an ERROR (the library's exception is caught); an xi:include
+// and a second element with an existing name are reported, not skipped quietly; an older version is upgraded.
+TEST_CASE(MaterialXDocumentReadsWritesAndRejects)
 {
-    xml::Document document;
-    std::string error;
-    const char* good =
-        "\xEF\xBB\xBF<?xml version=\"1.0\"?>\n<!DOCTYPE x>\n<!-- c --><a x=\"1 &amp; 2\" y='&#65;&#x42;&quot;'>\n"
-        "  text <b/><![CDATA[ <ignored> ]]><c z=\"&lt;&gt;&apos;\"></c></a>";
-    TEST_REQUIRE(xml::Parse(good, document, &error));
-    TEST_CHECK(document.m_Elements.size() == 3);
-    const xml::Element& root = document.m_Elements[document.m_Root];
-    TEST_CHECK(root.m_Name == "a" && root.m_Children.size() == 2);
-    TEST_CHECK(xml::AttributeOr(root, "x") == "1 & 2");
-    TEST_CHECK(xml::AttributeOr(root, "y") == "AB\"");
-    TEST_CHECK(xml::AttributeOr(document.m_Elements[root.m_Children[1]], "z") == "<>'");
-    TEST_CHECK(xml::EscapeAttribute("a<&\"'>") == "a&lt;&amp;&quot;&apos;&gt;");
+    mtlx::Document document;
+    Report report;
+    const char* good = "\xEF\xBB\xBF<?xml version=\"1.0\"?>\n<!-- c --><materialx version=\"1.39\">\n"
+                       "  <constant name=\"c\" type=\"float\" doc=\"1 &amp; 2 &lt;&gt; &#65;&quot;\"><input name=\"value\" type=\"float\" value=\"0.5\" /></constant>"
+                       "</materialx>";
+    TEST_REQUIRE(mtlx::ReadDocument(good, document, report));
+    const mtlx::Element& root = document.m_Elements[document.m_Root];
+    TEST_CHECK(root.m_Category == "materialx" && root.m_Children.size() == 1);
+    const mtlx::Element& constant = document.m_Elements[root.m_Children[0]];
+    TEST_CHECK(constant.m_Category == "constant" && constant.m_Name == "c");
+    TEST_CHECK(mtlx::AttributeOr(constant, "doc") == "1 & 2 <> A\"");
+    TEST_CHECK(mtlx::FindChild(document, root.m_Children[0], "input", "value") != mtlx::NO_ELEMENT);
+    std::string written;
+    TEST_REQUIRE(mtlx::WriteDocument(document, written, report));
+    // & and " are escaped; < and > are written as they are: MaterialX patches its pugixml to allow angle brackets in
+    // attribute values (thirdparty/materialx/source/MaterialXFormat/External/PugiXML/pugixml.cpp, text_output_escaped).
+    TEST_CHECK_MESSAGE(written.find("doc=\"1 &amp; 2 <> A&quot;\"") != std::string::npos, written.c_str());
+    mtlx::Document again;
+    TEST_REQUIRE(mtlx::ReadDocument(written, again, report));
+    TEST_CHECK(mtlx::AttributeOr(again.m_Elements[again.m_Elements[again.m_Root].m_Children[0]], "doc") == "1 & 2 <> A\"");
 
-    const char* bad[] = { "",      "<a>",       "<a></b>",       "<a x=1/>", "<a x=\"1/>", "<a><!-- x </a>",
-                          "<a x>", "just text", "<a><b></a></b>" };
+    const char* bad[] = { "", "<a>", "<materialx></b>", "<materialx x=1/>", "<materialx x=\"1/>", "just text", "<other/>" };
     for (const char* text : bad)
     {
-        error.clear();
-        TEST_CHECK_MESSAGE(!xml::Parse(text, document, &error) && !error.empty(), text);
+        Report badReport;
+        TEST_CHECK_MESSAGE(!mtlx::ReadDocument(text, document, badReport) && badReport.Count(Severity::ERROR) == 1, text);
     }
-    std::string deep;
-    for (u32 i = 0; i < xml::MAX_XML_DEPTH + 8; ++i)
+    std::string deep = "<materialx version=\"1.39\">";
+    for (u32 i = 0; i < 400; ++i)
     {
-        deep += "<n>";
+        deep += "<nodegraph name=\"g" + std::to_string(i) + "\">";
     }
-    TEST_CHECK(!xml::Parse(deep, document, &error));
+    for (u32 i = 0; i < 400; ++i)
+    {
+        deep += "</nodegraph>";
+    }
+    deep += "</materialx>";
+    Report deepReport;
+    TEST_CHECK(!mtlx::ReadDocument(deep, document, deepReport) && deepReport.Count(Severity::ERROR) == 1);
+
+    Report skippedReport;
+    const char* skipped = "<materialx version=\"1.39\" xmlns:xi=\"http://www.w3.org/2001/XInclude\">"
+                          "<xi:include href=\"C:/secret/other.mtlx\" />"
+                          "<constant name=\"twice\" type=\"float\" /><constant name=\"twice\" type=\"color3\" /></materialx>";
+    TEST_REQUIRE(mtlx::ReadDocument(skipped, document, skippedReport));
+    TEST_CHECK(HasMessage(skippedReport, Severity::WARNING, "xi:include 'C:/secret/other.mtlx' is not followed"));
+    TEST_CHECK(HasMessage(skippedReport, Severity::WARNING, "constant 'twice' in <materialx> has the name of an earlier element"));
+    TEST_CHECK(document.m_Elements[document.m_Root].m_Children.size() == 1);
+
+    // MaterialX 1.38 is upgraded by the library on read.
+    Report oldReport;
+    TEST_REQUIRE(mtlx::ReadDocument("<materialx version=\"1.38\"><constant name=\"c\" type=\"float\" /></materialx>", document, oldReport));
+    TEST_CHECK(mtlx::AttributeOr(document.m_Elements[document.m_Root], "version") == "1.39");
+
+    // A table the library refuses (two children with one name) is an ERROR, not an exception.
+    mtlx::Document twice = mtlx::MakeDocument();
+    mtlx::AddElement(twice, twice.m_Root, "constant", "same");
+    mtlx::AddElement(twice, twice.m_Root, "constant", "same");
+    Report twiceReport;
+    TEST_CHECK(!mtlx::WriteDocument(twice, written, twiceReport) && twiceReport.Count(Severity::ERROR) == 1);
 }
 
 TEST_CASE(ExportOfSampleMatchesGoldenAndIsWellFormed)
@@ -230,10 +266,13 @@ TEST_CASE(ExportOfSampleMatchesGoldenAndIsWellFormed)
     std::string text;
     Report report;
     TEST_REQUIRE(ExportMaterialX(sample, Catalog(), text, report));
+    PrintReport(report);
     TEST_CHECK(report.m_Messages.empty());
-    xml::Document document;
-    std::string error;
-    TEST_CHECK_MESSAGE(xml::Parse(text, document, &error), error.c_str());
+    mtlx::Document document;
+    Report readReport;
+    TEST_CHECK(mtlx::ReadDocument(text, document, readReport));
+    PrintReport(readReport);
+    TEST_CHECK(readReport.m_Messages.empty());
     TEST_CHECK(text.find("<open_pbr_surface") != std::string::npos);
     TEST_CHECK(text.find("<surfacematerial") != std::string::npos);
     TEST_CHECK(text.find("<checkerboard") != std::string::npos);
@@ -615,6 +654,55 @@ TEST_CASE(BatchImportAndExportRunOnTheCallersJobSystem)
             again == exports[i].m_Text
         );
     }
+}
+
+// What the importer used to drop without a word: inputs no import step reads (an image's
+// `default`, a third input on a two-input node, a surfacematerial's `displacementshader`), an output name the node does
+// not have, a texture slot past the last one, a second node with an existing name. Each is a WARNING now, and what is kept
+// survives an export and a second import unchanged and without warnings.
+TEST_CASE(ImportReportsWhatItDropsAndTheRestRoundTrips)
+{
+    const char* text =
+        "<materialx version=\"1.39\">"
+        "<image name=\"img\" type=\"color3\"><input name=\"file\" type=\"filename\" value=\"prismlab-slot-12.png\" />"
+        "<input name=\"default\" type=\"color3\" value=\"1, 0, 1\" /></image>"
+        "<multiply name=\"tint\" type=\"color3\"><input name=\"in1\" type=\"color3\" nodename=\"img\" />"
+        "<input name=\"in2\" type=\"color3\" value=\"0.5, 0.5, 0.5\" /><input name=\"in3\" type=\"float\" value=\"2\" /></multiply>"
+        "<constant name=\"tint\" type=\"float\"><input name=\"value\" type=\"float\" value=\"7\" /></constant>"
+        "<separate3 name=\"split\" type=\"multioutput\"><input name=\"in\" type=\"vector3\" value=\"0.1, 0.2, 0.3\" /></separate3>"
+        "<open_pbr_surface name=\"s\" type=\"surfaceshader\"><input name=\"base_color\" type=\"color3\" nodename=\"tint\" />"
+        "<input name=\"base_metalness\" type=\"float\" nodename=\"split\" output=\"outw\" /></open_pbr_surface>"
+        "<surfacematerial name=\"m\" type=\"material\"><input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" />"
+        "<input name=\"displacementshader\" type=\"displacementshader\" nodename=\"s\" /></surfacematerial>"
+        "</materialx>";
+    MaterialDescription d;
+    Report report;
+    TEST_REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
+    PrintReport(report);
+    TEST_CHECK(HasMessage(report, Severity::WARNING, "image 'img': input 'default' has no equivalent"));
+    TEST_CHECK(HasMessage(report, Severity::WARNING, "multiply 'tint': input 'in3' has no equivalent"));
+    TEST_CHECK(HasMessage(report, Severity::WARNING, "surfacematerial 'm': input 'displacementshader' has no equivalent"));
+    TEST_CHECK(HasMessage(report, Severity::WARNING, "reads output 'outw' of separate3 'split', which has no such output"));
+    TEST_CHECK(HasMessage(report, Severity::WARNING, "'prismlab-slot-12.png' names a texture slot past the last one"));
+    TEST_CHECK(HasMessage(report, Severity::WARNING, "constant 'tint' in <materialx> has the name of an earlier element"));
+    TEST_CHECK(report.Count(Severity::WARNING) == 6 && report.Count(Severity::ERROR) == 0);
+    const u32 image = FindNode(d, "ImageTexture");
+    const u32 surface = FindNode(d, "OpenPbrSurface");
+    TEST_REQUIRE(image != 0xffffffffu && surface != 0xffffffffu && FindNode(d, "Value") == 0xffffffffu);
+    TEST_CHECK(ValueIs(d, image, 2, 3.0f));  // the last slot
+    TEST_CHECK(LinkedFrom(d, surface, 0) == FindNode(d, "MultiplyColor") && LinkedFrom(d, surface, 1) == 0xffffffffu);
+
+    std::string written;
+    Report exportReport;
+    TEST_REQUIRE(ExportMaterialX(d, Catalog(), written, exportReport));
+    TEST_CHECK(exportReport.m_Messages.empty());
+    MaterialDescription back;
+    Report backReport;
+    TEST_REQUIRE(ImportMaterialX(written, Catalog(), {}, back, backReport));
+    PrintReport(backReport);
+    std::string difference;
+    TEST_CHECK_MESSAGE(AreEquivalent(d, back, Catalog(), 1e-6f, &difference), difference.c_str());
+    TEST_CHECK(backReport.Count(Severity::WARNING) == 0 && backReport.Count(Severity::ERROR) == 0);
 }
 
 TEST_CASE(CatalogueCarriesTheMaterialXMapping)
