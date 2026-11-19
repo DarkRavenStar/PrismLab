@@ -157,10 +157,12 @@ bool SubmitRecording(VulkanDevice& vk)
         waitCount = 1;
         vk.m_ComputeWaitValue = 0;
     }
-    ++queue.m_TimelineValue;
+    // The queue's value moves on only once the submission is accepted: a value no submission signals would make every later
+    // wait on it hang.
+    const u64 signalValue = queue.m_TimelineValue + 1;
     const VkSemaphoreSubmitInfo signal = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
                                            .semaphore = queue.m_Timeline,
-                                           .value = queue.m_TimelineValue,
+                                           .value = signalValue,
                                            .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT };
     const VkCommandBufferSubmitInfo commandInfo = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
                                                     .commandBuffer = vk.m_CommandBuffer };
@@ -172,21 +174,33 @@ bool SubmitRecording(VulkanDevice& vk)
                                    .signalSemaphoreInfoCount = 1,
                                    .pSignalSemaphoreInfos = &signal };
     vk.m_CommandBuffer = VK_NULL_HANDLE;
-    if (vkQueueSubmit2(queue.m_Queue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS)
+    const VkResult submitted = vkQueueSubmit2(queue.m_Queue, 1, &submit, VK_NULL_HANDLE);
+    if (submitted != VK_SUCCESS)
     {
-        CORE_LOG_ERROR("render: vkQueueSubmit2 failed");
+        CORE_LOG_ERROR("render: vkQueueSubmit2 failed (VkResult %d)", static_cast<int>(submitted));
+        vk.m_IsDeviceLost |= submitted == VK_ERROR_DEVICE_LOST;
         return false;
     }
+    queue.m_TimelineValue = signalValue;
     return true;
 }
 
+// Waits until the graphics queue has finished everything submitted. On failure the device is marked lost: the deferred
+// destroys are held back (RunDeferredDestroys) because the GPU may still read those objects.
 bool WaitForGraphics(VulkanDevice& vk)
 {
     const VkSemaphoreWaitInfo info = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
                                        .semaphoreCount = 1,
                                        .pSemaphores = &vk.m_Graphics.m_Timeline,
                                        .pValues = &vk.m_Graphics.m_TimelineValue };
-    return vkWaitSemaphores(vk.m_Device, &info, WAIT_FOREVER) == VK_SUCCESS;
+    const VkResult waited = vkWaitSemaphores(vk.m_Device, &info, WAIT_FOREVER);
+    if (waited != VK_SUCCESS)
+    {
+        CORE_LOG_ERROR("render: waiting for the graphics queue failed (VkResult %d); the device is treated as lost", static_cast<int>(waited));
+        vk.m_IsDeviceLost = true;
+        return false;
+    }
+    return true;
 }
 
 void ResetBindings(VulkanDevice& vk)
@@ -564,6 +578,23 @@ PendingReadback CreateReadback(VulkanDevice& vk, u32 size, std::vector<u8>* dest
     );
     return readback;
 }
+
+// Ends every open GPU timer scope here (its end timestamp is written now) and leaves the scopes open without a timer, so the
+// matching EndGpuTimer calls write nothing. Used before the graphics command buffer is submitted mid-frame: a scope that
+// ended on the compute queue would never write its end query.
+void CloseOpenGpuTimers(VulkanDevice& vk)
+{
+    const u32 stackDepth = std::min(vk.m_TimerDepth, MAX_GPU_TIMERS);
+    for (u32 level = 0; level < stackDepth; ++level)
+    {
+        const u32 timer = vk.m_TimerStack[level];
+        if (timer != INVALID_BINDLESS_INDEX)
+        {
+            vkCmdWriteTimestamp2(vk.m_CommandBuffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, vk.m_TimestampPool, 3 + 2 * timer);
+            vk.m_TimerStack[level] = INVALID_BINDLESS_INDEX;
+        }
+    }
+}
 }  // namespace
 
 void ForgetCachedSets(VulkanDevice& vk, u64 packedResource)
@@ -602,6 +633,11 @@ void ForgetCachedSets(VulkanDevice& vk, u64 packedResource)
 bool BeginVulkanFrame(Device& device)
 {
     VulkanDevice& vk = *device.m_Vulkan;
+    if (vk.m_IsDeviceLost)
+    {
+        CORE_LOG_ERROR("render: the Vulkan device is lost; no new frame");
+        return false;
+    }
     RunDeferredDestroys(vk);
     ++vk.m_FrameIndex;
     vkResetCommandPool(vk.m_Device, vk.m_Graphics.m_Pool, 0);
@@ -772,7 +808,14 @@ bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u
         vkCmdWriteTimestamp2(vk.m_CommandBuffer, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, vk.m_TimestampPool, 1);
         vk.m_TimestampCount = std::max(vk.m_TimestampCount, 2u);
     }
-    bool isDone = SubmitRecording(vk) && WaitForGraphics(vk);
+    const bool isSubmitted = SubmitRecording(vk);
+    const bool isDone = isSubmitted && WaitForGraphics(vk);
+    if (!isSubmitted && vkDeviceWaitIdle(vk.m_Device) != VK_SUCCESS)
+    {
+        // The last submission failed, but work submitted earlier in the frame (before a ring recycle or an async-compute
+        // section) may still run: the deferred destroys below may go only once that work is done.
+        vk.m_IsDeviceLost = true;
+    }
     vk.m_IsFrameOpen = false;
     for (PendingReadback& readback : readbacks)
     {
@@ -782,31 +825,57 @@ bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u
             const u8* bytes = static_cast<const u8*>(readback.m_Mapped);
             readback.m_Destination->assign(bytes, bytes + readback.m_Size);
         }
+        if (isSubmitted && !isDone)
+        {
+            // The copy was submitted but the wait failed: the GPU may still write the buffer, so it waits with the rest.
+            DeferredDestroy item;
+            item.m_Buffer = readback.m_Buffer;
+            item.m_Allocation = readback.m_Allocation;
+            vk.m_DeferredDestroys.push_back(item);
+            continue;
+        }
         DestroyMappedBuffer(vk, readback.m_Buffer, readback.m_Allocation);
     }
     device.m_LastFrameGpuTimings.clear();
     if (isDone && vk.m_TimestampPool != VK_NULL_HANDLE)
     {
-        u64 ticks[TIMESTAMP_QUERY_COUNT] = {};
+        // Each query is read as a (value, available) pair, without WAIT_BIT: the frame's wait already finished every written
+        // query, and a query that was never written (a scope cut short) must read as missing, not block forever.
+        constexpr u32 QUERY_RESULT_WORDS = 2;
+        u64 results[QUERY_RESULT_WORDS * TIMESTAMP_QUERY_COUNT] = {};
         const u32 queryCount = 2 + 2 * vk.m_TimerCount;
-        if (vkGetQueryPoolResults
-            (
-                vk.m_Device,
-                vk.m_TimestampPool,
-                0,
-                queryCount,
-                sizeof ticks,
-                ticks,
-                sizeof(u64),
-                VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT
-            ) == VK_SUCCESS)
+        const VkResult read = vkGetQueryPoolResults
+        (
+            vk.m_Device,
+            vk.m_TimestampPool,
+            0,
+            queryCount,
+            sizeof results,
+            results,
+            QUERY_RESULT_WORDS * sizeof(u64),
+            VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT
+        );
+        const auto isAvailable = [&](u32 query)
+        {
+            return results[QUERY_RESULT_WORDS * query + 1] != 0;
+        };
+        const auto ticks = [&](u32 query)
+        {
+            return results[QUERY_RESULT_WORDS * query];
+        };
+        // VK_NOT_READY: some queries are unavailable, the rest are valid.
+        if ((read == VK_SUCCESS || read == VK_NOT_READY) && isAvailable(0) && isAvailable(1))
         {
             const double period = device.m_Capabilities.m_TimestampPeriodNs / NANOSECONDS_PER_MILLISECOND;
-            device.m_LastFrameGpuMilliseconds = static_cast<double>(ticks[1] - ticks[0]) * period;
+            device.m_LastFrameGpuMilliseconds = static_cast<double>(ticks(1) - ticks(0)) * period;
             for (u32 t = 0; t < vk.m_TimerCount; ++t)
             {
-                const u64 begin = ticks[2 + 2 * t];
-                const u64 end = ticks[3 + 2 * t];
+                if (!isAvailable(2 + 2 * t) || !isAvailable(3 + 2 * t))
+                {
+                    continue;  // a scope whose end was never written
+                }
+                const u64 begin = ticks(2 + 2 * t);
+                const u64 end = ticks(3 + 2 * t);
                 device.m_LastFrameGpuTimings.push_back
                 (
                     { .m_Name = vk.m_TimerNames[t], .m_Milliseconds = static_cast<double>(end - begin) * period }
@@ -928,28 +997,6 @@ void EndVulkanRenderPass(Device& device)
     }
     vk.m_PassAttachmentCount = 0;
     vk.m_IsRenderPassOpen = false;
-}
-
-void VulkanLocalReadBarrier(Device& device)
-{
-    VulkanDevice& vk = *device.m_Vulkan;
-    if (!vk.m_IsRenderPassOpen)
-    {
-        return;
-    }
-    // By-region dependency inside one rendering scope: attachment writes before, input-attachment reads after.
-    const VkMemoryBarrier2 barrier = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-        .srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-        .dstAccessMask = VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT
-    };
-    const VkDependencyInfo dependency = { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-                                          .dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT,
-                                          .memoryBarrierCount = 1,
-                                          .pMemoryBarriers = &barrier };
-    vkCmdPipelineBarrier2(vk.m_CommandBuffer, &dependency);
 }
 
 void BindVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle)
@@ -1223,6 +1270,7 @@ void BeginVulkanAsyncCompute(Device& device)
     {
         return;
     }
+    CloseOpenGpuTimers(vk);
     // Uploads recorded so far go with the graphics work the compute queue waits for.
     FlushVulkanUploads(device);
     if (!SubmitRecording(vk))
@@ -1276,7 +1324,12 @@ void BeginVulkanGpuTimer(Device& device, const char* name)
     if (vk.m_TimestampPool == VK_NULL_HANDLE || vk.m_TimerCount >= MAX_GPU_TIMERS || vk.m_TimerDepth >= MAX_GPU_TIMERS ||
         vk.m_RecordingQueue != &vk.m_Graphics)
     {
-        vk.m_TimerStack[vk.m_TimerDepth < MAX_GPU_TIMERS ? vk.m_TimerDepth : MAX_GPU_TIMERS - 1] = INVALID_BINDLESS_INDEX;
+        // Not timed, but still counted so the matching EndGpuTimer pops this scope and no other. Deeper than the stack holds,
+        // only the depth counts (the open scope at the top of the stack keeps its timer).
+        if (vk.m_TimerDepth < MAX_GPU_TIMERS)
+        {
+            vk.m_TimerStack[vk.m_TimerDepth] = INVALID_BINDLESS_INDEX;
+        }
         ++vk.m_TimerDepth;
         return;
     }

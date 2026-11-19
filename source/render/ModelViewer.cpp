@@ -69,6 +69,14 @@ constexpr u32 VERTEX_LOCATION_TANGENT = 4;
 constexpr u32 TANGENT_STREAM_STRIDE = 4 * sizeof(f32);
 
 // The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: stream 0 is Vertex, stream 1 the second UV set.
+// Destroys every object of a graph-material set (null handles are skipped by the device).
+void DestroyGraphMaterialPipelines(Device& device, const GraphMaterialPipelines& pipelines)
+{
+    DestroyGraphicsPipeline(device, pipelines.m_Pipeline);
+    DestroyGraphicsPipeline(device, pipelines.m_PipelineBothSides);
+    DestroyShader(device, pipelines.m_FragmentShader);
+}
+
 void FillModelVertexLayout(GraphicsPipelineDesc& desc)
 {
     desc.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
@@ -444,9 +452,7 @@ void DestroyModelViewer(ModelViewer& viewer)
         DestroyLightTable(viewer.m_Lights);
         DestroyGraphicsPipeline(device, viewer.m_ModelPipeline);
         DestroyGraphicsPipeline(device, viewer.m_ModelPipelineDoubleSided);
-        DestroyGraphicsPipeline(device, viewer.m_GraphPipeline);
-        DestroyGraphicsPipeline(device, viewer.m_GraphPipelineBothSides);
-        DestroyShader(device, viewer.m_GraphFragmentShader);
+        DestroyGraphMaterialPipelines(device, viewer.m_GraphPipelines);
         for (const TextureHandle texture : viewer.m_GraphTextures)
         {
             DestroyTexture(device, texture);
@@ -799,7 +805,7 @@ void ViewerSetGraphMaterial(
         viewer.m_GraphPendingParameters[i * 4 + 2] = params[i].m_Z;
         viewer.m_GraphPendingParameters[i * 4 + 3] = params[i].m_W;
     }
-    if (core::IsNullHandle(viewer.m_GraphPipeline))
+    if (core::IsNullHandle(viewer.m_GraphPipelines.m_Pipeline))
     {
         viewer.m_GraphParameters = viewer.m_GraphPendingParameters;  // nothing draws with an older layout yet
     }
@@ -888,16 +894,18 @@ MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
     {
         return viewer.m_GraphState;
     }
-    if (result.m_Hash == viewer.m_GraphBlobHash && !core::IsNullHandle(viewer.m_GraphPipeline))
+    if (!ShouldBuildGraphMaterialPipelines(viewer.m_GraphPipelines, viewer.m_GraphFailedBlobHash, result.m_Hash))
     {
-        viewer.m_GraphState = MaterialProgramState::READY;
+        // Either in use already, or its pipelines failed before (the error is kept, the last good set still draws).
+        viewer.m_GraphState =
+            result.m_Hash == viewer.m_GraphFailedBlobHash ? MaterialProgramState::FAILED : MaterialProgramState::READY;
         return viewer.m_GraphState;
     }
-    DestroyGraphicsPipeline(device, viewer.m_GraphPipeline);
-    DestroyGraphicsPipeline(device, viewer.m_GraphPipelineBothSides);
-    DestroyShader(device, viewer.m_GraphFragmentShader);
+    // Built beside the set in use, which stays until every new object exists (SwapGraphMaterialPipelines).
+    GraphMaterialPipelines candidate;
+    candidate.m_BlobHash = result.m_Hash;
     // The blob is already for this device backend, so it goes into both slots; CreateShader picks one.
-    viewer.m_GraphFragmentShader = CreateShader
+    candidate.m_FragmentShader = CreateShader
     (
         device,
         { .m_DebugName = "PSGraph",
@@ -913,19 +921,24 @@ MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
     GraphicsPipelineDesc model;
     model.m_DebugName = "pbr graph";
     model.m_VertexShader = viewer.m_ModelVertexShader;
-    model.m_FragmentShader = viewer.m_GraphFragmentShader;
+    model.m_FragmentShader = candidate.m_FragmentShader;
     FillModelVertexLayout(model);
-    viewer.m_GraphPipeline = CreateGraphicsPipeline(device, model);
-    model.m_IsBackFaceCullingEnabled = false;
-    viewer.m_GraphPipelineBothSides = CreateGraphicsPipeline(device, model);
-    if (core::IsNullHandle(viewer.m_GraphPipeline) || core::IsNullHandle(viewer.m_GraphPipelineBothSides))
+    if (!core::IsNullHandle(candidate.m_FragmentShader))
+    {
+        candidate.m_Pipeline = CreateGraphicsPipeline(device, model);
+        model.m_IsBackFaceCullingEnabled = false;
+        candidate.m_PipelineBothSides = CreateGraphicsPipeline(device, model);
+    }
+    GraphMaterialPipelines retired;
+    const bool isSwapped = SwapGraphMaterialPipelines(viewer.m_GraphPipelines, candidate, viewer.m_GraphFailedBlobHash, retired);
+    DestroyGraphMaterialPipelines(device, retired);  // the replaced set, or the candidate's partial objects
+    if (!isSwapped)
     {
         viewer.m_GraphState = MaterialProgramState::FAILED;
-        viewer.m_GraphError = "pipeline creation failed";
+        viewer.m_GraphError = "pipeline creation failed (the previous material stays)";
         return viewer.m_GraphState;
     }
     viewer.m_GraphParameters = viewer.m_GraphPendingParameters;
-    viewer.m_GraphBlobHash = result.m_Hash;
     viewer.m_GraphState = MaterialProgramState::READY;
     return viewer.m_GraphState;
 }
@@ -1059,7 +1072,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     }
 
     ViewerPollGraphMaterial(viewer);
-    const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && !core::IsNullHandle(viewer.m_GraphPipeline);
+    const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
     if (!BeginFrame(device))
     {
         return false;
@@ -1184,9 +1197,9 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
         // in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
         const bool graphDraw = usesGraphMaterial;
         const GraphicsPipelineHandle singleSided =
-            graphDraw ? viewer.m_GraphPipeline : (isBlendPass ? viewer.m_BlendPipeline : viewer.m_ModelPipeline);
+            graphDraw ? viewer.m_GraphPipelines.m_Pipeline : (isBlendPass ? viewer.m_BlendPipeline : viewer.m_ModelPipeline);
         const GraphicsPipelineHandle doubleSided =
-            graphDraw ? viewer.m_GraphPipelineBothSides
+            graphDraw ? viewer.m_GraphPipelines.m_PipelineBothSides
                       : (isBlendPass ? viewer.m_BlendPipelineDoubleSided : viewer.m_ModelPipelineDoubleSided);
         const u32 frameSlot = graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
         bool bothSides = false;

@@ -457,6 +457,75 @@ TEST_CASE(TransientsWithDisjointLifetimesShareAPoolSlot)
     TEST_CHECK(graph.m_Textures[a.m_Index].m_PoolSlot != graph.m_Textures[b.m_Index].m_PoolSlot);
 }
 
+TEST_CASE(AReadbackSourceIsNeverAliasedByALaterPass)
+{
+    // The copy to the CPU runs in EndFrame, after every pass: a later transient of the same size and format must not take
+    // over the readback source's slot, or its pixels would reach the CPU instead.
+    FrameGraph graph;
+    FrameGraphPool pool;
+    ResetFrameGraph(graph);
+    const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+    MarkOutput(graph, target);
+    FrameGraphTexture readBack;
+    FrameGraphTexture later;
+    AddPass
+    (
+        graph,
+        "Draw",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            readBack = CreateTransientTexture(builder, MakeTextureDesc("ReadBack"));
+            WriteColorAttachment(builder, readBack, { .m_HasClear = true });
+        },
+        [](const FrameGraphPassContext&)
+        {
+        }
+    );
+    AddPass
+    (
+        graph,
+        "Readback",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            ReadbackTexture(builder, readBack);
+        },
+        [](const FrameGraphPassContext&)
+        {
+        }
+    );
+    AddPass
+    (
+        graph,
+        "Later",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            later = CreateTransientTexture(builder, MakeTextureDesc("Later"));
+            WriteColorAttachment(builder, later, { .m_HasClear = true });
+        },
+        [](const FrameGraphPassContext&)
+        {
+        }
+    );
+    AddPass
+    (
+        graph,
+        "Final",
+        [&](FrameGraphPassBuilder& builder)
+        {
+            SampleTexture(builder, later);
+            WriteColorAttachment(builder, target, {});
+        },
+        [](const FrameGraphPassContext&)
+        {
+        }
+    );
+    TEST_REQUIRE(CompileFrameGraph(graph, pool));
+    const FrameGraphTextureRecord& readBackRecord = graph.m_Textures[readBack.m_Index];
+    TEST_CHECK(readBackRecord.m_LastCompiledPass == static_cast<i32>(graph.m_CompiledPasses.size()) - 1);
+    TEST_CHECK(readBackRecord.m_PoolSlot != graph.m_Textures[later.m_Index].m_PoolSlot);
+    TEST_CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
+}
+
 TEST_CASE(DifferentFormatsOrSizesDoNotShareASlot)
 {
     FrameGraph graph;

@@ -4,7 +4,7 @@
 # shaders, material preview, the prismlab_render tool) is added below when the apps are built.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp MeshOptimize.cpp Tangents.cpp PbrConstants.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp MeshOptimize.cpp Tangents.cpp PbrConstants.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp GraphMaterialPipelines.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -75,7 +75,7 @@ endif()
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/FrameGraphPrepareTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/MeshOptimizeTests.cpp tests/TangentTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp tests/TextureCompressionTests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/FrameGraphPrepareTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/GraphMaterialPipelinesTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/MeshOptimizeTests.cpp tests/TangentTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp tests/TextureCompressionTests.cpp LIBS prismlab::render_core)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
@@ -121,6 +121,10 @@ if(PRISMLAB_BUILD_APPS)
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(prismlab_render_ui_tests SOURCES tests/StatsPanelTests.cpp LIBS prismlab::render_ui)
         target_include_directories(prismlab_render_ui_tests PRIVATE .)
+    endif()
+    # Host-free tests of the frame graph executor's plan walk (imported textures only, so no device call).
+    if(PRISMLAB_BUILD_TESTS)
+        engine_add_tests(prismlab_render_executor_tests SOURCES tests/FrameGraphExecutorTests.cpp LIBS prismlab::render_gpu)
     endif()
 
     # On Android SDL needs a Java VM, so the command-line tool cannot be a plain executable. With PRISMLAB_ANDROID_RENDER_APP it is
@@ -241,6 +245,23 @@ if(PRISMLAB_BUILD_APPS)
                 add_test(NAME prismlab_render_frame_prepare_${backend} COMMAND prismlab_render_frame_prepare_test --backend ${backend})
                 set_tests_properties(prismlab_render_frame_prepare_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
             endforeach()
+        endif()
+        # Resource caps, bindless slot lifetime inside a frame and the validation message count, per backend.
+        if(PRISMLAB_BUILD_TESTS)
+            add_executable(prismlab_render_device_limits_test tests/DeviceLimitsGpuTest.cpp)
+            target_link_libraries(prismlab_render_device_limits_test PRIVATE engine::quiet_crash_dialogs prismlab::render_gpu prismlab_vulkan_thirdparty)
+            engine_target_warnings(prismlab_render_device_limits_test)
+            engine_embed_manifest(prismlab_render_device_limits_test)
+            foreach(backend direct3d12 sdlgpu-vulkan vulkan)
+                add_test(NAME prismlab_render_device_limits_${backend} COMMAND prismlab_render_device_limits_test --backend ${backend})
+                set_tests_properties(prismlab_render_device_limits_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)
+            endforeach()
+            # The same on native Vulkan with the validation layer loaded when installed; any message it reports fails the test.
+            add_test(NAME prismlab_render_device_limits_vulkan_validation COMMAND prismlab_render_device_limits_test --backend vulkan)
+            set_tests_properties(
+                prismlab_render_device_limits_vulkan_validation PROPERTIES
+                SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
+            )
         endif()
         # Hi-Z occlusion culling: conservative (never culls what the picture shows), per backend.
         if(PRISMLAB_BUILD_TESTS)

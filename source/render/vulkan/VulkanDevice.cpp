@@ -76,7 +76,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL OnValidationMessage
 {
     MARK_UNUSED(types);
     VulkanDevice* vk = static_cast<VulkanDevice*>(user);
-    ++vk->m_ValidationMessages;
+    vk->m_ValidationMessages.fetch_add(1, std::memory_order_relaxed);
     if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0)
     {
         CORE_LOG_ERROR("vulkan: %s", data->pMessage);
@@ -1018,6 +1018,9 @@ void DestroyVulkanDevice(Device& device)
     if (vk->m_Device != VK_NULL_HANDLE)
     {
         vkDeviceWaitIdle(vk->m_Device);
+        // Idle, or lost: either way nothing the GPU was given is still in use (the Vulkan spec lets a lost device's objects be
+        // destroyed), so what was held back after a failed wait goes now.
+        vk->m_IsDeviceLost = false;
         RunDeferredDestroys(*vk);
         SavePipelineCache(*vk);
         for (u32 i = 0; i < vk->m_GraphicsPipelines.size(); ++i)
@@ -1122,7 +1125,7 @@ void DestroyVulkanDevice(Device& device)
     }
     if (vk->m_ValidationMessages > 0)
     {
-        CORE_LOG_WARNING("render: the Vulkan validation layer reported %u messages", vk->m_ValidationMessages);
+        CORE_LOG_WARNING("render: the Vulkan validation layer reported %u messages", vk->m_ValidationMessages.load());
     }
     const core::Allocator allocator = vk->m_CpuAllocator;
     core::Destroy(allocator, vk);
@@ -1133,6 +1136,10 @@ void DestroyVulkanDevice(Device& device)
 
 void RunDeferredDestroys(VulkanDevice& vk)
 {
+    if (vk.m_IsDeviceLost)
+    {
+        return;  // the GPU may still use them; DestroyVulkanDevice runs them after vkDeviceWaitIdle
+    }
     for (const DeferredDestroy& item : vk.m_DeferredDestroys)
     {
         if (item.m_Pipeline != VK_NULL_HANDLE)
@@ -1175,6 +1182,14 @@ void RunDeferredDestroys(VulkanDevice& vk)
     for (const DeferredDestroy& item : vk.m_DeferredDestroys)
     {
         FreeAliasingBlock(vk, item.m_AliasingBlock);
+        if (item.m_TextureSlot != INVALID_BINDLESS_INDEX && vk.m_TextureIndices != nullptr)
+        {
+            vk.m_TextureIndices->free({ .offset = item.m_TextureSlot, .metadata = item.m_TextureSlotMetadata });
+        }
+        if (item.m_BufferSlot != INVALID_BINDLESS_INDEX && vk.m_BufferIndices != nullptr)
+        {
+            vk.m_BufferIndices->free({ .offset = item.m_BufferSlot, .metadata = item.m_BufferSlotMetadata });
+        }
     }
     vk.m_DeferredDestroys.clear();
 }
@@ -1249,14 +1264,13 @@ void DestroyVulkanBuffer(Device& device, BufferHandle handle)
     {
         ForgetCachedSets(vk, PackBuffer(handle));
     }
-    if (buffer.m_BindlessIndex != INVALID_BINDLESS_INDEX)
-    {
-        // Partially bound: the stale descriptor is never read before the slot is written again.
-        vk.m_BufferIndices->free({ .offset = buffer.m_BindlessIndex, .metadata = buffer.m_BindlessMetadata });
-    }
     DeferredDestroy item;
     item.m_Buffer = buffer.m_Buffer;
     item.m_Allocation = buffer.m_Allocation;
+    // The slot goes back with the buffer, after the frame's wait. Partially bound: the stale descriptor is never read before
+    // the slot is written again.
+    item.m_BufferSlot = buffer.m_BindlessIndex;
+    item.m_BufferSlotMetadata = buffer.m_BindlessMetadata;
     DestroyOrDefer(vk, item);
     buffer = VulkanBuffer{};
 }
@@ -1363,12 +1377,10 @@ void DestroyVulkanTexture(Device& device, TextureHandle handle)
     {
         ForgetCachedSets(vk, PackTexture(handle));
     }
-    if (texture.m_BindlessIndex != INVALID_BINDLESS_INDEX)
-    {
-        vk.m_TextureIndices->free({ .offset = texture.m_BindlessIndex, .metadata = texture.m_BindlessMetadata });
-    }
     DeferredDestroy item;
     item.m_Image = texture.m_Image;
+    item.m_TextureSlot = texture.m_BindlessIndex;  // back with the image, after the frame's wait
+    item.m_TextureSlotMetadata = texture.m_BindlessMetadata;
     item.m_Allocation = texture.m_IsAliased ? nullptr : texture.m_Allocation;
     item.m_Views[0] = texture.m_View;
     item.m_Views[1] = texture.m_AttachmentView != texture.m_View ? texture.m_AttachmentView : VK_NULL_HANDLE;

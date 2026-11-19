@@ -32,6 +32,11 @@ namespace render
 constexpr u32 HIZ_MAX_LEVELS = 12;  // levels the shaders bind (one texture each); 12 reach 1x1 for sizes up to 8192
 constexpr u32 HIZ_BASE_SHIFT = 1;  // level 0 texel = 2 x 2 depth pixels
 constexpr f32 HIZ_DEPTH_BIAS = 1e-5f;  // slack against depth rounding: hidden only when behind by more than this
+// Most pyramid texels read per axis for one sphere. With every level the chosen level covers a sphere with 2 x 2 texels; when
+// the "Most pyramid levels" setting cuts the pyramid short, a large sphere would read every texel under it (about 518 000 on
+// a 1920 x 1080 target with one level, a GPU timeout risk). A sphere needing more counts as visible: never culls wrongly,
+// only culls less at such settings. Cull.hlsl mirrors this value.
+constexpr u32 HIZ_MAX_SAMPLES_PER_AXIS = 4;
 
 // The occlusion settings of a renderer. Reflected (tools/metagen, engine/reflect): the inspector and JSON read the field table.
 META_STRUCT(inspect)

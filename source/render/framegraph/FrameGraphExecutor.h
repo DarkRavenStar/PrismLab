@@ -5,7 +5,7 @@
 // created transient (lazily allocated memory on native Vulkan with the transient tier: on a tile GPU it stays on chip).
 // Compute and transfer passes get no render pass: their callbacks record compute passes (or run the uploads) themselves, in
 // declaration order, between the render passes. Readback passes name the texture the caller copies out after the frame
-// (Device EndFrame). The frame's command buffer must already exist (BeginFrame) and uploads must be flushed.
+// (Device EndFrame); their callbacks run at their place in the plan, outside any render pass (to note what is read back). The frame's command buffer must already exist (BeginFrame) and uploads must be flushed.
 // CPU work first: the prepare callback of every surviving pass runs as one job on context.m_Jobs (RunFrameGraphPrepares) and
 // the executor waits for all of them; only then does it record, in plan order, on the calling thread (the one that owns the
 // device). Recording stays there because Device keeps one command buffer and one set of binding state per frame.
@@ -38,7 +38,10 @@ struct FrameGraphGpuPool
 struct FrameGraphExecuteResult
 {
     bool m_Ok = false;
-    TextureHandle m_ReadbackTexture;  // the texture of the last readback pass, null when there was none
+    // Every readback pass's texture, in plan order. EndFrame copies one texture to the CPU; a frame with several readbacks
+    // copies m_ReadbackTexture (the last) and the caller reads the others in later frames.
+    std::vector<TextureHandle> m_ReadbackTextures;
+    TextureHandle m_ReadbackTexture;  // the last of m_ReadbackTextures, null when there was none
     u32 m_PreparedPassCount = 0;  // prepare callbacks that ran this frame (one job each when there is a job system)
 };
 

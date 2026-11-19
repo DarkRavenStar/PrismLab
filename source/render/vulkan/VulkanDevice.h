@@ -10,6 +10,7 @@
 // they are both written and sampled).
 #pragma once
 
+#include <atomic>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -35,8 +36,6 @@ namespace vulkan
 {
 constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u;  // uniform pushes of one frame
 constexpr u32 UNIFORM_SECTION_BYTES = 4096;  // range of each dynamic uniform descriptor (the size SDL GPU uses)
-constexpr u32 BINDLESS_TEXTURE_CAPACITY = 4096;
-constexpr u32 BINDLESS_BUFFER_CAPACITY = 4096;
 constexpr u32 CACHED_DESCRIPTOR_SETS = 4096;
 constexpr u32 FRAME_DESCRIPTOR_SETS = 4096;
 constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
@@ -167,6 +166,13 @@ struct DeferredDestroy
     VkDescriptorSet m_CachedSet = VK_NULL_HANDLE;
     VkSampler m_Sampler = VK_NULL_HANDLE;
     VmaAllocation m_AliasingBlock = nullptr;  // freed after the images placed in it
+    // Bindless heap slots, freed with the image or buffer: a slot reused at once would let a resource created later in the
+    // same frame rewrite a descriptor that recorded commands still read (the heap is UPDATE_AFTER_BIND, not
+    // UPDATE_UNUSED_WHILE_PENDING).
+    u32 m_TextureSlot = INVALID_BINDLESS_INDEX;
+    u32 m_TextureSlotMetadata = 0;  // OffsetAllocator node of the slot
+    u32 m_BufferSlot = INVALID_BINDLESS_INDEX;
+    u32 m_BufferSlotMetadata = 0;
 };
 
 // State recorded per stage between draws: what is bound, and whether the descriptor sets must be rebuilt.
@@ -210,7 +216,9 @@ struct VulkanDevice
     CommandQueue m_Compute;  // async-compute tier: a compute-only family; otherwise unused
     u32 m_QueueFamilies[2] = {};  // graphics, compute: concurrent sharing for buffers when they differ
     u32 m_QueueFamilyCount = 1;
-    u32 m_ValidationMessages = 0;  // errors and warnings reported by the validation layer since creation
+    // Errors and warnings reported by the validation layer since creation. Atomic: the layer calls back on the thread that
+    // made the Vulkan call, and pipelines may be built on loader threads.
+    std::atomic<u32> m_ValidationMessages{ 0 };
     bool m_HasDebugUtils = false;  // VK_EXT_debug_utils enabled on this instance (names and labels)
 
     // Resources, indexed by HandlePool slot.
@@ -266,6 +274,9 @@ struct VulkanDevice
     CommandQueue* m_RecordingQueue = nullptr;  // m_Graphics, or m_Compute inside BeginAsyncCompute
     VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;
     bool m_IsFrameOpen = false;
+    // A wait on the graphics timeline failed (device lost, out of memory): the GPU may still read what was submitted, so the
+    // deferred destroys stay queued (DestroyVulkanDevice runs them after vkDeviceWaitIdle) and no new frame begins.
+    bool m_IsDeviceLost = false;
     bool m_IsRenderPassOpen = false;
     bool m_IsComputePassOpen = false;
     u64 m_ComputeWaitValue = 0;  // the next graphics submission waits for this compute timeline value
@@ -373,9 +384,6 @@ void PushVulkanDebugGroup(Device& device, const char* name);
 void PopVulkanDebugGroup(Device& device);
 void BeginVulkanGpuTimer(Device& device, const char* name);
 void EndVulkanGpuTimer(Device& device);
-// Local-read tier: inside an open render pass, makes the colour attachments written so far readable as input attachments
-// by the following draws (tile memory). Without the tier the caller splits the pass instead.
-void VulkanLocalReadBarrier(Device& device);
 // Purges cached descriptor sets that name the resource (packed handle); called when it is destroyed.
 void ForgetCachedSets(VulkanDevice& vk, u64 packedResource);
 }  // namespace vulkan

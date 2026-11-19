@@ -235,6 +235,13 @@ const char* GetBackendName(const Device& device)
     return GetBackendName(device.m_Backend, device.m_Capabilities.m_Driver);
 }
 
+u32 GetValidationMessageCount(const Device& device)
+{
+    return device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr
+               ? device.m_Vulkan->m_ValidationMessages.load(std::memory_order_relaxed)
+               : 0;
+}
+
 bool CreateDevice(Device& device, const DeviceDesc& desc)
 {
     device = Device{};

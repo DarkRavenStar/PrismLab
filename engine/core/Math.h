@@ -144,6 +144,14 @@ inline f32 MaxAxisScale(const Affine& a)
     return std::fmax(sx, std::fmax(sy, sz));
 }
 
+// Determinant of the linear (3x3) part. Negative when the transform mirrors space, which turns the winding of every triangle
+// around: glTF then asks for clockwise front faces.
+inline f32 LinearDeterminant(const Affine& a)
+{
+    const f32* v = a.m_Values;
+    return v[0] * (v[5] * v[10] - v[6] * v[9]) - v[1] * (v[4] * v[10] - v[6] * v[8]) + v[2] * (v[4] * v[9] - v[5] * v[8]);
+}
+
 // Translation * rotation about Y * uniform scale (enough for the preview and the stress scenes).
 inline Affine MakeAffine(Vec3 position, f32 yaw, f32 scale)
 {

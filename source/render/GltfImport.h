@@ -10,6 +10,16 @@
 // unpacks, KHR_materials_transmission / volume / sheen / iridescence / anisotropy / unlit, specular-glossiness materials,
 // non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
 //
+// What is refused: a file whose extensionsRequired lists an extension this importer does not implement (for example
+// EXT_meshopt_compression, KHR_draco_mesh_compression), as the glTF specification asks; the error names the extension. A
+// primitive whose accessors cannot be read in full (a buffer without data) is skipped with a warning. External files (buffers
+// and images) are read only from the model's folder and below: a URI that climbs out with "..", or is absolute, a UNC path
+// or another scheme, is not read (a buffer: the import fails; an image: a warning). Images larger than
+// MAX_DECODED_IMAGE_PIXELS (ImageDecode.h) are refused from their header, before any pixel memory is allocated.
+//
+// Mirrored nodes: an instance whose world transform has a negative determinant is marked ModelInstance::m_IsMirrored (its
+// triangles' winding is reversed on screen).
+//
 // Tangents: a TANGENT attribute (VEC4) is imported as is; a primitive whose material has a normal texture and no tangents gets
 // MikkTSpace tangents (GltfImportOptions::m_AreTangentsGenerated), which splits vertices at seams before the mesh optimisation.
 //

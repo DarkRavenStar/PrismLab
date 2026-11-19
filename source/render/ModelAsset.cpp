@@ -121,12 +121,18 @@ void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&ro
     {
         scale[c] = std::sqrt(v[c] * v[c] + v[4 + c] * v[4 + c] + v[8 + c] * v[8 + c]);
     }
+    // A mirroring matrix (negative determinant) has no rotation with all-positive scales: dividing by them would leave a
+    // reflection in r, which no quaternion describes. Negating one scale (x, by convention) takes the reflection out.
+    if (core::LinearDeterminant(matrix) < 0.0f)
+    {
+        scale[0] = -scale[0];
+    }
     f32 r[9];  // rotation matrix, row-major
     for (u32 row = 0; row < 3; ++row)
     {
         for (u32 c = 0; c < 3; ++c)
         {
-            r[row * 3 + c] = scale[c] > 0.0f ? v[row * 4 + c] / scale[c] : (row == c ? 1.0f : 0.0f);
+            r[row * 3 + c] = scale[c] != 0.0f ? v[row * 4 + c] / scale[c] : (row == c ? 1.0f : 0.0f);
         }
     }
     const f32 trace = r[0] + r[4] + r[8];

@@ -1,6 +1,8 @@
 // source/render/ImageDecode.cpp
 #include "ImageDecode.h"
 
+#include <climits>
+
 #include <core/LibraryAllocators.h>
 
 namespace
@@ -57,12 +59,37 @@ struct StbiAllocatorScope
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_HDR
 #define STBI_NO_STDIO
+#define STBI_MAX_DIMENSIONS render::MAX_DECODED_IMAGE_SIDE
 #include <stb/stb_image.h>
 
 namespace render
 {
+bool ReadImageSize(const u8* data, u64 size, u32& width, u32& height)
+{
+    if (data == nullptr || size == 0 || size > INT_MAX)  // stb_image takes the length as an int
+    {
+        return false;
+    }
+    int w = 0;
+    int h = 0;
+    int channels = 0;
+    if (stbi_info_from_memory(data, static_cast<int>(size), &w, &h, &channels) == 0)
+    {
+        return false;
+    }
+    width = static_cast<u32>(w);
+    height = static_cast<u32>(h);
+    return true;
+}
+
 bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba, core::Allocator allocator)
 {
+    u32 headerWidth = 0;
+    u32 headerHeight = 0;
+    if (!ReadImageSize(data, size, headerWidth, headerHeight) || u64{ headerWidth } * headerHeight > MAX_DECODED_IMAGE_PIXELS)
+    {
+        return false;
+    }
     StbiAllocatorScope scope(allocator);
     int w = 0;
     int h = 0;
@@ -81,6 +108,10 @@ bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vect
 
 bool DecodeHdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb, core::Allocator allocator)
 {
+    if (data == nullptr || size == 0 || size > INT_MAX)  // stb_image takes the length as an int
+    {
+        return false;
+    }
     StbiAllocatorScope scope(allocator);
     if (!stbi_is_hdr_from_memory(data, static_cast<int>(size)))
     {

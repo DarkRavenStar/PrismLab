@@ -41,11 +41,20 @@ struct VulkanDevice;
 }  // namespace vulkan
 
 // ------------------------------------------------------------------------------------------------ named values
-constexpr u32 MAX_BUFFERS = 64;
-constexpr u32 MAX_TEXTURES = 64;  // the Hi-Z pyramid levels are separate textures
-constexpr u32 MAX_SHADERS = 16;
-constexpr u32 MAX_GRAPHICS_PIPELINES = 16;
-constexpr u32 MAX_COMPUTE_PIPELINES = 16;
+// Resource caps. Textures and buffers are capped by the native Vulkan bindless heap (one heap slot per sampled texture or
+// storage buffer), so a handle can never exist without a slot. Frame-graph slots, Hi-Z levels (separate textures), IBL maps
+// and default textures share the texture cap with a model's images (Sponza alone has 69). Every compiled material is a
+// graphics pipeline with its own two shaders.
+// Memory: the caps size CPU arrays only, allocated once per device: per texture a handle-pool row (about 48 bytes) plus
+// VulkanTexture (88), per buffer a row (about 24) plus VulkanBuffer (32), per pipeline a few hundred bytes; about 0.7 MiB in
+// all for the values below. GPU memory is used only by resources that exist.
+constexpr u32 BINDLESS_TEXTURE_CAPACITY = 4096;  // descriptors in the native Vulkan heap's texture binding
+constexpr u32 BINDLESS_BUFFER_CAPACITY = 4096;  // descriptors in its storage-buffer binding
+constexpr u32 MAX_BUFFERS = BINDLESS_BUFFER_CAPACITY;
+constexpr u32 MAX_TEXTURES = BINDLESS_TEXTURE_CAPACITY;
+constexpr u32 MAX_GRAPHICS_PIPELINES = 256;  // compiled materials, plus the renderer's own passes
+constexpr u32 MAX_COMPUTE_PIPELINES = 64;
+constexpr u32 MAX_SHADERS = 2 * MAX_GRAPHICS_PIPELINES + MAX_COMPUTE_PIPELINES;  // a vertex and a fragment shader per pipeline
 constexpr u32 MAX_SAMPLERS = 64;  // explicit samplers (glTF wrap and filter modes); textures also carry their own
 constexpr u32 UPLOAD_RING_BYTES = 32u * 1024u * 1024u;
 constexpr u32 UPLOAD_ALIGNMENT = 16;
@@ -611,6 +620,10 @@ void EndAsyncCompute(Device& device);
 // Debug labels (shown by RenderDoc, PIX and the validation layer); outside render and compute passes or inside them.
 void PushDebugGroup(Device& device, const char* name);
 void PopDebugGroup(Device& device);
+
+// Errors and warnings the native Vulkan validation layer reported since the device was created (0 on SDL GPU, which has no
+// counter, and without the layer: DeviceDesc::m_IsDebugMode or PRISMLAB_VULKAN_VALIDATION=1). Tests fail when it is above 0.
+u32 GetValidationMessageCount(const Device& device);
 
 // Timestamps tier: a named GPU time scope (outside passes). Results are in Device::m_LastFrameGpuTimings after EndFrame.
 void BeginGpuTimer(Device& device, const char* name);

@@ -296,6 +296,28 @@ TEST_CASE(FewerPyramidLevelsStillNeverCullAVisibleSphere)
     TEST_CHECK(isHiddenByDefault && !isHiddenWithHugeBias);
 }
 
+TEST_CASE(ASphereNeedingTooManyTexelsCountsAsVisible)
+{
+    // With one pyramid level a large sphere would read every level-0 texel under it; past HIZ_MAX_SAMPLES_PER_AXIS per axis
+    // it counts as visible instead (bounded work on the GPU). With every level the same sphere is hidden.
+    constexpr u32 WIDTH = 160;
+    constexpr u32 HEIGHT = 90;
+    const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
+    const std::vector<f32> wall(static_cast<size_t>(WIDTH) * HEIGHT, AxisDepth(camera, 10.0f));
+    HizPyramid pyramid;
+    BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
+    const core::Sphere large = { { 0.0f, 0.0f, -20.0f }, 5.0f };
+    TEST_CHECK(IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
+    const SphereScreenBounds bounds = ProjectSphere(camera, large, WIDTH, HEIGHT);
+    TEST_REQUIRE(bounds.m_IsValid);
+    const i32 levelZeroTexels = (bounds.m_MaxX >> HIZ_BASE_SHIFT) - (bounds.m_MinX >> HIZ_BASE_SHIFT) + 1;
+    TEST_REQUIRE(levelZeroTexels > static_cast<i32>(HIZ_MAX_SAMPLES_PER_AXIS));
+    pyramid.m_LevelCount = 1;  // the "Most pyramid levels" setting at its lowest
+    TEST_CHECK(!IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
+    // A small sphere still fits the bound at level 0 and stays hidden.
+    TEST_CHECK(IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -40.0f }, 0.2f }, WIDTH, HEIGHT));
+}
+
 #if defined(PRISMLAB_HAS_REFLECT)
 // OcclusionSettings is reflected: the field table lists the three settings with their attributes, and JSON round-trips them.
 TEST_CASE(OcclusionSettingsAreReflectedAndRoundTripThroughJson)

@@ -827,9 +827,9 @@ void RunViewerGraph(TestContext& context)
     {
         ViewerSetGraphParameter(viewer, slot, { 0.3f, 0.3f, 0.3f, 0.3f });
     }
-    const u64 hashBefore = viewer.m_GraphBlobHash;
+    const u64 hashBefore = viewer.m_GraphPipelines.m_BlobHash;
     Check(context, ViewerRender(viewer, view, &edited), "renders after a parameter edit");
-    Check(context, viewer.m_GraphBlobHash == hashBefore, "the edit did not recompile");
+    Check(context, viewer.m_GraphPipelines.m_BlobHash == hashBefore, "the edit did not recompile");
     Check(context, edited != graphMaterialImage, "the edit changed the picture");
     DestroyModelViewer(viewer);
 }

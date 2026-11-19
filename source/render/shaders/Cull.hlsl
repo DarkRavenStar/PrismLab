@@ -66,6 +66,7 @@ static const uint MODE_FRUSTUM = 0;
 static const uint MODE_PHASE_1 = 1;
 static const uint MODE_PHASE_2 = 2;
 static const uint HIZ_BASE_SHIFT = 1;
+static const int HIZ_MAX_SAMPLES_PER_AXIS = 4;  // Occlusion.h: a sphere needing more texels per axis counts as visible
 
 #define HIZ_LEVEL(n) \
     [[vk::combinedImageSampler]] Texture2D<float> g_HizLevel##n : register(t##n, space0); \
@@ -167,6 +168,11 @@ bool IsOccluded(float4 sphere)
         ++level;
     }
     const uint shift = level + HIZ_BASE_SHIFT;
+    const int2 texels = (maxTexel >> shift) - (minTexel >> shift) + 1;
+    if (texels.x > HIZ_MAX_SAMPLES_PER_AXIS || texels.y > HIZ_MAX_SAMPLES_PER_AXIS)
+    {
+        return false;  // the pyramid was cut short (fewer levels): bounded work, counted as visible
+    }
     float farthest = 0.0;
     for (int y = minTexel.y >> shift; y <= (maxTexel.y >> shift); ++y)
     {

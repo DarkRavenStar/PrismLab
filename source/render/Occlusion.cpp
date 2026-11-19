@@ -173,6 +173,13 @@ bool IsSphereOccluded(
         return false;
     }
     const u32 level = SelectHizLevel(bounds, pyramid.m_LevelCount);
+    const u32 shift = level + HIZ_BASE_SHIFT;
+    const i32 texelsX = (bounds.m_MaxX >> shift) - (bounds.m_MinX >> shift) + 1;
+    const i32 texelsY = (bounds.m_MaxY >> shift) - (bounds.m_MinY >> shift) + 1;
+    if (texelsX > static_cast<i32>(HIZ_MAX_SAMPLES_PER_AXIS) || texelsY > static_cast<i32>(HIZ_MAX_SAMPLES_PER_AXIS))
+    {
+        return false;  // too many texels at the coarsest level there is: counts as visible
+    }
     return bounds.m_NearestDepth > HizFarthestDepth(pyramid, bounds, level) + depthBias;
 }
 }  // namespace render

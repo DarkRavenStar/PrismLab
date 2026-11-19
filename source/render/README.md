@@ -98,6 +98,8 @@ The renderer builds its frame this way: `Forward` plus `Readback` when the pixel
 The preview is exactly one render pass whose only attachment traffic is storing the colour.
 `prismlab_render --golden-check` asserts it: 1 pass, width x height x 4 bytes.
 Pass kinds are `RENDER`, `COPY` (readback), `COMPUTE` and `TRANSFER`, set with `SetPassType`.
+A readback's copy to the CPU is recorded by `EndFrame`, after every pass, so the texture it reads lives to the end of the frame: no later pass takes over its pool slot.
+The executor runs a readback pass's callback at its place in the plan and lists every readback texture in `FrameGraphExecuteResult::m_ReadbackTextures`; `EndFrame` copies one (`m_ReadbackTexture`, the last).
 A compute or transfer pass is never merged.
 The executor gives its callback no render pass, so `m_NativeRenderPass` is null.
 A compute callback records its own SDL compute passes, and the `Uploads` transfer pass runs `FlushUploads`.
@@ -150,6 +152,7 @@ Two-phase occlusion on top of the GPU-driven tier (`renderer.m_IsOcclusionEnable
 3. **Phase 2** tests every other instance inside the frustum against the pyramid.
    The eight corners of the box around the bounding sphere are projected.
    The level is the coarsest one that covers the rectangle with at most 2x2 texels.
+   When the pyramid is cut short ("Most pyramid levels"), a large sphere would read every texel under it; past `HIZ_MAX_SAMPLES_PER_AXIS` (4) texels per axis it counts as visible instead, which bounds the work per thread.
    The sphere is hidden when its nearest depth is behind the farthest stored depth plus `HIZ_DEPTH_BIAS`.
    A second forward pass loads colour and depth and draws what survived.
 4. `UpdateHistory` re-tests every instance with the final pyramid and stores the result for the next frame.
@@ -305,6 +308,18 @@ Images decode in parallel when the caller passes its job system.
 The importer starts no threads and reads no globals.
 Without a job system the images decode one after the other, with the same result.
 
+A model file can come from anywhere, so the importer treats it as untrusted input:
+
+- A file that requires an extension the importer does not implement (`extensionsRequired`, for example `EXT_meshopt_compression`) is refused, and the error names the extension.
+  Importing it anyway would give invisible or garbled geometry, because its vertices sit in a compressed stream.
+- A primitive whose vertex or index data cannot be read in full is skipped with a warning.
+- External buffers and images are read only from the model's folder and below.
+  `textures/wood.png` and `sub/../wood.png` are read; `../secret.png`, `C:/x.png` and `//host/share/x.png` are not.
+- An image larger than `MAX_DECODED_IMAGE_PIXELS` ([ImageDecode.h](ImageDecode.h)) is refused from its header, before any pixel memory is allocated.
+- A node with a mirroring transform (for example `scale: [-1, 1, 1]`) gives instances with `m_IsMirrored`, because mirroring reverses the winding of every triangle.
+
+The tests in [tests/GltfImportTests.cpp](tests/GltfImportTests.cpp) hold one small hand-written file for each of these cases.
+
 Real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets.
 Without it the sample test prints a note and passes.
@@ -355,6 +370,8 @@ The viewer can show a material graph.
 `ViewerSetGraphMaterial(viewer, service, key, materialHlsl, params)` compiles the generated surface from `material::EmitHlsl` together with [shaders/PbrLighting.hlsli](shaders/PbrLighting.hlsli).
 The result is one pixel shader, `PSGraph`, built on the shader service's threads.
 `ViewerUseGraphMaterial` switches the draw to it.
+An edit builds its pipelines beside the ones in use and swaps only when all of them exist ([GraphMaterialPipelines.h](GraphMaterialPipelines.h)).
+A failed build leaves the last good material on screen, and the failed shader is not rebuilt every frame.
 `ViewerSetGraphParameter` edits values without a recompile.
 `ViewerSetGraphTexture` fills the `prism_texture` slots.
 The graph's base colour, metalness, roughness, index of refraction, emission and normal go through the same `ShadePbr` as glTF materials.
@@ -593,6 +610,15 @@ CPU memory of the native backend comes from `DeviceDesc::m_Allocator`.
 The driver and VMA get it through `VkAllocationCallbacks`.
 The bindless slot allocators (OffsetAllocator, a documented local patch) and the backend state use it directly.
 
+Resource caps ([Device.h](Device.h)): textures and buffers are capped by the bindless heap (`BINDLESS_TEXTURE_CAPACITY`, `BINDLESS_BUFFER_CAPACITY`, 4096 each), graphics pipelines at 256 (one per compiled material, plus the renderer's own) and compute pipelines at 64.
+The caps size CPU arrays only (about 0.7 MiB per device); GPU memory is used only by resources that exist.
+
+Lifetimes: a destroyed image, buffer or pipeline is queued and freed after the frame's wait (`DeferredDestroy`), and its bindless heap slot goes back with it.
+A slot freed at once could be taken by a texture created later in the same frame, which would rewrite a descriptor that recorded commands still read.
+A submission moves its queue's timeline value on only once `vkQueueSubmit2` accepted it, so no wait is left on a value nobody signals.
+When a wait for the GPU fails (device lost), the device is treated as lost: the deferred destroys stay queued, no new frame begins, and `DestroyDevice` frees them after `vkDeviceWaitIdle`.
+GPU timer queries are read with their availability; a scope whose end was never written (cut by an async-compute section, or nested too deep) is left out instead of blocking the read.
+
 Capability tiers of the native backend are probed per device.
 Each has a fallback.
 `--disable-tier <name>[,...]` (or `all`) forces the fallback, so the tests can compare both paths:
@@ -611,7 +637,7 @@ Each has a fallback.
 | `debug-labels` | `VK_EXT_debug_utils` | object names and pass labels for RenderDoc and the validation layer | none |
 
 Set `PRISMLAB_VULKAN_VALIDATION=1` to load the Khronos validation layer when it is installed.
-Messages go to the log and are counted.
+Messages go to the log and are counted; `GetValidationMessageCount(device)` reads the count, so a test can fail on it.
 
 ## Texture compression ([TextureCompression.h](TextureCompression.h), [TextureCache.h](TextureCache.h), [TextureUpload.h](TextureUpload.h))
 
@@ -688,6 +714,8 @@ The native Vulkan backend only has to fill `TextureCodecSupport`.
 | `prismlab_render_frame_prepare_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | through `ExecuteFrameGraph`: job count, culled pass costs nothing, prepares finish before the first command, recording in plan order on the device thread; `RenderScene`'s CPU path builds its draw stream in the `Forward` prepare job | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_golden_vulkan_without_<tier>`, `prismlab_render_gpu_cull_vulkan_without_<tier>`, `prismlab_render_occlusion_vulkan_without_<tier>`, `prismlab_render_viewer_{lights,alpha,coat}_golden_vulkan_without_all` | native Vulkan with one tier (or all) forced off gives the same image, the same culling result and the same occlusion result | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_caps_vulkan` | the capability report of the native backend prints | needs a Vulkan 1.3 GPU, else SKIP (77) |
+| `prismlab_render_executor_tests` | [tests/FrameGraphExecutorTests.cpp](tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported | host-free, apps build |
+| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [tests/DeviceLimitsGpuTest.cpp](tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU, else SKIP (77) |
 | `prismlab_render_stress_bench` | the stress path runs end to end | any machine |
 
 Manual test: run `prismlab_render --preview out.png` on each backend and look at the image.

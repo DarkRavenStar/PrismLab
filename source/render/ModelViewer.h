@@ -21,6 +21,7 @@
 #include <material/ShaderService.h>
 
 #include "Device.h"
+#include "GraphMaterialPipelines.h"
 #include "Ibl.h"
 #include "Lights.h"
 #include "MaterialProgram.h"
@@ -141,10 +142,8 @@ struct ModelViewer
     bool m_UsesGraphMaterial = false;
     std::vector<f32> m_GraphParameters;  // float4 per slot of the pipeline in use
     std::vector<f32> m_GraphPendingParameters;  // of the newest submit
-    ShaderHandle m_GraphFragmentShader;
-    GraphicsPipelineHandle m_GraphPipeline;
-    GraphicsPipelineHandle m_GraphPipelineBothSides;
-    u64 m_GraphBlobHash = 0;
+    GraphMaterialPipelines m_GraphPipelines;  // the last good set; a failed rebuild leaves it in place
+    u64 m_GraphFailedBlobHash = 0;  // blob whose pipelines could not be built, so it is not rebuilt every frame (0 = none)
     TextureHandle m_GraphTextures[MATERIAL_TEXTURE_SLOT_COUNT];  // the viewer owns them; empty slots read white
     MaterialProgramState m_GraphState = MaterialProgramState::EMPTY;
     std::string m_GraphError;

@@ -62,6 +62,9 @@ struct ModelInstance
     u32 m_Node = NO_INDEX;  // index into ModelAsset::m_Nodes of the node that carries the mesh, NO_INDEX for built-in models
     u32 m_Material = NO_INDEX;  // overrides the primitive's material when set (one mesh, many looks)
     core::Affine m_WorldFromLocal;
+    // The world transform mirrors space (negative determinant), which turns every triangle's winding around: the draw then
+    // needs clockwise front faces, as the glTF specification asks. Set by the importer from m_WorldFromLocal.
+    bool m_IsMirrored = false;
 };
 
 struct ModelAsset
@@ -97,7 +100,8 @@ std::vector<ImageMipChain> BuildModelMipChains(const ModelAsset& model, jobs::Jo
 void SortBackToFront(std::vector<u32>& drawOrder, const std::vector<core::Vec3>& centers, core::Vec3 eye);
 
 // Splits the rotation / scale / translation out of an affine matrix (no shear: scale is the length of each column). `rotation` is a unit
-// quaternion x y z w. The inverse of composing translation * rotation * scale.
+// quaternion x y z w. The inverse of composing translation * rotation * scale. A mirroring matrix (negative determinant) gets
+// a negative x scale, so the rotation stays a proper rotation.
 void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3]);
 
 // Fills m_Bounds from the instances' primitive bounds.

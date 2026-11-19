@@ -879,6 +879,17 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
             }
         }
     }
+    // A readback source lives to the end of the frame: the copy to the CPU is recorded in EndFrame, after every pass, so a
+    // later pass that took over its pool slot (or its aliased memory) would overwrite the pixels before they are copied.
+    const i32 lastCompiledPass = static_cast<i32>(graph.m_CompiledPasses.size()) - 1;
+    for (u32 i = 0; i < passCount; ++i)
+    {
+        const FrameGraphPassRecord& p = graph.m_Passes[i];
+        if (!p.m_IsCulled && p.m_Type == FrameGraphPassType::COPY && IsValid(p.m_ReadbackSource))
+        {
+            graph.m_Textures[p.m_ReadbackSource.m_Index].m_LastCompiledPass = lastCompiledPass;
+        }
+    }
 
     for (u32 i = 0; i < passCount; ++i)
     {

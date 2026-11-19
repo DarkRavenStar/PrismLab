@@ -335,10 +335,12 @@ FrameGraphExecuteResult ExecuteFrameGraph(
     {
         if (group.m_Type == FrameGraphPassType::COPY)
         {
+            // The copy itself is recorded by EndFrame; every readback is kept (not only the last) and its callback runs here.
             result.m_ReadbackTexture = FindGpuTexture(graph, gpuPool, group.m_ReadbackSource);
-            continue;
+            result.m_ReadbackTextures.push_back(result.m_ReadbackTexture);
         }
-        if (group.m_Type == FrameGraphPassType::COMPUTE || group.m_Type == FrameGraphPassType::TRANSFER)
+        if (group.m_Type == FrameGraphPassType::COPY || group.m_Type == FrameGraphPassType::COMPUTE ||
+            group.m_Type == FrameGraphPassType::TRANSFER)
         {
             // No render pass: the callback records its own compute passes (BeginComputePass) or copies, in declaration order.
             for (const u32 passIndex : group.m_DeclaredPasses)

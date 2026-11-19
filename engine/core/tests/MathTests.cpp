@@ -27,6 +27,16 @@ TEST_CASE("MultiplyIdentityAndAffineRoundTrip")
     CHECK(MaxAxisScale(a) == doctest::Approx(2.0f));
 }
 
+TEST_CASE("LinearDeterminantIsTheVolumeScaleAndNegativeWhenMirrored")
+{
+    Affine a = MakeAffine({ 5, 6, 7 }, 0.7f, 2.0f);  // the translation plays no part
+    CHECK(LinearDeterminant(a) == doctest::Approx(8.0f));
+    a.m_Values[0] = -a.m_Values[0];  // mirror x
+    a.m_Values[4] = -a.m_Values[4];
+    a.m_Values[8] = -a.m_Values[8];
+    CHECK(LinearDeterminant(a) == doctest::Approx(-8.0f));
+}
+
 TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 {
     const Vec3 eye = { 0, 0, 10 };
