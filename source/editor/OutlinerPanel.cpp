@@ -262,6 +262,7 @@ void HandleShortcuts(editor::OutlinerPanel& panel)
     const ImGuiIO& io = ImGui::GetIO();
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
     {
+        panel.m_IsHistoryKeyConsumed = true;
         if (io.KeyShift)
         {
             editor::OutlinerRedo(panel);
@@ -273,6 +274,7 @@ void HandleShortcuts(editor::OutlinerPanel& panel)
     }
     else if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false))
     {
+        panel.m_IsHistoryKeyConsumed = true;
         editor::OutlinerRedo(panel);
     }
     else if (ImGui::IsKeyPressed(ImGuiKey_F2, false))

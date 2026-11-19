@@ -304,11 +304,34 @@ const EnumValue* FindEnumValue(const TypeInfo& type, i64 value)
     return nullptr;
 }
 
+namespace
+{
+    // ASCII case-insensitive equality: attribute keys are stored as written, and the two tag forms spell them differently
+    // (META_PROPERTY(tooltip = ...) lower case, the comment form .Tooltip = ... as the meta::Property member name).
+    bool AreKeysEqual(std::string_view a, std::string_view b)
+    {
+        if (a.size() != b.size())
+        {
+            return false;
+        }
+        for (size_t i = 0; i < a.size(); ++i)
+        {
+            const char x = (a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
+            const char y = (b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
+            if (x != y)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+}  // namespace
+
 const Attribute* FindAttribute(const Attribute* attributes, u32 count, std::string_view key)
 {
     for (u32 i = 0; i < count; ++i)
     {
-        if (key == attributes[i].m_Key)
+        if (AreKeysEqual(key, attributes[i].m_Key))
         {
             return &attributes[i];
         }

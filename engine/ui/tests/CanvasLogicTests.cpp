@@ -18,7 +18,9 @@ struct TinyGraph
         return { std::span<const ui::NodeRow>(m_Nodes),
                  std::span<const ui::SocketRow>(m_Sockets),
                  std::span<const ui::LinkRow>(m_Links),
-                 std::span<const ui::FrameRow>(m_Frames) };
+                 std::span<const ui::FrameRow>(m_Frames),
+                 {},
+                 0 };
     }
 };
 
@@ -129,17 +131,31 @@ TEST_CASE(UiFitViewContainsAllNodes)
     TEST_CHECK(ui::ContainsRect(visible, state.m_Bounds));
 }
 
-TEST_CASE(UiSocketCompatibility)
+TEST_CASE(UiSocketCompatibilityComesFromTheViewsTable)
 {
-    using ui::SocketType;
-    TEST_CHECK(ui::AreSocketsCompatible(SocketType::COLOR, SocketType::COLOR));
-    TEST_CHECK(ui::AreSocketsCompatible(SocketType::FLOAT, SocketType::COLOR));   // scalar broadcasts
-    TEST_CHECK(ui::AreSocketsCompatible(SocketType::FLOAT, SocketType::INT));
-    TEST_CHECK(ui::AreSocketsCompatible(SocketType::VECTOR, SocketType::COLOR));
-    TEST_CHECK(ui::AreSocketsCompatible(SocketType::TEXTURE, SocketType::COLOR));
-    TEST_CHECK(!ui::AreSocketsCompatible(SocketType::SHADER, SocketType::FLOAT));
-    TEST_CHECK(!ui::AreSocketsCompatible(SocketType::COLOR, SocketType::FLOAT));
-    TEST_CHECK(!ui::AreSocketsCompatible(SocketType::UNKNOWN, SocketType::UNKNOWN));
+    // Three type ids: 0 = A, 1 = B, 2 = C. The table allows only A -> B (besides each type with itself).
+    const u8 table[9] = { 1, 1, 0, 0, 1, 0, 0, 0, 1 };
+    TinyGraph graph = MakeTinyGraph();
+    ui::GraphView view = graph.View();
+    view.m_TypeCompatibility = std::span<const u8>(table);
+    view.m_TypeCount = 3;
+    TEST_CHECK(ui::AreTypeIdsCompatible(view, 0, 1));
+    TEST_CHECK(!ui::AreTypeIdsCompatible(view, 1, 0));  // direction matters
+    TEST_CHECK(!ui::AreTypeIdsCompatible(view, 0, 2));
+    TEST_CHECK(ui::AreTypeIdsCompatible(view, 2, 2));
+    TEST_CHECK(!ui::AreTypeIdsCompatible(view, 0, 7));  // an id outside the table is refused
+    // Without a table only a type with itself connects, and an unset id never does.
+    view.m_TypeCompatibility = {};
+    view.m_TypeCount = 0;
+    TEST_CHECK(ui::AreTypeIdsCompatible(view, 3, 3));
+    TEST_CHECK(!ui::AreTypeIdsCompatible(view, 3, 4));
+    TEST_CHECK(!ui::AreTypeIdsCompatible(view, ui::NO_TYPE_ID, ui::NO_TYPE_ID));
+    // Sockets: the id is SocketRow::m_TypeId, or the numeric value of m_Type when it is not set.
+    graph.m_Sockets[0].m_TypeId = 5;
+    graph.m_Sockets[1].m_TypeId = 5;
+    view = graph.View();
+    TEST_CHECK(ui::CanConnectSockets(view, 0, 1));
+    TEST_CHECK(!ui::CanConnectSockets(view, 0, 99));
 }
 
 TEST_CASE(UiPaletteSemantics)

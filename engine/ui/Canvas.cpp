@@ -8,16 +8,6 @@ namespace
 {
 using namespace ui;
 
-bool IsNumeric(SocketType type)
-{
-    return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::BOOL || type == SocketType::MASK;
-}
-
-bool IsVectorLike(SocketType t)
-{
-    return t == SocketType::VECTOR || t == SocketType::COLOR;
-}
-
 NodeLayout ComputeNodeLayout(const NodeRow& node)
 {
     NodeLayout layout;
@@ -52,6 +42,7 @@ void ClearCanvasEvents(CanvasEvents& events)
     events.m_MoveDelta = {};
     events.m_AddedLinks.clear();
     events.m_RemovedLinks.clear();
+    events.m_MovedLinks.clear();
     events.m_WasLinkDroppedOnEmpty = false;
     events.m_DroppedLinkSocket = INVALID_INDEX;
     events.m_WasEmptyDoubleClicked = false;
@@ -65,26 +56,30 @@ void ClearCanvasEvents(CanvasEvents& events)
     events.m_IsFrameSelectionRequested = false;
 }
 
-bool AreSocketsCompatible(SocketType from, SocketType to)
+u32 SocketTypeIdOf(const SocketRow& socket)
 {
-    if (from == SocketType::UNKNOWN || to == SocketType::UNKNOWN)
+    return socket.m_TypeId != NO_TYPE_ID ? socket.m_TypeId : static_cast<u32>(socket.m_Type);
+}
+
+bool AreTypeIdsCompatible(const GraphView& graph, u32 from, u32 to)
+{
+    if (from < graph.m_TypeCount && to < graph.m_TypeCount)
+    {
+        const u64 index = static_cast<u64>(from) * graph.m_TypeCount + to;
+        return index < graph.m_TypeCompatibility.size() && graph.m_TypeCompatibility[index] != 0;
+    }
+    return from == to && from != NO_TYPE_ID;  // no table entry: only a type with itself
+}
+
+bool CanConnectSockets(const GraphView& graph, u32 outputSocket, u32 inputSocket)
+{
+    if (outputSocket >= graph.m_Sockets.size() || inputSocket >= graph.m_Sockets.size())
     {
         return false;
     }
-    if (from == to)
-    {
-        return true;
-    }
-    if (IsNumeric(from) && IsNumeric(to))
-    {
-        return true;
-    }
-    if (IsVectorLike(from) && IsVectorLike(to))
-    {
-        return true;
-    }
-    // A scalar broadcasts to a vector or colour; a texture sampler yields a colour.
-    return (IsNumeric(from) && IsVectorLike(to)) || (from == SocketType::TEXTURE && IsVectorLike(to));
+    return AreTypeIdsCompatible(
+        graph, SocketTypeIdOf(graph.m_Sockets[outputSocket]), SocketTypeIdOf(graph.m_Sockets[inputSocket])
+    );
 }
 
 void ComputeLayout(CanvasState& state, const GraphView& graph)

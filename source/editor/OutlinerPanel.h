@@ -48,6 +48,9 @@ struct OutlinerRowRect
 
 struct OutlinerPanel
 {
+    // True in the frame the focused Outliner handled an undo or redo key. The workspace reads and clears it, so one key press
+    // undoes one document: until a single history orders the scene and graph steps, the focused panel owns the key.
+    bool m_IsHistoryKeyConsumed = false;
     scene::SceneTables m_Scene;
     scene::SceneHistory m_History;
     jobs::JobSystem* m_Jobs = nullptr;  // propagation job system, owned by the host; null = the serial path

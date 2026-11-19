@@ -1045,9 +1045,24 @@ void ApplyCanvasEvents(Workspace& workspace, const ui::GraphView& viewAtDraw)
     {
         document.Disconnect(link);
     }
+    for (const ui::LinkMove& move : events.m_MovedLinks)
+    {
+        if (document.MoveLink(move.m_Link, move.m_FromSocket, move.m_ToSocket))
+        {
+            LogToWorkspace(workspace, LogLevel::INFO, "Moved link");
+        }
+        else
+        {
+            LogToWorkspace(workspace, LogLevel::WARN, "The link was not moved: the target refused it, the old link stays");
+        }
+    }
     for (const ui::LinkRow& connection : events.m_AddedLinks)
     {
-        if (document.Connect(connection.m_FromSocket, connection.m_ToSocket))
+        if (!document.Connect(connection.m_FromSocket, connection.m_ToSocket))
+        {
+            LogToWorkspace(workspace, LogLevel::WARN, "Connection refused: the sockets do not fit");
+        }
+        else
         {
             LogToWorkspace
             (
@@ -1192,7 +1207,6 @@ void ConnectNewNode(Workspace& workspace, u32 newNode, u32 fromSocket)
     {
         return;
     }
-    const ui::SocketType type = view.m_Sockets[fromSocket].m_Type;
     // Which side did the dragged link start on?
     bool fromOutput = false;
     for (const ui::NodeRow& node : view.m_Nodes)
@@ -1209,8 +1223,7 @@ void ConnectNewNode(Workspace& workspace, u32 newNode, u32 fromSocket)
     for (u32 s = begin; s < end; ++s)
     {
         const u32 candidate = newRow.m_FirstSocket + s;
-        const ui::SocketType candidateType = view.m_Sockets[candidate].m_Type;
-        if (fromOutput ? ui::AreSocketsCompatible(type, candidateType) : ui::AreSocketsCompatible(candidateType, type))
+        if (fromOutput ? ui::CanConnectSockets(view, fromSocket, candidate) : ui::CanConnectSockets(view, candidate, fromSocket))
         {
             if (fromOutput)
             {
@@ -1233,12 +1246,14 @@ void DrawSearchPopup(Workspace& workspace)
     }
     const ui::GraphView view = workspace.m_Document->View();
     bool fromOutput = true;
-    ui::SocketType linkType = ui::SocketType::FLOAT;
+    u32 linkType = static_cast<u32>(ui::SocketType::FLOAT);  // the document's type id
+    ui::SocketType linkDisplayType = ui::SocketType::FLOAT;  // its colour and name
     const bool filterByLink =
         workspace.m_SearchFromSocket != ui::INVALID_INDEX && workspace.m_SearchFromSocket < view.m_Sockets.size();
     if (filterByLink)
     {
-        linkType = view.m_Sockets[workspace.m_SearchFromSocket].m_Type;
+        linkType = ui::SocketTypeIdOf(view.m_Sockets[workspace.m_SearchFromSocket]);
+        linkDisplayType = view.m_Sockets[workspace.m_SearchFromSocket].m_Type;
         for (const ui::NodeRow& node : view.m_Nodes)
         {
             if (workspace.m_SearchFromSocket >= node.m_FirstSocket &&
@@ -1253,7 +1268,7 @@ void DrawSearchPopup(Workspace& workspace)
     for (u32 i = 0; i < kinds.size(); ++i)
     {
         if (TypeMatches(kinds[i], workspace.m_SearchQuery) &&
-            (!filterByLink || TypeAcceptsLink(kinds[i], linkType, fromOutput)))
+            (!filterByLink || TypeAcceptsLink(kinds[i], linkType, fromOutput, view)))
         {
             hits.push_back(i);
         }
@@ -1289,9 +1304,9 @@ void DrawSearchPopup(Workspace& workspace)
         {
             ImGui::TextColored
             (
-                ToImVec4(ui::SocketColor(linkType)),
+                ToImVec4(ui::SocketColor(linkDisplayType)),
                 "Add node  (%s %s)",
-                ui::SocketTypeName(linkType),
+                ui::SocketTypeName(linkDisplayType),
                 fromOutput ? "output" : "input"
             );
         }
@@ -1554,17 +1569,22 @@ void HandleGlobalShortcuts(Workspace& workspace)
     ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput)
     {
+        workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed = false;
         return;
     }
-    if (io.KeyCtrl && io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+    // The Outliner runs before this and takes the history keys while it has focus: without this, one press would undo a
+    // scene edit and, unseen, a material-graph edit too.
+    const bool isHistoryKeyConsumed = workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed;
+    workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed = false;
+    if (!isHistoryKeyConsumed && io.KeyCtrl && io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Z, false))
     {
         RunCommand(workspace, io.KeyShift ? Command::LATER : Command::EARLIER);  // Vim's g+ / g-
     }
-    else if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+    else if (!isHistoryKeyConsumed && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
     {
         RunCommand(workspace, io.KeyShift ? Command::REDO : Command::UNDO);
     }
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false))
+    if (!isHistoryKeyConsumed && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false))
     {
         RunCommand(workspace, Command::REDO);
     }

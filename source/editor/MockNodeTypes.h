@@ -3,6 +3,7 @@
 // (engine/graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include <core/BasicTypes.h>
@@ -40,7 +41,16 @@ u32 FindNodeType(const char* name);
 
     // True when the kind has a socket on the opposite side that a link from `type` could end on.
     // fromOutput: the dragged link starts at an output, so the new node needs a compatible input.
-bool TypeAcceptsLink(const NodeType& kind, ui::SocketType type, bool fromOutput);
+// `view` carries the document's type compatibility table; `typeId` is the dragged socket's type id.
+bool TypeAcceptsLink(const NodeType& kind, u32 typeId, bool fromOutput, const ui::GraphView& view);
+
+    // The mock documents' rule, kept here (not in engine/ui): same type, number to number, vector to colour, scalar to
+    // vector or colour, texture to colour. Documents over engine/graph use their graph::TypeRules instead.
+bool AreMockSocketTypesCompatible(ui::SocketType from, ui::SocketType to);
+
+    // That rule as the table GraphView::m_TypeCompatibility expects, indexed by the numeric value of ui::SocketType.
+std::span<const u8> MockSocketCompatibilityTable();
+constexpr u32 MOCK_SOCKET_TYPE_COUNT = static_cast<u32>(ui::SocketType::STRING_COUNT);
 
     // Case-insensitive substring test; an empty needle matches everything.
 bool ContainsIgnoreCase(const char* haystack, const char* needle);

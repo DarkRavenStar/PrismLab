@@ -41,7 +41,7 @@ class GraphDocument : public IDocument
 {
 public:
     // `kinds` (default: the mock catalogue) must outlive the document; `rules` are the socket type rules of the graph
-    // (default: every pair ui::AreSocketsCompatible allows, type id = ui::SocketType).
+    // (default: every pair editor::AreMockSocketTypesCompatible allows, type id = ui::SocketType).
     explicit GraphDocument
     (
         const char* name,
@@ -70,6 +70,7 @@ public:
     void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
     bool Connect(u32 outputSocket, u32 inputSocket) override;
     void Disconnect(u32 link) override;
+    bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
     void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) override;
     void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
     void SetActiveNode(u32 node) override;
@@ -194,6 +195,10 @@ protected:
     // Subclass hook: adjust the row the canvas sees (thumbnail, error flag) without touching the stored sidecar.
     virtual void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const;
     graph::NodeHandle NodeAt(u32 viewIndex) const;
+    ui::SocketRow ViewSocketRow(graph::SocketHandle socket) const;
+    // Connect and MoveLink: one command group that removes `movedLink` (when valid) and the link already feeding the input,
+    // adds the new one, and cancels the whole group when the graph refuses it.
+    bool ConnectReplacing(u32 outputSocket, u32 inputSocket, u32 movedLink, const char* label);
 
     const char* m_Name;
     const std::vector<NodeType>* m_Types;
@@ -205,6 +210,7 @@ protected:
     mutable u32 m_BuiltRevision = 0;
     mutable std::vector<ui::NodeRow> m_ViewNodes;
     mutable std::vector<ui::SocketRow> m_ViewSockets;
+    mutable std::vector<u8> m_ViewTypeCompatibility;  // [from * type count + to], from m_Graph.m_TypeRules
     mutable std::vector<ui::LinkRow> m_ViewLinks;
     mutable std::vector<graph::NodeHandle> m_NodeHandles;
     mutable std::vector<graph::SocketHandle> m_SocketHandles;

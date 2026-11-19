@@ -175,6 +175,7 @@ const TypeInfo* FindTypeById(const Registry& registry, u64 id);
 const FieldInfo* FindField(const TypeInfo& type, std::string_view name);
 const EnumValue* FindEnumValue(const TypeInfo& type, std::string_view name);
 const EnumValue* FindEnumValue(const TypeInfo& type, i64 value);
+// Keys compare ASCII case-insensitively: "tooltip" finds the comment tag form's .Tooltip as well as META_PROPERTY(tooltip).
 const Attribute* FindAttribute(const Attribute* attributes, u32 count, std::string_view key);
 std::vector<const Record*> FindRecords(const Registry& registry, std::string_view kind);
 const MetaValue* FindEntry(const Record& record, std::string_view key);

@@ -11,6 +11,7 @@
 #include <core/Log.h>
 #include <profile/Profile.h>
 
+#include "BufferGrowth.h"
 #include "ParticleSystem.h"
 
 namespace render
@@ -29,7 +30,6 @@ struct FrameConstants
 static_assert(sizeof(FrameConstants) == 128);
 
 constexpr u32 MIN_BUFFER_BYTES = 256;  // SDL does not accept empty buffers
-constexpr f32 GROWTH_FACTOR = 1.5f;
 constexpr u32 VERTEX_STRIDE = sizeof(Vertex);
 constexpr u32 INSTANCE_ROW_STRIDE = sizeof(u32);
 
@@ -129,18 +129,12 @@ void CreateBindlessPipeline(Renderer& renderer, const ShaderBlobs& blobs, const 
     renderer.m_UsesBufferAddresses = usesAddresses;
 }
 
-// Makes sure `handle` is a buffer of at least `bytes`; recreates it (growing by GROWTH_FACTOR) when it is not. True when
-// the buffer is new and holds no data yet.
-bool EnsureBuffer(Device& device, BufferHandle& handle, u32& capacityBytes, u32 bytes, u32 usage, const char* name)
+// A table could not be uploaded (its buffer could not be grown, already logged): the frame is submitted without drawing, so
+// the device is ready for the next one, and RenderScene reports failure.
+bool AbandonFrame(Device& device)
 {
-    if (capacityBytes >= bytes && !core::IsNullHandle(handle))
-    {
-        return false;
-    }
-    DestroyBuffer(device, handle);
-    capacityBytes = std::max({ MIN_BUFFER_BYTES, bytes, static_cast<u32>(static_cast<f32>(bytes) * GROWTH_FACTOR) });
-    handle = CreateBuffer(device, { .m_DebugName = name, .m_Size = capacityBytes, .m_Usage = usage });
-    return true;
+    EndFrame(device, {}, nullptr);
+    return false;
 }
 
 // Receives the decoded draw stream and records the draws.
@@ -357,29 +351,31 @@ bool RenderScene(
     u32 dirtyRows = 0;
     {
         PROFILE_ZONE("render::SyncTables");
+        // Sizes in u64 and growth through GrowBuffer (BufferGrowth.h): a table whose buffer cannot be grown is not uploaded
+        // (its version stays, so the next frame tries again) and the frame ends without drawing, instead of copying into a
+        // buffer that does not exist.
         if (renderer.m_GeometryVersion != meshes.m_GeometryVersion)
         {
-            const u32 vertexBytes = static_cast<u32>(meshes.m_Vertices.size() * sizeof(Vertex));
-            const u32 indexBytes = static_cast<u32>(meshes.m_Indices.size() * sizeof(u32));
-            EnsureBuffer
-            (
-                device,
-                renderer.m_Vertices,
-                renderer.m_VertexBytes,
-                vertexBytes,
-                BUFFER_USAGE_VERTEX,
-                "Vertices"
-            );
-            EnsureBuffer(device, renderer.m_Indices, renderer.m_IndexBytes, indexBytes, BUFFER_USAGE_INDEX, "Indices");
-            UploadToBuffer(device, renderer.m_Vertices, 0, meshes.m_Vertices.data(), vertexBytes);
-            UploadToBuffer(device, renderer.m_Indices, 0, meshes.m_Indices.data(), indexBytes);
+            const u64 vertexBytes = static_cast<u64>(meshes.m_Vertices.size()) * sizeof(Vertex);
+            const u64 indexBytes = static_cast<u64>(meshes.m_Indices.size()) * sizeof(u32);
+            const bool areGrown =
+                GrowBuffer(device, renderer.m_Vertices, renderer.m_VertexBytes, vertexBytes, BUFFER_USAGE_VERTEX, "Vertices") !=
+                    BufferGrowth::FAILED &&
+                GrowBuffer(device, renderer.m_Indices, renderer.m_IndexBytes, indexBytes, BUFFER_USAGE_INDEX, "Indices") !=
+                    BufferGrowth::FAILED;
+            if (!areGrown)
+            {
+                return AbandonFrame(device);
+            }
+            UploadToBuffer(device, renderer.m_Vertices, 0, meshes.m_Vertices.data(), static_cast<u32>(vertexBytes));
+            UploadToBuffer(device, renderer.m_Indices, 0, meshes.m_Indices.data(), static_cast<u32>(indexBytes));
             renderer.m_GeometryVersion = meshes.m_GeometryVersion;
         }
         if (renderer.m_MaterialVersion != materials.m_Version)
         {
             PackMaterialsGpu(materials, renderer.m_MaterialStaging);
-            const u32 bytes = static_cast<u32>(renderer.m_MaterialStaging.size() * sizeof(MaterialGpu));
-            EnsureBuffer
+            const u64 bytes = static_cast<u64>(renderer.m_MaterialStaging.size()) * sizeof(MaterialGpu);
+            const BufferGrowth growth = GrowBuffer
             (
                 device,
                 renderer.m_Materials,
@@ -388,13 +384,17 @@ bool RenderScene(
                 BUFFER_USAGE_STORAGE_READ,
                 "Materials"
             );
-            UploadToBuffer(device, renderer.m_Materials, 0, renderer.m_MaterialStaging.data(), bytes);
+            if (growth == BufferGrowth::FAILED)
+            {
+                return AbandonFrame(device);
+            }
+            UploadToBuffer(device, renderer.m_Materials, 0, renderer.m_MaterialStaging.data(), static_cast<u32>(bytes));
             renderer.m_MaterialVersion = materials.m_Version;
         }
         const u32 rowCount = InstanceRowCount(instances);
-        const u32 needBytes = rowCount * static_cast<u32>(sizeof(InstanceGpu));
+        const u64 needBytes = static_cast<u64>(rowCount) * sizeof(InstanceGpu);
         u32 capacityBytes = renderer.m_InstanceCapacity * static_cast<u32>(sizeof(InstanceGpu));
-        const bool recreated = EnsureBuffer
+        const BufferGrowth instanceGrowth = GrowBuffer
         (
             device,
             renderer.m_Instances,
@@ -403,6 +403,11 @@ bool RenderScene(
             BUFFER_USAGE_STORAGE_READ,
             "Instances"
         );
+        if (instanceGrowth == BufferGrowth::FAILED)
+        {
+            return AbandonFrame(device);
+        }
+        const bool recreated = instanceGrowth == BufferGrowth::RECREATED;
         renderer.m_InstanceCapacity = capacityBytes / static_cast<u32>(sizeof(InstanceGpu));
         if (recreated)
         {
@@ -432,7 +437,7 @@ bool RenderScene(
         }
         if (usesGpuCulling)
         {
-            UploadCullTables
+            const bool areCullTablesUploaded = UploadCullTables
             (
                 renderer.m_GpuCuller,
                 meshes,
@@ -441,6 +446,11 @@ bool RenderScene(
                 renderer.m_RowRanges,
                 usesOcclusion
             );
+            if (!areCullTablesUploaded)
+            {
+                renderer.m_IsGpuCullerStale = true;  // upload every row once a buffer can be grown again
+                return AbandonFrame(device);
+            }
         }
         renderer.m_IsGpuCullerStale =
             !usesGpuCulling ? renderer.m_IsGpuCullingReady : false;  // a CPU frame leaves the culler behind
@@ -452,15 +462,19 @@ bool RenderScene(
     // compute passes after the uploads.
     if (!usesGpuCulling)
     {
-        EnsureBuffer
+        const BufferGrowth growth = GrowBuffer
         (
             device,
             renderer.m_InstanceRows,
             renderer.m_InstanceRowsCapacity,
-            InstanceRowCount(instances) * static_cast<u32>(sizeof(u32)),
+            static_cast<u64>(InstanceRowCount(instances)) * sizeof(u32),
             BUFFER_USAGE_VERTEX,
             "InstanceRows"
         );
+        if (growth == BufferGrowth::FAILED)
+        {
+            return AbandonFrame(device);
+        }
     }
     const FrameConstants frameConstants = MakeFrameConstants(view);
     const bool usesBindless = !core::IsNullHandle(renderer.m_BindlessPipeline) &&

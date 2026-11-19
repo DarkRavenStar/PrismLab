@@ -1536,7 +1536,7 @@ bool CreateVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle,
         .polygonMode = VK_POLYGON_MODE_FILL,
         .cullMode = desc.m_IsBackFaceCullingEnabled ? static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT)
                                                     : static_cast<VkCullModeFlags>(VK_CULL_MODE_NONE),
-        .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
+        .frontFace = desc.m_IsFrontFaceClockwise ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE,
         .lineWidth = 1.0f
     };
     const VkPipelineMultisampleStateCreateInfo multisample = {

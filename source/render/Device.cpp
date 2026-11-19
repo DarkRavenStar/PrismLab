@@ -4,14 +4,17 @@
 #include "Device.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
+#include <core/Assert.h>
 #include <core/Log.h>
 #include <profile/Profile.h>
 
+#include "TextureFormatInfo.h"
 #include "vulkan/VulkanDevice.h"
 #include "vulkan/VulkanMemory.h"
 
@@ -615,9 +618,11 @@ TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
         samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         sampler = SDL_CreateGPUSampler(device.m_Native, &samplerInfo);
     }
-    else if (desc.m_Format == TextureFormat::RGBA8 || desc.m_IsSampledOnly)
+    else if (!isDepth)
     {
-        // Model images wrap (glTF default), environment and lookup tables clamp; all filter linearly, including between mips.
+        // Every colour texture can be sampled by a later pass (an RGBA16F frame-graph target read by tone mapping), so each gets
+        // a sampler, as on native Vulkan. Model images wrap (glTF default); environment, lookup tables and colour targets other
+        // than RGBA8 clamp; all filter linearly, including between mips.
         const bool repeat = desc.m_Format == TextureFormat::RGBA8 && !isCube;
         const SDL_GPUSamplerAddressMode address =
             repeat ? SDL_GPU_SAMPLERADDRESSMODE_REPEAT : SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
@@ -812,7 +817,8 @@ GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipe
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     info.rasterizer_state.cull_mode = desc.m_IsBackFaceCullingEnabled ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
-    info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    info.rasterizer_state.front_face =
+        desc.m_IsFrontFaceClockwise ? SDL_GPU_FRONTFACE_CLOCKWISE : SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     info.rasterizer_state.enable_depth_clip = true;
     info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
     info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
@@ -1117,7 +1123,15 @@ bool BeginFrame(Device& device)
     device.m_BytesUploadedThisFrame = 0;
     device.m_RingFlushesThisFrame = 0;
     MapRing(device);
-    return device.m_UploadRingMemory != nullptr;
+    if (device.m_UploadRingMemory == nullptr)
+    {
+        // No frame without the ring: give the acquired command buffer back, or it leaks (SDL keeps it as in flight).
+        CORE_LOG_ERROR("render: the upload ring could not be mapped: %s", SDL_GetError());
+        SDL_CancelGPUCommandBuffer(device.m_CommandBuffer);
+        device.m_CommandBuffer = nullptr;
+        return false;
+    }
+    return true;
 }
 
 void FlushUploads(Device& device)
@@ -1132,29 +1146,44 @@ void FlushUploads(Device& device)
     {
         return;
     }
+    // A copy pass cannot start inside a render or compute pass: uploads are flushed between passes.
+    CORE_ASSERT(device.m_RenderPass == nullptr && device.m_ComputePass == nullptr);
     UnmapRing(device);
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
     for (const UploadCopy& copy : device.m_PendingCopies)
     {
+        // A destination destroyed (or never created) after its copy was queued has no native object: skip the copy, as the
+        // native Vulkan backend does. SDL checks for NULL only in its debug mode, and the driver dereferences it.
         if (!core::IsNullHandle(copy.m_DestinationTexture))
         {
+            SDL_GPUTexture* texture = GetNative(device, copy.m_DestinationTexture);
+            if (texture == nullptr)
+            {
+                continue;
+            }
             const SDL_GPUTextureTransferInfo textureSource = { .transfer_buffer = device.m_UploadRing,
                                                                .offset = copy.m_SourceOffset,
                                                                .pixels_per_row = copy.m_TextureWidth,
                                                                .rows_per_layer = copy.m_TextureHeight };
             SDL_GPUTextureRegion textureDestination = {};
-            textureDestination.texture = GetNative(device, copy.m_DestinationTexture);
+            textureDestination.texture = texture;
             textureDestination.mip_level = copy.m_TextureMip;
             textureDestination.layer = copy.m_TextureLayer;
+            textureDestination.y = copy.m_TextureFirstRow;
             textureDestination.w = copy.m_TextureWidth;
             textureDestination.h = copy.m_TextureHeight;
             textureDestination.d = 1;
             SDL_UploadToGPUTexture(pass, &textureSource, &textureDestination, false);
             continue;
         }
+        SDL_GPUBuffer* buffer = GetNative(device, copy.m_DestinationBuffer);
+        if (buffer == nullptr)
+        {
+            continue;
+        }
         const SDL_GPUTransferBufferLocation source = { .transfer_buffer = device.m_UploadRing,
                                                        .offset = copy.m_SourceOffset };
-        const SDL_GPUBufferRegion destination = { .buffer = GetNative(device, copy.m_DestinationBuffer),
+        const SDL_GPUBufferRegion destination = { .buffer = buffer,
                                                   .offset = copy.m_DestinationOffset,
                                                   .size = copy.m_Size };
         SDL_UploadToGPUBuffer(pass, &source, &destination, false);
@@ -1168,29 +1197,49 @@ void FlushUploads(Device& device)
 namespace
 {
 // The ring is full. SDL GPU: run the pending copies; MapRing cycles to fresh memory. Vulkan: the recorded copies still read
-// the ring, so the frame so far is submitted and waited for before the ring starts over.
-void RecycleUploadRing(Device& device)
+// the ring, so the frame so far is submitted and waited for before the ring starts over. Never inside a render or compute
+// pass: the copies would land inside it (SDL cannot open a copy pass there; Vulkan cannot copy inside dynamic rendering).
+bool RecycleUploadRing(Device& device)
 {
     if (IsVulkan(device))
     {
-        vulkan::RecycleVulkanUploadRing(device);
-        return;
+        return vulkan::RecycleVulkanUploadRing(device);
     }
+    CORE_ASSERT(device.m_RenderPass == nullptr && device.m_ComputePass == nullptr);
     FlushUploads(device);
+    return device.m_UploadRingMemory != nullptr;
+}
+
+// `size` bytes of the ring, aligned, recycling it when they do not fit after what is already there. nullptr when `size` is
+// larger than the whole ring or the recycle failed.
+u8* ReserveRing(Device& device, u32 size, u32& start)
+{
+    if (size > UPLOAD_RING_BYTES || device.m_UploadRingMemory == nullptr)
+    {
+        return nullptr;
+    }
+    start = (device.m_UploadRingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
+    if (static_cast<u64>(start) + size > UPLOAD_RING_BYTES)
+    {
+        if (!RecycleUploadRing(device))  // the ring starts over
+        {
+            return nullptr;
+        }
+        start = 0;
+    }
+    device.m_UploadRingOffset = start + size;
+    device.m_BytesUploadedThisFrame += size;
+    return device.m_UploadRingMemory + start;
 }
 }  // namespace
 
 void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size)
 {
-    if (size > UPLOAD_RING_BYTES)
+    u32 start = 0;
+    u8* target = ReserveRing(device, size, start);
+    if (target == nullptr)
     {
         return nullptr;
-    }
-    u32 start = (device.m_UploadRingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
-    if (start + size > UPLOAD_RING_BYTES)
-    {
-        RecycleUploadRing(device);  // the ring starts over
-        start = 0;
     }
     UploadCopy copy;
     copy.m_SourceOffset = start;
@@ -1198,35 +1247,17 @@ void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, 
     copy.m_DestinationOffset = offset;
     copy.m_Size = size;
     device.m_PendingCopies.push_back(copy);
-    device.m_UploadRingOffset = start + size;
-    device.m_BytesUploadedThisFrame += size;
-    return device.m_UploadRingMemory + start;
+    return target;
 }
 
 bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height)
 {
-    const u32 size = width * height * 4;
-    if (size > UPLOAD_RING_BYTES || core::IsNullHandle(destination))
+    const u64 bytes = TextureLevelBytes(TextureFormat::RGBA8, width, height);
+    if (bytes > UINT32_MAX)
     {
         return false;
     }
-    u32 start = (device.m_UploadRingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
-    if (start + size > UPLOAD_RING_BYTES)
-    {
-        RecycleUploadRing(device);
-        start = 0;
-    }
-    std::memcpy(device.m_UploadRingMemory + start, rgba, size);
-    UploadCopy copy;
-    copy.m_SourceOffset = start;
-    copy.m_Size = size;
-    copy.m_DestinationTexture = destination;
-    copy.m_TextureWidth = width;
-    copy.m_TextureHeight = height;
-    device.m_PendingCopies.push_back(copy);
-    device.m_UploadRingOffset = start + size;
-    device.m_BytesUploadedThisFrame += size;
-    return true;
+    return UploadToTextureLevel(device, destination, rgba, static_cast<u32>(bytes), width, height, 0, 0);
 }
 
 bool UploadToTextureLevel(
@@ -1240,28 +1271,53 @@ bool UploadToTextureLevel(
     u32 layer
 )
 {
-    if (bytes > UPLOAD_RING_BYTES || core::IsNullHandle(destination))
+    const TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, destination);
+    if (texture == nullptr)
     {
         return false;
     }
-    u32 start = (device.m_UploadRingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
-    if (start + bytes > UPLOAD_RING_BYTES)
+    const u64 levelBytes = TextureLevelBytes(texture->m_Format, width, height);
+    if (levelBytes == 0 || bytes < levelBytes)
     {
-        RecycleUploadRing(device);
-        start = 0;
+        CORE_LOG_ERROR
+        (
+            "render: upload of %ux%u mip %u: %u bytes given, the level needs %llu",
+            width,
+            height,
+            mip,
+            bytes,
+            static_cast<unsigned long long>(levelBytes)
+        );
+        return false;
     }
-    std::memcpy(device.m_UploadRingMemory + start, pixels, bytes);
-    UploadCopy copy;
-    copy.m_SourceOffset = start;
-    copy.m_Size = bytes;
-    copy.m_DestinationTexture = destination;
-    copy.m_TextureWidth = width;
-    copy.m_TextureHeight = height;
-    copy.m_TextureMip = mip;
-    copy.m_TextureLayer = layer;
-    device.m_PendingCopies.push_back(copy);
-    device.m_UploadRingOffset = start + bytes;
-    device.m_BytesUploadedThisFrame += bytes;
+    // One band when the level fits the ring; a 4096x4096 RGBA8 level (64 MiB) goes in two through the 32 MiB ring.
+    std::vector<TextureUploadRegion> regions;
+    PlanTextureUploadRegions(width, height, texture->m_Format, UPLOAD_RING_BYTES, regions);
+    if (regions.empty())
+    {
+        CORE_LOG_ERROR("render: one block row of a %ux%u level does not fit the upload ring", width, height);
+        return false;
+    }
+    for (const TextureUploadRegion& region : regions)
+    {
+        u32 start = 0;
+        u8* target = ReserveRing(device, region.m_Bytes, start);
+        if (target == nullptr)
+        {
+            return false;
+        }
+        std::memcpy(target, static_cast<const u8*>(pixels) + region.m_SourceOffset, region.m_Bytes);
+        UploadCopy copy;
+        copy.m_SourceOffset = start;
+        copy.m_Size = region.m_Bytes;
+        copy.m_DestinationTexture = destination;
+        copy.m_TextureWidth = width;
+        copy.m_TextureHeight = region.m_RowCount;
+        copy.m_TextureFirstRow = region.m_FirstRow;
+        copy.m_TextureMip = mip;
+        copy.m_TextureLayer = layer;
+        device.m_PendingCopies.push_back(copy);
+    }
     return true;
 }
 
@@ -1295,10 +1351,18 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
     const TextureResource* readbackTexture =
         colorReadback ? core::FindHandlePoolItem(device.m_Textures, readTexture) : nullptr;
     u32 downloadBytes = 0;
-    if (readbackTexture != nullptr)
+    const u64 levelBytes = readbackTexture != nullptr
+                               ? TextureLevelBytes(readbackTexture->m_Format, readbackTexture->m_Width, readbackTexture->m_Height)
+                               : 0;
+    if (levelBytes > UINT32_MAX)
     {
-        downloadBytes = readbackTexture->m_Width * readbackTexture->m_Height *
-                        (readbackTexture->m_Format == TextureFormat::RGBA32F ? 16u : 4u);
+        CORE_LOG_ERROR("render: a readback of %llu bytes is larger than a transfer buffer", static_cast<unsigned long long>(levelBytes));
+        readbackTexture = nullptr;
+    }
+    if (readbackTexture != nullptr && levelBytes > 0)
+    {
+        // The size native Vulkan reads back too (TextureFormatInfo.h): an RGBA16F target is 8 bytes per pixel.
+        downloadBytes = static_cast<u32>(levelBytes);
         const SDL_GPUTransferBufferCreateInfo info = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
                                                        .size = downloadBytes,
                                                        .props = 0 };

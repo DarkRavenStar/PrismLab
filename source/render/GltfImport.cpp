@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <core/LibraryAllocators.h>
 
@@ -300,13 +301,17 @@ void ImportMaterials(ImportContext& context)
 // climb above the folder. Absolute paths ("/x", "C:/x"), UNC paths ("//host/share", "\\host\share"), any other scheme
 // ("file:", "http:") and drive-relative names are refused. The check is on the text alone: a symbolic link inside the
 // folder that points outside it is followed (the user put it there).
-bool IsUriInsideModelFolder(const std::string& uri)
+// `normalized` receives the path with "." and ".." steps resolved and '/' separators ("sub/../a.png" -> "a.png"), which is
+// the path to open: Windows resolves ".." on the text, but POSIX walks through each folder, so "sub/.." fails there when
+// "sub" does not exist.
+bool NormalizeUriInsideModelFolder(const std::string& uri, std::string& normalized)
 {
+    normalized.clear();
     if (uri.empty() || uri[0] == '/' || uri[0] == '\\' || uri.find(':') != std::string::npos)
     {
         return false;
     }
-    i32 depth = 0;
+    std::vector<std::string_view> parts;
     size_t begin = 0;
     while (begin <= uri.size())
     {
@@ -318,18 +323,27 @@ bool IsUriInsideModelFolder(const std::string& uri)
         const std::string_view part(uri.data() + begin, end - begin);
         if (part == "..")
         {
-            if (--depth < 0)
+            if (parts.empty())
             {
                 return false;
             }
+            parts.pop_back();
         }
         else if (!part.empty() && part != ".")
         {
-            ++depth;
+            parts.push_back(part);
         }
         begin = end + 1;
     }
-    return true;
+    for (const std::string_view part : parts)
+    {
+        if (!normalized.empty())
+        {
+            normalized += '/';
+        }
+        normalized += part;
+    }
+    return !normalized.empty();
 }
 
 // The model's folder for cgltf_load_buffers' file reads (cgltf_file_options::user_data), and the first URI it refused.
@@ -353,7 +367,8 @@ cgltf_result ReadBufferFileInsideModelFolder(
     const std::string& base = *scope.m_BaseDirectory;
     const std::string fullPath = path;
     const std::string uri = fullPath.compare(0, base.size(), base) == 0 ? fullPath.substr(base.size()) : fullPath;
-    if (!IsUriInsideModelFolder(uri))
+    std::string normalized;
+    if (!NormalizeUriInsideModelFolder(uri, normalized))
     {
         if (scope.m_RefusedUri.empty())
         {
@@ -361,7 +376,8 @@ cgltf_result ReadBufferFileInsideModelFolder(
         }
         return cgltf_result_file_not_found;
     }
-    return cgltf_default_file_read(memoryOptions, fileOptions, path, size, data);
+    const std::string normalizedPath = base + normalized;
+    return cgltf_default_file_read(memoryOptions, fileOptions, normalizedPath.c_str(), size, data);
 }
 
 // The byte count of a base64 text of `length` characters (RFC 4648, padding optional); false when no byte count fits
@@ -433,11 +449,12 @@ std::string ImportImage(const ImportContext& context, cgltf_size index)
         std::string relative = source.uri;
         cgltf_decode_uri(relative.data());
         relative.resize(std::strlen(relative.c_str()));
-        if (!IsUriInsideModelFolder(relative))
+        std::string normalized;
+        if (!NormalizeUriInsideModelFolder(relative, normalized))
         {
             refusal = " ('" + relative + "') is outside the model's folder and was not read";
         }
-        else if (ReadFileBytes(context.m_BaseDirectory + relative, bytes))
+        else if (ReadFileBytes(context.m_BaseDirectory + normalized, bytes))
         {
             encoded = bytes.data();
             encodedSize = bytes.size();

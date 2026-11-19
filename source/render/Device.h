@@ -277,7 +277,10 @@ struct GraphicsPipelineDesc
     TextureFormat m_DepthFormat = TextureFormat::D32F;
     bool m_IsDepthTestEnabled = true;
     bool m_IsDepthWriteEnabled = true;
-    bool m_IsBackFaceCullingEnabled = true;  // counter-clockwise front faces
+    bool m_IsBackFaceCullingEnabled = true;
+    // Front faces wind counter-clockwise by default (glTF, and our meshes). A mirrored transform (negative determinant) flips the
+    // winding on screen, so its draws use a pipeline with clockwise front faces (glTF 2.0, 3.7.4 "Transformations").
+    bool m_IsFrontFaceClockwise = false;
     // Straight alpha blending: source alpha and one minus source alpha for colour; one and one minus source alpha for alpha.
     bool m_IsBlendEnabled = false;
     // Native Vulkan with the `bindless` tier only: the layout is the global descriptor heap (set 0) plus PUSH_CONSTANT_BYTES
@@ -352,9 +355,10 @@ struct UploadCopy
     BufferHandle m_DestinationBuffer;
     u32 m_DestinationOffset = 0;
     u32 m_Size = 0;
-    TextureHandle m_DestinationTexture;  // when set, the copy goes to this texture (m_Size = width x height x 4 bytes)
-    u32 m_TextureWidth = 0;
-    u32 m_TextureHeight = 0;
+    TextureHandle m_DestinationTexture;  // when set, the copy goes to this texture: a band of rows of one level
+    u32 m_TextureWidth = 0;  // the level's width (a band always covers whole rows)
+    u32 m_TextureHeight = 0;  // rows in this band
+    u32 m_TextureFirstRow = 0;  // the band's first row in the level (a multiple of the format's block height)
     u32 m_TextureMip = 0;
     u32 m_TextureLayer = 0;  // cube face / array layer
 };
@@ -479,9 +483,12 @@ bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const 
 // Gives the caller `size` bytes of the ring to fill in place (pack straight into it, no staging vector), recorded as a copy
 // to `destination`. Returns nullptr when `size` exceeds the whole ring.
 void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size);
-// Copies tightly packed RGBA8 pixels into a texture through the ring (the texture is a sampled RGBA8 one).
+// Copies tightly packed RGBA8 pixels into mip 0 of an RGBA8 texture through the ring (UploadToTextureLevel).
 bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height);
-// One mip level of one layer (cube face): `bytes` bytes of tightly packed pixels of the texture's format.
+// One mip level of one layer (cube face): `size` bytes of tightly packed pixels (or blocks) of the texture's format, at least
+// TextureLevelBytes (TextureFormatInfo.h). A level larger than the ring goes in bands of rows, the ring recycled between them.
+// False (and nothing queued) for a stale texture, a short `size`, or a block row larger than the ring. Uploads are recorded
+// outside render and compute passes: a recycle of the ring runs the pending copies at once.
 bool UploadToTextureLevel
 (
     Device& device,
@@ -496,7 +503,8 @@ bool UploadToTextureLevel
 // Runs the pending copies as one copy pass.
 void FlushUploads(Device& device);
 // Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed
-// pixels of `readTexture` (RGBA8: 4 bytes, RGBA32F: 16 bytes per pixel) after the frame's passes.
+// pixels of mip 0 of `readTexture` after the frame's passes (TextureLevelBytes of its format: RGBA8 4, RGBA16F 8, RGBA32F 16
+// bytes per pixel; whole blocks for a block-compressed format).
 bool EndFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
 
 // ------------------------------------------------------------------------------------------------ commands

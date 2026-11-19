@@ -382,6 +382,23 @@ Test: `RunViewerGraph` in `prismlab_render_material_test` (both backends).
 GPU details: `TextureType::CUBE`, mip levels and sampled-only textures are in `Device.h`.
 `UploadToTextureLevel` uploads one face of one mip.
 
+### Uploads and buffer growth ([TextureFormatInfo.h](TextureFormatInfo.h), [BufferGrowth.h](BufferGrowth.h))
+
+Every upload goes through one CPU-visible ring of `UPLOAD_RING_BYTES` (32 MiB) per device.
+A texture level larger than the ring is split into bands of whole block rows (`PlanTextureUploadRegions`), and the ring is recycled between bands.
+For example, a 4096x4096 RGBA8 level is 64 MiB and goes in two bands of 2048 rows.
+On native Vulkan a recycle submits the frame so far, waits for it, and resets the command pool, so a frame may recycle any number of times.
+Copies are tightly packed (`bufferRowLength = 0`), which block-compressed mips such as 10x6 need.
+Uploads and recycles happen outside render and compute passes, on the graphics queue; asserts catch the other cases.
+
+`BytesPerPixel` and `TextureLevelBytes` size uploads and readbacks on both backends, so an RGBA16F readback is 8 bytes per pixel everywhere.
+Sizes are 64-bit: a 16384x16384 RGBA32F level is 4 GiB.
+
+Tables that grow (vertices, materials, instance rows, cull records) grow their buffers with `GrowBuffer`.
+The new capacity is the request plus half, in integers.
+When the device cannot create the bigger buffer, `GrowBuffer` returns `FAILED`, the old buffer stays, and the renderer ends that frame without drawing.
+Tests: `prismlab_render_tests` (bands, sizes, growth) and `prismlab_render_upload_test` per backend (4096x4096 mip chain, 20 recycles in one frame, RGBA16F and BC7 readback, destroyed destinations).
+
 ## glTF materials ([ModelMaterial.h](ModelMaterial.h), [PbrConstants.h](PbrConstants.h), [shaders/Pbr.hlsl](shaders/Pbr.hlsl))
 
 `ModelMaterial` carries the metallic-roughness core plus the extensions the renderer draws.

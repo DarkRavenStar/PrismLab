@@ -367,18 +367,62 @@ u32 FindNodeType(const char* name)
     return ui::INVALID_INDEX;
 }
 
-bool TypeAcceptsLink(const NodeType& kind, ui::SocketType type, bool fromOutput)
+bool TypeAcceptsLink(const NodeType& kind, u32 typeId, bool fromOutput, const ui::GraphView& view)
 {
     const std::vector<SocketDeclaration>& candidateSockets = fromOutput ? kind.m_Inputs : kind.m_Outputs;
     for (const SocketDeclaration& declaration : candidateSockets)
     {
-        if (fromOutput ? ui::AreSocketsCompatible(type, declaration.m_Type)
-                       : ui::AreSocketsCompatible(declaration.m_Type, type))
+        const u32 declarationTypeId =
+            declaration.m_TypeId != 0xff ? declaration.m_TypeId : static_cast<u32>(declaration.m_Type);
+        if (fromOutput ? ui::AreTypeIdsCompatible(view, typeId, declarationTypeId)
+                       : ui::AreTypeIdsCompatible(view, declarationTypeId, typeId))
         {
             return true;
         }
     }
     return false;
+}
+
+bool AreMockSocketTypesCompatible(ui::SocketType from, ui::SocketType to)
+{
+    using ui::SocketType;
+    const auto isNumeric = [](SocketType type)
+    {
+        return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::BOOL || type == SocketType::MASK;
+    };
+    const auto isVectorLike = [](SocketType type)
+    {
+        return type == SocketType::VECTOR || type == SocketType::COLOR;
+    };
+    if (from == SocketType::UNKNOWN || to == SocketType::UNKNOWN)
+    {
+        return false;
+    }
+    if (from == to || (isNumeric(from) && isNumeric(to)) || (isVectorLike(from) && isVectorLike(to)))
+    {
+        return true;
+    }
+    // A scalar broadcasts to a vector or colour; a texture sampler yields a colour.
+    return (isNumeric(from) && isVectorLike(to)) || (from == SocketType::TEXTURE && isVectorLike(to));
+}
+
+std::span<const u8> MockSocketCompatibilityTable()
+{
+    static const std::vector<u8> table = []
+    {
+        std::vector<u8> built(static_cast<size_t>(MOCK_SOCKET_TYPE_COUNT) * MOCK_SOCKET_TYPE_COUNT, 0);
+        for (u32 from = 0; from < MOCK_SOCKET_TYPE_COUNT; ++from)
+        {
+            for (u32 to = 0; to < MOCK_SOCKET_TYPE_COUNT; ++to)
+            {
+                const bool isCompatible =
+                    AreMockSocketTypesCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to));
+                built[static_cast<size_t>(from) * MOCK_SOCKET_TYPE_COUNT + to] = isCompatible ? 1 : 0;
+            }
+        }
+        return built;
+    }();
+    return table;
 }
 
 bool TypeMatches(const NodeType& kind, const char* query)

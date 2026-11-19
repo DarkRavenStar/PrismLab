@@ -449,6 +449,9 @@ def engine_step():
 
 
 def main():
+    # Captured tool output can hold characters the console code page lacks (a check mark from a test runner crashed the summary under cp1252).
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="PrismLab check")
     parser.add_argument("--fast", action="store_true",
                         help="iteration run: one compiler (msvc on Windows, linux-gcc elsewhere), no standalone engine step; format stays")

@@ -112,6 +112,13 @@ struct CanvasState
     CanvasStats m_Stats;
 };
 
+struct LinkMove
+{
+    u32 m_Link = INVALID_INDEX;  // index of the link in GraphView::m_Links
+    u32 m_FromSocket = INVALID_INDEX;  // new output socket
+    u32 m_ToSocket = INVALID_INDEX;  // new input socket
+};
+
 // What the user did this frame; the document applies it. Cleared by the canvas at the start of each DrawCanvas.
 struct CanvasEvents
 {
@@ -119,7 +126,10 @@ struct CanvasEvents
     std::vector<u32> m_MovedFrames;
     Vec2 m_MoveDelta;
     std::vector<LinkRow> m_AddedLinks;
-    std::vector<u32> m_RemovedLinks;  // link indices
+    std::vector<u32> m_RemovedLinks;  // link indices (a link dragged off its input and released on empty canvas)
+    // A link picked up from its input and dropped on another input: one move, so the document makes one undo step and a
+    // refused target keeps the old link.
+    std::vector<LinkMove> m_MovedLinks;
     bool m_WasLinkDroppedOnEmpty = false;  // a dragged link was released on empty canvas: open the add-node search
     u32 m_DroppedLinkSocket = INVALID_INDEX;
     Vec2 m_DropWorldPosition;
@@ -137,8 +147,14 @@ struct CanvasEvents
 
 void ClearCanvasEvents(CanvasEvents& events);
 
-// True when a link from an output of type `from` may end on an input of type `to` (same type or an implicit conversion).
-bool AreSocketsCompatible(SocketType from, SocketType to);
+// The document's type id of a socket (SocketRow::m_TypeId, or the numeric value of m_Type when it is not set).
+u32 SocketTypeIdOf(const SocketRow& socket);
+
+// True when the view's table lets an output of type id `from` feed an input of type id `to`.
+bool AreTypeIdsCompatible(const GraphView& graph, u32 from, u32 to);
+
+// The same for two sockets of the view (output first).
+bool CanConnectSockets(const GraphView& graph, u32 outputSocket, u32 inputSocket);
 
 // Rebuilds the per-frame caches in `state` (layout, socket positions, link lookup, bounds).
 void ComputeLayout(CanvasState& state, const GraphView& graph);

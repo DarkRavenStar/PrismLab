@@ -908,7 +908,11 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
             }
             if (scanToken.Is('('))
             {
-                if (!hasAssignment && angleDepth == 0 && !hasParenthesis)
+                // `alignas(16)` and `decltype(expr)` are part of a member's declaration, not a function's parameter list:
+                // counting them made every alignas member (the usual spelling on SIMD and GPU structs) look like a function.
+                const bool isDeclarationSpecifier =
+                    scanIndex > i && (m_Tokens[scanIndex - 1].Is("alignas") || m_Tokens[scanIndex - 1].Is("decltype"));
+                if (!hasAssignment && angleDepth == 0 && !hasParenthesis && !isDeclarationSpecifier)
                 {
                     hasParenthesis = true;
                 }
@@ -1054,6 +1058,22 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
         return true;
     }
 
+    for (size_t k = b; k < end; ++k)
+    {
+        if (m_Tokens[k].Is("decltype"))
+        {
+            ReportError(
+                m_Tokens[k],
+                "decltype members cannot be reflected (" + declaration.m_Name + "): spell the type, or tag the member skip"
+            );
+            return true;
+        }
+        if (m_Tokens[k].Is('=') || m_Tokens[k].Is('{'))
+        {
+            break;  // the type is over; a decltype in the initializer is fine
+        }
+    }
+
     // Initializer start: first top-level '=' or '{' (outside template angle brackets).
     size_t declaratorEnd = end;
     int angle = 0;
@@ -1090,6 +1110,36 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
         {
             ReportError(token, "bit-field members cannot be reflected (" + declaration.m_Name + ")");
             return true;
+        }
+    }
+
+    // `float m_A = 0.0f, m_B = 0.0f;` : the first scan stops at the first '=' or '{', so the second declarator would be dropped
+    // silently. Look for a ',' at the top level of the initializer (brackets and template angles are skipped).
+    {
+        int initializerAngle = 0;
+        for (size_t k = declaratorEnd; k < end; ++k)
+        {
+            const Token& token = m_Tokens[k];
+            if (token.Is('(') || token.Is('[') || token.Is('{'))
+            {
+                k = FindClosingBracket(k);
+            }
+            else if (token.Is('<') && k > declaratorEnd && m_Tokens[k - 1].m_Type == TokenType::IDENTIFIER)
+            {
+                ++initializerAngle;  // `Foo<1, 2>::value`: the comma belongs to the template arguments
+            }
+            else if (token.Is('>') && initializerAngle > 0)
+            {
+                --initializerAngle;
+            }
+            else if (token.Is(',') && initializerAngle == 0)
+            {
+                ReportError(
+                    token,
+                    "several members in one declaration in " + declaration.m_Name + ": declare one member per line"
+                );
+                return true;
+            }
         }
     }
 

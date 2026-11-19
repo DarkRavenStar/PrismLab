@@ -166,7 +166,7 @@ std::unique_ptr<MockDocument> BuildStressScene()
                 for (u32 o = 0; o < from.m_OutputCount; ++o)
                 {
                     const u32 outSocket = from.m_FirstSocket + o;
-                    if (ui::AreSocketsCompatible(rows.m_Sockets[outSocket].m_Type, rows.m_Sockets[inSocket].m_Type))
+                    if (AreMockSocketTypesCompatible(rows.m_Sockets[outSocket].m_Type, rows.m_Sockets[inSocket].m_Type))
                     {
                         rows.m_Links.push_back({ outSocket, inSocket });
                         ++linkedInputCount;

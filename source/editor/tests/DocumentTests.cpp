@@ -15,6 +15,8 @@
 #include <editor/NodeFieldEdit.h>
 #include <editor/NodeSettings.h>
 #include <editor/NodeSettingsInspector.h>
+#include <graph/GraphTypes.h>
+#include <material/Ir.h>
 #include <material/NodeCatalog.h>
 #include <reflect/Json.h>
 #include <test/TestFramework.h>
@@ -493,4 +495,104 @@ TEST_CASE(FailedConnectLeavesGraphAndEditorHistoryInStep)
         }
     }
     TEST_CHECK(isFound);
+}
+
+// ---- Link rules and moving a link (one rule for the canvas and the graph; a moved link is one step) ----
+
+TEST_CASE(CanvasAndGraphAgreeOnEveryTypePair)
+{
+    // The canvas judges links with the table the document hands it, so for every pair of the material's socket types the
+    // canvas answer must equal the graph rule. vec2 -> vec3 is the pair the old canvas rule accepted and the graph refused.
+    TEST_REQUIRE(IsMaterialSceneAvailable());
+    std::unique_ptr<MaterialDocument> document = MakePbr();
+    TEST_REQUIRE(document != nullptr);
+    const ui::GraphView view = document->View();
+    const graph::TypeRules rules = material::MakeTypeRules();
+    TEST_REQUIRE(view.m_TypeCount == rules.m_TypeCount);
+    for (u32 from = 0; from < rules.m_TypeCount; ++from)
+    {
+        for (u32 to = 0; to < rules.m_TypeCount; ++to)
+        {
+            const bool isGraphAllowed =
+                graph::CanConnectTypes(rules, static_cast<graph::SocketTypeId>(from), static_cast<graph::SocketTypeId>(to));
+            TEST_CHECK(ui::AreTypeIdsCompatible(view, from, to) == isGraphAllowed);
+        }
+    }
+    const u32 vec2 = static_cast<u32>(material::SocketType::VEC2);
+    const u32 vec3 = static_cast<u32>(material::SocketType::VEC3);
+    TEST_CHECK(!ui::AreTypeIdsCompatible(view, vec2, vec3));
+    TEST_CHECK(!ui::AreTypeIdsCompatible(view, vec3, vec2));
+}
+
+namespace
+{
+// First pair (link, output socket, input socket) where the canvas rule says `isAllowed` and the target input is not already
+// the link's own; false when there is none.
+bool FindMovePair(const ui::GraphView& view, bool isAllowed, u32& link, u32& outputSocket, u32& inputSocket)
+{
+    for (u32 l = 0; l < view.m_Links.size(); ++l)
+    {
+        const u32 output = view.m_Links[l].m_FromSocket;
+        for (const ui::NodeRow& node : view.m_Nodes)
+        {
+            for (u32 s = node.m_OutputCount; s < static_cast<u32>(node.m_OutputCount) + node.m_InputCount; ++s)
+            {
+                const u32 input = node.m_FirstSocket + s;
+                if (input != view.m_Links[l].m_ToSocket && ui::CanConnectSockets(view, output, input) == isAllowed)
+                {
+                    bool isInputFree = true;
+                    for (const ui::LinkRow& other : view.m_Links)
+                    {
+                        isInputFree = isInputFree && other.m_ToSocket != input;
+                    }
+                    if (isInputFree)
+                    {
+                        link = l;
+                        outputSocket = output;
+                        inputSocket = input;
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+}  // namespace
+
+TEST_CASE(RefusedMoveLinkKeepsOldLinkAndHistory)
+{
+    TEST_REQUIRE(IsMaterialSceneAvailable());
+    std::unique_ptr<MaterialDocument> document = MakePbr();
+    TEST_REQUIRE(document != nullptr);
+    u32 link = 0;
+    u32 output = 0;
+    u32 input = 0;
+    TEST_REQUIRE(FindMovePair(document->View(), false, link, output, input));
+    const std::string before = WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document));
+    const bool couldUndoBefore = document->CanUndo();
+    const std::string undoLabelBefore = document->UndoLabel();
+    TEST_CHECK(!document->MoveLink(link, output, input));
+    TEST_CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);  // the link was not lost
+    TEST_CHECK(document->CanUndo() == couldUndoBefore);
+    TEST_CHECK(undoLabelBefore == document->UndoLabel());
+    TEST_CHECK(!document->CanRedo());
+}
+
+TEST_CASE(MoveLinkIsOneUndoStep)
+{
+    TEST_REQUIRE(IsMaterialSceneAvailable());
+    std::unique_ptr<MaterialDocument> document = MakePbr();
+    TEST_REQUIRE(document != nullptr);
+    u32 link = 0;
+    u32 output = 0;
+    u32 input = 0;
+    TEST_REQUIRE(FindMovePair(document->View(), true, link, output, input));
+    const std::string before = WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document));
+    const size_t linkCountBefore = document->View().m_Links.size();
+    TEST_REQUIRE(document->MoveLink(link, output, input));
+    TEST_CHECK(document->View().m_Links.size() == linkCountBefore);  // moved, not added
+    TEST_CHECK(std::string(document->UndoLabel()) == "Move link");
+    TEST_REQUIRE(document->Undo());  // one Undo returns to the start: the remove and the add were one step
+    TEST_CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
 }

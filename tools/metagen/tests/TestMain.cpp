@@ -659,6 +659,17 @@ void TestDriver(const fs::path& goldenDirectory)
         "deleted output regenerated"
     );
 
+    // Two headers of one target declaring the same qualified name: an error naming both places, also when the second
+    // run takes both files from the cache (the names are cached with the entries).
+    WriteFileContents(src / "other" / "extra.h", "META_STRUCT()\nstruct Fine { int m_Q; };\n");
+    metagen::RunStats sameName;
+    CHECK(metagen::Run(options, sameName) == 2 && sameName.m_Errors >= 1, "two types with one name: error run");
+    metagen::RunStats sameNameCached;
+    CHECK(metagen::Run(options, sameNameCached) == 2, "the duplicate is found from the cache too");
+    WriteFileContents(src / "other" / "extra.h", "META_STRUCT()\nstruct Other { int m_Q; };\n");
+    metagen::RunStats sameNameFixed;
+    CHECK(metagen::Run(options, sameNameFixed) == 0, "renamed: the run succeeds");
+
     std::error_code ec;
     fs::remove_all(root, ec);
 }

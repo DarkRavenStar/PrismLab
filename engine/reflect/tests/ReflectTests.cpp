@@ -427,6 +427,17 @@ TEST_CASE("CommentTagsReachTheTables")
     const reflect::Attribute* step = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Step");
     REQUIRE(step != nullptr);
     CHECK(std::strcmp(step->m_Value, "0.5f") == 0);
+    // The consumers (inspector, command line) look keys up in lower case; the preferred comment form stores .Tooltip, .Min ...
+    // as written, so the lookup must not care about case, and the numbers parse although they carry the C++ "f" suffix.
+    const reflect::Attribute* lowerTooltip =
+        reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "tooltip");
+    REQUIRE(lowerTooltip != nullptr);
+    CHECK(std::strcmp(lowerTooltip->m_Value, "Radius, in metres, with a comma") == 0);
+    CHECK(reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "max") != nullptr);
+    const reflect::Attribute* lowerStep = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "step");
+    REQUIRE(lowerStep != nullptr);
+    CHECK(std::strtod(lowerStep->m_Value, nullptr) == 0.5);
+    CHECK(reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "toolti") == nullptr);
     const reflect::Attribute* widget = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Widget");
     REQUIRE(widget != nullptr);
     CHECK(std::strcmp(widget->m_Value, "slider") == 0);

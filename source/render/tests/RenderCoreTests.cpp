@@ -1,13 +1,16 @@
 // source/render/tests/RenderCoreTests.cpp
-// Host-free tests (no GPU, no window): meshes, frustum, culling, sort keys, draw stream and dirty rows.
+// Host-free tests (no GPU, no window): meshes, frustum, culling, sort keys, draw stream, dirty rows, texture format sizes,
+// upload bands and buffer growth.
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
+#include <render/BufferGrowth.h>
 #include <render/Cull.h>
 #include <render/Mesh.h>
 #include <render/SceneTables.h>
 #include <render/StressScene.h>
+#include <render/TextureFormatInfo.h>
 #include <test/TestFramework.h>
 
 using namespace render;
@@ -359,4 +362,98 @@ TEST_CASE(SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload)
         same = first[i].m_Key == second[i].m_Key && first[i].m_InstanceRow == second[i].m_InstanceRow;
     }
     TEST_CHECK(same);
+}
+
+// ------------------------------------------------------------------------------------------------ texture sizes and uploads
+namespace
+{
+constexpr u32 TEST_RING_BYTES = 32u * 1024u * 1024u;  // the device's UPLOAD_RING_BYTES
+
+// The bands must cover rows [0, height) in order, once each, start on block rows, and fit the ring.
+bool BandsCoverTheLevel(const std::vector<TextureUploadRegion>& regions, u32 width, u32 height, TextureFormat format, u32 ringBytes)
+{
+    const TextureFormatInfo info = GetTextureFormatInfo(format);
+    u32 nextRow = 0;
+    u64 nextOffset = 0;
+    for (const TextureUploadRegion& region : regions)
+    {
+        const u32 blockRows = (region.m_RowCount + info.m_BlockHeight - 1) / info.m_BlockHeight;
+        const bool isOk = region.m_FirstRow == nextRow && region.m_FirstRow % info.m_BlockHeight == 0 &&
+                          region.m_RowCount > 0 && region.m_Bytes <= ringBytes && region.m_SourceOffset == nextOffset &&
+                          region.m_Bytes == blockRows * BlockRowBytes(format, width);
+        if (!isOk)
+        {
+            return false;
+        }
+        nextRow += region.m_RowCount;
+        nextOffset += region.m_Bytes;
+    }
+    return nextRow == height && nextOffset == TextureLevelBytes(format, width, height);
+}
+}  // namespace
+
+TEST_CASE(BytesPerPixelMatchesTheFormats)
+{
+    TEST_CHECK(BytesPerPixel(TextureFormat::RGBA8) == 4);
+    TEST_CHECK(BytesPerPixel(TextureFormat::RGBA8_SRGB) == 4);
+    TEST_CHECK(BytesPerPixel(TextureFormat::RGBA16F) == 8);  // SDL read back 4 bytes per RGBA16F pixel before
+    TEST_CHECK(BytesPerPixel(TextureFormat::RGBA32F) == 16);
+    TEST_CHECK(BytesPerPixel(TextureFormat::R32F) == 4);
+    TEST_CHECK(BytesPerPixel(TextureFormat::D32F) == 4);
+    TEST_CHECK(BytesPerPixel(TextureFormat::BC7) == 0);  // block-compressed: no whole bytes per pixel
+    TEST_CHECK(BytesPerPixel(TextureFormat::NONE) == 0);
+}
+
+TEST_CASE(TextureLevelBytesRoundUpToBlocksAndDoNotWrap)
+{
+    TEST_CHECK(TextureLevelBytes(TextureFormat::RGBA8, 4096, 4096) == 64ull * 1024 * 1024);
+    TEST_CHECK(TextureLevelBytes(TextureFormat::RGBA32F, 16384, 16384) == 4ull * 1024 * 1024 * 1024);  // wrapped to 0 in u32
+    TEST_CHECK(TextureLevelBytes(TextureFormat::BC7, 125, 3) == 32ull * 1 * 16);  // 32 x 1 blocks
+    TEST_CHECK(TextureLevelBytes(TextureFormat::BC4, 1, 1) == 8);  // a 1x1 mip is still one whole block
+    TEST_CHECK(TextureLevelBytes(TextureFormat::ASTC_4X4, 8, 8) == 4 * 16);
+    TEST_CHECK(BlockRowBytes(TextureFormat::BC5, 10) == 3 * 16);
+    TEST_CHECK(IsBlockCompressed(TextureFormat::ASTC_4X4_SRGB) && !IsBlockCompressed(TextureFormat::RGBA16F));
+}
+
+TEST_CASE(UploadBandsCoverA4kLevelInPiecesThatFitTheRing)
+{
+    std::vector<TextureUploadRegion> regions;
+    PlanTextureUploadRegions(4096, 4096, TextureFormat::RGBA8, TEST_RING_BYTES, regions);
+    TEST_CHECK(regions.size() == 2);  // 64 MiB through a 32 MiB ring
+    TEST_CHECK(BandsCoverTheLevel(regions, 4096, 4096, TextureFormat::RGBA8, TEST_RING_BYTES));
+    PlanTextureUploadRegions(4096, 4096, TextureFormat::RGBA16F, TEST_RING_BYTES, regions);
+    TEST_CHECK(regions.size() == 4);
+    TEST_CHECK(BandsCoverTheLevel(regions, 4096, 4096, TextureFormat::RGBA16F, TEST_RING_BYTES));
+    PlanTextureUploadRegions(16, 16, TextureFormat::RGBA8, TEST_RING_BYTES, regions);
+    TEST_CHECK(regions.size() == 1 && regions[0].m_RowCount == 16 && regions[0].m_Bytes == 16 * 16 * 4);
+}
+
+TEST_CASE(UploadBandsKeepWholeBlockRowsAndEndAtTheEdge)
+{
+    // A small ring: 3 block rows of a 125-wide BC7 level (32 blocks x 16 bytes = 512 bytes per block row) fit 1600 bytes.
+    constexpr u32 SMALL_RING_BYTES = 1600;
+    std::vector<TextureUploadRegion> regions;
+    PlanTextureUploadRegions(125, 30, TextureFormat::BC7, SMALL_RING_BYTES, regions);
+    TEST_CHECK(BandsCoverTheLevel(regions, 125, 30, TextureFormat::BC7, SMALL_RING_BYTES));
+    TEST_REQUIRE(regions.size() == 3);  // 8 block rows in bands of 3, 3, 2
+    TEST_CHECK(regions[0].m_RowCount == 12 && regions[1].m_FirstRow == 12 && regions[2].m_RowCount == 6);  // 30 - 24
+    // One block row larger than the ring: nothing can be planned.
+    PlanTextureUploadRegions(125, 30, TextureFormat::BC7, 256, regions);
+    TEST_CHECK(regions.empty());
+    PlanTextureUploadRegions(0, 30, TextureFormat::RGBA8, SMALL_RING_BYTES, regions);
+    TEST_CHECK(regions.empty());
+}
+
+TEST_CASE(BufferGrowthIsIntegerAndDoesNotWrap)
+{
+    constexpr u64 GIB = 1024ull * 1024 * 1024;
+    TEST_CHECK(ComputeGrownCapacity(0) == MIN_GROWN_BUFFER_BYTES);
+    TEST_CHECK(ComputeGrownCapacity(1000) == 1500);
+    // 16 MiB + 1: exact in integers (a float multiply rounds above 16 Mi).
+    TEST_CHECK(ComputeGrownCapacity(16ull * 1024 * 1024 + 1) == 16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2);
+    // 3 GiB: half again is 4.5 GiB, above a u32 buffer size: capped, but never below the request (it did wrap in u32).
+    const u64 grown = ComputeGrownCapacity(3 * GIB);
+    TEST_CHECK(grown >= 3 * GIB && grown <= MAX_GROWN_BUFFER_BYTES);
+    // Above the maximum the request comes back as is, so GrowBuffer sees it and refuses it.
+    TEST_CHECK(ComputeGrownCapacity(5 * GIB) == 5 * GIB);
 }

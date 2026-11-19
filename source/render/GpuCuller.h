@@ -132,7 +132,8 @@ void DestroyGpuCuller(GpuCuller& culler);
 // Uploads the cull records of `ranges` (all rows when `allRows`) and the mesh infos, growing the GPU buffers as needed. Needs
 // a frame (BeginFrame). `meshVersion` is MeshTable::m_GeometryVersion.
 // `needsSecondPhase` also creates the second output set and the visibility history (occlusion culling).
-void UploadCullTables
+// False (and logged) when a buffer could not be grown: nothing of the failed table is uploaded, so do not record the cull.
+bool UploadCullTables
 (
     GpuCuller& culler,
     const MeshTable& meshes,

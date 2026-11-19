@@ -11,6 +11,8 @@
 #include <core/Log.h>
 #include <profile/Profile.h>
 
+#include "BufferGrowth.h"
+
 namespace render
 {
 namespace
@@ -48,18 +50,13 @@ bool ReadBlob(const char* directory, const char* stem, const char* kernel, const
     return true;
 }
 
-// Makes `handle` a buffer of at least `bytes` (grown by half); true when it was created anew.
-bool EnsureBuffer(Device& device, BufferHandle& handle, u32 bytes, u32 usage, const char* name)
+// Makes `handle` a buffer of at least `bytes` (grown by half, BufferGrowth.h); the culler keeps no capacity of its own, so
+// the current size comes from the buffer record.
+BufferGrowth EnsureBuffer(Device& device, BufferHandle& handle, u64 bytes, u32 usage, const char* name)
 {
-    BufferResource* current = core::FindHandlePoolItem(device.m_Buffers, handle);
-    if (current != nullptr && current->m_Size >= bytes)
-    {
-        return false;
-    }
-    DestroyBuffer(device, handle);
-    const u32 size = std::max({ MIN_BUFFER_BYTES, bytes, static_cast<u32>(static_cast<u64>(bytes) * 3 / 2) });
-    handle = CreateBuffer(device, { .m_DebugName = name, .m_Size = size, .m_Usage = usage });
-    return true;
+    const BufferResource* current = core::FindHandlePoolItem(device.m_Buffers, handle);
+    u32 capacity = current != nullptr ? current->m_Size : 0;
+    return GrowBuffer(device, handle, capacity, bytes, usage, name);
 }
 
 u32 StateWords(const GpuCuller& culler)
@@ -67,31 +64,40 @@ u32 StateWords(const GpuCuller& culler)
     return culler.m_MeshSlotCount * 3 + CULL_STATE_EXTRA_WORDS;
 }
 
-void EnsureOutputs(GpuCuller& culler, GpuCullOutputs& outputs, u32 rows, const char* suffix)
+// False when one of the three could not be grown.
+bool EnsureOutputs(GpuCuller& culler, GpuCullOutputs& outputs, u32 rows, const char* suffix)
 {
     Device& device = *culler.m_Device;
     char name[48];
     std::snprintf(name, sizeof name, "CullState%s", suffix);
     // The state is also the count buffer of the indirect-count draw.
-    EnsureBuffer(device, outputs.m_State, StateWords(culler) * 4, BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT, name);
+    const BufferGrowth state = EnsureBuffer
+    (
+        device,
+        outputs.m_State,
+        static_cast<u64>(StateWords(culler)) * 4,
+        BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
+        name
+    );
     std::snprintf(name, sizeof name, "CullVisible%s", suffix);
-    EnsureBuffer
+    const BufferGrowth visible = EnsureBuffer
     (
         device,
         outputs.m_VisibleRows,
-        std::max(rows, 1u) * 4,
+        static_cast<u64>(std::max(rows, 1u)) * 4,
         BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_VERTEX,
         name
     );
     std::snprintf(name, sizeof name, "CullArgs%s", suffix);
-    EnsureBuffer
+    const BufferGrowth arguments = EnsureBuffer
     (
         device,
         outputs.m_DrawArguments,
-        std::max(culler.m_MeshSlotCount, 1u) * DRAW_ARGUMENTS_BYTES,
+        static_cast<u64>(std::max(culler.m_MeshSlotCount, 1u)) * DRAW_ARGUMENTS_BYTES,
         BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
         name
     );
+    return state != BufferGrowth::FAILED && visible != BufferGrowth::FAILED && arguments != BufferGrowth::FAILED;
 }
 
 void DestroyOutputs(Device& device, GpuCullOutputs& outputs)
@@ -307,7 +313,7 @@ void DestroyGpuCuller(GpuCuller& culler)
     culler = GpuCuller{};
 }
 
-void UploadCullTables(
+bool UploadCullTables(
     GpuCuller& culler,
     const MeshTable& meshes,
     const InstanceTable& instances,
@@ -319,14 +325,20 @@ void UploadCullTables(
     PROFILE_ZONE("render::UploadCullTables");
     Device& device = *culler.m_Device;
     const u32 rows = InstanceRowCount(instances);
-    const bool recreated = EnsureBuffer
+    // In u64: the byte size of the rows can pass 4 GiB, which wrapped in u32 while the uploads below used full offsets.
+    const BufferGrowth growth = EnsureBuffer
     (
         device,
         culler.m_CullRecords,
-        rows * static_cast<u32>(sizeof(CullRecordGpu)),
+        static_cast<u64>(rows) * sizeof(CullRecordGpu),
         BUFFER_USAGE_COMPUTE_READ,
         "CullRecords"
     );
+    if (growth == BufferGrowth::FAILED)
+    {
+        return false;
+    }
+    const bool recreated = growth == BufferGrowth::RECREATED;
     culler.m_RowCount = rows;
     std::vector<RowRange> full;
     const std::vector<RowRange>* rangesToUpload = &ranges;
@@ -355,20 +367,35 @@ void UploadCullTables(
     {
         PackMeshRecordsGpu(meshes, culler.m_MeshStaging);
         culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
-        const u32 meshBytes = culler.m_MeshSlotCount * static_cast<u32>(sizeof(MeshRecordGpu));
-        EnsureBuffer(device, culler.m_MeshRecords, meshBytes, BUFFER_USAGE_COMPUTE_READ, "CullMeshes");
-        UploadToBuffer(device, culler.m_MeshRecords, 0, culler.m_MeshStaging.data(), meshBytes);
+        const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGpu);
+        if (EnsureBuffer(device, culler.m_MeshRecords, meshBytes, BUFFER_USAGE_COMPUTE_READ, "CullMeshes") == BufferGrowth::FAILED)
+        {
+            return false;
+        }
+        UploadToBuffer(device, culler.m_MeshRecords, 0, culler.m_MeshStaging.data(), static_cast<u32>(meshBytes));
         culler.m_MeshVersion = meshes.m_GeometryVersion;
     }
     // The outputs: counters per mesh slot, the visible rows (at most one per instance row), one draw per mesh slot.
-    EnsureOutputs(culler, culler.m_Outputs[0], rows, "");
+    if (!EnsureOutputs(culler, culler.m_Outputs[0], rows, ""))
+    {
+        return false;
+    }
     if (needsSecondPhase)
     {
-        EnsureOutputs(culler, culler.m_Outputs[1], rows, "Phase2");
-        const u32 historyBytes = std::max(rows, 1u) * 4;
-        if (EnsureBuffer(device, culler.m_History, historyBytes, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory"))
+        if (!EnsureOutputs(culler, culler.m_Outputs[1], rows, "Phase2"))
         {
-            // A new buffer is undefined memory: nothing was drawn "last frame".
+            return false;
+        }
+        const u64 historyBytes = static_cast<u64>(std::max(rows, 1u)) * 4;
+        const BufferGrowth historyGrowth =
+            EnsureBuffer(device, culler.m_History, historyBytes, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory");
+        if (historyGrowth == BufferGrowth::FAILED)
+        {
+            return false;
+        }
+        if (historyGrowth == BufferGrowth::RECREATED)
+        {
+            // A new buffer is undefined memory: nothing was drawn "last frame". The record exists: GrowBuffer just made it.
             const std::vector<u8> zeros(core::FindHandlePoolItem(device.m_Buffers, culler.m_History)->m_Size, 0);
             UploadToBuffer(device, culler.m_History, 0, zeros.data(), static_cast<u32>(zeros.size()));
         }
@@ -376,10 +403,14 @@ void UploadCullTables(
     else if (core::IsNullHandle(culler.m_History))
     {
         // The kernels bind the history in every mode: a small zeroed one when occlusion was never asked for.
-        EnsureBuffer(device, culler.m_History, MIN_BUFFER_BYTES, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory");
+        if (EnsureBuffer(device, culler.m_History, MIN_BUFFER_BYTES, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory") == BufferGrowth::FAILED)
+        {
+            return false;
+        }
         const std::vector<u8> zeros(MIN_BUFFER_BYTES, 0);
         UploadToBuffer(device, culler.m_History, 0, zeros.data(), MIN_BUFFER_BYTES);
     }
+    return true;
 }
 
 bool RecordGpuCullPhase(GpuCuller& culler, const CullView& view, GpuCullPhase phase, const GpuCullPyramid* pyramid)

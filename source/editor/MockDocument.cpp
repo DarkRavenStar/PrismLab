@@ -58,7 +58,9 @@ ui::GraphView MockDocument::View() const
     return { std::span<const ui::NodeRow>(m_Rows.m_Nodes),
              std::span<const ui::SocketRow>(m_Rows.m_Sockets),
              std::span<const ui::LinkRow>(m_Rows.m_Links),
-             std::span<const ui::FrameRow>(m_Rows.m_Frames) };
+             std::span<const ui::FrameRow>(m_Rows.m_Frames),
+             MockSocketCompatibilityTable(),
+             MOCK_SOCKET_TYPE_COUNT };
 }
 
 void MockDocument::RebindFrameTitles()
@@ -261,7 +263,7 @@ bool MockDocument::Connect(u32 outputSocket, u32 inputSocket)
     {
         return false;
     }
-    if (!ui::AreSocketsCompatible(m_Rows.m_Sockets[outputSocket].m_Type, m_Rows.m_Sockets[inputSocket].m_Type))
+    if (!ui::CanConnectSockets(View(), outputSocket, inputSocket))
     {
         return false;
     }
@@ -273,6 +275,22 @@ bool MockDocument::Connect(u32 outputSocket, u32 inputSocket)
         {
             return l.m_ToSocket == inputSocket;
         }
+    );
+    m_Rows.m_Links.push_back({ outputSocket, inputSocket });
+    return true;
+}
+
+bool MockDocument::MoveLink(u32 link, u32 outputSocket, u32 inputSocket)
+{
+    if (link >= m_Rows.m_Links.size() || outputSocket >= m_Rows.m_Sockets.size() || inputSocket >= m_Rows.m_Sockets.size() ||
+        !ui::CanConnectSockets(View(), outputSocket, inputSocket))
+    {
+        return false;  // nothing changed: the old link stays and no undo step is pushed
+    }
+    const EditScope edit(*this, "Move link");
+    m_Rows.m_Links.erase(m_Rows.m_Links.begin() + link);
+    std::erase_if(
+        m_Rows.m_Links, [&](const ui::LinkRow& other) { return other.m_ToSocket == inputSocket; }
     );
     m_Rows.m_Links.push_back({ outputSocket, inputSocket });
     return true;

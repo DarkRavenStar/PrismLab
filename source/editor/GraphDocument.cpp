@@ -28,7 +28,7 @@ graph::TypeRules MakeTypeRules()
         for (u32 to = 0; to < count; ++to)
         {
             if (from != to &&
-                ui::AreSocketsCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to)))
+                AreMockSocketTypesCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to)))
             {
                 graph::AllowTypeConversion
                 (
@@ -199,6 +199,18 @@ void GraphDocument::RebindFrameTitles()
     }
 }
 
+// The sidecar row of `socket` with the graph's own type id, so the canvas judges links with the table the graph uses.
+ui::SocketRow GraphDocument::ViewSocketRow(graph::SocketHandle socket) const
+{
+    ui::SocketRow row = m_Sidecar.m_Sockets[socket.m_Index];
+    graph::SocketRecord record;
+    if (graph::GetSocket(m_Graph, socket, &record) == graph::Error::NONE)
+    {
+        row.m_TypeId = record.m_Type;
+    }
+    return row;
+}
+
 void GraphDocument::EnsureView() const
 {
     if (m_BuiltRevision == m_Revision)
@@ -213,6 +225,18 @@ void GraphDocument::EnsureView() const
     m_SocketHandles.clear();
     m_LinkHandles.clear();
     m_ViewNodeTypes.clear();
+    const u32 typeCount = m_Graph.m_TypeRules.m_TypeCount;
+    m_ViewTypeCompatibility.assign(static_cast<size_t>(typeCount) * typeCount, 0);
+    for (u32 from = 0; from < typeCount; ++from)
+    {
+        for (u32 to = 0; to < typeCount; ++to)
+        {
+            const bool isAllowed = graph::CanConnectTypes(
+                m_Graph.m_TypeRules, static_cast<graph::SocketTypeId>(from), static_cast<graph::SocketTypeId>(to)
+            );
+            m_ViewTypeCompatibility[static_cast<size_t>(from) * typeCount + to] = isAllowed ? 1 : 0;
+        }
+    }
     graph::ListNodes(m_Graph, m_NodeHandles);
     std::vector<u32> socketToView(m_Graph.m_Sockets.m_Pool.m_Capacity, ui::INVALID_INDEX);
     for (graph::NodeHandle handle : m_NodeHandles)
@@ -223,14 +247,14 @@ void GraphDocument::EnsureView() const
         {
             const graph::SocketHandle socket = graph::FindSocket(m_Graph, handle, graph::Direction::OUTPUT, s);
             socketToView[socket.m_Index] = static_cast<u32>(m_ViewSockets.size());
-            m_ViewSockets.push_back(m_Sidecar.m_Sockets[socket.m_Index]);
+            m_ViewSockets.push_back(ViewSocketRow(socket));
             m_SocketHandles.push_back(socket);
         }
         for (u32 s = 0; s < row.m_InputCount; ++s)
         {
             const graph::SocketHandle socket = graph::FindSocket(m_Graph, handle, graph::Direction::INPUT, s);
             socketToView[socket.m_Index] = static_cast<u32>(m_ViewSockets.size());
-            m_ViewSockets.push_back(m_Sidecar.m_Sockets[socket.m_Index]);
+            m_ViewSockets.push_back(ViewSocketRow(socket));
             m_SocketHandles.push_back(socket);
         }
         DecorateViewNode(static_cast<u32>(m_ViewNodes.size()), handle, row);
@@ -257,7 +281,9 @@ ui::GraphView GraphDocument::View() const
     return { std::span<const ui::NodeRow>(m_ViewNodes),
              std::span<const ui::SocketRow>(m_ViewSockets),
              std::span<const ui::LinkRow>(m_ViewLinks),
-             std::span<const ui::FrameRow>(m_Sidecar.m_Frames) };
+             std::span<const ui::FrameRow>(m_Sidecar.m_Frames),
+             std::span<const u8>(m_ViewTypeCompatibility),
+             m_Graph.m_TypeRules.m_TypeCount };
 }
 
 u32 GraphDocument::NodeTypeIndex(u32 node) const
@@ -574,6 +600,21 @@ void GraphDocument::MoveSelection(std::span<const u32> nodes, std::span<const u3
 
 bool GraphDocument::Connect(u32 outputSocket, u32 inputSocket)
 {
+    return ConnectReplacing(outputSocket, inputSocket, ui::INVALID_INDEX, "Connect");
+}
+
+bool GraphDocument::MoveLink(u32 link, u32 outputSocket, u32 inputSocket)
+{
+    EnsureView();
+    if (link >= m_LinkHandles.size())
+    {
+        return false;
+    }
+    return ConnectReplacing(outputSocket, inputSocket, link, "Move link");
+}
+
+bool GraphDocument::ConnectReplacing(u32 outputSocket, u32 inputSocket, u32 movedLink, const char* label)
+{
     EnsureView();
     if (outputSocket >= m_SocketHandles.size() || inputSocket >= m_SocketHandles.size())
     {
@@ -584,12 +625,16 @@ bool GraphDocument::Connect(u32 outputSocket, u32 inputSocket)
     u32 replacedLink = ui::INVALID_INDEX;
     for (u32 l = 0; l < m_ViewLinks.size(); ++l)
     {
-        if (m_ViewLinks[l].m_ToSocket == inputSocket)
+        if (m_ViewLinks[l].m_ToSocket == inputSocket && l != movedLink)
         {
             replacedLink = l;
         }
     }
-    undo::BeginStep(m_Graph.m_History, "Connect");
+    undo::BeginStep(m_Graph.m_History, label);
+    if (movedLink != ui::INVALID_INDEX)
+    {
+        graph::RemoveLink(m_Graph, m_LinkHandles[movedLink]);
+    }
     if (replacedLink != ui::INVALID_INDEX)
     {
         graph::RemoveLink(m_Graph, m_LinkHandles[replacedLink]);
@@ -597,7 +642,7 @@ bool GraphDocument::Connect(u32 outputSocket, u32 inputSocket)
     const graph::Error error = graph::AddLink(m_Graph, from, to, nullptr);
     if (error != graph::Error::NONE)
     {
-        // A failed edit leaves no step: the step is reverted and dropped, so the replaced link is back.
+        // A failed edit leaves no step: the step is reverted and dropped, so the moved and the replaced link are back.
         undo::CancelStep(m_Graph.m_History, MakeBindings());
         BumpRevision();
         return false;

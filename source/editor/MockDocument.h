@@ -67,6 +67,7 @@ public:
     void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
     bool Connect(u32 outputSocket, u32 inputSocket) override;
     void Disconnect(u32 link) override;
+    bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
     void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) override;
     void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
     void SetActiveNode(u32 node) override;

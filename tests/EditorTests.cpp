@@ -27,7 +27,7 @@ bool SceneIsConsistent(const ui::GraphView& view)
         {
             return false;
         }
-        if (!ui::AreSocketsCompatible(view.m_Sockets[link.m_FromSocket].m_Type, view.m_Sockets[link.m_ToSocket].m_Type))
+        if (!ui::CanConnectSockets(view, link.m_FromSocket, link.m_ToSocket))
         {
             return false;
         }
@@ -63,12 +63,17 @@ TEST_CASE(EditorCatalogueLinkFilter)
     const u32 output = editor::FindNodeType("Material Output");
     const u32 textureCoordinate = editor::FindNodeType("Texture Coordinate");
     TEST_REQUIRE(output != ui::INVALID_INDEX && textureCoordinate != ui::INVALID_INDEX);
+    ui::GraphView rules;  // only the type table is needed
+    rules.m_TypeCompatibility = editor::MockSocketCompatibilityTable();
+    rules.m_TypeCount = editor::MOCK_SOCKET_TYPE_COUNT;
+    const u32 shader = static_cast<u32>(ui::SocketType::SHADER);
+    const u32 vector = static_cast<u32>(ui::SocketType::VECTOR);
     // A shader output can end on the material output (it has Shader inputs) but not on a texture coordinate (no inputs).
-    TEST_CHECK(editor::TypeAcceptsLink(kinds[output], ui::SocketType::SHADER, true));
-    TEST_CHECK(!editor::TypeAcceptsLink(kinds[textureCoordinate], ui::SocketType::SHADER, true));
+    TEST_CHECK(editor::TypeAcceptsLink(kinds[output], shader, true, rules));
+    TEST_CHECK(!editor::TypeAcceptsLink(kinds[textureCoordinate], shader, true, rules));
     // A dragged input needs a node with a compatible output.
-    TEST_CHECK(editor::TypeAcceptsLink(kinds[textureCoordinate], ui::SocketType::VECTOR, false));
-    TEST_CHECK(!editor::TypeAcceptsLink(kinds[output], ui::SocketType::VECTOR, false));
+    TEST_CHECK(editor::TypeAcceptsLink(kinds[textureCoordinate], vector, false, rules));
+    TEST_CHECK(!editor::TypeAcceptsLink(kinds[output], vector, false, rules));
 }
 
 TEST_CASE(EditorDemoScenesAreConsistent)

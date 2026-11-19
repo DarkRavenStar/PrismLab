@@ -874,10 +874,12 @@ void DrawCard(const Painter& painter, u32 nodeIndex)
         {
             const bool isOppositeSide =
                 (painter.m_IsLinkFromOutput && !isOutput) || (!painter.m_IsLinkFromOutput && isOutput);
-            const SocketType draggedLinkType = static_cast<SocketType>(painter.m_DraggedLinkType);
+            const u32 draggedTypeId = painter.m_DraggedLinkType;
+            const u32 socketTypeId = SocketTypeIdOf(socket);
             const bool isCompatible =
-                isOppositeSide && (painter.m_IsLinkFromOutput ? AreSocketsCompatible(draggedLinkType, socket.m_Type)
-                                                              : AreSocketsCompatible(socket.m_Type, draggedLinkType));
+                isOppositeSide &&
+                (painter.m_IsLinkFromOutput ? AreTypeIdsCompatible(*painter.m_Graph, draggedTypeId, socketTypeId)
+                                            : AreTypeIdsCompatible(*painter.m_Graph, socketTypeId, draggedTypeId));
             isDimmed = !isCompatible;
             glowColor = isCompatible;
         }
@@ -1365,13 +1367,16 @@ void FinishLink(CanvasState& canvasState, const GraphView& graphView, u32 target
     }
     const u32 outputSocket = fromIsOutput ? sourceSocket : targetSocket;
     const u32 inputSocket = fromIsOutput ? targetSocket : sourceSocket;
-    if (AreSocketsCompatible(graphView.m_Sockets[outputSocket].m_Type, graphView.m_Sockets[inputSocket].m_Type))
+    if (CanConnectSockets(graphView, outputSocket, inputSocket))
     {
         if (canvasState.m_DetachedLink != INVALID_INDEX)
         {
-            events.m_RemovedLinks.push_back(canvasState.m_DetachedLink);
+            events.m_MovedLinks.push_back({ canvasState.m_DetachedLink, outputSocket, inputSocket });
         }
-        events.m_AddedLinks.push_back({ outputSocket, inputSocket });
+        else
+        {
+            events.m_AddedLinks.push_back({ outputSocket, inputSocket });
+        }
     }
 }
 }  // namespace
@@ -1777,7 +1782,7 @@ void DrawCanvas(
 
     if (canvasState.m_DragType == DragType::LINK && canvasState.m_LinkSourceSocket != INVALID_INDEX)
     {
-        painter.m_DraggedLinkType = static_cast<u32>(graphView.m_Sockets[canvasState.m_LinkSourceSocket].m_Type);
+        painter.m_DraggedLinkType = SocketTypeIdOf(graphView.m_Sockets[canvasState.m_LinkSourceSocket]);
         const NodeRow& fromNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[canvasState.m_LinkSourceSocket]];
         painter.m_IsLinkFromOutput = (canvasState.m_LinkSourceSocket - fromNode.m_FirstSocket) < fromNode.m_OutputCount;
     }

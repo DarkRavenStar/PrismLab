@@ -4,11 +4,14 @@
 #include "VulkanDevice.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 
+#include <core/Assert.h>
 #include <core/Log.h>
 #include <profile/Profile.h>
 
+#include "../TextureFormatInfo.h"
 #include "VulkanMemory.h"
 
 namespace render
@@ -116,18 +119,27 @@ VulkanBuffer* FindBuffer(Device& device, BufferHandle handle)
     return buffer.m_Buffer != VK_NULL_HANDLE ? &buffer : nullptr;
 }
 
+// Takes the queue's next command buffer of the frame and begins it. False (and logged) when the frame used all of them or
+// the begin failed; vk.m_CommandBuffer is then VK_NULL_HANDLE, so callers must check before recording into it.
 bool BeginCommandBuffer(VulkanDevice& vk, CommandQueue& queue)
 {
+    vk.m_RecordingQueue = &queue;
     if (queue.m_UsedCommandBuffers >= MAX_COMMAND_BUFFERS_PER_FRAME)
     {
         CORE_LOG_ERROR("render: more than %u Vulkan command buffers in one frame", MAX_COMMAND_BUFFERS_PER_FRAME);
+        vk.m_CommandBuffer = VK_NULL_HANDLE;
         return false;
     }
     vk.m_CommandBuffer = queue.m_CommandBuffers[queue.m_UsedCommandBuffers++];
-    vk.m_RecordingQueue = &queue;
     const VkCommandBufferBeginInfo info = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                             .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
-    return vkBeginCommandBuffer(vk.m_CommandBuffer, &info) == VK_SUCCESS;
+    if (vkBeginCommandBuffer(vk.m_CommandBuffer, &info) != VK_SUCCESS)
+    {
+        CORE_LOG_ERROR("render: vkBeginCommandBuffer failed");
+        vk.m_CommandBuffer = VK_NULL_HANDLE;
+        return false;
+    }
+    return true;
 }
 
 // Ends the recording command buffer and submits it to its queue, signalling the next timeline value. A graphics submission
@@ -185,22 +197,27 @@ bool SubmitRecording(VulkanDevice& vk)
     return true;
 }
 
-// Waits until the graphics queue has finished everything submitted. On failure the device is marked lost: the deferred
+// Waits until the queue has finished everything submitted to it. On failure the device is marked lost: the deferred
 // destroys are held back (RunDeferredDestroys) because the GPU may still read those objects.
-bool WaitForGraphics(VulkanDevice& vk)
+bool WaitForQueue(VulkanDevice& vk, const CommandQueue& queue)
 {
     const VkSemaphoreWaitInfo info = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
                                        .semaphoreCount = 1,
-                                       .pSemaphores = &vk.m_Graphics.m_Timeline,
-                                       .pValues = &vk.m_Graphics.m_TimelineValue };
+                                       .pSemaphores = &queue.m_Timeline,
+                                       .pValues = &queue.m_TimelineValue };
     const VkResult waited = vkWaitSemaphores(vk.m_Device, &info, WAIT_FOREVER);
     if (waited != VK_SUCCESS)
     {
-        CORE_LOG_ERROR("render: waiting for the graphics queue failed (VkResult %d); the device is treated as lost", static_cast<int>(waited));
+        CORE_LOG_ERROR("render: waiting for a queue failed (VkResult %d); the device is treated as lost", static_cast<int>(waited));
         vk.m_IsDeviceLost = true;
         return false;
     }
     return true;
+}
+
+bool WaitForGraphics(VulkanDevice& vk)
+{
+    return WaitForQueue(vk, vk.m_Graphics);
 }
 
 void ResetBindings(VulkanDevice& vk)
@@ -539,19 +556,6 @@ bool FlushComputeBindings(Device& device)
     return true;
 }
 
-u32 BytesPerPixel(TextureFormat format)
-{
-    switch (format)
-    {
-        case TextureFormat::RGBA32F:
-            return 16;
-        case TextureFormat::RGBA16F:
-            return 8;
-        default:
-            return 4;
-    }
-}
-
 struct PendingReadback
 {
     VkBuffer m_Buffer = VK_NULL_HANDLE;
@@ -677,10 +681,13 @@ bool BeginVulkanFrame(Device& device)
 void FlushVulkanUploads(Device& device)
 {
     VulkanDevice& vk = *device.m_Vulkan;
-    if (device.m_PendingCopies.empty())
+    if (device.m_PendingCopies.empty() || vk.m_CommandBuffer == VK_NULL_HANDLE)
     {
         return;
     }
+    // Copies are recorded on the graphics queue between passes: its family owns the images, and copies are not allowed inside
+    // dynamic rendering. An async-compute section flushes the uploads before it starts (BeginVulkanAsyncCompute).
+    CORE_ASSERT(vk.m_RecordingQueue == &vk.m_Graphics && !vk.m_IsRenderPassOpen && !vk.m_IsComputePassOpen);
     FlushMapped(vk, vk.m_UploadRingAllocation, 0, device.m_UploadRingOffset);
     FullBarrier(vk.m_CommandBuffer);  // earlier reads of the destinations finish before the copies overwrite them
     for (const UploadCopy& copy : device.m_PendingCopies)
@@ -704,13 +711,17 @@ void FlushVulkanUploads(Device& device)
             continue;
         }
         Transition(vk.m_CommandBuffer, *texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        // Row length and image height 0: the band is tightly packed. Giving the pixel width instead breaks the VkBufferImageCopy
+        // rule for block-compressed formats (a multiple of the block width) on mips such as 10x6 or 2x1. The band starts at
+        // its first row and covers whole rows; the last band of a block-compressed level ends at the level's bottom edge.
         const VkBufferImageCopy region = { .bufferOffset = copy.m_SourceOffset,
-                                           .bufferRowLength = copy.m_TextureWidth,
-                                           .bufferImageHeight = copy.m_TextureHeight,
+                                           .bufferRowLength = 0,
+                                           .bufferImageHeight = 0,
                                            .imageSubresource = { .aspectMask = texture->m_Aspect,
                                                                  .mipLevel = copy.m_TextureMip,
                                                                  .baseArrayLayer = copy.m_TextureLayer,
                                                                  .layerCount = 1 },
+                                           .imageOffset = { 0, static_cast<i32>(copy.m_TextureFirstRow), 0 },
                                            .imageExtent = { copy.m_TextureWidth, copy.m_TextureHeight, 1 } };
         vkCmdCopyBufferToImage
         (
@@ -734,17 +745,36 @@ void FlushVulkanUploads(Device& device)
     ++device.m_RingFlushesThisFrame;
 }
 
-void RecycleVulkanUploadRing(Device& device)
+bool RecycleVulkanUploadRing(Device& device)
 {
     VulkanDevice& vk = *device.m_Vulkan;
-    FlushVulkanUploads(device);
-    if (SubmitRecording(vk))
+    // Only on the graphics queue, outside passes (see FlushVulkanUploads). Inside an async-compute section the submission
+    // below would go to the compute queue while the wait is on the graphics timeline, and the ring would be reused too early.
+    CORE_ASSERT(vk.m_RecordingQueue == &vk.m_Graphics && !vk.m_IsRenderPassOpen && !vk.m_IsComputePassOpen);
+    if (vk.m_CommandBuffer == VK_NULL_HANDLE)
     {
-        WaitForGraphics(vk);
+        return false;
     }
-    BeginCommandBuffer(vk, vk.m_Graphics);
+    FlushVulkanUploads(device);
+    CommandQueue& queue = *vk.m_RecordingQueue;
+    const bool isDone = SubmitRecording(vk) && WaitForQueue(vk, queue);
+    if (!isDone)
+    {
+        CORE_LOG_ERROR("render: the upload ring could not be recycled (submit or wait failed)");
+        return false;
+    }
+    // Everything this queue was given this frame is finished, so its command buffers can be reused: a frame may recycle the
+    // ring any number of times (each recycle took one of the MAX_COMMAND_BUFFERS_PER_FRAME before). The timestamp reset and
+    // the frame-start timestamp were in the first buffer and have executed; later timestamps go into the new buffers.
+    vkResetCommandPool(vk.m_Device, queue.m_Pool, 0);
+    queue.m_UsedCommandBuffers = 0;
+    if (!BeginCommandBuffer(vk, queue))
+    {
+        return false;
+    }
     ResetBindings(vk);
     device.m_UploadRingOffset = 0;
+    return true;
 }
 
 bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback)
@@ -754,6 +784,19 @@ bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u
     {
         EndVulkanAsyncCompute(device);
     }
+    if (vk.m_CommandBuffer == VK_NULL_HANDLE)
+    {
+        // A failed recycle or section switch left nothing to record into: the frame is lost, but the device stays usable.
+        CORE_LOG_ERROR("render: the frame has no command buffer to end");
+        device.m_BufferReadbacks.clear();
+        vk.m_IsFrameOpen = false;
+        if (vkDeviceWaitIdle(vk.m_Device) != VK_SUCCESS)
+        {
+            vk.m_IsDeviceLost = true;  // RunDeferredDestroys then holds the destroys back
+        }
+        RunDeferredDestroys(vk);
+        return false;
+    }
     std::vector<PendingReadback> readbacks;
     if (colorReadback != nullptr)
     {
@@ -761,7 +804,17 @@ bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u
         const TextureResource* record = core::FindHandlePoolItem(device.m_Textures, readbackTexture);
         if (texture != nullptr && record != nullptr)
         {
-            const u32 size = record->m_Width * record->m_Height * BytesPerPixel(record->m_Format);
+            // In u64 (16384 x 16384 RGBA32F is 4 GiB, which wrapped to 0 in u32); the size SDL GPU reads back too.
+            const u64 levelBytes = TextureLevelBytes(record->m_Format, record->m_Width, record->m_Height);
+            if (levelBytes == 0 || levelBytes > UINT32_MAX)
+            {
+                CORE_LOG_ERROR("render: a readback of %llu bytes is not supported", static_cast<unsigned long long>(levelBytes));
+                texture = nullptr;
+            }
+        }
+        if (texture != nullptr && record != nullptr)
+        {
+            const u32 size = static_cast<u32>(TextureLevelBytes(record->m_Format, record->m_Width, record->m_Height));
             PendingReadback readback = CreateReadback(vk, size, colorReadback);
             Transition(vk.m_CommandBuffer, *texture, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
             const VkBufferImageCopy region = {
@@ -1277,7 +1330,11 @@ void BeginVulkanAsyncCompute(Device& device)
     {
         return;
     }
-    BeginCommandBuffer(vk, vk.m_Compute);
+    if (!BeginCommandBuffer(vk, vk.m_Compute))
+    {
+        // No compute command buffer: carry on in a graphics one (the passes then run on the graphics queue).
+        BeginCommandBuffer(vk, vk.m_Graphics);
+    }
     ResetBindings(vk);
 }
 
@@ -1293,7 +1350,10 @@ void EndVulkanAsyncCompute(Device& device)
     {
         vk.m_ComputeWaitValue = vk.m_Compute.m_TimelineValue;
     }
-    BeginCommandBuffer(vk, vk.m_Graphics);
+    if (!BeginCommandBuffer(vk, vk.m_Graphics))
+    {
+        CORE_LOG_ERROR("render: no graphics command buffer after the async-compute section; the frame's later work is dropped");
+    }
     ResetBindings(vk);
 }
 

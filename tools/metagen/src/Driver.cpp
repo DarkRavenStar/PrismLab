@@ -25,7 +25,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-constexpr std::string_view CACHE_MAGIC = "metagen-cache 2";
+constexpr std::string_view CACHE_MAGIC = "metagen-cache 3";  // 3: entries carry the qualified type names (duplicate check)
 constexpr size_t PARALLEL_MIN_FILES = 4; // below this, thread start-up costs more than it saves
 
 uint64_t Mix(uint64_t hash)
@@ -87,11 +87,20 @@ std::string NormalizePath(const fs::path& p)
     return s;
 }
 
+// A tagged type of a header: its qualified name and where it is declared. Kept in the cache so the duplicate check sees the
+// types of files that were not parsed in this run.
+struct CachedType
+{
+    std::string m_QualifiedName;
+    uint32_t m_Line = 0;
+};
+
 struct CacheEntry
 {
     uint64_t m_Hash = 0;
     uint64_t m_Size = 0;
     int64_t m_LastWriteTime = 0;
+    std::vector<CachedType> m_Types;
 };
 
 struct Job
@@ -149,6 +158,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
     {
         job.m_IsCacheHit = true; // touched, not changed
+        job.m_NewEntry.m_Types = found->second.m_Types;
         return;
     }
     job.m_WasParsed = true;
@@ -162,6 +172,10 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
                               ": error: " + d.m_Message + "\n";
         }
         return;
+    }
+    for (const TypeDeclaration& type : model.m_Types)
+    {
+        job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line });
     }
     EmitOptions emit;
     emit.m_Variant = options.m_Variant;
@@ -217,8 +231,21 @@ std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t se
     {
         return cache; // other tool version or options: everything is a miss
     }
+    CacheEntry* lastEntry = nullptr;
     while (nextLine(line))
     {
+        if (!line.empty() && line[0] == '\t' && lastEntry != nullptr)
+        {
+            // \t<line> <qualified name>: a tagged type of the entry above
+            const std::string typeText(line.substr(1));
+            unsigned declaredLine = 0;
+            int typeConsumed = 0;
+            if (std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed) == 1 && typeConsumed > 0)
+            {
+                lastEntry->m_Types.push_back({ typeText.substr(static_cast<size_t>(typeConsumed)), declaredLine });
+            }
+            continue;
+        }
         // <hash hex> <size> <time> <path>
         unsigned long long hash = 0;
         unsigned long long size = 0;
@@ -231,7 +258,7 @@ std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t se
             e.m_Hash = hash;
             e.m_Size = size;
             e.m_LastWriteTime = time;
-            cache[copy.substr(static_cast<size_t>(consumed))] = e;
+            lastEntry = &(cache[copy.substr(static_cast<size_t>(consumed))] = e);
         }
     }
     return cache;
@@ -458,6 +485,39 @@ int Run(const RunOptions& options, RunStats& stats)
         }
     }
 
+    // Serial: two tagged types with one qualified name. Files are parsed one by one, so only here can both be seen; at run
+    // time the second registration would replace the first without a message (one-definition-rule violation, or a name-hash
+    // collision between two different types). Cache hits take their names from the cache.
+    {
+        std::map<std::string, std::pair<const Job*, uint32_t>> definedAt;
+        for (const Job& job : jobs)
+        {
+            if (!job.m_Succeeded)
+            {
+                continue;
+            }
+            for (const CachedType& type : job.m_NewEntry.m_Types)
+            {
+                auto [place, isFirst] = definedAt.emplace(type.m_QualifiedName, std::make_pair(&job, type.m_Line));
+                if (!isFirst)
+                {
+                    std::fprintf
+                    (
+                        stderr,
+                        "%s:%u: error: type '%s' is also defined at %s:%u: two tagged types cannot share a qualified name\n",
+                        job.m_Input.c_str(),
+                        type.m_Line,
+                        type.m_QualifiedName.c_str(),
+                        place->second.first->m_Input.c_str(),
+                        place->second.second
+                    );
+                    ++stats.m_Errors;
+                    exitCode = 2;
+                }
+            }
+        }
+    }
+
     // Serial: report, registry, cache, depfile, stamp.
     bool cacheChanged = false;
     std::vector<std::string> stems;
@@ -538,6 +598,10 @@ int Run(const RunOptions& options, RunStats& stats)
             text += line;
             text += job.m_Input;
             text += '\n';
+            for (const CachedType& type : job.m_NewEntry.m_Types)
+            {
+                text += '\t' + std::to_string(type.m_Line) + ' ' + type.m_QualifiedName + '\n';
+            }
         }
         WriteFileContents(cachePath, text);
     }

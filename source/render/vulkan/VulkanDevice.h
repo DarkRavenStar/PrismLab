@@ -335,8 +335,9 @@ void RunDeferredDestroys(VulkanDevice& vk);
 bool BeginVulkanFrame(Device& device);
 bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
 void FlushVulkanUploads(Device& device);
-// The upload ring is full: record the pending copies, submit, wait, start a new command buffer, start the ring over.
-void RecycleVulkanUploadRing(Device& device);
+// The upload ring is full: record the pending copies, submit, wait, reset the command pool, start a new command buffer and
+// the ring over. False when the submit, the wait or the new command buffer failed (the upload is then refused).
+bool RecycleVulkanUploadRing(Device& device);
 bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc);
 void EndVulkanRenderPass(Device& device);
 void BindVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline);

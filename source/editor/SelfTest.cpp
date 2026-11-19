@@ -637,6 +637,54 @@ bool PostOutlinerUndo(TestContext& context)
            OutlinerNameOf(panel, g_Outliner.m_Leg) == "Foot";
 }
 
+// Ctrl+Z with the Outliner focused undoes the scene edit and nothing in the material graph (one key press, one document).
+struct HistoryRoutingMemory
+{
+    std::string m_UndoLabel;
+    bool m_CanRedo = false;
+    u32 m_SceneUndoCount = 0;
+};
+HistoryRoutingMemory g_HistoryRouting;
+
+void PreOutlinerUndoKey(TestContext& context, i32 caseFrame)
+{
+    ui::Vec2 point;
+    if (caseFrame == 0 && OutlinerRowPoint(context, g_Outliner.m_Prop, point))
+    {
+        MoveMouse(context, point);
+    }
+    if (caseFrame == 1)
+    {
+        context.m_Io.AddMouseButtonEvent(0, true);  // click a row: the Outliner window takes the focus
+    }
+    if (caseFrame == 2)
+    {
+        context.m_Io.AddMouseButtonEvent(0, false);
+    }
+    if (caseFrame == 4)
+    {
+        const IDocument& document = *context.m_Workspace.m_Document;
+        g_HistoryRouting.m_UndoLabel = document.UndoLabel();
+        g_HistoryRouting.m_CanRedo = document.CanRedo();
+        g_HistoryRouting.m_SceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_UndoCount;
+        context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
+    }
+    if (caseFrame == 5)
+    {
+        context.m_Io.AddKeyEvent(ImGuiKey_Z, false);
+        context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    }
+}
+
+bool PostOutlinerUndoKey(TestContext& context)
+{
+    const IDocument& document = *context.m_Workspace.m_Document;
+    return g_HistoryRouting.m_SceneUndoCount > 0 &&
+           context.m_Workspace.m_OutlinerPanel.m_History.m_UndoCount == g_HistoryRouting.m_SceneUndoCount - 1 &&
+           g_HistoryRouting.m_UndoLabel == document.UndoLabel() && g_HistoryRouting.m_CanRedo == document.CanRedo();
+}
+
 // Move the arm and the hand, let the frame loop propagate (the job path), and check the hand's world matrix follows the arm.
 void PreOutlinerPropagate(TestContext& context, i32 caseFrame)
 {
@@ -726,6 +774,10 @@ const SelfTestCase CASES[] = {
       PreOutlinerDrag,
       PostOutlinerDrag },
     { "outliner: undo puts the dragged row back under its old parent", 5, PreOutlinerUndo, PostOutlinerUndo },
+    { "outliner: Ctrl+Z with the outliner focused undoes the scene only, not the material graph",
+      8,
+      PreOutlinerUndoKey,
+      PostOutlinerUndoKey },
     { "outliner: moving a node moves its children's world matrices", 5, PreOutlinerPropagate, PostOutlinerPropagate },
 #if defined(PRISMLAB_HAS_REFLECT)
     { "outliner: the scene round-trips through reflected JSON", 4, PreOutlinerJson, PostOutlinerJson },

@@ -3,6 +3,7 @@
 #include "ModelViewer.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -304,7 +305,14 @@ TextureHandle CreateImageTexture(
     {
         const u32 width = chain.m_Widths[level];
         const u32 height = chain.m_Heights[level];
-        UploadToTextureLevel(*viewer.m_Device, texture, chain.m_Levels[level].data(), width * height * 4, width, height, level, 0);
+        const u32 bytes = static_cast<u32>(chain.m_Levels[level].size());
+        if (!UploadToTextureLevel(*viewer.m_Device, texture, chain.m_Levels[level].data(), bytes, width, height, level, 0))
+        {
+            // A texture with a level missing would sample undefined memory: drop it, the material then reads its default.
+            CORE_LOG_ERROR("render: upload of level %u (%ux%u) of a model image failed", level, width, height);
+            DestroyTexture(*viewer.m_Device, texture);
+            return {};
+        }
     }
     return texture;
 }
@@ -527,6 +535,19 @@ bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSyste
             viewer.m_LodRanges.push_back({ .m_FirstIndex = lodBase + lod.m_FirstIndex, .m_IndexCount = lod.m_IndexCount, .m_Error = lod.m_Error });
             viewer.m_LodErrors.push_back(lod.m_Error);
         }
+    }
+    // A buffer size is a u32: a model past 4 GiB of vertices (or indices, UVs, tangents) is refused, not truncated.
+    const u64 largestStreamBytes = std::max
+    (
+        { static_cast<u64>(vertices.size()) * sizeof(Vertex),
+          static_cast<u64>(indices.size()) * sizeof(u32),
+          static_cast<u64>(secondUvs.size()) * sizeof(f32),
+          static_cast<u64>(tangents.size()) * sizeof(f32) }
+    );
+    if (largestStreamBytes > UINT32_MAX)
+    {
+        CORE_LOG_ERROR("render: the model needs a %llu-byte buffer, more than a buffer can hold", static_cast<unsigned long long>(largestStreamBytes));
+        return false;
     }
     viewer.m_Vertices = CreateBuffer
     (

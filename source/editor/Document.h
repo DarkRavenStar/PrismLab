@@ -87,6 +87,10 @@ public:
     virtual void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) = 0;
     virtual bool Connect(u32 outputSocket, u32 inputSocket) = 0;  // replaces a link already feeding the input
     virtual void Disconnect(u32 link) = 0;
+    // Moves the link `link` to feed `inputSocket` from `outputSocket` (a link dragged off its input onto another input): one
+    // undo step ("Move link"). A refused target (type rules, cycle) changes nothing: the old link stays and the history
+    // keeps its length. Returns whether the move happened.
+    virtual bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) = 0;
     virtual void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) = 0;
     virtual void ToggleFlag(std::span<const u8> nodes, u32 flag) = 0;
     virtual void SetActiveNode(u32 node) = 0;

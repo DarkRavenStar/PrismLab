@@ -60,6 +60,9 @@ constexpr u32 NODE_COMPILING = 1u << 6;  // spinner badge
 constexpr u32 NODE_SEARCH_MATCH = 1u << 7;  // search match outline
 constexpr u32 NODE_PREVIEW_SPHERE = 1u << 8;  // the thumbnail is a lit sphere in m_PreviewColor (surface results)
 
+// Value of SocketRow::m_TypeId that means "use the numeric value of m_Type".
+constexpr u32 NO_TYPE_ID = 0xffffffffu;
+
 // One socket. Outputs of a node come first in the socket array, then its inputs.
 struct SocketRow
 {
@@ -69,6 +72,9 @@ struct SocketRow
     bool m_HasValue = true;  // unlinked inputs show an inline value field
     f32 m_Value = 0.0f;  // FLOAT/INT/BOOL display value; 0..1 also drives the fill bar
     ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };  // COLOR display value
+    // The document's own socket type id, the index into GraphView::m_TypeCompatibility. NO_TYPE_ID = the numeric value of
+    // m_Type (documents that use the widget's own socket types need not fill it).
+    u32 m_TypeId = NO_TYPE_ID;
 };
 
 struct NodeRow
@@ -110,5 +116,10 @@ struct GraphView
     std::span<const SocketRow> m_Sockets;
     std::span<const LinkRow> m_Links;
     std::span<const FrameRow> m_Frames;
+    // Which socket types may be linked, as data from the document: entry [from * m_TypeCount + to] is 1 when an output of
+    // type id `from` may feed an input of type id `to`. The canvas highlights and emits exactly what the document will accept,
+    // so the two can never disagree. Empty = only equal type ids connect.
+    std::span<const u8> m_TypeCompatibility;
+    u32 m_TypeCount = 0;
 };
 }  // namespace ui
