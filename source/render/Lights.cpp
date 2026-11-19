@@ -25,7 +25,7 @@ core::Vec3 AnyPerpendicular(core::Vec3 axis)
 
 LightTable CreateLightTable(u32 capacity)
 {
-    return { .m_Pool = core::CreateHandlePool<LightRecord>(capacity) };
+    return { .m_Pool = core::CreateHandlePool<LightRecord>(capacity, core::HeapAllocator()) };
 }
 
 void DestroyLightTable(LightTable& table)
@@ -56,18 +56,18 @@ LightRecord* FindLight(LightTable& table, LightHandle handle)
 
 void ClearLights(LightTable& table)
 {
-    for (u32 i = 0; i < table.m_Pool.m_Capacity; ++i)
+    for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity; ++i)
     {
-        if (table.m_Pool.m_InUse[i] != 0)
+        if (core::IsSlotInUse(table.m_Pool.m_Slots, i))
         {
-            core::FreeHandle(table.m_Pool, { .m_Index = i, .m_Generation = table.m_Pool.m_Generations[i] });
+            core::FreeHandle(table.m_Pool, { .m_Index = i, .m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) });
         }
     }
 }
 
 u32 LightCount(const LightTable& table)
 {
-    return table.m_Pool.m_Count;
+    return table.m_Pool.m_Slots.m_Count;
 }
 
 LightRecord MakeDirectionalLight(core::Vec3 direction, f32 lux, bool castsShadow)
@@ -173,9 +173,9 @@ bool LightIrradianceAt(const LightRecord& light, core::Vec3 point, f32 (&rgb)[3]
 u32 PackLights(const LightTable& table, ShaderLights& out)
 {
     out = {};
-    for (u32 i = 0; i < table.m_Pool.m_Capacity && out.m_Count < MAX_SHADER_LIGHTS; ++i)
+    for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity && out.m_Count < MAX_SHADER_LIGHTS; ++i)
     {
-        if (table.m_Pool.m_InUse[i] == 0 || !table.m_Pool.m_Items[i].m_IsEnabled)
+        if (!core::IsSlotInUse(table.m_Pool.m_Slots, i) || !table.m_Pool.m_Items[i].m_IsEnabled)
         {
             continue;
         }
@@ -205,7 +205,7 @@ u32 PackLights(const LightTable& table, ShaderLights& out)
         packed.m_SpotScaleOffset[3] = 0.0f;
         if (isShadowCaster)
         {
-            out.m_ShadowCaster = { .m_Index = i, .m_Generation = table.m_Pool.m_Generations[i] };
+            out.m_ShadowCaster = { .m_Index = i, .m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) };
         }
     }
     return out.m_Count;

@@ -81,7 +81,7 @@ if(PRISMLAB_BUILD_TESTS AND TARGET metagen)
     engine_embed_manifest(prismlab_dxc_bench)
     # Allocator modes (passed / global) on the material and frame graph compilers: engine/core/BENCHMARKS.md.
     add_executable(prismlab_allocator_bench bench/AllocatorModesBench.cpp)
-    target_link_libraries(prismlab_allocator_bench PRIVATE prismlab::material prismlab::render_core)
+    target_link_libraries(prismlab_allocator_bench PRIVATE prismlab::material prismlab::render_core engine::core_study)
     engine_target_warnings(prismlab_allocator_bench)
     engine_embed_manifest(prismlab_allocator_bench)
 endif()

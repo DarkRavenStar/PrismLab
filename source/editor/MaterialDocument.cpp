@@ -301,7 +301,7 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
         hashes[i] = h;
     }
     // The instruction that holds each node's result: its first output (slot 0), else its last instruction.
-    const u32 slotCount = m_Graph.m_Nodes.m_Pool.m_Capacity;
+    const u32 slotCount = m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
     std::vector<u32> resultInstruction(slotCount, material::INVALID_VALUE);
     std::vector<u8> preferred(slotCount, 0);
     for (u32 i = 0; i < ir.Count(); ++i)
@@ -444,7 +444,7 @@ void MaterialDocument::Update()
 
     // The lowering tables live in the calling thread's scratch arena and are released when this function returns. The slot
     // comes from the job system (the caller is not always the main thread); without one the scope takes the heap.
-    static const core::MemoryContext HEAP_ONLY{};
+    static const core::MemoryContext HEAP_ONLY{ .m_Persistent = core::HeapAllocator() };
     const u32 scratchSlot =
         m_Context.m_Jobs != nullptr ? m_Context.m_Jobs->CurrentScratchSlot() : core::NO_SCRATCH_SLOT;
     core::ScratchScope scratch(m_Context.m_Memory != nullptr ? *m_Context.m_Memory : HEAP_ONLY, scratchSlot);
@@ -452,7 +452,7 @@ void MaterialDocument::Update()
     std::vector<material::Diagnostic> diagnostics;
     const bool isLowered =
         material::Lower(m_Graph, catalog, defaults, { .m_BakeDefaults = false }, ir, diagnostics, scratch.m_Allocator);
-    m_NodeDiagnostics.assign(m_Graph.m_Nodes.m_Pool.m_Capacity, std::string());
+    m_NodeDiagnostics.assign(m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity, std::string());
     for (const material::Diagnostic& declaration : diagnostics)
     {
         if (declaration.m_Node.m_Generation != 0 && declaration.m_Node.m_Index < m_NodeDiagnostics.size())

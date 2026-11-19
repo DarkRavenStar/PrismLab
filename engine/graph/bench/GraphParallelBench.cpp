@@ -122,7 +122,7 @@ u32 CountLinkIssues(const graph::Graph& g, u32 begin, u32 end)
     u32 issues = 0;
     for (u32 l = begin; l < end; ++l)
     {
-        if (!g.m_Links.m_Pool.m_InUse[l])
+        if (!core::IsSlotInUse(g.m_Links.m_Pool.m_Slots, l))
         {
             continue;
         }
@@ -161,7 +161,7 @@ u32 CountSocketIssues(const graph::Graph& g, u32 begin, u32 end)
     for (u32 s = begin; s < end; ++s)
     {
         const u32 first = g.m_Sockets.m_FirstToLink[s];
-        if (g.m_Sockets.m_Pool.m_InUse[s] && first != graph::INVALID_SLOT_INDEX &&
+        if (core::IsSlotInUse(g.m_Sockets.m_Pool.m_Slots, s) && first != graph::INVALID_SLOT_INDEX &&
             g.m_Links.m_NextToLink[first] != graph::INVALID_SLOT_INDEX)
         {
             ++issues;
@@ -172,7 +172,7 @@ u32 CountSocketIssues(const graph::Graph& g, u32 begin, u32 end)
 
 u32 CountIssuesSerial(const graph::Graph& g)
 {
-    return CountLinkIssues(g, 0, g.m_Links.m_Pool.m_Capacity) + CountSocketIssues(g, 0, g.m_Sockets.m_Pool.m_Capacity);
+    return CountLinkIssues(g, 0, g.m_Links.m_Pool.m_Slots.m_Capacity) + CountSocketIssues(g, 0, g.m_Sockets.m_Pool.m_Slots.m_Capacity);
 }
 
 u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
@@ -182,8 +182,8 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
     system.ParallelFor
     (
         "graph.scan.links",
-        g.m_Links.m_Pool.m_Capacity,
-        ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
+        g.m_Links.m_Pool.m_Slots.m_Capacity,
+        ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Slots.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
         [&](u32 begin, u32 end, u32 chunk)
         {
             chunkIssueCounts[chunk * COUNTER_STRIDE] = CountLinkIssues(g, begin, end);
@@ -198,8 +198,8 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
     system.ParallelFor
     (
         "graph.scan.sockets",
-        g.m_Sockets.m_Pool.m_Capacity,
-        ChooseMinimumItemsPerJob(g.m_Sockets.m_Pool.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
+        g.m_Sockets.m_Pool.m_Slots.m_Capacity,
+        ChooseMinimumItemsPerJob(g.m_Sockets.m_Pool.m_Slots.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
         [&](u32 begin, u32 end, u32 chunk)
         {
             chunkIssueCounts[chunk * COUNTER_STRIDE] = CountSocketIssues(g, begin, end);
@@ -226,10 +226,10 @@ u32 LinkTargetNode(const graph::Graph& g, u32 link)
 
 void ComputeInDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
 {
-    inDegree.assign(g.m_Nodes.m_Pool.m_Capacity, 0);
-    for (u32 l = 0; l < g.m_Links.m_Pool.m_Capacity; ++l)
+    inDegree.assign(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
+    for (u32 l = 0; l < g.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
     {
-        if (g.m_Links.m_Pool.m_InUse[l] && core::IsHandleValid(g.m_Sockets.m_Pool, g.m_Links.m_FromSocket[l]))
+        if (core::IsSlotInUse(g.m_Links.m_Pool.m_Slots, l) && core::IsHandleValid(g.m_Sockets.m_Pool, g.m_Links.m_FromSocket[l]))
         {
             const u32 node = LinkTargetNode(g, l);
             if (node != graph::INVALID_SLOT_INDEX)
@@ -244,17 +244,17 @@ void ComputeInDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
 // value after the join matters, and the join is an acquire/release fence).
 void ComputeInDegreeParallel(jobs::JobSystem& system, const graph::Graph& g, std::vector<u32>& inDegree)
 {
-    inDegree.assign(g.m_Nodes.m_Pool.m_Capacity, 0);
+    inDegree.assign(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
     system.ParallelFor
     (
         "graph.indegree",
-        g.m_Links.m_Pool.m_Capacity,
-        ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Capacity, system.ThreadCount(), MINIMUM_ITEMS_PER_JOB),
+        g.m_Links.m_Pool.m_Slots.m_Capacity,
+        ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Slots.m_Capacity, system.ThreadCount(), MINIMUM_ITEMS_PER_JOB),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 l = begin; l < end; ++l)
             {
-                if (g.m_Links.m_Pool.m_InUse[l] && core::IsHandleValid(g.m_Sockets.m_Pool, g.m_Links.m_FromSocket[l]))
+                if (core::IsSlotInUse(g.m_Links.m_Pool.m_Slots, l) && core::IsHandleValid(g.m_Sockets.m_Pool, g.m_Links.m_FromSocket[l]))
                 {
                     const u32 node = LinkTargetNode(g, l);
                     if (node != graph::INVALID_SLOT_INDEX)
@@ -282,9 +282,9 @@ struct LevelScratch
 void CollectSources(const graph::Graph& g, const std::vector<u32>& inDegree, std::vector<u32>& out)
 {
     out.clear();
-    for (u32 n = 0; n < g.m_Nodes.m_Pool.m_Capacity; ++n)
+    for (u32 n = 0; n < g.m_Nodes.m_Pool.m_Slots.m_Capacity; ++n)
     {
-        if (g.m_Nodes.m_Pool.m_InUse[n] && inDegree[n] == 0)
+        if (core::IsSlotInUse(g.m_Nodes.m_Pool.m_Slots, n) && inDegree[n] == 0)
         {
             out.push_back(n);
         }
@@ -375,18 +375,18 @@ void SortKahnByLevels(
 // True when every node is ordered once and every valid link goes from an earlier to a later node.
 bool IsTopologicalOrder(const graph::Graph& g, const std::vector<u32>& order)
 {
-    if (order.size() != g.m_Nodes.m_Pool.m_Count)
+    if (order.size() != g.m_Nodes.m_Pool.m_Slots.m_Count)
     {
         return false;
     }
-    std::vector<u32> position(g.m_Nodes.m_Pool.m_Capacity, graph::INVALID_SLOT_INDEX);
+    std::vector<u32> position(g.m_Nodes.m_Pool.m_Slots.m_Capacity, graph::INVALID_SLOT_INDEX);
     for (u32 i = 0; i < order.size(); ++i)
     {
         position[order[i]] = i;
     }
-    for (u32 l = 0; l < g.m_Links.m_Pool.m_Capacity; ++l)
+    for (u32 l = 0; l < g.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
     {
-        if (!g.m_Links.m_Pool.m_InUse[l])
+        if (!core::IsSlotInUse(g.m_Links.m_Pool.m_Slots, l))
         {
             continue;
         }

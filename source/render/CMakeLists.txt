@@ -75,7 +75,7 @@ endif()
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/FrameGraphPrepareTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/GraphMaterialPipelinesTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/MeshOptimizeTests.cpp tests/TangentTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp tests/TextureCompressionTests.cpp LIBS prismlab::render_core)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/FrameGraphPrepareTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/GraphMaterialPipelinesTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/MeshOptimizeTests.cpp tests/TangentTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp tests/TextureCompressionTests.cpp LIBS prismlab::render_core engine::core_study)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).

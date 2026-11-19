@@ -23,12 +23,14 @@ struct Arena
     u64 m_UsedSize = 0;
     u64 m_CommittedSize = 0;  // bytes backed by memory; equal to m_Capacity unless m_IsVirtual
     u64 m_PeakUsedSize = 0;  // highest m_UsedSize since creation (ResetArena keeps it): sizing information
+    Allocator m_Backing{};  // where an arena made by CreateArena gets and returns its memory; unused by the other two
     bool m_OwnsMemory = false;
     bool m_IsVirtual = false;
 };
 
-    // Allocates `capacity` bytes from the heap. ArenaDestroy releases them.
-Arena CreateArena(u64 capacity);
+    // Allocates `capacity` zeroed bytes from `backing` (the caller's allocator, never a hidden heap). DestroyArena returns
+    // them to the same allocator.
+Arena CreateArena(Allocator backing, u64 capacity);
 
     // Wraps memory you own (stack array, static buffer); DestroyArena only clears the struct.
 Arena CreateArenaFromBuffer(void* memory, u64 size);

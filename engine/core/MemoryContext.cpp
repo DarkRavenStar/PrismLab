@@ -93,21 +93,20 @@ namespace core
         return Allocator{ .m_Context = &frames, .m_Functions = &FRAME_FUNCTIONS };
     }
 
-    ScratchArenas CreateScratchArenas(u32 threadCount, u64 reservePerArena)
+    bool CreateScratchArenas(ScratchArenas& scratch, Allocator tables, u32 slotCount, u64 reservePerArena)
     {
-        ScratchArenas scratch;
-        const u32 slotCount = threadCount ? threadCount : 1;
+        scratch = ScratchArenas{};
+        slotCount = slotCount ? slotCount : 1;
         const u64 count = static_cast<u64>(slotCount) * SCRATCH_ARENAS_PER_THREAD;
-        scratch.m_Arenas = static_cast<Arena*>(Allocate(HeapAllocator(), sizeof(Arena) * count, alignof(Arena)));
-        scratch.m_SlotOwners = static_cast<ScratchSlotOwner*>
-        (
-            Allocate(HeapAllocator(), sizeof(ScratchSlotOwner) * slotCount, alignof(ScratchSlotOwner))
-        );
+        scratch.m_Allocator = tables;
+        scratch.m_Arenas = static_cast<Arena*>(Allocate(tables, sizeof(Arena) * count, alignof(Arena)));
+        scratch.m_SlotOwners = static_cast<ScratchSlotOwner*>(Allocate(tables, sizeof(ScratchSlotOwner) * slotCount, alignof(ScratchSlotOwner)));
         if (!scratch.m_Arenas || !scratch.m_SlotOwners)
         {
-            Free(HeapAllocator(), scratch.m_Arenas, sizeof(Arena) * count, alignof(Arena));
-            Free(HeapAllocator(), scratch.m_SlotOwners, sizeof(ScratchSlotOwner) * slotCount, alignof(ScratchSlotOwner));
-            return ScratchArenas{};
+            Free(tables, scratch.m_Arenas, sizeof(Arena) * count, alignof(Arena));
+            Free(tables, scratch.m_SlotOwners, sizeof(ScratchSlotOwner) * slotCount, alignof(ScratchSlotOwner));
+            scratch = ScratchArenas{};
+            return false;
         }
         for (u64 i = 0; i < count; ++i)
         {
@@ -117,31 +116,39 @@ namespace core
         {
             new (scratch.m_SlotOwners + i) ScratchSlotOwner{};
         }
-        scratch.m_ThreadCount = slotCount;
-        return scratch;
+        scratch.m_SlotCount = slotCount;
+        for (u64 i = 0; i < count; ++i)
+        {
+            if (scratch.m_Arenas[i].m_Base == nullptr)  // the address space reservation was refused
+            {
+                DestroyScratchArenas(scratch);
+                return false;
+            }
+        }
+        return true;
     }
 
     void DestroyScratchArenas(ScratchArenas& scratch)
     {
-        const u64 count = static_cast<u64>(scratch.m_ThreadCount) * SCRATCH_ARENAS_PER_THREAD;
+        const u64 count = static_cast<u64>(scratch.m_SlotCount) * SCRATCH_ARENAS_PER_THREAD;
         for (u64 i = 0; i < count; ++i)
         {
             DestroyArena(scratch.m_Arenas[i]);
         }
-        Free(HeapAllocator(), scratch.m_Arenas, sizeof(Arena) * count, alignof(Arena));
-        for (u32 i = 0; i < scratch.m_ThreadCount; ++i)
+        Free(scratch.m_Allocator, scratch.m_Arenas, sizeof(Arena) * count, alignof(Arena));
+        for (u32 i = 0; i < scratch.m_SlotCount; ++i)
         {
             scratch.m_SlotOwners[i].~ScratchSlotOwner();
         }
-        Free(HeapAllocator(), scratch.m_SlotOwners, sizeof(ScratchSlotOwner) * scratch.m_ThreadCount, alignof(ScratchSlotOwner));
+        Free(scratch.m_Allocator, scratch.m_SlotOwners, sizeof(ScratchSlotOwner) * scratch.m_SlotCount, alignof(ScratchSlotOwner));
         scratch = ScratchArenas{};
     }
 
     Arena& GetScratchArena(ScratchArenas& scratch, u32 threadIndex, const Arena* conflict)
     {
-        CORE_ASSERT_MESSAGE(threadIndex < scratch.m_ThreadCount, "no scratch arena for this thread index");
+        CORE_ASSERT_MESSAGE(threadIndex < scratch.m_SlotCount, "no scratch arena for this thread index");
 #if CORE_ASSERTS_ENABLED
-        if (scratch.m_SlotOwners != nullptr && threadIndex < scratch.m_ThreadCount)
+        if (scratch.m_SlotOwners != nullptr && threadIndex < scratch.m_SlotCount)
         {
             const std::uintptr_t owner = scratch.m_SlotOwners[threadIndex].m_Thread.load(std::memory_order_relaxed);
             CORE_ASSERT_MESSAGE
@@ -159,7 +166,7 @@ namespace core
     {
 #if CORE_ASSERTS_ENABLED
         ++t_OpenScratchScopeCount;
-        if (scratch.m_SlotOwners == nullptr || threadIndex >= scratch.m_ThreadCount)
+        if (scratch.m_SlotOwners == nullptr || threadIndex >= scratch.m_SlotCount)
         {
             return;  // GetScratchArena reports the bad index
         }
@@ -185,7 +192,7 @@ namespace core
     {
 #if CORE_ASSERTS_ENABLED
         --t_OpenScratchScopeCount;
-        if (scratch.m_SlotOwners == nullptr || threadIndex >= scratch.m_ThreadCount)
+        if (scratch.m_SlotOwners == nullptr || threadIndex >= scratch.m_SlotCount)
         {
             return;
         }

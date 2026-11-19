@@ -83,13 +83,19 @@ namespace
 
 namespace core
 {
-Arena CreateArena(u64 capacity)
+Arena CreateArena(Allocator backing, u64 capacity)
 {
     Arena arena;
-    arena.m_Base = static_cast<u8*>(std::calloc(capacity ? capacity : 1, 1));
+    arena.m_Backing = backing;
+    const u64 bytes = capacity ? capacity : 1;
+    arena.m_Base = static_cast<u8*>(Allocate(backing, bytes, ARENA_DEFAULT_ALIGNMENT));
+    if (arena.m_Base)
+    {
+        std::memset(arena.m_Base, 0, static_cast<size_t>(bytes));
+    }
     arena.m_Capacity = arena.m_Base ? capacity : 0;
     arena.m_CommittedSize = arena.m_Capacity;
-    arena.m_OwnsMemory = true;
+    arena.m_OwnsMemory = arena.m_Base != nullptr;
     return arena;
 }
 
@@ -123,7 +129,7 @@ void DestroyArena(Arena& arena)
         }
         else
         {
-            std::free(arena.m_Base);
+            Free(arena.m_Backing, arena.m_Base, arena.m_Capacity ? arena.m_Capacity : 1, ARENA_DEFAULT_ALIGNMENT);
         }
     }
     arena = Arena{};

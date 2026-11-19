@@ -501,7 +501,7 @@ TEST_CASE("ClearHistoryReleasesTheRowsOfEveryBranch")
     REQUIRE(graph::Undo(g) == Error::NONE);  // b retired, kept for redo
     const NodeHandle c = AddMath(g);  // branch: b stays retired on the old branch
     REQUIRE(graph::RemoveNode(g, a) == Error::NONE);  // a retired by a removal
-    const u32 freeBefore = g.m_Nodes.m_Pool.m_Capacity - g.m_Nodes.m_Pool.m_Count;
+    const u32 freeBefore = g.m_Nodes.m_Pool.m_Slots.m_Capacity - g.m_Nodes.m_Pool.m_Slots.m_Count;
     graph::ClearHistory(g);
     CHECK(!graph::CanUndo(g));
     // a and b are released: both handles stay stale, and both slots are reused by the next two nodes.
@@ -509,7 +509,7 @@ TEST_CASE("ClearHistoryReleasesTheRowsOfEveryBranch")
     const NodeHandle e = AddMath(g);
     CHECK((!graph::IsValid(g, a) && !graph::IsValid(g, b) && graph::IsValid(g, c)));
     CHECK(((d.m_Index == a.m_Index || d.m_Index == b.m_Index) && (e.m_Index == a.m_Index || e.m_Index == b.m_Index)));
-    CHECK(g.m_Nodes.m_Pool.m_Capacity - g.m_Nodes.m_Pool.m_Count == freeBefore - 2);
+    CHECK(g.m_Nodes.m_Pool.m_Slots.m_Capacity - g.m_Nodes.m_Pool.m_Slots.m_Count == freeBefore - 2);
     graph::DestroyGraph(g);
 }
 

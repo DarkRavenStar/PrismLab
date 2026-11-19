@@ -1,6 +1,6 @@
 // engine/core/StackAllocator.cpp
 // Double-ended stack: front grows up, back grows down, both rewind to marks.
-#include <core/StackAllocator.h>
+#include <core/study/StackAllocator.h>
 
 #include <core/Assert.h>
 

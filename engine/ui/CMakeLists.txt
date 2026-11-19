@@ -49,7 +49,7 @@ endif()
 set(ENGINE_UI_TEST_FONT "" CACHE FILEPATH "TrueType font the MSDF atlas tests load")
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_ui_text_tests LIBS engine::ui_text engine::jobs SOURCES tests/GlyphPackingTests.cpp tests/MsdfAtlasTests.cpp)
+    engine_add_tests(engine_ui_text_tests LIBS engine::ui_text engine::jobs engine::core_study SOURCES tests/GlyphPackingTests.cpp tests/MsdfAtlasTests.cpp)
     target_compile_definitions(engine_ui_text_tests PRIVATE ENGINE_UI_TEST_FONT="${ENGINE_UI_TEST_FONT}")
 endif()
 

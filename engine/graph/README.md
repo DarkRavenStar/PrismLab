@@ -27,7 +27,7 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
 |---|---|
 | [types.h](GraphTypes.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
 | [Graph.h](Graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API |
-| [HandlePoolLifecycle.h](HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` |
+| [HandlePoolLifecycle.h](HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` (the state changes are `core::SlotTable` functions) |
 
 ## Usage
 

@@ -10,6 +10,21 @@ It covers:
 - virtual memory
 - file change notification
 - crash files
+
+## Used by
+
+`used` has a caller in an application or another library, `wired next` is planned to get one, `study` is working code that only tests exercise.
+
+| Module | State | Used by |
+|---|---|---|
+| `Assets` and `PlatformContext` | used | the editor (`source/editor/main.cpp`) |
+| `FileWrite` | used | editor documents and settings, scene JSON |
+| `ThreadQos` | used | the job system (`engine/jobs/JobSystem.cpp`) |
+| `Trace` | used | `engine/profile/Profile.h` |
+| `VirtualMemory` | study | tests only; the arenas use the smaller `core/VirtualMemory.h`, this one adds read-only file mapping |
+| `CrashHandler` | wired next | the editor (crash files next to its logs) |
+| `FileWatcher` | study | tests only; the editor does not watch files yet |
+| `Thermal` | study | tests and the platform context only; no scheduler reads it yet |
 - atomic file writing
 
 SDL stays responsible for the window, input, audio and the app lifecycle.

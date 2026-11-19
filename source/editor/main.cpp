@@ -514,9 +514,9 @@ int main(int argc, char** argv)
     // job system's threads, handed down in the EngineContext. Declared after the job system, so it is released first.
     struct ScratchOwner
     {
-        explicit ScratchOwner(u32 threadCount)
-            : m_Arenas(core::CreateScratchArenas(threadCount, SCRATCH_RESERVE_PER_ARENA))
+        explicit ScratchOwner(u32 slotCount)
         {
+            m_IsCreated = core::CreateScratchArenas(m_Arenas, core::HeapAllocator(), slotCount, SCRATCH_RESERVE_PER_ARENA);
         }
         ~ScratchOwner()
         {
@@ -525,7 +525,13 @@ int main(int argc, char** argv)
         ScratchOwner(const ScratchOwner&) = delete;
         ScratchOwner& operator=(const ScratchOwner&) = delete;
         core::ScratchArenas m_Arenas;
+        bool m_IsCreated = false;
     } scratchOwner(jobSystem.ScratchSlotCount());  // creator, workers and blocking threads each own a slot
+    if (!scratchOwner.m_IsCreated)
+    {
+        CORE_LOG_ERROR("cannot reserve scratch memory for %u threads", jobSystem.ScratchSlotCount());
+        return 1;
+    }
     const core::MemoryContext memoryContext{
         .m_Mode = core::DEFAULT_ALLOCATOR_MODE,
         .m_Persistent = core::HeapAllocator(),

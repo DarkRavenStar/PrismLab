@@ -93,14 +93,14 @@ bool IsVulkan(const Device& device)
     return device.m_Backend == DeviceBackend::VULKAN;
 }
 
-void CreatePools(Device& device)
+void CreatePools(Device& device, core::Allocator allocator)
 {
-    device.m_Buffers = core::CreateHandlePool<BufferResource>(MAX_BUFFERS);
-    device.m_Textures = core::CreateHandlePool<TextureResource>(MAX_TEXTURES);
-    device.m_Shaders = core::CreateHandlePool<ShaderResource>(MAX_SHADERS);
-    device.m_GraphicsPipelines = core::CreateHandlePool<GraphicsPipelineResource>(MAX_GRAPHICS_PIPELINES);
-    device.m_ComputePipelines = core::CreateHandlePool<ComputePipelineResource>(MAX_COMPUTE_PIPELINES);
-    device.m_Samplers = core::CreateHandlePool<SamplerResource>(MAX_SAMPLERS);
+    device.m_Buffers = core::CreateHandlePool<BufferResource>(MAX_BUFFERS, allocator);
+    device.m_Textures = core::CreateHandlePool<TextureResource>(MAX_TEXTURES, allocator);
+    device.m_Shaders = core::CreateHandlePool<ShaderResource>(MAX_SHADERS, allocator);
+    device.m_GraphicsPipelines = core::CreateHandlePool<GraphicsPipelineResource>(MAX_GRAPHICS_PIPELINES, allocator);
+    device.m_ComputePipelines = core::CreateHandlePool<ComputePipelineResource>(MAX_COMPUTE_PIPELINES, allocator);
+    device.m_Samplers = core::CreateHandlePool<SamplerResource>(MAX_SAMPLERS, allocator);
 }
 
 void DestroyPools(Device& device)
@@ -267,7 +267,7 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
         if (vulkan::CreateVulkanDevice(device, desc, fallbackReason, sizeof fallbackReason))
         {
             device.m_Backend = DeviceBackend::VULKAN;
-            CreatePools(device);
+            CreatePools(device, desc.m_Allocator);
             CORE_LOG_INFO
             (
                 "render: native Vulkan on %s (api %u.%u, tiers 0x%x of 0x%x)",
@@ -380,7 +380,7 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
     device.m_Capabilities.m_SupportsBc4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM);
     device.m_Capabilities.m_SupportsAstc4x4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM) &&
                                               supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB);
-    CreatePools(device);
+    CreatePools(device, desc.m_Allocator);
     const SDL_GPUTransferBufferCreateInfo ringInfo = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
                                                        .size = UPLOAD_RING_BYTES,
                                                        .props = 0 };
@@ -428,45 +428,45 @@ void DestroyDevice(Device& device)
         {
             SDL_ReleaseGPUTransferBuffer(device.m_Native, device.m_UploadRing);
         }
-        for (u32 i = 0; i < device.m_GraphicsPipelines.m_Capacity; ++i)
+        for (u32 i = 0; i < device.m_GraphicsPipelines.m_Slots.m_Capacity; ++i)
         {
-            if (device.m_GraphicsPipelines.m_InUse[i])
+            if (core::IsSlotInUse(device.m_GraphicsPipelines.m_Slots, i))
             {
                 SDL_ReleaseGPUGraphicsPipeline(device.m_Native, device.m_GraphicsPipelines.m_Items[i].m_Native);
             }
         }
-        for (u32 i = 0; i < device.m_ComputePipelines.m_Capacity; ++i)
+        for (u32 i = 0; i < device.m_ComputePipelines.m_Slots.m_Capacity; ++i)
         {
-            if (device.m_ComputePipelines.m_InUse[i])
+            if (core::IsSlotInUse(device.m_ComputePipelines.m_Slots, i))
             {
                 SDL_ReleaseGPUComputePipeline(device.m_Native, device.m_ComputePipelines.m_Items[i].m_Native);
             }
         }
-        for (u32 i = 0; i < device.m_Shaders.m_Capacity; ++i)
+        for (u32 i = 0; i < device.m_Shaders.m_Slots.m_Capacity; ++i)
         {
-            if (device.m_Shaders.m_InUse[i])
+            if (core::IsSlotInUse(device.m_Shaders.m_Slots, i))
             {
                 SDL_ReleaseGPUShader(device.m_Native, device.m_Shaders.m_Items[i].m_Native);
             }
         }
-        for (u32 i = 0; i < device.m_Samplers.m_Capacity; ++i)
+        for (u32 i = 0; i < device.m_Samplers.m_Slots.m_Capacity; ++i)
         {
-            if (device.m_Samplers.m_InUse[i])
+            if (core::IsSlotInUse(device.m_Samplers.m_Slots, i))
             {
                 SDL_ReleaseGPUSampler(device.m_Native, device.m_Samplers.m_Items[i].m_Native);
             }
         }
-        for (u32 i = 0; i < device.m_Textures.m_Capacity; ++i)
+        for (u32 i = 0; i < device.m_Textures.m_Slots.m_Capacity; ++i)
         {
-            if (device.m_Textures.m_InUse[i])
+            if (core::IsSlotInUse(device.m_Textures.m_Slots, i))
             {
                 SDL_ReleaseGPUSampler(device.m_Native, device.m_Textures.m_Items[i].m_Sampler);
                 SDL_ReleaseGPUTexture(device.m_Native, device.m_Textures.m_Items[i].m_Native);
             }
         }
-        for (u32 i = 0; i < device.m_Buffers.m_Capacity; ++i)
+        for (u32 i = 0; i < device.m_Buffers.m_Slots.m_Capacity; ++i)
         {
-            if (device.m_Buffers.m_InUse[i])
+            if (core::IsSlotInUse(device.m_Buffers.m_Slots, i))
             {
                 SDL_ReleaseGPUBuffer(device.m_Native, device.m_Buffers.m_Items[i].m_Native);
             }

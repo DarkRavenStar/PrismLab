@@ -36,7 +36,7 @@ namespace core
     // The user pointer every callback below receives.
     struct LibraryAllocator
     {
-        Allocator m_Allocator = HeapAllocator();
+        Allocator m_Allocator{};  // set by the owner; null until then
     };
 
     // cgltf (cgltf_options::memory): void* (*)(void* user, cgltf_size size), void (*)(void* user, void* ptr).

@@ -29,7 +29,7 @@ struct StringPool
 };
 
     // Out of memory gives an empty pool (m_Characters == nullptr); InternString and FindString then return the null id.
-StringPool CreateStringPool(u32 initialCharacterCapacity = 4096, Allocator allocator = HeapAllocator());
+StringPool CreateStringPool(u32 initialCharacterCapacity, Allocator allocator);
 void DestroyStringPool(StringPool& pool);
 
     // Interns `text` (copying it on first sight) and returns its id. Text may contain NUL characters; GetStringView keeps

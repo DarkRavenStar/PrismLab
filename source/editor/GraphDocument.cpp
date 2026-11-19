@@ -170,7 +170,7 @@ GraphDocument::GraphDocument(const char* name, const MockGraphRows& source)
         const u32 slot = CreateNode(row, source.m_NodeTypes[i], outputs, inputs);
         graph::NodeHandle handle;
         handle.m_Index = slot;
-        handle.m_Generation = m_Graph.m_Nodes.m_Pool.m_Generations[slot];
+        handle.m_Generation = core::GetSlotGeneration(m_Graph.m_Nodes.m_Pool.m_Slots, slot);
         for (u32 s = 0; s < row.m_OutputCount; ++s)
         {
             socketHandles[row.m_FirstSocket + s] = graph::FindSocket(m_Graph, handle, graph::Direction::OUTPUT, s);
@@ -238,7 +238,7 @@ void GraphDocument::EnsureView() const
         }
     }
     graph::ListNodes(m_Graph, m_NodeHandles);
-    std::vector<u32> socketToView(m_Graph.m_Sockets.m_Pool.m_Capacity, ui::INVALID_INDEX);
+    std::vector<u32> socketToView(m_Graph.m_Sockets.m_Pool.m_Slots.m_Capacity, ui::INVALID_INDEX);
     for (graph::NodeHandle handle : m_NodeHandles)
     {
         ui::NodeRow row = m_Sidecar.m_Nodes[handle.m_Index];

@@ -27,7 +27,7 @@ namespace core
     };
 
     // Empty pool (m_Blocks == nullptr) when `backing` is out of memory.
-    BlockPool CreateBlockPool(u64 blockSize, u64 alignment, u32 blockCount, Allocator backing = HeapAllocator());
+    BlockPool CreateBlockPool(u64 blockSize, u64 alignment, u32 blockCount, Allocator backing);
     void DestroyBlockPool(BlockPool& pool);
 
     // nullptr when every block is in use.

@@ -236,9 +236,9 @@ int main(int argc, char** argv)
     std::vector<u32> cpuRows;
     CullInstances(scene.m_Instances, view, cpuRows);
     u32 meshSlotCount = 0;
-    for (u32 i = 0; i < scene.m_Meshes.m_Pool.m_Capacity; ++i)
+    for (u32 i = 0; i < scene.m_Meshes.m_Pool.m_Slots.m_Capacity; ++i)
     {
-        meshSlotCount = scene.m_Meshes.m_Pool.m_InUse[i] ? i + 1 : meshSlotCount;
+        meshSlotCount = core::IsSlotInUse(scene.m_Meshes.m_Pool.m_Slots, i) ? i + 1 : meshSlotCount;
     }
     std::vector<std::vector<u32>> cpuPerMesh(meshSlotCount);
     for (const u32 row : cpuRows)

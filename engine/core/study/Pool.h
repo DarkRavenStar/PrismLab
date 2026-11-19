@@ -32,7 +32,7 @@ void DestroyPool(Pool<T>& pool);
     // The arrays come from `allocator` (zeroed); the default is the process heap, which is for tests and tools: systems pass
     // theirs down (the same shape Arena and the other containers have).
 template <typename T>
-Pool<T> CreatePool(u32 capacity, Allocator allocator = HeapAllocator())
+Pool<T> CreatePool(u32 capacity, Allocator allocator)
 {
     static_assert(std::is_trivially_destructible_v<T>);
     const u32 slotCount = capacity ? capacity : 1;

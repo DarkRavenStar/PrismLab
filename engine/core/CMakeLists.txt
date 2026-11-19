@@ -1,10 +1,16 @@
 # engine/core/CMakeLists.txt
 # Target engine::core (static library) and its tests.
-add_library(engine_core STATIC Log.cpp Assert.cpp Arena.cpp StringPool.cpp
-    Hash.cpp Allocator.cpp BinnedHeap.cpp LibraryAllocators.cpp MimallocHeap.cpp StackAllocator.cpp BlockPool.cpp TrackingAllocator.cpp MemoryContext.cpp)
+add_library(engine_core STATIC Log.cpp Assert.cpp Arena.cpp SlotTable.cpp
+    Hash.cpp Allocator.cpp BinnedHeap.cpp LibraryAllocators.cpp MimallocHeap.cpp MemoryContext.cpp)
 add_library(engine::core ALIAS engine_core)
 target_include_directories(engine_core PUBLIC ..)
 target_compile_features(engine_core PUBLIC cxx_std_20)
+# Teaching and measuring code with no caller in the applications (core/README.md, "Used by"): stack and block allocators, the
+# fixed-capacity pools, the string pool and the byte-counting allocator. Only tests and benchmarks link it; engine::core does not.
+add_library(engine_core_study STATIC study/StackAllocator.cpp study/BlockPool.cpp study/StringPool.cpp study/TrackingAllocator.cpp)
+add_library(engine::core_study ALIAS engine_core_study)
+target_link_libraries(engine_core_study PUBLIC engine::core)
+engine_target_warnings(engine_core_study)
 # xxHash (XXH3, BSD-2-Clause): one header, used in Hash.cpp only; a SYSTEM include so its warnings are not ours.
 target_include_directories(engine_core SYSTEM PRIVATE third_party/xxhash)
 engine_target_warnings(engine_core)
@@ -51,8 +57,8 @@ elseif(NOT PRISMLAB_HEAP STREQUAL "mimalloc")
 endif()
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_core_tests DOCTEST LIBS engine::core SOURCES
-        tests/HashTests.cpp tests/ArenaTests.cpp tests/PoolTests.cpp tests/HandlePoolTests.cpp
+    engine_add_tests(engine_core_tests DOCTEST LIBS engine::core engine::core_study SOURCES
+        tests/HashTests.cpp tests/ArenaTests.cpp tests/PoolTests.cpp tests/HandlePoolTests.cpp tests/SlotTableTests.cpp
         tests/ListSpanTests.cpp tests/StringPoolTests.cpp tests/LogAssertTests.cpp tests/MathTests.cpp
         tests/SimdMathTests.cpp tests/MathIdentityTests.cpp tests/MathKnownValueTests.cpp tests/AllocatorTests.cpp)
 endif()

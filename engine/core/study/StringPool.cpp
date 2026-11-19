@@ -3,7 +3,7 @@
 #include <cstring>
 
 #include <core/Hash.h>
-#include <core/StringPool.h>
+#include <core/study/StringPool.h>
 
 namespace core
 {

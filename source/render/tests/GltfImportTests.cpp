@@ -9,7 +9,7 @@
 #include <filesystem>
 #include <string>
 
-#include <core/TrackingAllocator.h>
+#include <core/study/TrackingAllocator.h>
 #include <render/Cull.h>
 #include <render/GltfImport.h>
 #include <render/ImageDecode.h>
@@ -521,7 +521,7 @@ TEST_CASE(ShowcaseMakesCopiesOfModelsWithMaterialVariants)
     const StressDesc desc = { .m_InstanceCount = 50, .m_MaterialVariantCount = 4 };
     TEST_REQUIRE(CreateModelShowcase(scene, { &grid }, desc, 1.0f));
     TEST_CHECK(InstanceRowCount(scene.m_Instances) == 50 * 6);  // every copy brings all instances of the model
-    TEST_CHECK(scene.m_Meshes.m_Pool.m_Count == 1);  // one mesh shared by all copies
+    TEST_CHECK(scene.m_Meshes.m_Pool.m_Slots.m_Count == 1);  // one mesh shared by all copies
     std::vector<u32> visible;
     const CullView view =
         MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);

@@ -917,7 +917,8 @@ TEST_CASE(CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem)
     for (const u32 workers : WORKER_COUNTS)
     {
         jobs::JobSystem jobSystem(workers);
-        core::ScratchArenas scratch = core::CreateScratchArenas(jobSystem.ScratchSlotCount(), ARENA_RESERVE);
+        core::ScratchArenas scratch;
+        TEST_REQUIRE(core::CreateScratchArenas(scratch, core::HeapAllocator(), jobSystem.ScratchSlotCount(), ARENA_RESERVE));
         const core::MemoryContext memory{
             .m_Mode = core::AllocatorMode::PASSED,
             .m_Persistent = core::HeapAllocator(),
@@ -927,7 +928,7 @@ TEST_CASE(CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem)
         std::vector<CompileResult> results(MATERIAL_COUNT);
         CompileMaterials({ .m_Jobs = &jobSystem, .m_Memory = &memory }, TestCatalog(), requests, results);
         u64 peakBytes = 0;
-        for (u32 i = 0; i < scratch.m_ThreadCount * core::SCRATCH_ARENAS_PER_THREAD; ++i)
+        for (u32 i = 0; i < scratch.m_SlotCount * core::SCRATCH_ARENAS_PER_THREAD; ++i)
         {
             peakBytes += scratch.m_Arenas[i].m_PeakUsedSize;
             TEST_CHECK(scratch.m_Arenas[i].m_UsedSize == 0);  // every scope rewound

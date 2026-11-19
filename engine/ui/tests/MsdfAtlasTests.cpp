@@ -8,7 +8,7 @@
 #include <vector>
 
 #include <algorithm>
-#include <core/TrackingAllocator.h>
+#include <core/study/TrackingAllocator.h>
 #include <jobs/JobSystem.h>
 #include <test/TestFramework.h>
 #include <ui/MsdfText.h>
@@ -96,7 +96,7 @@ TEST_CASE(MsdfAtlasHoldsInsideAndOutsideOfAStem)
         return;
     }
     ui::MsdfAtlas atlas;
-    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas));
+    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas, core::HeapAllocator()));
     const ui::GlyphRecord* capitalI = ui::FindGlyph(atlas, 'I');
     TEST_REQUIRE(capitalI != nullptr);
     TEST_CHECK(capitalI->m_AtlasWidth > 0 && capitalI->m_AtlasHeight > 0);
@@ -124,7 +124,7 @@ TEST_CASE(MsdfAtlasGlyphCellsAreInsideAndSeparate)
         return;
     }
     ui::MsdfAtlas atlas;
-    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas));
+    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas, core::HeapAllocator()));
     TEST_CHECK(atlas.m_Glyphs.size() >= 95);
     TEST_CHECK(atlas.m_Pixels.size() == static_cast<size_t>(atlas.m_Width) * atlas.m_Height * 4);
     const ui::GlyphRecord* space = ui::FindGlyph(atlas, ' ');
@@ -163,8 +163,8 @@ TEST_CASE(MsdfAtlasIsTheSameWithAndWithoutJobs)
     ui::MsdfAtlas serial;
     ui::MsdfAtlas parallel;
     jobs::JobSystem jobSystem(WORKER_COUNT);
-    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, serial));
-    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, &jobSystem, parallel));
+    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, serial, core::HeapAllocator()));
+    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, &jobSystem, parallel, core::HeapAllocator()));
     TEST_CHECK(serial.m_Width == parallel.m_Width && serial.m_Height == parallel.m_Height);
     TEST_CHECK(serial.m_Pixels == parallel.m_Pixels);
 }
@@ -178,16 +178,16 @@ TEST_CASE(MsdfAtlasRejectsBadInput)
     }
     ui::MsdfAtlas atlas;
     const u8 garbage[16] = {};
-    TEST_CHECK(!ui::BuildMsdfAtlas(garbage, sizeof garbage, ui::FontSettings{}, nullptr, atlas));
-    TEST_CHECK(!ui::BuildMsdfAtlas(nullptr, 0, ui::FontSettings{}, nullptr, atlas));
+    TEST_CHECK(!ui::BuildMsdfAtlas(garbage, sizeof garbage, ui::FontSettings{}, nullptr, atlas, core::HeapAllocator()));
+    TEST_CHECK(!ui::BuildMsdfAtlas(nullptr, 0, ui::FontSettings{}, nullptr, atlas, core::HeapAllocator()));
     ui::FontSettings tooLarge;
     tooLarge.m_PixelsPerEm = 256.0f;
     tooLarge.m_MaxAtlasSize = 256;
-    TEST_CHECK(!ui::BuildMsdfAtlas(font.data(), font.size(), tooLarge, nullptr, atlas));
+    TEST_CHECK(!ui::BuildMsdfAtlas(font.data(), font.size(), tooLarge, nullptr, atlas, core::HeapAllocator()));
     ui::FontSettings emptyRange;
     emptyRange.m_FirstCodepoint = 100;
     emptyRange.m_LastCodepoint = 50;
-    TEST_CHECK(!ui::BuildMsdfAtlas(font.data(), font.size(), emptyRange, nullptr, atlas));
+    TEST_CHECK(!ui::BuildMsdfAtlas(font.data(), font.size(), emptyRange, nullptr, atlas, core::HeapAllocator()));
 }
 
 TEST_CASE(MsdfTextLayoutMeasuresAndAppendsQuads)
@@ -198,7 +198,7 @@ TEST_CASE(MsdfTextLayoutMeasuresAndAppendsQuads)
         return;
     }
     ui::MsdfAtlas atlas;
-    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas));
+    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas, core::HeapAllocator()));
     const f32 widthA = ui::MeasureTextWidth(atlas, "A", 10.0f);
     TEST_CHECK(std::fabs(widthA - ui::FindGlyph(atlas, 'A')->m_AdvanceEm * 10.0f) < 1.0e-4f);
     TEST_CHECK(ui::MeasureTextWidth(atlas, "AA", 10.0f) > widthA);
@@ -226,7 +226,7 @@ TEST_CASE(MsdfTextStaysSharpFromQuarterToEightTimesZoom)
     }
     ui::MsdfAtlas atlas;
     jobs::JobSystem jobSystem(WORKER_COUNT);
-    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, &jobSystem, atlas));
+    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, &jobSystem, atlas, core::HeapAllocator()));
     const ui::GlyphRecord* capitalI = ui::FindGlyph(atlas, 'I');
     TEST_REQUIRE(capitalI != nullptr);
     const f32 zooms[] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };
@@ -267,7 +267,7 @@ TEST_CASE(MsdfTextOutlineAndShadowAddCoverage)
         return;
     }
     ui::MsdfAtlas atlas;
-    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas));
+    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas, core::HeapAllocator()));
     const f32 pixelsPerEm = 96.0f;
     const f32 baseline = 160.0f;
     const ui::TextStyle plain;
@@ -312,7 +312,7 @@ TEST_CASE(MsdfTextStyleIsLimitedToTheFieldMargin)
         return;
     }
     ui::MsdfAtlas atlas;
-    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas));
+    TEST_CHECK(ui::BuildMsdfAtlas(font.data(), font.size(), ui::FontSettings{}, nullptr, atlas, core::HeapAllocator()));
     ui::TextStyle wild;
     wild.m_Weight = 5.0f;
     wild.m_OutlineWidth = 5.0f;
@@ -344,8 +344,8 @@ TEST_CASE(FreeTypeAndStbGiveTheSameAtlas)
     stbSettings.m_OutlineBackend = ui::GlyphOutlineBackend::STB_TRUETYPE;
     ui::MsdfAtlas freeType;
     ui::MsdfAtlas stb;
-    TEST_REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), freeTypeSettings, nullptr, freeType));
-    TEST_REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), stbSettings, nullptr, stb));
+    TEST_REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), freeTypeSettings, nullptr, freeType, core::HeapAllocator()));
+    TEST_REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), stbSettings, nullptr, stb, core::HeapAllocator()));
     TEST_REQUIRE(freeType.m_Glyphs.size() == stb.m_Glyphs.size());
     TEST_CHECK(std::fabs(freeType.m_AscentEm - stb.m_AscentEm) < 1e-4f && std::fabs(freeType.m_DescentEm - stb.m_DescentEm) < 1e-4f);
     TEST_CHECK(std::fabs(freeType.m_LineGapEm - stb.m_LineGapEm) < 1e-4f);
@@ -408,7 +408,7 @@ TEST_CASE(FreeTypeRejectsGarbageAndTruncatedFonts)
     }
     ui::MsdfAtlas atlas;
     const u8 garbage[64] = { 1, 2, 3 };
-    TEST_CHECK(!ui::BuildMsdfAtlas(garbage, sizeof garbage, ui::FontSettings{}, nullptr, atlas));
+    TEST_CHECK(!ui::BuildMsdfAtlas(garbage, sizeof garbage, ui::FontSettings{}, nullptr, atlas, core::HeapAllocator()));
     // A font cut in half either fails to open or loses glyphs; it must not crash or leak.
     core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
     ui::BuildMsdfAtlas(font.data(), font.size() / 2, ui::FontSettings{}, nullptr, atlas, core::TrackingAllocator(tracker));

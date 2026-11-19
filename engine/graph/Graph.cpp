@@ -32,7 +32,7 @@ namespace
 template <typename T>
 core::Handle<T> MakeHandle(const core::HandlePool<T>& pool, u32 index)
 {
-    return core::Handle<T>{ .m_Index = index, .m_Generation = pool.m_Generations[index] };
+    return core::Handle<T>{ .m_Index = index, .m_Generation = core::GetSlotGeneration(pool.m_Slots, index) };
 }
 
 // The three Fit*Columns functions keep every column the same length as its pool (the pool grows by doubling in
@@ -41,7 +41,7 @@ core::Handle<T> MakeHandle(const core::HandlePool<T>& pool, u32 index)
 // Columns follow the pool's capacity; called after every allocation that may have grown the pool.
 void ResizeNodeColumns(NodeTable& table)
 {
-    const size_t size = table.m_Pool.m_Capacity;
+    const size_t size = table.m_Pool.m_Slots.m_Capacity;
     if (table.m_Type.size() == size)
     {
         return;
@@ -54,7 +54,7 @@ void ResizeNodeColumns(NodeTable& table)
 
 void ResizeSocketColumns(SocketTable& table)
 {
-    const size_t size = table.m_Pool.m_Capacity;
+    const size_t size = table.m_Pool.m_Slots.m_Capacity;
     if (table.m_Node.size() == size)
     {
         return;
@@ -70,7 +70,7 @@ void ResizeSocketColumns(SocketTable& table)
 
 void ResizeLinkColumns(LinkTable& table)
 {
-    const size_t size = table.m_Pool.m_Capacity;
+    const size_t size = table.m_Pool.m_Slots.m_Capacity;
     if (table.m_FromSocket.size() == size)
     {
         return;
@@ -517,14 +517,14 @@ void RebuildTopologicalOrder(Graph& graph)
 {
     PROFILE_ZONE("graph::TopoRebuild");
     TopologicalOrderCache& topologicalOrder = graph.m_TopologicalOrderCache;
-    const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Capacity;
+    const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
     topologicalOrder.m_InDegree.assign(nodeSlotCount, 0);
     topologicalOrder.m_Order.clear();
     topologicalOrder.m_ReadyHeap.clear();
     // In-degree: one pass over the link table, two dependent loads per link (link -> socket -> node).
-    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Capacity; ++l)
+    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
     {
-        if (!graph.m_Links.m_Pool.m_InUse[l])
+        if (!core::IsSlotInUse(graph.m_Links.m_Pool.m_Slots, l))
         {
             continue;
         }
@@ -537,7 +537,7 @@ void RebuildTopologicalOrder(Graph& graph)
     }
     for (u32 nodeSlot = 0; nodeSlot < nodeSlotCount; ++nodeSlot)
     {
-        if (graph.m_Nodes.m_Pool.m_InUse[nodeSlot] && topologicalOrder.m_InDegree[nodeSlot] == 0)
+        if (core::IsSlotInUse(graph.m_Nodes.m_Pool.m_Slots, nodeSlot) && topologicalOrder.m_InDegree[nodeSlot] == 0)
         {
             topologicalOrder.m_ReadyHeap.push_back(nodeSlot);  // ascending pushes already form a valid min-heap
         }
@@ -568,7 +568,7 @@ void RebuildTopologicalOrder(Graph& graph)
             }
         }
     }
-    topologicalOrder.m_Error = topologicalOrder.m_Order.size() == graph.m_Nodes.m_Pool.m_Count ? Error::NONE : Error::CYCLE;
+    topologicalOrder.m_Error = topologicalOrder.m_Order.size() == graph.m_Nodes.m_Pool.m_Slots.m_Count ? Error::NONE : Error::CYCLE;
     if (topologicalOrder.m_Error != Error::NONE)
     {
         topologicalOrder.m_Order.clear();
@@ -632,9 +632,9 @@ Error SetNodeData(Graph& graph, NodeHandle node, u32 kind, f32 param)
 Graph CreateGraph(const GraphDesc& desc)
 {
     Graph graph;
-    graph.m_Nodes.m_Pool = core::CreateHandlePool<NodeTag>(desc.m_NodeCapacity);
-    graph.m_Sockets.m_Pool = core::CreateHandlePool<SocketTag>(desc.m_SocketCapacity);
-    graph.m_Links.m_Pool = core::CreateHandlePool<LinkTag>(desc.m_LinkCapacity);
+    graph.m_Nodes.m_Pool = core::CreateHandlePool<NodeTag>(desc.m_NodeCapacity, core::HeapAllocator());
+    graph.m_Sockets.m_Pool = core::CreateHandlePool<SocketTag>(desc.m_SocketCapacity, core::HeapAllocator());
+    graph.m_Links.m_Pool = core::CreateHandlePool<LinkTag>(desc.m_LinkCapacity, core::HeapAllocator());
     ResizeNodeColumns(graph.m_Nodes);
     ResizeSocketColumns(graph.m_Sockets);
     ResizeLinkColumns(graph.m_Links);
@@ -1004,17 +1004,17 @@ bool IsValid(const Graph& graph, LinkHandle link)
 
 u32 NodeCount(const Graph& graph)
 {
-    return graph.m_Nodes.m_Pool.m_Count;
+    return graph.m_Nodes.m_Pool.m_Slots.m_Count;
 }
 
 u32 SocketCount(const Graph& graph)
 {
-    return graph.m_Sockets.m_Pool.m_Count;
+    return graph.m_Sockets.m_Pool.m_Slots.m_Count;
 }
 
 u32 LinkCount(const Graph& graph)
 {
-    return graph.m_Links.m_Pool.m_Count;
+    return graph.m_Links.m_Pool.m_Slots.m_Count;
 }
 
 Error GetNode(const Graph& graph, NodeHandle node, NodeRecord* out)
@@ -1076,9 +1076,9 @@ SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction
 void ListNodes(const Graph& graph, std::vector<NodeHandle>& out)
 {
     out.clear();
-    for (u32 n = 0; n < graph.m_Nodes.m_Pool.m_Capacity; ++n)
+    for (u32 n = 0; n < graph.m_Nodes.m_Pool.m_Slots.m_Capacity; ++n)
     {
-        if (graph.m_Nodes.m_Pool.m_InUse[n])
+        if (core::IsSlotInUse(graph.m_Nodes.m_Pool.m_Slots, n))
         {
             out.push_back(MakeHandle(graph.m_Nodes.m_Pool, n));
         }
@@ -1088,9 +1088,9 @@ void ListNodes(const Graph& graph, std::vector<NodeHandle>& out)
 void ListSockets(const Graph& graph, std::vector<SocketHandle>& out)
 {
     out.clear();
-    for (u32 s = 0; s < graph.m_Sockets.m_Pool.m_Capacity; ++s)
+    for (u32 s = 0; s < graph.m_Sockets.m_Pool.m_Slots.m_Capacity; ++s)
     {
-        if (graph.m_Sockets.m_Pool.m_InUse[s])
+        if (core::IsSlotInUse(graph.m_Sockets.m_Pool.m_Slots, s))
         {
             out.push_back(MakeHandle(graph.m_Sockets.m_Pool, s));
         }
@@ -1100,9 +1100,9 @@ void ListSockets(const Graph& graph, std::vector<SocketHandle>& out)
 void ListLinks(const Graph& graph, std::vector<LinkHandle>& out)
 {
     out.clear();
-    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Capacity; ++l)
+    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
     {
-        if (graph.m_Links.m_Pool.m_InUse[l])
+        if (core::IsSlotInUse(graph.m_Links.m_Pool.m_Slots, l))
         {
             out.push_back(MakeHandle(graph.m_Links.m_Pool, l));
         }
@@ -1112,13 +1112,13 @@ void ListLinks(const Graph& graph, std::vector<LinkHandle>& out)
 bool ListLinks(const Graph& graph, core::Array<LinkHandle>& out)
 {
     core::Clear(out);
-    if (!core::Reserve(out, graph.m_Links.m_Pool.m_Count))
+    if (!core::Reserve(out, graph.m_Links.m_Pool.m_Slots.m_Count))
     {
         return false;
     }
-    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Capacity; ++l)
+    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
     {
-        if (graph.m_Links.m_Pool.m_InUse[l])
+        if (core::IsSlotInUse(graph.m_Links.m_Pool.m_Slots, l))
         {
             core::Push(out, MakeHandle(graph.m_Links.m_Pool, l));
         }
@@ -1172,7 +1172,7 @@ Error TopologicalLevels(Graph& graph, NodeLevels* out)
     {
         return error;
     }
-    const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Capacity;
+    const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
     std::vector<u32> level(nodeSlotCount, 0);
     u32 maxLevel = 0;
     for (const NodeHandle node : order)
@@ -1205,7 +1205,7 @@ Error TopologicalLevels(Graph& graph, NodeLevels* out)
     std::vector<u32> cursor(out->m_LevelStart.begin(), out->m_LevelStart.end() - 1);
     for (u32 slot = 0; slot < nodeSlotCount; ++slot)
     {
-        if (graph.m_Nodes.m_Pool.m_InUse[slot])
+        if (core::IsSlotInUse(graph.m_Nodes.m_Pool.m_Slots, slot))
         {
             out->m_Nodes[cursor[level[slot]]++] = MakeHandle(graph.m_Nodes.m_Pool, slot);
         }
@@ -1228,9 +1228,9 @@ u32 Validate(Graph& graph, ValidationIssue* out, u32 capacity)
         }
         ++issueCount;
     };
-    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Capacity; ++l)
+    for (u32 l = 0; l < graph.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
     {
-        if (!graph.m_Links.m_Pool.m_InUse[l])
+        if (!core::IsSlotInUse(graph.m_Links.m_Pool.m_Slots, l))
         {
             continue;
         }
@@ -1258,10 +1258,10 @@ u32 Validate(Graph& graph, ValidationIssue* out, u32 capacity)
     }
     if (graph.m_TypeRules.m_UsesOneLinkPerInput)
     {
-        for (u32 s = 0; s < graph.m_Sockets.m_Pool.m_Capacity; ++s)
+        for (u32 s = 0; s < graph.m_Sockets.m_Pool.m_Slots.m_Capacity; ++s)
         {
             const u32 firstInputLink = graph.m_Sockets.m_FirstToLink[s];
-            if (graph.m_Sockets.m_Pool.m_InUse[s] && firstInputLink != INVALID_SLOT_INDEX &&
+            if (core::IsSlotInUse(graph.m_Sockets.m_Pool.m_Slots, s) && firstInputLink != INVALID_SLOT_INDEX &&
                 graph.m_Links.m_NextToLink[firstInputLink] != INVALID_SLOT_INDEX)
             {
                 report
@@ -1277,9 +1277,9 @@ u32 Validate(Graph& graph, ValidationIssue* out, u32 capacity)
     if (TopologicalOrder(graph, &order) == Error::CYCLE)
     {
         // Kahn leaves a positive in-degree exactly on the nodes that sit on (or downstream of) a cycle.
-        for (u32 n = 0; n < graph.m_Nodes.m_Pool.m_Capacity; ++n)
+        for (u32 n = 0; n < graph.m_Nodes.m_Pool.m_Slots.m_Capacity; ++n)
         {
-            if (graph.m_Nodes.m_Pool.m_InUse[n] && graph.m_TopologicalOrderCache.m_InDegree[n] > 0)
+            if (core::IsSlotInUse(graph.m_Nodes.m_Pool.m_Slots, n) && graph.m_TopologicalOrderCache.m_InDegree[n] > 0)
             {
                 report(Error::CYCLE, LinkHandle{}, MakeHandle(graph.m_Nodes.m_Pool, n));
                 break;

@@ -1,7 +1,7 @@
 // engine/core/tests/PoolTests.cpp
 // Pool<T>: allocate until full, free, reuse, double free and invalid index.
-#include <core/Pool.h>
-#include <core/TrackingAllocator.h>
+#include <core/study/Pool.h>
+#include <core/study/TrackingAllocator.h>
 #include <doctest/doctest.h>
 
 using namespace core;
@@ -16,7 +16,7 @@ struct Item
 
 TEST_CASE("PoolAllocateFreeAndReuseSlot")
 {
-    Pool<Item> pool = CreatePool<Item>(3);
+    Pool<Item> pool = CreatePool<Item>(3, HeapAllocator());
     const u32 firstIndex = AllocatePoolSlot(pool);
     const u32 secondIndex = AllocatePoolSlot(pool);
     const u32 thirdIndex = AllocatePoolSlot(pool);
@@ -36,7 +36,7 @@ TEST_CASE("PoolAllocateFreeAndReuseSlot")
 
 TEST_CASE("PoolZeroCapacity")
 {
-    Pool<Item> pool = CreatePool<Item>(0);
+    Pool<Item> pool = CreatePool<Item>(0, HeapAllocator());
     CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);
     DestroyPool(pool);
 }
@@ -44,7 +44,7 @@ TEST_CASE("PoolZeroCapacity")
 TEST_CASE("PoolConstGetItemReadsTheSlot")
 {
     // Instantiates the const overload of GetPoolItem, which did not compile while nothing used it.
-    Pool<Item> pool = CreatePool<Item>(2);
+    Pool<Item> pool = CreatePool<Item>(2, HeapAllocator());
     const u32 index = AllocatePoolSlot(pool);
     GetPoolItem(pool, index).m_Value = 41;
     const Pool<Item>& constPool = pool;
@@ -59,7 +59,7 @@ TEST_CASE("PoolCreationFailureReturnsEmptyPool")
     {
         u8 m_Bytes[1024];
     };
-    Pool<Large> pool = CreatePool<Large>(0xffffffffu);
+    Pool<Large> pool = CreatePool<Large>(0xffffffffu, HeapAllocator());
     CHECK(pool.m_Items == nullptr);
     CHECK(pool.m_Capacity == 0);
     CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);  // an empty pool behaves as a full one

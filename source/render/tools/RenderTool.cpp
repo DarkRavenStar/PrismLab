@@ -633,7 +633,7 @@ bool BuildEnvironment(const char* name, BakedIbl& ibl)
         std::vector<f32> rgb;
         u32 width = 0;
         u32 height = 0;
-        if (!ReadWholeFile(name, bytes) || !(DecodeHdrImage(bytes.data(), bytes.size(), width, height, rgb) ||
+        if (!ReadWholeFile(name, bytes) || !(DecodeHdrImage(bytes.data(), bytes.size(), width, height, rgb, core::HeapAllocator()) ||
                                              DecodeExrImage(bytes.data(), bytes.size(), width, height, rgb)))
         {
             std::fprintf(stderr, "prismlab_render: cannot read the environment %s (Radiance .hdr or OpenEXR)\n", name);

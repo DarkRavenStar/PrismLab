@@ -31,7 +31,7 @@ namespace core
         using propagate_on_container_swap = std::true_type;
         using is_always_equal = std::false_type;
 
-        StdAllocator() = default;
+        StdAllocator() = delete;  // the allocator is always passed: no hidden heap
         explicit StdAllocator(Allocator allocator)
             : m_Allocator(allocator)
         {
@@ -57,7 +57,7 @@ namespace core
             Free(m_Allocator, items, sizeof(T) * count, alignof(T));
         }
 
-        Allocator m_Allocator = HeapAllocator();
+        Allocator m_Allocator{};
     };
 
     template <typename T, typename Other>

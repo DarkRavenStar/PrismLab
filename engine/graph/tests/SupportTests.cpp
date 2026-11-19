@@ -17,7 +17,7 @@ struct PoolItem
 // Growth copies the arrays and relinks the free list; handles issued before must stay valid and holes must survive.
 TEST_CASE("GraphPoolGrowKeepsHandles")
 {
-    core::HandlePool<PoolItem> pool = core::CreateHandlePool<PoolItem>(2);
+    core::HandlePool<PoolItem> pool = core::CreateHandlePool<PoolItem>(2, core::HeapAllocator());
     const core::Handle<PoolItem> a = graph::AllocateHandleWithGrowth(pool, PoolItem{ 1 });
     const core::Handle<PoolItem> b = graph::AllocateHandleWithGrowth(pool, PoolItem{ 2 });
     core::FreeHandle(pool, a);  // a hole on the old free list must survive the growth
@@ -25,7 +25,7 @@ TEST_CASE("GraphPoolGrowKeepsHandles")
     {
         REQUIRE(!core::IsNullHandle(graph::AllocateHandleWithGrowth(pool, PoolItem{ 100 + i })));
     }
-    CHECK((pool.m_Capacity >= 41 && pool.m_Count == 41));
+    CHECK((pool.m_Slots.m_Capacity >= 41 && pool.m_Slots.m_Count == 41));
     CHECK((core::FindHandlePoolItem(pool, b)->value == 2 && core::FindHandlePoolItem(pool, a) == nullptr));
     core::DestroyHandlePool(pool);
 }
@@ -34,10 +34,10 @@ TEST_CASE("GraphPoolGrowKeepsHandles")
 // (generation bumped, slot reusable, the old handle stale forever).
 TEST_CASE("GraphPoolRetireReviveRelease")
 {
-    core::HandlePool<PoolItem> pool = core::CreateHandlePool<PoolItem>(1);
+    core::HandlePool<PoolItem> pool = core::CreateHandlePool<PoolItem>(1, core::HeapAllocator());
     const core::Handle<PoolItem> a = core::AllocateHandle(pool, PoolItem{ 5 });
     CHECK(graph::RetireHandle(pool, a));
-    CHECK((!core::IsHandleValid(pool, a) && pool.m_Count == 0));
+    CHECK((!core::IsHandleValid(pool, a) && pool.m_Slots.m_Count == 0));
     CHECK(core::IsNullHandle(core::AllocateHandle(pool)));  // retired slot is not free
     CHECK((graph::ReviveHandle(pool, a) && core::FindHandlePoolItem(pool, a)->value == 5));
     CHECK((graph::RetireHandle(pool, a) && graph::FreeRetiredHandle(pool, a)));

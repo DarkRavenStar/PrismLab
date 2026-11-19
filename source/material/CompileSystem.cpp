@@ -16,7 +16,7 @@ void CompileMaterial
     CompileResult& result
 )
 {
-    static const core::MemoryContext HEAP_ONLY{};  // no scratch arenas: ScratchScope falls back to the persistent heap
+    static const core::MemoryContext HEAP_ONLY{ .m_Persistent = core::HeapAllocator() };  // no scratch arenas: ScratchScope falls back to the persistent heap
     // Scratch memory of this thread for the lowering tables; rewound when the material is done.
     core::ScratchScope scratch(context.m_Memory != nullptr ? *context.m_Memory : HEAP_ONLY, threadIndex);
     result = CompileResult{};

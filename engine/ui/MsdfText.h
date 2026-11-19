@@ -133,7 +133,7 @@ bool BuildMsdfAtlas
     const FontSettings& settings,
     jobs::JobSystem* jobs,
     MsdfAtlas& atlas,
-    core::Allocator allocator = core::HeapAllocator()
+    core::Allocator allocator
 );
 
 // Half of the field range in em: the farthest an outline, shadow offset or weight can reach without leaving the glyph margin.

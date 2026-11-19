@@ -19,10 +19,10 @@
 #include <core/Arena.h>
 #include <core/Array.h>
 #include <core/BinnedHeap.h>
-#include <core/BlockPool.h>
+#include <core/study/BlockPool.h>
 #include <core/MemoryContext.h>
-#include <core/StackAllocator.h>
-#include <core/TrackingAllocator.h>
+#include <core/study/StackAllocator.h>
+#include <core/study/TrackingAllocator.h>
 #include <material/Compiler.h>
 #include <material/NodeCatalog.h>
 #include <reflect/Registry.h>
@@ -265,7 +265,12 @@ int main(int argc, char** argv)
         std::printf("%s", errors.c_str());
         return 1;
     }
-    core::ScratchArenas scratchArenas = core::CreateScratchArenas(1, SCRATCH_RESERVE);
+    core::ScratchArenas scratchArenas;
+    if (!core::CreateScratchArenas(scratchArenas, core::HeapAllocator(), 1, SCRATCH_RESERVE))
+    {
+        std::printf("cannot reserve scratch memory\n");
+        return 1;
+    }
     core::FrameArenas frameArenas = core::CreateFrameArenas(FRAME_RESERVE);
     std::printf("repeat %d; HeapAllocator = %s; global = CrtHeapAllocator (malloc / free)\n", repeat,
                 core::HeapAllocatorName());
@@ -280,7 +285,7 @@ int main(int argc, char** argv)
         std::snprintf(name, sizeof(name), "material Lower+Optimize %u nodes", nodes);
         for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
         {
-            const core::MemoryContext memory{ .m_Mode = mode, .m_Frames = &frameArenas, .m_Scratch = &scratchArenas };
+            const core::MemoryContext memory{ .m_Mode = mode, .m_Persistent = core::HeapAllocator(), .m_Frames = &frameArenas, .m_Scratch = &scratchArenas };
             const Timing timing = Measure(repeat,
                                           [&]
                                           {
@@ -303,7 +308,7 @@ int main(int argc, char** argv)
         render::FrameGraphPool pool;
         for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
         {
-            const core::MemoryContext memory{ .m_Mode = mode, .m_Frames = &frameArenas, .m_Scratch = &scratchArenas };
+            const core::MemoryContext memory{ .m_Mode = mode, .m_Persistent = core::HeapAllocator(), .m_Frames = &frameArenas, .m_Scratch = &scratchArenas };
             BuildFrameGraph(graph);
             const Timing timing = Measure(repeat,
                                           [&]

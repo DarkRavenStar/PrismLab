@@ -303,7 +303,7 @@ int main(int argc, char** argv)
     ui::MsdfAtlas atlas;
     {
         jobs::JobSystem jobSystem(ATLAS_WORKERS);
-        if (!ui::BuildMsdfAtlas(fontBytes.data(), fontBytes.size(), ui::FontSettings{}, &jobSystem, atlas))
+        if (!ui::BuildMsdfAtlas(fontBytes.data(), fontBytes.size(), ui::FontSettings{}, &jobSystem, atlas, core::HeapAllocator()))
         {
             std::printf("FAIL: atlas generation\n");
             return 1;

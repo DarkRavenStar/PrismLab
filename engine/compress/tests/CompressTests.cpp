@@ -8,7 +8,7 @@
 
 #include <compress/Compress.h>
 #include <core/Array.h>
-#include <core/TrackingAllocator.h>
+#include <core/study/TrackingAllocator.h>
 #include <jobs/JobSystem.h>
 #include <test/TestFramework.h>
 
@@ -144,7 +144,7 @@ TEST_CASE(HeaderSizeThatWrapsTheBlockCountIsCorrupt)
     std::vector<u8> out;
     TEST_CHECK(Decompress(frame, sizeof frame, {}, out) == Status::CORRUPT);
     TEST_CHECK(out.empty());
-    core::Array<u8> array;
+    core::Array<u8> array(core::HeapAllocator());
     TEST_CHECK(Decompress(frame, sizeof frame, {}, array) == Status::CORRUPT);
     TEST_CHECK(array.m_Count == 0);
 }
@@ -172,7 +172,7 @@ TEST_CASE(DecompressIntoAnArrayReportsOutOfMemory)
     core::Array<u8> refused(core::Allocator{ .m_Context = nullptr, .m_Functions = &REFUSING_FUNCTIONS });
     TEST_CHECK(Decompress(packed.data(), packed.size(), {}, refused) == Status::OUT_OF_MEMORY);
     TEST_CHECK(refused.m_Count == 0);
-    core::Array<u8> restored;
+    core::Array<u8> restored(core::HeapAllocator());
     TEST_REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
     TEST_CHECK(restored.m_Count == input.size() && std::memcmp(restored.m_Items, input.data(), input.size()) == 0);
 }

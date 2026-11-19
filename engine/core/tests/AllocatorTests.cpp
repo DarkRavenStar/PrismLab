@@ -8,14 +8,14 @@
 #include <core/Arena.h>
 #include <core/Array.h>
 #include <core/BinnedHeap.h>
-#include <core/BlockPool.h>
+#include <core/study/BlockPool.h>
 #include <core/LibraryAllocators.h>
 #include <core/Log.h>
 #include <core/MemoryContext.h>
 #include <core/MimallocHeap.h>
-#include <core/StackAllocator.h>
+#include <core/study/StackAllocator.h>
 #include <core/StdAllocator.h>
-#include <core/TrackingAllocator.h>
+#include <core/study/TrackingAllocator.h>
 #include <core/VirtualMemory.h>
 #include <doctest/doctest.h>
 
@@ -116,7 +116,7 @@ TEST_CASE("CreateAndDestroyRunConstructors")
 
 TEST_CASE("ArenaAllocatorAlignsResizesTopAndRewinds")
 {
-    Arena arena = CreateArena(64 * 1024);
+    Arena arena = CreateArena(HeapAllocator(), 64 * 1024);
     Allocator allocator = ArenaAllocator(arena);
     CheckAlignments(allocator);
     // Reverse-order frees pop only a block that ends exactly at the top, and the padding in front of an aligned block is not part
@@ -173,7 +173,7 @@ TEST_CASE("VirtualArenaCommitsOnDemandAndDecommits")
 
 TEST_CASE("StackAllocatorBothEndsAndCollision")
 {
-    StackAllocator stack = CreateStackAllocator(1024);
+    StackAllocator stack = CreateStackAllocator(1024, HeapAllocator());
     REQUIRE(stack.m_Base);
     Allocator front = StackFrontAllocator(stack);
     Allocator back = StackBackAllocator(stack);
@@ -211,7 +211,7 @@ TEST_CASE("StackAllocatorBothEndsAndCollision")
 
 TEST_CASE("BlockPoolExhaustionAndReuse")
 {
-    BlockPool pool = CreateBlockPool(40, 16, 3);
+    BlockPool pool = CreateBlockPool(40, 16, 3, HeapAllocator());
     REQUIRE(pool.m_Blocks);
     CHECK(pool.m_BlockSize == 48);  // rounded up to the alignment
     Allocator allocator = BlockPoolAllocator(pool);
@@ -273,7 +273,7 @@ TEST_CASE("TrackingAllocatorCountsPeakLeaksAndGuards")
 
 TEST_CASE("TrackingOverArenaKeepsInPlaceResize")
 {
-    Arena arena = CreateArena(4096);
+    Arena arena = CreateArena(HeapAllocator(), 4096);
     AllocationTracker tracker{ .m_Parent = ArenaAllocator(arena), .m_GuardSize = 8 };
     Allocator allocator = TrackingAllocator(tracker);
     u8* block = static_cast<u8*>(Allocate(allocator, 32, 16));
@@ -307,8 +307,9 @@ TEST_CASE("FrameArenasAlternateSlots")
 
 TEST_CASE("ScratchScopesRewindAndAvoidTheCallersArena")
 {
-    ScratchArenas scratch = CreateScratchArenas(3, 64ull << 20);
-    MemoryContext memory{ .m_Mode = AllocatorMode::PASSED, .m_Scratch = &scratch };
+    ScratchArenas scratch;
+    REQUIRE(CreateScratchArenas(scratch, HeapAllocator(), 3, 64ull << 20));
+    MemoryContext memory{ .m_Mode = AllocatorMode::PASSED, .m_Persistent = HeapAllocator(), .m_Scratch = &scratch };
     {
         ScratchScope outer(memory, 2);
         REQUIRE(outer.m_Arena);
@@ -373,7 +374,7 @@ TEST_CASE("ArrayGrowsInPlaceOnAnArenaAndFreesOnTheHeap")
 
 TEST_CASE("StdAllocatorDrivesStdContainers")
 {
-    Arena arena = CreateArena(1 << 20);
+    Arena arena = CreateArena(HeapAllocator(), 1 << 20);
     {
         StdUnorderedMap<u64, u32> seen(16, std::hash<u64>{}, std::equal_to<u64>{},
                                        StdAllocator<std::pair<const u64, u32>>(ArenaAllocator(arena)));
@@ -542,7 +543,7 @@ TEST_CASE("BinnedHeapClassTable")
 
 TEST_CASE("UnsizedBlocksRememberTheirSize")
 {
-    Arena arena = CreateArena(1 << 20);
+    Arena arena = CreateArena(HeapAllocator(), 1 << 20);
     for (Allocator allocator : { HeapAllocator(), CrtHeapAllocator(), ArenaAllocator(arena) })
     {
         u8* block = static_cast<u8*>(AllocateUnsized(allocator, 100, 64));
@@ -627,7 +628,7 @@ namespace
 
 TEST_CASE("BlockPoolDoubleFreeIsRefused")
 {
-    BlockPool pool = CreateBlockPool(32, 16, 4);
+    BlockPool pool = CreateBlockPool(32, 16, 4, HeapAllocator());
     void* first = AllocateBlock(pool);
     void* second = AllocateBlock(pool);
     REQUIRE((first && second));
@@ -650,7 +651,7 @@ TEST_CASE("BlockPoolDoubleFreeIsRefused")
 
 TEST_CASE("StackBackEndPopsAfterAlignedBlocks")
 {
-    StackAllocator stack = CreateStackAllocator(1024);
+    StackAllocator stack = CreateStackAllocator(1024, HeapAllocator());
     REQUIRE(stack.m_Base);
     Allocator back = StackBackAllocator(stack);
     void* small = Allocate(back, 10, 1);

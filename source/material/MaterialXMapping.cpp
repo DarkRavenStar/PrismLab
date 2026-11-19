@@ -368,7 +368,7 @@ MaterialDescription DescribeGraph(
     MaterialDescription description;
     std::vector<graph::NodeHandle> nodes;
     graph::ListNodes(graph, nodes);
-    std::vector<u32> indexBySlot(graph.m_Nodes.m_Pool.m_Capacity, 0xffffffffu);
+    std::vector<u32> indexBySlot(graph.m_Nodes.m_Pool.m_Slots.m_Capacity, 0xffffffffu);
     for (graph::NodeHandle handle : nodes)
     {
         graph::NodeRecord record;

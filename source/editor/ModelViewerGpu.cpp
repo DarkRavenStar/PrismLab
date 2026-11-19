@@ -98,7 +98,7 @@ bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
         u32 width = 0;
         u32 height = 0;
         const bool decoded = bytes != nullptr &&
-                             render::DecodeHdrImage(static_cast<const u8*>(bytes), byteCount, width, height, rgbPixels);
+                             render::DecodeHdrImage(static_cast<const u8*>(bytes), byteCount, width, height, rgbPixels, core::HeapAllocator());
         SDL_free(bytes);
         if (!decoded)
         {

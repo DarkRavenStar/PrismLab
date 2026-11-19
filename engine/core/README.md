@@ -3,9 +3,27 @@
 Types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, ListSpan, StringPool, FNV-1a and XXH3 hashes.
 Link with `target_link_libraries(app PRIVATE engine::core)`.
 Include headers as `#include <core/<header>.h>`.
+No function or type in this library picks a heap for you: every create function and container takes the `Allocator` it uses, and an `Array` or `StdAllocator` cannot be made without one.
 Everything is in `namespace core` except the `u8 .. f64` aliases.
 Style: public data structs plus free functions, and no exceptions.
 Failures are return values (`nullptr`, `false`, null handle).
+
+## Used by
+
+State of every module of the library, so nothing that no program calls is mistaken for part of the engine.
+`used` has a caller in an application (`prismlab`, the editor or the render tool), `wired next` is planned to get one, `study` is teaching and measuring code: it builds as `engine::core_study` (folder `study/`), is linked only by tests and benchmarks, and `engine::core` does not contain it.
+
+| Module | State | Used by |
+|---|---|---|
+| Allocator, Arena, Array, StdAllocator, LibraryAllocators, MemoryContext (frame and scratch memory), VirtualMemory | used | graph, material, reflect, compress, render, editor |
+| HandlePool, SlotTable | used | graph, render tables, device |
+| BinnedHeap, MimallocHeap | used | `HeapAllocator()` back ends chosen by `PRISMLAB_HEAP`; the allocator benchmark |
+| ListSpan, Hash, Math, Simd, Log, Assert | used | everything |
+| `study/StackAllocator.h` | study | tests, allocator benchmark |
+| `study/BlockPool.h` | study | tests, allocator benchmark |
+| `study/Pool.h` | study | tests |
+| `study/StringPool.h` | study | tests |
+| `study/TrackingAllocator.h` | study | tests (leak and byte counting for every module that takes an allocator), allocator benchmark |
 
 ## types.h
 
@@ -59,10 +77,10 @@ void* grown = core::Reallocate(allocator, p, oldSize, newSize, 16);    // in pla
 | `BinnedHeapAllocator(heap)` | BinnedHeap.h | our general-purpose heap: 40 size classes in 64 KiB spans, pages above 32 KiB; kept to compare with mimalloc | yes |
 | `PageAllocator()` | Allocator.h | large blocks straight from the OS (VirtualAlloc, mmap); Resize succeeds only when the page count stays the same | yes |
 | `ArenaAllocator(arena)` | Arena.h | temporaries freed together; free and resize of the newest block are exact | no |
-| `StackFrontAllocator`, `StackBackAllocator` | StackAllocator.h | one block from both ends: persistent at the front, temporaries at the back | no |
-| `BlockPoolAllocator(pool)` | BlockPool.h | many objects of one size; O(1) free list | no |
+| `StackFrontAllocator`, `StackBackAllocator` | study/StackAllocator.h | one block from both ends: persistent at the front, temporaries at the back | no |
+| `BlockPoolAllocator(pool)` | study/BlockPool.h | many objects of one size; O(1) free list | no |
 | `FrameAllocator(frames)` | MemoryContext.h | per-frame data, double-buffered for the GPU | no |
-| `TrackingAllocator(tracker)` | TrackingAllocator.h | wraps any of the above: counts, peak, leak report, guard bytes | optional |
+| `TrackingAllocator(tracker)` | study/TrackingAllocator.h | wraps any of the above: counts, peak, leak report, guard bytes | optional |
 
 ### Containers
 
@@ -83,8 +101,9 @@ When it runs out of memory it logs and aborts, because std containers have no ot
 ```cpp
 // Application, once:
 core::FrameArenas frames = core::CreateFrameArenas(256ull << 20);                // address space per frame slot
-core::ScratchArenas scratch = core::CreateScratchArenas(jobs.ScratchSlotCount(), 1ull << 30);  // one slot per thread
-core::MemoryContext memory{ .m_Mode = mode, .m_Frames = &frames, .m_Scratch = &scratch };
+core::ScratchArenas scratch;
+if (!core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs.ScratchSlotCount(), 1ull << 30)) { /* out of memory or address space */ }  // one slot per thread
+core::MemoryContext memory{ .m_Mode = mode, .m_Persistent = core::HeapAllocator(), .m_Frames = &frames, .m_Scratch = &scratch };
 // Every frame, after waiting for the GPU fence of the frame that last used the slot:
 core::BeginFrame(frames);
 // In a system or a job:
@@ -95,7 +114,7 @@ render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory));
 
 | Lifetime | Getter | PASSED mode | GLOBAL mode |
 |---|---|---|---|
-| persistent | `GetPersistentAllocator(memory)` | `m_Persistent` (`HeapAllocator()` by default) | `CrtHeapAllocator()` |
+| persistent | `GetPersistentAllocator(memory)` | `m_Persistent` (required; the application passes `HeapAllocator()`) | `CrtHeapAllocator()` |
 | frame | `GetFrameAllocator(memory)` | the current frame arena, reset two frames later | `CrtHeapAllocator()` |
 | scratch | `ScratchScope(memory, threadIndex)` | the thread's scratch arena, rewound at the end of the scope | `CrtHeapAllocator()` |
 
@@ -193,7 +212,7 @@ core::ReleaseVirtualMemory(base, 1ull << 30);
 ## Arena.h
 
 ```cpp
-core::Arena arena = core::CreateArena(1 << 20);           // heap block; CreateArenaFromBuffer(mem, size) wraps your memory
+core::Arena arena = core::CreateArena(core::HeapAllocator(), 1 << 20);  // block from the allocator you pass; CreateArenaFromBuffer(mem, size) wraps your memory
 Node* nodes = core::AllocateArrayFromArena<Node>(arena, 100);   // zeroed, aligned; nullptr when full
 void* raw = core::AllocateFromArena(arena, 64, 32);             // size, alignment (power of two)
 char* name = core::CopyStringToArena(arena, text, length);
@@ -213,10 +232,10 @@ core::DecommitArena(big);                                 // returns committed p
 It never runs destructors, so use it only for trivially destructible types.
 `m_PeakUsedSize` records the high-water mark (kept across resets) for sizing.
 
-## Pool.h
+## study/Pool.h
 
 ```cpp
-core::Pool<Item> pool = core::CreatePool<Item>(1024, allocator);   // arrays come from `allocator` (default: HeapAllocator(), for tests and tools); HandlePool and StringPool take one the same way
+core::Pool<Item> pool = core::CreatePool<Item>(1024, allocator);   // arrays come from `allocator` (there is no default: pass `HeapAllocator()` where nothing better is handed down); HandlePool and StringPool take one the same way
 u32 i = core::AllocatePoolSlot(pool);            // INVALID_POOL_INDEX when full; slot is Item{}
 core::GetPoolItem(pool, i).value = 3;
 core::FreePoolSlot(pool, i);                  // false on double free / bad index
@@ -229,7 +248,7 @@ Check `m_Items` after creating a large pool.
 ## HandlePool.h
 
 ```cpp
-core::HandlePool<Node> pool = core::CreateHandlePool<Node>(4096);
+core::HandlePool<Node> pool = core::CreateHandlePool<Node>(4096, allocator);
 core::Handle<Node> h = core::AllocateHandle(pool, Node{ .id = 5 });   // null handle when full
 if (Node* node = core::FindHandlePoolItem(pool, h)) { /* valid */ }         // nullptr when stale or null
 core::FreeHandle(pool, h);                                         // bumps the generation: copies of h go stale
@@ -239,7 +258,27 @@ core::IsNullHandle(h);  core::IsHandleValid(pool, h);
 `Handle<T>` is `{ u32 index; u32 generation; }`, 8 bytes, generation 0 is never issued (default handle = null).
 Handles of different `T` do not convert.
 The generation is 32 bits and wraps after 2^32 releases of one slot, skipping 0.
-Capacity is fixed at creation.
+Capacity is fixed at creation; `graph/HandlePoolLifecycle.h` grows a pool and adds the retired state.
+A `HandlePool<T>` is `T* m_Items` plus a `core::SlotTable m_Slots`.
+
+## SlotTable.h
+
+The one slot allocator behind every generational handle: rows of `{ u32 m_Generation; u32 m_NextFreeOrState; }` and a free-list head, with no items and no template.
+A free slot holds the next free slot, `SLOT_STATE_IN_USE` marks a live one, and `SLOT_STATE_RETIRED` marks a slot kept off the free list so undo can bring it back with the same handle.
+The owner keeps its columns of any type indexed by the slot.
+
+```cpp
+core::SlotTable slots = core::CreateSlotTable(1024, allocator);   // m_Rows == nullptr when out of memory
+u32 slot = core::AllocateSlot(slots);                             // SLOT_INDEX_NONE when full
+u32 generation = core::GetSlotGeneration(slots, slot);
+core::IsSlotLive(slots, slot, generation);                        // true until the slot is freed or retired
+core::FreeSlot(slots, slot, generation);                          // in use -> free, generation + 1
+core::RetireSlot(slots, slot, generation);                        // in use -> retired: handles read stale
+core::ReviveSlot(slots, slot, generation);                        // retired -> in use, same handle
+core::ReleaseSlot(slots, slot, generation);                       // retired -> free, generation + 1
+core::GrowSlotTable(slots, 2048);                                 // every handle stays valid
+core::DestroySlotTable(slots);
+```
 
 ## ListSpan.h
 
@@ -252,10 +291,10 @@ Sum({ 1, 2, 3 });  Sum(array);  Sum(std::span<const int>(vec));
 Use as a by-value parameter only: a span built from a braced list dangles after the call.
 Use `std::span` for stored ranges.
 
-## StringPool.h
+## study/StringPool.h
 
 ```cpp
-core::StringPool pool = core::CreateStringPool();
+core::StringPool pool = core::CreateStringPool(4096, core::HeapAllocator());
 core::StringId id = core::InternString(pool, "Multiply");   // same text, same id; "" is id 0
 std::string_view text = core::GetStringView(pool, id);        // or GetString -> const char*
 core::FindString(pool, "Add");                              // id 0 if absent, never inserts
@@ -376,10 +415,10 @@ Math tests come in three layers, none of them depending on another math library:
    The values cover perspective, orthographic and look-at matrices, a projected point, products, rotations, frustum planes and sphere cases.
 `bench/SimdMathBench.cpp` (target `simd_math_bench`, Release build) prints the scalar and the SIMD time of each function.
 
-## StackAllocator.h
+## study/StackAllocator.h
 
 ```cpp
-core::StackAllocator stack = core::CreateStackAllocator(64 << 20);             // backing: the heap by default
+core::StackAllocator stack = core::CreateStackAllocator(64 << 20, core::HeapAllocator());  // backing: the allocator you pass
 void* level = core::AllocateFromStack(stack, core::StackEnd::FRONT, size);    // persistent end, grows up
 const core::StackMark mark = core::GetStackMark(stack, core::StackEnd::BACK);
 void* temporary = core::AllocateFromStack(stack, core::StackEnd::BACK, size); // temporary end, grows down
@@ -391,17 +430,17 @@ Either end returns nullptr when the two ends would overlap.
 Freeing the newest back-end block gives back its alignment padding too.
 The stack remembers the newest 16 back-end blocks; an older or unrecorded block is released by a rewind.
 
-## BlockPool.h
+## study/BlockPool.h
 
 ```cpp
-core::BlockPool pool = core::CreateBlockPool(sizeof(Node), alignof(Node), 4096);
+core::BlockPool pool = core::CreateBlockPool(sizeof(Node), alignof(Node), 4096, core::HeapAllocator());
 core::Allocator nodes = core::BlockPoolAllocator(pool);   // requests up to the block size; nullptr when all are used
 core::DestroyBlockPool(pool);
 ```
 
 `FreeBlock` ignores a block that was just freed again, and debug builds assert on any block that is already free.
 
-## TrackingAllocator.h
+## study/TrackingAllocator.h
 
 ```cpp
 core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "import", .m_GuardSize = 16 };

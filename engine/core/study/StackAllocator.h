@@ -50,7 +50,7 @@ namespace core
     };
 
     // Takes `capacity` bytes from `backing` (default: the heap). Empty stack (m_Base == nullptr) when that fails.
-    StackAllocator CreateStackAllocator(u64 capacity, Allocator backing = HeapAllocator());
+    StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
     StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size);
     void DestroyStackAllocator(StackAllocator& stack);
 

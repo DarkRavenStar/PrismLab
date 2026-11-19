@@ -4,15 +4,15 @@
 #include <string>
 #include <vector>
 
-#include <core/StringPool.h>
-#include <core/TrackingAllocator.h>
+#include <core/study/StringPool.h>
+#include <core/study/TrackingAllocator.h>
 #include <doctest/doctest.h>
 
 using namespace core;
 
 TEST_CASE("StringPoolInternsEqualTextOnce")
 {
-    StringPool pool = CreateStringPool();
+    StringPool pool = CreateStringPool(4096, HeapAllocator());
     const StringId alphaId = InternString(pool, "alpha");
     const StringId betaId = InternString(pool, "beta");
     CHECK((alphaId.m_Value != 0 && alphaId != betaId));
@@ -27,7 +27,7 @@ TEST_CASE("StringPoolInternsEqualTextOnce")
 
 TEST_CASE("StringPoolEmptyString")
 {
-    StringPool pool = CreateStringPool();
+    StringPool pool = CreateStringPool(4096, HeapAllocator());
     const StringId emptyId = InternString(pool, "");
     CHECK(emptyId.m_Value == 0);
     CHECK(GetStringView(pool, emptyId).empty());
@@ -36,7 +36,7 @@ TEST_CASE("StringPoolEmptyString")
 
 TEST_CASE("StringPoolGrowsAndKeepsIds")
 {
-    StringPool pool = CreateStringPool(16);
+    StringPool pool = CreateStringPool(16, HeapAllocator());
     constexpr int STRING_COUNT = 2000;
     std::vector<StringId> ids;
     for (int i = 0; i < STRING_COUNT; ++i)
@@ -56,7 +56,7 @@ TEST_CASE("StringPoolGrowsAndKeepsIds")
 
 TEST_CASE("StringPoolInternsTextWithEmbeddedNulOnce")
 {
-    StringPool pool = CreateStringPool();
+    StringPool pool = CreateStringPool(4096, HeapAllocator());
     const std::string_view text("a\0b", 3);
     const StringId first = InternString(pool, text);
     const StringId second = InternString(pool, text);
@@ -74,7 +74,7 @@ TEST_CASE("StringPoolRefusesTextTooLongForItsOffsets")
 {
     if constexpr (sizeof(size_t) > 4)
     {
-        StringPool pool = CreateStringPool();
+        StringPool pool = CreateStringPool(4096, HeapAllocator());
         char dummy = 'x';
         // Never read: the size check comes before hashing. Offsets are 32 bits, so 4 GiB cannot be stored.
         const std::string_view tooLong(&dummy, static_cast<size_t>(0x100000000ull));

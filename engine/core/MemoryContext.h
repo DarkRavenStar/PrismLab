@@ -4,7 +4,8 @@
 // this frame stay valid while the GPU reads them), scratch (per thread, until the end of the current task).
 // USAGE (application, once):
 //   core::FrameArenas frames = core::CreateFrameArenas(256ull << 20);                     // reserve per frame slot
-//   core::ScratchArenas scratch = core::CreateScratchArenas(jobs.ScratchSlotCount(), 1ull << 30);
+//   core::ScratchArenas scratch;
+//   if (!core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs.ScratchSlotCount(), 1ull << 30)) { ... }
 //   core::MemoryContext memory{ .m_Mode = mode, .m_Persistent = core::HeapAllocator(), .m_Frames = &frames, .m_Scratch = &scratch };
 //   every frame: core::BeginFrame(frames);   (after waiting for the GPU fence of the frame that used this slot)
 // USAGE (system or job):
@@ -53,17 +54,20 @@ namespace core
 
     // One table owned by the application, indexed by jobs::JobSystem::CurrentScratchSlot() (0 = main thread). Size it
     // with jobs::JobSystem::ScratchSlotCount(), which counts the blocking threads too.
-    // engine/core does not know about the job system: the caller passes the index ("slot"; m_ThreadCount is the
+    // engine/core does not know about the job system: the caller passes the index ("slot"; m_SlotCount is the
     // number of slots). Every thread needs a slot of its own: the arenas have no lock, and a scope rewinds like a
     // stack.
     struct ScratchArenas
     {
-        Arena* m_Arenas = nullptr;  // m_ThreadCount * SCRATCH_ARENAS_PER_THREAD, thread-major
-        ScratchSlotOwner* m_SlotOwners = nullptr;  // m_ThreadCount records, used only while asserts are on
-        u32 m_ThreadCount = 0;
+        Arena* m_Arenas = nullptr;  // m_SlotCount * SCRATCH_ARENAS_PER_THREAD, thread-major
+        ScratchSlotOwner* m_SlotOwners = nullptr;  // m_SlotCount records, used only while asserts are on
+        u32 m_SlotCount = 0;
+        Allocator m_Allocator{};  // owns the two tables above (the arenas themselves are reserved address space)
     };
 
-    ScratchArenas CreateScratchArenas(u32 threadCount, u64 reservePerArena);
+    // Fills `scratch`: the two tables come from `tables`, every arena reserves `reservePerArena` bytes of address space.
+    // Returns false (and leaves `scratch` empty, everything released) when a table or a reservation fails.
+    bool CreateScratchArenas(ScratchArenas& scratch, Allocator tables, u32 slotCount, u64 reservePerArena);
     void DestroyScratchArenas(ScratchArenas& scratch);
     // The calling thread's scratch arena that is not `conflict` (pass the arena behind the scratch allocator you were
     // given, or nullptr). Only the thread `threadIndex` may use the result: with asserts on, it asserts that the slot
@@ -81,7 +85,7 @@ namespace core
     struct MemoryContext
     {
         AllocatorMode m_Mode = DEFAULT_ALLOCATOR_MODE;
-        Allocator m_Persistent = HeapAllocator();  // thread-safe; long-lived tables, assets, documents (mimalloc)
+        Allocator m_Persistent{};  // required; thread-safe; long-lived tables, assets, documents (mimalloc)
         FrameArenas* m_Frames = nullptr;  // nullptr = no frame memory (tools, tests): frame requests use m_Persistent
         ScratchArenas* m_Scratch = nullptr;  // nullptr = scratch requests use m_Persistent
     };

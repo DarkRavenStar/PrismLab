@@ -3,7 +3,7 @@
 // element types (DOD rows, handles, indices): growth is one Reallocate, which an arena does in place when the array is
 // its most recent allocation. Frees its memory in the destructor, so it is correct in both allocator modes.
 // USAGE:
-//   core::Array<u32> order(scratch);              // or core::Array<u32> order; order.m_Allocator = scratch;
+//   core::Array<u32> order(scratch);              // the allocator is a required argument
 //   if (!core::Reserve(order, nodeCount)) { return Error::OUT_OF_MEMORY; }
 //   core::Push(order, index);  core::SetCount(order, 10);  for (u32 value : order) { ... }
 //   std::span<const u32> view = core::AsSpan(order);
@@ -28,7 +28,7 @@ namespace core
     {
         static_assert(std::is_trivially_copyable_v<T>, "core::Array moves elements with memcpy");
 
-        Array() = default;
+        Array() = delete;  // the allocator is always passed: no hidden heap
         explicit Array(Allocator allocator)
             : m_Allocator(allocator)
         {
@@ -95,7 +95,7 @@ namespace core
         T* m_Items = nullptr;
         u64 m_Count = 0;
         u64 m_Capacity = 0;
-        Allocator m_Allocator = HeapAllocator();
+        Allocator m_Allocator{};
     };
 
     template <typename T>

@@ -67,7 +67,8 @@ while (!SomethingElseReady()) { if (!system.RunOneQueuedJob()) { /* nothing to r
 
 system.WorkerCount(); system.ThreadCount(); system.IsInlineMode(); system.CurrentThreadIndex();
 // Per-thread scratch memory: size the table with ScratchSlotCount(), index it with CurrentScratchSlot().
-core::ScratchArenas scratch = core::CreateScratchArenas(system.ScratchSlotCount(), 1ull << 30);
+core::ScratchArenas scratch;
+core::CreateScratchArenas(scratch, core::HeapAllocator(), system.ScratchSlotCount(), 1ull << 30);  // false when memory runs out
 core::ScratchScope temporary(memory, system.CurrentScratchSlot());
 jobs::JobStats s = system.Stats();  // m_ExecutedCount, m_StealCount, m_FailedStealCount, m_QueueFullInlineCount, m_BlockingExecutedCount
 ```

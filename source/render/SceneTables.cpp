@@ -11,7 +11,7 @@ namespace render
 MeshTable CreateMeshTable(u32 capacity)
 {
     MeshTable table;
-    table.m_Pool = core::CreateHandlePool<MeshRecord>(capacity);
+    table.m_Pool = core::CreateHandlePool<MeshRecord>(capacity, core::HeapAllocator());
     return table;
 }
 
@@ -43,7 +43,7 @@ MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data)
 MaterialTable CreateMaterialTable(u32 capacity)
 {
     MaterialTable table;
-    table.m_Pool = core::CreateHandlePool<MaterialRecord>(capacity);
+    table.m_Pool = core::CreateHandlePool<MaterialRecord>(capacity, core::HeapAllocator());
     return table;
 }
 
@@ -254,14 +254,14 @@ void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* 
 void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out)
 {
     u32 slots = 0;
-    for (u32 i = 0; i < meshes.m_Pool.m_Capacity; ++i)
+    for (u32 i = 0; i < meshes.m_Pool.m_Slots.m_Capacity; ++i)
     {
-        slots = meshes.m_Pool.m_InUse[i] != 0 ? i + 1 : slots;
+        slots = core::IsSlotInUse(meshes.m_Pool.m_Slots, i) ? i + 1 : slots;
     }
     out.assign(slots, MeshRecordGpu{});
     for (u32 i = 0; i < slots; ++i)
     {
-        if (meshes.m_Pool.m_InUse[i] != 0)
+        if (core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
         {
             const MeshRecord& record = meshes.m_Pool.m_Items[i];
             out[i] = { record.m_IndexCount, record.m_FirstIndex, record.m_BaseVertex, 1 };
@@ -272,14 +272,14 @@ void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out
 void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out)
 {
     u32 used = 0;  // one past the highest slot in use: the GPU array need not cover the whole pool capacity
-    for (u32 i = 0; i < table.m_Pool.m_Capacity; ++i)
+    for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity; ++i)
     {
-        used = table.m_Pool.m_InUse[i] != 0 ? i + 1 : used;
+        used = core::IsSlotInUse(table.m_Pool.m_Slots, i) ? i + 1 : used;
     }
     out.assign(used, MaterialGpu{});
     for (u32 i = 0; i < used; ++i)
     {
-        if (table.m_Pool.m_InUse[i] == 0)
+        if (!core::IsSlotInUse(table.m_Pool.m_Slots, i))
         {
             continue;
         }

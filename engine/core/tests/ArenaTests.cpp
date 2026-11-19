@@ -9,7 +9,7 @@ using namespace core;
 
 TEST_CASE("AllocateFromArenaAlignsAndZeroes")
 {
-    Arena arena = CreateArena(256);
+    Arena arena = CreateArena(HeapAllocator(), 256);
     u8* bytes = static_cast<u8*>(AllocateFromArena(arena, 3, 1));
     u32* words = AllocateArrayFromArena<u32>(arena, 4);
     REQUIRE((bytes && words));
@@ -21,7 +21,7 @@ TEST_CASE("AllocateFromArenaAlignsAndZeroes")
 
 TEST_CASE("ArenaReturnsNullWhenFull")
 {
-    Arena arena = CreateArena(64);
+    Arena arena = CreateArena(HeapAllocator(), 64);
     CHECK(AllocateFromArena(arena, 64, 1) != nullptr);
     CHECK(AllocateFromArena(arena, 1, 1) == nullptr);
     CHECK(AllocateFromArena(arena, ~0ull, 1) == nullptr);
@@ -30,7 +30,7 @@ TEST_CASE("ArenaReturnsNullWhenFull")
 
 TEST_CASE("ArenaRewindAndReset")
 {
-    Arena arena = CreateArena(128);
+    Arena arena = CreateArena(HeapAllocator(), 128);
     AllocateFromArena(arena, 16, 1);
     const u64 mark = GetArenaMark(arena);
     u8* scratch = static_cast<u8*>(AllocateFromArena(arena, 32, 1));
@@ -57,7 +57,7 @@ TEST_CASE("ArenaFromBufferAndCopyString")
 
 TEST_CASE("AllocateArrayFromArenaRefusesOverflowingCount")
 {
-    Arena arena = CreateArena(256);
+    Arena arena = CreateArena(HeapAllocator(), 256);
     // 8 bytes per element: this count makes sizeof(T) * count wrap around to 16, a size the arena can serve.
     // Without the overflow check the caller would get 16 bytes for 2^61 + 2 elements.
     const u64 wrappingCount = (~0ull / sizeof(u64)) + 2;

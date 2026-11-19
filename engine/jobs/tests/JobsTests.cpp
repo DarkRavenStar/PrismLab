@@ -2244,7 +2244,8 @@ TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
     CHECK(foreignSlot == core::NO_SCRATCH_SLOT);
 
     // A thread without a slot gets the persistent heap, not somebody else's arena.
-    core::ScratchArenas scratch = core::CreateScratchArenas(system.ScratchSlotCount(), TEST_SCRATCH_RESERVE);
+    core::ScratchArenas scratch;
+    REQUIRE(core::CreateScratchArenas(scratch, core::HeapAllocator(), system.ScratchSlotCount(), TEST_SCRATCH_RESERVE));
     const core::MemoryContext memory = MakeScratchMemory(scratch);
     {
         core::ScratchScope scope(memory, core::NO_SCRATCH_SLOT);
@@ -2264,7 +2265,8 @@ TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 // is fine.
 TEST_CASE("JobsScratchSlotSharedByTwoThreadsAsserts")
 {
-    core::ScratchArenas scratch = core::CreateScratchArenas(2, TEST_SCRATCH_RESERVE);
+    core::ScratchArenas scratch;
+    REQUIRE(core::CreateScratchArenas(scratch, core::HeapAllocator(), 2, TEST_SCRATCH_RESERVE));
     const core::MemoryContext memory = MakeScratchMemory(scratch);
     const core::AssertHandler previousHandler = core::SetAssertHandler(CountAssert);
     g_ReportedAssertCount.store(0);
@@ -2310,7 +2312,8 @@ TEST_CASE("JobsFiberParkWithAnOpenScratchScopeAsserts")
 {
     jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitType = jobs::JobWaitType::SUSPEND_FIBER, .m_BlockingThreadCount = 1 });
     jobs::JobSystem* systemPointer = &system;
-    core::ScratchArenas scratch = core::CreateScratchArenas(system.ScratchSlotCount(), TEST_SCRATCH_RESERVE);
+    core::ScratchArenas scratch;
+    REQUIRE(core::CreateScratchArenas(scratch, core::HeapAllocator(), system.ScratchSlotCount(), TEST_SCRATCH_RESERVE));
     const core::MemoryContext memory = MakeScratchMemory(scratch);
     const core::AssertHandler previousHandler = core::SetAssertHandler(CountAssert);
     g_ReportedAssertCount.store(0);

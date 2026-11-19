@@ -120,7 +120,7 @@ bool InitMsdfTextHost(
         MsdfHostFont& font = host.m_Fonts[i];
         font.m_Renderer = renderer;
         if (fonts[i].m_Data == nullptr ||
-            !ui::BuildMsdfAtlas(fonts[i].m_Data, fonts[i].m_Size, ui::FontSettings{}, jobs, font.m_Atlas))
+            !ui::BuildMsdfAtlas(fonts[i].m_Data, fonts[i].m_Size, ui::FontSettings{}, jobs, font.m_Atlas, core::HeapAllocator()))
         {
             continue;  // this font stays on ImGui's bitmap glyphs
         }
