@@ -401,7 +401,7 @@ TEST_CASE("UndoRedoRestoresExactState")
     std::vector<NodeHandle> nodes = BuildRandomDag(g, 40, 777);
     std::vector<Snapshot> states = { Take(g) };
     const size_t base = states.size();
-    const u32 baseCommands = static_cast<u32>(g.m_History.m_Commands.size());
+    const u32 baseStep = g.m_History.m_Current;
 
     // A mix of every command type, snapshot after each.
     REQUIRE(graph::RemoveNode(g, nodes[5]) == Error::NONE);
@@ -430,7 +430,7 @@ TEST_CASE("UndoRedoRestoresExactState")
         REQUIRE(graph::Undo(g) == Error::NONE);
         CHECK_MESSAGE(Same(Take(g), states[i - 1]), "undo must restore the previous state exactly");
     }
-    CHECK(g.m_History.m_UndoCount == baseCommands);
+    CHECK(g.m_History.m_Current == baseStep);
     for (size_t i = base; i < states.size(); ++i)
     {
         REQUIRE(graph::Redo(g) == Error::NONE);
@@ -465,6 +465,51 @@ TEST_CASE("NewCommandClearsRedo")
     CHECK((!graph::CanRedo(g) && graph::Redo(g) == Error::NOTHING_TO_REDO));
     CHECK((graph::IsValid(g, a) && graph::IsValid(g, c) && !graph::IsValid(g, b) && c != b));
     CHECK(graph::NodeCount(g) == 2);
+    graph::DestroyGraph(g);
+}
+
+TEST_CASE("BranchSwitchRestoresTheSameHandles")
+{
+    // Undo then edit keeps the undone branch (undo tree): jumping back to it brings back the very same handles.
+    graph::Graph g = MakeGraph();
+    const NodeHandle a = AddMath(g);
+    const NodeHandle b = AddMath(g);
+    LinkHandle ab;
+    REQUIRE(Link(g, a, b, 0, &ab) == Error::NONE);
+    const u32 linkedStep = g.m_History.m_Current;
+    const Snapshot linked = Take(g);
+    REQUIRE(graph::Undo(g) == Error::NONE);  // the link is undone
+    const NodeHandle c = AddMath(g);  // a new branch from "a and b"
+    CHECK(graph::IsValid(g, c));
+    CHECK(!graph::IsValid(g, ab));
+    const u32 otherStep = g.m_History.m_Current;
+    const undo::DomainBinding bindings[] = { { &graph::GRAPH_CHANGES, &g } };
+    REQUIRE(undo::JumpToStep(g.m_History, bindings, linkedStep) == undo::UndoError::NONE);
+    CHECK(Same(Take(g), linked));
+    CHECK((graph::IsValid(g, ab) && !graph::IsValid(g, c)));
+    REQUIRE(undo::JumpToStep(g.m_History, bindings, otherStep) == undo::UndoError::NONE);
+    CHECK((graph::IsValid(g, c) && !graph::IsValid(g, ab)));
+    CHECK(graph::Validate(g, nullptr, 0) == 0);
+    graph::DestroyGraph(g);
+}
+
+TEST_CASE("ClearHistoryReleasesTheRowsOfEveryBranch")
+{
+    graph::Graph g = MakeGraph();
+    const NodeHandle a = AddMath(g);
+    const NodeHandle b = AddMath(g);
+    REQUIRE(graph::Undo(g) == Error::NONE);  // b retired, kept for redo
+    const NodeHandle c = AddMath(g);  // branch: b stays retired on the old branch
+    REQUIRE(graph::RemoveNode(g, a) == Error::NONE);  // a retired by a removal
+    const u32 freeBefore = g.m_Nodes.m_Pool.m_Capacity - g.m_Nodes.m_Pool.m_Count;
+    graph::ClearHistory(g);
+    CHECK(!graph::CanUndo(g));
+    // a and b are released: both handles stay stale, and both slots are reused by the next two nodes.
+    const NodeHandle d = AddMath(g);
+    const NodeHandle e = AddMath(g);
+    CHECK((!graph::IsValid(g, a) && !graph::IsValid(g, b) && graph::IsValid(g, c)));
+    CHECK(((d.m_Index == a.m_Index || d.m_Index == b.m_Index) && (e.m_Index == a.m_Index || e.m_Index == b.m_Index)));
+    CHECK(g.m_Nodes.m_Pool.m_Capacity - g.m_Nodes.m_Pool.m_Count == freeBefore - 2);
     graph::DestroyGraph(g);
 }
 

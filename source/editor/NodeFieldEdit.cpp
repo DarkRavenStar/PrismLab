@@ -121,33 +121,4 @@ void ApplyNodeFieldChanges(std::span<ui::NodeRow> rows, const NodeFieldChanges& 
         WriteNodeSettings(rows[change.m_Node], settings);
     }
 }
-
-bool CanMergeNodeFieldChanges(const NodeFieldChanges& first, const NodeFieldChanges& second)
-{
-    if (first.m_CoalesceKey == 0 || first.m_CoalesceKey != second.m_CoalesceKey ||
-        first.m_Changes.size() != second.m_Changes.size())
-    {
-        return false;
-    }
-    for (size_t i = 0; i < first.m_Changes.size(); ++i)
-    {
-        const NodeFieldChange& a = first.m_Changes[i];
-        const NodeFieldChange& b = second.m_Changes[i];
-        if (a.m_Node != b.m_Node || a.m_Offset != b.m_Offset || a.m_Size != b.m_Size)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-void MergeNodeFieldChanges(NodeFieldChanges& first, const NodeFieldChanges& second)
-{
-    for (size_t i = 0; i < first.m_Changes.size(); ++i)
-    {
-        const NodeFieldChange& a = first.m_Changes[i];
-        const NodeFieldChange& b = second.m_Changes[i];
-        std::memcpy(first.m_Bytes.data() + a.m_ByteBegin + a.m_Size, second.m_Bytes.data() + b.m_ByteBegin + b.m_Size, a.m_Size);
-    }
-}
 }  // namespace editor

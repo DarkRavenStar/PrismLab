@@ -1,0 +1,649 @@
+// engine/undo/UndoHistory.cpp
+#include <undo/UndoHistory.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <string>
+
+#include <core/Assert.h>
+#include <reflect/Registry.h>
+
+namespace undo
+{
+namespace
+{
+u64 SteadyMs()
+{
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    return static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
+}
+
+void CopyText(char* destination, u32 capacity, const char* text)
+{
+    if (text == nullptr)
+    {
+        text = "";
+    }
+    std::size_t length = std::strlen(text);
+    if (length >= capacity)
+    {
+        length = capacity - 1;
+    }
+    std::memcpy(destination, text, length);
+    destination[length] = '\0';
+}
+
+UndoStep MakeRoot()
+{
+    UndoStep root;
+    CopyText(root.m_Label, LABEL_CAPACITY, "Original");
+    return root;
+}
+
+const DomainBinding* FindBinding(std::span<const DomainBinding> bindings, const ChangeDomain* domain)
+{
+    for (const DomainBinding& binding : bindings)
+    {
+        if (binding.m_Domain == domain)
+        {
+            return &binding;
+        }
+    }
+    return nullptr;
+}
+
+UndoError ApplyChange(const UndoHistory& history, std::span<const DomainBinding> bindings, const UndoChange& change, ApplyDirection direction)
+{
+    const DomainBinding* binding = FindBinding(bindings, change.m_Domain);
+    if (binding == nullptr)
+    {
+        return UndoError::UNBOUND_DOMAIN;
+    }
+    const ChangeDomain& domain = *change.m_Domain;
+    if (domain.m_Apply != nullptr)
+    {
+        return domain.m_Apply(binding->m_Context, history, change, direction);
+    }
+    void* object = domain.m_Resolve != nullptr ? domain.m_Resolve(binding->m_Context, change) : binding->m_Context;
+    if (object == nullptr)
+    {
+        return UndoError::APPLY_FAILED;
+    }
+    return ApplyFieldChange(object, history, change, direction);
+}
+
+// Every domain of the step must be bound before any change is written, so a step is never left half applied because a
+// binding was missing.
+UndoError CheckBindings(const UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
+{
+    for (const UndoChange& change : StepChanges(history, step))
+    {
+        if (FindBinding(bindings, change.m_Domain) == nullptr)
+        {
+            return UndoError::UNBOUND_DOMAIN;
+        }
+    }
+    return UndoError::NONE;
+}
+
+// Reverts the changes of `step`, newest first. The bindings are checked first, so a failure here is a domain bug: it is
+// asserted and the walk stops (no rollback: a rollback could fail the same way).
+UndoError RevertStep(const UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
+{
+    const UndoError bound = CheckBindings(history, bindings, step);
+    if (bound != UndoError::NONE)
+    {
+        return bound;
+    }
+    const std::span<const UndoChange> changes = StepChanges(history, step);
+    for (std::size_t i = changes.size(); i > 0; --i)
+    {
+        const UndoError error = ApplyChange(history, bindings, changes[i - 1], ApplyDirection::REVERT);
+        CORE_ASSERT(error == UndoError::NONE);
+        if (error != UndoError::NONE)
+        {
+            return error;
+        }
+    }
+    return UndoError::NONE;
+}
+
+// Applies the changes of `step`, oldest first (same failure rule as RevertStep).
+UndoError ApplyStep(const UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
+{
+    const UndoError bound = CheckBindings(history, bindings, step);
+    if (bound != UndoError::NONE)
+    {
+        return bound;
+    }
+    for (const UndoChange& change : StepChanges(history, step))
+    {
+        const UndoError error = ApplyChange(history, bindings, change, ApplyDirection::APPLY);
+        CORE_ASSERT(error == UndoError::NONE);
+        if (error != UndoError::NONE)
+        {
+            return error;
+        }
+    }
+    return UndoError::NONE;
+}
+
+void ReleaseChanges(const UndoHistory& history, std::span<const DomainBinding> bindings, std::span<const UndoChange> changes)
+{
+    for (const UndoChange& change : changes)
+    {
+        const DomainBinding* binding = FindBinding(bindings, change.m_Domain);
+        if (binding != nullptr && change.m_Domain->m_Release != nullptr)
+        {
+            change.m_Domain->m_Release(binding->m_Context, history, change);
+        }
+    }
+}
+
+// Unlinks the newest step (it must have no children and be the last row) and drops its rows and bytes.
+void DropNewestStep(UndoHistory& history)
+{
+    const u32 step = static_cast<u32>(history.m_Steps.size()) - 1;
+    const UndoStep& row = history.m_Steps[step];
+    UndoStep& parent = history.m_Steps[row.m_Parent];
+    // The newest step is always the parent's first child (children are pushed at the front).
+    parent.m_FirstChild = row.m_NextSibling;
+    if (parent.m_RedoChild == step)
+    {
+        parent.m_RedoChild = parent.m_FirstChild;
+    }
+    if (history.m_Current == step)
+    {
+        history.m_Current = row.m_Parent;
+    }
+    if (history.m_Saved == step)
+    {
+        history.m_Saved = NO_STEP;
+    }
+    u32 byteEnd = static_cast<u32>(history.m_Bytes.size());
+    if (row.m_ChangeCount > 0)
+    {
+        const UndoChange& first = history.m_Changes[row.m_FirstChange];
+        byteEnd = std::min(first.m_OldBegin, first.m_NewBegin);
+    }
+    history.m_Changes.resize(row.m_FirstChange);
+    history.m_Bytes.resize(byteEnd);
+    history.m_Steps.pop_back();
+}
+
+u32 AppendBytes(UndoHistory& history, std::span<const u8> bytes)
+{
+    // Offsets are u32: a history past 4 GB of payload needs pruning, which does not exist yet.
+    CORE_ASSERT(history.m_Bytes.size() + bytes.size() < 0xffffffffull);
+    const u32 begin = static_cast<u32>(history.m_Bytes.size());
+    history.m_Bytes.insert(history.m_Bytes.end(), bytes.begin(), bytes.end());
+    return begin;
+}
+
+// The same place as an earlier change of the step: its old bytes (the value before the drag) stay, the new ones are replaced.
+// The old sizes are not compared: during a drag the caller's "old" value is the previous frame's, which for text has
+// another length than the value before the drag.
+bool IsSameSlot(const UndoChange& change, const ChangeDesc& desc)
+{
+    return change.m_Domain == desc.m_Domain && change.m_Op == desc.m_Op && change.m_TargetIndex == desc.m_TargetIndex &&
+           change.m_TargetGeneration == desc.m_TargetGeneration && change.m_Offset == desc.m_Offset &&
+           change.m_Encoding == desc.m_Encoding;
+}
+}  // namespace
+
+const ChangeDomain OBJECT_FIELDS = { .m_Name = "object fields" };
+
+UndoHistory CreateHistory()
+{
+    UndoHistory history;
+    history.m_Steps.push_back(MakeRoot());
+    history.m_StartTicks = SteadyMs();
+    return history;
+}
+
+void ClearHistory(UndoHistory& history, std::span<const DomainBinding> bindings)
+{
+    ReleaseChanges(history, bindings, history.m_Changes);
+    const u64 startTicks = history.m_StartTicks;
+    history = UndoHistory{};
+    history.m_Steps.push_back(MakeRoot());
+    history.m_StartTicks = startTicks;
+    history.m_Steps[ROOT_STEP].m_TimeMs = NowMs(history);
+}
+
+void BeginStep(UndoHistory& history, const char* label, u64 coalesceKey)
+{
+    if (history.m_OpenDepth++ > 0)
+    {
+        return;
+    }
+    const u32 current = history.m_Current;
+    const UndoStep& currentRow = history.m_Steps[current];
+    // The saved state is never reopened: changing it under the same step would leave IsModified false.
+    const bool canReopen = coalesceKey != NO_COALESCE_KEY && current != ROOT_STEP && currentRow.m_CoalesceKey == coalesceKey &&
+                           current + 1 == history.m_Steps.size() && currentRow.m_FirstChild == NO_STEP &&
+                           history.m_Saved != current;
+    if (canReopen)
+    {
+        history.m_OpenStep = current;
+        history.m_IsReopened = true;
+        history.m_ReopenedChangeCount = currentRow.m_ChangeCount;
+        return;
+    }
+    const u32 step = static_cast<u32>(history.m_Steps.size());
+    UndoStep row;
+    CopyText(row.m_Label, LABEL_CAPACITY, label);
+    row.m_Parent = current;
+    row.m_Depth = currentRow.m_Depth + 1;
+    row.m_FirstChange = static_cast<u32>(history.m_Changes.size());
+    row.m_TimeMs = NowMs(history);
+    row.m_CoalesceKey = coalesceKey;
+    row.m_NextSibling = currentRow.m_FirstChild;
+    history.m_Steps.push_back(row);
+    UndoStep& parent = history.m_Steps[current];
+    parent.m_FirstChild = step;
+    parent.m_RedoChild = step;
+    history.m_Current = step;
+    history.m_OpenStep = step;
+    history.m_IsReopened = false;
+}
+
+UndoError EndStep(UndoHistory& history)
+{
+    if (history.m_OpenDepth == 0)
+    {
+        return UndoError::NO_OPEN_STEP;
+    }
+    if (--history.m_OpenDepth > 0)
+    {
+        return UndoError::NONE;
+    }
+    const u32 step = history.m_OpenStep;
+    history.m_OpenStep = NO_STEP;
+    if (!history.m_IsReopened && history.m_Steps[step].m_ChangeCount == 0)
+    {
+        DropNewestStep(history);
+    }
+    history.m_IsReopened = false;
+    return UndoError::NONE;
+}
+
+UndoError CancelStep(UndoHistory& history, std::span<const DomainBinding> bindings)
+{
+    if (history.m_OpenDepth == 0)
+    {
+        return UndoError::NO_OPEN_STEP;
+    }
+    const u32 step = history.m_OpenStep;
+    const bool wasReopened = history.m_IsReopened;
+    // A reopened (coalescing) step keeps the changes it had before this edit; only the ones appended since are dropped.
+    // (New bytes merged into an older change of the drag stay: the drag's earlier frames are not recorded separately.)
+    const u32 keep = wasReopened ? history.m_ReopenedChangeCount : 0;
+    const std::span<const UndoChange> changes = StepChanges(history, step).subspan(keep);
+    for (std::size_t i = changes.size(); i > 0; --i)
+    {
+        ApplyChange(history, bindings, changes[i - 1], ApplyDirection::REVERT);
+    }
+    ReleaseChanges(history, bindings, changes);
+    history.m_OpenDepth = 0;
+    history.m_OpenStep = NO_STEP;
+    history.m_IsReopened = false;
+    if (wasReopened)
+    {
+        UndoStep& row = history.m_Steps[step];
+        if (row.m_ChangeCount > keep)
+        {
+            const UndoChange& first = history.m_Changes[row.m_FirstChange + keep];
+            history.m_Bytes.resize(std::min(first.m_OldBegin, first.m_NewBegin));
+            history.m_Changes.resize(row.m_FirstChange + keep);
+            row.m_ChangeCount = keep;
+        }
+        return UndoError::NONE;
+    }
+    DropNewestStep(history);
+    return UndoError::NONE;
+}
+
+bool IsStepOpen(const UndoHistory& history)
+{
+    return history.m_OpenDepth > 0;
+}
+
+void EndCoalescing(UndoHistory& history)
+{
+    if (history.m_OpenDepth == 0)
+    {
+        history.m_Steps[history.m_Current].m_CoalesceKey = NO_COALESCE_KEY;
+    }
+}
+
+void RecordChange(UndoHistory& history, const ChangeDesc& desc, std::span<const u8> oldBytes, std::span<const u8> newBytes)
+{
+    const bool isOwnStep = history.m_OpenDepth == 0;
+    if (isOwnStep)
+    {
+        BeginStep(history, desc.m_Path, NO_COALESCE_KEY);
+    }
+    const u32 step = history.m_OpenStep;
+    const u32 oldSize = static_cast<u32>(oldBytes.size());
+    const u32 newSize = static_cast<u32>(newBytes.size());
+    if (history.m_IsReopened)
+    {
+        const UndoStep& row = history.m_Steps[step];
+        for (u32 i = row.m_FirstChange; i < row.m_FirstChange + row.m_ChangeCount; ++i)
+        {
+            UndoChange& change = history.m_Changes[i];
+            if (IsSameSlot(change, desc))
+            {
+                if (newSize == change.m_NewSize)
+                {
+                    if (newSize > 0)
+                    {
+                        std::memcpy(history.m_Bytes.data() + change.m_NewBegin, newBytes.data(), newSize);
+                    }
+                }
+                else
+                {
+                    // Another size (text being typed): the new bytes go to the end of the arena, which belongs to this
+                    // step since the reopened step is the newest. The previous new bytes stay as a hole until it is dropped.
+                    change.m_NewBegin = AppendBytes(history, newBytes);
+                    change.m_NewSize = newSize;
+                }
+                return;
+            }
+        }
+        // A change the drag had not touched yet: append it. The step is the newest, so its rows are the last ones.
+    }
+    UndoChange change;
+    change.m_Domain = desc.m_Domain;
+    change.m_Op = desc.m_Op;
+    change.m_Encoding = desc.m_Encoding;
+    change.m_TargetIndex = desc.m_TargetIndex;
+    change.m_TargetGeneration = desc.m_TargetGeneration;
+    change.m_ValueType = desc.m_ValueType;
+    change.m_Field = desc.m_Field;
+    CopyText(change.m_Path, PATH_CAPACITY, desc.m_Path);
+    change.m_Offset = desc.m_Offset;
+    change.m_OldSize = oldSize;
+    change.m_NewSize = newSize;
+    change.m_OldBegin = AppendBytes(history, oldBytes);
+    change.m_NewBegin = AppendBytes(history, newBytes);
+    history.m_Changes.push_back(change);
+    ++history.m_Steps[step].m_ChangeCount;
+    if (isOwnStep)
+    {
+        EndStep(history);
+    }
+}
+
+UndoError Undo(UndoHistory& history, std::span<const DomainBinding> bindings)
+{
+    if (history.m_OpenDepth > 0)
+    {
+        return UndoError::STEP_IS_OPEN;
+    }
+    const u32 current = history.m_Current;
+    if (current == ROOT_STEP)
+    {
+        return UndoError::NOTHING_TO_UNDO;
+    }
+    const UndoError error = RevertStep(history, bindings, current);
+    if (error != UndoError::NONE)
+    {
+        return error;
+    }
+    const u32 parent = history.m_Steps[current].m_Parent;
+    history.m_Steps[parent].m_RedoChild = current;
+    history.m_Current = parent;
+    history.m_Steps[parent].m_CoalesceKey = NO_COALESCE_KEY;  // a drag never continues into a state reached by undo
+    return UndoError::NONE;
+}
+
+UndoError Redo(UndoHistory& history, std::span<const DomainBinding> bindings)
+{
+    if (history.m_OpenDepth > 0)
+    {
+        return UndoError::STEP_IS_OPEN;
+    }
+    const u32 child = history.m_Steps[history.m_Current].m_RedoChild;
+    if (child == NO_STEP)
+    {
+        return UndoError::NOTHING_TO_REDO;
+    }
+    const UndoError error = ApplyStep(history, bindings, child);
+    if (error != UndoError::NONE)
+    {
+        return error;
+    }
+    history.m_Current = child;
+    history.m_Steps[child].m_CoalesceKey = NO_COALESCE_KEY;  // nor into one reached by redo
+    return UndoError::NONE;
+}
+
+UndoError JumpToStep(UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
+{
+    if (history.m_OpenDepth > 0)
+    {
+        return UndoError::STEP_IS_OPEN;
+    }
+    if (step >= history.m_Steps.size())
+    {
+        return UndoError::NO_SUCH_STEP;
+    }
+    const u32 ancestor = CommonAncestor(history, history.m_Current, step);
+    // Up: revert from the current state to the common ancestor. Each Undo also points the parent's redo child back
+    // down the branch we leave, as Vim does.
+    while (history.m_Current != ancestor)
+    {
+        const UndoError error = Undo(history, bindings);
+        if (error != UndoError::NONE)
+        {
+            return error;
+        }
+    }
+    // Down: collect the path ancestor -> step, then apply it oldest first.
+    std::vector<u32> path;
+    for (u32 s = step; s != ancestor; s = history.m_Steps[s].m_Parent)
+    {
+        path.push_back(s);
+    }
+    for (std::size_t i = path.size(); i > 0; --i)
+    {
+        const u32 next = path[i - 1];
+        history.m_Steps[history.m_Current].m_RedoChild = next;
+        const UndoError error = Redo(history, bindings);
+        if (error != UndoError::NONE)
+        {
+            return error;
+        }
+    }
+    return UndoError::NONE;
+}
+
+UndoError Earlier(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count)
+{
+    const u32 current = history.m_Current;
+    if (current == ROOT_STEP)
+    {
+        return UndoError::NOTHING_TO_UNDO;
+    }
+    return JumpToStep(history, bindings, count >= current ? ROOT_STEP : current - count);
+}
+
+UndoError Later(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count)
+{
+    const u32 last = static_cast<u32>(history.m_Steps.size()) - 1;
+    const u32 current = history.m_Current;
+    if (current == last)
+    {
+        return UndoError::NOTHING_TO_REDO;
+    }
+    return JumpToStep(history, bindings, count >= last - current ? last : current + count);
+}
+
+UndoError JumpToTime(UndoHistory& history, std::span<const DomainBinding> bindings, u64 timeMs)
+{
+    // Steps are in creation order, so their times only grow: binary search for the last one at or before timeMs.
+    const auto after = std::upper_bound
+    (
+        history.m_Steps.begin(),
+        history.m_Steps.end(),
+        timeMs,
+        [](u64 time, const UndoStep& row)
+        {
+            return time < row.m_TimeMs;
+        }
+    );
+    const u32 step = after == history.m_Steps.begin() ? ROOT_STEP : static_cast<u32>(after - history.m_Steps.begin()) - 1;
+    return JumpToStep(history, bindings, step);
+}
+
+UndoError SelectRedoChild(UndoHistory& history, u32 step, u32 child)
+{
+    if (step >= history.m_Steps.size() || child >= history.m_Steps.size() || history.m_Steps[child].m_Parent != step)
+    {
+        return UndoError::NO_SUCH_STEP;
+    }
+    history.m_Steps[step].m_RedoChild = child;
+    return UndoError::NONE;
+}
+
+bool CanUndo(const UndoHistory& history)
+{
+    return history.m_Current != ROOT_STEP;
+}
+
+bool CanRedo(const UndoHistory& history)
+{
+    return history.m_Steps[history.m_Current].m_RedoChild != NO_STEP;
+}
+
+const char* UndoLabel(const UndoHistory& history)
+{
+    return CanUndo(history) ? history.m_Steps[history.m_Current].m_Label : "";
+}
+
+const char* RedoLabel(const UndoHistory& history)
+{
+    const u32 child = history.m_Steps[history.m_Current].m_RedoChild;
+    return child == NO_STEP ? "" : history.m_Steps[child].m_Label;
+}
+
+u32 StepCount(const UndoHistory& history)
+{
+    return static_cast<u32>(history.m_Steps.size());
+}
+
+u32 ChildCount(const UndoHistory& history, u32 step)
+{
+    u32 count = 0;
+    for (u32 child = history.m_Steps[step].m_FirstChild; child != NO_STEP; child = history.m_Steps[child].m_NextSibling)
+    {
+        ++count;
+    }
+    return count;
+}
+
+u32 CommonAncestor(const UndoHistory& history, u32 first, u32 second)
+{
+    while (history.m_Steps[first].m_Depth > history.m_Steps[second].m_Depth)
+    {
+        first = history.m_Steps[first].m_Parent;
+    }
+    while (history.m_Steps[second].m_Depth > history.m_Steps[first].m_Depth)
+    {
+        second = history.m_Steps[second].m_Parent;
+    }
+    while (first != second)
+    {
+        first = history.m_Steps[first].m_Parent;
+        second = history.m_Steps[second].m_Parent;
+    }
+    return first;
+}
+
+std::span<const UndoChange> StepChanges(const UndoHistory& history, u32 step)
+{
+    const UndoStep& row = history.m_Steps[step];
+    return { history.m_Changes.data() + row.m_FirstChange, row.m_ChangeCount };
+}
+
+std::span<const u8> OldBytes(const UndoHistory& history, const UndoChange& change)
+{
+    return { history.m_Bytes.data() + change.m_OldBegin, change.m_OldSize };
+}
+
+std::span<const u8> NewBytes(const UndoHistory& history, const UndoChange& change)
+{
+    return { history.m_Bytes.data() + change.m_NewBegin, change.m_NewSize };
+}
+
+std::span<const u8> BytesToWrite(const UndoHistory& history, const UndoChange& change, ApplyDirection direction)
+{
+    return direction == ApplyDirection::REVERT ? OldBytes(history, change) : NewBytes(history, change);
+}
+
+const char* OpName(const UndoChange& change)
+{
+    if (change.m_Domain == nullptr || change.m_Domain->m_OpNames == nullptr || change.m_Op >= change.m_Domain->m_OpCount)
+    {
+        return "";
+    }
+    return change.m_Domain->m_OpNames[change.m_Op];
+}
+
+u64 NowMs(const UndoHistory& history)
+{
+    return SteadyMs() - history.m_StartTicks;
+}
+
+u64 HistoryBytes(const UndoHistory& history)
+{
+    return history.m_Steps.size() * sizeof(UndoStep) + history.m_Changes.size() * sizeof(UndoChange) + history.m_Bytes.size();
+}
+
+void MarkSaved(UndoHistory& history)
+{
+    history.m_Saved = history.m_Current;
+}
+
+bool IsModified(const UndoHistory& history)
+{
+    return history.m_Saved != history.m_Current;
+}
+
+UndoError ApplyFieldChange(void* object, const UndoHistory& history, const UndoChange& change, ApplyDirection direction)
+{
+    const std::span<const u8> bytes = BytesToWrite(history, change, direction);
+    u8* const destination = static_cast<u8*>(object) + change.m_Offset;
+    switch (change.m_Encoding)
+    {
+        case PayloadEncoding::BYTES:
+            if (!bytes.empty())
+            {
+                std::memcpy(destination, bytes.data(), bytes.size());
+            }
+            return UndoError::NONE;
+        case PayloadEncoding::STRING:
+            reinterpret_cast<std::string*>(destination)->assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+            return UndoError::NONE;
+        case PayloadEncoding::VECTOR:
+        {
+            if (change.m_Field == nullptr || change.m_Field->m_VectorOperations == nullptr)
+            {
+                return UndoError::APPLY_FAILED;
+            }
+            const reflect::VectorOperations& operations = *change.m_Field->m_VectorOperations;
+            const u64 count = bytes.size() / operations.m_ElementSize;
+            operations.m_Resize(destination, count);
+            if (count > 0)
+            {
+                std::memcpy(operations.m_Data(destination), bytes.data(), bytes.size());
+            }
+            return UndoError::NONE;
+        }
+    }
+    return UndoError::APPLY_FAILED;
+}
+}  // namespace undo

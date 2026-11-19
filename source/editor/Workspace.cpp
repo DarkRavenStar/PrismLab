@@ -10,6 +10,7 @@
 
 #include <core/Log.h>
 #include <editor/DocumentFile.h>
+#include <editor/HistoryPanel.h>
 #include <editor/MaterialXFile.h>
 #include <editor/MockNodeTypes.h>
 #include <editor/NodeSettingsInspector.h>
@@ -17,6 +18,7 @@
 #include <profile/Profile.h>
 #include <render/ModelAsset.h>
 #include <ui/Theme.h>
+#include <undo/UndoHistory.h>
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -91,6 +93,10 @@ enum class Command : u8
 {
     UNDO,
     REDO,
+    EARLIER,
+    LATER,
+    SHOW_HISTORY,
+    START_TOUR,
     FIT_ALL,
     FIT_SELECTION,
     SELECT_ALL,
@@ -122,6 +128,10 @@ struct CommandEntry
 const CommandEntry COMMANDS[] = {
     { Command::UNDO, "Edit: Undo", "Ctrl+Z" },
     { Command::REDO, "Edit: Redo", "Ctrl+Shift+Z" },
+    { Command::EARLIER, "Edit: Earlier state (any branch)", "Ctrl+Alt+Z" },
+    { Command::LATER, "Edit: Later state (any branch)", "Ctrl+Alt+Shift+Z" },
+    { Command::SHOW_HISTORY, "View: History (undo tree)", "" },
+    { Command::START_TOUR, "Help: Tour - node editor basics", "" },
     { Command::ADD_NODE, "Node: Add node...", "Shift+A" },
     { Command::DELETE_SELECTION, "Node: Delete selection", "X" },
     { Command::BYPASS, "Node: Bypass selection", "M" },
@@ -183,6 +193,30 @@ void RunCommand(Workspace& workspace, Command command)
                 document.Redo();
                 ui::ClearSelection(canvas);
             }
+            break;
+        case Command::EARLIER:
+        case Command::LATER:
+        {
+            const undo::UndoHistory* history = document.History();
+            if (history != nullptr)
+            {
+                const u32 current = history->m_Current;
+                const bool isEarlier = command == Command::EARLIER;
+                if (isEarlier ? current > 0 : current + 1 < history->m_Steps.size())
+                {
+                    const u32 target = isEarlier ? current - 1 : current + 1;
+                    LogToWorkspace(workspace, LogLevel::INFO, "%s: state %u (%s)", isEarlier ? "Earlier" : "Later", target, history->m_Steps[target].m_Label);
+                    document.JumpToStep(target);
+                    ui::ClearSelection(canvas);
+                }
+            }
+            break;
+        }
+        case Command::SHOW_HISTORY:
+            ImGui::SetWindowFocus("History");
+            break;
+        case Command::START_TOUR:
+            StartDefaultTour(workspace);
             break;
         case Command::FIT_ALL:
             ui::FitView(canvas, document.View(), false);
@@ -300,6 +334,7 @@ void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport, f32 bo
     ImGui::DockBuilderDockWindow("Inspector", right);
     ImGui::DockBuilderDockWindow("Viewport", bottomLeft);
     ImGui::DockBuilderDockWindow("Log", bottom);
+    ImGui::DockBuilderDockWindow("History", bottom);  // a tab beside the Log (not the Outliner: it stays visible)
     ImGui::DockBuilderDockWindow("Renderer Stress", bottom);
     ImGui::DockBuilderDockWindow("Model Viewer", bottom);
     ImGui::DockBuilderDockWindow("Frame Graph", bottom);  // a tab beside the log
@@ -379,6 +414,8 @@ void DrawMenuBar(Workspace& workspace)
         {
             RunCommand(workspace, Command::REDO);
         }
+        menuItem("Earlier state", Command::EARLIER, "Ctrl+Alt+Z");
+        menuItem("Later state", Command::LATER, "Ctrl+Alt+Shift+Z");
         ImGui::Separator();
         menuItem("Select all", Command::SELECT_ALL, "A");
         menuItem("Delete", Command::DELETE_SELECTION, "X");
@@ -392,6 +429,7 @@ void DrawMenuBar(Workspace& workspace)
         ImGui::MenuItem("Minimap", nullptr, &workspace.m_CanvasOptions.m_ShowMinimap);
         ImGui::MenuItem("Grid", nullptr, &workspace.m_CanvasOptions.m_ShowGrid);
         ImGui::MenuItem("Zoom controls and status", nullptr, &workspace.m_CanvasOptions.m_ShowOverlays);
+        menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
         ImGui::Separator();
         menuItem("Reset panel layout", Command::RESET_LAYOUT, "");
         ImGui::EndMenu();
@@ -410,6 +448,11 @@ void DrawMenuBar(Workspace& workspace)
             workspace.m_IsPaletteOpen = true;
             workspace.m_WasPaletteJustOpened = true;
             workspace.m_PaletteQuery[0] = '\0';
+        }
+        if (ImGui::BeginMenu("Tours"))
+        {
+            menuItem("Node editor basics", Command::START_TOUR, "");
+            ImGui::EndMenu();
         }
         ImGui::EndMenu();
     }
@@ -467,7 +510,7 @@ void DrawStatusBar(Workspace& workspace)
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
         ImGui::TextUnformatted("Ready");
         ImGui::SameLine();
-        ImGui::TextDisabled("   %s", workspace.m_Document->Name());
+        ImGui::TextDisabled("   %s%s", workspace.m_Document->Name(), workspace.m_Document->IsModified() ? " *" : "");
         const u32 selectedCount = ui::SelectedNodeCount(workspace.m_Canvas);
         if (selectedCount > 0)
         {
@@ -1513,7 +1556,11 @@ void HandleGlobalShortcuts(Workspace& workspace)
     {
         return;
     }
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+    if (io.KeyCtrl && io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+    {
+        RunCommand(workspace, io.KeyShift ? Command::LATER : Command::EARLIER);  // Vim's g+ / g-
+    }
+    else if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
     {
         RunCommand(workspace, io.KeyShift ? Command::REDO : Command::UNDO);
     }
@@ -1572,6 +1619,10 @@ void ApplyStartupOptions(Workspace& workspace)
     {
         ImGui::SetWindowFocus("Frame Graph");
     }
+    else if (std::strcmp(workspace.m_Options.m_OpenPanel, "history") == 0)
+    {
+        ImGui::SetWindowFocus("History");
+    }
     else if (std::strncmp(workspace.m_Options.m_OpenPanel, "model-viewer", 12) == 0)
     {
         workspace.m_ModelViewerPanel.m_Request.m_UsesGraphMaterial =
@@ -1596,6 +1647,339 @@ void ApplyStartupOptions(Workspace& workspace)
         std::snprintf(workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery), "%s", "tex");
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// History panel and guided tour
+
+void DrawHistoryWindow(Workspace& workspace)
+{
+    if (!ImGui::Begin("History"))
+    {
+        ImGui::End();
+        return;
+    }
+    IDocument& document = *workspace.m_Document;
+    const undo::UndoHistory* history = document.History();
+    if (history == nullptr)
+    {
+        ImGui::TextDisabled("This document keeps no history.");
+        ImGui::End();
+        return;
+    }
+    const HistoryPanelResult result = DrawHistoryPanel(*history);
+    ImGui::End();
+    switch (result.m_Action)
+    {
+        case HistoryAction::JUMP:
+            LogToWorkspace(workspace, LogLevel::INFO, "History: state %u (%s)", result.m_Step, history->m_Steps[result.m_Step].m_Label);
+            document.JumpToStep(result.m_Step);
+            ui::ClearSelection(workspace.m_Canvas);
+            break;
+        case HistoryAction::UNDO:
+            RunCommand(workspace, Command::UNDO);
+            break;
+        case HistoryAction::REDO:
+            RunCommand(workspace, Command::REDO);
+            break;
+        case HistoryAction::EARLIER:
+            RunCommand(workspace, Command::EARLIER);
+            break;
+        case HistoryAction::LATER:
+            RunCommand(workspace, Command::LATER);
+            break;
+        case HistoryAction::NONE:
+            break;
+    }
+}
+
+// Opens the tour's fresh document (the scene the tour names) and starts it on its first state.
+void BeginPendingTour(Workspace& workspace)
+{
+    workspace.m_IsTourStartPending = false;
+    TourRun& run = workspace.m_Tour;
+    if (run.m_Status != TourStatus::READY)
+    {
+        return;
+    }
+    LoadScene(workspace, run.m_File.m_Scene.c_str());
+    BeginTour(run, *workspace.m_Document);
+    workspace.m_TourFocusedStep = NO_TOUR_INDEX;
+    LogToWorkspace(workspace, LogLevel::OK, "Tour '%s': %u steps", run.m_File.m_Name.c_str(), static_cast<u32>(run.m_File.m_Steps.size()));
+}
+
+// Screen rectangle of a highlight target ("library", "node:2", ...); false when it is not on screen.
+bool HighlightRect(const Workspace& workspace, const std::string& target, ImVec2& min, ImVec2& max)
+{
+    static const char* const PANELS[][2] = {
+        { "library", "Library" }, { "inspector", "Inspector" }, { "history", "History" }, { "canvas", "Graph" },
+        { "viewport", "Viewport" }, { "log", "Log" }, { "outliner", "Outliner" },
+    };
+    for (const auto& panel : PANELS)
+    {
+        if (target == panel[0])
+        {
+            const ImGuiWindow* window = ImGui::FindWindowByName(panel[1]);
+            if (window == nullptr || !window->WasActive)
+            {
+                return false;
+            }
+            min = window->Pos;
+            max = ImVec2(window->Pos.x + window->Size.x, window->Pos.y + window->Size.y);
+            return true;
+        }
+    }
+    if (target.rfind("node:", 0) == 0)
+    {
+        const u32 number = static_cast<u32>(std::strtoul(target.c_str() + 5, nullptr, 10));
+        const TourRun& run = workspace.m_Tour;
+        if (number >= run.m_NodeViewIndex.size() || run.m_NodeViewIndex[number] >= workspace.m_Canvas.m_NodeLayouts.size())
+        {
+            return false;
+        }
+        const ui::Rect& rect = workspace.m_Canvas.m_NodeLayouts[run.m_NodeViewIndex[number]].m_Rect;
+        const ui::Vec2 a = ui::WorldToScreen(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenOrigin, rect.min);
+        const ui::Vec2 b = ui::WorldToScreen(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenOrigin, rect.max);
+        min = ImVec2(a.x, a.y);
+        max = ImVec2(b.x, b.y);
+        return true;
+    }
+    return false;
+}
+
+// The panel a highlight names, brought to the front once per step (a docked tab may be hidden behind another).
+void FocusHighlightedPanel(const TourStep& step)
+{
+    if (step.m_Highlight == "history")
+    {
+        ImGui::SetWindowFocus("History");
+    }
+    else if (step.m_Highlight == "inspector")
+    {
+        ImGui::SetWindowFocus("Inspector");
+    }
+    else if (step.m_Highlight == "library")
+    {
+        ImGui::SetWindowFocus("Library");
+    }
+}
+
+constexpr f32 TOUR_WINDOW_WIDTH = 440.0f;
+constexpr f32 TOUR_WINDOW_MARGIN = 24.0f;
+constexpr f32 HIGHLIGHT_PADDING = 6.0f;
+constexpr f32 HIGHLIGHT_THICKNESS = 3.0f;
+constexpr f32 HIGHLIGHT_ROUNDING = 6.0f;
+constexpr f64 HIGHLIGHT_PULSE_HZ = 1.2;
+constexpr f64 TWO_PI = 6.283185307179586;
+constexpr f32 HIGHLIGHT_MIN_ALPHA = 0.1f;  // the outline fades between this and fully opaque
+
+void DrawTourOverlay(Workspace& workspace)
+{
+    TourRun& run = workspace.m_Tour;
+    if (workspace.m_ShouldOpenTourQuestion)
+    {
+        ImGui::OpenPopup("Start the tour?");
+        workspace.m_ShouldOpenTourQuestion = false;
+    }
+    if (ImGui::BeginPopupModal("Start the tour?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::TextUnformatted("The open document has unsaved changes.");
+        ImGui::TextUnformatted("The tour opens a fresh document; save yours first?");
+        ImGui::Spacing();
+        ImGui::BeginDisabled(!CanSaveDocument(workspace));
+        if (ImGui::Button("Save first"))
+        {
+            workspace.m_IsTourWaitingForSave = true;
+            workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Discard and start"))
+        {
+            AnswerSaveDecision(run, true);
+            workspace.m_IsTourStartPending = true;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel"))
+        {
+            AnswerSaveDecision(run, false);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    if (workspace.m_IsTourWaitingForSave && run.m_Status == TourStatus::NEEDS_SAVE_DECISION && !workspace.m_Document->IsModified())
+    {
+        workspace.m_IsTourWaitingForSave = false;
+        AnswerSaveDecision(run, true);
+        workspace.m_IsTourStartPending = true;
+    }
+    if (run.m_Status != TourStatus::RUNNING && run.m_Status != TourStatus::FINISHED && !workspace.m_IsTourWaitingForSave)
+    {
+        return;
+    }
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos
+    (
+        ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - TOUR_WINDOW_MARGIN, viewport->WorkPos.y + TOUR_WINDOW_MARGIN * 2.0f),
+        ImGuiCond_Always,
+        ImVec2(1.0f, 0.0f)
+    );
+    ImGui::SetNextWindowSize(ImVec2(TOUR_WINDOW_WIDTH, 0.0f), ImGuiCond_Always);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
+                                   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize;
+    bool isOpen = true;
+    if (!ImGui::Begin("Tour", &isOpen, flags))
+    {
+        ImGui::End();
+        return;
+    }
+    if (workspace.m_IsTourWaitingForSave)
+    {
+        ImGui::TextWrapped("The tour starts once the document is saved.");
+        if (ImGui::Button("Cancel the tour"))
+        {
+            workspace.m_IsTourWaitingForSave = false;
+            AnswerSaveDecision(run, false);
+        }
+        ImGui::End();
+        return;
+    }
+    const TourStep* step = ShownTourStep(run);
+    const u32 stepCount = static_cast<u32>(run.m_File.m_Steps.size());
+    const ui::Fonts& fonts = ui::GetFonts();
+    ImGui::TextDisabled("%s   %u / %u", run.m_File.m_Name.c_str(), step == nullptr ? 0 : run.m_ShownStep + 1, stepCount);
+    ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
+    ImGui::TextUnformatted(step == nullptr ? run.m_File.m_Name.c_str() : step->m_Title.c_str());
+    ImGui::PopFont();
+    ImGui::TextWrapped("%s", step == nullptr ? run.m_File.m_Description.c_str() : step->m_Text.c_str());
+    if (!run.m_Error.empty())
+    {
+        ImGui::TextColored(ToImVec4(ui::ThemeColor(ui::ColorRole::STATUS_ERROR)), "This step could not run: %s", run.m_Error.c_str());
+    }
+    IDocument& document = *workspace.m_Document;
+    const bool isOffPath = IsTourOffPath(run, document);
+    if (isOffPath)
+    {
+        ImGui::TextColored
+        (
+            ToImVec4(ui::ThemeColor(ui::ColorRole::STATUS_WARNING)),
+            "You changed the graph. Your edits stay in the History as a branch."
+        );
+        if (ImGui::Button("Return to the tour"))
+        {
+            ReturnToTour(run, document);
+        }
+    }
+    else
+    {
+        ImGui::BeginDisabled(run.m_ShownStep == NO_TOUR_INDEX);
+        if (ImGui::Button("Back"))
+        {
+            TourBack(run, document);
+            ui::ClearSelection(workspace.m_Canvas);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(run.m_Status == TourStatus::FINISHED);
+        if (ImGui::Button(run.m_ShownStep == NO_TOUR_INDEX ? "Start" : "Next"))
+        {
+            TourNext(run, document);
+            ui::ClearSelection(workspace.m_Canvas);
+        }
+        ImGui::EndDisabled();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(run.m_Status == TourStatus::FINISHED ? "Close" : "Stop") || !isOpen)
+    {
+        StopTour(run);
+    }
+    ImGui::End();
+
+    // The highlight: a pulsing outline over the panel or node the step talks about, drawn above every window.
+    if (step != nullptr && !step->m_Highlight.empty())
+    {
+        if (workspace.m_TourFocusedStep != run.m_ShownStep)
+        {
+            FocusHighlightedPanel(*step);
+            workspace.m_TourFocusedStep = run.m_ShownStep;
+        }
+        ImVec2 min;
+        ImVec2 max;
+        if (HighlightRect(workspace, step->m_Highlight, min, max))
+        {
+            const f32 wave = 0.5f + 0.5f * static_cast<f32>(std::sin(ImGui::GetTime() * HIGHLIGHT_PULSE_HZ * TWO_PI));
+            const f32 pulse = HIGHLIGHT_MIN_ALPHA + (1.0f - HIGHLIGHT_MIN_ALPHA) * wave;
+            ImVec4 color = ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT));
+            color.w = pulse;
+            ImGui::GetForegroundDrawList()->AddRect
+            (
+                ImVec2(min.x - HIGHLIGHT_PADDING, min.y - HIGHLIGHT_PADDING),
+                ImVec2(max.x + HIGHLIGHT_PADDING, max.y + HIGHLIGHT_PADDING),
+                ImGui::ColorConvertFloat4ToU32(color),
+                HIGHLIGHT_ROUNDING,
+                0,
+                HIGHLIGHT_THICKNESS
+            );
+        }
+    }
+}
+
+// --app.tour-path: start the tour on the first frame and press Next m_TourStepCount times (screenshots).
+void ApplyStartupTour(Workspace& workspace)
+{
+    if (workspace.m_Options.m_TourPath[0] == '\0' || workspace.m_FrameIndex != 1)
+    {
+        return;
+    }
+    if (StartTourFromPath(workspace, workspace.m_Options.m_TourPath) && workspace.m_IsTourStartPending)
+    {
+        BeginPendingTour(workspace);
+        for (i32 i = 0; i < workspace.m_Options.m_TourStepCount; ++i)
+        {
+            if (!TourNext(workspace.m_Tour, *workspace.m_Document))
+            {
+                LogToWorkspace(workspace, LogLevel::ERR, "Tour step %d: %s", i, workspace.m_Tour.m_Error.c_str());
+                break;
+            }
+        }
+    }
+}
+}  // namespace
+
+bool StartTourFromPath(Workspace& workspace, const char* path)
+{
+    if (workspace.m_Engine.m_Registry == nullptr)
+    {
+        LogToWorkspace(workspace, LogLevel::ERR, "Tour: this build has no reflection, tours cannot be read");
+        return false;
+    }
+    TourFile file;
+    std::string error;
+    if (!ReadTourFile(*workspace.m_Engine.m_Registry, path, file, &error))
+    {
+        LogToWorkspace(workspace, LogLevel::ERR, "Tour: %s", error.c_str());
+        return false;
+    }
+    if (StartTour(workspace.m_Tour, file, workspace.m_Document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION)
+    {
+        workspace.m_ShouldOpenTourQuestion = true;
+    }
+    else
+    {
+        workspace.m_IsTourStartPending = true;
+    }
+    return true;
+}
+
+bool StartDefaultTour(Workspace& workspace)
+{
+    const std::string path = std::string(workspace.m_Options.m_TourFolder) + "node_editor_basics" + TOUR_FILE_EXTENSION;
+    return StartTourFromPath(workspace, path.c_str());
+}
+
+namespace
+{
 }  // namespace
 
 void LogToWorkspace(Workspace& workspace, LogLevel level, const char* format, ...)
@@ -1652,7 +2036,7 @@ void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, 
     (
         workspace,
         LogLevel::INFO,
-        "Document: engine::graph with a UI sidecar (undo through graph command groups)"
+        "Document: engine::graph with a UI sidecar, one undo tree for both (View > History)"
     );
     LogToWorkspace
     (
@@ -1709,6 +2093,11 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
         LoadScene(workspace, workspace.m_PendingScene.c_str());
         workspace.m_PendingScene.clear();
     }
+    if (workspace.m_IsTourStartPending)
+    {
+        BeginPendingTour(workspace);
+    }
+    ApplyStartupTour(workspace);
     workspace.m_Document->SetJobSystem(workspace.m_Engine.m_Jobs);
     workspace.m_Document->SetMemory(workspace.m_Engine.m_Memory);
     workspace.m_Document->Update();
@@ -1780,7 +2169,13 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
     DrawModelViewerPanel(workspace.m_ModelViewerPanel);
     UpdateOutliner(workspace.m_OutlinerPanel);
     DrawOutlinerPanel(workspace.m_OutlinerPanel);
+    DrawHistoryWindow(workspace);
     HandleGlobalShortcuts(workspace);
+    // A drag (slider, card width, socket value) is one undo step while the button is held; releasing it ends the step.
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+    {
+        workspace.m_Document->EndCoalescing();
+    }
     if (!workspace.m_IsStartupApplied && workspace.m_FrameIndex >= 3)
     {
         ApplyStartupOptions(workspace);
@@ -1788,6 +2183,7 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
     }
     DrawSearchPopup(workspace);
     DrawCommandPalette(workspace);
+    DrawTourOverlay(workspace);
     ++workspace.m_FrameIndex;
 }
 }  // namespace editor

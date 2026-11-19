@@ -1,8 +1,12 @@
 // source/editor/GraphDocument.h
 // GraphDocument: the IDocument backed by engine::graph. Topology (nodes, sockets, links, type rules, cycle check) and its
 // undo/redo live in graph::Graph; what the graph does not store yet (position, flags, titles, socket defaults, frames)
-// lives in a UI sidecar indexed by handle slot. One timeline of undo entries joins both: an entry is one graph command
-// group, one sidecar snapshot, or both.
+// lives in a UI sidecar indexed by handle slot. One undo tree holds both: the graph records its rows into
+// m_Graph.m_History (domain graph::GRAPH_CHANGES) and the document records its sidecar edits into the same tree (domain
+// GRAPH_DOCUMENT_CHANGES), so one undo step can hold a graph edit and the layout that goes with it.
+// Sidecar rows are recorded as targeted byte ranges by slot (no copy of the sidecar per step). A slot is never reused while
+// the history lives (removed graph rows stay retired until the history is cleared), so the first write of a new node's
+// row needs no record: undoing the add hides the node, and its row is still there for the redo.
 #pragma once
 
 #include <string>
@@ -13,9 +17,26 @@
 #include <editor/NodeSettings.h>
 #include <editor/NodeFieldEdit.h>
 #include <graph/Graph.h>
+#include <undo/UndoHistory.h>
 
 namespace editor
 {
+// The document's undo operations (UndoChange::m_Op of GRAPH_DOCUMENT_CHANGES):
+//   NODE_ROW       byte range of m_Sidecar.m_Nodes[slot] (position, flags, width)
+//   SOCKET_ROW     byte range of m_Sidecar.m_Sockets[slot] (value, colour)
+//   NODE_SETTINGS  one field of the reflected NodeSettings of node `slot`, offset from the start of NodeSettings
+//   FRAMES         the whole frame table, titles as text (frames hold a title pointer, so they cannot be byte patches)
+enum class GraphDocumentOp : u16
+{
+    NODE_ROW,
+    SOCKET_ROW,
+    NODE_SETTINGS,
+    FRAMES,
+    COUNT,
+};
+
+extern const undo::ChangeDomain GRAPH_DOCUMENT_CHANGES;
+
 class GraphDocument : public IDocument
 {
 public:
@@ -60,22 +81,39 @@ public:
 
     bool CanUndo() const override
     {
-        return !m_Undo.empty();
+        return undo::CanUndo(m_Graph.m_History);
     }
     bool CanRedo() const override
     {
-        return !m_Redo.empty();
+        return undo::CanRedo(m_Graph.m_History);
     }
     const char* UndoLabel() const override
     {
-        return m_Undo.empty() ? "" : LabelOf(m_Undo.back());
+        return undo::UndoLabel(m_Graph.m_History);
     }
     const char* RedoLabel() const override
     {
-        return m_Redo.empty() ? "" : LabelOf(m_Redo.back());
+        return undo::RedoLabel(m_Graph.m_History);
     }
     bool Undo() override;
     bool Redo() override;
+    const undo::UndoHistory* History() const override
+    {
+        return &m_Graph.m_History;
+    }
+    bool JumpToStep(u32 step) override;
+    void EndCoalescing() override
+    {
+        undo::EndCoalescing(m_Graph.m_History);
+    }
+    bool IsModified() const override
+    {
+        return undo::IsModified(m_Graph.m_History);
+    }
+    void MarkSaved() override
+    {
+        undo::MarkSaved(m_Graph.m_History);
+    }
     u32 Revision() const override
     {
         return m_Revision;
@@ -88,6 +126,15 @@ public:
     NodeSettings StoredNodeSettingsOfSlot(u32 slot) const;
     // Writes the settings of a node without an undo entry (loading a document; follow with ResetHistory).
     void SetStoredNodeSettings(u32 node, const NodeSettings& settings);
+
+    // GRAPH_DOCUMENT_CHANGES's m_Apply: writes one side of a document change into the sidecar of the bound document.
+    static undo::UndoError ApplyDocumentChange
+    (
+        void* context,
+        const undo::UndoHistory& history,
+        const undo::UndoChange& change,
+        undo::ApplyDirection direction
+    );
 
     // The engine graph (read only), for tests and tools.
     const graph::Graph& Graph() const
@@ -105,23 +152,30 @@ protected:
         std::vector<std::string> m_FrameTitles;
     };
 
-    struct UndoEntry
+    // Both domains of the tree, bound to this document, for every navigation call.
+    struct Bindings
     {
-        const char* m_Label = "";
-        bool m_HasGraphStep = false;  // one graph::Undo / Redo
-        bool m_HasUiSnapshot = false;  // swap m_Side with m_Snapshot
-        Sidecar m_Snapshot;
-        NodeFieldChanges m_Fields;  // field-level node edits: the bytes of each changed field, no sidecar copy
-        std::string m_FieldLabel;  // label of a field-level entry (m_Label is a literal)
+        undo::DomainBinding m_Items[2];
+        operator std::span<const undo::DomainBinding>() const
+        {
+            return m_Items;
+        }
     };
-
-    static const char* LabelOf(const UndoEntry& entry)
+    Bindings MakeBindings()
     {
-        return entry.m_FieldLabel.empty() ? entry.m_Label : entry.m_FieldLabel.c_str();
+        return { { { &graph::GRAPH_CHANGES, &m_Graph }, { &GRAPH_DOCUMENT_CHANGES, this } } };
     }
+    // Forgets the undo tree (after building or loading a document): the current state becomes the saved root.
+    void ResetGraphHistory();
+    // After a navigation: frame titles point at the restored strings, the view is rebuilt.
+    bool FinishNavigation(undo::UndoError error);
+    // Record the sidecar row of `slot` against its copy taken before the edit (only the changed bytes).
+    void RecordNodeRow(u32 slot, const ui::NodeRow& before);
+    void RecordSocketRow(u32 slot, const ui::SocketRow& before);
+    // Record the frame table against its copy taken before the edit.
+    void RecordFrames(const std::vector<ui::FrameRow>& beforeFrames, const std::vector<std::string>& beforeTitles);
 
     void EnsureView() const;
-    void PushEntry(const char* label, bool hasGraphStep, bool hasUiSnapshot);
     void RebindFrameTitles();
     void BumpRevision()
     {
@@ -145,11 +199,7 @@ protected:
     const std::vector<NodeType>* m_Types;
     graph::Graph m_Graph;
     Sidecar m_Sidecar;
-    std::vector<UndoEntry> m_Undo;
-    std::vector<UndoEntry> m_Redo;
     u32 m_Revision = 1;
-    u32 m_CoalesceKey = 0xffffffffu;
-    u64 m_FieldCoalesceKey = 0;  // key of the newest field-level undo step, 0 = none (NodeFieldChanges::m_CoalesceKey)
 
     // View cache, rebuilt when m_Revision changed.
     mutable u32 m_BuiltRevision = 0;

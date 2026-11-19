@@ -15,6 +15,7 @@
 #include <editor/NodeSettingsInspector.h>
 #include <editor/OutlinerPanel.h>
 #include <editor/StressPanel.h>
+#include <editor/Tour.h>
 #include <editor/ViewportSlot.h>
 #include <ui/Canvas.h>
 
@@ -45,6 +46,9 @@ struct WorkspaceOptions
     i32 m_FocusNode = -1;
     bool m_ShouldResetLayout = false;     // rebuild the default dock layout even if imgui.ini has one
     const char* m_SceneBackend = "";      // "dod" or "entities" (scene::SceneBackend); empty = the build's default
+    const char* m_TourFolder = "";        // folder of the bundled tours (<exe folder>/tours/), for Help > Tours
+    const char* m_TourPath = "";          // start this tour on the first frames (screenshots, demos)
+    i32 m_TourStepCount = 0;              // with m_TourPath: press Next this many times at start
 };
 
 // What the File menu asked the window host to do (it opens the file dialog and clears the request).
@@ -101,6 +105,11 @@ struct Workspace
         m_ModelViewerPanel;  // glTF + PBR + IBL viewer controls; the picture comes from the renderer when it lands
     OutlinerPanel m_OutlinerPanel;  // the editor scene as a tree: select, rename, reparent, undo, save / load
     FrameGraphPanel m_FrameGraphPanel;  // the renderer's frame graph plan (demo until a live renderer feeds it)
+    TourRun m_Tour;  // the guided tour being played (Tour.h); m_Status IDLE when none
+    bool m_IsTourStartPending = false;  // a READY tour gets its fresh document at the start of the next frame
+    bool m_IsTourWaitingForSave = false;  // "Save first" was chosen: the tour starts once the document is saved
+    bool m_ShouldOpenTourQuestion = false;  // open the save / discard / cancel popup this frame
+    u32 m_TourFocusedStep = NO_TOUR_INDEX;  // the step whose highlighted panel was brought to the front
     u64 m_LastCompileVersion = 0;
     u32 m_LastErrorCount = 0;
     bool m_IsQuitRequested = false;
@@ -120,4 +129,10 @@ inline ViewportSlot& GetViewport(Workspace& workspace)
     return workspace.m_Viewport;
 }
 void LogToWorkspace(Workspace& workspace, LogLevel level, const char* format, ...);
+
+// Reads a tour file and starts it: asks to save first when the open document has unsaved changes (popup), then opens a
+// fresh document of the tour's scene. False when the file cannot be read (reason in the log).
+bool StartTourFromPath(Workspace& workspace, const char* path);
+// The bundled tour "Node editor basics" (<m_TourFolder>/node_editor_basics.tour.json).
+bool StartDefaultTour(Workspace& workspace);
 }  // namespace editor

@@ -30,8 +30,9 @@ The [status table](#status) at the end says which parts are implemented.
 | 1a | `engine/platform` | what SDL does not cover on Windows, Android and HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, virtual memory |
 | 1b | `engine/profile` | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `engine/platform` trace markers |
 | 2 | `engine/jobs` | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
-| 3 | `engine/reflect` | generated type tables, attributes, JSON |
-| 4 | `engine/graph`, `engine/ui` | typed node graph with commands and undo; immediate-mode node canvas, theme and the reflected inspector |
+| 3a | `engine/reflect` | generated type tables, attributes, JSON |
+| 3b | `engine/undo` | the undo tree: steps, changes and a payload arena as plain tables, branch navigation, reflected field changes |
+| 4 | `engine/graph`, `engine/ui` | typed node graph recording its edits in the undo tree; immediate-mode node canvas, theme and the reflected inspector |
 | 5 | `source/material`, `source/render` (core) | material graph to IR, optimiser, CPU interpreter, HLSL backend, shader service; scene tables, culling, draw streams, frame graph planning, glTF, images, lights |
 | 6 | `source/render` (GPU) | GPU device over two backends (native Vulkan 1.3, SDL GPU), frame graph executor, GPU culling, IBL, particles, previews |
 | 7 | `source/editor`, `source/cli` | the applications: they create the services, wire the systems together and own the main loop |
@@ -54,10 +55,11 @@ flowchart TD
         rcore["render core: scene tables, culling, draw streams, frame graph plan, glTF, images, lights"]
     end
     subgraph services["4 engine services"]
-        graph["graph: typed graph, commands, undo"]
+        graph["graph: typed graph, edits recorded in the undo tree"]
         ui["ui: canvas, theme, reflected inspector"]
     end
-    reflect["3 reflect: type tables, attributes, JSON"]
+    undo["3b undo: undo tree, reflected field changes"]
+    reflect["3a reflect: type tables, attributes, JSON"]
     jobs["2 jobs: job system, blocking lane"]
     platform["1a platform: thread roles, trace markers, thermal, assets, virtual memory"]
     profile["1b profile: zones, frames, plots"]
@@ -75,7 +77,8 @@ flowchart TD
     rcore --> reflect
     rcore --> jobs
     graph --> jobs
-    graph --> reflect
+    graph --> undo
+    undo --> reflect
     ui --> reflect
     reflect --> core
     jobs --> profile
@@ -285,8 +288,8 @@ Their generated tables are compiled into a separate `<module>_reflect` library, 
 - **JSON documents and settings.** Documents, user settings and scene descriptions are written and read by `reflect::WriteJson` and `ReadJson`.
   Fields are matched by name, unknown fields are skipped and missing fields keep their default, so files survive added and removed fields.
   `Transient` fields are never written.
-- **Undo diffs.** An edit to a reflected field is recorded as one command.
-  The command holds the type id, the field path, and the old and new bytes of that field.
+- **Undo diffs.** An edit to a reflected field is recorded as one change in the undo tree ([engine/undo](../engine/undo/README.md)).
+  The change points at the field's type and field info, holds the field path, and the old and new bytes of that field.
   Applying or reverting it is a generic function over the type table.
   Every inspector edit is therefore undoable without per-type command code, and an edit takes the memory of the field, not of the document.
 - **Command-line flags.** The editor and the CLI derive their flags from reflected option structs: `--render.exposure-ev=1.5`, `--jobs.worker-thread-count=8`.
@@ -401,7 +404,7 @@ The SDL GPU path is the fallback.
 | Comment-tag syntax with compile-time checked designators | partial |
 | Generic inspector for all reflected types | partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in `engine/ui` drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets |
 | JSON documents and settings through reflection | partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents are not yet |
-| Field-level undo through reflection | partial: `ui::FieldEditStack` records inspector edits as bytes; the editor panels do not use it yet |
+| Field-level undo through reflection | done: `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([engine/undo](../engine/undo/README.md)) |
 | Command-line flags from reflected options | in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` is not yet |
 | MaterialX import and export | partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code |
 | HLSL struct generation with layout checks | not implemented (tags parsed today) |

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  engine/undo/undo.natvis: the undo tree as rows in the Visual Studio and VS Code (cppvsdbg) debuggers.
+  Linked into every PDB that uses engine::undo (engine/undo/CMakeLists.txt), so nothing has to be installed.
+  UndoHistory expands to: current, saved, [steps] (one row per state, newest last) and [changes] (one row per change with
+  its old and new value typed when the payload is a builtin: bool, integers, f32, f64, enums, text).
+  Reads the MSVC std::vector layout (_Mypair._Myval2._Myfirst / _Mylast).
+-->
+<AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+
+  <Type Name="undo::UndoStep">
+    <DisplayString Condition="m_Parent == 0xffffffff">{m_Label,sb}  (root)</DisplayString>
+    <DisplayString>{m_Label,sb}  parent {m_Parent}  {m_ChangeCount} changes  at {m_TimeMs} ms</DisplayString>
+  </Type>
+
+  <Type Name="undo::ChangeDomain">
+    <DisplayString>{m_Name,sb}</DisplayString>
+  </Type>
+
+  <Type Name="undo::UndoChange">
+    <DisplayString Condition="m_Domain != 0 &amp;&amp; m_Domain-&gt;m_OpNames != 0 &amp;&amp; m_Op &lt; m_Domain-&gt;m_OpCount">[{m_Domain-&gt;m_Name,sb}] {m_Domain-&gt;m_OpNames[m_Op],sb} {m_Path,sb}  target {m_TargetIndex}:{m_TargetGeneration}  {m_OldSize} -&gt; {m_NewSize} bytes</DisplayString>
+    <DisplayString>[{m_Domain-&gt;m_Name,sb}] {m_Path,sb}  target {m_TargetIndex}:{m_TargetGeneration}  {m_OldSize} -&gt; {m_NewSize} bytes</DisplayString>
+  </Type>
+
+  <Type Name="undo::UndoHistory">
+    <DisplayString>{{ current {m_Current}, saved {m_Saved}, {m_Steps._Mypair._Myval2._Mylast - m_Steps._Mypair._Myval2._Myfirst} steps, {m_Changes._Mypair._Myval2._Mylast - m_Changes._Mypair._Myval2._Myfirst} changes, {m_Bytes._Mypair._Myval2._Mylast - m_Bytes._Mypair._Myval2._Myfirst} bytes }}</DisplayString>
+    <Expand>
+      <Item Name="current">m_Steps._Mypair._Myval2._Myfirst[m_Current]</Item>
+      <Item Name="current index">m_Current</Item>
+      <Item Name="saved index">m_Saved</Item>
+      <Item Name="open step" Condition="m_OpenDepth != 0">m_OpenStep</Item>
+      <Synthetic Name="[steps]">
+        <DisplayString>{m_Steps._Mypair._Myval2._Mylast - m_Steps._Mypair._Myval2._Myfirst} states, newest last</DisplayString>
+        <Expand>
+          <CustomListItems MaxItemsPerView="1000">
+            <Variable Name="index" InitialValue="0" />
+            <Variable Name="steps" InitialValue="m_Steps._Mypair._Myval2._Myfirst" />
+            <Size>m_Steps._Mypair._Myval2._Mylast - steps</Size>
+            <Loop>
+              <If Condition="index == m_Current">
+                <Item Name="[{index}] {steps[index].m_Label,sb}  &lt;- current">steps[index]</Item>
+              </If>
+              <Else>
+                <Item Name="[{index}] {steps[index].m_Label,sb}">steps[index]</Item>
+              </Else>
+              <Exec>++index</Exec>
+            </Loop>
+          </CustomListItems>
+        </Expand>
+      </Synthetic>
+      <Synthetic Name="[changes]">
+        <DisplayString>{m_Changes._Mypair._Myval2._Mylast - m_Changes._Mypair._Myval2._Myfirst} changes, oldest first</DisplayString>
+        <Expand>
+          <CustomListItems MaxItemsPerView="1000">
+            <Variable Name="index" InitialValue="0" />
+            <Variable Name="changes" InitialValue="m_Changes._Mypair._Myval2._Myfirst" />
+            <Variable Name="bytes" InitialValue="m_Bytes._Mypair._Myval2._Myfirst" />
+            <Size>m_Changes._Mypair._Myval2._Mylast - changes</Size>
+            <Loop>
+              <If Condition="changes[index].m_Encoding == undo::PayloadEncoding::STRING">
+                <Item Name="[{index}] {changes[index].m_Path,sb}: &quot;{(char*)(bytes + changes[index].m_OldBegin),[changes[index].m_OldSize]sb}&quot; -&gt; &quot;{(char*)(bytes + changes[index].m_NewBegin),[changes[index].m_NewSize]sb}&quot;">changes[index]</Item>
+              </If>
+              <Elseif Condition="changes[index].m_ValueType != 0 &amp;&amp; changes[index].m_ValueType-&gt;m_Type == reflect::TypeCode::F32 &amp;&amp; changes[index].m_OldSize == 4">
+                <Item Name="[{index}] {changes[index].m_Path,sb}: {*(float*)(bytes + changes[index].m_OldBegin)} -&gt; {*(float*)(bytes + changes[index].m_NewBegin)}">changes[index]</Item>
+              </Elseif>
+              <Elseif Condition="changes[index].m_ValueType != 0 &amp;&amp; changes[index].m_ValueType-&gt;m_Type == reflect::TypeCode::F64 &amp;&amp; changes[index].m_OldSize == 8">
+                <Item Name="[{index}] {changes[index].m_Path,sb}: {*(double*)(bytes + changes[index].m_OldBegin)} -&gt; {*(double*)(bytes + changes[index].m_NewBegin)}">changes[index]</Item>
+              </Elseif>
+              <Elseif Condition="changes[index].m_ValueType != 0 &amp;&amp; changes[index].m_ValueType-&gt;m_Type == reflect::TypeCode::BOOL &amp;&amp; changes[index].m_OldSize == 1">
+                <Item Name="[{index}] {changes[index].m_Path,sb}: {*(bool*)(bytes + changes[index].m_OldBegin)} -&gt; {*(bool*)(bytes + changes[index].m_NewBegin)}">changes[index]</Item>
+              </Elseif>
+              <Elseif Condition="changes[index].m_ValueType != 0 &amp;&amp; changes[index].m_OldSize == 4 &amp;&amp; changes[index].m_ValueType-&gt;m_Type != reflect::TypeCode::STRUCT">
+                <Item Name="[{index}] {changes[index].m_Path,sb}: {*(int*)(bytes + changes[index].m_OldBegin)} -&gt; {*(int*)(bytes + changes[index].m_NewBegin)}">changes[index]</Item>
+              </Elseif>
+              <Elseif Condition="changes[index].m_ValueType != 0 &amp;&amp; changes[index].m_OldSize == 1 &amp;&amp; changes[index].m_ValueType-&gt;m_Type != reflect::TypeCode::STRUCT">
+                <Item Name="[{index}] {changes[index].m_Path,sb}: {(int)*(unsigned char*)(bytes + changes[index].m_OldBegin)} -&gt; {(int)*(unsigned char*)(bytes + changes[index].m_NewBegin)}">changes[index]</Item>
+              </Elseif>
+              <Else>
+                <Item Name="[{index}] [{changes[index].m_Domain-&gt;m_Name,sb}] {changes[index].m_Path,sb}: {changes[index].m_OldSize} -&gt; {changes[index].m_NewSize} bytes">changes[index]</Item>
+              </Else>
+              <Exec>++index</Exec>
+            </Loop>
+          </CustomListItems>
+        </Expand>
+      </Synthetic>
+      <Item Name="[arena]">m_Bytes</Item>
+    </Expand>
+  </Type>
+
+</AutoVisualizer>

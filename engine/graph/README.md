@@ -8,7 +8,7 @@ It provides:
 - a cycle check
 - a cached topological order
 - validation
-- command-based undo/redo
+- undo/redo through the undo tree ([engine/undo](../undo/README.md)), branches kept
 
 Link with `target_link_libraries(app PRIVATE engine::graph)` and include `<graph/Graph.h>`.
 Everything is in `namespace graph`.
@@ -27,7 +27,6 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
 |---|---|
 | [types.h](GraphTypes.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
 | [Graph.h](Graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API |
-| [CommandStack.h](CommandStack.h) | `CommandStack`: delta records, groups, redo truncation |
 | [HandlePoolLifecycle.h](HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` |
 
 ## Usage
@@ -153,10 +152,10 @@ const u32 problems = graph::Validate(g, nullptr, 0);   // one pass at the end
 
 ```cpp
 graph::Undo(g);    // NOTHING_TO_UNDO when empty
-graph::Redo(g);    // NOTHING_TO_REDO when empty; any new edit clears the redo stack
+graph::Redo(g);    // NOTHING_TO_REDO when empty; follows the branch that was undone last
 graph::CanUndo(g); graph::CanRedo(g);
 
-graph::BeginCommandGroup(g);       // e.g. "replace the link into this input" = remove + add, one undo step
+graph::BeginCommandGroup(g, "Replace link");  // remove + add, one undo step
 graph::RemoveLink(g, oldLink);
 graph::AddLink(g, newFrom, to, nullptr);
 graph::EndCommandGroup(g);         // groups nest; INVALID_ARGUMENT without a matching Begin
@@ -171,24 +170,26 @@ if (graph::AddLink(g, newFrom, to, nullptr) != graph::Error::NONE)
 graph::ClearHistory(g);            // frees the rows the history kept; old handles stay stale
 ```
 
-Each edit is one command record holding the rows it touched, a delta.
-The kinds are:
+`g.m_History` is an undo tree (`undo::UndoHistory`, [engine/undo](../undo/README.md)).
+Each edit is one step holding the rows it touched as changes of the `graph::GRAPH_CHANGES` domain, a delta.
+The operations (`graph::GraphOp`) are:
 
 - `ADD_NODE`: the node and its sockets.
-- `REMOVE_NODE`: the node, its sockets and every removed link.
+- `REMOVE_NODE`: the node and its sockets; every link it took with it is a `REMOVE_LINK` change recorded just before it.
 - `ADD_SOCKET`
 - `ADD_LINK`
 - `REMOVE_LINK`
 - `SET_NODE_DATA`: before and after.
 
+An edit made after an undo starts a new branch; the undone branch stays, so `undo::JumpToStep` can go back to it.
+A document that records its own changes into the same tree navigates it with the `undo::` functions and binds every domain (`{ &graph::GRAPH_CHANGES, &graph }` plus its own).
+
 History memory grows with the size of the edits, not of the graph.
 Undo restores the exact rows **with the same handles**.
-`CancelCommandGroup` does the same for an edit that failed half way: it reverts the open group's commands and drops them, so there is nothing to undo or redo for it.
-The redo steps that the group's first edit already dropped do not come back.
-A removed row is *retired* until no command can bring it back.
-A retired row's handle reads as stale, but the slot is kept off the free list.
-Then the row is *released*: the generation is bumped and the slot is reusable.
-So a handle stored in the redo stack, in the UI or in a later command still names the same object after undo/redo.
+`CancelCommandGroup` does the same for an edit that failed half way: it reverts the open group's changes and drops them, so there is nothing to undo or redo for it.
+A removed row is *retired*: its handle reads as stale, but the slot is kept off the free list.
+No branch is ever dropped, so a retired row stays retired until `ClearHistory` (or a cancelled group) *releases* it: the generation is bumped and the slot is reusable.
+So a handle stored on any branch of the history, in the UI or in a later change still names the same object after undo/redo.
 An old handle can never alias a new object.
 The order of links inside a socket's adjacency list is not part of the state and may differ after undo.
 
@@ -209,11 +210,11 @@ The order of links inside a socket's adjacency list is not part of the state and
   - resize it in `ResizeNodeColumns`
   - write it in `AddNode`
   - add it to `NodeRecord` if undo must restore it, and then `GetNode`, `ReviveNodeRows` and `RemoveNode` copy it
-- **A new command**, such as move node or set socket default:
-  - add a `CommandType`
-  - push its before/after records in the edit function
-  - handle it in `RevertCommand` and `ApplyCommand`
-  - handle it in `FreeUndoneCommandRows` and `FreeAppliedCommandRows` if it retires rows
+- **A new undoable operation**, such as move node or set socket default:
+  - add a `GraphOp` and its name in `GRAPH_OP_NAMES`
+  - record its before/after records with `RecordGraphChange` in the edit function
+  - handle it in `ApplyGraphChange` (both directions)
+  - handle it in `ReleaseGraphChange` if it retires rows
 - **A new table**, such as frames or parameters: one `core::HandlePool<Tag>` plus columns.
   It uses the same retire/revive/release life cycle as the others, in `HandlePoolLifecycle.h`.
 
@@ -237,7 +238,8 @@ The API tests cover:
 - cache rebuilt only on structural change
 - deterministic order (twin graph, undo)
 - undo/redo of every command type restoring the exact rows and handles (snapshot per step)
-- redo cleared by a new command
+- a new edit after an undo keeps the undone branch; jumping across branches restores the same handles
+- `ClearHistory` releasing the retired rows of every branch
 - command groups
 - a cancelled group leaving the state, the undo count and the redo stack as before
 - every `Validate` error

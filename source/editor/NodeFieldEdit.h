@@ -1,14 +1,14 @@
 // source/editor/NodeFieldEdit.h
 // Field-level edits of node settings. The inspector (ui::DrawInspector) returns byte records, ui::FieldEdit, one per changed
 // field of the reflected editor::NodeSettings. A document turns them into NodeFieldChanges: for every node the edit reaches, the
-// offset and size of the field and its old and new bytes in one arena (the layout of ui::FieldEditStack, per node). Undo and redo
+// offset and size of the field and its old and new bytes in one arena (the byte-patch layout of the undo tree, engine/undo). Undo and redo
 // write the bytes back through the NodeSettings view of the node row, so a new field in NodeSettings.h is undoable with no
 // document code; only the row <-> settings mapping (NodeSettingsInspector.cpp) names the fields.
 // Paradigm: DOD. Two plain arrays (changes, bytes), free functions, no command objects.
 //
 // USAGE (a document):
 //   NodeFieldChanges changes = PlanNodeFieldChanges(rows, liveNodes, target, selectedNodes, edits);
-//   if (!changes.m_Changes.empty()) { ApplyNodeFieldChanges(rows, changes, true); /* keep `changes` on the undo stack */ }
+//   if (!changes.m_Changes.empty()) { ApplyNodeFieldChanges(rows, changes, true); /* record each change in the undo tree */ }
 //   ApplyNodeFieldChanges(rows, changes, false);   // undo
 // Who calls it: GraphDocument and MockDocument (EditNodeFields).
 #pragma once
@@ -37,7 +37,7 @@ struct NodeFieldChanges
     std::vector<NodeFieldChange> m_Changes;
     std::vector<u8> m_Bytes;
     std::string m_Label;  // "Edit Card Width": what the undo menu shows
-    u64 m_CoalesceKey = 0;  // equal keys on consecutive edits merge into one undo step (one drag); 0 = never merge
+    u64 m_CoalesceKey = 0;  // undo::BeginStep coalesce key: equal keys on consecutive edits are one undo step (one drag); 0 = never
 };
 
 // Reflected path of the field that is exclusive across the document (at most one node is the active one).
@@ -57,9 +57,4 @@ NodeFieldChanges PlanNodeFieldChanges
 
 // Writes the new (isForward) or the old bytes of every change into the rows.
 void ApplyNodeFieldChanges(std::span<ui::NodeRow> rows, const NodeFieldChanges& changes, bool isForward);
-
-// True when `second` changes the same fields of the same nodes as `first`, so its new bytes can replace those of `first`.
-bool CanMergeNodeFieldChanges(const NodeFieldChanges& first, const NodeFieldChanges& second);
-// Replaces the new bytes of `first` with those of `second` (CanMergeNodeFieldChanges must hold).
-void MergeNodeFieldChanges(NodeFieldChanges& first, const NodeFieldChanges& second);
 }  // namespace editor

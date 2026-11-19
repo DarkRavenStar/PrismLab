@@ -350,6 +350,7 @@ bool SaveDocumentToPath(Workspace& workspace, const char* path)
         LogToWorkspace(workspace, LogLevel::ERR, "Save: %s", error.c_str());
         return false;
     }
+    workspace.m_Document->MarkSaved();  // the undo tree remembers the saved state: IsModified() is false until the next edit
     LogToWorkspace(workspace, LogLevel::OK, "Saved %s", path);
     return true;
 }

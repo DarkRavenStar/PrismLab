@@ -114,7 +114,7 @@ A run of structs whose memory equals their stored form is written and read as on
 ## What the registry drives
 
 - Inspector: `ui::BuildInspectorRows` and `ui::DrawInspector` ([engine/ui/Inspector.h](../ui/Inspector.h)) draw any tagged struct.
-  Edits come back as byte records for undo, in `ui::FieldEditStack`.
+  Edits come back as byte records, which the undo tree ([engine/undo](../undo/README.md)) records per field.
 - Command line: `reflect::ParseCommandLine` and `reflect::CommandLineHelp` ([CommandLine.h](CommandLine.h)) turn an options struct into flags and `--help`.
   The editor and `prismlab_cli` use it.
 - Settings and documents: `reflect::WriteJson` and `reflect::ReadJson` save and load versioned JSON.

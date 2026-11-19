@@ -1,7 +1,7 @@
 // engine/graph/GraphTypes.h
 // Types of the graph: handles, errors, type rules, descriptors.
 // Paradigm: DOD. Plain records, enums and one bit-mask table (TypeRules); no classes, no behaviour in the types.
-// Who uses it: Graph.h, CommandStack.h, Graph.cpp, GraphTypes.cpp, the tests and the benchmark.
+// Who uses it: Graph.h, Graph.cpp, GraphTypes.cpp, the tests and the benchmark.
 #pragma once
 
 #include <span>

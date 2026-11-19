@@ -237,9 +237,7 @@ void MaterialDocument::SetInputColor(u32 node, const char* input, const ui::Colo
 
 void MaterialDocument::ResetHistory()
 {
-    m_Undo.clear();
-    m_Redo.clear();
-    graph::ClearHistory(m_Graph);
+    ResetGraphHistory();
     BumpRevision();
 }
 

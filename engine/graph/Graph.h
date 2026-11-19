@@ -8,8 +8,9 @@
 //   1. Tables = a core::HandlePool (slot bookkeeping) + one std::vector per column (structure of arrays).
 //   2. A version counter: structureVersion bumps on every topology change, TopologicalOrderCache::builtVersion remembers which
 //      version the cached topological order belongs to, so TopologicalOrder rebuilds lazily and only when needed.
-//   3. Undo / redo through delta command records (CommandStack.h) and RETIRED rows (HandlePoolLifecycle.h): a removed row
-//      keeps its slot, so undo brings back the same handle and later commands still point at the right objects.
+//   3. Undo / redo through the undo tree (engine/undo, domain GRAPH_CHANGES) and RETIRED rows (HandlePoolLifecycle.h): a
+//      removed row keeps its slot, so undo brings back the same handle and later changes still point at the right objects.
+//      No branch of the tree is ever dropped, so a retired row stays retired until ClearHistory releases it.
 // Who calls it: the prismlab editor (source/editor/GraphDocument.h) and the material code
 // (source/material/NodeCatalog.h, Compiler.h), plus the tests and the benchmark in engine/graph.
 #pragma once
@@ -18,8 +19,8 @@
 #include <vector>
 
 #include <core/Array.h>
-#include <graph/CommandStack.h>
 #include <graph/GraphTypes.h>
+#include <undo/UndoHistory.h>
 
 namespace graph
 {
@@ -83,6 +84,28 @@ struct TopologicalOrderCache
     std::vector<u32> m_ReadyHeap;  // scratch: ready node slots, smallest index first (deterministic order)
 };
 
+// The graph's undo operations: UndoChange::m_Op of the GRAPH_CHANGES domain. Their payloads are the record structs of
+// GraphTypes.h, as bytes:
+//   ADD_NODE       new = NodeRecord, then the node's SocketRecords in list order
+//   REMOVE_NODE    old = the same; the links it took with it are REMOVE_LINK changes recorded just before it
+//   ADD_SOCKET     new = SocketRecord
+//   ADD_LINK       new = LinkRecord           REMOVE_LINK    old = LinkRecord
+//   SET_NODE_DATA  old = NodeRecord before, new = NodeRecord after
+// The change's target is the handle (index and generation) of the node, socket or link.
+enum class GraphOp : u16
+{
+    ADD_NODE,
+    REMOVE_NODE,
+    ADD_SOCKET,
+    ADD_LINK,
+    REMOVE_LINK,
+    SET_NODE_DATA,
+    COUNT,
+};
+
+// Applies and releases graph changes; bind it to the graph: `{ &graph::GRAPH_CHANGES, &graph }`.
+extern const undo::ChangeDomain GRAPH_CHANGES;
+
 // The whole document: three tables, rules, history, the version counters and the caches / scratch. A plain value:
 // create it with CreateGraph, free it with DestroyGraph (the pools own raw memory), pass it by reference.
 struct Graph
@@ -91,7 +114,7 @@ struct Graph
     SocketTable m_Sockets;
     LinkTable m_Links;
     TypeRules m_TypeRules;
-    CommandStack m_History;
+    undo::UndoHistory m_History = undo::CreateHistory();  // may also hold changes of other domains (a document's own)
     bool m_ShouldRecordHistory = true;
     u64 m_StructureVersion = 0;  // bumps on add/remove of nodes, sockets, links (topology may have changed)
     u64 m_DataVersion = 0;  // bumps on SetNodeType/SetNodeParameter (values changed, topology did not)
@@ -105,7 +128,7 @@ Graph CreateGraph(const GraphDesc& desc);
 void DestroyGraph(Graph& graph);
 void SetTypeRules(Graph& graph, const TypeRules& rules);  // existing links are re-checked by Validate, not here
 
-// ---- Edits (each one is a command: undoable, clears the redo stack) ------------------------------------------------
+// ---- Edits (each one is an undo step, or part of the open one; a new edit after an undo starts a new branch) --------
 Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode);
 Error AddSocket(Graph& graph, NodeHandle node, Direction direction, SocketTypeId type, SocketHandle* outSocket);
 Error RemoveNode(Graph& graph, NodeHandle node);  // also removes every link attached to the node
@@ -120,15 +143,18 @@ Error AddLinkUnchecked(Graph& graph, SocketHandle from, SocketHandle to, LinkHan
 Error RemoveLink(Graph& graph, LinkHandle link);
 
 // ---- History -------------------------------------------------------------------------------------------------------
+// For a graph used on its own (tests, tools): these bind only GRAPH_CHANGES. A document that records changes of its own
+// domains into m_History navigates it with undo:: calls and all its bindings instead.
 Error Undo(Graph& graph);
 Error Redo(Graph& graph);
 bool CanUndo(const Graph& graph);
 bool CanRedo(const Graph& graph);
 void ClearHistory(Graph& graph);  // releases retired rows; old handles stay stale forever
-void BeginCommandGroup(Graph& graph);
+// Everything edited between the outermost Begin / End is one undo step named `label`.
+void BeginCommandGroup(Graph& graph, const char* label = "Edit graph");
 Error EndCommandGroup(Graph& graph);
 // Abandons the open group: its edits are reverted and leave no undo step (a failed multi-step edit). Closes the group.
-// The redo steps the group's first edit already dropped do not come back; INVALID_ARGUMENT when no group is open.
+// INVALID_ARGUMENT when no group is open.
 Error CancelCommandGroup(Graph& graph);
 
 // ---- Queries -------------------------------------------------------------------------------------------------------

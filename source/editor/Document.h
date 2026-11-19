@@ -1,6 +1,6 @@
 // source/editor/Document.h
-// The graph document the editor edits. IDocument is the seam: MockDocument (MockDocument.cpp) implements it with plain
-// arrays and snapshot undo until engine/graph lands; the real document then implements the same calls with commands.
+// The graph document the editor edits. IDocument is the seam: GraphDocument implements it on engine/graph, MockDocument
+// (MockDocument.cpp) with plain arrays for comparison and tests. Both keep an undo tree (engine/undo).
 #pragma once
 
 #include <memory>
@@ -11,6 +11,11 @@
 #include <core/BasicTypes.h>
 #include <ui/GraphView.h>
 #include <ui/Inspector.h>
+
+namespace undo
+{
+struct UndoHistory;
+}  // namespace undo
 
 namespace jobs
 {
@@ -98,9 +103,17 @@ public:
     virtual bool CanRedo() const = 0;
     virtual const char* UndoLabel() const = 0;  // what Undo would revert, or ""
     virtual const char* RedoLabel() const = 0;
-    virtual bool Undo() = 0;
-    virtual bool Redo() = 0;
+    virtual bool Undo() = 0;  // Vim's u: to the parent state
+    virtual bool Redo() = 0;  // Vim's CTRL-R: down the branch undone last
     virtual u32 Revision() const = 0;  // increases with every change
+
+    // The undo tree (engine/undo), read only: the History panel draws it. Every state in it can be reached with JumpToStep.
+    virtual const undo::UndoHistory* History() const = 0;
+    virtual bool JumpToStep(u32 step) = 0;  // false when the step does not exist or a domain refused
+    virtual void EndCoalescing() = 0;  // a drag ended: the next edit of the same field is a new step
+    // Saved state: MarkSaved after a successful save; IsModified tells whether the current state differs from it.
+    virtual bool IsModified() const = 0;
+    virtual void MarkSaved() = 0;
 };
 
 // Demo scenes by name: "material", "stress", "showcase", "empty". Returns nullptr for an unknown name.

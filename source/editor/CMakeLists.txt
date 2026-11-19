@@ -1,15 +1,15 @@
 # source/editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp StressGpu.cpp ModelViewerPanel.cpp ModelViewerGpu.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp)
+add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp StressGpu.cpp ModelViewerPanel.cpp ModelViewerGpu.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
-target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::scene imgui)
+target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::scene imgui)
 engine_target_warnings(prismlab_editor_lib)
 if(TARGET metagen)
     # The inspector is generated from the reflected NodeSettings type; without a host metagen (Android cross build) the
     # hand-written panel is used.
-    metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.h DocumentFile.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.h DocumentFile.h Tour.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
     target_compile_definitions(prismlab_editor_lib PUBLIC PRISMLAB_HAS_REFLECT)
 endif()
 
@@ -25,7 +25,8 @@ engine_target_warnings(prismlab_editor)
 if(NOT ANDROID)
     # Bundled fonts (thirdparty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
     add_custom_command(TARGET prismlab_editor POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/thirdparty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts")
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/thirdparty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/tours" "$<TARGET_FILE_DIR:prismlab_editor>/tours")
     engine_embed_manifest(prismlab_editor)
     add_test(NAME prismlab_editor_smoke COMMAND prismlab_editor --smoke)
     # One headless smoke run per demo scene; the screenshot test also proves the PNG path works.
@@ -51,5 +52,7 @@ endif()
 
 # Headless tests of the document file and of field-level undo (they need the generated node catalogue).
 if(PRISMLAB_BUILD_TESTS AND TARGET metagen AND NOT ANDROID)
-    engine_add_tests(prismlab_editor_document_tests SOURCES tests/DocumentTests.cpp LIBS prismlab::editor)
+    engine_add_tests(prismlab_editor_document_tests SOURCES tests/DocumentTests.cpp tests/HistoryTourTests.cpp LIBS prismlab::editor)
+    # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).
+    target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_TOUR_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/tours/")
 endif()

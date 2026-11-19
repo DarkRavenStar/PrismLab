@@ -47,6 +47,7 @@ add_subdirectory(compress)
 add_subdirectory(graph)
 add_subdirectory(entities)
 add_subdirectory(reflect)
+add_subdirectory(undo)
 if(ENGINE_BUILD_UI)
     if(NOT TARGET imgui AND ENGINE_IMGUI_DIR)
         add_library(imgui STATIC "${ENGINE_IMGUI_DIR}/imgui.cpp" "${ENGINE_IMGUI_DIR}/imgui_draw.cpp"

@@ -1,16 +1,54 @@
 // source/editor/MockDocument.cpp
-// MockDocument: edits on plain arrays with whole-state snapshots for undo (cheap at demo sizes).
+// MockDocument: edits on plain arrays; each edit records the changed rows of each table into the undo tree.
 #include <algorithm>
+#include <span>
+#include <string>
 
 #include <editor/MockDocument.h>
 #include <ui/Canvas.h>
+#include <undo/UndoRows.h>
 
 namespace
 {
 using namespace editor;
 
-constexpr std::size_t UNDO_LIMIT = 64;
+const char* const MOCK_DOCUMENT_OP_NAMES[] = { "NODES", "NODE_TYPES", "SOCKETS", "LINKS", "FRAMES", "FRAME_TITLES" };
+
+// Every title followed by a zero byte.
+std::vector<u8> JoinTitles(const std::vector<std::string>& titles)
+{
+    std::vector<u8> bytes;
+    for (const std::string& title : titles)
+    {
+        bytes.insert(bytes.end(), title.begin(), title.end());
+        bytes.push_back(0);
+    }
+    return bytes;
+}
+
+void SplitTitles(std::span<const u8> bytes, std::vector<std::string>& titles)
+{
+    titles.clear();
+    std::size_t begin = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i)
+    {
+        if (bytes[i] == 0)
+        {
+            titles.emplace_back(reinterpret_cast<const char*>(bytes.data() + begin), i - begin);
+            begin = i + 1;
+        }
+    }
+}
+
+template <typename T>
+void RecordTable(undo::UndoHistory& history, MockDocumentOp op, const char* name, const std::vector<T>& before, const std::vector<T>& after)
+{
+    undo::RecordRowsDiff(history, &MOCK_DOCUMENT_CHANGES, static_cast<u16>(op), name, std::span<const T>(before), std::span<const T>(after));
+}
 constexpr f32 FRAME_PADDING = 28.0f;
+// Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the row.
+constexpr u64 COALESCE_NODE_WIDTH = 1ull << 40;
+constexpr u64 COALESCE_SOCKET_VALUE = 2ull << 40;
 }  // namespace
 
 namespace editor
@@ -31,60 +69,118 @@ void MockDocument::RebindFrameTitles()
     }
 }
 
-void MockDocument::PushUndo(const char* label)
+const undo::ChangeDomain MOCK_DOCUMENT_CHANGES = {
+    .m_Name = "mock document",
+    .m_OpNames = MOCK_DOCUMENT_OP_NAMES,
+    .m_OpCount = static_cast<u32>(MockDocumentOp::COUNT),
+    .m_Apply = &MockDocument::ApplyMockChange,
+};
+
+undo::UndoError MockDocument::ApplyMockChange
+(
+    void* context,
+    const undo::UndoHistory& history,
+    const undo::UndoChange& change,
+    undo::ApplyDirection direction
+)
 {
-    if (m_Undo.size() >= UNDO_LIMIT)
+    MockGraphRows& rows = static_cast<MockDocument*>(context)->m_Rows;
+    switch (static_cast<MockDocumentOp>(change.m_Op))
     {
-        m_Undo.erase(m_Undo.begin());
+        case MockDocumentOp::NODES:
+            return undo::ApplyRowsChange(rows.m_Nodes, history, change, direction);
+        case MockDocumentOp::NODE_TYPES:
+            return undo::ApplyRowsChange(rows.m_NodeTypes, history, change, direction);
+        case MockDocumentOp::SOCKETS:
+            return undo::ApplyRowsChange(rows.m_Sockets, history, change, direction);
+        case MockDocumentOp::LINKS:
+            return undo::ApplyRowsChange(rows.m_Links, history, change, direction);
+        case MockDocumentOp::FRAMES:
+            return undo::ApplyRowsChange(rows.m_Frames, history, change, direction);  // titles are rebound after the walk
+        case MockDocumentOp::FRAME_TITLES:
+            SplitTitles(undo::BytesToWrite(history, change, direction), rows.m_FrameTitles);
+            return undo::UndoError::NONE;
+        case MockDocumentOp::COUNT:
+            break;
     }
-    m_Undo.push_back({ m_Rows, label });
-    m_Redo.clear();
-    m_CoalesceKey = ui::INVALID_INDEX;
-    ++m_Revision;
+    return undo::UndoError::APPLY_FAILED;
+}
+
+MockDocument::EditScope::EditScope(MockDocument& document, const char* label, u64 coalesceKey)
+    : m_Document(document)
+{
+    m_Document.m_Before = m_Document.m_Rows;
+    undo::BeginStep(m_Document.m_History, label, coalesceKey);
+}
+
+MockDocument::EditScope::~EditScope()
+{
+    const MockGraphRows& before = m_Document.m_Before;
+    const MockGraphRows& after = m_Document.m_Rows;
+    undo::UndoHistory& history = m_Document.m_History;
+    RecordTable(history, MockDocumentOp::NODES, "nodes", before.m_Nodes, after.m_Nodes);
+    RecordTable(history, MockDocumentOp::NODE_TYPES, "node types", before.m_NodeTypes, after.m_NodeTypes);
+    RecordTable(history, MockDocumentOp::SOCKETS, "sockets", before.m_Sockets, after.m_Sockets);
+    RecordTable(history, MockDocumentOp::LINKS, "links", before.m_Links, after.m_Links);
+    RecordTable(history, MockDocumentOp::FRAMES, "frames", before.m_Frames, after.m_Frames);
+    if (before.m_FrameTitles != after.m_FrameTitles)
+    {
+        undo::ChangeDesc desc;
+        desc.m_Domain = &MOCK_DOCUMENT_CHANGES;
+        desc.m_Op = static_cast<u16>(MockDocumentOp::FRAME_TITLES);
+        desc.m_Path = "frame titles";
+        undo::RecordChange(history, desc, JoinTitles(before.m_FrameTitles), JoinTitles(after.m_FrameTitles));
+    }
+    undo::EndStep(history);
+    ++m_Document.m_Revision;
 }
 
 void MockDocument::ResetHistory()
 {
-    m_Undo.clear();
-    m_Redo.clear();
+    const undo::DomainBinding bindings[] = { Binding() };
+    undo::ClearHistory(m_History, bindings);
+    undo::MarkSaved(m_History);
     RebindFrameTitles();
     ++m_Revision;
+}
+
+bool MockDocument::FinishNavigation(undo::UndoError error)
+{
+    RebindFrameTitles();
+    ++m_Revision;
+    return error == undo::UndoError::NONE;
+}
+
+bool MockDocument::JumpToStep(u32 step)
+{
+    const undo::DomainBinding bindings[] = { Binding() };
+    return FinishNavigation(undo::JumpToStep(m_History, bindings, step));
 }
 
 bool MockDocument::Undo()
 {
-    if (m_Undo.empty())
+    if (!undo::CanUndo(m_History))
     {
         return false;
     }
-    Snapshot snapshot = std::move(m_Undo.back());
-    m_Undo.pop_back();
-    m_Redo.push_back({ std::move(m_Rows), snapshot.m_Label });
-    m_Rows = std::move(snapshot.m_Data);
-    RebindFrameTitles();
-    ++m_Revision;
-    return true;
+    const undo::DomainBinding bindings[] = { Binding() };
+    return FinishNavigation(undo::Undo(m_History, bindings));
 }
 
 bool MockDocument::Redo()
 {
-    if (m_Redo.empty())
+    if (!undo::CanRedo(m_History))
     {
         return false;
     }
-    Snapshot snapshot = std::move(m_Redo.back());
-    m_Redo.pop_back();
-    m_Undo.push_back({ std::move(m_Rows), snapshot.m_Label });
-    m_Rows = std::move(snapshot.m_Data);
-    RebindFrameTitles();
-    ++m_Revision;
-    return true;
+    const undo::DomainBinding bindings[] = { Binding() };
+    return FinishNavigation(undo::Redo(m_History, bindings));
 }
 
 u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
 {
     const NodeType& kind = MockNodeTypes()[kindIndex];
-    PushUndo("Add node");
+    const EditScope edit(*this, "Add node");
     ui::NodeRow node;
     node.m_Title = kind.m_Name;
     node.m_Category = kind.m_Category;
@@ -114,7 +210,7 @@ u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
 
 u32 MockDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
 {
-    PushUndo("Add reroute");
+    const EditScope edit(*this, "Add reroute");
     ui::NodeRow node;
     node.m_Title = "Reroute";
     node.m_Category = ui::NodeCategory::LAYOUT;
@@ -148,7 +244,7 @@ void MockDocument::MoveSelection(std::span<const u32> nodes, std::span<const u32
     {
         return;
     }
-    PushUndo("Move");
+    const EditScope edit(*this, "Move");
     for (u32 node : nodes)
     {
         m_Rows.m_Nodes[node].m_Position = m_Rows.m_Nodes[node].m_Position + delta;
@@ -169,7 +265,7 @@ bool MockDocument::Connect(u32 outputSocket, u32 inputSocket)
     {
         return false;
     }
-    PushUndo("Connect");
+    const EditScope edit(*this, "Connect");
     std::erase_if
     (
         m_Rows.m_Links,
@@ -188,7 +284,7 @@ void MockDocument::Disconnect(u32 link)
     {
         return;
     }
-    PushUndo("Disconnect");
+    const EditScope edit(*this, "Disconnect");
     m_Rows.m_Links.erase(m_Rows.m_Links.begin() + link);
 }
 
@@ -216,7 +312,7 @@ void MockDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8
     {
         return;
     }
-    PushUndo("Delete");
+    const EditScope edit(*this, "Delete");
     MockGraphRows remaining;
     std::vector<u32> socketMap(m_Rows.m_Sockets.size(), ui::INVALID_INDEX);
     for (u32 i = 0; i < m_Rows.m_Nodes.size(); ++i)
@@ -261,7 +357,7 @@ void MockDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8
 
 void MockDocument::ToggleFlag(std::span<const u8> nodes, u32 flag)
 {
-    PushUndo(flag == ui::NODE_BYPASSED ? "Bypass" : "Toggle");
+    const EditScope edit(*this, flag == ui::NODE_BYPASSED ? "Bypass" : "Toggle");
     for (u32 i = 0; i < m_Rows.m_Nodes.size() && i < nodes.size(); ++i)
     {
         if (nodes[i])
@@ -273,7 +369,7 @@ void MockDocument::ToggleFlag(std::span<const u8> nodes, u32 flag)
 
 void MockDocument::SetActiveNode(u32 node)
 {
-    PushUndo("Set active");
+    const EditScope edit(*this, "Set active");
     for (ui::NodeRow& row : m_Rows.m_Nodes)
     {
         row.m_Flags &= ~ui::NODE_ACTIVE;
@@ -290,12 +386,7 @@ void MockDocument::SetNodeWidth(u32 node, f32 width)
     {
         return;
     }
-    const u32 key = 0x80000000u | node;
-    if (key != m_CoalesceKey || m_Undo.empty())
-    {
-        PushUndo("Resize");
-        m_CoalesceKey = key;
-    }
+    const EditScope edit(*this, "Resize", COALESCE_NODE_WIDTH | node);  // one undo step per drag of the width
     m_Rows.m_Nodes[node].m_Width = width;
 }
 
@@ -318,7 +409,7 @@ void MockDocument::EditNodeFields(u32 node, std::span<const u8> selection, std::
     const NodeFieldChanges changes = PlanNodeFieldChanges(m_Rows.m_Nodes, liveNodes, node, selectedNodes, edits);
     if (!changes.m_Changes.empty())
     {
-        PushUndo("Edit node");  // the mock keeps whole-snapshot undo; GraphDocument keeps the changed bytes only
+        const EditScope edit(*this, changes.m_Label.c_str(), changes.m_CoalesceKey);
         ApplyNodeFieldChanges(m_Rows.m_Nodes, changes, true);
     }
 }
@@ -327,11 +418,7 @@ void MockDocument::SetSocketValue(u32 socket, f32 value)
 {
     if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Value != value)
     {
-        if (socket != m_CoalesceKey || m_Undo.empty())  // one undo step per drag of a value
-        {
-            PushUndo("Edit value");
-            m_CoalesceKey = socket;
-        }
+        const EditScope edit(*this, "Edit value", COALESCE_SOCKET_VALUE | socket);  // one undo step per drag of a value
         m_Rows.m_Sockets[socket].m_Value = value;
     }
 }
@@ -340,7 +427,7 @@ void MockDocument::SetSocketColor(u32 socket, const ui::ColorRgba& color)
 {
     if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Color != color)
     {
-        PushUndo("Edit colour");
+        const EditScope edit(*this, "Edit colour");
         m_Rows.m_Sockets[socket].m_Color = color;
     }
 }
@@ -369,7 +456,7 @@ void MockDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
     {
         return;
     }
-    PushUndo("Frame");
+    const EditScope edit(*this, "Frame");
     bounds = ui::ExpandRect(bounds, FRAME_PADDING);
     bounds.min.y -= ui::FRAME_HEADER_HEIGHT;
     AddFrame(title, bounds.min, ui::RectSize(bounds), static_cast<u8>(m_Rows.m_Frames.size() % 3));

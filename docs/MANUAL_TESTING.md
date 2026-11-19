@@ -235,6 +235,40 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
    Delete and Add clear the Undo history.
 7. Pick a `.gltf`/`.glb` in the Model Viewer panel: the Outliner shows the file's node hierarchy.
 
+## Undo tree and History panel
+
+1. Start the editor on the material scene and open View > History. It sits as a tab beside the Log.
+2. Move a node, change a value on a card, then press Ctrl+Z once.
+   The History panel still lists the undone step, as an empty dot.
+3. Change another value.
+   A second column appears: the new branch starts from the same state as the undone step.
+4. Click the undone step's row.
+   The canvas shows that state, and the dot of the clicked row is filled.
+   Ctrl+Shift+Z from its parent now follows this branch.
+5. Ctrl+Alt+Z and Ctrl+Alt+Shift+Z walk the states in the order they were made, across branches (Vim's `g-` and `g+`).
+6. Save the document (File > Save document...).
+   The status bar loses its `*`, and the saved row reads `(saved)`.
+   Any edit or undo brings the `*` back.
+7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Graph.m_History`.
+   `[steps]` and `[changes]` list the rows with labels and typed values ([engine/undo/undo.natvis](../engine/undo/undo.natvis)).
+   For GDB, see [engine/undo/README.md](../engine/undo/README.md).
+
+## Guided tour
+
+1. Edit something, then choose Help > Tours > Node editor basics.
+   The editor asks whether to save first, because the tour opens a fresh document. Choose Discard and start.
+2. Press Start, then Next through the steps.
+   Each step adds, connects or changes something; a pulsing outline marks the panel or node the text talks about.
+3. Press Back a few times, then Next again.
+   The same states come back, and the History panel does not grow.
+4. Between two steps, move a node yourself.
+   The tour window says you changed the graph and offers Return to the tour. Your move stays in the History as a branch.
+5. Headless check of one step:
+   ```
+   build/window/source/editor/Debug/prismlab_editor.exe --tour source/editor/tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
+   ```
+   Writing tours: [WRITING_TOURS.md](WRITING_TOURS.md).
+
 ## What is not testable yet
 
 - OpenHarmony (last).

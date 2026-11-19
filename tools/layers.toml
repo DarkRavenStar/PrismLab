@@ -1,7 +1,7 @@
 # tools/layers.toml
 # Layer of every library target. A target may link only targets of the same or a lower layer (tools/check_layers.py).
 # Both the real name and the ALIAS name are listed. Targets not listed (tests, benchmarks, tools) are not checked.
-# Layer meaning: 0 core, 1 profile, 2 jobs, 3 reflect, 4 graph / ui, 5 material / render_core, 6 render_gpu / render_ui,
+# Layer meaning: 0 core, 1 profile, 2 jobs, 3 reflect / undo, 4 graph / ui, 5 material / render_core, 6 render_gpu / render_ui,
 # 7 editor / cli. docs/ARCHITECTURE.md shows the same table as a diagram.
 
 [layers]
@@ -17,6 +17,8 @@
 "engine::jobs" = 2
 "engine_reflect" = 3
 "engine::reflect" = 3
+"engine_undo" = 3
+"engine::undo" = 3
 "engine_graph" = 4
 "engine::graph" = 4
 "engine_ui" = 4

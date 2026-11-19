@@ -67,5 +67,11 @@ struct AppOptions
 
     META_PROPERTY(tooltip = "Job system worker threads, -1 = hardware threads minus one, 0 = inline")
     i32 m_WorkerThreadCount = -1;
+
+    META_PROPERTY(tooltip = "Start this guided tour (a .tour.json file) on the first frame")
+    std::string m_TourPath;
+
+    META_PROPERTY(min = 0, tooltip = "With --app.tour-path: press Next this many times at start")
+    i32 m_TourStepCount = 0;
 };
 }  // namespace editor

@@ -2,7 +2,7 @@
 // A generic inspector over reflected structs: one row per field, drawn with ImGui, edits returned as byte records.
 // Paradigm: DOD. BuildInspectorRows turns a reflect::TypeInfo into plain rows (host-free: no ImGui call, testable);
 // DrawInspector walks the rows with ImGui and returns FieldEdit records instead of writing through, so the caller can put
-// each edit on an undo stack (engine/graph CommandStack) or apply it at once with ApplyFieldEdit.
+// each edit in the undo tree (engine/undo, a byte patch per field) or apply it at once with ApplyFieldEdit.
 // A new field on a tagged struct changes the rows with no inspector code. Attributes read: min, max, step, tooltip.
 // The type attribute `stats` marks a statistics struct: every row is read-only.
 //

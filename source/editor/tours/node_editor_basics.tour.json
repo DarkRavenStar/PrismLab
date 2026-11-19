@@ -1,0 +1,111 @@
+{
+  "m_Version": 1,
+  "m_Name": "Node editor basics",
+  "m_Description": "Build a small material from an empty graph: add nodes, connect them, change a value, then undo, branch and jump back in the History panel. Next does each step for you; Back returns to the state before it.",
+  "m_Scene": "empty",
+  "m_Steps": [
+    {
+      "m_Title": "An empty graph",
+      "m_Text": "The middle of the window is the node canvas. A material is a graph: nodes compute values, links carry them from an output (right side of a card) to an input (left side). Press Next to add the first node.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "Add a node",
+      "m_Text": "Texture Coordinate gives every point of the surface its UV position. You add nodes from the Library on the left, with Shift+A on the canvas, or by dragging a link into empty space.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Texture Coordinate",
+      "m_Position": [0.0, 60.0],
+      "m_Highlight": "library"
+    },
+    {
+      "m_Title": "A texture",
+      "m_Text": "Noise Texture makes a fractal pattern. Its inputs (Vector, Scale, Detail, Roughness) are on the left of the card, its outputs (Fac, Color) on the right.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Noise Texture",
+      "m_Position": [300.0, 0.0],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Connect two nodes",
+      "m_Text": "Drag from an output dot to an input dot to make a link. Here UV drives the noise's Vector input, so the pattern follows the surface. An input takes one link; a new link into it replaces the old one.",
+      "m_Command": "CONNECT",
+      "m_Node": 0,
+      "m_Output": "UV",
+      "m_ToNode": 1,
+      "m_Input": "Vector",
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "A surface",
+      "m_Text": "Principled BSDF describes how light leaves the surface: base colour, metallic, roughness and more.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Principled BSDF",
+      "m_Position": [620.0, 0.0],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Colour from the noise",
+      "m_Text": "The noise's Color output now feeds the Base Color of the surface. Links only join sockets whose types fit; the colour of a socket dot tells its type.",
+      "m_Command": "CONNECT",
+      "m_Node": 1,
+      "m_Output": "Color",
+      "m_ToNode": 2,
+      "m_Input": "Base Color",
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "The output",
+      "m_Text": "Material Output is where the graph ends: whatever reaches its Surface input is the material.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Material Output",
+      "m_Position": [940.0, 40.0],
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Finish the chain",
+      "m_Text": "BSDF into Surface: the material is complete. Every step so far is one entry in the undo history.",
+      "m_Command": "CONNECT",
+      "m_Node": 2,
+      "m_Output": "BSDF",
+      "m_ToNode": 3,
+      "m_Input": "Surface",
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Change a value",
+      "m_Text": "An input without a link has its own value. Roughness 0.15 makes the surface glossy. Drag the field on the card to try other values; one drag is one undo step.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 2,
+      "m_Input": "Roughness",
+      "m_Value": 0.15,
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Undo",
+      "m_Text": "Ctrl+Z undoes the last step: Roughness is back to 0.5. Look at the History panel: the undone step is still listed.",
+      "m_Command": "UNDO",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "A new branch",
+      "m_Text": "Editing after an undo does not throw the undone step away. Roughness 0.8 starts a second branch beside it, drawn as a new column in the History panel.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 2,
+      "m_Input": "Roughness",
+      "m_Value": 0.8,
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "Jump between branches",
+      "m_Text": "Click any row of the History panel to go to that state. Here the tour jumps back to Roughness 0.15 on the first branch. Ctrl+Alt+Z and Ctrl+Alt+Shift+Z step through the states in the order they were made (Vim's g- and g+), across branches.",
+      "m_Command": "JUMP_TO_STEP",
+      "m_TourStep": 8,
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "Your turn",
+      "m_Text": "That is the node editor: add, connect, change, undo, branch and jump. The tour ends here; the graph stays, so keep editing. Help > Tours starts a tour again.",
+      "m_Highlight": "canvas"
+    }
+  ]
+}

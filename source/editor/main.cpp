@@ -202,6 +202,8 @@ bool ParseOptionsReflected
         { "focus", "app.focus-node" },
         { "reset-layout", "app.should-reset-layout" },
         { "jobs", "app.worker-thread-count" },
+        { "tour", "app.tour-path" },
+        { "tour-steps", "app.tour-step-count" },
     };
     const reflect::CommandLineResult result =
         reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
@@ -245,6 +247,8 @@ bool ParseOptionsReflected
     options.m_Workspace.m_FocusNode = storage.m_FocusNode;
     options.m_Workspace.m_ShouldResetLayout = storage.m_ShouldResetLayout;
     options.m_Workspace.m_SceneBackend = storage.m_SceneBackend.c_str();
+    options.m_Workspace.m_TourPath = storage.m_TourPath.c_str();
+    options.m_Workspace.m_TourStepCount = storage.m_TourStepCount;
     options.m_WorkerThreadCount = storage.m_WorkerThreadCount;
     return true;
 }
@@ -545,6 +549,9 @@ int main(int argc, char** argv)
     const reflect::TypeInfo* frameStatsType = isRegistryReady ? reflect::FindType(registry, "render::FrameStats") : nullptr;
     const reflect::TypeInfo* canvasStatsType = isRegistryReady ? reflect::FindType(registry, "ui::CanvasStats") : nullptr;
 #endif
+    // Bundled tours sit next to the executable (copied by the build), like the fonts.
+    const std::string tourFolder = std::string(basePath ? basePath : "") + "tours/";
+    options.m_Workspace.m_TourFolder = tourFolder.c_str();
     editor::InitializeWorkspace(workspace, options.m_Workspace, engine);
 #if defined(PRISMLAB_HAS_REFLECT)
     // Persistent user settings (editor/Settings.h): loaded now, saved at exit. Headless runs never read or write the file.

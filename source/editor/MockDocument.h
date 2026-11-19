@@ -1,5 +1,7 @@
 // source/editor/MockDocument.h
-// MockDocument: plain arrays behind IDocument, snapshot undo. Used by the demo scenes (DemoScenes.cpp).
+// MockDocument: plain arrays behind IDocument, with an undo tree (engine/undo) that records what each edit changed in the
+// row tables (undo::RecordRowsDiff against a copy taken before the edit). Used by the demo scenes (DemoScenes.cpp) and as
+// the comparison backend of the document tests.
 #pragma once
 
 #include <string>
@@ -8,6 +10,7 @@
 #include <editor/Document.h>
 #include <editor/NodeFieldEdit.h>
 #include <editor/MockNodeTypes.h>
+#include <undo/UndoHistory.h>
 
 namespace editor
 {
@@ -21,6 +24,21 @@ struct MockGraphRows
     std::vector<ui::FrameRow> m_Frames;
     std::vector<std::string> m_FrameTitles;
 };
+
+// The mock's undo operations (UndoChange::m_Op of MOCK_DOCUMENT_CHANGES): one per row table of MockGraphRows.
+// FRAME_TITLES holds the titles as text, every title followed by a zero byte (strings are not plain rows).
+enum class MockDocumentOp : u16
+{
+    NODES,
+    NODE_TYPES,
+    SOCKETS,
+    LINKS,
+    FRAMES,
+    FRAME_TITLES,
+    COUNT,
+};
+
+extern const undo::ChangeDomain MOCK_DOCUMENT_CHANGES;
 
 class MockDocument final : public IDocument
 {
@@ -60,22 +78,48 @@ public:
 
     bool CanUndo() const override
     {
-        return !m_Undo.empty();
+        return undo::CanUndo(m_History);
     }
     bool CanRedo() const override
     {
-        return !m_Redo.empty();
+        return undo::CanRedo(m_History);
     }
     const char* UndoLabel() const override
     {
-        return m_Undo.empty() ? "" : m_Undo.back().m_Label;
+        return undo::UndoLabel(m_History);
     }
     const char* RedoLabel() const override
     {
-        return m_Redo.empty() ? "" : m_Redo.back().m_Label;
+        return undo::RedoLabel(m_History);
     }
     bool Undo() override;
     bool Redo() override;
+    const undo::UndoHistory* History() const override
+    {
+        return &m_History;
+    }
+    bool JumpToStep(u32 step) override;
+    void EndCoalescing() override
+    {
+        undo::EndCoalescing(m_History);
+    }
+    bool IsModified() const override
+    {
+        return undo::IsModified(m_History);
+    }
+    void MarkSaved() override
+    {
+        undo::MarkSaved(m_History);
+    }
+
+    // MOCK_DOCUMENT_CHANGES's m_Apply: writes one side of a change into the row tables of the bound document.
+    static undo::UndoError ApplyMockChange
+    (
+        void* context,
+        const undo::UndoHistory& history,
+        const undo::UndoChange& change,
+        undo::ApplyDirection direction
+    );
     u32 Revision() const override
     {
         return m_Revision;
@@ -90,20 +134,28 @@ public:
     }
 
 private:
-    struct Snapshot
+    // One edit as one undo step: the constructor copies the rows and opens the step, the destructor records what changed
+    // in each table and closes it. `const EditScope edit(*this, "Move");` at the top of an edit function.
+    struct EditScope
     {
-        MockGraphRows m_Data;
-        const char* m_Label = "";
+        MockDocument& m_Document;
+        EditScope(MockDocument& document, const char* label, u64 coalesceKey = undo::NO_COALESCE_KEY);
+        ~EditScope();
+        EditScope(const EditScope&) = delete;
+        EditScope& operator=(const EditScope&) = delete;
     };
 
-    void PushUndo(const char* label);
     void RebindFrameTitles();  // FrameRow titles point into m_FrameTitles; fix them after copies
+    bool FinishNavigation(undo::UndoError error);
+    undo::DomainBinding Binding()
+    {
+        return { &MOCK_DOCUMENT_CHANGES, this };
+    }
 
     const char* m_Name;
     MockGraphRows m_Rows;
-    std::vector<Snapshot> m_Undo;
-    std::vector<Snapshot> m_Redo;
+    MockGraphRows m_Before;  // the rows when the open edit began (scratch of EditScope)
+    undo::UndoHistory m_History = undo::CreateHistory();
     u32 m_Revision = 0;
-    u32 m_CoalesceKey = 0xffffffffu;  // socket whose value edit started the newest undo step
 };
 }  // namespace editor

@@ -11,6 +11,8 @@ allow = [
     "engine/graph/GraphTypes.h:NodeDesc",
     "engine/graph/GraphTypes.h:GraphDesc",
     "engine/jobs/JobSystem.h:JobSystemDesc",
+    # The undo tree's recording argument: pointers to static domain and type tables, built in code per change.
+    "engine/undo/UndoHistory.h:ChangeDesc",
     # engine/entities set-up records: names as std::string vectors, function pointers, world pointers; built in code, never edited.
     "engine/entities/Schedule.h:StageDesc",
     "engine/entities/StructuralChange.h:FlushStats",

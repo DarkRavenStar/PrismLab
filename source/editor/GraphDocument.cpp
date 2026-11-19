@@ -1,17 +1,22 @@
 // source/editor/GraphDocument.cpp
-// GraphDocument: engine::graph topology plus a UI sidecar, one undo timeline.
+// GraphDocument: engine::graph topology plus a UI sidecar, one undo tree for both.
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 
 #include <editor/GraphDocument.h>
 #include <editor/MockNodeTypes.h>
 #include <editor/NodeSettingsInspector.h>
 #include <ui/Canvas.h>
+#include <undo/UndoRows.h>
 
 namespace
 {
 using namespace editor;
 
-constexpr std::size_t UNDO_LIMIT = 128;
+// Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the slot.
+constexpr u64 COALESCE_NODE_WIDTH = 1ull << 40;
+constexpr u64 COALESCE_SOCKET_VALUE = 2ull << 40;
 constexpr f32 FRAME_PADDING = 28.0f;
 
 graph::TypeRules MakeTypeRules()
@@ -183,8 +188,7 @@ GraphDocument::GraphDocument(const char* name, const MockGraphRows& source)
     m_Sidecar.m_Frames = source.m_Frames;
     m_Sidecar.m_FrameTitles = source.m_FrameTitles;
     RebindFrameTitles();
-    graph::ClearHistory(m_Graph);
-    BumpRevision();
+    ResetGraphHistory();
 }
 
 void GraphDocument::RebindFrameTitles()
@@ -268,26 +272,192 @@ graph::NodeHandle GraphDocument::NodeAt(u32 viewIndex) const
     return viewIndex < m_NodeHandles.size() ? m_NodeHandles[viewIndex] : graph::NodeHandle{};
 }
 
-void GraphDocument::PushEntry(const char* label, bool graphStep, bool uiSnapshot)
+// ---- Undo: the document's own domain ------------------------------------------------------------------------------
+
+namespace
 {
-    UndoEntry entry;
-    entry.m_Label = label;
-    entry.m_HasGraphStep = graphStep;
-    entry.m_HasUiSnapshot = uiSnapshot;
-    if (uiSnapshot)
+const char* const GRAPH_DOCUMENT_OP_NAMES[] = { "NODE_ROW", "SOCKET_ROW", "NODE_SETTINGS", "FRAMES" };
+
+// FRAMES payload: u32 count, then per frame the FrameRow (title pointer cleared), then per frame u32 length + the title.
+std::vector<u8> EncodeFrames(const std::vector<ui::FrameRow>& frames, const std::vector<std::string>& titles)
+{
+    std::vector<u8> bytes;
+    auto append = [&bytes](const void* data, std::size_t size)
     {
-        entry.m_Snapshot = m_Sidecar;
-    }
-    if (m_Undo.size() >= UNDO_LIMIT)
+        const u8* const begin = static_cast<const u8*>(data);
+        bytes.insert(bytes.end(), begin, begin + size);
+    };
+    const u32 count = static_cast<u32>(frames.size());
+    append(&count, sizeof(count));
+    for (ui::FrameRow frame : frames)
     {
-        m_Undo.erase(m_Undo.begin());
+        frame.m_Title = nullptr;  // points into the document's strings: never stored
+        append(&frame, sizeof(frame));
     }
-    m_Undo.push_back(std::move(entry));
-    m_Redo.clear();
-    m_CoalesceKey = ui::INVALID_INDEX;
-    m_FieldCoalesceKey = 0;
+    for (u32 i = 0; i < count; ++i)
+    {
+        const std::string& title = i < titles.size() ? titles[i] : std::string();
+        const u32 length = static_cast<u32>(title.size());
+        append(&length, sizeof(length));
+        append(title.data(), length);
+    }
+    return bytes;
+}
+
+bool DecodeFrames(std::span<const u8> bytes, std::vector<ui::FrameRow>& frames, std::vector<std::string>& titles)
+{
+    std::size_t at = 0;
+    auto read = [&](void* data, std::size_t size)
+    {
+        if (at + size > bytes.size())
+        {
+            return false;
+        }
+        std::memcpy(data, bytes.data() + at, size);
+        at += size;
+        return true;
+    };
+    u32 count = 0;
+    if (!read(&count, sizeof(count)))
+    {
+        return false;
+    }
+    frames.resize(count);
+    titles.resize(count);
+    for (ui::FrameRow& frame : frames)
+    {
+        if (!read(&frame, sizeof(frame)))
+        {
+            return false;
+        }
+    }
+    for (std::string& title : titles)
+    {
+        u32 length = 0;
+        if (!read(&length, sizeof(length)) || at + length > bytes.size())
+        {
+            return false;
+        }
+        title.assign(reinterpret_cast<const char*>(bytes.data() + at), length);
+        at += length;
+    }
+    return true;
+}
+}  // namespace
+
+const undo::ChangeDomain GRAPH_DOCUMENT_CHANGES = {
+    .m_Name = "graph document",
+    .m_OpNames = GRAPH_DOCUMENT_OP_NAMES,
+    .m_OpCount = static_cast<u32>(GraphDocumentOp::COUNT),
+    .m_Apply = &GraphDocument::ApplyDocumentChange,
+};
+
+undo::UndoError GraphDocument::ApplyDocumentChange
+(
+    void* context,
+    const undo::UndoHistory& history,
+    const undo::UndoChange& change,
+    undo::ApplyDirection direction
+)
+{
+    GraphDocument& document = *static_cast<GraphDocument*>(context);
+    Sidecar& sidecar = document.m_Sidecar;
+    switch (static_cast<GraphDocumentOp>(change.m_Op))
+    {
+        case GraphDocumentOp::NODE_ROW:
+            return change.m_TargetIndex < sidecar.m_Nodes.size()
+                       ? undo::ApplyRowChange(sidecar.m_Nodes[change.m_TargetIndex], history, change, direction)
+                       : undo::UndoError::APPLY_FAILED;
+        case GraphDocumentOp::SOCKET_ROW:
+            return change.m_TargetIndex < sidecar.m_Sockets.size()
+                       ? undo::ApplyRowChange(sidecar.m_Sockets[change.m_TargetIndex], history, change, direction)
+                       : undo::UndoError::APPLY_FAILED;
+        case GraphDocumentOp::NODE_SETTINGS:
+        {
+            // The settings are a reflected view of the node row: read it, patch the field, write it back.
+            if (change.m_TargetIndex >= sidecar.m_Nodes.size())
+            {
+                return undo::UndoError::APPLY_FAILED;
+            }
+            ui::NodeRow& row = sidecar.m_Nodes[change.m_TargetIndex];
+            NodeSettings settings = ReadNodeSettings(row);
+            const undo::UndoError error = undo::ApplyFieldChange(&settings, history, change, direction);
+            WriteNodeSettings(row, settings);
+            return error;
+        }
+        case GraphDocumentOp::FRAMES:
+            return DecodeFrames(undo::BytesToWrite(history, change, direction), sidecar.m_Frames, sidecar.m_FrameTitles)
+                       ? undo::UndoError::NONE
+                       : undo::UndoError::APPLY_FAILED;
+        case GraphDocumentOp::COUNT:
+            break;
+    }
+    return undo::UndoError::APPLY_FAILED;
+}
+
+void GraphDocument::ResetGraphHistory()
+{
+    graph::ClearHistory(m_Graph);
+    undo::MarkSaved(m_Graph.m_History);
     BumpRevision();
 }
+
+bool GraphDocument::FinishNavigation(undo::UndoError error)
+{
+    RebindFrameTitles();
+    BumpRevision();
+    return error == undo::UndoError::NONE;
+}
+
+void GraphDocument::RecordNodeRow(u32 slot, const ui::NodeRow& before)
+{
+    char path[undo::PATH_CAPACITY];
+    std::snprintf(path, sizeof(path), "node %u", slot);
+    undo::RecordRowDiff
+    (
+        m_Graph.m_History,
+        &GRAPH_DOCUMENT_CHANGES,
+        static_cast<u16>(GraphDocumentOp::NODE_ROW),
+        slot,
+        path,
+        before,
+        m_Sidecar.m_Nodes[slot]
+    );
+}
+
+void GraphDocument::RecordSocketRow(u32 slot, const ui::SocketRow& before)
+{
+    char path[undo::PATH_CAPACITY];
+    std::snprintf(path, sizeof(path), "socket %u", slot);
+    undo::RecordRowDiff
+    (
+        m_Graph.m_History,
+        &GRAPH_DOCUMENT_CHANGES,
+        static_cast<u16>(GraphDocumentOp::SOCKET_ROW),
+        slot,
+        path,
+        before,
+        m_Sidecar.m_Sockets[slot]
+    );
+}
+
+void GraphDocument::RecordFrames(const std::vector<ui::FrameRow>& beforeFrames, const std::vector<std::string>& beforeTitles)
+{
+    const std::vector<u8> before = EncodeFrames(beforeFrames, beforeTitles);
+    const std::vector<u8> after = EncodeFrames(m_Sidecar.m_Frames, m_Sidecar.m_FrameTitles);
+    if (before == after)
+    {
+        return;
+    }
+    undo::ChangeDesc desc;
+    desc.m_Domain = &GRAPH_DOCUMENT_CHANGES;
+    desc.m_Op = static_cast<u16>(GraphDocumentOp::FRAMES);
+    desc.m_Path = "frames";
+    undo::RecordChange(m_Graph.m_History, desc, before, after);
+}
+
+// ---- Edits -----------------------------------------------------------------------------------------------------------
+// Each edit is one undo step: BeginStep, the graph edits (they join the open step), the sidecar records, EndStep.
 
 u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
 {
@@ -332,11 +502,11 @@ u32 GraphDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
     };
     const std::vector<graph::SocketTypeId> outputTypes = toTypes(kind.m_Outputs);
     const std::vector<graph::SocketTypeId> inputTypes = toTypes(kind.m_Inputs);
-    graph::BeginCommandGroup(m_Graph);
+    undo::BeginStep(m_Graph.m_History, "Add node");
     const u32 slot =
         CreateNode(row, kindIndex, toRows(kind.m_Outputs), toRows(kind.m_Inputs), &outputTypes, &inputTypes);
-    graph::EndCommandGroup(m_Graph);
-    PushEntry("Add node", true, false);
+    undo::EndStep(m_Graph.m_History);
+    BumpRevision();
     EnsureView();
     for (u32 i = 0; i < m_NodeHandles.size(); ++i)
     {
@@ -356,10 +526,10 @@ u32 GraphDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
     row.m_Flags = ui::NODE_REROUTE;
     row.m_Position = pos;
     const ui::SocketRow socket{ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} };
-    graph::BeginCommandGroup(m_Graph);
+    undo::BeginStep(m_Graph.m_History, "Add reroute");
     const u32 slot = CreateNode(row, ui::INVALID_INDEX, { socket }, { socket });
-    graph::EndCommandGroup(m_Graph);
-    PushEntry("Add reroute", true, false);
+    undo::EndStep(m_Graph.m_History);
+    BumpRevision();
     EnsureView();
     for (u32 i = 0; i < m_NodeHandles.size(); ++i)
     {
@@ -377,19 +547,28 @@ void GraphDocument::MoveSelection(std::span<const u32> nodes, std::span<const u3
     {
         return;
     }
-    PushEntry("Move", false, true);
+    undo::BeginStep(m_Graph.m_History, "Move");
     for (u32 node : nodes)
     {
         const graph::NodeHandle handle = NodeAt(node);
         if (handle.m_Generation != 0)
         {
-            m_Sidecar.m_Nodes[handle.m_Index].m_Position = m_Sidecar.m_Nodes[handle.m_Index].m_Position + delta;
+            const ui::NodeRow before = m_Sidecar.m_Nodes[handle.m_Index];
+            m_Sidecar.m_Nodes[handle.m_Index].m_Position = before.m_Position + delta;
+            RecordNodeRow(handle.m_Index, before);
         }
     }
-    for (u32 f : frames)
+    if (!frames.empty())
     {
-        m_Sidecar.m_Frames[f].m_Position = m_Sidecar.m_Frames[f].m_Position + delta;
+        const std::vector<ui::FrameRow> beforeFrames = m_Sidecar.m_Frames;
+        const std::vector<std::string> beforeTitles = m_Sidecar.m_FrameTitles;
+        for (u32 f : frames)
+        {
+            m_Sidecar.m_Frames[f].m_Position = m_Sidecar.m_Frames[f].m_Position + delta;
+        }
+        RecordFrames(beforeFrames, beforeTitles);
     }
+    undo::EndStep(m_Graph.m_History);
     BumpRevision();
 }
 
@@ -410,7 +589,7 @@ bool GraphDocument::Connect(u32 outputSocket, u32 inputSocket)
             replacedLink = l;
         }
     }
-    graph::BeginCommandGroup(m_Graph);
+    undo::BeginStep(m_Graph.m_History, "Connect");
     if (replacedLink != ui::INVALID_INDEX)
     {
         graph::RemoveLink(m_Graph, m_LinkHandles[replacedLink]);
@@ -418,19 +597,13 @@ bool GraphDocument::Connect(u32 outputSocket, u32 inputSocket)
     const graph::Error error = graph::AddLink(m_Graph, from, to, nullptr);
     if (error != graph::Error::NONE)
     {
-        // A failed edit leaves no step: the group is reverted and dropped, so the replaced link is back and the graph history
-        // holds nothing for it. (graph::Undo would keep the group as a redo step the editor does not know about.)
-        graph::CancelCommandGroup(m_Graph);
-        if (replacedLink != ui::INVALID_INDEX)
-        {
-            // Removing the old link already dropped the graph's redo tail, so the editor's redo entries have no graph steps left.
-            m_Redo.clear();
-        }
+        // A failed edit leaves no step: the step is reverted and dropped, so the replaced link is back.
+        undo::CancelStep(m_Graph.m_History, MakeBindings());
         BumpRevision();
         return false;
     }
-    graph::EndCommandGroup(m_Graph);
-    PushEntry("Connect", true, false);
+    undo::EndStep(m_Graph.m_History);
+    BumpRevision();
     return true;
 }
 
@@ -441,10 +614,10 @@ void GraphDocument::Disconnect(u32 link)
     {
         return;
     }
-    graph::BeginCommandGroup(m_Graph);
+    undo::BeginStep(m_Graph.m_History, "Disconnect");
     graph::RemoveLink(m_Graph, m_LinkHandles[link]);
-    graph::EndCommandGroup(m_Graph);
-    PushEntry("Disconnect", true, false);
+    undo::EndStep(m_Graph.m_History);
+    BumpRevision();
 }
 
 void GraphDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames)
@@ -471,48 +644,50 @@ void GraphDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u
     {
         return;
     }
-    if (!removedNodes.empty())
+    undo::BeginStep(m_Graph.m_History, "Delete");
+    for (graph::NodeHandle handle : removedNodes)
     {
-        graph::BeginCommandGroup(m_Graph);
-        for (graph::NodeHandle handle : removedNodes)
-        {
-            graph::RemoveNode(m_Graph, handle);
-        }
-        graph::EndCommandGroup(m_Graph);
+        graph::RemoveNode(m_Graph, handle);
     }
-    PushEntry("Delete", !removedNodes.empty(), hasSelectedFrame);
     if (hasSelectedFrame)
     {
-        Sidecar& sidecar = m_Sidecar;
+        const std::vector<ui::FrameRow> beforeFrames = m_Sidecar.m_Frames;
+        const std::vector<std::string> beforeTitles = m_Sidecar.m_FrameTitles;
         std::vector<ui::FrameRow> keptFrames;
         std::vector<std::string> keptFrameTitles;
-        for (u32 f = 0; f < sidecar.m_Frames.size(); ++f)
+        for (u32 f = 0; f < m_Sidecar.m_Frames.size(); ++f)
         {
             if (f < frames.size() && frames[f])
             {
                 continue;
             }
-            keptFrames.push_back(sidecar.m_Frames[f]);
-            keptFrameTitles.push_back(sidecar.m_FrameTitles[f]);
+            keptFrames.push_back(m_Sidecar.m_Frames[f]);
+            keptFrameTitles.push_back(m_Sidecar.m_FrameTitles[f]);
         }
-        sidecar.m_Frames = std::move(keptFrames);
-        sidecar.m_FrameTitles = std::move(keptFrameTitles);
+        m_Sidecar.m_Frames = std::move(keptFrames);
+        m_Sidecar.m_FrameTitles = std::move(keptFrameTitles);
         RebindFrameTitles();
-        BumpRevision();
+        RecordFrames(beforeFrames, beforeTitles);
     }
+    undo::EndStep(m_Graph.m_History);
+    BumpRevision();
 }
 
 void GraphDocument::ToggleFlag(std::span<const u8> nodes, u32 flag)
 {
-    PushEntry(flag == ui::NODE_BYPASSED ? "Bypass" : "Toggle", false, true);
     EnsureView();
+    undo::BeginStep(m_Graph.m_History, flag == ui::NODE_BYPASSED ? "Bypass" : "Toggle");
     for (u32 i = 0; i < m_NodeHandles.size() && i < nodes.size(); ++i)
     {
         if (nodes[i])
         {
-            m_Sidecar.m_Nodes[m_NodeHandles[i].m_Index].m_Flags ^= flag;
+            const u32 slot = m_NodeHandles[i].m_Index;
+            const ui::NodeRow before = m_Sidecar.m_Nodes[slot];
+            m_Sidecar.m_Nodes[slot].m_Flags ^= flag;
+            RecordNodeRow(slot, before);
         }
     }
+    undo::EndStep(m_Graph.m_History);
     BumpRevision();
 }
 
@@ -520,15 +695,21 @@ void GraphDocument::SetActiveNode(u32 node)
 {
     EnsureView();
     const graph::NodeHandle target = NodeAt(node);
-    PushEntry("Set active", false, true);
+    undo::BeginStep(m_Graph.m_History, "Set active");
     for (graph::NodeHandle handle : m_NodeHandles)
     {
-        m_Sidecar.m_Nodes[handle.m_Index].m_Flags &= ~ui::NODE_ACTIVE;
+        const ui::NodeRow before = m_Sidecar.m_Nodes[handle.m_Index];
+        if (handle == target)
+        {
+            m_Sidecar.m_Nodes[handle.m_Index].m_Flags |= ui::NODE_ACTIVE;
+        }
+        else
+        {
+            m_Sidecar.m_Nodes[handle.m_Index].m_Flags &= ~ui::NODE_ACTIVE;
+        }
+        RecordNodeRow(handle.m_Index, before);
     }
-    if (target.m_Generation != 0)
-    {
-        m_Sidecar.m_Nodes[target.m_Index].m_Flags |= ui::NODE_ACTIVE;
-    }
+    undo::EndStep(m_Graph.m_History);
     BumpRevision();
 }
 
@@ -539,13 +720,12 @@ void GraphDocument::SetNodeWidth(u32 node, f32 width)
     {
         return;
     }
-    const u32 key = 0x80000000u | node;
-    if (key != m_CoalesceKey || m_Undo.empty())
-    {
-        PushEntry("Resize", false, true);
-        m_CoalesceKey = key;
-    }
+    const u64 dragKey = COALESCE_NODE_WIDTH | handle.m_Index;  // one undo step per drag of the width
+    undo::BeginStep(m_Graph.m_History, "Resize", dragKey);
+    const ui::NodeRow before = m_Sidecar.m_Nodes[handle.m_Index];
     m_Sidecar.m_Nodes[handle.m_Index].m_Width = width;
+    RecordNodeRow(handle.m_Index, before);
+    undo::EndStep(m_Graph.m_History);
     BumpRevision();
 }
 
@@ -567,7 +747,7 @@ void GraphDocument::EditNodeFields(u32 node, std::span<const u8> selection, std:
             selectedSlots.push_back(m_NodeHandles[i].m_Index);
         }
     }
-    NodeFieldChanges changes = PlanNodeFieldChanges
+    const NodeFieldChanges changes = PlanNodeFieldChanges
     (
         m_Sidecar.m_Nodes,
         liveSlots,
@@ -580,20 +760,22 @@ void GraphDocument::EditNodeFields(u32 node, std::span<const u8> selection, std:
         return;
     }
     ApplyNodeFieldChanges(m_Sidecar.m_Nodes, changes, true);
-    UndoEntry* newest = m_Undo.empty() ? nullptr : &m_Undo.back();
-    if (newest != nullptr && changes.m_CoalesceKey != 0 && changes.m_CoalesceKey == m_FieldCoalesceKey &&
-        CanMergeNodeFieldChanges(newest->m_Fields, changes))
+    // One change per field of each node it reached; one drag of a field (same coalesce key) stays one undo step.
+    undo::BeginStep(m_Graph.m_History, changes.m_Label.c_str(), changes.m_CoalesceKey);
+    for (const NodeFieldChange& change : changes.m_Changes)
     {
-        MergeNodeFieldChanges(newest->m_Fields, changes);  // one drag of a field is one undo step
+        char path[undo::PATH_CAPACITY];
+        std::snprintf(path, sizeof(path), "node %u settings +%u", change.m_Node, change.m_Offset);
+        undo::ChangeDesc desc;
+        desc.m_Domain = &GRAPH_DOCUMENT_CHANGES;
+        desc.m_Op = static_cast<u16>(GraphDocumentOp::NODE_SETTINGS);
+        desc.m_TargetIndex = change.m_Node;
+        desc.m_Offset = change.m_Offset;
+        desc.m_Path = path;
+        const u8* const bytes = changes.m_Bytes.data() + change.m_ByteBegin;
+        undo::RecordChange(m_Graph.m_History, desc, { bytes, change.m_Size }, { bytes + change.m_Size, change.m_Size });
     }
-    else
-    {
-        const u64 key = changes.m_CoalesceKey;
-        PushEntry("Edit", false, false);
-        m_Undo.back().m_FieldLabel = changes.m_Label;
-        m_Undo.back().m_Fields = std::move(changes);
-        m_FieldCoalesceKey = key;
-    }
+    undo::EndStep(m_Graph.m_History);
     BumpRevision();
 }
 
@@ -604,21 +786,16 @@ void GraphDocument::SetSocketValue(u32 socket, f32 value)
     {
         return;
     }
-    ui::SocketRow& row = m_Sidecar.m_Sockets[m_SocketHandles[socket].m_Index];
-    if (row.m_Value == value)
+    const u32 slot = m_SocketHandles[socket].m_Index;
+    if (m_Sidecar.m_Sockets[slot].m_Value == value)
     {
         return;
     }
-    if (socket == m_CoalesceKey && !m_Undo.empty())  // one undo step per drag of a value
-    {
-        BumpRevision();
-    }
-    else
-    {
-        PushEntry("Edit value", false, true);
-        m_CoalesceKey = socket;
-    }
-    m_Sidecar.m_Sockets[m_SocketHandles[socket].m_Index].m_Value = value;
+    undo::BeginStep(m_Graph.m_History, "Edit value", COALESCE_SOCKET_VALUE | slot);  // one undo step per drag of a value
+    const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
+    m_Sidecar.m_Sockets[slot].m_Value = value;
+    RecordSocketRow(slot, before);
+    undo::EndStep(m_Graph.m_History);
     BumpRevision();
 }
 
@@ -629,8 +806,12 @@ void GraphDocument::SetSocketColor(u32 socket, const ui::ColorRgba& color)
     {
         return;
     }
-    PushEntry("Edit colour", false, true);
-    m_Sidecar.m_Sockets[m_SocketHandles[socket].m_Index].m_Color = color;
+    const u32 slot = m_SocketHandles[socket].m_Index;
+    undo::BeginStep(m_Graph.m_History, "Edit colour");
+    const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
+    m_Sidecar.m_Sockets[slot].m_Color = color;
+    RecordSocketRow(slot, before);
+    undo::EndStep(m_Graph.m_History);
     BumpRevision();
 }
 
@@ -659,7 +840,8 @@ void GraphDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
     {
         return;
     }
-    PushEntry("Frame", false, true);
+    const std::vector<ui::FrameRow> beforeFrames = m_Sidecar.m_Frames;
+    const std::vector<std::string> beforeTitles = m_Sidecar.m_FrameTitles;
     box = ui::ExpandRect(box, FRAME_PADDING);
     box.min.y -= ui::FRAME_HEADER_HEIGHT;
     m_Sidecar.m_FrameTitles.emplace_back(title);
@@ -669,77 +851,35 @@ void GraphDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
     frame.m_NestingDepth = static_cast<u8>(m_Sidecar.m_Frames.size() % 3);
     m_Sidecar.m_Frames.push_back(frame);
     RebindFrameTitles();
+    undo::BeginStep(m_Graph.m_History, "Frame");
+    RecordFrames(beforeFrames, beforeTitles);
+    undo::EndStep(m_Graph.m_History);
     BumpRevision();
 }
 
+// ---- Navigation ------------------------------------------------------------------------------------------------------
+
 bool GraphDocument::Undo()
 {
-    if (m_Undo.empty())
+    if (!undo::CanUndo(m_Graph.m_History))
     {
         return false;
     }
-    UndoEntry entry = std::move(m_Undo.back());
-    m_Undo.pop_back();
-    UndoEntry redo;
-    redo.m_Label = entry.m_Label;
-    redo.m_HasGraphStep = entry.m_HasGraphStep;
-    redo.m_HasUiSnapshot = entry.m_HasUiSnapshot;
-    redo.m_FieldLabel = entry.m_FieldLabel;
-    if (!entry.m_Fields.m_Changes.empty())
-    {
-        ApplyNodeFieldChanges(m_Sidecar.m_Nodes, entry.m_Fields, false);
-        redo.m_Fields = std::move(entry.m_Fields);
-    }
-    if (entry.m_HasUiSnapshot)
-    {
-        redo.m_Snapshot = std::move(m_Sidecar);
-        m_Sidecar = std::move(entry.m_Snapshot);
-        RebindFrameTitles();
-    }
-    if (entry.m_HasGraphStep)
-    {
-        graph::Undo(m_Graph);
-    }
-    m_Redo.push_back(std::move(redo));
-    m_CoalesceKey = ui::INVALID_INDEX;
-    m_FieldCoalesceKey = 0;
-    BumpRevision();
-    return true;
+    return FinishNavigation(undo::Undo(m_Graph.m_History, MakeBindings()));
 }
 
 bool GraphDocument::Redo()
 {
-    if (m_Redo.empty())
+    if (!undo::CanRedo(m_Graph.m_History))
     {
         return false;
     }
-    UndoEntry entry = std::move(m_Redo.back());
-    m_Redo.pop_back();
-    UndoEntry undo;
-    undo.m_Label = entry.m_Label;
-    undo.m_HasGraphStep = entry.m_HasGraphStep;
-    undo.m_HasUiSnapshot = entry.m_HasUiSnapshot;
-    undo.m_FieldLabel = entry.m_FieldLabel;
-    if (!entry.m_Fields.m_Changes.empty())
-    {
-        ApplyNodeFieldChanges(m_Sidecar.m_Nodes, entry.m_Fields, true);
-        undo.m_Fields = std::move(entry.m_Fields);
-    }
-    if (entry.m_HasUiSnapshot)
-    {
-        undo.m_Snapshot = std::move(m_Sidecar);
-        m_Sidecar = std::move(entry.m_Snapshot);
-        RebindFrameTitles();
-    }
-    if (entry.m_HasGraphStep)
-    {
-        graph::Redo(m_Graph);
-    }
-    m_Undo.push_back(std::move(undo));
-    m_CoalesceKey = ui::INVALID_INDEX;
-    m_FieldCoalesceKey = 0;
-    BumpRevision();
-    return true;
+    return FinishNavigation(undo::Redo(m_Graph.m_History, MakeBindings()));
+}
+
+bool GraphDocument::JumpToStep(u32 step)
+{
+    return FinishNavigation(undo::JumpToStep(m_Graph.m_History, MakeBindings(), step));
 }
 
 NodeSettings GraphDocument::StoredNodeSettings(u32 node) const
