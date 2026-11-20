@@ -2,6 +2,7 @@
 // Reserve / commit / decommit and read-only file mapping: Windows (VirtualAlloc, CreateFileMapping) and the
 // Linux kernel family (mmap, mprotect, madvise).
 #include <platform/VirtualMemory.h>
+#include <platform/WidePath.h>
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
@@ -142,8 +143,7 @@ namespace platform
     {
         file = MappedFile{};
         wchar_t widePath[WIDE_PATH_CAPACITY];
-        if (path == nullptr ||
-            MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, widePath, static_cast<int>(WIDE_PATH_CAPACITY)) <= 0)
+        if (!platform::detail::ConvertUtf8ToWidePath(path, widePath, static_cast<int>(WIDE_PATH_CAPACITY)))
         {
             return PlatformStatus::INVALID_ARGUMENT;
         }

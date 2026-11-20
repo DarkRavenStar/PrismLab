@@ -332,7 +332,6 @@ TEST_CASE(SceneBuildersMakeBlendedMaskedAndTransformedMaterials)
     TEST_CHECK(coated == 4 && usingSecondSet == 1);
 }
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Json.h>
 #include <reflect/Registry.h>
 
@@ -378,4 +377,3 @@ TEST_CASE(MaterialStructsAreReflectedAndSerialise)
     TEST_REQUIRE(reflect::ReadJson(text, &samplerBack, *samplerType).m_IsOk);
     TEST_CHECK(samplerBack.m_WrapU == SamplerWrap::CLAMP_TO_EDGE && !samplerBack.m_UsesMips);
 }
-#endif

@@ -6,6 +6,7 @@
 #include <editor/Workspace.h>
 #include <platform/FileWrite.h>
 #include <reflect/Json.h>
+#include <platform/FileRead.h>
 
 namespace editor
 {
@@ -23,22 +24,7 @@ void SetError(std::string* error, const std::string& text)
 
 bool ReadWholeFile(const char* path, std::string& text)
 {
-    std::FILE* file = std::fopen(path, "rb");
-    if (file == nullptr)
-    {
-        return false;
-    }
-    char buffer[4096];
-    size_t count = 0;
-    text.clear();
-    while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
-    {
-        text.append(buffer, count);
-    }
-    // fread returns 0 at the end of the file and on an error alike: only ferror tells a short read from a whole file.
-    const bool isReadError = std::ferror(file) != 0;
-    std::fclose(file);
-    return !isReadError;
+    return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
 }
 
 // True when following the links from some node leads back to it. Kahn's algorithm: nodes with no incoming link are peeled
@@ -359,7 +345,7 @@ bool OpenDocumentFromPath(Workspace& workspace, const char* path)
 {
     if (workspace.m_Engine.m_Registry == nullptr)
     {
-        LogToWorkspace(workspace, LogLevel::ERR, "Open: reflection is not built in");
+        LogToWorkspace(workspace, LogLevel::ERR, "Open: the workspace has no reflection registry");
         return false;
     }
     std::string error;

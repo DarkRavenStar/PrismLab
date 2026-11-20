@@ -6,6 +6,7 @@
 
 #include <platform/FileWrite.h>
 #include <reflect/Json.h>
+#include <platform/FileRead.h>
 
 namespace editor
 {
@@ -64,21 +65,8 @@ bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const
 
 bool LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
 {
-    std::FILE* file = std::fopen(path, "rb");
-    if (file == nullptr)
-    {
-        return false;
-    }
     std::string text;
-    char buffer[4096];
-    size_t count = 0;
-    while ((count = std::fread(buffer, 1, sizeof buffer, file)) > 0)
-    {
-        text.append(buffer, count);
-    }
-    const bool isReadError = std::ferror(file) != 0;  // a short read is not a whole file
-    std::fclose(file);
-    if (isReadError)
+    if (platform::ReadWholeFile(path, text) != platform::PlatformStatus::OK)
     {
         return false;
     }

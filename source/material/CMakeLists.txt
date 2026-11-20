@@ -5,7 +5,7 @@ add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp Ir.cpp Co
     MaterialXDocument.cpp MaterialXMapping.cpp MaterialXExport.cpp MaterialXImport.cpp MaterialXBatch.cpp)
 add_library(prismlab::material ALIAS prismlab_material)
 target_include_directories(prismlab_material PUBLIC ..)
-target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core engine::jobs engine::profile engine::compress)
+target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core engine::jobs engine::profile engine::compress engine::platform)
 engine_target_warnings(prismlab_material)
 
 # MaterialX 1.39.5 (Apache-2.0, thirdparty/materialx; THIRD_PARTY_NOTICES.md): MaterialXCore and MaterialXFormat with the
@@ -60,14 +60,9 @@ if(NOT WIN32)
     target_link_libraries(prismlab_material PUBLIC Threads::Threads)
 endif()
 
-if(TARGET metagen)
-    metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES nodes/material_nodes.meta)
-else()
-    # Cross build without a host metagen (android): the library builds, RegisterNodeRecords returns false.
-    target_compile_definitions(prismlab_material PRIVATE PRISMLAB_MATERIAL_NO_CATALOG)
-endif()
+metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES nodes/material_nodes.meta)
 
-if(PRISMLAB_BUILD_TESTS AND TARGET metagen)
+if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_material_tests SOURCES tests/MaterialTests.cpp tests/MaterialXTests.cpp LIBS prismlab::material)
     target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/tests")
     add_executable(prismlab_material_bench bench/MaterialBench.cpp)

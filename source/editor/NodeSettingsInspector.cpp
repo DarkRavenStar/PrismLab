@@ -7,17 +7,13 @@
 #include <scene/SceneJson.h>
 #include <ui/Canvas.h>
 #include <ui/Inspector.h>
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <ui/UiReflection.h>
-#endif
 
 #include "imgui.h"
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Registry.h>
 
 REFLECT_DECLARE_MODULE(prismlab_editor_lib);
-#endif
 
 namespace editor
 {
@@ -45,7 +41,6 @@ void WriteNodeSettings(ui::NodeRow& row, const NodeSettings& settings)
     row.m_Width = settings.m_Width;
 }
 
-#if defined(PRISMLAB_HAS_REFLECT)
 bool RegisterEditorReflection(reflect::Registry& registry)
 {
     MetaRegister_prismlab_editor_lib(registry);
@@ -86,25 +81,4 @@ bool DrawNodeSettingsInspector(const NodeSettingsInspector& inspector, NodeSetti
     }
     return edits.size() > firstEdit;
 }
-#else
-bool RegisterEditorReflection(reflect::Registry&)
-{
-    return false;
-}
-
-bool BindNodeSettingsInspector(NodeSettingsInspector&, const reflect::Registry&)
-{
-    return false;
-}
-
-bool IsReflectionAvailable(const NodeSettingsInspector&)
-{
-    return false;
-}
-
-bool DrawNodeSettingsInspector(const NodeSettingsInspector&, NodeSettings&, std::vector<ui::FieldEdit>&)
-{
-    return false;
-}
-#endif
 }  // namespace editor

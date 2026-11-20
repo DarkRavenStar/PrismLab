@@ -21,6 +21,7 @@ Baseline: minSdk 29 (Android 10), Vulkan 1.1; compileSdk and targetSdk 36.
 Evidence: a built APK shows that it compiles; a logged startup on the emulator shows that it runs.
 """
 import argparse
+import importlib.util
 import os
 import re
 import shutil
@@ -163,10 +164,23 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
+def host_metagen():
+    """metagen built for this machine (tools/toolchains.py host-metagen): the APK's CMake run generates its reflection code
+    with it, because a metagen built for Android could not run here."""
+    spec = importlib.util.spec_from_file_location("toolchains", ROOT / "tools" / "toolchains.py")
+    toolchains = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(toolchains)
+    path, log = toolchains.host_metagen()
+    if path is None:
+        raise SystemExit("android.py: could not build tools/metagen for this machine:\n" + "\n".join(log.strip().splitlines()[-25:]))
+    return path
+
+
 def generate_host(abi, found, render_app=False):
     need = missing(found, ("sdk", "ndk", "jdk"))
     if need:
         raise SystemExit("android.py: missing " + ", ".join(need) + " (run `doctor`)")
+    metagen = host_metagen()
     generator = SDL_DIR / "build-scripts" / "create-android-project.py"
     if not generator.exists():
         raise SystemExit("android.py: SDL source missing; run python -I tools/deps.py init")
@@ -189,7 +203,8 @@ def generate_host(abi, found, render_app=False):
     text = replace_once(text, "minSdkVersion 21", f"minSdkVersion {MIN_SDK}")
     text = re.sub(r"targetSdkVersion \d+", f"targetSdkVersion {TARGET_SDK}", text)
     text = replace_once(text, 'arguments "-DANDROID_PLATFORM=android-21", "-DANDROID_STL=c++_static"',
-                        f'arguments "-DANDROID_PLATFORM=android-{MIN_SDK}", "-DANDROID_STL=c++_shared", "-DPRISMLAB_BUILD_TESTS=OFF"'
+                        f'arguments "-DANDROID_PLATFORM=android-{MIN_SDK}", "-DANDROID_STL=c++_shared", "-DPRISMLAB_BUILD_TESTS=OFF", '
+                        + f'"-DMETAGEN_EXECUTABLE={metagen.as_posix()}"'
                         + (', "-DPRISMLAB_ANDROID_RENDER_APP=ON"' if render_app else ""))
     text = replace_once(text, "abiFilters 'arm64-v8a'", f"abiFilters '{abi}'")
     text = replace_once(text, "path 'jni/CMakeLists.txt'", f"path file('{(ROOT / 'CMakeLists.txt').as_posix()}')")

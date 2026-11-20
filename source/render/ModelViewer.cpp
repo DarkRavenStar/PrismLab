@@ -10,6 +10,7 @@
 
 #include <SDL3/SDL.h>
 #include <core/Log.h>
+#include <platform/FileRead.h>
 #include <profile/Profile.h>
 
 #include "TextureCache.h"
@@ -787,15 +788,7 @@ constexpr u32 GRAPH_KEY_PART = 0;
 
 bool ReadTextFile(const std::string& path, std::string& out)
 {
-    size_t size = 0;
-    void* data = SDL_LoadFile(path.c_str(), &size);
-    if (data == nullptr)
-    {
-        return false;
-    }
-    out.assign(static_cast<const char*>(data), size);
-    SDL_free(data);
-    return true;
+    return platform::ReadWholeFile(path.c_str(), out) == platform::PlatformStatus::OK;
 }
 }  // namespace
 

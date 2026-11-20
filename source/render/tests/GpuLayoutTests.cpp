@@ -11,7 +11,6 @@
 #include <render/RenderReflection.h>
 #include <test/TestFramework.h>
 
-#if defined(PRISMLAB_HAS_REFLECT)
 namespace
 {
 std::string ReadTextFile(const std::string& path)
@@ -111,4 +110,3 @@ TEST_CASE(GpuRecordStructsMatchTheShaderDeclarations)
         TEST_CHECK(generated == handWritten);
     }
 }
-#endif

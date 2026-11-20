@@ -89,8 +89,7 @@ struct NodeCatalog
     }
 };
 
-// Adds the generated @node records of nodes/*.meta to `registry`; false when this build has no metagen output
-// (cross builds without a host metagen).
+// Adds the generated @node records of nodes/*.meta to `registry`. Always true: the generated records are part of every build.
 bool RegisterNodeRecords(reflect::Registry& registry);
 bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& catalog, std::string* errors);
 u32 FindNodeType(const NodeCatalog& catalogue, std::string_view name);

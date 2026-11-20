@@ -706,7 +706,6 @@ bool PostOutlinerPropagate(TestContext& context)
     return IsNear(world.m_Values[3], 10.0f, 1e-4f) && IsNear(world.m_Values[7], 2.0f, 1e-4f);
 }
 
-#if defined(PRISMLAB_HAS_REFLECT)
 // The scene saved through reflection and loaded back gives the same names, parents and world matrices.
 void PreOutlinerJson(TestContext& context, i32 caseFrame)
 {
@@ -737,7 +736,6 @@ bool PostOutlinerJson(TestContext&)
 {
     return g_CaseMemory.m_LinkCount == 1;
 }
-#endif
 
 const SelfTestCase CASES[] = {
     { "wheel zooms at the cursor (the world point under it stays put)", 6, PreWheel, PostWheel },
@@ -779,9 +777,7 @@ const SelfTestCase CASES[] = {
       PreOutlinerUndoKey,
       PostOutlinerUndoKey },
     { "outliner: moving a node moves its children's world matrices", 5, PreOutlinerPropagate, PostOutlinerPropagate },
-#if defined(PRISMLAB_HAS_REFLECT)
     { "outliner: the scene round-trips through reflected JSON", 4, PreOutlinerJson, PostOutlinerJson },
-#endif
 };
 constexpr u32 CASE_COUNT = static_cast<u32>(sizeof(CASES) / sizeof(CASES[0]));
 }  // namespace

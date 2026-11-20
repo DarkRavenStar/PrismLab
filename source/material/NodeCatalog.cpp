@@ -6,9 +6,7 @@
 #include <material/NodeCatalog.h>
 #include <reflect/Registry.h>
 
-#ifndef PRISMLAB_MATERIAL_NO_CATALOG
 REFLECT_DECLARE_MODULE(prismlab_material);
-#endif
 
 namespace material
 {
@@ -425,18 +423,11 @@ bool AddNodeType(NodeCatalog& catalog, const reflect::Record& record, std::strin
 }
 } // namespace
 
-#ifdef PRISMLAB_MATERIAL_NO_CATALOG
-bool RegisterNodeRecords(reflect::Registry& /*registry: this build has no generated records*/)
-{
-    return false;
-}
-#else
 bool RegisterNodeRecords(reflect::Registry& registry)
 {
     MetaRegister_prismlab_material(registry);
     return true;
 }
-#endif
 
 bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& out, std::string* errors)
 {

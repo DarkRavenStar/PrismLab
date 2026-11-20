@@ -95,6 +95,6 @@ bool OutlinerRedo(OutlinerPanel& panel);
 bool OutlinerSave(OutlinerPanel& panel);  // m_ScenePath, through reflection
 bool OutlinerLoad(OutlinerPanel& panel);
 
-// The Outliner window (ImGui). Needs the reflection build for the inspector section and for save / load.
+// The Outliner window (ImGui). The inspector section and save / load read the reflected scene types.
 void DrawOutlinerPanel(OutlinerPanel& panel);
 }  // namespace editor

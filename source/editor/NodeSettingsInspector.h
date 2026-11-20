@@ -1,6 +1,5 @@
 // source/editor/NodeSettingsInspector.h
-// Inspector widgets generated from engine/reflect type tables. Available when the build has metagen (PRISMLAB_HAS_REFLECT);
-// cross builds without a host metagen (Android) keep the hand-written inspector.
+// Inspector widgets generated from engine/reflect type tables.
 #pragma once
 
 #include <span>
@@ -26,9 +25,9 @@ struct NodeSettingsInspector
 };
 
 // Adds the editor's reflected types to `registry` (the application calls this once at start-up, before Finalize).
-// False when reflection is not built in.
+// Always true: the generated registration code is part of every build.
 bool RegisterEditorReflection(reflect::Registry& registry);
-// Looks the NodeSettings type up in a finalized registry. False when reflection is not built in or the type is missing.
+// Looks the NodeSettings type up in a finalized registry. False when the type is missing from the registry.
 bool BindNodeSettingsInspector(NodeSettingsInspector& inspector, const reflect::Registry& registry);
 bool IsReflectionAvailable(const NodeSettingsInspector& inspector);
 

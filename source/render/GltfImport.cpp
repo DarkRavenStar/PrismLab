@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <core/LibraryAllocators.h>
+#include <platform/FileRead.h>
 
 #define CGLTF_IMPLEMENTATION
 #include <cgltf/cgltf.h>
@@ -71,18 +72,7 @@ void Warn(ImportContext& context, const std::string& text)
 // Reads a whole file; false when it cannot be opened.
 bool ReadFileBytes(const std::string& path, std::vector<u8>& bytes)
 {
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (file == nullptr)
-    {
-        return false;
-    }
-    std::fseek(file, 0, SEEK_END);
-    const long size = std::ftell(file);
-    std::fseek(file, 0, SEEK_SET);
-    bytes.resize(size > 0 ? static_cast<size_t>(size) : 0);
-    const size_t got = bytes.empty() ? 0 : std::fread(bytes.data(), 1, bytes.size(), file);
-    std::fclose(file);
-    return got == bytes.size();
+    return platform::ReadWholeFile(path.c_str(), bytes) == platform::PlatformStatus::OK;
 }
 
 u32 IndexOfImage(const ImportContext& context, const cgltf_image* image)

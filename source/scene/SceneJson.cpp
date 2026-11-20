@@ -6,19 +6,18 @@
 #include <utility>
 #include <vector>
 
+#include <platform/FileRead.h>
 #include <platform/FileWrite.h>
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Json.h>
 
 REFLECT_DECLARE_MODULE(prismlab_scene);
-#endif
 
 namespace scene
 {
 namespace
 {
-const char* const NOT_BUILT_IN = "reflection is not built in";
+const char* const SCENE_TYPES_MISSING = "the scene types are not in the registry";
 
 // `error` may be null: callers that only want the yes or no pass nothing.
 void SetError(std::string* error, const std::string& text)
@@ -29,28 +28,13 @@ void SetError(std::string* error, const std::string& text)
     }
 }
 
-// False on a missing file and on a read error (fread returns 0 for both the end and an error: ferror tells them apart).
+// False on a missing file and on a read error.
 bool ReadWholeFile(const char* path, std::string& text)
 {
-    std::FILE* file = std::fopen(path, "rb");
-    if (file == nullptr)
-    {
-        return false;
-    }
-    char buffer[4096];
-    size_t count = 0;
-    text.clear();
-    while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
-    {
-        text.append(buffer, count);
-    }
-    const bool isReadError = std::ferror(file) != 0;
-    std::fclose(file);
-    return !isReadError;
+    return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
 }
 }  // namespace
 
-#if defined(PRISMLAB_HAS_REFLECT)
 void RegisterSceneReflection(reflect::Registry& registry)
 {
     REFLECT_MODULE_FUNCTION(prismlab_scene)(registry);
@@ -114,38 +98,13 @@ SceneCheck SceneFromJson(SceneTables& scene, std::string_view text, const reflec
     scene.m_SourceNodes = std::move(incoming.m_SourceNodes);
     return RebuildRuntime(scene);
 }
-#else
-void RegisterSceneReflection(reflect::Registry&)
-{
-}
-
-const reflect::TypeInfo* SceneTablesType(const reflect::Registry&)
-{
-    return nullptr;
-}
-
-const reflect::TypeInfo* NodeRecordType(const reflect::Registry&)
-{
-    return nullptr;
-}
-
-std::string SceneToJson(SceneTables&, const reflect::Registry&, bool)
-{
-    return {};
-}
-
-SceneCheck SceneFromJson(SceneTables&, std::string_view, const reflect::Registry&)
-{
-    return { .m_IsValid = false, .m_Message = NOT_BUILT_IN };
-}
-#endif
 
 bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error)
 {
     std::string text = SceneToJson(scene, registry, true);
     if (text.empty())
     {
-        SetError(error, NOT_BUILT_IN);
+        SetError(error, SCENE_TYPES_MISSING);
         return false;
     }
     text += '\n';

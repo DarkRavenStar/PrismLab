@@ -17,6 +17,8 @@
 #include <compress/Compress.h>
 #include <core/Hash.h>
 #include <jobs/JobSystem.h>
+#include <platform/FileRead.h>
+#include <platform/FileWrite.h>
 #include <material/DxcInProcess.h>
 #include <material/ShaderService.h>
 
@@ -205,6 +207,7 @@ ProcessResult RunProcess(
     }
     CloseHandle(nullDevice);
 #else
+    MARK_UNUSED(dxilFolder);  // only the Windows path builds an environment block
     std::vector<char*> argv;
     for (const std::string& a : args)
     {
@@ -285,31 +288,13 @@ fs::path MakePrivateDirectory(const char* prefix)
 
 bool ReadFileContents(const fs::path& path, std::string& out)
 {
-    std::FILE* file = std::fopen(path.string().c_str(), "rb");
-    if (!file)
-    {
-        return false;
-    }
-    out.clear();
-    char buffer[16384];
-    size_t got = 0;
-    while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
-    {
-        out.append(buffer, got);
-    }
-    std::fclose(file);
-    return true;
+    return platform::ReadWholeFile(path.string().c_str(), out) == platform::PlatformStatus::OK;
 }
 
 bool WriteFileContents(const fs::path& path, const void* data, size_t size)
 {
-    std::FILE* file = std::fopen(path.string().c_str(), "wb");
-    if (!file)
-    {
-        return false;
-    }
-    const bool ok = std::fwrite(data, 1, size, file) == size;
-    return std::fclose(file) == 0 && ok;
+    return platform::WriteFileAtomically(path.string().c_str(), std::span<const u8>(static_cast<const u8*>(data), size)) ==
+           platform::PlatformStatus::OK;
 }
 
 std::string Hex(u64 v)

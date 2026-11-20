@@ -6,7 +6,7 @@
 // older builds load; a file with a newer m_Version than this build reads is refused (ValidateDocumentFile).
 // Nodes are stored by catalogue name (not row), links and values by node index and socket position, so the file survives a
 // reordered catalogue. Undo history is not saved.
-// Needs the metagen build (PRISMLAB_HAS_REFLECT) and the material catalogue; otherwise every call reports why it cannot work.
+// Needs the material catalogue; without it every call reports why it cannot work.
 //
 // USAGE:
 //   std::string error;

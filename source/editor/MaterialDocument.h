@@ -23,7 +23,7 @@
 
 namespace editor
 {
-// False in builds without metagen output (cross builds): there is no node catalogue, the material scenes do not exist.
+// False when the node catalogue did not build from the generated records (an error in nodes/*.meta): the material scenes do not exist.
 bool IsMaterialSceneAvailable();
 // "pbr": a small OpenPBR material (checker, tint, Fresnel, roughness). "pbr_error": the same with the output unlinked,
 // to show a diagnostic on a node. nullptr for other names or when IsMaterialSceneAvailable() is false.

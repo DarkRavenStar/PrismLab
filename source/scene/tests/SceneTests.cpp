@@ -18,10 +18,8 @@
 #include <scene/SceneJson.h>
 #include <test/TestFramework.h>
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Json.h>
 #include <reflect/Registry.h>
-#endif
 
 using namespace scene;
 
@@ -383,7 +381,6 @@ TEST_CASE(SelectionFollowsRowsThroughReorders)
 }
 
 // ------------------------------------------------------------------------------------------------ reflection
-#if defined(PRISMLAB_HAS_REFLECT)
 namespace
 {
 struct SceneRegistry
@@ -545,7 +542,6 @@ TEST_CASE(SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically)
     std::filesystem::remove_all(temporaryPath);
     std::remove(path);
 }
-#endif
 
 // ------------------------------------------------------------------------------------------------ history
 TEST_CASE(RenameReparentAndTransformEditsUndoAndRedo)

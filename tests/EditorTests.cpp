@@ -323,7 +323,6 @@ TEST_CASE(EditorNodeSettingsApplyThroughTheDocumentWithUndo)
     }
 }
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Registry.h>
 #include <render/Cull.h>
 #include <render/Lights.h>
@@ -469,16 +468,12 @@ TEST_CASE(EditorSettingsRoundTripAndTolerateChangedFiles)
     TEST_CHECK(!options.m_ShowGrid && options.m_ShowMinimap && !options.m_ShowOverlays);
     TEST_CHECK(editor::ReadUserSettings(options).m_ShowGrid == settings.m_ShowGrid);
 }
-#endif
 
 #include <editor/MaterialDocument.h>
 
 TEST_CASE(EditorMaterialSceneCompilesAndShowsThumbnails)
 {
-    if (!editor::IsMaterialSceneAvailable())
-    {
-        return;  // cross build without metagen output: no node catalogue
-    }
+    TEST_REQUIRE(editor::IsMaterialSceneAvailable());
     std::unique_ptr<editor::IDocument> doc = editor::MakeScene("pbr");
     TEST_REQUIRE(doc != nullptr);
     doc->Update();
@@ -504,10 +499,7 @@ TEST_CASE(EditorMaterialSceneCompilesAndShowsThumbnails)
 
 TEST_CASE(EditorMaterialEditsRecompileAndOnlyDirtyThumbnailsAreEvaluated)
 {
-    if (!editor::IsMaterialSceneAvailable())
-    {
-        return;
-    }
+    TEST_REQUIRE(editor::IsMaterialSceneAvailable());
     std::unique_ptr<editor::IDocument> doc = editor::MakeScene("pbr");
     TEST_REQUIRE(doc != nullptr);
     doc->Update();
@@ -538,10 +530,7 @@ TEST_CASE(EditorMaterialEditsRecompileAndOnlyDirtyThumbnailsAreEvaluated)
 
 TEST_CASE(EditorMaterialDiagnosticsShowOnTheOffendingNode)
 {
-    if (!editor::IsMaterialSceneAvailable())
-    {
-        return;
-    }
+    TEST_REQUIRE(editor::IsMaterialSceneAvailable());
     std::unique_ptr<editor::IDocument> doc = editor::MakeScene("pbr_error");
     TEST_REQUIRE(doc != nullptr);
     doc->Update();
@@ -571,10 +560,7 @@ TEST_CASE(EditorMaterialDiagnosticsShowOnTheOffendingNode)
 
 TEST_CASE(EditorMaterialRefusesIncompatibleSocketTypes)
 {
-    if (!editor::IsMaterialSceneAvailable())
-    {
-        return;
-    }
+    TEST_REQUIRE(editor::IsMaterialSceneAvailable());
     std::unique_ptr<editor::IDocument> doc = editor::MakeScene("pbr");
     TEST_REQUIRE(doc != nullptr);
     const ui::GraphView view = doc->View();
@@ -587,10 +573,7 @@ TEST_CASE(EditorMaterialRefusesIncompatibleSocketTypes)
 
 TEST_CASE(EditorMaterialXExportImportReplacesTheDocument)
 {
-    if (!editor::IsMaterialSceneAvailable())
-    {
-        return;
-    }
+    TEST_REQUIRE(editor::IsMaterialSceneAvailable());
     editor::Workspace workspace;
     editor::LoadScene(workspace, "pbr");
     TEST_REQUIRE(editor::CanExportMaterialX(workspace));

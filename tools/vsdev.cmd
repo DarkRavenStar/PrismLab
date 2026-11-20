@@ -12,6 +12,10 @@ if not exist "%VSWHERE%" (
     exit /b 9009
 )
 set "VSROOT="
+rem tools/toolchains.py pins one installation per build folder and hands it over here: never pick another one (a build folder
+rem with objects of two MSVC versions fails to link, LNK1236).
+if defined PRISMLAB_VSROOT set "VSROOT=%PRISMLAB_VSROOT%"
+if not "%VSROOT%"=="" goto found
 rem Prefer VS 2022 (17.x, has the Windows SDK here); fall back to the newest install.
 for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -version [17.0^,18.0^) -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
 if not "%VSROOT%"=="" goto found

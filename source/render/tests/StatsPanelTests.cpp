@@ -8,9 +8,7 @@
 #include <test/TestFramework.h>
 
 #include <render/RenderReflection.h>
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Registry.h>
-#endif
 
 #include "ui/SdlTextureUpload.h"
 #include "ui/StatsPanel.h"
@@ -46,7 +44,6 @@ TEST_CASE(StatsPanelDrawsAFrame)
     ImGui::DestroyContext(context);
 }
 
-#if defined(PRISMLAB_HAS_REFLECT)
 // The panel lists FrameStats from the registry: one read-only row per field, nothing hand-written, and it draws.
 TEST_CASE(StatsPanelListsFrameStatsFromTheRegistry)
 {
@@ -87,7 +84,6 @@ TEST_CASE(StatsPanelListsFrameStatsFromTheRegistry)
     TEST_CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
     ImGui::DestroyContext(context);
 }
-#endif
 
 TEST_CASE(PreviewPixelsUploadToAnSdlTexture)
 {

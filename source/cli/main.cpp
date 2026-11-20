@@ -9,7 +9,6 @@
 //       Writes the built-in sample material as MaterialX.
 // Exit code: 0 success, 1 the operation failed (messages on stderr), 2 usage error.
 #include <cstdio>
-#include <cstring>
 #include <string>
 
 #include <app/Version.h>
@@ -20,6 +19,8 @@
 #include <material/NodeCatalog.h>
 #include <reflect/CommandLine.h>
 #include <reflect/Registry.h>
+#include <platform/FileRead.h>
+#include <platform/FileWrite.h>
 
 namespace
 {
@@ -42,31 +43,13 @@ struct Arguments
 
 bool ReadFile(const char* path, std::string& text)
 {
-    std::FILE* file = std::fopen(path, "rb");
-    if (!file)
-    {
-        return false;
-    }
-    char buffer[4096];
-    size_t count = 0;
-    text.clear();
-    while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
-    {
-        text.append(buffer, count);
-    }
-    std::fclose(file);
-    return true;
+    return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
 }
 
+// Atomic, like the editor's saves: a failed export never leaves half a file where a good one was.
 bool WriteFile(const char* path, const std::string& text)
 {
-    std::FILE* file = std::fopen(path, "wb");
-    if (!file)
-    {
-        return false;
-    }
-    const bool isComplete = std::fwrite(text.data(), 1, text.size(), file) == text.size();
-    return std::fclose(file) == 0 && isComplete;
+    return platform::WriteFileAtomically(path, std::string_view(text)) == platform::PlatformStatus::OK;
 }
 
 void PrintReport(const material::Report& report)
@@ -213,49 +196,6 @@ int RunMaterialX(const Arguments& arguments)
     }
     return EXIT_OK;
 }
-#if !defined(PRISMLAB_HAS_REFLECT)
-// The pre-reflection parser, kept for builds without a host metagen: each option takes one value.
-// Returns -1 when the arguments parsed and the program should carry on, else the exit code.
-int ParseByHand(int argc, char** argv, Arguments& arguments)
-{
-    for (int i = 1; i < argc; i += 2)  // each option takes one value (--version returns at once)
-    {
-        const char* argument = argv[i];
-        const char* next = i + 1 < argc ? argv[i + 1] : nullptr;
-        if (std::strcmp(argument, "--version") == 0)
-        {
-            std::printf("prismlab %s\n", app::Version());
-            return EXIT_OK;
-        }
-        if (next && std::strcmp(argument, "--import-mtlx") == 0)
-        {
-            arguments.m_ImportPath = next;
-        }
-        else if (next && std::strcmp(argument, "--export-mtlx") == 0)
-        {
-            arguments.m_ExportPath = next;
-        }
-        else if (next && std::strcmp(argument, "--hlsl") == 0)
-        {
-            arguments.m_HlslPath = next;
-        }
-        else if (next && std::strcmp(argument, "--material") == 0)
-        {
-            arguments.m_Material = next;
-        }
-        else if (next && std::strcmp(argument, "--sample") == 0)
-        {
-            arguments.m_Sample = next;
-        }
-        else
-        {
-            std::printf("%s", USAGE);
-            return EXIT_USAGE;
-        }
-    }
-    return -1;
-}
-#else
 // Flags generated from cli::CliOptions (engine/reflect/CommandLine.h); the spellings of the usage text stay as aliases.
 int ParseReflected(int argc, char** argv, cli::CliOptions& storage, Arguments& arguments)
 {
@@ -298,18 +238,13 @@ int ParseReflected(int argc, char** argv, cli::CliOptions& storage, Arguments& a
     arguments.m_Sample = storage.m_Sample.c_str();
     return -1;
 }
-#endif
 }  // namespace
 
 int main(int argc, char** argv)
 {
     Arguments arguments;
-#if defined(PRISMLAB_HAS_REFLECT)
     cli::CliOptions storage;
     const int parseResult = ParseReflected(argc, argv, storage, arguments);
-#else
-    const int parseResult = ParseByHand(argc, argv, arguments);
-#endif
     if (parseResult >= 0)
     {
         return parseResult;

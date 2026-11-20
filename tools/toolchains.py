@@ -3,6 +3,12 @@
 """Usage:
   python -I tools/toolchains.py list                      table of presets: found or missing, and where
   python -I tools/toolchains.py run <preset> -- <command>  run a command in the preset's environment (PATH, MSVC, WSL)
+  python -I tools/toolchains.py host-metagen               build tools/metagen for this machine; prints its path
+
+Cross builds (android-*, ohos-arm64) generate their reflection code with a metagen built for the build host, the way LLVM
+cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
+tools/check.py build it first (build/host-tools/metagen) and pass it to CMake as METAGEN_EXECUTABLE through the environment
+variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (engine/reflect/cmake/MetagenTool.cmake).
 
 Committed presets name compilers only (gcc, clang++, zig); nothing machine specific is written into the repository.
 Where a compiler lives is resolved here, in this order: an environment variable, then PATH, then the usual install
@@ -27,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VSDEV = ROOT / "tools" / "vsdev.cmd"
+VS_PIN = ROOT / "build" / "vs-install.txt"  # the Visual Studio this build folder uses (find_visual_studio)
 # Sanitizer presets (CMakePresets.json, tools/sanitize.py): resolved like their plain compilers, never part of "all" (they are slow).
 SANITIZER_PRESETS = ("msvc-asan", "linux-clang-asan-ubsan", "linux-clang-tsan")
 PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "ohos-arm64", "linux-gcc", "linux-clang")
@@ -82,6 +89,38 @@ def find_ninja():
 
 
 def find_visual_studio():
+    """The Visual Studio installation every MSVC-family build of this build folder uses. The first one found is written to
+    build/vs-install.txt and reused while it still exists: before this, a lookup that found no 17.x install (while an installer
+    held it, or after one more Visual Studio appeared) silently fell back to the newest, and one build folder ended up with
+    objects of MSVC 14.40 linked by MSVC 14.50 (LNK1236 "corrupt or invalid COFF sections", 2026-11-20). If the pinned install
+    is gone the search runs again and the new choice is pinned; the stale objects then need `rmdir build\\msvc`."""
+    pinned = pinned_visual_studio()
+    if pinned is not None:
+        return pinned
+    found = search_visual_studio()
+    if found is not None:
+        pin_visual_studio(found)
+    return found
+
+
+def pinned_visual_studio():
+    try:
+        text = VS_PIN.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    path = Path(text) if text else None
+    return path if path is not None and (path / "VC" / "Auxiliary" / "Build" / "vcvars64.bat").exists() else None
+
+
+def pin_visual_studio(install):
+    try:
+        VS_PIN.parent.mkdir(parents=True, exist_ok=True)
+        VS_PIN.write_text(str(install), encoding="utf-8")
+    except OSError:
+        pass  # an unwritable build folder only costs the pin
+
+
+def search_visual_studio():
     vswhere = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Microsoft Visual Studio/Installer/vswhere.exe"
     if not vswhere.exists():
         return None
@@ -180,11 +219,13 @@ def resolve(preset):
         elif preset == "clang":
             llvm = find_llvm()
             if llvm:
-                info.update(found=True, detail=f"clang++ {llvm}", path=[llvm, ninja], vsdev=True)
+                info.update(found=True, detail=f"clang++ {llvm}", path=[llvm, ninja], vsdev=True,
+                            env={"PRISMLAB_VSROOT": str(install)})
             else:
                 info["detail"] = "clang++ not found (set LLVM_ROOT)"
         else:
-            info.update(found=True, detail=f"Visual Studio {install.name}", path=[ninja], vsdev=True)
+            info.update(found=True, detail=f"Visual Studio {install.name}", path=[ninja], vsdev=True,
+                        env={"PRISMLAB_VSROOT": str(install)})
     elif preset == "zig":
         zig, ninja = find_zig(), find_ninja()
         mingw = find_mingw()
@@ -245,6 +286,64 @@ def environment(info):
 
 EXIT_TIMEOUT = 124  # the exit code `timeout` uses: the command was killed after its time limit
 
+# Host tools of the cross builds. The presets that cannot run what they build; each gets HOST_METAGEN_ENV set to the
+# host metagen (CMakePresets.json reads it into METAGEN_EXECUTABLE).
+CROSS_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")
+HOST_METAGEN_ENV = "PRISMLAB_HOST_METAGEN"
+HOST_TOOLS_DIR = ROOT / "build" / "host-tools"
+METAGEN_SOURCE = ROOT / "tools" / "metagen"
+# Host compilers tried in order for the host tools: the first that configures and builds metagen wins (one that fails, such as
+# an MSVC whose linker is broken, falls through to the next).
+HOST_TOOL_PRESETS = ("msvc", "clang", "window") if os.name == "nt" else ("native",)
+HOST_TOOL_COMPILERS = {"msvc": "cl", "clang": "clang++", "window": "g++", "native": "c++"}
+HOST_TOOL_TIMEOUT_SECONDS = 900  # configure plus build of metagen; a clean build takes about a minute
+
+
+def host_metagen_path():
+    """Where host_metagen() puts the executable (it may not exist yet)."""
+    return HOST_TOOLS_DIR / "metagen" / ("metagen.exe" if os.name == "nt" else "metagen")
+
+
+def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
+    """Configures and builds tools/metagen with a compiler of the build host into build/host-tools/metagen (Release, Ninja,
+    no tests). Incremental: a second call only checks that nothing changed. Returns (path or None, log text)."""
+    build = HOST_TOOLS_DIR / "metagen"
+    log = []
+    for preset in HOST_TOOL_PRESETS:
+        info = dict(found=True, detail="", path=[], env={}, vsdev=False, wsl=None) if preset == "native" else resolve(preset)
+        if not info["found"]:
+            log.append(f"host-metagen: {preset}: {info['detail']}")
+            continue
+        # One build folder per compiler: CMake refuses to switch the compiler of a configured folder.
+        folder = build / preset
+        configure = ["cmake", "-S", METAGEN_SOURCE.as_posix(), "-B", folder.as_posix(), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+                     f"-DCMAKE_CXX_COMPILER={HOST_TOOL_COMPILERS[preset]}", "-DMETAGEN_BUILD_TESTS=OFF"]
+        code, out = invoke(preset, configure, ROOT, info, timeout)
+        log.append(f"host-metagen: {preset} configure (exit {code})\n{out}")
+        if code != 0:
+            continue
+        code, out = invoke(preset, ["cmake", "--build", folder.as_posix(), "--target", "metagen"], ROOT, info, timeout)
+        log.append(f"host-metagen: {preset} build (exit {code})\n{out}")
+        built = folder / host_metagen_path().name
+        if code == 0 and built.exists():
+            # A stable path for the presets, whichever compiler built it.
+            target = host_metagen_path()
+            if not target.exists() or target.read_bytes() != built.read_bytes():
+                shutil.copyfile(built, target)
+            return target, "\n".join(log)
+    return None, "\n".join(log)
+
+
+def cross_environment(preset, info, timeout=HOST_TOOL_TIMEOUT_SECONDS):
+    """For a cross preset: builds the host metagen and adds HOST_METAGEN_ENV to info["env"]. Returns (ok, log text)."""
+    if preset not in CROSS_PRESETS:
+        return True, ""
+    path, log = host_metagen(timeout)
+    if path is None:
+        return False, log + "\nhost-metagen: no host compiler built tools/metagen; the cross build cannot generate its code"
+    info["env"][HOST_METAGEN_ENV] = str(path)
+    return True, log
+
 
 def kill_tree(process):
     """Kills a process and everything it started (cmd -> cmake -> ninja -> compiler would survive a plain kill)."""
@@ -285,10 +384,21 @@ def main():
             info = resolve(preset)
             print(f"{preset:<12}{'found' if info['found'] else 'MISSING':<8}{info['detail']}")
         return 0
+    if len(sys.argv) == 2 and sys.argv[1] == "host-metagen":
+        path, log = host_metagen()
+        if path is None:
+            print(log, file=sys.stderr)
+            return 1
+        print(path)
+        return 0
     if len(sys.argv) >= 4 and sys.argv[1] == "run" and sys.argv[3] == "--":
         info = resolve(sys.argv[2])
         if not info["found"]:
             print(f"{sys.argv[2]}: {info['detail']}", file=sys.stderr)
+            return 2
+        ok, log = cross_environment(sys.argv[2], info)
+        if not ok:
+            print(log, file=sys.stderr)
             return 2
         code, out = invoke(sys.argv[2], sys.argv[4:], Path.cwd(), info)
         print(out, end="")

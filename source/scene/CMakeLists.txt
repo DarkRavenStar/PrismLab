@@ -14,11 +14,8 @@ if(PRISMLAB_WITH_ENTITIES)
         target_compile_definitions(prismlab_scene PUBLIC PRISMLAB_SCENE_BACKEND_ENTITIES)
     endif()
 endif()
-if(TARGET metagen)
-    # SceneTables, NodeRecord and LocalTransform are reflected (inspector, JSON); an Android cross build has no host metagen and goes without.
-    metagen_target(prismlab_scene HEADERS Transform.h Scene.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
-    target_compile_definitions(prismlab_scene PUBLIC PRISMLAB_HAS_REFLECT)
-endif()
+# SceneTables, NodeRecord and LocalTransform are reflected (inspector, JSON).
+metagen_target(prismlab_scene HEADERS Transform.h Scene.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 engine_target_warnings(prismlab_scene)
 
 if(PRISMLAB_BUILD_TESTS)

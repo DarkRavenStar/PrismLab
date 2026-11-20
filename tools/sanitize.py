@@ -5,8 +5,11 @@
 Presets (CMakePresets.json, flags in cmake/Sanitizers.cmake): msvc-asan (Windows MSVC, AddressSanitizer),
 linux-clang-asan-ubsan and linux-clang-tsan (clang inside the WSL distribution the Linux presets use).
 Per preset: configure, build, then `ctest -L "stress|fuzz" --no-tests=error` (labels set by engine_add_tests(... LABELS)).
-Tests whose name contains "fiber" are excluded: ASan and TSan need __sanitizer_start_switch_fiber / __tsan_switch_to_fiber
-annotations around stack switches, which engine/jobs does not have yet (the exclusion is printed).
+Fibers: ASan and TSan need __sanitizer_start_switch_fiber / __tsan_switch_to_fiber annotations around stack switches, which
+engine/jobs does not have yet, so a sanitizer build defines PRISMLAB_SANITIZE_BUILD and JobWaitType::SUSPEND_FIBER runs as HELP
+(engine/jobs/Fiber.h). Nothing is excluded by name. If EXCLUDED_TESTS is ever set again, the run first checks that the pattern
+matches at least one test (`ctest -N -R`) and FAILS when it matches none: an exclusion that does nothing must not be printed as done.
+`--selftest` checks that rule.
 A preset whose toolchain is missing FAILS unless --allow-missing. Every command has a time limit. Not part of
 `check.py --compilers all` (it is slow); `check.py --sanitizers` calls this script.
 Exit code = number of failed presets. A UBSan finding aborts the test (-fno-sanitize-recover=undefined).
@@ -20,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PRESETS = ("msvc-asan", "linux-clang-asan-ubsan", "linux-clang-tsan")
 SANITIZER_LABELS = "stress|fuzz"
-EXCLUDED_TESTS = "fiber|Fiber"  # until the fiber stack-switch annotations exist
+EXCLUDED_TESTS = ""  # a ctest -E pattern; empty = nothing excluded. A non-empty pattern must match a test (see exclusion_matches)
 TEST_TIMEOUT_SECONDS = 900  # per ctest test: sanitized code runs 2x to 15x slower
 STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600}
 # ASan: container-overflow checks need an instrumented standard library; SDL and other prebuilt DLLs are not instrumented.
@@ -35,14 +38,38 @@ def load_toolchains():
     return module
 
 
+def exclusion_matches(listing, pattern):
+    """True when `pattern` (a ctest regex) matches at least one test name in `ctest -N` output `listing`."""
+    import re
+    names = re.findall(r"^\s*Test\s+#\d+:\s+(\S+)", listing, flags=re.MULTILINE)
+    return any(re.search(pattern, name) for name in names)
+
+
+def selftest():
+    listing = "Test #1: engine_jobs_tests\nTest #2: engine_core_tests\n"
+    checks = (
+        ("a pattern that matches a name", exclusion_matches(listing, "jobs"), True),
+        ("the old fiber pattern matches nothing here", exclusion_matches(listing, "fiber|Fiber"), False),
+        ("an empty listing matches nothing", exclusion_matches("", "jobs"), False),
+    )
+    failed = 0
+    for text, got, want in checks:
+        print(("ok   " if got == want else "FAIL ") + text)
+        failed += got != want
+    return failed
+
+
 def run_preset(toolchains, preset, log_dir):
     """Returns (ok, summary line)."""
     info = toolchains.resolve(preset)
+    test_command = ["ctest", "--preset", preset, "-L", SANITIZER_LABELS, "--no-tests=error",
+                    "--timeout", str(TEST_TIMEOUT_SECONDS), "-j", "4"]
+    if EXCLUDED_TESTS:
+        test_command += ["-E", EXCLUDED_TESTS]
     steps = (
         ("configure", ["cmake", "--preset", preset]),
         ("build", ["cmake", "--build", "--preset", preset]),
-        ("test", ["ctest", "--preset", preset, "-L", SANITIZER_LABELS, "-E", EXCLUDED_TESTS, "--no-tests=error",
-                  "--timeout", str(TEST_TIMEOUT_SECONDS), "-j", "4"]),
+        ("test", test_command),
     )
     for name, command in steps:
         if name == "test" and info["wsl"]:
@@ -54,14 +81,22 @@ def run_preset(toolchains, preset, log_dir):
             tail = "\n".join(out.strip().splitlines()[-15:])
             return False, f"{preset:<24}FAIL {name} (log {log_dir / (preset + '-' + name + '.log')}):\n{tail}"
         print(f"{preset}: {name} ok ({time.time() - start:.0f} s)", flush=True)
-    return True, f"{preset:<24}PASS (ctest -L \"{SANITIZER_LABELS}\", excluded: {EXCLUDED_TESTS})"
+        if name == "build" and EXCLUDED_TESTS:
+            code, listing = toolchains.invoke(preset, ["ctest", "--preset", preset, "-N"], ROOT, info, STEP_TIMEOUT_SECONDS["configure"])
+            if code != 0 or not exclusion_matches(listing, EXCLUDED_TESTS):
+                return False, f"{preset:<24}FAIL: the exclusion '{EXCLUDED_TESTS}' matches no test, so it would exclude nothing"
+    excluded = f", excluded: {EXCLUDED_TESTS}" if EXCLUDED_TESTS else ", nothing excluded (SUSPEND_FIBER runs as HELP)"
+    return True, f"{preset:<24}PASS (ctest -L \"{SANITIZER_LABELS}\"{excluded})"
 
 
 def main():
     parser = argparse.ArgumentParser(description="PrismLab sanitizer runs")
     parser.add_argument("--presets", default=",".join(DEFAULT_PRESETS))
     parser.add_argument("--allow-missing", action="store_true", help="a preset whose toolchain is missing prints SKIP instead of failing")
+    parser.add_argument("--selftest", action="store_true", help="check the exclusion rule and exit")
     options = parser.parse_args()
+    if options.selftest:
+        return selftest()
     toolchains = load_toolchains()
     log_dir = ROOT / "build" / "check-logs"
     log_dir.mkdir(parents=True, exist_ok=True)

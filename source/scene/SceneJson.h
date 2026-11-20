@@ -1,7 +1,7 @@
 // source/scene/SceneJson.h
 // Scene save / load through engine/reflect: the saved columns of SceneTables (and the reflected NodeRecord / LocalTransform) are
-// written and read by the generic JSON code, no scene-specific serialiser. Needs the metagen build (PRISMLAB_HAS_REFLECT); without
-// it every function reports "reflection is not built in".
+// written and read by the generic JSON code, no scene-specific serialiser. The registry must hold the scene types
+// (RegisterSceneReflection); otherwise every function reports "the scene types are not in the registry".
 //
 // Usage:
 //   reflect::Registry& registry = reflect::GlobalRegistry();

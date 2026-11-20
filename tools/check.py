@@ -7,7 +7,9 @@ Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus th
 Run --compilers all once before committing.
 
 Compilers (CMake presets, see tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
-linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries).
+linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries; their configure
+builds tools/metagen for this machine first (tools/toolchains.py host-metagen), and their smoke step checks that the built
+material library holds the generated node catalogue).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
   all       every preset
 A requested compiler or toolchain that is not installed FAILS (cell MISSING) unless it is named in --allow-missing.
@@ -42,6 +44,10 @@ TEST_TIMEOUT_SECONDS = 600
 # Time limit of each step in seconds: a hung step (a deadlock, a dialog, a stuck compiler) held the shared machine lock for 7.5 h.
 STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600, "smoke": 300}
 EXTRA_STEP_TIMEOUT_SECONDS = 1800  # format, lint, tools, spirv, engine and the single commands inside them
+SANITIZER_PRESET_COUNT = 3  # tools/sanitize.py DEFAULT_PRESETS
+# The sanitizer step runs configure, build and test of every preset in one script: its limit is the sum of theirs (it was the
+# 1800 s of a single lint command, which a cold run cannot finish; tools/sanitize.py has the per-command limits).
+SANITIZER_STEP_TIMEOUT_SECONDS = SANITIZER_PRESET_COUNT * (1800 + 5400 + 3600)
 MEMORY_CAP_MB = 1024  # per-process commit cap of every test (2026-11-18: two pool tests committed 20 GB and 36 GB)
 MEMORY_CAP_LAUNCHER = ROOT / "tools" / "test_memory_cap.py"
 CELL_WIDTH = 13  # fits PASS+12SKIP
@@ -50,7 +56,8 @@ GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
 ENGINE = ROOT / "engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-FORMAT_DIRS = ("source", "tests")
+FORMAT_DIRS = ("engine", "source", "tests", "tools/metagen", "tools/codeformat", "docs/style")
+FORMAT_SKIPPED_FOLDERS = ("third_party", "thirdparty", "build", "node_modules")  # vendored code and build output
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
@@ -58,6 +65,10 @@ NO_APPS = ()  # presets that build the core libraries and tests only (none now: 
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
 ANDROID_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")  # cross builds: nothing to run here (tools/android.py run and render)
 PRESET_ALIASES = {"ohos": "ohos-arm64"}
+# Cross builds cannot run what they build; their smoke step reads the symbols of this library instead (CMAKE_NM of the build)
+# and requires the generated registration of the node catalogue (metagen output of source/material/nodes/material_nodes.meta).
+GENERATED_CATALOGUE_LIBRARY = "libprismlab_material.a"
+GENERATED_CATALOGUE_SYMBOL = "MetaRegisterFile_prismlab_material_material_nodes"
 GLTF_SAMPLES_ROW = "gltf_samples"  # row in the untracked deps.local.tsv: the Models folder of a glTF-Sample-Assets clone
 GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by source/render/tests/GltfImportTests.cpp
 GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the sample-model test
@@ -143,15 +154,16 @@ def skipped_tests(ctest_output):
 
 
 def gpu_test_names(preset, info):
-    """Names of the tests that hold the gpu RESOURCE_LOCK (ctest --show-only=json-v1); empty when the list cannot be read."""
+    """Names of the tests that hold the gpu RESOURCE_LOCK (ctest --show-only=json-v1); None when the list cannot be read (the
+    caller must not read that as "no GPU tests": an unreadable list used to switch --require gpu off)."""
     code, out = TOOLCHAINS.invoke(preset, ["ctest", "--preset", preset, "--show-only=json-v1"], ROOT, info, EXTRA_STEP_TIMEOUT_SECONDS)
     start = out.find("{")
     if code != 0 or start < 0:
-        return set()
+        return None
     try:
         tests = json.loads(out[start:]).get("tests", [])
     except json.JSONDecodeError:
-        return set()
+        return None
     names = set()
     for test in tests:
         for prop in test.get("properties", []):
@@ -173,6 +185,11 @@ def test_step_result(preset, info, out, code, require):
     cell = "PASS" if code == 0 else "FAIL"
     if skipped:
         gpu_names = gpu_test_names(preset, info) if preset in WINDOWS_PRESETS else set()
+        if gpu_names is None:
+            gpu_names = set()
+            if "gpu" in require:
+                code, cell = code or 1, "FAIL"
+                text.append(f"--- {preset} test: --require gpu, but the list of GPU tests could not be read (ctest --show-only=json-v1)")
         gpu = [name for name in skipped if name in gpu_names]
         cell = f"PASS+{len(skipped)}SKIP" if code == 0 else cell
         text.append(f"{preset} test: {len(skipped)} skipped ({len(gpu)} gpu): " + ", ".join(skipped[:12]) + (" ..." if len(skipped) > 12 else ""))
@@ -183,7 +200,16 @@ def test_step_result(preset, info, out, code, require):
 
 
 def build_preset(preset, config):
+    """The build and test preset that serves `config`: msvc has a Release pair (msvc-release); the other presets build and test their
+    own configuration only, and check_config rejects a --config they cannot serve instead of building one and testing another."""
     return "msvc-release" if (preset == "msvc" and config == "Release") else preset
+
+
+def config_problem(preset, config):
+    """None when the preset can serve --config, else why not (it used to build Debug and then look for Release binaries)."""
+    if config == "Debug" or (preset == "msvc" and config == "Release"):
+        return None
+    return f"{preset} has no {config} build and test preset (only Debug, and Release for msvc): leave out --config"
 
 
 def write_log(preset, step, text):
@@ -205,6 +231,27 @@ def manifest_problems(preset, config):
         if FORBIDDEN_NAME.search(exe.stem):
             problems.append(f"{exe.name}: name triggers installer detection")
     return (1 if problems else 0), "\n".join(problems) or f"{len(exes)} executables ok"
+
+
+def generated_catalogue_check(preset):
+    """Smoke step of a cross build: the material library must define the generated node catalogue registration. Returns
+    (code, text). The symbol reader is the one the build itself uses (CMAKE_NM from its CMakeCache.txt: the NDK's llvm-nm)."""
+    build = ROOT / "build" / preset
+    cache = build / "CMakeCache.txt"
+    nm = None
+    if cache.exists():
+        match = re.search(r"^CMAKE_NM:FILEPATH=(.+)$", cache.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+        nm = match.group(1).strip() if match else None
+    if not nm or not Path(nm).exists():
+        return 1, f"no symbol reader: CMAKE_NM missing from {cache}"
+    libraries = sorted(build.rglob(GENERATED_CATALOGUE_LIBRARY))
+    if not libraries:
+        return 1, f"{GENERATED_CATALOGUE_LIBRARY} not found under {build}"
+    result = run_limited([nm, "--defined-only", str(libraries[0])], cwd=ROOT)
+    defined = [line for line in result.stdout.splitlines() if GENERATED_CATALOGUE_SYMBOL in line]
+    if result.returncode != 0 or not defined:
+        return 1, f"{libraries[0].name}: {GENERATED_CATALOGUE_SYMBOL} is not defined (nm exit {result.returncode})\n{result.stderr}"
+    return 0, f"generated catalogue in {libraries[0].relative_to(ROOT).as_posix()}: {defined[0].strip()}"
 
 
 def check_compiler(preset, config, skip, verbose, samples=None, require=(), allow_missing=()):
@@ -239,14 +286,22 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
                 arguments += ["-C", memory_cap_init_cache(preset).as_posix()]
             if "dxc" in require and preset in WINDOWS_PRESETS:
                 arguments.append("-DPRISMLAB_REQUIRE_DXC=ON")
-            code, out = TOOLCHAINS.invoke(preset, arguments, ROOT, info, STEP_TIMEOUT_SECONDS[step])
+            # Cross builds: metagen for this machine first, passed to the preset through the environment (toolchains.py).
+            is_ready, host_log = TOOLCHAINS.cross_environment(preset, info)
+            if is_ready:
+                code, out = TOOLCHAINS.invoke(preset, arguments, ROOT, info, STEP_TIMEOUT_SECONDS[step])
+                out = host_log + "\n" + out if host_log else out
+            else:
+                code, out = 1, host_log
         elif step == "build":
             code, out = TOOLCHAINS.invoke(preset, ["cmake", "--build", "--preset", build_preset(preset, config)], ROOT, info, STEP_TIMEOUT_SECONDS[step])
-        elif step in ("test", "smoke", "manifest") and preset in ANDROID_PRESETS:
+        elif step == "smoke" and preset in ANDROID_PRESETS:
+            code, out = generated_catalogue_check(preset)
+        elif step in ("test", "manifest") and preset in ANDROID_PRESETS:
             cells[step] = "n/a"
             continue
         elif step == "test":
-            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", preset, "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info, STEP_TIMEOUT_SECONDS[step])
+            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", build_preset(preset, config), "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info, STEP_TIMEOUT_SECONDS[step])
             code, test_cell, test_text = test_step_result(preset, info, out, code, require)
             if test_text:
                 extra_text.append(test_text)
@@ -307,36 +362,65 @@ def ensure_codeformat():
     return ("ok", "") if CODEFORMAT.exists() else ("fail", f"codeformat build finished but {CODEFORMAT} is missing")
 
 
+COMMAND_LINE_LIMIT = 24000  # characters of file names per formatter run: Windows refuses a command line over 32767
+
+
+def run_in_batches(tool_arguments, files):
+    """Runs the formatter over `files` in batches whose command line stays under the OS limit (the gate covers engine/ and the
+    tools now, which is too many paths for one command on Windows). Returns (worst exit code, stdout, stderr)."""
+    code, out, err, batch, size = 0, "", "", [], 0
+    for path in files + [None]:
+        if path is None or size + len(path) + 1 > COMMAND_LINE_LIMIT:
+            if batch:
+                result = run_limited([*tool_arguments, *batch], cwd=ROOT)
+                code = max(code, result.returncode)
+                out += result.stdout
+                err += result.stderr
+            batch, size = [], 0
+        if path is not None:
+            batch.append(path)
+            size += len(path) + 1
+    return code, out, err
+
+
 def format_step(use_codeformat=True):
     if not (ROOT / ".clang-format").exists():
         return None, "no .clang-format"
-    files = [str(p) for d in FORMAT_DIRS for p in (ROOT / d).rglob("*") if p.suffix in (".h", ".cpp")]
+    files = [str(p) for d in FORMAT_DIRS if (ROOT / d).is_dir() for p in (ROOT / d).rglob("*")
+             if p.suffix in (".h", ".cpp") and not any(part in FORMAT_SKIPPED_FOLDERS or part.startswith("build") for part in p.relative_to(ROOT).parts)]
     if use_codeformat:
         # clang-format, then codeformat (long call layout: '(' on its own line). clang-format alone would flag files in that form.
         state, detail = ensure_codeformat()
         if state != "ok":
             return (None if state == "skip" else FORMAT_TOOL_FAILED), detail
-        result = run_limited([str(CODEFORMAT), "--check", "--clang-format", *files], cwd=ROOT)
-        listed = result.stdout.strip()
-        return result.returncode, (f"{len(listed.splitlines())} of {len(files)} files need formatting (run codeformat -i --clang-format <file>):\n" + listed
-                                   if result.returncode == 1 else listed + result.stderr)
+        code, out, err = run_in_batches([str(CODEFORMAT), "--check", "--clang-format"], files)
+        listed = out.strip()
+        return code, (f"{len(listed.splitlines())} of {len(files)} files need formatting (run codeformat -i --clang-format <file>):\n" + listed
+                      if code == 1 else listed + err)
     llvm = TOOLCHAINS.find_llvm()
     exe = (shutil.which("clang-format", path=str(llvm)) if llvm else None) or shutil.which("clang-format")
     if not exe:
         return None, "clang-format not found"
-    result = run_limited([exe, "--dry-run", "--Werror", *files], cwd=ROOT)
-    code, out = result.returncode, result.stdout + result.stderr
-    return code, out
+    code, out, err = run_in_batches([exe, "--dry-run", "--Werror"], files)
+    return code, out + err
 
 
-def run_limited(command, cwd=None):
-    """subprocess.run with the extra-step time limit and captured text; a run over the limit returns code 124 and says so."""
+def run_limited(command, cwd=None, timeout=EXTRA_STEP_TIMEOUT_SECONDS):
+    """Runs a command with a time limit and captured text; a run over the limit kills the whole process tree (cmake, ninja, the
+    compilers and tests it started, not just the direct child) and returns code 124 saying so."""
+    process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                               errors="replace")
     try:
-        return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=EXTRA_STEP_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired as expired:
-        return subprocess.CompletedProcess(command, TOOLCHAINS.EXIT_TIMEOUT, stdout=str(expired.stdout or ""),
-                                           stderr=f"TIMEOUT: killed after {EXTRA_STEP_TIMEOUT_SECONDS} s ({' '.join(command[:3])} ...)\n")
+        out, err = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        TOOLCHAINS.kill_tree(process)
+        try:
+            out, err = process.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            out, err = "", ""
+        return subprocess.CompletedProcess(command, TOOLCHAINS.EXIT_TIMEOUT, stdout=out or "",
+                                           stderr=(err or "") + f"TIMEOUT: killed after {timeout} s ({' '.join(command[:3])} ...)\n")
+    return subprocess.CompletedProcess(command, process.returncode, stdout=out, stderr=err)
 
 
 def tools_step():
@@ -357,6 +441,12 @@ def tools_step():
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("codeformat test_cli.py")
+    golden = ROOT / "tools" / "style" / "test_golden.py"
+    if golden.exists():
+        result = run_limited([sys.executable, "-I", str(golden)], cwd=ROOT)
+        output += result.stdout + result.stderr
+        code += result.returncode != 0
+        ran.append("style test_golden.py")
     extension = ROOT / "tools" / "vscode" / "prismlab-cpp"
     node = shutil.which("node")
     npm = shutil.which("npm")
@@ -489,6 +579,9 @@ def main():
     for preset in presets:
         if preset not in TOOLCHAINS.PRESETS:
             sys.exit(f"unknown compiler {preset}; known: {', '.join(TOOLCHAINS.PRESETS)}")
+        problem = config_problem(preset, options.config)
+        if problem:
+            sys.exit(problem)
 
     total, failures = time.time(), 0
     rows, texts, step_rows = [], [], []
@@ -544,7 +637,7 @@ def main():
             texts.append("--- tools (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
     if options.sanitizers and "sanitizers" not in skip:
         start = time.time()
-        result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "sanitize.py")], cwd=ROOT)
+        result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "sanitize.py")], cwd=ROOT, timeout=SANITIZER_STEP_TIMEOUT_SECONDS)
         status = "PASS" if result.returncode == 0 else "FAIL"
         failures += status == "FAIL"
         extras.append(("sanitizers", status, time.time() - start))

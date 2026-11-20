@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <string>
 
+#include <platform/WidePath.h>
+
 #if PLATFORM_IS_WINDOWS
 #include <io.h>
 #include <windows.h>
@@ -37,24 +39,10 @@ namespace
     }
 
 #if PLATFORM_IS_WINDOWS
-    // Converts UTF-8 to UTF-16; false when the path is not valid UTF-8.
-    bool ToWidePath(const std::string& path, std::wstring& widePath)
-    {
-        const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.c_str(), -1, nullptr, 0);
-        if (length <= 0)
-        {
-            return false;
-        }
-        widePath.assign(static_cast<size_t>(length), L'\0');
-        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.c_str(), -1, widePath.data(), length);
-        widePath.resize(static_cast<size_t>(length) - 1);  // drop the terminator the conversion wrote
-        return true;
-    }
-
     std::FILE* OpenForWrite(const std::string& path)
     {
         std::wstring widePath;
-        return ToWidePath(path, widePath) ? _wfopen(widePath.c_str(), L"wb") : nullptr;
+        return platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath) ? _wfopen(widePath.c_str(), L"wb") : nullptr;
     }
 
     bool FlushToDisk(std::FILE* file)
@@ -65,7 +53,7 @@ namespace
     void RemoveFile(const std::string& path)
     {
         std::wstring widePath;
-        if (ToWidePath(path, widePath))
+        if (platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
         {
             DeleteFileW(widePath.c_str());
         }
@@ -75,7 +63,8 @@ namespace
     {
         std::wstring wideTemporary;
         std::wstring widePath;
-        if (!ToWidePath(temporaryPath, wideTemporary) || !ToWidePath(path, widePath))
+        if (!platform::detail::ConvertUtf8ToWidePath(temporaryPath.c_str(), wideTemporary) ||
+            !platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
         {
             return PlatformStatus::INVALID_ARGUMENT;
         }
@@ -138,5 +127,10 @@ namespace platform
             return PlatformStatus::IO_ERROR;
         }
         return ReplaceTarget(temporary, target);  // on failure the temporary file stays: it holds the only copy of the new content
+    }
+
+    PlatformStatus WriteFileAtomically(const char* path, std::string_view text)
+    {
+        return WriteFileAtomically(path, std::span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size()));
     }
 }  // namespace platform

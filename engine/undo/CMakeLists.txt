@@ -13,7 +13,7 @@ if(MSVC)
     target_sources(engine_undo INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/undo.natvis")
 endif()
 
-if(ENGINE_BUILD_TESTS AND TARGET metagen)
+if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_undo_tests LIBS engine::undo SOURCES tests/UndoTests.cpp)
     metagen_target(engine_undo_tests HEADERS tests/UndoTestTypes.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 endif()

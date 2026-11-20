@@ -4,9 +4,7 @@
 
 #include <imgui.h>
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Registry.h>
-#endif
 
 namespace render
 {
@@ -18,7 +16,6 @@ void PushStats(StatsHistory& history, const FrameStats& stats)
 
 bool BindStatsRows(StatsRows& rows, const reflect::Registry& registry)
 {
-#if defined(PRISMLAB_HAS_REFLECT)
     rows.m_Type = reflect::FindType(registry, "render::FrameStats");
     rows.m_Rows.clear();
     if (rows.m_Type == nullptr)
@@ -27,11 +24,6 @@ bool BindStatsRows(StatsRows& rows, const reflect::Registry& registry)
     }
     ui::BuildInspectorRows(*rows.m_Type, rows.m_Rows);
     return true;
-#else
-    MARK_UNUSED(rows);
-    MARK_UNUSED(registry);
-    return false;
-#endif
 }
 
 namespace

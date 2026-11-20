@@ -44,6 +44,7 @@
 #include <render/Cull.h>
 #include <render/Device.h>
 #include <jobs/JobSystem.h>
+#include <platform/FileRead.h>
 #include <render/GltfImport.h>
 #include <render/Tangents.h>
 #include <render/GpuCuller.h>
@@ -608,15 +609,7 @@ const IblDesc VIEWER_IBL = { .m_SpecularSize = 128,
 
 bool ReadWholeFile(const char* path, std::vector<u8>& bytes)
 {
-    size_t size = 0;
-    void* data = SDL_LoadFile(path, &size);
-    if (data == nullptr)
-    {
-        return false;
-    }
-    bytes.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
-    SDL_free(data);
-    return true;
+    return platform::ReadWholeFile(path, bytes) == platform::PlatformStatus::OK;
 }
 
 // The environment named on the command line as lighting data: "sky" or a Radiance .hdr file.

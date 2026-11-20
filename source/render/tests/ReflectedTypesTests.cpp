@@ -1,7 +1,6 @@
 // source/render/tests/ReflectedTypesTests.cpp
 // The renderer's settings and statistics types are in the application's registry: the inspector, the JSON files, the
-// command line and the profile plots read them from there. Without reflection (PRISMLAB_HAS_REFLECT undefined) the file is empty.
-#if defined(PRISMLAB_HAS_REFLECT)
+// command line and the profile plots read them from there.
 #include <string>
 
 #include <reflect/Registry.h>
@@ -39,4 +38,3 @@ TEST_CASE(RendererTypesAreRegisteredAndFinalize)
     TEST_REQUIRE(iblDesc != nullptr);
     TEST_CHECK(iblDesc->m_FieldCount == 5 && reflect::FindField(*iblDesc, "m_SpecularSampleCount") != nullptr);
 }
-#endif

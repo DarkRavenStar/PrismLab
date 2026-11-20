@@ -189,7 +189,6 @@ TEST_CASE(OrthographicMapsTheBoxToTheClipCube)
     TEST_CHECK(Near(farCorner.m_X, 1.0f) && Near(farCorner.m_Y, 1.0f) && Near(farCorner.m_Z, 1.0f));
 }
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Json.h>
 #include <reflect/Registry.h>
 
@@ -226,4 +225,3 @@ TEST_CASE(LightAndShadowSettingsAreReflectedAndSerialise)
     TEST_CHECK(back.m_OuterConeAngle == 0.5f);
     TEST_CHECK(reflect::FindField(*lightType, "m_Position") == nullptr);  // Vec3 members are skipped, see Lights.h
 }
-#endif

@@ -39,11 +39,8 @@ target_include_directories(engine_ui_text SYSTEM PRIVATE third_party/stb_truetyp
 target_compile_features(engine_ui_text PUBLIC cxx_std_20)
 target_link_libraries(engine_ui_text PUBLIC engine::core engine::reflect PRIVATE engine::jobs engine_msdfgen engine_freetype)
 engine_target_warnings(engine_ui_text)
-if(TARGET metagen)
-    # FontSettings and TextStyle are reflected (inspector, JSON); a build without host metagen (Android cross build) goes without.
-    metagen_target(engine_ui_text HEADERS MsdfText.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
-    target_compile_definitions(engine_ui_text PUBLIC ENGINE_UI_HAS_REFLECT)
-endif()
+# FontSettings and TextStyle are reflected (inspector, JSON).
+metagen_target(engine_ui_text HEADERS MsdfText.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 # Font used by the tests (a path to a TrueType file). The host sets it; empty = the font-dependent tests are skipped with a message.
 set(ENGINE_UI_TEST_FONT "" CACHE FILEPATH "TrueType font the MSDF atlas tests load")
@@ -60,16 +57,12 @@ if(ENGINE_BUILD_UI)
     target_compile_features(engine_ui PUBLIC cxx_std_20)
     target_link_libraries(engine_ui PUBLIC engine::core engine::profile engine::reflect engine::ui_text imgui)
     engine_target_warnings(engine_ui)
-    if(TARGET metagen)
-        # CanvasStats is reflected; RegisterUiReflection adds it and the text types (FontSettings, TextStyle) to the application's registry.
-        metagen_target(engine_ui HEADERS Canvas.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
-        target_sources(engine_ui PRIVATE UiReflection.cpp)
-    endif()
+    # CanvasStats is reflected; RegisterUiReflection adds it and the text types (FontSettings, TextStyle) to the application's registry.
+    metagen_target(engine_ui HEADERS Canvas.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    target_sources(engine_ui PRIVATE UiReflection.cpp)
 
     if(ENGINE_BUILD_TESTS)
         engine_add_tests(engine_ui_tests LIBS engine::ui SOURCES tests/CanvasMathTests.cpp tests/CanvasLogicTests.cpp)
-        if(TARGET metagen)
-            target_sources(engine_ui_tests PRIVATE tests/UiReflectionTests.cpp)
-        endif()
+        target_sources(engine_ui_tests PRIVATE tests/UiReflectionTests.cpp)
     endif()
 endif()

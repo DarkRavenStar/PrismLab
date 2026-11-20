@@ -4,6 +4,7 @@
 // plus plain system calls that touch no C library state (process_vm_readv, sigaltstack, syscall). See CrashHandler.h for
 // the output of each platform.
 #include <platform/CrashHandler.h>
+#include <platform/WidePath.h>
 
 #include <atomic>
 #include <cstring>
@@ -290,8 +291,8 @@ namespace
         WCHAR directory[PATH_PREFIX_CAPACITY];
         WCHAR prefix[PATH_PREFIX_CAPACITY];
 
-        if (MultiByteToWideChar(CP_UTF8, 0, desc.m_OutputDirectory, -1, directory, PATH_PREFIX_CAPACITY) == 0 ||
-            MultiByteToWideChar(CP_UTF8, 0, desc.m_FilePrefix, -1, prefix, PATH_PREFIX_CAPACITY) == 0)
+        if (!platform::detail::ConvertUtf8ToWidePath(desc.m_OutputDirectory, directory, PATH_PREFIX_CAPACITY) ||
+            !platform::detail::ConvertUtf8ToWidePath(desc.m_FilePrefix, prefix, PATH_PREFIX_CAPACITY))
         {
             return PlatformStatus::INVALID_ARGUMENT;
         }

@@ -7,6 +7,7 @@
 #include <editor/MaterialXFile.h>
 #include <material/MaterialX.h>
 #include <platform/FileWrite.h>
+#include <platform/FileRead.h>
 
 namespace editor
 {
@@ -32,27 +33,12 @@ void LogReport(Workspace& workspace, const char* label, const material::Report& 
 
 bool ReadFile(const char* path, std::string& text)
 {
-    std::FILE* file = std::fopen(path, "rb");
-    if (!file)
-    {
-        return false;
-    }
-    char buffer[4096];
-    size_t count = 0;
-    text.clear();
-    while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
-    {
-        text.append(buffer, count);
-    }
-    const bool isReadError = std::ferror(file) != 0;  // fread returns 0 on an error too
-    std::fclose(file);
-    return !isReadError;
+    return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
 }
 
 bool WriteFile(const char* path, const std::string& text)
 {
-    const std::vector<u8> bytes(text.begin(), text.end());
-    return platform::WriteFileAtomically(path, bytes) == platform::PlatformStatus::OK;
+    return platform::WriteFileAtomically(path, std::string_view(text)) == platform::PlatformStatus::OK;
 }
 }  // namespace
 

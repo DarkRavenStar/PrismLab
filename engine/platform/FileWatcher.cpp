@@ -5,6 +5,7 @@
 // Linux, Android, HarmonyOS: a non-blocking inotify descriptor; a poll reads until EAGAIN. inotify is not recursive, so
 // every directory has its own watch and new directories are added as their creation is reported.
 #include <platform/FileWatcher.h>
+#include <platform/WidePath.h>
 
 #include <cstring>
 
@@ -292,7 +293,7 @@ namespace
     {
         WCHAR widePath[ROOT_PATH_CAPACITY];
 
-        if (MultiByteToWideChar(CP_UTF8, 0, desc.m_RootDirectory, -1, widePath, ROOT_PATH_CAPACITY) == 0)
+        if (!platform::detail::ConvertUtf8ToWidePath(desc.m_RootDirectory, widePath, ROOT_PATH_CAPACITY))
         {
             return PlatformStatus::INVALID_ARGUMENT;
         }

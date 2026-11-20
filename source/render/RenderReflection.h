@@ -10,6 +10,6 @@ struct Registry;
 
 namespace render
 {
-// False when the build has no reflection (no host metagen, the Android cross build).
+// Always true: the generated registration code is part of every build.
 bool RegisterRenderReflection(reflect::Registry& registry);
 }  // namespace render

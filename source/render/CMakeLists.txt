@@ -65,13 +65,9 @@ add_library(prismlab_meshoptimizer STATIC ${PRISMLAB_MESHOPT_SOURCES})
 target_include_directories(prismlab_meshoptimizer SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/meshoptimizer)
 target_compile_features(prismlab_meshoptimizer PUBLIC cxx_std_17)
 set_target_properties(prismlab_meshoptimizer PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect)
-if(TARGET metagen)
-    # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables); an Android cross build has no host
-    # metagen and goes without (the macros expand to nothing and the structs are plain ones).
-    metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Cull.h framegraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
-    target_compile_definitions(prismlab_render_core PUBLIC PRISMLAB_HAS_REFLECT)
-endif()
+target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect engine::platform)
+# Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables).
+metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Cull.h framegraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 engine_target_warnings(prismlab_render_core)
 
 if(PRISMLAB_BUILD_TESTS)
@@ -207,7 +203,7 @@ if(PRISMLAB_BUILD_APPS)
             set_tests_properties(prismlab_render_viewer_coat_golden_${backend} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
         endforeach()
         # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
-        if(TARGET metagen AND PRISMLAB_BUILD_TESTS)
+        if(PRISMLAB_BUILD_TESTS)
             add_executable(prismlab_render_material_test tests/MaterialGpuTest.cpp)
             target_link_libraries(prismlab_render_material_test PRIVATE engine::quiet_crash_dialogs prismlab::render_gpu)
             engine_target_warnings(prismlab_render_material_test)

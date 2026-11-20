@@ -75,14 +75,15 @@
         },
         {
             "name": "android-arm64",
-            "displayName": "Android arm64-v8a native build (NDK from ANDROID_NDK_HOME; set by tools/android.py); the APK is built by tools/android.py",
+            "displayName": "Android arm64-v8a native build (NDK from ANDROID_NDK_HOME, host metagen from PRISMLAB_HOST_METAGEN; both set by tools/toolchains.py); the APK is built by tools/android.py",
             "inherits": "single-config",
             "toolchainFile": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
             "cacheVariables": {
                 "ANDROID_ABI": "arm64-v8a",
                 "ANDROID_PLATFORM": "android-29",
                 "ANDROID_STL": "c++_shared",
-                "PRISMLAB_BUILD_TESTS": "OFF"
+                "PRISMLAB_BUILD_TESTS": "OFF",
+                "METAGEN_EXECUTABLE": "$env{PRISMLAB_HOST_METAGEN}"
             }
         },
         {
@@ -93,7 +94,7 @@
         },
         {
             "name": "ohos-arm64",
-            "displayName": "OpenHarmony arm64-v8a native build (OpenHarmony NDK from OHOS_SDK_NATIVE, set by tools/toolchains.py; SDL has the OpenHarmony port since the pin of 2026-11)",
+            "displayName": "OpenHarmony arm64-v8a native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by tools/toolchains.py; SDL has the OpenHarmony port since the pin of 2026-11)",
             "inherits": "single-config",
             "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
             "cacheVariables": {
@@ -103,7 +104,8 @@
                 "CMAKE_CXX_FLAGS": "-Wno-unused-command-line-argument",
                 "SDL_CAMERA": "OFF",
                 "PRISMLAB_BUILD_APPS": "OFF",
-                "PRISMLAB_BUILD_TESTS": "OFF"
+                "PRISMLAB_BUILD_TESTS": "OFF",
+                "METAGEN_EXECUTABLE": "$env{PRISMLAB_HOST_METAGEN}"
             }
         },
         {
@@ -138,6 +140,7 @@
     "testPresets": [
         { "name": "window", "configurePreset": "window", "output": { "outputOnFailure": true } },
         { "name": "msvc", "configurePreset": "msvc", "configuration": "Debug", "output": { "outputOnFailure": true } },
+        { "name": "msvc-release", "configurePreset": "msvc", "configuration": "Release", "output": { "outputOnFailure": true } },
         { "name": "clang-cl", "configurePreset": "clang-cl", "configuration": "Debug", "output": { "outputOnFailure": true } },
         { "name": "clang", "configurePreset": "clang", "configuration": "Debug", "output": { "outputOnFailure": true } },
         { "name": "zig", "configurePreset": "zig", "output": { "outputOnFailure": true } },

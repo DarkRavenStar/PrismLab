@@ -11,6 +11,9 @@
 
 #include "TextureKtx2Writer.h"
 
+#include <platform/FileRead.h>
+#include <platform/FileWrite.h>
+
 namespace
 {
     constexpr u64 FNV_OFFSET = 14695981039346656037ull;
@@ -241,35 +244,17 @@ namespace render
         {
             return false;
         }
-        std::FILE* file = std::fopen(path.c_str(), "wb");
-        if (file == nullptr)
-        {
-            return false;
-        }
-        const bool written = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
-        const bool closed = std::fclose(file) == 0;
-        return written && closed;
+        // Atomic: a crash while saving never leaves a half-written entry that the cache would then trust.
+        return platform::WriteFileAtomically(path.c_str(), bytes) == platform::PlatformStatus::OK;
     }
 
     bool ReadTextureCacheFile(const std::string& path, u64 expectedKey, CompressedTexture& texture)
     {
-        std::FILE* file = std::fopen(path.c_str(), "rb");
-        if (file == nullptr)
+        std::vector<u8> bytes;
+        if (platform::ReadWholeFile(path.c_str(), bytes) != platform::PlatformStatus::OK)
         {
             return false;
         }
-        std::vector<u8> bytes;
-        u8 chunk[1 << 16];
-        for (;;)
-        {
-            const size_t count = std::fread(chunk, 1, sizeof chunk, file);
-            bytes.insert(bytes.end(), chunk, chunk + count);
-            if (count < sizeof chunk)
-            {
-                break;
-            }
-        }
-        std::fclose(file);
         u64 storedKey = 0;
         if (!ParseCompressedTexture(bytes.data(), bytes.size(), texture, storedKey) || storedKey != expectedKey)
         {

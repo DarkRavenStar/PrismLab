@@ -13,9 +13,7 @@
 
 #include "imgui.h"
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <reflect/Registry.h>
-#endif
 
 namespace
 {
@@ -291,7 +289,6 @@ void HandleShortcuts(editor::OutlinerPanel& panel)
 // step; consecutive changes of the same widget (a drag) share one.
 void DrawNodeInspector(editor::OutlinerPanel& panel)
 {
-#if defined(PRISMLAB_HAS_REFLECT)
     scene::NodeRecord record;
     const reflect::TypeInfo* type = panel.m_NodeRecordType;
     if (type == nullptr || !scene::GetNodeRecord(panel.m_Scene, panel.m_Active, record))
@@ -318,10 +315,6 @@ void DrawNodeInspector(editor::OutlinerPanel& panel)
         }
     }
     panel.m_WasInspectorEdited = isChanged;
-#else
-    ImGui::TextDisabled("The inspector needs the reflection build.");
-    MARK_UNUSED(panel);
-#endif
 }
 }  // namespace
 
@@ -333,7 +326,6 @@ void BindOutliner(OutlinerPanel& panel, const app::EngineContext& engine)
     panel.m_Registry = engine.m_Registry;
     panel.m_NodeRecordType = nullptr;
     panel.m_NodeRecordRows.clear();
-#if defined(PRISMLAB_HAS_REFLECT)
     if (engine.m_Registry != nullptr)
     {
         panel.m_NodeRecordType = scene::NodeRecordType(*engine.m_Registry);
@@ -342,7 +334,6 @@ void BindOutliner(OutlinerPanel& panel, const app::EngineContext& engine)
             ui::BuildInspectorRows(*panel.m_NodeRecordType, panel.m_NodeRecordRows);
         }
     }
-#endif
 }
 
 bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key)
@@ -458,7 +449,6 @@ bool OutlinerRedo(OutlinerPanel& panel)
 
 bool OutlinerSave(OutlinerPanel& panel)
 {
-#if defined(PRISMLAB_HAS_REFLECT)
     std::string error;
     if (panel.m_Registry == nullptr || !scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
     {
@@ -467,15 +457,10 @@ bool OutlinerSave(OutlinerPanel& panel)
     }
     panel.m_Status = std::string("saved ") + panel.m_ScenePath;
     return true;
-#else
-    panel.m_Status = "save needs the reflection build";
-    return false;
-#endif
 }
 
 bool OutlinerLoad(OutlinerPanel& panel)
 {
-#if defined(PRISMLAB_HAS_REFLECT)
     std::string error;
     if (panel.m_Registry == nullptr || !scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
     {
@@ -488,10 +473,6 @@ bool OutlinerLoad(OutlinerPanel& panel)
     panel.m_Status = std::string("loaded ") + panel.m_ScenePath;
     // The loaded nodes link to model instances by index; the renderer keeps the model it has.
     return true;
-#else
-    panel.m_Status = "load needs the reflection build";
-    return false;
-#endif
 }
 
 void DrawOutlinerPanel(OutlinerPanel& panel)

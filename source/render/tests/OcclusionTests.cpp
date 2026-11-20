@@ -10,14 +10,12 @@
 #include <render/Occlusion.h>
 #include <test/TestFramework.h>
 
-#if defined(PRISMLAB_HAS_REFLECT)
 #include <string>
 
 #include <reflect/Json.h>
 #include <reflect/Registry.h>
 
 REFLECT_DECLARE_MODULE(prismlab_render_core);
-#endif
 
 using namespace render;
 
@@ -318,7 +316,6 @@ TEST_CASE(ASphereNeedingTooManyTexelsCountsAsVisible)
     TEST_CHECK(IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -40.0f }, 0.2f }, WIDTH, HEIGHT));
 }
 
-#if defined(PRISMLAB_HAS_REFLECT)
 // OcclusionSettings is reflected: the field table lists the three settings with their attributes, and JSON round-trips them.
 TEST_CASE(OcclusionSettingsAreReflectedAndRoundTripThroughJson)
 {
@@ -341,4 +338,3 @@ TEST_CASE(OcclusionSettingsAreReflectedAndRoundTripThroughJson)
     TEST_CHECK(reflect::ReadJson(json, &loaded, *type).m_IsOk);
     TEST_CHECK(loaded.m_IsEnabled && loaded.m_DepthBias == 0.00025f && loaded.m_MaxPyramidLevels == 7);
 }
-#endif

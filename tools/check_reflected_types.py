@@ -5,7 +5,9 @@ Usage: python -I tools/check_reflected_types.py [--selftest]
 Scans the headers under source/ and engine/ (not tests, benchmarks or tools) for `struct <Name>` where Name ends in
 Settings, Desc, Stats or Options. Such a struct must have META_STRUCT(...) on the line above, so the inspector, the JSON
 files, the command line and the profile plots can read it, or be listed in tools/reflected_types_allow.toml as
-"path:Name". Exit code = number of untagged, unlisted structs (plus self-test failures).
+"path:Name". A header with a tag (META_STRUCT, META_ENUM or a //[[meta::struct]] / //[[meta::enum]] comment) must also be in
+the HEADERS of a metagen_target() call of some CMakeLists.txt, or its tags generate nothing.
+Exit code = number of untagged, unlisted structs plus tagged headers no target generates (plus self-test failures).
 """
 import re
 import subprocess
@@ -17,6 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STRUCT = re.compile(r"^struct\s+(\w*(?:Settings|Desc|Stats|Options))\b\s*(?:\{|$)")
 SKIPPED_PARTS = ("/tests/", "/bench/", "/tools/")
+TAG = re.compile(r"^\s*(?:META_(?:STRUCT|ENUM)\(|//\[\[meta::(?:struct|enum)\b)")
+METAGEN_CALL = re.compile(r"\bmetagen_target\s*\((.*?)\)", re.DOTALL)
+METAGEN_KEYWORDS = ("HEADERS", "TABLES", "VARIANT", "INCLUDE_ROOT", "BATCH_SIZE")
 
 
 def list_headers(root):
@@ -40,6 +45,34 @@ def find_unreflected(root, allowed):
     return problems
 
 
+def generated_headers(root):
+    """Paths (relative to root, forward slashes) of every header named in the HEADERS of a metagen_target() call."""
+    listed = set()
+    for cmake in root.rglob("CMakeLists.txt"):
+        if "thirdparty" in cmake.parts or "build" in cmake.relative_to(root).parts:
+            continue
+        for call in METAGEN_CALL.findall(cmake.read_text(encoding="utf-8", errors="replace")):
+            words = re.sub(r"#[^\n]*", "", call).split()
+            section = None
+            for word in words[1:]:
+                if word in METAGEN_KEYWORDS:
+                    section = word
+                elif section == "HEADERS" and "${" not in word:
+                    listed.add((cmake.parent / word.strip('"')).resolve().relative_to(root.resolve()).as_posix())
+    return listed
+
+
+def find_ungenerated(root):
+    """Tagged headers that no metagen_target() generates code for."""
+    listed = generated_headers(root)
+    problems = []
+    for name in list_headers(root):
+        text = (root / name).read_text(encoding="utf-8", errors="replace")
+        if any(TAG.match(line) for line in text.split("\n")) and name not in listed:
+            problems.append(f"{name}: has reflection tags but is in no metagen_target(... HEADERS ...); its tags generate nothing")
+    return problems
+
+
 def selftest():
     with tempfile.TemporaryDirectory() as folder:
         fixture = Path(folder)
@@ -51,13 +84,21 @@ def selftest():
         if len(found) != 1 or "BadStats" not in found[0]:
             print("selftest failed:", found)
             return 1
+        # b.h is tagged and generated, c.h is tagged and in no metagen_target: only c.h is reported.
+        (fixture / "source" / "b.h").write_text("META_STRUCT()\nstruct B\n{\n};\n", encoding="utf-8")
+        (fixture / "source" / "c.h").write_text("//[[meta::struct]]\nstruct C\n{\n};\n", encoding="utf-8")
+        (fixture / "source" / "CMakeLists.txt").write_text("metagen_target(lib HEADERS a.h\n    b.h INCLUDE_ROOT \"${X}\")\n", encoding="utf-8")
+        found = find_ungenerated(fixture)
+        if len(found) != 1 or not found[0].startswith("source/c.h"):
+            print("selftest failed (ungenerated):", found)
+            return 1
     return 0
 
 
 def main():
     failures = selftest() if "--selftest" in sys.argv else 0
     allowed = set(tomllib.loads((ROOT / "tools" / "reflected_types_allow.toml").read_text(encoding="utf-8"))["allow"])
-    problems = find_unreflected(ROOT, allowed)
+    problems = find_unreflected(ROOT, allowed) + find_ungenerated(ROOT)
     for problem in problems:
         print("reflection coverage:", problem)
     if not problems and not failures:

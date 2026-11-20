@@ -1,6 +1,7 @@
 // engine/platform/Assets.cpp
 // Path rules (pure) and the three storage back ends: plain files, Android AAssetManager, HarmonyOS rawfile.
 #include <platform/Assets.h>
+#include <platform/WidePath.h>
 
 #include <cstdio>
 #include <cstring>
@@ -30,8 +31,7 @@ namespace
     {
 #if PLATFORM_IS_WINDOWS
         wchar_t widePath[WIDE_PATH_CAPACITY];
-        const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, widePath, static_cast<int>(WIDE_PATH_CAPACITY));
-        if (length <= 0)
+        if (!platform::detail::ConvertUtf8ToWidePath(path, widePath, static_cast<int>(WIDE_PATH_CAPACITY)))
         {
             return nullptr;
         }

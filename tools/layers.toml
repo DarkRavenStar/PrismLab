@@ -1,12 +1,41 @@
 # tools/layers.toml
 # Layer of every library target. A target may link only targets of the same or a lower layer (tools/check_layers.py).
-# Both the real name and the ALIAS name are listed. Targets not listed (tests, benchmarks, tools) are not checked.
+# Both the real name and the ALIAS name are listed. Every add_library target must be listed here or in `unlayered` below:
+# tools/check_layers.py fails on a target in neither, so a new library cannot skip the dependency rule by being forgotten.
+# Executables and tests are not libraries and are not checked.
 # Layer meaning: 0 core, 1 profile, 2 jobs, 3 reflect / undo, 4 graph / ui, 5 material / render_core, 6 render_gpu / render_ui,
 # 7 editor / cli. docs/ARCHITECTURE.md shows the same table as a diagram.
+
+# Libraries that carry no layer: vendored third-party code, test and benchmark support. They are named so that a forgotten
+# first-party library is an error, not a silent skip.
+unlayered = [
+    "build_bench",
+    "codeformat_core",
+    "engine_doctest",
+    "engine_doctest_main",
+    "engine_freetype",
+    "engine_mimalloc",
+    "engine_msdfgen",
+    "engine_quiet_crash_dialogs",
+    "engine_test",
+    "engine_zstd",
+    "imgui",
+    "metagen_core",
+    "prismlab_astcenc",
+    "prismlab_bc7enc",
+    "prismlab_libktx",
+    "prismlab_materialx",
+    "prismlab_meshoptimizer",
+    "prismlab_mikktspace",
+    "prismlab_miniz",
+    "prismlab_vulkan_thirdparty",
+]
 
 [layers]
 "engine_core" = 0
 "engine::core" = 0
+"engine_core_study" = 0
+"engine::core_study" = 0
 "prismlab_app" = 0
 "prismlab::app" = 0
 "engine_platform" = 0
@@ -19,6 +48,10 @@
 "engine::reflect" = 3
 "engine_undo" = 3
 "engine::undo" = 3
+"engine_compress" = 3
+"engine::compress" = 3
+"engine_entities" = 3
+"engine::entities" = 3
 "engine_graph" = 4
 "engine::graph" = 4
 "engine_ui" = 4
@@ -33,7 +66,12 @@
 "prismlab::render_gpu" = 6
 "prismlab_render_ui" = 6
 "prismlab::render_ui" = 6
+"prismlab_scene" = 6
+"prismlab::scene" = 6
+"prismlab_render" = 7
 "prismlab_editor_lib" = 7
 "prismlab::editor" = 7
 "prismlab_editor" = 7
 "prismlab_cli" = 7
+"prismlab_cli_options" = 7
+

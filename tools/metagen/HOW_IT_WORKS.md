@@ -107,9 +107,8 @@ The tags are therefore macros that expand to nothing.
 - metagen is built in the same tree with the same compiler, through `add_subdirectory` from `engine/reflect`.
   The seven host presets of the matrix therefore build it and run its tests.
 - A cross build to another OS, such as the `android-*` presets, cannot run a target binary.
-  It needs a host `METAGEN_EXECUTABLE`.
-  Without one, reflection codegen and its tests are left out of that build.
-  The android rows build the rest.
+  It needs a host `METAGEN_EXECUTABLE`, which `tools/toolchains.py host-metagen` builds and the cross presets receive.
+  Without one the configure stops: every build generates its code ([engine/reflect/README.md](../../engine/reflect/README.md), "Every build generates its code, cross builds too").
 
 ### Cache and threads
 

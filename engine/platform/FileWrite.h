@@ -7,6 +7,7 @@
 #pragma once
 
 #include <span>
+#include <string_view>
 
 #include <core/BasicTypes.h>
 #include <platform/PlatformConfig.h>
@@ -27,4 +28,7 @@ namespace platform
     // On any failure before the replace the temporary file is removed and the target is untouched. When only the replace
     // fails the temporary file stays, so the new content is not lost; the old target is untouched.
     PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes);
+
+    // The same for text: no copy into a byte vector first.
+    PlatformStatus WriteFileAtomically(const char* path, std::string_view text);
 }  // namespace platform

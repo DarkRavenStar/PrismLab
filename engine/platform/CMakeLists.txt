@@ -7,6 +7,7 @@ set(ENGINE_PLATFORM_PIX_INCLUDE_DIR "" CACHE PATH "Folder holding pix3.h (WinPix
 add_library(engine_platform STATIC
     Assets.cpp
     CrashHandler.cpp
+    FileRead.cpp
     FileWatcher.cpp
     FileWrite.cpp
     PlatformContext.cpp
@@ -49,7 +50,7 @@ if(ENGINE_BUILD_TESTS)
     engine_embed_manifest(engine_platform_crash_child)
 
     engine_add_tests(engine_platform_tests DOCTEST LIBS engine::platform engine::jobs
-                     SOURCES tests/PlatformTests.cpp tests/FileWatcherTests.cpp tests/FileWriteTests.cpp tests/CrashHandlerTests.cpp)
+                     SOURCES tests/PlatformTests.cpp tests/FileWatcherTests.cpp tests/FileWriteTests.cpp tests/FileReadTests.cpp tests/CrashHandlerTests.cpp)
     add_dependencies(engine_platform_tests engine_platform_crash_child)
     target_compile_definitions(engine_platform_tests PRIVATE ENGINE_CRASH_CHILD_PATH="$<TARGET_FILE:engine_platform_crash_child>")
 endif()
