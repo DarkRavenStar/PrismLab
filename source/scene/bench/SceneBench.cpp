@@ -1,7 +1,7 @@
 // source/scene/bench/SceneBench.cpp
-// scene_bench: transform propagation of the scene tables at 10k / 100k / 1M nodes.
+// prismlab_scene_propagation_bench: transform propagation of the scene tables at 10k / 100k / 1M nodes.
 //
-// Usage: scene_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8] [--backend dod|entities|both]
+// Usage: prismlab_scene_propagation_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8] [--backend dod|entities|both]
 // Best of N runs (default 7). Not a CTest test; build in Release and run with nothing else running.
 // Paradigm: DOD. Free functions over the public tables of Scene.h; the only class used is jobs::JobSystem.
 //
@@ -261,7 +261,7 @@ void RunLevels(const VariantColumns& columns, const std::vector<u32>& starts, jo
         }
         else
         {
-            jobs->ParallelFor("bench.compose", count, PROPAGATE_ROWS_PER_JOB,
+            jobs::ParallelFor(jobs, "bench.compose", count, PROPAGATE_ROWS_PER_JOB,
                               [&columns, first](u32 begin, u32 end, u32) { ComposeRows<LOOKUP>(columns, first + begin, first + end); });
         }
     }

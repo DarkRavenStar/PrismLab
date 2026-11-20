@@ -16,7 +16,7 @@
 #include <scene/Scene.h>
 #include <scene/SceneHistory.h>
 #include <scene/SceneJson.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 #include <reflect/Json.h>
 #include <reflect/Registry.h>
@@ -25,7 +25,7 @@ using namespace scene;
 
 namespace
 {
-// prismlab_scene_tests runs every test on the DOD backend, prismlab_scene_tests_entities (CMake) on the entity store mirror: every scene of
+// prismlab_scene_tests runs every test on the DOD backend, prismlab_scene_on_entities_tests (CMake) on the entity store mirror: every scene of
 // this file comes from here, so both executables run the same checks against the same reference.
 #if defined(SCENE_TESTS_BACKEND_ENTITIES)
 constexpr SceneBackend TEST_BACKEND = SceneBackend::ENTITIES;
@@ -185,15 +185,15 @@ bool ImportHierarchy(render::ModelAsset& model)
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------ structure
-TEST_CASE(RandomScenesKeepTheHierarchyInvariants)
+TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 {
     Random random;
     SceneTables scene = NewTestScene();
     std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 500);
     FlushStructure(scene);
     SceneCheck check = CheckInvariants(scene);
-    TEST_CHECK_MESSAGE(check.m_IsValid, check.m_Message.c_str());
-    TEST_CHECK(NodeCount(scene) == 500);
+    CHECK_MESSAGE(check.m_IsValid, check.m_Message.c_str());
+    CHECK(NodeCount(scene) == 500);
 
     u32 okCount = 0;
     for (u32 step = 0; step < 300; ++step)
@@ -207,9 +207,9 @@ TEST_CASE(RandomScenesKeepTheHierarchyInvariants)
         }
         FlushStructure(scene);
         check = CheckInvariants(scene);
-        TEST_REQUIRE(check.m_IsValid);
+        REQUIRE(check.m_IsValid);
     }
-    TEST_CHECK(okCount > 100);
+    CHECK(okCount > 100);
 
     // Handles of surviving nodes still find their rows; dead ones are stale.
     u32 aliveCount = 0;
@@ -218,31 +218,31 @@ TEST_CASE(RandomScenesKeepTheHierarchyInvariants)
         if (IsAlive(scene, node))
         {
             ++aliveCount;
-            TEST_CHECK(HandleAt(scene, RowOf(scene, node)) == node);
+            CHECK(HandleAt(scene, RowOf(scene, node)) == node);
         }
         else
         {
-            TEST_CHECK(RowOf(scene, node) == NO_ROW);
+            CHECK(RowOf(scene, node) == NO_ROW);
         }
     }
-    TEST_CHECK(aliveCount == NodeCount(scene));
+    CHECK(aliveCount == NodeCount(scene));
 }
 
-TEST_CASE(SetParentRefusesSelfCycleStaleAndTooDeep)
+TEST_CASE("SetParentRefusesSelfCycleStaleAndTooDeep")
 {
     SceneTables scene = NewTestScene();
     const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
     const NodeHandle b = CreateNode(scene, { .m_Parent = a, .m_Name = "b" });
     const NodeHandle c = CreateNode(scene, { .m_Parent = b, .m_Name = "c" });
-    TEST_CHECK(SetParent(scene, a, a) == SceneResult::SELF_PARENT);
-    TEST_CHECK(SetParent(scene, a, c) == SceneResult::CYCLE);
-    TEST_CHECK(SetParent(scene, a, b) == SceneResult::CYCLE);
-    TEST_CHECK(SetParent(scene, c, a) == SceneResult::OK);
-    TEST_CHECK(ParentOf(scene, c) == a);
+    CHECK(SetParent(scene, a, a) == SceneResult::SELF_PARENT);
+    CHECK(SetParent(scene, a, c) == SceneResult::CYCLE);
+    CHECK(SetParent(scene, a, b) == SceneResult::CYCLE);
+    CHECK(SetParent(scene, c, a) == SceneResult::OK);
+    CHECK(ParentOf(scene, c) == a);
     DestroyNode(scene, b);
-    TEST_CHECK(SetParent(scene, b, a) == SceneResult::STALE_HANDLE);
-    TEST_CHECK(SetParent(scene, c, b) == SceneResult::STALE_HANDLE);
-    TEST_CHECK(!CreateNode(scene, { .m_Parent = b }).m_Generation);  // stale parent -> null handle
+    CHECK(SetParent(scene, b, a) == SceneResult::STALE_HANDLE);
+    CHECK(SetParent(scene, c, b) == SceneResult::STALE_HANDLE);
+    CHECK(!CreateNode(scene, { .m_Parent = b }).m_Generation);  // stale parent -> null handle
 
     // A chain as deep as allowed; one more level is refused, by Create and by SetParent.
     SceneTables chain = NewTestScene();
@@ -250,31 +250,31 @@ TEST_CASE(SetParentRefusesSelfCycleStaleAndTooDeep)
     for (u32 depth = 1; depth < MAX_HIERARCHY_DEPTH; ++depth)
     {
         tip = CreateNode(chain, { .m_Parent = tip });
-        TEST_REQUIRE(tip.m_Generation != 0);
+        REQUIRE(tip.m_Generation != 0);
     }
-    TEST_CHECK(CreateNode(chain, { .m_Parent = tip }).m_Generation == 0);
+    CHECK(CreateNode(chain, { .m_Parent = tip }).m_Generation == 0);
     const NodeHandle loose = CreateNode(chain, { .m_Name = "loose" });
-    TEST_CHECK(SetParent(chain, loose, tip) == SceneResult::TOO_DEEP);
+    CHECK(SetParent(chain, loose, tip) == SceneResult::TOO_DEEP);
 }
 
-TEST_CASE(HandlesGoStaleOnDestroyAndSlotsAreReused)
+TEST_CASE("HandlesGoStaleOnDestroyAndSlotsAreReused")
 {
     SceneTables scene = NewTestScene();
     const NodeHandle first = CreateNode(scene, { .m_Name = "first" });
     const NodeHandle child = CreateNode(scene, { .m_Parent = first, .m_Name = "child" });
     DestroyNode(scene, first);
-    TEST_CHECK(!IsAlive(scene, first));
-    TEST_CHECK(!IsAlive(scene, child));  // the subtree goes with it
-    TEST_CHECK(NodeCount(scene) == 0);
+    CHECK(!IsAlive(scene, first));
+    CHECK(!IsAlive(scene, child));  // the subtree goes with it
+    CHECK(NodeCount(scene) == 0);
     const NodeHandle again = CreateNode(scene, { .m_Name = "again" });
-    TEST_CHECK(IsAlive(scene, again));
-    TEST_CHECK(!IsAlive(scene, first));  // the slot was reused with a newer generation
-    TEST_CHECK(again.m_Index == first.m_Index || again.m_Index == child.m_Index);
-    TEST_CHECK(again.m_Generation > 1);
+    CHECK(IsAlive(scene, again));
+    CHECK(!IsAlive(scene, first));  // the slot was reused with a newer generation
+    CHECK((again.m_Index == first.m_Index || again.m_Index == child.m_Index));
+    CHECK(again.m_Generation > 1);
 }
 
 // ------------------------------------------------------------------------------------------------ propagation
-TEST_CASE(PropagationMatchesTheSerialReferenceInlineAndWithWorkers)
+TEST_CASE("PropagationMatchesTheSerialReferenceInlineAndWithWorkers")
 {
     Random random;
     SceneTables scene = NewTestScene();
@@ -292,22 +292,22 @@ TEST_CASE(PropagationMatchesTheSerialReferenceInlineAndWithWorkers)
     }
     jobs::JobSystem inlineJobs({ .m_WorkerThreadCount = 0 });
     UpdateTransforms(scene, inlineJobs);
-    TEST_CHECK(AllWorldsMatchReference(scene));
+    CHECK(AllWorldsMatchReference(scene));
     const u64 inlineChecksum = SceneChecksum(scene);
-    TEST_CHECK(LevelCount(scene) > 2);
+    CHECK(LevelCount(scene) > 2);
 
     jobs::JobSystem workers({ .m_WorkerThreadCount = WORKER_THREADS });
     MarkAllDirty(scene);
     UpdateTransforms(scene, workers);
-    TEST_CHECK(AllWorldsMatchReference(scene));
-    TEST_CHECK(SceneChecksum(scene) == inlineChecksum);
+    CHECK(AllWorldsMatchReference(scene));
+    CHECK(SceneChecksum(scene) == inlineChecksum);
 
     MarkAllDirty(scene);
     UpdateTransformsSerial(scene);
-    TEST_CHECK(SceneChecksum(scene) == inlineChecksum);
+    CHECK(SceneChecksum(scene) == inlineChecksum);
 }
 
-TEST_CASE(OnlyTheSubtreeOfAnEditedNodeIsRecomputed)
+TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 {
     Random random;
     SceneTables scene = NewTestScene();
@@ -318,13 +318,13 @@ TEST_CASE(OnlyTheSubtreeOfAnEditedNodeIsRecomputed)
     UpdateTransforms(scene, jobs);  // nothing dirty: all changed flags clear
     for (u8 flag : scene.m_Runtime.m_WorldChanged)
     {
-        TEST_REQUIRE(flag == 0);
+        REQUIRE(flag == 0);
     }
 
     const NodeHandle edited = nodes[random.Below(2000)];
     SetLocal(scene, edited, RandomLocal(random));
     UpdateTransforms(scene, jobs);
-    TEST_CHECK(AllWorldsMatchReference(scene));
+    CHECK(AllWorldsMatchReference(scene));
     const u32 editedRow = RowOf(scene, edited);
     for (u32 row = 0; row < scene.m_Parents.size(); ++row)
     {
@@ -333,7 +333,7 @@ TEST_CASE(OnlyTheSubtreeOfAnEditedNodeIsRecomputed)
         {
             isInSubtree = isInSubtree || up == editedRow;
         }
-        TEST_REQUIRE((scene.m_Runtime.m_WorldChanged[row] != 0) == isInSubtree);
+        REQUIRE((scene.m_Runtime.m_WorldChanged[row] != 0) == isInSubtree);
     }
 
     // Reparenting moves the child and its subtree; the result still matches the reference.
@@ -341,43 +341,43 @@ TEST_CASE(OnlyTheSubtreeOfAnEditedNodeIsRecomputed)
     if (SetParent(scene, edited, other) == SceneResult::OK)
     {
         UpdateTransforms(scene, jobs);
-        TEST_CHECK(AllWorldsMatchReference(scene));
+        CHECK(AllWorldsMatchReference(scene));
     }
 }
 
-TEST_CASE(VisibilityIncludesAncestors)
+TEST_CASE("VisibilityIncludesAncestors")
 {
     SceneTables scene = NewTestScene();
     const NodeHandle parent = CreateNode(scene, { .m_Name = "parent" });
     const NodeHandle child = CreateNode(scene, { .m_Parent = parent, .m_Name = "child" });
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
     UpdateTransforms(scene, jobs);
-    TEST_CHECK(scene.m_Runtime.m_IsShown[RowOf(scene, child)] == 1);
+    CHECK(scene.m_Runtime.m_IsShown[RowOf(scene, child)] == 1);
     SetVisible(scene, parent, false);
     UpdateTransforms(scene, jobs);
-    TEST_CHECK(scene.m_Runtime.m_IsShown[RowOf(scene, child)] == 0);
-    TEST_CHECK(scene.m_Runtime.m_IsShown[RowOf(scene, parent)] == 0);
+    CHECK(scene.m_Runtime.m_IsShown[RowOf(scene, child)] == 0);
+    CHECK(scene.m_Runtime.m_IsShown[RowOf(scene, parent)] == 0);
     SetVisible(scene, parent, true);
     UpdateTransforms(scene, jobs);
-    TEST_CHECK(scene.m_Runtime.m_IsShown[RowOf(scene, child)] == 1);
+    CHECK(scene.m_Runtime.m_IsShown[RowOf(scene, child)] == 1);
 }
 
-TEST_CASE(SelectionFollowsRowsThroughReorders)
+TEST_CASE("SelectionFollowsRowsThroughReorders")
 {
     Random random;
     SceneTables scene = NewTestScene();
     const std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 200);
     SetSelected(scene, nodes[3], true);
     SetSelected(scene, nodes[150], true);
-    TEST_CHECK(SelectionCount(scene) == 2);
+    CHECK(SelectionCount(scene) == 2);
     FlushStructure(scene);  // sorts by depth: rows move
     std::vector<NodeHandle> selected;
     CollectSelection(scene, selected);
-    TEST_REQUIRE(selected.size() == 2);
-    TEST_CHECK((selected[0] == nodes[3] && selected[1] == nodes[150]) || (selected[0] == nodes[150] && selected[1] == nodes[3]));
-    TEST_CHECK(IsSelected(scene, nodes[3]));
+    REQUIRE(selected.size() == 2);
+    CHECK(((selected[0] == nodes[3] && selected[1] == nodes[150]) || (selected[0] == nodes[150] && selected[1] == nodes[3])));
+    CHECK(IsSelected(scene, nodes[3]));
     ClearSelection(scene);
-    TEST_CHECK(SelectionCount(scene) == 0);
+    CHECK(SelectionCount(scene) == 0);
 }
 
 // ------------------------------------------------------------------------------------------------ reflection
@@ -397,24 +397,24 @@ struct SceneRegistry
 };
 }  // namespace
 
-TEST_CASE(SceneTypesAreReflected)
+TEST_CASE("SceneTypesAreReflected")
 {
     SceneRegistry registry;
-    TEST_CHECK_MESSAGE(registry.m_IsReady, registry.m_Errors.c_str());
+    CHECK_MESSAGE(registry.m_IsReady, registry.m_Errors.c_str());
     const reflect::TypeInfo* tables = SceneTablesType(registry.m_Registry);
     const reflect::TypeInfo* record = NodeRecordType(registry.m_Registry);
-    TEST_REQUIRE(tables != nullptr && record != nullptr);
-    TEST_CHECK(reflect::FindField(*tables, "m_Parents") != nullptr);
-    TEST_CHECK(reflect::FindField(*tables, "m_Locals") != nullptr);
-    TEST_CHECK(reflect::FindField(*tables, "m_Runtime") == nullptr);  // runtime state is skipped
-    TEST_CHECK(reflect::FindField(*record, "m_Local") != nullptr);
-    TEST_CHECK(reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent") != nullptr);
+    REQUIRE((tables != nullptr && record != nullptr));
+    CHECK(reflect::FindField(*tables, "m_Parents") != nullptr);
+    CHECK(reflect::FindField(*tables, "m_Locals") != nullptr);
+    CHECK(reflect::FindField(*tables, "m_Runtime") == nullptr);  // runtime state is skipped
+    CHECK(reflect::FindField(*record, "m_Local") != nullptr);
+    CHECK(reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent") != nullptr);
 }
 
-TEST_CASE(SceneRoundTripsThroughReflectedJson)
+TEST_CASE("SceneRoundTripsThroughReflectedJson")
 {
     SceneRegistry registry;
-    TEST_REQUIRE(registry.m_IsReady);
+    REQUIRE(registry.m_IsReady);
     Random random;
     SceneTables scene = NewTestScene();
     std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 1000);
@@ -425,63 +425,63 @@ TEST_CASE(SceneRoundTripsThroughReflectedJson)
     const u64 checksum = SceneChecksum(scene);
 
     const std::string text = SceneToJson(scene, registry.m_Registry);
-    TEST_REQUIRE(!text.empty());
+    REQUIRE(!text.empty());
     SceneTables loaded = NewTestScene();
     const SceneCheck result = SceneFromJson(loaded, text, registry.m_Registry);
-    TEST_CHECK_MESSAGE(result.m_IsValid, result.m_Message.c_str());
+    CHECK_MESSAGE(result.m_IsValid, result.m_Message.c_str());
     UpdateTransforms(loaded, jobs);
-    TEST_CHECK(NodeCount(loaded) == 1000);
-    TEST_CHECK(loaded.m_Names == scene.m_Names);
-    TEST_CHECK(loaded.m_Parents == scene.m_Parents);
-    TEST_CHECK(loaded.m_IsVisible == scene.m_IsVisible);
-    TEST_CHECK(SceneChecksum(loaded) == checksum);  // names, parents and the recomputed world matrices, bit for bit
-    TEST_CHECK(CheckInvariants(loaded).m_IsValid);
-    TEST_CHECK(SceneToJson(loaded, registry.m_Registry) == text);
+    CHECK(NodeCount(loaded) == 1000);
+    CHECK(loaded.m_Names == scene.m_Names);
+    CHECK(loaded.m_Parents == scene.m_Parents);
+    CHECK(loaded.m_IsVisible == scene.m_IsVisible);
+    CHECK(SceneChecksum(loaded) == checksum);  // names, parents and the recomputed world matrices, bit for bit
+    CHECK(CheckInvariants(loaded).m_IsValid);
+    CHECK(SceneToJson(loaded, registry.m_Registry) == text);
 
     // Loading into a scene that already has nodes: its old handles go stale.
     const NodeHandle oldHandle = nodes[0];
-    TEST_CHECK(SceneFromJson(scene, text, registry.m_Registry).m_IsValid);
-    TEST_CHECK(!IsAlive(scene, oldHandle) || RowOf(scene, oldHandle) == NO_ROW || scene.m_Runtime.m_SlotGenerations[oldHandle.m_Index] != oldHandle.m_Generation);
+    CHECK(SceneFromJson(scene, text, registry.m_Registry).m_IsValid);
+    CHECK((!IsAlive(scene, oldHandle) || RowOf(scene, oldHandle) == NO_ROW || scene.m_Runtime.m_SlotGenerations[oldHandle.m_Index] != oldHandle.m_Generation));
 }
 
 // The layout guard of the save file: the file records the layout hash of LocalTransformComponent; another hash loads by field
 // name (migration) and says so, the same hash and an old file without one (0) load silently.
-TEST_CASE(SceneFileRecordsItsTransformLayout)
+TEST_CASE("SceneFileRecordsItsTransformLayout")
 {
     SceneRegistry registry;
-    TEST_REQUIRE(registry.m_IsReady);
+    REQUIRE(registry.m_IsReady);
     SceneTables scene = NewTestScene();
     CreateNode(scene, { .m_Name = "a" });
     const std::string text = SceneToJson(scene, registry.m_Registry);
     const u64 layout = reflect::LayoutHashOf(*reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent"));
-    TEST_CHECK(scene.m_LocalsLayoutHash == layout);
+    CHECK(scene.m_LocalsLayoutHash == layout);
     const std::string written = "\"m_LocalsLayoutHash\":" + std::to_string(layout);
-    TEST_REQUIRE(text.find(written) != std::string::npos);
+    REQUIRE(text.find(written) != std::string::npos);
 
     SceneTables same = NewTestScene();
     const SceneCheck sameResult = SceneFromJson(same, text, registry.m_Registry);
-    TEST_CHECK(sameResult.m_IsValid && sameResult.m_Message.empty());
+    CHECK((sameResult.m_IsValid && sameResult.m_Message.empty()));
 
     std::string changed = text;
     changed.replace(changed.find(written), written.size(), "\"m_LocalsLayoutHash\":12345");
     SceneTables migrated = NewTestScene();
     const SceneCheck changedResult = SceneFromJson(migrated, changed, registry.m_Registry);
-    TEST_CHECK(changedResult.m_IsValid);
-    TEST_CHECK(changedResult.m_Message.find("migrated") != std::string::npos);
-    TEST_CHECK(NodeCount(migrated) == 1);
-    TEST_CHECK(migrated.m_LocalsLayoutHash == layout);  // the scene now holds this build's layout
+    CHECK(changedResult.m_IsValid);
+    CHECK(changedResult.m_Message.find("migrated") != std::string::npos);
+    CHECK(NodeCount(migrated) == 1);
+    CHECK(migrated.m_LocalsLayoutHash == layout);  // the scene now holds this build's layout
 
     std::string old = text;
     old.replace(old.find(written), written.size(), "\"m_LocalsLayoutHash\":0");
     SceneTables oldFile = NewTestScene();
     const SceneCheck oldResult = SceneFromJson(oldFile, old, registry.m_Registry);
-    TEST_CHECK(oldResult.m_IsValid && oldResult.m_Message.empty());
+    CHECK((oldResult.m_IsValid && oldResult.m_Message.empty()));
 }
 
-TEST_CASE(BadSceneFilesAreRefusedAndLeaveTheSceneAlone)
+TEST_CASE("BadSceneFilesAreRefusedAndLeaveTheSceneAlone")
 {
     SceneRegistry registry;
-    TEST_REQUIRE(registry.m_IsReady);
+    REQUIRE(registry.m_IsReady);
     SceneTables scene = NewTestScene();
     const NodeHandle keep = CreateNode(scene, { .m_Name = "keep" });
     const char* const badFiles[] = {
@@ -496,18 +496,18 @@ TEST_CASE(BadSceneFilesAreRefusedAndLeaveTheSceneAlone)
     for (const char* text : badFiles)
     {
         const SceneCheck result = SceneFromJson(scene, text, registry.m_Registry);
-        TEST_CHECK_MESSAGE(!result.m_IsValid, text);
-        TEST_CHECK(IsAlive(scene, keep));
-        TEST_CHECK(NodeCount(scene) == 1);
+        CHECK_MESSAGE(!result.m_IsValid, text);
+        CHECK(IsAlive(scene, keep));
+        CHECK(NodeCount(scene) == 1);
     }
 }
 
-TEST_CASE(NodeRecordRoundTripsThroughJson)
+TEST_CASE("NodeRecordRoundTripsThroughJson")
 {
     SceneRegistry registry;
-    TEST_REQUIRE(registry.m_IsReady);
+    REQUIRE(registry.m_IsReady);
     const reflect::TypeInfo* type = NodeRecordType(registry.m_Registry);
-    TEST_REQUIRE(type != nullptr);
+    REQUIRE(type != nullptr);
     NodeRecord record;
     record.m_Name = "wheel";
     record.m_Local.m_Position[1] = 2.5f;
@@ -517,37 +517,37 @@ TEST_CASE(NodeRecordRoundTripsThroughJson)
     std::string text;
     reflect::WriteJson(text, &record, *type);
     NodeRecord back;
-    TEST_REQUIRE(reflect::ReadJson(text, &back, *type).m_IsOk);
-    TEST_CHECK(back.m_Name == "wheel" && back.m_Local.m_Position[1] == 2.5f && back.m_Local.m_Rotation[2] == 0.5f);
-    TEST_CHECK(!back.m_IsVisible && back.m_ModelInstance == 3 && back.m_SourceNode == NO_LINK);
+    REQUIRE(reflect::ReadJson(text, &back, *type).m_IsOk);
+    CHECK((back.m_Name == "wheel" && back.m_Local.m_Position[1] == 2.5f && back.m_Local.m_Rotation[2] == 0.5f));
+    CHECK((!back.m_IsVisible && back.m_ModelInstance == 3 && back.m_SourceNode == NO_LINK));
 }
 
-TEST_CASE(SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically)
+TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 {
     SceneRegistry registry;
-    TEST_REQUIRE(registry.m_IsReady);
+    REQUIRE(registry.m_IsReady);
     SceneTables scene = NewTestScene();
     CreateNode(scene, { .m_Name = "keep" });
     // A null error pointer used to be written through (a crash) on every failure path.
-    TEST_CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", nullptr));
-    TEST_CHECK(!SaveSceneFile(scene, registry.m_Registry, "no_such_scene_folder/scene.json", nullptr));
+    CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", nullptr));
+    CHECK(!SaveSceneFile(scene, registry.m_Registry, "no_such_scene_folder/scene.json", nullptr));
     std::string error;
-    TEST_CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", &error));
-    TEST_CHECK(!error.empty());
+    CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", &error));
+    CHECK(!error.empty());
 
     // The save goes through a temporary file: when that file cannot be made, the old scene file stays as it was.
-    // Each backend's test executable gets its own file: ctest runs prismlab_scene_tests and prismlab_scene_tests_entities in
+    // Each backend's test executable gets its own file: ctest runs prismlab_scene_tests and prismlab_scene_on_entities_tests in
     // parallel in the same folder, and a shared name made one fail with "File exists" on the other's temporary file.
 #if defined(SCENE_TESTS_BACKEND_ENTITIES)
     const char* const path = "scene_tests_atomic_entities.json";
 #else
     const char* const path = "scene_tests_atomic.json";
 #endif
-    TEST_REQUIRE(SaveSceneFile(scene, registry.m_Registry, path, &error));
+    REQUIRE(SaveSceneFile(scene, registry.m_Registry, path, &error));
     std::string saved;
     {
         std::FILE* file = std::fopen(path, "rb");
-        TEST_REQUIRE(file != nullptr);
+        REQUIRE(file != nullptr);
         char buffer[4096];
         size_t count = 0;
         while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
@@ -559,11 +559,11 @@ TEST_CASE(SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically)
     const std::string temporaryPath = std::string(path) + ".tmp";
     std::filesystem::create_directories(temporaryPath);
     CreateNode(scene, { .m_Name = "second" });
-    TEST_CHECK(!SaveSceneFile(scene, registry.m_Registry, path, &error));
+    CHECK(!SaveSceneFile(scene, registry.m_Registry, path, &error));
     std::string after;
     {
         std::FILE* file = std::fopen(path, "rb");
-        TEST_REQUIRE(file != nullptr);
+        REQUIRE(file != nullptr);
         char buffer[4096];
         size_t count = 0;
         while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
@@ -572,55 +572,55 @@ TEST_CASE(SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically)
         }
         std::fclose(file);
     }
-    TEST_CHECK(after == saved);
+    CHECK(after == saved);
     std::filesystem::remove_all(temporaryPath);
     std::remove(path);
 }
 
 // ------------------------------------------------------------------------------------------------ history
-TEST_CASE(RenameReparentAndTransformEditsUndoAndRedo)
+TEST_CASE("RenameReparentAndTransformEditsUndoAndRedo")
 {
     SceneTables scene = NewTestScene();
     SceneHistory history;
     const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
     const NodeHandle b = CreateNode(scene, { .m_Name = "b" });
-    TEST_CHECK(EditRename(scene, history, a, "alpha"));
-    TEST_CHECK(!EditRename(scene, history, a, "alpha"));  // same name: nothing recorded
-    TEST_CHECK(EditReparent(scene, history, b, a) == SceneResult::OK);
+    CHECK(EditRename(scene, history, a, "alpha"));
+    CHECK(!EditRename(scene, history, a, "alpha"));  // same name: nothing recorded
+    CHECK(EditReparent(scene, history, b, a) == SceneResult::OK);
     LocalTransformComponent moved;
     moved.m_Position[0] = 5.0f;
-    TEST_CHECK(EditSetLocal(scene, history, b, moved));
-    TEST_CHECK(EditSetVisible(scene, history, b, false));
-    TEST_CHECK(history.m_UndoCount == 4);
+    CHECK(EditSetLocal(scene, history, b, moved));
+    CHECK(EditSetVisible(scene, history, b, false));
+    CHECK(history.m_UndoCount == 4);
 
     NodeRecord record;
-    TEST_CHECK(UndoEdit(scene, history));  // visibility
+    CHECK(UndoEdit(scene, history));  // visibility
     GetNodeRecord(scene, b, record);
-    TEST_CHECK(record.m_IsVisible);
-    TEST_CHECK(UndoEdit(scene, history));  // local
+    CHECK(record.m_IsVisible);
+    CHECK(UndoEdit(scene, history));  // local
     GetNodeRecord(scene, b, record);
-    TEST_CHECK(record.m_Local.m_Position[0] == 0.0f);
-    TEST_CHECK(UndoEdit(scene, history));  // reparent
-    TEST_CHECK(ParentOf(scene, b).m_Generation == 0);
-    TEST_CHECK(UndoEdit(scene, history));  // rename
+    CHECK(record.m_Local.m_Position[0] == 0.0f);
+    CHECK(UndoEdit(scene, history));  // reparent
+    CHECK(ParentOf(scene, b).m_Generation == 0);
+    CHECK(UndoEdit(scene, history));  // rename
     GetNodeRecord(scene, a, record);
-    TEST_CHECK(record.m_Name == "a");
-    TEST_CHECK(!UndoEdit(scene, history));
-    TEST_CHECK(CanRedo(history));
+    CHECK(record.m_Name == "a");
+    CHECK(!UndoEdit(scene, history));
+    CHECK(CanRedo(history));
 
-    TEST_CHECK(RedoEdit(scene, history));
-    TEST_CHECK(RedoEdit(scene, history));
-    TEST_CHECK(ParentOf(scene, b) == a);
+    CHECK(RedoEdit(scene, history));
+    CHECK(RedoEdit(scene, history));
+    CHECK(ParentOf(scene, b) == a);
     GetNodeRecord(scene, a, record);
-    TEST_CHECK(record.m_Name == "alpha");
+    CHECK(record.m_Name == "alpha");
 
     // A new edit drops the redo tail.
-    TEST_CHECK(EditRename(scene, history, b, "beta"));
-    TEST_CHECK(!CanRedo(history));
-    TEST_CHECK(CheckInvariants(scene).m_IsValid);
+    CHECK(EditRename(scene, history, b, "beta"));
+    CHECK(!CanRedo(history));
+    CHECK(CheckInvariants(scene).m_IsValid);
 }
 
-TEST_CASE(GroupedEditsUndoAsOneStep)
+TEST_CASE("GroupedEditsUndoAsOneStep")
 {
     SceneTables scene = NewTestScene();
     SceneHistory history;
@@ -632,30 +632,30 @@ TEST_CASE(GroupedEditsUndoAsOneStep)
     EditReparent(scene, history, c, a);
     EditRename(scene, history, a, "group");
     EndHistoryGroup(history);
-    TEST_CHECK(EditRename(scene, history, c, "outside"));
-    TEST_CHECK(UndoEdit(scene, history));  // the lone rename
-    TEST_CHECK(UndoEdit(scene, history));  // the whole group
-    TEST_CHECK(ParentOf(scene, b).m_Generation == 0 && ParentOf(scene, c).m_Generation == 0);
+    CHECK(EditRename(scene, history, c, "outside"));
+    CHECK(UndoEdit(scene, history));  // the lone rename
+    CHECK(UndoEdit(scene, history));  // the whole group
+    CHECK((ParentOf(scene, b).m_Generation == 0 && ParentOf(scene, c).m_Generation == 0));
     NodeRecord record;
     GetNodeRecord(scene, a, record);
-    TEST_CHECK(record.m_Name == "a");
-    TEST_CHECK(RedoEdit(scene, history));
-    TEST_CHECK(ParentOf(scene, b) == a && ParentOf(scene, c) == a);
+    CHECK(record.m_Name == "a");
+    CHECK(RedoEdit(scene, history));
+    CHECK((ParentOf(scene, b) == a && ParentOf(scene, c) == a));
 }
 
-TEST_CASE(RefusedReparentRecordsNothing)
+TEST_CASE("RefusedReparentRecordsNothing")
 {
     SceneTables scene = NewTestScene();
     SceneHistory history;
     const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
     const NodeHandle b = CreateNode(scene, { .m_Parent = a, .m_Name = "b" });
-    TEST_CHECK(EditReparent(scene, history, a, b) == SceneResult::CYCLE);
-    TEST_CHECK(EditReparent(scene, history, b, a) == SceneResult::OK);  // already there
-    TEST_CHECK(history.m_Edits.empty());
+    CHECK(EditReparent(scene, history, a, b) == SceneResult::CYCLE);
+    CHECK(EditReparent(scene, history, b, a) == SceneResult::OK);  // already there
+    CHECK(history.m_Edits.empty());
 }
 
 // ------------------------------------------------------------------------------------------------ model links
-TEST_CASE(DecomposeAffineInvertsTheLocalMatrix)
+TEST_CASE("DecomposeAffineInvertsTheLocalMatrix")
 {
     Random random;
     for (u32 i = 0; i < 200; ++i)
@@ -663,41 +663,41 @@ TEST_CASE(DecomposeAffineInvertsTheLocalMatrix)
         const LocalTransformComponent local = RandomLocal(random);
         LocalTransformComponent back;
         render::DecomposeAffine(LocalMatrix(local), back.m_Position, back.m_Rotation, back.m_Scale);
-        TEST_REQUIRE(NearlyEqual(LocalMatrix(back), LocalMatrix(local)));
+        REQUIRE(NearlyEqual(LocalMatrix(back), LocalMatrix(local)));
     }
 }
 
-TEST_CASE(GltfNodesFillTheSceneAndMatchTheImportedWorlds)
+TEST_CASE("GltfNodesFillTheSceneAndMatchTheImportedWorlds")
 {
     render::ModelAsset model;
-    TEST_REQUIRE(ImportHierarchy(model));
-    TEST_REQUIRE(model.m_Nodes.size() == 3);
-    TEST_CHECK(model.m_Nodes[1].m_Parent == 0 && model.m_Nodes[0].m_Parent == render::NO_INDEX);
-    TEST_CHECK(model.m_Nodes[1].m_Name == "child");
+    REQUIRE(ImportHierarchy(model));
+    REQUIRE(model.m_Nodes.size() == 3);
+    CHECK((model.m_Nodes[1].m_Parent == 0 && model.m_Nodes[0].m_Parent == render::NO_INDEX));
+    CHECK(model.m_Nodes[1].m_Name == "child");
 
     SceneTables scene = NewTestScene();
     std::vector<NodeHandle> handles;
-    TEST_CHECK(FillSceneFromModel(scene, model, &handles) == 3);
+    CHECK(FillSceneFromModel(scene, model, &handles) == 3);
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
     UpdateTransforms(scene, jobs);
-    TEST_CHECK(CheckInvariants(scene).m_IsValid);
-    TEST_REQUIRE(model.m_Instances.size() == 2);
+    CHECK(CheckInvariants(scene).m_IsValid);
+    REQUIRE(model.m_Instances.size() == 2);
     for (const render::ModelInstance& instance : model.m_Instances)
     {
         const NodeHandle node = handles[instance.m_Node];
-        TEST_CHECK(NearlyEqual(WorldOf(scene, node), instance.m_WorldFromLocal));
+        CHECK(NearlyEqual(WorldOf(scene, node), instance.m_WorldFromLocal));
     }
     NodeRecord record;
     GetNodeRecord(scene, handles[2], record);
-    TEST_CHECK(record.m_Name == "spinner" && record.m_SourceNode == 2 && record.m_ModelInstance == NO_LINK);
-    TEST_CHECK(std::fabs(record.m_Local.m_Rotation[1] - 0.7071068f) < MATRIX_TOLERANCE);
+    CHECK((record.m_Name == "spinner" && record.m_SourceNode == 2 && record.m_ModelInstance == NO_LINK));
+    CHECK(std::fabs(record.m_Local.m_Rotation[1] - 0.7071068f) < MATRIX_TOLERANCE);
 }
 
-TEST_CASE(BuiltInModelsBecomeARootWithOneNodePerInstance)
+TEST_CASE("BuiltInModelsBecomeARootWithOneNodePerInstance")
 {
     const render::ModelAsset model = render::MakeMaterialGridModel(3, 2);
     SceneTables scene = NewTestScene();
-    TEST_CHECK(FillSceneFromModel(scene, model) == 1 + model.m_Instances.size());
+    CHECK(FillSceneFromModel(scene, model) == 1 + model.m_Instances.size());
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
     UpdateTransforms(scene, jobs);
     std::vector<core::Affine> worlds;
@@ -705,15 +705,15 @@ TEST_CASE(BuiltInModelsBecomeARootWithOneNodePerInstance)
     ExportInstanceWorlds(scene, static_cast<u32>(model.m_Instances.size()), worlds, shown);
     for (size_t i = 0; i < model.m_Instances.size(); ++i)
     {
-        TEST_CHECK(shown[i] == 1);
-        TEST_CHECK(NearlyEqual(worlds[i], model.m_Instances[i].m_WorldFromLocal));
+        CHECK(shown[i] == 1);
+        CHECK(NearlyEqual(worlds[i], model.m_Instances[i].m_WorldFromLocal));
     }
 }
 
-TEST_CASE(ExtractionAddsMovesAndRemovesInstanceRows)
+TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 {
     render::ModelAsset model;
-    TEST_REQUIRE(ImportHierarchy(model));
+    REQUIRE(ImportHierarchy(model));
     render::MeshTable meshes = render::CreateMeshTable(16);
     render::MaterialTable materials = render::CreateMaterialTable(16);
     std::vector<render::MeshHandle> primitiveMeshes;
@@ -731,13 +731,13 @@ TEST_CASE(ExtractionAddsMovesAndRemovesInstanceRows)
     jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
     UpdateTransforms(scene, jobs);
     ExtractStats stats = ExtractToInstances(scene, binding, instances, meshes);
-    TEST_CHECK(stats.m_Added == 2 && stats.m_Updated == 0 && stats.m_Removed == 0);
-    TEST_CHECK(render::LiveInstanceCount(instances) == 2);
+    CHECK((stats.m_Added == 2 && stats.m_Updated == 0 && stats.m_Removed == 0));
+    CHECK(render::LiveInstanceCount(instances) == 2);
 
     // Idle frame: nothing happens.
     UpdateTransforms(scene, jobs);
     stats = ExtractToInstances(scene, binding, instances, meshes);
-    TEST_CHECK(stats.m_Added == 0 && stats.m_Updated == 0 && stats.m_Removed == 0);
+    CHECK((stats.m_Added == 0 && stats.m_Updated == 0 && stats.m_Removed == 0));
 
     // Moving the parent moves both instances (the child follows).
     LocalTransformComponent moved = {};
@@ -745,32 +745,32 @@ TEST_CASE(ExtractionAddsMovesAndRemovesInstanceRows)
     SetLocal(scene, handles[0], moved);
     UpdateTransforms(scene, jobs);
     stats = ExtractToInstances(scene, binding, instances, meshes);
-    TEST_CHECK(stats.m_Updated == 2);
+    CHECK(stats.m_Updated == 2);
     const u32 parentRow = scene.m_Runtime.m_RenderRows[RowOf(scene, handles[0])];
-    TEST_REQUIRE(parentRow != NO_LINK);
-    TEST_CHECK(instances.m_WorldFromLocal[parentRow].m_Values[3] == 10.0f);
+    REQUIRE(parentRow != NO_LINK);
+    CHECK(instances.m_WorldFromLocal[parentRow].m_Values[3] == 10.0f);
 
     // Hiding the parent hides the child too: both rows go back; showing adds them again.
     SetVisible(scene, handles[0], false);
     UpdateTransforms(scene, jobs);
     stats = ExtractToInstances(scene, binding, instances, meshes);
-    TEST_CHECK(stats.m_Removed == 2 && render::LiveInstanceCount(instances) == 0);
+    CHECK((stats.m_Removed == 2 && render::LiveInstanceCount(instances) == 0));
     SetVisible(scene, handles[0], true);
     UpdateTransforms(scene, jobs);
     stats = ExtractToInstances(scene, binding, instances, meshes);
-    TEST_CHECK(stats.m_Added == 2 && render::LiveInstanceCount(instances) == 2);
+    CHECK((stats.m_Added == 2 && render::LiveInstanceCount(instances) == 2));
 
     // Destroying a node releases its row at the next extraction.
     DestroyNode(scene, handles[1]);
     UpdateTransforms(scene, jobs);
     stats = ExtractToInstances(scene, binding, instances, meshes);
-    TEST_CHECK(stats.m_Removed == 1 && render::LiveInstanceCount(instances) == 1);
+    CHECK((stats.m_Removed == 1 && render::LiveInstanceCount(instances) == 1));
     render::DestroyMaterialTable(materials);
     render::DestroyMeshTable(meshes);
 }
 
 // ------------------------------------------------------------------------------------------------ backend switch
-TEST_CASE(BackendSwitchGivesTheSameWorldsAtAnyDepth)
+TEST_CASE("BackendSwitchGivesTheSameWorldsAtAnyDepth")
 {
     Random random;
     SceneTables dod;
@@ -783,14 +783,14 @@ TEST_CASE(BackendSwitchGivesTheSameWorldsAtAnyDepth)
     jobs::JobSystem jobs(WORKER_THREADS);
     UpdateTransforms(dod, jobs);
     UpdateTransforms(entities, jobs);
-    TEST_CHECK(SceneChecksum(dod) == SceneChecksum(entities));
-    TEST_CHECK(AllWorldsMatchReference(entities));
-    TEST_CHECK(entities.m_Runtime.m_EntityFallbackCount == (IsEntityBackendAvailable() ? 0u : 1u));
+    CHECK(SceneChecksum(dod) == SceneChecksum(entities));
+    CHECK(AllWorldsMatchReference(entities));
+    CHECK(entities.m_Runtime.m_EntityFallbackCount == (IsEntityBackendAvailable() ? 0u : 1u));
 
     // Switching at run time recomputes every row on the new backend; the result is the same.
     SetSceneBackend(dod, SceneBackend::ENTITIES);
     UpdateTransforms(dod, jobs);
-    TEST_CHECK(SceneChecksum(dod) == SceneChecksum(entities));
+    CHECK(SceneChecksum(dod) == SceneChecksum(entities));
 
     // A 1000-level chain: the entity store hierarchy pass has no depth limit, so nothing falls back to the DOD kernel.
     constexpr u32 DEEP_LEVELS = 1000;
@@ -802,9 +802,9 @@ TEST_CASE(BackendSwitchGivesTheSameWorldsAtAnyDepth)
         tip = CreateNode(deep, { .m_Parent = tip, .m_Local = { .m_Position = { 1.0f, 0.0f, 0.0f } } });
     }
     UpdateTransforms(deep, jobs);
-    TEST_CHECK(deep.m_Runtime.m_EntityFallbackCount == (IsEntityBackendAvailable() ? 0u : 1u));
-    TEST_CHECK(WorldOf(deep, tip).m_Values[3] == static_cast<f32>(DEEP_LEVELS - 1));
+    CHECK(deep.m_Runtime.m_EntityFallbackCount == (IsEntityBackendAvailable() ? 0u : 1u));
+    CHECK(WorldOf(deep, tip).m_Values[3] == static_cast<f32>(DEEP_LEVELS - 1));
     SceneBackend parsed = SceneBackend::DOD;
-    TEST_CHECK(ParseSceneBackend("entities", parsed) && parsed == SceneBackend::ENTITIES);
-    TEST_CHECK(!ParseSceneBackend("archetype", parsed));
+    CHECK((ParseSceneBackend("entities", parsed) && parsed == SceneBackend::ENTITIES));
+    CHECK(!ParseSceneBackend("archetype", parsed));
 }

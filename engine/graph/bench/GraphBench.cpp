@@ -1,7 +1,7 @@
 // engine/graph/bench/GraphBench.cpp
-// graph_bench: insert, delete, validate and topological sort of layered DAGs (1k/10k/100k nodes) on the graph tables.
+// engine_graph_bench: insert, delete, validate and topological sort of layered DAGs (1k/10k/100k nodes) on the graph tables.
 //
-// Usage: graph_bench [--repeat N] [--sizes 1000,10000,100000]
+// Usage: engine_graph_bench [--repeat N] [--sizes 1000,10000,100000]
 // Each cell is the best of N runs (default 5) on a freshly built graph. Not a CTest test; build it in Release.
 // What it measures, per size (nodes arranged in layers of LAYER_WIDTH, 2 inputs and 1 output per node):
 //   insert   AddNode + two AddLink per node (each AddLink includes its CanLink cycle check), history on.
@@ -130,7 +130,7 @@ void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Operation::STRING_COUNT)]
         std::fprintf
         (
             stderr,
-            "graph_bench: unexpected result (issues %u, ordered %u of %u)\n",
+            "engine_graph_bench: unexpected result (issues %u, ordered %u of %u)\n",
             issueCount,
             orderedCount,
             nodeCount
@@ -200,7 +200,7 @@ int main(int argc, char** argv)
     repeat = repeat ? repeat : 1;
     std::printf
     (
-        "graph_bench: %s, best of %u, layered DAG width %u, 2 links/node, delete %u%% (seeded)\n",
+        "engine_graph_bench: %s, best of %u, layered DAG width %u, 2 links/node, delete %u%% (seeded)\n",
         BuildConfig(),
         repeat,
         LAYER_WIDTH,

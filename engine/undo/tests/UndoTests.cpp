@@ -9,7 +9,7 @@
 #include <vector>
 
 #include <reflect/Registry.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 #include <undo/HistoryRows.h>
 #include <undo/UndoHistory.h>
 #include <undo/UndoReflect.h>
@@ -92,45 +92,45 @@ void CountRelease(void*, const undo::UndoHistory&, const undo::UndoChange&)
 const undo::ChangeDomain COUNTED_FIELDS = { .m_Name = "counted fields", .m_Release = &CountRelease };
 }  // namespace
 
-TEST_CASE(UndoAfterEditKeepsTheOldBranch)
+TEST_CASE("UndoAfterEditKeepsTheOldBranch")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
     const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
     BuildBranchedHistory(history, counter, bindings);
-    TEST_CHECK(undo::StepCount(history) == 5);  // root + 4 steps: nothing was thrown away
-    TEST_CHECK(history.m_Current == 4 && counter.m_Value == 40);
-    TEST_CHECK(history.m_Steps[4].m_Parent == 2 && history.m_Steps[3].m_Parent == 2);
-    TEST_CHECK(undo::ChildCount(history, 2) == 2);
-    TEST_CHECK(history.m_Steps[2].m_FirstChild == 4 && history.m_Steps[4].m_NextSibling == 3);
-    TEST_CHECK(!undo::CanRedo(history));
-    TEST_CHECK(std::strcmp(undo::UndoLabel(history), "Connect") == 0);
+    CHECK(undo::StepCount(history) == 5);  // root + 4 steps: nothing was thrown away
+    CHECK((history.m_Current == 4 && counter.m_Value == 40));
+    CHECK((history.m_Steps[4].m_Parent == 2 && history.m_Steps[3].m_Parent == 2));
+    CHECK(undo::ChildCount(history, 2) == 2);
+    CHECK((history.m_Steps[2].m_FirstChild == 4 && history.m_Steps[4].m_NextSibling == 3));
+    CHECK(!undo::CanRedo(history));
+    CHECK(std::strcmp(undo::UndoLabel(history), "Connect") == 0);
 }
 
-TEST_CASE(RedoFollowsTheBranchYouCameFrom)
+TEST_CASE("RedoFollowsTheBranchYouCameFrom")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
     const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
     BuildBranchedHistory(history, counter, bindings);
-    TEST_REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(counter.m_Value == 20);
-    TEST_REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(counter.m_Value == 40);  // the newer branch, the one just undone
+    REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+    CHECK(counter.m_Value == 20);
+    REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+    CHECK(counter.m_Value == 40);  // the newer branch, the one just undone
     // Visit the old branch, come back up: Redo now goes down the old branch.
-    TEST_REQUIRE(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
-    TEST_CHECK(counter.m_Value == 30);
-    TEST_REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
-    TEST_REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(counter.m_Value == 30 && history.m_Current == 3);
+    REQUIRE(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
+    CHECK(counter.m_Value == 30);
+    REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+    REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+    CHECK((counter.m_Value == 30 && history.m_Current == 3));
     // SelectRedoChild switches the branch without moving.
-    TEST_REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(undo::SelectRedoChild(history, 2, 4) == undo::UndoError::NONE);
-    TEST_CHECK(std::strcmp(undo::RedoLabel(history), "Connect") == 0);
-    TEST_CHECK(undo::SelectRedoChild(history, 2, 1) == undo::UndoError::NO_SUCH_STEP);
+    REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+    CHECK(undo::SelectRedoChild(history, 2, 4) == undo::UndoError::NONE);
+    CHECK(std::strcmp(undo::RedoLabel(history), "Connect") == 0);
+    CHECK(undo::SelectRedoChild(history, 2, 1) == undo::UndoError::NO_SUCH_STEP);
 }
 
-TEST_CASE(JumpAcrossBranchesEqualsReplaying)
+TEST_CASE("JumpAcrossBranchesEqualsReplaying")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
@@ -140,32 +140,32 @@ TEST_CASE(JumpAcrossBranchesEqualsReplaying)
     const u32 order[] = { 3, 0, 4, 1, 3, 4, 2 };
     for (u32 step : order)
     {
-        TEST_REQUIRE(undo::JumpToStep(history, bindings, step) == undo::UndoError::NONE);
-        TEST_CHECK(history.m_Current == step && counter.m_Value == expected[step]);
+        REQUIRE(undo::JumpToStep(history, bindings, step) == undo::UndoError::NONE);
+        CHECK((history.m_Current == step && counter.m_Value == expected[step]));
     }
-    TEST_CHECK(undo::JumpToStep(history, bindings, 9) == undo::UndoError::NO_SUCH_STEP);
-    TEST_CHECK(undo::CommonAncestor(history, 3, 4) == 2);
+    CHECK(undo::JumpToStep(history, bindings, 9) == undo::UndoError::NO_SUCH_STEP);
+    CHECK(undo::CommonAncestor(history, 3, 4) == 2);
 }
 
-TEST_CASE(EarlierAndLaterWalkCreationOrder)
+TEST_CASE("EarlierAndLaterWalkCreationOrder")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
     const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
     BuildBranchedHistory(history, counter, bindings);
-    TEST_REQUIRE(undo::Earlier(history, bindings, 1) == undo::UndoError::NONE);  // g-: 4 -> 3, another branch
-    TEST_CHECK(history.m_Current == 3 && counter.m_Value == 30);
-    TEST_REQUIRE(undo::Earlier(history, bindings, 10) == undo::UndoError::NONE);
-    TEST_CHECK(history.m_Current == 0 && counter.m_Value == 0);
-    TEST_CHECK(undo::Earlier(history, bindings, 1) == undo::UndoError::NOTHING_TO_UNDO);
-    TEST_REQUIRE(undo::Later(history, bindings, 2) == undo::UndoError::NONE);
-    TEST_CHECK(history.m_Current == 2 && counter.m_Value == 20);
-    TEST_REQUIRE(undo::Later(history, bindings, 10) == undo::UndoError::NONE);
-    TEST_CHECK(history.m_Current == 4 && counter.m_Value == 40);
-    TEST_CHECK(undo::Later(history, bindings, 1) == undo::UndoError::NOTHING_TO_REDO);
+    REQUIRE(undo::Earlier(history, bindings, 1) == undo::UndoError::NONE);  // g-: 4 -> 3, another branch
+    CHECK((history.m_Current == 3 && counter.m_Value == 30));
+    REQUIRE(undo::Earlier(history, bindings, 10) == undo::UndoError::NONE);
+    CHECK((history.m_Current == 0 && counter.m_Value == 0));
+    CHECK(undo::Earlier(history, bindings, 1) == undo::UndoError::NOTHING_TO_UNDO);
+    REQUIRE(undo::Later(history, bindings, 2) == undo::UndoError::NONE);
+    CHECK((history.m_Current == 2 && counter.m_Value == 20));
+    REQUIRE(undo::Later(history, bindings, 10) == undo::UndoError::NONE);
+    CHECK((history.m_Current == 4 && counter.m_Value == 40));
+    CHECK(undo::Later(history, bindings, 1) == undo::UndoError::NOTHING_TO_REDO);
 }
 
-TEST_CASE(JumpToTimeFindsTheNewestStepAtThatTime)
+TEST_CASE("JumpToTimeFindsTheNewestStepAtThatTime")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
@@ -177,15 +177,15 @@ TEST_CASE(JumpToTimeFindsTheNewestStepAtThatTime)
     {
         history.m_Steps[i].m_TimeMs = times[i];
     }
-    TEST_REQUIRE(undo::JumpToTime(history, bindings, 2500) == undo::UndoError::NONE);
-    TEST_CHECK(history.m_Current == 2);
-    TEST_REQUIRE(undo::JumpToTime(history, bindings, 0) == undo::UndoError::NONE);
-    TEST_CHECK(history.m_Current == 0 && counter.m_Value == 0);
-    TEST_REQUIRE(undo::JumpToTime(history, bindings, 99999) == undo::UndoError::NONE);
-    TEST_CHECK(history.m_Current == 4);
+    REQUIRE(undo::JumpToTime(history, bindings, 2500) == undo::UndoError::NONE);
+    CHECK(history.m_Current == 2);
+    REQUIRE(undo::JumpToTime(history, bindings, 0) == undo::UndoError::NONE);
+    CHECK((history.m_Current == 0 && counter.m_Value == 0));
+    REQUIRE(undo::JumpToTime(history, bindings, 99999) == undo::UndoError::NONE);
+    CHECK(history.m_Current == 4);
 }
 
-TEST_CASE(CoalescingMergesOneDragIntoOneStep)
+TEST_CASE("CoalescingMergesOneDragIntoOneStep")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
@@ -195,32 +195,32 @@ TEST_CASE(CoalescingMergesOneDragIntoOneStep)
     {
         SetValue(history, counter, value, "Drag", DRAG_KEY);
     }
-    TEST_CHECK(undo::StepCount(history) == 2 && history.m_Changes.size() == 1);
-    TEST_REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(counter.m_Value == 0);
-    TEST_REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(counter.m_Value == 50);
+    CHECK((undo::StepCount(history) == 2 && history.m_Changes.size() == 1));
+    REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+    CHECK(counter.m_Value == 0);
+    REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+    CHECK(counter.m_Value == 50);
     // After a navigation the same key starts a new step; so it does after EndCoalescing (mouse release).
     SetValue(history, counter, 60, "Drag", DRAG_KEY);
-    TEST_CHECK(undo::StepCount(history) == 3);
+    CHECK(undo::StepCount(history) == 3);
     SetValue(history, counter, 65, "Drag", DRAG_KEY);
-    TEST_CHECK(undo::StepCount(history) == 3);
+    CHECK(undo::StepCount(history) == 3);
     undo::EndCoalescing(history);
     SetValue(history, counter, 70, "Drag", DRAG_KEY);
-    TEST_CHECK(undo::StepCount(history) == 4);
+    CHECK(undo::StepCount(history) == 4);
     // The saved state is never reopened.
     undo::MarkSaved(history);
     SetValue(history, counter, 80, "Drag", DRAG_KEY);
-    TEST_CHECK(undo::StepCount(history) == 5 && undo::IsModified(history));
+    CHECK((undo::StepCount(history) == 5 && undo::IsModified(history)));
 }
 
-TEST_CASE(CoalescingTakesNewBytesOfAnotherSize)
+TEST_CASE("CoalescingTakesNewBytesOfAnotherSize")
 {
     undo::UndoHistory history = undo::CreateHistory();
     undo_test::Material material;
     const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &material } };
     const reflect::FieldInfo* name = reflect::FindField(MaterialType(), "m_Name");
-    TEST_REQUIRE(name != nullptr);
+    REQUIRE(name != nullptr);
     constexpr u64 TYPING_KEY = 3;
     for (const char* text : { "c", "co", "cop", "copp" })
     {
@@ -230,22 +230,22 @@ TEST_CASE(CoalescingTakesNewBytesOfAnotherSize)
         undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, *name, name->m_Offset, &before, &material.m_Name);
         undo::EndStep(history);
     }
-    TEST_CHECK(undo::StepCount(history) == 2 && history.m_Changes.size() == 1);
-    TEST_REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(material.m_Name == "copper");
-    TEST_REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(material.m_Name == "copp");
+    CHECK((undo::StepCount(history) == 2 && history.m_Changes.size() == 1));
+    REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+    CHECK(material.m_Name == "copper");
+    REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+    CHECK(material.m_Name == "copp");
 }
 
-TEST_CASE(EmptyStepsAndCancelLeaveNoStep)
+TEST_CASE("EmptyStepsAndCancelLeaveNoStep")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
     const undo::DomainBinding bindings[] = { { &COUNTED_FIELDS, &counter } };
     undo::BeginStep(history, "Nothing");
-    TEST_CHECK(undo::EndStep(history) == undo::UndoError::NONE);
-    TEST_CHECK(undo::StepCount(history) == 1 && !undo::CanUndo(history));
-    TEST_CHECK(undo::EndStep(history) == undo::UndoError::NO_OPEN_STEP);
+    CHECK(undo::EndStep(history) == undo::UndoError::NONE);
+    CHECK((undo::StepCount(history) == 1 && !undo::CanUndo(history)));
+    CHECK(undo::EndStep(history) == undo::UndoError::NO_OPEN_STEP);
 
     // Nested: only the outer pair makes a step, and a cancel reverts everything recorded inside it.
     g_ReleasedCount = 0;
@@ -263,39 +263,39 @@ TEST_CASE(EmptyStepsAndCancelLeaveNoStep)
         { reinterpret_cast<const u8*>(&oldValue), sizeof(i32) },
         { reinterpret_cast<const u8*>(&counter.m_Value), sizeof(i32) }
     );
-    TEST_CHECK(undo::Undo(history, bindings) == undo::UndoError::STEP_IS_OPEN);
-    TEST_CHECK(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(counter.m_Value == 0 && undo::StepCount(history) == 1 && history.m_Changes.empty() && history.m_Bytes.empty());
-    TEST_CHECK(g_ReleasedCount == 1);
-    TEST_CHECK(!undo::IsStepOpen(history) && undo::CancelStep(history, bindings) == undo::UndoError::NO_OPEN_STEP);
+    CHECK(undo::Undo(history, bindings) == undo::UndoError::STEP_IS_OPEN);
+    CHECK(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+    CHECK((counter.m_Value == 0 && undo::StepCount(history) == 1 && history.m_Changes.empty() && history.m_Bytes.empty()));
+    CHECK(g_ReleasedCount == 1);
+    CHECK((!undo::IsStepOpen(history) && undo::CancelStep(history, bindings) == undo::UndoError::NO_OPEN_STEP));
 }
 
-TEST_CASE(UnboundDomainChangesNothing)
+TEST_CASE("UnboundDomainChangesNothing")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
     SetValue(history, counter, 5, "Set");
-    TEST_CHECK(undo::Undo(history, {}) == undo::UndoError::UNBOUND_DOMAIN);
-    TEST_CHECK(counter.m_Value == 5 && history.m_Current == 1);
+    CHECK(undo::Undo(history, {}) == undo::UndoError::UNBOUND_DOMAIN);
+    CHECK((counter.m_Value == 5 && history.m_Current == 1));
 }
 
-TEST_CASE(SavedStateMakesModified)
+TEST_CASE("SavedStateMakesModified")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
     const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
-    TEST_CHECK(!undo::IsModified(history));
+    CHECK(!undo::IsModified(history));
     SetValue(history, counter, 1, "One");
-    TEST_CHECK(undo::IsModified(history));
+    CHECK(undo::IsModified(history));
     undo::MarkSaved(history);
-    TEST_CHECK(!undo::IsModified(history));
+    CHECK(!undo::IsModified(history));
     undo::Undo(history, bindings);
-    TEST_CHECK(undo::IsModified(history));
+    CHECK(undo::IsModified(history));
     undo::Redo(history, bindings);
-    TEST_CHECK(!undo::IsModified(history));
+    CHECK(!undo::IsModified(history));
 }
 
-TEST_CASE(ClearHistoryReleasesEveryChange)
+TEST_CASE("ClearHistoryReleasesEveryChange")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
@@ -314,13 +314,13 @@ TEST_CASE(ClearHistoryReleasesEveryChange)
             { reinterpret_cast<const u8*>(&counter.m_Value), sizeof(i32) }
         );
     }
-    TEST_CHECK(undo::StepCount(history) == 4);  // a change outside a step is its own step
+    CHECK(undo::StepCount(history) == 4);  // a change outside a step is its own step
     g_ReleasedCount = 0;
     undo::ClearHistory(history, bindings);
-    TEST_CHECK(g_ReleasedCount == 3 && undo::StepCount(history) == 1 && !undo::CanUndo(history) && counter.m_Value == 3);
+    CHECK((g_ReleasedCount == 3 && undo::StepCount(history) == 1 && !undo::CanUndo(history) && counter.m_Value == 3));
 }
 
-TEST_CASE(ReflectedDiffRoundTripsEveryFieldKind)
+TEST_CASE("ReflectedDiffRoundTripsEveryFieldKind")
 {
     undo::UndoHistory history = undo::CreateHistory();
     undo_test::Material material;
@@ -339,20 +339,20 @@ TEST_CASE(ReflectedDiffRoundTripsEveryFieldKind)
     undo::BeginStep(history, "Edit material");
     const undo::RecordedDiff diff = undo::RecordReflectedDiff(history, &undo::OBJECT_FIELDS, {}, MaterialType(), &before, &after);
     undo::EndStep(history);
-    TEST_CHECK(diff.m_ChangeCount == 7);
-    TEST_CHECK(diff.m_SkippedCount == 1);
-    TEST_CHECK(std::strcmp(history.m_Changes[3].m_Path, "m_Base.m_Green") == 0);
-    TEST_CHECK(history.m_Changes[0].m_ValueType != nullptr && std::strcmp(history.m_Changes[0].m_ValueType->m_Name, "f32") == 0);
+    CHECK(diff.m_ChangeCount == 7);
+    CHECK(diff.m_SkippedCount == 1);
+    CHECK(std::strcmp(history.m_Changes[3].m_Path, "m_Base.m_Green") == 0);
+    CHECK((history.m_Changes[0].m_ValueType != nullptr && std::strcmp(history.m_Changes[0].m_ValueType->m_Name, "f32") == 0));
     const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &material } };
-    TEST_REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(SameMaterial(material, before));
-    TEST_REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
-    TEST_CHECK(SameMaterial(material, after));
-    TEST_CHECK(!undo::IsTriviallyCopyable(MaterialType()));
-    TEST_CHECK(undo::IsTriviallyCopyable(*reflect::FindType(TestRegistry(), "undo_test::Color")));
+    REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+    CHECK(SameMaterial(material, before));
+    REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+    CHECK(SameMaterial(material, after));
+    CHECK(!undo::IsTriviallyCopyable(MaterialType()));
+    CHECK(undo::IsTriviallyCopyable(*reflect::FindType(TestRegistry(), "undo_test::Color")));
 }
 
-TEST_CASE(RowsDiffRecordsChangedRangesAndWholeTables)
+TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 {
     struct Row
     {
@@ -367,25 +367,25 @@ TEST_CASE(RowsDiffRecordsChangedRangesAndWholeTables)
     std::vector<Row> before = rows;
     rows[2].m_Y = 3.0f;
     undo::BeginStep(history, "Move");
-    TEST_CHECK(undo::RecordRowsDiff(history, &ROWS, ROW_TABLE, "rows", std::span<const Row>(before), std::span<const Row>(rows)) == 1);
+    CHECK(undo::RecordRowsDiff(history, &ROWS, ROW_TABLE, "rows", std::span<const Row>(before), std::span<const Row>(rows)) == 1);
     undo::EndStep(history);
     // Only the bytes that differ are kept: inside m_Y (0.0f and 3.0f share their low bytes).
     const undo::UndoChange& moved = history.m_Changes[0];
-    TEST_CHECK(moved.m_TargetIndex == 2 && moved.m_Offset >= offsetof(Row, m_Y) && moved.m_Offset + moved.m_NewSize <= offsetof(Row, m_Y) + sizeof(f32));
+    CHECK((moved.m_TargetIndex == 2 && moved.m_Offset >= offsetof(Row, m_Y) && moved.m_Offset + moved.m_NewSize <= offsetof(Row, m_Y) + sizeof(f32)));
     before = rows;
     rows.push_back({ 9.0f, 9.0f, 1 });
     undo::BeginStep(history, "Add");
     undo::RecordRowsDiff(history, &ROWS, ROW_TABLE, "rows", std::span<const Row>(before), std::span<const Row>(rows));
     undo::EndStep(history);
-    TEST_CHECK(history.m_Changes[1].m_TargetIndex == undo::WHOLE_TABLE);
+    CHECK(history.m_Changes[1].m_TargetIndex == undo::WHOLE_TABLE);
     // Write back through ApplyRowsChange, newest step first.
-    TEST_CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[1], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
-    TEST_CHECK(rows.size() == 4);
-    TEST_CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
-    TEST_CHECK(rows[2].m_Y == 0.0f);
+    CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[1], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
+    CHECK(rows.size() == 4);
+    CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
+    CHECK(rows[2].m_Y == 0.0f);
 }
 
-TEST_CASE(HistoryRowsGiveEachBranchAColumn)
+TEST_CASE("HistoryRowsGiveEachBranchAColumn")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
@@ -394,14 +394,14 @@ TEST_CASE(HistoryRowsGiveEachBranchAColumn)
     undo::MarkSaved(history);
     std::vector<undo::HistoryRow> rows;
     const u32 columns = undo::BuildHistoryRows(history, rows);
-    TEST_REQUIRE(rows.size() == 5);
-    TEST_CHECK(columns == 2);
-    TEST_CHECK(rows[0].m_Step == 4 && rows[0].m_Column == 1 && rows[0].m_ParentColumn == 0 && rows[0].m_IsCurrent && rows[0].m_IsSaved);
-    TEST_CHECK(rows[1].m_Step == 3 && rows[1].m_Column == 0 && !rows[1].m_IsOnCurrentPath);
-    TEST_CHECK(rows[2].m_Step == 2 && rows[2].m_IsOnCurrentPath && rows[4].m_Step == 0);
+    REQUIRE(rows.size() == 5);
+    CHECK(columns == 2);
+    CHECK((rows[0].m_Step == 4 && rows[0].m_Column == 1 && rows[0].m_ParentColumn == 0 && rows[0].m_IsCurrent && rows[0].m_IsSaved));
+    CHECK((rows[1].m_Step == 3 && rows[1].m_Column == 0 && !rows[1].m_IsOnCurrentPath));
+    CHECK((rows[2].m_Step == 2 && rows[2].m_IsOnCurrentPath && rows[4].m_Step == 0));
 }
 
-TEST_CASE(HistoryMemoryGrowsWithTheEditNotTheData)
+TEST_CASE("HistoryMemoryGrowsWithTheEditNotTheData")
 {
     undo::UndoHistory history = undo::CreateHistory();
     Counter counter;
@@ -410,6 +410,6 @@ TEST_CASE(HistoryMemoryGrowsWithTheEditNotTheData)
         SetValue(history, counter, i, "Set");
     }
     const u64 perStep = sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + 2 * sizeof(i32);
-    TEST_CHECK(undo::HistoryBytes(history) <= 1001 * perStep);
-    TEST_CHECK(history.m_Bytes.size() == 1000 * 2 * sizeof(i32));
+    CHECK(undo::HistoryBytes(history) <= 1001 * perStep);
+    CHECK(history.m_Bytes.size() == 1000 * 2 * sizeof(i32));
 }

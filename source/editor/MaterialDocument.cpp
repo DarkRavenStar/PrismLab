@@ -446,7 +446,7 @@ void MaterialDocument::Update()
     // comes from the job system (the caller is not always the main thread); without one the scope takes the heap.
     static const core::MemoryContext HEAP_ONLY{ .m_Persistent = core::HeapAllocator() };
     const u32 scratchSlot =
-        m_Context.m_Jobs != nullptr ? m_Context.m_Jobs->CurrentScratchSlot() : core::NO_SCRATCH_SLOT;
+        m_Context.m_Jobs != nullptr ? jobs::CurrentScratchSlot(*m_Context.m_Jobs) : core::NO_SCRATCH_SLOT;
     core::ScratchScope scratch(m_Context.m_Memory != nullptr ? *m_Context.m_Memory : HEAP_ONLY, scratchSlot);
     material::Ir ir;
     std::vector<material::Diagnostic> diagnostics;

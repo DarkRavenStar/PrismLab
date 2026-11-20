@@ -571,8 +571,11 @@ inline u32 SquareExample(u32 value)
 //   value of the wrong type is a compile error in the generated file, whatever order the designators are written in. The tag
 //   is a //-comment, so every tool may ignore it; the prismlab-cpp extension colours the tag name, designators and values.
 //   Details and errors: tools/metagen/README.md; design: tools/metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.
-// Checked by: metagen (designators and value types, at compile time), review.
-//[[meta::struct[.Component = true]]]
+//   entity store types are not tagged here: they carry the markers ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() above the
+//   struct (engine/entities/ComponentCategory.h) and are created only as designated values handed to a creation call,
+//   commands.Add(entity, LightComponent{ .m_Intensity = 2.0f }) (engine/entities/README.md, "Creating components").
+// Checked by: metagen (designators and value types, at compile time; metagen --lint-components for entity store creation), review.
+//[[meta::struct[.Inspect = true]]]
 struct Light
 {
     //[[meta::property[.EditorOnly = true]]]

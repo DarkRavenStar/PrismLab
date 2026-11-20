@@ -8,7 +8,7 @@
 
 #include <jobs/JobSystem.h>
 #include <render/GltfImport.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -78,7 +78,7 @@ bool SameModel(const ModelAsset& a, const ModelAsset& b)
 }
 }  // namespace
 
-TEST_CASE(GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport)
+TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 {
     const std::string text = MakeManyPrimitivesGltf();
     const auto import = [&](jobs::JobSystem* jobSystem, ModelAsset& model, GltfReport& report)
@@ -88,23 +88,23 @@ TEST_CASE(GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport)
 
     ModelAsset reference;
     GltfReport referenceReport;
-    TEST_REQUIRE(import(nullptr, reference, referenceReport));
-    TEST_CHECK(reference.m_Primitives.size() == TRIANGLE_MESH_COUNT);
-    TEST_CHECK(reference.m_Instances.size() == TRIANGLE_MESH_COUNT);  // the line mesh and its instance are gone
-    TEST_CHECK(referenceReport.m_Warnings.size() == 1);
+    REQUIRE(import(nullptr, reference, referenceReport));
+    CHECK(reference.m_Primitives.size() == TRIANGLE_MESH_COUNT);
+    CHECK(reference.m_Instances.size() == TRIANGLE_MESH_COUNT);  // the line mesh and its instance are gone
+    CHECK(referenceReport.m_Warnings.size() == 1);
 
     for (const u32 workers : WORKER_COUNTS)
     {
         jobs::JobSystem jobSystem(workers);
-        const jobs::JobStats before = jobSystem.Stats();
+        const jobs::JobStats before = jobs::GetJobStats(jobSystem);
         ModelAsset model;
         GltfReport report;
-        TEST_REQUIRE(import(&jobSystem, model, report));
-        const jobs::JobStats after = jobSystem.Stats();
-        TEST_CHECK(SameModel(model, reference));
-        TEST_CHECK(report.m_Warnings == referenceReport.m_Warnings);
+        REQUIRE(import(&jobSystem, model, report));
+        const jobs::JobStats after = jobs::GetJobStats(jobSystem);
+        CHECK(SameModel(model, reference));
+        CHECK(report.m_Warnings == referenceReport.m_Warnings);
         // One item per unique primitive for the conversion, the skipped one included; the file has no images and no normal maps (no
         // tangent tasks); the mesh optimisation then adds one item per primitive that was kept.
-        TEST_CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == TRIANGLE_MESH_COUNT + 1 + TRIANGLE_MESH_COUNT);
+        CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == TRIANGLE_MESH_COUNT + 1 + TRIANGLE_MESH_COUNT);
     }
 }

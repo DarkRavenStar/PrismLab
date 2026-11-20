@@ -1,7 +1,7 @@
 // engine/jobs/bench/JobsBurstBench.cpp
 // Burst latency of the job system: submit N tiny jobs, Wait, repeat, with an idle gap between rounds.
 // Exposes sleep and wake-up cost: after a long gap the workers sleep, so the first jobs of the next burst pay the wake-up.
-// Usage: jobs_burst_bench [workers] [rounds]   prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
+// Usage: engine_jobs_burst_bench [workers] [rounds]   prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
 // Paradigm: DOD. A plain measuring program: free functions and local arrays of samples, no classes of its own.
 // Why it exists: jobs_bench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
 // varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
@@ -59,7 +59,7 @@ int main(int argc, char** argv)
     const u32 roundCount = argc > 2 ? static_cast<u32>(std::atoi(argv[2])) : DEFAULT_ROUND_COUNT;
     std::printf
     (
-        "jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n",
+        "engine_jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n",
         workerCount,
         roundCount
     );
@@ -78,8 +78,9 @@ int main(int argc, char** argv)
                 jobs::Counter counter;
                 for (u32 i = 0; i < burstJobCount; ++i)
                 {
-                    system.Submit
+                    jobs::Submit
                     (
+                        system,
                         "tiny",
                         &counter,
                         [&sink]()
@@ -93,7 +94,7 @@ int main(int argc, char** argv)
                         }
                     );
                 }
-                system.Wait(counter);
+                jobs::Wait(system, counter);
                 const double roundMicroseconds = MicrosecondsSince(start);
                 if (roundIndex >= WARMUP_ROUND_COUNT)
                 {

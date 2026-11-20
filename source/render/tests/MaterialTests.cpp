@@ -11,7 +11,7 @@
 #include <render/GltfImport.h>
 #include <render/ModelAsset.h>
 #include <render/PbrConstants.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -128,53 +128,53 @@ bool HasWarning(const GltfReport& report, const char* part)
 }
 }  // namespace
 
-TEST_CASE(ImportReadsAlphaModes)
+TEST_CASE("ImportReadsAlphaModes")
 {
     ModelAsset model;
     GltfReport report;
-    TEST_REQUIRE(ImportText(MaterialsGltf(), model, report));
-    TEST_REQUIRE(model.m_Materials.size() == 3);
-    TEST_CHECK(model.m_Materials[0].m_AlphaMode == AlphaMode::OPAQUE_SURFACE);
-    TEST_CHECK(model.m_Materials[1].m_AlphaMode == AlphaMode::MASK && Near(model.m_Materials[1].m_AlphaCutoff, 0.3f));
-    TEST_CHECK(model.m_Materials[2].m_AlphaMode == AlphaMode::BLEND && Near(model.m_Materials[2].m_BaseColor[3], 0.4f));
-    TEST_CHECK(model.m_Materials[1].m_IsDoubleSided && !model.m_Materials[0].m_IsDoubleSided);
+    REQUIRE(ImportText(MaterialsGltf(), model, report));
+    REQUIRE(model.m_Materials.size() == 3);
+    CHECK(model.m_Materials[0].m_AlphaMode == AlphaMode::OPAQUE_SURFACE);
+    CHECK((model.m_Materials[1].m_AlphaMode == AlphaMode::MASK && Near(model.m_Materials[1].m_AlphaCutoff, 0.3f)));
+    CHECK((model.m_Materials[2].m_AlphaMode == AlphaMode::BLEND && Near(model.m_Materials[2].m_BaseColor[3], 0.4f)));
+    CHECK((model.m_Materials[1].m_IsDoubleSided && !model.m_Materials[0].m_IsDoubleSided));
 }
 
-TEST_CASE(ImportReadsTextureTransformSamplersAndSecondUvSet)
+TEST_CASE("ImportReadsTextureTransformSamplersAndSecondUvSet")
 {
     ModelAsset model;
     GltfReport report;
-    TEST_REQUIRE(ImportText(MaterialsGltf(), model, report));
+    REQUIRE(ImportText(MaterialsGltf(), model, report));
     const ModelTextureSlot& slot = model.m_Materials[1].m_BaseColorTexture;
-    TEST_CHECK(slot.m_Image == 0 && slot.m_Sampler == 0);
-    TEST_CHECK(slot.m_TexCoord == 1);  // the transform's texCoord overrides the material's texCoord 0
-    TEST_CHECK(Near(slot.m_Offset[0], 0.1f) && Near(slot.m_Offset[1], 0.2f) && Near(slot.m_Rotation, 0.5f));
-    TEST_CHECK(Near(slot.m_Scale[0], 2.0f) && Near(slot.m_Scale[1], 3.0f));
-    TEST_CHECK(model.m_Images[0].m_IsSrgb);  // used as base colour
+    CHECK((slot.m_Image == 0 && slot.m_Sampler == 0));
+    CHECK(slot.m_TexCoord == 1);  // the transform's texCoord overrides the material's texCoord 0
+    CHECK((Near(slot.m_Offset[0], 0.1f) && Near(slot.m_Offset[1], 0.2f) && Near(slot.m_Rotation, 0.5f)));
+    CHECK((Near(slot.m_Scale[0], 2.0f) && Near(slot.m_Scale[1], 3.0f)));
+    CHECK(model.m_Images[0].m_IsSrgb);  // used as base colour
 
-    TEST_REQUIRE(model.m_Samplers.size() == 2);
+    REQUIRE(model.m_Samplers.size() == 2);
     const ModelSampler& mirrored = model.m_Samplers[0];
-    TEST_CHECK(mirrored.m_WrapU == SamplerWrap::MIRRORED_REPEAT && mirrored.m_WrapV == SamplerWrap::CLAMP_TO_EDGE);
-    TEST_CHECK(mirrored.m_MagFilter == SamplerFilter::NEAREST && mirrored.m_MinFilter == SamplerFilter::LINEAR);
-    TEST_CHECK(mirrored.m_MipFilter == SamplerFilter::NEAREST && mirrored.m_UsesMips);  // LINEAR_MIPMAP_NEAREST
+    CHECK((mirrored.m_WrapU == SamplerWrap::MIRRORED_REPEAT && mirrored.m_WrapV == SamplerWrap::CLAMP_TO_EDGE));
+    CHECK((mirrored.m_MagFilter == SamplerFilter::NEAREST && mirrored.m_MinFilter == SamplerFilter::LINEAR));
+    CHECK((mirrored.m_MipFilter == SamplerFilter::NEAREST && mirrored.m_UsesMips));  // LINEAR_MIPMAP_NEAREST
     const ModelSampler& plain = model.m_Samplers[1];
-    TEST_CHECK(plain.m_WrapU == SamplerWrap::REPEAT && plain.m_WrapV == SamplerWrap::MIRRORED_REPEAT);
-    TEST_CHECK(plain.m_MinFilter == SamplerFilter::NEAREST && !plain.m_UsesMips);  // NEAREST: level 0 only
+    CHECK((plain.m_WrapU == SamplerWrap::REPEAT && plain.m_WrapV == SamplerWrap::MIRRORED_REPEAT));
+    CHECK((plain.m_MinFilter == SamplerFilter::NEAREST && !plain.m_UsesMips));  // NEAREST: level 0 only
 
     // TEXCOORD_1 arrives on the primitives that have it, empty on the one that does not.
-    TEST_REQUIRE(model.m_Primitives.size() == 3);
-    TEST_REQUIRE(model.m_Primitives[0].m_SecondUv.size() == 6);
-    TEST_CHECK(Near(model.m_Primitives[0].m_SecondUv[0], 0.25f) && Near(model.m_Primitives[0].m_SecondUv[5], 1.0f));
-    TEST_CHECK(model.m_Primitives[2].m_SecondUv.empty());
+    REQUIRE(model.m_Primitives.size() == 3);
+    REQUIRE(model.m_Primitives[0].m_SecondUv.size() == 6);
+    CHECK((Near(model.m_Primitives[0].m_SecondUv[0], 0.25f) && Near(model.m_Primitives[0].m_SecondUv[5], 1.0f)));
+    CHECK(model.m_Primitives[2].m_SecondUv.empty());
 }
 
-TEST_CASE(TextureTransformMatrixFollowsTheSpecification)
+TEST_CASE("TextureTransformMatrixFollowsTheSpecification")
 {
     ModelTextureSlot slot;
     f32 matrix[6];
     TextureTransformMatrix(slot, matrix);  // identity
-    TEST_CHECK(Near(matrix[0], 1.0f) && Near(matrix[1], 0.0f) && Near(matrix[2], 0.0f));
-    TEST_CHECK(Near(matrix[3], 0.0f) && Near(matrix[4], 1.0f) && Near(matrix[5], 0.0f));
+    CHECK((Near(matrix[0], 1.0f) && Near(matrix[1], 0.0f) && Near(matrix[2], 0.0f)));
+    CHECK((Near(matrix[3], 0.0f) && Near(matrix[4], 1.0f) && Near(matrix[5], 0.0f)));
     // KHR_texture_transform: uv' = T * R * S * uv with R = [cos sin; -sin cos]. A quarter turn maps (1, 0) to (0, -1), then the
     // offset is added; the scale applies first.
     slot.m_Rotation = 1.57079633f;
@@ -185,83 +185,83 @@ TEST_CASE(TextureTransformMatrixFollowsTheSpecification)
     TextureTransformMatrix(slot, matrix);
     const f32 u = 1.0f;
     const f32 v = 0.0f;
-    TEST_CHECK(Near(matrix[0] * u + matrix[1] * v + matrix[2], 0.5f, 1e-4f));
-    TEST_CHECK(Near(matrix[3] * u + matrix[4] * v + matrix[5], 0.25f - 2.0f, 1e-4f));  // scaled to (2, 0), rotated to (0, -2)
+    CHECK(Near(matrix[0] * u + matrix[1] * v + matrix[2], 0.5f, 1e-4f));
+    CHECK(Near(matrix[3] * u + matrix[4] * v + matrix[5], 0.25f - 2.0f, 1e-4f));  // scaled to (2, 0), rotated to (0, -2)
 }
 
-TEST_CASE(ImportReadsMaterialExtensions)
+TEST_CASE("ImportReadsMaterialExtensions")
 {
     ModelAsset model;
     GltfReport report;
-    TEST_REQUIRE(ImportText(MaterialsGltf(), model, report));
+    REQUIRE(ImportText(MaterialsGltf(), model, report));
     const ModelMaterial& glass = model.m_Materials[2];
-    TEST_CHECK(Near(glass.m_EmissiveStrength, 3.0f) && Near(glass.m_Ior, 1.33f));
-    TEST_CHECK(Near(glass.m_SpecularFactor, 0.5f) && Near(glass.m_SpecularColor[1], 0.8f));
-    TEST_CHECK(glass.m_SpecularTexture.m_Image == 1);
-    TEST_CHECK(Near(glass.m_ClearcoatFactor, 0.8f) && Near(glass.m_ClearcoatRoughness, 0.1f));
-    TEST_CHECK(glass.m_ClearcoatNormalTexture.m_Image == 1 && Near(glass.m_ClearcoatNormalScale, 0.7f));
+    CHECK((Near(glass.m_EmissiveStrength, 3.0f) && Near(glass.m_Ior, 1.33f)));
+    CHECK((Near(glass.m_SpecularFactor, 0.5f) && Near(glass.m_SpecularColor[1], 0.8f)));
+    CHECK(glass.m_SpecularTexture.m_Image == 1);
+    CHECK((Near(glass.m_ClearcoatFactor, 0.8f) && Near(glass.m_ClearcoatRoughness, 0.1f)));
+    CHECK((glass.m_ClearcoatNormalTexture.m_Image == 1 && Near(glass.m_ClearcoatNormalScale, 0.7f)));
     // Defaults of a material without the extensions.
     const ModelMaterial& plain = model.m_Materials[0];
-    TEST_CHECK(Near(plain.m_Ior, DEFAULT_IOR) && Near(plain.m_EmissiveStrength, 1.0f) && plain.m_ClearcoatFactor == 0.0f);
-    TEST_CHECK(Near(plain.m_SpecularFactor, 1.0f) && Near(plain.m_SpecularColor[0], 1.0f));
+    CHECK((Near(plain.m_Ior, DEFAULT_IOR) && Near(plain.m_EmissiveStrength, 1.0f) && plain.m_ClearcoatFactor == 0.0f));
+    CHECK((Near(plain.m_SpecularFactor, 1.0f) && Near(plain.m_SpecularColor[0], 1.0f)));
     // Transmission is not drawn: the importer says so.
-    TEST_CHECK(HasWarning(report, "KHR_materials_transmission"));
+    CHECK(HasWarning(report, "KHR_materials_transmission"));
 }
 
-TEST_CASE(PackedConstantsCarryTheMaterial)
+TEST_CASE("PackedConstantsCarryTheMaterial")
 {
     ModelAsset model;
     GltfReport report;
-    TEST_REQUIRE(ImportText(MaterialsGltf(), model, report));
+    REQUIRE(ImportText(MaterialsGltf(), model, report));
     const PbrMaterialConstants plain = PackPbrMaterial(model.m_Materials[0]);
-    TEST_CHECK(Near(plain.m_Dielectric[0], 0.04f, 1e-6f));  // IOR 1.5
-    TEST_CHECK(plain.m_EmissiveCutoff[3] == NO_ALPHA_TEST && plain.m_Dielectric[2] == 0.0f);
+    CHECK(Near(plain.m_Dielectric[0], 0.04f, 1e-6f));  // IOR 1.5
+    CHECK((plain.m_EmissiveCutoff[3] == NO_ALPHA_TEST && plain.m_Dielectric[2] == 0.0f));
     const PbrMaterialConstants cutout = PackPbrMaterial(model.m_Materials[1]);
-    TEST_CHECK(Near(cutout.m_EmissiveCutoff[3], 0.3f) && cutout.m_Dielectric[2] == 0.0f);
+    CHECK((Near(cutout.m_EmissiveCutoff[3], 0.3f) && cutout.m_Dielectric[2] == 0.0f));
     // Slot 0 is the base colour: matrix rows, then translation and the UV set flag.
-    TEST_CHECK(Near(cutout.m_UvTransform[0][0], std::cos(0.5f) * 2.0f) && Near(cutout.m_UvTransform[0][1], std::sin(0.5f) * 3.0f));
-    TEST_CHECK(Near(cutout.m_UvTransform[1][0], 0.1f) && Near(cutout.m_UvTransform[1][1], 0.2f) && cutout.m_UvTransform[1][2] == 1.0f);
-    TEST_CHECK(plain.m_UvTransform[1][2] == 0.0f);  // UV set 0
+    CHECK((Near(cutout.m_UvTransform[0][0], std::cos(0.5f) * 2.0f) && Near(cutout.m_UvTransform[0][1], std::sin(0.5f) * 3.0f)));
+    CHECK((Near(cutout.m_UvTransform[1][0], 0.1f) && Near(cutout.m_UvTransform[1][1], 0.2f) && cutout.m_UvTransform[1][2] == 1.0f));
+    CHECK(plain.m_UvTransform[1][2] == 0.0f);  // UV set 0
     const PbrMaterialConstants glass = PackPbrMaterial(model.m_Materials[2]);
-    TEST_CHECK(Near(glass.m_Dielectric[0], DielectricF0FromIor(1.33f)) && Near(glass.m_Dielectric[1], 0.5f));
-    TEST_CHECK(glass.m_Dielectric[2] == 1.0f && glass.m_EmissiveCutoff[3] == NO_ALPHA_TEST);  // blended, not tested
-    TEST_CHECK(Near(glass.m_EmissiveCutoff[0], 1.5f) && Near(glass.m_EmissiveCutoff[1], 0.75f));  // factor x strength 3
-    TEST_CHECK(Near(glass.m_SpecularColor[2], 0.7f) && Near(glass.m_Clearcoat[0], 0.8f) && Near(glass.m_Clearcoat[2], 0.7f));
+    CHECK((Near(glass.m_Dielectric[0], DielectricF0FromIor(1.33f)) && Near(glass.m_Dielectric[1], 0.5f)));
+    CHECK((glass.m_Dielectric[2] == 1.0f && glass.m_EmissiveCutoff[3] == NO_ALPHA_TEST));  // blended, not tested
+    CHECK((Near(glass.m_EmissiveCutoff[0], 1.5f) && Near(glass.m_EmissiveCutoff[1], 0.75f)));  // factor x strength 3
+    CHECK((Near(glass.m_SpecularColor[2], 0.7f) && Near(glass.m_Clearcoat[0], 0.8f) && Near(glass.m_Clearcoat[2], 0.7f)));
     // The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
-    TEST_CHECK(PbrRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == 8);
-    TEST_CHECK(PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 && PBR_MODEL_SAMPLER_COUNT == 13);
+    CHECK((PbrRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == 8));
+    CHECK((PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 && PBR_MODEL_SAMPLER_COUNT == 13));
 }
 
-TEST_CASE(DielectricReflectanceFromIor)
+TEST_CASE("DielectricReflectanceFromIor")
 {
-    TEST_CHECK(Near(DielectricF0FromIor(1.5f), 0.04f, 1e-6f));
-    TEST_CHECK(Near(DielectricF0FromIor(1.0f), 0.0f));
-    TEST_CHECK(DielectricF0FromIor(2.4f) > 0.16f);  // diamond-like
+    CHECK(Near(DielectricF0FromIor(1.5f), 0.04f, 1e-6f));
+    CHECK(Near(DielectricF0FromIor(1.0f), 0.0f));
+    CHECK(DielectricF0FromIor(2.4f) > 0.16f);  // diamond-like
 }
 
-TEST_CASE(ParallelImageDecodingGivesTheSameModel)
+TEST_CASE("ParallelImageDecodingGivesTheSameModel")
 {
     jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
     ModelAsset serial;
     ModelAsset parallel;
     GltfReport serialReport;
     GltfReport parallelReport;
-    TEST_REQUIRE(ImportText(MaterialsGltf(), serial, serialReport));
-    TEST_REQUIRE(ImportText(MaterialsGltf(), parallel, parallelReport, { .m_Jobs = &jobSystem }));
-    TEST_REQUIRE(serial.m_Images.size() == 2 && parallel.m_Images.size() == 2);
+    REQUIRE(ImportText(MaterialsGltf(), serial, serialReport));
+    REQUIRE(ImportText(MaterialsGltf(), parallel, parallelReport, { .m_Jobs = &jobSystem }));
+    REQUIRE((serial.m_Images.size() == 2 && parallel.m_Images.size() == 2));
     for (size_t i = 0; i < serial.m_Images.size(); ++i)
     {
-        TEST_CHECK(serial.m_Images[i].m_Width == 2 && serial.m_Images[i].m_Rgba.size() == 16);
-        TEST_CHECK(serial.m_Images[i].m_Rgba == parallel.m_Images[i].m_Rgba);
-        TEST_CHECK(serial.m_Images[i].m_IsSrgb == parallel.m_Images[i].m_IsSrgb);
+        CHECK((serial.m_Images[i].m_Width == 2 && serial.m_Images[i].m_Rgba.size() == 16));
+        CHECK(serial.m_Images[i].m_Rgba == parallel.m_Images[i].m_Rgba);
+        CHECK(serial.m_Images[i].m_IsSrgb == parallel.m_Images[i].m_IsSrgb);
     }
-    TEST_CHECK(serialReport.m_Warnings == parallelReport.m_Warnings);
+    CHECK(serialReport.m_Warnings == parallelReport.m_Warnings);
     // The decoded pixels are the PNG's: red, green / blue, half-transparent white.
-    TEST_CHECK(serial.m_Images[0].m_Rgba[0] == 255 && serial.m_Images[0].m_Rgba[1] == 0);
-    TEST_CHECK(serial.m_Images[0].m_Rgba[7] == 255 && serial.m_Images[0].m_Rgba[15] == 128);
+    CHECK((serial.m_Images[0].m_Rgba[0] == 255 && serial.m_Images[0].m_Rgba[1] == 0));
+    CHECK((serial.m_Images[0].m_Rgba[7] == 255 && serial.m_Images[0].m_Rgba[15] == 128));
 }
 
-TEST_CASE(MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs)
+TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 {
     ModelAsset model;
     ModelImage image;
@@ -282,34 +282,34 @@ TEST_CASE(MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs)
     const std::vector<ImageMipChain> serial = BuildModelMipChains(model, nullptr);
     jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
     const std::vector<ImageMipChain> parallel = BuildModelMipChains(model, &jobSystem);
-    TEST_REQUIRE(serial.size() == 3 && parallel.size() == 3);
-    TEST_REQUIRE(serial[0].m_Levels.size() == 3);  // 4 x 2, 2 x 1, 1 x 1
-    TEST_CHECK(serial[0].m_Widths[1] == 2 && serial[0].m_Heights[1] == 1 && serial[0].m_Widths[2] == 1);
-    TEST_CHECK(serial[1].m_Levels.empty());
+    REQUIRE((serial.size() == 3 && parallel.size() == 3));
+    REQUIRE(serial[0].m_Levels.size() == 3);  // 4 x 2, 2 x 1, 1 x 1
+    CHECK((serial[0].m_Widths[1] == 2 && serial[0].m_Heights[1] == 1 && serial[0].m_Widths[2] == 1));
+    CHECK(serial[1].m_Levels.empty());
     for (size_t i = 0; i < 3; ++i)
     {
-        TEST_CHECK(serial[i].m_Levels == parallel[i].m_Levels);
+        CHECK(serial[i].m_Levels == parallel[i].m_Levels);
     }
     // Level 1 pixel 0 is the rounded mean of the four source pixels (0,0) (1,0) (0,1) (1,1) per channel.
     const std::vector<u8>& level0 = serial[0].m_Levels[0];
     const u32 expected = (level0[0] + level0[4] + level0[16] + level0[20] + 2) / 4;
-    TEST_CHECK(serial[0].m_Levels[1][0] == expected);
+    CHECK(serial[0].m_Levels[1][0] == expected);
 }
 
-TEST_CASE(BlendedDrawsSortBackToFront)
+TEST_CASE("BlendedDrawsSortBackToFront")
 {
     // Centres at z = 5, 1, 3, 3 seen from the origin: farthest first, the two equal ones keep their order.
     const std::vector<core::Vec3> centers = { { 0, 0, 5 }, { 0, 0, 1 }, { 0, 0, 3 }, { 0, 0, -3 } };
     std::vector<u32> order = { 1, 3, 2, 0 };
     SortBackToFront(order, centers, { 0, 0, 0 });
-    TEST_CHECK((order == std::vector<u32>{ 0, 3, 2, 1 }));
+    CHECK((order == std::vector<u32>{ 0, 3, 2, 1 }));
     // From the other side the order flips.
     order = { 0, 1, 2, 3 };
     SortBackToFront(order, centers, { 0, 0, 10 });
-    TEST_CHECK(order.front() == 3 && order.back() == 0);
+    CHECK((order.front() == 3 && order.back() == 0));
 }
 
-TEST_CASE(SceneBuildersMakeBlendedMaskedAndTransformedMaterials)
+TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 {
     const ModelAsset alpha = MakeAlphaBlendModel();
     u32 blended = 0;
@@ -320,7 +320,7 @@ TEST_CASE(SceneBuildersMakeBlendedMaskedAndTransformedMaterials)
         blended += mode == AlphaMode::BLEND ? 1u : 0u;
         masked += mode == AlphaMode::MASK ? 1u : 0u;
     }
-    TEST_CHECK(blended == 3 && masked == 1);
+    CHECK((blended == 3 && masked == 1));
     const ModelAsset coat = MakeClearcoatTransformModel();
     u32 coated = 0;
     u32 usingSecondSet = 0;
@@ -329,7 +329,7 @@ TEST_CASE(SceneBuildersMakeBlendedMaskedAndTransformedMaterials)
         coated += material.m_ClearcoatFactor > 0.0f ? 1u : 0u;
         usingSecondSet += material.m_BaseColorTexture.m_TexCoord == 1 ? 1u : 0u;
     }
-    TEST_CHECK(coated == 4 && usingSecondSet == 1);
+    CHECK((coated == 4 && usingSecondSet == 1));
 }
 
 #include <reflect/Json.h>
@@ -338,20 +338,20 @@ TEST_CASE(SceneBuildersMakeBlendedMaskedAndTransformedMaterials)
 REFLECT_DECLARE_MODULE(prismlab_render_core);
 
 // The material structs are reflected (metagen): the inspector reads their fields and they serialise to JSON.
-TEST_CASE(MaterialStructsAreReflectedAndSerialise)
+TEST_CASE("MaterialStructsAreReflectedAndSerialise")
 {
     reflect::Registry registry = reflect::MakeRegistry();
     REFLECT_MODULE_FUNCTION(prismlab_render_core)(registry);
     std::string errors;
     const bool isFinalized = reflect::FinalizeRegistry(registry, &errors);
-    TEST_CHECK_MESSAGE(isFinalized, errors.c_str());
-    TEST_REQUIRE(isFinalized);
+    CHECK_MESSAGE(isFinalized, errors.c_str());
+    REQUIRE(isFinalized);
     const reflect::TypeInfo* materialType = reflect::TypeOf<ModelMaterial>(registry);
     const reflect::TypeInfo* slotType = reflect::TypeOf<ModelTextureSlot>(registry);
     const reflect::TypeInfo* samplerType = reflect::TypeOf<ModelSampler>(registry);
-    TEST_REQUIRE(materialType != nullptr && slotType != nullptr && samplerType != nullptr);
-    TEST_CHECK(reflect::FindField(*materialType, "m_ClearcoatFactor") != nullptr);
-    TEST_CHECK(reflect::FindField(*slotType, "m_Rotation") != nullptr);
+    REQUIRE((materialType != nullptr && slotType != nullptr && samplerType != nullptr));
+    CHECK(reflect::FindField(*materialType, "m_ClearcoatFactor") != nullptr);
+    CHECK(reflect::FindField(*slotType, "m_Rotation") != nullptr);
 
     ModelMaterial material;
     material.m_Name = "coated";
@@ -364,16 +364,16 @@ TEST_CASE(MaterialStructsAreReflectedAndSerialise)
     std::string text;
     reflect::WriteJson(text, &material, *materialType);
     ModelMaterial back;
-    TEST_REQUIRE(reflect::ReadJson(text, &back, *materialType).m_IsOk);
-    TEST_CHECK(back.m_Name == "coated" && back.m_AlphaMode == AlphaMode::BLEND);
-    TEST_CHECK(back.m_ClearcoatFactor == 0.6f && back.m_Ior == 1.7f);
-    TEST_CHECK(back.m_BaseColorTexture.m_Image == 3 && back.m_BaseColorTexture.m_Rotation == 0.25f && back.m_BaseColorTexture.m_Scale[1] == 4.0f);
+    REQUIRE(reflect::ReadJson(text, &back, *materialType).m_IsOk);
+    CHECK((back.m_Name == "coated" && back.m_AlphaMode == AlphaMode::BLEND));
+    CHECK((back.m_ClearcoatFactor == 0.6f && back.m_Ior == 1.7f));
+    CHECK((back.m_BaseColorTexture.m_Image == 3 && back.m_BaseColorTexture.m_Rotation == 0.25f && back.m_BaseColorTexture.m_Scale[1] == 4.0f));
 
     ModelSampler sampler;
     sampler.m_WrapU = SamplerWrap::CLAMP_TO_EDGE;
     sampler.m_UsesMips = false;
     reflect::WriteJson(text, &sampler, *samplerType);
     ModelSampler samplerBack;
-    TEST_REQUIRE(reflect::ReadJson(text, &samplerBack, *samplerType).m_IsOk);
-    TEST_CHECK(samplerBack.m_WrapU == SamplerWrap::CLAMP_TO_EDGE && !samplerBack.m_UsesMips);
+    REQUIRE(reflect::ReadJson(text, &samplerBack, *samplerType).m_IsOk);
+    CHECK((samplerBack.m_WrapU == SamplerWrap::CLAMP_TO_EDGE && !samplerBack.m_UsesMips));
 }

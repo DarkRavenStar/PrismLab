@@ -3,7 +3,7 @@
 // a clean failure when the atlas is too small, and the growing ladder picks the smallest size that fits.
 #include <vector>
 
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 #include <ui/GlyphPacking.h>
 
 namespace
@@ -51,35 +51,35 @@ bool IsValidPacking(const std::vector<ui::PackRect>& rects, u32 width, u32 heigh
 }
 }  // namespace
 
-TEST_CASE(PackRectsPlacesEverythingWithoutOverlap)
+TEST_CASE("PackRectsPlacesEverythingWithoutOverlap")
 {
     std::vector<ui::PackRect> rects = MakeRects(190);
-    TEST_CHECK(ui::PackRects(rects.data(), static_cast<u32>(rects.size()), 1024, 512, SPACING));
-    TEST_CHECK(IsValidPacking(rects, 1024, 512, SPACING));
+    CHECK(ui::PackRects(rects.data(), static_cast<u32>(rects.size()), 1024, 512, SPACING));
+    CHECK(IsValidPacking(rects, 1024, 512, SPACING));
 }
 
-TEST_CASE(PackRectsIsDeterministic)
+TEST_CASE("PackRectsIsDeterministic")
 {
     std::vector<ui::PackRect> first = MakeRects(120);
     std::vector<ui::PackRect> second = MakeRects(120);
-    TEST_CHECK(ui::PackRects(first.data(), 120, 512, 512, SPACING));
-    TEST_CHECK(ui::PackRects(second.data(), 120, 512, 512, SPACING));
+    CHECK(ui::PackRects(first.data(), 120, 512, 512, SPACING));
+    CHECK(ui::PackRects(second.data(), 120, 512, 512, SPACING));
     for (size_t i = 0; i < first.size(); ++i)
     {
-        TEST_CHECK(first[i].m_X == second[i].m_X && first[i].m_Y == second[i].m_Y);
+        CHECK((first[i].m_X == second[i].m_X && first[i].m_Y == second[i].m_Y));
     }
 }
 
-TEST_CASE(PackRectsReportsAnAtlasThatIsTooSmall)
+TEST_CASE("PackRectsReportsAnAtlasThatIsTooSmall")
 {
     std::vector<ui::PackRect> rects = MakeRects(190);
-    TEST_CHECK(!ui::PackRects(rects.data(), static_cast<u32>(rects.size()), 128, 128, SPACING));
+    CHECK(!ui::PackRects(rects.data(), static_cast<u32>(rects.size()), 128, 128, SPACING));
     u32 unpacked = 0;
     for (const ui::PackRect& rect : rects)
     {
         unpacked += rect.m_IsPacked ? 0u : 1u;
     }
-    TEST_CHECK(unpacked > 0);
+    CHECK(unpacked > 0);
     // The ones that were placed still do not overlap.
     std::vector<ui::PackRect> placed;
     for (const ui::PackRect& rect : rects)
@@ -89,32 +89,32 @@ TEST_CASE(PackRectsReportsAnAtlasThatIsTooSmall)
             placed.push_back(rect);
         }
     }
-    TEST_CHECK(IsValidPacking(placed, 128, 128, SPACING));
+    CHECK(IsValidPacking(placed, 128, 128, SPACING));
 }
 
-TEST_CASE(PackRectsTakesNoRoomForEmptyRectangles)
+TEST_CASE("PackRectsTakesNoRoomForEmptyRectangles")
 {
     std::vector<ui::PackRect> rects(3);
     rects[1].m_Width = 10;
     rects[1].m_Height = 10;
-    TEST_CHECK(ui::PackRects(rects.data(), 3, 16, 16, 0));
-    TEST_CHECK(rects[0].m_IsPacked && rects[2].m_IsPacked && rects[1].m_IsPacked);
+    CHECK(ui::PackRects(rects.data(), 3, 16, 16, 0));
+    CHECK((rects[0].m_IsPacked && rects[2].m_IsPacked && rects[1].m_IsPacked));
 }
 
-TEST_CASE(PackRectsGrowingPicksTheSmallestAtlas)
+TEST_CASE("PackRectsGrowingPicksTheSmallestAtlas")
 {
     std::vector<ui::PackRect> rects = MakeRects(190);
     u32 width = 0;
     u32 height = 0;
-    TEST_CHECK(ui::PackRectsGrowing(rects.data(), static_cast<u32>(rects.size()), SPACING, 2048, width, height));
-    TEST_CHECK(IsValidPacking(rects, width, height, SPACING));
+    CHECK(ui::PackRectsGrowing(rects.data(), static_cast<u32>(rects.size()), SPACING, 2048, width, height));
+    CHECK(IsValidPacking(rects, width, height, SPACING));
     // One step smaller must not have fitted (the ladder doubles width first).
     const u32 smallerWidth = width == height ? width : width / 2;
     const u32 smallerHeight = width == height ? height / 2 : height;
     if (smallerWidth >= 256 && smallerHeight >= 256)
     {
         std::vector<ui::PackRect> again = MakeRects(190);
-        TEST_CHECK(!ui::PackRects(again.data(), 190, smallerWidth, smallerHeight, SPACING));
+        CHECK(!ui::PackRects(again.data(), 190, smallerWidth, smallerHeight, SPACING));
     }
     std::vector<ui::PackRect> huge(4);
     for (ui::PackRect& rect : huge)
@@ -122,5 +122,5 @@ TEST_CASE(PackRectsGrowingPicksTheSmallestAtlas)
         rect.m_Width = 1500;
         rect.m_Height = 1500;
     }
-    TEST_CHECK(!ui::PackRectsGrowing(huge.data(), 4, 0, 2048, width, height));
+    CHECK(!ui::PackRectsGrowing(huge.data(), 4, 0, 2048, width, height));
 }

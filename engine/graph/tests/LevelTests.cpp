@@ -148,7 +148,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
         jobs::JobSystem jobSystem(workers);
         // Each node computes its level from the values its predecessors wrote: right only if a level runs after the one before.
         std::vector<u32> value(reference.size(), 0);
-        const jobs::JobStats before = jobSystem.Stats();
+        const jobs::JobStats before = jobs::GetJobStats(jobSystem);
         graph::ForEachNodeByLevel(
             jobSystem,
             levels,
@@ -163,7 +163,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
                 value[node.m_Index] = best;
             }
         );
-        const jobs::JobStats after = jobSystem.Stats();
+        const jobs::JobStats after = jobs::GetJobStats(jobSystem);
         CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == nodes.size());
         CHECK(after.m_ParallelForCallCount - before.m_ParallelForCallCount == graph::LevelCount(levels));
         for (const NodeHandle node : nodes)

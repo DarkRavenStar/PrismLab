@@ -14,7 +14,7 @@ struct astcenc_context;  // astcenc.h
 namespace render
 {
     // The encoder state one CompressTexture call owns: one astcenc context per job-system scratch slot
-    // (jobs::JobSystem::CurrentScratchSlot; the last slot is for a calling thread that is not one of the system's), each made
+    // (jobs::CurrentScratchSlot; the last slot is for a calling thread that is not one of the system's), each made
     // by its slot's thread on first use with the call's settings and freed when the call ends. A context is single-threaded
     // (astcenc_context_alloc with one thread), and no two threads share a slot, so no context is used twice at once.
     // Building one costs milliseconds (block mode tables): it is paid once per slot per image, not per block row, and nothing

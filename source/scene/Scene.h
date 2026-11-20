@@ -34,7 +34,7 @@
 
 namespace jobs
 {
-class JobSystem;
+struct JobSystem;
 }
 
 namespace scene

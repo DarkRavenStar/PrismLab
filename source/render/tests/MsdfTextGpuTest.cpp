@@ -3,8 +3,10 @@
 // Three checks per scene: the CPU reference (ui::RasterizeTextQuads) against the stored golden PNG, the GPU image against the
 // same golden, and the GPU image against the CPU reference. The goldens are written from the CPU reference, so they do not depend on a
 // backend; the GPU is compared with a tolerance (rasterisation, filtering and derivatives round differently).
-//   prismlab_render_text_test [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR] [--font FILE]
+//   prismlab_render_text_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR] [--font FILE]
 //   exit 0 = pass, 1 = fail, 77 = skipped (no GPU or no shaders)
+#include "GpuTestSupport.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -24,7 +26,7 @@ using namespace render;
 
 namespace
 {
-constexpr int EXIT_SKIPPED = 77;
+constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;  // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 constexpr u32 ATLAS_WORKERS = 3;
 constexpr f32 UI_FONT_SIZE = 16.0f;  // world size of node text; the zoom scales it
 // GPU against golden / CPU: D3D12 and Vulkan filter the atlas with 8-bit weights and derive fwidth from 2x2 quads, so statistics.
@@ -57,31 +59,12 @@ constexpr u32 TEXT_COLOR = 0xfff2f2f2u;  // ABGR
 
 struct Options
 {
-    const char* m_Backend = nullptr;
+    render::gputest::CommonOptions m_Common;  // --backend
     std::string m_GoldenDir;
     std::string m_OutDirectory;
     std::string m_FontPath;
     bool m_ShouldWrite = false;
 };
-
-bool SavePng(const std::string& path, const std::vector<u8>& rgba, u32 width, u32 height)
-{
-    SDL_Surface* surface = SDL_CreateSurfaceFrom
-    (
-        static_cast<int>(width),
-        static_cast<int>(height),
-        SDL_PIXELFORMAT_RGBA32,
-        const_cast<u8*>(rgba.data()),
-        static_cast<int>(width * 4)
-    );
-    if (surface == nullptr)
-    {
-        return false;
-    }
-    const bool ok = SDL_SavePNG(surface, path.c_str());
-    SDL_DestroySurface(surface);
-    return ok;
-}
 
 bool LoadPng(const std::string& path, std::vector<u8>& rgba, u32& width, u32& height)
 {
@@ -211,35 +194,7 @@ bool RenderOnGpu(
     return drawn && ended && pixels.size() == static_cast<size_t>(scene.m_Width) * scene.m_Height * 4;
 }
 
-struct Difference
-{
-    f64 m_Mean = 0.0;
-    f64 m_BadFraction = 0.0;
-    u32 m_Max = 0;
-};
-
-Difference Compare(const std::vector<u8>& a, const std::vector<u8>& b, u32 badThreshold)
-{
-    Difference result;
-    const size_t pixels = a.size() / 4;
-    f64 sum = 0.0;
-    u32 bad = 0;
-    for (size_t p = 0; p < pixels; ++p)
-    {
-        u32 worst = 0;
-        for (u32 c = 0; c < 3; ++c)
-        {
-            const u32 d = static_cast<u32>(std::abs(static_cast<int>(a[p * 4 + c]) - static_cast<int>(b[p * 4 + c])));
-            sum += d;
-            worst = std::max(worst, d);
-        }
-        result.m_Max = std::max(result.m_Max, worst);
-        bad += worst > badThreshold ? 1u : 0u;
-    }
-    result.m_Mean = sum / (static_cast<f64>(pixels) * 3.0);
-    result.m_BadFraction = static_cast<f64>(bad) / static_cast<f64>(pixels);
-    return result;
-}
+using Difference = render::gputest::PictureDifference;
 
 bool Check(const char* what, const Scene& scene, const Difference& difference, f64 maxMean, f64 maxBad)
 {
@@ -253,7 +208,7 @@ bool Check(const char* what, const Scene& scene, const Difference& difference, f
         maxMean,
         difference.m_BadFraction * 100.0,
         maxBad * 100.0,
-        difference.m_Max,
+        difference.m_MaxDifference,
         ok ? "PASS" : "FAIL"
     );
     return ok;
@@ -275,7 +230,7 @@ int main(int argc, char** argv)
         const bool hasValue = i + 1 < argc;
         if (std::strcmp(argv[i], "--backend") == 0 && hasValue)
         {
-            options.m_Backend = argv[++i];
+            options.m_Common.m_Backend = argv[++i];
         }
         else if (std::strcmp(argv[i], "--golden-dir") == 0 && hasValue)
         {
@@ -319,7 +274,7 @@ int main(int argc, char** argv)
         const std::string goldenPath = options.m_GoldenDir + "/" + scene.m_Name + ".png";
         if (options.m_ShouldWrite)
         {
-            ok &= SavePng(goldenPath, cpuImages.back(), scene.m_Width, scene.m_Height);
+            ok &= render::gputest::SavePng(goldenPath, cpuImages.back(), scene.m_Width, scene.m_Height);
             std::printf("golden written to %s\n", goldenPath.c_str());
             continue;
         }
@@ -336,7 +291,7 @@ int main(int argc, char** argv)
         (
             "CPU reference vs golden",
             scene,
-            Compare(cpuImages.back(), golden, CPU_BAD_PIXEL_DIFFERENCE),
+            render::gputest::ComparePictures(cpuImages.back(), golden, CPU_BAD_PIXEL_DIFFERENCE),
             CPU_MAX_MEAN_ERROR,
             CPU_MAX_BAD_FRACTION
         );
@@ -347,9 +302,8 @@ int main(int argc, char** argv)
     }
 
     Device device;
-    if (!CreateDevice(device, { .m_Backend = options.m_Backend, .m_IsDebugMode = false }))
+    if (!render::gputest::CreateTestDevice(device, options.m_Common))
     {
-        std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
     }
     char shaderDirectory[512];
@@ -374,7 +328,7 @@ int main(int argc, char** argv)
         }
         if (!options.m_OutDirectory.empty())
         {
-            SavePng
+            render::gputest::SavePng
             (
                 options.m_OutDirectory + "/" + scene.m_Name + "." + GetBackendName(device) + ".png",
                 gpu,
@@ -392,7 +346,7 @@ int main(int argc, char** argv)
             (
                 "GPU vs golden",
                 scene,
-                Compare(gpu, golden, GPU_BAD_PIXEL_DIFFERENCE),
+                render::gputest::ComparePictures(gpu, golden, GPU_BAD_PIXEL_DIFFERENCE),
                 GPU_MAX_MEAN_ERROR,
                 GPU_MAX_BAD_FRACTION
             );
@@ -401,7 +355,7 @@ int main(int argc, char** argv)
         (
             "GPU vs CPU reference",
             scene,
-            Compare(gpu, cpuImages[s], GPU_BAD_PIXEL_DIFFERENCE),
+            render::gputest::ComparePictures(gpu, cpuImages[s], GPU_BAD_PIXEL_DIFFERENCE),
             GPU_MAX_MEAN_ERROR,
             GPU_MAX_BAD_FRACTION
         );

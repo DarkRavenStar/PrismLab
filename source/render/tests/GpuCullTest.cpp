@@ -2,7 +2,9 @@
 // The GPU-driven tier against the CPU path: for the stress scene, the compute culling must produce the same visible
 // set as render::CullInstances, the same per-mesh counts, offsets that are the prefix sum of those counts, and one indirect
 // draw per mesh slot that points at its bucket. Also a pass-mask filter and an empty view.
-//   prismlab_render_gpu_cull_test [--backend direct3d12|vulkan] [--instances N]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_gpu_cull_gpu_tests [--backend direct3d12|vulkan] [--instances N]     exit 0 = pass, 1 = fail, 77 = skipped
+#include "GpuTestSupport.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -20,7 +22,7 @@ using namespace render;
 
 namespace
 {
-constexpr int EXIT_SKIPPED = 77;
+constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;  // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 u32 g_FailureCount = 0;
 
 void Check(bool ok, const char* what)
@@ -193,18 +195,13 @@ void CheckParticles(Device& device, const char* shaderDirectory)
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    const char* backend = nullptr;
-    u32 disabledTiers = 0;  // --disable-tier: forced tier fallbacks (native Vulkan)
+    render::gputest::CommonOptions options;
     u32 instanceCount = 20000;
     for (int i = 1; i < argc; ++i)
     {
-        if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc)
+        if (render::gputest::ParseCommonOption(argc, argv, i, options))
         {
-            backend = argv[++i];
-        }
-        else if (std::strcmp(argv[i], "--disable-tier") == 0 && i + 1 < argc)
-        {
-            disabledTiers |= ParseTierList(argv[++i]);
+            continue;
         }
         else if (std::strcmp(argv[i], "--instances") == 0 && i + 1 < argc)
         {
@@ -212,9 +209,8 @@ int main(int argc, char** argv)
         }
     }
     Device device;
-    if (!CreateDevice(device, { .m_Backend = backend, .m_DisabledTiers = disabledTiers, .m_IsDebugMode = false }))
+    if (!render::gputest::CreateTestDevice(device, options))
     {
-        std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
     }
     char shaderDirectory[512];
@@ -337,6 +333,5 @@ int main(int argc, char** argv)
     DestroyStressScene(scene);
     DestroyGpuCuller(culler);
     DestroyDevice(device);
-    std::printf("%s (%u failed checks)\n", g_FailureCount == 0 ? "PASS" : "FAIL", g_FailureCount);
-    return g_FailureCount == 0 ? 0 : 1;
+    return render::gputest::FinishTest(g_FailureCount);
 }

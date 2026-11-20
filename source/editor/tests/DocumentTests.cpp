@@ -19,7 +19,7 @@
 #include <material/Ir.h>
 #include <material/NodeCatalog.h>
 #include <reflect/Json.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace editor;
 
@@ -75,198 +75,198 @@ std::unique_ptr<MaterialDocument> MakePbr()
 }
 }  // namespace
 
-TEST_CASE(DocumentFileRoundTripsThroughTheReflectedTypeTable)
+TEST_CASE("DocumentFileRoundTripsThroughTheReflectedTypeTable")
 {
-    TEST_REQUIRE(IsMaterialSceneAvailable());
+    REQUIRE(IsMaterialSceneAvailable());
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const reflect::Registry& registry = TestRegistry();
-    TEST_REQUIRE(reflect::FindType(registry, "editor::DocumentFile") != nullptr);
-    TEST_REQUIRE(reflect::FindType(registry, "editor::DocumentNode") != nullptr);
+    REQUIRE(reflect::FindType(registry, "editor::DocumentFile") != nullptr);
+    REQUIRE(reflect::FindType(registry, "editor::DocumentNode") != nullptr);
 
     const DocumentFile original = DescribeDocumentFile(*document);
-    TEST_CHECK(original.m_Nodes.size() > 3);
-    TEST_CHECK(!original.m_Links.empty());
+    CHECK(original.m_Nodes.size() > 3);
+    CHECK(!original.m_Links.empty());
     const std::string text = WriteDocumentText(registry, original);
-    TEST_REQUIRE(!text.empty());
-    TEST_CHECK(text.find("\"m_Settings\"") != std::string::npos);  // the nested reflected struct is in the file
+    REQUIRE(!text.empty());
+    CHECK(text.find("\"m_Settings\"") != std::string::npos);  // the nested reflected struct is in the file
 
     DocumentFile parsed;
     std::string error;
-    TEST_REQUIRE(ReadDocumentText(registry, text, parsed, &error));
-    TEST_CHECK(WriteDocumentText(registry, parsed) == text);
+    REQUIRE(ReadDocumentText(registry, text, parsed, &error));
+    CHECK(WriteDocumentText(registry, parsed) == text);
 
     std::unique_ptr<MaterialDocument> loaded = BuildDocumentFromFile(parsed, "loaded", &error);
-    TEST_REQUIRE(loaded != nullptr);
-    TEST_CHECK(WriteDocumentText(registry, DescribeDocumentFile(*loaded)) == text);
-    TEST_CHECK(!loaded->CanUndo());  // a loaded document starts with an empty history
+    REQUIRE(loaded != nullptr);
+    CHECK(WriteDocumentText(registry, DescribeDocumentFile(*loaded)) == text);
+    CHECK(!loaded->CanUndo());  // a loaded document starts with an empty history
 }
 
-TEST_CASE(DocumentFileKeepsNodeSettings)
+TEST_CASE("DocumentFileKeepsNodeSettings")
 {
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const reflect::Registry& registry = TestRegistry();
     const std::vector<u8> none;
     const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
     const ui::FieldEdit collapsed = FlagEdit("m_IsCollapsed", offsetof(NodeSettings, m_IsCollapsed), false, true);
     const ui::FieldEdit edits[] = { width, collapsed };
     document->EditNodeFields(1, none, edits);
-    TEST_CHECK(document->StoredNodeSettings(1).m_Width == WIDTH_A);
-    TEST_CHECK(document->StoredNodeSettings(1).m_IsCollapsed);
+    CHECK(document->StoredNodeSettings(1).m_Width == WIDTH_A);
+    CHECK(document->StoredNodeSettings(1).m_IsCollapsed);
 
     std::string error;
     const std::string text = WriteDocumentText(registry, DescribeDocumentFile(*document));
     DocumentFile parsed;
-    TEST_REQUIRE(ReadDocumentText(registry, text, parsed, &error));
+    REQUIRE(ReadDocumentText(registry, text, parsed, &error));
     std::unique_ptr<MaterialDocument> loaded = BuildDocumentFromFile(parsed, "loaded", &error);
-    TEST_REQUIRE(loaded != nullptr);
-    TEST_CHECK(loaded->StoredNodeSettings(1).m_Width == WIDTH_A);
-    TEST_CHECK(loaded->StoredNodeSettings(1).m_IsCollapsed);
-    TEST_CHECK(!loaded->StoredNodeSettings(0).m_IsCollapsed);
+    REQUIRE(loaded != nullptr);
+    CHECK(loaded->StoredNodeSettings(1).m_Width == WIDTH_A);
+    CHECK(loaded->StoredNodeSettings(1).m_IsCollapsed);
+    CHECK(!loaded->StoredNodeSettings(0).m_IsCollapsed);
 }
 
-TEST_CASE(DocumentFileSavesAndLoadsAFile)
+TEST_CASE("DocumentFileSavesAndLoadsAFile")
 {
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const reflect::Registry& registry = TestRegistry();
     const char* const path = "document_tests_roundtrip.prismdoc";
     std::string error;
-    TEST_REQUIRE(SaveDocumentFile(registry, *document, path, &error));
+    REQUIRE(SaveDocumentFile(registry, *document, path, &error));
     std::unique_ptr<MaterialDocument> loaded = LoadDocumentFile(registry, path, &error);
-    TEST_REQUIRE(loaded != nullptr);
-    TEST_CHECK(WriteDocumentText(registry, DescribeDocumentFile(*loaded)) ==
+    REQUIRE(loaded != nullptr);
+    CHECK(WriteDocumentText(registry, DescribeDocumentFile(*loaded)) ==
                WriteDocumentText(registry, DescribeDocumentFile(*document)));
     std::remove(path);
-    TEST_CHECK(LoadDocumentFile(registry, path, &error) == nullptr);  // gone: a read error, not a crash
-    TEST_CHECK(!error.empty());
+    CHECK(LoadDocumentFile(registry, path, &error) == nullptr);  // gone: a read error, not a crash
+    CHECK(!error.empty());
 }
 
-TEST_CASE(DocumentFileReadingFollowsTheJsonRules)
+TEST_CASE("DocumentFileReadingFollowsTheJsonRules")
 {
     const reflect::Registry& registry = TestRegistry();
     DocumentFile file;
     std::string error;
     // Unknown keys are skipped, missing keys keep their defaults.
-    TEST_REQUIRE(ReadDocumentText(registry, R"({"m_Version":1,"m_Future":{"a":[1,2,3]},"m_Nodes":[{"m_Type":"MixColor","m_Other":7}]})", file, &error));
-    TEST_REQUIRE(file.m_Nodes.size() == 1);
-    TEST_CHECK(file.m_Nodes[0].m_Type == "MixColor");
-    TEST_CHECK(file.m_Nodes[0].m_Settings.m_Width == DEFAULT_WIDTH);
-    TEST_CHECK(file.m_Type == DOCUMENT_TYPE_MATERIAL);
+    REQUIRE(ReadDocumentText(registry, R"({"m_Version":1,"m_Future":{"a":[1,2,3]},"m_Nodes":[{"m_Type":"MixColor","m_Other":7}]})", file, &error));
+    REQUIRE(file.m_Nodes.size() == 1);
+    CHECK(file.m_Nodes[0].m_Type == "MixColor");
+    CHECK(file.m_Nodes[0].m_Settings.m_Width == DEFAULT_WIDTH);
+    CHECK(file.m_Type == DOCUMENT_TYPE_MATERIAL);
     // Truncated and malformed text is an error with a position, and the output object is untouched.
     DocumentFile untouched;
     untouched.m_Nodes.resize(2);
-    TEST_CHECK(!ReadDocumentText(registry, R"({"m_Nodes":[{"m_Type":)", untouched, &error));
-    TEST_CHECK(!error.empty());
-    TEST_CHECK(untouched.m_Nodes.size() == 2);
+    CHECK(!ReadDocumentText(registry, R"({"m_Nodes":[{"m_Type":)", untouched, &error));
+    CHECK(!error.empty());
+    CHECK(untouched.m_Nodes.size() == 2);
 }
 
-TEST_CASE(DocumentFileValidationRejectsWhatCannotBeBuilt)
+TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 {
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const DocumentFile good = DescribeDocumentFile(*document);
     std::string error;
-    TEST_CHECK(ValidateDocumentFile(good, &error));
+    CHECK(ValidateDocumentFile(good, &error));
 
     DocumentFile newer = good;
     newer.m_Version = DOCUMENT_FILE_VERSION + 1;
-    TEST_CHECK(!ValidateDocumentFile(newer, &error));
-    TEST_CHECK(error.find("version") != std::string::npos);
+    CHECK(!ValidateDocumentFile(newer, &error));
+    CHECK(error.find("version") != std::string::npos);
 
     DocumentFile unknownType = good;
     unknownType.m_Nodes[0].m_Type = "NoSuchNode";
-    TEST_CHECK(!ValidateDocumentFile(unknownType, &error));
-    TEST_CHECK(BuildDocumentFromFile(unknownType, "x", &error) == nullptr);
+    CHECK(!ValidateDocumentFile(unknownType, &error));
+    CHECK(BuildDocumentFromFile(unknownType, "x", &error) == nullptr);
 
     DocumentFile badLink = good;
     badLink.m_Links.push_back({ 0, 0, 9999, 0 });
-    TEST_CHECK(!ValidateDocumentFile(badLink, &error));
+    CHECK(!ValidateDocumentFile(badLink, &error));
 
     DocumentFile badSocket = good;
     badSocket.m_Links.push_back({ 0, 9999, 0, 0 });
-    TEST_CHECK(!ValidateDocumentFile(badSocket, &error));
+    CHECK(!ValidateDocumentFile(badSocket, &error));
 
     DocumentFile badValue = good;
     badValue.m_Values.push_back({ 0, 9999, {} });
-    TEST_CHECK(!ValidateDocumentFile(badValue, &error));
+    CHECK(!ValidateDocumentFile(badValue, &error));
 
     DocumentFile otherType = good;
     otherType.m_Type = "scene";
-    TEST_CHECK(!ValidateDocumentFile(otherType, &error));
+    CHECK(!ValidateDocumentFile(otherType, &error));
 }
 
-TEST_CASE(FieldEditsAreOneUndoStepPerDrag)
+TEST_CASE("FieldEditsAreOneUndoStepPerDrag")
 {
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const std::vector<u8> none;
-    TEST_REQUIRE(!document->CanUndo());
+    REQUIRE(!document->CanUndo());
     const ui::FieldEdit first = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
     document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&first, 1));
     const ui::FieldEdit second = WidthEdit(WIDTH_A, WIDTH_B);
     document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&second, 1));
-    TEST_CHECK(document->StoredNodeSettings(0).m_Width == WIDTH_B);
-    TEST_CHECK(std::strcmp(document->UndoLabel(), "Edit Width") == 0);
+    CHECK(document->StoredNodeSettings(0).m_Width == WIDTH_B);
+    CHECK(std::strcmp(document->UndoLabel(), "Edit Width") == 0);
 
-    TEST_REQUIRE(document->Undo());  // both drag frames are one step back to the start
-    TEST_CHECK(document->StoredNodeSettings(0).m_Width == DEFAULT_WIDTH);
-    TEST_CHECK(!document->CanUndo());
-    TEST_REQUIRE(document->Redo());
-    TEST_CHECK(document->StoredNodeSettings(0).m_Width == WIDTH_B);
-    TEST_CHECK(std::strcmp(document->RedoLabel(), "") == 0);
+    REQUIRE(document->Undo());  // both drag frames are one step back to the start
+    CHECK(document->StoredNodeSettings(0).m_Width == DEFAULT_WIDTH);
+    CHECK(!document->CanUndo());
+    REQUIRE(document->Redo());
+    CHECK(document->StoredNodeSettings(0).m_Width == WIDTH_B);
+    CHECK(std::strcmp(document->RedoLabel(), "") == 0);
 }
 
-TEST_CASE(FieldEditsOfDifferentFieldsAreSeparateSteps)
+TEST_CASE("FieldEditsOfDifferentFieldsAreSeparateSteps")
 {
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const std::vector<u8> none;
     const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
     const ui::FieldEdit collapse = FlagEdit("m_IsCollapsed", offsetof(NodeSettings, m_IsCollapsed), false, true);
     document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&width, 1));
     document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&collapse, 1));
-    TEST_CHECK(std::strcmp(document->UndoLabel(), "Edit Is Collapsed") == 0);
-    TEST_REQUIRE(document->Undo());
-    TEST_CHECK(!document->StoredNodeSettings(0).m_IsCollapsed);
-    TEST_CHECK(document->StoredNodeSettings(0).m_Width == WIDTH_A);
-    TEST_REQUIRE(document->Undo());
-    TEST_CHECK(document->StoredNodeSettings(0).m_Width == DEFAULT_WIDTH);
-    TEST_CHECK(!document->Undo());
+    CHECK(std::strcmp(document->UndoLabel(), "Edit Is Collapsed") == 0);
+    REQUIRE(document->Undo());
+    CHECK(!document->StoredNodeSettings(0).m_IsCollapsed);
+    CHECK(document->StoredNodeSettings(0).m_Width == WIDTH_A);
+    REQUIRE(document->Undo());
+    CHECK(document->StoredNodeSettings(0).m_Width == DEFAULT_WIDTH);
+    CHECK(!document->Undo());
 }
 
-TEST_CASE(FlagEditsReachTheSelectionAndActiveIsExclusive)
+TEST_CASE("FlagEditsReachTheSelectionAndActiveIsExclusive")
 {
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const u32 nodeCount = static_cast<u32>(document->View().m_Nodes.size());
-    TEST_REQUIRE(nodeCount >= 3);
+    REQUIRE(nodeCount >= 3);
     std::vector<u8> selection(nodeCount, 0);
     selection[0] = 1;
     selection[2] = 1;
 
     const ui::FieldEdit bypass = FlagEdit("m_IsBypassed", offsetof(NodeSettings, m_IsBypassed), false, true);
     document->EditNodeFields(0, selection, std::span<const ui::FieldEdit>(&bypass, 1));
-    TEST_CHECK(document->StoredNodeSettings(0).m_IsBypassed);
-    TEST_CHECK(!document->StoredNodeSettings(1).m_IsBypassed);
-    TEST_CHECK(document->StoredNodeSettings(2).m_IsBypassed);
-    TEST_REQUIRE(document->Undo());  // one step undoes the whole selection
-    TEST_CHECK(!document->StoredNodeSettings(0).m_IsBypassed);
-    TEST_CHECK(!document->StoredNodeSettings(2).m_IsBypassed);
+    CHECK(document->StoredNodeSettings(0).m_IsBypassed);
+    CHECK(!document->StoredNodeSettings(1).m_IsBypassed);
+    CHECK(document->StoredNodeSettings(2).m_IsBypassed);
+    REQUIRE(document->Undo());  // one step undoes the whole selection
+    CHECK(!document->StoredNodeSettings(0).m_IsBypassed);
+    CHECK(!document->StoredNodeSettings(2).m_IsBypassed);
 
     const std::vector<u8> none;
     const ui::FieldEdit makeFirstActive = FlagEdit(ACTIVE_FIELD_PATH, offsetof(NodeSettings, m_IsActive), false, true);
     document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&makeFirstActive, 1));
     document->EditNodeFields(1, none, std::span<const ui::FieldEdit>(&makeFirstActive, 1));
-    TEST_CHECK(!document->StoredNodeSettings(0).m_IsActive);  // moving the flag cleared the old holder
-    TEST_CHECK(document->StoredNodeSettings(1).m_IsActive);
-    TEST_REQUIRE(document->Undo());  // and undo gives it back
-    TEST_CHECK(document->StoredNodeSettings(0).m_IsActive);
-    TEST_CHECK(!document->StoredNodeSettings(1).m_IsActive);
+    CHECK(!document->StoredNodeSettings(0).m_IsActive);  // moving the flag cleared the old holder
+    CHECK(document->StoredNodeSettings(1).m_IsActive);
+    REQUIRE(document->Undo());  // and undo gives it back
+    CHECK(document->StoredNodeSettings(0).m_IsActive);
+    CHECK(!document->StoredNodeSettings(1).m_IsActive);
 }
 
-TEST_CASE(NodeFieldChangesStoreOnlyTheChangedBytes)
+TEST_CASE("NodeFieldChangesStoreOnlyTheChangedBytes")
 {
     // A plan over plain rows (no document): the arena holds old and new bytes of the one field and nothing else.
     std::vector<ui::NodeRow> rows(3);
@@ -277,28 +277,28 @@ TEST_CASE(NodeFieldChangesStoreOnlyTheChangedBytes)
     const u32 live[] = { 0, 1, 2 };
     const ui::FieldEdit edit = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
     NodeFieldChanges changes = PlanNodeFieldChanges(rows, live, 1, std::span<const u32>(), std::span<const ui::FieldEdit>(&edit, 1));
-    TEST_REQUIRE(changes.m_Changes.size() == 1);
-    TEST_CHECK(changes.m_Bytes.size() == 2 * sizeof(f32));
-    TEST_CHECK(changes.m_Changes[0].m_Offset == offsetof(NodeSettings, m_Width));
+    REQUIRE(changes.m_Changes.size() == 1);
+    CHECK(changes.m_Bytes.size() == 2 * sizeof(f32));
+    CHECK(changes.m_Changes[0].m_Offset == offsetof(NodeSettings, m_Width));
     ApplyNodeFieldChanges(rows, changes, true);
-    TEST_CHECK(rows[1].m_Width == WIDTH_A && rows[0].m_Width == DEFAULT_WIDTH);
+    CHECK((rows[1].m_Width == WIDTH_A && rows[0].m_Width == DEFAULT_WIDTH));
     ApplyNodeFieldChanges(rows, changes, false);
-    TEST_CHECK(rows[1].m_Width == DEFAULT_WIDTH);
+    CHECK(rows[1].m_Width == DEFAULT_WIDTH);
     // An edit that changes nothing plans nothing.
     const ui::FieldEdit same = WidthEdit(DEFAULT_WIDTH, DEFAULT_WIDTH);
-    TEST_CHECK(PlanNodeFieldChanges(rows, live, 1, std::span<const u32>(), std::span<const ui::FieldEdit>(&same, 1)).m_Changes.empty());
+    CHECK(PlanNodeFieldChanges(rows, live, 1, std::span<const u32>(), std::span<const ui::FieldEdit>(&same, 1)).m_Changes.empty());
 }
 
-TEST_CASE(MockDocumentAppliesFieldEdits)
+TEST_CASE("MockDocumentAppliesFieldEdits")
 {
     std::unique_ptr<IDocument> mock = MakeSceneWithBackend("showcase", false);
-    TEST_REQUIRE(mock != nullptr);
+    REQUIRE(mock != nullptr);
     const std::vector<u8> none;
     const ui::FieldEdit edit = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
     mock->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&edit, 1));
-    TEST_CHECK(mock->View().m_Nodes[0].m_Width == WIDTH_A);
-    TEST_REQUIRE(mock->Undo());
-    TEST_CHECK(mock->View().m_Nodes[0].m_Width != WIDTH_A);
+    CHECK(mock->View().m_Nodes[0].m_Width == WIDTH_A);
+    REQUIRE(mock->Undo());
+    CHECK(mock->View().m_Nodes[0].m_Width != WIDTH_A);
 }
 
 // ------------------------------------------------------------------------------------------------ saves, load diagnostics, history
@@ -326,15 +326,15 @@ std::string ReadTextFile(const char* path)
 }
 }  // namespace
 
-TEST_CASE(DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten)
+TEST_CASE("DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten")
 {
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const reflect::Registry& registry = TestRegistry();
     std::string error;
-    TEST_REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
+    REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
     const std::string saved = ReadTextFile(ATOMIC_SAVE_PATH);
-    TEST_REQUIRE(!saved.empty());
+    REQUIRE(!saved.empty());
 
     // Block the temporary file the save writes first (a folder has its name). The save must fail without touching the target:
     // the old code opened the target itself with "wb", so it succeeded and replaced the file in place.
@@ -343,28 +343,28 @@ TEST_CASE(DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten)
     const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
     const std::vector<u8> none;
     document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&width, 1));
-    TEST_CHECK(!SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
-    TEST_CHECK(error.find("cannot write") != std::string::npos);
-    TEST_CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == saved);
+    CHECK(!SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
+    CHECK(error.find("cannot write") != std::string::npos);
+    CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == saved);
     std::filesystem::remove_all(temporaryPath);
 
     // With the way clear the save goes through and nothing is left beside it; the file loads and saves to the same bytes.
-    TEST_REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
-    TEST_CHECK(!std::filesystem::exists(temporaryPath));
+    REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
+    CHECK(!std::filesystem::exists(temporaryPath));
     std::unique_ptr<MaterialDocument> loaded = LoadDocumentFile(registry, ATOMIC_SAVE_PATH, &error);
-    TEST_REQUIRE(loaded != nullptr);
+    REQUIRE(loaded != nullptr);
     const std::string written = ReadTextFile(ATOMIC_SAVE_PATH);
-    TEST_REQUIRE(SaveDocumentFile(registry, *loaded, ATOMIC_SAVE_PATH, &error));
-    TEST_CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == written);  // load, save, byte-compare round trip
+    REQUIRE(SaveDocumentFile(registry, *loaded, ATOMIC_SAVE_PATH, &error));
+    CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == written);  // load, save, byte-compare round trip
     std::remove(ATOMIC_SAVE_PATH);
 }
 
-TEST_CASE(DocumentValidationRejectsDoubleInputsAndCycles)
+TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 {
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const DocumentFile good = DescribeDocumentFile(*document);
-    TEST_REQUIRE(!good.m_Links.empty());
+    REQUIRE(!good.m_Links.empty());
     std::string error;
 
     // A second link into an input that already has one used to load as "OK" with the last link winning.
@@ -372,9 +372,9 @@ TEST_CASE(DocumentValidationRejectsDoubleInputsAndCycles)
     DocumentLink extra = good.m_Links[0];
     extra.m_FromNode = (extra.m_FromNode + 1) % static_cast<u32>(good.m_Nodes.size());
     doubled.m_Links.push_back(extra);
-    TEST_CHECK(!ValidateDocumentFile(doubled, &error));
-    TEST_CHECK(error.find("both feed input") != std::string::npos);
-    TEST_CHECK(BuildDocumentFromFile(doubled, "x", &error) == nullptr);
+    CHECK(!ValidateDocumentFile(doubled, &error));
+    CHECK(error.find("both feed input") != std::string::npos);
+    CHECK(BuildDocumentFromFile(doubled, "x", &error) == nullptr);
 
     // A cycle: two MixColor nodes feeding each other (output 0 into input 0 both ways; the ranges are valid).
     DocumentFile loop;
@@ -383,17 +383,17 @@ TEST_CASE(DocumentValidationRejectsDoubleInputsAndCycles)
     loop.m_Nodes[1].m_Type = "MixColor";
     loop.m_Links.push_back({ 0, 0, 1, 0 });
     loop.m_Links.push_back({ 1, 0, 0, 0 });
-    TEST_CHECK(!ValidateDocumentFile(loop, &error));
-    TEST_CHECK(error.find("cycle") != std::string::npos);
-    TEST_CHECK(BuildDocumentFromFile(loop, "x", &error) == nullptr);
+    CHECK(!ValidateDocumentFile(loop, &error));
+    CHECK(error.find("cycle") != std::string::npos);
+    CHECK(BuildDocumentFromFile(loop, "x", &error) == nullptr);
 }
 
-TEST_CASE(DocumentLoadCountsLinksTheGraphRefuses)
+TEST_CASE("DocumentLoadCountsLinksTheGraphRefuses")
 {
-    TEST_REQUIRE(IsMaterialSceneAvailable());
+    REQUIRE(IsMaterialSceneAvailable());
     const material::NodeCatalog& catalogue = MaterialCatalogue();
     const u32 mix = material::FindNodeType(catalogue, "MixColor");
-    TEST_REQUIRE(mix != material::INVALID_TYPE);
+    REQUIRE(mix != material::INVALID_TYPE);
     // Two nodes linked both ways: the second link closes a cycle, which the graph refuses. The description path has no
     // validation (a MaterialX import), so the document must report the link it left out instead of dropping it silently.
     // The link must pass the type rule on its own, so pick an input whose type equals the type of output 0.
@@ -407,7 +407,7 @@ TEST_CASE(DocumentLoadCountsLinksTheGraphRefuses)
             break;
         }
     }
-    TEST_REQUIRE(input < catalogue.m_InputCount[mix]);
+    REQUIRE(input < catalogue.m_InputCount[mix]);
     material::MaterialDescription description;
     description.m_Nodes.push_back({ mix, { 0.0f, 0.0f } });
     description.m_Nodes.push_back({ mix, { 300.0f, 0.0f } });
@@ -415,45 +415,45 @@ TEST_CASE(DocumentLoadCountsLinksTheGraphRefuses)
     description.m_Links.push_back({ 1, 0, 0, input });
     u32 skippedLinkCount = 0;
     std::unique_ptr<MaterialDocument> document = MakeMaterialDocument(description, "cycle", &skippedLinkCount);
-    TEST_REQUIRE(document != nullptr);
-    TEST_CHECK(skippedLinkCount == 1);
-    TEST_CHECK(document->View().m_Links.size() == 1);
+    REQUIRE(document != nullptr);
+    CHECK(skippedLinkCount == 1);
+    CHECK(document->View().m_Links.size() == 1);
 }
 
-TEST_CASE(NodeSettingsAreSavedBySlotNotByListPosition)
+TEST_CASE("NodeSettingsAreSavedBySlotNotByListPosition")
 {
-    TEST_REQUIRE(IsMaterialSceneAvailable());
+    REQUIRE(IsMaterialSceneAvailable());
     // A node the catalogue does not know (a reroute, made through the base class: material documents do not offer one yet)
     // sits first. Describe() skips it, so the saved node 0 is the first catalogue node; its settings must be its own.
     std::unique_ptr<MaterialDocument> document = MakeMaterialDocument({}, "slots");
-    TEST_REQUIRE(document != nullptr);
-    TEST_REQUIRE(document->GraphDocument::AddReroute({ 0.0f, 0.0f }, ui::SocketType::FLOAT) != ui::INVALID_INDEX);
+    REQUIRE(document != nullptr);
+    REQUIRE(document->GraphDocument::AddReroute({ 0.0f, 0.0f }, ui::SocketType::FLOAT) != ui::INVALID_INDEX);
     const u32 value = document->AddSceneNode("Value", { 100.0f, 0.0f });
     const u32 second = document->AddSceneNode("Value", { 200.0f, 0.0f });
-    TEST_REQUIRE(value != ui::INVALID_INDEX && second != ui::INVALID_INDEX);
+    REQUIRE((value != ui::INVALID_INDEX && second != ui::INVALID_INDEX));
     NodeSettings settings;
     settings.m_Width = WIDTH_A;
     document->SetStoredNodeSettings(value, settings);
     const DocumentFile file = DescribeDocumentFile(*document);
-    TEST_REQUIRE(file.m_Nodes.size() == 2);
-    TEST_CHECK(file.m_Nodes[0].m_Settings.m_Width == WIDTH_A);
-    TEST_CHECK(file.m_Nodes[1].m_Settings.m_Width == DEFAULT_WIDTH);
+    REQUIRE(file.m_Nodes.size() == 2);
+    CHECK(file.m_Nodes[0].m_Settings.m_Width == WIDTH_A);
+    CHECK(file.m_Nodes[1].m_Settings.m_Width == DEFAULT_WIDTH);
 }
 
-TEST_CASE(UnknownNodeTypeIsRefusedNotIndexed)
+TEST_CASE("UnknownNodeTypeIsRefusedNotIndexed")
 {
-    TEST_REQUIRE(IsMaterialSceneAvailable());
+    REQUIRE(IsMaterialSceneAvailable());
     std::unique_ptr<MaterialDocument> document = MakeMaterialDocument({}, "kinds");
-    TEST_REQUIRE(document != nullptr);
-    TEST_CHECK(document->AddSceneNode("NoSuchNodeType", { 0.0f, 0.0f }) == ui::INVALID_INDEX);
-    TEST_CHECK(document->View().m_Nodes.empty());
+    REQUIRE(document != nullptr);
+    CHECK(document->AddSceneNode("NoSuchNodeType", { 0.0f, 0.0f }) == ui::INVALID_INDEX);
+    CHECK(document->View().m_Nodes.empty());
 }
 
-TEST_CASE(FailedConnectLeavesGraphAndEditorHistoryInStep)
+TEST_CASE("FailedConnectLeavesGraphAndEditorHistoryInStep")
 {
     // Find a connect that replaces an occupied input and then fails (a cycle or a type rule): try every output against every
     // linked input, each on a fresh document, until the graph refuses one.
-    TEST_REQUIRE(IsMaterialSceneAvailable());
+    REQUIRE(IsMaterialSceneAvailable());
     bool isFound = false;
     const u32 nodeCount = static_cast<u32>(MakePbr()->View().m_Nodes.size());
     const u32 linkCount = static_cast<u32>(MakePbr()->View().m_Links.size());
@@ -462,10 +462,10 @@ TEST_CASE(FailedConnectLeavesGraphAndEditorHistoryInStep)
         for (u32 outputNode = 0; outputNode < nodeCount && !isFound; ++outputNode)
         {
             std::unique_ptr<MaterialDocument> document = MakePbr();
-            TEST_REQUIRE(document != nullptr);
+            REQUIRE(document != nullptr);
             // Leave one undone-able edit on the stack so a stray history step would show.
             const u32 added = document->AddSceneNode("Value", { 0.0f, 900.0f });
-            TEST_REQUIRE(added != ui::INVALID_INDEX);
+            REQUIRE(added != ui::INVALID_INDEX);
             const ui::GraphView view = document->View();
             if (view.m_Nodes[outputNode].m_OutputCount == 0)
             {
@@ -482,46 +482,46 @@ TEST_CASE(FailedConnectLeavesGraphAndEditorHistoryInStep)
             }
             isFound = true;
             // The failed connect changed nothing: same graph text, same undo state, no stray redo step.
-            TEST_CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
-            TEST_CHECK(document->CanUndo() == couldUndoBefore);
-            TEST_CHECK(undoLabelBefore == document->UndoLabel());
-            TEST_CHECK(!document->CanRedo());
+            CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
+            CHECK(document->CanUndo() == couldUndoBefore);
+            CHECK(undoLabelBefore == document->UndoLabel());
+            CHECK(!document->CanRedo());
             // Undo and redo walk the editor and graph stacks together: the added node goes and comes back.
-            TEST_REQUIRE(document->Undo());
-            TEST_CHECK(document->View().m_Nodes.size() == nodeCount);
-            TEST_REQUIRE(document->Redo());
-            TEST_CHECK(document->View().m_Nodes.size() == nodeCount + 1);
-            TEST_CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
+            REQUIRE(document->Undo());
+            CHECK(document->View().m_Nodes.size() == nodeCount);
+            REQUIRE(document->Redo());
+            CHECK(document->View().m_Nodes.size() == nodeCount + 1);
+            CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
         }
     }
-    TEST_CHECK(isFound);
+    CHECK(isFound);
 }
 
 // ---- Link rules and moving a link (one rule for the canvas and the graph; a moved link is one step) ----
 
-TEST_CASE(CanvasAndGraphAgreeOnEveryTypePair)
+TEST_CASE("CanvasAndGraphAgreeOnEveryTypePair")
 {
     // The canvas judges links with the table the document hands it, so for every pair of the material's socket types the
     // canvas answer must equal the graph rule. vec2 -> vec3 is the pair the old canvas rule accepted and the graph refused.
-    TEST_REQUIRE(IsMaterialSceneAvailable());
+    REQUIRE(IsMaterialSceneAvailable());
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     const ui::GraphView view = document->View();
     const graph::TypeRules rules = material::MakeTypeRules();
-    TEST_REQUIRE(view.m_TypeCount == rules.m_TypeCount);
+    REQUIRE(view.m_TypeCount == rules.m_TypeCount);
     for (u32 from = 0; from < rules.m_TypeCount; ++from)
     {
         for (u32 to = 0; to < rules.m_TypeCount; ++to)
         {
             const bool isGraphAllowed =
                 graph::CanConnectTypes(rules, static_cast<graph::SocketTypeId>(from), static_cast<graph::SocketTypeId>(to));
-            TEST_CHECK(ui::AreTypeIdsCompatible(view, from, to) == isGraphAllowed);
+            CHECK(ui::AreTypeIdsCompatible(view, from, to) == isGraphAllowed);
         }
     }
     const u32 vec2 = static_cast<u32>(material::SocketType::VEC2);
     const u32 vec3 = static_cast<u32>(material::SocketType::VEC3);
-    TEST_CHECK(!ui::AreTypeIdsCompatible(view, vec2, vec3));
-    TEST_CHECK(!ui::AreTypeIdsCompatible(view, vec3, vec2));
+    CHECK(!ui::AreTypeIdsCompatible(view, vec2, vec3));
+    CHECK(!ui::AreTypeIdsCompatible(view, vec3, vec2));
 }
 
 namespace
@@ -560,39 +560,39 @@ bool FindMovePair(const ui::GraphView& view, bool isAllowed, u32& link, u32& out
 }
 }  // namespace
 
-TEST_CASE(RefusedMoveLinkKeepsOldLinkAndHistory)
+TEST_CASE("RefusedMoveLinkKeepsOldLinkAndHistory")
 {
-    TEST_REQUIRE(IsMaterialSceneAvailable());
+    REQUIRE(IsMaterialSceneAvailable());
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     u32 link = 0;
     u32 output = 0;
     u32 input = 0;
-    TEST_REQUIRE(FindMovePair(document->View(), false, link, output, input));
+    REQUIRE(FindMovePair(document->View(), false, link, output, input));
     const std::string before = WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document));
     const bool couldUndoBefore = document->CanUndo();
     const std::string undoLabelBefore = document->UndoLabel();
-    TEST_CHECK(!document->MoveLink(link, output, input));
-    TEST_CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);  // the link was not lost
-    TEST_CHECK(document->CanUndo() == couldUndoBefore);
-    TEST_CHECK(undoLabelBefore == document->UndoLabel());
-    TEST_CHECK(!document->CanRedo());
+    CHECK(!document->MoveLink(link, output, input));
+    CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);  // the link was not lost
+    CHECK(document->CanUndo() == couldUndoBefore);
+    CHECK(undoLabelBefore == document->UndoLabel());
+    CHECK(!document->CanRedo());
 }
 
-TEST_CASE(MoveLinkIsOneUndoStep)
+TEST_CASE("MoveLinkIsOneUndoStep")
 {
-    TEST_REQUIRE(IsMaterialSceneAvailable());
+    REQUIRE(IsMaterialSceneAvailable());
     std::unique_ptr<MaterialDocument> document = MakePbr();
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     u32 link = 0;
     u32 output = 0;
     u32 input = 0;
-    TEST_REQUIRE(FindMovePair(document->View(), true, link, output, input));
+    REQUIRE(FindMovePair(document->View(), true, link, output, input));
     const std::string before = WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document));
     const size_t linkCountBefore = document->View().m_Links.size();
-    TEST_REQUIRE(document->MoveLink(link, output, input));
-    TEST_CHECK(document->View().m_Links.size() == linkCountBefore);  // moved, not added
-    TEST_CHECK(std::string(document->UndoLabel()) == "Move link");
-    TEST_REQUIRE(document->Undo());  // one Undo returns to the start: the remove and the add were one step
-    TEST_CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
+    REQUIRE(document->MoveLink(link, output, input));
+    CHECK(document->View().m_Links.size() == linkCountBefore);  // moved, not added
+    CHECK(std::string(document->UndoLabel()) == "Move link");
+    REQUIRE(document->Undo());  // one Undo returns to the start: the remove and the add were one step
+    CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
 }

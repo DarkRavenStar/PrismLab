@@ -1,0 +1,45 @@
+// source/render/tests/GpuTestSupport.h
+// What every GPU test program and the prismlab_render tool shared as copies: the skip exit code, the
+// --backend / --disable-tier options, device creation with the skip message, SavePng, picture comparison and the closing
+// PASS / FAIL line. Linked as prismlab_render_gpu_test_support (source/render/CMakeLists.txt).
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include <core/BasicTypes.h>
+#include <render/Device.h>
+
+namespace render::gputest
+{
+// Exit code of a program that could not run (no device, shaders not compiled): CTest SKIP_RETURN_CODE in source/render/CMakeLists.txt.
+constexpr int EXIT_SKIPPED = 77;
+
+// The options every program takes: --backend <name> and --disable-tier <list|all> (repeatable; native Vulkan only).
+struct CommonOptions
+{
+    const char* m_Backend = nullptr;
+    u32 m_DisabledTiers = 0;
+};
+
+// Consumes argv[i] (and its value, advancing `i`) when it is one of the common options; false when it is the program's own.
+bool ParseCommonOption(int argc, char** argv, int& i, CommonOptions& options);
+
+// Creates the device the options ask for. On failure prints "SKIP: no GPU device ..." and returns false: the caller returns EXIT_SKIPPED.
+bool CreateTestDevice(Device& device, const CommonOptions& options);
+
+// Closing line "PASS (n failed checks)" or "FAIL (...)"; returns the process exit code (0 pass, 1 fail).
+int FinishTest(u32 failureCount);
+
+// Writes RGBA8 pixels as a PNG; false (with the SDL message on stderr) when the file cannot be written.
+bool SavePng(const std::string& path, const std::vector<u8>& rgba, u32 width, u32 height);
+
+// Difference of two RGBA8 pictures over their colour channels (alpha is ignored).
+struct PictureDifference
+{
+    f64 m_Mean = 0.0;          // mean absolute channel difference, 0..255
+    f64 m_BadFraction = 0.0;   // share of pixels whose worst channel differs by more than the threshold
+    u32 m_MaxDifference = 0;   // worst single channel difference
+};
+PictureDifference ComparePictures(const std::vector<u8>& a, const std::vector<u8>& b, u32 badThreshold);
+}  // namespace render::gputest

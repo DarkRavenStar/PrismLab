@@ -11,6 +11,7 @@
 #include <core/Log.h>
 #include <jobs/JobSystem.h>
 #include <render/Renderer.h>
+#include <render/ShaderBlobs.h>
 
 namespace editor
 {
@@ -19,21 +20,6 @@ namespace
 constexpr const char* GPU_RENDERER_NAME = "gpu";
 constexpr const char* FRAGMENT_ENTRY = "PSMsdfTextSdl";
 constexpr u32 UNIFORM_SLOT = 0;
-
-bool ReadBlob(const char* directory, const char* extension, std::vector<u8>& out)
-{
-    char path[512];
-    std::snprintf(path, sizeof path, "%s/MsdfText.%s.%s", directory, FRAGMENT_ENTRY, extension);
-    size_t size = 0;
-    void* data = SDL_LoadFile(path, &size);
-    if (data == nullptr)
-    {
-        return false;
-    }
-    out.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
-    SDL_free(data);
-    return true;
-}
 
 SDL_GPUShader* CreateFragmentShader(SDL_GPUDevice* device)
 {
@@ -47,7 +33,9 @@ SDL_GPUShader* CreateFragmentShader(SDL_GPUDevice* device)
         return nullptr;
     }
     std::vector<u8> code;
-    if (!ReadBlob(directory, useSpirv ? "spv" : "dxil", code))
+    char blobName[128];
+    std::snprintf(blobName, sizeof blobName, "MsdfText.%s.%s", FRAGMENT_ENTRY, useSpirv ? "spv" : "dxil");
+    if (!render::ReadShaderBlob(directory, blobName, code))
     {
         CORE_LOG_WARNING
         (

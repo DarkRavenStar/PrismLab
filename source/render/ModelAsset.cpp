@@ -84,14 +84,7 @@ std::vector<ImageMipChain> BuildModelMipChains(const ModelAsset& model, jobs::Jo
         }
     };
     const u32 count = static_cast<u32>(chains.size());
-    if (jobs != nullptr && count > 1)
-    {
-        jobs->ParallelFor("model mip chains", count, 1, buildRange);
-    }
-    else
-    {
-        buildRange(0, count, 0);
-    }
+    jobs::ParallelFor(jobs, "model mip chains", count, 1, buildRange);
     return chains;
 }
 

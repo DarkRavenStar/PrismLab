@@ -12,7 +12,7 @@
 #include <jobs/JobSystem.h>
 #include <render/RenderSystems.h>
 #include <render/framegraph/FrameGraph.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -64,7 +64,7 @@ bool WaitForOther(const std::atomic<bool>& other)
 }
 }  // namespace
 
-TEST_CASE(PrepareOfACulledPassNeverRuns)
+TEST_CASE("PrepareOfACulledPassNeverRuns")
 {
     for (const u32 workerCount : { 0u, 2u })
     {
@@ -77,19 +77,19 @@ TEST_CASE(PrepareOfACulledPassNeverRuns)
         std::atomic<u32> culledRuns{ 0 };
         AddTargetPass(graph, "Kept", true, [&] { keptRuns.fetch_add(1); });
         AddTargetPass(graph, "Culled", false, [&] { culledRuns.fetch_add(1); });
-        TEST_REQUIRE(CompileFrameGraph(graph, pool));
-        TEST_CHECK(graph.m_Stats.m_CulledPassCount == 1);
-        const u64 executedBefore = jobSystem.Stats().m_ExecutedCount;
-        TEST_CHECK(RunFrameGraphPrepares(graph, context) == 1);
-        TEST_CHECK(keptRuns.load() == 1);
-        TEST_CHECK(culledRuns.load() == 0);
-        TEST_CHECK(jobSystem.Stats().m_ExecutedCount - executedBefore == 1);
+        REQUIRE(CompileFrameGraph(graph, pool));
+        CHECK(graph.m_Stats.m_CulledPassCount == 1);
+        const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
+        CHECK(RunFrameGraphPrepares(graph, context) == 1);
+        CHECK(keptRuns.load() == 1);
+        CHECK(culledRuns.load() == 0);
+        CHECK(jobs::GetJobStats(jobSystem).m_ExecutedCount - executedBefore == 1);
     }
 }
 
 // The guard against prepare work bypassing the job system: each prepare waits until the other has started, which only two
 // threads can do. A plain loop over the passes on the calling thread would time out and fail both checks.
-TEST_CASE(PreparesOfIndependentPassesOverlapOnTheJobSystem)
+TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 {
     jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
     const RenderContext context = { .m_Jobs = &jobSystem };
@@ -122,13 +122,13 @@ TEST_CASE(PreparesOfIndependentPassesOverlapOnTheJobSystem)
             secondSawFirst.store(WaitForOther(firstStarted));
         }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(RunFrameGraphPrepares(graph, context) == 2);
-    TEST_CHECK(firstSawSecond.load());
-    TEST_CHECK(secondSawFirst.load());
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(RunFrameGraphPrepares(graph, context) == 2);
+    CHECK(firstSawSecond.load());
+    CHECK(secondSawFirst.load());
 }
 
-TEST_CASE(OneJobPerSurvivingPrepareAndNoneWithoutPrepare)
+TEST_CASE("OneJobPerSurvivingPrepareAndNoneWithoutPrepare")
 {
     constexpr u32 PREPARED_PASS_COUNT = 5;
     jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
@@ -144,15 +144,15 @@ TEST_CASE(OneJobPerSurvivingPrepareAndNoneWithoutPrepare)
         AddTargetPass(graph, names.back().c_str(), true, [&] { runs.fetch_add(1); });
     }
     AddTargetPass(graph, "NoPrepare", true, std::function<void()>{});
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    const u64 executedBefore = jobSystem.Stats().m_ExecutedCount;
-    TEST_CHECK(RunFrameGraphPrepares(graph, context) == PREPARED_PASS_COUNT);
-    TEST_CHECK(runs.load() == PREPARED_PASS_COUNT);
-    TEST_CHECK(jobSystem.Stats().m_ExecutedCount - executedBefore == PREPARED_PASS_COUNT);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
+    CHECK(RunFrameGraphPrepares(graph, context) == PREPARED_PASS_COUNT);
+    CHECK(runs.load() == PREPARED_PASS_COUNT);
+    CHECK(jobs::GetJobStats(jobSystem).m_ExecutedCount - executedBefore == PREPARED_PASS_COUNT);
 }
 
 // Two passes merged into one render pass are one compiled pass but two prepares.
-TEST_CASE(EveryPassMergedIntoARenderPassIsPrepared)
+TEST_CASE("EveryPassMergedIntoARenderPassIsPrepared")
 {
     jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
     const RenderContext context = { .m_Jobs = &jobSystem };
@@ -184,14 +184,14 @@ TEST_CASE(EveryPassMergedIntoARenderPassIsPrepared)
         [&] { runs.fetch_add(1); },
         DoNotRecord
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(graph.m_Stats.m_RenderPassCount == 1);
-    TEST_CHECK(graph.m_Stats.m_MergedPassCount == 1);
-    TEST_CHECK(RunFrameGraphPrepares(graph, context) == 2);
-    TEST_CHECK(runs.load() == 2);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(graph.m_Stats.m_RenderPassCount == 1);
+    CHECK(graph.m_Stats.m_MergedPassCount == 1);
+    CHECK(RunFrameGraphPrepares(graph, context) == 2);
+    CHECK(runs.load() == 2);
 }
 
-TEST_CASE(WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller)
+TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -203,18 +203,18 @@ TEST_CASE(WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller)
     const auto record = [&](u32 index)
     {
         order.push_back(index);
-        isOnCaller = isOnCaller && threadIdentity.CurrentThreadIndex() == 0;
+        isOnCaller = isOnCaller && jobs::CurrentThreadIndex(threadIdentity) == 0;
     };
     AddTargetPass(graph, "A", true, [&] { record(0); });
     AddTargetPass(graph, "B", true, [&] { record(1); });
     AddTargetPass(graph, "C", true, [&] { record(2); });
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(RunFrameGraphPrepares(graph, RenderContext{}) == 3);
-    TEST_CHECK((order == std::vector<u32>{ 0, 1, 2 }));
-    TEST_CHECK(isOnCaller);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(RunFrameGraphPrepares(graph, RenderContext{}) == 3);
+    CHECK((order == std::vector<u32>{ 0, 1, 2 }));
+    CHECK(isOnCaller);
 }
 
-TEST_CASE(ARecordCallbackSeesWhatItsOwnPrepareWrote)
+TEST_CASE("ARecordCallbackSeesWhatItsOwnPrepareWrote")
 {
     jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
     const RenderContext context = { .m_Jobs = &jobSystem };
@@ -237,20 +237,20 @@ TEST_CASE(ARecordCallbackSeesWhatItsOwnPrepareWrote)
         [&] { written = PREPARED_VALUE; },
         [&](const FrameGraphPassContext&) { seen = written; }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(RunFrameGraphPrepares(graph, context) == 1);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(RunFrameGraphPrepares(graph, context) == 1);
     const FrameGraphPassContext passContext = { .m_Graph = &graph, .m_PassIndex = 0, .m_GpuPool = nullptr };
     graph.m_Passes[0].m_Execute(passContext, graph.m_Passes[0].m_ExecuteData);
-    TEST_CHECK(seen == PREPARED_VALUE);
+    CHECK(seen == PREPARED_VALUE);
 }
 
-TEST_CASE(AGraphThatIsNotCompiledPreparesNothing)
+TEST_CASE("AGraphThatIsNotCompiledPreparesNothing")
 {
     jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
     FrameGraph graph;
     ResetFrameGraph(graph);
     u32 runs = 0;
     AddTargetPass(graph, "Pass", true, [&] { ++runs; });
-    TEST_CHECK(RunFrameGraphPrepares(graph, { .m_Jobs = &jobSystem }) == 0);
-    TEST_CHECK(runs == 0);
+    CHECK(RunFrameGraphPrepares(graph, { .m_Jobs = &jobSystem }) == 0);
+    CHECK(runs == 0);
 }

@@ -12,7 +12,7 @@
 #include <jobs/JobSystem.h>
 #include <render/GltfImport.h>
 #include <render/Tangents.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -51,45 +51,45 @@ void Bitangent(const f32 (&normal)[3], const f32* tangent, f32 (&out)[3])
 }
 }  // namespace
 
-TEST_CASE(TangentFollowsTheUvDirectionAndTheBitangentPointsUpTheImage)
+TEST_CASE("TangentFollowsTheUvDirectionAndTheBitangentPointsUpTheImage")
 {
     ModelPrimitive primitive = MakeQuad(1.0f);
-    TEST_REQUIRE(GenerateTangents(primitive, 0));
-    TEST_REQUIRE(primitive.m_Tangents.size() == primitive.m_Mesh.m_Vertices.size() * 4);
+    REQUIRE(GenerateTangents(primitive, 0));
+    REQUIRE(primitive.m_Tangents.size() == primitive.m_Mesh.m_Vertices.size() * 4);
     for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
     {
         const f32* tangent = &primitive.m_Tangents[i * 4];
-        TEST_CHECK(Near(tangent[0], 1.0f) && Near(tangent[1], 0.0f) && Near(tangent[2], 0.0f));  // u grows with x
+        CHECK((Near(tangent[0], 1.0f) && Near(tangent[1], 0.0f) && Near(tangent[2], 0.0f)));  // u grows with x
         f32 bitangent[3];
         Bitangent(primitive.m_Mesh.m_Vertices[i].m_Normal, tangent, bitangent);
-        TEST_CHECK(Near(bitangent[1], 1.0f) && Near(bitangent[0], 0.0f));  // the image's up (v decreasing) is +Y
+        CHECK((Near(bitangent[1], 1.0f) && Near(bitangent[0], 0.0f)));  // the image's up (v decreasing) is +Y
     }
 }
 
-TEST_CASE(MirroredUvsFlipTheSignNotTheBitangent)
+TEST_CASE("MirroredUvsFlipTheSignNotTheBitangent")
 {
     ModelPrimitive primitive = MakeQuad(-1.0f);  // u decreases with x: a mirrored island
-    TEST_REQUIRE(GenerateTangents(primitive, 0));
+    REQUIRE(GenerateTangents(primitive, 0));
     for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
     {
         const f32* tangent = &primitive.m_Tangents[i * 4];
-        TEST_CHECK(Near(tangent[0], -1.0f));  // the tangent follows u, which now runs along -X
-        TEST_CHECK(Near(tangent[3], -1.0f));  // and the handedness flag is negative
+        CHECK(Near(tangent[0], -1.0f));  // the tangent follows u, which now runs along -X
+        CHECK(Near(tangent[3], -1.0f));  // and the handedness flag is negative
         f32 bitangent[3];
         Bitangent(primitive.m_Mesh.m_Vertices[i].m_Normal, tangent, bitangent);
-        TEST_CHECK(Near(bitangent[1], 1.0f));  // the bitangent still points up the image
+        CHECK(Near(bitangent[1], 1.0f));  // the bitangent still points up the image
     }
 }
 
-TEST_CASE(TangentsAreUnitOrthogonalAndSeamsSplitVertices)
+TEST_CASE("TangentsAreUnitOrthogonalAndSeamsSplitVertices")
 {
     ModelPrimitive primitive;
     primitive.m_Mesh = MakeMesh(MeshShape::SPHERE, 3);
     const size_t verticesBefore = primitive.m_Mesh.m_Vertices.size();
     const size_t trianglesBefore = primitive.m_Mesh.m_Indices.size() / 3;
-    TEST_REQUIRE(GenerateTangents(primitive, 0));
-    TEST_CHECK(primitive.m_Mesh.m_Indices.size() / 3 == trianglesBefore);
-    TEST_CHECK(primitive.m_Mesh.m_Vertices.size() >= verticesBefore);  // never fewer: seams add vertices
+    REQUIRE(GenerateTangents(primitive, 0));
+    CHECK(primitive.m_Mesh.m_Indices.size() / 3 == trianglesBefore);
+    CHECK(primitive.m_Mesh.m_Vertices.size() >= verticesBefore);  // never fewer: seams add vertices
     bool isValid = primitive.m_Tangents.size() == primitive.m_Mesh.m_Vertices.size() * 4;
     for (size_t i = 0; isValid && i < primitive.m_Mesh.m_Vertices.size(); ++i)
     {
@@ -99,11 +99,11 @@ TEST_CASE(TangentsAreUnitOrthogonalAndSeamsSplitVertices)
         const f32 alignment = tangent[0] * normal[0] + tangent[1] * normal[1] + tangent[2] * normal[2];
         isValid = Near(length, 1.0f, 1e-3f) && std::fabs(alignment) < 0.2f && (tangent[3] == 1.0f || tangent[3] == -1.0f);
     }
-    TEST_CHECK(isValid);
+    CHECK(isValid);
     std::printf("sphere tangents: %zu -> %zu vertices\n", verticesBefore, primitive.m_Mesh.m_Vertices.size());
 }
 
-TEST_CASE(SecondUvSetDrivesTheFrameWhenAsked)
+TEST_CASE("SecondUvSetDrivesTheFrameWhenAsked")
 {
     ModelPrimitive primitive = MakeQuad(1.0f);
     // UV set 1: the same quad with u and v swapped, so the tangent must run along +Y instead of +X.
@@ -113,16 +113,16 @@ TEST_CASE(SecondUvSetDrivesTheFrameWhenAsked)
         primitive.m_SecondUv.push_back(vertex.m_Position[0]);
     }
     ModelPrimitive other = primitive;
-    TEST_REQUIRE(GenerateTangents(primitive, 1));
-    TEST_CHECK(Near(primitive.m_Tangents[0], 0.0f) && Near(std::fabs(primitive.m_Tangents[1]), 1.0f));
-    TEST_REQUIRE(GenerateTangents(other, 0));
-    TEST_CHECK(Near(other.m_Tangents[0], 1.0f));
+    REQUIRE(GenerateTangents(primitive, 1));
+    CHECK((Near(primitive.m_Tangents[0], 0.0f) && Near(std::fabs(primitive.m_Tangents[1]), 1.0f)));
+    REQUIRE(GenerateTangents(other, 0));
+    CHECK(Near(other.m_Tangents[0], 1.0f));
     ModelPrimitive withoutSecondSet = MakeQuad(1.0f);
-    TEST_CHECK(!GenerateTangents(withoutSecondSet, 1));  // no such UV set: unchanged
-    TEST_CHECK(withoutSecondSet.m_Tangents.empty() && withoutSecondSet.m_Mesh.m_Vertices.size() == 4);
+    CHECK(!GenerateTangents(withoutSecondSet, 1));  // no such UV set: unchanged
+    CHECK((withoutSecondSet.m_Tangents.empty() && withoutSecondSet.m_Mesh.m_Vertices.size() == 4));
 }
 
-TEST_CASE(OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed)
+TEST_CASE("OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed")
 {
     const auto makeModel = []()
     {
@@ -149,16 +149,16 @@ TEST_CASE(OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed)
     jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 3 });
     const TangentReport serialReport = GenerateModelTangents(serial, nullptr);
     const TangentReport parallelReport = GenerateModelTangents(parallel, &jobSystem);
-    TEST_CHECK(serialReport.m_PrimitiveCount == 6 && serialReport.m_GeneratedCount == 3);  // 0, 3 and 4 (1 has tangents, 2 and 5 no map)
-    TEST_CHECK(serialReport.m_ImportedCount == 1);
-    TEST_CHECK(serialReport.m_GeneratedCount == parallelReport.m_GeneratedCount);
+    CHECK((serialReport.m_PrimitiveCount == 6 && serialReport.m_GeneratedCount == 3));  // 0, 3 and 4 (1 has tangents, 2 and 5 no map)
+    CHECK(serialReport.m_ImportedCount == 1);
+    CHECK(serialReport.m_GeneratedCount == parallelReport.m_GeneratedCount);
     for (size_t i = 0; i < serial.m_Primitives.size(); ++i)
     {
-        TEST_CHECK(serial.m_Primitives[i].m_Tangents == parallel.m_Primitives[i].m_Tangents);
-        TEST_CHECK(serial.m_Primitives[i].m_Mesh.m_Indices == parallel.m_Primitives[i].m_Mesh.m_Indices);
+        CHECK(serial.m_Primitives[i].m_Tangents == parallel.m_Primitives[i].m_Tangents);
+        CHECK(serial.m_Primitives[i].m_Mesh.m_Indices == parallel.m_Primitives[i].m_Mesh.m_Indices);
     }
-    TEST_CHECK(serial.m_Primitives[1].m_Tangents.size() == 16 && serial.m_Primitives[1].m_Tangents[0] == 0.5f);  // untouched
-    TEST_CHECK(serial.m_Primitives[2].m_Tangents.empty());
+    CHECK((serial.m_Primitives[1].m_Tangents.size() == 16 && serial.m_Primitives[1].m_Tangents[0] == 0.5f));  // untouched
+    CHECK(serial.m_Primitives[2].m_Tangents.empty());
 }
 
 namespace
@@ -216,7 +216,7 @@ std::string TriangleWithNormalMap(bool withTangents)
 }
 }  // namespace
 
-TEST_CASE(ImporterGeneratesTangentsOrKeepsTheFilesOwn)
+TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 {
     ModelAsset generated;
     ModelAsset fromFile;
@@ -226,13 +226,13 @@ TEST_CASE(ImporterGeneratesTangentsOrKeepsTheFilesOwn)
     GltfReport disabledReport;
     const std::string withoutTangents = TriangleWithNormalMap(false);
     const std::string withTangents = TriangleWithNormalMap(true);
-    TEST_REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(withoutTangents.data()), withoutTangents.size(), "", generated, generatedReport));
-    TEST_REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(withTangents.data()), withTangents.size(), "", fromFile, fileReport));
-    TEST_REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(withoutTangents.data()), withoutTangents.size(), "", disabled, disabledReport, { .m_AreTangentsGenerated = false }));
-    TEST_CHECK(generatedReport.m_Tangents.m_GeneratedCount == 1 && !generated.m_Primitives[0].m_Tangents.empty());
-    TEST_CHECK(Near(generated.m_Primitives[0].m_Tangents[0], 1.0f));  // u grows along +X in the file's UVs
-    TEST_CHECK(fileReport.m_Tangents.m_GeneratedCount == 0 && fileReport.m_Tangents.m_ImportedCount == 1);
-    TEST_REQUIRE(fromFile.m_Primitives[0].m_Tangents.size() == fromFile.m_Primitives[0].m_Mesh.m_Vertices.size() * 4);
-    TEST_CHECK(Near(fromFile.m_Primitives[0].m_Tangents[0], -1.0f));  // the file's tangent (-X) is kept, not replaced
-    TEST_CHECK(disabled.m_Primitives[0].m_Tangents.empty());
+    REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(withoutTangents.data()), withoutTangents.size(), "", generated, generatedReport));
+    REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(withTangents.data()), withTangents.size(), "", fromFile, fileReport));
+    REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(withoutTangents.data()), withoutTangents.size(), "", disabled, disabledReport, { .m_AreTangentsGenerated = false }));
+    CHECK((generatedReport.m_Tangents.m_GeneratedCount == 1 && !generated.m_Primitives[0].m_Tangents.empty()));
+    CHECK(Near(generated.m_Primitives[0].m_Tangents[0], 1.0f));  // u grows along +X in the file's UVs
+    CHECK((fileReport.m_Tangents.m_GeneratedCount == 0 && fileReport.m_Tangents.m_ImportedCount == 1));
+    REQUIRE(fromFile.m_Primitives[0].m_Tangents.size() == fromFile.m_Primitives[0].m_Mesh.m_Vertices.size() * 4);
+    CHECK(Near(fromFile.m_Primitives[0].m_Tangents[0], -1.0f));  // the file's tangent (-X) is kept, not replaced
+    CHECK(disabled.m_Primitives[0].m_Tangents.empty());
 }

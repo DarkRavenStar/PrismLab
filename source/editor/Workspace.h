@@ -14,6 +14,9 @@
 #include <editor/ModelViewerPanel.h>
 #include <editor/NodeSettingsInspector.h>
 #include <editor/OutlinerPanel.h>
+#ifdef PRISMLAB_WITH_ENTITIES
+#include <editor/SchedulePanel.h>
+#endif
 #include <editor/StressPanel.h>
 #include <editor/Tour.h>
 #include <editor/ViewportSlot.h>
@@ -104,6 +107,9 @@ struct Workspace
     ModelViewerPanel
         m_ModelViewerPanel;  // glTF + PBR + IBL viewer controls; the picture comes from the renderer when it lands
     OutlinerPanel m_OutlinerPanel;  // the editor scene as a tree: select, rename, reparent, undo, save / load
+#ifdef PRISMLAB_WITH_ENTITIES
+    SchedulePanel m_SchedulePanel;  // the entity store schedule of the scene backend: systems, access, timeline, frame history
+#endif
     FrameGraphPanel m_FrameGraphPanel;  // the renderer's frame graph plan (demo until a live renderer feeds it)
     TourRun m_Tour;  // the guided tour being played (Tour.h); m_Status IDLE when none
     bool m_IsTourStartPending = false;  // a READY tour gets its fresh document at the start of the next frame

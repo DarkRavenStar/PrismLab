@@ -130,14 +130,7 @@ void BuildHizPyramid(const f32* depth, u32 width, u32 height, HizPyramid& pyrami
                 }
             }
         };
-        if (jobs != nullptr)
-        {
-            jobs->ParallelFor("HizLevelRows", levelHeight, HIZ_ROWS_PER_JOB, reduceRows);
-        }
-        else
-        {
-            reduceRows(0, levelHeight, 0);
-        }
+        jobs::ParallelFor(jobs, "HizLevelRows", levelHeight, HIZ_ROWS_PER_JOB, reduceRows);
     }
 }
 

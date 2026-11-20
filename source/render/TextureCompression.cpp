@@ -133,7 +133,7 @@ namespace
         {
             return 0;
         }
-        const u32 slot = jobs->CurrentScratchSlot();
+        const u32 slot = jobs::CurrentScratchSlot(*jobs);
         return slot < slotCount - 1 ? slot : slotCount - 1;
     }
 }  // namespace
@@ -302,7 +302,7 @@ namespace render
         result.m_Width = width;
         result.m_Height = height;
         // Encoder state for this call only: one slot per job-system thread, plus one for a calling thread outside the system.
-        const u32 encoderSlotCount = options.m_Jobs != nullptr ? options.m_Jobs->ScratchSlotCount() + 1 : 1;
+        const u32 encoderSlotCount = options.m_Jobs != nullptr ? jobs::ScratchSlotCount(*options.m_Jobs) + 1 : 1;
         TextureEncoderContexts encoderContexts;
         PrepareTextureEncoderContexts(encoderContexts, format, role, options.m_Quality, encoderSlotCount);
         u64 totalBytes = 0;
@@ -348,14 +348,7 @@ namespace render
                     allSucceeded.store(false);
                 }
             };
-            if (options.m_Jobs != nullptr)
-            {
-                options.m_Jobs->ParallelFor("CompressTextureLevel", blockRows, BLOCK_ROWS_PER_JOB, encodeRows);
-            }
-            else
-            {
-                encodeRows(0, blockRows, 0);
-            }
+            jobs::ParallelFor(options.m_Jobs, "CompressTextureLevel", blockRows, BLOCK_ROWS_PER_JOB, encodeRows);
             if (!allSucceeded.load())
             {
                 result = {};

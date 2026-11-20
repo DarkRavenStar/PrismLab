@@ -504,7 +504,9 @@ void FlushUploads(Device& device);
 bool EndFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
 
 // ------------------------------------------------------------------------------------------------ commands
-// One indexed indirect draw as the GPU reads it (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand).
+// One indexed indirect draw as the GPU reads it (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand). The compute
+// shaders that write it (Cull.hlsl, Particles.hlsl) include this struct from the generated GpuStructs.hlsli.
+//[[meta::struct[.Hlsl = true, .HlslStructured = true]]]
 struct DrawIndexedArguments
 {
     u32 m_IndexCount = 0;

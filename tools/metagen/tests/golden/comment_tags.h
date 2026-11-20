@@ -13,7 +13,7 @@ enum class Channel : unsigned char
     GREEN,
 };
 
-//[[meta::struct[.Component = true, .DebugName = "Light, with a comma"]]]
+//[[meta::struct[.Inspect = true, .DebugName = "Light, with a comma"]]]
 struct Light
 {
     //[[meta::property[.EditorOnly = true]]]

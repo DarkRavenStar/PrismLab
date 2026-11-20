@@ -2,7 +2,7 @@
 // Frame-shaped workloads for JobWaitType::HELP against JobWaitType::SUSPEND_FIBER: latency and stack, not throughput
 // of tiny jobs (that is jobs_bench). Prints Markdown tables for engine/jobs/BENCHMARKS.md ("Frame-shaped work").
 // Paradigm: DOD. A plain measuring program: plain structs, free functions, no classes of its own.
-// Usage: jobs_frame_bench [--threads 2,4,8,...] [--frames N] [--rounds N]
+// Usage: engine_jobs_frame_bench [--threads 2,4,8,...] [--frames N] [--rounds N]
 //   frame      one main job per frame fans out long jobs (0.5 to 2 ms) and short jobs (5 to 50 us); every long job
 //              forks children (one nested long job and short ones) and waits for them, 2 to 4 levels deep.
 //              Reported: frame time (median, 99th, 99.9th percentile), wait-to-resume latency of the waits inside
@@ -133,7 +133,7 @@ void MarkChildEnd(WaitPoint* waitPoint)
 
 void WaitAndRecord(jobs::JobSystem& system, WaitPoint& waitPoint)
 {
-    system.Wait(waitPoint.m_Counter);
+    jobs::Wait(system, waitPoint.m_Counter);
     const u64 resumed = NowNanoseconds();
     const u64 lastEnd = waitPoint.m_LastChildEndNanoseconds.load(std::memory_order_relaxed);
     const u64 latency = resumed > lastEnd ? resumed - lastEnd : 0;
@@ -164,8 +164,9 @@ void LongJob(jobs::JobSystem& system, u32 seed, u32 depth, u32 maxDepth, u32 mic
     {
         WaitPoint waitPoint;
         const u32 nestedMicroseconds = microseconds / 2;
-        system.Submit
+        jobs::Submit
         (
+            system,
             "frame-nested-long",
             &waitPoint.m_Counter,
             [&system, &waitPoint, seed, depth, maxDepth, nestedMicroseconds]()
@@ -178,8 +179,9 @@ void LongJob(jobs::JobSystem& system, u32 seed, u32 depth, u32 maxDepth, u32 mic
             const u32 shortMicroseconds =
                 HashToRange(seed * 131u + depth * 17u + i, SHORT_JOB_MIN_MICROSECONDS, SHORT_JOB_MAX_MICROSECONDS);
             WaitPoint* waitPointPointer = &waitPoint;
-            system.Submit
+            jobs::Submit
             (
+                system,
                 "frame-child",
                 &waitPoint.m_Counter,
                 [shortMicroseconds, waitPointPointer]()
@@ -207,8 +209,9 @@ void FrameMainJob(jobs::JobSystem& system, u32 frameIndex)
         const u32 seed = frameIndex * 977u + i;
         const u32 microseconds = HashToRange(seed, LONG_JOB_MIN_MICROSECONDS, LONG_JOB_MAX_MICROSECONDS);
         const u32 maxDepth = HashToRange(seed + 5u, WAIT_MIN_DEPTH, WAIT_MAX_DEPTH);
-        system.Submit
+        jobs::Submit
         (
+            system,
             "frame-long",
             &frameCounter,
             [&system, seed, maxDepth, microseconds]()
@@ -221,8 +224,9 @@ void FrameMainJob(jobs::JobSystem& system, u32 frameIndex)
     {
         const u32 microseconds =
             HashToRange(frameIndex * 7919u + i, SHORT_JOB_MIN_MICROSECONDS, SHORT_JOB_MAX_MICROSECONDS);
-        system.Submit
+        jobs::Submit
         (
+            system,
             "frame-short",
             &frameCounter,
             [microseconds]()
@@ -231,7 +235,7 @@ void FrameMainJob(jobs::JobSystem& system, u32 frameIndex)
             }
         );
     }
-    system.Wait(frameCounter);
+    jobs::Wait(system, frameCounter);
 }
 
 double Percentile(std::vector<double>& values, double fraction)
@@ -290,8 +294,9 @@ FrameResult RunFrames(u32 workerCount, jobs::JobWaitType waitType, u32 frameCoun
         }
         const u64 start = NowNanoseconds();
         jobs::Counter mainCounter;
-        system.Submit
+        jobs::Submit
         (
+            system,
             "frame-main",
             &mainCounter,
             [&system, frame]()
@@ -299,7 +304,7 @@ FrameResult RunFrames(u32 workerCount, jobs::JobWaitType waitType, u32 frameCoun
                 FrameMainJob(system, frame);
             }
         );
-        system.Wait(mainCounter);
+        jobs::Wait(system, mainCounter);
         const u64 elapsed = NowNanoseconds() - start;
         if (frame >= WARMUP_FRAME_COUNT)
         {
@@ -354,8 +359,9 @@ InversionResult RunInversion(u32 workerCount, jobs::JobWaitType waitType, u32 ro
         jobs::Counter parents;
         for (u32 i = 0; i < parentCount; ++i)
         {
-            system.Submit
+            jobs::Submit
             (
+                system,
                 "parent",
                 &parents,
                 [systemPointer, unrelatedPointer, lane]()
@@ -365,8 +371,9 @@ InversionResult RunInversion(u32 workerCount, jobs::JobWaitType waitType, u32 ro
                     WaitPoint* waitPointPointer = &waitPoint;
                     for (u32 child = 0; child < INVERSION_CHILD_COUNT; ++child)
                     {
-                        systemPointer->Submit
+                        jobs::Submit
                         (
+                            *systemPointer,
                             "parent-child",
                             &waitPoint.m_Counter,
                             [systemPointer, unrelatedPointer, waitPointPointer, lane]()
@@ -379,11 +386,11 @@ InversionResult RunInversion(u32 workerCount, jobs::JobWaitType waitType, u32 ro
                                 };
                                 if (lane == UnrelatedJobLane::BACKGROUND)
                                 {
-                                    systemPointer->SubmitBackground("unrelated-long", unrelatedPointer, unrelatedBody);
+                                    jobs::SubmitBackground(*systemPointer, "unrelated-long", unrelatedPointer, unrelatedBody);
                                 }
                                 else
                                 {
-                                    systemPointer->Submit("unrelated-long", unrelatedPointer, unrelatedBody);
+                                    jobs::Submit(*systemPointer, "unrelated-long", unrelatedPointer, unrelatedBody);
                                 }
                                 ShortJob(INVERSION_CHILD_MICROSECONDS, waitPointPointer);
                             }
@@ -394,8 +401,8 @@ InversionResult RunInversion(u32 workerCount, jobs::JobWaitType waitType, u32 ro
                 }
             );
         }
-        system.Wait(parents);
-        system.Wait(unrelated);
+        jobs::Wait(system, parents);
+        jobs::Wait(system, unrelated);
     }
     std::vector<double> waits = WaitLatenciesMicroseconds(metrics);
     InversionResult result;

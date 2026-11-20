@@ -10,7 +10,7 @@ Measurements for `ShaderService`'s two compile paths.
 - Child-process path: `dxc.exe` started per compile, source and results through temporary files.
 - In-process path: `dxcompiler.dll` loaded once, `IDxcCompiler3::Compile` ([IDxcCompiler3](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h#L834), [DxcBuffer](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h#L247), result kind [DXC_OUT_OBJECT](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h#L726)), one compiler instance per calling thread.
   The line numbers are those of the header in the Vulkan SDK used for the measurement. They have not been compared with the pinned commit.
-- Concurrency: 1, 2 and 4 blocking threads of the job system (`JobSystem::SubmitBlocking`), one compile per thread at a time.
+- Concurrency: 1, 2 and 4 blocking threads of the job system (`jobs::SubmitBlocking`), one compile per thread at a time.
 - Every compile gets a distinct text (a trailing comment), so no cache answers it.
 - Cold = service creation to the end of its first compile (in-process: includes loading the library and creating the first compiler instance).
   The operating system's file cache is not dropped, so a cold child process is cold for the process, not for the disk.
@@ -78,7 +78,7 @@ Other hardware, DXC versions and materials were not measured.
 ## Reproduce
 
 ```
-prismlab_dxc_bench [--repeat N] [--batch K]
+prismlab_material_dxc_bench [--repeat N] [--batch K]
 ```
 
 Source: [bench/DxcBench.cpp](bench/DxcBench.cpp) (shared graph builder [bench/ChainMaterial.h](bench/ChainMaterial.h)), at commit 3c9d855 of this repository.

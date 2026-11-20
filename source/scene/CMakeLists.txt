@@ -31,17 +31,17 @@ if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_scene_tests SOURCES tests/SceneTests.cpp LIBS prismlab::scene prismlab::render_import)
     if(PRISMLAB_WITH_ENTITIES)
         # The same scene tests with every scene on the entity store backend (SCENE_TESTS_BACKEND picks it in the test file only).
-        engine_add_tests(prismlab_scene_tests_entities SOURCES tests/SceneTests.cpp LIBS prismlab::scene prismlab::render_import)
-        target_compile_definitions(prismlab_scene_tests_entities PRIVATE SCENE_TESTS_BACKEND_ENTITIES)
+        engine_add_tests(prismlab_scene_on_entities_tests SOURCES tests/SceneTests.cpp LIBS prismlab::scene prismlab::render_import)
+        target_compile_definitions(prismlab_scene_on_entities_tests PRIVATE SCENE_TESTS_BACKEND_ENTITIES)
         # The entity store backend on its own: hierarchy, cascade, tags, lights / cameras / probes, extraction, schedule validation.
-        engine_add_tests(prismlab_entities_scene_tests SOURCES tests/EntitySceneTests.cpp LIBS prismlab::scene)
+        engine_add_tests(prismlab_scene_entities_tests SOURCES tests/EntitySceneTests.cpp LIBS prismlab::scene)
     endif()
 
     # Not a CTest test: propagation at 10k / 100k / 1M nodes (see BENCHMARKS.md).
-    engine_add_benchmark(scene_bench SOURCES bench/SceneBench.cpp LIBS prismlab::scene)
+    engine_add_benchmark(prismlab_scene_propagation_bench SOURCES bench/SceneBench.cpp LIBS prismlab::scene)
     if(PRISMLAB_WITH_ENTITIES)
-        target_compile_definitions(scene_bench PRIVATE SCENE_BENCH_HAS_ENTITIES)
+        target_compile_definitions(prismlab_scene_propagation_bench PRIVATE SCENE_BENCH_HAS_ENTITIES)
         # Native entity store scene: propagation, structural changes (create, reparent, destroy, tags), extraction (see BENCHMARKS.md).
-        engine_add_benchmark(entities_scene_bench SOURCES bench/EntitySceneBench.cpp LIBS prismlab::scene)
+        engine_add_benchmark(prismlab_scene_entities_bench SOURCES bench/EntitySceneBench.cpp LIBS prismlab::scene)
     endif()
 endif()

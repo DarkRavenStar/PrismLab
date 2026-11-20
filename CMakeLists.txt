@@ -56,6 +56,17 @@ if(Python3_Interpreter_FOUND AND NOT ANDROID)
 endif()
 
 add_subdirectory(source)
+
+# The entity store creation lint (engine/entities/README.md, "Creating components"): the types marked in the scene's component headers
+# are created only as designated values handed to a creation call; a finding fails the build with file:line. The scene's
+# facade functions that take a new component value count as creation calls.
+file(GLOB_RECURSE prismlabComponentLintFiles CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/source/*.h" "${CMAKE_SOURCE_DIR}/source/*.cpp")
+metagen_component_lint(
+    prismlab_component_lint
+    MARKED source/scene/entities/EntityComponents.h source/scene/Transform.h
+    CREATION_CALLS CreateLight CreateCamera CreateProbe
+    FILES ${prismlabComponentLintFiles}
+)
 if(PRISMLAB_BUILD_TESTS)
     add_subdirectory(tests)
     add_subdirectory(docs/style)  # compiles and runs the coding standard examples

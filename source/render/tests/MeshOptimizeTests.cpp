@@ -13,7 +13,7 @@
 #include <jobs/JobSystem.h>
 #include <render/GltfImport.h>
 #include <render/MeshOptimize.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -94,25 +94,25 @@ ModelPrimitive MakeShuffledSphere(u32 detail)
 }
 }  // namespace
 
-TEST_CASE(OptimizationKeepsTheTrianglesAndImprovesCacheAndFetch)
+TEST_CASE("OptimizationKeepsTheTrianglesAndImprovesCacheAndFetch")
 {
     ModelPrimitive primitive = MakeShuffledSphere(4);
     const std::multiset<PositionTriangle> before = TriangleSet(primitive.m_Mesh);
     const MeshQuality qualityBefore = AnalyzeMeshQuality(primitive.m_Mesh);
     OptimizePrimitive(primitive, {});
     const MeshQuality qualityAfter = AnalyzeMeshQuality(primitive.m_Mesh);
-    TEST_CHECK(TriangleSet(primitive.m_Mesh) == before);  // same triangles, same winding
-    TEST_CHECK(qualityAfter.m_AverageCacheMissRatio < qualityBefore.m_AverageCacheMissRatio * 0.5f);  // shuffled meshes sit near 3, optimised ones near 0.6
-    TEST_CHECK(qualityAfter.m_Overfetch <= qualityBefore.m_Overfetch);
-    TEST_CHECK(qualityAfter.m_VertexCount <= qualityBefore.m_VertexCount);
+    CHECK(TriangleSet(primitive.m_Mesh) == before);  // same triangles, same winding
+    CHECK(qualityAfter.m_AverageCacheMissRatio < qualityBefore.m_AverageCacheMissRatio * 0.5f);  // shuffled meshes sit near 3, optimised ones near 0.6
+    CHECK(qualityAfter.m_Overfetch <= qualityBefore.m_Overfetch);
+    CHECK(qualityAfter.m_VertexCount <= qualityBefore.m_VertexCount);
     std::printf("shuffled sphere, %u triangles: ACMR %.3f -> %.3f, overfetch %.3f -> %.3f\n", qualityBefore.m_IndexCount / 3, qualityBefore.m_AverageCacheMissRatio, qualityAfter.m_AverageCacheMissRatio, qualityBefore.m_Overfetch, qualityAfter.m_Overfetch);
 }
 
-TEST_CASE(SecondUvStreamFollowsTheVertexReordering)
+TEST_CASE("SecondUvStreamFollowsTheVertexReordering")
 {
     ModelPrimitive primitive = MakeShuffledSphere(3);
     OptimizePrimitive(primitive, {});
-    TEST_REQUIRE(primitive.m_SecondUv.size() == primitive.m_Mesh.m_Vertices.size() * 2);
+    REQUIRE(primitive.m_SecondUv.size() == primitive.m_Mesh.m_Vertices.size() * 2);
     bool isConsistent = true;
     for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
     {
@@ -120,27 +120,27 @@ TEST_CASE(SecondUvStreamFollowsTheVertexReordering)
         isConsistent = isConsistent && std::fabs(primitive.m_SecondUv[i * 2] - (vertex.m_Position[0] * 0.5f + 0.5f)) < 1e-6f &&
                        std::fabs(primitive.m_SecondUv[i * 2 + 1] - vertex.m_Position[1] * 0.25f) < 1e-6f;
     }
-    TEST_CHECK(isConsistent);
+    CHECK(isConsistent);
 }
 
-TEST_CASE(LodLevelsShrinkAndStayValid)
+TEST_CASE("LodLevelsShrinkAndStayValid")
 {
     ModelPrimitive primitive = MakeShuffledSphere(4);
     MeshOptimizeOptions options;
     options.m_LodCount = 3;
     options.m_LodTargetError = 0.2f;
     OptimizePrimitive(primitive, options);
-    TEST_REQUIRE(!primitive.m_Lods.empty());
+    REQUIRE(!primitive.m_Lods.empty());
     u32 previousCount = static_cast<u32>(primitive.m_Mesh.m_Indices.size());
     f32 previousError = 0.0f;
     for (const MeshLod& lod : primitive.m_Lods)
     {
-        TEST_CHECK(lod.m_IndexCount < previousCount && lod.m_IndexCount % 3 == 0);
-        TEST_CHECK(lod.m_Error >= previousError);
-        TEST_REQUIRE(lod.m_FirstIndex + lod.m_IndexCount <= primitive.m_LodIndices.size());
+        CHECK((lod.m_IndexCount < previousCount && lod.m_IndexCount % 3 == 0));
+        CHECK(lod.m_Error >= previousError);
+        REQUIRE(lod.m_FirstIndex + lod.m_IndexCount <= primitive.m_LodIndices.size());
         for (u32 i = 0; i < lod.m_IndexCount; ++i)
         {
-            TEST_CHECK(primitive.m_LodIndices[lod.m_FirstIndex + i] < primitive.m_Mesh.m_Vertices.size());
+            CHECK(primitive.m_LodIndices[lod.m_FirstIndex + i] < primitive.m_Mesh.m_Vertices.size());
         }
         previousCount = lod.m_IndexCount;
         previousError = lod.m_Error;
@@ -153,23 +153,23 @@ TEST_CASE(LodLevelsShrinkAndStayValid)
     std::printf("\n");
 }
 
-TEST_CASE(SelectLodUsesTheCoarsestLevelUnderThePixelError)
+TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 {
     ModelPrimitive primitive;
     primitive.m_Lods = { { .m_FirstIndex = 0, .m_IndexCount = 300, .m_Error = 0.01f },
                          { .m_FirstIndex = 300, .m_IndexCount = 150, .m_Error = 0.05f },
                          { .m_FirstIndex = 450, .m_IndexCount = 60, .m_Error = 0.2f } };
     const f32 pixelsPerUnit = 1000.0f;  // a 1080-line view with a 55 degree field of view
-    TEST_CHECK(SelectLod(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0);  // near: even the first level shows an error of 10 pixels
-    TEST_CHECK(SelectLod(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1);  // 0.01 * 1000 / 12 = 0.8 px, 0.05 -> 4 px
-    TEST_CHECK(SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
-    TEST_CHECK(SelectLod(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3);  // far: the coarsest
-    TEST_CHECK(SelectLod(primitive, 4.0f, 60.0f, pixelsPerUnit) < SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1);
+    CHECK(SelectLod(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0);  // near: even the first level shows an error of 10 pixels
+    CHECK(SelectLod(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1);  // 0.01 * 1000 / 12 = 0.8 px, 0.05 -> 4 px
+    CHECK(SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
+    CHECK(SelectLod(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3);  // far: the coarsest
+    CHECK(SelectLod(primitive, 4.0f, 60.0f, pixelsPerUnit) < SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1);
     ModelPrimitive none;
-    TEST_CHECK(SelectLod(none, 1.0f, 100.0f, pixelsPerUnit) == 0);
+    CHECK(SelectLod(none, 1.0f, 100.0f, pixelsPerUnit) == 0);
 }
 
-TEST_CASE(ModelOptimizationGivesTheSameResultWithAndWithoutJobs)
+TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 {
     const auto makeModel = []()
     {
@@ -188,15 +188,15 @@ TEST_CASE(ModelOptimizationGivesTheSameResultWithAndWithoutJobs)
     jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 3 });
     const OptimizeReport serialReport = OptimizeModel(serial, options, nullptr);
     const OptimizeReport parallelReport = OptimizeModel(parallel, options, &jobSystem);
-    TEST_REQUIRE(serial.m_Primitives.size() == parallel.m_Primitives.size());
+    REQUIRE(serial.m_Primitives.size() == parallel.m_Primitives.size());
     for (size_t i = 0; i < serial.m_Primitives.size(); ++i)
     {
-        TEST_CHECK(serial.m_Primitives[i].m_Mesh.m_Indices == parallel.m_Primitives[i].m_Mesh.m_Indices);
-        TEST_CHECK(serial.m_Primitives[i].m_LodIndices == parallel.m_Primitives[i].m_LodIndices);
-        TEST_CHECK(serial.m_Primitives[i].m_SecondUv == parallel.m_Primitives[i].m_SecondUv);
+        CHECK(serial.m_Primitives[i].m_Mesh.m_Indices == parallel.m_Primitives[i].m_Mesh.m_Indices);
+        CHECK(serial.m_Primitives[i].m_LodIndices == parallel.m_Primitives[i].m_LodIndices);
+        CHECK(serial.m_Primitives[i].m_SecondUv == parallel.m_Primitives[i].m_SecondUv);
     }
-    TEST_CHECK(serialReport.m_After.m_AverageCacheMissRatio == parallelReport.m_After.m_AverageCacheMissRatio);
-    TEST_CHECK(serialReport.m_Before.m_AverageCacheMissRatio > serialReport.m_After.m_AverageCacheMissRatio && serialReport.m_LodLevelCount > 0);
+    CHECK(serialReport.m_After.m_AverageCacheMissRatio == parallelReport.m_After.m_AverageCacheMissRatio);
+    CHECK((serialReport.m_Before.m_AverageCacheMissRatio > serialReport.m_After.m_AverageCacheMissRatio && serialReport.m_LodLevelCount > 0));
 }
 
 namespace
@@ -218,7 +218,7 @@ std::string Base64(const std::vector<u8>& bytes)
 }
 }  // namespace
 
-TEST_CASE(ImporterOptimizesMeshesUnlessAskedNot)
+TEST_CASE("ImporterOptimizesMeshesUnlessAskedNot")
 {
     // Two triangles forming a quad, with the vertices listed in the order of last use: indices 0 1 2, 2 1 3.
     const f32 positions[12] = { 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0 };
@@ -239,9 +239,9 @@ TEST_CASE(ImporterOptimizesMeshesUnlessAskedNot)
     GltfReport optimizedReport;
     GltfReport plainReport;
     const u8* bytes = reinterpret_cast<const u8*>(quad.data());
-    TEST_REQUIRE(ImportGltfMemory(bytes, quad.size(), "", optimized, optimizedReport));
-    TEST_REQUIRE(ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false }));
-    TEST_CHECK(TriangleSet(optimized.m_Primitives[0].m_Mesh) == TriangleSet(plain.m_Primitives[0].m_Mesh));
-    TEST_CHECK(optimizedReport.m_MeshOptimization.m_PrimitiveCount == 1);
-    TEST_CHECK(plainReport.m_MeshOptimization.m_PrimitiveCount == 0);  // not run
+    REQUIRE(ImportGltfMemory(bytes, quad.size(), "", optimized, optimizedReport));
+    REQUIRE(ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false }));
+    CHECK(TriangleSet(optimized.m_Primitives[0].m_Mesh) == TriangleSet(plain.m_Primitives[0].m_Mesh));
+    CHECK(optimizedReport.m_MeshOptimization.m_PrimitiveCount == 1);
+    CHECK(plainReport.m_MeshOptimization.m_PrimitiveCount == 0);  // not run
 }

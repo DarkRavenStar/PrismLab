@@ -13,6 +13,7 @@
 #include <platform/FileRead.h>
 #include <profile/Profile.h>
 
+#include "ShaderBlobs.h"
 #include "TextureCache.h"
 #include "TextureUpload.h"
 
@@ -129,21 +130,6 @@ SamplerHandle CreateViewerSampler(Device& device, const ModelSampler& sampler)
     );
 }
 
-bool ReadBlob(const char* directory, const char* entry, const char* extension, std::vector<u8>& out)
-{
-    char path[512];
-    std::snprintf(path, sizeof path, "%s/Pbr.%s.%s", directory, entry, extension);
-    size_t size = 0;
-    void* data = SDL_LoadFile(path, &size);
-    if (data == nullptr)
-    {
-        return false;
-    }
-    out.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
-    SDL_free(data);
-    return true;
-}
-
 ShaderHandle LoadShader(
     Device& device,
     const char* directory,
@@ -155,7 +141,7 @@ ShaderHandle LoadShader(
 {
     std::vector<u8> spirv;
     std::vector<u8> dxil;
-    if (!ReadBlob(directory, entry, "spv", spirv) || !ReadBlob(directory, entry, "dxil", dxil))
+    if (!ReadShaderBlobPair(directory, "Pbr", entry, spirv, dxil))
     {
         return {};
     }

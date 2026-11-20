@@ -9,20 +9,9 @@
 
 #include "ForwardShading.hlsli"
 
-struct InstanceGpu
-{
-    float4 row0;  // 3x4 world-from-local transform, translation in .w
-    float4 row1;
-    float4 row2;
-    uint material;
-    uint3 pad;
-};
-
-struct MaterialGpu
-{
-    float4 baseColorMetallic;
-    float4 roughnessPadding;
-};
+// InstanceGpu (m_Row0..m_Row2: the 3x4 world-from-local transform, translation in .w; m_Material) and MaterialGpu
+// (m_BaseColorMetallic, m_RoughnessPadding) come from the C++ structs in SceneTables.h: metagen writes them to GpuStructs.hlsli.
+#include "GpuStructs.hlsli"
 
 [[vk::binding(0, 0)]] StructuredBuffer<InstanceGpu> g_Instances : register(t0, space0);
 
@@ -60,14 +49,14 @@ VertexOutput VSMain(VertexInput input)
 {
     const InstanceGpu instance = g_Instances[input.instanceRow];
     const float4 local = float4(input.position, 1.0);
-    const float3 world = float3(dot(instance.row0, local), dot(instance.row1, local), dot(instance.row2, local));
+    const float3 world = float3(dot(instance.m_Row0, local), dot(instance.m_Row1, local), dot(instance.m_Row2, local));
     // Rotation and uniform scale only: the normal uses the same linear part and is renormalized.
-    const float3 normal = float3(dot(instance.row0.xyz, input.normal), dot(instance.row1.xyz, input.normal), dot(instance.row2.xyz, input.normal));
+    const float3 normal = float3(dot(instance.m_Row0.xyz, input.normal), dot(instance.m_Row1.xyz, input.normal), dot(instance.m_Row2.xyz, input.normal));
     VertexOutput output;
     output.clip = mul(g_Frame.viewProjection, float4(world, 1.0));
     output.worldPosition = world;
     output.worldNormal = normal;
-    output.material = instance.material;
+    output.material = instance.m_Material;
     return output;
 }
 
@@ -76,9 +65,9 @@ float4 PSMain(VertexOutput input) : SV_Target0
     const MaterialGpu material = g_Materials[input.material];
     return ShadeForward
     (
-        material.baseColorMetallic.rgb,
-        material.baseColorMetallic.a,
-        material.roughnessPadding.x,
+        material.m_BaseColorMetallic.rgb,
+        material.m_BaseColorMetallic.a,
+        material.m_RoughnessPadding.x,
         input.worldNormal,
         input.worldPosition,
         g_FrameFragment.cameraPosition.xyz,

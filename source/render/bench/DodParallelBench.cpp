@@ -1,7 +1,7 @@
 // source/render/bench/DodParallelBench.cpp
-// render_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer.
+// prismlab_render_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer.
 //
-// Usage: render_dod_parallel_bench [--repeat N] [--instances N]
+// Usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N]
 // Best of N runs (default 5), 100k instances by default, the stress scene of BENCHMARKS.md (StressScene.h, camera at frame 0, forward pass).
 // Paradigm: DOD. Free functions over the public tables of SceneTables.h and Cull.h; the only class used is jobs::JobSystem.
 //
@@ -72,7 +72,7 @@ f64 BestOf(u32 repeat, Prepare&& prepare, Body&& body)
 
 void Fail(const char* what)
 {
-    std::fprintf(stderr, "render_dod_parallel_bench: WRONG RESULT in %s\n", what);
+    std::fprintf(stderr, "prismlab_render_dod_parallel_bench: WRONG RESULT in %s\n", what);
     std::exit(1);
 }
 
@@ -128,11 +128,12 @@ void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, Ins
     table.m_WorldFromLocal.resize(count);
     table.m_Mesh.resize(count);
     table.m_Material.resize(count);
-    jobSystem.ParallelFor
+    jobs::ParallelFor
     (
+        jobSystem,
         "render.table.fill",
         count,
-        ChooseMinimumItemsPerJob(count, jobSystem.ThreadCount()),
+        ChooseMinimumItemsPerJob(count, jobs::ThreadCount(jobSystem)),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 row = begin; row < end; ++row)
@@ -323,10 +324,11 @@ int main(int argc, char** argv)
             none,
             [&]()
             {
-                jobSystem.ParallelFor
+                jobs::ParallelFor
                 (
+                    jobSystem,
                     "render.empty",
-                    jobSystem.ThreadCount(),
+                    jobs::ThreadCount(jobSystem),
                     1,
                     [](u32, u32, u32)
                     {

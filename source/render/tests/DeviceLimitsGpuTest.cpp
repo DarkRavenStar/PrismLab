@@ -5,7 +5,9 @@
 //     textures created right after them in the same frame get other slots (native Vulkan; the validation layer, when
 //     installed, checks the descriptors);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
-//   prismlab_render_device_limits_test [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+#include "GpuTestSupport.h"
+
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -17,7 +19,7 @@ using namespace render;
 
 namespace
 {
-constexpr int EXIT_SKIPPED = 77;
+constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;  // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 constexpr u32 RESOURCE_COUNT = 200;  // above the old caps of 64, well below the new ones
 constexpr u32 TEXTURE_SIZE = 4;
 constexpr u32 BUFFER_BYTES = 256;
@@ -118,18 +120,14 @@ void CheckBindlessSlotsWaitForTheFrame(Device& device)
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    const char* backend = nullptr;
+    render::gputest::CommonOptions options;
     for (int i = 1; i < argc; ++i)
     {
-        if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc)
-        {
-            backend = argv[++i];
-        }
+        render::gputest::ParseCommonOption(argc, argv, i, options);
     }
     Device device;
-    if (!CreateDevice(device, { .m_Backend = backend, .m_IsDebugMode = false }))
+    if (!render::gputest::CreateTestDevice(device, options))
     {
-        std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
     }
     std::printf("Device limits on %s\n", GetBackendName(device));
@@ -139,6 +137,5 @@ int main(int argc, char** argv)
     std::printf("  validation messages: %u\n", validationMessages);
     Check(validationMessages == 0, "no validation messages");
     DestroyDevice(device);
-    std::printf("%s (%u failed checks)\n", g_FailureCount == 0 ? "PASS" : "FAIL", g_FailureCount);
-    return g_FailureCount == 0 ? 0 : 1;
+    return render::gputest::FinishTest(g_FailureCount);
 }

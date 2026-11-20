@@ -3,9 +3,9 @@
 #include <cstring>
 
 #include <app/Version.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
-TEST_CASE(VersionIsDottedTriple)
+TEST_CASE("VersionIsDottedTriple")
 {
     const char* version = app::Version();
     int dotCount = 0;
@@ -13,6 +13,6 @@ TEST_CASE(VersionIsDottedTriple)
     {
         dotCount += *c == '.';
     }
-    TEST_CHECK(dotCount == 2);
-    TEST_CHECK(std::strlen(version) >= 5);
+    CHECK(dotCount == 2);
+    CHECK(std::strlen(version) >= 5);
 }

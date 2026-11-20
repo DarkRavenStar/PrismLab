@@ -1,7 +1,7 @@
 // engine/graph/bench/GraphParallelBench.cpp
-// graph_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD graph's read-only passes (validate, topological sort).
+// engine_graph_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD graph's read-only passes (validate, topological sort).
 //
-// Usage: graph_dod_parallel_bench [--repeat N] [--nodes N] [--width W,W,...]
+// Usage: engine_graph_dod_parallel_bench [--repeat N] [--nodes N] [--width W,W,...]
 // Each cell is the best of N runs (default 5) on one graph built with the public API (graph::AddNode / AddLink), 100k nodes by default.
 // Paradigm: DOD. Free functions over the public table columns of graph::Graph; the only class used is jobs::JobSystem.
 //
@@ -16,8 +16,8 @@
 //             - a level-synchronous Kahn (all nodes whose in-degree reached zero are one "level"; a level is processed with a
 //               ParallelFor, and the next level is collected per chunk). It gives a valid order but not the library's
 //               "smallest slot first" order, so it could not replace RebuildTopologicalOrder without changing the documented determinism.
-//   insert / delete are single-writer by construction (handle pool free list, adjacency lists, command history), measured by graph_bench only.
-// Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the graph_bench default) and 10000 nodes
+//   insert / delete are single-writer by construction (handle pool free list, adjacency lists, command history), measured by engine_graph_bench only.
+// Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the engine_graph_bench default) and 10000 nodes
 // per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a parallel topologicalOrder sort.
 // The results are checked (same issue count as the library, same node count, every link goes forward in the order), so a fast wrong
 // pass cannot print a number. Run with nothing else running. Not a CTest test; build it in Release.
@@ -64,7 +64,7 @@ u32 ChooseMinimumItemsPerJob(u32 count, u32 threadCount, u32 minimumItemsPerJobF
     return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
 }
 
-// Layered DAG exactly like graph_bench: layers of `width` nodes, each node's two inputs fed from the previous layer.
+// Layered DAG exactly like engine_graph_bench: layers of `width` nodes, each node's two inputs fed from the previous layer.
 struct BuiltGraph
 {
     graph::Graph m_Graph;
@@ -178,9 +178,10 @@ u32 CountIssuesSerial(const graph::Graph& g)
 u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
 {
     alignas(64) u32 chunkIssueCounts[MAX_CHUNKS * COUNTER_STRIDE] = {};
-    const u32 threadCount = system.ThreadCount();
-    system.ParallelFor
+    const u32 threadCount = jobs::ThreadCount(system);
+    jobs::ParallelFor
     (
+        system,
         "graph.scan.links",
         g.m_Links.m_Pool.m_Slots.m_Capacity,
         ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Slots.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
@@ -195,8 +196,9 @@ u32 CountIssuesParallel(jobs::JobSystem& system, const graph::Graph& g)
         total += chunkIssueCounts[c * COUNTER_STRIDE];
         chunkIssueCounts[c * COUNTER_STRIDE] = 0;
     }
-    system.ParallelFor
+    jobs::ParallelFor
     (
+        system,
         "graph.scan.sockets",
         g.m_Sockets.m_Pool.m_Slots.m_Capacity,
         ChooseMinimumItemsPerJob(g.m_Sockets.m_Pool.m_Slots.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
@@ -245,11 +247,12 @@ void ComputeInDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
 void ComputeInDegreeParallel(jobs::JobSystem& system, const graph::Graph& g, std::vector<u32>& inDegree)
 {
     inDegree.assign(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
-    system.ParallelFor
+    jobs::ParallelFor
     (
+        system,
         "graph.indegree",
         g.m_Links.m_Pool.m_Slots.m_Capacity,
-        ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Slots.m_Capacity, system.ThreadCount(), MINIMUM_ITEMS_PER_JOB),
+        ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Slots.m_Capacity, jobs::ThreadCount(system), MINIMUM_ITEMS_PER_JOB),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 l = begin; l < end; ++l)
@@ -317,7 +320,7 @@ void SortKahnByLevels(
     {
         scratch.m_ChunkNextFrontiers.resize(MAX_CHUNKS);
     }
-    const u32 threads = system.ThreadCount();
+    const u32 threads = jobs::ThreadCount(system);
     while (!scratch.m_Frontier.empty())
     {
         ++scratch.m_LevelCount;
@@ -329,8 +332,9 @@ void SortKahnByLevels(
         {
             scratch.m_ChunkNextFrontiers[c].clear();
         }
-        system.ParallelFor
+        jobs::ParallelFor
         (
+            system,
             "graph.kahn.level",
             frontierCount,
             minimumItemsPerJob,
@@ -422,7 +426,7 @@ f64 BestOf(u32 repeat, Prepare&& prepare, Body&& body)
 
 void Fail(const char* what)
 {
-    std::fprintf(stderr, "graph_dod_parallel_bench: WRONG RESULT in %s\n", what);
+    std::fprintf(stderr, "engine_graph_dod_parallel_bench: WRONG RESULT in %s\n", what);
     std::exit(1);
 }
 

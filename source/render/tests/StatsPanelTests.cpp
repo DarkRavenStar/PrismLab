@@ -5,7 +5,7 @@
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 #include <render/RenderReflection.h>
 #include <reflect/Registry.h>
@@ -15,7 +15,7 @@
 
 using namespace render;
 
-TEST_CASE(StatsPanelDrawsAFrame)
+TEST_CASE("StatsPanelDrawsAFrame")
 {
     ImGuiContext* context = ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -39,31 +39,31 @@ TEST_CASE(StatsPanelDrawsAFrame)
         DrawStatsWindow("Renderer stats", nullptr, stats, &capabilities, &history);
         ImGui::Render();
     }
-    TEST_CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
-    TEST_CHECK(history.m_Next == 1 && history.m_CpuMs[0] == 0.1f);
+    CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+    CHECK((history.m_Next == 1 && history.m_CpuMs[0] == 0.1f));
     ImGui::DestroyContext(context);
 }
 
 // The panel lists FrameStats from the registry: one read-only row per field, nothing hand-written, and it draws.
-TEST_CASE(StatsPanelListsFrameStatsFromTheRegistry)
+TEST_CASE("StatsPanelListsFrameStatsFromTheRegistry")
 {
     reflect::Registry registry = reflect::MakeRegistry();
-    TEST_REQUIRE(RegisterRenderReflection(registry));
+    REQUIRE(RegisterRenderReflection(registry));
     std::string errors;
-    TEST_REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+    REQUIRE(reflect::FinalizeRegistry(registry, &errors));
     StatsRows rows;
-    TEST_REQUIRE(BindStatsRows(rows, registry));
-    TEST_REQUIRE(rows.m_Type != nullptr);
+    REQUIRE(BindStatsRows(rows, registry));
+    REQUIRE(rows.m_Type != nullptr);
     size_t fieldRowCount = 0;
     for (const ui::InspectorRow& row : rows.m_Rows)
     {
         if (row.m_Widget != ui::InspectorWidget::GROUP_BEGIN && row.m_Widget != ui::InspectorWidget::GROUP_END)
         {
             ++fieldRowCount;
-            TEST_CHECK(row.m_IsReadOnly || row.m_Widget == ui::InspectorWidget::READ_ONLY_TEXT);
+            CHECK((row.m_IsReadOnly || row.m_Widget == ui::InspectorWidget::READ_ONLY_TEXT));
         }
     }
-    TEST_CHECK(fieldRowCount == rows.m_Type->m_FieldCount);
+    CHECK(fieldRowCount == rows.m_Type->m_FieldCount);
 
     ImGuiContext* context = ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -81,29 +81,29 @@ TEST_CASE(StatsPanelListsFrameStatsFromTheRegistry)
         DrawStatsWindow("Renderer stats", nullptr, stats, nullptr, nullptr, &rows);
         ImGui::Render();
     }
-    TEST_CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+    CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
     ImGui::DestroyContext(context);
 }
 
-TEST_CASE(PreviewPixelsUploadToAnSdlTexture)
+TEST_CASE("PreviewPixelsUploadToAnSdlTexture")
 {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
-    TEST_REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
     SDL_Window* window = SDL_CreateWindow("test", 64, 64, 0);
     SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, "software") : nullptr;
-    TEST_REQUIRE(renderer != nullptr);
+    REQUIRE(renderer != nullptr);
     std::vector<u8> rgba(4 * 4 * 4, 200);
     SDL_Texture* texture = nullptr;
-    TEST_CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 4, 4));
-    TEST_REQUIRE(texture != nullptr);
+    CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 4, 4));
+    REQUIRE(texture != nullptr);
     float width = 0.0f;
     float height = 0.0f;
     SDL_GetTextureSize(texture, &width, &height);
-    TEST_CHECK(width == 4.0f && height == 4.0f);
+    CHECK((width == 4.0f && height == 4.0f));
     rgba.assign(8 * 2 * 4, 10);
-    TEST_CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 8, 2));  // a new size recreates the texture
+    CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 8, 2));  // a new size recreates the texture
     SDL_GetTextureSize(texture, &width, &height);
-    TEST_CHECK(width == 8.0f && height == 2.0f);
+    CHECK((width == 8.0f && height == 2.0f));
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

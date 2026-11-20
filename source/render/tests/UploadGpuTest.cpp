@@ -8,7 +8,9 @@
 //     width as bufferRowLength, which the copy rules forbid for a width that is not a whole number of blocks);
 //   - uploads to destroyed (stale) buffers and textures: skipped, the frame still completes (SDL GPU passed NULL to the
 //     driver).
-//   prismlab_render_upload_test [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_upload_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+#include "GpuTestSupport.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -21,7 +23,7 @@ using namespace render;
 
 namespace
 {
-    constexpr int EXIT_SKIPPED = 77;
+    constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;  // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
     constexpr u32 LARGE_TEXTURE_SIZE = 4096;
     constexpr u32 RING_RECYCLE_COUNT = 20;  // more than the 16 command buffers native Vulkan has per frame
     // SDL GPU cycles to a fresh transfer buffer on every recycle and frees them only after the frame: a few show the path
@@ -287,18 +289,14 @@ namespace
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    const char* backend = nullptr;
+    render::gputest::CommonOptions options;
     for (int i = 1; i < argc; ++i)
     {
-        if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc)
-        {
-            backend = argv[++i];
-        }
+        render::gputest::ParseCommonOption(argc, argv, i, options);
     }
     Device device;
-    if (!CreateDevice(device, { .m_Backend = backend, .m_IsDebugMode = false }))
+    if (!render::gputest::CreateTestDevice(device, options))
     {
-        std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
     }
     std::printf("uploads on %s\n", GetBackendName(device));
@@ -308,6 +306,5 @@ int main(int argc, char** argv)
     TestManyRingRecycles(device);
     TestLargeMipChain(device);
     DestroyDevice(device);
-    std::printf("%s (%u failures)\n", g_FailureCount == 0 ? "PASS" : "FAIL", g_FailureCount);
-    return g_FailureCount == 0 ? 0 : 1;
+    return render::gputest::FinishTest(g_FailureCount);
 }

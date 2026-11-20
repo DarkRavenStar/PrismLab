@@ -180,14 +180,7 @@ TangentReport GenerateModelTangents(ModelAsset& model, jobs::JobSystem* jobSyste
         }
     };
     const u32 candidateCount = static_cast<u32>(candidates.size());
-    if (jobSystem != nullptr && candidateCount > 1)
-    {
-        jobSystem->ParallelFor("generate tangents", candidateCount, 1, generateRange);
-    }
-    else
-    {
-        generateRange(0, candidateCount, 0);
-    }
+    jobs::ParallelFor(jobSystem, "generate tangents", candidateCount, 1, generateRange);
     TangentReport report;
     report.m_PrimitiveCount = count;
     for (u32 i = 0; i < count; ++i)

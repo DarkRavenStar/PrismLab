@@ -13,7 +13,7 @@
 #include <jobs/JobSystem.h>
 #include <render/TextureCache.h>
 #include <render/TextureCompression.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -145,101 +145,101 @@ namespace
     )
     {
         CompressedTexture texture;
-        TEST_REQUIRE(CompressTexture(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, {}, texture));
-        TEST_CHECK(texture.m_Levels.size() == FullMipCount(FIXTURE_SIZE, FIXTURE_SIZE));
+        REQUIRE(CompressTexture(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, {}, texture));
+        CHECK(texture.m_Levels.size() == FullMipCount(FIXTURE_SIZE, FIXTURE_SIZE));
         u64 total = 0;
         for (const CompressedLevel& level : texture.m_Levels)
         {
-            TEST_CHECK(level.m_Size == TextureLevelBytes(format, level.m_Width, level.m_Height));
-            TEST_CHECK(level.m_Offset == total);
+            CHECK(level.m_Size == TextureLevelBytes(format, level.m_Width, level.m_Height));
+            CHECK(level.m_Offset == total);
             total += level.m_Size;
         }
-        TEST_CHECK(total == texture.m_Data.size());
+        CHECK(total == texture.m_Data.size());
         std::vector<u8> decoded;
-        TEST_REQUIRE(DecompressLevel(texture, 0, decoded));
-        TEST_REQUIRE(decoded.size() == source.size());
+        REQUIRE(DecompressLevel(texture, 0, decoded));
+        REQUIRE(decoded.size() == source.size());
         const f64 psnr = PeakSignalToNoise(source.data(), decoded.data(), FIXTURE_SIZE * FIXTURE_SIZE, channels);
         ReportMeasured(name, psnr);
-        TEST_CHECK_MESSAGE(psnr >= minimumPsnr, name);
+        CHECK_MESSAGE(psnr >= minimumPsnr, name);
         // The smallest level (a single block) decodes without error too.
         std::vector<u8> smallest;
-        TEST_CHECK(DecompressLevel(texture, static_cast<u32>(texture.m_Levels.size()) - 1, smallest));
+        CHECK(DecompressLevel(texture, static_cast<u32>(texture.m_Levels.size()) - 1, smallest));
     }
 }  // namespace
 
-TEST_CASE(TextureFormat_DesktopPrefersBlockCodecs)
+TEST_CASE("TextureFormat_DesktopPrefersBlockCodecs")
 {
     const u32 size = 256;
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size)) == TextureFormat::BC7);
-    TEST_CHECK(IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size)));
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)) == TextureFormat::BC7);
-    TEST_CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)));
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, false, size, size)) == TextureFormat::BC5);
-    TEST_CHECK(
+    CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size)) == TextureFormat::BC7);
+    CHECK(IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size)));
+    CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)) == TextureFormat::BC7);
+    CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)));
+    CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, false, size, size)) == TextureFormat::BC5);
+    CHECK(
         LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::SINGLE_CHANNEL, false, size, size)) == TextureFormat::BC4
     );
 }
 
-TEST_CASE(TextureFormat_MobileUsesAstc)
+TEST_CASE("TextureFormat_MobileUsesAstc")
 {
     const u32 size = 256;
     for (const TextureRole role :
          { TextureRole::COLOR, TextureRole::DATA, TextureRole::NORMAL, TextureRole::SINGLE_CHANNEL })
     {
-        TEST_CHECK(
+        CHECK(
             LinearFormat(ChooseTextureFormat(MOBILE, role, role == TextureRole::COLOR, size, size)) == TextureFormat::ASTC_4X4
         );
     }
-    TEST_CHECK(IsSrgbFormat(ChooseTextureFormat(MOBILE, TextureRole::COLOR, true, size, size)));
+    CHECK(IsSrgbFormat(ChooseTextureFormat(MOBILE, TextureRole::COLOR, true, size, size)));
 }
 
-TEST_CASE(TextureFormat_BlockCodecsWinWhenBothExist)
+TEST_CASE("TextureFormat_BlockCodecsWinWhenBothExist")
 {
     const u32 size = 128;
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, size, size)) == TextureFormat::BC7);
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, size, size)) == TextureFormat::BC5);
+    CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, size, size)) == TextureFormat::BC7);
+    CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, size, size)) == TextureFormat::BC5);
 }
 
-TEST_CASE(TextureFormat_FallsBackWhenUnsupportedOrUnaligned)
+TEST_CASE("TextureFormat_FallsBackWhenUnsupportedOrUnaligned")
 {
     // Nothing supported: RGBA8, sRGB kept for colour.
     const TextureFormat none = ChooseTextureFormat(NO_CODECS, TextureRole::COLOR, true, 256, 256);
-    TEST_CHECK(LinearFormat(none) == TextureFormat::RGBA8);
-    TEST_CHECK(IsSrgbFormat(none));
+    CHECK(LinearFormat(none) == TextureFormat::RGBA8);
+    CHECK(IsSrgbFormat(none));
     // Sizes that are not whole blocks stay uncompressed on every device.
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 30, 32)) == TextureFormat::RGBA8);
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 32, 30)) == TextureFormat::RGBA8);
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, 2, 2)) == TextureFormat::RGBA8);
+    CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 30, 32)) == TextureFormat::RGBA8);
+    CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 32, 30)) == TextureFormat::RGBA8);
+    CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, 2, 2)) == TextureFormat::RGBA8);
     // Only BC5 present (no BC7): colour goes uncompressed, normals still compress.
     const TextureCodecSupport bc5Only = { .m_Bc5 = true };
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(bc5Only, TextureRole::COLOR, true, 64, 64)) == TextureFormat::RGBA8);
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(bc5Only, TextureRole::NORMAL, false, 64, 64)) == TextureFormat::BC5);
+    CHECK(LinearFormat(ChooseTextureFormat(bc5Only, TextureRole::COLOR, true, 64, 64)) == TextureFormat::RGBA8);
+    CHECK(LinearFormat(ChooseTextureFormat(bc5Only, TextureRole::NORMAL, false, 64, 64)) == TextureFormat::BC5);
     // A device without BC5 / BC4 but with BC7 compresses normals and single channels as BC7.
     const TextureCodecSupport bc7Only = { .m_Bc7 = true };
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(bc7Only, TextureRole::NORMAL, false, 64, 64)) == TextureFormat::BC7);
-    TEST_CHECK(LinearFormat(ChooseTextureFormat(bc7Only, TextureRole::SINGLE_CHANNEL, false, 64, 64)) == TextureFormat::BC7);
+    CHECK(LinearFormat(ChooseTextureFormat(bc7Only, TextureRole::NORMAL, false, 64, 64)) == TextureFormat::BC7);
+    CHECK(LinearFormat(ChooseTextureFormat(bc7Only, TextureRole::SINGLE_CHANNEL, false, 64, 64)) == TextureFormat::BC7);
     // sRGB is only for colour: a normal map flagged sRGB by mistake is linear.
-    TEST_CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, true, 64, 64)));
+    CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, true, 64, 64)));
 }
 
-TEST_CASE(TextureSizes_BlocksAndMips)
+TEST_CASE("TextureSizes_BlocksAndMips")
 {
-    TEST_CHECK(TextureLevelBytes(TextureFormat::BC7, 8, 8) == 64);
-    TEST_CHECK(TextureLevelBytes(TextureFormat::BC5, 8, 8) == 64);
-    TEST_CHECK(TextureLevelBytes(TextureFormat::ASTC_4X4, 8, 8) == 64);
-    TEST_CHECK(TextureLevelBytes(TextureFormat::BC4, 8, 8) == 32);
-    TEST_CHECK(TextureLevelBytes(TextureFormat::RGBA8, 8, 8) == 256);
-    TEST_CHECK(TextureLevelBytes(TextureFormat::BC7, 1, 1) == 16);  // a partial block still takes a whole one
-    TEST_CHECK(TextureLevelBytes(TextureFormat::BC4, 5, 2) == 16);
-    TEST_CHECK(FullMipCount(1, 1) == 1);
-    TEST_CHECK(FullMipCount(256, 64) == 9);
-    TEST_CHECK(FullMipCount(5, 3) == 3);
-    TEST_CHECK(CanBlockCompress(4, 4));
-    TEST_CHECK(!CanBlockCompress(2, 8));
-    TEST_CHECK(!CanBlockCompress(6, 8));
+    CHECK(TextureLevelBytes(TextureFormat::BC7, 8, 8) == 64);
+    CHECK(TextureLevelBytes(TextureFormat::BC5, 8, 8) == 64);
+    CHECK(TextureLevelBytes(TextureFormat::ASTC_4X4, 8, 8) == 64);
+    CHECK(TextureLevelBytes(TextureFormat::BC4, 8, 8) == 32);
+    CHECK(TextureLevelBytes(TextureFormat::RGBA8, 8, 8) == 256);
+    CHECK(TextureLevelBytes(TextureFormat::BC7, 1, 1) == 16);  // a partial block still takes a whole one
+    CHECK(TextureLevelBytes(TextureFormat::BC4, 5, 2) == 16);
+    CHECK(FullMipCount(1, 1) == 1);
+    CHECK(FullMipCount(256, 64) == 9);
+    CHECK(FullMipCount(5, 3) == 3);
+    CHECK(CanBlockCompress(4, 4));
+    CHECK(!CanBlockCompress(2, 8));
+    CHECK(!CanBlockCompress(6, 8));
 }
 
-TEST_CASE(TextureRoles_FollowMaterialUse)
+TEST_CASE("TextureRoles_FollowMaterialUse")
 {
     ModelAsset model;
     model.m_Images.resize(5);
@@ -256,15 +256,15 @@ TEST_CASE(TextureRoles_FollowMaterialUse)
     second.m_BaseColorTexture.m_Image = 0;
     model.m_Materials = { first, second };
     const std::vector<TextureRole> roles = ClassifyModelImages(model);
-    TEST_REQUIRE(roles.size() == 5);
-    TEST_CHECK(roles[0] == TextureRole::COLOR);
-    TEST_CHECK(roles[1] == TextureRole::DATA);  // shared between two kinds of slot
-    TEST_CHECK(roles[2] == TextureRole::NORMAL);
-    TEST_CHECK(roles[3] == TextureRole::SINGLE_CHANNEL);
-    TEST_CHECK(roles[4] == TextureRole::NORMAL);
+    REQUIRE(roles.size() == 5);
+    CHECK(roles[0] == TextureRole::COLOR);
+    CHECK(roles[1] == TextureRole::DATA);  // shared between two kinds of slot
+    CHECK(roles[2] == TextureRole::NORMAL);
+    CHECK(roles[3] == TextureRole::SINGLE_CHANNEL);
+    CHECK(roles[4] == TextureRole::NORMAL);
 }
 
-TEST_CASE(TextureMips_BoxFilter)
+TEST_CASE("TextureMips_BoxFilter")
 {
     // A flat sRGB colour stays that colour on every level.
     std::vector<u8> flat(8 * 8 * 4);
@@ -276,43 +276,43 @@ TEST_CASE(TextureMips_BoxFilter)
         flat[i + 3] = 255;
     }
     const std::vector<MipImage> chain = BuildMipChain(flat.data(), 8, 8, TextureRole::COLOR, true);
-    TEST_REQUIRE(chain.size() == 4);
-    TEST_CHECK(chain[1].m_Width == 4 && chain[3].m_Width == 1 && chain[3].m_Height == 1);
+    REQUIRE(chain.size() == 4);
+    CHECK((chain[1].m_Width == 4 && chain[3].m_Width == 1 && chain[3].m_Height == 1));
     for (const MipImage& mip : chain)
     {
-        TEST_CHECK(std::abs(static_cast<int>(mip.m_Rgba[0]) - 200) <= 1);
-        TEST_CHECK(std::abs(static_cast<int>(mip.m_Rgba[1]) - 100) <= 1);
-        TEST_CHECK(std::abs(static_cast<int>(mip.m_Rgba[2]) - 30) <= 1);
+        CHECK(std::abs(static_cast<int>(mip.m_Rgba[0]) - 200) <= 1);
+        CHECK(std::abs(static_cast<int>(mip.m_Rgba[1]) - 100) <= 1);
+        CHECK(std::abs(static_cast<int>(mip.m_Rgba[2]) - 30) <= 1);
     }
     // sRGB averaging happens in linear light: black and white average to 0.5 linear = about 188 encoded, not 128.
     std::vector<u8> pattern = { 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255 };
     const std::vector<MipImage> checker = BuildMipChain(pattern.data(), 2, 2, TextureRole::COLOR, true);
-    TEST_REQUIRE(checker.size() == 2);
-    TEST_CHECK(std::abs(static_cast<int>(checker[1].m_Rgba[0]) - 188) <= 2);
+    REQUIRE(checker.size() == 2);
+    CHECK(std::abs(static_cast<int>(checker[1].m_Rgba[0]) - 188) <= 2);
     // Linear data is a plain average.
     const std::vector<MipImage> linear = BuildMipChain(pattern.data(), 2, 2, TextureRole::DATA, false);
-    TEST_CHECK(std::abs(static_cast<int>(linear[1].m_Rgba[0]) - 128) <= 1);
+    CHECK(std::abs(static_cast<int>(linear[1].m_Rgba[0]) - 128) <= 1);
     // Normals are renormalised: the average of two opposite tilts is still a unit vector pointing up.
     const std::vector<u8> tilts = { 255, 128, 255, 255, 0, 128, 255, 255, 255, 128, 255, 255, 0, 128, 255, 255 };
     const std::vector<MipImage> normals = BuildMipChain(tilts.data(), 2, 2, TextureRole::NORMAL, false);
-    TEST_CHECK(std::abs(static_cast<int>(normals[1].m_Rgba[0]) - 128) <= 1);
-    TEST_CHECK(std::abs(static_cast<int>(normals[1].m_Rgba[2]) - 255) <= 1);
+    CHECK(std::abs(static_cast<int>(normals[1].m_Rgba[0]) - 128) <= 1);
+    CHECK(std::abs(static_cast<int>(normals[1].m_Rgba[2]) - 255) <= 1);
 }
 
-TEST_CASE(TextureRoundTrip_Bc7Color)
+TEST_CASE("TextureRoundTrip_Bc7Color")
 {
     const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
     CheckRoundTrip("BC7 sRGB colour", source, TextureRole::COLOR, TextureFormat::BC7_SRGB, CHANNELS_RGBA, MIN_PSNR_BC7);
     CheckRoundTrip("BC7 linear data", source, TextureRole::DATA, TextureFormat::BC7, CHANNELS_RGBA, MIN_PSNR_BC7);
 }
 
-TEST_CASE(TextureRoundTrip_Bc5Normal)
+TEST_CASE("TextureRoundTrip_Bc5Normal")
 {
     const std::vector<u8> source = MakeNormalFixture(FIXTURE_SIZE, FIXTURE_SIZE);
     CheckRoundTrip("BC5 normal", source, TextureRole::NORMAL, TextureFormat::BC5, CHANNELS_RG, MIN_PSNR_BC5);
 }
 
-TEST_CASE(TextureRoundTrip_Bc4SingleChannel)
+TEST_CASE("TextureRoundTrip_Bc4SingleChannel")
 {
     const std::vector<u8> source = MakeSingleChannelFixture(FIXTURE_SIZE, FIXTURE_SIZE);
     CheckRoundTrip(
@@ -325,7 +325,7 @@ TEST_CASE(TextureRoundTrip_Bc4SingleChannel)
     );
 }
 
-TEST_CASE(TextureRoundTrip_Astc)
+TEST_CASE("TextureRoundTrip_Astc")
 {
     const std::vector<u8> color = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
     CheckRoundTrip(
@@ -364,11 +364,11 @@ TEST_CASE(TextureRoundTrip_Astc)
     );
 }
 
-TEST_CASE(TextureRoundTrip_Rgba8FallbackIsExact)
+TEST_CASE("TextureRoundTrip_Rgba8FallbackIsExact")
 {
     const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
     CompressedTexture texture;
-    TEST_REQUIRE(CompressTexture(
+    REQUIRE(CompressTexture(
         source.data(),
         FIXTURE_SIZE,
         FIXTURE_SIZE,
@@ -378,16 +378,16 @@ TEST_CASE(TextureRoundTrip_Rgba8FallbackIsExact)
         texture
     ));
     std::vector<u8> decoded;
-    TEST_REQUIRE(DecompressLevel(texture, 0, decoded));
-    TEST_CHECK(decoded == source);
+    REQUIRE(DecompressLevel(texture, 0, decoded));
+    CHECK(decoded == source);
     // Block codecs refuse sizes that are not whole blocks.
     CompressedTexture refused;
-    TEST_CHECK(
+    CHECK(
         !CompressTexture(source.data(), 30, 32, TextureRole::COLOR, TextureFormat::BC7, {}, refused)
     );
 }
 
-TEST_CASE(TextureCompression_ParallelEqualsSerial)
+TEST_CASE("TextureCompression_ParallelEqualsSerial")
 {
     const std::vector<u8> source = MakeColorFixture(PARALLEL_FIXTURE_WIDTH, PARALLEL_FIXTURE_HEIGHT);
     jobs::JobSystem jobSystem(WORKER_COUNT);
@@ -399,7 +399,7 @@ TEST_CASE(TextureCompression_ParallelEqualsSerial)
         parallelOptions.m_Jobs = &jobSystem;
         CompressedTexture serial;
         CompressedTexture parallel;
-        TEST_REQUIRE(CompressTexture(
+        REQUIRE(CompressTexture(
             source.data(),
             PARALLEL_FIXTURE_WIDTH,
             PARALLEL_FIXTURE_HEIGHT,
@@ -408,7 +408,7 @@ TEST_CASE(TextureCompression_ParallelEqualsSerial)
             serialOptions,
             serial
         ));
-        TEST_REQUIRE(CompressTexture(
+        REQUIRE(CompressTexture(
             source.data(),
             PARALLEL_FIXTURE_WIDTH,
             PARALLEL_FIXTURE_HEIGHT,
@@ -417,18 +417,18 @@ TEST_CASE(TextureCompression_ParallelEqualsSerial)
             parallelOptions,
             parallel
         ));
-        TEST_CHECK(serial.m_Data == parallel.m_Data);
+        CHECK(serial.m_Data == parallel.m_Data);
     }
 }
 
-TEST_CASE(TextureCache_SerializeParseRoundTrip)
+TEST_CASE("TextureCache_SerializeParseRoundTrip")
 {
     const std::vector<u8> source = MakeNormalFixture(FIXTURE_SIZE, FIXTURE_SIZE);
     CompressedTexture texture;
     const TextureFormat format = TextureFormat::BC5;
     CompressOptions options;
     options.m_Quality = CompressionQuality::FAST;
-    TEST_REQUIRE(
+    REQUIRE(
         CompressTexture(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, TextureRole::NORMAL, format, options, texture)
     );
     const u64 key =
@@ -436,19 +436,19 @@ TEST_CASE(TextureCache_SerializeParseRoundTrip)
     const std::vector<u8> bytes = SerializeCompressedTexture(texture, key);
     CompressedTexture parsed;
     u64 parsedKey = 0;
-    TEST_REQUIRE(ParseCompressedTexture(bytes.data(), bytes.size(), parsed, parsedKey));
-    TEST_CHECK(parsedKey == key);
-    TEST_CHECK(parsed.m_Data == texture.m_Data);
-    TEST_CHECK(parsed.m_Levels.size() == texture.m_Levels.size());
-    TEST_CHECK(parsed.m_Format == TextureFormat::BC5);
-    TEST_CHECK(parsed.m_Role == TextureRole::NORMAL);
-    TEST_CHECK(parsed.m_Width == FIXTURE_SIZE && parsed.m_Height == FIXTURE_SIZE);
+    REQUIRE(ParseCompressedTexture(bytes.data(), bytes.size(), parsed, parsedKey));
+    CHECK(parsedKey == key);
+    CHECK(parsed.m_Data == texture.m_Data);
+    CHECK(parsed.m_Levels.size() == texture.m_Levels.size());
+    CHECK(parsed.m_Format == TextureFormat::BC5);
+    CHECK(parsed.m_Role == TextureRole::NORMAL);
+    CHECK((parsed.m_Width == FIXTURE_SIZE && parsed.m_Height == FIXTURE_SIZE));
     // Another image, role, format or quality gives another key.
-    TEST_CHECK(
+    CHECK(
         key
         != MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, TextureRole::DATA, format, options.m_Quality)
     );
-    TEST_CHECK(
+    CHECK(
         key
         != MakeTextureCacheKey(
             source.data(),
@@ -461,13 +461,13 @@ TEST_CASE(TextureCache_SerializeParseRoundTrip)
     );
 }
 
-TEST_CASE(TextureCache_RejectsDamagedFiles)
+TEST_CASE("TextureCache_RejectsDamagedFiles")
 {
     const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
     CompressedTexture texture;
     CompressOptions options;
     options.m_Quality = CompressionQuality::FAST;
-    TEST_REQUIRE(CompressTexture(
+    REQUIRE(CompressTexture(
         source.data(),
         FIXTURE_SIZE,
         FIXTURE_SIZE,
@@ -479,19 +479,19 @@ TEST_CASE(TextureCache_RejectsDamagedFiles)
     const std::vector<u8> good = SerializeCompressedTexture(texture, 7);
     CompressedTexture parsed;
     u64 key = 0;
-    TEST_CHECK(ParseCompressedTexture(good.data(), good.size(), parsed, key));
-    TEST_CHECK(!ParseCompressedTexture(good.data(), good.size() - 1, parsed, key));  // truncated
-    TEST_CHECK(!ParseCompressedTexture(good.data(), KTX2_IDENTIFIER_BYTES, parsed, key));  // identifier only
+    CHECK(ParseCompressedTexture(good.data(), good.size(), parsed, key));
+    CHECK(!ParseCompressedTexture(good.data(), good.size() - 1, parsed, key));  // truncated
+    CHECK(!ParseCompressedTexture(good.data(), KTX2_IDENTIFIER_BYTES, parsed, key));  // identifier only
     std::vector<u8> badMagic = good;
     badMagic[1] = 'X';
-    TEST_CHECK(!ParseCompressedTexture(badMagic.data(), badMagic.size(), parsed, key));
+    CHECK(!ParseCompressedTexture(badMagic.data(), badMagic.size(), parsed, key));
     std::vector<u8> badFormat = good;
     badFormat[KTX2_IDENTIFIER_BYTES] = 0;  // vkFormat: no longer a format PrismLab writes
     badFormat[KTX2_IDENTIFIER_BYTES + 1] = 0;
-    TEST_CHECK(!ParseCompressedTexture(badFormat.data(), badFormat.size(), parsed, key));
+    CHECK(!ParseCompressedTexture(badFormat.data(), badFormat.size(), parsed, key));
 }
 
-TEST_CASE(TextureCache_LoadOrCompressUsesTheFile)
+TEST_CASE("TextureCache_LoadOrCompressUsesTheFile")
 {
     const std::filesystem::path directory = std::filesystem::temp_directory_path() / "prismlab_texture_cache_test";
     std::error_code ignored;
@@ -506,7 +506,7 @@ TEST_CASE(TextureCache_LoadOrCompressUsesTheFile)
     bool firstWasCached = true;
     bool secondWasCached = false;
     const std::string directoryText = directory.string();
-    TEST_CHECK(LoadOrCompressTexture(
+    CHECK(LoadOrCompressTexture(
         directoryText,
         source.data(),
         FIXTURE_SIZE,
@@ -517,7 +517,7 @@ TEST_CASE(TextureCache_LoadOrCompressUsesTheFile)
         first,
         &firstWasCached
     ));
-    TEST_CHECK(LoadOrCompressTexture(
+    CHECK(LoadOrCompressTexture(
         directoryText,
         source.data(),
         FIXTURE_SIZE,
@@ -528,13 +528,13 @@ TEST_CASE(TextureCache_LoadOrCompressUsesTheFile)
         second,
         &secondWasCached
     ));
-    TEST_CHECK(!firstWasCached);
-    TEST_CHECK(secondWasCached);
-    TEST_CHECK(first.m_Data == second.m_Data);
+    CHECK(!firstWasCached);
+    CHECK(secondWasCached);
+    CHECK(first.m_Data == second.m_Data);
     // The RGBA8 fallback is never written to the cache.
     CompressedTexture fallback;
     bool fallbackWasCached = true;
-    TEST_CHECK(LoadOrCompressTexture(
+    CHECK(LoadOrCompressTexture(
         directoryText,
         source.data(),
         FIXTURE_SIZE,
@@ -545,13 +545,13 @@ TEST_CASE(TextureCache_LoadOrCompressUsesTheFile)
         fallback,
         &fallbackWasCached
     ));
-    TEST_CHECK(!fallbackWasCached);
+    CHECK(!fallbackWasCached);
     size_t files = 0;
     for (const auto& entry : std::filesystem::directory_iterator(directory, ignored))
     {
         MARK_UNUSED(entry);
         ++files;
     }
-    TEST_CHECK(files == 1);
+    CHECK(files == 1);
     std::filesystem::remove_all(directory, ignored);
 }

@@ -16,7 +16,7 @@ struct SDL_GPUDevice;
 
 namespace jobs
 {
-class JobSystem;
+struct JobSystem;
 }
 
 namespace editor

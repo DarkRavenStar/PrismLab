@@ -672,8 +672,9 @@ void UpdateTransforms(SceneTables& scene, jobs::JobSystem& jobs)
             PropagateRows(columns, first, first + count);
             continue;
         }
-        jobs.ParallelFor
+        jobs::ParallelFor
         (
+            jobs,
             "scene.propagate",
             count,
             PROPAGATE_ROWS_PER_JOB,

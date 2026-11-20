@@ -5,7 +5,7 @@
 #include <vector>
 
 #include <render/Ibl.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -41,7 +41,7 @@ IblDesc MakeSmallIblDesc()
 }
 }  // namespace
 
-TEST_CASE(CubeTexelAndDirectionAreInverse)
+TEST_CASE("CubeTexelAndDirectionAreInverse")
 {
     constexpr u32 SIZE = 8;
     EnvironmentCube cube;
@@ -64,32 +64,32 @@ TEST_CASE(CubeTexelAndDirectionAreInverse)
             }
         }
     }
-    TEST_CHECK(wrong == 0);
+    CHECK(wrong == 0);
     // The face order is +X -X +Y -Y +Z -Z.
-    TEST_CHECK(CubeDirection(0, SIZE / 2, SIZE / 2, SIZE).m_X > 0.9f);
-    TEST_CHECK(CubeDirection(3, SIZE / 2, SIZE / 2, SIZE).m_Y < -0.9f);
-    TEST_CHECK(CubeDirection(5, SIZE / 2, SIZE / 2, SIZE).m_Z < -0.9f);
+    CHECK(CubeDirection(0, SIZE / 2, SIZE / 2, SIZE).m_X > 0.9f);
+    CHECK(CubeDirection(3, SIZE / 2, SIZE / 2, SIZE).m_Y < -0.9f);
+    CHECK(CubeDirection(5, SIZE / 2, SIZE / 2, SIZE).m_Z < -0.9f);
 }
 
-TEST_CASE(ConstantEnvironmentGivesConstantIrradianceAndSpecular)
+TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 {
     BakedIbl ibl;
     BuildIbl(MakeConstantCube(16, 1.0f), MakeSmallIblDesc(), ibl);
     for (const core::Vec3 normal :
          { core::Vec3{ 0, 1, 0 }, core::Vec3{ 0, -1, 0 }, core::Vec3{ 1, 0, 0 }, core::Normalize({ 1, 2, -3 }) })
     {
-        TEST_CHECK(std::fabs(EvaluateSh(ibl, normal, 0) - 1.0f) < 0.02f);  // radiance 1: albedo * 1
+        CHECK(std::fabs(EvaluateSh(ibl, normal, 0) - 1.0f) < 0.02f);  // radiance 1: albedo * 1
     }
-    TEST_CHECK(ibl.m_SpecularMipCount == 4 && ibl.m_PrefilteredSpecular.size() == SpecularMipOffset(ibl, 4));
+    CHECK((ibl.m_SpecularMipCount == 4 && ibl.m_PrefilteredSpecular.size() == SpecularMipOffset(ibl, 4)));
     u32 notOne = 0;
     for (size_t i = 0; i < ibl.m_PrefilteredSpecular.size(); i += 4)
     {
         notOne += std::fabs(ibl.m_PrefilteredSpecular[i] - 1.0f) < 1e-3f ? 0u : 1u;
     }
-    TEST_CHECK(notOne == 0);
+    CHECK(notOne == 0);
 }
 
-TEST_CASE(BrdfTableIsAnEnergyBoundedSplitSum)
+TEST_CASE("BrdfTableIsAnEnergyBoundedSplitSum")
 {
     BakedIbl ibl;
     BuildIbl(MakeConstantCube(4, 1.0f), MakeSmallIblDesc(), ibl);
@@ -98,26 +98,26 @@ TEST_CASE(BrdfTableIsAnEnergyBoundedSplitSum)
     {
         const f32 scale = ibl.m_BrdfLut[i * 2];
         const f32 bias = ibl.m_BrdfLut[i * 2 + 1];
-        TEST_CHECK(scale >= 0.0f && bias >= 0.0f && scale + bias <= 1.05f);
+        CHECK((scale >= 0.0f && bias >= 0.0f && scale + bias <= 1.05f));
     }
     // Smooth surface seen head-on: almost all reflected energy goes through the scale term.
-    TEST_CHECK(ibl.m_BrdfLut[((size - 1) * size + 0) * 2] > 0.9f);
+    CHECK(ibl.m_BrdfLut[((size - 1) * size + 0) * 2] > 0.9f);
     // A rough surface seen at a grazing angle gains much more through the bias term than a smooth one head-on.
-    TEST_CHECK(ibl.m_BrdfLut[(0 * size + (size - 1)) * 2 + 1] > ibl.m_BrdfLut[((size - 1) * size + 0) * 2 + 1]);
+    CHECK(ibl.m_BrdfLut[(0 * size + (size - 1)) * 2 + 1] > ibl.m_BrdfLut[((size - 1) * size + 0) * 2 + 1]);
 }
 
-TEST_CASE(SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround)
+TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
 {
     EnvironmentCube cube;
     RenderSkyToCube({}, 32, cube);
     BakedIbl ibl;
     BuildIbl(cube, MakeSmallIblDesc(), ibl);
-    TEST_CHECK(EvaluateSh(ibl, { 0, 1, 0 }, 2) > EvaluateSh(ibl, { 0, -1, 0 }, 2));  // blue channel: sky versus ground
+    CHECK(EvaluateSh(ibl, { 0, 1, 0 }, 2) > EvaluateSh(ibl, { 0, -1, 0 }, 2));  // blue channel: sky versus ground
     // The prefiltered mirror mip reproduces the sky: straight up equals the sky colour there.
     const core::Vec3 sky = EvaluateSky({}, { 0, 1, 0 });
     u32 face = 2;  // +Y
     const size_t center = (static_cast<size_t>(face) * 16 + 8) * 16 + 8;
-    TEST_CHECK(std::fabs(ibl.m_PrefilteredSpecular[center * 4 + 2] - sky.m_Z) < 0.2f);
+    CHECK(std::fabs(ibl.m_PrefilteredSpecular[center * 4 + 2] - sky.m_Z) < 0.2f);
     // Rougher mips are smoother: the sun's peak shrinks as roughness rises.
     f32 peak[4] = {};
     for (u32 mip = 0; mip < 4; ++mip)
@@ -130,10 +130,10 @@ TEST_CASE(SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround)
             peak[mip] = std::fmax(peak[mip], texels[i * 4]);
         }
     }
-    TEST_CHECK(peak[0] > peak[1] && peak[1] > peak[2] && peak[2] > peak[3]);
+    CHECK((peak[0] > peak[1] && peak[1] > peak[2] && peak[2] > peak[3]));
 }
 
-TEST_CASE(EquirectangularImageBecomesACubeThatSeesTheSameDirections)
+TEST_CASE("EquirectangularImageBecomesACubeThatSeesTheSameDirections")
 {
     // 8 x 4 image: top row red, bottom row blue, middle rows green; a constant per row.
     const u32 width = 8;
@@ -152,20 +152,20 @@ TEST_CASE(EquirectangularImageBecomesACubeThatSeesTheSameDirections)
     const core::Vec3 up = SampleCube(cube, { 0, 1, 0 });
     const core::Vec3 down = SampleCube(cube, { 0, -1, 0 });
     const core::Vec3 side = SampleCube(cube, { 0, 0, -1 });
-    TEST_CHECK(up.m_X > 0.8f && up.m_Z < 0.2f);
-    TEST_CHECK(down.m_Z > 0.8f && down.m_X < 0.2f);
-    TEST_CHECK(side.m_Y > 0.5f);
+    CHECK((up.m_X > 0.8f && up.m_Z < 0.2f));
+    CHECK((down.m_Z > 0.8f && down.m_X < 0.2f));
+    CHECK(side.m_Y > 0.5f);
 }
 
-TEST_CASE(HalfFloatConversionMatchesIeee)
+TEST_CASE("HalfFloatConversionMatchesIeee")
 {
-    TEST_CHECK(FloatToHalf(1.0f) == 0x3c00);
-    TEST_CHECK(FloatToHalf(0.5f) == 0x3800);
-    TEST_CHECK(FloatToHalf(-2.0f) == 0xc000);
-    TEST_CHECK(FloatToHalf(0.0f) == 0);
-    TEST_CHECK(FloatToHalf(65504.0f) == 0x7bff);  // the largest half
-    TEST_CHECK(FloatToHalf(1.0e6f) == 0x7c00);  // overflow: infinity
-    TEST_CHECK(FloatToHalf(6.103515625e-5f) == 0x0400);  // the smallest normal half
-    TEST_CHECK(FloatToHalf(5.9604645e-8f) == 0x0001);  // the smallest subnormal half
-    TEST_CHECK(FloatToHalf(1.0e-9f) == 0);  // below it: zero
+    CHECK(FloatToHalf(1.0f) == 0x3c00);
+    CHECK(FloatToHalf(0.5f) == 0x3800);
+    CHECK(FloatToHalf(-2.0f) == 0xc000);
+    CHECK(FloatToHalf(0.0f) == 0);
+    CHECK(FloatToHalf(65504.0f) == 0x7bff);  // the largest half
+    CHECK(FloatToHalf(1.0e6f) == 0x7c00);  // overflow: infinity
+    CHECK(FloatToHalf(6.103515625e-5f) == 0x0400);  // the smallest normal half
+    CHECK(FloatToHalf(5.9604645e-8f) == 0x0001);  // the smallest subnormal half
+    CHECK(FloatToHalf(1.0e-9f) == 0);  // below it: zero
 }

@@ -2,7 +2,9 @@
 // CPU preparation through the real executor and the real renderer: prepare jobs finish before the first command is recorded, a
 // culled pass neither prepares nor records, passes record in plan order on the device thread, and RenderScene's CPU path builds
 // its draw stream in the Forward pass's prepare job (the check fails if that work moves back in front of the graph).
-//   prismlab_render_frame_prepare_test [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_frame_prepare_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+#include "GpuTestSupport.h"
+
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -18,7 +20,7 @@ using namespace render;
 
 namespace
 {
-constexpr int EXIT_SKIPPED = 77;
+constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;  // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 constexpr u32 TEST_WORKER_COUNT = 2;  // workers of the test's own job system
 constexpr u32 TARGET_SIZE = 64;
 constexpr u32 STRESS_INSTANCE_COUNT = 2000;
@@ -67,7 +69,7 @@ void CheckExecutor(Device& device, jobs::JobSystem& jobSystem)
     const auto noteRecord = [&](u32 passIndex)
     {
         recordOrder.push_back(passIndex);
-        recordedOnDeviceThread = recordedOnDeviceThread && jobSystem.CurrentThreadIndex() == DEVICE_THREAD_INDEX;
+        recordedOnDeviceThread = recordedOnDeviceThread && jobs::CurrentThreadIndex(jobSystem) == DEVICE_THREAD_INDEX;
         preparesDoneBeforeRecording = preparesDoneBeforeRecording && preparedPasses.load() == 2;
     };
     AddPass
@@ -127,9 +129,9 @@ void CheckExecutor(Device& device, jobs::JobSystem& jobSystem)
     );
     Check(CompileFrameGraph(graph, pool), "graph compiled");
     Check(BeginFrame(device), "frame begun");
-    const u64 executedBefore = jobSystem.Stats().m_ExecutedCount;
+    const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
     const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, context);
-    const u64 executed = jobSystem.Stats().m_ExecutedCount - executedBefore;
+    const u64 executed = jobs::GetJobStats(jobSystem).m_ExecutedCount - executedBefore;
     Check(EndFrame(device, {}, nullptr) && result.m_Ok, "frame executed and submitted");
     Check(result.m_PreparedPassCount == 2, "two prepares reported");
     Check(executed == 2, "exactly one job per surviving prepare went through the job system");
@@ -168,7 +170,7 @@ void CheckRenderer(Device& device, const char* shaderDirectory, jobs::JobSystem&
     view.m_CameraPosition = scene.m_CameraPosition;
     FrameStats stats;
     renderer.m_CullMode = CullMode::CPU;
-    const u64 itemsBefore = jobSystem.Stats().m_ParallelForItemCount;
+    const u64 itemsBefore = jobs::GetJobStats(jobSystem).m_ParallelForItemCount;
     Check
     (
         RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, nullptr),
@@ -178,7 +180,7 @@ void CheckRenderer(Device& device, const char* shaderDirectory, jobs::JobSystem&
     Check(stats.m_InstancesVisible != 0 && stats.m_DrawCalls != 0, "the prepare produced visible instances and draws");
     Check
     (
-        jobSystem.Stats().m_ParallelForItemCount - itemsBefore >= STRESS_INSTANCE_COUNT,
+        jobs::GetJobStats(jobSystem).m_ParallelForItemCount - itemsBefore >= STRESS_INSTANCE_COUNT,
         "the cull went through the job system (one item per row)"
     );
     DestroyStressScene(scene);
@@ -189,18 +191,14 @@ void CheckRenderer(Device& device, const char* shaderDirectory, jobs::JobSystem&
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    const char* backend = nullptr;
+    render::gputest::CommonOptions options;
     for (int i = 1; i < argc; ++i)
     {
-        if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc)
-        {
-            backend = argv[++i];
-        }
+        render::gputest::ParseCommonOption(argc, argv, i, options);
     }
     Device device;
-    if (!CreateDevice(device, { .m_Backend = backend, .m_IsDebugMode = false }))
+    if (!render::gputest::CreateTestDevice(device, options))
     {
-        std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
     }
     std::printf("Frame graph prepare jobs on %s\n", GetBackendName(device));
@@ -212,6 +210,5 @@ int main(int argc, char** argv)
         CheckRenderer(device, shaderDirectory, jobSystem);
     }
     DestroyDevice(device);
-    std::printf("%s (%u failed checks)\n", g_FailureCount == 0 ? "PASS" : "FAIL", g_FailureCount);
-    return g_FailureCount == 0 ? 0 : 1;
+    return render::gputest::FinishTest(g_FailureCount);
 }

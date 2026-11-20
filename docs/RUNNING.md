@@ -56,7 +56,7 @@ Things to try:
 The editor runs without a display when it only has to render: `--smoke`, `--selftest` and `--screenshot` use SDL's dummy video driver and a hidden window.
 
 ```powershell
-build/msvc/bin/Debug/prismlab_editor.exe --smoke                                            # prints "smoke ok: 3 frames, driver dummy, scene pbr"
+build/msvc/bin/Debug/prismlab_editor.exe --smoke                                            # prints "smoke ok: 3 frames, driver dummy, scene pbr, crash folder ..., workers started N of N"
 build/msvc/bin/Debug/prismlab_editor.exe --selftest                                         # scripted canvas checks, one line each, then a summary
 build/msvc/bin/Debug/prismlab_editor.exe --scene pbr --screenshot out.png                   # one PNG, 1920x1080 by default
 build/msvc/bin/Debug/prismlab_editor.exe --scene showcase --screenshot out.png --after 5 --size 1600x900

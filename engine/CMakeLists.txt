@@ -1,5 +1,5 @@
 # engine/CMakeLists.txt
-# Root of the engine libraries: engine::core, engine::test, engine::platform, engine::profile, engine::jobs, engine::compress, engine::reflect, engine::undo, engine::graph, engine::ui, engine::entities. Use alone or as a submodule (add_subdirectory).
+# Root of the engine libraries: engine::core, engine::doctest (tests), engine::platform, engine::profile, engine::jobs, engine::compress, engine::reflect, engine::undo, engine::graph, engine::ui, engine::entities. Use alone or as a submodule (add_subdirectory).
 cmake_minimum_required(VERSION 3.22)
 project(engine VERSION 0.1.0 LANGUAGES CXX)
 

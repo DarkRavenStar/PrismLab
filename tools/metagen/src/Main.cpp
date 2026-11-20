@@ -1,5 +1,6 @@
 // tools/metagen/src/Main.cpp
 // metagen command line. Every option and usage: ../README.md.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -22,10 +23,14 @@ const char* const USAGE =
     "  --jobs <n>             worker threads (default: hardware threads)\n"
     "  --no-cache             ignore and do not write the cache manifest\n"
     "  --check                write nothing; exit 1 when an output is stale\n"
-    "  --components           also write entity store component rows for .Component structs and <target>.components.natvis\n"
+    "  --hlsl-header <file>   also write every .Hlsl struct as one HLSL include (the shaders include it, nothing is hand-copied)\n"
+    "  --components           also write entity store rows for ENTITIES_COMPONENT() / ENTITIES_TAG() structs, category files, components.natvis\n"
     "  --systems <file>       a file with //[[meta::system]] tags (repeatable): writes <stem>.systems.inl and\n"
     "                         MetaRegisterSystems_<target>(entities::Schedule&) in the registry file\n"
     "  --time                 print timing and counts\n"
+    "  --lint-components      check entity store component creation instead of generating (engine/entities/README.md):\n"
+    "                         --marked <header> (repeatable), --creation-call <name> (repeatable),\n"
+    "                         [--stamp <file>] <files...>; exit 1 with file:line findings\n"
     "  -v, --verbose          print every written file\n"
     "  --version\n";
 
@@ -76,6 +81,49 @@ bool ReadResponseFile(const char* path, std::vector<std::string>& args)
     }
     return true;
 }
+
+// metagen --lint-components --marked <header>... [--creation-call <name>...] [--stamp <file>] <files...>
+int RunLint(const std::vector<std::string>& args)
+{
+    metagen::ComponentLintOptions options;
+    for (size_t i = 0; i < args.size(); ++i)
+    {
+        const std::string& a = args[i];
+        if (a == "--lint-components")
+        {
+            continue;
+        }
+        if (a == "--marked" || a == "--creation-call" || a == "--stamp")
+        {
+            if (i + 1 >= args.size())
+            {
+                std::fprintf(stderr, "metagen: error: %s needs a value\n", a.c_str());
+                return EXIT_USAGE;
+            }
+            const std::string& value = args[++i];
+            if (a == "--marked")
+            {
+                options.m_MarkedHeaders.push_back(value);
+            }
+            else if (a == "--creation-call")
+            {
+                options.m_CreationCalls.push_back(value);
+            }
+            else
+            {
+                options.m_Stamp = value;
+            }
+            continue;
+        }
+        if (!a.empty() && a[0] == '-')
+        {
+            std::fprintf(stderr, "metagen: error: unknown option %s for --lint-components\n%s", a.c_str(), USAGE);
+            return EXIT_USAGE;
+        }
+        options.m_Files.push_back(a);
+    }
+    return metagen::RunComponentLint(options);
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -97,6 +145,10 @@ int main(int argc, char** argv)
         }
     }
 
+    if (std::find(args.begin(), args.end(), "--lint-components") != args.end())
+    {
+        return RunLint(args);
+    }
     metagen::RunOptions options;
     bool printTime = false;
     for (size_t i = 0; i < args.size(); ++i)
@@ -112,7 +164,7 @@ int main(int argc, char** argv)
             return &args[++i];
         };
         if (a == "--out-dir" || a == "--target" || a == "--include-root" || a == "--depfile" || a == "--stamp" ||
-            a == "--variant" || a == "--jobs" || a == "--systems")
+            a == "--variant" || a == "--jobs" || a == "--systems" || a == "--hlsl-header")
         {
             const std::string* v = value(a.c_str());
             if (!v)
@@ -146,6 +198,10 @@ int main(int argc, char** argv)
             else if (a == "--systems")
             {
                 options.m_SystemInputs.push_back(*v);
+            }
+            else if (a == "--hlsl-header")
+            {
+                options.m_HlslHeader = *v;
             }
             else if (*v == "table")
             {

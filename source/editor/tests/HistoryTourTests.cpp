@@ -18,7 +18,7 @@
 #include <editor/Tour.h>
 #include <material/NodeCatalog.h>
 #include <reflect/Registry.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 #include <undo/UndoHistory.h>
 
 using namespace editor;
@@ -119,14 +119,14 @@ bool SamePositions(const std::vector<ui::Vec2>& a, const std::vector<ui::Vec2>& 
 }
 }  // namespace
 
-TEST_CASE(DocumentsKeepTheUndoneBranchAndJumpAcrossIt)
+TEST_CASE("DocumentsKeepTheUndoneBranchAndJumpAcrossIt")
 {
     for (bool useGraph : BACKENDS)
     {
         std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
-        TEST_REQUIRE(document != nullptr && document->History() != nullptr);
+        REQUIRE((document != nullptr && document->History() != nullptr));
         const u32 value = TypeIndex(*document, "Value");
-        TEST_REQUIRE(value != ui::INVALID_INDEX);
+        REQUIRE(value != ui::INVALID_INDEX);
         const u32 first = document->AddNode(value, { 0.0f, 0.0f });
         document->AddNode(value, { 300.0f, 0.0f });
         const u32 twoNodes = document->History()->m_Current;
@@ -134,157 +134,157 @@ TEST_CASE(DocumentsKeepTheUndoneBranchAndJumpAcrossIt)
         document->MoveSelection(std::span<const u32>(&node, 1), {}, { 50.0f, 0.0f });
         const u32 moved = document->History()->m_Current;
         const std::vector<ui::Vec2> movedPositions = Positions(*document);
-        TEST_REQUIRE(document->Undo());
-        TEST_CHECK(document->History()->m_Current == twoNodes);
+        REQUIRE(document->Undo());
+        CHECK(document->History()->m_Current == twoNodes);
         document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 80.0f });  // a second branch from "two nodes"
         const u32 branch = document->History()->m_Current;
         const std::vector<ui::Vec2> branchPositions = Positions(*document);
-        TEST_CHECK(branch != moved);
-        TEST_CHECK(undo::ChildCount(*document->History(), twoNodes) == 2);
-        TEST_CHECK(!document->CanRedo());
+        CHECK(branch != moved);
+        CHECK(undo::ChildCount(*document->History(), twoNodes) == 2);
+        CHECK(!document->CanRedo());
 
-        TEST_REQUIRE(document->JumpToStep(moved));
-        TEST_CHECK(SamePositions(Positions(*document), movedPositions));
-        TEST_REQUIRE(document->JumpToStep(branch));
-        TEST_CHECK(SamePositions(Positions(*document), branchPositions));
-        TEST_REQUIRE(document->JumpToStep(undo::ROOT_STEP));
-        TEST_CHECK(document->View().m_Nodes.empty());
-        TEST_REQUIRE(document->JumpToStep(moved));  // the nodes come back, on the first branch
-        TEST_CHECK(SamePositions(Positions(*document), movedPositions));
-        TEST_CHECK(!document->JumpToStep(undo::StepCount(*document->History())));
+        REQUIRE(document->JumpToStep(moved));
+        CHECK(SamePositions(Positions(*document), movedPositions));
+        REQUIRE(document->JumpToStep(branch));
+        CHECK(SamePositions(Positions(*document), branchPositions));
+        REQUIRE(document->JumpToStep(undo::ROOT_STEP));
+        CHECK(document->View().m_Nodes.empty());
+        REQUIRE(document->JumpToStep(moved));  // the nodes come back, on the first branch
+        CHECK(SamePositions(Positions(*document), movedPositions));
+        CHECK(!document->JumpToStep(undo::StepCount(*document->History())));
     }
 }
 
-TEST_CASE(SavedStateTracksTheTreeNotTheEditCount)
+TEST_CASE("SavedStateTracksTheTreeNotTheEditCount")
 {
     for (bool useGraph : BACKENDS)
     {
         std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", useGraph);
-        TEST_REQUIRE(document != nullptr);
-        TEST_CHECK(!document->IsModified());  // a built scene starts saved
+        REQUIRE(document != nullptr);
+        CHECK(!document->IsModified());  // a built scene starts saved
         const u32 node = 0;
         document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
-        TEST_CHECK(document->IsModified());
+        CHECK(document->IsModified());
         document->MarkSaved();
-        TEST_CHECK(!document->IsModified());
-        TEST_REQUIRE(document->Undo());
-        TEST_CHECK(document->IsModified());
-        TEST_REQUIRE(document->Redo());
-        TEST_CHECK(!document->IsModified());
+        CHECK(!document->IsModified());
+        REQUIRE(document->Undo());
+        CHECK(document->IsModified());
+        REQUIRE(document->Redo());
+        CHECK(!document->IsModified());
     }
 }
 
-TEST_CASE(TourFileReadsAndChecksItsSteps)
+TEST_CASE("TourFileReadsAndChecksItsSteps")
 {
     const TourFile file = LoadBasicsTour();
-    TEST_REQUIRE(file.m_Steps.size() == BASICS_STEP_COUNT);
-    TEST_CHECK(file.m_Scene == "empty");
-    TEST_CHECK(file.m_Steps[1].m_Command == TourCommand::ADD_NODE);
-    TEST_CHECK(file.m_Steps[STEP_JUMP].m_Command == TourCommand::JUMP_TO_STEP && file.m_Steps[STEP_JUMP].m_TourStep == static_cast<i32>(STEP_GLOSSY));
+    REQUIRE(file.m_Steps.size() == BASICS_STEP_COUNT);
+    CHECK(file.m_Scene == "empty");
+    CHECK(file.m_Steps[1].m_Command == TourCommand::ADD_NODE);
+    CHECK((file.m_Steps[STEP_JUMP].m_Command == TourCommand::JUMP_TO_STEP && file.m_Steps[STEP_JUMP].m_TourStep == static_cast<i32>(STEP_GLOSSY)));
     // A step that names a node no earlier step added is refused with the step in the message.
     TourFile broken = file;
     broken.m_Steps[3].m_ToNode = 9;
     std::string error;
-    TEST_CHECK(!ReadTourText(Registry(), WriteTourText(Registry(), broken), broken, &error));
-    TEST_CHECK(error.find("step 3") != std::string::npos);
+    CHECK(!ReadTourText(Registry(), WriteTourText(Registry(), broken), broken, &error));
+    CHECK(error.find("step 3") != std::string::npos);
     // The writer and the reader agree: the text written from the file reads back into the same steps.
     TourFile again;
-    TEST_REQUIRE(ReadTourText(Registry(), WriteTourText(Registry(), file), again, &error));
-    TEST_CHECK(again.m_Steps.size() == file.m_Steps.size() && again.m_Steps[5].m_Input == "Base Color");
+    REQUIRE(ReadTourText(Registry(), WriteTourText(Registry(), file), again, &error));
+    CHECK((again.m_Steps.size() == file.m_Steps.size() && again.m_Steps[5].m_Input == "Base Color"));
 }
 
-TEST_CASE(TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes)
+TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 {
     const TourFile file = LoadBasicsTour();
-    TEST_REQUIRE(!file.m_Steps.empty());
+    REQUIRE(!file.m_Steps.empty());
     for (bool useGraph : BACKENDS)
     {
         TourRun run;
-        TEST_REQUIRE(StartTour(run, file, false) == TourStatus::READY);
+        REQUIRE(StartTour(run, file, false) == TourStatus::READY);
         std::unique_ptr<IDocument> document = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), useGraph);
-        TEST_REQUIRE(document != nullptr);
+        REQUIRE(document != nullptr);
         BeginTour(run, *document);
-        TEST_CHECK(run.m_Status == TourStatus::RUNNING && ShownTourStep(run) == nullptr);
+        CHECK((run.m_Status == TourStatus::RUNNING && ShownTourStep(run) == nullptr));
         for (u32 step = 0; step <= STEP_GLOSSY; ++step)
         {
-            TEST_REQUIRE(TourNext(run, *document));
-            TEST_CHECK(run.m_ShownStep == step);
+            REQUIRE(TourNext(run, *document));
+            CHECK(run.m_ShownStep == step);
         }
-        TEST_CHECK(document->View().m_Nodes.size() == BASICS_NODE_COUNT);
-        TEST_CHECK(document->View().m_Links.size() == BASICS_LINK_COUNT);
+        CHECK(document->View().m_Nodes.size() == BASICS_NODE_COUNT);
+        CHECK(document->View().m_Links.size() == BASICS_LINK_COUNT);
         const u32 surface = run.m_NodeViewIndex[SURFACE_NODE];
-        TEST_CHECK(InputValue(*document, surface, "Roughness") == GLOSSY_ROUGHNESS);
-        TEST_REQUIRE(TourNext(run, *document));  // UNDO
-        TEST_CHECK(InputValue(*document, surface, "Roughness") == DEFAULT_ROUGHNESS);
-        TEST_REQUIRE(TourNext(run, *document));  // a new branch
-        TEST_CHECK(InputValue(*document, surface, "Roughness") == ROUGH_ROUGHNESS);
+        CHECK(InputValue(*document, surface, "Roughness") == GLOSSY_ROUGHNESS);
+        REQUIRE(TourNext(run, *document));  // UNDO
+        CHECK(InputValue(*document, surface, "Roughness") == DEFAULT_ROUGHNESS);
+        REQUIRE(TourNext(run, *document));  // a new branch
+        CHECK(InputValue(*document, surface, "Roughness") == ROUGH_ROUGHNESS);
         const undo::UndoHistory& history = *document->History();
-        TEST_CHECK(undo::ChildCount(history, run.m_StateBefore[STEP_GLOSSY]) == 2);  // two values made from one state
-        TEST_REQUIRE(TourNext(run, *document));  // jump to the first branch
-        TEST_CHECK(InputValue(*document, surface, "Roughness") == GLOSSY_ROUGHNESS);
-        TEST_CHECK(history.m_Current == run.m_StateAfter[STEP_GLOSSY]);
-        TEST_REQUIRE(TourNext(run, *document));  // the last step: text only
-        TEST_CHECK(run.m_Status == TourStatus::FINISHED);
-        TEST_CHECK(!TourNext(run, *document));
+        CHECK(undo::ChildCount(history, run.m_StateBefore[STEP_GLOSSY]) == 2);  // two values made from one state
+        REQUIRE(TourNext(run, *document));  // jump to the first branch
+        CHECK(InputValue(*document, surface, "Roughness") == GLOSSY_ROUGHNESS);
+        CHECK(history.m_Current == run.m_StateAfter[STEP_GLOSSY]);
+        REQUIRE(TourNext(run, *document));  // the last step: text only
+        CHECK(run.m_Status == TourStatus::FINISHED);
+        CHECK(!TourNext(run, *document));
 
         // Back walks the same states in reverse; Next then replays them without new steps.
         const u32 stepCount = undo::StepCount(history);
-        TEST_REQUIRE(TourBack(run, *document));  // before "Your turn": still the jumped-to state
-        TEST_REQUIRE(TourBack(run, *document));  // before the jump: Roughness 0.8
-        TEST_CHECK(InputValue(*document, surface, "Roughness") == ROUGH_ROUGHNESS);
+        REQUIRE(TourBack(run, *document));  // before "Your turn": still the jumped-to state
+        REQUIRE(TourBack(run, *document));  // before the jump: Roughness 0.8
+        CHECK(InputValue(*document, surface, "Roughness") == ROUGH_ROUGHNESS);
         while (TourBack(run, *document))
         {
         }
-        TEST_CHECK(ShownTourStep(run) == nullptr && document->View().m_Nodes.empty());
+        CHECK((ShownTourStep(run) == nullptr && document->View().m_Nodes.empty()));
         for (u32 step = 0; step < BASICS_STEP_COUNT; ++step)
         {
-            TEST_REQUIRE(TourNext(run, *document));
+            REQUIRE(TourNext(run, *document));
         }
-        TEST_CHECK(undo::StepCount(history) == stepCount);
-        TEST_CHECK(InputValue(*document, run.m_NodeViewIndex[SURFACE_NODE], "Roughness") == GLOSSY_ROUGHNESS);
-        TEST_CHECK(run.m_Error.empty());
+        CHECK(undo::StepCount(history) == stepCount);
+        CHECK(InputValue(*document, run.m_NodeViewIndex[SURFACE_NODE], "Roughness") == GLOSSY_ROUGHNESS);
+        CHECK(run.m_Error.empty());
         MARK_UNUSED(STEP_UNDO);
         MARK_UNUSED(STEP_BRANCH);
     }
 }
 
-TEST_CASE(TourAsksBeforeReplacingUnsavedWork)
+TEST_CASE("TourAsksBeforeReplacingUnsavedWork")
 {
     const TourFile file = LoadBasicsTour();
     std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", true);
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     TourRun run;
-    TEST_CHECK(StartTour(run, file, document->IsModified()) == TourStatus::READY);  // nothing to lose
+    CHECK(StartTour(run, file, document->IsModified()) == TourStatus::READY);  // nothing to lose
     const u32 node = 0;
     document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
-    TEST_REQUIRE(document->IsModified());
-    TEST_CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
-    TEST_CHECK(AnswerSaveDecision(run, false) == TourStatus::IDLE);  // cancel: no tour, the document untouched
-    TEST_CHECK(document->IsModified());
-    TEST_CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
+    REQUIRE(document->IsModified());
+    CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
+    CHECK(AnswerSaveDecision(run, false) == TourStatus::IDLE);  // cancel: no tour, the document untouched
+    CHECK(document->IsModified());
+    CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
     document->MarkSaved();  // what a successful save does
-    TEST_CHECK(AnswerSaveDecision(run, true) == TourStatus::READY);
-    TEST_CHECK(!document->IsModified());
+    CHECK(AnswerSaveDecision(run, true) == TourStatus::READY);
+    CHECK(!document->IsModified());
 }
 
-TEST_CASE(EditsBetweenTourStepsStayAsABranch)
+TEST_CASE("EditsBetweenTourStepsStayAsABranch")
 {
     const TourFile file = LoadBasicsTour();
     TourRun run;
     StartTour(run, file, false);
     std::unique_ptr<IDocument> document = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
-    TEST_REQUIRE(document != nullptr);
+    REQUIRE(document != nullptr);
     BeginTour(run, *document);
-    TEST_REQUIRE(TourNext(run, *document));
-    TEST_REQUIRE(TourNext(run, *document));  // one node added
-    TEST_CHECK(!IsTourOffPath(run, *document));
+    REQUIRE(TourNext(run, *document));
+    REQUIRE(TourNext(run, *document));  // one node added
+    CHECK(!IsTourOffPath(run, *document));
     const u32 node = run.m_NodeViewIndex[0];
     document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 120.0f });  // the user plays with the graph
     const u32 userState = document->History()->m_Current;
-    TEST_CHECK(IsTourOffPath(run, *document));
-    TEST_REQUIRE(ReturnToTour(run, *document));
-    TEST_CHECK(!IsTourOffPath(run, *document));
-    TEST_CHECK(document->History()->m_Current != userState && userState < undo::StepCount(*document->History()));  // kept
-    TEST_REQUIRE(TourNext(run, *document));
-    TEST_CHECK(document->View().m_Nodes.size() == 2);
+    CHECK(IsTourOffPath(run, *document));
+    REQUIRE(ReturnToTour(run, *document));
+    CHECK(!IsTourOffPath(run, *document));
+    CHECK((document->History()->m_Current != userState && userState < undo::StepCount(*document->History())));  // kept
+    REQUIRE(TourNext(run, *document));
+    CHECK(document->View().m_Nodes.size() == 2);
 }

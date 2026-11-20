@@ -3,8 +3,10 @@
 Work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
 Target `engine::jobs` (links `engine::core`, `engine::profile`).
 
-- Header: [JobSystem.h](JobSystem.h)
+- Header: [JobSystem.h](JobSystem.h): the `JobSystem` record and the free functions (`CreateJobSystem`, `Submit`, `Wait`, `ParallelFor`, ...)
+- The rows it points at (queues, per-thread counters, lanes, fiber records): [JobSystemTypes.h](JobSystemTypes.h)
 - Implementation: [JobSystem.cpp](JobSystem.cpp)
+- Debugger views of the queues as job rows: [jobs.natvis](jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [gdb/jobs_printers.py](gdb/jobs_printers.py) (GDB)
 - Tests: [JobsTests.cpp](tests/JobsTests.cpp)
 - Benchmark for throughput: [JobsBench.cpp](bench/JobsBench.cpp)
 - Benchmark for frame-shaped latency, `HELP` against `SUSPEND_FIBER`: [JobsFrameBench.cpp](bench/JobsFrameBench.cpp)
@@ -46,31 +48,31 @@ jobs::JobSystem fibers({ .m_WorkerThreadCount = 8, .m_WaitType = jobs::JobWaitTy
 
 // One job, one group. The counter is yours: stack, member or pool. It must outlive the jobs (Wait guarantees that).
 jobs::Counter done;
-system.Submit("MyJob", &done, [&result]() { result = Compute(); });
-system.Submit("Other", &done, [=]() { ... });       // more jobs in the same group
-system.Wait(done);                                  // helps with any job until `done` reaches zero
+jobs::Submit(system, "MyJob", &done, [&result]() { result = Compute(); });
+jobs::Submit(system, "Other", &done, [=]() { ... });       // more jobs in the same group
+jobs::Wait(system, done);                                  // helps with any job until `done` reaches zero
 bool finished = jobs::IsCounterDone(done);                 // poll instead of waiting (acquire load)
 
-system.Submit("FireAndForget", nullptr, fn);        // no counter: you need another way to know it finished
+jobs::Submit(system, "FireAndForget", nullptr, fn);        // no counter: you need another way to know it finished
 
 // Long blocking work (a compiler child process, file IO): its own threads, never a worker; same Counter.
 jobs::Counter compiled;
-system.SubmitBlocking("CompileShader", &compiled, [&request]() { RunCompiler(request); });
+jobs::SubmitBlocking(system, "CompileShader", &compiled, [&request]() { RunCompiler(request); });
 if (jobs::IsCounterDone(compiled)) { ... }          // poll from the frame loop instead of waiting inside a job
 
 // Data parallel loop: fn(begin, end, chunkIndex) once per chunk of `minimumItemsPerJob` items; returns when all are done.
 // Any minimumItemsPerJob works: 0 means 1, and a minimumItemsPerJob above `count` (UINT32_MAX too) gives one chunk.
-system.ParallelFor("Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { ... });
+jobs::ParallelFor(system, "Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { ... });
 
 // A loop that must wait for something else: do useful work meanwhile.
-while (!SomethingElseReady()) { if (!system.RunOneQueuedJob()) { /* nothing to run */ } }
+while (!SomethingElseReady()) { if (!jobs::RunOneQueuedJob(system)) { /* nothing to run */ } }
 
-system.WorkerCount(); system.ThreadCount(); system.IsInlineMode(); system.CurrentThreadIndex();
+jobs::WorkerCount(system); jobs::ThreadCount(system); jobs::IsInlineMode(system); jobs::CurrentThreadIndex(system);
 // Per-thread scratch memory: size the table with ScratchSlotCount(), index it with CurrentScratchSlot().
 core::ScratchArenas scratch;
-core::CreateScratchArenas(scratch, core::HeapAllocator(), system.ScratchSlotCount(), 1ull << 30);  // false when memory runs out
-core::ScratchScope temporary(memory, system.CurrentScratchSlot());
-jobs::JobStats s = system.Stats();  // m_ExecutedCount, m_StealCount, m_FailedStealCount, m_QueueFullInlineCount, m_BlockingExecutedCount
+core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs::ScratchSlotCount(system), 1ull << 30);  // false when memory runs out
+core::ScratchScope temporary(memory, jobs::CurrentScratchSlot(system));
+jobs::JobStats s = jobs::GetJobStats(system);  // m_ExecutedCount, m_StealCount, m_FailedStealCount, m_OverflowQueuedCount, m_BlockingExecutedCount
 ```
 
 Rules a job body must follow:
@@ -148,7 +150,7 @@ std::lock_guard<std::mutex> lock(cache.m_Mutex);
 if (!cache.m_IsValid)
 {
     jobs::IsolationScope isolate(system);
-    system.ParallelFor("BuildCache", count, minimumItemsPerJob, build);
+    jobs::ParallelFor(system, "BuildCache", count, minimumItemsPerJob, build);
     cache.m_IsValid = true;
 }
 ```
@@ -236,7 +238,7 @@ Measured 2026-11-01 on the same machine, an Intel Core i7-14700KF.
 linux-gcc 13.3 ran in WSL2 Ubuntu with 12 vCPUs.
 All runs are Release with 8 workers.
 Other builds may have been running on the PC, which adds noise of about 10 to 20 percent on the Windows numbers.
-[JobsBurstBench.cpp](bench/JobsBurstBench.cpp) (`jobs_burst_bench [workers] [rounds]`) runs rounds.
+[JobsBurstBench.cpp](bench/JobsBurstBench.cpp) (`engine_jobs_burst_bench [workers] [rounds]`) runs rounds.
 One round is "submit N tiny jobs (about 20 ns each), `Wait`".
 Between rounds the submitter idles for a gap.
 With a 1 ms gap every worker is asleep.
@@ -319,16 +321,36 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
 - A worker with parked fibers never sleeps, because nobody wakes it when their counters finish.
   It polls and yields instead.
 
+## The record and its rows
+
+`JobSystem` is a plain record with public fields; the behaviour is free functions that take it.
+`CreateJobSystem` starts the threads and allocates the rows, `DestroyJobSystem` joins and frees them.
+The two constructors and the destructor are those two calls, so a system on the stack cleans up on every path.
+A default-constructed `JobSystem` is empty until `CreateJobSystem`.
+Code outside `engine/jobs` reads the fields (tests, tools, the debugger) and never writes them.
+
+Seeing the queues in the debugger:
+
+- Visual Studio and VS Code (`cppvsdbg`): `jobs.natvis` is linked into every PDB that uses `engine::jobs`.
+  A `JobSystem` expands to `[queues]` (one row per thread), `[thread stats]` and the lanes; a `JobQueue` expands to `[jobs]`, its live range as `Job` rows, oldest first.
+- GDB (and VS Code `cppdbg`): `source engine/jobs/gdb/jobs_printers.py`, or in a launch configuration `"setupCommands": [{ "text": "source ${workspaceFolder}/engine/jobs/gdb/jobs_printers.py" }]`.
+  An LLDB version is not written yet.
+- The test `JobsQueueRowsShowQueuedJobs` reads a queue the same way.
+
+Three thread-locals stay, as a recorded decision: `t_ThreadSlot` (which system and queue the calling thread belongs to, and its isolation region), `t_BlockingThreadSlot` (a blocking thread's scratch slot) and `t_RandomState` (the thief's victim choice).
+Why: a thread's identity is per thread, not per system, and `SubmitJob` and `Wait` read it on every call; one thread-local read is the cheapest way to get it.
+The isolation region was folded into `t_ThreadSlot` because a second thread-local cost one more lookup per submit and wait on the path where fib(27) showed a slowdown.
+
 ## Per-thread records
 
-`Queue`, `ThreadStats`, `FiberThread` and `RingCell` are aligned to `CACHE_LINE_BYTES` (64 bytes).
-A `static_assert` in the constructor keeps the first three whole lines, so two threads never write to one line.
+`JobQueue`, `JobThreadStats`, `FiberThread` and `RingCell` are aligned to `CACHE_LINE_BYTES` (64 bytes).
+A `static_assert` in [JobSystem.cpp](JobSystem.cpp) keeps the first three whole lines, so two threads never write to one line.
 A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](BENCHMARKS.md), "Per-thread records").
 
 ## Extending
 
 - A new parallel helper: build it on `ParallelFor` so waiting, zone names and inline mode come for free (for example `ParallelForEach` over a `std::vector`).
-- A different queue: change `Queue`, `TryPop` and `SubmitJob` in [JobSystem.cpp](JobSystem.cpp) only.
+- A different queue: change `JobQueue` in [JobSystemTypes.h](JobSystemTypes.h), and `TryPopJob` and `SubmitJob` in [JobSystem.cpp](JobSystem.cpp) only.
   The public vocabulary stays.
 - Job dependencies: submit the dependent job from the first job's last line.
   Or build the dependency order with `engine::graph` and submit the jobs in that order.

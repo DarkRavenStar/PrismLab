@@ -540,6 +540,61 @@ def engine_step():
     return 0, output
 
 
+def step_status(name, code, options):
+    """SKIP for a None code, PASS for 0; format differences are a WARN unless --enforce-format; everything else FAIL."""
+    if code is None:
+        return "SKIP"
+    if code == 0:
+        return "PASS"
+    return "WARN" if name == "format" and code == 1 and not options.enforce_format else "FAIL"
+
+
+def failure_tail(name, out):
+    return f"--- {name} (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:])
+
+
+def report_failure_tail(status, out, name=None):
+    return [failure_tail(name or "step", out)] if status == "FAIL" else []
+
+
+def report_format(status, out, options):
+    # Files that differ are a WARN until a coordinated format wave (the coding-standard layout is not approved yet):
+    # --enforce-format makes them a FAIL. A formatter that cannot be built is always a FAIL.
+    if status == "WARN":
+        return ["format: " + out.strip().splitlines()[0].replace("need formatting", "differ") + " (not enforced; --enforce-format fails the run)"]
+    return [failure_tail("format", out)] if status == "FAIL" else []
+
+
+def report_lint(status, out):
+    texts = []
+    count, listing = anonymous_namespace_report()
+    if count:
+        write_log("lint", "anonymous-namespace", listing)
+        texts.append(f"lint: {count} .cpp files have an anonymous namespace inside a named one (report only; list in build/check-logs)")
+    elif count is None:
+        texts.append("lint: anonymous-namespace report skipped: " + listing.splitlines()[0])
+    return texts + ([failure_tail("lint", out)] if status == "FAIL" else [])
+
+
+def report_tools(status, out):
+    first = out.strip().splitlines()[0] if out.strip() else ""
+    texts = []
+    if status == "SKIP":
+        texts.append("tools: SKIP, " + first)
+    elif first.startswith("ran:") and "skipped:" in first:
+        texts.append("tools: " + first)  # part of it ran; the skipped part and its reason stay visible
+    return texts + ([failure_tail("tools", out)] if status == "FAIL" else [])
+
+
+def report_spirv(status, out):
+    return (["spirv: SKIP, " + out.strip()] if status == "SKIP" else []) + ([failure_tail("spirv", out)] if status == "FAIL" else [])
+
+
+def sanitizers_step():
+    result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "sanitize.py")], cwd=ROOT, timeout=SANITIZER_STEP_TIMEOUT_SECONDS)
+    return result.returncode, result.stdout + result.stderr
+
+
 def main():
     # Captured tool output can hold characters the console code page lacks (a check mark from a test runner crashed the summary under cp1252).
     for stream in (sys.stdout, sys.stderr):
@@ -602,73 +657,36 @@ def main():
         if text:
             texts.append(text)
 
+    # Release gate: Release-only warnings (a variable used only in an assert, C4100) fail the build there. msvc only (the one
+    # preset with a Release build preset), build step only: the Debug pass above ran the tests.
+    if options.config == "Debug" and "msvc" in presets and "release" not in skip and not options.fast:
+        cells, seconds, text, note, step_seconds = check_compiler("msvc", "Release", skip | {"test", "smoke", "manifest"}, options.verbose, samples, require, allow_missing)
+        failures += sum(1 for v in cells.values() if v == "FAIL") + (1 if set(cells.values()) == {"MISSING"} else 0)
+        rows.append(("msvc-rel", cells, seconds, note))
+        step_rows.append(("msvc-rel", step_seconds))
+        if text:
+            texts.append(text)
+
     extras = []
-    if "format" not in skip:
+    # One table of the steps that run after the compiler matrix: (name, enabled, function(options, presets) -> (code or None, output), report).
+    # A code of None is SKIP; `report` turns (status, output) into the lines printed above the table.
+    steps = (
+        ("format", True, lambda: format_step(not options.format_clang_only), lambda status, out: report_format(status, out, options)),
+        ("lint", True, lint_step, report_lint),
+        ("tools", True, tools_step, report_tools),
+        ("sanitizers", options.sanitizers, sanitizers_step, lambda status, out: report_failure_tail(status, out, "sanitizers")),
+        ("spirv", True, lambda: spirv_step(presets, options.config), report_spirv),
+        ("engine", "msvc" in presets, engine_step, lambda status, out: report_failure_tail(status, out, "engine")),
+    )
+    for name, enabled, function, report in steps:
+        if name in skip or not enabled:
+            continue
         start = time.time()
-        code, out = format_step(not options.format_clang_only)
-        # Files that differ are a WARN until a coordinated format wave (the coding-standard layout is not approved yet):
-        # --enforce-format makes them a FAIL. A formatter that cannot be built is always a FAIL.
-        differ = code == 1 and not options.enforce_format
-        status = "SKIP" if code is None else "PASS" if code == 0 else "WARN" if differ else "FAIL"
+        code, out = function()
+        status = step_status(name, code, options)
         failures += status == "FAIL"
-        extras.append(("format", status, time.time() - start))
-        if status == "WARN":
-            texts.append("format: " + out.strip().splitlines()[0].replace("need formatting", "differ") + " (not enforced; --enforce-format fails the run)")
-        if status == "FAIL":
-            texts.append("--- format (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
-    if "lint" not in skip:
-        start = time.time()
-        code, out = lint_step()
-        status = "PASS" if code == 0 else "FAIL"
-        failures += status == "FAIL"
-        extras.append(("lint", status, time.time() - start))
-        count, listing = anonymous_namespace_report()
-        if count:
-            write_log("lint", "anonymous-namespace", listing)
-            texts.append(f"lint: {count} .cpp files have an anonymous namespace inside a named one (report only; list in build/check-logs)")
-        elif count is None:
-            texts.append("lint: anonymous-namespace report skipped: " + listing.splitlines()[0])
-        if status == "FAIL":
-            texts.append("--- lint (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
-    if "tools" not in skip:
-        start = time.time()
-        code, out = tools_step()
-        status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
-        failures += status == "FAIL"
-        extras.append(("tools", status, time.time() - start))
-        first = out.strip().splitlines()[0] if out.strip() else ""
-        if status == "SKIP":
-            texts.append("tools: SKIP, " + first)
-        elif first.startswith("ran:") and "skipped:" in first:
-            texts.append("tools: " + first)  # part of it ran; the skipped part and its reason stay visible
-        if status == "FAIL":
-            texts.append("--- tools (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
-    if options.sanitizers and "sanitizers" not in skip:
-        start = time.time()
-        result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "sanitize.py")], cwd=ROOT, timeout=SANITIZER_STEP_TIMEOUT_SECONDS)
-        status = "PASS" if result.returncode == 0 else "FAIL"
-        failures += status == "FAIL"
-        extras.append(("sanitizers", status, time.time() - start))
-        if status == "FAIL":
-            texts.append("--- sanitizers (last 25 lines)\n" + "\n".join((result.stdout + result.stderr).strip().splitlines()[-25:]))
-    if "spirv" not in skip:
-        start = time.time()
-        code, out = spirv_step(presets, options.config)
-        status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
-        failures += status == "FAIL"
-        extras.append(("spirv", status, time.time() - start))
-        if status == "SKIP":
-            texts.append("spirv: SKIP, " + out.strip())
-        if status == "FAIL":
-            texts.append("--- spirv (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
-    if "engine" not in skip and "msvc" in presets:
-        start = time.time()
-        code, out = engine_step()
-        status = "SKIP" if code is None else "PASS" if code == 0 else "FAIL"
-        failures += status == "FAIL"
-        extras.append(("engine", status, time.time() - start))
-        if status == "FAIL":
-            texts.append("--- engine (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
+        extras.append((name, status, time.time() - start))
+        texts.extend(report(status, out))
 
     if watcher is not None:
         culprits = watcher.stop()

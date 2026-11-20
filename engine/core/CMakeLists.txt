@@ -57,16 +57,16 @@ elseif(NOT PRISMLAB_HEAP STREQUAL "mimalloc")
 endif()
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_core_tests DOCTEST LIBS engine::core engine::core_study SOURCES
+    engine_add_tests(engine_core_tests LIBS engine::core engine::core_study SOURCES
         tests/HashTests.cpp tests/ArenaTests.cpp tests/PoolTests.cpp tests/HandlePoolTests.cpp tests/SlotTableTests.cpp
         tests/ListSpanTests.cpp tests/StringPoolTests.cpp tests/LogAssertTests.cpp tests/MathTests.cpp
         tests/SimdMathTests.cpp tests/MathIdentityTests.cpp tests/MathKnownValueTests.cpp tests/AllocatorTests.cpp)
 endif()
 
 # Benchmark, not registered with CTest: the scalar reference against the SIMD paths of core/Math.h.
-# Run the Release build: simd_math_bench [elements] [repeats]. Add -mavx2 or -msse4.1 (or /arch:AVX2) to CMAKE_CXX_FLAGS to
+# Run the Release build: engine_core_simd_math_bench [elements] [repeats]. Add -mavx2 or -msse4.1 (or /arch:AVX2) to CMAKE_CXX_FLAGS to
 # measure those levels; -DPRISMLAB_SIMD_FORCE_SCALAR=1 measures the fallback.
-option(ENGINE_CORE_BENCH "Build simd_math_bench" ${PROJECT_IS_TOP_LEVEL})
+option(ENGINE_CORE_BENCH "Build engine_core_simd_math_bench" ${PROJECT_IS_TOP_LEVEL})
 if(ENGINE_CORE_BENCH)
-    engine_add_benchmark(simd_math_bench SOURCES bench/SimdMathBench.cpp LIBS engine::core)
+    engine_add_benchmark(engine_core_simd_math_bench SOURCES bench/SimdMathBench.cpp LIBS engine::core)
 endif()

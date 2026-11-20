@@ -19,7 +19,7 @@ struct UndoHistory;
 
 namespace jobs
 {
-class JobSystem;
+struct JobSystem;
 }  // namespace jobs
 
 namespace core

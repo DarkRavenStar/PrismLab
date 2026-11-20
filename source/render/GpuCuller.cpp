@@ -12,6 +12,7 @@
 #include <profile/Profile.h>
 
 #include "BufferGrowth.h"
+#include "ShaderBlobs.h"
 
 namespace render
 {
@@ -34,21 +35,6 @@ struct LevelParameters
 const char* const KERNEL_NAMES[CULL_KERNEL_COUNT] = { "CSReset", "CSCount", "CSOffsets", "CSScatter", "CSHistory" };
 constexpr u32 KERNEL_OFFSETS = 2;  // index of CSOffsets (a single thread)
 constexpr u32 KERNEL_HISTORY = 4;
-
-bool ReadBlob(const char* directory, const char* stem, const char* kernel, const char* extension, std::vector<u8>& out)
-{
-    char path[512];
-    std::snprintf(path, sizeof path, "%s/%s.%s.%s", directory, stem, kernel, extension);
-    size_t size = 0;
-    void* data = SDL_LoadFile(path, &size);
-    if (data == nullptr)
-    {
-        return false;
-    }
-    out.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
-    SDL_free(data);
-    return true;
-}
 
 // Makes `handle` a buffer of at least `bytes` (grown by half, BufferGrowth.h); the culler keeps no capacity of its own, so
 // the current size comes from the buffer record.
@@ -204,8 +190,7 @@ bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
     {
         std::vector<u8> spirv;
         std::vector<u8> dxil;
-        if (!ReadBlob(shaderDir, "Cull", KERNEL_NAMES[k], "spv", spirv) ||
-            !ReadBlob(shaderDir, "Cull", KERNEL_NAMES[k], "dxil", dxil))
+        if (!ReadShaderBlobPair(shaderDir, "Cull", KERNEL_NAMES[k], spirv, dxil))
         {
             DestroyGpuCuller(culler);
             return false;
@@ -237,8 +222,7 @@ bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
     {
         std::vector<u8> spirv;
         std::vector<u8> dxil;
-        if (!ReadBlob(shaderDir, "Hiz", "CSBuildLevel", "spv", spirv) ||
-            !ReadBlob(shaderDir, "Hiz", "CSBuildLevel", "dxil", dxil))
+        if (!ReadShaderBlobPair(shaderDir, "Hiz", "CSBuildLevel", spirv, dxil))
         {
             DestroyGpuCuller(culler);
             return false;

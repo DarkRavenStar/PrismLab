@@ -15,7 +15,7 @@ enum class Mode : u8
     ON,
 };
 
-//[[meta::struct[.Component = true, .DebugName = "Light settings"]]]
+//[[meta::struct[.Inspect = true, .DebugName = "Light settings"]]]
 struct Light
 {
     //[[meta::property[.Serialize = true]]]

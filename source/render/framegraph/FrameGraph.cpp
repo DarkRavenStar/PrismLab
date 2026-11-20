@@ -478,6 +478,7 @@ FrameGraphTexture AddTexture(
 template <typename Row>
 void AppendPassRow(const FrameGraphPassBuilder& builder, std::vector<Row>& rows, FrameGraphRange& range, const Row& row)
 {
+    MARK_UNUSED(builder);  // read only by the assert, which a Release build compiles out
     CORE_ASSERT_MESSAGE(builder.m_PassIndex + 1 == builder.m_Graph->m_Passes.size(), "frame graph: declare inside the pass's setup");
     if (range.m_Count == 0)
     {
@@ -581,8 +582,9 @@ u32 RunFrameGraphPrepares(const FrameGraph& graph, const RenderContext& context)
                 continue;
             }
             // The job name is a literal: the profiler keeps the pointer, and pass names die with the frame's graph.
-            context.m_Jobs->Submit
+            jobs::Submit
             (
+                *context.m_Jobs,
                 "render::FrameGraphPrepare",
                 &counter,
                 [pass]()
@@ -594,7 +596,7 @@ u32 RunFrameGraphPrepares(const FrameGraph& graph, const RenderContext& context)
     }
     if (context.m_Jobs != nullptr)
     {
-        context.m_Jobs->Wait(counter);
+        jobs::Wait(*context.m_Jobs, counter);
     }
     return preparedCount;
 }

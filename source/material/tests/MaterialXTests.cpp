@@ -15,7 +15,7 @@
 #include <material/NodeCatalog.h>
 #include <material/MaterialXDocument.h>
 #include <reflect/Registry.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 namespace fs = std::filesystem;
 using namespace material;
@@ -195,34 +195,34 @@ bool SameSurface(const MaterialSurface& a, const MaterialSurface& b)
 // The library boundary: .mtlx text <-> element table. Escaped attribute values come back decoded and are escaped again on
 // write; malformed text, a foreign root and a too-deep tree are an ERROR (the library's exception is caught); an xi:include
 // and a second element with an existing name are reported, not skipped quietly; an older version is upgraded.
-TEST_CASE(MaterialXDocumentReadsWritesAndRejects)
+TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 {
     mtlx::Document document;
     Report report;
     const char* good = "\xEF\xBB\xBF<?xml version=\"1.0\"?>\n<!-- c --><materialx version=\"1.39\">\n"
                        "  <constant name=\"c\" type=\"float\" doc=\"1 &amp; 2 &lt;&gt; &#65;&quot;\"><input name=\"value\" type=\"float\" value=\"0.5\" /></constant>"
                        "</materialx>";
-    TEST_REQUIRE(mtlx::ReadDocument(good, document, report));
+    REQUIRE(mtlx::ReadDocument(good, document, report));
     const mtlx::Element& root = document.m_Elements[document.m_Root];
-    TEST_CHECK(root.m_Category == "materialx" && root.m_Children.size() == 1);
+    CHECK((root.m_Category == "materialx" && root.m_Children.size() == 1));
     const mtlx::Element& constant = document.m_Elements[root.m_Children[0]];
-    TEST_CHECK(constant.m_Category == "constant" && constant.m_Name == "c");
-    TEST_CHECK(mtlx::AttributeOr(constant, "doc") == "1 & 2 <> A\"");
-    TEST_CHECK(mtlx::FindChild(document, root.m_Children[0], "input", "value") != mtlx::NO_ELEMENT);
+    CHECK((constant.m_Category == "constant" && constant.m_Name == "c"));
+    CHECK(mtlx::AttributeOr(constant, "doc") == "1 & 2 <> A\"");
+    CHECK(mtlx::FindChild(document, root.m_Children[0], "input", "value") != mtlx::NO_ELEMENT);
     std::string written;
-    TEST_REQUIRE(mtlx::WriteDocument(document, written, report));
+    REQUIRE(mtlx::WriteDocument(document, written, report));
     // & and " are escaped; < and > are written as they are: MaterialX patches its pugixml to allow angle brackets in
     // attribute values (thirdparty/materialx/source/MaterialXFormat/External/PugiXML/pugixml.cpp, text_output_escaped).
-    TEST_CHECK_MESSAGE(written.find("doc=\"1 &amp; 2 <> A&quot;\"") != std::string::npos, written.c_str());
+    CHECK_MESSAGE(written.find("doc=\"1 &amp; 2 <> A&quot;\"") != std::string::npos, written.c_str());
     mtlx::Document again;
-    TEST_REQUIRE(mtlx::ReadDocument(written, again, report));
-    TEST_CHECK(mtlx::AttributeOr(again.m_Elements[again.m_Elements[again.m_Root].m_Children[0]], "doc") == "1 & 2 <> A\"");
+    REQUIRE(mtlx::ReadDocument(written, again, report));
+    CHECK(mtlx::AttributeOr(again.m_Elements[again.m_Elements[again.m_Root].m_Children[0]], "doc") == "1 & 2 <> A\"");
 
     const char* bad[] = { "", "<a>", "<materialx></b>", "<materialx x=1/>", "<materialx x=\"1/>", "just text", "<other/>" };
     for (const char* text : bad)
     {
         Report badReport;
-        TEST_CHECK_MESSAGE(!mtlx::ReadDocument(text, document, badReport) && badReport.Count(Severity::ERROR) == 1, text);
+        CHECK_MESSAGE((!mtlx::ReadDocument(text, document, badReport) && badReport.Count(Severity::ERROR) == 1), text);
     }
     std::string deep = "<materialx version=\"1.39\">";
     for (u32 i = 0; i < 400; ++i)
@@ -235,76 +235,76 @@ TEST_CASE(MaterialXDocumentReadsWritesAndRejects)
     }
     deep += "</materialx>";
     Report deepReport;
-    TEST_CHECK(!mtlx::ReadDocument(deep, document, deepReport) && deepReport.Count(Severity::ERROR) == 1);
+    CHECK((!mtlx::ReadDocument(deep, document, deepReport) && deepReport.Count(Severity::ERROR) == 1));
 
     Report skippedReport;
     const char* skipped = "<materialx version=\"1.39\" xmlns:xi=\"http://www.w3.org/2001/XInclude\">"
                           "<xi:include href=\"C:/secret/other.mtlx\" />"
                           "<constant name=\"twice\" type=\"float\" /><constant name=\"twice\" type=\"color3\" /></materialx>";
-    TEST_REQUIRE(mtlx::ReadDocument(skipped, document, skippedReport));
-    TEST_CHECK(HasMessage(skippedReport, Severity::WARNING, "xi:include 'C:/secret/other.mtlx' is not followed"));
-    TEST_CHECK(HasMessage(skippedReport, Severity::WARNING, "constant 'twice' in <materialx> has the name of an earlier element"));
-    TEST_CHECK(document.m_Elements[document.m_Root].m_Children.size() == 1);
+    REQUIRE(mtlx::ReadDocument(skipped, document, skippedReport));
+    CHECK(HasMessage(skippedReport, Severity::WARNING, "xi:include 'C:/secret/other.mtlx' is not followed"));
+    CHECK(HasMessage(skippedReport, Severity::WARNING, "constant 'twice' in <materialx> has the name of an earlier element"));
+    CHECK(document.m_Elements[document.m_Root].m_Children.size() == 1);
 
     // MaterialX 1.38 is upgraded by the library on read.
     Report oldReport;
-    TEST_REQUIRE(mtlx::ReadDocument("<materialx version=\"1.38\"><constant name=\"c\" type=\"float\" /></materialx>", document, oldReport));
-    TEST_CHECK(mtlx::AttributeOr(document.m_Elements[document.m_Root], "version") == "1.39");
+    REQUIRE(mtlx::ReadDocument("<materialx version=\"1.38\"><constant name=\"c\" type=\"float\" /></materialx>", document, oldReport));
+    CHECK(mtlx::AttributeOr(document.m_Elements[document.m_Root], "version") == "1.39");
 
     // A table the library refuses (two children with one name) is an ERROR, not an exception.
     mtlx::Document twice = mtlx::MakeDocument();
     mtlx::AddElement(twice, twice.m_Root, "constant", "same");
     mtlx::AddElement(twice, twice.m_Root, "constant", "same");
     Report twiceReport;
-    TEST_CHECK(!mtlx::WriteDocument(twice, written, twiceReport) && twiceReport.Count(Severity::ERROR) == 1);
+    CHECK((!mtlx::WriteDocument(twice, written, twiceReport) && twiceReport.Count(Severity::ERROR) == 1));
 }
 
-TEST_CASE(ExportOfSampleMatchesGoldenAndIsWellFormed)
+TEST_CASE("ExportOfSampleMatchesGoldenAndIsWellFormed")
 {
     const MaterialDescription sample = MakeSampleDescription(Catalog(), "copper");
-    TEST_REQUIRE(sample.m_Nodes.size() == 8);
+    REQUIRE(sample.m_Nodes.size() == 8);
     std::string text;
     Report report;
-    TEST_REQUIRE(ExportMaterialX(sample, Catalog(), text, report));
+    REQUIRE(ExportMaterialX(sample, Catalog(), text, report));
     PrintReport(report);
-    TEST_CHECK(report.m_Messages.empty());
+    CHECK(report.m_Messages.empty());
     mtlx::Document document;
     Report readReport;
-    TEST_CHECK(mtlx::ReadDocument(text, document, readReport));
+    CHECK(mtlx::ReadDocument(text, document, readReport));
     PrintReport(readReport);
-    TEST_CHECK(readReport.m_Messages.empty());
-    TEST_CHECK(text.find("<open_pbr_surface") != std::string::npos);
-    TEST_CHECK(text.find("<surfacematerial") != std::string::npos);
-    TEST_CHECK(text.find("<checkerboard") != std::string::npos);
-    TEST_CHECK(text.find("<prism_fresnel") != std::string::npos);
-    TEST_CHECK(text.find("emission_luminance") != std::string::npos);
-    TEST_CHECK(MatchesGolden("copper.mtlx", text));
+    CHECK(readReport.m_Messages.empty());
+    CHECK(text.find("<open_pbr_surface") != std::string::npos);
+    CHECK(text.find("<surfacematerial") != std::string::npos);
+    CHECK(text.find("<checkerboard") != std::string::npos);
+    CHECK(text.find("<prism_fresnel") != std::string::npos);
+    CHECK(text.find("emission_luminance") != std::string::npos);
+    CHECK(MatchesGolden("copper.mtlx", text));
 }
 
-TEST_CASE(SampleRoundTripsAndEvaluatesTheSame)
+TEST_CASE("SampleRoundTripsAndEvaluatesTheSame")
 {
     const MaterialDescription sample = MakeSampleDescription(Catalog(), "copper");
     std::string text;
     Report report;
-    TEST_REQUIRE(ExportMaterialX(sample, Catalog(), text, report));
+    REQUIRE(ExportMaterialX(sample, Catalog(), text, report));
     MaterialDescription back;
     Report importReport;
-    TEST_REQUIRE(ImportMaterialX(text, Catalog(), {}, back, importReport));
+    REQUIRE(ImportMaterialX(text, Catalog(), {}, back, importReport));
     std::string difference;
-    TEST_CHECK_MESSAGE(AreEquivalent(sample, back, Catalog(), 1e-6f, &difference), difference.c_str());
-    TEST_CHECK(importReport.Count(Severity::WARNING) == 0 && importReport.Count(Severity::ERROR) == 0);
-    TEST_CHECK(IsNear(back.m_Nodes[1].m_Position.x, 300.0f) && IsNear(back.m_Nodes[3].m_Position.y, 540.0f));
+    CHECK_MESSAGE(AreEquivalent(sample, back, Catalog(), 1e-6f, &difference), difference.c_str());
+    CHECK((importReport.Count(Severity::WARNING) == 0 && importReport.Count(Severity::ERROR) == 0));
+    CHECK((IsNear(back.m_Nodes[1].m_Position.x, 300.0f) && IsNear(back.m_Nodes[3].m_Position.y, 540.0f)));
     MaterialSurface before;
     MaterialSurface after;
-    TEST_REQUIRE(Evaluate(sample, before) && Evaluate(back, after));
-    TEST_CHECK(SameSurface(before, after));
+    REQUIRE((Evaluate(sample, before) && Evaluate(back, after)));
+    CHECK(SameSurface(before, after));
     // A second pass is a fixed point: the text does not change.
     std::string again;
-    TEST_REQUIRE(ExportMaterialX(back, Catalog(), again, report));
-    TEST_CHECK(again == text);
+    REQUIRE(ExportMaterialX(back, Catalog(), again, report));
+    CHECK(again == text);
 }
 
-TEST_CASE(ExportConvertsTypesAndWarnsForUnknownNodes)
+TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 {
     // float -> colour and colour -> vec3 links need MaterialX convert nodes; a node without a mapping is reported.
     MaterialDescription description;
@@ -316,16 +316,13 @@ TEST_CASE(ExportConvertsTypesAndWarnsForUnknownNodes)
     description.m_Links = { { 0, 0, 2, 0 }, { 1, 0, 3, 0 } };  // float -> colour input, colour -> vec3 input
     std::string text;
     Report report;
-    TEST_REQUIRE(ExportMaterialX(description, Catalog(), text, report));
-    TEST_CHECK(text.find("<convert") != std::string::npos);
+    REQUIRE(ExportMaterialX(description, Catalog(), text, report));
+    CHECK(text.find("<convert") != std::string::npos);
     MaterialDescription back;
     Report importReport;
     // No surface in this file: the importer says so with an ERROR and fails.
-    TEST_CHECK
-    (
-        !ImportMaterialX(text, Catalog(), {}, back, importReport) &&
-        HasMessage(importReport, Severity::ERROR, "no surface shader")
-    );
+    CHECK((!ImportMaterialX(text, Catalog(), {}, back, importReport) &&
+        HasMessage(importReport, Severity::ERROR, "no surface shader")));
 
     // A catalogue row without a mapping.
     NodeCatalog extended = Catalog();
@@ -343,24 +340,23 @@ TEST_CASE(ExportConvertsTypesAndWarnsForUnknownNodes)
     MaterialDescription withMystery;
     withMystery.m_Nodes = { { extended.Count() - 1, {} } };
     Report mysteryReport;
-    TEST_CHECK(ExportMaterialX(withMystery, extended, text, mysteryReport));
-    TEST_CHECK(HasMessage(mysteryReport, Severity::WARNING, "no MaterialX equivalent"));
+    CHECK(ExportMaterialX(withMystery, extended, text, mysteryReport));
+    CHECK(HasMessage(mysteryReport, Severity::WARNING, "no MaterialX equivalent"));
     // Invalid links are an ERROR, not a crash.
     MaterialDescription broken;
     broken.m_Nodes = { { value, {} } };
     broken.m_Links = { { 0, 0, 5, 0 } };
     Report brokenReport;
-    TEST_CHECK(!ExportMaterialX(broken, Catalog(), text, brokenReport) && brokenReport.Count(Severity::ERROR) == 1);
+    CHECK((!ExportMaterialX(broken, Catalog(), text, brokenReport) && brokenReport.Count(Severity::ERROR) == 1));
 }
 
-TEST_CASE(ImportsOpenPbrFixture)
+TEST_CASE("ImportsOpenPbrFixture")
 {
     MaterialDescription d;
     Report report;
-    TEST_REQUIRE(ImportMaterialX(Fixture("open_pbr_basic.mtlx"), Catalog(), {}, d, report));
+    REQUIRE(ImportMaterialX(Fixture("open_pbr_basic.mtlx"), Catalog(), {}, d, report));
     PrintReport(report);
-    TEST_CHECK
-    (
+    CHECK(
         d.m_Nodes.size() == 6
     );  // uv, image, constant, multiply (colour), surface, output; the vector2 multiply is folded
     const u32 image = FindNode(d, "ImageTexture");
@@ -368,100 +364,84 @@ TEST_CASE(ImportsOpenPbrFixture)
     const u32 surface = FindNode(d, "OpenPbrSurface");
     const u32 output = FindNode(d, "MaterialOutput");
     const u32 tinted = FindNode(d, "MultiplyColor");
-    TEST_REQUIRE
-    (
-        image != 0xffffffffu && uv != 0xffffffffu && surface != 0xffffffffu && output != 0xffffffffu &&
-        tinted != 0xffffffffu
-    );
-    TEST_CHECK(LinkedFrom(d, image, 0) == uv);
-    TEST_CHECK(ValueIs(d, image, 1, 3.0f) && ValueIs(d, image, 2, 0.0f));
-    TEST_CHECK(LinkedFrom(d, tinted, 0) == image && LinkedFrom(d, tinted, 1) == FindNode(d, "Rgb"));
-    TEST_CHECK(LinkedFrom(d, surface, 0) == tinted && LinkedFrom(d, output, 0) == surface);
-    TEST_CHECK(ValueIs(d, surface, 1, 0.6f) && ValueIs(d, surface, 2, 0.45f) && ValueIs(d, surface, 3, 1.4f));
-    TEST_CHECK(ValueIs(d, surface, 4, 1.0f, 0.5f, 0.0f));  // emission_color 0.5, 0.25, 0 x luminance 2
-    TEST_CHECK(ValueIs(d, surface, 6, 0.9f));
-    TEST_CHECK(IsNear(d.m_Nodes[image].m_Position.x, 400.0f) && IsNear(d.m_Nodes[uv].m_Position.y, 200.0f));
-    TEST_CHECK(report.Count(Severity::WARNING) == 0 && report.Count(Severity::ERROR) == 0);
-    TEST_CHECK(HasMessage(report, Severity::INFO, "texture slot 0"));
+    REQUIRE((image != 0xffffffffu && uv != 0xffffffffu && surface != 0xffffffffu && output != 0xffffffffu &&
+        tinted != 0xffffffffu));
+    CHECK(LinkedFrom(d, image, 0) == uv);
+    CHECK((ValueIs(d, image, 1, 3.0f) && ValueIs(d, image, 2, 0.0f)));
+    CHECK((LinkedFrom(d, tinted, 0) == image && LinkedFrom(d, tinted, 1) == FindNode(d, "Rgb")));
+    CHECK((LinkedFrom(d, surface, 0) == tinted && LinkedFrom(d, output, 0) == surface));
+    CHECK((ValueIs(d, surface, 1, 0.6f) && ValueIs(d, surface, 2, 0.45f) && ValueIs(d, surface, 3, 1.4f)));
+    CHECK(ValueIs(d, surface, 4, 1.0f, 0.5f, 0.0f));  // emission_color 0.5, 0.25, 0 x luminance 2
+    CHECK(ValueIs(d, surface, 6, 0.9f));
+    CHECK((IsNear(d.m_Nodes[image].m_Position.x, 400.0f) && IsNear(d.m_Nodes[uv].m_Position.y, 200.0f)));
+    CHECK((report.Count(Severity::WARNING) == 0 && report.Count(Severity::ERROR) == 0));
+    CHECK(HasMessage(report, Severity::INFO, "texture slot 0"));
     MaterialSurface surfaceValues;
-    TEST_CHECK
-    (
-        Evaluate(d, surfaceValues) && IsNear(surfaceValues.m_BaseMetalness, 0.6f) &&
-        IsNear(surfaceValues.m_EmissionColor.m_Y, 0.5f)
-    );
+    CHECK((Evaluate(d, surfaceValues) && IsNear(surfaceValues.m_BaseMetalness, 0.6f) &&
+        IsNear(surfaceValues.m_EmissionColor.m_Y, 0.5f)));
 }
 
-TEST_CASE(ImportsStandardSurfaceThroughNodegraph)
+TEST_CASE("ImportsStandardSurfaceThroughNodegraph")
 {
     MaterialDescription d;
     Report report;
-    TEST_REQUIRE(ImportMaterialX(Fixture("standard_surface.mtlx"), Catalog(), {}, d, report));
+    REQUIRE(ImportMaterialX(Fixture("standard_surface.mtlx"), Catalog(), {}, d, report));
     PrintReport(report);
     const u32 surface = FindNode(d, "OpenPbrSurface");
     const u32 weight = FindNode(d, "MultiplyColor");  // base (0.5) x base_color
-    TEST_REQUIRE(surface != 0xffffffffu && weight != 0xffffffffu);
-    TEST_CHECK
-    (
-        LinkedFrom(d, surface, 0) == weight && LinkedFrom(d, weight, 0) == FindNode(d, "Rgb") &&
-        ValueIs(d, weight, 1, 0.5f, 0.5f, 0.5f)
-    );
-    TEST_CHECK(ValueIs(d, FindNode(d, "Rgb"), 0, 0.2f, 0.4f, 0.8f));
-    TEST_CHECK(ValueIs(d, surface, 1, 1.0f) && ValueIs(d, surface, 2, 0.4f) && ValueIs(d, surface, 3, 1.45f));
-    TEST_CHECK(ValueIs(d, surface, 4, 0.5f, 0.25f, 0.0f));  // emission 0.5 x emission_color
-    TEST_CHECK(ValueIs(d, surface, 6, 0.5f));  // mean of the coloured opacity
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "opacity has different channels"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "'coat'"));
-    TEST_CHECK(report.Count(Severity::WARNING) == 2);
+    REQUIRE((surface != 0xffffffffu && weight != 0xffffffffu));
+    CHECK((LinkedFrom(d, surface, 0) == weight && LinkedFrom(d, weight, 0) == FindNode(d, "Rgb") &&
+        ValueIs(d, weight, 1, 0.5f, 0.5f, 0.5f)));
+    CHECK(ValueIs(d, FindNode(d, "Rgb"), 0, 0.2f, 0.4f, 0.8f));
+    CHECK((ValueIs(d, surface, 1, 1.0f) && ValueIs(d, surface, 2, 0.4f) && ValueIs(d, surface, 3, 1.45f)));
+    CHECK(ValueIs(d, surface, 4, 0.5f, 0.25f, 0.0f));  // emission 0.5 x emission_color
+    CHECK(ValueIs(d, surface, 6, 0.5f));  // mean of the coloured opacity
+    CHECK(HasMessage(report, Severity::WARNING, "opacity has different channels"));
+    CHECK(HasMessage(report, Severity::WARNING, "'coat'"));
+    CHECK(report.Count(Severity::WARNING) == 2);
 }
 
-TEST_CASE(ImportsGltfPbr)
+TEST_CASE("ImportsGltfPbr")
 {
     MaterialDescription d;
     Report report;
-    TEST_REQUIRE(ImportMaterialX(Fixture("gltf_pbr.mtlx"), Catalog(), {}, d, report));
+    REQUIRE(ImportMaterialX(Fixture("gltf_pbr.mtlx"), Catalog(), {}, d, report));
     const u32 surface = FindNode(d, "OpenPbrSurface");
-    TEST_REQUIRE(surface != 0xffffffffu && d.m_Nodes.size() == 2);
-    TEST_CHECK
-    (
-        ValueIs(d, surface, 0, 0.9f, 0.1f, 0.1f) && ValueIs(d, surface, 1, 0.2f) && ValueIs(d, surface, 2, 0.7f)
-    );
-    TEST_CHECK
-    (
-        ValueIs(d, surface, 3, 1.5f) && ValueIs(d, surface, 4, 0.2f, 0.4f, 0.6f) && ValueIs(d, surface, 6, 0.8f)
-    );
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "'occlusion'") && report.Count(Severity::WARNING) == 1);
+    REQUIRE((surface != 0xffffffffu && d.m_Nodes.size() == 2));
+    CHECK((ValueIs(d, surface, 0, 0.9f, 0.1f, 0.1f) && ValueIs(d, surface, 1, 0.2f) && ValueIs(d, surface, 2, 0.7f)));
+    CHECK((ValueIs(d, surface, 3, 1.5f) && ValueIs(d, surface, 4, 0.2f, 0.4f, 0.6f) && ValueIs(d, surface, 6, 0.8f)));
+    CHECK((HasMessage(report, Severity::WARNING, "'occlusion'") && report.Count(Severity::WARNING) == 1));
 }
 
-TEST_CASE(ImportReportsUnsupportedNodes)
+TEST_CASE("ImportReportsUnsupportedNodes")
 {
     MaterialDescription d;
     Report report;
-    TEST_REQUIRE(ImportMaterialX(Fixture("unsupported_nodes.mtlx"), Catalog(), {}, d, report));
+    REQUIRE(ImportMaterialX(Fixture("unsupported_nodes.mtlx"), Catalog(), {}, d, report));
     PrintReport(report);
-    TEST_CHECK(d.m_Nodes.size() == 3);  // image, surface, material: the second material is not read
+    CHECK(d.m_Nodes.size() == 3);  // image, surface, material: the second material is not read
     const u32 surface = FindNode(d, "OpenPbrSurface");
-    TEST_REQUIRE(surface != 0xffffffffu);
-    TEST_CHECK(LinkedFrom(d, surface, 0) == FindNode(d, "ImageTexture"));
-    TEST_CHECK(LinkedFrom(d, surface, 2) == 0xffffffffu && ValueIs(d, surface, 2, 0.3f));  // ramp: default kept
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "unsupported node ramplr 'roughness_ramp'"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "unsupported node add 'grain_plus'"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "unsupported node noise3d 'grain'"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "uaddressmode 'clamp'"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "'fuzz_weight'"));
-    TEST_CHECK(!HasMessage(report, Severity::WARNING, "transmission_weight"));
-    TEST_CHECK(HasMessage(report, Severity::INFO, "2 materials: 'M_a' imported, not imported: M_b"));
+    REQUIRE(surface != 0xffffffffu);
+    CHECK(LinkedFrom(d, surface, 0) == FindNode(d, "ImageTexture"));
+    CHECK((LinkedFrom(d, surface, 2) == 0xffffffffu && ValueIs(d, surface, 2, 0.3f)));  // ramp: default kept
+    CHECK(HasMessage(report, Severity::WARNING, "unsupported node ramplr 'roughness_ramp'"));
+    CHECK(HasMessage(report, Severity::WARNING, "unsupported node add 'grain_plus'"));
+    CHECK(HasMessage(report, Severity::WARNING, "unsupported node noise3d 'grain'"));
+    CHECK(HasMessage(report, Severity::WARNING, "uaddressmode 'clamp'"));
+    CHECK(HasMessage(report, Severity::WARNING, "'fuzz_weight'"));
+    CHECK(!HasMessage(report, Severity::WARNING, "transmission_weight"));
+    CHECK(HasMessage(report, Severity::INFO, "2 materials: 'M_a' imported, not imported: M_b"));
     MaterialSurface surfaceValues;
-    TEST_CHECK(Evaluate(d, surfaceValues));  // the result still compiles and runs
+    CHECK(Evaluate(d, surfaceValues));  // the result still compiles and runs
 
     MaterialDescription second;
     Report secondReport;
-    TEST_REQUIRE
-    (
+    REQUIRE(
         ImportMaterialX(Fixture("unsupported_nodes.mtlx"), Catalog(), { .m_MaterialName = "M_b" }, second, secondReport)
     );
-    TEST_CHECK(second.m_Nodes.size() == 2 && ValueIs(second, FindNode(second, "OpenPbrSurface"), 0, 0.0f, 1.0f, 0.0f));
+    CHECK((second.m_Nodes.size() == 2 && ValueIs(second, FindNode(second, "OpenPbrSurface"), 0, 0.0f, 1.0f, 0.0f)));
     Report missingReport;
-    TEST_CHECK(!ImportMaterialX
+    CHECK(!ImportMaterialX
     (
         Fixture("unsupported_nodes.mtlx"),
         Catalog(),
@@ -471,38 +451,26 @@ TEST_CASE(ImportReportsUnsupportedNodes)
     ));
 }
 
-TEST_CASE(ImportRejectsMalformedAndSurvivesTruncation)
+TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 {
     MaterialDescription d;
     Report report;
-    TEST_CHECK
-    (
-        !ImportMaterialX("not xml at all", Catalog(), {}, d, report) &&
-        HasMessage(report, Severity::ERROR, "not valid XML")
-    );
+    CHECK((!ImportMaterialX("not xml at all", Catalog(), {}, d, report) &&
+        HasMessage(report, Severity::ERROR, "not valid XML")));
     Report rootReport;
-    TEST_CHECK
-    (
-        !ImportMaterialX("<other/>", Catalog(), {}, d, rootReport) &&
-        HasMessage(rootReport, Severity::ERROR, "not <materialx>")
-    );
+    CHECK((!ImportMaterialX("<other/>", Catalog(), {}, d, rootReport) &&
+        HasMessage(rootReport, Severity::ERROR, "not <materialx>")));
     Report emptyReport;
-    TEST_CHECK
-    (
-        !ImportMaterialX("<materialx version=\"1.39\"/>", Catalog(), {}, d, emptyReport) &&
-        emptyReport.Count(Severity::ERROR) == 1
-    );
+    CHECK((!ImportMaterialX("<materialx version=\"1.39\"/>", Catalog(), {}, d, emptyReport) &&
+        emptyReport.Count(Severity::ERROR) == 1));
     // A surface with no material gets a MaterialOutput; a link to a missing node and a bad value are warnings, not failures.
     const char* loose = "<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\">"
                         "<input name=\"base_color\" type=\"color3\" nodename=\"missing\" />"
                         "<input name=\"base_metalness\" type=\"float\" value=\"abc\" /></open_pbr_surface></materialx>";
     Report looseReport;
-    TEST_REQUIRE(ImportMaterialX(loose, Catalog(), {}, d, looseReport));
-    TEST_CHECK
-    (
-        d.m_Nodes.size() == 2 && looseReport.Count(Severity::WARNING) == 2 &&
-        HasMessage(looseReport, Severity::INFO, "MaterialOutput was added")
-    );
+    REQUIRE(ImportMaterialX(loose, Catalog(), {}, d, looseReport));
+    CHECK((d.m_Nodes.size() == 2 && looseReport.Count(Severity::WARNING) == 2 &&
+        HasMessage(looseReport, Severity::INFO, "MaterialOutput was added")));
 
     // Every prefix of a real file either imports or fails with an ERROR; never a crash.
     const std::string text = Fixture("open_pbr_basic.mtlx");
@@ -512,12 +480,12 @@ TEST_CASE(ImportRejectsMalformedAndSurvivesTruncation)
         MaterialDescription truncated;
         const bool isOk =
             ImportMaterialX(std::string_view(text).substr(0, length), Catalog(), {}, truncated, truncatedReport);
-        TEST_CHECK(isOk || truncatedReport.Count(Severity::ERROR) > 0);
+        CHECK((isOk || truncatedReport.Count(Severity::ERROR) > 0));
     }
 }
 
 // A boolean reads as 0 or 1 (it used to warn "cannot be read"); nan, inf, hex floats and trailing text are not numbers.
-TEST_CASE(ImportReadsBooleansAndRejectsNonFiniteNumbers)
+TEST_CASE("ImportReadsBooleansAndRejectsNonFiniteNumbers")
 {
     auto importMetalness = [](const char* type, const char* value, MaterialDescription& d, Report& report)
     {
@@ -530,40 +498,40 @@ TEST_CASE(ImportReadsBooleansAndRejectsNonFiniteNumbers)
     {
         MaterialDescription d;
         Report report;
-        TEST_REQUIRE(importMetalness("boolean", "true", d, report));
+        REQUIRE(importMetalness("boolean", "true", d, report));
         const u32 surface = FindNode(d, "OpenPbrSurface");
-        TEST_CHECK(surface != 0xffffffffu && report.Count(Severity::WARNING) == 0);
-        TEST_CHECK(ValueIs(d, surface, metalnessInput, 1.0f));
+        CHECK((surface != 0xffffffffu && report.Count(Severity::WARNING) == 0));
+        CHECK(ValueIs(d, surface, metalnessInput, 1.0f));
     }
     {
         MaterialDescription d;
         Report report;
-        TEST_REQUIRE(importMetalness("boolean", "false", d, report));
-        TEST_CHECK(report.Count(Severity::WARNING) == 0 && ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, 0.0f));
+        REQUIRE(importMetalness("boolean", "false", d, report));
+        CHECK((report.Count(Severity::WARNING) == 0 && ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, 0.0f)));
     }
     for (const char* value : { "nan", "inf", "-inf", "infinity", "0x1p3", "1.5abc", "1e999" })
     {
         MaterialDescription d;
         Report report;
-        TEST_REQUIRE(importMetalness("float", value, d, report));
-        TEST_CHECK(HasMessage(report, Severity::WARNING, "cannot be read"));
+        REQUIRE(importMetalness("float", value, d, report));
+        CHECK(HasMessage(report, Severity::WARNING, "cannot be read"));
         // The rejected value leaves the input at its catalogue default.
         const Vec4 defaultValue = Catalog().m_Sockets.m_Default[Catalog().m_InputBegin[FindNodeType(Catalog(), "OpenPbrSurface")] + metalnessInput];
-        TEST_CHECK(ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, defaultValue.m_X));
+        CHECK(ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, defaultValue.m_X));
     }
     {
         MaterialDescription d;
         Report report;
-        TEST_REQUIRE(importMetalness("boolean", "maybe", d, report));
-        TEST_CHECK(HasMessage(report, Severity::WARNING, "cannot be read"));
+        REQUIRE(importMetalness("boolean", "maybe", d, report));
+        CHECK(HasMessage(report, Severity::WARNING, "cannot be read"));
     }
 }
 
 // A link or value that names a node outside the description is reported with its index, never indexed.
-TEST_CASE(BuildGraphRejectsBadIndicesAndNamesTheFailingLink)
+TEST_CASE("BuildGraphRejectsBadIndicesAndNamesTheFailingLink")
 {
     MaterialDescription d = MakeSampleDescription(Catalog(), "copper");
-    TEST_REQUIRE(!d.m_Nodes.empty() && d.m_Links.size() >= 3);
+    REQUIRE((!d.m_Nodes.empty() && d.m_Links.size() >= 3));
     const auto build = [&](const MaterialDescription& description, u32* failedLink)
     {
         graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules() });
@@ -573,21 +541,21 @@ TEST_CASE(BuildGraphRejectsBadIndicesAndNamesTheFailingLink)
         return error;
     };
     u32 failedLink = NO_FAILED_LINK;
-    TEST_CHECK(build(d, &failedLink) == graph::Error::NONE && failedLink == NO_FAILED_LINK);
+    CHECK((build(d, &failedLink) == graph::Error::NONE && failedLink == NO_FAILED_LINK));
     MaterialDescription badNode = d;
     badNode.m_Links[2].m_FromNode = 9999;
-    TEST_CHECK(build(badNode, &failedLink) == graph::Error::INVALID_ARGUMENT && failedLink == 2);
+    CHECK((build(badNode, &failedLink) == graph::Error::INVALID_ARGUMENT && failedLink == 2));
     MaterialDescription badSocket = d;
     badSocket.m_Links[1].m_ToInput = 200;
     failedLink = NO_FAILED_LINK;
-    TEST_CHECK(build(badSocket, &failedLink) != graph::Error::NONE && failedLink == 1);
+    CHECK((build(badSocket, &failedLink) != graph::Error::NONE && failedLink == 1));
     MaterialDescription badValue = d;
     badValue.m_Values[0].m_Node = 9999;
     failedLink = NO_FAILED_LINK;
-    TEST_CHECK(build(badValue, &failedLink) == graph::Error::INVALID_ARGUMENT && failedLink == NO_FAILED_LINK);
+    CHECK((build(badValue, &failedLink) == graph::Error::INVALID_ARGUMENT && failedLink == NO_FAILED_LINK));
 }
 
-TEST_CASE(ExportedTextureSlotsAndScaleRoundTrip)
+TEST_CASE("ExportedTextureSlotsAndScaleRoundTrip")
 {
     MaterialDescription d;
     d.m_Nodes = { { FindNodeType(Catalog(), "ImageTexture"), {} },
@@ -598,20 +566,17 @@ TEST_CASE(ExportedTextureSlotsAndScaleRoundTrip)
     d.m_Links = { { 0, 0, 2, 0 }, { 1, 0, 2, 4 }, { 2, 0, 3, 0 } };
     std::string text;
     Report report;
-    TEST_REQUIRE(ExportMaterialX(d, Catalog(), text, report));
-    TEST_CHECK
-    (
-        text.find("prismlab-slot-3.png") != std::string::npos && text.find("prismlab-slot-1.png") != std::string::npos
-    );
+    REQUIRE(ExportMaterialX(d, Catalog(), text, report));
+    CHECK((text.find("prismlab-slot-3.png") != std::string::npos && text.find("prismlab-slot-1.png") != std::string::npos));
     MaterialDescription back;
     Report importReport;
-    TEST_REQUIRE(ImportMaterialX(text, Catalog(), {}, back, importReport));
+    REQUIRE(ImportMaterialX(text, Catalog(), {}, back, importReport));
     std::string difference;
-    TEST_CHECK_MESSAGE(AreEquivalent(d, back, Catalog(), 1e-6f, &difference), difference.c_str());
-    TEST_CHECK(importReport.m_Messages.empty());
+    CHECK_MESSAGE(AreEquivalent(d, back, Catalog(), 1e-6f, &difference), difference.c_str());
+    CHECK(importReport.m_Messages.empty());
 }
 
-TEST_CASE(BatchImportAndExportRunOnTheCallersJobSystem)
+TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")
 {
     // The same files imported serially and on a job system with workers give the same descriptions and reports.
     const std::string files[4] = { Fixture("open_pbr_basic.mtlx"),
@@ -630,13 +595,12 @@ TEST_CASE(BatchImportAndExportRunOnTheCallersJobSystem)
     for (u32 i = 0; i < 8; ++i)
     {
         std::string difference;
-        TEST_CHECK(serial[i].m_IsOk && parallel[i].m_IsOk);
-        TEST_CHECK_MESSAGE
-        (
+        CHECK((serial[i].m_IsOk && parallel[i].m_IsOk));
+        CHECK_MESSAGE(
             AreEquivalent(serial[i].m_Description, parallel[i].m_Description, Catalog(), 0.0f, &difference),
             difference.c_str()
         );
-        TEST_CHECK(serial[i].m_Report.m_Messages.size() == parallel[i].m_Report.m_Messages.size());
+        CHECK(serial[i].m_Report.m_Messages.size() == parallel[i].m_Report.m_Messages.size());
     }
     std::vector<ExportBatchItem> exports(8);
     for (u32 i = 0; i < 8; ++i)
@@ -648,11 +612,8 @@ TEST_CASE(BatchImportAndExportRunOnTheCallersJobSystem)
     {
         std::string again;
         Report report;
-        TEST_CHECK
-        (
-            exports[i].m_IsOk && ExportMaterialX(serial[i].m_Description, Catalog(), again, report) &&
-            again == exports[i].m_Text
-        );
+        CHECK((exports[i].m_IsOk && ExportMaterialX(serial[i].m_Description, Catalog(), again, report) &&
+            again == exports[i].m_Text));
     }
 }
 
@@ -660,7 +621,7 @@ TEST_CASE(BatchImportAndExportRunOnTheCallersJobSystem)
 // `default`, a third input on a two-input node, a surfacematerial's `displacementshader`), an output name the node does
 // not have, a texture slot past the last one, a second node with an existing name. Each is a WARNING now, and what is kept
 // survives an export and a second import unchanged and without warnings.
-TEST_CASE(ImportReportsWhatItDropsAndTheRestRoundTrips)
+TEST_CASE("ImportReportsWhatItDropsAndTheRestRoundTrips")
 {
     const char* text =
         "<materialx version=\"1.39\">"
@@ -677,55 +638,49 @@ TEST_CASE(ImportReportsWhatItDropsAndTheRestRoundTrips)
         "</materialx>";
     MaterialDescription d;
     Report report;
-    TEST_REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
+    REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
     PrintReport(report);
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "image 'img': input 'default' has no equivalent"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "multiply 'tint': input 'in3' has no equivalent"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "surfacematerial 'm': input 'displacementshader' has no equivalent"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "reads output 'outw' of separate3 'split', which has no such output"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "'prismlab-slot-12.png' names a texture slot past the last one"));
-    TEST_CHECK(HasMessage(report, Severity::WARNING, "constant 'tint' in <materialx> has the name of an earlier element"));
-    TEST_CHECK(report.Count(Severity::WARNING) == 6 && report.Count(Severity::ERROR) == 0);
+    CHECK(HasMessage(report, Severity::WARNING, "image 'img': input 'default' has no equivalent"));
+    CHECK(HasMessage(report, Severity::WARNING, "multiply 'tint': input 'in3' has no equivalent"));
+    CHECK(HasMessage(report, Severity::WARNING, "surfacematerial 'm': input 'displacementshader' has no equivalent"));
+    CHECK(HasMessage(report, Severity::WARNING, "reads output 'outw' of separate3 'split', which has no such output"));
+    CHECK(HasMessage(report, Severity::WARNING, "'prismlab-slot-12.png' names a texture slot past the last one"));
+    CHECK(HasMessage(report, Severity::WARNING, "constant 'tint' in <materialx> has the name of an earlier element"));
+    CHECK((report.Count(Severity::WARNING) == 6 && report.Count(Severity::ERROR) == 0));
     const u32 image = FindNode(d, "ImageTexture");
     const u32 surface = FindNode(d, "OpenPbrSurface");
-    TEST_REQUIRE(image != 0xffffffffu && surface != 0xffffffffu && FindNode(d, "Value") == 0xffffffffu);
-    TEST_CHECK(ValueIs(d, image, 2, 3.0f));  // the last slot
-    TEST_CHECK(LinkedFrom(d, surface, 0) == FindNode(d, "MultiplyColor") && LinkedFrom(d, surface, 1) == 0xffffffffu);
+    REQUIRE((image != 0xffffffffu && surface != 0xffffffffu && FindNode(d, "Value") == 0xffffffffu));
+    CHECK(ValueIs(d, image, 2, 3.0f));  // the last slot
+    CHECK((LinkedFrom(d, surface, 0) == FindNode(d, "MultiplyColor") && LinkedFrom(d, surface, 1) == 0xffffffffu));
 
     std::string written;
     Report exportReport;
-    TEST_REQUIRE(ExportMaterialX(d, Catalog(), written, exportReport));
-    TEST_CHECK(exportReport.m_Messages.empty());
+    REQUIRE(ExportMaterialX(d, Catalog(), written, exportReport));
+    CHECK(exportReport.m_Messages.empty());
     MaterialDescription back;
     Report backReport;
-    TEST_REQUIRE(ImportMaterialX(written, Catalog(), {}, back, backReport));
+    REQUIRE(ImportMaterialX(written, Catalog(), {}, back, backReport));
     PrintReport(backReport);
     std::string difference;
-    TEST_CHECK_MESSAGE(AreEquivalent(d, back, Catalog(), 1e-6f, &difference), difference.c_str());
-    TEST_CHECK(backReport.Count(Severity::WARNING) == 0 && backReport.Count(Severity::ERROR) == 0);
+    CHECK_MESSAGE(AreEquivalent(d, back, Catalog(), 1e-6f, &difference), difference.c_str());
+    CHECK((backReport.Count(Severity::WARNING) == 0 && backReport.Count(Severity::ERROR) == 0));
 }
 
-TEST_CASE(CatalogueCarriesTheMaterialXMapping)
+TEST_CASE("CatalogueCarriesTheMaterialXMapping")
 {
     // The mapping is data of the node records (nodes/material_nodes.meta), read through the reflected catalogue.
     const NodeCatalog& c = Catalog();
     const u32 mix = FindNodeType(c, "MixColor");
-    TEST_REQUIRE(mix != INVALID_TYPE);
-    TEST_CHECK
-    (
-        c.m_MaterialXCategory[mix] == "mix" && c.m_MaterialXType[mix] == "color3" &&
-        c.m_MaterialXForm[mix] == MaterialXForm::DIRECT
-    );
-    TEST_CHECK
-    (
-        c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix]] == "mix" &&
-        c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix] + 1] == "bg"
-    );
+    REQUIRE(mix != INVALID_TYPE);
+    CHECK((c.m_MaterialXCategory[mix] == "mix" && c.m_MaterialXType[mix] == "color3" &&
+        c.m_MaterialXForm[mix] == MaterialXForm::DIRECT));
+    CHECK((c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix]] == "mix" &&
+        c.m_Sockets.m_MaterialXName[c.m_InputBegin[mix] + 1] == "bg"));
     const u32 separate = FindNodeType(c, "SeparateXyz");
-    TEST_CHECK(c.m_Sockets.m_MaterialXName[c.m_OutputBegin[separate] + 2] == "outz");
+    CHECK(c.m_Sockets.m_MaterialXName[c.m_OutputBegin[separate] + 2] == "outz");
     // every catalogue kind is mapped, so none is ever skipped on export
     for (u32 kind = 0; kind < c.Count(); ++kind)
     {
-        TEST_CHECK_MESSAGE(c.m_MaterialXForm[kind] != MaterialXForm::NONE, c.m_Name[kind].c_str());
+        CHECK_MESSAGE(c.m_MaterialXForm[kind] != MaterialXForm::NONE, c.m_Name[kind].c_str());
     }
 }

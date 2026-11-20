@@ -20,6 +20,45 @@ constexpr std::string_view TAG_ENUM = "META_ENUM";
 constexpr std::string_view TAG_PROPERTY = "META_PROPERTY";
 constexpr std::string_view TAG_PREFIX = "META_";
 
+// The entity store markers (engine/entities/ComponentCategory.h) and the entities::ComponentCategory value each one stands for.
+struct EntityMarker
+{
+    std::string_view m_Name;
+    std::string_view m_Category;
+};
+
+constexpr EntityMarker ENTITIES_MARKERS[] = {
+    { "ENTITIES_COMPONENT", "DATA" },
+    { "ENTITIES_TAG", "TAG" },
+    { "ENTITIES_SINGLETON", "SINGLETON" },
+};
+
+const EntityMarker* FindEntityMarker(std::string_view word)
+{
+    for (const EntityMarker& marker : ENTITIES_MARKERS)
+    {
+        if (marker.m_Name == word)
+        {
+            return &marker;
+        }
+    }
+    return nullptr;
+}
+
+// True when the text holds a marker name (ENTITIES_TAG): the quick test before tokenizing a file without META_ tags. The bare
+// name, not the call, so a marker written without its parentheses is parsed and reported.
+bool HasEntityMarkers(std::string_view text)
+{
+    for (const EntityMarker& marker : ENTITIES_MARKERS)
+    {
+        if (text.find(marker.m_Name) != std::string_view::npos)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool IsWordToken(const Token& token)
 {
     return token.m_Type == TokenType::IDENTIFIER || token.m_Type == TokenType::NUMBER;
@@ -437,10 +476,12 @@ struct HeaderParser
 
     void BuildHlsl(const Token& tag, TypeDeclaration& declaration);
     void FinishTaggedDeclaration(const Token& tag, const std::string& tagName, TypeDeclaration& declaration);
+    void ParseEntityMarker(const Token& tag, const EntityMarker& marker);
     void ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration);
     void ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration);
     void ParseTaggedSystem(const Token& tag, const std::vector<Attribute>& designators);
     bool ParseSystemParam(const Token& tag, size_t begin, size_t end, SystemDeclaration& system);
+    bool ParseAccessLists(const Token& tag, SystemDeclaration& system);
     bool ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendingAttributes, TypeDeclaration& declaration);
     void Run();
 };
@@ -527,6 +568,13 @@ void HeaderParser::Run()
             FinishTaggedDeclaration(tag, "meta::" + parsed.m_Name, declaration);
             continue;
         }
+        if (token.m_Type == TokenType::IDENTIFIER && FindEntityMarker(token.m_Text) != nullptr)
+        {
+            const Token& tag = token;
+            ++m_Position;
+            ParseEntityMarker(tag, *FindEntityMarker(tag.m_Text));
+            continue;
+        }
         if (token.m_Type == TokenType::IDENTIFIER && token.m_Text.substr(0, TAG_PREFIX.size()) == TAG_PREFIX)
         {
             const Token& tag = token;
@@ -568,11 +616,16 @@ void HeaderParser::Run()
 void HeaderParser::BuildHlsl(const Token& tag, TypeDeclaration& declaration)
 {
     std::string hlslName = declaration.m_Name;
+    bool isStructured = false;
     for (const Attribute& attribute : declaration.m_Attributes)
     {
         if (attribute.m_Key == "HlslName" && !Unquote(attribute.m_Value).empty())
         {
             hlslName = Unquote(attribute.m_Value);
+        }
+        if (attribute.m_Key == "HlslStructured" && attribute.m_Value == "true")
+        {
+            isStructured = true;
         }
     }
     std::string source = "struct " + hlslName + "\n{\n";
@@ -623,7 +676,7 @@ void HeaderParser::BuildHlsl(const Token& tag, TypeDeclaration& declaration)
             memberSize = 4 * vectorWidth;
         }
         const uint32_t rowOffset = offset % HLSL_ROW_SIZE;
-        if (memberSize >= HLSL_ROW_SIZE || (rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE))
+        if (!isStructured && (memberSize >= HLSL_ROW_SIZE || (rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE)))
         {
             offset = (offset + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;
         }
@@ -632,7 +685,7 @@ void HeaderParser::BuildHlsl(const Token& tag, TypeDeclaration& declaration)
         source += "    " + hlslTypeName + " " + field.m_Name + ";\n";
     }
     source += "};\n";
-    declaration.m_HlslSize = (offset + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;
+    declaration.m_HlslSize = isStructured ? offset : (offset + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;
     if (declaration.m_HlslSize == 0)
     {
         ReportError(tag, "Hlsl struct " + declaration.m_Name + " has no members");
@@ -692,12 +745,89 @@ void HeaderParser::FinishTaggedDeclaration(const Token& tag, const std::string& 
     }
 }
 
+// `ENTITIES_COMPONENT(.Inspect = true)` above a struct (engine/entities/ComponentCategory.h). The arguments are the designators of a
+// //[[meta::struct[...]]] tag and are checked the same way (fields of meta::Struct); the marker sets m_EntityCategory.
+// The marker must agree with the members metagen sees: ENTITIES_TAG() on an empty struct, ENTITIES_COMPONENT() on one with data.
+void HeaderParser::ParseEntityMarker(const Token& tag, const EntityMarker& marker)
+{
+    const std::string tagName = std::string(marker.m_Name) + "()";
+    if (!Peek().Is('('))
+    {
+        ReportError(tag, std::string(marker.m_Name) + " needs an argument list: " + tagName + " above the struct");
+        return;
+    }
+    const size_t open = m_Position;
+    const size_t close = FindClosingBracket(open);
+    if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
+    {
+        ReportError(tag, "unbalanced parentheses in " + std::string(marker.m_Name) + "(...)");
+        m_Position = close;
+        return;
+    }
+    // The arguments as a comment tag's text, so the designator rules and messages are those of meta::struct.
+    const std::string asTag = "meta::struct[" + JoinTokens(&m_Tokens[open + 1], &m_Tokens[close]) + "]";
+    m_Position = close + 1;
+    CommentTag parsed;
+    bool isOurs = false;
+    const std::string error = ParseCommentTag(asTag, isOurs, parsed);
+    if (!error.empty())
+    {
+        ReportError(tag, std::string(marker.m_Name) + ": " + error);
+        return;
+    }
+    TypeDeclaration declaration;
+    declaration.m_RecordType = DeclarationType::STRUCT;
+    declaration.m_Line = tag.m_Line;
+    declaration.m_EntityCategory = std::string(marker.m_Category);
+    declaration.m_Attributes = DesignatorsToAttributes(parsed.m_Designators);
+    if (!parsed.m_Designators.empty())
+    {
+        declaration.m_TagChecks.push_back(TagCheck{ "Struct", parsed.m_Designators, tag.m_Line });
+    }
+    const size_t typesBefore = m_Model.m_Types.size();
+    FinishTaggedDeclaration(tag, tagName, declaration);
+    if (m_Model.m_Types.size() == typesBefore)
+    {
+        return;
+    }
+    const TypeDeclaration& parsedType = m_Model.m_Types.back();
+    if (marker.m_Category == "TAG" && !parsedType.m_Fields.empty())
+    {
+        ReportError(tag, "ENTITIES_TAG() " + parsedType.m_Name + " has data members: a tag is an empty struct; mark it ENTITIES_COMPONENT()");
+    }
+    else if (marker.m_Category == "DATA" && parsedType.m_Fields.empty())
+    {
+        ReportError(tag, "ENTITIES_COMPONENT() " + parsedType.m_Name + " has no data members: mark it ENTITIES_TAG()");
+    }
+}
+
 // The designators of //[[meta::system[...]]]. Values are pasted into the generated SystemDesc as written, inside the
 // system's namespace, so `.Stage = STAGE_UPDATE` (a constant) works like `.Stage = "Update"`, and a wrong value type is a
 // compile error on the generated line.
 constexpr std::string_view SYSTEM_DESIGNATORS[] = {
     "Name", "Stage", "After", "Before", "ChunkRows", "Parallel", "ForceSerial", "Exclusive", "Unused",
+    "AccessStruct", "Read", "Write", "Has", "Without", "ReadSingleton", "WriteSingleton",
 };
+
+// The access lists of an access-struct system, in the order the generated struct lists its members.
+constexpr std::string_view ACCESS_LISTS[] = { "Write", "Read", "Has", "Without", "WriteSingleton", "ReadSingleton" };
+
+// The member of <System>Access for one listed type: m_ + its last name without the suffix (scene::LocalTransformComponent
+// gives m_LocalTransform, FixedTimeSingleton gives m_FixedTime).
+std::string AccessMemberName(std::string_view type)
+{
+    const size_t colon = type.rfind("::");
+    std::string_view name = colon == std::string_view::npos ? type : type.substr(colon + 2);
+    for (std::string_view suffix : { std::string_view("Component"), std::string_view("Singleton"), std::string_view("Tag") })
+    {
+        if (name.size() > suffix.size() && name.substr(name.size() - suffix.size()) == suffix)
+        {
+            name.remove_suffix(suffix.size());
+            break;
+        }
+    }
+    return "m_" + std::string(name);
+}
 
 // //[[meta::system[...]]] above `[static|inline] void Name(params) [noexcept] { ... }` or `...;` at namespace scope.
 // The function may live in an anonymous namespace: the generated .systems.inl is included into the same file.
@@ -716,7 +846,8 @@ void HeaderParser::ParseTaggedSystem(const Token& tag, const std::vector<Attribu
             ReportError(
                 tag,
                 "meta::system: unknown designator ." + designator.m_Key +
-                    " (known: .Name, .Stage, .After, .Before, .ChunkRows, .Parallel, .ForceSerial, .Exclusive, .Unused)"
+                    " (known: .Name, .Stage, .After, .Before, .ChunkRows, .Parallel, .ForceSerial, .Exclusive, .Unused, "
+                    ".AccessStruct, .Read, .Write, .Has, .Without, .ReadSingleton, .WriteSingleton)"
             );
             return;
         }
@@ -821,7 +952,97 @@ void HeaderParser::ParseTaggedSystem(const Token& tag, const std::vector<Attribu
         );
         return;
     }
+    if (!ParseAccessLists(tag, system))
+    {
+        return;
+    }
     m_Model.m_Systems.push_back(std::move(system));
+}
+
+// .AccessStruct = true (engine/entities/README.md "Access structs"): the system takes `const <Name>Access& access`, and the
+// lists .Write / .Read / .Has / .Without / .ReadSingleton / .WriteSingleton = { Type, ... } say what the generated struct
+// holds. Without the switch the lists are an error, so an access is never declared twice.
+bool HeaderParser::ParseAccessLists(const Token& tag, SystemDeclaration& system)
+{
+    const std::string where = "meta::system " + system.m_Name;
+    bool isAccessStruct = false;
+    bool hasList = false;
+    for (const Attribute& designator : system.m_Designators)
+    {
+        isAccessStruct |= designator.m_Key == "AccessStruct" && designator.m_Value == "true";
+        for (std::string_view list : ACCESS_LISTS)
+        {
+            hasList |= designator.m_Key == list;
+        }
+    }
+    if (!isAccessStruct)
+    {
+        if (hasList)
+        {
+            ReportError(tag, where + ": .Read / .Write / .Has / .Without / .ReadSingleton / .WriteSingleton need .AccessStruct = true");
+            return false;
+        }
+        return true;
+    }
+    const std::string structName = system.m_Name + "Access";
+    if (system.m_Params.size() != 1 || system.m_Params[0].m_Type != SystemParamType::SINGLETON || system.m_Params[0].m_IsWrite ||
+        system.m_Params[0].m_TypeText != structName)
+    {
+        ReportError(tag, where + ": with .AccessStruct = true the system takes one parameter, `const " + structName + "& access`");
+        return false;
+    }
+    system.m_Params[0].m_Type = SystemParamType::ACCESS_STRUCT;
+    bool hasComponent = false;
+    for (std::string_view list : ACCESS_LISTS)
+    {
+        for (const Attribute& designator : system.m_Designators)
+        {
+            if (designator.m_Key != list)
+            {
+                continue;
+            }
+            const std::string_view value = TrimSpaces(designator.m_Value);
+            if (value.size() < 2 || value.front() != '{' || value.back() != '}')
+            {
+                ReportError(tag, where + ": ." + designator.m_Key + " is a list of types, { A, B }");
+                return false;
+            }
+            for (std::string_view item : SplitTopLevelCommas(value.substr(1, value.size() - 2)))
+            {
+                item = TrimSpaces(item);
+                if (item.empty())
+                {
+                    continue;
+                }
+                SystemAccessEntry entry;
+                entry.m_List = std::string(list);
+                entry.m_Type = std::string(item);
+                const bool hasMember = list != "Has" && list != "Without";
+                entry.m_Member = hasMember ? AccessMemberName(item) : std::string();
+                for (const SystemAccessEntry& other : system.m_AccessEntries)
+                {
+                    if (other.m_Type == entry.m_Type)
+                    {
+                        ReportError(tag, where + ": " + entry.m_Type + " is listed twice");
+                        return false;
+                    }
+                    if (!entry.m_Member.empty() && other.m_Member == entry.m_Member)
+                    {
+                        ReportError(tag, where + ": " + entry.m_Type + " and " + other.m_Type + " both give the member " + entry.m_Member);
+                        return false;
+                    }
+                }
+                hasComponent |= list == "Write" || list == "Read" || list == "Has";
+                system.m_AccessEntries.push_back(std::move(entry));
+            }
+        }
+    }
+    if (!hasComponent)
+    {
+        ReportError(tag, where + ": an access struct iterates chunks, so it needs a component in .Write, .Read or .Has");
+        return false;
+    }
+    return true;
 }
 
 // One parameter, tokens [begin, end): `[const] entities::Entity<...> [&] [name]`, `entities::Commands [name]`, `[const] R& [name]`.
@@ -1634,7 +1855,7 @@ FileModel ParseHeader(std::string_view text)
 {
     FileModel model;
     const bool hasCommentTags = HasCommentTags(text);
-    if (!hasCommentTags && !HasHeaderTags(text))
+    if (!hasCommentTags && !HasHeaderTags(text) && !HasEntityMarkers(text))
     {
         return model;
     }

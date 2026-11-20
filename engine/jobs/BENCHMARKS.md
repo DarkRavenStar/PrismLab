@@ -339,7 +339,7 @@ Sharing one line costs 2.8, 7.5 and 10 times the padded cost at 2, 4 and 8 threa
 
 ## Frame-shaped work
 
-[JobsFrameBench.cpp](bench/JobsFrameBench.cpp) (`jobs_frame_bench`) ran on the same machine and compiler as above, 2026-11-08.
+[JobsFrameBench.cpp](bench/JobsFrameBench.cpp) (`engine_jobs_frame_bench`) ran on the same machine and compiler as above, 2026-11-08.
 One process ran every cell, with `HELP` and `SUSPEND_FIBER` alternating per thread count.
 
 - **Frame:** each frame is one main job.
@@ -498,4 +498,4 @@ python -I jobs/bench/jobs_sweep.py build/msvc/jobs/Release/jobs_bench.exe --csv 
 
 One cell by hand: `jobs_bench 27 chaselev futex split` (27 workers + the producer = 28 threads).
 
-Frame-shaped work: `jobs_frame_bench [--threads 2,4,8,...] [--frames 1000] [--rounds 200]` prints both tables.
+Frame-shaped work: `engine_jobs_frame_bench [--threads 2,4,8,...] [--frames 1000] [--rounds 200]` prints both tables.

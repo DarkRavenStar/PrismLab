@@ -17,6 +17,10 @@
 #include <editor/Workspace.h>
 #include <profile/Profile.h>
 #include <render/ModelAsset.h>
+#ifdef PRISMLAB_WITH_ENTITIES
+#include <entities/World.h>
+#include <scene/entities/EntityMirror.h>
+#endif
 #include <ui/Theme.h>
 #include <undo/UndoHistory.h>
 
@@ -337,6 +341,7 @@ void BuildDefaultLayout(ImGuiID dockspace, const ImGuiViewport* viewport, f32 bo
     ImGui::DockBuilderDockWindow("History", bottom);  // a tab beside the Log (not the Outliner: it stays visible)
     ImGui::DockBuilderDockWindow("Renderer Stress", bottom);
     ImGui::DockBuilderDockWindow("Model Viewer", bottom);
+    ImGui::DockBuilderDockWindow("entity store Schedule", bottom);
     ImGui::DockBuilderDockWindow("Frame Graph", bottom);  // a tab beside the log
     ImGui::DockBuilderDockWindow("Graph", center);
     if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(center))
@@ -1639,6 +1644,12 @@ void ApplyStartupOptions(Workspace& workspace)
     {
         ImGui::SetWindowFocus("Frame Graph");
     }
+    else if (std::strncmp(workspace.m_Options.m_OpenPanel, "schedule", 8) == 0)
+    {
+        // "schedule", "schedule-timeline" or "schedule-history": the tab to show first.
+        workspace.m_SchedulePanel.m_StartupTab = std::strcmp(workspace.m_Options.m_OpenPanel, "schedule-timeline") == 0 ? 2 : std::strcmp(workspace.m_Options.m_OpenPanel, "schedule-history") == 0 ? 3 : -1;
+        ImGui::SetWindowFocus("entity store Schedule");
+    }
     else if (std::strcmp(workspace.m_Options.m_OpenPanel, "history") == 0)
     {
         ImGui::SetWindowFocus("History");
@@ -1670,6 +1681,17 @@ void ApplyStartupOptions(Workspace& workspace)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // History panel and guided tour
+
+// The "entity store Schedule" window: the schedule of the world the entity store scene backend runs (none on the DOD backend).
+void DrawEntitySchedule(Workspace& workspace)
+{
+#ifdef PRISMLAB_WITH_ENTITIES
+    scene::EntityMirror* mirror = workspace.m_OutlinerPanel.m_Scene.m_Runtime.m_EntityMirror.m_Mirror;
+    DrawSchedulePanel(workspace.m_SchedulePanel, mirror != nullptr ? &entities::GetSchedule(mirror->m_Scene.m_World) : nullptr);
+#else
+    MARK_UNUSED(workspace);
+#endif
+}
 
 void DrawHistoryWindow(Workspace& workspace)
 {
@@ -2165,6 +2187,7 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
             dockspace,
             viewport,
             std::strcmp(workspace.m_Options.m_OpenPanel, "framegraph") == 0 ||
+                    std::strncmp(workspace.m_Options.m_OpenPanel, "schedule", 8) == 0 ||
                     std::strncmp(workspace.m_Options.m_OpenPanel, "stress", 6) == 0
                 ? DOCK_BOTTOM_FRACTION_WIDE
                 : DOCK_BOTTOM_FRACTION
@@ -2185,6 +2208,7 @@ void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
     DrawLog(workspace);
     DrawFrameGraphPanel(workspace.m_FrameGraphPanel);
     DrawStressPanel(workspace.m_StressPanel);
+    DrawEntitySchedule(workspace);
     workspace.m_ModelViewerPanel.m_HasGraphMaterial = workspace.m_Document->Material() != nullptr;
     DrawModelViewerPanel(workspace.m_ModelViewerPanel);
     UpdateOutliner(workspace.m_OutlinerPanel);

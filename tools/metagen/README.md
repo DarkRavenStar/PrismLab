@@ -30,7 +30,7 @@ Tags go on their own line above the declaration, and members are reflected by de
 ## Comment tags (the project's form)
 
 ```cpp
-//[[meta::struct[.Component = true]]]
+//[[meta::struct[.Inspect = true]]]
 struct Light
 {
     //[[meta::property[.Serialize = true]]]
@@ -52,10 +52,37 @@ struct Light
 | In the type tables | Each designator becomes a `reflect::Attribute` (key `Serialize`, value `true`; string values lose their quotes). `Skip = true` drops the member, `Transient = true` keeps it out of serialisation, `Type = "Vec4"` names an alias's real type (the macro flags `skip`, `transient`, `type = Vec4`). |
 | Errors | Unknown tag (`meta::strukt`), item that is not `.Name = value`, `meta::property` outside a struct or at the end of one or before a function, `meta::struct` / `meta::enum` inside a struct or function, a tag without `]]` on its line. All with `path:line:col`; cases in [tests/malformed](tests/malformed) (`comment_*.h`). |
 | Macro form | `META_STRUCT(...)`, `META_ENUM(...)`, `META_PROPERTY(...)` keep working, also in the same file; free-form `key = value` arguments (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`), no type check. |
-| Supported designators today | `meta::Property`: `Skip`, `Transient`, `Serialize`, `EditorOnly`, `DebugName`, `Label`, `Tooltip`, `Type`, `Min`, `Max`, `Step`, `Widget`. `meta::Struct`: `Component`, `Inspect`, `Hlsl`, `HlslName`, `DebugName`. `meta::Enum`: `Flags`, `DebugName`. Every one reaches the type tables as a string attribute through the one generic path (`reflect::FindAttribute`); no type has special cases. |
+| Supported designators today | `meta::Property`: `Skip`, `Transient`, `Serialize`, `EditorOnly`, `DebugName`, `Label`, `Tooltip`, `Type`, `Min`, `Max`, `Step`, `Widget`. `meta::Struct`: `Inspect`, `Hlsl`, `HlslName`, `DebugName`, `CreationLintExempt` (entity store markers only, see "entity store markers"). `meta::Enum`: `Flags`, `DebugName`. Every one reaches the type tables as a string attribute through the one generic path (`reflect::FindAttribute`); no type has special cases. |
 | Layer-by-layer use (render settings, lights, camera, job desc, stats, documents) | Tag the struct and its members; the editor reads `Label`/`Min`/`Max`/`Step`/`Widget`, the serialiser honours `Skip`/`Transient`/`Serialize`. Nothing else is needed per type. |
-| GPU constant buffers | `//[[meta::struct[.Hlsl = true, .HlslName = "LightData"]]]` makes metagen lay the members out as an HLSL constant buffer (4-byte `f32` / `i32` / `u32`, `Vec2` / `Vec3` / `Vec4`, `Mat4`; a vector never straddles a 16-byte row, a matrix starts a row) and store the HLSL text as the type attribute `HlslSource` (`reflect::FindAttribute(type, "HlslSource")`; `HlslName` renames the struct). The generated file `static_assert`s every member offset and the total size (a multiple of 16) against that layout, so a C++ struct that does not match fails to compile: add explicit padding members. A C array of 2 to 4 `f32` / `i32` / `u32` (`f32 m_Row[4]`) maps to the vector of that width (`float4`). Not supported yet, with an error: other arrays, `std::vector`, other member types. A consumer writes `HlslSource` into the shader build; nothing is per type. |
+| GPU constant buffers | `//[[meta::struct[.Hlsl = true, .HlslName = "LightData"]]]` makes metagen lay the members out as an HLSL constant buffer (4-byte `f32` / `i32` / `u32`, `Vec2` / `Vec3` / `Vec4`, `Mat4`; a vector never straddles a 16-byte row, a matrix starts a row) and store the HLSL text as the type attribute `HlslSource` (`reflect::FindAttribute(type, "HlslSource")`; `HlslName` renames the struct). The generated file `static_assert`s every member offset and the total size (a multiple of 16) against that layout, so a C++ struct that does not match fails to compile: add explicit padding members. A C array of 2 to 4 `f32` / `i32` / `u32` (`f32 m_Row[4]`) maps to the vector of that width (`float4`). Not supported yet, with an error: other arrays, `std::vector`, other member types. A consumer writes `HlslSource` into the shader build; nothing is per type. `--hlsl-header <file>` (CMake: `metagen_target(... HLSL_HEADER GpuStructs.hlsli)`) writes every such struct of the target, sorted by C++ name, as one HLSL include, so a shader declares no GPU struct by hand. `.HlslStructured = true` marks an element of a StructuredBuffer instead of a constant buffer: members pack to 4 bytes with no 16-byte row rule and the size is not rounded up (a 20-byte `DrawIndexedArguments`). HLSL members keep the C++ member names (`m_Row0`). |
 | Editor | The prismlab-cpp extension colours the tag, completes the unused designators and shows their types ([README](../vscode/prismlab-cpp/README.md)). |
+
+## entity store markers (`ENTITIES_COMPONENT()`, `ENTITIES_TAG()`, `ENTITIES_SINGLETON()`)
+
+An entity store type is marked by an empty macro on the line above it ([engine/entities/ComponentCategory.h](../../engine/entities/ComponentCategory.h)); metagen reads the word, the compiler sees nothing, and the struct stays an aggregate.
+
+```cpp
+ENTITIES_COMPONENT(.Inspect = true)          // the arguments are meta::Struct designators, type-checked like a comment tag
+struct HealthComponent { f32 m_Value = 100.0f; };
+ENTITIES_TAG()
+struct FrozenTag { };
+ENTITIES_SINGLETON()
+struct FixedTimeSingleton { f32 m_Delta = 1.0f / 60.0f; };
+
+#include <game/Components.category.inl>     // last line of the header
+```
+
+| Rule | Detail |
+|---|---|
+| Category | The marker sets `TypeDeclaration::m_EntityCategory` (`DATA`, `TAG`, `SINGLETON`). Components and tags get an entity store row in a `--components` run; singletons get no row. A marker without designators adds no reflection table; with designators the struct is also reflected. |
+| `<include path>.category.inl` | Every `HEADERS` input of a `--components` run gets `<out-dir>/category/<include path without extension>.category.inl` (empty without markers, so CMake knows the name): per marked type the `entities::COMPONENT_CATEGORY<T>` constant and a `static_assert` that `T` is an aggregate. The folder is a PUBLIC include folder of the target. A header with markers must include its file (metagen reports `#include <...category.inl>` missing with its line). Outside a `--components` run the marker only tags the struct for reflection (a build without the entity store: [source/scene/Transform.h](../../source/scene/Transform.h)). |
+| Errors | `ENTITIES_TAG()` on a struct with members, `ENTITIES_COMPONENT()` on one without, a marker without parentheses, an item that is not `.Name = value`; cases in [tests/malformed](tests/malformed) (`entities_*.h`). A suffix that does not match the marker is a warning. |
+
+### The creation lint (`--lint-components`)
+
+`metagen --lint-components --marked <header>... [--creation-call <name>...] [--stamp <file>] <files...>` checks that marked types are created only as designated values handed to a creation call ([src/LintComponents.cpp](src/LintComponents.cpp); the rule and the findings: [engine/entities/README.md](../../engine/entities/README.md), "Creating components").
+It parses the marked headers for the types, tokenizes each file, and follows namespaces and `using namespace` lines, so a test-local `ProbeComponent` is not the marked `scene::ProbeComponent`.
+CMake: `metagen_component_lint(<name> MARKED <headers> FILES <files> [CREATION_CALLS <names>])` ([engine/reflect/cmake/Metagen.cmake](../../engine/reflect/cmake/Metagen.cmake)), a target built with `ALL` that fails the build with `file:line:col: error: ... [rule]`.
 
 ## Systems (`//[[meta::system]]`)
 
@@ -75,7 +102,7 @@ metagen_target(prismlab_scene HEADERS entities/EntityComponents.h SYSTEMS entiti
 ```
 
 What metagen reads, and what it leaves to the compiler:
-- The tag's designators: `Name`, `Stage`, `After`, `Before`, `ForceSerial`, `ChunkRows`, `Parallel` (`AUTO` / `ALWAYS` / `NEVER`), `Exclusive`, `Unused`. An unknown designator is an error. The values are pasted into the generated constant row (`entities::RawSystemRow`) as written, inside the system's namespace, so a wrong value type is a compile error on the generated line and a constant (`STAGE_EXTRACT`) works; name and stage must be string constants, not `std::string` expressions.
+- The tag's designators: `Name`, `Stage`, `After`, `Before`, `ForceSerial`, `ChunkRows`, `Parallel` (`AUTO` / `ALWAYS` / `NEVER`), `Exclusive`, `Unused`, and for access structs `AccessStruct`, `Write`, `Read`, `Has`, `Without`, `WriteSingleton`, `ReadSingleton` (below). An unknown designator is an error. The values are pasted into the generated constant row (`entities::RawSystemRow`) as written, inside the system's namespace, so a wrong value type is a compile error on the generated line and a constant (`STAGE_EXTRACT`) works; name and stage must be string constants, not `std::string` expressions.
 - The function: `[static|inline] void Name(parameters) [noexcept]`, a body or `;`, at namespace scope, an anonymous namespace allowed.
 - Each parameter's kind from its spelling: `entities::Entity<...>`, `Query<...>`, `ArchetypeView<...>`, `ChunkColumns<...>`, `WorldView<...>` (by value or `const&`), `entities::Commands`, and anything else as a resource, which must be `R&` (write) or `const R&` (read).
 - Not the contents of `Access<...>`: the generated table asks the compiler for the rows (`Definition::ComponentRows()`, a `constexpr` array per distinct `Access` in [engine/entities/Access.h](../../engine/entities/Access.h)), so ids, names, modes and tags come from the types themselves and cannot drift.
@@ -87,6 +114,11 @@ What it writes:
 - `MetaRegisterSystems_<target>(entities::Schedule&)` in `<target>.registry.meta.cpp`, which calls every file's `MetaRegisterSystemsFile_<target>_<stem>` in `SYSTEMS` order; inside a file, systems register in tag order (registration order is the serial-equivalent order of the schedule). Declare it with `ENTITIES_DECLARE_SYSTEM_MODULE(<target>)`.
 
 Per system the generated code is a `using` per parameter, a chunk function (per-entity: one `GetRawChunk`, one `ResolveRawColumns`, the row loop with the debugger hook and the call), a `RawParam` table, the constant `RawSystemRow` and its one-line registration function.
+
+Access structs (a switch per system): with `.AccessStruct = true` the system takes `const <Name>Access& access`, and the lists `.Write = { A }`, `.Read`, `.Has`, `.Without`, `.WriteSingleton`, `.ReadSingleton` say what the struct holds.
+metagen writes the struct into `<stem>.access.inl` (every `SYSTEMS` input gets one, so CMake knows the name; the input includes it before its systems), with a `static_assert` on the category of each listed type, and the chunk function into `<stem>.systems.inl`: constant access rows (`constexpr entities::RawComponentAccess ACCESS_<name>[]`), one `ResolveRawColumns`, the struct filled with the chunk's column pointers, one call.
+No template is instantiated for the system; what it does not declare is not a member ([engine/entities/README.md](../../engine/entities/README.md), "Access structs").
+Errors: the lists without the switch, a parameter other than `const <Name>Access&`, no component in `.Write` / `.Read` / `.Has`, a type listed twice, two types that give one member name.
 The helpers are out-of-line functions of `engine/entities/SystemRaw.cpp`, so a system compiles only its own loop.
 Sizes and compile times against the template path: [engine/entities/BENCHMARKS.md](../../engine/entities/BENCHMARKS.md), "Compile time per system".
 
@@ -102,12 +134,15 @@ metagen --out-dir <dir> [options] <inputs...> [@response-file]
   --jobs <n>             worker threads (default: hardware threads)
   --no-cache             ignore and do not write <out-dir>/<target>.metagen-cache
   --check                write nothing; exit 1 when an output is stale (for CI)
-  --components           entity store component rows for .Component structs, MetaRegisterComponents_<target>, <target>.components.natvis
-                         (engine/entities/README.md, "Components"); a component with no other tag gets no reflection table
+  --hlsl-header <file>   every .Hlsl struct of the inputs as one HLSL include (the shaders `#include` it; see "GPU constant buffers")
+  --components           entity store component rows for ENTITIES_COMPONENT() / ENTITIES_TAG() structs, MetaRegisterComponents_<target>,
+                         <target>.components.natvis and category/<header>.category.inl (see "entity store markers")
   --systems <file>       a file with //[[meta::system]] tags (repeatable): <stem>.systems.inl and MetaRegisterSystems_<target>
                          (see "Systems")
   --time                 one line: files, cache hits, parsed, written, errors, milliseconds
   -v, --verbose          print every written file
+metagen --lint-components --marked <header>... [--creation-call <name>...] [--stamp <file>] <files...>
+                         the creation lint (see "entity store markers"); exit 1 with file:line findings
 ```
 
 Exit codes: 0 ok, 1 stale outputs (`--check`), 2 errors. Errors are `path:line:col: error: message` (clickable in VS Code).
@@ -120,8 +155,8 @@ Run these from a PowerShell terminal, in the `tools/metagen` folder of the repos
 ```powershell
 python -I ..\toolchains.py run msvc -- cmake --preset msvc
 python -I ..\toolchains.py run msvc -- cmake --build --preset msvc
-build\msvc\Release\metagen_tests.exe tests                       # golden, malformed, fuzz, driver
-build\msvc\Release\metagen_tests.exe tests --update              # rewrite golden files, then review the git diff
+build\msvc\Release\metagen_tests.exe                             # golden, malformed, fuzz, driver (doctest: -ltc lists, -tc=<name> runs one)
+$env:METAGEN_UPDATE_GOLDEN = "1"; build\msvc\Release\metagen_tests.exe   # rewrite golden files, then review the git diff
 build\msvc\Release\metagen_bench.exe --synthetic build\bench 100 # 100 synthetic headers: cold/warm/touched/per file
 ```
 
@@ -153,5 +188,6 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 | [src/ParseTable.cpp](src/ParseTable.cpp) | `.meta` records |
 | [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, entity store component rows and systems, registry |
 | [src/Driver.cpp](src/Driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
+| [src/LintComponents.cpp](src/LintComponents.cpp) | `--lint-components`, the entity store creation lint |
 | [tests/TestMain.cpp](tests/TestMain.cpp) | golden, malformed, fuzz, driver tests; [tests/systems](tests/systems) is the golden input of `//[[meta::system]]` |
 | [bench/Bench.cpp](bench/Bench.cpp) | tool timings against the time budgets |

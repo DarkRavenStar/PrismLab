@@ -58,10 +58,28 @@ struct CachedType
     std::string m_QualifiedName;
     uint32_t m_Line = 0;
     bool m_IsComponent = false;  // an entity store component (IsComponent): listed in <target>.components.natvis
+    std::string m_HlslSource;    // the generated HLSL text of an .Hlsl struct (the HlslSource attribute); empty for other types
 };
 
 // In the cache manifest a component's qualified name is written after this mark (no C++ name starts with it).
 constexpr char CACHE_COMPONENT_MARK = '@';
+
+// The HLSL text of a type goes on the line after it, `\t\t<text>`, with its newlines written as this character (the text
+// has none of it).
+constexpr char CACHE_NEWLINE_MARK = '\x1f';
+constexpr std::string_view CACHE_HLSL_PREFIX = "\t\t";
+
+std::string HlslSourceOf(const TypeDeclaration& type)
+{
+    for (const Attribute& attribute : type.m_Attributes)
+    {
+        if (attribute.m_Key == "HlslSource")
+        {
+            return attribute.m_Value;
+        }
+    }
+    return {};
+}
 
 struct CacheEntry
 {
@@ -76,6 +94,12 @@ struct Job
     std::string m_Input;
     std::string m_Stem;
     std::string m_Output;
+    // HEADERS input of a COMPONENTS run: <out-dir>/category/<include path without extension>.category.inl, and the path
+    // the header writes to include it (relative to that category folder, a public include folder of the target).
+    std::string m_CategoryOutput;
+    std::string m_CategoryInclude;
+    // SYSTEMS input: <out-dir>/<stem>.access.inl, the access structs the file includes before its systems.
+    std::string m_AccessOutput;
     std::string m_IncludePath;
     std::string m_Source; // shown in generated comments: include path
     bool m_IsTable = false;
@@ -160,9 +184,46 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
                          ":1: error: meta::system tags are read from SYSTEMS inputs only (metagen_target(... SYSTEMS <file>))\n";
         return;
     }
+    // entity store markers: in a COMPONENTS run the category constants go to <include path>.category.inl, which the header itself
+    // includes as its last line, so every file that sees the types sees the constants (engine/entities/ComponentCategory.h).
     for (const TypeDeclaration& type : model.m_Types)
     {
-        job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, options.m_EmitComponents && IsComponent(type) });
+        if (type.m_EntityCategory.empty())
+        {
+            continue;
+        }
+        if (job.m_CategoryOutput.empty())
+        {
+            // Not a COMPONENTS run (a build without the entity store): the marker tags the struct for reflection only, and the
+            // header guards its #include of the category file the same way (source/scene/Transform.h).
+            break;
+        }
+        if (text.find(job.m_CategoryInclude) == std::string::npos)
+        {
+            job.m_Succeeded = false;
+            job.m_Messages = job.m_Input + ":" + std::to_string(type.m_Line) +
+                             ":1: error: a header with entity store markers includes its generated category constants as its last line: "
+                             "#include <" + job.m_CategoryInclude + ">\n";
+            return;
+        }
+        break;
+    }
+    // Access-struct systems: their structs go to <stem>.access.inl, which the file includes before its systems.
+    for (const SystemDeclaration& system : model.m_Systems)
+    {
+        const std::string include = job.m_Stem + ".access.inl";
+        if (system.IsAccessStruct() && text.find(include) == std::string::npos)
+        {
+            job.m_Succeeded = false;
+            job.m_Messages = job.m_Input + ":" + std::to_string(system.m_Line) +
+                             ":1: error: a file with .AccessStruct = true systems includes their structs before them: #include \"" +
+                             include + "\"\n";
+            return;
+        }
+    }
+    for (const TypeDeclaration& type : model.m_Types)
+    {
+        job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, options.m_EmitComponents && IsComponent(type), HlslSourceOf(type) });
         const std::string warning = ComponentSuffixWarning(type);
         if (!warning.empty())
         {
@@ -185,6 +246,21 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
         // Own block: Tracy allows one zone per scope (its ZoneScopedN declares a fixed variable name).
         METAGEN_ZONE("write if changed");
         job.m_WriteResult = WriteIfChanged(job.m_Output, out, options.m_IsCheckOnly);
+        if (job.m_WriteResult >= 0 && !job.m_CategoryOutput.empty())
+        {
+            std::error_code ec;
+            if (!options.m_IsCheckOnly)
+            {
+                fs::create_directories(fs::path(job.m_CategoryOutput).parent_path(), ec);
+            }
+            const int categoryWrite = WriteIfChanged(job.m_CategoryOutput, EmitCategoryFile(model, emit), options.m_IsCheckOnly);
+            job.m_WriteResult = categoryWrite < 0 ? categoryWrite : std::max(job.m_WriteResult, categoryWrite);
+        }
+        if (job.m_WriteResult >= 0 && !job.m_AccessOutput.empty())
+        {
+            const int accessWrite = WriteIfChanged(job.m_AccessOutput, EmitAccessFile(model, emit), options.m_IsCheckOnly);
+            job.m_WriteResult = accessWrite < 0 ? accessWrite : std::max(job.m_WriteResult, accessWrite);
+        }
     }
     if (job.m_WriteResult < 0)
     {
@@ -227,6 +303,14 @@ std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t se
     CacheEntry* lastEntry = nullptr;
     while (nextLine(line))
     {
+        if (line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX && lastEntry != nullptr && !lastEntry->m_Types.empty())
+        {
+            // \t\t<hlsl text>: the generated HLSL of the type above
+            std::string source(line.substr(CACHE_HLSL_PREFIX.size()));
+            std::replace(source.begin(), source.end(), CACHE_NEWLINE_MARK, '\n');
+            lastEntry->m_Types.back().m_HlslSource = std::move(source);
+            continue;
+        }
         if (!line.empty() && line[0] == '\t' && lastEntry != nullptr)
         {
             // \t<line> <qualified name>: a tagged type of the entry above
@@ -237,7 +321,7 @@ std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t se
             {
                 std::string name = typeText.substr(static_cast<size_t>(typeConsumed));
                 const bool isComponent = !name.empty() && name[0] == CACHE_COMPONENT_MARK;
-                lastEntry->m_Types.push_back({ isComponent ? name.substr(1) : name, declaredLine, isComponent });
+                lastEntry->m_Types.push_back({ isComponent ? name.substr(1) : name, declaredLine, isComponent, {} });
             }
             continue;
         }
@@ -377,6 +461,20 @@ int Run(const RunOptions& options, RunStats& stats)
             continue;
         }
         job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
+        if (options.m_EmitComponents && !job.m_IsTable)
+        {
+            // The include path without its extension (scene/entities/EntityComponents), or the plain file stem for a header
+            // outside the include root; cmake/Metagen.cmake applies the same rule.
+            std::string base = job.m_IncludePath == job.m_Input ? fs::path(job.m_Input).stem().string() : job.m_IncludePath;
+            const size_t dot = base.find_last_of('.');
+            const size_t slash = base.find_last_of('/');
+            if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
+            {
+                base.resize(dot);
+            }
+            job.m_CategoryInclude = base + ".category.inl";
+            job.m_CategoryOutput = NormalizePath(fs::path(options.m_OutputDirectory) / "category" / job.m_CategoryInclude);
+        }
     }
     // SYSTEMS inputs: <stem>.systems.inl, named by the plain stem (cmake/Metagen.cmake uses the same rule); two of them with
     // one stem, or one file listed both as a header and as a systems file, is an error.
@@ -417,6 +515,7 @@ int Run(const RunOptions& options, RunStats& stats)
             continue;
         }
         job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".systems.inl"));
+        job.m_AccessOutput = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".access.inl"));
         jobs.push_back(std::move(job));
     }
     jobs.erase
@@ -455,7 +554,10 @@ int Run(const RunOptions& options, RunStats& stats)
         }
         job.m_Size = static_cast<uint64_t>(entry.file_size(ec));
         job.m_Time = static_cast<int64_t>(entry.last_write_time(ec).time_since_epoch().count());
-        job.m_OutputExists = existingOutputs.count(job.m_Output) != 0;
+        job.m_OutputExists = existingOutputs.count(job.m_Output) != 0 &&
+                             (job.m_CategoryOutput.empty() || fs::exists(fs::path(job.m_CategoryOutput), ec)) &&
+                             (job.m_AccessOutput.empty() || existingOutputs.count(job.m_AccessOutput) != 0);
+        ec.clear();
         auto found = cache.find(job.m_Input);
         if (found != cache.end() && found->second.m_Size == job.m_Size && found->second.m_LastWriteTime == job.m_Time &&
             job.m_OutputExists)
@@ -610,6 +712,37 @@ int Run(const RunOptions& options, RunStats& stats)
             ++stats.m_WrittenCount;
         }
     }
+    if (!options.m_HlslHeader.empty() && registryWrite >= 0)
+    {
+        // Every .Hlsl struct of this target (parsed this run or cached), one shader include. Written only when the bytes change.
+        std::vector<HlslStruct> structs;
+        for (const Job& job : jobs)
+        {
+            for (const CachedType& type : job.m_NewEntry.m_Types)
+            {
+                if (!type.m_HlslSource.empty())
+                {
+                    structs.push_back({ type.m_QualifiedName, type.m_HlslSource });
+                }
+            }
+        }
+        std::sort
+        (
+            structs.begin(),
+            structs.end(),
+            [](const HlslStruct& a, const HlslStruct& b) { return a.m_QualifiedName < b.m_QualifiedName; }
+        );
+        const int hlslWrite = WriteIfChanged(options.m_HlslHeader, EmitHlslHeader(options.m_Target, structs), options.m_IsCheckOnly);
+        if (hlslWrite < 0)
+        {
+            std::fprintf(stderr, "%s: error: cannot write file\n", options.m_HlslHeader.c_str());
+            exitCode = 2;
+        }
+        else if (hlslWrite == 1)
+        {
+            ++stats.m_WrittenCount;
+        }
+    }
     if (registryWrite < 0)
     {
         std::fprintf(stderr, "%s: error: cannot write file\n", registryPath.c_str());
@@ -657,6 +790,12 @@ int Run(const RunOptions& options, RunStats& stats)
             {
                 text += '\t' + std::to_string(type.m_Line) + ' ' + (type.m_IsComponent ? std::string(1, CACHE_COMPONENT_MARK) : std::string()) +
                         type.m_QualifiedName + '\n';
+                if (!type.m_HlslSource.empty())
+                {
+                    std::string source = type.m_HlslSource;
+                    std::replace(source.begin(), source.end(), '\n', CACHE_NEWLINE_MARK);
+                    text += std::string(CACHE_HLSL_PREFIX) + source + '\n';
+                }
             }
         }
         WriteFileContents(cachePath, text);

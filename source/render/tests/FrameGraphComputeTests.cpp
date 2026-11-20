@@ -4,7 +4,7 @@
 #include <string>
 
 #include <render/framegraph/FrameGraph.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -41,7 +41,7 @@ bool HasBarrier(const FrameGraph& graph, bool isBuffer, const char* name, u32 fr
 
 // The Hi-Z frame: a forward pass, a pyramid of two levels built by compute passes from its depth, a compute culling pass that
 // reads the pyramid and writes draw arguments, and a second forward pass that loads what the first drew and reads the arguments.
-TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
+TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -116,30 +116,30 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
         },
         Nothing
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(CompileFrameGraph(graph, pool));
     const FrameGraphStats& stats = graph.m_Stats;
-    TEST_CHECK(stats.m_DeclaredPassCount == 5 && stats.m_CulledPassCount == 0);
-    TEST_CHECK(stats.m_RenderPassCount == 2 && stats.m_ComputePassCount == 3 && stats.m_MergedPassCount == 0);
-    TEST_REQUIRE(graph.m_CompiledPasses.size() == 5);
-    TEST_CHECK(graph.m_CompiledPasses[1].m_Type == FrameGraphPassType::COMPUTE);
+    CHECK((stats.m_DeclaredPassCount == 5 && stats.m_CulledPassCount == 0));
+    CHECK((stats.m_RenderPassCount == 2 && stats.m_ComputePassCount == 3 && stats.m_MergedPassCount == 0));
+    REQUIRE(graph.m_CompiledPasses.size() == 5);
+    CHECK(graph.m_CompiledPasses[1].m_Type == FrameGraphPassType::COMPUTE);
     // Depth: the first pass stores it (the pyramid reads it), the second one loads it.
-    TEST_CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == StoreOp::STORE);
-    TEST_CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == LoadOp::LOAD);
-    TEST_CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[4].m_ColorAttachments)[0].m_LoadOp == LoadOp::LOAD);
+    CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == StoreOp::STORE);
+    CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == LoadOp::LOAD);
+    CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[4].m_ColorAttachments)[0].m_LoadOp == LoadOp::LOAD);
     // What the order owes: read after write along the chain, and the draw arguments from the culling pass to the draw.
-    TEST_CHECK(HasBarrier(graph, false, "Depth", 0, 1, FrameGraphHazard::READ_AFTER_WRITE));
-    TEST_CHECK(HasBarrier(graph, false, "Level0", 1, 2, FrameGraphHazard::READ_AFTER_WRITE));
-    TEST_CHECK(HasBarrier(graph, false, "Level1", 2, 3, FrameGraphHazard::READ_AFTER_WRITE));
-    TEST_CHECK(HasBarrier(graph, true, "Args", 3, 4, FrameGraphHazard::READ_AFTER_WRITE));
-    TEST_CHECK(HasBarrier(graph, false, "Preview", 0, 4, FrameGraphHazard::READ_AFTER_WRITE));
-    TEST_CHECK(stats.m_BarrierCount == graph.m_Barriers.size() && stats.m_BufferCount == 2);
+    CHECK(HasBarrier(graph, false, "Depth", 0, 1, FrameGraphHazard::READ_AFTER_WRITE));
+    CHECK(HasBarrier(graph, false, "Level0", 1, 2, FrameGraphHazard::READ_AFTER_WRITE));
+    CHECK(HasBarrier(graph, false, "Level1", 2, 3, FrameGraphHazard::READ_AFTER_WRITE));
+    CHECK(HasBarrier(graph, true, "Args", 3, 4, FrameGraphHazard::READ_AFTER_WRITE));
+    CHECK(HasBarrier(graph, false, "Preview", 0, 4, FrameGraphHazard::READ_AFTER_WRITE));
+    CHECK((stats.m_BarrierCount == graph.m_Barriers.size() && stats.m_BufferCount == 2));
     const std::string text = DescribeFrameGraph(graph);
-    TEST_CHECK(text.find("compute") != std::string::npos && text.find("barrier") != std::string::npos);
+    CHECK((text.find("compute") != std::string::npos && text.find("barrier") != std::string::npos));
     const FrameGraphDebugView view = BuildDebugView(graph);
-    TEST_CHECK(view.m_Passes[1].m_Type == FrameGraphPassType::COMPUTE && view.m_Buffers.size() == 2);
+    CHECK((view.m_Passes[1].m_Type == FrameGraphPassType::COMPUTE && view.m_Buffers.size() == 2));
 }
 
-TEST_CASE(ComputePassesAreCulledUnlessTheyWriteSomethingThatLives)
+TEST_CASE("ComputePassesAreCulledUnlessTheyWriteSomethingThatLives")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -181,13 +181,13 @@ TEST_CASE(ComputePassesAreCulledUnlessTheyWriteSomethingThatLives)
         },
         Nothing
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(graph.m_Passes[0].m_IsCulled);  // a storage texture nobody reads
-    TEST_CHECK(!graph.m_Passes[1].m_IsCulled);  // an imported buffer outlives the frame
-    TEST_CHECK(graph.m_Stats.m_ComputePassCount == 1 && graph.m_Stats.m_CulledPassCount == 1);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(graph.m_Passes[0].m_IsCulled);  // a storage texture nobody reads
+    CHECK(!graph.m_Passes[1].m_IsCulled);  // an imported buffer outlives the frame
+    CHECK((graph.m_Stats.m_ComputePassCount == 1 && graph.m_Stats.m_CulledPassCount == 1));
 }
 
-TEST_CASE(BufferReadBeforeWriteIsAnErrorUnlessItHasContent)
+TEST_CASE("BufferReadBeforeWriteIsAnErrorUnlessItHasContent")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -208,13 +208,13 @@ TEST_CASE(BufferReadBeforeWriteIsAnErrorUnlessItHasContent)
         },
         Nothing
     );
-    TEST_CHECK(!CompileFrameGraph(graph, pool));
-    TEST_REQUIRE(graph.m_Diagnostics.size() == 1);
-    TEST_CHECK(graph.m_Diagnostics[0].m_Code == FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
-    TEST_CHECK(graph.m_Diagnostics[0].m_Message.find("Empty") != std::string::npos);
+    CHECK(!CompileFrameGraph(graph, pool));
+    REQUIRE(graph.m_Diagnostics.size() == 1);
+    CHECK(graph.m_Diagnostics[0].m_Code == FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
+    CHECK(graph.m_Diagnostics[0].m_Message.find("Empty") != std::string::npos);
 }
 
-TEST_CASE(ReadsBeforeAWriteOwnTheWriteAfterRead)
+TEST_CASE("ReadsBeforeAWriteOwnTheWriteAfterRead")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -246,13 +246,13 @@ TEST_CASE(ReadsBeforeAWriteOwnTheWriteAfterRead)
         },
         Nothing
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(HasBarrier(graph, true, "History", 0, 2, FrameGraphHazard::WRITE_AFTER_READ));
-    TEST_CHECK(HasBarrier(graph, true, "History", 1, 2, FrameGraphHazard::WRITE_AFTER_READ));
-    TEST_CHECK(graph.m_Barriers.size() == 2);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(HasBarrier(graph, true, "History", 0, 2, FrameGraphHazard::WRITE_AFTER_READ));
+    CHECK(HasBarrier(graph, true, "History", 1, 2, FrameGraphHazard::WRITE_AFTER_READ));
+    CHECK(graph.m_Barriers.size() == 2);
 }
 
-TEST_CASE(ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop)
+TEST_CASE("ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -272,11 +272,11 @@ TEST_CASE(ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop)
         },
         Nothing
     );
-    TEST_CHECK(!CompileFrameGraph(graph, pool));
+    CHECK(!CompileFrameGraph(graph, pool));
     bool hasFeedbackLoop = false;  // (the same sample is also a read before any earlier pass wrote the level)
     for (const FrameGraphDiagnostic& diagnostic : graph.m_Diagnostics)
     {
         hasFeedbackLoop |= diagnostic.m_Code == FrameGraphDiagnostic::Code::FEEDBACK_LOOP;
     }
-    TEST_CHECK(hasFeedbackLoop);
+    CHECK(hasFeedbackLoop);
 }

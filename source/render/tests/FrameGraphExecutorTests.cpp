@@ -7,7 +7,7 @@
 
 #include <render/Device.h>
 #include <render/framegraph/FrameGraphExecutor.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -60,7 +60,7 @@ void AddReadbackPass(FrameGraph& graph, const char* name, FrameGraphTexture text
 }
 }  // namespace
 
-TEST_CASE(EveryReadbackPassRunsItsCallbackAndIsReported)
+TEST_CASE("EveryReadbackPassRunsItsCallbackAndIsReported")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -78,12 +78,12 @@ TEST_CASE(EveryReadbackPassRunsItsCallbackAndIsReported)
     AddReadbackPass(graph, "ReadFirst", first, order, READ_FIRST);
     AddWritePass(graph, "WriteSecond", second, order, WRITE_SECOND);
     AddReadbackPass(graph, "ReadSecond", second, order, READ_SECOND);
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_REQUIRE(graph.m_Stats.m_CopyPassCount == 2);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(graph.m_Stats.m_CopyPassCount == 2);
     const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, RenderContext{});
-    TEST_CHECK(result.m_Ok);
-    TEST_CHECK((order == std::vector<u32>{ WRITE_FIRST, READ_FIRST, WRITE_SECOND, READ_SECOND }));
-    TEST_REQUIRE(result.m_ReadbackTextures.size() == 2);
-    TEST_CHECK(result.m_ReadbackTextures[0] == FIRST_HANDLE && result.m_ReadbackTextures[1] == SECOND_HANDLE);
-    TEST_CHECK(result.m_ReadbackTexture == SECOND_HANDLE);  // what EndFrame copies: the last one, as before
+    CHECK(result.m_Ok);
+    CHECK((order == std::vector<u32>{ WRITE_FIRST, READ_FIRST, WRITE_SECOND, READ_SECOND }));
+    REQUIRE(result.m_ReadbackTextures.size() == 2);
+    CHECK((result.m_ReadbackTextures[0] == FIRST_HANDLE && result.m_ReadbackTextures[1] == SECOND_HANDLE));
+    CHECK(result.m_ReadbackTexture == SECOND_HANDLE);  // what EndFrame copies: the last one, as before
 }

@@ -5,11 +5,11 @@
 // USAGE (application, once):
 //   core::FrameArenas frames = core::CreateFrameArenas(256ull << 20);                     // reserve per frame slot
 //   core::ScratchArenas scratch;
-//   if (!core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs.ScratchSlotCount(), 1ull << 30)) { ... }
+//   if (!core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs::ScratchSlotCount(jobs), 1ull << 30)) { ... }
 //   core::MemoryContext memory{ .m_Mode = mode, .m_Persistent = core::HeapAllocator(), .m_Frames = &frames, .m_Scratch = &scratch };
 //   every frame: core::BeginFrame(frames);   (after waiting for the GPU fence of the frame that used this slot)
 // USAGE (system or job):
-//   core::ScratchScope scratch(memory, jobs.CurrentScratchSlot());   // rewound when the scope ends
+//   core::ScratchScope scratch(memory, jobs::CurrentScratchSlot(jobs));   // rewound when the scope ends
 //   Compile(graph, core::GetPersistentAllocator(memory), scratch.m_Allocator);
 // AllocatorMode::GLOBAL turns every getter into CrtHeapAllocator, so the same code runs with plain malloc / free.
 #pragma once
@@ -45,15 +45,15 @@ namespace core
         return frames.m_Arenas[frames.m_CurrentSlot];
     }
 
-    // A thread that owns no scratch slot (jobs::JobSystem::CurrentScratchSlot on a thread the system did not start).
+    // A thread that owns no scratch slot (jobs::CurrentScratchSlot on a thread the system did not start).
     // A ScratchScope opened with it takes the persistent heap instead of an arena.
     constexpr u32 NO_SCRATCH_SLOT = 0xFFFFFFFFu;
 
     // Which thread has scopes open on one slot (debug check, MemoryContext.cpp).
     struct ScratchSlotOwner;
 
-    // One table owned by the application, indexed by jobs::JobSystem::CurrentScratchSlot() (0 = main thread). Size it
-    // with jobs::JobSystem::ScratchSlotCount(), which counts the blocking threads too.
+    // One table owned by the application, indexed by jobs::CurrentScratchSlot() (0 = main thread). Size it
+    // with jobs::ScratchSlotCount(), which counts the blocking threads too.
     // engine/core does not know about the job system: the caller passes the index ("slot"; m_SlotCount is the
     // number of slots). Every thread needs a slot of its own: the arenas have no lock, and a scope rewinds like a
     // stack.
@@ -106,7 +106,7 @@ namespace core
 
     // A scratch allocation scope: arena + mark in PASSED mode, the C runtime heap in GLOBAL mode (where every temporary
     // must be freed by its owner, which core::Array and StdAllocator containers do in their destructors).
-    // `threadIndex` is the caller's slot (jobs::JobSystem::CurrentScratchSlot); NO_SCRATCH_SLOT takes the persistent
+    // `threadIndex` is the caller's slot (jobs::CurrentScratchSlot); NO_SCRATCH_SLOT takes the persistent
     // heap, with the same rule as GLOBAL mode.
     struct ScratchScope
     {

@@ -1,6 +1,6 @@
 # engine::core allocator benchmarks
 
-`prismlab_allocator_bench` (source/material/bench/AllocatorModesBench.cpp) runs each case in both allocator modes:
+`prismlab_material_allocator_bench` (source/material/bench/AllocatorModesBench.cpp) runs each case in both allocator modes:
 
 - `passed`: scratch and frame memory come from arenas handed down, through `core::ScratchScope` and `core::GetFrameAllocator`.
   Other memory comes from `core::HeapAllocator()`, which is mimalloc.
@@ -27,7 +27,7 @@ Run (Release):
 
 ```
 cmake --preset msvc
-cmake --build --preset msvc-release --target prismlab_allocator_bench
+cmake --build --preset msvc-release --target prismlab_material_allocator_bench
 build/msvc/bin/Release/prismlab_allocator_bench --repeat 50
 ```
 
@@ -66,7 +66,7 @@ The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 
 ## SIMD math (core/Math.h)
 
-`simd_math_bench` was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
+`engine_core_simd_math_bench` was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
 The backend is SSE2, the baseline of an x86-64 build without extra flags.
 Each run used 1 048 576 elements, best of 15.
 Times are ns per element:

@@ -47,7 +47,7 @@ python -I tools/check.py
 Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`.
 Expected: all PASS. If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
 `--compilers all` runs the same for every compiler and takes about 4 minutes.
-`msvc` can fail to link while a stuck `prismlab_render_material_test.exe` from an earlier run is still alive. Check with `tasklist`.
+`msvc` can fail to link while a stuck `prismlab_render_material_gpu_tests.exe` from an earlier run is still alive. Check with `tasklist`.
 End that process and run again.
 
 ## 4. The editor, each scene
@@ -89,7 +89,7 @@ build\window\bin\Debug\prismlab_editor.exe --scene showcase --screenshot build\s
 python -I tools/scene_screenshots.py --compilers window,linux-gcc
 ```
 
-`--smoke` prints `smoke ok: 3 frames, driver dummy`.
+`--smoke` prints `smoke ok: 3 frames, driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
 The screenshot command prints `screenshot written: ... (1920x1080)`.
 Open the PNG and compare it with [showcase.png](screenshots/showcase.png).
 `tools/scene_screenshots.py` renders all four scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.

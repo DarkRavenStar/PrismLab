@@ -194,7 +194,7 @@ Direct3D 12 at 100k: GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts
 - The drawn count includes instances that phase 1 drew from last frame's history and this frame's depth then hides.
   They are counted in the stats panel's "occluded" too, so `drawn + occluded` can exceed the frustum count while a view settles.
 - A scene where nothing hides anything gains nothing and pays the cost above: `--occlusion` is off by default.
-- Conservative, as tested: `prismlab_render_occlusion_test` (both backends) renders a wall over a field of spheres with the camera turning.
+- Conservative, as tested: `prismlab_render_occlusion_gpu_tests` (both backends) renders a wall over a field of spheres with the camera turning.
   It compares every picture with the frustum-only picture.
   The mean difference is 0.000, and 765 of 1657 frustum-visible instances were hidden over the run.
 

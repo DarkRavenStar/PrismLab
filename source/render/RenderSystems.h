@@ -3,7 +3,7 @@
 // that builds a draw stream.
 // Paradigm: DOD. Free functions over the public tables (SceneTables.h, Cull.h); the only context they take is the
 // RenderContext below (a pointer to the application's one jobs::JobSystem). Every system runs one profile zone and splits
-// its range with JobSystem::ParallelFor, so a system that stopped using the job system would fail the item-count tests
+// its range with jobs::ParallelFor, so a system that stopped using the job system would fail the item-count tests
 // (source/render/tests/RenderSystemsTests.cpp).
 // Result contract: for any worker count (0 = inline) and any steal seed the output is byte-equal to the serial reference
 // functions of Cull.h (CullInstances, BuildDrawItems, SortDrawItems), which stay as the reference the tests compare with.

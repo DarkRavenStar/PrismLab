@@ -800,14 +800,7 @@ void ConvertPendingPrimitives(ImportContext& context)
             isConverted[i] = ImportPrimitive(gltf, *context.m_PendingPrimitives[i], converted[i], warnings[i]) ? 1 : 0;
         }
     };
-    if (context.m_Jobs != nullptr && count > 1)
-    {
-        context.m_Jobs->ParallelFor("gltf primitive convert", count, 1, convertRange);
-    }
-    else
-    {
-        convertRange(0, count, 0);
-    }
+    jobs::ParallelFor(context.m_Jobs, "gltf primitive convert", count, 1, convertRange);
     std::vector<u32> finalIndex(count, NO_INDEX);
     for (u32 i = 0; i < count; ++i)
     {
@@ -865,14 +858,7 @@ bool ImportParsed(ImportContext& context, const cgltf_data& data)
             imageWarnings[i] = ImportImage(context, i);
         }
     };
-    if (context.m_Jobs != nullptr && data.images_count > 1)
-    {
-        context.m_Jobs->ParallelFor("gltf image decode", static_cast<u32>(data.images_count), 1, decodeRange);
-    }
-    else
-    {
-        decodeRange(0, static_cast<u32>(data.images_count), 0);
-    }
+    jobs::ParallelFor(context.m_Jobs, "gltf image decode", static_cast<u32>(data.images_count), 1, decodeRange);
     for (const std::string& warning : imageWarnings)
     {
         if (!warning.empty())

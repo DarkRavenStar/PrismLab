@@ -45,14 +45,7 @@ u64 ReadU64(const u8* bytes)
 template <typename Body>
 void ForEachBlock(jobs::JobSystem* jobSystem, u32 count, Body&& body)
 {
-    if (jobSystem != nullptr && count > 1)
-    {
-        jobSystem->ParallelFor("compress blocks", count, 1, [&](u32 begin, u32 end, u32) { body(begin, end); });
-    }
-    else
-    {
-        body(0, count);
-    }
+    jobs::ParallelFor(jobSystem, "compress blocks", count, 1, [&](u32 begin, u32 end, u32) { body(begin, end); });
 }
 
 // What a valid frame header says, after CheckFrame has compared it with the frame.

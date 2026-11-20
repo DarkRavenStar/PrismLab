@@ -39,7 +39,7 @@ struct alignas(jobs::CACHE_LINE_BYTES) PaddedJobCounter
 #pragma warning(pop)
 #endif
 constexpr u32 MAX_WORKER_COUNT = 64;
-PaddedJobCounter g_ThreadJobCounts[MAX_WORKER_COUNT + 1];  // index = JobSystem::CurrentThreadIndex() (0..workers)
+PaddedJobCounter g_ThreadJobCounts[MAX_WORKER_COUNT + 1];  // index = jobs::CurrentThreadIndex() (0..workers)
 
 // About 1 us of arithmetic (a dependent LCG chain the compiler cannot shorten): the fan test needs real job bodies so
 // that it measures fork / join latency rather than queue contention.
@@ -69,8 +69,9 @@ u64 Fibonacci(jobs::JobSystem& system, u32 n)
     u64 a = 0;
     u64 b = 0;
     jobs::Counter counter;
-    system.Submit
+    jobs::Submit
     (
+        system,
         "fib",
         &counter,
         [&system, &a, n]()
@@ -78,8 +79,9 @@ u64 Fibonacci(jobs::JobSystem& system, u32 n)
             a = Fibonacci(system, n - 1);
         }
     );
-    system.Submit
+    jobs::Submit
     (
+        system,
         "fib",
         &counter,
         [&system, &b, n]()
@@ -87,7 +89,7 @@ u64 Fibonacci(jobs::JobSystem& system, u32 n)
             b = Fibonacci(system, n - 2);
         }
     );
-    system.Wait(counter);
+    jobs::Wait(system, counter);
     return a + b;
 }
 }  // namespace
@@ -203,8 +205,9 @@ int main(int argc, char** argv)
             jobs::Counter counter;
             for (u32 i = 0; i < JOB_COUNT; ++i)
             {
-                system.Submit
+                jobs::Submit
                 (
+                    system,
                     "tiny",
                     &counter,
                     [&sum]()
@@ -213,7 +216,7 @@ int main(int argc, char** argv)
                     }
                 );
             }
-            system.Wait(counter);
+            jobs::Wait(system, counter);
         }
         bestTiny = std::min(bestTiny, SecondsSince(start));
 
@@ -226,17 +229,18 @@ int main(int argc, char** argv)
             jobs::Counter counter;
             for (u32 i = 0; i < JOB_COUNT; ++i)
             {
-                system.Submit
+                jobs::Submit
                 (
+                    system,
                     "tiny-own",
                     &counter,
                     [systemPointer]()
                     {
-                        ++g_ThreadJobCounts[systemPointer->CurrentThreadIndex()].m_Value;
+                        ++g_ThreadJobCounts[jobs::CurrentThreadIndex(*systemPointer)].m_Value;
                     }
                 );
             }
-            system.Wait(counter);
+            jobs::Wait(system, counter);
         }
         bestOwn = std::min(bestOwn, SecondsSince(start));
 
@@ -247,19 +251,19 @@ int main(int argc, char** argv)
             {
                 for (u32 k = 0; k < BATCH_JOB_COUNT; ++k)
                 {
-                    batch[k] = jobs::JobSystem::MakeJob
+                    batch[k] = jobs::MakeJob
                     (
                         "tiny-batch",
                         &counter,
                         [systemPointer]()
                         {
-                            ++g_ThreadJobCounts[systemPointer->CurrentThreadIndex()].m_Value;
+                            ++g_ThreadJobCounts[jobs::CurrentThreadIndex(*systemPointer)].m_Value;
                         }
                     );
                 }
-                system.SubmitBatch(batch, BATCH_JOB_COUNT);
+                jobs::SubmitBatch(system, batch, BATCH_JOB_COUNT);
             }
-            system.Wait(counter);
+            jobs::Wait(system, counter);
         }
         bestBatch = std::min(bestBatch, SecondsSince(start));
         u64 ownTotal = 0;
@@ -269,8 +273,9 @@ int main(int argc, char** argv)
         }
 
         start = Clock::now();
-        system.ParallelFor
+        jobs::ParallelFor
         (
+            system,
             "chunks",
             JOB_COUNT,
             CHUNK_ITEMS_PER_JOB,
@@ -288,8 +293,9 @@ int main(int argc, char** argv)
             jobs::Counter counter;
             for (u32 j = 0; j < FAN_JOB_COUNT; ++j)
             {
-                system.Submit
+                jobs::Submit
                 (
+                    system,
                     "fan",
                     &counter,
                     [&fanSink, round, j]()
@@ -298,7 +304,7 @@ int main(int argc, char** argv)
                     }
                 );
             }
-            system.Wait(counter);
+            jobs::Wait(system, counter);
         }
         bestFan = std::min(bestFan, SecondsSince(start));
 
@@ -349,14 +355,14 @@ int main(int argc, char** argv)
     {
         std::printf("fork-join fib(%u) : skipped (SharedCircularQueue cannot run recursive fork-join)\n", FIBONACCI_INDEX);
     }
-    const jobs::JobStats stats = system.Stats();
+    const jobs::JobStats stats = jobs::GetJobStats(system);
     std::printf
     (
-        "executed %llu stolen %llu steal-misses %llu inline-overflow %llu\n",
+        "executed %llu stolen %llu steal-misses %llu overflow-queued %llu\n",
         static_cast<unsigned long long>(stats.m_ExecutedCount),
         static_cast<unsigned long long>(stats.m_StealCount),
         static_cast<unsigned long long>(stats.m_FailedStealCount),
-        static_cast<unsigned long long>(stats.m_QueueFullInlineCount)
+        static_cast<unsigned long long>(stats.m_OverflowQueuedCount)
     );
     // threads, queue, wake, pfor, tiny ns/job, tiny-own ns/job, tiny-batch ns/job, pfor ns/chunk, fan us/round,
     // fib ns/job, fib ms, wait

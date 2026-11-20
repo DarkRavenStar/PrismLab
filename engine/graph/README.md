@@ -19,7 +19,7 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
 |---|---|---|---|
 | `engine::graph` | [graph](.) | `graph::` | graph tables, shared types, command stack |
 | `engine_graph_tests` | [tests](tests) | | CTest |
-| `graph_bench` | [bench](bench/GraphBench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (ON when the engine is the top-level project) |
+| `engine_graph_bench` | [bench](bench/GraphBench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (ON when the engine is the top-level project) |
 
 ## Files
 
@@ -252,6 +252,6 @@ cmake --preset msvc && cmake --build --preset msvc --target engine_graph_tests &
 
 ## Benchmarks
 
-`graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
-`graph_dod_parallel_bench` measures what `jobs::JobSystem::ParallelFor` gives the read-only passes.
+`engine_graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
+`engine_graph_dod_parallel_bench` measures what `jobs::ParallelFor` gives the read-only passes.
 Run the Release build: `build/<preset>/graph/Release/graph_bench` (options `--repeat N`, `--sizes 1000,10000`).

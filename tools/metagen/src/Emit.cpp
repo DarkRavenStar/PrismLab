@@ -495,8 +495,82 @@ std::string SystemArgument(const SystemDeclaration& system, size_t index)
             return "entities::Commands(context.m_Commands)";
         case SystemParamType::SINGLETON:
             return "singleton" + number;
+        case SystemParamType::ACCESS_STRUCT:
+            return "access";
     }
     return {};
+}
+
+// The entities::AccessMode and entities::Presence of one access-struct list (.Write, .Read, .Has, .Without).
+const char* AccessListMode(const SystemAccessEntry& entry)
+{
+    return entry.m_List == "Write" ? "WRITE" : entry.m_List == "Read" ? "READ" : "NONE";
+}
+
+bool IsComponentList(const SystemAccessEntry& entry)
+{
+    return entry.m_List == "Write" || entry.m_List == "Read" || entry.m_List == "Has" || entry.m_List == "Without";
+}
+
+// An access-struct system (.AccessStruct = true): the component rows as one constant array, a chunk function that
+// fills <Name>Access (declared in <stem>.access.inl) with the column pointers of this chunk, and the RawParam table:
+// one ARCHETYPE parameter for the components, one SINGLETON parameter per singleton. No template is instantiated.
+void EmitAccessStructSystem(Writer& writer, const SystemDeclaration& system)
+{
+    const std::string& name = system.m_Name;
+    writer << "// ---- " << name << " (access struct " << name << "Access)\n";
+    writer << "constexpr entities::RawComponentAccess ACCESS_" << name << "[] = {\n";
+    for (const SystemAccessEntry& entry : system.m_AccessEntries)
+    {
+        if (!IsComponentList(entry))
+        {
+            continue;
+        }
+        writer << "    { .m_Id = entities::TypeId<" << entry.m_Type << ">(), .m_Name = entities::TypeName<" << entry.m_Type
+               << ">(), .m_Mode = entities::AccessMode::" << AccessListMode(entry) << ", .m_Presence = entities::Presence::"
+               << (entry.m_List == "Without" ? "EXCLUDED" : "REQUIRED") << ", .m_IsTag = std::is_empty_v<" << entry.m_Type
+               << "> },\n";
+    }
+    writer << "};\n";
+    writer << "void MetaRunChunk_" << name << "(entities::SystemRunState& context)\n";
+    writer << "{\n";
+    writer << "    const entities::RawChunk chunk = entities::GetRawChunk(context);\n";
+    writer << "    void* columns[std::size(ACCESS_" << name << ")];\n";
+    writer << "    entities::ResolveRawColumns(*chunk.m_Archetype, ACCESS_" << name << ", columns);\n";
+    writer << "    const " << name << "Access access{\n";
+    writer << "        .m_RowCount = chunk.m_End - chunk.m_Begin,\n";
+    size_t column = 0;
+    size_t singleton = 1;  // parameter 0 is the ARCHETYPE parameter of the components
+    for (const SystemAccessEntry& entry : system.m_AccessEntries)
+    {
+        if (IsComponentList(entry))
+        {
+            if (!entry.m_Member.empty())
+            {
+                const std::string type = (entry.m_List == "Read" ? "const " : "") + entry.m_Type;
+                writer << "        ." << entry.m_Member << " = static_cast<" << type << "*>(columns[" << column << "]) + chunk.m_Begin,\n";
+            }
+            ++column;
+            continue;
+        }
+        const std::string type = (entry.m_List == "ReadSingleton" ? "const " : "") + entry.m_Type;
+        writer << "        ." << entry.m_Member << " = static_cast<" << type << "*>(entities::GetRawSingleton(context, " << singleton++
+               << ")),\n";
+    }
+    writer << "    };\n";
+    writer << "    " << name << "(access);\n";
+    writer << "}\n";
+    writer << "const entities::RawParam PARAMS_" << name << "[] = {\n";
+    writer << "    { entities::ParamType::ARCHETYPE, ACCESS_" << name << ", {} },\n";
+    for (const SystemAccessEntry& entry : system.m_AccessEntries)
+    {
+        if (!IsComponentList(entry))
+        {
+            writer << "    { entities::ParamType::SINGLETON, {}, entities::SINGLETON_PARAM_ROW<" << entry.m_Type << ", "
+                   << (entry.m_List == "WriteSingleton" ? "true" : "false") << "> },\n";
+        }
+    }
+    writer << "};\n";
 }
 
 // One system: the parameter aliases, the chunk function and the RawParam table. Kept as small as the runtime allows:
@@ -504,6 +578,11 @@ std::string SystemArgument(const SystemDeclaration& system, size_t index)
 // only per-system code is the row loop and the direct call, which the compiler may inline.
 void EmitSystem(Writer& writer, const SystemDeclaration& system)
 {
+    if (system.IsAccessStruct())
+    {
+        EmitAccessStructSystem(writer, system);
+        return;
+    }
     const std::string& name = system.m_Name;
     writer << "// ---- " << name << "\n";
     for (size_t i = 0; i < system.m_Params.size(); ++i)
@@ -597,6 +676,8 @@ void EmitSystem(Writer& writer, const SystemDeclaration& system)
                 writer << "    { entities::ParamType::SINGLETON, {}, entities::SINGLETON_PARAM_ROW<" << alias << ", "
                        << (param.m_IsWrite ? "true" : "false") << "> },\n";
                 break;
+            case SystemParamType::ACCESS_STRUCT:
+                break;  // EmitAccessStructSystem writes the table of these systems
         }
     }
     writer << "};\n";
@@ -774,9 +855,10 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             {
                 EmitTagChecks(writer, type.QualifiedName() + "::" + field.m_Name, field.m_TagChecks);
             }
-            if (options.m_EmitComponents && IsComponentOnly(type))
+            if (IsMarkerOnly(type))
             {
-                // A component and nothing else: a row below, no reflection table (its fields need not be reflected).
+                // An entity store marker and nothing else: a row below (components in a COMPONENTS run) and the category constant
+                // in <stem>.category.inl, no reflection table (its fields need not be reflected).
                 continue;
             }
             ids.push_back(id);
@@ -833,7 +915,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             {
                 const std::string id = MakeIdentifier(type->QualifiedName());
                 std::string typeInfo = "nullptr";
-                if (!IsComponentOnly(*type))
+                if (!IsMarkerOnly(*type))
                 {
                     typeInfo = table ? "&TYPE_" + id : "&reflect::tmpl::TypeStorage<Descriptor_" + id + ">::INFO";
                 }
@@ -910,6 +992,9 @@ std::string EmitSystemsFile(const FileModel& model, const EmitOptions& options)
     writer << "// MetaRegisterSystem_<name>(schedule) registers one system; " << function << "\n";
     writer << "// registers all of them in file order and is called by MetaRegisterSystems_" << target << ".\n";
     writer << "#include <entities/SystemRaw.h>\n";
+    writer << "\n";
+    writer << "#include <iterator>\n";
+    writer << "#include <type_traits>\n";
     // Consecutive systems of one namespace share one namespace block and one registration function (in file order).
     std::vector<std::string> groups;  // the qualified names of the group functions, in order
     size_t first = 0;
@@ -978,6 +1063,88 @@ std::string EmitSystemsFile(const FileModel& model, const EmitOptions& options)
         writer << "    " << group << "(schedule);\n";
     }
     writer << "}\n";
+    return std::move(writer.m_Out);
+}
+
+std::string EmitAccessFile(const FileModel& model, const EmitOptions& options)
+{
+    Writer writer;
+    writer << "// " << options.m_Stem << ".access.inl - generated by " << TOOL_VERSION << " from " << options.m_SourcePath
+           << ". Do not edit.\n";
+    writer << "// The access struct of every system of " << options.m_SourcePath << " tagged .AccessStruct = true: what the\n";
+    writer << "// system declared and nothing else (engine/entities/README.md, \"Access structs\"). Included by " << options.m_SourcePath << "\n";
+    writer << "// before its systems; " << options.m_Stem << ".systems.inl fills the structs, one per chunk.\n";
+    writer << "#pragma once\n";
+    bool any = false;
+    for (const SystemDeclaration& system : model.m_Systems)
+    {
+        any |= system.IsAccessStruct();
+    }
+    if (!any)
+    {
+        return std::move(writer.m_Out);
+    }
+    writer << "\n";
+    writer << "#include <entities/ComponentCategory.h>\n";
+    for (const SystemDeclaration& system : model.m_Systems)
+    {
+        if (!system.IsAccessStruct())
+        {
+            continue;
+        }
+        const std::string& name = system.m_Name;
+        writer << "\n";
+        if (!system.m_Namespace.empty())
+        {
+            writer << "namespace " << system.m_Namespace << "\n";
+            writer << "{\n";
+        }
+        writer << "// From the //[[meta::system]] tag of " << system.QualifiedName() << ".\n";
+        writer << "struct " << name << "Access\n";
+        writer << "{\n";
+        writer << "    u32 m_RowCount = 0;  // rows of this chunk: every array below has this many\n";
+        for (const SystemAccessEntry& entry : system.m_AccessEntries)
+        {
+            if (entry.m_Member.empty())
+            {
+                continue;
+            }
+            const bool isConst = entry.m_List == "Read" || entry.m_List == "ReadSingleton";
+            const bool isSingleton = entry.m_List == "ReadSingleton" || entry.m_List == "WriteSingleton";
+            writer << "    " << (isConst ? "const " : "") << entry.m_Type << "* " << entry.m_Member << " = nullptr;  // ." << entry.m_List
+                   << (isSingleton ? ": the one instance" : ": one per row") << "\n";
+        }
+        writer << "};\n";
+        // The category of each listed type (engine/entities/ComponentCategory.h): metagen reads one file at a time and does not
+        // know what another header marked, so the compiler compares. An unmarked type passes, as in Access<...>.
+        for (const SystemAccessEntry& entry : system.m_AccessEntries)
+        {
+            const std::string category = "entities::COMPONENT_CATEGORY<" + entry.m_Type + ">";
+            std::string condition;
+            std::string need;
+            if (entry.m_List == "Write" || entry.m_List == "Read")
+            {
+                condition = category + " != entities::ComponentCategory::TAG && " + category + " != entities::ComponentCategory::SINGLETON";
+                need = "needs an ENTITIES_COMPONENT()";
+            }
+            else if (entry.m_List == "Has" || entry.m_List == "Without")
+            {
+                condition = category + " != entities::ComponentCategory::SINGLETON";
+                need = "needs an ENTITIES_COMPONENT() or an ENTITIES_TAG()";
+            }
+            else
+            {
+                condition = category + " != entities::ComponentCategory::DATA && " + category + " != entities::ComponentCategory::TAG";
+                need = "needs an ENTITIES_SINGLETON()";
+            }
+            writer << "static_assert(" << condition << ", "
+                   << Quote(system.m_Name + ": ." + entry.m_List + " = { " + entry.m_Type + " } " + need) << ");\n";
+        }
+        if (!system.m_Namespace.empty())
+        {
+            writer << "} // namespace " << system.m_Namespace << "\n";
+        }
+    }
     return std::move(writer.m_Out);
 }
 
@@ -1059,24 +1226,12 @@ std::string EmitRegistry(
 }
 bool IsComponent(const TypeDeclaration& type)
 {
-    if (type.m_RecordType != DeclarationType::STRUCT)
-    {
-        return false;
-    }
-    for (const Attribute& attribute : type.m_Attributes)
-    {
-        if ((attribute.m_Key == "Component" && attribute.m_Value == "true") ||
-            (attribute.m_Key == "component" && attribute.m_Value.empty()))
-        {
-            return true;
-        }
-    }
-    return false;
+    return type.m_EntityCategory == "DATA" || type.m_EntityCategory == "TAG";
 }
 
 std::string ComponentSuffixWarning(const TypeDeclaration& type)
 {
-    if (!IsComponent(type))
+    if (type.m_EntityCategory.empty())
     {
         return {};
     }
@@ -1085,39 +1240,92 @@ std::string ComponentSuffixWarning(const TypeDeclaration& type)
     {
         return name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
     };
-    const bool isTag = type.m_Fields.empty();
-    if (endsWith("Singleton"))
+    // The name without a suffix of another category, so the advice reads VelocityComponent and not VelocityTagComponent.
+    std::string base = name;
+    for (std::string_view suffix : { std::string_view("Component"), std::string_view("Tag"), std::string_view("Singleton") })
     {
-        return "component " + type.QualifiedName() + " ends in Singleton: a world singleton is not a component (drop the tag or rename it)";
+        if (endsWith(suffix))
+        {
+            base = name.substr(0, name.size() - suffix.size());
+        }
     }
-    if (isTag && !endsWith("Tag"))
+    if (type.m_EntityCategory == "DATA" && !endsWith("Component"))
     {
-        return "component " + type.QualifiedName() + " has no data members, so it is a tag: name it " + name + "Tag";
+        return "ENTITIES_COMPONENT() " + type.QualifiedName() + ": name it " + base + "Component";
     }
-    if (!isTag && !endsWith("Component"))
+    if (type.m_EntityCategory == "TAG" && !endsWith("Tag"))
     {
-        return "component " + type.QualifiedName() + " has data members: name it " + (endsWith("Tag") ? name.substr(0, name.size() - 3) : name) +
-               "Component (or remove its members to make it a tag)";
+        return "ENTITIES_TAG() " + type.QualifiedName() + ": name it " + base + "Tag";
+    }
+    if (type.m_EntityCategory == "SINGLETON" && !endsWith("Singleton"))
+    {
+        return "ENTITIES_SINGLETON() " + type.QualifiedName() + ": name it " + base + "Singleton";
     }
     return {};
 }
 
-bool IsComponentOnly(const TypeDeclaration& type)
+bool IsMarkerOnly(const TypeDeclaration& type)
 {
-    if (!IsComponent(type))
+    return !type.m_EntityCategory.empty() && type.m_Attributes.empty();
+}
+
+std::string EmitCategoryFile(const FileModel& model, const EmitOptions& options)
+{
+    Writer writer;
+    writer << "// " << options.m_Stem << ".category.inl - generated by " << TOOL_VERSION << " from " << options.m_SourcePath
+           << ". Do not edit.\n";
+    writer << "// The entity store category of every type of " << options.m_SourcePath
+           << " marked ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() (engine/entities/ComponentCategory.h).\n";
+    writer << "// Included as the last line of that header, at global scope, so every file that sees the types sees the\n";
+    writer << "// constants, and Read<T> / Write<T> / ReadSingleton<T> (engine/entities/Access.h) check them.\n";
+    writer << "#pragma once\n";
+    bool anyMarker = false;
+    for (const TypeDeclaration& type : model.m_Types)
     {
-        return false;
+        anyMarker |= !type.m_EntityCategory.empty();
     }
-    for (const Attribute& attribute : type.m_Attributes)
+    if (!anyMarker)
     {
-        const bool isMarker = (attribute.m_Key == "Component" && attribute.m_Value == "true") ||
-                              (attribute.m_Key == "component" && attribute.m_Value.empty());
-        if (!isMarker)
+        return std::move(writer.m_Out);
+    }
+    writer << "\n";
+    writer << "#include <entities/ComponentCategory.h>\n";
+    writer << "\n";
+    writer << "#include <type_traits>\n";
+    for (const TypeDeclaration& type : model.m_Types)
+    {
+        if (type.m_EntityCategory.empty())
         {
-            return false;
+            continue;
         }
+        const std::string qualified = "::" + type.QualifiedName();
+        const std::string marker = type.m_EntityCategory == "DATA" ? "ENTITIES_COMPONENT()" : type.m_EntityCategory == "TAG" ? "ENTITIES_TAG()" : "ENTITIES_SINGLETON()";
+        writer << "\n";
+        writer << "template <>\n";
+        writer << "inline constexpr entities::ComponentCategory entities::COMPONENT_CATEGORY<" << qualified
+               << "> = entities::ComponentCategory::" << type.m_EntityCategory << ";\n";
+        writer << "static_assert(std::is_aggregate_v<" << qualified << ">, "
+               << Quote(marker + " " + type.QualifiedName() + " must stay an aggregate (no constructor): it is created as " +
+                        type.m_Name + (type.m_EntityCategory == "TAG" ? "{}" : "{ .member = value }"))
+               << ");\n";
     }
-    return true;
+    return std::move(writer.m_Out);
+}
+
+std::string EmitHlslHeader(std::string_view target, const std::vector<HlslStruct>& structs)
+{
+    Writer writer;
+    writer << "// " << MakeIdentifier(target) << " GPU structs - generated by " << TOOL_VERSION << ". Do not edit.\n";
+    writer << "// One struct per //[[meta::struct[.Hlsl = true]]] C++ struct; the C++ side static_asserts the same offsets and size.\n";
+    writer << "#ifndef PRISMLAB_GENERATED_GPU_STRUCTS\n";
+    writer << "#define PRISMLAB_GENERATED_GPU_STRUCTS\n";
+    for (const HlslStruct& item : structs)
+    {
+        writer << "\n// C++: " << item.m_QualifiedName << "\n";
+        writer << item.m_Source;
+    }
+    writer << "\n#endif\n";
+    return std::move(writer.m_Out);
 }
 
 std::string EmitComponentNatvis(std::string_view target, const std::vector<ComponentName>& components)

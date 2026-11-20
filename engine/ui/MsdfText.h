@@ -26,7 +26,7 @@
 
 namespace jobs
 {
-class JobSystem;
+struct JobSystem;
 }
 
 namespace ui

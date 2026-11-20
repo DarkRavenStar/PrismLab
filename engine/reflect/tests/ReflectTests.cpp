@@ -404,10 +404,9 @@ TEST_CASE("CommentTagsReachTheTables")
     // m_Skipped is dropped by Skip = true; the other four members are reflected.
     CHECK(light->m_FieldCount == 4);
     CHECK(reflect::FindField(*light, "m_Skipped") == nullptr);
-    const reflect::Attribute* component =
-        reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "Component");
-    REQUIRE(component != nullptr);
-    CHECK(std::strcmp(component->m_Value, "true") == 0);
+    const reflect::Attribute* inspect = reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "Inspect");
+    REQUIRE(inspect != nullptr);
+    CHECK(std::strcmp(inspect->m_Value, "true") == 0);
     const reflect::Attribute* debugName =
         reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "DebugName");
     REQUIRE(debugName != nullptr);

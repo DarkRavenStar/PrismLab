@@ -12,6 +12,7 @@
 #include <profile/Profile.h>
 
 #include "BufferGrowth.h"
+#include "ShaderBlobs.h"
 #include "ParticleSystem.h"
 
 namespace render
@@ -32,21 +33,6 @@ static_assert(sizeof(FrameConstants) == 128);
 constexpr u32 MIN_BUFFER_BYTES = 256;  // SDL does not accept empty buffers
 constexpr u32 VERTEX_STRIDE = sizeof(Vertex);
 constexpr u32 INSTANCE_ROW_STRIDE = sizeof(u32);
-
-bool ReadFileContents(const char* directory, const char* name, std::vector<u8>& out)
-{
-    char path[512];
-    std::snprintf(path, sizeof path, "%s/%s", directory, name);
-    size_t size = 0;
-    void* data = SDL_LoadFile(path, &size);
-    if (data == nullptr)
-    {
-        return false;
-    }
-    out.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
-    SDL_free(data);
-    return true;
-}
 
 void CopyToFloat4(f32 (&out)[4], core::Vec3 v, f32 w = 0.0f)
 {
@@ -174,15 +160,15 @@ void DefaultShaderDirectory(char* out, u32 size)
 
 bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
 {
-    const bool ok = ReadFileContents(directory, "Forward.VSMain.spv", blobs.m_VertexSpirv) &&
-                    ReadFileContents(directory, "Forward.VSMain.dxil", blobs.m_VertexDxil) &&
-                    ReadFileContents(directory, "Forward.PSMain.spv", blobs.m_FragmentSpirv) &&
-                    ReadFileContents(directory, "Forward.PSMain.dxil", blobs.m_FragmentDxil);
+    const bool ok = ReadShaderBlob(directory, "Forward.VSMain.spv", blobs.m_VertexSpirv) &&
+                    ReadShaderBlob(directory, "Forward.VSMain.dxil", blobs.m_VertexDxil) &&
+                    ReadShaderBlob(directory, "Forward.PSMain.spv", blobs.m_FragmentSpirv) &&
+                    ReadShaderBlob(directory, "Forward.PSMain.dxil", blobs.m_FragmentDxil);
     // Optional: only the native Vulkan backend with the bindless tier uses them.
-    ReadFileContents(directory, "ForwardBindless.VSBindlessHeap.spv", blobs.m_BindlessHeapVertexSpirv);
-    ReadFileContents(directory, "ForwardBindless.PSBindlessHeap.spv", blobs.m_BindlessHeapFragmentSpirv);
-    ReadFileContents(directory, "ForwardBindless.VSBindlessAddress.spv", blobs.m_BindlessAddressVertexSpirv);
-    ReadFileContents(directory, "ForwardBindless.PSBindlessAddress.spv", blobs.m_BindlessAddressFragmentSpirv);
+    ReadShaderBlob(directory, "ForwardBindless.VSBindlessHeap.spv", blobs.m_BindlessHeapVertexSpirv);
+    ReadShaderBlob(directory, "ForwardBindless.PSBindlessHeap.spv", blobs.m_BindlessHeapFragmentSpirv);
+    ReadShaderBlob(directory, "ForwardBindless.VSBindlessAddress.spv", blobs.m_BindlessAddressVertexSpirv);
+    ReadShaderBlob(directory, "ForwardBindless.PSBindlessAddress.spv", blobs.m_BindlessAddressFragmentSpirv);
     if (!ok)
     {
         CORE_LOG_WARNING

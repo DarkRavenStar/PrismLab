@@ -25,7 +25,7 @@ The editor's Outliner panel ([source/editor/OutlinerPanel.h](../editor/OutlinerP
 | [entities/EntityMirror.h](entities/EntityMirror.h) / [entities/EntityMirror.cpp](entities/EntityMirror.cpp) | `SceneBackend::ENTITIES`: `SceneTables` rows mirrored into an `EntityScene`, propagated by its schedule, written back |
 | [SceneJson.h](SceneJson.h) / [SceneJson.cpp](SceneJson.cpp) | save and load through reflection |
 | [tests/SceneTests.cpp](tests/SceneTests.cpp) | `prismlab_scene_tests` (CTest) |
-| [bench/SceneBench.cpp](bench/SceneBench.cpp) | `scene_bench` (not a CTest entry); numbers in [BENCHMARKS.md](BENCHMARKS.md) |
+| [bench/SceneBench.cpp](bench/SceneBench.cpp) | `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [BENCHMARKS.md](BENCHMARKS.md) |
 
 ## Two backends: DOD tables and entity store
 
@@ -50,7 +50,7 @@ Choosing:
   - `-DPRISMLAB_WITH_ENTITIES=OFF` builds without `engine::entities`. Every scene then runs DOD.
 - Run time: call `scene::SetSceneBackend(scene, SceneBackend::ENTITIES)`.
   The editor takes `--scene-backend=dod|entities` and logs the backend in use.
-- Tests: `prismlab_scene_tests` runs every scene test on DOD, `prismlab_scene_tests_entities` the same file with every scene on entity store, `prismlab_entities_scene_tests` the entity store scene on its own.
+- Tests: `prismlab_scene_tests` runs every scene test on DOD, `prismlab_scene_on_entities_tests` the same file with every scene on entity store, `prismlab_scene_entities_tests` the entity store scene on its own.
 
 ```cpp
 #include <scene/Scene.h>
@@ -203,7 +203,7 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
 
 ```powershell
 python -I tools\check.py --compilers msvc          # builds and runs prismlab_scene_tests among the rest
-python -I tools\toolchains.py run msvc -- build\msvc\bin\Release\scene_bench.exe --repeat 7
+python -I tools\toolchains.py run msvc -- build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --repeat 7
 ```
 
 The editor side is in [docs/MANUAL_TESTING.md](../../docs/MANUAL_TESTING.md) ("Outliner").

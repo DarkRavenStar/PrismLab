@@ -11,6 +11,8 @@
 #include <core/Log.h>
 #include <profile/Profile.h>
 
+#include "ShaderBlobs.h"
+
 namespace render
 {
 namespace
@@ -37,21 +39,6 @@ struct DrawConstants
 };
 static_assert(sizeof(DrawConstants) == 96);
 
-bool ReadBlob(const char* directory, const char* entry, const char* extension, std::vector<u8>& out)
-{
-    char path[512];
-    std::snprintf(path, sizeof path, "%s/Particles.%s.%s", directory, entry, extension);
-    size_t size = 0;
-    void* data = SDL_LoadFile(path, &size);
-    if (data == nullptr)
-    {
-        return false;
-    }
-    out.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
-    SDL_free(data);
-    return true;
-}
-
 ShaderHandle LoadShader(
     Device& device,
     const char* directory,
@@ -63,7 +50,7 @@ ShaderHandle LoadShader(
 {
     std::vector<u8> spirv;
     std::vector<u8> dxil;
-    if (!ReadBlob(directory, entry, "spv", spirv) || !ReadBlob(directory, entry, "dxil", dxil))
+    if (!ReadShaderBlobPair(directory, "Particles", entry, spirv, dxil))
     {
         return {};
     }
@@ -92,8 +79,7 @@ bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc&
     {
         std::vector<u8> spirv;
         std::vector<u8> dxil;
-        if (!ReadBlob(shaderDirectory, KERNEL_NAMES[k], "spv", spirv) ||
-            !ReadBlob(shaderDirectory, KERNEL_NAMES[k], "dxil", dxil))
+        if (!ReadShaderBlobPair(shaderDirectory, "Particles", KERNEL_NAMES[k], spirv, dxil))
         {
             DestroyParticles(system);
             return false;

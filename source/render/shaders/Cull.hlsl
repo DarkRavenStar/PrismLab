@@ -23,30 +23,10 @@
 // shader: CSScatter cs
 // shader: CSHistory cs
 
-struct CullRecord
-{
-    float4 sphere;  // world-space centre, radius
-    uint mesh;      // mesh pool slot
-    uint passMask;      // pass mask (0 = free row)
-    uint2 padding;
-};
-
-struct MeshRecord
-{
-    uint indexCount;
-    uint firstIndex;
-    int baseVertex;
-    uint valid;
-};
-
-struct DrawIndexedArguments  // VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand
-{
-    uint indexCount;
-    uint instanceCount;
-    uint firstIndex;
-    int baseVertex;
-    uint firstInstance;
-};
+// CullRecord (m_Sphere: world-space centre and radius; m_Mesh: mesh pool slot; m_PassMask: pass mask, 0 = free row), MeshRecord
+// and DrawIndexedArguments (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand) come from the C++ structs
+// (SceneTables.h, Device.h): metagen writes them to GpuStructs.hlsli.
+#include "GpuStructs.hlsli"
 
 struct CullParameters
 {
@@ -86,7 +66,7 @@ HIZ_LEVEL(6) HIZ_LEVEL(7) HIZ_LEVEL(8) HIZ_LEVEL(9) HIZ_LEVEL(10) HIZ_LEVEL(11)
 
 bool IsInFrustum(CullRecord record)
 {
-    if ((record.passMask & g_CullParameters.passBit) == 0)
+    if ((record.m_PassMask & g_CullParameters.passBit) == 0)
     {
         return false;
     }
@@ -94,7 +74,7 @@ bool IsInFrustum(CullRecord record)
     for (uint p = 0; p < 6; ++p)
     {
         const float4 plane = g_CullParameters.planes[p];
-        inside = inside && (dot(plane.xyz, record.sphere.xyz) + plane.w + record.sphere.w >= 0.0);
+        inside = inside && (dot(plane.xyz, record.m_Sphere.xyz) + plane.w + record.m_Sphere.w >= 0.0);
     }
     return inside;
 }
@@ -196,7 +176,7 @@ bool IsVisible(CullRecord record, uint row)
     }
     if (g_CullParameters.mode == MODE_PHASE_2)
     {
-        return g_History[row] == 0 && !IsOccluded(record.sphere);
+        return g_History[row] == 0 && !IsOccluded(record.m_Sphere);
     }
     return true;
 }
@@ -221,7 +201,7 @@ void CSCount(uint3 id : SV_DispatchThreadID)
     if (IsVisible(record, id.x))
     {
         uint previous;
-        InterlockedAdd(g_State[record.mesh], 1, previous);
+        InterlockedAdd(g_State[record.m_Mesh], 1, previous);
     }
 }
 
@@ -236,14 +216,14 @@ void CSOffsets(uint3 id : SV_DispatchThreadID)
         const uint count = g_State[m];
         g_State[2 * slots + m] = running;
         const MeshRecord mesh = g_MeshRecords[m];
-        if (mesh.valid != 0 && count > 0)
+        if (mesh.m_IsValid != 0 && count > 0)
         {
             DrawIndexedArguments args;
-            args.indexCount = mesh.indexCount;
-            args.instanceCount = count;
-            args.firstIndex = mesh.firstIndex;
-            args.baseVertex = mesh.baseVertex;
-            args.firstInstance = running;
+            args.m_IndexCount = mesh.m_IndexCount;
+            args.m_InstanceCount = count;
+            args.m_FirstIndex = mesh.m_FirstIndex;
+            args.m_VertexOffset = mesh.m_BaseVertex;
+            args.m_FirstInstance = running;
             g_DrawArguments[drawCount] = args;
             drawCount += 1;
         }
@@ -253,11 +233,11 @@ void CSOffsets(uint3 id : SV_DispatchThreadID)
     for (uint d = drawCount; d < slots; ++d)
     {
         DrawIndexedArguments empty;
-        empty.indexCount = 0;
-        empty.instanceCount = 0;
-        empty.firstIndex = 0;
-        empty.baseVertex = 0;
-        empty.firstInstance = 0;
+        empty.m_IndexCount = 0;
+        empty.m_InstanceCount = 0;
+        empty.m_FirstIndex = 0;
+        empty.m_VertexOffset = 0;
+        empty.m_FirstInstance = 0;
         g_DrawArguments[d] = empty;
     }
     g_State[3 * slots] = running;
@@ -275,8 +255,8 @@ void CSScatter(uint3 id : SV_DispatchThreadID)
     if (IsVisible(record, id.x))
     {
         uint position;
-        InterlockedAdd(g_State[g_CullParameters.meshSlotCount + record.mesh], 1, position);
-        g_VisibleRows[g_State[2 * g_CullParameters.meshSlotCount + record.mesh] + position] = id.x;
+        InterlockedAdd(g_State[g_CullParameters.meshSlotCount + record.m_Mesh], 1, position);
+        g_VisibleRows[g_State[2 * g_CullParameters.meshSlotCount + record.m_Mesh] + position] = id.x;
     }
 }
 
@@ -295,7 +275,7 @@ void CSHistory(uint3 id : SV_DispatchThreadID)
     {
         uint previous;
         InterlockedAdd(g_State[3 * g_CullParameters.meshSlotCount + 1], 1, previous);
-        if (!IsOccluded(record.sphere))
+        if (!IsOccluded(record.m_Sphere))
         {
             remembered = 1;
             InterlockedAdd(g_State[3 * g_CullParameters.meshSlotCount + 2], 1, previous);

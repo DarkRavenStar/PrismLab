@@ -121,14 +121,7 @@ OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& optio
             after[i] = AnalyzeMeshQuality(model.m_Primitives[i].m_Mesh);
         }
     };
-    if (jobSystem != nullptr && count > 1)
-    {
-        jobSystem->ParallelFor("optimize meshes", count, 1, optimizeRange);
-    }
-    else
-    {
-        optimizeRange(0, count, 0);
-    }
+    jobs::ParallelFor(jobSystem, "optimize meshes", count, 1, optimizeRange);
     OptimizeReport report;
     report.m_PrimitiveCount = count;
     f64 beforeAcmr = 0.0;

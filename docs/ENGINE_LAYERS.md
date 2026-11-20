@@ -81,10 +81,10 @@ A work-stealing job system: per-thread deques, counters owned by the caller, a `
 
 jobs::JobSystem system(8);                         // 8 workers + the calling thread; 0 = inline mode
 jobs::Counter done;                                // yours; it must outlive the jobs
-system.Submit("Load", &done, [&]() { LoadMesh(); });
-system.Wait(done);                                 // helps with other jobs meanwhile
+jobs::Submit(system, "Load", &done, [&]() { LoadMesh(); });
+jobs::Wait(system, done);                                 // helps with other jobs meanwhile
 
-system.ParallelFor("Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { /* rows begin..end */ });
+jobs::ParallelFor(system, "Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { /* rows begin..end */ });
 ```
 
 One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `tools/check_integration.py` fails the check run when other code starts a thread of its own.
@@ -157,7 +157,7 @@ void Integrate(entities::Entity<entities::Access<entities::Write<PositionCompone
 
 jobs::JobSystem jobs(8);
 entities::World world(jobs);
-entities::AddSingleton<FixedTimeSingleton>(world, FixedTimeSingleton{ 1.0f / 60.0f });
+entities::AddSingleton(world, FixedTimeSingleton{ .m_Delta = 1.0f / 60.0f });
 entities::Schedule& schedule = entities::GetSchedule(world);
 schedule.SetStages({ { "Simulate", true } });   // a stage that ends in a sync point
 entities::AddSystem<&Integrate>(schedule, { .m_Stage = "Simulate" });   // the template path, as in the tests

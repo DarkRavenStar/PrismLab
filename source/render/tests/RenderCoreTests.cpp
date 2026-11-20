@@ -11,7 +11,7 @@
 #include <render/SceneTables.h>
 #include <render/StressScene.h>
 #include <render/TextureFormatInfo.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -65,29 +65,29 @@ struct DrawRecorder
 constexpr u32 TEST_INSTANCE_COUNT = 4000;
 }  // namespace
 
-TEST_CASE(MeshesAreWellFormed)
+TEST_CASE("MeshesAreWellFormed")
 {
     for (u32 s = 0; s < COUNT; ++s)
     {
         const MeshGeometry mesh = MakeMesh(static_cast<MeshShape>(s));
-        TEST_CHECK(!mesh.m_Vertices.empty());
-        TEST_CHECK(mesh.m_Indices.size() % 3 == 0);
-        TEST_CHECK(mesh.m_BoundingSphere.m_Radius > 0.0f);
+        CHECK(!mesh.m_Vertices.empty());
+        CHECK(mesh.m_Indices.size() % 3 == 0);
+        CHECK(mesh.m_BoundingSphere.m_Radius > 0.0f);
         for (const u32 index : mesh.m_Indices)
         {
-            TEST_REQUIRE(index < mesh.m_Vertices.size());
+            REQUIRE(index < mesh.m_Vertices.size());
         }
         for (const Vertex& v : mesh.m_Vertices)
         {
             const core::Vec3 n = { v.m_Normal[0], v.m_Normal[1], v.m_Normal[2] };
-            TEST_CHECK(std::fabs(Length(n) - 1.0f) < 1e-3f);
+            CHECK(std::fabs(Length(n) - 1.0f) < 1e-3f);
             const core::Vec3 p = { v.m_Position[0], v.m_Position[1], v.m_Position[2] };
-            TEST_CHECK(Length(p - mesh.m_BoundingSphere.m_Center) <= mesh.m_BoundingSphere.m_Radius + 1e-4f);
+            CHECK(Length(p - mesh.m_BoundingSphere.m_Center) <= mesh.m_BoundingSphere.m_Radius + 1e-4f);
         }
     }
 }
 
-TEST_CASE(MeshWindingFacesOutwards)
+TEST_CASE("MeshWindingFacesOutwards")
 {
     // For the convex shapes, every triangle's geometric normal agrees with the vertex normals (counter-clockwise front face).
     for (const MeshShape shape : { MeshShape::CUBE, MeshShape::SPHERE, MeshShape::CYLINDER })
@@ -106,51 +106,50 @@ TEST_CASE(MeshWindingFacesOutwards)
             {
                 continue;  // degenerate triangle at a pole
             }
-            TEST_CHECK(Dot(geometric, core::Vec3{ a.m_Normal[0], a.m_Normal[1], a.m_Normal[2] }) > 0.0f);
+            CHECK(Dot(geometric, core::Vec3{ a.m_Normal[0], a.m_Normal[1], a.m_Normal[2] }) > 0.0f);
         }
     }
 }
 
-TEST_CASE(FrustumAcceptsAndRejectsSpheres)
+TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 {
     const CullView view = MakeTestView();
-    TEST_CHECK(IsSphereInFrustum(view.m_Frustum, { { 0, 0, 0 }, 1.0f }));
-    TEST_CHECK(IsSphereInFrustum(view.m_Frustum, { { 0, 0, -90 }, 1.0f }));
-    TEST_CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, 0, -120 }, 1.0f }));  // beyond far
-    TEST_CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, 0, 20 }, 1.0f }));  // behind the camera
-    TEST_CHECK(!IsSphereInFrustum(view.m_Frustum, { { 100, 0, 0 }, 1.0f }));  // far to the right
-    TEST_CHECK(IsSphereInFrustum(view.m_Frustum, { { 10.5f, 0, 0 }, 1.0f })
+    CHECK(IsSphereInFrustum(view.m_Frustum, { { 0, 0, 0 }, 1.0f }));
+    CHECK(IsSphereInFrustum(view.m_Frustum, { { 0, 0, -90 }, 1.0f }));
+    CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, 0, -120 }, 1.0f }));  // beyond far
+    CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, 0, 20 }, 1.0f }));  // behind the camera
+    CHECK(!IsSphereInFrustum(view.m_Frustum, { { 100, 0, 0 }, 1.0f }));  // far to the right
+    CHECK(IsSphereInFrustum(view.m_Frustum, { { 10.5f, 0, 0 }, 1.0f })
     );  // straddles the right plane (edge at x = 10)
-    TEST_CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, -100, 0 }, 1.0f }));
+    CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, -100, 0 }, 1.0f }));
 }
 
-TEST_CASE(DirtyRangesMergeAndClip)
+TEST_CASE("DirtyRangesMergeAndClip")
 {
     DirtyRows dirty;
     std::vector<RowRange> ranges;
     CollectDirtyRanges(dirty, 1000, ranges);
-    TEST_CHECK(ranges.empty());
+    CHECK(ranges.empty());
     MarkDirty(dirty, 0);
     MarkDirty(dirty, DIRTY_BLOCK_ROWS + 3);  // the next block: merges with block 0
     MarkDirty(dirty, DIRTY_BLOCK_ROWS * 3);  // block 3: a separate run
     CollectDirtyRanges(dirty, 3 * DIRTY_BLOCK_ROWS + 10, ranges);
-    TEST_REQUIRE(ranges.size() == 2);
-    TEST_CHECK(ranges[0].m_First == 0 && ranges[0].m_Count == 2 * DIRTY_BLOCK_ROWS);
-    TEST_CHECK(ranges[1].m_First == 3 * DIRTY_BLOCK_ROWS && ranges[1].m_Count == 10);  // clipped to the row count
+    REQUIRE(ranges.size() == 2);
+    CHECK((ranges[0].m_First == 0 && ranges[0].m_Count == 2 * DIRTY_BLOCK_ROWS));
+    CHECK((ranges[1].m_First == 3 * DIRTY_BLOCK_ROWS && ranges[1].m_Count == 10));  // clipped to the row count
     ClearDirty(dirty);
     CollectDirtyRanges(dirty, 3 * DIRTY_BLOCK_ROWS + 10, ranges);
-    TEST_CHECK(ranges.empty());
+    CHECK(ranges.empty());
 }
 
-TEST_CASE(StaleMeshHandleIsRejected)
+TEST_CASE("StaleMeshHandleIsRejected")
 {
     MeshTable meshes = CreateMeshTable(4);
     const MeshHandle mesh = AddMesh(meshes, MakeMesh(MeshShape::CUBE));
     MaterialTable materials = CreateMaterialTable(4);
     const MaterialHandle material = AddMaterial(materials, {});
     InstanceTable instances;
-    TEST_CHECK
-    (
+    CHECK(
         AddInstance
         (
             instances,
@@ -159,8 +158,7 @@ TEST_CASE(StaleMeshHandleIsRejected)
         ) == 0
     );
     core::FreeHandle(meshes.m_Pool, mesh);
-    TEST_CHECK
-    (
+    CHECK(
         AddInstance
         (
             instances,
@@ -172,7 +170,7 @@ TEST_CASE(StaleMeshHandleIsRejected)
     DestroyMeshTable(meshes);
 }
 
-TEST_CASE(RemovedRowsAreReused)
+TEST_CASE("RemovedRowsAreReused")
 {
     MeshTable meshes = CreateMeshTable(4);
     const MeshHandle mesh = AddMesh(meshes, MakeMesh(MeshShape::CUBE));
@@ -183,15 +181,14 @@ TEST_CASE(RemovedRowsAreReused)
         AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = core::Affine{} });
     const u32 b =
         AddInstance(instances, meshes, { .m_Mesh = mesh, .m_Material = material, .m_WorldFromLocal = core::Affine{} });
-    TEST_CHECK(a == 0 && b == 1 && LiveInstanceCount(instances) == 2);
+    CHECK((a == 0 && b == 1 && LiveInstanceCount(instances) == 2));
     RemoveInstance(instances, a);
-    TEST_CHECK(LiveInstanceCount(instances) == 1);
+    CHECK(LiveInstanceCount(instances) == 1);
     std::vector<u32> visible;
     CullInstances(instances, MakeTestView(), visible);
-    TEST_REQUIRE(visible.size() == 1);
-    TEST_CHECK(visible[0] == b);  // the removed row has pass mask 0
-    TEST_CHECK
-    (
+    REQUIRE(visible.size() == 1);
+    CHECK(visible[0] == b);  // the removed row has pass mask 0
+    CHECK(
         AddInstance
         (
             instances,
@@ -203,7 +200,7 @@ TEST_CASE(RemovedRowsAreReused)
     DestroyMeshTable(meshes);
 }
 
-TEST_CASE(CullMatchesTheBruteForceTest)
+TEST_CASE("CullMatchesTheBruteForceTest")
 {
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
@@ -223,12 +220,12 @@ TEST_CASE(CullMatchesTheBruteForceTest)
             expected.push_back(row);
         }
     }
-    TEST_CHECK(visible == expected);
-    TEST_CHECK(!visible.empty() && visible.size() < TEST_INSTANCE_COUNT);  // the camera sees part of the scene
+    CHECK(visible == expected);
+    CHECK((!visible.empty() && visible.size() < TEST_INSTANCE_COUNT));  // the camera sees part of the scene
     DestroyStressScene(scene);
 }
 
-TEST_CASE(PassMaskFiltersInstances)
+TEST_CASE("PassMaskFiltersInstances")
 {
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = 500 }, 1.0f);
@@ -236,27 +233,25 @@ TEST_CASE(PassMaskFiltersInstances)
         MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::DEPTH);
     std::vector<u32> visible;
     CullInstances(scene.m_Instances, depth, visible);
-    TEST_CHECK(visible.empty());  // the stress scene draws in the forward pass only
+    CHECK(visible.empty());  // the stress scene draws in the forward pass only
     DestroyStressScene(scene);
 }
 
-TEST_CASE(SortKeyFieldsRoundTrip)
+TEST_CASE("SortKeyFieldsRoundTrip")
 {
     const u64 key =
         MakeSortKey({ .m_Pass = 2, .m_Pipeline = 7, .m_Mesh = 1234, .m_Material = 4321, .m_NormalizedDepth = 0.5f });
-    TEST_CHECK(SortKeyPipeline(key) == 7);
-    TEST_CHECK(SortKeyMesh(key) == 1234);
-    TEST_CHECK
-    (
+    CHECK(SortKeyPipeline(key) == 7);
+    CHECK(SortKeyMesh(key) == 1234);
+    CHECK(
         MakeSortKey({ .m_Mesh = 1 }) > MakeSortKey({ .m_Mesh = 0, .m_Material = 65535, .m_NormalizedDepth = 1.0f })
     );  // mesh outranks material and depth
-    TEST_CHECK
-    (
+    CHECK(
         MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f })
     );  // nearer sorts first
 }
 
-TEST_CASE(RadixSortIsStableAndMatchesStdSort)
+TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 {
     std::vector<DrawItem> items;
     u32 state = 7;
@@ -278,16 +273,16 @@ TEST_CASE(RadixSortIsStableAndMatchesStdSort)
     );
     std::vector<DrawItem> scratch;
     SortDrawItems(items, scratch);
-    TEST_REQUIRE(items.size() == expected.size());
+    REQUIRE(items.size() == expected.size());
     bool same = true;
     for (size_t i = 0; i < items.size(); ++i)
     {
         same = same && items[i].m_Key == expected[i].m_Key && items[i].m_InstanceRow == expected[i].m_InstanceRow;
     }
-    TEST_CHECK(same);
+    CHECK(same);
 }
 
-TEST_CASE(DrawStreamGroupsByMeshAndIsDeltaEncoded)
+TEST_CASE("DrawStreamGroupsByMeshAndIsDeltaEncoded")
 {
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
@@ -297,31 +292,31 @@ TEST_CASE(DrawStreamGroupsByMeshAndIsDeltaEncoded)
     DrawList stream;
     FrameStats stats;
     PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
-    TEST_CHECK(stats.m_InstancesVisible == stream.m_InstanceRows.size());
+    CHECK(stats.m_InstancesVisible == stream.m_InstanceRows.size());
 
     DrawRecorder recorder;
     RunDrawList(stream, recorder);
-    TEST_CHECK(recorder.m_Draws.size() == stream.m_DrawCount);
-    TEST_CHECK(stream.m_DrawCount <= COUNT);  // one draw per mesh: material does not split draws
-    TEST_CHECK(recorder.m_SetPipelineCalls == 1);  // one pipeline, set once
-    TEST_CHECK(recorder.m_SetMeshCalls == stream.m_DrawCount);
+    CHECK(recorder.m_Draws.size() == stream.m_DrawCount);
+    CHECK(stream.m_DrawCount <= COUNT);  // one draw per mesh: material does not split draws
+    CHECK(recorder.m_SetPipelineCalls == 1);  // one pipeline, set once
+    CHECK(recorder.m_SetMeshCalls == stream.m_DrawCount);
     u32 expectedFirst = 0;
     for (const DrawRecorder::DrawCall& draw : recorder.m_Draws)
     {
-        TEST_CHECK(draw.m_First == expectedFirst);  // delta encoding: first instance = running total
+        CHECK(draw.m_First == expectedFirst);  // delta encoding: first instance = running total
         expectedFirst += draw.m_Count;
         for (u32 i = 0; i < draw.m_Count; ++i)
         {
             const u32 row = stream.m_InstanceRows[draw.m_First + i];
-            TEST_REQUIRE(scene.m_Instances.m_Mesh[row] == draw.m_Mesh);
+            REQUIRE(scene.m_Instances.m_Mesh[row] == draw.m_Mesh);
         }
     }
-    TEST_CHECK(expectedFirst == stats.m_InstancesVisible);
-    TEST_CHECK(CountStreamTriangles(stream, scene.m_Meshes) > 0);
+    CHECK(expectedFirst == stats.m_InstancesVisible);
+    CHECK(CountStreamTriangles(stream, scene.m_Meshes) > 0);
     DestroyStressScene(scene);
 }
 
-TEST_CASE(EmptyViewMakesAnEmptyStream)
+TEST_CASE("EmptyViewMakesAnEmptyStream")
 {
     StressScene scene;
     CreateStressScene(scene, { .m_InstanceCount = 100 }, 1.0f);
@@ -335,7 +330,7 @@ TEST_CASE(EmptyViewMakesAnEmptyStream)
     DrawList stream;
     FrameStats stats;
     PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
-    TEST_CHECK(stream.m_Words.empty() && stats.m_InstancesVisible == 0 && stats.m_DrawCalls == 0);
+    CHECK((stream.m_Words.empty() && stats.m_InstancesVisible == 0 && stats.m_DrawCalls == 0));
     DestroyStressScene(scene);
 }
 
@@ -353,7 +348,7 @@ TEST_CASE(SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload)
     std::vector<DrawItem> scratch;
     std::vector<u32> histogram;
     SortDrawItems(first, scratch, histogram);
-    TEST_CHECK(!histogram.empty());  // the counting scratch lives in the caller's vector now, not in a thread_local
+    CHECK(!histogram.empty());  // the counting scratch lives in the caller's vector now, not in a thread_local
     std::vector<DrawItem> scratchTwo;
     SortDrawItems(second, scratchTwo);
     bool same = first.size() == second.size();
@@ -361,7 +356,7 @@ TEST_CASE(SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload)
     {
         same = first[i].m_Key == second[i].m_Key && first[i].m_InstanceRow == second[i].m_InstanceRow;
     }
-    TEST_CHECK(same);
+    CHECK(same);
 }
 
 // ------------------------------------------------------------------------------------------------ texture sizes and uploads
@@ -392,68 +387,68 @@ bool BandsCoverTheLevel(const std::vector<TextureUploadRegion>& regions, u32 wid
 }
 }  // namespace
 
-TEST_CASE(BytesPerPixelMatchesTheFormats)
+TEST_CASE("BytesPerPixelMatchesTheFormats")
 {
-    TEST_CHECK(BytesPerPixel(TextureFormat::RGBA8) == 4);
-    TEST_CHECK(BytesPerPixel(TextureFormat::RGBA8_SRGB) == 4);
-    TEST_CHECK(BytesPerPixel(TextureFormat::RGBA16F) == 8);  // SDL read back 4 bytes per RGBA16F pixel before
-    TEST_CHECK(BytesPerPixel(TextureFormat::RGBA32F) == 16);
-    TEST_CHECK(BytesPerPixel(TextureFormat::R32F) == 4);
-    TEST_CHECK(BytesPerPixel(TextureFormat::D32F) == 4);
-    TEST_CHECK(BytesPerPixel(TextureFormat::BC7) == 0);  // block-compressed: no whole bytes per pixel
-    TEST_CHECK(BytesPerPixel(TextureFormat::NONE) == 0);
+    CHECK(BytesPerPixel(TextureFormat::RGBA8) == 4);
+    CHECK(BytesPerPixel(TextureFormat::RGBA8_SRGB) == 4);
+    CHECK(BytesPerPixel(TextureFormat::RGBA16F) == 8);  // SDL read back 4 bytes per RGBA16F pixel before
+    CHECK(BytesPerPixel(TextureFormat::RGBA32F) == 16);
+    CHECK(BytesPerPixel(TextureFormat::R32F) == 4);
+    CHECK(BytesPerPixel(TextureFormat::D32F) == 4);
+    CHECK(BytesPerPixel(TextureFormat::BC7) == 0);  // block-compressed: no whole bytes per pixel
+    CHECK(BytesPerPixel(TextureFormat::NONE) == 0);
 }
 
-TEST_CASE(TextureLevelBytesRoundUpToBlocksAndDoNotWrap)
+TEST_CASE("TextureLevelBytesRoundUpToBlocksAndDoNotWrap")
 {
-    TEST_CHECK(TextureLevelBytes(TextureFormat::RGBA8, 4096, 4096) == 64ull * 1024 * 1024);
-    TEST_CHECK(TextureLevelBytes(TextureFormat::RGBA32F, 16384, 16384) == 4ull * 1024 * 1024 * 1024);  // wrapped to 0 in u32
-    TEST_CHECK(TextureLevelBytes(TextureFormat::BC7, 125, 3) == 32ull * 1 * 16);  // 32 x 1 blocks
-    TEST_CHECK(TextureLevelBytes(TextureFormat::BC4, 1, 1) == 8);  // a 1x1 mip is still one whole block
-    TEST_CHECK(TextureLevelBytes(TextureFormat::ASTC_4X4, 8, 8) == 4 * 16);
-    TEST_CHECK(BlockRowBytes(TextureFormat::BC5, 10) == 3 * 16);
-    TEST_CHECK(IsBlockCompressed(TextureFormat::ASTC_4X4_SRGB) && !IsBlockCompressed(TextureFormat::RGBA16F));
+    CHECK(TextureLevelBytes(TextureFormat::RGBA8, 4096, 4096) == 64ull * 1024 * 1024);
+    CHECK(TextureLevelBytes(TextureFormat::RGBA32F, 16384, 16384) == 4ull * 1024 * 1024 * 1024);  // wrapped to 0 in u32
+    CHECK(TextureLevelBytes(TextureFormat::BC7, 125, 3) == 32ull * 1 * 16);  // 32 x 1 blocks
+    CHECK(TextureLevelBytes(TextureFormat::BC4, 1, 1) == 8);  // a 1x1 mip is still one whole block
+    CHECK(TextureLevelBytes(TextureFormat::ASTC_4X4, 8, 8) == 4 * 16);
+    CHECK(BlockRowBytes(TextureFormat::BC5, 10) == 3 * 16);
+    CHECK((IsBlockCompressed(TextureFormat::ASTC_4X4_SRGB) && !IsBlockCompressed(TextureFormat::RGBA16F)));
 }
 
-TEST_CASE(UploadBandsCoverA4kLevelInPiecesThatFitTheRing)
+TEST_CASE("UploadBandsCoverA4kLevelInPiecesThatFitTheRing")
 {
     std::vector<TextureUploadRegion> regions;
     PlanTextureUploadRegions(4096, 4096, TextureFormat::RGBA8, TEST_RING_BYTES, regions);
-    TEST_CHECK(regions.size() == 2);  // 64 MiB through a 32 MiB ring
-    TEST_CHECK(BandsCoverTheLevel(regions, 4096, 4096, TextureFormat::RGBA8, TEST_RING_BYTES));
+    CHECK(regions.size() == 2);  // 64 MiB through a 32 MiB ring
+    CHECK(BandsCoverTheLevel(regions, 4096, 4096, TextureFormat::RGBA8, TEST_RING_BYTES));
     PlanTextureUploadRegions(4096, 4096, TextureFormat::RGBA16F, TEST_RING_BYTES, regions);
-    TEST_CHECK(regions.size() == 4);
-    TEST_CHECK(BandsCoverTheLevel(regions, 4096, 4096, TextureFormat::RGBA16F, TEST_RING_BYTES));
+    CHECK(regions.size() == 4);
+    CHECK(BandsCoverTheLevel(regions, 4096, 4096, TextureFormat::RGBA16F, TEST_RING_BYTES));
     PlanTextureUploadRegions(16, 16, TextureFormat::RGBA8, TEST_RING_BYTES, regions);
-    TEST_CHECK(regions.size() == 1 && regions[0].m_RowCount == 16 && regions[0].m_Bytes == 16 * 16 * 4);
+    CHECK((regions.size() == 1 && regions[0].m_RowCount == 16 && regions[0].m_Bytes == 16 * 16 * 4));
 }
 
-TEST_CASE(UploadBandsKeepWholeBlockRowsAndEndAtTheEdge)
+TEST_CASE("UploadBandsKeepWholeBlockRowsAndEndAtTheEdge")
 {
     // A small ring: 3 block rows of a 125-wide BC7 level (32 blocks x 16 bytes = 512 bytes per block row) fit 1600 bytes.
     constexpr u32 SMALL_RING_BYTES = 1600;
     std::vector<TextureUploadRegion> regions;
     PlanTextureUploadRegions(125, 30, TextureFormat::BC7, SMALL_RING_BYTES, regions);
-    TEST_CHECK(BandsCoverTheLevel(regions, 125, 30, TextureFormat::BC7, SMALL_RING_BYTES));
-    TEST_REQUIRE(regions.size() == 3);  // 8 block rows in bands of 3, 3, 2
-    TEST_CHECK(regions[0].m_RowCount == 12 && regions[1].m_FirstRow == 12 && regions[2].m_RowCount == 6);  // 30 - 24
+    CHECK(BandsCoverTheLevel(regions, 125, 30, TextureFormat::BC7, SMALL_RING_BYTES));
+    REQUIRE(regions.size() == 3);  // 8 block rows in bands of 3, 3, 2
+    CHECK((regions[0].m_RowCount == 12 && regions[1].m_FirstRow == 12 && regions[2].m_RowCount == 6));  // 30 - 24
     // One block row larger than the ring: nothing can be planned.
     PlanTextureUploadRegions(125, 30, TextureFormat::BC7, 256, regions);
-    TEST_CHECK(regions.empty());
+    CHECK(regions.empty());
     PlanTextureUploadRegions(0, 30, TextureFormat::RGBA8, SMALL_RING_BYTES, regions);
-    TEST_CHECK(regions.empty());
+    CHECK(regions.empty());
 }
 
-TEST_CASE(BufferGrowthIsIntegerAndDoesNotWrap)
+TEST_CASE("BufferGrowthIsIntegerAndDoesNotWrap")
 {
     constexpr u64 GIB = 1024ull * 1024 * 1024;
-    TEST_CHECK(ComputeGrownCapacity(0) == MIN_GROWN_BUFFER_BYTES);
-    TEST_CHECK(ComputeGrownCapacity(1000) == 1500);
+    CHECK(ComputeGrownCapacity(0) == MIN_GROWN_BUFFER_BYTES);
+    CHECK(ComputeGrownCapacity(1000) == 1500);
     // 16 MiB + 1: exact in integers (a float multiply rounds above 16 Mi).
-    TEST_CHECK(ComputeGrownCapacity(16ull * 1024 * 1024 + 1) == 16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2);
+    CHECK(ComputeGrownCapacity(16ull * 1024 * 1024 + 1) == 16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2);
     // 3 GiB: half again is 4.5 GiB, above a u32 buffer size: capped, but never below the request (it did wrap in u32).
     const u64 grown = ComputeGrownCapacity(3 * GIB);
-    TEST_CHECK(grown >= 3 * GIB && grown <= MAX_GROWN_BUFFER_BYTES);
+    CHECK((grown >= 3 * GIB && grown <= MAX_GROWN_BUFFER_BYTES));
     // Above the maximum the request comes back as is, so GrowBuffer sees it and refuses it.
-    TEST_CHECK(ComputeGrownCapacity(5 * GIB) == 5 * GIB);
+    CHECK(ComputeGrownCapacity(5 * GIB) == 5 * GIB);
 }

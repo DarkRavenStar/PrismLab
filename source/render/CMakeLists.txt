@@ -20,60 +20,10 @@ add_library(prismlab::render_import ALIAS prismlab_render_import)
 target_link_libraries(prismlab_render_import PUBLIC prismlab::render_core)
 # cgltf and stb_image: vendored single headers (thirdparty/cgltf, thirdparty/stb), their warnings are not ours.
 target_include_directories(prismlab_render_import SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
-# miniz (deflate for EXR files): third-party C, compiled without our warning flags.
-add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz/miniz.c)
-target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
-# Texture encoders (vendored, see THIRD_PARTY_NOTICES.md): bc7enc_rdo (BC7, BC4/BC5, BC7 decoder) and astcenc (ASTC 4x4).
-# Third-party code, compiled without our warning flags. astcenc is built without SIMD (ASTCENC_*=0, the portable vector
-# library) so one source list serves Windows, Android and HarmonyOS with every compiler; speed is the price (design note).
-add_library(prismlab_bc7enc STATIC
-    ${CMAKE_SOURCE_DIR}/thirdparty/bc7enc_rdo/bc7enc.cpp ${CMAKE_SOURCE_DIR}/thirdparty/bc7enc_rdo/rgbcx.cpp ${CMAKE_SOURCE_DIR}/thirdparty/bc7enc_rdo/bc7decomp.cpp)
-target_include_directories(prismlab_bc7enc SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/bc7enc_rdo)
-target_compile_definitions(prismlab_bc7enc PUBLIC RGBCX_USE_SMALLER_TABLES=1)
-file(GLOB PRISMLAB_ASTCENC_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/thirdparty/astcenc/astcenc_*.cpp)
-add_library(prismlab_astcenc STATIC ${PRISMLAB_ASTCENC_SOURCES})
-target_include_directories(prismlab_astcenc SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/astcenc)
-target_compile_definitions(prismlab_astcenc PRIVATE ASTCENC_SSE=0 ASTCENC_AVX=0 ASTCENC_POPCNT=0 ASTCENC_F16C=0 ASTCENC_NEON=0 ASTCENC_SVE=0)
-if(NOT WIN32)  # as engine_mimalloc: on Windows the toolchain needs no pthread library (zig would look for pthreads.lib)
-    find_package(Threads REQUIRED)
-    target_link_libraries(prismlab_astcenc PRIVATE Threads::Threads)
-endif()
-
-# libktx 4.4.2 (KTX2 container: the texture cache files) and zstd 1.5.7 (its reader decodes zstd-compressed levels; the one copy of zstd is
-# engine_zstd in engine/compress/third_party/zstd, shared with engine::compress), the
-# same trimmed set Godot ships (thirdparty/README of godotengine/godot). No Basis Universal: basis_transcode.cpp is left out.
-# libktx is built without KTX_FEATURE_WRITE (the writer sources are not part of this set): the write entry points are stubs and
-# TextureKtx2Writer.cpp (compiled into this target for its private headers) serialises the files; KHRONOS_STATIC: no dllimport.
-set(PRISMLAB_LIBKTX_DIR ${CMAKE_SOURCE_DIR}/thirdparty/libktx)
-add_library(prismlab_libktx STATIC
-    ${PRISMLAB_LIBKTX_DIR}/lib/checkheader.c ${PRISMLAB_LIBKTX_DIR}/lib/filestream.c ${PRISMLAB_LIBKTX_DIR}/lib/hashlist.c
-    ${PRISMLAB_LIBKTX_DIR}/lib/memstream.c ${PRISMLAB_LIBKTX_DIR}/lib/miniz_wrapper.cpp ${PRISMLAB_LIBKTX_DIR}/lib/swap.c
-    ${PRISMLAB_LIBKTX_DIR}/lib/texture.c ${PRISMLAB_LIBKTX_DIR}/lib/texture1.c ${PRISMLAB_LIBKTX_DIR}/lib/texture2.c
-    ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_check.c ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_check_variant.c
-    ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_typesize.c
-    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/createdfd.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/colourspaces.c
-    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/interpretdfd.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/printdfd.c
-    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/queries.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/vk2dfd.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/TextureKtx2Writer.cpp)
-target_include_directories(prismlab_libktx SYSTEM PUBLIC ${PRISMLAB_LIBKTX_DIR}/include)
-target_include_directories(prismlab_libktx SYSTEM PRIVATE
-    ${PRISMLAB_LIBKTX_DIR}/lib ${PRISMLAB_LIBKTX_DIR}/utils ${PRISMLAB_LIBKTX_DIR}/other_include ${PRISMLAB_LIBKTX_DIR}/external
-    ${CMAKE_CURRENT_SOURCE_DIR}/ktx_shim ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
-target_compile_definitions(prismlab_libktx PUBLIC LIBKTX KHRONOS_STATIC)
-target_link_libraries(prismlab_libktx PRIVATE engine_zstd prismlab_miniz engine::core)
-target_link_libraries(prismlab_render_import PRIVATE prismlab_miniz prismlab_bc7enc prismlab_astcenc prismlab_libktx)
+include(thirdparty.cmake)  # miniz, bc7enc, astcenc, libktx, our KTX2 writer, MikkTSpace, meshoptimizer
+# prismlab_miniz (EXR deflate) reaches render_import through prismlab_libktx, which links it once.
+target_link_libraries(prismlab_render_import PRIVATE prismlab_bc7enc prismlab_astcenc prismlab_ktx2_writer prismlab_libktx)
 target_link_libraries(prismlab_render_import PRIVATE prismlab_meshoptimizer prismlab_mikktspace)
-# MikkTSpace (zlib licence, thirdparty/mikktspace): tangent generation; C code, no warning flags.
-enable_language(C)
-add_library(prismlab_mikktspace STATIC ${CMAKE_SOURCE_DIR}/thirdparty/mikktspace/mikktspace.c)
-target_include_directories(prismlab_mikktspace SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/mikktspace)
-set_target_properties(prismlab_mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
-# meshoptimizer (MIT, thirdparty/meshoptimizer): vertex cache / fetch order and simplification; third-party, no warning flags.
-file(GLOB PRISMLAB_MESHOPT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/thirdparty/meshoptimizer/*.cpp)
-add_library(prismlab_meshoptimizer STATIC ${PRISMLAB_MESHOPT_SOURCES})
-target_include_directories(prismlab_meshoptimizer SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/meshoptimizer)
-target_compile_features(prismlab_meshoptimizer PUBLIC cxx_std_17)
-set_target_properties(prismlab_meshoptimizer PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect engine::platform)
 # The debugger view of the frame graph's transition rows: an INTERFACE source reaches every executable that links render_core,
 # and CMake passes a .natvis source to the MSVC-style linker as /NATVIS.
@@ -81,7 +31,8 @@ if(MSVC)
     target_sources(prismlab_render_core INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/framegraph/framegraph.natvis")
 endif()
 # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables).
-metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Cull.h framegraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+# HLSL_HEADER: every struct tagged .Hlsl = true (SceneTables.h, Device.h) is also written as GpuStructs.hlsli, which the shaders include.
+metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Device.h Cull.h framegraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." HLSL_HEADER GpuStructs.hlsli)
 engine_target_warnings(prismlab_render_core)
 engine_target_warnings(prismlab_render_import)
 
@@ -90,14 +41,14 @@ if(PRISMLAB_BUILD_TESTS)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
-    engine_add_benchmark(render_dod_parallel_bench SOURCES bench/DodParallelBench.cpp LIBS prismlab::render_core)
+    engine_add_benchmark(prismlab_render_dod_parallel_bench SOURCES bench/DodParallelBench.cpp LIBS prismlab::render_core)
 endif()
 
 if(PRISMLAB_BUILD_APPS)
     # GPU side: Device (native Vulkan and SDL GPU backends), the forward renderer, the material preview.
     add_library(
         prismlab_render_gpu STATIC
-        Device.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp ui/MsdfTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp
+        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialProgram.cpp EditorPreview.cpp ui/SdlTextureUpload.cpp framegraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp ui/MsdfTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp
         vulkan/VulkanLoader.cpp vulkan/VulkanDevice.cpp vulkan/VulkanCommands.cpp vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
@@ -135,6 +86,13 @@ if(PRISMLAB_BUILD_APPS)
         engine_add_tests(prismlab_render_executor_tests SOURCES tests/FrameGraphExecutorTests.cpp LIBS prismlab::render_gpu)
     endif()
 
+    # What the GPU test programs and the prismlab_render tool share: the skip exit code, --backend / --disable-tier,
+    # device creation with the skip message, SavePng, picture comparison, the closing PASS / FAIL line.
+    add_library(prismlab_render_gpu_test_support STATIC tests/GpuTestSupport.cpp)
+    target_include_directories(prismlab_render_gpu_test_support PUBLIC tests)
+    target_link_libraries(prismlab_render_gpu_test_support PUBLIC prismlab::render_gpu PRIVATE ${PRISMLAB_SDL_TARGET})
+    engine_target_warnings(prismlab_render_gpu_test_support)
+
     # On Android SDL needs a Java VM, so the command-line tool cannot be a plain executable. With PRISMLAB_ANDROID_RENDER_APP it is
     # built as the SDL main library (libmain.so) of a render-only APK (tools/android.py render); the editor APK carries the editor.
     if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_APP)
@@ -147,7 +105,7 @@ if(PRISMLAB_BUILD_APPS)
             add_executable(prismlab_render tools/RenderTool.cpp)
             set(PRISMLAB_SHADER_OUTPUT "$<TARGET_FILE_DIR:prismlab_render>/shaders")
         endif()
-        target_link_libraries(prismlab_render PRIVATE prismlab::render_gpu)
+        target_link_libraries(prismlab_render PRIVATE prismlab::render_gpu prismlab_render_gpu_test_support)
         engine_target_warnings(prismlab_render)
         if(NOT ANDROID)
             engine_embed_manifest(prismlab_render)
@@ -161,21 +119,24 @@ if(PRISMLAB_BUILD_APPS)
         if(PRISMLAB_REQUIRE_DXC)
             set(PRISMLAB_DXC_MISSING_ARGUMENT "")
         endif()
-        find_program(PRISMLAB_PYTHON NAMES python3 python)
-        if(PRISMLAB_PYTHON)
+        if(Python3_Interpreter_FOUND)  # found once, in the top-level CMakeLists.txt
             # Every shader and include of the folder (the same set the script globs), and the script itself: a new shader
             # needs no list edit, and a changed flag in the script reruns it (the script's stamp then rebuilds every blob).
             file(GLOB PRISMLAB_SHADER_SOURCES CONFIGURE_DEPENDS
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.hlsli")
+            # GpuStructs.hlsli: the HLSL of the C++ structs tagged .Hlsl = true, written by metagen (the folder is a property of
+            # prismlab_render_core); the shaders include it, so the shader build waits for that target and searches the folder.
+            get_target_property(PRISMLAB_GPU_STRUCTS_DIRECTORY prismlab_render_core METAGEN_OUTPUT_DIRECTORY)
             add_custom_target(
                 prismlab_render_shaders ALL
-                COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
+                COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "${PRISMLAB_SHADER_OUTPUT}" ${PRISMLAB_DXC_MISSING_ARGUMENT}
-                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
+                        --include-dir "${PRISMLAB_GPU_STRUCTS_DIRECTORY}"
+                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${PRISMLAB_GPU_STRUCTS_DIRECTORY}/GpuStructs.hlsli" "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
-            add_dependencies(prismlab_render_shaders prismlab_render)
+            add_dependencies(prismlab_render_shaders prismlab_render prismlab_render_core)
         endif()
 
         # Every GPU test goes through these two functions, so the rules about skipping, locking and time limits live
@@ -202,7 +163,7 @@ if(PRISMLAB_BUILD_APPS)
         function(prismlab_add_gpu_test target)
             cmake_parse_arguments(ARG "" "NAME_PREFIX" "SOURCES;LIBS;DEFINITIONS" ${ARGN})
             add_executable(${target} ${ARG_SOURCES})
-            target_link_libraries(${target} PRIVATE engine::quiet_crash_dialogs prismlab::render_gpu ${ARG_LIBS})
+            target_link_libraries(${target} PRIVATE engine::quiet_crash_dialogs prismlab::render_gpu prismlab_render_gpu_test_support ${ARG_LIBS})
             if(ARG_DEFINITIONS)
                 target_compile_definitions(${target} PRIVATE ${ARG_DEFINITIONS})
             endif()
@@ -280,40 +241,40 @@ if(PRISMLAB_BUILD_APPS)
             prismlab_add_gpu_case(prismlab_render_caps_vulkan COMMAND prismlab_render --caps --backend vulkan)
 
             # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
-            prismlab_add_gpu_test(prismlab_render_material_test SOURCES tests/MaterialGpuTest.cpp NAME_PREFIX prismlab_render_material_golden)
+            prismlab_add_gpu_test(prismlab_render_material_gpu_tests SOURCES tests/MaterialGpuTest.cpp NAME_PREFIX prismlab_render_material_golden)
             # GPU-driven culling against the CPU path, per backend.
-            prismlab_add_gpu_test(prismlab_render_gpu_cull_test SOURCES tests/GpuCullTest.cpp NAME_PREFIX prismlab_render_gpu_cull)
+            prismlab_add_gpu_test(prismlab_render_gpu_cull_gpu_tests SOURCES tests/GpuCullTest.cpp NAME_PREFIX prismlab_render_gpu_cull)
             # Uploads through the ring (bands larger than the ring, many recycles, RGBA16F and BC7 readback, stale destinations), per backend.
-            prismlab_add_gpu_test(prismlab_render_upload_test SOURCES tests/UploadGpuTest.cpp NAME_PREFIX prismlab_render_upload)
+            prismlab_add_gpu_test(prismlab_render_upload_gpu_tests SOURCES tests/UploadGpuTest.cpp NAME_PREFIX prismlab_render_upload)
             # Frame graph prepare jobs through the executor and RenderScene: job counts, culled passes, plan order, device thread; per backend.
             prismlab_add_gpu_test(
-                prismlab_render_frame_prepare_test SOURCES tests/FrameGraphPrepareGpuTest.cpp NAME_PREFIX prismlab_render_frame_prepare
+                prismlab_render_frame_prepare_gpu_tests SOURCES tests/FrameGraphPrepareGpuTest.cpp NAME_PREFIX prismlab_render_frame_prepare
             )
             # Resource caps, bindless slot lifetime inside a frame and the validation message count, per backend.
             prismlab_add_gpu_test(
-                prismlab_render_device_limits_test SOURCES tests/DeviceLimitsGpuTest.cpp NAME_PREFIX prismlab_render_device_limits
+                prismlab_render_device_limits_gpu_tests SOURCES tests/DeviceLimitsGpuTest.cpp NAME_PREFIX prismlab_render_device_limits
                 LIBS prismlab_vulkan_thirdparty
             )
             # The same on native Vulkan with the validation layer loaded when installed; any message it reports fails the test.
             prismlab_add_gpu_case(
                 prismlab_render_device_limits_vulkan_validation
-                COMMAND prismlab_render_device_limits_test --backend vulkan ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
+                COMMAND prismlab_render_device_limits_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
             )
             # Hi-Z occlusion culling: conservative (never culls what the picture shows), per backend.
-            prismlab_add_gpu_test(prismlab_render_occlusion_test SOURCES tests/OcclusionGpuTest.cpp NAME_PREFIX prismlab_render_occlusion)
+            prismlab_add_gpu_test(prismlab_render_occlusion_gpu_tests SOURCES tests/OcclusionGpuTest.cpp NAME_PREFIX prismlab_render_occlusion)
             # MSDF canvas text at 0.25x, 1x and 8x: CPU reference, GPU and stored goldens, per backend.
             prismlab_add_gpu_test(
-                prismlab_render_text_test SOURCES tests/MsdfTextGpuTest.cpp NAME_PREFIX prismlab_render_text_golden LIBS engine::jobs
+                prismlab_render_text_gpu_tests SOURCES tests/MsdfTextGpuTest.cpp NAME_PREFIX prismlab_render_text_golden LIBS engine::jobs
                 DEFINITIONS
                     PRISMLAB_TEST_FONT="${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf"
                     PRISMLAB_TEXT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
             )
             # GPU culling and Hi-Z occlusion with the frame graph's planned barriers (native Vulkan): the same checks must pass.
             prismlab_add_gpu_case(
-                prismlab_render_gpu_cull_vulkan_planned COMMAND prismlab_render_gpu_cull_test --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
+                prismlab_render_gpu_cull_vulkan_planned COMMAND prismlab_render_gpu_cull_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
             )
             prismlab_add_gpu_case(
-                prismlab_render_occlusion_vulkan_planned COMMAND prismlab_render_occlusion_test --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
+                prismlab_render_occlusion_vulkan_planned COMMAND prismlab_render_occlusion_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
             )
             # The tiers off, for the programs that report a culling result.
             foreach(tier bindless buffer-address indirect-count transient aliasing async-compute timestamps pipeline-cache all)
@@ -322,10 +283,10 @@ if(PRISMLAB_BUILD_APPS)
                     COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/preview_sphere.png" --backend vulkan --disable-tier ${tier}
                 )
                 prismlab_add_gpu_case(
-                    prismlab_render_gpu_cull_vulkan_without_${tier} COMMAND prismlab_render_gpu_cull_test --backend vulkan --disable-tier ${tier}
+                    prismlab_render_gpu_cull_vulkan_without_${tier} COMMAND prismlab_render_gpu_cull_gpu_tests --backend vulkan --disable-tier ${tier}
                 )
                 prismlab_add_gpu_case(
-                    prismlab_render_occlusion_vulkan_without_${tier} COMMAND prismlab_render_occlusion_test --backend vulkan --disable-tier ${tier}
+                    prismlab_render_occlusion_vulkan_without_${tier} COMMAND prismlab_render_occlusion_gpu_tests --backend vulkan --disable-tier ${tier}
                 )
             endforeach()
         endif()

@@ -19,7 +19,7 @@
 #include <material/NodeCatalog.h>
 #include <material/ShaderService.h>
 #include <reflect/Registry.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 namespace fs = std::filesystem;
 using namespace material;
@@ -148,19 +148,16 @@ MaterialInputs FullInputs()
 void CheckFullSurface(const MaterialSurface& surface)
 {
     const f32 fresnel = 0.04f + 0.96f * std::pow(0.2f, 5.0f);
-    TEST_CHECK(IsNearlyEqual(surface.m_BaseColor.m_X, 0.8f + 0.2f * fresnel));
-    TEST_CHECK(IsNearlyEqual(surface.m_BaseColor.m_Y, 0.8f - 0.8f * fresnel));
-    TEST_CHECK(IsNearlyEqual(surface.m_BaseColor.m_Z, 0.8f - 0.8f * fresnel));
-    TEST_CHECK(surface.m_BaseMetalness == 0.0f);
-    TEST_CHECK(IsNearlyEqual(surface.m_SpecularRoughness, 1.0f));
-    TEST_CHECK(IsNearlyEqual(surface.m_SpecularIor, 1.5f));
-    TEST_CHECK
-    (
-        IsNearlyEqual(surface.m_EmissionColor.m_X, 0.6f) && IsNearlyEqual(surface.m_EmissionColor.m_Y, 0.8f) &&
-        surface.m_EmissionColor.m_Z == 0.0f
-    );
-    TEST_CHECK(surface.m_GeometryNormal.m_Z == 1.0f);
-    TEST_CHECK(surface.m_GeometryOpacity == 1.0f);
+    CHECK(IsNearlyEqual(surface.m_BaseColor.m_X, 0.8f + 0.2f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.m_Y, 0.8f - 0.8f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.m_Z, 0.8f - 0.8f * fresnel));
+    CHECK(surface.m_BaseMetalness == 0.0f);
+    CHECK(IsNearlyEqual(surface.m_SpecularRoughness, 1.0f));
+    CHECK(IsNearlyEqual(surface.m_SpecularIor, 1.5f));
+    CHECK((IsNearlyEqual(surface.m_EmissionColor.m_X, 0.6f) && IsNearlyEqual(surface.m_EmissionColor.m_Y, 0.8f) &&
+        surface.m_EmissionColor.m_Z == 0.0f));
+    CHECK(surface.m_GeometryNormal.m_Z == 1.0f);
+    CHECK(surface.m_GeometryOpacity == 1.0f);
 }
 
 std::string ReadFileContents(const fs::path& p)
@@ -231,25 +228,24 @@ bool HasCode(const std::vector<Diagnostic>& diagnostics, DiagnosticCode code)
 }
 }  // namespace
 
-TEST_CASE(CatalogueFromMetaRecords)
+TEST_CASE("CatalogueFromMetaRecords")
 {
-    TEST_REQUIRE(TestCatalog().Count() >= 15);
+    REQUIRE(TestCatalog().Count() >= 15);
     const u32 surface = FindNodeType(TestCatalog(), "OpenPbrSurface");
-    TEST_REQUIRE(surface != INVALID_TYPE);
-    TEST_CHECK(TestCatalog().m_InputCount[surface] == SURFACE_FIELD_COUNT);
-    TEST_CHECK(TestCatalog().m_Sockets.m_Name[TestCatalog().m_InputBegin[surface]] == "base_color");
+    REQUIRE(surface != INVALID_TYPE);
+    CHECK(TestCatalog().m_InputCount[surface] == SURFACE_FIELD_COUNT);
+    CHECK(TestCatalog().m_Sockets.m_Name[TestCatalog().m_InputBegin[surface]] == "base_color");
     const u32 separate = FindNodeType(TestCatalog(), "SeparateXyz");
-    TEST_REQUIRE(separate != INVALID_TYPE);
-    TEST_CHECK(TestCatalog().m_Sockets.m_Op[TestCatalog().m_OutputBegin[separate] + 2] == Op::EXTRACT);
-    TEST_CHECK(TestCatalog().m_Sockets.m_Immediate[TestCatalog().m_OutputBegin[separate] + 2] == 2);
+    REQUIRE(separate != INVALID_TYPE);
+    CHECK(TestCatalog().m_Sockets.m_Op[TestCatalog().m_OutputBegin[separate] + 2] == Op::EXTRACT);
+    CHECK(TestCatalog().m_Sockets.m_Immediate[TestCatalog().m_OutputBegin[separate] + 2] == 2);
     const u32 fresnel = FindNodeType(TestCatalog(), "Fresnel");
-    TEST_CHECK
-    (
+    CHECK(
         TestCatalog().m_Sockets.m_DefaultType[TestCatalog().m_InputBegin[fresnel] + 1] == DefaultType::ATTRIBUTE
     );
 }
 
-TEST_CASE(CatalogueRejectsBadRecords)
+TEST_CASE("CatalogueRejectsBadRecords")
 {
     static const reflect::MetaValue badInputs[] = { { reflect::MetaValueType::WORD, "a", "quaternion", "", nullptr, 0 } };
     static const reflect::MetaValue badEntries[] = { { reflect::MetaValueType::LIST, "inputs", "", "", badInputs, 1 },
@@ -261,28 +257,28 @@ TEST_CASE(CatalogueRejectsBadRecords)
     reflect::AddRecords(registry, records, 2);
     NodeCatalog c;
     std::string errors;
-    TEST_CHECK(!BuildNodeCatalog(registry, c, &errors));
-    TEST_CHECK(errors.find("unknown type 'quaternion'") != std::string::npos);
-    TEST_CHECK(errors.find("unknown or missing op 'teleport'") != std::string::npos);
+    CHECK(!BuildNodeCatalog(registry, c, &errors));
+    CHECK(errors.find("unknown type 'quaternion'") != std::string::npos);
+    CHECK(errors.find("unknown or missing op 'teleport'") != std::string::npos);
 }
 
-TEST_CASE(InterpreterMatchesHandComputedValues)
+TEST_CASE("InterpreterMatchesHandComputedValues")
 {
     Fixture f;
     BuildFullGraph(f);
-    TEST_REQUIRE(f.m_AllSucceeded);
+    REQUIRE(f.m_AllSucceeded);
     for (bool bake : { false, true })
     {
         for (bool optimize : { false, true })
         {
             Ir ir;
             std::vector<Diagnostic> diagnostics;
-            TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
+            REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
             if (optimize)
             {
                 Optimize(ir);
                 std::string error;
-                TEST_CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
+                CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
             }
             std::vector<Vec4> values;
             MaterialSurface surface;
@@ -292,38 +288,38 @@ TEST_CASE(InterpreterMatchesHandComputedValues)
     }
 }
 
-TEST_CASE(OptimizerFoldsMergesAndRemoves)
+TEST_CASE("OptimizerFoldsMergesAndRemoves")
 {
     Fixture f;
     BuildFullGraph(f);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
+    REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
     const u32 before = ir.Count();
     const OptimizeStats stats = Optimize(ir);
-    TEST_CHECK(stats.m_Folded > 0);  // power, add, clamp, divide, combine, normalize ... are constant
-    TEST_CHECK(stats.m_Merged > 0);  // repeated attributes and equal constants
-    TEST_CHECK(stats.m_Removed > 0);  // the unused Multiply
-    TEST_CHECK(ir.Count() < before);
-    TEST_CHECK(MatchesGolden("full_baked.opt.ir", DumpIr(ir)));
+    CHECK(stats.m_Folded > 0);  // power, add, clamp, divide, combine, normalize ... are constant
+    CHECK(stats.m_Merged > 0);  // repeated attributes and equal constants
+    CHECK(stats.m_Removed > 0);  // the unused Multiply
+    CHECK(ir.Count() < before);
+    CHECK(MatchesGolden("full_baked.opt.ir", DumpIr(ir)));
 
     // Editor mode: defaults stay parameters, so their arithmetic is not folded; unused parameter slots go.
     Ir live;
-    TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, live, diagnostics));
-    TEST_CHECK(MatchesGolden("full_parameters.ir", DumpIr(live)));
+    REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, live, diagnostics));
+    CHECK(MatchesGolden("full_parameters.ir", DumpIr(live)));
     const OptimizeStats liveStats = Optimize(live);
-    TEST_CHECK(liveStats.m_ParametersRemoved > 0);  // the unused Multiply's second input
-    TEST_CHECK(MatchesGolden("full_parameters.opt.ir", DumpIr(live)));
-    TEST_CHECK(MatchesGolden("full_parameters.hlsl", EmitHlsl(live)));
+    CHECK(liveStats.m_ParametersRemoved > 0);  // the unused Multiply's second input
+    CHECK(MatchesGolden("full_parameters.opt.ir", DumpIr(live)));
+    CHECK(MatchesGolden("full_parameters.hlsl", EmitHlsl(live)));
 }
 
-TEST_CASE(ParameterEditNeedsNoRecompile)
+TEST_CASE("ParameterEditNeedsNoRecompile")
 {
     Fixture f;
     BuildFullGraph(f);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+    REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
     Optimize(ir);
     // Find the slot that edits the Rgb node's colour and change it to green.
     std::vector<Vec4> params = ir.m_Parameters;
@@ -337,40 +333,37 @@ TEST_CASE(ParameterEditNeedsNoRecompile)
             found = true;
         }
     }
-    TEST_REQUIRE(found);
+    REQUIRE(found);
     std::vector<Vec4> values;
     MaterialSurface surface;
     Interpret(ir, FullInputs(), params, values, &surface);
     const f32 fresnel = 0.04f + 0.96f * std::pow(0.2f, 5.0f);
-    TEST_CHECK(IsNearlyEqual(surface.m_BaseColor.m_X, 0.8f - 0.8f * fresnel));
-    TEST_CHECK(IsNearlyEqual(surface.m_BaseColor.m_Y, 0.8f + 0.2f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.m_X, 0.8f - 0.8f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.m_Y, 0.8f + 0.2f * fresnel));
 }
 
-TEST_CASE(SourceMappingPointsAtNodes)
+TEST_CASE("SourceMappingPointsAtNodes")
 {
     Fixture f;
     BuildFullGraph(f);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+    REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
     for (u32 i = 0; i < ir.Count(); ++i)
     {
-        TEST_CHECK(graph::IsValid(f.m_Graph, ir.m_Source[i].m_Node));
+        CHECK(graph::IsValid(f.m_Graph, ir.m_Source[i].m_Node));
     }
 }
 
-TEST_CASE(MalformedGraphs)
+TEST_CASE("MalformedGraphs")
 {
     {
         Fixture f;  // no output
         f.AddNode("Value");
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_CHECK
-        (
-            !Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-            HasCode(diagnostics, DiagnosticCode::NO_OUTPUT)
-        );
+        CHECK((!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
+            HasCode(diagnostics, DiagnosticCode::NO_OUTPUT)));
     }
     {
         Fixture f;  // two outputs, unlinked surface input
@@ -380,8 +373,8 @@ TEST_CASE(MalformedGraphs)
         f.AddNode("MaterialOutput");
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
-        TEST_CHECK(HasCode(diagnostics, DiagnosticCode::REQUIRED_INPUT_UNLINKED));
+        CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+        CHECK(HasCode(diagnostics, DiagnosticCode::REQUIRED_INPUT_UNLINKED));
     }
     {
         Fixture f;  // unknown kind and wrong sockets
@@ -396,12 +389,9 @@ TEST_CASE(MalformedGraphs)
         );
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
-        TEST_CHECK
-        (
-            HasCode(diagnostics, DiagnosticCode::UNKNOWN_TYPE) && HasCode(diagnostics, DiagnosticCode::SOCKET_MISMATCH)
-        );
-        TEST_CHECK(diagnostics[0].m_Message.size() > 10);
+        CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+        CHECK((HasCode(diagnostics, DiagnosticCode::UNKNOWN_TYPE) && HasCode(diagnostics, DiagnosticCode::SOCKET_MISMATCH)));
+        CHECK(diagnostics[0].m_Message.size() > 10);
     }
     {
         Fixture f;  // a vec3 into a float input (loader path without type checks)
@@ -416,12 +406,9 @@ TEST_CASE(MalformedGraphs)
         );
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_CHECK
-        (
-            !Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-            HasCode(diagnostics, DiagnosticCode::TYPE_MISMATCH)
-        );
-        TEST_CHECK(diagnostics[0].m_Node == add && diagnostics[0].m_Slot == 0);
+        CHECK((!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
+            HasCode(diagnostics, DiagnosticCode::TYPE_MISMATCH)));
+        CHECK((diagnostics[0].m_Node == add && diagnostics[0].m_Slot == 0));
     }
     {
         Fixture f;  // cycle
@@ -437,16 +424,13 @@ TEST_CASE(MalformedGraphs)
         );
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_CHECK
-        (
-            !Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-            HasCode(diagnostics, DiagnosticCode::CYCLE)
-        );
+        CHECK((!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
+            HasCode(diagnostics, DiagnosticCode::CYCLE)));
     }
 }
 
 // ValidateIr checks the immediate of every instruction against its operation, and the argument count of every operation.
-TEST_CASE(ValidateIrRejectsBadImmediatesAndArity)
+TEST_CASE("ValidateIrRejectsBadImmediatesAndArity")
 {
     // A valid prefix: a constant uv-sized value (f2) and a float, then one instruction under test.
     struct Case
@@ -481,13 +465,13 @@ TEST_CASE(ValidateIrRejectsBadImmediatesAndArity)
         if (isValid || error.find("instruction %2") == std::string::npos)
         {
             std::printf("not rejected as expected: %s (%s)\n", testCase.m_Name, error.c_str());
-            TEST_CHECK(false);
+            CHECK(false);
         }
     }
 }
 
 // A folded constant that is not finite (0 ^ -1) is a diagnostic on its source node; no HLSL is produced for it.
-TEST_CASE(NonFiniteConstantIsADiagnosticOnItsNode)
+TEST_CASE("NonFiniteConstantIsADiagnosticOnItsNode")
 {
     Fixture f;
     const graph::NodeHandle power = f.AddNode("Power");
@@ -497,19 +481,19 @@ TEST_CASE(NonFiniteConstantIsADiagnosticOnItsNode)
     f.Link(power, 0, surface, 1);
     const graph::NodeHandle output = f.AddNode("MaterialOutput");
     f.Link(surface, 0, output, 0);
-    TEST_REQUIRE(f.m_AllSucceeded);
+    REQUIRE(f.m_AllSucceeded);
     CompileRequest request{ .m_Graph = &f.m_Graph, .m_Defaults = &f.m_Defaults, .m_Options = { .m_BakeDefaults = true } };
     jobs::JobSystem jobSystem(0);
     CompileResult result;
     CompileMaterials({ .m_Jobs = &jobSystem }, TestCatalog(), { &request, 1 }, { &result, 1 });
-    TEST_CHECK(!result.m_IsOk);
-    TEST_CHECK(result.m_Hlsl.empty());
+    CHECK(!result.m_IsOk);
+    CHECK(result.m_Hlsl.empty());
     bool isOnPowerNode = false;
     for (const Diagnostic& diagnostic : result.m_Diagnostics)
     {
         isOnPowerNode |= diagnostic.m_Code == DiagnosticCode::NON_FINITE_CONSTANT && diagnostic.m_Node == power;
     }
-    TEST_CHECK(isOnPowerNode);
+    CHECK(isOnPowerNode);
 }
 
 namespace
@@ -533,49 +517,46 @@ graph::NodeHandle BuildTextured(Fixture& f)
 }
 }  // namespace
 
-TEST_CASE(TextureOpSamplesItsSlot)
+TEST_CASE("TextureOpSamplesItsSlot")
 {
     // Sampler by hand: texel centres at 0.25 / 0.75; (0.5, 0.25) lies halfway between red and green on the top row;
     // (0.5, 0.5) is the average of all four; (1.25, -0.75) wraps to (0.25, 0.25) = red; empty texture = white.
     const Rgba8Image texture{ TEXELS, 2, 2 };
     const Vec4 top = SampleTexture(texture, 0.5f, 0.25f);
-    TEST_CHECK
-    (
-        IsNearlyEqual(top.m_X, 0.5f) && IsNearlyEqual(top.m_Y, 0.5f) && top.m_Z == 0.0f && IsNearlyEqual(top.m_W, 1.0f)
-    );
+    CHECK((IsNearlyEqual(top.m_X, 0.5f) && IsNearlyEqual(top.m_Y, 0.5f) && top.m_Z == 0.0f && IsNearlyEqual(top.m_W, 1.0f)));
     const Vec4 mid = SampleTexture(texture, 0.5f, 0.5f);
-    TEST_CHECK(IsNearlyEqual(mid.m_X, 0.5f) && IsNearlyEqual(mid.m_Y, 0.5f) && IsNearlyEqual(mid.m_Z, 0.25f));
-    TEST_CHECK(IsNearlyEqual(mid.m_W, (3.0f + 128.0f / 255.0f) / 4.0f));
+    CHECK((IsNearlyEqual(mid.m_X, 0.5f) && IsNearlyEqual(mid.m_Y, 0.5f) && IsNearlyEqual(mid.m_Z, 0.25f)));
+    CHECK(IsNearlyEqual(mid.m_W, (3.0f + 128.0f / 255.0f) / 4.0f));
     const Vec4 wrapped = SampleTexture(texture, 1.25f, -0.75f);
-    TEST_CHECK(IsNearlyEqual(wrapped.m_X, 1.0f) && wrapped.m_Y == 0.0f && wrapped.m_Z == 0.0f);
+    CHECK((IsNearlyEqual(wrapped.m_X, 1.0f) && wrapped.m_Y == 0.0f && wrapped.m_Z == 0.0f));
     const Vec4 white = SampleTexture(Rgba8Image{}, 0.3f, 0.7f);
-    TEST_CHECK(white.m_X == 1.0f && white.m_Y == 1.0f && white.m_Z == 1.0f && white.m_W == 1.0f);
+    CHECK((white.m_X == 1.0f && white.m_Y == 1.0f && white.m_Z == 1.0f && white.m_W == 1.0f));
 
     for (bool bake : { false, true })
     {
         Fixture f;
         BuildTextured(f);
-        TEST_REQUIRE(f.m_AllSucceeded);
+        REQUIRE(f.m_AllSucceeded);
         Ir ir;
         std::vector<Diagnostic> diagnostics;
-        TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
+        REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
         Optimize(ir);
         std::string error;
-        TEST_CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
+        CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
         u32 textures = 0;
         for (u32 i = 0; i < ir.Count(); ++i)
         {
             if (ir.m_Op[i] == Op::TEXTURE)
             {
                 ++textures;
-                TEST_CHECK(ir.m_Immediate[i] == 2 && ir.m_Type[i] == ValueType::F3);
+                CHECK((ir.m_Immediate[i] == 2 && ir.m_Type[i] == ValueType::F3));
             }
         }
-        TEST_CHECK(textures == 1);  // not folded, even with constant uv inputs
+        CHECK(textures == 1);  // not folded, even with constant uv inputs
         if (bake)
         {
-            TEST_CHECK(MatchesGolden("texture_baked.opt.ir", DumpIr(ir)));
-            TEST_CHECK(MatchesGolden
+            CHECK(MatchesGolden("texture_baked.opt.ir", DumpIr(ir)));
+            CHECK(MatchesGolden
             (
                 "texture_baked.hlsl",
                 EmitHlsl(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })
@@ -592,19 +573,13 @@ TEST_CASE(TextureOpSamplesItsSlot)
         std::vector<Vec4> values;
         MaterialSurface surface;
         Interpret(ir, inputSlot, {}, values, &surface);
-        TEST_CHECK
-        (
-            IsNearlyEqual(surface.m_BaseColor.m_X, 0.5f) && IsNearlyEqual(surface.m_BaseColor.m_Y, 0.5f) &&
-            surface.m_BaseColor.m_Z == 0.0f
-        );
-        TEST_CHECK(surface.m_BaseColor.m_W == 0.0f);  // colour = F3: alpha masked off
+        CHECK((IsNearlyEqual(surface.m_BaseColor.m_X, 0.5f) && IsNearlyEqual(surface.m_BaseColor.m_Y, 0.5f) &&
+            surface.m_BaseColor.m_Z == 0.0f));
+        CHECK(surface.m_BaseColor.m_W == 0.0f);  // colour = F3: alpha masked off
 
         inputSlot.m_Textures = nullptr;  // nothing bound: white, like the renderer's empty slots
         Interpret(ir, inputSlot, {}, values, &surface);
-        TEST_CHECK
-        (
-            surface.m_BaseColor.m_X == 1.0f && surface.m_BaseColor.m_Y == 1.0f && surface.m_BaseColor.m_Z == 1.0f
-        );
+        CHECK((surface.m_BaseColor.m_X == 1.0f && surface.m_BaseColor.m_Y == 1.0f && surface.m_BaseColor.m_Z == 1.0f));
     }
 
     // HLSL: the call names the slot; declarations only on request, guarded for a host that declares them too.
@@ -612,50 +587,47 @@ TEST_CASE(TextureOpSamplesItsSlot)
     BuildTextured(f);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+    REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
     Optimize(ir);
     const std::string plain = EmitHlsl(ir);
-    TEST_CHECK(plain.find("prism_texture(2, ") != std::string::npos);
-    TEST_CHECK(plain.find("register(t0, space2)") == std::string::npos);
+    CHECK(plain.find("prism_texture(2, ") != std::string::npos);
+    CHECK(plain.find("register(t0, space2)") == std::string::npos);
     const std::string declared = EmitHlsl(ir, { .m_DeclareTextures = true });
-    TEST_CHECK(declared.find("Texture2D g_Texture2 : register(t2, space2)") != std::string::npos);
-    TEST_CHECK(declared.find("SamplerState g_Sampler2 : register(s2, space2)") != std::string::npos);
-    TEST_CHECK(declared.find("#ifndef PRISMLAB_TEXTURE_SLOTS_DECLARED") != std::string::npos);
+    CHECK(declared.find("Texture2D g_Texture2 : register(t2, space2)") != std::string::npos);
+    CHECK(declared.find("SamplerState g_Sampler2 : register(s2, space2)") != std::string::npos);
+    CHECK(declared.find("#ifndef PRISMLAB_TEXTURE_SLOTS_DECLARED") != std::string::npos);
 }
 
-TEST_CASE(TextureSlotMustBeTyped)
+TEST_CASE("TextureSlotMustBeTyped")
 {
     Fixture f;  // a link into the slot input: NOT_CONSTANT on that node and slot
     const graph::NodeHandle tex = BuildTextured(f);
     const graph::NodeHandle value = f.AddNode("Value");
     f.Link(value, 0, tex, 2);
-    TEST_REQUIRE(f.m_AllSucceeded);
+    REQUIRE(f.m_AllSucceeded);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_CHECK
-    (
-        !Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-        HasCode(diagnostics, DiagnosticCode::NOT_CONSTANT)
-    );
-    TEST_CHECK(!diagnostics.empty() && diagnostics[0].m_Node == tex && diagnostics[0].m_Slot == 2);
+    CHECK((!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
+        HasCode(diagnostics, DiagnosticCode::NOT_CONSTANT)));
+    CHECK((!diagnostics.empty() && diagnostics[0].m_Node == tex && diagnostics[0].m_Slot == 2));
 
     Fixture clampFixture;  // slot 9 clamps to the last slot; the slot never becomes a parameter
     const graph::NodeHandle t2 = BuildTextured(clampFixture);
     clampFixture.SetInputDefault(t2, 2, 9.0f);
     Ir ir2;
     std::vector<Diagnostic> diags2;
-    TEST_REQUIRE(Lower(clampFixture.m_Graph, TestCatalog(), clampFixture.m_Defaults, {}, ir2, diags2));
+    REQUIRE(Lower(clampFixture.m_Graph, TestCatalog(), clampFixture.m_Defaults, {}, ir2, diags2));
     for (u32 i = 0; i < ir2.Count(); ++i)
     {
-        TEST_CHECK(ir2.m_Op[i] != Op::TEXTURE || ir2.m_Immediate[i] == TEXTURE_SLOT_COUNT - 1);
+        CHECK((ir2.m_Op[i] != Op::TEXTURE || ir2.m_Immediate[i] == TEXTURE_SLOT_COUNT - 1));
     }
     for (const SourceRef& p : ir2.m_ParameterSource)
     {
-        TEST_CHECK(!(p.m_Node == t2 && p.m_Slot == 2));
+        CHECK(!(p.m_Node == t2 && p.m_Slot == 2));
     }
 }
 
-TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
+TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 {
     const std::string dxc = FindDxc();
     if (dxc.empty())
@@ -667,7 +639,7 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     BuildFullGraph(f);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+    REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
     Optimize(ir);
     const std::string hlsl = EmitHlsl(ir);
     // A folder per run: a fixed name made parallel runs (CTest jobs, several check.py trees) delete each other's cache.
@@ -685,22 +657,19 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
     {
         ShaderResult r;
-        TEST_REQUIRE(QueryShader(*service, 1, target, &r));
-        TEST_CHECK_MESSAGE(r.m_State == ShaderState::READY, r.m_Error.c_str());
-        TEST_CHECK(r.m_Blob.size() > 100);
+        REQUIRE(QueryShader(*service, 1, target, &r));
+        CHECK_MESSAGE(r.m_State == ShaderState::READY, r.m_Error.c_str());
+        CHECK(r.m_Blob.size() > 100);
         if (target == ShaderTarget::SPIRV && r.m_Blob.size() >= 4)
         {
-            TEST_CHECK
-            (
-                r.m_Blob[0] == 0x03 && r.m_Blob[1] == 0x02 && r.m_Blob[2] == 0x23 && r.m_Blob[3] == 0x07
-            );  // SPIR-V magic
+            CHECK((r.m_Blob[0] == 0x03 && r.m_Blob[1] == 0x02 && r.m_Blob[2] == 0x23 && r.m_Blob[3] == 0x07));  // SPIR-V magic
         }
     }
     // Same text again (another key): served from the cache, no DXC run.
     SubmitShader(*service, { .m_Key = 2, .m_Hlsl = hlsl, .m_Target = ShaderTarget::SPIRV });
     ShaderResult again;
     QueryShader(*service, 2, ShaderTarget::SPIRV, &again);
-    TEST_CHECK(again.m_State == ShaderState::READY && again.m_IsFromCache);
+    CHECK((again.m_State == ShaderState::READY && again.m_IsFromCache));
 
     // Broken HLSL: FAILED with DXC's message, the last good blob stays.
     SubmitShader
@@ -711,9 +680,9 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     WaitIdle(*service);
     ShaderResult failed;
     QueryShader(*service, 1, ShaderTarget::SPIRV, &failed);
-    TEST_CHECK(failed.m_State == ShaderState::FAILED);
-    TEST_CHECK(failed.m_Error.find("broken on purpose") != std::string::npos);
-    TEST_CHECK(!failed.m_Blob.empty());
+    CHECK(failed.m_State == ShaderState::FAILED);
+    CHECK(failed.m_Error.find("broken on purpose") != std::string::npos);
+    CHECK(!failed.m_Blob.empty());
 
     // Supersede: a burst of edits on one key; only the last result is kept, earlier ones are cancelled or dropped.
     for (int i = 0; i < 6; ++i)
@@ -727,14 +696,13 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
     WaitIdle(*service);
     ShaderResult last;
     QueryShader(*service, 3, ShaderTarget::DXIL, &last);
-    TEST_CHECK(last.m_State == ShaderState::READY);
-    TEST_CHECK
-    (
+    CHECK(last.m_State == ShaderState::READY);
+    CHECK(
         last.m_Hash ==
         ShaderHash(*service, { .m_Key = 3, .m_Hlsl = hlsl + "\n// edit 5\n", .m_Target = ShaderTarget::DXIL })
     );
     const ShaderServiceStats stats = Stats(*service);
-    TEST_CHECK(stats.m_Cancelled >= 1);
+    CHECK(stats.m_Cancelled >= 1);
 
     // A textured material with its own texture declarations (set 2) compiles to both targets.
     {
@@ -742,7 +710,7 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
         BuildTextured(texturedFixture);
         Ir tir;
         std::vector<Diagnostic> tdiags;
-        TEST_REQUIRE(Lower(texturedFixture.m_Graph, TestCatalog(), texturedFixture.m_Defaults, {}, tir, tdiags));
+        REQUIRE(Lower(texturedFixture.m_Graph, TestCatalog(), texturedFixture.m_Defaults, {}, tir, tdiags));
         Optimize(tir);
         const std::string textured = EmitHlsl(tir, { .m_DeclareTextures = true });
         for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
@@ -753,20 +721,20 @@ TEST_CASE(DxcCompilesDxilAndSpirvWithCache)
         for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
         {
             ShaderResult r;
-            TEST_REQUIRE(QueryShader(*service, 4, target, &r));
-            TEST_CHECK_MESSAGE(r.m_State == ShaderState::READY, r.m_Error.c_str());
+            REQUIRE(QueryShader(*service, 4, target, &r));
+            CHECK_MESSAGE(r.m_State == ShaderState::READY, r.m_Error.c_str());
         }
     }
     ShaderServiceDestroy(service);
     // Both compiles ran as blocking jobs of the job system, not on a thread of the service.
-    TEST_CHECK(jobSystem.Stats().m_BlockingExecutedCount >= 2);
+    CHECK(jobs::GetJobStats(jobSystem).m_BlockingExecutedCount >= 2);
 
     // A new service finds the blobs on disk.
     service = ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
     SubmitShader(*service, { .m_Key = 9, .m_Hlsl = hlsl, .m_Target = ShaderTarget::DXIL });
     ShaderResult disk;
     QueryShader(*service, 9, ShaderTarget::DXIL, &disk);
-    TEST_CHECK(disk.m_State == ShaderState::READY && disk.m_IsFromCache);
+    CHECK((disk.m_State == ShaderState::READY && disk.m_IsFromCache));
     ShaderServiceDestroy(service);
     fs::remove_all(cache, ec);
 }
@@ -790,25 +758,25 @@ bool SameSurfaceValues(const MaterialSurface& a, const MaterialSurface& b)
 // graph -> description -> .mtlx -> description -> graph: equal descriptions, equal interpreter results (baked and parameter mode).
 void CheckMaterialXRoundTrip(Fixture& original)
 {
-    TEST_REQUIRE(original.m_AllSucceeded);
+    REQUIRE(original.m_AllSucceeded);
     const MaterialDescription before = DescribeGraph(original.m_Graph, TestCatalog(), original.m_Defaults);
     std::string text;
     Report report;
-    TEST_REQUIRE(ExportMaterialX(before, TestCatalog(), text, report));
+    REQUIRE(ExportMaterialX(before, TestCatalog(), text, report));
     for (const Message& message : report.m_Messages)
     {
         std::printf("  export [%d] %s\n", static_cast<int>(message.m_Severity), message.m_Text.c_str());
     }
-    TEST_CHECK(report.m_Messages.empty());
+    CHECK(report.m_Messages.empty());
     MaterialDescription after;
     Report importReport;
-    TEST_REQUIRE(ImportMaterialX(text, TestCatalog(), {}, after, importReport));
-    TEST_CHECK(importReport.Count(Severity::WARNING) == 0 && importReport.Count(Severity::ERROR) == 0);
+    REQUIRE(ImportMaterialX(text, TestCatalog(), {}, after, importReport));
+    CHECK((importReport.Count(Severity::WARNING) == 0 && importReport.Count(Severity::ERROR) == 0));
     std::string difference;
-    TEST_CHECK_MESSAGE(AreEquivalent(before, after, TestCatalog(), 1e-6f, &difference), difference.c_str());
+    CHECK_MESSAGE(AreEquivalent(before, after, TestCatalog(), 1e-6f, &difference), difference.c_str());
 
     Fixture imported;
-    TEST_REQUIRE(BuildGraph(after, TestCatalog(), imported.m_Graph, imported.m_Defaults) == graph::Error::NONE);
+    REQUIRE(BuildGraph(after, TestCatalog(), imported.m_Graph, imported.m_Defaults) == graph::Error::NONE);
     for (bool bake : { false, true })
     {
         MaterialSurface surfaces[2];
@@ -817,7 +785,7 @@ void CheckMaterialXRoundTrip(Fixture& original)
         {
             Ir ir;
             std::vector<Diagnostic> diagnostics;
-            TEST_REQUIRE(Lower
+            REQUIRE(Lower
             (
                 graphs[i]->m_Graph,
                 TestCatalog(),
@@ -830,19 +798,19 @@ void CheckMaterialXRoundTrip(Fixture& original)
             std::vector<Vec4> values;
             Interpret(ir, FullInputs(), {}, values, &surfaces[i]);
         }
-        TEST_CHECK(SameSurfaceValues(surfaces[0], surfaces[1]));
+        CHECK(SameSurfaceValues(surfaces[0], surfaces[1]));
     }
 }
 }  // namespace
 
-TEST_CASE(MaterialXRoundTripFullGraph)
+TEST_CASE("MaterialXRoundTripFullGraph")
 {
     Fixture f;
     BuildFullGraph(f);  // every node kind but the textures, including an unconnected node
     CheckMaterialXRoundTrip(f);
 }
 
-TEST_CASE(MaterialXRoundTripTexturedGraph)
+TEST_CASE("MaterialXRoundTripTexturedGraph")
 {
     Fixture f;
     BuildTextured(f);  // image texture: slot 2, scale 2, uv linked
@@ -851,7 +819,7 @@ TEST_CASE(MaterialXRoundTripTexturedGraph)
 
 // CompileMaterials runs one job per material on the shared job system: same text as the serial pipeline at any worker
 // count, and the job system's ParallelFor item counter moves by exactly the number of materials.
-TEST_CASE(CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem)
+TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 {
     constexpr u32 MATERIAL_COUNT = 6;
     constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
@@ -868,8 +836,7 @@ TEST_CASE(CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem)
     }
     Ir referenceIr;
     std::vector<Diagnostic> referenceDiagnostics;
-    TEST_REQUIRE
-    (
+    REQUIRE(
         Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics)
     );
     Optimize(referenceIr);
@@ -880,22 +847,22 @@ TEST_CASE(CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem)
     {
         jobs::JobSystem jobSystem(workers);
         std::vector<CompileResult> results(MATERIAL_COUNT);
-        const jobs::JobStats before = jobSystem.Stats();
+        const jobs::JobStats before = jobs::GetJobStats(jobSystem);
         CompileMaterials({ .m_Jobs = &jobSystem }, TestCatalog(), requests, results);
-        const jobs::JobStats after = jobSystem.Stats();
-        TEST_CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == MATERIAL_COUNT);
+        const jobs::JobStats after = jobs::GetJobStats(jobSystem);
+        CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == MATERIAL_COUNT);
         for (const CompileResult& result : results)
         {
-            TEST_CHECK(result.m_IsOk);
-            TEST_CHECK(result.m_Hlsl == referenceHlsl);
-            TEST_CHECK(DumpIr(result.m_Ir) == referenceDump);
+            CHECK(result.m_IsOk);
+            CHECK(result.m_Hlsl == referenceHlsl);
+            CHECK(DumpIr(result.m_Ir) == referenceDump);
         }
     }
 }
 
 // Per-job scratch memory: with a MemoryContext the compile jobs take their lowering tables from the arena of the thread that runs
 // them. The result is the same text, the arenas were really used (peak > 0 on some thread) and every arena is rewound afterwards.
-TEST_CASE(CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem)
+TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 {
     constexpr u32 MATERIAL_COUNT = 8;
     constexpr u32 WORKER_COUNTS[] = { 0, 3 };
@@ -910,7 +877,7 @@ TEST_CASE(CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem)
     }
     Ir referenceIr;
     std::vector<Diagnostic> referenceDiagnostics;
-    TEST_REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics));
+    REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics));
     Optimize(referenceIr);
     const std::string referenceHlsl = EmitHlsl(referenceIr);
 
@@ -918,7 +885,7 @@ TEST_CASE(CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem)
     {
         jobs::JobSystem jobSystem(workers);
         core::ScratchArenas scratch;
-        TEST_REQUIRE(core::CreateScratchArenas(scratch, core::HeapAllocator(), jobSystem.ScratchSlotCount(), ARENA_RESERVE));
+        REQUIRE(core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs::ScratchSlotCount(jobSystem), ARENA_RESERVE));
         const core::MemoryContext memory{
             .m_Mode = core::AllocatorMode::PASSED,
             .m_Persistent = core::HeapAllocator(),
@@ -931,20 +898,20 @@ TEST_CASE(CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem)
         for (u32 i = 0; i < scratch.m_SlotCount * core::SCRATCH_ARENAS_PER_THREAD; ++i)
         {
             peakBytes += scratch.m_Arenas[i].m_PeakUsedSize;
-            TEST_CHECK(scratch.m_Arenas[i].m_UsedSize == 0);  // every scope rewound
+            CHECK(scratch.m_Arenas[i].m_UsedSize == 0);  // every scope rewound
         }
-        TEST_CHECK(peakBytes > 0);  // the lowering really took its tables from the arenas
+        CHECK(peakBytes > 0);  // the lowering really took its tables from the arenas
         for (const CompileResult& result : results)
         {
-            TEST_CHECK(result.m_IsOk);
-            TEST_CHECK(result.m_Hlsl == referenceHlsl);
+            CHECK(result.m_IsOk);
+            CHECK(result.m_Hlsl == referenceHlsl);
         }
         core::DestroyScratchArenas(scratch);
     }
 }
 
 // The shader service's description and statistics are reflected (they live in the application's registry).
-TEST_CASE(ShaderServiceTypesAreReflected)
+TEST_CASE("ShaderServiceTypesAreReflected")
 {
     reflect::Registry registry = reflect::MakeRegistry();
     if (!RegisterNodeRecords(registry))
@@ -952,19 +919,19 @@ TEST_CASE(ShaderServiceTypesAreReflected)
         return;  // a build without the catalogue has no generated tables
     }
     std::string errors;
-    TEST_REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+    REQUIRE(reflect::FinalizeRegistry(registry, &errors));
     const reflect::TypeInfo* desc = reflect::FindType(registry, "material::ShaderServiceDesc");
     const reflect::TypeInfo* stats = reflect::FindType(registry, "material::ShaderServiceStats");
-    TEST_REQUIRE(desc != nullptr && stats != nullptr);
-    TEST_CHECK(desc->m_FieldCount == 4);  // cache folder, dxc path, in-process switch, dxil folder
-    TEST_CHECK(stats->m_FieldCount == 4);
+    REQUIRE((desc != nullptr && stats != nullptr));
+    CHECK(desc->m_FieldCount == 4);  // cache folder, dxc path, in-process switch, dxil folder
+    CHECK(stats->m_FieldCount == 4);
     const reflect::TypeInfo* optimize = reflect::FindType(registry, "material::OptimizeStats");
-    TEST_REQUIRE(optimize != nullptr);
-    TEST_CHECK(optimize->m_FieldCount == 4);
+    REQUIRE(optimize != nullptr);
+    CHECK(optimize->m_FieldCount == 4);
 }
 
 // The interpreter image equals a per-pixel serial Interpret at any worker count, and moves the ParallelFor counter by one item per row.
-TEST_CASE(InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem)
+TEST_CASE("InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem")
 {
     constexpr u32 IMAGE_WIDTH = 17;
     constexpr u32 IMAGE_HEIGHT = 13;
@@ -973,9 +940,9 @@ TEST_CASE(InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem)
     BuildFullGraph(fixture);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_REQUIRE(Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
+    REQUIRE(Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
     Optimize(ir);
-    TEST_REQUIRE(ir.Count() > 2);
+    REQUIRE(ir.Count() > 2);
     const std::vector<u32> valueIds = { 0, ir.Count() / 2, ir.Count() - 1 };
 
     std::vector<Vec4> reference;
@@ -996,19 +963,19 @@ TEST_CASE(InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem)
     {
         jobs::JobSystem jobSystem(workers);
         std::vector<Vec4> colors;
-        const jobs::JobStats before = jobSystem.Stats();
+        const jobs::JobStats before = jobs::GetJobStats(jobSystem);
         InterpretImage({ .m_Jobs = &jobSystem }, ir, {}, IMAGE_WIDTH, IMAGE_HEIGHT, valueIds, colors);
-        const jobs::JobStats after = jobSystem.Stats();
-        TEST_CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == IMAGE_HEIGHT);
-        TEST_REQUIRE(colors.size() == reference.size());
-        TEST_CHECK(std::memcmp(colors.data(), reference.data(), colors.size() * sizeof(Vec4)) == 0);
+        const jobs::JobStats after = jobs::GetJobStats(jobSystem);
+        CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == IMAGE_HEIGHT);
+        REQUIRE(colors.size() == reference.size());
+        CHECK(std::memcmp(colors.data(), reference.data(), colors.size() * sizeof(Vec4)) == 0);
     }
     std::vector<Vec4> inlineColors;
     InterpretImage({}, ir, {}, IMAGE_WIDTH, IMAGE_HEIGHT, valueIds, inlineColors);  // no job system: inline rows
-    TEST_CHECK(std::memcmp(inlineColors.data(), reference.data(), inlineColors.size() * sizeof(Vec4)) == 0);
+    CHECK(std::memcmp(inlineColors.data(), reference.data(), inlineColors.size() * sizeof(Vec4)) == 0);
 }
 
-TEST_CASE(InProcessDxcMatchesTheChildProcess)
+TEST_CASE("InProcessDxcMatchesTheChildProcess")
 {
     // The same text through the dxc child process and through dxcompiler loaded into this process (ShaderServiceDesc::
     // m_UseInProcessCompiler): same blobs, same failure message, and four compiles at once on the blocking lane.
@@ -1021,16 +988,16 @@ TEST_CASE(InProcessDxcMatchesTheChildProcess)
     BuildFullGraph(f);
     Ir ir;
     std::vector<Diagnostic> diagnostics;
-    TEST_REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+    REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
     Optimize(ir);
     const std::string hlsl = EmitHlsl(ir);
     jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 4 });
     ShaderService* process = ShaderServiceCreate({ .m_UseInProcessCompiler = false }, &jobSystem);
     ShaderService* inProcess = ShaderServiceCreate({ .m_UseInProcessCompiler = true }, &jobSystem);
     std::string reason;
-    TEST_CHECK_MESSAGE(IsInProcess(*inProcess, &reason), reason.c_str());
-    TEST_REQUIRE(IsInProcess(*inProcess));
-    TEST_CHECK(!IsInProcess(*process));
+    CHECK_MESSAGE(IsInProcess(*inProcess, &reason), reason.c_str());
+    REQUIRE(IsInProcess(*inProcess));
+    CHECK(!IsInProcess(*process));
     for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
     {
         SubmitShader(*process, { .m_Key = 1, .m_Hlsl = hlsl, .m_Target = target });
@@ -1039,11 +1006,11 @@ TEST_CASE(InProcessDxcMatchesTheChildProcess)
         WaitIdle(*inProcess);
         ShaderResult a;
         ShaderResult b;
-        TEST_REQUIRE(QueryShader(*process, 1, target, &a) && QueryShader(*inProcess, 1, target, &b));
-        TEST_CHECK_MESSAGE(a.m_State == ShaderState::READY, a.m_Error.c_str());
-        TEST_CHECK_MESSAGE(b.m_State == ShaderState::READY, b.m_Error.c_str());
-        TEST_CHECK(!a.m_Blob.empty() && a.m_Blob == b.m_Blob);
-        TEST_CHECK(a.m_CompileMilliseconds > 0.0f && b.m_CompileMilliseconds > 0.0f);
+        REQUIRE((QueryShader(*process, 1, target, &a) && QueryShader(*inProcess, 1, target, &b)));
+        CHECK_MESSAGE(a.m_State == ShaderState::READY, a.m_Error.c_str());
+        CHECK_MESSAGE(b.m_State == ShaderState::READY, b.m_Error.c_str());
+        CHECK((!a.m_Blob.empty() && a.m_Blob == b.m_Blob));
+        CHECK((a.m_CompileMilliseconds > 0.0f && b.m_CompileMilliseconds > 0.0f));
     }
     // A failing compile reports the compiler's message and keeps no blob.
     SubmitShader
@@ -1054,8 +1021,8 @@ TEST_CASE(InProcessDxcMatchesTheChildProcess)
     WaitIdle(*inProcess);
     ShaderResult failed;
     QueryShader(*inProcess, 9, ShaderTarget::SPIRV, &failed);
-    TEST_CHECK(failed.m_State == ShaderState::FAILED && failed.m_Error.find("broken on purpose") != std::string::npos);
-    TEST_CHECK(failed.m_Blob.empty());
+    CHECK((failed.m_State == ShaderState::FAILED && failed.m_Error.find("broken on purpose") != std::string::npos));
+    CHECK(failed.m_Blob.empty());
     // Eight distinct texts at once: all ready, equal to the process results, and no more compiler instances than compiles that overlapped.
     for (u32 i = 0; i < 8; ++i)
     {
@@ -1069,17 +1036,11 @@ TEST_CASE(InProcessDxcMatchesTheChildProcess)
     {
         ShaderResult a;
         ShaderResult b;
-        TEST_REQUIRE
-        (
-            QueryShader(*process, 100 + i, ShaderTarget::SPIRV, &a) &&
-            QueryShader(*inProcess, 100 + i, ShaderTarget::SPIRV, &b)
-        );
-        TEST_CHECK(a.m_State == ShaderState::READY && b.m_State == ShaderState::READY && a.m_Blob == b.m_Blob);
+        REQUIRE((QueryShader(*process, 100 + i, ShaderTarget::SPIRV, &a) &&
+            QueryShader(*inProcess, 100 + i, ShaderTarget::SPIRV, &b)));
+        CHECK((a.m_State == ShaderState::READY && b.m_State == ShaderState::READY && a.m_Blob == b.m_Blob));
     }
-    TEST_CHECK
-    (
-        InProcessInstanceCount(*inProcess) >= 1 && InProcessInstanceCount(*inProcess) <= 5
-    );  // one per thread that compiled: 4 blocking threads, or the caller when the queue overflowed
+    CHECK((InProcessInstanceCount(*inProcess) >= 1 && InProcessInstanceCount(*inProcess) <= 5));  // one per thread that compiled: 4 blocking threads, or the caller when the queue overflowed
     ShaderServiceDestroy(process);
     ShaderServiceDestroy(inProcess);
 }
@@ -1092,11 +1053,11 @@ TEST_CASE(DxilFolderIsFoundAndHandedOnWithoutEditingPath)
     if (!dxilFolder.empty())
     {
         std::error_code error;
-        TEST_CHECK(std::filesystem::exists(std::filesystem::path(dxilFolder) / "dxil.dll", error));
+        CHECK(std::filesystem::exists(std::filesystem::path(dxilFolder) / "dxil.dll", error));
     }
     jobs::JobSystem jobSystem(1);
     ShaderService* service = ShaderServiceCreate({ .m_DxilFolder = dxilFolder }, &jobSystem);
     ShaderServiceDestroy(service);
     const char* pathAfter = std::getenv("PATH");
-    TEST_CHECK(pathCopy == (pathAfter ? pathAfter : ""));  // the folder reaches the compiler through its environment block, never the process PATH
+    CHECK(pathCopy == (pathAfter ? pathAfter : ""));  // the folder reaches the compiler through its environment block, never the process PATH
 }

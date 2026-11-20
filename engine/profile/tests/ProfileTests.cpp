@@ -9,7 +9,7 @@
 #include <vector>
 
 #include <profile/Profile.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 namespace
 {
@@ -44,9 +44,9 @@ constexpr u32 SMALL_ZONE_CAPACITY = 64;
 
 // Tracy is compiled in by default but started by hand: before StartProfiler every macro and zone type must leave Tracy
 // alone (with TRACY_MANUAL_LIFETIME, touching it before the start dereferences a null profiler).
-TEST_CASE(ProfileMacrosAreSafeWhileTracyIsStopped)
+TEST_CASE("ProfileMacrosAreSafeWhileTracyIsStopped")
 {
-    TEST_CHECK(!profile::IsProfilerRunning());
+    CHECK(!profile::IsProfilerRunning());
     std::printf("Tracy compiled in: %s\n", profile::HAS_TRACY ? "yes" : "no");
     profile::SetThreadName("Profile test thread");
     {
@@ -60,31 +60,31 @@ TEST_CASE(ProfileMacrosAreSafeWhileTracyIsStopped)
         PROFILE_FRAME();
     }
     profile::StopProfiler();  // not running: nothing to do
-    TEST_CHECK(!profile::IsProfilerRunning());
+    CHECK(!profile::IsProfilerRunning());
 }
 
-TEST_CASE(ProfileDropsWhenFullAndIdleIsFree)
+TEST_CASE("ProfileDropsWhenFullAndIdleIsFree")
 {
     {
         PROFILE_ZONE("NotRecorded");  // not collecting: nothing happens
     }
-    TEST_CHECK(!profile::EndZoneStatistics());
-    TEST_REQUIRE(profile::BeginZoneStatistics(2));
-    TEST_CHECK(profile::IsCollectingZoneStatistics());
-    TEST_CHECK(!profile::BeginZoneStatistics(2));  // already collecting
+    CHECK(!profile::EndZoneStatistics());
+    REQUIRE(profile::BeginZoneStatistics(2));
+    CHECK(profile::IsCollectingZoneStatistics());
+    CHECK(!profile::BeginZoneStatistics(2));  // already collecting
     for (int i = 0; i < 5; ++i)
     {
         PROFILE_ZONE("Spin");
     }
-    TEST_CHECK(profile::DroppedZoneCount() == 3);
-    TEST_CHECK(profile::EndZoneStatistics());
-    TEST_CHECK(!profile::IsCollectingZoneStatistics());
+    CHECK(profile::DroppedZoneCount() == 3);
+    CHECK(profile::EndZoneStatistics());
+    CHECK(!profile::IsCollectingZoneStatistics());
 }
 
 // Known durations in, exact numbers out; the same name in a second array must merge with the first.
-TEST_CASE(ProfileSummarizesZonesPerName)
+TEST_CASE("ProfileSummarizesZonesPerName")
 {
-    TEST_REQUIRE(profile::BeginZoneStatistics(256));
+    REQUIRE(profile::BeginZoneStatistics(256));
     constexpr u64 SHORT_DURATIONS[] = { 7, 1, 3, 9, 5 };
     for (u64 duration : SHORT_DURATIONS)
     {
@@ -99,43 +99,43 @@ TEST_CASE(ProfileSummarizesZonesPerName)
 
     profile::ZoneSummary lines[4];
     const u32 nameCount = profile::SummarizeZones(lines, 4);
-    TEST_REQUIRE(nameCount == 2);
-    TEST_CHECK(std::strcmp(lines[0].m_Name, "Long") == 0);  // most total time first
-    TEST_CHECK(lines[0].m_Count == 2);
-    TEST_CHECK(lines[0].m_TotalMicroseconds == 3000);
-    TEST_CHECK(lines[0].m_MinMicroseconds == 1000);
-    TEST_CHECK(lines[0].m_MaxMicroseconds == 2000);
-    TEST_CHECK(lines[0].m_MedianMicroseconds == 1000);  // lower middle of an even count
-    TEST_CHECK(lines[0].m_P99Microseconds == 2000);
-    TEST_CHECK(std::strcmp(lines[1].m_Name, "Short") == 0);
-    TEST_CHECK(lines[1].m_Count == 6);
-    TEST_CHECK(lines[1].m_TotalMicroseconds == 36);
-    TEST_CHECK(lines[1].m_MinMicroseconds == 1);
-    TEST_CHECK(lines[1].m_MedianMicroseconds == 5);
-    TEST_CHECK(lines[1].m_P99Microseconds == 11);
-    TEST_CHECK(lines[1].m_MaxMicroseconds == 11);
+    REQUIRE(nameCount == 2);
+    CHECK(std::strcmp(lines[0].m_Name, "Long") == 0);  // most total time first
+    CHECK(lines[0].m_Count == 2);
+    CHECK(lines[0].m_TotalMicroseconds == 3000);
+    CHECK(lines[0].m_MinMicroseconds == 1000);
+    CHECK(lines[0].m_MaxMicroseconds == 2000);
+    CHECK(lines[0].m_MedianMicroseconds == 1000);  // lower middle of an even count
+    CHECK(lines[0].m_P99Microseconds == 2000);
+    CHECK(std::strcmp(lines[1].m_Name, "Short") == 0);
+    CHECK(lines[1].m_Count == 6);
+    CHECK(lines[1].m_TotalMicroseconds == 36);
+    CHECK(lines[1].m_MinMicroseconds == 1);
+    CHECK(lines[1].m_MedianMicroseconds == 5);
+    CHECK(lines[1].m_P99Microseconds == 11);
+    CHECK(lines[1].m_MaxMicroseconds == 11);
 
     profile::ZoneSummary oneLine;
-    TEST_CHECK(profile::SummarizeZones(&oneLine, 1) == 2);  // the count of names, not of lines filled
-    TEST_CHECK(std::strcmp(oneLine.m_Name, "Long") == 0);
-    TEST_CHECK(profile::SummarizeZones(nullptr, 0) == 2);
+    CHECK(profile::SummarizeZones(&oneLine, 1) == 2);  // the count of names, not of lines filled
+    CHECK(std::strcmp(oneLine.m_Name, "Long") == 0);
+    CHECK(profile::SummarizeZones(nullptr, 0) == 2);
 
     const char* summaryPath = "engine_profile_test_summary.txt";
-    TEST_REQUIRE(profile::WriteZoneSummary(summaryPath));
-    TEST_REQUIRE(profile::EndZoneStatistics());
+    REQUIRE(profile::WriteZoneSummary(summaryPath));
+    REQUIRE(profile::EndZoneStatistics());
     const std::string table = ReadFileContents(summaryPath);
     std::remove(summaryPath);
-    TEST_CHECK(table.find("Long\t2\t3000\t1000\t1000\t2000\t2000\n") != std::string::npos);
-    TEST_CHECK(table.find("Short\t6\t36\t1\t5\t11\t11\n") != std::string::npos);
-    TEST_CHECK(table.find("NotAZone") == std::string::npos);
-    TEST_CHECK(profile::SummarizeZones(nullptr, 0) == 0);  // not collecting any more
-    TEST_CHECK(!profile::WriteZoneSummary(summaryPath));
+    CHECK(table.find("Long\t2\t3000\t1000\t1000\t2000\t2000\n") != std::string::npos);
+    CHECK(table.find("Short\t6\t36\t1\t5\t11\t11\n") != std::string::npos);
+    CHECK(table.find("NotAZone") == std::string::npos);
+    CHECK(profile::SummarizeZones(nullptr, 0) == 0);  // not collecting any more
+    CHECK(!profile::WriteZoneSummary(summaryPath));
 }
 
 // Ending a collection while other threads record must not free the array under a write in progress: EndZoneStatistics
 // waits for recorders that already saw the switch on. Before that wait existed, a recorder could write into freed
 // memory (heap corruption, found by the debug heap or a sanitizer, not always by a crash).
-TEST_CASE(ProfileEndsWhileOtherThreadsRecord)
+TEST_CASE("ProfileEndsWhileOtherThreadsRecord")
 {
     std::atomic<bool> shouldStop{ false };
     std::atomic<u64> recordedCount{ 0 };
@@ -173,6 +173,6 @@ TEST_CASE(ProfileEndsWhileOtherThreadsRecord)
     {
         recorder.join();
     }
-    TEST_CHECK(completedRoundCount == COLLECTION_ROUND_COUNT);
-    TEST_CHECK(!profile::IsCollectingZoneStatistics());
+    CHECK(completedRoundCount == COLLECTION_ROUND_COUNT);
+    CHECK(!profile::IsCollectingZoneStatistics());
 }

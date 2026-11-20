@@ -19,7 +19,8 @@ void ForEachNodeByLevel(jobs::JobSystem& jobSystem, const NodeLevels& levels, u3
     {
         const u32 first = levels.m_LevelStart[level];
         const u32 count = levels.m_LevelStart[level + 1] - first;
-        jobSystem.ParallelFor(
+        jobs::ParallelFor(
+            jobSystem,
             "graph::Level",
             count,
             minimumItemsPerJob,

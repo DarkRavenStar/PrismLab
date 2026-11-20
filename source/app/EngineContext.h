@@ -9,7 +9,7 @@
 
 namespace jobs
 {
-class JobSystem;
+struct JobSystem;
 }  // namespace jobs
 
 namespace reflect

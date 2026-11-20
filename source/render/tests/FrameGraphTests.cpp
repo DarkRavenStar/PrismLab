@@ -4,7 +4,7 @@
 #include <string>
 
 #include <render/framegraph/FrameGraph.h>
-#include <test/TestFramework.h>
+#include <doctest/doctest.h>
 
 using namespace render;
 
@@ -71,34 +71,28 @@ void BuildPreviewGraph(FrameGraph& graph, bool hasReadback)
 }
 }  // namespace
 
-TEST_CASE(PreviewIsOneRenderPassAndStoresOnlyTheColour)
+TEST_CASE("PreviewIsOneRenderPassAndStoresOnlyTheColour")
 {
     FrameGraph graph;
     FrameGraphPool pool;
     BuildPreviewGraph(graph, true);
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(CompileFrameGraph(graph, pool));
     const FrameGraphStats& stats = graph.m_Stats;
-    TEST_CHECK(stats.m_DeclaredPassCount == 2 && stats.m_CulledPassCount == 0);
-    TEST_CHECK(stats.m_RenderPassCount == 1 && stats.m_CopyPassCount == 1);
+    CHECK((stats.m_DeclaredPassCount == 2 && stats.m_CulledPassCount == 0));
+    CHECK((stats.m_RenderPassCount == 1 && stats.m_CopyPassCount == 1));
     // Colour: cleared (no load), stored. Depth: cleared, never read later, so it stays in tile memory: no traffic.
-    TEST_CHECK(stats.m_AttachmentBytes == RGBA8_BYTES);
+    CHECK(stats.m_AttachmentBytes == RGBA8_BYTES);
     const FrameGraphCompiledPass& group = graph.m_CompiledPasses[0];
-    TEST_REQUIRE(group.m_ColorAttachments.m_Count == 1 && group.m_HasDepth);
-    TEST_CHECK
-    (
-        graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_LoadOp == LoadOp::CLEAR &&
-        graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_StoreOp == StoreOp::STORE
-    );
-    TEST_CHECK
-    (
-        group.m_DepthAttachment.m_LoadOp == LoadOp::CLEAR &&
-        group.m_DepthAttachment.m_StoreOp == StoreOp::DONT_CARE
-    );
-    TEST_CHECK(group.m_Width == TEXTURE_WIDTH && group.m_Height == TEXTURE_HEIGHT);
-    TEST_CHECK(stats.m_TransientTextureCount == 1 && stats.m_UsedPoolSlotCount == 1);
+    REQUIRE((group.m_ColorAttachments.m_Count == 1 && group.m_HasDepth));
+    CHECK((graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_LoadOp == LoadOp::CLEAR &&
+        graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_StoreOp == StoreOp::STORE));
+    CHECK((group.m_DepthAttachment.m_LoadOp == LoadOp::CLEAR &&
+        group.m_DepthAttachment.m_StoreOp == StoreOp::DONT_CARE));
+    CHECK((group.m_Width == TEXTURE_WIDTH && group.m_Height == TEXTURE_HEIGHT));
+    CHECK((stats.m_TransientTextureCount == 1 && stats.m_UsedPoolSlotCount == 1));
 }
 
-TEST_CASE(UnusedPassesAndTheirProducersAreCulled)
+TEST_CASE("UnusedPassesAndTheirProducersAreCulled")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -163,19 +157,13 @@ TEST_CASE(UnusedPassesAndTheirProducersAreCulled)
         {
         }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK
-    (
-        graph.m_Stats.m_DeclaredPassCount == 4 && graph.m_Stats.m_CulledPassCount == 3
-    );  // only Main contributes
-    TEST_CHECK
-    (
-        graph.m_Stats.m_RenderPassCount == 1 && graph.m_Stats.m_TransientTextureCount == 0 &&
-        graph.m_Stats.m_UsedPoolSlotCount == 0
-    );
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK((graph.m_Stats.m_DeclaredPassCount == 4 && graph.m_Stats.m_CulledPassCount == 3));  // only Main contributes
+    CHECK((graph.m_Stats.m_RenderPassCount == 1 && graph.m_Stats.m_TransientTextureCount == 0 &&
+        graph.m_Stats.m_UsedPoolSlotCount == 0));
 }
 
-TEST_CASE(AProducerOfAnOutputsInputSurvives)
+TEST_CASE("AProducerOfAnOutputsInputSurvives")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -209,15 +197,15 @@ TEST_CASE(AProducerOfAnOutputsInputSurvives)
         {
         }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(graph.m_Stats.m_CulledPassCount == 0 && graph.m_Stats.m_RenderPassCount == 2);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK((graph.m_Stats.m_CulledPassCount == 0 && graph.m_Stats.m_RenderPassCount == 2));
     // Scene: hdr cleared and stored (Tonemap samples it). Tonemap: target overwritten (no load), stored (output).
-    TEST_CHECK(graph.m_Stats.m_AttachmentBytes == RGBA16F_BYTES + RGBA8_BYTES);
-    TEST_CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_StoreOp == StoreOp::STORE);
-    TEST_CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[1].m_ColorAttachments)[0].m_LoadOp == LoadOp::DONT_CARE);
+    CHECK(graph.m_Stats.m_AttachmentBytes == RGBA16F_BYTES + RGBA8_BYTES);
+    CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_StoreOp == StoreOp::STORE);
+    CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[1].m_ColorAttachments)[0].m_LoadOp == LoadOp::DONT_CARE);
 }
 
-TEST_CASE(ReadBeforeWriteIsAnError)
+TEST_CASE("ReadBeforeWriteIsAnError")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -252,14 +240,14 @@ TEST_CASE(ReadBeforeWriteIsAnError)
         {
         }
     );
-    TEST_CHECK(!CompileFrameGraph(graph, pool));
+    CHECK(!CompileFrameGraph(graph, pool));
     const FrameGraphDiagnostic* diagnostic = FindDiagnostic(graph, FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
-    TEST_REQUIRE(diagnostic != nullptr);
-    TEST_CHECK(diagnostic->m_PassName == "Compose" && diagnostic->m_TextureName == "Blur");
-    TEST_CHECK(graph.m_Stats.m_ErrorCount >= 1);
+    REQUIRE(diagnostic != nullptr);
+    CHECK((diagnostic->m_PassName == "Compose" && diagnostic->m_TextureName == "Blur"));
+    CHECK(graph.m_Stats.m_ErrorCount >= 1);
 }
 
-TEST_CASE(LoadingATextureNobodyWroteIsAnError)
+TEST_CASE("LoadingATextureNobodyWroteIsAnError")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -279,8 +267,8 @@ TEST_CASE(LoadingATextureNobodyWroteIsAnError)
         {
         }
     );
-    TEST_CHECK(!CompileFrameGraph(graph, pool));
-    TEST_CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::READ_BEFORE_WRITE) != nullptr);
+    CHECK(!CompileFrameGraph(graph, pool));
+    CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::READ_BEFORE_WRITE) != nullptr);
 
     ResetFrameGraph(graph);
     const FrameGraphTexture persistent =
@@ -298,12 +286,12 @@ TEST_CASE(LoadingATextureNobodyWroteIsAnError)
         {
         }
     );
-    TEST_CHECK(CompileFrameGraph(graph, pool));
-    TEST_CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_LoadOp == LoadOp::LOAD);
-    TEST_CHECK(graph.m_Stats.m_AttachmentBytes == 2 * RGBA8_BYTES);  // loaded and stored
+    CHECK(CompileFrameGraph(graph, pool));
+    CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_LoadOp == LoadOp::LOAD);
+    CHECK(graph.m_Stats.m_AttachmentBytes == 2 * RGBA8_BYTES);  // loaded and stored
 }
 
-TEST_CASE(SamplingWhatThePassWritesIsAFeedbackLoop)
+TEST_CASE("SamplingWhatThePassWritesIsAFeedbackLoop")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -323,11 +311,11 @@ TEST_CASE(SamplingWhatThePassWritesIsAFeedbackLoop)
         {
         }
     );
-    TEST_CHECK(!CompileFrameGraph(graph, pool));
-    TEST_CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::FEEDBACK_LOOP) != nullptr);
+    CHECK(!CompileFrameGraph(graph, pool));
+    CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::FEEDBACK_LOOP) != nullptr);
 }
 
-TEST_CASE(AdjacentPassesWithTheSameAttachmentsMerge)
+TEST_CASE("AdjacentPassesWithTheSameAttachmentsMerge")
 {
     const auto build = [](FrameGraph& graph, bool secondClears, bool secondSamples)
     {
@@ -370,22 +358,22 @@ TEST_CASE(AdjacentPassesWithTheSameAttachmentsMerge)
     FrameGraph graph;
     FrameGraphPool pool;
     build(graph, false, false);
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(graph.m_Stats.m_RenderPassCount == 1 && graph.m_Stats.m_MergedPassCount == 1);
-    TEST_CHECK(graph.m_CompiledPasses[0].m_DeclaredPasses.m_Count == 2);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK((graph.m_Stats.m_RenderPassCount == 1 && graph.m_Stats.m_MergedPassCount == 1));
+    CHECK(graph.m_CompiledPasses[0].m_DeclaredPasses.m_Count == 2);
     // One render pass: the colour is cleared once and stored once, the depth never leaves tile memory.
-    TEST_CHECK(graph.m_Stats.m_AttachmentBytes == RGBA8_BYTES);
+    CHECK(graph.m_Stats.m_AttachmentBytes == RGBA8_BYTES);
 
     build(graph, true, false);  // the second pass clears: it cannot continue the first one
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(graph.m_Stats.m_RenderPassCount == 2 && graph.m_Stats.m_MergedPassCount == 0);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK((graph.m_Stats.m_RenderPassCount == 2 && graph.m_Stats.m_MergedPassCount == 0));
 
     build(graph, false, true);  // the second pass samples the attachment: the first must be finished and stored
-    TEST_CHECK(!CompileFrameGraph(graph, pool));  // sampling and writing one texture is a feedback loop
-    TEST_CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::FEEDBACK_LOOP) != nullptr);
+    CHECK(!CompileFrameGraph(graph, pool));  // sampling and writing one texture is a feedback loop
+    CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::FEEDBACK_LOOP) != nullptr);
 }
 
-TEST_CASE(TransientsWithDisjointLifetimesShareAPoolSlot)
+TEST_CASE("TransientsWithDisjointLifetimesShareAPoolSlot")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -449,15 +437,15 @@ TEST_CASE(TransientsWithDisjointLifetimesShareAPoolSlot)
         {
         }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(graph.m_Stats.m_TransientTextureCount == 3);
-    TEST_CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);  // A and C never live at the same time
-    TEST_CHECK(graph.m_Stats.m_PoolBytesUsed == 2 * RGBA8_BYTES && graph.m_Stats.m_TransientBytes == 3 * RGBA8_BYTES);
-    TEST_CHECK(graph.m_Textures[a.m_Index].m_PoolSlot == graph.m_Textures[c.m_Index].m_PoolSlot);
-    TEST_CHECK(graph.m_Textures[a.m_Index].m_PoolSlot != graph.m_Textures[b.m_Index].m_PoolSlot);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(graph.m_Stats.m_TransientTextureCount == 3);
+    CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);  // A and C never live at the same time
+    CHECK((graph.m_Stats.m_PoolBytesUsed == 2 * RGBA8_BYTES && graph.m_Stats.m_TransientBytes == 3 * RGBA8_BYTES));
+    CHECK(graph.m_Textures[a.m_Index].m_PoolSlot == graph.m_Textures[c.m_Index].m_PoolSlot);
+    CHECK(graph.m_Textures[a.m_Index].m_PoolSlot != graph.m_Textures[b.m_Index].m_PoolSlot);
 }
 
-TEST_CASE(AReadbackSourceIsNeverAliasedByALaterPass)
+TEST_CASE("AReadbackSourceIsNeverAliasedByALaterPass")
 {
     // The copy to the CPU runs in EndFrame, after every pass: a later transient of the same size and format must not take
     // over the readback source's slot, or its pixels would reach the CPU instead.
@@ -519,14 +507,14 @@ TEST_CASE(AReadbackSourceIsNeverAliasedByALaterPass)
         {
         }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(CompileFrameGraph(graph, pool));
     const FrameGraphTextureRecord& readBackRecord = graph.m_Textures[readBack.m_Index];
-    TEST_CHECK(readBackRecord.m_LastCompiledPass == static_cast<i32>(graph.m_CompiledPasses.size()) - 1);
-    TEST_CHECK(readBackRecord.m_PoolSlot != graph.m_Textures[later.m_Index].m_PoolSlot);
-    TEST_CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
+    CHECK(readBackRecord.m_LastCompiledPass == static_cast<i32>(graph.m_CompiledPasses.size()) - 1);
+    CHECK(readBackRecord.m_PoolSlot != graph.m_Textures[later.m_Index].m_PoolSlot);
+    CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
 }
 
-TEST_CASE(DifferentFormatsOrSizesDoNotShareASlot)
+TEST_CASE("DifferentFormatsOrSizesDoNotShareASlot")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -575,13 +563,13 @@ TEST_CASE(DifferentFormatsOrSizesDoNotShareASlot)
         {
         }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
 }
 
 // A -> B -> C -> target, each sampled by the next pass only: A and C are never alive at the same time, so the aliasing plan
 // lets them share bytes, while B overlaps both in time and must sit apart from each.
-TEST_CASE(AliasingSharesMemoryBetweenDisjointLifetimesOnly)
+TEST_CASE("AliasingSharesMemoryBetweenDisjointLifetimesOnly")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -645,8 +633,8 @@ TEST_CASE(AliasingSharesMemoryBetweenDisjointLifetimesOnly)
         {
         }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_REQUIRE(pool.m_Slots.size() == 3);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(pool.m_Slots.size() == 3);
     const auto slotOf = [&](FrameGraphTexture texture)
     {
         return static_cast<size_t>(graph.m_Textures[texture.m_Index].m_PoolSlot);
@@ -662,33 +650,30 @@ TEST_CASE(AliasingSharesMemoryBetweenDisjointLifetimesOnly)
     {
         return plan.m_Offsets[x] < plan.m_Offsets[y] + bytes[y] && plan.m_Offsets[y] < plan.m_Offsets[x] + bytes[x];
     };
-    TEST_CHECK(plan.m_IsPlaced[slotOf(a)] && plan.m_IsPlaced[slotOf(b)] && plan.m_IsPlaced[slotOf(c)]);
-    TEST_CHECK(!overlaps(slotOf(a), slotOf(b)));
-    TEST_CHECK(!overlaps(slotOf(b), slotOf(c)));
-    TEST_CHECK(overlaps(slotOf(a), slotOf(c)));  // disjoint lifetimes: the smaller one sits inside the larger one's bytes
-    TEST_CHECK(plan.m_TotalBytes < plan.m_UnaliasedBytes);
-    TEST_CHECK(plan.m_TotalBytes == bytes[slotOf(c)] + bytes[slotOf(b)]);
+    CHECK((plan.m_IsPlaced[slotOf(a)] && plan.m_IsPlaced[slotOf(b)] && plan.m_IsPlaced[slotOf(c)]));
+    CHECK(!overlaps(slotOf(a), slotOf(b)));
+    CHECK(!overlaps(slotOf(b), slotOf(c)));
+    CHECK(overlaps(slotOf(a), slotOf(c)));  // disjoint lifetimes: the smaller one sits inside the larger one's bytes
+    CHECK(plan.m_TotalBytes < plan.m_UnaliasedBytes);
+    CHECK(plan.m_TotalBytes == bytes[slotOf(c)] + bytes[slotOf(b)]);
     for (size_t slot = 0; slot < pool.m_Slots.size(); ++slot)
     {
-        TEST_CHECK(plan.m_Offsets[slot] % 256 == 0);
+        CHECK(plan.m_Offsets[slot] % 256 == 0);
     }
 }
 
-TEST_CASE(ThePoolPersistsAcrossFramesAndTrimsIdleSlots)
+TEST_CASE("ThePoolPersistsAcrossFramesAndTrimsIdleSlots")
 {
     FrameGraph graph;
     FrameGraphPool pool;
     BuildPreviewGraph(graph, false);
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(pool.m_Slots.size() == 1);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK(pool.m_Slots.size() == 1);
     for (int frame = 0; frame < 5; ++frame)
     {
         BuildPreviewGraph(graph, false);
-        TEST_REQUIRE(CompileFrameGraph(graph, pool));
-        TEST_CHECK
-        (
-            pool.m_Slots.size() == 1 && graph.m_Textures[1].m_PoolSlot == 0
-        );  // the same slot every frame: no growth
+        REQUIRE(CompileFrameGraph(graph, pool));
+        CHECK((pool.m_Slots.size() == 1 && graph.m_Textures[1].m_PoolSlot == 0));  // the same slot every frame: no growth
     }
     // A frame without the depth (its pass culled) leaves the slot idle; it is released after FRAME_GRAPH_POOL_IDLE_FRAMES.
     for (u32 frame = 0; frame <= FRAME_GRAPH_POOL_IDLE_FRAMES + 1; ++frame)
@@ -708,18 +693,18 @@ TEST_CASE(ThePoolPersistsAcrossFramesAndTrimsIdleSlots)
             {
             }
         );
-        TEST_REQUIRE(CompileFrameGraph(graph, pool));
+        REQUIRE(CompileFrameGraph(graph, pool));
     }
     const std::vector<u32> released = TrimPool(pool);
-    TEST_REQUIRE(released.size() == 1);
-    TEST_CHECK(released[0] == 0 && !pool.m_Slots[0].m_IsAlive);
+    REQUIRE(released.size() == 1);
+    CHECK((released[0] == 0 && !pool.m_Slots[0].m_IsAlive));
     // A new transient takes over the released slot instead of growing the pool.
     BuildPreviewGraph(graph, false);
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_CHECK(pool.m_Slots.size() == 1 && pool.m_Slots[0].m_IsAlive);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    CHECK((pool.m_Slots.size() == 1 && pool.m_Slots[0].m_IsAlive));
 }
 
-TEST_CASE(TheDebugViewListsPassesResourcesAndLifetimes)
+TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 {
     FrameGraph graph;
     FrameGraphPool pool;
@@ -800,29 +785,23 @@ TEST_CASE(TheDebugViewListsPassesResourcesAndLifetimes)
         {
         }
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(CompileFrameGraph(graph, pool));
     const FrameGraphDebugView view = BuildDebugView(graph);
-    TEST_REQUIRE(view.m_Passes.size() == 5 && view.m_Textures.size() == 5 && view.m_CompiledPasses.size() == 4);
-    TEST_CHECK(view.m_Passes[4].m_Name == "Unused" && view.m_Passes[4].m_IsCulled);
-    TEST_CHECK
-    (
-        view.m_Passes[1].m_Reads.size() == 1 && view.m_Passes[1].m_Reads[0] == "A" &&
-        view.m_Passes[1].m_Writes[0] == "B"
-    );
+    REQUIRE((view.m_Passes.size() == 5 && view.m_Textures.size() == 5 && view.m_CompiledPasses.size() == 4));
+    CHECK((view.m_Passes[4].m_Name == "Unused" && view.m_Passes[4].m_IsCulled));
+    CHECK((view.m_Passes[1].m_Reads.size() == 1 && view.m_Passes[1].m_Reads[0] == "A" &&
+        view.m_Passes[1].m_Writes[0] == "B"));
     const FrameGraphDebugTexture& textureA = view.m_Textures[1];
-    TEST_CHECK
-    (
-        textureA.m_Name == "A" && textureA.m_FirstCompiledPass == 0 && textureA.m_LastCompiledPass == 1 &&
-        !textureA.m_IsImported
-    );
-    TEST_REQUIRE(textureA.m_SharesSlotWith.size() == 1);
-    TEST_CHECK(textureA.m_SharesSlotWith[0] == "C");
-    TEST_CHECK(view.m_Textures[0].m_IsImported && view.m_Textures[0].m_IsOutput);
-    TEST_CHECK(view.m_Textures[4].m_FirstCompiledPass == -1);  // "Nothing": its only user was culled
+    CHECK((textureA.m_Name == "A" && textureA.m_FirstCompiledPass == 0 && textureA.m_LastCompiledPass == 1 &&
+        !textureA.m_IsImported));
+    REQUIRE(textureA.m_SharesSlotWith.size() == 1);
+    CHECK(textureA.m_SharesSlotWith[0] == "C");
+    CHECK((view.m_Textures[0].m_IsImported && view.m_Textures[0].m_IsOutput));
+    CHECK(view.m_Textures[4].m_FirstCompiledPass == -1);  // "Nothing": its only user was culled
     const std::string text = DescribeFrameGraph(graph);
-    TEST_CHECK(text.find("Unused") != std::string::npos && text.find("CULLED") != std::string::npos);
-    TEST_CHECK(text.find("shares with C") != std::string::npos);
-    TEST_CHECK(text.find("1 culled") != std::string::npos);
+    CHECK((text.find("Unused") != std::string::npos && text.find("CULLED") != std::string::npos));
+    CHECK(text.find("shares with C") != std::string::npos);
+    CHECK(text.find("1 culled") != std::string::npos);
 }
 
 // ------------------------------------------------------------------------------------------------ planned transitions
@@ -879,41 +858,41 @@ i32 CompiledPassOfRow(const FrameGraph& graph, u32 row)
 
 void CheckTransitions(const FrameGraph& graph, const ExpectedTransition* expected, u32 expectedCount)
 {
-    TEST_REQUIRE(graph.m_Transitions.size() == expectedCount);
+    REQUIRE(graph.m_Transitions.size() == expectedCount);
     for (u32 row = 0; row < expectedCount; ++row)
     {
         const FrameGraphTransition& have = graph.m_Transitions[row];
         const ExpectedTransition& want = expected[row];
-        TEST_CHECK_MESSAGE(CompiledPassOfRow(graph, row) == want.m_CompiledPass, "transition row in the wrong compiled pass");
-        TEST_CHECK_MESSAGE(have.m_IsBuffer == want.m_IsBuffer && have.m_Resource == want.m_Resource, "transition of the wrong resource");
-        TEST_CHECK_MESSAGE(have.m_Before == want.m_Before, "transition 'before' state");
-        TEST_CHECK_MESSAGE(have.m_After == want.m_After, "transition 'after' state");
+        CHECK_MESSAGE(CompiledPassOfRow(graph, row) == want.m_CompiledPass, "transition row in the wrong compiled pass");
+        CHECK_MESSAGE((have.m_IsBuffer == want.m_IsBuffer && have.m_Resource == want.m_Resource), "transition of the wrong resource");
+        CHECK_MESSAGE(have.m_Before == want.m_Before, "transition 'before' state");
+        CHECK_MESSAGE(have.m_After == want.m_After, "transition 'after' state");
     }
 }
 }  // namespace
 
-TEST_CASE(TheUsageTableHasOneRowPerUsage)
+TEST_CASE("TheUsageTableHasOneRowPerUsage")
 {
     for (u32 u = 0; u < FRAME_GRAPH_USAGE_COUNT; ++u)
     {
         const FrameGraphUsage usage = static_cast<FrameGraphUsage>(u);
         const ResourceState state = GetUsageState(usage);
-        TEST_CHECK(state.m_Stages != PipelineStageFlags::NONE && state.m_Access != AccessFlags::NONE);
-        TEST_CHECK(std::string(UsageName(usage)) != "?");
+        CHECK((state.m_Stages != PipelineStageFlags::NONE && state.m_Access != AccessFlags::NONE));
+        CHECK(std::string(UsageName(usage)) != "?");
     }
-    TEST_CHECK(GetUsageState(FrameGraphUsage::DEPTH_ATTACHMENT) == DEPTH_TEST);
-    TEST_CHECK(GetUsageState(FrameGraphUsage::COLOR_ATTACHMENT_WRITE) == COLOR_WRITE);
-    TEST_CHECK(GetUsageState(FrameGraphUsage::SAMPLED_IN_COMPUTE) == SAMPLED_BY_COMPUTE);
-    TEST_CHECK(GetUsageState(FrameGraphUsage::SAMPLED_IN_RENDER) == SAMPLED_BY_DRAW);
-    TEST_CHECK(GetUsageState(FrameGraphUsage::STORAGE_WRITE) == STORAGE_WRITTEN);
-    TEST_CHECK(GetUsageState(FrameGraphUsage::BUFFER_READ_IN_RENDER) == BUFFER_READ_BY_DRAW);
-    TEST_CHECK(GetUsageState(FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE) == BUFFER_WRITTEN_BY_COMPUTE);
+    CHECK(GetUsageState(FrameGraphUsage::DEPTH_ATTACHMENT) == DEPTH_TEST);
+    CHECK(GetUsageState(FrameGraphUsage::COLOR_ATTACHMENT_WRITE) == COLOR_WRITE);
+    CHECK(GetUsageState(FrameGraphUsage::SAMPLED_IN_COMPUTE) == SAMPLED_BY_COMPUTE);
+    CHECK(GetUsageState(FrameGraphUsage::SAMPLED_IN_RENDER) == SAMPLED_BY_DRAW);
+    CHECK(GetUsageState(FrameGraphUsage::STORAGE_WRITE) == STORAGE_WRITTEN);
+    CHECK(GetUsageState(FrameGraphUsage::BUFFER_READ_IN_RENDER) == BUFFER_READ_BY_DRAW);
+    CHECK(GetUsageState(FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE) == BUFFER_WRITTEN_BY_COMPUTE);
     const ResourceState readback = GetUsageState(FrameGraphUsage::READBACK);
-    TEST_CHECK(readback.m_Stages == PipelineStageFlags::COPY && readback.m_Access == AccessFlags::TRANSFER_READ);
-    TEST_CHECK(readback.m_Layout == TextureLayout::TRANSFER_SOURCE);
+    CHECK((readback.m_Stages == PipelineStageFlags::COPY && readback.m_Access == AccessFlags::TRANSFER_READ));
+    CHECK(readback.m_Layout == TextureLayout::TRANSFER_SOURCE);
 }
 
-TEST_CASE(DepthPrepassHizAndLightingGetTheirPlannedTransitions)
+TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 {
     // A depth prepass, a two-level Hi-Z build in compute, an occlusion cull that rewrites the indirect arguments the prepass
     // drew with, and a lighting pass that loads the depth, samples a shadow map and draws with the new arguments.
@@ -993,8 +972,8 @@ TEST_CASE(DepthPrepassHizAndLightingGetTheirPlannedTransitions)
         },
         noExecute
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_REQUIRE(graph.m_CompiledPasses.size() == 5);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(graph.m_CompiledPasses.size() == 5);
     const u32 t = target.m_Index;
     const u32 s = shadow.m_Index;
     const u32 d = depth.m_Index;
@@ -1047,18 +1026,18 @@ TEST_CASE(DepthPrepassHizAndLightingGetTheirPlannedTransitions)
           BUFFER_EXIT },
     };
     CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
-    TEST_CHECK(graph.m_FirstExitTransition == 12);
-    TEST_CHECK(graph.m_Stats.m_TransitionCount == sizeof expected / sizeof expected[0]);
+    CHECK(graph.m_FirstExitTransition == 12);
+    CHECK(graph.m_Stats.m_TransitionCount == sizeof expected / sizeof expected[0]);
     const std::string text = DescribeFrameGraph(graph);
-    TEST_CHECK(text.find("transition group 1 texture Depth: depth attachment") != std::string::npos);
-    TEST_CHECK(text.find("transition exit texture Target") != std::string::npos);
-    TEST_CHECK(text.find("15 transitions") != std::string::npos);
+    CHECK(text.find("transition group 1 texture Depth: depth attachment") != std::string::npos);
+    CHECK(text.find("transition exit texture Target") != std::string::npos);
+    CHECK(text.find("15 transitions") != std::string::npos);
     // Compiling again gives the same rows, not twice as many.
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(CompileFrameGraph(graph, pool));
     CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
 }
 
-TEST_CASE(AReadAlreadyCoveredRecordsNoTransition)
+TEST_CASE("AReadAlreadyCoveredRecordsNoTransition")
 {
     // Two compute passes sample what a render pass drew: the first read needs the transition, the second is covered by it.
     // A later read at another stage (a fragment shader) is not, and gets its own.
@@ -1109,8 +1088,8 @@ TEST_CASE(AReadAlreadyCoveredRecordsNoTransition)
         },
         noExecute
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_REQUIRE(graph.m_CompiledPasses.size() == 4);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(graph.m_CompiledPasses.size() == 4);
     const u32 c = color.m_Index;
     const u32 r = result.m_Index;
     const u32 t = target.m_Index;
@@ -1133,10 +1112,10 @@ TEST_CASE(AReadAlreadyCoveredRecordsNoTransition)
         { -1, true, r, BUFFER_WRITTEN_BY_COMPUTE, BUFFER_EXIT },
     };
     CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
-    TEST_CHECK(graph.m_CompiledPasses[2].m_TransitionCount == 1);
+    CHECK(graph.m_CompiledPasses[2].m_TransitionCount == 1);
 }
 
-TEST_CASE(MergedPassesShareOneSetOfTransitions)
+TEST_CASE("MergedPassesShareOneSetOfTransitions")
 {
     // Two passes merged into one render pass: their attachment needs combine (the second keeps the contents, so the merged
     // pass reads and writes the colour), and the transitions come once, before the merged pass.
@@ -1168,8 +1147,8 @@ TEST_CASE(MergedPassesShareOneSetOfTransitions)
         },
         noExecute
     );
-    TEST_REQUIRE(CompileFrameGraph(graph, pool));
-    TEST_REQUIRE(graph.m_CompiledPasses.size() == 1);
+    REQUIRE(CompileFrameGraph(graph, pool));
+    REQUIRE(graph.m_CompiledPasses.size() == 1);
     const ResourceState colorReadWrite = { Stage::COLOR_ATTACHMENT_OUTPUT,
                                            Access::COLOR_ATTACHMENT_READ | Access::COLOR_ATTACHMENT_WRITE,
                                            Layout::COLOR_ATTACHMENT };

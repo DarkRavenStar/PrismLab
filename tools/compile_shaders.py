@@ -1,7 +1,9 @@
 # tools/compile_shaders.py
 # Compiles HLSL shaders with DXC into DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1) blobs next to each other.
-"""Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing]
+"""Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing] [--include-dir DIR]...
 
+--include-dir adds a folder DXC searches for #include (repeatable): the shaders include GpuStructs.hlsli, which metagen writes from the
+C++ structs tagged .Hlsl = true; a change to a .hlsli there also rebuilds the blobs.
 Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
 An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless and
 buffer-address shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
@@ -78,9 +80,11 @@ def find_dxil_dir(dxc):
     return None
 
 
-def compile_one(dxc, env, source, entry, stage, spirv, out, target_env="vulkan1.1"):
+def compile_one(dxc, env, include_dirs, source, entry, stage, spirv, out, target_env="vulkan1.1"):
     profile = STAGE_PROFILES[stage] if target_env == "vulkan1.1" else STAGE_PROFILES[stage].replace("6_0", "6_6")
     args = [str(dxc), "-T", profile, "-E", entry, "-Fo", str(out), "-O3", "-Zpr", str(source)]
+    for include_dir in include_dirs:
+        args += ["-I", str(include_dir)]  # where #include "GpuStructs.hlsli" (written by metagen) is found
     if spirv:
         args[1:1] = ["-spirv", f"-fspv-target-env={target_env}", "-fvk-use-dx-layout"]
     result = subprocess.run(args, capture_output=True, text=True, env=env)
@@ -97,6 +101,7 @@ def main():
     parser.add_argument("--dxc")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--allow-missing", action="store_true", help="a missing DXC prints SKIP and exits 0 instead of failing")
+    parser.add_argument("--include-dir", action="append", default=[], help="an extra folder of .hlsli files for #include (repeatable): the generated GpuStructs.hlsli")
     args = parser.parse_args()
     dxc = find_dxc(args.dxc)
     if dxc is None:
@@ -123,7 +128,8 @@ def main():
     for source in sorted(Path(args.source_dir).glob("*.hlsl")):
         text = source.read_text(encoding="utf-8")
         # A shader is as new as its newest include (the .hlsli files beside it).
-        newest = max([source.stat().st_mtime] + [include.stat().st_mtime for include in Path(args.source_dir).glob("*.hlsli")])
+        include_folders = [Path(args.source_dir)] + [Path(folder) for folder in args.include_dir]
+        newest = max([source.stat().st_mtime] + [include.stat().st_mtime for folder in include_folders for include in folder.glob("*.hlsli")])
         for entry, stage, vulkan13 in ENTRY_RE.findall(text):
             outputs = ((True, "spv"),) if vulkan13 else ((False, "dxil"), (True, "spv"))
             for spirv, suffix in outputs:
@@ -133,7 +139,7 @@ def main():
                 target_env = "vulkan1.3" if vulkan13 else "vulkan1.1"
                 jobs.append((source, entry, stage, spirv, out, target_env))
     with concurrent.futures.ThreadPoolExecutor(max_workers=PARALLEL_COMPILES) as pool:
-        results = list(pool.map(lambda job: compile_one(dxc, env, *job), jobs))
+        results = list(pool.map(lambda job: compile_one(dxc, env, args.include_dir, *job), jobs))
     built = sum(1 for ok in results if ok)
     failed = len(results) - built
     if failed == 0:

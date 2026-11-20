@@ -1,5 +1,5 @@
 # tests/CMakeLists.txt
-# prismlab_tests: unit tests on engine::test. The theme test needs the imgui target, so it is only built with the apps.
+# prismlab_tests: unit tests on doctest (engine::doctest). The theme test needs the imgui target, so it is only built with the apps.
 set(PRISMLAB_TEST_SOURCES VersionTests.cpp)
 set(PRISMLAB_TEST_LIBS prismlab::app)
 if(PRISMLAB_BUILD_APPS)

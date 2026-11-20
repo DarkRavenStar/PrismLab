@@ -1,7 +1,12 @@
-// TestMain.cpp - golden tests. For every tests/golden/NAME.in.cpp:
+// TestMain.cpp - golden tests (doctest; the golden folder is compiled in as CODEFORMAT_GOLDEN_DIR, and the environment
+// variable CODEFORMAT_CORPUS lists more files or folders (separated by ;) for the incremental-lex check).
+// Golden tests. For every tests/golden/NAME.in.cpp:
 //   1. format with the options in NAME.args (optional; lines "passes a,b" and "lines A:B") and compare to NAME.out.cpp;
 //   2. format NAME.out.cpp again: must change nothing (idempotence);
 //   3. format every prefix of the input: must not crash or hang (robustness against broken code).
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -208,9 +213,8 @@ int CheckIncremental(const std::string& name, const std::string& original)
 }
 }  // namespace
 
-int main(int argc, char** argv)
+int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusArguments)
 {
-    const fs::path dir = argc > 1 ? fs::path(argv[1]) : fs::path("tests/golden");
     codeformat::Workspace work;
     int failures = 0;
     int cases = 0;
@@ -257,11 +261,11 @@ int main(int argc, char** argv)
     }
     // Incremental lexing and local queries on every golden input plus any corpus files / folders given as more arguments.
     std::vector<fs::path> corpus = inputs;
-    for (int i = 2; i < argc; ++i)
+    for (const std::string& argument : corpusArguments)
     {
-        if (fs::is_directory(argv[i]))
+        if (fs::is_directory(argument))
         {
-            for (const auto& entry : fs::recursive_directory_iterator(argv[i]))
+            for (const auto& entry : fs::recursive_directory_iterator(argument))
             {
                 const std::string ext = entry.path().extension().string();
                 if (entry.is_regular_file() && (ext == ".cpp" || ext == ".h" || ext == ".hpp") &&
@@ -273,7 +277,7 @@ int main(int argc, char** argv)
         }
         else
         {
-            corpus.push_back(argv[i]);
+            corpus.push_back(argument);
         }
     }
     int incremental = 0;
@@ -285,4 +289,20 @@ int main(int argc, char** argv)
     failures += incremental;
     std::printf("%d cases, %d failures\n", cases, failures);
     return failures == 0 && cases > 0 ? 0 : 1;
+}
+
+TEST_CASE("GoldenIdempotenceAndIncrementalLex")
+{
+    std::vector<std::string> corpusArguments;
+    if (const char* corpus = std::getenv("CODEFORMAT_CORPUS"))
+    {
+        std::string rest = corpus;
+        while (!rest.empty())
+        {
+            const std::size_t separator = rest.find(';');
+            corpusArguments.push_back(rest.substr(0, separator));
+            rest = separator == std::string::npos ? std::string() : rest.substr(separator + 1);
+        }
+    }
+    CHECK(RunGoldenTests(fs::path(CODEFORMAT_GOLDEN_DIR), corpusArguments) == 0);
 }

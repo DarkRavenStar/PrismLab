@@ -9,7 +9,9 @@
 //   * from the third frame of a static view on, the history holds only the not-hidden instances: drawn + occluded = the CPU's
 //     frustum-visible count, exactly (a repeat after a turn too, as the history of the frame before is the same view);
 //   * every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
-//   prismlab_render_occlusion_test [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_occlusion_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
+#include "GpuTestSupport.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -30,9 +32,10 @@ using namespace render;
 
 namespace
 {
-constexpr int EXIT_SKIPPED = 77;
+constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;  // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 constexpr u32 TEST_WORKER_COUNT = 2;  // workers of the test's own job system
 constexpr u32 IMAGE_SIZE = 192;
+constexpr u32 CLEAR_DIFFERENCE = 24;  // a pixel whose worst channel differs by more than this is "off"
 constexpr f32 FIELD_OF_VIEW = 1.0f;
 constexpr f32 NEAR_PLANE = 0.1f;
 constexpr f32 FAR_PLANE = 100.0f;
@@ -195,50 +198,22 @@ FrameResult RenderFrame(Renderer& renderer, OcclusionScene& scene, f32 yaw)
     );
     return result;
 }
-
-// Mean channel difference and the share of pixels that differ clearly. The two paths order a mesh's instances differently
-// (atomics), so exact depth ties may resolve differently on a few edge pixels.
-void ComparePictures(const std::vector<u8>& a, const std::vector<u8>& b, f64& mean, f64& offShare)
-{
-    u64 sum = 0;
-    u32 offCount = 0;
-    for (size_t p = 0; p + 3 < a.size() && p < b.size(); p += 4)
-    {
-        u32 worst = 0;
-        for (u32 c = 0; c < 3; ++c)
-        {
-            const u32 d = static_cast<u32>(std::abs(static_cast<int>(a[p + c]) - static_cast<int>(b[p + c])));
-            sum += d;
-            worst = std::max(worst, d);
-        }
-        offCount += worst > 24 ? 1u : 0u;
-    }
-    const f64 pixels = static_cast<f64>(IMAGE_SIZE) * IMAGE_SIZE;
-    mean = static_cast<f64>(sum) / (pixels * 3.0);
-    offShare = offCount / pixels;
-}
 }  // namespace
 
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    const char* backend = nullptr;
-    u32 disabledTiers = 0;
+    render::gputest::CommonOptions options;
     for (int i = 1; i < argc; ++i)
     {
-        if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc)
+        if (render::gputest::ParseCommonOption(argc, argv, i, options))
         {
-            backend = argv[++i];
-        }
-        else if (std::strcmp(argv[i], "--disable-tier") == 0 && i + 1 < argc)
-        {
-            disabledTiers |= ParseTierList(argv[++i]);
+            continue;
         }
     }
     Device device;
-    if (!CreateDevice(device, { .m_Backend = backend, .m_DisabledTiers = disabledTiers, .m_IsDebugMode = false }))
+    if (!render::gputest::CreateTestDevice(device, options))
     {
-        std::printf("SKIP: no GPU device\n");
         return EXIT_SKIPPED;
     }
     char shaderDirectory[512];
@@ -285,9 +260,10 @@ int main(int argc, char** argv)
         const FrameResult reference = RenderFrame(plain, scene, steps[frame].m_Yaw);
         const FrameResult test = RenderFrame(occluding, scene, steps[frame].m_Yaw);
         Check(reference.m_Ok && test.m_Ok, "both frames render");
-        f64 mean = 0.0;
-        f64 offShare = 0.0;
-        ComparePictures(reference.m_Image, test.m_Image, mean, offShare);
+        // The two paths order a mesh's instances differently (atomics), so exact depth ties may resolve differently on a few edge pixels.
+        const render::gputest::PictureDifference difference = render::gputest::ComparePictures(reference.m_Image, test.m_Image, CLEAR_DIFFERENCE);
+        const f64 mean = difference.m_Mean;
+        const f64 offShare = difference.m_BadFraction;
         worstMean = std::max(worstMean, mean);
         worstOffShare = std::max(worstOffShare, offShare);
         const FrameStats& s = test.m_Stats;
@@ -355,6 +331,5 @@ int main(int argc, char** argv)
     DestroyMeshTable(scene.m_Meshes);
     DestroyMaterialTable(scene.m_Materials);
     DestroyDevice(device);
-    std::printf("%s (%u failed checks)\n", g_FailureCount == 0 ? "PASS" : "FAIL", g_FailureCount);
-    return g_FailureCount == 0 ? 0 : 1;
+    return render::gputest::FinishTest(g_FailureCount);
 }

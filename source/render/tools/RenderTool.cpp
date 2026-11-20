@@ -23,6 +23,7 @@
 // --stdout-file PATH                    write the output to PATH and end it with EXIT=<code> (an Android app has no console)
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
 //                                         so a run on a device can be pulled and looked at (tools/android.py render)
+#include "GpuTestSupport.h"
 #include <algorithm>
 #include <chrono>
 #include <cerrno>
@@ -62,13 +63,14 @@ using namespace render;
 
 namespace
 {
-constexpr int EXIT_SKIPPED = 77;  // CTest SKIP_RETURN_CODE
+constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;  // CTest SKIP_RETURN_CODE
+using render::gputest::SavePng;  // shared with the GPU tests (tests/GpuTestSupport.h)
 constexpr u32 GOLDEN_SIZE = 256;
 constexpr f32 GOLDEN_YAW = 0.6f;
 // Golden comparison tolerance: D3D12 and Vulkan rasterize and round differently at triangle edges and in the pow() of the
 // shader, so the image is compared statistically, not bit for bit.
 constexpr f64 GOLDEN_MAX_MEAN_ERROR = 1.0;  // mean absolute channel difference (0..255)
-constexpr f64 GOLDEN_BAD_PIXEL_DIFFERENCE = 12;  // a pixel is "off" when any channel differs by more than this
+constexpr u32 GOLDEN_BAD_PIXEL_DIFFERENCE = 12;  // a pixel is "off" when any channel differs by more than this
 constexpr f64 GOLDEN_MAX_BAD_FRACTION = 0.005;  // at most 0.5 % of the pixels may be off
 std::string g_ActualDirectory;  // --actual-dir: where golden checks save the image they rendered ("" = only on failure, next to the golden)
 constexpr u32 TOOL_WORKER_COUNT = 2;  // workers of the tool's own job system
@@ -313,29 +315,6 @@ FormatOptions ParseOptions(int argc, char** argv)
     return options;
 }
 
-bool SavePng(const char* path, const std::vector<u8>& rgba, u32 width, u32 height)
-{
-    SDL_Surface* surface = SDL_CreateSurfaceFrom
-    (
-        static_cast<int>(width),
-        static_cast<int>(height),
-        SDL_PIXELFORMAT_RGBA32,
-        const_cast<u8*>(rgba.data()),
-        static_cast<int>(width * 4)
-    );
-    if (surface == nullptr)
-    {
-        return false;
-    }
-    const bool ok = SDL_SavePNG(surface, path);
-    SDL_DestroySurface(surface);
-    if (!ok)
-    {
-        std::fprintf(stderr, "prismlab_render: cannot write %s: %s\n", path, SDL_GetError());
-    }
-    return ok;
-}
-
 bool LoadPng(const char* path, std::vector<u8>& rgba, u32& width, u32& height)
 {
     SDL_Surface* loaded = SDL_LoadPNG(path);
@@ -522,22 +501,10 @@ int CompareWithGolden(
         std::printf("FAIL: golden image %s missing or not %ux%u\n", goldenPath, size, size);
         return 1;
     }
-    f64 sum = 0.0;
-    u32 badPixelCount = 0;
-    u32 maxDifference = 0;
-    for (size_t p = 0; p < static_cast<size_t>(size) * size; ++p)
-    {
-        u32 worst = 0;
-        for (u32 c = 0; c < 3; ++c)  // alpha is always 255
-        {
-            const u32 d =
-                static_cast<u32>(std::abs(static_cast<int>(image[p * 4 + c]) - static_cast<int>(golden[p * 4 + c])));
-            sum += d;
-            worst = std::max(worst, d);
-        }
-        maxDifference = std::max(maxDifference, worst);
-        badPixelCount += worst > GOLDEN_BAD_PIXEL_DIFFERENCE ? 1u : 0u;
-    }
+    const render::gputest::PictureDifference difference = render::gputest::ComparePictures(image, golden, GOLDEN_BAD_PIXEL_DIFFERENCE);
+    const f64 mean = difference.m_Mean;
+    const f64 badFraction = difference.m_BadFraction;
+    const u32 maxDifference = difference.m_MaxDifference;
     if (!g_ActualDirectory.empty())
     {
         const std::string goldenName = goldenPath;
@@ -546,9 +513,6 @@ int CompareWithGolden(
         SavePng(actualPath.c_str(), image, size, size);
         std::printf("rendered image saved to %s\n", actualPath.c_str());
     }
-    const f64 pixels = static_cast<f64>(size) * size;
-    const f64 mean = sum / (pixels * 3.0);
-    const f64 badFraction = badPixelCount / pixels;
     const bool ok = mean <= GOLDEN_MAX_MEAN_ERROR && badFraction <= GOLDEN_MAX_BAD_FRACTION;
     std::printf
     (

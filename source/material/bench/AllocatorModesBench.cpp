@@ -6,7 +6,7 @@
 // (malloc / free) everywhere. Per row: median and best time over --repeat runs, operator new calls per run,
 // allocator calls per run and peak bytes (from a core::AllocationTracker in a separate counting run, so the timed runs
 // carry no tracking cost).
-// USAGE: prismlab_allocator_bench [--repeat N]     (build Release: cmake --build --preset msvc-release)
+// USAGE: prismlab_material_allocator_bench [--repeat N]     (build Release: cmake --build --preset msvc-release)
 #include <algorithm>
 #include <atomic>
 #include <chrono>

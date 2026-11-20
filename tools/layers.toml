@@ -67,6 +67,7 @@ unlayered = [
 "prismlab::render_import" = 5
 "prismlab_render_gpu" = 6
 "prismlab::render_gpu" = 6
+"prismlab_render_gpu_test_support" = 6
 "prismlab_render_ui" = 6
 "prismlab::render_ui" = 6
 "prismlab_scene" = 6

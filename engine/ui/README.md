@@ -32,7 +32,7 @@ bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
   - the distance range in texels, `m_FieldRangePixels`, at least 2
   - the corner angle
   - the code point ranges, ASCII and Latin-1 by default
-- The glyph fields are generated in parallel with `JobSystem::ParallelFor`.
+- The glyph fields are generated in parallel with `jobs::ParallelFor`.
   The result is byte for byte the same with or without a job system.
 - `atlas.m_Pixels` is an RGBA8 image of `m_Width` x `m_Height` texels. Upload it as a **linear** texture (UNORM, not sRGB): the channels are distances, not colours.
 - Example size: 191 glyphs in a 512 x 512 atlas.
@@ -94,8 +94,8 @@ They can reach as far as half the field range (`ui::MaxStyleReachEm`).
   - style limits
   - edge sharpness from 0.25x to 8x
   - outline and shadow
-- `prismlab_render_text_test` (`source/render/tests`): the text at 0.25x, 1x and 8x on Direct3D 12 and Vulkan against stored images in `source/render/tests/golden/msdf_text_zoom_*.png`.
-  `prismlab_render_text_test --write` writes the images from the CPU reference.
+- `prismlab_render_text_gpu_tests` (`source/render/tests`): the text at 0.25x, 1x and 8x on Direct3D 12 and Vulkan against stored images in `source/render/tests/golden/msdf_text_zoom_*.png`.
+  `prismlab_render_text_gpu_tests --write` writes the images from the CPU reference.
   Exit code 77 means skipped (no GPU or no compiled shaders).
 
 ### Third-party code

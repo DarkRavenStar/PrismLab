@@ -194,7 +194,7 @@ platform::CreateFileWatcher({ .m_RootDirectory = "shaders", .m_Allocator = alloc
 
 // Once per frame, for example from a job; one poll at a time per watcher.
 jobs::Counter counter;
-jobSystem.Submit("PollShaderChanges", &counter, [&watcher]
+jobs::Submit(jobSystem, "PollShaderChanges", &counter, [&watcher]
 {
     platform::FileChangeBatch batch;
     if (platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::OK)

@@ -3,6 +3,7 @@
 // `--smoke` renders 3 frames headless and exits. `--screenshot out.png --after N` renders N frames headless (dummy video
 // driver, software renderer: no window, no input) and writes the last one as a PNG. `--scene` picks a demo scene.
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -33,7 +34,9 @@
 #include <editor/Workspace.h>
 #include <jobs/JobSystem.h>
 #include <platform/Assets.h>
+#include <platform/CrashHandler.h>
 #include <platform/PlatformContext.h>
+#include <platform/ThreadQos.h>
 #include <profile/Profile.h>
 #include <render/EditorPreview.h>
 #include <render/RenderReflection.h>
@@ -63,6 +66,29 @@ constexpr u64 SCRATCH_RESERVE_PER_ARENA = 64ull << 20;  // address space per scr
 constexpr u32 RESERVED_THREAD_COUNT = 1;  // the main thread is job thread 0; workers fill the other hardware threads
 constexpr int EXIT_SKIPPED = 77;  // CTest SKIP_RETURN_CODE
 constexpr int TIMING_WARMUP_FRAMES = 4;  // font bakes and the dock layout make the first frames slow
+constexpr const char* CRASH_FILE_PREFIX = "prismlab-editor-crash";  // crash files land in the preferences folder
+
+// What every job worker does once, on itself, before its first job (JobSystemDesc::m_WorkerStartCallback): take the
+// JOB_WORKER thread role (priority, core placement, the Android hint session) and register for crash reports, so a
+// stack overflow on a worker is still written down. Counts the workers that went through here, for --smoke.
+struct WorkerStartContext
+{
+    platform::PlatformContext* m_Platform = nullptr;
+    platform::CrashHandler* m_CrashHandler = nullptr;  // null when no handler is installed
+    std::atomic<u32> m_StartedCount{ 0 };
+};
+
+void StartEditorWorker(void* userData, u32 workerIndex)
+{
+    WorkerStartContext& context = *static_cast<WorkerStartContext*>(userData);
+    platform::ApplyJobWorkerRoleCallback(context.m_Platform, workerIndex);
+    if (context.m_CrashHandler != nullptr)
+    {
+        // OUT_OF_MEMORY past CRASH_HANDLER_DEFAULT_MAX_THREADS: the worker then still reports every crash but a stack overflow.
+        platform::RegisterThreadForCrashHandling(*context.m_CrashHandler);
+    }
+    context.m_StartedCount.fetch_add(1, std::memory_order_relaxed);
+}
 
 struct FormatOptions
 {
@@ -408,10 +434,39 @@ int main(int argc, char** argv)
     const std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
     ui::SetCurrentContext(&application->m_Ui);
     ui::LoadFonts(application->m_Ui, sources);
+    // Crash files (platform/CrashHandler.h) go to the preferences folder, which SDL creates. Installed before the job
+    // system so that every worker registers as it starts. Never uninstalled: a crash during shutdown is reported too,
+    // and the process ends right after.
+    platform::CrashHandler crashHandler;
+    std::string crashFolder;
+    if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
+    {
+        crashFolder = preferencesFolder;
+        SDL_free(preferencesFolder);
+        const platform::PlatformStatus crashStatus = platform::InstallCrashHandler
+        (
+            { .m_OutputDirectory = crashFolder.c_str(), .m_FilePrefix = CRASH_FILE_PREFIX },
+            crashHandler
+        );
+        if (crashStatus != platform::PlatformStatus::OK)
+        {
+            CORE_LOG_WARNING("crash handler not installed: %s", platform::GetPlatformStatusName(crashStatus));
+            crashFolder.clear();
+        }
+    }
     // The application owns the one job system and passes it down with the registry (app/EngineContext.h).
     const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
     const u32 defaultWorkerCount = hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
-    jobs::JobSystem jobSystem(options.m_WorkerThreadCount >= 0 ? static_cast<u32>(options.m_WorkerThreadCount) : defaultWorkerCount);
+    WorkerStartContext workerStart{
+        .m_Platform = &platformContext,
+        .m_CrashHandler = crashHandler.m_State != nullptr ? &crashHandler : nullptr,
+    };
+    jobs::JobSystem jobSystem({
+        .m_WorkerThreadCount =
+            options.m_WorkerThreadCount >= 0 ? static_cast<u32>(options.m_WorkerThreadCount) : defaultWorkerCount,
+        .m_WorkerStartCallback = StartEditorWorker,
+        .m_WorkerStartUserData = &workerStart,
+    });
     // Per-thread scratch memory for the temporaries of one job or one function (core/MemoryContext.h): one table sized for the
     // job system's threads, handed down in the EngineContext. Declared after the job system, so it is released first.
     struct ScratchOwner
@@ -428,10 +483,10 @@ int main(int argc, char** argv)
         ScratchOwner& operator=(const ScratchOwner&) = delete;
         core::ScratchArenas m_Arenas;
         bool m_IsCreated = false;
-    } scratchOwner(jobSystem.ScratchSlotCount());  // creator, workers and blocking threads each own a slot
+    } scratchOwner(jobs::ScratchSlotCount(jobSystem));  // creator, workers and blocking threads each own a slot
     if (!scratchOwner.m_IsCreated)
     {
-        CORE_LOG_ERROR("cannot reserve scratch memory for %u threads", jobSystem.ScratchSlotCount());
+        CORE_LOG_ERROR("cannot reserve scratch memory for %u threads", jobs::ScratchSlotCount(jobSystem));
         return 1;
     }
     const core::MemoryContext memoryContext{
@@ -829,7 +884,17 @@ int main(int argc, char** argv)
     }
     if (options.m_IsSmokeRun)
     {
-        std::printf("smoke ok: %d frames, driver %s, scene %s\n", frameCount, "dummy", options.m_Workspace.m_Scene);
+        // The crash folder and the worker start count prove that the editor runs its crash handler and thread roles.
+        std::printf
+        (
+            "smoke ok: %d frames, driver %s, scene %s, crash folder %s, workers started %u of %u\n",
+            frameCount,
+            "dummy",
+            options.m_Workspace.m_Scene,
+            crashFolder.empty() ? "(none)" : crashFolder.c_str(),
+            workerStart.m_StartedCount.load(std::memory_order_relaxed),
+            jobs::WorkerCount(jobSystem)
+        );
     }
     return 0;
 }

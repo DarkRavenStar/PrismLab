@@ -23,14 +23,8 @@ struct Particle
     float lifetime;  // 0 = dead; otherwise the lifetime in seconds
 };
 
-struct DrawIndexedArguments  // SDL_GPUIndexedIndirectDrawCommand
-{
-    uint indexCount;
-    uint instanceCount;
-    uint firstIndex;
-    int baseVertex;
-    uint firstInstance;
-};
+// DrawIndexedArguments (SDL_GPUIndexedIndirectDrawCommand) comes from the C++ struct in Device.h: metagen writes it to GpuStructs.hlsli.
+#include "GpuStructs.hlsli"
 
 struct SimulationParameters
 {
@@ -120,11 +114,11 @@ void CSSimulate(uint3 id : SV_DispatchThreadID)
 void CSDrawArguments(uint3 id : SV_DispatchThreadID)
 {
     DrawIndexedArguments args;
-    args.indexCount = 6;
-    args.instanceCount = g_Counter[0];
-    args.firstIndex = 0;
-    args.baseVertex = 0;
-    args.firstInstance = 0;
+    args.m_IndexCount = 6;
+    args.m_InstanceCount = g_Counter[0];
+    args.m_FirstIndex = 0;
+    args.m_VertexOffset = 0;
+    args.m_FirstInstance = 0;
     g_DrawArguments[0] = args;
 }
 

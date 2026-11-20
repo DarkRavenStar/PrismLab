@@ -19,14 +19,7 @@ void ImportMaterialXBatch(std::span<ImportBatchItem> items, const NodeCatalog& c
             item.m_IsOk = ImportMaterialX(item.m_Text, catalogue, item.m_Options, item.m_Description, item.m_Report);
         }
     };
-    if (jobs)
-    {
-        jobs->ParallelFor("MaterialX import", static_cast<u32>(items.size()), BATCH_GRAIN, importRange);
-    }
-    else
-    {
-        importRange(0, static_cast<u32>(items.size()), 0);
-    }
+    jobs::ParallelFor(jobs, "MaterialX import", static_cast<u32>(items.size()), BATCH_GRAIN, importRange);
 }
 
 void ExportMaterialXBatch(std::span<ExportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs)
@@ -40,13 +33,6 @@ void ExportMaterialXBatch(std::span<ExportBatchItem> items, const NodeCatalog& c
                 item.m_Description && ExportMaterialX(*item.m_Description, catalogue, item.m_Text, item.m_Report);
         }
     };
-    if (jobs)
-    {
-        jobs->ParallelFor("MaterialX export", static_cast<u32>(items.size()), BATCH_GRAIN, exportRange);
-    }
-    else
-    {
-        exportRange(0, static_cast<u32>(items.size()), 0);
-    }
+    jobs::ParallelFor(jobs, "MaterialX export", static_cast<u32>(items.size()), BATCH_GRAIN, exportRange);
 }
 }  // namespace material

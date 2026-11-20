@@ -73,15 +73,16 @@ void CullSystem
         return;
     }
     jobs::JobSystem& jobs = *context.m_Jobs;
-    const u32 minimumItemsPerJob = CullMinimumItemsPerJob(count, jobs.ThreadCount());
+    const u32 minimumItemsPerJob = CullMinimumItemsPerJob(count, jobs::ThreadCount(jobs));
     const u32 chunkCount = (count + minimumItemsPerJob - 1) / minimumItemsPerJob;
     scratch.m_CullSlices.resize(count);
     scratch.m_CullCounts.assign(static_cast<size_t>(chunkCount) * CULL_COUNTER_STRIDE, 0);
     scratch.m_CullOffsets.assign(static_cast<size_t>(chunkCount) + 1, 0);
     u32* slices = scratch.m_CullSlices.data();
     u32* counts = scratch.m_CullCounts.data();
-    jobs.ParallelFor
+    jobs::ParallelFor
     (
+        jobs,
         "render.cull",
         count,
         minimumItemsPerJob,
@@ -99,8 +100,9 @@ void CullSystem
     visibleRows.resize(total);
     u32* out = visibleRows.data();
     const u32* offsets = scratch.m_CullOffsets.data();
-    jobs.ParallelFor
+    jobs::ParallelFor
     (
+        jobs,
         "render.cull.gather",
         chunkCount,
         1,
@@ -130,11 +132,12 @@ void DrawItemSystem
     items.resize(count);
     const f32 inverseFar = 1.0f / view.m_FarDistance;
     const u32 pass = static_cast<u32>(view.m_Pass);
-    jobs.ParallelFor
+    jobs::ParallelFor
     (
+        jobs,
         "render.items",
         count,
-        ChooseMinimumItemsPerJob(count, jobs.ThreadCount(), ITEM_MINIMUM_ITEMS_PER_JOB, ITEM_CHUNKS_PER_THREAD),
+        ChooseMinimumItemsPerJob(count, jobs::ThreadCount(jobs), ITEM_MINIMUM_ITEMS_PER_JOB, ITEM_CHUNKS_PER_THREAD),
         [&](u32 begin, u32 end, u32)
         {
             for (u32 i = begin; i < end; ++i)
@@ -168,7 +171,7 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
     scratchItems.resize(itemCount);
     const u32 chunkTarget = std::clamp
     (
-        jobs.ThreadCount(),
+        jobs::ThreadCount(jobs),
         1u,
         std::min(SORT_MAX_CHUNKS, std::max(1u, itemCount / SORT_MINIMUM_CHUNK_ITEMS))
     );
@@ -182,8 +185,9 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
     std::vector<DrawItem>* from = &items;
     std::vector<DrawItem>* to = &scratchItems;
     // Parallel: the histograms of every pass for every chunk in one scan.
-    jobs.ParallelFor
+    jobs::ParallelFor
     (
+        jobs,
         "render.sort.histogram",
         itemCount,
         minimumItemsPerJob,
@@ -224,8 +228,9 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
                 SORT_DIGIT_COUNT * sizeof(u32)
             );
         }
-        jobs.ParallelFor
+        jobs::ParallelFor
         (
+            jobs,
             "render.sort.histogram.pass",
             itemCount,
             minimumItemsPerJob,
@@ -250,8 +255,9 @@ void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, Fram
         }
         const std::vector<DrawItem>& source = *from;
         std::vector<DrawItem>& target = *to;
-        jobs.ParallelFor
+        jobs::ParallelFor
         (
+            jobs,
             "render.sort.scatter",
             itemCount,
             minimumItemsPerJob,

@@ -61,8 +61,9 @@ void CompileMaterials
     PROFILE_ZONE("material::CompileMaterials");
     jobs::JobSystem& jobSystem = *context.m_Jobs;
     const u32 count = static_cast<u32>(requests.size() < results.size() ? requests.size() : results.size());
-    jobSystem.ParallelFor
+    jobs::ParallelFor
     (
+        jobSystem,
         "material.compile",
         count,
         1,
@@ -70,7 +71,7 @@ void CompileMaterials
         {
             // The scratch slot, not CurrentThreadIndex: that is 0 for blocking and foreign threads too, so a chunk they
             // run would share the main thread's arena.
-            const u32 threadIndex = jobSystem.CurrentScratchSlot();
+            const u32 threadIndex = jobs::CurrentScratchSlot(jobSystem);
             for (u32 i = begin; i < end; ++i)
             {
                 CompileMaterial(context, threadIndex, catalogue, requests[i], results[i]);
@@ -122,13 +123,6 @@ void InterpretImage
             }
         }
     };
-    if (context.m_Jobs != nullptr)
-    {
-        context.m_Jobs->ParallelFor("material.interpret", height, 1, interpretRows);
-    }
-    else
-    {
-        interpretRows(0, height, 0);
-    }
+    jobs::ParallelFor(context.m_Jobs, "material.interpret", height, 1, interpretRows);
 }
 }  // namespace material

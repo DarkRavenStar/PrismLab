@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL.h>
 #include <core/Log.h>
+#include <render/ShaderBlobs.h>
 #include <render/ui/MsdfTextRenderer.h>
 
 namespace render
@@ -16,21 +17,6 @@ constexpr u32 VERTEX_LOCATION_POSITION = 0;
 constexpr u32 VERTEX_LOCATION_UV = 1;
 constexpr u32 VERTEX_LOCATION_COLOR = 2;
 
-bool ReadBlob(const char* directory, const char* entry, const char* extension, std::vector<u8>& out)
-{
-    char path[512];
-    std::snprintf(path, sizeof path, "%s/MsdfText.%s.%s", directory, entry, extension);
-    size_t size = 0;
-    void* data = SDL_LoadFile(path, &size);
-    if (data == nullptr)
-    {
-        return false;
-    }
-    out.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
-    SDL_free(data);
-    return true;
-}
-
 ShaderHandle LoadShader(
     Device& device,
     const char* directory,
@@ -42,7 +28,7 @@ ShaderHandle LoadShader(
 {
     std::vector<u8> spirv;
     std::vector<u8> dxil;
-    if (!ReadBlob(directory, entry, "spv", spirv) || !ReadBlob(directory, entry, "dxil", dxil))
+    if (!ReadShaderBlobPair(directory, "MsdfText", entry, spirv, dxil))
     {
         return {};
     }

@@ -4,7 +4,9 @@
 // optimised, compiled by DXC through the shader service, evaluated on a 32 x 32 grid by the dump pass, and every surface field
 // of every pixel is compared with the interpreter at the same shading inputs. A value edit (parameter block rewrite, no
 // recompile) and a final lit preview are checked as well.
-//   prismlab_render_material_test [--backend direct3d12|vulkan] [--out DIR]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_material_gpu_tests [--backend direct3d12|vulkan] [--out DIR]     exit 0 = pass, 1 = fail, 77 = skipped
+#include "GpuTestSupport.h"
+
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -35,7 +37,7 @@ using namespace render;
 
 namespace
 {
-constexpr int EXIT_SKIPPED = 77;
+constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;  // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 constexpr u32 GRID_SIZE = 32;
 // The interpreter and the GPU use the same formulas; the differences left are rounding of pow / normalize / interpolation.
 constexpr f32 TOLERANCE_ABSOLUTE = 2e-4f;
@@ -320,21 +322,6 @@ Comparison CompareWithInterpreter(
     return c;
 }
 
-bool SavePng(const std::string& path, const std::vector<u8>& rgba, u32 size)
-{
-    SDL_Surface* surface = SDL_CreateSurfaceFrom
-    (
-        static_cast<int>(size),
-        static_cast<int>(size),
-        SDL_PIXELFORMAT_RGBA32,
-        const_cast<u8*>(rgba.data()),
-        static_cast<int>(size * 4)
-    );
-    const bool ok = surface != nullptr && SDL_SavePNG(surface, path.c_str());
-    SDL_DestroySurface(surface);
-    return ok;
-}
-
 constexpr u32 TEST_WORKER_COUNT = 2;  // workers of the test's own job system
 
 struct TestContext
@@ -457,11 +444,12 @@ void RunFixture(TestContext& context, void (*build)(Fixture&), bool bakeDefaults
         );
         if (!context.m_OutputDirectory.empty())
         {
-            SavePng
+            render::gputest::SavePng
             (
                 context.m_OutputDirectory + "/material_" + fixture.m_Name + (bakeDefaults ? "_baked" : "") + "_" +
                     GetBackendName(*context.m_Device) + ".png",
                 rgba,
+                128,
                 128
             );
         }
@@ -997,18 +985,13 @@ void RunFrameGraph(TestContext& context)
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash must not swallow the progress lines
-    const char* backend = nullptr;
-    u32 disabledTiers = 0;  // --disable-tier: forced tier fallbacks (native Vulkan)
+    render::gputest::CommonOptions options;
     TestContext context;
     for (int i = 1; i < argc; ++i)
     {
-        if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc)
+        if (render::gputest::ParseCommonOption(argc, argv, i, options))
         {
-            backend = argv[++i];
-        }
-        else if (std::strcmp(argv[i], "--disable-tier") == 0 && i + 1 < argc)
-        {
-            disabledTiers |= ParseTierList(argv[++i]);
+            continue;
         }
         else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
         {
@@ -1021,9 +1004,8 @@ int main(int argc, char** argv)
         return EXIT_SKIPPED;
     }
     Device device;
-    if (!CreateDevice(device, { .m_Backend = backend, .m_DisabledTiers = disabledTiers, .m_IsDebugMode = false }))
+    if (!render::gputest::CreateTestDevice(device, options))
     {
-        std::printf("SKIP: no GPU device%s%s\n", backend ? " for backend " : "", backend ? backend : "");
         return EXIT_SKIPPED;
     }
     char shaderDir[512];
@@ -1083,6 +1065,5 @@ int main(int argc, char** argv)
     std::error_code ignored;
     std::filesystem::remove_all(privateDirectory, ignored);
     DestroyDevice(device);
-    std::printf("%s (%u failed checks)\n", context.m_FailureCount == 0 ? "PASS" : "FAIL", context.m_FailureCount);
-    return context.m_FailureCount == 0 ? 0 : 1;
+    return render::gputest::FinishTest(context.m_FailureCount);
 }

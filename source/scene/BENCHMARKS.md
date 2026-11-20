@@ -1,6 +1,6 @@
 # source/scene benchmarks
 
-`scene_bench` ([bench/SceneBench.cpp](bench/SceneBench.cpp)) is not a CTest entry.
+`prismlab_scene_propagation_bench` ([bench/SceneBench.cpp](bench/SceneBench.cpp)) is not a CTest entry.
 It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
 It runs on the DOD backend, and on the entity store backend with `--backend both`.
 Machine and build:
@@ -16,7 +16,7 @@ Run (Release):
 
 ```
 cmake --preset msvc
-cmake --build --preset msvc-release --target scene_bench
+cmake --build --preset msvc-release --target prismlab_scene_propagation_bench
 build/msvc/bin/Release/scene_bench.exe [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
 ```
 
@@ -87,7 +87,7 @@ Reading the table:
 
 ## DOD tables against the entity store backend (`--backend both`)
 
-Same machine and compiler, 2026-11-08, `scene_bench --repeat 7 --backend both` at `7c2394c`.
+Same machine and compiler, 2026-11-08, `prismlab_scene_propagation_bench --repeat 7 --backend both` at `7c2394c`.
 `dod` is `SceneBackend::DOD`.
 `entities` is `SceneBackend::ENTITIES`. The rows are mirrored into an `EntityScene`, propagated by its schedule and written back ([entities/EntityMirror.h](entities/EntityMirror.h)).
 Both give the same world matrices.
@@ -174,7 +174,7 @@ Structural edit on the entity store backend: one node created under a root, prop
 | wide (x16) | 1000000 | 539.488 | 471.987 | 122.093 |
 | 1000 chains | 1000000 | 121.949 (fallback) | 481.142 | 125.102 |
 
-The scene's own frame, `entities_scene_bench --frames 30` ([bench/EntitySceneBench.cpp](bench/EntitySceneBench.cpp)), 100 000 objects in 5 levels, median of 30 frames, ms.
+The scene's own frame, `prismlab_scene_entities_bench --frames 30` ([bench/EntitySceneBench.cpp](bench/EntitySceneBench.cpp)), 100 000 objects in 5 levels, median of 30 frames, ms.
 `moved` moves every root, so every object recomposes and is extracted again; `idle` edits nothing.
 
 | Workers | moved before | moved after | idle before | idle after | plain arrays moved | plain arrays idle |

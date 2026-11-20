@@ -171,7 +171,7 @@ const render::GpuCullingProbe probe = render::ProbeGpuCulling(device, shaderDir)
 ```
 
 `prismlab_render --scene stress --cull cpu|gpu|auto` runs either path.
-`prismlab_render_gpu_cull_test` checks that the GPU visible set equals the CPU one.
+`prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one.
 [BENCHMARKS.md](BENCHMARKS.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
 The probe never recommends the GPU path on mobile platforms.
@@ -213,7 +213,7 @@ Limits:
 - A box that reaches the camera plane is never culled.
 - Instances drawn in phase 1 that turn out hidden are still drawn once. They leave the history for the next frame.
 - Two forward passes cost a depth store and two attachment loads. The frame graph plans them: see the attachment bytes in `--frame-graph`.
-`prismlab_render_occlusion_test` runs on every backend.
+`prismlab_render_occlusion_gpu_tests` runs on every backend.
 It draws a wall of cubes over a field of spheres while the camera turns, with and without occlusion.
 The test requires:
 
@@ -298,6 +298,9 @@ It finds DXC in the Vulkan SDK first, because only that build emits SPIR-V.
 It signs DXIL with `dxil.dll` from the Windows SDK.
 When DXC is missing it prints SKIP and exits 0, so a machine without the SDK still builds and the GPU tests report SKIP.
 Entry points are declared in the HLSL header as `// shader: VSMain vs`.
+GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGpu`, `MaterialGpu`, `CullRecordGpu`, `MeshRecordGpu` in [SceneTables.h](SceneTables.h), `DrawIndexedArguments` in [Device.h](Device.h)) are written by metagen to `GpuStructs.hlsli` in the build folder, and `Forward.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `compile_shaders.py --include-dir`).
+Shader members keep the C++ names (`instance.m_Row0`).
+One reader, [ShaderBlobs.h](ShaderBlobs.h) (`ReadShaderBlob`, `ReadShaderBlobPair`), loads every compiled blob for the renderer, culler, particles, model viewer and text.
 Until `source/material` generates HLSL, `Forward.hlsl` is the fixed shader.
 
 ### Vulkan binding attributes (`[[vk::binding(0, 2)]]`)
@@ -418,7 +421,7 @@ The graph's base colour, metalness, roughness, index of refraction, emission and
 The index of refraction becomes the dielectric reflectance.
 So graph and glTF look the same under one environment.
 `compile_shaders.py` copies the `.hlsli` next to the blobs, because the pixel shader text is assembled at run time.
-Test: `RunViewerGraph` in `prismlab_render_material_test` (both backends).
+Test: `RunViewerGraph` in `prismlab_render_material_gpu_tests` (both backends).
 GPU details: `TextureType::CUBE`, mip levels and sampled-only textures are in `Device.h`.
 `UploadToTextureLevel` uploads one face of one mip.
 
@@ -437,7 +440,7 @@ Sizes are 64-bit: a 16384x16384 RGBA32F level is 4 GiB.
 Tables that grow (vertices, materials, instance rows, cull records) grow their buffers with `GrowBuffer`.
 The new capacity is the request plus half, in integers.
 When the device cannot create the bigger buffer, `GrowBuffer` returns `FAILED`, the old buffer stays, and the renderer ends that frame without drawing.
-Tests: `prismlab_render_tests` (bands, sizes, growth) and `prismlab_render_upload_test` per backend (4096x4096 mip chain, 20 recycles in one frame, RGBA16F and BC7 readback, destroyed destinations).
+Tests: `prismlab_render_tests` (bands, sizes, growth) and `prismlab_render_upload_gpu_tests` per backend (4096x4096 mip chain, 20 recycles in one frame, RGBA16F and BC7 readback, destroyed destinations).
 
 ## glTF materials ([ModelMaterial.h](ModelMaterial.h), [PbrConstants.h](PbrConstants.h), [shaders/Pbr.hlsl](shaders/Pbr.hlsl))
 
@@ -607,7 +610,7 @@ Edges are exactly one screen pixel wide at any zoom.
 `DrawMsdfText` records one pass (clear, then the quads) with weight, outline and shadow from a `ui::TextStyle`.
 The shader has a second fragment entry, `PSMsdfTextSdl`, for SDL's GPU renderer (`SDL_GPURenderState`).
 The editor uses it with `--renderer gpu`.
-`prismlab_render_text_test` renders the text at 0.25x, 1x and 8x on each backend.
+`prismlab_render_text_gpu_tests` renders the text at 0.25x, 1x and 8x on each backend.
 It compares the result with the CPU reference and with `tests/golden/msdf_text_zoom_*.png`.
 `--write` rewrites them from the CPU reference.
 

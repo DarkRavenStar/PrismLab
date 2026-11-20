@@ -102,12 +102,12 @@ When it runs out of memory it logs and aborts, because std containers have no ot
 // Application, once:
 core::FrameArenas frames = core::CreateFrameArenas(256ull << 20);                // address space per frame slot
 core::ScratchArenas scratch;
-if (!core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs.ScratchSlotCount(), 1ull << 30)) { /* out of memory or address space */ }  // one slot per thread
+if (!core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs::ScratchSlotCount(jobs), 1ull << 30)) { /* out of memory or address space */ }  // one slot per thread
 core::MemoryContext memory{ .m_Mode = mode, .m_Persistent = core::HeapAllocator(), .m_Frames = &frames, .m_Scratch = &scratch };
 // Every frame, after waiting for the GPU fence of the frame that last used the slot:
 core::BeginFrame(frames);
 // In a system or a job:
-core::ScratchScope temporary(memory, jobs.CurrentScratchSlot());               // rewound at the end of the scope
+core::ScratchScope temporary(memory, jobs::CurrentScratchSlot(jobs));               // rewound at the end of the scope
 material::Lower(graph, catalogue, defaults, options, ir, diagnostics, temporary.m_Allocator);
 render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory));
 ```
@@ -119,7 +119,7 @@ render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory));
 | scratch | `ScratchScope(memory, threadIndex)` | the thread's scratch arena, rewound at the end of the scope | `CrtHeapAllocator()` |
 
 Each thread needs a scratch slot of its own: the arenas have no lock.
-`jobs::JobSystem::CurrentScratchSlot()` gives one to the creator, every worker and every blocking thread.
+`jobs::CurrentScratchSlot()` gives one to the creator, every worker and every blocking thread.
 Any other thread gets `NO_SCRATCH_SLOT`, and its `ScratchScope` takes the persistent heap.
 A debug build asserts when two threads have a scope open on one slot.
 
@@ -130,7 +130,7 @@ In GLOBAL mode every allocation is a C runtime heap block, and its owner frees i
 `Array` and the std containers do this in their destructors, so the same code is correct in both modes.
 
 Scratch memory works with the job system like this.
-The application owns one `ScratchArenas` table with two arenas per thread, indexed by `jobs::JobSystem::CurrentScratchSlot()` (0 is the main thread).
+The application owns one `ScratchArenas` table with two arenas per thread, indexed by `jobs::CurrentScratchSlot()` (0 is the main thread).
 `engine/jobs` does not know about the table.
 A function that receives scratch memory from its caller and needs temporaries of its own passes the caller's arena as `conflict` (`ScratchScope(memory, thread, callerArena)`).
 It then takes the thread's other arena, so its rewind cannot free what it returns.
@@ -413,7 +413,7 @@ Math tests come in three layers, none of them depending on another math library:
    - `Inverse` reports singular matrices
 3. `tests/MathKnownValueTests.cpp`: a small table of hand-derived values, with the derivation written next to each.
    The values cover perspective, orthographic and look-at matrices, a projected point, products, rotations, frustum planes and sphere cases.
-`bench/SimdMathBench.cpp` (target `simd_math_bench`, Release build) prints the scalar and the SIMD time of each function.
+`bench/SimdMathBench.cpp` (target `engine_core_simd_math_bench`, Release build) prints the scalar and the SIMD time of each function.
 
 ## study/StackAllocator.h
 

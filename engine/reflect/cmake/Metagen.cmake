@@ -3,7 +3,7 @@
 # registration code into the target.
 #
 #   metagen_target(<target> HEADERS a.h b.h [TABLES nodes.meta] [SYSTEMS Systems.cpp] [VARIANT table|template]
-#                  [INCLUDE_ROOT <dir>] [BATCH_SIZE <n>] [COMPONENTS])
+#                  [INCLUDE_ROOT <dir>] [BATCH_SIZE <n>] [COMPONENTS] [HLSL_HEADER <file name>])
 #
 # - One custom command per target: OUTPUT is a stamp touched on every run, the generated .meta.cpp files are
 #   BYPRODUCTS that metagen rewrites only when their bytes change (Ninja restat: no spurious recompiles). A depfile
@@ -18,13 +18,20 @@
 #   parsing Registry.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a
 #   batch of 16 compiles in about the time of one file (tools/metagen/BENCHMARKS.md, "Compile cost"). The generated
 #   files themselves are unchanged and stay readable; an edit to one header recompiles its batch.
-# - COMPONENTS: structs tagged //[[meta::struct[.Component = true]]] (or META_STRUCT(component)) also get an entity store component
+# - COMPONENTS: structs marked ENTITIES_COMPONENT() or ENTITIES_TAG() (engine/entities/ComponentCategory.h) also get an entity store component
 #   row (engine/entities/ComponentRow.h) and the target gets MetaRegisterComponents_<target>(entities::World&) and
 #   <target>.components.natvis, the Visual Studio view of the archetypes of these components (linked into every
-#   executable that links the target). The target must link engine::entities.
+#   executable that links the target). The target must link engine::entities. Every header gets
+#   <out>/category/<include path without extension>.category.inl with the entities::COMPONENT_CATEGORY constants of its
+#   marked types (ENTITIES_SINGLETON() too); the folder is a PUBLIC include folder of the target, and the header includes the
+#   file as its last line (#include <scene/entities/EntityComponents.category.inl>), so every user of the types sees them.
+# - HLSL_HEADER: also writes every //[[meta::struct[.Hlsl = true]]] struct of the target as HLSL into <file name> in the output
+#   folder (the shaders `#include` it, so no GPU struct is copied by hand). The target property METAGEN_OUTPUT_DIRECTORY names that
+#   folder (for the shader build's include path); the file is a byproduct of the target's metagen command.
 # - SYSTEMS: files (usually the .cpp that defines them) with functions tagged //[[meta::system[.Stage = ...]]]. Each gets
 #   <stem>.systems.inl in the output folder, which is a private include folder of the target: the file includes it after
-#   its last tagged system (#include "Systems.systems.inl"), so the generated chunk functions call the systems directly. The target gets
+#   its last tagged system (#include "Systems.systems.inl"), so the generated chunk functions call the systems directly.
+#   It also gets <stem>.access.inl, the structs of its .AccessStruct = true systems, which it includes before them. The target gets
 #   MetaRegisterSystems_<target>(entities::Schedule&) (ENTITIES_DECLARE_SYSTEM_MODULE in engine/entities/SystemRaw.h), registering the
 #   systems in SYSTEMS order and tag order. The target must link engine::entities. See tools/metagen/README.md, "Systems".
 
@@ -35,7 +42,7 @@ set_property(CACHE REFLECT_METAGEN_VARIANT PROPERTY STRINGS table template)
 set(REFLECT_METAGEN_BATCH_SIZE "16" CACHE STRING "Generated files per compiled batch file (1 = each file on its own)")
 
 function(metagen_target target)
-    cmake_parse_arguments(ARG "COMPONENTS" "VARIANT;INCLUDE_ROOT;BATCH_SIZE" "HEADERS;TABLES;SYSTEMS" ${ARGN})
+    cmake_parse_arguments(ARG "COMPONENTS" "VARIANT;INCLUDE_ROOT;BATCH_SIZE;HLSL_HEADER" "HEADERS;TABLES;SYSTEMS" ${ARGN})
     if(NOT TARGET metagen)
         message(FATAL_ERROR "metagen_target(${target}): the metagen tool is not part of this build (set ENGINE_METAGEN_DIR)")
     endif()
@@ -99,15 +106,41 @@ function(metagen_target target)
         get_filename_component(stem "${file}" NAME_WLE)
         string(MAKE_C_IDENTIFIER "${stem}" stemId)
         list(APPEND systemInputs "${abs}")
-        list(APPEND systemOutputs "${outDir}/${stemId}.systems.inl")
+        list(APPEND systemOutputs "${outDir}/${stemId}.systems.inl" "${outDir}/${stemId}.access.inl")
         string(APPEND systemArgs "--systems\n\"${abs}\"\n")
     endforeach()
     set(componentsOption "")
     set(natvis "")
+    set(categoryOutputs "")
     if(ARG_COMPONENTS)
         set(componentsOption --components)
         set(natvis "${outDir}/${targetId}.components.natvis")
+        # metagen's rule (src/Driver.cpp): the include path relative to INCLUDE_ROOT without its extension, or the plain
+        # stem for a header outside it.
+        foreach(file IN LISTS ARG_HEADERS)
+            get_filename_component(abs "${file}" ABSOLUTE)
+            file(RELATIVE_PATH includePath "${includeRootAbs}" "${abs}")
+            if(includePath MATCHES "^\\.\\./" OR IS_ABSOLUTE "${includePath}")
+                get_filename_component(categoryBase "${abs}" NAME_WLE)
+            else()
+                get_filename_component(includeDir "${includePath}" DIRECTORY)
+                get_filename_component(includeName "${includePath}" NAME_WLE)
+                if(includeDir)
+                    set(categoryBase "${includeDir}/${includeName}")
+                else()
+                    set(categoryBase "${includeName}")
+                endif()
+            endif()
+            list(APPEND categoryOutputs "${outDir}/category/${categoryBase}.category.inl")
+        endforeach()
     endif()
+    set(hlslOption "")
+    set(hlslHeader "")
+    if(ARG_HLSL_HEADER)
+        set(hlslHeader "${outDir}/${ARG_HLSL_HEADER}")
+        set(hlslOption --hlsl-header "${hlslHeader}")
+    endif()
+    set_target_properties(${target} PROPERTIES METAGEN_OUTPUT_DIRECTORY "${outDir}")
     set(stamp "${outDir}/${targetId}.stamp")
 
     # Inputs go through a response file (long lists, spaces); file(CONFIGURE) rewrites it only when it changes.
@@ -126,9 +159,9 @@ function(metagen_target target)
     endif()
     add_custom_command(
         OUTPUT "${stamp}"
-        BYPRODUCTS ${outputs} ${natvis} ${systemOutputs}
+        BYPRODUCTS ${outputs} ${natvis} ${systemOutputs} ${categoryOutputs} ${hlslHeader}
         COMMAND metagen --out-dir "${outDir}" --target "${targetId}" --variant "${ARG_VARIANT}"
-                --include-root "${ARG_INCLUDE_ROOT}" --stamp "${stamp}" ${componentsOption} ${depfileOption} "@${rsp}"
+                --include-root "${ARG_INCLUDE_ROOT}" --stamp "${stamp}" ${componentsOption} ${hlslOption} ${depfileOption} "@${rsp}"
         DEPENDS ${inputs} ${systemInputs} metagen "${rsp}"
         ${depfileArgs}
         COMMENT "metagen ${target} (${ARG_VARIANT})"
@@ -161,10 +194,54 @@ function(metagen_target target)
         set_source_files_properties(${systemOutputs} PROPERTIES HEADER_FILE_ONLY TRUE)
         target_include_directories(${target} PRIVATE "${outDir}")
     endif()
+    if(categoryOutputs)
+        # Sources only so the build orders every includer after metagen; PUBLIC so users of the types find the file.
+        target_sources(${target} PRIVATE ${categoryOutputs})
+        set_source_files_properties(${categoryOutputs} PROPERTIES HEADER_FILE_ONLY TRUE)
+        target_include_directories(${target} PUBLIC "${outDir}/category")
+    endif()
     target_link_libraries(${target} PRIVATE engine::reflect)
     if(ARG_COMPONENTS AND MSVC)
         # Like engine/undo's natvis: an INTERFACE source reaches every executable that links the target, and CMake passes
         # a .natvis source to the MSVC-style linker as /NATVIS.
         target_sources(${target} INTERFACE "${natvis}")
     endif()
+endfunction()
+
+# metagen_component_lint(<name> MARKED <headers...> FILES <files...> [CREATION_CALLS <names...>])
+# A target, built with ALL, that runs `metagen --lint-components` (tools/metagen/src/LintComponents.cpp) over FILES and
+# fails the build with file:line when a type marked in MARKED is created positionally, by parentheses, held in a named
+# value, or outside a creation call (engine/entities/README.md, "Creating components"). CREATION_CALLS adds function names that
+# take a new component value besides the entity store's own (Add, AddComponent, Spawn, SpawnRow, AddSingleton, SetSingleton).
+# It reruns when metagen or any listed file changes; a clean run touches a stamp.
+function(metagen_component_lint name)
+    cmake_parse_arguments(ARG "" "" "MARKED;FILES;CREATION_CALLS" ${ARGN})
+    if(NOT TARGET metagen)
+        message(FATAL_ERROR "metagen_component_lint(${name}): the metagen tool is not part of this build")
+    endif()
+    set(outDir "${CMAKE_CURRENT_BINARY_DIR}/metagen/${name}")
+    set(stamp "${outDir}/${name}.stamp")
+    set(rspBody "--lint-components\n")
+    foreach(header IN LISTS ARG_MARKED)
+        get_filename_component(abs "${header}" ABSOLUTE)
+        string(APPEND rspBody "--marked\n\"${abs}\"\n")
+    endforeach()
+    foreach(call IN LISTS ARG_CREATION_CALLS)
+        string(APPEND rspBody "--creation-call\n${call}\n")
+    endforeach()
+    set(files "")
+    foreach(file IN LISTS ARG_FILES)
+        get_filename_component(abs "${file}" ABSOLUTE)
+        list(APPEND files "${abs}")
+        string(APPEND rspBody "\"${abs}\"\n")
+    endforeach()
+    set(rsp "${outDir}/${name}.rsp")
+    file(CONFIGURE OUTPUT "${rsp}" CONTENT "${rspBody}" @ONLY)
+    add_custom_command(
+        OUTPUT "${stamp}"
+        COMMAND metagen "@${rsp}" --stamp "${stamp}"
+        DEPENDS metagen "${rsp}" ${ARG_MARKED} ${files}
+        COMMENT "metagen --lint-components ${name}"
+        VERBATIM)
+    add_custom_target(${name} ALL DEPENDS "${stamp}")
 endfunction()

@@ -681,7 +681,7 @@ void ShaderServiceDestroy(ShaderService* service)
     }
     if (service->m_Jobs != nullptr)
     {
-        service->m_Jobs->Wait(service->m_Pending);  // every submitted job holds a pointer to the service
+        jobs::Wait(*service->m_Jobs, service->m_Pending);  // every submitted job holds a pointer to the service
     }
     DxcLibraryUnload(service->m_Library);
     if (service->m_OwnsWorkDirectory && !service->m_WorkDirectory.empty())
@@ -808,8 +808,9 @@ void SubmitShader(ShaderService& service, const ShaderRequest& request)
     ShaderService* const servicePointer = &service;
     if (service.m_Jobs != nullptr)
     {
-        service.m_Jobs->SubmitBlocking
+        jobs::SubmitBlocking
         (
+            *service.m_Jobs,
             "shader.compile",
             &service.m_Pending,
             [servicePointer, job]
@@ -841,7 +842,7 @@ void WaitIdle(ShaderService& service)
 {
     if (service.m_Jobs != nullptr)
     {
-        service.m_Jobs->Wait(service.m_Pending);
+        jobs::Wait(*service.m_Jobs, service.m_Pending);
     }
 }
 

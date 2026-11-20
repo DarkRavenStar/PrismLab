@@ -249,8 +249,9 @@ TEST_CASE("file watcher: polled from a job, with no thread of its own")
     {
         jobs::Counter counter;
         WatchedFolder* watched = &folder;
-        jobSystem.Submit
+        jobs::Submit
         (
+            jobSystem,
             "PollFileWatcher",
             &counter,
             [watched]
@@ -258,7 +259,7 @@ TEST_CASE("file watcher: polled from a job, with no thread of its own")
                 watched->PollOnce();
             }
         );
-        jobSystem.Wait(counter);
+        jobs::Wait(jobSystem, counter);
         std::this_thread::sleep_for(POLL_INTERVAL);
     }
 

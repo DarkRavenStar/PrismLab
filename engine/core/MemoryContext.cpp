@@ -154,7 +154,7 @@ namespace core
             CORE_ASSERT_MESSAGE
             (
                 owner == 0 || owner == CurrentScratchThreadToken(),
-                "two threads use one scratch slot at once: take the slot from jobs::JobSystem::CurrentScratchSlot"
+                "two threads use one scratch slot at once: take the slot from jobs::CurrentScratchSlot"
             );
         }
 #endif

@@ -67,7 +67,7 @@ if(PRISMLAB_BUILD_TESTS)
     target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/tests")
     engine_add_benchmark(prismlab_material_bench SOURCES bench/MaterialBench.cpp LIBS prismlab::material)
     # Where a shader compile spends its time: dxc child process against in-process dxcompiler (source/material/BENCHMARKS.md).
-    engine_add_benchmark(prismlab_dxc_bench SOURCES bench/DxcBench.cpp LIBS prismlab::material)
+    engine_add_benchmark(prismlab_material_dxc_bench SOURCES bench/DxcBench.cpp LIBS prismlab::material)
     # Allocator modes (passed / global) on the material and frame graph compilers: engine/core/BENCHMARKS.md.
-    engine_add_benchmark(prismlab_allocator_bench SOURCES bench/AllocatorModesBench.cpp LIBS prismlab::material prismlab::render_core engine::core_study)
+    engine_add_benchmark(prismlab_material_allocator_bench SOURCES bench/AllocatorModesBench.cpp LIBS prismlab::material prismlab::render_core engine::core_study)
 endif()

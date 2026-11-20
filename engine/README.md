@@ -8,7 +8,7 @@ There is no project-wide prefix: the module name is the namespace.
 | Target | Folder | Namespace | What |
 |---|---|---|---|
 | `engine::core` | [core](core/README.md) | `core::` | types, assert, log, Arena, Array, HandlePool, ListSpan, FNV-1a (names), XXH3 (byte ranges); `engine::core_study` holds the stack and block allocators, Pool, StringPool and the tracking allocator (tests and benchmarks only) |
-| `engine::test` | [test](test/README.md) | `test::` | `TEST_CASE`, `TEST_CHECK`, runner (exit code = failed tests); modules being converted to [doctest](https://github.com/doctest/doctest) use `engine::doctest` instead |
+| `engine::doctest` | [test](test/README.md) | doctest | `TEST_CASE`, `CHECK`, `REQUIRE` and one shared `main` ([doctest](https://github.com/doctest/doctest)); every test executable uses it through `engine_add_tests`; exit code 0 or 1 |
 | `engine::platform` | [platform](platform/README.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, bundled assets, virtual memory, file change notification, crash files (Windows, Linux, Android, HarmonyOS) |
 | `engine::profile` | [profile](profile/README.md) | `profile::` | zones, frame marks, plots through Tracy; in-process zone statistics |
 | `engine::compress` | [compress](compress/README.md) | `compress::` | block-parallel compression on zstd (job system for the blocks, allocator for the contexts) |
@@ -20,7 +20,7 @@ There is no project-wide prefix: the module name is the namespace.
 | `engine::ui`, `engine::ui_text` | [ui](ui/README.md) | `ui::` | theme, colours, fonts, the zoomable node canvas on Dear ImGui, sharp text at every zoom |
 The `u8 .. f64` aliases stay global, like reference engine's `uint32`.
 Everything else lives in its module namespace.
-Macros carry the module: `CORE_ASSERT`, `CORE_LOG_INFO`, `PROFILE_ZONE`, `PROFILE_FRAME`, `TEST_CASE`, `TEST_CHECK`.
+Macros carry the module: `CORE_ASSERT`, `CORE_LOG_INFO`, `PROFILE_ZONE`, `PROFILE_FRAME`; tests use doctest (`TEST_CASE`, `CHECK`).
 
 ## Build and test (Windows)
 

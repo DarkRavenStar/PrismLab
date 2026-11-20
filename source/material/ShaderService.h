@@ -22,7 +22,7 @@
 
 namespace jobs
 {
-class JobSystem;
+struct JobSystem;
 }  // namespace jobs
 
 namespace material
@@ -89,7 +89,7 @@ std::string FindDxc();
 // and on other platforms. The application calls it once and passes the result in ShaderServiceDesc::m_DxilFolder.
 std::string FindDxilFolder();
 
-// Compiles run on the blocking lane of `jobSystem` (jobs::JobSystem::SubmitBlocking; its m_BlockingThreadCount is the number of
+// Compiles run on the blocking lane of `jobSystem` (jobs::SubmitBlocking; its m_BlockingThreadCount is the number of
 // compiles at the same time). The system must outlive the service. Null: each compile runs on the thread that submits it.
 ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem);
 void ShaderServiceDestroy(ShaderService* service);
