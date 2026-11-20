@@ -24,6 +24,13 @@
 
 #ifdef _WIN32
 #include <windows.h>
+
+// MinGW's winreg.h does not declare it. Value from the Windows SDK winreg.h, documented for RegGetValue's dwFlags:
+// https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-reggetvaluea (RRF_SUBKEY_WOW6432KEY = 0x00020000,
+// read the 32-bit registry view of the key).
+#ifndef RRF_SUBKEY_WOW6432KEY
+#define RRF_SUBKEY_WOW6432KEY 0x00020000
+#endif
 #else
 #include <cerrno>
 #include <csignal>

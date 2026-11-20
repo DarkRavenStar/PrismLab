@@ -5,6 +5,13 @@
 #include <cstring>
 #include <thread>
 
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#endif
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
+
 #include <platform/CrashHandler.h>
 
 namespace
@@ -14,6 +21,21 @@ namespace
     constexpr int EXIT_DID_NOT_CRASH = 42;
     constexpr int EXIT_CLEAN = 0;
     constexpr u32 RECURSION_BUFFER_BYTES = 1024;
+
+    // The kernel core dump is not under test (the handler writes its own report). Under WSL every crash of this program wrote a
+    // 0.4-1.7 GB dump into %TEMP%\wsl-crashes until the WSL service fell over. WSL routes dumps through a pipe handler, and
+    // the kernel ignores a zero RLIMIT_CORE for a piped dump, so the process is also marked not dumpable, which skips the
+    // dump however it is routed. The crash handler under test still runs.
+    void DisableKernelCoreDump()
+    {
+#if !defined(_WIN32)
+        const rlimit noCore = { .rlim_cur = 0, .rlim_max = 0 };
+        setrlimit(RLIMIT_CORE, &noCore);
+#endif
+#if defined(__linux__)
+        prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+#endif
+    }
 
     void CrashWithBadPointer()
     {
@@ -54,6 +76,8 @@ int main(int argumentCount, char** arguments)
     {
         return EXIT_BAD_ARGUMENTS;
     }
+
+    DisableKernelCoreDump();
 
     platform::CrashHandler handler;
     platform::CrashHandlerDesc desc;
