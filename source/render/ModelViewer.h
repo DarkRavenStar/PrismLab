@@ -175,7 +175,7 @@ void ViewerSetGraphMaterial
     const std::string& materialHlsl,
     const std::vector<material::Vec4>& parameters
 );
-// Binds an RGBA8 image to the graph texture slot 0..MATERIAL_TEXTURE_SLOTS-1 (prism_texture); runs its own short frame.
+// Binds an RGBA8 image to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture); runs its own short frame.
 bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height);
 // A value edit of the graph's parameter block: no recompile.
 void ViewerSetGraphParameter(ModelViewer& viewer, u32 slot, const material::Vec4& value);

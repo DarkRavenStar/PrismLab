@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "AnnotateCommand.h"
 #include "CodeFormat.h"
-#include "ParallelFor.h"
+#include <FileIo.h>
+#include <ParallelFor.h>
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -30,7 +30,6 @@ namespace
 constexpr int EXIT_OK = 0;
 constexpr int EXIT_CHANGES = 1; // --check found a file that needs formatting
 constexpr int EXIT_ERROR = 2;
-constexpr std::size_t READ_CHUNK = 1 << 16;
 
 struct Config
 {
@@ -48,40 +47,9 @@ struct Config
     unsigned m_JobCount = 0;
 };
 
-bool ReadStream(std::FILE* file, std::string& out)
-{
-    out.clear();
-    char buffer[READ_CHUNK];
-    std::size_t got = 0;
-    while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
-    {
-        out.append(buffer, got);
-    }
-    return !std::ferror(file);
-}
-
-bool ReadFileContents(const std::string& path, std::string& out)
-{
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (!file)
-    {
-        return false;
-    }
-    const bool ok = ReadStream(file, out);
-    std::fclose(file);
-    return ok;
-}
-
-bool WriteFileContents(const std::string& path, const std::string& data)
-{
-    std::FILE* file = std::fopen(path.c_str(), "wb");
-    if (!file)
-    {
-        return false;
-    }
-    const bool ok = std::fwrite(data.data(), 1, data.size(), file) == data.size();
-    return std::fclose(file) == 0 && ok;
-}
+using toolscommon::ReadFileContents;
+using toolscommon::ReadStream;
+using toolscommon::WriteFileContents;
 
 std::string g_clangFormatStyle;  // --clang-format-style=FILE: use this .clang-format instead of searching from the file
 
@@ -406,7 +374,7 @@ bool FormatPipeline(
     const codeformat::FormatOptions& passOptions = config.m_Options;
     const bool needsRounds =
         !config.m_ClangFormatExecutable.empty() && config.m_Options.ranges.empty() &&
-        (passOptions.m_BraceOwnLine || passOptions.m_ExpandInitializer || passOptions.m_BlankBetweenBlocks);
+        (passOptions.m_BraceOwnLine || passOptions.m_ExpandInitializer || passOptions.m_BlankBetweenBlocks || passOptions.m_MoveAnonymousNamespace);
     for (int round = 1; needsRounds && changedFlags && round < MAX_PIPELINE_ROUNDS; ++round)
     {
         std::string next;
@@ -642,10 +610,6 @@ int main(int argc, char** argv)
     _setmode(_fileno(stdout), _O_BINARY);
     _setmode(_fileno(stdin), _O_BINARY);
 #endif
-    if (argc > 1 && std::string(argv[1]) == "annotate")
-    {
-        return codeformat::RunAnnotate(argc - 2, argv + 2);
-    }
     Config config;
     if (const int code = ParseCommandLine(argc, argv, config))
     {
@@ -696,11 +660,11 @@ int main(int argc, char** argv)
     std::vector<unsigned char> changed(fileCount, 0);
     std::vector<unsigned char> failed(fileCount, 0);
     std::atomic<bool> anyFailure{ false };
-    const unsigned workers = codeformat::ResolveWorkerCount(config.m_JobCount, fileCount);
+    const unsigned workers = toolscommon::ResolveWorkerCount(config.m_JobCount, fileCount);
     std::vector<codeformat::Workspace> workspaces(workers);
     std::vector<std::string> outputs(fileCount);
 
-    codeformat::ParallelFor
+    toolscommon::ParallelFor
     (
         fileCount,
         workers,

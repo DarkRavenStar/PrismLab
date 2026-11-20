@@ -21,21 +21,23 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_PRESETS = ("msvc-asan", "linux-clang-asan-ubsan", "linux-clang-tsan")
+
+# The tools share tools/tool_common.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
+# six lines open every tool; tool_common.load_tool loads the others).
+tool_common = sys.modules.get("tool_common")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
+    tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
+toolchains = tool_common.load_tool("toolchains")
+DEFAULT_PRESETS = toolchains.SANITIZER_PRESETS
 SANITIZER_LABELS = "stress|fuzz"
 EXCLUDED_TESTS = ""  # a ctest -E pattern; empty = nothing excluded. A non-empty pattern must match a test (see exclusion_matches)
 TEST_TIMEOUT_SECONDS = 900  # per ctest test: sanitized code runs 2x to 15x slower
-STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600}
+STEP_TIMEOUT_SECONDS = toolchains.STEP_TIMEOUT_SECONDS
 # ASan: container-overflow checks need an instrumented standard library; SDL and other prebuilt DLLs are not instrumented.
 ASAN_ENV = "ASAN_OPTIONS=detect_container_overflow=0:abort_on_error=0"
 TSAN_ENV = "TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1"
-
-
-def load_toolchains():
-    spec = importlib.util.spec_from_file_location("toolchains", ROOT / "tools" / "toolchains.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def exclusion_matches(listing, pattern):
@@ -97,7 +99,6 @@ def main():
     options = parser.parse_args()
     if options.selftest:
         return selftest()
-    toolchains = load_toolchains()
     log_dir = ROOT / "build" / "check-logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     failed = 0

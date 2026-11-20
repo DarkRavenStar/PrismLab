@@ -25,13 +25,20 @@ import importlib.util
 import os
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# The tools share tools/tool_common.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
+# six lines open every tool; tool_common.load_tool loads the others).
+tool_common = sys.modules.get("tool_common")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
+    tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
 WORKSPACE = ROOT.parent  # the folder that holds prismlab, engine, .tooling
 SDL_DIR = ROOT / "thirdparty" / "sdl"
 PACKAGE = "org.prismlab.editor"
@@ -46,7 +53,6 @@ COMPILE_SDK = 36
 ABIS = ("x86_64", "arm64-v8a")
 FRAMES_LOG = "rendered 3 frames"  # printed by source/editor/main.cpp through core::Log (logcat tag "engine")
 WINDOWS = os.name == "nt"
-PNG_SIGNATURE = bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10])
 
 
 def first_existing(candidates):
@@ -167,10 +173,7 @@ def replace_once(text, old, new):
 def host_metagen():
     """metagen built for this machine (tools/toolchains.py host-metagen): the APK's CMake run generates its reflection code
     with it, because a metagen built for Android could not run here."""
-    spec = importlib.util.spec_from_file_location("toolchains", ROOT / "tools" / "toolchains.py")
-    toolchains = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(toolchains)
-    path, log = toolchains.host_metagen()
+    path, log = tool_common.load_tool("toolchains").host_metagen()
     if path is None:
         raise SystemExit("android.py: could not build tools/metagen for this machine:\n" + "\n".join(log.strip().splitlines()[-25:]))
     return path
@@ -260,10 +263,11 @@ def screencap(found, serial, path):
     """Screenshot of the emulator display (what is really on screen) through adb exec-out screencap."""
     command = [str(found["adb"]), "-s", serial, "exec-out", "screencap", "-p"]
     data = subprocess.run(command, env=environment(found), capture_output=True, timeout=60).stdout
-    if data[:8] != PNG_SIGNATURE:
+    header = tool_common.read_png_header(data)
+    if header is None:
         return f"screencap FAILED ({len(data)} bytes)"
     path.write_bytes(data)
-    width, height = struct.unpack(">II", data[16:24])
+    width, height = header[:2]
     return f"screenshot {path.relative_to(ROOT).as_posix()} ({width}x{height}, {len(data) // 1024} KiB)"
 
 
@@ -524,7 +528,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         for png in [name for name in listing.split() if name.endswith(".png")]:
             data = subprocess.run([str(found["adb"]), "-s", serial, "exec-out", "run-as", PACKAGE, "cat", f"{INTERNAL_DIR}/out/{png}"],
                                   env=environment(found), capture_output=True, timeout=60).stdout
-            good = data[:8] == PNG_SIGNATURE
+            good = tool_common.read_png_header(data) is not None
             if good:
                 (RENDER_LOG_DIR / ("android-" + png)).write_bytes(data)
             report.append(f"pulled {png}: " + (f"{len(data) // 1024} KiB" if good else "NOT A PNG"))

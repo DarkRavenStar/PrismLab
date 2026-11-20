@@ -26,7 +26,7 @@ struct StressPanel
     i32 m_DisplayMode = 0;  // 0 = top-down map, 1 = the renderer's 3D picture
     bool m_ShowsInViewport = false;  // show the 3D picture (with the statistics overlay) in the Viewport panel
 
-    // The 3D picture: the panel asks for it (m_WantPicture), the host renders it (StressGpu.h) and stores the texture.
+    // The 3D picture: the panel asks for it (m_WantsPicture), the host renders it (StressGpu.h) and stores the texture.
     bool m_WantsPicture = false;
     u64 m_TextureId = 0;  // ImTextureID, 0 = none
     u32 m_TextureWidth = 0;

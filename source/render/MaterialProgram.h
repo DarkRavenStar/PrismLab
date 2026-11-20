@@ -1,7 +1,7 @@
 // source/render/MaterialProgram.h
 // Compiled materials on the GPU. A material graph is lowered to IR (source/material), the IR becomes HLSL, this file wraps
 // the HLSL with the renderer's vertex shader and lighting, DXC compiles it through material::ShaderService (asynchronously,
-// cached, last known good kept), and the result becomes a pipeline the forward renderer draws with (Renderer::m_Override).
+// cached, last known good kept), and the result becomes a pipeline the forward renderer draws with (Renderer::m_MaterialBinding).
 //
 // Binding contract with the generated HLSL (source/material/README.md, "Shader API"), checked against SDL main of 2026-10-25 (dedb925):
 //   fragment uniform slot 0  cbuffer MaterialParams : register(b0, space3)   float4 g_MaterialParams[N]   (edit = rewrite it)
@@ -14,11 +14,11 @@
 // stub), so the contract is exercised by tests only.
 //
 // USAGE:
-//   material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDir = cacheDir });
+//   material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = cacheDir });
 //   render::MaterialProgram program;
 //   render::SubmitMaterial(program, device, *service, materialId, ir);   // returns at once
 //   while (render::PollMaterial(program) == render::MaterialProgramState::COMPILING) { /* draw with the last good one */ }
-//   renderer.m_Override = render::MakeMaterialBinding(program);             // draws with it
+//   renderer.m_MaterialBinding = render::MakeMaterialBinding(program);             // draws with it
 //   render::SetMaterialParameter(program, slot, { 0.5f });                  // a value edit: no recompile
 #pragma once
 
@@ -55,7 +55,7 @@ struct MaterialProgram
     bool m_WantsSurfaceDump = false;
     std::vector<f32> m_Parameters;  // float4 per slot: the block that matches the pipelines in use
     std::vector<f32>
-        m_PendingParameters;  // the block of the newest submit; becomes m_Params when its pipelines are ready
+        m_PendingParameters;  // the block of the newest submit; becomes m_Parameters when its pipelines are ready
     ShaderHandle m_LitVertexShader;
     ShaderHandle m_LitFragmentShader;
     ShaderHandle m_DumpVertexShader;
@@ -91,7 +91,7 @@ void SubmitMaterialHlsl
     bool wantsSurfaceDump
 );
 
-// Queues the four compiles (lit vertex, lit pixel, and with `withDump` the surface-dump pair). Keeps the previous pipelines.
+// Queues the four compiles (lit vertex, lit pixel, and with `wantsSurfaceDump` the surface-dump pair). Keeps the previous pipelines.
 void SubmitMaterial
 (
     MaterialProgram& program,
@@ -106,7 +106,7 @@ MaterialProgramState PollMaterial(MaterialProgram& program);
 // Blocks until the service is idle, then polls.
 MaterialProgramState WaitMaterial(MaterialProgram& program);
 void SetMaterialParameter(MaterialProgram& program, u32 slot, const material::Vec4& value);
-// Binds an RGBA8 texture (CreateTexture, UploadToTexture) to slot 0..TEXTURE_SLOTS-1; the program does not own it.
+// Binds an RGBA8 texture (CreateTexture, UploadToTexture) to slot 0..TEXTURE_SLOT_COUNT-1; the program does not own it.
 void SetMaterialTexture(MaterialProgram& program, u32 slot, TextureHandle texture);
 void DestroyMaterial(MaterialProgram& program);
 
@@ -158,7 +158,7 @@ struct DumpInputs
 };
 DumpInputs MakeDumpInputs(u32 x, u32 y, u32 size);
 
-// Evaluates the compiled material at every pixel of a size x size grid on the GPU (needs `withDump`). Row-major, top row
+// Evaluates the compiled material at every pixel of a size x size grid on the GPU (needs `wantsSurfaceDump`). Row-major, top row
 // first. False when the program is not ready or the device cannot render RGBA32F.
 bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>& out);
 }  // namespace render

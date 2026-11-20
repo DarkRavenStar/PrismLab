@@ -6,7 +6,7 @@ function(prismlab_dep_dir name outVar)
     string(TOUPPER "${name}" upper)
     if(DEFINED PRISMLAB_DEP_${upper}_DIR AND NOT "${PRISMLAB_DEP_${upper}_DIR}" STREQUAL "")
         set(dir "${PRISMLAB_DEP_${upper}_DIR}")
-    elseif(name STREQUAL "engine")
+    elseif(name STREQUAL "engine")  # engine is a folder of this repository; only a PRISMLAB_DEP_ENGINE_DIR junction replaces it
         set(dir "${CMAKE_SOURCE_DIR}/engine")
     else()
         set(dir "${CMAKE_SOURCE_DIR}/thirdparty/${name}")

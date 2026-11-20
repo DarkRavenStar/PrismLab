@@ -41,7 +41,7 @@ struct WorkspaceOptions
     const char* m_Scene = "pbr";  // falls back to "material" when the build has no material catalogue
     const char* m_OpenPanel = "";        // "palette" or "search": open that popup on the first frames
     const char* m_SelectNodes = "";      // comma separated node indices to select on the first frame
-    bool m_HasZoom = false;        // frame the view at this zoom (around m_Focus, or the middle of the graph)
+    bool m_HasZoom = false;        // frame the view at this zoom (around m_FocusNode, or the middle of the graph)
     f32 m_Zoom = 1.0f;
     i32 m_FocusNode = -1;
     bool m_ShouldResetLayout = false;     // rebuild the default dock layout even if imgui.ini has one

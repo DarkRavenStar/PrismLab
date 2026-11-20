@@ -25,14 +25,8 @@ if(ENGINE_BUILD_TESTS)
     engine_embed_manifest(jobs_bench)
 
     # Frame-shaped latency and stack, HELP against SUSPEND_FIBER: jobs_frame_bench [--threads 2,4,...] [--frames N].
-    add_executable(jobs_frame_bench bench/JobsFrameBench.cpp)
-    target_link_libraries(jobs_frame_bench PRIVATE engine::jobs)
-    engine_target_warnings(jobs_frame_bench)
-    engine_embed_manifest(jobs_frame_bench)
+    engine_add_benchmark(jobs_frame_bench SOURCES bench/JobsFrameBench.cpp LIBS engine::jobs)
 
     # Burst latency with idle gaps (sleep / wake-up cost): jobs_burst_bench [workers] [rounds].
-    add_executable(jobs_burst_bench bench/JobsBurstBench.cpp)
-    target_link_libraries(jobs_burst_bench PRIVATE engine::jobs)
-    engine_target_warnings(jobs_burst_bench)
-    engine_embed_manifest(jobs_burst_bench)
+    engine_add_benchmark(jobs_burst_bench SOURCES bench/JobsBurstBench.cpp LIBS engine::jobs)
 endif()

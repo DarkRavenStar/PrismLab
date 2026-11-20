@@ -22,8 +22,14 @@ function(metagen_target_warnings target)
     endif()
 endfunction()
 
+# The shared helpers (file reading and writing, the worker pool): tools/common, header-only.
+if(NOT TARGET tools_common)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../common tools_common)
+endif()
+
 add_library(metagen_core STATIC src/Lexer.cpp src/ParseHeader.cpp src/ParseTable.cpp src/Emit.cpp src/Driver.cpp)
 target_include_directories(metagen_core PUBLIC src)
+target_link_libraries(metagen_core PUBLIC tools_common)
 target_compile_features(metagen_core PUBLIC cxx_std_20)
 metagen_target_warnings(metagen_core)
 if(NOT WIN32)

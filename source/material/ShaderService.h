@@ -2,11 +2,11 @@
 // Asynchronous HLSL -> DXIL / SPIR-V compilation with DXC, a content-hash shader cache (memory + disk), cancellation
 // of superseded requests and last-known-good results per material key.
 // USAGE:
-//   material::ShaderServiceDesc desc { .m_CacheDir = "<user cache folder>/shaders" };   // m_Dxc empty: FindDxc()
+//   material::ShaderServiceDesc desc { .m_CacheDirectory = "<user cache folder>/shaders" };   // m_DxcPath empty: FindDxc()
 //   material::ShaderService* service = material::ShaderServiceCreate(desc, &jobSystem);
-//   material::Submit(*service, { .m_Key = materialId, .m_Hlsl = text, .m_Target = material::ShaderTarget::SPIRV });
+//   material::SubmitShader(*service, { .m_Key = materialId, .m_Hlsl = text, .m_Target = material::ShaderTarget::SPIRV });
 //   material::ShaderResult r;
-//   material::Query(*service, materialId, material::ShaderTarget::SPIRV, &r);  // READY / COMPILING / FAILED + last good
+//   material::QueryShader(*service, materialId, material::ShaderTarget::SPIRV, &r);  // READY / COMPILING / FAILED + last good
 //   material::ShaderServiceDestroy(service);
 // A newer Submit with the same key and target cancels the older request: a queued one is skipped, a running dxc process is
 // terminated, a running in-process compile finishes and its result is discarded.

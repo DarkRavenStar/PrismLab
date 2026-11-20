@@ -4,8 +4,8 @@
 // Lower -> Optimize -> HLSL, with diagnostics shown on the offending node and per-node thumbnails computed by the CPU
 // interpreter (cached by a content hash of the node's upstream IR, so only dirty nodes are evaluated again).
 //
-// USAGE (renderer side): `const editor::MaterialResult* m = workspace.m_Doc->Material();` after DrawWorkspace; when
-// m->m_Version changed, rebuild the preview pipeline from m->m_Hlsl and upload m->m_Params as the material constant buffer
+// USAGE (renderer side): `const editor::MaterialResult* m = workspace.m_Document->Material();` after DrawWorkspace; when
+// m->m_Version changed, rebuild the preview pipeline from m->m_Hlsl and upload m->m_Parameters as the material constant buffer
 // (source/material/README.md "Shader API"). While m->m_Ok is false the fields are the last good compile.
 #pragma once
 

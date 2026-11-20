@@ -2,7 +2,7 @@
 
 PrismLab is a node-based material and scene editor with a GPU-driven PBR renderer. It is built on a small data-oriented C++20 engine.
 In the editor you draw a node graph that uses the OpenPBR parameter names. PrismLab compiles it to HLSL (DXIL and SPIR-V) and shows the result live in a viewport.
-Rendering uses SDL3's GPU API, so the same code runs on Direct3D 12, Vulkan and Metal.
+Rendering uses SDL3's GPU API, so the same code runs on Direct3D 12 and Vulkan (a native Vulkan 1.3 backend sits beside it).
 
 ![Material graph with a live PBR preview](docs/screenshots/pbr_live.png)
 
@@ -52,12 +52,14 @@ flowchart TD
     subgraph app["source/"]
         editor["editor: dock panels, node canvas, inspector"]
         material["material: graph to HLSL compiler and interpreter"]
+        scene["scene: editor scene as tables or entity store"]
         render["render: SDL GPU renderer, frame graph, culling, glTF, IBL"]
     end
     subgraph engine["engine/"]
         ui["ui: canvas and theme"]
         graph["graph: typed node graph with undo"]
         reflect["reflect: generated type tables, JSON"]
+        entities["entities: archetype entity store"]
         jobs["jobs: work-stealing job system"]
         profile["profile: zones and traces"]
         core["core: types, memory, handles"]
@@ -67,9 +69,13 @@ flowchart TD
     editor --> render
     editor --> ui
     editor --> graph
+    editor --> scene
+    scene --> entities
+    scene --> render
     material --> graph
     material --> reflect
     render --> jobs
+    entities --> jobs
     ui --> core
     graph --> core
     reflect --> core
@@ -86,19 +92,20 @@ The layers, ownership, and how jobs, reflection, profiling and the frame graph f
 
 | Folder | What |
 |---|---|
-| [engine/](engine/README.md) | Reusable engine modules: `core`, `profile`, `jobs`, `compress`, `graph`, `reflect`, `ui`, `test` |
+| [engine/](engine/README.md) | Reusable engine modules: `core`, `platform`, `profile`, `jobs`, `compress`, `entities`, `graph`, `undo`, `reflect`, `ui`, `test` |
 | [source/editor](source/editor) | The editor application: panels, canvas document, entry point |
 | [source/material](source/material/README.md) | Material graph compiler and interpreter |
+| [source/scene](source/scene/README.md) | The editor scene as DOD tables or as an entity store world |
 | [source/render](source/render/README.md) | Renderer, frame graph, GPU culling, glTF and IBL |
 | [source/cli](source/cli) | Command-line front end |
 | [tools/](tools/README.md) | `metagen`, `codeformat`, the VS Code extension, build and test scripts |
 | [platform/android](platform/android/README.md) | Android project template driven by `tools/android.py` |
-| [docs/](docs) | Coding standard, manual test list, platform status, research notes |
-| [thirdparty/](THIRD_PARTY_NOTICES.md) | SDL3, Dear ImGui, doctest (submodules) and vendored single-file libraries |
+| [docs/](docs) | Architecture, coding standard, manual test list, platform status |
+| [thirdparty/](THIRD_PARTY_NOTICES.md) | SDL3, Dear ImGui, doctest, mimalloc (submodules) and vendored single-file libraries |
 
 ## Build
 
-Clone with submodules (SDL3, Dear ImGui and doctest):
+Clone with submodules (SDL3, Dear ImGui, doctest and mimalloc):
 
 ```bash
 git clone --recursive https://github.com/<owner>/prismlab.git
@@ -107,7 +114,7 @@ cd prismlab
 
 You need CMake 3.25 or newer (3.22 for Android), Ninja or Visual Studio, Python 3 and a C++20 compiler.
 Shaders are compiled with DXC, which comes with the Vulkan SDK or the Windows SDK.
-The tools look for it in `$VULKAN_SDK`, `$PRISMLAB_DXC` and `PATH`.
+`tools/compile_shaders.py` looks for it in `--dxc`, the `DXC` environment variable, `$VULKAN_SDK/Bin` and `PATH`; the editor's shader service reads `PRISMLAB_DXC` as well.
 
 ### Windows
 

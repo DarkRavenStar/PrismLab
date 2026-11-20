@@ -32,11 +32,11 @@ namespace editor
 struct NodeType;
 
 // Result of compiling the document as a material (material documents only). The renderer consumes it: m_Hlsl is the
-// self-contained text of source/material (EvaluateMaterial), m_Params the constant buffer (float4 per slot).
+// self-contained text of source/material (EvaluateMaterial), m_Parameters the constant buffer (float4 per slot).
 struct MaterialResult
 {
     u64 m_Version =
-        0;  // increases when the HLSL text of a successful compile changed (value edits only change m_Params)
+        0;  // increases when the HLSL text of a successful compile changed (value edits only change m_Parameters)
     bool m_IsOk = false;  // the newest edit compiled; when false the fields below are the last good result
     u32 m_ErrorCount = 0;  // diagnostics of the newest edit
     u32 m_InstructionCount = 0;

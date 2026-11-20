@@ -148,13 +148,26 @@ struct EmitOptions
     std::string m_IncludePath; // what the generated file writes in #include "..."
     std::string m_Stem;        // file stem made into an identifier
     std::string m_SourcePath;  // for comments and record source info
+    bool m_EmitComponents = false;  // --components: entity store component rows (engine/entities/ComponentRow.h) for tagged components
 };
 
 // Generated <stem>.meta.cpp text for one parsed file.
 std::string EmitFile(const FileModel& model, const EmitOptions& options);
 
-// Generated <target>.registry.meta.cpp: one function calling every file's registration function.
-std::string EmitRegistry(std::string_view target, const std::vector<std::string>& stems);
+// Generated <target>.registry.meta.cpp: one function calling every file's registration function, and with
+// `emitComponents` also MetaRegisterComponents_<target>(entities::World&) calling every file's component rows.
+std::string EmitRegistry(std::string_view target, const std::vector<std::string>& stems, bool emitComponents = false);
+
+// One component of a target, for the debugger view of a COMPONENTS run.
+struct ComponentName
+{
+    std::string m_QualifiedName;
+    uint32_t m_Id = 0;
+};
+
+// Generated <target>.components.natvis: the Visual Studio view of entities::Archetype with one typed array per component
+// column of this target's components (the column's id picks the type).
+std::string EmitComponentNatvis(std::string_view target, const std::vector<ComponentName>& components);
 
 // "my-file.v2" -> "my_file_v2" (stable: used in function names).
 std::string MakeIdentifier(std::string_view text);
@@ -168,6 +181,23 @@ constexpr uint64_t Fnv1a64(std::string_view text, uint64_t hash = 0xcbf29ce48422
     }
     return hash;
 }
+
+// 32-bit FNV-1a (same as core::Fnv1a32): the entity store component id of a qualified name (engine/entities/ComponentRow.h).
+constexpr uint32_t Fnv1a32(std::string_view text, uint32_t hash = 0x811c9dc5u)
+{
+    for (char c : text)
+    {
+        hash = (hash ^ static_cast<uint8_t>(c)) * 0x01000193u;
+    }
+    return hash;
+}
+
+// True for a struct tagged as an entity store component: //[[meta::struct[.Component = true]]] or META_STRUCT(component).
+bool IsComponent(const TypeDeclaration& type);
+
+// True for a component whose only tag is the component marker: in a COMPONENTS run it gets a component row and no
+// reflection table (its field types need not be reflected).
+bool IsComponentOnly(const TypeDeclaration& type);
 
 // Fast 64-bit content hash for the cache (8 bytes per step; not FNV, which is one byte per step).
 uint64_t HashBytes(const void* data, size_t size, uint64_t seed);
@@ -185,6 +215,7 @@ struct RunOptions
     unsigned m_JobCount = 0; // 0 = hardware threads
     bool m_UseCache = true;
     bool m_IsCheckOnly = false; // write nothing; exit code 1 when an output would change
+    bool m_EmitComponents = false; // --components: entity store component rows and <target>.components.natvis
     bool m_IsVerbose = false;
 };
 

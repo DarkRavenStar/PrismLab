@@ -67,6 +67,13 @@ std::string Hex64(uint64_t value)
     return buffer;
 }
 
+std::string Hex32(uint32_t value)
+{
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "0x%08xu", static_cast<unsigned>(value));
+    return buffer;
+}
+
 uint32_t FieldFlagsOf(const FieldDeclaration& field)
 {
     uint32_t flags = 0;
@@ -251,6 +258,78 @@ void EmitTableStruct(Writer& writer, const TypeDeclaration& type, const std::str
     writer << "\n";
 }
 
+// ---- entity store component rows (EmitOptions::m_EmitComponents; engine/entities/ComponentRow.h is the runtime side)
+
+// The lifetime functions of one component: plain functions, so a debugger steps into readable code. Each is referenced
+// by the row (even where the row stores nullptr for a tag or a trivially destructible type), so none is unused.
+void EmitComponentFunctions(Writer& writer, const TypeDeclaration& type, const std::string& id)
+{
+    const std::string qualified = "::" + type.QualifiedName();
+    writer << "void ComponentDefaultConstruct_" << id << "(void* column, u32 index)\n";
+    writer << "{\n";
+    writer << "    ::new (static_cast<" << qualified << "*>(column) + index) " << qualified << "();\n";
+    writer << "}\n";
+    writer << "\n";
+    writer << "void ComponentMoveConstruct_" << id << "(void* src, void* column, u32 index)\n";
+    writer << "{\n";
+    writer << "    ::new (static_cast<" << qualified << "*>(column) + index) " << qualified << "(std::move(*static_cast<"
+           << qualified << "*>(src)));\n";
+    writer << "}\n";
+    writer << "\n";
+    writer << "void ComponentDestroy_" << id << "(void* column, u32 index)\n";
+    writer << "{\n";
+    writer << "    (static_cast<" << qualified << "*>(column) + index)->~" << type.m_Name << "();\n";
+    writer << "}\n";
+    writer << "\n";
+    writer << "void ComponentMoveAssign_" << id << "(void* src, void* column, u32 index)\n";
+    writer << "{\n";
+    writer << "    static_cast<" << qualified << "*>(column)[index] = std::move(*static_cast<" << qualified << "*>(src));\n";
+    writer << "}\n";
+    writer << "\n";
+    writer << "void ComponentDefaultConstructRange_" << id << "(void* column, u32 first, u32 count)\n";
+    writer << "{\n";
+    writer << "    for (u32 i = 0; i < count; ++i)\n";
+    writer << "    {\n";
+    writer << "        ::new (static_cast<" << qualified << "*>(column) + first + i) " << qualified << "();\n";
+    writer << "    }\n";
+    writer << "}\n";
+    writer << "\n";
+    writer << "void ComponentMoveConstructRange_" << id << "(void* src, void* column, u32 first, u32 count)\n";
+    writer << "{\n";
+    writer << "    for (u32 i = 0; i < count; ++i)\n";
+    writer << "    {\n";
+    writer << "        ::new (static_cast<" << qualified << "*>(column) + first + i) " << qualified
+           << "(std::move(static_cast<" << qualified << "*>(src)[i]));\n";
+    writer << "    }\n";
+    writer << "}\n";
+    writer << "\n";
+}
+
+// One initializer of COMPONENT_ROWS_<stem>[]. `typeInfo` is the address of the reflected TypeInfo, or "nullptr".
+void EmitComponentRow(Writer& writer, const TypeDeclaration& type, const std::string& id, const std::string& typeInfo)
+{
+    const std::string qualified = "::" + type.QualifiedName();
+    const std::string isTag = "std::is_empty_v<" + qualified + ">";
+    writer << "    {\n";
+    writer << "        .m_Name = " << Quote(type.QualifiedName()) << ",\n";
+    writer << "        .m_Id = " << Hex32(Fnv1a32(type.QualifiedName())) << ",\n";
+    writer << "        .m_Size = " << isTag << " ? 1u : static_cast<u32>(sizeof(" << qualified << ")),\n";
+    writer << "        .m_Align = " << isTag << " ? 1u : static_cast<u32>(alignof(" << qualified << ")),\n";
+    writer << "        .m_Flags = " << isTag << " ? entities::COMPONENT_FLAG_TAG\n";
+    writer << "                 : std::is_trivially_copyable_v<" << qualified << "> && std::is_trivially_destructible_v<"
+           << qualified << "> ? entities::COMPONENT_FLAG_TRIVIALLY_COPYABLE\n";
+    writer << "                 : 0u,\n";
+    writer << "        .m_DefaultConstruct = " << isTag << " ? nullptr : &ComponentDefaultConstruct_" << id << ",\n";
+    writer << "        .m_MoveConstruct = " << isTag << " ? nullptr : &ComponentMoveConstruct_" << id << ",\n";
+    writer << "        .m_Destroy = " << isTag << " || std::is_trivially_destructible_v<" << qualified
+           << "> ? nullptr : &ComponentDestroy_" << id << ",\n";
+    writer << "        .m_MoveAssign = " << isTag << " ? nullptr : &ComponentMoveAssign_" << id << ",\n";
+    writer << "        .m_DefaultConstructRange = " << isTag << " ? nullptr : &ComponentDefaultConstructRange_" << id << ",\n";
+    writer << "        .m_MoveConstructRange = " << isTag << " ? nullptr : &ComponentMoveConstructRange_" << id << ",\n";
+    writer << "        .m_Type = " << typeInfo << ",\n";
+    writer << "    },\n";
+}
+
 void EmitTableEnum(Writer& writer, const TypeDeclaration& type, const std::string& id, const std::string& source)
 {
     const std::string qualified = "::" + type.QualifiedName();
@@ -387,8 +466,14 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
     const bool table = options.m_Variant == RuntimeVariant::TABLE;
     bool anyVector = false;
     bool anyTagCheck = false;
+    // Components of this file that get a row (only in a COMPONENTS run), in declaration order: the order of the rows.
+    std::vector<const TypeDeclaration*> components;
     for (const TypeDeclaration& type : model.m_Types)
     {
+        if (options.m_EmitComponents && IsComponent(type))
+        {
+            components.push_back(&type);
+        }
         anyTagCheck |= !type.m_TagChecks.empty();
         for (const FieldDeclaration& field : type.m_Fields)
         {
@@ -403,6 +488,14 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
     {
         writer << "#include " << Quote(options.m_IncludePath) << "\n";
         writer << "\n";
+    }
+    if (options.m_EmitComponents)
+    {
+        writer << "#include <entities/ComponentRow.h>\n";
+    }
+    if (!components.empty())
+    {
+        writer << "#include <entities/TypeRegistry.h>\n";
     }
     writer << "#include <reflect/Registry.h>\n";
     if (!model.m_Types.empty())
@@ -421,7 +514,15 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
         }
         writer << "\n";
         writer << "#include <cstddef>\n";
+        if (!components.empty())
+        {
+            writer << "#include <new>\n";
+        }
         writer << "#include <type_traits>\n";
+        if (!components.empty())
+        {
+            writer << "#include <utility>\n";
+        }
         writer << "\n";
         // offsetof on a type that is not standard-layout (a std::string member can make it so) is "conditionally
         // supported". Every compiler we build with supports it for types without virtual base classes, and tagged
@@ -446,7 +547,6 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
         for (const TypeDeclaration& type : model.m_Types)
         {
             const std::string id = MakeIdentifier(type.QualifiedName());
-            ids.push_back(id);
             // No line numbers here: an edit above the type must not rewrite this file (no recompile, no relink).
             writer << "// ---- " << type.QualifiedName() << "\n";
             EmitTagChecks(writer, type.QualifiedName(), type.m_TagChecks);
@@ -455,6 +555,12 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             {
                 EmitTagChecks(writer, type.QualifiedName() + "::" + field.m_Name, field.m_TagChecks);
             }
+            if (options.m_EmitComponents && IsComponentOnly(type))
+            {
+                // A component and nothing else: a row below, no reflection table (its fields need not be reflected).
+                continue;
+            }
+            ids.push_back(id);
             if (type.m_RecordType == DeclarationType::STRUCT)
             {
                 table ? EmitTableStruct(writer, type, id, options.m_SourcePath) : EmitTemplateStruct(writer, type, id);
@@ -484,6 +590,34 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             }
             writer << "};\n";
         }
+        if (!components.empty())
+        {
+            writer << "// ---- entity store component rows (engine/entities/ComponentRow.h)\n";
+            for (const TypeDeclaration* type : components)
+            {
+                EmitComponentFunctions(writer, *type, MakeIdentifier(type->QualifiedName()));
+            }
+            // The id is the FNV-1a of the parsed name; the template path hashes the compiler's spelling of the same
+            // name (entities::TypeId). Both must agree, or one type would get two columns.
+            for (const TypeDeclaration* type : components)
+            {
+                writer << "static_assert(entities::ComponentId<::" << type->QualifiedName() << ">() == "
+                       << Hex32(Fnv1a32(type->QualifiedName())) << ", " << Quote("component id of " + type->QualifiedName())
+                       << ");\n";
+            }
+            writer << "const entities::ComponentRow COMPONENT_ROWS_" << options.m_Stem << "[] = {\n";
+            for (const TypeDeclaration* type : components)
+            {
+                const std::string id = MakeIdentifier(type->QualifiedName());
+                std::string typeInfo = "nullptr";
+                if (!IsComponentOnly(*type))
+                {
+                    typeInfo = table ? "&TYPE_" + id : "&reflect::tmpl::TypeStorage<Descriptor_" + id + ">::INFO";
+                }
+                EmitComponentRow(writer, *type, id, typeInfo);
+            }
+            writer << "};\n";
+        }
         writer << "} // namespace\n";
         writer << "\n";
     }
@@ -500,7 +634,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
     // A file without tagged declarations still gets its function (the registry file calls every input's); its
     // parameter is unnamed, so the empty body needs no unused-variable marker.
     const std::string target = MakeIdentifier(options.m_Target);
-    const bool empty = model.m_Types.empty() && model.m_Records.empty();
+    const bool empty = ids.empty() && model.m_Records.empty();
     const char* parameter =
         empty ? "reflect::Registry& /*registry: no tagged declarations in this file*/" : "reflect::Registry& registry";
     writer << "void MetaRegisterFile_" << target << "_" << options.m_Stem << "(" << parameter << ")\n";
@@ -522,15 +656,35 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
                << static_cast<uint64_t>(model.m_Records.size()) << ");\n";
     }
     writer << "}\n";
+    if (options.m_EmitComponents)
+    {
+        // Every file of a COMPONENTS run has this function (the registry file calls every input's), empty or not.
+        writer << "\n";
+        writer << "std::span<const entities::ComponentRow> MetaComponentRowsFile_" << target << "_" << options.m_Stem << "()\n";
+        writer << "{\n";
+        if (components.empty())
+        {
+            writer << "    return {};\n";
+        }
+        else
+        {
+            writer << "    return COMPONENT_ROWS_" << options.m_Stem << ";\n";
+        }
+        writer << "}\n";
+    }
     return std::move(writer.m_Out);
 }
 
-std::string EmitRegistry(std::string_view target, const std::vector<std::string>& stems)
+std::string EmitRegistry(std::string_view target, const std::vector<std::string>& stems, bool emitComponents)
 {
     const std::string id = MakeIdentifier(target);
     Writer writer;
     writer << "// " << id << ".registry.meta.cpp - generated by " << TOOL_VERSION << ". Do not edit.\n";
     writer << "// Rewritten only when files are added to or removed from the target.\n";
+    if (emitComponents)
+    {
+        writer << "#include <entities/ComponentRow.h>\n";
+    }
     writer << "#include <reflect/Registry.h>\n";
     writer << "\n";
     for (const std::string& stem : stems)
@@ -547,6 +701,100 @@ std::string EmitRegistry(std::string_view target, const std::vector<std::string>
         writer << "    MetaRegisterFile_" << id << "_" << stem << "(registry);\n";
     }
     writer << "}\n";
+    if (emitComponents)
+    {
+        // Rows are registered file by file in the sorted file order, so the indices they get are the same every run.
+        writer << "\n";
+        for (const std::string& stem : stems)
+        {
+            writer << "std::span<const entities::ComponentRow> MetaComponentRowsFile_" << id << "_" << stem << "();\n";
+        }
+        writer << "\n";
+        writer << "ENTITIES_DECLARE_COMPONENT_MODULE(" << id << ");\n";
+        writer << "ENTITIES_DECLARE_COMPONENT_MODULE(" << id << ")\n";
+        writer << "{\n";
+        writer << "    bool isOk = true;\n";
+        for (const std::string& stem : stems)
+        {
+            writer << "    isOk &= entities::RegisterComponents(world, MetaComponentRowsFile_" << id << "_" << stem << "());\n";
+        }
+        writer << "    return isOk;\n";
+        writer << "}\n";
+    }
+    return std::move(writer.m_Out);
+}
+bool IsComponent(const TypeDeclaration& type)
+{
+    if (type.m_RecordType != DeclarationType::STRUCT)
+    {
+        return false;
+    }
+    for (const Attribute& attribute : type.m_Attributes)
+    {
+        if ((attribute.m_Key == "Component" && attribute.m_Value == "true") ||
+            (attribute.m_Key == "component" && attribute.m_Value.empty()))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool IsComponentOnly(const TypeDeclaration& type)
+{
+    if (!IsComponent(type))
+    {
+        return false;
+    }
+    for (const Attribute& attribute : type.m_Attributes)
+    {
+        const bool isMarker = (attribute.m_Key == "Component" && attribute.m_Value == "true") ||
+                              (attribute.m_Key == "component" && attribute.m_Value.empty());
+        if (!isMarker)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string EmitComponentNatvis(std::string_view target, const std::vector<ComponentName>& components)
+{
+    // MSVC's std::vector keeps its pointers in _Mypair._Myval2; natvis cannot call size(), so the expressions use them.
+    const std::string ids = "m_ColumnIds._Mypair._Myval2";
+    const std::string offsets = "m_ColumnOffsets._Mypair._Myval2";
+    Writer writer;
+    writer << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n";
+    writer << "<!-- " << MakeIdentifier(target) << ".components.natvis - generated by " << TOOL_VERSION
+           << ". Do not edit. -->\n";
+    writer << "<!-- entities::Archetype: every data column as a typed array of m_Count rows, picked by the column's component id. -->\n";
+    writer << "<AutoVisualizer xmlns=\"http://schemas.microsoft.com/vstudio/debugger/natvis/2010\">\n";
+    writer << "  <Type Name=\"entities::Archetype\">\n";
+    writer << "    <DisplayString>{m_DebugName} ({m_Count} rows)</DisplayString>\n";
+    writer << "    <Expand>\n";
+    writer << "      <Item Name=\"[rows]\">m_Count</Item>\n";
+    writer << "      <Item Name=\"[entities]\">(entities::EntityHandle*)m_Block,[m_Count]</Item>\n";
+    writer << "      <CustomListItems>\n";
+    writer << "        <Variable Name=\"column\" InitialValue=\"0\"/>\n";
+    writer << "        <Variable Name=\"columnCount\" InitialValue=\"" << ids << "._Mylast - " << ids << "._Myfirst\"/>\n";
+    writer << "        <Loop Condition=\"column &lt; columnCount\">\n";
+    for (const ComponentName& component : components)
+    {
+        char id[16];  // plain hex: the natvis expression evaluator is not a C++ compiler, so no literal suffix
+        std::snprintf(id, sizeof(id), "0x%08x", static_cast<unsigned>(component.m_Id));
+        writer << "          <If Condition=\"" << ids << "._Myfirst[column] == " << id << "\">\n";
+        writer << "            <Item Name=\"" << component.m_QualifiedName << "\">(" << component.m_QualifiedName
+               << "*)(m_Block + " << offsets << "._Myfirst[column]),[m_Count]</Item>\n";
+        writer << "          </If>\n";
+    }
+    writer << "          <Exec>column++</Exec>\n";
+    writer << "        </Loop>\n";
+    writer << "      </CustomListItems>\n";
+    writer << "      <Item Name=\"[column ids]\">m_ColumnIds</Item>\n";
+    writer << "      <Item Name=\"[tags]\">m_Tags</Item>\n";
+    writer << "    </Expand>\n";
+    writer << "  </Type>\n";
+    writer << "</AutoVisualizer>\n";
     return std::move(writer.m_Out);
 }
 }  // namespace metagen

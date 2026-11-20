@@ -8,7 +8,7 @@ There is no project-wide prefix: the module name is the namespace.
 | Target | Folder | Namespace | What |
 |---|---|---|---|
 | `engine::core` | [core](core/README.md) | `core::` | types, assert, log, Arena, Array, HandlePool, ListSpan, FNV-1a (names), XXH3 (byte ranges); `engine::core_study` holds the stack and block allocators, Pool, StringPool and the tracking allocator (tests and benchmarks only) |
-| `engine::test` | [test](test/README.md) | `test::` | `TEST_CASE`, `TEST_CHECK`, runner (exit code = failed tests) |
+| `engine::test` | [test](test/README.md) | `test::` | `TEST_CASE`, `TEST_CHECK`, runner (exit code = failed tests); modules being converted to [doctest](https://github.com/doctest/doctest) use `engine::doctest` instead |
 | `engine::platform` | [platform](platform/README.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, bundled assets, virtual memory, file change notification, crash files (Windows, Linux, Android, HarmonyOS) |
 | `engine::profile` | [profile](profile/README.md) | `profile::` | zones, frame marks, plots through Tracy; in-process zone statistics |
 | `engine::compress` | [compress](compress/README.md) | `compress::` | block-parallel compression on zstd (job system for the blocks, allocator for the contexts) |

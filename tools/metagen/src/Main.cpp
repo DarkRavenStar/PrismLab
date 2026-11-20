@@ -22,6 +22,7 @@ const char* const USAGE =
     "  --jobs <n>             worker threads (default: hardware threads)\n"
     "  --no-cache             ignore and do not write the cache manifest\n"
     "  --check                write nothing; exit 1 when an output is stale\n"
+    "  --components           also write entity store component rows for .Component structs and <target>.components.natvis\n"
     "  --time                 print timing and counts\n"
     "  -v, --verbose          print every written file\n"
     "  --version\n";
@@ -161,6 +162,10 @@ int main(int argc, char** argv)
         else if (a == "--check")
         {
             options.m_IsCheckOnly = true;
+        }
+        else if (a == "--components")
+        {
+            options.m_EmitComponents = true;
         }
         else if (a == "--time")
         {

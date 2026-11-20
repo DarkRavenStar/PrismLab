@@ -32,10 +32,23 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# The tools share tools/tool_common.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
+# six lines open every tool; tool_common.load_tool loads the others).
+tool_common = sys.modules.get("tool_common")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
+    tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
 VSDEV = ROOT / "tools" / "vsdev.cmd"
 VS_PIN = ROOT / "build" / "vs-install.txt"  # the Visual Studio this build folder uses (find_visual_studio)
 # Sanitizer presets (CMakePresets.json, tools/sanitize.py): resolved like their plain compilers, never part of "all" (they are slow).
 SANITIZER_PRESETS = ("msvc-asan", "linux-clang-asan-ubsan", "linux-clang-tsan")
+WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")  # presets that build Windows executables (.exe, native here)
+CROSS_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")  # cross builds: they cannot run what they build
+# Time limit of each build step in seconds, for tools/check.py and tools/sanitize.py: a hung step (a deadlock, a dialog, a stuck
+# compiler) held the shared machine lock for 7.5 h.
+STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600, "smoke": 300}
 PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "ohos-arm64", "linux-gcc", "linux-clang")
 # Usual install folders, tried last. Only used to find a compiler, never written into committed files.
 USUAL_MINGW = ("C:/mingw64", "C:/msys64/ucrt64", "C:/msys64/mingw64")
@@ -239,9 +252,7 @@ def resolve(preset):
             info.update(found=True, detail=f"zig {zig}", path=[zig, ninja] + ([mingw] if mingw else []),
                         env={"ZIG_ROOT": str(zig)})
     elif preset in ("android-arm64", "android-x86_64"):
-        spec = importlib.util.spec_from_file_location("android_tool", ROOT / "tools" / "android.py")
-        android = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(android)
+        android = tool_common.load_tool("android")
         found = android.discover()
         ninja = find_ninja()
         if not found["ndk"]:
@@ -288,7 +299,6 @@ EXIT_TIMEOUT = 124  # the exit code `timeout` uses: the command was killed after
 
 # Host tools of the cross builds. The presets that cannot run what they build; each gets HOST_METAGEN_ENV set to the
 # host metagen (CMakePresets.json reads it into METAGEN_EXECUTABLE).
-CROSS_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")
 HOST_METAGEN_ENV = "PRISMLAB_HOST_METAGEN"
 HOST_TOOLS_DIR = ROOT / "build" / "host-tools"
 METAGEN_SOURCE = ROOT / "tools" / "metagen"

@@ -10,7 +10,7 @@
 //     slot until no change in the history can bring it back (ClearHistory, a cancelled group).
 //   - Undo stores deltas (records in the undo tree, engine/undo), not snapshots: memory grows with the edit, not with the
 //     graph.
-//   - Version counters: structureVersion invalidates the topologicalOrder cache, dataVersion only counts value edits.
+//   - Version counters: m_StructureVersion invalidates the topological order cache, m_DataVersion only counts value edits.
 //   - Direct writes: an edit changes the tables at once.
 // bench/GraphBench.cpp times insert, delete, validate and topological order.
 #include <algorithm>
@@ -628,7 +628,7 @@ Error SetNodeData(Graph& graph, NodeHandle node, u32 kind, f32 param)
 
 // ---- Life time -----------------------------------------------------------------------------------------------------
 
-// Allocates the three pools and sizes the columns. GraphDestroy must be called (the pools own raw memory).
+// Allocates the three pools and sizes the columns. DestroyGraph must be called (the pools own raw memory).
 Graph CreateGraph(const GraphDesc& desc)
 {
     Graph graph;

@@ -1,4 +1,5 @@
-// ParallelFor.h - the small thread pool: workers pull file indices from one atomic counter.
+// tools/common/ParallelFor.h
+// The small thread pool of the tools: workers pull indices from one atomic counter. Header-only, shared by metagen and codeformat.
 #pragma once
 
 #include <algorithm>
@@ -7,9 +8,9 @@
 #include <thread>
 #include <vector>
 
-namespace codeformat
+namespace toolscommon
 {
-// jobs == 0 means one worker per hardware thread; never more workers than items.
+// requestedWorkerCount == 0 means one worker per hardware thread; never more workers than items, never fewer than one.
 inline unsigned ResolveWorkerCount(unsigned requestedWorkerCount, std::size_t itemCount)
 {
     const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
@@ -40,4 +41,4 @@ void ParallelFor(std::size_t count, unsigned workers, Body&& body)
         t.join();
     }
 }
-} // namespace codeformat
+}  // namespace toolscommon

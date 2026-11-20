@@ -77,3 +77,13 @@ function(engine_add_tests name)
         set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
     endif()
 endfunction()
+
+# Benchmark executable: prints numbers, is not a CTest test. The set-up every benchmark had written out by hand.
+#   engine_add_benchmark(<exe-name> SOURCES a.cpp b.cpp LIBS engine::core)
+function(engine_add_benchmark name)
+    cmake_parse_arguments(ARG "" "" "SOURCES;LIBS" ${ARGN})
+    add_executable(${name} ${ARG_SOURCES})
+    target_link_libraries(${name} PRIVATE ${ARG_LIBS})
+    engine_target_warnings(${name})
+    engine_embed_manifest(${name})
+endfunction()

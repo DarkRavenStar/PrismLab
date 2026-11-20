@@ -1,6 +1,6 @@
 // engine/ui/GraphView.h
 // The plain data the node canvas reads: arrays of node, socket, link and frame rows. The canvas never owns or mutates them;
-// a document (a mock now, engine/graph later) fills the rows each frame and applies the CanvasEvents the canvas returns.
+// a document fills the rows each frame and applies the CanvasEvents the canvas returns.
 #pragma once
 
 #include <span>
@@ -89,7 +89,7 @@ struct NodeRow
     u16 m_InputCount = 0;
     ColorRgba m_PreviewColor = { 0.376f, 0.376f, 0.376f, 1.0f };  // thumbnail base colour
     const char* m_Badge = nullptr;  // small chip in the header ("GPU", "CPU")
-    // Thumbnail of the node's own result: m_PreviewSize x m_PreviewSize packed colours (Rgba layout, row-major), owned by the
+    // Thumbnail of the node's own result: m_PreviewResolution x m_PreviewResolution packed colours (Rgba layout, row-major), owned by the
     // document and valid until its next mutation. nullptr = draw the m_PreviewColor placeholder.
     const u32* m_PreviewPixels = nullptr;
     u32 m_PreviewResolution = 0;

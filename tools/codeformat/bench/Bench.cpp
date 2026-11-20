@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "CodeFormat.h"
-#include "ParallelFor.h"
+#include <ParallelFor.h>
 
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
@@ -268,7 +268,7 @@ int main(int argc, char** argv)
     // Whole corpus in parallel, as `codeformat --check dir/*` would do (no file IO: texts are already in memory).
     for (const unsigned jobs : { 1u, 0u })
     {
-        const unsigned workers = codeformat::ResolveWorkerCount(jobs, files.size());
+        const unsigned workers = toolscommon::ResolveWorkerCount(jobs, files.size());
         std::vector<codeformat::Workspace> workspaces(workers);
         std::vector<std::string> outputs(workers);
         const Stats par = Measure
@@ -276,7 +276,7 @@ int main(int argc, char** argv)
             std::max(5, reps / 20),
             [&]
             {
-                codeformat::ParallelFor
+                toolscommon::ParallelFor
                 (
                     files.size(),
                     workers,

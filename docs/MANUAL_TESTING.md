@@ -13,10 +13,10 @@ Pictures that show what to expect are committed in [docs/screenshots](screenshot
    python -I tools/deps.py status
    python -I tools/toolchains.py list
    ```
-   You should see `engine`, `sdl`, `imgui`, `tools` all `ok`, and every preset (`window msvc clang-cl clang zig android-arm64 android-x86_64 linux-gcc linux-clang`) `found`.
-3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each of these repos: `engine`, `tools/metagen`, `tools/codeformat` and `prismlab`.
-   Run the `window: configure` task in prismlab.
-   Run `cmake --preset window` once in `engine`, `tools/metagen` and `tools/codeformat`.
+   You should see `sdl`, `imgui`, `doctest`, `mimalloc` all `ok`, and every preset (`window msvc clang-cl clang zig android-arm64 android-x86_64 linux-gcc linux-clang`) `found`.
+3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each of these CMake projects: the repository root, `tools/metagen` and `tools/codeformat`.
+   Run the `window: configure` task at the repository root.
+   Run `cmake --preset window` once in `tools/metagen` and `tools/codeformat`.
    Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
    The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed.
    Every header then shows "Unknown type name 'u8'" or "undeclared identifier 'core'".

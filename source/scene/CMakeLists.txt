@@ -14,8 +14,13 @@ if(PRISMLAB_WITH_ENTITIES)
         target_compile_definitions(prismlab_scene PUBLIC PRISMLAB_SCENE_BACKEND_ENTITIES)
     endif()
 endif()
-# SceneTables, NodeRecord and LocalTransform are reflected (inspector, JSON).
-metagen_target(prismlab_scene HEADERS Transform.h Scene.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+# SceneTables, NodeRecord and LocalTransform are reflected (inspector, JSON). With the entity store backend, the components of
+# entities/EntityComponents.h (and LocalTransform) also get generated component rows (COMPONENTS; engine/entities/ComponentRow.h).
+if(PRISMLAB_WITH_ENTITIES)
+    metagen_target(prismlab_scene HEADERS Transform.h Scene.h entities/EntityComponents.h COMPONENTS INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+else()
+    metagen_target(prismlab_scene HEADERS Transform.h Scene.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+endif()
 engine_target_warnings(prismlab_scene)
 
 if(PRISMLAB_BUILD_TESTS)
@@ -29,16 +34,10 @@ if(PRISMLAB_BUILD_TESTS)
     endif()
 
     # Not a CTest test: propagation at 10k / 100k / 1M nodes (see BENCHMARKS.md).
-    add_executable(scene_bench bench/SceneBench.cpp)
-    target_link_libraries(scene_bench PRIVATE prismlab::scene)
-    engine_target_warnings(scene_bench)
-    engine_embed_manifest(scene_bench)
+    engine_add_benchmark(scene_bench SOURCES bench/SceneBench.cpp LIBS prismlab::scene)
     if(PRISMLAB_WITH_ENTITIES)
         target_compile_definitions(scene_bench PRIVATE SCENE_BENCH_HAS_ENTITIES)
         # Native entity store scene: propagation, structural changes (create, reparent, destroy, tags), extraction (see BENCHMARKS.md).
-        add_executable(entities_scene_bench bench/EntitySceneBench.cpp)
-        target_link_libraries(entities_scene_bench PRIVATE prismlab::scene)
-        engine_target_warnings(entities_scene_bench)
-        engine_embed_manifest(entities_scene_bench)
+        engine_add_benchmark(entities_scene_bench SOURCES bench/EntitySceneBench.cpp LIBS prismlab::scene)
     endif()
 endif()

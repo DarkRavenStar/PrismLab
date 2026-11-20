@@ -80,32 +80,6 @@ Cases:
 - `only_comma`
 - `crlf`
 
-## Commented copies (`annotate`, file header)
-
-```powershell
-codeformat annotate --root <prismlab checkout> [--notes docs/notes] [--out docs/annotated] [--check] [files...]
-```
-
-It writes fully commented copies of source files to `docs/annotated/<path>`.
-The input is the source plus a sidecar notes file `docs/notes/<path>.notes`.
-With no file arguments every notes file is processed.
-A notes file has two kinds of entry:
-
-- `@file`: the text goes after the file's leading `//` header.
-- `@at <text> [#N]`: the text goes above the Nth line containing `<text>`, with that line's indentation.
-
-Text lines are indented two spaces.
-`#` lines are ignored.
-Added lines start with `//> `, so stripping them returns the source byte for byte.
-The tool refuses to write a copy that differs in any other way.
-A note whose anchor no longer exists is an error, so notes cannot rot silently.
-`--check` exits 1 when a copy is missing or out of date (CI / `check.py`).
-The tool also writes `docs/annotated/sources.cmake`, which lists the copies that are translation units.
-A project can add it to its build.
-A copy that drifted or a note that broke the code then fails the build.
-Examples: `source/app/Version.cpp` and `source/editor/Theme.cpp`.
-Both copies compile as `prismlab_documented` (msvc).
-
 ## Persistent server (`--server`)
 
 `codeformat --server` keeps documents between requests.
@@ -131,7 +105,7 @@ A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMAR
 
 ## The coding standard's layout passes and `.codeformat`
 
-Three more passes implement what clang-format cannot express in `docs/style/CodingStandard.h/.cpp`.
+Four more passes implement what clang-format cannot express in `docs/style/CodingStandard.h/.cpp`.
 They are off unless a `.codeformat` file or `--passes` switches them on.
 
 | Pass | Does |
@@ -139,6 +113,7 @@ They are off unless a `.codeformat` file or `--passes` switches them on.
 | `brace-own-line` | `X x = {` / `return {` followed by a multi-line list: the `{` moves to its own line (one-line lists stay) |
 | `expand-initializer` | a one-line designated initializer with `expand_min_fields` (default 3) or more fields, or with a nested list, becomes one field per line with a trailing comma; an N x N list of plain values (`matrix_size`, default 4) becomes one row per line; a list holding such a list expands too; lists with comments or template angle brackets are left alone |
 | `blank-between-blocks` | a blank line after the closing brace of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope |
+| `move-anonymous-namespace` | a `namespace { ... }` inside a named namespace moves, with its leading comment lines, in front of the outermost named namespace (dedented to file scope); off by default; `tools/check.py` runs it in `--check` mode and only reports |
 
 `.codeformat` is found in the nearest parent folder of the current folder, or through `--config=FILE`.
 `--no-config` ignores it.

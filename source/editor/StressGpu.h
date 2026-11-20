@@ -7,7 +7,7 @@
 // numbers come from the CPU path. Without a GPU (headless runs with no driver, no
 // compiled shaders) UpdateStressGpu returns nullptr and the panel keeps the top-down map.
 //
-// USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_Stress.m_WantPicture)` call UpdateStressGpu with the
+// USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_StressPanel.m_WantsPicture)` call UpdateStressGpu with the
 // panel and the SDL_Renderer, then store the texture in the panel (m_Texture) or in the Viewport slot; DestroyStressGpu at exit.
 #pragma once
 

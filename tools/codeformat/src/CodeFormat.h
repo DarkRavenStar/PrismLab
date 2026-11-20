@@ -167,6 +167,7 @@ struct FormatOptions
     bool m_BraceOwnLine = false;
     bool m_ExpandInitializer = false;
     bool m_BlankBetweenBlocks = false;
+    bool m_MoveAnonymousNamespace = false;
     u32 m_ExpandMinFieldCount =
         3;  // a designated initializer with this many fields (or a nested list) becomes multi-line
     u32 matrixSize = 4;  // N x N lists of plain values are written one row per line
@@ -278,6 +279,16 @@ void ExpandInitializerPass
     const FormatOptions& options
 );
 void BlankBetweenBlocksPass
+(
+    const SourceText& source,
+    const TokenTable& tokens,
+    const StructureQuery& query,
+    TokenRange scope,
+    EditTable& edits,
+    const FormatOptions& options
+);
+
+void MoveAnonymousNamespacePass
 (
     const SourceText& source,
     const TokenTable& tokens,

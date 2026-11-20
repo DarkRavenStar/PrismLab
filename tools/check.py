@@ -37,18 +37,26 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# The tools share tools/tool_common.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
+# six lines open every tool; tool_common.load_tool loads the others).
+tool_common = sys.modules.get("tool_common")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
+    tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
+TOOLCHAINS = tool_common.load_tool("toolchains")
+STEP_TIMEOUT_SECONDS = TOOLCHAINS.STEP_TIMEOUT_SECONDS
+MEMORY_CAP_MB = tool_common.load_tool("test_memory_cap").DEFAULT_LIMIT_MB  # per-process commit cap of every test (2026-11-18: two pool tests committed 20 GB and 36 GB)
 TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share the "gpu" RESOURCE_LOCK so they stay serial
 # ctest --timeout: the default limit of a test with no TIMEOUT property of its own. The slowest test takes about a minute;
 # without a limit, a test stuck on a dialog or a deadlock held the shared machine lock for 7.5 hours (2026-11-18).
 TEST_TIMEOUT_SECONDS = 600
 # Time limit of each step in seconds: a hung step (a deadlock, a dialog, a stuck compiler) held the shared machine lock for 7.5 h.
-STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600, "smoke": 300}
 EXTRA_STEP_TIMEOUT_SECONDS = 1800  # format, lint, tools, spirv, engine and the single commands inside them
-SANITIZER_PRESET_COUNT = 3  # tools/sanitize.py DEFAULT_PRESETS
 # The sanitizer step runs configure, build and test of every preset in one script: its limit is the sum of theirs (it was the
 # 1800 s of a single lint command, which a cold run cannot finish; tools/sanitize.py has the per-command limits).
-SANITIZER_STEP_TIMEOUT_SECONDS = SANITIZER_PRESET_COUNT * (1800 + 5400 + 3600)
-MEMORY_CAP_MB = 1024  # per-process commit cap of every test (2026-11-18: two pool tests committed 20 GB and 36 GB)
+SANITIZER_STEP_TIMEOUT_SECONDS = len(TOOLCHAINS.SANITIZER_PRESETS) * (1800 + 5400 + 3600)
 MEMORY_CAP_LAUNCHER = ROOT / "tools" / "test_memory_cap.py"
 CELL_WIDTH = 13  # fits PASS+12SKIP
 REQUIRABLE = ("gpu", "dxc")
@@ -60,10 +68,10 @@ FORMAT_DIRS = ("engine", "source", "tests", "tools/metagen", "tools/codeformat",
 FORMAT_SKIPPED_FOLDERS = ("third_party", "thirdparty", "build", "node_modules")  # vendored code and build output
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
-WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
+WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
 NO_APPS = ()  # presets that build the core libraries and tests only (none now: zig builds the editor too)
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
-ANDROID_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")  # cross builds: nothing to run here (tools/android.py run and render)
+ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (tools/android.py run and render)
 PRESET_ALIASES = {"ohos": "ohos-arm64"}
 # Cross builds cannot run what they build; their smoke step reads the symbols of this library instead (CMAKE_NM of the build)
 # and requires the generated registration of the node catalogue (metagen output of source/material/nodes/material_nodes.meta).
@@ -76,24 +84,7 @@ GLTF_SAMPLES_NOT_EXERCISED = "sample-model import not exercised"  # the line tha
 GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the first model that imported
 
 
-def load_toolchains():
-    spec = importlib.util.spec_from_file_location("toolchains", ROOT / "tools" / "toolchains.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-TOOLCHAINS = load_toolchains()
-
-
-def load_window_watch():
-    spec = importlib.util.spec_from_file_location("window_watch", ROOT / "tools" / "window_watch.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-WINDOW_WATCH = load_window_watch()
+WINDOW_WATCH = tool_common.load_tool("window_watch")
 
 
 def exe_name(preset, name):
@@ -106,10 +97,7 @@ def exe_dir(preset, config):
 
 def gltf_samples_folder():
     """The sample models folder from the machine config (deps.local.tsv), or None when the row is absent or the folder is missing."""
-    spec = importlib.util.spec_from_file_location("deps", ROOT / "tools" / "deps.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    folder = module.local_references().get(GLTF_SAMPLES_ROW, "")
+    folder = tool_common.load_tool("deps").local_references().get(GLTF_SAMPLES_ROW, "")
     return folder if folder and Path(folder).is_dir() else None
 
 
@@ -345,7 +333,10 @@ def ensure_codeformat():
     """Builds the in-tree tools/codeformat (MSVC, Release) once into its own folder tools/codeformat/build/msvc, which
     --clean-after leaves alone; later runs find the executable and build nothing.
     Returns (state, detail): state ok, skip (no MSVC to build it with) or fail (the build failed)."""
-    if CODEFORMAT.exists():
+    sources = [*(ROOT / "tools" / "codeformat").glob("src/*"), *(ROOT / "tools" / "codeformat").glob("tests/*.cpp"),
+               ROOT / "tools" / "codeformat" / "CMakeLists.txt"]
+    # A binary older than its sources is rebuilt (an old exe once hid a new pass: "unknown pass").
+    if CODEFORMAT.exists() and all(path.stat().st_mtime <= CODEFORMAT.stat().st_mtime for path in sources if path.exists()):
         return "ok", ""
     info = TOOLCHAINS.resolve("msvc")
     if not info["found"]:
@@ -424,7 +415,7 @@ def run_limited(command, cwd=None, timeout=EXTRA_STEP_TIMEOUT_SECONDS):
 
 
 def tools_step():
-    """Unit tests of the in-tree tools, which no ctest run reaches (they never ran): the codeformat golden tests and
+    """Unit tests of the in-tree tools, which no ctest run reaches (they would otherwise never run): the codeformat golden tests and
     test_cli.py with the codeformat built by ensure_codeformat, the metagen tests when built, and the VS Code extension's unit
     tests when Node and its installed dependencies are present. Returns (code or None for SKIP, output): the first line says
     which parts ran and which were skipped, with the reason."""
@@ -464,7 +455,7 @@ def tools_step():
 
 
 def lint_step():
-    """Layer check and integration lint (tools/check_layers.py, tools/check_integration.py), each with its selftest."""
+    """Layer check, integration lint, reflected-type lint and comment-name lint (tools/check_*.py), each with its selftest."""
     output, code = "", 0
     # Every option the documentation promises must be on the parser (2026-11-18: --require was documented but never added).
     helped = run_limited([sys.executable, "-I", str(Path(__file__).resolve()), "--help"])
@@ -472,25 +463,36 @@ def lint_step():
     if helped.returncode != 0 or missing:
         output += f"check --help is missing options {missing} (exit {helped.returncode})\n"
         code += 1
-    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "window_watch.py"):
+    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "check_comment_identifiers.py", "window_watch.py"):
         result = run_limited([sys.executable, "-I", str(ROOT / "tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode
     return code, output
 
 
+# Folders whose .cpp files must keep the anonymous namespace outside the named one ([namespace.anonymous] in docs/style).
+ANONYMOUS_NAMESPACE_DIRS = ("source", "engine", "tests")
+ANONYMOUS_NAMESPACE_PASS = "move-anonymous-namespace"
+
+
+def anonymous_namespace_report():
+    """Report only (the formatting wave that moves the blocks has not run): the .cpp files that have an anonymous namespace
+    inside a named one, found by the codeformat pass of that name in check mode. Returns (count or None, listing text)."""
+    state, detail = ensure_codeformat()
+    if state != "ok":
+        return None, detail
+    files = [str(p) for d in ANONYMOUS_NAMESPACE_DIRS if (ROOT / d).is_dir() for p in (ROOT / d).rglob("*.cpp")
+             if not {"third_party", "thirdparty"} & set(p.relative_to(ROOT).parts)]
+    result = run_limited([str(CODEFORMAT), "--check", f"--passes={ANONYMOUS_NAMESPACE_PASS}", *files], cwd=ROOT)
+    if result.returncode not in (0, 1):
+        return None, f"codeformat --passes={ANONYMOUS_NAMESPACE_PASS} failed (exit {result.returncode}): {result.stderr.strip()[:300]}"
+    listed = result.stdout.strip()
+    return len(listed.splitlines()) if listed else 0, listed
+
+
 def find_spirv_val():
     """spirv-val from the Vulkan SDK ($VULKAN_SDK/Bin, or the newest C:/VulkanSDK/*/Bin) or PATH; None when not installed."""
-    names = ("spirv-val.exe", "spirv-val") if os.name == "nt" else ("spirv-val",)
-    folders = []
-    if os.environ.get("VULKAN_SDK"):
-        folders.append(Path(os.environ["VULKAN_SDK"]) / "Bin")
-    folders += sorted(Path("C:/VulkanSDK").glob("*/Bin"), reverse=True) if os.name == "nt" else []
-    for folder in folders:
-        for name in names:
-            if (folder / name).exists():
-                return str(folder / name)
-    return shutil.which("spirv-val")
+    return tool_common.find_vulkan_tool("spirv-val")
 
 
 def spirv_step(presets, config):
@@ -528,7 +530,7 @@ def engine_step():
     if not info["found"]:
         return None, info["detail"]
     output = ""
-    # The engine preset points at doctest beside a standalone engine checkout; here the engine is a folder of this repository.
+    # The same folder the engine preset names (`${sourceDir}/../thirdparty/doctest`), passed explicitly so the step does not depend on the preset's relative path.
     doctest = f"-DENGINE_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
     for cmd in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc", "--timeout", str(TEST_TIMEOUT_SECONDS)]):
         code, out = TOOLCHAINS.invoke("msvc", cmd, ENGINE, info, STEP_TIMEOUT_SECONDS["build"])
@@ -620,6 +622,12 @@ def main():
         status = "PASS" if code == 0 else "FAIL"
         failures += status == "FAIL"
         extras.append(("lint", status, time.time() - start))
+        count, listing = anonymous_namespace_report()
+        if count:
+            write_log("lint", "anonymous-namespace", listing)
+            texts.append(f"lint: {count} .cpp files have an anonymous namespace inside a named one (report only; list in build/check-logs)")
+        elif count is None:
+            texts.append("lint: anonymous-namespace report skipped: " + listing.splitlines()[0])
         if status == "FAIL":
             texts.append("--- lint (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:]))
     if "tools" not in skip:

@@ -11,6 +11,10 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
+
+#include <CppScan.h>
 
 #include "Lexer.h"
 #include "Metagen.h"
@@ -112,6 +116,55 @@ void TestGolden(const fs::path& dir, bool update)
                 expected.filename().string().c_str()
             );
         }
+    }
+}
+
+// --components: the component rows of one file, the registry function and the natvis, each against its golden file.
+void TestComponentGolden(const fs::path& dir, bool update)
+{
+    const fs::path input = dir / "entities_components.h";
+    const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(input));
+    CHECK(model.m_Diagnostics.empty() && model.m_Types.size() == 5, "entities_components.h: types %zu", model.m_Types.size());
+    if (model.m_Types.size() != 5)
+    {
+        return;
+    }
+    // Velocity, Frozen: component only. Health: component and reflected. Owner: macro marker. Settings: not a component.
+    CHECK(metagen::IsComponentOnly(model.m_Types[0]) && metagen::IsComponentOnly(model.m_Types[1]), "component only");
+    CHECK(metagen::IsComponent(model.m_Types[2]) && !metagen::IsComponentOnly(model.m_Types[2]), "Health");
+    CHECK(metagen::IsComponentOnly(model.m_Types[3]), "Owner (META_STRUCT(component))");
+    CHECK(!metagen::IsComponent(model.m_Types[4]), "Settings");
+    // The id is FNV-1a 32 of the qualified name: the same number core::Fnv1a32 gives for "sim::Velocity".
+    CHECK(metagen::Fnv1a32("sim::Velocity") == 0xc7a27463u, "id");  // computed independently (Python)
+
+    metagen::EmitOptions options;
+    options.m_Variant = metagen::RuntimeVariant::TABLE;
+    options.m_Target = "golden";
+    options.m_IncludePath = "entities_components.h";
+    options.m_SourcePath = options.m_IncludePath;
+    options.m_Stem = "entities_components";
+    options.m_EmitComponents = true;
+    std::vector<metagen::ComponentName> names;
+    for (const metagen::TypeDeclaration& type : model.m_Types)
+    {
+        if (metagen::IsComponent(type))
+        {
+            names.push_back({ type.QualifiedName(), metagen::Fnv1a32(type.QualifiedName()) });
+        }
+    }
+    const std::pair<std::string, std::string> outputs[] = {
+        { "entities_components.h.components.expected", metagen::EmitFile(model, options) },
+        { "entities_components.registry.expected", metagen::EmitRegistry("golden", { "entities_components" }, true) },
+        { "entities_components.natvis.expected", metagen::EmitComponentNatvis("golden", names) },
+    };
+    for (const auto& [name, out] : outputs)
+    {
+        if (update)
+        {
+            WriteFileContents(dir / name, out);
+            continue;
+        }
+        CHECK(out == ReadFileContents(dir / name), "%s differs (run with --update and review the diff)", name.c_str());
     }
 }
 
@@ -241,6 +294,45 @@ void TestMalformed(const fs::path& dir)
             CHECK(d.m_Line > 0, "%s: error without a line: %s", input.filename().string().c_str(), d.m_Message.c_str());
         }
     }
+}
+
+// The scanning rules both lexers share (tools/common/CppScan.h): where each kind of element ends.
+void TestSharedScanRules()
+{
+    auto scanQuoted = [](std::string_view text) { return toolscommon::ScanQuoted(text.data(), text.data() + text.size()); };
+    const std::string_view escaped = "\"a\\\"b\" tail";
+    toolscommon::ScanResult result = scanQuoted(escaped);
+    CHECK(result.m_IsTerminated && result.m_End == escaped.data() + 6, "escaped quote: ends after the closing quote");
+    const std::string_view openLiteral = "'x\ny";
+    result = scanQuoted(openLiteral);
+    CHECK(!result.m_IsTerminated && result.m_End == openLiteral.data() + 2, "a literal stops before its newline");
+
+    const std::string_view raw = "\"d(a)\" b)d\" tail";
+    result = toolscommon::ScanRawString(raw.data(), raw.data() + raw.size());
+    CHECK(result.m_IsTerminated && result.m_End == raw.data() + 11, "raw string: the closing sequence needs its delimiter");
+    const std::string_view openRaw = "\"d(never closed";
+    result = toolscommon::ScanRawString(openRaw.data(), openRaw.data() + openRaw.size());
+    CHECK(!result.m_IsTerminated && !result.m_IsMalformed && result.m_End == openRaw.data() + openRaw.size(), "unterminated raw string");
+    const std::string_view badRaw = "\"0123456789abcdefg(x)0123456789abcdefg\"";
+    result = toolscommon::ScanRawString(badRaw.data(), badRaw.data() + badRaw.size());
+    CHECK(!result.m_IsTerminated && result.m_IsMalformed, "a delimiter over 16 characters is malformed");
+
+    const std::string_view comment = " a * b */ tail";
+    result = toolscommon::ScanBlockComment(comment.data(), comment.data() + comment.size());
+    CHECK(result.m_IsTerminated && result.m_End == comment.data() + 9, "block comment ends after */");
+    const std::string_view openComment = " a * b";
+    result = toolscommon::ScanBlockComment(openComment.data(), openComment.data() + openComment.size());
+    CHECK(!result.m_IsTerminated && result.m_End == openComment.data() + openComment.size(), "unterminated block comment");
+
+    auto numberLength = [](std::string_view text) { return toolscommon::ScanNumber(text.data(), text.data() + text.size()) - text.data(); };
+    CHECK(numberLength("0x1F;") == 4 && numberLength("1'000'000+1") == 9 && numberLength("1.5e+3f,") == 7, "number lengths");
+    CHECK(numberLength("1'(") == 1, "a digit separator needs an identifier character after it");
+
+    bool isRaw = false;
+    CHECK(toolscommon::IsStringPrefix("u8", 2, isRaw) && !isRaw && toolscommon::IsStringPrefix("LR", 2, isRaw) && isRaw, "literal prefixes");
+    CHECK(!toolscommon::IsStringPrefix("BAR", 3, isRaw) && !toolscommon::IsStringPrefix("x", 1, isRaw), "not a literal prefix");
+    const std::string_view lines = "a\nb\n\nc";
+    CHECK(toolscommon::CountNewlines(lines.data(), lines.data() + lines.size()) == 3, "newline count");
 }
 
 void TestScanner()
@@ -684,10 +776,12 @@ int main(int argc, char** argv)
     }
     const fs::path dir = argv[1];
     const bool update = argc > 2 && std::strcmp(argv[2], "--update") == 0;
+    TestSharedScanRules();
     TestScanner();
     TestCommentTagLexer();
     TestRawStringPrefixes();
     TestGolden(dir / "golden", update);
+    TestComponentGolden(dir / "golden", update);
     TestGoldenModel(dir / "golden");
     TestCommentTagModel(dir / "golden");
     TestMalformed(dir / "malformed");

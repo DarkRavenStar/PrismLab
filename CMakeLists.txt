@@ -29,11 +29,7 @@ set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine te
 set(ENGINE_BUILD_UI ${PRISMLAB_BUILD_APPS} CACHE BOOL "" FORCE)  # engine::ui needs the imgui target defined below
 set(ENGINE_UI_TEST_FONT "${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf" CACHE FILEPATH "" FORCE)  # the MSDF atlas tests load this font
 # First-party tools (metagen codegen) live in tools/; engine/reflect builds metagen with this compiler.
-if(DEFINED PRISMLAB_DEP_TOOLS_DIR AND NOT "${PRISMLAB_DEP_TOOLS_DIR}" STREQUAL "")
-    set(PRISMLAB_TOOLS_DIR "${PRISMLAB_DEP_TOOLS_DIR}")
-else()
-    set(PRISMLAB_TOOLS_DIR "${CMAKE_SOURCE_DIR}/tools")
-endif()
+set(PRISMLAB_TOOLS_DIR "${CMAKE_SOURCE_DIR}/tools")
 if(EXISTS "${PRISMLAB_TOOLS_DIR}/metagen/CMakeLists.txt")
     set(ENGINE_METAGEN_DIR "${PRISMLAB_TOOLS_DIR}/metagen" CACHE PATH "" FORCE)
 endif()

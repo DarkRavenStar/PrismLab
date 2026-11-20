@@ -9,8 +9,8 @@ GetForegroundWindow and the process snapshot API.
 A window counts as a "culprit" only when its process is a descendant of the watching process (a build or test launched a
 visible window), or when it belongs to the WSLg bridge (msrdc.exe: a Linux GUI window shown on the Windows desktop) AND a
 descendant wsl.exe was seen during the run (the bridge is not our child, so without that evidence it is unrelated).
-Ancestors of the watching process (the terminal, the shell) and unrelated processes never count:
-their windows are listed as "other" (2026-11-18: the host app's own window was reported as a child's).
+Ancestors of the watching process (the host application, the terminal, the shell) and unrelated processes never count:
+their windows are listed as "other" (the host application's own window once was reported as a child's).
 Windows that were already open at the start are ignored. check.py uses WindowWatcher for its "windows" step.
 Exit code of the command line form = the command's exit code, or 99 when a culprit window appeared and the command passed.
 Windows only; on other systems the watcher reports nothing.
@@ -122,14 +122,14 @@ def classify_window(pid, name, table, below, has_wsl_child):
 
 
 def selftest():
-    """Synthetic process table: root 10 (check.py) under shell 5 under terminal 1; 11 child of 10; 12 child of 11; 2 unrelated."""
-    table = {1: (0, "terminal.exe"), 5: (1, "pwsh.exe"), 10: (5, "python.exe"), 11: (10, "cmake.exe"), 12: (11, "test.exe"),
+    """Synthetic process table: root 10 (check.py) under shell 5 under host 1; 11 child of 10; 12 child of 11; 2 unrelated."""
+    table = {1: (0, "host.exe"), 5: (1, "pwsh.exe"), 10: (5, "python.exe"), 11: (10, "cmake.exe"), 12: (11, "test.exe"),
              2: (0, "explorer.exe"), 20: (0, "msrdc.exe"), 13: (10, "wsl.exe")}
     assert ancestors_of(table, 10) == {5, 1}, ancestors_of(table, 10)
     below = descendants_of(table, 10)
     assert set(below) == {10, 11, 12, 13}, below
     assert classify_window(12, "test.exe", table, below, False) == "descendant"
-    assert classify_window(1, "terminal.exe", table, below, False) == "other", "an ancestor must never count"
+    assert classify_window(1, "host.exe", table, below, False) == "other", "an ancestor must never count"
     assert classify_window(5, "pwsh.exe", table, below, True) == "other"
     assert classify_window(2, "explorer.exe", table, below, False) == "other", "an unrelated process must never count"
     assert classify_window(20, "msrdc.exe", table, below, False) == "other", "WSLg without a wsl.exe child of ours is unrelated"
@@ -137,7 +137,7 @@ def selftest():
     # A reused pid: the remembered child 11 now has another parent (5) and so is dropped by the caller; an ancestor listed
     # as a child of its own descendant must still never join.
     cyclic = dict(table)
-    cyclic[1] = (12, "terminal.exe")
+    cyclic[1] = (12, "host.exe")
     assert 1 not in descendants_of(cyclic, 10), "an ancestor joined the descendants"
     print("window_watch selftest ok")
     return 0

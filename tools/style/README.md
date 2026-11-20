@@ -6,8 +6,8 @@ It targets clang-format 19.1.5, which Visual Studio 2022 ships.
 Run order: `clang-format`, then `codeformat`.
 The layout of the coding standard (namespace indentation, blank lines between definitions) is in [standard/](standard/README.md).
 This file is the source of truth.
-Copies sit at the roots of `engine` and `prismlab`.
-Run `python -I sync.py` to update them.
+The copy sits at the repository root.
+Run `python -I sync.py` to update it.
 
 ## Options
 

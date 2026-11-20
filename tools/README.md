@@ -23,7 +23,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   - `--clean-after` deletes each preset's build folder once all its steps passed (for a nearly full disk).
   - A row `gltf_samples<TAB><Models folder of a glTF-Sample-Assets clone>` in the untracked `deps.local.tsv` makes the glTF sample-model test run.
     The note column says `gltf samples: exercised` or `not exercised`.
-    CI and other machines have no such row.
+    A machine without such a row reports `not exercised`.
   - Prints the seconds of every step.
   - `ctest` runs with `-j`.
     Tests that use a GPU device share the `gpu` resource lock, so they run one at a time.
@@ -54,7 +54,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
 - `deps.py`: manages the pinned third-party submodules listed in `deps.tsv`.
 - `android.py`: builds, installs and runs the Android project.
 - `compile_shaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
-  DXC is found through `--dxc`, `DXC`, `VULKAN_SDK` or PATH.
+  DXC is found through `--dxc`, `PRISMLAB_DXC` (the name the editor's run-time compiler reads too), `VULKAN_SDK` or PATH.
   A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`check.py --require dxc` sets it).
 - `scene_screenshots.py`: runs the editor headless on every demo scene and checks the screenshots.
 - `vsdev.cmd`: loads the Visual Studio build environment for the current shell.

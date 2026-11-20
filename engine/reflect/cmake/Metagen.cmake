@@ -3,7 +3,7 @@
 # registration code into the target.
 #
 #   metagen_target(<target> HEADERS a.h b.h [TABLES nodes.meta] [VARIANT table|template] [INCLUDE_ROOT <dir>]
-#                  [BATCH_SIZE <n>])
+#                  [BATCH_SIZE <n>] [COMPONENTS])
 #
 # - One custom command per target: OUTPUT is a stamp touched on every run, the generated .meta.cpp files are
 #   BYPRODUCTS that metagen rewrites only when their bytes change (Ninja restat: no spurious recompiles). A depfile
@@ -18,6 +18,10 @@
 #   parsing Registry.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a
 #   batch of 16 compiles in about the time of one file (tools/metagen/BENCHMARKS.md, "Compile cost"). The generated
 #   files themselves are unchanged and stay readable; an edit to one header recompiles its batch.
+# - COMPONENTS: structs tagged //[[meta::struct[.Component = true]]] (or META_STRUCT(component)) also get an entity store component
+#   row (engine/entities/ComponentRow.h) and the target gets MetaRegisterComponents_<target>(entities::World&) and
+#   <target>.components.natvis, the Visual Studio view of the archetypes of these components (linked into every
+#   executable that links the target). The target must link engine::entities.
 
 set(REFLECT_METAGEN_VARIANT "table" CACHE STRING "Default metagen runtime variant: table or template")
 set_property(CACHE REFLECT_METAGEN_VARIANT PROPERTY STRINGS table template)
@@ -26,7 +30,7 @@ set_property(CACHE REFLECT_METAGEN_VARIANT PROPERTY STRINGS table template)
 set(REFLECT_METAGEN_BATCH_SIZE "16" CACHE STRING "Generated files per compiled batch file (1 = each file on its own)")
 
 function(metagen_target target)
-    cmake_parse_arguments(ARG "" "VARIANT;INCLUDE_ROOT;BATCH_SIZE" "HEADERS;TABLES" ${ARGN})
+    cmake_parse_arguments(ARG "COMPONENTS" "VARIANT;INCLUDE_ROOT;BATCH_SIZE" "HEADERS;TABLES" ${ARGN})
     if(NOT TARGET metagen)
         message(FATAL_ERROR "metagen_target(${target}): the metagen tool is not part of this build (set ENGINE_METAGEN_DIR)")
     endif()
@@ -81,6 +85,12 @@ function(metagen_target target)
         math(EXPR index "${index} + 1")
     endforeach()
     list(APPEND outputs "${outDir}/${targetId}.registry.meta.cpp")
+    set(componentsOption "")
+    set(natvis "")
+    if(ARG_COMPONENTS)
+        set(componentsOption --components)
+        set(natvis "${outDir}/${targetId}.components.natvis")
+    endif()
     set(stamp "${outDir}/${targetId}.stamp")
 
     # Inputs go through a response file (long lists, spaces); file(CONFIGURE) rewrites it only when it changes.
@@ -96,9 +106,9 @@ function(metagen_target target)
     endif()
     add_custom_command(
         OUTPUT "${stamp}"
-        BYPRODUCTS ${outputs}
+        BYPRODUCTS ${outputs} ${natvis}
         COMMAND metagen --out-dir "${outDir}" --target "${targetId}" --variant "${ARG_VARIANT}"
-                --include-root "${ARG_INCLUDE_ROOT}" --stamp "${stamp}" ${depfileOption} "@${rsp}"
+                --include-root "${ARG_INCLUDE_ROOT}" --stamp "${stamp}" ${componentsOption} ${depfileOption} "@${rsp}"
         DEPENDS ${inputs} metagen "${rsp}"
         ${depfileArgs}
         COMMENT "metagen ${target} (${ARG_VARIANT})"
@@ -126,4 +136,9 @@ function(metagen_target target)
     endif()
     target_include_directories(${target} PRIVATE "${ARG_INCLUDE_ROOT}")
     target_link_libraries(${target} PRIVATE engine::reflect)
+    if(ARG_COMPONENTS AND MSVC)
+        # Like engine/undo's natvis: an INTERFACE source reaches every executable that links the target, and CMake passes
+        # a .natvis source to the MSVC-style linker as /NATVIS.
+        target_sources(${target} INTERFACE "${natvis}")
+    endif()
 endfunction()

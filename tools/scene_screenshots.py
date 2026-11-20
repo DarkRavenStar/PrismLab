@@ -18,24 +18,27 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# The tools share tools/tool_common.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
+# six lines open every tool; tool_common.load_tool loads the others).
+tool_common = sys.modules.get("tool_common")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
+    tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
+toolchains = tool_common.load_tool("toolchains")
 SCENES = ("pbr", "pbr_error", "material", "stress", "showcase", "empty")  # editor/DemoScenes.cpp
 SCREENSHOT_DIR = ROOT / "build" / "screenshots"
-WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")
-
-
-def load_toolchains():
-    spec = importlib.util.spec_from_file_location("toolchains", ROOT / "tools" / "toolchains.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+WINDOWS_PRESETS = toolchains.WINDOWS_PRESETS
 
 
 def png_info(path):
     """(width, height, distinct pixel values in the first rows) of an 8-bit RGB/RGBA PNG, or None."""
     data = path.read_bytes()
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
+    header = tool_common.read_png_header(data)
+    if header is None:
         return None
-    width, height, depth, color_type = struct.unpack(">IIBB", data[16:26])
+    width, height, depth, color_type = header
     idat, pos = b"", 8
     while pos < len(data):
         length, kind = struct.unpack(">I4s", data[pos:pos + 8])
@@ -61,7 +64,6 @@ def main():
     parser.add_argument("--after", type=int, default=5)
     parser.add_argument("--config", default="Debug")
     options = parser.parse_args()
-    toolchains = load_toolchains()
     SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
     failures = 0
     print(f"{'compiler':<12}{'scene':<10}{'result':<8}{'size':<12}{'sec':>6}  file")

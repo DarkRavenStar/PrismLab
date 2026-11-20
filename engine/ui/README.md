@@ -36,8 +36,8 @@ bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
   The result is byte for byte the same with or without a job system.
 - `atlas.m_Pixels` is an RGBA8 image of `m_Width` x `m_Height` texels. Upload it as a **linear** texture (UNORM, not sRGB): the channels are distances, not colours.
 - Example size: 191 glyphs in a 512 x 512 atlas.
-- Kerning comes from the font's legacy `kern` table only.
-  Fonts with GPOS-only kerning lay out with plain advances.
+- Kerning comes from stb_truetype for both loaders: the legacy `kern` table and GPOS pair adjustments.
+  FreeType alone could not read GPOS.
 
 ### Draw it with Dear ImGui
 

@@ -38,7 +38,7 @@ enum class InspectorWidget : u8
 struct InspectorRow
 {
     InspectorWidget m_Widget = InspectorWidget::READ_ONLY_TEXT;
-    std::string m_Label;  // "m_CardWidth" -> "Card Width"
+    std::string m_Label;  // "m_SpecularSize" -> "Specular Size"
     std::string m_FieldPath;  // "m_Position.m_X": names from the root struct, joined by '.'
     std::string m_Tooltip;
     const reflect::TypeInfo* m_FieldType = nullptr;  // null for GROUP_END
@@ -64,7 +64,7 @@ struct FieldEdit
 // are listed read-only.
 void BuildInspectorRows(const reflect::TypeInfo& type, std::vector<InspectorRow>& rows);
 
-// "m_CardWidth" -> "Card Width".
+// "m_SpecularSize" -> "Specular Size".
 std::string InspectorLabel(const char* fieldName);
 
 // Writes the new (isForward) or old bytes of `edit` into `object`.

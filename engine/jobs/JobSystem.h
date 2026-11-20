@@ -28,13 +28,11 @@
 
 namespace jobs
 {
-// Why a fixed record: the queues are plain arrays of these rows, so pushing, popping and stealing are 64-byte copies
-// and one job is exactly one cache line. Why not std::function + shared_ptr: that is what the prototype used, and each
-// job then cost a heap allocation plus atomic refcount traffic (a few hundred ns); a function pointer and an inline
-// payload cost neither.
-// A job is one fixed record: 3 pointers + 40 bytes of captured state. No heap allocation per job (the prototype
-// this was extracted from used std::function + shared_ptr, a few hundred ns each). A lambda that needs more than
-// JOB_CAPTURED_DATA_BYTES captures a pointer to a struct the caller keeps alive (ParallelFor does that for you).
+// A job is one fixed record: 3 pointers + 40 bytes of captured state. The queues are plain arrays of these rows, so
+// pushing, popping and stealing are 64-byte copies and one job is exactly one cache line. There is no heap allocation
+// per job: std::function + shared_ptr would cost a heap allocation plus atomic refcount traffic (a few hundred ns) each.
+// A lambda that needs more than JOB_CAPTURED_DATA_BYTES captures a pointer to a struct the caller keeps alive
+// (ParallelFor does that for you).
 constexpr u32 JOB_SIZE_BYTES = 64;
 constexpr u32 JOB_CAPTURED_DATA_BYTES = 40;
 // Used by JobSystem.cpp to align each queue and each stats block, so two threads never share a cache line (false sharing).
@@ -134,7 +132,7 @@ constexpr u32 DEFAULT_BACKGROUND_QUEUE_CAPACITY = 1024;
 // engine/platform provides platform::ApplyJobWorkerRoleCallback for this slot.
 using WorkerStartCallback = void (*)(void* userData, u32 workerIndex);
 
-// Construction parameters, usually a designated initialiser: JobSystem({ .m_WorkerThreads = 8 }).
+// Construction parameters, usually a designated initialiser: JobSystem({ .m_WorkerThreadCount = 8 }).
 struct JobSystemDesc
 {
     u32 m_WorkerThreadCount = 0;  // 0 = inline mode
@@ -308,8 +306,8 @@ public:
     // Inside an IsolationScope it runs only jobs of that region; holding a lock across a Wait needs one (see IsolationScope).
     void Wait(Counter& counter);
 
-    // Returns true when a job was run. Typical caller: a loop that waits for something else and wants to stay useful.
-    // Runs one queued job on the calling thread, if there is one. For a scheduling loop that waits on something else.
+    // Runs one queued job on the calling thread, if there is one, and returns true when it ran one. Typical caller: a loop that
+    // waits for something else and wants to stay useful (a scheduling loop).
     // Inside an IsolationScope only a job of that region counts.
     bool RunOneQueuedJob();
 
@@ -444,7 +442,7 @@ private:
     void WorkerMain(u32 threadIndex);
     // Lock-free approximate check of every queue size; idle workers use it to decide whether to sleep.
     bool HasQueuedJobs() const;
-    // Notifies one sleeper unless a notification is already in flight (m_WakePending).
+    // Notifies one sleeper unless a notification is already in flight (m_IsWakePending).
     void WakeOneSleeper();
     // The idle part of the worker loop: poll the queues, then sleep unless `canSleep` is false. Returns true when the
     // worker slept (the caller then passes the wake-up on).

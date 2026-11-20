@@ -14,14 +14,8 @@ endif()
 # Benchmark executable, not registered with CTest. Run the Release build: build/<preset>/graph/Release/graph_bench.
 option(ENGINE_GRAPH_BENCH "Build graph_bench" ${PROJECT_IS_TOP_LEVEL})
 if(ENGINE_GRAPH_BENCH)
-    add_executable(graph_bench bench/GraphBench.cpp)
-    target_link_libraries(graph_bench PRIVATE engine::graph)
-    engine_target_warnings(graph_bench)
-    engine_embed_manifest(graph_bench)
+    engine_add_benchmark(graph_bench SOURCES bench/GraphBench.cpp LIBS engine::graph)
 
     # What a jobs::JobSystem ParallelFor gives the DOD read-only passes (validate, topo); bench code only, no library change.
-    add_executable(graph_dod_parallel_bench bench/GraphParallelBench.cpp)
-    target_link_libraries(graph_dod_parallel_bench PRIVATE engine::graph engine::jobs)
-    engine_target_warnings(graph_dod_parallel_bench)
-    engine_embed_manifest(graph_dod_parallel_bench)
+    engine_add_benchmark(graph_dod_parallel_bench SOURCES bench/GraphParallelBench.cpp LIBS engine::graph engine::jobs)
 endif()

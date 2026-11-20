@@ -1,5 +1,5 @@
 // source/render/Renderer.h
-// Renderer: the CPU-driven forward renderer. Owns the GPU mirror of the tables (geometry registry, instance
+// Renderer: the CPU-driven forward renderer (SDL GPU and Vulkan backends). Owns the GPU mirror of the tables (geometry registry, instance
 // records, materials), uploads only what changed, culls and sorts on the CPU (Cull.h), and executes the draw stream into an
 // offscreen colour texture that can be read back (material preview, screenshots, golden tests).
 #pragma once
@@ -32,7 +32,7 @@ struct ShaderBlobs
     std::vector<u8> m_BindlessAddressFragmentSpirv;
 };
 
-// Reads forward.VSMain.{spv,dxil} and forward.PSMain.{spv,dxil} (written by tools/compile_shaders.py) from `directory`.
+// Reads Forward.VSMain.{spv,dxil} and Forward.PSMain.{spv,dxil} (written by tools/compile_shaders.py) from `directory`.
 bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs);
 // <folder of the executable>/shaders
 void DefaultShaderDirectory(char* out, u32 size);
@@ -124,7 +124,7 @@ bool CreateRenderer
     const ShaderBlobs& blobs,
     const RenderContext& context
 );
-// Creates the GPU culling pipelines (cull.CS*.spv / .dxil in `shaderDir`); false when they are not available. Then
+// Creates the GPU culling pipelines (Cull.CS*.spv / .dxil in `shaderDir`); false when they are not available. Then
 // renderer.m_CullMode = CullMode::GPU or AUTO selects the GPU-driven path.
 bool EnableGpuCulling(Renderer& renderer, const char* shaderDirectory);
 void DestroyRenderer(Renderer& renderer);

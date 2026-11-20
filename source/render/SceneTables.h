@@ -171,7 +171,7 @@ struct CullRecordGpu
 };
 static_assert(sizeof(CullRecordGpu) == 32);
 
-// 16 bytes per mesh pool slot: what the indirect draw of that mesh needs (m_Valid 0 = free slot, drawn with 0 indices).
+// 16 bytes per mesh pool slot: what the indirect draw of that mesh needs (m_IsValid 0 = free slot, drawn with 0 indices).
 //[[meta::struct[.Hlsl = true, .HlslName = "MeshRecord"]]]
 struct MeshRecordGpu
 {

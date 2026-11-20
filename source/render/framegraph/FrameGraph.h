@@ -16,14 +16,14 @@
 // USAGE (once per frame; the graph is rebuilt from declarations, the pool persists):
 //   render::FrameGraph graph;  render::FrameGraphPool pool;                            // pool outlives frames
 //   render::ResetFrameGraph(graph);
-//   const render::FrameGraphTexture target = render::ImportTexture(graph, { .m_Name = "Preview", .m_Width = 256, .m_Height = 256 }, ...);
+//   const render::FrameGraphTexture target = render::ImportTexture(graph, { .m_DebugName = "Preview", .m_Width = 256, .m_Height = 256 }, ...);
 //   render::MarkOutput(graph, target);
 //   render::AddPass(graph, "Forward",
 //       [&](render::FrameGraphPassBuilder& b)
 //       {
 //           render::WriteColorAttachment(b, target, { .m_HasClear = true });
-//           const render::FrameGraphTexture depth = render::CreateTransientTexture(b, { .m_Name = "Depth", .m_Width = 256, .m_Height = 256, .m_Format = render::FrameGraphTextureFormat::D32F });
-//           render::WriteDepthAttachment(b, depth, { .m_HasClear = true, .m_Clear = { 1.0f } });
+//           const render::FrameGraphTexture depth = render::CreateTransientTexture(b, { .m_DebugName = "Depth", .m_Width = 256, .m_Height = 256, .m_Format = render::FrameGraphTextureFormat::D32F });
+//           render::WriteDepthAttachment(b, depth, { .m_HasClear = true, .m_ClearValue = { { 1.0f } } });
 //       },
 //       [&](const render::FrameGraphPassContext& c) { /* record draws */ });
 //   render::CompileFrameGraph(graph, pool);                       // cull, validate, merge, ops, lifetimes, slots

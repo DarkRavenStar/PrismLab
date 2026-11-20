@@ -3,27 +3,17 @@
 // cost little; everything else is a byte loop (headers are small: a 20 KB header tokenizes in tens of microseconds).
 #include "Lexer.h"
 
+#include <CppScan.h>
+
 #include <cstring>
-#include <string>
 
 namespace metagen
 {
 namespace
 {
-bool IsIdentifierStart(char c)
-{
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || static_cast<unsigned char>(c) >= 0x80;
-}
-
-bool IsIdentifierCharacter(char c)
-{
-    return IsIdentifierStart(c) || (c >= '0' && c <= '9');
-}
-
-bool IsDigit(char c)
-{
-    return c >= '0' && c <= '9';
-}
+using toolscommon::IsDigit;
+using toolscommon::IsIdentifierCharacter;
+using toolscommon::IsIdentifierStart;
 
 struct Cursor
 {
@@ -51,49 +41,6 @@ struct Cursor
     }
 };
 
-// Finds "*/" from `from`; nullptr when missing.
-const char* FindBlockCommentEnd(const char* from, const char* end)
-{
-    while (from < end)
-    {
-        const void* star = std::memchr(from, '*', static_cast<size_t>(end - from));
-        if (!star)
-        {
-            return nullptr;
-        }
-        const char* s = static_cast<const char*>(star);
-        if (s + 1 < end && s[1] == '/')
-        {
-            return s + 2;
-        }
-        from = s + 1;
-    }
-    return nullptr;
-}
-
-// End of a quoted literal starting at `p` (the quote); nullptr when it runs past the line or the text.
-const char* FindQuoteEnd(const char* p, const char* end)
-{
-    const char quote = *p++;
-    while (p < end)
-    {
-        if (*p == '\\')
-        {
-            p += 2;
-            continue;
-        }
-        if (*p == quote)
-        {
-            return p + 1;
-        }
-        if (*p == '\n')
-        {
-            return nullptr;
-        }
-        ++p;
-    }
-    return nullptr;
-}
 } // namespace
 
 bool HasCommentTags(std::string_view text)
@@ -184,13 +131,13 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
         }
         if (c == '/' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == '*')
         {
-            const char* close = FindBlockCommentEnd(cursor.m_Position + 2, cursor.m_End);
-            if (!close)
+            const toolscommon::ScanResult comment = toolscommon::ScanBlockComment(cursor.m_Position + 2, cursor.m_End);
+            if (!comment.m_IsTerminated)
             {
                 fail("unterminated /* comment");
                 break;
             }
-            cursor.SkipTo(close);
+            cursor.SkipTo(comment.m_End);
             continue;
         }
         if (c == '#' && !hashIsPunctuation && !hasTokenOnLine)
@@ -229,45 +176,32 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
             // Literal prefixes: R"..." raw strings, u8"..", L'x' and friends.
             if (p < cursor.m_End && (*p == '"' || *p == '\''))
             {
-                std::string_view prefix(begin, static_cast<size_t>(p - begin));
                 // Only the five raw-string prefixes of C++ open a raw string; any other identifier that ends in R
                 // (BAR"x") is an identifier followed by an ordinary string.
-                const bool isRawPrefix = prefix == "R" || prefix == "u8R" || prefix == "uR" || prefix == "UR" || prefix == "LR";
-                const bool raw = isRawPrefix && *p == '"';
-                if (raw)
+                bool isRawPrefix = false;
+                const bool isPrefix = toolscommon::IsStringPrefix(begin, static_cast<size_t>(p - begin), isRawPrefix);
+                if (isPrefix && isRawPrefix && *p == '"')
                 {
-                    const char* openParen =
-                        static_cast<const char*>(std::memchr(p, '(', static_cast<size_t>(cursor.m_End - p)));
-                    if (!openParen || openParen - p > 17)
+                    const toolscommon::ScanResult rawString = toolscommon::ScanRawString(p, cursor.m_End);
+                    if (!rawString.m_IsTerminated)
                     {
-                        fail("malformed raw string literal");
+                        fail(rawString.m_IsMalformed ? "malformed raw string literal" : "unterminated raw string literal");
                         break;
                     }
-                    std::string close = ")";
-                    close.append(p + 1, openParen);
-                    close.push_back('"');
-                    std::string_view rest(openParen, static_cast<size_t>(cursor.m_End - openParen));
-                    const size_t at = rest.find(close);
-                    if (at == std::string_view::npos)
-                    {
-                        fail("unterminated raw string literal");
-                        break;
-                    }
-                    const char* end = openParen + at + close.size();
-                    pushToken(TokenType::STRING, begin, end);
-                    cursor.SkipTo(end);
+                    pushToken(TokenType::STRING, begin, rawString.m_End);
+                    cursor.SkipTo(rawString.m_End);
                     continue;
                 }
-                if (prefix == "u8" || prefix == "u" || prefix == "U" || prefix == "L")
+                if (isPrefix && !isRawPrefix)
                 {
-                    const char* end = FindQuoteEnd(p, cursor.m_End);
-                    if (!end)
+                    const toolscommon::ScanResult literal = toolscommon::ScanQuoted(p, cursor.m_End);
+                    if (!literal.m_IsTerminated)
                     {
                         fail("unterminated literal");
                         break;
                     }
-                    pushToken(TokenType::STRING, begin, end);
-                    cursor.m_Position = end;
+                    pushToken(TokenType::STRING, begin, literal.m_End);
+                    cursor.m_Position = literal.m_End;
                     continue;
                 }
             }
@@ -277,37 +211,21 @@ LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTa
         }
         if (IsDigit(c) || (c == '.' && cursor.m_Position + 1 < cursor.m_End && IsDigit(cursor.m_Position[1])))
         {
-            const char* p = begin + 1;
-            while (p < cursor.m_End)
-            {
-                const char d = *p;
-                if (IsIdentifierCharacter(d) || d == '.' || d == '\'')
-                {
-                    ++p;
-                }
-                else if ((d == '+' || d == '-') && (p[-1] == 'e' || p[-1] == 'E' || p[-1] == 'p' || p[-1] == 'P'))
-                {
-                    ++p;
-                }
-                else
-                {
-                    break;
-                }
-            }
+            const char* p = toolscommon::ScanNumber(begin, cursor.m_End);
             pushToken(TokenType::NUMBER, begin, p);
             cursor.m_Position = p;
             continue;
         }
         if (c == '"' || c == '\'')
         {
-            const char* end = FindQuoteEnd(begin, cursor.m_End);
-            if (!end)
+            const toolscommon::ScanResult literal = toolscommon::ScanQuoted(begin, cursor.m_End);
+            if (!literal.m_IsTerminated)
             {
                 fail("unterminated literal");
                 break;
             }
-            pushToken(TokenType::STRING, begin, end);
-            cursor.m_Position = end;
+            pushToken(TokenType::STRING, begin, literal.m_End);
+            cursor.m_Position = literal.m_End;
             continue;
         }
         if (c == ':' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == ':')

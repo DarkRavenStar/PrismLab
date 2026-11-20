@@ -16,6 +16,9 @@
 #include <set>
 #include <thread>
 
+#include <FileIo.h>
+#include <ParallelFor.h>
+
 #include "Metagen.h"
 #include "ProfileZone.h"
 
@@ -38,48 +41,9 @@ uint64_t Mix(uint64_t hash)
     return hash;
 }
 
-bool ReadFileContents(const std::string& path, std::string& out)
-{
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (!file)
-    {
-        return false;
-    }
-    std::fseek(file, 0, SEEK_END);
-    const long size = std::ftell(file);
-    std::fseek(file, 0, SEEK_SET);
-    out.resize(size > 0 ? static_cast<size_t>(size) : 0);
-    const size_t got = out.empty() ? 0 : std::fread(out.data(), 1, out.size(), file);
-    std::fclose(file);
-    return got == out.size();
-}
-
-bool WriteFileContents(const std::string& path, std::string_view data)
-{
-    std::FILE* file = std::fopen(path.c_str(), "wb");
-    if (!file)
-    {
-        return false;
-    }
-    const size_t put = data.empty() ? 0 : std::fwrite(data.data(), 1, data.size(), file);
-    const bool ok = put == data.size() && std::fclose(file) == 0;
-    return ok;
-}
-
-// Writes only when the bytes differ. Returns 1 written, 0 unchanged, -1 error.
-int WriteIfChanged(const std::string& path, std::string_view data, bool check)
-{
-    std::string old;
-    if (ReadFileContents(path, old) && old == data)
-    {
-        return 0;
-    }
-    if (check)
-    {
-        return 1;
-    }
-    return WriteFileContents(path, data) ? 1 : -1;
-}
+using toolscommon::ReadFileContents;
+using toolscommon::WriteFileContents;
+using toolscommon::WriteIfChanged;
 
 std::string NormalizePath(const fs::path& p)
 {
@@ -93,7 +57,11 @@ struct CachedType
 {
     std::string m_QualifiedName;
     uint32_t m_Line = 0;
+    bool m_IsComponent = false;  // an entity store component (IsComponent): listed in <target>.components.natvis
 };
+
+// In the cache manifest a component's qualified name is written after this mark (no C++ name starts with it).
+constexpr char CACHE_COMPONENT_MARK = '@';
 
 struct CacheEntry
 {
@@ -130,6 +98,7 @@ uint64_t OptionsSeed(const RunOptions& options)
     key += options.m_Target;
     key += '|';
     key += options.m_IncludeRoot;
+    key += options.m_EmitComponents ? "|components" : "";
     return Fnv1a64(key);
 }
 
@@ -175,7 +144,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     }
     for (const TypeDeclaration& type : model.m_Types)
     {
-        job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line });
+        job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, options.m_EmitComponents && IsComponent(type) });
     }
     EmitOptions emit;
     emit.m_Variant = options.m_Variant;
@@ -183,6 +152,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     emit.m_IncludePath = job.m_IncludePath;
     emit.m_Stem = job.m_Stem;
     emit.m_SourcePath = job.m_Source;
+    emit.m_EmitComponents = options.m_EmitComponents;
     std::string out;
     {
         METAGEN_ZONE("emit");
@@ -242,7 +212,9 @@ std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t se
             int typeConsumed = 0;
             if (std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed) == 1 && typeConsumed > 0)
             {
-                lastEntry->m_Types.push_back({ typeText.substr(static_cast<size_t>(typeConsumed)), declaredLine });
+                std::string name = typeText.substr(static_cast<size_t>(typeConsumed));
+                const bool isComponent = !name.empty() && name[0] == CACHE_COMPONENT_MARK;
+                lastEntry->m_Types.push_back({ isComponent ? name.substr(1) : name, declaredLine, isComponent });
             }
             continue;
         }
@@ -461,28 +433,11 @@ int Run(const RunOptions& options, RunStats& stats)
     }
     else
     {
-        unsigned threads = options.m_JobCount ? options.m_JobCount : std::max(1u, std::thread::hardware_concurrency());
-        threads = std::min<unsigned>(threads, static_cast<unsigned>(pendingJobs.size()));
-        std::atomic<size_t> nextJobIndex{ 0 };
-        std::vector<std::thread> pool;
-        pool.reserve(threads);
-        for (unsigned t = 0; t < threads; ++t)
-        {
-            pool.emplace_back
-            (
-                [&]
-                {
-                    for (size_t i = nextJobIndex++; i < pendingJobs.size(); i = nextJobIndex++)
-                    {
-                        ProcessJob(*pendingJobs[i], options, seed, cache);
-                    }
-                }
-            );
-        }
-        for (std::thread& thread : pool)
-        {
-            thread.join();
-        }
+        const unsigned workers = toolscommon::ResolveWorkerCount(options.m_JobCount, pendingJobs.size());
+        toolscommon::ParallelFor(
+            pendingJobs.size(), workers,
+            [&](std::size_t index, unsigned) { ProcessJob(*pendingJobs[index], options, seed, cache); }
+        );
     }
 
     // Serial: two tagged types with one qualified name. Files are parsed one by one, so only here can both be seen; at run
@@ -553,8 +508,40 @@ int Run(const RunOptions& options, RunStats& stats)
     const int registryWrite = [&]
     {
         METAGEN_ZONE("registry");
-        return WriteIfChanged(registryPath, EmitRegistry(options.m_Target, stems), options.m_IsCheckOnly);
+        return WriteIfChanged(registryPath, EmitRegistry(options.m_Target, stems, options.m_EmitComponents), options.m_IsCheckOnly);
     }();
+    if (options.m_EmitComponents && registryWrite >= 0)
+    {
+        // The debugger view of the archetypes of this target's components (every file's, parsed this run or cached).
+        std::vector<ComponentName> components;
+        for (const Job& job : jobs)
+        {
+            for (const CachedType& type : job.m_NewEntry.m_Types)
+            {
+                if (type.m_IsComponent)
+                {
+                    components.push_back({ type.m_QualifiedName, Fnv1a32(type.m_QualifiedName) });
+                }
+            }
+        }
+        std::sort
+        (
+            components.begin(),
+            components.end(),
+            [](const ComponentName& a, const ComponentName& b) { return a.m_QualifiedName < b.m_QualifiedName; }
+        );
+        const std::string natvisPath = NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".components.natvis"));
+        const int natvisWrite = WriteIfChanged(natvisPath, EmitComponentNatvis(options.m_Target, components), options.m_IsCheckOnly);
+        if (natvisWrite < 0)
+        {
+            std::fprintf(stderr, "%s: error: cannot write file\n", natvisPath.c_str());
+            exitCode = 2;
+        }
+        else if (natvisWrite == 1)
+        {
+            ++stats.m_WrittenCount;
+        }
+    }
     if (registryWrite < 0)
     {
         std::fprintf(stderr, "%s: error: cannot write file\n", registryPath.c_str());
@@ -600,7 +587,8 @@ int Run(const RunOptions& options, RunStats& stats)
             text += '\n';
             for (const CachedType& type : job.m_NewEntry.m_Types)
             {
-                text += '\t' + std::to_string(type.m_Line) + ' ' + type.m_QualifiedName + '\n';
+                text += '\t' + std::to_string(type.m_Line) + ' ' + (type.m_IsComponent ? std::string(1, CACHE_COMPONENT_MARK) : std::string()) +
+                        type.m_QualifiedName + '\n';
             }
         }
         WriteFileContents(cachePath, text);

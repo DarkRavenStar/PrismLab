@@ -69,6 +69,8 @@ metagen --out-dir <dir> [options] <inputs...> [@response-file]
   --jobs <n>             worker threads (default: hardware threads)
   --no-cache             ignore and do not write <out-dir>/<target>.metagen-cache
   --check                write nothing; exit 1 when an output is stale (for CI)
+  --components           entity store component rows for .Component structs, MetaRegisterComponents_<target>, <target>.components.natvis
+                         (engine/entities/README.md, "Components"); a component with no other tag gets no reflection table
   --time                 one line: files, cache hits, parsed, written, errors, milliseconds
   -v, --verbose          print every written file
 ```

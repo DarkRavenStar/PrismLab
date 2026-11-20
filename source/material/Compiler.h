@@ -151,7 +151,7 @@ struct MaterialSurface
 };
 
 // Evaluates every instruction (values[i] = value i, also for the term inspector) and fills `surface` from OUTPUT.
-// `params` overrides ir.m_Params when not empty (the live constant buffer).
+// `params` overrides ir.m_Parameters when not empty (the live constant buffer).
 void Interpret
 (
     const Ir& ir,

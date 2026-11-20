@@ -14,7 +14,7 @@ namespace scene
 {
 // Local transform relative to the parent: scale first, then rotation, then translation. Arrays (not core::Vec3) so metagen can
 // reflect them; Position() / ScaleOf() below give the core::Vec3 view.
-META_STRUCT(inspect)
+META_STRUCT(inspect, component)
 struct LocalTransform
 {
     META_PROPERTY(ui.drag, step = 0.01f, tooltip = "Translation relative to the parent")

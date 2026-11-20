@@ -5,7 +5,7 @@
 //
 // Without a GPU or compiled shaders UpdateModelViewerGpu returns nullptr and the panel keeps its "no viewer" text.
 //
-// USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_ModelViewer.m_WantPicture)` call
+// USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_ModelViewerPanel.m_WantsPicture)` call
 // UpdateModelViewerGpu with the panel and the SDL_Renderer and store the texture in the panel; DestroyModelViewerGpu at exit.
 #pragma once
 

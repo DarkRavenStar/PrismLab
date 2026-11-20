@@ -11,7 +11,7 @@
 //     another ring (FIFO), starting at a random victim and only try-locking, so a busy victim is skipped.
 //   Wait: runs any job it can pop (help-while-wait), spins a little, then yields; it never sleeps.
 //   Workers (WorkerMain): run jobs, poll the queue sizes for a while, then sleep on a condition variable with a short
-//     timeout. SubmitJob wakes a sleeper only if one exists, and at most one notification is in flight (m_WakePending).
+//     timeout. SubmitJob wakes a sleeper only if one exists, and at most one notification is in flight (m_IsWakePending).
 // That is the original design (JobQueueType::SPIN_LOCKED_DEQUE, JobWakeType::CONDITION_VARIABLE, ParallelForType::ONE_JOB_PER_CHUNK). The
 // default is now ChaseLev + Futex + SplitHalves (measured in BENCHMARKS.md); every variant is picked per JobSystem
 // through JobSystemDesc:
@@ -580,7 +580,7 @@ struct JobSystem::OverflowLane
 };
 
 // Idle workers wait here. Shared by all workers; only touched when a worker goes to sleep or is woken, never on the
-// hot submit / pop path (which only reads m_Sleepers and m_WakePending).
+// hot submit / pop path (which only reads m_Sleepers and m_IsWakePending).
 struct JobSystem::SleepState
 {
     std::mutex m_Mutex;
@@ -1003,7 +1003,7 @@ u32 JobSystem::PushJobs(u32 ownQueueIndex, const Job* batch, u32 count)
 
 // Wake a sleeper only if one exists, so submit stays cheap when everyone is busy. The fence pairs with the one in
 // WorkerMain (store-buffer pattern): either the sleeper sees our job, or we see the sleeper (and, in Futex mode, the
-// cleared m_WakePending). The CondVar sleep timeout covers anything this reasoning misses.
+// cleared m_IsWakePending). The CondVar sleep timeout covers anything this reasoning misses.
 void JobSystem::WakeAfterPush()
 {
     std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -1062,7 +1062,7 @@ bool JobSystem::IsQueueEmpty(u32 index) const
     return queue.m_Bottom.load(std::memory_order_relaxed) <= queue.m_Top.load(std::memory_order_relaxed);
 }
 
-// Executes one job and retires it. Called by TryRunOne (workers, HelpOne), Wait (help) and SubmitJob (ring-full path).
+// Executes one job and retires it. Called by TryRunOne (workers, HelpOne), and Wait (help).
 void JobSystem::RunJob(u32 self, Job& job)
 {
     if (IsCounterTaggedIsolated(job.m_Counter)) [[unlikely]]
@@ -1672,7 +1672,7 @@ bool JobSystem::WaitForWork(bool canSleep)
     if (m_WakeType == JobWakeType::WAIT_ON_ADDRESS)
     {
         // No mutex and no timeout: the epoch read before the queue check closes the gap a timeout would cover.
-        // The submitter pushes, fences, then reads m_Sleepers and m_WakePending; we raise m_Sleepers, clear
+        // The submitter pushes, fences, then reads m_Sleepers and m_IsWakePending; we raise m_Sleepers, clear
         // m_WakePending, read the epoch, fence, then check the queues. Either we see the job, or the submitter sees
         // us and a cleared flag and bumps the epoch, and a bump after our read makes wait() return at once. If the
         // submitter instead sees a flag another submitter set after our clear, that submitter's bump comes later

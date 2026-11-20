@@ -1,6 +1,8 @@
 // CodeFormat.cpp - lexer, annotate pass, emit pass and the pass table. The passes themselves are in Passes.cpp.
 #include "CodeFormat.h"
 
+#include <CppScan.h>
+
 #include <algorithm>
 #include <cstring>
 
@@ -38,55 +40,13 @@ void EditTable::Clear()
 namespace
 {
 constexpr u32 AVERAGE_BYTES_PER_TOKEN = 3;
-constexpr std::ptrdiff_t RAW_DELIMITER_MAX = 16;
 
-constexpr u8 CLASS_IDENTIFIER_START = 1;
-constexpr u8 CLASS_DIGIT = 2;
-
-struct CharacterClassTable
-{
-    u8 m_Values[256] = {};
-    constexpr CharacterClassTable()
-    {
-        for (int c = 0; c < 256; ++c)
-        {
-            const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80;
-            m_Values[c] = letter ? CLASS_IDENTIFIER_START : ((c >= '0' && c <= '9') ? CLASS_DIGIT : 0);
-        }
-    }
-};
-constexpr CharacterClassTable CHARACTER_CLASSES;
-
-bool IsIdentifierStart(unsigned char c)
-{
-    return (CHARACTER_CLASSES.m_Values[c] & CLASS_IDENTIFIER_START) != 0;
-}
-
-bool IsDigit(unsigned char c)
-{
-    return (CHARACTER_CLASSES.m_Values[c] & CLASS_DIGIT) != 0;
-}
-
-bool IsIdentifierCharacter(unsigned char c)
-{
-    return CHARACTER_CLASSES.m_Values[c] != 0;
-}
-
-// Encoding prefixes that may precede a string or char literal; a trailing R makes it a raw string.
-bool IsStringPrefix(const char* text, std::size_t length, bool& isRaw)
-{
-    isRaw = length > 0 && text[length - 1] == 'R';
-    const std::size_t m = isRaw ? length - 1 : length;
-    if (m == 0)
-    {
-        return isRaw;
-    }
-    if (m == 1)
-    {
-        return text[0] == 'u' || text[0] == 'U' || text[0] == 'L';
-    }
-    return m == 2 && text[0] == 'u' && text[1] == '8';
-}
+// The byte-level rules (identifier bytes, where a literal / raw string / comment / number ends) are shared with metagen's lexer.
+using toolscommon::CountNewlines;
+using toolscommon::IsDigit;
+using toolscommon::IsIdentifierCharacter;
+using toolscommon::IsIdentifierStart;
+using toolscommon::IsStringPrefix;
 
 struct Lexer
 {
@@ -112,66 +72,24 @@ struct Lexer
     }
 
     // Skips a quoted literal starting at the opening quote; stops after the closing quote or before a newline.
-    void SkipQuoted(char quote)
+    void SkipQuoted()
     {
-        ++m_Position;
-        while (m_Position < m_End && *m_Position != quote && *m_Position != '\n')
-        {
-            if (*m_Position == '\\' && m_Position + 1 < m_End && m_Position[1] != '\n' && m_Position[1] != '\r')
-            {
-                ++m_Position;
-            }
-            ++m_Position;
-        }
-        if (m_Position < m_End && *m_Position == quote)
-        {
-            ++m_Position;
-        }
+        m_Position = toolscommon::ScanQuoted(m_Position, m_End).m_End;
     }
 
-    // p is at the opening quote of R"delim( ... )delim".
+    // m_Position is at the opening quote of R"delim( ... )delim".
     void SkipRawString()
     {
-        const char* open = ++m_Position;
-        while (m_Position < m_End && *m_Position != '(' && *m_Position != '\n' && m_Position - open <= RAW_DELIMITER_MAX
-        )
-        {
-            ++m_Position;
-        }
-        if (m_Position >= m_End || *m_Position != '(')
-        {
-            return;  // malformed: the token ends here
-        }
-        const std::size_t delimLength = static_cast<std::size_t>(m_Position - open);
-        ++m_Position;
-        while (m_Position < m_End)
-        {
-            if (*m_Position == ')' && static_cast<std::size_t>(m_End - m_Position) > delimLength + 1 &&
-                std::memcmp(m_Position + 1, open, delimLength) == 0 && m_Position[1 + delimLength] == '"')
-            {
-                m_Position += delimLength + 2;
-                return;
-            }
-            if (*m_Position == '\n')
-            {
-                ++line;
-            }
-            ++m_Position;
-        }
+        const char* start = m_Position;
+        m_Position = toolscommon::ScanRawString(m_Position, m_End).m_End;
+        line += CountNewlines(start, m_Position);
     }
 
     void SkipBlockComment()
     {
-        m_Position += 2;
-        while (m_Position < m_End && !(*m_Position == '*' && m_Position + 1 < m_End && m_Position[1] == '/'))
-        {
-            if (*m_Position == '\n')
-            {
-                ++line;
-            }
-            ++m_Position;
-        }
-        m_Position = (m_End - m_Position >= 2) ? m_Position + 2 : m_End;
+        const char* start = m_Position;
+        m_Position = toolscommon::ScanBlockComment(m_Position + 2, m_End).m_End;
+        line += CountNewlines(start, m_Position);
     }
 
     void SkipDirective()
@@ -197,7 +115,7 @@ struct Lexer
             }
             else if (*m_Position == '"')
             {
-                SkipQuoted('"');
+                SkipQuoted();
             }
             else
             {
@@ -208,29 +126,7 @@ struct Lexer
 
     void SkipNumber()
     {
-        while (m_Position < m_End)
-        {
-            const unsigned char c = static_cast<unsigned char>(*m_Position);
-            if (IsIdentifierCharacter(c) || c == '.')
-            {
-                // exponent signs: 1e+3, 0x1p-2
-                if ((c == 'e' || c == 'E' || c == 'p' || c == 'P') && m_Position + 1 < m_End &&
-                    (m_Position[1] == '+' || m_Position[1] == '-'))
-                {
-                    ++m_Position;
-                }
-                ++m_Position;
-            }
-            else if (c == '\'' && m_Position + 1 < m_End &&
-                     IsIdentifierCharacter(static_cast<unsigned char>(m_Position[1])))
-            {
-                m_Position += 2;
-            }
-            else
-            {
-                break;
-            }
-        }
+        m_Position = toolscommon::ScanNumber(m_Position, m_End);
     }
 
     TokenType LexWord(const char* start)
@@ -249,13 +145,13 @@ struct Lexer
             }
             else
             {
-                SkipQuoted('"');
+                SkipQuoted();
             }
             return TokenType::STRING;
         }
         if (m_Position < m_End && *m_Position == '\'' && IsStringPrefix(start, n, raw) && !raw)
         {
-            SkipQuoted('\'');
+            SkipQuoted();
             return TokenType::CHARACTER;
         }
         return TokenType::IDENTIFIER;
@@ -306,12 +202,12 @@ struct Lexer
             }
             else if (c == '"')
             {
-                SkipQuoted('"');
+                SkipQuoted();
                 kind = TokenType::STRING;
             }
             else if (c == '\'')
             {
-                SkipQuoted('\'');
+                SkipQuoted();
                 kind = TokenType::CHARACTER;
             }
             else if (IsDigit(c) ||
@@ -618,6 +514,10 @@ const PassInfo RADIX_PASS_COUNT[] = {
       "standard: a blank line after an if/for/while/switch block when another statement follows",
       &FormatOptions::m_BlankBetweenBlocks,
       &BlankBetweenBlocksPass },
+    { "move-anonymous-namespace",
+      "standard: an anonymous namespace inside a named one moves in front of it (top of the .cpp)",
+      &FormatOptions::m_MoveAnonymousNamespace,
+      &MoveAnonymousNamespacePass },
 };
 }  // namespace
 

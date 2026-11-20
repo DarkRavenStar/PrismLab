@@ -1,7 +1,7 @@
 // source/material/Ir.h
 // Material IR: SSA in SoA tables. Instruction i defines value i; operands are earlier values (indices into the same
-// table) listed in m_Args. Every instruction keeps the graph node and socket it came from (diagnostics, term inspector).
-// USAGE: produced by Lower (lower.h), rewritten by Optimize, read by Interpret, EmitHlsl and DumpIr.
+// table) listed in m_Arguments. Every instruction keeps the graph node and socket it came from (diagnostics, term inspector).
+// USAGE: produced by Lower (Compiler.h), rewritten by Optimize, read by Interpret, EmitHlsl and DumpIr.
 #pragma once
 
 #include <string>
@@ -36,9 +36,9 @@ enum class SocketType : u8
 
 enum class Op : u8
 {
-    CONSTANT,  // m_Imm: index into Ir::m_Consts
-    PARAMETER,  // m_Imm: parameter slot (float4 in the material constant buffer); editable without recompiling
-    ATTRIBUTE,  // m_Imm: Attribute
+    CONSTANT,  // m_Immediate: index into Ir::m_Constants
+    PARAMETER,  // m_Immediate: parameter slot (float4 in the material constant buffer); editable without recompiling
+    ATTRIBUTE,  // m_Immediate: Attribute
     SPLAT,  // F1 -> FN broadcast, or F3/F4 type change (COLOR <-> VEC3 is free)
     ADD,
     SUBTRACT,
@@ -50,11 +50,11 @@ enum class Op : u8
     DOT,
     NORMALIZE,  // zero vector stays zero
     COMBINE_XYZ,  // args: x, y, z
-    EXTRACT,  // m_Imm: component 0..3
-    CALL,  // m_Imm: Builtin
+    EXTRACT,  // m_Immediate: component 0..3
+    CALL,  // m_Immediate: Builtin
     SURFACE,  // args: the SURFACE_FIELD_COUNT surface inputs in OpenPBR order
     OUTPUT,  // args: the surface; exactly one per IR
-    TEXTURE,  // args: uv (F2); m_Imm: texture slot 0..TEXTURE_SLOTS-1; F3 rgb or F4 rgba of a linear / repeat sample
+    TEXTURE,  // args: uv (F2); m_Immediate: texture slot 0..TEXTURE_SLOT_COUNT-1; F3 rgb or F4 rgba of a linear / repeat sample
     STRING_COUNT,
 };
 
@@ -115,7 +115,7 @@ struct Ir
     // One row per instruction (= SSA value).
     std::vector<Op> m_Op;
     std::vector<ValueType> m_Type;
-    std::vector<u32> m_ArgumentBegin;  // into m_Args
+    std::vector<u32> m_ArgumentBegin;  // into m_Arguments
     std::vector<u8> m_ArgumentCount;
     std::vector<u32> m_Immediate;  // CONST index, PARAM slot, ATTR, EXTRACT component, CALL builtin, TEXTURE slot
     std::vector<SourceRef> m_Source;

@@ -42,7 +42,7 @@ struct ParticleSystem
     std::vector<u8> m_CounterReadback;  // the live count of the last submitted frame (4 bytes) once EndFrame has run
 };
 
-// Loads particles.{CSReset,CSSimulate,CSDrawArguments,VSParticle,PSParticle}.{spv,dxil} from `shaderDirectory`; false when missing.
+// Loads Particles.{CSReset,CSSimulate,CSDrawArguments,VSParticle,PSParticle}.{spv,dxil} from `shaderDirectory`; false when missing.
 bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc& desc, const char* shaderDirectory);
 void DestroyParticles(ParticleSystem& system);
 

@@ -6,7 +6,7 @@
 // and every hop is one array load by slot index.
 // The three ideas of this file:
 //   1. Tables = a core::HandlePool (slot bookkeeping) + one std::vector per column (structure of arrays).
-//   2. A version counter: structureVersion bumps on every topology change, TopologicalOrderCache::builtVersion remembers which
+//   2. A version counter: m_StructureVersion bumps on every topology change, TopologicalOrderCache::m_BuiltVersion remembers which
 //      version the cached topological order belongs to, so TopologicalOrder rebuilds lazily and only when needed.
 //   3. Undo / redo through the undo tree (engine/undo, domain GRAPH_CHANGES) and RETIRED rows (HandlePoolLifecycle.h): a
 //      removed row keeps its slot, so undo brings back the same handle and later changes still point at the right objects.
@@ -28,7 +28,7 @@ namespace graph
 // Each table is a core::HandlePool (it owns the slot bookkeeping: generation, in-use flag, free list) plus one
 // std::vector per column, all indexed by the handle's slot index. The pool's own `items` array holds the empty tag type,
 // so the real data lives in the columns (structure of arrays): a pass that only needs `sockets.node` touches only
-// that column. Slots of removed rows leave holes; loops scan `pool.inUse`, which is one byte per slot.
+// that column. Slots of removed rows leave holes; loops scan `m_InUse`, which is one byte per slot.
 //
 // Adjacency is stored inside the tables as intrusive singly linked lists of slot indices (INVALID_SLOT_INDEX terminates):
 //   node.firstSocket -> socket.nextSocket -> ...          the node's sockets in creation order
@@ -70,7 +70,7 @@ struct LinkTable
     std::vector<u32> m_NextToLink;
 };
 
-// Derived data: rebuilt only when `builtVersion` differs from the graph's structureVersion (lazy cache).
+// Derived data: rebuilt only when `m_BuiltVersion` differs from the graph's m_StructureVersion (lazy cache).
 // rebuildCount lets tests prove the cache works (no rebuild without a structural change). inDegree and heap are
 // scratch buffers kept between rebuilds so a rebuild does not allocate; Validate also reads inDegree to find the
 // nodes left over by a cycle.

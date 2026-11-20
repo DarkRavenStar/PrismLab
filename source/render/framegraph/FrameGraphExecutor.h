@@ -45,7 +45,7 @@ struct FrameGraphExecuteResult
     u32 m_PreparedPassCount = 0;  // prepare callbacks that ran this frame (one job each when there is a job system)
 };
 
-// Imported textures carry their handle in FrameGraphTextureRecord::m_UserData.
+// Imported textures carry their handle in FrameGraphTextureRecord::m_ExternalHandle.
 u64 PackTextureHandle(TextureHandle handle);
 TextureHandle UnpackTextureHandle(u64 userData);
 // The same for imported buffers (ImportBuffer's `externalHandle`).

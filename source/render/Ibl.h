@@ -78,7 +78,7 @@ struct IblDesc
     META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of mip 0 of the specular cube")
     u32 m_SpecularSize = 64;  // edge of mip 0 of the specular cube
     META_PROPERTY(min = 1, max = 12, tooltip = "Mip i is prefiltered for roughness i / (count - 1)")
-    u32 m_SpecularMipCount = 6;  // mip i is prefiltered for roughness i / (m_SpecularMips - 1)
+    u32 m_SpecularMipCount = 6;  // mip i is prefiltered for roughness i / (m_SpecularMipCount - 1)
     META_PROPERTY(min = 1, max = 4096, tooltip = "GGX importance samples per texel")
     u32 m_SpecularSampleCount = 96;  // GGX importance samples per texel
     META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of the BRDF lookup table")
@@ -108,7 +108,7 @@ void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out)
 // uploading the float tables as RGBA16F textures.
 u16 FloatToHalf(f32 value);
 
-// Offset in floats of mip `mip` inside BakedIbl::m_Specular, and its edge in texels.
+// Offset in floats of mip `mip` inside BakedIbl::m_PrefilteredSpecular, and its edge in texels.
 u64 SpecularMipOffset(const BakedIbl& ibl, u32 mip);
 u32 SpecularMipSize(const BakedIbl& ibl, u32 mip);
 }  // namespace render

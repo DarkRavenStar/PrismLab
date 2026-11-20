@@ -7,7 +7,7 @@
 //
 // EDITOR USE (a few lines in main.cpp, after DrawWorkspace of the previous frame):
 //   static render::EditorPreview preview;                               // Create on first use, Destroy at exit
-//   const editor::MaterialResult* m = workspace.m_Doc->Material();
+//   const editor::MaterialResult* m = workspace.m_Document->Material();
 //   if (m != nullptr && m->m_Version != 0)
 //   {
 //       SDL_Texture* t = render::UpdateEditorPreview(preview, renderer, { .m_Version = m->m_Version, .m_Hlsl = &m->m_Hlsl,

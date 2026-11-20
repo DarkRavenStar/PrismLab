@@ -6,7 +6,8 @@ Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMa
 An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless and
 buffer-address shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
-DXC is found through --dxc, the DXC environment variable, $VULKAN_SDK/Bin, then PATH (no machine-specific default folder).
+DXC is found through --dxc, the PRISMLAB_DXC environment variable (the one the C++ side reads too), $VULKAN_SDK/Bin, the newest
+C:/VulkanSDK/*/Bin on Windows, then PATH (tools/tool_common.py find_vulkan_tool).
 DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
 folder is added to PATH for the DXC process only. A missing DXC is an error (exit 2) unless --allow-missing is given: then the
 script prints SKIP and exits 0, so a machine without the Vulkan SDK still builds (the GPU tests then SKIP, and check.py counts
@@ -15,12 +16,20 @@ Exit code 0 = ok or skipped on request, 1 = a compile error, 2 = DXC missing wit
 """
 import argparse
 import glob
+import importlib.util
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+# The tools share tools/tool_common.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
+# six lines open every tool; tool_common.load_tool loads the others).
+tool_common = sys.modules.get("tool_common")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
+    tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
 
 ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)(\s+vulkan1\.3)?\s*$", re.MULTILINE)
 EXIT_DXC_MISSING = 2
@@ -28,22 +37,13 @@ STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
 
 
 def find_dxc(explicit):
-    candidates = [explicit, os.environ.get("DXC")]
+    candidates = [explicit, os.environ.get("PRISMLAB_DXC")]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
             return Path(candidate)
     # The Vulkan SDK's dxc first: only that build emits SPIR-V (the one in the Windows SDK or on PATH may not).
-    for root in [os.environ.get("VULKAN_SDK")]:
-        if not root:
-            continue
-        for name in ("dxc.exe", "dxc"):
-            path = Path(root) / "Bin" / name
-            if path.is_file():
-                return path
-    found = shutil.which("dxc")
-    if found:
-        return Path(found)
-    return None
+    found = tool_common.find_vulkan_tool("dxc")
+    return Path(found) if found else None
 
 
 def find_dxil_dir(dxc):

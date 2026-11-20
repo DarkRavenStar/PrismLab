@@ -9,7 +9,7 @@ It holds:
 - Links to glTF nodes and to the renderer's instance table.
 - A JSON file, written and read through `engine/reflect`.
 
-Target `prismlab::scene` links `prismlab::render_core`, `engine::jobs` and `engine::reflect`.
+Target `prismlab::scene` links `prismlab::render_core`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`.
 It also links `engine::entities` when `PRISMLAB_WITH_ENTITIES` is on.
 It is host-free, so it builds and tests with every preset.
 The editor's Outliner panel ([source/editor/OutlinerPanel.h](../editor/OutlinerPanel.h)) is the user interface on top of it.

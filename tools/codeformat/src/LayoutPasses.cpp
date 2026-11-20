@@ -1,5 +1,5 @@
 // LayoutPasses.cpp - the passes behind the PrismLab coding standard (docs/style/CodingStandard.h/.cpp) that
-// clang-format cannot express: brace-own-line, expand-initializer (with matrix rows) and blank-between-blocks.
+// clang-format cannot express: brace-own-line, expand-initializer (with matrix rows), blank-between-blocks and move-anonymous-namespace.
 // All three are off unless a .codeformat file or --passes enables them (they change many lines).
 // Like every pass they read tokens and append edits; they never touch the text.
 #include <algorithm>
@@ -446,4 +446,192 @@ void BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, 
         edits.Add(static_cast<u32>(at + 1), 0, tokens.m_EndLines[lastOnLine], source.m_LineEnding);
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// move-anonymous-namespace
+// ---------------------------------------------------------------------------------------------------------------------
+namespace
+{
+enum class BraceScope : u8
+{
+    OTHER,  // function, class, initializer, control block ...
+    NAMED_NAMESPACE,
+    ANONYMOUS_NAMESPACE,
+};
+
+// What the '{' at token `open` opens: `namespace {`, `namespace a::b {` or anything else. Returns the index of the
+// `namespace` keyword through `keyword` when it is a namespace.
+BraceScope ClassifyBrace(const SourceText& source, const TokenTable& tokens, u32 open, u32& keyword)
+{
+    if (open == 0)
+    {
+        return BraceScope::OTHER;
+    }
+    u32 i = open - 1;
+    if (WordAt(source, tokens, i) == "namespace")
+    {
+        keyword = i;
+        return BraceScope::ANONYMOUS_NAMESPACE;
+    }
+    // namespace a::b::c  -> identifiers and ':' back to the keyword.
+    while (tokens.m_Types[i] == TokenType::IDENTIFIER || PunctuationAt(source, tokens, i) == ':')
+    {
+        if (WordAt(source, tokens, i) == "namespace")
+        {
+            keyword = i;
+            return BraceScope::NAMED_NAMESPACE;
+        }
+        if (i == 0)
+        {
+            break;
+        }
+        --i;
+    }
+    return BraceScope::OTHER;
+}
+
+std::size_t LineStart(const SourceText& source, std::size_t at)
+{
+    while (at > 0 && source.m_Text[at - 1] != '\n')
+    {
+        --at;
+    }
+    return at;
+}
+
+// Start of the line holding `at`, moved up over the `//` comment lines directly above it (a comment that describes the block).
+std::size_t StartWithLeadingComments(const SourceText& source, std::size_t at)
+{
+    std::size_t start = LineStart(source, at);
+    while (start > 0)
+    {
+        const std::size_t above = LineStart(source, start - 1);
+        std::size_t first = above;
+        while (first < start && (source.m_Text[first] == ' ' || source.m_Text[first] == '\t'))
+        {
+            ++first;
+        }
+        if (source.m_Text.compare(first, 2, "//") != 0)
+        {
+            break;
+        }
+        start = above;
+    }
+    return start;
+}
+
+bool OnlyIndentBefore(const SourceText& source, std::size_t at)
+{
+    for (std::size_t i = LineStart(source, at); i < at; ++i)
+    {
+        if (source.m_Text[i] != ' ' && source.m_Text[i] != '\t')
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// `text` with up to `width` leading blanks taken off every line.
+std::string Dedent(std::string_view text, std::size_t width)
+{
+    std::string out;
+    out.reserve(text.size());
+    std::size_t i = 0;
+    while (i < text.size())
+    {
+        std::size_t skipped = 0;
+        while (skipped < width && i < text.size() && (text[i] == ' ' || text[i] == '\t'))
+        {
+            ++i;
+            ++skipped;
+        }
+        while (i < text.size() && text[i] != '\n')
+        {
+            out += text[i++];
+        }
+        if (i < text.size())
+        {
+            out += text[i++];
+        }
+    }
+    return out;
+}
+
+struct NamespaceFrame
+{
+    BraceScope m_Scope;
+    u32 m_Keyword;  // the `namespace` token
+};
+}  // namespace
+
+// A `namespace { ... }` inside a named namespace moves in front of the outermost named namespace (the standard keeps the
+// anonymous namespace at the top of a .cpp, outside the named one; codingstandard [namespace.anonymous]). Nothing moves
+// when the file has no named namespace around the block. After the move the block is at file scope, so a second run finds nothing.
+void MoveAnonymousNamespacePass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
+{
+    std::vector<NamespaceFrame> stack;
+    const u32 count = std::min(scope.last == INVALID_INDEX ? tokens.Count() : scope.last, tokens.Count());
+    u32 outerNamespaceKeyword = INVALID_INDEX;  // the outermost named namespace around the current position
+    for (u32 i = 0; i < tokens.Count(); ++i)
+    {
+        const char c = PunctuationAt(source, tokens, i);
+        if (c == '{')
+        {
+            u32 keyword = INVALID_INDEX;
+            const BraceScope kind = ClassifyBrace(source, tokens, i, keyword);
+            if (kind == BraceScope::NAMED_NAMESPACE && outerNamespaceKeyword == INVALID_INDEX)
+            {
+                outerNamespaceKeyword = keyword;
+            }
+            stack.push_back({ kind, keyword });
+        }
+        else if (c == '}' && !stack.empty())
+        {
+            const NamespaceFrame frame = stack.back();
+            stack.pop_back();
+            if (frame.m_Scope == BraceScope::NAMED_NAMESPACE && stack.empty())
+            {
+                outerNamespaceKeyword = INVALID_INDEX;
+            }
+            // Only a block that sits inside a named namespace and is itself directly in namespaces only.
+            const bool insideNamed = outerNamespaceKeyword != INVALID_INDEX && frame.m_Scope == BraceScope::ANONYMOUS_NAMESPACE;
+            const bool inNamespacesOnly = std::all_of(stack.begin(), stack.end(), [](const NamespaceFrame& f) { return f.m_Scope != BraceScope::OTHER; });
+            if (!insideNamed || !inNamespacesOnly || frame.m_Keyword < scope.first || frame.m_Keyword >= count)
+            {
+                continue;
+            }
+            const std::size_t keywordOffset = tokens.m_Offsets[frame.m_Keyword];
+            if (!OnlyIndentBefore(source, keywordOffset))
+            {
+                continue;
+            }
+            // The block: leading comment lines, the namespace to its closing brace and a trailing `// namespace` comment, then the line break.
+            const std::size_t blockStart = StartWithLeadingComments(source, keywordOffset);
+            u32 last = i;
+            while (last + 1 < tokens.Count() && tokens.m_Types[last + 1] == TokenType::LINE_COMMENT && tokens.m_Lines[last + 1] == tokens.m_EndLines[i])
+            {
+                ++last;
+            }
+            std::size_t blockEnd = EndOf(tokens, last);
+            while (blockEnd < source.m_Text.size() && source.m_Text[blockEnd] != '\n')
+            {
+                ++blockEnd;
+            }
+            blockEnd = std::min(blockEnd + 1, source.m_Text.size());
+            std::size_t removeEnd = blockEnd;
+            if (removeEnd < source.m_Text.size() && (source.m_Text[removeEnd] == '\n' || source.m_Text.compare(removeEnd, 2, "\r\n") == 0))
+            {
+                removeEnd += source.m_Text[removeEnd] == '\r' ? 2 : 1;  // one blank line after the block goes with it
+            }
+            const std::size_t indent = keywordOffset - LineStart(source, keywordOffset);
+            std::string moved = Dedent(source.m_Text.substr(blockStart, blockEnd - blockStart), indent);
+            moved += source.m_LineEnding;  // a blank line between the moved block and what follows
+            const u32 line = tokens.m_Lines[frame.m_Keyword];
+            edits.Add(static_cast<u32>(blockStart), static_cast<u32>(removeEnd - blockStart), line, "");
+            edits.Add(static_cast<u32>(StartWithLeadingComments(source, tokens.m_Offsets[outerNamespaceKeyword])), 0, line, moved);
+        }
+    }
+}
+
 }  // namespace codeformat

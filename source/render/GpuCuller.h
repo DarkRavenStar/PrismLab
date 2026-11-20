@@ -121,7 +121,7 @@ struct GpuCuller
     u32 m_MeshVersion = 0xffffffffu;
 };
 
-// Loads cull.CS*.{spv,dxil} and hiz.CSBuildLevel.{spv,dxil} from `shaderDir` and creates the pipelines. False (nothing created) when the blobs or the
+// Loads Cull.CS*.{spv,dxil} and Hiz.CSBuildLevel.{spv,dxil} from `shaderDir` and creates the pipelines. False (nothing created) when the blobs or the
 // pipelines are missing: the capability probe uses this.
 bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDirectory);
 // Capability probe: tries to create the compute pipelines. Mobile platforms (Android, OpenHarmony, iOS) are never recommended: the

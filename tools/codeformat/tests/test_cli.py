@@ -102,29 +102,6 @@ tag, _ = AskRaw(b"G 3 1 2\nzzz")
 Expect("unknown document is an error", tag == "E")
 server.stdin.close()
 Expect("server exits cleanly on EOF", server.wait(timeout=5) == 0)
-# annotate (file header): commented copies from sidecar notes; //> lines only, so stripping them gives the source back.
-with tempfile.TemporaryDirectory() as tmp:
-    root = pathlib.Path(tmp)
-    (root / "src").mkdir()
-    (root / "docs" / "notes" / "src").mkdir(parents=True)
-    source_text = "// src/a.cpp\n// summary\n#include <x.h>\n\nvoid F()\n{\n    Call(1);\n}\n"
-    (root / "src" / "a.cpp").write_bytes(source_text.encode())
-    notes_file = root / "docs" / "notes" / "src" / "a.cpp.notes"
-    notes_file.write_text("# ignored\n@file\n  Long description.\n\n  Second paragraph.\n@at Call(\n  Why this call.\n", encoding="utf-8")
-    r = subprocess.run([CODEFORMAT, "annotate", "--root", str(root)], capture_output=True)
-    copy = root / "docs" / "annotated" / "src" / "a.cpp"
-    got = copy.read_text(encoding="utf-8") if copy.exists() else ""
-    want_copy = ("// src/a.cpp\n// summary\n//> Long description.\n//>\n//> Second paragraph.\n#include <x.h>\n\nvoid F()\n{\n"
-                 "    //> Why this call.\n    Call(1);\n}\n")
-    Expect("annotate writes the commented copy", r.returncode == 0 and got == want_copy)
-    Expect("stripping //> lines gives the source back", "".join(l for l in got.splitlines(True) if "//>" not in l) == source_text)
-    Expect("annotate lists the compiled copies", "src/a.cpp" in (root / "docs" / "annotated" / "sources.cmake").read_text())
-    Expect("annotate --check is clean after writing", subprocess.run([CODEFORMAT, "annotate", "--root", str(root), "--check"], capture_output=True).returncode == 0)
-    (root / "src" / "a.cpp").write_bytes((source_text + "// more\n").encode())
-    Expect("annotate --check notices a changed source", subprocess.run([CODEFORMAT, "annotate", "--root", str(root), "--check"], capture_output=True).returncode == 1)
-    notes_file.write_text("@at nothing like this\n  x\n", encoding="utf-8")
-    bad = subprocess.run([CODEFORMAT, "annotate", "--root", str(root)], capture_output=True)
-    Expect("a stale anchor is an error, not silently dropped", bad.returncode == 1 and b"anchor not found" in bad.stderr)
 # The standard's layout passes: off by default, switched on by a .codeformat file, listed by --report.
 LAYOUT_PASSES = "paren-own-line,trailing-comma,brace-own-line,expand-initializer,blank-between-blocks"
 layout_src = b"Texture t = { .a = 1, .b = 2, .c = 3 };\nvoid F()\n{\n    if (a)\n    {\n        b();\n    }\n    c();\n}\n"
