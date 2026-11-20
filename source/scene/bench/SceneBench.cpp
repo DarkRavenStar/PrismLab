@@ -12,7 +12,7 @@
 // table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks to its
 // root (the cost of not keeping rows sorted). All four produce the same matrices (checked by checksum).
 // --backend runs part 1 on SceneBackend::DOD, ::ENTITIES (the engine/entities mirror, scene/entities/EntityMirror.h) or both (default dod); a
-// shape deeper than ENTITIES_MAX_HIERARCHY_DEPTH prints "dod-fallback". Part 3 (with entities or both) measures a structural edit: one
+// row that ran the DOD kernel on the entity store backend (a build without engine/entities) prints "dod-fallback". Part 3 (with entities or both) measures a structural edit: one
 // node created and destroyed, each followed by UpdateTransforms (the DOD flush re-sorts rows, the entity store mirror is rebuilt).
 #include <algorithm>
 #include <chrono>
@@ -81,9 +81,9 @@ struct Rng
     }
 };
 
-LocalTransform MakeLocal(Rng& rng)
+LocalTransformComponent MakeLocal(Rng& rng)
 {
-    LocalTransform local;
+    LocalTransformComponent local;
     local.m_Position[0] = rng.Unit() - 0.5f;
     local.m_Position[1] = rng.Unit() - 0.5f;
     local.m_Position[2] = rng.Unit() - 0.5f;
@@ -210,7 +210,7 @@ struct VariantColumns
     const ParentHandle* m_ParentHandles = nullptr;  // C
     const u32* m_SlotRows = nullptr;
     const u32* m_SlotGenerations = nullptr;
-    const LocalTransform* m_Locals = nullptr;
+    const LocalTransformComponent* m_Locals = nullptr;
     core::Affine* m_Worlds = nullptr;
 };
 

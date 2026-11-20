@@ -365,6 +365,18 @@ bool LoadPng(const char* path, std::vector<u8>& rgba, u32& width, u32& height)
     return true;
 }
 
+// Planned barriers (PRISMLAB_PLANNED_BARRIERS=1, the *_planned golden tests): the run fails when a planned transition's layout
+// disagreed with the layout the backend tracked (the picture may still be right, because the backend corrects it).
+bool ArePlannedLayoutsConsistent(const Device& device)
+{
+    if (device.m_PlannedLayoutMismatchCount == 0)
+    {
+        return true;
+    }
+    std::printf("FAIL: %u planned transition layout(s) disagreed with the backend\n", device.m_PlannedLayoutMismatchCount);
+    return false;
+}
+
 // Opens the device and loads the shaders; returns EXIT_SKIPPED-compatible failure codes.
 int OpenDeviceAndShaders(const FormatOptions& options, Device& device, ShaderBlobs& blobs)
 {
@@ -385,6 +397,10 @@ int OpenDeviceAndShaders(const FormatOptions& options, Device& device, ShaderBlo
         DestroyDevice(device);
         std::printf("SKIP: shaders not compiled (DXC missing?)\n");
         return EXIT_SKIPPED;
+    }
+    if (IsUsingPlannedBarriers(device))
+    {
+        std::printf("planned barriers: on\n");
     }
     return 0;
 }
@@ -587,7 +603,7 @@ int RunGoldenCheck(const FormatOptions& options)
         static_cast<unsigned long long>(EXPECTED_ATTACHMENT_BYTES),
         planOk ? "ok" : "FAIL"
     );
-    if (!planOk)
+    if (!planOk || !ArePlannedLayoutsConsistent(device))
     {
         DestroyDevice(device);
         return 1;
@@ -784,7 +800,8 @@ int RenderViewer(
     {
         ApplyLightOption(viewer, options.m_Light, model.m_BoundingSphere, options.m_SunScale);
     }
-    const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) && ViewerRender(viewer, view, &rgba);
+    const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) && ViewerRender(viewer, view, &rgba) &&
+                    ArePlannedLayoutsConsistent(device);
     backend = GetBackendName(device);
     DestroyModelViewer(viewer);
     DestroyDevice(device);

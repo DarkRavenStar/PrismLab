@@ -8,9 +8,9 @@ namespace scene
 {
 namespace
 {
-bool SameLocal(const LocalTransform& a, const LocalTransform& b)
+bool SameLocal(const LocalTransformComponent& a, const LocalTransformComponent& b)
 {
-    return std::memcmp(&a, &b, sizeof(LocalTransform)) == 0;
+    return std::memcmp(&a, &b, sizeof(LocalTransformComponent)) == 0;
 }
 
 u32 AddString(SceneHistory& history, const std::string& text)
@@ -123,7 +123,7 @@ SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle n
     return result;
 }
 
-bool EditSetLocal(SceneTables& scene, SceneHistory& history, NodeHandle node, const LocalTransform& local, bool isContinuation)
+bool EditSetLocal(SceneTables& scene, SceneHistory& history, NodeHandle node, const LocalTransformComponent& local, bool isContinuation)
 {
     NodeRecord before;
     if (!GetNodeRecord(scene, node, before) || SameLocal(before.m_Local, local))

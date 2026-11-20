@@ -14,20 +14,24 @@ if(PRISMLAB_WITH_ENTITIES)
         target_compile_definitions(prismlab_scene PUBLIC PRISMLAB_SCENE_BACKEND_ENTITIES)
     endif()
 endif()
-# SceneTables, NodeRecord and LocalTransform are reflected (inspector, JSON). With the entity store backend, the components of
-# entities/EntityComponents.h (and LocalTransform) also get generated component rows (COMPONENTS; engine/entities/ComponentRow.h).
+# SceneTables, NodeRecord and LocalTransformComponent are reflected (inspector, JSON). With the entity store backend, the components of
+# entities/EntityComponents.h (and LocalTransformComponent) also get generated component rows (COMPONENTS; engine/entities/ComponentRow.h), and the
+# tagged systems of entities/EntitySystems.cpp get generated registration (SYSTEMS; engine/entities/SystemRaw.h).
 if(PRISMLAB_WITH_ENTITIES)
-    metagen_target(prismlab_scene HEADERS Transform.h Scene.h entities/EntityComponents.h COMPONENTS INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    metagen_target(
+        prismlab_scene HEADERS Transform.h Scene.h entities/EntityComponents.h SYSTEMS entities/EntitySystems.cpp COMPONENTS
+        INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
 else()
     metagen_target(prismlab_scene HEADERS Transform.h Scene.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 endif()
 engine_target_warnings(prismlab_scene)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_scene_tests SOURCES tests/SceneTests.cpp LIBS prismlab::scene)
+    engine_add_tests(prismlab_scene_tests SOURCES tests/SceneTests.cpp LIBS prismlab::scene prismlab::render_import)
     if(PRISMLAB_WITH_ENTITIES)
         # The same scene tests with every scene on the entity store backend (SCENE_TESTS_BACKEND picks it in the test file only).
-        engine_add_tests(prismlab_scene_tests_entities SOURCES tests/SceneTests.cpp LIBS prismlab::scene)
+        engine_add_tests(prismlab_scene_tests_entities SOURCES tests/SceneTests.cpp LIBS prismlab::scene prismlab::render_import)
         target_compile_definitions(prismlab_scene_tests_entities PRIVATE SCENE_TESTS_BACKEND_ENTITIES)
         # The entity store backend on its own: hierarchy, cascade, tags, lights / cameras / probes, extraction, schedule validation.
         engine_add_tests(prismlab_entities_scene_tests SOURCES tests/EntitySceneTests.cpp LIBS prismlab::scene)

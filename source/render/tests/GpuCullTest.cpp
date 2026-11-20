@@ -332,6 +332,8 @@ int main(int argc, char** argv)
 
     CompareRenderedPaths(device, shaderDirectory, instanceCount);
     CheckParticles(device, shaderDirectory);
+    // PRISMLAB_PLANNED_BARRIERS=1 (the *_planned test): every planned layout agreed with the backend's own tracking.
+    Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");
     DestroyStressScene(scene);
     DestroyGpuCuller(culler);
     DestroyDevice(device);

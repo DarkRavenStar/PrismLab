@@ -22,6 +22,9 @@ namespace render
 {
 namespace
 {
+// "1": every native Vulkan device records the frame graph's planned transitions (DeviceDesc::m_ShouldUsePlannedBarriers).
+constexpr const char* PLANNED_BARRIERS_ENVIRONMENT = "PRISMLAB_PLANNED_BARRIERS";
+
 SDL_GPUTextureFormat ToSdl(TextureFormat format)
 {
     switch (format)
@@ -268,6 +271,9 @@ bool CreateDevice(Device& device, const DeviceDesc& desc)
         {
             device.m_Backend = DeviceBackend::VULKAN;
             CreatePools(device, desc.m_Allocator);
+            const char* plannedBarriers = SDL_getenv(PLANNED_BARRIERS_ENVIRONMENT);
+            device.m_ShouldUsePlannedBarriers =
+                desc.m_ShouldUsePlannedBarriers || (plannedBarriers != nullptr && std::strcmp(plannedBarriers, "1") == 0);
             CORE_LOG_INFO
             (
                 "render: native Vulkan on %s (api %u.%u, tiers 0x%x of 0x%x)",
@@ -1570,12 +1576,14 @@ void BindVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffer
         vulkan::BindVulkanVertexBuffers(device, firstSlot, buffers, count);
         return;
     }
+    // At most MAX_VERTEX_SLOTS bindings: the array has that many, and SDL reads `boundCount` entries of it.
+    const u32 boundCount = std::min(count, MAX_VERTEX_SLOTS);
     SDL_GPUBufferBinding bindings[MAX_VERTEX_SLOTS] = {};
-    for (u32 i = 0; i < count && i < MAX_VERTEX_SLOTS; ++i)
+    for (u32 i = 0; i < boundCount; ++i)
     {
         bindings[i] = { .buffer = GetNative(device, buffers[i]), .offset = 0 };
     }
-    SDL_BindGPUVertexBuffers(device.m_RenderPass, firstSlot, bindings, count);
+    SDL_BindGPUVertexBuffers(device.m_RenderPass, firstSlot, bindings, boundCount);
 }
 
 void BindIndexBuffer(Device& device, BufferHandle buffer)
@@ -1903,6 +1911,35 @@ void EndGpuTimer(Device& device)
     if (IsVulkan(device))
     {
         vulkan::EndVulkanGpuTimer(device);
+    }
+}
+
+bool IsUsingPlannedBarriers(const Device& device)
+{
+    return IsVulkan(device) && device.m_ShouldUsePlannedBarriers;
+}
+
+void BeginPlannedBarriers(Device& device)
+{
+    if (IsUsingPlannedBarriers(device))
+    {
+        vulkan::BeginVulkanPlannedBarriers(device);
+    }
+}
+
+void EndPlannedBarriers(Device& device)
+{
+    if (IsUsingPlannedBarriers(device))
+    {
+        vulkan::EndVulkanPlannedBarriers(device);
+    }
+}
+
+void RecordTransitions(Device& device, const ResourceTransition* transitions, u32 count)
+{
+    if (IsUsingPlannedBarriers(device) && count > 0)
+    {
+        vulkan::RecordVulkanTransitions(device, transitions, count);
     }
 }
 }  // namespace render

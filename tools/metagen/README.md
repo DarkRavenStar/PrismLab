@@ -18,10 +18,10 @@ metagen_target(my_app HEADERS src/components.h src/SceneTables.h TABLES data/nod
 #include <reflect/Registry.h>
 REFLECT_DECLARE_MODULE(my_app);                 // void MetaRegister_my_app(reflect::Registry&)
 
-reflect::Registry& registry = reflect::GlobalRegistry();
+reflect::Registry registry = reflect::MakeRegistry();   // the application owns one and passes it down
 MetaRegister_my_app(registry);                   // again after a hot reload: same ids replace the old tables
 std::string errors;
-if (!reflect::Finalize(registry, &errors)) { /* unresolved field types, size mismatches: one line each */ }
+if (!reflect::FinalizeRegistry(registry, &errors)) { /* unresolved field types, size mismatches: one line each */ }
 ```
 
 Tagging a header: see [engine/reflect/MetaTags.h](../../engine/reflect/MetaTags.h).
@@ -57,6 +57,39 @@ struct Light
 | GPU constant buffers | `//[[meta::struct[.Hlsl = true, .HlslName = "LightData"]]]` makes metagen lay the members out as an HLSL constant buffer (4-byte `f32` / `i32` / `u32`, `Vec2` / `Vec3` / `Vec4`, `Mat4`; a vector never straddles a 16-byte row, a matrix starts a row) and store the HLSL text as the type attribute `HlslSource` (`reflect::FindAttribute(type, "HlslSource")`; `HlslName` renames the struct). The generated file `static_assert`s every member offset and the total size (a multiple of 16) against that layout, so a C++ struct that does not match fails to compile: add explicit padding members. A C array of 2 to 4 `f32` / `i32` / `u32` (`f32 m_Row[4]`) maps to the vector of that width (`float4`). Not supported yet, with an error: other arrays, `std::vector`, other member types. A consumer writes `HlslSource` into the shader build; nothing is per type. |
 | Editor | The prismlab-cpp extension colours the tag, completes the unused designators and shows their types ([README](../vscode/prismlab-cpp/README.md)). |
 
+## Systems (`//[[meta::system]]`)
+
+An entity store system is a free function; its parameter types declare its access ([engine/entities/README.md](../../engine/entities/README.md), "Registering and scheduling").
+metagen turns a tagged system into the code `entities::AddSystem<&fn>` would instantiate, as plain text: one chunk function, one table of parameters and one constant row registered by `entities::AddSystemRow` ([engine/entities/SystemRaw.h](../../engine/entities/SystemRaw.h)).
+
+```cpp
+// source/scene/entities/EntitySystems.cpp (listed under SYSTEMS)
+//[[meta::system[.Name = SYSTEM_EXTRACT, .Stage = STAGE_EXTRACT]]]
+void ExtractRenderInstancesSystem(entities::Query<entities::Access<...>> renderables, RenderExtractSingleton& extract) { ... }
+...
+#include "EntitySystems.systems.inl"   // after the last tagged system, before the registration code
+```
+
+```cmake
+metagen_target(prismlab_scene HEADERS entities/EntityComponents.h SYSTEMS entities/EntitySystems.cpp COMPONENTS)
+```
+
+What metagen reads, and what it leaves to the compiler:
+- The tag's designators: `Name`, `Stage`, `After`, `Before`, `ForceSerial`, `ChunkRows`, `Parallel` (`AUTO` / `ALWAYS` / `NEVER`), `Exclusive`, `Unused`. An unknown designator is an error. The values are pasted into the generated constant row (`entities::RawSystemRow`) as written, inside the system's namespace, so a wrong value type is a compile error on the generated line and a constant (`STAGE_EXTRACT`) works; name and stage must be string constants, not `std::string` expressions.
+- The function: `[static|inline] void Name(parameters) [noexcept]`, a body or `;`, at namespace scope, an anonymous namespace allowed.
+- Each parameter's kind from its spelling: `entities::Entity<...>`, `Query<...>`, `ArchetypeView<...>`, `ChunkColumns<...>`, `WorldView<...>` (by value or `const&`), `entities::Commands`, and anything else as a resource, which must be `R&` (write) or `const R&` (read).
+- Not the contents of `Access<...>`: the generated table asks the compiler for the rows (`Definition::ComponentRows()`, a `constexpr` array per distinct `Access` in [engine/entities/Access.h](../../engine/entities/Access.h)), so ids, names, modes and tags come from the types themselves and cannot drift.
+- Errors, each with file and line: a function template, an alias as a parameter type (metagen cannot see through it), a return type other than `void`, a pointer or `&&` parameter, two iterated parameters, a tag inside a type, a system tag in a `HEADERS` input, a reflected type in a `SYSTEMS` input.
+
+What it writes:
+- `<stem>.systems.inl` per `SYSTEMS` input, included by that input after its last tagged system, so the chunk functions call the systems directly: the compiler may inline the system into the row loop, and file-local systems work.
+  Per system it has `MetaRegisterSystem_<name>(entities::Schedule&)`, for an author who must interleave generated and template systems in one stage (registration order is the serial-equivalent order).
+- `MetaRegisterSystems_<target>(entities::Schedule&)` in `<target>.registry.meta.cpp`, which calls every file's `MetaRegisterSystemsFile_<target>_<stem>` in `SYSTEMS` order; inside a file, systems register in tag order (registration order is the serial-equivalent order of the schedule). Declare it with `ENTITIES_DECLARE_SYSTEM_MODULE(<target>)`.
+
+Per system the generated code is a `using` per parameter, a chunk function (per-entity: one `GetRawChunk`, one `ResolveRawColumns`, the row loop with the debugger hook and the call), a `RawParam` table, the constant `RawSystemRow` and its one-line registration function.
+The helpers are out-of-line functions of `engine/entities/SystemRaw.cpp`, so a system compiles only its own loop.
+Sizes and compile times against the template path: [engine/entities/BENCHMARKS.md](../../engine/entities/BENCHMARKS.md), "Compile time per system".
+
 ## Command line
 
 ```text
@@ -71,6 +104,8 @@ metagen --out-dir <dir> [options] <inputs...> [@response-file]
   --check                write nothing; exit 1 when an output is stale (for CI)
   --components           entity store component rows for .Component structs, MetaRegisterComponents_<target>, <target>.components.natvis
                          (engine/entities/README.md, "Components"); a component with no other tag gets no reflection table
+  --systems <file>       a file with //[[meta::system]] tags (repeatable): <stem>.systems.inl and MetaRegisterSystems_<target>
+                         (see "Systems")
   --time                 one line: files, cache hits, parsed, written, errors, milliseconds
   -v, --verbose          print every written file
 ```
@@ -80,11 +115,11 @@ Exit codes: 0 ok, 1 stale outputs (`--check`), 2 errors. Errors are `path:line:c
 ## Build, test, benchmark by hand
 
 There are no VS Code tasks for metagen in the `tools` folder yet.
-Run these from a PowerShell terminal, in the `tools/metagen` folder of the checkout:
+Run these from a PowerShell terminal, in the `tools/metagen` folder of the repository:
 
 ```powershell
-python -I ..\..\prismlab\tools\toolchains.py run msvc -- cmake --preset msvc
-python -I ..\..\prismlab\tools\toolchains.py run msvc -- cmake --build --preset msvc
+python -I ..\toolchains.py run msvc -- cmake --preset msvc
+python -I ..\toolchains.py run msvc -- cmake --build --preset msvc
 build\msvc\Release\metagen_tests.exe tests                       # golden, malformed, fuzz, driver
 build\msvc\Release\metagen_tests.exe tests --update              # rewrite golden files, then review the git diff
 build\msvc\Release\metagen_bench.exe --synthetic build\bench 100 # 100 synthetic headers: cold/warm/touched/per file
@@ -116,7 +151,7 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 | [src/Lexer.cpp](src/Lexer.cpp) | tokenizer (comments skipped with memchr, raw strings, preprocessor lines as one token) |
 | [src/ParseHeader.cpp](src/ParseHeader.cpp) | tags, namespaces, struct bodies, enums, errors |
 | [src/ParseTable.cpp](src/ParseTable.cpp) | `.meta` records |
-| [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, registry |
+| [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, entity store component rows and systems, registry |
 | [src/Driver.cpp](src/Driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
-| [tests/TestMain.cpp](tests/TestMain.cpp) | golden, malformed, fuzz, driver tests |
+| [tests/TestMain.cpp](tests/TestMain.cpp) | golden, malformed, fuzz, driver tests; [tests/systems](tests/systems) is the golden input of `//[[meta::system]]` |
 | [bench/Bench.cpp](bench/Bench.cpp) | tool timings against the time budgets |

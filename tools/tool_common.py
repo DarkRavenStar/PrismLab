@@ -9,6 +9,7 @@ Tables that name build presets live in tools/toolchains.py (PRESETS, SANITIZER_P
 STEP_TIMEOUT_SECONDS); the tools import them from there instead of keeping their own copies.
 """
 import importlib.util
+import json
 import os
 import shutil
 import struct
@@ -18,9 +19,41 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_HEADER_BYTES = 26  # signature (8) + IHDR length and type (8) + width, height, bit depth, colour type (10)
-USUAL_VULKAN_SDK = "C:/VulkanSDK"  # a Windows install that did not set VULKAN_SDK; tried after the variable, before PATH
+# Where this machine keeps the programs the repository does not ship (Vulkan SDK, compilers, Android and OpenHarmony SDKs).
+# Lookup order everywhere: the environment variable, then this per-user file (CMake's own untracked file, listed in .gitignore),
+# then PATH. No drive letter or install folder is written into the repository. Variables and an example: CMakeUserPresets.example.json.
+USER_PRESETS_FILE = ROOT / "CMakeUserPresets.json"
+LOCAL_PATHS_PRESET = "prismlab-local"  # the hidden configure preset of the user file whose "environment" holds the paths
 
 _loaded = {}
+
+
+def read_local_settings(path=USER_PRESETS_FILE):
+    """The `environment` of the preset LOCAL_PATHS_PRESET in CMakeUserPresets.json as a dict (empty when the file or the preset
+    is missing or unreadable). Values with a CMake macro are skipped, except ${sourceDir}; a missing file is the normal case."""
+    try:
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    settings = {}
+    for preset in document.get("configurePresets", []):
+        if preset.get("name") == LOCAL_PATHS_PRESET:
+            for name, value in (preset.get("environment") or {}).items():
+                if isinstance(value, str) and value:
+                    value = value.replace("${sourceDir}", ROOT.as_posix())
+                    if "$" not in value:
+                        settings[name] = value
+    return settings
+
+
+def apply_local_settings():
+    """Puts the per-user settings into os.environ for every variable the environment does not already set, so each lookup in the
+    tools (and every program they start: cmake, ctest, the tests) sees the same value. The environment wins over the file."""
+    for name, value in read_local_settings().items():
+        os.environ.setdefault(name, value)
+
+
+apply_local_settings()
 
 
 def load_tool(name):
@@ -40,14 +73,13 @@ def load_tool(name):
 
 
 def find_vulkan_tool(name):
-    """A program of the Vulkan SDK (spirv-val, dxc, ...): $VULKAN_SDK/Bin, then the newest C:/VulkanSDK/*/Bin on Windows, then PATH.
+    """A program of the Vulkan SDK (spirv-val, dxc, ...): $VULKAN_SDK/Bin (the variable the SDK installer sets, or the one in
+    CMakeUserPresets.json), then PATH.
     Returns the path as a string, or None. The SDK's dxc comes first on purpose: only that build emits SPIR-V."""
     names = (name + ".exe", name) if os.name == "nt" else (name,)
     folders = []
     if os.environ.get("VULKAN_SDK"):
-        folders.append(Path(os.environ["VULKAN_SDK"]) / "Bin")
-    if os.name == "nt":
-        folders += sorted(Path(USUAL_VULKAN_SDK).glob("*/Bin"), reverse=True)
+        folders += [Path(os.environ["VULKAN_SDK"]) / "Bin", Path(os.environ["VULKAN_SDK"]) / "bin"]
     for folder in folders:
         for candidate in names:
             if (folder / candidate).is_file():

@@ -8,7 +8,8 @@ Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 | Target | Files | Needs |
 |---|---|---|
-| `prismlab::render_core` | [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [framegraph/FrameGraph.h](framegraph/FrameGraph.h) | no SDL, no GPU: builds and tests with every compiler |
+| `prismlab::render_core` | [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [framegraph/FrameGraph.h](framegraph/FrameGraph.h), [RenderFormat.h](RenderFormat.h) | no SDL, no GPU, no third-party library: builds and tests with every compiler |
+| `prismlab::render_import` | [GltfImport.h](GltfImport.h), [ImageDecode.h](ImageDecode.h), [Tangents.h](Tangents.h), [MeshOptimize.h](MeshOptimize.h), [TextureCompression.h](TextureCompression.h), [TextureCache.h](TextureCache.h), [Ibl.h](Ibl.h) | `render_core` and the vendored cgltf, stb, miniz, bc7enc, astcenc, libktx, meshoptimizer, MikkTSpace: editor-time asset work |
 | `prismlab::render_gpu` | [Device.h](Device.h), [vulkan/VulkanDevice.h](vulkan/VulkanDevice.h), [Renderer.h](Renderer.h), [MaterialPreview.h](MaterialPreview.h), [MaterialProgram.h](MaterialProgram.h), [shaders/Forward.hlsl](shaders/Forward.hlsl) | SDL3, `prismlab::material`, vendored Vulkan headers and VulkanMemoryAllocator (apps build) |
 | `prismlab::render_ui` | [ui/StatsPanel.h](ui/StatsPanel.h) | ImGui |
 | `prismlab_render` | [tools/RenderTool.cpp](tools/RenderTool.cpp) | the command-line tool |
@@ -68,6 +69,7 @@ Passes declare what they touch:
   So the list is the plan's own record, used for validation, the debug view and any backend that does insert them.
 - Merges adjacent passes with the same attachments into one render pass when the later one loads what the earlier drew.
   This is the mobile rule.
+- Plans the transitions every compiled pass needs, in `FrameGraph::m_Transitions` (see "Planned transitions" below).
 - Derives each attachment's load op (`LOAD` / `CLEAR` / `DONT_CARE`) and store op.
   `STORE` is chosen only when the result is read later or leaves the graph, so a transient nobody reads again never leaves tile memory.
 - Assigns transient textures to pool slots by lifetime.
@@ -112,6 +114,44 @@ The golden test records the surface dump on its own.
 The particle simulation pass is declared, with no buffer edges.
 On the GPU path with occlusion the renderer's frame is `Uploads` -> `Particles` -> `CullPhase1` -> `Forward` -> `HizLevel0..n` -> `CullPhase2` -> `UpdateHistory` -> `ForwardPhase2` -> `Readback`.
 `prismlab_render --frame-graph` prints it, and the Frame Graph panel draws it, with compute passes blue and buffers as circle sockets.
+
+### Planned transitions
+
+A GPU needs to be told when one piece of work must wait for another and how a texture's memory is arranged for its next use.
+Without a plan, the safe answer is a full barrier at every pass boundary: wait for everything, flush everything.
+The plan can do better, because it knows every use of every resource.
+
+Each use maps to one row of one table, `GetUsageState(FrameGraphUsage)` in [framegraph/FrameGraph.cpp](framegraph/FrameGraph.cpp).
+A row is a `ResourceState` ([ResourceState.h](ResourceState.h)): the pipeline stages that touch the resource, the access, and the texture layout.
+The values follow Vulkan's synchronization2 names, cut down to what the renderer uses.
+
+| Use | Stages | Access | Layout |
+| --- | --- | --- | --- |
+| depth attachment | early and late fragment tests | depth read and write | depth attachment |
+| sampled in compute | compute shader | sampled read | shader read |
+| storage write | compute shader | storage write | storage |
+| buffer read in render | draw indirect, vertex input, vertex and fragment shaders | indirect, index, vertex, uniform and storage reads | none |
+
+Compile step 8 (`PlanTransitions`) walks the compiled passes in order.
+For each resource it keeps the union of every use since the last write, and which read stages have already seen that write.
+Before a pass it records a `FrameGraphTransition` (resource, before state, after state) when the pass writes, changes the layout, or reads at a stage no earlier transition covered.
+A second read at a covered stage records nothing.
+Each compiled pass owns a range of rows (`m_FirstTransition`, `m_TransitionCount`); after the last pass, exit rows return imported textures to their outside layout (`TextureLayout::EXTERNAL`).
+
+Example: the depth prepass writes the depth, then the first Hi-Z level samples it in a compute shader.
+
+```text
+transition group 1 texture Depth: depth attachment (stages 0x30, access 0x600) -> shader read (stages 0x80, access 0x10)
+```
+
+The rows are plain structs, so the debugger shows them as a table; [framegraph/framegraph.natvis](framegraph/framegraph.natvis) adds a one-line summary per row in Visual Studio and VS Code.
+`DescribeFrameGraph` prints them as above.
+
+On native Vulkan the executor records them when `DeviceDesc::m_ShouldUsePlannedBarriers` is set (or `PRISMLAB_PLANNED_BARRIERS=1`): one `vkCmdPipelineBarrier2` per pass with exact stages, accesses and layouts.
+Inside that bracket the device no longer places its own full barrier at a pass boundary, and attachments stay in their attachment layout until the plan moves them.
+The switch is off by default while both paths are compared; the `*_vulkan_planned` tests run the goldens, the GPU culling test and the occlusion test with it on.
+If a planned layout ever disagrees with the layout the backend tracked, the backend keeps its own, counts it (`Device::m_PlannedLayoutMismatchCount`) and those tests fail.
+SDL GPU places its own barriers and ignores the switch.
 
 ## GPU-driven tier ([GpuCuller.h](GpuCuller.h), [shaders/Cull.hlsl](shaders/Cull.hlsl))
 
@@ -677,9 +717,9 @@ Each level is compressed on its own.
 ```cpp
 // Uses of the pieces:
 const render::TextureCodecSupport support = render::QueryTextureCodecSupport(device.m_Capabilities);   // the device probe
-const render::TextureFormatChoice choice = render::ChooseTextureFormat(support, role, isSrgb, width, height);  // the one place that chooses
+const render::TextureFormat format = render::ChooseTextureFormat(support, role, isSrgb, width, height);  // the one place that chooses
 render::CompressedTexture texture;
-render::LoadOrCompressTexture("cache/textures", rgba, width, height, role, choice, { .m_Jobs = &jobs }, texture, nullptr);
+render::LoadOrCompressTexture("cache/textures", rgba, width, height, role, format, { .m_Jobs = &jobs }, texture, nullptr);
 render::TextureHandle handle = render::CreateTextureFromCompressed(device, texture, "Albedo");     // creates the texture, queues every level
 
 // ModelViewer does this for every glTF image; set these before ViewerSetModel:
@@ -747,6 +787,6 @@ The renderer has these limits:
 - One frame is in flight: the device waits for the GPU each frame.
 - GPU-driven culling is a capability tier, not the default.
 - Placed-resource aliasing exists only on native Vulkan. SDL GPU has pool reuse.
-- The native backend renders offscreen only, with no swapchain yet. Its barriers are memory barriers at pass boundaries, not derived from frame-graph edges.
+- The native backend renders offscreen only, with no swapchain yet. By default its barriers are full memory barriers at pass boundaries; the planned transitions above are behind a switch.
 Android: `render_core` and `render_gpu` compile.
 The tool and shaders are not built there, and the Vulkan 1.1 path is not exercised yet.

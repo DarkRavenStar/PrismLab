@@ -19,7 +19,7 @@ The tags are in [MetaTags.h](MetaTags.h).
 |---|---|
 | Tag a type | `META_STRUCT(...)` / `META_ENUM(...)` on the line above, `META_PROPERTY(...)` above a member ([MetaTags.h](MetaTags.h)) |
 | Generate | `metagen_target(<target> HEADERS ... [TABLES ...] [VARIANT table\|template])` ([cmake/Metagen.cmake](cmake/Metagen.cmake)) |
-| Register | `REFLECT_DECLARE_MODULE(<target>);` then `MetaRegister_<target>(registry)` and `reflect::Finalize(registry, &errors)` |
+| Register | `REFLECT_DECLARE_MODULE(<target>);` then `MetaRegister_<target>(registry)` and `reflect::FinalizeRegistry(registry, &errors)` |
 | Find a type | `reflect::TypeOf<T>(registry)`, `reflect::FindType(registry, "ns::T")`, builtin aliases (`"float"`) too |
 | Iterate fields | `for (const reflect::FieldInfo& f : reflect::Fields(*type))`: `m_Name`, `m_Offset`, `m_Type`, `m_Container`, `m_Count`, `m_Attributes` |
 | Look up | `FindField(type, "m_Scale")`, `FindEnumValue(type, "RED")`, `FindAttribute(f.m_Attributes, f.m_AttributeCount, "min")` |
@@ -27,7 +27,7 @@ The tags are in [MetaTags.h](MetaTags.h).
 | Table records | `FindRecords(registry, "node")`, `FindEntry(record, "inputs")` ([Registry.h](Registry.h) `Record`, `MetaValue`) |
 | JSON | `WriteJson(text, &obj, *type, { .m_Pretty = true })`, `ReadJson(text, &obj, *type)` returns `{ m_Ok, m_Offset, m_Message }` ([Json.h](Json.h)) |
 | Binary | `WriteBinary(bytes, &obj, *type, { .m_DocumentVersion = 3 }, scratch)`, `ReadBinary(core::AsSpan(bytes), &obj, *type, scratch)` returns `{ m_Status, m_Offset, m_DocumentVersion }` ([Binary.h](Binary.h)) |
-| Hot reload | call the module's `MetaRegister_<target>` again: same ids replace the old tables; then `Finalize` |
+| Hot reload | call the module's `MetaRegister_<target>` again: same ids replace the old tables; then `FinalizeRegistry` |
 
 The JSON format:
 

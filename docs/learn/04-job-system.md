@@ -1,0 +1,125 @@
+# The job system
+
+One `jobs::JobSystem` runs all parallel work in the application.
+No module starts a thread of its own; the application creates the system once and passes it down.
+This guide shows how a job moves from a submit call to a finished counter.
+
+## The problem
+
+Culling thousands of instances, propagating transforms down a hierarchy, decoding images, compiling shaders: all of it should use every core.
+Naive solutions have known costs:
+
+- `std::async` or a thread per task: expensive to start, and the machine ends up with more threads than cores.
+- A shared queue with one lock: every thread fights over the same lock.
+- `std::function` per job: a heap allocation and reference counting each time (the first prototype measured a few hundred nanoseconds per job).
+- A job that waits for its children and sleeps: with a few threads, every thread can end up asleep waiting, and nothing runs.
+
+## The idea
+
+- **A job is one 64-byte record**: a function pointer, a name for the profiler, a pointer to a counter and 40 bytes of captured state.
+  One job is one cache line, and queueing it is a copy.
+- **Every thread owns a deque.**
+  The owner pushes and pops at the back (the job it just made is hot in its cache).
+  Idle threads steal from the *front* of a random victim (the oldest job is usually the biggest).
+- **A `Counter` counts a group.**
+  The caller owns it (a local variable is fine).
+  It reads zero exactly when every job of the group is done.
+- **`Wait` helps instead of sleeping.**
+  While the counter is not zero, the waiting thread runs any available job.
+  That is why a job may call `ParallelFor` inside a job and wait: the pool cannot starve itself.
+- **Zero workers is inline mode**: `Submit` runs the job on the spot, in submission order, on one thread.
+  This is how to step through parallel code in a debugger.
+
+```mermaid
+sequenceDiagram
+    participant Main as Thread 0 (owner)
+    participant D0 as Deque of thread 0
+    participant D1 as Deque of worker 1
+    participant W1 as Worker 1 (idle)
+    Main->>D0: Submit job A, B, C (push at the back)
+    Note over D0: counter = 3
+    W1->>D0: steal from the front: job A (the oldest)
+    W1->>W1: run A, counter = 2
+    Main->>D0: Wait(counter): pop from the back: job C
+    Main->>Main: run C, counter = 1
+    Main->>D0: pop B, run it, counter = 0
+    Main-->>Main: Wait returns, everything the jobs wrote is visible
+```
+
+## A small example
+
+```cpp
+jobs::JobSystem system(8);                       // 8 workers plus the calling thread; 0 = inline mode
+jobs::Counter counter;                           // lives on the stack, outlives the jobs because Wait comes before the end of scope
+std::vector<f32> output(100000);
+system.ParallelFor("square", 100000, 1024,       // name, item count, minimum items per job
+    [&](u32 begin, u32 end, u32 chunk)
+    {
+        for (u32 i = begin; i < end; ++i) { output[i] = static_cast<f32>(i) * i; }
+    });                                          // returns when every chunk is done
+```
+
+`ParallelFor` keeps the lambda on the caller's stack and splits the range in halves on demand, so a lambda of any size works.
+A `Submit` lambda is copied into the 40-byte payload, so it must be small and trivially copyable: capture a pointer to a context struct for more.
+
+## The real code
+
+### The records
+
+- [`Job`](../../engine/jobs/JobSystem.h#L172): the 64-byte row, with a `static_assert` on its size.
+  The comment above [`JOB_SIZE_BYTES`](../../engine/jobs/JobSystem.h#L37) says why it is a fixed record.
+- [`Counter`](../../engine/jobs/JobSystem.h#L53): one atomic integer, 16 bytes.
+- [`JobSystemDesc`](../../engine/jobs/JobSystem.h#L139): the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [BENCHMARKS.md](../../engine/jobs/BENCHMARKS.md).
+
+### The calls
+
+- [`JobSystem`](../../engine/jobs/JobSystem.h#L214) is the class; [`Submit`](../../engine/jobs/JobSystem.h#L235) erases a lambda into a `Job`.
+- [`SubmitBlocking`](../../engine/jobs/JobSystem.h#L248) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
+  The shader service uses it: [ShaderService.cpp](../../source/material/ShaderService.cpp#L762).
+- [`Wait`](../../engine/jobs/JobSystem.h#L310) is declared here; its body is [`JobSystem::Wait`](../../engine/jobs/JobSystem.cpp#L1435).
+- [`ParallelFor`](../../engine/jobs/JobSystem.h#L325) wraps [`ParallelForErased`](../../engine/jobs/JobSystem.cpp#L2042).
+- [`IsolationRegion`](../../engine/jobs/JobSystem.h#L203) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+
+### The queues
+
+The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../engine/jobs/JobSystem.cpp#L303), [`ChaseLevPop`](../../engine/jobs/JobSystem.cpp#L329), [`ChaseLevSteal`](../../engine/jobs/JobSystem.cpp#L371)).
+The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
+A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
+[`TryPopJob`](../../engine/jobs/JobSystem.cpp#L1319) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
+[`WorkerMain`](../../engine/jobs/JobSystem.cpp#L1604) is the loop of a worker; [`RunJob`](../../engine/jobs/JobSystem.cpp#L1066) runs one and counts the counter down.
+
+### A real use
+
+[`UpdateTransforms`](../../source/scene/Scene.cpp#L647) sorts scene rows by depth so each level of the hierarchy is one contiguous range.
+Each level is one `ParallelFor`; a level with too few rows runs inline, because starting jobs costs more than the work.
+The levels run one after another because a child needs its parent's matrix first.
+
+### Rules the code enforces
+
+- **No raw threads outside `engine/jobs/`.**
+  A lint step in `tools/check_integration.py` (rule file under [tools/integration_rules](../../tools/integration_rules)) fails the check when `source/` or `engine/` uses `std::thread`, `std::async`, `CreateThread` or `pthread_create`.
+- **Pass it down.**
+  The system is created by the application and handed to modules in context structs, never found through a global.
+- **A counter must outlive its jobs**, which `Wait` guarantees; queued jobs are dropped when the system is destroyed, so wait first.
+
+## Try it
+
+- Read the tests in [JobsTests.cpp](../../engine/jobs/tests/JobsTests.cpp#L73): each one pins one rule (`JobsInlineModeRunsInSubmissionOrder`, `JobsNestedParallelForDoesNotDeadlock`, `JobsFullRingLosesNoJob`).
+- Run a test with 0 workers and step through a `ParallelFor`; run it with 8 and see the same result.
+- Read the recursive `Fibonacci` at the top of the tests: each job submits two children and waits for them inside a job, the case where help-while-wait matters.
+
+## Without the VS Code extension
+
+The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
+Everything works without it.
+
+- On GitHub, a link ending in `#L214` opens the file at that line.
+- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
+- From a terminal, run `code -g engine/jobs/JobSystem.h:214` from the repository root.
+- A header line `// Guide: docs/learn/04-job-system.md` is a plain path: copy it into `Ctrl+P`.
+- `python -I tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
+
+## Where next
+
+[The frame graph and the render backends](05-frame-graph-and-backends.md) use jobs to prepare the passes of a frame in parallel.

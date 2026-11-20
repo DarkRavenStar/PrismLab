@@ -134,6 +134,15 @@ void TestComponentGolden(const fs::path& dir, bool update)
     CHECK(metagen::IsComponent(model.m_Types[2]) && !metagen::IsComponentOnly(model.m_Types[2]), "Health");
     CHECK(metagen::IsComponentOnly(model.m_Types[3]), "Owner (META_STRUCT(component))");
     CHECK(!metagen::IsComponent(model.m_Types[4]), "Settings");
+    // The naming rule: ...Component with data, ...Tag without; the golden types predate it, so each gets its warning.
+    CHECK(metagen::ComponentSuffixWarning(model.m_Types[0]).find("name it VelocityComponent") != std::string::npos, "data suffix");
+    CHECK(metagen::ComponentSuffixWarning(model.m_Types[1]).find("name it FrozenTag") != std::string::npos, "tag suffix");
+    CHECK(metagen::ComponentSuffixWarning(model.m_Types[4]).empty(), "not a component: no warning");
+    {
+        metagen::TypeDeclaration renamed = model.m_Types[0];
+        renamed.m_Name = "VelocityComponent";
+        CHECK(metagen::ComponentSuffixWarning(renamed).empty(), "a suffixed component passes");
+    }
     // The id is FNV-1a 32 of the qualified name: the same number core::Fnv1a32 gives for "sim::Velocity".
     CHECK(metagen::Fnv1a32("sim::Velocity") == 0xc7a27463u, "id");  // computed independently (Python)
 
@@ -156,6 +165,56 @@ void TestComponentGolden(const fs::path& dir, bool update)
         { "entities_components.h.components.expected", metagen::EmitFile(model, options) },
         { "entities_components.registry.expected", metagen::EmitRegistry("golden", { "entities_components" }, true) },
         { "entities_components.natvis.expected", metagen::EmitComponentNatvis("golden", names) },
+    };
+    for (const auto& [name, out] : outputs)
+    {
+        if (update)
+        {
+            WriteFileContents(dir / name, out);
+            continue;
+        }
+        CHECK(out == ReadFileContents(dir / name), "%s differs (run with --update and review the diff)", name.c_str());
+    }
+}
+
+// --systems: the .systems.inl of one file and the registry function, against golden files; plus spot checks on the model.
+void TestSystemGolden(const fs::path& dir, bool update)
+{
+    const fs::path input = dir / "entities_systems.cpp";
+    const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(input));
+    CHECK(model.m_Diagnostics.empty(), "entities_systems.cpp: %s", model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str());
+    CHECK(model.m_Systems.size() == 6, "entities_systems.cpp: systems %zu", model.m_Systems.size());
+    if (model.m_Systems.size() != 6)
+    {
+        return;
+    }
+    using metagen::SystemParamType;
+    const metagen::SystemDeclaration& integrate = model.m_Systems[0];
+    CHECK(integrate.QualifiedName() == "sim::IntegrateSystem", "anonymous namespace adds nothing: %s", integrate.QualifiedName().c_str());
+    CHECK(integrate.m_Params.size() == 2 && integrate.m_Params[0].m_Type == SystemParamType::ENTITY, "Integrate: Entity first");
+    CHECK(integrate.m_Params[0].m_TypeText == "entities::Entity<entities::Access<entities::Write<Position>, entities::Read<Velocity>>>", "type text: %s",
+          integrate.m_Params[0].m_TypeText.c_str());
+    CHECK(integrate.m_Params[1].m_Type == SystemParamType::SINGLETON && !integrate.m_Params[1].m_IsWrite, "const FixedTime& reads");
+    const metagen::SystemDeclaration& sum = model.m_Systems[1];
+    CHECK(sum.m_Params[0].m_Type == SystemParamType::QUERY && sum.m_Params[0].m_TypeText.find("const") == std::string::npos,
+          "const Query& is a Query");
+    CHECK(sum.m_Params[1].m_Type == SystemParamType::SINGLETON && sum.m_Params[1].m_IsWrite, "Totals& writes");
+    CHECK(model.m_Systems[2].m_Params[0].m_Type == SystemParamType::CHUNK_COLUMNS, "ChunkColumns");
+    const metagen::SystemDeclaration& spawn = model.m_Systems[3];
+    CHECK(spawn.m_Params.size() == 3 && spawn.m_Params[0].m_Type == SystemParamType::WORLD_VIEW &&
+              spawn.m_Params[1].m_Type == SystemParamType::COMMANDS && !spawn.m_Params[2].m_IsWrite,
+          "WorldView, Commands, Totals const&");
+    CHECK(model.m_Systems[4].m_Params[0].m_Type == SystemParamType::ARCHETYPE_VIEW, "ArchetypeView");
+    CHECK(model.m_Systems[5].QualifiedName() == "tools::debug::TickSystem", "second namespace");
+
+    metagen::EmitOptions options;
+    options.m_Target = "golden";
+    options.m_IncludePath = "entities_systems.cpp";
+    options.m_SourcePath = options.m_IncludePath;
+    options.m_Stem = "entities_systems";
+    const std::pair<std::string, std::string> outputs[] = {
+        { "entities_systems.systems.expected", metagen::EmitSystemsFile(model, options) },
+        { "entities_systems.registry.expected", metagen::EmitRegistry("golden", {}, false, { "entities_systems" }) },
     };
     for (const auto& [name, out] : outputs)
     {
@@ -782,6 +841,7 @@ int main(int argc, char** argv)
     TestRawStringPrefixes();
     TestGolden(dir / "golden", update);
     TestComponentGolden(dir / "golden", update);
+    TestSystemGolden(dir / "systems", update);
     TestGoldenModel(dir / "golden");
     TestCommentTagModel(dir / "golden");
     TestMalformed(dir / "malformed");

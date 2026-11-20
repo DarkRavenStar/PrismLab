@@ -852,7 +852,7 @@ void RunFrameGraph(TestContext& context)
     const FrameGraphTextureDesc desc = { .m_DebugName = "T",
                                          .m_Width = SIZE,
                                          .m_Height = SIZE,
-                                         .m_Format = FrameGraphTextureFormat::RGBA8 };
+                                         .m_Format = TextureFormat::RGBA8 };
     std::vector<TextureHandle> firstFrameTextures;
     for (int frame = 0; frame < 2; ++frame)
     {
@@ -860,7 +860,7 @@ void RunFrameGraph(TestContext& context)
         const FrameGraphTexture outputTexture = ImportTexture
         (
             graph,
-            { .m_DebugName = "Target", .m_Width = SIZE, .m_Height = SIZE, .m_Format = FrameGraphTextureFormat::RGBA8 },
+            { .m_DebugName = "Target", .m_Width = SIZE, .m_Height = SIZE, .m_Format = TextureFormat::RGBA8 },
             false,
             PackTextureHandle(target)
         );

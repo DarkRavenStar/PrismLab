@@ -1,4 +1,5 @@
 // tools/metagen/src/Metagen.h
+// Guide: docs/learn/03-metagen-and-reflection.md
 // metagen: reads META_* macro tags and //[[meta::...]] comment tags in C++ headers and @records in .meta table files, writes reflection registration code.
 //
 // USAGE: see ../README.md. Pipeline per file (independent of every other file): read, hash (content + tool version +
@@ -17,7 +18,8 @@
 namespace metagen
 {
 // Bump when the generated output changes for the same input: it is part of every cache key.
-constexpr std::string_view TOOL_VERSION = "metagen 1.3.0";  // 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
+constexpr std::string_view TOOL_VERSION = "metagen 1.4.0";  // 1.4.0: entities::ComponentRow::m_LayoutHash (LAYOUT_HASH_<id>)
+// 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
 
 // Which runtime the generated code targets (tools/metagen/RUNTIME_VARIANTS.md compares both).
 enum class RuntimeVariant : uint8_t
@@ -118,6 +120,41 @@ struct RecordDeclaration
     uint32_t m_Line = 0;
 };
 
+// entity store systems: a free function tagged //[[meta::system[.Stage = ..., ...]]] (SYSTEMS inputs only, see EmitSystemsFile).
+// The parser records each parameter's kind from its spelling and keeps the type text; it does not look inside an
+// Access<...>: the compiler turns the declared types into rows (entities::Definition::ComponentRows(), engine/entities/Access.h).
+enum class SystemParamType : uint8_t
+{
+    ENTITY,         // entities::Entity<D>: the iterated row, one call per entity
+    QUERY,          // entities::Query<D>
+    ARCHETYPE_VIEW, // entities::ArchetypeView<D>: one call per chunk
+    CHUNK_COLUMNS,  // entities::ChunkColumns<D>: one call per chunk, span form
+    WORLD_VIEW,     // entities::WorldView<D>
+    COMMANDS,       // entities::Commands
+    SINGLETON,       // R& (write) or const R& (read): a world singleton
+};
+
+struct SystemParam
+{
+    SystemParamType m_Type = SystemParamType::SINGLETON;
+    std::string m_TypeText;  // the type as written, without const and &: "entities::Entity<entities::Access<entities::Write<Position>>>"
+    bool m_IsWrite = false;  // SINGLETON: R& rather than const R&
+};
+
+struct SystemDeclaration
+{
+    std::string m_Name;       // unqualified function name
+    std::string m_Namespace;  // named namespaces only ("scene"); an anonymous namespace adds nothing
+    std::vector<Attribute> m_Designators;  // .Stage = "Update" -> { "Stage", "\"Update\"" }, values as written
+    std::vector<SystemParam> m_Params;
+    uint32_t m_Line = 0;
+
+    std::string QualifiedName() const
+    {
+        return m_Namespace.empty() ? m_Name : m_Namespace + "::" + m_Name;
+    }
+};
+
 struct Diagnostic
 {
     uint32_t m_Line = 0;
@@ -129,6 +166,7 @@ struct FileModel
 {
     std::vector<TypeDeclaration> m_Types;
     std::vector<RecordDeclaration> m_Records;
+    std::vector<SystemDeclaration> m_Systems;
     std::vector<Diagnostic> m_Diagnostics;
 };
 
@@ -154,9 +192,20 @@ struct EmitOptions
 // Generated <stem>.meta.cpp text for one parsed file.
 std::string EmitFile(const FileModel& model, const EmitOptions& options);
 
+// Generated <stem>.systems.inl for a SYSTEMS input: per tagged system a chunk function, a RawParam table and an
+// AddSystemRaw call, and MetaRegisterSystemsFile_<target>_<stem>(entities::Schedule&) registering them in file order.
+// The input .cpp includes it at its end, so the chunk functions call the systems directly (inlined, file-local systems work).
+std::string EmitSystemsFile(const FileModel& model, const EmitOptions& options);
+
 // Generated <target>.registry.meta.cpp: one function calling every file's registration function, and with
-// `emitComponents` also MetaRegisterComponents_<target>(entities::World&) calling every file's component rows.
-std::string EmitRegistry(std::string_view target, const std::vector<std::string>& stems, bool emitComponents = false);
+// `emitComponents` also MetaRegisterComponents_<target>(entities::World&) calling every file's component rows, and with
+// `systemStems` also MetaRegisterSystems_<target>(entities::Schedule&) calling every systems file's function in order.
+std::string EmitRegistry(
+    std::string_view target,
+    const std::vector<std::string>& stems,
+    bool emitComponents = false,
+    const std::vector<std::string>& systemStems = {}
+);
 
 // One component of a target, for the debugger view of a COMPONENTS run.
 struct ComponentName
@@ -195,6 +244,12 @@ constexpr uint32_t Fnv1a32(std::string_view text, uint32_t hash = 0x811c9dc5u)
 // True for a struct tagged as an entity store component: //[[meta::struct[.Component = true]]] or META_STRUCT(component).
 bool IsComponent(const TypeDeclaration& type);
 
+// The naming rule of entity store components (engine/entities/README.md, "Components"): the metagen tag is the truth and the name
+// carries the kind as a suffix, ...Component for a struct with data members and ...Tag for an empty one (world singletons
+// end in ...Singleton and are not tagged as components). Returns "" when `type` follows it, else the warning text; the
+// driver prints it as `path:line:1: warning:` and the run still succeeds.
+std::string ComponentSuffixWarning(const TypeDeclaration& type);
+
 // True for a component whose only tag is the component marker: in a COMPONENTS run it gets a component row and no
 // reflection table (its field types need not be reflected).
 bool IsComponentOnly(const TypeDeclaration& type);
@@ -206,6 +261,7 @@ uint64_t HashBytes(const void* data, size_t size, uint64_t seed);
 struct RunOptions
 {
     std::vector<std::string> m_Inputs; // headers (.h/.hpp/...) and .meta files
+    std::vector<std::string> m_SystemInputs; // --systems: files with //[[meta::system]] tags (usually the .cpp defining them)
     std::string m_OutputDirectory;
     std::string m_Target = "metagen";
     std::string m_IncludeRoot; // inputs under this folder are included relative to it; others by absolute path

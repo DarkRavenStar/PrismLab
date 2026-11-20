@@ -14,7 +14,7 @@ constexpr u32 TEXTURE_WIDTH = 256;
 constexpr u32 TEXTURE_HEIGHT = 128;
 constexpr u64 BUFFER_BYTES = 64;
 
-FrameGraphTextureDesc MakeTextureDesc(const char* name, FrameGraphTextureFormat format = FrameGraphTextureFormat::RGBA8)
+FrameGraphTextureDesc MakeTextureDesc(const char* name, TextureFormat format = TextureFormat::RGBA8)
 {
     return { .m_DebugName = name, .m_Width = TEXTURE_WIDTH, .m_Height = TEXTURE_HEIGHT, .m_Format = format };
 }
@@ -27,8 +27,8 @@ bool HasBarrier(const FrameGraph& graph, bool isBuffer, const char* name, u32 fr
 {
     for (const FrameGraphBarrier& barrier : graph.m_Barriers)
     {
-        const std::string& resourceName = barrier.m_IsBuffer ? graph.m_Buffers[barrier.m_Resource].m_NameStorage
-                                                             : graph.m_Textures[barrier.m_Resource].m_NameStorage;
+        const std::string& resourceName = barrier.m_IsBuffer ? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
+                                                             : graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
         if (barrier.m_IsBuffer == isBuffer && resourceName == name && barrier.m_FromCompiledPass == from &&
             barrier.m_ToCompiledPass == to && barrier.m_Hazard == hazard)
         {
@@ -60,7 +60,7 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
         [&](FrameGraphPassBuilder& builder)
         {
             WriteColorAttachment(builder, target, { .m_HasClear = true });
-            depth = CreateTransientTexture(builder, MakeTextureDesc("Depth", FrameGraphTextureFormat::D32F));
+            depth = CreateTransientTexture(builder, MakeTextureDesc("Depth", TextureFormat::D32F));
             WriteDepthAttachment(builder, depth, { .m_HasClear = true });
         },
         Nothing
@@ -73,7 +73,7 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
         {
             SetPassType(builder, FrameGraphPassType::COMPUTE);
             SampleTexture(builder, depth);
-            level0 = CreateTransientTexture(builder, MakeTextureDesc("Level0", FrameGraphTextureFormat::R32F));
+            level0 = CreateTransientTexture(builder, MakeTextureDesc("Level0", TextureFormat::R32F));
             WriteStorageTexture(builder, level0);
         },
         Nothing
@@ -86,7 +86,7 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
         {
             SetPassType(builder, FrameGraphPassType::COMPUTE);
             SampleTexture(builder, level0);
-            level1 = CreateTransientTexture(builder, MakeTextureDesc("Level1", FrameGraphTextureFormat::R32F));
+            level1 = CreateTransientTexture(builder, MakeTextureDesc("Level1", TextureFormat::R32F));
             WriteStorageTexture(builder, level1);
         },
         Nothing
@@ -123,9 +123,9 @@ TEST_CASE(HizFrameDerivesOrderBarriersAndAttachmentOps)
     TEST_REQUIRE(graph.m_CompiledPasses.size() == 5);
     TEST_CHECK(graph.m_CompiledPasses[1].m_Type == FrameGraphPassType::COMPUTE);
     // Depth: the first pass stores it (the pyramid reads it), the second one loads it.
-    TEST_CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == FrameGraphStoreOp::STORE);
-    TEST_CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == FrameGraphLoadOp::LOAD);
-    TEST_CHECK(graph.m_CompiledPasses[4].m_ColorAttachments[0].m_LoadOp == FrameGraphLoadOp::LOAD);
+    TEST_CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == StoreOp::STORE);
+    TEST_CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == LoadOp::LOAD);
+    TEST_CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[4].m_ColorAttachments)[0].m_LoadOp == LoadOp::LOAD);
     // What the order owes: read after write along the chain, and the draw arguments from the culling pass to the draw.
     TEST_CHECK(HasBarrier(graph, false, "Depth", 0, 1, FrameGraphHazard::READ_AFTER_WRITE));
     TEST_CHECK(HasBarrier(graph, false, "Level0", 1, 2, FrameGraphHazard::READ_AFTER_WRITE));
@@ -155,7 +155,7 @@ TEST_CASE(ComputePassesAreCulledUnlessTheyWriteSomethingThatLives)
         {
             SetPassType(builder, FrameGraphPassType::COMPUTE);
             const FrameGraphTexture unused =
-                CreateTransientTexture(builder, MakeTextureDesc("Unused", FrameGraphTextureFormat::R32F));
+                CreateTransientTexture(builder, MakeTextureDesc("Unused", TextureFormat::R32F));
             WriteStorageTexture(builder, unused);
         },
         Nothing
@@ -266,7 +266,7 @@ TEST_CASE(ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop)
             SetPassType(builder, FrameGraphPassType::COMPUTE);
             MarkSideEffect(builder);
             const FrameGraphTexture level =
-                CreateTransientTexture(builder, MakeTextureDesc("Level", FrameGraphTextureFormat::R32F));
+                CreateTransientTexture(builder, MakeTextureDesc("Level", TextureFormat::R32F));
             WriteStorageTexture(builder, level);
             SampleTexture(builder, level);
         },

@@ -143,9 +143,13 @@ std::string ParseCommentTag(std::string_view text, bool& isOurs, CommentTag& out
     {
         out.m_Type = "Property";
     }
+    else if (out.m_Name == "system")
+    {
+        out.m_Type = "System";
+    }
     else
     {
-        return "unknown tag meta::" + out.m_Name + " (known: meta::struct, meta::enum, meta::property)";
+        return "unknown tag meta::" + out.m_Name + " (known: meta::struct, meta::enum, meta::property, meta::system)";
     }
     text = TrimSpaces(text.substr(nameEnd));
     if (text.empty())
@@ -435,6 +439,8 @@ struct HeaderParser
     void FinishTaggedDeclaration(const Token& tag, const std::string& tagName, TypeDeclaration& declaration);
     void ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration);
     void ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration);
+    void ParseTaggedSystem(const Token& tag, const std::vector<Attribute>& designators);
+    bool ParseSystemParam(const Token& tag, size_t begin, size_t end, SystemDeclaration& system);
     bool ParseMember(size_t begin, size_t end, std::vector<Attribute>& pendingAttributes, TypeDeclaration& declaration);
     void Run();
 };
@@ -506,6 +512,11 @@ void HeaderParser::Run()
             if (parsed.m_Name == "property")
             {
                 ReportError(tag, "meta::property outside a meta::struct body");
+                continue;
+            }
+            if (parsed.m_Name == "system")
+            {
+                ParseTaggedSystem(tag, parsed.m_Designators);
                 continue;
             }
             TypeDeclaration declaration;
@@ -680,6 +691,233 @@ void HeaderParser::FinishTaggedDeclaration(const Token& tag, const std::string& 
         m_Model.m_Types.push_back(std::move(declaration));
     }
 }
+
+// The designators of //[[meta::system[...]]]. Values are pasted into the generated SystemDesc as written, inside the
+// system's namespace, so `.Stage = STAGE_UPDATE` (a constant) works like `.Stage = "Update"`, and a wrong value type is a
+// compile error on the generated line.
+constexpr std::string_view SYSTEM_DESIGNATORS[] = {
+    "Name", "Stage", "After", "Before", "ChunkRows", "Parallel", "ForceSerial", "Exclusive", "Unused",
+};
+
+// //[[meta::system[...]]] above `[static|inline] void Name(params) [noexcept] { ... }` or `...;` at namespace scope.
+// The function may live in an anonymous namespace: the generated .systems.inl is included into the same file.
+void HeaderParser::ParseTaggedSystem(const Token& tag, const std::vector<Attribute>& designators)
+{
+    m_TagName = "meta::system";
+    for (const Attribute& designator : designators)
+    {
+        bool isKnown = false;
+        for (std::string_view known : SYSTEM_DESIGNATORS)
+        {
+            isKnown |= designator.m_Key == known;
+        }
+        if (!isKnown)
+        {
+            ReportError(
+                tag,
+                "meta::system: unknown designator ." + designator.m_Key +
+                    " (known: .Name, .Stage, .After, .Before, .ChunkRows, .Parallel, .ForceSerial, .Exclusive, .Unused)"
+            );
+            return;
+        }
+    }
+    if (!IsAtNamespaceScope())
+    {
+        ReportError(tag, "meta::system inside a type or function body: systems are free functions at namespace scope");
+        return;
+    }
+    SkipDeclarationAttributes();
+    if (Peek().Is("template"))
+    {
+        ReportError(tag, "meta::system on a function template: not generated; register each instance with entities::AddSystem<&fn>");
+        return;
+    }
+    while (Peek().Is("static") || Peek().Is("inline"))
+    {
+        ++m_Position;
+    }
+    if (!Peek().Is("void"))
+    {
+        ReportError(tag, "meta::system must be followed by a function returning void, found '" + std::string(Peek().m_Text) + "'");
+        return;
+    }
+    ++m_Position;
+    const Token& name = Peek();
+    if (name.m_Type != TokenType::IDENTIFIER || !Peek(1).Is('('))
+    {
+        ReportError(tag, "meta::system: expected `void Name(parameters)`; qualified names and operators are not supported");
+        return;
+    }
+    SystemDeclaration system;
+    system.m_Name = std::string(name.m_Text);
+    system.m_Namespace = CurrentNamespace();
+    system.m_Designators = designators;
+    system.m_Line = tag.m_Line;
+    const size_t open = m_Position + 1;
+    const size_t close = FindClosingBracket(open);
+    if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
+    {
+        ReportError(tag, "meta::system " + system.m_Name + ": unbalanced parentheses");
+        m_Position = close;
+        return;
+    }
+    // Split the parameter list at top-level commas. Angle brackets count as brackets here: inside a parameter list they
+    // only open template arguments (Access<Read<A>, Write<B>>), never a comparison.
+    bool isOk = true;
+    int iterated = 0;
+    size_t itemBegin = open + 1;
+    int depth = 0;
+    for (size_t i = open + 1; i <= close && isOk; ++i)
+    {
+        const Token& token = m_Tokens[i];
+        if (i != close && (token.Is('(') || token.Is('[') || token.Is('{') || token.Is('<')))
+        {
+            ++depth;
+        }
+        else if (i != close && (token.Is(')') || token.Is(']') || token.Is('}') || token.Is('>')))
+        {
+            --depth;
+        }
+        else if (i == close || (depth == 0 && token.Is(',')))
+        {
+            if (i > itemBegin)
+            {
+                isOk = ParseSystemParam(tag, itemBegin, i, system);
+                const SystemParamType type = isOk ? system.m_Params.back().m_Type : SystemParamType::SINGLETON;
+                const bool isIterated = type == SystemParamType::ENTITY || type == SystemParamType::ARCHETYPE_VIEW ||
+                                        type == SystemParamType::CHUNK_COLUMNS;
+                iterated += isIterated ? 1 : 0;
+            }
+            itemBegin = i + 1;
+        }
+    }
+    m_Position = close + 1;
+    if (Peek().Is("noexcept"))
+    {
+        ++m_Position;
+    }
+    if (Peek().Is('{'))
+    {
+        m_Position = FindClosingBracket(m_Position) + 1;  // the body is not ours to read
+    }
+    else if (Peek().Is(';'))
+    {
+        ++m_Position;
+    }
+    else
+    {
+        ReportError(tag, "meta::system " + system.m_Name + ": expected a body `{` or `;` after the parameter list");
+        return;
+    }
+    if (!isOk)
+    {
+        return;
+    }
+    if (iterated > 1)
+    {
+        ReportError(
+            tag,
+            "meta::system " + system.m_Name + ": a system iterates at most one Entity<>, ArchetypeView<> or ChunkColumns<> parameter"
+        );
+        return;
+    }
+    m_Model.m_Systems.push_back(std::move(system));
+}
+
+// One parameter, tokens [begin, end): `[const] entities::Entity<...> [&] [name]`, `entities::Commands [name]`, `[const] R& [name]`.
+bool HeaderParser::ParseSystemParam(const Token& tag, size_t begin, size_t end, SystemDeclaration& system)
+{
+    const std::string where = "meta::system " + system.m_Name + ", parameter " + std::to_string(system.m_Params.size() + 1);
+    // A trailing parameter name: an identifier after a type token.
+    const bool hasName = end - begin >= 2 && m_Tokens[end - 1].m_Type == TokenType::IDENTIFIER &&
+                         !m_Tokens[end - 2].Is("::") && !m_Tokens[end - 2].Is("const") &&
+                         (m_Tokens[end - 2].Is('>') || m_Tokens[end - 2].Is('&') || m_Tokens[end - 2].Is('*') ||
+                          m_Tokens[end - 2].m_Type == TokenType::IDENTIFIER);
+    if (hasName)
+    {
+        --end;
+    }
+    bool isConst = false;
+    if (m_Tokens[begin].Is("const"))
+    {
+        isConst = true;
+        ++begin;
+    }
+    bool isReference = false;
+    if (end > begin && m_Tokens[end - 1].Is('&'))
+    {
+        isReference = true;
+        --end;
+    }
+    if (end > begin && m_Tokens[end - 1].Is("const"))  // `R const&`
+    {
+        isConst = true;
+        --end;
+    }
+    if (end <= begin)
+    {
+        ReportError(tag, where + ": no type");
+        return false;
+    }
+    if (m_Tokens[end - 1].Is('*') || m_Tokens[end - 1].Is('&'))
+    {
+        ReportError(tag, where + ": pointers and && are not system parameters (views by value, singletons as R& or const R&)");
+        return false;
+    }
+    SystemParam param;
+    param.m_TypeText = JoinTokens(&m_Tokens[begin], &m_Tokens[end]);
+    // The kind from the spelling: [entities::]Entity<...>, Query<...>, ArchetypeView<...>, ChunkColumns<...>, WorldView<...>,
+    // Commands. An alias (using MyQuery = entities::Query<...>) is not followed: the parser cannot see through it.
+    size_t head = begin;
+    if (m_Tokens[head].Is("entities") && head + 2 < end && m_Tokens[head + 1].Is("::"))
+    {
+        head += 2;
+    }
+    const std::string_view word = m_Tokens[head].m_Text;
+    const bool isTemplate = head + 1 < end && m_Tokens[head + 1].Is('<');
+    struct ViewWord
+    {
+        std::string_view m_Word;
+        SystemParamType m_Type;
+    };
+    constexpr ViewWord VIEWS[] = {
+        { "Entity", SystemParamType::ENTITY },
+        { "Query", SystemParamType::QUERY },
+        { "ArchetypeView", SystemParamType::ARCHETYPE_VIEW },
+        { "ChunkColumns", SystemParamType::CHUNK_COLUMNS },
+        { "WorldView", SystemParamType::WORLD_VIEW },
+    };
+    for (const ViewWord& view : VIEWS)
+    {
+        if (word == view.m_Word && isTemplate)
+        {
+            param.m_Type = view.m_Type;
+            system.m_Params.push_back(std::move(param));
+            return true;
+        }
+    }
+    if (word == "Commands" && head + 1 == end)
+    {
+        param.m_Type = SystemParamType::COMMANDS;
+        system.m_Params.push_back(std::move(param));
+        return true;
+    }
+    if (!isReference)
+    {
+        ReportError(
+            tag,
+            where + ": '" + param.m_TypeText +
+                "' is neither a view spelled out (entities::Entity<entities::Access<...>>, Query, ArchetypeView, ChunkColumns, "
+                "WorldView, Commands; aliases are not followed) nor a singleton reference (R& or const R&)"
+        );
+        return false;
+    }
+    param.m_Type = SystemParamType::SINGLETON;
+    param.m_IsWrite = !isConst;
+    system.m_Params.push_back(std::move(param));
+    return true;
+}
+
 
 void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
 {

@@ -4,7 +4,7 @@
 add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
-target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::scene imgui)
+target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::render_import prismlab::scene imgui)
 engine_target_warnings(prismlab_editor_lib)
 # The inspector, the command line, the settings and document files and the tours are generated from these reflected types.
 metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.h DocumentFile.h Tour.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")

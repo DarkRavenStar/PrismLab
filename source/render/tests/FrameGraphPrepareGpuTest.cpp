@@ -47,7 +47,7 @@ void CheckExecutor(Device& device, jobs::JobSystem& jobSystem)
     FrameGraph graph;
     FrameGraphPool pool;
     FrameGraphGpuPool gpuPool;
-    const FrameGraphTextureDesc desc = { .m_DebugName = "Target", .m_Width = TARGET_SIZE, .m_Height = TARGET_SIZE, .m_Format = FrameGraphTextureFormat::RGBA8 };
+    const FrameGraphTextureDesc desc = { .m_DebugName = "Target", .m_Width = TARGET_SIZE, .m_Height = TARGET_SIZE, .m_Format = TextureFormat::RGBA8 };
     const FrameGraphTexture first = ImportTexture(graph, desc, false, PackTextureHandle(firstTarget));
     const FrameGraphTexture second = ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
     MarkOutput(graph, first);

@@ -118,25 +118,39 @@ namespace
         }
     }
 
+    // The linear format of an sRGB variant (BC7_SRGB -> BC7): which codec family a choice picked, apart from its colour space.
+    TextureFormat LinearFormat(TextureFormat format)
+    {
+        switch (format)
+        {
+            case TextureFormat::RGBA8_SRGB:
+                return TextureFormat::RGBA8;
+            case TextureFormat::BC7_SRGB:
+                return TextureFormat::BC7;
+            case TextureFormat::ASTC_4X4_SRGB:
+                return TextureFormat::ASTC_4X4;
+            default:
+                return format;
+        }
+    }
+
     // Compresses, then checks sizes of every level and the PSNR of level 0 over `channels`.
     void CheckRoundTrip(
         const char* name,
         const std::vector<u8>& source,
         TextureRole role,
-        TextureCodec codec,
-        bool isSrgb,
+        TextureFormat format,
         u32 channels,
         f64 minimumPsnr
     )
     {
         CompressedTexture texture;
-        const TextureFormatChoice format = { .m_Codec = codec, .m_IsSrgb = isSrgb };
         TEST_REQUIRE(CompressTexture(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, {}, texture));
         TEST_CHECK(texture.m_Levels.size() == FullMipCount(FIXTURE_SIZE, FIXTURE_SIZE));
         u64 total = 0;
         for (const CompressedLevel& level : texture.m_Levels)
         {
-            TEST_CHECK(level.m_Size == LevelByteSize(codec, level.m_Width, level.m_Height));
+            TEST_CHECK(level.m_Size == TextureLevelBytes(format, level.m_Width, level.m_Height));
             TEST_CHECK(level.m_Offset == total);
             total += level.m_Size;
         }
@@ -153,70 +167,70 @@ namespace
     }
 }  // namespace
 
-TEST_CASE(TextureFormatChoice_DesktopPrefersBlockCodecs)
+TEST_CASE(TextureFormat_DesktopPrefersBlockCodecs)
 {
     const u32 size = 256;
-    TEST_CHECK(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size).m_Codec == TextureCodec::BC7);
-    TEST_CHECK(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size).m_IsSrgb);
-    TEST_CHECK(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size).m_Codec == TextureCodec::BC7);
-    TEST_CHECK(!ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size).m_IsSrgb);
-    TEST_CHECK(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, false, size, size).m_Codec == TextureCodec::BC5);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size)) == TextureFormat::BC7);
+    TEST_CHECK(IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size)));
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)) == TextureFormat::BC7);
+    TEST_CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)));
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, false, size, size)) == TextureFormat::BC5);
     TEST_CHECK(
-        ChooseTextureFormat(DESKTOP, TextureRole::SINGLE_CHANNEL, false, size, size).m_Codec == TextureCodec::BC4
+        LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::SINGLE_CHANNEL, false, size, size)) == TextureFormat::BC4
     );
 }
 
-TEST_CASE(TextureFormatChoice_MobileUsesAstc)
+TEST_CASE(TextureFormat_MobileUsesAstc)
 {
     const u32 size = 256;
     for (const TextureRole role :
          { TextureRole::COLOR, TextureRole::DATA, TextureRole::NORMAL, TextureRole::SINGLE_CHANNEL })
     {
         TEST_CHECK(
-            ChooseTextureFormat(MOBILE, role, role == TextureRole::COLOR, size, size).m_Codec == TextureCodec::ASTC_4X4
+            LinearFormat(ChooseTextureFormat(MOBILE, role, role == TextureRole::COLOR, size, size)) == TextureFormat::ASTC_4X4
         );
     }
-    TEST_CHECK(ChooseTextureFormat(MOBILE, TextureRole::COLOR, true, size, size).m_IsSrgb);
+    TEST_CHECK(IsSrgbFormat(ChooseTextureFormat(MOBILE, TextureRole::COLOR, true, size, size)));
 }
 
-TEST_CASE(TextureFormatChoice_BlockCodecsWinWhenBothExist)
+TEST_CASE(TextureFormat_BlockCodecsWinWhenBothExist)
 {
     const u32 size = 128;
-    TEST_CHECK(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, size, size).m_Codec == TextureCodec::BC7);
-    TEST_CHECK(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, size, size).m_Codec == TextureCodec::BC5);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, size, size)) == TextureFormat::BC7);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, size, size)) == TextureFormat::BC5);
 }
 
-TEST_CASE(TextureFormatChoice_FallsBackWhenUnsupportedOrUnaligned)
+TEST_CASE(TextureFormat_FallsBackWhenUnsupportedOrUnaligned)
 {
     // Nothing supported: RGBA8, sRGB kept for colour.
-    const TextureFormatChoice none = ChooseTextureFormat(NO_CODECS, TextureRole::COLOR, true, 256, 256);
-    TEST_CHECK(none.m_Codec == TextureCodec::RGBA8);
-    TEST_CHECK(none.m_IsSrgb);
+    const TextureFormat none = ChooseTextureFormat(NO_CODECS, TextureRole::COLOR, true, 256, 256);
+    TEST_CHECK(LinearFormat(none) == TextureFormat::RGBA8);
+    TEST_CHECK(IsSrgbFormat(none));
     // Sizes that are not whole blocks stay uncompressed on every device.
-    TEST_CHECK(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 30, 32).m_Codec == TextureCodec::RGBA8);
-    TEST_CHECK(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 32, 30).m_Codec == TextureCodec::RGBA8);
-    TEST_CHECK(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, 2, 2).m_Codec == TextureCodec::RGBA8);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 30, 32)) == TextureFormat::RGBA8);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 32, 30)) == TextureFormat::RGBA8);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, 2, 2)) == TextureFormat::RGBA8);
     // Only BC5 present (no BC7): colour goes uncompressed, normals still compress.
     const TextureCodecSupport bc5Only = { .m_Bc5 = true };
-    TEST_CHECK(ChooseTextureFormat(bc5Only, TextureRole::COLOR, true, 64, 64).m_Codec == TextureCodec::RGBA8);
-    TEST_CHECK(ChooseTextureFormat(bc5Only, TextureRole::NORMAL, false, 64, 64).m_Codec == TextureCodec::BC5);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(bc5Only, TextureRole::COLOR, true, 64, 64)) == TextureFormat::RGBA8);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(bc5Only, TextureRole::NORMAL, false, 64, 64)) == TextureFormat::BC5);
     // A device without BC5 / BC4 but with BC7 compresses normals and single channels as BC7.
     const TextureCodecSupport bc7Only = { .m_Bc7 = true };
-    TEST_CHECK(ChooseTextureFormat(bc7Only, TextureRole::NORMAL, false, 64, 64).m_Codec == TextureCodec::BC7);
-    TEST_CHECK(ChooseTextureFormat(bc7Only, TextureRole::SINGLE_CHANNEL, false, 64, 64).m_Codec == TextureCodec::BC7);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(bc7Only, TextureRole::NORMAL, false, 64, 64)) == TextureFormat::BC7);
+    TEST_CHECK(LinearFormat(ChooseTextureFormat(bc7Only, TextureRole::SINGLE_CHANNEL, false, 64, 64)) == TextureFormat::BC7);
     // sRGB is only for colour: a normal map flagged sRGB by mistake is linear.
-    TEST_CHECK(!ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, true, 64, 64).m_IsSrgb);
+    TEST_CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, true, 64, 64)));
 }
 
 TEST_CASE(TextureSizes_BlocksAndMips)
 {
-    TEST_CHECK(LevelByteSize(TextureCodec::BC7, 8, 8) == 64);
-    TEST_CHECK(LevelByteSize(TextureCodec::BC5, 8, 8) == 64);
-    TEST_CHECK(LevelByteSize(TextureCodec::ASTC_4X4, 8, 8) == 64);
-    TEST_CHECK(LevelByteSize(TextureCodec::BC4, 8, 8) == 32);
-    TEST_CHECK(LevelByteSize(TextureCodec::RGBA8, 8, 8) == 256);
-    TEST_CHECK(LevelByteSize(TextureCodec::BC7, 1, 1) == 16);  // a partial block still takes a whole one
-    TEST_CHECK(LevelByteSize(TextureCodec::BC4, 5, 2) == 16);
+    TEST_CHECK(TextureLevelBytes(TextureFormat::BC7, 8, 8) == 64);
+    TEST_CHECK(TextureLevelBytes(TextureFormat::BC5, 8, 8) == 64);
+    TEST_CHECK(TextureLevelBytes(TextureFormat::ASTC_4X4, 8, 8) == 64);
+    TEST_CHECK(TextureLevelBytes(TextureFormat::BC4, 8, 8) == 32);
+    TEST_CHECK(TextureLevelBytes(TextureFormat::RGBA8, 8, 8) == 256);
+    TEST_CHECK(TextureLevelBytes(TextureFormat::BC7, 1, 1) == 16);  // a partial block still takes a whole one
+    TEST_CHECK(TextureLevelBytes(TextureFormat::BC4, 5, 2) == 16);
     TEST_CHECK(FullMipCount(1, 1) == 1);
     TEST_CHECK(FullMipCount(256, 64) == 9);
     TEST_CHECK(FullMipCount(5, 3) == 3);
@@ -288,14 +302,14 @@ TEST_CASE(TextureMips_BoxFilter)
 TEST_CASE(TextureRoundTrip_Bc7Color)
 {
     const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
-    CheckRoundTrip("BC7 sRGB colour", source, TextureRole::COLOR, TextureCodec::BC7, true, CHANNELS_RGBA, MIN_PSNR_BC7);
-    CheckRoundTrip("BC7 linear data", source, TextureRole::DATA, TextureCodec::BC7, false, CHANNELS_RGBA, MIN_PSNR_BC7);
+    CheckRoundTrip("BC7 sRGB colour", source, TextureRole::COLOR, TextureFormat::BC7_SRGB, CHANNELS_RGBA, MIN_PSNR_BC7);
+    CheckRoundTrip("BC7 linear data", source, TextureRole::DATA, TextureFormat::BC7, CHANNELS_RGBA, MIN_PSNR_BC7);
 }
 
 TEST_CASE(TextureRoundTrip_Bc5Normal)
 {
     const std::vector<u8> source = MakeNormalFixture(FIXTURE_SIZE, FIXTURE_SIZE);
-    CheckRoundTrip("BC5 normal", source, TextureRole::NORMAL, TextureCodec::BC5, false, CHANNELS_RG, MIN_PSNR_BC5);
+    CheckRoundTrip("BC5 normal", source, TextureRole::NORMAL, TextureFormat::BC5, CHANNELS_RG, MIN_PSNR_BC5);
 }
 
 TEST_CASE(TextureRoundTrip_Bc4SingleChannel)
@@ -305,8 +319,7 @@ TEST_CASE(TextureRoundTrip_Bc4SingleChannel)
         "BC4 one channel",
         source,
         TextureRole::SINGLE_CHANNEL,
-        TextureCodec::BC4,
-        false,
+        TextureFormat::BC4,
         CHANNELS_R,
         MIN_PSNR_BC4
     );
@@ -319,8 +332,7 @@ TEST_CASE(TextureRoundTrip_Astc)
         "ASTC sRGB colour",
         color,
         TextureRole::COLOR,
-        TextureCodec::ASTC_4X4,
-        true,
+        TextureFormat::ASTC_4X4_SRGB,
         CHANNELS_RGBA,
         MIN_PSNR_ASTC
     );
@@ -328,8 +340,7 @@ TEST_CASE(TextureRoundTrip_Astc)
         "ASTC linear data",
         color,
         TextureRole::DATA,
-        TextureCodec::ASTC_4X4,
-        false,
+        TextureFormat::ASTC_4X4,
         CHANNELS_RGBA,
         MIN_PSNR_ASTC
     );
@@ -338,8 +349,7 @@ TEST_CASE(TextureRoundTrip_Astc)
         "ASTC two channel",
         normal,
         TextureRole::NORMAL,
-        TextureCodec::ASTC_4X4,
-        false,
+        TextureFormat::ASTC_4X4,
         CHANNELS_RG,
         MIN_PSNR_ASTC_TWO_CHANNEL
     );
@@ -348,8 +358,7 @@ TEST_CASE(TextureRoundTrip_Astc)
         "ASTC one channel",
         single,
         TextureRole::SINGLE_CHANNEL,
-        TextureCodec::ASTC_4X4,
-        false,
+        TextureFormat::ASTC_4X4,
         CHANNELS_R,
         MIN_PSNR_ASTC_ONE_CHANNEL
     );
@@ -364,7 +373,7 @@ TEST_CASE(TextureRoundTrip_Rgba8FallbackIsExact)
         FIXTURE_SIZE,
         FIXTURE_SIZE,
         TextureRole::COLOR,
-        { .m_Codec = TextureCodec::RGBA8, .m_IsSrgb = true },
+        TextureFormat::RGBA8_SRGB,
         {},
         texture
     ));
@@ -374,7 +383,7 @@ TEST_CASE(TextureRoundTrip_Rgba8FallbackIsExact)
     // Block codecs refuse sizes that are not whole blocks.
     CompressedTexture refused;
     TEST_CHECK(
-        !CompressTexture(source.data(), 30, 32, TextureRole::COLOR, { .m_Codec = TextureCodec::BC7 }, {}, refused)
+        !CompressTexture(source.data(), 30, 32, TextureRole::COLOR, TextureFormat::BC7, {}, refused)
     );
 }
 
@@ -382,9 +391,8 @@ TEST_CASE(TextureCompression_ParallelEqualsSerial)
 {
     const std::vector<u8> source = MakeColorFixture(PARALLEL_FIXTURE_WIDTH, PARALLEL_FIXTURE_HEIGHT);
     jobs::JobSystem jobSystem(WORKER_COUNT);
-    for (const TextureCodec codec : { TextureCodec::BC7, TextureCodec::ASTC_4X4 })
+    for (const TextureFormat format : { TextureFormat::BC7_SRGB, TextureFormat::ASTC_4X4_SRGB })
     {
-        const TextureFormatChoice format = { .m_Codec = codec, .m_IsSrgb = true };
         CompressOptions serialOptions;
         serialOptions.m_Quality = CompressionQuality::FAST;
         CompressOptions parallelOptions = serialOptions;
@@ -417,7 +425,7 @@ TEST_CASE(TextureCache_SerializeParseRoundTrip)
 {
     const std::vector<u8> source = MakeNormalFixture(FIXTURE_SIZE, FIXTURE_SIZE);
     CompressedTexture texture;
-    const TextureFormatChoice format = { .m_Codec = TextureCodec::BC5, .m_IsSrgb = false };
+    const TextureFormat format = TextureFormat::BC5;
     CompressOptions options;
     options.m_Quality = CompressionQuality::FAST;
     TEST_REQUIRE(
@@ -432,7 +440,7 @@ TEST_CASE(TextureCache_SerializeParseRoundTrip)
     TEST_CHECK(parsedKey == key);
     TEST_CHECK(parsed.m_Data == texture.m_Data);
     TEST_CHECK(parsed.m_Levels.size() == texture.m_Levels.size());
-    TEST_CHECK(parsed.m_Format.m_Codec == TextureCodec::BC5);
+    TEST_CHECK(parsed.m_Format == TextureFormat::BC5);
     TEST_CHECK(parsed.m_Role == TextureRole::NORMAL);
     TEST_CHECK(parsed.m_Width == FIXTURE_SIZE && parsed.m_Height == FIXTURE_SIZE);
     // Another image, role, format or quality gives another key.
@@ -464,7 +472,7 @@ TEST_CASE(TextureCache_RejectsDamagedFiles)
         FIXTURE_SIZE,
         FIXTURE_SIZE,
         TextureRole::COLOR,
-        { .m_Codec = TextureCodec::BC7, .m_IsSrgb = true },
+        TextureFormat::BC7_SRGB,
         options,
         texture
     ));
@@ -490,7 +498,7 @@ TEST_CASE(TextureCache_LoadOrCompressUsesTheFile)
     std::filesystem::remove_all(directory, ignored);
     std::filesystem::create_directories(directory, ignored);
     const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
-    const TextureFormatChoice format = { .m_Codec = TextureCodec::BC7, .m_IsSrgb = true };
+    const TextureFormat format = TextureFormat::BC7_SRGB;
     CompressOptions options;
     options.m_Quality = CompressionQuality::FAST;
     CompressedTexture first;
@@ -532,7 +540,7 @@ TEST_CASE(TextureCache_LoadOrCompressUsesTheFile)
         FIXTURE_SIZE,
         FIXTURE_SIZE,
         TextureRole::COLOR,
-        { .m_Codec = TextureCodec::RGBA8, .m_IsSrgb = true },
+        TextureFormat::RGBA8_SRGB,
         options,
         fallback,
         &fallbackWasCached

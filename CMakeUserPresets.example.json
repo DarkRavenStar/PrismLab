@@ -1,0 +1,30 @@
+{
+    "version": 6,
+    "configurePresets": [
+        {
+            "name": "prismlab-local",
+            "hidden": true,
+            "displayName": "Where the programs PrismLab does not ship are on this PC",
+            "description": "Copy this file to CMakeUserPresets.json (untracked, listed in .gitignore) and keep only the lines you need. Every value is a folder on THIS PC (the ones below are examples, replace them). The environment variable of the same name always wins over this file, and PATH is used for anything not listed. tools/tool_common.py reads this block for every Python tool (tools/check.py, tools/toolchains.py, tools/compile_shaders.py, tools/android.py); CMake reads it when a preset of yours inherits it. Full table and what each program is used for: docs/BUILDING.md, section 'Tools you install yourself'.",
+            "environment": {
+                "VULKAN_SDK": "D:/SDKs/VulkanSDK/1.4.321.1",
+                "PRISMLAB_DXC": "D:/SDKs/VulkanSDK/1.4.321.1/Bin/dxc.exe",
+                "PRISMLAB_DXIL_DIR": "D:/SDKs/WindowsKits/10/Redist/D3D/x64",
+                "MINGW_ROOT": "D:/Tools/mingw64",
+                "LLVM_ROOT": "D:/Tools/LLVM",
+                "ZIG_ROOT": "D:/Tools/zig",
+                "CCACHE": "D:/Tools/ccache/ccache.exe",
+                "ANDROID_HOME": "D:/SDKs/Android/Sdk",
+                "ANDROID_NDK_HOME": "D:/SDKs/Android/Sdk/ndk/28.0.12674087",
+                "JAVA_HOME": "D:/Tools/jdk-21",
+                "OHOS_SDK_NATIVE": "D:/SDKs/ohos/native",
+                "PRISMLAB_WSL_DISTRO": "Ubuntu"
+            }
+        },
+        {
+            "name": "ohos-arm64-local",
+            "inherits": ["ohos-arm64", "prismlab-local"],
+            "displayName": "OpenHarmony arm64 with the SDK folder from prismlab-local (for a plain `cmake --preset`, without tools/check.py)"
+        }
+    ]
+}

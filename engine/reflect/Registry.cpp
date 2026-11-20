@@ -247,6 +247,17 @@ bool FinalizeRegistry(Registry& registry, std::string* errors)
     return isValid;
 }
 
+u64 LayoutHashOf(const TypeInfo& type)
+{
+    u64 hash = core::LayoutHashBegin(type.m_Size, type.m_AlignmentBytes);
+    for (u32 i = 0; i < type.m_FieldCount; ++i)
+    {
+        const FieldInfo& field = type.m_Fields[i];
+        hash = core::LayoutHashField(hash, field.m_Name, field.m_TypeName, field.m_Offset);
+    }
+    return hash;
+}
+
 const TypeInfo* FindType(const Registry& registry, std::string_view qualifiedName)
 {
     if (const TypeInfo* t = FindTypeById(registry, TypeIdFromName(qualifiedName)))

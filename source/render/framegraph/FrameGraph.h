@@ -1,4 +1,5 @@
 // source/render/framegraph/FrameGraph.h
+// Guide: docs/learn/05-frame-graph-and-backends.md
 // A typed frame graph in the textbook declare / compile / execute design (declaration order is the timeline), made generic and given what tile GPUs need:
 //   * typed texture handles, formats and sizes (no CPU buffers);
 //   * passes declare what they touch: colour / depth attachments (with a clear value or "load what is there"), sampled reads,
@@ -10,7 +11,13 @@
 //   * compute and transfer passes: buffers are graph resources (imported, with a size), a compute pass reads and writes buffers and
 //     storage textures and samples textures; the plan derives the barriers between passes (read after write, write after
 //     read, write after write) and refuses a read of something nobody wrote;
-//   * the result is plain data (FgPlan, FrameGraphDebugView) that the executor (FrameGraphExecutor.h) and the editor read.
+//   * every use of a resource maps to one (stages, access, layout) state through one table (FrameGraphUsage, GetUsageState);
+//     compile walks the passes in order and emits, per compiled pass, the transitions its resources need (FrameGraphTransition
+//     rows: before state -> after state), plus the transitions that return imported textures to their outside state at the end;
+//   * the result is plain data (FrameGraphCompiledPass rows, FrameGraphDebugView) that the executor (FrameGraphExecutor.h) and the
+//     editor read. Every row is plain data: a pass's lists are ranges (FrameGraphRange) of flat per-graph arrays, names are copies
+//     in the graph's storage, callbacks are a function pointer plus a user-data pointer. ResetFrameGraph clears the arrays and
+//     keeps their capacity, so a steady frame declares and compiles without allocating.
 // This file has no GPU dependency: the planning is tested host-free (tests/FrameGraphTests.cpp).
 //
 // USAGE (once per frame; the graph is rebuilt from declarations, the pool persists):
@@ -22,7 +29,7 @@
 //       [&](render::FrameGraphPassBuilder& b)
 //       {
 //           render::WriteColorAttachment(b, target, { .m_HasClear = true });
-//           const render::FrameGraphTexture depth = render::CreateTransientTexture(b, { .m_DebugName = "Depth", .m_Width = 256, .m_Height = 256, .m_Format = render::FrameGraphTextureFormat::D32F });
+//           const render::FrameGraphTexture depth = render::CreateTransientTexture(b, { .m_DebugName = "Depth", .m_Width = 256, .m_Height = 256, .m_Format = render::TextureFormat::D32F });
 //           render::WriteDepthAttachment(b, depth, { .m_HasClear = true, .m_ClearValue = { { 1.0f } } });
 //       },
 //       [&](const render::FrameGraphPassContext& c) { /* record draws */ });
@@ -30,50 +37,47 @@
 //   render::DescribeFrameGraph(graph)                              // text of the plan; BuildDebugView(graph) for a UI
 // A pass with CPU work to do before recording (a cull, a draw stream) passes a prepare callback between setup and execute:
 //   render::AddPass(graph, "Forward", setup, [&] { /* build the draw stream */ }, [&](const render::FrameGraphPassContext& c) { ... });
+// AddPass copies the lambdas into the graph's storage. Without lambdas: a plain function and a struct of the pass's inputs:
+//   render::FrameGraphPassBuilder b = render::BeginPass(graph, "Forward");
+//   render::WriteColorAttachment(b, target, { .m_HasClear = true });
+//   render::SetPassExecute(b, &RecordForward, &forwardInputs);   // void RecordForward(const FrameGraphPassContext&, void* userData)
 // After compile, RunFrameGraphPrepares runs the prepare of every surviving pass as one job each (the executor calls it before
 // it records). A culled pass costs nothing: its prepare is never submitted. Prepares of one frame may overlap, so a prepare
 // reads only what its pass declared or what no prepare writes, writes only what its own execute reads, and makes no GPU call.
 #pragma once
 
-#include <functional>
+#include <new>
+#include <span>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <core/Allocator.h>
+#include <core/Arena.h>
 #include <core/BasicTypes.h>
 #include <reflect/MetaTags.h>
+
+#include "../RenderFormat.h"
+#include "../ResourceState.h"
 
 namespace render
 {
 constexpr u32 FRAME_GRAPH_INVALID_INDEX = 0xffffffffu;
-constexpr u32 FRAME_GRAPH_MAX_COLOR_ATTACHMENTS = 4;
 constexpr u32 FRAME_GRAPH_POOL_IDLE_FRAMES = 8;  // an unused pool slot is released after this many frames (TrimPool)
 
 // ------------------------------------------------------------------------------------------------ resources
-enum class FrameGraphTextureFormat : u8
-{
-    RGBA8,
-    RGBA16F,
-    RGBA32F,
-    D32F,
-    R32F,  // one float channel: the Hi-Z depth pyramid levels (written by compute as a storage texture, sampled later)
-};
-
-u32 BytesPerPixel(FrameGraphTextureFormat format);
-bool IsDepthFormat(FrameGraphTextureFormat format);
-const char* TextureFormatName(FrameGraphTextureFormat format);
-
 struct FrameGraphTextureDesc
 {
     const char* m_DebugName = "";
     u32 m_Width = 0;
     u32 m_Height = 0;
-    FrameGraphTextureFormat m_Format = FrameGraphTextureFormat::RGBA8;
+    TextureFormat m_Format = TextureFormat::RGBA8;
 };
 
 inline u64 TextureBytes(const FrameGraphTextureDesc& desc)
 {
-    return static_cast<u64>(desc.m_Width) * desc.m_Height * BytesPerPixel(desc.m_Format);
+    return TextureLevelBytes(desc.m_Format, desc.m_Width, desc.m_Height);
 }
 
 // Typed handle: an index into the graph's buffer table for this frame. Buffers are imported only (the cull state, the instance
@@ -105,19 +109,6 @@ inline bool IsValid(FrameGraphTexture texture)
     return texture.m_Index != FRAME_GRAPH_INVALID_INDEX;
 }
 
-enum class FrameGraphLoadOp : u8
-{
-    LOAD,  // keep the contents the texture already has (read from memory into tile memory)
-    CLEAR,
-    DONT_CARE,  // the pass overwrites everything: nothing to load
-};
-
-enum class FrameGraphStoreOp : u8
-{
-    STORE,  // someone reads the result later, or it is an output
-    DONT_CARE,  // nobody does: the contents never leave tile memory
-};
-
 enum class FrameGraphPassType : u8
 {
     RENDER,
@@ -142,16 +133,37 @@ struct FrameGraphAttachmentDesc
 // ------------------------------------------------------------------------------------------------ the graph
 struct FrameGraphPassContext;
 struct RenderContext;  // RenderSystems.h: the application's job system, passed down
-using FrameGraphExecuteCallback = std::function<void(const FrameGraphPassContext&)>;
-using FrameGraphPrepareCallback = std::function<void()>;
+// A pass's callbacks are plain function pointers with a user-data pointer (a struct of the pass's own inputs). AddPass also takes
+// any callable (a lambda): it copies it into the graph's storage (FrameGraphStorage) and stores a function that calls the copy.
+using FrameGraphExecuteFunction = void (*)(const FrameGraphPassContext& context, void* userData);
+using FrameGraphPrepareFunction = void (*)(void* userData);
+
+// A run of rows in one of the graph's flat arrays: rows [m_First, m_First + m_Count). Every list a pass or a compiled pass owns
+// is one range, so a pass row is plain data and the debugger shows the rows it names (framegraph.natvis).
+struct FrameGraphRange
+{
+    u32 m_First = 0;
+    u32 m_Count = 0;
+};
+
+template <typename T>
+std::span<const T> GetRows(const std::vector<T>& rows, FrameGraphRange range)
+{
+    return std::span<const T>(rows.data() + range.m_First, range.m_Count);
+}
+
+template <typename T>
+std::span<T> GetRows(std::vector<T>& rows, FrameGraphRange range)
+{
+    return std::span<T>(rows.data() + range.m_First, range.m_Count);
+}
 
 struct FrameGraphTextureRecord
 {
-    FrameGraphTextureDesc m_Desc;
+    FrameGraphTextureDesc m_Desc;  // m_DebugName is a copy in the graph's storage
     bool m_IsImported = false;
     bool m_HasContent = false;  // imported only: holds valid pixels before the frame (a persistent target we load from)
     u64 m_ExternalHandle = 0;  // imported only: the executor's handle for the external texture
-    std::string m_NameStorage;  // m_Desc.m_Name points here
     // Filled by compile.
     bool m_IsOutput = false;
     i32 m_FirstCompiledPass = -1;  // lifetime in render-pass groups, -1 = unused this frame
@@ -161,8 +173,7 @@ struct FrameGraphTextureRecord
 
 struct FrameGraphBufferRecord
 {
-    FrameGraphBufferDesc m_Desc;
-    std::string m_NameStorage;  // m_Desc.m_DebugName points here
+    FrameGraphBufferDesc m_Desc;  // m_DebugName is a copy in the graph's storage
     bool m_HasContent = false;  // holds valid data before the frame (a persistent table, last frame's history)
     u64 m_ExternalHandle = 0;  // the caller's handle for the GPU buffer
     // Filled by compile.
@@ -178,20 +189,23 @@ struct FrameGraphAttachment
 
 struct FrameGraphPassRecord
 {
-    std::string m_Name;
+    const char* m_Name = "";  // a copy in the graph's storage
     FrameGraphPassType m_Type = FrameGraphPassType::RENDER;
-    std::vector<FrameGraphAttachment> m_ColorAttachments;
+    // What the pass declared: ranges of the graph's per-pass arrays (FrameGraph::m_PassColorAttachments ...).
+    FrameGraphRange m_ColorAttachments;  // rows of m_PassColorAttachments
     FrameGraphAttachment m_DepthAttachment;  // m_Texture invalid = none
-    std::vector<FrameGraphTexture> m_SampledTextures;
+    FrameGraphRange m_SampledTextures;  // rows of m_PassSampledTextures
     FrameGraphTexture m_ReadbackSource;
-    std::vector<FrameGraphTexture> m_CreatedTextures;
-    std::vector<FrameGraphBuffer> m_ReadBuffers;  // storage / indirect / vertex reads
-    std::vector<FrameGraphBuffer> m_WriteBuffers;  // storage writes, upload targets
-    std::vector<FrameGraphTexture> m_StorageReadTextures;
-    std::vector<FrameGraphTexture> m_StorageWriteTextures;
+    FrameGraphRange m_CreatedTextures;  // rows of m_PassCreatedTextures
+    FrameGraphRange m_ReadBuffers;  // rows of m_PassReadBuffers: storage / indirect / vertex reads
+    FrameGraphRange m_WriteBuffers;  // rows of m_PassWriteBuffers: storage writes, upload targets
+    FrameGraphRange m_StorageReadTextures;  // rows of m_PassStorageReadTextures
+    FrameGraphRange m_StorageWriteTextures;  // rows of m_PassStorageWriteTextures
     bool m_HasSideEffect = false;
-    FrameGraphPrepareCallback m_Prepare;  // empty = the pass has no CPU work before recording
-    FrameGraphExecuteCallback m_Execute;
+    FrameGraphPrepareFunction m_Prepare = nullptr;  // null = the pass has no CPU work before recording
+    void* m_PrepareData = nullptr;
+    FrameGraphExecuteFunction m_Execute = nullptr;
+    void* m_ExecuteData = nullptr;
     // Filled by compile.
     bool m_IsCulled = true;
     i32 m_CompiledPass = -1;  // the render pass (or copy) this pass ended up in
@@ -217,20 +231,24 @@ struct FrameGraphDiagnostic
 struct FrameGraphAttachmentPlan
 {
     FrameGraphTexture m_Texture;
-    FrameGraphLoadOp m_LoadOp = FrameGraphLoadOp::DONT_CARE;
-    FrameGraphStoreOp m_StoreOp = FrameGraphStoreOp::DONT_CARE;
+    LoadOp m_LoadOp = LoadOp::DONT_CARE;
+    StoreOp m_StoreOp = StoreOp::DONT_CARE;
     FrameGraphClearValue m_ClearValue = {};
 };
 
 // A compiled render pass (or copy): one or more declared passes merged.
 struct FrameGraphCompiledPass
 {
+    // The transitions to record before this pass: rows [m_FirstTransition, m_FirstTransition + m_TransitionCount) of
+    // FrameGraph::m_Transitions.
+    u32 m_FirstTransition = 0;
+    u32 m_TransitionCount = 0;
     FrameGraphPassType m_Type = FrameGraphPassType::RENDER;
-    std::vector<u32> m_DeclaredPasses;  // declared pass indices, in order
-    std::vector<FrameGraphAttachmentPlan> m_ColorAttachments;
+    FrameGraphRange m_DeclaredPasses;  // rows of FrameGraph::m_CompiledDeclaredPasses: declared pass indices, in order
+    FrameGraphRange m_ColorAttachments;  // rows of FrameGraph::m_CompiledColorAttachments
     bool m_HasDepth = false;
     FrameGraphAttachmentPlan m_DepthAttachment;
-    std::vector<FrameGraphTexture> m_SampledTextures;
+    FrameGraphRange m_SampledTextures;  // rows of FrameGraph::m_CompiledSampledTextures
     FrameGraphTexture m_ReadbackSource;
     u32 m_Width = 0;
     u32 m_Height = 0;
@@ -238,13 +256,64 @@ struct FrameGraphCompiledPass
 
 // What the order of two passes owes a resource: the later pass must see the earlier one's work (a read after a write), must not
 // overwrite what the earlier one still reads (write after read) or must land after the earlier write (write after write).
-// SDL GPU inserts the native transitions itself and native Vulkan places a barrier at every pass boundary; this list is the plan's own record of them (for validation, the debug view
-// and a backend that does insert barriers).
+// SDL GPU inserts the native transitions itself; native Vulkan places a full barrier at every pass boundary unless it records the
+// planned transitions (FrameGraphTransition below). This list is the plan's record of the hazards (validation, the debug view).
 enum class FrameGraphHazard : u8
 {
     READ_AFTER_WRITE,
     WRITE_AFTER_READ,
     WRITE_AFTER_WRITE,
+};
+
+// One use of a resource by a pass. Each maps to one row of the usage table (GetUsageState in FrameGraph.cpp): the stages that
+// touch the resource, the access and the texture layout. A compiled pass that uses a resource several ways combines the rows.
+enum class FrameGraphUsage : u8
+{
+    COLOR_ATTACHMENT_WRITE,  // a colour attachment cleared or overwritten
+    COLOR_ATTACHMENT_READ_WRITE,  // a colour attachment that keeps its contents (loaded, blended)
+    DEPTH_ATTACHMENT,  // the depth test reads and writes it, cleared or loaded
+    SAMPLED_IN_RENDER,  // sampled by a vertex or fragment shader
+    SAMPLED_IN_COMPUTE,  // sampled by a compute shader
+    STORAGE_READ,  // a storage image read by compute
+    STORAGE_WRITE,  // a storage image written by compute
+    READBACK,  // copied to the CPU
+    TEXTURE_WRITE_IN_TRANSFER,  // an upload destination (the upload code moves it to its copy layout and back itself)
+    BUFFER_READ_IN_RENDER,  // indirect arguments, vertices, indices, storage or uniform reads of a draw
+    BUFFER_WRITE_IN_RENDER,  // storage writes of a vertex or fragment shader
+    BUFFER_READ_IN_COMPUTE,  // indirect dispatch arguments, storage or uniform reads of a dispatch
+    BUFFER_WRITE_IN_COMPUTE,  // storage writes of a dispatch (counters read and write)
+    BUFFER_READ_IN_TRANSFER,  // a copy source
+    BUFFER_WRITE_IN_TRANSFER,  // an upload or copy destination
+    STRING_COUNT,
+};
+inline constexpr u32 FRAME_GRAPH_USAGE_COUNT = static_cast<u32>(FrameGraphUsage::STRING_COUNT);
+
+// The usage table: one (stages, access, layout) row per usage.
+ResourceState GetUsageState(FrameGraphUsage usage);
+const char* UsageName(FrameGraphUsage usage);
+
+// The state of a resource as it enters the frame (imported, or a transient whose memory an earlier image may have used):
+// anything recorded before may still touch it, and an imported texture is in its outside layout.
+inline constexpr ResourceState FRAME_GRAPH_IMPORTED_ENTRY_STATE = { .m_Stages = PipelineStageFlags::ALL_COMMANDS,
+                                                                   .m_Access = AccessFlags::MEMORY_WRITE,
+                                                                   .m_Layout = TextureLayout::EXTERNAL };
+inline constexpr ResourceState FRAME_GRAPH_TRANSIENT_ENTRY_STATE = { .m_Stages = PipelineStageFlags::ALL_COMMANDS,
+                                                                    .m_Access = AccessFlags::MEMORY_WRITE,
+                                                                    .m_Layout = TextureLayout::UNDEFINED };
+// The state an imported texture leaves the frame in: its outside layout, visible to anything recorded afterwards.
+inline constexpr ResourceState FRAME_GRAPH_IMPORTED_EXIT_STATE = { .m_Stages = PipelineStageFlags::ALL_COMMANDS,
+                                                                  .m_Access = AccessFlags::MEMORY_READ | AccessFlags::MEMORY_WRITE,
+                                                                  .m_Layout = TextureLayout::EXTERNAL };
+
+// One planned transition: before a compiled pass, resource m_Resource moves from the state its earlier uses left it in to the
+// state this pass needs. A backend that records barriers turns each row into one buffer or image barrier.
+// A before layout of UNDEFINED discards the contents (a transient written first, an attachment that is cleared or overwritten).
+struct FrameGraphTransition
+{
+    bool m_IsBuffer = false;  // otherwise a texture
+    u32 m_Resource = 0;  // buffer or texture index of the graph
+    ResourceState m_Before;
+    ResourceState m_After;
 };
 
 struct FrameGraphBarrier
@@ -268,6 +337,7 @@ struct FrameGraphStats
     u32 m_TransferPassCount = 0;
     u32 m_BufferCount = 0;
     u32 m_BarrierCount = 0;
+    u32 m_TransitionCount = 0;  // planned transitions, the exit transitions included
     u32 m_MergedPassCount = 0;  // declared passes that joined an earlier render pass
     u64 m_AttachmentBytes = 0;  // bytes loaded from + stored to memory by attachments (tile memory traffic not counted)
     u32 m_TransientTextureCount = 0;
@@ -293,17 +363,60 @@ struct FrameGraphPool
     std::vector<FrameGraphPoolSlot> m_Slots;
 };
 
+// What the graph keeps besides its rows: copies of the names it was given and of the callables AddPass stored, in one virtual
+// arena (core::Arena, reserved on first use, committed as it fills, so addresses never move). ResetFrameGraph rewinds it and
+// keeps its pages, so a steady frame allocates nothing. Callables that need a destructor (a lambda that captured a
+// std::vector by value) are listed and destroyed on reset; most capture references or pointers and need none.
+constexpr u64 FRAME_GRAPH_STORAGE_RESERVE_BYTES = 64ull * 1024 * 1024;  // address space only; a frame uses a few KiB
+
+struct FrameGraphStorageDestructor
+{
+    void (*m_Destroy)(void* object) = nullptr;
+    void* m_Object = nullptr;
+};
+
+struct FrameGraphStorage
+{
+    core::Arena m_Arena;
+    std::vector<FrameGraphStorageDestructor> m_Destructors;
+
+    FrameGraphStorage() = default;
+    FrameGraphStorage(const FrameGraphStorage&) = delete;
+    FrameGraphStorage& operator=(const FrameGraphStorage&) = delete;
+    FrameGraphStorage(FrameGraphStorage&& other) noexcept;
+    FrameGraphStorage& operator=(FrameGraphStorage&& other) noexcept;
+    ~FrameGraphStorage();
+};
+
 struct FrameGraph
 {
     std::vector<FrameGraphTextureRecord> m_Textures;
     std::vector<FrameGraphBufferRecord> m_Buffers;
     std::vector<FrameGraphPassRecord> m_Passes;
+    // What the passes declared, one flat array per kind; each pass owns one range of each (FrameGraphPassRecord). A pass's
+    // rows are contiguous because a pass declares everything inside its setup, before the next pass is added.
+    std::vector<FrameGraphAttachment> m_PassColorAttachments;
+    std::vector<FrameGraphTexture> m_PassSampledTextures;
+    std::vector<FrameGraphTexture> m_PassCreatedTextures;
+    std::vector<FrameGraphBuffer> m_PassReadBuffers;
+    std::vector<FrameGraphBuffer> m_PassWriteBuffers;
+    std::vector<FrameGraphTexture> m_PassStorageReadTextures;
+    std::vector<FrameGraphTexture> m_PassStorageWriteTextures;
     std::vector<FrameGraphBarrier> m_Barriers;
+    // Planned transitions, in recording order: each compiled pass owns a range (FrameGraphCompiledPass::m_FirstTransition),
+    // then the exit transitions of imported textures (m_FirstExitTransition .. the end).
+    std::vector<FrameGraphTransition> m_Transitions;
+    u32 m_FirstExitTransition = 0;
     std::vector<FrameGraphTexture> m_Outputs;
     std::vector<FrameGraphCompiledPass> m_CompiledPasses;
+    // The lists of the compiled passes, one flat array per kind (FrameGraphCompiledPass ranges).
+    std::vector<u32> m_CompiledDeclaredPasses;
+    std::vector<FrameGraphAttachmentPlan> m_CompiledColorAttachments;
+    std::vector<FrameGraphTexture> m_CompiledSampledTextures;
     std::vector<FrameGraphDiagnostic> m_Diagnostics;
     FrameGraphStats m_Stats;
     bool m_IsCompiled = false;
+    FrameGraphStorage m_Storage;
 };
 
 // Builder handed to a pass's setup callback: the only way a pass declares what it touches.
@@ -339,23 +452,84 @@ FrameGraphTexture ImportTexture
 // writes an imported buffer is never culled (the data outlives the frame).
 FrameGraphBuffer ImportBuffer(FrameGraph& graph, const FrameGraphBufferDesc& desc, bool hasContent, u64 externalHandle);
 void MarkOutput(FrameGraph& graph, FrameGraphTexture texture);
-// Runs `setup` now (declarations are visible to later passes at once) and stores `execute` for later.
-void AddPass
-(
-    FrameGraph& graph,
-    const char* name,
-    const std::function<void(FrameGraphPassBuilder&)>& setup,
-    FrameGraphExecuteCallback execute
-);
-// The same with CPU work to run before recording; `prepare` may be empty.
-void AddPass
-(
-    FrameGraph& graph,
-    const char* name,
-    const std::function<void(FrameGraphPassBuilder&)>& setup,
-    FrameGraphPrepareCallback prepare,
-    FrameGraphExecuteCallback execute
-);
+// Declaring a pass. BeginPass adds the pass row and returns its builder; every declaration of the pass (attachments, reads,
+// writes) and its callbacks follow before the next BeginPass (a pass's rows are contiguous). AddPass does all of it for one
+// setup callable, run at once, so declarations are visible to later passes immediately.
+FrameGraphPassBuilder BeginPass(FrameGraph& graph, const char* name);
+void SetPassExecute(FrameGraphPassBuilder& builder, FrameGraphExecuteFunction execute, void* userData);
+void SetPassPrepare(FrameGraphPassBuilder& builder, FrameGraphPrepareFunction prepare, void* userData);
+
+// Memory in the graph's storage for `size` bytes, valid until the next ResetFrameGraph; `destroy` (may be null) runs on the
+// object there at that reset. nullptr when the storage is full (FRAME_GRAPH_STORAGE_RESERVE_BYTES).
+void* AllocateFrameGraphStorage(FrameGraph& graph, u64 size, u64 alignment, void (*destroy)(void* object));
+
+namespace detail
+{
+template <typename Callable>
+void CallExecute(const FrameGraphPassContext& context, void* userData)
+{
+    (*static_cast<Callable*>(userData))(context);
+}
+
+template <typename Callable>
+void CallPrepare(void* userData)
+{
+    (*static_cast<Callable*>(userData))();
+}
+
+template <typename Callable>
+void DestroyCallable(void* object)
+{
+    static_cast<Callable*>(object)->~Callable();
+}
+
+// A copy of `callable` in the graph's storage (nullptr when it is full).
+template <typename Callable>
+std::decay_t<Callable>* StoreCallable(FrameGraph& graph, Callable&& callable)
+{
+    using Stored = std::decay_t<Callable>;
+    void (*destroy)(void*) = std::is_trivially_destructible_v<Stored> ? nullptr : &DestroyCallable<Stored>;
+    void* memory = AllocateFrameGraphStorage(graph, sizeof(Stored), alignof(Stored), destroy);
+    return memory != nullptr ? new (memory) Stored(std::forward<Callable>(callable)) : nullptr;
+}
+}  // namespace detail
+
+// A callable `void(const FrameGraphPassContext&)` as the pass's execute: copied into the graph's storage.
+template <typename Callable>
+void SetPassExecute(FrameGraphPassBuilder& builder, Callable&& execute)
+{
+    using Stored = std::decay_t<Callable>;
+    Stored* stored = detail::StoreCallable(*builder.m_Graph, std::forward<Callable>(execute));
+    SetPassExecute(builder, stored != nullptr ? &detail::CallExecute<Stored> : nullptr, stored);
+}
+
+// A callable `void()` as the pass's prepare (CPU work before recording, see RunFrameGraphPrepares).
+template <typename Callable>
+void SetPassPrepare(FrameGraphPassBuilder& builder, Callable&& prepare)
+{
+    using Stored = std::decay_t<Callable>;
+    Stored* stored = detail::StoreCallable(*builder.m_Graph, std::forward<Callable>(prepare));
+    SetPassPrepare(builder, stored != nullptr ? &detail::CallPrepare<Stored> : nullptr, stored);
+}
+
+// Runs `setup(builder)` now and stores a copy of `execute` for later.
+template <typename Setup, typename Execute>
+void AddPass(FrameGraph& graph, const char* name, Setup&& setup, Execute&& execute)
+{
+    FrameGraphPassBuilder builder = BeginPass(graph, name);
+    setup(builder);
+    SetPassExecute(builder, std::forward<Execute>(execute));
+}
+
+// The same with CPU work to run before recording.
+template <typename Setup, typename Prepare, typename Execute>
+void AddPass(FrameGraph& graph, const char* name, Setup&& setup, Prepare&& prepare, Execute&& execute)
+{
+    FrameGraphPassBuilder builder = BeginPass(graph, name);
+    setup(builder);
+    SetPassPrepare(builder, std::forward<Prepare>(prepare));
+    SetPassExecute(builder, std::forward<Execute>(execute));
+}
 
 // Inside setup:
 FrameGraphTexture CreateTransientTexture
@@ -468,7 +642,7 @@ struct FrameGraphDebugTexture
     std::string m_Name;
     u32 m_Width = 0;
     u32 m_Height = 0;
-    FrameGraphTextureFormat m_Format = FrameGraphTextureFormat::RGBA8;
+    TextureFormat m_Format = TextureFormat::RGBA8;
     u64 m_Bytes = 0;
     bool m_IsImported = false;
     bool m_IsOutput = false;
@@ -485,8 +659,8 @@ struct FrameGraphDebugCompiledPass
     struct Attachment
     {
         std::string m_TextureName;
-        FrameGraphLoadOp m_LoadOp = FrameGraphLoadOp::DONT_CARE;
-        FrameGraphStoreOp m_StoreOp = FrameGraphStoreOp::DONT_CARE;
+        LoadOp m_LoadOp = LoadOp::DONT_CARE;
+        StoreOp m_StoreOp = StoreOp::DONT_CARE;
         u64 m_Bytes = 0;  // memory traffic of this attachment (loaded plus stored)
     };
     std::vector<Attachment> m_Attachments;
@@ -506,8 +680,8 @@ struct FrameGraphDebugView
 FrameGraphDebugView BuildDebugView(const FrameGraph& graph);
 // The same as readable text (logs, tests, a first editor panel).
 std::string DescribeFrameGraph(const FrameGraph& graph);
-const char* LoadOpName(FrameGraphLoadOp op);
-const char* StoreOpName(FrameGraphStoreOp op);
+const char* LoadOpName(LoadOp op);
+const char* StoreOpName(StoreOp op);
 const char* PassTypeName(FrameGraphPassType kind);
 const char* HazardName(FrameGraphHazard hazard);
 }  // namespace render

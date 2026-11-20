@@ -79,6 +79,7 @@ struct Job
     std::string m_IncludePath;
     std::string m_Source; // shown in generated comments: include path
     bool m_IsTable = false;
+    bool m_IsSystems = false;  // a --systems input: //[[meta::system]] tags, output <stem>.systems.inl
     uint64_t m_Size = 0;
     int64_t m_Time = 0;
     bool m_IsCacheHit = false;
@@ -89,6 +90,7 @@ struct Job
     bool m_WasParsed = false;
     int m_WriteResult = 0; // 1 written (or stale in --check), 0 unchanged
     std::string m_Messages;
+    std::string m_Warnings;  // printed whether or not the job succeeded (component suffixes)
 };
 
 uint64_t OptionsSeed(const RunOptions& options)
@@ -142,9 +144,30 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
         }
         return;
     }
+    // A file is either a header of reflected types (HEADERS) or a file of systems (SYSTEMS): the outputs differ (a compiled
+    // .meta.cpp against an .inl the file itself includes), and CMake must know each output's name before metagen runs.
+    if (job.m_IsSystems && !model.m_Types.empty())
+    {
+        job.m_Succeeded = false;
+        job.m_Messages = job.m_Input + ":" + std::to_string(model.m_Types.front().m_Line) +
+                         ":1: error: tagged types belong in a HEADERS input; this SYSTEMS input may only hold meta::system tags\n";
+        return;
+    }
+    if (!job.m_IsSystems && !model.m_Systems.empty())
+    {
+        job.m_Succeeded = false;
+        job.m_Messages = job.m_Input + ":" + std::to_string(model.m_Systems.front().m_Line) +
+                         ":1: error: meta::system tags are read from SYSTEMS inputs only (metagen_target(... SYSTEMS <file>))\n";
+        return;
+    }
     for (const TypeDeclaration& type : model.m_Types)
     {
         job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, options.m_EmitComponents && IsComponent(type) });
+        const std::string warning = ComponentSuffixWarning(type);
+        if (!warning.empty())
+        {
+            job.m_Warnings += job.m_Input + ":" + std::to_string(type.m_Line) + ":1: warning: " + warning + "\n";
+        }
     }
     EmitOptions emit;
     emit.m_Variant = options.m_Variant;
@@ -156,7 +179,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     std::string out;
     {
         METAGEN_ZONE("emit");
-        out = EmitFile(model, emit);
+        out = job.m_IsSystems ? EmitSystemsFile(model, emit) : EmitFile(model, emit);
     }
     {
         // Own block: Tracy allows one zone per scope (its ZoneScopedN declares a fixed variable name).
@@ -355,6 +378,47 @@ int Run(const RunOptions& options, RunStats& stats)
         }
         job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
     }
+    // SYSTEMS inputs: <stem>.systems.inl, named by the plain stem (cmake/Metagen.cmake uses the same rule); two of them with
+    // one stem, or one file listed both as a header and as a systems file, is an error.
+    std::set<std::string> systemStemsSeen;
+    for (const std::string& input : options.m_SystemInputs)
+    {
+        Job job;
+        const fs::path absolutePath = fs::absolute(input, ec).lexically_normal();
+        job.m_Input = NormalizePath(absolutePath);
+        job.m_IsSystems = true;
+        job.m_Stem = MakeIdentifier(absolutePath.stem().string());
+        std::string include = job.m_Input;
+        if (!includeRoot.empty())
+        {
+            const fs::path relativePath = absolutePath.lexically_relative(includeRoot);
+            if (!relativePath.empty() && relativePath.native()[0] != '.')
+            {
+                include = relativePath.generic_string();
+            }
+        }
+        job.m_IncludePath = include;
+        job.m_Source = include;
+        bool isListedTwice = !systemStemsSeen.insert(job.m_Stem).second;
+        for (const Job& other : jobs)
+        {
+            isListedTwice |= other.m_Input == job.m_Input;
+        }
+        if (isListedTwice)
+        {
+            std::fprintf
+            (
+                stderr,
+                "%s: error: output name '%s.systems.inl' is already used, or the file is also a HEADERS input\n",
+                job.m_Input.c_str(),
+                job.m_Stem.c_str()
+            );
+            exitCode = 2;
+            continue;
+        }
+        job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".systems.inl"));
+        jobs.push_back(std::move(job));
+    }
     jobs.erase
     (
         std::remove_if
@@ -476,11 +540,13 @@ int Run(const RunOptions& options, RunStats& stats)
     // Serial: report, registry, cache, depfile, stamp.
     bool cacheChanged = false;
     std::vector<std::string> stems;
+    std::vector<std::string> systemStems;  // in SYSTEMS order (registration order), not sorted
     for (const Job& job : jobs)
     {
-        stems.push_back(job.m_Stem);
+        (job.m_IsSystems ? systemStems : stems).push_back(job.m_Stem);
         stats.m_CacheHits += job.m_IsCacheHit ? 1 : 0;
         stats.m_ParsedCount += job.m_WasParsed ? 1 : 0;
+        std::fputs(job.m_Warnings.c_str(), stderr);
         if (!job.m_Succeeded)
         {
             std::fputs(job.m_Messages.c_str(), stderr);
@@ -508,7 +574,9 @@ int Run(const RunOptions& options, RunStats& stats)
     const int registryWrite = [&]
     {
         METAGEN_ZONE("registry");
-        return WriteIfChanged(registryPath, EmitRegistry(options.m_Target, stems, options.m_EmitComponents), options.m_IsCheckOnly);
+        return WriteIfChanged(
+            registryPath, EmitRegistry(options.m_Target, stems, options.m_EmitComponents, systemStems), options.m_IsCheckOnly
+        );
     }();
     if (options.m_EmitComponents && registryWrite >= 0)
     {

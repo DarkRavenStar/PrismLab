@@ -15,7 +15,7 @@ namespace scene
 // Local transform relative to the parent: scale first, then rotation, then translation. Arrays (not core::Vec3) so metagen can
 // reflect them; Position() / ScaleOf() below give the core::Vec3 view.
 META_STRUCT(inspect, component)
-struct LocalTransform
+struct LocalTransformComponent
 {
     META_PROPERTY(ui.drag, step = 0.01f, tooltip = "Translation relative to the parent")
     f32 m_Position[3] = { 0.0f, 0.0f, 0.0f };
@@ -27,12 +27,12 @@ struct LocalTransform
     f32 m_Scale[3] = { 1.0f, 1.0f, 1.0f };
 };
 
-inline core::Vec3 PositionOf(const LocalTransform& local)
+inline core::Vec3 PositionOf(const LocalTransformComponent& local)
 {
     return { local.m_Position[0], local.m_Position[1], local.m_Position[2] };
 }
 
-inline core::Vec3 ScaleOf(const LocalTransform& local)
+inline core::Vec3 ScaleOf(const LocalTransformComponent& local)
 {
     return { local.m_Scale[0], local.m_Scale[1], local.m_Scale[2] };
 }
@@ -49,7 +49,7 @@ inline void QuaternionFromAxisAngle(core::Vec3 axis, f32 radians, f32 (&out)[4])
 }
 
 // The 3x4 matrix of a local transform (core::Affine layout: m_Values[row * 4 + column], column 3 = translation).
-inline core::Affine LocalMatrix(const LocalTransform& local)
+inline core::Affine LocalMatrix(const LocalTransformComponent& local)
 {
     const f32 x = local.m_Rotation[0];
     const f32 y = local.m_Rotation[1];

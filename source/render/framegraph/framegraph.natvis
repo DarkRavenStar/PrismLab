@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  source/render/framegraph/framegraph.natvis: the frame graph's rows (passes, ranges, planned transitions) as one-line rows in the
+  Visual Studio and VS Code (cppvsdbg) debuggers. Linked into every PDB that uses prismlab::render_core (source/render/CMakeLists.txt).
+  The stage and access flags are bit enums, which the debugger already prints as "A | B"; this file only puts a row on one line.
+-->
+<AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+
+  <Type Name="render::ResourceState">
+    <DisplayString>{m_Layout,en}  stages {m_Stages,en}  access {m_Access,en}</DisplayString>
+  </Type>
+
+  <Type Name="render::FrameGraphTransition">
+    <DisplayString Condition="m_IsBuffer">buffer {m_Resource}: {m_Before.m_Stages,en} -&gt; {m_After.m_Stages,en}</DisplayString>
+    <DisplayString>texture {m_Resource}: {m_Before.m_Layout,en} -&gt; {m_After.m_Layout,en}  ({m_Before.m_Stages,en} -&gt; {m_After.m_Stages,en})</DisplayString>
+  </Type>
+
+  <!-- A pass's lists are ranges of the graph's flat arrays (FrameGraph::m_Pass* and m_Compiled*): rows [first, first + count). -->
+  <Type Name="render::FrameGraphRange">
+    <DisplayString Condition="m_Count == 0">none</DisplayString>
+    <DisplayString>rows [{m_First}, +{m_Count})</DisplayString>
+  </Type>
+
+  <Type Name="render::FrameGraphPassRecord">
+    <DisplayString Condition="m_IsCulled">{m_Name,s8}  {m_Type,en}  (culled)</DisplayString>
+    <DisplayString>{m_Name,s8}  {m_Type,en}  compiled pass {m_CompiledPass}</DisplayString>
+  </Type>
+
+  <Type Name="render::FrameGraphCompiledPass">
+    <DisplayString>{m_Type,en}  {m_DeclaredPasses.m_Count} pass(es)  transitions [{m_FirstTransition}, +{m_TransitionCount})</DisplayString>
+  </Type>
+
+</AutoVisualizer>

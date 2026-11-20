@@ -106,7 +106,7 @@ Run it from a folder that has the compile database (or pass `--compile-commands-
 ## Build, test, package
 
 ```powershell
-cd <tools>\vscode\prismlab-cpp
+cd tools\vscode\prismlab-cpp
 npm ci --ignore-scripts  # exact versions from package-lock.json, no install scripts run (see "Supply chain" below)
 npm run compile
 npm run test:unit        # node:test, real clang and clangd on test/fixtures

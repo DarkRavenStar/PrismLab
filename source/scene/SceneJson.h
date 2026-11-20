@@ -1,5 +1,5 @@
 // source/scene/SceneJson.h
-// Scene save / load through engine/reflect: the saved columns of SceneTables (and the reflected NodeRecord / LocalTransform) are
+// Scene save / load through engine/reflect: the saved columns of SceneTables (and the reflected NodeRecord / LocalTransformComponent) are
 // written and read by the generic JSON code, no scene-specific serialiser. The registry must hold the scene types
 // (RegisterSceneReflection); otherwise every function reports "the scene types are not in the registry".
 //
@@ -22,7 +22,7 @@ namespace scene
 // Adds the scene's reflected types to `registry` (call FinalizeRegistry after registering every module).
 void RegisterSceneReflection(reflect::Registry& registry);
 
-// Qualified type names in the registry: "scene::SceneTables", "scene::NodeRecord", "scene::LocalTransform".
+// Qualified type names in the registry: "scene::SceneTables", "scene::NodeRecord", "scene::LocalTransformComponent".
 const reflect::TypeInfo* SceneTablesType(const reflect::Registry& registry);
 const reflect::TypeInfo* NodeRecordType(const reflect::Registry& registry);
 

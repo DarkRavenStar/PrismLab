@@ -2,6 +2,7 @@
 
 Numbered steps to see everything that exists, in about 30 minutes.
 Commands are for a PowerShell terminal opened in the repository root unless it says otherwise.
+They use the `window` preset; after a build with another preset, replace `build\window` with `build\<preset>` (for example `build\msvc`).
 Steps that open a window or need your eyes are marked: check those by eye.
 Pictures that show what to expect are committed in [docs/screenshots](screenshots).
 
@@ -13,7 +14,7 @@ Pictures that show what to expect are committed in [docs/screenshots](screenshot
    python -I tools/deps.py status
    python -I tools/toolchains.py list
    ```
-   You should see `sdl`, `imgui`, `doctest`, `mimalloc` all `ok`, and every preset (`window msvc clang-cl clang zig android-arm64 android-x86_64 linux-gcc linux-clang`) `found`.
+   You should see `sdl`, `imgui`, `doctest`, `mimalloc` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 linux-gcc linux-clang`) `found`.
 3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each of these CMake projects: the repository root, `tools/metagen` and `tools/codeformat`.
    Run the `window: configure` task at the repository root.
    Run `cmake --preset window` once in `tools/metagen` and `tools/codeformat`.
@@ -167,7 +168,7 @@ build\window\bin\Debug\prismlab_editor.exe --scene stress --report-timing --scre
 
 Expect `timing scene=stress ... visible_nodes=200` and canvas CPU time well under 1 ms (median 0.58 ms, software renderer, no window).
 
-## 8. Android emulator (about 4 minutes, uses the machine lock)
+## 8. Android emulator (about 4 minutes)
 
 ```
 python -I tools/android.py doctor
@@ -265,7 +266,7 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
    The tour window says you changed the graph and offers Return to the tour. Your move stays in the History as a branch.
 5. Headless check of one step:
    ```
-   build/window/source/editor/Debug/prismlab_editor.exe --tour source/editor/tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
+   build/window/bin/Debug/prismlab_editor.exe --tour source/editor/tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
    ```
    Writing tours: [WRITING_TOURS.md](WRITING_TOURS.md).
 
@@ -273,5 +274,3 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
 
 - OpenHarmony (last).
 - Real touch screen, real Android device (on a device), iOS.
-- The editor preview showing the compiled material in the app.
-  The renderer and the material compiler work in their own tools and tests. Wiring them into the editor is the next editor task.

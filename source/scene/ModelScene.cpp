@@ -8,9 +8,9 @@ namespace scene
 {
 namespace
 {
-LocalTransform LocalFromNode(const render::ModelNode& node)
+LocalTransformComponent LocalFromNode(const render::ModelNode& node)
 {
-    LocalTransform local;
+    LocalTransformComponent local;
     for (u32 i = 0; i < 3; ++i)
     {
         local.m_Position[i] = node.m_Translation[i];
@@ -23,9 +23,9 @@ LocalTransform LocalFromNode(const render::ModelNode& node)
     return local;
 }
 
-LocalTransform LocalFromAffine(const core::Affine& matrix)
+LocalTransformComponent LocalFromAffine(const core::Affine& matrix)
 {
-    LocalTransform local;
+    LocalTransformComponent local;
     render::DecomposeAffine(matrix, local.m_Position, local.m_Rotation, local.m_Scale);
     return local;
 }

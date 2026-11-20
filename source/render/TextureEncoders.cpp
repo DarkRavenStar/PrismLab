@@ -139,28 +139,8 @@ namespace
         }
     }
 
-    // The astcenc context a thread reuses between calls.
-    struct AstcThreadContext
-    {
-        astcenc_context* m_Context = nullptr;
-        u32 m_Key = 0;
-
-        void Release()
-        {
-            if (m_Context != nullptr)
-            {
-                astcenc_context_free(m_Context);
-                m_Context = nullptr;
-            }
-        }
-
-        ~AstcThreadContext()
-        {
-            Release();
-        }
-    };
-
     bool EncodeAstcRows(
+        astcenc_context*& slotContext,
         render::TextureRole role,
         bool isSrgb,
         render::CompressionQuality quality,
@@ -172,32 +152,27 @@ namespace
         u8* output
     )
     {
-        // Building a context costs milliseconds (block mode tables), so each thread keeps its last one for the same settings.
-        thread_local AstcThreadContext cache;
-        const u32 key =
-            (role == render::TextureRole::NORMAL ? 1u : 0u) | (isSrgb ? 2u : 0u) | (static_cast<u32>(quality) << 2);
-        if (cache.m_Context == nullptr || cache.m_Key != key)
+        // The slot's context (TextureEncoderContexts): built by this thread on its first rows of the call, reset before reuse.
+        if (slotContext == nullptr)
         {
-            cache.Release();
             astcenc_config config;
             if (!MakeAstcConfig(config, role, isSrgb, quality))
             {
                 return false;
             }
-            const astcenc_error allocStatus = astcenc_context_alloc(&config, 1, &cache.m_Context);
+            const astcenc_error allocStatus = astcenc_context_alloc(&config, 1, &slotContext);
             if (allocStatus != ASTCENC_SUCCESS)
             {
                 CORE_LOG_ERROR("texture: astcenc context failed: %s", astcenc_get_error_string(allocStatus));
-                cache.m_Context = nullptr;
+                slotContext = nullptr;
                 return false;
             }
-            cache.m_Key = key;
         }
         else
         {
-            astcenc_compress_reset(cache.m_Context);
+            astcenc_compress_reset(slotContext);
         }
-        astcenc_context* context = cache.m_Context;
+        astcenc_context* context = slotContext;
         const u32 firstRow = firstBlockRow * render::BLOCK_DIMENSION;
         const u32 rowCount = std::min(blockRowCount * render::BLOCK_DIMENSION, height - firstRow);
         // astcenc reads the rows as a read-only image despite the non-const pointer type.
@@ -246,11 +221,35 @@ namespace
 
 namespace render
 {
-    bool EncodeBlockRows(
-        TextureCodec codec,
+    TextureEncoderContexts::~TextureEncoderContexts()
+    {
+        for (astcenc_context* context : m_Astc)
+        {
+            if (context != nullptr)
+            {
+                astcenc_context_free(context);
+            }
+        }
+    }
+
+    void PrepareTextureEncoderContexts
+    (
+        TextureEncoderContexts& contexts,
+        TextureFormat format,
         TextureRole role,
-        bool isSrgb,
         CompressionQuality quality,
+        u32 slotCount
+    )
+    {
+        contexts.m_Format = format;
+        contexts.m_Role = role;
+        contexts.m_Quality = quality;
+        contexts.m_Astc.assign(slotCount, nullptr);
+    }
+
+    bool EncodeBlockRows(
+        TextureEncoderContexts& contexts,
+        u32 slot,
         const u8* rgba,
         u32 width,
         u32 height,
@@ -261,18 +260,34 @@ namespace render
     {
         const u32 blocksPerRow = (width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
         const u32 blockRows = (height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-        if (rgba == nullptr || output == nullptr || firstBlockRow + blockRowCount > blockRows)
+        if (rgba == nullptr || output == nullptr || firstBlockRow + blockRowCount > blockRows || slot >= contexts.m_Astc.size())
         {
             return false;
         }
-        if (codec == TextureCodec::ASTC_4X4)
+        const TextureFormat format = contexts.m_Format;
+        const TextureRole role = contexts.m_Role;
+        const CompressionQuality quality = contexts.m_Quality;
+        const bool isSrgb = IsSrgbFormat(format);
+        if (format == TextureFormat::ASTC_4X4 || format == TextureFormat::ASTC_4X4_SRGB)
         {
-            return EncodeAstcRows(role, isSrgb, quality, rgba, width, height, firstBlockRow, blockRowCount, output);
+            return EncodeAstcRows
+            (
+                contexts.m_Astc[slot],
+                role,
+                isSrgb,
+                quality,
+                rgba,
+                width,
+                height,
+                firstBlockRow,
+                blockRowCount,
+                output
+            );
         }
         EnsureEncodersInitialized();
         bc7enc_compress_block_params bc7Parameters;
         FillBc7Parameters(bc7Parameters, isSrgb, quality);
-        const u32 blockBytes = CodecBlockBytes(codec);
+        const u32 blockBytes = GetTextureFormatInfo(format).m_BytesPerBlock;
         u8 block[BLOCK_RGBA_BYTES];
         for (u32 blockRow = 0; blockRow < blockRowCount; ++blockRow)
         {
@@ -280,12 +295,13 @@ namespace render
             {
                 GatherBlock(rgba, width, height, blockColumn, firstBlockRow + blockRow, block);
                 u8* destination = output + (static_cast<size_t>(blockRow) * blocksPerRow + blockColumn) * blockBytes;
-                switch (codec)
+                switch (format)
                 {
-                    case TextureCodec::BC7:
+                    case TextureFormat::BC7:
+                    case TextureFormat::BC7_SRGB:
                         bc7enc_compress_block(destination, block, &bc7Parameters);
                         break;
-                    case TextureCodec::BC5:
+                    case TextureFormat::BC5:
                         if (quality == CompressionQuality::FAST)
                         {
                             rgbcx::encode_bc5(destination, block, 0, 1, 4);
@@ -295,7 +311,7 @@ namespace render
                             rgbcx::encode_bc5_hq(destination, block, 0, 1, 4);
                         }
                         break;
-                    case TextureCodec::BC4:
+                    case TextureFormat::BC4:
                         if (quality == CompressionQuality::FAST)
                         {
                             rgbcx::encode_bc4(destination, block, 4);
@@ -305,8 +321,7 @@ namespace render
                             rgbcx::encode_bc4_hq(destination, block, 4);
                         }
                         break;
-                    case TextureCodec::RGBA8:
-                    case TextureCodec::ASTC_4X4:
+                    default:  // uncompressed, or ASTC (handled above)
                         return false;
                 }
             }
@@ -315,9 +330,8 @@ namespace render
     }
 
     bool DecodeLevel(
-        TextureCodec codec,
+        TextureFormat format,
         TextureRole role,
-        bool isSrgb,
         const u8* data,
         u64 size,
         u32 width,
@@ -325,34 +339,36 @@ namespace render
         u8* rgba
     )
     {
-        if (size != LevelByteSize(codec, width, height))
+        if (size != TextureLevelBytes(format, width, height))
         {
             return false;
         }
-        if (codec == TextureCodec::ASTC_4X4)
+        const bool isSrgb = IsSrgbFormat(format);
+        if (format == TextureFormat::ASTC_4X4 || format == TextureFormat::ASTC_4X4_SRGB)
         {
             return DecodeAstc(role, isSrgb, data, size, width, height, rgba);
         }
         EnsureEncodersInitialized();
         const u32 blocksPerRow = (width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
         const u32 blockRows = (height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-        const u32 blockBytes = CodecBlockBytes(codec);
+        const u32 blockBytes = GetTextureFormatInfo(format).m_BytesPerBlock;
         u8 block[BLOCK_RGBA_BYTES];
         for (u32 blockRow = 0; blockRow < blockRows; ++blockRow)
         {
             for (u32 blockColumn = 0; blockColumn < blocksPerRow; ++blockColumn)
             {
                 const u8* source = data + (static_cast<size_t>(blockRow) * blocksPerRow + blockColumn) * blockBytes;
-                switch (codec)
+                switch (format)
                 {
-                    case TextureCodec::BC7:
+                    case TextureFormat::BC7:
+                    case TextureFormat::BC7_SRGB:
                         static_assert(sizeof(bc7decomp::color_rgba) == 4, "bc7decomp texel is four bytes");
                         if (!bc7decomp::unpack_bc7(source, reinterpret_cast<bc7decomp::color_rgba*>(block)))
                         {
                             return false;
                         }
                         break;
-                    case TextureCodec::BC5:
+                    case TextureFormat::BC5:
                         for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
                         {
                             block[texel * 4 + 2] = 0;
@@ -360,7 +376,7 @@ namespace render
                         }
                         rgbcx::unpack_bc5(source, block, 0, 1, 4);
                         break;
-                    case TextureCodec::BC4:
+                    case TextureFormat::BC4:
                         // unpack_bc4 writes the red byte of each texel (stride 4); the rest is set here.
                         rgbcx::unpack_bc4(source, block, 4);
                         for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
@@ -370,8 +386,7 @@ namespace render
                             block[texel * 4 + 3] = OPAQUE_ALPHA;
                         }
                         break;
-                    case TextureCodec::RGBA8:
-                    case TextureCodec::ASTC_4X4:
+                    default:  // uncompressed, or ASTC (handled above)
                         return false;
                 }
                 for (u32 row = 0; row < BLOCK_DIMENSION; ++row)

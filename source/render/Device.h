@@ -1,4 +1,5 @@
 // source/render/Device.h
+// Guide: docs/learn/05-frame-graph-and-backends.md
 // Device: one GPU API over two backends, chosen at creation: native Vulkan 1.3 (source/render/vulkan) and SDL GPU (Direct3D 12
 // on Windows, Vulkan elsewhere, and the fallback). Resources are plain records in core::HandlePool pools named by generational
 // handles (a stale handle is detected, never dereferenced); each backend keeps its native objects in arrays indexed by the
@@ -20,6 +21,9 @@
 #include <core/Allocator.h>
 #include <core/BasicTypes.h>
 #include <core/HandlePool.h>
+
+#include "RenderFormat.h"
+#include "ResourceState.h"
 
 struct SDL_GPUDevice;
 struct SDL_GPUBuffer;
@@ -60,7 +64,6 @@ constexpr u32 UPLOAD_RING_BYTES = 32u * 1024u * 1024u;
 constexpr u32 UPLOAD_ALIGNMENT = 16;
 constexpr u32 MAX_VERTEX_SLOTS = 4;
 constexpr u32 MAX_VERTEX_ATTRIBUTES = 8;
-constexpr u32 MAX_COLOR_ATTACHMENTS = 4;
 constexpr u32 MAX_BOUND_STORAGE_BUFFERS = 8;  // per stage (or per compute access kind)
 constexpr u32 MAX_BOUND_TEXTURES = 16;  // texture + sampler pairs per stage
 constexpr u32 MAX_BOUND_STORAGE_TEXTURES = 4;  // read-write storage textures of a compute pass
@@ -85,24 +88,6 @@ struct BufferResource
     SDL_GPUBuffer* m_Native = nullptr;  // SDL GPU backend only; native Vulkan keeps its objects in VulkanDevice
     u32 m_Size = 0;
     u32 m_Usage = 0;
-};
-
-enum class TextureFormat : u8
-{
-    NONE,
-    RGBA8,  // R8G8B8A8_UNORM: the colour target of previews and screenshots
-    RGBA8_SRGB,  // R8G8B8A8_UNORM_SRGB: colour images (base colour, emissive); sampling returns linear values
-    RGBA16F,  // R16G16B16A16_FLOAT: HDR targets of the frame graph
-    RGBA32F,  // R32G32B32A32_FLOAT: exact readback (material golden: surface fields, no 8-bit rounding)
-    D32F,  // D32_FLOAT
-    R32F,  // R32_FLOAT: one float channel, a compute storage texture that is also sampled (Hi-Z pyramid levels)
-    // Block-compressed, sampled-only (TextureCompression.h; UploadToTextureLevel takes one block-row-packed level at a time).
-    BC7,  // BC7_RGBA_UNORM
-    BC7_SRGB,  // BC7_RGBA_UNORM_SRGB
-    BC5,  // BC5_RG_UNORM: normal map x and y
-    BC4,  // BC4_R_UNORM: one channel
-    ASTC_4X4,  // ASTC_4x4_UNORM
-    ASTC_4X4_SRGB,  // ASTC_4x4_UNORM_SRGB
 };
 
 enum class TextureType : u8
@@ -410,6 +395,11 @@ struct Device
     // Timestamps tier: GPU time of the last finished frame (BeginFrame to EndFrame) and of its named scopes.
     double m_LastFrameGpuMilliseconds = 0.0;
     std::vector<GpuTiming> m_LastFrameGpuTimings;
+
+    // Planned barriers (DeviceDesc::m_ShouldUsePlannedBarriers). The mismatch count grows when a planned transition's before
+    // layout is not the layout the backend tracked for the texture (the backend then trusts its own; tests expect 0).
+    bool m_ShouldUsePlannedBarriers = false;
+    u32 m_PlannedLayoutMismatchCount = 0;
 };
 
 struct DeviceDesc
@@ -423,6 +413,12 @@ struct DeviceDesc
     // the device.
     core::Allocator m_Allocator = core::HeapAllocator();
     bool m_IsDebugMode = false;  // SDL GPU debug mode; Vulkan validation layer when installed
+    // Native Vulkan: the frame graph executor records the transitions its plan computed (RecordTransitions, one
+    // vkCmdPipelineBarrier2 per pass with the exact stages, accesses and layouts) instead of a full barrier at every pass
+    // boundary and a layout round trip per attachment. Off by default while both paths are compared; the environment
+    // variable PRISMLAB_PLANNED_BARRIERS=1 turns it on for any device (the golden tests run both ways). SDL GPU inserts its
+    // own barriers and ignores the switch.
+    bool m_ShouldUsePlannedBarriers = false;
 };
 
 // Returns false (and logs) when no GPU device could be created.
@@ -518,19 +514,6 @@ struct DrawIndexedArguments
     u32 m_FirstInstance = 0;
 };
 static_assert(sizeof(DrawIndexedArguments) == 20);
-
-enum class LoadOp : u8
-{
-    LOAD,
-    CLEAR,
-    DONT_CARE,
-};
-
-enum class StoreOp : u8
-{
-    STORE,
-    DONT_CARE,
-};
 
 struct ColorAttachment
 {
@@ -632,6 +615,28 @@ void PopDebugGroup(Device& device);
 // Errors and warnings the native Vulkan validation layer reported since the device was created (0 on SDL GPU, which has no
 // counter, and without the layer: DeviceDesc::m_IsDebugMode or PRISMLAB_VULKAN_VALIDATION=1). Tests fail when it is above 0.
 u32 GetValidationMessageCount(const Device& device);
+
+// ------------------------------------------------------------------------------------------------ planned barriers
+// One planned transition resolved to a device resource: a texture (m_Buffer null) or a buffer (m_Texture null).
+struct ResourceTransition
+{
+    TextureHandle m_Texture;
+    BufferHandle m_Buffer;
+    ResourceState m_Before;
+    ResourceState m_After;
+};
+
+// True on native Vulkan with DeviceDesc::m_ShouldUsePlannedBarriers (or PRISMLAB_PLANNED_BARRIERS=1).
+bool IsUsingPlannedBarriers(const Device& device);
+// Between these two calls (the frame graph executor brackets its passes), render and compute passes leave the synchronization
+// at pass boundaries to RecordTransitions: BeginRenderPass and the first BeginComputePass after a RecordTransitions record no
+// full barrier, attachments stay in their attachment layout after EndRenderPass, and EndComputePass records none. A second
+// compute pass inside one graph pass still gets a full barrier (its dispatches may read what the first one wrote). Outside
+// the bracket, and on SDL GPU, nothing changes.
+void BeginPlannedBarriers(Device& device);
+void EndPlannedBarriers(Device& device);
+// Records the transitions as one barrier (outside render and compute passes). Does nothing on SDL GPU.
+void RecordTransitions(Device& device, const ResourceTransition* transitions, u32 count);
 
 // Timestamps tier: a named GPU time scope (outside passes). Results are in Device::m_LastFrameGpuTimings after EndFrame.
 void BeginGpuTimer(Device& device, const char* name);

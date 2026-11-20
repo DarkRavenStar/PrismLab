@@ -2,8 +2,8 @@
 # metagen_target(): runs tools/metagen over a target's tagged headers and .meta tables and compiles the generated
 # registration code into the target.
 #
-#   metagen_target(<target> HEADERS a.h b.h [TABLES nodes.meta] [VARIANT table|template] [INCLUDE_ROOT <dir>]
-#                  [BATCH_SIZE <n>] [COMPONENTS])
+#   metagen_target(<target> HEADERS a.h b.h [TABLES nodes.meta] [SYSTEMS Systems.cpp] [VARIANT table|template]
+#                  [INCLUDE_ROOT <dir>] [BATCH_SIZE <n>] [COMPONENTS])
 #
 # - One custom command per target: OUTPUT is a stamp touched on every run, the generated .meta.cpp files are
 #   BYPRODUCTS that metagen rewrites only when their bytes change (Ninja restat: no spurious recompiles). A depfile
@@ -22,6 +22,11 @@
 #   row (engine/entities/ComponentRow.h) and the target gets MetaRegisterComponents_<target>(entities::World&) and
 #   <target>.components.natvis, the Visual Studio view of the archetypes of these components (linked into every
 #   executable that links the target). The target must link engine::entities.
+# - SYSTEMS: files (usually the .cpp that defines them) with functions tagged //[[meta::system[.Stage = ...]]]. Each gets
+#   <stem>.systems.inl in the output folder, which is a private include folder of the target: the file includes it after
+#   its last tagged system (#include "Systems.systems.inl"), so the generated chunk functions call the systems directly. The target gets
+#   MetaRegisterSystems_<target>(entities::Schedule&) (ENTITIES_DECLARE_SYSTEM_MODULE in engine/entities/SystemRaw.h), registering the
+#   systems in SYSTEMS order and tag order. The target must link engine::entities. See tools/metagen/README.md, "Systems".
 
 set(REFLECT_METAGEN_VARIANT "table" CACHE STRING "Default metagen runtime variant: table or template")
 set_property(CACHE REFLECT_METAGEN_VARIANT PROPERTY STRINGS table template)
@@ -30,7 +35,7 @@ set_property(CACHE REFLECT_METAGEN_VARIANT PROPERTY STRINGS table template)
 set(REFLECT_METAGEN_BATCH_SIZE "16" CACHE STRING "Generated files per compiled batch file (1 = each file on its own)")
 
 function(metagen_target target)
-    cmake_parse_arguments(ARG "COMPONENTS" "VARIANT;INCLUDE_ROOT;BATCH_SIZE" "HEADERS;TABLES" ${ARGN})
+    cmake_parse_arguments(ARG "COMPONENTS" "VARIANT;INCLUDE_ROOT;BATCH_SIZE" "HEADERS;TABLES;SYSTEMS" ${ARGN})
     if(NOT TARGET metagen)
         message(FATAL_ERROR "metagen_target(${target}): the metagen tool is not part of this build (set ENGINE_METAGEN_DIR)")
     endif()
@@ -85,6 +90,18 @@ function(metagen_target target)
         math(EXPR index "${index} + 1")
     endforeach()
     list(APPEND outputs "${outDir}/${targetId}.registry.meta.cpp")
+    # SYSTEMS: <stem>.systems.inl, included by the input itself, never compiled on its own (metagen's rule: the plain stem).
+    set(systemInputs "")
+    set(systemOutputs "")
+    set(systemArgs "")
+    foreach(file IN LISTS ARG_SYSTEMS)
+        get_filename_component(abs "${file}" ABSOLUTE)
+        get_filename_component(stem "${file}" NAME_WLE)
+        string(MAKE_C_IDENTIFIER "${stem}" stemId)
+        list(APPEND systemInputs "${abs}")
+        list(APPEND systemOutputs "${outDir}/${stemId}.systems.inl")
+        string(APPEND systemArgs "--systems\n\"${abs}\"\n")
+    endforeach()
     set(componentsOption "")
     set(natvis "")
     if(ARG_COMPONENTS)
@@ -96,7 +113,10 @@ function(metagen_target target)
     # Inputs go through a response file (long lists, spaces); file(CONFIGURE) rewrites it only when it changes.
     set(rsp "${outDir}/${targetId}.rsp")
     list(JOIN inputs "\"\n\"" rspBody)
-    file(CONFIGURE OUTPUT "${rsp}" CONTENT "\"${rspBody}\"\n" @ONLY)
+    if(inputs)
+        set(rspBody "\"${rspBody}\"\n")
+    endif()
+    file(CONFIGURE OUTPUT "${rsp}" CONTENT "${rspBody}${systemArgs}" @ONLY)
 
     set(depfileArgs "")
     set(depfileOption "")
@@ -106,10 +126,10 @@ function(metagen_target target)
     endif()
     add_custom_command(
         OUTPUT "${stamp}"
-        BYPRODUCTS ${outputs} ${natvis}
+        BYPRODUCTS ${outputs} ${natvis} ${systemOutputs}
         COMMAND metagen --out-dir "${outDir}" --target "${targetId}" --variant "${ARG_VARIANT}"
                 --include-root "${ARG_INCLUDE_ROOT}" --stamp "${stamp}" ${componentsOption} ${depfileOption} "@${rsp}"
-        DEPENDS ${inputs} metagen "${rsp}"
+        DEPENDS ${inputs} ${systemInputs} metagen "${rsp}"
         ${depfileArgs}
         COMMENT "metagen ${target} (${ARG_VARIANT})"
         VERBATIM)
@@ -135,6 +155,12 @@ function(metagen_target target)
         endforeach()
     endif()
     target_include_directories(${target} PRIVATE "${ARG_INCLUDE_ROOT}")
+    if(systemOutputs)
+        # Sources only so the build orders the including file after metagen and tracks the .inl as a header.
+        target_sources(${target} PRIVATE ${systemOutputs})
+        set_source_files_properties(${systemOutputs} PROPERTIES HEADER_FILE_ONLY TRUE)
+        target_include_directories(${target} PRIVATE "${outDir}")
+    endif()
     target_link_libraries(${target} PRIVATE engine::reflect)
     if(ARG_COMPONENTS AND MSVC)
         # Like engine/undo's natvis: an INTERFACE source reaches every executable that links the target, and CMake passes

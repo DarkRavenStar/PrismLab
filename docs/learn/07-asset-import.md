@@ -1,0 +1,118 @@
+# Importing assets: glTF and MaterialX
+
+Files from outside are untrusted input.
+This guide follows two imports from the file's bytes to the tables the rest of the engine uses, and shows the one rule both share: a third-party library parses, our code owns the result as plain data.
+
+## The problem
+
+- A glTF model is a JSON header plus binary buffers plus images.
+  It can name a file outside the model's folder, ask for an extension the importer does not implement, or carry an image that decodes to gigabytes.
+- A MaterialX file describes a shader graph in XML, in one of several versions, with node types that PrismLab may not have.
+- The parsing libraries (cgltf, stb_image, MaterialX) are not written in our style: some allocate on their own, and MaterialX reports errors by throwing exceptions and holds shared pointers.
+- Decoding images is the slow part of a model import, and the application must stay responsive.
+
+## The idea
+
+1. **A library reads the file**, because parsing glTF and XML correctly is not what this project is about.
+2. **The result is copied into plain tables** that nothing outside the importer has to know the library for.
+   glTF becomes a `ModelAsset`; MaterialX becomes a `MaterialDescription` (a flat list of nodes, links and values).
+3. **Every refusal is a value.**
+   An error is a string in a report, not an exception; a feature the importer does not support is a warning, not a crash, and is never silently dropped.
+4. **Memory and threads come from the caller.**
+   The importer gets an allocator and a job system in its options and creates neither.
+
+```mermaid
+flowchart TB
+    subgraph gltf["glTF: render_core, host-free"]
+        g1[".gltf or .glb bytes"] -->|"cgltf_parse<br/>on the caller's allocator"| g2["required extensions<br/>checked, else error"]
+        g2 --> g3["cgltf_load_buffers<br/>refuses URIs outside the model folder"]
+        g3 --> g4["cgltf_validate"]
+        g4 --> g5["ImportParsed<br/>samplers, materials, primitives"]
+        g5 -->|"ParallelFor on the job system"| g6["image decode and mesh optimise"]
+        g6 --> g7["ModelAsset<br/>plain tables"]
+    end
+    subgraph mx["MaterialX: material"]
+        m1[".mtlx text"] -->|"MaterialX library<br/>read, upgrade to 1.39, validate"| m2["Document<br/>one Element row per XML element"]
+        m2 -->|"ImportMaterialX<br/>maps nodes through the catalogue"| m3["MaterialDescription<br/>nodes, links, values + Report"]
+        m3 -->|"BuildGraph"| m4["graph::Graph<br/>(guide 1 and 6)"]
+        m4 -->|"DescribeGraph"| m3
+        m3 -->|"ExportMaterialX"| m5[".mtlx text"]
+    end
+    g7 --> up["texture upload and mesh tables<br/>(guides 1 and 5)"]
+```
+
+## A small example
+
+glTF, from the header comment of [GltfImport.h](../../source/render/GltfImport.h#L1):
+
+```cpp
+render::ModelAsset model;
+render::GltfReport report;
+render::GltfImportOptions options;
+options.m_Jobs = &jobSystem;                      // images decode in parallel; null = one after the other, same result
+if (!render::ImportGltfFile("model.glb", model, report, options))
+{
+    // report.m_Error says why: not a glTF file, required extension X not implemented, a buffer outside the folder, ...
+}
+// report.m_Warnings lists what was skipped: skins, animations, morph targets, unsupported material extensions
+```
+
+MaterialX, from [MaterialX.h](../../source/material/MaterialX.h#L14):
+
+```cpp
+material::MaterialDescription description;  material::Report report;
+if (material::ImportMaterialX(text, catalogue, {}, description, report))
+{
+    material::BuildGraph(description, catalogue, graph, defaults);   // description -> an editable graph
+}
+for (const material::Message& m : report.m_Messages) { /* every unmapped node or input is a WARNING */ }
+```
+
+## The real code
+
+### glTF
+
+- [`GltfImportOptions`](../../source/render/GltfImport.h#L54) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation and mesh optimisation.
+  The importer never creates a thread and never reads a global.
+- [`ImportGltfMemory`](../../source/render/GltfImport.cpp#L918) is the entry; [`ImportGltfFile`](../../source/render/GltfImport.cpp#L979) reads the file and calls it.
+  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`IsUriInsideModelFolder`](../../source/render/GltfImport.cpp#L303)), `cgltf_validate`, then import.
+- [`ImportParsed`](../../source/render/GltfImport.cpp#L839) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../engine/jobs/JobSystem.h#L325) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
+- [`ImportPrimitive`](../../source/render/GltfImport.cpp#L531) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
+  An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
+- The result, [`ModelAsset`](../../source/render/ModelAsset.h#L70), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
+  The viewer turns them into [mesh and material table rows](01-dod-tables-and-handles.md) and GPU textures.
+- The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../source/render/tests/GltfImportTests.cpp#L212), [`BrokenInputIsAnErrorNotACrash`](../../source/render/tests/GltfImportTests.cpp#L150), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../source/render/tests/GltfImportTests.cpp#L239).
+
+### MaterialX
+
+- [`ReadDocument`](../../source/material/MaterialXDocument.h#L64) is the boundary with the library.
+  The library parses, upgrades older versions to 1.39 and validates against the standard definitions; its exceptions are caught in one file and turned into report messages.
+  What comes out is a [`Document`](../../source/material/MaterialXDocument.h#L53): one [`Element`](../../source/material/MaterialXDocument.h#L38) row per XML element, parents before children, which the debugger shows as plain rows.
+- [`ImportMaterialX`](../../source/material/MaterialXImport.cpp#L1167) reads only that table and maps standard nodes and the `open_pbr_surface` surface node to the node catalogue (`standard_surface` and `gltf_pbr` are read too).
+  Every node, input or value without an equivalent adds a warning to the [`Report`](../../source/material/MaterialX.h#L76); nothing is dropped silently.
+- [`MaterialDescription`](../../source/material/MaterialX.h#L56) is the one shape shared by the editor document, a bare graph and files, so import, export and the command line tool take one path.
+  [`BuildGraph`](../../source/material/MaterialX.h#L160) makes a `graph::Graph` from it (an out-of-range link is an error, never an out-of-range read), and [`DescribeGraph`](../../source/material/MaterialX.h#L147) goes the other way.
+- [`ExportMaterialX`](../../source/material/MaterialX.h#L91) writes it back, converting types and warning for nodes that MaterialX has no name for.
+- The editor calls it from [`ImportMaterialXText`](../../source/editor/MaterialXFile.cpp#L64), whose messages go to the log panel.
+- The tests: [`ImportsOpenPbrFixture`](../../source/material/tests/MaterialXTests.cpp#L356) reads a fixture from `tests/mtlx`, and `SampleRoundTripsAndEvaluatesTheSame` exports, re-imports, and checks that the two descriptions are equivalent and evaluate to the same surface.
+
+## Try it
+
+- Import a glTF whose `extensionsRequired` lists `KHR_draco_mesh_compression`; read the error message.
+- Put `"../secret.bin"` in a buffer URI of a test model and watch the importer refuse it.
+- Run the material tests and read the warnings `PrintReport` prints for a fixture that uses a node PrismLab does not have.
+
+## Without the VS Code extension
+
+The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
+Everything works without it.
+
+- On GitHub, a link ending in `#L918` opens the file at that line.
+- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
+- From a terminal, run `code -g source/render/GltfImport.cpp:918` from the repository root.
+- A header line `// Guide: docs/learn/07-asset-import.md` is a plain path: copy it into `Ctrl+P`.
+- `python -I tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
+
+## Where next
+
+The [index of the guides](README.md) lists them in reading order, and [docs/ARCHITECTURE.md](../ARCHITECTURE.md) has the layer rules that tie the modules together.

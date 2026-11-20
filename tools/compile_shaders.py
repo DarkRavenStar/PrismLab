@@ -6,16 +6,22 @@ Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMa
 An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless and
 buffer-address shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
-DXC is found through --dxc, the PRISMLAB_DXC environment variable (the one the C++ side reads too), $VULKAN_SDK/Bin, the newest
-C:/VulkanSDK/*/Bin on Windows, then PATH (tools/tool_common.py find_vulkan_tool).
+DXC is found through --dxc, the PRISMLAB_DXC environment variable (the one the C++ side reads too), $VULKAN_SDK/Bin, then PATH
+(tools/tool_common.py find_vulkan_tool; both variables can also come from CMakeUserPresets.json).
 DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
 folder is added to PATH for the DXC process only. A missing DXC is an error (exit 2) unless --allow-missing is given: then the
 script prints SKIP and exits 0, so a machine without the Vulkan SDK still builds (the GPU tests then SKIP, and check.py counts
 them; with --require dxc a skip fails the run). Up-to-date outputs are not rebuilt (--force).
+Up to date means: newer than the shader and every .hlsli beside it, and built by the same DXC (its --version text and path)
+with the same flags (a hash of this script, where the flags are written). That pair is kept in <output>/compile_shaders.stamp; when
+it differs, every blob is rebuilt, so a DXC upgrade or a flag change never leaves stale blobs behind.
+The DXC processes are independent and run in parallel (one per CPU core).
 Exit code 0 = ok or skipped on request, 1 = a compile error, 2 = DXC missing without --allow-missing.
 """
 import argparse
+import concurrent.futures
 import glob
+import hashlib
 import importlib.util
 import os
 import re
@@ -34,6 +40,19 @@ if tool_common is None:
 ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)(\s+vulkan1\.3)?\s*$", re.MULTILINE)
 EXIT_DXC_MISSING = 2
 STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
+STAMP_FILE_NAME = "compile_shaders.stamp"  # in the output folder: which DXC and flags built the blobs there
+PARALLEL_COMPILES = os.cpu_count() or 1  # DXC processes at once; each is single-threaded
+
+
+def build_stamp(dxc):
+    """Text naming the DXC and the flags that build the blobs: DXC's path and --version output, and a hash of this script
+    (the flags are written in it). Blobs built under another stamp are stale."""
+    try:
+        version = subprocess.run([str(dxc), "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        version = "unknown"
+    script_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    return f"dxc {dxc}\nversion {version}\nscript {script_hash}\n"
 
 
 def find_dxc(explicit):
@@ -82,9 +101,9 @@ def main():
     dxc = find_dxc(args.dxc)
     if dxc is None:
         if args.allow_missing:
-            print("SKIP compile_shaders: dxc not found (install the Vulkan SDK, set VULKAN_SDK or DXC)")
+            print("SKIP compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc; see docs/BUILDING.md)")
             return 0
-        print("FAIL compile_shaders: dxc not found (install the Vulkan SDK, set VULKAN_SDK or DXC; --allow-missing skips instead)")
+        print("FAIL compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc, see docs/BUILDING.md; --allow-missing skips instead)")
         return EXIT_DXC_MISSING
     env = dict(os.environ)
     dxil_dir = find_dxil_dir(dxc)
@@ -92,11 +111,15 @@ def main():
         env["PATH"] = str(dxil_dir) + os.pathsep + env.get("PATH", "")
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    failed = 0
-    built = 0
+    # Another DXC or other flags than the blobs there were built with: rebuild them all.
+    stamp_path = out_dir / STAMP_FILE_NAME
+    stamp = build_stamp(dxc)
+    is_stamp_current = stamp_path.is_file() and stamp_path.read_text(encoding="utf-8") == stamp
+    force = args.force or not is_stamp_current
     # Include files stay readable at run time: the model viewer prepends PbrLighting.hlsli to generated material shaders.
     for include in sorted(Path(args.source_dir).glob("*.hlsli")):
         (out_dir / include.name).write_bytes(include.read_bytes())
+    jobs = []  # (source, entry, stage, spirv, out, target_env) of every blob to build
     for source in sorted(Path(args.source_dir).glob("*.hlsl")):
         text = source.read_text(encoding="utf-8")
         # A shader is as new as its newest include (the .hlsli files beside it).
@@ -105,14 +128,22 @@ def main():
             outputs = ((True, "spv"),) if vulkan13 else ((False, "dxil"), (True, "spv"))
             for spirv, suffix in outputs:
                 out = out_dir / f"{source.stem}.{entry}.{suffix}"
-                if not args.force and out.exists() and out.stat().st_mtime >= newest:
+                if not force and out.exists() and out.stat().st_mtime >= newest:
                     continue
                 target_env = "vulkan1.3" if vulkan13 else "vulkan1.1"
-                if compile_one(dxc, env, source, entry, stage, spirv, out, target_env):
-                    built += 1
-                else:
-                    failed += 1
-    print(f"compile_shaders: dxc {dxc}, dxil.dll {'in ' + str(dxil_dir) if dxil_dir else 'not found'}, built {built}, failed {failed}")
+                jobs.append((source, entry, stage, spirv, out, target_env))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=PARALLEL_COMPILES) as pool:
+        results = list(pool.map(lambda job: compile_one(dxc, env, *job), jobs))
+    built = sum(1 for ok in results if ok)
+    failed = len(results) - built
+    if failed == 0:
+        stamp_path.write_text(stamp, encoding="utf-8")
+    elif stamp_path.is_file():
+        stamp_path.unlink()  # a failed blob is missing or stale: the next run rebuilds everything
+    print(
+        f"compile_shaders: dxc {dxc}, dxil.dll {'in ' + str(dxil_dir) if dxil_dir else 'not found'}, "
+        f"built {built}, failed {failed}, {PARALLEL_COMPILES} at once{'' if is_stamp_current else ', new stamp: all rebuilt'}"
+    )
     return 1 if failed else 0
 
 

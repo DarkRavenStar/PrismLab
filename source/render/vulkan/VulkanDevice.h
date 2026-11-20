@@ -291,6 +291,12 @@ struct VulkanDevice
     u32 m_ComputeReadWriteTextureCount = 0;
     u64 m_FrameIndex = 0;  // counts BeginVulkanFrame calls
     std::vector<DeferredDestroy> m_DeferredDestroys;
+    // Planned barriers (BeginPlannedBarriers): inside the bracket, pass boundaries are synchronized by RecordTransitions;
+    // m_IsPassEntryPlanned says the transitions for the next pass were just recorded (consumed by the next Begin*Pass).
+    bool m_IsInPlannedBarriers = false;
+    bool m_IsPassEntryPlanned = false;
+    std::vector<VkImageMemoryBarrier2> m_PlannedImageBarriers;  // scratch of RecordVulkanTransitions, kept to reuse its memory
+    std::vector<VkBufferMemoryBarrier2> m_PlannedBufferBarriers;
 };
 
 enum StageIndex : u32
@@ -385,6 +391,9 @@ void PushVulkanDebugGroup(Device& device, const char* name);
 void PopVulkanDebugGroup(Device& device);
 void BeginVulkanGpuTimer(Device& device, const char* name);
 void EndVulkanGpuTimer(Device& device);
+void BeginVulkanPlannedBarriers(Device& device);
+void EndVulkanPlannedBarriers(Device& device);
+void RecordVulkanTransitions(Device& device, const ResourceTransition* transitions, u32 count);
 // Purges cached descriptor sets that name the resource (packed handle); called when it is destroyed.
 void ForgetCachedSets(VulkanDevice& vk, u64 packedResource);
 }  // namespace vulkan

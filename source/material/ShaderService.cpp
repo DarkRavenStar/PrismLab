@@ -392,7 +392,7 @@ void RunCompileJob(ShaderService& service, CompileJob& job)
     }
     else if (service.m_DxcPath.empty())
     {
-        message = "DXC not found (set PRISMLAB_DXC or VULKAN_SDK)";
+        message = "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (docs/BUILDING.md)";
     }
     else if (!WriteFileContents(source, request.m_Hlsl.data(), request.m_Hlsl.size()))
     {
@@ -554,6 +554,11 @@ std::string FindDxilFolder()
     {
         roots.emplace_back(fs::path(programFiles) / "Windows Kits" / "10");
     }
+    // PRISMLAB_DXIL_DIR names the folder holding dxil.dll itself (for a Windows SDK in a non-standard place); it wins.
+    if (const std::string explicitFolder = EnvironmentVariable("PRISMLAB_DXIL_DIR"); !explicitFolder.empty() && IsFile(fs::path(explicitFolder) / "dxil.dll"))
+    {
+        return explicitFolder;
+    }
     for (const fs::path& root : roots)
     {
         const fs::path folder = root / DXIL_SUBFOLDER;
@@ -610,37 +615,6 @@ std::string FindDxc()
         }
         begin = end + 1;
     }
-#ifdef _WIN32
-    // Newest installed Vulkan SDK: folder names are versions (1.4.321.1); compare them number by number.
-    std::error_code ec;
-    fs::path best;
-    std::vector<int> bestVersion;
-    for (const fs::directory_entry& entry : fs::directory_iterator("C:/VulkanSDK", ec))
-    {
-        const fs::path candidate = entry.path() / "Bin" / exe;
-        if (!IsFile(candidate))
-        {
-            continue;
-        }
-        std::vector<int> version;
-        const std::string name = entry.path().filename().string();
-        for (size_t p = 0; p < name.size();)
-        {
-            version.push_back(std::atoi(name.c_str() + p));
-            const size_t dot = name.find('.', p);
-            p = dot == std::string::npos ? name.size() : dot + 1;
-        }
-        if (best.empty() || version > bestVersion)
-        {
-            best = candidate;
-            bestVersion = version;
-        }
-    }
-    if (!best.empty())
-    {
-        return best.generic_string();
-    }
-#endif
     return "";
 }
 

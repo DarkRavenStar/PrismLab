@@ -11,8 +11,10 @@ tools/check.py build it first (build/host-tools/metagen) and pass it to CMake as
 variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (engine/reflect/cmake/MetagenTool.cmake).
 
 Committed presets name compilers only (gcc, clang++, zig); nothing machine specific is written into the repository.
-Where a compiler lives is resolved here, in this order: an environment variable, then PATH, then the usual install
-folders. Override with:
+Where a compiler lives is resolved here, in this order: an environment variable, then the per-user file
+CMakeUserPresets.json (tool_common.py copies its "prismlab-local" environment into the missing variables; example and the
+full list: CMakeUserPresets.example.json, docs/BUILDING.md), then PATH, then the folder the vendor's own installer uses
+(%ProgramFiles%/LLVM, %ChocolateyInstall%/bin). No drive letter is written in this file. Set:
   MINGW_ROOT   folder with bin/gcc.exe (MinGW-w64)         ZIG_ROOT   folder with zig.exe
   LLVM_ROOT    folder with bin/clang++.exe                  CCACHE     path of ccache.exe
   PRISMLAB_WSL_DISTRO   WSL distribution for linux-gcc and linux-clang
@@ -22,7 +24,6 @@ android-arm64 and android-x86_64 (NDK, native build only; the APK is tools/andro
 only), linux-gcc, linux-clang (WSL).
   OHOS_SDK_NATIVE   the `native` folder of the OpenHarmony SDK (holds build/cmake/ohos.toolchain.cmake)
 """
-import glob
 import importlib.util
 import os
 import shlex
@@ -50,11 +51,13 @@ CROSS_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")  # cross build
 # compiler) held the shared machine lock for 7.5 h.
 STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600, "smoke": 300}
 PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "ohos-arm64", "linux-gcc", "linux-clang")
-# Usual install folders, tried last. Only used to find a compiler, never written into committed files.
-USUAL_MINGW = ("C:/mingw64", "C:/msys64/ucrt64", "C:/msys64/mingw64")
-USUAL_ZIG = "C:/Program Files/zig-windows-*"
-USUAL_LLVM = ("C:/Program Files/LLVM",)
-USUAL_CCACHE = ("C:/ProgramData/chocolatey/bin",)
+
+
+def installer_folders(variable, *subfolders):
+    """Folders a vendor installer uses below a Windows system folder (variable: ProgramFiles, ChocolateyInstall, ...), taken from
+    the environment so a PC with another drive or language gets its own path. Empty when the variable is not set (not Windows)."""
+    base = os.environ.get(variable)
+    return [Path(base) / sub for sub in subfolders] if base else []
 
 
 def which_in(name, folders):
@@ -79,7 +82,6 @@ def find_mingw():
     on_path = shutil.which("gcc")
     if on_path:
         candidates.append(Path(on_path).parent)
-    candidates += [Path(p) / "bin" for p in USUAL_MINGW]
     for folder in candidates:
         gcc = shutil.which("gcc", path=str(folder))
         if gcc:
@@ -92,7 +94,7 @@ def find_mingw():
 def find_ccache():
     if os.environ.get("CCACHE") and Path(os.environ["CCACHE"]).exists():
         return Path(os.environ["CCACHE"]).parent
-    found = shutil.which("ccache") or which_in("ccache", USUAL_CCACHE)
+    found = shutil.which("ccache") or which_in("ccache", installer_folders("ChocolateyInstall", "bin"))
     return Path(found).parent if found else None
 
 
@@ -134,8 +136,9 @@ def pin_visual_studio(install):
 
 
 def search_visual_studio():
-    vswhere = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Microsoft Visual Studio/Installer/vswhere.exe"
-    if not vswhere.exists():
+    program_files = os.environ.get("ProgramFiles(x86)")  # the Visual Studio Installer always puts vswhere here
+    vswhere = Path(program_files) / "Microsoft Visual Studio/Installer/vswhere.exe" if program_files else None
+    if vswhere is None or not vswhere.exists():
         return None
     for version in ("[17.0,18.0)", None):
         args = [str(vswhere), "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
@@ -154,7 +157,7 @@ def find_llvm():
     install = find_visual_studio()
     if install:
         candidates += [install / "VC/Tools/Llvm/x64/bin", install / "VC/Tools/Llvm/bin"]
-    candidates += [Path(p) / "bin" for p in USUAL_LLVM]
+    candidates += [folder / "bin" for folder in installer_folders("ProgramFiles", "LLVM")]
     on_path = shutil.which("clang++")
     if on_path:
         candidates.append(Path(on_path).parent)
@@ -171,7 +174,6 @@ def find_zig():
     on_path = shutil.which("zig")
     if on_path:
         candidates.append(Path(on_path).parent)
-    candidates += [Path(p) for p in sorted(glob.glob(USUAL_ZIG), reverse=True)]
     for folder in candidates:
         if shutil.which("zig", path=str(folder)):
             return folder
@@ -216,7 +218,7 @@ def resolve(preset):
         if os.name != "nt":
             info["detail"] = "Windows only"
         elif not mingw:
-            info["detail"] = "MinGW-w64 gcc not found (set MINGW_ROOT)"
+            info["detail"] = "MinGW-w64 gcc not found (set MINGW_ROOT to its folder, or put gcc on PATH; docs/BUILDING.md)"
         elif not ninja:
             info["detail"] = "ninja not found"
         else:
@@ -235,7 +237,7 @@ def resolve(preset):
                 info.update(found=True, detail=f"clang++ {llvm}", path=[llvm, ninja], vsdev=True,
                             env={"PRISMLAB_VSROOT": str(install)})
             else:
-                info["detail"] = "clang++ not found (set LLVM_ROOT)"
+                info["detail"] = "clang++ not found (set LLVM_ROOT to its folder, or put clang++ on PATH; docs/BUILDING.md)"
         else:
             info.update(found=True, detail=f"Visual Studio {install.name}", path=[ninja], vsdev=True,
                         env={"PRISMLAB_VSROOT": str(install)})
@@ -245,7 +247,7 @@ def resolve(preset):
         if os.name != "nt":
             zig = None
         if not zig:
-            info["detail"] = "zig not found (set ZIG_ROOT)"
+            info["detail"] = "zig not found (set ZIG_ROOT to the folder with zig.exe, or put zig on PATH; docs/BUILDING.md)"
         elif not ninja:
             info["detail"] = "ninja not found"
         else:

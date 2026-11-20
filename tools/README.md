@@ -58,6 +58,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`check.py --require dxc` sets it).
 - `scene_screenshots.py`: runs the editor headless on every demo scene and checks the screenshots.
 - `vsdev.cmd`: loads the Visual Studio build environment for the current shell.
+- `check_doc_links.py`: checks the learning guides in `docs/learn`: every link resolves, a link on a code name still finds the name at its line, every `// Guide:` comment in the code names an existing guide; `python -I tools/check_doc_links.py`.
 - `symbolize_crash.py`: turns a crash report from `engine::platform` into function names.
   It applies to Linux, Android and HarmonyOS.
   It uses kept unstripped files matched by build id.

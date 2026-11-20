@@ -305,6 +305,23 @@ void EmitComponentFunctions(Writer& writer, const TypeDeclaration& type, const s
     writer << "\n";
 }
 
+// The layout hash of one component (core::LayoutHashBegin / LayoutHashField, engine/core/Hash.h): metagen writes the names
+// and spelled types, the compiler supplies size, alignment and offsets. A constexpr constant, so it costs no run time.
+void EmitComponentLayoutHash(Writer& writer, const TypeDeclaration& type, const std::string& id)
+{
+    const std::string qualified = "::" + type.QualifiedName();
+    writer << "constexpr u64 LAYOUT_HASH_" << id << " = []\n";
+    writer << "{\n";
+    writer << "    u64 hash = core::LayoutHashBegin(sizeof(" << qualified << "), alignof(" << qualified << "));\n";
+    for (const FieldDeclaration& field : type.m_Fields)
+    {
+        writer << "    hash = core::LayoutHashField(hash, " << Quote(field.m_Name) << ", " << Quote(field.m_Type) << ", offsetof("
+               << qualified << ", " << field.m_Name << "));\n";
+    }
+    writer << "    return hash;\n";
+    writer << "}();\n";
+}
+
 // One initializer of COMPONENT_ROWS_<stem>[]. `typeInfo` is the address of the reflected TypeInfo, or "nullptr".
 void EmitComponentRow(Writer& writer, const TypeDeclaration& type, const std::string& id, const std::string& typeInfo)
 {
@@ -327,6 +344,7 @@ void EmitComponentRow(Writer& writer, const TypeDeclaration& type, const std::st
     writer << "        .m_DefaultConstructRange = " << isTag << " ? nullptr : &ComponentDefaultConstructRange_" << id << ",\n";
     writer << "        .m_MoveConstructRange = " << isTag << " ? nullptr : &ComponentMoveConstructRange_" << id << ",\n";
     writer << "        .m_Type = " << typeInfo << ",\n";
+    writer << "        .m_LayoutHash = LAYOUT_HASH_" << id << ",\n";
     writer << "    },\n";
 }
 
@@ -441,6 +459,206 @@ std::string EmitValues(
     writer << "};\n";
     return name + ", " + std::to_string(values.size());
 }
+// ---- entity store systems (EmitSystemsFile; engine/entities/SystemRaw.h is the runtime side)
+
+// The value of designator `key`, or "" when the tag does not set it.
+std::string DesignatorValue(const SystemDeclaration& system, std::string_view key)
+{
+    for (const Attribute& designator : system.m_Designators)
+    {
+        if (designator.m_Key == key)
+        {
+            return designator.m_Value;
+        }
+    }
+    return {};
+}
+
+// The constructor arguments that make parameter `index` for the current chunk / row (see SystemRaw.h for the helpers).
+std::string SystemArgument(const SystemDeclaration& system, size_t index)
+{
+    const SystemParam& param = system.m_Params[index];
+    const std::string alias = "MetaParam_" + system.m_Name + "_" + std::to_string(index);
+    const std::string number = std::to_string(index);
+    switch (param.m_Type)
+    {
+        case SystemParamType::ENTITY:
+            return alias + "(context.m_Core, chunk.m_Archetype, columns, row)";
+        case SystemParamType::QUERY:
+            return alias + "(context.m_Core, entities::GetRawQuery(context, " + number + "))";
+        case SystemParamType::ARCHETYPE_VIEW:
+        case SystemParamType::CHUNK_COLUMNS:
+            return alias + "(context.m_Core, chunk.m_Archetype, chunk.m_Begin, chunk.m_End)";
+        case SystemParamType::WORLD_VIEW:
+            return alias + "(context.m_Core, context.m_FrameIndex)";
+        case SystemParamType::COMMANDS:
+            return "entities::Commands(context.m_Commands)";
+        case SystemParamType::SINGLETON:
+            return "singleton" + number;
+    }
+    return {};
+}
+
+// One system: the parameter aliases, the chunk function and the RawParam table. Kept as small as the runtime allows:
+// every helper is an out-of-line function of SystemRaw.cpp, the access rows are the compiler's (ComponentRows()), and the
+// only per-system code is the row loop and the direct call, which the compiler may inline.
+void EmitSystem(Writer& writer, const SystemDeclaration& system)
+{
+    const std::string& name = system.m_Name;
+    writer << "// ---- " << name << "\n";
+    for (size_t i = 0; i < system.m_Params.size(); ++i)
+    {
+        const SystemParam& param = system.m_Params[i];
+        if (param.m_Type != SystemParamType::COMMANDS)
+        {
+            writer << "using MetaParam_" << name << "_" << i << " = " << param.m_TypeText << ";\n";
+        }
+    }
+    writer << "void MetaRunChunk_" << name << "(entities::SystemRunState& context)\n";
+    writer << "{\n";
+    int iterated = -1;
+    for (size_t i = 0; i < system.m_Params.size(); ++i)
+    {
+        const SystemParamType type = system.m_Params[i].m_Type;
+        if (type == SystemParamType::ENTITY || type == SystemParamType::ARCHETYPE_VIEW || type == SystemParamType::CHUNK_COLUMNS)
+        {
+            iterated = static_cast<int>(i);
+        }
+    }
+    if (iterated >= 0)
+    {
+        writer << "    const entities::RawChunk chunk = entities::GetRawChunk(context);\n";
+    }
+    const bool isPerEntity = iterated >= 0 && system.m_Params[static_cast<size_t>(iterated)].m_Type == SystemParamType::ENTITY;
+    if (isPerEntity)
+    {
+        const std::string definition = "MetaParam_" + name + "_" + std::to_string(iterated) + "::Definition";
+        writer << "    entities::detail::Columns<" << definition << "> columns;\n";
+        writer << "    entities::ResolveRawColumns(*chunk.m_Archetype, " << definition << "::ComponentRows(), columns.data());\n";
+    }
+    for (size_t i = 0; i < system.m_Params.size(); ++i)
+    {
+        const SystemParam& param = system.m_Params[i];
+        if (param.m_Type == SystemParamType::SINGLETON)
+        {
+            const std::string type = (param.m_IsWrite ? "" : "const ") + std::string("MetaParam_") + name + "_" + std::to_string(i);
+            writer << "    " << type << "& singleton" << i << " = *static_cast<" << type << "*>(entities::GetRawSingleton(context, " << i
+                   << "));\n";
+        }
+    }
+    std::string call = name + "(";
+    for (size_t i = 0; i < system.m_Params.size(); ++i)
+    {
+        call += (i == 0 ? "" : ", ") + SystemArgument(system, i);
+    }
+    call += ");\n";
+    if (isPerEntity)
+    {
+        writer << "    for (u32 row = chunk.m_Begin; row < chunk.m_End; ++row)\n";
+        writer << "    {\n";
+        writer << "        entities::RawBreakOnEntity(context, *chunk.m_Archetype, row);\n";
+        writer << "        " << call;
+        writer << "    }\n";
+    }
+    else
+    {
+        writer << "    " << call;
+    }
+    writer << "}\n";
+    if (system.m_Params.empty())
+    {
+        return;  // no table: AddSystemRaw takes an empty span
+    }
+    writer << "const entities::RawParam PARAMS_" << name << "[] = {\n";
+    for (size_t i = 0; i < system.m_Params.size(); ++i)
+    {
+        const SystemParam& param = system.m_Params[i];
+        const std::string alias = "MetaParam_" + name + "_" + std::to_string(i);
+        switch (param.m_Type)
+        {
+            case SystemParamType::ENTITY:
+            case SystemParamType::QUERY:
+            case SystemParamType::ARCHETYPE_VIEW:
+            case SystemParamType::CHUNK_COLUMNS:
+            case SystemParamType::WORLD_VIEW:
+            {
+                const char* type = param.m_Type == SystemParamType::ENTITY  ? "ENTITY"
+                                   : param.m_Type == SystemParamType::QUERY ? "QUERY"
+                                   : param.m_Type == SystemParamType::WORLD_VIEW ? "WORLD"
+                                                                                 : "ARCHETYPE";
+                writer << "    { entities::ParamType::" << type << ", " << alias << "::Definition::ComponentRows(), " << alias
+                       << "::Definition::SingletonRows() },\n";
+                break;
+            }
+            case SystemParamType::COMMANDS:
+                writer << "    { entities::ParamType::COMMANDS },\n";
+                break;
+            case SystemParamType::SINGLETON:
+                writer << "    { entities::ParamType::SINGLETON, {}, entities::SINGLETON_PARAM_ROW<" << alias << ", "
+                       << (param.m_IsWrite ? "true" : "false") << "> },\n";
+                break;
+        }
+    }
+    writer << "};\n";
+}
+
+// The constant row of one system (entities::RawSystemRow) and its one-line registration function. A row of plain values,
+// not a SystemDesc: building SystemDesc's strings inline cost most of the compile time of a generated system (measured,
+// engine/entities/BENCHMARKS.md "Compile time per system"); AddSystemRow builds them once, out of line. The designated
+// initializers follow RawSystemRow's member order.
+void EmitSystemRegistration(Writer& writer, const SystemDeclaration& system)
+{
+    std::string systemName = DesignatorValue(system, "Name");
+    if (systemName.empty())
+    {
+        systemName = Quote(system.QualifiedName());
+    }
+    std::string parallel = DesignatorValue(system, "Parallel");
+    if (parallel == "AUTO" || parallel == "ALWAYS" || parallel == "NEVER")
+    {
+        parallel = "entities::ParallelMode::" + parallel;
+    }
+    struct Member
+    {
+        const char* m_Field;
+        std::string m_Value;
+    };
+    const std::string after = DesignatorValue(system, "After");
+    const std::string before = DesignatorValue(system, "Before");
+    const Member members[] = {
+        { "m_Name", systemName },
+        { "m_Stage", DesignatorValue(system, "Stage") },
+        { "m_After", after },
+        { "m_Before", before },
+        { "m_ForceSerial", DesignatorValue(system, "ForceSerial") },
+        { "m_ChunkRows", DesignatorValue(system, "ChunkRows") },
+        { "m_Parallel", parallel },
+        { "m_Exclusive", DesignatorValue(system, "Exclusive") },
+    };
+    writer << "const entities::RawSystemRow SYSTEM_" << system.m_Name << " = {\n";
+    for (const Member& member : members)
+    {
+        if (!member.m_Value.empty())
+        {
+            writer << "    ." << member.m_Field << " = " << member.m_Value << ",\n";
+        }
+    }
+    if (!system.m_Params.empty())
+    {
+        writer << "    .m_Params = PARAMS_" << system.m_Name << ",\n";
+    }
+    writer << "    .m_RunChunk = &MetaRunChunk_" << system.m_Name << ",\n";
+    writer << "};\n";
+    writer << "void MetaRegisterSystem_" << system.m_Name << "(entities::Schedule& schedule)\n";
+    writer << "{\n";
+    writer << "    entities::AddSystemRow(schedule, SYSTEM_" << system.m_Name << ");\n";
+    writer << "}\n";
+}
+
+bool IsUnusedSystem(const SystemDeclaration& system)
+{
+    return DesignatorValue(system, "Unused") == "true";
+}
 }  // namespace
 
 std::string MakeIdentifier(std::string_view text)
@@ -495,6 +713,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
     }
     if (!components.empty())
     {
+        writer << "#include <core/Hash.h>\n";
         writer << "#include <entities/TypeRegistry.h>\n";
     }
     writer << "#include <reflect/Registry.h>\n";
@@ -601,6 +820,10 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             // name (entities::TypeId). Both must agree, or one type would get two columns.
             for (const TypeDeclaration* type : components)
             {
+                EmitComponentLayoutHash(writer, *type, MakeIdentifier(type->QualifiedName()));
+            }
+            for (const TypeDeclaration* type : components)
+            {
                 writer << "static_assert(entities::ComponentId<::" << type->QualifiedName() << ">() == "
                        << Hex32(Fnv1a32(type->QualifiedName())) << ", " << Quote("component id of " + type->QualifiedName())
                        << ");\n";
@@ -675,7 +898,95 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
     return std::move(writer.m_Out);
 }
 
-std::string EmitRegistry(std::string_view target, const std::vector<std::string>& stems, bool emitComponents)
+std::string EmitSystemsFile(const FileModel& model, const EmitOptions& options)
+{
+    Writer writer;
+    const std::string target = MakeIdentifier(options.m_Target);
+    const std::string function = "MetaRegisterSystemsFile_" + target + "_" + options.m_Stem;
+    writer << "// " << options.m_Stem << ".systems.inl - generated by " << TOOL_VERSION << " from " << options.m_SourcePath
+           << ". Do not edit.\n";
+    writer << "// Included by " << options.m_SourcePath << " after its last tagged system, so the chunk functions call\n";
+    writer << "// the systems directly (the compiler may inline them; systems in an anonymous namespace work).\n";
+    writer << "// MetaRegisterSystem_<name>(schedule) registers one system; " << function << "\n";
+    writer << "// registers all of them in file order and is called by MetaRegisterSystems_" << target << ".\n";
+    writer << "#include <entities/SystemRaw.h>\n";
+    // Consecutive systems of one namespace share one namespace block and one registration function (in file order).
+    std::vector<std::string> groups;  // the qualified names of the group functions, in order
+    size_t first = 0;
+    while (first < model.m_Systems.size())
+    {
+        const std::string& space = model.m_Systems[first].m_Namespace;
+        size_t last = first;
+        while (last < model.m_Systems.size() && model.m_Systems[last].m_Namespace == space)
+        {
+            ++last;
+        }
+        const std::string group = "MetaRegisterSystems_" + options.m_Stem + "_" + std::to_string(groups.size());
+        groups.push_back(space.empty() ? group : space + "::" + group);
+        writer << "\n";
+        if (!space.empty())
+        {
+            writer << "namespace " << space << "\n";
+            writer << "{\n";
+        }
+        writer << "namespace\n";
+        writer << "{\n";
+        for (size_t i = first; i < last; ++i)
+        {
+            if (IsUnusedSystem(model.m_Systems[i]))
+            {
+                writer << "// ---- " << model.m_Systems[i].m_Name << ": .Unused = true, not generated\n";
+                continue;
+            }
+            EmitSystem(writer, model.m_Systems[i]);
+            // One registration function per system, so an author who must interleave generated and template systems
+            // (registration order is the serial-equivalent order) can include this file before the registration code
+            // and call them in the order written there, instead of the target's function.
+            EmitSystemRegistration(writer, model.m_Systems[i]);
+            writer << "\n";
+        }
+        bool anyRegistered = false;
+        for (size_t i = first; i < last; ++i)
+        {
+            anyRegistered |= !IsUnusedSystem(model.m_Systems[i]);
+        }
+        writer << "void " << group << "(entities::Schedule& " << (anyRegistered ? "schedule" : "/*schedule: every system unused*/")
+               << ")\n";
+        writer << "{\n";
+        for (size_t i = first; i < last; ++i)
+        {
+            if (!IsUnusedSystem(model.m_Systems[i]))
+            {
+                writer << "    MetaRegisterSystem_" << model.m_Systems[i].m_Name << "(schedule);\n";
+            }
+        }
+        writer << "}\n";
+        writer << "} // namespace\n";
+        if (!space.empty())
+        {
+            writer << "} // namespace " << space << "\n";
+        }
+        first = last;
+    }
+    writer << "\n";
+    writer << "void " << function << "(entities::Schedule& schedule);\n";
+    writer << "void " << function << "(entities::Schedule& " << (groups.empty() ? "/*schedule: no tagged systems*/" : "schedule")
+           << ")\n";
+    writer << "{\n";
+    for (const std::string& group : groups)
+    {
+        writer << "    " << group << "(schedule);\n";
+    }
+    writer << "}\n";
+    return std::move(writer.m_Out);
+}
+
+std::string EmitRegistry(
+    std::string_view target,
+    const std::vector<std::string>& stems,
+    bool emitComponents,
+    const std::vector<std::string>& systemStems
+)
 {
     const std::string id = MakeIdentifier(target);
     Writer writer;
@@ -684,6 +995,10 @@ std::string EmitRegistry(std::string_view target, const std::vector<std::string>
     if (emitComponents)
     {
         writer << "#include <entities/ComponentRow.h>\n";
+    }
+    if (!systemStems.empty())
+    {
+        writer << "#include <entities/SystemRaw.h>\n";
     }
     writer << "#include <reflect/Registry.h>\n";
     writer << "\n";
@@ -721,6 +1036,25 @@ std::string EmitRegistry(std::string_view target, const std::vector<std::string>
         writer << "    return isOk;\n";
         writer << "}\n";
     }
+    if (!systemStems.empty())
+    {
+        // Systems are registered file by file in the order of metagen_target's SYSTEMS list, and inside a file in tag
+        // order: registration order is the serial-equivalent order of the schedule, so it is kept as written.
+        writer << "\n";
+        for (const std::string& stem : systemStems)
+        {
+            writer << "void MetaRegisterSystemsFile_" << id << "_" << stem << "(entities::Schedule& schedule);\n";
+        }
+        writer << "\n";
+        writer << "ENTITIES_DECLARE_SYSTEM_MODULE(" << id << ");\n";
+        writer << "ENTITIES_DECLARE_SYSTEM_MODULE(" << id << ")\n";
+        writer << "{\n";
+        for (const std::string& stem : systemStems)
+        {
+            writer << "    MetaRegisterSystemsFile_" << id << "_" << stem << "(schedule);\n";
+        }
+        writer << "}\n";
+    }
     return std::move(writer.m_Out);
 }
 bool IsComponent(const TypeDeclaration& type)
@@ -738,6 +1072,34 @@ bool IsComponent(const TypeDeclaration& type)
         }
     }
     return false;
+}
+
+std::string ComponentSuffixWarning(const TypeDeclaration& type)
+{
+    if (!IsComponent(type))
+    {
+        return {};
+    }
+    const std::string& name = type.m_Name;
+    auto endsWith = [&](std::string_view suffix)
+    {
+        return name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+    };
+    const bool isTag = type.m_Fields.empty();
+    if (endsWith("Singleton"))
+    {
+        return "component " + type.QualifiedName() + " ends in Singleton: a world singleton is not a component (drop the tag or rename it)";
+    }
+    if (isTag && !endsWith("Tag"))
+    {
+        return "component " + type.QualifiedName() + " has no data members, so it is a tag: name it " + name + "Tag";
+    }
+    if (!isTag && !endsWith("Component"))
+    {
+        return "component " + type.QualifiedName() + " has data members: name it " + (endsWith("Tag") ? name.substr(0, name.size() - 3) : name) +
+               "Component (or remove its members to make it a tag)";
+    }
+    return {};
 }
 
 bool IsComponentOnly(const TypeDeclaration& type)

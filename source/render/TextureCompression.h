@@ -5,9 +5,9 @@
 //   device supports none of them or the image is not a whole number of 4 x 4 blocks.
 //
 //   const render::TextureCodecSupport support = render::QueryTextureCodecSupport(device.m_Capabilities);  // Device.h
-//   const render::TextureFormatChoice choice = render::ChooseTextureFormat(support, render::TextureRole::NORMAL, false, w, h);
+//   const render::TextureFormat format = render::ChooseTextureFormat(support, render::TextureRole::NORMAL, false, w, h);
 //   render::CompressedTexture texture;
-//   render::CompressTexture(rgba, w, h, render::TextureRole::NORMAL, choice, { .m_Jobs = &jobs }, texture);
+//   render::CompressTexture(rgba, w, h, render::TextureRole::NORMAL, format, { .m_Jobs = &jobs }, texture);
 //   // texture.m_Levels[i] is one mip level: texture.m_Data.data() + m_Offset, m_Size bytes, ready for UploadToTextureLevel.
 //
 // The choice is made in one function (ChooseTextureFormat); the native Vulkan backend only has to fill TextureCodecSupport.
@@ -20,6 +20,7 @@
 #include <core/BasicTypes.h>
 
 #include "ModelAsset.h"
+#include "RenderFormat.h"
 
 namespace jobs
 {
@@ -28,16 +29,6 @@ namespace jobs
 
 namespace render
 {
-    // The block codec family of a texture. RGBA8 is the uncompressed fallback and goes through the same cache and upload path.
-    enum class TextureCodec : u8
-    {
-        RGBA8,  // 4 bytes per pixel
-        BC7,  // 16 bytes per 4 x 4 block, four channels
-        BC5,  // 16 bytes per block, two channels (red, green): normal map x and y
-        BC4,  // 8 bytes per block, one channel (red)
-        ASTC_4X4,  // 16 bytes per block, four channels; two-channel and one-channel roles use the same format (see TextureRole)
-    };
-
     // What an image is used for; it decides the codec and the channels that matter.
     enum class TextureRole : u8
     {
@@ -64,26 +55,16 @@ namespace render
         bool m_Astc4x4 = false;
     };
 
-    struct TextureFormatChoice
-    {
-        TextureCodec m_Codec = TextureCodec::RGBA8;
-        bool m_IsSrgb = false;  // the GPU format is the sRGB variant (hardware converts when sampling)
-    };
-
     constexpr u32 BLOCK_DIMENSION = 4;  // every codec here is 4 x 4 texels per block
 
-    // Bytes of one block (BC4: 8, BC5, BC7, ASTC: 16); RGBA8 reports one texel (4 bytes) since it has no blocks.
-    u32 CodecBlockBytes(TextureCodec codec);
-    // Bytes of one tightly packed mip level of width x height texels.
-    u64 LevelByteSize(TextureCodec codec, u32 width, u32 height);
     // Number of mip levels of a full chain down to 1 x 1.
     u32 FullMipCount(u32 width, u32 height);
     // Block codecs need whole blocks: width and height are multiples of 4 (and at least 4). Others use RGBA8.
     bool CanBlockCompress(u32 width, u32 height);
 
-    // THE choice: codec and sRGB flag for one image on one device. Order: BC where the device has it (desktop), else ASTC (mobile),
-    // else RGBA8. sRGB applies to COLOR only. NORMAL -> BC5 or ASTC; SINGLE_CHANNEL -> BC4 or ASTC; the rest -> BC7 or ASTC.
-    TextureFormatChoice ChooseTextureFormat(
+    // THE choice: the TextureFormat (RenderFormat.h) of one image on one device. Order: BC where the device has it (desktop), else ASTC (mobile),
+    // else RGBA8. The sRGB variant (RGBA8_SRGB, BC7_SRGB, ASTC_4X4_SRGB) applies to COLOR only. NORMAL -> BC5 or ASTC; SINGLE_CHANNEL -> BC4 or ASTC; the rest -> BC7 or ASTC.
+    TextureFormat ChooseTextureFormat(
         const TextureCodecSupport& support,
         TextureRole role,
         bool isSrgb,
@@ -119,7 +100,7 @@ namespace render
     // All mip levels of one texture in one buffer, ready to upload level by level.
     struct CompressedTexture
     {
-        TextureFormatChoice m_Format;
+        TextureFormat m_Format = TextureFormat::NONE;  // RGBA8 or RGBA8_SRGB when uncompressed
         TextureRole m_Role = TextureRole::COLOR;
         u32 m_Width = 0;
         u32 m_Height = 0;
@@ -142,7 +123,7 @@ namespace render
         u32 width,
         u32 height,
         TextureRole role,
-        TextureFormatChoice format,
+        TextureFormat format,
         const CompressOptions& options,
         CompressedTexture& result
     );

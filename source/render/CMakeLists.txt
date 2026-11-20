@@ -1,15 +1,25 @@
 # source/render/CMakeLists.txt
-# prismlab_render_core (prismlab::render_core): host-free renderer data (meshes, tables, cull, sort, draw stream, stress scene).
-# No SDL, so it builds and tests with every compiler. The GPU side (SDL GPU device,
-# shaders, material preview, the prismlab_render tool) is added below when the apps are built.
+# prismlab_render_core (prismlab::render_core): host-free renderer data (meshes, scene tables, cull, sort, draw stream, frame graph,
+# lights, PBR constants, stress scene). No SDL and no third-party library, so it builds and tests with every compiler and a
+# runtime that only draws (the scene library) links nothing it does not use.
+# prismlab_render_import (prismlab::render_import): editor-time asset work on the same layer: glTF import, image decode (PNG, JPEG,
+# EXR), tangents, mesh optimisation, texture compression and its cache, IBL bake. It links the vendored codecs and encoders.
+# The GPU side (device, shaders, material preview, the prismlab_render tool) is added below when the apps are built.
+# The files still sit in one folder; moving them into core/, import/ and gpu/ waits for the coordinated file-move wave.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp MeshOptimize.cpp Tangents.cpp PbrConstants.cpp GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp GraphMaterialPipelines.cpp Ibl.cpp Lights.cpp ModelShowcase.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp TextureFormatInfo.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp framegraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp ModelShowcase.cpp TextureFormatInfo.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
+add_library(
+    prismlab_render_import STATIC
+    GltfImport.cpp ImageDecode.cpp ImageDecodeExr.cpp Tangents.cpp MeshOptimize.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp Ibl.cpp
+)
+add_library(prismlab::render_import ALIAS prismlab_render_import)
+target_link_libraries(prismlab_render_import PUBLIC prismlab::render_core)
 # cgltf and stb_image: vendored single headers (thirdparty/cgltf, thirdparty/stb), their warnings are not ours.
-target_include_directories(prismlab_render_core SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
+target_include_directories(prismlab_render_import SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
 # miniz (deflate for EXR files): third-party C, compiled without our warning flags.
 add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz/miniz.c)
 target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
@@ -51,8 +61,8 @@ target_include_directories(prismlab_libktx SYSTEM PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ktx_shim ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
 target_compile_definitions(prismlab_libktx PUBLIC LIBKTX KHRONOS_STATIC)
 target_link_libraries(prismlab_libktx PRIVATE engine_zstd prismlab_miniz engine::core)
-target_link_libraries(prismlab_render_core PRIVATE prismlab_miniz prismlab_bc7enc prismlab_astcenc prismlab_libktx
-                      prismlab_meshoptimizer prismlab_mikktspace)
+target_link_libraries(prismlab_render_import PRIVATE prismlab_miniz prismlab_bc7enc prismlab_astcenc prismlab_libktx)
+target_link_libraries(prismlab_render_import PRIVATE prismlab_meshoptimizer prismlab_mikktspace)
 # MikkTSpace (zlib licence, thirdparty/mikktspace): tangent generation; C code, no warning flags.
 enable_language(C)
 add_library(prismlab_mikktspace STATIC ${CMAKE_SOURCE_DIR}/thirdparty/mikktspace/mikktspace.c)
@@ -65,12 +75,18 @@ target_include_directories(prismlab_meshoptimizer SYSTEM PUBLIC ${CMAKE_SOURCE_D
 target_compile_features(prismlab_meshoptimizer PUBLIC cxx_std_17)
 set_target_properties(prismlab_meshoptimizer PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect engine::platform)
+# The debugger view of the frame graph's transition rows: an INTERFACE source reaches every executable that links render_core,
+# and CMake passes a .natvis source to the MSVC-style linker as /NATVIS.
+if(MSVC)
+    target_sources(prismlab_render_core INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/framegraph/framegraph.natvis")
+endif()
 # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables).
 metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Cull.h framegraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 engine_target_warnings(prismlab_render_core)
+engine_target_warnings(prismlab_render_import)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/FrameGraphPrepareTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/GraphMaterialPipelinesTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/MeshOptimizeTests.cpp tests/TangentTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp tests/TextureCompressionTests.cpp LIBS prismlab::render_core engine::core_study)
+    engine_add_tests(prismlab_render_tests SOURCES tests/RenderCoreTests.cpp tests/FrameGraphTests.cpp tests/FrameGraphComputeTests.cpp tests/FrameGraphPrepareTests.cpp tests/OcclusionTests.cpp tests/GltfImportTests.cpp tests/GraphMaterialPipelinesTests.cpp tests/IblTests.cpp tests/LightTests.cpp tests/MaterialTests.cpp tests/MeshOptimizeTests.cpp tests/TangentTests.cpp tests/RenderSystemsTests.cpp tests/AssetJobTests.cpp tests/ReflectedTypesTests.cpp tests/GpuLayoutTests.cpp tests/TextureCompressionTests.cpp LIBS prismlab::render_import engine::core_study)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
@@ -85,7 +101,7 @@ if(PRISMLAB_BUILD_APPS)
         vulkan/VulkanLoader.cpp vulkan/VulkanDevice.cpp vulkan/VulkanCommands.cpp vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
-    target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})
+    target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::render_import prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})
     # Native Vulkan backend: the Khronos headers, volk and VulkanMemoryAllocator are vendored (thirdparty/vulkan, thirdparty/volk,
     # thirdparty/vma); volk loads the entry points at run time from the loader SDL opens (VK_NO_PROTOTYPES), so nothing links
     # against a Vulkan library. Third-party Vulkan plumbing, compiled without our warning flags (the versions Godot ships, see
@@ -147,11 +163,15 @@ if(PRISMLAB_BUILD_APPS)
         endif()
         find_program(PRISMLAB_PYTHON NAMES python3 python)
         if(PRISMLAB_PYTHON)
+            # Every shader and include of the folder (the same set the script globs), and the script itself: a new shader
+            # needs no list edit, and a changed flag in the script reruns it (the script's stamp then rebuilds every blob).
+            file(GLOB PRISMLAB_SHADER_SOURCES CONFIGURE_DEPENDS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.hlsli")
             add_custom_target(
                 prismlab_render_shaders ALL
                 COMMAND ${PRISMLAB_PYTHON} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "${PRISMLAB_SHADER_OUTPUT}" ${PRISMLAB_DXC_MISSING_ARGUMENT}
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Forward.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Cull.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Hiz.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Pbr.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PbrLighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/Particles.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/MsdfText.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ForwardBindless.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ForwardShading.hlsli"
+                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
@@ -226,6 +246,20 @@ if(PRISMLAB_BUILD_APPS)
                 )
             endforeach()
         endforeach()
+        # The native Vulkan pictures again with the frame graph's planned barriers (PRISMLAB_PLANNED_BARRIERS=1): the same stored
+        # images must match with the switch on, and the run fails if a planned layout disagreed with the backend's tracking.
+        foreach(picture IN LISTS PRISMLAB_RENDER_PICTURES)
+            string(REPLACE "|" ";" picture "${picture}")
+            list(GET picture 0 pictureName)
+            list(GET picture 1 pictureOption)
+            list(GET picture 2 pictureFile)
+            list(GET picture 3 pictureTimeout)
+            prismlab_add_gpu_case(
+                prismlab_render_${pictureName}_vulkan_planned TIMEOUT ${pictureTimeout}
+                COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/${pictureFile}" --backend vulkan
+                ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
+            )
+        endforeach()
         if(PRISMLAB_BUILD_TESTS)
             # Native Vulkan with each capability tier forced off (and all of them at once): the fallback paths must give the same
             # pictures and the same culling result as the tiers.
@@ -273,6 +307,13 @@ if(PRISMLAB_BUILD_APPS)
                 DEFINITIONS
                     PRISMLAB_TEST_FONT="${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf"
                     PRISMLAB_TEXT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden"
+            )
+            # GPU culling and Hi-Z occlusion with the frame graph's planned barriers (native Vulkan): the same checks must pass.
+            prismlab_add_gpu_case(
+                prismlab_render_gpu_cull_vulkan_planned COMMAND prismlab_render_gpu_cull_test --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
+            )
+            prismlab_add_gpu_case(
+                prismlab_render_occlusion_vulkan_planned COMMAND prismlab_render_occlusion_test --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
             )
             # The tiers off, for the programs that report a culling result.
             foreach(tier bindless buffer-address indirect-count transient aliasing async-compute timestamps pipeline-cache all)

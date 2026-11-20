@@ -23,6 +23,8 @@ const char* const USAGE =
     "  --no-cache             ignore and do not write the cache manifest\n"
     "  --check                write nothing; exit 1 when an output is stale\n"
     "  --components           also write entity store component rows for .Component structs and <target>.components.natvis\n"
+    "  --systems <file>       a file with //[[meta::system]] tags (repeatable): writes <stem>.systems.inl and\n"
+    "                         MetaRegisterSystems_<target>(entities::Schedule&) in the registry file\n"
     "  --time                 print timing and counts\n"
     "  -v, --verbose          print every written file\n"
     "  --version\n";
@@ -110,7 +112,7 @@ int main(int argc, char** argv)
             return &args[++i];
         };
         if (a == "--out-dir" || a == "--target" || a == "--include-root" || a == "--depfile" || a == "--stamp" ||
-            a == "--variant" || a == "--jobs")
+            a == "--variant" || a == "--jobs" || a == "--systems")
         {
             const std::string* v = value(a.c_str());
             if (!v)
@@ -140,6 +142,10 @@ int main(int argc, char** argv)
             else if (a == "--jobs")
             {
                 options.m_JobCount = static_cast<unsigned>(std::strtoul(v->c_str(), nullptr, 10));
+            }
+            else if (a == "--systems")
+            {
+                options.m_SystemInputs.push_back(*v);
             }
             else if (*v == "table")
             {

@@ -4,6 +4,7 @@
 // recording sees what the prepare wrote. tests/FrameGraphPrepareGpuTest.cpp checks the same through ExecuteFrameGraph and RenderScene.
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -23,7 +24,7 @@ constexpr auto OVERLAP_TIMEOUT = std::chrono::seconds(10);
 
 FrameGraphTextureDesc MakeTargetDesc(const char* name)
 {
-    return { .m_DebugName = name, .m_Width = TEXTURE_SIZE, .m_Height = TEXTURE_SIZE, .m_Format = FrameGraphTextureFormat::RGBA8 };
+    return { .m_DebugName = name, .m_Width = TEXTURE_SIZE, .m_Height = TEXTURE_SIZE, .m_Format = TextureFormat::RGBA8 };
 }
 
 void DoNotRecord(const FrameGraphPassContext&)
@@ -31,24 +32,20 @@ void DoNotRecord(const FrameGraphPassContext&)
 }
 
 // A pass drawing to its own imported target, which is marked as an output when `isOutput` (otherwise nothing reads the pass and it is culled).
-void AddTargetPass(FrameGraph& graph, const char* name, bool isOutput, FrameGraphPrepareCallback prepare)
+void AddTargetPass(FrameGraph& graph, const char* name, bool isOutput, const std::function<void()>& prepare)
 {
     const FrameGraphTexture target = ImportTexture(graph, MakeTargetDesc(name), false, 1);
     if (isOutput)
     {
         MarkOutput(graph, target);
     }
-    AddPass
-    (
-        graph,
-        name,
-        [target](FrameGraphPassBuilder& builder)
-        {
-            WriteColorAttachment(builder, target, { .m_HasClear = true });
-        },
-        std::move(prepare),
-        DoNotRecord
-    );
+    FrameGraphPassBuilder builder = BeginPass(graph, name);
+    WriteColorAttachment(builder, target, { .m_HasClear = true });
+    if (prepare)  // an empty function: a pass without CPU work
+    {
+        SetPassPrepare(builder, prepare);
+    }
+    SetPassExecute(builder, DoNotRecord);
 }
 
 // Blocks until `other` is set, or the timeout passes: only another thread running at the same time can set it.
@@ -146,7 +143,7 @@ TEST_CASE(OneJobPerSurvivingPrepareAndNoneWithoutPrepare)
         names.push_back("Prepared" + std::to_string(i));
         AddTargetPass(graph, names.back().c_str(), true, [&] { runs.fetch_add(1); });
     }
-    AddTargetPass(graph, "NoPrepare", true, FrameGraphPrepareCallback{});
+    AddTargetPass(graph, "NoPrepare", true, std::function<void()>{});
     TEST_REQUIRE(CompileFrameGraph(graph, pool));
     const u64 executedBefore = jobSystem.Stats().m_ExecutedCount;
     TEST_CHECK(RunFrameGraphPrepares(graph, context) == PREPARED_PASS_COUNT);
@@ -243,7 +240,7 @@ TEST_CASE(ARecordCallbackSeesWhatItsOwnPrepareWrote)
     TEST_REQUIRE(CompileFrameGraph(graph, pool));
     TEST_CHECK(RunFrameGraphPrepares(graph, context) == 1);
     const FrameGraphPassContext passContext = { .m_Graph = &graph, .m_PassIndex = 0, .m_GpuPool = nullptr };
-    graph.m_Passes[0].m_Execute(passContext);
+    graph.m_Passes[0].m_Execute(passContext, graph.m_Passes[0].m_ExecuteData);
     TEST_CHECK(seen == PREPARED_VALUE);
 }
 

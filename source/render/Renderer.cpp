@@ -356,19 +356,62 @@ bool RenderScene(
         // buffer that does not exist.
         if (renderer.m_GeometryVersion != meshes.m_GeometryVersion)
         {
-            const u64 vertexBytes = static_cast<u64>(meshes.m_Vertices.size()) * sizeof(Vertex);
-            const u64 indexBytes = static_cast<u64>(meshes.m_Indices.size()) * sizeof(u32);
-            const bool areGrown =
-                GrowBuffer(device, renderer.m_Vertices, renderer.m_VertexBytes, vertexBytes, BUFFER_USAGE_VERTEX, "Vertices") !=
-                    BufferGrowth::FAILED &&
-                GrowBuffer(device, renderer.m_Indices, renderer.m_IndexBytes, indexBytes, BUFFER_USAGE_INDEX, "Indices") !=
-                    BufferGrowth::FAILED;
-            if (!areGrown)
+            const u64 vertexCount = meshes.m_Vertices.size();
+            const u64 indexCount = meshes.m_Indices.size();
+            const BufferGrowth vertexGrowth = GrowBuffer
+            (
+                device,
+                renderer.m_Vertices,
+                renderer.m_VertexBytes,
+                vertexCount * sizeof(Vertex),
+                BUFFER_USAGE_VERTEX,
+                "Vertices"
+            );
+            const BufferGrowth indexGrowth = vertexGrowth == BufferGrowth::FAILED
+                                                 ? BufferGrowth::FAILED
+                                                 : GrowBuffer
+                                                   (
+                                                       device,
+                                                       renderer.m_Indices,
+                                                       renderer.m_IndexBytes,
+                                                       indexCount * sizeof(u32),
+                                                       BUFFER_USAGE_INDEX,
+                                                       "Indices"
+                                                   );
+            if (vertexGrowth == BufferGrowth::FAILED || indexGrowth == BufferGrowth::FAILED)
             {
                 return AbandonFrame(device);
             }
-            UploadToBuffer(device, renderer.m_Vertices, 0, meshes.m_Vertices.data(), static_cast<u32>(vertexBytes));
-            UploadToBuffer(device, renderer.m_Indices, 0, meshes.m_Indices.data(), static_cast<u32>(indexBytes));
+            // Only the rows appended since the last upload (MeshTable only appends): streaming N meshes in uploads each once,
+            // not the whole table N times. A recreated buffer, or a table that did not grow (replaced), is uploaded whole.
+            if (vertexGrowth == BufferGrowth::RECREATED || vertexCount <= renderer.m_MirroredVertexCount)
+            {
+                renderer.m_MirroredVertexCount = 0;
+            }
+            if (indexGrowth == BufferGrowth::RECREATED || indexCount <= renderer.m_MirroredIndexCount)
+            {
+                renderer.m_MirroredIndexCount = 0;
+            }
+            const u64 firstVertex = renderer.m_MirroredVertexCount;
+            const u64 firstIndex = renderer.m_MirroredIndexCount;
+            UploadToBuffer
+            (
+                device,
+                renderer.m_Vertices,
+                static_cast<u32>(firstVertex * sizeof(Vertex)),
+                meshes.m_Vertices.data() + firstVertex,
+                static_cast<u32>((vertexCount - firstVertex) * sizeof(Vertex))
+            );
+            UploadToBuffer
+            (
+                device,
+                renderer.m_Indices,
+                static_cast<u32>(firstIndex * sizeof(u32)),
+                meshes.m_Indices.data() + firstIndex,
+                static_cast<u32>((indexCount - firstIndex) * sizeof(u32))
+            );
+            renderer.m_MirroredVertexCount = vertexCount;
+            renderer.m_MirroredIndexCount = indexCount;
             renderer.m_GeometryVersion = meshes.m_GeometryVersion;
         }
         if (renderer.m_MaterialVersion != materials.m_Version)
@@ -635,7 +678,7 @@ bool RenderScene(
         { .m_DebugName = "Preview",
           .m_Width = renderer.m_Width,
           .m_Height = renderer.m_Height,
-          .m_Format = FrameGraphTextureFormat::RGBA8 },
+          .m_Format = TextureFormat::RGBA8 },
         false,
         PackTextureHandle(renderer.m_ColorTarget)
     );
@@ -723,24 +766,6 @@ bool RenderScene(
     {
         // CPU path: cull, sort and stream are this pass's prepare job; it writes the scratch, the stream and these stats, which
         // only this pass's recording reads. A GPU phase has nothing to prepare (its cull is a compute pass).
-        FrameGraphPrepareCallback prepare;
-        if (phaseSet < 0)
-        {
-            prepare = [&]()
-            {
-                PrepareDrawStreamSystem
-                (
-                    renderer.m_Context,
-                    instances,
-                    materials,
-                    cullView,
-                    renderer.m_Scratch,
-                    renderer.m_DrawStream,
-                    stats
-                );
-                stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, meshes);
-            };
-        }
         AddPass
         (
             graph,
@@ -761,7 +786,7 @@ bool RenderScene(
                         { .m_DebugName = "Depth",
                           .m_Width = renderer.m_Width,
                           .m_Height = renderer.m_Height,
-                          .m_Format = FrameGraphTextureFormat::D32F }
+                          .m_Format = TextureFormat::D32F }
                     );
                 }
                 FrameGraphAttachmentDesc depthAttachment = { .m_KeepsContents = !isFirst, .m_HasClear = isFirst };
@@ -780,9 +805,26 @@ bool RenderScene(
                 else
                 {
                     readIf(builder, instanceRowsBuffer);
+                    SetPassPrepare
+                    (
+                        builder,
+                        [&]()
+                        {
+                            PrepareDrawStreamSystem
+                            (
+                                renderer.m_Context,
+                                instances,
+                                materials,
+                                cullView,
+                                renderer.m_Scratch,
+                                renderer.m_DrawStream,
+                                stats
+                            );
+                            stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, meshes);
+                        }
+                    );
                 }
             },
-            std::move(prepare),
             [&, phaseSet, drawsParticles](const FrameGraphPassContext&)
             {
                 recordForward(phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr, drawsParticles);
@@ -882,7 +924,7 @@ bool RenderScene(
                         { .m_DebugName = levelName.c_str(),
                           .m_Width = HizLevelExtent(renderer.m_Width, level),
                           .m_Height = HizLevelExtent(renderer.m_Height, level),
-                          .m_Format = FrameGraphTextureFormat::R32F }
+                          .m_Format = TextureFormat::R32F }
                     );
                     WriteStorageTexture(builder, hizLevels[level]);
                 },

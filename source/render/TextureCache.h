@@ -20,8 +20,9 @@
 
 namespace render
 {
-    constexpr u32 TEXTURE_CACHE_VERSION =
-        2;  // part of the key: bump it when files are written differently (1 was PLTX)
+    // Part of the key: bump it when files are written differently or the key changes (1 was PLTX; 3: the key hashes one
+    // TextureFormat instead of a codec and an sRGB flag).
+    constexpr u32 TEXTURE_CACHE_VERSION = 3;
 
     // A 64-bit FNV-1a hash of the source pixels, size, role, format, quality and the cache version: the file name and the stale check.
     u64 MakeTextureCacheKey(
@@ -29,7 +30,7 @@ namespace render
         u32 width,
         u32 height,
         TextureRole role,
-        TextureFormatChoice format,
+        TextureFormat format,
         CompressionQuality quality
     );
 
@@ -55,7 +56,7 @@ namespace render
         u32 width,
         u32 height,
         TextureRole role,
-        TextureFormatChoice format,
+        TextureFormat format,
         const CompressOptions& options,
         CompressedTexture& texture,
         bool* wasCached

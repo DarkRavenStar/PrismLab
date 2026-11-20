@@ -394,7 +394,7 @@ The native Vulkan backend is that second implementation; it is selected at run t
 The renderer, frame graph and shaders above the `Device` boundary stay as they are, because they see only handles and the functions in `Device.h`.
 A frame graph feature that needs such a capability would first become an optional capability flag in `Capabilities`.
 The SDL GPU path is the fallback.
-Metal on Apple platforms is not built and not run (no preset, evidence level 0).
+Metal on Apple platforms is not built and not run (there is no preset for it).
 
 ## Status
 

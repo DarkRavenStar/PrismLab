@@ -13,8 +13,8 @@
 //
 // Two backends run the per-frame part (propagation of world matrices and visibility); the tables stay the document in both:
 //   SceneBackend::DOD  the level-order kernel below (ParallelFor per level),
-//   SceneBackend::ENTITIES  an engine/entities world mirrors the rows (scene/entities/EntityMirror.h) and its schedule propagates; a scene deeper
-//                      than ENTITIES_MAX_HIERARCHY_DEPTH, or a build without engine/entities (PRISMLAB_WITH_ENTITIES off), falls back to DOD.
+//   SceneBackend::ENTITIES  an engine/entities world mirrors the rows (scene/entities/EntityMirror.h) and its hierarchy pass propagates (any
+//                      depth); a build without engine/entities (PRISMLAB_WITH_ENTITIES off) falls back to DOD.
 // The default comes from the CMake option PRISMLAB_SCENE_BACKEND (dod or entities); SetSceneBackend switches one scene at run time.
 //
 // Rows move only inside FlushStructure (Update and every row reader call it): CreateNode appends, SetParent edits the parent
@@ -96,7 +96,7 @@ META_STRUCT(inspect)
 struct NodeRecord
 {
     std::string m_Name;
-    LocalTransform m_Local;
+    LocalTransformComponent m_Local;
     bool m_IsVisible = true;
 
     META_PROPERTY(tooltip = "Index of the model instance this node draws, 4294967295 for none")
@@ -141,9 +141,12 @@ META_STRUCT()
 struct SceneTables
 {
     u32 m_FileVersion = SCENE_FILE_VERSION;
+    // reflect::LayoutHashOf(scene::LocalTransformComponent) of the build that wrote the file (SceneToJson); 0 in files
+    // written before the hash existed. SceneFromJson compares it with its own and reports a change (SceneCheck::m_Message).
+    u64 m_LocalsLayoutHash = 0;
     std::vector<std::string> m_Names;
     std::vector<u32> m_Parents;  // row of the parent, NO_ROW for a root
-    std::vector<LocalTransform> m_Locals;
+    std::vector<LocalTransformComponent> m_Locals;
     std::vector<u8> m_IsVisible;
     std::vector<u32> m_ModelInstances;  // index into render::ModelAsset::m_Instances, NO_LINK for none
     std::vector<u32> m_SourceNodes;  // index into render::ModelAsset::m_Nodes (the glTF node), NO_LINK for none
@@ -156,7 +159,7 @@ struct NodeDesc
 {
     NodeHandle m_Parent = {};
     std::string m_Name = {};
-    LocalTransform m_Local = {};
+    LocalTransformComponent m_Local = {};
     bool m_IsVisible = true;
     u32 m_ModelInstance = NO_LINK;
     u32 m_SourceNode = NO_LINK;
@@ -189,7 +192,7 @@ bool GetNodeRecord(SceneTables& scene, NodeHandle node, NodeRecord& out);
 // Writes name, local transform and visibility (the model links too); marks the row dirty.
 bool SetNodeRecord(SceneTables& scene, NodeHandle node, const NodeRecord& record);
 bool SetName(SceneTables& scene, NodeHandle node, std::string name);
-bool SetLocal(SceneTables& scene, NodeHandle node, const LocalTransform& local);
+bool SetLocal(SceneTables& scene, NodeHandle node, const LocalTransformComponent& local);
 bool SetVisible(SceneTables& scene, NodeHandle node, bool isVisible);
 
 // ------------------------------------------------------------------------------------------------ selection (editor)

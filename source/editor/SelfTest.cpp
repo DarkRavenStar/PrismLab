@@ -691,7 +691,7 @@ void PreOutlinerPropagate(TestContext& context, i32 caseFrame)
     if (caseFrame == 1)
     {
         OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-        scene::LocalTransform local;
+        scene::LocalTransformComponent local;
         local.m_Position[0] = 5.0f;
         scene::EditSetLocal(panel.m_Scene, panel.m_History, g_Outliner.m_Arm, local);
         local.m_Position[1] = 2.0f;

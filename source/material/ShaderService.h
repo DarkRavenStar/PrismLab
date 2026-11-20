@@ -80,7 +80,7 @@ struct ShaderServiceDesc
 
 struct ShaderService;
 
-// DXC location: $PRISMLAB_DXC, $VULKAN_SDK/Bin/dxc(.exe), PATH, then the newest C:/VulkanSDK/*/Bin/dxc.exe on Windows.
+// DXC location: $PRISMLAB_DXC, $VULKAN_SDK/Bin/dxc(.exe), PATH. No install folder is searched: the Vulkan SDK installer sets VULKAN_SDK.
 // Empty when none is found (compiles then fail with a clear error; tests skip).
 std::string FindDxc();
 

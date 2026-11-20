@@ -99,6 +99,32 @@ void DefineUntouchedLayouts(VulkanDevice& vk)
     }
 }
 
+// Planned barriers: true when the frame graph recorded the transitions of the pass that begins now (RecordVulkanTransitions),
+// so no full barrier is needed here. Consumed: a second pass inside the same graph pass gets the full barrier again.
+bool ConsumePlannedPassEntry(VulkanDevice& vk)
+{
+    const bool isPlanned = vk.m_IsInPlannedBarriers && vk.m_IsPassEntryPlanned;
+    vk.m_IsPassEntryPlanned = false;
+    return isPlanned;
+}
+
+// Moves a pass's attachment or storage texture to `layout`. With planned barriers the plan has done it already; a texture in
+// another layout is a planning error: counted (tests expect none) and fixed with a full barrier, so the frame stays correct.
+void TransitionForPass(Device& device, VulkanTexture& texture, VkImageLayout layout, bool isDiscard)
+{
+    VulkanDevice& vk = *device.m_Vulkan;
+    if (!vk.m_IsInPlannedBarriers)
+    {
+        Transition(vk.m_CommandBuffer, texture, layout, isDiscard);
+        return;
+    }
+    if (texture.m_Layout != layout)
+    {
+        ++device.m_PlannedLayoutMismatchCount;
+        Transition(vk.m_CommandBuffer, texture, layout);
+    }
+}
+
 VulkanTexture* FindTexture(Device& device, TextureHandle handle)
 {
     if (core::FindHandlePoolItem(device.m_Textures, handle) == nullptr)
@@ -951,7 +977,10 @@ bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc)
         return false;
     }
     DefineUntouchedLayouts(vk);
-    FullBarrier(vk.m_CommandBuffer);
+    if (!ConsumePlannedPassEntry(vk))
+    {
+        FullBarrier(vk.m_CommandBuffer);
+    }
     VkRenderingAttachmentInfo colors[MAX_COLOR_ATTACHMENTS] = {};
     VkRenderingAttachmentInfo depth = { .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
     u32 width = 0;
@@ -976,7 +1005,7 @@ bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc)
             CORE_LOG_ERROR("render: render pass colour attachment %u is not a valid texture", c);
             return false;
         }
-        Transition(vk.m_CommandBuffer, *texture, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, attachment.m_LoadOp != LoadOp::LOAD);
+        TransitionForPass(device, *texture, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, attachment.m_LoadOp != LoadOp::LOAD);
         colors[c] = { .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
                       .imageView = texture->m_AttachmentView,
                       .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -996,7 +1025,7 @@ bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc)
             CORE_LOG_ERROR("render: render pass depth attachment is not a valid texture");
             return false;
         }
-        Transition(vk.m_CommandBuffer, *texture, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, desc.m_Depth.m_LoadOp != LoadOp::LOAD);
+        TransitionForPass(device, *texture, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, desc.m_Depth.m_LoadOp != LoadOp::LOAD);
         depth.imageView = texture->m_AttachmentView;
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         depth.loadOp = toLoad(desc.m_Depth.m_LoadOp);
@@ -1041,7 +1070,8 @@ void EndVulkanRenderPass(Device& device)
     {
         PopVulkanDebugGroup(device);
     }
-    for (u32 i = 0; i < vk.m_PassAttachmentCount; ++i)
+    // With planned barriers the attachments stay where they are: the next pass's planned transitions move them.
+    for (u32 i = 0; i < vk.m_PassAttachmentCount && !vk.m_IsInPlannedBarriers; ++i)
     {
         if (VulkanTexture* texture = FindTexture(device, vk.m_PassAttachments[i]))
         {
@@ -1090,7 +1120,8 @@ void BindVulkanVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* 
     VulkanDevice& vk = *device.m_Vulkan;
     VkBuffer native[MAX_VERTEX_SLOTS] = {};
     VkDeviceSize offsets[MAX_VERTEX_SLOTS] = {};
-    for (u32 i = 0; i < count && i < MAX_VERTEX_SLOTS; ++i)
+    const u32 boundCount = std::min(count, MAX_VERTEX_SLOTS);  // the arrays hold MAX_VERTEX_SLOTS entries
+    for (u32 i = 0; i < boundCount; ++i)
     {
         const VulkanBuffer* buffer = FindBuffer(device, buffers[i]);
         if (buffer == nullptr)
@@ -1100,7 +1131,7 @@ void BindVulkanVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* 
         }
         native[i] = buffer->m_Buffer;
     }
-    vkCmdBindVertexBuffers(vk.m_CommandBuffer, firstSlot, count, native, offsets);
+    vkCmdBindVertexBuffers(vk.m_CommandBuffer, firstSlot, boundCount, native, offsets);
 }
 
 void BindVulkanIndexBuffer(Device& device, BufferHandle handle)
@@ -1261,7 +1292,11 @@ bool BeginVulkanComputePass
         }
         // An aliased storage texture is written first in a frame (a frame-graph transient): its old contents are not needed.
         const bool isFirstWrite = texture->m_IsAliased && texture->m_StorageWriteFrame != vk.m_FrameIndex;
-        if (texture->m_Layout == VK_IMAGE_LAYOUT_UNDEFINED || isFirstWrite)
+        if (vk.m_IsInPlannedBarriers)
+        {
+            TransitionForPass(device, *texture, VK_IMAGE_LAYOUT_GENERAL, false);  // the plan discarded a first write already
+        }
+        else if (texture->m_Layout == VK_IMAGE_LAYOUT_UNDEFINED || isFirstWrite)
         {
             Transition(vk.m_CommandBuffer, *texture, VK_IMAGE_LAYOUT_GENERAL, true);
         }
@@ -1269,7 +1304,10 @@ bool BeginVulkanComputePass
         vk.m_ComputeReadWriteTextures[i] = readWriteTextures[i];
     }
     vk.m_ComputeReadWriteTextureCount = readWriteTextureCount;
-    FullBarrier(vk.m_CommandBuffer);
+    if (!ConsumePlannedPassEntry(vk))
+    {
+        FullBarrier(vk.m_CommandBuffer);
+    }
     for (u32 i = 0; i < readWriteBufferCount; ++i)
     {
         vk.m_ComputeReadWrite[i] = readWriteBuffers[i];
@@ -1311,7 +1349,10 @@ void EndVulkanComputePass(Device& device)
     {
         return;
     }
-    FullBarrier(vk.m_CommandBuffer);
+    if (!vk.m_IsInPlannedBarriers)  // planned: the next graph pass's transitions (or the next compute pass's barrier) follow
+    {
+        FullBarrier(vk.m_CommandBuffer);
+    }
     vk.m_IsComputePassOpen = false;
 }
 
@@ -1413,6 +1454,196 @@ void EndVulkanGpuTimer(Device& device)
         return;
     }
     vkCmdWriteTimestamp2(vk.m_CommandBuffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, vk.m_TimestampPool, 3 + 2 * timer);
+}
+
+// ------------------------------------------------------------------------------------------------ planned barriers
+// The frame graph's planned transitions (ResourceState.h) in Vulkan's synchronization2 terms: one vkCmdPipelineBarrier2 per
+// graph pass with an image barrier per texture row and a buffer barrier per buffer row, instead of a full barrier at every
+// pass boundary. The values map one to one; ALL_COMMANDS and MEMORY_* are the conservative entry and exit states.
+namespace
+{
+VkPipelineStageFlags2 ToVulkanStages(PipelineStageFlags stages)
+{
+    struct StageBit
+    {
+        PipelineStageFlags m_Stage;
+        VkPipelineStageFlags2 m_Vulkan;
+    };
+    constexpr StageBit STAGE_BITS[] = {
+        { PipelineStageFlags::DRAW_INDIRECT, VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT },
+        { PipelineStageFlags::VERTEX_INPUT, VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT },
+        { PipelineStageFlags::VERTEX_SHADER, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT },
+        { PipelineStageFlags::FRAGMENT_SHADER, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT },
+        { PipelineStageFlags::EARLY_FRAGMENT_TESTS, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT },
+        { PipelineStageFlags::LATE_FRAGMENT_TESTS, VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT },
+        { PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT },
+        { PipelineStageFlags::COMPUTE_SHADER, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT },
+        { PipelineStageFlags::COPY, VK_PIPELINE_STAGE_2_COPY_BIT },
+        { PipelineStageFlags::ALL_COMMANDS, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT },
+    };
+    VkPipelineStageFlags2 result = VK_PIPELINE_STAGE_2_NONE;
+    for (const StageBit& bit : STAGE_BITS)
+    {
+        result |= HasFlag(stages, bit.m_Stage) ? bit.m_Vulkan : VK_PIPELINE_STAGE_2_NONE;
+    }
+    return result;
+}
+
+VkAccessFlags2 ToVulkanAccess(AccessFlags access)
+{
+    struct AccessBit
+    {
+        AccessFlags m_Access;
+        VkAccessFlags2 m_Vulkan;
+    };
+    constexpr AccessBit ACCESS_BITS[] = {
+        { AccessFlags::INDIRECT_COMMAND_READ, VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT },
+        { AccessFlags::INDEX_READ, VK_ACCESS_2_INDEX_READ_BIT },
+        { AccessFlags::VERTEX_ATTRIBUTE_READ, VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT },
+        { AccessFlags::UNIFORM_READ, VK_ACCESS_2_UNIFORM_READ_BIT },
+        { AccessFlags::SHADER_SAMPLED_READ, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT },
+        { AccessFlags::SHADER_STORAGE_READ, VK_ACCESS_2_SHADER_STORAGE_READ_BIT },
+        { AccessFlags::SHADER_STORAGE_WRITE, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT },
+        { AccessFlags::COLOR_ATTACHMENT_READ, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT },
+        { AccessFlags::COLOR_ATTACHMENT_WRITE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT },
+        { AccessFlags::DEPTH_ATTACHMENT_READ, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT },
+        { AccessFlags::DEPTH_ATTACHMENT_WRITE, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT },
+        { AccessFlags::TRANSFER_READ, VK_ACCESS_2_TRANSFER_READ_BIT },
+        { AccessFlags::TRANSFER_WRITE, VK_ACCESS_2_TRANSFER_WRITE_BIT },
+        { AccessFlags::MEMORY_READ, VK_ACCESS_2_MEMORY_READ_BIT },
+        { AccessFlags::MEMORY_WRITE, VK_ACCESS_2_MEMORY_WRITE_BIT },
+    };
+    VkAccessFlags2 result = VK_ACCESS_2_NONE;
+    for (const AccessBit& bit : ACCESS_BITS)
+    {
+        result |= HasFlag(access, bit.m_Access) ? bit.m_Vulkan : VK_ACCESS_2_NONE;
+    }
+    return result;
+}
+
+// The Vulkan layout of a planned layout for this texture. A compute-writable texture rests in GENERAL and its descriptors are
+// written with GENERAL, so it is sampled in GENERAL too.
+VkImageLayout ToVulkanLayout(TextureLayout layout, const VulkanTexture& texture)
+{
+    switch (layout)
+    {
+        case TextureLayout::UNDEFINED:
+            return VK_IMAGE_LAYOUT_UNDEFINED;
+        case TextureLayout::EXTERNAL:
+            return texture.m_RestingLayout;
+        case TextureLayout::COLOR_ATTACHMENT:
+            return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        case TextureLayout::DEPTH_ATTACHMENT:
+            return VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        case TextureLayout::SHADER_READ:
+            return texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL ? VK_IMAGE_LAYOUT_GENERAL
+                                                                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        case TextureLayout::STORAGE:
+            return VK_IMAGE_LAYOUT_GENERAL;
+        case TextureLayout::TRANSFER_SOURCE:
+            return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        case TextureLayout::TRANSFER_DESTINATION:
+            return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    }
+    return VK_IMAGE_LAYOUT_UNDEFINED;
+}
+}  // namespace
+
+void BeginVulkanPlannedBarriers(Device& device)
+{
+    VulkanDevice& vk = *device.m_Vulkan;
+    vk.m_IsInPlannedBarriers = true;
+    vk.m_IsPassEntryPlanned = false;
+}
+
+void EndVulkanPlannedBarriers(Device& device)
+{
+    VulkanDevice& vk = *device.m_Vulkan;
+    vk.m_IsInPlannedBarriers = false;
+    vk.m_IsPassEntryPlanned = false;
+}
+
+void RecordVulkanTransitions(Device& device, const ResourceTransition* transitions, u32 count)
+{
+    VulkanDevice& vk = *device.m_Vulkan;
+    if (vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen)
+    {
+        CORE_LOG_ERROR("render: planned transitions recorded inside a pass");
+        return;
+    }
+    vk.m_IsPassEntryPlanned = true;  // even with no rows: the plan says the next pass needs no barrier
+    vk.m_PlannedImageBarriers.clear();
+    vk.m_PlannedBufferBarriers.clear();
+    for (u32 i = 0; i < count; ++i)
+    {
+        const ResourceTransition& transition = transitions[i];
+        const VkPipelineStageFlags2 srcStages = ToVulkanStages(transition.m_Before.m_Stages);
+        const VkAccessFlags2 srcAccess = ToVulkanAccess(transition.m_Before.m_Access);
+        const VkPipelineStageFlags2 dstStages = ToVulkanStages(transition.m_After.m_Stages);
+        const VkAccessFlags2 dstAccess = ToVulkanAccess(transition.m_After.m_Access);
+        VulkanTexture* texture = core::IsNullHandle(transition.m_Texture) ? nullptr : FindTexture(device, transition.m_Texture);
+        if (texture != nullptr)
+        {
+            // The plan's before layout should be the layout this backend tracked; if not, the tracked one is the truth (the
+            // barrier stays valid) and the disagreement is counted. UNDEFINED discards and needs no agreement.
+            VkImageLayout oldLayout = ToVulkanLayout(transition.m_Before.m_Layout, *texture);
+            if (oldLayout != VK_IMAGE_LAYOUT_UNDEFINED && oldLayout != texture->m_Layout)
+            {
+                ++device.m_PlannedLayoutMismatchCount;
+                oldLayout = texture->m_Layout;
+            }
+            const VkImageLayout newLayout = ToVulkanLayout(transition.m_After.m_Layout, *texture);
+            vk.m_PlannedImageBarriers.push_back
+            (
+                { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+                  .srcStageMask = srcStages,
+                  .srcAccessMask = srcAccess,
+                  .dstStageMask = dstStages,
+                  .dstAccessMask = dstAccess,
+                  .oldLayout = oldLayout,
+                  .newLayout = newLayout,
+                  .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                  .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                  .image = texture->m_Image,
+                  .subresourceRange = { .aspectMask = texture->m_Aspect,
+                                        .baseMipLevel = 0,
+                                        .levelCount = VK_REMAINING_MIP_LEVELS,
+                                        .baseArrayLayer = 0,
+                                        .layerCount = VK_REMAINING_ARRAY_LAYERS } }
+            );
+            texture->m_Layout = newLayout;
+            continue;
+        }
+        VulkanBuffer* buffer = core::IsNullHandle(transition.m_Buffer) ? nullptr : FindBuffer(device, transition.m_Buffer);
+        if (buffer != nullptr)
+        {
+            vk.m_PlannedBufferBarriers.push_back
+            (
+                { .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+                  .srcStageMask = srcStages,
+                  .srcAccessMask = srcAccess,
+                  .dstStageMask = dstStages,
+                  .dstAccessMask = dstAccess,
+                  .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                  .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                  .buffer = buffer->m_Buffer,
+                  .offset = 0,
+                  .size = VK_WHOLE_SIZE }
+            );
+        }
+    }
+    if (vk.m_PlannedImageBarriers.empty() && vk.m_PlannedBufferBarriers.empty())
+    {
+        return;
+    }
+    const VkDependencyInfo dependency = {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .bufferMemoryBarrierCount = static_cast<u32>(vk.m_PlannedBufferBarriers.size()),
+        .pBufferMemoryBarriers = vk.m_PlannedBufferBarriers.data(),
+        .imageMemoryBarrierCount = static_cast<u32>(vk.m_PlannedImageBarriers.size()),
+        .pImageMemoryBarriers = vk.m_PlannedImageBarriers.data(),
+    };
+    vkCmdPipelineBarrier2(vk.m_CommandBuffer, &dependency);
 }
 }  // namespace vulkan
 }  // namespace render

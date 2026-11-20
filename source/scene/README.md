@@ -16,12 +16,12 @@ The editor's Outliner panel ([source/editor/OutlinerPanel.h](../editor/OutlinerP
 
 | File | What |
 |---|---|
-| [Transform.h](Transform.h) | `LocalTransform` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine` |
+| [Transform.h](Transform.h) | `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine` |
 | [Scene.h](Scene.h) / [Scene.cpp](Scene.cpp) | `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks |
 | [SceneHistory.h](SceneHistory.h) / [SceneHistory.cpp](SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility; groups |
 | [ModelScene.h](ModelScene.h) / [ModelScene.cpp](ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
-| [entities/EntityScene.h](entities/EntityScene.h) / [entities/EntityScene.cpp](entities/EntityScene.cpp) | `EntityScene`: the same scene on `engine/entities` (objects as entities; lights, cameras, probes and meshes as optional components; `Selected` / `Hovered` tags; destroy cascade; extraction into the renderer's `InstanceTable`) |
-| [entities/EntityComponents.h](entities/EntityComponents.h), [entities/EntitySystems.h](entities/EntitySystems.h) / [entities/EntitySystems.cpp](entities/EntitySystems.cpp) | its components, stages and systems (Gather / Compose per depth level tag) |
+| [entities/EntityScene.h](entities/EntityScene.h) / [entities/EntityScene.cpp](entities/EntityScene.cpp) | `EntityScene`: the same scene on `engine/entities` (objects as entities; lights, cameras, probes and meshes as optional components; `SelectedTag` / `HoveredTag` tags; destroy cascade; extraction into the renderer's `InstanceTable`) |
+| [entities/EntityComponents.h](entities/EntityComponents.h), [entities/EntitySystems.h](entities/EntitySystems.h) / [entities/EntitySystems.cpp](entities/EntitySystems.cpp) | its components, stages and systems (destroy cascade, hierarchy pass, extraction) |
 | [entities/EntityMirror.h](entities/EntityMirror.h) / [entities/EntityMirror.cpp](entities/EntityMirror.cpp) | `SceneBackend::ENTITIES`: `SceneTables` rows mirrored into an `EntityScene`, propagated by its schedule, written back |
 | [SceneJson.h](SceneJson.h) / [SceneJson.cpp](SceneJson.cpp) | save and load through reflection |
 | [tests/SceneTests.cpp](tests/SceneTests.cpp) | `prismlab_scene_tests` (CTest) |
@@ -33,10 +33,10 @@ In both cases the tables are the document (file, undo, outliner rows, renderer l
 
 | | `SceneBackend::DOD` | `SceneBackend::ENTITIES` |
 |---|---|---|
-| Storage of the frame data | runtime columns of `SceneTables`, rows sorted by depth | one entity per row in an `entities::World` (archetype columns), plus `SourceRow` |
-| Propagation | one `ParallelFor` per hierarchy level | a Gather and a Compose system per depth tag, ordered by their declared access, run by the world's schedule on the same `jobs::JobSystem` |
+| Storage of the frame data | runtime columns of `SceneTables`, rows sorted by depth | one entity per row in an `entities::World` (archetype columns), plus `SourceRowComponent` |
+| Propagation | one `ParallelFor` per hierarchy level | one system, the hierarchy pass: a depth-ordered index of the entities, walked band by band, each band serial or split across the same `jobs::JobSystem` |
 | Structural edit | counting sort of the rows at the next flush | the same flush, then the mirror is rebuilt |
-| Depth limit | `MAX_HIERARCHY_DEPTH` (4096) | `ENTITIES_MAX_HIERARCHY_DEPTH` (32); deeper scenes run the DOD kernel and count `m_EntityFallbackCount` |
+| Depth limit | `MAX_HIERARCHY_DEPTH` (4096) | none |
 
 Use the DOD tables when every row has the same shape and the work is one pass per level.
 The editor scene is like that today. See [BENCHMARKS.md](BENCHMARKS.md).
@@ -65,6 +65,45 @@ const entities::EntityHandle lamp = scene::CreateLight(world, { .m_Local = local
 scene::SetSelected(world, lamp, true);                      // a tag: the next flush moves the entity to another archetype
 scene::Update(world, deltaSeconds);                         // cascade, propagation, extraction
 ```
+
+## Hierarchy pass (entity store backend)
+
+The entity store backend propagates transforms with one system, `scene::PropagateHierarchySystem` ([entities/EntitySystems.cpp](entities/EntitySystems.cpp)).
+It reads one data-oriented index, the `HierarchyOrderSingleton` singleton ([entities/EntitySystems.h](entities/EntitySystems.h)):
+
+- `m_Entities` lists every scene object once, sorted by depth, so every parent comes before its children.
+- `m_ParentSlot` gives each slot its parent's slot.
+- `m_BandStarts` splits the slots into depth bands.
+- `m_World`, `m_Changed` and `m_IsShown` hold each slot's result, so a child reads its parent's matrix from a dense array instead of through a handle.
+
+The index is rebuilt only after a create, a reparent or a destroy: one counting pass over `ParentComponent` and one breadth-first walk from the roots.
+A transform edit only records the first band that has work.
+The pass then walks the bands in order from that band.
+A clean object whose parent did not move keeps its matrix.
+Every other object computes parent world times local and writes its `WorldTransformComponent` and `TransformStateComponent`.
+
+Inside one band no slot reads another, so a band can be split across jobs.
+`HierarchyPassMode` picks how: `AUTO` (the default) splits bands of `HIERARCHY_PARALLEL_MIN_ROWS` slots or more and runs smaller ones on the calling thread; `SERIAL` and `PARALLEL` force one way, for the benchmark.
+The result is the same bit for bit in every mode and at every worker count.
+
+This replaced one tag type and two systems per depth level (`DepthLevel<L>`, 62 function-template systems).
+With it went the 32-level depth limit and the archetype move of every object in a reparented subtree.
+A reparent now changes one `ParentComponent` value.
+
+How other engines do the same job:
+
+| Engine | How it orders parents before children | Source |
+|---|---|---|
+| Unity DOTS (Entities) | `ParentSystem` keeps a `Child` buffer on every parent; `LocalToWorldSystem` runs one job per root chunk and recurses down the `Child` buffers, skipping subtrees whose chunks did not change | [ParentSystem.cs](https://github.com/needle-mirror/com.unity.entities/blob/1ae23bf2e5b5388958f4410f4e8daa75a1cad620/Unity.Transforms/ParentSystem.cs), [LocalToWorldSystem.cs#L82-L141](https://github.com/needle-mirror/com.unity.entities/blob/1ae23bf2e5b5388958f4410f4e8daa75a1cad620/Unity.Transforms/LocalToWorldSystem.cs#L82-L141) |
+| Bevy | `propagate_parent_transforms` walks from the roots in parallel and hands deep subtrees to a work queue; `mark_dirty_trees` limits it to changed trees | [systems.rs#L109-L120, #L352-L370](https://github.com/bevyengine/bevy/blob/c6ab064c4095c6ecfc563be60e3b98b25299765e/crates/bevy_transform/src/systems.rs#L352-L370) |
+| Godot | no pass: `Node3D` marks its subtree dirty and computes the global transform on demand by walking up | [node_3d.cpp#L112-L139, #L640](https://github.com/godotengine/godot/blob/c8256a8ecec068340753869e423dd478c84ef167/scene/3d/node_3d.cpp#L112-L139) |
+| Blender | the depsgraph gives every object an evaluation node that depends on its parent's node; a task pool runs nodes whose inputs are done | [object_update.cc#L63](https://github.com/blender/blender/blob/62bb346af911fa00a5e576d0830f6e115e36333c/source/blender/blenkernel/intern/object_update.cc#L63), [deg_eval.cc#L111-L122](https://github.com/blender/blender/blob/62bb346af911fa00a5e576d0830f6e115e36333c/source/blender/depsgraph/intern/eval/deg_eval.cc#L111-L122) |
+| PrismLab DOD kernel | rows sorted by depth, one `ParallelFor` per level | [Scene.cpp](Scene.cpp) (`UpdateTransforms`) |
+
+We keep the DOD kernel's layout and put it inside the entity store as one resource.
+reference engine and Bevy need child lists on every parent and pointer-chasing recursion; the depth-sorted index needs neither, and a parent read is an array read.
+reference engine's lazy walk-up costs a walk per read; Blender's per-object task graph costs a task per object.
+Both suit a few hundred objects better than 100 000.
 
 ## How the data is laid out
 

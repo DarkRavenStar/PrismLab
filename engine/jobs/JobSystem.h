@@ -1,4 +1,5 @@
 // engine/jobs/JobSystem.h
+// Guide: docs/learn/04-job-system.md
 // JobSystem: per-thread work-stealing deques, caller-owned counters, help-while-wait, inline mode (0 workers).
 // Paradigm: mixed file, labelled per type below.
 //   Job, Counter, JobStats, JobSystemDesc: DOD (plain records, no behaviour; the job is one fixed 64-byte row).

@@ -190,13 +190,13 @@ namespace
                     }
                     const render::FrameGraphTexture color = render::CreateTransientTexture(
                         builder, { .m_DebugName = "Color", .m_Width = 1920, .m_Height = 1080,
-                                   .m_Format = render::FrameGraphTextureFormat::RGBA16F });
+                                   .m_Format = render::TextureFormat::RGBA16F });
                     render::WriteColorAttachment(builder, color, { .m_HasClear = true });
                     if (p % 4 == 0)
                     {
                         const render::FrameGraphTexture depth = render::CreateTransientTexture(
                             builder, { .m_DebugName = "Depth", .m_Width = 1920, .m_Height = 1080,
-                                       .m_Format = render::FrameGraphTextureFormat::D32F });
+                                       .m_Format = render::TextureFormat::D32F });
                         render::WriteDepthAttachment(builder, depth, { .m_HasClear = true });
                     }
                     // Every eighth pass writes a texture nobody reads: culled.

@@ -92,7 +92,7 @@ Same machine and compiler, 2026-11-08, `scene_bench --repeat 7 --backend both` a
 `entities` is `SceneBackend::ENTITIES`. The rows are mirrored into an `EntityScene`, propagated by its schedule and written back ([entities/EntityMirror.h](entities/EntityMirror.h)).
 Both give the same world matrices.
 The scene tests run on each backend against the same reference.
-`BackendSwitchGivesTheSameWorldsAndFallsBackWhenTooDeep` compares the two checksums.
+`BackendSwitchGivesTheSameWorldsAtAnyDepth` compares the two checksums (it was `BackendSwitchGivesTheSameWorldsAndFallsBackWhenTooDeep` until 2026-11-21).
 The bench's `same` column only checks each backend against its own first pass.
 Best of 7, in milliseconds.
 `full` = every row dirty, and `sparse` = 1 percent edited.
@@ -132,6 +132,73 @@ Reading the tables:
   On the wide shape at 1 000 000 nodes it takes 54 ms serial and 10 ms with 8 workers.
 - A structural edit rebuilds the whole mirror.
   It takes 4 to 13 times the DOD flush: 473 against 81 ms at 1 000 000 nodes, flat.
-- Scenes deeper than 32 levels run the DOD kernel on the entity store backend, so both columns match.
-  The 1000-chain shape at 100 000 and 1 000 000 nodes is such a scene.
+- Scenes deeper than 32 levels ran the DOD kernel on the entity store backend, so both columns matched.
+  The 1000-chain shape at 100 000 and 1 000 000 nodes was such a scene.
+  Since 2026-11-21 the entity store backend has no depth limit; the next section has its numbers.
 - An idle scene costs nothing on either backend.
+
+## Hierarchy pass against the per-level systems (entity store backend)
+
+On 2026-11-21 one hierarchy pass replaced the per-depth-level systems of the entity store backend ([README.md](README.md), section "Hierarchy pass (entity store backend)").
+Same machine and compiler as above, under the machine lock's timing hold.
+`before` is commit `ef00c81`: a `DepthLevel<L>` tag and a gather and a compose system per level, at most 32 levels.
+`after` is `refactor/entities-hierarchy-pass`: one depth-ordered index and one system, in its default `AUTO` mode.
+`dod` is the DOD kernel of the same `after` run, for scale.
+`scene_bench --repeat 7 --backend both --sizes 10000,100000,1000000`, best of 7, in milliseconds.
+`(fallback)` marks a `before` row that ran the DOD kernel because the scene was deeper than 32 levels.
+
+| Shape | Nodes | Levels | serial full before | serial full after | 8w full before | 8w full after | 8w sparse before | 8w sparse after | dod 8w full |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| flat | 10000 | 1 | 0.121 | 0.107 | 0.080 | 0.054 | 0.058 | 0.031 | 0.010 |
+| wide (x16) | 10000 | 5 | 0.502 | 0.152 | 0.205 | 0.137 | 0.132 | 0.053 | 0.042 |
+| narrow (x2) | 10000 | 14 | 0.509 | 0.153 | 0.297 | 0.138 | 0.200 | 0.060 | 0.077 |
+| 1000 chains | 10000 | 10 | 0.466 | 0.149 | 0.303 | 0.132 | 0.209 | 0.067 | 0.081 |
+| flat | 100000 | 1 | 1.165 | 1.178 | 0.236 | 0.232 | 0.150 | 0.137 | 0.057 |
+| wide (x16) | 100000 | 6 | 4.952 | 1.598 | 0.867 | 0.463 | 0.576 | 0.228 | 0.157 |
+| narrow (x2) | 100000 | 17 | 5.365 | 1.640 | 1.236 | 0.633 | 0.656 | 0.268 | 0.251 |
+| 1000 chains | 100000 | 100 | 0.863 (fallback) | 1.637 | 0.867 (fallback) | 1.241 | 0.419 (fallback) | 0.912 | 0.859 |
+| flat | 1000000 | 1 | 15.566 | 15.514 | 5.890 | 8.064 | 1.107 | 1.397 | 1.635 |
+| wide (x16) | 1000000 | 6 | 53.682 | 19.333 | 10.015 | 8.004 | 8.841 | 6.723 | 1.629 |
+| narrow (x2) | 1000000 | 20 | 54.624 | 19.645 | 10.135 | 8.630 | 11.205 | 9.507 | 1.823 |
+| 1000 chains | 1000000 | 1000 | 8.997 (fallback) | 19.614 | 8.853 (fallback) | 15.579 | 8.751 (fallback) | 13.555 | 8.919 |
+
+Structural edit on the entity store backend: one node created under a root, propagated, destroyed, propagated (8 workers, best of 7, ms).
+
+| Shape | Nodes | before | after | dod |
+|---|---:|---:|---:|---:|
+| flat | 10000 | 5.106 | 3.950 | 0.624 |
+| wide (x16) | 10000 | 4.478 | 3.817 | 0.587 |
+| flat | 100000 | 42.986 | 34.545 | 6.473 |
+| wide (x16) | 100000 | 48.196 | 38.846 | 9.519 |
+| flat | 1000000 | 492.204 | 427.044 | 78.646 |
+| wide (x16) | 1000000 | 539.488 | 471.987 | 122.093 |
+| 1000 chains | 1000000 | 121.949 (fallback) | 481.142 | 125.102 |
+
+The scene's own frame, `entities_scene_bench --frames 30` ([bench/EntitySceneBench.cpp](bench/EntitySceneBench.cpp)), 100 000 objects in 5 levels, median of 30 frames, ms.
+`moved` moves every root, so every object recomposes and is extracted again; `idle` edits nothing.
+
+| Workers | moved before | moved after | idle before | idle after | plain arrays moved | plain arrays idle |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 4.623 | 1.935 | 1.295 | 0.093 | 1.796 | 0.178 |
+| 1 | 2.796 | 1.383 | 0.738 | 0.097 | 1.328 | 0.127 |
+| 8 | 1.459 | 1.153 | 0.316 | 0.093 | 0.944 | 0.100 |
+
+The pass modes at 100 000 objects in 5 levels, 8 workers, propagation only (median of 30 frames): `SERIAL` 1.024 ms, `PARALLEL` 0.275 ms, `AUTO` 0.296 ms.
+At 0 workers all three take about 1.1 ms.
+
+Reading the tables:
+- With 5 to 20 levels the hierarchy pass is faster than the per-level systems:
+  - 2.8 to 3.3 times faster on a full serial update (53.7 against 19.3 ms at 1 000 000 nodes, wide).
+  - 1.2 to 2.3 times faster with 8 workers (10.0 against 8.0 ms at 1 000 000 nodes, wide).
+  - 1.2 to 3.3 times faster on a sparse edit.
+- An idle frame of the scene is 3.4 to 14 times faster (1.295 against 0.093 ms at 0 workers): the pass skips every band before the first change, and the per-level systems ran a gather and a compose system per level even when nothing moved.
+- A structural edit is 1.1 to 1.3 times faster.
+- The flat shape at 1 000 000 nodes is 1.4 times slower with 8 workers (5.9 against 8.1 ms) and 1.3 times slower on a sparse edit.
+  One band holds every object.
+  **Unverified** cause: the pass finds each object's columns through the entity table, where the old system walked the archetype chunks in order.
+- The 1000-chain shape now runs on the entity store backend instead of the DOD kernel.
+  It is 1.4 to 2.2 times slower than the DOD kernel there (15.6 against 8.9 ms at 1 000 000 nodes, 8 workers): in `AUTO` a band under `HIERARCHY_PARALLEL_MIN_ROWS` (8192) objects runs on one thread, and each of the 1000 bands holds 1000.
+- The entity store backend is still slower than the DOD kernel on every shape: 1.4 to 5.4 times slower with 8 workers (8.0 against 1.6 ms at 1 000 000 nodes, wide), 1.2 times on the scene's moved frame at 8 workers.
+  So the DOD backend stays the default (`PRISMLAB_SCENE_BACKEND=dod`).
+- Memory is not measured here.
+  The index holds per object a slot entity (8 bytes), a parent slot and an index-to-slot entry (4 bytes each), a world matrix (48 bytes) and two flags; the `DepthLevel<L>` tags and the `ParentWorld` component it replaced are gone.

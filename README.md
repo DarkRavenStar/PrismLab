@@ -1,14 +1,63 @@
 # PrismLab
 
-PrismLab is a node-based material and scene editor with a GPU-driven PBR renderer. It is built on a small data-oriented C++20 engine.
-In the editor you draw a node graph that uses the OpenPBR parameter names. PrismLab compiles it to HLSL (DXIL and SPIR-V) and shows the result live in a viewport.
-Rendering uses SDL3's GPU API, so the same code runs on Direct3D 12 and Vulkan (a native Vulkan 1.3 backend sits beside it).
+PrismLab is a node-based material and scene editor with a GPU-driven PBR renderer.
+It is built on a small data-oriented C++20 engine: an archetype entity store, a work-stealing job system, reflection generated at build time by `metagen`, and a renderer with a frame graph over native Vulkan 1.3 and SDL GPU (Direct3D 12 and Vulkan).
+In the editor you draw a node graph that uses the OpenPBR parameter names.
+PrismLab compiles it to HLSL (DXIL and SPIR-V) and shows the result live in a viewport.
 
 ![Material graph with a live PBR preview](docs/screenshots/pbr_live.png)
 
+The picture above is the editor's `pbr` scene.
+Every screenshot in this repository can be made again without a display: `prismlab_editor --scene pbr --screenshot out.png` renders headless and writes one PNG (see [docs/RUNNING.md](docs/RUNNING.md)).
+
+## Quick start
+
+On Windows, with the [prerequisites](docs/BUILDING.md#prerequisites) installed (Visual Studio 2022 C++ build tools, CMake 3.25 or newer, Ninja on `PATH`, Git, Python 3 and the Vulkan SDK; `clang-format` is optional):
+
+```powershell
+git clone --recursive <repository URL> prismlab
+cd prismlab
+python -I tools/check.py --fast
+```
+
+`check.py --fast` configures, builds and tests the `msvc` preset, starts the editor headless once, and prints a table of the results.
+Then start the editor:
+
+```powershell
+build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
+```
+
+Or build by hand: `tools\vsdev.cmd` loads the Visual Studio environment and runs the command given after it, from any shell:
+
+```powershell
+tools\vsdev.cmd cmake --preset msvc
+tools\vsdev.cmd cmake --build --preset msvc
+tools\vsdev.cmd ctest --preset msvc
+```
+
+In a Visual Studio developer prompt the plain `cmake` and `ctest` commands work without the prefix.
+
+Before a commit, run every compiler that is installed: `python -I tools/check.py --compilers all`.
+Linux, Android, OpenHarmony, MinGW GCC, clang and zig builds are described in [docs/BUILDING.md](docs/BUILDING.md).
+
+## Documentation
+
+Start at [docs/README.md](docs/README.md).
+It leads to:
+
+| Page | What it answers |
+|---|---|
+| [Building](docs/BUILDING.md) | prerequisites, every CMake preset, Windows, Linux, Android and OpenHarmony, build options |
+| [Running](docs/RUNNING.md) | the editor and its scenes, headless and screenshot modes, `prismlab_render`, `prismlab_cli`, profiling |
+| [Testing](docs/TESTING.md) | `tools/check.py` and each flag, CTest, GPU tests, golden images, sanitizers, benchmarks and how to read them |
+| [Engine layers](docs/ENGINE_LAYERS.md) | each layer in a few lines with a code example and its module README |
+| [Tools](docs/TOOLS.md) | `metagen`, `codeformat`, the VS Code extension and the check scripts |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | the errors people hit and what to do |
+| [Architecture](docs/ARCHITECTURE.md) | layers, ownership, jobs, reflection, profiling and the frame graph across the code |
+
 ## What is in it
 
-- **Node editor**: pan and zoom canvas, node library with search, inspector generated from reflected types, undo and redo through graph command groups, mini map.
+- **Node editor**: pan and zoom canvas, node library with search, inspector generated from reflected types, an undo tree with a History panel, mini map.
 - **Material compiler** (`source/material`): turns the node graph into HLSL.
   It folds constants and removes common subexpressions and dead code.
   A CPU interpreter checks the generated shader.
@@ -17,6 +66,7 @@ Rendering uses SDL3's GPU API, so the same code runs on Direct3D 12 and Vulkan (
   The official MaterialX library reads, validates and writes the files; nodes, inputs and outputs that have no mapping are listed in the import report as warnings.
   Use the File menu in the editor, or `prismlab_cli --import-mtlx` / `--export-mtlx` on the command line.
 - **Renderer** (`source/render`):
+  - Two GPU backends behind one device API: native Vulkan 1.3 (with feature tiers such as bindless and indirect count, each with a fallback) and SDL GPU on Direct3D 12 or Vulkan.
   - glTF 2.0 import: alpha mask and sorted alpha blending, KHR_texture_transform, samplers, emissive strength, IOR, specular, clearcoat.
   - Image based lighting.
   - Direct lights: directional, point and spot (KHR_lights_punctual), with a shadow-mapped sun.
@@ -24,14 +74,16 @@ Rendering uses SDL3's GPU API, so the same code runs on Direct3D 12 and Vulkan (
   - CPU and GPU frustum culling with indirect draws.
   - Two-phase Hi-Z occlusion culling.
   - GPU particles.
-  - Offscreen golden-image tests.
+  - Offscreen golden-image tests on every backend.
 - **Engine** (`engine/`):
-  - Core types and memory.
+  - Core types, allocators passed down by the caller, generational handles, SIMD math.
   - A lock-free work-stealing job system.
-  - A typed graph with undo.
-  - Reflection tables generated by `metagen`.
-  - An immediate-mode UI canvas.
-  - A profiler.
+  - An archetype entity store whose schedule is derived from each system's declared access.
+  - Reflection tables generated by `metagen`: inspector, JSON, binary documents, command-line flags.
+  - An undo tree for any reflected data.
+  - A typed node graph.
+  - An immediate-mode UI canvas with MSDF text.
+  - A profiler (Tracy, or in-process zone statistics).
 - **Tools** (`tools/`):
   - `metagen`, the code generator.
   - `codeformat`, the formatter.
@@ -45,48 +97,55 @@ Rendering uses SDL3's GPU API, so the same code runs on Direct3D 12 and Vulkan (
 | ![Frame graph](docs/screenshots/frame_graph.png) | ![Orange metal material](docs/screenshots/render_material_orange_metal.png) | ![Stress scene](docs/screenshots/stress-3d.png) |
 | Frame graph plan | Material preview | Stress scene |
 
-## Architecture
+## Architecture at a glance
 
 ```mermaid
 flowchart TD
-    subgraph app["source/"]
-        editor["editor: dock panels, node canvas, inspector"]
+    subgraph apps["applications"]
+        editor["editor: dock panels, node canvas, inspector, history"]
+        cli["cli: MaterialX and HLSL on the command line"]
+    end
+    subgraph domain["source/"]
         material["material: graph to HLSL compiler and interpreter"]
         scene["scene: editor scene as tables or entity store"]
-        render["render: SDL GPU renderer, frame graph, culling, glTF, IBL"]
+        render["render: Vulkan and SDL GPU device, frame graph, culling, glTF, IBL"]
     end
     subgraph engine["engine/"]
-        ui["ui: canvas and theme"]
-        graph["graph: typed node graph with undo"]
-        reflect["reflect: generated type tables, JSON"]
+        ui["ui: canvas, theme, MSDF text"]
+        graph["graph: typed node graph"]
+        undo["undo: undo tree"]
         entities["entities: archetype entity store"]
+        reflect["reflect: generated type tables, JSON, binary"]
         jobs["jobs: work-stealing job system"]
         profile["profile: zones and traces"]
-        core["core: types, memory, handles"]
+        platform["platform: threads, trace markers, assets, crash files"]
+        core["core: types, memory, handles, math"]
     end
     metagen["tools/metagen: generates the reflect tables"]
     editor --> material
     editor --> render
     editor --> ui
-    editor --> graph
     editor --> scene
+    cli --> material
     scene --> entities
     scene --> render
     material --> graph
-    material --> reflect
     render --> jobs
+    graph --> undo
+    undo --> reflect
     entities --> jobs
-    ui --> core
-    graph --> core
+    ui --> reflect
     reflect --> core
     jobs --> profile
-    profile --> core
+    profile --> platform
+    platform --> core
     metagen -.generates.-> reflect
 ```
 
 The code is data-oriented: public data structs, free functions, generational handles, no exceptions in core code, explicit error values.
-The coding standard with examples that compile and run as a test is in [docs/style](docs/style/README.md).
-The layers, ownership, and how jobs, reflection, profiling and the frame graph fit across them are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+A module links only to modules in its own or a lower layer; `tools/check_layers.py` enforces that in every check run.
+The full layer table and how jobs, reflection, profiling and the frame graph cross the layers are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The coding standard, with examples that compile and run as a test, is in [docs/style](docs/style/README.md).
 
 ## Module map
 
@@ -94,75 +153,14 @@ The layers, ownership, and how jobs, reflection, profiling and the frame graph f
 |---|---|
 | [engine/](engine/README.md) | Reusable engine modules: `core`, `platform`, `profile`, `jobs`, `compress`, `entities`, `graph`, `undo`, `reflect`, `ui`, `test` |
 | [source/editor](source/editor) | The editor application: panels, canvas document, entry point |
-| [source/material](source/material/README.md) | Material graph compiler and interpreter |
+| [source/material](source/material/README.md) | Material graph compiler and interpreter, MaterialX |
 | [source/scene](source/scene/README.md) | The editor scene as DOD tables or as an entity store world |
-| [source/render](source/render/README.md) | Renderer, frame graph, GPU culling, glTF and IBL |
+| [source/render](source/render/README.md) | Renderer, Vulkan backend, frame graph, GPU culling, glTF and IBL |
 | [source/cli](source/cli) | Command-line front end |
 | [tools/](tools/README.md) | `metagen`, `codeformat`, the VS Code extension, build and test scripts |
 | [platform/android](platform/android/README.md) | Android project template driven by `tools/android.py` |
-| [docs/](docs) | Architecture, coding standard, manual test list, platform status |
-| [thirdparty/](THIRD_PARTY_NOTICES.md) | SDL3, Dear ImGui, doctest, mimalloc (submodules) and vendored single-file libraries |
-
-## Build
-
-Clone with submodules (SDL3, Dear ImGui, doctest and mimalloc):
-
-```bash
-git clone --recursive https://github.com/<owner>/prismlab.git
-cd prismlab
-```
-
-You need CMake 3.25 or newer (3.22 for Android), Ninja or Visual Studio, Python 3 and a C++20 compiler.
-Shaders are compiled with DXC, which comes with the Vulkan SDK or the Windows SDK.
-`tools/compile_shaders.py` looks for it in `--dxc`, the `DXC` environment variable, `$VULKAN_SDK/Bin` and `PATH`; the editor's shader service reads `PRISMLAB_DXC` as well.
-
-### Windows
-
-```bash
-cmake --preset msvc
-cmake --build --preset msvc
-ctest --preset msvc
-build/msvc/bin/Debug/prismlab_editor.exe
-```
-
-Run `tools\vsdev.cmd` first (or use a Visual Studio developer prompt) when the compiler is not on `PATH`.
-Other presets: `window` (MinGW GCC), `clang-cl`, `clang`, `zig`.
-
-### Linux
-
-```bash
-sudo apt-get install ninja-build clang libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
-    libxfixes-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev \
-    libdrm-dev libgbm-dev libudev-dev
-cmake --preset linux-gcc
-cmake --build --preset linux-gcc
-ctest --preset linux-gcc
-```
-
-### Android
-
-Install the Android SDK, NDK and a JDK, then:
-
-```bash
-python -I tools/android.py doctor
-python -I tools/android.py build --abi arm64-v8a
-```
-
-### Everything at once
-
-`python -I tools/check.py --compilers all` configures, builds, tests, smoke-runs and checks the executable manifests for every installed compiler, then prints a matrix.
-
-## Run
-
-```bash
-prismlab_editor --scene pbr                       # material graph with live preview
-prismlab_editor --scene pbr --screenshot out.png  # headless: write one frame and exit
-prismlab_render --scene stress --bench --instances 100000 --frames 200
-prismlab_cli --import-mtlx wall.mtlx --export-mtlx wall_openpbr.mtlx   # read MaterialX, report what is unsupported, convert
-```
-
-[docs/MANUAL_TESTING.md](docs/MANUAL_TESTING.md) lists the commands to try and what to expect.
-[docs/PLATFORM_STATUS.md](docs/PLATFORM_STATUS.md) lists what works on which platform.
+| [docs/](docs/README.md) | Building, running, testing, engine layers, tools, troubleshooting, architecture, coding standard |
+| [thirdparty/](THIRD_PARTY_NOTICES.md) | SDL3, Dear ImGui, doctest, mimalloc (submodules) and vendored libraries |
 
 ## Licence
 

@@ -491,7 +491,7 @@ def anonymous_namespace_report():
 
 
 def find_spirv_val():
-    """spirv-val from the Vulkan SDK ($VULKAN_SDK/Bin, or the newest C:/VulkanSDK/*/Bin) or PATH; None when not installed."""
+    """spirv-val from the Vulkan SDK ($VULKAN_SDK/Bin) or PATH; None when not installed."""
     return tool_common.find_vulkan_tool("spirv-val")
 
 

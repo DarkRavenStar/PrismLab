@@ -68,7 +68,7 @@ render::FrameGraphDebugView MakeDemoFrameGraph()
     FrameGraph graph;
     FrameGraphPool pool;
     ResetFrameGraph(graph);
-    const FrameGraphExecuteCallback noExecute = [](const FrameGraphPassContext&)
+    const auto noExecute = [](const FrameGraphPassContext&)
     {
     };
     const FrameGraphTexture backbuffer =
@@ -90,7 +90,7 @@ render::FrameGraphDebugView MakeDemoFrameGraph()
                 { .m_DebugName = "ShadowMap",
                   .m_Width = 1024,
                   .m_Height = 1024,
-                  .m_Format = FrameGraphTextureFormat::D32F }
+                  .m_Format = TextureFormat::D32F }
             );
             WriteDepthAttachment(builder, shadow, { .m_HasClear = true, .m_ClearValue = { 1.0f } });
         },
@@ -109,12 +109,12 @@ render::FrameGraphDebugView MakeDemoFrameGraph()
                 { .m_DebugName = "SceneColor",
                   .m_Width = 1280,
                   .m_Height = 720,
-                  .m_Format = FrameGraphTextureFormat::RGBA16F }
+                  .m_Format = TextureFormat::RGBA16F }
             );
             depth = CreateTransientTexture
             (
                 builder,
-                { .m_DebugName = "Depth", .m_Width = 1280, .m_Height = 720, .m_Format = FrameGraphTextureFormat::D32F }
+                { .m_DebugName = "Depth", .m_Width = 1280, .m_Height = 720, .m_Format = TextureFormat::D32F }
             );
             WriteColorAttachment(builder, sceneColor, { .m_HasClear = true });
             WriteDepthAttachment(builder, depth, { .m_HasClear = true, .m_ClearValue = { 1.0f } });
@@ -145,7 +145,7 @@ render::FrameGraphDebugView MakeDemoFrameGraph()
                 { .m_DebugName = "BloomHalf",
                   .m_Width = 640,
                   .m_Height = 360,
-                  .m_Format = FrameGraphTextureFormat::RGBA16F }
+                  .m_Format = TextureFormat::RGBA16F }
             );
             WriteColorAttachment(builder, bloom, { .m_HasClear = true });
         },
@@ -251,7 +251,7 @@ void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& vi
             // Textures are squares (depth: diamonds); buffers (imported tables, cull results, history) are circles.
             row.m_Type = r ? ui::SocketType::TEXTURE : ui::SocketType::MASK;
             row.m_Shape = !r ? ui::SocketShape::CIRCLE
-                             : (r->m_Format == render::FrameGraphTextureFormat::D32F ? ui::SocketShape::DIAMOND
+                             : (r->m_Format == render::TextureFormat::D32F ? ui::SocketShape::DIAMOND
                                                                                      : ui::SocketShape::SQUARE);
             row.m_HasValue = false;
             resourceSockets.push_back({ passIndex, name, output, static_cast<u32>(panel.m_Sockets.size()) });

@@ -1,4 +1,5 @@
 // source/render/GltfImport.h
+// Guide: docs/learn/07-asset-import.md
 // glTF 2.0 importer (.gltf, .glb, embedded or external buffers and images) on cgltf and stb_image. Host-free: it produces a
 // ModelAsset (ModelAsset.h) and never touches the GPU, so it is tested on every compiler.
 //

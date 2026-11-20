@@ -87,7 +87,7 @@ void PermuteColumn(std::vector<T>& column, const std::vector<u32>& newRow, u32 n
 struct PropagateColumns
 {
     const u32* m_Parents = nullptr;
-    const LocalTransform* m_Locals = nullptr;
+    const LocalTransformComponent* m_Locals = nullptr;
     const u8* m_IsVisible = nullptr;
     core::Affine* m_Worlds = nullptr;
     u8* m_LocalDirty = nullptr;
@@ -573,7 +573,7 @@ bool SetName(SceneTables& scene, NodeHandle node, std::string name)
     return true;
 }
 
-bool SetLocal(SceneTables& scene, NodeHandle node, const LocalTransform& local)
+bool SetLocal(SceneTables& scene, NodeHandle node, const LocalTransformComponent& local)
 {
     const u32 row = RowOfNoFlush(scene.m_Runtime, node);
     if (row == NO_ROW)

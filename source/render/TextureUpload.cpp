@@ -14,24 +14,6 @@ namespace render
                  .m_Astc4x4 = capabilities.m_SupportsAstc4x4 };
     }
 
-    TextureFormat ToTextureFormat(TextureFormatChoice choice)
-    {
-        switch (choice.m_Codec)
-        {
-            case TextureCodec::RGBA8:
-                return choice.m_IsSrgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8;
-            case TextureCodec::BC7:
-                return choice.m_IsSrgb ? TextureFormat::BC7_SRGB : TextureFormat::BC7;
-            case TextureCodec::BC5:
-                return TextureFormat::BC5;
-            case TextureCodec::BC4:
-                return TextureFormat::BC4;
-            case TextureCodec::ASTC_4X4:
-                return choice.m_IsSrgb ? TextureFormat::ASTC_4X4_SRGB : TextureFormat::ASTC_4X4;
-        }
-        return TextureFormat::NONE;
-    }
-
     TextureHandle CreateTextureFromCompressed(Device& device, const CompressedTexture& texture, const char* debugName)
     {
         if (texture.m_Levels.empty())
@@ -43,7 +25,7 @@ namespace render
             { .m_DebugName = debugName,
               .m_Width = texture.m_Width,
               .m_Height = texture.m_Height,
-              .m_Format = ToTextureFormat(texture.m_Format),
+              .m_Format = texture.m_Format,
               .m_MipLevels = static_cast<u32>(texture.m_Levels.size()),
               .m_IsSampledOnly = true }
         );

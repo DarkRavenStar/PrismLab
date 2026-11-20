@@ -21,6 +21,17 @@
 
 namespace render
 {
+// Working arrays of ExecuteFrameGraph, kept across frames so a steady frame allocates nothing (cleared, never freed).
+struct FrameGraphExecutorScratch
+{
+    std::vector<u8> m_NeedsMemory;  // per pool slot: loaded, stored, sampled or read back this frame
+    std::vector<u64> m_SlotBytes;  // aliasing tier: per pool slot, the memory requirements
+    std::vector<u64> m_SlotAlignments;
+    std::vector<TextureDesc> m_SlotDescs;
+    std::vector<u64> m_SlotOffsets;  // aliasing tier: per pool slot, its offset in the block
+    std::vector<ResourceTransition> m_Transitions;  // planned barriers: one compiled pass's rows, resolved to device handles
+};
+
 // The GPU textures of the pool slots, parallel to FrameGraphPool::m_Slots.
 struct FrameGraphGpuPool
 {
@@ -33,6 +44,7 @@ struct FrameGraphGpuPool
     u64 m_UnaliasedBytes = 0;  // what the aliased slots would take as separate allocations
     u64 m_AliasedBytes = 0;  // the block
     std::vector<std::string> m_DebugNames;  // keeps the names alive
+    FrameGraphExecutorScratch m_Scratch;
 };
 
 struct FrameGraphExecuteResult

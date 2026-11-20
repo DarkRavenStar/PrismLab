@@ -1,0 +1,162 @@
+# Running PrismLab
+
+A build makes three programs in `build/<preset>/bin/<config>/`: the editor, the renderer tool and the command-line tool.
+The examples use the `msvc` Debug build; replace the folder with the one of your preset (see [BUILDING.md](BUILDING.md#what-a-build-produces)).
+`prismlab_editor` and `prismlab_cli` print their flags with `--help`; the flags of `prismlab_render` are in the table below.
+
+## Contents
+
+- [The editor](#the-editor)
+- [Headless runs and screenshots](#headless-runs-and-screenshots)
+- [Editor flags](#editor-flags)
+- [prismlab_render](#prismlab_render)
+- [prismlab_cli](#prismlab_cli)
+- [Profiling](#profiling)
+- [Android](#android)
+
+## The editor
+
+```powershell
+build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
+```
+
+| Scene | What opens |
+|---|---|
+| `pbr` | a material graph with the live PBR preview, compiled to HLSL as you edit ([picture](screenshots/pbr_live.png)) |
+| `pbr_error` | the same graph with an error, to see how errors are shown ([picture](screenshots/pbr_error.png)) |
+| `material` | the "copper" material: 12 nodes, 13 links, two frames ([picture](screenshots/material.png)) |
+| `showcase` | every node card state: selected, errored, bypassed, collapsed, with preview ([picture](screenshots/showcase.png)) |
+| `stress` | 200 nodes of every socket type, frames and reroutes; the status bar shows the frame time ([picture](screenshots/stress.png)) |
+| `empty` | an empty canvas |
+
+Without `--scene` the editor opens `pbr`, or `material` when the build has no material catalogue.
+A build without the material library (reflection off, as on Android) offers only `material`, `stress`, `showcase` and `empty`.
+
+Things to try:
+
+| Do | Result |
+|---|---|
+| mouse wheel over the canvas | zoom at the cursor, 10 percent per notch |
+| middle-button drag, or two fingers on a touch screen | pan |
+| left-drag on empty canvas | box select; left-drag a node moves it |
+| drag from a socket and drop on empty canvas | create a connected node |
+| `Shift+A`, `Ctrl+P` | add a node, command palette |
+| `X`, `M` | delete, bypass |
+| `Ctrl+J`, `Home`, `.` | frame the selection, fit all, fit the selection |
+| `Ctrl+Z`, `Ctrl+Shift+Z` | undo and redo; the History panel shows the undo tree and its branches |
+| click a node | the Inspector shows its inputs; edit a value and watch the node and the preview |
+| File > Import MaterialX..., Export MaterialX... | MaterialX interchange |
+| Help > Tours | guided tours that build a graph step by step ([WRITING_TOURS.md](WRITING_TOURS.md)) |
+| View menu | mini map, grid, zoom, "Reset panel layout" |
+
+[MANUAL_TESTING.md](MANUAL_TESTING.md) walks through every feature with the result to expect and a picture to compare with.
+
+## Headless runs and screenshots
+
+The editor runs without a display when it only has to render: `--smoke`, `--selftest` and `--screenshot` use SDL's dummy video driver and a hidden window.
+
+```powershell
+build/msvc/bin/Debug/prismlab_editor.exe --smoke                                            # prints "smoke ok: 3 frames, driver dummy, scene pbr"
+build/msvc/bin/Debug/prismlab_editor.exe --selftest                                         # scripted canvas checks, one line each, then a summary
+build/msvc/bin/Debug/prismlab_editor.exe --scene pbr --screenshot out.png                   # one PNG, 1920x1080 by default
+build/msvc/bin/Debug/prismlab_editor.exe --scene showcase --screenshot out.png --after 5 --size 1600x900
+build/msvc/bin/Debug/prismlab_editor.exe --demo link --screenshot link.png --after 6        # a scripted interaction: link, box, hover, menu
+build/msvc/bin/Debug/prismlab_editor.exe --open history --screenshot history.png            # focus a panel first
+python -I tools/scene_screenshots.py --compilers msvc                                       # every scene, checked, into build/screenshots
+```
+
+`--after N` renders N frames before the picture is taken (default 8).
+`--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `stress` or `stress-3d`.
+The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
+
+## Editor flags
+
+The flags are generated from the reflected struct `editor::AppOptions` ([source/editor/AppOptions.h](../source/editor/AppOptions.h)).
+Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones, a short alias (`--screenshot out.png`).
+
+| Alias | Long form | Meaning |
+|---|---|---|
+| `--scene NAME` | `--app.scene` | demo scene to open |
+| `--screenshot FILE` | `--app.screenshot-path` | render headless and write the last frame as a PNG |
+| `--after N` | `--app.screenshot-after-frames` | frames before the screenshot |
+| `--size WxH` | `--app.size` | window or screenshot size |
+| `--smoke` | `--app.is-smoke-run` | render a few frames headless and exit |
+| `--selftest` | `--app.is-self-test` | run the scripted self test headless and exit |
+| `--demo NAME` | `--app.demo-name` | scripted demo: `link`, `box`, `hover`, `menu` |
+| `--open PANEL` | `--app.open-panel` | panel or popup to open on the first frames |
+| `--select 1,2` | `--app.select-nodes` | nodes to select on the first frame |
+| `--zoom Z`, `--focus N` | `--app.zoom`, `--app.focus-node` | first-frame view |
+| `--reset-layout` | `--app.should-reset-layout` | rebuild the default dock layout even when `imgui.ini` has one |
+| `--renderer NAME` | `--app.renderer-name` | SDL renderer: `gpu`, `software`, ...; headless runs default to `software` |
+| `--scene-backend dod\|entities` | `--app.scene-backend` | scene transform propagation on DOD tables or on the entity store |
+| `--jobs N` | `--app.worker-thread-count` | job system workers: `-1` = hardware threads minus one, `0` = everything on the main thread (easy to step through) |
+| `--tour FILE`, `--tour-steps N` | `--app.tour-path`, `--app.tour-step-count` | start a guided tour and press Next N times |
+| `--report-timing` | `--app.should-report-timing` | print frame timings at exit |
+| `--profile` | `--app.should-start-profiler` | start the Tracy client |
+| `--zone-summary FILE` | `--app.zone-summary-path` | write a per-zone timing table (count, total, median, p99) |
+
+## prismlab_render
+
+The renderer without the editor: no window and no input, everything offscreen.
+It is what the GPU tests run, and the way to benchmark the renderer.
+
+```powershell
+build/msvc/bin/Debug/prismlab_render.exe --caps                                              # backend, device and every Vulkan tier with its state
+build/msvc/bin/Debug/prismlab_render.exe --preview sphere.png --roughness 0.3 --metallic 1
+build/msvc/bin/Debug/prismlab_render.exe --viewer grid --screenshot grid.png                  # PBR model viewer, material grid in the procedural sky
+build/msvc/bin/Debug/prismlab_render.exe --viewer model.glb --env sky --screenshot model.png   # any glTF 2.0 file (.gltf or .glb)
+build/msvc/bin/Debug/prismlab_render.exe --viewer lit-grid --light sun --shadow on --screenshot lit.png
+build/msvc/bin/Debug/prismlab_render.exe --scene stress --instances 100000 --frames 200 --bench
+build/msvc/bin/Debug/prismlab_render.exe --golden-check source/render/tests/golden/preview_sphere.png
+```
+
+| Flag | Meaning |
+|---|---|
+| `--backend vulkan\|sdlgpu\|direct3d12\|sdlgpu-vulkan` | the GPU backend; default: native Vulkan when its probe passes, else SDL GPU |
+| `--disable-tier bindless,indirect-count,...` | force the fallback of Vulkan feature tiers (`all` turns every tier off) |
+| `--shaders DIR` | the compiled shaders, default `shaders/` next to the program |
+| `--preview FILE`, `--shape S`, `--size N`, `--color r,g,b`, `--metallic M`, `--roughness R` | the material preview written as a PNG |
+| `--screenshot FILE` | the picture of the viewer or the stress scene |
+| `--viewer grid\|lit-grid\|alpha-blend\|clearcoat-transform\|normal-map\|FILE` | the model viewer's scene |
+| `--env sky\|FILE.hdr`, `--yaw R`, `--pitch R`, `--size N` | environment and camera of the viewer |
+| `--light model\|none\|sun\|point\|spot[,...]`, `--shadow on\|off`, `--shadow-size N`, `--sun-scale S` | direct lights of the viewer |
+| `--tangents on\|off` | vertex tangents of the `normal-map` scene |
+| `--particles N`, `--models a.glb,b.glb` | GPU particles; models instanced in the stress scene |
+| `--lods N` | simplified levels of detail per primitive of an imported model |
+| `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench` | the stress scene and its benchmark; `--frame-graph` prints the frame graph plan |
+| `--golden-check FILE`, `--viewer-golden FILE`, ... `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
+| `--actual-dir DIR` | golden checks also save the rendered image in DIR |
+| `--stdout-file FILE` | write the output to a file and end it with `EXIT=<code>` (for Android, which has no console) |
+
+Exit code 77 means skipped: no suitable GPU, or no compiled shaders.
+Options are parsed in [source/render/tools/RenderTool.cpp](../source/render/tools/RenderTool.cpp); its header comment describes the modes.
+`PRISMLAB_VULKAN_VALIDATION=1` loads the Vulkan validation layer.
+
+## prismlab_cli
+
+```powershell
+build/msvc/bin/Debug/prismlab_cli.exe --version
+build/msvc/bin/Debug/prismlab_cli.exe --export-mtlx sample.mtlx                                  # the built-in "copper" sample (--sample NAME)
+build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx sample.mtlx --export-mtlx again.mtlx --hlsl sample.hlsl
+build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx source/material/tests/mtlx/standard_surface.mtlx
+```
+
+`--import-mtlx` reads a MaterialX file, compiles it and lists every node or input it could not map as a warning.
+`--material NAME` picks one material of a file that holds several.
+Exit code 0 is success, 1 a failed operation (the reason is on stderr), 2 a usage error.
+
+## Profiling
+
+PrismLab records zones through the `PROFILE_*` macros of [engine/profile](../engine/profile/README.md).
+
+- **Tracy.** Start the editor with `--profile`, then connect the Tracy profiler (or `tracy-capture`) to `127.0.0.1`.
+  Every job shows as a zone named after the job.
+  The Tracy client is built in when `ENGINE_PROFILER=tracy` (the default).
+- **Zone statistics without Tracy.** `--zone-summary zones.txt` writes a table of every zone: count, total, median and p99.
+- **Frame timings.** `--report-timing` prints the frame times at exit, for example `--scene stress --report-timing --screenshot out.png --after 30`.
+
+## Android
+
+`python -I tools/android.py run --abi x86_64 --args "--scene showcase"` builds the APK, starts the emulator without a window, launches the editor with those flags and saves the log and a screenshot under `build/android-logs`.
+`python -I tools/android.py render` runs `prismlab_render` on the device.
+See [BUILDING.md](BUILDING.md#android) and [PLATFORM_STATUS.md](PLATFORM_STATUS.md).

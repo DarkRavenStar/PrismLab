@@ -36,8 +36,8 @@ struct SceneEdit
     NodeHandle m_Node;
     NodeHandle m_ParentBefore;
     NodeHandle m_ParentAfter;
-    LocalTransform m_LocalBefore;
-    LocalTransform m_LocalAfter;
+    LocalTransformComponent m_LocalBefore;
+    LocalTransformComponent m_LocalAfter;
     u32 m_NameBefore = 0;  // index into m_Strings
     u32 m_NameAfter = 0;
     bool m_VisibleBefore = true;
@@ -63,7 +63,7 @@ void ClearHistory(SceneHistory& history);
 // inspector widget makes one undo step, not one per frame).
 bool EditRename(SceneTables& scene, SceneHistory& history, NodeHandle node, const std::string& name, bool isContinuation = false);
 SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle node, NodeHandle parent);
-bool EditSetLocal(SceneTables& scene, SceneHistory& history, NodeHandle node, const LocalTransform& local, bool isContinuation = false);
+bool EditSetLocal(SceneTables& scene, SceneHistory& history, NodeHandle node, const LocalTransformComponent& local, bool isContinuation = false);
 bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, bool isVisible);
 
 bool CanUndo(const SceneHistory& history);

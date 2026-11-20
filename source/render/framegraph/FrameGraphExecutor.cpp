@@ -3,6 +3,7 @@
 #include "FrameGraphExecutor.h"
 
 #include <algorithm>
+#include <span>
 
 #include <core/Log.h>
 #include <profile/Profile.h>
@@ -11,47 +12,10 @@ namespace render
 {
 namespace
 {
-TextureFormat ToDeviceFormat(FrameGraphTextureFormat format)
-{
-    switch (format)
-    {
-        case FrameGraphTextureFormat::RGBA8:
-            return TextureFormat::RGBA8;
-        case FrameGraphTextureFormat::RGBA16F:
-            return TextureFormat::RGBA16F;
-        case FrameGraphTextureFormat::RGBA32F:
-            return TextureFormat::RGBA32F;
-        case FrameGraphTextureFormat::D32F:
-            return TextureFormat::D32F;
-        case FrameGraphTextureFormat::R32F:
-            return TextureFormat::R32F;
-    }
-    return TextureFormat::RGBA8;
-}
-
-LoadOp ToDevice(FrameGraphLoadOp op)
-{
-    switch (op)
-    {
-        case FrameGraphLoadOp::LOAD:
-            return LoadOp::LOAD;
-        case FrameGraphLoadOp::CLEAR:
-            return LoadOp::CLEAR;
-        case FrameGraphLoadOp::DONT_CARE:
-            return LoadOp::DONT_CARE;
-    }
-    return LoadOp::DONT_CARE;
-}
-
-StoreOp ToDevice(FrameGraphStoreOp op)
-{
-    return op == FrameGraphStoreOp::STORE ? StoreOp::STORE : StoreOp::DONT_CARE;
-}
-
 // Pool slots whose contents must exist in memory this frame: loaded, stored, sampled or read back. The others are transient.
-std::vector<u8> FindSlotsNeedingMemory(const FrameGraph& graph, size_t slotCount)
+void FindSlotsNeedingMemory(const FrameGraph& graph, size_t slotCount, std::vector<u8>& needsMemory)
 {
-    std::vector<u8> needsMemory(slotCount, 0);
+    needsMemory.assign(slotCount, 0);
     const auto mark = [&](FrameGraphTexture texture)
     {
         if (!IsValid(texture) || texture.m_Index >= graph.m_Textures.size())
@@ -66,41 +30,40 @@ std::vector<u8> FindSlotsNeedingMemory(const FrameGraph& graph, size_t slotCount
     };
     for (const FrameGraphCompiledPass& group : graph.m_CompiledPasses)
     {
-        for (const u32 passIndex : group.m_DeclaredPasses)
+        for (const u32 passIndex : GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses))
         {
             const FrameGraphPassRecord& pass = graph.m_Passes[passIndex];
-            for (const FrameGraphTexture texture : pass.m_SampledTextures)
+            for (const FrameGraphTexture texture : GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
             {
                 mark(texture);
             }
-            for (const FrameGraphTexture texture : pass.m_StorageReadTextures)
+            for (const FrameGraphTexture texture : GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures))
             {
                 mark(texture);
             }
-            for (const FrameGraphTexture texture : pass.m_StorageWriteTextures)
+            for (const FrameGraphTexture texture : GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures))
             {
                 mark(texture);
             }
         }
         mark(group.m_ReadbackSource);
-        for (const FrameGraphTexture texture : group.m_SampledTextures)
+        for (const FrameGraphTexture texture : GetRows(graph.m_CompiledSampledTextures, group.m_SampledTextures))
         {
             mark(texture);
         }
-        for (const FrameGraphAttachmentPlan& attachment : group.m_ColorAttachments)
+        for (const FrameGraphAttachmentPlan& attachment : GetRows(graph.m_CompiledColorAttachments, group.m_ColorAttachments))
         {
-            if (attachment.m_LoadOp == FrameGraphLoadOp::LOAD || attachment.m_StoreOp == FrameGraphStoreOp::STORE)
+            if (attachment.m_LoadOp == LoadOp::LOAD || attachment.m_StoreOp == StoreOp::STORE)
             {
                 mark(attachment.m_Texture);
             }
         }
-        if (group.m_HasDepth && (group.m_DepthAttachment.m_LoadOp == FrameGraphLoadOp::LOAD ||
-                                 group.m_DepthAttachment.m_StoreOp == FrameGraphStoreOp::STORE))
+        if (group.m_HasDepth && (group.m_DepthAttachment.m_LoadOp == LoadOp::LOAD ||
+                                 group.m_DepthAttachment.m_StoreOp == StoreOp::STORE))
         {
             mark(group.m_DepthAttachment.m_Texture);
         }
     }
-    return needsMemory;
 }
 
 constexpr u64 NOT_IN_BLOCK = ~0ull;
@@ -112,9 +75,9 @@ TextureDesc MakeSlotTextureDesc(const char* debugName, const FrameGraphTextureDe
     return { .m_DebugName = debugName,
              .m_Width = want.m_Width,
              .m_Height = want.m_Height,
-             .m_Format = ToDeviceFormat(want.m_Format),
-             .m_IsSampledDepth = want.m_Format == FrameGraphTextureFormat::D32F && !isTransient,
-             .m_IsComputeWritable = want.m_Format == FrameGraphTextureFormat::R32F,
+             .m_Format = want.m_Format,
+             .m_IsSampledDepth = want.m_Format == TextureFormat::D32F && !isTransient,
+             .m_IsComputeWritable = want.m_Format == TextureFormat::R32F,
              .m_IsTransient = isTransient };
 }
 
@@ -139,9 +102,13 @@ bool PlaceAliasedSlots
 )
 {
     const size_t slotCount = pool.m_Slots.size();
-    std::vector<u64> bytes(slotCount, 0);
-    std::vector<u64> alignments(slotCount, 1);
-    std::vector<TextureDesc> descs(slotCount);
+    FrameGraphExecutorScratch& scratch = gpuPool.m_Scratch;
+    std::vector<u64>& bytes = scratch.m_SlotBytes;
+    std::vector<u64>& alignments = scratch.m_SlotAlignments;
+    std::vector<TextureDesc>& descs = scratch.m_SlotDescs;
+    bytes.assign(slotCount, 0);
+    alignments.assign(slotCount, 1);
+    descs.assign(slotCount, TextureDesc{});
     u32 memoryTypeBits = ~0u;
     for (size_t slotIndex = 0; slotIndex < slotCount; ++slotIndex)
     {
@@ -158,7 +125,8 @@ bool PlaceAliasedSlots
         memoryTypeBits &= requirements.m_MemoryTypeBits;
     }
     const FrameGraphAliasingPlan plan = PlanAliasing(graph, bytes, alignments);
-    std::vector<u64> offsets(slotCount, NOT_IN_BLOCK);
+    std::vector<u64>& offsets = scratch.m_SlotOffsets;
+    offsets.assign(slotCount, NOT_IN_BLOCK);
     for (size_t slotIndex = 0; slotIndex < slotCount; ++slotIndex)
     {
         offsets[slotIndex] = plan.m_IsPlaced[slotIndex] ? plan.m_Offsets[slotIndex] : NOT_IN_BLOCK;
@@ -225,6 +193,49 @@ bool PlaceAliasedSlots
     gpuPool.m_UnaliasedBytes = plan.m_UnaliasedBytes;
     return true;
 }
+
+// Calls the execute function of declared pass `passIndex` (a pass without one records nothing).
+void RunPassExecute(const FrameGraph& graph, const FrameGraphGpuPool& gpuPool, u32 passIndex)
+{
+    const FrameGraphPassRecord& pass = graph.m_Passes[passIndex];
+    if (pass.m_Execute == nullptr)
+    {
+        return;
+    }
+    const FrameGraphPassContext passContext = { .m_Graph = &graph, .m_PassIndex = passIndex, .m_GpuPool = &gpuPool };
+    pass.m_Execute(passContext, pass.m_ExecuteData);
+}
+
+// Records the planned transitions rows [first, first + count) (Device::RecordTransitions), the graph's resource indices
+// resolved to this frame's device handles. Called for every compiled pass, also one with no rows: the device then knows the
+// plan owes that pass no barrier.
+void RecordPlannedTransitions
+(
+    const FrameGraph& graph,
+    const FrameGraphGpuPool& gpuPool,
+    Device& device,
+    u32 first,
+    u32 count,
+    std::vector<ResourceTransition>& scratch
+)
+{
+    scratch.clear();
+    for (u32 row = first; row < first + count && row < graph.m_Transitions.size(); ++row)
+    {
+        const FrameGraphTransition& transition = graph.m_Transitions[row];
+        ResourceTransition resolved = { .m_Texture = {}, .m_Buffer = {}, .m_Before = transition.m_Before, .m_After = transition.m_After };
+        if (transition.m_IsBuffer)
+        {
+            resolved.m_Buffer = UnpackBufferHandle(graph.m_Buffers[transition.m_Resource].m_ExternalHandle);
+        }
+        else
+        {
+            resolved.m_Texture = FindGpuTexture(graph, gpuPool, { .m_Index = transition.m_Resource });
+        }
+        scratch.push_back(resolved);
+    }
+    RecordTransitions(device, scratch.data(), static_cast<u32>(scratch.size()));
+}
 }  // namespace
 
 u64 PackTextureHandle(TextureHandle handle)
@@ -286,7 +297,8 @@ FrameGraphExecuteResult ExecuteFrameGraph(
     gpuPool.m_Descs.resize(pool.m_Slots.size());
     gpuPool.m_DebugNames.resize(pool.m_Slots.size());
     gpuPool.m_IsTransient.resize(pool.m_Slots.size(), 0);
-    const std::vector<u8> needsMemory = FindSlotsNeedingMemory(graph, pool.m_Slots.size());
+    std::vector<u8>& needsMemory = gpuPool.m_Scratch.m_NeedsMemory;
+    FindSlotsNeedingMemory(graph, pool.m_Slots.size(), needsMemory);
     if (HasTier(device.m_Capabilities, DEVICE_TIER_ALIASING) && device.m_Backend == DeviceBackend::VULKAN)
     {
         if (!PlaceAliasedSlots(graph, pool, gpuPool, device, needsMemory))
@@ -331,8 +343,20 @@ FrameGraphExecuteResult ExecuteFrameGraph(
     // After the pool, so a frame that cannot get its textures does no CPU work; before the first command, so recording reads
     // finished data.
     result.m_PreparedPassCount = RunFrameGraphPrepares(graph, context);
+    // Planned barriers (native Vulkan, DeviceDesc::m_ShouldUsePlannedBarriers): before each compiled pass, its transitions;
+    // after the last, the exit transitions. Otherwise the device places its own barriers at every pass boundary.
+    const bool isPlanned = IsUsingPlannedBarriers(device);
+    std::vector<ResourceTransition>& transitionScratch = gpuPool.m_Scratch.m_Transitions;
+    if (isPlanned)
+    {
+        BeginPlannedBarriers(device);
+    }
     for (const FrameGraphCompiledPass& group : graph.m_CompiledPasses)
     {
+        if (isPlanned)
+        {
+            RecordPlannedTransitions(graph, gpuPool, device, group.m_FirstTransition, group.m_TransitionCount, transitionScratch);
+        }
         if (group.m_Type == FrameGraphPassType::COPY)
         {
             // The copy itself is recorded by EndFrame; every readback is kept (not only the last) and its callback runs here.
@@ -343,49 +367,54 @@ FrameGraphExecuteResult ExecuteFrameGraph(
             group.m_Type == FrameGraphPassType::TRANSFER)
         {
             // No render pass: the callback records its own compute passes (BeginComputePass) or copies, in declaration order.
-            for (const u32 passIndex : group.m_DeclaredPasses)
+            for (const u32 passIndex : GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses))
             {
-                const FrameGraphPassContext passContext = { .m_Graph = &graph, .m_PassIndex = passIndex, .m_GpuPool = &gpuPool };
-                graph.m_Passes[passIndex].m_Execute(passContext);
+                RunPassExecute(graph, gpuPool, passIndex);
             }
             continue;
         }
         RenderPassDesc passDesc;
-        passDesc.m_DebugName =
-            group.m_DeclaredPasses.empty() ? "" : graph.m_Passes[group.m_DeclaredPasses.front()].m_Name.c_str();
-        passDesc.m_ColorCount =
-            std::min(static_cast<u32>(group.m_ColorAttachments.size()), std::min(FRAME_GRAPH_MAX_COLOR_ATTACHMENTS, MAX_COLOR_ATTACHMENTS));
+        const std::span<const u32> declaredPasses = GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses);
+        const std::span<const FrameGraphAttachmentPlan> colors = GetRows(graph.m_CompiledColorAttachments, group.m_ColorAttachments);
+        passDesc.m_DebugName = declaredPasses.empty() ? "" : graph.m_Passes[declaredPasses.front()].m_Name;
+        passDesc.m_ColorCount = std::min(static_cast<u32>(colors.size()), MAX_COLOR_ATTACHMENTS);
         for (u32 c = 0; c < passDesc.m_ColorCount; ++c)
         {
-            const FrameGraphAttachmentPlan& a = group.m_ColorAttachments[c];
+            const FrameGraphAttachmentPlan& a = colors[c];
             ColorAttachment& color = passDesc.m_Colors[c];
             color.m_Texture = FindGpuTexture(graph, gpuPool, a.m_Texture);
             for (u32 channel = 0; channel < 4; ++channel)
             {
                 color.m_ClearColor[channel] = a.m_ClearValue.m_Value[channel];
             }
-            color.m_LoadOp = ToDevice(a.m_LoadOp);
-            color.m_StoreOp = ToDevice(a.m_StoreOp);
+            color.m_LoadOp = a.m_LoadOp;
+            color.m_StoreOp = a.m_StoreOp;
         }
         passDesc.m_HasDepth = group.m_HasDepth;
         if (group.m_HasDepth)
         {
             passDesc.m_Depth.m_Texture = FindGpuTexture(graph, gpuPool, group.m_DepthAttachment.m_Texture);
             passDesc.m_Depth.m_ClearDepth = group.m_DepthAttachment.m_ClearValue.m_Value[0];
-            passDesc.m_Depth.m_LoadOp = ToDevice(group.m_DepthAttachment.m_LoadOp);
-            passDesc.m_Depth.m_StoreOp = ToDevice(group.m_DepthAttachment.m_StoreOp);
+            passDesc.m_Depth.m_LoadOp = group.m_DepthAttachment.m_LoadOp;
+            passDesc.m_Depth.m_StoreOp = group.m_DepthAttachment.m_StoreOp;
         }
         if (!BeginRenderPass(device, passDesc))
         {
             CORE_LOG_ERROR("render: frame graph render pass failed");
+            EndPlannedBarriers(device);
             return result;
         }
-        for (const u32 passIndex : group.m_DeclaredPasses)
+        for (const u32 passIndex : declaredPasses)
         {
-            const FrameGraphPassContext passContext = { .m_Graph = &graph, .m_PassIndex = passIndex, .m_GpuPool = &gpuPool };
-            graph.m_Passes[passIndex].m_Execute(passContext);
+            RunPassExecute(graph, gpuPool, passIndex);
         }
         EndRenderPass(device);
+    }
+    if (isPlanned)
+    {
+        const u32 exitCount = static_cast<u32>(graph.m_Transitions.size()) - graph.m_FirstExitTransition;
+        RecordPlannedTransitions(graph, gpuPool, device, graph.m_FirstExitTransition, exitCount, transitionScratch);
+        EndPlannedBarriers(device);
     }
     result.m_Ok = true;
     return result;

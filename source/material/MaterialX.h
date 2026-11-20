@@ -1,4 +1,5 @@
 // source/material/MaterialX.h
+// Guide: docs/learn/07-asset-import.md
 // MaterialX (.mtlx, version 1.39) import and export for material graphs (docs: source/material/README.md "MaterialX").
 // The surface node is `open_pbr_surface`, the rest are standard MaterialX nodes; `standard_surface` and `gltf_pbr` are read
 // and mapped to the OpenPbrSurface subset. The official MaterialX library reads, upgrades, validates and writes the

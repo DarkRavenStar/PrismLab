@@ -2,7 +2,7 @@
 
 All tests move to [doctest](https://github.com/doctest/doctest) (MIT, v2.5.3, pinned commit in prismlab's `deps.tsv`).
 `engine::test` (our 140-line `TEST_CASE` / `TEST_CHECK` registry) stays until every module is converted, then it goes.
-Converted so far on main: `engine/core`, `engine/graph`, `engine/reflect`.
+Converted so far: `engine/core`, `engine/entities`, `engine/graph`, `engine/jobs`, `engine/platform`, `engine/reflect`.
 
 ## Migrating a module (about 10 minutes)
 
@@ -28,7 +28,7 @@ Converted so far on main: `engine/core`, `engine/graph`, `engine/reflect`.
 
 ## Left to convert
 
-`engine/graph`, `engine/jobs`, `engine/profile`, `engine/reflect`, `engine/ui`, `tools/metagen`, `tools/codeformat`, prismlab's `tests/` and the `source/*/tests`.
+`engine/compress`, `engine/profile`, `engine/ui`, `engine/undo`, `tools/metagen`, `tools/codeformat`, prismlab's `tests/` and the `source/*/tests`.
 Each owner converts their own module.
 
 ## Where doctest comes from

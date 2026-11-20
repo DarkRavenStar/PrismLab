@@ -268,8 +268,8 @@ TextureHandle CreateImageTexture(
     const TextureCodecSupport support = viewer.m_IsTextureCompressionEnabled
                                             ? QueryTextureCodecSupport(viewer.m_Device->m_Capabilities)
                                             : TextureCodecSupport{};
-    const TextureFormatChoice format = ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
-    if (format.m_Codec != TextureCodec::RGBA8)
+    const TextureFormat format = ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
+    if (IsBlockCompressed(format))
     {
         const CompressOptions options = { .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs };
         CompressedTexture compressed;
@@ -1098,7 +1098,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
         { .m_DebugName = "ViewerColor",
           .m_Width = viewer.m_Width,
           .m_Height = viewer.m_Height,
-          .m_Format = FrameGraphTextureFormat::RGBA8 },
+          .m_Format = TextureFormat::RGBA8 },
         false,
         PackTextureHandle(viewer.m_ColorTarget)
     );
@@ -1112,7 +1112,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
             { .m_DebugName = "ViewerShadowMap",
               .m_Width = shadowFit.m_Resolution,
               .m_Height = shadowFit.m_Resolution,
-              .m_Format = FrameGraphTextureFormat::D32F },
+              .m_Format = TextureFormat::D32F },
             false,
             PackTextureHandle(viewer.m_ShadowMap)
         );
@@ -1309,7 +1309,7 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
                 { .m_DebugName = "ViewerDepth",
                   .m_Width = viewer.m_Width,
                   .m_Height = viewer.m_Height,
-                  .m_Format = FrameGraphTextureFormat::D32F }
+                  .m_Format = TextureFormat::D32F }
             );
             FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
             depthDecl.m_ClearValue.m_Value[0] = 1.0f;

@@ -68,9 +68,9 @@ struct Random
     }
 };
 
-LocalTransform RandomLocal(Random& random)
+LocalTransformComponent RandomLocal(Random& random)
 {
-    LocalTransform local;
+    LocalTransformComponent local;
     local.m_Position[0] = random.Unit() * 4.0f - 2.0f;
     local.m_Position[1] = random.Unit() * 4.0f - 2.0f;
     local.m_Position[2] = random.Unit() * 4.0f - 2.0f;
@@ -408,7 +408,7 @@ TEST_CASE(SceneTypesAreReflected)
     TEST_CHECK(reflect::FindField(*tables, "m_Locals") != nullptr);
     TEST_CHECK(reflect::FindField(*tables, "m_Runtime") == nullptr);  // runtime state is skipped
     TEST_CHECK(reflect::FindField(*record, "m_Local") != nullptr);
-    TEST_CHECK(reflect::FindType(registry.m_Registry, "scene::LocalTransform") != nullptr);
+    TEST_CHECK(reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent") != nullptr);
 }
 
 TEST_CASE(SceneRoundTripsThroughReflectedJson)
@@ -442,6 +442,40 @@ TEST_CASE(SceneRoundTripsThroughReflectedJson)
     const NodeHandle oldHandle = nodes[0];
     TEST_CHECK(SceneFromJson(scene, text, registry.m_Registry).m_IsValid);
     TEST_CHECK(!IsAlive(scene, oldHandle) || RowOf(scene, oldHandle) == NO_ROW || scene.m_Runtime.m_SlotGenerations[oldHandle.m_Index] != oldHandle.m_Generation);
+}
+
+// The layout guard of the save file: the file records the layout hash of LocalTransformComponent; another hash loads by field
+// name (migration) and says so, the same hash and an old file without one (0) load silently.
+TEST_CASE(SceneFileRecordsItsTransformLayout)
+{
+    SceneRegistry registry;
+    TEST_REQUIRE(registry.m_IsReady);
+    SceneTables scene = NewTestScene();
+    CreateNode(scene, { .m_Name = "a" });
+    const std::string text = SceneToJson(scene, registry.m_Registry);
+    const u64 layout = reflect::LayoutHashOf(*reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent"));
+    TEST_CHECK(scene.m_LocalsLayoutHash == layout);
+    const std::string written = "\"m_LocalsLayoutHash\":" + std::to_string(layout);
+    TEST_REQUIRE(text.find(written) != std::string::npos);
+
+    SceneTables same = NewTestScene();
+    const SceneCheck sameResult = SceneFromJson(same, text, registry.m_Registry);
+    TEST_CHECK(sameResult.m_IsValid && sameResult.m_Message.empty());
+
+    std::string changed = text;
+    changed.replace(changed.find(written), written.size(), "\"m_LocalsLayoutHash\":12345");
+    SceneTables migrated = NewTestScene();
+    const SceneCheck changedResult = SceneFromJson(migrated, changed, registry.m_Registry);
+    TEST_CHECK(changedResult.m_IsValid);
+    TEST_CHECK(changedResult.m_Message.find("migrated") != std::string::npos);
+    TEST_CHECK(NodeCount(migrated) == 1);
+    TEST_CHECK(migrated.m_LocalsLayoutHash == layout);  // the scene now holds this build's layout
+
+    std::string old = text;
+    old.replace(old.find(written), written.size(), "\"m_LocalsLayoutHash\":0");
+    SceneTables oldFile = NewTestScene();
+    const SceneCheck oldResult = SceneFromJson(oldFile, old, registry.m_Registry);
+    TEST_CHECK(oldResult.m_IsValid && oldResult.m_Message.empty());
 }
 
 TEST_CASE(BadSceneFilesAreRefusedAndLeaveTheSceneAlone)
@@ -553,7 +587,7 @@ TEST_CASE(RenameReparentAndTransformEditsUndoAndRedo)
     TEST_CHECK(EditRename(scene, history, a, "alpha"));
     TEST_CHECK(!EditRename(scene, history, a, "alpha"));  // same name: nothing recorded
     TEST_CHECK(EditReparent(scene, history, b, a) == SceneResult::OK);
-    LocalTransform moved;
+    LocalTransformComponent moved;
     moved.m_Position[0] = 5.0f;
     TEST_CHECK(EditSetLocal(scene, history, b, moved));
     TEST_CHECK(EditSetVisible(scene, history, b, false));
@@ -626,8 +660,8 @@ TEST_CASE(DecomposeAffineInvertsTheLocalMatrix)
     Random random;
     for (u32 i = 0; i < 200; ++i)
     {
-        const LocalTransform local = RandomLocal(random);
-        LocalTransform back;
+        const LocalTransformComponent local = RandomLocal(random);
+        LocalTransformComponent back;
         render::DecomposeAffine(LocalMatrix(local), back.m_Position, back.m_Rotation, back.m_Scale);
         TEST_REQUIRE(NearlyEqual(LocalMatrix(back), LocalMatrix(local)));
     }
@@ -706,7 +740,7 @@ TEST_CASE(ExtractionAddsMovesAndRemovesInstanceRows)
     TEST_CHECK(stats.m_Added == 0 && stats.m_Updated == 0 && stats.m_Removed == 0);
 
     // Moving the parent moves both instances (the child follows).
-    LocalTransform moved = {};
+    LocalTransformComponent moved = {};
     moved.m_Position[0] = 10.0f;
     SetLocal(scene, handles[0], moved);
     UpdateTransforms(scene, jobs);
@@ -736,7 +770,7 @@ TEST_CASE(ExtractionAddsMovesAndRemovesInstanceRows)
 }
 
 // ------------------------------------------------------------------------------------------------ backend switch
-TEST_CASE(BackendSwitchGivesTheSameWorldsAndFallsBackWhenTooDeep)
+TEST_CASE(BackendSwitchGivesTheSameWorldsAtAnyDepth)
 {
     Random random;
     SceneTables dod;
@@ -758,17 +792,18 @@ TEST_CASE(BackendSwitchGivesTheSameWorldsAndFallsBackWhenTooDeep)
     UpdateTransforms(dod, jobs);
     TEST_CHECK(SceneChecksum(dod) == SceneChecksum(entities));
 
-    // Deeper than the entity store level tags: the DOD kernel runs and the fallback is counted.
+    // A 1000-level chain: the entity store hierarchy pass has no depth limit, so nothing falls back to the DOD kernel.
+    constexpr u32 DEEP_LEVELS = 1000;
     SceneTables deep;
     SetSceneBackend(deep, SceneBackend::ENTITIES);
     NodeHandle tip = CreateNode(deep, { .m_Name = "0" });
-    for (u32 depth = 1; depth < 40; ++depth)
+    for (u32 depth = 1; depth < DEEP_LEVELS; ++depth)
     {
         tip = CreateNode(deep, { .m_Parent = tip, .m_Local = { .m_Position = { 1.0f, 0.0f, 0.0f } } });
     }
     UpdateTransforms(deep, jobs);
-    TEST_CHECK(deep.m_Runtime.m_EntityFallbackCount == 1);
-    TEST_CHECK(WorldOf(deep, tip).m_Values[3] == 39.0f);
+    TEST_CHECK(deep.m_Runtime.m_EntityFallbackCount == (IsEntityBackendAvailable() ? 0u : 1u));
+    TEST_CHECK(WorldOf(deep, tip).m_Values[3] == static_cast<f32>(DEEP_LEVELS - 1));
     SceneBackend parsed = SceneBackend::DOD;
     TEST_CHECK(ParseSceneBackend("entities", parsed) && parsed == SceneBackend::ENTITIES);
     TEST_CHECK(!ParseSceneBackend("archetype", parsed));

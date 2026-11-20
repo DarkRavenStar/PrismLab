@@ -19,7 +19,7 @@ They leave comments, strings, raw strings, character literals and preprocessor l
 ## Build
 
 ```powershell
-cd <tools checkout>\codeformat
+cd tools\codeformat
 cmake --preset msvc ; cmake --build --preset msvc          # build\msvc\Release\codeformat.exe
 cmake --preset clang-cl ; cmake --build --preset clang-cl  # build\clang-cl\Release\codeformat.exe
 ```

@@ -20,7 +20,7 @@ constexpr TextureHandle SECOND_HANDLE = { .m_Index = 5, .m_Generation = 1 };
 
 FrameGraphTextureDesc MakeTextureDesc(const char* name)
 {
-    return { .m_DebugName = name, .m_Width = TEXTURE_SIZE, .m_Height = TEXTURE_SIZE, .m_Format = FrameGraphTextureFormat::RGBA8 };
+    return { .m_DebugName = name, .m_Width = TEXTURE_SIZE, .m_Height = TEXTURE_SIZE, .m_Format = TextureFormat::RGBA8 };
 }
 
 // A compute pass that writes `texture` as a storage image and records nothing (no device call).

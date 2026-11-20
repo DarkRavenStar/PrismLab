@@ -124,37 +124,22 @@ namespace
         }
         return next;
     }
+
+    // The encoder slot of the calling thread (TextureEncoderContexts): its scratch slot in the job system, or the last slot for
+    // a thread that is not one of the system's (CurrentScratchSlot returns core::NO_SCRATCH_SLOT there).
+    u32 CurrentEncoderSlot(const jobs::JobSystem* jobs, u32 slotCount)
+    {
+        if (jobs == nullptr)
+        {
+            return 0;
+        }
+        const u32 slot = jobs->CurrentScratchSlot();
+        return slot < slotCount - 1 ? slot : slotCount - 1;
+    }
 }  // namespace
 
 namespace render
 {
-    u32 CodecBlockBytes(TextureCodec codec)
-    {
-        switch (codec)
-        {
-            case TextureCodec::RGBA8:
-                return 4;
-            case TextureCodec::BC4:
-                return 8;
-            case TextureCodec::BC5:
-            case TextureCodec::BC7:
-            case TextureCodec::ASTC_4X4:
-                return 16;
-        }
-        return 4;
-    }
-
-    u64 LevelByteSize(TextureCodec codec, u32 width, u32 height)
-    {
-        if (codec == TextureCodec::RGBA8)
-        {
-            return static_cast<u64>(width) * height * 4;
-        }
-        const u64 blocksWide = (width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-        const u64 blocksHigh = (height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-        return blocksWide * blocksHigh * CodecBlockBytes(codec);
-    }
-
     u32 FullMipCount(u32 width, u32 height)
     {
         u32 levels = 1;
@@ -171,7 +156,7 @@ namespace render
                && height % BLOCK_DIMENSION == 0;
     }
 
-    TextureFormatChoice ChooseTextureFormat(
+    TextureFormat ChooseTextureFormat(
         const TextureCodecSupport& support,
         TextureRole role,
         bool isSrgb,
@@ -179,55 +164,46 @@ namespace render
         u32 height
     )
     {
-        TextureFormatChoice choice;
-        choice.m_IsSrgb = isSrgb && role == TextureRole::COLOR;
+        const bool isColor = isSrgb && role == TextureRole::COLOR;
+        // The sRGB variant of a colour image; BC5 and BC4 have none (never chosen for COLOR).
+        const TextureFormat rgba8 = isColor ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8;
+        const TextureFormat bc7 = isColor ? TextureFormat::BC7_SRGB : TextureFormat::BC7;
+        const TextureFormat astc = isColor ? TextureFormat::ASTC_4X4_SRGB : TextureFormat::ASTC_4X4;
         if (!CanBlockCompress(width, height))
         {
-            return choice;  // RGBA8
+            return rgba8;
         }
         switch (role)
         {
             case TextureRole::NORMAL:
                 if (support.m_Bc5)
                 {
-                    choice.m_Codec = TextureCodec::BC5;
+                    return TextureFormat::BC5;
                 }
-                else if (support.m_Astc4x4)
+                if (support.m_Astc4x4)
                 {
-                    choice.m_Codec = TextureCodec::ASTC_4X4;
+                    return astc;
                 }
-                else if (support.m_Bc7)
-                {
-                    choice.m_Codec = TextureCodec::BC7;
-                }
-                break;
+                return support.m_Bc7 ? bc7 : rgba8;
             case TextureRole::SINGLE_CHANNEL:
                 if (support.m_Bc4)
                 {
-                    choice.m_Codec = TextureCodec::BC4;
+                    return TextureFormat::BC4;
                 }
-                else if (support.m_Astc4x4)
+                if (support.m_Astc4x4)
                 {
-                    choice.m_Codec = TextureCodec::ASTC_4X4;
+                    return astc;
                 }
-                else if (support.m_Bc7)
-                {
-                    choice.m_Codec = TextureCodec::BC7;
-                }
-                break;
+                return support.m_Bc7 ? bc7 : rgba8;
             case TextureRole::COLOR:
             case TextureRole::DATA:
                 if (support.m_Bc7)
                 {
-                    choice.m_Codec = TextureCodec::BC7;
+                    return bc7;
                 }
-                else if (support.m_Astc4x4)
-                {
-                    choice.m_Codec = TextureCodec::ASTC_4X4;
-                }
-                break;
+                return support.m_Astc4x4 ? astc : rgba8;
         }
-        return choice;
+        return rgba8;
     }
 
     std::vector<TextureRole> ClassifyModelImages(const ModelAsset& model)
@@ -305,7 +281,7 @@ namespace render
         u32 width,
         u32 height,
         TextureRole role,
-        TextureFormatChoice format,
+        TextureFormat format,
         const CompressOptions& options,
         CompressedTexture& result
     )
@@ -315,15 +291,20 @@ namespace render
         {
             return false;
         }
-        if (format.m_Codec != TextureCodec::RGBA8 && !CanBlockCompress(width, height))
+        const bool isUncompressed = format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB;
+        if (!isUncompressed && (!IsBlockCompressed(format) || !CanBlockCompress(width, height)))
         {
             return false;
         }
-        const std::vector<MipImage> chain = BuildMipChain(rgba, width, height, role, format.m_IsSrgb);
+        const std::vector<MipImage> chain = BuildMipChain(rgba, width, height, role, IsSrgbFormat(format));
         result.m_Format = format;
         result.m_Role = role;
         result.m_Width = width;
         result.m_Height = height;
+        // Encoder state for this call only: one slot per job-system thread, plus one for a calling thread outside the system.
+        const u32 encoderSlotCount = options.m_Jobs != nullptr ? options.m_Jobs->ScratchSlotCount() + 1 : 1;
+        TextureEncoderContexts encoderContexts;
+        PrepareTextureEncoderContexts(encoderContexts, format, role, options.m_Quality, encoderSlotCount);
         u64 totalBytes = 0;
         for (const MipImage& mip : chain)
         {
@@ -331,7 +312,7 @@ namespace render
             level.m_Width = mip.m_Width;
             level.m_Height = mip.m_Height;
             level.m_Offset = totalBytes;
-            level.m_Size = LevelByteSize(format.m_Codec, mip.m_Width, mip.m_Height);
+            level.m_Size = TextureLevelBytes(format, mip.m_Width, mip.m_Height);
             totalBytes += level.m_Size;
             result.m_Levels.push_back(level);
         }
@@ -340,23 +321,21 @@ namespace render
         {
             const MipImage& mip = chain[index];
             u8* destination = result.m_Data.data() + result.m_Levels[index].m_Offset;
-            if (format.m_Codec == TextureCodec::RGBA8)
+            if (!IsBlockCompressed(format))
             {
                 std::memcpy(destination, mip.m_Rgba.data(), mip.m_Rgba.size());
                 continue;
             }
             const u32 blockRows = (mip.m_Height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
             const u32 blocksPerRow = (mip.m_Width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-            const size_t rowBytes = static_cast<size_t>(blocksPerRow) * CodecBlockBytes(format.m_Codec);
+            const size_t rowBytes = static_cast<size_t>(blocksPerRow) * GetTextureFormatInfo(format).m_BytesPerBlock;
             std::atomic<bool> allSucceeded{ true };
             const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
             {
                 MARK_UNUSED(chunk);
                 const bool ok = EncodeBlockRows(
-                    format.m_Codec,
-                    role,
-                    format.m_IsSrgb,
-                    options.m_Quality,
+                    encoderContexts,
+                    CurrentEncoderSlot(options.m_Jobs, encoderSlotCount),
                     mip.m_Rgba.data(),
                     mip.m_Width,
                     mip.m_Height,
@@ -399,7 +378,7 @@ namespace render
         }
         rgba.assign(static_cast<size_t>(info.m_Width) * info.m_Height * CHANNEL_COUNT, 0);
         const u8* source = texture.m_Data.data() + info.m_Offset;
-        if (texture.m_Format.m_Codec == TextureCodec::RGBA8)
+        if (!IsBlockCompressed(texture.m_Format))
         {
             if (info.m_Size != rgba.size())
             {
@@ -409,9 +388,8 @@ namespace render
             return true;
         }
         return DecodeLevel(
-            texture.m_Format.m_Codec,
+            texture.m_Format,
             texture.m_Role,
-            texture.m_Format.m_IsSrgb,
             source,
             info.m_Size,
             info.m_Width,

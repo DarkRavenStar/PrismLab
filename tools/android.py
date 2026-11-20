@@ -14,7 +14,7 @@ Nothing is hard-coded: every folder is found, in this order, through an environm
 folder next to this repository (`.tooling/android-sdk`, `.tooling/android-avd`, `.tooling/gradle-home`), then the
 usual install folders:
   ANDROID_HOME or ANDROID_SDK_ROOT   SDK          ANDROID_NDK_HOME   NDK (else the newest under <sdk>/ndk)
-  JAVA_HOME                          JDK 17 or 21 (else Program Files/Eclipse Adoptium, Program Files/Java)
+  JAVA_HOME                          JDK 17 or 21 (else %ProgramFiles%/Eclipse Adoptium, %ProgramFiles%/Java)
   ANDROID_AVD_HOME                   AVD folder   GRADLE_USER_HOME   Gradle cache (the build runs --offline)
 
 Baseline: minSdk 29 (Android 10), Vulkan 1.1; compileSdk and targetSdk 36.
@@ -90,8 +90,10 @@ def java_major(home):
 
 def find_jdk():
     candidates = [os.environ.get("JAVA_HOME")]
-    for base in ("C:/Program Files/Eclipse Adoptium", "C:/Program Files/Java", "/usr/lib/jvm"):
-        if Path(base).exists():
+    program_files = os.environ.get("ProgramFiles", "")
+    for base in (Path(program_files) / "Eclipse Adoptium" if program_files else "", Path(program_files) / "Java" if program_files else "",
+                 "/usr/lib/jvm"):
+        if base and Path(base).exists():
             candidates += sorted((str(p) for p in Path(base).iterdir()), reverse=True)
     for candidate in candidates:
         if candidate and java_major(candidate) in (17, 21):

@@ -34,52 +34,59 @@ namespace
     constexpr u32 VK_FORMAT_ASTC_4X4_UNORM = 157;
     constexpr u32 VK_FORMAT_ASTC_4X4_SRGB = 158;
 
-    u32 ToVkFormat(render::TextureFormatChoice format)
+    u32 ToVkFormat(render::TextureFormat format)
     {
-        switch (format.m_Codec)
+        switch (format)
         {
-            case render::TextureCodec::RGBA8:
-                return format.m_IsSrgb ? VK_FORMAT_RGBA8_SRGB : VK_FORMAT_RGBA8_UNORM;
-            case render::TextureCodec::BC7:
-                return format.m_IsSrgb ? VK_FORMAT_BC7_SRGB : VK_FORMAT_BC7_UNORM;
-            case render::TextureCodec::BC5:
+            case render::TextureFormat::RGBA8:
+                return VK_FORMAT_RGBA8_UNORM;
+            case render::TextureFormat::RGBA8_SRGB:
+                return VK_FORMAT_RGBA8_SRGB;
+            case render::TextureFormat::BC7:
+                return VK_FORMAT_BC7_UNORM;
+            case render::TextureFormat::BC7_SRGB:
+                return VK_FORMAT_BC7_SRGB;
+            case render::TextureFormat::BC5:
                 return VK_FORMAT_BC5_UNORM;
-            case render::TextureCodec::BC4:
+            case render::TextureFormat::BC4:
                 return VK_FORMAT_BC4_UNORM;
-            case render::TextureCodec::ASTC_4X4:
-                return format.m_IsSrgb ? VK_FORMAT_ASTC_4X4_SRGB : VK_FORMAT_ASTC_4X4_UNORM;
+            case render::TextureFormat::ASTC_4X4:
+                return VK_FORMAT_ASTC_4X4_UNORM;
+            case render::TextureFormat::ASTC_4X4_SRGB:
+                return VK_FORMAT_ASTC_4X4_SRGB;
+            default:  // formats the cache never holds (HDR targets, depth)
+                return 0;
         }
-        return 0;
     }
 
     // false for a VkFormat PrismLab never writes.
-    bool FromVkFormat(u32 vkFormat, render::TextureFormatChoice& format)
+    bool FromVkFormat(u32 vkFormat, render::TextureFormat& format)
     {
         switch (vkFormat)
         {
             case VK_FORMAT_RGBA8_UNORM:
-                format = { .m_Codec = render::TextureCodec::RGBA8, .m_IsSrgb = false };
+                format = render::TextureFormat::RGBA8;
                 return true;
             case VK_FORMAT_RGBA8_SRGB:
-                format = { .m_Codec = render::TextureCodec::RGBA8, .m_IsSrgb = true };
+                format = render::TextureFormat::RGBA8_SRGB;
                 return true;
             case VK_FORMAT_BC7_UNORM:
-                format = { .m_Codec = render::TextureCodec::BC7, .m_IsSrgb = false };
+                format = render::TextureFormat::BC7;
                 return true;
             case VK_FORMAT_BC7_SRGB:
-                format = { .m_Codec = render::TextureCodec::BC7, .m_IsSrgb = true };
+                format = render::TextureFormat::BC7_SRGB;
                 return true;
             case VK_FORMAT_BC5_UNORM:
-                format = { .m_Codec = render::TextureCodec::BC5, .m_IsSrgb = false };
+                format = render::TextureFormat::BC5;
                 return true;
             case VK_FORMAT_BC4_UNORM:
-                format = { .m_Codec = render::TextureCodec::BC4, .m_IsSrgb = false };
+                format = render::TextureFormat::BC4;
                 return true;
             case VK_FORMAT_ASTC_4X4_UNORM:
-                format = { .m_Codec = render::TextureCodec::ASTC_4X4, .m_IsSrgb = false };
+                format = render::TextureFormat::ASTC_4X4;
                 return true;
             case VK_FORMAT_ASTC_4X4_SRGB:
-                format = { .m_Codec = render::TextureCodec::ASTC_4X4, .m_IsSrgb = true };
+                format = render::TextureFormat::ASTC_4X4_SRGB;
                 return true;
             default:
                 return false;
@@ -108,7 +115,7 @@ namespace render
         u32 width,
         u32 height,
         TextureRole role,
-        TextureFormatChoice format,
+        TextureFormat format,
         CompressionQuality quality
     )
     {
@@ -117,8 +124,7 @@ namespace render
         HashValue(hash, width);
         HashValue(hash, height);
         HashValue(hash, static_cast<u64>(role));
-        HashValue(hash, static_cast<u64>(format.m_Codec));
-        HashValue(hash, format.m_IsSrgb ? 1 : 0);
+        HashValue(hash, static_cast<u64>(format));
         HashValue(hash, static_cast<u64>(quality));
         HashBytes(hash, rgba, static_cast<size_t>(width) * height * 4);
         return hash;
@@ -147,7 +153,7 @@ namespace render
                 texture.m_Width,
                 texture.m_Height,
                 levels,
-                CodecBlockBytes(texture.m_Format.m_Codec),
+                GetTextureFormatInfo(texture.m_Format).m_BytesPerBlock,
                 keyValues,
                 bytes
             ))
@@ -205,7 +211,7 @@ namespace render
             CompressedLevel info;
             info.m_Width = std::max(1u, ktx->baseWidth >> level);
             info.m_Height = std::max(1u, ktx->baseHeight >> level);
-            info.m_Size = LevelByteSize(texture.m_Format.m_Codec, info.m_Width, info.m_Height);
+            info.m_Size = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
             ktx_size_t offset = 0;
             ok = ktxTexture_GetImageOffset(ktxTexture(ktx), level, 0, 0, &offset) == KTX_SUCCESS
                  && ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size
@@ -270,7 +276,7 @@ namespace render
         u32 width,
         u32 height,
         TextureRole role,
-        TextureFormatChoice format,
+        TextureFormat format,
         const CompressOptions& options,
         CompressedTexture& texture,
         bool* wasCached
@@ -281,7 +287,7 @@ namespace render
             *wasCached = false;
         }
         // RGBA8 is the uncompressed fallback: reading it back from disk would be no faster than rebuilding it.
-        const bool usesCache = !cacheDirectory.empty() && format.m_Codec != TextureCodec::RGBA8;
+        const bool usesCache = !cacheDirectory.empty() && IsBlockCompressed(format);
         u64 key = 0;
         std::string path;
         if (usesCache)

@@ -75,6 +75,10 @@ struct Renderer
     BufferHandle m_InstanceRows;  // per-draw-order list of instance rows (instance-rate vertex attribute)
     u32 m_VertexBytes = 0;
     u32 m_IndexBytes = 0;
+    // Rows of MeshTable::m_Vertices / m_Indices the GPU buffers already hold: the table only appends, so a new mesh uploads
+    // only its tail (0 after the buffer was recreated, which holds nothing).
+    u64 m_MirroredVertexCount = 0;
+    u64 m_MirroredIndexCount = 0;
     u32 m_InstanceCapacity = 0;  // rows
     u32 m_MaterialBytes = 0;
     u32 m_InstanceRowsCapacity = 0;
