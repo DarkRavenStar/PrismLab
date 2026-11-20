@@ -12,6 +12,8 @@
 namespace core
 {
 constexpr u32 INVALID_POOL_INDEX = 0xffffffffu;
+// Largest capacity a pool takes: indices stay below INVALID_POOL_INDEX. Larger requests are refused before any allocation (see CreatePool).
+constexpr u32 POOL_MAXIMUM_CAPACITY = INVALID_POOL_INDEX - 1;
 
 template <typename T>
 struct Pool
@@ -35,6 +37,10 @@ template <typename T>
 Pool<T> CreatePool(u32 capacity, Allocator allocator)
 {
     static_assert(std::is_trivially_destructible_v<T>);
+    if (capacity > POOL_MAXIMUM_CAPACITY)
+    {
+        return {};  // refused before allocating: a heap may hand out a huge block lazily and the zero fill below would touch all of it
+    }
     const u32 slotCount = capacity ? capacity : 1;
     Pool<T> pool;
     pool.m_Allocator = allocator;

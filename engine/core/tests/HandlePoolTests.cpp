@@ -63,7 +63,11 @@ TEST_CASE("HandlePoolCreationFailureReturnsEmptyPool")
     {
         u8 m_Bytes[1024];
     };
-    HandlePool<Large> pool = CreateHandlePool<Large>(0xffffffffu, HeapAllocator());  // 4 TiB: the allocation fails
+    // 0xffffffff rows of 1 KiB would be 4 TiB. The capacity is above SLOT_MAXIMUM_CAPACITY, so nothing is allocated at all: with
+    // an allocator that hands out huge blocks lazily (mimalloc on Linux) the zero fill would otherwise touch the whole block.
+    AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "handle pool refusal test" };
+    HandlePool<Large> pool = CreateHandlePool<Large>(0xffffffffu, TrackingAllocator(tracker));
+    CHECK(GetAllocationStats(tracker).m_AllocationCount == 0);
     CHECK(pool.m_Items == nullptr);
     CHECK(pool.m_Slots.m_Capacity == 0);
     CHECK(IsNullHandle(AllocateHandle(pool)));

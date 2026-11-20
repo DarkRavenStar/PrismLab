@@ -54,12 +54,15 @@ TEST_CASE("PoolConstGetItemReadsTheSlot")
 
 TEST_CASE("PoolCreationFailureReturnsEmptyPool")
 {
-    // 4 billion slots of 1 KiB is 4 TiB: the allocation fails on every platform, so creation must report it.
+    // 4 billion slots of 1 KiB is 4 TiB, above POOL_MAXIMUM_CAPACITY: refused before any allocation (a heap that hands out huge
+    // blocks lazily, mimalloc on Linux, would otherwise be filled with zeros until the machine ran out of memory).
     struct Large
     {
         u8 m_Bytes[1024];
     };
-    Pool<Large> pool = CreatePool<Large>(0xffffffffu, HeapAllocator());
+    AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "pool refusal test" };
+    Pool<Large> pool = CreatePool<Large>(0xffffffffu, TrackingAllocator(tracker));
+    CHECK(GetAllocationStats(tracker).m_AllocationCount == 0);
     CHECK(pool.m_Items == nullptr);
     CHECK(pool.m_Capacity == 0);
     CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);  // an empty pool behaves as a full one

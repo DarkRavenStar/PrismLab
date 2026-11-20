@@ -334,7 +334,7 @@ TEST_CASE("EmptyViewMakesAnEmptyStream")
     DestroyStressScene(scene);
 }
 
-TEST_CASE(SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload)
+TEST_CASE("SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload")
 {
     std::vector<DrawItem> first;
     for (u32 i = 0; i < 300; ++i)

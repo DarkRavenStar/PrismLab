@@ -1045,7 +1045,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
     ShaderServiceDestroy(inProcess);
 }
 
-TEST_CASE(DxilFolderIsFoundAndHandedOnWithoutEditingPath)
+TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 {
     const char* pathBefore = std::getenv("PATH");
     const std::string pathCopy = pathBefore ? pathBefore : "";

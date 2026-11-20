@@ -175,7 +175,7 @@ TEST_CASE("UiPaletteSemantics")
     );
 }
 
-TEST_CASE(UiContextsKeepTheirOwnFonts)
+TEST_CASE("UiContextsKeepTheirOwnFonts")
 {
     // Two contexts hold different fonts and answer independently; the current one decides what the no-argument GetFonts returns.
     // The ImFont pointers are never dereferenced here, so distinct addresses stand in for loaded fonts.
