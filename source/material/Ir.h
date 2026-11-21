@@ -55,6 +55,7 @@ enum class Op : u8
     SURFACE,  // args: the SURFACE_FIELD_COUNT surface inputs in OpenPBR order
     OUTPUT,  // args: the surface; exactly one per IR
     TEXTURE,  // args: uv (F2); m_Immediate: texture slot 0..TEXTURE_SLOT_COUNT-1; F3 rgb or F4 rgba of a linear / repeat sample
+    PASS_THROUGH,  // catalogue only (nodes/*.meta `op: PASS_THROUGH`): output = input 0, an unlinked input becomes an editable parameter; never an IR instruction
     STRING_COUNT,
 };
 
@@ -96,10 +97,10 @@ constexpr u32 INVALID_VALUE = 0xffffffffu;
 
 struct Vec4
 {
-    f32 m_X = 0.0f;
-    f32 m_Y = 0.0f;
-    f32 m_Z = 0.0f;
-    f32 m_W = 0.0f;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
+    f32 w = 0.0f;
 };
 
 // Where an instruction came from: a node and one of its sockets (input slot for defaults, output slot otherwise).

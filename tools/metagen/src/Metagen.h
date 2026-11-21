@@ -18,7 +18,8 @@
 namespace metagen
 {
 // Bump when the generated output changes for the same input: it is part of every cache key.
-constexpr std::string_view TOOL_VERSION = "metagen 1.6.0";  // 1.6.0: --hlsl-header (every .Hlsl struct as one shader include), .HlslStructured, the cache keeps HlslSource
+constexpr std::string_view TOOL_VERSION = "metagen 1.7.0";  // 1.7.0: typed record tables (@schema, TypedRecords.cpp)
+// 1.6.0: --hlsl-header (every .Hlsl struct as one shader include), .HlslStructured, the cache keeps HlslSource
 // 1.5.0: ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() markers, <stem>.category.inl
 // 1.4.0: entities::ComponentRow::m_LayoutHash (LAYOUT_HASH_<id>)
 // 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
@@ -199,6 +200,26 @@ FileModel ParseHeader(std::string_view text);
 
 // Parses a .meta table file.
 FileModel ParseTable(std::string_view text);
+
+// Typed record tables (TypedRecords.cpp): `@schema <kind> { ... }` makes the records of that kind rows of a C++ struct.
+void ValidateRecordSchemas(FileModel& model);  // raises a diagnostic per record that does not fit its schema
+bool IsTypedRecord(const FileModel& model, const RecordDeclaration& record);  // schemas and records with a schema
+
+struct TypedTableRegistration
+{
+    std::string m_Kind;
+    std::string m_Table;  // the generated array's name
+    uint32_t m_Count = 0;
+    std::string m_RowType;
+};
+
+struct TypedRecordEmit
+{
+    std::string m_Includes;  // #include lines of the schemas' headers
+    std::string m_Tables;  // list arrays and row arrays, for the anonymous namespace
+    std::vector<TypedTableRegistration> m_Registrations;
+};
+TypedRecordEmit EmitTypedRecords(const FileModel& model, const std::string& stem, const std::string& sourcePath);
 
 struct EmitOptions
 {

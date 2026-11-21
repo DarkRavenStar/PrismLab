@@ -206,7 +206,7 @@ void WriteInput(Writer& writer, u32 parent, u32 node, u32 input, std::string_vie
     Vec4 value = EffectiveValue(writer.m_Description, writer.m_Catalogue, node, input);
     if (InputType(writer, node, input) == SocketType::FLOAT && declared != SocketType::FLOAT)
     {
-        value = { value.m_X, value.m_X, value.m_X, value.m_X };  // PrismLab broadcasts a float into vectors and colours
+        value = { value.x, value.x, value.x, value.x };  // PrismLab broadcasts a float into vectors and colours
     }
     AddValueInput(writer, parent, name, declared, value);
 }
@@ -223,7 +223,7 @@ u32 OpenNode(Writer& writer, u32 node, const char* category, const char* type)
 
 void WriteImage(Writer& writer, u32 node)
 {
-    const f32 slotValue = EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SLOT_INPUT).m_X;
+    const f32 slotValue = EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SLOT_INPUT).x;
     if (IncomingLink(writer, node, IMAGE_SLOT_INPUT) != NO_LINK)
     {
         writer.m_Report.Add
@@ -236,7 +236,7 @@ void WriteImage(Writer& writer, u32 node)
     const u32 slot =
         static_cast<u32>(std::clamp(std::lround(slotValue), 0l, static_cast<long>(TEXTURE_SLOT_COUNT_LIMIT - 1)));
     const bool isScaleLinked = IncomingLink(writer, node, IMAGE_SCALE_INPUT) != NO_LINK;
-    const f32 scale = EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SCALE_INPUT).m_X;
+    const f32 scale = EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SCALE_INPUT).x;
     const bool isScaled = isScaleLinked || scale != 1.0f;
     const bool isUvLinked = IncomingLink(writer, node, IMAGE_UV_INPUT) != NO_LINK;
     const std::string scaleName = writer.m_Names[node] + HELPER_MARK + "uvscale";

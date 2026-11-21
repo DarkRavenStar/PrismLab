@@ -149,8 +149,8 @@ const GlyphRecord* FindGlyph(const MsdfAtlas& atlas, u32 codepoint);
 // One corner of a glyph quad. Positions are screen pixels (y down), uv is normalised atlas coordinates (v down).
 struct TextVertex
 {
-    f32 m_X = 0.0f;
-    f32 m_Y = 0.0f;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
     f32 m_U = 0.0f;
     f32 m_V = 0.0f;
     u32 m_Color = 0xffffffffu;  // ABGR, the Dear ImGui order (red in the low byte)

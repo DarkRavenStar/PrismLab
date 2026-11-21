@@ -13,9 +13,9 @@ core::Affine NormalizingTransform(const ModelAsset& model)
 {
     const f32 scale = 0.5f / std::fmax(model.m_BoundingSphere.m_Radius, 1e-4f);
     core::Affine normalizingTransform = core::MakeAffine({}, 0.0f, scale);
-    normalizingTransform.m_Values[3] = -model.m_BoundingSphere.m_Center.m_X * scale;
-    normalizingTransform.m_Values[7] = -model.m_BoundingSphere.m_Center.m_Y * scale;
-    normalizingTransform.m_Values[11] = -model.m_BoundingSphere.m_Center.m_Z * scale;
+    normalizingTransform.m_Values[3] = -model.m_BoundingSphere.m_Center.x * scale;
+    normalizingTransform.m_Values[7] = -model.m_BoundingSphere.m_Center.y * scale;
+    normalizingTransform.m_Values[11] = -model.m_BoundingSphere.m_Center.z * scale;
     return normalizingTransform;
 }
 

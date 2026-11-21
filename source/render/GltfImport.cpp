@@ -516,9 +516,9 @@ void ComputeNormals(MeshGeometry& mesh)
             normal = core::Normalize(firstFaceNormals[v]);
         }
         Vertex& vertex = mesh.m_Vertices[v];
-        vertex.m_Normal[0] = normal.m_X;
-        vertex.m_Normal[1] = normal.m_Y;
-        vertex.m_Normal[2] = normal.m_Z;
+        vertex.m_Normal[0] = normal.x;
+        vertex.m_Normal[1] = normal.y;
+        vertex.m_Normal[2] = normal.z;
     }
 }
 

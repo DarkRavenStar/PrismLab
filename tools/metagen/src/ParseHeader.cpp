@@ -1493,7 +1493,7 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
                 return false;
             }
         }
-        // `struct Foo m_X;` elaborated type specifier: drop the keyword.
+        // `struct Foo x;` elaborated type specifier: drop the keyword.
         ++b;
         if (b >= end)
         {
@@ -1612,6 +1612,12 @@ bool HeaderParser::ParseMember(size_t begin, size_t end, std::vector<Attribute>&
         while (open > b && !m_Tokens[open].Is('['))
         {
             --open;
+        }
+        if (!m_Tokens[open].Is('['))
+        {
+            // A `]` with no `[` in this member: without this check the count below would be read backwards.
+            ReportError(m_Tokens[nameIndex], "unbalanced ']' in a member of " + declaration.m_Name);
+            return true;
         }
         if (open > b && m_Tokens[open - 1].Is(']'))
         {

@@ -115,9 +115,9 @@ namespace
 void WriteRow(InstanceTable& table, const MeshRecord& mesh, u32 row, const core::Affine& transform)
 {
     const core::Sphere bounds = TransformSphere(mesh.m_BoundingSphere, transform);
-    table.m_BoundsX[row] = bounds.m_Center.m_X;
-    table.m_BoundsY[row] = bounds.m_Center.m_Y;
-    table.m_BoundsZ[row] = bounds.m_Center.m_Z;
+    table.m_BoundsX[row] = bounds.m_Center.x;
+    table.m_BoundsY[row] = bounds.m_Center.y;
+    table.m_BoundsZ[row] = bounds.m_Center.z;
     table.m_BoundsRadius[row] = bounds.m_Radius;
     table.m_WorldFromLocal[row] = transform;
     MarkDirty(table.m_DirtyRows, row);
@@ -204,9 +204,9 @@ void SetTransforms(InstanceTable& table, const MeshTable& meshes, const u32* row
         for (u32 i = 0; i < inChunk; ++i)
         {
             const u32 row = chunkRows[i];
-            table.m_BoundsX[row] = bounds[i].m_Center.m_X;
-            table.m_BoundsY[row] = bounds[i].m_Center.m_Y;
-            table.m_BoundsZ[row] = bounds[i].m_Center.m_Z;
+            table.m_BoundsX[row] = bounds[i].m_Center.x;
+            table.m_BoundsY[row] = bounds[i].m_Center.y;
+            table.m_BoundsZ[row] = bounds[i].m_Center.z;
             table.m_BoundsRadius[row] = bounds[i].m_Radius;
             table.m_WorldFromLocal[row] = transforms[i];
             MarkDirty(table.m_DirtyRows, row);

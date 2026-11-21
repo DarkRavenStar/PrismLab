@@ -60,15 +60,15 @@ TEST_CASE("CubeTexelAndDirectionAreInverse")
             for (u32 column = 0; column < SIZE; ++column)
             {
                 const core::Vec3 found = SampleCube(cube, CubeDirection(face, column, row, SIZE));
-                wrong += static_cast<u32>(found.m_X) == (face * SIZE + row) * SIZE + column ? 0u : 1u;
+                wrong += static_cast<u32>(found.x) == (face * SIZE + row) * SIZE + column ? 0u : 1u;
             }
         }
     }
     CHECK(wrong == 0);
     // The face order is +X -X +Y -Y +Z -Z.
-    CHECK(CubeDirection(0, SIZE / 2, SIZE / 2, SIZE).m_X > 0.9f);
-    CHECK(CubeDirection(3, SIZE / 2, SIZE / 2, SIZE).m_Y < -0.9f);
-    CHECK(CubeDirection(5, SIZE / 2, SIZE / 2, SIZE).m_Z < -0.9f);
+    CHECK(CubeDirection(0, SIZE / 2, SIZE / 2, SIZE).x > 0.9f);
+    CHECK(CubeDirection(3, SIZE / 2, SIZE / 2, SIZE).y < -0.9f);
+    CHECK(CubeDirection(5, SIZE / 2, SIZE / 2, SIZE).z < -0.9f);
 }
 
 TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
@@ -117,7 +117,7 @@ TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
     const core::Vec3 sky = EvaluateSky({}, { 0, 1, 0 });
     u32 face = 2;  // +Y
     const size_t center = (static_cast<size_t>(face) * 16 + 8) * 16 + 8;
-    CHECK(std::fabs(ibl.m_PrefilteredSpecular[center * 4 + 2] - sky.m_Z) < 0.2f);
+    CHECK(std::fabs(ibl.m_PrefilteredSpecular[center * 4 + 2] - sky.z) < 0.2f);
     // Rougher mips are smoother: the sun's peak shrinks as roughness rises.
     f32 peak[4] = {};
     for (u32 mip = 0; mip < 4; ++mip)
@@ -152,9 +152,9 @@ TEST_CASE("EquirectangularImageBecomesACubeThatSeesTheSameDirections")
     const core::Vec3 up = SampleCube(cube, { 0, 1, 0 });
     const core::Vec3 down = SampleCube(cube, { 0, -1, 0 });
     const core::Vec3 side = SampleCube(cube, { 0, 0, -1 });
-    CHECK((up.m_X > 0.8f && up.m_Z < 0.2f));
-    CHECK((down.m_Z > 0.8f && down.m_X < 0.2f));
-    CHECK(side.m_Y > 0.5f);
+    CHECK((up.x > 0.8f && up.z < 0.2f));
+    CHECK((down.z > 0.8f && down.x < 0.2f));
+    CHECK(side.y > 0.5f);
 }
 
 TEST_CASE("HalfFloatConversionMatchesIeee")

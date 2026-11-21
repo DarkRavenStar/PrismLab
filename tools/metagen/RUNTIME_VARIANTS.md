@@ -2,7 +2,7 @@
 
 Both variants come from the same metagen parse of the same headers and fill the same `reflect::TypeInfo` / `FieldInfo` tables (design: [HOW_IT_WORKS.md](HOW_IT_WORKS.md), "Runtime variants").
 (a) **table**: plain descriptor arrays with `offsetof`, field types resolved by spelled name in `reflect::Finalize`.
-(b) **template**: one `reflect::tmpl::Struct<T, ..., Field<&T::m_X, ...>...>` type list per struct.
+(b) **template**: one `reflect::tmpl::Struct<T, ..., Field<&T::x, ...>...>` type list per struct.
 Templates deduce types and sizes from member pointers.
 They unroll per-type JSON writer and reader functions.
 Select per target with `metagen_target(... VARIANT table|template)`, or the default with the CMake cache variable `REFLECT_METAGEN_VARIANT`.
@@ -39,7 +39,7 @@ JSON: 10 000 objects, 1.59 MB of text, written and read back equal in every row 
 "generic walk" is the same call with `JsonOptions::m_UseFastPaths = false`, which runs the table interpreter in both builds.
 Iteration and lookup use the same `FieldInfo` arrays in both variants, so they cannot differ beyond noise.
 MSVC's template object is 30 MB.
-Every `Field<&T::m_X, "m_X", ...>` instantiation carries its long decorated name and its own COMDAT sections.
+Every `Field<&T::x, "x", ...>` instantiation carries its long decorated name and its own COMDAT sections.
 clang keeps the object at 2.8 MB.
 The linker throws most of it away: the exe is 846 KB versus 410 KB.
 
@@ -53,7 +53,7 @@ The linker throws most of it away: the exe is 846 KB versus 410 KB.
 | Compile time (200 structs) | 1.6 s on all three compilers | 4.7-5.4 s: three times longer, per header, on every rebuild of a changed header |
 | Size | 0.4 MB object, small exe | 2.8-30 MB object, exe up to twice as large |
 | Debugger | `FIELDS_rt__scene__Transform` is a plain array: watch it, read name, offset, type name per row; generic JSON code is one function to step through | the same tables exist at run time, but they are built inside `TypeStorage<Struct<...>>` whose name fills a screen; stepping into JSON goes through fold expressions and one instantiation per field |
-| Error messages | metagen errors name the file and line; a wrong field type is a `Finalize` line ("reflect_test::scene::Node::m_X: type 'Foo' is not reflected ...") at start-up | a wrong type fails at compile time (good), but as a template instantiation error several screens long; a type-name mismatch is a `static_assert` with a clear message |
+| Error messages | metagen errors name the file and line; a wrong field type is a `Finalize` line ("reflect_test::scene::Node::x: type 'Foo' is not reflected ...") at start-up | a wrong type fails at compile time (good), but as a template instantiation error several screens long; a type-name mismatch is a `static_assert` with a clear message |
 | Readability of generated code | one row per field, column header comment, `offsetof` / `sizeof` visible | one compact type list per struct; readable only with [TemplateReflection.h](../../engine/reflect/TemplateReflection.h) in mind |
 | Coupling | generated file needs `Registry.h` (and `VectorOperations.h` for vectors) | needs `TemplateReflection.h` (templates, `<tuple>`, `<array>`) in every generated file |
 | Portability risk | `offsetof` on non-standard-layout types (warning silenced per file, see HOW_IT_WORKS.md) | the same, plus `TypeNameOf<T>` parsing `__FUNCSIG__` / `__PRETTY_FUNCTION__` (a `static_assert` in every generated table checks it on all seven host compilers) |

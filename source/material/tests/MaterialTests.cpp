@@ -148,15 +148,15 @@ MaterialInputs FullInputs()
 void CheckFullSurface(const MaterialSurface& surface)
 {
     const f32 fresnel = 0.04f + 0.96f * std::pow(0.2f, 5.0f);
-    CHECK(IsNearlyEqual(surface.m_BaseColor.m_X, 0.8f + 0.2f * fresnel));
-    CHECK(IsNearlyEqual(surface.m_BaseColor.m_Y, 0.8f - 0.8f * fresnel));
-    CHECK(IsNearlyEqual(surface.m_BaseColor.m_Z, 0.8f - 0.8f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.x, 0.8f + 0.2f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.y, 0.8f - 0.8f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.z, 0.8f - 0.8f * fresnel));
     CHECK(surface.m_BaseMetalness == 0.0f);
     CHECK(IsNearlyEqual(surface.m_SpecularRoughness, 1.0f));
     CHECK(IsNearlyEqual(surface.m_SpecularIor, 1.5f));
-    CHECK((IsNearlyEqual(surface.m_EmissionColor.m_X, 0.6f) && IsNearlyEqual(surface.m_EmissionColor.m_Y, 0.8f) &&
-        surface.m_EmissionColor.m_Z == 0.0f));
-    CHECK(surface.m_GeometryNormal.m_Z == 1.0f);
+    CHECK((IsNearlyEqual(surface.m_EmissionColor.x, 0.6f) && IsNearlyEqual(surface.m_EmissionColor.y, 0.8f) &&
+        surface.m_EmissionColor.z == 0.0f));
+    CHECK(surface.m_GeometryNormal.z == 1.0f);
     CHECK(surface.m_GeometryOpacity == 1.0f);
 }
 
@@ -247,19 +247,33 @@ TEST_CASE("CatalogueFromMetaRecords")
 
 TEST_CASE("CatalogueRejectsBadRecords")
 {
-    static const reflect::MetaValue badInputs[] = { { reflect::MetaValueType::WORD, "a", "quaternion", "", nullptr, 0 } };
-    static const reflect::MetaValue badEntries[] = { { reflect::MetaValueType::LIST, "inputs", "", "", badInputs, 1 },
-                                                     { reflect::MetaValueType::WORD, "op", "add", "", nullptr, 0 } };
-    static const reflect::MetaValue noOp[] = { { reflect::MetaValueType::WORD, "op", "teleport", "", nullptr, 0 } };
-    static const reflect::Record records[] = { { "node", "BadType", badEntries, 2, "test.meta", 1 },
-                                               { "node", "BadOp", noOp, 1, "test.meta", 2 } };
+    // Typed rows: an unknown op or socket type cannot be written (a compile error); what is left are missing ones and shapes.
+    static const SocketRecord untypedInput[] = { { "a", SocketType::STRING_COUNT, 0.0f, Attribute::STRING_COUNT } };
+    static const SocketRecord floatOutput[] = { { "r", SocketType::FLOAT, 0.0f, Attribute::STRING_COUNT } };
+    // Rows are filled by assignment: designated initializers that skip a member warn under clang (-Werror).
+    NodeRecord records[3];
+    records[0].m_Name = "BadType";
+    records[0].m_SourceFile = "test.meta";
+    records[0].m_Line = 1;
+    records[0].m_Inputs = untypedInput;
+    records[0].m_Op = { Op::ADD, 0 };
+    records[1].m_Name = "NoOp";
+    records[1].m_SourceFile = "test.meta";
+    records[1].m_Line = 2;
+    records[1].m_Outputs = floatOutput;
+    records[2].m_Name = "BadShape";
+    records[2].m_SourceFile = "test.meta";
+    records[2].m_Line = 3;
+    records[2].m_Outputs = floatOutput;
+    records[2].m_Op = { Op::MIX, 0 };
     reflect::Registry registry = reflect::MakeRegistry();
-    reflect::AddRecords(registry, records, 2);
+    reflect::AddTypedRecords(registry, "node", records, 3, sizeof(NodeRecord));
     NodeCatalog c;
     std::string errors;
     CHECK(!BuildNodeCatalog(registry, c, &errors));
-    CHECK(errors.find("unknown type 'quaternion'") != std::string::npos);
-    CHECK(errors.find("unknown or missing op 'teleport'") != std::string::npos);
+    CHECK(errors.find("socket 'a' has no type") != std::string::npos);
+    CHECK(errors.find("test.meta:2: node NoOp: missing op") != std::string::npos);
+    CHECK(errors.find("do not fit op 'mix'") != std::string::npos);
 }
 
 TEST_CASE("InterpreterMatchesHandComputedValues")
@@ -338,8 +352,8 @@ TEST_CASE("ParameterEditNeedsNoRecompile")
     MaterialSurface surface;
     Interpret(ir, FullInputs(), params, values, &surface);
     const f32 fresnel = 0.04f + 0.96f * std::pow(0.2f, 5.0f);
-    CHECK(IsNearlyEqual(surface.m_BaseColor.m_X, 0.8f - 0.8f * fresnel));
-    CHECK(IsNearlyEqual(surface.m_BaseColor.m_Y, 0.8f + 0.2f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.x, 0.8f - 0.8f * fresnel));
+    CHECK(IsNearlyEqual(surface.m_BaseColor.y, 0.8f + 0.2f * fresnel));
 }
 
 TEST_CASE("SourceMappingPointsAtNodes")
@@ -523,14 +537,14 @@ TEST_CASE("TextureOpSamplesItsSlot")
     // (0.5, 0.5) is the average of all four; (1.25, -0.75) wraps to (0.25, 0.25) = red; empty texture = white.
     const Rgba8Image texture{ TEXELS, 2, 2 };
     const Vec4 top = SampleTexture(texture, 0.5f, 0.25f);
-    CHECK((IsNearlyEqual(top.m_X, 0.5f) && IsNearlyEqual(top.m_Y, 0.5f) && top.m_Z == 0.0f && IsNearlyEqual(top.m_W, 1.0f)));
+    CHECK((IsNearlyEqual(top.x, 0.5f) && IsNearlyEqual(top.y, 0.5f) && top.z == 0.0f && IsNearlyEqual(top.w, 1.0f)));
     const Vec4 mid = SampleTexture(texture, 0.5f, 0.5f);
-    CHECK((IsNearlyEqual(mid.m_X, 0.5f) && IsNearlyEqual(mid.m_Y, 0.5f) && IsNearlyEqual(mid.m_Z, 0.25f)));
-    CHECK(IsNearlyEqual(mid.m_W, (3.0f + 128.0f / 255.0f) / 4.0f));
+    CHECK((IsNearlyEqual(mid.x, 0.5f) && IsNearlyEqual(mid.y, 0.5f) && IsNearlyEqual(mid.z, 0.25f)));
+    CHECK(IsNearlyEqual(mid.w, (3.0f + 128.0f / 255.0f) / 4.0f));
     const Vec4 wrapped = SampleTexture(texture, 1.25f, -0.75f);
-    CHECK((IsNearlyEqual(wrapped.m_X, 1.0f) && wrapped.m_Y == 0.0f && wrapped.m_Z == 0.0f));
+    CHECK((IsNearlyEqual(wrapped.x, 1.0f) && wrapped.y == 0.0f && wrapped.z == 0.0f));
     const Vec4 white = SampleTexture(Rgba8Image{}, 0.3f, 0.7f);
-    CHECK((white.m_X == 1.0f && white.m_Y == 1.0f && white.m_Z == 1.0f && white.m_W == 1.0f));
+    CHECK((white.x == 1.0f && white.y == 1.0f && white.z == 1.0f && white.w == 1.0f));
 
     for (bool bake : { false, true })
     {
@@ -573,13 +587,13 @@ TEST_CASE("TextureOpSamplesItsSlot")
         std::vector<Vec4> values;
         MaterialSurface surface;
         Interpret(ir, inputSlot, {}, values, &surface);
-        CHECK((IsNearlyEqual(surface.m_BaseColor.m_X, 0.5f) && IsNearlyEqual(surface.m_BaseColor.m_Y, 0.5f) &&
-            surface.m_BaseColor.m_Z == 0.0f));
-        CHECK(surface.m_BaseColor.m_W == 0.0f);  // colour = F3: alpha masked off
+        CHECK((IsNearlyEqual(surface.m_BaseColor.x, 0.5f) && IsNearlyEqual(surface.m_BaseColor.y, 0.5f) &&
+            surface.m_BaseColor.z == 0.0f));
+        CHECK(surface.m_BaseColor.w == 0.0f);  // colour = F3: alpha masked off
 
         inputSlot.m_Textures = nullptr;  // nothing bound: white, like the renderer's empty slots
         Interpret(ir, inputSlot, {}, values, &surface);
-        CHECK((surface.m_BaseColor.m_X == 1.0f && surface.m_BaseColor.m_Y == 1.0f && surface.m_BaseColor.m_Z == 1.0f));
+        CHECK((surface.m_BaseColor.x == 1.0f && surface.m_BaseColor.y == 1.0f && surface.m_BaseColor.z == 1.0f));
     }
 
     // HLSL: the call names the slot; declarations only on request, guarded for a host that declares them too.
@@ -745,13 +759,13 @@ namespace
 {
 bool SameSurfaceValues(const MaterialSurface& a, const MaterialSurface& b)
 {
-    return IsNearlyEqual(a.m_BaseColor.m_X, b.m_BaseColor.m_X) && IsNearlyEqual(a.m_BaseColor.m_Y, b.m_BaseColor.m_Y) &&
-           IsNearlyEqual(a.m_BaseColor.m_Z, b.m_BaseColor.m_Z) && IsNearlyEqual(a.m_BaseMetalness, b.m_BaseMetalness) &&
+    return IsNearlyEqual(a.m_BaseColor.x, b.m_BaseColor.x) && IsNearlyEqual(a.m_BaseColor.y, b.m_BaseColor.y) &&
+           IsNearlyEqual(a.m_BaseColor.z, b.m_BaseColor.z) && IsNearlyEqual(a.m_BaseMetalness, b.m_BaseMetalness) &&
            IsNearlyEqual(a.m_SpecularRoughness, b.m_SpecularRoughness) &&
            IsNearlyEqual(a.m_SpecularIor, b.m_SpecularIor) &&
-           IsNearlyEqual(a.m_EmissionColor.m_X, b.m_EmissionColor.m_X) &&
-           IsNearlyEqual(a.m_EmissionColor.m_Y, b.m_EmissionColor.m_Y) &&
-           IsNearlyEqual(a.m_EmissionColor.m_Z, b.m_EmissionColor.m_Z) &&
+           IsNearlyEqual(a.m_EmissionColor.x, b.m_EmissionColor.x) &&
+           IsNearlyEqual(a.m_EmissionColor.y, b.m_EmissionColor.y) &&
+           IsNearlyEqual(a.m_EmissionColor.z, b.m_EmissionColor.z) &&
            IsNearlyEqual(a.m_GeometryOpacity, b.m_GeometryOpacity);
 }
 

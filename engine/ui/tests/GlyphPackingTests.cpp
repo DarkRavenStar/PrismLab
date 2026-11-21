@@ -26,16 +26,16 @@ std::vector<ui::PackRect> MakeRects(u32 count)
 
 bool Overlap(const ui::PackRect& a, const ui::PackRect& b, u32 spacing)
 {
-    return a.m_X < b.m_X + b.m_Width + spacing && b.m_X < a.m_X + a.m_Width + spacing &&
-           a.m_Y < b.m_Y + b.m_Height + spacing && b.m_Y < a.m_Y + a.m_Height + spacing;
+    return a.x < b.x + b.m_Width + spacing && b.x < a.x + a.m_Width + spacing &&
+           a.y < b.y + b.m_Height + spacing && b.y < a.y + a.m_Height + spacing;
 }
 
 bool IsValidPacking(const std::vector<ui::PackRect>& rects, u32 width, u32 height, u32 spacing)
 {
     for (size_t i = 0; i < rects.size(); ++i)
     {
-        if (!rects[i].m_IsPacked || static_cast<u32>(rects[i].m_X + rects[i].m_Width) > width ||
-            static_cast<u32>(rects[i].m_Y + rects[i].m_Height) > height)
+        if (!rects[i].m_IsPacked || static_cast<u32>(rects[i].x + rects[i].m_Width) > width ||
+            static_cast<u32>(rects[i].y + rects[i].m_Height) > height)
         {
             return false;
         }
@@ -66,7 +66,7 @@ TEST_CASE("PackRectsIsDeterministic")
     CHECK(ui::PackRects(second.data(), 120, 512, 512, SPACING));
     for (size_t i = 0; i < first.size(); ++i)
     {
-        CHECK((first[i].m_X == second[i].m_X && first[i].m_Y == second[i].m_Y));
+        CHECK((first[i].x == second[i].x && first[i].y == second[i].y));
     }
 }
 

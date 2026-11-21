@@ -145,9 +145,9 @@ void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, Ins
                     scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
                     source.m_WorldFromLocal
                 );
-                table.m_BoundsX[row] = bounds.m_Center.m_X;
-                table.m_BoundsY[row] = bounds.m_Center.m_Y;
-                table.m_BoundsZ[row] = bounds.m_Center.m_Z;
+                table.m_BoundsX[row] = bounds.m_Center.x;
+                table.m_BoundsY[row] = bounds.m_Center.y;
+                table.m_BoundsZ[row] = bounds.m_Center.z;
                 table.m_BoundsRadius[row] = bounds.m_Radius;
                 table.m_WorldFromLocal[row] = source.m_WorldFromLocal;
                 table.m_PassMask[row] = PassBit(PassType::FORWARD);

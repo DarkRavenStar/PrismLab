@@ -33,9 +33,9 @@ struct Light
 META_STRUCT()
 struct Vec3
 {
-    f32 m_X = 0.0f;
-    f32 m_Y = 0.0f;
-    f32 m_Z = 0.0f;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
 };
 
 // A GPU constant buffer struct: metagen computes the HLSL layout, writes the HLSL text as the type attribute

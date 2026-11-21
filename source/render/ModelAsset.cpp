@@ -179,12 +179,12 @@ void ComputeModelBounds(ModelAsset& model)
             model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
             instance.m_WorldFromLocal
         );
-        low = { std::fmin(low.m_X, sphere.m_Center.m_X - sphere.m_Radius),
-                std::fmin(low.m_Y, sphere.m_Center.m_Y - sphere.m_Radius),
-                std::fmin(low.m_Z, sphere.m_Center.m_Z - sphere.m_Radius) };
-        high = { std::fmax(high.m_X, sphere.m_Center.m_X + sphere.m_Radius),
-                 std::fmax(high.m_Y, sphere.m_Center.m_Y + sphere.m_Radius),
-                 std::fmax(high.m_Z, sphere.m_Center.m_Z + sphere.m_Radius) };
+        low = { std::fmin(low.x, sphere.m_Center.x - sphere.m_Radius),
+                std::fmin(low.y, sphere.m_Center.y - sphere.m_Radius),
+                std::fmin(low.z, sphere.m_Center.z - sphere.m_Radius) };
+        high = { std::fmax(high.x, sphere.m_Center.x + sphere.m_Radius),
+                 std::fmax(high.y, sphere.m_Center.y + sphere.m_Radius),
+                 std::fmax(high.z, sphere.m_Center.z + sphere.m_Radius) };
     }
     const core::Vec3 centre = (low + high) * 0.5f;
     f32 radius = 0.0f;
@@ -292,12 +292,12 @@ namespace
 core::Affine MakeBoxAffine(core::Vec3 position, core::Vec3 size)
 {
     core::Affine affine;
-    affine.m_Values[0] = size.m_X;
-    affine.m_Values[3] = position.m_X;
-    affine.m_Values[5] = size.m_Y;
-    affine.m_Values[7] = position.m_Y;
-    affine.m_Values[10] = size.m_Z;
-    affine.m_Values[11] = position.m_Z;
+    affine.m_Values[0] = size.x;
+    affine.m_Values[3] = position.x;
+    affine.m_Values[5] = size.y;
+    affine.m_Values[7] = position.y;
+    affine.m_Values[10] = size.z;
+    affine.m_Values[11] = position.z;
     return affine;
 }
 
@@ -392,8 +392,8 @@ ModelAsset MakeAlphaBlendModel()
     // the renderer must sort them, the order of the instances is not the drawing order.
     struct Pane
     {
-        f32 m_X;
-        f32 m_Z;
+        f32 x;
+        f32 z;
         f32 m_Color[4];
     };
     const Pane panes[3] = { { 0.0f, 1.0f, { 0.15f, 0.7f, 0.25f, 0.45f } },
@@ -408,7 +408,7 @@ ModelAsset MakeAlphaBlendModel()
         material.m_Roughness = 0.1f;
         material.m_AlphaMode = AlphaMode::BLEND;
         material.m_IsDoubleSided = true;
-        AddInstance(model, box, AddMaterial(model, material), MakeBoxAffine({ pane.m_X, 0.1f, pane.m_Z }, { 1.3f, 1.6f, PANE_THICKNESS }));
+        AddInstance(model, box, AddMaterial(model, material), MakeBoxAffine({ pane.x, 0.1f, pane.z }, { 1.3f, 1.6f, PANE_THICKNESS }));
     }
 
     // An alpha-masked card: the transparent cells are cut out and do not cast a shadow.

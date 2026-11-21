@@ -122,7 +122,7 @@ int main(int argc, char** argv)
             for (u32 i = 0; i < elements; ++i)
             {
                 const Vec4 r = scalar::Multiply(m, Vec4{ x[i], y[i], z[i], 1.0f });
-                sum += r.m_X + r.m_W;
+                sum += r.x + r.w;
             }
             g_Sink += sum;
         });
@@ -131,7 +131,7 @@ int main(int argc, char** argv)
             for (u32 i = 0; i < elements; ++i)
             {
                 const Vec4 r = Multiply(m, Vec4{ x[i], y[i], z[i], 1.0f });
-                sum += r.m_X + r.m_W;
+                sum += r.x + r.w;
             }
             g_Sink += sum;
         });
@@ -146,11 +146,11 @@ int main(int argc, char** argv)
         }
         const f64 scalarNs = Measure(repeats, elements, [&] {
             scalar::TransformVec4s(m, in.data(), elements, out.data());
-            g_Sink += out[elements / 2].m_X;
+            g_Sink += out[elements / 2].x;
         });
         const f64 simdNs = Measure(repeats, elements, [&] {
             TransformVec4s(m, in.data(), elements, out.data());
-            g_Sink += out[elements / 2].m_X;
+            g_Sink += out[elements / 2].x;
         });
         Report("TransformVec4s (Vec4[])", scalarNs, simdNs);
     }
@@ -172,11 +172,11 @@ int main(int argc, char** argv)
             {
                 outPoints[i] = TransformPoint(transform, points[i]);
             }
-            g_Sink += outPoints[elements / 2].m_X;
+            g_Sink += outPoints[elements / 2].x;
         });
         const f64 simdNs = Measure(repeats, elements, [&] {
             TransformPoints(transform, points.data(), elements, outPoints.data());
-            g_Sink += outPoints[elements / 2].m_X;
+            g_Sink += outPoints[elements / 2].x;
         });
         Report("TransformPoints (Vec3[])", scalarNs, simdNs);
     }
@@ -214,7 +214,7 @@ int main(int argc, char** argv)
             f32 sum = 0.0f;
             for (u32 i = 0; i < elements; ++i)
             {
-                sum += scalar::TransformAabb(affines[i], box).m_Max.m_X;
+                sum += scalar::TransformAabb(affines[i], box).m_Max.x;
             }
             g_Sink += sum;
         });
@@ -222,7 +222,7 @@ int main(int argc, char** argv)
             f32 sum = 0.0f;
             for (u32 i = 0; i < elements; ++i)
             {
-                sum += TransformAabb(affines[i], box).m_Max.m_X;
+                sum += TransformAabb(affines[i], box).m_Max.x;
             }
             g_Sink += sum;
         });

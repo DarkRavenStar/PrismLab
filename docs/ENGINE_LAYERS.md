@@ -152,7 +152,7 @@ Systems declare their access in their parameter types; the schedule, its paralle
 void Integrate(entities::Entity<entities::Access<entities::Write<PositionComponent>, entities::Read<VelocityComponent>, entities::Without<FrozenTag>>> e,
                const FixedTimeSingleton& time)
 {
-    e.Get<PositionComponent>().m_X += e.Get<VelocityComponent>().m_X * time.m_Step;
+    e.Get<PositionComponent>().x += e.Get<VelocityComponent>().x * time.m_Step;
 }
 
 jobs::JobSystem jobs(8);

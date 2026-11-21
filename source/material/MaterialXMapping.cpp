@@ -130,7 +130,7 @@ std::string FormatFloat(f32 value)
 
 std::string FormatValue(const Vec4& value, u32 componentCount)
 {
-    const f32 components[3] = { value.m_X, value.m_Y, value.m_Z };
+    const f32 components[3] = { value.x, value.y, value.z };
     std::string text;
     for (u32 i = 0; i < componentCount && i < 3; ++i)
     {
@@ -341,8 +341,8 @@ bool AreEquivalent(
             }
             const Vec4 a = EffectiveValue(first, catalogue, node, input);
             const Vec4 b = EffectiveValue(second, catalogue, node, input);
-            const f32 componentsA[3] = { a.m_X, a.m_Y, a.m_Z };
-            const f32 componentsB[3] = { b.m_X, b.m_Y, b.m_Z };
+            const f32 componentsA[3] = { a.x, a.y, a.z };
+            const f32 componentsB[3] = { b.x, b.y, b.z };
             for (u32 c = 0; c < mtlx::ComponentCount(catalogue.m_Sockets.m_Type[socket]); ++c)
             {
                 if (std::fabs(componentsA[c] - componentsB[c]) > tolerance)

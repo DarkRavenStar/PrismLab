@@ -1,0 +1,12 @@
+// expect: key 'colour' is not in the schema of @node
+// expect: 'op' needs `name` or `name.N`
+// expect: bad default 'blue'
+@schema node {
+    row: typed::NodeRow,
+    category: [string, m_Category],
+    op: [op, m_Op, typed::OpRow, typed::Op],
+    inputs: [sockets, m_Inputs, typed::SocketRow, typed::SocketType, typed::Attribute],
+}
+@node A { colour: red, op: add }
+@node B { op: [add] }
+@node C { op: add, inputs: [a: float = blue] }

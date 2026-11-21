@@ -34,8 +34,8 @@ bool PackRects(PackRect* rects, u32 count, u32 atlasWidth, u32 atlasHeight, u32 
     {
         PackRect& rect = rects[index];
         rect.m_IsPacked = false;
-        rect.m_X = 0;
-        rect.m_Y = 0;
+        rect.x = 0;
+        rect.y = 0;
         if (rect.m_Width == 0 || rect.m_Height == 0)
         {
             rect.m_IsPacked = true;
@@ -52,8 +52,8 @@ bool PackRects(PackRect* rects, u32 count, u32 atlasWidth, u32 atlasHeight, u32 
             allFit = false;
             continue;
         }
-        rect.m_X = static_cast<u16>(cursorX);
-        rect.m_Y = static_cast<u16>(cursorY);
+        rect.x = static_cast<u16>(cursorX);
+        rect.y = static_cast<u16>(cursorY);
         rect.m_IsPacked = true;
         cursorX += rect.m_Width + spacing;
         shelfHeight = std::max(shelfHeight, static_cast<u32>(rect.m_Height));

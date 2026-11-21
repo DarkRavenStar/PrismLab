@@ -304,19 +304,19 @@ Comparison CompareWithInterpreter(
             material::Interpret(ir, shading, params, values, &cpuSurface);
             const SurfaceSample& gpuSample = gpu[y * GRID_SIZE + x];
             const u32 pixel = y * GRID_SIZE + x;
-            CompareField(c, "base_color.r", gpuSample.m_BaseColor[0], cpuSurface.m_BaseColor.m_X, pixel, report);
-            CompareField(c, "base_color.g", gpuSample.m_BaseColor[1], cpuSurface.m_BaseColor.m_Y, pixel, report);
-            CompareField(c, "base_color.b", gpuSample.m_BaseColor[2], cpuSurface.m_BaseColor.m_Z, pixel, report);
+            CompareField(c, "base_color.r", gpuSample.m_BaseColor[0], cpuSurface.m_BaseColor.x, pixel, report);
+            CompareField(c, "base_color.g", gpuSample.m_BaseColor[1], cpuSurface.m_BaseColor.y, pixel, report);
+            CompareField(c, "base_color.b", gpuSample.m_BaseColor[2], cpuSurface.m_BaseColor.z, pixel, report);
             CompareField(c, "metalness", gpuSample.m_Metalness, cpuSurface.m_BaseMetalness, pixel, report);
             CompareField(c, "roughness", gpuSample.m_Roughness, cpuSurface.m_SpecularRoughness, pixel, report);
             CompareField(c, "ior", gpuSample.m_Ior, cpuSurface.m_SpecularIor, pixel, report);
             CompareField(c, "opacity", gpuSample.m_Opacity, cpuSurface.m_GeometryOpacity, pixel, report);
-            CompareField(c, "emission.r", gpuSample.m_Emission[0], cpuSurface.m_EmissionColor.m_X, pixel, report);
-            CompareField(c, "emission.g", gpuSample.m_Emission[1], cpuSurface.m_EmissionColor.m_Y, pixel, report);
-            CompareField(c, "emission.b", gpuSample.m_Emission[2], cpuSurface.m_EmissionColor.m_Z, pixel, report);
-            CompareField(c, "normal.x", gpuSample.m_Normal[0], cpuSurface.m_GeometryNormal.m_X, pixel, report);
-            CompareField(c, "normal.y", gpuSample.m_Normal[1], cpuSurface.m_GeometryNormal.m_Y, pixel, report);
-            CompareField(c, "normal.z", gpuSample.m_Normal[2], cpuSurface.m_GeometryNormal.m_Z, pixel, report);
+            CompareField(c, "emission.r", gpuSample.m_Emission[0], cpuSurface.m_EmissionColor.x, pixel, report);
+            CompareField(c, "emission.g", gpuSample.m_Emission[1], cpuSurface.m_EmissionColor.y, pixel, report);
+            CompareField(c, "emission.b", gpuSample.m_Emission[2], cpuSurface.m_EmissionColor.z, pixel, report);
+            CompareField(c, "normal.x", gpuSample.m_Normal[0], cpuSurface.m_GeometryNormal.x, pixel, report);
+            CompareField(c, "normal.y", gpuSample.m_Normal[1], cpuSurface.m_GeometryNormal.y, pixel, report);
+            CompareField(c, "normal.z", gpuSample.m_Normal[2], cpuSurface.m_GeometryNormal.z, pixel, report);
         }
     }
     return c;
@@ -407,7 +407,7 @@ void RunFixture(TestContext& context, void (*build)(Fixture&), bool bakeDefaults
     if (!bakeDefaults && !ir.m_Parameters.empty())
     {
         material::Vec4 edited = ir.m_Parameters[0];
-        edited.m_X += 0.25f;
+        edited.x += 0.25f;
         SetMaterialParameter(program, 0, edited);
         std::vector<SurfaceSample> after;
         const bool again = DumpSurface(program, GRID_SIZE, after);
@@ -415,7 +415,7 @@ void RunFixture(TestContext& context, void (*build)(Fixture&), bool bakeDefaults
         Check(context, again && c.m_MismatchCount == 0, "parameter edit without recompile matches the interpreter");
         // Negative control: against the unedited parameters the same GPU samples must differ, or the comparison proves nothing.
         std::vector<f32> originalParameters(program.m_Parameters);
-        originalParameters[0] = ir.m_Parameters[0].m_X;
+        originalParameters[0] = ir.m_Parameters[0].x;
         const Comparison control = CompareWithInterpreter(ir, originalParameters, after, context.m_CpuTextures, false);
         Check(context, control.m_MismatchCount > 0, "negative control: the edit is visible against the old parameters");
     }
@@ -589,7 +589,7 @@ void RunEditorFeed(TestContext& context)
     std::vector<f32> params;
     for (const material::Vec4& p : ir.m_Parameters)
     {
-        params.insert(params.end(), { p.m_X, p.m_Y, p.m_Z, p.m_W });
+        params.insert(params.end(), { p.x, p.y, p.z, p.w });
     }
     jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
     const RenderContext renderContext{ .m_Jobs = &jobSystem };
@@ -683,7 +683,7 @@ void RunEditorPreview(TestContext& context)
     std::vector<f32> params;
     for (const material::Vec4& p : ir.m_Parameters)
     {
-        params.insert(params.end(), { p.m_X, p.m_Y, p.m_Z, p.m_W });
+        params.insert(params.end(), { p.x, p.y, p.z, p.w });
     }
     SDL_Surface* surface = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
     SDL_Renderer* renderer = surface ? SDL_CreateSoftwareRenderer(surface) : nullptr;

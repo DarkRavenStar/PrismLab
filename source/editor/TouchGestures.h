@@ -22,8 +22,8 @@ enum class TouchPhase : u8
 struct TouchFinger
 {
     u64 m_Id = 0;
-    f32 m_X = 0.0f;  // pixels
-    f32 m_Y = 0.0f;
+    f32 x = 0.0f;  // pixels
+    f32 y = 0.0f;
     bool m_IsActive = false;
 };
 

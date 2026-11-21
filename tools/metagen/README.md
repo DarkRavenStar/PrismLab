@@ -175,6 +175,10 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
   - a golden input in [tests/golden](tests/golden)
   - a malformed case in [tests/malformed](tests/malformed), whose first line is `// expect: <error text>`
 - A new `.meta` record kind needs no tool change.
+- **Typed rows (metagen 1.5.0):** a `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` record in the same `.meta` file turns every `@<kind>` record into a designated initializer of `ns::Row` (a `const` array in the generated file, registered with `reflect::AddTypedRecords`, read with `reflect::FindTypedRecords<Row>`), so no program parses the record text at start-up.
+  Words that name an enumerator become `Enum::UPPERCASE_WORD`: the C++ compiler rejects an unknown name.
+  Field types (`string`, `enum`, `op`, `ops`, `sockets`, `names`) are listed in [src/TypedRecords.cpp](src/TypedRecords.cpp); a key outside the schema, a repeated key or a value of the wrong shape is a metagen error at the record's line.
+  Records of a kind without a schema stay generic string trees. Worked example: `source/material/nodes/material_nodes.meta` and `source/material/NodeRecord.h`; golden `tests/golden/typed_nodes.meta`.
   Records are generic trees.
   The consumer reads them with `reflect::FindRecords(registry, "kind")`.
 - Bump `TOOL_VERSION` in `Metagen.h` whenever the generated text changes for the same input: it is part of every cache key.
@@ -186,6 +190,7 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 | [src/Lexer.cpp](src/Lexer.cpp) | tokenizer (comments skipped with memchr, raw strings, preprocessor lines as one token) |
 | [src/ParseHeader.cpp](src/ParseHeader.cpp) | tags, namespaces, struct bodies, enums, errors |
 | [src/ParseTable.cpp](src/ParseTable.cpp) | `.meta` records |
+| [src/TypedRecords.cpp](src/TypedRecords.cpp) | `@schema` validation and typed row tables |
 | [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, entity store component rows and systems, registry |
 | [src/Driver.cpp](src/Driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
 | [src/LintComponents.cpp](src/LintComponents.cpp) | `--lint-components`, the entity store creation lint |

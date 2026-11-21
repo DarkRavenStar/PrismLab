@@ -83,10 +83,10 @@ SocketDeclaration MakeSocketDeclaration(const material::NodeCatalog& catalog, u3
     declaration.m_Shape = ui::SocketShape::CIRCLE;
     declaration.m_HasValue = input && sockets.m_DefaultType[socket] == material::DefaultType::VALUE &&
                              sockets.m_Type[socket] != material::SocketType::SURFACE;
-    declaration.m_Value = sockets.m_Default[socket].m_X;
-    declaration.m_Color = { sockets.m_Default[socket].m_X,
-                            sockets.m_Default[socket].m_Y,
-                            sockets.m_Default[socket].m_Z,
+    declaration.m_Value = sockets.m_Default[socket].x;
+    declaration.m_Color = { sockets.m_Default[socket].x,
+                            sockets.m_Default[socket].y,
+                            sockets.m_Default[socket].z,
                             1.0f };
     return declaration;
 }
@@ -151,10 +151,10 @@ u64 HashCombine64(u64 hash, u64 value)
 u64 BitsOf(const material::Vec4& v)
 {
     u32 bits[4];
-    std::memcpy(&bits[0], &v.m_X, 4);
-    std::memcpy(&bits[1], &v.m_Y, 4);
-    std::memcpy(&bits[2], &v.m_Z, 4);
-    std::memcpy(&bits[3], &v.m_W, 4);
+    std::memcpy(&bits[0], &v.x, 4);
+    std::memcpy(&bits[1], &v.y, 4);
+    std::memcpy(&bits[2], &v.z, 4);
+    std::memcpy(&bits[3], &v.w, 4);
     return (static_cast<u64>(bits[0]) << 32 | bits[1]) ^ (static_cast<u64>(bits[2]) << 17 | bits[3]);
 }
 
@@ -359,13 +359,13 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
                 switch (type)
                 {
                     case material::ValueType::F1:
-                        thumbnail[pixelIndex] = EncodeDisplayColor(color.m_X, color.m_X, color.m_X);
+                        thumbnail[pixelIndex] = EncodeDisplayColor(color.x, color.x, color.x);
                         break;
                     case material::ValueType::F2:
-                        thumbnail[pixelIndex] = EncodeDisplayColor(color.m_X, color.m_Y, 0.0f);
+                        thumbnail[pixelIndex] = EncodeDisplayColor(color.x, color.y, 0.0f);
                         break;
                     default:
-                        thumbnail[pixelIndex] = EncodeDisplayColor(color.m_X, color.m_Y, color.m_Z);
+                        thumbnail[pixelIndex] = EncodeDisplayColor(color.x, color.y, color.z);
                         break;
                 }
             }
@@ -386,7 +386,7 @@ void MaterialDocument::BuildThumbnails(const material::Ir& ir)
         if (ir.m_Type[resultInstruction[nodeSlot]] == material::ValueType::SURFACE)
         {
             m_NodeSurfaceColors[nodeSlot] =
-                EncodeDisplayColor(center.m_BaseColor.m_X, center.m_BaseColor.m_Y, center.m_BaseColor.m_Z);
+                EncodeDisplayColor(center.m_BaseColor.x, center.m_BaseColor.y, center.m_BaseColor.z);
         }
         else if (ir.m_Type[resultInstruction[nodeSlot]] != material::ValueType::NONE)
         {
@@ -421,7 +421,7 @@ material::SocketDefaults MaterialDocument::BuildDefaults() const
             material::Vec4 defaultValue{ row.m_Value, row.m_Value, row.m_Value, row.m_Value };
             if (catalog.m_Sockets.m_Type[catalogSocket] == material::SocketType::COLOR)
             {
-                defaultValue = { row.m_Color.m_Red, row.m_Color.m_Green, row.m_Color.m_Blue, 1.0f };
+                defaultValue = { row.m_Color.r, row.m_Color.g, row.m_Color.b, 1.0f };
             }
             material::SetDefault(defaults, socket, defaultValue);
         }
@@ -475,7 +475,7 @@ void MaterialDocument::Update()
         m_Result.m_Parameters.clear();
         for (const material::Vec4& p : ir.m_Parameters)
         {
-            m_Result.m_Parameters.insert(m_Result.m_Parameters.end(), { p.m_X, p.m_Y, p.m_Z, p.m_W });
+            m_Result.m_Parameters.insert(m_Result.m_Parameters.end(), { p.x, p.y, p.z, p.w });
         }
         m_Result.m_InstructionCount = ir.Count();
         material::MaterialInputs inputs;
@@ -485,14 +485,14 @@ void MaterialDocument::Update()
         std::vector<material::Vec4> values;
         material::MaterialSurface surface;
         material::Interpret(ir, inputs, {}, values, &surface);
-        m_Result.m_BaseColor[0] = surface.m_BaseColor.m_X;
-        m_Result.m_BaseColor[1] = surface.m_BaseColor.m_Y;
-        m_Result.m_BaseColor[2] = surface.m_BaseColor.m_Z;
+        m_Result.m_BaseColor[0] = surface.m_BaseColor.x;
+        m_Result.m_BaseColor[1] = surface.m_BaseColor.y;
+        m_Result.m_BaseColor[2] = surface.m_BaseColor.z;
         m_Result.m_Metalness = surface.m_BaseMetalness;
         m_Result.m_Roughness = surface.m_SpecularRoughness;
-        m_Result.m_Emission[0] = surface.m_EmissionColor.m_X;
-        m_Result.m_Emission[1] = surface.m_EmissionColor.m_Y;
-        m_Result.m_Emission[2] = surface.m_EmissionColor.m_Z;
+        m_Result.m_Emission[0] = surface.m_EmissionColor.x;
+        m_Result.m_Emission[1] = surface.m_EmissionColor.y;
+        m_Result.m_Emission[2] = surface.m_EmissionColor.z;
         if (hasTextChanged)
         {
             m_Result.m_Hlsl = std::move(hlsl);
@@ -609,14 +609,14 @@ std::unique_ptr<MaterialDocument> MakeMaterialDocument(
         const u32 kind = description.m_Nodes[value.m_Node].m_Type;
         if (catalog.m_Sockets.m_Type[catalog.m_InputBegin[kind] + value.m_Input] == material::SocketType::COLOR)
         {
-            document->SetSocketColor(socket, { value.m_Value.m_X, value.m_Value.m_Y, value.m_Value.m_Z, 1.0f });
+            document->SetSocketColor(socket, { value.m_Value.x, value.m_Value.y, value.m_Value.z, 1.0f });
         }
         else
         {
             document->SetSocketValue
             (
                 socket,
-                value.m_Value.m_X
+                value.m_Value.x
             );  // float; vec2 / vec3 inputs hold one value for all components
         }
     }

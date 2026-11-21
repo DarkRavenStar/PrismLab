@@ -405,7 +405,7 @@ TEST_CASE("binary: runs of packed structs round trip and fall back when a field 
         binary::PointCloudNarrow readBack;
         REQUIRE(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::OK);
         REQUIRE(readBack.m_Points.size() == 100);
-        CHECK(readBack.m_Points[42].m_Y == 84.0f);
+        CHECK(readBack.m_Points[42].y == 84.0f);
         CHECK(readBack.m_Points[42].m_Tag == 42);
         CHECK(readBack.m_Weights[42] == 21.0);
     }

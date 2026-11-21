@@ -252,6 +252,7 @@ FileModel ParseTable(std::string_view text)
     }
     TableParser parser{ lex.m_Tokens, model };
     parser.Run();
+    ValidateRecordSchemas(model);
     return model;
 }
 } // namespace metagen

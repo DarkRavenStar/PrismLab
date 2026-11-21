@@ -763,6 +763,16 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
 {
     Writer writer;
     const bool table = options.m_Variant == RuntimeVariant::TABLE;
+    // Records with a @schema become typed rows (TypedRecords.cpp); the others stay generic string trees.
+    const TypedRecordEmit typed = EmitTypedRecords(model, options.m_Stem, options.m_SourcePath);
+    std::vector<const RecordDeclaration*> untypedRecords;
+    for (const RecordDeclaration& record : model.m_Records)
+    {
+        if (!IsTypedRecord(model, record))
+        {
+            untypedRecords.push_back(&record);
+        }
+    }
     bool anyVector = false;
     bool anyTagCheck = false;
     // Components of this file that get a row (only in a COMPONENTS run), in declaration order: the order of the rows.
@@ -798,6 +808,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
         writer << "#include <entities/TypeRegistry.h>\n";
     }
     writer << "#include <reflect/Registry.h>\n";
+    writer << typed.m_Includes;
     if (!model.m_Types.empty())
     {
         if (table && anyVector)
@@ -871,21 +882,22 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
                 table ? EmitTableEnum(writer, type, id, options.m_SourcePath) : EmitTemplateEnum(writer, type, id);
             }
         }
-        if (!model.m_Records.empty())
+        writer << typed.m_Tables;
+        if (!untypedRecords.empty())
         {
             // Names carry the file stem (RECORDS_nodes, nodes_ENTRIES_0), unique within a target.
             const std::string prefix = options.m_Stem + "_";
             int counter = 0;
             std::vector<std::string> entries;
-            for (const RecordDeclaration& record : model.m_Records)
+            for (const RecordDeclaration* record : untypedRecords)
             {
                 const std::string name = prefix + "ENTRIES_" + std::to_string(counter++);
-                entries.push_back(EmitValues(writer, record.m_Entries, name, prefix, counter));
+                entries.push_back(EmitValues(writer, record->m_Entries, name, prefix, counter));
             }
             writer << "const reflect::Record RECORDS_" << options.m_Stem << "[] = {\n";
-            for (size_t i = 0; i < model.m_Records.size(); ++i)
+            for (size_t i = 0; i < untypedRecords.size(); ++i)
             {
-                const RecordDeclaration& record = model.m_Records[i];
+                const RecordDeclaration& record = *untypedRecords[i];
                 writer << "    { " << Quote(record.m_Type) << ", " << Quote(record.m_Name) << ", " << entries[i] << ", "
                        << Quote(options.m_SourcePath) << ", " << static_cast<uint64_t>(record.m_Line) << " },\n";
             }
@@ -939,7 +951,7 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
     // A file without tagged declarations still gets its function (the registry file calls every input's); its
     // parameter is unnamed, so the empty body needs no unused-variable marker.
     const std::string target = MakeIdentifier(options.m_Target);
-    const bool empty = ids.empty() && model.m_Records.empty();
+    const bool empty = ids.empty() && untypedRecords.empty() && typed.m_Registrations.empty();
     const char* parameter =
         empty ? "reflect::Registry& /*registry: no tagged declarations in this file*/" : "reflect::Registry& registry";
     writer << "void MetaRegisterFile_" << target << "_" << options.m_Stem << "(" << parameter << ")\n";
@@ -955,10 +967,15 @@ std::string EmitFile(const FileModel& model, const EmitOptions& options)
             writer << "    reflect::AddType(registry, &reflect::tmpl::TypeStorage<Descriptor_" << id << ">::INFO);\n";
         }
     }
-    if (!model.m_Records.empty())
+    if (!untypedRecords.empty())
     {
         writer << "    reflect::AddRecords(registry, RECORDS_" << options.m_Stem << ", "
-               << static_cast<uint64_t>(model.m_Records.size()) << ");\n";
+               << static_cast<uint64_t>(untypedRecords.size()) << ");\n";
+    }
+    for (const TypedTableRegistration& registration : typed.m_Registrations)
+    {
+        writer << "    reflect::AddTypedRecords(registry, " << Quote(registration.m_Kind) << ", " << registration.m_Table
+               << ", " << static_cast<uint64_t>(registration.m_Count) << ", sizeof(" << registration.m_RowType << "));\n";
     }
     writer << "}\n";
     if (options.m_EmitComponents)

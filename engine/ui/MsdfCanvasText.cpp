@@ -12,20 +12,20 @@ namespace
 // Returns false when nothing is left.
 bool ClipQuad(const TextVertex* quad, const ImVec4& clip, ImVec2 positions[4], ImVec2 uvs[4])
 {
-    const f32 left = std::max(quad[0].m_X, clip.x);
-    const f32 right = std::min(quad[2].m_X, clip.z);
-    const f32 top = std::max(quad[0].m_Y, clip.y);
-    const f32 bottom = std::min(quad[2].m_Y, clip.w);
+    const f32 left = std::max(quad[0].x, clip.x);
+    const f32 right = std::min(quad[2].x, clip.z);
+    const f32 top = std::max(quad[0].y, clip.y);
+    const f32 bottom = std::min(quad[2].y, clip.w);
     if (left >= right || top >= bottom)
     {
         return false;
     }
-    const f32 width = quad[2].m_X - quad[0].m_X;
-    const f32 height = quad[2].m_Y - quad[0].m_Y;
-    const f32 u0 = quad[0].m_U + (quad[2].m_U - quad[0].m_U) * (left - quad[0].m_X) / width;
-    const f32 u1 = quad[0].m_U + (quad[2].m_U - quad[0].m_U) * (right - quad[0].m_X) / width;
-    const f32 v0 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (top - quad[0].m_Y) / height;
-    const f32 v1 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (bottom - quad[0].m_Y) / height;
+    const f32 width = quad[2].x - quad[0].x;
+    const f32 height = quad[2].y - quad[0].y;
+    const f32 u0 = quad[0].m_U + (quad[2].m_U - quad[0].m_U) * (left - quad[0].x) / width;
+    const f32 u1 = quad[0].m_U + (quad[2].m_U - quad[0].m_U) * (right - quad[0].x) / width;
+    const f32 v0 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (top - quad[0].y) / height;
+    const f32 v1 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (bottom - quad[0].y) / height;
     positions[0] = ImVec2(left, top);
     positions[1] = ImVec2(right, top);
     positions[2] = ImVec2(right, bottom);
@@ -100,7 +100,7 @@ void AddMsdfText(
             if (!ClipQuad(quad, *clip, positions, uvs))
             {
                 // Keep the reserved geometry valid: an empty quad costs nothing.
-                const ImVec2 none(quad[0].m_X, quad[0].m_Y);
+                const ImVec2 none(quad[0].x, quad[0].y);
                 drawList
                     ->PrimQuadUV(none, none, none, none, ImVec2(0, 0), ImVec2(0, 0), ImVec2(0, 0), ImVec2(0, 0), color);
                 continue;
@@ -110,7 +110,7 @@ void AddMsdfText(
         {
             for (u32 i = 0; i < VERTICES_PER_GLYPH; ++i)
             {
-                positions[i] = ImVec2(quad[i].m_X, quad[i].m_Y);
+                positions[i] = ImVec2(quad[i].x, quad[i].y);
                 uvs[i] = ImVec2(quad[i].m_U, quad[i].m_V);
             }
         }

@@ -22,8 +22,8 @@ TouchFinger* FindFinger(TouchState& state, u64 id)
 
 void SetCenter(const TouchState& state, TouchResult& result)
 {
-    result.m_CenterX = (state.m_Fingers[0].m_X + state.m_Fingers[1].m_X) * 0.5f;
-    result.m_CenterY = (state.m_Fingers[0].m_Y + state.m_Fingers[1].m_Y) * 0.5f;
+    result.m_CenterX = (state.m_Fingers[0].x + state.m_Fingers[1].x) * 0.5f;
+    result.m_CenterY = (state.m_Fingers[0].y + state.m_Fingers[1].y) * 0.5f;
 }
 }  // namespace
 
@@ -40,7 +40,7 @@ TouchResult UpdateTouch(TouchState& state, u64 fingerId, TouchPhase phase, f32 x
         {
             if (!finger.m_IsActive)
             {
-                finger = TouchFinger{ .m_Id = fingerId, .m_X = x, .m_Y = y, .m_IsActive = true };
+                finger = TouchFinger{ .m_Id = fingerId, .x = x, .y = y, .m_IsActive = true };
                 break;
             }
         }
@@ -58,8 +58,8 @@ TouchResult UpdateTouch(TouchState& state, u64 fingerId, TouchPhase phase, f32 x
     {
         return result;
     }
-    finger->m_X = x;
-    finger->m_Y = y;
+    finger->x = x;
+    finger->y = y;
     if (phase == TouchPhase::MOVE)
     {
         if (state.m_IsGestureActive)

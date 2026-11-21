@@ -53,9 +53,9 @@ TEST_CASE("KnownProjectedPoint")
     //   clip x = 1 * 1 = 1, clip y = 1, clip z = -1.5 * -2 - 1.5 = 1.5, clip w = -z = 2.
     //   Divide by w: (0.5, 0.5, 0.75).
     const Vec3 p = ProjectPoint(Perspective(PI * 0.5f, 1.0f, 1.0f, 3.0f), { 1.0f, 1.0f, -2.0f });
-    CHECK(std::fabs(p.m_X - 0.5f) <= TRIG);
-    CHECK(std::fabs(p.m_Y - 0.5f) <= TRIG);
-    CHECK(std::fabs(p.m_Z - 0.75f) <= TRIG);
+    CHECK(std::fabs(p.x - 0.5f) <= TRIG);
+    CHECK(std::fabs(p.y - 0.5f) <= TRIG);
+    CHECK(std::fabs(p.z - 0.75f) <= TRIG);
 }
 
 TEST_CASE("KnownOrthographicMatrixSymmetric")
@@ -102,7 +102,7 @@ TEST_CASE("KnownLookAtMatrices")
         const Mat4 view = LookAt({ 2, 0, 0 }, { 0, 0, 0 }, { 0, 1, 0 });
         CheckMatrix(view, expected, EXACT);
         const Vec4 origin = Multiply(view, Vec4{ 0, 0, 0, 1 });
-        CHECK((origin.m_X == 0.0f && origin.m_Y == 0.0f && origin.m_Z == -2.0f && origin.m_W == 1.0f));
+        CHECK((origin.x == 0.0f && origin.y == 0.0f && origin.z == -2.0f && origin.w == 1.0f));
     }
     {
         // Eye at the origin looking down -z: the view matrix is the identity (this is the definition of view space).
@@ -131,10 +131,10 @@ TEST_CASE("KnownProductsAndTransforms")
     scale.m_Values[5] = 3.0f;
     scale.m_Values[10] = 4.0f;
     const Vec4 moved = Multiply(Multiply(a, scale), Vec4{ 1, 1, 1, 1 });
-    CHECK((moved.m_X == 3.0f && moved.m_Y == 5.0f && moved.m_Z == 7.0f && moved.m_W == 1.0f));
+    CHECK((moved.x == 3.0f && moved.y == 5.0f && moved.z == 7.0f && moved.w == 1.0f));
     // The same through the affine form: Compose(T, S) applied to (1, 1, 1).
     const Vec3 p = TransformPoint(Compose(ToAffine(a), ToAffine(scale)), { 1, 1, 1 });
-    CHECK((p.m_X == 3.0f && p.m_Y == 5.0f && p.m_Z == 7.0f));
+    CHECK((p.x == 3.0f && p.y == 5.0f && p.z == 7.0f));
 }
 
 TEST_CASE("KnownRotations")
@@ -142,15 +142,15 @@ TEST_CASE("KnownRotations")
     // A rotation about +y by 90 degrees (right-handed) takes +x to -z and +z to +x.
     //   MakeAffine uses rows (c, 0, s), (0, 1, 0), (-s, 0, c) with c = cos 90 = 0 and s = sin 90 = 1; column 0 = (c, 0, -s) = (0, 0, -1).
     const Vec3 x = TransformPoint(MakeAffine({ 0, 0, 0 }, PI * 0.5f, 1.0f), { 1, 0, 0 });
-    CHECK(std::fabs(x.m_X) <= TRIG);
-    CHECK(std::fabs(x.m_Y) <= TRIG);
-    CHECK(std::fabs(x.m_Z + 1.0f) <= TRIG);
+    CHECK(std::fabs(x.x) <= TRIG);
+    CHECK(std::fabs(x.y) <= TRIG);
+    CHECK(std::fabs(x.z + 1.0f) <= TRIG);
     // The quaternion of that rotation: axis (0, 1, 0), half angle 45 degrees: (0, sin 45, 0, cos 45) = (0, 0.70710678, 0, 0.70710678).
     const Quat q = QuatFromAxisAngle({ 0, 1, 0 }, PI * 0.5f);
-    CHECK(std::fabs(q.m_X) <= TRIG);
-    CHECK(std::fabs(q.m_Y - 0.70710678f) <= TRIG);
-    CHECK(std::fabs(q.m_Z) <= TRIG);
-    CHECK(std::fabs(q.m_W - 0.70710678f) <= TRIG);
+    CHECK(std::fabs(q.x) <= TRIG);
+    CHECK(std::fabs(q.y - 0.70710678f) <= TRIG);
+    CHECK(std::fabs(q.z) <= TRIG);
+    CHECK(std::fabs(q.w - 0.70710678f) <= TRIG);
     // Its matrix from the standard formula with x = z = 0, y = w = 0.70710678 (yy = 0.5, yw = 0.5):
     //   row 0: (1 - 2 * (yy + zz), 2 * (xy - zw), 2 * (xz + yw)) = (0, 0, 1);  row 1: (0, 1, 0);  row 2: (2 * (xz - yw), ...) = (-1, 0, 0).
     const f32 expected[16] = { 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1 };
@@ -203,9 +203,9 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
     {
         CHECK(IsSphereInFrustum(frustum, test.m_Sphere) == test.m_IsInside);
         // The batch culling function must agree (it uses d + r >= 0; none of the cases is within rounding of a plane).
-        const f32 x = test.m_Sphere.m_Center.m_X;
-        const f32 y = test.m_Sphere.m_Center.m_Y;
-        const f32 z = test.m_Sphere.m_Center.m_Z;
+        const f32 x = test.m_Sphere.m_Center.x;
+        const f32 y = test.m_Sphere.m_Center.y;
+        const f32 z = test.m_Sphere.m_Center.z;
         const f32 r = test.m_Sphere.m_Radius;
         u32 row = 0;
         CHECK((CullSpheres(frustum, &x, &y, &z, &r, nullptr, 0, 1, &row) == 1) == test.m_IsInside);

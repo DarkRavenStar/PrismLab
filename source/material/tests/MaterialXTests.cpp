@@ -150,7 +150,7 @@ bool IsNear(f32 a, f32 b)
 bool ValueIs(const MaterialDescription& description, u32 node, u32 input, f32 x, f32 y = 0.0f, f32 z = 0.0f)
 {
     const Vec4 v = EffectiveValue(description, Catalog(), node, input);
-    return IsNear(v.m_X, x) && IsNear(v.m_Y, y) && IsNear(v.m_Z, z);
+    return IsNear(v.x, x) && IsNear(v.y, y) && IsNear(v.z, z);
 }
 
 MaterialInputs SampleInputs()
@@ -183,12 +183,12 @@ bool Evaluate(const MaterialDescription& description, MaterialSurface& surface)
 
 bool SameSurface(const MaterialSurface& a, const MaterialSurface& b)
 {
-    return IsNear(a.m_BaseColor.m_X, b.m_BaseColor.m_X) && IsNear(a.m_BaseColor.m_Y, b.m_BaseColor.m_Y) &&
-           IsNear(a.m_BaseColor.m_Z, b.m_BaseColor.m_Z) && IsNear(a.m_BaseMetalness, b.m_BaseMetalness) &&
+    return IsNear(a.m_BaseColor.x, b.m_BaseColor.x) && IsNear(a.m_BaseColor.y, b.m_BaseColor.y) &&
+           IsNear(a.m_BaseColor.z, b.m_BaseColor.z) && IsNear(a.m_BaseMetalness, b.m_BaseMetalness) &&
            IsNear(a.m_SpecularRoughness, b.m_SpecularRoughness) && IsNear(a.m_SpecularIor, b.m_SpecularIor) &&
-           IsNear(a.m_EmissionColor.m_X, b.m_EmissionColor.m_X) &&
-           IsNear(a.m_EmissionColor.m_Y, b.m_EmissionColor.m_Y) &&
-           IsNear(a.m_EmissionColor.m_Z, b.m_EmissionColor.m_Z) && IsNear(a.m_GeometryOpacity, b.m_GeometryOpacity);
+           IsNear(a.m_EmissionColor.x, b.m_EmissionColor.x) &&
+           IsNear(a.m_EmissionColor.y, b.m_EmissionColor.y) &&
+           IsNear(a.m_EmissionColor.z, b.m_EmissionColor.z) && IsNear(a.m_GeometryOpacity, b.m_GeometryOpacity);
 }
 }  // namespace
 
@@ -333,7 +333,7 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
     extended.m_InputCount.push_back(0);
     extended.m_OutputBegin.push_back(static_cast<u32>(extended.m_Sockets.m_Name.size()));
     extended.m_OutputCount.push_back(0);
-    extended.m_NodeOp.push_back(Op::STRING_COUNT);
+    extended.m_NodeOp.push_back(Op::PASS_THROUGH);
     extended.m_MaterialXCategory.emplace_back();  // no `mtlx` entry: the kind has no MaterialX equivalent
     extended.m_MaterialXType.emplace_back();
     extended.m_MaterialXForm.push_back(MaterialXForm::NONE);
@@ -378,7 +378,7 @@ TEST_CASE("ImportsOpenPbrFixture")
     CHECK(HasMessage(report, Severity::INFO, "texture slot 0"));
     MaterialSurface surfaceValues;
     CHECK((Evaluate(d, surfaceValues) && IsNear(surfaceValues.m_BaseMetalness, 0.6f) &&
-        IsNear(surfaceValues.m_EmissionColor.m_Y, 0.5f)));
+        IsNear(surfaceValues.m_EmissionColor.y, 0.5f)));
 }
 
 TEST_CASE("ImportsStandardSurfaceThroughNodegraph")
@@ -517,7 +517,7 @@ TEST_CASE("ImportReadsBooleansAndRejectsNonFiniteNumbers")
         CHECK(HasMessage(report, Severity::WARNING, "cannot be read"));
         // The rejected value leaves the input at its catalogue default.
         const Vec4 defaultValue = Catalog().m_Sockets.m_Default[Catalog().m_InputBegin[FindNodeType(Catalog(), "OpenPbrSurface")] + metalnessInput];
-        CHECK(ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, defaultValue.m_X));
+        CHECK(ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, defaultValue.x));
     }
     {
         MaterialDescription d;

@@ -701,7 +701,7 @@ void DrawInspectorSocket(Workspace& workspace, const ui::GraphView& view, u32 so
     }
     else if (socket.m_Type == ui::SocketType::COLOR)
     {
-        f32 channels[3] = { socket.m_Color.m_Red, socket.m_Color.m_Green, socket.m_Color.m_Blue };
+        f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
         if (ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel))
         {
             workspace.m_Document->SetSocketColor(socketIndex, { channels[0], channels[1], channels[2], 1.0f });

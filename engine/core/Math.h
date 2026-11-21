@@ -35,9 +35,9 @@ inline bool operator==(Vec2 a, Vec2 b)
 
 struct Vec3
 {
-    f32 m_X = 0.0f;
-    f32 m_Y = 0.0f;
-    f32 m_Z = 0.0f;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
 };
 
 // 4x4 matrix, row-major: m_V[row * 4 + column].
@@ -61,10 +61,10 @@ struct Sphere
 
 struct Vec4
 {
-    f32 m_X = 0.0f;
-    f32 m_Y = 0.0f;
-    f32 m_Z = 0.0f;
-    f32 m_W = 0.0f;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
+    f32 w = 0.0f;
 };
 
 // Axis-aligned box by its two corners.
@@ -78,19 +78,19 @@ constexpr f32 PI = 3.14159265358979f;
 
 inline Vec3 operator+(Vec3 a, Vec3 b)
 {
-    return { a.m_X + b.m_X, a.m_Y + b.m_Y, a.m_Z + b.m_Z };
+    return { a.x + b.x, a.y + b.y, a.z + b.z };
 }
 inline Vec3 operator-(Vec3 a, Vec3 b)
 {
-    return { a.m_X - b.m_X, a.m_Y - b.m_Y, a.m_Z - b.m_Z };
+    return { a.x - b.x, a.y - b.y, a.z - b.z };
 }
 inline Vec3 operator*(Vec3 a, f32 s)
 {
-    return { a.m_X * s, a.m_Y * s, a.m_Z * s };
+    return { a.x * s, a.y * s, a.z * s };
 }
 inline f32 Dot(Vec3 a, Vec3 b)
 {
-    return a.m_X * b.m_X + a.m_Y * b.m_Y + a.m_Z * b.m_Z;
+    return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 inline f32 Length(Vec3 a)
 {
@@ -99,7 +99,7 @@ inline f32 Length(Vec3 a)
 
 inline Vec3 Cross(Vec3 a, Vec3 b)
 {
-    return { a.m_Y * b.m_Z - a.m_Z * b.m_Y, a.m_Z * b.m_X - a.m_X * b.m_Z, a.m_X * b.m_Y - a.m_Y * b.m_X };
+    return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
 }
 
 inline Vec3 Normalize(Vec3 a)
@@ -130,9 +130,9 @@ inline Affine ToAffine(const Mat4& m)
 
 inline Vec3 TransformPoint(const Affine& a, Vec3 p)
 {
-    return { a.m_Values[0] * p.m_X + a.m_Values[1] * p.m_Y + a.m_Values[2] * p.m_Z + a.m_Values[3],
-             a.m_Values[4] * p.m_X + a.m_Values[5] * p.m_Y + a.m_Values[6] * p.m_Z + a.m_Values[7],
-             a.m_Values[8] * p.m_X + a.m_Values[9] * p.m_Y + a.m_Values[10] * p.m_Z + a.m_Values[11] };
+    return { a.m_Values[0] * p.x + a.m_Values[1] * p.y + a.m_Values[2] * p.z + a.m_Values[3],
+             a.m_Values[4] * p.x + a.m_Values[5] * p.y + a.m_Values[6] * p.z + a.m_Values[7],
+             a.m_Values[8] * p.x + a.m_Values[9] * p.y + a.m_Values[10] * p.z + a.m_Values[11] };
 }
 
 // Largest axis scale of the linear part: the factor a bounding sphere radius grows by.
@@ -161,15 +161,15 @@ inline Affine MakeAffine(Vec3 position, f32 yaw, f32 scale)
     a.m_Values[0] = c;
     a.m_Values[1] = 0.0f;
     a.m_Values[2] = s;
-    a.m_Values[3] = position.m_X;
+    a.m_Values[3] = position.x;
     a.m_Values[4] = 0.0f;
     a.m_Values[5] = scale;
     a.m_Values[6] = 0.0f;
-    a.m_Values[7] = position.m_Y;
+    a.m_Values[7] = position.y;
     a.m_Values[8] = -s;
     a.m_Values[9] = 0.0f;
     a.m_Values[10] = c;
-    a.m_Values[11] = position.m_Z;
+    a.m_Values[11] = position.z;
     return a;
 }
 
@@ -179,8 +179,8 @@ inline Mat4 LookAt(Vec3 eye, Vec3 target, Vec3 up)
     const Vec3 s = Normalize(Cross(f, up));
     const Vec3 u = Cross(s, f);
     Mat4 m;
-    const f32 v[16] = { s.m_X,  s.m_Y,  s.m_Z,  -Dot(s, eye), u.m_X, u.m_Y, u.m_Z, -Dot(u, eye),
-                        -f.m_X, -f.m_Y, -f.m_Z, Dot(f, eye),  0,     0,     0,     1 };
+    const f32 v[16] = { s.x,  s.y,  s.z,  -Dot(s, eye), u.x, u.y, u.z, -Dot(u, eye),
+                        -f.x, -f.y, -f.z, Dot(f, eye),  0,     0,     0,     1 };
     for (u32 i = 0; i < 16; ++i)
     {
         m.m_Values[i] = v[i];
@@ -226,10 +226,10 @@ inline Mat4 Orthographic(f32 left, f32 right, f32 bottom, f32 top, f32 nearPlane
 inline Vec3 ProjectPoint(const Mat4& m, Vec3 p)
 {
     const f32* a = m.m_Values;
-    const f32 x = a[0] * p.m_X + a[1] * p.m_Y + a[2] * p.m_Z + a[3];
-    const f32 y = a[4] * p.m_X + a[5] * p.m_Y + a[6] * p.m_Z + a[7];
-    const f32 z = a[8] * p.m_X + a[9] * p.m_Y + a[10] * p.m_Z + a[11];
-    const f32 w = a[12] * p.m_X + a[13] * p.m_Y + a[14] * p.m_Z + a[15];
+    const f32 x = a[0] * p.x + a[1] * p.y + a[2] * p.z + a[3];
+    const f32 y = a[4] * p.x + a[5] * p.y + a[6] * p.z + a[7];
+    const f32 z = a[8] * p.x + a[9] * p.y + a[10] * p.z + a[11];
+    const f32 w = a[12] * p.x + a[13] * p.y + a[14] * p.z + a[15];
     const f32 inverseW = w != 0.0f ? 1.0f / w : 1.0f;
     return { x * inverseW, y * inverseW, z * inverseW };
 }
@@ -271,7 +271,7 @@ inline bool IsSphereInFrustum(const Frustum& frustum, const Sphere& s)
     for (u32 p = 0; p < 6; ++p)
     {
         const f32* plane = frustum.m_Planes[p];
-        if (plane[0] * s.m_Center.m_X + plane[1] * s.m_Center.m_Y + plane[2] * s.m_Center.m_Z + plane[3] < -s.m_Radius)
+        if (plane[0] * s.m_Center.x + plane[1] * s.m_Center.y + plane[2] * s.m_Center.z + plane[3] < -s.m_Radius)
         {
             return false;
         }
@@ -305,10 +305,10 @@ inline Mat4 Multiply(const Mat4& a, const Mat4& b)
 inline Vec4 Multiply(const Mat4& m, Vec4 v)
 {
     const f32* a = m.m_Values;
-    return { a[0] * v.m_X + a[1] * v.m_Y + a[2] * v.m_Z + a[3] * v.m_W,
-             a[4] * v.m_X + a[5] * v.m_Y + a[6] * v.m_Z + a[7] * v.m_W,
-             a[8] * v.m_X + a[9] * v.m_Y + a[10] * v.m_Z + a[11] * v.m_W,
-             a[12] * v.m_X + a[13] * v.m_Y + a[14] * v.m_Z + a[15] * v.m_W };
+    return { a[0] * v.x + a[1] * v.y + a[2] * v.z + a[3] * v.w,
+             a[4] * v.x + a[5] * v.y + a[6] * v.z + a[7] * v.w,
+             a[8] * v.x + a[9] * v.y + a[10] * v.z + a[11] * v.w,
+             a[12] * v.x + a[13] * v.y + a[14] * v.z + a[15] * v.w };
 }
 
 inline void TransformVec4s(const Mat4& m, const Vec4* in, u32 count, Vec4* out)
@@ -330,9 +330,9 @@ inline void TransformPoints(const Affine& a, const f32* x, const f32* y, const f
     for (u32 i = 0; i < count; ++i)
     {
         const Vec3 p = TransformPoint(a, { x[i], y[i], z[i] });
-        outX[i] = p.m_X;
-        outY[i] = p.m_Y;
-        outZ[i] = p.m_Z;
+        outX[i] = p.x;
+        outY[i] = p.y;
+        outZ[i] = p.z;
     }
 }
 
@@ -348,9 +348,9 @@ inline Aabb TransformAabb(const Affine& a, const Aabb& box)
     const Vec3 extent = (box.m_Max - box.m_Min) * 0.5f;
     const f32* m = a.m_Values;
     const Vec3 newCenter = TransformPoint(a, center);
-    const Vec3 newExtent = { std::fabs(m[0]) * extent.m_X + std::fabs(m[1]) * extent.m_Y + std::fabs(m[2]) * extent.m_Z,
-                             std::fabs(m[4]) * extent.m_X + std::fabs(m[5]) * extent.m_Y + std::fabs(m[6]) * extent.m_Z,
-                             std::fabs(m[8]) * extent.m_X + std::fabs(m[9]) * extent.m_Y + std::fabs(m[10]) * extent.m_Z };
+    const Vec3 newExtent = { std::fabs(m[0]) * extent.x + std::fabs(m[1]) * extent.y + std::fabs(m[2]) * extent.z,
+                             std::fabs(m[4]) * extent.x + std::fabs(m[5]) * extent.y + std::fabs(m[6]) * extent.z,
+                             std::fabs(m[8]) * extent.x + std::fabs(m[9]) * extent.y + std::fabs(m[10]) * extent.z };
     return { newCenter - newExtent, newCenter + newExtent };
 }
 
@@ -455,12 +455,12 @@ inline void TransformVec4s(const Mat4& m, const Vec4* in, u32 count, Vec4* out)
         simd::Transpose4x4(c0, c1, c2, c3);  // now c0 is column 0 of the matrix, and so on
         for (u32 i = 0; i < count; ++i)
         {
-            const f32* v = &in[i].m_X;
+            const f32* v = &in[i].x;
             const simd::Float4 result = simd::Add(
                 simd::Add(simd::Add(simd::Mul(c0, simd::Splat(v[0])), simd::Mul(c1, simd::Splat(v[1]))),
                           simd::Mul(c2, simd::Splat(v[2]))),
                 simd::Mul(c3, simd::Splat(v[3])));
-            simd::Store(&out[i].m_X, result);
+            simd::Store(&out[i].x, result);
         }
     }
 }
@@ -560,9 +560,9 @@ inline void TransformPoints(const Affine& a, const Vec3* points, u32 count, Vec3
         for (; i + 4 <= count; i += 4)
         {
             const Vec3* p = points + i;
-            const Float4 px = Set(p[0].m_X, p[1].m_X, p[2].m_X, p[3].m_X);
-            const Float4 py = Set(p[0].m_Y, p[1].m_Y, p[2].m_Y, p[3].m_Y);
-            const Float4 pz = Set(p[0].m_Z, p[1].m_Z, p[2].m_Z, p[3].m_Z);
+            const Float4 px = Set(p[0].x, p[1].x, p[2].x, p[3].x);
+            const Float4 py = Set(p[0].y, p[1].y, p[2].y, p[3].y);
+            const Float4 pz = Set(p[0].z, p[1].z, p[2].z, p[3].z);
             f32 resultX[4];
             f32 resultY[4];
             f32 resultZ[4];
@@ -592,7 +592,7 @@ inline Sphere TransformSphere(const Sphere& s, const Affine& a)
         using namespace simd;
         const detail::AffineRows rows = detail::LoadAffineRows(a);
         // Centre: lane i of the sum of the transposed products is ((r_i0 * x + r_i1 * y) + r_i2 * z) + r_i3.
-        const Float4 point = Set(s.m_Center.m_X, s.m_Center.m_Y, s.m_Center.m_Z, 1.0f);
+        const Float4 point = Set(s.m_Center.x, s.m_Center.y, s.m_Center.z, 1.0f);
         Float4 p0 = Mul(rows.m_Row0, point);
         Float4 p1 = Mul(rows.m_Row1, point);
         Float4 p2 = Mul(rows.m_Row2, point);
@@ -636,9 +636,9 @@ inline Aabb TransformAabb(const Affine& a, const Aabb& box)
         const Vec3 center = (box.m_Min + box.m_Max) * 0.5f;
         const Vec3 extent = (box.m_Max - box.m_Min) * 0.5f;
         const Float4 newCenter =
-            Add(Add(Add(Mul(c0, Splat(center.m_X)), Mul(c1, Splat(center.m_Y))), Mul(c2, Splat(center.m_Z))), c3);
+            Add(Add(Add(Mul(c0, Splat(center.x)), Mul(c1, Splat(center.y))), Mul(c2, Splat(center.z))), c3);
         const Float4 newExtent =
-            Add(Add(Mul(Abs(c0), Splat(extent.m_X)), Mul(Abs(c1), Splat(extent.m_Y))), Mul(Abs(c2), Splat(extent.m_Z)));
+            Add(Add(Mul(Abs(c0), Splat(extent.x)), Mul(Abs(c1), Splat(extent.y))), Mul(Abs(c2), Splat(extent.z)));
         f32 low[4];
         f32 high[4];
         Store(low, Sub(newCenter, newExtent));
@@ -833,10 +833,10 @@ inline bool Inverse(const Mat4& m, Mat4& out)
 // Unit quaternion (x, y, z) * sin(angle / 2), w = cos(angle / 2): a rotation by `angle` about the axis (right-handed).
 struct Quat
 {
-    f32 m_X = 0.0f;
-    f32 m_Y = 0.0f;
-    f32 m_Z = 0.0f;
-    f32 m_W = 1.0f;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
+    f32 w = 1.0f;
 };
 
 // `axis` must be normalized.
@@ -844,21 +844,21 @@ inline Quat QuatFromAxisAngle(Vec3 axis, f32 angleRadians)
 {
     const f32 half = angleRadians * 0.5f;
     const f32 s = std::sin(half);
-    return { axis.m_X * s, axis.m_Y * s, axis.m_Z * s, std::cos(half) };
+    return { axis.x * s, axis.y * s, axis.z * s, std::cos(half) };
 }
 
 // Rotation matrix (column vectors: p' = R * p) of a unit quaternion.
 inline Mat4 QuatToMat4(Quat q)
 {
-    const f32 xx = q.m_X * q.m_X;
-    const f32 yy = q.m_Y * q.m_Y;
-    const f32 zz = q.m_Z * q.m_Z;
-    const f32 xy = q.m_X * q.m_Y;
-    const f32 xz = q.m_X * q.m_Z;
-    const f32 yz = q.m_Y * q.m_Z;
-    const f32 xw = q.m_X * q.m_W;
-    const f32 yw = q.m_Y * q.m_W;
-    const f32 zw = q.m_Z * q.m_W;
+    const f32 xx = q.x * q.x;
+    const f32 yy = q.y * q.y;
+    const f32 zz = q.z * q.z;
+    const f32 xy = q.x * q.y;
+    const f32 xz = q.x * q.z;
+    const f32 yz = q.y * q.z;
+    const f32 xw = q.x * q.w;
+    const f32 yw = q.y * q.w;
+    const f32 zw = q.z * q.w;
     Mat4 m;
     const f32 v[16] = { 1.0f - 2.0f * (yy + zz), 2.0f * (xy - zw), 2.0f * (xz + yw), 0.0f,
                         2.0f * (xy + zw), 1.0f - 2.0f * (xx + zz), 2.0f * (yz - xw), 0.0f,

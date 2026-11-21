@@ -140,16 +140,16 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
     for (const core::Vec3& axis : axes)
     {
         const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center + axis * bounds.m_Radius * 0.999f);
-        CHECK((std::fabs(ndc.m_X) <= 1.0f && std::fabs(ndc.m_Y) <= 1.0f));
-        CHECK((ndc.m_Z >= 0.0f && ndc.m_Z <= 1.0f));
+        CHECK((std::fabs(ndc.x) <= 1.0f && std::fabs(ndc.y) <= 1.0f));
+        CHECK((ndc.z >= 0.0f && ndc.z <= 1.0f));
     }
     // Depth increases away from the light.
     const core::Vec3 nearPoint = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius);
     const core::Vec3 farPoint = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center + direction * bounds.m_Radius);
-    CHECK(nearPoint.m_Z < farPoint.m_Z);
+    CHECK(nearPoint.z < farPoint.z);
     // Casters between the light and the sphere (one radius in front) are still inside the depth range.
     const core::Vec3 caster = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius * 1.9f);
-    CHECK(caster.m_Z >= 0.0f);
+    CHECK(caster.z >= 0.0f);
     CHECK(Near(fit.m_DepthRange, bounds.m_Radius * (3.0f + SHADOW_DEPTH_MARGIN - 1.0f), 1e-3f));
 }
 
@@ -169,9 +169,9 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
         const ShadowFit fit = FitDirectionalShadow(direction, moved, resolution);
         const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, probe);
         // Within a texel the box has either not moved at all or moved by exactly whole texels.
-        const f32 shiftInTexels = (ndc.m_X - baseNdc.m_X) * 0.5f * static_cast<f32>(resolution);
+        const f32 shiftInTexels = (ndc.x - baseNdc.x) * 0.5f * static_cast<f32>(resolution);
         CHECK(Near(shiftInTexels, std::round(shiftInTexels), 1e-2f));
-        const f32 shiftInTexelsY = (ndc.m_Y - baseNdc.m_Y) * 0.5f * static_cast<f32>(resolution);
+        const f32 shiftInTexelsY = (ndc.y - baseNdc.y) * 0.5f * static_cast<f32>(resolution);
         CHECK(Near(shiftInTexelsY, std::round(shiftInTexelsY), 1e-2f));
     }
     // Degenerate input gives an empty fit.
@@ -185,8 +185,8 @@ TEST_CASE("OrthographicMapsTheBoxToTheClipCube")
     const core::Mat4 m = core::Orthographic(-2.0f, 6.0f, -1.0f, 3.0f, 1.0f, 11.0f);
     const core::Vec3 nearCorner = core::ProjectPoint(m, { -2.0f, -1.0f, -1.0f });
     const core::Vec3 farCorner = core::ProjectPoint(m, { 6.0f, 3.0f, -11.0f });
-    CHECK((Near(nearCorner.m_X, -1.0f) && Near(nearCorner.m_Y, -1.0f) && Near(nearCorner.m_Z, 0.0f)));
-    CHECK((Near(farCorner.m_X, 1.0f) && Near(farCorner.m_Y, 1.0f) && Near(farCorner.m_Z, 1.0f)));
+    CHECK((Near(nearCorner.x, -1.0f) && Near(nearCorner.y, -1.0f) && Near(nearCorner.z, 0.0f)));
+    CHECK((Near(farCorner.x, 1.0f) && Near(farCorner.y, 1.0f) && Near(farCorner.z, 1.0f)));
 }
 
 #include <reflect/Json.h>

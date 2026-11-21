@@ -203,7 +203,7 @@ TEST_CASE("MsdfTextLayoutMeasuresAndAppendsQuads")
     const u32 quads = ui::AppendTextQuads(atlas, "A B", 20.0f, 5.0f, 40.0f, 0xff0000ffu, 0.0f, vertices);
     CHECK(quads == 2);  // the space draws nothing
     CHECK(vertices.size() == 2 * ui::VERTICES_PER_GLYPH);
-    CHECK((vertices[0].m_X < vertices[1].m_X && vertices[0].m_Y < vertices[3].m_Y));
+    CHECK((vertices[0].x < vertices[1].x && vertices[0].y < vertices[3].y));
     // Characters outside the atlas fall back to '?'.
     vertices.clear();
     CHECK(ui::AppendTextQuads(atlas, "\xe2\x82\xac", 20.0f, 0.0f, 20.0f, 0xffffffffu, 0.0f, vertices) == 1);

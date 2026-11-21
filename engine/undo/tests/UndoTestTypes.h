@@ -22,9 +22,9 @@ enum class Blend : u8
 META_STRUCT()
 struct Color
 {
-    f32 m_Red = 0.0f;
-    f32 m_Green = 0.0f;
-    f32 m_Blue = 0.0f;
+    f32 r = 0.0f;
+    f32 g = 0.0f;
+    f32 b = 0.0f;
 };
 
 META_STRUCT()

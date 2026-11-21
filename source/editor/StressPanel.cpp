@@ -145,7 +145,7 @@ void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
     }
     const render::StressCameraState camera =
         render::MakeStressCamera(panel.m_BuiltInstanceCount, 2.0f, DEFAULT_ASPECT, panel.m_OrbitAngle);
-    const ImVec2 cam = toMap(camera.m_Position.m_X, camera.m_Position.m_Z);
+    const ImVec2 cam = toMap(camera.m_Position.x, camera.m_Position.z);
     drawList->AddCircleFilled(cam, 5.0f, ui::ThemeColor(ui::ColorRole::ACTIVE_NODE), 16);
 }
 

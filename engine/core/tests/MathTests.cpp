@@ -8,7 +8,7 @@ using namespace core;
 TEST_CASE("CrossAndDotOfAxes")
 {
     const Vec3 z = Cross({ 1, 0, 0 }, { 0, 1, 0 });
-    CHECK((z.m_X == 0.0f && z.m_Y == 0.0f && z.m_Z == 1.0f));
+    CHECK((z.x == 0.0f && z.y == 0.0f && z.z == 1.0f));
     CHECK(Dot({ 1, 2, 3 }, { 4, 5, 6 }) == 32.0f);
     CHECK(Length(Normalize({ 0, 3, 4 })) == doctest::Approx(1.0f));
     CHECK(Length(Normalize({})) == 0.0f);
@@ -23,7 +23,7 @@ TEST_CASE("MultiplyIdentityAndAffineRoundTrip")
         CHECK(product.m_Values[i] == ToMat4(a).m_Values[i]);
     }
     const Vec3 p = TransformPoint(ToAffine(product), { 0, 0, 0 });
-    CHECK((p.m_X == 1.0f && p.m_Y == 2.0f && p.m_Z == 3.0f));
+    CHECK((p.x == 1.0f && p.y == 2.0f && p.z == 3.0f));
     CHECK(MaxAxisScale(a) == doctest::Approx(2.0f));
 }
 

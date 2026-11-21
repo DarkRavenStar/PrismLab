@@ -109,7 +109,7 @@ bool CreateMsdfTextRenderer(
     pipeline.m_Attributes[0] = { .m_Location = VERTEX_LOCATION_POSITION,
                                  .m_Slot = 0,
                                  .m_Format = VertexFormat::FLOAT2,
-                                 .m_Offset = offsetof(ui::TextVertex, m_X) };
+                                 .m_Offset = offsetof(ui::TextVertex, x) };
     pipeline.m_Attributes[1] = { .m_Location = VERTEX_LOCATION_UV,
                                  .m_Slot = 0,
                                  .m_Format = VertexFormat::FLOAT2,

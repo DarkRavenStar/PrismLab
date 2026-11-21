@@ -132,13 +132,13 @@ TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
     REQUIRE(model.m_Lights.size() == 2);
     const LightRecord& sun = model.m_Lights[0];
     CHECK(sun.m_Type == LightType::DIRECTIONAL);
-    CHECK((std::fabs(sun.m_Direction.m_Y + 1.0f) < 1e-4f && std::fabs(sun.m_Direction.m_X) < 1e-4f));
+    CHECK((std::fabs(sun.m_Direction.y + 1.0f) < 1e-4f && std::fabs(sun.m_Direction.x) < 1e-4f));
     CHECK((sun.m_Intensity == 3.0f && sun.m_Color[1] == 0.5f));
     CHECK(sun.m_CastsShadow);
     const LightRecord& spot = model.m_Lights[1];
     CHECK(spot.m_Type == LightType::SPOT);
-    CHECK((std::fabs(spot.m_Position.m_Y - 5.0f) < 1e-4f && std::fabs(spot.m_Position.m_Z - 1.0f) < 1e-4f));
-    CHECK(std::fabs(spot.m_Direction.m_Y + 1.0f) < 1e-4f);
+    CHECK((std::fabs(spot.m_Position.y - 5.0f) < 1e-4f && std::fabs(spot.m_Position.z - 1.0f) < 1e-4f));
+    CHECK(std::fabs(spot.m_Direction.y + 1.0f) < 1e-4f);
     CHECK((spot.m_Range == 12.0f && spot.m_InnerConeAngle == 0.2f && spot.m_OuterConeAngle == 0.5f));
     CHECK(!spot.m_CastsShadow);
     CHECK(model.m_Instances.size() == 2);  // lights add no geometry

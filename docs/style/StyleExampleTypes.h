@@ -17,8 +17,8 @@ using i32 = std::int32_t;
 // [color.float] Colours are float RGBA in 0..1 (see CodingStandard.h).
 struct Color
 {
-    float m_R = 0.0f;
-    float m_G = 0.0f;
-    float m_B = 0.0f;
-    float m_A = 1.0f;
+    float r = 0.0f;
+    float g = 0.0f;
+    float b = 0.0f;
+    float a = 1.0f;
 };

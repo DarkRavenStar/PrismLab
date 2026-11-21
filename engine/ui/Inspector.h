@@ -39,7 +39,7 @@ struct InspectorRow
 {
     InspectorWidget m_Widget = InspectorWidget::READ_ONLY_TEXT;
     std::string m_Label;  // "m_SpecularSize" -> "Specular Size"
-    std::string m_FieldPath;  // "m_Position.m_X": names from the root struct, joined by '.'
+    std::string m_FieldPath;  // "m_Position.x": names from the root struct, joined by '.'
     std::string m_Tooltip;
     const reflect::TypeInfo* m_FieldType = nullptr;  // null for GROUP_END
     u32 m_Offset = 0;  // bytes from the root object

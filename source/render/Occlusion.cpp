@@ -44,9 +44,9 @@ SphereScreenBounds ProjectSphere(const core::Mat4& viewProjection, const core::S
     f32 nearest = 1e30f;
     for (u32 corner = 0; corner < BOX_CORNER_COUNT; ++corner)
     {
-        const f32 x = sphere.m_Center.m_X + ((corner & 1u) ? sphere.m_Radius : -sphere.m_Radius);
-        const f32 y = sphere.m_Center.m_Y + ((corner & 2u) ? sphere.m_Radius : -sphere.m_Radius);
-        const f32 z = sphere.m_Center.m_Z + ((corner & 4u) ? sphere.m_Radius : -sphere.m_Radius);
+        const f32 x = sphere.m_Center.x + ((corner & 1u) ? sphere.m_Radius : -sphere.m_Radius);
+        const f32 y = sphere.m_Center.y + ((corner & 2u) ? sphere.m_Radius : -sphere.m_Radius);
+        const f32 z = sphere.m_Center.z + ((corner & 4u) ? sphere.m_Radius : -sphere.m_Radius);
         const f32 clipX = m[0] * x + m[1] * y + m[2] * z + m[3];
         const f32 clipY = m[4] * x + m[5] * y + m[6] * z + m[7];
         const f32 clipZ = m[8] * x + m[9] * y + m[10] * z + m[11];

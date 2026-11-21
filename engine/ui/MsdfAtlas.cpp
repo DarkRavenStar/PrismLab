@@ -319,8 +319,8 @@ bool BuildMsdfAtlas(
     for (size_t i = 0; i < works.size(); ++i)
     {
         GlyphRecord& record = works[i].m_Record;
-        record.m_AtlasX = rects[i].m_X;
-        record.m_AtlasY = rects[i].m_Y;
+        record.m_AtlasX = rects[i].x;
+        record.m_AtlasY = rects[i].y;
         if (works[i].m_HasOutline)
         {
             const f32 inverseScale = 1.0f / settings.m_PixelsPerEm;

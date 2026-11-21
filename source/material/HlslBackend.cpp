@@ -163,14 +163,14 @@ std::string ConstantLiteral(const Vec4& c, ValueType type)
     switch (type)
     {
         case ValueType::F1:
-            return FloatLiteral(c.m_X);
+            return FloatLiteral(c.x);
         case ValueType::F2:
-            return "float2(" + FloatLiteral(c.m_X) + ", " + FloatLiteral(c.m_Y) + ")";
+            return "float2(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ")";
         case ValueType::F3:
-            return "float3(" + FloatLiteral(c.m_X) + ", " + FloatLiteral(c.m_Y) + ", " + FloatLiteral(c.m_Z) + ")";
+            return "float3(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ", " + FloatLiteral(c.z) + ")";
         default:
-            return "float4(" + FloatLiteral(c.m_X) + ", " + FloatLiteral(c.m_Y) + ", " + FloatLiteral(c.m_Z) + ", " +
-                   FloatLiteral(c.m_W) + ")";
+            return "float4(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ", " + FloatLiteral(c.z) + ", " +
+                   FloatLiteral(c.w) + ")";
     }
 }
 

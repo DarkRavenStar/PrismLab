@@ -5,11 +5,11 @@
 // Record fields:
 //   category  library grouping (Input, Math, Vector, Color, Texture, Shader, Output)
 //   inputs    [name: type = default, ...]   types: float, vec2, vec3, color, surface; a default is a number
-//             (repeated over the components) or attr.<uv|normal|position|view> (the shader input itself)
+//             (repeated over the components) or attr.<uv|normal|position|view_direction> (the shader input itself)
 //   outputs   [name: type, ...]
-//   op        IR operation the node lowers to (material/Ir.h Op names, lower case); for multi-output nodes
-//             `ops` lists one op per output instead; op texture: inputs (uv: vec2, scale: float, slot: float)
-//   attr      for op attribute: which shader input (uv, normal, position, view)
+//   op        IR operation the node lowers to (an enumerator of material/Ir.h Op: add, subtract, multiply, ..., pass_through);
+//             for multi-output nodes `ops` lists one op per output instead (`extract.1`: op extract with immediate 1); op texture: inputs (uv: vec2, scale: float, slot: float)
+//   attr      for op attribute: which shader input (uv, normal, position, view_direction)
 //   hlsl      HLSL function in the prelude (op call), cpu: the matching C++ function (material/builtins.cpp)
 //   doc       one line for the library panel
 //   mtlx, mtlx_type, mtlx_form, mtlx_inputs, mtlx_outputs   MaterialX interchange (material/MaterialX.h): the MaterialX node category and
@@ -17,29 +17,52 @@
 //             checker, fresnel, surface, output) and [our socket: MaterialX name] lists. A node without `mtlx` is not exported.
 // Names of the surface inputs follow OpenPBR (base_color, base_metalness, specular_roughness, ...).
 
+// The record schema (metagen, tools/metagen/src/TypedRecords.cpp): each @node below becomes one material::NodeRecord row
+// (source/material/NodeRecord.h) in the generated file, so nothing parses these records as text at start-up.
+// Words that name an enumerator (op, attr, cpu, mtlx_form, socket types) are written in any case and become Q::UPPERCASE:
+// a misspelt one is a C++ compile error. The members follow the order of NodeRecord.
+@schema node {
+    header: "material/NodeRecord.h",
+    row: material::NodeRecord,
+    category: [string, m_Category],
+    doc: [string, m_Description],
+    inputs: [sockets, m_Inputs, material::SocketRecord, material::SocketType, material::Attribute],
+    outputs: [sockets, m_Outputs, material::SocketRecord, material::SocketType, material::Attribute],
+    op: [op, m_Op, material::OpRecord, material::Op],
+    ops: [ops, m_Ops, material::OpRecord, material::Op],
+    attr: [enum, m_Attribute, material::Attribute],
+    hlsl: [string, m_Hlsl],
+    cpu: [enum, m_Builtin, material::Builtin],
+    mtlx: [string, m_MaterialXCategory],
+    mtlx_type: [string, m_MaterialXType],
+    mtlx_form: [enum, m_MaterialXForm, material::MaterialXForm],
+    mtlx_inputs: [names, m_MaterialXInputs, material::NameRecord],
+    mtlx_outputs: [names, m_MaterialXOutputs, material::NameRecord],
+}
+
 // ---- inputs
-@node Value { category: Input, outputs: [value: float], inputs: [value: float = 0.5], op: pass, doc: "A constant float", mtlx: constant, mtlx_type: float, mtlx_form: constant, mtlx_inputs: [value: value] }
-@node Rgb { category: Input, outputs: [color: color], inputs: [color: color = 0.8], op: pass, doc: "A constant colour", mtlx: constant, mtlx_type: color3, mtlx_form: constant, mtlx_inputs: [color: value] }
-@node TextureCoordinate { category: Input, outputs: [uv: vec2], op: attr, attr: uv, doc: "Mesh UV set 0", mtlx: texcoord, mtlx_type: vector2, mtlx_form: texcoord }
-@node GeometryNormal { category: Input, outputs: [normal: vec3], op: attr, attr: normal, doc: "Interpolated surface normal (world space)", mtlx: normal, mtlx_type: vector3, mtlx_form: geometry }
-@node ViewDirection { category: Input, outputs: [view: vec3], op: attr, attr: view, doc: "Direction from the surface to the camera", mtlx: viewdirection, mtlx_type: vector3, mtlx_form: geometry }
+@node Value { category: Input, outputs: [value: float], inputs: [value: float = 0.5], op: PASS_THROUGH, doc: "A constant float", mtlx: constant, mtlx_type: float, mtlx_form: constant, mtlx_inputs: [value: value] }
+@node Rgb { category: Input, outputs: [color: color], inputs: [color: color = 0.8], op: PASS_THROUGH, doc: "A constant colour", mtlx: constant, mtlx_type: color3, mtlx_form: constant, mtlx_inputs: [color: value] }
+@node TextureCoordinate { category: Input, outputs: [uv: vec2], op: ATTRIBUTE, attr: uv, doc: "Mesh UV set 0", mtlx: texcoord, mtlx_type: vector2, mtlx_form: texcoord }
+@node GeometryNormal { category: Input, outputs: [normal: vec3], op: ATTRIBUTE, attr: normal, doc: "Interpolated surface normal (world space)", mtlx: normal, mtlx_type: vector3, mtlx_form: geometry }
+@node ViewDirection { category: Input, outputs: [view: vec3], op: ATTRIBUTE, attr: view_direction, doc: "Direction from the surface to the camera", mtlx: viewdirection, mtlx_type: vector3, mtlx_form: geometry }
 
 // ---- float math
 @node Add { category: Math, inputs: [a: float = 0.0, b: float = 0.0], outputs: [result: float], op: add, doc: "a + b", mtlx: add, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
-@node Subtract { category: Math, inputs: [a: float = 0.0, b: float = 0.0], outputs: [result: float], op: sub, doc: "a - b", mtlx: subtract, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
-@node Multiply { category: Math, inputs: [a: float = 1.0, b: float = 1.0], outputs: [result: float], op: mul, doc: "a * b", mtlx: multiply, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
-@node Divide { category: Math, inputs: [a: float = 1.0, b: float = 1.0], outputs: [result: float], op: div, doc: "a / b (0 when b is 0)", mtlx: divide, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
-@node Power { category: Math, inputs: [base: float = 1.0, exponent: float = 1.0], outputs: [result: float], op: pow, doc: "base ^ exponent (base clamped to >= 0)", mtlx: power, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [base: in1, exponent: in2] }
+@node Subtract { category: Math, inputs: [a: float = 0.0, b: float = 0.0], outputs: [result: float], op: SUBTRACT, doc: "a - b", mtlx: subtract, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
+@node Multiply { category: Math, inputs: [a: float = 1.0, b: float = 1.0], outputs: [result: float], op: MULTIPLY, doc: "a * b", mtlx: multiply, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
+@node Divide { category: Math, inputs: [a: float = 1.0, b: float = 1.0], outputs: [result: float], op: DIVIDE, doc: "a / b (0 when b is 0)", mtlx: divide, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
+@node Power { category: Math, inputs: [base: float = 1.0, exponent: float = 1.0], outputs: [result: float], op: POWER, doc: "base ^ exponent (base clamped to >= 0)", mtlx: power, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [base: in1, exponent: in2] }
 @node Clamp { category: Math, inputs: [value: float = 0.0], outputs: [result: float], op: saturate, doc: "Clamp to [0, 1]", mtlx: clamp, mtlx_type: float, mtlx_form: clamp, mtlx_inputs: [value: in] }
 @node Mix { category: Math, inputs: [factor: float = 0.5, a: float = 0.0, b: float = 1.0], outputs: [result: float], op: mix, doc: "lerp(a, b, factor)", mtlx: mix, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [factor: mix, a: bg, b: fg] }
 
 // ---- vectors and colours
 @node MixColor { category: Color, inputs: [factor: float = 0.5, a: color = 0.0, b: color = 1.0], outputs: [result: color], op: mix, doc: "lerp(a, b, factor) per channel", mtlx: mix, mtlx_type: color3, mtlx_form: direct, mtlx_inputs: [factor: mix, a: bg, b: fg] }
-@node MultiplyColor { category: Color, inputs: [a: color = 1.0, b: color = 1.0], outputs: [result: color], op: mul, doc: "a * b per channel", mtlx: multiply, mtlx_type: color3, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
+@node MultiplyColor { category: Color, inputs: [a: color = 1.0, b: color = 1.0], outputs: [result: color], op: MULTIPLY, doc: "a * b per channel", mtlx: multiply, mtlx_type: color3, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
 @node DotProduct { category: Vector, inputs: [a: vec3 = 0.0, b: vec3 = 0.0], outputs: [result: float], op: dot, doc: "dot(a, b)", mtlx: dotproduct, mtlx_type: float, mtlx_form: direct, mtlx_inputs: [a: in1, b: in2] }
 @node Normalize { category: Vector, inputs: [vector: vec3 = 0.0], outputs: [result: vec3], op: normalize, doc: "vector / length (0 for a zero vector)", mtlx: normalize, mtlx_type: vector3, mtlx_form: direct, mtlx_inputs: [vector: in] }
-@node CombineXyz { category: Vector, inputs: [x: float = 0.0, y: float = 0.0, z: float = 0.0], outputs: [vector: vec3], op: combine3, doc: "(x, y, z)", mtlx: combine3, mtlx_type: vector3, mtlx_form: direct, mtlx_inputs: [x: in1, y: in2, z: in3] }
-@node SeparateXyz { category: Vector, inputs: [vector: vec3 = 0.0], outputs: [x: float, y: float, z: float], ops: [extract_x, extract_y, extract_z], doc: "Components of a vector", mtlx: separate3, mtlx_type: multioutput, mtlx_form: separate, mtlx_inputs: [vector: in], mtlx_outputs: [x: outx, y: outy, z: outz] }
+@node CombineXyz { category: Vector, inputs: [x: float = 0.0, y: float = 0.0, z: float = 0.0], outputs: [vector: vec3], op: COMBINE_XYZ, doc: "(x, y, z)", mtlx: combine3, mtlx_type: vector3, mtlx_form: direct, mtlx_inputs: [x: in1, y: in2, z: in3] }
+@node SeparateXyz { category: Vector, inputs: [vector: vec3 = 0.0], outputs: [x: float, y: float, z: float], ops: [extract.0, extract.1, extract.2], doc: "Components of a vector", mtlx: separate3, mtlx_type: multioutput, mtlx_form: separate, mtlx_inputs: [vector: in], mtlx_outputs: [x: outx, y: outy, z: outz] }
 
 // ---- textures
 // ImageTexture samples one of the renderer's texture slots (RGBA8, linear / repeat; an empty slot reads white) at uv * scale.
@@ -48,7 +71,7 @@
 @node CheckerTexture { category: Texture, inputs: [uv: vec2 = 0.0, scale: float = 8.0], outputs: [color: color], op: call, hlsl: prism_checker, cpu: checker, doc: "Procedural checker (0.2 / 0.8 grey)", mtlx: checkerboard, mtlx_type: color3, mtlx_form: checker, mtlx_inputs: [uv: texcoord, scale: uvtiling] }
 
 // ---- shading
-@node Fresnel { category: Shader, inputs: [ior: float = 1.5, normal: vec3 = attr.normal, view: vec3 = attr.view], outputs: [factor: float], op: call, hlsl: prism_fresnel_schlick, cpu: fresnel_schlick, doc: "Schlick Fresnel from the index of refraction", mtlx: prism_fresnel, mtlx_type: float, mtlx_form: fresnel, mtlx_inputs: [ior: ior, normal: normal, view: view] }
+@node Fresnel { category: Shader, inputs: [ior: float = 1.5, normal: vec3 = attr.normal, view: vec3 = attr.view_direction], outputs: [factor: float], op: call, hlsl: prism_fresnel_schlick, cpu: fresnel_schlick, doc: "Schlick Fresnel from the index of refraction", mtlx: prism_fresnel, mtlx_type: float, mtlx_form: fresnel, mtlx_inputs: [ior: ior, normal: normal, view: view] }
 @node OpenPbrSurface {
     category: Shader,
     inputs: [base_color: color = 0.8, base_metalness: float = 0.0, specular_roughness: float = 0.3, specular_ior: float = 1.5,

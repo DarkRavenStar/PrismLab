@@ -19,8 +19,8 @@ constexpr f32 TORUS_MINOR_RADIUS = 0.15f;
 
 Vertex MakeVertex(core::Vec3 position, core::Vec3 normal, f32 u, f32 v)
 {
-    return { .m_Position = { position.m_X, position.m_Y, position.m_Z },
-             .m_Normal = { normal.m_X, normal.m_Y, normal.m_Z },
+    return { .m_Position = { position.x, position.y, position.z },
+             .m_Normal = { normal.x, normal.y, normal.z },
              .m_Uv = { u, v } };
 }
 
@@ -133,7 +133,7 @@ void MakeCylinder(MeshGeometry& mesh, u32 detail)
         {
             const f32 theta = u * 2.0f * core::PI;
             normal = { std::cos(theta), 0.0f, std::sin(theta) };
-            return core::Vec3{ normal.m_X * 0.5f, v - 0.5f, normal.m_Z * 0.5f };
+            return core::Vec3{ normal.x * 0.5f, v - 0.5f, normal.z * 0.5f };
         },
         false
     );
@@ -187,12 +187,12 @@ void ComputeBoundingSphere(MeshGeometry& mesh)
     core::Vec3 high = { -1e30f, -1e30f, -1e30f };
     for (const Vertex& v : mesh.m_Vertices)
     {
-        low = { std::fmin(low.m_X, v.m_Position[0]),
-                std::fmin(low.m_Y, v.m_Position[1]),
-                std::fmin(low.m_Z, v.m_Position[2]) };
-        high = { std::fmax(high.m_X, v.m_Position[0]),
-                 std::fmax(high.m_Y, v.m_Position[1]),
-                 std::fmax(high.m_Z, v.m_Position[2]) };
+        low = { std::fmin(low.x, v.m_Position[0]),
+                std::fmin(low.y, v.m_Position[1]),
+                std::fmin(low.z, v.m_Position[2]) };
+        high = { std::fmax(high.x, v.m_Position[0]),
+                 std::fmax(high.y, v.m_Position[1]),
+                 std::fmax(high.z, v.m_Position[2]) };
     }
     const core::Vec3 center = (low + high) * 0.5f;
     f32 radius = 0.0f;

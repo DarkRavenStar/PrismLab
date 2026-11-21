@@ -97,7 +97,7 @@ DocumentFile DescribeDocumentFile(const MaterialDocument& document)
     {
         file.m_Values.push_back
         (
-            { value.m_Node, value.m_Input, { value.m_Value.m_X, value.m_Value.m_Y, value.m_Value.m_Z, value.m_Value.m_W } }
+            { value.m_Node, value.m_Input, { value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w } }
         );
     }
     return file;

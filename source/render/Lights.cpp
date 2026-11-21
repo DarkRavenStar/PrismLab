@@ -18,7 +18,7 @@ f32 Saturate(f32 value)
 core::Vec3 AnyPerpendicular(core::Vec3 axis)
 {
     const core::Vec3 helper =
-        std::fabs(axis.m_Y) < 0.99f ? core::Vec3{ 0.0f, 1.0f, 0.0f } : core::Vec3{ 1.0f, 0.0f, 0.0f };
+        std::fabs(axis.y) < 0.99f ? core::Vec3{ 0.0f, 1.0f, 0.0f } : core::Vec3{ 1.0f, 0.0f, 0.0f };
     return core::Normalize(core::Cross(helper, axis));
 }
 }  // namespace
@@ -83,11 +83,11 @@ LightRecord MakeDirectionalLight(core::Vec3 direction, f32 lux, bool castsShadow
 LightRecord MakeSunLight(core::Vec3 towardsSun, core::Vec3 radiance, f32 angularRadius, bool castsShadow)
 {
     const f32 solidAngle = 2.0f * core::PI * (1.0f - std::cos(angularRadius));
-    const f32 peak = std::max({ radiance.m_X, radiance.m_Y, radiance.m_Z, 1e-6f });
+    const f32 peak = std::max({ radiance.x, radiance.y, radiance.z, 1e-6f });
     LightRecord light = MakeDirectionalLight(towardsSun * -1.0f, peak * solidAngle, castsShadow);
-    light.m_Color[0] = radiance.m_X / peak;
-    light.m_Color[1] = radiance.m_Y / peak;
-    light.m_Color[2] = radiance.m_Z / peak;
+    light.m_Color[0] = radiance.x / peak;
+    light.m_Color[1] = radiance.y / peak;
+    light.m_Color[2] = radiance.z / peak;
     return light;
 }
 
@@ -181,13 +181,13 @@ u32 PackLights(const LightTable& table, ShaderLights& out)
         }
         const LightRecord& light = table.m_Pool.m_Items[i];
         ShaderLight& packed = out.m_Lights[out.m_Count++];
-        packed.m_PositionRange[0] = light.m_Position.m_X;
-        packed.m_PositionRange[1] = light.m_Position.m_Y;
-        packed.m_PositionRange[2] = light.m_Position.m_Z;
+        packed.m_PositionRange[0] = light.m_Position.x;
+        packed.m_PositionRange[1] = light.m_Position.y;
+        packed.m_PositionRange[2] = light.m_Position.z;
         packed.m_PositionRange[3] = light.m_Range;
-        packed.m_DirectionType[0] = light.m_Direction.m_X;
-        packed.m_DirectionType[1] = light.m_Direction.m_Y;
-        packed.m_DirectionType[2] = light.m_Direction.m_Z;
+        packed.m_DirectionType[0] = light.m_Direction.x;
+        packed.m_DirectionType[1] = light.m_Direction.y;
+        packed.m_DirectionType[2] = light.m_Direction.z;
         packed.m_DirectionType[3] = static_cast<f32>(light.m_Type);
         for (u32 c = 0; c < 3; ++c)
         {
@@ -223,8 +223,8 @@ ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds,
     const core::Vec3 right = AnyPerpendicular(forward);
     const core::Vec3 up = core::Cross(forward, right);
     core::Mat4 viewMatrix;
-    const f32 view[16] = { right.m_X,     right.m_Y,     right.m_Z,     0.0f, up.m_X, up.m_Y, up.m_Z, 0.0f,
-                           -forward.m_X, -forward.m_Y, -forward.m_Z, 0.0f, 0.0f,   0.0f,   0.0f,   1.0f };
+    const f32 view[16] = { right.x,     right.y,     right.z,     0.0f, up.x, up.y, up.z, 0.0f,
+                           -forward.x, -forward.y, -forward.z, 0.0f, 0.0f,   0.0f,   0.0f,   1.0f };
     for (u32 i = 0; i < 16; ++i)
     {
         viewMatrix.m_Values[i] = view[i];
@@ -232,12 +232,12 @@ ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds,
     const f32 radius = bounds.m_Radius;
     const f32 texel = 2.0f * radius / static_cast<f32>(resolution);
     const core::Vec3 centerInLight = core::ProjectPoint(viewMatrix, bounds.m_Center);
-    const f32 snappedX = std::floor(centerInLight.m_X / texel) * texel;
-    const f32 snappedY = std::floor(centerInLight.m_Y / texel) * texel;
+    const f32 snappedX = std::floor(centerInLight.x / texel) * texel;
+    const f32 snappedY = std::floor(centerInLight.y / texel) * texel;
     // View space looks down -Z. The sphere spans z in [centre - r, centre + r]; the box reaches SHADOW_DEPTH_MARGIN radii
     // further towards the light so that casters between the light and the sphere are not clipped.
-    const f32 nearPlane = -(centerInLight.m_Z + radius * (1.0f + SHADOW_DEPTH_MARGIN));
-    const f32 farPlane = -(centerInLight.m_Z - radius);
+    const f32 nearPlane = -(centerInLight.z + radius * (1.0f + SHADOW_DEPTH_MARGIN));
+    const f32 farPlane = -(centerInLight.z - radius);
     const core::Mat4 projection = core::Orthographic
     (
         snappedX - radius,

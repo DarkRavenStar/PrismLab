@@ -74,7 +74,7 @@ Vec3 RandomVec3(RandomSource& random, f32 extent)
 // Sum of |a * b| of the dot product of one row with a point (x, y, z, 1): the magnitude the error bound scales with.
 f32 RowMagnitude(const f32* row, Vec3 p)
 {
-    return std::fabs(row[0] * p.m_X) + std::fabs(row[1] * p.m_Y) + std::fabs(row[2] * p.m_Z) + std::fabs(row[3]);
+    return std::fabs(row[0] * p.x) + std::fabs(row[1] * p.y) + std::fabs(row[2] * p.z) + std::fabs(row[3]);
 }
 
 const u32 COUNTS[] = { 0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 100, 1001 };
@@ -91,7 +91,7 @@ f32 BoundaryMargin(const Frustum& frustum, Vec3 c, f32 radius)
     f32 margin = 1e30f;
     for (const auto& plane : frustum.m_Planes)
     {
-        margin = std::fmin(margin, std::fabs(plane[0] * c.m_X + plane[1] * c.m_Y + plane[2] * c.m_Z + plane[3] + radius));
+        margin = std::fmin(margin, std::fabs(plane[0] * c.x + plane[1] * c.y + plane[2] * c.z + plane[3] + radius));
     }
     return margin;
 }
@@ -164,9 +164,9 @@ TEST_CASE("SimdMat4TimesVec4MatchesScalar")
         const Vec4 v = { random.Range(-9, 9), random.Range(-9, 9), random.Range(-9, 9), random.Range(-9, 9) };
         const Vec4 fast = Multiply(m, v);
         const Vec4 reference = scalar::Multiply(m, v);
-        const f32 inputs[4] = { v.m_X, v.m_Y, v.m_Z, v.m_W };
-        const f32 fastValues[4] = { fast.m_X, fast.m_Y, fast.m_Z, fast.m_W };
-        const f32 referenceValues[4] = { reference.m_X, reference.m_Y, reference.m_Z, reference.m_W };
+        const f32 inputs[4] = { v.x, v.y, v.z, v.w };
+        const f32 fastValues[4] = { fast.x, fast.y, fast.z, fast.w };
+        const f32 referenceValues[4] = { reference.x, reference.y, reference.z, reference.w };
         for (u32 row = 0; row < 4; ++row)
         {
             f32 magnitude = 0.0f;
@@ -226,9 +226,9 @@ TEST_CASE("SimdTransformPointsMatchScalar")
         for (u32 i = 0; i < count; ++i)
         {
             points[i] = RandomVec3(random, 50.0f);
-            x[i] = points[i].m_X;
-            y[i] = points[i].m_Y;
-            z[i] = points[i].m_Z;
+            x[i] = points[i].x;
+            y[i] = points[i].y;
+            z[i] = points[i].z;
         }
         std::vector<f32> outX(count), outY(count), outZ(count);
         TransformPoints(a, x.data(), y.data(), z.data(), count, outX.data(), outY.data(), outZ.data());
@@ -243,12 +243,12 @@ TEST_CASE("SimdTransformPointsMatchScalar")
             const f32 magnitudeX = RowMagnitude(a.m_Values, points[i]);
             const f32 magnitudeY = RowMagnitude(a.m_Values + 4, points[i]);
             const f32 magnitudeZ = RowMagnitude(a.m_Values + 8, points[i]);
-            CHECK(IsClose(outX[i], reference.m_X, magnitudeX));
-            CHECK(IsClose(outY[i], reference.m_Y, magnitudeY));
-            CHECK(IsClose(outZ[i], reference.m_Z, magnitudeZ));
-            CHECK(IsClose(outPoints[i].m_X, reference.m_X, magnitudeX));
-            CHECK(IsClose(outPoints[i].m_Y, reference.m_Y, magnitudeY));
-            CHECK(IsClose(outPoints[i].m_Z, reference.m_Z, magnitudeZ));
+            CHECK(IsClose(outX[i], reference.x, magnitudeX));
+            CHECK(IsClose(outY[i], reference.y, magnitudeY));
+            CHECK(IsClose(outZ[i], reference.z, magnitudeZ));
+            CHECK(IsClose(outPoints[i].x, reference.x, magnitudeX));
+            CHECK(IsClose(outPoints[i].y, reference.y, magnitudeY));
+            CHECK(IsClose(outPoints[i].z, reference.z, magnitudeZ));
             CHECK(inPlaceX[i] == outX[i]);
             CHECK(inPlaceY[i] == outY[i]);
             CHECK(inPlaceZ[i] == outZ[i]);
@@ -283,9 +283,9 @@ TEST_CASE("SimdTransformSphereAndBatchMatchScalar")
             const Sphere candidates[2] = { single, batch[i] };
             for (const Sphere& candidate : candidates)
             {
-                CHECK(IsClose(candidate.m_Center.m_X, reference.m_Center.m_X, RowMagnitude(m, locals[i].m_Center)));
-                CHECK(IsClose(candidate.m_Center.m_Y, reference.m_Center.m_Y, RowMagnitude(m + 4, locals[i].m_Center)));
-                CHECK(IsClose(candidate.m_Center.m_Z, reference.m_Center.m_Z, RowMagnitude(m + 8, locals[i].m_Center)));
+                CHECK(IsClose(candidate.m_Center.x, reference.m_Center.x, RowMagnitude(m, locals[i].m_Center)));
+                CHECK(IsClose(candidate.m_Center.y, reference.m_Center.y, RowMagnitude(m + 4, locals[i].m_Center)));
+                CHECK(IsClose(candidate.m_Center.z, reference.m_Center.z, RowMagnitude(m + 8, locals[i].m_Center)));
                 // The radius scale goes through a square root: allow its bound twice.
                 CHECK(IsClose(candidate.m_Radius, reference.m_Radius, 2.0f * radiusMagnitude));
             }
@@ -301,29 +301,29 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
         const Affine a = RandomAffine(random);
         const Vec3 corner = RandomVec3(random, 10.0f);
         const Vec3 other = RandomVec3(random, 10.0f);
-        const Aabb box = { { std::fmin(corner.m_X, other.m_X), std::fmin(corner.m_Y, other.m_Y), std::fmin(corner.m_Z, other.m_Z) },
-                           { std::fmax(corner.m_X, other.m_X), std::fmax(corner.m_Y, other.m_Y), std::fmax(corner.m_Z, other.m_Z) } };
+        const Aabb box = { { std::fmin(corner.x, other.x), std::fmin(corner.y, other.y), std::fmin(corner.z, other.z) },
+                           { std::fmax(corner.x, other.x), std::fmax(corner.y, other.y), std::fmax(corner.z, other.z) } };
         const Aabb fast = TransformAabb(a, box);
         const Aabb reference = scalar::TransformAabb(a, box);
         const f32 magnitude = 4.0f * 4.0f * 30.0f;  // |matrix| <= 4, |coordinates| <= 10 plus the extent: a generous bound
-        CHECK(IsClose(fast.m_Min.m_X, reference.m_Min.m_X, magnitude));
-        CHECK(IsClose(fast.m_Min.m_Y, reference.m_Min.m_Y, magnitude));
-        CHECK(IsClose(fast.m_Min.m_Z, reference.m_Min.m_Z, magnitude));
-        CHECK(IsClose(fast.m_Max.m_X, reference.m_Max.m_X, magnitude));
-        CHECK(IsClose(fast.m_Max.m_Y, reference.m_Max.m_Y, magnitude));
-        CHECK(IsClose(fast.m_Max.m_Z, reference.m_Max.m_Z, magnitude));
+        CHECK(IsClose(fast.m_Min.x, reference.m_Min.x, magnitude));
+        CHECK(IsClose(fast.m_Min.y, reference.m_Min.y, magnitude));
+        CHECK(IsClose(fast.m_Min.z, reference.m_Min.z, magnitude));
+        CHECK(IsClose(fast.m_Max.x, reference.m_Max.x, magnitude));
+        CHECK(IsClose(fast.m_Max.y, reference.m_Max.y, magnitude));
+        CHECK(IsClose(fast.m_Max.z, reference.m_Max.z, magnitude));
         // Property: every transformed corner lies inside the result (up to rounding).
         for (u32 corners = 0; corners < 8; ++corners)
         {
-            const Vec3 p = TransformPoint(a, { (corners & 1u) ? box.m_Max.m_X : box.m_Min.m_X,
-                                               (corners & 2u) ? box.m_Max.m_Y : box.m_Min.m_Y,
-                                               (corners & 4u) ? box.m_Max.m_Z : box.m_Min.m_Z });
-            CHECK(p.m_X >= fast.m_Min.m_X - 1e-3f);
-            CHECK(p.m_X <= fast.m_Max.m_X + 1e-3f);
-            CHECK(p.m_Y >= fast.m_Min.m_Y - 1e-3f);
-            CHECK(p.m_Y <= fast.m_Max.m_Y + 1e-3f);
-            CHECK(p.m_Z >= fast.m_Min.m_Z - 1e-3f);
-            CHECK(p.m_Z <= fast.m_Max.m_Z + 1e-3f);
+            const Vec3 p = TransformPoint(a, { (corners & 1u) ? box.m_Max.x : box.m_Min.x,
+                                               (corners & 2u) ? box.m_Max.y : box.m_Min.y,
+                                               (corners & 4u) ? box.m_Max.z : box.m_Min.z });
+            CHECK(p.x >= fast.m_Min.x - 1e-3f);
+            CHECK(p.x <= fast.m_Max.x + 1e-3f);
+            CHECK(p.y >= fast.m_Min.y - 1e-3f);
+            CHECK(p.y <= fast.m_Max.y + 1e-3f);
+            CHECK(p.z >= fast.m_Min.z - 1e-3f);
+            CHECK(p.z <= fast.m_Max.z + 1e-3f);
         }
     }
 }
@@ -340,9 +340,9 @@ TEST_CASE("SimdCullSpheresMatchesScalar")
         for (u32 i = 0; i < count; ++i)
         {
             const Vec3 c = RandomVec3(random, 60.0f);
-            x[i] = c.m_X;
-            y[i] = c.m_Y;
-            z[i] = c.m_Z;
+            x[i] = c.x;
+            y[i] = c.y;
+            z[i] = c.z;
             radius[i] = random.Range(0.0f, 4.0f);
             passMask[i] = random.Next() & 3u;
         }
@@ -395,9 +395,9 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
     for (u32 i = 0; i < COUNT; ++i)
     {
         const Vec3 c = RandomVec3(random, 60.0f);
-        x[i] = c.m_X;
-        y[i] = c.m_Y;
-        z[i] = c.m_Z;
+        x[i] = c.x;
+        y[i] = c.y;
+        z[i] = c.z;
         radius[i] = random.Range(0.0f, 4.0f);
     }
     std::vector<u32> rows(COUNT);
@@ -435,11 +435,11 @@ TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
         TransformVec4s(m, inPlace.data(), count, inPlace.data());
         for (u32 i = 0; i < count; ++i)
         {
-            const f32 inputs[4] = { in[i].m_X, in[i].m_Y, in[i].m_Z, in[i].m_W };
-            const f32 fast[4] = { out[i].m_X, out[i].m_Y, out[i].m_Z, out[i].m_W };
-            const f32 expected[4] = { reference[i].m_X, reference[i].m_Y, reference[i].m_Z, reference[i].m_W };
-            const f32 viaMultiply[4] = { Multiply(m, in[i]).m_X, Multiply(m, in[i]).m_Y, Multiply(m, in[i]).m_Z, Multiply(m, in[i]).m_W };
-            const f32 inPlaceValues[4] = { inPlace[i].m_X, inPlace[i].m_Y, inPlace[i].m_Z, inPlace[i].m_W };
+            const f32 inputs[4] = { in[i].x, in[i].y, in[i].z, in[i].w };
+            const f32 fast[4] = { out[i].x, out[i].y, out[i].z, out[i].w };
+            const f32 expected[4] = { reference[i].x, reference[i].y, reference[i].z, reference[i].w };
+            const f32 viaMultiply[4] = { Multiply(m, in[i]).x, Multiply(m, in[i]).y, Multiply(m, in[i]).z, Multiply(m, in[i]).w };
+            const f32 inPlaceValues[4] = { inPlace[i].x, inPlace[i].y, inPlace[i].z, inPlace[i].w };
             for (u32 row = 0; row < 4; ++row)
             {
                 f32 magnitude = 0.0f;

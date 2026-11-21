@@ -49,7 +49,7 @@ A **change** row holds:
 - the operation (`m_Op`);
 - the target (`m_TargetIndex`, `m_TargetGeneration`): a handle, a slot or a row;
 - the value type (`m_ValueType`, a pointer to the reflected `TypeInfo`) when it is known;
-- a readable path (`char m_Path[40]`, for example `m_Base.m_Green`);
+- a readable path (`char m_Path[40]`, for example `m_Base.g`);
 - where its old and new bytes are in `m_Bytes`.
 
 Nothing in a row needs a decoder to be read.
@@ -110,7 +110,7 @@ Navigation and `EndCoalescing` (mouse release) end the merge.
 ## The debugger view
 
 - [undo.natvis](undo.natvis) is linked into every PDB that uses `engine::undo` (Visual Studio, VS Code with `cppvsdbg`).
-  `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.m_Green: 0 -> 0.75`.
+  `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75`.
 - [gdb/undo_printers.py](gdb/undo_printers.py) shows the same rows in GDB.
   Load it with `source engine/undo/gdb/undo_printers.py`, or in a VS Code `cppdbg` launch configuration:
   `"setupCommands": [{ "text": "source ${workspaceFolder}/engine/undo/gdb/undo_printers.py" }]`.

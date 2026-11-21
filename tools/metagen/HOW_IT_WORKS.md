@@ -130,7 +130,7 @@ The tags are therefore macros that expand to nothing.
   Field types are resolved by spelled name in `reflect::Finalize`.
   The search runs from the owner's namespace outwards like C++ lookup, with builtin aliases (`float`, `uint32_t`, `int`).
   Every element size is checked against the resolved type.
-- (b) **template**: one type list per struct, `reflect::tmpl::Struct<T, "name", "ns", Attrs, Field<&T::m_X, "m_X", offsetof(T, m_X), flags, Attrs>...>`.
+- (b) **template**: one type list per struct, `reflect::tmpl::Struct<T, "name", "ns", Attrs, Field<&T::x, "x", offsetof(T, x), flags, Attrs>...>`.
   Templates deduce element type, container kind and sizes from the member pointer.
   Type ids come from the compiler's type name, `TypeNameOf<T>`, with a `static_assert` that it equals the name metagen read.
   Fold expressions unroll the per-type JSON writer and reader functions.

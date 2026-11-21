@@ -48,9 +48,9 @@ inline void QuaternionFromAxisAngle(core::Vec3 axis, f32 radians, f32 (&out)[4])
 {
     const f32 half = radians * 0.5f;
     const f32 s = std::sin(half);
-    out[0] = axis.m_X * s;
-    out[1] = axis.m_Y * s;
-    out[2] = axis.m_Z * s;
+    out[0] = axis.x * s;
+    out[1] = axis.y * s;
+    out[2] = axis.z * s;
     out[3] = std::cos(half);
 }
 

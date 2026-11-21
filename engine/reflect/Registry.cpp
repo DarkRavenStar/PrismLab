@@ -198,6 +198,19 @@ void AddRecords(Registry& registry, const Record* records, u32 count)
     }
 }
 
+void AddTypedRecords(Registry& registry, const char* kind, const void* rows, u32 count, u32 rowSize)
+{
+    for (TypedRecords& table : registry.m_TypedRecords)
+    {
+        if (table.m_Rows == rows)
+        {
+            table = { kind, rows, count, rowSize };
+            return;
+        }
+    }
+    registry.m_TypedRecords.push_back({ kind, rows, count, rowSize });
+}
+
 bool FinalizeRegistry(Registry& registry, std::string* errors)
 {
     bool isValid = true;
@@ -361,6 +374,19 @@ std::vector<const Record*> FindRecords(const Registry& registry, std::string_vie
         }
     }
     return matchingRecords;
+}
+
+std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view kind, u32 rowSize)
+{
+    std::vector<TypedRecords> tables;
+    for (const TypedRecords& table : registry.m_TypedRecords)
+    {
+        if (kind == table.m_Kind && table.m_RowSize == rowSize)
+        {
+            tables.push_back(table);
+        }
+    }
+    return tables;
 }
 
 const MetaValue* FindEntry(const Record& record, std::string_view key)

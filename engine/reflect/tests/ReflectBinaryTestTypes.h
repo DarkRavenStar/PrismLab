@@ -156,9 +156,9 @@ namespace reflect_test::binary
     META_STRUCT()
     struct PackedPoint
     {
-        f32 m_X = 0.0f;
-        f32 m_Y = 0.0f;
-        f32 m_Z = 0.0f;
+        f32 x = 0.0f;
+        f32 y = 0.0f;
+        f32 z = 0.0f;
         u32 m_Tag = 0;
     };
 
@@ -166,9 +166,9 @@ namespace reflect_test::binary
     META_STRUCT()
     struct PackedPointNarrow
     {
-        f32 m_X = 0.0f;
-        f32 m_Y = 0.0f;
-        f32 m_Z = 0.0f;
+        f32 x = 0.0f;
+        f32 y = 0.0f;
+        f32 z = 0.0f;
         u16 m_Tag = 0;
     };
 

@@ -44,12 +44,12 @@ void AddDiagnostic(
 
 f32 Component(const Vec4& v, u32 i)
 {
-    return i == 0 ? v.m_X : i == 1 ? v.m_Y : i == 2 ? v.m_Z : v.m_W;
+    return i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w;
 }
 
 void SetComponent(Vec4& v, u32 i, f32 value)
 {
-    (i == 0 ? v.m_X : i == 1 ? v.m_Y : i == 2 ? v.m_Z : v.m_W) = value;
+    (i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w) = value;
 }
 
 // Zeroes the components a type does not have, so DOT and NORMALIZE can work on all four.
@@ -66,12 +66,12 @@ Vec4 MaskToType(Vec4 v, ValueType type)
 template <typename F>
 Vec4 PerComponent(const Vec4& a, const Vec4& b, F f)
 {
-    return { f(a.m_X, b.m_X), f(a.m_Y, b.m_Y), f(a.m_Z, b.m_Z), f(a.m_W, b.m_W) };
+    return { f(a.x, b.x), f(a.y, b.y), f(a.z, b.z), f(a.w, b.w) };
 }
 
 f32 Dot4(const Vec4& a, const Vec4& b)
 {
-    return a.m_X * b.m_X + a.m_Y * b.m_Y + a.m_Z * b.m_Z + a.m_W * b.m_W;
+    return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
 }
 
 f32 Saturate(f32 x)
@@ -270,7 +270,7 @@ bool Lower(
                                    defaults.m_IsSet[inputSockets[slot].m_Index];
                 const f32 value = std::round
                 (
-                    isSet ? defaults.m_Value[inputSockets[slot].m_Index].m_X : catalog.m_Sockets.m_Default[row].m_X
+                    isSet ? defaults.m_Value[inputSockets[slot].m_Index].x : catalog.m_Sockets.m_Default[row].x
                 );
                 textureSlot = value <= 0.0f                     ? 0u
                               : value >= TEXTURE_SLOT_COUNT - 1 ? TEXTURE_SLOT_COUNT - 1
@@ -406,7 +406,7 @@ bool Lower(
             const ValueType type = ValueTypeOf(catalog.m_Sockets.m_Type[row]);
             const SourceRef source{ node, 1, static_cast<u8>(slot) };
             u32 linkedValue = INVALID_VALUE;
-            if (op == Op::STRING_COUNT)  // pass
+            if (op == Op::PASS_THROUGH)
             {
                 linkedValue = arguments[0];
             }
@@ -643,8 +643,8 @@ bool CheckFiniteConstants(const Ir& ir, std::vector<Diagnostic>& diagnostics)
 {
     const auto isFinite = [](const Vec4& value)
     {
-        return std::isfinite(value.m_X) && std::isfinite(value.m_Y) && std::isfinite(value.m_Z) &&
-               std::isfinite(value.m_W);
+        return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) &&
+               std::isfinite(value.w);
     };
     const size_t errorsBefore = diagnostics.size();
     for (u32 i = 0; i < ir.Count(); ++i)
@@ -811,7 +811,7 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 immediate, const Vec4* arguments, u32
     switch (op)
     {
         case Op::SPLAT:
-            result = { arguments[0].m_X, arguments[0].m_X, arguments[0].m_X, arguments[0].m_X };
+            result = { arguments[0].x, arguments[0].x, arguments[0].x, arguments[0].x };
             break;
         case Op::ADD:
             result = PerComponent
@@ -869,14 +869,14 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 immediate, const Vec4* arguments, u32
             );
             break;
         case Op::SATURATE:
-            result = { Saturate(arguments[0].m_X),
-                       Saturate(arguments[0].m_Y),
-                       Saturate(arguments[0].m_Z),
-                       Saturate(arguments[0].m_W) };
+            result = { Saturate(arguments[0].x),
+                       Saturate(arguments[0].y),
+                       Saturate(arguments[0].z),
+                       Saturate(arguments[0].w) };
             break;
         case Op::MIX:
         {
-            const f32 t = arguments[0].m_X;
+            const f32 t = arguments[0].x;
             result = PerComponent
             (
                 arguments[1],
@@ -894,15 +894,15 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 immediate, const Vec4* arguments, u32
         case Op::NORMALIZE:
         {
             const f32 length = std::sqrt(Dot4(arguments[0], arguments[0]));
-            result = length > 0.0f ? Vec4{ arguments[0].m_X / length,
-                                           arguments[0].m_Y / length,
-                                           arguments[0].m_Z / length,
-                                           arguments[0].m_W / length }
+            result = length > 0.0f ? Vec4{ arguments[0].x / length,
+                                           arguments[0].y / length,
+                                           arguments[0].z / length,
+                                           arguments[0].w / length }
                                    : Vec4{};
             break;
         }
         case Op::COMBINE_XYZ:
-            result = { arguments[0].m_X, arguments[1].m_X, arguments[2].m_X, 0.0f };
+            result = { arguments[0].x, arguments[1].x, arguments[2].x, 0.0f };
             break;
         case Op::EXTRACT:
             result = { Component(arguments[0], immediate), 0.0f, 0.0f, 0.0f };
@@ -910,14 +910,14 @@ Vec4 EvaluateOp(Op op, ValueType type, u32 immediate, const Vec4* arguments, u32
         case Op::CALL:
             if (immediate == static_cast<u32>(Builtin::CHECKER))
             {
-                const f32 scale = arguments[1].m_X;
-                const f32 sum = std::floor(arguments[0].m_X * scale) + std::floor(arguments[0].m_Y * scale);
+                const f32 scale = arguments[1].x;
+                const f32 sum = std::floor(arguments[0].x * scale) + std::floor(arguments[0].y * scale);
                 const f32 c = (sum - 2.0f * std::floor(sum * 0.5f)) > 0.5f ? CHECKER_LIGHT : CHECKER_DARK;
                 result = { c, c, c, 0.0f };
             }
             else
             {
-                const f32 ior = arguments[0].m_X;
+                const f32 ior = arguments[0].x;
                 const f32 f = (ior - 1.0f) / (ior + 1.0f);
                 const f32 f0 = f * f;
                 const f32 cosTheta = Saturate(Dot4(arguments[1], arguments[2]));
@@ -1009,7 +1009,7 @@ void Interpret(
                 const Vec4& uv = values[Argument(ir, i, 0)];
                 const Rgba8Image white{};
                 const Rgba8Image& texture = inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
-                values[i] = MaskToType(SampleTexture(texture, uv.m_X, uv.m_Y), type);
+                values[i] = MaskToType(SampleTexture(texture, uv.x, uv.y), type);
                 break;
             }
             case Op::SURFACE:
@@ -1031,12 +1031,12 @@ void Interpret(
                 return values[Argument(ir, surfaceValue, static_cast<u32>(f))];
             };
             surface->m_BaseColor = field(SurfaceField::BASE_COLOR);
-            surface->m_BaseMetalness = field(SurfaceField::BASE_METALNESS).m_X;
-            surface->m_SpecularRoughness = field(SurfaceField::SPECULAR_ROUGHNESS).m_X;
-            surface->m_SpecularIor = field(SurfaceField::SPECULAR_IOR).m_X;
+            surface->m_BaseMetalness = field(SurfaceField::BASE_METALNESS).x;
+            surface->m_SpecularRoughness = field(SurfaceField::SPECULAR_ROUGHNESS).x;
+            surface->m_SpecularIor = field(SurfaceField::SPECULAR_IOR).x;
             surface->m_EmissionColor = field(SurfaceField::EMISSION_COLOR);
             surface->m_GeometryNormal = field(SurfaceField::GEOMETRY_NORMAL);
-            surface->m_GeometryOpacity = field(SurfaceField::GEOMETRY_OPACITY).m_X;
+            surface->m_GeometryOpacity = field(SurfaceField::GEOMETRY_OPACITY).x;
         }
     }
 }

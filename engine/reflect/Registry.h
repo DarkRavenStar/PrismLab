@@ -14,6 +14,7 @@
 // EXTENDING: a new builtin type is a TypeCode value plus a row in Registry.cpp BUILTINS (and the JSON and binary switches).
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -149,12 +150,23 @@ struct Record
     u32 m_Line;
 };
 
+// A table of typed rows generated from the records of one kind that a `@schema` describes (tools/metagen/src/TypedRecords.cpp):
+// const C++ structs in the generated file, nothing to parse at start-up.
+struct TypedRecords
+{
+    const char* m_Kind;  // "node"
+    const void* m_Rows;
+    u32 m_RowCount;
+    u32 m_RowSize;  // sizeof the row struct: FindTypedRecords refuses a reader that was built for another layout
+};
+
 struct Registry
 {
     std::vector<TypeInfo*> m_Types;  // registration order
     std::unordered_map<u64, const TypeInfo*> m_TypesById;  // id -> type (builtins included)
     std::unordered_map<std::string, u64> m_BuiltinIdsByAlias;  // "float", "uint32_t", ... -> builtin id
     std::vector<const Record*> m_Records;
+    std::vector<TypedRecords> m_TypedRecords;  // one table per file and kind
     bool m_IsFinalized = false;
 };
 
@@ -165,6 +177,8 @@ Registry MakeRegistry();
 // Adds or replaces (same id: hot reload) a type. Marks the registry as not finalized.
 void AddType(Registry& registry, TypeInfo* type);
 void AddRecords(Registry& registry, const Record* records, u32 count);
+// Adds one typed table; a table with the same rows pointer is replaced (hot reload re-runs the registration).
+void AddTypedRecords(Registry& registry, const char* kind, const void* rows, u32 count, u32 rowSize);
 
 // Resolves every field's element type (by id, else by spelled name searched from the owner's namespace outwards,
 // like C++ lookup) and checks element sizes against the resolved types. Returns false and appends one line per
@@ -184,6 +198,20 @@ const EnumValue* FindEnumValue(const TypeInfo& type, i64 value);
 const Attribute* FindAttribute(const Attribute* attributes, u32 count, std::string_view key);
 std::vector<const Record*> FindRecords(const Registry& registry, std::string_view kind);
 const MetaValue* FindEntry(const Record& record, std::string_view key);
+
+// Every typed table of `kind`, in registration order. The row type must be the one the generated code was built with:
+// a row size mismatch returns no tables (the layout hash would be overkill for a struct compiled from the same header).
+std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view kind, u32 rowSize);
+template <typename Row>
+std::vector<std::span<const Row>> FindTypedRecords(const Registry& registry, std::string_view kind)
+{
+    std::vector<std::span<const Row>> spans;
+    for (const TypedRecords& table : FindTypedTables(registry, kind, static_cast<u32>(sizeof(Row))))
+    {
+        spans.emplace_back(static_cast<const Row*>(table.m_Rows), table.m_RowCount);
+    }
+    return spans;
+}
 
 struct FieldRange
 {

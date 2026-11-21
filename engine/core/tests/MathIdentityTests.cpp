@@ -69,8 +69,8 @@ Mat4 RandomInvertible(RandomSource& random)
 
 Vec3 RotateDirection(const Mat4& m, Vec3 v)
 {
-    const Vec4 result = Multiply(m, Vec4{ v.m_X, v.m_Y, v.m_Z, 0.0f });
-    return { result.m_X, result.m_Y, result.m_Z };
+    const Vec4 result = Multiply(m, Vec4{ v.x, v.y, v.z, 0.0f });
+    return { result.x, result.y, result.z };
 }
 
 void CheckIsIdentity(const Mat4& m, f32 tolerance)
@@ -155,10 +155,10 @@ TEST_CASE("RotationAboutAxisFixesTheAxisAndTurnsRightHanded")
 {
     const Mat4 quarterTurnAboutZ = QuatToMat4(QuatFromAxisAngle({ 0, 0, 1 }, PI * 0.5f));
     const Vec3 x = RotateDirection(quarterTurnAboutZ, { 1, 0, 0 });
-    CHECK(std::fabs(x.m_X) <= 1e-6f);
-    CHECK(std::fabs(x.m_Y - 1.0f) <= 1e-6f);  // x turns towards y: counter-clockwise seen from +z
+    CHECK(std::fabs(x.x) <= 1e-6f);
+    CHECK(std::fabs(x.y - 1.0f) <= 1e-6f);  // x turns towards y: counter-clockwise seen from +z
     const Vec3 z = RotateDirection(quarterTurnAboutZ, { 0, 0, 1 });
-    CHECK(std::fabs(z.m_Z - 1.0f) <= 1e-6f);
+    CHECK(std::fabs(z.z - 1.0f) <= 1e-6f);
 }
 
 TEST_CASE("QuaternionMatrixQuaternionRoundTrip")
@@ -171,8 +171,8 @@ TEST_CASE("QuaternionMatrixQuaternionRoundTrip")
         const f32 angle = random.Range(0.0f, 2.0f * PI);
         const Quat q = QuatFromAxisAngle(axis, angle);
         const Quat back = Mat4ToQuat(QuatToMat4(q));
-        const f32 same = std::fabs(q.m_X - back.m_X) + std::fabs(q.m_Y - back.m_Y) + std::fabs(q.m_Z - back.m_Z) + std::fabs(q.m_W - back.m_W);
-        const f32 negated = std::fabs(q.m_X + back.m_X) + std::fabs(q.m_Y + back.m_Y) + std::fabs(q.m_Z + back.m_Z) + std::fabs(q.m_W + back.m_W);
+        const f32 same = std::fabs(q.x - back.x) + std::fabs(q.y - back.y) + std::fabs(q.z - back.z) + std::fabs(q.w - back.w);
+        const f32 negated = std::fabs(q.x + back.x) + std::fabs(q.y + back.y) + std::fabs(q.z + back.z) + std::fabs(q.w + back.w);
         CHECK(std::fmin(same, negated) <= 1e-4f);  // q and -q are the same rotation
         // The matrix built from the recovered quaternion is the same matrix.
         const Mat4 again = QuatToMat4(back);
@@ -219,14 +219,14 @@ TEST_CASE("PerspectiveMapsNearToDepthZeroAndFarToDepthOne")
         const Mat4 projection = Perspective(random.Range(0.3f, 2.2f), random.Range(0.5f, 2.5f), nearPlane, farPlane);
         const Vec3 onNear = ProjectPoint(projection, { 0.0f, 0.0f, -nearPlane });
         const Vec3 onFar = ProjectPoint(projection, { 0.0f, 0.0f, -farPlane });
-        CHECK(std::fabs(onNear.m_Z - 0.0f) <= 1e-4f);
-        CHECK(std::fabs(onFar.m_Z - 1.0f) <= 1e-4f);
-        CHECK(std::fabs(onNear.m_X) <= 1e-6f);  // the view axis stays in the middle of the screen
-        CHECK(std::fabs(onFar.m_Y) <= 1e-6f);
+        CHECK(std::fabs(onNear.z - 0.0f) <= 1e-4f);
+        CHECK(std::fabs(onFar.z - 1.0f) <= 1e-4f);
+        CHECK(std::fabs(onNear.x) <= 1e-6f);  // the view axis stays in the middle of the screen
+        CHECK(std::fabs(onFar.y) <= 1e-6f);
         // Depth grows with distance.
         const Vec3 middle = ProjectPoint(projection, { 0.0f, 0.0f, -0.5f * (nearPlane + farPlane) });
-        CHECK(middle.m_Z > onNear.m_Z);
-        CHECK(middle.m_Z < onFar.m_Z);
+        CHECK(middle.z > onNear.z);
+        CHECK(middle.z < onFar.z);
     }
 }
 
@@ -242,11 +242,11 @@ TEST_CASE("OrthographicMapsNearToDepthZeroAndFarToDepthOne")
         const f32 bottom = random.Range(-20.0f, -1.0f);
         const f32 top = random.Range(1.0f, 20.0f);
         const Mat4 projection = Orthographic(left, right, bottom, top, nearPlane, farPlane);
-        CHECK(std::fabs(ProjectPoint(projection, { left, bottom, -nearPlane }).m_Z - 0.0f) <= 1e-4f);
-        CHECK(std::fabs(ProjectPoint(projection, { right, top, -farPlane }).m_Z - 1.0f) <= 1e-4f);
+        CHECK(std::fabs(ProjectPoint(projection, { left, bottom, -nearPlane }).z - 0.0f) <= 1e-4f);
+        CHECK(std::fabs(ProjectPoint(projection, { right, top, -farPlane }).z - 1.0f) <= 1e-4f);
         const Vec3 corner = ProjectPoint(projection, { left, bottom, -nearPlane });
-        CHECK(std::fabs(corner.m_X + 1.0f) <= 1e-5f);  // the box corner lands on the corner of clip space
-        CHECK(std::fabs(corner.m_Y + 1.0f) <= 1e-5f);
+        CHECK(std::fabs(corner.x + 1.0f) <= 1e-5f);  // the box corner lands on the corner of clip space
+        CHECK(std::fabs(corner.y + 1.0f) <= 1e-5f);
     }
 }
 
@@ -271,11 +271,11 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
         {
             const Vec4 clip = { (corner & 1u) ? 1.0f : -1.0f, (corner & 2u) ? 1.0f : -1.0f, (corner & 4u) ? 1.0f : 0.0f, 1.0f };
             const Vec4 world = Multiply(inverse, clip);
-            const Vec3 point = { world.m_X / world.m_W, world.m_Y / world.m_W, world.m_Z / world.m_W };
+            const Vec3 point = { world.x / world.w, world.y / world.w, world.z / world.w };
             u32 planesThrough = 0;
             for (const auto& plane : frustum.m_Planes)
             {
-                const f32 distance = plane[0] * point.m_X + plane[1] * point.m_Y + plane[2] * point.m_Z + plane[3];
+                const f32 distance = plane[0] * point.x + plane[1] * point.y + plane[2] * point.z + plane[3];
                 CHECK(distance >= -CORNER_TOLERANCE);  // inside or on every plane
                 planesThrough += std::fabs(distance) <= CORNER_TOLERANCE ? 1u : 0u;
             }

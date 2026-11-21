@@ -355,8 +355,8 @@ void RasterizeTextQuads(
     {
         const TextVertex& topLeft = vertices[quad];
         const TextVertex& bottomRight = vertices[quad + 2];
-        const f32 quadWidth = bottomRight.m_X - topLeft.m_X;
-        const f32 quadHeight = bottomRight.m_Y - topLeft.m_Y;
+        const f32 quadWidth = bottomRight.x - topLeft.x;
+        const f32 quadHeight = bottomRight.y - topLeft.y;
         if (quadWidth <= 0.0f || quadHeight <= 0.0f)
         {
             continue;
@@ -368,18 +368,18 @@ void RasterizeTextQuads(
                               static_cast<f32>((topLeft.m_Color >> 8) & 0xff) / BYTE_MAX,
                               static_cast<f32>((topLeft.m_Color >> 16) & 0xff) / BYTE_MAX,
                               static_cast<f32>((topLeft.m_Color >> 24) & 0xff) / BYTE_MAX };
-        const i32 firstX = std::max(static_cast<i32>(std::ceil(topLeft.m_X - HALF)), 0);
+        const i32 firstX = std::max(static_cast<i32>(std::ceil(topLeft.x - HALF)), 0);
         const i32 lastX =
-            std::min(static_cast<i32>(std::ceil(bottomRight.m_X - HALF)) - 1, static_cast<i32>(width) - 1);
-        const i32 firstY = std::max(static_cast<i32>(std::ceil(topLeft.m_Y - HALF)), 0);
+            std::min(static_cast<i32>(std::ceil(bottomRight.x - HALF)) - 1, static_cast<i32>(width) - 1);
+        const i32 firstY = std::max(static_cast<i32>(std::ceil(topLeft.y - HALF)), 0);
         const i32 lastY =
-            std::min(static_cast<i32>(std::ceil(bottomRight.m_Y - HALF)) - 1, static_cast<i32>(height) - 1);
+            std::min(static_cast<i32>(std::ceil(bottomRight.y - HALF)) - 1, static_cast<i32>(height) - 1);
         for (i32 y = firstY; y <= lastY; ++y)
         {
             for (i32 x = firstX; x <= lastX; ++x)
             {
-                const f32 u = topLeft.m_U + (static_cast<f32>(x) + HALF - topLeft.m_X) * uvPerPixelX;
-                const f32 v = topLeft.m_V + (static_cast<f32>(y) + HALF - topLeft.m_Y) * uvPerPixelY;
+                const f32 u = topLeft.m_U + (static_cast<f32>(x) + HALF - topLeft.x) * uvPerPixelX;
+                const f32 v = topLeft.m_V + (static_cast<f32>(y) + HALF - topLeft.y) * uvPerPixelY;
                 f32 source[4];
                 ShadeMsdfPixel(atlas, uniforms, u, v, screenRange, fill, source);
                 u8* target = rgba + (static_cast<size_t>(y) * width + static_cast<size_t>(x)) * 4;

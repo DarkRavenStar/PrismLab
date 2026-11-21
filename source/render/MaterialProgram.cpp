@@ -319,10 +319,10 @@ void SubmitMaterialHlsl(
     program.m_PendingParameters.assign(slots * FLOATS_PER_SLOT, 0.0f);
     for (size_t i = 0; i < params.size(); ++i)
     {
-        program.m_PendingParameters[i * 4 + 0] = params[i].m_X;
-        program.m_PendingParameters[i * 4 + 1] = params[i].m_Y;
-        program.m_PendingParameters[i * 4 + 2] = params[i].m_Z;
-        program.m_PendingParameters[i * 4 + 3] = params[i].m_W;
+        program.m_PendingParameters[i * 4 + 0] = params[i].x;
+        program.m_PendingParameters[i * 4 + 1] = params[i].y;
+        program.m_PendingParameters[i * 4 + 2] = params[i].z;
+        program.m_PendingParameters[i * 4 + 3] = params[i].w;
     }
     if (core::IsNullHandle(program.m_LitPipeline))
     {
@@ -523,7 +523,7 @@ void SetMaterialParameter(MaterialProgram& program, u32 slot, const material::Ve
     {
         return;
     }
-    const f32 values[4] = { value.m_X, value.m_Y, value.m_Z, value.m_W };
+    const f32 values[4] = { value.x, value.y, value.z, value.w };
     for (std::vector<f32>* block : { &program.m_Parameters, &program.m_PendingParameters })
     {
         if ((slot + 1) * FLOATS_PER_SLOT <= block->size())
@@ -572,16 +572,16 @@ DumpInputs MakeDumpInputs(u32 x, u32 y, u32 size)
     inputs.m_Uv[0] = (static_cast<f32>(x) + 0.5f) * inverse;
     inputs.m_Uv[1] = (static_cast<f32>(y) + 0.5f) * inverse;
     const core::Vec3 normal = core::Normalize({ inputs.m_Uv[0] - 0.5f, inputs.m_Uv[1] - 0.5f, 1.0f });
-    inputs.m_Normal[0] = normal.m_X;
-    inputs.m_Normal[1] = normal.m_Y;
-    inputs.m_Normal[2] = normal.m_Z;
+    inputs.m_Normal[0] = normal.x;
+    inputs.m_Normal[1] = normal.y;
+    inputs.m_Normal[2] = normal.z;
     inputs.m_Position[0] = inputs.m_Uv[0];
     inputs.m_Position[1] = inputs.m_Uv[1];
     inputs.m_Position[2] = 0.0f;
     const core::Vec3 view = core::Normalize({ 0.3f, 0.2f, 1.0f });
-    inputs.m_View[0] = view.m_X;
-    inputs.m_View[1] = view.m_Y;
-    inputs.m_View[2] = view.m_Z;
+    inputs.m_View[0] = view.x;
+    inputs.m_View[1] = view.y;
+    inputs.m_View[2] = view.z;
     return inputs;
 }
 

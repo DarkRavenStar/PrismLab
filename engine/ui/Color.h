@@ -9,10 +9,10 @@ namespace ui
 {
 struct ColorRgba
 {
-    f32 m_Red = 0.0f;
-    f32 m_Green = 0.0f;
-    f32 m_Blue = 0.0f;
-    f32 m_Alpha = 1.0f;
+    f32 r = 0.0f;
+    f32 g = 0.0f;
+    f32 b = 0.0f;
+    f32 a = 1.0f;
 
     bool operator==(const ColorRgba&) const = default;
 };
@@ -33,8 +33,8 @@ constexpr u32 PackChannel(f32 channel)
 // Float RGBA to the packed draw-list form.
 constexpr u32 PackColor(const ColorRgba& color)
 {
-    return PackChannel(color.m_Red) | (PackChannel(color.m_Green) << 8) | (PackChannel(color.m_Blue) << 16) |
-           (PackChannel(color.m_Alpha) << 24);
+    return PackChannel(color.r) | (PackChannel(color.g) << 8) | (PackChannel(color.b) << 16) |
+           (PackChannel(color.a) << 24);
 }
 
 // Packed draw-list form back to float RGBA.
@@ -49,7 +49,7 @@ constexpr ColorRgba UnpackColor(u32 packed)
 
 constexpr ColorRgba WithAlpha(const ColorRgba& color, f32 alpha)
 {
-    return { color.m_Red, color.m_Green, color.m_Blue, alpha };
+    return { color.r, color.g, color.b, alpha };
 }
 
 // Alpha replaced on a packed colour (0 to 255).

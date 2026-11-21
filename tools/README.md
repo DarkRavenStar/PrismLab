@@ -13,6 +13,9 @@ Developer tools of the PrismLab repository.
 
 Run from the repository root, for example `python -I tools/check.py --compilers window`.
 
+- `rename_members.py`: renames struct data members and every use from a TSV map (`rename_members_xyzw_rgba.tsv`: `x` to `x` and so on), including natvis, metagen goldens and reflected names.
+  `python -I tools/rename_members.py --map tools/rename_members_xyzw_rgba.tsv --dry-run` prints counts, ambiguous files and a sample diff; `--apply` rewrites; `--selftest` checks the tool.
+  Names that other structs declare too are renamed only in files that mention a mapped type and no other declarer; the rest are listed, not changed. The header of the script has the rules.
 - `check.py`: configure, build, test, smoke run and manifest check per compiler, plus the format check.
   It prints a matrix of the results.
   - The format check builds `tools/codeformat` once, into `tools/codeformat/build/msvc`.

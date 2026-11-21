@@ -223,9 +223,9 @@ void ComputeNormalRows(const core::Affine& world, f32 (&rows)[12])
     const core::Vec3 cofactors[3] = { c0, c1, c2 };
     for (u32 row = 0; row < 3; ++row)
     {
-        rows[row * 4 + 0] = cofactors[row].m_X;
-        rows[row * 4 + 1] = cofactors[row].m_Y;
-        rows[row * 4 + 2] = cofactors[row].m_Z;
+        rows[row * 4 + 0] = cofactors[row].x;
+        rows[row * 4 + 1] = cofactors[row].y;
+        rows[row * 4 + 2] = cofactors[row].z;
         rows[row * 4 + 3] = 0.0f;
     }
 }
@@ -799,10 +799,10 @@ void ViewerSetGraphMaterial(
     viewer.m_GraphPendingParameters.assign(slots * 4, 0.0f);
     for (size_t i = 0; i < params.size(); ++i)
     {
-        viewer.m_GraphPendingParameters[i * 4 + 0] = params[i].m_X;
-        viewer.m_GraphPendingParameters[i * 4 + 1] = params[i].m_Y;
-        viewer.m_GraphPendingParameters[i * 4 + 2] = params[i].m_Z;
-        viewer.m_GraphPendingParameters[i * 4 + 3] = params[i].m_W;
+        viewer.m_GraphPendingParameters[i * 4 + 0] = params[i].x;
+        viewer.m_GraphPendingParameters[i * 4 + 1] = params[i].y;
+        viewer.m_GraphPendingParameters[i * 4 + 2] = params[i].z;
+        viewer.m_GraphPendingParameters[i * 4 + 3] = params[i].w;
     }
     if (core::IsNullHandle(viewer.m_GraphPipelines.m_Pipeline))
     {
@@ -829,10 +829,10 @@ void ViewerSetGraphParameter(ModelViewer& viewer, u32 slot, const material::Vec4
     {
         if (slot * 4 + 3 < block->size())
         {
-            (*block)[slot * 4 + 0] = value.m_X;
-            (*block)[slot * 4 + 1] = value.m_Y;
-            (*block)[slot * 4 + 2] = value.m_Z;
-            (*block)[slot * 4 + 3] = value.m_W;
+            (*block)[slot * 4 + 0] = value.x;
+            (*block)[slot * 4 + 1] = value.y;
+            (*block)[slot * 4 + 2] = value.z;
+            (*block)[slot * 4 + 3] = value.w;
         }
     }
 }
@@ -1039,9 +1039,9 @@ bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>
     viewConstants.m_ViewProjection = viewProjection;
     viewConstants.m_InverseViewProjection = Invert(viewProjection);
     FrameConstantsFragment frameConstants = {};
-    frameConstants.m_CameraPosition[0] = eye.m_X;
-    frameConstants.m_CameraPosition[1] = eye.m_Y;
-    frameConstants.m_CameraPosition[2] = eye.m_Z;
+    frameConstants.m_CameraPosition[0] = eye.x;
+    frameConstants.m_CameraPosition[1] = eye.y;
+    frameConstants.m_CameraPosition[2] = eye.z;
     std::memcpy(frameConstants.m_Sh, viewer.m_ShIrradiance, sizeof frameConstants.m_Sh);
     frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
     frameConstants.m_ExposureAndSpecularMip[1] = static_cast<f32>(viewer.m_SpecularMipCount - 1);

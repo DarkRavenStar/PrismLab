@@ -828,8 +828,8 @@ void TestDriver(const fs::path& goldenDirectory)
 
     // A real change: exactly that output is rewritten; the registry stays (same file list).
     text = ReadFileContents(src / "components.h");
-    const size_t at = text.find("f32 m_Z = 0.0f;");
-    text.insert(at, "f32 m_W = 0.0f;\n    ");
+    const size_t at = text.find("f32 z = 0.0f;");
+    text.insert(at, "f32 w = 0.0f;\n    ");
     WriteFileContents(src / "components.h", text);
     CHECK_FMT
     (
@@ -837,7 +837,7 @@ void TestDriver(const fs::path& goldenDirectory)
         "change: written %u",
         edited.m_WrittenCount
     );
-    CHECK_FMT(ReadFileContents(out / "components.meta.cpp").find("m_W") != std::string::npos, "new field generated");
+    CHECK_FMT(ReadFileContents(out / "components.meta.cpp").find("w") != std::string::npos, "new field generated");
 
     // --check: nothing stale now; then stale after another change, and nothing written by the check.
     metagen::RunOptions check = options;

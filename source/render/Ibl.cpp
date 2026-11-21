@@ -53,48 +53,48 @@ core::Vec3 ImportanceSampleGgx(f32 u1, f32 u2, f32 alpha)
 void TangentFrame(core::Vec3 normal, core::Vec3& tangent, core::Vec3& bitangent)
 {
     const core::Vec3 up =
-        std::fabs(normal.m_Y) < 0.999f ? core::Vec3{ 0.0f, 1.0f, 0.0f } : core::Vec3{ 1.0f, 0.0f, 0.0f };
+        std::fabs(normal.y) < 0.999f ? core::Vec3{ 0.0f, 1.0f, 0.0f } : core::Vec3{ 1.0f, 0.0f, 0.0f };
     tangent = Normalize(Cross(up, normal));
     bitangent = Cross(normal, tangent);
 }
 
 void StoreTexel(std::vector<f32>& texels, u64 index, core::Vec3 value)
 {
-    texels[index * 4 + 0] = value.m_X;
-    texels[index * 4 + 1] = value.m_Y;
-    texels[index * 4 + 2] = value.m_Z;
+    texels[index * 4 + 0] = value.x;
+    texels[index * 4 + 1] = value.y;
+    texels[index * 4 + 2] = value.z;
     texels[index * 4 + 3] = 1.0f;
 }
 
 // Face and texel of a direction on a cube of `size`: the inverse of CubeDirection.
 void CubeTexelFromDirection(core::Vec3 direction, u32 size, u32& face, u32& column, u32& row)
 {
-    const f32 ax = std::fabs(direction.m_X);
-    const f32 ay = std::fabs(direction.m_Y);
-    const f32 az = std::fabs(direction.m_Z);
+    const f32 ax = std::fabs(direction.x);
+    const f32 ay = std::fabs(direction.y);
+    const f32 az = std::fabs(direction.z);
     f32 u = 0.0f;
     f32 v = 0.0f;
     f32 major = 0.0f;
     if (ax >= ay && ax >= az)
     {
         major = ax;
-        face = direction.m_X > 0.0f ? 0 : 1;
-        u = direction.m_X > 0.0f ? -direction.m_Z : direction.m_Z;
-        v = -direction.m_Y;
+        face = direction.x > 0.0f ? 0 : 1;
+        u = direction.x > 0.0f ? -direction.z : direction.z;
+        v = -direction.y;
     }
     else if (ay >= az)
     {
         major = ay;
-        face = direction.m_Y > 0.0f ? 2 : 3;
-        u = direction.m_X;
-        v = direction.m_Y > 0.0f ? direction.m_Z : -direction.m_Z;
+        face = direction.y > 0.0f ? 2 : 3;
+        u = direction.x;
+        v = direction.y > 0.0f ? direction.z : -direction.z;
     }
     else
     {
         major = az;
-        face = direction.m_Z > 0.0f ? 4 : 5;
-        u = direction.m_Z > 0.0f ? direction.m_X : -direction.m_X;
-        v = -direction.m_Y;
+        face = direction.z > 0.0f ? 4 : 5;
+        u = direction.z > 0.0f ? direction.x : -direction.x;
+        v = -direction.y;
     }
     const f32 fu = (u / major) * 0.5f + 0.5f;
     const f32 fv = (v / major) * 0.5f + 0.5f;
@@ -142,7 +142,7 @@ void PrefilterMip(const EnvironmentCube& source, f32 roughness, u32 size, u32 sa
                         RadicalInverse(i),
                         alpha
                     );
-                    const core::Vec3 half = tangent * h.m_X + bitangent * h.m_Y + normal * h.m_Z;
+                    const core::Vec3 half = tangent * h.x + bitangent * h.y + normal * h.z;
                     const core::Vec3 light = half * (2.0f * Dot(normal, half)) - normal;
                     const f32 normalDotLight = Dot(normal, light);
                     if (normalDotLight > 0.0f)
@@ -153,9 +153,9 @@ void PrefilterMip(const EnvironmentCube& source, f32 roughness, u32 size, u32 sa
                 }
                 const core::Vec3 value = weight > 0.0f ? sum * (1.0f / weight) : SampleCube(source, normal);
                 const u64 index = (static_cast<u64>(face) * size + row) * size + column;
-                destination[index * 4 + 0] = value.m_X;
-                destination[index * 4 + 1] = value.m_Y;
-                destination[index * 4 + 2] = value.m_Z;
+                destination[index * 4 + 0] = value.x;
+                destination[index * 4 + 1] = value.y;
+                destination[index * 4 + 2] = value.z;
                 destination[index * 4 + 3] = 1.0f;
             }
         }
@@ -175,8 +175,8 @@ void IntegrateBrdf(f32 normalDotView, f32 roughness, u32 sampleCount, f32& scale
         const core::Vec3 h =
             ImportanceSampleGgx((static_cast<f32>(i) + 0.5f) / static_cast<f32>(sampleCount), RadicalInverse(i), alpha);
         const core::Vec3 light = h * (2.0f * Dot(view, h)) - view;
-        const f32 normalDotLight = Saturate(light.m_Z);
-        const f32 normalDotHalf = Saturate(h.m_Z);
+        const f32 normalDotLight = Saturate(light.z);
+        const f32 normalDotHalf = Saturate(h.z);
         const f32 viewDotHalf = Saturate(Dot(view, h));
         if (normalDotLight > 0.0f)
         {
@@ -196,7 +196,7 @@ void IntegrateBrdf(f32 normalDotView, f32 roughness, u32 sampleCount, f32& scale
 
 core::Vec3 EvaluateSky(const SkyDesc& sky, core::Vec3 direction)
 {
-    const f32 up = direction.m_Y;
+    const f32 up = direction.y;
     const core::Vec3 horizon = Vec3Of(sky.m_Horizon);
     const core::Vec3 color = up >= 0.0f ? Mix(horizon, Vec3Of(sky.m_Zenith), std::pow(Saturate(up), 0.5f))
                                         : Mix(horizon, Vec3Of(sky.m_Ground), SmoothStep(0.0f, 0.3f, -up));
@@ -285,9 +285,9 @@ void ConvertEquirectangularToCube(
             for (u32 column = 0; column < size; ++column)
             {
                 core::Vec3 d = CubeDirection(face, column, row, size);
-                d = { cosYaw * d.m_X + sinYaw * d.m_Z, d.m_Y, -sinYaw * d.m_X + cosYaw * d.m_Z };
-                const f32 u = std::atan2(d.m_X, -d.m_Z) / TWO_PI + 0.5f;
-                const f32 v = 0.5f - std::asin(std::fmin(std::fmax(d.m_Y, -1.0f), 1.0f)) / core::PI;
+                d = { cosYaw * d.x + sinYaw * d.z, d.y, -sinYaw * d.x + cosYaw * d.z };
+                const f32 u = std::atan2(d.x, -d.z) / TWO_PI + 0.5f;
+                const f32 v = 0.5f - std::asin(std::fmin(std::fmax(d.y, -1.0f), 1.0f)) / core::PI;
                 // Bilinear lookup, wrapping around in longitude.
                 const f32 x = u * static_cast<f32>(width) - 0.5f;
                 const f32 y =
@@ -315,14 +315,14 @@ void ConvertEquirectangularToCube(
 void EvaluateShBasis(core::Vec3 direction, f32 (&basis)[SH_COEFFICIENT_COUNT])
 {
     basis[0] = 0.282095f;
-    basis[1] = 0.488603f * direction.m_Y;
-    basis[2] = 0.488603f * direction.m_Z;
-    basis[3] = 0.488603f * direction.m_X;
-    basis[4] = 1.092548f * direction.m_X * direction.m_Y;
-    basis[5] = 1.092548f * direction.m_Y * direction.m_Z;
-    basis[6] = 0.315392f * (3.0f * direction.m_Z * direction.m_Z - 1.0f);
-    basis[7] = 1.092548f * direction.m_X * direction.m_Z;
-    basis[8] = 0.546274f * (direction.m_X * direction.m_X - direction.m_Y * direction.m_Y);
+    basis[1] = 0.488603f * direction.y;
+    basis[2] = 0.488603f * direction.z;
+    basis[3] = 0.488603f * direction.x;
+    basis[4] = 1.092548f * direction.x * direction.y;
+    basis[5] = 1.092548f * direction.y * direction.z;
+    basis[6] = 0.315392f * (3.0f * direction.z * direction.z - 1.0f);
+    basis[7] = 1.092548f * direction.x * direction.z;
+    basis[8] = 0.546274f * (direction.x * direction.x - direction.y * direction.y);
 }
 
 u16 FloatToHalf(f32 value)
@@ -398,9 +398,9 @@ void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out)
                 EvaluateShBasis(direction, basis);
                 for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
                 {
-                    projected[i][0] += radiance.m_X * basis[i] * weight;
-                    projected[i][1] += radiance.m_Y * basis[i] * weight;
-                    projected[i][2] += radiance.m_Z * basis[i] * weight;
+                    projected[i][0] += radiance.x * basis[i] * weight;
+                    projected[i][1] += radiance.y * basis[i] * weight;
+                    projected[i][2] += radiance.z * basis[i] * weight;
                 }
             }
         }

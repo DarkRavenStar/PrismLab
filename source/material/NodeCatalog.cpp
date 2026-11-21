@@ -1,6 +1,6 @@
 // source/material/NodeCatalog.cpp
-// Builds the Catalogue from reflect::Record rows ("@node" records of nodes/*.meta); every problem is one error line.
-#include <cstdlib>
+// Builds the Catalogue from the typed NodeRecord rows metagen generated from nodes/*.meta (NodeRecord.h); every problem is one
+// error line. The rows are already typed (ops, socket types, attributes and builtins are enumerators), so this reads structs, not text.
 #include <cstring>
 
 #include <material/NodeCatalog.h>
@@ -12,31 +12,10 @@ namespace material
 {
 namespace
 {
-constexpr Op PASS_THROUGH_OP =
-    Op::STRING_COUNT; // output = input 0 (Value, Rgb): an unlinked input becomes an editable parameter
-
-struct OpKeyword
-{
-    const char* m_Keyword;
-    Op m_Op;
-    u32 m_Immediate;
-};
-
-const OpKeyword OP_KEYWORDS[] = {
-    { "pass", PASS_THROUGH_OP, 0 },  { "attr", Op::ATTRIBUTE, 0 },      { "add", Op::ADD, 0 },
-    { "sub", Op::SUBTRACT, 0 },      { "mul", Op::MULTIPLY, 0 },        { "div", Op::DIVIDE, 0 },
-    { "pow", Op::POWER, 0 },         { "saturate", Op::SATURATE, 0 },   { "mix", Op::MIX, 0 },
-    { "dot", Op::DOT, 0 },           { "normalize", Op::NORMALIZE, 0 }, { "combine3", Op::COMBINE_XYZ, 0 },
-    { "extract_x", Op::EXTRACT, 0 }, { "extract_y", Op::EXTRACT, 1 },   { "extract_z", Op::EXTRACT, 2 },
-    { "call", Op::CALL, 0 },         { "surface", Op::SURFACE, 0 },     { "output", Op::OUTPUT, 0 },
-    { "texture", Op::TEXTURE, 0 },
-};
-
-const char* const ATTRIBUTE_NAMES[] = { "uv", "normal", "position", "view" };
-const char* const BUILTIN_NAMES[] = { "checker", "fresnel_schlick" }; // the `cpu` names; Builtin order
 const char* const SOCKET_TYPE_NAMES[] = { "float", "vec2", "vec3", "color", "surface" };
+static_assert(sizeof(SOCKET_TYPE_NAMES) / sizeof(SOCKET_TYPE_NAMES[0]) == static_cast<size_t>(SocketType::STRING_COUNT));
 
-void ReportRecordError(std::string* errors, const reflect::Record& record, const std::string& message)
+void ReportRecordError(std::string* errors, const NodeRecord& record, const std::string& message)
 {
     if (errors)
     {
@@ -45,145 +24,59 @@ void ReportRecordError(std::string* errors, const reflect::Record& record, const
     }
 }
 
-bool ParseSocketType(const char* text, SocketType& out)
-{
-    for (u32 i = 0; i < static_cast<u32>(SocketType::STRING_COUNT); ++i)
-    {
-        if (std::strcmp(text, SOCKET_TYPE_NAMES[i]) == 0)
-        {
-            out = static_cast<SocketType>(i);
-            return true;
-        }
-    }
-    return false;
-}
-
-bool ParseAttribute(std::string_view text, Attribute& out)
-{
-    for (u32 i = 0; i < static_cast<u32>(Attribute::STRING_COUNT); ++i)
-    {
-        if (text == ATTRIBUTE_NAMES[i])
-        {
-            out = static_cast<Attribute>(i);
-            return true;
-        }
-    }
-    return false;
-}
-
-// Appends the sockets of one list entry; returns false (with an error) on a bad type or default.
+// Appends the sockets of one list; returns false (with an error) on a missing type or an output default.
 bool AddSockets(
     NodeCatalog& catalog,
-    const reflect::Record& record,
-    const reflect::MetaValue* list,
+    const NodeRecord& record,
+    std::span<const SocketRecord> list,
     bool isInputList,
     std::string* errors
 )
 {
-    if (!list)
-    {
-        return true;
-    }
-    if (list->m_Type != reflect::MetaValueType::LIST)
-    {
-        ReportRecordError(errors, record, isInputList ? "inputs must be a list" : "outputs must be a list");
-        return false;
-    }
     SocketTable& sockets = catalog.m_Sockets;
-    for (u32 i = 0; i < list->m_ItemCount; ++i)
+    for (const SocketRecord& item : list)
     {
-        const reflect::MetaValue& item = list->m_Items[i];
-        SocketType type = SocketType::FLOAT;
-        if (item.m_Key[0] == '\0' || !ParseSocketType(item.m_Text, type))
+        if (item.m_Type == SocketType::STRING_COUNT)
         {
-            ReportRecordError
-            (
-                errors,
-                record,
-                std::string("socket '") + item.m_Key + "' has unknown type '" + item.m_Text +
-                    "' (float, vec2, vec3, color, surface)"
-            );
+            ReportRecordError(errors, record, std::string("socket '") + item.m_Name + "' has no type");
             return false;
         }
-        DefaultType defaultType = type == SocketType::SURFACE ? DefaultType::LINK_REQUIRED : DefaultType::VALUE;
-        Vec4 value;
-        Attribute attribute = Attribute::UV;
-        const std::string_view defaultText = item.m_Default;
-        if (!isInputList && !defaultText.empty())
+        const bool hasAttributeDefault = item.m_DefaultAttribute != Attribute::STRING_COUNT;
+        if (!isInputList && (hasAttributeDefault || item.m_DefaultValue != 0.0f))
         {
-            ReportRecordError(errors, record, std::string("output '") + item.m_Key + "' cannot have a default");
+            ReportRecordError(errors, record, std::string("output '") + item.m_Name + "' cannot have a default");
             return false;
         }
-        if (defaultText.substr(0, 5) == "attr.")
+        if (item.m_Type == SocketType::SURFACE && (hasAttributeDefault || item.m_DefaultValue != 0.0f))
         {
-            if (!ParseAttribute(defaultText.substr(5), attribute))
-            {
-                ReportRecordError(errors, record, std::string("unknown attribute default '") + item.m_Default + "'");
-                return false;
-            }
+            ReportRecordError(errors, record, std::string("bad default for socket '") + item.m_Name + "'");
+            return false;
+        }
+        DefaultType defaultType = DefaultType::VALUE;
+        if (hasAttributeDefault)
+        {
             defaultType = DefaultType::ATTRIBUTE;
         }
-        else if (!defaultText.empty())
+        else if (item.m_Type == SocketType::SURFACE)
         {
-            char* end = nullptr;
-            const f32 parsedNumber = std::strtof(item.m_Default, &end);
-            if (end == item.m_Default || *end != '\0' || type == SocketType::SURFACE)
-            {
-                ReportRecordError
-                (
-                    errors,
-                    record,
-                    std::string("bad default '") + item.m_Default + "' for socket '" + item.m_Key + "'"
-                );
-                return false;
-            }
-            value = { parsedNumber, parsedNumber, parsedNumber, parsedNumber };
+            defaultType = DefaultType::LINK_REQUIRED;
         }
-        sockets.m_Name.emplace_back(item.m_Key);
-        sockets.m_Type.push_back(type);
+        sockets.m_Name.emplace_back(item.m_Name);
+        sockets.m_Type.push_back(item.m_Type);
         sockets.m_DefaultType.push_back(defaultType);
-        sockets.m_Default.push_back(value);
-        sockets.m_Attribute.push_back(attribute);
-        sockets.m_Op.push_back(PASS_THROUGH_OP);
+        sockets.m_Default.push_back({ item.m_DefaultValue, item.m_DefaultValue, item.m_DefaultValue, item.m_DefaultValue });
+        sockets.m_Attribute.push_back(hasAttributeDefault ? item.m_DefaultAttribute : Attribute::UV);
+        sockets.m_Op.push_back(Op::PASS_THROUGH);
         sockets.m_Immediate.push_back(0);
         sockets.m_MaterialXName.emplace_back();
     }
     return true;
 }
 
-const OpKeyword* FindOpKeyword(const char* name)
-{
-    for (const OpKeyword& op : OP_KEYWORDS)
-    {
-        if (std::strcmp(op.m_Keyword, name) == 0)
-        {
-            return &op;
-        }
-    }
-    return nullptr;
-}
-
-const char* EntryText(const reflect::Record& record, const char* key)
-{
-    const reflect::MetaValue* entry = reflect::FindEntry(record, key);
-    return entry && entry->m_Type != reflect::MetaValueType::LIST && entry->m_Type != reflect::MetaValueType::OBJECT
-               ? entry->m_Text
-               : "";
-}
-
-constexpr const char* MATERIALX_FORM_KEYWORDS[] = {
-    "none",     "constant", "texcoord", "geometry", "direct",  "clamp",
-    "separate", "image",    "checker",  "fresnel",  "surface", "output",
-};
-static_assert(
-    sizeof(MATERIALX_FORM_KEYWORDS) / sizeof(MATERIALX_FORM_KEYWORDS[0]) ==
-    static_cast<size_t>(MaterialXForm::STRING_COUNT)
-);
-
-// Reads the `mtlx*` entries of a record: category, type, form and the per-socket MaterialX names (see nodes/*.meta).
+// Applies the `mtlx*` entries of a record: category, type, form and the per-socket MaterialX names (see nodes/*.meta).
 bool AddMaterialX(
     NodeCatalog& catalog,
-    const reflect::Record& record,
+    const NodeRecord& record,
     u32 inputBegin,
     u32 inputCount,
     u32 outputBegin,
@@ -191,40 +84,26 @@ bool AddMaterialX(
     std::string* errors
 )
 {
-    const char* category = EntryText(record, "mtlx");
-    MaterialXForm form = MaterialXForm::NONE;
-    if (category[0] != '\0')
+    const MaterialXForm form = record.m_MaterialXCategory[0] != '\0' ? record.m_MaterialXForm : MaterialXForm::NONE;
+    if (record.m_MaterialXCategory[0] != '\0' && (form == MaterialXForm::NONE || record.m_MaterialXType[0] == '\0'))
     {
-        const char* formText = EntryText(record, "mtlx_form");
-        bool isFormFound = false;
-        for (u32 i = 1; i < static_cast<u32>(MaterialXForm::STRING_COUNT); ++i)
-        {
-            if (std::strcmp(formText, MATERIALX_FORM_KEYWORDS[i]) == 0)
-            {
-                form = static_cast<MaterialXForm>(i);
-                isFormFound = true;
-            }
-        }
-        if (!isFormFound || EntryText(record, "mtlx_type")[0] == '\0')
-        {
-            ReportRecordError(errors, record, "`mtlx` needs `mtlx_form` (constant, direct, ...) and `mtlx_type`");
-            return false;
-        }
+        ReportRecordError(errors, record, "`mtlx` needs `mtlx_form` (constant, direct, ...) and `mtlx_type`");
+        return false;
     }
+    const std::span<const NameRecord> lists[2] = { record.m_MaterialXInputs, record.m_MaterialXOutputs };
     const char* const listKeys[2] = { "mtlx_inputs", "mtlx_outputs" };
     const u32 begins[2] = { inputBegin, outputBegin };
     const u32 counts[2] = { inputCount, outputCount };
     for (u32 pass = 0; pass < 2; ++pass)
     {
-        const reflect::MetaValue* list = reflect::FindEntry(record, listKeys[pass]);
-        for (u32 i = 0; list && i < list->m_ItemCount; ++i)
+        for (const NameRecord& item : lists[pass])
         {
             bool isFound = false;
             for (u32 s = begins[pass]; s < begins[pass] + counts[pass]; ++s)
             {
-                if (catalog.m_Sockets.m_Name[s] == list->m_Items[i].m_Key)
+                if (catalog.m_Sockets.m_Name[s] == item.m_Name)
                 {
-                    catalog.m_Sockets.m_MaterialXName[s] = list->m_Items[i].m_Text;
+                    catalog.m_Sockets.m_MaterialXName[s] = item.m_Text;
                     isFound = true;
                 }
             }
@@ -234,14 +113,14 @@ bool AddMaterialX(
                 (
                     errors,
                     record,
-                    std::string(listKeys[pass]) + " names unknown socket '" + list->m_Items[i].m_Key + "'"
+                    std::string(listKeys[pass]) + " names unknown socket '" + item.m_Name + "'"
                 );
                 return false;
             }
         }
-        if (form == MaterialXForm::DIRECT || form == MaterialXForm::SURFACE)
+        if (pass == 0 && (form == MaterialXForm::DIRECT || form == MaterialXForm::SURFACE))
         {
-            for (u32 s = begins[pass]; s < begins[pass] + counts[pass] && pass == 0; ++s)
+            for (u32 s = begins[pass]; s < begins[pass] + counts[pass]; ++s)
             {
                 if (catalog.m_Sockets.m_MaterialXName[s].empty())
                 {
@@ -256,21 +135,21 @@ bool AddMaterialX(
             }
         }
     }
-    catalog.m_MaterialXCategory.emplace_back(category);
-    catalog.m_MaterialXType.emplace_back(EntryText(record, "mtlx_type"));
+    catalog.m_MaterialXCategory.emplace_back(record.m_MaterialXCategory);
+    catalog.m_MaterialXType.emplace_back(record.m_MaterialXType);
     catalog.m_MaterialXForm.push_back(form);
     return true;
 }
 
-bool AddNodeType(NodeCatalog& catalog, const reflect::Record& record, std::string* errors)
+bool AddNodeType(NodeCatalog& catalog, const NodeRecord& record, std::string* errors)
 {
     const u32 inputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
-    if (!AddSockets(catalog, record, reflect::FindEntry(record, "inputs"), true, errors))
+    if (!AddSockets(catalog, record, record.m_Inputs, true, errors))
     {
         return false;
     }
     const u32 outputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
-    if (!AddSockets(catalog, record, reflect::FindEntry(record, "outputs"), false, errors))
+    if (!AddSockets(catalog, record, record.m_Outputs, false, errors))
     {
         return false;
     }
@@ -279,18 +158,10 @@ bool AddNodeType(NodeCatalog& catalog, const reflect::Record& record, std::strin
     const u32 outputCount = outputEnd - outputBegin;
 
     // One op for the node, or one per output (`ops: [...]`).
-    std::vector<const OpKeyword*> ops;
-    if (const reflect::MetaValue* list = reflect::FindEntry(record, "ops"))
+    std::vector<OpRecord> ops;
+    if (!record.m_Ops.empty())
     {
-        for (u32 i = 0; i < list->m_ItemCount; ++i)
-        {
-            ops.push_back(FindOpKeyword(list->m_Items[i].m_Text));
-            if (!ops.back())
-            {
-                ReportRecordError(errors, record, std::string("unknown op '") + list->m_Items[i].m_Text + "'");
-                return false;
-            }
-        }
+        ops.assign(record.m_Ops.begin(), record.m_Ops.end());
         if (ops.size() != outputCount)
         {
             ReportRecordError(errors, record, "`ops` needs one op per output");
@@ -299,55 +170,33 @@ bool AddNodeType(NodeCatalog& catalog, const reflect::Record& record, std::strin
     }
     else
     {
-        const OpKeyword* op = FindOpKeyword(EntryText(record, "op"));
-        if (!op)
+        if (record.m_Op.m_Op == Op::STRING_COUNT)
         {
-            ReportRecordError(errors, record, std::string("unknown or missing op '") + EntryText(record, "op") + "'");
+            ReportRecordError(errors, record, "missing op (`op: ADD`, `ops: [...]`)");
             return false;
         }
-        ops.assign(outputCount > 0 ? outputCount : 1, op);
+        ops.assign(outputCount > 0 ? outputCount : 1, record.m_Op);
     }
 
     u32 immediate = 0;
-    const Op nodeOp = ops[0]->m_Op;
+    const Op nodeOp = ops[0].m_Op;
     if (nodeOp == Op::ATTRIBUTE)
     {
-        Attribute attribute = Attribute::UV;
-        if (!ParseAttribute(EntryText(record, "attr"), attribute))
+        if (record.m_Attribute == Attribute::STRING_COUNT)
         {
-            ReportRecordError
-            (
-                errors,
-                record,
-                std::string("op attr needs `attr: uv|normal|position|view`, found '") + EntryText(record, "attr") + "'"
-            );
+            ReportRecordError(errors, record, "op ATTRIBUTE needs `attr: UV|NORMAL|POSITION|VIEW_DIRECTION`");
             return false;
         }
-        immediate = static_cast<u32>(attribute);
+        immediate = static_cast<u32>(record.m_Attribute);
     }
     else if (nodeOp == Op::CALL)
     {
-        u32 found = INVALID_TYPE;
-        for (u32 i = 0; i < static_cast<u32>(Builtin::STRING_COUNT); ++i)
+        if (record.m_Builtin == Builtin::STRING_COUNT || record.m_Hlsl[0] == '\0')
         {
-            if (std::strcmp(EntryText(record, "cpu"), BUILTIN_NAMES[i]) == 0)
-            {
-                found = i;
-            }
-        }
-        if (found == INVALID_TYPE || EntryText(record, "hlsl")[0] == '\0')
-        {
-            ReportRecordError
-            (
-                errors,
-                record,
-                std::string("op call needs `cpu:` naming a builtin (checker, fresnel_schlick) and `hlsl:`; found cpu '"
-                ) + EntryText(record, "cpu") +
-                    "'"
-            );
+            ReportRecordError(errors, record, "op CALL needs `cpu:` naming a builtin (CHECKER, FRESNEL_SCHLICK) and `hlsl:`");
             return false;
         }
-        immediate = found;
+        immediate = static_cast<u32>(record.m_Builtin);
     }
     // Shape checks per op: the lowering relies on them.
     const SocketType* types = catalog.m_Sockets.m_Type.data();
@@ -364,7 +213,7 @@ bool AddNodeType(NodeCatalog& catalog, const reflect::Record& record, std::strin
         case Op::ATTRIBUTE:
             isShapeValid = inputCount == 0 && outputCount == 1;
             break;
-        case Op::STRING_COUNT: // pass
+        case Op::PASS_THROUGH:
             isShapeValid = inputCount == 1 && outputCount == 1;
             break;
         case Op::MIX:
@@ -398,22 +247,22 @@ bool AddNodeType(NodeCatalog& catalog, const reflect::Record& record, std::strin
         (
             errors,
             record,
-            std::string("socket count or types do not fit op '") + ops[0]->m_Keyword + "'"
+            std::string("socket count or types do not fit op '") + OpKeyword(nodeOp) + "'"
         );
         return false;
     }
     for (u32 i = 0; i < outputCount; ++i)
     {
-        catalog.m_Sockets.m_Op[outputBegin + i] = ops[i]->m_Op;
-        catalog.m_Sockets.m_Immediate[outputBegin + i] = ops[i]->m_Op == Op::EXTRACT ? ops[i]->m_Immediate : immediate;
+        catalog.m_Sockets.m_Op[outputBegin + i] = ops[i].m_Op;
+        catalog.m_Sockets.m_Immediate[outputBegin + i] = ops[i].m_Op == Op::EXTRACT ? ops[i].m_Immediate : immediate;
     }
     if (!AddMaterialX(catalog, record, inputBegin, inputCount, outputBegin, outputCount, errors))
     {
         return false;
     }
     catalog.m_Name.emplace_back(record.m_Name);
-    catalog.m_Category.emplace_back(EntryText(record, "category"));
-    catalog.m_Description.emplace_back(EntryText(record, "doc"));
+    catalog.m_Category.emplace_back(record.m_Category);
+    catalog.m_Description.emplace_back(record.m_Description);
     catalog.m_InputBegin.push_back(inputBegin);
     catalog.m_InputCount.push_back(inputCount);
     catalog.m_OutputBegin.push_back(outputBegin);
@@ -433,28 +282,31 @@ bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& out, std::
 {
     out = NodeCatalog{};
     bool ok = true;
-    for (const reflect::Record* record : reflect::FindRecords(registry, "node"))
+    for (const std::span<const NodeRecord>& table : reflect::FindTypedRecords<NodeRecord>(registry, "node"))
     {
-        if (FindNodeType(out, record->m_Name) != INVALID_TYPE)
+        for (const NodeRecord& record : table)
         {
-            ReportRecordError(errors, *record, "defined twice");
-            ok = false;
-            continue;
-        }
-        const size_t socketsBefore = out.m_Sockets.m_Name.size();
-        if (!AddNodeType(out, *record, errors))
-        {
-            ok = false;
-            // Drop the half-added sockets so the tables stay consistent.
-            SocketTable& s = out.m_Sockets;
-            s.m_Name.resize(socketsBefore);
-            s.m_Type.resize(socketsBefore);
-            s.m_DefaultType.resize(socketsBefore);
-            s.m_Default.resize(socketsBefore);
-            s.m_Attribute.resize(socketsBefore);
-            s.m_Op.resize(socketsBefore);
-            s.m_Immediate.resize(socketsBefore);
-            s.m_MaterialXName.resize(socketsBefore);
+            if (FindNodeType(out, record.m_Name) != INVALID_TYPE)
+            {
+                ReportRecordError(errors, record, "defined twice");
+                ok = false;
+                continue;
+            }
+            const size_t socketsBefore = out.m_Sockets.m_Name.size();
+            if (!AddNodeType(out, record, errors))
+            {
+                ok = false;
+                // Drop the half-added sockets so the tables stay consistent.
+                SocketTable& s = out.m_Sockets;
+                s.m_Name.resize(socketsBefore);
+                s.m_Type.resize(socketsBefore);
+                s.m_DefaultType.resize(socketsBefore);
+                s.m_Default.resize(socketsBefore);
+                s.m_Attribute.resize(socketsBefore);
+                s.m_Op.resize(socketsBefore);
+                s.m_Immediate.resize(socketsBefore);
+                s.m_MaterialXName.resize(socketsBefore);
+            }
         }
     }
     if (out.Count() == 0)

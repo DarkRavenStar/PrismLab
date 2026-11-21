@@ -11,8 +11,8 @@ struct PackRect
 {
     u16 m_Width = 0;
     u16 m_Height = 0;
-    u16 m_X = 0;  // output
-    u16 m_Y = 0;  // output
+    u16 x = 0;  // output
+    u16 y = 0;  // output
     bool m_IsPacked = false;  // output
 };
 

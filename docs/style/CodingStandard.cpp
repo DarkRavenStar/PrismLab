@@ -150,8 +150,8 @@ u32 AddNode(NodeTable& nodes, u32 kindIndex)
 
 Color BlendColors(const Color& from, const Color& to, float amount)
 {
-    return { from.m_R + (to.m_R - from.m_R) * amount, from.m_G + (to.m_G - from.m_G) * amount,
-             from.m_B + (to.m_B - from.m_B) * amount, from.m_A + (to.m_A - from.m_A) * amount };
+    return { from.r + (to.r - from.r) * amount, from.g + (to.g - from.g) * amount,
+             from.b + (to.b - from.b) * amount, from.a + (to.a - from.a) * amount };
 }
 
 Color BlendColorsInLinearSpace
@@ -626,7 +626,7 @@ int RunStyleExamples()
     expect(pool.Create() == 1 && pool.Count() == 1, "HandlePool");
     expect(OwnedBuffer().IsEmpty(), "OwnedBuffer");
     expect(RingIndex().Next() == 1, "RingIndex");
-    expect(GradientSource().Sample(0.5f).m_R == 0.5f, "GradientSource");
+    expect(GradientSource().Sample(0.5f).r == 0.5f, "GradientSource");
     expect(std::string(layout::FilterName(Filter::LINEAR)) == "linear", "FilterName");
     expect(ui::SocketColorIndex(1000) == MAX_TOKENS_PER_LINE, "SocketColorIndex");
     expect(ClampedIndex(9, 3) == 2, "ClampedIndex");

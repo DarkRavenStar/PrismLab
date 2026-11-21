@@ -32,7 +32,7 @@ const char* OpKeyword(Op op)
 {
     static const char* const NAMES[] = { "const",   "param", "attr",     "splat",  "add",    "sub",       "mul",
                                          "div",     "pow",   "saturate", "mix",    "dot",    "normalize", "combine3",
-                                         "extract", "call",  "surface",  "output", "texture" };
+                                         "extract", "call",  "surface",  "output", "texture", "pass" };
     static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(Op::STRING_COUNT));
     return op < Op::STRING_COUNT ? NAMES[static_cast<u32>(op)] : "?";
 }
@@ -83,10 +83,10 @@ std::string DumpIr(const Ir& ir)
                 line,
                 sizeof(line),
                 " (%g, %g, %g, %g)",
-                constant.m_X,
-                constant.m_Y,
-                constant.m_Z,
-                constant.m_W
+                constant.x,
+                constant.y,
+                constant.z,
+                constant.w
             );
             out += line;
         }
@@ -116,10 +116,10 @@ std::string DumpIr(const Ir& ir)
             sizeof(line),
             "param #%u = (%g, %g, %g, %g)  ; node %u in %u\n",
             p,
-            v.m_X,
-            v.m_Y,
-            v.m_Z,
-            v.m_W,
+            v.x,
+            v.y,
+            v.z,
+            v.w,
             ir.m_ParameterSource[p].m_Node.m_Index,
             ir.m_ParameterSource[p].m_Slot
         );

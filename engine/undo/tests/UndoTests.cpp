@@ -68,7 +68,7 @@ const reflect::TypeInfo& MaterialType()
 bool SameMaterial(const undo_test::Material& a, const undo_test::Material& b)
 {
     return a.m_Roughness == b.m_Roughness && a.m_IsVisible == b.m_IsVisible && a.m_Blend == b.m_Blend &&
-           a.m_Base.m_Red == b.m_Base.m_Red && a.m_Base.m_Green == b.m_Base.m_Green && a.m_Base.m_Blue == b.m_Base.m_Blue &&
+           a.m_Base.r == b.m_Base.r && a.m_Base.g == b.m_Base.g && a.m_Base.b == b.m_Base.b &&
            std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Name == b.m_Name && a.m_Layers == b.m_Layers;
 }
 
@@ -330,7 +330,7 @@ TEST_CASE("ReflectedDiffRoundTripsEveryFieldKind")
     material.m_Roughness = 0.25f;
     material.m_IsVisible = false;
     material.m_Blend = undo_test::Blend::MULTIPLY;
-    material.m_Base.m_Green = 0.75f;
+    material.m_Base.g = 0.75f;
     material.m_Weights[2] = 0.5f;
     material.m_Name = "brushed copper";
     material.m_Layers = { 4, 5, 6 };
@@ -341,7 +341,7 @@ TEST_CASE("ReflectedDiffRoundTripsEveryFieldKind")
     undo::EndStep(history);
     CHECK(diff.m_ChangeCount == 7);
     CHECK(diff.m_SkippedCount == 1);
-    CHECK(std::strcmp(history.m_Changes[3].m_Path, "m_Base.m_Green") == 0);
+    CHECK(std::strcmp(history.m_Changes[3].m_Path, "m_Base.g") == 0);
     CHECK((history.m_Changes[0].m_ValueType != nullptr && std::strcmp(history.m_Changes[0].m_ValueType->m_Name, "f32") == 0));
     const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &material } };
     REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
@@ -356,8 +356,8 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 {
     struct Row
     {
-        f32 m_X = 0.0f;
-        f32 m_Y = 0.0f;
+        f32 x = 0.0f;
+        f32 y = 0.0f;
         u32 m_Flags = 0;
     };
     constexpr u16 ROW_TABLE = 0;
@@ -365,13 +365,13 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
     undo::UndoHistory history = undo::CreateHistory();
     std::vector<Row> rows(4);
     std::vector<Row> before = rows;
-    rows[2].m_Y = 3.0f;
+    rows[2].y = 3.0f;
     undo::BeginStep(history, "Move");
     CHECK(undo::RecordRowsDiff(history, &ROWS, ROW_TABLE, "rows", std::span<const Row>(before), std::span<const Row>(rows)) == 1);
     undo::EndStep(history);
-    // Only the bytes that differ are kept: inside m_Y (0.0f and 3.0f share their low bytes).
+    // Only the bytes that differ are kept: inside y (0.0f and 3.0f share their low bytes).
     const undo::UndoChange& moved = history.m_Changes[0];
-    CHECK((moved.m_TargetIndex == 2 && moved.m_Offset >= offsetof(Row, m_Y) && moved.m_Offset + moved.m_NewSize <= offsetof(Row, m_Y) + sizeof(f32)));
+    CHECK((moved.m_TargetIndex == 2 && moved.m_Offset >= offsetof(Row, y) && moved.m_Offset + moved.m_NewSize <= offsetof(Row, y) + sizeof(f32)));
     before = rows;
     rows.push_back({ 9.0f, 9.0f, 1 });
     undo::BeginStep(history, "Add");
@@ -382,7 +382,7 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
     CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[1], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
     CHECK(rows.size() == 4);
     CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
-    CHECK(rows[2].m_Y == 0.0f);
+    CHECK(rows[2].y == 0.0f);
 }
 
 TEST_CASE("HistoryRowsGiveEachBranchAColumn")

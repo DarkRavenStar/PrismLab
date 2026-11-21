@@ -1,5 +1,5 @@
 // source/material/NodeCatalog.h
-// Node catalogue: one row per node kind, built from the .meta records metagen generated (nodes/*.meta).
+// Node catalogue: one row per node kind, built from the typed NodeRecord rows metagen generated from nodes/*.meta (NodeRecord.h).
 // USAGE:
 //   reflect::Registry registry = reflect::MakeRegistry(); MetaRegister_prismlab_material(registry);
 //   material::NodeCatalog catalogue; std::string errors;
@@ -7,7 +7,7 @@
 //   u32 mix = material::FindNodeType(catalogue, "MixColor");                   // graph node type = catalogue row
 //   graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
 // EXTENDING: a node that lowers to existing ops is a new record in nodes/*.meta; a new op needs Ir.h, the lowering
-//   switch, the interpreter, the HLSL emitter (and a row in OP_KEYWORDS in NodeCatalog.cpp).
+//   switch, the interpreter and the HLSL emitter (the .meta names it by its enumerator, no table here).
 #pragma once
 
 #include <string>
@@ -17,6 +17,7 @@
 #include <graph/Graph.h>
 #include <graph/GraphTypes.h>
 #include <material/Ir.h>
+#include <material/NodeRecord.h>
 
 namespace reflect
 {
@@ -32,26 +33,6 @@ enum class DefaultType : u8
     VALUE,  // m_Default
     ATTRIBUTE,  // the shader input m_Attribute
     LINK_REQUIRED,  // must be linked (surface inputs)
-};
-
-// How a kind maps to MaterialX (MaterialX.h): which code path writes and reads it. The names and types come from the
-// kind's `mtlx*` entries in nodes/*.meta (category, type, input and output names), so a new node is exported and
-// imported by declaring them, not by editing a table in C++.
-enum class MaterialXForm : u8
-{
-    NONE,  // no MaterialX equivalent
-    CONSTANT,  // constant
-    TEXCOORD,  // texcoord, index 0
-    GEOMETRY,  // normal / viewdirection, space world
-    DIRECT,  // one MaterialX node, input i = mtlx input i, one output
-    CLAMP,  // clamp with low 0, high 1
-    SEPARATE,  // multioutput node with named outputs
-    IMAGE,  // image with texcoord = uv * scale, the slot in the file name
-    CHECKER,  // checkerboard
-    FRESNEL,  // a nodedef with a nodegraph of standard nodes
-    SURFACE,  // the OpenPBR surface shader
-    OUTPUT,  // surfacematerial
-    STRING_COUNT,
 };
 
 // Sockets of all kinds in one SoA table; a kind owns the range [m_InputBegin, +m_InputCount) and the outputs after it.
@@ -80,7 +61,7 @@ struct NodeCatalog
     std::vector<std::string> m_MaterialXCategory;  // `mtlx`: MaterialX node category, "" = no mapping
     std::vector<std::string> m_MaterialXType;  // `mtlx_type`: MaterialX type of the node's output
     std::vector<MaterialXForm> m_MaterialXForm;  // `mtlx_form`
-    std::vector<Op> m_NodeOp;  // the node's op (PASS-like kinds use Op::STRING_COUNT, see NodeCatalog.cpp)
+    std::vector<Op> m_NodeOp;  // the node's op (Value, Rgb use Op::PASS_THROUGH)
     SocketTable m_Sockets;
 
     u32 Count() const
@@ -89,7 +70,7 @@ struct NodeCatalog
     }
 };
 
-// Adds the generated @node records of nodes/*.meta to `registry`. Always true: the generated records are part of every build.
+// Adds the generated typed @node rows of nodes/*.meta to `registry`. Always true: the generated records are part of every build.
 bool RegisterNodeRecords(reflect::Registry& registry);
 bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& catalog, std::string* errors);
 u32 FindNodeType(const NodeCatalog& catalogue, std::string_view name);

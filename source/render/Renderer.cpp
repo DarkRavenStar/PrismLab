@@ -36,9 +36,9 @@ constexpr u32 INSTANCE_ROW_STRIDE = sizeof(u32);
 
 void CopyToFloat4(f32 (&out)[4], core::Vec3 v, f32 w = 0.0f)
 {
-    out[0] = v.m_X;
-    out[1] = v.m_Y;
-    out[2] = v.m_Z;
+    out[0] = v.x;
+    out[1] = v.y;
+    out[2] = v.z;
     out[3] = w;
 }
 

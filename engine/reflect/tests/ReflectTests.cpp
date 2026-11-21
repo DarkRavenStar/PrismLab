@@ -71,7 +71,7 @@ reflect_test::scene::Node MakeNode(int seed)
 
 bool AreVec3Equal(const reflect_test::Vec3& a, const reflect_test::Vec3& b)
 {
-    return a.m_X == b.m_X && a.m_Y == b.m_Y && a.m_Z == b.m_Z;
+    return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
 bool AreNodesEqual(const reflect_test::scene::Node& a, const reflect_test::scene::Node& b)
@@ -230,14 +230,14 @@ TEST_CASE("JsonReadIsLenient")
     reflect_test::scene::Transform transform;
     transform.m_Scale = 5.0f;
     const char* text =
-        R"( { "m_Unknown": { "a": [1, 2, {"b": null}] }, "m_Channel": 1, "m_Bounds": [ {"m_X": 1}, {}, {"m_Y": 9} ],
+        R"( { "m_Unknown": { "a": [1, 2, {"b": null}] }, "m_Channel": 1, "m_Bounds": [ {"x": 1}, {}, {"y": 9} ],
                             "m_Offset": "FORWARD", "m_CacheKey": 77 } )";
     const reflect::JsonResult r = reflect::ReadJson(text, &transform, *t);
     CHECK_MESSAGE(r.m_IsOk, r.m_Message.c_str());
     CHECK(transform.m_Scale == 5.0f);                     // missing: kept
     CHECK(transform.m_Channel == reflect_test::Channel::GREEN);     // number accepted for enums
     CHECK(transform.m_Offset == reflect_test::Offset::FORWARD);
-    CHECK(transform.m_Bounds[0].m_X == 1.0f);             // third element of a 2-array ignored
+    CHECK(transform.m_Bounds[0].x == 1.0f);             // third element of a 2-array ignored
     CHECK(transform.m_CacheKey == 0);                     // transient: skipped
 }
 
@@ -286,6 +286,25 @@ TEST_CASE("HotReloadReplacesTypes")
     CHECK(reflect::FinalizeRegistry(registry, nullptr));
 }
 
+TEST_CASE("TypedRecordTables")
+{
+    struct Row
+    {
+        const char* m_Name;
+        u32 m_Value;
+    };
+    static const Row rows[] = { { "a", 1 }, { "b", 2 } };
+    reflect::Registry registry = reflect::MakeRegistry();
+    reflect::AddTypedRecords(registry, "row", rows, 2, sizeof(Row));
+    reflect::AddTypedRecords(registry, "row", rows, 2, sizeof(Row)); // the same table again (hot reload) replaces itself
+    const std::vector<std::span<const Row>> tables = reflect::FindTypedRecords<Row>(registry, "row");
+    REQUIRE(tables.size() == 1);
+    CHECK(tables[0].size() == 2);
+    CHECK(tables[0][1].m_Value == 2);
+    CHECK(reflect::FindTypedRecords<Row>(registry, "other").empty());
+    CHECK(reflect::FindTypedRecords<u64>(registry, "row").empty()); // a reader built for another row size gets nothing
+}
+
 TEST_CASE("SameFileNameInTwoFolders")
 {
     REQUIRE(FinalizeTestRegistry());
@@ -312,7 +331,7 @@ TEST_CASE("CommandLineSetsEveryFieldType")
     CHECK_MESSAGE(result.m_IsOk, result.m_Error);
     CHECK(result.m_Positional.size() == 1);
     CHECK(transform.m_Scale == 2.5f);
-    CHECK(transform.m_Position.m_X == 1.5f);
+    CHECK(transform.m_Position.x == 1.5f);
     CHECK(transform.m_Channel == reflect_test::Channel::BLUE);
     CHECK(transform.m_Offset == reflect_test::Offset::BACK);
     CHECK(!node.m_IsVisible);

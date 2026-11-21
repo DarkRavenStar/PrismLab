@@ -325,7 +325,7 @@ Source ReadValue(Importer& importer, const Node& consumer, std::string_view inpu
     const u32 count = ComponentsOfTypeName(type);
     Vec4 value;
     const std::string_view valueText = AttributeOr(input, "value");
-    const bool isRead = type == "boolean" ? ParseBoolean(valueText, value.m_X) : ParseValue(valueText, count, value);
+    const bool isRead = type == "boolean" ? ParseBoolean(valueText, value.x) : ParseValue(valueText, count, value);
     if (count == 0 || !isRead)
     {
         Warn
@@ -492,7 +492,7 @@ bool FitValue(const Source& source, SocketType type, Vec4& out)
     }
     if (source.m_Count == 1 && wanted > 1)
     {
-        out = { source.m_Value.m_X, source.m_Value.m_X, source.m_Value.m_X, source.m_Value.m_X };
+        out = { source.m_Value.x, source.m_Value.x, source.m_Value.x, source.m_Value.x };
         return true;
     }
     return false;
@@ -616,8 +616,8 @@ void ImportDirect(Importer& importer, const Node& node)
 // True when `value` is the grey `grey` in all three components.
 bool IsGrey(const Vec4& value, f32 grey)
 {
-    return std::fabs(value.m_X - grey) < VALUE_TOLERANCE && std::fabs(value.m_Y - grey) < VALUE_TOLERANCE &&
-           std::fabs(value.m_Z - grey) < VALUE_TOLERANCE;
+    return std::fabs(value.x - grey) < VALUE_TOLERANCE && std::fabs(value.y - grey) < VALUE_TOLERANCE &&
+           std::fabs(value.z - grey) < VALUE_TOLERANCE;
 }
 
 void ImportChecker(Importer& importer, const Node& node)
@@ -628,7 +628,7 @@ void ImportChecker(Importer& importer, const Node& node)
     const Source tiling = ReadInput(importer, node, mapping.InputName(1));
     if (tiling.m_Type == Source::Kind::VALUE && tiling.m_Count == 2)
     {
-        if (std::fabs(tiling.m_Value.m_X - tiling.m_Value.m_Y) > VALUE_TOLERANCE)
+        if (std::fabs(tiling.m_Value.x - tiling.m_Value.y) > VALUE_TOLERANCE)
         {
             Warn
             (
@@ -636,7 +636,7 @@ void ImportChecker(Importer& importer, const Node& node)
                 label + ": uvtiling has different u and v tiling, PrismLab's checker has one scale (u used)"
             );
         }
-        Apply(importer, node.m_Description, 1, ValueSource(tiling.m_Value.m_X), label);
+        Apply(importer, node.m_Description, 1, ValueSource(tiling.m_Value.x), label);
     }
     else
     {
@@ -657,7 +657,7 @@ void ImportChecker(Importer& importer, const Node& node)
     const Source offset = ReadInput(importer, node, "uvoffset");
     if (offset.m_Type != Source::Kind::NONE &&
         !(offset.m_Type == Source::Kind::VALUE &&
-          std::fabs(offset.m_Value.m_X) + std::fabs(offset.m_Value.m_Y) < VALUE_TOLERANCE))
+          std::fabs(offset.m_Value.x) + std::fabs(offset.m_Value.y) < VALUE_TOLERANCE))
     {
         Warn(importer, label + ": uvoffset is not supported and is ignored");
     }
@@ -777,11 +777,11 @@ void ImportImage(Importer& importer, const Node& node)
 // color * weight as a Source: folded when both are values or the weight is 0 or 1, else a MultiplyColor node.
 Source Weighted(Importer& importer, const Source& color, const Source& weight, const std::string& label)
 {
-    if (weight.m_Type == Source::Kind::VALUE && std::fabs(weight.m_Value.m_X - 1.0f) < VALUE_TOLERANCE)
+    if (weight.m_Type == Source::Kind::VALUE && std::fabs(weight.m_Value.x - 1.0f) < VALUE_TOLERANCE)
     {
         return color;
     }
-    if (weight.m_Type == Source::Kind::VALUE && std::fabs(weight.m_Value.m_X) < VALUE_TOLERANCE)
+    if (weight.m_Type == Source::Kind::VALUE && std::fabs(weight.m_Value.x) < VALUE_TOLERANCE)
     {
         return ValueSource(0.0f, 0.0f, 0.0f, 3);
     }
@@ -789,8 +789,8 @@ Source Weighted(Importer& importer, const Source& color, const Source& weight, c
     {
         Vec4 base;
         FitValue(color, SocketType::COLOR, base);
-        const f32 factor = weight.m_Value.m_X;
-        return ValueSource(base.m_X * factor, base.m_Y * factor, base.m_Z * factor, 3);
+        const f32 factor = weight.m_Value.x;
+        return ValueSource(base.x * factor, base.y * factor, base.z * factor, 3);
     }
     if (importer.m_MultiplyColorKind == INVALID_TYPE)
     {
@@ -814,11 +814,11 @@ Source OpacityFromColor(Importer& importer, const Source& colorSource, const std
         return colorSource;
     }
     const Vec4& v = colorSource.m_Value;
-    if (std::fabs(v.m_X - v.m_Y) > VALUE_TOLERANCE || std::fabs(v.m_X - v.m_Z) > VALUE_TOLERANCE)
+    if (std::fabs(v.x - v.y) > VALUE_TOLERANCE || std::fabs(v.x - v.z) > VALUE_TOLERANCE)
     {
         Warn(importer, label + ": coloured opacity has different channels, their mean is used");
     }
-    return ValueSource((v.m_X + v.m_Y + v.m_Z) / 3.0f);
+    return ValueSource((v.x + v.y + v.z) / 3.0f);
 }
 
 Source OrDefault(const Source& source, const Source& fallback)
@@ -925,7 +925,7 @@ void ImportSurface(Importer& importer, const Node& node)
     };
     auto colorDefault = [](const Vec4& value)
     {
-        return ValueSource(value.m_X, value.m_Y, value.m_Z, 3);
+        return ValueSource(value.x, value.y, value.z, 3);
     };
 
     Source baseColor = read(plan.m_Color, colorDefault(plan.m_ColorDefault));
@@ -1030,8 +1030,8 @@ void ImportNodeLinks(Importer& importer, const Node& node)
             const Source low = ReadInput(importer, node, "low");
             const Source high = ReadInput(importer, node, "high");
             const bool isUnit = low.m_Type == Source::Kind::VALUE && high.m_Type == Source::Kind::VALUE &&
-                                std::fabs(low.m_Value.m_X) < VALUE_TOLERANCE &&
-                                std::fabs(high.m_Value.m_X - 1.0f) < VALUE_TOLERANCE;
+                                std::fabs(low.m_Value.x) < VALUE_TOLERANCE &&
+                                std::fabs(high.m_Value.x - 1.0f) < VALUE_TOLERANCE;
             if (!isUnit && (low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
             {
                 Warn(importer, label + ": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored");
@@ -1159,7 +1159,7 @@ bool ParseFloat(std::string_view text, f32& out)
     {
         return false;
     }
-    out = value.m_X;
+    out = value.x;
     return true;
 }
 }  // namespace
