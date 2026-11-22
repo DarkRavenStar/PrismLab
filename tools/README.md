@@ -16,6 +16,14 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
 - `rename_members.py`: renames struct data members and every use from a TSV map (`rename_members_xyzw_rgba.tsv`: `x` to `x` and so on), including natvis, metagen goldens and reflected names.
   `python -I tools/rename_members.py --map tools/rename_members_xyzw_rgba.tsv --dry-run` prints counts, ambiguous files and a sample diff; `--apply` rewrites; `--selftest` checks the tool.
   Names that other structs declare too are renamed only in files that mention a mapped type and no other declarer; the rest are listed, not changed. The header of the script has the rules.
+- `include_order.py` (`include_order.bat`): the include rule `[header.incl.order]` of `docs/style/CodingStandard.h`: quotes project, third-party and tools/common headers and sorts every include run into six groups (own header, standard, other angled, third party, same folder, project).
+  `--dry-run` prints what would change (default), `--check` exits 1 when a file would change (a `check.py` lint step), `--apply` rewrites the files, `--selftest` checks the rules and that `.clang-format` `IncludeCategories` give the same groups.
+  A quoted include that a same-named file next to the includer would shadow stays angled and is listed; `*.systems.inl`, `*.access.inl` and `*.category.inl` includes keep their position. The header of the script has the rules and exit codes.
+- `test_matrix.py` (`test_matrix.bat`) with `matrix.tsv`: the option matrix.
+  Each row of `matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, entity store layers, precompiled header, job queues, scene backend, build type); the script configures, builds and tests the tree again for it in `build/matrix/<name>`.
+  It writes only under `build/`, so run it in the build folder: `python -I tools/test_matrix.py all`.
+  `list` prints the rows, `run NAME` runs one, `--dry-run` prints the commands without running them, `--selftest` checks the script.
+  A new combination is one more line in `matrix.tsv`; the header of the script has the exit codes.
 - `check.py`: configure, build, test, smoke run and manifest check per compiler, plus the format check.
   It prints a matrix of the results.
   - The format check builds `tools/codeformat` once, into `tools/codeformat/build/msvc`.

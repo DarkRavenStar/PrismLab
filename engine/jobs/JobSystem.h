@@ -27,6 +27,15 @@
 
 #include <core/BasicTypes.h>
 
+// JOBS_ENABLE_VARIANTS: 1 adds the benchmark-only enumerators below (SPIN_LOCKED_DEQUE, SHARED_RING_BUFFER, CONDITION_VARIABLE,
+// ONE_JOB_PER_CHUNK, ONE_JOB_PER_CHUNK_BATCHED, SUSPEND_FIBER) so jobs_bench and the variant tests can name them; 0 (the default,
+// the production configuration) leaves only the measured best of each choice. Only the VALUES depend on it: JobSystemDesc,
+// JobPolicy and JobSystem have the same fields and layout either way (one definition on every target, ODR). CMake sets it for
+// every user of engine::jobs at once (ENGINE_JOBS_ENABLE_VARIANTS), because the library and its callers must agree.
+#ifndef JOBS_ENABLE_VARIANTS
+#define JOBS_ENABLE_VARIANTS 0
+#endif
+
 namespace jobs
 {
 // A job is one fixed record: 3 pointers + 40 bytes of captured state. The queues are plain arrays of these rows, so
@@ -66,35 +75,47 @@ inline bool IsCounterDone(const Counter& counter)
     return counter.m_PendingCount.load(std::memory_order_acquire) == 0;
 }
 
-// The variants below are kept side by side so they can be measured against each other on the same build
-// (jobs_bench, engine/jobs/BENCHMARKS.md). Every combination gives the same results; they differ only in cost.
+// The choices below differ only in cost, never in results. The measured best of each is always there; the others exist
+// only when JOBS_ENABLE_VARIANTS is 1 (jobs_bench, the variant tests, engine/jobs/BENCHMARKS.md), so a production build
+// has one configuration to test and to reason about.
 
 // Where queued jobs live.
+// The explicit numbers keep every enumerator's value the same whether JOBS_ENABLE_VARIANTS is on or off.
 enum class JobQueueType : u8
 {
-    SPIN_LOCKED_DEQUE,  // one ring deque per thread behind a test-and-set lock; thieves only try-lock (the original design)
-    CHASE_LEV_DEQUE,  // one lock-free work-stealing deque per thread (Chase-Lev 2005 in the C11 form of Le et al. 2013)
+#if JOBS_ENABLE_VARIANTS
+    SPIN_LOCKED_DEQUE = 0,  // one ring deque per thread behind a test-and-set lock; thieves only try-lock (the original design)
+#endif
+    CHASE_LEV_DEQUE = 1,  // one lock-free work-stealing deque per thread (Chase-Lev 2005 in the C11 form of Le et al. 2013)
+#if JOBS_ENABLE_VARIANTS
     // One bounded lock-free MPMC ring shared by all threads (Vyukov), FIFO, nothing to steal.
     // Not for recursive fork-join (jobs that submit and Wait, like fib): Wait() helps by taking the OLDEST queued job,
     // which in a recursion is a high-level node that submits and waits again, so the help-while-wait stack grows with
     // the number of queued jobs instead of the recursion depth and overflows (fib(18) does on one worker). The deque
     // kinds pop their own newest job first, which keeps that stack as deep as the recursion. Measured, not a default.
-    SHARED_RING_BUFFER,
+    SHARED_RING_BUFFER = 2,
+#endif
 };
 
 // How an idle worker sleeps and is woken.
 enum class JobWakeType : u8
 {
-    CONDITION_VARIABLE,  // mutex + condition variable with a 2 ms timeout as a backstop (the original design)
-    WAIT_ON_ADDRESS,  // std::atomic wait / notify on a wake epoch (WaitOnAddress on Windows, futex on Linux), no mutex
+#if JOBS_ENABLE_VARIANTS
+    CONDITION_VARIABLE = 0,  // mutex + condition variable with a 2 ms timeout as a backstop (the original design)
+#endif
+    WAIT_ON_ADDRESS = 1,  // std::atomic wait / notify on a wake epoch (WaitOnAddress on Windows, futex on Linux), no mutex
 };
 
 // How ParallelFor hands out its chunks.
 enum class ParallelForType : u8
 {
-    ONE_JOB_PER_CHUNK,  // the caller submits one job per chunk, then waits (the original design)
-    LAZY_BINARY_SPLITTING,  // lazy binary splitting: a range gives away its upper half whenever its thread's queue is empty
-    ONE_JOB_PER_CHUNK_BATCHED,  // one job per chunk like ONE_JOB_PER_CHUNK, submitted 64 at a time through SubmitBatch
+#if JOBS_ENABLE_VARIANTS
+    ONE_JOB_PER_CHUNK = 0,  // the caller submits one job per chunk, then waits (the original design)
+#endif
+    LAZY_BINARY_SPLITTING = 1,  // lazy binary splitting: a range gives away its upper half whenever its thread's queue is empty
+#if JOBS_ENABLE_VARIANTS
+    ONE_JOB_PER_CHUNK_BATCHED = 2,  // one job per chunk like ONE_JOB_PER_CHUNK, submitted 64 at a time through SubmitBatch
+#endif
 };
 
 // What Wait() does while the counter is not done.
@@ -102,12 +123,14 @@ enum class JobWaitType : u8
 {
     // Run other queued jobs on the same stack (the original design). Cheap, but a wait inside a job nests the next
     // job on top of it, so the stack grows with the nesting of waits.
-    HELP,
+    HELP = 0,
+#if JOBS_ENABLE_VARIANTS
     // A wait inside a job parks that job's fiber and the thread continues on another fiber from a per-thread pool;
     // the parked fiber resumes, on the same thread, once its counter is done. Stacks stay as deep as one job.
     // Windows fibers, or a hand-written switch on x86-64 / AArch64 Linux, Android and HarmonyOS (Fiber.h); without a
     // backend (JOBS_HAS_FIBERS 0), and on threads that are neither the creator nor a worker, it falls back to HELP. Measured in BENCHMARKS.md ("Fiber wait"), not a default.
-    SUSPEND_FIBER,
+    SUSPEND_FIBER = 1,
+#endif
 };
 
 // JobWaitType::SUSPEND_FIBER: stack of each pooled fiber (reserved address space; pages are committed on use).
@@ -128,6 +151,41 @@ constexpr u32 DEFAULT_BACKGROUND_WORKER_PERCENT = 75;
 // SubmitBackground: jobs queued for the background lane; a submit that finds the lane full runs the job on the caller.
 constexpr u32 DEFAULT_BACKGROUND_QUEUE_CAPACITY = 1024;
 
+// The run-time choices that change cost and never change results, as one plain record. A JobSystemDesc takes its four
+// method fields from the process-wide default policy (DefaultJobPolicy), which starts as the measured best mixture
+// (Chase-Lev deques, futex wake, lazy binary splitting, help-while-wait, 2 blocking threads, a 1024-job background lane).
+// It can be changed once at start-up with SetDefaultJobPolicy or by the environment variable PRISMLAB_JOB_POLICY, a
+// comma-separated list such as "pfor=lazy,blocking=0" (see ParseJobPolicy). Without JOBS_ENABLE_VARIANTS the only
+// accepted method values are the defaults, so the variable can then change only `blocking` and `background`.
+struct JobPolicy
+{
+    JobQueueType m_QueueType = JobQueueType::CHASE_LEV_DEQUE;
+    JobWakeType m_WakeType = JobWakeType::WAIT_ON_ADDRESS;
+    ParallelForType m_ParallelForType = ParallelForType::LAZY_BINARY_SPLITTING;
+    JobWaitType m_WaitType = JobWaitType::HELP;
+    u32 m_BlockingThreadCount = DEFAULT_BLOCKING_THREAD_COUNT;  // 0 = SubmitBlocking runs the job on the caller
+    u32 m_BackgroundQueueCapacity = DEFAULT_BACKGROUND_QUEUE_CAPACITY;  // 0 = SubmitBackground runs the job on the caller
+};
+
+// The process-wide default policy, read when a JobSystemDesc is made. Set it before creating job systems and from one
+// thread: it is a plain record, not an atomic. The first read applies PRISMLAB_JOB_POLICY when that variable is set.
+const JobPolicy& DefaultJobPolicy();
+void SetDefaultJobPolicy(const JobPolicy& policy);
+// Parses "key=value,key=value" over `base`. Keys: queue, wake, pfor, wait, blocking, background. A method value is the
+// lower-case name the Name functions below return; blocking and background are plain numbers. Returns false and leaves
+// `policy` unchanged when a key or value is unknown, empty or not available in this build.
+bool ParseJobPolicy(const char* text, const JobPolicy& base, JobPolicy& policy);
+// Short lower-case names (the ones ParseJobPolicy reads and test names use); "unknown" for a value this build lacks.
+const char* JobQueueTypeName(JobQueueType type);
+const char* JobWakeTypeName(JobWakeType type);
+const char* ParallelForTypeName(ParallelForType type);
+const char* JobWaitTypeName(JobWaitType type);
+// Writes "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024" (the inverse of ParseJobPolicy) into
+// `buffer` (at most `capacity` bytes, always terminated when capacity is above 0) and returns buffer. A plain char buffer
+// keeps <string> out of this header, which every file that submits a job includes; JOB_POLICY_TEXT_CAPACITY is always enough.
+constexpr u32 JOB_POLICY_TEXT_CAPACITY = 128;
+const char* DescribeJobPolicy(const JobPolicy& policy, char* buffer, u32 capacity);
+
 // Called once on each worker thread, on that thread, before it takes its first job (priority, core placement, trace names).
 // `userData` is JobSystemDesc::m_WorkerStartUserData; `workerIndex` is 1..N (thread 0 is the creating thread).
 // engine/platform provides platform::ApplyJobWorkerRoleCallback for this slot.
@@ -145,19 +203,20 @@ struct JobSystemDesc
     // 18 ns per ParallelFor chunk instead of 106 to 1,633, 7 times faster fan-out / fan-in at 28 threads), and recursive
     // fork-join 5 percent faster than the spin-locked deque of engine main 5f3c214 (BENCHMARKS.md, "Recursive
     // fork-join against 5f3c214"). JobWaitType::SUSPEND_FIBER is opt-in: it never measured faster than HELP.
-    JobQueueType m_QueueType = JobQueueType::CHASE_LEV_DEQUE;
-    JobWakeType m_WakeType = JobWakeType::WAIT_ON_ADDRESS;
-    ParallelForType m_ParallelForType = ParallelForType::LAZY_BINARY_SPLITTING;
-    JobWaitType m_WaitType = JobWaitType::HELP;
+    // The four methods default to DefaultJobPolicy(), which is the list above unless start-up code or PRISMLAB_JOB_POLICY changed it.
+    JobQueueType m_QueueType = DefaultJobPolicy().m_QueueType;
+    JobWakeType m_WakeType = DefaultJobPolicy().m_WakeType;
+    ParallelForType m_ParallelForType = DefaultJobPolicy().m_ParallelForType;
+    JobWaitType m_WaitType = DefaultJobPolicy().m_WaitType;
     u32 m_FiberStackSize = DEFAULT_FIBER_STACK_SIZE;  // JobWaitType::SUSPEND_FIBER only
     u32 m_FibersPerThread = DEFAULT_FIBERS_PER_THREAD;  // JobWaitType::SUSPEND_FIBER only
     // SubmitBlocking's own threads; 0 = SubmitBlocking runs the job on the calling thread. Inline mode starts none.
-    u32 m_BlockingThreadCount = DEFAULT_BLOCKING_THREAD_COUNT;
+    u32 m_BlockingThreadCount = DefaultJobPolicy().m_BlockingThreadCount;
     u32 m_BlockingQueueCapacity = DEFAULT_BLOCKING_QUEUE_CAPACITY;
     // SubmitBackground: workers that may run background jobs at once. 0 = DEFAULT_BACKGROUND_WORKER_PERCENT of the
     // workers, at least 1, and at most all but one (one worker on a one-worker system).
     u32 m_BackgroundWorkerLimit = 0;
-    u32 m_BackgroundQueueCapacity = DEFAULT_BACKGROUND_QUEUE_CAPACITY;  // 0 = SubmitBackground runs the job on the caller
+    u32 m_BackgroundQueueCapacity = DefaultJobPolicy().m_BackgroundQueueCapacity;  // 0 = SubmitBackground runs the job on the caller
     // Every job is a profiler zone named after the job (Submit's `name`): in Tracy while it runs, in the zone
     // statistics while they collect (engine/profile).
     bool m_ShouldRecordJobZones = true;

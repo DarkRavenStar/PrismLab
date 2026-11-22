@@ -122,6 +122,27 @@ Errors: the lists without the switch, a parameter other than `const <Name>Access
 The helpers are out-of-line functions of `engine/entities/SystemRaw.cpp`, so a system compiles only its own loop.
 Sizes and compile times against the template path: [engine/entities/BENCHMARKS.md](../../engine/entities/BENCHMARKS.md), "Compile time per system".
 
+### Checks across systems and compiler-format diagnostics
+
+> Source: [src/AccessCheck.h](src/AccessCheck.h), [src/Diagnostics.h](src/Diagnostics.h), tests `Access*` in [tests/TestMain.cpp](tests/TestMain.cpp).
+
+After every file of a run is parsed, metagen builds one access table per system (components with mode and presence, singletons with read or write) and checks them together.
+The checks read the table only, so they hold for whatever syntax fills it; two fill it today: the lists of `.AccessStruct = true` systems, and the `entities::Access<...>` types of the parameters of every other system (Entity, Query, ArchetypeView, ChunkColumns, WorldView), plus its singleton parameters (`R&` writes, `const R&` reads).
+A parameter whose type is an alias or an `Access` defined elsewhere is not looked into (the parser reads the text as written), so it adds no rows.
+A finding is one line in the compiler format (`path(line): error PL0001: text`, `path(line): warning PL0101: text`), and an error makes the run exit with 2.
+
+| Code | Type | Meaning |
+|---|---|---|
+| PL0001 | error | two systems of one stage write one component or singleton with no order (`.After` / `.Before`, followed transitively), and their queries can overlap |
+| PL0002 | error | one system writes a component and also lists it in `Without` |
+| PL0003 | error | a component name that no header of the target declares (only with `--components`; names resolve from the innermost namespace outward) |
+| PL0004 | warning | one singleton is written by systems of two different stages |
+| PL0101 | warning | Read and Write of one component in one system |
+
+Rules worth knowing: stages are compared as written (different stages count as ordered); two queries cannot overlap when one requires a component the other excludes; `.Name` is the name `.After` / `.Before` refer to, else the qualified function name; SYSTEMS inputs are parsed on every run (the checks need every table), their outputs are still written only when they change.
+The access-struct parser already refuses a component listed twice in one system, so PL0002 and PL0101 are reached by tables from other syntaxes; the tests build those tables by hand.
+A code keeps its meaning for good; a new check gets a new number.
+
 ## Command line
 
 ```text
@@ -145,7 +166,7 @@ metagen --lint-components --marked <header>... [--creation-call <name>...] [--st
                          the creation lint (see "entity store markers"); exit 1 with file:line findings
 ```
 
-Exit codes: 0 ok, 1 stale outputs (`--check`), 2 errors. Errors are `path:line:col: error: message` (clickable in VS Code).
+Exit codes: 0 ok, 1 stale outputs (`--check`), 2 errors. Parse errors are `path:line:col: error: message`, the checks across systems are `path(line): error PL0001: message` (both clickable in VS Code).
 
 ## Build, test, benchmark by hand
 
@@ -194,5 +215,6 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 | [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, entity store component rows and systems, registry |
 | [src/Driver.cpp](src/Driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
 | [src/LintComponents.cpp](src/LintComponents.cpp) | `--lint-components`, the entity store creation lint |
+| [src/AccessCheck.cpp](src/AccessCheck.cpp), [src/Diagnostics.h](src/Diagnostics.h) | the access table of a system and the checks across systems (PL0001 to PL0004, PL0101) |
 | [tests/TestMain.cpp](tests/TestMain.cpp) | golden, malformed, fuzz, driver tests; [tests/systems](tests/systems) is the golden input of `//[[meta::system]]` |
 | [bench/Bench.cpp](bench/Bench.cpp) | tool timings against the time budgets |

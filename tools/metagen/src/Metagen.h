@@ -377,6 +377,7 @@ struct RunStats
     uint32_t m_ParsedCount = 0;
     uint32_t m_WrittenCount = 0;
     uint32_t m_Errors = 0;
+    std::vector<std::string> m_AccessDiagnostics;  // the formatted lines of the checks across systems (AccessCheck.h), errors and warnings
     double m_Seconds = 0.0;
 };
 

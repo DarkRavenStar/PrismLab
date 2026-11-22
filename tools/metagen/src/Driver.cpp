@@ -19,6 +19,7 @@
 #include <FileIo.h>
 #include <ParallelFor.h>
 
+#include "AccessCheck.h"
 #include "Metagen.h"
 #include "ProfileZone.h"
 
@@ -115,6 +116,7 @@ struct Job
     int m_WriteResult = 0; // 1 written (or stale in --check), 0 unchanged
     std::string m_Messages;
     std::string m_Warnings;  // printed whether or not the job succeeded (component suffixes)
+    std::vector<SystemDeclaration> m_Systems;  // SYSTEMS inputs: the parsed systems, for the checks across systems (AccessCheck.h)
 };
 
 uint64_t OptionsSeed(const RunOptions& options)
@@ -150,7 +152,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     job.m_NewEntry.m_Size = job.m_Size;
     job.m_NewEntry.m_LastWriteTime = job.m_Time;
     auto found = cache.find(job.m_Input);
-    if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
+    if (!job.m_IsSystems && found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
     {
         job.m_IsCacheHit = true; // touched, not changed
         job.m_NewEntry.m_Types = found->second.m_Types;
@@ -167,6 +169,10 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
                               ": error: " + d.m_Message + "\n";
         }
         return;
+    }
+    if (job.m_IsSystems)
+    {
+        job.m_Systems = model.m_Systems;  // SYSTEMS inputs are always parsed: the checks across files need every table
     }
     // A file is either a header of reflected types (HEADERS) or a file of systems (SYSTEMS): the outputs differ (a compiled
     // .meta.cpp against an .inl the file itself includes), and CMake must know each output's name before metagen runs.
@@ -559,8 +565,8 @@ int Run(const RunOptions& options, RunStats& stats)
                              (job.m_AccessOutput.empty() || existingOutputs.count(job.m_AccessOutput) != 0);
         ec.clear();
         auto found = cache.find(job.m_Input);
-        if (found != cache.end() && found->second.m_Size == job.m_Size && found->second.m_LastWriteTime == job.m_Time &&
-            job.m_OutputExists)
+        if (!job.m_IsSystems && found != cache.end() && found->second.m_Size == job.m_Size &&
+            found->second.m_LastWriteTime == job.m_Time && job.m_OutputExists)
         {
             job.m_IsCacheHit = true;
             job.m_NewEntry = found->second;
@@ -671,6 +677,45 @@ int Run(const RunOptions& options, RunStats& stats)
     }
     cacheChanged |= cache.size() != jobs.size();
     std::sort(stems.begin(), stems.end());
+    // Serial: the checks across systems (AccessCheck.h). The components of the target come from the cached facts of its
+    // headers; without --components no set is known and the unknown-component check (PL0003) is skipped.
+    {
+        std::set<std::string> knownComponents;
+        for (const Job& job : jobs)
+        {
+            for (const CachedType& type : job.m_NewEntry.m_Types)
+            {
+                if (type.m_IsComponent)
+                {
+                    knownComponents.insert(type.m_QualifiedName);
+                }
+            }
+        }
+        const std::set<std::string>* known = options.m_EmitComponents && !knownComponents.empty() ? &knownComponents : nullptr;
+        std::vector<SystemAccess> tables;
+        for (const Job& job : jobs)
+        {
+            if (!job.m_Succeeded)
+            {
+                continue;
+            }
+            for (const SystemDeclaration& system : job.m_Systems)
+            {
+                tables.push_back(BuildSystemAccess(system, job.m_Input, known));
+            }
+        }
+        const std::vector<Diag> diags = CheckAccess(tables);
+        for (const Diag& diag : diags)
+        {
+            std::fprintf(stderr, "%s\n", FormatDiag(diag).c_str());
+            stats.m_AccessDiagnostics.push_back(FormatDiag(diag));
+        }
+        if (HasError(diags))
+        {
+            ++stats.m_Errors;
+            exitCode = 2;
+        }
+    }
     const std::string registryPath =
         NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
     const int registryWrite = [&]

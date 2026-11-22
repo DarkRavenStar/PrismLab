@@ -15,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <random>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -22,6 +23,7 @@
 
 #include <CppScan.h>
 
+#include "AccessCheck.h"
 #include "Lexer.h"
 #include "Metagen.h"
 
@@ -908,6 +910,402 @@ void TestDriver(const fs::path& goldenDirectory)
     std::error_code ec;
     fs::remove_all(root, ec);
 }
+// ---- checks across systems (AccessCheck.h)
+
+// One access-struct system as a tagged function: `AccessSystem("MoveSystem", ".Write = { PositionComponent }")`. The lists fill
+// the access table; the body is empty because the tests only parse it.
+std::string AccessSystem(const std::string& name, const std::string& designators)
+{
+    return "//[[meta::system[.AccessStruct = true, " + designators + "]]]\nvoid " + name + "(const " + name + "Access& access)\n{\n}\n\n";
+}
+
+// A system that only touches singletons still iterates chunks, so the parser wants one component list: Read ClockComponent.
+std::string SingletonSystem(const std::string& name, const std::string& designators)
+{
+    return AccessSystem(name, ".Read = { ClockComponent }, " + designators);
+}
+
+// Parses `source` (systems in namespace sim) and runs the checks over it; returns the formatted lines, one per finding.
+// `known` = the components of the target, nullptr = not known (no unknown-component check).
+std::vector<std::string> CheckSystems(const std::string& source, const std::set<std::string>* known = nullptr)
+{
+    const metagen::FileModel model = metagen::ParseHeader("namespace sim\n{\n" + source + "}\n");
+    CHECK_FMT(
+        model.m_Diagnostics.empty(),
+        "access fixture does not parse: %s",
+        model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str()
+    );
+    std::vector<metagen::SystemAccess> tables;
+    for (const metagen::SystemDeclaration& system : model.m_Systems)
+    {
+        tables.push_back(metagen::BuildSystemAccess(system, "systems.cpp", known));
+    }
+    std::vector<std::string> lines;
+    for (const metagen::Diag& diag : metagen::CheckAccess(tables))
+    {
+        lines.push_back(metagen::FormatDiag(diag));
+    }
+    return lines;
+}
+
+// True when there is exactly one line and it holds `code` and `text`.
+bool IsSingleFinding(const std::vector<std::string>& lines, const char* code, const char* text)
+{
+    return lines.size() == 1 && lines[0].find(code) != std::string::npos && lines[0].find(text) != std::string::npos;
+}
+
+void TestAccessDiagnosticFormat()
+{
+    const metagen::Diag error{
+        .m_Severity = metagen::Severity::ERR,
+        .m_Code = "PL0001",
+        .m_Path = "a.cpp",
+        .m_Line = 12,
+        .m_Message = "text",
+    };
+    CHECK_FMT(metagen::FormatDiag(error) == "a.cpp(12): error PL0001: text", "error line: %s", metagen::FormatDiag(error).c_str());
+    metagen::Diag warning = error;
+    warning.m_Severity = metagen::Severity::WARNING;
+    warning.m_Code = "PL0101";
+    CHECK_FMT(
+        metagen::FormatDiag(warning) == "a.cpp(12): warning PL0101: text", "warning line: %s", metagen::FormatDiag(warning).c_str()
+    );
+    CHECK_FMT(metagen::HasError({ error, warning }) && !metagen::HasError({ warning }) && !metagen::HasError({}), "HasError");
+}
+
+// PL0001: two systems of one stage write one component or singleton and nothing orders them.
+void TestAccessWriteWrite()
+{
+    const std::string move = AccessSystem("MoveSystem", ".Stage = STAGE_SIMULATE, .Write = { PositionComponent }");
+    const std::string drift = AccessSystem("DriftSystem", ".Stage = STAGE_SIMULATE, .Write = { PositionComponent }");
+    const std::vector<std::string> unordered = CheckSystems(move + drift);
+    CHECK_FMT(
+        IsSingleFinding(unordered, "error PL0001", "both write component 'PositionComponent' in stage 'STAGE_SIMULATE'"),
+        "unordered writers: %zu lines",
+        unordered.size()
+    );
+    CHECK_FMT(unordered.size() == 1 && unordered[0].rfind("systems.cpp(", 0) == 0, "the line starts with path(line)");
+
+    // A read next to a write is not a write-write finding.
+    CHECK_FMT(
+        CheckSystems(move + AccessSystem("ShowSystem", ".Stage = STAGE_SIMULATE, .Read = { PositionComponent }")).empty(),
+        "write and read"
+    );
+    // Different stages: the schedule orders them.
+    CHECK_FMT(
+        CheckSystems(move + AccessSystem("DriftSystem", ".Stage = STAGE_REPORT, .Write = { PositionComponent }")).empty(),
+        "two stages"
+    );
+    // .After / .Before, by qualified name, from either side.
+    const std::string afterMove = AccessSystem(
+        "DriftSystem", ".Stage = STAGE_SIMULATE, .After = \"sim::MoveSystem\", .Write = { PositionComponent }"
+    );
+    CHECK_FMT(CheckSystems(move + afterMove).empty(), ".After");
+    const std::string beforeDrift = AccessSystem(
+        "MoveSystem", ".Stage = STAGE_SIMULATE, .Before = \"sim::DriftSystem\", .Write = { PositionComponent }"
+    );
+    CHECK_FMT(CheckSystems(beforeDrift + drift).empty(), ".Before");
+    // The order is followed transitively: Move -> Mid -> Drift.
+    const std::string mid = SingletonSystem("MidSystem", ".Stage = STAGE_SIMULATE, .After = \"sim::MoveSystem\"");
+    const std::string afterMid = AccessSystem(
+        "DriftSystem", ".Stage = STAGE_SIMULATE, .After = \"sim::MidSystem\", .Write = { PositionComponent }"
+    );
+    CHECK_FMT(CheckSystems(move + mid + afterMid).empty(), "transitive order");
+    // .Name is the name the order refers to.
+    const std::string named = AccessSystem(
+        "MoveSystem", ".Name = \"sim::Move\", .Stage = STAGE_SIMULATE, .Write = { PositionComponent }"
+    );
+    const std::string afterNamed = AccessSystem(
+        "DriftSystem", ".Stage = STAGE_SIMULATE, .After = \"sim::Move\", .Write = { PositionComponent }"
+    );
+    CHECK_FMT(CheckSystems(named + afterNamed).empty(), ".Name");
+    // Queries that cannot overlap (one requires what the other excludes) never write one row twice.
+    const std::string frozenOnly = AccessSystem(
+        "MoveSystem", ".Stage = STAGE_SIMULATE, .Write = { PositionComponent }, .Has = { FrozenTag }"
+    );
+    const std::string notFrozen = AccessSystem(
+        "DriftSystem", ".Stage = STAGE_SIMULATE, .Write = { PositionComponent }, .Without = { FrozenTag }"
+    );
+    CHECK_FMT(CheckSystems(frozenOnly + notFrozen).empty(), "disjoint queries");
+    // Singletons: the same rule.
+    const std::string add = SingletonSystem("AddSystem", ".Stage = STAGE_SIMULATE, .WriteSingleton = { TotalsSingleton }");
+    const std::string sub = SingletonSystem("SubSystem", ".Stage = STAGE_SIMULATE, .WriteSingleton = { TotalsSingleton }");
+    const std::vector<std::string> singletons = CheckSystems(add + sub);
+    CHECK_FMT(
+        IsSingleFinding(singletons, "error PL0001", "both write singleton 'TotalsSingleton'"),
+        "singleton writers: %zu lines",
+        singletons.size()
+    );
+    const std::string show = SingletonSystem("ShowSystem", ".Stage = STAGE_SIMULATE, .ReadSingleton = { TotalsSingleton }");
+    CHECK_FMT(CheckSystems(add + show).empty(), "singleton write and read");
+}
+
+// One component row of a hand-built table.
+metagen::AccessComponent Row(const char* name, metagen::AccessMode mode, metagen::Presence presence = metagen::Presence::REQUIRED)
+{
+    return { .m_Name = name, .m_Id = metagen::Fnv1a32(name), .m_Mode = mode, .m_Presence = presence, .m_IsUnknown = false };
+}
+
+// A table with no rows: the system's name, the file `systems.cpp` and a line, in the default stage.
+metagen::SystemAccess EmptyTable(const char* name, uint32_t line)
+{
+    metagen::SystemAccess table;
+    table.m_Name = name;
+    table.m_File = "systems.cpp";
+    table.m_Line = line;
+    return table;
+}
+
+std::vector<std::string> CheckTable(const metagen::SystemAccess& table)
+{
+    std::vector<std::string> lines;
+    for (const metagen::Diag& diag : metagen::CheckAccess({ table }))
+    {
+        lines.push_back(metagen::FormatDiag(diag));
+    }
+    return lines;
+}
+
+// PL0002: Write plus Without of one component in one system. The access-struct parser already refuses a component listed
+// twice, so these tables are built by hand: the check reads the table, whatever syntax filled it.
+void TestAccessWriteWithout()
+{
+    metagen::SystemAccess table = EmptyTable("sim::MoveSystem", 7);
+    table.m_Components = { Row("sim::PositionComponent", metagen::AccessMode::WRITE),
+                           Row("sim::PositionComponent", metagen::AccessMode::NONE, metagen::Presence::EXCLUDED) };
+    const std::vector<std::string> lines = CheckTable(table);
+    CHECK_FMT(
+        IsSingleFinding(lines, "error PL0002", "writes component 'sim::PositionComponent' and also lists it in Without"),
+        "%zu lines",
+        lines.size()
+    );
+    CHECK_FMT(lines.size() == 1 && lines[0].rfind("systems.cpp(7): error PL0002", 0) == 0, "the line carries the system line");
+    table.m_Components[1].m_Name = "sim::FrozenTag";
+    CHECK_FMT(CheckTable(table).empty(), "different components");
+    // Reading and excluding is fine: the query just never matches a row that has it, and nothing is written.
+    table.m_Components = { Row("sim::PositionComponent", metagen::AccessMode::READ),
+                           Row("sim::PositionComponent", metagen::AccessMode::NONE, metagen::Presence::EXCLUDED) };
+    CHECK_FMT(CheckTable(table).empty(), "read and without");
+}
+
+// PL0003: a component that no header of the target declares; the set is known only with --components.
+void TestAccessUnknownComponent()
+{
+    const std::set<std::string> known{ "sim::PositionComponent", "sim::FrozenTag", "sim::ClockComponent", "other::PositionComponent" };
+    const std::string typo = AccessSystem("MoveSystem", ".Write = { PositionComponnt }, .Without = { FrozenTag }");
+    const std::vector<std::string> lines = CheckSystems(typo, &known);
+    CHECK_FMT(
+        IsSingleFinding(lines, "error PL0003", "names component 'PositionComponnt' which is not a component of this target"),
+        "%zu lines",
+        lines.size()
+    );
+    CHECK_FMT(CheckSystems(typo, nullptr).empty(), "no set known: no check");
+    // Names resolve from the innermost namespace outward: sim::PositionComponent is found from inside namespace sim.
+    CHECK_FMT(
+        CheckSystems(AccessSystem("MoveSystem", ".Write = { PositionComponent }"), &known).empty(), "resolved in the namespace of the system"
+    );
+    // A qualified name as written.
+    CHECK_FMT(CheckSystems(AccessSystem("MoveSystem", ".Write = { other::PositionComponent }"), &known).empty(), "qualified name");
+    // A singleton is not in the set of components and is never reported by this check.
+    CHECK_FMT(CheckSystems(SingletonSystem("AddSystem", ".WriteSingleton = { TotalsSingleton }"), &known).empty(), "singletons are skipped");
+}
+
+// PL0004: one singleton written by systems of two stages.
+void TestAccessSingletonTwoStages()
+{
+    const std::string add = SingletonSystem("AddSystem", ".Stage = STAGE_SIMULATE, .WriteSingleton = { TotalsSingleton }");
+    const std::string reset = SingletonSystem("ResetSystem", ".Stage = STAGE_REPORT, .WriteSingleton = { TotalsSingleton }");
+    const std::vector<std::string> lines = CheckSystems(add + reset);
+    CHECK_FMT(IsSingleFinding(lines, "warning PL0004", "check that the later stage expects"), "%zu lines", lines.size());
+    const std::string show = SingletonSystem("ShowSystem", ".Stage = STAGE_REPORT, .ReadSingleton = { TotalsSingleton }");
+    CHECK_FMT(CheckSystems(add + show).empty(), "a reader in another stage");
+}
+
+// PL0101: a warning, not an error. Built by hand for the same reason as PL0002.
+void TestAccessReadAndWrite()
+{
+    metagen::SystemAccess table = EmptyTable("sim::MoveSystem", 3);
+    table.m_Components = { Row("sim::PositionComponent", metagen::AccessMode::READ),
+                           Row("sim::PositionComponent", metagen::AccessMode::WRITE) };
+    const std::vector<std::string> lines = CheckTable(table);
+    CHECK_FMT(
+        IsSingleFinding(lines, "warning PL0101", "lists component 'sim::PositionComponent' in Read and Write"), "%zu lines", lines.size()
+    );
+    CHECK_FMT(!metagen::HasError(metagen::CheckAccess({ table })), "a warning does not fail the run");
+    table.m_Components[0].m_Name = "sim::VelocityComponent";
+    CHECK_FMT(CheckTable(table).empty(), "different components");
+}
+
+// The driver runs the checks over every SYSTEMS input, with the components of its headers, on every run (a system file is
+// never taken from the cache, because the checks need every table), and exits 2 on an error.
+void TestAccessDriver(const fs::path& goldenDirectory)
+{
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("metagen_access_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path src = root / "src";
+    const fs::path out = root / "out";
+    fs::create_directories(src);
+    fs::copy_file(goldenDirectory / "entities_components.h", src / "entities_components.h");
+    const std::string includes = "#include \"systems.access.inl\"\n\nnamespace sim\n{\n";
+    const std::string heal = AccessSystem("HealSystem", ".Stage = STAGE_SIMULATE, .Write = { Health }");
+    const std::string hurt = AccessSystem("HurtSystem", ".Stage = STAGE_SIMULATE, .Write = { Health }");
+    WriteFileContents(src / "systems.cpp", includes + heal + hurt + "}\n");
+
+    metagen::RunOptions options;
+    options.m_Inputs = { (src / "entities_components.h").string() };
+    options.m_SystemInputs = { (src / "systems.cpp").string() };
+    options.m_OutputDirectory = out.string();
+    options.m_Target = "acc";
+    options.m_IncludeRoot = src.string();
+    options.m_Stamp = (out / "acc.stamp").string();
+    options.m_EmitComponents = true;
+
+    metagen::RunStats first;
+    CHECK_FMT(metagen::Run(options, first) == 2, "unordered writers: exit 2");
+    CHECK_FMT(
+        first.m_AccessDiagnostics.size() == 1 && first.m_AccessDiagnostics[0].find("error PL0001") != std::string::npos,
+        "one PL0001 line, got %zu",
+        first.m_AccessDiagnostics.size()
+    );
+    CHECK_FMT(first.m_Errors >= 1, "counted as an error");
+
+    // Same files again: the system file is parsed again, so the finding stays.
+    metagen::RunStats second;
+    CHECK_FMT(metagen::Run(options, second) == 2 && second.m_AccessDiagnostics.size() == 1, "the finding survives a warm run");
+
+    // Ordering one of them fixes the run.
+    const std::string hurtAfterHeal = AccessSystem(
+        "HurtSystem", ".Stage = STAGE_SIMULATE, .After = \"sim::HealSystem\", .Write = { Health }"
+    );
+    WriteFileContents(src / "systems.cpp", includes + heal + hurtAfterHeal + "}\n");
+    metagen::RunStats fixed;
+    CHECK_FMT(metagen::Run(options, fixed) == 0 && fixed.m_AccessDiagnostics.empty(), "ordered: exit 0");
+
+    // A component no header of the target declares (a typo) is PL0003, because the run has --components.
+    WriteFileContents(src / "systems.cpp", includes + AccessSystem("HealSystem", ".Stage = STAGE_SIMULATE, .Write = { Healt }") + "}\n");
+    metagen::RunStats unknown;
+    CHECK_FMT(
+        metagen::Run(options, unknown) == 2 && unknown.m_AccessDiagnostics.size() == 1 &&
+            unknown.m_AccessDiagnostics[0].find("error PL0003") != std::string::npos,
+        "unknown component: %zu lines",
+        unknown.m_AccessDiagnostics.size()
+    );
+
+    // Without --components no set is known: metagen does not report the typo (the compiler still rejects it).
+    metagen::RunOptions plain = options;
+    plain.m_EmitComponents = false;
+    plain.m_OutputDirectory = (root / "out_plain").string();
+    plain.m_Stamp = (root / "out_plain" / "acc.stamp").string();
+    metagen::RunStats noSet;
+    CHECK_FMT(metagen::Run(plain, noSet) == 0 && noSet.m_AccessDiagnostics.empty(), "no --components: no PL0003");
+
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}
+
+// ---- the same checks over systems written with entities::Access<...> parameter types (the form every scene system uses)
+
+// One tagged system of the template form: `TemplateSystem("MoveSystem", ".Stage = STAGE_SIMULATE", "entities::Query<entities::Access<entities::Write<PositionComponent>>> rows")`.
+std::string TemplateSystem(const std::string& name, const std::string& designators, const std::string& parameters)
+{
+    return "//[[meta::system[" + designators + "]]]\nvoid " + name + "(" + parameters + ")\n{\n}\n\n";
+}
+
+// What the parameters of one system say, as `List:Type` words in order.
+std::string EntriesOf(const std::string& source)
+{
+    const metagen::FileModel model = metagen::ParseHeader(source);
+    CHECK_FMT(
+        model.m_Diagnostics.empty() && model.m_Systems.size() == 1,
+        "template fixture: %zu systems, %s",
+        model.m_Systems.size(),
+        model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str()
+    );
+    std::string words;
+    if (!model.m_Systems.empty())
+    {
+        for (const metagen::SystemAccessEntry& entry : metagen::AccessEntriesOf(model.m_Systems[0]))
+        {
+            words += entry.m_List + ":" + entry.m_Type + " ";
+        }
+    }
+    return words;
+}
+
+void TestAccessFromParameterTypes()
+{
+    // Every parameter kind that carries an Access<...>, nested templates, a namespace qualifier, line breaks and a const reference.
+    CHECK_FMT(
+        EntriesOf(TemplateSystem("A", "", "entities::Entity<entities::Access<entities::Write<Position>, entities::Read<Velocity>>> entity")) ==
+            "Write:Position Read:Velocity ",
+        "Entity"
+    );
+    CHECK_FMT(
+        EntriesOf(TemplateSystem(
+            "A", "", "const entities::Query<\n    entities::Access<\n        entities::Has<Frozen>,\n        entities::Without<ns::Dead>,\n        entities::OptionalRead<Mesh>>>& rows"
+        )) == "Has:Frozen Without:ns::Dead OptionalRead:Mesh ",
+        "Query, line breaks, qualified type"
+    );
+    CHECK_FMT(
+        EntriesOf(TemplateSystem("A", "", "entities::WorldView<entities::Access<entities::WriteSingleton<Totals>, entities::ReadSingleton<Clock>>> world")) ==
+            "WriteSingleton:Totals ReadSingleton:Clock ",
+        "WorldView with singletons"
+    );
+    CHECK_FMT(
+        EntriesOf(TemplateSystem("A", "", "entities::ChunkColumns<entities::Access<entities::Write<Position>>> columns, const Clock& clock, Totals& totals")) ==
+            "Write:Position ReadSingleton:Clock WriteSingleton:Totals ",
+        "ChunkColumns, const R& reads, R& writes"
+    );
+    CHECK_FMT(EntriesOf(TemplateSystem("A", "", "entities::Commands commands")).empty(), "Commands alone declares nothing");
+}
+
+void TestAccessCheckOverParameterTypes()
+{
+    const std::string move = TemplateSystem(
+        "MoveSystem", ".Stage = STAGE_SIMULATE", "entities::Query<entities::Access<entities::Write<PositionComponent>>> rows"
+    );
+    const std::string drift = TemplateSystem(
+        "DriftSystem", ".Stage = STAGE_SIMULATE", "entities::Entity<entities::Access<entities::Write<PositionComponent>, entities::Read<VelocityComponent>>> entity"
+    );
+    const std::vector<std::string> unordered = CheckSystems(move + drift);
+    CHECK_FMT(
+        IsSingleFinding(unordered, "error PL0001", "both write component 'PositionComponent'"), "unordered: %zu lines", unordered.size()
+    );
+    const std::string ordered = TemplateSystem(
+        "DriftSystem",
+        ".Stage = STAGE_SIMULATE, .After = \"sim::MoveSystem\"",
+        "entities::Entity<entities::Access<entities::Write<PositionComponent>, entities::Read<VelocityComponent>>> entity"
+    );
+    CHECK_FMT(CheckSystems(move + ordered).empty(), "ordered");
+
+    // A singleton taken as `R&` is a write: two stages writing it is warning PL0004.
+    const std::string cascade = TemplateSystem(
+        "CascadeSystem",
+        ".Stage = STAGE_STRUCTURE",
+        "entities::Query<entities::Access<entities::Read<ParentComponent>>> objects, OrderSingleton& order"
+    );
+    const std::string propagate = TemplateSystem(
+        "PropagateSystem",
+        ".Stage = STAGE_PROPAGATE",
+        "entities::Query<entities::Access<entities::Write<WorldComponent>>> objects, OrderSingleton& order"
+    );
+    const std::vector<std::string> twoStages = CheckSystems(cascade + propagate);
+    CHECK_FMT(IsSingleFinding(twoStages, "warning PL0004", "singleton 'OrderSingleton'"), "two stages: %zu lines", twoStages.size());
+    // `const R&` reads: no finding next to a writer.
+    const std::string reader = TemplateSystem(
+        "ReaderSystem", ".Stage = STAGE_PROPAGATE", "entities::Query<entities::Access<entities::Read<WorldComponent>>> objects, const OrderSingleton& order"
+    );
+    CHECK_FMT(CheckSystems(cascade + reader).empty(), "a const reference only reads");
+
+    // PL0003 reads the same entries: a misspelt component in a Query.
+    const std::set<std::string> known{ "sim::PositionComponent" };
+    const std::vector<std::string> typo = CheckSystems(
+        TemplateSystem("MoveSystem", "", "entities::Query<entities::Access<entities::Write<PositionComponnt>>> rows"), &known
+    );
+    CHECK_FMT(IsSingleFinding(typo, "error PL0003", "'PositionComponnt'"), "unknown: %zu lines", typo.size());
+}
+
 } // namespace
 
 // The compiled-in tests folder and the golden update switch.
@@ -935,3 +1333,12 @@ TEST_CASE("Malformed") { TestMalformed(TestsDirectory() / "malformed"); }
 TEST_CASE("ComponentLint") { TestComponentLint(); }
 TEST_CASE("Fuzz") { TestFuzz(TestsDirectory() / "golden"); }
 TEST_CASE("Driver") { TestDriver(TestsDirectory() / "golden"); }
+TEST_CASE("AccessDiagnosticFormat") { TestAccessDiagnosticFormat(); }
+TEST_CASE("AccessWriteWrite") { TestAccessWriteWrite(); }
+TEST_CASE("AccessWriteWithout") { TestAccessWriteWithout(); }
+TEST_CASE("AccessUnknownComponent") { TestAccessUnknownComponent(); }
+TEST_CASE("AccessSingletonTwoStages") { TestAccessSingletonTwoStages(); }
+TEST_CASE("AccessReadAndWrite") { TestAccessReadAndWrite(); }
+TEST_CASE("AccessDriver") { TestAccessDriver(TestsDirectory() / "golden"); }
+TEST_CASE("AccessFromParameterTypes") { TestAccessFromParameterTypes(); }
+TEST_CASE("AccessCheckOverParameterTypes") { TestAccessCheckOverParameterTypes(); }

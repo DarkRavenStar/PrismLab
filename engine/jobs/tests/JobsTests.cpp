@@ -464,22 +464,53 @@ TEST_CASE("JobsBurstsAfterIdleGapsRunEverything")
 }
 
 // ---- Variants (JobQueueType x JobWakeType x ParallelForType x JobWaitType) --------------------------------------
-// Every combination must give the same results; these run the scenarios above on each of them.
+// Every combination must give the same results; these run the scenarios above on each of them. The lists hold only what the
+// build offers: with JOBS_ENABLE_VARIANTS 0 (the production configuration) each has the one production method, so every
+// loop below still runs, once; with 1 they hold every method of the benchmark set.
 namespace
 {
 constexpr jobs::JobQueueType QUEUE_KINDS[] = {
+#if JOBS_ENABLE_VARIANTS
     jobs::JobQueueType::SPIN_LOCKED_DEQUE,
+#endif
     jobs::JobQueueType::CHASE_LEV_DEQUE,
+#if JOBS_ENABLE_VARIANTS
     jobs::JobQueueType::SHARED_RING_BUFFER,
+#endif
 };
-constexpr jobs::JobWakeType WAKE_KINDS[] = { jobs::JobWakeType::CONDITION_VARIABLE, jobs::JobWakeType::WAIT_ON_ADDRESS };
+constexpr jobs::JobWakeType WAKE_KINDS[] = {
+#if JOBS_ENABLE_VARIANTS
+    jobs::JobWakeType::CONDITION_VARIABLE,
+#endif
+    jobs::JobWakeType::WAIT_ON_ADDRESS,
+};
 constexpr jobs::ParallelForType PARALLEL_FOR_KINDS[] = {
+#if JOBS_ENABLE_VARIANTS
     jobs::ParallelForType::ONE_JOB_PER_CHUNK,
+#endif
     jobs::ParallelForType::LAZY_BINARY_SPLITTING,
+#if JOBS_ENABLE_VARIANTS
     jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED,
+#endif
 };
 // SUSPEND_FIBER runs as HELP where the platform has no fiber backend, so both are valid everywhere.
-constexpr jobs::JobWaitType WAIT_KINDS[] = { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER };
+constexpr jobs::JobWaitType WAIT_KINDS[] = {
+    jobs::JobWaitType::HELP,
+#if JOBS_ENABLE_VARIANTS
+    jobs::JobWaitType::SUSPEND_FIBER,
+#endif
+};
+
+// The shared FIFO ring cannot run recursive fork-join (help-while-wait takes the oldest job; see JobSystem.h).
+bool IsSharedRingQueue(jobs::JobQueueType queueType)
+{
+#if JOBS_ENABLE_VARIANTS
+    return queueType == jobs::JobQueueType::SHARED_RING_BUFFER;
+#else
+    MARK_UNUSED(queueType);
+    return false;
+#endif
+}
 
 std::vector<jobs::JobSystemDesc> MakeAllVariantDescs(u32 workerCount, u32 capacity = jobs::DEFAULT_QUEUE_CAPACITY)
 {
@@ -588,7 +619,7 @@ TEST_CASE("JobsEveryVariantGivesTheSameResults")
             );
             CHECK(nestedTotal.load() == 3200);
             // SharedRingBuffer cannot run recursive fork-join (help-while-wait takes the oldest job; see JobSystem.h).
-            if (desc.m_QueueType != jobs::JobQueueType::SHARED_RING_BUFFER)
+            if (!IsSharedRingQueue(desc.m_QueueType))
             {
                 CHECK(Fibonacci(system, 18) == 2584);
             }
@@ -827,7 +858,8 @@ TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
     }
 }
 
-// ---- Fiber wait (JobWaitType::SUSPEND_FIBER) ------------------------------------------------------------------------
+// ---- Fiber wait (JobWaitType::SUSPEND_FIBER, benchmark set only) ------------------------------------------------------
+#if JOBS_ENABLE_VARIANTS
 // The counter handshake (COUNTER_WAITER_BIT) must leave every counter clean, the pool limit must fall back to
 // helping instead of failing, and deep fork-join must give the same results as help-while-wait.
 TEST_CASE("JobsFiberWaitRunsForkJoin")
@@ -914,6 +946,8 @@ TEST_CASE("JobsFiberWaitSharedCounter")
     CHECK(total.load() == 256u);
     CHECK(shared.m_PendingCount.load() == 0);
 }
+
+#endif  // JOBS_ENABLE_VARIANTS
 
 #if JOBS_FIBER_HAS_STACK_GUARD && defined(__linux__)
 // ---- Fiber stack guard page -----------------------------------------------------------------------------------------
@@ -1188,7 +1222,7 @@ bool RunStolenJobWait(bool useIsolate, jobs::JobWaitType waitType)
 
 TEST_CASE("JobsIsolationKeepsUnrelatedJobsOffALockHolder")
 {
-    for (jobs::JobWaitType waitType : { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER })
+    for (jobs::JobWaitType waitType : WAIT_KINDS)
     {
         CAPTURE(static_cast<int>(waitType));
         const LockThenWaitResult control = RunLockThenWait(false, waitType);
@@ -1201,7 +1235,7 @@ TEST_CASE("JobsIsolationKeepsUnrelatedJobsOffALockHolder")
 
 TEST_CASE("JobsIsolationCoversStolenJobs")
 {
-    for (jobs::JobWaitType waitType : { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER })
+    for (jobs::JobWaitType waitType : WAIT_KINDS)
     {
         CAPTURE(static_cast<int>(waitType));
         CHECK(RunStolenJobWait(false, waitType));
@@ -1271,20 +1305,10 @@ TEST_CASE("JobsNestedIsolationIsStricter")
 // A region must not turn into serial work on the variant that can queue, and must finish on every variant.
 TEST_CASE("JobsIsolationCompletesOnEveryVariant")
 {
-    const jobs::JobQueueType queueTypes[] = {
-        jobs::JobQueueType::CHASE_LEV_DEQUE,
-        jobs::JobQueueType::SPIN_LOCKED_DEQUE,
-        jobs::JobQueueType::SHARED_RING_BUFFER,
-    };
-    const jobs::ParallelForType parallelForTypes[] = {
-        jobs::ParallelForType::LAZY_BINARY_SPLITTING,
-        jobs::ParallelForType::ONE_JOB_PER_CHUNK,
-        jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED,
-    };
     constexpr u32 ITEM_COUNT = 64;
-    for (jobs::JobQueueType queueType : queueTypes)
+    for (jobs::JobQueueType queueType : QUEUE_KINDS)
     {
-        for (jobs::ParallelForType parallelForType : parallelForTypes)
+        for (jobs::ParallelForType parallelForType : PARALLEL_FOR_KINDS)
         {
             for (u32 workers : WORKER_COUNTS)
             {
@@ -1323,7 +1347,7 @@ TEST_CASE("JobsIsolationCompletesOnEveryVariant")
                 {
                     MESSAGE("isolated ParallelFor used " << std::popcount(threadMask.load()) << " thread(s)");
                 }
-                if (queueType != jobs::JobQueueType::SHARED_RING_BUFFER)
+                if (!IsSharedRingQueue(queueType))
                 {
                     CHECK(Fibonacci(system, 15) == 610u);  // a recursive fork-join stays bounded inside a region
                 }
@@ -1416,7 +1440,7 @@ TEST_CASE("JobsWaitDoesNotPickUpBackgroundJobs")
 // A Wait on a background counter must help, or a pool whose workers are all busy or waiting would never reach the job.
 TEST_CASE("JobsWaitOnABackgroundCounterRunsTheJob")
 {
-    for (jobs::JobWaitType waitType : { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER })
+    for (jobs::JobWaitType waitType : WAIT_KINDS)
     {
         CAPTURE(static_cast<int>(waitType));
         jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitType = waitType });
@@ -1547,7 +1571,7 @@ TEST_CASE("JobsWorkersPreferOrdinaryJobsOverBackgroundJobs")
 // A background job waiting for another one, with one slot of the limit: the waiter must take the nested job itself.
 TEST_CASE("JobsNestedBackgroundJobsFinishAtALimitOfOne")
 {
-    for (jobs::JobWaitType waitType : { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER })
+    for (jobs::JobWaitType waitType : WAIT_KINDS)
     {
         CAPTURE(static_cast<int>(waitType));
         jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WaitType = waitType, .m_BackgroundWorkerLimit = 1 });
@@ -1584,7 +1608,7 @@ TEST_CASE("JobsNestedBackgroundJobsFinishAtALimitOfOne")
 // A worker asleep must be woken by a background submit; nothing else would ever run the job (this thread only polls).
 TEST_CASE("JobsBackgroundSubmitWakesASleepingWorker")
 {
-    for (jobs::JobWakeType wakeType : { jobs::JobWakeType::WAIT_ON_ADDRESS, jobs::JobWakeType::CONDITION_VARIABLE })
+    for (jobs::JobWakeType wakeType : WAKE_KINDS)
     {
         CAPTURE(static_cast<int>(wakeType));
         jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WakeType = wakeType });
@@ -2074,8 +2098,12 @@ TEST_CASE("JobsParallelForChunksAddUpToTheCountNearTheU32Limit")
 // rest was queued made it wait for a job that could never be queued; the watchdog turns that hang into a failure.
 TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
 {
-    for (jobs::JobQueueType queueType : { jobs::JobQueueType::SPIN_LOCKED_DEQUE, jobs::JobQueueType::CHASE_LEV_DEQUE })
+    for (jobs::JobQueueType queueType : QUEUE_KINDS)
     {
+        if (IsSharedRingQueue(queueType))
+        {
+            continue;  // a ring shared by all threads has no per-thread deque to fill
+        }
         for (bool useBatch : { true, false })
         {
             CAPTURE(static_cast<u32>(queueType));
@@ -2201,8 +2229,10 @@ namespace
 constexpr u64 TEST_SCRATCH_RESERVE = 1ull << 20;
 constexpr u32 SCRATCH_TEST_WORKER_COUNT = 2;
 constexpr u32 SCRATCH_TEST_BLOCKING_COUNT = 2;
+#if JOBS_ENABLE_VARIANTS && JOBS_HAS_FIBERS && CORE_ASSERTS_ENABLED
 // How long the fiber test's blocking job keeps its counter pending, so the waiting job really parks.
 constexpr std::chrono::milliseconds PARKED_WAIT_DELAY{ 20 };
+#endif
 
 // Holds every caller until `count` threads have arrived, so each job of a group runs on a thread of its own.
 // False when the watchdog ran out first.
@@ -2376,7 +2406,7 @@ TEST_CASE("JobsScratchSlotSharedByTwoThreadsAsserts")
 }
 #endif
 
-#if JOBS_HAS_FIBERS && CORE_ASSERTS_ENABLED
+#if JOBS_ENABLE_VARIANTS && JOBS_HAS_FIBERS && CORE_ASSERTS_ENABLED
 // A scratch scope rewinds like a stack, but parked fibers resume in any order, so a job must not park with a scope
 // open. The job here waits on a blocking job, which is never on its own deque, so the wait really parks.
 TEST_CASE("JobsFiberParkWithAnOpenScratchScopeAsserts")
@@ -2492,4 +2522,133 @@ TEST_CASE("JobsQueueRowsShowQueuedJobs")
     jobs::Wait(system, holder);
     CHECK(ranCount.load() == QUEUED_JOB_COUNT);
     CHECK(creatorQueue.m_Bottom.load() - creatorQueue.m_Top.load() == 0);
+}
+
+// ---- Method selection: policy text and the process default ---------------------------------------------------------------
+namespace
+{
+std::string PolicyText(const jobs::JobPolicy& policy)
+{
+    char buffer[jobs::JOB_POLICY_TEXT_CAPACITY];
+    return jobs::DescribeJobPolicy(policy, buffer, sizeof(buffer));
+}
+}  // namespace
+
+TEST_CASE("JobsPolicyDefaultsAreTheMeasuredBest")
+{
+    const jobs::JobPolicy policy;
+    CHECK(PolicyText(policy) == "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024");
+    // A desc that names nothing takes the process default, which is the record above unless PRISMLAB_JOB_POLICY changed it.
+    const jobs::JobSystemDesc desc;
+    const jobs::JobPolicy& processDefault = jobs::DefaultJobPolicy();
+    CHECK(desc.m_QueueType == processDefault.m_QueueType);
+    CHECK(desc.m_WakeType == processDefault.m_WakeType);
+    CHECK(desc.m_ParallelForType == processDefault.m_ParallelForType);
+    CHECK(desc.m_WaitType == processDefault.m_WaitType);
+    CHECK(desc.m_BlockingThreadCount == processDefault.m_BlockingThreadCount);
+    CHECK(desc.m_BackgroundQueueCapacity == processDefault.m_BackgroundQueueCapacity);
+}
+
+TEST_CASE("JobsPolicyTextRoundTripsAndRejectsUnknownNames")
+{
+    jobs::JobPolicy policy;
+    REQUIRE(jobs::ParseJobPolicy("blocking=0,background=7", policy, policy));
+    CHECK(policy.m_BlockingThreadCount == 0);
+    CHECK(policy.m_BackgroundQueueCapacity == 7);
+    jobs::JobPolicy again;
+    REQUIRE(jobs::ParseJobPolicy(PolicyText(policy).c_str(), again, again));
+    CHECK(PolicyText(again) == PolicyText(policy));
+    // The empty text is a valid policy that changes nothing.
+    REQUIRE(jobs::ParseJobPolicy("", again, again));
+    CHECK(PolicyText(again) == PolicyText(policy));
+    // A bad key or value changes nothing, even when an earlier item was fine.
+    jobs::JobPolicy untouched = policy;
+    CHECK_FALSE(jobs::ParseJobPolicy("blocking=5,wait=bogus", untouched, untouched));
+    CHECK_FALSE(jobs::ParseJobPolicy("queue", untouched, untouched));
+    CHECK_FALSE(jobs::ParseJobPolicy("blocking=-1", untouched, untouched));
+    CHECK_FALSE(jobs::ParseJobPolicy("blocking=", untouched, untouched));
+    CHECK_FALSE(jobs::ParseJobPolicy("blocking=12345678901", untouched, untouched));
+    CHECK_FALSE(jobs::ParseJobPolicy("colour=red", untouched, untouched));
+    CHECK(PolicyText(untouched) == PolicyText(policy));
+    // Every name the build offers parses back to the enumerator it names.
+    for (const jobs::JobQueueType queueType : QUEUE_KINDS)
+    {
+        jobs::JobPolicy parsed;
+        const std::string text = std::string("queue=") + jobs::JobQueueTypeName(queueType);
+        REQUIRE(jobs::ParseJobPolicy(text.c_str(), parsed, parsed));
+        CHECK(parsed.m_QueueType == queueType);
+    }
+    for (const jobs::ParallelForType parallelForType : PARALLEL_FOR_KINDS)
+    {
+        jobs::JobPolicy parsed;
+        const std::string text = std::string("pfor=") + jobs::ParallelForTypeName(parallelForType);
+        REQUIRE(jobs::ParseJobPolicy(text.c_str(), parsed, parsed));
+        CHECK(parsed.m_ParallelForType == parallelForType);
+    }
+    for (const jobs::JobWakeType wakeType : WAKE_KINDS)
+    {
+        jobs::JobPolicy parsed;
+        const std::string text = std::string("wake=") + jobs::JobWakeTypeName(wakeType);
+        REQUIRE(jobs::ParseJobPolicy(text.c_str(), parsed, parsed));
+        CHECK(parsed.m_WakeType == wakeType);
+    }
+    for (const jobs::JobWaitType waitType : WAIT_KINDS)
+    {
+        jobs::JobPolicy parsed;
+        const std::string text = std::string("wait=") + jobs::JobWaitTypeName(waitType);
+        REQUIRE(jobs::ParseJobPolicy(text.c_str(), parsed, parsed));
+        CHECK(parsed.m_WaitType == waitType);
+    }
+}
+
+// The benchmark-only names exist only when the build has them, so a production build cannot be switched onto them by the
+// environment variable.
+TEST_CASE("JobsPolicyVariantNamesFollowTheBuild")
+{
+    jobs::JobPolicy policy;
+#if JOBS_ENABLE_VARIANTS
+    REQUIRE(jobs::ParseJobPolicy("queue=shared_ring,wake=condvar,pfor=batched,wait=fiber,blocking=0,background=0", policy, policy));
+    CHECK(policy.m_QueueType == jobs::JobQueueType::SHARED_RING_BUFFER);
+    CHECK(policy.m_WakeType == jobs::JobWakeType::CONDITION_VARIABLE);
+    CHECK(policy.m_ParallelForType == jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED);
+    CHECK(policy.m_WaitType == jobs::JobWaitType::SUSPEND_FIBER);
+#else
+    const std::string before = PolicyText(policy);
+    for (const char* text : { "queue=spin", "queue=shared_ring", "wake=condvar", "pfor=per_chunk", "pfor=batched", "wait=fiber" })
+    {
+        CAPTURE(text);
+        CHECK_FALSE(jobs::ParseJobPolicy(text, policy, policy));
+    }
+    CHECK(PolicyText(policy) == before);
+    // A number that is not a method of this build prints as "unknown" and runs as the production method.
+    constexpr u8 NOT_A_METHOD = 0;
+    CHECK(std::string(jobs::JobQueueTypeName(static_cast<jobs::JobQueueType>(NOT_A_METHOD))) == "unknown");
+    jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_QueueType = static_cast<jobs::JobQueueType>(NOT_A_METHOD) });
+    CHECK(system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE);
+#endif
+}
+
+TEST_CASE("JobsDescsTakeTheProcessDefaultPolicyForFieldsTheyLeaveOut")
+{
+    const jobs::JobPolicy saved = jobs::DefaultJobPolicy();
+    jobs::JobPolicy changed = saved;
+    changed.m_BlockingThreadCount = 0;
+    changed.m_BackgroundQueueCapacity = 0;
+#if JOBS_ENABLE_VARIANTS
+    changed.m_QueueType = jobs::JobQueueType::SPIN_LOCKED_DEQUE;
+    changed.m_ParallelForType = jobs::ParallelForType::ONE_JOB_PER_CHUNK;
+#endif
+    jobs::SetDefaultJobPolicy(changed);
+    {
+        jobs::JobSystem system(3u);  // the unsigned constructor leaves everything but the worker count to the default
+        CHECK(system.m_QueueType == changed.m_QueueType);
+        CHECK(system.m_ParallelForType == changed.m_ParallelForType);
+        CHECK(system.m_BlockingLane == nullptr);  // no blocking threads: SubmitBlocking runs on the caller
+        // A field the desc names wins over the default.
+        jobs::JobSystem named({ .m_WorkerThreadCount = 2, .m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE, .m_BlockingThreadCount = 1 });
+        CHECK(named.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE);
+        CHECK(named.m_BlockingLane != nullptr);
+    }
+    jobs::SetDefaultJobPolicy(saved);
+    CHECK(PolicyText(jobs::DefaultJobPolicy()) == PolicyText(saved));
 }

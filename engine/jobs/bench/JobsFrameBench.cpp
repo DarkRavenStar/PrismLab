@@ -16,6 +16,10 @@
 // Wait call returned in the parent. Job durations are spun on the clock, so they do not depend on the CPU speed.
 // Peak stack: bytes between the base of the running stack and a local of the job body, the largest seen; Windows
 // only (the thread information block, which fiber switches update), n/a elsewhere.
+#if !JOBS_ENABLE_VARIANTS
+#error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>

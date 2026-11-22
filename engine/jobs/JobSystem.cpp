@@ -26,9 +26,11 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <mutex>
+#include <string_view>
 
 #include <core/Assert.h>
 #include <core/MemoryContext.h>
@@ -77,6 +79,63 @@ constexpr u32 WORKER_SLEEP_TIMEOUT_MILLISECONDS = 2;
 constexpr u32 PARALLEL_FOR_BATCH_JOB_COUNT = 64;
 // JobQueueType::SHARED_RING_BUFFER: the one ring holds this many per-thread capacities (see the constructor).
 constexpr u32 SHARED_RING_CAPACITY_MULTIPLIER = 4;
+
+// The benchmark-only methods (JOBS_ENABLE_VARIANTS) as questions about a system. Without the switch their enumerators do not
+// exist, so each answers false and the branches that serve them are constant-false code the compiler drops; CreateJobSystem
+// has already replaced any other value by the production method (see ProductionMethodOrRequested).
+inline bool UsesSharedRing(const JobSystem& system)
+{
+#if JOBS_ENABLE_VARIANTS
+    return system.m_QueueType == JobQueueType::SHARED_RING_BUFFER;
+#else
+    MARK_UNUSED(system);
+    return false;
+#endif
+}
+
+inline bool UsesSpinLockedDeques(const JobSystem& system)
+{
+#if JOBS_ENABLE_VARIANTS
+    return system.m_QueueType == JobQueueType::SPIN_LOCKED_DEQUE;
+#else
+    MARK_UNUSED(system);
+    return false;
+#endif
+}
+
+inline bool WaitsBySuspendingFibers(const JobSystem& system)
+{
+#if JOBS_ENABLE_VARIANTS
+    return system.m_WaitType == JobWaitType::SUSPEND_FIBER;
+#else
+    MARK_UNUSED(system);
+    return false;
+#endif
+}
+
+inline bool SubmitsChunksInBatches(const JobSystem& system)
+{
+#if JOBS_ENABLE_VARIANTS
+    return system.m_ParallelForType == ParallelForType::ONE_JOB_PER_CHUNK_BATCHED;
+#else
+    MARK_UNUSED(system);
+    return false;
+#endif
+}
+
+// A value the build does not offer (a cast integer, a JobPolicy made with another build's names) runs as the production
+// method instead of as an undefined state; with JOBS_ENABLE_VARIANTS every named value is kept.
+template <typename Type>
+Type ProductionMethodOrRequested(Type requested, Type production)
+{
+#if JOBS_ENABLE_VARIANTS
+    MARK_UNUSED(production);
+    return requested;
+#else
+    MARK_UNUSED(requested);
+    return production;
+#endif
+}
 #if JOBS_HAS_FIBERS
 // JobWaitType::SUSPEND_FIBER: a waiting fiber first runs the jobs on top of its own deque (see WaitBySuspending).
 constexpr bool OWN_JOBS_BEFORE_PARKING = true;
@@ -426,7 +485,7 @@ static_assert(alignof(FiberThread) == CACHE_LINE_BYTES && sizeof(FiberThread) % 
 // True when queue `index` uses the spin-locked ring code (every queue in SPIN_LOCKED_DEQUE mode, else the foreign queue).
 inline bool IsLockedQueue(const JobSystem& system, u32 index)
 {
-    return system.m_QueueType == JobQueueType::SPIN_LOCKED_DEQUE || index == system.m_QueueCount;
+    return UsesSpinLockedDeques(system) || index == system.m_QueueCount;
 }
 // The destructor's second half: stops the blocking threads after the workers have joined.
 void StopBlockingLane(JobSystem& system);
@@ -526,10 +585,11 @@ void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc)
     CORE_ASSERT_MESSAGE(system.m_QueueCount == 0, "CreateJobSystem on a system that is running: DestroyJobSystem it first");
     system.m_QueueCount = desc.m_WorkerThreadCount + 1;
     system.m_StealSeed = desc.m_StealSeed ? desc.m_StealSeed : 1;
-    system.m_QueueType = desc.m_QueueType;
-    system.m_WakeType = desc.m_WakeType;
-    system.m_ParallelForType = desc.m_ParallelForType;
-    system.m_WaitType = JOBS_HAS_FIBERS ? desc.m_WaitType : JobWaitType::HELP;  // no fiber backend: help (Fiber.h)
+    system.m_QueueType = ProductionMethodOrRequested(desc.m_QueueType, JobQueueType::CHASE_LEV_DEQUE);
+    system.m_WakeType = ProductionMethodOrRequested(desc.m_WakeType, JobWakeType::WAIT_ON_ADDRESS);
+    system.m_ParallelForType = ProductionMethodOrRequested(desc.m_ParallelForType, ParallelForType::LAZY_BINARY_SPLITTING);
+    // No fiber backend: help (Fiber.h).
+    system.m_WaitType = JOBS_HAS_FIBERS ? ProductionMethodOrRequested(desc.m_WaitType, JobWaitType::HELP) : JobWaitType::HELP;
     system.m_FiberStackSize = desc.m_FiberStackSize;
     system.m_FibersPerThread = desc.m_FibersPerThread != 0 ? desc.m_FibersPerThread : 1;
     system.m_SystemId = g_NextSystemId.fetch_add(1, std::memory_order_relaxed);
@@ -550,7 +610,7 @@ void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc)
     CORE_ASSERT(reinterpret_cast<std::uintptr_t>(system.m_ThreadStats) % CACHE_LINE_BYTES == 0);
     system.m_SleepState = new SleepState;
     const u32 capacity = RoundUpToPowerOfTwo(desc.m_QueueCapacity);
-    if (system.m_QueueType == JobQueueType::SHARED_RING_BUFFER)
+    if (UsesSharedRing(system))
     {
         // One ring for everybody, SHARED_RING_CAPACITY_MULTIPLIER per-thread rings' worth: a single producer gets more room than its
         // own deque would give it, without 128 bytes x capacity x threads (16 MB at 28 threads) per system.
@@ -578,7 +638,7 @@ void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc)
             system.m_Queues[i].m_IndexMask = capacity - 1;
         }
     }
-    if (system.m_WaitType == JobWaitType::SUSPEND_FIBER && desc.m_WorkerThreadCount != 0)
+    if (WaitsBySuspendingFibers(system) && desc.m_WorkerThreadCount != 0)
     {
         CreateFiberThreads(system);
     }
@@ -909,7 +969,7 @@ bool TryPopOverflowJob(JobSystem& system, Job& job)
 // The one place that knows how each queue kind stores a job. Returns how many of `batch` it queued (0 = full).
 u32 PushJobs(JobSystem& system, u32 ownQueueIndex, const Job* batch, u32 count)
 {
-    if (system.m_QueueType == JobQueueType::SHARED_RING_BUFFER)
+    if (UsesSharedRing(system))
     {
         u32 pushed = 0;
         while (pushed < count && PushToSharedRing(*system.m_SharedRing, batch[pushed]))
@@ -985,7 +1045,7 @@ u32 OwnQueueIndex(const JobSystem& system)
 
 bool IsQueueEmpty(const JobSystem& system, u32 index)
 {
-    if (system.m_QueueType == JobQueueType::SHARED_RING_BUFFER)
+    if (UsesSharedRing(system))
     {
         return IsSharedRingEmpty(*system.m_SharedRing);
     }
@@ -1253,7 +1313,7 @@ bool TryPopOwnJob(JobSystem& system, u32 self, Job& job)
 
 bool TryPopJob(JobSystem& system, u32 self, Job& job)
 {
-    if (system.m_QueueType == JobQueueType::SHARED_RING_BUFFER)
+    if (UsesSharedRing(system))
     {
         return PopFromSharedRing(*system.m_SharedRing, job) || TryPopOverflowJob(system, job);  // one queue for all: nothing to steal
     }
@@ -1508,7 +1568,7 @@ bool HasQueuedJobs(const JobSystem& system)
     {
         return true;
     }
-    if (system.m_QueueType == JobQueueType::SHARED_RING_BUFFER)
+    if (UsesSharedRing(system))
     {
         return !IsSharedRingEmpty(*system.m_SharedRing);
     }
@@ -1723,7 +1783,7 @@ bool WaitBySuspending(JobSystem& system, FiberThread& fiberThread, Counter& coun
     Job job;
     while (!IsCounterDone(counter))
     {
-        if (OWN_JOBS_BEFORE_PARKING && system.m_QueueType != JobQueueType::SHARED_RING_BUFFER && TryPopOwnJob(system, self, job))
+        if (OWN_JOBS_BEFORE_PARKING && !UsesSharedRing(system) && TryPopOwnJob(system, self, job))
         {
             RunJob(system, self, job);
             continue;
@@ -2014,7 +2074,7 @@ void ParallelForErased(JobSystem* systemPointer, const char* name, u32 count, u3
         return;
     }
     Counter counter;
-    if (system.m_ParallelForType == ParallelForType::ONE_JOB_PER_CHUNK_BATCHED)
+    if (SubmitsChunksInBatches(system))
     {
         Job batch[PARALLEL_FOR_BATCH_JOB_COUNT];
         u32 filledCount = 0;
@@ -2120,5 +2180,211 @@ JobStats GetJobStats(const JobSystem& system)
         total.m_ExecutedCount += total.m_BackgroundExecutedCount;
     }
     return total;
+}
+
+// ---- Default policy and names -------------------------------------------------------------------------------------------
+// The default policy is a function-local static: it is read from a JobSystemDesc default member initialiser, which can run
+// during another translation unit's static initialisation, and a function-local static is built on first use.
+namespace
+{
+// The environment variable the first DefaultJobPolicy() read applies, so any test or tool can run under another method with
+// no rebuild (`PRISMLAB_JOB_POLICY=pfor=lazy,blocking=0 engine_jobs_tests`).
+constexpr const char* JOB_POLICY_ENVIRONMENT_VARIABLE = "PRISMLAB_JOB_POLICY";
+
+// One row of a name table: the text ParseJobPolicy reads and DescribeJobPolicy writes, and the enumerator's number.
+// Rows of a method that JOBS_ENABLE_VARIANTS leaves out are absent, so a name this build lacks is "unknown" and unparsable.
+struct PolicyName
+{
+    std::string_view m_Name;
+    u8 m_Value;
+};
+
+constexpr PolicyName QUEUE_NAMES[] = {
+#if JOBS_ENABLE_VARIANTS
+    { .m_Name = "spin", .m_Value = static_cast<u8>(JobQueueType::SPIN_LOCKED_DEQUE) },
+    { .m_Name = "shared_ring", .m_Value = static_cast<u8>(JobQueueType::SHARED_RING_BUFFER) },
+#endif
+    { .m_Name = "chase_lev", .m_Value = static_cast<u8>(JobQueueType::CHASE_LEV_DEQUE) },
+};
+
+constexpr PolicyName WAKE_NAMES[] = {
+#if JOBS_ENABLE_VARIANTS
+    { .m_Name = "condvar", .m_Value = static_cast<u8>(JobWakeType::CONDITION_VARIABLE) },
+#endif
+    { .m_Name = "futex", .m_Value = static_cast<u8>(JobWakeType::WAIT_ON_ADDRESS) },
+};
+
+constexpr PolicyName PARALLEL_FOR_NAMES[] = {
+#if JOBS_ENABLE_VARIANTS
+    { .m_Name = "per_chunk", .m_Value = static_cast<u8>(ParallelForType::ONE_JOB_PER_CHUNK) },
+    { .m_Name = "batched", .m_Value = static_cast<u8>(ParallelForType::ONE_JOB_PER_CHUNK_BATCHED) },
+#endif
+    { .m_Name = "lazy", .m_Value = static_cast<u8>(ParallelForType::LAZY_BINARY_SPLITTING) },
+};
+
+constexpr PolicyName WAIT_NAMES[] = {
+    { .m_Name = "help", .m_Value = static_cast<u8>(JobWaitType::HELP) },
+#if JOBS_ENABLE_VARIANTS
+    { .m_Name = "fiber", .m_Value = static_cast<u8>(JobWaitType::SUSPEND_FIBER) },
+#endif
+};
+
+template <std::size_t RowCount>
+const char* NameOf(const PolicyName (&names)[RowCount], u8 value)
+{
+    for (const PolicyName& row : names)
+    {
+        if (row.m_Value == value)
+        {
+            return row.m_Name.data();  // every name is a string literal, so it is terminated
+        }
+    }
+    return "unknown";
+}
+
+template <std::size_t RowCount>
+bool ValueOf(const PolicyName (&names)[RowCount], std::string_view name, u8& value)
+{
+    for (const PolicyName& row : names)
+    {
+        if (row.m_Name == name)
+        {
+            value = row.m_Value;
+            return true;
+        }
+    }
+    return false;
+}
+
+// A plain decimal number of at most 9 digits (no sign, no space): what `blocking` and `background` take.
+bool ParseCount(std::string_view text, u32& count)
+{
+    constexpr std::size_t MAXIMUM_DIGIT_COUNT = 9;  // 999,999,999 fits in u32; longer is a typo, not a thread count
+    if (text.empty() || text.size() > MAXIMUM_DIGIT_COUNT)
+    {
+        return false;
+    }
+    u32 value = 0;
+    for (const char digit : text)
+    {
+        if (digit < '0' || digit > '9')
+        {
+            return false;
+        }
+        value = value * 10 + static_cast<u32>(digit - '0');
+    }
+    count = value;
+    return true;
+}
+
+JobPolicy& MutableDefaultJobPolicy()
+{
+    static JobPolicy policy = []
+    {
+        JobPolicy initial;
+        const char* text = std::getenv(JOB_POLICY_ENVIRONMENT_VARIABLE);
+        if (text != nullptr && !ParseJobPolicy(text, initial, initial))
+        {
+            std::fprintf(stderr, "%s=\"%s\" is not a job policy; using the defaults\n", JOB_POLICY_ENVIRONMENT_VARIABLE, text);
+        }
+        return initial;
+    }();
+    return policy;
+}
+}  // namespace
+
+const JobPolicy& DefaultJobPolicy()
+{
+    return MutableDefaultJobPolicy();
+}
+
+void SetDefaultJobPolicy(const JobPolicy& policy)
+{
+    MutableDefaultJobPolicy() = policy;
+}
+
+const char* JobQueueTypeName(JobQueueType type)
+{
+    return NameOf(QUEUE_NAMES, static_cast<u8>(type));
+}
+
+const char* JobWakeTypeName(JobWakeType type)
+{
+    return NameOf(WAKE_NAMES, static_cast<u8>(type));
+}
+
+const char* ParallelForTypeName(ParallelForType type)
+{
+    return NameOf(PARALLEL_FOR_NAMES, static_cast<u8>(type));
+}
+
+const char* JobWaitTypeName(JobWaitType type)
+{
+    return NameOf(WAIT_NAMES, static_cast<u8>(type));
+}
+
+const char* DescribeJobPolicy(const JobPolicy& policy, char* buffer, u32 capacity)
+{
+    if (capacity == 0)
+    {
+        return buffer;
+    }
+    std::snprintf(buffer, capacity, "queue=%s,wake=%s,pfor=%s,wait=%s,blocking=%u,background=%u", JobQueueTypeName(policy.m_QueueType),
+                  JobWakeTypeName(policy.m_WakeType), ParallelForTypeName(policy.m_ParallelForType), JobWaitTypeName(policy.m_WaitType),
+                  policy.m_BlockingThreadCount, policy.m_BackgroundQueueCapacity);
+    return buffer;
+}
+
+bool ParseJobPolicy(const char* text, const JobPolicy& base, JobPolicy& policy)
+{
+    JobPolicy result = base;
+    const std::string_view all = text != nullptr ? std::string_view(text) : std::string_view();
+    std::size_t position = 0;
+    while (position < all.size())
+    {
+        std::size_t end = all.find(',', position);
+        end = end == std::string_view::npos ? all.size() : end;
+        const std::string_view item = all.substr(position, end - position);
+        position = end + 1;
+        const std::size_t equals = item.find('=');
+        if (equals == std::string_view::npos)
+        {
+            return false;
+        }
+        const std::string_view key = item.substr(0, equals);
+        const std::string_view value = item.substr(equals + 1);
+        u8 method = 0;
+        u32 count = 0;
+        if (key == "queue" && ValueOf(QUEUE_NAMES, value, method))
+        {
+            result.m_QueueType = static_cast<JobQueueType>(method);
+        }
+        else if (key == "wake" && ValueOf(WAKE_NAMES, value, method))
+        {
+            result.m_WakeType = static_cast<JobWakeType>(method);
+        }
+        else if (key == "pfor" && ValueOf(PARALLEL_FOR_NAMES, value, method))
+        {
+            result.m_ParallelForType = static_cast<ParallelForType>(method);
+        }
+        else if (key == "wait" && ValueOf(WAIT_NAMES, value, method))
+        {
+            result.m_WaitType = static_cast<JobWaitType>(method);
+        }
+        else if (key == "blocking" && ParseCount(value, count))
+        {
+            result.m_BlockingThreadCount = count;
+        }
+        else if (key == "background" && ParseCount(value, count))
+        {
+            result.m_BackgroundQueueCapacity = count;
+        }
+        else
+        {
+            return false;  // unknown key, unknown or unavailable value, empty value; `policy` stays as it was
+        }
+    }
+    policy = result;
+    return true;
 }
 }  // namespace jobs

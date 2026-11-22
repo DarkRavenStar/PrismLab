@@ -7,9 +7,9 @@ Target `engine::jobs` (links `engine::core`, `engine::profile`).
 - The rows it points at (queues, per-thread counters, lanes, fiber records): [JobSystemTypes.h](JobSystemTypes.h)
 - Implementation: [JobSystem.cpp](JobSystem.cpp)
 - Debugger views of the queues as job rows: [jobs.natvis](jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [gdb/jobs_printers.py](gdb/jobs_printers.py) (GDB)
-- Tests: [JobsTests.cpp](tests/JobsTests.cpp)
-- Benchmark for throughput: [JobsBench.cpp](bench/JobsBench.cpp)
-- Benchmark for frame-shaped latency, `HELP` against `SUSPEND_FIBER`: [JobsFrameBench.cpp](bench/JobsFrameBench.cpp)
+- Tests: [JobsTests.cpp](tests/JobsTests.cpp), and the stress scenarios that run under any policy: [JobsStressTests.cpp](tests/JobsStressTests.cpp)
+- Benchmark for throughput: [JobsBench.cpp](bench/JobsBench.cpp) (only with `ENGINE_JOBS_ENABLE_VARIANTS`)
+- Benchmark for frame-shaped latency, `HELP` against `SUSPEND_FIBER`: [JobsFrameBench.cpp](bench/JobsFrameBench.cpp) (same)
 
 ## Model in five lines
 
@@ -26,16 +26,45 @@ Target `engine::jobs` (links `engine::core`, `engine::profile`).
   Every thread takes from that list after its own deque.
   Nothing runs on the submitter, so a job may wait for a later job of the same batch.
 
-`JobSystemDesc` picks the variants:
+`JobSystemDesc` picks the methods, and a field it leaves out takes its value from the default policy (next section):
 
-- `m_QueueType`: the deque is lock-free Chase-Lev (default), spin-locked, or one ring shared by all threads.
-- `m_WakeType`: idle workers sleep on a futex (default) or a condition variable.
-- `m_ParallelForType`: `ParallelFor` splits ranges in halves on demand (default), submits every chunk, or submits in batches.
-- `m_WaitType`: `Wait` helps with other jobs (default) or parks the waiting job's fiber.
+- `m_QueueType`: the deque is lock-free Chase-Lev (default); the benchmark set adds spin-locked, and one ring shared by all threads.
+- `m_WakeType`: idle workers sleep on a futex (default); the benchmark set adds a condition variable.
+- `m_ParallelForType`: `ParallelFor` splits ranges in halves on demand (default); the benchmark set adds one job per chunk, and batches of them.
+- `m_WaitType`: `Wait` helps with other jobs (default); the benchmark set adds parking the waiting job's fiber.
   See "Fiber wait".
 
 `SubmitBatch` queues an array of jobs built with `MakeJob` at the cost of one submit.
 What each variant costs is in [BENCHMARKS.md](BENCHMARKS.md).
+
+## Job policy: the choices as data
+
+`JobPolicy` ([JobSystem.h](JobSystem.h)) is one plain record of the run-time choices that change cost and never change results: the four methods above, `m_BlockingThreadCount` and `m_BackgroundQueueCapacity`.
+Its field defaults are the measured best mixture (Chase-Lev, futex wake, lazy binary splitting, help-while-wait, 2 blocking threads, a 1024-job background lane), so they equal what `JobSystemDesc` always defaulted to.
+
+- `DefaultJobPolicy()` is the process-wide policy a `JobSystemDesc` reads for every field it does not name.
+  `SetDefaultJobPolicy(policy)` changes it; call it before creating job systems and from one thread (it is a plain record, not an atomic).
+- `ParseJobPolicy(text, base, policy)` reads `"key=value,key=value"` over `base`.
+  Keys: `queue`, `wake`, `pfor`, `wait` (the names `JobQueueTypeName`, `JobWakeTypeName`, `ParallelForTypeName` and `JobWaitTypeName` return: `chase_lev`, `futex`, `lazy`, `help`) and the counts `blocking` and `background`.
+  It returns `false` and leaves `policy` unchanged on an unknown key, an unknown or missing value, or a method this build does not have.
+- `DescribeJobPolicy(policy, buffer, capacity)` writes the same text back (`queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024`), for logs and test names.
+- The environment variable `PRISMLAB_JOB_POLICY` holds such a text.
+  The first `DefaultJobPolicy()` read applies it, so any test, tool or editor run can change a method with no rebuild: `PRISMLAB_JOB_POLICY=blocking=0 engine_jobs_stress_tests` (PowerShell: set `$env:PRISMLAB_JOB_POLICY` first).
+  A text that does not parse is reported on stderr and ignored.
+
+### The benchmark-only methods
+
+A production build offers one configuration.
+The other methods exist to be measured (`jobs_bench`, [BENCHMARKS.md](BENCHMARKS.md)) and to test that every method gives the same results.
+They are enumerators that exist only when `JOBS_ENABLE_VARIANTS` is 1: `SPIN_LOCKED_DEQUE`, `SHARED_RING_BUFFER`, `CONDITION_VARIABLE`, `ONE_JOB_PER_CHUNK`, `ONE_JOB_PER_CHUNK_BATCHED` and `SUSPEND_FIBER`.
+
+- CMake option `ENGINE_JOBS_ENABLE_VARIANTS` sets the macro for `engine::jobs` and everything that links it.
+  It defaults to the value of `ENGINE_BUILD_TESTS`, so a test build runs the variant tests and builds `jobs_bench`, `engine_jobs_frame_bench` and `engine_jobs_burst_bench`, and a build without tests has one configuration.
+  Pass `-DENGINE_JOBS_ENABLE_VARIANTS=OFF` to a test build to run the production-only tests.
+- Only the values are gated, never the fields: `JobSystemDesc`, `JobPolicy` and `JobSystem` have one layout on every target, so there is no ODR difference between a library and a caller built either way.
+  The enumerators keep their numbers (`SPIN_LOCKED_DEQUE` is 0, `CHASE_LEV_DEQUE` is 1, ...) in both builds.
+- A value the build does not have (a cast integer, a policy made elsewhere) runs as the production method, and its name prints as `unknown`; `ParseJobPolicy` rejects the names of absent methods.
+- The code that serves the absent methods is still compiled but unreachable (`UsesSharedRing` and its siblings in [JobSystem.cpp](JobSystem.cpp) answer false), so the queue, ring and fiber rows keep one layout.
 
 ## All usages
 
@@ -288,7 +317,7 @@ Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2
 
 ## Fiber wait (`JobWaitType::SUSPEND_FIBER`)
 
-Opt-in, off by default: on the measured suite it is slower than helping (numbers and verdict in [BENCHMARKS.md](BENCHMARKS.md), "Fiber wait").
+Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default: on the measured suite it is slower than helping (numbers and verdict in [BENCHMARKS.md](BENCHMARKS.md), "Fiber wait").
 What it buys is bounded stacks.
 With `HELP`, a job that waits runs the next job on top of its own frame.
 So a wait inside a wait inside a wait nests stacks.
@@ -352,6 +381,7 @@ A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](B
 - A new parallel helper: build it on `ParallelFor` so waiting, zone names and inline mode come for free (for example `ParallelForEach` over a `std::vector`).
 - A different queue: change `JobQueue` in [JobSystemTypes.h](JobSystemTypes.h), and `TryPopJob` and `SubmitJob` in [JobSystem.cpp](JobSystem.cpp) only.
   The public vocabulary stays.
+- A new method or policy field: add the enumerator behind `JOBS_ENABLE_VARIANTS` (a method that is not the measured best), add its row to the name tables at the end of [JobSystem.cpp](JobSystem.cpp), and add it to the lists at the top of the variant section in [JobsTests.cpp](tests/JobsTests.cpp) so every loop covers it.
 - Job dependencies: submit the dependent job from the first job's last line.
   Or build the dependency order with `engine::graph` and submit the jobs in that order.
 
