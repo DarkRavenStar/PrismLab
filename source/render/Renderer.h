@@ -37,6 +37,8 @@ bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs);
 // <folder of the executable>/shaders
 void DefaultShaderDirectory(char* out, u32 size);
 
+constexpr u32 NO_GEOMETRY_VERSION = 0xffffffffu;  // a renderer that has uploaded no mesh geometry yet
+
 // Replaces the fixed forward pixel shader with a compiled material (MaterialProgram.h): the pipeline, and the bytes of the
 // material parameter block that go to fragment uniform slot 0 (the frame constants then move to slot 1).
 constexpr u32 MATERIAL_TEXTURE_SLOT_COUNT = 4;  // texture + sampler pairs per material, fragment set 2
@@ -75,14 +77,10 @@ struct Renderer
     BufferHandle m_InstanceRows;  // per-draw-order list of instance rows (instance-rate vertex attribute)
     u32 m_VertexBytes = 0;
     u32 m_IndexBytes = 0;
-    // Rows of MeshTable::m_Vertices / m_Indices the GPU buffers already hold: the table only appends, so a new mesh uploads
-    // only its tail (0 after the buffer was recreated, which holds nothing).
-    u64 m_MirroredVertexCount = 0;
-    u64 m_MirroredIndexCount = 0;
     u32 m_InstanceCapacity = 0;  // rows
     u32 m_MaterialBytes = 0;
     u32 m_InstanceRowsCapacity = 0;
-    u32 m_GeometryVersion = 0xffffffffu;
+    u32 m_GeometryVersion = NO_GEOMETRY_VERSION;  // MeshTable::m_GeometryVersion the GPU buffers hold; later changes come from its log
     u32 m_MaterialVersion = 0xffffffffu;
     FrameGraph m_FrameGraph;  // rebuilt every frame
     FrameGraphPool m_FrameGraphPool;  // transient texture slots, persists across frames

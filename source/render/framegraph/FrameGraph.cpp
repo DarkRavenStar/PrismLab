@@ -3,6 +3,7 @@
 #include "FrameGraph.h"
 
 #include <algorithm>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <span>
@@ -16,20 +17,25 @@
 
 namespace render
 {
-FrameGraphAliasingPlan PlanAliasing
+void PlanAliasing
 (
     const FrameGraph& graph,
     const std::vector<u64>& slotBytes,
-    const std::vector<u64>& slotAlignments
+    const std::vector<u64>& slotAlignments,
+    FrameGraphAliasingPlan& plan,
+    FrameGraphAliasingScratch& scratch
 )
 {
     const size_t slotCount = slotBytes.size();
-    FrameGraphAliasingPlan plan;
     plan.m_Offsets.assign(slotCount, 0);
     plan.m_IsPlaced.assign(slotCount, 0);
+    plan.m_TotalBytes = 0;
+    plan.m_UnaliasedBytes = 0;
     // Lifetime of a slot: the union of the compiled-pass ranges of the textures assigned to it this frame.
-    std::vector<i32> first(slotCount, -1);
-    std::vector<i32> last(slotCount, -1);
+    std::vector<i32>& first = scratch.m_FirstCompiledPass;
+    std::vector<i32>& last = scratch.m_LastCompiledPass;
+    first.assign(slotCount, -1);
+    last.assign(slotCount, -1);
     for (const FrameGraphTextureRecord& record : graph.m_Textures)
     {
         if (record.m_PoolSlot < 0 || static_cast<size_t>(record.m_PoolSlot) >= slotCount || record.m_FirstCompiledPass < 0)
@@ -40,7 +46,8 @@ FrameGraphAliasingPlan PlanAliasing
         first[slot] = first[slot] < 0 ? record.m_FirstCompiledPass : std::min(first[slot], record.m_FirstCompiledPass);
         last[slot] = std::max(last[slot], record.m_LastCompiledPass);
     }
-    std::vector<u32> order;
+    std::vector<u32>& order = scratch.m_Order;
+    order.clear();
     for (u32 slot = 0; slot < slotCount; ++slot)
     {
         if (first[slot] >= 0 && slotBytes[slot] > 0)
@@ -57,12 +64,14 @@ FrameGraphAliasingPlan PlanAliasing
             return slotBytes[a] != slotBytes[b] ? slotBytes[a] > slotBytes[b] : a < b;
         }
     );
-    std::vector<u32> placed;
+    std::vector<u32>& placed = scratch.m_Placed;
+    std::vector<u64>& candidates = scratch.m_Candidates;
+    placed.clear();
     for (const u32 slot : order)
     {
         const u64 alignment = std::max<u64>(1, slot < slotAlignments.size() ? slotAlignments[slot] : 1);
         // Candidate offsets: 0 and the end of every placed slot that is alive at the same time.
-        std::vector<u64> candidates = { 0 };
+        candidates.assign(1, 0);
         for (const u32 other : placed)
         {
             const bool overlapsInTime = first[slot] <= last[other] && first[other] <= last[slot];
@@ -94,7 +103,6 @@ FrameGraphAliasingPlan PlanAliasing
         plan.m_UnaliasedBytes += slotBytes[slot];
         placed.push_back(slot);
     }
-    return plan;
 }
 
 const char* LoadOpName(LoadOp op)
@@ -744,15 +752,24 @@ bool Contains(std::span<const FrameGraphTexture> list, FrameGraphTexture texture
     return false;
 }
 
+// Error path only. `pass` and `texture` already live in the graph's storage (or are literals); the message is formatted and
+// copied there, so the row stays plain data.
 void AddDiagnostic(
     FrameGraph& graph,
     FrameGraphDiagnostic::Code code,
-    const std::string& pass,
-    const std::string& texture,
-    const std::string& message
+    const char* pass,
+    const char* texture,
+    const char* format,
+    ...
 )
 {
-    graph.m_Diagnostics.push_back({ code, pass, texture, message });
+    constexpr size_t DIAGNOSTIC_MESSAGE_BYTES = 256;  // longer messages are cut
+    char message[DIAGNOSTIC_MESSAGE_BYTES];
+    va_list arguments;
+    va_start(arguments, format);
+    std::vsnprintf(message, sizeof(message), format, arguments);
+    va_end(arguments);
+    graph.m_Diagnostics.push_back({ .m_Code = code, .m_PassName = pass, .m_TextureName = texture, .m_Message = CopyName(graph, message) });
 }
 
 bool HaveSameSizeAndFormat(const FrameGraphTextureDesc& a, const FrameGraphTextureDesc& b)
@@ -1222,7 +1239,9 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
                     FrameGraphDiagnostic::Code::READ_BEFORE_WRITE,
                     p.m_Name,
                     texture.m_Desc.m_DebugName,
-                    std::string("'") + p.m_Name + "' reads '" + texture.m_Desc.m_DebugName + "' before any pass writes it"
+                    "'%s' reads '%s' before any pass writes it",
+                    p.m_Name,
+                    texture.m_Desc.m_DebugName
                 );
             }
         }
@@ -1236,7 +1255,9 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
                     FrameGraphDiagnostic::Code::FEEDBACK_LOOP,
                     p.m_Name,
                     graph.m_Textures[s.m_Index].m_Desc.m_DebugName,
-                    std::string("'") + p.m_Name + "' samples '" + graph.m_Textures[s.m_Index].m_Desc.m_DebugName + "' while writing it"
+                    "'%s' samples '%s' while writing it",
+                    p.m_Name,
+                    graph.m_Textures[s.m_Index].m_Desc.m_DebugName
                 );
             }
         }
@@ -1257,7 +1278,9 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
                     FrameGraphDiagnostic::Code::READ_BEFORE_WRITE,
                     p.m_Name,
                     buffer.m_Desc.m_DebugName,
-                    std::string("'") + p.m_Name + "' reads buffer '" + buffer.m_Desc.m_DebugName + "' before any pass writes it"
+                    "'%s' reads buffer '%s' before any pass writes it",
+                    p.m_Name,
+                    buffer.m_Desc.m_DebugName
                 );
             }
             if (ContainsBuffer(GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers), r) && p.m_Type == FrameGraphPassType::RENDER)
@@ -1268,7 +1291,9 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
                     FrameGraphDiagnostic::Code::FEEDBACK_LOOP,
                     p.m_Name,
                     buffer.m_Desc.m_DebugName,
-                    std::string("render pass '") + p.m_Name + "' reads and writes buffer '" + buffer.m_Desc.m_DebugName + "'"
+                    "render pass '%s' reads and writes buffer '%s'",
+                    p.m_Name,
+                    buffer.m_Desc.m_DebugName
                 );
             }
         }
@@ -1644,9 +1669,9 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
     return true;
 }
 
-std::vector<u32> TrimPool(FrameGraphPool& pool)
+void TrimPool(FrameGraphPool& pool, std::vector<u32>& released)
 {
-    std::vector<u32> released;
+    released.clear();
     for (u32 s = 0; s < pool.m_Slots.size(); ++s)
     {
         FrameGraphPoolSlot& slot = pool.m_Slots[s];
@@ -1657,7 +1682,6 @@ std::vector<u32> TrimPool(FrameGraphPool& pool)
             released.push_back(s);
         }
     }
-    return released;
 }
 
 // ------------------------------------------------------------------------------------------------ looking at it
@@ -1665,7 +1689,11 @@ FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
 {
     FrameGraphDebugView view;
     view.m_Stats = graph.m_Stats;
-    view.m_Diagnostics = graph.m_Diagnostics;
+    view.m_Diagnostics.reserve(graph.m_Diagnostics.size());
+    for (const FrameGraphDiagnostic& d : graph.m_Diagnostics)
+    {
+        view.m_Diagnostics.push_back({ .m_Code = d.m_Code, .m_PassName = d.m_PassName, .m_TextureName = d.m_TextureName, .m_Message = d.m_Message });
+    }
     core::Array<FrameGraphTexture> list(core::HeapAllocator());
     for (const FrameGraphPassRecord& passRecord : graph.m_Passes)
     {
@@ -1962,7 +1990,7 @@ std::string DescribeFrameGraph(const FrameGraph& graph)
         stats.m_ErrorCount
     );
     out += line;
-    for (const FrameGraphDiagnostic& d : view.m_Diagnostics)
+    for (const FrameGraphDebugDiagnostic& d : view.m_Diagnostics)
     {
         out += "ERROR: " + d.m_Message + "\n";
     }

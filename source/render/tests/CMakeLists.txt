@@ -1,0 +1,179 @@
+# source/render/tests/CMakeLists.txt
+# The test targets and CTest entries of source/render: host-free doctest programs, the frame graph benchmark, and (with the apps)
+# the GPU test programs and the prismlab_render picture cases. Every target keeps the name it had in source/render/CMakeLists.txt.
+# Variables and targets of the parent folder that this file uses: PRISMLAB_RENDER_SOURCE_DIRECTORY, prismlab::render_gpu,
+# prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(tests)).
+if(PRISMLAB_BUILD_TESTS)
+    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp LIBS prismlab::render_import engine::core_study)
+    target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/shaders")
+
+    # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
+    engine_add_benchmark(prismlab_render_dod_parallel_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/bench/DodParallelBench.cpp LIBS prismlab::render_core)
+endif()
+
+if(PRISMLAB_BUILD_APPS)
+    if(PRISMLAB_BUILD_TESTS)
+        engine_add_tests(prismlab_render_ui_tests SOURCES StatsPanelTests.cpp LIBS prismlab::render_ui)
+        target_include_directories(prismlab_render_ui_tests PRIVATE ${PRISMLAB_RENDER_SOURCE_DIRECTORY})
+    endif()
+    # Host-free tests of the frame graph executor's plan walk (imported textures only, so no device call).
+    if(PRISMLAB_BUILD_TESTS)
+        engine_add_tests(prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp LIBS prismlab::render_gpu)
+    endif()
+
+    if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_APP)
+        # Every GPU test goes through these two functions, so the rules about skipping, locking and time limits live
+        # in one place: exit code 77 = SKIP (no such device, or shaders not compiled), RESOURCE_LOCK gpu = one device at a time
+        # (check.py counts the tests that carry it), and a time limit so a hung device cannot hold the machine.
+        set(PRISMLAB_GPU_BACKENDS direct3d12 sdlgpu-vulkan vulkan)  # SDL GPU on Direct3D 12, SDL GPU on Vulkan, native Vulkan
+        set(PRISMLAB_GPU_SKIP_EXIT_CODE 77)
+        set(PRISMLAB_GPU_TEST_TIMEOUT_SECONDS 60)
+        set(PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS 120)  # the viewer pictures render several frames
+        # One CTest entry:  prismlab_add_gpu_case(<test name> COMMAND <exe> <args...> [TIMEOUT s] [ENVIRONMENT VAR=value])
+        function(prismlab_add_gpu_case name)
+            cmake_parse_arguments(ARG "" "TIMEOUT;ENVIRONMENT" "COMMAND" ${ARGN})
+            if(NOT ARG_TIMEOUT)
+                set(ARG_TIMEOUT ${PRISMLAB_GPU_TEST_TIMEOUT_SECONDS})
+            endif()
+            add_test(NAME ${name} COMMAND ${ARG_COMMAND})
+            set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE ${PRISMLAB_GPU_SKIP_EXIT_CODE} TIMEOUT ${ARG_TIMEOUT} RESOURCE_LOCK gpu)
+            if(ARG_ENVIRONMENT)
+                set_tests_properties(${name} PROPERTIES ENVIRONMENT "${ARG_ENVIRONMENT}")
+            endif()
+        endfunction()
+        # A GPU test program and one CTest entry per backend (<NAME_PREFIX>_<backend>, run as `<exe> --backend <backend>`):
+        #   prismlab_add_gpu_test(<exe> SOURCES a.cpp NAME_PREFIX <prefix> [LIBS ...] [DEFINITIONS ...])
+        function(prismlab_add_gpu_test target)
+            cmake_parse_arguments(ARG "" "NAME_PREFIX" "SOURCES;LIBS;DEFINITIONS" ${ARGN})
+            add_executable(${target} ${ARG_SOURCES})
+            target_link_libraries(${target} PRIVATE engine::quiet_crash_dialogs prismlab::render_gpu prismlab_render_gpu_test_support ${ARG_LIBS})
+            if(ARG_DEFINITIONS)
+                target_compile_definitions(${target} PRIVATE ${ARG_DEFINITIONS})
+            endif()
+            engine_target_warnings(${target})
+            engine_embed_manifest(${target})
+            if(TARGET prismlab_render_shaders)  # without Python no shader target exists and configure must not fail
+                add_dependencies(${target} prismlab_render_shaders)
+            endif()
+            foreach(backend ${PRISMLAB_GPU_BACKENDS})
+                prismlab_add_gpu_case(${ARG_NAME_PREFIX}_${backend} COMMAND ${target} --backend ${backend})
+            endforeach()
+        endfunction()
+
+        # The pictures prismlab_render checks against stored images (tolerance in RenderTool.cpp), on every backend.
+        # Each row (fields separated by |): test name infix | option | golden image | time limit | whether the vulkan "without all tiers" run exists.
+        #   golden:        the preview sphere
+        #   viewer_golden: the PBR model viewer, a grid of spheres (metallic x roughness) lit by the procedural sky (image based lighting)
+        #   viewer_lights: direct lights, the lit grid with the sky's sun as a shadow-casting directional light
+        #   viewer_alpha:  blended panes sorted back to front, a masked card with a cut-out shadow
+        #   viewer_normal: MikkTSpace tangents, the normal-mapped sphere against its image and against the derivative frame
+        #   viewer_coat:   texture transforms (UV set 1, scale, rotation, offset, sampler wrap) and clearcoat
+        set(
+            PRISMLAB_RENDER_PICTURES
+            "golden|--golden-check|preview_sphere.png|${PRISMLAB_GPU_TEST_TIMEOUT_SECONDS}|OFF"
+            "viewer_golden|--viewer-golden|viewer_material_grid.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|OFF"
+            "viewer_lights_golden|--viewer-lights-golden|viewer_lit_grid.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|ON"
+            "viewer_alpha_golden|--viewer-alpha-golden|viewer_alpha_blend.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|ON"
+            "viewer_normal_golden|--viewer-normal-golden|viewer_normal_map.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|OFF"
+            "viewer_coat_golden|--viewer-coat-golden|viewer_clearcoat_transform.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|ON"
+        )
+        foreach(picture IN LISTS PRISMLAB_RENDER_PICTURES)
+            string(REPLACE "|" ";" picture "${picture}")
+            list(GET picture 0 pictureName)
+            list(GET picture 1 pictureOption)
+            list(GET picture 2 pictureFile)
+            list(GET picture 3 pictureTimeout)
+            foreach(backend ${PRISMLAB_GPU_BACKENDS})
+                prismlab_add_gpu_case(
+                    prismlab_render_${pictureName}_${backend} TIMEOUT ${pictureTimeout}
+                    COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/golden/${pictureFile}" --backend ${backend}
+                )
+            endforeach()
+        endforeach()
+        # The native Vulkan pictures again with the frame graph's planned barriers (PRISMLAB_PLANNED_BARRIERS=1): the same stored
+        # images must match with the switch on, and the run fails if a planned layout disagreed with the backend's tracking.
+        foreach(picture IN LISTS PRISMLAB_RENDER_PICTURES)
+            string(REPLACE "|" ";" picture "${picture}")
+            list(GET picture 0 pictureName)
+            list(GET picture 1 pictureOption)
+            list(GET picture 2 pictureFile)
+            list(GET picture 3 pictureTimeout)
+            prismlab_add_gpu_case(
+                prismlab_render_${pictureName}_vulkan_planned TIMEOUT ${pictureTimeout}
+                COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/golden/${pictureFile}" --backend vulkan
+                ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
+            )
+        endforeach()
+        if(PRISMLAB_BUILD_TESTS)
+            # Native Vulkan with each capability tier forced off (and all of them at once): the fallback paths must give the same
+            # pictures and the same culling result as the tiers.
+            foreach(picture IN LISTS PRISMLAB_RENDER_PICTURES)
+                string(REPLACE "|" ";" picture "${picture}")
+            list(GET picture 0 pictureName)
+                list(GET picture 1 pictureOption)
+                list(GET picture 2 pictureFile)
+                list(GET picture 3 pictureTimeout)
+                list(GET picture 4 pictureWithoutAll)
+                if(pictureWithoutAll)
+                    prismlab_add_gpu_case(
+                        prismlab_render_${pictureName}_vulkan_without_all TIMEOUT ${pictureTimeout}
+                        COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/golden/${pictureFile}" --backend vulkan --disable-tier all
+                    )
+                endif()
+            endforeach()
+            prismlab_add_gpu_case(prismlab_render_caps_vulkan COMMAND prismlab_render --caps --backend vulkan)
+
+            # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
+            prismlab_add_gpu_test(prismlab_render_material_gpu_tests SOURCES MaterialGpuTest.cpp NAME_PREFIX prismlab_render_material_golden)
+            # GPU-driven culling against the CPU path, per backend.
+            prismlab_add_gpu_test(prismlab_render_gpu_cull_gpu_tests SOURCES GpuCullTest.cpp NAME_PREFIX prismlab_render_gpu_cull)
+            # Uploads through the ring (bands larger than the ring, many recycles, RGBA16F and BC7 readback, stale destinations), per backend.
+            prismlab_add_gpu_test(prismlab_render_upload_gpu_tests SOURCES UploadGpuTest.cpp NAME_PREFIX prismlab_render_upload)
+            # Frame graph prepare jobs through the executor and RenderScene: job counts, culled passes, plan order, device thread; per backend.
+            prismlab_add_gpu_test(
+                prismlab_render_frame_prepare_gpu_tests SOURCES FrameGraphPrepareGpuTest.cpp NAME_PREFIX prismlab_render_frame_prepare
+            )
+            # Resource caps, bindless slot lifetime inside a frame and the validation message count, per backend.
+            prismlab_add_gpu_test(
+                prismlab_render_device_limits_gpu_tests SOURCES DeviceLimitsGpuTest.cpp NAME_PREFIX prismlab_render_device_limits
+                LIBS prismlab_vulkan_thirdparty
+            )
+            # The same on native Vulkan with the validation layer loaded when installed; any message it reports fails the test.
+            prismlab_add_gpu_case(
+                prismlab_render_device_limits_vulkan_validation
+                COMMAND prismlab_render_device_limits_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
+            )
+            # Hi-Z occlusion culling: conservative (never culls what the picture shows), per backend.
+            prismlab_add_gpu_test(prismlab_render_occlusion_gpu_tests SOURCES OcclusionGpuTest.cpp NAME_PREFIX prismlab_render_occlusion)
+            # MSDF canvas text at 0.25x, 1x and 8x: CPU reference, GPU and stored goldens, per backend.
+            prismlab_add_gpu_test(
+                prismlab_render_text_gpu_tests SOURCES MsdfTextGpuTest.cpp NAME_PREFIX prismlab_render_text_golden LIBS engine::jobs
+                DEFINITIONS
+                    PRISMLAB_TEST_FONT="${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf"
+                    PRISMLAB_TEXT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
+            )
+            # GPU culling and Hi-Z occlusion with the frame graph's planned barriers (native Vulkan): the same checks must pass.
+            prismlab_add_gpu_case(
+                prismlab_render_gpu_cull_vulkan_planned COMMAND prismlab_render_gpu_cull_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
+            )
+            prismlab_add_gpu_case(
+                prismlab_render_occlusion_vulkan_planned COMMAND prismlab_render_occlusion_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
+            )
+            # The tiers off, for the programs that report a culling result.
+            foreach(tier bindless buffer-address indirect-count transient aliasing async-compute timestamps pipeline-cache all)
+                prismlab_add_gpu_case(
+                    prismlab_render_golden_vulkan_without_${tier}
+                    COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/golden/preview_sphere.png" --backend vulkan --disable-tier ${tier}
+                )
+                prismlab_add_gpu_case(
+                    prismlab_render_gpu_cull_vulkan_without_${tier} COMMAND prismlab_render_gpu_cull_gpu_tests --backend vulkan --disable-tier ${tier}
+                )
+                prismlab_add_gpu_case(
+                    prismlab_render_occlusion_vulkan_without_${tier} COMMAND prismlab_render_occlusion_gpu_tests --backend vulkan --disable-tier ${tier}
+                )
+            endforeach()
+        endif()
+        add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)
+        set_tests_properties(prismlab_render_stress_bench PROPERTIES TIMEOUT 60 RESOURCE_LOCK gpu)
+    endif()
+endif()

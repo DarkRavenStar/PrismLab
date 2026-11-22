@@ -16,6 +16,13 @@ namespace
                                       static_cast<size_t>(alignment));
     }
 
+    void* HeapAllocateZeroed(void* context, u64 size, u64 alignment)
+    {
+        CORE_ASSERT(core::IsPowerOfTwo(alignment));
+        return mi_heap_zalloc_aligned(static_cast<mi_heap_t*>(context), static_cast<size_t>(size ? size : 1),
+                                      static_cast<size_t>(alignment));
+    }
+
     bool HeapResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
     {
         MARK_UNUSED(context);
@@ -37,6 +44,7 @@ namespace
         .m_Allocate = HeapAllocate,
         .m_Resize = HeapResize,
         .m_Free = HeapFree,
+        .m_AllocateZeroed = HeapAllocateZeroed,
     };
 }  // namespace
 

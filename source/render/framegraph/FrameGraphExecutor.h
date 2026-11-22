@@ -30,6 +30,9 @@ struct FrameGraphExecutorScratch
     std::vector<TextureDesc> m_SlotDescs;
     std::vector<u64> m_SlotOffsets;  // aliasing tier: per pool slot, its offset in the block
     std::vector<ResourceTransition> m_Transitions;  // planned barriers: one compiled pass's rows, resolved to device handles
+    FrameGraphAliasingPlan m_AliasingPlan;  // aliasing tier: PlanAliasing's output, reused each frame
+    FrameGraphAliasingScratch m_AliasingScratch;  // and its working arrays
+    std::vector<u32> m_ReleasedSlots;  // TrimGpuPool: the pool slots TrimPool released
 };
 
 // The GPU textures of the pool slots, parallel to FrameGraphPool::m_Slots.

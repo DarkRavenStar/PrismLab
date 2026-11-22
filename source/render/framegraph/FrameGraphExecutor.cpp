@@ -124,7 +124,8 @@ bool PlaceAliasedSlots
         alignments[slotIndex] = requirements.m_Alignment;
         memoryTypeBits &= requirements.m_MemoryTypeBits;
     }
-    const FrameGraphAliasingPlan plan = PlanAliasing(graph, bytes, alignments);
+    PlanAliasing(graph, bytes, alignments, scratch.m_AliasingPlan, scratch.m_AliasingScratch);
+    const FrameGraphAliasingPlan& plan = scratch.m_AliasingPlan;
     std::vector<u64>& offsets = scratch.m_SlotOffsets;
     offsets.assign(slotCount, NOT_IN_BLOCK);
     for (size_t slotIndex = 0; slotIndex < slotCount; ++slotIndex)
@@ -422,7 +423,9 @@ FrameGraphExecuteResult ExecuteFrameGraph(
 
 void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device)
 {
-    for (const u32 slot : TrimPool(pool))
+    std::vector<u32>& released = gpuPool.m_Scratch.m_ReleasedSlots;
+    TrimPool(pool, released);
+    for (const u32 slot : released)
     {
         if (slot < gpuPool.m_Textures.size())
         {

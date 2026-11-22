@@ -9,13 +9,15 @@
 // The last line of each rule is "Checked by: clang-format | codeformat | review".
 // ====================================================================================================================
 
-// [header.incl.order] A .cpp has four include groups, with a blank line between groups.
+// [header.incl.order] A .cpp has the six include groups of CodingStandard.h, with a blank line between groups.
 //   Group 1: its own header.
 //   Group 2: standard library.
-//   Group 3: other libraries (none here).
-//   Group 4: project headers.
+//   Group 3: other angled headers (C library, operating system, SDK): none here.
+//   Group 4: third-party headers: none here.
+//   Group 5: same-folder headers.
+//   Group 6: project headers: none here.
 //   Each group is sorted.
-// Checked by: clang-format (IncludeBlocks: Regroup, IncludeCategories).
+// Checked by: tools/include_order.py --check and clang-format (IncludeBlocks: Regroup, IncludeCategories).
 #include "CodingStandard.h"
 
 #include <cstdio>

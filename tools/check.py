@@ -242,6 +242,27 @@ def generated_catalogue_check(preset):
     return 0, f"generated catalogue in {libraries[0].relative_to(ROOT).as_posix()}: {defined[0].strip()}"
 
 
+def reconfigure_stale_cache(preset, info, arguments, out):
+    """After a successful configure of an MSVC-family preset: when CMakeCache.txt names a linker, librarian or compiler of another
+    Visual Studio than the pinned one, deletes the preset's build folder and configures once more (logged in the step output), so a
+    stale cache can never link objects of one MSVC with the linker of another (LNK1107). Returns
+    (exit code, output, note with the MSVC version used)."""
+    foreign, version = TOOLCHAINS.stale_cache_report(preset)
+    if foreign:
+        listing = "; ".join(f"{name}={path}" for name, path in foreign.items())
+        out += f"\n--- {preset}: the cache names tools outside the pinned Visual Studio ({listing}); deleting build/{preset} and configuring again\n"
+        TOOLCHAINS.remove_build_folder(preset)
+        code, again = TOOLCHAINS.invoke(preset, arguments, ROOT, info, STEP_TIMEOUT_SECONDS["configure"])
+        out += again
+        if code != 0:
+            return code, out, ""
+        foreign, version = TOOLCHAINS.stale_cache_report(preset)
+        if foreign:
+            listing = "; ".join(f"{name}={path}" for name, path in foreign.items())
+            return 1, out + f"\n--- {preset}: tools outside the pinned Visual Studio remain after a clean configure ({listing}); see build/vs-install.txt\n", ""
+    return 0, out, f"MSVC {version}" if version else ""
+
+
 def check_compiler(preset, config, skip, verbose, samples=None, require=(), allow_missing=()):
     """Returns (cells {step: PASS|FAIL|SKIP|n/a}, seconds, failure output text, note, step seconds {step: s})."""
     cells = {step: "SKIP" for step in BUILD_STEPS}
@@ -258,6 +279,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
     step_seconds = {}
     wsl = bool(info["wsl"])
     note = ""
+    toolchain_note = ""  # the MSVC version the configured folder uses (reconfigure_stale_cache)
     test_cell = "PASS"
     extra_text = []  # the skipped-test note (not a failure) and failure blocks the test judgement added (start with '---')
     for step in BUILD_STEPS:
@@ -279,6 +301,8 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
             if is_ready:
                 code, out = TOOLCHAINS.invoke(preset, arguments, ROOT, info, STEP_TIMEOUT_SECONDS[step])
                 out = host_log + "\n" + out if host_log else out
+                if code == 0:
+                    code, out, toolchain_note = reconfigure_stale_cache(preset, info, arguments, out)
             else:
                 code, out = 1, host_log
         elif step == "build":
@@ -323,6 +347,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
             broken = step in ("configure", "build")
         elif verbose:
             print(out)
+    note = "; ".join(part for part in (toolchain_note, note) if part)
     return cells, time.time() - start, "\n".join(failures + [t for t in extra_text if not t.startswith("---")]), note, step_seconds
 
 
@@ -450,12 +475,16 @@ def tools_step():
         output += result.stdout + result.stderr
         code += result.returncode != 0
         ran.append("vscode unit tests")
+    result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "toolchains.py"), "selftest"], cwd=ROOT)
+    output += result.stdout + result.stderr
+    code += result.returncode != 0
+    ran.append("toolchains selftest")
     summary = "ran: " + ", ".join(ran) + ("; skipped: " + "; ".join(skipped) if skipped else "")
     return code, summary + "\n" + output
 
 
 def lint_step():
-    """Layer check, integration lint, reflected-type lint and comment-name lint (tools/check_*.py), each with its selftest."""
+    """Layer check, integration lint, reflected-type lint and comment-name lint (tools/check_*.py), each with its selftest, and the include rule (tools/include_order.py --selftest and --check)."""
     output, code = "", 0
     # Every option the documentation promises must be on the parser (2026-11-18: --require was documented but never added).
     helped = run_limited([sys.executable, "-I", str(Path(__file__).resolve()), "--help"])
@@ -463,10 +492,14 @@ def lint_step():
     if helped.returncode != 0 or missing:
         output += f"check --help is missing options {missing} (exit {helped.returncode})\n"
         code += 1
-    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "check_comment_identifiers.py", "window_watch.py"):
+    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "check_comment_identifiers.py", "include_order.py", "window_watch.py"):
         result = run_limited([sys.executable, "-I", str(ROOT / "tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode
+    # The include rule ([header.incl.order]): quoted project and third-party headers, six groups (tools/include_order.py).
+    result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "include_order.py"), "--check"])
+    output += result.stdout + result.stderr
+    code += result.returncode
     return code, output
 
 

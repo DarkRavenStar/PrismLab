@@ -1,16 +1,60 @@
 // source/render/tests/FrameGraphTests.cpp
 // Host-free tests of the frame graph planning: culling, read-before-write validation, pass merging, load / store ops,
 // attachment bytes, pool aliasing and reuse across frames, the debug view, the usage table and the planned transitions.
+#include <atomic>
+#include <cstdlib>
+#include <cstring>
+#include <new>
 #include <string>
 
 #include "doctest/doctest.h"
 
+#include "core/Arena.h"
 #include "render/framegraph/FrameGraph.h"
 
 using namespace render;
 
 namespace
 {
+// Counts the global heap allocations of this test executable while m_IsCounting is set. The replaced operator new
+// below forwards to malloc, so every other test behaves as before; only the frame-graph allocation test turns counting on.
+// The test binary runs its cases on one thread, so a plain counter would do, atomics only keep a stray thread from tearing it.
+struct HeapAllocationCounter
+{
+    std::atomic<bool> m_IsCounting{ false };
+    std::atomic<u64> m_Count{ 0 };
+};
+
+HeapAllocationCounter g_HeapCounter;
+
+void* CountedAllocate(std::size_t size, std::size_t alignment)
+{
+    if (g_HeapCounter.m_IsCounting.load(std::memory_order_relaxed))
+    {
+        g_HeapCounter.m_Count.fetch_add(1, std::memory_order_relaxed);
+    }
+    void* memory = nullptr;
+#if defined(_WIN32)
+    memory = _aligned_malloc(size == 0 ? 1 : size, alignment);
+#else
+    memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
+#endif
+    if (memory == nullptr)
+    {
+        throw std::bad_alloc();
+    }
+    return memory;
+}
+
+void CountedFree(void* memory)
+{
+#if defined(_WIN32)
+    _aligned_free(memory);
+#else
+    std::free(memory);
+#endif
+}
+
 constexpr u32 TEXTURE_WIDTH = 256;
 constexpr u32 TEXTURE_HEIGHT = 128;
 constexpr u64 RGBA8_BYTES = static_cast<u64>(TEXTURE_WIDTH) * TEXTURE_HEIGHT * 4;
@@ -71,6 +115,68 @@ void BuildPreviewGraph(FrameGraph& graph, bool hasReadback)
     }
 }
 }  // namespace
+
+// Replacement global allocation functions (the whole test executable): count, then allocate. The default alignment goes through
+// the same path so one release function matches every form.
+void* operator new(std::size_t size)
+{
+    return CountedAllocate(size, alignof(std::max_align_t));
+}
+
+void* operator new[](std::size_t size)
+{
+    return CountedAllocate(size, alignof(std::max_align_t));
+}
+
+void* operator new(std::size_t size, std::align_val_t alignment)
+{
+    return CountedAllocate(size, static_cast<std::size_t>(alignment));
+}
+
+void* operator new[](std::size_t size, std::align_val_t alignment)
+{
+    return CountedAllocate(size, static_cast<std::size_t>(alignment));
+}
+
+void operator delete(void* memory) noexcept
+{
+    CountedFree(memory);
+}
+
+void operator delete[](void* memory) noexcept
+{
+    CountedFree(memory);
+}
+
+void operator delete(void* memory, std::size_t) noexcept
+{
+    CountedFree(memory);
+}
+
+void operator delete[](void* memory, std::size_t) noexcept
+{
+    CountedFree(memory);
+}
+
+void operator delete(void* memory, std::align_val_t) noexcept
+{
+    CountedFree(memory);
+}
+
+void operator delete[](void* memory, std::align_val_t) noexcept
+{
+    CountedFree(memory);
+}
+
+void operator delete(void* memory, std::size_t, std::align_val_t) noexcept
+{
+    CountedFree(memory);
+}
+
+void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
+{
+    CountedFree(memory);
+}
 
 TEST_CASE("PreviewIsOneRenderPassAndStoresOnlyTheColour")
 {
@@ -244,7 +350,7 @@ TEST_CASE("ReadBeforeWriteIsAnError")
     CHECK(!CompileFrameGraph(graph, pool));
     const FrameGraphDiagnostic* diagnostic = FindDiagnostic(graph, FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
     REQUIRE(diagnostic != nullptr);
-    CHECK((diagnostic->m_PassName == "Compose" && diagnostic->m_TextureName == "Blur"));
+    CHECK((std::strcmp(diagnostic->m_PassName, "Compose") == 0 && std::strcmp(diagnostic->m_TextureName, "Blur") == 0));
     CHECK(graph.m_Stats.m_ErrorCount >= 1);
 }
 
@@ -1158,4 +1264,30 @@ TEST_CASE("MergedPassesShareOneSetOfTransitions")
         { -1, false, target.m_Index, colorReadWrite, EXIT },
     };
     CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
+}
+
+TEST_CASE("ASteadyFrameDeclaresAndCompilesWithoutHeapAllocations")
+{
+    // The per-frame arena the real renderer passes down (core::GetFrameAllocator), here over a static buffer so it cannot touch
+    // the heap itself.
+    static u8 frameMemory[256 * 1024];
+    core::Arena frameArena = core::CreateArenaFromBuffer(frameMemory, sizeof(frameMemory));
+    const core::Allocator frame = core::ArenaAllocator(frameArena);
+    FrameGraph graph;
+    FrameGraphPool pool;
+
+    // Frame 1 grows every persistent array (graph rows, pool slots, storage pages); it may allocate.
+    BuildPreviewGraph(graph, true);
+    REQUIRE(CompileFrameGraph(graph, pool, frame));
+    core::ResetArena(frameArena);
+
+    // Frame 2 is identical: nothing may reach the heap between ResetFrameGraph and the end of CompileFrameGraph.
+    g_HeapCounter.m_Count.store(0);
+    g_HeapCounter.m_IsCounting.store(true);
+    BuildPreviewGraph(graph, true);  // starts with ResetFrameGraph
+    const bool isCompiled = CompileFrameGraph(graph, pool, frame);
+    g_HeapCounter.m_IsCounting.store(false);
+    CHECK(isCompiled);
+    CHECK(g_HeapCounter.m_Count.load() == 0);
+    core::DestroyArena(frameArena);
 }

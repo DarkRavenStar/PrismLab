@@ -1,6 +1,7 @@
 // source/render/tests/FrameGraphComputeTests.cpp
 // Host-free tests of the frame graph's compute and transfer passes: buffers as graph resources, storage textures, culling of
 // compute passes, read-before-write for buffers, and the derived barriers (read after write, write after read, write after write).
+#include <cstring>
 #include <string>
 
 #include "doctest/doctest.h"
@@ -212,7 +213,7 @@ TEST_CASE("BufferReadBeforeWriteIsAnErrorUnlessItHasContent")
     CHECK(!CompileFrameGraph(graph, pool));
     REQUIRE(graph.m_Diagnostics.size() == 1);
     CHECK(graph.m_Diagnostics[0].m_Code == FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
-    CHECK(graph.m_Diagnostics[0].m_Message.find("Empty") != std::string::npos);
+    CHECK(std::strstr(graph.m_Diagnostics[0].m_Message, "Empty") != nullptr);
 }
 
 TEST_CASE("ReadsBeforeAWriteOwnTheWriteAfterRead")

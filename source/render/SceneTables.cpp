@@ -21,22 +21,120 @@ void DestroyMeshTable(MeshTable& table)
     table = MeshTable{};
 }
 
+namespace
+{
+// First fit: carves `count` rows out of the first hole that holds them. False when no hole is big enough.
+bool TakeFreeRange(std::vector<RowRange>& freeRanges, u32 count, u32& first)
+{
+    for (size_t i = 0; i < freeRanges.size(); ++i)
+    {
+        RowRange& hole = freeRanges[i];
+        if (hole.m_Count < count)
+        {
+            continue;
+        }
+        first = hole.m_First;
+        hole.m_First += count;
+        hole.m_Count -= count;
+        if (hole.m_Count == 0)
+        {
+            freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+        return true;
+    }
+    return false;
+}
+
+// Inserts a hole in first-row order and merges it with touching neighbours, so a freed run next to a freed run becomes one
+// bigger hole that a larger mesh can reuse.
+void ReleaseRange(std::vector<RowRange>& freeRanges, RowRange range)
+{
+    if (range.m_Count == 0)
+    {
+        return;
+    }
+    size_t at = 0;
+    while (at < freeRanges.size() && freeRanges[at].m_First < range.m_First)
+    {
+        ++at;
+    }
+    freeRanges.insert(freeRanges.begin() + static_cast<std::ptrdiff_t>(at), range);
+    if (at + 1 < freeRanges.size() && freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
+    {
+        freeRanges[at].m_Count += freeRanges[at + 1].m_Count;
+        freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at) + 1);
+    }
+    if (at > 0 && freeRanges[at - 1].m_First + freeRanges[at - 1].m_Count == freeRanges[at].m_First)
+    {
+        freeRanges[at - 1].m_Count += freeRanges[at].m_Count;
+        freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at));
+    }
+}
+
+// Copies `source` into the first hole that fits, else onto the end of `rows`; returns the first row used.
+template <typename T>
+u32 PlaceRows(std::vector<T>& rows, std::vector<RowRange>& freeRanges, const std::vector<T>& source)
+{
+    const u32 count = static_cast<u32>(source.size());
+    u32 first = 0;
+    if (TakeFreeRange(freeRanges, count, first))
+    {
+        std::copy(source.begin(), source.end(), rows.begin() + static_cast<std::ptrdiff_t>(first));
+        return first;
+    }
+    first = static_cast<u32>(rows.size());
+    rows.insert(rows.end(), source.begin(), source.end());
+    return first;
+}
+}  // namespace
+
 MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data)
 {
     MeshRecord record;
-    record.m_FirstIndex = static_cast<u32>(table.m_Indices.size());
     record.m_IndexCount = static_cast<u32>(data.m_Indices.size());
-    record.m_BaseVertex = static_cast<i32>(table.m_Vertices.size());
+    record.m_VertexCount = static_cast<u32>(data.m_Vertices.size());
     record.m_BoundingSphere = data.m_BoundingSphere;
     const MeshHandle handle = core::AllocateHandle(table.m_Pool, record);
     if (core::IsNullHandle(handle))
     {
         return handle;
     }
-    table.m_Vertices.insert(table.m_Vertices.end(), data.m_Vertices.begin(), data.m_Vertices.end());
-    table.m_Indices.insert(table.m_Indices.end(), data.m_Indices.begin(), data.m_Indices.end());
+    // The geometry is placed after the slot is taken, so a full pool leaves the arrays untouched.
+    const u32 firstVertex = PlaceRows(table.m_Vertices, table.m_FreeVertices, data.m_Vertices);
+    const u32 firstIndex = PlaceRows(table.m_Indices, table.m_FreeIndices, data.m_Indices);
+    MeshRecord* stored = core::FindHandlePoolItem(table.m_Pool, handle);
+    stored->m_BaseVertex = static_cast<i32>(firstVertex);
+    stored->m_FirstIndex = firstIndex;
     ++table.m_GeometryVersion;
+    if (table.m_GeometryChanges.size() == MAX_GEOMETRY_CHANGES)
+    {
+        // The oldest change falls off: mirrors at an older version can no longer catch up from the log.
+        table.m_ChangeLogBaseVersion = table.m_GeometryChanges.front().m_Version;
+        table.m_GeometryChanges.erase(table.m_GeometryChanges.begin());
+    }
+    table.m_GeometryChanges.push_back
+    (
+        { .m_Version = table.m_GeometryVersion,
+          .m_Vertices = { firstVertex, record.m_VertexCount },
+          .m_Indices = { firstIndex, record.m_IndexCount } }
+    );
     return handle;
+}
+
+bool RemoveMesh(MeshTable& table, MeshHandle handle)
+{
+    const MeshRecord* record = core::FindHandlePoolItem(table.m_Pool, handle);
+    if (record == nullptr)
+    {
+        return false;
+    }
+    // The GPU copy keeps the stale rows (nothing draws them, a later mesh overwrites them); only the version moves, so the
+    // cull records, which are indexed by pool slot, are rebuilt.
+    ReleaseRange(table.m_FreeVertices, { static_cast<u32>(record->m_BaseVertex), record->m_VertexCount });
+    ReleaseRange(table.m_FreeIndices, { record->m_FirstIndex, record->m_IndexCount });
+    core::FreeHandle(table.m_Pool, handle);
+    ++table.m_GeometryVersion;
+    return true;
 }
 
 // ------------------------------------------------------------------------------------------------ materials

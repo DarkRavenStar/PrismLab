@@ -369,36 +369,65 @@ bool RenderScene(
             {
                 return AbandonFrame(device);
             }
-            // Only the rows appended since the last upload (MeshTable only appends): streaming N meshes in uploads each once,
-            // not the whole table N times. A recreated buffer, or a table that did not grow (replaced), is uploaded whole.
-            if (vertexGrowth == BufferGrowth::RECREATED || vertexCount <= renderer.m_MirroredVertexCount)
+            // Only the rows written since the version this renderer holds: streaming N meshes in uploads each once, not the whole
+            // table N times, and a mesh that reuses a hole uploads just that hole. A recreated buffer holds nothing, and a
+            // renderer that never uploaded or fell behind the table's change log has no list to follow: those upload whole.
+            const bool canFollowLog = renderer.m_GeometryVersion != NO_GEOMETRY_VERSION &&
+                                      renderer.m_GeometryVersion >= meshes.m_ChangeLogBaseVersion;
+            if (vertexGrowth == BufferGrowth::RECREATED || !canFollowLog)
             {
-                renderer.m_MirroredVertexCount = 0;
+                UploadToBuffer
+                (
+                    device,
+                    renderer.m_Vertices,
+                    0,
+                    meshes.m_Vertices.data(),
+                    static_cast<u32>(vertexCount * sizeof(Vertex))
+                );
             }
-            if (indexGrowth == BufferGrowth::RECREATED || indexCount <= renderer.m_MirroredIndexCount)
+            if (indexGrowth == BufferGrowth::RECREATED || !canFollowLog)
             {
-                renderer.m_MirroredIndexCount = 0;
+                UploadToBuffer
+                (
+                    device,
+                    renderer.m_Indices,
+                    0,
+                    meshes.m_Indices.data(),
+                    static_cast<u32>(indexCount * sizeof(u32))
+                );
             }
-            const u64 firstVertex = renderer.m_MirroredVertexCount;
-            const u64 firstIndex = renderer.m_MirroredIndexCount;
-            UploadToBuffer
-            (
-                device,
-                renderer.m_Vertices,
-                static_cast<u32>(firstVertex * sizeof(Vertex)),
-                meshes.m_Vertices.data() + firstVertex,
-                static_cast<u32>((vertexCount - firstVertex) * sizeof(Vertex))
-            );
-            UploadToBuffer
-            (
-                device,
-                renderer.m_Indices,
-                static_cast<u32>(firstIndex * sizeof(u32)),
-                meshes.m_Indices.data() + firstIndex,
-                static_cast<u32>((indexCount - firstIndex) * sizeof(u32))
-            );
-            renderer.m_MirroredVertexCount = vertexCount;
-            renderer.m_MirroredIndexCount = indexCount;
+            if (canFollowLog)
+            {
+                for (const GeometryChange& change : meshes.m_GeometryChanges)
+                {
+                    if (change.m_Version <= renderer.m_GeometryVersion)
+                    {
+                        continue;
+                    }
+                    if (vertexGrowth != BufferGrowth::RECREATED && change.m_Vertices.m_Count > 0)
+                    {
+                        UploadToBuffer
+                        (
+                            device,
+                            renderer.m_Vertices,
+                            change.m_Vertices.m_First * static_cast<u32>(sizeof(Vertex)),
+                            meshes.m_Vertices.data() + change.m_Vertices.m_First,
+                            change.m_Vertices.m_Count * static_cast<u32>(sizeof(Vertex))
+                        );
+                    }
+                    if (indexGrowth != BufferGrowth::RECREATED && change.m_Indices.m_Count > 0)
+                    {
+                        UploadToBuffer
+                        (
+                            device,
+                            renderer.m_Indices,
+                            change.m_Indices.m_First * static_cast<u32>(sizeof(u32)),
+                            meshes.m_Indices.data() + change.m_Indices.m_First,
+                            change.m_Indices.m_Count * static_cast<u32>(sizeof(u32))
+                        );
+                    }
+                }
+            }
             renderer.m_GeometryVersion = meshes.m_GeometryVersion;
         }
         if (renderer.m_MaterialVersion != materials.m_Version)

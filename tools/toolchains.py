@@ -4,6 +4,7 @@
   python -I tools/toolchains.py list                      table of presets: found or missing, and where
   python -I tools/toolchains.py run <preset> -- <command>  run a command in the preset's environment (PATH, MSVC, WSL)
   python -I tools/toolchains.py host-metagen               build tools/metagen for this machine; prints its path
+  python -I tools/toolchains.py selftest                   checks the stale-cache test (foreign_cache_tools) on synthetic cache text
 
 Cross builds (android-*, ohos-arm64) generate their reflection code with a metagen built for the build host, the way LLVM
 cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
@@ -26,8 +27,10 @@ only), linux-gcc, linux-clang (WSL).
 """
 import importlib.util
 import os
+import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -290,6 +293,142 @@ def resolve(preset):
     return info
 
 
+# Presets that link with the Visual Studio install pinned in build/vs-install.txt (CMAKE_LINKER and CMAKE_AR come from it), and the
+# ones whose compiler must come from it too (clang-cl and clang use LLVM's compiler, so only their MSVC-side tools are compared).
+VS_LINKED_PRESETS = ("msvc", "clang-cl", "clang", "msvc-asan")
+VS_COMPILED_PRESETS = ("msvc", "msvc-asan")
+CACHE_TOOL_VARIABLES = ("CMAKE_LINKER", "CMAKE_AR", "CMAKE_CXX_COMPILER")  # the cached tool paths that can name another install
+VS_FOLDER_MARKER = "/microsoft visual studio/"  # every Visual Studio and Build Tools install lives under this folder name
+MSVC_VERSION_IN_PATH = re.compile(r"/VC/Tools/MSVC/(\d+\.\d+\.\d+)/", re.IGNORECASE)
+
+
+def build_folder(preset):
+    return ROOT / "build" / preset
+
+
+def read_cache_tools(cache_text):
+    """The tool paths of CMakeCache.txt text: {variable: path} for CACHE_TOOL_VARIABLES that hold a value (lines `NAME:TYPE=value`)."""
+    found = {}
+    for line in cache_text.splitlines():
+        name, separator, rest = line.partition(":")
+        if separator and name in CACHE_TOOL_VARIABLES:
+            value = rest.partition("=")[2].strip()
+            if value and not value.endswith("-NOTFOUND"):
+                found[name] = value
+    return found
+
+
+def is_under(path, folder):
+    """Whether `path` lies inside `folder`, compared as lower-case forward-slash text (Windows paths are case-insensitive)."""
+    normal = str(path).replace("\\", "/").lower().rstrip("/") + "/"
+    return normal.startswith(str(folder).replace("\\", "/").lower().rstrip("/") + "/")
+
+
+def foreign_cache_tools(preset, install, cache_text):
+    """The cached tools of a configured MSVC-family build folder that belong to another Visual Studio than `install`, as
+    {variable: path}. A stale cache can pin a linker or librarian from an install that is no longer the pinned one (pass,
+    2026-11-23: a Build Tools 18 link.exe, MSVC 14.50, linked objects of Visual Studio 2022, 14.40: LNK1107). msvc presets must
+    have all three tools under `install`; the others are only flagged when a tool sits under some other Visual Studio folder."""
+    strict = preset in VS_COMPILED_PRESETS
+    foreign = {}
+    for name, path in read_cache_tools(cache_text).items():
+        if name == "CMAKE_CXX_COMPILER" and not strict:
+            continue
+        if "/" not in str(path).replace("\\", "/"):
+            continue  # a bare name (the preset's `cl`) is looked up on PATH, which vsdev.cmd sets from the pinned install
+        if is_under(path, install):
+            continue
+        if strict or VS_FOLDER_MARKER in str(path).replace("\\", "/").lower():
+            foreign[name] = path
+    return foreign
+
+
+def msvc_version_used(cache_text):
+    """The MSVC toolset version (14.40.33807) of the cached compiler or linker path, or '' when none names one."""
+    for path in read_cache_tools(cache_text).values():
+        match = MSVC_VERSION_IN_PATH.search(str(path).replace("\\", "/"))
+        if match:
+            return match.group(1)
+    return ""
+
+
+def read_cache_text(preset):
+    try:
+        return (build_folder(preset) / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def stale_cache_report(preset):
+    """Looks at the configured build folder of an MSVC-family preset. Returns (foreign {variable: path}, msvc version text);
+    ({}, '') for any other preset, a folder not configured yet, or a machine without a pinned Visual Studio."""
+    if preset not in VS_LINKED_PRESETS or os.name != "nt":
+        return {}, ""
+    cache_text = read_cache_text(preset)
+    install = pinned_visual_studio()
+    if not cache_text or install is None:
+        return {}, ""
+    return foreign_cache_tools(preset, install, cache_text), msvc_version_used(cache_text)
+
+
+def remove_build_folder(preset):
+    """Deletes build/<preset> (only that exact child of build/) so the next configure starts without a cache."""
+    folder = build_folder(preset)
+    if folder.parent != ROOT / "build" or not folder.is_dir():
+        return
+
+    def make_writable(function, path, _error):
+        os.chmod(path, stat.S_IWRITE)  # read-only files (git objects, generated headers) would stop rmtree on Windows
+        function(path)
+
+    shutil.rmtree(folder, onerror=make_writable)
+
+
+def selftest():
+    """Checks foreign_cache_tools, read_cache_tools and msvc_version_used on synthetic CMakeCache.txt text. Returns the exit code."""
+    base = "C:/Program Files/Microsoft Visual Studio"
+    pinned = f"{base}/2022/Community"
+    other = f"{base}/18/BuildTools"
+    tools = "VC/Tools/MSVC/{v}/bin/Hostx64/x64/{n}"
+
+    def cache(root, version, compiler_root=None):
+        return "\n".join([
+            "// comment line",
+            f"CMAKE_LINKER:FILEPATH={root}/" + tools.format(v=version, n="link.exe"),
+            f"CMAKE_AR:FILEPATH={root}/" + tools.format(v=version, n="lib.exe"),
+            f"CMAKE_CXX_COMPILER:FILEPATH={compiler_root or root}/" + tools.format(v=version, n="cl.exe"),
+            "CMAKE_RC_COMPILER:FILEPATH=C:/Windows Kits/10/bin/rc.exe",
+        ])
+
+    failures = []
+
+    def expect(label, actual, wanted):
+        if actual != wanted:
+            failures.append(f"{label}: got {actual!r}, wanted {wanted!r}")
+
+    good = cache(pinned, "14.40.33807")
+    expect("same install", foreign_cache_tools("msvc", pinned, good), {})
+    expect("case and slashes", foreign_cache_tools("msvc", pinned.replace("/", "\\").upper(), good), {})
+    expect("version read", msvc_version_used(good), "14.40.33807")
+    mixed = cache(pinned, "14.40.33807").replace(f"{pinned}/VC/Tools/MSVC/14.40.33807/bin/Hostx64/x64/link.exe",
+                                                  f"{other}/VC/Tools/MSVC/14.50.35717/bin/Hostx64/x64/link.exe")
+    expect("only the linker is foreign", sorted(foreign_cache_tools("msvc", pinned, mixed)), ["CMAKE_LINKER"])
+    expect("all foreign", sorted(foreign_cache_tools("msvc", pinned, cache(other, "14.50.35717"))),
+           ["CMAKE_AR", "CMAKE_CXX_COMPILER", "CMAKE_LINKER"])
+    # clang-cl keeps LLVM's compiler: a compiler outside Visual Studio is fine, a linker from another install is not.
+    llvm_cache = cache(pinned, "14.40.33807", compiler_root="C:/Program Files/LLVM").replace(
+        f"{pinned}/VC/Tools/MSVC/14.40.33807/bin/Hostx64/x64/cl.exe", "C:/Program Files/LLVM/bin/clang-cl.exe")
+    expect("clang-cl LLVM compiler", foreign_cache_tools("clang-cl", pinned, llvm_cache), {})
+    expect("clang-cl foreign linker", sorted(foreign_cache_tools("clang-cl", pinned, mixed)), ["CMAKE_LINKER"])
+    expect("bare compiler name", foreign_cache_tools("msvc", pinned, good.replace(f"{pinned}/VC/Tools/MSVC/14.40.33807/bin/Hostx64/x64/cl.exe", "cl")), {})
+    expect("empty cache", foreign_cache_tools("msvc", pinned, ""), {})
+    expect("NOTFOUND ignored", read_cache_tools("CMAKE_LINKER:FILEPATH=CMAKE_LINKER-NOTFOUND"), {})
+    for failure in failures:
+        print("FAIL", failure)
+    print("toolchains selftest:", "FAIL" if failures else "ok")
+    return 1 if failures else 0
+
+
 def environment(info):
     env = dict(os.environ)
     env.update(info["env"])
@@ -396,6 +535,8 @@ def main():
             info = resolve(preset)
             print(f"{preset:<12}{'found' if info['found'] else 'MISSING':<8}{info['detail']}")
         return 0
+    if len(sys.argv) == 2 and sys.argv[1] == "selftest":
+        return selftest()
     if len(sys.argv) == 2 and sys.argv[1] == "host-metagen":
         path, log = host_metagen()
         if path is None:

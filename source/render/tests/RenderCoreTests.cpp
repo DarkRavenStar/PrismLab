@@ -201,6 +201,77 @@ TEST_CASE("RemovedRowsAreReused")
     DestroyMeshTable(meshes);
 }
 
+TEST_CASE("RemovedMeshGeometryIsReused")
+{
+    MeshTable meshes = CreateMeshTable(4);
+    const MeshGeometry cube = MakeMesh(MeshShape::CUBE);
+    const MeshHandle first = AddMesh(meshes, cube);
+    const MeshHandle second = AddMesh(meshes, cube);
+    const size_t vertexRows = meshes.m_Vertices.size();
+    const size_t indexRows = meshes.m_Indices.size();
+    const i32 firstBase = core::FindHandlePoolItem(meshes.m_Pool, first)->m_BaseVertex;
+    CHECK(vertexRows == 2 * cube.m_Vertices.size());
+
+    const u32 versionBeforeRemove = meshes.m_GeometryVersion;
+    CHECK(RemoveMesh(meshes, first));
+    CHECK(meshes.m_GeometryVersion != versionBeforeRemove);  // the cull records are indexed by slot and must follow
+    CHECK_FALSE(RemoveMesh(meshes, first));  // stale handle
+    CHECK(meshes.m_FreeVertices.size() == 1);
+
+    // Same size: the hole is filled, the arrays do not grow, and the change log names exactly that hole.
+    const MeshHandle third = AddMesh(meshes, cube);
+    CHECK(meshes.m_Vertices.size() == vertexRows);
+    CHECK(meshes.m_Indices.size() == indexRows);
+    CHECK(meshes.m_FreeVertices.empty());
+    CHECK(meshes.m_FreeIndices.empty());
+    const MeshRecord* record = core::FindHandlePoolItem(meshes.m_Pool, third);
+    REQUIRE(record != nullptr);
+    CHECK(record->m_BaseVertex == firstBase);
+    REQUIRE_FALSE(meshes.m_GeometryChanges.empty());
+    CHECK(meshes.m_GeometryChanges.back().m_Vertices.m_First == static_cast<u32>(firstBase));
+    CHECK(meshes.m_GeometryChanges.back().m_Vertices.m_Count == cube.m_Vertices.size());
+
+    // Bigger than any hole: appended.
+    CHECK(RemoveMesh(meshes, second));
+    const MeshGeometry sphere = MakeMesh(MeshShape::SPHERE);
+    REQUIRE(sphere.m_Vertices.size() > cube.m_Vertices.size());
+    const MeshHandle large = AddMesh(meshes, sphere);
+    CHECK(core::FindHandlePoolItem(meshes.m_Pool, large)->m_BaseVertex == static_cast<i32>(vertexRows));
+    DestroyMeshTable(meshes);
+}
+
+TEST_CASE("NeighbouringFreedMeshRangesMerge")
+{
+    MeshTable meshes = CreateMeshTable(8);
+    const MeshGeometry cube = MakeMesh(MeshShape::CUBE);
+    const MeshHandle a = AddMesh(meshes, cube);
+    const MeshHandle b = AddMesh(meshes, cube);
+    const MeshHandle c = AddMesh(meshes, cube);
+    CHECK(RemoveMesh(meshes, c));
+    CHECK(RemoveMesh(meshes, a));
+    CHECK(meshes.m_FreeVertices.size() == 2);
+    CHECK(RemoveMesh(meshes, b));  // joins both neighbours into one hole
+    REQUIRE(meshes.m_FreeVertices.size() == 1);
+    CHECK((meshes.m_FreeVertices[0].m_First == 0 && meshes.m_FreeVertices[0].m_Count == 3 * cube.m_Vertices.size()));
+    REQUIRE(meshes.m_FreeIndices.size() == 1);
+    CHECK(meshes.m_FreeIndices[0].m_Count == 3 * cube.m_Indices.size());
+    DestroyMeshTable(meshes);
+}
+
+TEST_CASE("GeometryChangeLogIsBounded")
+{
+    MeshTable meshes = CreateMeshTable(4);
+    const MeshGeometry cube = MakeMesh(MeshShape::CUBE);
+    for (u32 i = 0; i < MAX_GEOMETRY_CHANGES + 5; ++i)
+    {
+        const MeshHandle mesh = AddMesh(meshes, cube);
+        CHECK(RemoveMesh(meshes, mesh));
+    }
+    CHECK(meshes.m_GeometryChanges.size() == MAX_GEOMETRY_CHANGES);
+    CHECK(meshes.m_ChangeLogBaseVersion > 0);  // a mirror at version 0 must upload everything
+    DestroyMeshTable(meshes);
+}
+
 TEST_CASE("CullMatchesTheBruteForceTest")
 {
     StressScene scene;

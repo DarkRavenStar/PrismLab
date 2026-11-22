@@ -99,14 +99,32 @@ struct Token
 //   BAD  ->  #ifndef PRISMLAB_CODING_STANDARD_H / #define PRISMLAB_CODING_STANDARD_H / #endif
 // Checked by: review.
 
-// [header.incl.order] Include groups, a blank line between groups, each group sorted.
-//   Group 1: the file's own header (in a .cpp).
-//   Group 2: standard library <lowercase>.
-//   Group 3: other <...> libraries.
-//   Group 4: project "..." headers.
-//   The block at the top of this file (std, then project) is an example.
-//   The block in CodingStandard.cpp (own header, std, project) is another.
-// Checked by: clang-format.
+// [header.incl.order] Six include groups, a blank line between groups, each group sorted by path (case-sensitive).
+//   Group 1: the file's own header (in a .cpp), the first include of the file.
+//   Group 2: standard library headers, <vector>, <cstring>.
+//   Group 3: other angled headers: C library, operating system and SDK, <windows.h>, <sys/stat.h>, <android/log.h>.
+//            <windows.h> sorts first in this group, the Windows SDK headers need it before them.
+//   Group 4: third-party headers, quoted: "SDL3/SDL.h", "doctest/doctest.h", "imgui.h".
+//   Group 5: same-folder headers, quoted by bare name ("Fiber.h"), and folder-relative ones ("../Fixture.h").
+//   Group 6: project headers, quoted, relative to the include root of engine/ or source/: "core/Assert.h".
+//   Only standard, C library, operating system and SDK headers are angled; project and third-party headers are always quoted.
+//   A #if block, a #define, a comment line or code ends a run of includes; every run is sorted on its own.
+//   Includes of metagen output (*.systems.inl, *.access.inl, *.category.inl) keep their place: the tagged code comes before or after them on purpose.
+//   The block at the top of this file (std, then same-folder) is an example.
+//   The block in CodingStandard.cpp (own header, std, same-folder) is another.
+// Checked by: tools/include_order.py --check (angle to quote and the groups) and clang-format (grouping, sort, own header first).
+//   GOOD ->  #include "render/TextureCache.h"      // own header, in render/TextureCache.cpp
+//
+//            #include <vector>
+//
+//            #include <windows.h>
+//
+//            #include "SDL3/SDL.h"
+//
+//            #include "TextureFormat.h"
+//
+//            #include "core/Assert.h"
+//   BAD  ->  #include <core/Assert.h>             // a project header in angle brackets
 
 // [header.iwyu] A header includes what it uses.
 //   A header forward-declares what it only points to.

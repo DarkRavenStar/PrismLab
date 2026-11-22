@@ -57,6 +57,23 @@ namespace
 #endif
     }
 
+    void* CrtHeapAllocateZeroed(void* context, u64 size, u64 alignment)
+    {
+        CORE_ASSERT(core::IsPowerOfTwo(alignment));
+        if (alignment <= CRT_MALLOC_ALIGNMENT)
+        {
+            // calloc takes fresh pages from the operating system for a large block and skips the clear.
+            return std::calloc(1, static_cast<size_t>(size ? size : 1));
+        }
+        // No portable aligned calloc: take the aligned block and clear it.
+        void* memory = CrtHeapAllocate(context, size, alignment);
+        if (memory)
+        {
+            std::memset(memory, 0, static_cast<size_t>(size ? size : 1));
+        }
+        return memory;
+    }
+
     bool CrtHeapResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
     {
         MARK_UNUSED(context);
@@ -86,6 +103,7 @@ namespace
         .m_Allocate = CrtHeapAllocate,
         .m_Resize = CrtHeapResize,
         .m_Free = CrtHeapFree,
+        .m_AllocateZeroed = CrtHeapAllocateZeroed,
     };
 
 #if defined(CORE_HAS_MIMALLOC) && CORE_HAS_MIMALLOC
@@ -110,6 +128,14 @@ namespace
         return mi_malloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
     }
 
+    void* MimallocAllocateZeroed(void* context, u64 size, u64 alignment)
+    {
+        MARK_UNUSED(context);
+        CORE_ASSERT(core::IsPowerOfTwo(alignment));
+        // Knows that fresh OS pages are zero, so a huge block is neither touched nor committed here.
+        return mi_zalloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
+    }
+
     bool MimallocResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
     {
         MARK_UNUSED(context);
@@ -132,6 +158,7 @@ namespace
         .m_Allocate = MimallocAllocate,
         .m_Resize = MimallocResize,
         .m_Free = MimallocFree,
+        .m_AllocateZeroed = MimallocAllocateZeroed,
     };
 #endif
 
@@ -190,6 +217,7 @@ namespace
         .m_Allocate = PageAllocate,
         .m_Resize = PageResize,
         .m_Free = PageFree,
+        .m_AllocateZeroed = PageAllocate,  // fresh pages from VirtualAlloc and mmap are zero already
     };
 }  // namespace
 

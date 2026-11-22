@@ -208,7 +208,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
             job.m_Succeeded = false;
             job.m_Messages = job.m_Input + ":" + std::to_string(type.m_Line) +
                              ":1: error: a header with entity store markers includes its generated category constants as its last line: "
-                             "#include <" + job.m_CategoryInclude + ">\n";
+                             "#include \"" + job.m_CategoryInclude + "\"\n";
             return;
         }
         break;

@@ -36,6 +36,13 @@ constexpr u32 PassBit(PassType pass)
 }
 
 // ------------------------------------------------------------------------------------------------ meshes
+// A run of rows of an array (vertices, indices, instances).
+struct RowRange
+{
+    u32 m_First = 0;
+    u32 m_Count = 0;
+};
+
 // A mesh is a slice of the shared vertex and index arrays (a geometry registry): switching mesh is a different slice, not a
 // different vertex buffer binding.
 struct MeshRecord
@@ -43,22 +50,44 @@ struct MeshRecord
     u32 m_FirstIndex = 0;
     u32 m_IndexCount = 0;
     i32 m_BaseVertex = 0;
+    u32 m_VertexCount = 0;  // rows of MeshTable::m_Vertices the mesh owns from m_BaseVertex: what RemoveMesh frees
     core::Sphere m_BoundingSphere;
 };
 
 using MeshHandle = core::Handle<MeshRecord>;
 
+// One geometry change for the renderer: the rows written by AddMesh, tagged with the version that change produced.
+struct GeometryChange
+{
+    u32 m_Version = 0;
+    RowRange m_Vertices;
+    RowRange m_Indices;
+};
+
+// How many changes the table remembers; a renderer further behind than this uploads the whole arrays.
+constexpr u32 MAX_GEOMETRY_CHANGES = 64;
+
 struct MeshTable
 {
     core::HandlePool<MeshRecord> m_Pool;
-    std::vector<Vertex> m_Vertices;  // all meshes, back to back
+    std::vector<Vertex> m_Vertices;  // all meshes, back to back; ranges of removed meshes are holes listed in m_FreeVertices
     std::vector<u32> m_Indices;
-    u32 m_GeometryVersion = 0;  // bumped when vertices/indices were appended: the GPU copy must grow
+    std::vector<RowRange> m_FreeVertices;  // holes in m_Vertices, sorted by first row, neighbours merged
+    std::vector<RowRange> m_FreeIndices;  // holes in m_Indices, same rules
+    u32 m_GeometryVersion = 0;  // bumped when geometry was added or removed: the GPU copy (and the cull records) must follow
+    // Why a log and not a "dirty" flag: the renderer reads the table as const and several renderers may mirror one table, so
+    // each remembers the version it holds and uploads the changes after it.
+    std::vector<GeometryChange> m_GeometryChanges;  // oldest first, at most MAX_GEOMETRY_CHANGES
+    u32 m_ChangeLogBaseVersion = 0;  // a mirror at this version or later can catch up from the log; an older one uploads everything
 };
 
 MeshTable CreateMeshTable(u32 capacity = MAX_MESHES);
 void DestroyMeshTable(MeshTable& table);
+// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends.
 MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data);
+// Frees the slot and returns the vertex and index ranges to the free lists. Instances still using the handle are rejected
+// by AddInstance/SetTransform from then on (stale handle); removing them is the caller's job. False for a stale handle.
+bool RemoveMesh(MeshTable& table, MeshHandle handle);
 
 // ------------------------------------------------------------------------------------------------ materials
 // The shader reads this record from a storage buffer by material id (16 bytes x 2 on the GPU, see PackMaterialGpu).
@@ -87,12 +116,6 @@ void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialReco
 struct DirtyRows
 {
     std::vector<u64> m_Bits;  // one bit per block of DIRTY_BLOCK_ROWS rows
-};
-
-struct RowRange
-{
-    u32 m_First = 0;
-    u32 m_Count = 0;
 };
 
 void MarkDirty(DirtyRows& dirty, u32 row);

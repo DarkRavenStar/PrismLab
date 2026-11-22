@@ -62,6 +62,8 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   `python -I tools/window_watch.py -- <command>` watches while a command runs.
   It never sends input or touches a window.
 - `toolchains.py`: finds the compilers and CMake presets that `check.py` uses.
+  After each MSVC-family configure `check.py` compares `CMAKE_LINKER`, `CMAKE_AR` and the compiler in `CMakeCache.txt` with the Visual Studio pinned in `build/vs-install.txt`; a tool from another install deletes `build/<preset>` and configures once more (logged in the step output), and the summary note shows the MSVC version used.
+  `python -I tools/toolchains.py selftest` checks that comparison on synthetic cache text (also a `tools` step of `check.py`).
 - `deps.py`: manages the pinned third-party submodules listed in `deps.tsv`.
 - `android.py`: builds, installs and runs the Android project.
 - `compile_shaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.

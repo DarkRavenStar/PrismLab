@@ -681,3 +681,107 @@ TEST_CASE("PageAllocatorResizeSucceedsOnlyWithTheSamePageCount")
     CHECK(Resize(pages, memory, pageSize * 3, pageSize * 2 + 1, 1));  // same three pages
     Free(pages, memory, pageSize * 3, 1);
 }
+
+namespace
+{
+    // Counts which entry a request took; the plain entry dirties the block so only a clear can make it zero.
+    struct ZeroedProbe
+    {
+        u32 m_AllocateCount = 0;
+        u32 m_AllocateZeroedCount = 0;
+        u8 m_Storage[64] = {};
+    };
+
+    void* ProbeAllocate(void* context, u64 size, u64 alignment)
+    {
+        MARK_UNUSED(size);
+        MARK_UNUSED(alignment);
+        ZeroedProbe& probe = *static_cast<ZeroedProbe*>(context);
+        ++probe.m_AllocateCount;
+        std::memset(probe.m_Storage, 0xAB, sizeof(probe.m_Storage));
+        return probe.m_Storage;
+    }
+
+    void* ProbeAllocateZeroed(void* context, u64 size, u64 alignment)
+    {
+        MARK_UNUSED(size);
+        MARK_UNUSED(alignment);
+        ZeroedProbe& probe = *static_cast<ZeroedProbe*>(context);
+        ++probe.m_AllocateZeroedCount;
+        std::memset(probe.m_Storage, 0, sizeof(probe.m_Storage));
+        return probe.m_Storage;
+    }
+
+    bool ProbeResize(void*, void*, u64, u64, u64)
+    {
+        return false;
+    }
+
+    void ProbeFree(void*, void*, u64, u64)
+    {
+    }
+
+    constexpr AllocatorFunctions PROBE_PLAIN_FUNCTIONS = {
+        .m_Allocate = ProbeAllocate,
+        .m_Resize = ProbeResize,
+        .m_Free = ProbeFree,
+    };
+
+    constexpr AllocatorFunctions PROBE_ZEROED_FUNCTIONS = {
+        .m_Allocate = ProbeAllocate,
+        .m_Resize = ProbeResize,
+        .m_Free = ProbeFree,
+        .m_AllocateZeroed = ProbeAllocateZeroed,
+    };
+}  // namespace
+
+TEST_CASE("AllocateZeroedArrayUsesTheZeroedEntryWhenTheAllocatorHasOne")
+{
+    // With an entry: one call to it and none to Allocate, so no memset runs over a lazily committed block.
+    ZeroedProbe withEntry;
+    const Allocator zeroed{ .m_Context = &withEntry, .m_Functions = &PROBE_ZEROED_FUNCTIONS };
+    u32* items = AllocateZeroedArray<u32>(zeroed, 8);
+    REQUIRE(items);
+    CHECK(withEntry.m_AllocateZeroedCount == 1);
+    CHECK(withEntry.m_AllocateCount == 0);
+
+    // Without one: Allocate plus a memset, and the dirty marker is gone.
+    ZeroedProbe withoutEntry;
+    const Allocator plain{ .m_Context = &withoutEntry, .m_Functions = &PROBE_PLAIN_FUNCTIONS };
+    u32* cleared = AllocateZeroedArray<u32>(plain, 8);
+    REQUIRE(cleared);
+    CHECK(withoutEntry.m_AllocateCount == 1);
+    CHECK(withoutEntry.m_AllocateZeroedCount == 0);
+    for (u32 i = 0; i < 8; ++i)
+    {
+        CHECK(cleared[i] == 0);
+    }
+}
+
+TEST_CASE("EveryHeapGivesZeroedMemoryAtEveryAlignment")
+{
+    const Allocator heaps[] = { HeapAllocator(), CrtHeapAllocator(), MimallocHeapAllocator(), PageAllocator() };
+    constexpr u64 SIZE = 4096;
+    for (const Allocator heap : heaps)
+    {
+        for (const u64 alignment : { 1ull, 16ull, 64ull })
+        {
+            // Dirty a block first so a recycled block would show a missing clear.
+            u8* dirty = static_cast<u8*>(Allocate(heap, SIZE, alignment));
+            REQUIRE(dirty);
+            std::memset(dirty, 0xCD, SIZE);
+            Free(heap, dirty, SIZE, alignment);
+
+            u8* zeroed = static_cast<u8*>(AllocateZeroed(heap, SIZE, alignment));
+            REQUIRE(zeroed);
+            CHECK(IsAligned(zeroed, alignment));
+            bool isAllZero = true;
+            for (u64 i = 0; i < SIZE; ++i)
+            {
+                isAllZero = isAllZero && zeroed[i] == 0;
+            }
+            CHECK(isAllZero);
+            Free(heap, zeroed, SIZE, alignment);
+        }
+    }
+}

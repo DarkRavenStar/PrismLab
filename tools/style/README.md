@@ -23,7 +23,7 @@ Run `python -I sync.py` to update it.
 | `AlignAfterOpenBracket: BlockIndent`, `BinPackArguments/Parameters: false`, `AllowAll*OnNextLine: false` | interim layout (`(` stays on the name line; codeformat pass `paren-own-line` gives the preferred one) |
 | `Cpp11BracedListStyle: false` | `{ 1, 2, 3 }` |
 | `AllowShortEnumsOnASingleLine: false` | one enum value per line |
-| `IncludeBlocks: Regroup`, `IncludeCategories`, `SortIncludes` | own header, std, other `<>`, project `""` |
+| `IncludeBlocks: Regroup`, `IncludeCategories`, `SortIncludes` | six include groups: own header, std, other `<>`, third party `""`, same folder `""`, project `""` (`tools/include_order.py` does the angle-to-quote part) |
 | `ReflowComments: false`, `AlignTrailingComments: Leave` | comments are never touched |
 | `FixNamespaceComments`, `NamespaceIndentation: None`, `IndentCaseLabels`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine` | layout details of the project style |
 

@@ -222,9 +222,11 @@ struct FrameGraphDiagnostic
         OUT_OF_MEMORY,  // the frame allocator passed to CompileFrameGraph ran out
     };
     Code m_Code = Code::READ_BEFORE_WRITE;
-    std::string m_PassName;
-    std::string m_TextureName;
-    std::string m_Message;
+    // All three point into the graph's storage (or at a literal): a diagnostic is a plain row, valid until ResetFrameGraph.
+    // BuildDebugView copies them into strings for a view that outlives the graph.
+    const char* m_PassName = "";
+    const char* m_TextureName = "";
+    const char* m_Message = "";
 };
 
 // One attachment of a compiled render pass.
@@ -580,8 +582,16 @@ inline bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
 {
     return CompileFrameGraph(graph, pool, core::HeapAllocator());
 }
-// Releases slots idle for FRAME_GRAPH_POOL_IDLE_FRAMES frames and returns the indices released (the executor frees their textures).
-std::vector<u32> TrimPool(FrameGraphPool& pool);
+// Releases slots idle for FRAME_GRAPH_POOL_IDLE_FRAMES frames and puts the indices released into `released` (cleared first, its
+// capacity kept: the executor frees their textures from its own scratch list, so a steady frame allocates nothing).
+void TrimPool(FrameGraphPool& pool, std::vector<u32>& released);
+// The same returning a new list (tests, one-off callers).
+inline std::vector<u32> TrimPool(FrameGraphPool& pool)
+{
+    std::vector<u32> released;
+    TrimPool(pool, released);
+    return released;
+}
 
 // Submits the prepare of every pass that survived compile as one job on context.m_Jobs, waits for them (the calling thread helps)
 // and returns how many ran. Culled passes are skipped. Without a job system the prepares run here, in plan order, with the same
@@ -598,13 +608,38 @@ struct FrameGraphAliasingPlan
     u64 m_TotalBytes = 0;  // size of the block
     u64 m_UnaliasedBytes = 0;  // the sum of the placed slots (what separate allocations would take)
 };
+// Working arrays of PlanAliasing; keep one beside the plan and pass it every frame so planning allocates nothing once warm.
+struct FrameGraphAliasingScratch
+{
+    std::vector<i32> m_FirstCompiledPass;  // per pool slot: start of its lifetime, -1 = unused
+    std::vector<i32> m_LastCompiledPass;
+    std::vector<u32> m_Order;  // slots to place, largest first
+    std::vector<u32> m_Placed;
+    std::vector<u64> m_Candidates;
+};
 // `slotBytes` and `slotAlignments` per pool slot (from the device's memory requirements); 0 bytes keeps a slot out.
-FrameGraphAliasingPlan PlanAliasing
+// Writes into `plan` (its arrays are reused) with the working arrays in `scratch`.
+void PlanAliasing
+(
+    const FrameGraph& graph,
+    const std::vector<u64>& slotBytes,
+    const std::vector<u64>& slotAlignments,
+    FrameGraphAliasingPlan& plan,
+    FrameGraphAliasingScratch& scratch
+);
+// The same returning a new plan (tests, one-off callers).
+inline FrameGraphAliasingPlan PlanAliasing
 (
     const FrameGraph& graph,
     const std::vector<u64>& slotBytes,
     const std::vector<u64>& slotAlignments
-);
+)
+{
+    FrameGraphAliasingPlan plan;
+    FrameGraphAliasingScratch scratch;
+    PlanAliasing(graph, slotBytes, slotAlignments, plan, scratch);
+    return plan;
+}
 
 // ------------------------------------------------------------------------------------------------ looking at it
 // Plain data for a UI: passes, resources and lifetimes. The editor draws it later; nothing here depends on ImGui.
@@ -666,6 +701,15 @@ struct FrameGraphDebugCompiledPass
     std::vector<Attachment> m_Attachments;
 };
 
+// A diagnostic as strings, so a view stays valid after the graph is reset.
+struct FrameGraphDebugDiagnostic
+{
+    FrameGraphDiagnostic::Code m_Code = FrameGraphDiagnostic::Code::READ_BEFORE_WRITE;
+    std::string m_PassName;
+    std::string m_TextureName;
+    std::string m_Message;
+};
+
 struct FrameGraphDebugView
 {
     std::vector<FrameGraphDebugPass> m_Passes;
@@ -673,7 +717,7 @@ struct FrameGraphDebugView
     std::vector<FrameGraphDebugBuffer> m_Buffers;
     std::vector<FrameGraphDebugBarrier> m_Barriers;
     std::vector<FrameGraphDebugCompiledPass> m_CompiledPasses;
-    std::vector<FrameGraphDiagnostic> m_Diagnostics;
+    std::vector<FrameGraphDebugDiagnostic> m_Diagnostics;
     FrameGraphStats m_Stats;
 };
 

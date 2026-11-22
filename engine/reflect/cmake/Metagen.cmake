@@ -24,7 +24,7 @@
 #   executable that links the target). The target must link engine::entities. Every header gets
 #   <out>/category/<include path without extension>.category.inl with the entities::COMPONENT_CATEGORY constants of its
 #   marked types (ENTITIES_SINGLETON() too); the folder is a PUBLIC include folder of the target, and the header includes the
-#   file as its last line (#include <scene/entities/EntityComponents.category.inl>), so every user of the types sees them.
+#   file as its last line (#include "scene/entities/EntityComponents.category.inl"), so every user of the types sees them.
 # - HLSL_HEADER: also writes every //[[meta::struct[.Hlsl = true]]] struct of the target as HLSL into <file name> in the output
 #   folder (the shaders `#include` it, so no GPU struct is copied by hand). The target property METAGEN_OUTPUT_DIRECTORY names that
 #   folder (for the shader build's include path); the file is a byproduct of the target's metagen command.

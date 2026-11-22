@@ -37,6 +37,10 @@ namespace core
         AllocateFunction m_Allocate = nullptr;
         ResizeFunction m_Resize = nullptr;
         FreeFunction m_Free = nullptr;
+        // Optional (nullptr = allocate, then memset). Returns zero-filled memory like m_Allocate; an allocator that gets
+        // fresh pages from the operating system (mimalloc, calloc, VirtualAlloc, mmap) knows they are already zero and
+        // skips the memset, so a huge request is not committed page by page.
+        AllocateFunction m_AllocateZeroed = nullptr;
     };
 
     // Two pointers, passed by value: 16 bytes, two registers in the x64 and arm64 calling conventions.
@@ -104,6 +108,21 @@ namespace core
         return allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
     }
 
+    // Like Allocate, but every byte is zero. Uses the allocator's zeroed entry when it has one, otherwise memsets.
+    inline void* AllocateZeroed(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
+    {
+        if (allocator.m_Functions->m_AllocateZeroed)
+        {
+            return allocator.m_Functions->m_AllocateZeroed(allocator.m_Context, size, alignment);
+        }
+        void* memory = allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
+        if (memory)
+        {
+            std::memset(memory, 0, static_cast<size_t>(size));
+        }
+        return memory;
+    }
+
     inline bool Resize(Allocator allocator, void* memory, u64 oldSize, u64 newSize, u64 alignment = MALLOC_ALIGNMENT)
     {
         return allocator.m_Functions->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
@@ -157,6 +176,7 @@ namespace core
     }
 
     // `count` items of raw zero bytes, no constructors run (what calloc gave pools). nullptr when out of memory or too big.
+    // Goes through the allocator's zeroed entry, so a large request on fresh OS pages is not touched.
     template <typename T>
     T* AllocateZeroedArray(Allocator allocator, u64 count)
     {
@@ -165,12 +185,7 @@ namespace core
         {
             return nullptr;
         }
-        void* items = Allocate(allocator, sizeof(T) * count, alignof(T));
-        if (items)
-        {
-            std::memset(items, 0, static_cast<size_t>(sizeof(T) * count));
-        }
-        return static_cast<T*>(items);
+        return static_cast<T*>(AllocateZeroed(allocator, sizeof(T) * count, alignof(T)));
     }
 
     template <typename T>
