@@ -157,7 +157,7 @@ void Integrate(entities::Entity<entities::Access<entities::Write<PositionCompone
 
 jobs::JobSystem jobs(8);
 entities::World world(jobs);
-entities::AddSingleton(world, FixedTimeSingleton{ .m_Delta = 1.0f / 60.0f });
+entities::PutSingleton(world, FixedTimeSingleton{ .m_Delta = 1.0f / 60.0f });
 entities::Schedule& schedule = entities::GetSchedule(world);
 schedule.SetStages({ { "Simulate", true } });   // a stage that ends in a sync point
 entities::AddSystem<&Integrate>(schedule, { .m_Stage = "Simulate" });   // the template path, as in the tests

@@ -807,13 +807,40 @@ void HeaderParser::ParseEntityMarker(const Token& tag, const EntityMarker& marke
 constexpr std::string_view SYSTEM_DESIGNATORS[] = {
     "Name", "Stage", "After", "Before", "ChunkRows", "Parallel", "ForceSerial", "Exclusive", "Unused",
     "AccessStruct", "Read", "Write", "Has", "Without", "ReadSingleton", "WriteSingleton",
+    "OptRead", "OptWrite", "OptHas", "Add", "Remove", "Destroy",
 };
 
-// The access lists of an access-struct system, in the order the generated struct lists its members.
-constexpr std::string_view ACCESS_LISTS[] = { "Write", "Read", "Has", "Without", "WriteSingleton", "ReadSingleton" };
+// The access lists of an access-struct system. Write, Read, Has, Without and the Opt lists say what the query matches
+// and touches; Add and Remove are staged structural changes (command buffer) and do not change the query; the singleton
+// lists name the world singletons; Destroy is a flag (`.Destroy = true`), not a list of types.
+constexpr std::string_view ACCESS_LISTS[] = {
+    "Write", "Read", "Has", "Without", "OptRead", "OptWrite", "OptHas", "Add", "Remove", "WriteSingleton", "ReadSingleton",
+};
 
-// The member of <System>Access for one listed type: m_ + its last name without the suffix (scene::LocalTransformComponent
-// gives m_LocalTransform, FixedTimeSingleton gives m_FixedTime).
+// Which lists exclude each other's types: a type may be in one query list (Write ... OptHas) or one singleton list, and in
+// one structural list (Add, Remove); it may be in a query list and a structural list (read a component, then remove it).
+enum class AccessListGroup : uint8_t
+{
+    QUERY,
+    STRUCTURAL,
+    SINGLETON,
+};
+
+AccessListGroup GroupOfAccessList(std::string_view list)
+{
+    if (list == "Add" || list == "Remove")
+    {
+        return AccessListGroup::STRUCTURAL;
+    }
+    if (list == "ReadSingleton" || list == "WriteSingleton")
+    {
+        return AccessListGroup::SINGLETON;
+    }
+    return AccessListGroup::QUERY;
+}
+
+// The member of <System>Row's group for one listed type: its last name without the suffix (scene::LocalTransformComponent
+// gives LocalTransform, FixedTimeSingleton gives FixedTime), so `row.Read.LocalTransform` and `row.Add.LocalTransform()`.
 std::string AccessMemberName(std::string_view type)
 {
     const size_t colon = type.rfind("::");
@@ -826,7 +853,7 @@ std::string AccessMemberName(std::string_view type)
             break;
         }
     }
-    return "m_" + std::string(name);
+    return std::string(name);
 }
 
 // //[[meta::system[...]]] above `[static|inline] void Name(params) [noexcept] { ... }` or `...;` at namespace scope.
@@ -847,7 +874,8 @@ void HeaderParser::ParseTaggedSystem(const Token& tag, const std::vector<Attribu
                 tag,
                 "meta::system: unknown designator ." + designator.m_Key +
                     " (known: .Name, .Stage, .After, .Before, .ChunkRows, .Parallel, .ForceSerial, .Exclusive, .Unused, "
-                    ".AccessStruct, .Read, .Write, .Has, .Without, .ReadSingleton, .WriteSingleton)"
+                    ".AccessStruct, .Read, .Write, .Has, .Without, .OptRead, .OptWrite, .OptHas, .Add, .Remove, .Destroy, "
+                    ".ReadSingleton, .WriteSingleton)"
             );
             return;
         }
@@ -959,9 +987,10 @@ void HeaderParser::ParseTaggedSystem(const Token& tag, const std::vector<Attribu
     m_Model.m_Systems.push_back(std::move(system));
 }
 
-// .AccessStruct = true (engine/entities/README.md "Access structs"): the system takes `const <Name>Access& access`, and the
-// lists .Write / .Read / .Has / .Without / .ReadSingleton / .WriteSingleton = { Type, ... } say what the generated struct
-// holds. Without the switch the lists are an error, so an access is never declared twice.
+// .AccessStruct = true (engine/entities/README.md "Row systems"): the system takes `const <Name>Row& row`, and the lists
+// .Write / .Read / .Has / .Without / .OptRead / .OptWrite / .OptHas / .Add / .Remove / .ReadSingleton / .WriteSingleton =
+// { Type, ... } and the flag .Destroy = true say what the generated row holds. Without the switch the lists are an error, so
+// an access is never declared twice.
 bool HeaderParser::ParseAccessLists(const Token& tag, SystemDeclaration& system)
 {
     const std::string where = "meta::system " + system.m_Name;
@@ -970,6 +999,7 @@ bool HeaderParser::ParseAccessLists(const Token& tag, SystemDeclaration& system)
     for (const Attribute& designator : system.m_Designators)
     {
         isAccessStruct |= designator.m_Key == "AccessStruct" && designator.m_Value == "true";
+        hasList |= designator.m_Key == "Destroy";
         for (std::string_view list : ACCESS_LISTS)
         {
             hasList |= designator.m_Key == list;
@@ -979,20 +1009,37 @@ bool HeaderParser::ParseAccessLists(const Token& tag, SystemDeclaration& system)
     {
         if (hasList)
         {
-            ReportError(tag, where + ": .Read / .Write / .Has / .Without / .ReadSingleton / .WriteSingleton need .AccessStruct = true");
+            ReportError(
+                tag,
+                where + ": .Read / .Write / .Has / .Without / .OptRead / .OptWrite / .OptHas / .Add / .Remove / .Destroy / "
+                        ".ReadSingleton / .WriteSingleton need .AccessStruct = true"
+            );
             return false;
         }
         return true;
     }
-    const std::string structName = system.m_Name + "Access";
+    const std::string structName = system.m_Name + "Row";
     if (system.m_Params.size() != 1 || system.m_Params[0].m_Type != SystemParamType::SINGLETON || system.m_Params[0].m_IsWrite ||
         system.m_Params[0].m_TypeText != structName)
     {
-        ReportError(tag, where + ": with .AccessStruct = true the system takes one parameter, `const " + structName + "& access`");
+        ReportError(tag, where + ": with .AccessStruct = true the system takes one parameter, `const " + structName + "& row`");
         return false;
     }
     system.m_Params[0].m_Type = SystemParamType::ACCESS_STRUCT;
     bool hasComponent = false;
+    for (const Attribute& designator : system.m_Designators)
+    {
+        if (designator.m_Key != "Destroy")
+        {
+            continue;
+        }
+        if (TrimSpaces(designator.m_Value) != "true")
+        {
+            ReportError(tag, where + ": .Destroy is a flag, write .Destroy = true");
+            return false;
+        }
+        system.m_AccessEntries.push_back({ .m_List = "Destroy", .m_Type = {}, .m_Member = {} });
+    }
     for (std::string_view list : ACCESS_LISTS)
     {
         for (const Attribute& designator : system.m_Designators)
@@ -1021,6 +1068,10 @@ bool HeaderParser::ParseAccessLists(const Token& tag, SystemDeclaration& system)
                 entry.m_Member = hasMember ? AccessMemberName(item) : std::string();
                 for (const SystemAccessEntry& other : system.m_AccessEntries)
                 {
+                    if (other.m_List == "Destroy" || GroupOfAccessList(other.m_List) != GroupOfAccessList(list))
+                    {
+                        continue;  // a type may appear once per group: a query list and Add / Remove do not clash
+                    }
                     if (other.m_Type == entry.m_Type)
                     {
                         ReportError(tag, where + ": " + entry.m_Type + " is listed twice");
@@ -1039,7 +1090,7 @@ bool HeaderParser::ParseAccessLists(const Token& tag, SystemDeclaration& system)
     }
     if (!hasComponent)
     {
-        ReportError(tag, where + ": an access struct iterates chunks, so it needs a component in .Write, .Read or .Has");
+        ReportError(tag, where + ": a row system iterates chunks, so it needs a component in .Write, .Read or .Has");
         return false;
     }
     return true;

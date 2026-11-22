@@ -1,5 +1,5 @@
-// expect: takes one parameter, `const DriftSystemAccess& access`
+// expect: takes one parameter, `const DriftSystemRow& row`
 //[[meta::system[.AccessStruct = true, .Read = { Position }]]]
-void DriftSystem(DriftSystemAccess& access)
+void DriftSystem(DriftSystemRow& row)
 {
 }

@@ -16,6 +16,12 @@ constexpr std::string_view LIST_WITHOUT = "Without";
 constexpr std::string_view LIST_OPTIONAL_READ = "OptionalRead";
 constexpr std::string_view LIST_OPTIONAL_WRITE = "OptionalWrite";
 constexpr std::string_view LIST_OPTIONAL_HAS = "OptionalHas";
+constexpr std::string_view LIST_OPT_READ = "OptRead";  // the row-struct spellings of the three Optional* lists
+constexpr std::string_view LIST_OPT_WRITE = "OptWrite";
+constexpr std::string_view LIST_OPT_HAS = "OptHas";
+constexpr std::string_view LIST_ADD = "Add";  // staged structural changes (command buffer): no query effect, no data hazard
+constexpr std::string_view LIST_REMOVE = "Remove";
+constexpr std::string_view LIST_DESTROY = "Destroy";  // a flag without a type
 constexpr std::string_view LIST_READ_SINGLETON = "ReadSingleton";
 constexpr std::string_view LIST_WRITE_SINGLETON = "WriteSingleton";
 constexpr std::string_view LISTS[] = {
@@ -26,10 +32,15 @@ constexpr std::string_view LISTS[] = {
     LIST_OPTIONAL_READ,
     LIST_OPTIONAL_WRITE,
     LIST_OPTIONAL_HAS,
+    LIST_OPT_READ,
+    LIST_OPT_WRITE,
+    LIST_OPT_HAS,
+    LIST_ADD,
+    LIST_REMOVE,
     LIST_READ_SINGLETON,
     LIST_WRITE_SINGLETON,
 };
-constexpr std::string_view OPTIONAL_PREFIX = "Optional";
+constexpr std::string_view OPT_PREFIX = "Opt";  // the prefix of OptRead / OptWrite / OptHas and of OptionalRead / OptionalWrite / OptionalHas
 constexpr std::string_view ACCESS_TEMPLATE = "Access<";
 
 // `"text"` -> text; anything else (a constant like STAGE_REPORT) is kept as written.
@@ -296,6 +307,10 @@ SystemAccess BuildSystemAccess(const SystemDeclaration& system, const std::strin
     for (const SystemAccessEntry& entry : AccessEntriesOf(system))
     {
         const std::string& list = entry.m_List;
+        if (list == LIST_DESTROY)
+        {
+            continue;  // destroys the iterated entity at the sync point: no component, no hazard
+        }
         if (list == LIST_READ_SINGLETON || list == LIST_WRITE_SINGLETON)
         {
             table.m_Singletons.push_back(
@@ -313,17 +328,21 @@ SystemAccess BuildSystemAccess(const SystemDeclaration& system, const std::strin
         row.m_Name = name;
         row.m_Id = Fnv1a32(name);
         row.m_IsUnknown = !isFound;
-        if (list == LIST_WRITE || list == LIST_OPTIONAL_WRITE)
+        if (list == LIST_WRITE || list == LIST_OPTIONAL_WRITE || list == LIST_OPT_WRITE)
         {
-            row.m_Mode = AccessMode::WRITE;
+            row.m_Mode = AccessMode::WRITE;  // OptWrite counts as a write: the scheduler orders it like Write
         }
-        else if (list == LIST_READ || list == LIST_OPTIONAL_READ)
+        else if (list == LIST_READ || list == LIST_OPTIONAL_READ || list == LIST_OPT_READ)
         {
             row.m_Mode = AccessMode::READ;
         }
-        else if (list == LIST_OPTIONAL_HAS)
+        else if (list == LIST_OPTIONAL_HAS || list == LIST_OPT_HAS)
         {
             row.m_Mode = AccessMode::EXISTS;
+        }
+        else if (list == LIST_ADD || list == LIST_REMOVE)
+        {
+            row.m_Mode = AccessMode::STRUCTURAL;  // recorded into the command buffer: ordered by the flush, never a race
         }
         else
         {
@@ -333,8 +352,8 @@ SystemAccess BuildSystemAccess(const SystemDeclaration& system, const std::strin
         {
             row.m_Presence = Presence::EXCLUDED;
         }
-        else if (list.rfind(OPTIONAL_PREFIX, 0) == 0)
-        {
+        else if (list.rfind(OPT_PREFIX, 0) == 0 || list == LIST_ADD || list == LIST_REMOVE)
+        {  // Opt*, Optional*, and Add / Remove (the entity may or may not have the component)
             row.m_Presence = Presence::OPTIONAL_PRESENCE;
         }
         table.m_Components.push_back(std::move(row));

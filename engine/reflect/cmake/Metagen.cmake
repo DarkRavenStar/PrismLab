@@ -212,7 +212,7 @@ endfunction()
 # A target, built with ALL, that runs `metagen --lint-components` (tools/metagen/src/LintComponents.cpp) over FILES and
 # fails the build with file:line when a type marked in MARKED is created positionally, by parentheses, held in a named
 # value, or outside a creation call (engine/entities/README.md, "Creating components"). CREATION_CALLS adds function names that
-# take a new component value besides the entity store's own (Add, AddComponent, Spawn, SpawnRow, AddSingleton, SetSingleton).
+# take a new component value besides the entity store's own (Add, AddComponent, Spawn, SpawnRow, PutSingleton, PutSingleton).
 # It reruns when metagen or any listed file changes; a clean run touches a stamp.
 function(metagen_component_lint name)
     cmake_parse_arguments(ARG "" "" "MARKED;FILES;CREATION_CALLS" ${ARGN})

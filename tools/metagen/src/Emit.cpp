@@ -7,6 +7,7 @@
 // Every `writer << ...;` statement below writes at most one generated line and ends it with "\n", so the shape of the
 // output can be read straight from the source.
 #include <cstdio>
+#include <set>
 
 #include "Metagen.h"
 
@@ -461,6 +462,13 @@ std::string EmitValues(
 }
 // ---- entity store systems (EmitSystemsFile; engine/entities/SystemRaw.h is the runtime side)
 
+// The groups of a generated row (<Name>Row, EmitAccessFile), in declaration order: the row's designated initializer
+// (EmitAccessStructSystem) must follow it. A group exists only when the system lists something for it, so `row.Add` of a
+// system without .Add is a plain missing-member compile error.
+constexpr const char* ROW_GROUPS[] = {
+    "Read", "Write", "OptRead", "OptWrite", "OptHas", "Add", "Remove", "Destroy", "ReadSingleton", "WriteSingleton",
+};
+
 // The value of designator `key`, or "" when the tag does not set it.
 std::string DesignatorValue(const SystemDeclaration& system, std::string_view key)
 {
@@ -485,7 +493,7 @@ std::string SystemArgument(const SystemDeclaration& system, size_t index)
         case SystemParamType::ENTITY:
             return alias + "(context.m_Core, chunk.m_Archetype, columns, row)";
         case SystemParamType::QUERY:
-            return alias + "(context.m_Core, entities::GetRawQuery(context, " + number + "))";
+            return alias + "(context.m_Core, entities::GetQueryRaw(context, " + number + "))";
         case SystemParamType::ARCHETYPE_VIEW:
         case SystemParamType::CHUNK_COLUMNS:
             return alias + "(context.m_Core, chunk.m_Archetype, chunk.m_Begin, chunk.m_End)";
@@ -501,24 +509,117 @@ std::string SystemArgument(const SystemDeclaration& system, size_t index)
     return {};
 }
 
-// The entities::AccessMode and entities::Presence of one access-struct list (.Write, .Read, .Has, .Without).
+// The entities::AccessMode and entities::Presence of one row-struct list (.Write, .Read, .Has, .Without, .OptRead, .OptWrite, .OptHas).
+// OptWrite is a WRITE (the scheduler counts it as one) and never adds the component. Add and Remove are not query entries.
 const char* AccessListMode(const SystemAccessEntry& entry)
 {
-    return entry.m_List == "Write" ? "WRITE" : entry.m_List == "Read" ? "READ" : "NONE";
+    if (entry.m_List == "Write" || entry.m_List == "OptWrite")
+    {
+        return "WRITE";
+    }
+    if (entry.m_List == "Read" || entry.m_List == "OptRead")
+    {
+        return "READ";
+    }
+    return entry.m_List == "OptHas" ? "EXISTS" : "NONE";
 }
 
+const char* AccessListPresence(const SystemAccessEntry& entry)
+{
+    if (entry.m_List == "Without")
+    {
+        return "EXCLUDED";
+    }
+    return entry.m_List.rfind("Opt", 0) == 0 ? "OPTIONAL" : "REQUIRED";
+}
+
+// The component lists: the entries of the RawComponentAccess table (the query and the access bits). Add and Remove are
+// staged commands and take no part in the query.
 bool IsComponentList(const SystemAccessEntry& entry)
 {
-    return entry.m_List == "Write" || entry.m_List == "Read" || entry.m_List == "Has" || entry.m_List == "Without";
+    return entry.m_List == "Write" || entry.m_List == "Read" || entry.m_List == "Has" || entry.m_List == "Without" ||
+           entry.m_List == "OptRead" || entry.m_List == "OptWrite" || entry.m_List == "OptHas";
 }
 
-// An access-struct system (.AccessStruct = true): the component rows as one constant array, a chunk function that
-// fills <Name>Access (declared in <stem>.access.inl) with the column pointers of this chunk, and the RawParam table:
-// one ARCHETYPE parameter for the components, one SINGLETON parameter per singleton. No template is instantiated.
+bool IsSingletonList(const SystemAccessEntry& entry)
+{
+    return entry.m_List == "ReadSingleton" || entry.m_List == "WriteSingleton";
+}
+
+// True when the system stages structural changes (Add, Remove or Destroy): it then gets a COMMANDS parameter, the same
+// thing a hand-written `entities::Commands` parameter does, so the schedule gives it one command buffer per chunk and a flush.
+bool HasStructuralList(const SystemDeclaration& system)
+{
+    for (const SystemAccessEntry& entry : system.m_AccessEntries)
+    {
+        if (entry.m_List == "Add" || entry.m_List == "Remove" || entry.m_List == "Destroy")
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The initializer of one group of the row, for example `.Read = { .Velocity = static_cast<const V*>(columns[1])[rowIndex] }`;
+// "" when the system lists nothing for the group. The staged groups hold the command buffer and the entity.
+std::string RowGroupInitializer(const SystemDeclaration& system, const std::string& group)
+{
+    std::string members;
+    bool isDeclared = false;
+    size_t column = 0;
+    for (const SystemAccessEntry& entry : system.m_AccessEntries)
+    {
+        const size_t thisColumn = column;
+        column += IsComponentList(entry) ? 1 : 0;
+        if (entry.m_List != group)
+        {
+            continue;
+        }
+        isDeclared = true;
+        const std::string columnText = "columns[" + std::to_string(thisColumn) + "]";
+        const std::string type = (group == "Read" || group == "OptRead" ? "const " : "") + entry.m_Type;
+        std::string value;
+        if (group == "Read" || group == "Write")
+        {
+            value = "static_cast<" + type + "*>(" + columnText + ")[rowIndex]";
+        }
+        else if (group == "OptRead" || group == "OptWrite")
+        {
+            value = columnText + " != nullptr ? static_cast<" + type + "*>(" + columnText + ") + rowIndex : nullptr";
+        }
+        else if (group == "OptHas")
+        {
+            value = "has" + entry.m_Member;
+        }
+        else if (IsSingletonList(entry))
+        {
+            value = "singleton" + entry.m_Member;
+        }
+        if (!value.empty())
+        {
+            members += (members.empty() ? "" : ", ") + std::string(".") + entry.m_Member + " = " + value;
+        }
+    }
+    if (!isDeclared)
+    {
+        return {};
+    }
+    if (group == "Add" || group == "Remove" || group == "Destroy")
+    {
+        members = ".m_Buffer = context.m_Commands, .m_Entity = entity";
+    }
+    return "." + group + " = { " + members + " },";
+}
+
+// A row system (.AccessStruct = true): the component rows as one constant array, a chunk function that makes one
+// <Name>Row (declared in <stem>.access.inl) per row of the chunk and calls the system, and the RawParam table: one
+// ARCHETYPE parameter for the components, one COMMANDS parameter when the system stages structural changes, one SINGLETON
+// parameter per singleton. No template of ours is instantiated except CommandBuffer::AddInPlace<T> for an .Add entry.
 void EmitAccessStructSystem(Writer& writer, const SystemDeclaration& system)
 {
     const std::string& name = system.m_Name;
-    writer << "// ---- " << name << " (access struct " << name << "Access)\n";
+    const bool hasCommands = HasStructuralList(system);
+    writer << "// ---- " << name << " (row struct " << name << "Row)\n";
     writer << "constexpr entities::RawComponentAccess ACCESS_" << name << "[] = {\n";
     for (const SystemAccessEntry& entry : system.m_AccessEntries)
     {
@@ -528,43 +629,59 @@ void EmitAccessStructSystem(Writer& writer, const SystemDeclaration& system)
         }
         writer << "    { .m_Id = entities::TypeId<" << entry.m_Type << ">(), .m_Name = entities::TypeName<" << entry.m_Type
                << ">(), .m_Mode = entities::AccessMode::" << AccessListMode(entry) << ", .m_Presence = entities::Presence::"
-               << (entry.m_List == "Without" ? "EXCLUDED" : "REQUIRED") << ", .m_IsTag = std::is_empty_v<" << entry.m_Type
-               << "> },\n";
+               << AccessListPresence(entry) << ", .m_IsTag = std::is_empty_v<" << entry.m_Type << "> },\n";
     }
     writer << "};\n";
     writer << "void MetaRunChunk_" << name << "(entities::SystemRunState& context)\n";
     writer << "{\n";
-    writer << "    const entities::RawChunk chunk = entities::GetRawChunk(context);\n";
+    writer << "    const entities::RawChunk chunk = entities::GetChunkRaw(context);\n";
     writer << "    void* columns[std::size(ACCESS_" << name << ")];\n";
-    writer << "    entities::ResolveRawColumns(*chunk.m_Archetype, ACCESS_" << name << ", columns);\n";
-    writer << "    const " << name << "Access access{\n";
-    writer << "        .m_RowCount = chunk.m_End - chunk.m_Begin,\n";
-    size_t column = 0;
-    size_t singleton = 1;  // parameter 0 is the ARCHETYPE parameter of the components
+    writer << "    entities::ResolveColumnsRaw(*chunk.m_Archetype, ACCESS_" << name << ", columns);\n";
+    // Once per chunk: whether this archetype has each OptHas component (a tag has no column to look at), and the singletons.
+    size_t singleton = hasCommands ? 2 : 1;  // parameter 0 is the ARCHETYPE parameter of the components, 1 the COMMANDS one
     for (const SystemAccessEntry& entry : system.m_AccessEntries)
     {
-        if (IsComponentList(entry))
+        if (entry.m_List == "OptHas")
         {
-            if (!entry.m_Member.empty())
-            {
-                const std::string type = (entry.m_List == "Read" ? "const " : "") + entry.m_Type;
-                writer << "        ." << entry.m_Member << " = static_cast<" << type << "*>(columns[" << column << "]) + chunk.m_Begin,\n";
-            }
-            ++column;
-            continue;
+            writer << "    const bool has" << entry.m_Member
+                   << " = entities::ArchetypeHas(*chunk.m_Archetype, entities::ComponentIndexOf(entities::TypeId<" << entry.m_Type
+                   << ">(), entities::TypeName<" << entry.m_Type << ">()));\n";
         }
-        const std::string type = (entry.m_List == "ReadSingleton" ? "const " : "") + entry.m_Type;
-        writer << "        ." << entry.m_Member << " = static_cast<" << type << "*>(entities::GetRawSingleton(context, " << singleton++
-               << ")),\n";
+        else if (IsSingletonList(entry))
+        {
+            const std::string type = (entry.m_List == "ReadSingleton" ? "const " : "") + entry.m_Type;
+            writer << "    " << type << "& singleton" << entry.m_Member << " = *static_cast<" << type
+                   << "*>(entities::GetSingletonRaw(context, " << singleton++ << "));\n";
+        }
     }
-    writer << "    };\n";
-    writer << "    " << name << "(access);\n";
+    writer << "    for (u32 rowIndex = chunk.m_Begin; rowIndex < chunk.m_End; ++rowIndex)\n";
+    writer << "    {\n";
+    writer << "        entities::BreakOnEntityRaw(context, *chunk.m_Archetype, rowIndex);\n";
+    writer << "        const entities::EntityHandle entity = entities::ArchetypeEntities(*chunk.m_Archetype)[rowIndex];\n";
+    writer << "        const " << name << "Row row{\n";
+    // One initializer per declared group, in the order the struct declares them (designated initializers must follow it).
+    for (const char* group : ROW_GROUPS)
+    {
+        const std::string initializer = RowGroupInitializer(system, group);
+        if (!initializer.empty())
+        {
+            writer << "            " << initializer << "\n";
+        }
+    }
+    writer << "            .m_Entity = entity,\n";
+    writer << "        };\n";
+    writer << "        " << name << "(row);\n";
+    writer << "    }\n";
     writer << "}\n";
     writer << "const entities::RawParam PARAMS_" << name << "[] = {\n";
     writer << "    { entities::ParamType::ARCHETYPE, ACCESS_" << name << ", {} },\n";
+    if (hasCommands)
+    {
+        writer << "    { entities::ParamType::COMMANDS },\n";
+    }
     for (const SystemAccessEntry& entry : system.m_AccessEntries)
     {
-        if (!IsComponentList(entry))
+        if (IsSingletonList(entry))
         {
             writer << "    { entities::ParamType::SINGLETON, {}, entities::SINGLETON_PARAM_ROW<" << entry.m_Type << ", "
                    << (entry.m_List == "WriteSingleton" ? "true" : "false") << "> },\n";
@@ -606,14 +723,14 @@ void EmitSystem(Writer& writer, const SystemDeclaration& system)
     }
     if (iterated >= 0)
     {
-        writer << "    const entities::RawChunk chunk = entities::GetRawChunk(context);\n";
+        writer << "    const entities::RawChunk chunk = entities::GetChunkRaw(context);\n";
     }
     const bool isPerEntity = iterated >= 0 && system.m_Params[static_cast<size_t>(iterated)].m_Type == SystemParamType::ENTITY;
     if (isPerEntity)
     {
         const std::string definition = "MetaParam_" + name + "_" + std::to_string(iterated) + "::Definition";
         writer << "    entities::detail::Columns<" << definition << "> columns;\n";
-        writer << "    entities::ResolveRawColumns(*chunk.m_Archetype, " << definition << "::ComponentRows(), columns.data());\n";
+        writer << "    entities::ResolveColumnsRaw(*chunk.m_Archetype, " << definition << "::ComponentRows(), columns.data());\n";
     }
     for (size_t i = 0; i < system.m_Params.size(); ++i)
     {
@@ -621,7 +738,7 @@ void EmitSystem(Writer& writer, const SystemDeclaration& system)
         if (param.m_Type == SystemParamType::SINGLETON)
         {
             const std::string type = (param.m_IsWrite ? "" : "const ") + std::string("MetaParam_") + name + "_" + std::to_string(i);
-            writer << "    " << type << "& singleton" << i << " = *static_cast<" << type << "*>(entities::GetRawSingleton(context, " << i
+            writer << "    " << type << "& singleton" << i << " = *static_cast<" << type << "*>(entities::GetSingletonRaw(context, " << i
                    << "));\n";
         }
     }
@@ -635,7 +752,7 @@ void EmitSystem(Writer& writer, const SystemDeclaration& system)
     {
         writer << "    for (u32 row = chunk.m_Begin; row < chunk.m_End; ++row)\n";
         writer << "    {\n";
-        writer << "        entities::RawBreakOnEntity(context, *chunk.m_Archetype, row);\n";
+        writer << "        entities::BreakOnEntityRaw(context, *chunk.m_Archetype, row);\n";
         writer << "        " << call;
         writer << "    }\n";
     }
@@ -1083,14 +1200,104 @@ std::string EmitSystemsFile(const FileModel& model, const EmitOptions& options)
     return std::move(writer.m_Out);
 }
 
+namespace
+{
+// The last name of a type as written (`ui::Position` gives `Position`).
+std::string LastName(const std::string& type)
+{
+    const size_t colon = type.rfind("::");
+    return colon == std::string::npos ? type : type.substr(colon + 2);
+}
+
+// How a group member's type is spelled inside the row. When the member has the same name as its type (a type without a
+// Component, Singleton or Tag suffix: `const Totals& Totals;`) the class would use a name and then redeclare it, which GCC
+// rejects ("changes meaning"), so such a type is spelled through an alias declared before the struct.
+std::string RowTypeSpelling(const SystemDeclaration& system, const SystemAccessEntry& entry)
+{
+    return LastName(entry.m_Type) == entry.m_Member ? system.m_Name + "Row_" + entry.m_Member : entry.m_Type;
+}
+
+// The members of one group of the row. A required component is a reference (the data exists), an optional one a pointer
+// (null when absent), OptHas a bool; Add, Remove and Destroy are functions that stage into the command buffer.
+void EmitRowGroup(Writer& writer, const SystemDeclaration& system, const std::string& group)
+{
+    std::vector<const SystemAccessEntry*> entries;
+    for (const SystemAccessEntry& entry : system.m_AccessEntries)
+    {
+        if (entry.m_List == group)
+        {
+            entries.push_back(&entry);
+        }
+    }
+    if (entries.empty())
+    {
+        return;
+    }
+    const bool isStaged = group == "Add" || group == "Remove" || group == "Destroy";
+    writer << "    struct " << group << "Group\n";
+    writer << "    {\n";
+    if (isStaged)
+    {
+        writer << "        entities::CommandBuffer* m_Buffer = nullptr;  // this chunk's own buffer: applied at the next sync point\n";
+        writer << "        entities::EntityHandle m_Entity;\n";
+    }
+    if (group == "Destroy")
+    {
+        writer << "        void Self() const  // stages the destroy of this row's entity\n";
+        writer << "        {\n";
+        writer << "            m_Buffer->DestroyEntity(m_Entity);\n";
+        writer << "        }\n";
+    }
+    for (const SystemAccessEntry* entry : entries)
+    {
+        const std::string type = RowTypeSpelling(system, *entry);
+        if (group == "Read" || group == "ReadSingleton")
+        {
+            writer << "        const " << type << "& " << entry->m_Member << ";\n";
+        }
+        else if (group == "Write" || group == "WriteSingleton")
+        {
+            writer << "        " << type << "& " << entry->m_Member << ";\n";
+        }
+        else if (group == "OptRead")
+        {
+            writer << "        const " << type << "* " << entry->m_Member << ";  // null when this row's entity lacks it\n";
+        }
+        else if (group == "OptWrite")
+        {
+            writer << "        " << type << "* " << entry->m_Member << ";  // null when absent; never adds it\n";
+        }
+        else if (group == "OptHas")
+        {
+            writer << "        bool " << entry->m_Member << ";\n";
+        }
+        else if (group == "Add")
+        {
+            writer << "        " << type << "& " << entry->m_Member << "() const  // stages the add; fill the returned value in place\n";
+            writer << "        {\n";
+            writer << "            return m_Buffer->AddInPlace<" << type << ">(m_Entity);\n";
+            writer << "        }\n";
+        }
+        else if (group == "Remove")
+        {
+            writer << "        void " << entry->m_Member << "() const  // stages the remove\n";
+            writer << "        {\n";
+            writer << "            m_Buffer->Remove<" << type << ">(m_Entity);\n";
+            writer << "        }\n";
+        }
+    }
+    writer << "    };\n";
+}
+}  // namespace
+
 std::string EmitAccessFile(const FileModel& model, const EmitOptions& options)
 {
     Writer writer;
     writer << "// " << options.m_Stem << ".access.inl - generated by " << TOOL_VERSION << " from " << options.m_SourcePath
            << ". Do not edit.\n";
-    writer << "// The access struct of every system of " << options.m_SourcePath << " tagged .AccessStruct = true: what the\n";
-    writer << "// system declared and nothing else (engine/entities/README.md, \"Access structs\"). Included by " << options.m_SourcePath << "\n";
-    writer << "// before its systems; " << options.m_Stem << ".systems.inl fills the structs, one per chunk.\n";
+    writer << "// The row struct of every system of " << options.m_SourcePath << " tagged .AccessStruct = true: what the\n";
+    writer << "// system declared and nothing else (engine/entities/README.md, \"Row systems\"). Included by " << options.m_SourcePath << "\n";
+    writer << "// before its systems; " << options.m_Stem << ".systems.inl makes one per row and calls the system.\n";
     writer << "#pragma once\n";
     bool any = false;
     for (const SystemDeclaration& system : model.m_Systems)
@@ -1102,6 +1309,7 @@ std::string EmitAccessFile(const FileModel& model, const EmitOptions& options)
         return std::move(writer.m_Out);
     }
     writer << "\n";
+    writer << "#include <entities/CommandBuffer.h>\n";
     writer << "#include <entities/ComponentCategory.h>\n";
     for (const SystemDeclaration& system : model.m_Systems)
     {
@@ -1117,42 +1325,67 @@ std::string EmitAccessFile(const FileModel& model, const EmitOptions& options)
             writer << "{\n";
         }
         writer << "// From the //[[meta::system]] tag of " << system.QualifiedName() << ".\n";
-        writer << "struct " << name << "Access\n";
-        writer << "{\n";
-        writer << "    u32 m_RowCount = 0;  // rows of this chunk: every array below has this many\n";
+        std::set<std::string> aliased;
         for (const SystemAccessEntry& entry : system.m_AccessEntries)
         {
-            if (entry.m_Member.empty())
+            const std::string spelling = entry.m_Type.empty() ? std::string() : RowTypeSpelling(system, entry);
+            if (spelling != entry.m_Type && aliased.insert(spelling).second)
             {
-                continue;
+                writer << "using " << spelling << " = " << entry.m_Type << ";\n";
             }
-            const bool isConst = entry.m_List == "Read" || entry.m_List == "ReadSingleton";
-            const bool isSingleton = entry.m_List == "ReadSingleton" || entry.m_List == "WriteSingleton";
-            writer << "    " << (isConst ? "const " : "") << entry.m_Type << "* " << entry.m_Member << " = nullptr;  // ." << entry.m_List
-                   << (isSingleton ? ": the one instance" : ": one per row") << "\n";
         }
+        writer << "struct " << name << "Row\n";
+        writer << "{\n";
+        // One group per declared list, so an undeclared access is not a member: `row.Add.Shield()` of an undeclared Shield is
+        // 'Shield': is not a member of 'AddGroup' on the call line, with no template involved.
+        for (const char* group : ROW_GROUPS)
+        {
+            EmitRowGroup(writer, system, group);
+        }
+        writer << "\n";
+        for (const char* group : ROW_GROUPS)
+        {
+            const std::string groupName = group;
+            for (const SystemAccessEntry& entry : system.m_AccessEntries)
+            {
+                if (entry.m_List == groupName)
+                {
+                    writer << "    " << groupName << "Group " << groupName << ";\n";
+                    break;
+                }
+            }
+        }
+        writer << "    entities::EntityHandle m_Entity;  // always readable, needs no declaration\n";
+        writer << "    entities::EntityHandle Entity() const\n";
+        writer << "    {\n";
+        writer << "        return m_Entity;\n";
+        writer << "    }\n";
         writer << "};\n";
         // The category of each listed type (engine/entities/ComponentCategory.h): metagen reads one file at a time and does not
         // know what another header marked, so the compiler compares. An unmarked type passes, as in Access<...>.
         for (const SystemAccessEntry& entry : system.m_AccessEntries)
         {
+            if (entry.m_List == "Destroy")
+            {
+                continue;
+            }
             const std::string category = "entities::COMPONENT_CATEGORY<" + entry.m_Type + ">";
             std::string condition;
             std::string need;
-            if (entry.m_List == "Write" || entry.m_List == "Read")
+            if (entry.m_List == "Write" || entry.m_List == "Read" || entry.m_List == "OptRead" || entry.m_List == "OptWrite")
             {
                 condition = category + " != entities::ComponentCategory::TAG && " + category + " != entities::ComponentCategory::SINGLETON";
                 need = "needs an ENTITIES_COMPONENT()";
             }
-            else if (entry.m_List == "Has" || entry.m_List == "Without")
-            {
-                condition = category + " != entities::ComponentCategory::SINGLETON";
-                need = "needs an ENTITIES_COMPONENT() or an ENTITIES_TAG()";
-            }
-            else
+            else if (IsSingletonList(entry))
             {
                 condition = category + " != entities::ComponentCategory::DATA && " + category + " != entities::ComponentCategory::TAG";
                 need = "needs an ENTITIES_SINGLETON()";
+            }
+            else
+            {
+                condition = category + " != entities::ComponentCategory::SINGLETON";
+                need = "needs an ENTITIES_COMPONENT() or an ENTITIES_TAG()";
             }
             writer << "static_assert(" << condition << ", "
                    << Quote(system.m_Name + ": ." + entry.m_List + " = { " + entry.m_Type + " } " + need) << ");\n";

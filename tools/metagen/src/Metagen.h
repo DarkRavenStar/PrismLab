@@ -138,7 +138,7 @@ enum class SystemParamType : uint8_t
     WORLD_VIEW,     // entities::WorldView<D>
     COMMANDS,       // entities::Commands
     SINGLETON,       // R& (write) or const R& (read): a world singleton
-    ACCESS_STRUCT,   // const <System>Access&: the struct metagen generates from .AccessStruct = true (one call per chunk)
+    ACCESS_STRUCT,   // const <System>Row&: the struct metagen generates from .AccessStruct = true (one call per row)
 };
 
 struct SystemParam
@@ -149,12 +149,13 @@ struct SystemParam
 };
 
 // One entry of an access-struct system (.AccessStruct = true): `.Write = { PositionComponent }` gives { "Write",
-// "PositionComponent", "m_Position" }. m_List is the designator: Read, Write, Has, Without, ReadSingleton or WriteSingleton.
+// "PositionComponent", "Position" }, the member `row.Write.Position`. m_List is the designator: Read, Write, Has, Without,
+// OptRead, OptWrite, OptHas, Add, Remove, ReadSingleton or WriteSingleton; `.Destroy = true` gives { "Destroy", "", "" }.
 struct SystemAccessEntry
 {
     std::string m_List;
     std::string m_Type;    // as written, resolved in the system's namespace
-    std::string m_Member;  // the member of <System>Access: m_ + the type's last name without its suffix; "" for Has / Without
+    std::string m_Member;  // the member of its group in <System>Row: the type's last name without its suffix; "" for Has / Without / Destroy
 };
 
 struct SystemDeclaration
@@ -234,7 +235,7 @@ struct EmitOptions
 // Generated <stem>.meta.cpp text for one parsed file.
 std::string EmitFile(const FileModel& model, const EmitOptions& options);
 
-// Generated <stem>.access.inl text for one SYSTEMS file: the <System>Access struct of every system tagged
+// Generated <stem>.access.inl text for one SYSTEMS file: the <System>Row struct of every system tagged
 // .AccessStruct = true, with a static_assert on the category of each listed type. The file includes it before its systems.
 // Written for every SYSTEMS file, also without such systems, so CMake knows the name.
 std::string EmitAccessFile(const FileModel& model, const EmitOptions& options);

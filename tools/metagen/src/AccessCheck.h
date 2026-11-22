@@ -30,9 +30,10 @@ namespace metagen
 enum class AccessMode : uint8_t
 {
     NONE,    // filter only (Has / Without)
-    EXISTS,  // OptionalHas
+    EXISTS,  // OptionalHas, OptHas
     READ,
     WRITE,
+    STRUCTURAL,  // Add / Remove of a row system: staged into the command buffer, only the name is checked (PL0003)
 };
 
 enum class Presence : uint8_t

@@ -3,7 +3,7 @@
 //
 // The rule (engine/entities/README.md, "Creating components"): a type marked ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON()
 // is written as a designated value, `LightComponent{ .m_Intensity = 2.0f }`, and only as an argument of a creation call
-// (commands.Add(entity, ...), SpawnRow(...), AddSingleton(world, ...)); the backend moves it into its row. The compiler
+// (commands.Add(entity, ...), SpawnRow(...), PutSingleton(world, ...)); the backend moves it into its row. The compiler
 // cannot enforce either half (designated initialisers need an aggregate, and an aggregate cannot hide its constructor),
 // so this pass does, before the build, and fails it with file:line.
 //
@@ -35,7 +35,7 @@ namespace metagen
 namespace
 {
 // The creation calls of the entity store (engine/entities/CommandBuffer.h, Views.h, World.h); --creation-call adds more.
-constexpr std::string_view DEFAULT_CREATION_CALLS[] = { "Add", "AddComponent", "Spawn", "SpawnRow", "AddSingleton", "SetSingleton" };
+constexpr std::string_view DEFAULT_CREATION_CALLS[] = { "Add", "AddComponent", "Spawn", "SpawnRow", "PutSingleton", "PutSingleton" };
 constexpr std::string_view LINT_OK = "lint-ok:";
 
 std::string Join(const std::vector<std::string>& parts)
@@ -316,7 +316,7 @@ std::vector<Diagnostic> ComponentLinter::Run(const std::set<uint32_t>& lintOkLin
             else if (!type->m_IsCreationLintExempt && !IsCreationArgument(i))
             {
                 Report(token, *type, "outside-creation",
-                       "a " + name + " value is created outside the entity store creation calls: pass it to Add / SpawnRow / AddSingleton");
+                       "a " + name + " value is created outside the entity store creation calls: pass it to Add / SpawnRow / PutSingleton");
             }
             continue;
         }
@@ -336,7 +336,7 @@ std::vector<Diagnostic> ComponentLinter::Run(const std::set<uint32_t>& lintOkLin
             {
                 Report(token, *type, "named-value",
                        "a " + name + " is held in '" + std::string(next.m_Text) +
-                           "' outside the entity store: create it with Add / SpawnRow / AddSingleton and read it through a system");
+                           "' outside the entity store: create it with Add / SpawnRow / PutSingleton and read it through a system");
             }
         }
     }

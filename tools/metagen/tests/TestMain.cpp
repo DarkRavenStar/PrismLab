@@ -243,8 +243,8 @@ void TestSystemGolden(const fs::path& dir, bool update)
     const fs::path input = dir / "entities_systems.cpp";
     const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(input));
     CHECK_FMT(model.m_Diagnostics.empty(), "entities_systems.cpp: %s", model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str());
-    CHECK_FMT(model.m_Systems.size() == 7, "entities_systems.cpp: systems %zu", model.m_Systems.size());
-    if (model.m_Systems.size() != 7)
+    CHECK_FMT(model.m_Systems.size() == 8, "entities_systems.cpp: systems %zu", model.m_Systems.size());
+    if (model.m_Systems.size() != 8)
     {
         return;
     }
@@ -269,11 +269,21 @@ void TestSystemGolden(const fs::path& dir, bool update)
     CHECK_FMT(drift.IsAccessStruct() && drift.m_AccessEntries.size() == 4, "DriftSystem: access struct, 4 entries");
     if (drift.m_AccessEntries.size() == 4)
     {
-        CHECK_FMT(drift.m_AccessEntries[0].m_List == "Write" && drift.m_AccessEntries[0].m_Member == "m_Position", "Write first");
+        CHECK_FMT(drift.m_AccessEntries[0].m_List == "Write" && drift.m_AccessEntries[0].m_Member == "Position", "Write first");
         CHECK_FMT(drift.m_AccessEntries[2].m_List == "Without" && drift.m_AccessEntries[2].m_Member.empty(), "a filter has no member");
-        CHECK_FMT(drift.m_AccessEntries[3].m_List == "ReadSingleton" && drift.m_AccessEntries[3].m_Member == "m_Totals", "singleton last");
+        CHECK_FMT(drift.m_AccessEntries[3].m_List == "ReadSingleton" && drift.m_AccessEntries[3].m_Member == "Totals", "singleton last");
     }
-    CHECK_FMT(model.m_Systems[6].QualifiedName() == "tools::debug::TickSystem", "second namespace");
+    // The row system with every group: entries in ACCESS_LISTS order (Destroy first), the Opt lists and the staged lists
+    // keep their member names, and Add / Remove / Destroy are entries but never query rows.
+    const metagen::SystemDeclaration& reap = model.m_Systems[6];
+    CHECK_FMT(reap.IsAccessStruct() && reap.m_AccessEntries.size() == 7, "ReapSystem: row struct, 7 entries (%zu)", reap.m_AccessEntries.size());
+    if (reap.m_AccessEntries.size() == 7)
+    {
+        CHECK_FMT(reap.m_AccessEntries[0].m_List == "Destroy" && reap.m_AccessEntries[0].m_Type.empty(), ".Destroy is a flag entry");
+        CHECK_FMT(reap.m_AccessEntries[2].m_List == "OptRead" && reap.m_AccessEntries[2].m_Member == "Label", "OptRead Label");
+        CHECK_FMT(reap.m_AccessEntries[6].m_List == "Remove" && reap.m_AccessEntries[6].m_Member == "Frozen", "Remove Frozen");
+    }
+    CHECK_FMT(model.m_Systems[7].QualifiedName() == "tools::debug::TickSystem", "second namespace");
 
     metagen::EmitOptions options;
     options.m_Target = "golden";
@@ -916,7 +926,7 @@ void TestDriver(const fs::path& goldenDirectory)
 // the access table; the body is empty because the tests only parse it.
 std::string AccessSystem(const std::string& name, const std::string& designators)
 {
-    return "//[[meta::system[.AccessStruct = true, " + designators + "]]]\nvoid " + name + "(const " + name + "Access& access)\n{\n}\n\n";
+    return "//[[meta::system[.AccessStruct = true, " + designators + "]]]\nvoid " + name + "(const " + name + "Row& row)\n{\n}\n\n";
 }
 
 // A system that only touches singletons still iterates chunks, so the parser wants one component list: Read ClockComponent.
@@ -1306,6 +1316,31 @@ void TestAccessCheckOverParameterTypes()
     CHECK_FMT(IsSingleFinding(typo, "error PL0003", "'PositionComponnt'"), "unknown: %zu lines", typo.size());
 }
 
+// The row-struct lists (.OptRead, .OptWrite, .OptHas, .Add, .Remove, .Destroy) in the checks: OptWrite is a write (PL0001),
+// Add / Remove are staged into the command buffer and never race, Destroy has no component, and a name that is no component
+// is still found (PL0003) in an Add list.
+void TestAccessRowLists()
+{
+    const std::string optionalMove = AccessSystem("MoveSystem", ".Stage = STAGE_SIMULATE, .Read = { ClockComponent }, .OptWrite = { PositionComponent }");
+    const std::string optionalDrift = AccessSystem("DriftSystem", ".Stage = STAGE_SIMULATE, .Read = { ClockComponent }, .OptWrite = { PositionComponent }");
+    CHECK_FMT(
+        IsSingleFinding(CheckSystems(optionalMove + optionalDrift), "error PL0001", "both write component 'PositionComponent'"),
+        "two OptWrite systems are two writers"
+    );
+    const std::string adder = AccessSystem("AddSystem", ".Stage = STAGE_SIMULATE, .Read = { ClockComponent }, .Add = { PositionComponent }, .Destroy = true");
+    const std::string remover = AccessSystem("RemoveSystem", ".Stage = STAGE_SIMULATE, .Read = { ClockComponent }, .Remove = { PositionComponent }");
+    CHECK_FMT(CheckSystems(adder + remover + optionalMove).empty(), "Add, Remove and Destroy are structural, not writes");
+    const std::set<std::string> known = { "sim::ClockComponent" };
+    CHECK_FMT(
+        IsSingleFinding(CheckSystems(adder, &known), "error PL0003", "names component 'PositionComponent'"),
+        "an unknown name in an Add list is found"
+    );
+    // One type in two query lists of one system is a parse error, as with Read and Write.
+    const std::string both = AccessSystem("BothSystem", ".Write = { PositionComponent }, .OptRead = { PositionComponent }");
+    const metagen::FileModel model = metagen::ParseHeader("namespace sim\n{\n" + both + "}\n");
+    CHECK_FMT(!model.m_Diagnostics.empty(), "a type in two query lists is an error");
+}
+
 } // namespace
 
 // The compiled-in tests folder and the golden update switch.
@@ -1339,6 +1374,7 @@ TEST_CASE("AccessWriteWithout") { TestAccessWriteWithout(); }
 TEST_CASE("AccessUnknownComponent") { TestAccessUnknownComponent(); }
 TEST_CASE("AccessSingletonTwoStages") { TestAccessSingletonTwoStages(); }
 TEST_CASE("AccessReadAndWrite") { TestAccessReadAndWrite(); }
+TEST_CASE("AccessRowLists") { TestAccessRowLists(); }
 TEST_CASE("AccessDriver") { TestAccessDriver(TestsDirectory() / "golden"); }
 TEST_CASE("AccessFromParameterTypes") { TestAccessFromParameterTypes(); }
 TEST_CASE("AccessCheckOverParameterTypes") { TestAccessCheckOverParameterTypes(); }
