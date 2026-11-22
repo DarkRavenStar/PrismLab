@@ -21,7 +21,8 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   A quoted include that a same-named file next to the includer would shadow stays angled and is listed; `*.systems.inl`, `*.access.inl` and `*.category.inl` includes keep their position. The header of the script has the rules and exit codes.
 - `test_matrix.py` (`test_matrix.bat`) with `matrix.tsv`: the option matrix.
   Each row of `matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, entity store layers, precompiled header, job queues, scene backend, build type); the script configures, builds and tests the tree again for it in `build/matrix/<name>`.
-  It writes only under `build/`, so run it in the build folder: `python -I tools/test_matrix.py all`.
+  It writes only under `build/`, so run it in a folder you build in: `python -I tools/test_matrix.py all`.
+  A full matrix run takes long and uses the whole machine, so start it from your own build runner.
   `list` prints the rows, `run NAME` runs one, `--dry-run` prints the commands without running them, `--selftest` checks the script.
   A new combination is one more line in `matrix.tsv`; the header of the script has the exit codes.
 - `check.py`: configure, build, test, smoke run and manifest check per compiler, plus the format check.

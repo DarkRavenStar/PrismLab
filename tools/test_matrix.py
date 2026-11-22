@@ -7,14 +7,12 @@ WHAT IT IS FOR
     header, component-type cap, job queue locks, metagen variants, scene backend, build type) each change real code paths.
     One ctest of the default build covers only the defaults, so each row of tools/matrix.tsv sets several of them and
     configures, builds and tests the whole tree again in build/matrix/<name>.
-    Uses PrismLab's option names.
 
-WHERE IT RUNS (one build folder)
-    Builds happen only in the pool's build folder, never in a code folder.
-    Run it from the build folder:
+WHERE IT RUNS
+    From the root of the checkout, in a folder you build in:
         python -I tools/test_matrix.py all
-    The script runs from the root of the folder it lives in and writes only under build/matrix/ (one folder per row,
-    <name>.log per row, memory-cap.cmake). It takes no machine lock itself.
+    A full matrix run takes long and uses the whole machine: start it from your own build runner and keep other builds off the machine meanwhile.
+    The script writes only under build/matrix/ (one folder per row, <name>.log per row, memory-cap.cmake) and takes no lock itself.
     Each row uses the preset's compiler and environment (tools/toolchains.py, default preset window = MinGW GCC + Ninja),
     the per-test memory cap of check.py (tools/test_memory_cap.py) and a ctest --timeout.
 
@@ -50,7 +48,7 @@ MATRIX_FILE = ROOT / "tools" / "matrix.tsv"
 MATRIX_BUILD_ROOT = ROOT / "build" / "matrix"  # every file this script writes is under here
 DEFAULT_PRESET = "window"
 TEST_TIMEOUT_SECONDS = 600  # ctest --timeout, as tools/check.py
-STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600}  # a hung step must not hold the machine lock
+STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600}  # a hung step must not block the whole run
 EXIT_BAD_USAGE = 2
 
 # The tools share tools/tool_common.py; isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path.

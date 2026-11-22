@@ -51,7 +51,7 @@ SANITIZER_PRESETS = ("msvc-asan", "linux-clang-asan-ubsan", "linux-clang-tsan")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")  # presets that build Windows executables (.exe, native here)
 CROSS_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")  # cross builds: they cannot run what they build
 # Time limit of each build step in seconds, for tools/check.py and tools/sanitize.py: a hung step (a deadlock, a dialog, a stuck
-# compiler) held the shared machine lock for 7.5 h.
+# compiler) would block the whole run for hours.
 STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600, "smoke": 300}
 PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "ohos-arm64", "linux-gcc", "linux-clang")
 
@@ -326,8 +326,8 @@ def is_under(path, folder):
 
 def foreign_cache_tools(preset, install, cache_text):
     """The cached tools of a configured MSVC-family build folder that belong to another Visual Studio than `install`, as
-    {variable: path}. A stale cache can pin a linker or librarian from an install that is no longer the pinned one (pass,
-    2026-11-23: a Build Tools 18 link.exe, MSVC 14.50, linked objects of Visual Studio 2022, 14.40: LNK1107). msvc presets must
+    {variable: path}. A stale cache can pin a linker or librarian from an install that is no longer the pinned one (for example
+    a Build Tools 18 link.exe, MSVC 14.50, linked objects of Visual Studio 2022, 14.40: LNK1107). msvc presets must
     have all three tools under `install`; the others are only flagged when a tool sits under some other Visual Studio folder."""
     strict = preset in VS_COMPILED_PRESETS
     foreign = {}

@@ -140,9 +140,9 @@ Reading the tables:
 ## Hierarchy pass against the per-level systems (entity store backend)
 
 On 2026-11-21 one hierarchy pass replaced the per-depth-level systems of the entity store backend ([README.md](README.md), section "Hierarchy pass (entity store backend)").
-Same machine and compiler as above, under the machine lock's timing hold.
+Same machine and compiler as above, with nothing else running.
 `before` is commit `ef00c81`: a `DepthLevel<L>` tag and a gather and a compose system per level, at most 32 levels.
-`after` is `refactor/entities-hierarchy-pass`: one depth-ordered index and one system, in its default `AUTO` mode.
+`after` is commit `7e1e2375`: one depth-ordered index and one system, in its default `AUTO` mode.
 `dod` is the DOD kernel of the same `after` run, for scale.
 `scene_bench --repeat 7 --backend both --sizes 10000,100000,1000000`, best of 7, in milliseconds.
 `(fallback)` marks a `before` row that ran the DOD kernel because the scene was deeper than 32 levels.

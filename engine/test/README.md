@@ -1,7 +1,7 @@
 # engine/test: test framework
 
 All tests use [doctest](https://github.com/doctest/doctest) (MIT, v2.5.3, pinned commit in prismlab's `deps.tsv`).
-The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted when the last module was converted (2026-11-21).
+The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted when the last module was converted.
 
 ## Writing tests
 

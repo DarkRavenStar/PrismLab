@@ -480,7 +480,7 @@ static_assert(alignof(FiberThread) == CACHE_LINE_BYTES && sizeof(FiberThread) % 
 
 // ---- The scheduler steps ----------------------------------------------------------------------------------------------
 // Free functions on the JobSystem record. The public ones are declared in JobSystem.h; these are the internal steps,
-// declared here because they call each other in both directions. They were private member functions before JobSystem became a plain struct; the
+// declared here because they call each other in both directions. They used to be private member functions; the
 // code is unchanged, `system` replaces `this`.
 
 // True when queue `index` uses the spin-locked ring code (every queue in SPIN_LOCKED_DEQUE mode, else the foreign queue).

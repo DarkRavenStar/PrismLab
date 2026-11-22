@@ -5,7 +5,6 @@ WHAT IT IS FOR
     docs/style/CodingStandard.h rule [header.incl.order]: every non-standard header is included with
     quotes, and each run of includes has six groups. This script applies the rule to the repository and checks it;
     .clang-format (IncludeBlocks: Regroup, IncludeCategories) keeps the grouping and the sort on format.
-    Checks the include order with PrismLab's modules and libraries.
 
 THE SIX GROUPS (a blank line between groups, each sorted case-sensitively by path)
     1 the file's own header (same stem as a .cpp), first include run of the file only

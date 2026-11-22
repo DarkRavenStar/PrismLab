@@ -4,7 +4,7 @@
   python -I jobs/bench/jobs_sweep.py <path to jobs_bench(.exe)> [--threads 1,2,4,8,...] [--variants all|name,...]
                                      [--csv out.csv] [--markdown out.md]
 
-Timing run: wrap it in the machine lock so nothing else competes for the cores, e.g.
+Timing run: run it with nothing else competing for the cores, e.g.
   python -I jobs/bench/jobs_sweep.py ...
 
 Each (variant, thread count) is one jobs_bench process; jobs_bench already keeps the best of 5 repeats per test.

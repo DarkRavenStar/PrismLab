@@ -50,9 +50,9 @@ STEP_TIMEOUT_SECONDS = TOOLCHAINS.STEP_TIMEOUT_SECONDS
 MEMORY_CAP_MB = tool_common.load_tool("test_memory_cap").DEFAULT_LIMIT_MB  # per-process commit cap of every test (2026-11-18: two pool tests committed 20 GB and 36 GB)
 TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share the "gpu" RESOURCE_LOCK so they stay serial
 # ctest --timeout: the default limit of a test with no TIMEOUT property of its own. The slowest test takes about a minute;
-# without a limit, a test stuck on a dialog or a deadlock held the shared machine lock for 7.5 hours (2026-11-18).
+# without a limit, a test stuck on a dialog or a deadlock would block the whole run for hours.
 TEST_TIMEOUT_SECONDS = 600
-# Time limit of each step in seconds: a hung step (a deadlock, a dialog, a stuck compiler) held the shared machine lock for 7.5 h.
+# Time limit of each step in seconds: a hung step (a deadlock, a dialog, a stuck compiler) would block the whole run for hours.
 EXTRA_STEP_TIMEOUT_SECONDS = 1800  # format, lint, tools, spirv, engine and the single commands inside them
 # The sanitizer step runs configure, build and test of every preset in one script: its limit is the sum of theirs (it was the
 # 1800 s of a single lint command, which a cold run cannot finish; tools/sanitize.py has the per-command limits).

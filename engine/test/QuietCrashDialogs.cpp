@@ -2,7 +2,7 @@
 // Compiled into every test executable (an INTERFACE source of engine::quiet_crash_dialogs, which engine::test and
 // engine::doctest link). A failed assert, abort() or crash then ends the test with an error code and a message on
 // stderr, which ctest records, instead of a dialog box that waits for a click: on 2026-11-18 a clang Debug test's
-// "Debug Error! abort() has been called" box held the shared machine lock for 7.5 hours.
+// "Debug Error! abort() has been called" box blocked a test run for 7.5 hours.
 // Only the Microsoft C runtime opens such boxes; elsewhere this file compiles to nothing.
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <windows.h>

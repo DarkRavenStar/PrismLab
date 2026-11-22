@@ -3,7 +3,7 @@
 # engine with ENGINE_REFLECT_BENCH=ON, then for each variant the clean compile time of the generated fixture
 # (fixture_200.meta.cpp, best of 3), its object size, the executable size, and the runtime lines of the bench.
 #
-# Usage (from any folder; a timing run: keep the machine idle):
+# Usage (from any folder; a timing run: keep the machine otherwise idle):
 #   python -I engine/reflect/bench/measure.py [--compilers msvc,clang-cl,clang] [--out results.md]
 # Needs tools/toolchains.py (repository root) for the compiler environments.
 import argparse
