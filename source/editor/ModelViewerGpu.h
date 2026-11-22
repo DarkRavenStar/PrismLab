@@ -12,15 +12,15 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <editor/Document.h>
-#include <editor/ModelViewerPanel.h>
-#include <editor/OutlinerPanel.h>
-#include <material/ShaderService.h>
-#include <render/Device.h>
-#include <render/RenderSystems.h>
-#include <render/ModelViewer.h>
-#include <scene/ModelScene.h>
+#include "core/BasicTypes.h"
+#include "editor/Document.h"
+#include "editor/ModelViewerPanel.h"
+#include "editor/OutlinerPanel.h"
+#include "material/ShaderService.h"
+#include "render/Device.h"
+#include "render/ModelViewer.h"
+#include "render/RenderSystems.h"
+#include "scene/ModelScene.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;

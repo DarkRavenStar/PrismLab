@@ -12,7 +12,7 @@
 // The allocation scope is ignored: route scopes to different allocators here if a measurement asks for it.
 #pragma once
 
-#include <core/LibraryAllocators.h>
+#include "core/LibraryAllocators.h"
 
 #ifndef VK_VERSION_1_0
 #error "include the Vulkan headers before core/VulkanAllocationCallbacks.h"

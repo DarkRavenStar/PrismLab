@@ -5,7 +5,7 @@
 // Linux, Android, HarmonyOS: mmap(PROT_NONE), mprotect, madvise(MADV_DONTNEED), munmap, mmap(PROT_READ).
 #pragma once
 
-#include <platform/PlatformConfig.h>
+#include "platform/PlatformConfig.h"
 
 namespace platform
 {

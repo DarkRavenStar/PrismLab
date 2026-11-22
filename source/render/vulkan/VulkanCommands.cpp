@@ -1,18 +1,17 @@
 // source/render/vulkan/VulkanCommands.cpp
 // Native Vulkan backend, recording: frames and submissions (timeline semaphores), uploads, image layouts, render and compute
 // passes, the compat descriptor-set cache, draws (indirect and indirect-count), async compute, labels and timestamps.
-#include "VulkanDevice.h"
-
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
 
-#include <core/Assert.h>
-#include <core/Log.h>
-#include <profile/Profile.h>
-
 #include "../TextureFormatInfo.h"
+#include "VulkanDevice.h"
 #include "VulkanMemory.h"
+
+#include "core/Assert.h"
+#include "core/Log.h"
+#include "profile/Profile.h"
 
 namespace render
 {

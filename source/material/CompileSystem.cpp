@@ -1,9 +1,9 @@
 // source/material/CompileSystem.cpp
 #include "CompileSystem.h"
 
-#include <core/MemoryContext.h>
-#include <material/HlslBackend.h>
-#include <profile/Profile.h>
+#include "core/MemoryContext.h"
+#include "material/HlslBackend.h"
+#include "profile/Profile.h"
 
 namespace material
 {

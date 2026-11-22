@@ -1,10 +1,10 @@
 // engine/ui/GlyphPacking.cpp
 // Shelf packing: sort by height (tallest first, ties by input order), fill rows left to right, start a new row when one is full.
+#include "ui/GlyphPacking.h"
+
 #include <algorithm>
 #include <numeric>
 #include <vector>
-
-#include <ui/GlyphPacking.h>
 
 namespace ui
 {

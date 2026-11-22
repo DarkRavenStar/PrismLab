@@ -14,8 +14,8 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <material/ShaderService.h>
+#include "core/BasicTypes.h"
+#include "material/ShaderService.h"
 
 namespace material
 {

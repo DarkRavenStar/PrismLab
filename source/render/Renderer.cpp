@@ -7,13 +7,14 @@
 #include <cstring>
 #include <string>
 
-#include <SDL3/SDL.h>
-#include <core/Log.h>
-#include <profile/Profile.h>
+#include "SDL3/SDL.h"
 
 #include "BufferGrowth.h"
-#include "ShaderBlobs.h"
 #include "ParticleSystem.h"
+#include "ShaderBlobs.h"
+
+#include "core/Log.h"
+#include "profile/Profile.h"
 
 namespace render
 {

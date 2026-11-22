@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <graph/GraphTypes.h>
+#include "core/BasicTypes.h"
+#include "graph/GraphTypes.h"
 
 namespace material
 {

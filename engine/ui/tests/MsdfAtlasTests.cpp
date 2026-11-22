@@ -2,16 +2,17 @@
 // The MSDF glyph atlas and the text shader's C++ twin: atlas content (inside / outside of a stem, glyph cells), identical result
 // with and without a job system, layout, style limits, and sharpness of the rendered edges from 0.25x to 8x.
 // The tests load the font named by ENGINE_UI_TEST_FONT; without one they print a message and pass.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
-#include <algorithm>
-#include <core/study/TrackingAllocator.h>
-#include <jobs/JobSystem.h>
-#include <doctest/doctest.h>
-#include <ui/MsdfText.h>
+#include "doctest/doctest.h"
+
+#include "core/study/TrackingAllocator.h"
+#include "jobs/JobSystem.h"
+#include "ui/MsdfText.h"
 
 namespace
 {

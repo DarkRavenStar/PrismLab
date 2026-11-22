@@ -5,13 +5,14 @@
 #include <cmath>
 #include <vector>
 
-#include <render/BufferGrowth.h>
-#include <render/Cull.h>
-#include <render/Mesh.h>
-#include <render/SceneTables.h>
-#include <render/StressScene.h>
-#include <render/TextureFormatInfo.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "render/BufferGrowth.h"
+#include "render/Cull.h"
+#include "render/Mesh.h"
+#include "render/SceneTables.h"
+#include "render/StressScene.h"
+#include "render/TextureFormatInfo.h"
 
 using namespace render;
 

@@ -15,9 +15,9 @@
 // arrays change; the triangles themselves stay the same.
 #pragma once
 
-#include <jobs/JobSystem.h>
-
 #include "ModelAsset.h"
+
+#include "jobs/JobSystem.h"
 
 namespace render
 {

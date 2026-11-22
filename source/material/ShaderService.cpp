@@ -2,6 +2,8 @@
 // DXC discovery, the blocking lane of the job system, and the memory + disk shader cache. A compile runs in this process
 // through dxcompiler (DxcInProcess.h, the default where the DXC API header was found) or as a dxc child process (every OS;
 // a hung or slow compile can be terminated, which an in-process compile cannot).
+#include "material/ShaderService.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -14,13 +16,12 @@
 #include <random>
 #include <unordered_map>
 
-#include <compress/Compress.h>
-#include <core/Hash.h>
-#include <jobs/JobSystem.h>
-#include <platform/FileRead.h>
-#include <platform/FileWrite.h>
-#include <material/DxcInProcess.h>
-#include <material/ShaderService.h>
+#include "compress/Compress.h"
+#include "core/Hash.h"
+#include "jobs/JobSystem.h"
+#include "material/DxcInProcess.h"
+#include "platform/FileRead.h"
+#include "platform/FileWrite.h"
 
 #ifdef _WIN32
 #include <windows.h>

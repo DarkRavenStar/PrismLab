@@ -5,9 +5,10 @@
 #include <set>
 #include <vector>
 
-#include <core/Assert.h>
-#include <core/Hash.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/Assert.h"
+#include "core/Hash.h"
 
 using namespace core;
 

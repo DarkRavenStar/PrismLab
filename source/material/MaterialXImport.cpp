@@ -8,8 +8,8 @@
 #include <cmath>
 #include <unordered_map>
 
-#include <material/MaterialXMapping.h>
-#include <material/MaterialXDocument.h>
+#include "material/MaterialXDocument.h"
+#include "material/MaterialXMapping.h"
 
 namespace material
 {

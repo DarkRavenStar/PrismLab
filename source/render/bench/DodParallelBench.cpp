@@ -26,11 +26,11 @@
 #include <cstring>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/Cull.h>
-#include <render/RenderSystems.h>
-#include <render/SceneTables.h>
-#include <render/StressScene.h>
+#include "jobs/JobSystem.h"
+#include "render/Cull.h"
+#include "render/RenderSystems.h"
+#include "render/SceneTables.h"
+#include "render/StressScene.h"
 
 using namespace render;
 

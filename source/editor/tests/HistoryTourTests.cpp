@@ -12,14 +12,15 @@
 #include <string>
 #include <vector>
 
-#include <editor/Document.h>
-#include <editor/DocumentFile.h>
-#include <editor/NodeSettingsInspector.h>
-#include <editor/Tour.h>
-#include <material/NodeCatalog.h>
-#include <reflect/Registry.h>
-#include <doctest/doctest.h>
-#include <undo/UndoHistory.h>
+#include "doctest/doctest.h"
+
+#include "editor/Document.h"
+#include "editor/DocumentFile.h"
+#include "editor/NodeSettingsInspector.h"
+#include "editor/Tour.h"
+#include "material/NodeCatalog.h"
+#include "reflect/Registry.h"
+#include "undo/UndoHistory.h"
 
 using namespace editor;
 

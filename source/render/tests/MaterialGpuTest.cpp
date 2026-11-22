@@ -5,8 +5,6 @@
 // of every pixel is compared with the interpreter at the same shading inputs. A value edit (parameter block rewrite, no
 // recompile) and a final lit preview are checked as well.
 //   prismlab_render_material_gpu_tests [--backend direct3d12|vulkan] [--out DIR]     exit 0 = pass, 1 = fail, 77 = skipped
-#include "GpuTestSupport.h"
-
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -15,23 +13,26 @@
 #include <string>
 #include <vector>
 
-#include <SDL3/SDL.h>
-#include <core/Log.h>
-#include <material/Compiler.h>
-#include <material/HlslBackend.h>
-#include <material/NodeCatalog.h>
-#include <material/ShaderService.h>
-#include <reflect/Registry.h>
-#include <render/Device.h>
-#include <render/EditorPreview.h>
-#include <render/Ibl.h>
-#include <render/MaterialPreview.h>
-#include <render/MaterialProgram.h>
-#include <render/ModelAsset.h>
-#include <render/ModelViewer.h>
-#include <render/Renderer.h>
-#include <render/framegraph/FrameGraphExecutor.h>
-#include <render/ui/SdlTextureUpload.h>
+#include "SDL3/SDL.h"
+
+#include "GpuTestSupport.h"
+
+#include "core/Log.h"
+#include "material/Compiler.h"
+#include "material/HlslBackend.h"
+#include "material/NodeCatalog.h"
+#include "material/ShaderService.h"
+#include "reflect/Registry.h"
+#include "render/Device.h"
+#include "render/EditorPreview.h"
+#include "render/Ibl.h"
+#include "render/MaterialPreview.h"
+#include "render/MaterialProgram.h"
+#include "render/ModelAsset.h"
+#include "render/ModelViewer.h"
+#include "render/Renderer.h"
+#include "render/framegraph/FrameGraphExecutor.h"
+#include "render/ui/SdlTextureUpload.h"
 
 using namespace render;
 

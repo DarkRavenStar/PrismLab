@@ -1,11 +1,11 @@
 // engine/core/Hash.cpp
 // XXH3 hashing (xxHash 0.8.2, BSD-2-Clause) behind core/Hash.h. The library is used as a header in this one file: it does not
 // allocate (the streaming API, the only part that could, is compiled out) and has no threads or globals.
-#include <core/Hash.h>
+#include "core/Hash.h"
 
 #define XXH_INLINE_ALL
 #define XXH_NO_STREAM
-#include <xxhash.h>
+#include "xxhash.h"
 
 namespace core
 {

@@ -7,9 +7,9 @@
 #include <cstring>
 #include <type_traits>
 
-#include <core/Allocator.h>
-#include <core/BasicTypes.h>
-#include <core/SlotTable.h>
+#include "core/Allocator.h"
+#include "core/BasicTypes.h"
+#include "core/SlotTable.h"
 
 namespace core
 {

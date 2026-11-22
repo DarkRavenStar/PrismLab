@@ -9,10 +9,11 @@
 #include <string>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/GltfImport.h>
-#include <render/Tangents.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "jobs/JobSystem.h"
+#include "render/GltfImport.h"
+#include "render/Tangents.h"
 
 using namespace render;
 

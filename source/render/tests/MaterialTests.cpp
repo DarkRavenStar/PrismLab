@@ -7,11 +7,12 @@
 #include <string>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/GltfImport.h>
-#include <render/ModelAsset.h>
-#include <render/PbrConstants.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "jobs/JobSystem.h"
+#include "render/GltfImport.h"
+#include "render/ModelAsset.h"
+#include "render/PbrConstants.h"
 
 using namespace render;
 
@@ -332,8 +333,8 @@ TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
     CHECK((coated == 4 && usingSecondSet == 1));
 }
 
-#include <reflect/Json.h>
-#include <reflect/Registry.h>
+#include "reflect/Json.h"
+#include "reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(prismlab_render_core);
 

@@ -10,12 +10,13 @@
 #include <string>
 #include <vector>
 
-#include <material/Compiler.h>
-#include <material/MaterialX.h>
-#include <material/NodeCatalog.h>
-#include <material/MaterialXDocument.h>
-#include <reflect/Registry.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "material/Compiler.h"
+#include "material/MaterialX.h"
+#include "material/MaterialXDocument.h"
+#include "material/NodeCatalog.h"
+#include "reflect/Registry.h"
 
 namespace fs = std::filesystem;
 using namespace material;

@@ -18,9 +18,9 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <core/Math.h>
-#include <reflect/MetaTags.h>
+#include "core/BasicTypes.h"
+#include "core/Math.h"
+#include "reflect/MetaTags.h"
 
 namespace jobs
 {

@@ -8,14 +8,15 @@
 #include <string>
 #include <vector>
 
-#include <reflect/Registry.h>
-#include <doctest/doctest.h>
-#include <undo/HistoryRows.h>
-#include <undo/UndoHistory.h>
-#include <undo/UndoReflect.h>
-#include <undo/UndoRows.h>
+#include "doctest/doctest.h"
 
 #include "UndoTestTypes.h"
+
+#include "reflect/Registry.h"
+#include "undo/HistoryRows.h"
+#include "undo/UndoHistory.h"
+#include "undo/UndoReflect.h"
+#include "undo/UndoRows.h"
 
 REFLECT_DECLARE_MODULE(engine_undo_tests);
 

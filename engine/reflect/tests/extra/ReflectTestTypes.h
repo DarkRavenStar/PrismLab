@@ -3,8 +3,8 @@
 // include path (reflect_test_types.meta.cpp, extra_reflect_test_types.meta.cpp) instead of failing.
 #pragma once
 
-#include <core/BasicTypes.h>
-#include <reflect/MetaTags.h>
+#include "core/BasicTypes.h"
+#include "reflect/MetaTags.h"
 
 namespace reflect_test::extra
 {

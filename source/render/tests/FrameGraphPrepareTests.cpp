@@ -9,10 +9,11 @@
 #include <thread>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/RenderSystems.h>
-#include <render/framegraph/FrameGraph.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "jobs/JobSystem.h"
+#include "render/RenderSystems.h"
+#include "render/framegraph/FrameGraph.h"
 
 using namespace render;
 

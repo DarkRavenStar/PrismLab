@@ -2,8 +2,9 @@
 // Version string format.
 #include <cstring>
 
-#include <app/Version.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "app/Version.h"
 
 TEST_CASE("VersionIsDottedTriple")
 {

@@ -1,8 +1,8 @@
 // engine/core/SlotTable.cpp
 // Slot allocation with generations: create, grow, allocate, free, retire, revive, release.
-#include <cstring>
+#include "core/SlotTable.h"
 
-#include <core/SlotTable.h>
+#include <cstring>
 
 namespace
 {

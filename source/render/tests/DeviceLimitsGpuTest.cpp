@@ -6,14 +6,14 @@
 //     installed, checks the descriptors);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
 //   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
-#include "GpuTestSupport.h"
-
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
-#include <render/Device.h>
-#include <render/vulkan/VulkanDevice.h>
+#include "GpuTestSupport.h"
+
+#include "render/Device.h"
+#include "render/vulkan/VulkanDevice.h"
 
 using namespace render;
 

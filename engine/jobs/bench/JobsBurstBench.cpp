@@ -18,7 +18,7 @@
 #include <cstdlib>
 #include <vector>
 
-#include <jobs/JobSystem.h>
+#include "jobs/JobSystem.h"
 
 namespace
 {

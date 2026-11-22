@@ -7,11 +7,12 @@
 #include <cstring>
 #include <vector>
 
-#include <SDL3/SDL.h>
-#include <core/Log.h>
-#include <jobs/JobSystem.h>
-#include <render/Renderer.h>
-#include <render/ShaderBlobs.h>
+#include "SDL3/SDL.h"
+
+#include "core/Log.h"
+#include "jobs/JobSystem.h"
+#include "render/Renderer.h"
+#include "render/ShaderBlobs.h"
 
 namespace editor
 {

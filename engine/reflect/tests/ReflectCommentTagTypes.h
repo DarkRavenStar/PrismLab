@@ -3,8 +3,8 @@
 // the designators against the structs in reflect/MetaTags.h, so building this test is the type check.
 #pragma once
 
-#include <core/BasicTypes.h>
-#include <reflect/MetaTags.h>
+#include "core/BasicTypes.h"
+#include "reflect/MetaTags.h"
 
 namespace reflect_test::comment
 {

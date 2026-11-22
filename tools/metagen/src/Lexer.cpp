@@ -3,9 +3,9 @@
 // cost little; everything else is a byte loop (headers are small: a 20 KB header tokenizes in tens of microseconds).
 #include "Lexer.h"
 
-#include <CppScan.h>
-
 #include <cstring>
+
+#include "CppScan.h"
 
 namespace metagen
 {

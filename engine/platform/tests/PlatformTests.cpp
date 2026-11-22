@@ -11,10 +11,11 @@
 #include <thread>
 #include <vector>
 
-#include <doctest/doctest.h>
-#include <platform/PlatformContext.h>
-#include <platform/Trace.h>
-#include <platform/VirtualMemory.h>
+#include "doctest/doctest.h"
+
+#include "platform/PlatformContext.h"
+#include "platform/Trace.h"
+#include "platform/VirtualMemory.h"
 
 namespace
 {

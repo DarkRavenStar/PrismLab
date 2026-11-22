@@ -3,7 +3,7 @@
 
 #include <climits>
 
-#include <core/LibraryAllocators.h>
+#include "core/LibraryAllocators.h"
 
 namespace
 {
@@ -60,7 +60,7 @@ struct StbiAllocatorScope
 #define STBI_ONLY_HDR
 #define STBI_NO_STDIO
 #define STBI_MAX_DIMENSIONS render::MAX_DECODED_IMAGE_SIDE
-#include <stb/stb_image.h>
+#include "stb/stb_image.h"
 
 namespace render
 {

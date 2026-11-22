@@ -32,7 +32,7 @@
 #include <span>
 #include <vector>
 
-#include <core/BasicTypes.h>
+#include "core/BasicTypes.h"
 
 namespace reflect
 {

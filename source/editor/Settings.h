@@ -8,10 +8,10 @@
 #include <string>
 #include <string_view>
 
-#include <core/BasicTypes.h>
-#include <reflect/MetaTags.h>
-#include <reflect/Registry.h>
-#include <ui/Canvas.h>
+#include "core/BasicTypes.h"
+#include "reflect/MetaTags.h"
+#include "reflect/Registry.h"
+#include "ui/Canvas.h"
 
 namespace editor
 {

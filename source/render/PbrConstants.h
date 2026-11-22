@@ -7,9 +7,9 @@
 
 #include <cstddef>
 
-#include <core/BasicTypes.h>
-
 #include "ModelMaterial.h"
+
+#include "core/BasicTypes.h"
 
 namespace render
 {

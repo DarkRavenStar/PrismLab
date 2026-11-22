@@ -21,7 +21,7 @@
 #include <type_traits>
 #include <vector>
 
-#include <undo/UndoHistory.h>
+#include "undo/UndoHistory.h"
 
 namespace undo
 {

@@ -14,10 +14,10 @@
 //   const ShadowFit fit = FitDirectionalShadow(direction, boundingSphere, 2048);   // light view-projection, texel snapped
 #pragma once
 
-#include <core/BasicTypes.h>
-#include <core/HandlePool.h>
-#include <core/Math.h>
-#include <reflect/MetaTags.h>
+#include "core/BasicTypes.h"
+#include "core/HandlePool.h"
+#include "core/Math.h"
+#include "reflect/MetaTags.h"
 
 namespace render
 {

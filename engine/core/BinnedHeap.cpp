@@ -2,7 +2,7 @@
 // Size classes, span carving, per-class spin locks and the large-block path of BinnedHeap.
 // Class table: 16, 32, ..., 128 (eight steps of 16), then four classes per power of two up to 32768:
 //   (2^k, 2^(k+1)] is split into 5/4, 6/4, 7/4 and 8/4 of 2^k. Every power of two from 16 to 32768 is a class.
-#include <core/BinnedHeap.h>
+#include "core/BinnedHeap.h"
 
 #include <cstring>
 #include <new>
@@ -11,7 +11,7 @@
 #include <intrin.h>
 #endif
 
-#include <core/Assert.h>
+#include "core/Assert.h"
 
 namespace
 {

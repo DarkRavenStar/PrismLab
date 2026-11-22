@@ -2,7 +2,7 @@
 // Status and kind names, CreatePlatformContext / DestroyPlatformContext (Android: hint, thermal managers and session).
 // Android API levels above the app's minimum are called behind __builtin_available; CMake defines
 // __ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__ for this module so the NDK headers declare them as weak symbols.
-#include <platform/PlatformContext.h>
+#include "platform/PlatformContext.h"
 
 #include <cstring>
 

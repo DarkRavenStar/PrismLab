@@ -8,8 +8,8 @@
 
 #include <span>
 
-#include <core/BasicTypes.h>
-#include <material/Ir.h>
+#include "core/BasicTypes.h"
+#include "material/Ir.h"
 
 namespace material
 {

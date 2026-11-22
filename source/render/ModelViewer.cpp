@@ -3,19 +3,20 @@
 #include "ModelViewer.h"
 
 #include <algorithm>
-#include <cstdint>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
-#include <SDL3/SDL.h>
-#include <core/Log.h>
-#include <platform/FileRead.h>
-#include <profile/Profile.h>
+#include "SDL3/SDL.h"
 
 #include "ShaderBlobs.h"
 #include "TextureCache.h"
 #include "TextureUpload.h"
+
+#include "core/Log.h"
+#include "platform/FileRead.h"
+#include "profile/Profile.h"
 
 namespace render
 {

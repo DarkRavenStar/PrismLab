@@ -12,14 +12,15 @@
 #include <string>
 #include <vector>
 
-#include <material/CompileSystem.h>
-#include <material/Compiler.h>
-#include <material/HlslBackend.h>
-#include <material/MaterialX.h>
-#include <material/NodeCatalog.h>
-#include <material/ShaderService.h>
-#include <reflect/Registry.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "material/CompileSystem.h"
+#include "material/Compiler.h"
+#include "material/HlslBackend.h"
+#include "material/MaterialX.h"
+#include "material/NodeCatalog.h"
+#include "material/ShaderService.h"
+#include "reflect/Registry.h"
 
 namespace fs = std::filesystem;
 using namespace material;

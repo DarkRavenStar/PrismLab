@@ -17,7 +17,7 @@
 #include <span>
 #include <vector>
 
-#include <graph/Graph.h>
+#include "graph/Graph.h"
 
 namespace
 {

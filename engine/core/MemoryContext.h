@@ -14,9 +14,9 @@
 // AllocatorMode::GLOBAL turns every getter into CrtHeapAllocator, so the same code runs with plain malloc / free.
 #pragma once
 
-#include <core/Allocator.h>
-#include <core/Arena.h>
-#include <core/BasicTypes.h>
+#include "core/Allocator.h"
+#include "core/Arena.h"
+#include "core/BasicTypes.h"
 
 namespace core
 {

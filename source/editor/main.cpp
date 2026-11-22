@@ -15,42 +15,43 @@
 #include <thread>
 #include <vector>
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
-#include <app/EngineContext.h>
-#include <app/Version.h>
-#include <core/Log.h>
-#include <core/MemoryContext.h>
-#include <editor/DocumentFile.h>
-#include <editor/MaterialXFile.h>
-#include <editor/ModelViewerGpu.h>
-#include <editor/MsdfTextHost.h>
-#include <editor/Settings.h>
-#include <editor/Screenshot.h>
-#include <editor/SelfTest.h>
-#include <editor/StressGpu.h>
-#include <editor/Theme.h>
-#include <editor/TouchGestures.h>
-#include <editor/Workspace.h>
-#include <jobs/JobSystem.h>
-#include <platform/Assets.h>
-#include <platform/CrashHandler.h>
-#include <platform/PlatformContext.h>
-#include <platform/ThreadQos.h>
-#include <profile/Profile.h>
-#include <render/EditorPreview.h>
-#include <render/RenderReflection.h>
-#include <render/RenderSystems.h>
-#include <editor/AppOptions.h>
-#include <material/NodeCatalog.h>
-#include <reflect/CommandLine.h>
-#include <reflect/ProfileStats.h>
-#include <reflect/Registry.h>
-#include <ui/Theme.h>
-
+#include "SDL3/SDL.h"
+#include "SDL3/SDL_main.h"
 #include "imgui.h"
+
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
+
+#include "app/EngineContext.h"
+#include "app/Version.h"
+#include "core/Log.h"
+#include "core/MemoryContext.h"
+#include "editor/AppOptions.h"
+#include "editor/DocumentFile.h"
+#include "editor/MaterialXFile.h"
+#include "editor/ModelViewerGpu.h"
+#include "editor/MsdfTextHost.h"
+#include "editor/Screenshot.h"
+#include "editor/SelfTest.h"
+#include "editor/Settings.h"
+#include "editor/StressGpu.h"
+#include "editor/Theme.h"
+#include "editor/TouchGestures.h"
+#include "editor/Workspace.h"
+#include "jobs/JobSystem.h"
+#include "material/NodeCatalog.h"
+#include "platform/Assets.h"
+#include "platform/CrashHandler.h"
+#include "platform/PlatformContext.h"
+#include "platform/ThreadQos.h"
+#include "profile/Profile.h"
+#include "reflect/CommandLine.h"
+#include "reflect/ProfileStats.h"
+#include "reflect/Registry.h"
+#include "render/EditorPreview.h"
+#include "render/RenderReflection.h"
+#include "render/RenderSystems.h"
+#include "ui/Theme.h"
 
 namespace
 {

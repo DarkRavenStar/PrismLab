@@ -5,7 +5,7 @@
 // USAGE:   reflect::Registry registry = reflect::MakeRegistry();  ui::RegisterUiReflection(registry);  reflect::FinalizeRegistry(registry, &errors);
 #pragma once
 
-#include <reflect/Registry.h>
+#include "reflect/Registry.h"
 
 namespace ui
 {

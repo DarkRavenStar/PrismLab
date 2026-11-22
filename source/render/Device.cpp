@@ -8,15 +8,16 @@
 #include <cstdio>
 #include <cstring>
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_gpu.h>
-#include <core/Assert.h>
-#include <core/Log.h>
-#include <profile/Profile.h>
+#include "SDL3/SDL.h"
+#include "SDL3/SDL_gpu.h"
 
 #include "TextureFormatInfo.h"
 #include "vulkan/VulkanDevice.h"
 #include "vulkan/VulkanMemory.h"
+
+#include "core/Assert.h"
+#include "core/Log.h"
+#include "profile/Profile.h"
 
 namespace render
 {

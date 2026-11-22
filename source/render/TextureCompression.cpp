@@ -8,10 +8,10 @@
 #include <cmath>
 #include <cstring>
 
-#include <jobs/JobSystem.h>
-
 #include "PbrConstants.h"
 #include "TextureEncoders.h"
+
+#include "jobs/JobSystem.h"
 
 namespace
 {

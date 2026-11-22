@@ -7,7 +7,7 @@
 // Windows: GetSystemPowerStatus (battery, battery saver); the thermal level stays UNKNOWN.
 #pragma once
 
-#include <platform/PlatformConfig.h>
+#include "platform/PlatformConfig.h"
 
 namespace platform
 {

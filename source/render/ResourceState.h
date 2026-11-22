@@ -15,7 +15,7 @@
 // The flag enums print as "A | B" in the Visual Studio, GDB and LLDB debuggers, so a row of states reads as text.
 #pragma once
 
-#include <core/BasicTypes.h>
+#include "core/BasicTypes.h"
 
 namespace render
 {

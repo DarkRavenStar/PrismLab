@@ -6,8 +6,8 @@
 #include <span>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <ui/GraphView.h>
+#include "core/BasicTypes.h"
+#include "ui/GraphView.h"
 
 namespace editor
 {

@@ -19,8 +19,8 @@
 //   platform::DestroyFileWatcher(watcher);
 #pragma once
 
-#include <core/Allocator.h>
-#include <platform/PlatformConfig.h>
+#include "core/Allocator.h"
+#include "platform/PlatformConfig.h"
 
 namespace platform
 {

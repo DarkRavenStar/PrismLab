@@ -4,12 +4,13 @@
 // A system that looped on its own instead of calling ParallelFor would leave the counter at zero and fail here.
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/Cull.h>
-#include <render/RenderSystems.h>
-#include <render/SceneTables.h>
-#include <render/StressScene.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "jobs/JobSystem.h"
+#include "render/Cull.h"
+#include "render/RenderSystems.h"
+#include "render/SceneTables.h"
+#include "render/StressScene.h"
 
 using namespace render;
 

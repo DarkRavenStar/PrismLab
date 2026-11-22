@@ -16,8 +16,8 @@
 //   platform::RegisterThreadForCrashHandling(crashHandler);  // on every other thread that can crash
 #pragma once
 
-#include <core/Allocator.h>
-#include <platform/PlatformConfig.h>
+#include "core/Allocator.h"
+#include "platform/PlatformConfig.h"
 
 namespace platform
 {

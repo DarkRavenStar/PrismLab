@@ -15,14 +15,14 @@
 #include <string>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <material/Compiler.h>
-#include <material/HlslBackend.h>
-#include <material/NodeCatalog.h>
-#include <material/ShaderService.h>
-#include <reflect/Registry.h>
-
 #include "ChainMaterial.h"
+
+#include "jobs/JobSystem.h"
+#include "material/Compiler.h"
+#include "material/HlslBackend.h"
+#include "material/NodeCatalog.h"
+#include "material/ShaderService.h"
+#include "reflect/Registry.h"
 
 using namespace material;
 using namespace material::bench;

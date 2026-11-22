@@ -12,11 +12,11 @@
 #include <utility>
 #include <vector>
 
-#include <core/LibraryAllocators.h>
-#include <platform/FileRead.h>
+#include "core/LibraryAllocators.h"
+#include "platform/FileRead.h"
 
 #define CGLTF_IMPLEMENTATION
-#include <cgltf/cgltf.h>
+#include "cgltf/cgltf.h"
 
 #include "ImageDecode.h"
 

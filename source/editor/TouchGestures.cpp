@@ -1,8 +1,8 @@
 // source/editor/TouchGestures.cpp
 // Finger bookkeeping (pan centre) and pinch maths.
-#include <cmath>
+#include "editor/TouchGestures.h"
 
-#include <editor/TouchGestures.h>
+#include <cmath>
 
 namespace editor
 {

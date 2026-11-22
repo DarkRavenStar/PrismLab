@@ -20,8 +20,8 @@
 #include <unordered_map>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <core/Hash.h>
+#include "core/BasicTypes.h"
+#include "core/Hash.h"
 
 namespace reflect
 {

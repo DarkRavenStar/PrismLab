@@ -1,10 +1,10 @@
 // engine/core/BlockPool.cpp
 // Fixed-size block pool: the free list threads through the free blocks themselves.
-#include <core/study/BlockPool.h>
+#include "core/study/BlockPool.h"
 
 #include <cstring>
 
-#include <core/Assert.h>
+#include "core/Assert.h"
 
 namespace
 {

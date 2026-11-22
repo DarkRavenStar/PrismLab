@@ -3,7 +3,7 @@
 // Android: ATrace_beginSection / endSection (API 23), async sections and counters (API 29), behind __builtin_available.
 // HarmonyOS: OH_HiTrace_StartTrace / FinishTrace, StartAsyncTrace / FinishAsyncTrace, CountTrace (hitrace/trace.h).
 // Windows with PLATFORM_USE_PIX: PIXBeginEvent / PIXEndEvent / PIXSetMarker from the WinPixEventRuntime header pix3.h.
-#include <platform/Trace.h>
+#include "platform/Trace.h"
 
 #if PLATFORM_IS_ANDROID
 #include <android/trace.h>

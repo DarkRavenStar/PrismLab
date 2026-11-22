@@ -20,10 +20,10 @@
 
 #include <vector>
 
-#include <core/Allocator.h>
-#include <core/Array.h>
-#include <core/BasicTypes.h>
-#include <jobs/JobSystem.h>
+#include "core/Allocator.h"
+#include "core/Array.h"
+#include "core/BasicTypes.h"
+#include "jobs/JobSystem.h"
 
 namespace compress
 {

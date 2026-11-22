@@ -4,8 +4,9 @@
 #include <cmath>
 #include <vector>
 
-#include <render/Ibl.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "render/Ibl.h"
 
 using namespace render;
 

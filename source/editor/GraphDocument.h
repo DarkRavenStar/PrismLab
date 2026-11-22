@@ -12,12 +12,12 @@
 #include <string>
 #include <vector>
 
-#include <editor/Document.h>
-#include <editor/MockDocument.h>
-#include <editor/NodeSettings.h>
-#include <editor/NodeFieldEdit.h>
-#include <graph/Graph.h>
-#include <undo/UndoHistory.h>
+#include "editor/Document.h"
+#include "editor/MockDocument.h"
+#include "editor/NodeFieldEdit.h"
+#include "editor/NodeSettings.h"
+#include "graph/Graph.h"
+#include "undo/UndoHistory.h"
 
 namespace editor
 {

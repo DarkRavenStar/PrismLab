@@ -28,7 +28,7 @@
 #include <cstring>
 #include <vector>
 
-#include <jobs/JobSystem.h>
+#include "jobs/JobSystem.h"
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN

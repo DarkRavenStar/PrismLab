@@ -6,11 +6,11 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <core/HandlePool.h>
-#include <core/Math.h>
-
 #include "Mesh.h"
+
+#include "core/BasicTypes.h"
+#include "core/HandlePool.h"
+#include "core/Math.h"
 
 namespace render
 {

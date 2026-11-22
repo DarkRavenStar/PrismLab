@@ -9,7 +9,7 @@
 #include <span>
 #include <vector>
 
-#include <platform/PlatformConfig.h>
+#include "platform/PlatformConfig.h"
 
 namespace platform
 {

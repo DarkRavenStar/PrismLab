@@ -14,7 +14,7 @@
 #include <deque>
 #include <mutex>
 
-#include <jobs/JobSystem.h>
+#include "jobs/JobSystem.h"
 
 namespace jobs
 {

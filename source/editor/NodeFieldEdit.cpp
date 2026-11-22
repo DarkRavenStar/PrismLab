@@ -1,10 +1,10 @@
 // source/editor/NodeFieldEdit.cpp
-#include <editor/NodeFieldEdit.h>
+#include "editor/NodeFieldEdit.h"
 
 #include <cstring>
 
-#include <editor/NodeSettings.h>
-#include <editor/NodeSettingsInspector.h>
+#include "editor/NodeSettings.h"
+#include "editor/NodeSettingsInspector.h"
 
 namespace editor
 {

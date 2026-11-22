@@ -18,8 +18,8 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <reflect/Registry.h>
+#include "core/BasicTypes.h"
+#include "reflect/Registry.h"
 
 namespace ui
 {

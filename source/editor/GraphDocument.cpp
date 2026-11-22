@@ -1,14 +1,15 @@
 // source/editor/GraphDocument.cpp
 // GraphDocument: engine::graph topology plus a UI sidecar, one undo tree for both.
+#include "editor/GraphDocument.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 
-#include <editor/GraphDocument.h>
-#include <editor/MockNodeTypes.h>
-#include <editor/NodeSettingsInspector.h>
-#include <ui/Canvas.h>
-#include <undo/UndoRows.h>
+#include "editor/MockNodeTypes.h"
+#include "editor/NodeSettingsInspector.h"
+#include "ui/Canvas.h"
+#include "undo/UndoRows.h"
 
 namespace
 {

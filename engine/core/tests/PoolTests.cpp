@@ -1,8 +1,9 @@
 // engine/core/tests/PoolTests.cpp
 // Pool<T>: allocate until full, free, reuse, double free and invalid index.
-#include <core/study/Pool.h>
-#include <core/study/TrackingAllocator.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/study/Pool.h"
+#include "core/study/TrackingAllocator.h"
 
 using namespace core;
 

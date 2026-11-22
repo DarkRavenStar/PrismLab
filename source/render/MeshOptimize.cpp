@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include <meshoptimizer.h>
+#include "meshoptimizer.h"
 
 namespace render
 {

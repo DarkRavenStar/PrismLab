@@ -2,7 +2,7 @@
 // printf-style logging with levels and a replaceable sink; macros CORE_LOG_TRACE .. CORE_LOG_ERROR.
 #pragma once
 
-#include <core/BasicTypes.h>
+#include "core/BasicTypes.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define CORE_PRINTF_CHECK(formatIndex, firstArgumentIndex) \

@@ -5,6 +5,8 @@
 // over a socket, so a test or a benchmark cannot ask it "how long did each job take" from inside the process. The
 // recorder is that answer and nothing more: zone durations in a flat array, summarised on request. The Chrome-trace
 // JSON writer that used to live here is gone; Tracy's timeline replaces it.
+#include "profile/Profile.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -13,8 +15,6 @@
 #include <cstring>
 #include <thread>
 #include <vector>
-
-#include <profile/Profile.h>
 
 namespace profile
 {

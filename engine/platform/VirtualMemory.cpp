@@ -1,18 +1,19 @@
 // engine/platform/VirtualMemory.cpp
 // Reserve / commit / decommit and read-only file mapping: Windows (VirtualAlloc, CreateFileMapping) and the
 // Linux kernel family (mmap, mprotect, madvise).
-#include <platform/VirtualMemory.h>
-#include <platform/WidePath.h>
+#include "platform/VirtualMemory.h"
+
+#include "platform/WidePath.h"
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
 #elif PLATFORM_HAS_LINUX_KERNEL
+#include <cerrno>
+
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-#include <cerrno>
 #endif
 
 namespace

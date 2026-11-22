@@ -7,11 +7,12 @@
 #include <cmath>
 #include <cstring>
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_gpu.h>
-#include <core/Log.h>
-#include <material/HlslBackend.h>
-#include <profile/Profile.h>
+#include "SDL3/SDL.h"
+#include "SDL3/SDL_gpu.h"
+
+#include "core/Log.h"
+#include "material/HlslBackend.h"
+#include "profile/Profile.h"
 
 namespace render
 {

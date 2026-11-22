@@ -2,7 +2,7 @@
 // RGBA8 pixels to an SDL_Texture.
 #include "SdlTextureUpload.h"
 
-#include <SDL3/SDL.h>
+#include "SDL3/SDL.h"
 
 namespace render
 {

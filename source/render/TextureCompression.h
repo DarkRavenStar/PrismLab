@@ -17,10 +17,10 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-
 #include "ModelAsset.h"
 #include "RenderFormat.h"
+
+#include "core/BasicTypes.h"
 
 namespace jobs
 {

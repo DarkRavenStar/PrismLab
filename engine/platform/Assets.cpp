@@ -1,12 +1,12 @@
 // engine/platform/Assets.cpp
 // Path rules (pure) and the three storage back ends: plain files, Android AAssetManager, HarmonyOS rawfile.
-#include <platform/Assets.h>
-#include <platform/WidePath.h>
+#include "platform/Assets.h"
 
 #include <cstdio>
 #include <cstring>
 
-#include <platform/PlatformContext.h>
+#include "platform/PlatformContext.h"
+#include "platform/WidePath.h"
 
 #if PLATFORM_IS_ANDROID
 #include <android/asset_manager.h>

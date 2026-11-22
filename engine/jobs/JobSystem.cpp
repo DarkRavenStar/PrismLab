@@ -22,6 +22,8 @@
 //     queue is empty (a thief took the last half), so a few jobs carry all chunks instead of one job per chunk.
 //   ONE_JOB_PER_CHUNK_BATCHED: ParallelFor submits its per-chunk jobs through SubmitBatch, 64 at a time.
 // Where the numbers are: engine/jobs/README.md ("Measurements", "Wake-up cost") and engine/jobs/BENCHMARKS.md.
+#include "jobs/JobSystem.h"
+
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -32,14 +34,13 @@
 #include <mutex>
 #include <string_view>
 
-#include <core/Assert.h>
-#include <core/MemoryContext.h>
-#include <jobs/JobSystem.h>
-#include <jobs/JobSystemTypes.h>
-#include <platform/ThreadQos.h>
-#include <profile/Profile.h>
-
 #include "Fiber.h"
+
+#include "core/Assert.h"
+#include "core/MemoryContext.h"
+#include "jobs/JobSystemTypes.h"
+#include "platform/ThreadQos.h"
+#include "profile/Profile.h"
 
 #if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
 #include <intrin.h>

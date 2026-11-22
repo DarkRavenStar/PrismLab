@@ -7,7 +7,7 @@
 
 #include <cmath>
 
-#include <core/BasicTypes.h>
+#include "core/BasicTypes.h"
 
 // ---------------------------------------------------------------------------------------------------------------- backend
 // PRISMLAB_SIMD_FORCE_SCALAR=1 selects the scalar backend on any CPU (used by the tests to cover the fallback).

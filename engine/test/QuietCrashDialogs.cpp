@@ -5,9 +5,9 @@
 // "Debug Error! abort() has been called" box held the shared machine lock for 7.5 hours.
 // Only the Microsoft C runtime opens such boxes; elsewhere this file compiles to nothing.
 #if defined(_WIN32) && defined(_MSC_VER)
+#include <windows.h>
 #include <crtdbg.h>
 #include <stdlib.h>
-#include <windows.h>
 
 namespace
 {

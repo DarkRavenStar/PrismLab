@@ -1,9 +1,10 @@
 // engine/core/StringPool.cpp
 // Open-addressing intern table over a growing character buffer.
+#include "core/study/StringPool.h"
+
 #include <cstring>
 
-#include <core/Hash.h>
-#include <core/study/StringPool.h>
+#include "core/Hash.h"
 
 namespace core
 {

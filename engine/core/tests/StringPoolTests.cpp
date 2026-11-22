@@ -4,9 +4,10 @@
 #include <string>
 #include <vector>
 
-#include <core/study/StringPool.h>
-#include <core/study/TrackingAllocator.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/study/StringPool.h"
+#include "core/study/TrackingAllocator.h"
 
 using namespace core;
 

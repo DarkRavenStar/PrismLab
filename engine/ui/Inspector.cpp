@@ -1,5 +1,5 @@
 // engine/ui/Inspector.cpp
-#include <ui/Inspector.h>
+#include "ui/Inspector.h"
 
 #include <cstdio>
 #include <cstdlib>

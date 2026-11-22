@@ -1,13 +1,14 @@
 // source/editor/MaterialXFile.cpp
 // MaterialX import and export for the editor (see MaterialXFile.h).
+#include "editor/MaterialXFile.h"
+
 #include <cstdio>
 #include <vector>
 
-#include <editor/MaterialDocument.h>
-#include <editor/MaterialXFile.h>
-#include <material/MaterialX.h>
-#include <platform/FileWrite.h>
-#include <platform/FileRead.h>
+#include "editor/MaterialDocument.h"
+#include "material/MaterialX.h"
+#include "platform/FileRead.h"
+#include "platform/FileWrite.h"
 
 namespace editor
 {

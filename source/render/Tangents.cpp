@@ -4,8 +4,8 @@
 #include <cmath>
 #include <cstring>
 
-#include <meshoptimizer.h>
-#include <mikktspace.h>
+#include "meshoptimizer.h"
+#include "mikktspace.h"
 
 namespace render
 {

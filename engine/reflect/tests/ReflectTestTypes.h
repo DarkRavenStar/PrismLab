@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <reflect/MetaTags.h>
+#include "core/BasicTypes.h"
+#include "reflect/MetaTags.h"
 
 namespace reflect_test
 {

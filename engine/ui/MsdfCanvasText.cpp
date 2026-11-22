@@ -1,8 +1,8 @@
 // engine/ui/MsdfCanvasText.cpp
 // Dear ImGui adapter of the MSDF text: see ui/MsdfCanvasText.h.
-#include <algorithm>
+#include "ui/MsdfCanvasText.h"
 
-#include <ui/MsdfCanvasText.h>
+#include <algorithm>
 
 namespace ui
 {

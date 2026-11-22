@@ -1,12 +1,13 @@
 // source/editor/MockDocument.cpp
 // MockDocument: edits on plain arrays; each edit records the changed rows of each table into the undo tree.
+#include "editor/MockDocument.h"
+
 #include <algorithm>
 #include <span>
 #include <string>
 
-#include <editor/MockDocument.h>
-#include <ui/Canvas.h>
-#include <undo/UndoRows.h>
+#include "ui/Canvas.h"
+#include "undo/UndoRows.h"
 
 namespace
 {

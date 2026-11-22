@@ -19,7 +19,7 @@
 // Who calls it: the inspector panels, documents with reflected rows, the tests.
 #pragma once
 
-#include <undo/UndoHistory.h>
+#include "undo/UndoHistory.h"
 
 namespace undo
 {

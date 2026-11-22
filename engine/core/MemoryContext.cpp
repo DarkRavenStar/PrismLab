@@ -1,11 +1,11 @@
 // engine/core/MemoryContext.cpp
 // Frame arenas (double-buffered) and the per-thread scratch arena table.
-#include <core/MemoryContext.h>
+#include "core/MemoryContext.h"
 
 #include <atomic>
 #include <cstdint>
 
-#include <core/Assert.h>
+#include "core/Assert.h"
 
 namespace core
 {

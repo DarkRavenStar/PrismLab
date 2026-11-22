@@ -14,9 +14,9 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-
 #include "TextureCompression.h"
+
+#include "core/BasicTypes.h"
 
 namespace render
 {

@@ -2,8 +2,8 @@
 // Canvas geometry without any ImGui or window: view transform (pan, zoom at cursor), rectangles, link curves, hit tests.
 #pragma once
 
-#include <core/BasicTypes.h>
-#include <core/Math.h>
+#include "core/BasicTypes.h"
+#include "core/Math.h"
 
 namespace ui
 {

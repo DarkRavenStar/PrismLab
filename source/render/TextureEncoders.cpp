@@ -5,11 +5,12 @@
 #include <algorithm>
 #include <cstring>
 
-#include <astcenc.h>
-#include <core/Log.h>
-#include <bc7decomp.h>
-#include <bc7enc.h>
-#include <rgbcx.h>
+#include "astcenc.h"
+#include "bc7decomp.h"
+#include "bc7enc.h"
+#include "rgbcx.h"
+
+#include "core/Log.h"
 
 namespace
 {

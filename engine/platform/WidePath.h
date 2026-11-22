@@ -6,7 +6,7 @@
 // Windows only; other platforms open UTF-8 paths directly.
 #pragma once
 
-#include <platform/PlatformConfig.h>
+#include "platform/PlatformConfig.h"
 
 #if PLATFORM_IS_WINDOWS
 #include <string>

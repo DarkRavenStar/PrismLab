@@ -7,8 +7,8 @@
 #include <cstring>
 #include <utility>
 
-#include <core/Hash.h>
-#include <jobs/JobSystem.h>
+#include "core/Hash.h"
+#include "jobs/JobSystem.h"
 
 #if defined(PRISMLAB_WITH_ENTITIES)
 #include "entities/EntityMirror.h"

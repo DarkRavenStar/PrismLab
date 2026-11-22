@@ -1,17 +1,17 @@
 // engine/core/Allocator.cpp
 // HeapAllocator (mimalloc when built with it), CrtHeapAllocator, PageAllocator, Reallocate, CopyString and the virtual
 // memory calls they share.
-#include <core/Allocator.h>
+#include "core/Allocator.h"
 
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
 
-#include <core/Assert.h>
-#include <core/BinnedHeap.h>
-#include <core/Log.h>
-#include <core/StdAllocator.h>
-#include <core/VirtualMemory.h>
+#include "core/Assert.h"
+#include "core/BinnedHeap.h"
+#include "core/Log.h"
+#include "core/StdAllocator.h"
+#include "core/VirtualMemory.h"
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -20,15 +20,15 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <malloc.h>
 #include <windows.h>
+#include <malloc.h>
 #else
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
 
 #if defined(CORE_HAS_MIMALLOC) && CORE_HAS_MIMALLOC
-#include <mimalloc.h>
+#include "mimalloc.h"
 #endif
 
 namespace

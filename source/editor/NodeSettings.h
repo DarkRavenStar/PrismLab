@@ -4,8 +4,8 @@
 // Attributes read by NodeSettingsInspector.cpp: min, max, step (drag speed), tooltip; `ui.drag` marks a number as a drag field.
 #pragma once
 
-#include <core/BasicTypes.h>
-#include <reflect/MetaTags.h>
+#include "core/BasicTypes.h"
+#include "reflect/MetaTags.h"
 
 namespace editor
 {

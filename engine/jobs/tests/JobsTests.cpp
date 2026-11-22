@@ -18,14 +18,15 @@
 #include <type_traits>
 #include <vector>
 
-#include <core/Assert.h>
-#include <core/MemoryContext.h>
-#include <doctest/doctest.h>
-#include <jobs/JobSystem.h>
-#include <jobs/JobSystemTypes.h>
-#include <profile/Profile.h>
+#include "doctest/doctest.h"
 
 #include "../Fiber.h"
+
+#include "core/Assert.h"
+#include "core/MemoryContext.h"
+#include "jobs/JobSystem.h"
+#include "jobs/JobSystemTypes.h"
+#include "profile/Profile.h"
 
 #if JOBS_FIBER_HAS_STACK_GUARD && defined(__linux__)
 #include <csignal>

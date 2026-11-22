@@ -6,7 +6,7 @@
 
 #include <span>
 
-#include <platform/PlatformConfig.h>
+#include "platform/PlatformConfig.h"
 
 namespace platform
 {

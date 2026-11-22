@@ -3,8 +3,9 @@
 #include <cmath>
 #include <initializer_list>
 
-#include <doctest/doctest.h>
-#include <ui/CanvasMath.h>
+#include "doctest/doctest.h"
+
+#include "ui/CanvasMath.h"
 
 namespace
 {

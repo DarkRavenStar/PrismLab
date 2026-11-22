@@ -16,17 +16,17 @@
 #include <new>
 #include <vector>
 
-#include <core/Arena.h>
-#include <core/Array.h>
-#include <core/BinnedHeap.h>
-#include <core/study/BlockPool.h>
-#include <core/MemoryContext.h>
-#include <core/study/StackAllocator.h>
-#include <core/study/TrackingAllocator.h>
-#include <material/Compiler.h>
-#include <material/NodeCatalog.h>
-#include <reflect/Registry.h>
-#include <render/framegraph/FrameGraph.h>
+#include "core/Arena.h"
+#include "core/Array.h"
+#include "core/BinnedHeap.h"
+#include "core/MemoryContext.h"
+#include "core/study/BlockPool.h"
+#include "core/study/StackAllocator.h"
+#include "core/study/TrackingAllocator.h"
+#include "material/Compiler.h"
+#include "material/NodeCatalog.h"
+#include "reflect/Registry.h"
+#include "render/framegraph/FrameGraph.h"
 
 // ---- operator new counting (this executable only): every std container allocation in both modes.
 namespace

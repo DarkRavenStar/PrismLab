@@ -9,17 +9,17 @@
 #include <string>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/GltfImport.h>
-#include <render/ModelAsset.h>
-#include <scene/ModelScene.h>
-#include <scene/Scene.h>
-#include <scene/SceneHistory.h>
-#include <scene/SceneJson.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
 
-#include <reflect/Json.h>
-#include <reflect/Registry.h>
+#include "jobs/JobSystem.h"
+#include "reflect/Json.h"
+#include "reflect/Registry.h"
+#include "render/GltfImport.h"
+#include "render/ModelAsset.h"
+#include "scene/ModelScene.h"
+#include "scene/Scene.h"
+#include "scene/SceneHistory.h"
+#include "scene/SceneJson.h"
 
 using namespace scene;
 

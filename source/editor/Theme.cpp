@@ -1,7 +1,8 @@
 // source/editor/Theme.cpp
 // Forwards to the engine's ui theme (engine/ui/Theme.cpp), where the palette lives now.
-#include <editor/Theme.h>
-#include <ui/Theme.h>
+#include "editor/Theme.h"
+
+#include "ui/Theme.h"
 
 namespace editor
 {

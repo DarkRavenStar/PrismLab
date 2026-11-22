@@ -4,16 +4,15 @@
 // kernels rely on: a sphere reported as hidden lies behind every depth pixel under its rectangle (never culls a visible sphere).
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/Occlusion.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
 
-#include <string>
-
-#include <reflect/Json.h>
-#include <reflect/Registry.h>
+#include "jobs/JobSystem.h"
+#include "reflect/Json.h"
+#include "reflect/Registry.h"
+#include "render/Occlusion.h"
 
 REFLECT_DECLARE_MODULE(prismlab_render_core);
 

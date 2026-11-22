@@ -1,5 +1,7 @@
 // source/editor/Workspace.cpp
 // PrismLab editor workspace: dock layout, panels, popups and the glue between the canvas events and the document.
+#include "editor/Workspace.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
@@ -8,24 +10,24 @@
 #include <cstring>
 #include <functional>
 
-#include <core/Log.h>
-#include <editor/DocumentFile.h>
-#include <editor/HistoryPanel.h>
-#include <editor/MaterialXFile.h>
-#include <editor/MockNodeTypes.h>
-#include <editor/NodeSettingsInspector.h>
-#include <editor/Workspace.h>
-#include <profile/Profile.h>
-#include <render/ModelAsset.h>
+#include "core/Log.h"
+#include "editor/DocumentFile.h"
+#include "editor/HistoryPanel.h"
+#include "editor/MaterialXFile.h"
+#include "editor/MockNodeTypes.h"
+#include "editor/NodeSettingsInspector.h"
+#include "profile/Profile.h"
+#include "render/ModelAsset.h"
 #ifdef PRISMLAB_WITH_ENTITIES
-#include <entities/World.h>
-#include <scene/entities/EntityMirror.h>
+#include "entities/World.h"
+#include "scene/entities/EntityMirror.h"
 #endif
-#include <ui/Theme.h>
-#include <undo/UndoHistory.h>
-
 #include "imgui.h"
+
 #include "imgui_internal.h"
+
+#include "ui/Theme.h"
+#include "undo/UndoHistory.h"
 
 namespace editor
 {

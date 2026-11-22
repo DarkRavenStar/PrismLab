@@ -1,9 +1,10 @@
 // engine/core/Assert.cpp
 // Default assert handler (log, then abort) and the replaceable handler slot.
+#include "core/Assert.h"
+
 #include <cstdlib>
 
-#include <core/Assert.h>
-#include <core/Log.h>
+#include "core/Log.h"
 
 namespace core
 {

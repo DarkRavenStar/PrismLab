@@ -9,10 +9,11 @@
 #include <cstddef>
 #include <vector>
 
-#include <core/Allocator.h>
-#include <core/BasicTypes.h>
-#include <msdfgen.h>
-#include <ui/MsdfText.h>
+#include "msdfgen.h"
+
+#include "core/Allocator.h"
+#include "core/BasicTypes.h"
+#include "ui/MsdfText.h"
 
 namespace ui
 {

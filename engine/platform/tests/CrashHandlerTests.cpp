@@ -12,8 +12,9 @@
 #include <thread>
 #include <vector>
 
-#include <doctest/doctest.h>
-#include <platform/CrashHandler.h>
+#include "doctest/doctest.h"
+
+#include "platform/CrashHandler.h"
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>

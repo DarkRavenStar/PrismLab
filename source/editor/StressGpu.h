@@ -13,10 +13,10 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <editor/StressPanel.h>
-#include <render/Device.h>
-#include <render/Renderer.h>
+#include "core/BasicTypes.h"
+#include "editor/StressPanel.h"
+#include "render/Device.h"
+#include "render/Renderer.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;

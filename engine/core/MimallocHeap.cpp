@@ -1,11 +1,11 @@
 // engine/core/MimallocHeap.cpp
 // mi_heap_t behind core::Allocator; empty stubs when engine/core is built without mimalloc.
-#include <core/MimallocHeap.h>
+#include "core/MimallocHeap.h"
 
-#include <core/Assert.h>
+#include "core/Assert.h"
 
 #if defined(CORE_HAS_MIMALLOC) && CORE_HAS_MIMALLOC
-#include <mimalloc.h>
+#include "mimalloc.h"
 
 namespace
 {

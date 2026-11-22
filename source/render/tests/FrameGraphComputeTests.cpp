@@ -3,8 +3,9 @@
 // compute passes, read-before-write for buffers, and the derived barriers (read after write, write after read, write after write).
 #include <string>
 
-#include <render/framegraph/FrameGraph.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "render/framegraph/FrameGraph.h"
 
 using namespace render;
 

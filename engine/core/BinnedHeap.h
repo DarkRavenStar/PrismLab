@@ -14,8 +14,8 @@
 
 #include <atomic>
 
-#include <core/Allocator.h>
-#include <core/BasicTypes.h>
+#include "core/Allocator.h"
+#include "core/BasicTypes.h"
 
 namespace core
 {

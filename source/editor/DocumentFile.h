@@ -20,11 +20,11 @@
 #include <string_view>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <editor/MaterialDocument.h>
-#include <editor/NodeSettings.h>
-#include <reflect/MetaTags.h>
-#include <reflect/Registry.h>
+#include "core/BasicTypes.h"
+#include "editor/MaterialDocument.h"
+#include "editor/NodeSettings.h"
+#include "reflect/MetaTags.h"
+#include "reflect/Registry.h"
 
 namespace editor
 {

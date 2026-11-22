@@ -8,8 +8,9 @@
 #include <thread>
 #include <vector>
 
-#include <profile/Profile.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "profile/Profile.h"
 
 namespace
 {

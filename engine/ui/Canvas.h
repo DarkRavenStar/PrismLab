@@ -6,10 +6,10 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <reflect/MetaTags.h>
-#include <ui/CanvasMath.h>
-#include <ui/GraphView.h>
+#include "core/BasicTypes.h"
+#include "reflect/MetaTags.h"
+#include "ui/CanvasMath.h"
+#include "ui/GraphView.h"
 
 namespace ui
 {

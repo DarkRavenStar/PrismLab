@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <render/Device.h>
+#include "core/BasicTypes.h"
+#include "render/Device.h"
 
 namespace render::gputest
 {

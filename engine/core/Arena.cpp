@@ -1,11 +1,12 @@
 // engine/core/Arena.cpp
 // Arena creation (heap, buffer, virtual), aligned allocation, rewind and reset, and the Allocator adapter.
+#include "core/Arena.h"
+
 #include <cstdlib>
 #include <cstring>
 
-#include <core/Arena.h>
-#include <core/Assert.h>
-#include <core/VirtualMemory.h>
+#include "core/Assert.h"
+#include "core/VirtualMemory.h"
 
 namespace
 {

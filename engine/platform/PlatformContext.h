@@ -6,10 +6,10 @@
 
 #include <atomic>
 
-#include <platform/Assets.h>
-#include <platform/PlatformConfig.h>
-#include <platform/Thermal.h>
-#include <platform/ThreadQos.h>
+#include "platform/Assets.h"
+#include "platform/PlatformConfig.h"
+#include "platform/Thermal.h"
+#include "platform/ThreadQos.h"
 
 namespace platform
 {

@@ -15,11 +15,11 @@
 #include <string>
 #include <vector>
 
-#include <core/Allocator.h>
-#include <graph/Graph.h>
-#include <material/Ir.h>
-#include <reflect/MetaTags.h>
-#include <material/NodeCatalog.h>
+#include "core/Allocator.h"
+#include "graph/Graph.h"
+#include "material/Ir.h"
+#include "material/NodeCatalog.h"
+#include "reflect/MetaTags.h"
 
 namespace material
 {

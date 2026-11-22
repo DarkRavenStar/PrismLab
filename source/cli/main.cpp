@@ -11,16 +11,16 @@
 #include <cstdio>
 #include <string>
 
-#include <app/Version.h>
-#include <cli/CliOptions.h>
-#include <material/Compiler.h>
-#include <material/HlslBackend.h>
-#include <material/MaterialX.h>
-#include <material/NodeCatalog.h>
-#include <reflect/CommandLine.h>
-#include <reflect/Registry.h>
-#include <platform/FileRead.h>
-#include <platform/FileWrite.h>
+#include "app/Version.h"
+#include "cli/CliOptions.h"
+#include "material/Compiler.h"
+#include "material/HlslBackend.h"
+#include "material/MaterialX.h"
+#include "material/NodeCatalog.h"
+#include "platform/FileRead.h"
+#include "platform/FileWrite.h"
+#include "reflect/CommandLine.h"
+#include "reflect/Registry.h"
 
 namespace
 {

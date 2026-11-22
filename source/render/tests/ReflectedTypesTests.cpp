@@ -3,13 +3,14 @@
 // command line and the profile plots read them from there.
 #include <string>
 
-#include <reflect/Registry.h>
-#include <render/Cull.h>
-#include <render/Lights.h>
-#include <render/RenderReflection.h>
-#include <render/StressScene.h>
-#include <render/framegraph/FrameGraph.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "reflect/Registry.h"
+#include "render/Cull.h"
+#include "render/Lights.h"
+#include "render/RenderReflection.h"
+#include "render/StressScene.h"
+#include "render/framegraph/FrameGraph.h"
 
 using namespace render;
 

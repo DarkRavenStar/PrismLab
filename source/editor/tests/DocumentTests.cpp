@@ -10,16 +10,17 @@
 #include <string>
 #include <vector>
 
-#include <editor/DocumentFile.h>
-#include <editor/MaterialDocument.h>
-#include <editor/NodeFieldEdit.h>
-#include <editor/NodeSettings.h>
-#include <editor/NodeSettingsInspector.h>
-#include <graph/GraphTypes.h>
-#include <material/Ir.h>
-#include <material/NodeCatalog.h>
-#include <reflect/Json.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "editor/DocumentFile.h"
+#include "editor/MaterialDocument.h"
+#include "editor/NodeFieldEdit.h"
+#include "editor/NodeSettings.h"
+#include "editor/NodeSettingsInspector.h"
+#include "graph/GraphTypes.h"
+#include "material/Ir.h"
+#include "material/NodeCatalog.h"
+#include "reflect/Json.h"
 
 using namespace editor;
 

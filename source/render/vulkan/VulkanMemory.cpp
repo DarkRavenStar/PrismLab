@@ -30,7 +30,7 @@
 #pragma GCC diagnostic ignored "-Wdouble-promotion"
 #pragma GCC diagnostic ignored "-Wold-style-cast"
 #endif
-#include <vk_mem_alloc.h>
+#include "vk_mem_alloc.h"
 #if defined(_MSC_VER) && !defined(__clang__)
 #pragma warning(pop)
 #elif defined(__clang__)

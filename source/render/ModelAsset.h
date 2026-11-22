@@ -7,13 +7,13 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <core/Math.h>
-#include <jobs/JobSystem.h>
-
 #include "Lights.h"
 #include "Mesh.h"
 #include "ModelMaterial.h"
+
+#include "core/BasicTypes.h"
+#include "core/Math.h"
+#include "jobs/JobSystem.h"
 
 namespace render
 {

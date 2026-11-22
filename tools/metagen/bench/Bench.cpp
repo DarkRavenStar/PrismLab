@@ -24,7 +24,7 @@
 #include "Metagen.h"
 
 #if defined(METAGEN_PROFILE)
-#include <profile/Profile.h>
+#include "profile/Profile.h"
 #endif
 
 namespace fs = std::filesystem;

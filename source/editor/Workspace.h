@@ -7,20 +7,20 @@
 #include <string>
 #include <vector>
 
-#include <app/EngineContext.h>
-#include <core/BasicTypes.h>
-#include <editor/Document.h>
-#include <editor/FrameGraphPanel.h>
-#include <editor/ModelViewerPanel.h>
-#include <editor/NodeSettingsInspector.h>
-#include <editor/OutlinerPanel.h>
+#include "app/EngineContext.h"
+#include "core/BasicTypes.h"
+#include "editor/Document.h"
+#include "editor/FrameGraphPanel.h"
+#include "editor/ModelViewerPanel.h"
+#include "editor/NodeSettingsInspector.h"
+#include "editor/OutlinerPanel.h"
 #ifdef PRISMLAB_WITH_ENTITIES
-#include <editor/SchedulePanel.h>
+#include "editor/SchedulePanel.h"
 #endif
-#include <editor/StressPanel.h>
-#include <editor/Tour.h>
-#include <editor/ViewportSlot.h>
-#include <ui/Canvas.h>
+#include "editor/StressPanel.h"
+#include "editor/Tour.h"
+#include "editor/ViewportSlot.h"
+#include "ui/Canvas.h"
 
 namespace editor
 {

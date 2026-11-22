@@ -1,7 +1,7 @@
 // source/cli/CliOptions.cpp
 #include "CliOptions.h"
 
-#include <reflect/Registry.h>
+#include "reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(prismlab_cli_options);
 

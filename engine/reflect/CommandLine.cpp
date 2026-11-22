@@ -1,6 +1,6 @@
 // engine/reflect/CommandLine.cpp
 // Command-line parsing driven by the reflected type tables. See reflect/CommandLine.h.
-#include <reflect/CommandLine.h>
+#include "reflect/CommandLine.h"
 
 #include <cerrno>
 #include <cstdlib>

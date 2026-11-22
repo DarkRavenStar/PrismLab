@@ -22,12 +22,12 @@
 #include <cstddef>
 #include <vector>
 
-#include <core/BasicTypes.h>
-
 #include "Cull.h"
 #include "Device.h"
 #include "Occlusion.h"
 #include "SceneTables.h"
+
+#include "core/BasicTypes.h"
 
 namespace render
 {

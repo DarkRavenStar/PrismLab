@@ -6,8 +6,8 @@
 
 #include <string>
 
-#include <core/BasicTypes.h>
-#include <reflect/MetaTags.h>
+#include "core/BasicTypes.h"
+#include "reflect/MetaTags.h"
 
 namespace editor
 {

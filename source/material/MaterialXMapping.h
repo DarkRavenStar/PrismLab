@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-#include <material/MaterialX.h>
+#include "material/MaterialX.h"
 
 namespace material::mtlx
 {

@@ -9,9 +9,10 @@
 #include <thread>
 #include <vector>
 
-#include <doctest/doctest.h>
-#include <jobs/JobSystem.h>
-#include <platform/FileWatcher.h>
+#include "doctest/doctest.h"
+
+#include "jobs/JobSystem.h"
+#include "platform/FileWatcher.h"
 
 namespace
 {

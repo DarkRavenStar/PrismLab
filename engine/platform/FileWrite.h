@@ -9,8 +9,8 @@
 #include <span>
 #include <string_view>
 
-#include <core/BasicTypes.h>
-#include <platform/PlatformConfig.h>
+#include "core/BasicTypes.h"
+#include "platform/PlatformConfig.h"
 
 namespace platform
 {

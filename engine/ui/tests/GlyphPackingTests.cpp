@@ -3,8 +3,9 @@
 // a clean failure when the atlas is too small, and the growing ladder picks the smallest size that fits.
 #include <vector>
 
-#include <doctest/doctest.h>
-#include <ui/GlyphPacking.h>
+#include "doctest/doctest.h"
+
+#include "ui/GlyphPacking.h"
 
 namespace
 {

@@ -5,9 +5,9 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-
 #include "TextureCompression.h"
+
+#include "core/BasicTypes.h"
 
 struct astcenc_context;  // astcenc.h
 

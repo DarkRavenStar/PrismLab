@@ -2,8 +2,9 @@
 // Touch gesture bookkeeping: pan centre, start, end, ignored third finger, and the pinch-to-wheel conversion.
 #include <cmath>
 
-#include <editor/TouchGestures.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "editor/TouchGestures.h"
 
 using namespace editor;
 

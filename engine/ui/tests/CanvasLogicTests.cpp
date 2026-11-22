@@ -1,8 +1,9 @@
 // engine/ui/tests/CanvasLogicTests.cpp
 // Canvas logic without a window: card layout, socket positions, hit tests, selection helpers, socket compatibility.
-#include <doctest/doctest.h>
-#include <ui/Canvas.h>
-#include <ui/Theme.h>
+#include "doctest/doctest.h"
+
+#include "ui/Canvas.h"
+#include "ui/Theme.h"
 
 namespace
 {

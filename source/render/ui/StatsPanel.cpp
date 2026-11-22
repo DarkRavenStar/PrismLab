@@ -2,9 +2,9 @@
 // ImGui renderer stats panel.
 #include "StatsPanel.h"
 
-#include <imgui.h>
+#include "imgui.h"
 
-#include <reflect/Registry.h>
+#include "reflect/Registry.h"
 
 namespace render
 {

@@ -18,9 +18,9 @@
 #include <span>
 #include <vector>
 
-#include <core/Array.h>
-#include <graph/GraphTypes.h>
-#include <undo/UndoHistory.h>
+#include "core/Array.h"
+#include "graph/GraphTypes.h"
+#include "undo/UndoHistory.h"
 
 namespace graph
 {

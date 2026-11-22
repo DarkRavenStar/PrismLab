@@ -9,12 +9,13 @@
 #include <filesystem>
 #include <string>
 
-#include <core/study/TrackingAllocator.h>
-#include <render/Cull.h>
-#include <render/GltfImport.h>
-#include <render/ImageDecode.h>
-#include <render/ModelShowcase.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/study/TrackingAllocator.h"
+#include "render/Cull.h"
+#include "render/GltfImport.h"
+#include "render/ImageDecode.h"
+#include "render/ModelShowcase.h"
 
 using namespace render;
 

@@ -7,7 +7,7 @@
 #include <android/log.h>  // lower case: the NDK header; Windows hosts ignore case, the Android build machine does not
 #endif
 
-#include <core/Log.h>
+#include "core/Log.h"
 
 namespace core
 {

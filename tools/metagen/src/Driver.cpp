@@ -16,11 +16,10 @@
 #include <set>
 #include <thread>
 
-#include <FileIo.h>
-#include <ParallelFor.h>
-
 #include "AccessCheck.h"
+#include "FileIo.h"
 #include "Metagen.h"
+#include "ParallelFor.h"
 #include "ProfileZone.h"
 
 namespace metagen

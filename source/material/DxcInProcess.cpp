@@ -1,6 +1,6 @@
 // source/material/DxcInProcess.cpp
 // In-process DXC (see DxcInProcess.h).
-#include <material/DxcInProcess.h>
+#include "material/DxcInProcess.h"
 
 #if defined(PRISMLAB_HAS_DXC_API) && defined(_WIN32)
 

@@ -1,7 +1,7 @@
 // source/render/RenderReflection.cpp
 #include "RenderReflection.h"
 
-#include <reflect/Registry.h>
+#include "reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(prismlab_render_core);
 

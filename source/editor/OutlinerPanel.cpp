@@ -1,19 +1,18 @@
 // source/editor/OutlinerPanel.cpp
 // The Outliner window and the editing functions behind it. Paradigm: DOD (free functions over the public OutlinerPanel).
-#include <editor/OutlinerPanel.h>
+#include "editor/OutlinerPanel.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 
-#include <editor/NodeSettingsInspector.h>
-#include <jobs/JobSystem.h>
-#include <scene/ModelScene.h>
-#include <scene/SceneJson.h>
-
 #include "imgui.h"
 
-#include <reflect/Registry.h>
+#include "editor/NodeSettingsInspector.h"
+#include "jobs/JobSystem.h"
+#include "reflect/Registry.h"
+#include "scene/ModelScene.h"
+#include "scene/SceneJson.h"
 
 namespace
 {

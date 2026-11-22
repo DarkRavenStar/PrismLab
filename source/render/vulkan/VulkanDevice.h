@@ -15,12 +15,11 @@
 #include <unordered_map>
 #include <vector>
 
-#include <core/BasicTypes.h>
-
 #include "../Device.h"
 #include "VulkanLoader.h"
 
-#include <core/VulkanAllocationCallbacks.h>  // after the Vulkan headers (VulkanLoader.h)
+#include "core/BasicTypes.h"
+#include "core/VulkanAllocationCallbacks.h"  // after the Vulkan headers (VulkanLoader.h)
 
 namespace OffsetAllocator
 {

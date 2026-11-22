@@ -13,10 +13,10 @@
 #include <span>
 #include <vector>
 
-#include <render/ModelAsset.h>
-#include <render/SceneTables.h>
-
 #include "Scene.h"
+
+#include "render/ModelAsset.h"
+#include "render/SceneTables.h"
 
 namespace scene
 {

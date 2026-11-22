@@ -1,11 +1,12 @@
 // source/editor/MockNodeTypes.cpp
 // The mock node catalogue (about thirty kinds across all categories and all socket types).
+#include "editor/MockNodeTypes.h"
+
 #include <cctype>
 #include <cstring>
 
-#include <editor/MockNodeTypes.h>
-#include <ui/Canvas.h>
-#include <ui/Theme.h>
+#include "ui/Canvas.h"
+#include "ui/Theme.h"
 
 namespace
 {

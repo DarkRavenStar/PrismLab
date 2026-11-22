@@ -1,8 +1,8 @@
 // engine/platform/Thermal.cpp
 // Thermal level mapping and render-scale policy (pure), and PollThermalState per platform.
-#include <platform/Thermal.h>
+#include "platform/Thermal.h"
 
-#include <platform/PlatformContext.h>
+#include "platform/PlatformContext.h"
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>

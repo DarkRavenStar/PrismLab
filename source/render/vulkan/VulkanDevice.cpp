@@ -8,11 +8,12 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <SDL3/SDL.h>
-#include <core/Log.h>
+#include "SDL3/SDL.h"
 
 #include "VulkanMemory.h"
 #include "offsetAllocator.hpp"
+
+#include "core/Log.h"
 
 namespace render
 {

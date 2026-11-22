@@ -12,11 +12,11 @@
 // wrapper, so particles are opaque discs.
 #pragma once
 
-#include <core/BasicTypes.h>
-#include <core/Math.h>
-
 #include "Device.h"
 #include "ParticleDesc.h"
+
+#include "core/BasicTypes.h"
+#include "core/Math.h"
 
 namespace render
 {

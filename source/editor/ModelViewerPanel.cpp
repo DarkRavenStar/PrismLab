@@ -1,12 +1,12 @@
 // source/editor/ModelViewerPanel.cpp
+#include "editor/ModelViewerPanel.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
 
-#include <SDL3/SDL.h>
-#include <editor/ModelViewerPanel.h>
-
+#include "SDL3/SDL.h"
 #include "imgui.h"
 
 namespace

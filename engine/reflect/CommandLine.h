@@ -22,8 +22,8 @@
 #include <string_view>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <reflect/Registry.h>
+#include "core/BasicTypes.h"
+#include "reflect/Registry.h"
 
 namespace reflect
 {

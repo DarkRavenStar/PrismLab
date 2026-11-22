@@ -1,6 +1,6 @@
 // source/app/Version.cpp
 // Returns the version compiled in by CMake (PRISMLAB_VERSION_STRING).
-#include <app/Version.h>
+#include "app/Version.h"
 
 namespace app
 {

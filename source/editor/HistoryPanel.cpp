@@ -1,14 +1,14 @@
 // source/editor/HistoryPanel.cpp
-#include <editor/HistoryPanel.h>
+#include "editor/HistoryPanel.h"
 
 #include <cstdio>
 #include <vector>
 
-#include <ui/Theme.h>
-#include <undo/HistoryRows.h>
-#include <undo/UndoHistory.h>
-
 #include "imgui.h"
+
+#include "ui/Theme.h"
+#include "undo/HistoryRows.h"
+#include "undo/UndoHistory.h"
 
 namespace editor
 {

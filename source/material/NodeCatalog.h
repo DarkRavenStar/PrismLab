@@ -14,10 +14,10 @@
 #include <string_view>
 #include <vector>
 
-#include <graph/Graph.h>
-#include <graph/GraphTypes.h>
-#include <material/Ir.h>
-#include <material/NodeRecord.h>
+#include "graph/Graph.h"
+#include "graph/GraphTypes.h"
+#include "material/Ir.h"
+#include "material/NodeRecord.h"
 
 namespace reflect
 {

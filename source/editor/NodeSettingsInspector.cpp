@@ -1,17 +1,17 @@
 // source/editor/NodeSettingsInspector.cpp
 // Reflection-driven inspector: one ImGui widget per field of a reflect::TypeInfo, attributes decide the drag range and tooltip.
+#include "editor/NodeSettingsInspector.h"
+
 #include <cstdlib>
 #include <string>
 
-#include <editor/NodeSettingsInspector.h>
-#include <scene/SceneJson.h>
-#include <ui/Canvas.h>
-#include <ui/Inspector.h>
-#include <ui/UiReflection.h>
-
 #include "imgui.h"
 
-#include <reflect/Registry.h>
+#include "reflect/Registry.h"
+#include "scene/SceneJson.h"
+#include "ui/Canvas.h"
+#include "ui/Inspector.h"
+#include "ui/UiReflection.h"
 
 REFLECT_DECLARE_MODULE(prismlab_editor_lib);
 

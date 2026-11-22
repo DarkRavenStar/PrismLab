@@ -1,25 +1,25 @@
 // engine/platform/ThreadQos.cpp
 // Role policy table, core classification (pure), per-platform thread priority and core placement, Android hint session.
 // Sections: pure logic, Windows, Linux kernel family (Linux, Android, HarmonyOS), Android hint session, public entry points.
-#include <platform/ThreadQos.h>
+#include "platform/ThreadQos.h"
 
 #include <cstdio>
 #include <cstring>
 
-#include <platform/PlatformContext.h>
+#include "platform/PlatformContext.h"
 
 #if PLATFORM_IS_WINDOWS
-#include <windows.h>
-
 #include <vector>
+
+#include <windows.h>
 #elif PLATFORM_HAS_LINUX_KERNEL
+#include <cerrno>
+
 #include <sched.h>
-#include <sys/resource.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-
-#include <cerrno>
 #endif
 
 #if PLATFORM_IS_HARMONY

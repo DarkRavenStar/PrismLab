@@ -1,9 +1,9 @@
 // engine/ui/CanvasMath.cpp
 // Canvas geometry: see CanvasMath.h.
+#include "ui/CanvasMath.h"
+
 #include <algorithm>
 #include <cmath>
-
-#include <ui/CanvasMath.h>
 
 namespace
 {

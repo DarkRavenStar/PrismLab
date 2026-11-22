@@ -1,9 +1,9 @@
 // tests/ThemeTests.cpp
 // ApplyTheme fills an ImGuiStyle: accent colour on the checkmark, dark window background, rounded frames.
-#include <editor/Theme.h>
-#include <doctest/doctest.h>
-
+#include "doctest/doctest.h"
 #include "imgui.h"
+
+#include "editor/Theme.h"
 
 TEST_CASE("ThemeSetsAccentAndDarkBackground")
 {

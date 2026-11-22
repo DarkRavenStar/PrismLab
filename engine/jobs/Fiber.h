@@ -18,7 +18,7 @@
 
 #include <climits>  // any C library header: defines __GLIBC__ on glibc, which the choice below reads
 
-#include <core/BasicTypes.h>
+#include "core/BasicTypes.h"
 
 #define JOBS_FIBER_BACKEND_NONE 0
 #define JOBS_FIBER_BACKEND_WINDOWS 1

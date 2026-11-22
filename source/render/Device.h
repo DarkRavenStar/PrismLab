@@ -18,12 +18,12 @@
 
 #include <vector>
 
-#include <core/Allocator.h>
-#include <core/BasicTypes.h>
-#include <core/HandlePool.h>
-
 #include "RenderFormat.h"
 #include "ResourceState.h"
+
+#include "core/Allocator.h"
+#include "core/BasicTypes.h"
+#include "core/HandlePool.h"
 
 struct SDL_GPUDevice;
 struct SDL_GPUBuffer;

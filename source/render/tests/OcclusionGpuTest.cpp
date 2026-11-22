@@ -10,8 +10,6 @@
 //     frustum-visible count, exactly (a repeat after a turn too, as the history of the frame before is the same view);
 //   * every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
 //   prismlab_render_occlusion_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
-#include "GpuTestSupport.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -19,14 +17,16 @@
 #include <cstring>
 #include <vector>
 
-#include <render/Cull.h>
-#include <render/Device.h>
-#include <render/GpuCuller.h>
-#include <render/Mesh.h>
-#include <jobs/JobSystem.h>
-#include <render/Renderer.h>
-#include <render/RenderSystems.h>
-#include <render/SceneTables.h>
+#include "GpuTestSupport.h"
+
+#include "jobs/JobSystem.h"
+#include "render/Cull.h"
+#include "render/Device.h"
+#include "render/GpuCuller.h"
+#include "render/Mesh.h"
+#include "render/RenderSystems.h"
+#include "render/Renderer.h"
+#include "render/SceneTables.h"
 
 using namespace render;
 

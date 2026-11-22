@@ -1,15 +1,17 @@
 // source/editor/ModelViewerGpu.cpp
 // Device + viewer created on first use; the model and environment are re-uploaded only when the request's choice changes.
+#include "editor/ModelViewerGpu.h"
+
 #include <algorithm>
 #include <cmath>
 
-#include <SDL3/SDL.h>
-#include <core/Log.h>
-#include <editor/ModelViewerGpu.h>
-#include <render/GltfImport.h>
-#include <render/Ibl.h>
-#include <render/ImageDecode.h>
-#include <render/ui/SdlTextureUpload.h>
+#include "SDL3/SDL.h"
+
+#include "core/Log.h"
+#include "render/GltfImport.h"
+#include "render/Ibl.h"
+#include "render/ImageDecode.h"
+#include "render/ui/SdlTextureUpload.h"
 
 namespace
 {

@@ -6,8 +6,9 @@
 #include <algorithm>
 #include <cstddef>
 
-#include <core/LibraryAllocators.h>
-#include <ft2build.h>
+#include "ft2build.h"
+
+#include "core/LibraryAllocators.h"
 #include FT_FREETYPE_H
 #include FT_OUTLINE_H
 #include FT_MODULE_H

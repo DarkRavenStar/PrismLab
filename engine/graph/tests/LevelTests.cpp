@@ -5,9 +5,10 @@
 #include <utility>
 #include <vector>
 
-#include <doctest/doctest.h>
-#include <graph/Graph.h>
-#include <graph/GraphJobs.h>
+#include "doctest/doctest.h"
+
+#include "graph/Graph.h"
+#include "graph/GraphJobs.h"
 
 namespace
 {

@@ -1,20 +1,21 @@
 // tests/EditorTests.cpp
 // Editor logic without a window: catalogue lookup and search, MockDocument edits with undo, demo scene integrity.
-#include <cstddef>
 #include <cmath>
+#include <cstddef>
 #include <string>
 #include <vector>
 
-#include <editor/Document.h>
-#include <editor/GraphDocument.h>
-#include <editor/MaterialDocument.h>
-#include <editor/MaterialXFile.h>
-#include <editor/MockNodeTypes.h>
-#include <editor/NodeSettingsInspector.h>
-#include <editor/Settings.h>
-#include <editor/Workspace.h>
-#include <doctest/doctest.h>
-#include <ui/Canvas.h>
+#include "doctest/doctest.h"
+
+#include "editor/Document.h"
+#include "editor/GraphDocument.h"
+#include "editor/MaterialDocument.h"
+#include "editor/MaterialXFile.h"
+#include "editor/MockNodeTypes.h"
+#include "editor/NodeSettingsInspector.h"
+#include "editor/Settings.h"
+#include "editor/Workspace.h"
+#include "ui/Canvas.h"
 
 namespace
 {
@@ -322,11 +323,11 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
     }
 }
 
-#include <reflect/Registry.h>
-#include <render/Cull.h>
-#include <render/Lights.h>
-#include <render/RenderReflection.h>
-#include <ui/Inspector.h>
+#include "reflect/Registry.h"
+#include "render/Cull.h"
+#include "render/Lights.h"
+#include "render/RenderReflection.h"
+#include "ui/Inspector.h"
 
 TEST_CASE("EditorNodeSettingsTypeTableIsGenerated")
 {
@@ -468,7 +469,7 @@ TEST_CASE("EditorSettingsRoundTripAndTolerateChangedFiles")
     CHECK(editor::ReadUserSettings(options).m_ShowGrid == settings.m_ShowGrid);
 }
 
-#include <editor/MaterialDocument.h>
+#include "editor/MaterialDocument.h"
 
 TEST_CASE("EditorMaterialSceneCompilesAndShowsThumbnails")
 {

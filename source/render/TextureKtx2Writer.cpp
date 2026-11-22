@@ -7,8 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <dfdutils/dfd.h>
-#include <ktx.h>
+#include "dfdutils/dfd.h"
+#include "ktx.h"
 
 namespace
 {

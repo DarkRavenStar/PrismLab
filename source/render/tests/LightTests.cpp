@@ -4,8 +4,9 @@
 // snapping makes the map translation stable).
 #include <cmath>
 
-#include <render/Lights.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "render/Lights.h"
 
 using namespace render;
 
@@ -189,8 +190,8 @@ TEST_CASE("OrthographicMapsTheBoxToTheClipCube")
     CHECK((Near(farCorner.x, 1.0f) && Near(farCorner.y, 1.0f) && Near(farCorner.z, 1.0f)));
 }
 
-#include <reflect/Json.h>
-#include <reflect/Registry.h>
+#include "reflect/Json.h"
+#include "reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(prismlab_render_core);
 

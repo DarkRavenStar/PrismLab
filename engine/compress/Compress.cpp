@@ -1,14 +1,14 @@
 // engine/compress/Compress.cpp
-#include <compress/Compress.h>
+#include "compress/Compress.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
 
-#include <core/LibraryAllocators.h>
+#include "core/LibraryAllocators.h"
 
 #define ZSTD_STATIC_LINKING_ONLY  // ZSTD_createCCtx_advanced and ZSTD_customMem
-#include <zstd.h>
+#include "zstd.h"
 
 namespace compress
 {

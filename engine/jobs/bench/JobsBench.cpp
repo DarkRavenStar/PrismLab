@@ -24,7 +24,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <jobs/JobSystem.h>
+#include "jobs/JobSystem.h"
 
 namespace
 {

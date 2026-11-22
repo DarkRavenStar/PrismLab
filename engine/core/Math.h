@@ -5,8 +5,8 @@
 
 #include <cmath>
 
-#include <core/BasicTypes.h>
-#include <core/Simd.h>
+#include "core/BasicTypes.h"
+#include "core/Simd.h"
 
 namespace core
 {

@@ -26,7 +26,7 @@
 #include <string_view>
 #include <vector>
 
-#include <material/MaterialX.h>
+#include "material/MaterialX.h"
 
 namespace material::mtlx
 {

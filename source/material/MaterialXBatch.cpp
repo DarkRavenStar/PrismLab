@@ -1,6 +1,6 @@
 // source/material/MaterialXBatch.cpp
 // Batch import and export on the caller's job system (see MaterialX.h).
-#include <material/MaterialX.h>
+#include "material/MaterialX.h"
 
 namespace material
 {

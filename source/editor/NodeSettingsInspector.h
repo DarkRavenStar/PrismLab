@@ -5,9 +5,9 @@
 #include <span>
 #include <vector>
 
-#include <editor/Document.h>
-#include <editor/NodeSettings.h>
-#include <ui/Inspector.h>
+#include "editor/Document.h"
+#include "editor/NodeSettings.h"
+#include "ui/Inspector.h"
 
 namespace reflect
 {

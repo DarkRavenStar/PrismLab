@@ -12,8 +12,8 @@
 #include <vector>
 
 #include "CodeFormat.h"
-#include <FileIo.h>
-#include <ParallelFor.h>
+#include "FileIo.h"
+#include "ParallelFor.h"
 
 #ifdef _WIN32
 #include <fcntl.h>

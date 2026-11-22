@@ -1,17 +1,18 @@
 // source/editor/MaterialDocument.cpp
 // MaterialDocument: material catalogue as node kinds, recompile on every edit, diagnostics and thumbnails.
+#include "editor/MaterialDocument.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include <editor/MaterialDocument.h>
-#include <jobs/JobSystem.h>
-#include <material/HlslBackend.h>
-#include <material/MaterialX.h>
-#include <profile/Profile.h>
-#include <reflect/Registry.h>
-#include <ui/Canvas.h>
-#include <ui/Theme.h>
+#include "jobs/JobSystem.h"
+#include "material/HlslBackend.h"
+#include "material/MaterialX.h"
+#include "profile/Profile.h"
+#include "reflect/Registry.h"
+#include "ui/Canvas.h"
+#include "ui/Theme.h"
 
 namespace
 {

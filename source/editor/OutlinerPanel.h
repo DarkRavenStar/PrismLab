@@ -13,12 +13,12 @@
 #include <string>
 #include <vector>
 
-#include <app/EngineContext.h>
-#include <core/BasicTypes.h>
-#include <render/ModelAsset.h>
-#include <scene/Scene.h>
-#include <scene/SceneHistory.h>
-#include <ui/Inspector.h>
+#include "app/EngineContext.h"
+#include "core/BasicTypes.h"
+#include "render/ModelAsset.h"
+#include "scene/Scene.h"
+#include "scene/SceneHistory.h"
+#include "ui/Inspector.h"
 
 namespace jobs
 {

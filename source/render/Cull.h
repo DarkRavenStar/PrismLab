@@ -5,11 +5,11 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <core/Math.h>
-#include <reflect/MetaTags.h>
-
 #include "SceneTables.h"
+
+#include "core/BasicTypes.h"
+#include "core/Math.h"
+#include "reflect/MetaTags.h"
 
 namespace render
 {

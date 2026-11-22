@@ -7,10 +7,10 @@
 
 #include <memory>
 
-#include <core/BasicTypes.h>
-#include <render/Cull.h>
-#include <render/RenderSystems.h>
-#include <render/StressScene.h>
+#include "core/BasicTypes.h"
+#include "render/Cull.h"
+#include "render/RenderSystems.h"
+#include "render/StressScene.h"
 
 namespace editor
 {

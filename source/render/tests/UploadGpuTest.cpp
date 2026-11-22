@@ -9,15 +9,15 @@
 //   - uploads to destroyed (stale) buffers and textures: skipped, the frame still completes (SDL GPU passed NULL to the
 //     driver).
 //   prismlab_render_upload_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
-#include "GpuTestSupport.h"
-
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
-#include <render/Device.h>
-#include <render/TextureFormatInfo.h>
+#include "GpuTestSupport.h"
+
+#include "render/Device.h"
+#include "render/TextureFormatInfo.h"
 
 using namespace render;
 

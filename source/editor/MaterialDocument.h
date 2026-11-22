@@ -15,11 +15,11 @@
 #include <unordered_map>
 #include <vector>
 
-#include <editor/GraphDocument.h>
-#include <material/CompileSystem.h>
-#include <material/Compiler.h>
-#include <material/MaterialX.h>
-#include <ui/Canvas.h>
+#include "editor/GraphDocument.h"
+#include "material/CompileSystem.h"
+#include "material/Compiler.h"
+#include "material/MaterialX.h"
+#include "ui/Canvas.h"
 
 namespace editor
 {

@@ -11,8 +11,8 @@
 // runtime heap, whose blocks then must be freed by their owners (core::Array and StdAllocator containers do).
 #pragma once
 
-#include <core/Allocator.h>
-#include <core/BasicTypes.h>
+#include "core/Allocator.h"
+#include "core/BasicTypes.h"
 
 namespace core
 {

@@ -20,11 +20,11 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-
 #include "MaterialPreview.h"
 #include "MaterialProgram.h"
 #include "Renderer.h"
+
+#include "core/BasicTypes.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;

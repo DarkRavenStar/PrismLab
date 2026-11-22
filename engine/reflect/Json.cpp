@@ -1,12 +1,12 @@
 // engine/reflect/Json.cpp
 // JSON writer and reader over reflected types: the generic table walk (variant a) and the primitives the template
 // variant's generated fast paths call. No DOM, no exceptions: errors are reader.m_Error.
+#include "reflect/Json.h"
+
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-
-#include <reflect/Json.h>
 
 namespace reflect
 {

@@ -4,11 +4,11 @@
 // open while any of them does, and the pointers always come from a live instance.
 #include "VulkanLoader.h"
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_vulkan.h>
+#include "SDL3/SDL.h"
+#include "SDL3/SDL_vulkan.h"
 
-#include <core/BasicTypes.h>
-#include <core/Log.h>
+#include "core/BasicTypes.h"
+#include "core/Log.h"
 
 namespace render
 {

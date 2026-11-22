@@ -19,10 +19,10 @@
 
 #include <span>
 
-#include <core/Allocator.h>
-#include <core/Array.h>
-#include <core/BasicTypes.h>
-#include <reflect/Registry.h>
+#include "core/Allocator.h"
+#include "core/Array.h"
+#include "core/BasicTypes.h"
+#include "reflect/Registry.h"
 
 namespace reflect
 {

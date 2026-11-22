@@ -4,8 +4,9 @@
 // derivation next to it, so a reader can re-derive a value with pencil and paper instead of trusting the code under test.
 #include <cmath>
 
-#include <core/Math.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/Math.h"
 
 using namespace core;
 

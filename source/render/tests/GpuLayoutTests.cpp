@@ -8,9 +8,10 @@
 #include <string>
 #include <vector>
 
-#include <reflect/Registry.h>
-#include <render/RenderReflection.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "reflect/Registry.h"
+#include "render/RenderReflection.h"
 
 namespace
 {

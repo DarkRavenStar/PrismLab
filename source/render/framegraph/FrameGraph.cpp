@@ -7,13 +7,12 @@
 #include <cstring>
 #include <span>
 
-#include <core/Array.h>
-#include <core/Assert.h>
-
-#include <jobs/JobSystem.h>
-#include <profile/Profile.h>
-
 #include "../RenderSystems.h"
+
+#include "core/Array.h"
+#include "core/Assert.h"
+#include "jobs/JobSystem.h"
+#include "profile/Profile.h"
 
 namespace render
 {

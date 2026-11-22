@@ -1,10 +1,10 @@
 // engine/ui/Theme.cpp
 // Palette, semantic colour lookup, fonts and ImGui style. Neutral greys, data-type colours and node category
 // header colours.
+#include "ui/Theme.h"
+
 #include <algorithm>
 #include <cstdio>
-
-#include <ui/Theme.h>
 
 #include "imgui.h"
 

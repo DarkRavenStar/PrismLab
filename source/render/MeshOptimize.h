@@ -15,10 +15,10 @@
 //   u32 level = SelectLod(primitive, worldScale, distanceToCamera, pixelsPerWorldUnitAtOne);   // 0 = full detail
 #pragma once
 
-#include <jobs/JobSystem.h>
-#include <reflect/MetaTags.h>
-
 #include "ModelAsset.h"
+
+#include "jobs/JobSystem.h"
+#include "reflect/MetaTags.h"
 
 namespace render
 {

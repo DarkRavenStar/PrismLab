@@ -1,15 +1,16 @@
 // source/editor/StressPanel.cpp
 // Renderer Stress panel: builds the stress scene on demand, culls it each frame with the chosen path, shows the numbers.
+#include "editor/StressPanel.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 
-#include <editor/StressPanel.h>
-#include <profile/Profile.h>
-#include <ui/Theme.h>
-
 #include "imgui.h"
+
+#include "profile/Profile.h"
+#include "ui/Theme.h"
 
 namespace
 {

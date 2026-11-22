@@ -7,10 +7,10 @@
 #include <string>
 #include <vector>
 
-#include <editor/Document.h>
-#include <editor/NodeFieldEdit.h>
-#include <editor/MockNodeTypes.h>
-#include <undo/UndoHistory.h>
+#include "editor/Document.h"
+#include "editor/MockNodeTypes.h"
+#include "editor/NodeFieldEdit.h"
+#include "undo/UndoHistory.h"
 
 namespace editor
 {

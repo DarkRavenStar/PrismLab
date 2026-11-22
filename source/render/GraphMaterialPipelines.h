@@ -8,9 +8,9 @@
 // creates the candidate objects and destroys whatever the swap retires.
 #pragma once
 
-#include <core/BasicTypes.h>
-
 #include "Device.h"
+
+#include "core/BasicTypes.h"
 
 namespace render
 {

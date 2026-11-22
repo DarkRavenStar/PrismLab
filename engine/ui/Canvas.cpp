@@ -1,8 +1,8 @@
 // engine/ui/Canvas.cpp
 // Canvas logic without drawing: layout of the cards, socket positions, hit tests, selection helpers, socket compatibility.
-#include <algorithm>
+#include "ui/Canvas.h"
 
-#include <ui/Canvas.h>
+#include <algorithm>
 
 namespace
 {

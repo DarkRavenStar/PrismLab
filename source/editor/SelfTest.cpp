@@ -1,15 +1,16 @@
 // source/editor/SelfTest.cpp
 // Scripted interaction test: injects mouse and key events into ImGui's input queue and checks the editor state afterwards.
+#include "editor/SelfTest.h"
+
 #include <cmath>
 #include <cstdio>
 #include <string>
 
-#include <editor/SelfTest.h>
-#include <reflect/Registry.h>
-#include <scene/SceneJson.h>
-#include <ui/Canvas.h>
-
 #include "imgui.h"
+
+#include "reflect/Registry.h"
+#include "scene/SceneJson.h"
+#include "ui/Canvas.h"
 
 namespace
 {

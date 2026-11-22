@@ -1,8 +1,8 @@
 // engine/ui/Color.cpp
 // Operations on packed colours (see Color.h).
-#include <algorithm>
+#include "ui/Color.h"
 
-#include <ui/Color.h>
+#include <algorithm>
 
 namespace ui
 {

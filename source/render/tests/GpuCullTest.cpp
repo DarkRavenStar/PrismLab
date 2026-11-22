@@ -3,20 +3,20 @@
 // set as render::CullInstances, the same per-mesh counts, offsets that are the prefix sum of those counts, and one indirect
 // draw per mesh slot that points at its bucket. Also a pass-mask filter and an empty view.
 //   prismlab_render_gpu_cull_gpu_tests [--backend direct3d12|vulkan] [--instances N]     exit 0 = pass, 1 = fail, 77 = skipped
-#include "GpuTestSupport.h"
-
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
-#include <render/Cull.h>
-#include <render/Device.h>
-#include <render/GpuCuller.h>
-#include <render/ParticleSystem.h>
-#include <render/Renderer.h>
-#include <render/StressScene.h>
+#include "GpuTestSupport.h"
+
+#include "render/Cull.h"
+#include "render/Device.h"
+#include "render/GpuCuller.h"
+#include "render/ParticleSystem.h"
+#include "render/Renderer.h"
+#include "render/StressScene.h"
 
 using namespace render;
 

@@ -6,8 +6,9 @@
 #include <algorithm>
 #include <vector>
 
-#include <doctest/doctest.h>
-#include <graph/Graph.h>
+#include "doctest/doctest.h"
+
+#include "graph/Graph.h"
 
 namespace
 {

@@ -5,8 +5,9 @@
 // contain the frustum's corner points. Tolerances are absolute and chosen for 32-bit floats with values of order 1 to 100.
 #include <cmath>
 
-#include <core/Math.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/Math.h"
 
 using namespace core;
 

@@ -4,7 +4,7 @@
 // delete and undo are exercised headless. Each step checks the document or canvas state afterwards.
 #pragma once
 
-#include <editor/Workspace.h>
+#include "editor/Workspace.h"
 
 namespace editor
 {

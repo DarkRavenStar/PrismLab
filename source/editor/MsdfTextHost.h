@@ -6,7 +6,7 @@
 // The editor starts the GPU renderer with `--renderer gpu`.
 #pragma once
 
-#include <ui/MsdfCanvasText.h>
+#include "ui/MsdfCanvasText.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;

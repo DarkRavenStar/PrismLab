@@ -10,8 +10,9 @@
 #include <thread>
 #include <vector>
 
-#include <doctest/doctest.h>
-#include <jobs/JobSystem.h>
+#include "doctest/doctest.h"
+
+#include "jobs/JobSystem.h"
 
 namespace
 {

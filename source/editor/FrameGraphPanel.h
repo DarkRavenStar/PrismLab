@@ -15,8 +15,8 @@
 #include <string>
 #include <vector>
 
-#include <render/framegraph/FrameGraph.h>
-#include <ui/Canvas.h>
+#include "render/framegraph/FrameGraph.h"
+#include "ui/Canvas.h"
 
 namespace editor
 {

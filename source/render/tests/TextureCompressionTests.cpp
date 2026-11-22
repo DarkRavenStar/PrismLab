@@ -10,10 +10,11 @@
 #include <string>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/TextureCache.h>
-#include <render/TextureCompression.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "jobs/JobSystem.h"
+#include "render/TextureCache.h"
+#include "render/TextureCompression.h"
 
 using namespace render;
 

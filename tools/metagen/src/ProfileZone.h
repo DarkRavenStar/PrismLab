@@ -6,7 +6,7 @@
 #pragma once
 
 #if defined(METAGEN_PROFILE)
-#include <profile/Profile.h>
+#include "profile/Profile.h"
 #define METAGEN_ZONE(name) PROFILE_ZONE(name)
 #else
 #define METAGEN_ZONE(name) ((void)0)

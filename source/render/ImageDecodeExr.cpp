@@ -8,7 +8,7 @@
 #define TINYEXR_USE_MINIZ 1
 #define TINYEXR_USE_THREAD 0
 #define TINYEXR_IMPLEMENTATION
-#include <tinyexr/tinyexr.h>
+#include "tinyexr/tinyexr.h"
 
 namespace render
 {

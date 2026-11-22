@@ -14,9 +14,10 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <imgui.h>
-#include <ui/MsdfText.h>
+#include "imgui.h"
+
+#include "core/BasicTypes.h"
+#include "ui/MsdfText.h"
 
 namespace ui
 {

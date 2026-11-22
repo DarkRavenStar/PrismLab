@@ -2,8 +2,9 @@
 // Arena: alignment, zeroing, exhaustion, mark/rewind, wrapped buffers and string copies.
 #include <cstring>
 
-#include <core/Arena.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/Arena.h"
 
 using namespace core;
 

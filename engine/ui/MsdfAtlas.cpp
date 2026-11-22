@@ -15,18 +15,19 @@
 
 // stb_truetype allocates through STBTT_malloc / STBTT_free with the pointer stored in stbtt_fontinfo::userdata, which the loaders below
 // point at a core::LibraryAllocator (core/LibraryAllocators.h), so the memory comes from the allocator the caller passed.
-#include <core/LibraryAllocators.h>
+#include "core/LibraryAllocators.h"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #define STBTT_malloc(size, user) core::CallbackMalloc(user, size)
 #define STBTT_free(memory, user) core::CallbackFree(user, memory)
-#include <jobs/JobSystem.h>
-#include <msdfgen.h>
-#include <stb_truetype.h>
-#include <ui/GlyphPacking.h>
-#include <ui/MsdfText.h>
+#include "msdfgen.h"
+#include "stb_truetype.h"
 
 #include "FontLoaders.h"
+
+#include "jobs/JobSystem.h"
+#include "ui/GlyphPacking.h"
+#include "ui/MsdfText.h"
 
 namespace ui
 {

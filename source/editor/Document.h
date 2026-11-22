@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-#include <core/BasicTypes.h>
-#include <ui/GraphView.h>
-#include <ui/Inspector.h>
+#include "core/BasicTypes.h"
+#include "ui/GraphView.h"
+#include "ui/Inspector.h"
 
 namespace undo
 {

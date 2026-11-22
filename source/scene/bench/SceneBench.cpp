@@ -21,8 +21,8 @@
 #include <cstring>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <scene/Scene.h>
+#include "jobs/JobSystem.h"
+#include "scene/Scene.h"
 
 using namespace scene;
 

@@ -2,9 +2,9 @@
 // Palette with semantic roles (panels ask for a meaning, never raw RGB), socket and category colours, fonts, ImGui style.
 #pragma once
 
-#include <core/BasicTypes.h>
-#include <ui/Color.h>
-#include <ui/GraphView.h>
+#include "core/BasicTypes.h"
+#include "ui/Color.h"
+#include "ui/GraphView.h"
 
 struct ImFont;
 struct ImGuiStyle;

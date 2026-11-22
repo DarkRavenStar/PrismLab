@@ -1,8 +1,9 @@
 // engine/core/tests/HandlePoolTests.cpp
 // HandlePool<T>: stale handles fail after free, generations advance, full pool returns a null handle.
-#include <core/HandlePool.h>
-#include <core/study/TrackingAllocator.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/HandlePool.h"
+#include "core/study/TrackingAllocator.h"
 
 using namespace core;
 

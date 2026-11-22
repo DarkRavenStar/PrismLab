@@ -2,15 +2,15 @@
 // Lowering (graph -> IR), IR validation, optimisation (constant folding + CSE in one forward pass, then DCE with
 // compaction) and the CPU reference interpreter. EvaluateOp is the single definition of every op's arithmetic:
 // folding uses it, the interpreter uses it, and HlslBackend.cpp mirrors it line by line (tests compare both).
+#include "material/Compiler.h"
+
 #include <cmath>
 #include <cstring>
 #include <string>
 #include <unordered_map>
 
-#include <material/Compiler.h>
-
-#include <core/Array.h>
-#include <core/StdAllocator.h>
+#include "core/Array.h"
+#include "core/StdAllocator.h"
 
 namespace material
 {

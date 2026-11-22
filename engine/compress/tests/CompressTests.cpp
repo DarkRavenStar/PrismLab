@@ -6,11 +6,12 @@
 #include <string>
 #include <vector>
 
-#include <compress/Compress.h>
-#include <core/Array.h>
-#include <core/study/TrackingAllocator.h>
-#include <jobs/JobSystem.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "compress/Compress.h"
+#include "core/Array.h"
+#include "core/study/TrackingAllocator.h"
+#include "jobs/JobSystem.h"
 
 using namespace compress;
 

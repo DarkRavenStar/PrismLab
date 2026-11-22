@@ -4,7 +4,7 @@
 
 #include <chrono>
 
-#include <material/NodeCatalog.h>
+#include "material/NodeCatalog.h"
 
 namespace material::bench
 {

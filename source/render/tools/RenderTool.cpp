@@ -23,10 +23,9 @@
 // --stdout-file PATH                    write the output to PATH and end it with EXIT=<code> (an Android app has no console)
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
 //                                         so a run on a device can be pulled and looked at (tools/android.py render)
-#include "GpuTestSupport.h"
 #include <algorithm>
-#include <chrono>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -34,30 +33,32 @@
 #include <string>
 #include <vector>
 
-#include <SDL3/SDL.h>
+#include "SDL3/SDL.h"
+
+#include "GpuTestSupport.h"
 #ifdef __ANDROID__
 // On Android this file is the SDL main library of a render-only APK: SDL_main.h turns main() into SDL_main(), which SDL's
 // Java host calls (tools/android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
-#include <SDL3/SDL_main.h>
+#include "SDL3/SDL_main.h"
 #endif
-#include <core/Log.h>
-#include <profile/Profile.h>
-#include <render/Cull.h>
-#include <render/Device.h>
-#include <jobs/JobSystem.h>
-#include <platform/FileRead.h>
-#include <render/GltfImport.h>
-#include <render/Tangents.h>
-#include <render/GpuCuller.h>
-#include <render/Ibl.h>
-#include <render/ImageDecode.h>
-#include <render/MaterialPreview.h>
-#include <render/ModelShowcase.h>
-#include <render/ModelViewer.h>
-#include <render/ParticleSystem.h>
-#include <render/Renderer.h>
-#include <render/StressScene.h>
-#include <render/framegraph/FrameGraph.h>
+#include "core/Log.h"
+#include "jobs/JobSystem.h"
+#include "platform/FileRead.h"
+#include "profile/Profile.h"
+#include "render/Cull.h"
+#include "render/Device.h"
+#include "render/GltfImport.h"
+#include "render/GpuCuller.h"
+#include "render/Ibl.h"
+#include "render/ImageDecode.h"
+#include "render/MaterialPreview.h"
+#include "render/ModelShowcase.h"
+#include "render/ModelViewer.h"
+#include "render/ParticleSystem.h"
+#include "render/Renderer.h"
+#include "render/StressScene.h"
+#include "render/Tangents.h"
+#include "render/framegraph/FrameGraph.h"
 
 using namespace render;
 

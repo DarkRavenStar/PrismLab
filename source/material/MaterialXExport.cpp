@@ -4,8 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include <material/MaterialXMapping.h>
-#include <material/MaterialXDocument.h>
+#include "material/MaterialXDocument.h"
+#include "material/MaterialXMapping.h"
 
 namespace material
 {

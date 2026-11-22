@@ -4,8 +4,8 @@
 // core::Vec3) for metagen.
 #pragma once
 
-#include <core/BasicTypes.h>
-#include <reflect/MetaTags.h>
+#include "core/BasicTypes.h"
+#include "reflect/MetaTags.h"
 
 namespace render
 {

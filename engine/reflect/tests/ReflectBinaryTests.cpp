@@ -8,15 +8,16 @@
 #include <string>
 #include <vector>
 
-#include <core/Allocator.h>
-#include <core/Array.h>
-#include <doctest/doctest.h>
-#include <reflect/Binary.h>
-#include <reflect/Json.h>
-#include <reflect/Registry.h>
+#include "doctest/doctest.h"
 
 #include "ReflectBinaryTestTypes.h"
 #include "ReflectTestTypes.h"
+
+#include "core/Allocator.h"
+#include "core/Array.h"
+#include "reflect/Binary.h"
+#include "reflect/Json.h"
+#include "reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(REFLECT_TEST_MODULE);
 

@@ -2,11 +2,11 @@
 // Unsized blocks (a 16-byte header before the user pointer) and the library callback adaptors built on them.
 // Layout (A = max(alignment, 16)):  [padding][UnsizedHeader][user bytes]
 //                                   ^ raw                   ^ returned, aligned to A; raw = user - m_PrefixSize
-#include <core/LibraryAllocators.h>
+#include "core/LibraryAllocators.h"
 
 #include <cstring>
 
-#include <core/Assert.h>
+#include "core/Assert.h"
 
 namespace
 {

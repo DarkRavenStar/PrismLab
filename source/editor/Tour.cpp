@@ -1,15 +1,15 @@
 // source/editor/Tour.cpp
-#include <editor/Tour.h>
+#include "editor/Tour.h"
 
 #include <cstdio>
 #include <cstring>
 
-#include <editor/Document.h>
-#include <editor/MockNodeTypes.h>
-#include <reflect/Json.h>
-#include <reflect/Registry.h>
-#include <ui/Canvas.h>
-#include <undo/UndoHistory.h>
+#include "editor/Document.h"
+#include "editor/MockNodeTypes.h"
+#include "reflect/Json.h"
+#include "reflect/Registry.h"
+#include "ui/Canvas.h"
+#include "undo/UndoHistory.h"
 
 namespace editor
 {

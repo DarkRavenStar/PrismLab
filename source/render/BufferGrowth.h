@@ -17,9 +17,9 @@
 
 #include <algorithm>
 
-#include <core/BasicTypes.h>
-
 #include "Device.h"
+
+#include "core/BasicTypes.h"
 
 namespace render
 {

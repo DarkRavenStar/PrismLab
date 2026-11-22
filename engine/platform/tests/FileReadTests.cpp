@@ -7,9 +7,10 @@
 #include <string>
 #include <vector>
 
-#include <doctest/doctest.h>
-#include <platform/FileRead.h>
-#include <platform/FileWrite.h>
+#include "doctest/doctest.h"
+
+#include "platform/FileRead.h"
+#include "platform/FileWrite.h"
 
 namespace
 {

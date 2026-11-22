@@ -1,8 +1,9 @@
 // source/render/tests/GraphMaterialPipelinesTests.cpp
 // Host-free tests of the graph-material pipeline swap: a rebuild that fails keeps the last good pipelines, its blob is not
 // rebuilt every frame, and a later good blob replaces the set and hands the old one back for destruction.
-#include <render/GraphMaterialPipelines.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "render/GraphMaterialPipelines.h"
 
 using namespace render;
 

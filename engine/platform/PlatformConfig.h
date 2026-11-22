@@ -3,7 +3,7 @@
 // Paradigm: DOD. Macros and plain enums only; this header includes no platform header.
 #pragma once
 
-#include <core/BasicTypes.h>
+#include "core/BasicTypes.h"
 
 // Exactly one of these is 1. HarmonyOS and Android are tested first because both also define __linux__.
 #if defined(__OHOS__)

@@ -2,8 +2,9 @@
 // ListSpan<T>: braced list argument, C array, std::span and std::vector conversions.
 #include <vector>
 
-#include <core/ListSpan.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/ListSpan.h"
 
 using namespace core;
 

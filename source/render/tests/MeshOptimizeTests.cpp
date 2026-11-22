@@ -10,10 +10,11 @@
 #include <string>
 #include <vector>
 
-#include <jobs/JobSystem.h>
-#include <render/GltfImport.h>
-#include <render/MeshOptimize.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "jobs/JobSystem.h"
+#include "render/GltfImport.h"
+#include "render/MeshOptimize.h"
 
 using namespace render;
 

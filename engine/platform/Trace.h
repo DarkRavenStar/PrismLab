@@ -7,7 +7,7 @@
 // Where there is no native tracer the functions are empty inline functions, so a desktop zone costs nothing here.
 #pragma once
 
-#include <platform/PlatformConfig.h>
+#include "platform/PlatformConfig.h"
 
 #if PLATFORM_IS_ANDROID || PLATFORM_IS_HARMONY || (PLATFORM_IS_WINDOWS && defined(PLATFORM_USE_PIX))
 #define PLATFORM_TRACE_NATIVE 1

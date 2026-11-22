@@ -1,10 +1,11 @@
 // source/material/NodeCatalog.cpp
 // Builds the Catalogue from the typed NodeRecord rows metagen generated from nodes/*.meta (NodeRecord.h); every problem is one
 // error line. The rows are already typed (ops, socket types, attributes and builtins are enumerators), so this reads structs, not text.
+#include "material/NodeCatalog.h"
+
 #include <cstring>
 
-#include <material/NodeCatalog.h>
-#include <reflect/Registry.h>
+#include "reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(prismlab_material);
 

@@ -4,7 +4,7 @@
 // header maps those names onto the vendored miniz (thirdparty/miniz). It is only on libktx's include path.
 #pragma once
 
-#include <miniz.h>
+#include "miniz.h"
 
 namespace buminiz
 {

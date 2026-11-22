@@ -5,8 +5,8 @@
 // and writes only data owned by its node, so no locks are needed and the result does not depend on the worker count.
 #pragma once
 
-#include <graph/Graph.h>
-#include <jobs/JobSystem.h>
+#include "graph/Graph.h"
+#include "jobs/JobSystem.h"
 
 namespace graph
 {

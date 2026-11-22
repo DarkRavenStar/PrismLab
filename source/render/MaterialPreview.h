@@ -6,11 +6,11 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-
 #include "MaterialProgram.h"
 #include "Renderer.h"
 #include "SceneTables.h"
+
+#include "core/BasicTypes.h"
 
 namespace render
 {

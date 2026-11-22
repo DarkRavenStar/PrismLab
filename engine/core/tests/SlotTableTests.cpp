@@ -2,9 +2,10 @@
 // SlotTable: allocation order, generations, the retired state, growth, and a random run checked against a model.
 #include <vector>
 
-#include <core/SlotTable.h>
-#include <core/study/TrackingAllocator.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/SlotTable.h"
+#include "core/study/TrackingAllocator.h"
 
 using namespace core;
 

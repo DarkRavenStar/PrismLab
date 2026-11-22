@@ -5,9 +5,10 @@
 //     (before, the executor skipped COPY callbacks and kept only the last readback).
 #include <vector>
 
-#include <render/Device.h>
-#include <render/framegraph/FrameGraphExecutor.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "render/Device.h"
+#include "render/framegraph/FrameGraphExecutor.h"
 
 using namespace render;
 

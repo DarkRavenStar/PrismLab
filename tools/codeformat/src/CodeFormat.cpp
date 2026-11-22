@@ -1,10 +1,10 @@
 // CodeFormat.cpp - lexer, annotate pass, emit pass and the pass table. The passes themselves are in Passes.cpp.
 #include "CodeFormat.h"
 
-#include <CppScan.h>
-
 #include <algorithm>
 #include <cstring>
+
+#include "CppScan.h"
 
 namespace codeformat
 {

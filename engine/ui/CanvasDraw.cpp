@@ -7,12 +7,12 @@
 #include <cmath>
 #include <cstdio>
 
-#include <profile/Profile.h>
-#include <ui/Canvas.h>
-#include <ui/MsdfCanvasText.h>
-#include <ui/Theme.h>
-
 #include "imgui.h"
+
+#include "profile/Profile.h"
+#include "ui/Canvas.h"
+#include "ui/MsdfCanvasText.h"
+#include "ui/Theme.h"
 
 namespace
 {

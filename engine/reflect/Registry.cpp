@@ -1,10 +1,10 @@
 // engine/reflect/Registry.cpp
 // Type registry: builtin types, registration (hot-reload safe), Finalize (field type resolution and size checks),
 // lookups.
+#include "reflect/Registry.h"
+
 #include <cstring>
 #include <string>
-
-#include <reflect/Registry.h>
 
 namespace reflect
 {

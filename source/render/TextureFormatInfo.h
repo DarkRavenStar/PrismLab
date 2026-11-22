@@ -10,9 +10,9 @@
 
 #include <vector>
 
-#include <core/BasicTypes.h>
-
 #include "RenderFormat.h"
+
+#include "core/BasicTypes.h"
 
 namespace render
 {

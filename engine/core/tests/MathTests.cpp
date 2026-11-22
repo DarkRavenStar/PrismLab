@@ -1,7 +1,8 @@
 // engine/core/tests/MathTests.cpp
 // Vector, matrix and frustum math: products, look-at, perspective depth range, sphere culling.
-#include <core/Math.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/Math.h"
 
 using namespace core;
 

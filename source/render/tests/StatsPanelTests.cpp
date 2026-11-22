@@ -3,13 +3,12 @@
 // reach an SDL_Texture of a software renderer on the dummy video driver.
 #include <vector>
 
-#include <SDL3/SDL.h>
-#include <imgui.h>
-#include <doctest/doctest.h>
+#include "SDL3/SDL.h"
+#include "doctest/doctest.h"
+#include "imgui.h"
 
-#include <render/RenderReflection.h>
-#include <reflect/Registry.h>
-
+#include "reflect/Registry.h"
+#include "render/RenderReflection.h"
 #include "ui/SdlTextureUpload.h"
 #include "ui/StatsPanel.h"
 

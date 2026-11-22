@@ -12,7 +12,7 @@
 #include <sys/prctl.h>
 #endif
 
-#include <platform/CrashHandler.h>
+#include "platform/CrashHandler.h"
 
 namespace
 {

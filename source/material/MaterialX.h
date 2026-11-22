@@ -21,10 +21,10 @@
 #include <string_view>
 #include <vector>
 
-#include <core/Math.h>
-#include <jobs/JobSystem.h>
-#include <material/Compiler.h>
-#include <material/NodeCatalog.h>
+#include "core/Math.h"
+#include "jobs/JobSystem.h"
+#include "material/Compiler.h"
+#include "material/NodeCatalog.h"
 
 namespace material
 {

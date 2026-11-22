@@ -10,9 +10,9 @@
 #include <string>
 #include <vector>
 
-#include <core/Array.h>
-#include <core/BasicTypes.h>
-#include <platform/PlatformConfig.h>
+#include "core/Array.h"
+#include "core/BasicTypes.h"
+#include "platform/PlatformConfig.h"
 
 namespace platform
 {

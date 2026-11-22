@@ -35,13 +35,13 @@
 #include <string>
 #include <vector>
 
-#include <core/Allocator.h>
-#include <core/BasicTypes.h>
-#include <jobs/JobSystem.h>
-
 #include "MeshOptimize.h"
 #include "ModelAsset.h"
 #include "Tangents.h"
+
+#include "core/Allocator.h"
+#include "core/BasicTypes.h"
+#include "jobs/JobSystem.h"
 
 namespace render
 {

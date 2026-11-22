@@ -1,8 +1,8 @@
 // source/material/Ir.cpp
 // IR helpers: append, names, the text dump used by golden tests.
-#include <cstdio>
+#include "material/Ir.h"
 
-#include <material/Ir.h>
+#include <cstdio>
 
 namespace material
 {

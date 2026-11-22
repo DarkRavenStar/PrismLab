@@ -20,9 +20,9 @@
 #include <utility>
 #include <vector>
 
-#include <reflect/Json.h>
-#include <reflect/Registry.h>
-#include <reflect/VectorOperations.h>
+#include "reflect/Json.h"
+#include "reflect/Registry.h"
+#include "reflect/VectorOperations.h"
 
 namespace reflect::tmpl
 {

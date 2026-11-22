@@ -30,9 +30,9 @@
 #include <span>
 #include <vector>
 
-#include <core/HandlePool.h>
-#include <graph/Graph.h>
-#include <jobs/JobSystem.h>
+#include "core/HandlePool.h"
+#include "graph/Graph.h"
+#include "jobs/JobSystem.h"
 
 namespace
 {

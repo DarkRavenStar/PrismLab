@@ -3,16 +3,16 @@
 // during a crash allocates nothing and, on POSIX, calls only functions POSIX lists as async-signal-safe (signal-safety(7))
 // plus plain system calls that touch no C library state (process_vm_readv, sigaltstack, syscall). See CrashHandler.h for
 // the output of each platform.
-#include <platform/CrashHandler.h>
-#include <platform/WidePath.h>
+#include "platform/CrashHandler.h"
 
 #include <atomic>
 #include <cstring>
 #include <new>
 
+#include "platform/WidePath.h"
+
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
-
 #include <dbghelp.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -20,6 +20,8 @@
 #include <crtdbg.h>
 #endif
 #elif PLATFORM_HAS_LINUX_KERNEL
+#include <cerrno>
+
 #include <elf.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -29,8 +31,6 @@
 #include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
-
-#include <cerrno>
 #endif
 
 namespace platform

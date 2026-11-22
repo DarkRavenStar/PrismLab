@@ -2,11 +2,12 @@
 // The canvas statistics and the text types are in the registry, and the canvas statistics carry the plot tags the editor reads.
 #include <string>
 
-#include <reflect/ProfileStats.h>
-#include <reflect/Registry.h>
-#include <doctest/doctest.h>
-#include <ui/Canvas.h>
-#include <ui/UiReflection.h>
+#include "doctest/doctest.h"
+
+#include "reflect/ProfileStats.h"
+#include "reflect/Registry.h"
+#include "ui/Canvas.h"
+#include "ui/UiReflection.h"
 
 TEST_CASE("CanvasStatsAreReflectedAndPlotted")
 {

@@ -7,12 +7,12 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <ktx.h>
+#include "ktx.h"
 
 #include "TextureKtx2Writer.h"
 
-#include <platform/FileRead.h>
-#include <platform/FileWrite.h>
+#include "platform/FileRead.h"
+#include "platform/FileWrite.h"
 
 namespace
 {

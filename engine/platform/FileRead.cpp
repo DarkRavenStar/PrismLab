@@ -1,12 +1,12 @@
 // engine/platform/FileRead.cpp
 // Whole-file reading (see FileRead.h). Windows opens through the wide API with UTF-8 paths; everything else uses stdio.
-#include <platform/FileRead.h>
+#include "platform/FileRead.h"
 
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 
-#include <platform/WidePath.h>
+#include "platform/WidePath.h"
 
 #if !PLATFORM_IS_WINDOWS
 #include <sys/stat.h>

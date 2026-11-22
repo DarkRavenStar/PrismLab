@@ -8,8 +8,9 @@
 #include <string>
 #include <vector>
 
-#include <core/Math.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/Math.h"
 
 using namespace core;
 

@@ -2,10 +2,10 @@
 // The editor's material preview: device + compiled program + SDL_Texture, updated from the document's published result.
 #include "EditorPreview.h"
 
-#include <SDL3/SDL.h>
-#include <core/Log.h>
-#include <material/ShaderService.h>
+#include "SDL3/SDL.h"
 
+#include "core/Log.h"
+#include "material/ShaderService.h"
 #include "ui/SdlTextureUpload.h"
 
 namespace render

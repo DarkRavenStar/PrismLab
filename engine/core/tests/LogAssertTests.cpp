@@ -3,9 +3,10 @@
 #include <cstring>
 #include <limits>
 
-#include <core/Assert.h>
-#include <core/Log.h>
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
+
+#include "core/Assert.h"
+#include "core/Log.h"
 
 using namespace core;
 

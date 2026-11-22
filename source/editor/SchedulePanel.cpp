@@ -1,6 +1,6 @@
 // source/editor/SchedulePanel.cpp
 // entity store Schedule panel: rows from entities::Schedule, frame history ring, four tabs (see SchedulePanel.h).
-#include <editor/SchedulePanel.h>
+#include "editor/SchedulePanel.h"
 
 #include <algorithm>
 #include <cmath>

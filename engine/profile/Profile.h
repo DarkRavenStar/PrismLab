@@ -17,11 +17,11 @@
 #include <atomic>
 #include <cstring>
 
-#include <core/BasicTypes.h>
-#include <platform/Trace.h>
+#include "core/BasicTypes.h"
+#include "platform/Trace.h"
 
 #if defined(PROFILE_TRACY) && !defined(PROFILE_DISABLE)
-#include <tracy/Tracy.hpp>
+#include "tracy/Tracy.hpp"
 #endif
 
 namespace profile

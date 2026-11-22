@@ -3,12 +3,12 @@
 // (200 nodes, all socket types, frames and reroutes), "showcase" (every card state) and "empty".
 #include <cstring>
 
-#include <editor/Document.h>
-#include <editor/GraphDocument.h>
-#include <editor/MaterialDocument.h>
-#include <editor/MockDocument.h>
-#include <editor/MockNodeTypes.h>
-#include <ui/Canvas.h>
+#include "editor/Document.h"
+#include "editor/GraphDocument.h"
+#include "editor/MaterialDocument.h"
+#include "editor/MockDocument.h"
+#include "editor/MockNodeTypes.h"
+#include "ui/Canvas.h"
 
 namespace
 {

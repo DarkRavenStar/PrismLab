@@ -10,12 +10,12 @@
 #include <string>
 #include <vector>
 
-#include <core/MemoryContext.h>
-#include <graph/Graph.h>
-#include <jobs/JobSystem.h>
-#include <material/Compiler.h>
-#include <material/Ir.h>
-#include <material/NodeCatalog.h>
+#include "core/MemoryContext.h"
+#include "graph/Graph.h"
+#include "jobs/JobSystem.h"
+#include "material/Compiler.h"
+#include "material/Ir.h"
+#include "material/NodeCatalog.h"
 
 namespace material
 {

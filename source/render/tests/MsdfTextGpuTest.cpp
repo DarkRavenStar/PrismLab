@@ -5,8 +5,6 @@
 // backend; the GPU is compared with a tolerance (rasterisation, filtering and derivatives round differently).
 //   prismlab_render_text_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR] [--font FILE]
 //   exit 0 = pass, 1 = fail, 77 = skipped (no GPU or no shaders)
-#include "GpuTestSupport.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -15,12 +13,15 @@
 #include <string>
 #include <vector>
 
-#include <SDL3/SDL.h>
-#include <jobs/JobSystem.h>
-#include <render/Device.h>
-#include <render/Renderer.h>
-#include <render/ui/MsdfTextRenderer.h>
-#include <ui/MsdfText.h>
+#include "SDL3/SDL.h"
+
+#include "GpuTestSupport.h"
+
+#include "jobs/JobSystem.h"
+#include "render/Device.h"
+#include "render/Renderer.h"
+#include "render/ui/MsdfTextRenderer.h"
+#include "ui/MsdfText.h"
 
 using namespace render;
 
