@@ -75,6 +75,23 @@ TEST_CASE("HandlePoolCreationFailureReturnsEmptyPool")
     DestroyHandlePool(pool);
 }
 
+TEST_CASE("HandlePoolGrowRefusesCapacityAboveTheLimitBeforeAllocating")
+{
+    // One byte per item keeps the refused request at 4 GiB, which a lazily committing allocator grants: without the early
+    // refusal the tracker would see that allocation (and the test would hold 4 GiB for a moment).
+    struct Small
+    {
+        u8 m_Byte;
+    };
+    AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "handle pool grow test" };
+    HandlePool<Small> pool = CreateHandlePool<Small>(4, TrackingAllocator(tracker));
+    const u64 allocationsBefore = GetAllocationStats(tracker).m_AllocationCount;
+    CHECK_FALSE(GrowHandlePoolCapacity(pool, 0xffffffffu));
+    CHECK(GetAllocationStats(tracker).m_AllocationCount == allocationsBefore);  // no 4 GiB request reached the allocator
+    CHECK(pool.m_Slots.m_Capacity == 4);
+    DestroyHandlePool(pool);
+}
+
 TEST_CASE("HandlePoolTakesEveryByteFromItsAllocator")
 {
     struct Row

@@ -856,7 +856,7 @@ FrameGraphUsage BufferWriteUsage(FrameGraphPassType type)
 
 // Adds one use to the needs of the compiled pass. Two uses of one resource combine: the stages and accesses add up; two
 // different layouts can only be a sample and a storage use of one texture in a compute pass, which share the storage layout.
-void AddNeed(std::vector<ResourceNeed>& needs, bool isBuffer, u32 resource, FrameGraphUsage usage, bool isDiscard)
+bool AddNeed(core::Array<ResourceNeed>& needs, bool isBuffer, u32 resource, FrameGraphUsage usage, bool isDiscard)
 {
     const ResourceState state = GetUsageState(usage);
     for (ResourceNeed& need : needs)
@@ -870,16 +870,17 @@ void AddNeed(std::vector<ResourceNeed>& needs, bool isBuffer, u32 resource, Fram
                 need.m_State.m_Layout = TextureLayout::STORAGE;
             }
             need.m_IsDiscard &= isDiscard;
-            return;
+            return true;
         }
     }
-    needs.push_back({ .m_IsBuffer = isBuffer, .m_Resource = resource, .m_State = state, .m_IsDiscard = isDiscard });
+    return core::Push(needs, { .m_IsBuffer = isBuffer, .m_Resource = resource, .m_State = state, .m_IsDiscard = isDiscard });
 }
 
-// Every use of a resource by the declared passes of one compiled pass, combined per resource.
-void CollectNeeds(const FrameGraph& graph, const FrameGraphCompiledPass& compiledPass, std::vector<ResourceNeed>& needs)
+// Every use of a resource by the declared passes of one compiled pass, combined per resource. False when `needs` is out of memory.
+bool CollectNeeds(const FrameGraph& graph, const FrameGraphCompiledPass& compiledPass, core::Array<ResourceNeed>& needs)
 {
-    needs.clear();
+    core::Clear(needs);
+    bool isOk = true;
     const auto isDiscard = [&](FrameGraphTexture texture)
     {
         for (const FrameGraphAttachmentPlan& attachment : GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
@@ -902,11 +903,11 @@ void CollectNeeds(const FrameGraph& graph, const FrameGraphCompiledPass& compile
         {
             const FrameGraphUsage usage = color.m_Desc.m_KeepsContents ? FrameGraphUsage::COLOR_ATTACHMENT_READ_WRITE
                                                                        : FrameGraphUsage::COLOR_ATTACHMENT_WRITE;
-            AddNeed(needs, false, color.m_Texture.m_Index, usage, isDiscard(color.m_Texture));
+            isOk &= AddNeed(needs, false, color.m_Texture.m_Index, usage, isDiscard(color.m_Texture));
         }
         if (IsValid(pass.m_DepthAttachment.m_Texture))
         {
-            AddNeed
+            isOk &= AddNeed
             (
                 needs,
                 false,
@@ -917,31 +918,32 @@ void CollectNeeds(const FrameGraph& graph, const FrameGraphCompiledPass& compile
         }
         for (const FrameGraphTexture texture : GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
         {
-            AddNeed(needs, false, texture.m_Index, SampledUsage(pass.m_Type), false);
+            isOk &= AddNeed(needs, false, texture.m_Index, SampledUsage(pass.m_Type), false);
         }
         for (const FrameGraphTexture texture : GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures))
         {
-            AddNeed(needs, false, texture.m_Index, FrameGraphUsage::STORAGE_READ, false);
+            isOk &= AddNeed(needs, false, texture.m_Index, FrameGraphUsage::STORAGE_READ, false);
         }
         for (const FrameGraphTexture texture : GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures))
         {
             const FrameGraphUsage usage = pass.m_Type == FrameGraphPassType::TRANSFER ? FrameGraphUsage::TEXTURE_WRITE_IN_TRANSFER
                                                                                       : FrameGraphUsage::STORAGE_WRITE;
-            AddNeed(needs, false, texture.m_Index, usage, false);
+            isOk &= AddNeed(needs, false, texture.m_Index, usage, false);
         }
         if (IsValid(pass.m_ReadbackSource))
         {
-            AddNeed(needs, false, pass.m_ReadbackSource.m_Index, FrameGraphUsage::READBACK, false);
+            isOk &= AddNeed(needs, false, pass.m_ReadbackSource.m_Index, FrameGraphUsage::READBACK, false);
         }
         for (const FrameGraphBuffer buffer : GetRows(graph.m_PassReadBuffers, pass.m_ReadBuffers))
         {
-            AddNeed(needs, true, buffer.m_Index, BufferReadUsage(pass.m_Type), false);
+            isOk &= AddNeed(needs, true, buffer.m_Index, BufferReadUsage(pass.m_Type), false);
         }
         for (const FrameGraphBuffer buffer : GetRows(graph.m_PassWriteBuffers, pass.m_WriteBuffers))
         {
-            AddNeed(needs, true, buffer.m_Index, BufferWriteUsage(pass.m_Type), false);
+            isOk &= AddNeed(needs, true, buffer.m_Index, BufferWriteUsage(pass.m_Type), false);
         }
     }
+    return isOk;
 }
 
 // Moves one resource to what a pass needs, recording a transition when one is owed:
@@ -981,11 +983,19 @@ void MoveTo(FrameGraph& graph, ResourceTrack& track, const ResourceNeed& need)
     track.m_SyncedReadAccess = track.m_SyncedReadAccess | next.m_Access;
 }
 
-void PlanTransitions(FrameGraph& graph)
+// False when `frame` is out of memory.
+bool PlanTransitions(FrameGraph& graph, core::Allocator frame)
 {
     graph.m_Transitions.clear();
-    std::vector<ResourceTrack> textureTracks(graph.m_Textures.size());
-    std::vector<ResourceTrack> bufferTracks(graph.m_Buffers.size());
+    core::Array<ResourceTrack> textureTracks(frame);
+    core::Array<ResourceTrack> bufferTracks(frame);
+    core::Array<ResourceNeed> needs(frame);
+    // A compiled pass needs each resource once (uses of one resource combine), so the resource count bounds `needs`.
+    if (!core::SetCount(textureTracks, graph.m_Textures.size()) || !core::SetCount(bufferTracks, graph.m_Buffers.size()) ||
+        !core::Reserve(needs, graph.m_Textures.size() + graph.m_Buffers.size()))
+    {
+        return false;
+    }
     for (size_t t = 0; t < graph.m_Textures.size(); ++t)
     {
         textureTracks[t].m_Current =
@@ -996,11 +1006,13 @@ void PlanTransitions(FrameGraph& graph)
         track.m_Current = FRAME_GRAPH_IMPORTED_ENTRY_STATE;
         track.m_Current.m_Layout = TextureLayout::UNDEFINED;
     }
-    std::vector<ResourceNeed> needs;
     for (FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
     {
         compiledPass.m_FirstTransition = static_cast<u32>(graph.m_Transitions.size());
-        CollectNeeds(graph, compiledPass, needs);
+        if (!CollectNeeds(graph, compiledPass, needs))
+        {
+            return false;
+        }
         for (const ResourceNeed& need : needs)
         {
             MoveTo(graph, need.m_IsBuffer ? bufferTracks[need.m_Resource] : textureTracks[need.m_Resource], need);
@@ -1034,6 +1046,7 @@ void PlanTransitions(FrameGraph& graph)
         }
     }
     graph.m_Stats.m_TransitionCount = static_cast<u32>(graph.m_Transitions.size());
+    return true;
 }
 }  // namespace
 
@@ -1537,13 +1550,17 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
             core::Push(transients, t);
         }
     }
-    std::stable_sort
+    // Ties break on the texture index (the order they were pushed in), which is what a stable sort gives; std::sort needs no
+    // buffer, while std::stable_sort takes one from operator new and not from `frame`.
+    std::sort
     (
         transients.begin(),
-        transients.end(),  // std::stable_sort takes its merge buffer from operator new, not from `frame`
+        transients.end(),
         [&](u32 a, u32 b)
         {
-            return graph.m_Textures[a].m_FirstCompiledPass < graph.m_Textures[b].m_FirstCompiledPass;
+            const i32 firstA = graph.m_Textures[a].m_FirstCompiledPass;
+            const i32 firstB = graph.m_Textures[b].m_FirstCompiledPass;
+            return firstA != firstB ? firstA < firstB : a < b;
         }
     );
     for (const u32 t : transients)
@@ -1596,13 +1613,31 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
 
     // 7. barriers: walk the passes in order, remember per resource its last writer and the readers since, and record what the
     //    order owes (only between different compiled passes: passes merged into one render pass share their memory)
+    //    The readers since a write are a singly linked list over `readerNodes` (in the frame arena), in the order they read.
+    constexpr u32 NO_READER = 0xFFFFFFFFu;
+    struct ReaderNode
+    {
+        u32 m_CompiledPass = 0;
+        u32 m_Next = NO_READER;
+    };
     struct ResourceState
     {
         i32 m_LastWriter = -1;
-        std::vector<u32> m_ReadersSinceWrite;
+        u32 m_FirstReader = NO_READER;
+        u32 m_LastReader = NO_READER;
     };
-    std::vector<ResourceState> textureStates(textureCount);
-    std::vector<ResourceState> bufferStates(graph.m_Buffers.size());
+    core::Array<ResourceState> textureStates(frame);
+    core::Array<ResourceState> bufferStates(frame);
+    core::Array<ReaderNode> readerNodes(frame);
+    if (!core::SetCount(textureStates, textureCount, ResourceState{}) ||
+        !core::SetCount(bufferStates, graph.m_Buffers.size(), ResourceState{}) ||
+        !core::Reserve(readerNodes, textureCount + graph.m_Buffers.size()))
+    {
+        AddDiagnostic(graph, FrameGraphDiagnostic::Code::OUT_OF_MEMORY, "", "", "out of frame memory while compiling");
+        graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+        return false;
+    }
+    bool isBarrierMemoryAvailable = true;
     const auto note = [&](bool isBuffer, u32 resource, i32 compiledPass, bool isWrite)
     {
         ResourceState& state = isBuffer ? bufferStates[resource] : textureStates[resource];
@@ -1619,19 +1654,34 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
         if (!isWrite)
         {
             addBarrier(state.m_LastWriter, FrameGraphHazard::READ_AFTER_WRITE);
-            state.m_ReadersSinceWrite.push_back(static_cast<u32>(compiledPass));
+            if (!core::Push(readerNodes, { .m_CompiledPass = static_cast<u32>(compiledPass), .m_Next = NO_READER }))
+            {
+                isBarrierMemoryAvailable = false;
+                return;
+            }
+            const u32 node = static_cast<u32>(readerNodes.m_Count - 1);
+            if (state.m_FirstReader == NO_READER)
+            {
+                state.m_FirstReader = node;
+            }
+            else
+            {
+                readerNodes[state.m_LastReader].m_Next = node;
+            }
+            state.m_LastReader = node;
             return;
         }
-        for (const u32 reader : state.m_ReadersSinceWrite)
+        for (u32 node = state.m_FirstReader; node != NO_READER; node = readerNodes[node].m_Next)
         {
-            addBarrier(static_cast<i32>(reader), FrameGraphHazard::WRITE_AFTER_READ);
+            addBarrier(static_cast<i32>(readerNodes[node].m_CompiledPass), FrameGraphHazard::WRITE_AFTER_READ);
         }
-        if (state.m_ReadersSinceWrite.empty())
+        if (state.m_FirstReader == NO_READER)
         {
             addBarrier(state.m_LastWriter, FrameGraphHazard::WRITE_AFTER_WRITE);
         }
         state.m_LastWriter = compiledPass;
-        state.m_ReadersSinceWrite.clear();
+        state.m_FirstReader = NO_READER;
+        state.m_LastReader = NO_READER;
     };
     for (u32 i = 0; i < passCount; ++i)
     {
@@ -1659,12 +1709,23 @@ bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator 
             note(true, b.m_Index, p.m_CompiledPass, true);
         }
     }
+    if (!isBarrierMemoryAvailable)
+    {
+        AddDiagnostic(graph, FrameGraphDiagnostic::Code::OUT_OF_MEMORY, "", "", "out of frame memory while planning barriers");
+        graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+        return false;
+    }
     graph.m_Stats.m_BarrierCount = static_cast<u32>(graph.m_Barriers.size());
 
     // 8. planned transitions: walk the compiled passes in order with the state every resource is in, and before each pass
     //    record a transition for each resource whose next use needs one (PlanTransitions); then return the imported resources
     //    to their outside state.
-    PlanTransitions(graph);
+    if (!PlanTransitions(graph, frame))
+    {
+        AddDiagnostic(graph, FrameGraphDiagnostic::Code::OUT_OF_MEMORY, "", "", "out of frame memory while planning transitions");
+        graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+        return false;
+    }
     graph.m_IsCompiled = true;
     return true;
 }

@@ -144,9 +144,11 @@ A finding is one line in the compiler format (`path(line): error PL0001: text`, 
 | PL0002 | error | one system writes a component and also lists it in `Without` |
 | PL0003 | error | a component name that no header of the target declares (only with `--components`; names resolve from the innermost namespace outward) |
 | PL0004 | warning | one singleton is written by systems of two different stages |
+| PL0005 | warning | one system writes a component that another system of the same stage reads, with no order between them (they run in registration order) |
+| PL0006 | warning | two systems conflict on a component with no order between them, and their stages cannot be compared (a constant against a string, or one has no `.Stage`) |
 | PL0101 | warning | Read and Write of one component in one system |
 
-Rules worth knowing: stages are compared as written (different stages count as ordered); two queries cannot overlap when one requires a component the other excludes; `.Name` is the name `.After` / `.Before` refer to, else the qualified function name; SYSTEMS inputs are parsed on every run (the checks need every table), their outputs are still written only when they change.
+Rules worth knowing: stages are compared as written (different stages count as ordered; metagen does not read the text a stage constant holds, so a constant against a string, or a system without `.Stage` against a named one, gets PL0006 instead of silence); `.After` / `.Before` names resolve as the schedule does (the exact name, else the one system whose name contains the text); two queries cannot overlap when one requires a component the other excludes; `.Name` is the name `.After` / `.Before` refer to, else the qualified function name; SYSTEMS inputs are parsed on every run (the checks need every table), their outputs are still written only when they change.
 The access-struct parser already refuses a component listed twice in one system, so PL0002 and PL0101 are reached by tables from other syntaxes; the tests build those tables by hand.
 A code keeps its meaning for good; a new check gets a new number.
 
@@ -222,6 +224,6 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 | [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, entity store component rows and systems, registry |
 | [src/Driver.cpp](src/Driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
 | [src/LintComponents.cpp](src/LintComponents.cpp) | `--lint-components`, the entity store creation lint |
-| [src/AccessCheck.cpp](src/AccessCheck.cpp), [src/Diagnostics.h](src/Diagnostics.h) | the access table of a system and the checks across systems (PL0001 to PL0004, PL0101) |
+| [src/AccessCheck.cpp](src/AccessCheck.cpp), [src/Diagnostics.h](src/Diagnostics.h) | the access table of a system and the checks across systems (PL0001 to PL0006, PL0101) |
 | [tests/TestMain.cpp](tests/TestMain.cpp) | golden, malformed, fuzz, driver tests; [tests/systems](tests/systems) is the golden input of `//[[meta::system]]` |
 | [bench/Bench.cpp](bench/Bench.cpp) | tool timings against the time budgets |

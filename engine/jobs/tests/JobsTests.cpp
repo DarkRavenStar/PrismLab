@@ -2550,6 +2550,22 @@ TEST_CASE("JobsPolicyDefaultsAreTheMeasuredBest")
     CHECK(desc.m_BackgroundQueueCapacity == processDefault.m_BackgroundQueueCapacity);
 }
 
+TEST_CASE("JobSystemLowersLaneSizesFromAHandBuiltDesc")
+{
+    // Used to throw std::bad_alloc from `new Job[...]` (64 GB) and terminate the process.
+    jobs::JobSystem system(jobs::JobSystemDesc{
+        .m_WorkerThreadCount = 2,
+        .m_BlockingThreadCount = 1000000,
+        .m_BlockingQueueCapacity = 0xffffffffu,
+        .m_BackgroundQueueCapacity = 0xffffffffu,
+    });
+    jobs::Counter counter;
+    std::atomic<int> ran{ 0 };
+    jobs::SubmitBackground(system, "lowered lane", &counter, [&ran] { ran.fetch_add(1); });
+    jobs::Wait(system, counter);
+    CHECK(ran.load() == 1);
+}
+
 TEST_CASE("JobsPolicyTextRoundTripsAndRejectsUnknownNames")
 {
     jobs::JobPolicy policy;
@@ -2570,6 +2586,11 @@ TEST_CASE("JobsPolicyTextRoundTripsAndRejectsUnknownNames")
     CHECK_FALSE(jobs::ParseJobPolicy("blocking=", untouched, untouched));
     CHECK_FALSE(jobs::ParseJobPolicy("blocking=12345678901", untouched, untouched));
     CHECK_FALSE(jobs::ParseJobPolicy("colour=red", untouched, untouched));
+    // A count that parses but would make the job system request gigabytes (or thousands of threads) is refused too.
+    CHECK_FALSE(jobs::ParseJobPolicy("background=999999999", untouched, untouched));
+    CHECK_FALSE(jobs::ParseJobPolicy("blocking=999999", untouched, untouched));
+    CHECK(jobs::ParseJobPolicy("blocking=64,background=1048576", untouched, untouched));
+    untouched = policy;
     CHECK(PolicyText(untouched) == PolicyText(policy));
     // Every name the build offers parses back to the enumerator it names.
     for (const jobs::JobQueueType queueType : QUEUE_KINDS)

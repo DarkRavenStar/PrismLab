@@ -24,6 +24,7 @@
 // Where the numbers are: engine/jobs/README.md ("Measurements", "Wake-up cost") and engine/jobs/BENCHMARKS.md.
 #include "jobs/JobSystem.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -648,20 +649,24 @@ void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc)
     {
         system.m_OverflowLane = new OverflowLane;
     }
-    if (desc.m_WorkerThreadCount != 0 && desc.m_BlockingThreadCount != 0)
+    // A desc built by hand can ask for more than the policy parser accepts: lower it instead of letting `new` throw.
+    const u32 blockingThreadCount = std::min(desc.m_BlockingThreadCount, MAXIMUM_BLOCKING_THREAD_COUNT);
+    const u32 blockingQueueCapacity = std::min(desc.m_BlockingQueueCapacity, MAXIMUM_LANE_QUEUE_CAPACITY);
+    const u32 backgroundQueueCapacity = std::min(desc.m_BackgroundQueueCapacity, MAXIMUM_LANE_QUEUE_CAPACITY);
+    if (desc.m_WorkerThreadCount != 0 && blockingThreadCount != 0)
     {
         system.m_BlockingLane = new BlockingJobQueue;
-        system.m_BlockingLane->m_Capacity = desc.m_BlockingQueueCapacity != 0 ? desc.m_BlockingQueueCapacity : 1;
+        system.m_BlockingLane->m_Capacity = blockingQueueCapacity != 0 ? blockingQueueCapacity : 1;
         system.m_BlockingLane->m_Ring = new Job[system.m_BlockingLane->m_Capacity];
     }
-    if (desc.m_WorkerThreadCount != 0 && desc.m_BackgroundQueueCapacity != 0)
+    if (desc.m_WorkerThreadCount != 0 && backgroundQueueCapacity != 0)
     {
         const u32 workerCount = desc.m_WorkerThreadCount;
         const u32 maxWorkers = workerCount > 1 ? workerCount - 1 : 1;
         const u32 shareWorkers = workerCount * DEFAULT_BACKGROUND_WORKER_PERCENT / 100;
         const u32 defaultLimit = shareWorkers < 1 ? 1 : (shareWorkers > maxWorkers ? maxWorkers : shareWorkers);
         system.m_BackgroundLane = new BackgroundJobQueue;
-        system.m_BackgroundLane->m_Capacity = desc.m_BackgroundQueueCapacity;
+        system.m_BackgroundLane->m_Capacity = backgroundQueueCapacity;
         system.m_BackgroundLane->m_Ring = new Job[system.m_BackgroundLane->m_Capacity];
         system.m_BackgroundLane->m_WorkerLimit =
             desc.m_BackgroundWorkerLimit != 0 ? desc.m_BackgroundWorkerLimit : defaultLimit;
@@ -685,8 +690,8 @@ void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc)
     }
     if (system.m_BlockingLane != nullptr)
     {
-        system.m_BlockingThreads.reserve(desc.m_BlockingThreadCount);
-        for (u32 i = 0; i < desc.m_BlockingThreadCount; ++i)
+        system.m_BlockingThreads.reserve(blockingThreadCount);
+        for (u32 i = 0; i < blockingThreadCount; ++i)
         {
             // Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
             const u32 scratchSlot = system.m_QueueCount + i;
@@ -2372,11 +2377,11 @@ bool ParseJobPolicy(const char* text, const JobPolicy& base, JobPolicy& policy)
         {
             result.m_WaitType = static_cast<JobWaitType>(method);
         }
-        else if (key == "blocking" && ParseCount(value, count))
+        else if (key == "blocking" && ParseCount(value, count) && count <= MAXIMUM_BLOCKING_THREAD_COUNT)
         {
             result.m_BlockingThreadCount = count;
         }
-        else if (key == "background" && ParseCount(value, count))
+        else if (key == "background" && ParseCount(value, count) && count <= MAXIMUM_LANE_QUEUE_CAPACITY)
         {
             result.m_BackgroundQueueCapacity = count;
         }

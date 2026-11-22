@@ -91,6 +91,12 @@ bool GrowHandlePoolCapacity(HandlePool<T>& pool, u32 newCapacity)
     {
         return true;
     }
+    // Refused before the item array is allocated, as CreateHandlePool does: GrowSlotTable would refuse it later, after the
+    // allocator had already committed up to 4 Gi items.
+    if (newCapacity > SLOT_MAXIMUM_CAPACITY)
+    {
+        return false;
+    }
     T* items = AllocateZeroedArray<T>(pool.m_Slots.m_Allocator, newCapacity);
     if (!items)
     {

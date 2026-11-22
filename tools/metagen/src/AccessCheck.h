@@ -10,9 +10,18 @@
 //   PL0002  one system writes a component and excludes it with Without;
 //   PL0003  a component name that is not among the target's components (only when the set of components is known);
 //   PL0004  (warning) one singleton written in two different stages (legal: stages run in order; the scene's hierarchy singletons do it on purpose);
+//   PL0005  (warning) one system writes a component another system of the same stage reads, with no order between them: the
+//           schedule runs them in registration order, so moving a registration line changes the result;
+//   PL0006  (warning) two systems conflict on a component and nothing orders them, but their stages cannot be compared here (one
+//           stage is a constant and the other a string, or only one of them has a .Stage): whether they share a stage is unknown;
 //   PL0101  (warning) Read and Write of one component in one system.
 // Stages are compared as written (the text of .Stage); a system with no .Stage has the empty stage, which differs from every
-// named one (stages are ordered by the schedule, so different stages never race).
+// named one (stages are ordered by the schedule, so different stages never race). The schedule puts a system without .Stage in
+// the last stage defined so far, and a constant such as STAGE_UPDATE holds text this tool does not read, so those two cases are
+// not provably different from a named stage: PL0006 says so instead of staying silent.
+// Order names (.After / .Before) are resolved as the schedule does (Schedule::ResolveOrderName): the exact name, else the one
+// system whose name contains the text; a text that matches none or several gives no edge here (the schedule reports it as a
+// build error).
 // CALLED BY: Driver.cpp (after every file is parsed), tests/TestMain.cpp.
 #pragma once
 
@@ -64,7 +73,8 @@ struct SystemAccess
     std::string m_Name;  // qualified, as the schedule knows it (.Name when given)
     std::string m_File;
     uint32_t m_Line = 0;
-    std::string m_Stage;                // as written; empty = the default stage
+    std::string m_Stage;                // as written (quotes removed); empty = the default stage
+    bool m_IsStageConstant = false;     // written as a name (STAGE_REPORT), not as a string: its text is not known here
     std::vector<std::string> m_After;   // names this system runs after
     std::vector<std::string> m_Before;  // names this system runs before
     std::vector<AccessComponent> m_Components;

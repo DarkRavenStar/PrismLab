@@ -44,6 +44,10 @@ namespace
     {
         MARK_UNUSED(context);
         CORE_ASSERT(core::IsPowerOfTwo(alignment));
+        if (size > core::MAX_ALLOCATION_BYTES)
+        {
+            return nullptr;  // would be truncated to a short block below
+        }
         const size_t bytes = static_cast<size_t>(size ? size : 1);
         if (alignment <= CRT_MALLOC_ALIGNMENT)
         {
@@ -60,6 +64,10 @@ namespace
     void* CrtHeapAllocateZeroed(void* context, u64 size, u64 alignment)
     {
         CORE_ASSERT(core::IsPowerOfTwo(alignment));
+        if (size > core::MAX_ALLOCATION_BYTES)
+        {
+            return nullptr;
+        }
         if (alignment <= CRT_MALLOC_ALIGNMENT)
         {
             // calloc takes fresh pages from the operating system for a large block and skips the clear.
@@ -125,6 +133,10 @@ namespace
     {
         MARK_UNUSED(context);
         CORE_ASSERT(core::IsPowerOfTwo(alignment));
+        if (size > core::MAX_ALLOCATION_BYTES)
+        {
+            return nullptr;
+        }
         return mi_malloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
     }
 
@@ -133,6 +145,10 @@ namespace
         MARK_UNUSED(context);
         CORE_ASSERT(core::IsPowerOfTwo(alignment));
         // Knows that fresh OS pages are zero, so a huge block is neither touched nor committed here.
+        if (size > core::MAX_ALLOCATION_BYTES)
+        {
+            return nullptr;
+        }
         return mi_zalloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
     }
 

@@ -209,6 +209,40 @@ const metagen::AccessComponent* FindWriter(const metagen::SystemAccess& system, 
     return nullptr;
 }
 
+bool HasMode(const metagen::SystemAccess& system, const std::string& name, metagen::AccessMode mode)
+{
+    for (const metagen::AccessComponent& component : system.m_Components)
+    {
+        if (component.m_Name == name && component.m_Mode == mode)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The system an order name (.After / .Before) means, resolved as Schedule::ResolveOrderName does: the exact name, else the one
+// system whose name contains the text. Returns the written text when none or several match: the schedule refuses those at
+// build time, and no edge is better than a guessed one.
+std::string ResolveOrderName(const std::vector<metagen::SystemAccess>& systems, const std::string& written)
+{
+    const std::string* only = nullptr;
+    size_t matchCount = 0;
+    for (const metagen::SystemAccess& system : systems)
+    {
+        if (system.m_Name == written)
+        {
+            return written;
+        }
+        if (system.m_Name.find(written) != std::string::npos)
+        {
+            only = &system.m_Name;
+            ++matchCount;
+        }
+    }
+    return matchCount == 1 ? *only : written;
+}
+
 // Can one entity match both queries? No when one requires a component the other excludes.
 bool CanOverlap(const metagen::SystemAccess& a, const metagen::SystemAccess& b)
 {
@@ -294,6 +328,7 @@ SystemAccess BuildSystemAccess(const SystemDeclaration& system, const std::strin
         else if (designator.m_Key == "Stage")
         {
             table.m_Stage = Unquote(designator.m_Value);
+            table.m_IsStageConstant = !table.m_Stage.empty() && table.m_Stage == designator.m_Value;  // no quotes: a constant's name
         }
         else if (designator.m_Key == "After")
         {
@@ -377,11 +412,11 @@ std::vector<Diag> CheckAccess(const std::vector<SystemAccess>& systems)
     {
         for (const std::string& after : system.m_After)
         {
-            successors[after].insert(system.m_Name);
+            successors[ResolveOrderName(systems, after)].insert(system.m_Name);
         }
         for (const std::string& before : system.m_Before)
         {
-            successors[system.m_Name].insert(before);
+            successors[system.m_Name].insert(ResolveOrderName(systems, before));
         }
     }
     auto isOrdered = [&successors](const std::string& from, const std::string& to)
@@ -447,15 +482,52 @@ std::vector<Diag> CheckAccess(const std::vector<SystemAccess>& systems)
             const SystemAccess& b = systems[j];
             const bool isSameStage = a.m_Stage == b.m_Stage;
             const bool isOrderedPair = isOrdered(a.m_Name, b.m_Name) || isOrdered(b.m_Name, a.m_Name);
-            if (isSameStage && !isOrderedPair && CanOverlap(a, b))
+            // Different text is not always a different stage: the schedule gives a system without .Stage the last stage defined
+            // so far, and a constant (STAGE_UPDATE) may hold the text another system wrote as a string.
+            const bool isStageComparable = a.m_Stage.empty() == b.m_Stage.empty() && a.m_IsStageConstant == b.m_IsStageConstant;
+            if (!isOrderedPair && (isSameStage || !isStageComparable) && CanOverlap(a, b))
             {
+                std::set<std::string> reported;
                 for (const AccessComponent& component : a.m_Components)
                 {
-                    if (component.m_Mode == AccessMode::WRITE && FindWriter(b, component.m_Name) != nullptr)
+                    if ((component.m_Mode != AccessMode::WRITE && component.m_Mode != AccessMode::READ) ||
+                        !reported.insert(component.m_Name).second)
+                    {
+                        continue;
+                    }
+                    const std::string& name = component.m_Name;
+                    const bool aWrites = HasMode(a, name, AccessMode::WRITE);
+                    const bool aReads = HasMode(a, name, AccessMode::READ);
+                    const bool bWrites = HasMode(b, name, AccessMode::WRITE);
+                    const bool bReads = HasMode(b, name, AccessMode::READ);
+                    const bool isWriteWrite = aWrites && bWrites;
+                    const bool isReadWrite = !isWriteWrite && ((aWrites && bReads) || (aReads && bWrites));
+                    if (!isWriteWrite && !isReadWrite)
+                    {
+                        continue;  // read next to read, or nothing shared
+                    }
+                    if (!isSameStage)
+                    {
+                        add(Severity::WARNING, "PL0006", b,
+                            "systems " + Where(a) + " (stage " + StageText(a) + ") and " + Where(b) + " (stage " + StageText(b) +
+                                ") " + (isWriteWrite ? "both write" : "write and read") + " component '" + name +
+                                "' with no order between them, and metagen cannot tell whether the stages are the same one (a constant "
+                                "against a string, or a system without .Stage): spell both stages alike, or add .After or .Before");
+                    }
+                    else if (isWriteWrite)
                     {
                         add(Severity::ERR, "PL0001", b,
-                            "systems " + Where(a) + " and " + Where(b) + " both write component '" + component.m_Name +
-                                "' in stage '" + StageText(a) + "' with no order between them: add .After or .Before to one of them");
+                            "systems " + Where(a) + " and " + Where(b) + " both write component '" + name + "' in stage '" +
+                                StageText(a) + "' with no order between them: add .After or .Before to one of them");
+                    }
+                    else
+                    {
+                        const SystemAccess& writer = aWrites ? a : b;
+                        const SystemAccess& reader = aWrites ? b : a;
+                        add(Severity::WARNING, "PL0005", b,
+                            "system " + Where(writer) + " writes component '" + name + "' that " + Where(reader) + " reads in stage '" +
+                                StageText(a) + "' with no order between them: the schedule runs them in registration order, so moving a "
+                                "registration line changes the result; add .After or .Before to say which comes first");
                     }
                 }
             }

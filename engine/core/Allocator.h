@@ -143,13 +143,17 @@ namespace core
     // Copies `length` characters plus a terminator. nullptr when out of memory. Free with Free(allocator, p, length + 1, 1).
     char* CopyString(Allocator allocator, const char* text, u64 length);
 
+    // The largest block any backend can address: size_t is 32 bits on 32-bit targets, so a u64 byte count above it would
+    // be truncated by the cast inside the backend, and the caller would write past the short block.
+    constexpr u64 MAX_ALLOCATION_BYTES = static_cast<u64>(~size_t{0});
+
     // ---- Typed helpers. T must be trivially relocatable in practice; arrays are value-initialised (zero for scalars).
 
     template <typename T>
     T* AllocateArrayUninitialized(Allocator allocator, u64 count)
     {
         static_assert(std::is_trivially_default_constructible_v<T>);
-        if (count > ~0ull / sizeof(T))
+        if (count > MAX_ALLOCATION_BYTES / sizeof(T))
         {
             return nullptr;
         }
@@ -160,7 +164,7 @@ namespace core
     T* AllocateArray(Allocator allocator, u64 count)
     {
         static_assert(std::is_trivially_destructible_v<T>, "FreeArray runs no destructors; use Create/Destroy");
-        if (count > ~0ull / sizeof(T))
+        if (count > MAX_ALLOCATION_BYTES / sizeof(T))
         {
             return nullptr;
         }
@@ -181,7 +185,7 @@ namespace core
     T* AllocateZeroedArray(Allocator allocator, u64 count)
     {
         static_assert(std::is_trivially_destructible_v<T>);
-        if (count > ~0ull / sizeof(T))
+        if (count > MAX_ALLOCATION_BYTES / sizeof(T))
         {
             return nullptr;
         }

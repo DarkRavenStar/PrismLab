@@ -72,6 +72,22 @@ TEST_CASE("HeapAndPageAllocatorsAlign")
     Free(PageAllocator(), pages, GetPageSize(), 1);
 }
 
+TEST_CASE("AllocationSizesBeyondSizeTAreRejected")
+{
+    // On a 32-bit build a size such as 4 GiB + 4 used to pass the u64 overflow guard and then be truncated to 4 bytes by the
+    // backend's size_t cast. The 64-bit host cannot reach that case, so it checks the limit and the typed helpers' guard;
+    // the 32-bit case runs where size_t is 32 bits.
+    CHECK(MAX_ALLOCATION_BYTES == static_cast<u64>(~size_t{0}));
+    Allocator heap = HeapAllocator();
+    CHECK(AllocateArray<u32>(heap, MAX_ALLOCATION_BYTES / sizeof(u32) + 1) == nullptr);
+    CHECK(AllocateZeroedArray<u32>(heap, MAX_ALLOCATION_BYTES / sizeof(u32) + 1) == nullptr);
+    if constexpr (sizeof(size_t) == 4)
+    {
+        CHECK(Allocate(heap, 0x1'0000'0004ull, 4) == nullptr);
+        CHECK(AllocateZeroed(heap, 0x1'0000'0004ull, 4) == nullptr);
+    }
+}
+
 TEST_CASE("ReallocateCopiesWhenResizeFails")
 {
     Allocator heap = CrtHeapAllocator();  // never grows in place

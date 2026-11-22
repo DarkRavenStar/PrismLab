@@ -151,6 +151,13 @@ constexpr u32 DEFAULT_BACKGROUND_WORKER_PERCENT = 75;
 // SubmitBackground: jobs queued for the background lane; a submit that finds the lane full runs the job on the caller.
 constexpr u32 DEFAULT_BACKGROUND_QUEUE_CAPACITY = 1024;
 
+// The largest values the policy and CreateJobSystem accept for the blocking thread count and the two lane capacities. A job
+// system allocates a ring of 64-byte jobs per lane and starts one thread per blocking thread with `new`, which throws when the
+// request is huge, and nothing in the core catches it: PRISMLAB_JOB_POLICY=background=999999999 asked for 64 GB. ParseJobPolicy
+// rejects a larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
+constexpr u32 MAXIMUM_BLOCKING_THREAD_COUNT = 64;
+constexpr u32 MAXIMUM_LANE_QUEUE_CAPACITY = 1u << 20;
+
 // The run-time choices that change cost and never change results, as one plain record. A JobSystemDesc takes its four
 // method fields from the process-wide default policy (DefaultJobPolicy), which starts as the measured best mixture
 // (Chase-Lev deques, futex wake, lazy binary splitting, help-while-wait, 2 blocking threads, a 1024-job background lane).
@@ -173,7 +180,8 @@ const JobPolicy& DefaultJobPolicy();
 void SetDefaultJobPolicy(const JobPolicy& policy);
 // Parses "key=value,key=value" over `base`. Keys: queue, wake, pfor, wait, blocking, background. A method value is the
 // lower-case name the Name functions below return; blocking and background are plain numbers. Returns false and leaves
-// `policy` unchanged when a key or value is unknown, empty or not available in this build.
+// `policy` unchanged when a key or value is unknown, empty, above MAXIMUM_BLOCKING_THREAD_COUNT or MAXIMUM_LANE_QUEUE_CAPACITY,
+// or not available in this build.
 bool ParseJobPolicy(const char* text, const JobPolicy& base, JobPolicy& policy);
 // Short lower-case names (the ones ParseJobPolicy reads and test names use); "unknown" for a value this build lacks.
 const char* JobQueueTypeName(JobQueueType type);

@@ -983,6 +983,94 @@ void TestAccessDiagnosticFormat()
     CHECK_FMT(metagen::HasError({ error, warning }) && !metagen::HasError({ warning }) && !metagen::HasError({}), "HasError");
 }
 
+// True when any formatted line is an error.
+bool HasErrorLine(const std::vector<std::string>& lines)
+{
+    for (const std::string& line : lines)
+    {
+        if (line.find(": error ") != std::string::npos)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// PL0005: a write and a read of one component in one stage with no order run in registration order, which nothing says out loud.
+void TestAccessReadWriteUnordered()
+{
+    const std::string move = AccessSystem("MoveSystem", ".Stage = STAGE_SIMULATE, .Write = { PositionComponent }");
+    const std::string show = AccessSystem("ShowSystem", ".Stage = STAGE_SIMULATE, .Read = { PositionComponent }");
+    // Both registration orders: the reader may come first or second.
+    for (const std::string& source : { move + show, show + move })
+    {
+        const std::vector<std::string> lines = CheckSystems(source);
+        CHECK_FMT(
+            IsSingleFinding(lines, "warning PL0005", "writes component 'PositionComponent' that 'sim::ShowSystem"),
+            "unordered write and read: %zu lines",
+            lines.size()
+        );
+    }
+    // An order silences it, and two readers or different stages never report.
+    const std::string orderedShow =
+        AccessSystem("ShowSystem", ".Stage = STAGE_SIMULATE, .After = \"sim::MoveSystem\", .Read = { PositionComponent }");
+    CHECK_FMT(CheckSystems(move + orderedShow).empty(), "ordered write and read");
+    const std::string show2 = AccessSystem("ShowAgainSystem", ".Stage = STAGE_SIMULATE, .Read = { PositionComponent }");
+    CHECK_FMT(CheckSystems(show + show2).empty(), "two readers");
+    CHECK_FMT(
+        CheckSystems(move + AccessSystem("ShowSystem", ".Stage = STAGE_REPORT, .Read = { PositionComponent }")).empty(), "two stages"
+    );
+}
+
+// .After / .Before names are resolved as the schedule does: exact, else the one system whose name contains the text.
+void TestAccessOrderNamesLikeTheSchedule()
+{
+    const std::string move = AccessSystem("MoveSystem", ".Stage = STAGE_SIMULATE, .Write = { PositionComponent }");
+    // A fragment that names one system orders the pair at run time, so it is no PL0001.
+    const std::string afterFragment =
+        AccessSystem("DriftSystem", ".Stage = STAGE_SIMULATE, .After = \"Move\", .Write = { PositionComponent }");
+    CHECK_FMT(CheckSystems(move + afterFragment).empty(), "unique fragment in .After");
+    const std::string beforeFragment =
+        AccessSystem("MoveSystem", ".Stage = STAGE_SIMULATE, .Before = \"Drift\", .Write = { PositionComponent }");
+    const std::string drift = AccessSystem("DriftSystem", ".Stage = STAGE_SIMULATE, .Write = { PositionComponent }");
+    CHECK_FMT(CheckSystems(beforeFragment + drift).empty(), "unique fragment in .Before");
+    // The exact name wins over a longer name that contains it.
+    const std::string moveFast = AccessSystem("MoveSystemFast", ".Stage = STAGE_SIMULATE, .Write = { VelocityComponent }");
+    const std::string afterExact =
+        AccessSystem("DriftSystem", ".Stage = STAGE_SIMULATE, .After = \"sim::MoveSystem\", .Write = { PositionComponent }");
+    CHECK_FMT(CheckSystems(move + moveFast + afterExact).empty(), "exact name beats a longer one");
+    // An ambiguous fragment is a build error of the schedule and gives no edge here.
+    const std::string afterAmbiguous =
+        AccessSystem("DriftSystem", ".Stage = STAGE_SIMULATE, .After = \"Move\", .Write = { PositionComponent }");
+    const std::string moveSlow = AccessSystem("MoveSlowSystem", ".Stage = STAGE_SIMULATE, .Write = { PositionComponent }");
+    CHECK_FMT(HasErrorLine(CheckSystems(move + moveSlow + afterAmbiguous)), "ambiguous fragment orders nothing");
+}
+
+// PL0006: stages that cannot be compared (a constant against a string, a default stage against a named one).
+void TestAccessStagesThatCannotBeCompared()
+{
+    const std::string move = AccessSystem("MoveSystem", ".Stage = STAGE_UPDATE, .Write = { PositionComponent }");
+    const std::string literal = AccessSystem("DriftSystem", ".Stage = \"Update\", .Write = { PositionComponent }");
+    const std::vector<std::string> mixed = CheckSystems(move + literal);
+    CHECK_FMT(
+        IsSingleFinding(mixed, "warning PL0006", "cannot tell whether the stages are the same"),
+        "constant and string: %zu lines",
+        mixed.size()
+    );
+    const std::string defaultStage = AccessSystem("DriftSystem", ".Write = { PositionComponent }");
+    const std::vector<std::string> unstaged = CheckSystems(move + defaultStage);
+    CHECK_FMT(IsSingleFinding(unstaged, "warning PL0006", "(stage <default>)"), "default and named: %zu lines", unstaged.size());
+    // Two different constants, or two different strings, are still taken as different stages; an order silences the warning.
+    CHECK_FMT(
+        CheckSystems(move + AccessSystem("DriftSystem", ".Stage = STAGE_REPORT, .Write = { PositionComponent }")).empty(), "two constants"
+    );
+    CHECK_FMT(
+        CheckSystems(literal + AccessSystem("ShowSystem", ".Stage = \"Report\", .Write = { PositionComponent }")).empty(), "two strings"
+    );
+    const std::string ordered = AccessSystem("DriftSystem", ".After = \"sim::MoveSystem\", .Write = { PositionComponent }");
+    CHECK_FMT(CheckSystems(move + ordered).empty(), "ordered pair");
+}
+
 // PL0001: two systems of one stage write one component or singleton and nothing orders them.
 void TestAccessWriteWrite()
 {
@@ -996,9 +1084,9 @@ void TestAccessWriteWrite()
     );
     CHECK_FMT(unordered.size() == 1 && unordered[0].rfind("systems.cpp(", 0) == 0, "the line starts with path(line)");
 
-    // A read next to a write is not a write-write finding.
+    // A read next to a write is not a write-write finding (it is the PL0005 warning, see TestAccessReadWriteUnordered).
     CHECK_FMT(
-        CheckSystems(move + AccessSystem("ShowSystem", ".Stage = STAGE_SIMULATE, .Read = { PositionComponent }")).empty(),
+        !HasErrorLine(CheckSystems(move + AccessSystem("ShowSystem", ".Stage = STAGE_SIMULATE, .Read = { PositionComponent }"))),
         "write and read"
     );
     // Different stages: the schedule orders them.
@@ -1370,6 +1458,9 @@ TEST_CASE("Fuzz") { TestFuzz(TestsDirectory() / "golden"); }
 TEST_CASE("Driver") { TestDriver(TestsDirectory() / "golden"); }
 TEST_CASE("AccessDiagnosticFormat") { TestAccessDiagnosticFormat(); }
 TEST_CASE("AccessWriteWrite") { TestAccessWriteWrite(); }
+TEST_CASE("AccessReadWriteUnordered") { TestAccessReadWriteUnordered(); }
+TEST_CASE("AccessOrderNamesLikeTheSchedule") { TestAccessOrderNamesLikeTheSchedule(); }
+TEST_CASE("AccessStagesThatCannotBeCompared") { TestAccessStagesThatCannotBeCompared(); }
 TEST_CASE("AccessWriteWithout") { TestAccessWriteWithout(); }
 TEST_CASE("AccessUnknownComponent") { TestAccessUnknownComponent(); }
 TEST_CASE("AccessSingletonTwoStages") { TestAccessSingletonTwoStages(); }

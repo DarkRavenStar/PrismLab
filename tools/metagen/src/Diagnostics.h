@@ -7,6 +7,8 @@
 //   PL0002  Write plus Without on one component in one system (it can never match)
 //   PL0003  unknown component: the name is not a component of the target
 //   PL0004  warning: one singleton is written by systems of two different stages (legal, stages run in order)
+//   PL0005  warning: one system writes what another system of the same stage reads, with no order between them
+//   PL0006  warning: two systems conflict with no order between them and their stages cannot be compared (constant against string, or default stage)
 //   PL0101  warning: a system lists Read and Write of one component (Write already reads)
 // USAGE: Diag diag{ .m_Severity = Severity::ERR, .m_Code = "PL0001", .m_Path = "a.cpp", .m_Line = 12, .m_Message = "text" };
 //        FormatDiag(diag) gives the line to print.
