@@ -53,8 +53,8 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
   The driver and VMA take the same allocator through `VkAllocationCallbacks` (`engine/core` `VulkanAllocationCallbacks.h`).
 - Noto Sans: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic).
 - Cascadia Code: Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code.
-  The bundled `CascadiaCode.ttf` carries the notice "Microsoft supplied font" in its name table, so it is the copy shipped with Windows, whose terms are Microsoft's, not the OFL.
-  Before publishing, replace it with the file from the upstream release at https://github.com/microsoft/cascadia-code/releases, which is under the OFL.
+  The bundled `CascadiaCode.ttf` is `ttf/CascadiaCode.ttf` (the variable font) from the upstream release v2407.24,
+  https://github.com/microsoft/cascadia-code/releases/tag/v2407.24 (`CascadiaCode-2407.24.zip`), which is published under the OFL.
 - bc7enc_rdo: Copyright (c) 2020-2021 Richard Geldreich, Jr.; only the BC7, BC4/BC5 and decoder sources are included (not the ispc kernel, the RDO code or LodePNG).
 - MaterialX: Copyright Contributors to the MaterialX Project; only `source/MaterialXCore` and `source/MaterialXFormat` (with `External/PugiXML`) are included, unchanged except that their CMakeLists.txt files are left out (`source/material/CMakeLists.txt` builds them and configures `Generated.h`). Of the standard data library only `libraries/stdlib/stdlib_defs.mtlx` is included; it is compiled into the program as a byte array so validation knows the standard nodedefs. No shader generation, renderer, pbrlib or bxdf files. Production reference: Blender builds MaterialX into its library set ([build_files/build_environment/cmake/versions.cmake line 526](https://github.com/blender/blender/blob/62bb346af911fa00a5e576d0830f6e115e36333c/build_files/build_environment/cmake/versions.cmake#L526), version 1.38.8 there).
 - astcenc: Copyright 2011-2025 Arm Limited; only the library sources are included (not the command line tool or its image loaders).
