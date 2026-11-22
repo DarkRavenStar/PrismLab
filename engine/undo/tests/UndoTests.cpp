@@ -1,7 +1,7 @@
 // engine/undo/tests/UndoTests.cpp
 // The undo tree without a window: branches are kept, Redo follows the branch you came from, jumps across branches,
 // Earlier / Later by creation order, time jumps, coalescing, cancel, the saved state, reflected round trips (every field
-// kind), rows diffs, the history panel rows, and the release hook.
+// kind), rows diffs, the history panel rows, the release hook, pruning, and the saved form (UndoFile.h).
 #include <cstddef>
 #include <cstring>
 #include <span>
@@ -14,6 +14,7 @@
 
 #include "reflect/Registry.h"
 #include "undo/HistoryRows.h"
+#include "undo/UndoFile.h"
 #include "undo/UndoHistory.h"
 #include "undo/UndoReflect.h"
 #include "undo/UndoRows.h"
@@ -321,6 +322,204 @@ TEST_CASE("ClearHistoryReleasesEveryChange")
     CHECK((g_ReleasedCount == 3 && undo::StepCount(history) == 1 && !undo::CanUndo(history) && counter.m_Value == 3));
 }
 
+TEST_CASE("PruneDropsTheOldestStatesAndOtherBranchesOfTheOldRoot")
+{
+    undo::UndoHistory history = undo::CreateHistory();
+    Counter counter;
+    const undo::DomainBinding bindings[] = { { &COUNTED_FIELDS, &counter }, { &undo::OBJECT_FIELDS, &counter } };
+    // 0 -> 1 -> 2 -> 3, and a branch 0 -> 4 made from the root after undoing everything.
+    SetValue(history, counter, 10, "one");
+    SetValue(history, counter, 20, "two");
+    SetValue(history, counter, 30, "three");
+    REQUIRE(undo::JumpToStep(history, bindings, 0) == undo::UndoError::NONE);
+    SetValue(history, counter, 99, "side");  // step 4
+    REQUIRE(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
+    CHECK((undo::StepCount(history) == 5 && counter.m_Value == 30));
+    undo::MarkSaved(history);
+    const u64 bytesBefore = undo::HistoryBytes(history);
+
+    CHECK(undo::PruneHistory(history, bindings) == 0);  // no limit: nothing happens
+    undo::SetStepLimit(history, 1);
+    const u32 dropped = undo::PruneHistory(history, bindings);
+    // Root, the side branch and step 1 go; step 2 becomes the root; "three" stays as its only step.
+    CHECK(dropped == 3);
+    CHECK((undo::StepCount(history) == 2 && history.m_Current == 1 && counter.m_Value == 30));
+    CHECK((history.m_Steps[0].m_Parent == undo::NO_STEP && history.m_Steps[0].m_Depth == 0 && history.m_Steps[1].m_Depth == 1));
+    CHECK((history.m_Steps[1].m_Parent == 0 && history.m_Steps[0].m_FirstChild == 1 && history.m_Steps[0].m_RedoChild == 1));
+    CHECK((std::strcmp(history.m_Steps[1].m_Label, "three") == 0 && std::strcmp(history.m_Steps[0].m_Label, "Original") == 0));
+    CHECK(undo::HistoryBytes(history) < bytesBefore);
+    CHECK(history.m_StepLimit == 1);
+    CHECK(!undo::IsModified(history));  // the saved state survived as the current one
+    // What is left still works: undo reaches the new root, redo comes back.
+    REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+    CHECK(counter.m_Value == 20);
+    REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+    CHECK(counter.m_Value == 30);
+    CHECK(undo::CanUndo(history));
+}
+
+TEST_CASE("PruneReleasesTheForgottenChangesAndKeepsTheRedoSide")
+{
+    undo::UndoHistory history = undo::CreateHistory();
+    Counter counter;
+    const undo::DomainBinding bindings[] = { { &COUNTED_FIELDS, &counter } };
+    for (i32 value = 1; value <= 5; ++value)
+    {
+        undo::ChangeDesc desc;
+        desc.m_Domain = &COUNTED_FIELDS;
+        const i32 oldValue = counter.m_Value;
+        counter.m_Value = value;
+        undo::RecordChange
+        (
+            history,
+            desc,
+            { reinterpret_cast<const u8*>(&oldValue), sizeof(i32) },
+            { reinterpret_cast<const u8*>(&counter.m_Value), sizeof(i32) }
+        );
+    }
+    CHECK(undo::StepCount(history) == 6);
+    // Current = 3 of 5: steps 4 and 5 are the redo side and must survive.
+    history.m_Current = 3;
+    undo::SetStepLimit(history, 3);
+    g_ReleasedCount = 0;
+    const u32 dropped = undo::PruneHistory(history, bindings);
+    // The limit allows 3 steps besides the root: steps 0 and 1 go and step 2 becomes the root; 3 stays current, 4 and 5 stay.
+    CHECK(dropped == 2);
+    CHECK(g_ReleasedCount == 2);  // step 1 (dropped) and step 2 (the new root: its change is part of the data now)
+    CHECK((undo::StepCount(history) == 4 && history.m_Current == 1));
+    CHECK(undo::ChildCount(history, 1) == 1);
+}
+
+TEST_CASE("PruneNeverDropsBelowTheCurrentState")
+{
+    undo::UndoHistory history = undo::CreateHistory();
+    Counter counter;
+    const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+    for (i32 value = 1; value <= 6; ++value)
+    {
+        SetValue(history, counter, value, "step");
+    }
+    history.m_Current = 1;  // most of the tree is redo side
+    counter.m_Value = 1;
+    undo::SetStepLimit(history, 2);
+    CHECK(undo::PruneHistory(history, bindings) == 1);  // only the old root can go
+    CHECK((undo::StepCount(history) == 6 && history.m_Current == 0));
+    CHECK(undo::PruneHistory(history, bindings) == 0);  // the current state is the root now: nothing more to drop
+}
+
+TEST_CASE("RecordingKeepsWorkingAfterPrune")
+{
+    undo::UndoHistory history = undo::CreateHistory(3);
+    Counter counter;
+    const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+    for (i32 value = 1; value <= 20; ++value)
+    {
+        SetValue(history, counter, value, "step");
+        undo::PruneHistory(history, bindings);
+    }
+    CHECK((undo::StepCount(history) == 4 && counter.m_Value == 20));
+    for (i32 expected = 19; expected >= 17; --expected)
+    {
+        REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+        CHECK(counter.m_Value == expected);
+    }
+    CHECK(!undo::CanUndo(history));  // the fourth-newest state is the root: older ones are gone
+}
+
+TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
+{
+    undo::UndoHistory history = undo::CreateHistory();
+    Counter counter;
+    const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+    BuildBranchedHistory(history, counter, bindings);
+    undo::MarkSaved(history);
+    undo::SetStepLimit(history, 50);
+    const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+    const undo::UndoFileContext context = { .m_Domains = domains, .m_Registry = nullptr, .m_DocumentHash = 0xabcdef };
+    std::vector<u8> bytes;
+    REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+
+    undo::UndoHistory loaded;
+    REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+    CHECK((loaded.m_Steps.size() == history.m_Steps.size() && loaded.m_Changes.size() == history.m_Changes.size()));
+    CHECK((loaded.m_Bytes == history.m_Bytes && loaded.m_Current == 4 && loaded.m_Saved == 4 && loaded.m_StepLimit == 50));
+    CHECK(!undo::IsModified(loaded));
+    for (std::size_t i = 0; i < history.m_Steps.size(); ++i)
+    {
+        const undo::UndoStep& a = history.m_Steps[i];
+        const undo::UndoStep& b = loaded.m_Steps[i];
+        CHECK((std::strcmp(a.m_Label, b.m_Label) == 0 && a.m_Parent == b.m_Parent && a.m_FirstChild == b.m_FirstChild &&
+               a.m_NextSibling == b.m_NextSibling && a.m_RedoChild == b.m_RedoChild && a.m_FirstChange == b.m_FirstChange &&
+               a.m_ChangeCount == b.m_ChangeCount && a.m_TimeMs == b.m_TimeMs));
+    }
+    CHECK(undo::NowMs(loaded) >= loaded.m_Steps.back().m_TimeMs);  // the clock continues after the saved steps
+
+    // The restarted program has the document in its saved state (40); the loaded tree walks both branches.
+    Counter restarted;
+    restarted.m_Value = 40;
+    const undo::DomainBinding restartedBindings[] = { { &undo::OBJECT_FIELDS, &restarted } };
+    REQUIRE(undo::JumpToStep(loaded, restartedBindings, 3) == undo::UndoError::NONE);
+    CHECK(restarted.m_Value == 30);
+    REQUIRE(undo::JumpToStep(loaded, restartedBindings, 0) == undo::UndoError::NONE);
+    CHECK(restarted.m_Value == 0);
+    SetValue(loaded, restarted, 7, "after restart");
+    CHECK((undo::StepCount(loaded) == 6 && std::strcmp(undo::UndoLabel(loaded), "after restart") == 0));
+}
+
+TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
+{
+    undo::UndoHistory history = undo::CreateHistory();
+    Counter counter;
+    const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+    BuildBranchedHistory(history, counter, bindings);
+    const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+    undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 11 };
+    std::vector<u8> bytes;
+    REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+    undo::UndoHistory target = undo::CreateHistory();
+    SetValue(target, counter, 1, "kept");
+
+    // The document changed since: the history would patch the wrong data.
+    context.m_DocumentHash = 12;
+    CHECK(undo::ReadHistory(bytes, context, target) == undo::UndoFileStatus::DOCUMENT_CHANGED);
+    CHECK(undo::StepCount(target) == 2);  // untouched on failure
+    context.m_DocumentHash = 11;
+
+    // A domain this build does not know.
+    static const undo::ChangeDomain OTHER = { .m_Name = "other" };
+    const undo::ChangeDomain* const otherDomains[] = { &OTHER };
+    const undo::UndoFileContext otherContext = { .m_Domains = otherDomains, .m_DocumentHash = 11 };
+    CHECK(undo::ReadHistory(bytes, otherContext, target) == undo::UndoFileStatus::UNKNOWN_DOMAIN);
+    std::vector<u8> unwritten;
+    CHECK(undo::WriteHistory(history, otherContext, unwritten) == undo::UndoFileStatus::UNKNOWN_DOMAIN);
+    CHECK(unwritten.empty());
+
+    std::vector<u8> damaged = bytes;
+    damaged[0] ^= 0xff;
+    CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::BAD_MAGIC);
+    damaged = bytes;
+    damaged[4] = static_cast<u8>(undo::UNDO_FILE_VERSION + 1);  // a newer version
+    CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::UNSUPPORTED_VERSION);
+    damaged = bytes;
+    damaged.push_back(0);
+    CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
+    // Every shorter file is refused, never read past its end.
+    for (std::size_t length = 0; length < bytes.size(); ++length)
+    {
+        const std::span<const u8> prefix(bytes.data(), length);
+        CHECK(undo::ReadHistory(prefix, context, target) != undo::UndoFileStatus::OK);
+    }
+    // A parent that comes after its child breaks the order the walks rely on.
+    damaged = bytes;
+    const std::size_t headerBytes = 4 + 4 + 8 + 4 * 7;  // magic, version, hash, and seven u32 counts and states
+    const std::size_t domainTableBytes = sizeof(u32) + std::strlen(undo::OBJECT_FIELDS.m_Name);
+    const std::size_t stepBytes = undo::LABEL_CAPACITY + 7 * sizeof(u32) + 2 * sizeof(u64);
+    const std::size_t secondStepParent = headerBytes + domainTableBytes + stepBytes + undo::LABEL_CAPACITY;
+    const u32 badParent = 3;
+    std::memcpy(damaged.data() + secondStepParent, &badParent, sizeof(badParent));
+    CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
+}
+
 TEST_CASE("ReflectedDiffRoundTripsEveryFieldKind")
 {
     undo::UndoHistory history = undo::CreateHistory();
@@ -413,4 +612,40 @@ TEST_CASE("HistoryMemoryGrowsWithTheEditNotTheData")
     const u64 perStep = sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + 2 * sizeof(i32);
     CHECK(undo::HistoryBytes(history) <= 1001 * perStep);
     CHECK(history.m_Bytes.size() == 1000 * 2 * sizeof(i32));
+}
+
+TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
+{
+    undo::UndoHistory history = undo::CreateHistory();
+    undo_test::Material material;
+    material.m_Layers = { 1, 2 };
+    const undo_test::Material before = material;
+    material.m_Roughness = 0.25f;
+    material.m_Name = "brushed copper";
+    material.m_Layers = { 4, 5, 6 };  // a vector change: needs its FieldInfo again after loading
+    const undo_test::Material after = material;
+    undo::BeginStep(history, "Edit material");
+    undo::RecordReflectedDiff(history, &undo::OBJECT_FIELDS, {}, MaterialType(), &before, &after);
+    undo::EndStep(history);
+
+    const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+    undo::UndoFileContext context = { .m_Domains = domains, .m_Registry = &TestRegistry(), .m_DocumentHash = 5 };
+    std::vector<u8> bytes;
+    REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+    undo::UndoHistory loaded;
+    REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+    for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
+    {
+        CHECK(loaded.m_Changes[i].m_ValueType == history.m_Changes[i].m_ValueType);
+        CHECK(loaded.m_Changes[i].m_Field == history.m_Changes[i].m_Field);
+    }
+    undo_test::Material restarted = after;
+    const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &restarted } };
+    REQUIRE(undo::Undo(loaded, bindings) == undo::UndoError::NONE);
+    CHECK(SameMaterial(restarted, before));
+    REQUIRE(undo::Redo(loaded, bindings) == undo::UndoError::NONE);
+    CHECK(SameMaterial(restarted, after));
+    // Without the registry the types cannot be named: the write refuses instead of saving pointers.
+    context.m_Registry = nullptr;
+    CHECK(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::UNKNOWN_TYPE);
 }

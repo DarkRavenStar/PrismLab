@@ -1,6 +1,6 @@
 # engine/undo/CMakeLists.txt
 # Target engine::undo (the undo tree: steps, changes, payload arena, navigation) and its tests.
-add_library(engine_undo STATIC UndoHistory.cpp UndoReflect.cpp HistoryRows.cpp)
+add_library(engine_undo STATIC UndoHistory.cpp UndoReflect.cpp UndoFile.cpp HistoryRows.cpp)
 add_library(engine::undo ALIAS engine_undo)
 target_include_directories(engine_undo PUBLIC ..)
 target_compile_features(engine_undo PUBLIC cxx_std_20)

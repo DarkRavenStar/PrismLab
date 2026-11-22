@@ -591,7 +591,7 @@ TEST_CASE("RenameReparentAndTransformEditsUndoAndRedo")
     moved.m_Position[0] = 5.0f;
     CHECK(EditSetLocal(scene, history, b, moved));
     CHECK(EditSetVisible(scene, history, b, false));
-    CHECK(history.m_UndoCount == 4);
+    CHECK(undo::StepCount(history.m_Undo) == 5);
 
     NodeRecord record;
     CHECK(UndoEdit(scene, history));  // visibility
@@ -631,7 +631,7 @@ TEST_CASE("GroupedEditsUndoAsOneStep")
     EditReparent(scene, history, b, a);
     EditReparent(scene, history, c, a);
     EditRename(scene, history, a, "group");
-    EndHistoryGroup(history);
+    EndHistoryGroup(scene, history);
     CHECK(EditRename(scene, history, c, "outside"));
     CHECK(UndoEdit(scene, history));  // the lone rename
     CHECK(UndoEdit(scene, history));  // the whole group
@@ -643,6 +643,91 @@ TEST_CASE("GroupedEditsUndoAsOneStep")
     CHECK((ParentOf(scene, b) == a && ParentOf(scene, c) == a));
 }
 
+TEST_CASE("SceneEditsKeepTheOldBranchAndJumpBetweenBranches")
+{
+    SceneTables scene = NewTestScene();
+    SceneHistory history;
+    const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
+    CHECK(EditRename(scene, history, a, "first"));  // step 1
+    CHECK(UndoEdit(scene, history));
+    CHECK(EditRename(scene, history, a, "second"));  // step 2, a branch beside step 1
+    CHECK(undo::StepCount(history.m_Undo) == 3);
+    CHECK(!CanRedo(history));
+    CHECK(JumpToHistoryStep(scene, history, 1));  // across the branch point: undo 2, redo 1
+    NodeRecord record;
+    GetNodeRecord(scene, a, record);
+    CHECK(record.m_Name == "first");
+    CHECK(JumpToHistoryStep(scene, history, 2));
+    GetNodeRecord(scene, a, record);
+    CHECK(record.m_Name == "second");
+    CHECK(!JumpToHistoryStep(scene, history, 99));
+}
+
+TEST_CASE("ContinuedSceneEditsMakeOneStepAndAFreshEditStartsAnother")
+{
+    SceneTables scene = NewTestScene();
+    SceneHistory history;
+    const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
+    LocalTransformComponent local;
+    local.m_Position[0] = 1.0f;
+    CHECK(EditSetLocal(scene, history, a, local));  // the first frame of a drag
+    local.m_Position[0] = 2.0f;
+    CHECK(EditSetLocal(scene, history, a, local, true));
+    local.m_Position[0] = 3.0f;
+    CHECK(EditSetLocal(scene, history, a, local, true));
+    CHECK(undo::StepCount(history.m_Undo) == 2);
+    local.m_Position[0] = 4.0f;
+    CHECK(EditSetLocal(scene, history, a, local));  // not a continuation: a new step
+    CHECK(undo::StepCount(history.m_Undo) == 3);
+    CHECK(UndoEdit(scene, history));
+    NodeRecord record;
+    GetNodeRecord(scene, a, record);
+    CHECK(record.m_Local.m_Position[0] == 3.0f);
+    CHECK(UndoEdit(scene, history));
+    GetNodeRecord(scene, a, record);
+    CHECK(record.m_Local.m_Position[0] == 0.0f);  // the whole drag undone at once
+    CHECK(EditRename(scene, history, a, "typed"));
+    CHECK(EditRename(scene, history, a, "typed text", true));
+    CHECK(UndoEdit(scene, history));
+    GetNodeRecord(scene, a, record);
+    CHECK(record.m_Name == "a");
+}
+
+TEST_CASE("ClearHistoryMakesTheCurrentSceneTheRoot")
+{
+    SceneTables scene = NewTestScene();
+    SceneHistory history;
+    const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
+    CHECK(EditSetVisible(scene, history, a, false));
+    ClearHistory(scene, history);
+    CHECK((!CanUndo(history) && !CanRedo(history) && undo::StepCount(history.m_Undo) == 1));
+    NodeRecord record;
+    GetNodeRecord(scene, a, record);
+    CHECK(!record.m_IsVisible);  // the data stays as it is
+}
+
+TEST_CASE("SceneHistoryPrunesTheOldestStepsPastTheLimit")
+{
+    SceneTables scene = NewTestScene();
+    SceneHistory history;
+    const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
+    undo::SetStepLimit(history.m_Undo, 5);
+    for (u32 i = 1; i <= 20; ++i)
+    {
+        CHECK(EditRename(scene, history, a, "name" + std::to_string(i)));
+    }
+    CHECK(undo::StepCount(history.m_Undo) == 6);  // the root and the five newest edits
+    u32 undone = 0;
+    while (UndoEdit(scene, history))
+    {
+        ++undone;
+    }
+    CHECK(undone == 5);
+    NodeRecord record;
+    GetNodeRecord(scene, a, record);
+    CHECK(record.m_Name == "name15");  // the state the pruned root stands for
+}
+
 TEST_CASE("RefusedReparentRecordsNothing")
 {
     SceneTables scene = NewTestScene();
@@ -651,7 +736,7 @@ TEST_CASE("RefusedReparentRecordsNothing")
     const NodeHandle b = CreateNode(scene, { .m_Parent = a, .m_Name = "b" });
     CHECK(EditReparent(scene, history, a, b) == SceneResult::CYCLE);
     CHECK(EditReparent(scene, history, b, a) == SceneResult::OK);  // already there
-    CHECK(history.m_Edits.empty());
+    CHECK(undo::StepCount(history.m_Undo) == 1);
 }
 
 // ------------------------------------------------------------------------------------------------ model links

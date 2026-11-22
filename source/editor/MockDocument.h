@@ -156,7 +156,7 @@ private:
     const char* m_Name;
     MockGraphRows m_Rows;
     MockGraphRows m_Before;  // the rows when the open edit began (scratch of EditScope)
-    undo::UndoHistory m_History = undo::CreateHistory();
+    undo::UndoHistory m_History = undo::CreateHistory(undo::DEFAULT_STEP_LIMIT);
     u32 m_Revision = 0;
 };
 }  // namespace editor

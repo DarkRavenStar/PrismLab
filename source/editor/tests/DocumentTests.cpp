@@ -302,6 +302,16 @@ TEST_CASE("MockDocumentAppliesFieldEdits")
     CHECK(mock->View().m_Nodes[0].m_Width != WIDTH_A);
 }
 
+TEST_CASE("MockDocumentRefusesAnUnknownNodeKind")
+{
+    std::unique_ptr<IDocument> mock = MakeSceneWithBackend("empty", false);
+    REQUIRE(mock != nullptr);
+    const size_t nodeCount = mock->View().m_Nodes.size();
+    CHECK(mock->AddNode(ui::INVALID_INDEX, { 0.0f, 0.0f }) == ui::INVALID_INDEX);  // what FindNodeType gives for a misspelt name
+    CHECK(mock->AddNode(0xfffffu, { 0.0f, 0.0f }) == ui::INVALID_INDEX);
+    CHECK(mock->View().m_Nodes.size() == nodeCount);
+}
+
 // ------------------------------------------------------------------------------------------------ saves, load diagnostics, history
 namespace
 {
@@ -596,4 +606,48 @@ TEST_CASE("MoveLinkIsOneUndoStep")
     CHECK(std::string(document->UndoLabel()) == "Move link");
     REQUIRE(document->Undo());  // one Undo returns to the start: the remove and the add were one step
     CHECK(WriteDocumentText(TestRegistry(), DescribeDocumentFile(*document)) == before);
+}
+
+// The undo file beside a document: written and read back through the platform file layer, refused when the document state differs.
+TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
+{
+    struct Counter
+    {
+        i32 m_Value = 0;
+    };
+    undo::UndoHistory history = undo::CreateHistory();
+    Counter counter;
+    const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+    for (i32 value = 1; value <= 3; ++value)
+    {
+        undo::BeginStep(history, "Set", undo::NO_COALESCE_KEY);
+        undo::ChangeDesc desc;
+        desc.m_Domain = &undo::OBJECT_FIELDS;
+        desc.m_Path = "m_Value";
+        const i32 oldValue = counter.m_Value;
+        counter.m_Value = value;
+        undo::RecordChange(history, desc, { reinterpret_cast<const u8*>(&oldValue), sizeof(i32) }, { reinterpret_cast<const u8*>(&value), sizeof(i32) });
+        undo::EndStep(history);
+    }
+    undo::Undo(history, bindings);
+    const std::filesystem::path directory = std::filesystem::temp_directory_path() / "prismlab_undo_file_test";
+    std::filesystem::create_directories(directory);
+    const std::string documentPath = (directory / "wall.prismdoc").string();
+    const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+    undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 77 };
+
+    std::string error;
+    CHECK(UndoFilePath(documentPath.c_str()) == documentPath + UNDO_FILE_SUFFIX);
+    REQUIRE(SaveUndoFile(history, context, documentPath.c_str(), &error));
+    undo::UndoHistory loaded;
+    REQUIRE(LoadUndoFile(loaded, context, documentPath.c_str(), &error));
+    CHECK((undo::StepCount(loaded) == 4 && loaded.m_Current == 2 && undo::CanRedo(loaded)));
+
+    context.m_DocumentHash = 78;  // the document was edited elsewhere
+    undo::UndoHistory refused = undo::CreateHistory();
+    CHECK(!LoadUndoFile(refused, context, documentPath.c_str(), &error));
+    CHECK(error.find("DOCUMENT_CHANGED") != std::string::npos);
+    CHECK(undo::StepCount(refused) == 1);
+    std::filesystem::remove_all(directory);
+    CHECK(!LoadUndoFile(refused, context, documentPath.c_str(), &error));  // no file
 }

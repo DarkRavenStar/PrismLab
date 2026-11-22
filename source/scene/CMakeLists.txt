@@ -4,7 +4,7 @@
 add_library(prismlab_scene STATIC Scene.cpp SceneHistory.cpp ModelScene.cpp SceneJson.cpp)
 add_library(prismlab::scene ALIAS prismlab_scene)
 target_include_directories(prismlab_scene PUBLIC ..)
-target_link_libraries(prismlab_scene PUBLIC prismlab::render_core engine::core engine::jobs engine::reflect engine::platform)
+target_link_libraries(prismlab_scene PUBLIC prismlab::render_core engine::undo engine::core engine::jobs engine::reflect engine::platform)
 if(PRISMLAB_WITH_ENTITIES)
     # The entity store backend: EntityScene (lights, cameras, probes, selection tags, extraction) and the mirror SceneBackend::ENTITIES runs on.
     target_sources(prismlab_scene PRIVATE entities/EntityScene.cpp entities/EntitySystems.cpp entities/EntityMirror.cpp)

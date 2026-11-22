@@ -21,6 +21,10 @@ u32 AddSceneNode(MockDocument& document, const char* kindName, f32 x, f32 y, u32
 {
     const u32 kindIndex = FindNodeType(kindName);
     const u32 node = document.AddNode(kindIndex, { x, y });
+    if (node == ui::INVALID_INDEX)
+    {
+        return node;  // a misspelt kind name adds nothing
+    }
     document.Rows().m_Nodes[node].m_Flags |= flags;
     return node;
 }

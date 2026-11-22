@@ -1,93 +1,167 @@
 // source/scene/SceneHistory.cpp
-// Scene edit history: record, undo, redo. Paradigm: DOD (free functions over the public SceneHistory).
+// Scene edit history on the undo tree: record, undo, redo. Paradigm: DOD (free functions over the public SceneHistory; the
+// changes are rows of engine/undo, applied by one function per domain).
 #include "SceneHistory.h"
 
 #include <cstring>
+#include <span>
+#include <string>
 
 namespace scene
 {
 namespace
 {
+const char* const SCENE_OP_NAMES[] = { "RENAME", "REPARENT", "SET_LOCAL", "SET_VISIBLE" };
+
+// Labels of the steps the edits make (the History panel shows them).
+constexpr const char* LABEL_RENAME = "Rename";
+constexpr const char* LABEL_REPARENT = "Reparent";
+constexpr const char* LABEL_SET_LOCAL = "Edit transform";
+constexpr const char* LABEL_SET_VISIBLE = "Toggle visibility";
+constexpr const char* LABEL_GROUP = "Edit scene";
+
+// Coalesce key of a drag or of typing: the op in the top 4 bits, the node's generation below it, its slot in the low 32 bits.
+// Equal keys on consecutive edits merge into one step; a collision only merges the steps (each change keeps its own target).
+constexpr u32 COALESCE_OP_SHIFT = 60;
+constexpr u32 COALESCE_GENERATION_SHIFT = 32;
+constexpr u32 COALESCE_GENERATION_MASK = 0x0fffffffu;
+
+u64 CoalesceKey(SceneChangeOp op, NodeHandle node)
+{
+    return ((static_cast<u64>(op) + 1) << COALESCE_OP_SHIFT) |
+           (static_cast<u64>(node.m_Generation & COALESCE_GENERATION_MASK) << COALESCE_GENERATION_SHIFT) | node.m_Index;
+}
+
 bool SameLocal(const LocalTransformComponent& a, const LocalTransformComponent& b)
 {
     return std::memcmp(&a, &b, sizeof(LocalTransformComponent)) == 0;
 }
 
-u32 AddString(SceneHistory& history, const std::string& text)
+std::span<const u8> BytesOf(const void* value, std::size_t size)
 {
-    history.m_Strings.push_back(text);
-    return static_cast<u32>(history.m_Strings.size() - 1);
+    return { static_cast<const u8*>(value), size };
 }
 
-// Starts a record: drops the redo tail (its strings stay in m_Strings until ClearHistory) and stamps the open group.
-SceneEdit& PushEdit(SceneHistory& history, EditType kind, NodeHandle node)
+undo::ChangeDesc DescribeChange(SceneChangeOp op, NodeHandle node, const char* path)
 {
-    if (history.m_UndoCount < history.m_Edits.size())
-    {
-        history.m_Edits.resize(history.m_UndoCount);
-    }
-    SceneEdit edit;
-    edit.m_Type = kind;
-    edit.m_GroupId = history.m_GroupDepth > 0 ? history.m_OpenGroupId : 0;
-    edit.m_Node = node;
-    history.m_Edits.push_back(edit);
-    ++history.m_UndoCount;
-    return history.m_Edits.back();
+    undo::ChangeDesc desc;
+    desc.m_Domain = &SCENE_CHANGES;
+    desc.m_Op = static_cast<u16>(op);
+    desc.m_TargetIndex = node.m_Index;
+    desc.m_TargetGeneration = node.m_Generation;
+    desc.m_Path = path;
+    return desc;
 }
 
-// The newest edit when it is `kind` on `node`, nothing was undone since and it is not in a group: the one a continuation extends.
-SceneEdit* FindContinuable(SceneHistory& history, EditType kind, NodeHandle node)
+undo::DomainBinding Binding(SceneTables& scene)
 {
-    if (history.m_UndoCount == 0 || history.m_UndoCount != history.m_Edits.size())
-    {
-        return nullptr;
-    }
-    SceneEdit& last = history.m_Edits.back();
-    return last.m_Type == kind && last.m_Node == node && last.m_GroupId == 0 ? &last : nullptr;
+    return { .m_Domain = &SCENE_CHANGES, .m_Context = &scene };
 }
 
-// Applies one edit forwards (isRedo) or backwards. A dead node skips the edit.
-void Apply(SceneTables& scene, const SceneHistory& history, const SceneEdit& edit, bool isRedo)
+// One edit = one step holding one change. With a nonzero key the step merges with the previous one of the same key.
+void RecordEdit
+(
+    SceneTables& scene,
+    SceneHistory& history,
+    const char* label,
+    u64 coalesceKey,
+    const undo::ChangeDesc& desc,
+    std::span<const u8> oldBytes,
+    std::span<const u8> newBytes
+)
 {
-    switch (edit.m_Type)
+    undo::BeginStep(history.m_Undo, label, coalesceKey);
+    undo::RecordChange(history.m_Undo, desc, oldBytes, newBytes);
+    undo::EndStep(history.m_Undo);
+    const undo::DomainBinding bindings[] = { Binding(scene) };
+    undo::PruneHistory(history.m_Undo, bindings);  // a no-op inside a group (the step is still open)
+}
+
+// The first edit of a drag must not merge into an older step of the same key: that step stops coalescing before the new one.
+u64 PrepareCoalescing(SceneHistory& history, SceneChangeOp op, NodeHandle node, bool isContinuation)
+{
+    if (!isContinuation)
     {
-        case EditType::RENAME:
-            SetName(scene, edit.m_Node, history.m_Strings[isRedo ? edit.m_NameAfter : edit.m_NameBefore]);
-            break;
-        case EditType::REPARENT:
-            SetParent(scene, edit.m_Node, isRedo ? edit.m_ParentAfter : edit.m_ParentBefore);
-            break;
-        case EditType::SET_LOCAL:
-            SetLocal(scene, edit.m_Node, isRedo ? edit.m_LocalAfter : edit.m_LocalBefore);
-            break;
-        case EditType::SET_VISIBLE:
-            SetVisible(scene, edit.m_Node, isRedo ? edit.m_VisibleAfter : edit.m_VisibleBefore);
+        undo::EndCoalescing(history.m_Undo);
+    }
+    return CoalesceKey(op, node);
+}
+
+// Writes one side of a change into the scene. A node that died since is skipped (the history is cleared where nodes die, so
+// this is a guard, not a path).
+undo::UndoError ApplySceneChange(void* context, const undo::UndoHistory& history, const undo::UndoChange& change, undo::ApplyDirection direction)
+{
+    SceneTables& scene = *static_cast<SceneTables*>(context);
+    const NodeHandle node = { .m_Index = change.m_TargetIndex, .m_Generation = change.m_TargetGeneration };
+    if (!IsAlive(scene, node))
+    {
+        return undo::UndoError::NONE;
+    }
+    const std::span<const u8> bytes = undo::BytesToWrite(history, change, direction);
+    switch (static_cast<SceneChangeOp>(change.m_Op))
+    {
+        case SceneChangeOp::RENAME:
+            SetName(scene, node, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+            return undo::UndoError::NONE;
+        case SceneChangeOp::REPARENT:
+        {
+            if (bytes.size() != sizeof(NodeHandle))
+            {
+                return undo::UndoError::APPLY_FAILED;
+            }
+            NodeHandle parent;
+            std::memcpy(&parent, bytes.data(), sizeof(parent));
+            SetParent(scene, node, parent);
+            return undo::UndoError::NONE;
+        }
+        case SceneChangeOp::SET_LOCAL:
+        {
+            if (bytes.size() != sizeof(LocalTransformComponent))
+            {
+                return undo::UndoError::APPLY_FAILED;
+            }
+            LocalTransformComponent local;
+            std::memcpy(&local, bytes.data(), sizeof(local));
+            SetLocal(scene, node, local);
+            return undo::UndoError::NONE;
+        }
+        case SceneChangeOp::SET_VISIBLE:
+            if (bytes.size() != 1)
+            {
+                return undo::UndoError::APPLY_FAILED;
+            }
+            SetVisible(scene, node, bytes[0] != 0);
+            return undo::UndoError::NONE;
+        case SceneChangeOp::COUNT:
             break;
     }
+    return undo::UndoError::APPLY_FAILED;
 }
 }  // namespace
 
+const undo::ChangeDomain SCENE_CHANGES = {
+    .m_Name = "scene",
+    .m_OpNames = SCENE_OP_NAMES,
+    .m_OpCount = static_cast<u32>(SceneChangeOp::COUNT),
+    .m_Apply = &ApplySceneChange,
+};
+
 void BeginHistoryGroup(SceneHistory& history)
 {
-    if (history.m_GroupDepth++ == 0)
-    {
-        history.m_OpenGroupId = history.m_NextGroupId++;
-    }
+    undo::BeginStep(history.m_Undo, LABEL_GROUP);
 }
 
-void EndHistoryGroup(SceneHistory& history)
+void EndHistoryGroup(SceneTables& scene, SceneHistory& history)
 {
-    if (history.m_GroupDepth > 0)
-    {
-        --history.m_GroupDepth;
-    }
+    undo::EndStep(history.m_Undo);
+    const undo::DomainBinding bindings[] = { Binding(scene) };
+    undo::PruneHistory(history.m_Undo, bindings);
 }
 
-void ClearHistory(SceneHistory& history)
+void ClearHistory(SceneTables& scene, SceneHistory& history)
 {
-    history.m_Edits.clear();
-    history.m_Strings.clear();
-    history.m_UndoCount = 0;
+    const undo::DomainBinding bindings[] = { Binding(scene) };
+    undo::ClearHistory(history.m_Undo, bindings);
 }
 
 bool EditRename(SceneTables& scene, SceneHistory& history, NodeHandle node, const std::string& name, bool isContinuation)
@@ -97,16 +171,17 @@ bool EditRename(SceneTables& scene, SceneHistory& history, NodeHandle node, cons
     {
         return false;
     }
-    if (SceneEdit* last = isContinuation ? FindContinuable(history, EditType::RENAME, node) : nullptr)
-    {
-        history.m_Strings[last->m_NameAfter] = name;
-        return SetName(scene, node, name);
-    }
-    const u32 nameBefore = AddString(history, before.m_Name);
-    const u32 nameAfter = AddString(history, name);
-    SceneEdit& edit = PushEdit(history, EditType::RENAME, node);
-    edit.m_NameBefore = nameBefore;
-    edit.m_NameAfter = nameAfter;
+    const u64 key = PrepareCoalescing(history, SceneChangeOp::RENAME, node, isContinuation);
+    RecordEdit
+    (
+        scene,
+        history,
+        LABEL_RENAME,
+        key,
+        DescribeChange(SceneChangeOp::RENAME, node, "name"),
+        BytesOf(before.m_Name.data(), before.m_Name.size()),
+        BytesOf(name.data(), name.size())
+    );
     return SetName(scene, node, name);
 }
 
@@ -116,9 +191,16 @@ SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle n
     const SceneResult result = SetParent(scene, node, parent);
     if (result == SceneResult::OK && !(before == parent))
     {
-        SceneEdit& edit = PushEdit(history, EditType::REPARENT, node);
-        edit.m_ParentBefore = before;
-        edit.m_ParentAfter = parent;
+        RecordEdit
+        (
+            scene,
+            history,
+            LABEL_REPARENT,
+            undo::NO_COALESCE_KEY,
+            DescribeChange(SceneChangeOp::REPARENT, node, "parent"),
+            BytesOf(&before, sizeof(before)),
+            BytesOf(&parent, sizeof(parent))
+        );
     }
     return result;
 }
@@ -130,14 +212,17 @@ bool EditSetLocal(SceneTables& scene, SceneHistory& history, NodeHandle node, co
     {
         return false;
     }
-    if (SceneEdit* last = isContinuation ? FindContinuable(history, EditType::SET_LOCAL, node) : nullptr)
-    {
-        last->m_LocalAfter = local;
-        return SetLocal(scene, node, local);
-    }
-    SceneEdit& edit = PushEdit(history, EditType::SET_LOCAL, node);
-    edit.m_LocalBefore = before.m_Local;
-    edit.m_LocalAfter = local;
+    const u64 key = PrepareCoalescing(history, SceneChangeOp::SET_LOCAL, node, isContinuation);
+    RecordEdit
+    (
+        scene,
+        history,
+        LABEL_SET_LOCAL,
+        key,
+        DescribeChange(SceneChangeOp::SET_LOCAL, node, "local"),
+        BytesOf(&before.m_Local, sizeof(before.m_Local)),
+        BytesOf(&local, sizeof(local))
+    );
     return SetLocal(scene, node, local);
 }
 
@@ -148,50 +233,54 @@ bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, 
     {
         return false;
     }
-    SceneEdit& edit = PushEdit(history, EditType::SET_VISIBLE, node);
-    edit.m_VisibleBefore = before.m_IsVisible;
-    edit.m_VisibleAfter = isVisible;
+    const u8 oldByte = before.m_IsVisible ? 1 : 0;
+    const u8 newByte = isVisible ? 1 : 0;
+    RecordEdit
+    (
+        scene,
+        history,
+        LABEL_SET_VISIBLE,
+        undo::NO_COALESCE_KEY,
+        DescribeChange(SceneChangeOp::SET_VISIBLE, node, "visible"),
+        BytesOf(&oldByte, 1),
+        BytesOf(&newByte, 1)
+    );
     return SetVisible(scene, node, isVisible);
 }
 
 bool CanUndo(const SceneHistory& history)
 {
-    return history.m_UndoCount > 0;
+    return undo::CanUndo(history.m_Undo);
 }
 
 bool CanRedo(const SceneHistory& history)
 {
-    return history.m_UndoCount < history.m_Edits.size();
+    return undo::CanRedo(history.m_Undo);
 }
 
 bool UndoEdit(SceneTables& scene, SceneHistory& history)
 {
-    if (!CanUndo(history))
+    if (!undo::CanUndo(history.m_Undo))
     {
         return false;
     }
-    const u32 group = history.m_Edits[history.m_UndoCount - 1].m_GroupId;
-    do
-    {
-        --history.m_UndoCount;
-        Apply(scene, history, history.m_Edits[history.m_UndoCount], false);
-    } while (group != 0 && history.m_UndoCount > 0 && history.m_Edits[history.m_UndoCount - 1].m_GroupId == group);
-    return true;
+    const undo::DomainBinding bindings[] = { Binding(scene) };
+    return undo::Undo(history.m_Undo, bindings) == undo::UndoError::NONE;
 }
 
 bool RedoEdit(SceneTables& scene, SceneHistory& history)
 {
-    if (!CanRedo(history))
+    if (!undo::CanRedo(history.m_Undo))
     {
         return false;
     }
-    const u32 group = history.m_Edits[history.m_UndoCount].m_GroupId;
-    do
-    {
-        Apply(scene, history, history.m_Edits[history.m_UndoCount], true);
-        ++history.m_UndoCount;
-    } while (group != 0 && history.m_UndoCount < history.m_Edits.size() &&
-             history.m_Edits[history.m_UndoCount].m_GroupId == group);
-    return true;
+    const undo::DomainBinding bindings[] = { Binding(scene) };
+    return undo::Redo(history.m_Undo, bindings) == undo::UndoError::NONE;
+}
+
+bool JumpToHistoryStep(SceneTables& scene, SceneHistory& history, u32 step)
+{
+    const undo::DomainBinding bindings[] = { Binding(scene) };
+    return undo::JumpToStep(history.m_Undo, bindings, step) == undo::UndoError::NONE;
 }
 }  // namespace scene

@@ -18,7 +18,7 @@ The editor's Outliner panel ([source/editor/OutlinerPanel.h](../editor/OutlinerP
 |---|---|
 | [Transform.h](Transform.h) | `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine` |
 | [Scene.h](Scene.h) / [Scene.cpp](Scene.cpp) | `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks |
-| [SceneHistory.h](SceneHistory.h) / [SceneHistory.cpp](SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility; groups |
+| [SceneHistory.h](SceneHistory.h) / [SceneHistory.cpp](SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups |
 | [ModelScene.h](ModelScene.h) / [ModelScene.cpp](ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
 | [entities/EntityScene.h](entities/EntityScene.h) / [entities/EntityScene.cpp](entities/EntityScene.cpp) | `EntityScene`: the same scene on `engine/entities` (objects as entities; lights, cameras, probes and meshes as optional components; `SelectedTag` / `HoveredTag` tags; destroy cascade; extraction into the renderer's `InstanceTable`) |
 | [entities/EntityComponents.h](entities/EntityComponents.h), [entities/EntitySystems.h](entities/EntitySystems.h) / [entities/EntitySystems.cpp](entities/EntitySystems.cpp) | its components, stages and systems (destroy cascade, hierarchy pass, extraction) |
@@ -147,7 +147,7 @@ scene::SetSelected(scene, child, true);  scene::CollectSelection(scene, handles)
 scene::SceneCheck check = scene::CheckInvariants(scene);       // after a flush; used by the tests
 ```
 
-Undo / redo (structural changes that remove or create nodes clear the history, because older steps hold handles):
+Undo / redo on the undo tree of engine/undo (`history.m_Undo`; undoing and then editing keeps the old branch; structural changes that remove or create nodes clear the history, because older steps hold handles):
 
 ```cpp
 #include <scene/SceneHistory.h>
@@ -155,8 +155,9 @@ scene::SceneHistory history;
 scene::BeginHistoryGroup(history);                             // optional: one undo step for several edits
 scene::EditReparent(scene, history, child, newParent);
 scene::EditRename(scene, history, child, "Wheel");
-scene::EndHistoryGroup(history);
+scene::EndHistoryGroup(scene, history);
 scene::UndoEdit(scene, history);  scene::RedoEdit(scene, history);
+scene::JumpToHistoryStep(scene, history, 3);                   // any step of the tree
 ```
 
 glTF and the renderer:
@@ -197,7 +198,7 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
   - Size-check it in `CheckSavedColumns`.
 - A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](Scene.cpp).
   Rows of one level are independent, so a row may read its parent's row and write only its own.
-- A new undoable edit: a `EditType` value, its fields in `SceneEdit`, a case in `Apply` and an `Edit...` function in [SceneHistory.cpp](SceneHistory.cpp).
+- A new undoable edit: a `SceneChangeOp` value (and its name in `SCENE_OP_NAMES`), a case in `ApplySceneChange` and an `Edit...` function in [SceneHistory.cpp](SceneHistory.cpp).
 
 ## Run it by hand
 

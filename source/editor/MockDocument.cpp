@@ -135,6 +135,8 @@ MockDocument::EditScope::~EditScope()
         undo::RecordChange(history, desc, JoinTitles(before.m_FrameTitles), JoinTitles(after.m_FrameTitles));
     }
     undo::EndStep(history);
+    const undo::DomainBinding bindings[] = { m_Document.Binding() };
+    undo::PruneHistory(history, bindings);  // past DEFAULT_STEP_LIMIT the oldest states go
     ++m_Document.m_Revision;
 }
 
@@ -182,6 +184,10 @@ bool MockDocument::Redo()
 
 u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
 {
+    if (kindIndex >= MockNodeTypes().size())
+    {
+        return ui::INVALID_INDEX;  // an unknown kind name gives an invalid kind index (FindNodeType): refuse it, as GraphDocument does
+    }
     const NodeType& kind = MockNodeTypes()[kindIndex];
     const EditScope edit(*this, "Add node");
     ui::NodeRow node;

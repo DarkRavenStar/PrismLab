@@ -3,6 +3,7 @@
 
 #include <cstdio>
 
+#include "core/Hash.h"
 #include "editor/Workspace.h"
 #include "platform/FileRead.h"
 #include "platform/FileWrite.h"
@@ -261,6 +262,54 @@ bool ReadDocumentText(const reflect::Registry& registry, std::string_view text, 
         return false;
     }
     file = std::move(parsed);
+    return true;
+}
+
+std::string UndoFilePath(const char* documentPath)
+{
+    return std::string(documentPath) + UNDO_FILE_SUFFIX;
+}
+
+u64 HashDocumentState(const reflect::Registry& registry, const DocumentFile& file)
+{
+    const std::string text = WriteDocumentText(registry, file);
+    return core::HashBytes64(text.data(), text.size());
+}
+
+bool SaveUndoFile(const undo::UndoHistory& history, const undo::UndoFileContext& context, const char* documentPath, std::string* error)
+{
+    std::vector<u8> bytes;
+    const undo::UndoFileStatus written = undo::WriteHistory(history, context, bytes);
+    if (written != undo::UndoFileStatus::OK)
+    {
+        SetError(error, std::string("cannot save the undo history (") + undo::GetUndoFileStatusName(written) + ")");
+        return false;
+    }
+    const std::string path = UndoFilePath(documentPath);
+    const platform::PlatformStatus status = platform::WriteFileAtomically(path.c_str(), bytes);
+    if (status != platform::PlatformStatus::OK)
+    {
+        SetError(error, "cannot write " + path + " (" + platform::GetPlatformStatusName(status) + ")");
+        return false;
+    }
+    return true;
+}
+
+bool LoadUndoFile(undo::UndoHistory& history, const undo::UndoFileContext& context, const char* documentPath, std::string* error)
+{
+    const std::string path = UndoFilePath(documentPath);
+    std::vector<u8> bytes;
+    if (platform::ReadWholeFile(path.c_str(), bytes) != platform::PlatformStatus::OK)
+    {
+        SetError(error, "cannot read " + path);
+        return false;
+    }
+    const undo::UndoFileStatus status = undo::ReadHistory(bytes, context, history);
+    if (status != undo::UndoFileStatus::OK)
+    {
+        SetError(error, path + ": " + undo::GetUndoFileStatusName(status));
+        return false;
+    }
     return true;
 }
 

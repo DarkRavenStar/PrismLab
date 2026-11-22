@@ -2,8 +2,10 @@
 // Starts engine_platform_crash_child, which crashes on purpose, and inspects the exit reason and the crash file it
 // leaves. The child runs with no console window and must never show an error dialog; a dialog would hang this test.
 // Windows checks the minidump's own structure; Linux checks the text report.
+#include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -261,6 +263,83 @@ TEST_CASE("crash handler: installing twice is refused and uninstalling frees the
 
     REQUIRE(platform::InstallCrashHandler(desc, first) == platform::PlatformStatus::OK);
     platform::UninstallCrashHandler(first);
+#endif
+}
+
+#if PLATFORM_HAS_LINUX_KERNEL
+namespace
+{
+    // Counts blocks handed out and not yet returned, so a test can tell whether uninstall freed the alternate signal stacks.
+    struct CountingHeap
+    {
+        int m_Outstanding = 0;
+    };
+
+    void* CountingAllocate(void* context, u64 size, u64)
+    {
+        ++static_cast<CountingHeap*>(context)->m_Outstanding;
+        return std::calloc(1, static_cast<size_t>(size));
+    }
+
+    bool CountingResize(void*, void*, u64, u64, u64)
+    {
+        return false;
+    }
+
+    void CountingFree(void* context, void* memory, u64, u64)
+    {
+        --static_cast<CountingHeap*>(context)->m_Outstanding;
+        std::free(memory);
+    }
+
+    const core::AllocatorFunctions COUNTING_FUNCTIONS = { CountingAllocate, CountingResize, CountingFree, nullptr };
+}  // namespace
+#endif
+
+TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still has registered")
+{
+#if PLATFORM_HAS_LINUX_KERNEL
+    const std::string folderText = std::filesystem::temp_directory_path().generic_string();
+    for (const bool hasLiveWorker : { false, true })
+    {
+        CountingHeap heap;
+        platform::CrashHandlerDesc desc;
+        desc.m_OutputDirectory = folderText.c_str();
+        desc.m_Allocator = { &heap, &COUNTING_FUNCTIONS };
+        platform::CrashHandler handler;
+        REQUIRE(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::OK);
+
+        std::atomic<bool> isRegistered{ false };
+        std::atomic<bool> mayExit{ false };
+        std::thread worker;
+        if (hasLiveWorker)
+        {
+            worker = std::thread(
+                [&]
+                {
+                    platform::RegisterThreadForCrashHandling(handler);
+                    isRegistered.store(true);
+                    while (!mayExit.load())
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    }
+                }
+            );
+            while (!isRegistered.load())
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        }
+
+        platform::UninstallCrashHandler(handler);
+        // Free of a live worker's stack would let a late signal write into freed memory: exactly one block (the stacks) stays.
+        CHECK(heap.m_Outstanding == (hasLiveWorker ? 1 : 0));
+        mayExit.store(true);
+        if (worker.joinable())
+        {
+            worker.join();
+        }
+    }
 #endif
 }
 

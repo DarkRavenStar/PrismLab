@@ -1011,6 +1011,19 @@ void DestroySampler(Device& device, SamplerHandle handle)
 
 void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* out)
 {
+    // The copy is recorded at EndFrame with this size: one past the buffer's end is an out-of-range copy command (undefined
+    // on the GPU), so it is refused here, where the caller still gets a log line with the numbers.
+    const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, source);
+    if (resource == nullptr || size > resource->m_Size)
+    {
+        CORE_LOG_ERROR
+        (
+            "render: readback of %u bytes refused: %s",
+            size,
+            resource == nullptr ? "the buffer does not exist" : "the buffer is smaller"
+        );
+        return;
+    }
     device.m_BufferReadbacks.push_back({ source, size, out });
 }
 
@@ -1242,6 +1255,20 @@ u8* ReserveRing(Device& device, u32 size, u32& start)
 
 void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size)
 {
+    // offset + size in u64 (two u32 values can wrap) against the buffer's own size: the copy is recorded later, so a bad range
+    // would otherwise only show up as a GPU fault or a write into a neighbouring allocation.
+    const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, destination);
+    if (resource == nullptr || static_cast<u64>(offset) + size > resource->m_Size)
+    {
+        CORE_LOG_ERROR
+        (
+            "render: upload of %u bytes at offset %u refused: %s",
+            size,
+            offset,
+            resource == nullptr ? "the buffer does not exist" : "it is past the end of the buffer"
+        );
+        return nullptr;
+    }
     u32 start = 0;
     u8* target = ReserveRing(device, size, start);
     if (target == nullptr)
@@ -1374,18 +1401,26 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
                                                        .size = downloadBytes,
                                                        .props = 0 };
         download = SDL_CreateGPUTransferBuffer(device.m_Native, &info);
-        SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
-        SDL_GPUTextureRegion region = {};
-        region.texture = readbackTexture->m_Native;
-        region.w = readbackTexture->m_Width;
-        region.h = readbackTexture->m_Height;
-        region.d = 1;
-        const SDL_GPUTextureTransferInfo destination = { .transfer_buffer = download,
-                                                         .offset = 0,
-                                                         .pixels_per_row = readbackTexture->m_Width,
-                                                         .rows_per_layer = readbackTexture->m_Height };
-        SDL_DownloadFromGPUTexture(pass, &region, &destination);
-        SDL_EndGPUCopyPass(pass);
+        if (download == nullptr)
+        {
+            // SDL checks its arguments for NULL only in debug builds: the copy is skipped, not recorded with a null object.
+            CORE_LOG_ERROR("render: the readback transfer buffer of %u bytes failed: %s", downloadBytes, SDL_GetError());
+        }
+        else
+        {
+            SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
+            SDL_GPUTextureRegion region = {};
+            region.texture = readbackTexture->m_Native;
+            region.w = readbackTexture->m_Width;
+            region.h = readbackTexture->m_Height;
+            region.d = 1;
+            const SDL_GPUTextureTransferInfo destination = { .transfer_buffer = download,
+                                                             .offset = 0,
+                                                             .pixels_per_row = readbackTexture->m_Width,
+                                                             .rows_per_layer = readbackTexture->m_Height };
+            SDL_DownloadFromGPUTexture(pass, &region, &destination);
+            SDL_EndGPUCopyPass(pass);
+        }
     }
     // Queued buffer readbacks: one download transfer buffer each, copied in one copy pass.
     std::vector<SDL_GPUTransferBuffer*> bufferDownloads;
@@ -1397,11 +1432,18 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
             const SDL_GPUTransferBufferCreateInfo info = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
                                                            .size = readback.m_Size,
                                                            .props = 0 };
-            SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(device.m_Native, &info);
+            // Same skip rules as native Vulkan (VulkanCommands.cpp): a source destroyed since the request, an empty size or a
+            // transfer buffer that failed record nothing. The slot stays (nullptr) so index i still matches the request.
+            SDL_GPUBuffer* sourceNative = GetNative(device, readback.m_Source);
+            SDL_GPUTransferBuffer* transfer =
+                sourceNative != nullptr && readback.m_Size != 0 ? SDL_CreateGPUTransferBuffer(device.m_Native, &info) : nullptr;
             bufferDownloads.push_back(transfer);
-            const SDL_GPUBufferRegion source = { .buffer = GetNative(device, readback.m_Source),
-                                                 .offset = 0,
-                                                 .size = readback.m_Size };
+            if (transfer == nullptr)
+            {
+                CORE_LOG_ERROR("render: a buffer readback of %u bytes was skipped", readback.m_Size);
+                continue;
+            }
+            const SDL_GPUBufferRegion source = { .buffer = sourceNative, .offset = 0, .size = readback.m_Size };
             const SDL_GPUTransferBufferLocation destination = { .transfer_buffer = transfer, .offset = 0 };
             SDL_DownloadFromGPUBuffer(pass, &source, &destination);
         }
@@ -1418,6 +1460,10 @@ bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorR
     for (size_t i = 0; i < bufferDownloads.size(); ++i)
     {
         const BufferReadback& readback = device.m_BufferReadbacks[i];
+        if (bufferDownloads[i] == nullptr)
+        {
+            continue;  // skipped above
+        }
         if (isSubmitted && readback.m_Destination != nullptr)
         {
             const void* mapped = SDL_MapGPUTransferBuffer(device.m_Native, bufferDownloads[i], false);

@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 
 #include "platform/WidePath.h"
 
@@ -166,7 +167,16 @@ namespace platform
             bytes,
             [](std::vector<u8>& vector, u64 count)
             {
-                vector.resize(static_cast<size_t>(count));
+                // The STL containers report a failed allocation by throwing; ReadInto holds an open FILE and reports
+                // OUT_OF_MEMORY as a status, so the exception stops here instead of leaking the file.
+                try
+                {
+                    vector.resize(static_cast<size_t>(count));
+                }
+                catch (const std::exception&)  // bad_alloc, length_error
+                {
+                    return false;
+                }
                 return true;
             },
             [](std::vector<u8>& vector) { return vector.data(); }
@@ -180,7 +190,16 @@ namespace platform
             text,
             [](std::string& string, u64 count)
             {
-                string.resize(static_cast<size_t>(count));
+                // The STL containers report a failed allocation by throwing; ReadInto holds an open FILE and reports
+                // OUT_OF_MEMORY as a status, so the exception stops here instead of leaking the file.
+                try
+                {
+                    string.resize(static_cast<size_t>(count));
+                }
+                catch (const std::exception&)  // bad_alloc, length_error
+                {
+                    return false;
+                }
                 return true;
             },
             [](std::string& string) { return reinterpret_cast<u8*>(string.data()); }

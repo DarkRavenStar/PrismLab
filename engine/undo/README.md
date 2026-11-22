@@ -114,6 +114,10 @@ Navigation and `EndCoalescing` (mouse release) end the merge.
 - [gdb/undo_printers.py](gdb/undo_printers.py) shows the same rows in GDB.
   Load it with `source engine/undo/gdb/undo_printers.py`, or in a VS Code `cppdbg` launch configuration:
   `"setupCommands": [{ "text": "source ${workspaceFolder}/engine/undo/gdb/undo_printers.py" }]`.
+- [lldb/undo_formatters.py](lldb/undo_formatters.py) shows the same rows in LLDB (macOS, Android Studio, CodeLLDB, lldb-dap).
+  Load it with `command script import engine/undo/lldb/undo_formatters.py`, or for CodeLLDB in a launch configuration:
+  `"initCommands": ["command script import ${workspaceFolder}/engine/undo/lldb/undo_formatters.py"]`.
+  It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I engine/undo/lldb/undo_formatters.py --selftest` checks the row texts without a debugger.
 - Without either, the rows still read: labels and paths are char arrays, names are one pointer away.
 
 ## The history panel ([HistoryRows.h](HistoryRows.h))
@@ -136,11 +140,16 @@ The panel only draws them.
 
 ## Limits
 
-- No branch is ever dropped.
-  Memory grows with the edits made until `ClearHistory`; there is no step limit yet.
-  Payload offsets are 32-bit, so the arena must stay below 4 GB.
-- The history is not saved with the document.
-  It holds pointers to static domain and type tables, which are only valid in the running program.
+- Branches are dropped only by pruning.
+  `m_StepLimit` (`SetStepLimit`, `CreateHistory(limit)`; 0 = unlimited, `DEFAULT_STEP_LIMIT` = 1000 like Vim's `undolevels`) caps the steps besides the root.
+  `PruneHistory(history, bindings)` runs after `EndStep`: it drops the oldest state (the root with every branch made from it, releasing each change through `m_Release`), makes the next state on the way to the current one the root, and rebuilds the rows and the byte arena, so memory comes back and step numbers change.
+  It never drops below the current state, so a tree whose current state is near the root can stay above the limit.
+  The scene and the plain-array document use the default limit; the graph's own history is not pruned yet.
+  Payload offsets are 32-bit, so the arena must stay below 4 GB (pruning keeps it small).
+- The saved form ([UndoFile.h](UndoFile.h), Vim's undofile) fits only the document state it was saved with.
+  A live history holds pointers to static domain and type tables; the file stores domain names, type ids and field indexes with a name hash, and the reader looks them up again (`UndoFileContext`).
+  A change names a row, slot or handle of the data, so the file also carries a hash of the saved document (`m_DocumentHash`) and is refused with `DOCUMENT_CHANGED` when the document is not the same.
+  Wired in the editor as helpers beside the document file (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo`); the material graph does not use them yet, because its changes name graph slots and generations that a graph rebuilt from the file does not reproduce.
 
 ## Tests
 
@@ -153,5 +162,7 @@ The panel only draws them.
 - coalescing, including text of another length;
 - cancel, unbound domains, and the saved state;
 - release on clear;
+- pruning: the oldest states and their branches go, the redo side stays, releases are counted;
+- the saved form: round trip with branches, a changed document, an old build, every truncation, a reflected type and field;
 - a reflected round trip of every field kind;
 - rows diffs, the panel rows, and memory per edit.

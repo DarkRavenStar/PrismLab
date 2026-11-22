@@ -841,22 +841,30 @@ bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u
         {
             const u32 size = static_cast<u32>(TextureLevelBytes(record->m_Format, record->m_Width, record->m_Height));
             PendingReadback readback = CreateReadback(vk, size, colorReadback);
-            Transition(vk.m_CommandBuffer, *texture, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-            const VkBufferImageCopy region = {
-                .imageSubresource = { .aspectMask = texture->m_Aspect, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1 },
-                .imageExtent = { record->m_Width, record->m_Height, 1 }
-            };
-            vkCmdCopyImageToBuffer
-            (
-                vk.m_CommandBuffer,
-                texture->m_Image,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                readback.m_Buffer,
-                1,
-                &region
-            );
-            Transition(vk.m_CommandBuffer, *texture, texture->m_RestingLayout);
-            readbacks.push_back(readback);
+            if (readback.m_Buffer == VK_NULL_HANDLE)
+            {
+                // The staging allocation failed: a copy into VK_NULL_HANDLE is undefined, so the frame goes without the pixels.
+                CORE_LOG_ERROR("render: the colour readback of %u bytes could not be allocated, skipped", size);
+            }
+            else
+            {
+                Transition(vk.m_CommandBuffer, *texture, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+                const VkBufferImageCopy region = {
+                    .imageSubresource = { .aspectMask = texture->m_Aspect, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1 },
+                    .imageExtent = { record->m_Width, record->m_Height, 1 }
+                };
+                vkCmdCopyImageToBuffer
+                (
+                    vk.m_CommandBuffer,
+                    texture->m_Image,
+                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    readback.m_Buffer,
+                    1,
+                    &region
+                );
+                Transition(vk.m_CommandBuffer, *texture, texture->m_RestingLayout);
+                readbacks.push_back(readback);
+            }
         }
     }
     if (!device.m_BufferReadbacks.empty())
@@ -870,6 +878,11 @@ bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u
                 continue;
             }
             PendingReadback readback = CreateReadback(vk, request.m_Size, request.m_Destination);
+            if (readback.m_Buffer == VK_NULL_HANDLE)
+            {
+                CORE_LOG_ERROR("render: a buffer readback of %u bytes could not be allocated, skipped", request.m_Size);
+                continue;
+            }
             const VkBufferCopy region = { .srcOffset = 0, .dstOffset = 0, .size = request.m_Size };
             vkCmdCopyBuffer(vk.m_CommandBuffer, source->m_Buffer, readback.m_Buffer, 1, &region);
             readbacks.push_back(readback);

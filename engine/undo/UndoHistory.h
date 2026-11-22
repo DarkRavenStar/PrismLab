@@ -45,6 +45,8 @@ namespace undo
 constexpr u32 NO_STEP = 0xffffffffu;
 constexpr u32 ROOT_STEP = 0;  // the state when the history was created or cleared
 constexpr u64 NO_COALESCE_KEY = 0;  // every BeginStep with this key makes a new step
+constexpr u32 NO_STEP_LIMIT = 0;  // UndoHistory::m_StepLimit: keep every step
+constexpr u32 DEFAULT_STEP_LIMIT = 1000;  // what the editor documents use (Vim default undolevels)
 constexpr u32 LABEL_CAPACITY = 48;  // bytes of UndoStep::m_Label, terminator included (longer labels are cut)
 constexpr u32 PATH_CAPACITY = 40;  // bytes of UndoChange::m_Path, terminator included
 
@@ -141,7 +143,7 @@ struct UndoChange
 
 struct UndoHistory
 {
-    std::vector<UndoStep> m_Steps;  // [0] = root; appended in creation order, never removed (until ClearHistory)
+    std::vector<UndoStep> m_Steps;  // [0] = root; appended in creation order, removed only by ClearHistory and PruneHistory
     std::vector<UndoChange> m_Changes;  // grouped by step: a step is complete before the next one starts
     std::vector<u8> m_Bytes;  // payload arena
     u32 m_Current = ROOT_STEP;  // the state the data is in
@@ -151,6 +153,7 @@ struct UndoHistory
     bool m_IsReopened = false;  // the open step is an earlier step that coalesced (RecordChange merges into it)
     u32 m_ReopenedChangeCount = 0;  // changes the reopened step had before this edit (CancelStep keeps them)
     u64 m_StartTicks = 0;  // steady clock at CreateHistory (milliseconds)
+    u32 m_StepLimit = NO_STEP_LIMIT;  // most steps kept besides the root; PruneHistory enforces it (Vim undolevels)
 };
 
 // Description of one change for RecordChange (everything but the bytes).
@@ -168,9 +171,22 @@ struct ChangeDesc
 };
 
 // ---- Life time -----------------------------------------------------------------------------------------------------
-UndoHistory CreateHistory();
+UndoHistory CreateHistory(u32 stepLimit = NO_STEP_LIMIT);
 // Forgets every step but a new root (the current data). Each change is first passed to its domain's m_Release.
+// The step limit stays.
 void ClearHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
+
+// ---- Pruning -------------------------------------------------------------------------------------------------------
+// Drops the oldest states while the tree holds more than m_StepLimit steps besides the root. The oldest state goes first:
+// the root is removed, the child on the way to the current state becomes the new root (its changes are now part of the data
+// and are forgotten), and every other branch of the old root is dropped with all its steps. Each forgotten change is passed to
+// its domain's m_Release first (the graph frees the rows only that change kept alive), then the rows and the byte arena are
+// rebuilt without the dropped parts, so the memory comes back and the 32-bit payload offsets restart. Step numbers change.
+// Stops at the current state: the steps below it (the redo side) are never dropped, so the tree can stay above the limit
+// when the current state is near the root. Does nothing while a step is open or the limit is NO_STEP_LIMIT.
+// Call it after EndStep (the recording functions have no bindings, so they cannot release). Returns the steps dropped.
+void SetStepLimit(UndoHistory& history, u32 limit);
+u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
 
 // ---- Recording -----------------------------------------------------------------------------------------------------
 // Opens a step on top of the current state. Nests: only the outermost BeginStep / EndStep pair makes a step (inner labels

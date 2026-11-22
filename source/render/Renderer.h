@@ -94,6 +94,7 @@ struct Renderer
     OcclusionSettings
         m_Occlusion;  // GPU culling only: two-phase Hi-Z occlusion (GpuCuller.h) when m_Occlusion.m_IsEnabled
     std::vector<u8> m_SecondStateReadback;  // counters of the occlusion phase 2
+    bool m_AreInstancesStale = false;  // an upload failed part way: the next frame uploads every instance row
     bool m_IsGpuCullerStale = true;  // the culler's tables are behind the instance table (CPU frames do not feed it)
     std::vector<u8> m_StateReadback;
     MaterialBinding m_MaterialBinding;  // set by the material preview; a null pipeline means the fixed shader

@@ -5,6 +5,8 @@
 #include <chrono>
 #include <cstring>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "core/Assert.h"
 #include "reflect/Registry.h"
@@ -174,7 +176,7 @@ void DropNewestStep(UndoHistory& history)
 
 u32 AppendBytes(UndoHistory& history, std::span<const u8> bytes)
 {
-    // Offsets are u32: a history past 4 GB of payload needs pruning, which does not exist yet.
+    // Offsets are u32: a history past 4 GB of payload needs a step limit (PruneHistory).
     CORE_ASSERT(history.m_Bytes.size() + bytes.size() < 0xffffffffull);
     const u32 begin = static_cast<u32>(history.m_Bytes.size());
     history.m_Bytes.insert(history.m_Bytes.end(), bytes.begin(), bytes.end());
@@ -194,9 +196,10 @@ bool IsSameSlot(const UndoChange& change, const ChangeDesc& desc)
 
 const ChangeDomain OBJECT_FIELDS = { .m_Name = "object fields" };
 
-UndoHistory CreateHistory()
+UndoHistory CreateHistory(u32 stepLimit)
 {
     UndoHistory history;
+    history.m_StepLimit = stepLimit;
     history.m_Steps.push_back(MakeRoot());
     history.m_StartTicks = SteadyMs();
     return history;
@@ -206,10 +209,110 @@ void ClearHistory(UndoHistory& history, std::span<const DomainBinding> bindings)
 {
     ReleaseChanges(history, bindings, history.m_Changes);
     const u64 startTicks = history.m_StartTicks;
+    const u32 stepLimit = history.m_StepLimit;
     history = UndoHistory{};
     history.m_Steps.push_back(MakeRoot());
     history.m_StartTicks = startTicks;
+    history.m_StepLimit = stepLimit;
     history.m_Steps[ROOT_STEP].m_TimeMs = NowMs(history);
+}
+
+void SetStepLimit(UndoHistory& history, u32 limit)
+{
+    history.m_StepLimit = limit;
+}
+
+u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings)
+{
+    const u32 stepCount = static_cast<u32>(history.m_Steps.size());
+    if (history.m_StepLimit == NO_STEP_LIMIT || history.m_OpenDepth > 0 || stepCount - 1 <= history.m_StepLimit)
+    {
+        return 0;
+    }
+    // Steps are appended after their parent, so one backward pass gives every subtree size.
+    std::vector<u32> subtreeSize(stepCount, 1);
+    for (u32 step = stepCount - 1; step > ROOT_STEP; --step)
+    {
+        subtreeSize[history.m_Steps[step].m_Parent] += subtreeSize[step];
+    }
+    // The way from the root to the current state, root first.
+    std::vector<u32> path;
+    for (u32 step = history.m_Current; step != NO_STEP; step = history.m_Steps[step].m_Parent)
+    {
+        path.push_back(step);
+    }
+    std::reverse(path.begin(), path.end());
+    // The new root: the first state on the path whose subtree fits; when none does, the current state itself.
+    std::size_t pathIndex = 0;
+    while (pathIndex + 1 < path.size() && subtreeSize[path[pathIndex]] - 1 > history.m_StepLimit)
+    {
+        ++pathIndex;
+    }
+    const u32 newRoot = path[pathIndex];
+    if (newRoot == ROOT_STEP)
+    {
+        return 0;
+    }
+    std::vector<u32> newIndex(stepCount, NO_STEP);  // old step -> new step, NO_STEP when dropped
+    u32 keptCount = 0;
+    for (u32 step = newRoot; step < stepCount; ++step)
+    {
+        if (step == newRoot || newIndex[history.m_Steps[step].m_Parent] != NO_STEP)
+        {
+            newIndex[step] = keptCount++;
+        }
+    }
+    // Forget what is dropped, and the new root's own changes (their effect is now the data the history starts from).
+    for (u32 step = 0; step < stepCount; ++step)
+    {
+        if (newIndex[step] == NO_STEP || step == newRoot)
+        {
+            ReleaseChanges(history, bindings, StepChanges(history, step));
+        }
+    }
+    UndoHistory pruned;
+    pruned.m_Steps.reserve(keptCount);
+    const u32 rootDepth = history.m_Steps[newRoot].m_Depth;
+    const auto remap = [&newIndex](u32 old) { return old == NO_STEP ? NO_STEP : newIndex[old]; };
+    for (u32 step = newRoot; step < stepCount; ++step)
+    {
+        if (newIndex[step] == NO_STEP)
+        {
+            continue;
+        }
+        UndoStep row = history.m_Steps[step];
+        const bool isNewRoot = step == newRoot;
+        row.m_Parent = isNewRoot ? NO_STEP : remap(row.m_Parent);
+        row.m_FirstChild = remap(row.m_FirstChild);
+        row.m_NextSibling = isNewRoot ? NO_STEP : remap(row.m_NextSibling);
+        row.m_RedoChild = remap(row.m_RedoChild);
+        row.m_Depth -= rootDepth;
+        row.m_FirstChange = static_cast<u32>(pruned.m_Changes.size());
+        row.m_ChangeCount = 0;
+        if (isNewRoot)
+        {
+            CopyText(row.m_Label, LABEL_CAPACITY, "Original");
+            row.m_CoalesceKey = NO_COALESCE_KEY;
+        }
+        else
+        {
+            for (const UndoChange& old : StepChanges(history, step))
+            {
+                UndoChange moved = old;
+                moved.m_OldBegin = AppendBytes(pruned, OldBytes(history, old));
+                moved.m_NewBegin = AppendBytes(pruned, NewBytes(history, old));
+                pruned.m_Changes.push_back(moved);
+                ++row.m_ChangeCount;
+            }
+        }
+        pruned.m_Steps.push_back(row);
+    }
+    pruned.m_Current = newIndex[history.m_Current];
+    pruned.m_Saved = history.m_Saved == NO_STEP ? NO_STEP : newIndex[history.m_Saved];
+    pruned.m_StartTicks = history.m_StartTicks;
+    pruned.m_StepLimit = history.m_StepLimit;
+    history = std::move(pruned);
+    return stepCount - keptCount;
 }
 
 void BeginStep(UndoHistory& history, const char* label, u64 coalesceKey)

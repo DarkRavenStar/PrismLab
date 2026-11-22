@@ -66,10 +66,12 @@ A non-zero key merges consecutive edits with the same key into one step, which i
   A step's index is the order it was made in, so the History panel is a plain loop.
 - [`UndoChange`](../../engine/undo/UndoHistory.h#L125): the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
 - [`UndoHistory`](../../engine/undo/UndoHistory.h#L142): the three vectors plus `m_Current`, `m_Saved` and the open step.
-  Nothing is ever removed until `ClearHistory`.
+  Nothing is removed until `ClearHistory`, or `PruneHistory` when `m_StepLimit` is set: it drops the oldest states and the branches made from them, and the next-oldest state becomes the root.
 - [`ChangeDomain`](../../engine/undo/UndoHistory.h#L91): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release`.
   A null `m_Apply` means "patch these bytes into the resolved target", which is enough for plain structs.
 - [`DomainBinding`](../../engine/undo/UndoHistory.h#L100): a domain and the pointer to its data for one call.
+
+The tree can be saved beside its document and loaded again ([UndoFile.h](../../engine/undo/UndoFile.h)): pointers become names and ids, and a hash of the document keeps a stale history from patching the wrong data.
 
 Rows read in the debugger without help, since labels and paths are character arrays and the domain and value type are one pointer away.
 [undo.natvis](../../engine/undo/undo.natvis) and [undo_printers.py](../../engine/undo/gdb/undo_printers.py) show the tree as rows for Visual Studio and GDB.

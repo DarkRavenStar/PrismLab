@@ -342,7 +342,7 @@ bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, con
         return false;
     }
     scene::ClearScene(panel.m_Scene);
-    scene::ClearHistory(panel.m_History);
+    scene::ClearHistory(panel.m_Scene, panel.m_History);
     scene::FillSceneFromModel(panel.m_Scene, model);
     panel.m_Active = {};
     panel.m_Renaming = {};
@@ -412,7 +412,7 @@ scene::SceneResult OutlinerReparent(OutlinerPanel& panel, NodeHandle node, NodeH
 NodeHandle OutlinerAddNode(OutlinerPanel& panel, NodeHandle parent, const std::string& name)
 {
     const NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Parent = parent, .m_Name = name });
-    scene::ClearHistory(panel.m_History);  // older edits may name nodes that a later undo would resurrect out of order
+    scene::ClearHistory(panel.m_Scene, panel.m_History);  // older edits may name nodes that a later undo would resurrect out of order
     if (node.m_Generation != 0)
     {
         OutlinerSelect(panel, node, false);
@@ -430,7 +430,7 @@ void OutlinerDeleteSelection(OutlinerPanel& panel)
     }
     if (!selection.empty())
     {
-        scene::ClearHistory(panel.m_History);
+        scene::ClearHistory(panel.m_Scene, panel.m_History);
         panel.m_Active = {};
         panel.m_Renaming = {};
     }
@@ -466,7 +466,7 @@ bool OutlinerLoad(OutlinerPanel& panel)
         panel.m_Status = "load: " + error;
         return false;
     }
-    scene::ClearHistory(panel.m_History);
+    scene::ClearHistory(panel.m_Scene, panel.m_History);
     panel.m_Active = {};
     panel.m_Renaming = {};
     panel.m_Status = std::string("loaded ") + panel.m_ScenePath;

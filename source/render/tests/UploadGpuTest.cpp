@@ -7,7 +7,8 @@
 //   - a BC7 mip chain with block-unaligned mips (20x12, 10x6, 5x3, ...), mip 0 read back (native Vulkan passed the pixel
 //     width as bufferRowLength, which the copy rules forbid for a width that is not a whole number of blocks);
 //   - uploads to destroyed (stale) buffers and textures: skipped, the frame still completes (SDL GPU passed NULL to the
-//     driver).
+//     driver);
+//   - a range past the end of a buffer, for an upload and for a readback: refused, no out-of-range copy is recorded.
 //   prismlab_render_upload_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
 #include <cstdio>
@@ -284,6 +285,35 @@ namespace
         );
         Check(EndFrame(device, {}, nullptr), "the frame completes");
     }
+
+    void TestRangesPastTheBufferEnd(Device& device)
+    {
+        std::printf("uploads and readbacks past the end of a buffer\n");
+        constexpr u32 BUFFER_BYTES = 256;
+        const BufferHandle buffer = CreateBuffer
+        (
+            device,
+            { .m_DebugName = "UploadTestRange", .m_Size = BUFFER_BYTES, .m_Usage = BUFFER_USAGE_STORAGE_READ }
+        );
+        if (!BeginFrame(device))
+        {
+            Check(false, "frame begun");
+            return;
+        }
+        std::vector<u8> bytes(BUFFER_BYTES * 4, 0x5a);
+        Check(!UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES * 4), "an upload larger than the buffer is refused");
+        Check(!UploadToBuffer(device, buffer, BUFFER_BYTES - 4, bytes.data(), 8), "an upload that ends past the buffer is refused");
+        Check(BeginUploadToBuffer(device, buffer, 0xfffffff0u, 0x20) == nullptr, "offset + size does not wrap around");
+        Check(UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES), "an upload of the whole buffer is accepted");
+        std::vector<u8> tooBig(1, 0x77);
+        QueueBufferReadback(device, buffer, BUFFER_BYTES * 16, &tooBig);
+        std::vector<u8> whole;
+        QueueBufferReadback(device, buffer, BUFFER_BYTES, &whole);
+        Check(EndFrame(device, {}, nullptr), "the frame completes");
+        Check(tooBig.size() == 1 && tooBig[0] == 0x77, "the oversized readback left its destination alone");
+        Check(whole.size() == BUFFER_BYTES, "a readback of the whole buffer still runs");
+        DestroyBuffer(device, buffer);
+    }
 }  // namespace
 
 int main(int argc, char** argv)
@@ -301,6 +331,7 @@ int main(int argc, char** argv)
     }
     std::printf("uploads on %s\n", GetBackendName(device));
     TestStaleDestinations(device);
+    TestRangesPastTheBufferEnd(device);
     TestHalfFloatTarget(device);
     TestBlockCompressedMips(device);
     TestManyRingRecycles(device);

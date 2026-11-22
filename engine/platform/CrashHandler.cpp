@@ -140,6 +140,7 @@ namespace platform
         char m_PathPrefix[PATH_PREFIX_CAPACITY] = {};
         u32 m_PathPrefixLength = 0;
         struct sigaction m_PreviousActions[FATAL_SIGNAL_COUNT] = {};
+        u32 m_InstalledSignalCount = 0;  // m_PreviousActions[0 .. count) are saved; the rest are zero, which would mean SIG_DFL
         u8* m_AlternateStacks = nullptr;
         std::atomic<u32>* m_SlotInUse = nullptr;
         u32 m_MaxThreads = 0;
@@ -898,10 +899,12 @@ namespace
 
     void RestorePreviousHandlers(CrashHandlerState& state)
     {
-        for (u32 i = 0; i < FATAL_SIGNAL_COUNT; ++i)
+        // Only the slots install filled: restoring an unsaved (zeroed) slot would reset a handler another library installed.
+        for (u32 i = 0; i < state.m_InstalledSignalCount; ++i)
         {
             sigaction(FATAL_SIGNALS[i], &state.m_PreviousActions[i], nullptr);
         }
+        state.m_InstalledSignalCount = 0;
     }
 
     void OnFatalSignal(int signalNumber, siginfo_t* information, void* context)
@@ -1032,8 +1035,9 @@ namespace
         {
             if (sigaction(FATAL_SIGNALS[i], &action, &state.m_PreviousActions[i]) != 0)
             {
-                return PlatformStatus::IO_ERROR;
+                return PlatformStatus::IO_ERROR;  // the caller uninstalls: it restores the i signals saved so far
             }
+            state.m_InstalledSignalCount = i + 1;
         }
 
         return PlatformStatus::OK;
@@ -1047,7 +1051,25 @@ namespace
             UnregisterThreadNative(state);
         }
 
-        core::Free(state.m_Allocator, state.m_AlternateStacks, static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES);
+        // Another thread may still have one of these stacks registered with sigaltstack, and a signal on it (SA_ONSTACK handlers
+        // that other libraries restored, a profiler's SIGPROF) would write its frame into freed memory. This thread cannot
+        // unregister the others, so the stacks are freed only when every slot is free; otherwise they are kept on purpose (a
+        // bounded leak of MaxThreads x ALTERNATE_STACK_BYTES, at most once per install) until the process ends.
+        bool areStacksFree = true;
+
+        if (state.m_SlotInUse != nullptr)
+        {
+            for (u32 i = 0; i < state.m_MaxThreads; ++i)
+            {
+                areStacksFree = areStacksFree && state.m_SlotInUse[i].load(std::memory_order_acquire) == 0;
+            }
+        }
+
+        if (areStacksFree)
+        {
+            core::Free(state.m_Allocator, state.m_AlternateStacks, static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES);
+        }
+
         core::FreeArray(state.m_Allocator, state.m_SlotInUse, state.m_MaxThreads);
     }
 #else

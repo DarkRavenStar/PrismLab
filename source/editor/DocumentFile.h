@@ -5,7 +5,9 @@
 // NodeSettings.h is in the file after a rebuild. Reading skips unknown keys and keeps defaults for missing ones, so files of
 // older builds load; a file with a newer m_Version than this build reads is refused (ValidateDocumentFile).
 // Nodes are stored by catalogue name (not row), links and values by node index and socket position, so the file survives a
-// reordered catalogue. Undo history is not saved.
+// reordered catalogue. The undo history is not part of this file: UndoFilePath / SaveUndoFile / LoadUndoFile write it beside
+// the document (Vim undofile, engine/undo/UndoFile.h). The material graph does not use them yet: its history names graph slots and
+// generations, which a document rebuilt from the file does not reproduce (see SaveUndoFile).
 // Needs the material catalogue; without it every call reports why it cannot work.
 //
 // USAGE:
@@ -25,6 +27,7 @@
 #include "editor/NodeSettings.h"
 #include "reflect/MetaTags.h"
 #include "reflect/Registry.h"
+#include "undo/UndoFile.h"
 
 namespace editor
 {
@@ -95,6 +98,23 @@ std::unique_ptr<MaterialDocument> LoadDocumentFile(
     std::string* error,
     u32* skippedLinkCount = nullptr
 );
+
+// ---- Undo file ----------------------------------------------------------------------------------------------------------
+constexpr const char* UNDO_FILE_SUFFIX = ".undo";  // appended to the document path: "wall.prismdoc.undo"
+
+// The path of the undo file that belongs to the document at `documentPath`.
+std::string UndoFilePath(const char* documentPath);
+// A hash of the document's saved state for UndoFileContext::m_DocumentHash: the JSON text the file holds, so the history loads
+// only beside the exact content it was saved with (an edit made outside the editor makes the history stale and it is refused).
+u64 HashDocumentState(const reflect::Registry& registry, const DocumentFile& file);
+// Writes `history` next to the document (temporary file, then rename, like SaveDocumentFile). A history only fits data whose
+// targets mean the same thing after loading: row and table targets (MockDocument, scene order) do; graph::GRAPH_CHANGES targets
+// slots and generations of a live graph, which a graph rebuilt from the file does not have, so the material document is not
+// saved this way until its load can restore them.
+bool SaveUndoFile(const undo::UndoHistory& history, const undo::UndoFileContext& context, const char* documentPath, std::string* error);
+// Replaces `history` with the saved one. False with `error` set (history untouched) when the file is missing, damaged, from a
+// newer build, or saved with another document state; the caller then keeps the empty history it has.
+bool LoadUndoFile(undo::UndoHistory& history, const undo::UndoFileContext& context, const char* documentPath, std::string* error);
 
 struct Workspace;
 

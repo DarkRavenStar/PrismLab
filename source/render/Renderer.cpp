@@ -367,8 +367,12 @@ bool RenderScene(
                                                    );
             if (vertexGrowth == BufferGrowth::FAILED || indexGrowth == BufferGrowth::FAILED)
             {
+                // One buffer may be new and empty already (vertices RECREATED, indices FAILED). Next frame it reads as KEPT,
+                // and following the change log would upload only the tail into it: forget the version so it uploads whole.
+                renderer.m_GeometryVersion = NO_GEOMETRY_VERSION;
                 return AbandonFrame(device);
             }
+            bool isGeometryUploaded = true;
             // Only the rows written since the version this renderer holds: streaming N meshes in uploads each once, not the whole
             // table N times, and a mesh that reuses a hole uploads just that hole. A recreated buffer holds nothing, and a
             // renderer that never uploaded or fell behind the table's change log has no list to follow: those upload whole.
@@ -376,7 +380,7 @@ bool RenderScene(
                                       renderer.m_GeometryVersion >= meshes.m_ChangeLogBaseVersion;
             if (vertexGrowth == BufferGrowth::RECREATED || !canFollowLog)
             {
-                UploadToBuffer
+                isGeometryUploaded &= UploadToBuffer
                 (
                     device,
                     renderer.m_Vertices,
@@ -387,7 +391,7 @@ bool RenderScene(
             }
             if (indexGrowth == BufferGrowth::RECREATED || !canFollowLog)
             {
-                UploadToBuffer
+                isGeometryUploaded &= UploadToBuffer
                 (
                     device,
                     renderer.m_Indices,
@@ -406,7 +410,7 @@ bool RenderScene(
                     }
                     if (vertexGrowth != BufferGrowth::RECREATED && change.m_Vertices.m_Count > 0)
                     {
-                        UploadToBuffer
+                        isGeometryUploaded &= UploadToBuffer
                         (
                             device,
                             renderer.m_Vertices,
@@ -417,7 +421,7 @@ bool RenderScene(
                     }
                     if (indexGrowth != BufferGrowth::RECREATED && change.m_Indices.m_Count > 0)
                     {
-                        UploadToBuffer
+                        isGeometryUploaded &= UploadToBuffer
                         (
                             device,
                             renderer.m_Indices,
@@ -427,6 +431,13 @@ bool RenderScene(
                         );
                     }
                 }
+            }
+            if (!isGeometryUploaded)
+            {
+                // A ring recycle failed part way: the buffers are partly stale. The version stays behind, and from scratch
+                // (the log cannot say which copies landed when a buffer was just recreated), so the next frame uploads whole.
+                renderer.m_GeometryVersion = NO_GEOMETRY_VERSION;
+                return AbandonFrame(device);
             }
             renderer.m_GeometryVersion = meshes.m_GeometryVersion;
         }
@@ -447,7 +458,10 @@ bool RenderScene(
             {
                 return AbandonFrame(device);
             }
-            UploadToBuffer(device, renderer.m_Materials, 0, renderer.m_MaterialStaging.data(), static_cast<u32>(bytes));
+            if (!UploadToBuffer(device, renderer.m_Materials, 0, renderer.m_MaterialStaging.data(), static_cast<u32>(bytes)))
+            {
+                return AbandonFrame(device);  // the version stays: the whole table uploads again next frame
+            }
             renderer.m_MaterialVersion = materials.m_Version;
         }
         const u32 rowCount = InstanceRowCount(instances);
@@ -466,7 +480,8 @@ bool RenderScene(
         {
             return AbandonFrame(device);
         }
-        const bool recreated = instanceGrowth == BufferGrowth::RECREATED;
+        const bool recreated = instanceGrowth == BufferGrowth::RECREATED || renderer.m_AreInstancesStale;
+        renderer.m_AreInstancesStale = false;
         renderer.m_InstanceCapacity = capacityBytes / static_cast<u32>(sizeof(InstanceGpu));
         if (recreated)
         {
@@ -490,6 +505,13 @@ bool RenderScene(
                     piece.m_First * static_cast<u32>(sizeof(InstanceGpu)),
                     piece.m_Count * static_cast<u32>(sizeof(InstanceGpu))
                 );
+                if (target == nullptr)
+                {
+                    // The ring could not be recycled (device lost, submit failed): nothing to write into. The dirty rows stay
+                    // dirty, and the buffer may hold only part of the rows, so the next frame uploads every row.
+                    renderer.m_AreInstancesStale = true;
+                    return AbandonFrame(device);
+                }
                 PackInstancesGpu(instances, piece, static_cast<InstanceGpu*>(target));
             }
             dirtyRows += range.m_Count;
@@ -540,7 +562,10 @@ bool RenderScene(
                               core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
     if (usesBindless)
     {
-        UploadToBuffer(device, renderer.m_FrameData, 0, &frameConstants, sizeof frameConstants);
+        if (!UploadToBuffer(device, renderer.m_FrameData, 0, &frameConstants, sizeof frameConstants))
+        {
+            return AbandonFrame(device);
+        }
     }
     if (usesGpuCulling)
     {
@@ -661,7 +686,12 @@ bool RenderScene(
                 usesGpuCulling ? 0u : static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
             if (rowBytes != 0)
             {
-                UploadToBuffer(device, renderer.m_InstanceRows, 0, renderer.m_DrawStream.m_InstanceRows.data(), rowBytes);
+                // Inside the graph, too late to abandon the frame: the row list is rebuilt every frame, so a failed upload costs
+                // this frame's draws only.
+                if (!UploadToBuffer(device, renderer.m_InstanceRows, 0, renderer.m_DrawStream.m_InstanceRows.data(), rowBytes))
+                {
+                    CORE_LOG_ERROR("RenderScene: the instance row list could not be uploaded, this frame draws stale rows");
+                }
             }
             stats.m_UploadMs += static_cast<f32>((GetTimeInSeconds() - rowUploadStart) * 1000.0);
             stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));

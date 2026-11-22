@@ -507,7 +507,7 @@ void PreOutlinerSetup(TestContext& context, i32 caseFrame)
     }
     OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
     scene::ClearScene(panel.m_Scene);
-    scene::ClearHistory(panel.m_History);
+    scene::ClearHistory(panel.m_Scene, panel.m_History);
     panel.m_ModelKey = "selftest";
     panel.m_ModelInstanceCount = 0;
     panel.m_Active = {};
@@ -602,7 +602,7 @@ void PreOutlinerRename(TestContext& context, i32 caseFrame)
 bool PostOutlinerRename(TestContext& context)
 {
     OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-    return OutlinerNameOf(panel, g_Outliner.m_Leg) == "Foot" && panel.m_History.m_UndoCount == 1 &&
+    return OutlinerNameOf(panel, g_Outliner.m_Leg) == "Foot" && panel.m_History.m_Undo.m_Current == 1 &&
            panel.m_Renaming.m_Generation == 0;
 }
 
@@ -619,7 +619,7 @@ void PreOutlinerDrag(TestContext& context, i32 caseFrame)
 bool PostOutlinerDrag(TestContext& context)
 {
     OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-    return scene::ParentOf(panel.m_Scene, g_Outliner.m_Hand) == g_Outliner.m_Prop && panel.m_History.m_UndoCount == 2 &&
+    return scene::ParentOf(panel.m_Scene, g_Outliner.m_Hand) == g_Outliner.m_Prop && panel.m_History.m_Undo.m_Current == 2 &&
            scene::CheckInvariants(panel.m_Scene).m_IsValid;
 }
 
@@ -667,7 +667,7 @@ void PreOutlinerUndoKey(TestContext& context, i32 caseFrame)
         const IDocument& document = *context.m_Workspace.m_Document;
         g_HistoryRouting.m_UndoLabel = document.UndoLabel();
         g_HistoryRouting.m_CanRedo = document.CanRedo();
-        g_HistoryRouting.m_SceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_UndoCount;
+        g_HistoryRouting.m_SceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
         context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
         context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
     }
@@ -682,7 +682,7 @@ bool PostOutlinerUndoKey(TestContext& context)
 {
     const IDocument& document = *context.m_Workspace.m_Document;
     return g_HistoryRouting.m_SceneUndoCount > 0 &&
-           context.m_Workspace.m_OutlinerPanel.m_History.m_UndoCount == g_HistoryRouting.m_SceneUndoCount - 1 &&
+           context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current == g_HistoryRouting.m_SceneUndoCount - 1 &&
            g_HistoryRouting.m_UndoLabel == document.UndoLabel() && g_HistoryRouting.m_CanRedo == document.CanRedo();
 }
 
