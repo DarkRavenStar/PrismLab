@@ -1,0 +1,59 @@
+# Source/Editor/CMakeLists.txt
+# prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
+# (name avoids setup/install/update/patch/upgrade).
+add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp)
+if(PRISMLAB_WITH_ENTITIES)
+    target_sources(prismlab_editor_lib PRIVATE SchedulePanel.cpp)  # entity store Schedule panel (Engine/Entity is linked through prismlab::scene)
+endif()
+add_library(prismlab::editor ALIAS prismlab_editor_lib)
+target_include_directories(prismlab_editor_lib PUBLIC ..)
+target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::render_import prismlab::scene imgui)
+engine_target_warnings(prismlab_editor_lib)
+# The inspector, the command line, the settings and document files and the tours are generated from these reflected types.
+metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.h DocumentFile.h Tour.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+
+if(ANDROID)
+    # The SDL Java host loads libmain.so and calls SDL_main (main() with SDL_main.h).
+    add_library(prismlab_editor SHARED main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    set_target_properties(prismlab_editor PROPERTIES OUTPUT_NAME main)
+else()
+    add_executable(prismlab_editor main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp StressGpu.cpp ModelViewerGpu.cpp)
+endif()
+# StressGpu.cpp and ModelViewerGpu.cpp create GPU devices (render::CreateDevice of prismlab::render_gpu, layer 6), so they belong
+# to the host that links render_gpu, not to prismlab_editor_lib (layer 7, linked by the window-free tests with render_core only).
+target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile engine::jobs engine::platform imgui ${PRISMLAB_SDL_TARGET})
+engine_target_warnings(prismlab_editor)
+if(NOT ANDROID)
+    # Bundled fonts (thirdparty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
+    add_custom_command(TARGET prismlab_editor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/thirdparty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Tours" "$<TARGET_FILE_DIR:prismlab_editor>/tours")
+    engine_embed_manifest(prismlab_editor)
+    add_test(NAME prismlab_editor_smoke COMMAND prismlab_editor --smoke)
+    # One headless smoke run per demo scene; the screenshot test also proves the PNG path works.
+    add_test(NAME prismlab_editor_selftest COMMAND prismlab_editor --selftest --scene material)
+    foreach(scene material stress showcase empty)
+        add_test(NAME prismlab_editor_smoke_${scene} COMMAND prismlab_editor --smoke --scene ${scene})
+    endforeach()
+    # The GPU renderer (crisp MSDF canvas text) headless: hidden window, per GPU backend; exit code 77 = skipped (no such GPU).
+    foreach(backend direct3d12 vulkan)
+        add_test(NAME prismlab_editor_screenshot_gpu_${backend}
+                 COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot_gpu_${backend}.png --after 6 --scene material --size 960x600 --renderer gpu)
+        set_tests_properties(prismlab_editor_screenshot_gpu_${backend} PROPERTIES
+            ENVIRONMENT "SDL_GPU_DRIVER=${backend}" SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)  # the lock: one GPU device at a time, and check.py counts these skips for --require gpu
+    endforeach()
+    add_test(NAME prismlab_editor_screenshot
+             COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot.png --after 6 --scene material --size 960x600)
+    # The editor tests may create a GPU device (preview, stress scene): one at a time, like the render tests (RESOURCE_LOCK gpu).
+    set_tests_properties(prismlab_editor_smoke prismlab_editor_selftest prismlab_editor_screenshot PROPERTIES RESOURCE_LOCK gpu)
+    foreach(scene material stress showcase empty)
+        set_tests_properties(prismlab_editor_smoke_${scene} PROPERTIES RESOURCE_LOCK gpu)
+    endforeach()
+endif()
+
+# Headless tests of the document file and of field-level undo (they need the generated node catalogue).
+if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
+    engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp LIBS prismlab::editor)
+    # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).
+    target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_TOUR_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Tours/")
+endif()

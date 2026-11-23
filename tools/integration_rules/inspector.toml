@@ -1,9 +1,9 @@
-# Property widgets come from the generic inspector (engine/ui/Inspector.h), not hand-written ImGui calls.
+# Property widgets come from the generic inspector (Engine/Ui/Inspector.h), not hand-written ImGui calls.
 # The files in the allowlist still hold hand-written widgets (canvas, menus, panels not yet moved); remove an entry when its panel is swapped.
 # OutlinerPanel.cpp holds only the per-row visibility checkbox of the tree (a row control, not a property widget); its node inspector uses ui::DrawInspector.
 [[rule]]
 name = "no-hand-written-property-widgets"
 pattern = 'ImGui::(DragFloat|DragInt|SliderFloat|SliderInt|InputFloat|InputInt|ColorEdit|Checkbox|Combo|BeginCombo)'
-paths = ["source/editor/*", "source/render/ui/*"]
-exclude = ["source/editor/ModelViewerPanel.cpp", "source/editor/StressPanel.cpp", "source/editor/Workspace.cpp", "source/editor/OutlinerPanel.cpp"]
+paths = ["Source/Editor/*", "Source/Render/Ui/*"]
+exclude = ["Source/Editor/ModelViewerPanel.cpp", "Source/Editor/StressPanel.cpp", "Source/Editor/Workspace.cpp", "Source/Editor/OutlinerPanel.cpp"]
 message = "reflect the struct and draw it with ui::DrawInspector"

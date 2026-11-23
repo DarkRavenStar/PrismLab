@@ -144,7 +144,7 @@ In the editor (`--scene pbr`):
 The copper checker material comes back with the same nodes, values and layout.
 The log shows `MaterialX ... imported: 8 nodes, 7 links, 0 warnings`.
 
-File > Import MaterialX... with `source/material/tests/mtlx/unsupported_nodes.mtlx` shows one warning line for each node or input PrismLab cannot map, such as noise, ramp and colour add.
+File > Import MaterialX... with `Source/Material/Tests/Mtlx/unsupported_nodes.mtlx` shows one warning line for each node or input PrismLab cannot map, such as noise, ramp and colour add.
 It still opens the rest.
 Export is greyed out when the open document is not a material graph.
 Command line (no window):
@@ -158,7 +158,7 @@ build\window\bin\Debug\prismlab_cli.exe --import-mtlx source\material\tests\mtlx
 Expect `exported`, then `imported ...: 8 nodes, 7 links, 0 warnings` and `compile: ok`.
 `again.mtlx` is identical to `sample.mtlx`.
 The third command prints two warnings: coloured opacity and the ignored `coat` input.
-The golden export is [source/material/tests/golden/copper.mtlx](../source/material/tests/golden/copper.mtlx).
+The golden export is [Source/Material/Tests/Golden/copper.mtlx](../Source/Material/Tests/Golden/copper.mtlx).
 
 ## 7. Stress scene numbers
 
@@ -251,8 +251,8 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
    The status bar loses its `*`, and the saved row reads `(saved)`.
    Any edit or undo brings the `*` back.
 7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Graph.m_History`.
-   `[steps]` and `[changes]` list the rows with labels and typed values ([engine/undo/undo.natvis](../engine/undo/undo.natvis)).
-   For GDB, see [engine/undo/README.md](../engine/undo/README.md).
+   `[steps]` and `[changes]` list the rows with labels and typed values ([Engine/Undo/undo.natvis](../Engine/Undo/undo.natvis)).
+   For GDB, see [Engine/Undo/README.md](../Engine/Undo/README.md).
 
 ## Guided tour
 
@@ -266,7 +266,7 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
    The tour window says you changed the graph and offers Return to the tour. Your move stays in the History as a branch.
 5. Headless check of one step:
    ```
-   build/window/bin/Debug/prismlab_editor.exe --tour source/editor/tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
+   build/window/bin/Debug/prismlab_editor.exe --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
    ```
    Writing tours: [WRITING_TOURS.md](WRITING_TOURS.md).
 

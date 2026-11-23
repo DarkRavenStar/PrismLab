@@ -9,7 +9,7 @@
 Cross builds (android-*, ohos-arm64) generate their reflection code with a metagen built for the build host, the way LLVM
 cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
 tools/check.py build it first (build/host-tools/metagen) and pass it to CMake as METAGEN_EXECUTABLE through the environment
-variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (engine/reflect/cmake/MetagenTool.cmake).
+variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (Engine/Reflect/Cmake/MetagenTool.cmake).
 
 Committed presets name compilers only (gcc, clang++, zig); nothing machine specific is written into the repository.
 Where a compiler lives is resolved here, in this order: an environment variable, then the per-user file

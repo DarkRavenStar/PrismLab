@@ -2,6 +2,6 @@
 [[rule]]
 name = "render-serial-reference"
 pattern = '\b(PrepareDrawStream|CullInstances|BuildDrawItems|SortDrawItems)\s*\('
-paths = ["source/*"]
-exclude = ["source/render/Cull.cpp", "source/render/Cull.h", "source/render/tests/*", "source/render/bench/*", "source/render/tools/RenderTool.cpp"]
+paths = ["Source/*"]
+exclude = ["Source/Render/Cull.cpp", "Source/Render/Cull.h", "Source/Render/Tests/*", "Source/Render/Bench/*", "Source/Render/Tools/RenderTool.cpp"]
 message = "the serial Cull.h functions are the reference for tests and benchmarks; call the *System versions with a RenderContext"

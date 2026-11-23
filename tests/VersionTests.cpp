@@ -4,7 +4,7 @@
 
 #include "doctest/doctest.h"
 
-#include "app/Version.h"
+#include "App/Version.h"
 
 TEST_CASE("VersionIsDottedTriple")
 {

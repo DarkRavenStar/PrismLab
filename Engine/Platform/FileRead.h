@@ -1,0 +1,32 @@
+// Engine/Platform/FileRead.h
+// Reading a whole file by a UTF-8 path, the counterpart of FileWrite.h.
+// Paradigm: DOD. Free functions, no state.
+// Why: on Windows `std::fopen(char*)` reads the path in the ANSI code page, so a file saved under a folder with a non-ASCII
+// name (a user name with an accent) could be written (wide API) but never read back. One reader opens through the wide API
+// and checks `ferror`, which replaces the same fopen/fread loop that was hand-written in eight places.
+// Who calls it: document, MaterialX, scene and settings loading, the CLI, the shader cache, glTF and texture-cache readers.
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "Core/Array.h"
+#include "Core/BasicTypes.h"
+#include "Platform/PlatformConfig.h"
+
+namespace platform
+{
+    // Reads the whole file at `path` (UTF-8) into `bytes`, replacing its content. Returns:
+    //   OK                `bytes` holds the file;
+    //   INVALID_ARGUMENT  null or empty path, or a path that is not valid UTF-8;
+    //   NOT_FOUND         no such file or folder;
+    //   PERMISSION_DENIED the file cannot be opened for reading;
+    //   OUT_OF_MEMORY     the buffer could not grow to the file size;
+    //   IO_ERROR          the read failed part-way (a short read is not a whole file).
+    // On any failure `bytes` is left empty.
+    PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes);
+
+    // The same for callers that hold the content as std::vector or std::string (text files).
+    PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes);
+    PlatformStatus ReadWholeFile(const char* path, std::string& text);
+}  // namespace platform

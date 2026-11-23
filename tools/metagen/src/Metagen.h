@@ -40,7 +40,7 @@ struct Attribute
 };
 
 // A `//[[meta::property[.Serialize = true]]]` comment tag, kept for the generated type check: the designators must be
-// fields of the real struct `meta::<Type>` (reflect/MetaTags.h), so a misspelled name or a wrong value type is a compile
+// fields of the real struct `meta::<Type>` (Reflect/MetaTags.h), so a misspelled name or a wrong value type is a compile
 // error in the generated file. m_Key is the designator without its dot, m_Value the value as written.
 struct TagCheck
 {
@@ -88,7 +88,7 @@ struct TypeDeclaration
     std::string m_UnderlyingType; // enums: the explicit underlying type, "" if none
     std::vector<Attribute> m_Attributes;
     std::vector<TagCheck> m_TagChecks;  // from comment tags
-    // The entity store marker above the struct (engine/entities/ComponentCategory.h): "" when there is none, else "DATA"
+    // The entity store marker above the struct (Engine/Entity/ComponentCategory.h): "" when there is none, else "DATA"
     // (ENTITIES_COMPONENT), "TAG" (ENTITIES_TAG) or "SINGLETON" (ENTITIES_SINGLETON), the name of the entities::ComponentCategory value.
     std::string m_EntityCategory;
     uint32_t m_HlslSize = 0;  // size of the HLSL constant buffer struct in bytes (a multiple of 16); 0: not an Hlsl struct
@@ -130,7 +130,7 @@ struct RecordDeclaration
 
 // entity store systems: a free function tagged //[[meta::system[.Stage = ..., ...]]] (SYSTEMS inputs only, see EmitSystemsFile).
 // The parser records each parameter's kind from its spelling and keeps the type text; it does not look inside an
-// Access<...>: the compiler turns the declared types into rows (entities::Definition::ComponentRows(), engine/entities/Access.h).
+// Access<...>: the compiler turns the declared types into rows (entities::Definition::ComponentRows(), Engine/Entity/Access.h).
 enum class SystemParamType : uint8_t
 {
     ENTITY,         // entities::Entity<D>: the iterated row, one call per entity
@@ -231,7 +231,7 @@ struct EmitOptions
     std::string m_IncludePath; // what the generated file writes in #include "..."
     std::string m_Stem;        // file stem made into an identifier
     std::string m_SourcePath;  // for comments and record source info
-    bool m_EmitComponents = false;  // --components: entity store component rows (engine/entities/ComponentRow.h) for marked components
+    bool m_EmitComponents = false;  // --components: entity store component rows (Engine/Entity/ComponentRow.h) for marked components
 };
 
 // Generated <stem>.meta.cpp text for one parsed file.
@@ -295,7 +295,7 @@ constexpr uint64_t Fnv1a64(std::string_view text, uint64_t hash = 0xcbf29ce48422
     return hash;
 }
 
-// 32-bit FNV-1a (same as core::Fnv1a32): the entity store component id of a qualified name (engine/entities/ComponentRow.h).
+// 32-bit FNV-1a (same as core::Fnv1a32): the entity store component id of a qualified name (Engine/Entity/ComponentRow.h).
 constexpr uint32_t Fnv1a32(std::string_view text, uint32_t hash = 0x811c9dc5u)
 {
     for (char c : text)
@@ -309,7 +309,7 @@ constexpr uint32_t Fnv1a32(std::string_view text, uint32_t hash = 0x811c9dc5u)
 // ENTITIES_SINGLETON() types get only their category constant (a singleton has no row).
 bool IsComponent(const TypeDeclaration& type);
 
-// The naming rule of entity store types (engine/entities/README.md, "Components"): the marker is the truth and the name carries the
+// The naming rule of entity store types (Engine/Entity/README.md, "Components"): the marker is the truth and the name carries the
 // category as a suffix, ...Component for ENTITIES_COMPONENT(), ...Tag for ENTITIES_TAG(), ...Singleton for ENTITIES_SINGLETON().
 // Returns "" when `type` follows it, else the warning text; the driver prints it as `path:line:1: warning:` and the run
 // still succeeds.

@@ -4,30 +4,30 @@
 
 [[allow]]
 rule = "no-raw-threads"
-path = "engine/platform/tests/PlatformTests.cpp"
+path = "Engine/Platform/Tests/PlatformTests.cpp"
 reason = "tests the OS thread roles (QoS, core placement) of threads the test starts itself; the platform layer sits below the job system"
 
 [[allow]]
 rule = "no-raw-threads"
-path = "engine/profile/tests/ProfileTests.cpp"
-reason = "tests that ending zone statistics is safe while threads the test starts itself still record; engine/profile sits below the job system (engine/jobs links it), so the test cannot use jobs"
+path = "Engine/Profile/Tests/ProfileTests.cpp"
+reason = "tests that ending zone statistics is safe while threads the test starts itself still record; Engine/Profile sits below the job system (Engine/Jobs links it), so the test cannot use jobs"
 
 [[allow]]
 rule = "no-raw-threads"
-path = "engine/platform/CrashHandler.cpp"
+path = "Engine/Platform/CrashHandler.cpp"
 reason = "one thread started only after a crash, to write the dump from a fresh stack: the crashing thread may have overflowed its stack and the job system may be what crashed; the platform layer sits below the job system"
 
 [[allow]]
 rule = "no-raw-threads"
-path = "engine/platform/tests/CrashChild.cpp"
+path = "Engine/Platform/Tests/CrashChild.cpp"
 reason = "test child that crashes on a second thread on purpose, to prove the crash handler covers threads it did not start"
 
 [[allow]]
 rule = "no-raw-threads"
-path = "engine/compress/third_party/zstd/common/threading.h"
-reason = "vendored zstd source: the pthread and Win32 thread code in this header is compiled out (ZSTD_MULTITHREAD is not defined, see engine/compress/CMakeLists.txt); the blocks run on the job system"
+path = "Engine/Compress/ThirdParty/zstd/common/threading.h"
+reason = "vendored zstd source: the pthread and Win32 thread code in this header is compiled out (ZSTD_MULTITHREAD is not defined, see Engine/Compress/CMakeLists.txt); the blocks run on the job system"
 
 [[allow]]
 rule = "no-raw-threads"
-path = "engine/platform/tests/CrashHandlerTests.cpp"
+path = "Engine/Platform/Tests/CrashHandlerTests.cpp"
 reason = "tests that uninstalling the crash handler keeps the signal stack of a thread the test starts itself and registers; the platform layer sits below the job system"

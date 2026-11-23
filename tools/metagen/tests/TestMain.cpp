@@ -665,7 +665,7 @@ void TestCommentTagModel(const fs::path& dir)
     options.m_IncludePath = "comment_tags.h";
     options.m_Stem = "comment_tags";
     const std::string generated = metagen::EmitFile(model, options);
-    CHECK_FMT(generated.find("#include <reflect/MetaTags.h>") != std::string::npos, "MetaTags.h included");
+    CHECK_FMT(generated.find("#include <Reflect/MetaTags.h>") != std::string::npos, "MetaTags.h included");
     CHECK_FMT(generated.find("meta::Property tag{};") != std::string::npos, "property check emitted");
     CHECK_FMT(generated.find("tag.DebugName = \"Test\";") != std::string::npos, "designator assigned");
 }

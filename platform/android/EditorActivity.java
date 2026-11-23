@@ -1,7 +1,7 @@
 // platform/android/EditorActivity.java
 // The editor's Android activity (copied into the generated Gradle host by tools/android.py host):
 // passes the intent extra "args" to main() as its command line, and with the extra "touchtest" injects a two-finger
-// pinch and drag into the window so a headless emulator run can prove the touch mapping (source/editor/TouchGestures.cpp).
+// pinch and drag into the window so a headless emulator run can prove the touch mapping (Source/Editor/TouchGestures.cpp).
 package org.prismlab.editor;
 
 import android.os.Handler;

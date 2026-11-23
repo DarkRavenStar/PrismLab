@@ -43,7 +43,7 @@ flowchart TB
 
 ## A small example
 
-glTF, from the header comment of [GltfImport.h](../../source/render/GltfImport.h#L1):
+glTF, from the header comment of [GltfImport.h](../../Source/Render/GltfImport.h#L1):
 
 ```cpp
 render::ModelAsset model;
@@ -57,7 +57,7 @@ if (!render::ImportGltfFile("model.glb", model, report, options))
 // report.m_Warnings lists what was skipped: skins, animations, morph targets, unsupported material extensions
 ```
 
-MaterialX, from [MaterialX.h](../../source/material/MaterialX.h#L14):
+MaterialX, from [MaterialX.h](../../Source/Material/MaterialX.h#L14):
 
 ```cpp
 material::MaterialDescription description;  material::Report report;
@@ -72,29 +72,29 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 
 ### glTF
 
-- [`GltfImportOptions`](../../source/render/GltfImport.h#L54) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation and mesh optimisation.
+- [`GltfImportOptions`](../../Source/Render/GltfImport.h#L54) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation and mesh optimisation.
   The importer never creates a thread and never reads a global.
-- [`ImportGltfMemory`](../../source/render/GltfImport.cpp#L918) is the entry; [`ImportGltfFile`](../../source/render/GltfImport.cpp#L979) reads the file and calls it.
-  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`IsUriInsideModelFolder`](../../source/render/GltfImport.cpp#L303)), `cgltf_validate`, then import.
-- [`ImportParsed`](../../source/render/GltfImport.cpp#L839) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../engine/jobs/JobSystem.h#L393) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
-- [`ImportPrimitive`](../../source/render/GltfImport.cpp#L531) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
+- [`ImportGltfMemory`](../../Source/Render/GltfImport.cpp#L918) is the entry; [`ImportGltfFile`](../../Source/Render/GltfImport.cpp#L979) reads the file and calls it.
+  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`IsUriInsideModelFolder`](../../Source/Render/GltfImport.cpp#L303)), `cgltf_validate`, then import.
+- [`ImportParsed`](../../Source/Render/GltfImport.cpp#L839) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L393) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
+- [`ImportPrimitive`](../../Source/Render/GltfImport.cpp#L531) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
-- The result, [`ModelAsset`](../../source/render/ModelAsset.h#L70), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
+- The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L70), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
   The viewer turns them into [mesh and material table rows](01-dod-tables-and-handles.md) and GPU textures.
-- The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../source/render/tests/GltfImportTests.cpp#L212), [`BrokenInputIsAnErrorNotACrash`](../../source/render/tests/GltfImportTests.cpp#L150), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../source/render/tests/GltfImportTests.cpp#L239).
+- The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GltfImportTests.cpp#L212), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GltfImportTests.cpp#L150), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GltfImportTests.cpp#L239).
 
 ### MaterialX
 
-- [`ReadDocument`](../../source/material/MaterialXDocument.h#L64) is the boundary with the library.
+- [`ReadDocument`](../../Source/Material/MaterialXDocument.h#L64) is the boundary with the library.
   The library parses, upgrades older versions to 1.39 and validates against the standard definitions; its exceptions are caught in one file and turned into report messages.
-  What comes out is a [`Document`](../../source/material/MaterialXDocument.h#L53): one [`Element`](../../source/material/MaterialXDocument.h#L38) row per XML element, parents before children, which the debugger shows as plain rows.
-- [`ImportMaterialX`](../../source/material/MaterialXImport.cpp#L1167) reads only that table and maps standard nodes and the `open_pbr_surface` surface node to the node catalogue (`standard_surface` and `gltf_pbr` are read too).
-  Every node, input or value without an equivalent adds a warning to the [`Report`](../../source/material/MaterialX.h#L76); nothing is dropped silently.
-- [`MaterialDescription`](../../source/material/MaterialX.h#L56) is the one shape shared by the editor document, a bare graph and files, so import, export and the command line tool take one path.
-  [`BuildGraph`](../../source/material/MaterialX.h#L160) makes a `graph::Graph` from it (an out-of-range link is an error, never an out-of-range read), and [`DescribeGraph`](../../source/material/MaterialX.h#L147) goes the other way.
-- [`ExportMaterialX`](../../source/material/MaterialX.h#L91) writes it back, converting types and warning for nodes that MaterialX has no name for.
-- The editor calls it from [`ImportMaterialXText`](../../source/editor/MaterialXFile.cpp#L64), whose messages go to the log panel.
-- The tests: [`ImportsOpenPbrFixture`](../../source/material/tests/MaterialXTests.cpp#L356) reads a fixture from `tests/mtlx`, and `SampleRoundTripsAndEvaluatesTheSame` exports, re-imports, and checks that the two descriptions are equivalent and evaluate to the same surface.
+  What comes out is a [`Document`](../../Source/Material/MaterialXDocument.h#L53): one [`Element`](../../Source/Material/MaterialXDocument.h#L38) row per XML element, parents before children, which the debugger shows as plain rows.
+- [`ImportMaterialX`](../../Source/Material/MaterialXImport.cpp#L1167) reads only that table and maps standard nodes and the `open_pbr_surface` surface node to the node catalogue (`standard_surface` and `gltf_pbr` are read too).
+  Every node, input or value without an equivalent adds a warning to the [`Report`](../../Source/Material/MaterialX.h#L76); nothing is dropped silently.
+- [`MaterialDescription`](../../Source/Material/MaterialX.h#L56) is the one shape shared by the editor document, a bare graph and files, so import, export and the command line tool take one path.
+  [`BuildGraph`](../../Source/Material/MaterialX.h#L160) makes a `graph::Graph` from it (an out-of-range link is an error, never an out-of-range read), and [`DescribeGraph`](../../Source/Material/MaterialX.h#L147) goes the other way.
+- [`ExportMaterialX`](../../Source/Material/MaterialX.h#L91) writes it back, converting types and warning for nodes that MaterialX has no name for.
+- The editor calls it from [`ImportMaterialXText`](../../Source/Editor/MaterialXFile.cpp#L64), whose messages go to the log panel.
+- The tests: [`ImportsOpenPbrFixture`](../../Source/Material/Tests/MaterialXTests.cpp#L356) reads a fixture from `Source/Material/Tests/Mtlx`, and `SampleRoundTripsAndEvaluatesTheSame` exports, re-imports, and checks that the two descriptions are equivalent and evaluate to the same surface.
 
 ## Try it
 
@@ -109,7 +109,7 @@ Everything works without it.
 
 - On GitHub, a link ending in `#L918` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g source/render/GltfImport.cpp:918` from the repository root.
+- From a terminal, run `code -g Source/Render/GltfImport.cpp:918` from the repository root.
 - A header line `// Guide: docs/learn/07-asset-import.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
 

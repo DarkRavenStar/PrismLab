@@ -19,7 +19,7 @@ step, and --require dxc (same default) makes a missing DXC fail the shader step.
 Every test runs under a 1 GB per-process commit cap (tools/test_memory_cap.py as CMAKE_TEST_LAUNCHER, Windows presets): a
 test that commits more fails and is named. Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
 killed and fails. --sanitizers also runs tools/sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests; slow, never default).
---tidy also runs clang-tidy with the checks in .clang-tidy over source/ (findings are a WARN; never default).
+--tidy also runs clang-tidy with the checks in .clang-tidy over Source/ (findings are a WARN; never default).
 Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, test_cli.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), engine (the engine built on its own
 with MSVC, only when msvc is selected), windows (FAIL if a build or test child process opened a visible window on the
 desktop: the checks run in the background only, see tools/window_watch.py; skip it with --skip windows).
@@ -62,11 +62,11 @@ MEMORY_CAP_LAUNCHER = ROOT / "tools" / "test_memory_cap.py"
 CELL_WIDTH = 13  # fits PASS+12SKIP
 REQUIRABLE = ("gpu", "dxc")
 GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
-ENGINE = ROOT / "engine"
+ENGINE = ROOT / "Engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-FORMAT_DIRS = ("engine", "source", "tests", "tools/metagen", "tools/codeformat", "docs/style")
-FORMAT_SKIPPED_FOLDERS = ("third_party", "thirdparty", "build", "node_modules")  # vendored code and build output
+FORMAT_DIRS = ("Engine", "Source", "tests", "tools/metagen", "tools/codeformat", "docs/style")
+FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules")  # vendored code and build output
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
@@ -75,11 +75,11 @@ NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no man
 ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (tools/android.py run and render)
 PRESET_ALIASES = {"ohos": "ohos-arm64"}
 # Cross builds cannot run what they build; their smoke step reads the symbols of this library instead (CMAKE_NM of the build)
-# and requires the generated registration of the node catalogue (metagen output of source/material/nodes/material_nodes.meta).
+# and requires the generated registration of the node catalogue (metagen output of Source/Material/Nodes/material_nodes.meta).
 GENERATED_CATALOGUE_LIBRARY = "libprismlab_material.a"
 GENERATED_CATALOGUE_SYMBOL = "MetaRegisterFile_prismlab_material_material_nodes"
 GLTF_SAMPLES_ROW = "gltf_samples"  # row in the untracked deps.local.tsv: the Models folder of a glTF-Sample-Assets clone
-GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by source/render/tests/GltfImportTests.cpp
+GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by Source/Render/Tests/GltfImportTests.cpp
 GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the sample-model test
 GLTF_SAMPLES_NOT_EXERCISED = "sample-model import not exercised"  # the line that test prints without the variable
 GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the first model that imported
@@ -383,7 +383,7 @@ COMMAND_LINE_LIMIT = 24000  # characters of file names per formatter run: Window
 
 
 def run_in_batches(tool_arguments, files):
-    """Runs the formatter over `files` in batches whose command line stays under the OS limit (the gate covers engine/ and the
+    """Runs the formatter over `files` in batches whose command line stays under the OS limit (the gate covers Engine/ and the
     tools now, which is too many paths for one command on Windows). Returns (worst exit code, stdout, stderr)."""
     code, out, err, batch, size = 0, "", "", [], 0
     for path in files + [None]:
@@ -505,7 +505,7 @@ def lint_step():
 
 
 # Folders whose .cpp files must keep the anonymous namespace outside the named one ([namespace.anonymous] in docs/style).
-ANONYMOUS_NAMESPACE_DIRS = ("source", "engine", "tests")
+ANONYMOUS_NAMESPACE_DIRS = ("Source", "Engine", "tests")
 ANONYMOUS_NAMESPACE_PASS = "move-anonymous-namespace"
 
 
@@ -516,7 +516,7 @@ def anonymous_namespace_report():
     if state != "ok":
         return None, detail
     files = [str(p) for d in ANONYMOUS_NAMESPACE_DIRS if (ROOT / d).is_dir() for p in (ROOT / d).rglob("*.cpp")
-             if not {"third_party", "thirdparty"} & set(p.relative_to(ROOT).parts)]
+             if not {"ThirdParty", "thirdparty"} & set(p.relative_to(ROOT).parts)]
     result = run_limited([str(CODEFORMAT), "--check", f"--passes={ANONYMOUS_NAMESPACE_PASS}", *files], cwd=ROOT)
     if result.returncode not in (0, 1):
         return None, f"codeformat --passes={ANONYMOUS_NAMESPACE_PASS} failed (exit {result.returncode}): {result.stderr.strip()[:300]}"
@@ -531,13 +531,13 @@ def find_spirv_val():
 
 def spirv_step(presets, config):
     """spirv-val on every .spv that compile_shaders.py wrote into the build folders of `presets` (SPIR-V target env from the
-    '// shader: ... vulkan1.3' header lines of source/render/shaders). SKIP with a reason without the Vulkan SDK or without blobs."""
+    '// shader: ... vulkan1.3' header lines of Source/Render/Shaders). SKIP with a reason without the Vulkan SDK or without blobs."""
     tool = find_spirv_val()
     if tool is None:
         return None, "spirv-val not found (install the Vulkan SDK, set VULKAN_SDK, or put spirv-val on PATH)"
     entry_pattern = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(?:vs|ps|cs)\s+vulkan1\.3\s*$", re.MULTILINE)
     vulkan13 = set()
-    for source in (ROOT / "source" / "render" / "shaders").glob("*.hlsl"):
+    for source in (ROOT / "Source" / "Render" / "Shaders").glob("*.hlsl"):
         vulkan13.update(f"{source.stem}.{entry}.spv" for entry in entry_pattern.findall(source.read_text(encoding="utf-8")))
     blobs = []
     for preset in presets:
@@ -557,7 +557,7 @@ def spirv_step(presets, config):
 
 
 def engine_step():
-    """The engine libraries on their own (engine/CMakePresets.json), MSVC."""
+    """The engine libraries on their own (Engine/CMakePresets.json), MSVC."""
     if not (ENGINE / "CMakeLists.txt").exists():
         return None, "engine folder not found"
     info = TOOLCHAINS.resolve("msvc")
@@ -626,7 +626,7 @@ def report_spirv(status, out):
     return (["spirv: SKIP, " + out.strip()] if status == "SKIP" else []) + ([failure_tail("spirv", out)] if status == "FAIL" else [])
 
 
-TIDY_DIRS = ("source",)  # folders whose .cpp files the optional clang-tidy step reads (the checks come from .clang-tidy)
+TIDY_DIRS = ("Source",)  # folders whose .cpp files the optional clang-tidy step reads (the checks come from .clang-tidy)
 
 
 def tidy_step(presets, config):
@@ -673,7 +673,7 @@ def main():
     parser.add_argument("--sanitizers", action="store_true",
                         help="also run tools/sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests); slow, so never part of a default run")
     parser.add_argument("--tidy", action="store_true",
-                        help="also run clang-tidy with .clang-tidy over source/ (needs a built preset's compile_commands.json); findings are a WARN")
+                        help="also run clang-tidy with .clang-tidy over Source/ (needs a built preset's compile_commands.json); findings are a WARN")
     parser.add_argument("-v", "--verbose", action="store_true")
     options = parser.parse_args()
     if options.require is None:

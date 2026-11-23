@@ -6,7 +6,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(metagen_build_bench LANGUAGES CXX)
 
-set(BUILD_BENCH_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine" CACHE PATH "engine repository")
+set(BUILD_BENCH_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../Engine" CACHE PATH "engine repository")
 set(BUILD_BENCH_SOURCE "" CACHE PATH "folder holding synthetic_*.h (metagen_bench --synthetic <out> <count>: <out>/src)")
 set(BUILD_BENCH_BATCH_SIZE "1" CACHE STRING "metagen_target BATCH_SIZE")
 set(ENGINE_BUILD_TESTS OFF CACHE BOOL "" FORCE)

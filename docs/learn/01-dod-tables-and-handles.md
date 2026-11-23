@@ -38,7 +38,7 @@ flowchart LR
 
 ## A small example
 
-This is the test that pins the behaviour ([HandlePoolTests.cpp](../../engine/core/tests/HandlePoolTests.cpp#L16)), shortened:
+This is the test that pins the behaviour ([HandlePoolTests.cpp](../../Engine/Core/Tests/HandlePoolTests.cpp#L16)), shortened:
 
 ```cpp
 HandlePool<Thing> pool = CreateHandlePool<Thing>(2);
@@ -50,30 +50,30 @@ Handle<Thing> second = AllocateHandle(pool, Thing{ .m_Id = 22 });  // same slot 
 DestroyHandlePool(pool);
 ```
 
-Generation 0 is never issued, so a default `Handle<T>{}` is the null handle ([`IsNullHandle`](../../engine/core/HandlePool.h#L25)).
+Generation 0 is never issued, so a default `Handle<T>{}` is the null handle ([`IsNullHandle`](../../Engine/Core/HandlePool.h#L25)).
 The type parameter makes `Handle<MeshRecord>` and `Handle<MaterialRecord>` different types, so mixing them is a compile error.
 
 ## The real code
 
 ### The pool
 
-- [`Handle`](../../engine/core/HandlePool.h#L16) is two `u32`: index and generation.
-- [`HandlePool`](../../engine/core/HandlePool.h#L33) is four plain arrays plus counters: the rows (`m_Items`), one generation per slot, a free list threaded through `m_NextFree`, and one byte `m_InUse` per slot.
-- [`AllocateHandle`](../../engine/core/HandlePool.h#L105) pops the free-list head and returns `{ index, generation }`.
-- [`IsHandleValid`](../../engine/core/HandlePool.h#L120) is the whole stale check: index below capacity, slot in use, generation equal.
-- [`FreeHandle`](../../engine/core/HandlePool.h#L128) bumps the generation (skipping 0 on wrap-around) and pushes the slot on the free list.
+- [`Handle`](../../Engine/Core/HandlePool.h#L16) is two `u32`: index and generation.
+- [`HandlePool`](../../Engine/Core/HandlePool.h#L33) is four plain arrays plus counters: the rows (`m_Items`), one generation per slot, a free list threaded through `m_NextFree`, and one byte `m_InUse` per slot.
+- [`AllocateHandle`](../../Engine/Core/HandlePool.h#L105) pops the free-list head and returns `{ index, generation }`.
+- [`IsHandleValid`](../../Engine/Core/HandlePool.h#L120) is the whole stale check: index below capacity, slot in use, generation equal.
+- [`FreeHandle`](../../Engine/Core/HandlePool.h#L128) bumps the generation (skipping 0 on wrap-around) and pushes the slot on the free list.
 
 Out of memory is a value, not an exception: `CreateHandlePool` returns an empty pool that behaves as full, and `AllocateHandle` returns a null handle when there is no free slot.
-[`Pool`](../../engine/core/Pool.h#L16) is the same without generations, for rows nobody names from outside.
+[`Pool`](../../Engine/Core/Pool.h#L16) is the same without generations, for rows nobody names from outside.
 
 ### Tables built on it
 
 A table is a pool plus the columns that go with it.
-Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../source/render/SceneTables.h#L51)).
-The instance table is the SoA example: [`InstanceTable`](../../source/render/SceneTables.h#L104) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
+Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/SceneTables.h#L51)).
+The instance table is the SoA example: [`InstanceTable`](../../Source/Render/SceneTables.h#L104) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
-- [`AddInstance`](../../source/render/SceneTables.cpp#L127) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
-- [`CullInstances`](../../source/render/Cull.cpp#L55) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
+- [`AddInstance`](../../Source/Render/SceneTables.cpp#L127) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
+- [`CullInstances`](../../Source/Render/Cull.cpp#L55) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 
 An instance is a plain **row index** rather than a handle: rows stay put until `RemoveInstance`, and the column loop wants the cheapest possible name.
@@ -82,17 +82,17 @@ The rule of thumb is: handle when others keep the name across frames, row index 
 ### A graph in tables
 
 The node graph of the material editor uses the same shapes at larger scale.
-[`NodeTable`](../../engine/graph/Graph.h#L41), [`SocketTable`](../../engine/graph/Graph.h#L51) and [`LinkTable`](../../engine/graph/Graph.h#L64) are each a pool plus columns.
+[`NodeTable`](../../Engine/Graph/Graph.h#L41), [`SocketTable`](../../Engine/Graph/Graph.h#L51) and [`LinkTable`](../../Engine/Graph/Graph.h#L64) are each a pool plus columns.
 Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `m_NextSocket`, `m_FirstFromLink`), so walking from a link to its node is a few array loads.
-[`Graph`](../../engine/graph/Graph.h#L111) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
+[`Graph`](../../Engine/Graph/Graph.h#L111) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
-[`RetireHandle`](../../engine/graph/HandlePoolLifecycle.h#L93) clears `m_InUse` but keeps the slot off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../engine/graph/HandlePoolLifecycle.h#L107) can bring the same handle back.
+[`RetireHandle`](../../Engine/Graph/HandlePoolLifecycle.h#L93) clears `m_InUse` but keeps the slot off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Engine/Graph/HandlePoolLifecycle.h#L107) can bring the same handle back.
 That is how undo restores a deleted node with its old identity (see [the undo guide](06-undo-tree.md)).
 
 ## Try it
 
-- Read [HandlePoolTests.cpp](../../engine/core/tests/HandlePoolTests.cpp#L16); each test is a few lines.
+- Read [HandlePoolTests.cpp](../../Engine/Core/Tests/HandlePoolTests.cpp#L16); each test is a few lines.
 - In the debugger, open a `MeshTable`: `m_Pool.m_Generations` and `m_Pool.m_InUse` are plain arrays you can read as rows.
 - Change `FreeHandle` to not bump the generation and run the tests; `HandleLifecycle` fails on the stale check.
 
@@ -103,7 +103,7 @@ Everything works without it.
 
 - On GitHub, a link ending in `#L33` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g engine/core/HandlePool.h:33` from the repository root.
+- From a terminal, run `code -g Engine/Core/HandlePool.h:33` from the repository root.
 - In the code, a header line `// Guide: docs/learn/01-dod-tables-and-handles.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
 

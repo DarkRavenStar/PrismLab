@@ -2,7 +2,7 @@
 """Reflection coverage lint: settings, description, statistics and option structs must be reflected.
 
 Usage: python -I tools/check_reflected_types.py [--selftest]
-Scans the headers under source/ and engine/ (not tests, benchmarks or tools) for `struct <Name>` where Name ends in
+Scans the headers under Source/ and Engine/ (not tests, benchmarks or tools) for `struct <Name>` where Name ends in
 Settings, Desc, Stats or Options. Such a struct must have META_STRUCT(...) on the line above, so the inspector, the JSON
 files, the command line and the profile plots can read it, or be listed in tools/reflected_types_allow.toml as
 "path:Name". A header with a tag (META_STRUCT, META_ENUM or a //[[meta::struct]] / //[[meta::enum]] comment) must also be in
@@ -18,16 +18,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STRUCT = re.compile(r"^struct\s+(\w*(?:Settings|Desc|Stats|Options))\b\s*(?:\{|$)")
-SKIPPED_PARTS = ("/tests/", "/bench/", "/tools/")
+SKIPPED_PARTS = ("/Tests/", "/Bench/", "/Tools/")
 TAG = re.compile(r"^\s*(?:META_(?:STRUCT|ENUM)\(|//\[\[meta::(?:struct|enum)\b)")
 METAGEN_CALL = re.compile(r"\bmetagen_target\s*\((.*?)\)", re.DOTALL)
 METAGEN_KEYWORDS = ("HEADERS", "TABLES", "VARIANT", "INCLUDE_ROOT", "BATCH_SIZE")
 
 
 def list_headers(root):
-    out = subprocess.run(["git", "-C", str(root), "ls-files", "source", "engine"], capture_output=True, text=True).stdout.split()
+    out = subprocess.run(["git", "-C", str(root), "ls-files", "Source", "Engine"], capture_output=True, text=True).stdout.split()
     if not out:
-        out = [p.relative_to(root).as_posix() for folder in ("source", "engine") for p in (root / folder).rglob("*.h")]
+        out = [p.relative_to(root).as_posix() for folder in ("Source", "Engine") for p in (root / folder).rglob("*.h")]
     return [f for f in out if f.endswith(".h") and not any(part in "/" + f for part in SKIPPED_PARTS)]
 
 
@@ -76,20 +76,20 @@ def find_ungenerated(root):
 def selftest():
     with tempfile.TemporaryDirectory() as folder:
         fixture = Path(folder)
-        (fixture / "source").mkdir()
-        (fixture / "source" / "a.h").write_text(
+        (fixture / "Source").mkdir()
+        (fixture / "Source" / "a.h").write_text(
             "META_STRUCT(inspect)\nstruct GoodSettings\n{\n};\nstruct BadStats\n{\n};\nstruct ListedDesc\n{\n};\n", encoding="utf-8"
         )
-        found = find_unreflected(fixture, {"source/a.h:ListedDesc"})
+        found = find_unreflected(fixture, {"Source/a.h:ListedDesc"})
         if len(found) != 1 or "BadStats" not in found[0]:
             print("selftest failed:", found)
             return 1
         # b.h is tagged and generated, c.h is tagged and in no metagen_target: only c.h is reported.
-        (fixture / "source" / "b.h").write_text("META_STRUCT()\nstruct B\n{\n};\n", encoding="utf-8")
-        (fixture / "source" / "c.h").write_text("//[[meta::struct]]\nstruct C\n{\n};\n", encoding="utf-8")
-        (fixture / "source" / "CMakeLists.txt").write_text("metagen_target(lib HEADERS a.h\n    b.h INCLUDE_ROOT \"${X}\")\n", encoding="utf-8")
+        (fixture / "Source" / "b.h").write_text("META_STRUCT()\nstruct B\n{\n};\n", encoding="utf-8")
+        (fixture / "Source" / "c.h").write_text("//[[meta::struct]]\nstruct C\n{\n};\n", encoding="utf-8")
+        (fixture / "Source" / "CMakeLists.txt").write_text("metagen_target(lib HEADERS a.h\n    b.h INCLUDE_ROOT \"${X}\")\n", encoding="utf-8")
         found = find_ungenerated(fixture)
-        if len(found) != 1 or not found[0].startswith("source/c.h"):
+        if len(found) != 1 or not found[0].startswith("Source/c.h"):
             print("selftest failed (ungenerated):", found)
             return 1
     return 0

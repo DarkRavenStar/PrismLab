@@ -7,15 +7,15 @@
 
 #include "doctest/doctest.h"
 
-#include "editor/Document.h"
-#include "editor/GraphDocument.h"
-#include "editor/MaterialDocument.h"
-#include "editor/MaterialXFile.h"
-#include "editor/MockNodeTypes.h"
-#include "editor/NodeSettingsInspector.h"
-#include "editor/Settings.h"
-#include "editor/Workspace.h"
-#include "ui/Canvas.h"
+#include "Editor/Document.h"
+#include "Editor/GraphDocument.h"
+#include "Editor/MaterialDocument.h"
+#include "Editor/MaterialXFile.h"
+#include "Editor/MockNodeTypes.h"
+#include "Editor/NodeSettingsInspector.h"
+#include "Editor/Settings.h"
+#include "Editor/Workspace.h"
+#include "Ui/Canvas.h"
 
 namespace
 {
@@ -323,11 +323,11 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
     }
 }
 
-#include "reflect/Registry.h"
-#include "render/Cull.h"
-#include "render/Lights.h"
-#include "render/RenderReflection.h"
-#include "ui/Inspector.h"
+#include "Reflect/Registry.h"
+#include "Render/Cull.h"
+#include "Render/Lights.h"
+#include "Render/RenderReflection.h"
+#include "Ui/Inspector.h"
 
 TEST_CASE("EditorNodeSettingsTypeTableIsGenerated")
 {
@@ -371,7 +371,7 @@ TEST_CASE("EditorInspectorsBindToIndependentRegistries")
     CHECK(!editor::IsReflectionAvailable(unbound));
 }
 
-// The generic inspector (ui/Inspector.h) builds its rows from the type tables: a different reflected type gives different
+// The generic inspector (Ui/Inspector.h) builds its rows from the type tables: a different reflected type gives different
 // rows with no inspector code, statistics are read-only, and an edit is a byte record that applies and undoes.
 TEST_CASE("InspectorRowsFollowTheReflectedFields")
 {
@@ -469,7 +469,7 @@ TEST_CASE("EditorSettingsRoundTripAndTolerateChangedFiles")
     CHECK(editor::ReadUserSettings(options).m_ShowGrid == settings.m_ShowGrid);
 }
 
-#include "editor/MaterialDocument.h"
+#include "Editor/MaterialDocument.h"
 
 TEST_CASE("EditorMaterialSceneCompilesAndShowsThumbnails")
 {

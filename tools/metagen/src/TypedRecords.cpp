@@ -3,7 +3,7 @@
 // file into one row of a C++ struct (designated initializers), so no program parses the records as strings at start-up.
 //
 //   @schema node {
-//       header: "material/NodeRecord.h",            // included by the generated file
+//       header: "Material/NodeRecord.h",            // included by the generated file
 //       row: material::NodeRecord,                  // the row struct; needs m_Name, m_SourceFile, m_Line
 //       category: [string, m_Category],             // key: [field type, member, ...type parameters]
 //       op: [op, m_Op, material::OpRecord, material::Op],

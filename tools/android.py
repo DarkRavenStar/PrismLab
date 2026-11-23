@@ -43,7 +43,7 @@ WORKSPACE = ROOT.parent  # the folder that holds prismlab, engine, .tooling
 SDL_DIR = ROOT / "thirdparty" / "sdl"
 PACKAGE = "org.prismlab.editor"
 ACTIVITY = ".EditorActivity"  # SDL's create-android-project.py names it from the last package component
-MAIN_SOURCE = ROOT / "source" / "editor" / "main.cpp"
+MAIN_SOURCE = ROOT / "Source" / "Editor" / "main.cpp"
 HOST_PARENT = ROOT / "build" / "android-host"
 LOG_DIR = ROOT / "build" / "android-logs"
 MIN_SDK = 29
@@ -51,7 +51,7 @@ DISPLAY_SIZE = "1280x720"  # emulator display during `run` (logical size, set wi
 TARGET_SDK = 36
 COMPILE_SDK = 36
 ABIS = ("x86_64", "arm64-v8a")
-FRAMES_LOG = "rendered 3 frames"  # printed by source/editor/main.cpp through core::Log (logcat tag "engine")
+FRAMES_LOG = "rendered 3 frames"  # printed by Source/Editor/main.cpp through core::Log (logcat tag "engine")
 WINDOWS = os.name == "nt"
 
 
@@ -480,7 +480,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     if not generated:
         raise SystemExit("android.py: GpuStructs.hlsli not found in the render build (metagen writes it during the native build)")
     code, out = run_logged([sys.executable, "-I", str(ROOT / "tools" / "compile_shaders.py"),
-                            str(ROOT / "source" / "render" / "shaders"), str(shaders), "--include-dir", str(generated[0].parent)],
+                            str(ROOT / "Source" / "Render" / "Shaders"), str(shaders), "--include-dir", str(generated[0].parent)],
                            ROOT, environment(found), "render-shaders.log")
     if code != 0 or not any(shaders.glob("*.spv")):
         raise SystemExit("android.py: shader compilation failed or DXC is missing: " + out[-800:])
@@ -520,7 +520,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
             raise SystemExit("android.py: install failed: " + out.strip())
         adb(found, serial, "shell", "run-as", PACKAGE, "mkdir", "-p", f"{INTERNAL_DIR}/out")
         push_to_app(found, serial, shaders, "shaders")
-        push_to_app(found, serial, ROOT / "source" / "render" / "tests" / "golden", "golden")
+        push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "golden")
         base = f"--backend {backend} --shaders {INTERNAL_DIR}/shaders"
         runs = [("caps", f"--caps {base}")]
         for golden, option in RENDER_GOLDENS:

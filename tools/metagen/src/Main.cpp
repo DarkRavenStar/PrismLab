@@ -30,7 +30,7 @@ const char* const USAGE =
     "  --list-outputs         print \"<input><TAB><output file>\" for every output a run would write, then exit (nothing is read or written)\n"
     "  --expect-output <input> <file>  (repeatable) the name the build system declared for an output; a different name is an error\n"
     "  --time                 print timing and counts\n"
-    "  --lint-components      check entity store component creation instead of generating (engine/entities/README.md):\n"
+    "  --lint-components      check entity store component creation instead of generating (Engine/Entity/README.md):\n"
     "                         --marked <header> (repeatable), --creation-call <name> (repeatable),\n"
     "                         [--stamp <file>] <files...>; exit 1 with file:line findings\n"
     "  -v, --verbose          print every written file\n"

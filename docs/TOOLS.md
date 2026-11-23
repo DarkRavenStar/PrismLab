@@ -14,7 +14,7 @@ The Python scripts run with `python -I` (isolated mode), so nothing from the cur
 
 ## metagen: the code generator
 
-`metagen` reads tags in C++ headers (`META_STRUCT`, `META_ENUM`, `META_PROPERTY`, or `//[[meta::struct[...]]]` comments) and records in `.meta` files, and writes the reflection tables that [engine/reflect](../engine/reflect/README.md) loads at run time.
+`metagen` reads tags in C++ headers (`META_STRUCT`, `META_ENUM`, `META_PROPERTY`, or `//[[meta::struct[...]]]` comments) and records in `.meta` files, and writes the reflection tables that [Engine/Reflect](../Engine/Reflect/README.md) loads at run time.
 The same description then drives the inspector, JSON and binary documents, undo, command-line flags, entity store component rows and the material node catalogue.
 
 You normally never run it by hand: the build does, through one CMake call per target.
@@ -49,8 +49,8 @@ A small, fast C++ formatter for the layout rules `clang-format` cannot express: 
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 
 ```powershell
-codeformat -i --clang-format source/editor/main.cpp          # format files in place
-codeformat --check --clang-format source/editor/main.cpp     # exit 1 when a file would change
+codeformat -i --clang-format Source/Editor/main.cpp          # format files in place
+codeformat --check --clang-format Source/Editor/main.cpp     # exit 1 when a file would change
 codeformat --list-passes
 ```
 
@@ -105,7 +105,7 @@ With another preset, change `CompilationDatabase` in your local `.clangd` to `bu
 | [check_reflected_types.py](../tools/check_reflected_types.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
 | [test_memory_cap.py](../tools/test_memory_cap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [window_watch.py](../tools/window_watch.py) | logs every window a command and its children open; the check run fails on any |
-| [symbolize_crash.py](../tools/symbolize_crash.py) | turns a crash file from `engine/platform` into function names |
+| [symbolize_crash.py](../tools/symbolize_crash.py) | turns a crash file from `Engine/Platform` into function names |
 | [vsdev.cmd](../tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`tools\vsdev.cmd cmake --preset msvc`) |
 
 Every lint script has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.

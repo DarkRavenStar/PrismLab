@@ -53,11 +53,11 @@ Braced lists written inside a macro argument list (`MAKE(.a = 1)`) are not lists
 
 Learning guides under `docs/learn/` and the code they explain point at each other with plain relative paths.
 
-- In a C or C++ comment: `// Guide: docs/learn/command-buffer.md`, or `// Code: ../../engine/entities/CommandBuffer.h#L40`.
+- In a C or C++ comment: `// Guide: docs/learn/command-buffer.md`, or `// Code: ../../Engine/Entity/CommandBuffer.h#L40`.
   The path is looked up next to the file first, then from the workspace folder.
   A path that starts with `./` or `../` is only looked up next to the file.
   A path to a file that does not exist is not underlined.
-- In a Markdown guide: a link whose target is `../../engine/entities/CommandBuffer.h#L40` opens the file at line 40.
+- In a Markdown guide: a link whose target is `../../Engine/Entity/CommandBuffer.h#L40` opens the file at line 40.
   A link without `#L` is left to the built-in Markdown support.
 - The same text works without the extension:
   - on GitHub, the guide's own links open the file at the line (`#L40` is GitHub's own syntax);

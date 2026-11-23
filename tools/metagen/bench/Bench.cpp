@@ -24,7 +24,7 @@
 #include "Metagen.h"
 
 #if defined(METAGEN_PROFILE)
-#include "profile/Profile.h"
+#include "Profile/Profile.h"
 #endif
 
 namespace fs = std::filesystem;
@@ -68,8 +68,8 @@ std::vector<std::string> WriteSynthetic(const fs::path& dir, int count)
     for (int i = 0; i < count; ++i)
     {
         std::string text = "// synthetic header " + std::to_string(i) +
-                           "\n#pragma once\n#include <vector>\n\n#include <core/BasicTypes.h>\n"
-                           "#include <reflect/MetaTags.h>\n\nnamespace bench\n{\n";
+                           "\n#pragma once\n#include <vector>\n\n#include <Core/BasicTypes.h>\n"
+                           "#include <Reflect/MetaTags.h>\n\nnamespace bench\n{\n";
         for (int s = 0; s < 10; ++s)
         {
             const std::string name = "S" + std::to_string(i) + "_" + std::to_string(s);

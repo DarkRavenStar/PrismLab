@@ -1,0 +1,288 @@
+// Source/Render/Shaders/Pbr.hlsl
+// Metallic-roughness PBR with image based lighting, for the model viewer (ModelViewer.h): glTF material textures, the
+// environment as irradiance (9 spherical-harmonics coefficients), a GGX-prefiltered specular cube map and the split-sum BRDF
+// table, then exposure, a filmic tone curve and display gamma (the colour target is plain UNORM).
+// Resource slots follow the SDL GPU convention: vertex uniforms b0/space1 (set 1); fragment samplers t/s space2 (set 2),
+// fragment uniforms b/space3 (set 3).
+//
+// shader: VSModel vs
+// shader: PSModel ps
+// shader: VSShadow vs
+// shader: PSShadow ps
+// shader: VSShadowMask vs
+// shader: PSShadowMask ps
+// shader: VSBackground vs
+// shader: PSBackground ps
+
+#include "PbrLighting.hlsli"
+
+struct ViewConstantsVertex
+{
+    row_major float4x4 viewProjection;
+    row_major float4x4 inverseViewProjection;
+    float4 worldRow0;  // 3x4 world-from-local, translation in .w
+    float4 worldRow1;
+    float4 worldRow2;
+    float4 normalRow0;  // rows of the inverse transpose of the linear part
+    float4 normalRow1;
+    float4 normalRow2;
+};
+
+// Mirror of PbrMaterialConstants in PbrConstants.h (offsets pinned there by static_asserts).
+#define PBR_TEXTURE_SLOT_COUNT 10
+
+struct MaterialConstants
+{
+    float4 baseColor;
+    float4 metallicRoughnessNormalOcclusion;  // x metallic, y roughness, z normal scale, w occlusion strength
+    float4 emissiveCutoff;  // rgb emissive factor x strength, w alpha cutoff (negative = no alpha test)
+    float4 dielectric;  // x reflectance at normal incidence (from the IOR), y specular factor, z 1 = BLEND (write alpha)
+    float4 specularColor;  // rgb
+    float4 clearcoat;  // x factor, y roughness, z normal scale
+    float4 uvTransform[PBR_TEXTURE_SLOT_COUNT * 2];  // per slot: (m0, m1, m3, m4), then (tx, ty, UV set, unused)
+};
+
+[[vk::binding(0, 1)]] ConstantBuffer<ViewConstantsVertex> g_View : register(b0, space1);
+[[vk::binding(1, 3)]] ConstantBuffer<MaterialConstants> g_Material : register(b1, space3);
+
+[[vk::combinedImageSampler]] Texture2D g_BaseColor : register(t0, space2);
+[[vk::combinedImageSampler]] SamplerState g_BaseColorSampler : register(s0, space2);
+[[vk::combinedImageSampler]] Texture2D g_MetallicRoughness : register(t1, space2);
+[[vk::combinedImageSampler]] SamplerState g_MetallicRoughnessSampler : register(s1, space2);
+[[vk::combinedImageSampler]] Texture2D g_Normal : register(t2, space2);
+[[vk::combinedImageSampler]] SamplerState g_NormalSampler : register(s2, space2);
+[[vk::combinedImageSampler]] Texture2D g_Occlusion : register(t3, space2);
+[[vk::combinedImageSampler]] SamplerState g_OcclusionSampler : register(s3, space2);
+[[vk::combinedImageSampler]] Texture2D g_Emissive : register(t4, space2);
+[[vk::combinedImageSampler]] SamplerState g_EmissiveSampler : register(s4, space2);
+// t5..t7 belong to the environment (PbrLighting.hlsli); the extension textures follow.
+[[vk::combinedImageSampler]] Texture2D g_SpecularStrength : register(t8, space2);
+[[vk::combinedImageSampler]] SamplerState g_SpecularStrengthSampler : register(s8, space2);
+[[vk::combinedImageSampler]] Texture2D g_SpecularColor : register(t9, space2);
+[[vk::combinedImageSampler]] SamplerState g_SpecularColorSampler : register(s9, space2);
+[[vk::combinedImageSampler]] Texture2D g_Clearcoat : register(t10, space2);
+[[vk::combinedImageSampler]] SamplerState g_ClearcoatSampler : register(s10, space2);
+[[vk::combinedImageSampler]] Texture2D g_ClearcoatRoughness : register(t11, space2);
+[[vk::combinedImageSampler]] SamplerState g_ClearcoatRoughnessSampler : register(s11, space2);
+[[vk::combinedImageSampler]] Texture2D g_ClearcoatNormal : register(t12, space2);
+[[vk::combinedImageSampler]] SamplerState g_ClearcoatNormalSampler : register(s12, space2);
+
+struct VertexInput
+{
+    float3 position : TEXCOORD0;
+    float3 normal : TEXCOORD1;
+    float2 uv : TEXCOORD2;
+    float2 uv1 : TEXCOORD3;  // second vertex stream, zero when the model has no TEXCOORD_1
+    float4 tangent : TEXCOORD4;  // third vertex stream: xyz tangent, w bitangent sign; zero when the model has none
+};
+
+struct VertexOutput
+{
+    float4 clip : SV_Position;
+    float3 worldPosition : TEXCOORD0;
+    float3 worldNormal : TEXCOORD1;
+    float2 uv : TEXCOORD2;
+    float2 uv1 : TEXCOORD3;
+    float4 worldTangent : TEXCOORD4;  // xyz world-space tangent (unit, or zero without vertex tangents), w bitangent sign
+};
+
+// UV of a material texture slot: the slot's UV set, then its KHR_texture_transform (a 2 x 3 matrix, identity by default).
+float2 SlotUv(uint slot, float2 uv0, float2 uv1)
+{
+    const float4 matrixRows = g_Material.uvTransform[slot * 2];
+    const float4 translationSet = g_Material.uvTransform[slot * 2 + 1];
+    const float2 uv = translationSet.z > 0.5 ? uv1 : uv0;
+    return float2(dot(matrixRows.xy, uv), dot(matrixRows.zw, uv)) + translationSet.xy;
+}
+
+VertexOutput VSModel(VertexInput input)
+{
+    const float4 local = float4(input.position, 1.0);
+    const float3 world = float3(dot(g_View.worldRow0, local), dot(g_View.worldRow1, local), dot(g_View.worldRow2, local));
+    const float3 normal = float3(dot(g_View.normalRow0.xyz, input.normal), dot(g_View.normalRow1.xyz, input.normal), dot(g_View.normalRow2.xyz, input.normal));
+    VertexOutput output;
+    output.clip = mul(g_View.viewProjection, float4(world, 1.0));
+    output.worldPosition = world;
+    output.worldNormal = normal;
+    output.uv = input.uv;
+    output.uv1 = input.uv1;
+    const float3 worldTangent = float3(dot(g_View.worldRow0.xyz, input.tangent.xyz), dot(g_View.worldRow1.xyz, input.tangent.xyz), dot(g_View.worldRow2.xyz, input.tangent.xyz));
+    output.worldTangent = float4(worldTangent, input.tangent.w);
+    return output;
+}
+
+// Surface normal with the normal map applied; the tangent frame comes from screen-space derivatives of position and uv, so
+// the vertex format needs no tangents (glTF says to do this when a file has none).
+float3 PerturbedNormal(float3 geometricNormal, float3 worldPosition, float2 uv, bool isBackFacing, float2 tangentSample, float scale)
+{
+    const float3 positionDx = ddx(worldPosition);
+    const float3 positionDy = ddy(worldPosition);
+    const float2 uvDx = ddx(uv);
+    const float2 uvDy = ddy(uv);
+    const float determinant = uvDx.x * uvDy.y - uvDy.x * uvDx.y;
+    const float safeDeterminant = abs(determinant) > 1e-12 ? determinant : 1e-12;
+    float3 tangent = (uvDy.y * positionDx - uvDx.y * positionDy) / safeDeterminant;
+    // The direction of growing v on the surface. glTF's v grows down the image, the normal map's green points up the image.
+    const float3 towardsDecreasingV = -(uvDx.x * positionDy - uvDy.x * positionDx) / safeDeterminant;
+    tangent = normalize(tangent - geometricNormal * dot(geometricNormal, tangent));
+    float3 bitangent = cross(geometricNormal, tangent);
+    // Mirrored UVs (an island flipped in the texture) turn the frame the other way: the sign is what MikkTSpace stores in tangent.w.
+    bitangent *= dot(bitangent, towardsDecreasingV) < 0.0 ? -1.0 : 1.0;
+    if (isBackFacing)
+    {
+        // The normal arrives flipped on the back of a double-sided surface; tangent and bitangent flip with it (as the glTF sample
+        // viewer does), the same frame the vertex tangent path builds.
+        tangent = -tangent;
+        bitangent = -bitangent;
+    }
+    const float3 local = float3(tangentSample * scale, sqrt(saturate(1.0 - dot(tangentSample * scale, tangentSample * scale))));
+    return normalize(tangent * local.x + bitangent * local.y + geometricNormal * local.z);
+}
+
+// The same with the tangent frame of the vertices (MikkTSpace or the file's TANGENT attribute): bitangent = cross(normal, tangent) * sign.
+// On a back face the normal arrives flipped; the frame flips with it (tangent, bitangent and normal all negated, as the glTF sample
+// viewer does): the bitangent is built from the flipped normal and the original tangent, the tangent itself is negated.
+float3 PerturbedNormalFromTangent(float3 geometricNormal, float4 worldTangent, bool isBackFacing, float2 tangentSample, float scale)
+{
+    const float3 tangent = normalize(worldTangent.xyz - geometricNormal * dot(geometricNormal, worldTangent.xyz));
+    const float3 bitangent = cross(geometricNormal, tangent) * worldTangent.w;
+    const float3 frameTangent = isBackFacing ? -tangent : tangent;
+    const float2 xy = tangentSample * scale;
+    const float3 local = float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
+    return normalize(frameTangent * local.x + bitangent * local.y + geometricNormal * local.z);
+}
+
+// Vertex tangents describe UV set 0 as authored: they are used when the model has them and the normal texture reads set 0 without
+// a rotation or scale that would turn the frame; otherwise the frame comes from the screen-space derivatives of the transformed UV.
+bool CanUseVertexTangent(uint slot, float4 worldTangent)
+{
+    const float4 matrixRows = g_Material.uvTransform[slot * 2];
+    const float4 translationSet = g_Material.uvTransform[slot * 2 + 1];
+    const bool isPlain = translationSet.z < 0.5 && abs(matrixRows.x - 1.0) < 1e-4 && abs(matrixRows.w - 1.0) < 1e-4 && abs(matrixRows.y) < 1e-4 && abs(matrixRows.z) < 1e-4;
+    return isPlain && dot(worldTangent.xyz, worldTangent.xyz) > 0.25;
+}
+
+float4 PSModel(VertexOutput input) : SV_Target0
+{
+    // base colour, emissive and specular colour textures are sRGB formats: the sampler already returns linear values
+    const float4 baseSample = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1));
+    const float4 baseColor = baseSample * g_Material.baseColor;
+    if (g_Material.emissiveCutoff.w >= 0.0 && baseColor.a < g_Material.emissiveCutoff.w)
+    {
+        discard;
+    }
+    const float4 metalRoughSample = g_MetallicRoughness.Sample(g_MetallicRoughnessSampler, SlotUv(1, input.uv, input.uv1));
+    const float metallic = saturate(metalRoughSample.b * g_Material.metallicRoughnessNormalOcclusion.x);
+    const float roughness = clamp(metalRoughSample.g * g_Material.metallicRoughnessNormalOcclusion.y, 0.04, 1.0);
+    const float occlusion = lerp(1.0, g_Occlusion.Sample(g_OcclusionSampler, SlotUv(3, input.uv, input.uv1)).r, g_Material.metallicRoughnessNormalOcclusion.w);
+    const float3 emissive = g_Emissive.Sample(g_EmissiveSampler, SlotUv(4, input.uv, input.uv1)).rgb * g_Material.emissiveCutoff.rgb;
+
+    float3 geometricNormal = normalize(input.worldNormal);
+    const float3 view = normalize(g_Frame.cameraPosition.xyz - input.worldPosition);
+    const bool isBackFacing = dot(geometricNormal, view) < 0.0;
+    if (isBackFacing)
+    {
+        geometricNormal = -geometricNormal;  // double-sided surfaces: shade the side that faces the camera
+    }
+    const float2 normalUv = SlotUv(2, input.uv, input.uv1);
+    const float2 normalSample = g_Normal.Sample(g_NormalSampler, normalUv).xy * 2.0 - 1.0;
+    float3 normal;
+    if (CanUseVertexTangent(2, input.worldTangent))
+    {
+        normal = PerturbedNormalFromTangent(geometricNormal, input.worldTangent, isBackFacing, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
+    }
+    else
+    {
+        normal = PerturbedNormal(geometricNormal, input.worldPosition, normalUv, isBackFacing, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
+    }
+
+    // KHR_materials_specular on top of the IOR: strength from the alpha channel, colour from the colour texture.
+    const float specularStrength = g_Material.dielectric.y * g_SpecularStrength.Sample(g_SpecularStrengthSampler, SlotUv(5, input.uv, input.uv1)).a;
+    const float3 specularColor = g_Material.specularColor.rgb * g_SpecularColor.Sample(g_SpecularColorSampler, SlotUv(6, input.uv, input.uv1)).rgb;
+
+    PbrSurface surface;
+    surface.baseColor = baseColor.rgb;
+    surface.metallic = metallic;
+    surface.roughness = roughness;
+    surface.dielectricF0 = min(g_Material.dielectric.x * specularColor, 1.0) * specularStrength;
+    surface.dielectricF90 = specularStrength;
+    surface.occlusion = occlusion;
+    surface.emissive = emissive;
+    // KHR_materials_clearcoat: weight from red, roughness from green, its own normal map.
+    surface.clearcoat = saturate(g_Material.clearcoat.x * g_Clearcoat.Sample(g_ClearcoatSampler, SlotUv(7, input.uv, input.uv1)).r);
+    surface.clearcoatRoughness = clamp(g_Material.clearcoat.y * g_ClearcoatRoughness.Sample(g_ClearcoatRoughnessSampler, SlotUv(8, input.uv, input.uv1)).g, 0.04, 1.0);
+    const float2 coatUv = SlotUv(9, input.uv, input.uv1);
+    const float2 coatNormalSample = g_ClearcoatNormal.Sample(g_ClearcoatNormalSampler, coatUv).xy * 2.0 - 1.0;
+    surface.clearcoatNormal = PerturbedNormal(geometricNormal, input.worldPosition, coatUv, isBackFacing, coatNormalSample, g_Material.clearcoat.z);
+
+    const float3 color = ShadePbrSurface(surface, input.worldPosition, normal, view);
+    // Alpha only matters to the blended pipeline; the opaque ones have blending off and the target keeps alpha 1.
+    return float4(ToDisplay(color), g_Material.dielectric.z > 0.5 ? baseColor.a : 1.0);
+}
+
+// Shadow pass: the model's vertex transform with the light's view-projection (the viewer pushes that matrix as g_View.viewProjection).
+float4 VSShadow(VertexInput input) : SV_Position
+{
+    const float4 local = float4(input.position, 1.0);
+    const float3 world = float3(dot(g_View.worldRow0, local), dot(g_View.worldRow1, local), dot(g_View.worldRow2, local));
+    return mul(g_View.viewProjection, float4(world, 1.0));
+}
+
+// Depth only: the rasteriser writes the depth, the shader has nothing to return.
+void PSShadow()
+{
+}
+
+// Shadow pass for alpha-masked materials: the same alpha test as PSModel (base colour texture x factor against the cutoff), so
+// the cut-out parts of a card cast no shadow. Blended materials do not cast shadows and are skipped by the host.
+struct ShadowMaskOutput
+{
+    float4 clip : SV_Position;
+    float2 uv : TEXCOORD0;
+    float2 uv1 : TEXCOORD1;
+};
+
+ShadowMaskOutput VSShadowMask(VertexInput input)
+{
+    const float4 local = float4(input.position, 1.0);
+    const float3 world = float3(dot(g_View.worldRow0, local), dot(g_View.worldRow1, local), dot(g_View.worldRow2, local));
+    ShadowMaskOutput output;
+    output.clip = mul(g_View.viewProjection, float4(world, 1.0));
+    output.uv = input.uv;
+    output.uv1 = input.uv1;
+    return output;
+}
+
+void PSShadowMask(ShadowMaskOutput input)
+{
+    const float alpha = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1)).a * g_Material.baseColor.a;
+    if (alpha < g_Material.emissiveCutoff.w)
+    {
+        discard;
+    }
+}
+
+struct BackgroundOutput
+{
+    float4 clip : SV_Position;
+    float3 direction : TEXCOORD0;  // world-space view ray, interpolated
+};
+
+// One triangle that covers the screen, from the vertex index alone. The view ray is computed here, in the vertex stage:
+// the view constants live in the vertex stage's uniform set (SDL), the pixel stage cannot read them.
+BackgroundOutput VSBackground(uint vertexIndex : SV_VertexID)
+{
+    const float2 corner = float2((vertexIndex << 1) & 2, vertexIndex & 2);
+    const float2 ndc = corner * 2.0 - 1.0;
+    const float4 far = mul(g_View.inverseViewProjection, float4(ndc, 1.0, 1.0));
+    const float4 near = mul(g_View.inverseViewProjection, float4(ndc, 0.0, 1.0));
+    BackgroundOutput output;
+    output.clip = float4(ndc, 1.0, 1.0);
+    output.direction = far.xyz / far.w - near.xyz / near.w;
+    return output;
+}
+
+float4 PSBackground(BackgroundOutput input) : SV_Target0
+{
+    return float4(ToDisplay(g_Specular.SampleLevel(g_SpecularSampler, normalize(input.direction), 0).rgb), 1.0);
+}

@@ -2,7 +2,7 @@
 """Comment lint: a member name written in a header comment must exist in the code.
 
 Usage: python -I tools/check_comment_identifiers.py [--selftest]
-Takes every `m_Name` word from the `//` comment lines of the headers under engine/ and source/ and reports the ones that
+Takes every `m_Name` word from the `//` comment lines of the headers under Engine/ and Source/ and reports the ones that
 appear nowhere outside comments in any source, header, shader, .meta or .py file of the repository (renamed or removed
 fields that the usage blocks at the top of headers still name). Exit code = number of reported words.
 --selftest first runs the checker on a fixture that holds one stale name and requires it to be reported, then checks the tree.
@@ -13,9 +13,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HEADER_FOLDERS = ("engine", "source")
+HEADER_FOLDERS = ("Engine", "Source")
 CODE_SUFFIXES = {".h", ".hpp", ".inl", ".cpp", ".hlsl", ".hlsli", ".meta", ".py"}
-SKIPPED_PARTS = {"third_party", "thirdparty", ".git", ".tooling", "build"}
+SKIPPED_PARTS = {"ThirdParty", "thirdparty", ".git", ".tooling", "build"}
 MEMBER_WORD = re.compile(r"\bm_[A-Z]\w*")
 LINE_COMMENT = re.compile(r"//.*$")
 # Words a comment may use as a placeholder, or that name a member of a type outside the repository.
@@ -59,8 +59,8 @@ def check_tree(root):
 def selftest():
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        (root / "engine").mkdir()
-        (root / "engine" / "A.h").write_text("struct A { int m_Real; };\n// usage: a.m_Real = a.m_Gone;\n", encoding="utf-8")
+        (root / "Engine").mkdir()
+        (root / "Engine" / "A.h").write_text("struct A { int m_Real; };\n// usage: a.m_Real = a.m_Gone;\n", encoding="utf-8")
         found = check_tree(root)
         if len(found) != 1 or "m_Gone" not in found[0]:
             print("selftest failed: the stale name was not reported alone:", found)

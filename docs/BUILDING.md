@@ -264,7 +264,7 @@ python -I tools/toolchains.py run ohos-arm64 -- cmake --build build/ohos-apps --
 
 ## The engine on its own
 
-`engine/` is a CMake project of its own, with presets `window`, `msvc`, `clang-cl` and `linux-gcc` in [engine/CMakePresets.json](../engine/CMakePresets.json).
+`Engine/` is a CMake project of its own, with presets `window`, `msvc`, `clang-cl` and `linux-gcc` in [Engine/CMakePresets.json](../Engine/CMakePresets.json).
 From a Visual Studio developer prompt (or with `..\tools\vsdev.cmd` before each command):
 
 ```powershell

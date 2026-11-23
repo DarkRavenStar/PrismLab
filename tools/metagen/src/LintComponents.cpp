@@ -1,7 +1,7 @@
 // tools/metagen/src/LintComponents.cpp
 // metagen --lint-components: entity store components are created only as designated values handed to the entity store.
 //
-// The rule (engine/entities/README.md, "Creating components"): a type marked ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON()
+// The rule (Engine/Entity/README.md, "Creating components"): a type marked ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON()
 // is written as a designated value, `LightComponent{ .m_Intensity = 2.0f }`, and only as an argument of a creation call
 // (commands.Add(entity, ...), SpawnRow(...), PutSingleton(world, ...)); the backend moves it into its row. The compiler
 // cannot enforce either half (designated initialisers need an aggregate, and an aggregate cannot hide its constructor),
@@ -34,7 +34,7 @@ namespace metagen
 {
 namespace
 {
-// The creation calls of the entity store (engine/entities/CommandBuffer.h, Views.h, World.h); --creation-call adds more.
+// The creation calls of the entity store (Engine/Entity/CommandBuffer.h, Views.h, World.h); --creation-call adds more.
 constexpr std::string_view DEFAULT_CREATION_CALLS[] = { "Add", "AddComponent", "Spawn", "SpawnRow", "PutSingleton", "PutSingleton" };
 constexpr std::string_view LINT_OK = "lint-ok:";
 
@@ -230,7 +230,7 @@ void ComponentLinter::Report(const Token& at, const MarkedType& type, std::strin
     Diagnostic diagnostic;
     diagnostic.m_Line = at.m_Line;
     diagnostic.m_Column = at.m_Column;
-    diagnostic.m_Message = std::move(message) + " (" + type.Qualified() + ", engine/entities/README.md \"Creating components\") [" +
+    diagnostic.m_Message = std::move(message) + " (" + type.Qualified() + ", Engine/Entity/README.md \"Creating components\") [" +
                            std::string(rule) + "]";
     m_Findings.push_back(std::move(diagnostic));
 }

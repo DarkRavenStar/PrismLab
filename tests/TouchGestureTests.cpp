@@ -4,7 +4,7 @@
 
 #include "doctest/doctest.h"
 
-#include "editor/TouchGestures.h"
+#include "Editor/TouchGestures.h"
 
 using namespace editor;
 

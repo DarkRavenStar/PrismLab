@@ -236,7 +236,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
         return;
     }
     // entity store markers: in a COMPONENTS run the category constants go to <include path>.category.inl, which the header itself
-    // includes as its last line, so every file that sees the types sees the constants (engine/entities/ComponentCategory.h).
+    // includes as its last line, so every file that sees the types sees the constants (Engine/Entity/ComponentCategory.h).
     for (const TypeDeclaration& type : model.m_Types)
     {
         if (type.m_EntityCategory.empty())
@@ -246,7 +246,7 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
         if (job.m_CategoryOutput.empty())
         {
             // Not a COMPONENTS run (a build without the entity store): the marker tags the struct for reflection only, and the
-            // header guards its #include of the category file the same way (source/scene/Transform.h).
+            // header guards its #include of the category file the same way (Source/Scene/Transform.h).
             break;
         }
         if (text.find(job.m_CategoryInclude) == std::string::npos)
@@ -444,7 +444,7 @@ std::string EscapeDepfilePath(const std::string& path)
     return out;
 }
 // Serial: names. Every input gets its output files here, and nothing is read or written, so `--list-outputs` can print the same
-// names a run would write. The output is <stem>.meta.cpp; when two inputs share a stem (core/BasicTypes.h, graph/GraphTypes.h), each of
+// names a run would write. The output is <stem>.meta.cpp; when two inputs share a stem (Core/BasicTypes.h, Graph/GraphTypes.h), each of
 // them uses its include path without the extension made an identifier instead (core_types.meta.cpp).
 // cmake/Metagen.cmake must know the names at configure time, before this tool exists, so it repeats the rule and hands its names
 // to --expect-output; a mismatch is reported by CheckExpectedOutputs below instead of showing up as a missing build output.
@@ -506,7 +506,7 @@ std::vector<Job> NameJobs(const RunOptions& options, int& exitCode)
         job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
         if (options.m_EmitComponents && !job.m_IsTable)
         {
-            // The include path without its extension (scene/entities/EntityComponents), or the plain file stem for a header
+            // The include path without its extension (Scene/Entity/EntityComponents), or the plain file stem for a header
             // outside the include root; cmake/Metagen.cmake applies the same rule.
             std::string base = job.m_IncludePath == job.m_Input ? fs::path(job.m_Input).stem().string() : job.m_IncludePath;
             const size_t dot = base.find_last_of('.');

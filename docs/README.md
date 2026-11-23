@@ -31,21 +31,21 @@ Every module has its own README with all its usages, and the measured ones a BEN
 
 | Module | README | Benchmarks |
 |---|---|---|
-| engine overview | [engine/README.md](../engine/README.md) | |
-| `engine/core` | [README](../engine/core/README.md) | [BENCHMARKS](../engine/core/BENCHMARKS.md) |
-| `engine/platform` | [README](../engine/platform/README.md) | |
-| `engine/profile` | [README](../engine/profile/README.md) | |
-| `engine/jobs` | [README](../engine/jobs/README.md) | [BENCHMARKS](../engine/jobs/BENCHMARKS.md) |
-| `engine/reflect` | [README](../engine/reflect/README.md) | |
-| `engine/undo` | [README](../engine/undo/README.md) | |
-| `engine/entities` | [README](../engine/entities/README.md) | [BENCHMARKS](../engine/entities/BENCHMARKS.md) |
-| `engine/compress` | [README](../engine/compress/README.md) | |
-| `engine/graph` | [README](../engine/graph/README.md) | |
-| `engine/ui` | [README](../engine/ui/README.md) | |
-| `engine/test` | [README](../engine/test/README.md) | |
-| `source/material` | [README](../source/material/README.md) | [BENCHMARKS](../source/material/BENCHMARKS.md) |
-| `source/render` | [README](../source/render/README.md) | [BENCHMARKS](../source/render/BENCHMARKS.md) |
-| `source/scene` | [README](../source/scene/README.md) | [BENCHMARKS](../source/scene/BENCHMARKS.md) |
+| engine overview | [Engine/README.md](../Engine/README.md) | |
+| `Engine/Core` | [README](../Engine/Core/README.md) | [BENCHMARKS](../Engine/Core/BENCHMARKS.md) |
+| `Engine/Platform` | [README](../Engine/Platform/README.md) | |
+| `Engine/Profile` | [README](../Engine/Profile/README.md) | |
+| `Engine/Jobs` | [README](../Engine/Jobs/README.md) | [BENCHMARKS](../Engine/Jobs/BENCHMARKS.md) |
+| `Engine/Reflect` | [README](../Engine/Reflect/README.md) | |
+| `Engine/Undo` | [README](../Engine/Undo/README.md) | |
+| `Engine/Entity` | [README](../Engine/Entity/README.md) | [BENCHMARKS](../Engine/Entity/BENCHMARKS.md) |
+| `Engine/Compress` | [README](../Engine/Compress/README.md) | |
+| `Engine/Graph` | [README](../Engine/Graph/README.md) | |
+| `Engine/Ui` | [README](../Engine/Ui/README.md) | |
+| `Engine/Test` | [README](../Engine/Test/README.md) | |
+| `Source/Material` | [README](../Source/Material/README.md) | [BENCHMARKS](../Source/Material/BENCHMARKS.md) |
+| `Source/Render` | [README](../Source/Render/README.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |
+| `Source/Scene` | [README](../Source/Scene/README.md) | [BENCHMARKS](../Source/Scene/BENCHMARKS.md) |
 | `tools/metagen` | [README](../tools/metagen/README.md) | [BENCHMARKS](../tools/metagen/BENCHMARKS.md) |
 | `tools/codeformat` | [README](../tools/codeformat/README.md) | [BENCHMARKS](../tools/codeformat/BENCHMARKS.md) |
 | `tools/vscode/prismlab-cpp` | [README](../tools/vscode/prismlab-cpp/README.md) | |

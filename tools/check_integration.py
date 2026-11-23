@@ -84,20 +84,20 @@ def selftest():
     with tempfile.TemporaryDirectory() as folder:
         fixture = Path(folder)
         (fixture / "tools" / "integration_rules").mkdir(parents=True)
-        (fixture / "source").mkdir()
-        (fixture / "source" / "bad.cpp").write_text(f"void F() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
-        (fixture / "source" / "allowed.cpp").write_text(f"void G() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
-        (fixture / "source" / "note.cpp").write_text(f"// {FORBIDDEN} is gone\n", encoding="utf-8")
+        (fixture / "Source").mkdir()
+        (fixture / "Source" / "bad.cpp").write_text(f"void F() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
+        (fixture / "Source" / "allowed.cpp").write_text(f"void G() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
+        (fixture / "Source" / "note.cpp").write_text(f"// {FORBIDDEN} is gone\n", encoding="utf-8")
         (fixture / "tools" / "integration_rules" / "t.toml").write_text(
-            f'[[rule]]\nname = "x"\npattern = "{FORBIDDEN}"\npaths = ["source/*"]\nexclude = ["source/allowed.cpp"]\nmessage = "m"\n',
+            f'[[rule]]\nname = "x"\npattern = "{FORBIDDEN}"\npaths = ["Source/*"]\nexclude = ["Source/allowed.cpp"]\nmessage = "m"\n',
             encoding="utf-8",
         )
-        (fixture / "source" / "listed.cpp").write_text(f"void H() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
+        (fixture / "Source" / "listed.cpp").write_text(f"void H() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
         (fixture / "tools" / "integration_allowlist.toml").write_text(
-            '[[allow]]\nrule = "x"\npath = "source/listed.cpp"\nreason = "documented exception"\n', encoding="utf-8"
+            '[[allow]]\nrule = "x"\npath = "Source/listed.cpp"\nreason = "documented exception"\n', encoding="utf-8"
         )
-        found = check(fixture, ["source/bad.cpp", "source/allowed.cpp", "source/note.cpp", "source/listed.cpp"])
-        if len(found) != 1 or not found[0].startswith("source/bad.cpp:1:"):
+        found = check(fixture, ["Source/bad.cpp", "Source/allowed.cpp", "Source/note.cpp", "Source/listed.cpp"])
+        if len(found) != 1 or not found[0].startswith("Source/bad.cpp:1:"):
             print("selftest failed:", found)
             return 1
     return 0

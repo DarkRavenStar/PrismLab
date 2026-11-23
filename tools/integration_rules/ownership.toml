@@ -2,6 +2,6 @@
 [[rule]]
 name = "no-global-registry"
 pattern = "GlobalRegistry"
-paths = ["source/*", "engine/*", "tests/*", "tools/*"]
-exclude = ["engine/reflect/tests/*", "tools/check_integration.py"]
+paths = ["Source/*", "Engine/*", "tests/*", "tools/*"]
+exclude = ["Engine/Reflect/Tests/*", "tools/check_integration.py"]
 message = "no process-wide registry: take a reflect::Registry (or app::EngineContext) from the application"

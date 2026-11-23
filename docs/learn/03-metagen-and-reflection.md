@@ -28,8 +28,8 @@ flowchart LR
     hdr["header with a tagged struct<br/>SceneTables.h"] -->|"build step:<br/>tools/metagen parses tags only"| gen["generated SceneTables.meta.cpp<br/>TypeInfo and FieldInfo arrays,<br/>static_asserts"]
     gen -->|"MetaRegister_target(registry)<br/>one explicit call"| reg["reflect::Registry<br/>types by name and by id"]
     reg --> fin["FinalizeRegistry<br/>field types resolved by name"]
-    fin --> insp["inspector rows<br/>engine/ui/Inspector"]
-    fin --> json["JSON and binary<br/>reflect/Json, reflect/Binary"]
+    fin --> insp["inspector rows<br/>Engine/Ui/Inspector"]
+    fin --> json["JSON and binary<br/>Reflect/Json, Reflect/Binary"]
     fin --> flags["command-line flags"]
     gen -->|"Hlsl = true"| hlsl["HLSL struct text +<br/>static_assert of C++ offsets"]
 ```
@@ -72,8 +72,8 @@ You can read it in the debugger without any visualiser.
 
 ### The tags
 
-[MetaTags.h](../../engine/reflect/MetaTags.h#L1) defines the macro form (`META_STRUCT`, `META_PROPERTY`, empty macros) and the `meta::` structs the comment tags are checked against.
-A new designator is a new field in [`meta::Property`](../../engine/reflect/MetaTags.h#L57); metagen needs no change.
+[MetaTags.h](../../Engine/Reflect/MetaTags.h#L1) defines the macro form (`META_STRUCT`, `META_PROPERTY`, empty macros) and the `meta::` structs the comment tags are checked against.
+A new designator is a new field in [`meta::Property`](../../Engine/Reflect/MetaTags.h#L57); metagen needs no change.
 The comment form uses designators in any order, and the generated check assigns each designator to a default object inside a `static_assert` lambda, because C++20 designated initializers must follow declaration order.
 
 ### The generator
@@ -85,23 +85,23 @@ The comment form uses designators in any order, and the generated check assigns 
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../tools/metagen/src/Emit.cpp#L126) writes the compile-time check of comment tags.
 - [`EmitHlslLayoutChecks`](../../tools/metagen/src/Emit.cpp#L148) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
-  [`InstanceGpu`](../../source/render/SceneTables.h#L143) in the renderer is an example: if someone reorders its fields, the C++ file stops compiling, not the picture.
+  [`InstanceGpu`](../../Source/Render/SceneTables.h#L143) in the renderer is an example: if someone reorders its fields, the C++ file stops compiling, not the picture.
 - A second runtime variant (`template`) emits `reflect::tmpl::Struct<...>` with fast JSON paths from the same parse; both fill the same tables ([tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RUNTIME_VARIANTS.md)).
 
 ### The build
 
-[`metagen_target`](../../engine/reflect/cmake/Metagen.cmake#L28) is the CMake function: one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
-The render core uses it in [source/render/CMakeLists.txt](../../source/render/CMakeLists.txt#L72).
+[`metagen_target`](../../Engine/Reflect/Cmake/Metagen.cmake#L28) is the CMake function: one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
+The render core uses it in [Source/Render/CMakeLists.txt](../../Source/Render/CMakeLists.txt#L72).
 Registration is an explicit function, `MetaRegister_<target>(registry)`, never a static constructor that the linker could drop; hot reload just calls it again.
 
 ### The run-time side
 
-- [`FieldInfo`](../../engine/reflect/Registry.h#L77) and [`TypeInfo`](../../engine/reflect/Registry.h#L103) are plain structs of data.
-- [`Registry`](../../engine/reflect/Registry.h#L152) is owned by the application and passed down; there is no global registry.
-- [`FinalizeRegistry`](../../engine/reflect/Registry.h#L172) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
-- [`FindType`](../../engine/reflect/Registry.h#L174) looks up by qualified name; [`TypeOf`](../../engine/reflect/Registry.h#L277) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../engine/ui/Inspector.cpp#L275), a function with no ImGui call, so it is tested without a window.
-- JSON writing and reading walk the same fields ([Json.h](../../engine/reflect/Json.h#L54)); the binary format is a table walk too, not per-type generated code.
+- [`FieldInfo`](../../Engine/Reflect/Registry.h#L77) and [`TypeInfo`](../../Engine/Reflect/Registry.h#L103) are plain structs of data.
+- [`Registry`](../../Engine/Reflect/Registry.h#L152) is owned by the application and passed down; there is no global registry.
+- [`FinalizeRegistry`](../../Engine/Reflect/Registry.h#L172) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
+- [`FindType`](../../Engine/Reflect/Registry.h#L174) looks up by qualified name; [`TypeOf`](../../Engine/Reflect/Registry.h#L277) by C++ type.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Engine/Ui/Inspector.cpp#L275), a function with no ImGui call, so it is tested without a window.
+- JSON writing and reading walk the same fields ([Json.h](../../Engine/Reflect/Json.h#L54)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it
 

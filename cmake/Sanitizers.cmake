@@ -5,7 +5,7 @@
 # Sources: https://clang.llvm.org/docs/ThreadSanitizer.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html,
 #          https://learn.microsoft.com/en-us/cpp/sanitizers/asan-building
 # Fibers: ASan and TSan need __sanitizer_start_switch_fiber / __tsan_switch_to_fiber annotations around a stack switch; until
-# engine/jobs has them, a sanitizer build defines PRISMLAB_SANITIZE_BUILD and engine/jobs/Fiber.h selects no fiber backend, so
+# Engine/Jobs has them, a sanitizer build defines PRISMLAB_SANITIZE_BUILD and Engine/Jobs/Fiber.h selects no fiber backend, so
 # JobWaitType::SUSPEND_FIBER runs as HELP. (The old ctest exclusion "fiber|Fiber" matched no test: the fiber cases are doctest
 # cases inside the one CTest test engine_jobs_tests.)
 set(PRISMLAB_SANITIZE "" CACHE STRING "Sanitizers to build with: address, undefined, thread (a list is allowed; thread excludes address)")

@@ -24,7 +24,7 @@ A tour is a JSON file; no code is needed to write one.
 - If you edit the graph between steps, the tour notices and offers **Return to the tour**.
   Your edits stay in the History panel as a branch, so nothing you did is lost.
 
-Undo and the History panel are explained in [engine/undo](../engine/undo/README.md).
+Undo and the History panel are explained in [Engine/Undo](../Engine/Undo/README.md).
 
 ## A small example
 
@@ -51,7 +51,7 @@ Node types are named as in the Library (`"Noise Texture"`).
 
 ## The file
 
-The file is the reflected struct `editor::TourFile` ([source/editor/Tour.h](../source/editor/Tour.h)).
+The file is the reflected struct `editor::TourFile` ([Source/Editor/Tour.h](../Source/Editor/Tour.h)).
 It is read by the same JSON reader as documents and settings: unknown keys are skipped, and a missing key keeps its default.
 
 | Key | Meaning |
@@ -107,15 +107,15 @@ A wrong name shows "This step could not run: ..." in the tour window and leaves 
 
 ## Where tours live
 
-- Bundled tours are in [source/editor/tours](../source/editor/tours).
+- Bundled tours are in [Source/Editor/Tours](../Source/Editor/Tours).
   The build copies them next to the editor executable (`<exe folder>/tours/`), the way it copies the fonts.
-- [node_editor_basics.tour.json](../source/editor/tours/node_editor_basics.tour.json) builds a small material.
+- [node_editor_basics.tour.json](../Source/Editor/Tours/node_editor_basics.tour.json) builds a small material.
   It then undoes a value, makes a second branch and jumps back between the two.
-- To add a tour to the Help menu, add a `menuItem` in `DrawMenuBar` ([Workspace.cpp](../source/editor/Workspace.cpp)), as `START_TOUR` does for the basics tour.
+- To add a tour to the Help menu, add a `menuItem` in `DrawMenuBar` ([Workspace.cpp](../Source/Editor/Workspace.cpp)), as `START_TOUR` does for the basics tour.
 
 ## Testing a tour
 
-[source/editor/tests/HistoryTourTests.cpp](../source/editor/tests/HistoryTourTests.cpp) plays the bundled tour headless on both document backends.
+[Source/Editor/Tests/HistoryTourTests.cpp](../Source/Editor/Tests/HistoryTourTests.cpp) plays the bundled tour headless on both document backends.
 It checks:
 
 - the node and link counts;

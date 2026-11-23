@@ -12,17 +12,17 @@ THE SIX GROUPS (a blank line between groups, each sorted case-sensitively by pat
     3 other angled headers: C library, operating system and SDK (`<windows.h>`, `<sys/stat.h>`, `<android/log.h>`);
       `<windows.h>` sorts first in the group (the Windows SDK headers need it before them)
     4 third-party headers, quoted (`"SDL3/SDL.h"`, `"doctest/doctest.h"`, `"imgui.h"`)
-    5 same-folder and folder-relative headers, quoted (`"Fiber.h"`, `"../Fixture.h"`, `"framegraph/FrameGraph.h"`)
-    6 project headers, quoted, include-root-relative (`"core/Assert.h"`; first folder is a module in PROJECT_PREFIXES)
+    5 same-folder and folder-relative headers, quoted (`"Fiber.h"`, `"../Fixture.h"`, `"FrameGraph/FrameGraph.h"`)
+    6 project headers, quoted, include-root-relative (`"Core/Assert.h"`; first folder is a module in PROJECT_PREFIXES)
     The classification looks at the text of the include only (no file lookups), so clang-format, which sees the same text,
     reaches the same result. `--selftest` compares the two (it reads the IncludeCategories from .clang-format).
 
 WHAT IT CHANGES
-    1. `<core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIo.h>` (tools/common) and `<X.category.inl>` become quoted.
+    1. `<Core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIo.h>` (tools/common) and `<X.category.inl>` become quoted.
        Standard, C library, operating-system and SDK headers stay angled.
     2. A quoted-to-be include is NOT quoted when a file of that name exists next to the including file and is a different
-       file than the include-root one (quoted includes look in the including file's folder first: `"ui/X.h"` in
-       source/render would find source/render/ui/X.h instead of engine/ui/X.h). It stays angled and is counted as "shadowed".
+       file than the include-root one (quoted includes look in the including file's folder first: `"Ui/X.h"` in
+       Source/Render would find Source/Render/Ui/X.h instead of Engine/Ui/X.h). It stays angled and is counted as "shadowed".
     3. Every run of include lines (blank lines inside a run allowed; a comment line, `#if`, `#define`, code, or a generated
        include ends it) is regrouped, one blank line between groups. Trailing `// comments` travel with their line.
     4. Generated includes keep their position: a line that includes `*.systems.inl` or `*.access.inl` is a fixed point, it is
@@ -31,7 +31,7 @@ WHAT IT CHANGES
        where it is for the same reason (a comment line before it ends the run; it is also a fixed point).
     Line endings and indentation are kept; files are read and written as UTF-8 without newline translation. A file that mixes
     CRLF and LF is not touched and is reported.
-    Not touched: third_party/ and thirdparty/ folders, build folders, .git, .tooling, tools/metagen/tests and
+    Not touched: ThirdParty/ and thirdparty/ folders, build folders, .git, .tooling, tools/metagen/tests and
     tools/codeformat/tests (golden files), tools/style/examples and expected (formatter goldens), tools/vscode.
 
 USAGES
@@ -46,7 +46,7 @@ HOW TO USE (from the repository root; `tools/include_order.bat` is the same)
     Optional extra arguments: file or folder paths (relative to the repository root) limit the run to them.
 
 HOW TO MAKE YOUR OWN
-    A new module folder (engine/<name> or source/<name>) goes into PROJECT_PREFIXES and into the `Regex` of the project category
+    A new module folder (Engine/<name> or Source/<name>) goes into PROJECT_PREFIXES and into the `Regex` of the project category
     in .clang-format (tools/style/.clang-format, then tools/style/sync.py). A new library goes into THIRD_PARTY_PREFIXES or
     THIRD_PARTY_FILES and into the third-party category there. `--selftest` fails while the two lists differ.
 
@@ -62,12 +62,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Include roots: `<core/Hash.h>` is engine/core/Hash.h, `<scene/Scene.h>` is source/scene/Scene.h, `<FileIo.h>` is tools/common/FileIo.h.
-INCLUDE_ROOTS = ("engine", "source", "tools/common", ".")
-# Modules: the first path component of a project header (the folders directly under engine/ and source/).
+# Include roots: `<Core/Hash.h>` is Engine/Core/Hash.h, `<Scene/Scene.h>` is Source/Scene/Scene.h, `<FileIo.h>` is tools/common/FileIo.h.
+INCLUDE_ROOTS = ("Engine", "Source", "tools/common", ".")
+# Modules: the first path component of a project header (the folders directly under Engine/ and Source/).
 PROJECT_PREFIXES = (
-    "core/", "entities/", "jobs/", "reflect/", "platform/", "profile/", "ui/", "undo/", "graph/", "compress/", "test/",
-    "app/", "cli/", "editor/", "material/", "render/", "scene/",
+    "Core/", "Entity/", "Jobs/", "Reflect/", "Platform/", "Profile/", "Ui/", "Undo/", "Graph/", "Compress/", "Test/",
+    "App/", "Cli/", "Editor/", "Material/", "Render/", "Scene/",
 )
 # Vendored libraries included by a library path; quoted, group 4.
 THIRD_PARTY_PREFIXES = (
@@ -89,7 +89,7 @@ FIRST_ANGLED_HEADER = "windows.h"
 GENERATED_FIXED_SUFFIXES = (".systems.inl", ".access.inl", ".category.inl")
 GENERATED_QUOTE_SUFFIX = ".category.inl"
 # Folder names (any depth) that are never rewritten.
-SKIP_COMPONENTS = ("third_party", "thirdparty", ".git", ".tooling", "node_modules")
+SKIP_COMPONENTS = ("ThirdParty", "thirdparty", ".git", ".tooling", "node_modules")
 # Repository-relative prefixes (forward slashes) that are never rewritten: golden files and tool fixtures.
 SKIP_PREFIXES = (
     "tools/metagen/tests/", "tools/codeformat/tests/", "tools/style/examples/", "tools/style/expected/", "tools/vscode/",
@@ -340,7 +340,7 @@ def selftest():
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for name in ("engine/core/Hash.h", "engine/ui/Panel.h", "source/render/ui/Panel.h", "source/render/Renderer.cpp"):
+        for name in ("Engine/Core/Hash.h", "Engine/Ui/Panel.h", "Source/Render/Ui/Panel.h", "Source/Render/Renderer.cpp"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text("", encoding="utf-8")
 
@@ -349,40 +349,40 @@ def selftest():
 
         # quoting, six groups, own header first, trailing comment travels
         source = (
-            '#include <core/Hash.h>\n#include "Local.h"\n#include <windows.h>\n#include <SDL3/SDL.h>\n#include <vector>\n'
+            '#include <Core/Hash.h>\n#include "Local.h"\n#include <windows.h>\n#include <SDL3/SDL.h>\n#include <vector>\n'
             '#include "Renderer.h"  // own\n#include <doctest/doctest.h>\n#include "../Up.h"\n'
         )
         wanted = (
             '#include "Renderer.h"  // own\n\n#include <vector>\n\n#include <windows.h>\n\n#include "SDL3/SDL.h"\n'
-            '#include "doctest/doctest.h"\n\n#include "../Up.h"\n#include "Local.h"\n\n#include "core/Hash.h"\n'
+            '#include "doctest/doctest.h"\n\n#include "../Up.h"\n#include "Local.h"\n\n#include "Core/Hash.h"\n'
         )
-        expect("six groups", run(source, "source/render/Renderer.cpp"), wanted)
+        expect("six groups", run(source, "Source/Render/Renderer.cpp"), wanted)
         # a header has no own header; the same include is just a same-folder include
-        expect("header", run('#include "Renderer.h"\n#include <cstdint>\n', "source/render/Renderer.h"),
+        expect("header", run('#include "Renderer.h"\n#include <cstdint>\n', "Source/Render/Renderer.h"),
                '#include <cstdint>\n\n#include "Renderer.h"\n')
         # windows.h first among the other angled headers, whatever the alphabet says
         expect("windows.h", run("#include <windows.h>\n#include <dbghelp.h>\n#include <crtdbg.h>\n", "a.cpp"),
                "#include <windows.h>\n#include <crtdbg.h>\n#include <dbghelp.h>\n")
         # two headers with the file's stem (engine and ui Theme.h): only the first is the own header
-        expect("own twice", run('#include "ui/Theme.h"\n#include "editor/Theme.h"\n', "source/editor/Theme.cpp"),
-               '#include "ui/Theme.h"\n\n#include "editor/Theme.h"\n')
+        expect("own twice", run('#include "Ui/Theme.h"\n#include "Editor/Theme.h"\n', "Source/Editor/Theme.cpp"),
+               '#include "Ui/Theme.h"\n\n#include "Editor/Theme.h"\n')
         # idempotent
-        expect("idempotent", run(wanted, "source/render/Renderer.cpp"), wanted)
+        expect("idempotent", run(wanted, "Source/Render/Renderer.cpp"), wanted)
         # a comment, #if or #define ends a run; runs are sorted on their own
         expect("runs", run('#include <b>\n#include <a>\n// c\n#include <d>\n#include <c>\n#if X\n#include <f>\n#include <e>\n#endif\n',
                            "a.h"),
                '#include <a>\n#include <b>\n// c\n#include <c>\n#include <d>\n#if X\n#include <e>\n#include <f>\n#endif\n')
-        # shadow: source/render/ui/Panel.h exists next to the includer, so <ui/Panel.h> stays angled; <core/Hash.h> has no twin
+        # shadow: Source/Render/Ui/Panel.h exists next to the includer, so <Ui/Panel.h> stays angled; <Core/Hash.h> has no twin
         shadow_stats = Stats()
-        process('#include <ui/Panel.h>\n#include <core/Hash.h>\n', "source/render/Renderer.cpp", root, shadow_stats)
+        process('#include <Ui/Panel.h>\n#include <Core/Hash.h>\n', "Source/Render/Renderer.cpp", root, shadow_stats)
         if len(shadow_stats.shadowed) != 1 or shadow_stats.quoted != 1:
             failures.append(f"shadow: {shadow_stats.shadowed} quoted {shadow_stats.quoted}")
         # generated includes: .systems.inl and .access.inl stay in place and end a run; .category.inl is quoted, not moved
-        generated = ('#include <entities/Entity.h>\n#include <b>\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
-                     '#include <scene/Y.category.inl>\n#include <core/Z.h>\n')
-        expect("generated", run(generated, "source/render/Renderer.cpp"),
-               '#include <b>\n\n#include "entities/Entity.h"\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
-               '#include "scene/Y.category.inl"\n#include "core/Z.h"\n')
+        generated = ('#include <Entity/Entity.h>\n#include <b>\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
+                     '#include <Scene/Y.category.inl>\n#include <Core/Z.h>\n')
+        expect("generated", run(generated, "Source/Render/Renderer.cpp"),
+               '#include <b>\n\n#include "Entity/Entity.h"\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
+               '#include "Scene/Y.category.inl"\n#include "Core/Z.h"\n')
         # line endings: CRLF kept, a mixed file is left alone
         expect("crlf", run("#include <b>\r\n#include <a>\r\n", "a.h"), "#include <a>\r\n#include <b>\r\n")
         mixed_stats = Stats()
@@ -391,9 +391,9 @@ def selftest():
         if mixed_stats.mixed_eol != ["a.h"]:
             failures.append("mixed line endings were not reported")
         # skipped places
-        for rel, skipped in (("engine/ui/third_party/freetype/a.h", True), ("thirdparty/sdl/a.h", True), ("build/x.cpp", True),
+        for rel, skipped in (("Engine/Ui/ThirdParty/freetype/a.h", True), ("thirdparty/sdl/a.h", True), ("build/x.cpp", True),
                              ("tools/codeformat/build/msvc/x.cpp", True), ("tools/metagen/tests/golden/x.h", True),
-                             ("engine/core/Hash.h", False), ("source/render/builder/a.h", False)):
+                             ("Engine/Core/Hash.h", False), ("Source/Render/builder/a.h", False)):
             if is_skipped(rel) != skipped:
                 failures.append(f"is_skipped({rel}) != {skipped}")
 

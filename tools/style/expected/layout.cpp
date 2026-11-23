@@ -6,7 +6,7 @@
 
 #include <windows.h>
 
-#include "render/Device.h"
+#include "Render/Device.h"
 
 namespace ex
 {

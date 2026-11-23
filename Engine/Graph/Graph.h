@@ -1,0 +1,202 @@
+// Engine/Graph/Graph.h
+// Typed node graph as data tables: SoA node, socket and link tables on core::HandlePool, type rules, topologicalOrder cache, undo.
+// Paradigm: DOD. Plain data and free functions.
+// Plain structs of columns plus free functions that take `Graph&`; no classes, no virtuals, no hidden state.
+// Why DOD here: a graph document is edited and traversed by handle (link -> socket -> node), which is random access,
+// and every hop is one array load by slot index.
+// The three ideas of this file:
+//   1. Tables = a core::HandlePool (slot bookkeeping) + one std::vector per column (structure of arrays).
+//   2. A version counter: m_StructureVersion bumps on every topology change, TopologicalOrderCache::m_BuiltVersion remembers which
+//      version the cached topological order belongs to, so TopologicalOrder rebuilds lazily and only when needed.
+//   3. Undo / redo through the undo tree (Engine/Undo, domain GRAPH_CHANGES) and RETIRED rows (HandlePoolLifecycle.h): a
+//      removed row keeps its slot, so undo brings back the same handle and later changes still point at the right objects.
+//      No branch of the tree is ever dropped, so a retired row stays retired until ClearHistory releases it.
+// Who calls it: the prismlab editor (Source/Editor/GraphDocument.h) and the material code
+// (Source/Material/NodeCatalog.h, Compiler.h), plus the tests and the benchmark in Engine/Graph.
+#pragma once
+
+#include <span>
+#include <vector>
+
+#include "Core/Array.h"
+#include "Graph/GraphTypes.h"
+#include "Undo/UndoHistory.h"
+
+namespace graph
+{
+// ---- Data layout (data layout) -------------------------------------------------------------------------------------
+// Each table is a core::HandlePool (it owns the slot bookkeeping: generation, in-use flag, free list) plus one
+// std::vector per column, all indexed by the handle's slot index. The pool's own `items` array holds the empty tag type,
+// so the real data lives in the columns (structure of arrays): a pass that only needs `sockets.node` touches only
+// that column. Slots of removed rows leave holes; loops scan `m_InUse`, which is one byte per slot.
+//
+// Adjacency is stored inside the tables as intrusive singly linked lists of slot indices (INVALID_SLOT_INDEX terminates):
+//   node.firstSocket -> socket.nextSocket -> ...          the node's sockets in creation order
+//   socket.firstFromLink -> link.nextFromLink -> ...      links leaving this socket
+//   socket.firstToLink -> link.nextToLink -> ...          links entering this socket
+// A hop is one array load by index.
+constexpr u32 INVALID_SLOT_INDEX = core::INVALID_HANDLE_POOL_INDEX;
+
+// Nodes: one slot per node. firstSocket is the head of the intrusive socket list; visitStamp is scratch.
+struct NodeTable
+{
+    core::HandlePool<NodeTag> m_Pool;
+    std::vector<u32> m_Type;
+    std::vector<f32> m_Parameter;
+    std::vector<u32> m_FirstSocket;
+    std::vector<u32> m_VisitStamp;  // scratch for the cycle check: "visited" = stamp == the current epoch, no clearing
+};
+
+// Sockets: type and direction are the data, the three index columns are the adjacency (see the list diagram above).
+struct SocketTable
+{
+    core::HandlePool<SocketTag> m_Pool;
+    std::vector<NodeHandle> m_Node;
+    std::vector<SocketTypeId> m_Type;
+    std::vector<Direction> m_Direction;
+    std::vector<u16> m_Position;
+    std::vector<u32> m_NextSocket;
+    std::vector<u32> m_FirstFromLink;
+    std::vector<u32> m_FirstToLink;
+};
+
+// Links: from / to are socket handles (generation-checked), the two next columns thread the link into the lists.
+struct LinkTable
+{
+    core::HandlePool<LinkTag> m_Pool;
+    std::vector<SocketHandle> m_FromSocket;
+    std::vector<SocketHandle> m_ToSocket;
+    std::vector<u32> m_NextFromLink;
+    std::vector<u32> m_NextToLink;
+};
+
+// Derived data: rebuilt only when `m_BuiltVersion` differs from the graph's m_StructureVersion (lazy cache).
+// rebuildCount lets tests prove the cache works (no rebuild without a structural change). inDegree and heap are
+// scratch buffers kept between rebuilds so a rebuild does not allocate; Validate also reads inDegree to find the
+// nodes left over by a cycle.
+struct TopologicalOrderCache
+{
+    std::vector<NodeHandle> m_Order;
+    u64 m_BuiltVersion = ~u64{ 0 };
+    Error m_Error = Error::NONE;
+    u32 m_RebuildCount = 0;
+    std::vector<u32> m_InDegree;  // scratch, per node slot
+    std::vector<u32> m_ReadyHeap;  // scratch: ready node slots, smallest index first (deterministic order)
+};
+
+// The graph's undo operations: UndoChange::m_Op of the GRAPH_CHANGES domain. Their payloads are the record structs of
+// GraphTypes.h, as bytes:
+//   ADD_NODE       new = NodeRecord, then the node's SocketRecords in list order
+//   REMOVE_NODE    old = the same; the links it took with it are REMOVE_LINK changes recorded just before it
+//   ADD_SOCKET     new = SocketRecord
+//   ADD_LINK       new = LinkRecord           REMOVE_LINK    old = LinkRecord
+//   SET_NODE_DATA  old = NodeRecord before, new = NodeRecord after
+// The change's target is the handle (index and generation) of the node, socket or link.
+enum class GraphOp : u16
+{
+    ADD_NODE,
+    REMOVE_NODE,
+    ADD_SOCKET,
+    ADD_LINK,
+    REMOVE_LINK,
+    SET_NODE_DATA,
+    COUNT,
+};
+
+// Applies and releases graph changes; bind it to the graph: `{ &graph::GRAPH_CHANGES, &graph }`.
+extern const undo::ChangeDomain GRAPH_CHANGES;
+
+// The whole document: three tables, rules, history, the version counters and the caches / scratch. A plain value:
+// create it with CreateGraph, free it with DestroyGraph (the pools own raw memory), pass it by reference.
+struct Graph
+{
+    NodeTable m_Nodes;
+    SocketTable m_Sockets;
+    LinkTable m_Links;
+    TypeRules m_TypeRules;
+    undo::UndoHistory m_History = undo::CreateHistory();  // may also hold changes of other domains (a document's own)
+    bool m_ShouldRecordHistory = true;
+    u64 m_StructureVersion = 0;  // bumps on add/remove of nodes, sockets, links (topology may have changed)
+    u64 m_DataVersion = 0;  // bumps on SetNodeType/SetNodeParameter (values changed, topology did not)
+    TopologicalOrderCache m_TopologicalOrderCache;
+    u32 m_VisitEpoch = 0;
+    std::vector<u32> m_DepthFirstStack;  // scratch for the cycle check
+};
+
+// ---- Life time -----------------------------------------------------------------------------------------------------
+Graph CreateGraph(const GraphDesc& desc);
+void DestroyGraph(Graph& graph);
+void SetTypeRules(Graph& graph, const TypeRules& rules);  // existing links are re-checked by Validate, not here
+
+// ---- Edits (each one is an undo step, or part of the open one; a new edit after an undo starts a new branch) --------
+Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode);
+Error AddSocket(Graph& graph, NodeHandle node, Direction direction, SocketTypeId type, SocketHandle* outSocket);
+Error RemoveNode(Graph& graph, NodeHandle node);  // also removes every link attached to the node
+Error SetNodeType(Graph& graph, NodeHandle node, u32 kind);
+Error SetNodeParameter(Graph& graph, NodeHandle node, f32 parameter);
+
+// Checks handles, direction, types, the one-link-per-input rule, duplicates and cycles (in that order).
+Error CanLink(Graph& graph, SocketHandle from, SocketHandle to);
+Error AddLink(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink);
+// Loader path: inserts without any check (stale ends become dangling links). Run Validate afterwards.
+Error AddLinkUnchecked(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink);
+Error RemoveLink(Graph& graph, LinkHandle link);
+
+// ---- History -------------------------------------------------------------------------------------------------------
+// For a graph used on its own (tests, tools): these bind only GRAPH_CHANGES. A document that records changes of its own
+// domains into m_History navigates it with undo:: calls and all its bindings instead.
+Error Undo(Graph& graph);
+Error Redo(Graph& graph);
+bool CanUndo(const Graph& graph);
+bool CanRedo(const Graph& graph);
+void ClearHistory(Graph& graph);  // releases retired rows; old handles stay stale forever
+// Everything edited between the outermost Begin / End is one undo step named `label`.
+void BeginCommandGroup(Graph& graph, const char* label = "Edit graph");
+Error EndCommandGroup(Graph& graph);
+// Abandons the open group: its edits are reverted and leave no undo step (a failed multi-step edit). Closes the group.
+// INVALID_ARGUMENT when no group is open.
+Error CancelCommandGroup(Graph& graph);
+
+// ---- Queries -------------------------------------------------------------------------------------------------------
+bool IsValid(const Graph& graph, NodeHandle node);
+bool IsValid(const Graph& graph, SocketHandle socket);
+bool IsValid(const Graph& graph, LinkHandle link);
+u32 NodeCount(const Graph& graph);
+u32 SocketCount(const Graph& graph);
+u32 LinkCount(const Graph& graph);
+Error GetNode(const Graph& graph, NodeHandle node, NodeRecord* out);
+Error GetSocket(const Graph& graph, SocketHandle socket, SocketRecord* out);
+Error GetLink(const Graph& graph, LinkHandle link, LinkRecord* out);
+SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction, u32 position);  // null if none
+void ListNodes(const Graph& graph, std::vector<NodeHandle>& out);  // live handles, ascending slot index
+void ListSockets(const Graph& graph, std::vector<SocketHandle>& out);
+void ListLinks(const Graph& graph, std::vector<LinkHandle>& out);
+// Same, into an array on the caller's allocator (scratch); false when it is out of memory.
+bool ListLinks(const Graph& graph, core::Array<LinkHandle>& out);
+u64 StructureVersion(const Graph& graph);
+u64 DataVersion(const Graph& graph);
+u32 TopologicalOrderRebuildCount(const Graph& graph);
+
+// Nodes in dependency order (every link goes from an earlier to a later node; ties broken by smallest slot index).
+// Cached: recomputed (Kahn's algorithm) only when StructureVersion changed. CYCLE and an empty span when cyclic.
+// The span stays valid until the next structural edit.
+Error TopologicalOrder(Graph& graph, std::span<const NodeHandle>* out);
+
+// The nodes grouped by dependency level: level 0 has no incoming link, level k+1 holds the nodes whose longest chain of
+// predecessors has k+1 links. Nodes of one level never depend on each other, so a level can run in parallel (GraphJobs.h);
+// the levels run one after another. Level k is m_Nodes[m_LevelStart[k] .. m_LevelStart[k + 1]), ascending slot index.
+struct NodeLevels
+{
+    std::vector<NodeHandle> m_Nodes;
+    std::vector<u32> m_LevelStart;  // LevelCount + 1 entries; empty for an empty graph
+};
+
+u32 LevelCount(const NodeLevels& levels);
+
+// Builds the levels from the topological order (CYCLE and empty levels when cyclic). `out` is overwritten.
+Error TopologicalLevels(Graph& graph, NodeLevels* out);
+
+// Full consistency check. Writes up to `capacity` issues to `out` (may be null) and returns how many were found.
+// Reports DANGLING_LINK, DIRECTION_MISMATCH, TYPE_MISMATCH, INPUT_OCCUPIED and CYCLE (one issue, `node` set).
+u32 Validate(Graph& graph, ValidationIssue* out, u32 capacity);
+}  // namespace graph

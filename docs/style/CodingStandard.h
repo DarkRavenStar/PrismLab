@@ -79,12 +79,12 @@ struct Token
 //   This folder's own example is StyleExampleTypes.h, included below.
 //   One header and its .cpp share the stem (HandlePool.h / HandlePool.cpp).
 //   Folders are lowercase.
-//   GOOD ->  #include "StyleExampleTypes.h"      (core/HandlePool.h, render/TextureCache.cpp, editor/ThemeColors.h)
+//   GOOD ->  #include "StyleExampleTypes.h"      (Core/HandlePool.h, Render/TextureCache.cpp, Editor/ThemeColors.h)
 //   BAD  ->  #include "style_example_types.h"    (HandlePool.h, types.h)
 
 // [file.layout] include/ and src/ are merged.
 //   A module is one folder holding its headers and sources side by side.
-//   Example: render/TextureCache.h and render/TextureCache.cpp.
+//   Example: Render/TextureCache.h and Render/TextureCache.cpp.
 //   Tests and benchmarks live in tests/ and bench/ below it.
 // Checked by: review.
 
@@ -106,14 +106,14 @@ struct Token
 //            <windows.h> sorts first in this group, the Windows SDK headers need it before them.
 //   Group 4: third-party headers, quoted: "SDL3/SDL.h", "doctest/doctest.h", "imgui.h".
 //   Group 5: same-folder headers, quoted by bare name ("Fiber.h"), and folder-relative ones ("../Fixture.h").
-//   Group 6: project headers, quoted, relative to the include root of engine/ or source/: "core/Assert.h".
+//   Group 6: project headers, quoted, relative to the include root of Engine/ or Source/: "Core/Assert.h".
 //   Only standard, C library, operating system and SDK headers are angled; project and third-party headers are always quoted.
 //   A #if block, a #define, a comment line or code ends a run of includes; every run is sorted on its own.
 //   Includes of metagen output (*.systems.inl, *.access.inl, *.category.inl) keep their place: the tagged code comes before or after them on purpose.
 //   The block at the top of this file (std, then same-folder) is an example.
 //   The block in CodingStandard.cpp (own header, std, same-folder) is another.
 // Checked by: tools/include_order.py --check (angle to quote and the groups) and clang-format (grouping, sort, own header first).
-//   GOOD ->  #include "render/TextureCache.h"      // own header, in render/TextureCache.cpp
+//   GOOD ->  #include "Render/TextureCache.h"      // own header, in Render/TextureCache.cpp
 //
 //            #include <vector>
 //
@@ -123,8 +123,8 @@ struct Token
 //
 //            #include "TextureFormat.h"
 //
-//            #include "core/Assert.h"
-//   BAD  ->  #include <core/Assert.h>             // a project header in angle brackets
+//            #include "Core/Assert.h"
+//   BAD  ->  #include <Core/Assert.h>             // a project header in angle brackets
 
 // [header.iwyu] A header includes what it uses.
 //   A header forward-declares what it only points to.
@@ -178,7 +178,7 @@ namespace naming                                  // namespace: lowercase
 //   A member, a local and a parameter can then be told apart at a glance.
 //   Descriptor structs use it too (.m_Width = 2048).
 //   Tools also work on code that does not use the prefix (member prefix).
-//   One exception: the tag structs of engine/reflect/MetaTags.h keep bare field names (Inspect, HlslName, ...),
+//   One exception: the tag structs of Engine/Reflect/MetaTags.h keep bare field names (Inspect, HlslName, ...),
 //   because a tag line names them by their field spelling (//[[meta::struct[HlslName = ...]]]) and the metagen tag parser
 //   matches those keys as written.
 // Checked by: review.
@@ -577,7 +577,7 @@ Color BlendColors(const Color& from, const Color& to, float amount);   // fits: 
 
 // [func.unused] An unused parameter or variable is marked with MARK_UNUSED(x) in the body.
 //   Not (void)x, and not a removed name.
-//   The definition is the same as in engine/core/BasicTypes.h.
+//   The definition is the same as in Engine/Core/BasicTypes.h.
 //   Standalone tools define the same line locally.
 // Checked by: review.
 #define MARK_UNUSED(x) static_cast<void>(x)
@@ -642,13 +642,13 @@ inline u32 SquareExample(u32 value)
 // [attr.meta] Reflection tags are comment lines directly above the declaration: //[[meta::struct[...]]], //[[meta::enum[...]]],
 //   //[[meta::property[...]]]. One property per line unless the combined line stays short; several property lines above one
 //   member add up. The designators (.Name = value) are fields of the structs meta::Struct, meta::Enum and meta::Property
-//   (engine/reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
+//   (Engine/Reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
 //   value of the wrong type is a compile error in the generated file, whatever order the designators are written in. The tag
 //   is a //-comment, so every tool may ignore it; the prismlab-cpp extension colours the tag name, designators and values.
 //   Details and errors: tools/metagen/README.md; design: tools/metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.
 //   entity store types are not tagged here: they carry the markers ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() above the
-//   struct (engine/entities/ComponentCategory.h) and are created only as designated values handed to a creation call,
-//   commands.Add(entity, LightComponent{ .m_Intensity = 2.0f }) (engine/entities/README.md, "Creating components").
+//   struct (Engine/Entity/ComponentCategory.h) and are created only as designated values handed to a creation call,
+//   commands.Add(entity, LightComponent{ .m_Intensity = 2.0f }) (Engine/Entity/README.md, "Creating components").
 // Checked by: metagen (designators and value types, at compile time; metagen --lint-components for entity store creation), review.
 //[[meta::struct[.Inspect = true]]]
 struct Light

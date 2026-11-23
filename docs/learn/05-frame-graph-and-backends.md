@@ -29,13 +29,13 @@ flowchart LR
     comp --> prep["RunFrameGraphPrepares<br/>one job per surviving pass<br/>(CPU work: culling, draw streams)"]
     prep --> exec["ExecuteFrameGraph<br/>create GPU textures,<br/>record passes in plan order"]
     exec --> dev["render::Device"]
-    dev -->|"m_Backend"| vk["native Vulkan 1.3<br/>source/render/vulkan"]
+    dev -->|"m_Backend"| vk["native Vulkan 1.3<br/>Source/Render/Vulkan"]
     dev -->|"m_Backend"| sdl["SDL GPU<br/>Direct3D 12 or Vulkan"]
 ```
 
 ## A small example
 
-The header comment of the frame graph shows the whole API in one frame ([FrameGraph.h](../../source/render/framegraph/FrameGraph.h#L14)), shortened:
+The header comment of the frame graph shows the whole API in one frame ([FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h#L14)), shortened:
 
 ```cpp
 render::ResetFrameGraph(graph);
@@ -59,50 +59,50 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Declaring
 
-- [`FrameGraph`](../../source/render/framegraph/FrameGraph.h#L297) is plain vectors: textures, buffers, passes, barriers, compiled passes, diagnostics.
-- [`AddPass`](../../source/render/framegraph/FrameGraph.h#L344) takes a setup callback and an execute callback; a second overload adds a *prepare* callback for CPU work.
-- [`FrameGraphPassBuilder`](../../source/render/framegraph/FrameGraph.h#L311) is the only way a pass declares what it touches: `WriteColorAttachment`, `WriteDepthAttachment`, `SampleTexture`, `ReadBuffer`, `WriteBuffer`, `ReadbackTexture`.
-- [`FrameGraphPassType`](../../source/render/framegraph/FrameGraph.h#L122) is render, compute or transfer.
+- [`FrameGraph`](../../Source/Render/FrameGraph/FrameGraph.h#L297) is plain vectors: textures, buffers, passes, barriers, compiled passes, diagnostics.
+- [`AddPass`](../../Source/Render/FrameGraph/FrameGraph.h#L344) takes a setup callback and an execute callback; a second overload adds a *prepare* callback for CPU work.
+- [`FrameGraphPassBuilder`](../../Source/Render/FrameGraph/FrameGraph.h#L311) is the only way a pass declares what it touches: `WriteColorAttachment`, `WriteDepthAttachment`, `SampleTexture`, `ReadBuffer`, `WriteBuffer`, `ReadbackTexture`.
+- [`FrameGraphPassType`](../../Source/Render/FrameGraph/FrameGraph.h#L122) is render, compute or transfer.
   Compute and transfer passes get no render pass; they record their own work between the render passes.
 
 ### Compiling
 
-[`CompileFrameGraph`](../../source/render/framegraph/FrameGraph.cpp#L492) works in numbered steps, each marked by a comment in the function:
+[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L492) works in numbered steps, each marked by a comment in the function:
 
-1. [culling](../../source/render/framegraph/FrameGraph.cpp#L601): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
-2. [validation](../../source/render/framegraph/FrameGraph.cpp#L655): read before write, and feedback loops;
-3. [render pass groups](../../source/render/framegraph/FrameGraph.cpp#L744): adjacent passes with the same attachments become one render pass;
-4. [lifetimes](../../source/render/framegraph/FrameGraph.cpp#L860) of each texture, in groups;
-5. [load and store operations](../../source/render/framegraph/FrameGraph.cpp#L914): a store is only needed when the result is used afterwards or leaves the frame;
-6. [pool slots](../../source/render/framegraph/FrameGraph.cpp#L950) for transient textures, reusable once the previous user's last group has passed;
-7. [barriers](../../source/render/framegraph/FrameGraph.cpp#L1020) between passes, from the last writer and the readers since.
+1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L601): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
+2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L655): read before write, and feedback loops;
+3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L744): adjacent passes with the same attachments become one render pass;
+4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L860) of each texture, in groups;
+5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L914): a store is only needed when the result is used afterwards or leaves the frame;
+6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L950) for transient textures, reusable once the previous user's last group has passed;
+7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L1020) between passes, from the last writer and the readers since.
 
-It reports problems as [`FrameGraphDiagnostic`](../../source/render/framegraph/FrameGraph.h#L201) values (a read of something nobody wrote, an out-of-memory), never as an exception.
-Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../source/render/framegraph/FrameGraph.h#L292)); a slot unused for `FRAME_GRAPH_POOL_IDLE_FRAMES` frames is released.
-The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../source/render/tests/FrameGraphTests.cpp#L39) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
+It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L201) values (a read of something nobody wrote, an out-of-memory), never as an exception.
+Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L292)); a slot unused for `FRAME_GRAPH_POOL_IDLE_FRAMES` frames is released.
+The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Render/Tests/FrameGraphTests.cpp#L39) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
 
 ### Preparing: where the job system comes in
 
-[`RunFrameGraphPrepares`](../../source/render/framegraph/FrameGraph.cpp#L279) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
+[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L279) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
 A culled pass costs nothing: its prepare is never submitted.
 A prepare reads only what its pass declared, writes only what its own execute reads, and makes no GPU call, so prepares of one frame may overlap safely.
 
 ### Executing
 
-[`ExecuteFrameGraph`](../../source/render/framegraph/FrameGraphExecutor.cpp#L269) creates and recreates the GPU textures of the pool slots ([`FrameGraphGpuPool`](../../source/render/framegraph/FrameGraphExecutor.h#L25)), turns each compiled pass into one render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
+[`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L269) creates and recreates the GPU textures of the pool slots ([`FrameGraphGpuPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L25)), turns each compiled pass into one render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device keeps one command buffer and one set of binding state per frame.
-Real graphs are built in [`RenderScene`](../../source/render/Renderer.cpp#L320) and [`ViewerRender`](../../source/render/ModelViewer.cpp#L1011).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L320) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L1011).
 
 ### One `Device`, two backends
 
-[`DeviceBackend`](../../source/render/Device.h#L290) is `SDL_GPU` or `VULKAN`.
-[`Device`](../../source/render/Device.h#L378) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
+[`DeviceBackend`](../../Source/Render/Device.h#L290) is `SDL_GPU` or `VULKAN`.
+[`Device`](../../Source/Render/Device.h#L378) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
 Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-checked index, not a native object.
 
-[`CreateDevice`](../../source/render/Device.cpp#L245) tries native Vulkan first: [`CreateVulkanDevice`](../../source/render/vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
+[`CreateDevice`](../../Source/Render/Device.cpp#L245) tries native Vulkan first: [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
 Each API function then dispatches on the tag.
-[`BindGraphicsPipeline`](../../source/render/Device.cpp#L1492) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
-Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../source/render/Device.h#L298)).
+[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L1492) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
+Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../Source/Render/Device.h#L298)).
 
 The frame graph never touches a backend directly, so the same plan runs on both.
 The golden-image tests render a scene on each backend and compare the pictures.
@@ -120,7 +120,7 @@ Everything works without it.
 
 - On GitHub, a link ending in `#L492` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g source/render/framegraph/FrameGraph.cpp:492` from the repository root.
+- From a terminal, run `code -g Source/Render/FrameGraph/FrameGraph.cpp:492` from the repository root.
 - A header line `// Guide: docs/learn/05-frame-graph-and-backends.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
 

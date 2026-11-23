@@ -1,0 +1,646 @@
+// Source/Render/Device.h
+// Guide: docs/learn/05-frame-graph-and-backends.md
+// Device: one GPU API over two backends, chosen at creation: native Vulkan 1.3 (Source/Render/Vulkan) and SDL GPU (Direct3D 12
+// on Windows, Vulkan elsewhere, and the fallback). Resources are plain records in core::HandlePool pools named by generational
+// handles (a stale handle is detected, never dereferenced); each backend keeps its native objects in arrays indexed by the
+// same pool slot. Commands are free functions on the Device (BeginRenderPass, BindGraphicsPipeline, DrawIndexed, ...); each
+// one switches on m_Backend. No SDL or Vulkan header is needed by callers.
+//
+// Binding model (both backends): SDL GPU's per-stage slots. A vertex shader reads its textures, then storage buffers from
+// set 0 and its uniforms from set 1; a fragment shader uses sets 2 and 3; a compute shader reads its sampled textures and
+// read-only storage from set 0, read-write storage textures and buffers from set 1 and uniforms from set 2. The native Vulkan backend builds the same layouts, so one
+// SPIR-V blob runs on both. Native Vulkan adds the bindless model (GraphicsPipelineDesc::m_IsBindless, PushConstants,
+// GetBindlessIndex, GetBufferAddress) behind capability tiers.
+//
+// Frame model (one frame in flight, kept simple on purpose): BeginFrame -> Upload* (into a temporary upload ring, copied by
+// one copy pass) -> record passes -> EndFrame (submit, wait). Several frames in flight are a later stage.
+#pragma once
+
+#include <vector>
+
+#include "RenderFormat.h"
+#include "ResourceState.h"
+
+#include "Core/Allocator.h"
+#include "Core/BasicTypes.h"
+#include "Core/HandlePool.h"
+
+struct SDL_GPUDevice;
+struct SDL_GPUBuffer;
+struct SDL_GPUTexture;
+struct SDL_GPUSampler;
+struct SDL_GPUShader;
+struct SDL_GPUGraphicsPipeline;
+struct SDL_GPUComputePipeline;
+struct SDL_GPUTransferBuffer;
+struct SDL_GPUCommandBuffer;
+struct SDL_GPURenderPass;
+struct SDL_GPUComputePass;
+
+namespace render
+{
+namespace vulkan
+{
+struct VulkanDevice;
+}  // namespace vulkan
+
+// ------------------------------------------------------------------------------------------------ named values
+// Resource caps. Textures and buffers are capped by the native Vulkan bindless heap (one heap slot per sampled texture or
+// storage buffer), so a handle can never exist without a slot. Frame-graph slots, Hi-Z levels (separate textures), IBL maps
+// and default textures share the texture cap with a model's images (Sponza alone has 69). Every compiled material is a
+// graphics pipeline with its own two shaders.
+// Memory: the caps size CPU arrays only, allocated once per device: per texture a handle-pool row (about 48 bytes) plus
+// VulkanTexture (88), per buffer a row (about 24) plus VulkanBuffer (32), per pipeline a few hundred bytes; about 0.7 MiB in
+// all for the values below. GPU memory is used only by resources that exist.
+constexpr u32 BINDLESS_TEXTURE_CAPACITY = 4096;  // descriptors in the native Vulkan heap's texture binding
+constexpr u32 BINDLESS_BUFFER_CAPACITY = 4096;  // descriptors in its storage-buffer binding
+constexpr u32 MAX_BUFFERS = BINDLESS_BUFFER_CAPACITY;
+constexpr u32 MAX_TEXTURES = BINDLESS_TEXTURE_CAPACITY;
+constexpr u32 MAX_GRAPHICS_PIPELINES = 256;  // compiled materials, plus the renderer's own passes
+constexpr u32 MAX_COMPUTE_PIPELINES = 64;
+constexpr u32 MAX_SHADERS = 2 * MAX_GRAPHICS_PIPELINES + MAX_COMPUTE_PIPELINES;  // a vertex and a fragment shader per pipeline
+constexpr u32 MAX_SAMPLERS = 64;  // explicit samplers (glTF wrap and filter modes); textures also carry their own
+constexpr u32 UPLOAD_RING_BYTES = 32u * 1024u * 1024u;
+constexpr u32 UPLOAD_ALIGNMENT = 16;
+constexpr u32 MAX_VERTEX_SLOTS = 4;
+constexpr u32 MAX_VERTEX_ATTRIBUTES = 8;
+constexpr u32 MAX_BOUND_STORAGE_BUFFERS = 8;  // per stage (or per compute access kind)
+constexpr u32 MAX_BOUND_TEXTURES = 16;  // texture + sampler pairs per stage
+constexpr u32 MAX_BOUND_STORAGE_TEXTURES = 4;  // read-write storage textures of a compute pass
+constexpr u32 MAX_UNIFORM_SLOTS = 4;  // per stage
+constexpr u32 PUSH_CONSTANT_BYTES = 128;  // bindless pipelines: the minimum maxPushConstantsSize Vulkan guarantees
+constexpr u32 INVALID_BINDLESS_INDEX = 0xffffffffu;
+constexpr u32 MAX_GPU_TIMERS = 32;  // named GPU time scopes per frame
+
+// ------------------------------------------------------------------------------------------------ resources
+enum BufferUsage : u32
+{
+    BUFFER_USAGE_VERTEX = 1,
+    BUFFER_USAGE_INDEX = 2,
+    BUFFER_USAGE_STORAGE_READ = 4,  // read in a vertex or fragment shader
+    BUFFER_USAGE_COMPUTE_READ = 8,  // read-only storage in a compute shader
+    BUFFER_USAGE_COMPUTE_WRITE = 16,  // read-write storage in a compute shader
+    BUFFER_USAGE_INDIRECT = 32,  // draw arguments and draw counts
+};
+
+struct BufferResource
+{
+    SDL_GPUBuffer* m_Native = nullptr;  // SDL GPU backend only; native Vulkan keeps its objects in VulkanDevice
+    u32 m_Size = 0;
+    u32 m_Usage = 0;
+};
+
+enum class TextureType : u8
+{
+    TEXTURE_2D,
+    TEXTURE_CUBE,  // 6 layers, +X -X +Y -Y +Z -Z (see Ibl.h)
+};
+
+struct TextureResource
+{
+    SDL_GPUTexture* m_Native = nullptr;  // SDL GPU backend only
+    SDL_GPUSampler* m_Sampler =
+        nullptr;  // linear; repeat for 2D RGBA8 (material textures), clamp for sampled-only textures
+    u32 m_Width = 0;
+    u32 m_Height = 0;
+    u32 m_MipLevels = 1;
+    TextureFormat m_Format = TextureFormat::NONE;
+    TextureType m_Type = TextureType::TEXTURE_2D;
+};
+
+enum class ShaderStage : u8
+{
+    VERTEX,
+    FRAGMENT,
+};
+
+struct ShaderResource
+{
+    SDL_GPUShader* m_Native = nullptr;  // SDL GPU backend only
+    ShaderStage m_Stage = ShaderStage::VERTEX;
+};
+
+struct GraphicsPipelineResource
+{
+    SDL_GPUGraphicsPipeline* m_Native = nullptr;  // SDL GPU backend only
+};
+
+struct ComputePipelineResource
+{
+    SDL_GPUComputePipeline* m_Native = nullptr;  // SDL GPU backend only
+};
+
+// An explicit sampler, for textures sampled with another filter or wrap than their own (glTF samplers).
+enum class SamplerFilterMode : u8
+{
+    LINEAR,
+    NEAREST,
+};
+
+enum class SamplerAddressMode : u8
+{
+    REPEAT,
+    MIRRORED_REPEAT,
+    CLAMP_TO_EDGE,
+};
+
+struct SamplerDesc
+{
+    const char* m_DebugName = "";
+    SamplerFilterMode m_MinFilter = SamplerFilterMode::LINEAR;
+    SamplerFilterMode m_MagFilter = SamplerFilterMode::LINEAR;
+    SamplerFilterMode m_MipFilter = SamplerFilterMode::LINEAR;
+    SamplerAddressMode m_AddressU = SamplerAddressMode::REPEAT;
+    SamplerAddressMode m_AddressV = SamplerAddressMode::REPEAT;
+    SamplerAddressMode m_AddressW = SamplerAddressMode::REPEAT;
+    bool m_UsesMips = true;  // false: only mip 0 is read (a glTF minification filter without a mipmap part)
+};
+
+struct SamplerResource
+{
+    SDL_GPUSampler* m_Native = nullptr;  // SDL GPU backend only
+};
+
+using ComputePipelineHandle = core::Handle<ComputePipelineResource>;
+using SamplerHandle = core::Handle<SamplerResource>;
+using BufferHandle = core::Handle<BufferResource>;
+using TextureHandle = core::Handle<TextureResource>;
+using ShaderHandle = core::Handle<ShaderResource>;
+using GraphicsPipelineHandle = core::Handle<GraphicsPipelineResource>;
+
+struct BufferDesc
+{
+    const char* m_DebugName = "";
+    u32 m_Size = 0;
+    u32 m_Usage = 0;
+};
+
+struct TextureDesc
+{
+    const char* m_DebugName = "";
+    u32 m_Width = 0;
+    u32 m_Height = 0;
+    TextureFormat m_Format = TextureFormat::RGBA8;
+    TextureType m_Type = TextureType::TEXTURE_2D;
+    u32 m_MipLevels = 1;
+    bool m_IsSampledOnly = false;  // filled by uploads and only sampled (model images, environment cube, BRDF table)
+    bool m_IsSampledDepth = false;  // D32F depth target that shaders also read, graphics or compute, with point taps (shadow maps, Hi-Z build); nearest filtering
+    bool m_IsComputeWritable = false;  // a storage texture written by compute and then sampled (the R32F Hi-Z levels); nearest filtering
+    // An attachment that is never stored, sampled or read back (it lives inside one render pass): on native Vulkan with the
+    // `transient` tier it gets lazily allocated memory, so a tile GPU may keep it in tile memory only.
+    bool m_IsTransient = false;
+};
+
+// Both blobs are given; the one matching the device's backend is used (SPIR-V for Vulkan, DXIL for Direct3D 12).
+struct ShaderDesc
+{
+    const char* m_DebugName = "";
+    ShaderStage m_Stage = ShaderStage::VERTEX;
+    const char* m_EntryPoint = "main";
+    const u8* m_Spirv = nullptr;
+    u32 m_SpirvSize = 0;
+    const u8* m_Dxil = nullptr;
+    u32 m_DxilSize = 0;
+    u32 m_StorageBufferCount = 0;
+    u32 m_UniformBufferCount = 0;
+    u32 m_SamplerCount = 0;  // texture + sampler pairs
+};
+
+enum class VertexFormat : u8
+{
+    FLOAT2,
+    FLOAT3,
+    FLOAT4,
+    UINT1,
+};
+
+struct VertexSlot
+{
+    u32 m_Stride = 0;
+    bool m_IsPerInstance = false;
+};
+
+struct VertexAttribute
+{
+    u32 m_Location = 0;
+    u32 m_Slot = 0;
+    VertexFormat m_Format = VertexFormat::FLOAT3;
+    u32 m_Offset = 0;
+};
+
+// A compute pipeline: both blobs given (the one for the backend is used), resource counts as in the shader (SDL compute
+// convention: read-only storage t / space0, read-write storage u / space1, uniforms b / space2) and its thread group size.
+struct ComputePipelineDesc
+{
+    const char* m_DebugName = "";
+    const char* m_EntryPoint = "main";
+    const u8* m_Spirv = nullptr;
+    u32 m_SpirvSize = 0;
+    const u8* m_Dxil = nullptr;
+    u32 m_DxilSize = 0;
+    u32 m_ReadOnlyStorageBufferCount = 0;
+    u32 m_ReadWriteStorageBufferCount = 0;
+    u32 m_SamplerCount = 0;  // texture + sampler pairs (t / s, space0; they come first in the SPIR-V set 0 numbering)
+    u32 m_ReadWriteStorageTextureCount = 0;  // u, space1 (they come before the read-write buffers in set 1)
+    u32 m_UniformBufferCount = 0;
+    u32 m_ThreadCountX = 1;
+    u32 m_ThreadCountY = 1;
+    u32 m_ThreadCountZ = 1;
+};
+
+struct GraphicsPipelineDesc
+{
+    const char* m_DebugName = "";
+    ShaderHandle m_VertexShader;
+    ShaderHandle m_FragmentShader;
+    VertexSlot m_Slots[MAX_VERTEX_SLOTS];
+    u32 m_SlotCount = 0;
+    VertexAttribute m_Attributes[MAX_VERTEX_ATTRIBUTES];
+    u32 m_AttributeCount = 0;
+    TextureFormat m_ColorFormat =
+        TextureFormat::RGBA8;  // NONE = depth-only pipeline (shadow pass), the fragment shader may be empty
+    TextureFormat m_DepthFormat = TextureFormat::D32F;
+    bool m_IsDepthTestEnabled = true;
+    bool m_IsDepthWriteEnabled = true;
+    bool m_IsBackFaceCullingEnabled = true;
+    // Front faces wind counter-clockwise by default (glTF, and our meshes). A mirrored transform (negative determinant) flips the
+    // winding on screen, so its draws use a pipeline with clockwise front faces (glTF 2.0, 3.7.4 "Transformations").
+    bool m_IsFrontFaceClockwise = false;
+    // Straight alpha blending: source alpha and one minus source alpha for colour; one and one minus source alpha for alpha.
+    bool m_IsBlendEnabled = false;
+    // Native Vulkan with the `bindless` tier only: the layout is the global descriptor heap (set 0) plus PUSH_CONSTANT_BYTES
+    // of push constants, instead of the per-stage sets. Creation fails without the tier; callers keep a compat pipeline.
+    bool m_IsBindless = false;
+};
+
+// ------------------------------------------------------------------------------------------------ backends and tiers
+enum class DeviceBackend : u8
+{
+    NONE,
+    SDL_GPU,  // SDL GPU: Direct3D 12 on Windows by default, Vulkan when pinned or elsewhere (Capabilities::m_Driver says which)
+    VULKAN,  // native Vulkan 1.3 (Source/Render/Vulkan)
+};
+
+// Features above the Vulkan 1.3 baseline, probed per device. Each has a fallback path; DeviceDesc::m_DisabledTiers forces the
+// fallback (tests run every golden with each tier off). The SDL GPU backend has none of them.
+enum DeviceFeature : u32
+{
+    DEVICE_TIER_BINDLESS = 1u << 0,  // descriptor indexing: one global heap of textures, samplers and storage buffers
+    DEVICE_TIER_BUFFER_ADDRESS = 1u << 1,  // buffer device address: shaders read tables through 64-bit pointers
+    DEVICE_TIER_INDIRECT_COUNT = 1u << 2,  // vkCmdDrawIndexedIndirectCount: the GPU writes the draw count
+    DEVICE_TIER_LOCAL_READ = 1u << 3,  // VK_KHR_dynamic_rendering_local_read: merged passes read attachments in tile memory
+    DEVICE_TIER_TRANSIENT = 1u << 4,  // lazily allocated memory for attachments that never leave a render pass
+    DEVICE_TIER_ALIASING = 1u << 5,  // frame-graph textures with disjoint lifetimes placed in one memory block
+    DEVICE_TIER_ASYNC_COMPUTE = 1u << 6,  // a compute-only queue family: culling submitted on it, joined by timeline semaphores
+    DEVICE_TIER_TIMESTAMPS = 1u << 7,  // GPU timestamps: frame and scope times
+    DEVICE_TIER_PIPELINE_CACHE = 1u << 8,  // VkPipelineCache loaded from and saved to disk
+    DEVICE_TIER_DEBUG_LABELS = 1u << 9,  // VK_EXT_debug_utils object names and command labels
+    DEVICE_TIER_COUNT = 10,
+};
+
+const char* GetTierName(u32 tierBit);  // "bindless", "buffer-address", ...; nullptr for an unknown bit
+u32 ParseTierName(const char* name);  // the bit, 0 when unknown
+const char* GetBackendName(DeviceBackend backend, const char* driver);  // "vulkan", "sdlgpu-direct3d12", "sdlgpu-vulkan"
+// Parses "bindless,indirect-count" (a --disable-tier argument) into tier bits; unknown names are logged and skipped.
+u32 ParseTierList(const char* list);
+
+// ------------------------------------------------------------------------------------------------ capabilities
+// Probed once at creation. Verified for the backends the golden test covers (see Source/Render/BENCHMARKS.md).
+struct Capabilities
+{
+    char m_Driver[16] = {};  // graphics API: "direct3d12", "vulkan", "metal", ...
+    char m_DeviceName[64] = {};  // adapter name (native Vulkan; SDL GPU does not report it)
+    char m_FallbackReason[128] = {};  // why native Vulkan was not used when no backend was named
+    u32 m_ApiVersion = 0;  // native Vulkan: the device's VkPhysicalDeviceProperties::apiVersion
+    u32 m_Tiers = 0;  // DeviceFeature bits that are on (probed and not disabled)
+    u32 m_ProbedTiers = 0;  // DeviceFeature bits the device supports, before DeviceDesc::m_DisabledTiers
+    float m_TimestampPeriodNs = 0.0f;  // nanoseconds per timestamp tick (timestamps tier)
+    bool m_SupportsSpirv = false;
+    bool m_SupportsDxil = false;
+    bool m_SupportsRgba8Color = false;  // R8G8B8A8_UNORM as a colour target and a sampled texture
+    bool m_SupportsD32FDepth = false;  // D32_FLOAT as a depth target
+    bool m_SupportsRgba32FColor = false;  // R32G32B32A32_FLOAT as a colour target
+    bool m_SupportsRgba16FColor = false;  // R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
+    bool m_SupportsBc7 = false;  // BC7 unorm and sRGB as sampled 2D textures
+    bool m_SupportsBc5 = false;  // BC5 unorm
+    bool m_SupportsBc4 = false;  // BC4 unorm
+    bool m_SupportsAstc4x4 = false;  // ASTC 4x4 unorm and sRGB (LDR)
+    bool m_SupportsIndirectDraw = true;  // multi-draw indirect with a CPU count (both backends)
+};
+
+inline bool HasTier(const Capabilities& capabilities, u32 tierBit)
+{
+    return (capabilities.m_Tiers & tierBit) != 0;
+}
+
+// ------------------------------------------------------------------------------------------------ device
+struct UploadCopy
+{
+    u32 m_SourceOffset = 0;
+    BufferHandle m_DestinationBuffer;
+    u32 m_DestinationOffset = 0;
+    u32 m_Size = 0;
+    TextureHandle m_DestinationTexture;  // when set, the copy goes to this texture: a band of rows of one level
+    u32 m_TextureWidth = 0;  // the level's width (a band always covers whole rows)
+    u32 m_TextureHeight = 0;  // rows in this band
+    u32 m_TextureFirstRow = 0;  // the band's first row in the level (a multiple of the format's block height)
+    u32 m_TextureMip = 0;
+    u32 m_TextureLayer = 0;  // cube face / array layer
+};
+
+// A buffer copied to the CPU at the end of the frame (tests, statistics): see QueueBufferReadback.
+struct BufferReadback
+{
+    BufferHandle m_Source;
+    u32 m_Size = 0;
+    std::vector<u8>* m_Destination = nullptr;
+};
+
+// One named GPU time scope of the last finished frame (timestamps tier).
+struct GpuTiming
+{
+    const char* m_Name = "";  // the string given to BeginGpuTimer (must outlive the frame: a literal)
+    double m_Milliseconds = 0.0;
+};
+
+struct Device
+{
+    DeviceBackend m_Backend = DeviceBackend::NONE;
+    SDL_GPUDevice* m_Native = nullptr;  // SDL GPU backend
+    vulkan::VulkanDevice* m_Vulkan = nullptr;  // native Vulkan backend
+    Capabilities m_Capabilities;
+    core::HandlePool<BufferResource> m_Buffers;
+    core::HandlePool<TextureResource> m_Textures;
+    core::HandlePool<ShaderResource> m_Shaders;
+    core::HandlePool<GraphicsPipelineResource> m_GraphicsPipelines;
+    core::HandlePool<ComputePipelineResource> m_ComputePipelines;
+    core::HandlePool<SamplerResource> m_Samplers;
+    std::vector<BufferReadback> m_BufferReadbacks;  // queued by QueueBufferReadback, executed by EndFrame
+    bool m_OwnsVideoSubsystem = false;
+
+    // Temporary upload ring: persistent CPU-visible memory, mapped for the frame, written by bump allocation.
+    SDL_GPUTransferBuffer* m_UploadRing = nullptr;  // SDL GPU backend
+    u8* m_UploadRingMemory = nullptr;
+    u32 m_UploadRingOffset = 0;
+    std::vector<UploadCopy> m_PendingCopies;
+    SDL_GPUCommandBuffer* m_CommandBuffer = nullptr;  // SDL GPU backend
+    SDL_GPURenderPass* m_RenderPass = nullptr;  // SDL GPU backend: the open render pass
+    SDL_GPUComputePass* m_ComputePass = nullptr;  // SDL GPU backend: the open compute pass
+    bool m_IsRenderPassLabelled = false;  // the open render pass pushed a debug group
+    u64 m_BytesUploadedThisFrame = 0;
+    u32 m_RingFlushesThisFrame = 0;
+    u32 m_DrawCallsThisFrame = 0;  // draw commands recorded (an indirect multi-draw counts once)
+    u32 m_DispatchesThisFrame = 0;
+
+    // Timestamps tier: GPU time of the last finished frame (BeginFrame to EndFrame) and of its named scopes.
+    double m_LastFrameGpuMilliseconds = 0.0;
+    std::vector<GpuTiming> m_LastFrameGpuTimings;
+
+    // Planned barriers (DeviceDesc::m_ShouldUsePlannedBarriers). The mismatch count grows when a planned transition's before
+    // layout is not the layout the backend tracked for the texture (the backend then trusts its own; tests expect 0).
+    bool m_ShouldUsePlannedBarriers = false;
+    u32 m_PlannedLayoutMismatchCount = 0;
+};
+
+struct DeviceDesc
+{
+    // "vulkan" (native), "sdlgpu" (SDL GPU, SDL's choice of driver), "direct3d12" or "sdlgpu-vulkan" (SDL GPU, driver pinned);
+    // nullptr = probe native Vulkan and fall back to SDL GPU.
+    const char* m_Backend = nullptr;
+    u32 m_DisabledTiers = 0;  // DeviceFeature bits forced off (their fallback paths run)
+    // CPU memory of the native Vulkan backend: the driver's allocations (VkAllocationCallbacks over it), VMA's, the bindless
+    // slot allocators and the backend's own state. Must be thread-safe (drivers allocate from their own threads) and outlive
+    // the device.
+    core::Allocator m_Allocator = core::HeapAllocator();
+    bool m_IsDebugMode = false;  // SDL GPU debug mode; Vulkan validation layer when installed
+    // Native Vulkan: the frame graph executor records the transitions its plan computed (RecordTransitions, one
+    // vkCmdPipelineBarrier2 per pass with the exact stages, accesses and layouts) instead of a full barrier at every pass
+    // boundary and a layout round trip per attachment. Off by default while both paths are compared; the environment
+    // variable PRISMLAB_PLANNED_BARRIERS=1 turns it on for any device (the golden tests run both ways). SDL GPU inserts its
+    // own barriers and ignores the switch.
+    bool m_ShouldUsePlannedBarriers = false;
+};
+
+// Returns false (and logs) when no GPU device could be created.
+bool CreateDevice(Device& device, const DeviceDesc& desc);
+void DestroyDevice(Device& device);
+const char* GetBackendName(const Device& device);
+
+BufferHandle CreateBuffer(Device& device, const BufferDesc& desc);
+void DestroyBuffer(Device& device, BufferHandle handle);
+TextureHandle CreateTexture(Device& device, const TextureDesc& desc);
+void DestroyTexture(Device& device, TextureHandle handle);
+ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
+void DestroyShader(Device& device, ShaderHandle handle);
+GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc);
+void DestroyGraphicsPipeline(Device& device, GraphicsPipelineHandle handle);
+ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelineDesc& desc);
+void DestroyComputePipeline(Device& device, ComputePipelineHandle handle);
+SamplerHandle CreateSampler(Device& device, const SamplerDesc& desc);
+void DestroySampler(Device& device, SamplerHandle handle);
+// Copies the first `size` bytes of `source` into `*out` when EndFrame has waited for the GPU (the frame's work is done by then).
+void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* destination);
+
+// Bindless tier: the heap index written once when the resource was created (INVALID_BINDLESS_INDEX without the tier).
+// Textures: index into the sampled-image array, and the same index into the sampler array (the texture's own sampler).
+// Buffers with storage usage: index into the storage-buffer array.
+u32 GetBindlessIndex(const Device& device, TextureHandle handle);
+u32 GetBindlessIndex(const Device& device, BufferHandle handle);
+// Buffer-address tier: the buffer's GPU address (0 without the tier).
+u64 GetBufferAddress(const Device& device, BufferHandle handle);
+
+// Aliasing tier (native Vulkan): textures placed at offsets inside one memory block. The frame-graph executor uses it for
+// transients whose lifetimes do not overlap (FrameGraph.h PlanAliasing).
+struct TextureMemoryRequirements
+{
+    u64 m_Size = 0;
+    u64 m_Alignment = 1;
+    u32 m_MemoryTypeBits = 0;
+};
+
+struct AliasingBlock
+{
+    void* m_Allocation = nullptr;  // the backend's allocation (VmaAllocation)
+    u64 m_Size = 0;
+};
+
+// Zero size without the tier.
+TextureMemoryRequirements GetTextureMemoryRequirements(Device& device, const TextureDesc& desc);
+bool CreateAliasingBlock(Device& device, u64 size, u64 alignment, u32 memoryTypeBits, AliasingBlock& block);
+// Freed after the GPU is done with the frame (like every destroy inside a frame). Destroy the textures placed in it first.
+void DestroyAliasingBlock(Device& device, AliasingBlock& block);
+TextureHandle CreateAliasedTexture(Device& device, const TextureDesc& desc, const AliasingBlock& block, u64 offset);
+
+// ------------------------------------------------------------------------------------------------ frame
+bool BeginFrame(Device& device);
+// Copies `size` bytes into `destination` at `offset`, through the upload ring. When the ring is full the pending copies are
+// executed first (one extra copy pass) and the ring starts over.
+bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const void* data, u32 size);
+// Gives the caller `size` bytes of the ring to fill in place (pack straight into it, no staging vector), recorded as a copy
+// to `destination`. Returns nullptr when `size` exceeds the whole ring.
+void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size);
+// Copies tightly packed RGBA8 pixels into mip 0 of an RGBA8 texture through the ring (UploadToTextureLevel).
+bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height);
+// One mip level of one layer (cube face): `size` bytes of tightly packed pixels (or blocks) of the texture's format, at least
+// TextureLevelBytes (TextureFormatInfo.h). A level larger than the ring goes in bands of rows, the ring recycled between them.
+// False (and nothing queued) for a stale texture, a short `size`, or a block row larger than the ring. Uploads are recorded
+// outside render and compute passes: a recycle of the ring runs the pending copies at once.
+bool UploadToTextureLevel
+(
+    Device& device,
+    TextureHandle destination,
+    const void* pixels,
+    u32 size,
+    u32 width,
+    u32 height,
+    u32 mip,
+    u32 layer
+);
+// Runs the pending copies as one copy pass.
+void FlushUploads(Device& device);
+// Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed
+// pixels of mip 0 of `readTexture` after the frame's passes (TextureLevelBytes of its format: RGBA8 4, RGBA16F 8, RGBA32F 16
+// bytes per pixel; whole blocks for a block-compressed format).
+bool EndFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
+
+// ------------------------------------------------------------------------------------------------ commands
+// One indexed indirect draw as the GPU reads it (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand). The compute
+// shaders that write it (Cull.hlsl, Particles.hlsl) include this struct from the generated GpuStructs.hlsli.
+//[[meta::struct[.Hlsl = true, .HlslStructured = true]]]
+struct DrawIndexedArguments
+{
+    u32 m_IndexCount = 0;
+    u32 m_InstanceCount = 0;
+    u32 m_FirstIndex = 0;
+    i32 m_VertexOffset = 0;
+    u32 m_FirstInstance = 0;
+};
+static_assert(sizeof(DrawIndexedArguments) == 20);
+
+struct ColorAttachment
+{
+    TextureHandle m_Texture;
+    float m_ClearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    LoadOp m_LoadOp = LoadOp::CLEAR;
+    StoreOp m_StoreOp = StoreOp::STORE;
+};
+
+struct DepthAttachment
+{
+    TextureHandle m_Texture;
+    float m_ClearDepth = 1.0f;
+    LoadOp m_LoadOp = LoadOp::CLEAR;
+    StoreOp m_StoreOp = StoreOp::DONT_CARE;
+};
+
+struct RenderPassDesc
+{
+    const char* m_DebugName = "";  // a debug label around the pass (debug-labels tier)
+    ColorAttachment m_Colors[MAX_COLOR_ATTACHMENTS];
+    u32 m_ColorCount = 0;
+    DepthAttachment m_Depth;
+    bool m_HasDepth = false;
+};
+
+// Render pass: viewport and scissor cover the first attachment. Bindings and uniform pushes last until the pass ends.
+bool BeginRenderPass(Device& device, const RenderPassDesc& desc);
+void EndRenderPass(Device& device);
+void BindGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline);
+void BindVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);  // offsets 0
+void BindIndexBuffer(Device& device, BufferHandle buffer);  // 32-bit indices
+void BindVertexStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
+void BindFragmentStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
+// Each texture with its own sampler (TextureResource::m_Sampler on SDL GPU; the same sampler kinds on Vulkan).
+void BindFragmentTextures(Device& device, u32 firstSlot, const TextureHandle* textures, u32 count);
+// The same with explicit samplers: `samplers[i]` samples `textures[i]`; an invalid handle keeps the texture's own sampler.
+void BindFragmentTextures
+(
+    Device& device,
+    u32 firstSlot,
+    const TextureHandle* textures,
+    const SamplerHandle* samplers,
+    u32 count
+);
+// Uniform data for slot `slot` of a stage; it stays bound for the following draws until the next push to that slot.
+void PushVertexUniforms(Device& device, u32 slot, const void* data, u32 size);
+void PushFragmentUniforms(Device& device, u32 slot, const void* data, u32 size);
+void PushComputeUniforms(Device& device, u32 slot, const void* data, u32 size);
+// Bindless pipelines only: up to PUSH_CONSTANT_BYTES for every stage.
+void PushConstants(Device& device, const void* data, u32 size);
+void Draw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
+void DrawIndexed(Device& device, u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset, u32 firstInstance);
+// `drawCount` tightly packed indexed draws (index count, instance count, first index, vertex offset, first instance).
+void DrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
+// The GPU-written draw count at `countBuffer` + `countOffset` (a u32), at most `maxDrawCount` draws. Without the
+// indirect-count tier (and on SDL GPU) this draws `maxDrawCount` commands; the caller fills unused ones with zero instances.
+void DrawIndexedIndirectCount
+(
+    Device& device,
+    BufferHandle arguments,
+    u32 offset,
+    BufferHandle countBuffer,
+    u32 countOffset,
+    u32 maxDrawCount
+);
+
+// Compute pass: the read-write storage set (set 1) for the whole pass, storage textures (TextureDesc::m_IsComputeWritable)
+// first, then buffers.
+bool BeginComputePass
+(
+    Device& device,
+    const TextureHandle* readWriteTextures,
+    u32 readWriteTextureCount,
+    const BufferHandle* readWriteBuffers,
+    u32 readWriteBufferCount
+);
+inline bool BeginComputePass(Device& device, const BufferHandle* readWriteBuffers, u32 readWriteBufferCount)
+{
+    return BeginComputePass(device, nullptr, 0, readWriteBuffers, readWriteBufferCount);
+}
+void BindComputePipeline(Device& device, ComputePipelineHandle pipeline);
+// Sampled textures of a compute shader (set 0, before the read-only buffers), each with its own sampler.
+void BindComputeTextures(Device& device, u32 firstSlot, const TextureHandle* textures, u32 count);
+void BindComputeStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* readOnly, u32 count);
+void Dispatch(Device& device, u32 groupCountX, u32 groupCountY, u32 groupCountZ);
+void EndComputePass(Device& device);
+
+// Async-compute tier: the compute passes recorded between these two calls go to the compute queue; the work recorded before
+// is submitted first, and the work recorded after waits for the compute queue (timeline semaphores). Without the tier both
+// calls do nothing and the passes stay in the frame's command buffer.
+void BeginAsyncCompute(Device& device);
+void EndAsyncCompute(Device& device);
+
+// Debug labels (shown by RenderDoc, PIX and the validation layer); outside render and compute passes or inside them.
+void PushDebugGroup(Device& device, const char* name);
+void PopDebugGroup(Device& device);
+
+// Errors and warnings the native Vulkan validation layer reported since the device was created (0 on SDL GPU, which has no
+// counter, and without the layer: DeviceDesc::m_IsDebugMode or PRISMLAB_VULKAN_VALIDATION=1). Tests fail when it is above 0.
+u32 GetValidationMessageCount(const Device& device);
+
+// ------------------------------------------------------------------------------------------------ planned barriers
+// One planned transition resolved to a device resource: a texture (m_Buffer null) or a buffer (m_Texture null).
+struct ResourceTransition
+{
+    TextureHandle m_Texture;
+    BufferHandle m_Buffer;
+    ResourceState m_Before;
+    ResourceState m_After;
+};
+
+// True on native Vulkan with DeviceDesc::m_ShouldUsePlannedBarriers (or PRISMLAB_PLANNED_BARRIERS=1).
+bool IsUsingPlannedBarriers(const Device& device);
+// Between these two calls (the frame graph executor brackets its passes), render and compute passes leave the synchronization
+// at pass boundaries to RecordTransitions: BeginRenderPass and the first BeginComputePass after a RecordTransitions record no
+// full barrier, attachments stay in their attachment layout after EndRenderPass, and EndComputePass records none. A second
+// compute pass inside one graph pass still gets a full barrier (its dispatches may read what the first one wrote). Outside
+// the bracket, and on SDL GPU, nothing changes.
+void BeginPlannedBarriers(Device& device);
+void EndPlannedBarriers(Device& device);
+// Records the transitions as one barrier (outside render and compute passes). Does nothing on SDL GPU.
+void RecordTransitions(Device& device, const ResourceTransition* transitions, u32 count);
+
+// Timestamps tier: a named GPU time scope (outside passes). Results are in Device::m_LastFrameGpuTimings after EndFrame.
+void BeginGpuTimer(Device& device, const char* name);
+void EndGpuTimer(Device& device);
+}  // namespace render

@@ -4,11 +4,11 @@
 WHAT IT CHECKS
     1. Every relative Markdown link in the checked files resolves to an existing file.
     2. A link ending in #L<first>[-L<last>] names lines that exist in the target file.
-    3. When the link text is a code span of one identifier (for example [`HandlePool`](../../engine/core/HandlePool.h#L32)),
+    3. When the link text is a code span of one identifier (for example [`HandlePool`](../../Engine/Core/HandlePool.h#L32)),
        that identifier occurs within SYMBOL_WINDOW_LINES lines after the first linked line.
        This catches a guide whose line numbers drifted after the code moved.
     4. A link to a Markdown file with a #heading fragment names a heading that exists there.
-    5. Every `// Guide: docs/learn/<file>.md` comment in engine/, source/ and tools/ names a guide that exists.
+    5. Every `// Guide: docs/learn/<file>.md` comment in Engine/, Source/ and tools/ names a guide that exists.
     6. Every guide under docs/learn (except README.md) is named by at least one such comment.
     7. Every guide has a Mermaid block, balanced code fences and a "Without the VS Code extension" section.
 
@@ -31,10 +31,10 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 GUIDE_FOLDER = REPOSITORY_ROOT / "docs" / "learn"
 WALKTHROUGH_FILE = REPOSITORY_ROOT / "docs" / "WALKTHROUGH.md"
-CODE_FOLDERS = ("engine", "source", "tools")
+CODE_FOLDERS = ("Engine", "Source", "tools")
 CODE_SUFFIXES = {".h", ".hpp", ".cpp", ".hlsl"}
 SYMBOL_WINDOW_LINES = 6  # the linked identifier must appear this many lines after the first linked line, at most
-SKIPPED_FOLDER_NAMES = {"build", "thirdparty", "third_party", "node_modules", ".git"}
+SKIPPED_FOLDER_NAMES = {"build", "thirdparty", "ThirdParty", "node_modules", ".git"}
 REQUIRED_SECTION = "without the vs code extension"
 
 LINK_PATTERN = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")

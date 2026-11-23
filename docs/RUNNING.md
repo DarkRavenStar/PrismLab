@@ -71,7 +71,7 @@ The demos fake the pointer for one frame inside the app; nothing is sent to the 
 
 ## Editor flags
 
-The flags are generated from the reflected struct `editor::AppOptions` ([source/editor/AppOptions.h](../source/editor/AppOptions.h)).
+The flags are generated from the reflected struct `editor::AppOptions` ([Source/Editor/AppOptions.h](../Source/Editor/AppOptions.h)).
 Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones, a short alias (`--screenshot out.png`).
 
 | Alias | Long form | Meaning |
@@ -107,7 +107,7 @@ build/msvc/bin/Debug/prismlab_render.exe --viewer grid --screenshot grid.png    
 build/msvc/bin/Debug/prismlab_render.exe --viewer model.glb --env sky --screenshot model.png   # any glTF 2.0 file (.gltf or .glb)
 build/msvc/bin/Debug/prismlab_render.exe --viewer lit-grid --light sun --shadow on --screenshot lit.png
 build/msvc/bin/Debug/prismlab_render.exe --scene stress --instances 100000 --frames 200 --bench
-build/msvc/bin/Debug/prismlab_render.exe --golden-check source/render/tests/golden/preview_sphere.png
+build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Golden/preview_sphere.png
 ```
 
 | Flag | Meaning |
@@ -129,7 +129,7 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check source/render/tests/gold
 | `--stdout-file FILE` | write the output to a file and end it with `EXIT=<code>` (for Android, which has no console) |
 
 Exit code 77 means skipped: no suitable GPU, or no compiled shaders.
-Options are parsed in [source/render/tools/RenderTool.cpp](../source/render/tools/RenderTool.cpp); its header comment describes the modes.
+Options are parsed in [Source/Render/Tools/RenderTool.cpp](../Source/Render/Tools/RenderTool.cpp); its header comment describes the modes.
 `PRISMLAB_VULKAN_VALIDATION=1` loads the Vulkan validation layer.
 
 ## prismlab_cli
@@ -138,7 +138,7 @@ Options are parsed in [source/render/tools/RenderTool.cpp](../source/render/tool
 build/msvc/bin/Debug/prismlab_cli.exe --version
 build/msvc/bin/Debug/prismlab_cli.exe --export-mtlx sample.mtlx                                  # the built-in "copper" sample (--sample NAME)
 build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx sample.mtlx --export-mtlx again.mtlx --hlsl sample.hlsl
-build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx source/material/tests/mtlx/standard_surface.mtlx
+build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx Source/Material/Tests/Mtlx/standard_surface.mtlx
 ```
 
 `--import-mtlx` reads a MaterialX file, compiles it and lists every node or input it could not map as a warning.
@@ -147,7 +147,7 @@ Exit code 0 is success, 1 a failed operation (the reason is on stderr), 2 a usag
 
 ## Profiling
 
-PrismLab records zones through the `PROFILE_*` macros of [engine/profile](../engine/profile/README.md).
+PrismLab records zones through the `PROFILE_*` macros of [Engine/Profile](../Engine/Profile/README.md).
 
 - **Tracy.** Start the editor with `--profile`, then connect the Tracy profiler (or `tracy-capture`) to `127.0.0.1`.
   Every job shows as a zone named after the job.

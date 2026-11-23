@@ -112,11 +112,11 @@ ctest --preset msvc -N                        # list the tests without running t
 ctest --preset msvc -R prismlab_render_ --output-on-failure -V
 ```
 
-Every engine module has a test program (`engine_<module>_tests`); PrismLab's own are under `source/*/tests` and `tests/`.
+Every engine module has a test program (`engine_<module>_tests`); PrismLab's own are under `Source/*/Tests` and `tests/`.
 Three lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration` and `prismlab_check_reflected_types`.
 
 A test program can run on its own, which is the fastest way to step through one test.
-Every test program uses [doctest](https://github.com/doctest/doctest) ([engine/test](../engine/test/README.md)): `-tc=<name>` runs one test case and `-ltc` lists them.
+Every test program uses [doctest](https://github.com/doctest/doctest) ([Engine/Test](../Engine/Test/README.md)): `-tc=<name>` runs one test case and `-ltc` lists them.
 `metagen_tests` and `codeformat_tests` (tools) are doctest programs too; `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
 
 `entities` also has compile-fail tests: small programs that must not compile, each checked against the expected compiler message.
@@ -147,9 +147,9 @@ A golden is a stored, reviewed output that a test compares with.
 
 | Golden files | Test | Compared | Update |
 |---|---|---|---|
-| `source/render/tests/golden/*.png` | `prismlab_render_*golden*` | statistically: mean channel difference at most 1.0 of 255, at most 0.5 % of the pixels off by more than 12 | `prismlab_render --viewer-golden <file> --write` (the matching option of each golden; see [RUNNING.md](RUNNING.md#prismlab_render)) |
-| `source/render/tests/golden/msdf_text_zoom_*.png` | `prismlab_render_text_golden_*` | against a CPU reference and the stored image | `prismlab_render_text_gpu_tests --write` |
-| `source/material/tests/golden/*.ir`, `*.hlsl`, `copper.mtlx` | `prismlab_material_tests` | text, exactly | run `prismlab_material_tests` by hand with `MATERIAL_UPDATE_GOLDEN=1` (refused under CTest) |
+| `Source/Render/Tests/Golden/*.png` | `prismlab_render_*golden*` | statistically: mean channel difference at most 1.0 of 255, at most 0.5 % of the pixels off by more than 12 | `prismlab_render --viewer-golden <file> --write` (the matching option of each golden; see [RUNNING.md](RUNNING.md#prismlab_render)) |
+| `Source/Render/Tests/Golden/msdf_text_zoom_*.png` | `prismlab_render_text_golden_*` | against a CPU reference and the stored image | `prismlab_render_text_gpu_tests --write` |
+| `Source/Material/Tests/Golden/*.ir`, `*.hlsl`, `copper.mtlx` | `prismlab_material_tests` | text, exactly | run `prismlab_material_tests` by hand with `MATERIAL_UPDATE_GOLDEN=1` (refused under CTest) |
 | `tools/codeformat/tests/golden/*.in.cpp`, `*.out.cpp` | the `tools` step | text, exactly | edit the `.out.cpp` by hand |
 
 The image comparison is statistical because Direct3D 12 and Vulkan round differently at triangle edges; one stored image serves every backend.
@@ -179,12 +179,12 @@ build/msvc/bin/Release/jobs_bench.exe
 
 | Area | Programs | Results and how to run them |
 |---|---|---|
-| Memory | `prismlab_material_allocator_bench` | [engine/core/BENCHMARKS.md](../engine/core/BENCHMARKS.md) |
-| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [engine/jobs/BENCHMARKS.md](../engine/jobs/BENCHMARKS.md) |
-| entity store | `engine_entities_bench`, `engine_entities_create_bench`, `engine_entities_iter_bench`, `engine_entities_schedule_bench`, `prismlab_scene_entities_bench` | [engine/entities/BENCHMARKS.md](../engine/entities/BENCHMARKS.md) |
-| Scene | `prismlab_scene_propagation_bench` (`--backend both` for DOD against entity store) | [source/scene/BENCHMARKS.md](../source/scene/BENCHMARKS.md) |
-| Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [source/material/BENCHMARKS.md](../source/material/BENCHMARKS.md) |
-| Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [source/render/BENCHMARKS.md](../source/render/BENCHMARKS.md) |
+| Memory | `prismlab_material_allocator_bench` | [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md) |
+| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Engine/Jobs/BENCHMARKS.md](../Engine/Jobs/BENCHMARKS.md) |
+| entity store | `engine_entities_bench`, `engine_entities_create_bench`, `engine_entities_iter_bench`, `engine_entities_schedule_bench`, `prismlab_scene_entities_bench` | [Engine/Entity/BENCHMARKS.md](../Engine/Entity/BENCHMARKS.md) |
+| Scene | `prismlab_scene_propagation_bench` (`--backend both` for DOD against entity store) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
+| Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
+| Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
 | metagen | `metagen_bench` | [tools/metagen/BENCHMARKS.md](../tools/metagen/BENCHMARKS.md) |
 | codeformat | `codeformat_bench` | [tools/codeformat/BENCHMARKS.md](../tools/codeformat/BENCHMARKS.md) |
 

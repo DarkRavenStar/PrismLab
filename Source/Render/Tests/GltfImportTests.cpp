@@ -1,0 +1,544 @@
+// Source/Render/Tests/GltfImportTests.cpp
+// Host-free tests of the glTF importer. The first tests use a tiny file embedded in this source (always runs). The last test
+// walks real models from a local clone of Khronos' glTF-Sample-Assets when the environment variable PRISMLAB_GLTF_SAMPLES names
+// its "Models" folder; without it that test prints a note and passes (the assets are never committed).
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+
+#include "doctest/doctest.h"
+
+#include "Core/Study/TrackingAllocator.h"
+#include "Render/Cull.h"
+#include "Render/GltfImport.h"
+#include "Render/ImageDecode.h"
+#include "Render/ModelShowcase.h"
+
+using namespace render;
+
+namespace
+{
+// One triangle (positions (0,0,0) (1,0,0) (0,1,0), u16 indices) in a base64 buffer; node 0 is at x = 2 and has a child at y = 3
+// with scale 2; the material is a rough red metal with an emissive factor.
+const char* const TRIANGLE_GLTF = R"({
+  "asset": { "version": "2.0", "copyright": "Test file, public domain" },
+  "scene": 0,
+  "scenes": [ { "nodes": [ 0 ] } ],
+  "nodes": [
+    { "mesh": 0, "translation": [ 2, 0, 0 ], "children": [ 1 ] },
+    { "mesh": 0, "translation": [ 0, 3, 0 ], "scale": [ 2, 2, 2 ] }
+  ],
+  "meshes": [ { "primitives": [ { "attributes": { "POSITION": 0 }, "indices": 1, "material": 0 } ] } ],
+  "materials": [ {
+    "name": "red metal",
+    "pbrMetallicRoughness": { "baseColorFactor": [ 0.8, 0.1, 0.1, 1 ], "metallicFactor": 0.9, "roughnessFactor": 0.35 },
+    "emissiveFactor": [ 0.1, 0.2, 0.3 ]
+  } ],
+  "buffers": [ { "byteLength": 44,
+    "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=" } ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36, "target": 34962 },
+    { "buffer": 0, "byteOffset": 36, "byteLength": 6, "target": 34963 }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [ 0, 0, 0 ], "max": [ 1, 1, 0 ] },
+    { "bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR" }
+  ]
+})";
+
+bool ImportGltfText(const char* text, ModelAsset& model, GltfReport& report)
+{
+    return ImportGltfMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report);
+}
+}  // namespace
+
+TEST_CASE("EmbeddedTriangleImportsGeometryMaterialAndHierarchy")
+{
+    ModelAsset model;
+    GltfReport report;
+    REQUIRE(ImportGltfText(TRIANGLE_GLTF, model, report));
+    CHECK(report.m_Error.empty());
+    CHECK(model.m_Copyright == "Test file, public domain");
+    REQUIRE(model.m_Primitives.size() == 1);  // both nodes share one mesh: one primitive, two instances
+    REQUIRE(model.m_Instances.size() == 2);
+    const MeshGeometry& mesh = model.m_Primitives[0].m_Mesh;
+    CHECK((mesh.m_Vertices.size() == 3 && mesh.m_Indices.size() == 3));
+    CHECK((mesh.m_Vertices[1].m_Position[0] == 1.0f && mesh.m_Vertices[2].m_Position[1] == 1.0f));
+    // No normals in the file: computed from the face, the triangle faces +Z.
+    CHECK(std::fabs(mesh.m_Vertices[0].m_Normal[2] - 1.0f) < 1e-5f);
+    // Row-major affine: translation in column 3. Child: parent translation + (0, 3, 0), scale 2.
+    const core::Affine& parent = model.m_Instances[0].m_WorldFromLocal;
+    const core::Affine& child = model.m_Instances[1].m_WorldFromLocal;
+    CHECK((parent.m_Values[3] == 2.0f && parent.m_Values[0] == 1.0f));
+    CHECK((child.m_Values[3] == 2.0f && child.m_Values[7] == 3.0f && child.m_Values[0] == 2.0f && child.m_Values[5] == 2.0f));
+    REQUIRE(model.m_Materials.size() == 1);
+    const ModelMaterial& material = model.m_Materials[0];
+    CHECK((material.m_Name == "red metal" && model.m_Primitives[0].m_Material == 0));
+    CHECK((material.m_BaseColor[0] == 0.8f && material.m_Metallic == 0.9f && material.m_Roughness == 0.35f));
+    CHECK((material.m_Emissive[2] == 0.3f && material.m_AlphaMode == AlphaMode::OPAQUE_SURFACE));
+    CHECK(model.m_BoundingSphere.m_Radius > 1.0f);
+}
+
+TEST_CASE("GltfImportAndImageDecodeUseThePassedAllocator")
+{
+    core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "gltf" };
+    GltfImportOptions options;
+    options.m_Allocator = core::TrackingAllocator(tracker);
+    ModelAsset model;
+    GltfReport report;
+    const char* text = TRIANGLE_GLTF;
+    REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report, options));
+    CHECK(core::GetAllocationStats(tracker).m_AllocationCount > 0);  // cgltf's data and the base64 buffer came from it
+    CHECK(core::ReportLeaks(tracker, false) == 0);  // and all of it went back
+
+    // A 2x2 RGBA PNG: stb_image's scratch and pixel memory come from the allocator too.
+    static const u8 PNG_2X2[] = { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x06, 0x00, 0x00, 0x00, 0x72, 0xb6, 0x0d, 0x24, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0x0a, 0x21, 0x14, 0x00, 0x45, 0xcc, 0x07, 0xf9, 0x66, 0xcb, 0xff, 0x39, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82 };
+    core::AllocationTracker imageTracker{ .m_Parent = core::HeapAllocator(), .m_Name = "stb_image" };
+    u32 width = 0;
+    u32 height = 0;
+    std::vector<u8> rgba;
+    REQUIRE(DecodeLdrImage(PNG_2X2, sizeof(PNG_2X2), width, height, rgba, core::TrackingAllocator(imageTracker)));
+    CHECK((width == 2 && height == 2 && rgba.size() == 16 && rgba[0] == 255 && rgba[5] == 255));
+    CHECK(core::GetAllocationStats(imageTracker).m_AllocationCount > 0);
+    CHECK(core::ReportLeaks(imageTracker, false) == 0);
+}
+
+TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
+{
+    // The triangle file plus a sun and a spot, both turned so that their local -Z points down.
+    std::string text = TRIANGLE_GLTF;
+    const auto replace = [&](const char* from, const char* to)
+    {
+        const size_t at = text.find(from);
+        REQUIRE(at != std::string::npos);
+        text.replace(at, std::char_traits<char>::length(from), to);
+    };
+    replace("\"scenes\": [ { \"nodes\": [ 0 ] } ],", "\"scenes\": [ { \"nodes\": [ 0, 2, 3 ] } ],"
+                                                   "\"extensionsUsed\": [ \"KHR_lights_punctual\" ],"
+                                                   "\"extensions\": { \"KHR_lights_punctual\": { \"lights\": ["
+                                                   "{ \"type\": \"directional\", \"color\": [ 1, 0.5, 0.25 ], \"intensity\": 3 },"
+                                                   "{ \"type\": \"spot\", \"intensity\": 40, \"range\": 12,"
+                                                   " \"spot\": { \"innerConeAngle\": 0.2, \"outerConeAngle\": 0.5 } } ] } },");
+    replace("\"scale\": [ 2, 2, 2 ] }",
+            "\"scale\": [ 2, 2, 2 ] },"
+            "{ \"rotation\": [ -0.70710678, 0, 0, 0.70710678 ], \"extensions\": { \"KHR_lights_punctual\": { \"light\": 0 } } },"
+            "{ \"translation\": [ 0, 5, 1 ], \"rotation\": [ -0.70710678, 0, 0, 0.70710678 ],"
+            " \"extensions\": { \"KHR_lights_punctual\": { \"light\": 1 } } }");
+    ModelAsset model;
+    GltfReport report;
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    REQUIRE(model.m_Lights.size() == 2);
+    const LightRecord& sun = model.m_Lights[0];
+    CHECK(sun.m_Type == LightType::DIRECTIONAL);
+    CHECK((std::fabs(sun.m_Direction.y + 1.0f) < 1e-4f && std::fabs(sun.m_Direction.x) < 1e-4f));
+    CHECK((sun.m_Intensity == 3.0f && sun.m_Color[1] == 0.5f));
+    CHECK(sun.m_CastsShadow);
+    const LightRecord& spot = model.m_Lights[1];
+    CHECK(spot.m_Type == LightType::SPOT);
+    CHECK((std::fabs(spot.m_Position.y - 5.0f) < 1e-4f && std::fabs(spot.m_Position.z - 1.0f) < 1e-4f));
+    CHECK(std::fabs(spot.m_Direction.y + 1.0f) < 1e-4f);
+    CHECK((spot.m_Range == 12.0f && spot.m_InnerConeAngle == 0.2f && spot.m_OuterConeAngle == 0.5f));
+    CHECK(!spot.m_CastsShadow);
+    CHECK(model.m_Instances.size() == 2);  // lights add no geometry
+}
+
+TEST_CASE("BrokenInputIsAnErrorNotACrash")
+{
+    ModelAsset model;
+    GltfReport report;
+    CHECK(!ImportGltfText("this is not glTF", model, report));
+    CHECK(!report.m_Error.empty());
+    CHECK(!ImportGltfFile("no/such/file.glb", model, report));
+    CHECK(report.m_Error.find("cannot read") != std::string::npos);
+    // Valid JSON, but no mesh in the scene.
+    CHECK(!ImportGltfText(R"({ "asset": { "version": "2.0" }, "scenes": [ { } ], "scene": 0 })", model, report));
+}
+
+// --- Malformed and hostile input -------------------------------------------------------------------------------------------
+// Each test below holds a small hand-written file that a real exporter or a downloaded asset can produce, and checks that the
+// importer refuses it, or skips the broken part with a warning, instead of drawing garbage or crashing.
+
+namespace
+{
+// Replaces the first `from` in `text` by `to`; a missing `from` is a broken test, not a passing one.
+void ReplaceOnce(std::string& text, const char* from, const char* to)
+{
+    const size_t at = text.find(from);
+    REQUIRE(at != std::string::npos);
+    text.replace(at, std::char_traits<char>::length(from), to);
+}
+
+bool HasWarningContaining(const GltfReport& report, const char* part)
+{
+    return std::any_of
+    (
+        report.m_Warnings.begin(),
+        report.m_Warnings.end(),
+        [&](const std::string& warning) { return warning.find(part) != std::string::npos; }
+    );
+}
+
+// A 1x1 RGBA PNG (one orange pixel), as a data URI and as bytes.
+const char* const ONE_PIXEL_PNG_BASE64 =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4kWL0HwAFtAJeHzr7ywAAAABJRU5ErkJggg==";
+
+const u8 ONE_PIXEL_PNG[] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+                             0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+                             0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x38, 0x91, 0x62, 0xF4,
+                             0x1F, 0x00, 0x05, 0xB4, 0x02, 0x5E, 0x1F, 0x3A, 0xFB, 0xCB, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+                             0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82 };
+
+// The triangle file with one textured material whose base colour image is `imageJson` (one entry of "images").
+std::string TriangleWithImage(const char* imageJson)
+{
+    std::string text = TRIANGLE_GLTF;
+    ReplaceOnce
+    (
+        text,
+        "\"emissiveFactor\": [ 0.1, 0.2, 0.3 ]",
+        "\"emissiveFactor\": [ 0.1, 0.2, 0.3 ], \"emissiveTexture\": { \"index\": 0 }"
+    );
+    std::string images = std::string("\"textures\": [ { \"source\": 0 } ], \"images\": [ ") + imageJson + " ],";
+    ReplaceOnce(text, "\"buffers\":", (images + "\"buffers\":").c_str());
+    return text;
+}
+}  // namespace
+
+TEST_CASE("RequiredExtensionWeDoNotImplementIsAnError")
+{
+    // gltfpack's default output: the geometry is in EXT_meshopt_compression streams. The specification says a loader that
+    // does not implement a required extension must refuse the file, and the message names the extension.
+    std::string text = TRIANGLE_GLTF;
+    ReplaceOnce
+    (
+        text,
+        "\"scene\": 0,",
+        "\"scene\": 0, \"extensionsUsed\": [ \"EXT_meshopt_compression\" ], \"extensionsRequired\": [ \"EXT_meshopt_compression\" ],"
+    );
+    ModelAsset model;
+    GltfReport report;
+    CHECK(!ImportGltfText(text.c_str(), model, report));
+    CHECK(report.m_Error.find("EXT_meshopt_compression") != std::string::npos);
+
+    // A required extension we do implement is fine.
+    text = TRIANGLE_GLTF;
+    ReplaceOnce
+    (
+        text,
+        "\"scene\": 0,",
+        "\"scene\": 0, \"extensionsUsed\": [ \"KHR_texture_transform\" ], \"extensionsRequired\": [ \"KHR_texture_transform\" ],"
+    );
+    CHECK(ImportGltfText(text.c_str(), model, report));
+}
+
+TEST_CASE("AccessorWhoseBufferHasNoDataSkipsThePrimitive")
+{
+    // A buffer without a URI in a .gltf has no bytes (an EXT_meshopt_compression fallback buffer looks like this): the positions
+    // cannot be read, so the primitive is skipped with a warning instead of importing as a zero-sized, invisible mesh.
+    std::string text = TRIANGLE_GLTF;
+    ReplaceOnce
+    (
+        text,
+        "\"uri\": \"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=\" }",
+        "\"name\": \"no data\" }"
+    );
+    ModelAsset model;
+    GltfReport report;
+    CHECK(!ImportGltfText(text.c_str(), model, report));  // the only primitive is gone: no mesh left
+    CHECK(HasWarningContaining(report, "could not be read"));
+}
+
+TEST_CASE("ImageUsedAsColourAndDataIsReported")
+{
+    // One image as the emissive colour (sRGB) and as the occlusion map (linear): it is decoded once, so one of the two
+    // slots reads it in the wrong colour space. Not fixed yet (the texture cache is keyed by image); the import says so.
+    std::string text = TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
+    ReplaceOnce(text, "\"emissiveTexture\": { \"index\": 0 }", "\"emissiveTexture\": { \"index\": 0 }, \"occlusionTexture\": { \"index\": 0 }");
+    ModelAsset model;
+    GltfReport report;
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    CHECK((model.m_Images.size() == 1 && model.m_Images[0].m_Width == 1));
+    CHECK(HasWarningContaining(report, "colour and as data"));
+}
+
+TEST_CASE("DataUriImageMustBeBase64")
+{
+    // "data:image/png,<bytes>" (percent-encoded, no ";base64") is legal in a URI but not what glTF writers produce; it is
+    // refused by name instead of being decoded as base64.
+    const std::string text = TriangleWithImage((std::string("{ \"uri\": \"data:image/png,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
+    ModelAsset model;
+    GltfReport report;
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    CHECK(model.m_Images[0].m_Rgba.empty());
+    CHECK(HasWarningContaining(report, "base64"));
+
+    // Unpadded base64 (length 4k+2) still decodes to the whole image.
+    std::string unpadded = ONE_PIXEL_PNG_BASE64;
+    unpadded.resize(unpadded.find('='));
+    const std::string unpaddedText = TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + unpadded + "\" }").c_str());
+    REQUIRE(ImportGltfText(unpaddedText.c_str(), model, report));
+    CHECK((model.m_Images[0].m_Width == 1 && model.m_Images[0].m_Rgba.size() == 4));
+}
+
+TEST_CASE("ImageLargerThanTheDecodeLimitIsRefusedBeforeDecoding")
+{
+    // A 57-byte PNG header that declares 9000 x 9000 pixels (324 MB of RGBA): refused from its header, before any memory is
+    // asked for. Images decode in parallel, so without a cap a small file can ask for gigabytes at once.
+    const std::string text =
+        TriangleWithImage("{ \"uri\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAIygAACMoCAYAAABt1XK6AAAAAElFTkSuQmCC\" }");
+    ModelAsset model;
+    GltfReport report;
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    CHECK(model.m_Images[0].m_Rgba.empty());
+    CHECK(HasWarningContaining(report, "larger than"));
+}
+
+TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
+{
+    // model/scene.gltf names "../secret.png": a downloaded file must not make the importer read files outside its own folder
+    // (on Windows a "//host/share" path would even open a network connection with the user's credentials).
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_gltf_uri_test";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root / "model", error);
+    const auto writeFile = [](const std::filesystem::path& path, const void* bytes, size_t size)
+    {
+        std::FILE* file = std::fopen(path.string().c_str(), "wb");
+        REQUIRE(file != nullptr);
+        std::fwrite(bytes, 1, size, file);
+        std::fclose(file);
+    };
+    writeFile(root / "secret.png", ONE_PIXEL_PNG, sizeof ONE_PIXEL_PNG);
+    writeFile(root / "model" / "inside.png", ONE_PIXEL_PNG, sizeof ONE_PIXEL_PNG);
+    const char* const URIS[] = { "../secret.png", "inside.png", "sub/../inside.png", "%2E%2E/secret.png" };
+    const bool IS_INSIDE[] = { false, true, true, false };
+    for (u32 i = 0; i < 4; ++i)
+    {
+        const std::string text = TriangleWithImage((std::string("{ \"uri\": \"") + URIS[i] + "\" }").c_str());
+        const std::filesystem::path gltfPath = root / "model" / "scene.gltf";
+        writeFile(gltfPath, text.data(), text.size());
+        ModelAsset model;
+        GltfReport report;
+        REQUIRE(ImportGltfFile(gltfPath.string().c_str(), model, report));
+        CHECK_MESSAGE(model.m_Images[0].m_Rgba.empty() != IS_INSIDE[i], URIS[i]);
+        CHECK_MESSAGE(HasWarningContaining(report, "outside the model's folder") != IS_INSIDE[i], URIS[i]);
+    }
+
+    // A buffer URI is held to the same rule: the whole import fails, as for any buffer that cannot be loaded.
+    writeFile(root / "secret.bin", ONE_PIXEL_PNG, sizeof ONE_PIXEL_PNG);
+    std::string text = TRIANGLE_GLTF;
+    ReplaceOnce
+    (
+        text,
+        "\"buffers\": [ { \"byteLength\": 44,",
+        "\"buffers\": [ { \"byteLength\": 44, \"uri\": \"../secret.bin\" }, { \"byteLength\": 44,"
+    );
+    const std::filesystem::path gltfPath = root / "model" / "buffer.gltf";
+    writeFile(gltfPath, text.data(), text.size());
+    ModelAsset model;
+    GltfReport report;
+    CHECK(!ImportGltfFile(gltfPath.string().c_str(), model, report));
+    std::filesystem::remove_all(root, error);
+}
+
+TEST_CASE("DegenerateTriangleGetsAUnitNormal")
+{
+    // Three points on a line: the face has no normal, so the generated vertex normal falls back to +Y instead of (0, 0, 0),
+    // which the shader would normalise into NaN.
+    std::string text = TRIANGLE_GLTF;
+    ReplaceOnce
+    (
+        text,
+        "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=",
+        "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAQAAAAAAAAAAAAAABAAIAAAA="
+    );
+    ReplaceOnce(text, "\"max\": [ 1, 1, 0 ]", "\"max\": [ 2, 0, 0 ]");
+    ModelAsset model;
+    GltfReport report;
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    for (const Vertex& vertex : model.m_Primitives[0].m_Mesh.m_Vertices)
+    {
+        const f32 length = std::sqrt
+        (
+            vertex.m_Normal[0] * vertex.m_Normal[0] + vertex.m_Normal[1] * vertex.m_Normal[1] + vertex.m_Normal[2] * vertex.m_Normal[2]
+        );
+        CHECK(std::fabs(length - 1.0f) < 1e-5f);
+        CHECK(vertex.m_Normal[1] == 1.0f);
+    }
+}
+
+TEST_CASE("MirroredNodeKeepsItsNegativeScale")
+{
+    // A node given as a matrix with x mirrored: the decomposed scale keeps the sign (an all-positive scale would describe a
+    // different, unmirrored transform).
+    std::string text = TRIANGLE_GLTF;
+    ReplaceOnce
+    (
+        text,
+        "{ \"mesh\": 0, \"translation\": [ 2, 0, 0 ], \"children\": [ 1 ] }",
+        "{ \"mesh\": 0, \"matrix\": [ -1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  2, 0, 0, 1 ], \"children\": [ 1 ] }"
+    );
+    ModelAsset model;
+    GltfReport report;
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    const ModelNode& node = model.m_Nodes[0];
+    CHECK(node.m_Scale[0] * node.m_Scale[1] * node.m_Scale[2] < 0.0f);
+    CHECK((std::fabs(std::fabs(node.m_Scale[0]) - 1.0f) < 1e-5f && node.m_Translation[0] == 2.0f));
+    // Both instances are mirrored: the child inherits the parent's mirror. The draw picks clockwise front faces for them.
+    REQUIRE(model.m_Instances.size() == 2);
+    CHECK((model.m_Instances[0].m_IsMirrored && model.m_Instances[1].m_IsMirrored));
+
+    // The same mirror given as "scale": [-1, 1, 1] on the child only; mirroring twice (parent and child) cancels out.
+    text = TRIANGLE_GLTF;
+    ReplaceOnce(text, "\"scale\": [ 2, 2, 2 ]", "\"scale\": [ -1, 1, 1 ]");
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    CHECK((!model.m_Instances[0].m_IsMirrored && model.m_Instances[1].m_IsMirrored));
+    ReplaceOnce(text, "\"translation\": [ 2, 0, 0 ],", "\"translation\": [ 2, 0, 0 ], \"scale\": [ 1, 1, -1 ],");
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    CHECK((model.m_Instances[0].m_IsMirrored && !model.m_Instances[1].m_IsMirrored));
+
+    // DecomposeAffine then composing again gives the mirrored matrix back.
+    core::Affine mirrored = core::MakeAffine({ 1, 2, 3 }, 0.5f, 2.0f);
+    mirrored.m_Values[1] = -mirrored.m_Values[1];  // mirror y (column 1)
+    mirrored.m_Values[5] = -mirrored.m_Values[5];
+    mirrored.m_Values[9] = -mirrored.m_Values[9];
+    f32 translation[3];
+    f32 rotation[4];
+    f32 scale[3];
+    DecomposeAffine(mirrored, translation, rotation, scale);
+    // translation * rotation * scale, with the rotation matrix of the unit quaternion (x, y, z, w).
+    const f32 x = rotation[0];
+    const f32 y = rotation[1];
+    const f32 z = rotation[2];
+    const f32 w = rotation[3];
+    const f32 rotationRows[9] = {
+        1 - 2 * (y * y + z * z), 2 * (x * y - z * w),     2 * (x * z + y * w),
+        2 * (x * y + z * w),     1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+        2 * (x * z - y * w),     2 * (y * z + x * w),     1 - 2 * (x * x + y * y),
+    };
+    for (u32 row = 0; row < 3; ++row)
+    {
+        CHECK(std::fabs(translation[row] - mirrored.m_Values[row * 4 + 3]) < 1e-5f);
+        for (u32 column = 0; column < 3; ++column)
+        {
+            const f32 rebuilt = rotationRows[row * 3 + column] * scale[column];
+            CHECK(std::fabs(rebuilt - mirrored.m_Values[row * 4 + column]) < 1e-4f);
+        }
+    }
+}
+
+// Last on purpose: before the fix this one read from address 64 and ended the test executable.
+TEST_CASE("ImageInABufferWithoutDataIsAWarningNotACrash")
+{
+    std::string text = TriangleWithImage("{ \"bufferView\": 2, \"mimeType\": \"image/png\" }");
+    ReplaceOnce
+    (
+        text,
+        "\"buffers\": [ { \"byteLength\": 44,",
+        "\"buffers\": [ { \"byteLength\": 1000 }, { \"byteLength\": 44,"
+    );
+    ReplaceOnce(text, "{ \"buffer\": 0, \"byteOffset\": 0, \"byteLength\": 36", "{ \"buffer\": 1, \"byteOffset\": 0, \"byteLength\": 36");
+    ReplaceOnce
+    (
+        text,
+        "{ \"buffer\": 0, \"byteOffset\": 36, \"byteLength\": 6, \"target\": 34963 }",
+        "{ \"buffer\": 1, \"byteOffset\": 36, \"byteLength\": 6, \"target\": 34963 }, { \"buffer\": 0, \"byteOffset\": 64, \"byteLength\": 100 }"
+    );
+    ModelAsset model;
+    GltfReport report;
+    REQUIRE(ImportGltfText(text.c_str(), model, report));
+    CHECK(model.m_Images[0].m_Rgba.empty());
+    CHECK(HasWarningContaining(report, "could not be decoded"));
+}
+
+TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
+{
+    const char* root = std::getenv("PRISMLAB_GLTF_SAMPLES");
+    if (root == nullptr)
+    {
+        std::printf("    PRISMLAB_GLTF_SAMPLES is not set: sample-model import not exercised\n");
+        return;
+    }
+    // Models with their licence as recorded in the sample assets' own README (checked 2026-11-02, see Source/Render/README.md
+    // "Test assets"): Box, BoxTextured, Avocado, MetalRoughSpheres, FlightHelmet, BoomBox, WaterBottle are CC-BY 4.0 or CC0;
+    // DamagedHelmet is excluded because part of its history is CC-BY-NC.
+    const char* const MODELS[] = { "Box/glTF-Binary/Box.glb",
+                                   "BoxTextured/glTF-Binary/BoxTextured.glb",
+                                   "Avocado/glTF-Binary/Avocado.glb",
+                                   "MetalRoughSpheres/glTF-Binary/MetalRoughSpheres.glb",
+                                   "BoomBox/glTF-Binary/BoomBox.glb",
+                                   "WaterBottle/glTF-Binary/WaterBottle.glb",
+                                   "FlightHelmet/glTF/FlightHelmet.gltf" };
+    for (const char* relativePath : MODELS)
+    {
+        const std::string path = std::string(root) + "/" + relativePath;
+        ModelAsset model;
+        GltfReport report;
+        const bool ok = ImportGltfFile(path.c_str(), model, report);
+        std::printf("    %s: %s", relativePath, ok ? "ok" : report.m_Error.c_str());
+        if (ok)
+        {
+            u64 triangles = 0;
+            u32 decodedImageCount = 0;
+            for (const ModelInstance& instance : model.m_Instances)
+            {
+                triangles += model.m_Primitives[instance.m_Primitive].m_Mesh.m_Indices.size() / 3;
+            }
+            for (const ModelImage& image : model.m_Images)
+            {
+                decodedImageCount += image.m_Rgba.empty() ? 0u : 1u;
+            }
+            std::printf
+            (
+                " (%zu primitives, %zu instances, %llu triangles, %u of %zu images decoded, %zu warnings)",
+                model.m_Primitives.size(),
+                model.m_Instances.size(),
+                static_cast<unsigned long long>(triangles),
+                decodedImageCount,
+                model.m_Images.size(),
+                report.m_Warnings.size()
+            );
+        }
+        std::printf("\n");
+        if (std::FILE* probe = std::fopen(path.c_str(), "rb"))
+        {
+            std::fclose(probe);
+            CHECK(ok);  // a model that exists must import; one absent from this clone is skipped
+            CHECK((!ok || model.m_BoundingSphere.m_Radius > 0.0f));
+        }
+    }
+}
+
+TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
+{
+    const ModelAsset grid = MakeMaterialGridModel(3, 2);  // 6 instances of one sphere mesh, 6 materials
+    StressScene scene;
+    const StressDesc desc = { .m_InstanceCount = 50, .m_MaterialVariantCount = 4 };
+    REQUIRE(CreateModelShowcase(scene, { &grid }, desc, 1.0f));
+    CHECK(InstanceRowCount(scene.m_Instances) == 50 * 6);  // every copy brings all instances of the model
+    CHECK(scene.m_Meshes.m_Pool.m_Slots.m_Count == 1);  // one mesh shared by all copies
+    std::vector<u32> visible;
+    const CullView view =
+        MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+    CullInstances(scene.m_Instances, view, visible);
+    CHECK(!visible.empty());
+    // Tint variants differ: two copies of the same grid cell with different variants have different base colours.
+    u32 distinct = 0;
+    f32 firstBaseColor[3] = {};
+    for (u32 row = 0; row < InstanceRowCount(scene.m_Instances); row += 6)
+    {
+        const MaterialRecord& material = scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[row]];
+        if (row == 0)
+        {
+            std::copy(material.m_BaseColor, material.m_BaseColor + 3, firstBaseColor);
+        }
+        distinct +=
+            (material.m_BaseColor[0] != firstBaseColor[0] || material.m_BaseColor[1] != firstBaseColor[1]) ? 1u : 0u;
+    }
+    CHECK(distinct > 5);
+    CHECK(!CreateModelShowcase(scene, {}, desc, 1.0f));  // no models: refused
+    DestroyStressScene(scene);
+}

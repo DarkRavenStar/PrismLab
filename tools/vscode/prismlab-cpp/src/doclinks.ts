@@ -1,5 +1,5 @@
 // doclinks.ts - finds relative file paths that should be clickable: a path to a guide inside a C++ comment
-// (`// Guide: docs/learn/command-buffer.md`) and a Markdown link with a line fragment (`[x](../engine/A.h#L40)`).
+// (`// Guide: docs/learn/command-buffer.md`) and a Markdown link with a line fragment (`[x](../Engine/A.h#L40)`).
 // No vscode dependency, so the unit tests run in plain node.
 
 /** One path found in a line: [start, end) is the text to underline, `line` is the 1-based target line when the path ends in #L<n>. */

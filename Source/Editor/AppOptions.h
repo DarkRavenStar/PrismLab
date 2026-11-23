@@ -1,0 +1,77 @@
+// Source/Editor/AppOptions.h
+// The editor's command-line options as one reflected struct: Engine/Reflect turns the fields into flags
+// (--app.screenshot-path=out.png, --app.worker-thread-count=4, --help). The older spellings (--screenshot out.png,
+// --jobs 4, ...) are aliases listed in main.cpp. Attributes read by reflect::ParseCommandLine: min, max, tooltip.
+#pragma once
+
+#include <string>
+
+#include "Core/BasicTypes.h"
+#include "Reflect/MetaTags.h"
+
+namespace editor
+{
+META_STRUCT(options)
+struct AppOptions
+{
+    META_PROPERTY(tooltip = "Render a few frames headless and exit")
+    bool m_IsSmokeRun = false;
+
+    META_PROPERTY(tooltip = "Run the scripted self test headless and exit")
+    bool m_IsSelfTest = false;
+
+    META_PROPERTY(tooltip = "Start the Tracy profiler; connect tracy-profiler or tracy-capture to 127.0.0.1")
+    bool m_ShouldStartProfiler = false;
+
+    META_PROPERTY(tooltip = "Write a per-zone timing table of the run (count, total, median, p99) to this file")
+    std::string m_ZoneSummaryPath;
+
+    META_PROPERTY(tooltip = "Render headless and write the last frame as a PNG")
+    std::string m_ScreenshotPath;
+
+    META_PROPERTY(min = 1, tooltip = "Frames rendered before the screenshot is taken")
+    i32 m_ScreenshotAfterFrames = 8;
+
+    META_PROPERTY(tooltip = "Window or screenshot size as WIDTHxHEIGHT")
+    std::string m_Size;
+
+    META_PROPERTY(tooltip = "Print frame timings at exit")
+    bool m_ShouldReportTiming = false;
+
+    META_PROPERTY(tooltip = "Demo scene to open (pbr, material, stress, showcase, empty)")
+    std::string m_Scene;
+
+    META_PROPERTY(tooltip = "SDL renderer to use: gpu, software, ...; empty = the default (software for headless runs)")
+    std::string m_RendererName;
+
+    META_PROPERTY(tooltip = "Name of a scripted demo to run")
+    std::string m_DemoName;
+
+    META_PROPERTY(tooltip = "Comma separated node indices to select on the first frame")
+    std::string m_SelectNodes;
+
+    META_PROPERTY(tooltip = "Open this popup on the first frames: palette or search")
+    std::string m_OpenPanel;
+
+    META_PROPERTY(min = 0.0f, tooltip = "Canvas zoom on the first frame, 0 = default")
+    f32 m_Zoom = 0.0f;
+
+    META_PROPERTY(tooltip = "Node to centre the view on, -1 = none")
+    i32 m_FocusNode = -1;
+
+    META_PROPERTY(tooltip = "Rebuild the default dock layout even if imgui.ini has one")
+    bool m_ShouldResetLayout = false;
+
+    META_PROPERTY(tooltip = "Scene backend for transform propagation: dod or entities; empty = the build default")
+    std::string m_SceneBackend;
+
+    META_PROPERTY(tooltip = "Job system worker threads, -1 = hardware threads minus one, 0 = inline")
+    i32 m_WorkerThreadCount = -1;
+
+    META_PROPERTY(tooltip = "Start this guided tour (a .tour.json file) on the first frame")
+    std::string m_TourPath;
+
+    META_PROPERTY(min = 0, tooltip = "With --app.tour-path: press Next this many times at start")
+    i32 m_TourStepCount = 0;
+};
+}  // namespace editor

@@ -58,14 +58,14 @@ It leads to:
 ## What is in it
 
 - **Node editor**: pan and zoom canvas, node library with search, inspector generated from reflected types, an undo tree with a History panel, mini map.
-- **Material compiler** (`source/material`): turns the node graph into HLSL.
+- **Material compiler** (`Source/Material`): turns the node graph into HLSL.
   It folds constants and removes common subexpressions and dead code.
   A CPU interpreter checks the generated shader.
-- **MaterialX interchange** (`source/material`): import and export of MaterialX 1.39 `.mtlx` files, with `open_pbr_surface` as the surface node.
+- **MaterialX interchange** (`Source/Material`): import and export of MaterialX 1.39 `.mtlx` files, with `open_pbr_surface` as the surface node.
   `standard_surface` and `gltf_pbr` files are read too.
   The official MaterialX library reads, validates and writes the files; nodes, inputs and outputs that have no mapping are listed in the import report as warnings.
   Use the File menu in the editor, or `prismlab_cli --import-mtlx` / `--export-mtlx` on the command line.
-- **Renderer** (`source/render`):
+- **Renderer** (`Source/Render`):
   - Two GPU backends behind one device API: native Vulkan 1.3 (with feature tiers such as bindless and indirect count, each with a fallback) and SDL GPU on Direct3D 12 or Vulkan.
   - glTF 2.0 import: alpha mask and sorted alpha blending, KHR_texture_transform, samplers, emissive strength, IOR, specular, clearcoat.
   - Image based lighting.
@@ -75,7 +75,7 @@ It leads to:
   - Two-phase Hi-Z occlusion culling.
   - GPU particles.
   - Offscreen golden-image tests on every backend.
-- **Engine** (`engine/`):
+- **Engine** (`Engine/`):
   - Core types, allocators passed down by the caller, generational handles, SIMD math.
   - A lock-free work-stealing job system.
   - An archetype entity store whose schedule is derived from each system's declared access.
@@ -105,12 +105,12 @@ flowchart TD
         editor["editor: dock panels, node canvas, inspector, history"]
         cli["cli: MaterialX and HLSL on the command line"]
     end
-    subgraph domain["source/"]
+    subgraph domain["Source/"]
         material["material: graph to HLSL compiler and interpreter"]
         scene["scene: editor scene as tables or entity store"]
         render["render: Vulkan and SDL GPU device, frame graph, culling, glTF, IBL"]
     end
-    subgraph engine["engine/"]
+    subgraph engine["Engine/"]
         ui["ui: canvas, theme, MSDF text"]
         graph["graph: typed node graph"]
         undo["undo: undo tree"]
@@ -151,12 +151,12 @@ The coding standard, with examples that compile and run as a test, is in [docs/s
 
 | Folder | What |
 |---|---|
-| [engine/](engine/README.md) | Reusable engine modules: `core`, `platform`, `profile`, `jobs`, `compress`, `entities`, `graph`, `undo`, `reflect`, `ui`, `test` |
-| [source/editor](source/editor) | The editor application: panels, canvas document, entry point |
-| [source/material](source/material/README.md) | Material graph compiler and interpreter, MaterialX |
-| [source/scene](source/scene/README.md) | The editor scene as DOD tables or as an entity store world |
-| [source/render](source/render/README.md) | Renderer, Vulkan backend, frame graph, GPU culling, glTF and IBL |
-| [source/cli](source/cli) | Command-line front end |
+| [Engine/](Engine/README.md) | Reusable engine modules: `core`, `platform`, `profile`, `jobs`, `compress`, `entities`, `graph`, `undo`, `reflect`, `ui`, `test` |
+| [Source/Editor](Source/Editor) | The editor application: panels, canvas document, entry point |
+| [Source/Material](Source/Material/README.md) | Material graph compiler and interpreter, MaterialX |
+| [Source/Scene](Source/Scene/README.md) | The editor scene as DOD tables or as an entity store world |
+| [Source/Render](Source/Render/README.md) | Renderer, Vulkan backend, frame graph, GPU culling, glTF and IBL |
+| [Source/Cli](Source/Cli) | Command-line front end |
 | [tools/](tools/README.md) | `metagen`, `codeformat`, the VS Code extension, build and test scripts |
 | [platform/android](platform/android/README.md) | Android project template driven by `tools/android.py` |
 | [docs/](docs/README.md) | Building, running, testing, engine layers, tools, troubleshooting, architecture, coding standard |

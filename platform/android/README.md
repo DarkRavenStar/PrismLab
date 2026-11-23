@@ -1,6 +1,6 @@
 # Android
 
-PrismLab on Android is the same editor source (`source/editor/main.cpp`) built as `libmain.so` and started by SDL3's Java host.
+PrismLab on Android is the same editor source (`Source/Editor/main.cpp`) built as `libmain.so` and started by SDL3's Java host.
 The Java/Gradle project is generated, disposable and ignored: `build/android-host/<abi>/org.prismlab.editor/`.
 Everything is driven by [tools/android.py](../../tools/android.py).
 Nothing machine specific is stored in the repository.
@@ -27,7 +27,7 @@ Build with `python -I tools/toolchains.py run android-arm64 -- cmake --build --p
 ## What `host` does
 
 1. Runs SDL's `build-scripts/create-android-project.py` from the pinned SDL submodule (`thirdparty/sdl`) for package `org.prismlab.editor`.
-2. Patches the generated `app/build.gradle`.
+2. Patches the generated `App/build.gradle`.
    It sets the SDK levels, the discovered NDK version, the ABI and `-DANDROID_STL=c++_shared`.
    It also points the CMake root at this repository's `CMakeLists.txt`.
    Each replacement is checked, so a changed SDL template fails the build.

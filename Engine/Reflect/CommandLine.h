@@ -1,0 +1,68 @@
+// Engine/Reflect/CommandLine.h
+// Command-line flags generated from reflected structs: --<prefix>.<field-name>=<value>, --help from the `tooltip`
+// attribute, range checks from `min` / `max`.
+// Paradigm: DOD. Plain records in, a plain result out; free functions over the registry's type tables. No globals.
+//
+// USAGE:
+//   editor::Options options;                                    // a reflected struct (META_STRUCT)
+//   const reflect::CommandLineTarget targets[] = { { "editor", "editor::Options", &options } };
+//   const reflect::CommandLineAlias aliases[] = { { "scene", "editor.scene" } };   // --scene=pbr still works
+//   reflect::CommandLineResult result = reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
+//   if (result.m_WantsHelp) { std::puts(reflect::CommandLineHelp(registry, targets).c_str()); }
+//   if (!result.m_IsOk) { std::fprintf(stderr, "%s\n", result.m_Error.c_str()); }
+// Flag names: the field name without the `m_` prefix, CamelCase turned into kebab-case ("m_WorkerThreadCount" ->
+// "worker-thread-count"). A nested struct field adds a path segment (--editor.zoom.min=0.5). A bool takes no value
+// (--editor.is-smoke) or true/false/1/0. Both "--flag=value" and "--flag value" are accepted. Enums take a value name
+// (case-insensitive) or a number. Arrays and vectors are not supported (the parse reports it).
+// Who calls it: Source/Editor/main.cpp and Source/Cli/main.cpp (their option structs), tests.
+#pragma once
+
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "Core/BasicTypes.h"
+#include "Reflect/Registry.h"
+
+namespace reflect
+{
+// One option group: flags starting with `m_Prefix` + '.' write into `m_Object`, which is a `m_TypeName` struct.
+struct CommandLineTarget
+{
+    std::string_view m_Prefix;
+    std::string_view m_TypeName;
+    void* m_Object = nullptr;
+};
+
+// An older flag spelling kept working: "--<m_Flag>" means "--<m_Target>" ("jobs" -> "jobs.worker-thread-count").
+struct CommandLineAlias
+{
+    std::string_view m_Flag;
+    std::string_view m_Target;
+};
+
+struct CommandLineResult
+{
+    bool m_IsOk = true;
+    bool m_WantsHelp = false;  // --help was seen
+    std::string m_Error;  // first problem, one line, when !m_IsOk
+    std::vector<std::string> m_Positional;  // arguments that do not start with "--"
+};
+
+// argv[0] is skipped. Stops at the first error; fields set before it keep their values.
+CommandLineResult ParseCommandLine
+(
+    const Registry& registry,
+    int argc,
+    const char* const* argv,
+    std::span<const CommandLineTarget> targets,
+    std::span<const CommandLineAlias> aliases = {}
+);
+
+// One line per settable flag: "--prefix.name=<type>  tooltip [min..max]", recursing into nested structs.
+std::string CommandLineHelp(const Registry& registry, std::span<const CommandLineTarget> targets);
+
+// "m_WorkerThreadCount" -> "worker-thread-count".
+std::string FlagNameOfField(std::string_view fieldName);
+}  // namespace reflect

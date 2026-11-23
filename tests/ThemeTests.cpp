@@ -3,7 +3,7 @@
 #include "doctest/doctest.h"
 #include "imgui.h"
 
-#include "editor/Theme.h"
+#include "Editor/Theme.h"
 
 TEST_CASE("ThemeSetsAccentAndDarkBackground")
 {

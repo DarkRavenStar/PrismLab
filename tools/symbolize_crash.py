@@ -1,5 +1,5 @@
 # tools/symbolize_crash.py
-# Resolves the addresses in a crash report written by engine/platform (Linux, Android, HarmonyOS) to function names.
+# Resolves the addresses in a crash report written by Engine/Platform (Linux, Android, HarmonyOS) to function names.
 """Usage:
   python -I tools/symbolize_crash.py <report.txt> --symbols <folder> [--symbolizer <program>]
   python -I tools/symbolize_crash.py --selftest

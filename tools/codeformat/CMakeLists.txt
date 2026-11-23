@@ -12,8 +12,8 @@ endif()
 
 # Windows executables run as the invoking user (asInvoker manifest; a name such as "update" would otherwise trigger UAC).
 # The helper lives in the engine; a copy of this folder built on its own simply has no manifest.
-if(NOT COMMAND engine_embed_manifest AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../engine/cmake/EngineUtil.cmake")
-    include("${CMAKE_CURRENT_SOURCE_DIR}/../../engine/cmake/EngineUtil.cmake")
+if(NOT COMMAND engine_embed_manifest AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../Engine/Cmake/EngineUtil.cmake")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../../Engine/Cmake/EngineUtil.cmake")
     engine_enable_resources()
 endif()
 

@@ -68,7 +68,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
 - `deps.py`: manages the pinned third-party submodules listed in `deps.tsv`.
 - `android.py`: builds, installs and runs the Android project.
 - `compile_shaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
-  DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDxc`, `source/material/ShaderService.cpp`): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable (the only DXC variable), `$VULKAN_SDK/Bin`, then PATH; there is no built-in `C:/VulkanSDK` default.
+  DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDxc`, `Source/Material/ShaderService.cpp`): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable (the only DXC variable), `$VULKAN_SDK/Bin`, then PATH; there is no built-in `C:/VulkanSDK` default.
   A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`check.py --require dxc` sets it).
 - `scene_screenshots.py`: runs the editor headless on every demo scene and checks the screenshots.
 - `vsdev.cmd`: loads the Visual Studio build environment for the current shell.

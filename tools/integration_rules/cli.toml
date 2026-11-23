@@ -1,6 +1,6 @@
-# Command-line flags come from reflected option structs (reflect/CommandLine.h).
+# Command-line flags come from reflected option structs (Reflect/CommandLine.h).
 [[rule]]
 name = "no-hand-parsed-flags"
 pattern = 'strcmp\(\s*argv'
-paths = ["source/editor/*", "source/app/*"]
+paths = ["Source/Editor/*", "Source/App/*"]
 message = "declare a reflected option struct and use reflect::ParseCommandLine"

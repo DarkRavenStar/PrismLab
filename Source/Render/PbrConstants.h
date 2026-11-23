@@ -1,0 +1,69 @@
+// Source/Render/PbrConstants.h
+// The fragment constants of one glTF material as the PBR shader (Shaders/Pbr.hlsl, struct MaterialConstants) reads them, and the
+// packing from a ModelMaterial (host-free, tested on every compiler). This struct is the one definition on the C++ side; the HLSL
+// mirror in Pbr.hlsl lists the same members in the same order, and the static_asserts below pin every offset and the size to what
+// DXC lays out for it (float4 members, 16-byte aligned).
+#pragma once
+
+#include <cstddef>
+
+#include "ModelMaterial.h"
+
+#include "Core/BasicTypes.h"
+
+namespace render
+{
+// The texture slots of a material, in the order the shader samples them. Slots 0..4 are the glTF core textures and keep the
+// register numbers t0..t4; the environment owns t5..t7 (PbrLighting.hlsli); the extension textures follow from t8.
+enum PbrTextureSlot : u32
+{
+    PBR_SLOT_BASE_COLOR,
+    PBR_SLOT_METALLIC_ROUGHNESS,
+    PBR_SLOT_NORMAL,
+    PBR_SLOT_OCCLUSION,
+    PBR_SLOT_EMISSIVE,
+    PBR_SLOT_SPECULAR,
+    PBR_SLOT_SPECULAR_COLOR,
+    PBR_SLOT_CLEARCOAT,
+    PBR_SLOT_CLEARCOAT_ROUGHNESS,
+    PBR_SLOT_CLEARCOAT_NORMAL,
+    PBR_TEXTURE_SLOT_COUNT,
+};
+
+constexpr u32 PBR_ENVIRONMENT_FIRST_REGISTER = 5;  // t5 specular cube, t6 BRDF table, t7 shadow map
+constexpr u32 PBR_ENVIRONMENT_REGISTER_COUNT = 3;
+constexpr u32 PBR_CORE_TEXTURE_COUNT = 5;
+// Fragment sampler count of the model pixel shader: registers t0..t12.
+constexpr u32 PBR_MODEL_SAMPLER_COUNT = PBR_TEXTURE_SLOT_COUNT + PBR_ENVIRONMENT_REGISTER_COUNT;
+constexpr f32 NO_ALPHA_TEST = -1.0f;  // m_EmissiveCutoff[3] of a material without alpha testing
+
+// Register (and sampler binding index) of a material texture slot.
+constexpr u32 PbrRegisterOfSlot(u32 slot)
+{
+    return slot < PBR_CORE_TEXTURE_COUNT ? slot : slot + PBR_ENVIRONMENT_REGISTER_COUNT;
+}
+
+struct PbrMaterialConstants
+{
+    f32 m_BaseColor[4];
+    f32 m_MetalRoughNormalOcclusion[4];  // metallic, roughness, normal scale, occlusion strength
+    f32 m_EmissiveCutoff[4];  // rgb emissive factor x emissive strength, alpha cutoff (NO_ALPHA_TEST = none)
+    f32 m_Dielectric[4];  // reflectance at normal incidence from the IOR, specular factor, 1 = BLEND (alpha is written), unused
+    f32 m_SpecularColor[4];  // rgb
+    f32 m_Clearcoat[4];  // factor, roughness, normal scale, unused
+    f32 m_UvTransform[PBR_TEXTURE_SLOT_COUNT * 2][4];  // per slot: (m0, m1, m3, m4) then (tx, ty, UV set, unused)
+};
+static_assert(offsetof(PbrMaterialConstants, m_MetalRoughNormalOcclusion) == 16);
+static_assert(offsetof(PbrMaterialConstants, m_EmissiveCutoff) == 32);
+static_assert(offsetof(PbrMaterialConstants, m_Dielectric) == 48);
+static_assert(offsetof(PbrMaterialConstants, m_SpecularColor) == 64);
+static_assert(offsetof(PbrMaterialConstants, m_Clearcoat) == 80);
+static_assert(offsetof(PbrMaterialConstants, m_UvTransform) == 96);
+static_assert(sizeof(PbrMaterialConstants) == 96 + PBR_TEXTURE_SLOT_COUNT * 2 * 16);
+
+// The texture of `slot` in `material`.
+const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot);
+
+// Fills every member from the material (factors, IOR to reflectance, emissive strength, alpha mode, per-slot UV transform).
+PbrMaterialConstants PackPbrMaterial(const ModelMaterial& material);
+}  // namespace render

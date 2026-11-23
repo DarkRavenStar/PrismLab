@@ -14,7 +14,7 @@ This page summarises the rules and says what enforces each.
 | struct fields | not column-aligned by default; aligned allowed when the author wants it | `.clang-format` leaves alignment alone |
 | constructor init lists | leading commas (`: m_Begin(first)` / `, m_End(last)`); avoid constructors in DOD code unless needed; prefer deterministic free functions over member helpers | `.clang-format` `BreakConstructorInitializers: BeforeComma` |
 | short functions | one-liners and blocks both allowed; getters only when they contain logic worth containing | not enforced |
-| `ListSpan<T>` | available in `engine/core` | - |
+| `ListSpan<T>` | available in `Engine/Core` | - |
 | column limit | 120 | `.clang-format` |
 | pointers | `T* p`, `T& r` | `.clang-format` |
 | long designated initializers | function name, then `(` on its own line, one argument per line, `)` on its own line (codeformat pass `paren-own-line`; clangd semantic highlighting colours the call even with `(` on the next line); the `AlignAfterOpenBracket: BlockIndent` layout, aligned `=` and named-descriptor variants are also allowed | clang-format, codeformat for the `(` placement |

@@ -1,5 +1,5 @@
 // examples/layout.cpp -- golden input covering indentation, braces, enums, struct fields, constructor initializers, short functions, column limit, pointers, long calls (interim), brace spacing and includes.
-#include "render/Device.h"
+#include "Render/Device.h"
 #include <vector>
 #include <windows.h>
 #include <cstdint>

@@ -1,0 +1,23 @@
+# Engine/Test: test framework
+
+All tests use [doctest](https://github.com/doctest/doctest) (MIT, v2.5.3, pinned commit in prismlab's `deps.tsv`).
+The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted when the last module was converted.
+
+## Writing tests
+
+1. Add the sources to the module's `CMakeLists.txt`: `engine_add_tests(engine_x_tests LIBS engine::x SOURCES Tests/XTests.cpp)`.
+   That links `engine::doctest` (doctest plus one shared `main`); do not define your own `main` or `DOCTEST_CONFIG_IMPLEMENT`.
+2. `#include <doctest/doctest.h>`, then `TEST_CASE("Name") { CHECK(a == b); REQUIRE(ptr != nullptr); }`.
+   A condition with `&&` or `||` needs a second pair of parentheses: `CHECK((a && b))`.
+   Split it into two checks when you want the operand values in the failure text; keep it together when the second part depends on the first.
+3. Build with `ENGINE_DOCTEST_DIR` set: the engine presets set it to `../thirdparty/doctest`, the copy the application build uses too.
+4. Run the executable: it prints the number of test cases and assertions.
+   `--help` lists the filters (`-tc=<name>`, `-ltc` to list), and `--reporters=junit` writes XML.
+5. Useful: `CHECK(x == doctest::Approx(1.0))`, `SUBCASE("name")` for shared setup, `TEST_CASE_TEMPLATE` for several types.
+6. MSVC: `CHECK(stringView == "text")` fails with C2027 (undefined `std::basic_ostream`); add `#include <ostream>` to that test file.
+7. The exit code is 0 or 1, never the failure count (an exit code is taken modulo 256).
+8. Standalone tools (`tools/metagen`, `tools/codeformat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` (default `thirdparty/doctest`) and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
+
+## Where doctest comes from
+
+`thirdparty/doctest` is a submodule of https://github.com/doctest/doctest.git, tag `v2.5.3` (commit `2d0a9359a60c51affe2a9bebb1be1dca47868151`), listed in `deps.tsv`.

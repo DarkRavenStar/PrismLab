@@ -1,0 +1,146 @@
+// Source/Render/Lights.h
+// Direct lights (host-free): the light table, the glTF KHR_lights_punctual light math (attenuation, cone), the packing the shaders
+// read, and the fit of a directional light's shadow map to a bounding sphere. The GPU side is in ModelViewer.h and
+// Shaders/PbrLighting.hlsli; this file is tested on every compiler (Tests/LightTests.cpp).
+//
+// Units follow glTF: directional lights in lux (lm/m^2), point and spot lights in candela (lm/sr), colour linear RGBA (alpha unused).
+// The shader treats lux as irradiance on a surface facing the light, so a Lambert surface of albedo a returns a * lux / pi * N.L,
+// exactly like the image based diffuse term (whose SH coefficients are irradiance / pi); exposure is the camera's business.
+//
+// Usage:
+//   LightTable lights = CreateLightTable();
+//   LightHandle sun = AddLight(lights, MakeDirectionalLight({ -0.4f, -1.0f, -0.3f }, 3.0f));
+//   ShaderLights packed;  PackLights(lights, packed);                 // what the fragment constants hold
+//   const ShadowFit fit = FitDirectionalShadow(direction, boundingSphere, 2048);   // light view-projection, texel snapped
+#pragma once
+
+#include "Core/BasicTypes.h"
+#include "Core/HandlePool.h"
+#include "Core/Math.h"
+#include "Reflect/MetaTags.h"
+
+namespace render
+{
+// ------------------------------------------------------------------------------------------------ named values
+constexpr u32 MAX_LIGHTS = 64;  // capacity of the table
+constexpr u32 MAX_SHADER_LIGHTS = 8;  // lights the fragment constants carry (the first enabled ones, table order)
+constexpr f32 DEFAULT_SPOT_OUTER_CONE = 0.78539816f;  // glTF default: pi / 4
+constexpr f32 DEFAULT_SPOT_INNER_CONE = 0.0f;  // glTF default
+constexpr u32 DEFAULT_SHADOW_RESOLUTION = 2048;
+constexpr f32 MIN_CONE_COSINE_RANGE = 0.001f;  // KHR_lights_punctual reference: keeps 1 / (cos inner - cos outer) finite
+constexpr f32 MIN_LIGHT_DISTANCE = 0.01f;  // distance floor of the inverse-square term, in metres (point lights are not singular)
+constexpr f32 SHADOW_DEPTH_MARGIN = 1.0f;  // the shadow volume reaches this many radii in front of the bounding sphere
+
+META_ENUM()
+enum class LightType : u8
+{
+    DIRECTIONAL,
+    POINT,
+    SPOT,
+};
+
+// One light. A directional light has no position; a point light has no direction.
+META_STRUCT(inspect)
+struct LightRecord
+{
+    LightType m_Type = LightType::DIRECTIONAL;
+    bool m_IsEnabled = true;
+    bool m_CastsShadow = false;  // honoured for directional lights (the first one that asks wins)
+    f32 m_Color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };  // linear RGBA, alpha unused
+    f32 m_Intensity = 1.0f;  // lux (directional) or candela (point, spot)
+    f32 m_Range = 0.0f;  // metres, 0 = unlimited (pure inverse square)
+    f32 m_InnerConeAngle = DEFAULT_SPOT_INNER_CONE;  // radians from the axis
+    f32 m_OuterConeAngle = DEFAULT_SPOT_OUTER_CONE;
+    // core::Vec3 is not a reflected type yet (Engine/Core has no metagen target): position and direction stay out of the tables.
+    META_PROPERTY(skip)
+    core::Vec3 m_Position;
+    META_PROPERTY(skip)
+    core::Vec3 m_Direction = { 0.0f, -1.0f, 0.0f };  // the way the light travels (glTF: local -Z of the node)
+};
+
+using LightHandle = core::Handle<LightRecord>;
+
+struct LightTable
+{
+    core::HandlePool<LightRecord> m_Pool;
+};
+
+LightTable CreateLightTable(u32 capacity = MAX_LIGHTS);
+void DestroyLightTable(LightTable& table);
+LightHandle AddLight(LightTable& table, const LightRecord& light);  // null handle when full
+bool RemoveLight(LightTable& table, LightHandle handle);  // false for a stale handle
+LightRecord* FindLight(LightTable& table, LightHandle handle);
+void ClearLights(LightTable& table);
+u32 LightCount(const LightTable& table);
+
+LightRecord MakeDirectionalLight(core::Vec3 direction, f32 lux, bool castsShadow = true);
+// A directional light that matches a disc of radiance `radiance` (linear RGB, as in Ibl.h SkyDesc) seen under `angularRadius`
+// radians: illuminance = radiance x solid angle of the disc. `towardsSun` points from the surface to the sun.
+LightRecord MakeSunLight(core::Vec3 towardsSun, core::Vec3 radiance, f32 angularRadius, bool castsShadow = true);
+LightRecord MakePointLight(core::Vec3 position, f32 candela, f32 range = 0.0f);
+LightRecord MakeSpotLight(core::Vec3 position, core::Vec3 direction, f32 candela, f32 innerAngle, f32 outerAngle, f32 range = 0.0f);
+
+// ------------------------------------------------------------------------------------------------ light math
+// KHR_lights_punctual range window: 1 / d^2 times clamp(1 - (d / range)^4, 0, 1)^2. range <= 0 means unlimited.
+f32 PunctualAttenuation(f32 distance, f32 range);
+// KHR_lights_punctual spot cone: 0 outside the outer cone, 1 inside the inner cone, between them the squared linear ramp of the
+// reference implementation. `cosAngle` is the cosine of the angle between the spot axis and the direction from the light to the point.
+f32 SpotConeAttenuation(f32 cosAngle, f32 innerAngle, f32 outerAngle);
+// What a light delivers at `point` before the BRDF and N.L: lux for a directional light, candela x attenuation x cone for the
+// others, times the colour, in `rgb`. False when the light is disabled or reaches nothing.
+bool LightIrradianceAt(const LightRecord& light, core::Vec3 point, f32 (&rgb)[3]);
+
+// ------------------------------------------------------------------------------------------------ shader packing
+// One light as the fragment constants hold it (4 float4, 64 bytes; PbrLighting.hlsli declares the same layout).
+struct ShaderLight
+{
+    f32 m_PositionRange[4];  // xyz position, w range (0 = unlimited)
+    f32 m_DirectionType[4];  // xyz unit direction the light travels, w type (0 directional, 1 point, 2 spot)
+    f32 m_ColorIntensity[4];  // rgb colour x intensity
+    f32 m_SpotScaleOffset[4];  // x scale, y offset of the cone ramp (saturate(cos * scale + offset)^2), z 1 = uses the shadow map
+};
+static_assert(sizeof(ShaderLight) == 64);
+
+struct ShaderLights
+{
+    u32 m_Count = 0;
+    ShaderLight m_Lights[MAX_SHADER_LIGHTS] = {};
+    LightHandle m_ShadowCaster;  // the directional light whose shadow map is used, null = none
+};
+
+// Packs the enabled lights (table order, at most MAX_SHADER_LIGHTS). Returns how many were packed.
+u32 PackLights(const LightTable& table, ShaderLights& out);
+
+constexpr u32 MAX_SHADOW_PCF_RADIUS = 3;  // the filter is a (2r+1)^2 box of taps
+
+// Shadow map of the first shadow-casting directional light (Lights.h FitDirectionalShadow). Biases are in shadow-map texels, so
+// they stay right when the resolution changes: the constant bias moves the receiver's depth towards the light by that many
+// texels of world depth, the normal bias pushes the receiver along its normal (less where the surface faces the light).
+META_STRUCT(inspect)
+struct ShadowSettings
+{
+    META_PROPERTY(tooltip = "Render the shadow map of the first shadow-casting directional light")
+    bool m_IsEnabled = true;
+    META_PROPERTY(min = 64, max = 8192, tooltip = "Shadow map size in texels")
+    u32 m_Resolution = DEFAULT_SHADOW_RESOLUTION;
+    META_PROPERTY(ui.drag, min = 0.0f, max = 8.0f, step = 0.1f, tooltip = "Receiver depth moved towards the light, in texels of world depth")
+    f32 m_DepthBiasTexels = 2.0f;
+    META_PROPERTY(ui.drag, min = 0.0f, max = 8.0f, step = 0.1f, tooltip = "Receiver pushed along its normal, in texels")
+    f32 m_NormalBiasTexels = 2.0f;
+    META_PROPERTY(min = 0, max = 3, tooltip = "Filter radius in texels: a (2r+1)^2 box of taps")
+    u32 m_PcfRadius = 1;  // 0 = one tap, 1 = 3 x 3, up to MAX_SHADOW_PCF_RADIUS
+};
+
+// ------------------------------------------------------------------------------------------------ shadow map
+// A directional light's orthographic shadow map around a bounding sphere. The texel size is fixed by the sphere radius and the
+// resolution; the centre is snapped to whole texels in light space, so a moving or rotating camera never makes edges shimmer.
+struct ShadowFit
+{
+    core::Mat4 m_ViewProjection;  // world to light clip space (depth 0 near, 1 far, same convention as core::Perspective)
+    f32 m_WorldUnitsPerTexel = 0.0f;
+    f32 m_DepthRange = 0.0f;  // world distance from the near to the far plane (converts a depth bias to metres)
+    u32 m_Resolution = 0;
+};
+// `direction` is the way the light travels. Returns a zero ShadowFit (m_Resolution 0) for a zero direction, radius or resolution.
+ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds, u32 resolution);
+}  // namespace render

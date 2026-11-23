@@ -1,0 +1,36 @@
+// Source/Scene/SceneJson.h
+// Scene save / load through Engine/Reflect: the saved columns of SceneTables (and the reflected NodeRecord / LocalTransformComponent) are
+// written and read by the generic JSON code, no scene-specific serialiser. The registry must hold the scene types
+// (RegisterSceneReflection); otherwise every function reports "the scene types are not in the registry".
+//
+// Usage:
+//   reflect::Registry& registry = reflect::GlobalRegistry();
+//   scene::RegisterSceneReflection(registry);  /* register the other modules */  reflect::FinalizeRegistry(registry, &errors);
+//   std::string text = scene::SceneToJson(scene, registry);
+//   scene::SceneCheck result = scene::SceneFromJson(scene, text, registry);   // validates, sorts, rebuilds handles; scene unchanged on failure
+#pragma once
+
+#include <string>
+#include <string_view>
+
+#include "Scene.h"
+
+#include "Reflect/Registry.h"
+
+namespace scene
+{
+// Adds the scene's reflected types to `registry` (call FinalizeRegistry after registering every module).
+void RegisterSceneReflection(reflect::Registry& registry);
+
+// Qualified type names in the registry: "scene::SceneTables", "scene::NodeRecord", "scene::LocalTransformComponent".
+const reflect::TypeInfo* SceneTablesType(const reflect::Registry& registry);
+const reflect::TypeInfo* NodeRecordType(const reflect::Registry& registry);
+
+// The saved columns as JSON (flushes the scene first). Empty string when reflection is not available.
+std::string SceneToJson(SceneTables& scene, const reflect::Registry& registry, bool isPretty = false);
+// Replaces the scene's contents; selection and history are the caller's to reset. Handles from before the load are stale.
+SceneCheck SceneFromJson(SceneTables& scene, std::string_view text, const reflect::Registry& registry);
+
+bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
+bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
+}  // namespace scene

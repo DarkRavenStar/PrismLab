@@ -20,7 +20,7 @@ constexpr std::string_view TAG_ENUM = "META_ENUM";
 constexpr std::string_view TAG_PROPERTY = "META_PROPERTY";
 constexpr std::string_view TAG_PREFIX = "META_";
 
-// The entity store markers (engine/entities/ComponentCategory.h) and the entities::ComponentCategory value each one stands for.
+// The entity store markers (Engine/Entity/ComponentCategory.h) and the entities::ComponentCategory value each one stands for.
 struct EntityMarker
 {
     std::string_view m_Name;
@@ -745,7 +745,7 @@ void HeaderParser::FinishTaggedDeclaration(const Token& tag, const std::string& 
     }
 }
 
-// `ENTITIES_COMPONENT(.Inspect = true)` above a struct (engine/entities/ComponentCategory.h). The arguments are the designators of a
+// `ENTITIES_COMPONENT(.Inspect = true)` above a struct (Engine/Entity/ComponentCategory.h). The arguments are the designators of a
 // //[[meta::struct[...]]] tag and are checked the same way (fields of meta::Struct); the marker sets m_EntityCategory.
 // The marker must agree with the members metagen sees: ENTITIES_TAG() on an empty struct, ENTITIES_COMPONENT() on one with data.
 void HeaderParser::ParseEntityMarker(const Token& tag, const EntityMarker& marker)
@@ -987,7 +987,7 @@ void HeaderParser::ParseTaggedSystem(const Token& tag, const std::vector<Attribu
     m_Model.m_Systems.push_back(std::move(system));
 }
 
-// .AccessStruct = true (engine/entities/README.md "Row systems"): the system takes `const <Name>Row& row`, and the lists
+// .AccessStruct = true (Engine/Entity/README.md "Row systems"): the system takes `const <Name>Row& row`, and the lists
 // .Write / .Read / .Has / .Without / .OptRead / .OptWrite / .OptHas / .Add / .Remove / .ReadSingleton / .WriteSingleton =
 // { Type, ... } and the flag .Destroy = true say what the generated row holds. Without the switch the lists are an error, so
 // an access is never declared twice.

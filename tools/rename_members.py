@@ -29,7 +29,7 @@ HOW IT DECIDES (no compiler, so no type information at use sites)
        declarer; every other file holding the old name is listed as AMBIGUOUS and left alone. Apply exits with code 3 when
        ambiguous files exist, so nothing is half-renamed unnoticed; fix them by hand or add the type to the map.
     4. Name hashes: reflected field rows carry the FNV-1a 64 hash of the name (`0x0765751916dcdd27ull`, `Fnv1a64`
-       in engine/core/Hash.h). On every changed line the hash of the old name is replaced by the hash of the new name.
+       in Engine/Core/Hash.h). On every changed line the hash of the old name is replaced by the hash of the new name.
        Layout hashes (`LayoutHashField`) also depend on the names and cannot be computed here: regenerate them with
        `metagen_tests tests --update` (needs a build) and review the git diff.
     5. Shadowing: a use that is not a member access (`.m_X`, `->m_X`, `::m_X`), for example in a constructor list, is
@@ -49,7 +49,7 @@ import subprocess
 import sys
 import tempfile
 
-FNV_OFFSET_BASIS = 0xCBF29CE484222325    # same constants as engine/core/Hash.h Fnv1a64
+FNV_OFFSET_BASIS = 0xCBF29CE484222325    # same constants as Engine/Core/Hash.h Fnv1a64
 FNV_PRIME = 0x00000100000001B3
 U64_MASK = 0xFFFFFFFFFFFFFFFF
 
@@ -58,7 +58,7 @@ TEXT_EXTENSIONS = CODE_EXTENSIONS | {
     ".natvis", ".expected", ".json", ".toml", ".md", ".py", ".txt", ".meta", ".tsv", ".scene", ".settings", ".ini",
     ".yaml", ".yml", ".cmake", ".tour", ".ron", ".xml", ".bat", ".ps1", ".sh",
 }
-DEFAULT_SKIP_DIRS = {".git", "thirdparty", "third_party", "build", "node_modules", "__pycache__", ".tooling"}
+DEFAULT_SKIP_DIRS = {".git", "thirdparty", "ThirdParty", "build", "node_modules", "__pycache__", ".tooling"}
 SKIP_DIRECTIVE = "!skip"     # map line `!skip<TAB>path/prefix/`: files under it are neither scanned nor changed
 THIS_TOOL_PREFIX = "tools/rename_members"      # the tool, its map and its wrapper keep the old names in their text
 
