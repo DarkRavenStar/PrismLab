@@ -86,11 +86,30 @@ struct SystemAccess
 // type is an alias or a Definition written elsewhere gives no entries (the parser does not look inside it).
 std::vector<SystemAccessEntry> AccessEntriesOf(const SystemDeclaration& system);
 
+// What the checks need of one system, and nothing else: its names, order designators and access entries. The driver keeps
+// these in its cache manifest, so a SYSTEMS file that did not change is not parsed again for the checks across files.
+struct SystemFacts
+{
+    std::string m_Name;       // unqualified function name
+    std::string m_Namespace;  // named namespaces only
+    std::vector<Attribute> m_Designators;  // only .Name, .Stage, .After and .Before, as written
+    std::vector<SystemAccessEntry> m_Entries;  // AccessEntriesOf the system
+    uint32_t m_Line = 0;
+
+    std::string QualifiedName() const
+    {
+        return m_Namespace.empty() ? m_Name : m_Namespace + "::" + m_Name;
+    }
+};
+
+SystemFacts FactsOf(const SystemDeclaration& system);
+
 // Fills a table from one system. `knownComponents` (qualified names) resolves each written name innermost namespace first
 // and marks the unresolved as unknown; nullptr = not known, names are kept as written and never unknown.
 SystemAccess BuildSystemAccess(
     const SystemDeclaration& system, const std::string& file, const std::set<std::string>* knownComponents
 );
+SystemAccess BuildSystemAccess(const SystemFacts& system, const std::string& file, const std::set<std::string>* knownComponents);
 
 // The four checks and the warning over all systems of a target, in a stable order (by system, then check).
 std::vector<Diag> CheckAccess(const std::vector<SystemAccess>& systems);

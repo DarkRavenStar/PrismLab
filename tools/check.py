@@ -1,7 +1,7 @@
 # tools/check.py
 # One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
 """Usage: python -I tools/check.py [--fast] [--clean-after] [--enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
-                                [--require gpu,dxc] [--allow-missing a,b] [--sanitizers] [-v]
+                                [--require gpu,dxc] [--allow-missing a,b] [--sanitizers] [--tidy] [-v]
 
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step; no standalone engine step).
 Run --compilers all once before committing.
@@ -19,6 +19,7 @@ step, and --require dxc (same default) makes a missing DXC fail the shader step.
 Every test runs under a 1 GB per-process commit cap (tools/test_memory_cap.py as CMAKE_TEST_LAUNCHER, Windows presets): a
 test that commits more fails and is named. Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
 killed and fails. --sanitizers also runs tools/sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests; slow, never default).
+--tidy also runs clang-tidy with the checks in .clang-tidy over source/ (findings are a WARN; never default).
 Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, test_cli.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), engine (the engine built on its own
 with MSVC, only when msvc is selected), windows (FAIL if a build or test child process opened a visible window on the
 desktop: the checks run in the background only, see tools/window_watch.py; skip it with --skip windows).
@@ -579,6 +580,8 @@ def step_status(name, code, options):
         return "SKIP"
     if code == 0:
         return "PASS"
+    if name == "tidy" and code == 1:
+        return "WARN"
     return "WARN" if name == "format" and code == 1 and not options.enforce_format else "FAIL"
 
 
@@ -623,6 +626,24 @@ def report_spirv(status, out):
     return (["spirv: SKIP, " + out.strip()] if status == "SKIP" else []) + ([failure_tail("spirv", out)] if status == "FAIL" else [])
 
 
+TIDY_DIRS = ("source",)  # folders whose .cpp files the optional clang-tidy step reads (the checks come from .clang-tidy)
+
+
+def tidy_step(presets, config):
+    """Optional (--tidy): clang-tidy with the checks in .clang-tidy over TIDY_DIRS, using the compile database of the first
+    built preset (build/<preset>/compile_commands.json). SKIP without clang-tidy or a database; findings exit 1 (a WARN)."""
+    llvm = TOOLCHAINS.find_llvm()
+    exe = (shutil.which("clang-tidy", path=str(llvm)) if llvm else None) or shutil.which("clang-tidy")
+    if not exe:
+        return None, "clang-tidy not found"
+    databases = [ROOT / "build" / preset for preset in presets if (ROOT / "build" / preset / "compile_commands.json").exists()]
+    if not databases:
+        return None, "no build/<preset>/compile_commands.json (run a build first)"
+    files = [str(p) for d in TIDY_DIRS if (ROOT / d).is_dir() for p in (ROOT / d).rglob("*.cpp")]
+    code, out, err = run_in_batches([exe, "--quiet", "--warnings-as-errors=*", "-p", str(databases[0])], files)
+    return code, out + err
+
+
 def sanitizers_step():
     result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "sanitize.py")], cwd=ROOT, timeout=SANITIZER_STEP_TIMEOUT_SECONDS)
     return result.returncode, result.stdout + result.stderr
@@ -651,6 +672,8 @@ def main():
                         help="comma list of presets that may be absent without failing (they print SKIP); any other requested but missing toolchain fails")
     parser.add_argument("--sanitizers", action="store_true",
                         help="also run tools/sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests); slow, so never part of a default run")
+    parser.add_argument("--tidy", action="store_true",
+                        help="also run clang-tidy with .clang-tidy over source/ (needs a built preset's compile_commands.json); findings are a WARN")
     parser.add_argument("-v", "--verbose", action="store_true")
     options = parser.parse_args()
     if options.require is None:
@@ -708,6 +731,7 @@ def main():
         ("lint", True, lint_step, report_lint),
         ("tools", True, tools_step, report_tools),
         ("sanitizers", options.sanitizers, sanitizers_step, lambda status, out: report_failure_tail(status, out, "sanitizers")),
+        ("tidy", options.tidy, lambda: tidy_step(presets, options.config), lambda status, out: report_failure_tail(status, out, "tidy")),
         ("spirv", True, lambda: spirv_step(presets, options.config), report_spirv),
         ("engine", "msvc" in presets, engine_step, lambda status, out: report_failure_tail(status, out, "engine")),
     )

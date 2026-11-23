@@ -11,8 +11,10 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace metagen
@@ -338,6 +340,9 @@ struct RunOptions
     bool m_EmitComponents = false; // --components: entity store component rows and <target>.components.natvis
     std::string m_HlslHeader;      // --hlsl-header: when set, every .Hlsl struct of the inputs is written there as HLSL (a shader include)
     bool m_IsVerbose = false;
+    // --expect-output <input> <file> (repeatable): the output names the build system declared. Metagen is the authority on names; a
+    // run whose names differ fails before it writes anything.
+    std::vector<std::pair<std::string, std::string>> m_ExpectedOutputs;
 };
 
 // --lint-components (LintComponents.cpp): entity store components are created only as designated values handed to a creation call.
@@ -384,4 +389,8 @@ struct RunStats
 
 // Returns 0 on success, 1 when --check found a stale output, 2 on errors (printed to stderr).
 int Run(const RunOptions& options, RunStats& stats);
+
+// --list-outputs: prints "<input>\t<output file>" for every file a run with these options would write per input (the .meta.cpp or
+// .systems.inl, plus the category and access files), without reading or writing anything. Returns 0, or 2 on a naming error.
+int ListOutputs(const RunOptions& options, std::FILE* to);
 } // namespace metagen

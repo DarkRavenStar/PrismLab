@@ -74,7 +74,7 @@ struct FixedTimeSingleton { f32 m_Delta = 1.0f / 60.0f; };
 
 | Rule | Detail |
 |---|---|
-| Category | The marker sets `TypeDeclaration::m_EntityCategory` (`DATA`, `TAG`, `SINGLETON`). Components and tags get an entity store row in a `--components` run; singletons get no row. A marker without designators adds no reflection table; with designators the struct is also reflected. |
+| Category | The marker sets `TypeDeclaration::m_EntityCategory` (`DATA`, `TAG`, `SINGLETON`). Components and tags get an entity store row in a `--components` run; singletons get no row. A marker without designators adds no reflection table; with designators the struct is also reflected. An `ENTITIES_SINGLETON()` without designators does not read its members at all, so it may hold pointers, `std::vector` and `const` members (`scene::RenderExtractSingleton`); a component or a singleton with designators is reflected and refuses them. |
 | `<include path>.category.inl` | Every `HEADERS` input of a `--components` run gets `<out-dir>/category/<include path without extension>.category.inl` (empty without markers, so CMake knows the name): per marked type the `entities::COMPONENT_CATEGORY<T>` constant and a `static_assert` that `T` is an aggregate. The folder is a PUBLIC include folder of the target. A header with markers must include its file (metagen reports `#include <...category.inl>` missing with its line). Outside a `--components` run the marker only tags the struct for reflection (a build without the entity store: [source/scene/Transform.h](../../source/scene/Transform.h)). |
 | Errors | `ENTITIES_TAG()` on a struct with members, `ENTITIES_COMPONENT()` on one without, a marker without parentheses, an item that is not `.Name = value`; cases in [tests/malformed](tests/malformed) (`entities_*.h`). A suffix that does not match the marker is a warning. |
 
@@ -148,7 +148,7 @@ A finding is one line in the compiler format (`path(line): error PL0001: text`, 
 | PL0006 | warning | two systems conflict on a component with no order between them, and their stages cannot be compared (a constant against a string, or one has no `.Stage`) |
 | PL0101 | warning | Read and Write of one component in one system |
 
-Rules worth knowing: stages are compared as written (different stages count as ordered; metagen does not read the text a stage constant holds, so a constant against a string, or a system without `.Stage` against a named one, gets PL0006 instead of silence); `.After` / `.Before` names resolve as the schedule does (the exact name, else the one system whose name contains the text); two queries cannot overlap when one requires a component the other excludes; `.Name` is the name `.After` / `.Before` refer to, else the qualified function name; SYSTEMS inputs are parsed on every run (the checks need every table), their outputs are still written only when they change.
+Rules worth knowing: stages are compared as written (different stages count as ordered; metagen does not read the text a stage constant holds, so a constant against a string, or a system without `.Stage` against a named one, gets PL0006 instead of silence); `.After` / `.Before` names resolve as the schedule does (the exact name, else the one system whose name contains the text); two queries cannot overlap when one requires a component the other excludes; `.Name` is the name `.After` / `.Before` refer to, else the qualified function name; the checks run on every run over every table, but a SYSTEMS file that did not change is not parsed again: the facts the checks read (names, order designators, access entries) are kept in the cache manifest beside its other cached output.
 The access-struct parser already refuses a component listed twice in one system, so PL0002 and PL0101 are reached by tables from other syntaxes; the tests build those tables by hand.
 A code keeps its meaning for good; a new check gets a new number.
 
@@ -169,6 +169,11 @@ metagen --out-dir <dir> [options] <inputs...> [@response-file]
                          <target>.components.natvis and category/<header>.category.inl (see "entity store markers")
   --systems <file>       a file with //[[meta::system]] tags (repeatable): <stem>.systems.inl and MetaRegisterSystems_<target>
                          (see "Systems")
+  --list-outputs         print <input><TAB><output file> for every file a run would write, then exit (nothing is read or written);
+                         metagen is the one place that chooses output names (a header whose stem another input shares is named by its include path)
+  --expect-output <input> <file>
+                         (repeatable) a name the build system declared; a name metagen chooses differently is an error before anything is written
+                         (cmake/Metagen.cmake must know the names while configuring, before this tool exists, so it passes them here)
   --time                 one line: files, cache hits, parsed, written, errors, milliseconds
   -v, --verbose          print every written file
 metagen --lint-components --marked <header>... [--creation-call <name>...] [--stamp <file>] <files...>

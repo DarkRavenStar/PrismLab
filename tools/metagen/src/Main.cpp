@@ -27,6 +27,8 @@ const char* const USAGE =
     "  --components           also write entity store rows for ENTITIES_COMPONENT() / ENTITIES_TAG() structs, category files, components.natvis\n"
     "  --systems <file>       a file with //[[meta::system]] tags (repeatable): writes <stem>.systems.inl and\n"
     "                         MetaRegisterSystems_<target>(entities::Schedule&) in the registry file\n"
+    "  --list-outputs         print \"<input><TAB><output file>\" for every output a run would write, then exit (nothing is read or written)\n"
+    "  --expect-output <input> <file>  (repeatable) the name the build system declared for an output; a different name is an error\n"
     "  --time                 print timing and counts\n"
     "  --lint-components      check entity store component creation instead of generating (engine/entities/README.md):\n"
     "                         --marked <header> (repeatable), --creation-call <name> (repeatable),\n"
@@ -151,6 +153,7 @@ int main(int argc, char** argv)
     }
     metagen::RunOptions options;
     bool printTime = false;
+    bool isListOutputs = false;
     for (size_t i = 0; i < args.size(); ++i)
     {
         const std::string& a = args[i];
@@ -217,6 +220,20 @@ int main(int argc, char** argv)
                 return EXIT_USAGE;
             }
         }
+        else if (a == "--expect-output")
+        {
+            if (i + 2 >= args.size())
+            {
+                std::fprintf(stderr, "metagen: error: --expect-output needs an input and a file\n");
+                return EXIT_USAGE;
+            }
+            options.m_ExpectedOutputs.emplace_back(args[i + 1], args[i + 2]);
+            i += 2;
+        }
+        else if (a == "--list-outputs")
+        {
+            isListOutputs = true;
+        }
         else if (a == "--no-cache")
         {
             options.m_UseCache = false;
@@ -263,6 +280,10 @@ int main(int argc, char** argv)
         return EXIT_USAGE;
     }
 
+    if (isListOutputs)
+    {
+        return metagen::ListOutputs(options, stdout);
+    }
     metagen::RunStats stats;
     const int code = metagen::Run(options, stats);
     if (printTime)

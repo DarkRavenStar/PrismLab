@@ -9,6 +9,7 @@ GetForegroundWindow and the process snapshot API.
 A window counts as a "culprit" only when its process is a descendant of the watching process (a build or test launched a
 visible window), or when it belongs to the WSLg bridge (msrdc.exe: a Linux GUI window shown on the Windows desktop) AND a
 descendant wsl.exe was seen during the run (the bridge is not our child, so without that evidence it is unrelated).
+The bridge's own "Input Capture Window" never counts, and toolchains.invoke unsets DISPLAY and WAYLAND_DISPLAY for WSL runs.
 Ancestors of the watching process (the host application, the terminal, the shell) and unrelated processes never count:
 their windows are listed as "other" (the host application's own window once was reported as a child's).
 Windows that were already open at the start are ignored. check.py uses WindowWatcher for its "windows" step.
@@ -30,6 +31,7 @@ EXIT_CULPRIT = 99
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 TH32CS_SNAPPROCESS = 0x2
 INVALID_HANDLE = (1 << (8 * struct.calcsize("P"))) - 1  # INVALID_HANDLE_VALUE as the unsigned pointer value ctypes returns
+WSLG_BRIDGE_TITLES = ("Input Capture Window",)  # the bridge's own helper window, shown whenever a WSL session starts; not a Linux app
 WSL_LAUNCHER_NAMES = ("wsl.exe", "wslhost.exe", "wslrelay.exe")  # our own children that start a Linux session
 MAX_PATH_CHARS = 1024
 
@@ -110,13 +112,15 @@ def descendants_of(table, root_pid, known=None):
     return below
 
 
-def classify_window(pid, name, table, below, has_wsl_child):
-    """'descendant' (a child of the run opened it), 'wslg' (WSLg bridge while a descendant wsl.exe was seen) or 'other'."""
+def classify_window(pid, name, table, below, has_wsl_child, title=""):
+    """'descendant' (a child of the run opened it), 'wslg' (a window of a Linux app shown by the WSLg bridge while a
+    descendant wsl.exe was seen) or 'other'. The bridge's own helper window (WSLG_BRIDGE_TITLES) is 'other': WSL opens it
+    for every session, and the Linux runs start without display variables so no Linux app can use it."""
     if pid in below and pid in table:
         return "descendant"
     if pid in below:  # exited already: it was a descendant when seen
         return "descendant"
-    if name.lower() in WSLG_PROCESS_NAMES and has_wsl_child:
+    if name.lower() in WSLG_PROCESS_NAMES and has_wsl_child and title not in WSLG_BRIDGE_TITLES:
         return "wslg"
     return "other"
 
@@ -134,6 +138,8 @@ def selftest():
     assert classify_window(2, "explorer.exe", table, below, False) == "other", "an unrelated process must never count"
     assert classify_window(20, "msrdc.exe", table, below, False) == "other", "WSLg without a wsl.exe child of ours is unrelated"
     assert classify_window(20, "msrdc.exe", table, below, True) == "wslg"
+    assert classify_window(20, "msrdc.exe", table, below, True, "Input Capture Window") == "other", "the bridge helper window"
+    assert classify_window(20, "msrdc.exe", table, below, True, "xeyes") == "wslg", "a Linux app window still counts"
     # A reused pid: the remembered child 11 now has another parent (5) and so is dropped by the caller; an ancestor listed
     # as a child of its own descendant must still never join.
     cyclic = dict(table)
@@ -235,7 +241,7 @@ class WindowWatcher:
                 continue
             self._known.add(hwnd)
             name = table.get(pid, (0, "(exited)"))[1]
-            kind = classify_window(pid, name, table, self._children, self._has_wsl_child)
+            kind = classify_window(pid, name, table, self._children, self._has_wsl_child, title)
             event = {"time": time.strftime("%H:%M:%S"), "pid": pid, "process": name, "title": title, "class": klass,
                      "size": f"{width}x{height}", "foreground": foreground_pid() == pid,
                      "descendant": kind == "descendant", "wslg": kind == "wslg",

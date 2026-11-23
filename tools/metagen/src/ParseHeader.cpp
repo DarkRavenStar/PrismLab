@@ -1272,7 +1272,12 @@ void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declarat
     bool hasPendingTag = false;
     const Token* pendingTag = nullptr;
     std::string pendingTagName = std::string(TAG_PROPERTY);
-    size_t i = open + 1;
+    // A singleton marked without designators (ENTITIES_SINGLETON()) is only categorised: it is one runtime object per world that
+    // systems name by type, never shown in the inspector or saved, and nothing is generated for its members (the emitter writes
+    // only the category constant). Its members are left unread, so it may hold pointers, std::vector and const members, which
+    // reflection cannot express. Give it designators (ENTITIES_SINGLETON(.Inspect = true)) to reflect it like any other struct.
+    const bool isCategoryOnlySingleton = declaration.m_EntityCategory == "SINGLETON" && declaration.m_Attributes.empty();
+    size_t i = isCategoryOnlySingleton ? close : open + 1;
     while (i < close)
     {
         const Token& token = m_Tokens[i];

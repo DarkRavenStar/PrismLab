@@ -28,7 +28,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-constexpr std::string_view CACHE_MAGIC = "metagen-cache 3";  // 3: entries carry the qualified type names (duplicate check)
+constexpr std::string_view CACHE_MAGIC = "metagen-cache 4";  // 4: entries carry the access facts of their systems (access checks)
 constexpr size_t PARALLEL_MIN_FILES = 4; // below this, thread start-up costs more than it saves
 
 uint64_t Mix(uint64_t hash)
@@ -69,6 +69,47 @@ constexpr char CACHE_COMPONENT_MARK = '@';
 constexpr char CACHE_NEWLINE_MARK = '\x1f';
 constexpr std::string_view CACHE_HLSL_PREFIX = "\t\t";
 
+// The access facts of a SYSTEMS input (AccessCheck.h) follow its entry line, one line each, fields separated by tabs:
+//   \t@system <line> <namespace> <name>        \t@designator <key> <value>        \t@entry <list> <type> <member>
+// A field never holds a tab or a newline in practice (they are identifiers and designator values as written); one that does is
+// written with these two stand-ins so the line stays one line.
+constexpr std::string_view CACHE_SYSTEM_PREFIX = "\t@system\t";
+constexpr std::string_view CACHE_DESIGNATOR_PREFIX = "\t@designator\t";
+constexpr std::string_view CACHE_ENTRY_PREFIX = "\t@entry\t";
+constexpr char CACHE_TAB_MARK = '\x1e';
+
+std::string EscapeCacheField(std::string text)
+{
+    std::replace(text.begin(), text.end(), '\t', CACHE_TAB_MARK);
+    std::replace(text.begin(), text.end(), '\n', CACHE_NEWLINE_MARK);
+    return text;
+}
+
+std::string UnescapeCacheField(std::string text)
+{
+    std::replace(text.begin(), text.end(), CACHE_TAB_MARK, '\t');
+    std::replace(text.begin(), text.end(), CACHE_NEWLINE_MARK, '\n');
+    return text;
+}
+
+// Splits the text after a prefix into exactly `count` tab-separated fields; false when there are fewer.
+bool SplitCacheFields(std::string_view text, size_t count, std::vector<std::string>& fields)
+{
+    fields.clear();
+    for (size_t i = 0; i + 1 < count; ++i)
+    {
+        const size_t tab = text.find('\t');
+        if (tab == std::string_view::npos)
+        {
+            return false;
+        }
+        fields.push_back(UnescapeCacheField(std::string(text.substr(0, tab))));
+        text.remove_prefix(tab + 1);
+    }
+    fields.push_back(UnescapeCacheField(std::string(text)));
+    return true;
+}
+
 std::string HlslSourceOf(const TypeDeclaration& type)
 {
     for (const Attribute& attribute : type.m_Attributes)
@@ -87,6 +128,7 @@ struct CacheEntry
     uint64_t m_Size = 0;
     int64_t m_LastWriteTime = 0;
     std::vector<CachedType> m_Types;
+    std::vector<SystemFacts> m_SystemFacts;  // SYSTEMS inputs: what the access checks need, so an unchanged file is not parsed again
 };
 
 struct Job
@@ -115,7 +157,6 @@ struct Job
     int m_WriteResult = 0; // 1 written (or stale in --check), 0 unchanged
     std::string m_Messages;
     std::string m_Warnings;  // printed whether or not the job succeeded (component suffixes)
-    std::vector<SystemDeclaration> m_Systems;  // SYSTEMS inputs: the parsed systems, for the checks across systems (AccessCheck.h)
 };
 
 uint64_t OptionsSeed(const RunOptions& options)
@@ -151,10 +192,11 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     job.m_NewEntry.m_Size = job.m_Size;
     job.m_NewEntry.m_LastWriteTime = job.m_Time;
     auto found = cache.find(job.m_Input);
-    if (!job.m_IsSystems && found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
+    if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
     {
         job.m_IsCacheHit = true; // touched, not changed
         job.m_NewEntry.m_Types = found->second.m_Types;
+        job.m_NewEntry.m_SystemFacts = found->second.m_SystemFacts;
         return;
     }
     job.m_WasParsed = true;
@@ -171,7 +213,11 @@ void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::m
     }
     if (job.m_IsSystems)
     {
-        job.m_Systems = model.m_Systems;  // SYSTEMS inputs are always parsed: the checks across files need every table
+        // The checks across files need every table, so the facts they read are cached with the entry (a hit does not parse).
+        for (const SystemDeclaration& system : model.m_Systems)
+        {
+            job.m_NewEntry.m_SystemFacts.push_back(FactsOf(system));
+        }
     }
     // A file is either a header of reflected types (HEADERS) or a file of systems (SYSTEMS): the outputs differ (a compiled
     // .meta.cpp against an .inl the file itself includes), and CMake must know each output's name before metagen runs.
@@ -316,6 +362,38 @@ std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t se
             lastEntry->m_Types.back().m_HlslSource = std::move(source);
             continue;
         }
+        if (lastEntry != nullptr && line.substr(0, CACHE_SYSTEM_PREFIX.size()) == CACHE_SYSTEM_PREFIX)
+        {
+            std::vector<std::string> fields;
+            if (SplitCacheFields(line.substr(CACHE_SYSTEM_PREFIX.size()), 3, fields))
+            {
+                SystemFacts facts;
+                facts.m_Line = static_cast<uint32_t>(std::strtoul(fields[0].c_str(), nullptr, 10));
+                facts.m_Namespace = std::move(fields[1]);
+                facts.m_Name = std::move(fields[2]);
+                lastEntry->m_SystemFacts.push_back(std::move(facts));
+            }
+            continue;
+        }
+        if (lastEntry != nullptr && !lastEntry->m_SystemFacts.empty() &&
+            line.substr(0, CACHE_DESIGNATOR_PREFIX.size()) == CACHE_DESIGNATOR_PREFIX)
+        {
+            std::vector<std::string> fields;
+            if (SplitCacheFields(line.substr(CACHE_DESIGNATOR_PREFIX.size()), 2, fields))
+            {
+                lastEntry->m_SystemFacts.back().m_Designators.push_back({ std::move(fields[0]), std::move(fields[1]) });
+            }
+            continue;
+        }
+        if (lastEntry != nullptr && !lastEntry->m_SystemFacts.empty() && line.substr(0, CACHE_ENTRY_PREFIX.size()) == CACHE_ENTRY_PREFIX)
+        {
+            std::vector<std::string> fields;
+            if (SplitCacheFields(line.substr(CACHE_ENTRY_PREFIX.size()), 3, fields))
+            {
+                lastEntry->m_SystemFacts.back().m_Entries.push_back({ std::move(fields[0]), std::move(fields[1]), std::move(fields[2]) });
+            }
+            continue;
+        }
         if (!line.empty() && line[0] == '\t' && lastEntry != nullptr)
         {
             // \t<line> <qualified name>: a tagged type of the entry above
@@ -365,57 +443,17 @@ std::string EscapeDepfilePath(const std::string& path)
     }
     return out;
 }
-} // namespace
-
-uint64_t HashBytes(const void* data, size_t size, uint64_t seed)
+// Serial: names. Every input gets its output files here, and nothing is read or written, so `--list-outputs` can print the same
+// names a run would write. The output is <stem>.meta.cpp; when two inputs share a stem (core/BasicTypes.h, graph/GraphTypes.h), each of
+// them uses its include path without the extension made an identifier instead (core_types.meta.cpp).
+// cmake/Metagen.cmake must know the names at configure time, before this tool exists, so it repeats the rule and hands its names
+// to --expect-output; a mismatch is reported by CheckExpectedOutputs below instead of showing up as a missing build output.
+std::vector<Job> NameJobs(const RunOptions& options, int& exitCode)
 {
-    const unsigned char* p = static_cast<const unsigned char*>(data);
-    uint64_t h = seed ^ (size * 0x9e3779b97f4a7c15ull);
-    while (size >= 8)
-    {
-        uint64_t word;
-        std::memcpy(&word, p, 8);
-        h = (h ^ Mix(word)) * 0x9e3779b97f4a7c15ull;
-        h = (h << 31) | (h >> 33);
-        p += 8;
-        size -= 8;
-    }
-    uint64_t tail = 0;
-    std::memcpy(&tail, p, size);
-    h = (h ^ Mix(tail ^ size)) * 0x9e3779b97f4a7c15ull;
-    return Mix(h);
-}
-
-int Run(const RunOptions& options, RunStats& stats)
-{
-    METAGEN_ZONE("metagen run");
-    const auto start = std::chrono::steady_clock::now();
-    int exitCode = 0;
     std::error_code ec;
-    if (options.m_OutputDirectory.empty())
-    {
-        std::fprintf(stderr, "metagen: error: --out-dir is required\n");
-        return 2;
-    }
-    if (!options.m_IsCheckOnly)
-    {
-        fs::create_directories(options.m_OutputDirectory, ec);
-    }
-    const uint64_t seed = OptionsSeed(options);
-    const std::string targetId = MakeIdentifier(options.m_Target);
-    const std::string cachePath = NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".metagen-cache"));
-    std::map<std::string, CacheEntry> cache;
-    if (options.m_UseCache)
-    {
-        METAGEN_ZONE("load cache");
-        cache = LoadCache(cachePath, seed);
-    }
     const fs::path includeRoot =
         options.m_IncludeRoot.empty() ? fs::path() : fs::absolute(options.m_IncludeRoot, ec).lexically_normal();
 
-    // Serial: names. The output is <stem>.meta.cpp; when two inputs share a stem (core/BasicTypes.h, graph/GraphTypes.h), each of
-    // them uses its include path without the extension made an identifier instead (core_types.meta.cpp).
-    // cmake/Metagen.cmake applies the same rule, so CMake knows the names at configure time.
     std::vector<Job> jobs;
     jobs.reserve(options.m_Inputs.size());
     std::map<std::string, int> stemCount;
@@ -523,6 +561,119 @@ int Run(const RunOptions& options, RunStats& stats)
         job.m_AccessOutput = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".access.inl"));
         jobs.push_back(std::move(job));
     }
+    return jobs;
+}
+
+// The names the build system promised (--expect-output <input> <file>) against the names chosen above.
+bool CheckExpectedOutputs(const RunOptions& options, const std::vector<Job>& jobs)
+{
+    std::error_code ec;
+    bool isMatching = true;
+    for (const auto& [expectedInput, expectedOutput] : options.m_ExpectedOutputs)
+    {
+        const std::string input = NormalizePath(fs::absolute(expectedInput, ec).lexically_normal());
+        const std::string output = NormalizePath(fs::path(expectedOutput));
+        const Job* owner = nullptr;
+        for (const Job& job : jobs)
+        {
+            if (job.m_Input == input)
+            {
+                owner = &job;
+            }
+        }
+        const bool isNamed = owner != nullptr &&
+                             (owner->m_Output == output || owner->m_CategoryOutput == output || owner->m_AccessOutput == output);
+        if (!isNamed)
+        {
+            std::fprintf
+            (
+                stderr,
+                "%s: error: the build system expects the output '%s', but metagen names %s (cmake/Metagen.cmake and the naming rule of "
+                "tools/metagen/src/Driver.cpp differ)\n",
+                input.c_str(),
+                output.c_str(),
+                owner == nullptr ? "no output for this input" : ("'" + owner->m_Output + "'").c_str()
+            );
+            isMatching = false;
+        }
+    }
+    return isMatching;
+}
+} // namespace
+
+uint64_t HashBytes(const void* data, size_t size, uint64_t seed)
+{
+    const unsigned char* p = static_cast<const unsigned char*>(data);
+    uint64_t h = seed ^ (size * 0x9e3779b97f4a7c15ull);
+    while (size >= 8)
+    {
+        uint64_t word;
+        std::memcpy(&word, p, 8);
+        h = (h ^ Mix(word)) * 0x9e3779b97f4a7c15ull;
+        h = (h << 31) | (h >> 33);
+        p += 8;
+        size -= 8;
+    }
+    uint64_t tail = 0;
+    std::memcpy(&tail, p, size);
+    h = (h ^ Mix(tail ^ size)) * 0x9e3779b97f4a7c15ull;
+    return Mix(h);
+}
+
+int ListOutputs(const RunOptions& options, std::FILE* to)
+{
+    if (options.m_OutputDirectory.empty())
+    {
+        std::fprintf(stderr, "metagen: error: --out-dir is required\n");
+        return 2;
+    }
+    int exitCode = 0;
+    for (const Job& job : NameJobs(options, exitCode))
+    {
+        if (!job.m_Succeeded)
+        {
+            continue;
+        }
+        for (const std::string* output : { &job.m_Output, &job.m_CategoryOutput, &job.m_AccessOutput })
+        {
+            if (!output->empty())
+            {
+                std::fprintf(to, "%s\t%s\n", job.m_Input.c_str(), output->c_str());
+            }
+        }
+    }
+    return exitCode;
+}
+
+int Run(const RunOptions& options, RunStats& stats)
+{
+    METAGEN_ZONE("metagen run");
+    const auto start = std::chrono::steady_clock::now();
+    int exitCode = 0;
+    std::error_code ec;
+    if (options.m_OutputDirectory.empty())
+    {
+        std::fprintf(stderr, "metagen: error: --out-dir is required\n");
+        return 2;
+    }
+    if (!options.m_IsCheckOnly)
+    {
+        fs::create_directories(options.m_OutputDirectory, ec);
+    }
+    const uint64_t seed = OptionsSeed(options);
+    const std::string targetId = MakeIdentifier(options.m_Target);
+    const std::string cachePath = NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".metagen-cache"));
+    std::map<std::string, CacheEntry> cache;
+    if (options.m_UseCache)
+    {
+        METAGEN_ZONE("load cache");
+        cache = LoadCache(cachePath, seed);
+    }
+    std::vector<Job> jobs = NameJobs(options, exitCode);
+    if (!CheckExpectedOutputs(options, jobs))
+    {
+        return 2;
+    }
     jobs.erase
     (
         std::remove_if
@@ -564,7 +715,7 @@ int Run(const RunOptions& options, RunStats& stats)
                              (job.m_AccessOutput.empty() || existingOutputs.count(job.m_AccessOutput) != 0);
         ec.clear();
         auto found = cache.find(job.m_Input);
-        if (!job.m_IsSystems && found != cache.end() && found->second.m_Size == job.m_Size &&
+        if (found != cache.end() && found->second.m_Size == job.m_Size &&
             found->second.m_LastWriteTime == job.m_Time && job.m_OutputExists)
         {
             job.m_IsCacheHit = true;
@@ -698,7 +849,7 @@ int Run(const RunOptions& options, RunStats& stats)
             {
                 continue;
             }
-            for (const SystemDeclaration& system : job.m_Systems)
+            for (const SystemFacts& system : job.m_NewEntry.m_SystemFacts)
             {
                 tables.push_back(BuildSystemAccess(system, job.m_Input, known));
             }
@@ -830,6 +981,21 @@ int Run(const RunOptions& options, RunStats& stats)
             text += line;
             text += job.m_Input;
             text += '\n';
+            for (const SystemFacts& system : job.m_NewEntry.m_SystemFacts)
+            {
+                text += std::string(CACHE_SYSTEM_PREFIX) + std::to_string(system.m_Line) + '\t' + EscapeCacheField(system.m_Namespace) +
+                        '\t' + EscapeCacheField(system.m_Name) + '\n';
+                for (const Attribute& designator : system.m_Designators)
+                {
+                    text += std::string(CACHE_DESIGNATOR_PREFIX) + EscapeCacheField(designator.m_Key) + '\t' +
+                            EscapeCacheField(designator.m_Value) + '\n';
+                }
+                for (const SystemAccessEntry& entry : system.m_Entries)
+                {
+                    text += std::string(CACHE_ENTRY_PREFIX) + EscapeCacheField(entry.m_List) + '\t' + EscapeCacheField(entry.m_Type) +
+                            '\t' + EscapeCacheField(entry.m_Member) + '\n';
+                }
+            }
             for (const CachedType& type : job.m_NewEntry.m_Types)
             {
                 text += '\t' + std::to_string(type.m_Line) + ' ' + (type.m_IsComponent ? std::string(1, CACHE_COMPONENT_MARK) : std::string()) +

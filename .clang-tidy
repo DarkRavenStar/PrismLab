@@ -1,0 +1,8 @@
+# Optional checks, run by `python -I tools/check.py --tidy` (never part of the default run).
+# Positional braces on an aggregate: `{ mesh, passMask }` is the form metagen --lint-components cannot see when the type is
+# not written (an assignment to a dereferenced pointer). Many value types (Vec3, ColorRgba) are written positionally on purpose,
+# so the findings are a WARN, not a failure.
+Checks: '-*,modernize-use-designated-initializers'
+CheckOptions:
+  modernize-use-designated-initializers.IgnoreMacros: true
+  modernize-use-designated-initializers.IgnoreSingleElementAggregates: true

@@ -17,9 +17,12 @@ endif()
 # SceneTables, NodeRecord and LocalTransformComponent are reflected (inspector, JSON). With the entity store backend, the components of
 # entities/EntityComponents.h (and LocalTransformComponent) also get generated component rows (COMPONENTS; engine/entities/ComponentRow.h), and the
 # tagged systems of entities/EntitySystems.cpp get generated registration (SYSTEMS; engine/entities/SystemRaw.h).
+# The singletons of entities/EntityScene.h and entities/EntitySystems.h are inputs too: ENTITIES_SINGLETON() without designators only sets the category, so their
+# pointer and std::vector members are not read, and the category constants come from the generated <header>.category.inl.
 if(PRISMLAB_WITH_ENTITIES)
     metagen_target(
-        prismlab_scene HEADERS Transform.h Scene.h entities/EntityComponents.h SYSTEMS entities/EntitySystems.cpp COMPONENTS
+        prismlab_scene HEADERS Transform.h Scene.h entities/EntityComponents.h entities/EntityScene.h entities/EntitySystems.h SYSTEMS entities/EntitySystems.cpp
+        COMPONENTS
         INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
 else()

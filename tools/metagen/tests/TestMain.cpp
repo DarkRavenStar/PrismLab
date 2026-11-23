@@ -1234,8 +1234,93 @@ void TestAccessReadAndWrite()
     CHECK_FMT(CheckTable(table).empty(), "different components");
 }
 
-// The driver runs the checks over every SYSTEMS input, with the components of its headers, on every run (a system file is
-// never taken from the cache, because the checks need every table), and exits 2 on an error.
+// ENTITIES_SINGLETON() without designators only categorises the type: its members are not read, so pointers, std::vector and const
+// members are fine there. With designators the struct is reflected like any other and the same members are errors.
+void TestCategoryOnlySingleton()
+{
+    const std::string members =
+        "{\n    int* m_Table = nullptr;\n    const int* m_View = nullptr;\n    std::vector<int> m_Rows;\n    const int m_Fixed = 1;\n};\n";
+    const metagen::FileModel plain = metagen::ParseHeader("namespace sim\n{\nECS_SINGLETON()\nstruct QueueSingleton\n" + members + "}\n");
+    CHECK_FMT(plain.m_Diagnostics.empty(), "category-only singleton: %zu diagnostics", plain.m_Diagnostics.size());
+    CHECK_FMT(plain.m_Types.size() == 1 && plain.m_Types[0].m_EntityCategory == "SINGLETON", "one singleton");
+    CHECK_FMT(plain.m_Types.size() == 1 && plain.m_Types[0].m_Fields.empty(), "its members are not read");
+    CHECK_FMT(plain.m_Types.size() == 1 && plain.m_Types[0].QualifiedName() == "sim::QueueSingleton", "qualified name");
+
+    const metagen::FileModel reflected =
+        metagen::ParseHeader("namespace sim\n{\nECS_SINGLETON(.Inspect = true)\nstruct QueueSingleton\n" + members + "}\n");
+    CHECK_FMT(!reflected.m_Diagnostics.empty(), "a singleton with designators is reflected: the pointer member is an error");
+
+    // A component keeps its checks: pointers are still an error there.
+    const metagen::FileModel component =
+        metagen::ParseHeader("namespace sim\n{\nECS_COMPONENT()\nstruct QueueComponent\n" + members + "}\n");
+    CHECK_FMT(!component.m_Diagnostics.empty(), "a component with a pointer member is an error");
+
+    // The text after the closing brace is still checked.
+    const metagen::FileModel noSemicolon =
+        metagen::ParseHeader("namespace sim\n{\nECS_SINGLETON()\nstruct QueueSingleton\n{\n    int* m_Table;\n}\n}\n");
+    CHECK_FMT(!noSemicolon.m_Diagnostics.empty(), "a missing ';' after the body is reported");
+}
+
+// The names of the outputs: --list-outputs prints what a run would write, and --expect-output (what cmake/Metagen.cmake passes)
+// turns a disagreement about a name into an error before anything is written. Two headers with one stem take their include path.
+void TestOutputNames()
+{
+    const fs::path root =
+        fs::temp_directory_path() /
+        ("metagen_names_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path src = root / "src";
+    const fs::path out = root / "out";
+    fs::create_directories(src / "core");
+    fs::create_directories(src / "graph");
+    WriteFileContents(src / "core" / "Types.h", "#pragma once\n");
+    WriteFileContents(src / "graph" / "Types.h", "#pragma once\n");
+    WriteFileContents(src / "Solo.h", "#pragma once\n");
+    WriteFileContents(src / "Sim.cpp", "// no systems\n");
+
+    metagen::RunOptions options;
+    options.m_Inputs = { (src / "core" / "Types.h").string(), (src / "graph" / "Types.h").string(), (src / "Solo.h").string() };
+    options.m_SystemInputs = { (src / "Sim.cpp").string() };
+    options.m_OutputDirectory = out.string();
+    options.m_Target = "names";
+    options.m_IncludeRoot = src.string();
+    options.m_EmitComponents = true;
+
+    std::FILE* listing = std::tmpfile();
+    CHECK_FMT(listing != nullptr, "tmpfile");
+    CHECK_FMT(metagen::ListOutputs(options, listing) == 0, "list-outputs");
+    std::rewind(listing);
+    std::string text;
+    char buffer[512];
+    while (std::fgets(buffer, sizeof(buffer), listing) != nullptr)
+    {
+        text += buffer;
+    }
+    std::fclose(listing);
+    const std::string outText = fs::path(out).lexically_normal().generic_string();
+    for (const char* name : { "core_Types.meta.cpp", "graph_Types.meta.cpp", "Solo.meta.cpp", "Sim.systems.inl", "Sim.access.inl",
+                              "category/core/Types.category.inl", "category/Solo.category.inl" })
+    {
+        CHECK_FMT(text.find(outText + "/" + name + "\n") != std::string::npos, "the listing names %s:\n%s", name, text.c_str());
+    }
+    CHECK_FMT(!fs::exists(out), "listing the outputs creates nothing");
+
+    // The names the build system declared agree: the run goes on. A wrong one (the plain stem for a colliding stem) is an error
+    // that names the input, and nothing is written.
+    options.m_ExpectedOutputs = { { (src / "core" / "Types.h").string(), (out / "core_Types.meta.cpp").string() },
+                                  { (src / "Sim.cpp").string(), (out / "Sim.systems.inl").string() } };
+    metagen::RunStats agreed;
+    CHECK_FMT(metagen::Run(options, agreed) == 0 && fs::exists(out / "core_Types.meta.cpp"), "agreeing names");
+    options.m_ExpectedOutputs = { { (src / "graph" / "Types.h").string(), (out / "Types.meta.cpp").string() } };
+    options.m_OutputDirectory = (root / "out_wrong").string();
+    metagen::RunStats disagreed;
+    CHECK_FMT(metagen::Run(options, disagreed) == 2 && !fs::exists(root / "out_wrong" / "graph_Types.meta.cpp"), "wrong name");
+
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}
+
+// The driver runs the checks over every SYSTEMS input, with the components of its headers, on every run, and exits 2 on an
+// error. A system file that did not change is not parsed again: the facts the checks read come from the cache manifest.
 void TestAccessDriver(const fs::path& goldenDirectory)
 {
     const fs::path root =
@@ -1268,9 +1353,16 @@ void TestAccessDriver(const fs::path& goldenDirectory)
     );
     CHECK_FMT(first.m_Errors >= 1, "counted as an error");
 
-    // Same files again: the system file is parsed again, so the finding stays.
+    // Same files again: nothing is parsed, and the finding stays (it is rebuilt from the cached facts).
     metagen::RunStats second;
-    CHECK_FMT(metagen::Run(options, second) == 2 && second.m_AccessDiagnostics.size() == 1, "the finding survives a warm run");
+    CHECK_FMT(
+        metagen::Run(options, second) == 2 && second.m_AccessDiagnostics.size() == 1 && second.m_ParsedCount == 0 &&
+            second.m_CacheHits == 2,
+        "the finding survives a warm run without parsing: %u parsed, %u hits",
+        second.m_ParsedCount,
+        second.m_CacheHits
+    );
+    CHECK_FMT(second.m_AccessDiagnostics == first.m_AccessDiagnostics, "the cached facts give the same text as the parse");
 
     // Ordering one of them fixes the run.
     const std::string hurtAfterHeal = AccessSystem(
@@ -1279,6 +1371,11 @@ void TestAccessDriver(const fs::path& goldenDirectory)
     WriteFileContents(src / "systems.cpp", includes + heal + hurtAfterHeal + "}\n");
     metagen::RunStats fixed;
     CHECK_FMT(metagen::Run(options, fixed) == 0 && fixed.m_AccessDiagnostics.empty(), "ordered: exit 0");
+    metagen::RunStats fixedWarm;
+    CHECK_FMT(
+        metagen::Run(options, fixedWarm) == 0 && fixedWarm.m_AccessDiagnostics.empty() && fixedWarm.m_ParsedCount == 0,
+        "ordered, warm: exit 0 without parsing"
+    );
 
     // A component no header of the target declares (a typo) is PL0003, because the run has --components.
     WriteFileContents(src / "systems.cpp", includes + AccessSystem("HealSystem", ".Stage = STAGE_SIMULATE, .Write = { Healt }") + "}\n");
@@ -1288,6 +1385,15 @@ void TestAccessDriver(const fs::path& goldenDirectory)
             unknown.m_AccessDiagnostics[0].find("error PL0003") != std::string::npos,
         "unknown component: %zu lines",
         unknown.m_AccessDiagnostics.size()
+    );
+
+    // The typo is found again from the cached facts (the written name and namespace are cached, the component set is not).
+    metagen::RunStats unknownWarm;
+    CHECK_FMT(
+        metagen::Run(options, unknownWarm) == 2 && unknownWarm.m_ParsedCount == 0 &&
+            unknownWarm.m_AccessDiagnostics == unknown.m_AccessDiagnostics,
+        "unknown component, warm: %zu lines",
+        unknownWarm.m_AccessDiagnostics.size()
     );
 
     // Without --components no set is known: metagen does not report the typo (the compiler still rejects it).
@@ -1466,6 +1572,8 @@ TEST_CASE("AccessUnknownComponent") { TestAccessUnknownComponent(); }
 TEST_CASE("AccessSingletonTwoStages") { TestAccessSingletonTwoStages(); }
 TEST_CASE("AccessReadAndWrite") { TestAccessReadAndWrite(); }
 TEST_CASE("AccessRowLists") { TestAccessRowLists(); }
+TEST_CASE("CategoryOnlySingleton") { TestCategoryOnlySingleton(); }
+TEST_CASE("OutputNames") { TestOutputNames(); }
 TEST_CASE("AccessDriver") { TestAccessDriver(TestsDirectory() / "golden"); }
 TEST_CASE("AccessFromParameterTypes") { TestAccessFromParameterTypes(); }
 TEST_CASE("AccessCheckOverParameterTypes") { TestAccessCheckOverParameterTypes(); }

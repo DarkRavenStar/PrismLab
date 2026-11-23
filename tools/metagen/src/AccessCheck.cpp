@@ -313,7 +313,29 @@ std::vector<SystemAccessEntry> AccessEntriesOf(const SystemDeclaration& system)
     return entries;
 }
 
+SystemFacts FactsOf(const SystemDeclaration& system)
+{
+    SystemFacts facts;
+    facts.m_Name = system.m_Name;
+    facts.m_Namespace = system.m_Namespace;
+    facts.m_Line = system.m_Line;
+    for (const Attribute& designator : system.m_Designators)
+    {
+        if (designator.m_Key == "Name" || designator.m_Key == "Stage" || designator.m_Key == "After" || designator.m_Key == "Before")
+        {
+            facts.m_Designators.push_back(designator);
+        }
+    }
+    facts.m_Entries = AccessEntriesOf(system);
+    return facts;
+}
+
 SystemAccess BuildSystemAccess(const SystemDeclaration& system, const std::string& file, const std::set<std::string>* knownComponents)
+{
+    return BuildSystemAccess(FactsOf(system), file, knownComponents);
+}
+
+SystemAccess BuildSystemAccess(const SystemFacts& system, const std::string& file, const std::set<std::string>* knownComponents)
 {
     SystemAccess table;
     table.m_Name = system.QualifiedName();
@@ -339,7 +361,7 @@ SystemAccess BuildSystemAccess(const SystemDeclaration& system, const std::strin
             table.m_Before = NameList(designator.m_Value);
         }
     }
-    for (const SystemAccessEntry& entry : AccessEntriesOf(system))
+    for (const SystemAccessEntry& entry : system.m_Entries)
     {
         const std::string& list = entry.m_List;
         if (list == LIST_DESTROY)

@@ -509,7 +509,8 @@ def invoke(preset, args, cwd, info=None, timeout=None):
     `timeout` (seconds): the whole process tree is killed after it and the code is EXIT_TIMEOUT with a final line saying so."""
     info = info or resolve(preset)
     if info["wsl"]:
-        script = f"cd {shlex.quote(wsl_path(cwd))} && " + " ".join(shlex.quote(a) for a in args)
+        # No display variables: a Linux test must not open a window on the Windows desktop through WSLg.
+        script = f"unset DISPLAY WAYLAND_DISPLAY; cd {shlex.quote(wsl_path(cwd))} && " + " ".join(shlex.quote(a) for a in args)
         command = ["wsl", "-d", info["wsl"], "--", "bash", "-c", script]
     elif info["vsdev"]:
         command = ["cmd", "/c", str(VSDEV), *args]
