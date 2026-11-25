@@ -261,6 +261,23 @@ namespace
 			"mistakes: %s",
 			rules(mistakes).c_str()
 		);
+		// lint-ok also covers the next line, but only from a comment that is alone on its line.
+		const std::string commentAbove = "namespace game\n{\nvoid F()\n{\n"
+										 "    // lint-ok: the test needs a local\n"
+										 "    LightComponent skipped;\n"
+										 "}\n}\n";
+		CHECK_FMT(rules(commentAbove).empty(), "lint-ok on the line above: %s", rules(commentAbove).c_str());
+		const std::string twoAbove = "namespace game\n{\nvoid F()\n{\n"
+									 "    // lint-ok: too far from the declaration\n"
+									 "\n"
+									 "    LightComponent reported;\n"
+									 "}\n}\n";
+		CHECK_FMT(rules(twoAbove) == "7:named-value ", "lint-ok two lines above: %s", rules(twoAbove).c_str());
+		const std::string trailing = "namespace game\n{\nvoid F()\n{\n"
+									 "    LightComponent skipped;  // lint-ok: covers this line only\n"
+									 "    LightComponent reported;\n"
+									 "}\n}\n";
+		CHECK_FMT(rules(trailing) == "6:named-value ", "lint-ok after code above: %s", rules(trailing).c_str());
 		// Another namespace's type of the same name is not the marked one, unless the file uses game.
 		const std::string other = "namespace tests\n{\nstruct LightComponent\n{\n    int m_Value = 0;\n};\n"
 								  "void F() { LightComponent light{ 1 }; }\n}\n";

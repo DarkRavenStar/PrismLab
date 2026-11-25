@@ -14,7 +14,9 @@
 //   named-value        `LightComponent light{ ... };` / `LightComponent light;` / `LightComponent light = ...;`: a component
 //                      held in a variable or member outside the entity store
 //   outside-creation   `LightComponent{ .m_Type = ... }` that is not an argument of a creation call
-// A line that carries the comment `lint-ok: <why>` is skipped. A type marked with `.CreationLintExempt = "<why>"`
+// A finding on line N is skipped when line N holds `lint-ok: <why>`, or when line N-1 is a // comment alone on its line
+// that holds it (so the formatter can wrap a long line without losing the marker). A comment two lines above does not
+// count, and a trailing comment after code covers only its own line. A type marked with `.CreationLintExempt = "<why>"`
 // (a meta::Struct designator) is also a plain value of non-entity store code: only positional-braces and parenthesised apply.
 //
 // How a name is matched: by the namespaces the file is in, its `using namespace` lines and the qualifier written before
@@ -50,7 +52,8 @@ namespace metagen
 			return out;
 		}
 
-		// The 1-based lines whose text holds `lint-ok:` (the lexer drops comments, so the raw text is searched).
+		// The 1-based lines that a `lint-ok:` covers: the line that holds it, and also the next line when the holding line
+		// is only a // comment (the lexer drops comments, so the raw text is searched).
 		std::set<uint32_t> LintOkLines(std::string_view text)
 		{
 			std::set<uint32_t> lines;
@@ -60,9 +63,16 @@ namespace metagen
 			{
 				if (i == text.size() || text[i] == '\n')
 				{
-					if (text.substr(lineBegin, i - lineBegin).find(LINT_OK) != std::string_view::npos)
+					const std::string_view content = text.substr(lineBegin, i - lineBegin);
+					if (content.find(LINT_OK) != std::string_view::npos)
 					{
 						lines.insert(line);
+
+						// The line holds the marker, so it has a first non-blank character.
+						if (content.substr(content.find_first_not_of(" \t")).starts_with("//"))
+						{
+							lines.insert(line + 1);
+						}
 					}
 					++line;
 					lineBegin = i + 1;
@@ -465,7 +475,8 @@ namespace metagen
 			std::fprintf
 			(
 				stderr,
-				"metagen --lint-components: %zu finding(s) in %zu file(s); a line may carry // lint-ok: <why>\n",
+				"metagen --lint-components: %zu finding(s) in %zu file(s); a line, or a comment line above it, may carry "
+				"// lint-ok: <why>\n",
 				findings,
 				options.m_Files.size()
 			);
