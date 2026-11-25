@@ -10,10 +10,16 @@
 
 namespace render
 {
-// Reads `<directory>/<fileName>` whole into `out` (replacing its contents). False, with `out` untouched, when the file cannot be read.
-bool ReadShaderBlob(const char* directory, const char* fileName, std::vector<u8>& out);
+	// Reads `<directory>/<fileName>` whole into `out` (replacing its contents). False, with `out` untouched, when the file cannot be read.
+	bool ReadShaderBlob(const char* directory, const char* fileName, std::vector<u8>& out);
 
-// Reads the SPIR-V and DXIL blobs of one entry point: `<directory>/<shader>.<entry>.spv` and `.dxil`
-// (for example shader "Particles", entry "CSSimulate"). False when either is missing.
-bool ReadShaderBlobPair(const char* directory, const char* shader, const char* entry, std::vector<u8>& spirv, std::vector<u8>& dxil);
-}  // namespace render
+	// Reads the SPIR-V and DXIL blobs of one entry point: `<directory>/<shader>.<entry>.spv` and `.dxil`
+	// (for example shader "Particles", entry "CSSimulate"). False when either is missing.
+	bool ReadShaderBlobPair(
+		const char* directory,
+		const char* shader,
+		const char* entry,
+		std::vector<u8>& spirv,
+		std::vector<u8>& dxil
+	);
+} // namespace render

@@ -21,64 +21,64 @@
 
 namespace render
 {
-// Working arrays of ExecuteFrameGraph, kept across frames so a steady frame allocates nothing (cleared, never freed).
-struct FrameGraphExecutorScratch
-{
-    std::vector<u8> m_NeedsMemory;  // per pool slot: loaded, stored, sampled or read back this frame
-    std::vector<u64> m_SlotBytes;  // aliasing tier: per pool slot, the memory requirements
-    std::vector<u64> m_SlotAlignments;
-    std::vector<TextureDesc> m_SlotDescs;
-    std::vector<u64> m_SlotOffsets;  // aliasing tier: per pool slot, its offset in the block
-    std::vector<ResourceTransition> m_Transitions;  // planned barriers: one compiled pass's rows, resolved to device handles
-    FrameGraphAliasingPlan m_AliasingPlan;  // aliasing tier: PlanAliasing's output, reused each frame
-    FrameGraphAliasingScratch m_AliasingScratch;  // and its working arrays
-    std::vector<u32> m_ReleasedSlots;  // TrimGpuPool: the pool slots TrimPool released
-};
+	// Working arrays of ExecuteFrameGraph, kept across frames so a steady frame allocates nothing (cleared, never freed).
+	struct FrameGraphExecutorScratch
+	{
+		std::vector<u8> m_NeedsMemory; // per pool slot: loaded, stored, sampled or read back this frame
+		std::vector<u64> m_SlotBytes; // aliasing tier: per pool slot, the memory requirements
+		std::vector<u64> m_SlotAlignments;
+		std::vector<TextureDesc> m_SlotDescs;
+		std::vector<u64> m_SlotOffsets; // aliasing tier: per pool slot, its offset in the block
+		std::vector<ResourceTransition>
+			m_Transitions; // planned barriers: one compiled pass's rows, resolved to device handles
+		FrameGraphAliasingPlan m_AliasingPlan; // aliasing tier: PlanAliasing's output, reused each frame
+		FrameGraphAliasingScratch m_AliasingScratch; // and its working arrays
+		std::vector<u32> m_ReleasedSlots; // TrimGpuPool: the pool slots TrimPool released
+	};
 
-// The GPU textures of the pool slots, parallel to FrameGraphPool::m_Slots.
-struct FrameGraphGpuPool
-{
-    std::vector<TextureHandle> m_Textures;
-    std::vector<FrameGraphTextureDesc> m_Descs;  // what each texture was created for
-    std::vector<u8> m_IsTransient;  // created as a transient attachment (never leaves the render pass)
-    // Aliasing tier: the slots that need memory share one block (offsets from PlanAliasing); rebuilt when the plan changes.
-    AliasingBlock m_Block;
-    std::vector<u64> m_BlockOffsets;  // per slot, the placement the textures were created at
-    u64 m_UnaliasedBytes = 0;  // what the aliased slots would take as separate allocations
-    u64 m_AliasedBytes = 0;  // the block
-    std::vector<std::string> m_DebugNames;  // keeps the names alive
-    FrameGraphExecutorScratch m_Scratch;
-};
+	// The GPU textures of the pool slots, parallel to FrameGraphPool::m_Slots.
+	struct FrameGraphGpuPool
+	{
+		std::vector<TextureHandle> m_Textures;
+		std::vector<FrameGraphTextureDesc> m_Descs; // what each texture was created for
+		std::vector<u8> m_IsTransient; // created as a transient attachment (never leaves the render pass)
+		// Aliasing tier: the slots that need memory share one block (offsets from PlanAliasing); rebuilt when the plan changes.
+		AliasingBlock m_Block;
+		std::vector<u64> m_BlockOffsets; // per slot, the placement the textures were created at
+		u64 m_UnaliasedBytes = 0; // what the aliased slots would take as separate allocations
+		u64 m_AliasedBytes = 0; // the block
+		std::vector<std::string> m_DebugNames; // keeps the names alive
+		FrameGraphExecutorScratch m_Scratch;
+	};
 
-struct FrameGraphExecuteResult
-{
-    bool m_Ok = false;
-    // Every readback pass's texture, in plan order. EndFrame copies one texture to the CPU; a frame with several readbacks
-    // copies m_ReadbackTexture (the last) and the caller reads the others in later frames.
-    std::vector<TextureHandle> m_ReadbackTextures;
-    TextureHandle m_ReadbackTexture;  // the last of m_ReadbackTextures, null when there was none
-    u32 m_PreparedPassCount = 0;  // prepare callbacks that ran this frame (one job each when there is a job system)
-};
+	struct FrameGraphExecuteResult
+	{
+		bool m_Ok = false;
+		// Every readback pass's texture, in plan order. EndFrame copies one texture to the CPU; a frame with several readbacks
+		// copies m_ReadbackTexture (the last) and the caller reads the others in later frames.
+		std::vector<TextureHandle> m_ReadbackTextures;
+		TextureHandle m_ReadbackTexture; // the last of m_ReadbackTextures, null when there was none
+		u32 m_PreparedPassCount = 0; // prepare callbacks that ran this frame (one job each when there is a job system)
+	};
 
-// Imported textures carry their handle in FrameGraphTextureRecord::m_ExternalHandle.
-u64 PackTextureHandle(TextureHandle handle);
-TextureHandle UnpackTextureHandle(u64 userData);
-// The same for imported buffers (ImportBuffer's `externalHandle`).
-u64 PackBufferHandle(BufferHandle handle);
-BufferHandle UnpackBufferHandle(u64 userData);
-// Inside a pass callback: the GPU object behind a graph handle (a pool slot's texture, an imported texture or buffer).
-TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
-BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
+	// Imported textures carry their handle in FrameGraphTextureRecord::m_ExternalHandle.
+	u64 PackTextureHandle(TextureHandle handle);
+	TextureHandle UnpackTextureHandle(u64 userData);
+	// The same for imported buffers (ImportBuffer's `externalHandle`).
+	u64 PackBufferHandle(BufferHandle handle);
+	BufferHandle UnpackBufferHandle(u64 userData);
+	// Inside a pass callback: the GPU object behind a graph handle (a pool slot's texture, an imported texture or buffer).
+	TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
+	BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
 
-FrameGraphExecuteResult ExecuteFrameGraph
-(
-    const FrameGraph& graph,
-    FrameGraphPool& pool,
-    FrameGraphGpuPool& gpuPool,
-    Device& device,
-    const RenderContext& context
-);
-// TrimPool, then destroys the GPU textures of the released slots.
-void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device);
-void DestroyGpuPool(FrameGraphGpuPool& gpuPool, Device& device);
-}  // namespace render
+	FrameGraphExecuteResult ExecuteFrameGraph(
+		const FrameGraph& graph,
+		FrameGraphPool& pool,
+		FrameGraphGpuPool& gpuPool,
+		Device& device,
+		const RenderContext& context
+	);
+	// TrimPool, then destroys the GPU textures of the released slots.
+	void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device);
+	void DestroyGpuPool(FrameGraphGpuPool& gpuPool, Device& device);
+} // namespace render

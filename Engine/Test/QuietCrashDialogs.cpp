@@ -11,28 +11,28 @@
 
 namespace
 {
-    struct QuietCrashDialogs
-    {
-        QuietCrashDialogs()
-        {
-            // No Windows Error Reporting box after a crash and no "insert a disk" box; child processes inherit the mode.
-            SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+	struct QuietCrashDialogs
+	{
+		QuietCrashDialogs()
+		{
+			// No Windows Error Reporting box after a crash and no "insert a disk" box; child processes inherit the mode.
+			SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 
-            // abort() still prints its message and exits with code 3, but does not call Windows Error Reporting.
-            _set_abort_behavior(0, _CALL_REPORTFAULT);
+			// abort() still prints its message and exits with code 3, but does not call Windows Error Reporting.
+			_set_abort_behavior(0, _CALL_REPORTFAULT);
 
-            // Debug C runtime asserts, errors and warnings go to stderr and the debugger, not to a message box.
-            // In release builds these calls are empty macros.
-            _CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
-            _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDERR);
-            _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
-            _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
-            _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
-            _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
-        }
-    };
+			// Debug C runtime asserts, errors and warnings go to stderr and the debugger, not to a message box.
+			// In release builds these calls are empty macros.
+			_CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+			_CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDERR);
+			_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+			_CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
+			_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+			_CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+		}
+	};
 
-    // Constructed before main() in every test executable.
-    const QuietCrashDialogs installQuietCrashDialogs;
+	// Constructed before main() in every test executable.
+	const QuietCrashDialogs installQuietCrashDialogs;
 }
 #endif

@@ -23,25 +23,25 @@ struct SDL_Texture;
 
 namespace editor
 {
-constexpr u32 STRESS_PICTURE_WIDTH = 640;
-constexpr u32 STRESS_PICTURE_HEIGHT = 360;  // 16:9, the aspect the panel's camera is built for
+	constexpr u32 STRESS_PICTURE_WIDTH = 640;
+	constexpr u32 STRESS_PICTURE_HEIGHT = 360; // 16:9, the aspect the panel's camera is built for
 
-struct StressGpu
-{
-    bool m_HasTriedCreate = false;  // creation was attempted (a failure is not retried every frame)
-    bool m_IsReady = false;
-    render::RenderContext m_Context;  // set by the application before the first UpdateStressGpu
-    render::Device m_Device;
-    render::ShaderBlobs m_ShaderBlobs;
-    render::Renderer m_Renderer;
-    u32 m_RendererInstanceCount = 0;  // the instance count the renderer's GPU tables were built for
-    SDL_Texture* m_Texture = nullptr;
-    std::vector<u8> m_Pixels;
-    render::FrameStats m_Stats;  // the renderer's own numbers for the last picture (draws, GPU time)
-    u32 m_PictureCount = 0;
-};
+	struct StressGpu
+	{
+		bool m_HasTriedCreate = false; // creation was attempted (a failure is not retried every frame)
+		bool m_IsReady = false;
+		render::RenderContext m_Context; // set by the application before the first UpdateStressGpu
+		render::Device m_Device;
+		render::ShaderBlobs m_ShaderBlobs;
+		render::Renderer m_Renderer;
+		u32 m_RendererInstanceCount = 0; // the instance count the renderer's GPU tables were built for
+		SDL_Texture* m_Texture = nullptr;
+		std::vector<u8> m_Pixels;
+		render::FrameStats m_Stats; // the renderer's own numbers for the last picture (draws, GPU time)
+		u32 m_PictureCount = 0;
+	};
 
-// Renders one picture of `panel`'s scene and returns the texture (nullptr without a GPU, or while the panel has no scene).
-SDL_Texture* UpdateStressGpu(StressGpu& gpu, SDL_Renderer* renderer, StressPanel& panel);
-void DestroyStressGpu(StressGpu& gpu);
-}  // namespace editor
+	// Renders one picture of `panel`'s scene and returns the texture (nullptr without a GPU, or while the panel has no scene).
+	SDL_Texture* UpdateStressGpu(StressGpu& gpu, SDL_Renderer* renderer, StressPanel& panel);
+	void DestroyStressGpu(StressGpu& gpu);
+} // namespace editor

@@ -14,21 +14,21 @@
 
 namespace platform
 {
-    // Suffix of the temporary file written next to the target.
-    constexpr const char* ATOMIC_WRITE_TEMPORARY_SUFFIX = ".tmp";
+	// Suffix of the temporary file written next to the target.
+	constexpr const char* ATOMIC_WRITE_TEMPORARY_SUFFIX = ".tmp";
 
-    // Writes `bytes` to `<path>.tmp`, flushes it to the disk, then renames it over `path` (Windows: MoveFileExW with
-    // REPLACE_EXISTING and WRITE_THROUGH; elsewhere rename). `path` is UTF-8. Returns:
-    //   OK                the target holds the new bytes;
-    //   INVALID_ARGUMENT  empty path;
-    //   NOT_FOUND         the folder does not exist;
-    //   PERMISSION_DENIED the temporary file or the replace was refused (read-only target, another program holds it open
-    //                     without share-delete, e.g. an editor or a virus scanner);
-    //   IO_ERROR          write, flush or close failed (disk full).
-    // On any failure before the replace the temporary file is removed and the target is untouched. When only the replace
-    // fails the temporary file stays, so the new content is not lost; the old target is untouched.
-    PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes);
+	// Writes `bytes` to `<path>.tmp`, flushes it to the disk, then renames it over `path` (Windows: MoveFileExW with
+	// REPLACE_EXISTING and WRITE_THROUGH; elsewhere rename). `path` is UTF-8. Returns:
+	//   OK                the target holds the new bytes;
+	//   INVALID_ARGUMENT  empty path;
+	//   NOT_FOUND         the folder does not exist;
+	//   PERMISSION_DENIED the temporary file or the replace was refused (read-only target, another program holds it open
+	//                     without share-delete, e.g. an editor or a virus scanner);
+	//   IO_ERROR          write, flush or close failed (disk full).
+	// On any failure before the replace the temporary file is removed and the target is untouched. When only the replace
+	// fails the temporary file stays, so the new content is not lost; the old target is untouched.
+	PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes);
 
-    // The same for text: no copy into a byte vector first.
-    PlatformStatus WriteFileAtomically(const char* path, std::string_view text);
-}  // namespace platform
+	// The same for text: no copy into a byte vector first.
+	PlatformStatus WriteFileAtomically(const char* path, std::string_view text);
+} // namespace platform

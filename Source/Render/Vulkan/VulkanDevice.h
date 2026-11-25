@@ -19,381 +19,404 @@
 #include "VulkanLoader.h"
 
 #include "Core/BasicTypes.h"
-#include "Core/VulkanAllocationCallbacks.h"  // after the Vulkan headers (VulkanLoader.h)
+#include "Core/VulkanAllocationCallbacks.h" // after the Vulkan headers (VulkanLoader.h)
 
 namespace OffsetAllocator
 {
-class Allocator;
-}  // namespace OffsetAllocator
+	class Allocator;
+} // namespace OffsetAllocator
 
 VK_DEFINE_HANDLE(VmaAllocator)
 VK_DEFINE_HANDLE(VmaAllocation)
 
 namespace render
 {
-namespace vulkan
-{
-constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u;  // uniform pushes of one frame
-constexpr u32 UNIFORM_SECTION_BYTES = 4096;  // range of each dynamic uniform descriptor (the size SDL GPU uses)
-constexpr u32 CACHED_DESCRIPTOR_SETS = 4096;
-constexpr u32 FRAME_DESCRIPTOR_SETS = 4096;
-constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
-constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS;  // frame begin/end, then begin/end per scope
+	namespace vulkan
+	{
+		constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u; // uniform pushes of one frame
+		constexpr u32 UNIFORM_SECTION_BYTES = 4096; // range of each dynamic uniform descriptor (the size SDL GPU uses)
+		constexpr u32 CACHED_DESCRIPTOR_SETS = 4096;
+		constexpr u32 FRAME_DESCRIPTOR_SETS = 4096;
+		constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
+		constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS; // frame begin/end, then begin/end per scope
 
-enum class SamplerType : u8
-{
-    NONE,
-    NEAREST_CLAMP,  // sampled depth (shadow maps, Hi-Z build) and compute-written float data (Hi-Z levels): exact texels
-    LINEAR_REPEAT,  // model images (glTF default wrap)
-    LINEAR_REPEAT_MIPS,
-    LINEAR_CLAMP,  // environment, lookup tables, frame-graph targets
-    LINEAR_CLAMP_MIPS,
-    SAMPLER_TYPE_COUNT,
-};
+		enum class SamplerType : u8
+		{
+			NONE,
+			NEAREST_CLAMP, // sampled depth (shadow maps, Hi-Z build) and compute-written float data (Hi-Z levels): exact texels
+			LINEAR_REPEAT, // model images (glTF default wrap)
+			LINEAR_REPEAT_MIPS,
+			LINEAR_CLAMP, // environment, lookup tables, frame-graph targets
+			LINEAR_CLAMP_MIPS,
+			SAMPLER_TYPE_COUNT,
+		};
 
-struct VulkanBuffer
-{
-    VkBuffer m_Buffer = VK_NULL_HANDLE;
-    VmaAllocation m_Allocation = nullptr;
-    VkDeviceAddress m_Address = 0;
-    u32 m_BindlessIndex = INVALID_BINDLESS_INDEX;
-    u32 m_BindlessMetadata = 0;  // OffsetAllocator node of the heap slot (needed to free it)
-};
+		struct VulkanBuffer
+		{
+			VkBuffer m_Buffer = VK_NULL_HANDLE;
+			VmaAllocation m_Allocation = nullptr;
+			VkDeviceAddress m_Address = 0;
+			u32 m_BindlessIndex = INVALID_BINDLESS_INDEX;
+			u32 m_BindlessMetadata = 0; // OffsetAllocator node of the heap slot (needed to free it)
+		};
 
-struct VulkanTexture
-{
-    VkImage m_Image = VK_NULL_HANDLE;
-    VkImageView m_View = VK_NULL_HANDLE;  // sampling: 2D or cube, every mip
-    VkImageView m_AttachmentView = VK_NULL_HANDLE;  // render target: 2D, mip 0, layer 0 (same as m_View when that fits)
-    VmaAllocation m_Allocation = nullptr;
-    VkImageLayout m_Layout = VK_IMAGE_LAYOUT_UNDEFINED;  // tracked current layout of every subresource
-    VkImageLayout m_RestingLayout = VK_IMAGE_LAYOUT_UNDEFINED;  // layout between passes
-    VkImageAspectFlags m_Aspect = 0;
-    VkFormat m_Format = VK_FORMAT_UNDEFINED;
-    u32 m_LayerCount = 1;
-    u32 m_BindlessIndex = INVALID_BINDLESS_INDEX;
-    u32 m_BindlessMetadata = 0;
-    SamplerType m_SamplerType = SamplerType::NONE;
-    bool m_IsAliased = false;  // memory belongs to an aliasing block (not freed with the image)
-    // Aliased storage textures: the frame (VulkanDevice::m_FrameIndex) of the last storage write. The first write of a frame
-    // discards the old contents (another image may have used the memory since).
-    u64 m_StorageWriteFrame = 0;
-};
+		struct VulkanTexture
+		{
+			VkImage m_Image = VK_NULL_HANDLE;
+			VkImageView m_View = VK_NULL_HANDLE; // sampling: 2D or cube, every mip
+			VkImageView m_AttachmentView =
+				VK_NULL_HANDLE; // render target: 2D, mip 0, layer 0 (same as m_View when that fits)
+			VmaAllocation m_Allocation = nullptr;
+			VkImageLayout m_Layout = VK_IMAGE_LAYOUT_UNDEFINED; // tracked current layout of every subresource
+			VkImageLayout m_RestingLayout = VK_IMAGE_LAYOUT_UNDEFINED; // layout between passes
+			VkImageAspectFlags m_Aspect = 0;
+			VkFormat m_Format = VK_FORMAT_UNDEFINED;
+			u32 m_LayerCount = 1;
+			u32 m_BindlessIndex = INVALID_BINDLESS_INDEX;
+			u32 m_BindlessMetadata = 0;
+			SamplerType m_SamplerType = SamplerType::NONE;
+			bool m_IsAliased = false; // memory belongs to an aliasing block (not freed with the image)
+			// Aliased storage textures: the frame (VulkanDevice::m_FrameIndex) of the last storage write. The first write of a frame
+			// discards the old contents (another image may have used the memory since).
+			u64 m_StorageWriteFrame = 0;
+		};
 
-struct VulkanShader
-{
-    VkShaderModule m_Module = VK_NULL_HANDLE;
-    char m_EntryPoint[64] = {};
-    u32 m_SamplerCount = 0;
-    u32 m_StorageBufferCount = 0;
-    u32 m_UniformBufferCount = 0;
-};
+		struct VulkanShader
+		{
+			VkShaderModule m_Module = VK_NULL_HANDLE;
+			char m_EntryPoint[64] = {};
+			u32 m_SamplerCount = 0;
+			u32 m_StorageBufferCount = 0;
+			u32 m_UniformBufferCount = 0;
+		};
 
-// Set indices of the compat layouts (SDL GPU convention).
-enum CompatSet : u32
-{
-    COMPAT_SET_VERTEX_RESOURCES = 0,
-    COMPAT_SET_VERTEX_UNIFORMS = 1,
-    COMPAT_SET_FRAGMENT_RESOURCES = 2,
-    COMPAT_SET_FRAGMENT_UNIFORMS = 3,
-    COMPAT_SET_COUNT = 4,
-};
+		// Set indices of the compat layouts (SDL GPU convention).
+		enum CompatSet : u32
+		{
+			COMPAT_SET_VERTEX_RESOURCES = 0,
+			COMPAT_SET_VERTEX_UNIFORMS = 1,
+			COMPAT_SET_FRAGMENT_RESOURCES = 2,
+			COMPAT_SET_FRAGMENT_UNIFORMS = 3,
+			COMPAT_SET_COUNT = 4,
+		};
 
-enum ComputeSet : u32
-{
-    COMPUTE_SET_READ_ONLY = 0,
-    COMPUTE_SET_READ_WRITE = 1,
-    COMPUTE_SET_UNIFORMS = 2,
-    COMPUTE_SET_COUNT = 3,
-};
+		enum ComputeSet : u32
+		{
+			COMPUTE_SET_READ_ONLY = 0,
+			COMPUTE_SET_READ_WRITE = 1,
+			COMPUTE_SET_UNIFORMS = 2,
+			COMPUTE_SET_COUNT = 3,
+		};
 
-// What one set layout holds, in binding order (combined image samplers, storage images, storage buffers, dynamic uniform
-// buffers): the SPIR-V numbering SDL GPU uses inside each set.
-struct SetLayoutKey
-{
-    u32 m_SamplerCount = 0;
-    u32 m_StorageImageCount = 0;  // compute read-write set: storage textures before the read-write buffers
-    u32 m_StorageBufferCount = 0;
-    u32 m_UniformCount = 0;
-    VkShaderStageFlags m_Stages = 0;
-};
+		// What one set layout holds, in binding order (combined image samplers, storage images, storage buffers, dynamic uniform
+		// buffers): the SPIR-V numbering SDL GPU uses inside each set.
+		struct SetLayoutKey
+		{
+			u32 m_SamplerCount = 0;
+			u32 m_StorageImageCount = 0; // compute read-write set: storage textures before the read-write buffers
+			u32 m_StorageBufferCount = 0;
+			u32 m_UniformCount = 0;
+			VkShaderStageFlags m_Stages = 0;
+		};
 
-struct SetLayoutEntry
-{
-    SetLayoutKey m_Key;
-    VkDescriptorSetLayout m_Layout = VK_NULL_HANDLE;
-    VkDescriptorSet m_UniformSet = VK_NULL_HANDLE;  // uniform-only layouts: one set over the frame-data ring, written once
-};
+		struct SetLayoutEntry
+		{
+			SetLayoutKey m_Key;
+			VkDescriptorSetLayout m_Layout = VK_NULL_HANDLE;
+			VkDescriptorSet m_UniformSet =
+				VK_NULL_HANDLE; // uniform-only layouts: one set over the frame-data ring, written once
+		};
 
-struct VulkanGraphicsPipeline
-{
-    VkPipeline m_Pipeline = VK_NULL_HANDLE;
-    VkPipelineLayout m_Layout = VK_NULL_HANDLE;
-    u32 m_SetLayouts[COMPAT_SET_COUNT] = {};  // indices into VulkanDevice::m_SetLayouts
-    SetLayoutKey m_SetKeys[COMPAT_SET_COUNT];
-    bool m_IsBindless = false;
-};
+		struct VulkanGraphicsPipeline
+		{
+			VkPipeline m_Pipeline = VK_NULL_HANDLE;
+			VkPipelineLayout m_Layout = VK_NULL_HANDLE;
+			u32 m_SetLayouts[COMPAT_SET_COUNT] = {}; // indices into VulkanDevice::m_SetLayouts
+			SetLayoutKey m_SetKeys[COMPAT_SET_COUNT];
+			bool m_IsBindless = false;
+		};
 
-struct VulkanComputePipeline
-{
-    VkPipeline m_Pipeline = VK_NULL_HANDLE;
-    VkPipelineLayout m_Layout = VK_NULL_HANDLE;
-    u32 m_SetLayouts[COMPUTE_SET_COUNT] = {};
-    SetLayoutKey m_SetKeys[COMPUTE_SET_COUNT];
-};
+		struct VulkanComputePipeline
+		{
+			VkPipeline m_Pipeline = VK_NULL_HANDLE;
+			VkPipelineLayout m_Layout = VK_NULL_HANDLE;
+			u32 m_SetLayouts[COMPUTE_SET_COUNT] = {};
+			SetLayoutKey m_SetKeys[COMPUTE_SET_COUNT];
+		};
 
-// A descriptor set written once for one tuple of resources (Aaltonen: immutable bind groups), reused every frame.
-struct CachedDescriptorSet
-{
-    u32 m_SetLayout = 0;
-    u32 m_ResourceCount = 0;
-    // Packed handles in binding order: sampled textures, storage textures, buffers; then the samplers of the sampled textures.
-    u64 m_Resources[2 * MAX_BOUND_TEXTURES + MAX_BOUND_STORAGE_TEXTURES + MAX_BOUND_STORAGE_BUFFERS] = {};
-    VkDescriptorSet m_Set = VK_NULL_HANDLE;
-};
+		// A descriptor set written once for one tuple of resources (Aaltonen: immutable bind groups), reused every frame.
+		struct CachedDescriptorSet
+		{
+			u32 m_SetLayout = 0;
+			u32 m_ResourceCount = 0;
+			// Packed handles in binding order: sampled textures, storage textures, buffers; then the samplers of the sampled textures.
+			u64 m_Resources[2 * MAX_BOUND_TEXTURES + MAX_BOUND_STORAGE_TEXTURES + MAX_BOUND_STORAGE_BUFFERS] = {};
+			VkDescriptorSet m_Set = VK_NULL_HANDLE;
+		};
 
-// Objects whose last use may still be in the recorded command buffer: destroyed after the frame's wait.
-struct DeferredDestroy
-{
-    VkBuffer m_Buffer = VK_NULL_HANDLE;
-    VkImage m_Image = VK_NULL_HANDLE;
-    VkImageView m_Views[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
-    VmaAllocation m_Allocation = nullptr;
-    VkPipeline m_Pipeline = VK_NULL_HANDLE;
-    VkPipelineLayout m_PipelineLayout = VK_NULL_HANDLE;
-    VkShaderModule m_Module = VK_NULL_HANDLE;
-    VkDescriptorSet m_CachedSet = VK_NULL_HANDLE;
-    VkSampler m_Sampler = VK_NULL_HANDLE;
-    VmaAllocation m_AliasingBlock = nullptr;  // freed after the images placed in it
-    // Bindless heap slots, freed with the image or buffer: a slot reused at once would let a resource created later in the
-    // same frame rewrite a descriptor that recorded commands still read (the heap is UPDATE_AFTER_BIND, not
-    // UPDATE_UNUSED_WHILE_PENDING).
-    u32 m_TextureSlot = INVALID_BINDLESS_INDEX;
-    u32 m_TextureSlotMetadata = 0;  // OffsetAllocator node of the slot
-    u32 m_BufferSlot = INVALID_BINDLESS_INDEX;
-    u32 m_BufferSlotMetadata = 0;
-};
+		// Objects whose last use may still be in the recorded command buffer: destroyed after the frame's wait.
+		struct DeferredDestroy
+		{
+			VkBuffer m_Buffer = VK_NULL_HANDLE;
+			VkImage m_Image = VK_NULL_HANDLE;
+			VkImageView m_Views[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
+			VmaAllocation m_Allocation = nullptr;
+			VkPipeline m_Pipeline = VK_NULL_HANDLE;
+			VkPipelineLayout m_PipelineLayout = VK_NULL_HANDLE;
+			VkShaderModule m_Module = VK_NULL_HANDLE;
+			VkDescriptorSet m_CachedSet = VK_NULL_HANDLE;
+			VkSampler m_Sampler = VK_NULL_HANDLE;
+			VmaAllocation m_AliasingBlock = nullptr; // freed after the images placed in it
+			// Bindless heap slots, freed with the image or buffer: a slot reused at once would let a resource created later in the
+			// same frame rewrite a descriptor that recorded commands still read (the heap is UPDATE_AFTER_BIND, not
+			// UPDATE_UNUSED_WHILE_PENDING).
+			u32 m_TextureSlot = INVALID_BINDLESS_INDEX;
+			u32 m_TextureSlotMetadata = 0; // OffsetAllocator node of the slot
+			u32 m_BufferSlot = INVALID_BINDLESS_INDEX;
+			u32 m_BufferSlotMetadata = 0;
+		};
 
-// State recorded per stage between draws: what is bound, and whether the descriptor sets must be rebuilt.
-struct StageBindings
-{
-    BufferHandle m_StorageBuffers[MAX_BOUND_STORAGE_BUFFERS];
-    TextureHandle m_Textures[MAX_BOUND_TEXTURES];
-    SamplerHandle m_Samplers[MAX_BOUND_TEXTURES];  // per texture slot; invalid = the texture's own sampler kind
-    u32 m_UniformOffsets[MAX_UNIFORM_SLOTS] = {};
-    bool m_AreResourcesDirty = true;
-    bool m_AreUniformsDirty = true;
-};
+		// State recorded per stage between draws: what is bound, and whether the descriptor sets must be rebuilt.
+		struct StageBindings
+		{
+			BufferHandle m_StorageBuffers[MAX_BOUND_STORAGE_BUFFERS];
+			TextureHandle m_Textures[MAX_BOUND_TEXTURES];
+			SamplerHandle m_Samplers[MAX_BOUND_TEXTURES]; // per texture slot; invalid = the texture's own sampler kind
+			u32 m_UniformOffsets[MAX_UNIFORM_SLOTS] = {};
+			bool m_AreResourcesDirty = true;
+			bool m_AreUniformsDirty = true;
+		};
 
-struct CommandQueue
-{
-    VkQueue m_Queue = VK_NULL_HANDLE;
-    u32 m_Family = 0;
-    VkCommandPool m_Pool = VK_NULL_HANDLE;
-    VkCommandBuffer m_CommandBuffers[MAX_COMMAND_BUFFERS_PER_FRAME] = {};
-    u32 m_UsedCommandBuffers = 0;
-    VkSemaphore m_Timeline = VK_NULL_HANDLE;
-    u64 m_TimelineValue = 0;  // last value signalled by a submission
-};
+		struct CommandQueue
+		{
+			VkQueue m_Queue = VK_NULL_HANDLE;
+			u32 m_Family = 0;
+			VkCommandPool m_Pool = VK_NULL_HANDLE;
+			VkCommandBuffer m_CommandBuffers[MAX_COMMAND_BUFFERS_PER_FRAME] = {};
+			u32 m_UsedCommandBuffers = 0;
+			VkSemaphore m_Timeline = VK_NULL_HANDLE;
+			u64 m_TimelineValue = 0; // last value signalled by a submission
+		};
 
-struct VulkanDevice
-{
-    VkInstance m_Instance = VK_NULL_HANDLE;
-    VkDebugUtilsMessengerEXT m_Messenger = VK_NULL_HANDLE;
-    VkPhysicalDevice m_PhysicalDevice = VK_NULL_HANDLE;
-    VkDevice m_Device = VK_NULL_HANDLE;
-    VmaAllocator m_Allocator = nullptr;
-    // CPU memory (DeviceDesc::m_Allocator): the driver and VMA allocate through m_AllocationCallbacks, which point at
-    // m_CallbackStorage over m_LibraryAllocator (Core/VulkanAllocationCallbacks.h).
-    core::Allocator m_CpuAllocator = core::HeapAllocator();
-    core::LibraryAllocator m_LibraryAllocator;
-    VkAllocationCallbacks m_CallbackStorage = {};
-    const VkAllocationCallbacks* m_AllocationCallbacks = nullptr;
-    VkPhysicalDeviceProperties m_Properties = {};
-    VkPhysicalDeviceMemoryProperties m_MemoryProperties = {};
-    CommandQueue m_Graphics;
-    CommandQueue m_Compute;  // async-compute tier: a compute-only family; otherwise unused
-    u32 m_QueueFamilies[2] = {};  // graphics, compute: concurrent sharing for buffers when they differ
-    u32 m_QueueFamilyCount = 1;
-    // Errors and warnings reported by the validation layer since creation. Atomic: the layer calls back on the thread that
-    // made the Vulkan call, and pipelines may be built on loader threads.
-    std::atomic<u32> m_ValidationMessages{ 0 };
-    bool m_HasDebugUtils = false;  // VK_EXT_debug_utils enabled on this instance (names and labels)
+		struct VulkanDevice
+		{
+			VkInstance m_Instance = VK_NULL_HANDLE;
+			VkDebugUtilsMessengerEXT m_Messenger = VK_NULL_HANDLE;
+			VkPhysicalDevice m_PhysicalDevice = VK_NULL_HANDLE;
+			VkDevice m_Device = VK_NULL_HANDLE;
+			VmaAllocator m_Allocator = nullptr;
+			// CPU memory (DeviceDesc::m_Allocator): the driver and VMA allocate through m_AllocationCallbacks, which point at
+			// m_CallbackStorage over m_LibraryAllocator (Core/VulkanAllocationCallbacks.h).
+			core::Allocator m_CpuAllocator = core::HeapAllocator();
+			core::LibraryAllocator m_LibraryAllocator;
+			VkAllocationCallbacks m_CallbackStorage = {};
+			const VkAllocationCallbacks* m_AllocationCallbacks = nullptr;
+			VkPhysicalDeviceProperties m_Properties = {};
+			VkPhysicalDeviceMemoryProperties m_MemoryProperties = {};
+			CommandQueue m_Graphics;
+			CommandQueue m_Compute; // async-compute tier: a compute-only family; otherwise unused
+			u32 m_QueueFamilies[2] = {}; // graphics, compute: concurrent sharing for buffers when they differ
+			u32 m_QueueFamilyCount = 1;
+			// Errors and warnings reported by the validation layer since creation. Atomic: the layer calls back on the thread that
+			// made the Vulkan call, and pipelines may be built on loader threads.
+			std::atomic<u32> m_ValidationMessages{ 0 };
+			bool m_HasDebugUtils = false; // VK_EXT_debug_utils enabled on this instance (names and labels)
 
-    // Resources, indexed by HandlePool slot.
-    std::vector<VulkanBuffer> m_Buffers;
-    std::vector<VulkanTexture> m_Textures;
-    std::vector<VulkanShader> m_Shaders;
-    std::vector<VulkanGraphicsPipeline> m_GraphicsPipelines;
-    std::vector<VulkanComputePipeline> m_ComputePipelines;
-    VkSampler m_Samplers[static_cast<u32>(SamplerType::SAMPLER_TYPE_COUNT)] = {};
-    std::vector<VkSampler> m_ExplicitSamplers;  // Device::m_Samplers slots (CreateSampler)
-    VkPipelineCache m_PipelineCache = VK_NULL_HANDLE;
-    std::string m_PipelineCachePath;
+			// Resources, indexed by HandlePool slot.
+			std::vector<VulkanBuffer> m_Buffers;
+			std::vector<VulkanTexture> m_Textures;
+			std::vector<VulkanShader> m_Shaders;
+			std::vector<VulkanGraphicsPipeline> m_GraphicsPipelines;
+			std::vector<VulkanComputePipeline> m_ComputePipelines;
+			VkSampler m_Samplers[static_cast<u32>(SamplerType::SAMPLER_TYPE_COUNT)] = {};
+			std::vector<VkSampler> m_ExplicitSamplers; // Device::m_Samplers slots (CreateSampler)
+			VkPipelineCache m_PipelineCache = VK_NULL_HANDLE;
+			std::string m_PipelineCachePath;
 
-    // Compat binding.
-    std::vector<SetLayoutEntry> m_SetLayouts;
-    u32 m_EmptySetLayout = 0;
-    VkDescriptorPool m_CachePool = VK_NULL_HANDLE;  // cached resource sets and uniform sets (freed individually)
-    VkDescriptorPool m_FramePool = VK_NULL_HANDLE;  // per-frame sets (reset at BeginFrame)
-    std::vector<CachedDescriptorSet> m_CachedSets;
-    std::unordered_map<u64, u32> m_CachedSetIndex;  // hash of (layout, resources) -> m_CachedSets index
-    std::vector<u32> m_FreeCachedSets;  // reusable m_CachedSets indices
+			// Compat binding.
+			std::vector<SetLayoutEntry> m_SetLayouts;
+			u32 m_EmptySetLayout = 0;
+			VkDescriptorPool m_CachePool = VK_NULL_HANDLE; // cached resource sets and uniform sets (freed individually)
+			VkDescriptorPool m_FramePool = VK_NULL_HANDLE; // per-frame sets (reset at BeginFrame)
+			std::vector<CachedDescriptorSet> m_CachedSets;
+			std::unordered_map<u64, u32> m_CachedSetIndex; // hash of (layout, resources) -> m_CachedSets index
+			std::vector<u32> m_FreeCachedSets; // reusable m_CachedSets indices
 
-    // Bindless heap.
-    VkDescriptorSetLayout m_HeapLayout = VK_NULL_HANDLE;
-    VkDescriptorPool m_HeapPool = VK_NULL_HANDLE;
-    VkDescriptorSet m_HeapSet = VK_NULL_HANDLE;
-    VkPipelineLayout m_BindlessPipelineLayout = VK_NULL_HANDLE;
-    // Heap ranges come from Aaltonen's OffsetAllocator (O(1) allocate and free, thirdparty/offset_allocator); one slot per
-    // resource today, ranges (a material's texture table) use the same call with a size.
-    OffsetAllocator::Allocator* m_TextureIndices = nullptr;
-    OffsetAllocator::Allocator* m_BufferIndices = nullptr;
+			// Bindless heap.
+			VkDescriptorSetLayout m_HeapLayout = VK_NULL_HANDLE;
+			VkDescriptorPool m_HeapPool = VK_NULL_HANDLE;
+			VkDescriptorSet m_HeapSet = VK_NULL_HANDLE;
+			VkPipelineLayout m_BindlessPipelineLayout = VK_NULL_HANDLE;
+			// Heap ranges come from Aaltonen's OffsetAllocator (O(1) allocate and free, thirdparty/offset_allocator); one slot per
+			// resource today, ranges (a material's texture table) use the same call with a size.
+			OffsetAllocator::Allocator* m_TextureIndices = nullptr;
+			OffsetAllocator::Allocator* m_BufferIndices = nullptr;
 
-    // Frame data: uniform pushes, bump-allocated, host-visible, read through dynamic uniform descriptors.
-    VkBuffer m_FrameData = VK_NULL_HANDLE;
-    VmaAllocation m_FrameDataAllocation = nullptr;
-    u8* m_FrameDataMemory = nullptr;
-    u32 m_FrameDataOffset = 0;
-    u32 m_UniformAlignment = 256;
+			// Frame data: uniform pushes, bump-allocated, host-visible, read through dynamic uniform descriptors.
+			VkBuffer m_FrameData = VK_NULL_HANDLE;
+			VmaAllocation m_FrameDataAllocation = nullptr;
+			u8* m_FrameDataMemory = nullptr;
+			u32 m_FrameDataOffset = 0;
+			u32 m_UniformAlignment = 256;
 
-    // Upload ring (Device::m_UploadRingMemory points into it).
-    VkBuffer m_UploadRing = VK_NULL_HANDLE;
-    VmaAllocation m_UploadRingAllocation = nullptr;
+			// Upload ring (Device::m_UploadRingMemory points into it).
+			VkBuffer m_UploadRing = VK_NULL_HANDLE;
+			VmaAllocation m_UploadRingAllocation = nullptr;
 
-    // Timestamps.
-    VkQueryPool m_TimestampPool = VK_NULL_HANDLE;
-    u32 m_TimestampCount = 0;  // written this frame
-    const char* m_TimerNames[MAX_GPU_TIMERS] = {};
-    u32 m_TimerStack[MAX_GPU_TIMERS] = {};
-    u32 m_TimerDepth = 0;
-    u32 m_TimerCount = 0;
+			// Timestamps.
+			VkQueryPool m_TimestampPool = VK_NULL_HANDLE;
+			u32 m_TimestampCount = 0; // written this frame
+			const char* m_TimerNames[MAX_GPU_TIMERS] = {};
+			u32 m_TimerStack[MAX_GPU_TIMERS] = {};
+			u32 m_TimerDepth = 0;
+			u32 m_TimerCount = 0;
 
-    // Recording state.
-    CommandQueue* m_RecordingQueue = nullptr;  // m_Graphics, or m_Compute inside BeginAsyncCompute
-    VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;
-    bool m_IsFrameOpen = false;
-    // A wait on the graphics timeline failed (device lost, out of memory): the GPU may still read what was submitted, so the
-    // deferred destroys stay queued (DestroyVulkanDevice runs them after vkDeviceWaitIdle) and no new frame begins.
-    bool m_IsDeviceLost = false;
-    bool m_IsRenderPassOpen = false;
-    bool m_IsComputePassOpen = false;
-    u64 m_ComputeWaitValue = 0;  // the next graphics submission waits for this compute timeline value
-    TextureHandle m_PassAttachments[MAX_COLOR_ATTACHMENTS + 1];
-    u32 m_PassAttachmentCount = 0;
-    u32 m_GraphicsPipeline = INVALID_BINDLESS_INDEX;  // slot of the bound pipeline
-    u32 m_ComputePipeline = INVALID_BINDLESS_INDEX;
-    StageBindings m_Stages[3];  // vertex, fragment, compute
-    BufferHandle m_ComputeReadWrite[MAX_BOUND_STORAGE_BUFFERS];
-    u32 m_ComputeReadWriteCount = 0;
-    TextureHandle m_ComputeReadWriteTextures[MAX_BOUND_STORAGE_TEXTURES];
-    u32 m_ComputeReadWriteTextureCount = 0;
-    u64 m_FrameIndex = 0;  // counts BeginVulkanFrame calls
-    std::vector<DeferredDestroy> m_DeferredDestroys;
-    // Planned barriers (BeginPlannedBarriers): inside the bracket, pass boundaries are synchronized by RecordTransitions;
-    // m_IsPassEntryPlanned says the transitions for the next pass were just recorded (consumed by the next Begin*Pass).
-    bool m_IsInPlannedBarriers = false;
-    bool m_IsPassEntryPlanned = false;
-    std::vector<VkImageMemoryBarrier2> m_PlannedImageBarriers;  // scratch of RecordVulkanTransitions, kept to reuse its memory
-    std::vector<VkBufferMemoryBarrier2> m_PlannedBufferBarriers;
-};
+			// Recording state.
+			CommandQueue* m_RecordingQueue = nullptr; // m_Graphics, or m_Compute inside BeginAsyncCompute
+			VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;
+			bool m_IsFrameOpen = false;
+			// A wait on the graphics timeline failed (device lost, out of memory): the GPU may still read what was submitted, so the
+			// deferred destroys stay queued (DestroyVulkanDevice runs them after vkDeviceWaitIdle) and no new frame begins.
+			bool m_IsDeviceLost = false;
+			bool m_IsRenderPassOpen = false;
+			bool m_IsComputePassOpen = false;
+			u64 m_ComputeWaitValue = 0; // the next graphics submission waits for this compute timeline value
+			TextureHandle m_PassAttachments[MAX_COLOR_ATTACHMENTS + 1];
+			u32 m_PassAttachmentCount = 0;
+			u32 m_GraphicsPipeline = INVALID_BINDLESS_INDEX; // slot of the bound pipeline
+			u32 m_ComputePipeline = INVALID_BINDLESS_INDEX;
+			StageBindings m_Stages[3]; // vertex, fragment, compute
+			BufferHandle m_ComputeReadWrite[MAX_BOUND_STORAGE_BUFFERS];
+			u32 m_ComputeReadWriteCount = 0;
+			TextureHandle m_ComputeReadWriteTextures[MAX_BOUND_STORAGE_TEXTURES];
+			u32 m_ComputeReadWriteTextureCount = 0;
+			u64 m_FrameIndex = 0; // counts BeginVulkanFrame calls
+			std::vector<DeferredDestroy> m_DeferredDestroys;
+			// Planned barriers (BeginPlannedBarriers): inside the bracket, pass boundaries are synchronized by RecordTransitions;
+			// m_IsPassEntryPlanned says the transitions for the next pass were just recorded (consumed by the next Begin*Pass).
+			bool m_IsInPlannedBarriers = false;
+			bool m_IsPassEntryPlanned = false;
+			std::vector<VkImageMemoryBarrier2>
+				m_PlannedImageBarriers; // scratch of RecordVulkanTransitions, kept to reuse its memory
+			std::vector<VkBufferMemoryBarrier2> m_PlannedBufferBarriers;
+		};
 
-enum StageIndex : u32
-{
-    STAGE_VERTEX = 0,
-    STAGE_FRAGMENT = 1,
-    STAGE_COMPUTE = 2,
-};
+		enum StageIndex : u32
+		{
+			STAGE_VERTEX = 0,
+			STAGE_FRAGMENT = 1,
+			STAGE_COMPUTE = 2,
+		};
 
-// ------------------------------------------------------------------------------------------------ VulkanDevice.cpp
-// Creates the instance and device, probes the baseline and the tiers into device.m_Capabilities. On failure writes the
-// reason (shown by --caps when the probe falls back to SDL GPU) and leaves the device empty.
-bool CreateVulkanDevice(Device& device, const DeviceDesc& desc, char* reason, u32 reasonSize);
-void DestroyVulkanDevice(Device& device);
-// Resource creation for a pool slot the caller has allocated; false on failure (the caller frees the slot).
-bool CreateVulkanBuffer(Device& device, BufferHandle handle, const BufferDesc& desc);
-void DestroyVulkanBuffer(Device& device, BufferHandle handle);
-bool CreateVulkanTexture(Device& device, TextureHandle handle, const TextureDesc& desc);
-void DestroyVulkanTexture(Device& device, TextureHandle handle);
-// Aliasing tier: a texture placed at `offset` inside `allocation` (memory owned by the caller).
-bool CreateVulkanAliasedTexture(Device& device, TextureHandle handle, const TextureDesc& desc, VmaAllocation allocation, u64 offset);
-bool CreateVulkanShader(Device& device, ShaderHandle handle, const ShaderDesc& desc);
-void DestroyVulkanShader(Device& device, ShaderHandle handle);
-bool CreateVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle, const GraphicsPipelineDesc& desc);
-void DestroyVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle);
-bool CreateVulkanComputePipeline(Device& device, ComputePipelineHandle handle, const ComputePipelineDesc& desc);
-bool CreateVulkanSampler(Device& device, SamplerHandle handle, const SamplerDesc& desc);
-void DestroyVulkanSampler(Device& device, SamplerHandle handle);
-// The cache key word of an explicit sampler (textures and buffers have their own tags).
-inline u64 PackSampler(SamplerHandle handle)
-{
-    return (u64{ 1 } << 62) | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
-}
-void DestroyVulkanComputePipeline(Device& device, ComputePipelineHandle handle);
-void SetObjectName(const VulkanDevice& vk, VkObjectType type, u64 object, const char* name);
-VkFormat ToVulkanFormat(TextureFormat format);
-// The image create info CreateVulkanTexture would use (aliasing: memory requirements of a texture before placing it).
-VkImageCreateInfo MakeImageInfo(const VulkanDevice& vk, const TextureDesc& desc);
-void RunDeferredDestroys(VulkanDevice& vk);
+		// ------------------------------------------------------------------------------------------------ VulkanDevice.cpp
+		// Creates the instance and device, probes the baseline and the tiers into device.m_Capabilities. On failure writes the
+		// reason (shown by --caps when the probe falls back to SDL GPU) and leaves the device empty.
+		bool CreateVulkanDevice(Device& device, const DeviceDesc& desc, char* reason, u32 reasonSize);
+		void DestroyVulkanDevice(Device& device);
+		// Resource creation for a pool slot the caller has allocated; false on failure (the caller frees the slot).
+		bool CreateVulkanBuffer(Device& device, BufferHandle handle, const BufferDesc& desc);
+		void DestroyVulkanBuffer(Device& device, BufferHandle handle);
+		bool CreateVulkanTexture(Device& device, TextureHandle handle, const TextureDesc& desc);
+		void DestroyVulkanTexture(Device& device, TextureHandle handle);
+		// Aliasing tier: a texture placed at `offset` inside `allocation` (memory owned by the caller).
+		bool CreateVulkanAliasedTexture(
+			Device& device,
+			TextureHandle handle,
+			const TextureDesc& desc,
+			VmaAllocation allocation,
+			u64 offset
+		);
+		bool CreateVulkanShader(Device& device, ShaderHandle handle, const ShaderDesc& desc);
+		void DestroyVulkanShader(Device& device, ShaderHandle handle);
+		bool CreateVulkanGraphicsPipeline(
+			Device& device,
+			GraphicsPipelineHandle handle,
+			const GraphicsPipelineDesc& desc
+		);
+		void DestroyVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle);
+		bool CreateVulkanComputePipeline(Device& device, ComputePipelineHandle handle, const ComputePipelineDesc& desc);
+		bool CreateVulkanSampler(Device& device, SamplerHandle handle, const SamplerDesc& desc);
+		void DestroyVulkanSampler(Device& device, SamplerHandle handle);
+		// The cache key word of an explicit sampler (textures and buffers have their own tags).
+		inline u64 PackSampler(SamplerHandle handle)
+		{
+			return (u64{ 1 } << 62) | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
+		}
+		void DestroyVulkanComputePipeline(Device& device, ComputePipelineHandle handle);
+		void SetObjectName(const VulkanDevice& vk, VkObjectType type, u64 object, const char* name);
+		VkFormat ToVulkanFormat(TextureFormat format);
+		// The image create info CreateVulkanTexture would use (aliasing: memory requirements of a texture before placing it).
+		VkImageCreateInfo MakeImageInfo(const VulkanDevice& vk, const TextureDesc& desc);
+		void RunDeferredDestroys(VulkanDevice& vk);
 
-// ------------------------------------------------------------------------------------------------ VulkanCommands.cpp
-bool BeginVulkanFrame(Device& device);
-bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
-void FlushVulkanUploads(Device& device);
-// The upload ring is full: record the pending copies, submit, wait, reset the command pool, start a new command buffer and
-// the ring over. False when the submit, the wait or the new command buffer failed (the upload is then refused).
-bool RecycleVulkanUploadRing(Device& device);
-bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc);
-void EndVulkanRenderPass(Device& device);
-void BindVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline);
-void BindVulkanVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
-void BindVulkanIndexBuffer(Device& device, BufferHandle buffer);
-void BindVulkanStorageBuffers(Device& device, StageIndex stage, u32 firstSlot, const BufferHandle* buffers, u32 count);
-// `samplers` may be nullptr (every texture with its own sampler kind).
-void BindVulkanTextures
-(
-    Device& device,
-    StageIndex stage,
-    u32 firstSlot,
-    const TextureHandle* textures,
-    const SamplerHandle* samplers,
-    u32 count
-);
-void PushVulkanUniforms(Device& device, StageIndex stage, u32 slot, const void* data, u32 size);
-void PushVulkanConstants(Device& device, const void* data, u32 size);
-void VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
-void VulkanDrawIndexed(Device& device, u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset, u32 firstInstance);
-void VulkanDrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
-void VulkanDrawIndexedIndirectCount
-(
-    Device& device,
-    BufferHandle arguments,
-    u32 offset,
-    BufferHandle countBuffer,
-    u32 countOffset,
-    u32 maxDrawCount
-);
-bool BeginVulkanComputePass
-(
-    Device& device,
-    const TextureHandle* readWriteTextures,
-    u32 readWriteTextureCount,
-    const BufferHandle* readWriteBuffers,
-    u32 readWriteBufferCount
-);
-void BindVulkanComputePipeline(Device& device, ComputePipelineHandle pipeline);
-void VulkanDispatch(Device& device, u32 groupCountX, u32 groupCountY, u32 groupCountZ);
-void EndVulkanComputePass(Device& device);
-void BeginVulkanAsyncCompute(Device& device);
-void EndVulkanAsyncCompute(Device& device);
-void PushVulkanDebugGroup(Device& device, const char* name);
-void PopVulkanDebugGroup(Device& device);
-void BeginVulkanGpuTimer(Device& device, const char* name);
-void EndVulkanGpuTimer(Device& device);
-void BeginVulkanPlannedBarriers(Device& device);
-void EndVulkanPlannedBarriers(Device& device);
-void RecordVulkanTransitions(Device& device, const ResourceTransition* transitions, u32 count);
-// Purges cached descriptor sets that name the resource (packed handle); called when it is destroyed.
-void ForgetCachedSets(VulkanDevice& vk, u64 packedResource);
-}  // namespace vulkan
-}  // namespace render
+		// ------------------------------------------------------------------------------------------------ VulkanCommands.cpp
+		bool BeginVulkanFrame(Device& device);
+		bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
+		void FlushVulkanUploads(Device& device);
+		// The upload ring is full: record the pending copies, submit, wait, reset the command pool, start a new command buffer and
+		// the ring over. False when the submit, the wait or the new command buffer failed (the upload is then refused).
+		bool RecycleVulkanUploadRing(Device& device);
+		bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc);
+		void EndVulkanRenderPass(Device& device);
+		void BindVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline);
+		void BindVulkanVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
+		void BindVulkanIndexBuffer(Device& device, BufferHandle buffer);
+		void BindVulkanStorageBuffers(
+			Device& device,
+			StageIndex stage,
+			u32 firstSlot,
+			const BufferHandle* buffers,
+			u32 count
+		);
+		// `samplers` may be nullptr (every texture with its own sampler kind).
+		void BindVulkanTextures(
+			Device& device,
+			StageIndex stage,
+			u32 firstSlot,
+			const TextureHandle* textures,
+			const SamplerHandle* samplers,
+			u32 count
+		);
+		void PushVulkanUniforms(Device& device, StageIndex stage, u32 slot, const void* data, u32 size);
+		void PushVulkanConstants(Device& device, const void* data, u32 size);
+		void VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
+		void VulkanDrawIndexed(
+			Device& device,
+			u32 indexCount,
+			u32 instanceCount,
+			u32 firstIndex,
+			i32 vertexOffset,
+			u32 firstInstance
+		);
+		void VulkanDrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
+		void VulkanDrawIndexedIndirectCount(
+			Device& device,
+			BufferHandle arguments,
+			u32 offset,
+			BufferHandle countBuffer,
+			u32 countOffset,
+			u32 maxDrawCount
+		);
+		bool BeginVulkanComputePass(
+			Device& device,
+			const TextureHandle* readWriteTextures,
+			u32 readWriteTextureCount,
+			const BufferHandle* readWriteBuffers,
+			u32 readWriteBufferCount
+		);
+		void BindVulkanComputePipeline(Device& device, ComputePipelineHandle pipeline);
+		void VulkanDispatch(Device& device, u32 groupCountX, u32 groupCountY, u32 groupCountZ);
+		void EndVulkanComputePass(Device& device);
+		void BeginVulkanAsyncCompute(Device& device);
+		void EndVulkanAsyncCompute(Device& device);
+		void PushVulkanDebugGroup(Device& device, const char* name);
+		void PopVulkanDebugGroup(Device& device);
+		void BeginVulkanGpuTimer(Device& device, const char* name);
+		void EndVulkanGpuTimer(Device& device);
+		void BeginVulkanPlannedBarriers(Device& device);
+		void EndVulkanPlannedBarriers(Device& device);
+		void RecordVulkanTransitions(Device& device, const ResourceTransition* transitions, u32 count);
+		// Purges cached descriptor sets that name the resource (packed handle); called when it is destroyed.
+		void ForgetCachedSets(VulkanDevice& vk, u64 packedResource);
+	} // namespace vulkan
+} // namespace render

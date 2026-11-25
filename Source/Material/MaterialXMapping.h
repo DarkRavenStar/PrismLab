@@ -11,53 +11,53 @@
 
 namespace material::mtlx
 {
-// The code path of a kind (MaterialXForm, from the kind's `mtlx_form` in Nodes/*.meta).
-using Form = MaterialXForm;
+	// The code path of a kind (MaterialXForm, from the kind's `mtlx_form` in Nodes/*.meta).
+	using Form = MaterialXForm;
 
-// What the catalogue says about one kind's MaterialX mapping: the node category and type, and the MaterialX names of its
-// sockets, all read from the reflected `@node` record (`mtlx`, `mtlx_type`, `mtlx_inputs`, `mtlx_outputs`).
-struct KindMapping
-{
-    Form m_Form = Form::NONE;  // NONE: the kind has no `mtlx` entry
-    const char* m_Category = "";
-    const char* m_Type = "";
-    const NodeCatalog* m_Catalogue = nullptr;
-    u32 m_NodeType = 0;  // index of the node type in the catalogue
+	// What the catalogue says about one kind's MaterialX mapping: the node category and type, and the MaterialX names of its
+	// sockets, all read from the reflected `@node` record (`mtlx`, `mtlx_type`, `mtlx_inputs`, `mtlx_outputs`).
+	struct KindMapping
+	{
+		Form m_Form = Form::NONE; // NONE: the kind has no `mtlx` entry
+		const char* m_Category = "";
+		const char* m_Type = "";
+		const NodeCatalog* m_Catalogue = nullptr;
+		u32 m_NodeType = 0; // index of the node type in the catalogue
 
-    // MaterialX name of input / output `index` ("" when the record names none).
-    const char* InputName(u32 index) const;
-    const char* OutputName(u32 index) const;
-};
+		// MaterialX name of input / output `index` ("" when the record names none).
+		const char* InputName(u32 index) const;
+		const char* OutputName(u32 index) const;
+	};
 
-KindMapping MappingFor(const NodeCatalog& catalogue, u32 kind);
-// First kind with this code path, INVALID_TYPE when the catalogue has none.
-u32 FindKindByForm(const NodeCatalog& catalogue, Form form);
+	KindMapping MappingFor(const NodeCatalog& catalogue, u32 kind);
+	// First kind with this code path, INVALID_TYPE when the catalogue has none.
+	u32 FindKindByForm(const NodeCatalog& catalogue, Form form);
 
-// Names that tie a PrismLab convention to a MaterialX construct (documented in the README).
-constexpr const char* HELPER_MARK = "__";  // helper nodes written beside a node carry this in their name
-constexpr const char* FRESNEL_NODEDEF = "ND_prism_fresnel_float";
-constexpr const char* FRESNEL_NODEGRAPH = "NG_prism_fresnel_float";
-constexpr const char* TEXTURE_FILE_PREFIX = "prismlab-slot-";  // image file "prismlab-slot-<n>.png" = texture slot n
-constexpr const char* TEXTURE_FILE_SUFFIX = ".png";
-constexpr f32 POSITION_UNIT = 200.0f;  // canvas pixels per MaterialX xpos / ypos unit
-constexpr f32 CHECKER_DARK = 0.2f;  // the fixed colours of CheckerTexture (Compiler.cpp)
-constexpr f32 CHECKER_LIGHT = 0.8f;
+	// Names that tie a PrismLab convention to a MaterialX construct (documented in the README).
+	constexpr const char* HELPER_MARK = "__"; // helper nodes written beside a node carry this in their name
+	constexpr const char* FRESNEL_NODEDEF = "ND_prism_fresnel_float";
+	constexpr const char* FRESNEL_NODEGRAPH = "NG_prism_fresnel_float";
+	constexpr const char* TEXTURE_FILE_PREFIX = "prismlab-slot-"; // image file "prismlab-slot-<n>.png" = texture slot n
+	constexpr const char* TEXTURE_FILE_SUFFIX = ".png";
+	constexpr f32 POSITION_UNIT = 200.0f; // canvas pixels per MaterialX xpos / ypos unit
+	constexpr f32 CHECKER_DARK = 0.2f; // the fixed colours of CheckerTexture (Compiler.cpp)
+	constexpr f32 CHECKER_LIGHT = 0.8f;
 
-// MaterialX type name of a socket type ("float", "vector2", "vector3", "color3", "surfaceshader").
-const char* TypeName(SocketType type);
-// Number of numeric components of a socket type's value (0 for SURFACE).
-u32 ComponentCount(SocketType type);
-// "x" / "x, y" / "x, y, z" with enough digits to read back the same float.
-std::string FormatValue(const Vec4& value, u32 componentCount);
-std::string FormatFloat(f32 value);
-// Parses a MaterialX value of `componentCount` numbers (comma or space separated). False when the count is wrong.
-// Numbers are read locale-independently and must be finite: "nan", "inf", hex floats and a number that overflows are refused.
-bool ParseValue(std::string_view text, u32 componentCount, Vec4& value);
-bool ParseFiniteFloat(std::string_view token, f32& number);
-// MaterialX booleans are exactly "true" and "false"; the number is 1 or 0.
-bool ParseBoolean(std::string_view text, f32& number);
+	// MaterialX type name of a socket type ("float", "vector2", "vector3", "color3", "surfaceshader").
+	const char* TypeName(SocketType type);
+	// Number of numeric components of a socket type's value (0 for SURFACE).
+	u32 ComponentCount(SocketType type);
+	// "x" / "x, y" / "x, y, z" with enough digits to read back the same float.
+	std::string FormatValue(const Vec4& value, u32 componentCount);
+	std::string FormatFloat(f32 value);
+	// Parses a MaterialX value of `componentCount` numbers (comma or space separated). False when the count is wrong.
+	// Numbers are read locale-independently and must be finite: "nan", "inf", hex floats and a number that overflows are refused.
+	bool ParseValue(std::string_view text, u32 componentCount, Vec4& value);
+	bool ParseFiniteFloat(std::string_view token, f32& number);
+	// MaterialX booleans are exactly "true" and "false"; the number is 1 or 0.
+	bool ParseBoolean(std::string_view text, f32& number);
 
-// True when an output of type `from` may feed an input of type `to` without a MaterialX convert node
-// (identical types); the PrismLab rules (float broadcast, colour <-> vec3) need a convert in the file.
-bool IsSameType(SocketType from, SocketType to);
-}  // namespace material::mtlx
+	// True when an output of type `from` may feed an input of type `to` without a MaterialX convert node
+	// (identical types); the PrismLab rules (float broadcast, colour <-> vec3) need a convert in the file.
+	bool IsSameType(SocketType from, SocketType to);
+} // namespace material::mtlx

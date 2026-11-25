@@ -26,61 +26,61 @@
 
 namespace reflect
 {
-    // "PRBN" as a little-endian u32: the first four bytes of a file.
-    constexpr u32 BINARY_MAGIC = 0x4E425250;
-    // Version of the container layout itself. The caller's own schema version is BinaryWriteOptions::m_DocumentVersion.
-    constexpr u16 BINARY_FORMAT_VERSION = 1;
-    constexpr u32 BINARY_HEADER_BYTES = 32;
+	// "PRBN" as a little-endian u32: the first four bytes of a file.
+	constexpr u32 BINARY_MAGIC = 0x4E425250;
+	// Version of the container layout itself. The caller's own schema version is BinaryWriteOptions::m_DocumentVersion.
+	constexpr u16 BINARY_FORMAT_VERSION = 1;
+	constexpr u32 BINARY_HEADER_BYTES = 32;
 
-    enum class BinaryStatus : u8
-    {
-        OK,
-        OUT_OF_MEMORY,
-        BAD_MAGIC,  // not a file of this format
-        UNSUPPORTED_FORMAT_VERSION,  // written by a newer container layout
-        TRUNCATED,  // the data ends before what the header or schema promises
-        MALFORMED,  // an inconsistent schema, a bad length or trailing bytes
-        TYPE_MISMATCH,  // a field changed to a kind that cannot be converted
-        VALUE_OUT_OF_RANGE,  // a stored number does not fit the field's current type
-        UNKNOWN_ENUM_VALUE,  // the stored enum value's name no longer exists
-        NESTING_TOO_DEEP,
-    };
+	enum class BinaryStatus : u8
+	{
+		OK,
+		OUT_OF_MEMORY,
+		BAD_MAGIC, // not a file of this format
+		UNSUPPORTED_FORMAT_VERSION, // written by a newer container layout
+		TRUNCATED, // the data ends before what the header or schema promises
+		MALFORMED, // an inconsistent schema, a bad length or trailing bytes
+		TYPE_MISMATCH, // a field changed to a kind that cannot be converted
+		VALUE_OUT_OF_RANGE, // a stored number does not fit the field's current type
+		UNKNOWN_ENUM_VALUE, // the stored enum value's name no longer exists
+		NESTING_TOO_DEEP,
+	};
 
-    const char* GetBinaryStatusName(BinaryStatus status);
+	const char* GetBinaryStatusName(BinaryStatus status);
 
-    struct BinaryHeader
-    {
-        u16 m_FormatVersion = 0;
-        u32 m_DocumentVersion = 0;
-        u32 m_SchemaBytes = 0;
-        u64 m_RootTypeId = 0;  // TypeInfo::m_Id of the written root; informational, a renamed root still reads
-        u64 m_PayloadBytes = 0;
-    };
+	struct BinaryHeader
+	{
+		u16 m_FormatVersion = 0;
+		u32 m_DocumentVersion = 0;
+		u32 m_SchemaBytes = 0;
+		u64 m_RootTypeId = 0; // TypeInfo::m_Id of the written root; informational, a renamed root still reads
+		u64 m_PayloadBytes = 0;
+	};
 
-    struct BinaryWriteOptions
-    {
-        u32 m_DocumentVersion = 0;  // stored in the header; the application's own version number for its documents
-    };
+	struct BinaryWriteOptions
+	{
+		u32 m_DocumentVersion = 0; // stored in the header; the application's own version number for its documents
+	};
 
-    struct BinaryReadResult
-    {
-        BinaryStatus m_Status = BinaryStatus::OK;
-        u64 m_Offset = 0;  // byte offset of the failure, or of the end of the data on success
-        u32 m_DocumentVersion = 0;
-    };
+	struct BinaryReadResult
+	{
+		BinaryStatus m_Status = BinaryStatus::OK;
+		u64 m_Offset = 0; // byte offset of the failure, or of the end of the data on success
+		u32 m_DocumentVersion = 0;
+	};
 
-    // Replaces the contents of `output`, which grows through its own allocator. `scratch` holds the temporary type lists.
-    BinaryStatus WriteBinary(
-        core::Array<u8>& output,
-        const void* object,
-        const TypeInfo& type,
-        const BinaryWriteOptions& options,
-        core::Allocator scratch
-    );
+	// Replaces the contents of `output`, which grows through its own allocator. `scratch` holds the temporary type lists.
+	BinaryStatus WriteBinary(
+		core::Array<u8>& output,
+		const void* object,
+		const TypeInfo& type,
+		const BinaryWriteOptions& options,
+		core::Allocator scratch
+	);
 
-    // Reads and checks only the header, so a caller can branch on the version before reading anything else.
-    BinaryStatus ReadBinaryHeader(std::span<const u8> bytes, BinaryHeader& header);
+	// Reads and checks only the header, so a caller can branch on the version before reading anything else.
+	BinaryStatus ReadBinaryHeader(std::span<const u8> bytes, BinaryHeader& header);
 
-    // Reads into `object`, which must be a constructed object of `type`. `scratch` holds the parsed schema.
-    BinaryReadResult ReadBinary(std::span<const u8> bytes, void* object, const TypeInfo& type, core::Allocator scratch);
-}  // namespace reflect
+	// Reads into `object`, which must be a constructed object of `type`. `scratch` holds the parsed schema.
+	BinaryReadResult ReadBinary(std::span<const u8> bytes, void* object, const TypeInfo& type, core::Allocator scratch);
+} // namespace reflect

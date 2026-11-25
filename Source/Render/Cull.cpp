@@ -17,266 +17,276 @@
 
 namespace render
 {
-f64 GetTimeInSeconds()
-{
-    using Clock = std::chrono::steady_clock;
-    return std::chrono::duration<f64>(Clock::now().time_since_epoch()).count();
-}
+	f64 GetTimeInSeconds()
+	{
+		using Clock = std::chrono::steady_clock;
+		return std::chrono::duration<f64>(Clock::now().time_since_epoch()).count();
+	}
 
-CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass)
-{
-    return { .m_Frustum = ExtractFrustum(viewProjection),
-             .m_ViewProjection = viewProjection,
-             .m_CameraPosition = cameraPosition,
-             .m_FarDistance = farDistance,
-             .m_Pass = pass };
-}
+	CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass)
+	{
+		return
+		{ .m_Frustum = ExtractFrustum(viewProjection),
+				 .m_ViewProjection = viewProjection,
+				 .m_CameraPosition = cameraPosition,
+				 .m_FarDistance = farDistance,
+				 .m_Pass = pass };
+	}
 
-// What: packs pass | pipeline | mesh | material | depth into one 64-bit integer (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h).
-// Why: sorting one integer with a radix sort is cheaper than a comparison sort with a multi-field comparator, and the order of
-// the fields is the order of significance (high to low: pass, pipeline, mesh, material, depth), most expensive state change
-// first, so a sorted list changes pipeline least often. Depth sits in the lowest bits, so inside one material the items come
-// out near-to-far (early-z).
-u64 MakeSortKey(const SortKeyParts& parts)
-{
-    constexpr u32 DEPTH_MAX = (1u << KEY_BITS_DEPTH) - 1u;
-    const f32 depth = std::clamp(parts.m_NormalizedDepth, 0.0f, 1.0f);
-    const u64 depthBits = static_cast<u64>(depth * static_cast<f32>(DEPTH_MAX));
-    return (static_cast<u64>(parts.m_Pass) << KEY_SHIFT_PASS) |
-           (static_cast<u64>(parts.m_Pipeline) << KEY_SHIFT_PIPELINE) |
-           (static_cast<u64>(parts.m_Mesh) << KEY_SHIFT_MESH) |
-           (static_cast<u64>(parts.m_Material) << KEY_SHIFT_MATERIAL) | (depthBits << KEY_SHIFT_DEPTH);
-}
+	// What: packs pass | pipeline | mesh | material | depth into one 64-bit integer (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h).
+	// Why: sorting one integer with a radix sort is cheaper than a comparison sort with a multi-field comparator, and the order of
+	// the fields is the order of significance (high to low: pass, pipeline, mesh, material, depth), most expensive state change
+	// first, so a sorted list changes pipeline least often. Depth sits in the lowest bits, so inside one material the items come
+	// out near-to-far (early-z).
+	u64 MakeSortKey(const SortKeyParts& parts)
+	{
+		constexpr u32 DEPTH_MAX = (1u << KEY_BITS_DEPTH) - 1u;
+		const f32 depth = std::clamp(parts.m_NormalizedDepth, 0.0f, 1.0f);
+		const u64 depthBits = static_cast<u64>(depth * static_cast<f32>(DEPTH_MAX));
+		return (static_cast<u64>(parts.m_Pass) << KEY_SHIFT_PASS) |
+			(static_cast<u64>(parts.m_Pipeline) << KEY_SHIFT_PIPELINE) |
+			(static_cast<u64>(parts.m_Mesh) << KEY_SHIFT_MESH) |
+			(static_cast<u64>(parts.m_Material) << KEY_SHIFT_MATERIAL) | (depthBits << KEY_SHIFT_DEPTH);
+	}
 
-// What: writes the table rows whose bounding sphere is inside all six frustum planes and whose pass mask has this pass.
-// Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask), which is the
-// point of the struct-of-arrays layout: the loop streams 20 bytes per row instead of dragging whole instances through cache.
-// The result is in row order (stable), which the CPU/GPU equality test (GpuCullTest.cpp) relies on.
-void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows)
-{
-    PROFILE_ZONE("render::CullInstances");
-    const u32 count = InstanceRowCount(table);
-    visibleRows.resize(count);
-    // The test itself lives in core::CullSpheres (SIMD, 4 or 8 spheres per step; Core/Math.h): same formula and the same
-    // row order as the scalar loop that was here, so the CPU/GPU equality test still holds.
-    const u32 visibleCount = core::CullSpheres(view.m_Frustum, table.m_BoundsX.data(), table.m_BoundsY.data(),
-                                               table.m_BoundsZ.data(), table.m_BoundsRadius.data(),
-                                               table.m_PassMask.data(), PassBit(view.m_Pass), count, visibleRows.data());
-    visibleRows.resize(visibleCount);
-}
+	// What: writes the table rows whose bounding sphere is inside all six frustum planes and whose pass mask has this pass.
+	// Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask), which is the
+	// point of the struct-of-arrays layout: the loop streams 20 bytes per row instead of dragging whole instances through cache.
+	// The result is in row order (stable), which the CPU/GPU equality test (GpuCullTest.cpp) relies on.
+	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows)
+	{
+		PROFILE_ZONE("render::CullInstances");
+		const u32 count = InstanceRowCount(table);
+		visibleRows.resize(count);
+		// The test itself lives in core::CullSpheres (SIMD, 4 or 8 spheres per step; Core/Math.h): same formula and the same
+		// row order as the scalar loop that was here, so the CPU/GPU equality test still holds.
+		const u32 visibleCount = core::CullSpheres
+		(
+			view.m_Frustum,
+			table.m_BoundsX.data(),
+			table.m_BoundsY.data(),
+			table.m_BoundsZ.data(),
+			table.m_BoundsRadius.data(),
+			table.m_PassMask.data(),
+			PassBit(view.m_Pass),
+			count,
+			visibleRows.data()
+		);
+		visibleRows.resize(visibleCount);
+	}
 
-// What: one (sort key, row) pair per visible row. Why a separate step: the key needs the camera distance and the material's
-// pipeline, which are not part of the cull test, and building it as its own loop keeps the cull loop branch-free and the keys
-// contiguous for the radix sort. The distance is normalised by the far distance so it fits KEY_BITS_DEPTH bits.
-void BuildDrawItems(
-    const InstanceTable& table,
-    const MaterialTable& materials,
-    const CullView& view,
-    const std::vector<u32>& visibleRows,
-    std::vector<DrawItem>& items
-)
-{
-    PROFILE_ZONE("render::BuildDrawItems");
-    items.resize(visibleRows.size());
-    const f32 inverseFar = 1.0f / view.m_FarDistance;
-    const u32 pass = static_cast<u32>(view.m_Pass);
-    for (size_t i = 0; i < visibleRows.size(); ++i)
-    {
-        const u32 row = visibleRows[i];
-        const core::Vec3 delta = { table.m_BoundsX[row] - view.m_CameraPosition.x,
-                                   table.m_BoundsY[row] - view.m_CameraPosition.y,
-                                   table.m_BoundsZ[row] - view.m_CameraPosition.z };
-        const u32 materialIndex = table.m_Material[row];
-        items[i] = { .m_Key = MakeSortKey({ .m_Pass = pass,
-                                            .m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
-                                            .m_Mesh = table.m_Mesh[row],
-                                            .m_Material = materialIndex,
-                                            .m_NormalizedDepth = Length(delta) * inverseFar }),
-                     .m_InstanceRow = row };
-    }
-}
+	// What: one (sort key, row) pair per visible row. Why a separate step: the key needs the camera distance and the material's
+	// pipeline, which are not part of the cull test, and building it as its own loop keeps the cull loop branch-free and the keys
+	// contiguous for the radix sort. The distance is normalised by the far distance so it fits KEY_BITS_DEPTH bits.
+	void BuildDrawItems(
+		const InstanceTable& table,
+		const MaterialTable& materials,
+		const CullView& view,
+		const std::vector<u32>& visibleRows,
+		std::vector<DrawItem>& items
+	)
+	{
+		PROFILE_ZONE("render::BuildDrawItems");
+		items.resize(visibleRows.size());
+		const f32 inverseFar = 1.0f / view.m_FarDistance;
+		const u32 pass = static_cast<u32>(view.m_Pass);
+		for (size_t i = 0; i < visibleRows.size(); ++i)
+		{
+			const u32 row = visibleRows[i];
+			const core::Vec3 delta =
+			{ table.m_BoundsX[row] - view.m_CameraPosition.x,
+									   table.m_BoundsY[row] - view.m_CameraPosition.y,
+									   table.m_BoundsZ[row] - view.m_CameraPosition.z };
+			const u32 materialIndex = table.m_Material[row];
+			items[i] =
+			{ .m_Key = MakeSortKey({ .m_Pass = pass,
+												.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
+												.m_Mesh = table.m_Mesh[row],
+												.m_Material = materialIndex,
+												.m_NormalizedDepth = Length(delta) * inverseFar }),
+						 .m_InstanceRow = row };
+		}
+	}
 
-// What: a stable LSD radix sort of the 64-bit keys, 11 bits per pass (6 passes), all histograms built in one scan.
-// Why not std::sort: O(n) with sequential writes, and stability keeps equal keys in row order, so the output is deterministic.
-// A pass whose digit is the same for every key is skipped (typical for the high bits: one pass kind, a few pipelines).
-// `scratch` is the ping-pong buffer, owned by the caller (FrameScratch) so a frame allocates nothing once warm.
-void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)
-{
-    std::vector<u32> histogram;
-    SortDrawItems(items, scratch, histogram);
-}
+	// What: a stable LSD radix sort of the 64-bit keys, 11 bits per pass (6 passes), all histograms built in one scan.
+	// Why not std::sort: O(n) with sequential writes, and stability keeps equal keys in row order, so the output is deterministic.
+	// A pass whose digit is the same for every key is skipped (typical for the high bits: one pass kind, a few pipelines).
+	// `scratch` is the ping-pong buffer, owned by the caller (FrameScratch) so a frame allocates nothing once warm.
+	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)
+	{
+		std::vector<u32> histogram;
+		SortDrawItems(items, scratch, histogram);
+	}
 
-void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram)
-{
-    PROFILE_ZONE("render::SortDrawItems");
-    constexpr u32 DIGIT_BITS = 11;
-    constexpr u32 DIGIT_COUNT = 1u << DIGIT_BITS;
-    constexpr u32 RADIX_PASS_COUNT = (64 + DIGIT_BITS - 1) / DIGIT_BITS;
-    const size_t n = items.size();
-    if (n < 2)
-    {
-        return;
-    }
-    scratch.resize(n);
-    // All histograms in one scan.
-    histogram.assign(static_cast<size_t>(RADIX_PASS_COUNT) * DIGIT_COUNT, 0);
-    for (const DrawItem& item : items)
-    {
-        for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
-        {
-            ++histogram
-                [radixPass * DIGIT_COUNT +
-                 static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1))];
-        }
-    }
-    std::vector<DrawItem>* from = &items;
-    std::vector<DrawItem>* to = &scratch;
-    for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
-    {
-        u32* counts = &histogram[radixPass * DIGIT_COUNT];
-        const u32 firstDigit = static_cast<u32>(((*from)[0].m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
-        if (counts[firstDigit] == n)
-        {
-            continue;  // every key has the same digit here: the pass would not move anything
-        }
-        u32 sum = 0;
-        for (u32 d = 0; d < DIGIT_COUNT; ++d)
-        {
-            const u32 c = counts[d];
-            counts[d] = sum;
-            sum += c;
-        }
-        for (const DrawItem& item : *from)
-        {
-            const u32 digit = static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
-            (*to)[counts[digit]++] = item;
-        }
-        std::swap(from, to);
-    }
-    if (from != &items)
-    {
-        items.swap(scratch);
-    }
-}
+	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram)
+	{
+		PROFILE_ZONE("render::SortDrawItems");
+		constexpr u32 DIGIT_BITS = 11;
+		constexpr u32 DIGIT_COUNT = 1u << DIGIT_BITS;
+		constexpr u32 RADIX_PASS_COUNT = (64 + DIGIT_BITS - 1) / DIGIT_BITS;
+		const size_t n = items.size();
+		if (n < 2)
+		{
+			return;
+		}
+		scratch.resize(n);
+		// All histograms in one scan.
+		histogram.assign(static_cast<size_t>(RADIX_PASS_COUNT) * DIGIT_COUNT, 0);
+		for (const DrawItem& item : items)
+		{
+			for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
+			{
+				++histogram
+					[radixPass * DIGIT_COUNT +
+					 static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1))];
+			}
+		}
+		std::vector<DrawItem>* from = &items;
+		std::vector<DrawItem>* to = &scratch;
+		for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
+		{
+			u32* counts = &histogram[radixPass * DIGIT_COUNT];
+			const u32 firstDigit = static_cast<u32>(((*from)[0].m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
+			if (counts[firstDigit] == n)
+			{
+				continue; // every key has the same digit here: the pass would not move anything
+			}
+			u32 sum = 0;
+			for (u32 d = 0; d < DIGIT_COUNT; ++d)
+			{
+				const u32 c = counts[d];
+				counts[d] = sum;
+				sum += c;
+			}
+			for (const DrawItem& item : *from)
+			{
+				const u32 digit = static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
+				(*to)[counts[digit]++] = item;
+			}
+			std::swap(from, to);
+		}
+		if (from != &items)
+		{
+			items.swap(scratch);
+		}
+	}
 
-// What: turns the sorted items into the draw stream: one 32-bit word per command (SET_PIPELINE, SET_MESH, DRAW run), with a
-// state word emitted only when the pipeline or mesh actually changes, and runs of equal (pass, pipeline, mesh) merged into one
-// instanced draw (SortKeyGroup drops the material and depth bits, so materials of one mesh share a draw). m_InstanceRows holds the rows in draw order; the renderer uploads them as the per-instance index buffer.
-// Why a stream and not a list of draw structs: it is 4 bytes per command, replayable by any backend through
-// RunDrawList (Cull.h), and countable in tests without a GPU (CountStreamTriangles below).
-void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream)
-{
-    PROFILE_ZONE("render::BuildDrawStream");
-    stream.m_Words.clear();
-    stream.m_InstanceRows.clear();
-    stream.m_InstanceRows.reserve(sortedItems.size());
-    stream.m_DrawCount = 0;
-    stream.m_PipelineChanges = 0;
-    stream.m_MeshChanges = 0;
-    u32 pipeline = INVALID_ROW;
-    u32 mesh = INVALID_ROW;
-    u32 runCount = 0;
-    u64 runGroup = 0;
-    const auto flushRun = [&]()
-    {
-        if (runCount != 0)
-        {
-            stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::DRAW, runCount));
-            ++stream.m_DrawCount;
-            runCount = 0;
-        }
-    };
-    for (const DrawItem& item : sortedItems)
-    {
-        const u64 group = SortKeyGroup(item.m_Key);
-        if (runCount != 0 && group != runGroup)
-        {
-            flushRun();
-        }
-        if (runCount == 0)
-        {
-            runGroup = group;
-            const u32 itemPipeline = SortKeyPipeline(item.m_Key);
-            const u32 itemMesh = SortKeyMesh(item.m_Key);
-            if (itemPipeline != pipeline)
-            {
-                stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline));
-                pipeline = itemPipeline;
-                ++stream.m_PipelineChanges;
-            }
-            if (itemMesh != mesh)
-            {
-                stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_MESH, itemMesh));
-                mesh = itemMesh;
-                ++stream.m_MeshChanges;
-            }
-        }
-        ++runCount;
-        stream.m_InstanceRows.push_back(item.m_InstanceRow);
-    }
-    flushRun();
-}
+	// What: turns the sorted items into the draw stream: one 32-bit word per command (SET_PIPELINE, SET_MESH, DRAW run), with a
+	// state word emitted only when the pipeline or mesh actually changes, and runs of equal (pass, pipeline, mesh) merged into one
+	// instanced draw (SortKeyGroup drops the material and depth bits, so materials of one mesh share a draw). m_InstanceRows holds the rows in draw order; the renderer uploads them as the per-instance index buffer.
+	// Why a stream and not a list of draw structs: it is 4 bytes per command, replayable by any backend through
+	// RunDrawList (Cull.h), and countable in tests without a GPU (CountStreamTriangles below).
+	void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream)
+	{
+		PROFILE_ZONE("render::BuildDrawStream");
+		stream.m_Words.clear();
+		stream.m_InstanceRows.clear();
+		stream.m_InstanceRows.reserve(sortedItems.size());
+		stream.m_DrawCount = 0;
+		stream.m_PipelineChanges = 0;
+		stream.m_MeshChanges = 0;
+		u32 pipeline = INVALID_ROW;
+		u32 mesh = INVALID_ROW;
+		u32 runCount = 0;
+		u64 runGroup = 0;
+		const auto flushRun = [&]()
+		{
+			if (runCount != 0)
+			{
+				stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::DRAW, runCount));
+				++stream.m_DrawCount;
+				runCount = 0;
+			}
+		};
+		for (const DrawItem& item : sortedItems)
+		{
+			const u64 group = SortKeyGroup(item.m_Key);
+			if (runCount != 0 && group != runGroup)
+			{
+				flushRun();
+			}
+			if (runCount == 0)
+			{
+				runGroup = group;
+				const u32 itemPipeline = SortKeyPipeline(item.m_Key);
+				const u32 itemMesh = SortKeyMesh(item.m_Key);
+				if (itemPipeline != pipeline)
+				{
+					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline));
+					pipeline = itemPipeline;
+					++stream.m_PipelineChanges;
+				}
+				if (itemMesh != mesh)
+				{
+					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_MESH, itemMesh));
+					mesh = itemMesh;
+					++stream.m_MeshChanges;
+				}
+			}
+			++runCount;
+			stream.m_InstanceRows.push_back(item.m_InstanceRow);
+		}
+		flushRun();
+	}
 
-// What: the whole CPU-side frame preparation for one pass (cull, keys, sort, stream) plus the timings the stats panel shows.
-// Where: the renderer's CPU path calls it (Renderer.cpp, RenderScene); the benchmarks call it directly to time the CPU path.
-void PrepareDrawStream(
-    const InstanceTable& table,
-    const MaterialTable& materials,
-    const CullView& view,
-    FrameScratch& scratch,
-    DrawList& stream,
-    FrameStats& stats
-)
-{
-    PROFILE_ZONE("render::PrepareDrawStream");
-    const f64 t0 = GetTimeInSeconds();
-    CullInstances(table, view, scratch.m_VisibleRows);
-    const f64 t1 = GetTimeInSeconds();
-    BuildDrawItems(table, materials, view, scratch.m_VisibleRows, scratch.m_Items);
-    SortDrawItems(scratch.m_Items, scratch.m_SortScratch, scratch.m_SortHistogram);
-    const f64 t2 = GetTimeInSeconds();
-    BuildDrawStream(scratch.m_Items, stream);
-    const f64 t3 = GetTimeInSeconds();
-    stats.m_InstancesTotal = LiveInstanceCount(table);
-    stats.m_InstancesVisible = static_cast<u32>(scratch.m_VisibleRows.size());
-    stats.m_DrawCalls = stream.m_DrawCount;
-    stats.m_PipelineChanges = stream.m_PipelineChanges;
-    stats.m_MeshChanges = stream.m_MeshChanges;
-    stats.m_StreamWords = static_cast<u32>(stream.m_Words.size());
-    stats.m_CullMs = static_cast<f32>((t1 - t0) * 1000.0);
-    stats.m_SortMs = static_cast<f32>((t2 - t1) * 1000.0);
-    stats.m_StreamMs = static_cast<f32>((t3 - t2) * 1000.0);
-    stats.m_CpuMs = static_cast<f32>((t3 - t0) * 1000.0);
-}
+	// What: the whole CPU-side frame preparation for one pass (cull, keys, sort, stream) plus the timings the stats panel shows.
+	// Where: the renderer's CPU path calls it (Renderer.cpp, RenderScene); the benchmarks call it directly to time the CPU path.
+	void PrepareDrawStream(
+		const InstanceTable& table,
+		const MaterialTable& materials,
+		const CullView& view,
+		FrameScratch& scratch,
+		DrawList& stream,
+		FrameStats& stats
+	)
+	{
+		PROFILE_ZONE("render::PrepareDrawStream");
+		const f64 t0 = GetTimeInSeconds();
+		CullInstances(table, view, scratch.m_VisibleRows);
+		const f64 t1 = GetTimeInSeconds();
+		BuildDrawItems(table, materials, view, scratch.m_VisibleRows, scratch.m_Items);
+		SortDrawItems(scratch.m_Items, scratch.m_SortScratch, scratch.m_SortHistogram);
+		const f64 t2 = GetTimeInSeconds();
+		BuildDrawStream(scratch.m_Items, stream);
+		const f64 t3 = GetTimeInSeconds();
+		stats.m_InstancesTotal = LiveInstanceCount(table);
+		stats.m_InstancesVisible = static_cast<u32>(scratch.m_VisibleRows.size());
+		stats.m_DrawCalls = stream.m_DrawCount;
+		stats.m_PipelineChanges = stream.m_PipelineChanges;
+		stats.m_MeshChanges = stream.m_MeshChanges;
+		stats.m_StreamWords = static_cast<u32>(stream.m_Words.size());
+		stats.m_CullMs = static_cast<f32>((t1 - t0) * 1000.0);
+		stats.m_SortMs = static_cast<f32>((t2 - t1) * 1000.0);
+		stats.m_StreamMs = static_cast<f32>((t3 - t2) * 1000.0);
+		stats.m_CpuMs = static_cast<f32>((t3 - t0) * 1000.0);
+	}
 
-namespace
-{
-// A "backend" for RunDrawList that draws nothing and only adds up triangles: proves the stream is replayable without a
-// GPU and gives the tests an independent triangle count to compare with the statistics.
-struct TriangleCounter
-{
-    const MeshTable* m_Meshes = nullptr;
-    u32 m_Mesh = 0;
-    u64 m_Triangles = 0;
+	namespace
+	{
+		// A "backend" for RunDrawList that draws nothing and only adds up triangles: proves the stream is replayable without a
+		// GPU and gives the tests an independent triangle count to compare with the statistics.
+		struct TriangleCounter
+		{
+			const MeshTable* m_Meshes = nullptr;
+			u32 m_Mesh = 0;
+			u64 m_Triangles = 0;
 
-    void SetPipeline(u32)
-    {
-    }
-    void SetMesh(u32 mesh)
-    {
-        m_Mesh = mesh;
-    }
-    void Draw(u32, u32 instanceCount)
-    {
-        m_Triangles += static_cast<u64>(m_Meshes->m_Pool.m_Items[m_Mesh].m_IndexCount / 3) * instanceCount;
-    }
-};
-}  // namespace
+			void SetPipeline(u32) {}
+			void SetMesh(u32 mesh)
+			{
+				m_Mesh = mesh;
+			}
+			void Draw(u32, u32 instanceCount)
+			{
+				m_Triangles += static_cast<u64>(m_Meshes->m_Pool.m_Items[m_Mesh].m_IndexCount / 3) * instanceCount;
+			}
+		};
+	} // namespace
 
-u64 CountStreamTriangles(const DrawList& stream, const MeshTable& meshes)
-{
-    TriangleCounter counter{ .m_Meshes = &meshes };
-    RunDrawList(stream, counter);
-    return counter.m_Triangles;
-}
-}  // namespace render
+	u64 CountStreamTriangles(const DrawList& stream, const MeshTable& meshes)
+	{
+		TriangleCounter counter{ .m_Meshes = &meshes };
+		RunDrawList(stream, counter);
+		return counter.m_Triangles;
+	}
+} // namespace render

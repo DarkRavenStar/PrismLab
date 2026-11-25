@@ -21,24 +21,24 @@
 
 namespace metagen
 {
-enum class Severity : uint8_t
-{
-    WARNING,
-    ERR,  // not ERROR: a Windows header defines that macro
-};
+	enum class Severity : uint8_t
+	{
+		WARNING,
+		ERR, // not ERROR: a Windows header defines that macro
+	};
 
-struct Diag
-{
-    Severity m_Severity = Severity::ERR;
-    std::string m_Code;  // "PL0001"
-    std::string m_Path;
-    uint32_t m_Line = 0;
-    std::string m_Message;
-};
+	struct Diag
+	{
+		Severity m_Severity = Severity::ERR;
+		std::string m_Code; // "PL0001"
+		std::string m_Path;
+		uint32_t m_Line = 0;
+		std::string m_Message;
+	};
 
-// "path(line): error PL0001: message" (no newline).
-std::string FormatDiag(const Diag& diag);
+	// "path(line): error PL0001: message" (no newline).
+	std::string FormatDiag(const Diag& diag);
 
-// True when any diagnostic is an error.
-bool HasError(const std::vector<Diag>& diags);
-}  // namespace metagen
+	// True when any diagnostic is an error.
+	bool HasError(const std::vector<Diag>& diags);
+} // namespace metagen

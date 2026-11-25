@@ -5,11 +5,11 @@
 
 namespace reflect
 {
-struct Registry;
+	struct Registry;
 }  // namespace reflect
 
 namespace render
 {
 // Always true: the generated registration code is part of every build.
-bool RegisterRenderReflection(reflect::Registry& registry);
+	bool RegisterRenderReflection(reflect::Registry& registry);
 }  // namespace render

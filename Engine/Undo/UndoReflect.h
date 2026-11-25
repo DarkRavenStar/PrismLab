@@ -23,48 +23,46 @@
 
 namespace undo
 {
-// Which object of a domain a change targets (a handle's index and generation, or a row index and 0).
-struct ChangeTarget
-{
-    u32 m_Index = 0;
-    u32 m_Generation = 0;
-};
+	// Which object of a domain a change targets (a handle's index and generation, or a row index and 0).
+	struct ChangeTarget
+	{
+		u32 m_Index = 0;
+		u32 m_Generation = 0;
+	};
 
-struct RecordedDiff
-{
-    u32 m_ChangeCount = 0;  // fields recorded
-    u32 m_SkippedCount = 0;  // changed fields that could not be recorded (vectors of non-trivial elements)
-};
+	struct RecordedDiff
+	{
+		u32 m_ChangeCount = 0; // fields recorded
+		u32 m_SkippedCount = 0; // changed fields that could not be recorded (vectors of non-trivial elements)
+	};
 
-// True when values of `type` can be copied as bytes (no std::string or std::vector inside, at any depth).
-bool IsTriviallyCopyable(const reflect::TypeInfo& type);
+	// True when values of `type` can be copied as bytes (no std::string or std::vector inside, at any depth).
+	bool IsTriviallyCopyable(const reflect::TypeInfo& type);
 
-// Compares `before` and `after` (both of `type`) field by field and records one change per changed field.
-// `pathPrefix` starts every m_Path ("m_Settings." gives "m_Settings.m_Roughness"); `baseOffset` is added to every
-// field offset (the struct sits at that offset inside the domain's target).
-RecordedDiff RecordReflectedDiff
-(
-    UndoHistory& history,
-    const ChangeDomain* domain,
-    ChangeTarget target,
-    const reflect::TypeInfo& type,
-    const void* before,
-    const void* after,
-    u32 baseOffset = 0,
-    const char* pathPrefix = ""
-);
+	// Compares `before` and `after` (both of `type`) field by field and records one change per changed field.
+	// `pathPrefix` starts every m_Path ("m_Settings." gives "m_Settings.m_Roughness"); `baseOffset` is added to every
+	// field offset (the struct sits at that offset inside the domain's target).
+	RecordedDiff RecordReflectedDiff(
+		UndoHistory& history,
+		const ChangeDomain* domain,
+		ChangeTarget target,
+		const reflect::TypeInfo& type,
+		const void* before,
+		const void* after,
+		u32 baseOffset = 0,
+		const char* pathPrefix = ""
+	);
 
-// Records one reflected field at `offset` (from the target's start) with its old and new value (pointers to the field
-// itself, of field.m_Type). False when the field cannot be recorded (a vector of non-trivial elements) or did not change.
-bool RecordFieldChange
-(
-    UndoHistory& history,
-    const ChangeDomain* domain,
-    ChangeTarget target,
-    const reflect::FieldInfo& field,
-    u32 offset,
-    const void* oldValue,
-    const void* newValue,
-    const char* path = nullptr
-);
-}  // namespace undo
+	// Records one reflected field at `offset` (from the target's start) with its old and new value (pointers to the field
+	// itself, of field.m_Type). False when the field cannot be recorded (a vector of non-trivial elements) or did not change.
+	bool RecordFieldChange(
+		UndoHistory& history,
+		const ChangeDomain* domain,
+		ChangeTarget target,
+		const reflect::FieldInfo& field,
+		u32 offset,
+		const void* oldValue,
+		const void* newValue,
+		const char* path = nullptr
+	);
+} // namespace undo

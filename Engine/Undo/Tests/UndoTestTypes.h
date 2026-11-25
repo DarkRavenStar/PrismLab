@@ -11,32 +11,32 @@
 
 namespace undo_test
 {
-META_ENUM()
-enum class Blend : u8
-{
-    MIX,
-    ADD,
-    MULTIPLY,
-};
+	META_ENUM()
+	enum class Blend : u8
+	{
+		MIX,
+		ADD,
+		MULTIPLY,
+	};
 
-META_STRUCT()
-struct Color
-{
-    f32 r = 0.0f;
-    f32 g = 0.0f;
-    f32 b = 0.0f;
-};
+	META_STRUCT()
+	struct Color
+	{
+		f32 r = 0.0f;
+		f32 g = 0.0f;
+		f32 b = 0.0f;
+	};
 
-META_STRUCT()
-struct Material
-{
-    f32 m_Roughness = 0.5f;
-    bool m_IsVisible = true;
-    Blend m_Blend = Blend::MIX;
-    Color m_Base;
-    f32 m_Weights[3] = { 1.0f, 0.0f, 0.0f };
-    std::string m_Name = "copper";
-    std::vector<u32> m_Layers;
-    std::vector<std::string> m_Tags;
-};
-}  // namespace undo_test
+	META_STRUCT()
+	struct Material
+	{
+		f32 m_Roughness = 0.5f;
+		bool m_IsVisible = true;
+		Blend m_Blend = Blend::MIX;
+		Color m_Base;
+		f32 m_Weights[3] = { 1.0f, 0.0f, 0.0f };
+		std::string m_Name = "copper";
+		std::vector<u32> m_Layers;
+		std::vector<std::string> m_Tags;
+	};
+} // namespace undo_test

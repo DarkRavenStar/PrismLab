@@ -11,28 +11,28 @@
 
 namespace render
 {
-    struct Ktx2Level
-    {
-        const u8* m_Data = nullptr;
-        u64 m_Size = 0;
-    };
+	struct Ktx2Level
+	{
+		const u8* m_Data = nullptr;
+		u64 m_Size = 0;
+	};
 
-    struct Ktx2KeyValue
-    {
-        const char* m_Key = nullptr;
-        const u8* m_Value = nullptr;
-        u32 m_ValueSize = 0;
-    };
+	struct Ktx2KeyValue
+	{
+		const char* m_Key = nullptr;
+		const u8* m_Value = nullptr;
+		u32 m_ValueSize = 0;
+	};
 
-    // levels[0] is the base level; blockBytes is the size of one texel block (4 for R8G8B8A8, 8 or 16 for the block codecs).
-    // false when libktx has no data format descriptor for the format.
-    bool WriteKtx2(
-        u32 vkFormat,
-        u32 width,
-        u32 height,
-        const std::vector<Ktx2Level>& levels,
-        u32 blockBytes,
-        const std::vector<Ktx2KeyValue>& keyValues,
-        std::vector<u8>& bytes
-    );
-}  // namespace render
+	// levels[0] is the base level; blockBytes is the size of one texel block (4 for R8G8B8A8, 8 or 16 for the block codecs).
+	// false when libktx has no data format descriptor for the format.
+	bool WriteKtx2(
+		u32 vkFormat,
+		u32 width,
+		u32 height,
+		const std::vector<Ktx2Level>& levels,
+		u32 blockBytes,
+		const std::vector<Ktx2KeyValue>& keyValues,
+		std::vector<u8>& bytes
+	);
+} // namespace render

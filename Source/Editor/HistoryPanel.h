@@ -11,27 +11,27 @@
 
 namespace undo
 {
-struct UndoHistory;
-}  // namespace undo
+	struct UndoHistory;
+} // namespace undo
 
 namespace editor
 {
-enum class HistoryAction : u8
-{
-    NONE,
-    JUMP,  // to HistoryPanelResult::m_Step
-    UNDO,
-    REDO,
-    EARLIER,
-    LATER,
-};
+	enum class HistoryAction : u8
+	{
+		NONE,
+		JUMP, // to HistoryPanelResult::m_Step
+		UNDO,
+		REDO,
+		EARLIER,
+		LATER,
+	};
 
-struct HistoryPanelResult
-{
-    HistoryAction m_Action = HistoryAction::NONE;
-    u32 m_Step = 0;
-};
+	struct HistoryPanelResult
+	{
+		HistoryAction m_Action = HistoryAction::NONE;
+		u32 m_Step = 0;
+	};
 
-// Draws the panel's content inside the current ImGui window.
-HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history);
-}  // namespace editor
+	// Draws the panel's content inside the current ImGui window.
+	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history);
+} // namespace editor

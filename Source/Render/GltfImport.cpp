@@ -22,969 +22,1036 @@
 
 namespace render
 {
-namespace
-{
-// The extensions this importer implements. glTF 2.0 (section 3.12) says a loader must refuse a file that lists an extension
-// in extensionsRequired which it does not implement: without it the file's data cannot be read correctly (for example
-// EXT_meshopt_compression or KHR_draco_mesh_compression keep the vertices in a compressed stream).
-// KHR_mesh_quantization is implemented because cgltf_accessor_unpack_floats reads normalized and integer components.
-const char* const IMPLEMENTED_EXTENSIONS[] = {
-    "KHR_texture_transform",
-    "KHR_materials_emissive_strength",
-    "KHR_materials_ior",
-    "KHR_materials_specular",
-    "KHR_materials_clearcoat",
-    "KHR_lights_punctual",
-    "KHR_mesh_quantization",
-};
+	namespace
+	{
+		// The extensions this importer implements. glTF 2.0 (section 3.12) says a loader must refuse a file that lists an extension
+		// in extensionsRequired which it does not implement: without it the file's data cannot be read correctly (for example
+		// EXT_meshopt_compression or KHR_draco_mesh_compression keep the vertices in a compressed stream).
+		// KHR_mesh_quantization is implemented because cgltf_accessor_unpack_floats reads normalized and integer components.
+		const char* const IMPLEMENTED_EXTENSIONS[] =
+		{
+			"KHR_texture_transform",  "KHR_materials_emissive_strength", "KHR_materials_ior",
+			"KHR_materials_specular", "KHR_materials_clearcoat",         "KHR_lights_punctual",
+			"KHR_mesh_quantization",
+		};
 
-// A generated vertex normal shorter than this (squared) is treated as zero: the faces around the vertex have no area, or
-// cancel out.
-constexpr f32 MIN_NORMAL_LENGTH_SQUARED = 1e-24f;
+		// A generated vertex normal shorter than this (squared) is treated as zero: the faces around the vertex have no area, or
+		// cancel out.
+		constexpr f32 MIN_NORMAL_LENGTH_SQUARED = 1e-24f;
 
-// How a material uses an image: as colour (decoded as sRGB) or as data (linear). One image used both ways is reported.
-enum ImageUse : u8
-{
-    IMAGE_USED_AS_COLOR = 1 << 0,
-    IMAGE_USED_AS_DATA = 1 << 1,
-};
+		// How a material uses an image: as colour (decoded as sRGB) or as data (linear). One image used both ways is reported.
+		enum ImageUse : u8
+		{
+			IMAGE_USED_AS_COLOR = 1 << 0,
+			IMAGE_USED_AS_DATA = 1 << 1,
+		};
 
-struct ImportContext
-{
-    const cgltf_data* m_Gltf = nullptr;
-    std::string m_BaseDirectory;
-    GltfReport* m_Report = nullptr;
-    ModelAsset* m_Model = nullptr;
-    jobs::JobSystem* m_Jobs = nullptr;  // decodes images and optimises meshes in parallel when set
-    const GltfImportOptions* m_Options = nullptr;
-    core::Allocator m_Allocator = core::HeapAllocator();  // GltfImportOptions::m_Allocator
-    std::map<std::pair<const cgltf_mesh*, u32>, u32>
-        m_PrimitiveIndex;  // (mesh, primitive number) -> slot in m_PendingPrimitives
-    std::vector<const cgltf_primitive*> m_PendingPrimitives;  // unique primitives in first-use order, converted after the walk
-    std::vector<u8> m_ImageUses;  // ImageUse bits per image
-};
+		struct ImportContext
+		{
+			const cgltf_data* m_Gltf = nullptr;
+			std::string m_BaseDirectory;
+			GltfReport* m_Report = nullptr;
+			ModelAsset* m_Model = nullptr;
+			jobs::JobSystem* m_Jobs = nullptr; // decodes images and optimises meshes in parallel when set
+			const GltfImportOptions* m_Options = nullptr;
+			core::Allocator m_Allocator = core::HeapAllocator(); // GltfImportOptions::m_Allocator
+			std::map<std::pair<const cgltf_mesh*, u32>, u32>
+				m_PrimitiveIndex; // (mesh, primitive number) -> slot in m_PendingPrimitives
+			std::vector<const cgltf_primitive*>
+				m_PendingPrimitives; // unique primitives in first-use order, converted after the walk
+			std::vector<u8> m_ImageUses; // ImageUse bits per image
+		};
 
-void Warn(ImportContext& context, const std::string& text)
-{
-    context.m_Report->m_Warnings.push_back(text);
-}
+		void Warn(ImportContext& context, const std::string& text)
+		{
+			context.m_Report->m_Warnings.push_back(text);
+		}
 
-// Reads a whole file; false when it cannot be opened.
-bool ReadFileBytes(const std::string& path, std::vector<u8>& bytes)
-{
-    return platform::ReadWholeFile(path.c_str(), bytes) == platform::PlatformStatus::OK;
-}
+		// Reads a whole file; false when it cannot be opened.
+		bool ReadFileBytes(const std::string& path, std::vector<u8>& bytes)
+		{
+			return platform::ReadWholeFile(path.c_str(), bytes) == platform::PlatformStatus::OK;
+		}
 
-u32 IndexOfImage(const ImportContext& context, const cgltf_image* image)
-{
-    return image == nullptr ? NO_INDEX : static_cast<u32>(image - context.m_Gltf->images);
-}
+		u32 IndexOfImage(const ImportContext& context, const cgltf_image* image)
+		{
+			return image == nullptr ? NO_INDEX : static_cast<u32>(image - context.m_Gltf->images);
+		}
 
-u32 SamplerIndexOf(const ImportContext& context, const cgltf_texture* texture)
-{
-    return (texture == nullptr || texture->sampler == nullptr) ? NO_INDEX
-                                                                : static_cast<u32>(texture->sampler - context.m_Gltf->samplers);
-}
+		u32 SamplerIndexOf(const ImportContext& context, const cgltf_texture* texture)
+		{
+			return (texture == nullptr || texture->sampler == nullptr)
+				? NO_INDEX
+				: static_cast<u32>(texture->sampler - context.m_Gltf->samplers);
+		}
 
-// Records how a material uses an image; colour use (base colour, emissive, specular colour) marks it sRGB.
-void MarkImageUse(ImportContext& context, u32 imageIndex, bool isColor)
-{
-    if (imageIndex == NO_INDEX)
-    {
-        return;
-    }
-    context.m_ImageUses[imageIndex] |= isColor ? IMAGE_USED_AS_COLOR : IMAGE_USED_AS_DATA;
-    if (isColor)
-    {
-        context.m_Model->m_Images[imageIndex].m_IsSrgb = true;
-    }
-}
+		// Records how a material uses an image; colour use (base colour, emissive, specular colour) marks it sRGB.
+		void MarkImageUse(ImportContext& context, u32 imageIndex, bool isColor)
+		{
+			if (imageIndex == NO_INDEX)
+			{
+				return;
+			}
+			context.m_ImageUses[imageIndex] |= isColor ? IMAGE_USED_AS_COLOR : IMAGE_USED_AS_DATA;
+			if (isColor)
+			{
+				context.m_Model->m_Images[imageIndex].m_IsSrgb = true;
+			}
+		}
 
-// One texture reference of a material: image, sampler, UV set and the KHR_texture_transform (whose texCoord, when present,
-// replaces the material's own UV set).
-ModelTextureSlot ImportTextureSlot(ImportContext& context, const cgltf_texture_view& view, bool isColor)
-{
-    ModelTextureSlot slot;
-    if (view.texture == nullptr)
-    {
-        return slot;
-    }
-    slot.m_Image = IndexOfImage(context, view.texture->image);
-    slot.m_Sampler = SamplerIndexOf(context, view.texture);
-    slot.m_TexCoord = static_cast<u32>(view.texcoord);
-    if (view.has_transform)
-    {
-        slot.m_Offset[0] = view.transform.offset[0];
-        slot.m_Offset[1] = view.transform.offset[1];
-        slot.m_Rotation = view.transform.rotation;
-        slot.m_Scale[0] = view.transform.scale[0];
-        slot.m_Scale[1] = view.transform.scale[1];
-        if (view.transform.has_texcoord)
-        {
-            slot.m_TexCoord = static_cast<u32>(view.transform.texcoord);
-        }
-    }
-    if (slot.m_TexCoord > 1)
-    {
-        Warn(context, "a texture reads UV set " + std::to_string(slot.m_TexCoord) + " (only sets 0 and 1 are imported); set 0 is used");
-        slot.m_TexCoord = 0;
-    }
-    MarkImageUse(context, slot.m_Image, isColor);
-    return slot;
-}
+		// One texture reference of a material: image, sampler, UV set and the KHR_texture_transform (whose texCoord, when present,
+		// replaces the material's own UV set).
+		ModelTextureSlot ImportTextureSlot(ImportContext& context, const cgltf_texture_view& view, bool isColor)
+		{
+			ModelTextureSlot slot;
+			if (view.texture == nullptr)
+			{
+				return slot;
+			}
+			slot.m_Image = IndexOfImage(context, view.texture->image);
+			slot.m_Sampler = SamplerIndexOf(context, view.texture);
+			slot.m_TexCoord = static_cast<u32>(view.texcoord);
+			if (view.has_transform)
+			{
+				slot.m_Offset[0] = view.transform.offset[0];
+				slot.m_Offset[1] = view.transform.offset[1];
+				slot.m_Rotation = view.transform.rotation;
+				slot.m_Scale[0] = view.transform.scale[0];
+				slot.m_Scale[1] = view.transform.scale[1];
+				if (view.transform.has_texcoord)
+				{
+					slot.m_TexCoord = static_cast<u32>(view.transform.texcoord);
+				}
+			}
+			if (slot.m_TexCoord > 1)
+			{
+				Warn
+				(
+					context,
+					"a texture reads UV set " + std::to_string(slot.m_TexCoord) +
+						" (only sets 0 and 1 are imported); set 0 is used"
+				);
+				slot.m_TexCoord = 0;
+			}
+			MarkImageUse(context, slot.m_Image, isColor);
+			return slot;
+		}
 
-SamplerFilter FilterOf(cgltf_filter_type type)
-{
-    return (type == cgltf_filter_type_nearest || type == cgltf_filter_type_nearest_mipmap_nearest ||
-            type == cgltf_filter_type_nearest_mipmap_linear)
-               ? SamplerFilter::NEAREST
-               : SamplerFilter::LINEAR;
-}
+		SamplerFilter FilterOf(cgltf_filter_type type)
+		{
+			return (type == cgltf_filter_type_nearest || type == cgltf_filter_type_nearest_mipmap_nearest ||
+					type == cgltf_filter_type_nearest_mipmap_linear)
+				? SamplerFilter::NEAREST
+				: SamplerFilter::LINEAR;
+		}
 
-SamplerWrap WrapOf(cgltf_wrap_mode mode)
-{
-    switch (mode)
-    {
-        case cgltf_wrap_mode_clamp_to_edge:
-            return SamplerWrap::CLAMP_TO_EDGE;
-        case cgltf_wrap_mode_mirrored_repeat:
-            return SamplerWrap::MIRRORED_REPEAT;
-        default:
-            return SamplerWrap::REPEAT;
-    }
-}
+		SamplerWrap WrapOf(cgltf_wrap_mode mode)
+		{
+			switch (mode)
+			{
+			case cgltf_wrap_mode_clamp_to_edge:
+				return SamplerWrap::CLAMP_TO_EDGE;
+			case cgltf_wrap_mode_mirrored_repeat:
+				return SamplerWrap::MIRRORED_REPEAT;
+			default:
+				return SamplerWrap::REPEAT;
+			}
+		}
 
-void ImportSamplers(ImportContext& context)
-{
-    const cgltf_data& data = *context.m_Gltf;
-    for (cgltf_size i = 0; i < data.samplers_count; ++i)
-    {
-        const cgltf_sampler& source = data.samplers[i];
-        ModelSampler sampler;
-        sampler.m_WrapU = WrapOf(source.wrap_s);
-        sampler.m_WrapV = WrapOf(source.wrap_t);
-        sampler.m_MagFilter = FilterOf(source.mag_filter);
-        sampler.m_MinFilter = FilterOf(source.min_filter);
-        switch (source.min_filter)
-        {
-            case cgltf_filter_type_nearest:
-            case cgltf_filter_type_linear:
-                sampler.m_UsesMips = false;
-                break;
-            case cgltf_filter_type_nearest_mipmap_nearest:
-            case cgltf_filter_type_linear_mipmap_nearest:
-                sampler.m_MipFilter = SamplerFilter::NEAREST;
-                break;
-            default:
-                break;
-        }
-        context.m_Model->m_Samplers.push_back(sampler);
-    }
-}
+		void ImportSamplers(ImportContext& context)
+		{
+			const cgltf_data& data = *context.m_Gltf;
+			for (cgltf_size i = 0; i < data.samplers_count; ++i)
+			{
+				const cgltf_sampler& source = data.samplers[i];
+				ModelSampler sampler;
+				sampler.m_WrapU = WrapOf(source.wrap_s);
+				sampler.m_WrapV = WrapOf(source.wrap_t);
+				sampler.m_MagFilter = FilterOf(source.mag_filter);
+				sampler.m_MinFilter = FilterOf(source.min_filter);
+				switch (source.min_filter)
+				{
+				case cgltf_filter_type_nearest:
+				case cgltf_filter_type_linear:
+					sampler.m_UsesMips = false;
+					break;
+				case cgltf_filter_type_nearest_mipmap_nearest:
+				case cgltf_filter_type_linear_mipmap_nearest:
+					sampler.m_MipFilter = SamplerFilter::NEAREST;
+					break;
+				default:
+					break;
+				}
+				context.m_Model->m_Samplers.push_back(sampler);
+			}
+		}
 
-void ImportMaterials(ImportContext& context)
-{
-    const cgltf_data& data = *context.m_Gltf;
-    for (cgltf_size i = 0; i < data.materials_count; ++i)
-    {
-        const cgltf_material& source = data.materials[i];
-        ModelMaterial material;
-        material.m_Name = source.name != nullptr ? source.name : "";
-        if (source.has_pbr_metallic_roughness)
-        {
-            const cgltf_pbr_metallic_roughness& pbr = source.pbr_metallic_roughness;
-            std::memcpy(material.m_BaseColor, pbr.base_color_factor, sizeof material.m_BaseColor);
-            material.m_Metallic = pbr.metallic_factor;
-            material.m_Roughness = pbr.roughness_factor;
-            material.m_BaseColorTexture = ImportTextureSlot(context, pbr.base_color_texture, true);
-            material.m_MetallicRoughnessTexture = ImportTextureSlot(context, pbr.metallic_roughness_texture, false);
-        }
-        else
-        {
-            // The specification's default when the block is absent: white, fully metallic and rough (factors above).
-            Warn
-            (
-                context,
-                "material '" + material.m_Name +
-                    "' has no metallic-roughness block (specular-glossiness is not imported)"
-            );
-        }
-        std::memcpy(material.m_Emissive, source.emissive_factor, sizeof material.m_Emissive);
-        material.m_NormalTexture = ImportTextureSlot(context, source.normal_texture, false);
-        material.m_NormalScale = source.normal_texture.scale;
-        material.m_OcclusionTexture = ImportTextureSlot(context, source.occlusion_texture, false);
-        material.m_OcclusionStrength = source.occlusion_texture.scale;
-        material.m_EmissiveTexture = ImportTextureSlot(context, source.emissive_texture, true);
-        material.m_AlphaCutoff = source.alpha_cutoff;
-        material.m_IsDoubleSided = source.double_sided != 0;
-        switch (source.alpha_mode)
-        {
-            case cgltf_alpha_mode_mask:
-                material.m_AlphaMode = AlphaMode::MASK;
-                break;
-            case cgltf_alpha_mode_blend:
-                material.m_AlphaMode = AlphaMode::BLEND;
-                break;
-            default:
-                material.m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
-                break;
-        }
-        if (source.has_emissive_strength)
-        {
-            material.m_EmissiveStrength = source.emissive_strength.emissive_strength;
-        }
-        if (source.has_ior)
-        {
-            material.m_Ior = std::fmax(source.ior.ior, 1.0f);
-        }
-        if (source.has_specular)
-        {
-            material.m_SpecularFactor = source.specular.specular_factor;
-            std::memcpy(material.m_SpecularColor, source.specular.specular_color_factor, sizeof material.m_SpecularColor);
-            material.m_SpecularTexture = ImportTextureSlot(context, source.specular.specular_texture, false);
-            material.m_SpecularColorTexture = ImportTextureSlot(context, source.specular.specular_color_texture, true);
-        }
-        if (source.has_clearcoat)
-        {
-            material.m_ClearcoatFactor = source.clearcoat.clearcoat_factor;
-            material.m_ClearcoatRoughness = source.clearcoat.clearcoat_roughness_factor;
-            material.m_ClearcoatNormalScale = source.clearcoat.clearcoat_normal_texture.scale;
-            material.m_ClearcoatTexture = ImportTextureSlot(context, source.clearcoat.clearcoat_texture, false);
-            material.m_ClearcoatRoughnessTexture =
-                ImportTextureSlot(context, source.clearcoat.clearcoat_roughness_texture, false);
-            material.m_ClearcoatNormalTexture = ImportTextureSlot(context, source.clearcoat.clearcoat_normal_texture, false);
-        }
-        const auto warnNotImported = [&](bool isPresent, const char* extension)
-        {
-            if (isPresent)
-            {
-                Warn(context, "material '" + material.m_Name + "' uses " + extension + ", which is not imported");
-            }
-        };
-        warnNotImported(source.has_transmission && source.transmission.transmission_factor > 0.0f, "KHR_materials_transmission");
-        warnNotImported(source.has_volume, "KHR_materials_volume");
-        warnNotImported(source.has_sheen, "KHR_materials_sheen");
-        warnNotImported(source.has_iridescence, "KHR_materials_iridescence");
-        warnNotImported(source.has_anisotropy, "KHR_materials_anisotropy");
-        warnNotImported(source.has_diffuse_transmission, "KHR_materials_diffuse_transmission");
-        warnNotImported(source.unlit != 0, "KHR_materials_unlit");
-        context.m_Model->m_Materials.push_back(material);
-    }
-    // An image is decoded once, with one colour space (ModelImage::m_IsSrgb), so the slots that use it the other way read
-    // wrong values. Keying the GPU texture by (image, colour space) would fix it; until then the import says so.
-    for (size_t i = 0; i < context.m_ImageUses.size(); ++i)
-    {
-        if (context.m_ImageUses[i] == (IMAGE_USED_AS_COLOR | IMAGE_USED_AS_DATA))
-        {
-            Warn
-            (
-                context,
-                "image " + std::to_string(i) +
-                    " is used both as colour and as data (for example emissive and occlusion); it is decoded as sRGB, so the data "
-                    "slots read it with the wrong colour space"
-            );
-        }
-    }
-}
+		void ImportMaterials(ImportContext& context)
+		{
+			const cgltf_data& data = *context.m_Gltf;
+			for (cgltf_size i = 0; i < data.materials_count; ++i)
+			{
+				const cgltf_material& source = data.materials[i];
+				ModelMaterial material;
+				material.m_Name = source.name != nullptr ? source.name : "";
+				if (source.has_pbr_metallic_roughness)
+				{
+					const cgltf_pbr_metallic_roughness& pbr = source.pbr_metallic_roughness;
+					std::memcpy(material.m_BaseColor, pbr.base_color_factor, sizeof material.m_BaseColor);
+					material.m_Metallic = pbr.metallic_factor;
+					material.m_Roughness = pbr.roughness_factor;
+					material.m_BaseColorTexture = ImportTextureSlot(context, pbr.base_color_texture, true);
+					material.m_MetallicRoughnessTexture =
+						ImportTextureSlot(context, pbr.metallic_roughness_texture, false);
+				}
+				else
+				{
+					// The specification's default when the block is absent: white, fully metallic and rough (factors above).
+					Warn
+					(
+						context,
+						"material '" + material.m_Name +
+							"' has no metallic-roughness block (specular-glossiness is not imported)"
+					);
+				}
+				std::memcpy(material.m_Emissive, source.emissive_factor, sizeof material.m_Emissive);
+				material.m_NormalTexture = ImportTextureSlot(context, source.normal_texture, false);
+				material.m_NormalScale = source.normal_texture.scale;
+				material.m_OcclusionTexture = ImportTextureSlot(context, source.occlusion_texture, false);
+				material.m_OcclusionStrength = source.occlusion_texture.scale;
+				material.m_EmissiveTexture = ImportTextureSlot(context, source.emissive_texture, true);
+				material.m_AlphaCutoff = source.alpha_cutoff;
+				material.m_IsDoubleSided = source.double_sided != 0;
+				switch (source.alpha_mode)
+				{
+				case cgltf_alpha_mode_mask:
+					material.m_AlphaMode = AlphaMode::MASK;
+					break;
+				case cgltf_alpha_mode_blend:
+					material.m_AlphaMode = AlphaMode::BLEND;
+					break;
+				default:
+					material.m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
+					break;
+				}
+				if (source.has_emissive_strength)
+				{
+					material.m_EmissiveStrength = source.emissive_strength.emissive_strength;
+				}
+				if (source.has_ior)
+				{
+					material.m_Ior = std::fmax(source.ior.ior, 1.0f);
+				}
+				if (source.has_specular)
+				{
+					material.m_SpecularFactor = source.specular.specular_factor;
+					std::memcpy
+					(
+						material.m_SpecularColor,
+						source.specular.specular_color_factor,
+						sizeof material.m_SpecularColor
+					);
+					material.m_SpecularTexture = ImportTextureSlot(context, source.specular.specular_texture, false);
+					material.m_SpecularColorTexture =
+						ImportTextureSlot(context, source.specular.specular_color_texture, true);
+				}
+				if (source.has_clearcoat)
+				{
+					material.m_ClearcoatFactor = source.clearcoat.clearcoat_factor;
+					material.m_ClearcoatRoughness = source.clearcoat.clearcoat_roughness_factor;
+					material.m_ClearcoatNormalScale = source.clearcoat.clearcoat_normal_texture.scale;
+					material.m_ClearcoatTexture = ImportTextureSlot(context, source.clearcoat.clearcoat_texture, false);
+					material.m_ClearcoatRoughnessTexture =
+						ImportTextureSlot(context, source.clearcoat.clearcoat_roughness_texture, false);
+					material.m_ClearcoatNormalTexture =
+						ImportTextureSlot(context, source.clearcoat.clearcoat_normal_texture, false);
+				}
+				const auto warnNotImported = [&](bool isPresent, const char* extension)
+				{
+					if (isPresent)
+					{
+						Warn
+						(
+							context,
+							"material '" + material.m_Name + "' uses " + extension + ", which is not imported"
+						);
+					}
+				};
+				warnNotImported
+				(
+					source.has_transmission && source.transmission.transmission_factor > 0.0f,
+					"KHR_materials_transmission"
+				);
+				warnNotImported(source.has_volume, "KHR_materials_volume");
+				warnNotImported(source.has_sheen, "KHR_materials_sheen");
+				warnNotImported(source.has_iridescence, "KHR_materials_iridescence");
+				warnNotImported(source.has_anisotropy, "KHR_materials_anisotropy");
+				warnNotImported(source.has_diffuse_transmission, "KHR_materials_diffuse_transmission");
+				warnNotImported(source.unlit != 0, "KHR_materials_unlit");
+				context.m_Model->m_Materials.push_back(material);
+			}
+			// An image is decoded once, with one colour space (ModelImage::m_IsSrgb), so the slots that use it the other way read
+			// wrong values. Keying the GPU texture by (image, colour space) would fix it; until then the import says so.
+			for (size_t i = 0; i < context.m_ImageUses.size(); ++i)
+			{
+				if (context.m_ImageUses[i] == (IMAGE_USED_AS_COLOR | IMAGE_USED_AS_DATA))
+				{
+					Warn
+					(
+						context,
+						"image " + std::to_string(i) +
+							" is used both as colour and as data (for example emissive and occlusion); it is decoded as sRGB, so the data "
+							"slots read it with the wrong colour space"
+					);
+				}
+			}
+		}
 
-// Whether `uri` (already percent-decoded) names a file inside the model's folder: a relative path whose ".." steps never
-// climb above the folder. Absolute paths ("/x", "C:/x"), UNC paths ("//host/share", "\\host\share"), any other scheme
-// ("file:", "http:") and drive-relative names are refused. The check is on the text alone: a symbolic link inside the
-// folder that points outside it is followed (the user put it there).
-// `normalized` receives the path with "." and ".." steps resolved and '/' separators ("sub/../a.png" -> "a.png"), which is
-// the path to open: Windows resolves ".." on the text, but POSIX walks through each folder, so "sub/.." fails there when
-// "sub" does not exist.
-bool NormalizeUriInsideModelFolder(const std::string& uri, std::string& normalized)
-{
-    normalized.clear();
-    if (uri.empty() || uri[0] == '/' || uri[0] == '\\' || uri.find(':') != std::string::npos)
-    {
-        return false;
-    }
-    std::vector<std::string_view> parts;
-    size_t begin = 0;
-    while (begin <= uri.size())
-    {
-        size_t end = uri.find_first_of("/\\", begin);
-        if (end == std::string::npos)
-        {
-            end = uri.size();
-        }
-        const std::string_view part(uri.data() + begin, end - begin);
-        if (part == "..")
-        {
-            if (parts.empty())
-            {
-                return false;
-            }
-            parts.pop_back();
-        }
-        else if (!part.empty() && part != ".")
-        {
-            parts.push_back(part);
-        }
-        begin = end + 1;
-    }
-    for (const std::string_view part : parts)
-    {
-        if (!normalized.empty())
-        {
-            normalized += '/';
-        }
-        normalized += part;
-    }
-    return !normalized.empty();
-}
+		// Whether `uri` (already percent-decoded) names a file inside the model's folder: a relative path whose ".." steps never
+		// climb above the folder. Absolute paths ("/x", "C:/x"), UNC paths ("//host/share", "\\host\share"), any other scheme
+		// ("file:", "http:") and drive-relative names are refused. The check is on the text alone: a symbolic link inside the
+		// folder that points outside it is followed (the user put it there).
+		// `normalized` receives the path with "." and ".." steps resolved and '/' separators ("sub/../a.png" -> "a.png"), which is
+		// the path to open: Windows resolves ".." on the text, but POSIX walks through each folder, so "sub/.." fails there when
+		// "sub" does not exist.
+		bool NormalizeUriInsideModelFolder(const std::string& uri, std::string& normalized)
+		{
+			normalized.clear();
+			if (uri.empty() || uri[0] == '/' || uri[0] == '\\' || uri.find(':') != std::string::npos)
+			{
+				return false;
+			}
+			std::vector<std::string_view> parts;
+			size_t begin = 0;
+			while (begin <= uri.size())
+			{
+				size_t end = uri.find_first_of("/\\", begin);
+				if (end == std::string::npos)
+				{
+					end = uri.size();
+				}
+				const std::string_view part(uri.data() + begin, end - begin);
+				if (part == "..")
+				{
+					if (parts.empty())
+					{
+						return false;
+					}
+					parts.pop_back();
+				}
+				else if (!part.empty() && part != ".")
+				{
+					parts.push_back(part);
+				}
+				begin = end + 1;
+			}
+			for (const std::string_view part : parts)
+			{
+				if (!normalized.empty())
+				{
+					normalized += '/';
+				}
+				normalized += part;
+			}
+			return !normalized.empty();
+		}
 
-// The model's folder for cgltf_load_buffers' file reads (cgltf_file_options::user_data), and the first URI it refused.
-struct BufferFileScope
-{
-    const std::string* m_BaseDirectory = nullptr;
-    std::string m_RefusedUri;
-};
+		// The model's folder for cgltf_load_buffers' file reads (cgltf_file_options::user_data), and the first URI it refused.
+		struct BufferFileScope
+		{
+			const std::string* m_BaseDirectory = nullptr;
+			std::string m_RefusedUri;
+		};
 
-// cgltf's file reader for external buffers, refusing a path that leaves the model's folder. cgltf hands over the joined
-// path (base directory + percent-decoded URI), so the URI is the part after the base directory.
-cgltf_result ReadBufferFileInsideModelFolder(
-    const cgltf_memory_options* memoryOptions,
-    const cgltf_file_options* fileOptions,
-    const char* path,
-    cgltf_size* size,
-    void** data
-)
-{
-    BufferFileScope& scope = *static_cast<BufferFileScope*>(fileOptions->user_data);
-    const std::string& base = *scope.m_BaseDirectory;
-    const std::string fullPath = path;
-    const std::string uri = fullPath.compare(0, base.size(), base) == 0 ? fullPath.substr(base.size()) : fullPath;
-    std::string normalized;
-    if (!NormalizeUriInsideModelFolder(uri, normalized))
-    {
-        if (scope.m_RefusedUri.empty())
-        {
-            scope.m_RefusedUri = uri;
-        }
-        return cgltf_result_file_not_found;
-    }
-    const std::string normalizedPath = base + normalized;
-    return cgltf_default_file_read(memoryOptions, fileOptions, normalizedPath.c_str(), size, data);
-}
+		// cgltf's file reader for external buffers, refusing a path that leaves the model's folder. cgltf hands over the joined
+		// path (base directory + percent-decoded URI), so the URI is the part after the base directory.
+		cgltf_result ReadBufferFileInsideModelFolder(
+			const cgltf_memory_options* memoryOptions,
+			const cgltf_file_options* fileOptions,
+			const char* path,
+			cgltf_size* size,
+			void** data
+		)
+		{
+			BufferFileScope& scope = *static_cast<BufferFileScope*>(fileOptions->user_data);
+			const std::string& base = *scope.m_BaseDirectory;
+			const std::string fullPath = path;
+			const std::string uri =
+				fullPath.compare(0, base.size(), base) == 0 ? fullPath.substr(base.size()) : fullPath;
+			std::string normalized;
+			if (!NormalizeUriInsideModelFolder(uri, normalized))
+			{
+				if (scope.m_RefusedUri.empty())
+				{
+					scope.m_RefusedUri = uri;
+				}
+				return cgltf_result_file_not_found;
+			}
+			const std::string normalizedPath = base + normalized;
+			return cgltf_default_file_read(memoryOptions, fileOptions, normalizedPath.c_str(), size, data);
+		}
 
-// The byte count of a base64 text of `length` characters (RFC 4648, padding optional); false when no byte count fits
-// (one character left over after the last whole group).
-bool DecodedBase64Size(const char* text, size_t length, size_t& size)
-{
-    while (length > 0 && text[length - 1] == '=')
-    {
-        --length;
-    }
-    constexpr size_t CHARACTERS_PER_GROUP = 4;  // 4 characters carry 3 bytes
-    constexpr size_t BYTES_PER_GROUP = 3;
-    const size_t tail = length % CHARACTERS_PER_GROUP;
-    if (tail == 1)
-    {
-        return false;
-    }
-    size = length / CHARACTERS_PER_GROUP * BYTES_PER_GROUP + (tail == 0 ? 0 : tail - 1);  // 2 characters: 1 byte, 3: 2 bytes
-    return true;
-}
+		// The byte count of a base64 text of `length` characters (RFC 4648, padding optional); false when no byte count fits
+		// (one character left over after the last whole group).
+		bool DecodedBase64Size(const char* text, size_t length, size_t& size)
+		{
+			while (length > 0 && text[length - 1] == '=')
+			{
+				--length;
+			}
+			constexpr size_t CHARACTERS_PER_GROUP = 4; // 4 characters carry 3 bytes
+			constexpr size_t BYTES_PER_GROUP = 3;
+			const size_t tail = length % CHARACTERS_PER_GROUP;
+			if (tail == 1)
+			{
+				return false;
+			}
+			size = length / CHARACTERS_PER_GROUP * BYTES_PER_GROUP +
+				(tail == 0 ? 0 : tail - 1); // 2 characters: 1 byte, 3: 2 bytes
+			return true;
+		}
 
-// Decodes the bytes of image `index` (embedded in a buffer view, a data URI or a file next to the model) into RGBA8. Safe to
-// run for different images at the same time: it writes only its own ModelImage and returns its warning (empty = none).
-std::string ImportImage(const ImportContext& context, cgltf_size index)
-{
-    const cgltf_image& source = context.m_Gltf->images[index];
-    ModelImage& image = context.m_Model->m_Images[index];
-    const std::string name = std::string("image ") + std::to_string(index);
-    std::vector<u8> bytes;
-    void* allocated = nullptr;
-    const u8* encoded = nullptr;
-    size_t encodedSize = 0;
-    std::string refusal;  // why the bytes were not even read, when that is the case
-    if (source.buffer_view != nullptr)
-    {
-        encoded = cgltf_buffer_view_data(source.buffer_view);  // NULL when the buffer has no data (no URI, or a second .glb buffer)
-        encodedSize = encoded != nullptr ? source.buffer_view->size : 0;
-    }
-    else if (source.uri != nullptr && std::strncmp(source.uri, "data:", 5) == 0)
-    {
-        // glTF writers embed images as "data:<media type>;base64,<text>"; a data URI without ";base64" holds percent-encoded
-        // text, which glTF does not use.
-        const char* comma = std::strchr(source.uri, ',');
-        constexpr std::string_view BASE64_MARK = ";base64";
-        const std::string_view header(source.uri, comma != nullptr ? static_cast<size_t>(comma - source.uri) : 0);
-        size_t decodedSize = 0;
-        if (comma == nullptr || header.size() < BASE64_MARK.size() || header.substr(header.size() - BASE64_MARK.size()) != BASE64_MARK)
-        {
-            refusal = " is a data URI without base64 data";
-        }
-        else if (!DecodedBase64Size(comma + 1, std::strlen(comma + 1), decodedSize) || decodedSize == 0)
-        {
-            refusal = " is a data URI whose base64 text has an impossible length";
-        }
-        else
-        {
-            core::LibraryAllocator adaptor{ .m_Allocator = context.m_Allocator };
-            cgltf_options options = {};
-            options.memory = { core::CgltfAllocate, core::CgltfFree, &adaptor };
-            if (cgltf_load_buffer_base64(&options, decodedSize, comma + 1, &allocated) == cgltf_result_success)
-            {
-                encoded = static_cast<const u8*>(allocated);
-                encodedSize = decodedSize;
-            }
-        }
-    }
-    else if (source.uri != nullptr)
-    {
-        std::string relative = source.uri;
-        cgltf_decode_uri(relative.data());
-        relative.resize(std::strlen(relative.c_str()));
-        std::string normalized;
-        if (!NormalizeUriInsideModelFolder(relative, normalized))
-        {
-            refusal = " ('" + relative + "') is outside the model's folder and was not read";
-        }
-        else if (ReadFileBytes(context.m_BaseDirectory + normalized, bytes))
-        {
-            encoded = bytes.data();
-            encodedSize = bytes.size();
-        }
-    }
-    u32 width = 0;
-    u32 height = 0;
-    if (encoded != nullptr && encodedSize != 0 && ReadImageSize(encoded, encodedSize, width, height) &&
-        u64{ width } * height > MAX_DECODED_IMAGE_PIXELS)
-    {
-        refusal = " is " + std::to_string(width) + " x " + std::to_string(height) + " pixels, larger than the " +
-                  std::to_string(MAX_DECODED_IMAGE_PIXELS) + " pixels an image may have, and was not decoded";
-    }
-    else if (encoded != nullptr && encodedSize != 0)
-    {
-        DecodeLdrImage(encoded, encodedSize, image.m_Width, image.m_Height, image.m_Rgba, context.m_Allocator);
-    }
-    core::FreeUnsized(context.m_Allocator, allocated);  // cgltf made it with CgltfAllocate; nullptr is ignored
-    if (!refusal.empty())
-    {
-        return name + refusal;
-    }
-    if (image.m_Rgba.empty())
-    {
-        return name + " (" + (source.uri != nullptr ? "uri" : "embedded") +
-               ") could not be decoded (only PNG and JPEG are supported)";
-    }
-    return {};
-}
+		// Decodes the bytes of image `index` (embedded in a buffer view, a data URI or a file next to the model) into RGBA8. Safe to
+		// run for different images at the same time: it writes only its own ModelImage and returns its warning (empty = none).
+		std::string ImportImage(const ImportContext& context, cgltf_size index)
+		{
+			const cgltf_image& source = context.m_Gltf->images[index];
+			ModelImage& image = context.m_Model->m_Images[index];
+			const std::string name = std::string("image ") + std::to_string(index);
+			std::vector<u8> bytes;
+			void* allocated = nullptr;
+			const u8* encoded = nullptr;
+			size_t encodedSize = 0;
+			std::string refusal; // why the bytes were not even read, when that is the case
+			if (source.buffer_view != nullptr)
+			{
+				encoded = cgltf_buffer_view_data(source.buffer_view
+				); // NULL when the buffer has no data (no URI, or a second .glb buffer)
+				encodedSize = encoded != nullptr ? source.buffer_view->size : 0;
+			}
+			else if (source.uri != nullptr && std::strncmp(source.uri, "data:", 5) == 0)
+			{
+				// glTF writers embed images as "data:<media type>;base64,<text>"; a data URI without ";base64" holds percent-encoded
+				// text, which glTF does not use.
+				const char* comma = std::strchr(source.uri, ',');
+				constexpr std::string_view BASE64_MARK = ";base64";
+				const std::string_view header
+				(
+					source.uri,
+					comma != nullptr ? static_cast<size_t>(comma - source.uri) : 0
+				);
+				size_t decodedSize = 0;
+				if (comma == nullptr || header.size() < BASE64_MARK.size() ||
+					header.substr(header.size() - BASE64_MARK.size()) != BASE64_MARK)
+				{
+					refusal = " is a data URI without base64 data";
+				}
+				else if (!DecodedBase64Size(comma + 1, std::strlen(comma + 1), decodedSize) || decodedSize == 0)
+				{
+					refusal = " is a data URI whose base64 text has an impossible length";
+				}
+				else
+				{
+					core::LibraryAllocator adaptor{ .m_Allocator = context.m_Allocator };
+					cgltf_options options = {};
+					options.memory = { core::CgltfAllocate, core::CgltfFree, &adaptor };
+					if (cgltf_load_buffer_base64(&options, decodedSize, comma + 1, &allocated) == cgltf_result_success)
+					{
+						encoded = static_cast<const u8*>(allocated);
+						encodedSize = decodedSize;
+					}
+				}
+			}
+			else if (source.uri != nullptr)
+			{
+				std::string relative = source.uri;
+				cgltf_decode_uri(relative.data());
+				relative.resize(std::strlen(relative.c_str()));
+				std::string normalized;
+				if (!NormalizeUriInsideModelFolder(relative, normalized))
+				{
+					refusal = " ('" + relative + "') is outside the model's folder and was not read";
+				}
+				else if (ReadFileBytes(context.m_BaseDirectory + normalized, bytes))
+				{
+					encoded = bytes.data();
+					encodedSize = bytes.size();
+				}
+			}
+			u32 width = 0;
+			u32 height = 0;
+			if (encoded != nullptr && encodedSize != 0 && ReadImageSize(encoded, encodedSize, width, height) &&
+				u64{ width } * height > MAX_DECODED_IMAGE_PIXELS)
+			{
+				refusal = " is " + std::to_string(width) + " x " + std::to_string(height) +
+					" pixels, larger than the " + std::to_string(MAX_DECODED_IMAGE_PIXELS) +
+					" pixels an image may have, and was not decoded";
+			}
+			else if (encoded != nullptr && encodedSize != 0)
+			{
+				DecodeLdrImage(encoded, encodedSize, image.m_Width, image.m_Height, image.m_Rgba, context.m_Allocator);
+			}
+			core::FreeUnsized(context.m_Allocator, allocated); // cgltf made it with CgltfAllocate; nullptr is ignored
+			if (!refusal.empty())
+			{
+				return name + refusal;
+			}
+			if (image.m_Rgba.empty())
+			{
+				return name + " (" + (source.uri != nullptr ? "uri" : "embedded") +
+					") could not be decoded (only PNG and JPEG are supported)";
+			}
+			return {};
+		}
 
-// Adds the vertex normals of a mesh that came without them: the area-weighted average of the faces around each vertex.
-// A vertex whose faces have no area, or cancel out (two faces back to back), would get (0, 0, 0), which the shader normalises
-// into NaN; it takes the normal of the first face around it that has an area, and +Y when there is none.
-void ComputeNormals(MeshGeometry& mesh)
-{
-    const size_t vertexCount = mesh.m_Vertices.size();
-    std::vector<core::Vec3> sums(vertexCount, core::Vec3{});
-    std::vector<core::Vec3> firstFaceNormals(vertexCount, core::Vec3{});
-    for (size_t i = 0; i + 2 < mesh.m_Indices.size(); i += 3)
-    {
-        const u32 corners[3] = { mesh.m_Indices[i], mesh.m_Indices[i + 1], mesh.m_Indices[i + 2] };
-        const f32* a = mesh.m_Vertices[corners[0]].m_Position;
-        const f32* b = mesh.m_Vertices[corners[1]].m_Position;
-        const f32* c = mesh.m_Vertices[corners[2]].m_Position;
-        const core::Vec3 pa = { a[0], a[1], a[2] };
-        const core::Vec3 pb = { b[0], b[1], b[2] };
-        const core::Vec3 pc = { c[0], c[1], c[2] };
-        const core::Vec3 faceNormal = Cross(pb - pa, pc - pa);  // its length is twice the triangle area: the weight
-        const bool hasArea = Dot(faceNormal, faceNormal) > MIN_NORMAL_LENGTH_SQUARED;
-        for (const u32 corner : corners)
-        {
-            sums[corner] = sums[corner] + faceNormal;
-            if (hasArea && Dot(firstFaceNormals[corner], firstFaceNormals[corner]) == 0.0f)
-            {
-                firstFaceNormals[corner] = faceNormal;
-            }
-        }
-    }
-    const core::Vec3 UP = { 0.0f, 1.0f, 0.0f };
-    for (size_t v = 0; v < vertexCount; ++v)
-    {
-        core::Vec3 normal = UP;
-        if (Dot(sums[v], sums[v]) > MIN_NORMAL_LENGTH_SQUARED)
-        {
-            normal = core::Normalize(sums[v]);
-        }
-        else if (Dot(firstFaceNormals[v], firstFaceNormals[v]) > 0.0f)
-        {
-            normal = core::Normalize(firstFaceNormals[v]);
-        }
-        Vertex& vertex = mesh.m_Vertices[v];
-        vertex.m_Normal[0] = normal.x;
-        vertex.m_Normal[1] = normal.y;
-        vertex.m_Normal[2] = normal.z;
-    }
-}
+		// Adds the vertex normals of a mesh that came without them: the area-weighted average of the faces around each vertex.
+		// A vertex whose faces have no area, or cancel out (two faces back to back), would get (0, 0, 0), which the shader normalises
+		// into NaN; it takes the normal of the first face around it that has an area, and +Y when there is none.
+		void ComputeNormals(MeshGeometry& mesh)
+		{
+			const size_t vertexCount = mesh.m_Vertices.size();
+			std::vector<core::Vec3> sums(vertexCount, core::Vec3{});
+			std::vector<core::Vec3> firstFaceNormals(vertexCount, core::Vec3{});
+			for (size_t i = 0; i + 2 < mesh.m_Indices.size(); i += 3)
+			{
+				const u32 corners[3] = { mesh.m_Indices[i], mesh.m_Indices[i + 1], mesh.m_Indices[i + 2] };
+				const f32* a = mesh.m_Vertices[corners[0]].m_Position;
+				const f32* b = mesh.m_Vertices[corners[1]].m_Position;
+				const f32* c = mesh.m_Vertices[corners[2]].m_Position;
+				const core::Vec3 pa = { a[0], a[1], a[2] };
+				const core::Vec3 pb = { b[0], b[1], b[2] };
+				const core::Vec3 pc = { c[0], c[1], c[2] };
+				const core::Vec3 faceNormal =
+					Cross(pb - pa, pc - pa); // its length is twice the triangle area: the weight
+				const bool hasArea = Dot(faceNormal, faceNormal) > MIN_NORMAL_LENGTH_SQUARED;
+				for (const u32 corner : corners)
+				{
+					sums[corner] = sums[corner] + faceNormal;
+					if (hasArea && Dot(firstFaceNormals[corner], firstFaceNormals[corner]) == 0.0f)
+					{
+						firstFaceNormals[corner] = faceNormal;
+					}
+				}
+			}
+			const core::Vec3 UP = { 0.0f, 1.0f, 0.0f };
+			for (size_t v = 0; v < vertexCount; ++v)
+			{
+				core::Vec3 normal = UP;
+				if (Dot(sums[v], sums[v]) > MIN_NORMAL_LENGTH_SQUARED)
+				{
+					normal = core::Normalize(sums[v]);
+				}
+				else if (Dot(firstFaceNormals[v], firstFaceNormals[v]) > 0.0f)
+				{
+					normal = core::Normalize(firstFaceNormals[v]);
+				}
+				Vertex& vertex = mesh.m_Vertices[v];
+				vertex.m_Normal[0] = normal.x;
+				vertex.m_Normal[1] = normal.y;
+				vertex.m_Normal[2] = normal.z;
+			}
+		}
 
-// Reads `components` floats per element of `accessor` into `values`; false when cgltf could not read all of them (the buffer
-// has no data, as with an EXT_meshopt_compression fallback buffer, or a component type it cannot convert). cgltf returns 0
-// then without writing, so an unchecked call would leave the previous attribute's numbers in a reused buffer.
-bool UnpackFloats(const cgltf_accessor& accessor, cgltf_size components, std::vector<f32>& values)
-{
-    const cgltf_size wanted = accessor.count * components;
-    values.resize(wanted);
-    return cgltf_num_components(accessor.type) == components && cgltf_accessor_unpack_floats(&accessor, values.data(), wanted) == wanted;
-}
+		// Reads `components` floats per element of `accessor` into `values`; false when cgltf could not read all of them (the buffer
+		// has no data, as with an EXT_meshopt_compression fallback buffer, or a component type it cannot convert). cgltf returns 0
+		// then without writing, so an unchecked call would leave the previous attribute's numbers in a reused buffer.
+		bool UnpackFloats(const cgltf_accessor& accessor, cgltf_size components, std::vector<f32>& values)
+		{
+			const cgltf_size wanted = accessor.count * components;
+			values.resize(wanted);
+			return cgltf_num_components(accessor.type) == components &&
+				cgltf_accessor_unpack_floats(&accessor, values.data(), wanted) == wanted;
+		}
 
-// Converts one glTF primitive; false (with a warning) when it is not an indexed or plain triangle list.
-// Converts one primitive. Reads only the (already loaded) glTF data and writes only its two outputs, so any number of calls
-// run at once; the reason a primitive is skipped goes to `warning`.
-bool ImportPrimitive(const cgltf_data& gltf, const cgltf_primitive& source, ModelPrimitive& primitive, std::string& warning)
-{
-    if (source.type != cgltf_primitive_type_triangles)
-    {
-        warning = "a primitive that is not a triangle list was skipped";
-        return false;
-    }
-    const cgltf_accessor* positions = nullptr;
-    const cgltf_accessor* normals = nullptr;
-    const cgltf_accessor* uvs = nullptr;
-    const cgltf_accessor* secondUvs = nullptr;
-    const cgltf_accessor* tangents = nullptr;
-    for (cgltf_size a = 0; a < source.attributes_count; ++a)
-    {
-        const cgltf_attribute& attribute = source.attributes[a];
-        if (attribute.type == cgltf_attribute_type_position)
-        {
-            positions = attribute.data;
-        }
-        else if (attribute.type == cgltf_attribute_type_normal)
-        {
-            normals = attribute.data;
-        }
-        else if (attribute.type == cgltf_attribute_type_texcoord && attribute.index == 0)
-        {
-            uvs = attribute.data;
-        }
-        else if (attribute.type == cgltf_attribute_type_texcoord && attribute.index == 1)
-        {
-            secondUvs = attribute.data;
-        }
-        else if (attribute.type == cgltf_attribute_type_tangent)
-        {
-            tangents = attribute.data;
-        }
-    }
-    if (positions == nullptr || positions->count == 0)
-    {
-        warning = "a primitive without positions was skipped";
-        return false;
-    }
-    const cgltf_size vertexCount = positions->count;
-    // Every accessor read is checked: a short read skips the primitive (its numbers would be zeros or the previous
-    // attribute's), with the attribute named in the warning.
-    const auto unreadable = [&](const char* attribute)
-    {
-        warning = std::string("a primitive whose ") + attribute +
-                  " could not be read (a buffer without data, for example a compressed stream) was skipped";
-        return false;
-    };
-    std::vector<f32> values;
-    MeshGeometry& mesh = primitive.m_Mesh;
-    mesh.m_Vertices.resize(vertexCount);
-    if (!UnpackFloats(*positions, 3, values))
-    {
-        return unreadable("POSITION");
-    }
-    for (cgltf_size v = 0; v < vertexCount; ++v)
-    {
-        std::memcpy(mesh.m_Vertices[v].m_Position, &values[v * 3], 3 * sizeof(f32));
-    }
-    const bool hasNormals = normals != nullptr && normals->count == vertexCount;
-    if (hasNormals)
-    {
-        if (!UnpackFloats(*normals, 3, values))
-        {
-            return unreadable("NORMAL");
-        }
-        for (cgltf_size v = 0; v < vertexCount; ++v)
-        {
-            std::memcpy(mesh.m_Vertices[v].m_Normal, &values[v * 3], 3 * sizeof(f32));
-        }
-    }
-    if (uvs != nullptr && uvs->count == vertexCount)
-    {
-        if (!UnpackFloats(*uvs, 2, values))
-        {
-            return unreadable("TEXCOORD_0");
-        }
-        for (cgltf_size v = 0; v < vertexCount; ++v)
-        {
-            std::memcpy(mesh.m_Vertices[v].m_Uv, &values[v * 2], 2 * sizeof(f32));
-        }
-    }
-    if (secondUvs != nullptr && secondUvs->count == vertexCount && !UnpackFloats(*secondUvs, 2, primitive.m_SecondUv))
-    {
-        return unreadable("TEXCOORD_1");
-    }
-    if (tangents != nullptr && tangents->count == vertexCount && tangents->type == cgltf_type_vec4 &&
-        !UnpackFloats(*tangents, 4, primitive.m_Tangents))
-    {
-        return unreadable("TANGENT");
-    }
-    if (source.indices != nullptr)
-    {
-        // Widened to u32; 0 read means the index buffer has no data (or is sparse, which glTF forbids for indices).
-        constexpr cgltf_size INDEX_BYTES = sizeof(u32);
-        mesh.m_Indices.resize(source.indices->count);
-        if (source.indices->count != 0 &&
-            cgltf_accessor_unpack_indices(source.indices, mesh.m_Indices.data(), INDEX_BYTES, source.indices->count) !=
-                source.indices->count)
-        {
-            return unreadable("index list");
-        }
-    }
-    else
-    {
-        mesh.m_Indices.resize(vertexCount);
-        for (cgltf_size i = 0; i < vertexCount; ++i)
-        {
-            mesh.m_Indices[i] = static_cast<u32>(i);
-        }
-    }
-    mesh.m_Indices.resize(mesh.m_Indices.size() / 3 * 3);
-    for (const u32 index : mesh.m_Indices)
-    {
-        if (index >= vertexCount)
-        {
-            warning = "a primitive with an out-of-range index was skipped";
-            return false;
-        }
-    }
-    if (!hasNormals)
-    {
-        ComputeNormals(mesh);
-    }
-    ComputeBoundingSphere(mesh);
-    primitive.m_Material =
-        source.material != nullptr ? static_cast<u32>(source.material - gltf.materials) : NO_INDEX;
-    return true;
-}
+		// Converts one glTF primitive; false (with a warning) when it is not an indexed or plain triangle list.
+		// Converts one primitive. Reads only the (already loaded) glTF data and writes only its two outputs, so any number of calls
+		// run at once; the reason a primitive is skipped goes to `warning`.
+		bool ImportPrimitive(
+			const cgltf_data& gltf,
+			const cgltf_primitive& source,
+			ModelPrimitive& primitive,
+			std::string& warning
+		)
+		{
+			if (source.type != cgltf_primitive_type_triangles)
+			{
+				warning = "a primitive that is not a triangle list was skipped";
+				return false;
+			}
+			const cgltf_accessor* positions = nullptr;
+			const cgltf_accessor* normals = nullptr;
+			const cgltf_accessor* uvs = nullptr;
+			const cgltf_accessor* secondUvs = nullptr;
+			const cgltf_accessor* tangents = nullptr;
+			for (cgltf_size a = 0; a < source.attributes_count; ++a)
+			{
+				const cgltf_attribute& attribute = source.attributes[a];
+				if (attribute.type == cgltf_attribute_type_position)
+				{
+					positions = attribute.data;
+				}
+				else if (attribute.type == cgltf_attribute_type_normal)
+				{
+					normals = attribute.data;
+				}
+				else if (attribute.type == cgltf_attribute_type_texcoord && attribute.index == 0)
+				{
+					uvs = attribute.data;
+				}
+				else if (attribute.type == cgltf_attribute_type_texcoord && attribute.index == 1)
+				{
+					secondUvs = attribute.data;
+				}
+				else if (attribute.type == cgltf_attribute_type_tangent)
+				{
+					tangents = attribute.data;
+				}
+			}
+			if (positions == nullptr || positions->count == 0)
+			{
+				warning = "a primitive without positions was skipped";
+				return false;
+			}
+			const cgltf_size vertexCount = positions->count;
+			// Every accessor read is checked: a short read skips the primitive (its numbers would be zeros or the previous
+			// attribute's), with the attribute named in the warning.
+			const auto unreadable = [&](const char* attribute)
+			{
+				warning = std::string("a primitive whose ") + attribute +
+					" could not be read (a buffer without data, for example a compressed stream) was skipped";
+				return false;
+			};
+			std::vector<f32> values;
+			MeshGeometry& mesh = primitive.m_Mesh;
+			mesh.m_Vertices.resize(vertexCount);
+			if (!UnpackFloats(*positions, 3, values))
+			{
+				return unreadable("POSITION");
+			}
+			for (cgltf_size v = 0; v < vertexCount; ++v)
+			{
+				std::memcpy(mesh.m_Vertices[v].m_Position, &values[v * 3], 3 * sizeof(f32));
+			}
+			const bool hasNormals = normals != nullptr && normals->count == vertexCount;
+			if (hasNormals)
+			{
+				if (!UnpackFloats(*normals, 3, values))
+				{
+					return unreadable("NORMAL");
+				}
+				for (cgltf_size v = 0; v < vertexCount; ++v)
+				{
+					std::memcpy(mesh.m_Vertices[v].m_Normal, &values[v * 3], 3 * sizeof(f32));
+				}
+			}
+			if (uvs != nullptr && uvs->count == vertexCount)
+			{
+				if (!UnpackFloats(*uvs, 2, values))
+				{
+					return unreadable("TEXCOORD_0");
+				}
+				for (cgltf_size v = 0; v < vertexCount; ++v)
+				{
+					std::memcpy(mesh.m_Vertices[v].m_Uv, &values[v * 2], 2 * sizeof(f32));
+				}
+			}
+			if (secondUvs != nullptr && secondUvs->count == vertexCount &&
+				!UnpackFloats(*secondUvs, 2, primitive.m_SecondUv))
+			{
+				return unreadable("TEXCOORD_1");
+			}
+			if (tangents != nullptr && tangents->count == vertexCount && tangents->type == cgltf_type_vec4 &&
+				!UnpackFloats(*tangents, 4, primitive.m_Tangents))
+			{
+				return unreadable("TANGENT");
+			}
+			if (source.indices != nullptr)
+			{
+				// Widened to u32; 0 read means the index buffer has no data (or is sparse, which glTF forbids for indices).
+				constexpr cgltf_size INDEX_BYTES = sizeof(u32);
+				mesh.m_Indices.resize(source.indices->count);
+				if (source.indices->count != 0 &&
+					cgltf_accessor_unpack_indices
+					(
+						source.indices,
+						mesh.m_Indices.data(),
+						INDEX_BYTES,
+						source.indices->count
+					) != source.indices->count)
+				{
+					return unreadable("index list");
+				}
+			}
+			else
+			{
+				mesh.m_Indices.resize(vertexCount);
+				for (cgltf_size i = 0; i < vertexCount; ++i)
+				{
+					mesh.m_Indices[i] = static_cast<u32>(i);
+				}
+			}
+			mesh.m_Indices.resize(mesh.m_Indices.size() / 3 * 3);
+			for (const u32 index : mesh.m_Indices)
+			{
+				if (index >= vertexCount)
+				{
+					warning = "a primitive with an out-of-range index was skipped";
+					return false;
+				}
+			}
+			if (!hasNormals)
+			{
+				ComputeNormals(mesh);
+			}
+			ComputeBoundingSphere(mesh);
+			primitive.m_Material =
+				source.material != nullptr ? static_cast<u32>(source.material - gltf.materials) : NO_INDEX;
+			return true;
+		}
 
-// Row-major Affine from the column-major 4x4 matrix cgltf returns.
-core::Affine AffineFromColumnMajor(const f32 (&columnMajor)[16])
-{
-    core::Affine affine;
-    for (u32 row = 0; row < 3; ++row)
-    {
-        for (u32 column = 0; column < 4; ++column)
-        {
-            affine.m_Values[row * 4 + column] = columnMajor[column * 4 + row];
-        }
-    }
-    return affine;
-}
+		// Row-major Affine from the column-major 4x4 matrix cgltf returns.
+		core::Affine AffineFromColumnMajor(const f32 (&columnMajor)[16])
+		{
+			core::Affine affine;
+			for (u32 row = 0; row < 3; ++row)
+			{
+				for (u32 column = 0; column < 4; ++column)
+				{
+					affine.m_Values[row * 4 + column] = columnMajor[column * 4 + row];
+				}
+			}
+			return affine;
+		}
 
-// KHR_lights_punctual: the light sits at the node's origin and shines along the node's local -Z.
-void ImportNodeLight(ImportContext& context, const cgltf_node& node)
-{
-    if (node.light->type == cgltf_light_type_invalid)
-    {
-        Warn(context, "a light of unknown type was ignored");
-        return;
-    }
-    f32 world[16];
-    cgltf_node_transform_world(&node, world);
-    const core::Affine worldFromLocal = AffineFromColumnMajor(world);
-    LightRecord light;
-    light.m_Type = node.light->type == cgltf_light_type_directional ? LightType::DIRECTIONAL
-                   : node.light->type == cgltf_light_type_point     ? LightType::POINT
-                                                                    : LightType::SPOT;
-    light.m_Color[0] = node.light->color[0];
-    light.m_Color[1] = node.light->color[1];
-    light.m_Color[2] = node.light->color[2];
-    light.m_Intensity = node.light->intensity;
-    light.m_Range = node.light->range;
-    light.m_InnerConeAngle = node.light->spot_inner_cone_angle;
-    light.m_OuterConeAngle = node.light->spot_outer_cone_angle;
-    light.m_Position = core::TransformPoint(worldFromLocal, { 0.0f, 0.0f, 0.0f });
-    const core::Vec3 along = { -worldFromLocal.m_Values[2], -worldFromLocal.m_Values[6], -worldFromLocal.m_Values[10] };
-    light.m_Direction = core::Normalize(along);
-    light.m_CastsShadow = light.m_Type == LightType::DIRECTIONAL;
-    context.m_Model->m_Lights.push_back(light);
-}
+		// KHR_lights_punctual: the light sits at the node's origin and shines along the node's local -Z.
+		void ImportNodeLight(ImportContext& context, const cgltf_node& node)
+		{
+			if (node.light->type == cgltf_light_type_invalid)
+			{
+				Warn(context, "a light of unknown type was ignored");
+				return;
+			}
+			f32 world[16];
+			cgltf_node_transform_world(&node, world);
+			const core::Affine worldFromLocal = AffineFromColumnMajor(world);
+			LightRecord light;
+			light.m_Type = node.light->type == cgltf_light_type_directional ? LightType::DIRECTIONAL
+				: node.light->type == cgltf_light_type_point                ? LightType::POINT
+																			: LightType::SPOT;
+			light.m_Color[0] = node.light->color[0];
+			light.m_Color[1] = node.light->color[1];
+			light.m_Color[2] = node.light->color[2];
+			light.m_Intensity = node.light->intensity;
+			light.m_Range = node.light->range;
+			light.m_InnerConeAngle = node.light->spot_inner_cone_angle;
+			light.m_OuterConeAngle = node.light->spot_outer_cone_angle;
+			light.m_Position = core::TransformPoint(worldFromLocal, { 0.0f, 0.0f, 0.0f });
+			const core::Vec3 along =
+			{ -worldFromLocal.m_Values[2],
+									   -worldFromLocal.m_Values[6],
+									   -worldFromLocal.m_Values[10] };
+			light.m_Direction = core::Normalize(along);
+			light.m_CastsShadow = light.m_Type == LightType::DIRECTIONAL;
+			context.m_Model->m_Lights.push_back(light);
+		}
 
-void ImportNode(ImportContext& context, const cgltf_node& node, u32 parentIndex)
-{
-    // The node itself first, so parents precede children in ModelAsset::m_Nodes.
-    const u32 nodeIndex = static_cast<u32>(context.m_Model->m_Nodes.size());
-    {
-        ModelNode modelNode;
-        modelNode.m_Name = node.name != nullptr ? node.name : "";
-        modelNode.m_Parent = parentIndex;
-        if (node.has_matrix)
-        {
-            f32 matrix[16];
-            cgltf_node_transform_local(&node, matrix);
-            DecomposeAffine(AffineFromColumnMajor(matrix), modelNode.m_Translation, modelNode.m_Rotation, modelNode.m_Scale);
-        }
-        else
-        {
-            for (u32 i = 0; i < 3; ++i)
-            {
-                modelNode.m_Translation[i] = node.has_translation ? node.translation[i] : 0.0f;
-                modelNode.m_Scale[i] = node.has_scale ? node.scale[i] : 1.0f;
-            }
-            for (u32 i = 0; i < 4 && node.has_rotation; ++i)
-            {
-                modelNode.m_Rotation[i] = node.rotation[i];
-            }
-        }
-        context.m_Model->m_Nodes.push_back(std::move(modelNode));
-    }
-    if (node.light != nullptr)
-    {
-        ImportNodeLight(context, node);
-    }
-    if (node.mesh != nullptr)
-    {
-        f32 world[16];
-        cgltf_node_transform_world(&node, world);
-        const core::Affine worldFromLocal = AffineFromColumnMajor(world);
-        for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p)
-        {
-            const std::pair<const cgltf_mesh*, u32> key = { node.mesh, static_cast<u32>(p) };
-            u32 slot = 0;
-            const auto found = context.m_PrimitiveIndex.find(key);
-            if (found != context.m_PrimitiveIndex.end())
-            {
-                slot = found->second;
-            }
-            else
-            {
-                slot = static_cast<u32>(context.m_PendingPrimitives.size());
-                context.m_PendingPrimitives.push_back(&node.mesh->primitives[p]);
-                context.m_PrimitiveIndex[key] = slot;
-            }
-            // Until the pending primitives are converted, m_Primitive holds the slot (ConvertPendingPrimitives remaps it).
-            context.m_Model->m_Instances.push_back
-            (
-                { .m_Primitive = slot,
-                  .m_Node = nodeIndex,
-                  .m_WorldFromLocal = worldFromLocal,
-                  .m_IsMirrored = core::LinearDeterminant(worldFromLocal) < 0.0f }
-            );
-        }
-    }
-    if (node.skin != nullptr)
-    {
-        Warn(context, "a skin was ignored (the mesh is drawn in its bind pose)");
-    }
-    for (cgltf_size c = 0; c < node.children_count; ++c)
-    {
-        ImportNode(context, *node.children[c], nodeIndex);
-    }
-}
+		void ImportNode(ImportContext& context, const cgltf_node& node, u32 parentIndex)
+		{
+			// The node itself first, so parents precede children in ModelAsset::m_Nodes.
+			const u32 nodeIndex = static_cast<u32>(context.m_Model->m_Nodes.size());
+			{
+				ModelNode modelNode;
+				modelNode.m_Name = node.name != nullptr ? node.name : "";
+				modelNode.m_Parent = parentIndex;
+				if (node.has_matrix)
+				{
+					f32 matrix[16];
+					cgltf_node_transform_local(&node, matrix);
+					DecomposeAffine
+					(
+						AffineFromColumnMajor(matrix),
+						modelNode.m_Translation,
+						modelNode.m_Rotation,
+						modelNode.m_Scale
+					);
+				}
+				else
+				{
+					for (u32 i = 0; i < 3; ++i)
+					{
+						modelNode.m_Translation[i] = node.has_translation ? node.translation[i] : 0.0f;
+						modelNode.m_Scale[i] = node.has_scale ? node.scale[i] : 1.0f;
+					}
+					for (u32 i = 0; i < 4 && node.has_rotation; ++i)
+					{
+						modelNode.m_Rotation[i] = node.rotation[i];
+					}
+				}
+				context.m_Model->m_Nodes.push_back(std::move(modelNode));
+			}
+			if (node.light != nullptr)
+			{
+				ImportNodeLight(context, node);
+			}
+			if (node.mesh != nullptr)
+			{
+				f32 world[16];
+				cgltf_node_transform_world(&node, world);
+				const core::Affine worldFromLocal = AffineFromColumnMajor(world);
+				for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p)
+				{
+					const std::pair<const cgltf_mesh*, u32> key = { node.mesh, static_cast<u32>(p) };
+					u32 slot = 0;
+					const auto found = context.m_PrimitiveIndex.find(key);
+					if (found != context.m_PrimitiveIndex.end())
+					{
+						slot = found->second;
+					}
+					else
+					{
+						slot = static_cast<u32>(context.m_PendingPrimitives.size());
+						context.m_PendingPrimitives.push_back(&node.mesh->primitives[p]);
+						context.m_PrimitiveIndex[key] = slot;
+					}
+					// Until the pending primitives are converted, m_Primitive holds the slot (ConvertPendingPrimitives remaps it).
+					context.m_Model->m_Instances.push_back({ .m_Primitive = slot,
+															 .m_Node = nodeIndex,
+															 .m_WorldFromLocal = worldFromLocal,
+															 .m_IsMirrored =
+																 core::LinearDeterminant(worldFromLocal) < 0.0f });
+				}
+			}
+			if (node.skin != nullptr)
+			{
+				Warn(context, "a skin was ignored (the mesh is drawn in its bind pose)");
+			}
+			for (cgltf_size c = 0; c < node.children_count; ++c)
+			{
+				ImportNode(context, *node.children[c], nodeIndex);
+			}
+		}
 
-// Converts every pending primitive (bounds, normals, index widening: the second expensive part of an import after image
-// decoding), one job each on the caller's job system, inline without one. Each job writes only its own slot; the survivors
-// are numbered in slot order and the instances that point at a skipped primitive are dropped, so the model is identical for
-// every worker count.
-void ConvertPendingPrimitives(ImportContext& context)
-{
-    const u32 count = static_cast<u32>(context.m_PendingPrimitives.size());
-    std::vector<ModelPrimitive> converted(count);
-    std::vector<std::string> warnings(count);
-    std::vector<u8> isConverted(count, 0);
-    const cgltf_data& gltf = *context.m_Gltf;
-    const auto convertRange = [&](u32 begin, u32 end, u32)
-    {
-        for (u32 i = begin; i < end; ++i)
-        {
-            isConverted[i] = ImportPrimitive(gltf, *context.m_PendingPrimitives[i], converted[i], warnings[i]) ? 1 : 0;
-        }
-    };
-    jobs::ParallelFor(context.m_Jobs, "gltf primitive convert", count, 1, convertRange);
-    std::vector<u32> finalIndex(count, NO_INDEX);
-    for (u32 i = 0; i < count; ++i)
-    {
-        if (isConverted[i] != 0)
-        {
-            finalIndex[i] = static_cast<u32>(context.m_Model->m_Primitives.size());
-            context.m_Model->m_Primitives.push_back(std::move(converted[i]));
-        }
-        else if (!warnings[i].empty())
-        {
-            Warn(context, warnings[i]);
-        }
-    }
-    std::vector<ModelInstance>& instances = context.m_Model->m_Instances;
-    size_t kept = 0;
-    for (const ModelInstance& instance : instances)
-    {
-        const u32 index = finalIndex[instance.m_Primitive];
-        if (index != NO_INDEX)
-        {
-            instances[kept] = instance;
-            instances[kept].m_Primitive = index;
-            ++kept;
-        }
-    }
-    instances.resize(kept);
-}
+		// Converts every pending primitive (bounds, normals, index widening: the second expensive part of an import after image
+		// decoding), one job each on the caller's job system, inline without one. Each job writes only its own slot; the survivors
+		// are numbered in slot order and the instances that point at a skipped primitive are dropped, so the model is identical for
+		// every worker count.
+		void ConvertPendingPrimitives(ImportContext& context)
+		{
+			const u32 count = static_cast<u32>(context.m_PendingPrimitives.size());
+			std::vector<ModelPrimitive> converted(count);
+			std::vector<std::string> warnings(count);
+			std::vector<u8> isConverted(count, 0);
+			const cgltf_data& gltf = *context.m_Gltf;
+			const auto convertRange = [&](u32 begin, u32 end, u32)
+			{
+				for (u32 i = begin; i < end; ++i)
+				{
+					isConverted[i] =
+						ImportPrimitive(gltf, *context.m_PendingPrimitives[i], converted[i], warnings[i]) ? 1 : 0;
+				}
+			};
+			jobs::ParallelFor(context.m_Jobs, "gltf primitive convert", count, 1, convertRange);
+			std::vector<u32> finalIndex(count, NO_INDEX);
+			for (u32 i = 0; i < count; ++i)
+			{
+				if (isConverted[i] != 0)
+				{
+					finalIndex[i] = static_cast<u32>(context.m_Model->m_Primitives.size());
+					context.m_Model->m_Primitives.push_back(std::move(converted[i]));
+				}
+				else if (!warnings[i].empty())
+				{
+					Warn(context, warnings[i]);
+				}
+			}
+			std::vector<ModelInstance>& instances = context.m_Model->m_Instances;
+			size_t kept = 0;
+			for (const ModelInstance& instance : instances)
+			{
+				const u32 index = finalIndex[instance.m_Primitive];
+				if (index != NO_INDEX)
+				{
+					instances[kept] = instance;
+					instances[kept].m_Primitive = index;
+					++kept;
+				}
+			}
+			instances.resize(kept);
+		}
 
-std::string DirectoryOf(const char* path)
-{
-    std::string directory = path;
-    const size_t slash = directory.find_last_of("/\\");
-    return slash == std::string::npos ? std::string() : directory.substr(0, slash + 1);
-}
+		std::string DirectoryOf(const char* path)
+		{
+			std::string directory = path;
+			const size_t slash = directory.find_last_of("/\\");
+			return slash == std::string::npos ? std::string() : directory.substr(0, slash + 1);
+		}
 
-bool ImportParsed(ImportContext& context, const cgltf_data& data)
-{
-    context.m_Gltf = &data;
-    ModelAsset& model = *context.m_Model;
-    if (data.asset.copyright != nullptr)
-    {
-        model.m_Copyright = data.asset.copyright;
-    }
-    model.m_Images.resize(data.images_count);
-    context.m_ImageUses.assign(data.images_count, 0);
-    ImportSamplers(context);
-    ImportMaterials(context);
-    // Image decoding is the expensive part of an import: one task per image on the caller's job system (inline without one).
-    // Each task writes only its own ModelImage and its own warning slot; the warnings are appended afterwards in image order.
-    std::vector<std::string> imageWarnings(data.images_count);
-    const auto decodeRange = [&](u32 begin, u32 end, u32)
-    {
-        for (u32 i = begin; i < end; ++i)
-        {
-            imageWarnings[i] = ImportImage(context, i);
-        }
-    };
-    jobs::ParallelFor(context.m_Jobs, "gltf image decode", static_cast<u32>(data.images_count), 1, decodeRange);
-    for (const std::string& warning : imageWarnings)
-    {
-        if (!warning.empty())
-        {
-            Warn(context, warning);
-        }
-    }
-    const cgltf_scene* scene = data.scene != nullptr ? data.scene : (data.scenes_count > 0 ? &data.scenes[0] : nullptr);
-    if (scene != nullptr)
-    {
-        for (cgltf_size n = 0; n < scene->nodes_count; ++n)
-        {
-            ImportNode(context, *scene->nodes[n], NO_INDEX);
-        }
-    }
-    else
-    {
-        for (cgltf_size n = 0; n < data.nodes_count; ++n)
-        {
-            if (data.nodes[n].parent == nullptr)
-            {
-                ImportNode(context, data.nodes[n], NO_INDEX);
-            }
-        }
-    }
-    ConvertPendingPrimitives(context);
-    if (data.animations_count > 0)
-    {
-        Warn(context, "animations were ignored");
-    }
-    if (model.m_Instances.empty())
-    {
-        context.m_Report->m_Error = "the file contains no triangle mesh";
-        return false;
-    }
-    if (context.m_Options != nullptr && context.m_Options->m_AreTangentsGenerated)
-    {
-        // Normal-mapped primitives without tangents in the file get MikkTSpace tangents, as the glTF specification asks.
-        context.m_Report->m_Tangents = GenerateModelTangents(model, context.m_Jobs);
-    }
-    if (context.m_Options != nullptr && context.m_Options->m_IsMeshOptimized)
-    {
-        context.m_Report->m_MeshOptimization = OptimizeModel(model, context.m_Options->m_MeshOptions, context.m_Jobs);
-    }
-    ComputeModelBounds(model);
-    return true;
-}
-}  // namespace
+		bool ImportParsed(ImportContext& context, const cgltf_data& data)
+		{
+			context.m_Gltf = &data;
+			ModelAsset& model = *context.m_Model;
+			if (data.asset.copyright != nullptr)
+			{
+				model.m_Copyright = data.asset.copyright;
+			}
+			model.m_Images.resize(data.images_count);
+			context.m_ImageUses.assign(data.images_count, 0);
+			ImportSamplers(context);
+			ImportMaterials(context);
+			// Image decoding is the expensive part of an import: one task per image on the caller's job system (inline without one).
+			// Each task writes only its own ModelImage and its own warning slot; the warnings are appended afterwards in image order.
+			std::vector<std::string> imageWarnings(data.images_count);
+			const auto decodeRange = [&](u32 begin, u32 end, u32)
+			{
+				for (u32 i = begin; i < end; ++i)
+				{
+					imageWarnings[i] = ImportImage(context, i);
+				}
+			};
+			jobs::ParallelFor(context.m_Jobs, "gltf image decode", static_cast<u32>(data.images_count), 1, decodeRange);
+			for (const std::string& warning : imageWarnings)
+			{
+				if (!warning.empty())
+				{
+					Warn(context, warning);
+				}
+			}
+			const cgltf_scene* scene =
+				data.scene != nullptr ? data.scene : (data.scenes_count > 0 ? &data.scenes[0] : nullptr);
+			if (scene != nullptr)
+			{
+				for (cgltf_size n = 0; n < scene->nodes_count; ++n)
+				{
+					ImportNode(context, *scene->nodes[n], NO_INDEX);
+				}
+			}
+			else
+			{
+				for (cgltf_size n = 0; n < data.nodes_count; ++n)
+				{
+					if (data.nodes[n].parent == nullptr)
+					{
+						ImportNode(context, data.nodes[n], NO_INDEX);
+					}
+				}
+			}
+			ConvertPendingPrimitives(context);
+			if (data.animations_count > 0)
+			{
+				Warn(context, "animations were ignored");
+			}
+			if (model.m_Instances.empty())
+			{
+				context.m_Report->m_Error = "the file contains no triangle mesh";
+				return false;
+			}
+			if (context.m_Options != nullptr && context.m_Options->m_AreTangentsGenerated)
+			{
+				// Normal-mapped primitives without tangents in the file get MikkTSpace tangents, as the glTF specification asks.
+				context.m_Report->m_Tangents = GenerateModelTangents(model, context.m_Jobs);
+			}
+			if (context.m_Options != nullptr && context.m_Options->m_IsMeshOptimized)
+			{
+				context.m_Report->m_MeshOptimization =
+					OptimizeModel(model, context.m_Options->m_MeshOptions, context.m_Jobs);
+			}
+			ComputeModelBounds(model);
+			return true;
+		}
+	} // namespace
 
-bool ImportGltfMemory(const u8* data, u64 size, const char* baseDirectory, ModelAsset& model, GltfReport& report, const GltfImportOptions& options)
-{
-    model = ModelAsset{};
-    report = GltfReport{};
-    core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };  // outlives `parsed`: cgltf_free runs below
-    cgltf_options parseOptions = {};
-    parseOptions.memory = { core::CgltfAllocate, core::CgltfFree, &adaptor };
-    cgltf_data* parsed = nullptr;
-    if (cgltf_parse(&parseOptions, data, static_cast<cgltf_size>(size), &parsed) != cgltf_result_success)
-    {
-        report.m_Error = "not a valid glTF file";
-        return false;
-    }
-    for (cgltf_size i = 0; i < parsed->extensions_required_count; ++i)
-    {
-        const char* required = parsed->extensions_required[i];
-        const bool isImplemented = std::any_of
-        (
-            std::begin(IMPLEMENTED_EXTENSIONS),
-            std::end(IMPLEMENTED_EXTENSIONS),
-            [&](const char* implemented) { return std::strcmp(required, implemented) == 0; }
-        );
-        if (!isImplemented)
-        {
-            report.m_Error = std::string("the file requires the extension ") + required + ", which this importer does not implement";
-            cgltf_free(parsed);
-            return false;
-        }
-    }
-    ImportContext context;
-    context.m_BaseDirectory = baseDirectory != nullptr ? baseDirectory : "";
-    context.m_Report = &report;
-    context.m_Model = &model;
-    context.m_Jobs = options.m_Jobs;
-    context.m_Options = &options;
-    context.m_Allocator = options.m_Allocator;
-    // cgltf wants a file path to resolve relative buffer URIs; a placeholder name in the directory does the job.
-    const std::string fakePath = context.m_BaseDirectory + "model.gltf";
-    // External buffer files are read through a reader that refuses URIs leaving the model's folder, as images are.
-    BufferFileScope bufferScope{ .m_BaseDirectory = &context.m_BaseDirectory, .m_RefusedUri = {} };
-    parseOptions.file.read = ReadBufferFileInsideModelFolder;
-    parseOptions.file.user_data = &bufferScope;
-    bool ok = false;
-    if (cgltf_load_buffers(&parseOptions, parsed, fakePath.c_str()) != cgltf_result_success)
-    {
-        report.m_Error = bufferScope.m_RefusedUri.empty()
-                             ? "a buffer of the glTF file could not be loaded"
-                             : "a buffer URI ('" + bufferScope.m_RefusedUri + "') is outside the model's folder and was not read";
-    }
-    else if (cgltf_validate(parsed) != cgltf_result_success)
-    {
-        report.m_Error = "the glTF file failed validation";
-    }
-    else
-    {
-        ok = ImportParsed(context, *parsed);
-    }
-    cgltf_free(parsed);
-    return ok;
-}
+	bool ImportGltfMemory(
+		const u8* data,
+		u64 size,
+		const char* baseDirectory,
+		ModelAsset& model,
+		GltfReport& report,
+		const GltfImportOptions& options
+	)
+	{
+		model = ModelAsset{};
+		report = GltfReport{};
+		core::LibraryAllocator adaptor{ .m_Allocator =
+											options.m_Allocator }; // outlives `parsed`: cgltf_free runs below
+		cgltf_options parseOptions = {};
+		parseOptions.memory = { core::CgltfAllocate, core::CgltfFree, &adaptor };
+		cgltf_data* parsed = nullptr;
+		if (cgltf_parse(&parseOptions, data, static_cast<cgltf_size>(size), &parsed) != cgltf_result_success)
+		{
+			report.m_Error = "not a valid glTF file";
+			return false;
+		}
+		for (cgltf_size i = 0; i < parsed->extensions_required_count; ++i)
+		{
+			const char* required = parsed->extensions_required[i];
+			const bool isImplemented = std::any_of
+			(
+				std::begin(IMPLEMENTED_EXTENSIONS),
+				std::end(IMPLEMENTED_EXTENSIONS),
+				[&](const char* implemented)
+				{
+					return std::strcmp(required, implemented) == 0;
+				}
+			);
+			if (!isImplemented)
+			{
+				report.m_Error = std::string("the file requires the extension ") + required +
+					", which this importer does not implement";
+				cgltf_free(parsed);
+				return false;
+			}
+		}
+		ImportContext context;
+		context.m_BaseDirectory = baseDirectory != nullptr ? baseDirectory : "";
+		context.m_Report = &report;
+		context.m_Model = &model;
+		context.m_Jobs = options.m_Jobs;
+		context.m_Options = &options;
+		context.m_Allocator = options.m_Allocator;
+		// cgltf wants a file path to resolve relative buffer URIs; a placeholder name in the directory does the job.
+		const std::string fakePath = context.m_BaseDirectory + "model.gltf";
+		// External buffer files are read through a reader that refuses URIs leaving the model's folder, as images are.
+		BufferFileScope bufferScope{
+			.m_BaseDirectory = &context.m_BaseDirectory,
+			.m_RefusedUri = {},
+		};
+		parseOptions.file.read = ReadBufferFileInsideModelFolder;
+		parseOptions.file.user_data = &bufferScope;
+		bool ok = false;
+		if (cgltf_load_buffers(&parseOptions, parsed, fakePath.c_str()) != cgltf_result_success)
+		{
+			report.m_Error = bufferScope.m_RefusedUri.empty()
+				? "a buffer of the glTF file could not be loaded"
+				: "a buffer URI ('" + bufferScope.m_RefusedUri + "') is outside the model's folder and was not read";
+		}
+		else if (cgltf_validate(parsed) != cgltf_result_success)
+		{
+			report.m_Error = "the glTF file failed validation";
+		}
+		else
+		{
+			ok = ImportParsed(context, *parsed);
+		}
+		cgltf_free(parsed);
+		return ok;
+	}
 
-bool ImportGltfFile(const char* path, ModelAsset& model, GltfReport& report, const GltfImportOptions& options)
-{
-    std::vector<u8> bytes;
-    if (path == nullptr || !ReadFileBytes(path, bytes))
-    {
-        report = GltfReport{};
-        report.m_Error = std::string("cannot read ") + (path != nullptr ? path : "(null)");
-        return false;
-    }
-    const bool ok = ImportGltfMemory(bytes.data(), bytes.size(), DirectoryOf(path).c_str(), model, report, options);
-    if (ok)
-    {
-        const std::string name = path;
-        const size_t slash = name.find_last_of("/\\");
-        model.m_Name = slash == std::string::npos ? name : name.substr(slash + 1);
-    }
-    return ok;
-}
-}  // namespace render
+	bool ImportGltfFile(const char* path, ModelAsset& model, GltfReport& report, const GltfImportOptions& options)
+	{
+		std::vector<u8> bytes;
+		if (path == nullptr || !ReadFileBytes(path, bytes))
+		{
+			report = GltfReport{};
+			report.m_Error = std::string("cannot read ") + (path != nullptr ? path : "(null)");
+			return false;
+		}
+		const bool ok = ImportGltfMemory(bytes.data(), bytes.size(), DirectoryOf(path).c_str(), model, report, options);
+		if (ok)
+		{
+			const std::string name = path;
+			const size_t slash = name.find_last_of("/\\");
+			model.m_Name = slash == std::string::npos ? name : name.substr(slash + 1);
+		}
+		return ok;
+	}
+} // namespace render

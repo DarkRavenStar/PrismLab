@@ -19,28 +19,28 @@
 
 namespace material
 {
-struct DxcLibrary;
+	struct DxcLibrary;
 
-// True when this build can load the DXC library (header found, Windows).
-bool IsDxcLibraryBuilt();
+	// True when this build can load the DXC library (header found, Windows).
+	bool IsDxcLibraryBuilt();
 
-// Loads dxcompiler(.dll) from the folder of `dxcPath` (the dxc executable). `dxilFolder` (may be empty) is the folder of the
-// signing dxil.dll: it is loaded first by full path, so dxcompiler finds it by name without any change to PATH.
-// Null with `error` set when dxcompiler cannot be loaded.
-DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error);
-void DxcLibraryUnload(DxcLibrary* library);
+	// Loads dxcompiler(.dll) from the folder of `dxcPath` (the dxc executable). `dxilFolder` (may be empty) is the folder of the
+	// signing dxil.dll: it is loaded first by full path, so dxcompiler finds it by name without any change to PATH.
+	// Null with `error` set when dxcompiler cannot be loaded.
+	DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error);
+	void DxcLibraryUnload(DxcLibrary* library);
 
-struct DxcCompileOutput
-{
-    bool m_IsOk = false;
-    std::vector<u8> m_Blob{};  // DXIL or SPIR-V
-    std::string m_Message{};  // compiler messages (errors and warnings)
-};
+	struct DxcCompileOutput
+	{
+		bool m_IsOk = false;
+		std::vector<u8> m_Blob{}; // DXIL or SPIR-V
+		std::string m_Message{}; // compiler messages (errors and warnings)
+	};
 
-// Compiles `request` with the same options the child-process path passes to dxc.exe (-HV 2021, -T, -E, and for SPIR-V
-// -spirv -fspv-target-env=vulkan1.1).
-DxcCompileOutput DxcCompileInProcess(DxcLibrary& library, const ShaderRequest& request);
+	// Compiles `request` with the same options the child-process path passes to dxc.exe (-HV 2021, -T, -E, and for SPIR-V
+	// -spirv -fspv-target-env=vulkan1.1).
+	DxcCompileOutput DxcCompileInProcess(DxcLibrary& library, const ShaderRequest& request);
 
-// Number of compiler instances created so far (one per thread that compiled; tests and the benchmark print it).
-u32 DxcInstanceCount(const DxcLibrary& library);
-}  // namespace material
+	// Number of compiler instances created so far (one per thread that compiled; tests and the benchmark print it).
+	u32 DxcInstanceCount(const DxcLibrary& library);
+} // namespace material

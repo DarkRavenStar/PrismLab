@@ -14,28 +14,28 @@
 
 namespace core
 {
-    struct BlockPool
-    {
-        u8* m_Blocks = nullptr;
-        void* m_FreeHead = nullptr;  // first free block; each free block stores the next one in its first bytes
-        u64 m_BlockSize = 0;  // at least sizeof(void*), a multiple of m_Alignment
-        u64 m_Alignment = 0;
-        u32 m_BlockCount = 0;
-        u32 m_UsedCount = 0;
-        u32 m_PeakUsedCount = 0;
-        Allocator m_Backing{};
-    };
+	struct BlockPool
+	{
+		u8* m_Blocks = nullptr;
+		void* m_FreeHead = nullptr;  // first free block; each free block stores the next one in its first bytes
+		u64 m_BlockSize = 0;  // at least sizeof(void*), a multiple of m_Alignment
+		u64 m_Alignment = 0;
+		u32 m_BlockCount = 0;
+		u32 m_UsedCount = 0;
+		u32 m_PeakUsedCount = 0;
+		Allocator m_Backing{};
+	};
 
-    // Empty pool (m_Blocks == nullptr) when `backing` is out of memory.
-    BlockPool CreateBlockPool(u64 blockSize, u64 alignment, u32 blockCount, Allocator backing);
-    void DestroyBlockPool(BlockPool& pool);
+	// Empty pool (m_Blocks == nullptr) when `backing` is out of memory.
+	BlockPool CreateBlockPool(u64 blockSize, u64 alignment, u32 blockCount, Allocator backing);
+	void DestroyBlockPool(BlockPool& pool);
 
-    // nullptr when every block is in use.
-    void* AllocateBlock(BlockPool& pool);
-    // A block that is already free is ignored when it was the last one freed, and reported in debug builds wherever it sits.
-    void FreeBlock(BlockPool& pool, void* block);
-    bool OwnsBlock(const BlockPool& pool, const void* memory);
+	// nullptr when every block is in use.
+	void* AllocateBlock(BlockPool& pool);
+	// A block that is already free is ignored when it was the last one freed, and reported in debug builds wherever it sits.
+	void FreeBlock(BlockPool& pool, void* block);
+	bool OwnsBlock(const BlockPool& pool, const void* memory);
 
-    // Requests larger than the block size or more aligned than the pool fail (nullptr); Resize succeeds within a block.
-    Allocator BlockPoolAllocator(BlockPool& pool);
-}  // namespace core
+	// Requests larger than the block size or more aligned than the pool fail (nullptr); Resize succeeds within a block.
+	Allocator BlockPoolAllocator(BlockPool& pool);
+} // namespace core

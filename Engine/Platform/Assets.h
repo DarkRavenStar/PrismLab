@@ -13,29 +13,29 @@
 
 namespace platform
 {
-    struct PlatformContext;
+	struct PlatformContext;
 
-    struct Asset
-    {
-        void* m_Native = nullptr;  // FILE*, AAsset* or RawFile64*; null = not open
-        u64 m_SizeBytes = 0;
-    };
+	struct Asset
+	{
+		void* m_Native = nullptr;  // FILE*, AAsset* or RawFile64*; null = not open
+		u64 m_SizeBytes = 0;
+	};
 
-    // True for a path an asset call accepts: not empty, relative, forward slashes only, no "." or ".." component, no
-    // empty component, no control characters. Pure; the backends call it first.
-    bool IsValidAssetPath(const char* path);
+	// True for a path an asset call accepts: not empty, relative, forward slashes only, no "." or ".." component, no
+	// empty component, no control characters. Pure; the backends call it first.
+	bool IsValidAssetPath(const char* path);
 
-    // Joins root and path with one '/' into `output`; INVALID_ARGUMENT when the path is invalid or does not fit. Pure.
-    PlatformStatus JoinAssetPath(const char* root, const char* path, char* output, u32 outputCapacity);
+	// Joins root and path with one '/' into `output`; INVALID_ARGUMENT when the path is invalid or does not fit. Pure.
+	PlatformStatus JoinAssetPath(const char* root, const char* path, char* output, u32 outputCapacity);
 
-    // NOT_FOUND when the asset does not exist, UNAVAILABLE on a mobile build whose context has no native manager.
-    PlatformStatus OpenAsset(const PlatformContext& context, const char* path, Asset& asset);
+	// NOT_FOUND when the asset does not exist, UNAVAILABLE on a mobile build whose context has no native manager.
+	PlatformStatus OpenAsset(const PlatformContext& context, const char* path, Asset& asset);
 
-    // Reads up to output.size() bytes starting at byte `offset`; bytesRead tells how many arrived (fewer at the end).
-    PlatformStatus ReadAsset(Asset& asset, u64 offset, std::span<u8> output, u64& bytesRead);
+	// Reads up to output.size() bytes starting at byte `offset`; bytesRead tells how many arrived (fewer at the end).
+	PlatformStatus ReadAsset(Asset& asset, u64 offset, std::span<u8> output, u64& bytesRead);
 
-    void CloseAsset(Asset& asset);
+	void CloseAsset(Asset& asset);
 
-    // Open, read all, close. For shaders and fonts. The vector is resized to the asset size.
-    PlatformStatus ReadWholeAsset(const PlatformContext& context, const char* path, std::vector<u8>& bytes);
-}  // namespace platform
+	// Open, read all, close. For shaders and fonts. The vector is resized to the asset size.
+	PlatformStatus ReadWholeAsset(const PlatformContext& context, const char* path, std::vector<u8>& bytes);
+} // namespace platform

@@ -19,18 +19,18 @@
 
 namespace scene
 {
-// Adds the scene's reflected types to `registry` (call FinalizeRegistry after registering every module).
-void RegisterSceneReflection(reflect::Registry& registry);
+	// Adds the scene's reflected types to `registry` (call FinalizeRegistry after registering every module).
+	void RegisterSceneReflection(reflect::Registry& registry);
 
-// Qualified type names in the registry: "scene::SceneTables", "scene::NodeRecord", "scene::LocalTransformComponent".
-const reflect::TypeInfo* SceneTablesType(const reflect::Registry& registry);
-const reflect::TypeInfo* NodeRecordType(const reflect::Registry& registry);
+	// Qualified type names in the registry: "scene::SceneTables", "scene::NodeRecord", "scene::LocalTransformComponent".
+	const reflect::TypeInfo* SceneTablesType(const reflect::Registry& registry);
+	const reflect::TypeInfo* NodeRecordType(const reflect::Registry& registry);
 
-// The saved columns as JSON (flushes the scene first). Empty string when reflection is not available.
-std::string SceneToJson(SceneTables& scene, const reflect::Registry& registry, bool isPretty = false);
-// Replaces the scene's contents; selection and history are the caller's to reset. Handles from before the load are stale.
-SceneCheck SceneFromJson(SceneTables& scene, std::string_view text, const reflect::Registry& registry);
+	// The saved columns as JSON (flushes the scene first). Empty string when reflection is not available.
+	std::string SceneToJson(SceneTables& scene, const reflect::Registry& registry, bool isPretty = false);
+	// Replaces the scene's contents; selection and history are the caller's to reset. Handles from before the load are stale.
+	SceneCheck SceneFromJson(SceneTables& scene, std::string_view text, const reflect::Registry& registry);
 
-bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
-bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
-}  // namespace scene
+	bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
+	bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
+} // namespace scene

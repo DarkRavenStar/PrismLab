@@ -18,44 +18,42 @@
 
 namespace render
 {
-constexpr u32 TEXT_VERTEX_STRIDE = sizeof(ui::TextVertex);
-constexpr u32 INITIAL_GLYPH_CAPACITY = 1024;
+	constexpr u32 TEXT_VERTEX_STRIDE = sizeof(ui::TextVertex);
+	constexpr u32 INITIAL_GLYPH_CAPACITY = 1024;
 
-struct MsdfTextRenderer
-{
-    Device* m_Device = nullptr;
-    const ui::MsdfAtlas* m_Atlas = nullptr;
-    ShaderHandle m_VertexShader;
-    ShaderHandle m_FragmentShader;
-    GraphicsPipelineHandle m_Pipeline;
-    TextureHandle m_AtlasTexture;
-    BufferHandle m_Vertices;
-    BufferHandle m_Indices;
-    u32 m_GlyphCapacity = 0;
-};
+	struct MsdfTextRenderer
+	{
+		Device* m_Device = nullptr;
+		const ui::MsdfAtlas* m_Atlas = nullptr;
+		ShaderHandle m_VertexShader;
+		ShaderHandle m_FragmentShader;
+		GraphicsPipelineHandle m_Pipeline;
+		TextureHandle m_AtlasTexture;
+		BufferHandle m_Vertices;
+		BufferHandle m_Indices;
+		u32 m_GlyphCapacity = 0;
+	};
 
-// Loads MsdfText.*.spv / .dxil from `shaderDirectory` and uploads the atlas (call between BeginFrame and EndFrame is not needed:
-// the upload is flushed here). `targetFormat` is the colour format of the pass. Returns false (and logs) on failure.
-bool CreateMsdfTextRenderer
-(
-    Device& device,
-    const char* shaderDirectory,
-    const ui::MsdfAtlas& atlas,
-    TextureFormat targetFormat,
-    MsdfTextRenderer& renderer
-);
-void DestroyMsdfTextRenderer(MsdfTextRenderer& renderer);
+	// Loads MsdfText.*.spv / .dxil from `shaderDirectory` and uploads the atlas (call between BeginFrame and EndFrame is not needed:
+	// the upload is flushed here). `targetFormat` is the colour format of the pass. Returns false (and logs) on failure.
+	bool CreateMsdfTextRenderer(
+		Device& device,
+		const char* shaderDirectory,
+		const ui::MsdfAtlas& atlas,
+		TextureFormat targetFormat,
+		MsdfTextRenderer& renderer
+	);
+	void DestroyMsdfTextRenderer(MsdfTextRenderer& renderer);
 
-// Records one render pass into the device's current frame: clears `target` to `clearColor` (straight RGBA, 0..1), then draws
-// every quad in `vertices` with `style`. `vertices` are screen pixels of a `width` x `height` target.
-bool DrawMsdfText
-(
-    MsdfTextRenderer& renderer,
-    TextureHandle target,
-    const f32 clearColor[4],
-    const std::vector<ui::TextVertex>& vertices,
-    const ui::TextStyle& style,
-    u32 width,
-    u32 height
-);
-}  // namespace render
+	// Records one render pass into the device's current frame: clears `target` to `clearColor` (straight RGBA, 0..1), then draws
+	// every quad in `vertices` with `style`. `vertices` are screen pixels of a `width` x `height` target.
+	bool DrawMsdfText(
+		MsdfTextRenderer& renderer,
+		TextureHandle target,
+		const f32 clearColor[4],
+		const std::vector<ui::TextVertex>& vertices,
+		const ui::TextStyle& style,
+		u32 width,
+		u32 height
+	);
+} // namespace render

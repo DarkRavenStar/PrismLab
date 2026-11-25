@@ -13,77 +13,77 @@
 
 namespace graph
 {
-// Why a third state besides "free" and "in use": undo must bring a removed node back with the SAME handle, so that
-// later commands in the redo stack (which store handles) still point at it. A removed row is therefore RETIRED:
-// state RETIRED (every handle to it reads as stale, so stale-handle detection still works) but the slot stays off the free
-// list, so nothing else can take it. The slot is RELEASED (generation bumped, pushed on the free list) only when no
-// command can bring it back any more: the redo entry is discarded, the history is cleared, or history is off.
-// Generations are 32 bits and wrap around after 2^32 releases of one slot (skipping 0), so an old handle could alias a
-// later object only after that many reuses of the same slot: stale-handle detection is not absolute.
+	// Why a third state besides "free" and "in use": undo must bring a removed node back with the SAME handle, so that
+	// later commands in the redo stack (which store handles) still point at it. A removed row is therefore RETIRED:
+	// state RETIRED (every handle to it reads as stale, so stale-handle detection still works) but the slot stays off the free
+	// list, so nothing else can take it. The slot is RELEASED (generation bumped, pushed on the free list) only when no
+	// command can bring it back any more: the redo entry is discarded, the history is cleared, or history is off.
+	// Generations are 32 bits and wrap around after 2^32 releases of one slot (skipping 0), so an old handle could alias a
+	// later object only after that many reuses of the same slot: stale-handle detection is not absolute.
 
-// Grows the pool to `newCapacity` slots, keeping every handle valid. False when out of memory (pool unchanged).
-template <typename T>
-bool GrowHandlePool(core::HandlePool<T>& pool, u32 newCapacity)
-{
-    return core::GrowHandlePoolCapacity(pool, newCapacity);
-}
+	// Grows the pool to `newCapacity` slots, keeping every handle valid. False when out of memory (pool unchanged).
+	template <typename T>
+	bool GrowHandlePool(core::HandlePool<T>& pool, u32 newCapacity)
+	{
+		return core::GrowHandlePoolCapacity(pool, newCapacity);
+	}
 
-// Allocates, growing by doubling when full. Null handle only when out of memory.
-template <typename T>
-core::Handle<T> AllocateHandleWithGrowth(core::HandlePool<T>& pool, const T& value = T{})
-{
-    if (pool.m_Slots.m_FreeHead == core::SLOT_INDEX_NONE)
-    {
-        const u32 capacity = pool.m_Slots.m_Capacity;
-        const u32 newCapacity = capacity < 16 ? 16 : capacity * 2;
-        if (!GrowHandlePool(pool, newCapacity))
-        {
-            return core::Handle<T>{};
-        }
-    }
-    return core::AllocateHandle(pool, value);
-}
+	// Allocates, growing by doubling when full. Null handle only when out of memory.
+	template <typename T>
+	core::Handle<T> AllocateHandleWithGrowth(core::HandlePool<T>& pool, const T& value = T{})
+	{
+		if (pool.m_Slots.m_FreeHead == core::SLOT_INDEX_NONE)
+		{
+			const u32 capacity = pool.m_Slots.m_Capacity;
+			const u32 newCapacity = capacity < 16 ? 16 : capacity * 2;
+			if (!GrowHandlePool(pool, newCapacity))
+			{
+				return core::Handle<T>{};
+			}
+		}
+		return core::AllocateHandle(pool, value);
+	}
 
-// Makes sure the next `count` allocations cannot fail (walks at most `count` free-list entries), so a multi-row edit
-// such as "node plus its sockets" never stops half-way. False when out of memory.
-template <typename T>
-bool ReserveFreeSlots(core::HandlePool<T>& pool, u32 count)
-{
-    u32 freeCount = 0;
-    for (u32 slot = pool.m_Slots.m_FreeHead; slot != core::SLOT_INDEX_NONE && freeCount < count;
-         slot = pool.m_Slots.m_Rows[slot].m_NextFreeOrState)
-    {
-        ++freeCount;
-    }
-    if (freeCount >= count)
-    {
-        return true;
-    }
-    const u32 capacity = pool.m_Slots.m_Capacity;
-    const u32 doubledCapacity = capacity < 16 ? 16 : capacity * 2;
-    const u32 neededCapacity = capacity + (count - freeCount);
-    return GrowHandlePool(pool, doubledCapacity > neededCapacity ? doubledCapacity : neededCapacity);
-}
+	// Makes sure the next `count` allocations cannot fail (walks at most `count` free-list entries), so a multi-row edit
+	// such as "node plus its sockets" never stops half-way. False when out of memory.
+	template <typename T>
+	bool ReserveFreeSlots(core::HandlePool<T>& pool, u32 count)
+	{
+		u32 freeCount = 0;
+		for (u32 slot = pool.m_Slots.m_FreeHead; slot != core::SLOT_INDEX_NONE && freeCount < count;
+			 slot = pool.m_Slots.m_Rows[slot].m_NextFreeOrState)
+		{
+			++freeCount;
+		}
+		if (freeCount >= count)
+		{
+			return true;
+		}
+		const u32 capacity = pool.m_Slots.m_Capacity;
+		const u32 doubledCapacity = capacity < 16 ? 16 : capacity * 2;
+		const u32 neededCapacity = capacity + (count - freeCount);
+		return GrowHandlePool(pool, doubledCapacity > neededCapacity ? doubledCapacity : neededCapacity);
+	}
 
-// In use -> retired: handles read as stale, the slot is kept. False for a stale handle.
-template <typename T>
-bool RetireHandle(core::HandlePool<T>& pool, core::Handle<T> handle)
-{
-    return core::RetireSlot(pool.m_Slots, handle.m_Index, handle.m_Generation);
-}
+	// In use -> retired: handles read as stale, the slot is kept. False for a stale handle.
+	template <typename T>
+	bool RetireHandle(core::HandlePool<T>& pool, core::Handle<T> handle)
+	{
+		return core::RetireSlot(pool.m_Slots, handle.m_Index, handle.m_Generation);
+	}
 
-// Retired -> in use, same handle. False for a slot that is not retired; the generation check catches a handle from an
-// older life of the slot.
-template <typename T>
-bool ReviveHandle(core::HandlePool<T>& pool, core::Handle<T> handle)
-{
-    return core::ReviveSlot(pool.m_Slots, handle.m_Index, handle.m_Generation);
-}
+	// Retired -> in use, same handle. False for a slot that is not retired; the generation check catches a handle from an
+	// older life of the slot.
+	template <typename T>
+	bool ReviveHandle(core::HandlePool<T>& pool, core::Handle<T> handle)
+	{
+		return core::ReviveSlot(pool.m_Slots, handle.m_Index, handle.m_Generation);
+	}
 
-// Retired -> free: bumps the generation so the handle stays stale forever, then frees the slot for reuse.
-template <typename T>
-bool FreeRetiredHandle(core::HandlePool<T>& pool, core::Handle<T> handle)
-{
-    return core::ReleaseSlot(pool.m_Slots, handle.m_Index, handle.m_Generation);
-}
-}  // namespace graph
+	// Retired -> free: bumps the generation so the handle stays stale forever, then frees the slot for reuse.
+	template <typename T>
+	bool FreeRetiredHandle(core::HandlePool<T>& pool, core::Handle<T> handle)
+	{
+		return core::ReleaseSlot(pool.m_Slots, handle.m_Index, handle.m_Generation);
+	}
+} // namespace graph

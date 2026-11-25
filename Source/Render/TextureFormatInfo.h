@@ -16,24 +16,24 @@
 
 namespace render
 {
-    // One band of a level: pixel rows [m_FirstRow, m_FirstRow + m_RowCount) and where its bytes start in the packed level.
-    struct TextureUploadRegion
-    {
-        u32 m_FirstRow = 0;  // a multiple of the block height
-        u32 m_RowCount = 0;  // a multiple of the block height, except the last band, which ends at the level's bottom edge
-        u64 m_SourceOffset = 0;  // byte offset of the band in the tightly packed level
-        u32 m_Bytes = 0;  // byte size of the band, at most `ringBytes`
-    };
+	// One band of a level: pixel rows [m_FirstRow, m_FirstRow + m_RowCount) and where its bytes start in the packed level.
+	struct TextureUploadRegion
+	{
+		u32 m_FirstRow = 0; // a multiple of the block height
+		u32 m_RowCount =
+			0; // a multiple of the block height, except the last band, which ends at the level's bottom edge
+		u64 m_SourceOffset = 0; // byte offset of the band in the tightly packed level
+		u32 m_Bytes = 0; // byte size of the band, at most `ringBytes`
+	};
 
-    // Splits a `width` x `height` level of `format` into bands of whole block rows, each at most `ringBytes` bytes, top to
-    // bottom, covering every row once. Empty when one block row alone is larger than `ringBytes` (the level cannot be uploaded
-    // through that ring) or when the size or format is empty.
-    void PlanTextureUploadRegions
-    (
-        u32 width,
-        u32 height,
-        TextureFormat format,
-        u32 ringBytes,
-        std::vector<TextureUploadRegion>& regions
-    );
-}  // namespace render
+	// Splits a `width` x `height` level of `format` into bands of whole block rows, each at most `ringBytes` bytes, top to
+	// bottom, covering every row once. Empty when one block row alone is larger than `ringBytes` (the level cannot be uploaded
+	// through that ring) or when the size or format is empty.
+	void PlanTextureUploadRegions(
+		u32 width,
+		u32 height,
+		TextureFormat format,
+		u32 ringBytes,
+		std::vector<TextureUploadRegion>& regions
+	);
+} // namespace render

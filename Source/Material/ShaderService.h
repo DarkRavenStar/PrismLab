@@ -22,105 +22,110 @@
 
 namespace jobs
 {
-struct JobSystem;
-}  // namespace jobs
+	struct JobSystem;
+} // namespace jobs
 
 namespace material
 {
-enum class ShaderTarget : u8
-{
-    DXIL,
-    SPIRV,
-};
+	enum class ShaderTarget : u8
+	{
+		DXIL,
+		SPIRV,
+	};
 
-enum class ShaderState : u8
-{
-    NONE,  // never submitted
-    COMPILING,  // the latest request is queued or running
-    READY,  // the latest request succeeded
-    FAILED,  // the latest request failed (m_Error); m_Blob is the last good one, if any
-};
+	enum class ShaderState : u8
+	{
+		NONE, // never submitted
+		COMPILING, // the latest request is queued or running
+		READY, // the latest request succeeded
+		FAILED, // the latest request failed (m_Error); m_Blob is the last good one, if any
+	};
 
-struct ShaderRequest
-{
-    u64 m_Key = 0;  // material id: requests with the same key and target supersede each other
-    std::string m_Hlsl{};
-    ShaderTarget m_Target = ShaderTarget::SPIRV;
-    std::string m_EntryPoint = "PrismSwatchPS";
-    std::string m_Profile = "ps_6_0";
-};
+	struct ShaderRequest
+	{
+		u64 m_Key = 0; // material id: requests with the same key and target supersede each other
+		std::string m_Hlsl{};
+		ShaderTarget m_Target = ShaderTarget::SPIRV;
+		std::string m_EntryPoint = "PrismSwatchPS";
+		std::string m_Profile = "ps_6_0";
+	};
 
-struct ShaderResult
-{
-    ShaderState m_State = ShaderState::NONE;
-    std::vector<u8> m_Blob{};  // last good DXIL or SPIR-V (empty if none yet)
-    u64 m_Hash = 0;  // content hash of the blob's request
-    std::string m_Error{};  // DXC output of the latest failed compile
-    bool m_IsFromCache = false;
-    f32 m_CompileMilliseconds =
-        0.0f;  // wall time of the compile call alone (child process: start included), 0 for a cache hit
-};
+	struct ShaderResult
+	{
+		ShaderState m_State = ShaderState::NONE;
+		std::vector<u8> m_Blob{}; // last good DXIL or SPIR-V (empty if none yet)
+		u64 m_Hash = 0; // content hash of the blob's request
+		std::string m_Error{}; // DXC output of the latest failed compile
+		bool m_IsFromCache = false;
+		f32 m_CompileMilliseconds =
+			0.0f; // wall time of the compile call alone (child process: start included), 0 for a cache hit
+	};
 
-META_STRUCT(inspect)
-struct ShaderServiceDesc
-{
-    META_PROPERTY(tooltip = "Folder of the on-disk shader cache, empty = memory cache only")
-    std::string m_CacheDirectory{};  // empty: memory cache only
-    META_PROPERTY(tooltip = "Path of dxc, empty = search for it")
-    std::string m_DxcPath{};  // empty: FindDxc()
-    META_PROPERTY
-    (
-        tooltip = "Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
-                  "Source/Material/BENCHMARKS.md); falls back to the dxc process when the library is not available"
-    )
-    bool m_UseInProcessCompiler = true;
-    META_PROPERTY(tooltip = "Folder holding Microsoft's signing dxil.dll (FindDxilFolder()); empty = whatever the compiler finds itself")
-    std::string m_DxilFolder{};  // Direct3D 12 rejects unsigned DXIL; the process PATH is never edited, this folder is handed to the compiler
-};
+	META_STRUCT(inspect)
+	struct ShaderServiceDesc
+	{
+		META_PROPERTY(tooltip = "Folder of the on-disk shader cache, empty = memory cache only")
+		std::string m_CacheDirectory{}; // empty: memory cache only
+		META_PROPERTY(tooltip = "Path of dxc, empty = search for it")
+		std::string m_DxcPath{}; // empty: FindDxc()
+		META_PROPERTY
+		(
+			tooltip = "Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
+					  "Source/Material/BENCHMARKS.md); falls back to the dxc process when the library is not available"
+		)
+		bool m_UseInProcessCompiler = true;
+		META_PROPERTY
+		(
+			tooltip =
+				"Folder holding Microsoft's signing dxil.dll (FindDxilFolder()); empty = whatever the compiler finds itself"
+		)
+		std::string
+			m_DxilFolder{}; // Direct3D 12 rejects unsigned DXIL; the process PATH is never edited, this folder is handed to the compiler
+	};
 
-struct ShaderService;
+	struct ShaderService;
 
-// DXC location: $PRISMLAB_DXC, $VULKAN_SDK/Bin/dxc(.exe), PATH. No install folder is searched: the Vulkan SDK installer sets VULKAN_SDK.
-// Empty when none is found (compiles then fail with a clear error; tests skip).
-std::string FindDxc();
+	// DXC location: $PRISMLAB_DXC, $VULKAN_SDK/Bin/dxc(.exe), PATH. No install folder is searched: the Vulkan SDK installer sets VULKAN_SDK.
+	// Empty when none is found (compiles then fail with a clear error; tests skip).
+	std::string FindDxc();
 
-// Folder with the Windows SDK's dxil.dll, which signs DXIL (the Vulkan SDK's dxc has none, and Direct3D 12 rejects unsigned DXIL).
-// Looks at $WindowsSdkDir, then the Windows Kits install root in the registry, then Program Files (x86). Empty when not found
-// and on other platforms. The application calls it once and passes the result in ShaderServiceDesc::m_DxilFolder.
-std::string FindDxilFolder();
+	// Folder with the Windows SDK's dxil.dll, which signs DXIL (the Vulkan SDK's dxc has none, and Direct3D 12 rejects unsigned DXIL).
+	// Looks at $WindowsSdkDir, then the Windows Kits install root in the registry, then Program Files (x86). Empty when not found
+	// and on other platforms. The application calls it once and passes the result in ShaderServiceDesc::m_DxilFolder.
+	std::string FindDxilFolder();
 
-// Compiles run on the blocking lane of `jobSystem` (jobs::SubmitBlocking; its m_BlockingThreadCount is the number of
-// compiles at the same time). The system must outlive the service. Null: each compile runs on the thread that submits it.
-ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem);
-void ShaderServiceDestroy(ShaderService* service);
-const std::string& DxcPath(const ShaderService& service);
-// True when this service compiles in this process (m_UseInProcessCompiler was set and the library loaded); an explanation
-// in `reason` (optional) when it was asked for and could not be loaded.
-bool IsInProcess(const ShaderService& service, std::string* reason = nullptr);
-// Compiler instances the in-process path created (at most the number of compiles that ran at the same time).
-u32 InProcessInstanceCount(const ShaderService& service);
-// True when this build can compile in process (DXC API header found at configure time).
-bool IsInProcessBuilt();
-// Wall time of `dxc -?` (process start, library load, print help, exit) in milliseconds; negative when it cannot run.
-// Splits a child-process compile into start-up cost and compile time (benchmark).
-double MeasureDxcStartup(const std::string& dxcPath);
+	// Compiles run on the blocking lane of `jobSystem` (jobs::SubmitBlocking; its m_BlockingThreadCount is the number of
+	// compiles at the same time). The system must outlive the service. Null: each compile runs on the thread that submits it.
+	ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem);
+	void ShaderServiceDestroy(ShaderService* service);
+	const std::string& DxcPath(const ShaderService& service);
+	// True when this service compiles in this process (m_UseInProcessCompiler was set and the library loaded); an explanation
+	// in `reason` (optional) when it was asked for and could not be loaded.
+	bool IsInProcess(const ShaderService& service, std::string* reason = nullptr);
+	// Compiler instances the in-process path created (at most the number of compiles that ran at the same time).
+	u32 InProcessInstanceCount(const ShaderService& service);
+	// True when this build can compile in process (DXC API header found at configure time).
+	bool IsInProcessBuilt();
+	// Wall time of `dxc -?` (process start, library load, print help, exit) in milliseconds; negative when it cannot run.
+	// Splits a child-process compile into start-up cost and compile time (benchmark).
+	double MeasureDxcStartup(const std::string& dxcPath);
 
-// Content hash of everything that determines the output: DXC version, target, profile, entry, HLSL.
-u64 ShaderHash(const ShaderService& service, const ShaderRequest& request);
+	// Content hash of everything that determines the output: DXC version, target, profile, entry, HLSL.
+	u64 ShaderHash(const ShaderService& service, const ShaderRequest& request);
 
-// Queues a compile (returns at once). A cache hit completes immediately.
-void SubmitShader(ShaderService& service, const ShaderRequest& request);
-bool QueryShader(const ShaderService& service, u64 key, ShaderTarget target, ShaderResult* out);
-// Blocks until no request is queued or running (tests, tools).
-void WaitIdle(ShaderService& service);
+	// Queues a compile (returns at once). A cache hit completes immediately.
+	void SubmitShader(ShaderService& service, const ShaderRequest& request);
+	bool QueryShader(const ShaderService& service, u64 key, ShaderTarget target, ShaderResult* out);
+	// Blocks until no request is queued or running (tests, tools).
+	void WaitIdle(ShaderService& service);
 
-META_STRUCT(inspect, stats)
-struct ShaderServiceStats
-{
-    u32 m_Compiled = 0;
-    u32 m_CacheHits = 0;
-    u32 m_Cancelled = 0;
-    u32 m_Failed = 0;
-};
-ShaderServiceStats Stats(const ShaderService& service);
-}  // namespace material
+	META_STRUCT(inspect, stats)
+	struct ShaderServiceStats
+	{
+		u32 m_Compiled = 0;
+		u32 m_CacheHits = 0;
+		u32 m_Cancelled = 0;
+		u32 m_Failed = 0;
+	};
+	ShaderServiceStats Stats(const ShaderService& service);
+} // namespace material

@@ -20,25 +20,25 @@
 
 namespace editor
 {
-struct FrameGraphPanel
-{
-    render::FrameGraphDebugView m_View;
-    ui::CanvasState m_Canvas;
-    ui::CanvasEvents m_Events;
-    ui::CanvasOptions m_Options;
-    bool m_IsLive = false;  // the plan comes from the running renderer, not the demo
+	struct FrameGraphPanel
+	{
+		render::FrameGraphDebugView m_View;
+		ui::CanvasState m_Canvas;
+		ui::CanvasEvents m_Events;
+		ui::CanvasOptions m_Options;
+		bool m_IsLive = false; // the plan comes from the running renderer, not the demo
 
-    // Canvas rows built from m_View (names must stay at stable addresses: deque).
-    std::vector<ui::NodeRow> m_Nodes;
-    std::vector<ui::SocketRow> m_Sockets;
-    std::vector<ui::LinkRow> m_Links;
-    std::vector<ui::FrameRow> m_Frames;
-    std::deque<std::string> m_Names;
-};
+		// Canvas rows built from m_View (names must stay at stable addresses: deque).
+		std::vector<ui::NodeRow> m_Nodes;
+		std::vector<ui::SocketRow> m_Sockets;
+		std::vector<ui::LinkRow> m_Links;
+		std::vector<ui::FrameRow> m_Frames;
+		std::deque<std::string> m_Names;
+	};
 
-// Replaces the plan and rebuilds the canvas rows; the view is fitted again.
-void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& view, bool isLive);
-void DrawFrameGraphPanel(FrameGraphPanel& panel);
-// A representative frame compiled with the real planner (no GPU needed).
-render::FrameGraphDebugView MakeDemoFrameGraph();
-}  // namespace editor
+	// Replaces the plan and rebuilds the canvas rows; the view is fitted again.
+	void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& view, bool isLive);
+	void DrawFrameGraphPanel(FrameGraphPanel& panel);
+	// A representative frame compiled with the real planner (no GPU needed).
+	render::FrameGraphDebugView MakeDemoFrameGraph();
+} // namespace editor

@@ -20,40 +20,34 @@
 
 namespace core
 {
-    namespace vulkan_detail
-    {
-        inline void* VKAPI_PTR Allocate(void* user, size_t size, size_t alignment, VkSystemAllocationScope scope)
-        {
-            MARK_UNUSED(scope);
-            return CallbackAlignedMalloc(user, size, alignment);
-        }
+	namespace vulkan_detail
+	{
+		inline void* VKAPI_PTR Allocate(void* user, size_t size, size_t alignment, VkSystemAllocationScope scope)
+		{
+			MARK_UNUSED(scope);
+			return CallbackAlignedMalloc(user, size, alignment);
+		}
 
-        inline void* VKAPI_PTR Reallocate
-        (
-            void* user,
-            void* original,
-            size_t size,
-            size_t alignment,
-            VkSystemAllocationScope scope
-        )
-        {
-            MARK_UNUSED(scope);
-            return CallbackAlignedRealloc(user, original, size, alignment);  // size 0 frees, as the spec asks
-        }
+		inline void* VKAPI_PTR
+		Reallocate(void* user, void* original, size_t size, size_t alignment, VkSystemAllocationScope scope)
+		{
+			MARK_UNUSED(scope);
+			return CallbackAlignedRealloc(user, original, size, alignment); // size 0 frees, as the spec asks
+		}
 
-        inline void VKAPI_PTR Free(void* user, void* memory)
-        {
-            CallbackFree(user, memory);
-        }
-    }  // namespace vulkan_detail
+		inline void VKAPI_PTR Free(void* user, void* memory)
+		{
+			CallbackFree(user, memory);
+		}
+	} // namespace vulkan_detail
 
-    inline VkAllocationCallbacks MakeVulkanAllocationCallbacks(LibraryAllocator& adaptor)
-    {
-        VkAllocationCallbacks callbacks{};
-        callbacks.pUserData = &adaptor;
-        callbacks.pfnAllocation = vulkan_detail::Allocate;
-        callbacks.pfnReallocation = vulkan_detail::Reallocate;
-        callbacks.pfnFree = vulkan_detail::Free;
-        return callbacks;
-    }
-}  // namespace core
+	inline VkAllocationCallbacks MakeVulkanAllocationCallbacks(LibraryAllocator& adaptor)
+	{
+		VkAllocationCallbacks callbacks{};
+		callbacks.pUserData = &adaptor;
+		callbacks.pfnAllocation = vulkan_detail::Allocate;
+		callbacks.pfnReallocation = vulkan_detail::Reallocate;
+		callbacks.pfnFree = vulkan_detail::Free;
+		return callbacks;
+	}
+} // namespace core

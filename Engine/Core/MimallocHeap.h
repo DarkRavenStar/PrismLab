@@ -16,34 +16,34 @@
 
 namespace core
 {
-    struct MimallocHeap
-    {
-        void* m_Heap = nullptr;  // mi_heap_t*; nullptr without mimalloc
-    };
+	struct MimallocHeap
+	{
+		void* m_Heap = nullptr;  // mi_heap_t*; nullptr without mimalloc
+	};
 
-    MimallocHeap CreateMimallocHeap();
-    // mi_heap_destroy: frees every block still in the heap without visiting them one by one.
-    void DestroyMimallocHeap(MimallocHeap& heap);
-    // The Allocator over one heap (invalid, m_Functions == nullptr, for an empty heap).
-    Allocator MimallocLocalHeapAllocator(MimallocHeap& heap);
+	MimallocHeap CreateMimallocHeap();
+	// mi_heap_destroy: frees every block still in the heap without visiting them one by one.
+	void DestroyMimallocHeap(MimallocHeap& heap);
+	// The Allocator over one heap (invalid, m_Functions == nullptr, for an empty heap).
+	Allocator MimallocLocalHeapAllocator(MimallocHeap& heap);
 
-    // A per-job scratch heap (reference engine's Allocator.TempJob shape, scoped): created on construction, destroyed with all its
-    // blocks at the end of the scope.
-    struct MimallocScratchScope
-    {
-        MimallocScratchScope()
-            : m_Heap(CreateMimallocHeap())
-        {
-            m_Allocator = m_Heap.m_Heap ? MimallocLocalHeapAllocator(m_Heap) : CrtHeapAllocator();
-        }
-        ~MimallocScratchScope()
-        {
-            DestroyMimallocHeap(m_Heap);
-        }
-        MimallocScratchScope(const MimallocScratchScope&) = delete;
-        MimallocScratchScope& operator=(const MimallocScratchScope&) = delete;
+	// A per-job scratch heap (reference engine's Allocator.TempJob shape, scoped): created on construction, destroyed with all its
+	// blocks at the end of the scope.
+	struct MimallocScratchScope
+	{
+		MimallocScratchScope()
+			: m_Heap(CreateMimallocHeap())
+		{
+			m_Allocator = m_Heap.m_Heap ? MimallocLocalHeapAllocator(m_Heap) : CrtHeapAllocator();
+		}
+		~MimallocScratchScope()
+		{
+			DestroyMimallocHeap(m_Heap);
+		}
+		MimallocScratchScope(const MimallocScratchScope&) = delete;
+		MimallocScratchScope& operator=(const MimallocScratchScope&) = delete;
 
-        MimallocHeap m_Heap;
-        Allocator m_Allocator{};
-    };
-}  // namespace core
+		MimallocHeap m_Heap;
+		Allocator m_Allocator{};
+	};
+} // namespace core

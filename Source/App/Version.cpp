@@ -4,8 +4,8 @@
 
 namespace app
 {
-const char* Version()
-{
-    return PRISMLAB_VERSION_STRING;
-}
+	const char* Version()
+	{
+		return PRISMLAB_VERSION_STRING;
+	}
 }  // namespace app

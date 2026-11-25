@@ -23,83 +23,82 @@
 
 namespace editor
 {
-// False when the node catalogue did not build from the generated records (an error in Source/Material/Nodes/*.meta): the material scenes do not exist.
-bool IsMaterialSceneAvailable();
-// "pbr": a small OpenPBR material (checker, tint, Fresnel, roughness). "pbr_error": the same with the output unlinked,
-// to show a diagnostic on a node. nullptr for other names or when IsMaterialSceneAvailable() is false.
-std::unique_ptr<IDocument> MakeMaterialScene(const char* name);
-// The node catalogue of the material documents (empty when IsMaterialSceneAvailable() is false).
-const material::NodeCatalog& MaterialCatalogue();
+	// False when the node catalogue did not build from the generated records (an error in Source/Material/Nodes/*.meta): the material scenes do not exist.
+	bool IsMaterialSceneAvailable();
+	// "pbr": a small OpenPBR material (checker, tint, Fresnel, roughness). "pbr_error": the same with the output unlinked,
+	// to show a diagnostic on a node. nullptr for other names or when IsMaterialSceneAvailable() is false.
+	std::unique_ptr<IDocument> MakeMaterialScene(const char* name);
+	// The node catalogue of the material documents (empty when IsMaterialSceneAvailable() is false).
+	const material::NodeCatalog& MaterialCatalogue();
 
-class MaterialDocument final : public GraphDocument
-{
-public:
-    static constexpr u32 THUMBNAIL_SIZE = 12;  // samples per side
+	class MaterialDocument final : public GraphDocument
+	{
+	public:
+		static constexpr u32 THUMBNAIL_SIZE = 12; // samples per side
 
-    MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules);
+		MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules);
 
-    void Update() override;
-    void SetJobSystem(jobs::JobSystem* jobSystem) override
-    {
-        m_Context.m_Jobs = jobSystem;
-    }
-    void SetMemory(const core::MemoryContext* memory) override
-    {
-        m_Context.m_Memory = memory;
-    }
-    const MaterialResult* Material() const override
-    {
-        return &m_Result;
-    }
-    const char* NodeDiagnostic(u32 node) const override;
-    u32 AddReroute(ui::Vec2, ui::SocketType) override
-    {
-        return ui::INVALID_INDEX;  // material graphs have no reroute kind yet
-    }
+		void Update() override;
+		void SetJobSystem(jobs::JobSystem* jobSystem) override
+		{
+			m_Context.m_Jobs = jobSystem;
+		}
+		void SetMemory(const core::MemoryContext* memory) override
+		{
+			m_Context.m_Memory = memory;
+		}
+		const MaterialResult* Material() const override
+		{
+			return &m_Result;
+		}
+		const char* NodeDiagnostic(u32 node) const override;
+		u32 AddReroute(ui::Vec2, ui::SocketType) override
+		{
+			return ui::INVALID_INDEX; // material graphs have no reroute kind yet
+		}
 
-    // Scene building helpers (no undo entries when followed by ResetHistory).
-    u32 AddSceneNode(const char* kindName, ui::Vec2 pos);
-    bool ConnectByName(u32 fromNode, const char* output, u32 toNode, const char* input);
-    void SetInputValue(u32 node, const char* input, f32 value);
-    void SetInputColor(u32 node, const char* input, const ui::ColorRgba& color);
-    void ResetHistory();
+		// Scene building helpers (no undo entries when followed by ResetHistory).
+		u32 AddSceneNode(const char* kindName, ui::Vec2 pos);
+		bool ConnectByName(u32 fromNode, const char* output, u32 toNode, const char* input);
+		void SetInputValue(u32 node, const char* input, f32 value);
+		void SetInputColor(u32 node, const char* input, const ui::ColorRgba& color);
+		void ResetHistory();
 
-    // MaterialX interchange (Source/Material/MaterialX.h): the document as nodes, links and values; positions are canvas units.
-    material::MaterialDescription Describe() const;
+		// MaterialX interchange (Source/Material/MaterialX.h): the document as nodes, links and values; positions are canvas units.
+		material::MaterialDescription Describe() const;
 
-    // Number of thumbnails evaluated by the last Update (tests: unchanged nodes are not evaluated again).
-    u32 LastThumbnailEvaluations() const
-    {
-        return m_LastEvaluationCount;
-    }
+		// Number of thumbnails evaluated by the last Update (tests: unchanged nodes are not evaluated again).
+		u32 LastThumbnailEvaluations() const
+		{
+			return m_LastEvaluationCount;
+		}
 
-protected:
-    void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const override;
+	protected:
+		void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const override;
 
-private:
-    material::SocketDefaults BuildDefaults() const;  // values typed into unlinked inputs
-    using Thumbnail = std::array<u32, THUMBNAIL_SIZE * THUMBNAIL_SIZE>;
+	private:
+		material::SocketDefaults BuildDefaults() const; // values typed into unlinked inputs
+		using Thumbnail = std::array<u32, THUMBNAIL_SIZE * THUMBNAIL_SIZE>;
 
-    u32 FindInput(u32 node, const char* input) const;
-    void BuildThumbnails(const material::Ir& ir);
+		u32 FindInput(u32 node, const char* input) const;
+		void BuildThumbnails(const material::Ir& ir);
 
-    u32 m_CompiledRevision = 0;
-    MaterialResult m_Result;
-    std::vector<std::string> m_NodeDiagnostics;  // by node slot
-    std::unordered_map<u64, Thumbnail> m_ThumbnailCache;  // content hash of a node's result -> its thumbnail
-    std::vector<const Thumbnail*> m_NodeThumbnails;  // by node slot, null = none
-    std::vector<u32> m_NodeSurfaceColors;  // by node slot: packed surface colour + 1, 0 = not a surface node
-    u32 m_LastEvaluationCount = 0;
-    material::MaterialContext m_Context;  // the application's job system, set by the workspace; null = inline
-};
+		u32 m_CompiledRevision = 0;
+		MaterialResult m_Result;
+		std::vector<std::string> m_NodeDiagnostics; // by node slot
+		std::unordered_map<u64, Thumbnail> m_ThumbnailCache; // content hash of a node's result -> its thumbnail
+		std::vector<const Thumbnail*> m_NodeThumbnails; // by node slot, null = none
+		std::vector<u32> m_NodeSurfaceColors; // by node slot: packed surface colour + 1, 0 = not a surface node
+		u32 m_LastEvaluationCount = 0;
+		material::MaterialContext m_Context; // the application's job system, set by the workspace; null = inline
+	};
 
-// A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build
-// has no material catalogue or the description names a kind it does not have. `name` must outlive the document.
-// A link the graph refuses (type rule, cycle, second link into one input) is left out; `skippedLinkCount` (optional) receives how many.
-std::unique_ptr<MaterialDocument> MakeMaterialDocument
-(
-    const material::MaterialDescription& description,
-    const char* name,
-    u32* skippedLinkCount = nullptr
-);
-}  // namespace editor
+	// A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build
+	// has no material catalogue or the description names a kind it does not have. `name` must outlive the document.
+	// A link the graph refuses (type rule, cycle, second link into one input) is left out; `skippedLinkCount` (optional) receives how many.
+	std::unique_ptr<MaterialDocument> MakeMaterialDocument(
+		const material::MaterialDescription& description,
+		const char* name,
+		u32* skippedLinkCount = nullptr
+	);
+} // namespace editor

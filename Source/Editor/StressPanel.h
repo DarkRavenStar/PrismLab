@@ -14,40 +14,41 @@
 
 namespace editor
 {
-constexpr u32 STRESS_HISTORY_LENGTH = 120;
+	constexpr u32 STRESS_HISTORY_LENGTH = 120;
 
-struct StressPanel
-{
-    render::RenderContext m_Context;  // the application's job system (the workspace sets it); the panel does nothing without
-    // choices
-    i32 m_InstanceCountIndex = 1;  // into STRESS_INSTANCE_COUNTS
-    bool m_IsOrbiting = true;  // orbit the camera
-    bool m_IsRunning = true;
-    i32 m_DisplayMode = 0;  // 0 = top-down map, 1 = the renderer's 3D picture
-    bool m_ShowsInViewport = false;  // show the 3D picture (with the statistics overlay) in the Viewport panel
+	struct StressPanel
+	{
+		render::RenderContext
+			m_Context; // the application's job system (the workspace sets it); the panel does nothing without
+		// choices
+		i32 m_InstanceCountIndex = 1; // into STRESS_INSTANCE_COUNTS
+		bool m_IsOrbiting = true; // orbit the camera
+		bool m_IsRunning = true;
+		i32 m_DisplayMode = 0; // 0 = top-down map, 1 = the renderer's 3D picture
+		bool m_ShowsInViewport = false; // show the 3D picture (with the statistics overlay) in the Viewport panel
 
-    // The 3D picture: the panel asks for it (m_WantsPicture), the host renders it (StressGpu.h) and stores the texture.
-    bool m_WantsPicture = false;
-    u64 m_TextureId = 0;  // ImTextureID, 0 = none
-    u32 m_TextureWidth = 0;
-    u32 m_TextureHeight = 0;
-    char m_OverlayText[320] = {};  // the statistics, also copied into the Viewport slot
+		// The 3D picture: the panel asks for it (m_WantsPicture), the host renders it (StressGpu.h) and stores the texture.
+		bool m_WantsPicture = false;
+		u64 m_TextureId = 0; // ImTextureID, 0 = none
+		u32 m_TextureWidth = 0;
+		u32 m_TextureHeight = 0;
+		char m_OverlayText[320] = {}; // the statistics, also copied into the Viewport slot
 
-    // built lazily when the panel is visible
-    u32 m_BuiltInstanceCount = 0;
-    render::StressScene m_Scene;
-    render::FrameScratch m_Scratch;
-    render::DrawList m_DrawStream;
-    render::FrameStats m_Stats;
+		// built lazily when the panel is visible
+		u32 m_BuiltInstanceCount = 0;
+		render::StressScene m_Scene;
+		render::FrameScratch m_Scratch;
+		render::DrawList m_DrawStream;
+		render::FrameStats m_Stats;
 
-    // timeline
-    f32 m_OrbitAngle = 0.0f;
-    u32 m_FrameCount = 0;
-    f32 m_History[STRESS_HISTORY_LENGTH] = {};  // CPU ms per frame
-    u32 m_HistoryWriteIndex = 0;
-    f32 m_BuildMs = 0.0f;  // time to build the scene
-};
+		// timeline
+		f32 m_OrbitAngle = 0.0f;
+		u32 m_FrameCount = 0;
+		f32 m_History[STRESS_HISTORY_LENGTH] = {}; // CPU ms per frame
+		u32 m_HistoryWriteIndex = 0;
+		f32 m_BuildMs = 0.0f; // time to build the scene
+	};
 
-void DrawStressPanel(StressPanel& panel);
-void DestroyStressPanel(StressPanel& panel);
-}  // namespace editor
+	void DrawStressPanel(StressPanel& panel);
+	void DestroyStressPanel(StressPanel& panel);
+} // namespace editor

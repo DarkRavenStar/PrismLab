@@ -37,44 +37,44 @@
 
 namespace platform
 {
-    // The platform this binary was built for. Names avoid ANDROID and linux, which toolchains define as macros.
-    enum class PlatformType : u8
-    {
-        WINDOWS,
-        LINUX,
-        ANDROID_OS,
-        HARMONY_OS,
-        OTHER,
-    };
+	// The platform this binary was built for. Names avoid ANDROID and linux, which toolchains define as macros.
+	enum class PlatformType : u8
+	{
+		WINDOWS,
+		LINUX,
+		ANDROID_OS,
+		HARMONY_OS,
+		OTHER,
+	};
 
-    constexpr PlatformType GetPlatformType()
-    {
+	constexpr PlatformType GetPlatformType()
+	{
 #if PLATFORM_IS_WINDOWS
-        return PlatformType::WINDOWS;
+		return PlatformType::WINDOWS;
 #elif PLATFORM_IS_ANDROID
-        return PlatformType::ANDROID_OS;
+		return PlatformType::ANDROID_OS;
 #elif PLATFORM_IS_HARMONY
-        return PlatformType::HARMONY_OS;
+		return PlatformType::HARMONY_OS;
 #elif PLATFORM_IS_LINUX
-        return PlatformType::LINUX;
+		return PlatformType::LINUX;
 #else
-        return PlatformType::OTHER;
+		return PlatformType::OTHER;
 #endif
-    }
+	}
 
-    // Explicit error value of every call in this module; no exceptions, no errno leaking out.
-    enum class PlatformStatus : u8
-    {
-        OK,
-        NOT_SUPPORTED,  // this platform (or this OS version) has no such facility
-        UNAVAILABLE,  // supported in principle, but the facility is not set up (no handle in the context, no session)
-        NOT_FOUND,
-        INVALID_ARGUMENT,
-        OUT_OF_MEMORY,
-        PERMISSION_DENIED,
-        IO_ERROR,
-    };
+	// Explicit error value of every call in this module; no exceptions, no errno leaking out.
+	enum class PlatformStatus : u8
+	{
+		OK,
+		NOT_SUPPORTED,  // this platform (or this OS version) has no such facility
+		UNAVAILABLE,  // supported in principle, but the facility is not set up (no handle in the context, no session)
+		NOT_FOUND,
+		INVALID_ARGUMENT,
+		OUT_OF_MEMORY,
+		PERMISSION_DENIED,
+		IO_ERROR,
+	};
 
-    const char* GetPlatformStatusName(PlatformStatus status);
-    const char* GetPlatformTypeName(PlatformType kind);
+	const char* GetPlatformStatusName(PlatformStatus status);
+	const char* GetPlatformTypeName(PlatformType kind);
 }  // namespace platform

@@ -21,37 +21,37 @@
 
 namespace platform
 {
-    constexpr u32 CRASH_HANDLER_DEFAULT_MAX_THREADS = 64;
+	constexpr u32 CRASH_HANDLER_DEFAULT_MAX_THREADS = 64;
 
-    struct CrashHandlerDesc
-    {
-        const char* m_OutputDirectory = nullptr;  // must exist; UTF-8
-        const char* m_FilePrefix = "crash";
-        u32 m_MaxThreads = CRASH_HANDLER_DEFAULT_MAX_THREADS;  // POSIX: how many alternate signal stacks are reserved
-        bool m_WithFullMemory = false;  // Windows: include all of the process memory in the minidump
-        core::Allocator m_Allocator = core::HeapAllocator();  // owns everything needed at crash time, up front
-    };
+	struct CrashHandlerDesc
+	{
+		const char* m_OutputDirectory = nullptr; // must exist; UTF-8
+		const char* m_FilePrefix = "crash";
+		u32 m_MaxThreads = CRASH_HANDLER_DEFAULT_MAX_THREADS; // POSIX: how many alternate signal stacks are reserved
+		bool m_WithFullMemory = false; // Windows: include all of the process memory in the minidump
+		core::Allocator m_Allocator = core::HeapAllocator(); // owns everything needed at crash time, up front
+	};
 
-    struct CrashHandlerState;
+	struct CrashHandlerState;
 
-    struct CrashHandler
-    {
-        CrashHandlerState* m_State = nullptr;
-    };
+	struct CrashHandler
+	{
+		CrashHandlerState* m_State = nullptr;
+	};
 
-    // Registers the calling thread too. UNAVAILABLE when a handler is already installed in this process, NOT_FOUND when
-    // the output directory does not exist, NOT_SUPPORTED on a platform without a back end.
-    PlatformStatus InstallCrashHandler(const CrashHandlerDesc& desc, CrashHandler& handler);
+	// Registers the calling thread too. UNAVAILABLE when a handler is already installed in this process, NOT_FOUND when
+	// the output directory does not exist, NOT_SUPPORTED on a platform without a back end.
+	PlatformStatus InstallCrashHandler(const CrashHandlerDesc& desc, CrashHandler& handler);
 
-    // Restores the previous handlers. Other registered threads must have unregistered or ended first: POSIX signal
-    // stacks are freed here.
-    void UninstallCrashHandler(CrashHandler& handler);
+	// Restores the previous handlers. Other registered threads must have unregistered or ended first: POSIX signal
+	// stacks are freed here.
+	void UninstallCrashHandler(CrashHandler& handler);
 
-    // Prepares the calling thread so that a stack overflow can still be reported: an alternate signal stack on POSIX,
-    // a larger stack guarantee on Windows. A thread that did not register still reports every other crash.
-    // OUT_OF_MEMORY when m_MaxThreads threads are already registered.
-    PlatformStatus RegisterThreadForCrashHandling(CrashHandler& handler);
+	// Prepares the calling thread so that a stack overflow can still be reported: an alternate signal stack on POSIX,
+	// a larger stack guarantee on Windows. A thread that did not register still reports every other crash.
+	// OUT_OF_MEMORY when m_MaxThreads threads are already registered.
+	PlatformStatus RegisterThreadForCrashHandling(CrashHandler& handler);
 
-    // Call before a registered thread ends if it will be replaced by others, so that its slot can be reused.
-    void UnregisterThreadFromCrashHandling(CrashHandler& handler);
-}  // namespace platform
+	// Call before a registered thread ends if it will be replaced by others, so that its slot can be reused.
+	void UnregisterThreadFromCrashHandling(CrashHandler& handler);
+} // namespace platform

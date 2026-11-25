@@ -8,8 +8,8 @@
 
 namespace buminiz
 {
-    using ::mz_compress2;
-    using ::mz_compressBound;
-    using ::mz_uncompress;
-    using ::mz_ulong;
-}  // namespace buminiz
+	using ::mz_compress2;
+	using ::mz_compressBound;
+	using ::mz_ulong;
+	using ::mz_uncompress;
+} // namespace buminiz

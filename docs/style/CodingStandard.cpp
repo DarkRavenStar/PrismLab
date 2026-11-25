@@ -152,7 +152,8 @@ u32 AddNode(NodeTable& nodes, u32 kindIndex)
 
 Color BlendColors(const Color& from, const Color& to, float amount)
 {
-    return { from.r + (to.r - from.r) * amount, from.g + (to.g - from.g) * amount,
+    return
+    { from.r + (to.r - from.r) * amount, from.g + (to.g - from.g) * amount,
              from.b + (to.b - from.b) * amount, from.a + (to.a - from.a) * amount };
 }
 
@@ -258,7 +259,8 @@ namespace layout
     // Checked by: clang-format.
     u32 CallsInterim(Device& device)
     {
-        gfx::Texture shadowMap = CreateTexture(
+        gfx::Texture shadowMap = CreateTexture
+        (
             device,
             {
                 .m_DebugName = "ShadowMap",

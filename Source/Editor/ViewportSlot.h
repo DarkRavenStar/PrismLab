@@ -18,33 +18,33 @@
 
 namespace editor
 {
-// Mouse state over the panel, in panel pixels (top-left of the drawn image = (0, 0)); valid when m_Hovered.
-struct ViewportInput
-{
-    bool m_IsHovered = false;  // the cursor is over the panel
-    bool m_IsFocused = false;  // the panel window has keyboard focus
-    ui::Vec2 m_MousePosition;  // cursor position inside the panel
-    ui::Vec2 m_MouseDelta;  // cursor movement since the last frame
-    f32 m_WheelNotches = 0.0f;  // wheel notches this frame (positive = away from the user)
-    bool m_IsButtonDown[3] = {};  // left, right, middle button held, and the press began inside the panel
-    bool m_WasButtonPressed[3] = {};  // went down this frame inside the panel
-    bool m_WasButtonReleased[3] = {};  // went up this frame
-};
+	// Mouse state over the panel, in panel pixels (top-left of the drawn image = (0, 0)); valid when m_Hovered.
+	struct ViewportInput
+	{
+		bool m_IsHovered = false; // the cursor is over the panel
+		bool m_IsFocused = false; // the panel window has keyboard focus
+		ui::Vec2 m_MousePosition; // cursor position inside the panel
+		ui::Vec2 m_MouseDelta; // cursor movement since the last frame
+		f32 m_WheelNotches = 0.0f; // wheel notches this frame (positive = away from the user)
+		bool m_IsButtonDown[3] = {}; // left, right, middle button held, and the press began inside the panel
+		bool m_WasButtonPressed[3] = {}; // went down this frame inside the panel
+		bool m_WasButtonReleased[3] = {}; // went up this frame
+	};
 
-struct ViewportSlot
-{
-    // Written by the renderer.
-    u64 m_TextureId = 0;  // ImTextureID, 0 = none (placeholder)
-    u32 m_Width = 0;  // size of the texture in pixels
-    u32 m_Height = 0;
+	struct ViewportSlot
+	{
+		// Written by the renderer.
+		u64 m_TextureId = 0; // ImTextureID, 0 = none (placeholder)
+		u32 m_Width = 0; // size of the texture in pixels
+		u32 m_Height = 0;
 
-    // Optional lines drawn over the picture (a renderer statistics overlay); empty = none. Written by the renderer's host.
-    char m_OverlayText[320] = {};
+		// Optional lines drawn over the picture (a renderer statistics overlay); empty = none. Written by the renderer's host.
+		char m_OverlayText[320] = {};
 
-    // Written by the editor each frame.
-    u32 m_PanelWidth = 0;  // size the renderer should render at, pixels
-    u32 m_PanelHeight = 0;
-    ui::Vec2 m_PanelOrigin;  // screen position of the panel image area (top-left)
-    ViewportInput m_Input;
-};
-}  // namespace editor
+		// Written by the editor each frame.
+		u32 m_PanelWidth = 0; // size the renderer should render at, pixels
+		u32 m_PanelHeight = 0;
+		ui::Vec2 m_PanelOrigin; // screen position of the panel image area (top-left)
+		ViewportInput m_Input;
+	};
+} // namespace editor

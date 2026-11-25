@@ -15,281 +15,297 @@
 
 namespace
 {
-using namespace editor;
+	using namespace editor;
 
-constexpr f32 ORBIT_RADIANS_PER_SECOND = 0.5f;
-constexpr f32 DEGREES_TO_RADIANS = 3.14159265f / 180.0f;
+	constexpr f32 ORBIT_RADIANS_PER_SECOND = 0.5f;
+	constexpr f32 DEGREES_TO_RADIANS = 3.14159265f / 180.0f;
 
-bool CreateModelViewerGpu(ModelViewerGpu& gpu)
-{
-    gpu.m_HasTriedCreate = true;
-    if (!render::CreateDevice(gpu.m_Device, {}))
-    {
-        CORE_LOG_INFO("model viewer: no GPU device");
-        return false;
-    }
-    char shaderDirectory[512];
-    render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-    if (!render::CreateModelViewer
-        (
-            gpu.m_Viewer,
-            gpu.m_Device,
-            MODEL_VIEWER_PICTURE_SIZE,
-            MODEL_VIEWER_PICTURE_SIZE,
-            shaderDirectory
-        ))
-    {
-        CORE_LOG_INFO("model viewer: shaders not found in %s", shaderDirectory);
-        render::DestroyDevice(gpu.m_Device);
-        return false;
-    }
-    gpu.m_ShaderService = material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, gpu.m_Context.m_Jobs);
-    gpu.m_IsReady = true;
-    return true;
-}
+	bool CreateModelViewerGpu(ModelViewerGpu& gpu)
+	{
+		gpu.m_HasTriedCreate = true;
+		if (!render::CreateDevice(gpu.m_Device, {}))
+		{
+			CORE_LOG_INFO("model viewer: no GPU device");
+			return false;
+		}
+		char shaderDirectory[512];
+		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		if (!render::CreateModelViewer
+			(
+				gpu.m_Viewer,
+				gpu.m_Device,
+				MODEL_VIEWER_PICTURE_SIZE,
+				MODEL_VIEWER_PICTURE_SIZE,
+				shaderDirectory
+			))
+		{
+			CORE_LOG_INFO("model viewer: shaders not found in %s", shaderDirectory);
+			render::DestroyDevice(gpu.m_Device);
+			return false;
+		}
+		gpu.m_ShaderService =
+			material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, gpu.m_Context.m_Jobs);
+		gpu.m_IsReady = true;
+		return true;
+	}
 
-// Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
-bool LoadModel(ModelViewerGpu& gpu, ModelViewerPanel& panel, OutlinerPanel* outliner)
-{
-    render::ModelAsset model;
-    const char* path = panel.m_Request.m_ModelPath;
-    if (path[0] == '\0')
-    {
-        model = render::MakeMaterialGridModel(MATERIAL_GRID_COLUMNS, MATERIAL_GRID_ROWS);
-    }
-    else
-    {
-        render::GltfReport report;
-        if (!render::ImportGltfFile(path, model, report))
-        {
-            panel.m_Status = "model: " + report.m_Error;
-            return false;
-        }
-        panel.m_Status = report.m_Warnings.empty() ? std::string() : report.m_Warnings.front();
-    }
-    if (!render::ViewerSetModel(gpu.m_Viewer, model))
-    {
-        return false;
-    }
-    if (outliner != nullptr)
-    {
-        // The outliner shows (and edits) the model's node hierarchy; its world matrices are sent to the viewer every frame they change.
-        SetOutlinerModel(*outliner, model, path);
-        outliner->m_SceneVersionSent = 0;
-    }
-    return true;
-}
+	// Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
+	bool LoadModel(ModelViewerGpu& gpu, ModelViewerPanel& panel, OutlinerPanel* outliner)
+	{
+		render::ModelAsset model;
+		const char* path = panel.m_Request.m_ModelPath;
+		if (path[0] == '\0')
+		{
+			model = render::MakeMaterialGridModel(MATERIAL_GRID_COLUMNS, MATERIAL_GRID_ROWS);
+		}
+		else
+		{
+			render::GltfReport report;
+			if (!render::ImportGltfFile(path, model, report))
+			{
+				panel.m_Status = "model: " + report.m_Error;
+				return false;
+			}
+			panel.m_Status = report.m_Warnings.empty() ? std::string() : report.m_Warnings.front();
+		}
+		if (!render::ViewerSetModel(gpu.m_Viewer, model))
+		{
+			return false;
+		}
+		if (outliner != nullptr)
+		{
+			// The outliner shows (and edits) the model's node hierarchy; its world matrices are sent to the viewer every frame they change.
+			SetOutlinerModel(*outliner, model, path);
+			outliner->m_SceneVersionSent = 0;
+		}
+		return true;
+	}
 
-// The environment the request names: a Radiance .hdr file, or the procedural sky when the path is empty. false (with
-// panel.m_Status set) when the file cannot be read; the previous environment then stays.
-bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
-{
-    constexpr u32 SKY_CUBE_SIZE = 256;
-    constexpr u32 HDR_CUBE_SIZE = 128;
-    render::EnvironmentCube cube;
-    const char* path = panel.m_Request.m_EnvironmentPath;
-    if (path[0] == '\0')
-    {
-        render::RenderSkyToCube(render::SkyDesc{}, SKY_CUBE_SIZE, cube);
-    }
-    else
-    {
-        size_t byteCount = 0;
-        void* bytes = SDL_LoadFile(path, &byteCount);
-        std::vector<f32> rgbPixels;
-        u32 width = 0;
-        u32 height = 0;
-        const bool decoded = bytes != nullptr &&
-                             render::DecodeHdrImage(static_cast<const u8*>(bytes), byteCount, width, height, rgbPixels, core::HeapAllocator());
-        SDL_free(bytes);
-        if (!decoded)
-        {
-            panel.m_Status = std::string("environment: cannot read ") + path + " (Radiance .hdr only)";
-            return false;
-        }
-        render::ConvertEquirectangularToCube(rgbPixels.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
-    }
-    render::BakedIbl ibl;
-    render::BuildIbl(cube, render::IblDesc{}, ibl);
-    return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
-}
+	// The environment the request names: a Radiance .hdr file, or the procedural sky when the path is empty. false (with
+	// panel.m_Status set) when the file cannot be read; the previous environment then stays.
+	bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
+	{
+		constexpr u32 SKY_CUBE_SIZE = 256;
+		constexpr u32 HDR_CUBE_SIZE = 128;
+		render::EnvironmentCube cube;
+		const char* path = panel.m_Request.m_EnvironmentPath;
+		if (path[0] == '\0')
+		{
+			render::RenderSkyToCube(render::SkyDesc{}, SKY_CUBE_SIZE, cube);
+		}
+		else
+		{
+			size_t byteCount = 0;
+			void* bytes = SDL_LoadFile(path, &byteCount);
+			std::vector<f32> rgbPixels;
+			u32 width = 0;
+			u32 height = 0;
+			const bool decoded = bytes != nullptr &&
+				render::DecodeHdrImage
+				(
+									 static_cast<const u8*>(bytes),
+									 byteCount,
+									 width,
+									 height,
+									 rgbPixels,
+									 core::HeapAllocator()
+				);
+			SDL_free(bytes);
+			if (!decoded)
+			{
+				panel.m_Status = std::string("environment: cannot read ") + path + " (Radiance .hdr only)";
+				return false;
+			}
+			render::ConvertEquirectangularToCube(rgbPixels.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
+		}
+		render::BakedIbl ibl;
+		render::BuildIbl(cube, render::IblDesc{}, ibl);
+		return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
+	}
 
-// The panel's lights as renderer lights: rebuilt every frame (a handful of records), so an edit takes effect at once.
-void UpdateLights(ModelViewerGpu& gpu, const ModelViewerRequest& request)
-{
-    constexpr f32 SPOT_INNER_FRACTION = 0.7f;  // inner cone as a fraction of the outer cone
-    for (const render::LightHandle handle : gpu.m_PanelLights)
-    {
-        render::ViewerRemoveLight(gpu.m_Viewer, handle);
-    }
-    gpu.m_PanelLights.clear();
-    render::ViewerSetModelLightsEnabled(gpu.m_Viewer, request.m_UsesModelLights);
-    const core::Sphere bounds = gpu.m_Viewer.m_BoundingSphere;
-    const f32 radius = std::fmax(bounds.m_Radius, 1e-3f);
-    for (const PanelLight& light : request.m_Lights)
-    {
-        if (!light.m_IsEnabled)
-        {
-            continue;
-        }
-        const f32 azimuth = light.m_AzimuthDegrees * DEGREES_TO_RADIANS;
-        const f32 elevation = light.m_ElevationDegrees * DEGREES_TO_RADIANS;
-        const core::Vec3 towardsLight = { std::cos(elevation) * std::sin(azimuth),
-                                          std::sin(elevation),
-                                          std::cos(elevation) * std::cos(azimuth) };
-        const core::Vec3 position = bounds.m_Center + towardsLight * (radius * light.m_DistanceRadii);
-        const f32 candela = light.m_Intensity * radius * radius;
-        render::LightRecord record;
-        switch (light.m_Type)
-        {
-            case PanelLightType::DIRECTIONAL:
-                record = render::MakeDirectionalLight(towardsLight * -1.0f, light.m_Intensity, light.m_CastsShadow);
-                break;
-            case PanelLightType::POINT:
-                record = render::MakePointLight(position, candela);
-                break;
-            case PanelLightType::SPOT:
-                record = render::MakeSpotLight
-                (
-                    position,
-                    towardsLight * -1.0f,
-                    candela,
-                    light.m_OuterConeDegrees * DEGREES_TO_RADIANS * SPOT_INNER_FRACTION,
-                    light.m_OuterConeDegrees * DEGREES_TO_RADIANS
-                );
-                break;
-        }
-        std::copy(light.m_Color, light.m_Color + 4, record.m_Color);
-        const render::LightHandle handle = render::ViewerAddLight(gpu.m_Viewer, record);
-        if (!core::IsNullHandle(handle))
-        {
-            gpu.m_PanelLights.push_back(handle);
-        }
-    }
-    render::ShadowSettings shadow = gpu.m_Viewer.m_Shadow;
-    shadow.m_IsEnabled = request.m_IsShadowEnabled;
-    shadow.m_DepthBiasTexels = request.m_ShadowDepthBiasTexels;
-    shadow.m_NormalBiasTexels = request.m_ShadowNormalBiasTexels;
-    shadow.m_PcfRadius = static_cast<u32>(std::max(request.m_ShadowPcfRadius, 0));
-    render::ViewerSetShadowSettings(gpu.m_Viewer, shadow);
-}
+	// The panel's lights as renderer lights: rebuilt every frame (a handful of records), so an edit takes effect at once.
+	void UpdateLights(ModelViewerGpu& gpu, const ModelViewerRequest& request)
+	{
+		constexpr f32 SPOT_INNER_FRACTION = 0.7f; // inner cone as a fraction of the outer cone
+		for (const render::LightHandle handle : gpu.m_PanelLights)
+		{
+			render::ViewerRemoveLight(gpu.m_Viewer, handle);
+		}
+		gpu.m_PanelLights.clear();
+		render::ViewerSetModelLightsEnabled(gpu.m_Viewer, request.m_UsesModelLights);
+		const core::Sphere bounds = gpu.m_Viewer.m_BoundingSphere;
+		const f32 radius = std::fmax(bounds.m_Radius, 1e-3f);
+		for (const PanelLight& light : request.m_Lights)
+		{
+			if (!light.m_IsEnabled)
+			{
+				continue;
+			}
+			const f32 azimuth = light.m_AzimuthDegrees * DEGREES_TO_RADIANS;
+			const f32 elevation = light.m_ElevationDegrees * DEGREES_TO_RADIANS;
+			const core::Vec3 towardsLight =
+			{ std::cos(elevation) * std::sin(azimuth),
+											  std::sin(elevation),
+											  std::cos(elevation) * std::cos(azimuth) };
+			const core::Vec3 position = bounds.m_Center + towardsLight * (radius * light.m_DistanceRadii);
+			const f32 candela = light.m_Intensity * radius * radius;
+			render::LightRecord record;
+			switch (light.m_Type)
+			{
+			case PanelLightType::DIRECTIONAL:
+				record = render::MakeDirectionalLight(towardsLight * -1.0f, light.m_Intensity, light.m_CastsShadow);
+				break;
+			case PanelLightType::POINT:
+				record = render::MakePointLight(position, candela);
+				break;
+			case PanelLightType::SPOT:
+				record = render::MakeSpotLight
+				(
+					position,
+					towardsLight * -1.0f,
+					candela,
+					light.m_OuterConeDegrees * DEGREES_TO_RADIANS * SPOT_INNER_FRACTION,
+					light.m_OuterConeDegrees * DEGREES_TO_RADIANS
+				);
+				break;
+			}
+			std::copy(light.m_Color, light.m_Color + 4, record.m_Color);
+			const render::LightHandle handle = render::ViewerAddLight(gpu.m_Viewer, record);
+			if (!core::IsNullHandle(handle))
+			{
+				gpu.m_PanelLights.push_back(handle);
+			}
+		}
+		render::ShadowSettings shadow = gpu.m_Viewer.m_Shadow;
+		shadow.m_IsEnabled = request.m_IsShadowEnabled;
+		shadow.m_DepthBiasTexels = request.m_ShadowDepthBiasTexels;
+		shadow.m_NormalBiasTexels = request.m_ShadowNormalBiasTexels;
+		shadow.m_PcfRadius = static_cast<u32>(std::max(request.m_ShadowPcfRadius, 0));
+		render::ViewerSetShadowSettings(gpu.m_Viewer, shadow);
+	}
 
-// Hands the open document's compiled material to the viewer: a recompile for new HLSL, a plain value update for edits.
-void UpdateGraphMaterial(ModelViewerGpu& gpu, ModelViewerPanel& panel, const MaterialResult* material)
-{
-    const bool usesGraphMaterial =
-        panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
-    if (usesGraphMaterial && material->m_Version != gpu.m_GraphVersion)
-    {
-        std::vector<material::Vec4> parameters(material->m_Parameters.size() / 4);
-        for (size_t slot = 0; slot < parameters.size(); ++slot)
-        {
-            const f32* value = &material->m_Parameters[slot * 4];
-            parameters[slot] = { value[0], value[1], value[2], value[3] };
-        }
-        render::ViewerSetGraphMaterial
-        (
-            gpu.m_Viewer,
-            *gpu.m_ShaderService,
-            material->m_Version,
-            material->m_Hlsl,
-            parameters
-        );
-        gpu.m_GraphVersion = material->m_Version;
-        gpu.m_GraphParameters = material->m_Parameters;
-    }
-    else if (usesGraphMaterial && material->m_Parameters != gpu.m_GraphParameters)
-    {
-        for (u32 slot = 0; slot < material->m_Parameters.size() / 4; ++slot)
-        {
-            const f32* value = &material->m_Parameters[slot * 4];
-            render::ViewerSetGraphParameter(gpu.m_Viewer, slot, { value[0], value[1], value[2], value[3] });
-        }
-        gpu.m_GraphParameters = material->m_Parameters;
-    }
-    render::ViewerUseGraphMaterial(gpu.m_Viewer, usesGraphMaterial);
-    if (usesGraphMaterial && gpu.m_Viewer.m_GraphState == render::MaterialProgramState::FAILED)
-    {
-        panel.m_Status = "material graph: " + gpu.m_Viewer.m_GraphError;
-    }
-}
-}  // namespace
+	// Hands the open document's compiled material to the viewer: a recompile for new HLSL, a plain value update for edits.
+	void UpdateGraphMaterial(ModelViewerGpu& gpu, ModelViewerPanel& panel, const MaterialResult* material)
+	{
+		const bool usesGraphMaterial =
+			panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
+		if (usesGraphMaterial && material->m_Version != gpu.m_GraphVersion)
+		{
+			std::vector<material::Vec4> parameters(material->m_Parameters.size() / 4);
+			for (size_t slot = 0; slot < parameters.size(); ++slot)
+			{
+				const f32* value = &material->m_Parameters[slot * 4];
+				parameters[slot] = { value[0], value[1], value[2], value[3] };
+			}
+			render::ViewerSetGraphMaterial
+			(
+				gpu.m_Viewer,
+				*gpu.m_ShaderService,
+				material->m_Version,
+				material->m_Hlsl,
+				parameters
+			);
+			gpu.m_GraphVersion = material->m_Version;
+			gpu.m_GraphParameters = material->m_Parameters;
+		}
+		else if (usesGraphMaterial && material->m_Parameters != gpu.m_GraphParameters)
+		{
+			for (u32 slot = 0; slot < material->m_Parameters.size() / 4; ++slot)
+			{
+				const f32* value = &material->m_Parameters[slot * 4];
+				render::ViewerSetGraphParameter(gpu.m_Viewer, slot, { value[0], value[1], value[2], value[3] });
+			}
+			gpu.m_GraphParameters = material->m_Parameters;
+		}
+		render::ViewerUseGraphMaterial(gpu.m_Viewer, usesGraphMaterial);
+		if (usesGraphMaterial && gpu.m_Viewer.m_GraphState == render::MaterialProgramState::FAILED)
+		{
+			panel.m_Status = "material graph: " + gpu.m_Viewer.m_GraphError;
+		}
+	}
+} // namespace
 
 namespace editor
 {
-SDL_Texture* UpdateModelViewerGpu(
-    ModelViewerGpu& gpu,
-    SDL_Renderer* renderer,
-    ModelViewerPanel& panel,
-    const MaterialResult* material,
-    OutlinerPanel* outliner
-)
-{
-    if (!gpu.m_HasTriedCreate)
-    {
-        CreateModelViewerGpu(gpu);
-    }
-    if (!gpu.m_IsReady)
-    {
-        return gpu.m_Texture;
-    }
-    const ModelViewerRequest& request = panel.m_Request;
-    if (!gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath)
-    {
-        gpu.m_LoadedModelPath = request.m_ModelPath;  // set before loading: a bad file is not retried every frame
-        LoadModel(gpu, panel, outliner);
-    }
-    if (!gpu.m_IsLoaded || gpu.m_LoadedEnvironmentPath != request.m_EnvironmentPath)
-    {
-        gpu.m_LoadedEnvironmentPath = request.m_EnvironmentPath;
-        LoadEnvironment(gpu, panel);
-    }
-    gpu.m_IsLoaded = true;
-    if (outliner != nullptr && outliner->m_SceneVersionSent != outliner->m_Scene.m_Runtime.m_Version)
-    {
-        // The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
-        scene::ExportInstanceWorlds(outliner->m_Scene, outliner->m_ModelInstanceCount, gpu.m_SceneWorlds, gpu.m_SceneShown);
-        render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
-        outliner->m_SceneVersionSent = outliner->m_Scene.m_Runtime.m_Version;
-    }
-    UpdateLights(gpu, request);
-    UpdateGraphMaterial(gpu, panel, material);
-    const u64 now = SDL_GetTicks();
-    const f32 seconds = gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;
-    gpu.m_LastTicks = now;
-    if (request.m_IsOrbiting)
-    {
-        gpu.m_Yaw += seconds * ORBIT_RADIANS_PER_SECOND;
-    }
-    render::ViewerCamera view;
-    view.m_Yaw = gpu.m_Yaw + request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
-    view.m_Exposure = request.m_Exposure;
-    if (render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels))
-    {
-        render::UploadRgbaToSdlTexture
-        (
-            renderer,
-            gpu.m_Texture,
-            gpu.m_Pixels.data(),
-            MODEL_VIEWER_PICTURE_SIZE,
-            MODEL_VIEWER_PICTURE_SIZE
-        );
-    }
-    return gpu.m_Texture;
-}
+	SDL_Texture* UpdateModelViewerGpu(
+		ModelViewerGpu& gpu,
+		SDL_Renderer* renderer,
+		ModelViewerPanel& panel,
+		const MaterialResult* material,
+		OutlinerPanel* outliner
+	)
+	{
+		if (!gpu.m_HasTriedCreate)
+		{
+			CreateModelViewerGpu(gpu);
+		}
+		if (!gpu.m_IsReady)
+		{
+			return gpu.m_Texture;
+		}
+		const ModelViewerRequest& request = panel.m_Request;
+		if (!gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath)
+		{
+			gpu.m_LoadedModelPath = request.m_ModelPath; // set before loading: a bad file is not retried every frame
+			LoadModel(gpu, panel, outliner);
+		}
+		if (!gpu.m_IsLoaded || gpu.m_LoadedEnvironmentPath != request.m_EnvironmentPath)
+		{
+			gpu.m_LoadedEnvironmentPath = request.m_EnvironmentPath;
+			LoadEnvironment(gpu, panel);
+		}
+		gpu.m_IsLoaded = true;
+		if (outliner != nullptr && outliner->m_SceneVersionSent != outliner->m_Scene.m_Runtime.m_Version)
+		{
+			// The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
+			scene::ExportInstanceWorlds
+			(
+				outliner->m_Scene,
+				outliner->m_ModelInstanceCount,
+				gpu.m_SceneWorlds,
+				gpu.m_SceneShown
+			);
+			render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
+			outliner->m_SceneVersionSent = outliner->m_Scene.m_Runtime.m_Version;
+		}
+		UpdateLights(gpu, request);
+		UpdateGraphMaterial(gpu, panel, material);
+		const u64 now = SDL_GetTicks();
+		const f32 seconds = gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;
+		gpu.m_LastTicks = now;
+		if (request.m_IsOrbiting)
+		{
+			gpu.m_Yaw += seconds * ORBIT_RADIANS_PER_SECOND;
+		}
+		render::ViewerCamera view;
+		view.m_Yaw = gpu.m_Yaw + request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
+		view.m_Exposure = request.m_Exposure;
+		if (render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels))
+		{
+			render::UploadRgbaToSdlTexture
+			(
+				renderer,
+				gpu.m_Texture,
+				gpu.m_Pixels.data(),
+				MODEL_VIEWER_PICTURE_SIZE,
+				MODEL_VIEWER_PICTURE_SIZE
+			);
+		}
+		return gpu.m_Texture;
+	}
 
-void DestroyModelViewerGpu(ModelViewerGpu& gpu)
-{
-    if (gpu.m_Texture != nullptr)
-    {
-        SDL_DestroyTexture(gpu.m_Texture);
-    }
-    if (gpu.m_IsReady)
-    {
-        render::DestroyModelViewer(gpu.m_Viewer);
-        material::ShaderServiceDestroy(gpu.m_ShaderService);
-        render::DestroyDevice(gpu.m_Device);
-    }
-    gpu = ModelViewerGpu{};
-}
-}  // namespace editor
+	void DestroyModelViewerGpu(ModelViewerGpu& gpu)
+	{
+		if (gpu.m_Texture != nullptr)
+		{
+			SDL_DestroyTexture(gpu.m_Texture);
+		}
+		if (gpu.m_IsReady)
+		{
+			render::DestroyModelViewer(gpu.m_Viewer);
+			material::ShaderServiceDestroy(gpu.m_ShaderService);
+			render::DestroyDevice(gpu.m_Device);
+		}
+		gpu = ModelViewerGpu{};
+	}
+} // namespace editor

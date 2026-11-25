@@ -8,385 +8,389 @@
 namespace render
 {
 // ------------------------------------------------------------------------------------------------ meshes
-MeshTable CreateMeshTable(u32 capacity)
-{
-    MeshTable table;
-    table.m_Pool = core::CreateHandlePool<MeshRecord>(capacity, core::HeapAllocator());
-    return table;
-}
+	MeshTable CreateMeshTable(u32 capacity)
+	{
+		MeshTable table;
+		table.m_Pool = core::CreateHandlePool<MeshRecord>(capacity, core::HeapAllocator());
+		return table;
+	}
 
-void DestroyMeshTable(MeshTable& table)
-{
-    core::DestroyHandlePool(table.m_Pool);
-    table = MeshTable{};
-}
+	void DestroyMeshTable(MeshTable& table)
+	{
+		core::DestroyHandlePool(table.m_Pool);
+		table = MeshTable{};
+	}
 
-namespace
-{
+	namespace
+	{
 // First fit: carves `count` rows out of the first hole that holds them. False when no hole is big enough.
-bool TakeFreeRange(std::vector<RowRange>& freeRanges, u32 count, u32& first)
-{
-    for (size_t i = 0; i < freeRanges.size(); ++i)
-    {
-        RowRange& hole = freeRanges[i];
-        if (hole.m_Count < count)
-        {
-            continue;
-        }
-        first = hole.m_First;
-        hole.m_First += count;
-        hole.m_Count -= count;
-        if (hole.m_Count == 0)
-        {
-            freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(i));
-        }
-        return true;
-    }
-    return false;
-}
+		bool TakeFreeRange(std::vector<RowRange>& freeRanges, u32 count, u32& first)
+		{
+			for (size_t i = 0; i < freeRanges.size(); ++i)
+			{
+				RowRange& hole = freeRanges[i];
+				if (hole.m_Count < count)
+				{
+					continue;
+				}
+				first = hole.m_First;
+				hole.m_First += count;
+				hole.m_Count -= count;
+				if (hole.m_Count == 0)
+				{
+					freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(i));
+				}
+				return true;
+			}
+			return false;
+		}
 
-// Inserts a hole in first-row order and merges it with touching neighbours, so a freed run next to a freed run becomes one
-// bigger hole that a larger mesh can reuse.
-void ReleaseRange(std::vector<RowRange>& freeRanges, RowRange range)
-{
-    if (range.m_Count == 0)
-    {
-        return;
-    }
-    size_t at = 0;
-    while (at < freeRanges.size() && freeRanges[at].m_First < range.m_First)
-    {
-        ++at;
-    }
-    freeRanges.insert(freeRanges.begin() + static_cast<std::ptrdiff_t>(at), range);
-    if (at + 1 < freeRanges.size() && freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
-    {
-        freeRanges[at].m_Count += freeRanges[at + 1].m_Count;
-        freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at) + 1);
-    }
-    if (at > 0 && freeRanges[at - 1].m_First + freeRanges[at - 1].m_Count == freeRanges[at].m_First)
-    {
-        freeRanges[at - 1].m_Count += freeRanges[at].m_Count;
-        freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at));
-    }
-}
+		// Inserts a hole in first-row order and merges it with touching neighbours, so a freed run next to a freed run becomes one
+		// bigger hole that a larger mesh can reuse.
+		void ReleaseRange(std::vector<RowRange>& freeRanges, RowRange range)
+		{
+			if (range.m_Count == 0)
+			{
+				return;
+			}
+			size_t at = 0;
+			while (at < freeRanges.size() && freeRanges[at].m_First < range.m_First)
+			{
+				++at;
+			}
+			freeRanges.insert(freeRanges.begin() + static_cast<std::ptrdiff_t>(at), range);
+			if (at + 1 < freeRanges.size() &&
+				freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
+			{
+				freeRanges[at].m_Count += freeRanges[at + 1].m_Count;
+				freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at) + 1);
+			}
+			if (at > 0 && freeRanges[at - 1].m_First + freeRanges[at - 1].m_Count == freeRanges[at].m_First)
+			{
+				freeRanges[at - 1].m_Count += freeRanges[at].m_Count;
+				freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at));
+			}
+		}
 
-// Copies `source` into the first hole that fits, else onto the end of `rows`; returns the first row used.
-template <typename T>
-u32 PlaceRows(std::vector<T>& rows, std::vector<RowRange>& freeRanges, const std::vector<T>& source)
-{
-    const u32 count = static_cast<u32>(source.size());
-    u32 first = 0;
-    if (TakeFreeRange(freeRanges, count, first))
-    {
-        std::copy(source.begin(), source.end(), rows.begin() + static_cast<std::ptrdiff_t>(first));
-        return first;
-    }
-    first = static_cast<u32>(rows.size());
-    rows.insert(rows.end(), source.begin(), source.end());
-    return first;
-}
-}  // namespace
+		// Copies `source` into the first hole that fits, else onto the end of `rows`; returns the first row used.
+		template <typename T>
+		u32 PlaceRows(std::vector<T>& rows, std::vector<RowRange>& freeRanges, const std::vector<T>& source)
+		{
+			const u32 count = static_cast<u32>(source.size());
+			u32 first = 0;
+			if (TakeFreeRange(freeRanges, count, first))
+			{
+				std::copy(source.begin(), source.end(), rows.begin() + static_cast<std::ptrdiff_t>(first));
+				return first;
+			}
+			first = static_cast<u32>(rows.size());
+			rows.insert(rows.end(), source.begin(), source.end());
+			return first;
+		}
+	} // namespace
 
-MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data)
-{
-    MeshRecord record;
-    record.m_IndexCount = static_cast<u32>(data.m_Indices.size());
-    record.m_VertexCount = static_cast<u32>(data.m_Vertices.size());
-    record.m_BoundingSphere = data.m_BoundingSphere;
-    const MeshHandle handle = core::AllocateHandle(table.m_Pool, record);
-    if (core::IsNullHandle(handle))
-    {
-        return handle;
-    }
-    // The geometry is placed after the slot is taken, so a full pool leaves the arrays untouched.
-    const u32 firstVertex = PlaceRows(table.m_Vertices, table.m_FreeVertices, data.m_Vertices);
-    const u32 firstIndex = PlaceRows(table.m_Indices, table.m_FreeIndices, data.m_Indices);
-    MeshRecord* stored = core::FindHandlePoolItem(table.m_Pool, handle);
-    stored->m_BaseVertex = static_cast<i32>(firstVertex);
-    stored->m_FirstIndex = firstIndex;
-    ++table.m_GeometryVersion;
-    if (table.m_GeometryChanges.size() == MAX_GEOMETRY_CHANGES)
-    {
-        // The oldest change falls off: mirrors at an older version can no longer catch up from the log.
-        table.m_ChangeLogBaseVersion = table.m_GeometryChanges.front().m_Version;
-        table.m_GeometryChanges.erase(table.m_GeometryChanges.begin());
-    }
-    table.m_GeometryChanges.push_back
-    (
-        { .m_Version = table.m_GeometryVersion,
-          .m_Vertices = { firstVertex, record.m_VertexCount },
-          .m_Indices = { firstIndex, record.m_IndexCount } }
-    );
-    return handle;
-}
+	MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data)
+	{
+		MeshRecord record;
+		record.m_IndexCount = static_cast<u32>(data.m_Indices.size());
+		record.m_VertexCount = static_cast<u32>(data.m_Vertices.size());
+		record.m_BoundingSphere = data.m_BoundingSphere;
+		const MeshHandle handle = core::AllocateHandle(table.m_Pool, record);
+		if (core::IsNullHandle(handle))
+		{
+			return handle;
+		}
+		// The geometry is placed after the slot is taken, so a full pool leaves the arrays untouched.
+		const u32 firstVertex = PlaceRows(table.m_Vertices, table.m_FreeVertices, data.m_Vertices);
+		const u32 firstIndex = PlaceRows(table.m_Indices, table.m_FreeIndices, data.m_Indices);
+		MeshRecord* stored = core::FindHandlePoolItem(table.m_Pool, handle);
+		stored->m_BaseVertex = static_cast<i32>(firstVertex);
+		stored->m_FirstIndex = firstIndex;
+		++table.m_GeometryVersion;
+		if (table.m_GeometryChanges.size() == MAX_GEOMETRY_CHANGES)
+		{
+			// The oldest change falls off: mirrors at an older version can no longer catch up from the log.
+			table.m_ChangeLogBaseVersion = table.m_GeometryChanges.front().m_Version;
+			table.m_GeometryChanges.erase(table.m_GeometryChanges.begin());
+		}
+		table.m_GeometryChanges.push_back({ .m_Version = table.m_GeometryVersion,
+											.m_Vertices = { firstVertex, record.m_VertexCount },
+											.m_Indices = { firstIndex, record.m_IndexCount } });
+		return handle;
+	}
 
-bool RemoveMesh(MeshTable& table, MeshHandle handle)
-{
-    const MeshRecord* record = core::FindHandlePoolItem(table.m_Pool, handle);
-    if (record == nullptr)
-    {
-        return false;
-    }
-    // The GPU copy keeps the stale rows (nothing draws them, a later mesh overwrites them); only the version moves, so the
-    // cull records, which are indexed by pool slot, are rebuilt.
-    ReleaseRange(table.m_FreeVertices, { static_cast<u32>(record->m_BaseVertex), record->m_VertexCount });
-    ReleaseRange(table.m_FreeIndices, { record->m_FirstIndex, record->m_IndexCount });
-    core::FreeHandle(table.m_Pool, handle);
-    ++table.m_GeometryVersion;
-    return true;
-}
+	bool RemoveMesh(MeshTable& table, MeshHandle handle)
+	{
+		const MeshRecord* record = core::FindHandlePoolItem(table.m_Pool, handle);
+		if (record == nullptr)
+		{
+			return false;
+		}
+		// The GPU copy keeps the stale rows (nothing draws them, a later mesh overwrites them); only the version moves, so the
+		// cull records, which are indexed by pool slot, are rebuilt.
+		ReleaseRange(table.m_FreeVertices, { static_cast<u32>(record->m_BaseVertex), record->m_VertexCount });
+		ReleaseRange(table.m_FreeIndices, { record->m_FirstIndex, record->m_IndexCount });
+		core::FreeHandle(table.m_Pool, handle);
+		++table.m_GeometryVersion;
+		return true;
+	}
 
-// ------------------------------------------------------------------------------------------------ materials
-MaterialTable CreateMaterialTable(u32 capacity)
-{
-    MaterialTable table;
-    table.m_Pool = core::CreateHandlePool<MaterialRecord>(capacity, core::HeapAllocator());
-    return table;
-}
+	// ------------------------------------------------------------------------------------------------ materials
+	MaterialTable CreateMaterialTable(u32 capacity)
+	{
+		MaterialTable table;
+		table.m_Pool = core::CreateHandlePool<MaterialRecord>(capacity, core::HeapAllocator());
+		return table;
+	}
 
-void DestroyMaterialTable(MaterialTable& table)
-{
-    core::DestroyHandlePool(table.m_Pool);
-    table = MaterialTable{};
-}
+	void DestroyMaterialTable(MaterialTable& table)
+	{
+		core::DestroyHandlePool(table.m_Pool);
+		table = MaterialTable{};
+	}
 
-MaterialHandle AddMaterial(MaterialTable& table, const MaterialRecord& record)
-{
-    ++table.m_Version;
-    return core::AllocateHandle(table.m_Pool, record);
-}
+	MaterialHandle AddMaterial(MaterialTable& table, const MaterialRecord& record)
+	{
+		++table.m_Version;
+		return core::AllocateHandle(table.m_Pool, record);
+	}
 
-void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record)
-{
-    if (MaterialRecord* slot = core::FindHandlePoolItem(table.m_Pool, handle))
-    {
-        *slot = record;
-        ++table.m_Version;
-    }
-}
+	void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record)
+	{
+		if (MaterialRecord* slot = core::FindHandlePoolItem(table.m_Pool, handle))
+		{
+			*slot = record;
+			++table.m_Version;
+		}
+	}
 
-// ------------------------------------------------------------------------------------------------ dirty rows
-void MarkDirty(DirtyRows& dirty, u32 row)
-{
-    const u32 block = row / DIRTY_BLOCK_ROWS;
-    const u32 word = block / 64;
-    if (word >= dirty.m_Bits.size())
-    {
-        dirty.m_Bits.resize(word + 1, 0);
-    }
-    dirty.m_Bits[word] |= u64{ 1 } << (block % 64);
-}
+	// ------------------------------------------------------------------------------------------------ dirty rows
+	void MarkDirty(DirtyRows& dirty, u32 row)
+	{
+		const u32 block = row / DIRTY_BLOCK_ROWS;
+		const u32 word = block / 64;
+		if (word >= dirty.m_Bits.size())
+		{
+			dirty.m_Bits.resize(word + 1, 0);
+		}
+		dirty.m_Bits[word] |= u64{ 1 } << (block % 64);
+	}
 
-void CollectDirtyRanges(const DirtyRows& dirty, u32 rowCount, std::vector<RowRange>& ranges)
-{
-    ranges.clear();
-    const u32 blockCount = (rowCount + DIRTY_BLOCK_ROWS - 1) / DIRTY_BLOCK_ROWS;
-    u32 runStart = INVALID_ROW;
-    for (u32 block = 0; block <= blockCount; ++block)
-    {
-        const u32 word = block / 64;
-        const bool isDirty =
-            block < blockCount && word < dirty.m_Bits.size() && ((dirty.m_Bits[word] >> (block % 64)) & 1u) != 0;
-        if (isDirty && runStart == INVALID_ROW)
-        {
-            runStart = block;
-        }
-        else if (!isDirty && runStart != INVALID_ROW)
-        {
-            const u32 first = runStart * DIRTY_BLOCK_ROWS;
-            const u32 end = std::min(block * DIRTY_BLOCK_ROWS, rowCount);
-            ranges.push_back({ first, end - first });
-            runStart = INVALID_ROW;
-        }
-    }
-}
+	void CollectDirtyRanges(const DirtyRows& dirty, u32 rowCount, std::vector<RowRange>& ranges)
+	{
+		ranges.clear();
+		const u32 blockCount = (rowCount + DIRTY_BLOCK_ROWS - 1) / DIRTY_BLOCK_ROWS;
+		u32 runStart = INVALID_ROW;
+		for (u32 block = 0; block <= blockCount; ++block)
+		{
+			const u32 word = block / 64;
+			const bool isDirty =
+				block < blockCount && word < dirty.m_Bits.size() && ((dirty.m_Bits[word] >> (block % 64)) & 1u) != 0;
+			if (isDirty && runStart == INVALID_ROW)
+			{
+				runStart = block;
+			}
+			else if (!isDirty && runStart != INVALID_ROW)
+			{
+				const u32 first = runStart * DIRTY_BLOCK_ROWS;
+				const u32 end = std::min(block * DIRTY_BLOCK_ROWS, rowCount);
+				ranges.push_back({ first, end - first });
+				runStart = INVALID_ROW;
+			}
+		}
+	}
 
-void ClearDirty(DirtyRows& dirty)
-{
-    std::fill(dirty.m_Bits.begin(), dirty.m_Bits.end(), u64{ 0 });
-}
+	void ClearDirty(DirtyRows& dirty)
+	{
+		std::fill(dirty.m_Bits.begin(), dirty.m_Bits.end(), u64{ 0 });
+	}
 
-// ------------------------------------------------------------------------------------------------ instances
-namespace
-{
-void WriteRow(InstanceTable& table, const MeshRecord& mesh, u32 row, const core::Affine& transform)
-{
-    const core::Sphere bounds = TransformSphere(mesh.m_BoundingSphere, transform);
-    table.m_BoundsX[row] = bounds.m_Center.x;
-    table.m_BoundsY[row] = bounds.m_Center.y;
-    table.m_BoundsZ[row] = bounds.m_Center.z;
-    table.m_BoundsRadius[row] = bounds.m_Radius;
-    table.m_WorldFromLocal[row] = transform;
-    MarkDirty(table.m_DirtyRows, row);
-}
-}  // namespace
+	// ------------------------------------------------------------------------------------------------ instances
+	namespace
+	{
+		void WriteRow(InstanceTable& table, const MeshRecord& mesh, u32 row, const core::Affine& transform)
+		{
+			const core::Sphere bounds = TransformSphere(mesh.m_BoundingSphere, transform);
+			table.m_BoundsX[row] = bounds.m_Center.x;
+			table.m_BoundsY[row] = bounds.m_Center.y;
+			table.m_BoundsZ[row] = bounds.m_Center.z;
+			table.m_BoundsRadius[row] = bounds.m_Radius;
+			table.m_WorldFromLocal[row] = transform;
+			MarkDirty(table.m_DirtyRows, row);
+		}
+	} // namespace
 
-u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc)
-{
-    const MeshRecord* mesh = core::FindHandlePoolItem(meshes.m_Pool, desc.m_Mesh);
-    if (mesh == nullptr)
-    {
-        return INVALID_ROW;
-    }
-    u32 row;
-    if (!table.m_FreeRows.empty())
-    {
-        row = table.m_FreeRows.back();
-        table.m_FreeRows.pop_back();
-    }
-    else
-    {
-        row = InstanceRowCount(table);
-        table.m_BoundsX.push_back(0.0f);
-        table.m_BoundsY.push_back(0.0f);
-        table.m_BoundsZ.push_back(0.0f);
-        table.m_BoundsRadius.push_back(0.0f);
-        table.m_PassMask.push_back(0);
-        table.m_WorldFromLocal.emplace_back();
-        table.m_Mesh.push_back(0);
-        table.m_Material.push_back(0);
-    }
-    table.m_PassMask[row] = desc.m_PassMask;
-    table.m_Mesh[row] = desc.m_Mesh.m_Index;
-    table.m_Material[row] = desc.m_Material.m_Index;
-    WriteRow(table, *mesh, row, desc.m_WorldFromLocal);
-    return row;
-}
+	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc)
+	{
+		const MeshRecord* mesh = core::FindHandlePoolItem(meshes.m_Pool, desc.m_Mesh);
+		if (mesh == nullptr)
+		{
+			return INVALID_ROW;
+		}
+		u32 row;
+		if (!table.m_FreeRows.empty())
+		{
+			row = table.m_FreeRows.back();
+			table.m_FreeRows.pop_back();
+		}
+		else
+		{
+			row = InstanceRowCount(table);
+			table.m_BoundsX.push_back(0.0f);
+			table.m_BoundsY.push_back(0.0f);
+			table.m_BoundsZ.push_back(0.0f);
+			table.m_BoundsRadius.push_back(0.0f);
+			table.m_PassMask.push_back(0);
+			table.m_WorldFromLocal.emplace_back();
+			table.m_Mesh.push_back(0);
+			table.m_Material.push_back(0);
+		}
+		table.m_PassMask[row] = desc.m_PassMask;
+		table.m_Mesh[row] = desc.m_Mesh.m_Index;
+		table.m_Material[row] = desc.m_Material.m_Index;
+		WriteRow(table, *mesh, row, desc.m_WorldFromLocal);
+		return row;
+	}
 
-void RemoveInstance(InstanceTable& table, u32 row)
-{
-    if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
-    {
-        return;
-    }
-    table.m_PassMask[row] = 0;
-    table.m_BoundsRadius[row] = 0.0f;
-    table.m_FreeRows.push_back(row);
-    MarkDirty(table.m_DirtyRows, row);
-}
+	void RemoveInstance(InstanceTable& table, u32 row)
+	{
+		if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
+		{
+			return;
+		}
+		table.m_PassMask[row] = 0;
+		table.m_BoundsRadius[row] = 0.0f;
+		table.m_FreeRows.push_back(row);
+		MarkDirty(table.m_DirtyRows, row);
+	}
 
-void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal)
-{
-    if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
-    {
-        return;
-    }
-    WriteRow(table, meshes.m_Pool.m_Items[table.m_Mesh[row]], row, worldFromLocal);
-}
+	void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal)
+	{
+		if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
+		{
+			return;
+		}
+		WriteRow(table, meshes.m_Pool.m_Items[table.m_Mesh[row]], row, worldFromLocal);
+	}
 
-void SetTransforms(InstanceTable& table, const MeshTable& meshes, const u32* rows, const core::Affine* worldFromLocal, u32 count)
-{
-    constexpr u32 CHUNK_ROWS = 64;  // the scratch arrays below live on the stack: 64 * (12 + 48 + 16 + 4) bytes
-    core::Sphere localSpheres[CHUNK_ROWS];
-    core::Affine transforms[CHUNK_ROWS];
-    core::Sphere bounds[CHUNK_ROWS];
-    u32 chunkRows[CHUNK_ROWS];
-    u32 index = 0;
-    while (index < count)
-    {
-        u32 inChunk = 0;
-        for (; index < count && inChunk < CHUNK_ROWS; ++index)
-        {
-            const u32 row = rows[index];
-            if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
-            {
-                continue;
-            }
-            chunkRows[inChunk] = row;
-            localSpheres[inChunk] = meshes.m_Pool.m_Items[table.m_Mesh[row]].m_BoundingSphere;
-            transforms[inChunk] = worldFromLocal[index];
-            ++inChunk;
-        }
-        core::TransformSpheres(localSpheres, transforms, inChunk, bounds);
-        for (u32 i = 0; i < inChunk; ++i)
-        {
-            const u32 row = chunkRows[i];
-            table.m_BoundsX[row] = bounds[i].m_Center.x;
-            table.m_BoundsY[row] = bounds[i].m_Center.y;
-            table.m_BoundsZ[row] = bounds[i].m_Center.z;
-            table.m_BoundsRadius[row] = bounds[i].m_Radius;
-            table.m_WorldFromLocal[row] = transforms[i];
-            MarkDirty(table.m_DirtyRows, row);
-        }
-    }
-}
+	void SetTransforms(
+		InstanceTable& table,
+		const MeshTable& meshes,
+		const u32* rows,
+		const core::Affine* worldFromLocal,
+		u32 count
+	)
+	{
+		constexpr u32 CHUNK_ROWS = 64; // the scratch arrays below live on the stack: 64 * (12 + 48 + 16 + 4) bytes
+		core::Sphere localSpheres[CHUNK_ROWS];
+		core::Affine transforms[CHUNK_ROWS];
+		core::Sphere bounds[CHUNK_ROWS];
+		u32 chunkRows[CHUNK_ROWS];
+		u32 index = 0;
+		while (index < count)
+		{
+			u32 inChunk = 0;
+			for (; index < count && inChunk < CHUNK_ROWS; ++index)
+			{
+				const u32 row = rows[index];
+				if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
+				{
+					continue;
+				}
+				chunkRows[inChunk] = row;
+				localSpheres[inChunk] = meshes.m_Pool.m_Items[table.m_Mesh[row]].m_BoundingSphere;
+				transforms[inChunk] = worldFromLocal[index];
+				++inChunk;
+			}
+			core::TransformSpheres(localSpheres, transforms, inChunk, bounds);
+			for (u32 i = 0; i < inChunk; ++i)
+			{
+				const u32 row = chunkRows[i];
+				table.m_BoundsX[row] = bounds[i].m_Center.x;
+				table.m_BoundsY[row] = bounds[i].m_Center.y;
+				table.m_BoundsZ[row] = bounds[i].m_Center.z;
+				table.m_BoundsRadius[row] = bounds[i].m_Radius;
+				table.m_WorldFromLocal[row] = transforms[i];
+				MarkDirty(table.m_DirtyRows, row);
+			}
+		}
+	}
 
-u32 LiveInstanceCount(const InstanceTable& table)
-{
-    return InstanceRowCount(table) - static_cast<u32>(table.m_FreeRows.size());
-}
+	u32 LiveInstanceCount(const InstanceTable& table)
+	{
+		return InstanceRowCount(table) - static_cast<u32>(table.m_FreeRows.size());
+	}
 
-// ------------------------------------------------------------------------------------------------ GPU records
-void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out)
-{
-    for (u32 i = 0; i < range.m_Count; ++i)
-    {
-        const u32 row = range.m_First + i;
-        const f32* m = table.m_WorldFromLocal[row].m_Values;
-        InstanceGpu& gpu = out[i];
-        std::memcpy(gpu.m_Row0, m, sizeof(gpu.m_Row0));
-        std::memcpy(gpu.m_Row1, m + 4, sizeof(gpu.m_Row1));
-        std::memcpy(gpu.m_Row2, m + 8, sizeof(gpu.m_Row2));
-        gpu.m_Material = table.m_Material[row];
-        gpu.m_Padding[0] = gpu.m_Padding[1] = gpu.m_Padding[2] = 0;
-    }
-}
+	// ------------------------------------------------------------------------------------------------ GPU records
+	void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out)
+	{
+		for (u32 i = 0; i < range.m_Count; ++i)
+		{
+			const u32 row = range.m_First + i;
+			const f32* m = table.m_WorldFromLocal[row].m_Values;
+			InstanceGpu& gpu = out[i];
+			std::memcpy(gpu.m_Row0, m, sizeof(gpu.m_Row0));
+			std::memcpy(gpu.m_Row1, m + 4, sizeof(gpu.m_Row1));
+			std::memcpy(gpu.m_Row2, m + 8, sizeof(gpu.m_Row2));
+			gpu.m_Material = table.m_Material[row];
+			gpu.m_Padding[0] = gpu.m_Padding[1] = gpu.m_Padding[2] = 0;
+		}
+	}
 
-void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out)
-{
-    for (u32 i = 0; i < range.m_Count; ++i)
-    {
-        const u32 row = range.m_First + i;
-        CullRecordGpu& record = out[i];
-        record.m_Sphere[0] = table.m_BoundsX[row];
-        record.m_Sphere[1] = table.m_BoundsY[row];
-        record.m_Sphere[2] = table.m_BoundsZ[row];
-        record.m_Sphere[3] = table.m_BoundsRadius[row];
-        record.m_Mesh = table.m_Mesh[row];
-        record.m_PassMask = table.m_PassMask[row];
-        record.m_Padding[0] = record.m_Padding[1] = 0;
-    }
-}
+	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out)
+	{
+		for (u32 i = 0; i < range.m_Count; ++i)
+		{
+			const u32 row = range.m_First + i;
+			CullRecordGpu& record = out[i];
+			record.m_Sphere[0] = table.m_BoundsX[row];
+			record.m_Sphere[1] = table.m_BoundsY[row];
+			record.m_Sphere[2] = table.m_BoundsZ[row];
+			record.m_Sphere[3] = table.m_BoundsRadius[row];
+			record.m_Mesh = table.m_Mesh[row];
+			record.m_PassMask = table.m_PassMask[row];
+			record.m_Padding[0] = record.m_Padding[1] = 0;
+		}
+	}
 
-void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out)
-{
-    u32 slots = 0;
-    for (u32 i = 0; i < meshes.m_Pool.m_Slots.m_Capacity; ++i)
-    {
-        slots = core::IsSlotInUse(meshes.m_Pool.m_Slots, i) ? i + 1 : slots;
-    }
-    out.assign(slots, MeshRecordGpu{});
-    for (u32 i = 0; i < slots; ++i)
-    {
-        if (core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
-        {
-            const MeshRecord& record = meshes.m_Pool.m_Items[i];
-            out[i] = { record.m_IndexCount, record.m_FirstIndex, record.m_BaseVertex, 1 };
-        }
-    }
-}
+	void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out)
+	{
+		u32 slots = 0;
+		for (u32 i = 0; i < meshes.m_Pool.m_Slots.m_Capacity; ++i)
+		{
+			slots = core::IsSlotInUse(meshes.m_Pool.m_Slots, i) ? i + 1 : slots;
+		}
+		out.assign(slots, MeshRecordGpu{});
+		for (u32 i = 0; i < slots; ++i)
+		{
+			if (core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
+			{
+				const MeshRecord& record = meshes.m_Pool.m_Items[i];
+				out[i] = { record.m_IndexCount, record.m_FirstIndex, record.m_BaseVertex, 1 };
+			}
+		}
+	}
 
-void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out)
-{
-    u32 used = 0;  // one past the highest slot in use: the GPU array need not cover the whole pool capacity
-    for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity; ++i)
-    {
-        used = core::IsSlotInUse(table.m_Pool.m_Slots, i) ? i + 1 : used;
-    }
-    out.assign(used, MaterialGpu{});
-    for (u32 i = 0; i < used; ++i)
-    {
-        if (!core::IsSlotInUse(table.m_Pool.m_Slots, i))
-        {
-            continue;
-        }
-        const MaterialRecord& record = table.m_Pool.m_Items[i];
-        out[i].m_BaseColorMetallic[0] = record.m_BaseColor[0];
-        out[i].m_BaseColorMetallic[1] = record.m_BaseColor[1];
-        out[i].m_BaseColorMetallic[2] = record.m_BaseColor[2];
-        out[i].m_BaseColorMetallic[3] = record.m_Metallic;
-        out[i].m_RoughnessPadding[0] = record.m_Roughness;
-    }
-}
-}  // namespace render
+	void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out)
+	{
+		u32 used = 0; // one past the highest slot in use: the GPU array need not cover the whole pool capacity
+		for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity; ++i)
+		{
+			used = core::IsSlotInUse(table.m_Pool.m_Slots, i) ? i + 1 : used;
+		}
+		out.assign(used, MaterialGpu{});
+		for (u32 i = 0; i < used; ++i)
+		{
+			if (!core::IsSlotInUse(table.m_Pool.m_Slots, i))
+			{
+				continue;
+			}
+			const MaterialRecord& record = table.m_Pool.m_Items[i];
+			out[i].m_BaseColorMetallic[0] = record.m_BaseColor[0];
+			out[i].m_BaseColorMetallic[1] = record.m_BaseColor[1];
+			out[i].m_BaseColorMetallic[2] = record.m_BaseColor[2];
+			out[i].m_BaseColorMetallic[3] = record.m_Metallic;
+			out[i].m_RoughnessPadding[0] = record.m_Roughness;
+		}
+	}
+} // namespace render

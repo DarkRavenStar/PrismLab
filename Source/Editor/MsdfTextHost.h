@@ -16,49 +16,48 @@ struct SDL_GPUDevice;
 
 namespace jobs
 {
-struct JobSystem;
+	struct JobSystem;
 }
 
 namespace editor
 {
-constexpr u32 MSDF_FONT_COUNT = 3;  // regular, bold, monospace
+	constexpr u32 MSDF_FONT_COUNT = 3; // regular, bold, monospace
 
-struct MsdfFontBytes
-{
-    const void* m_Data = nullptr;
-    size_t m_Size = 0;
-};
+	struct MsdfFontBytes
+	{
+		const void* m_Data = nullptr;
+		size_t m_Size = 0;
+	};
 
-// One font's MSDF state; the backend's m_HostData points back here so the draw callbacks find the renderer and the render state.
-struct MsdfHostFont
-{
-    ui::MsdfTextBackend m_Backend;
-    ui::MsdfAtlas m_Atlas;
-    SDL_Renderer* m_Renderer = nullptr;
-    SDL_Texture* m_Texture = nullptr;
-    SDL_GPURenderState* m_State = nullptr;
-};
+	// One font's MSDF state; the backend's m_HostData points back here so the draw callbacks find the renderer and the render state.
+	struct MsdfHostFont
+	{
+		ui::MsdfTextBackend m_Backend;
+		ui::MsdfAtlas m_Atlas;
+		SDL_Renderer* m_Renderer = nullptr;
+		SDL_Texture* m_Texture = nullptr;
+		SDL_GPURenderState* m_State = nullptr;
+	};
 
-struct MsdfTextHost
-{
-    MsdfHostFont m_Fonts[MSDF_FONT_COUNT];
-    SDL_GPUDevice* m_Device = nullptr;
-    SDL_GPUShader* m_Shader = nullptr;
-    bool m_IsActive = false;
-};
+	struct MsdfTextHost
+	{
+		MsdfHostFont m_Fonts[MSDF_FONT_COUNT];
+		SDL_GPUDevice* m_Device = nullptr;
+		SDL_GPUShader* m_Shader = nullptr;
+		bool m_IsActive = false;
+	};
 
-// Builds the atlases (in parallel on `jobs`, nullptr = on this thread), the textures and the render states. False (nothing
-// is left allocated) when the renderer is not "gpu", the shaders are missing or any step fails; the caller then draws with bitmap fonts.
-bool InitMsdfTextHost
-(
-    MsdfTextHost& host,
-    SDL_Renderer* renderer,
-    const MsdfFontBytes (&fonts)[MSDF_FONT_COUNT],
-    const ui::TextStyle& style,
-    jobs::JobSystem* jobs
-);
-void ShutdownMsdfTextHost(MsdfTextHost& host);
+	// Builds the atlases (in parallel on `jobs`, nullptr = on this thread), the textures and the render states. False (nothing
+	// is left allocated) when the renderer is not "gpu", the shaders are missing or any step fails; the caller then draws with bitmap fonts.
+	bool InitMsdfTextHost(
+		MsdfTextHost& host,
+		SDL_Renderer* renderer,
+		const MsdfFontBytes (&fonts)[MSDF_FONT_COUNT],
+		const ui::TextStyle& style,
+		jobs::JobSystem* jobs
+	);
+	void ShutdownMsdfTextHost(MsdfTextHost& host);
 
-// The backend of font `index` (0 regular, 1 bold, 2 monospace), or nullptr when the host is not active.
-const ui::MsdfTextBackend* MsdfBackend(const MsdfTextHost& host, u32 index);
-}  // namespace editor
+	// The backend of font `index` (0 regular, 1 bold, 2 monospace), or nullptr when the host is not active.
+	const ui::MsdfTextBackend* MsdfBackend(const MsdfTextHost& host, u32 index);
+} // namespace editor

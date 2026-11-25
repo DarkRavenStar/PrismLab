@@ -13,16 +13,16 @@
 
 namespace render
 {
-namespace vulkan
-{
-// Opens the Vulkan library through SDL (first user) and loads the global entry points. False when there is no Vulkan loader.
-// Every true return is matched by one UnloadFunctions.
-bool LoadGlobalFunctions();
-// Loads the instance- and device-level entry points from `instance` and remembers it as live.
-void LoadInstanceFunctions(VkInstance instance);
-// Before vkDestroyInstance: the pointers are reloaded from another live instance, if there is one.
-void ForgetInstance(VkInstance instance);
-// The last user clears every pointer and closes the library.
-void UnloadFunctions();
-}  // namespace vulkan
-}  // namespace render
+	namespace vulkan
+	{
+		// Opens the Vulkan library through SDL (first user) and loads the global entry points. False when there is no Vulkan loader.
+		// Every true return is matched by one UnloadFunctions.
+		bool LoadGlobalFunctions();
+		// Loads the instance- and device-level entry points from `instance` and remembers it as live.
+		void LoadInstanceFunctions(VkInstance instance);
+		// Before vkDestroyInstance: the pointers are reloaded from another live instance, if there is one.
+		void ForgetInstance(VkInstance instance);
+		// The last user clears every pointer and closes the library.
+		void UnloadFunctions();
+	} // namespace vulkan
+} // namespace render

@@ -3,5 +3,5 @@
 
 int main()
 {
-    return RunStyleExamples();
+	return RunStyleExamples();
 }

@@ -8,5 +8,5 @@ struct ImGuiStyle;
 
 namespace editor
 {
-void ApplyTheme(ImGuiStyle& style);
-}  // namespace editor
+	void ApplyTheme(ImGuiStyle& style);
+} // namespace editor

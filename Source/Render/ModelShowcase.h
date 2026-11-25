@@ -13,15 +13,14 @@
 
 namespace render
 {
-// Fills `scene` (meshes, materials, instances, camera) with copies of `models`: copy k uses model k % models.size(), the
-// position and yaw of the k-th stress instance, and tint variant (stress material index % desc.m_MaterialVariantCount) of its
-// model's materials. Each model is scaled to about one unit and centred first. Returns false when `models` is empty or a pool
-// (meshes, materials) is full.
-bool CreateModelShowcase
-(
-    StressScene& scene,
-    const std::vector<const ModelAsset*>& models,
-    const StressDesc& desc,
-    f32 aspect
-);
-}  // namespace render
+	// Fills `scene` (meshes, materials, instances, camera) with copies of `models`: copy k uses model k % models.size(), the
+	// position and yaw of the k-th stress instance, and tint variant (stress material index % desc.m_MaterialVariantCount) of its
+	// model's materials. Each model is scaled to about one unit and centred first. Returns false when `models` is empty or a pool
+	// (meshes, materials) is full.
+	bool CreateModelShowcase(
+		StressScene& scene,
+		const std::vector<const ModelAsset*>& models,
+		const StressDesc& desc,
+		f32 aspect
+	);
+} // namespace render

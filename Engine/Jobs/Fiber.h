@@ -43,41 +43,41 @@
 // The backends that allocate fiber stacks themselves map an inaccessible page below each one. Windows does the same
 // inside CreateFiberEx, so an overflow faults on every backend instead of overwriting the memory below the stack.
 #define JOBS_FIBER_HAS_STACK_GUARD \
-    (JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY || JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT)
+	(JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY || JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT)
 
 namespace jobs::fiber
 {
-// Opaque: a Windows fiber handle, or a ucontext_t and its stack. Defined in Fiber.cpp.
-struct FiberContext;
+	// Opaque: a Windows fiber handle, or a ucontext_t and its stack. Defined in Fiber.cpp.
+	struct FiberContext;
 
-// What a created fiber runs. It must never return: it ends by switching to another fiber for good, and the fiber is
-// then destroyed from elsewhere (returning would end the thread on Windows and the process on Linux).
-using FiberEntry = void (*)(void* argument);
+	// What a created fiber runs. It must never return: it ends by switching to another fiber for good, and the fiber is
+	// then destroyed from elsewhere (returning would end the thread on Windows and the process on Linux).
+	using FiberEntry = void (*)(void* argument);
 
 #if JOBS_HAS_FIBERS
-// Makes the calling thread a fiber (if it is not one already) and returns its context. Pair with ReleaseThreadFiber
-// on the same thread. Null when the thread cannot become a fiber.
-FiberContext* AcquireThreadFiber();
-// Turns the thread back into a plain thread if AcquireThreadFiber converted it, and frees the context.
-void ReleaseThreadFiber(FiberContext* context);
-// A new fiber with `stackSize` bytes of stack (address space; pages are committed as the stack grows). It first
-// runs when something switches to it. Returns null when the stack cannot be allocated.
-FiberContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument);
-// Frees a fiber that is not running.
-void DestroyFiberContext(FiberContext* context);
-// Suspends `from` (the fiber running on this thread) and runs `to` on this thread; returns when something switches
-// back to `from`.
-void SwitchFiber(FiberContext* from, FiberContext* to);
+	// Makes the calling thread a fiber (if it is not one already) and returns its context. Pair with ReleaseThreadFiber
+	// on the same thread. Null when the thread cannot become a fiber.
+	FiberContext* AcquireThreadFiber();
+	// Turns the thread back into a plain thread if AcquireThreadFiber converted it, and frees the context.
+	void ReleaseThreadFiber(FiberContext* context);
+	// A new fiber with `stackSize` bytes of stack (address space; pages are committed as the stack grows). It first
+	// runs when something switches to it. Returns null when the stack cannot be allocated.
+	FiberContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument);
+	// Frees a fiber that is not running.
+	void DestroyFiberContext(FiberContext* context);
+	// Suspends `from` (the fiber running on this thread) and runs `to` on this thread; returns when something switches
+	// back to `from`.
+	void SwitchFiber(FiberContext* from, FiberContext* to);
 #endif
 
 #if JOBS_FIBER_HAS_STACK_GUARD
-// Where the inaccessible page of a created fiber sits: [m_Begin, m_End), and m_End is the lowest usable stack byte.
-struct StackOverflowGuard
-{
-    void* m_Begin = nullptr;
-    void* m_End = nullptr;
-};
-// For the tests that check a stack overflow really lands in this range.
-StackOverflowGuard GetFiberStackGuard(const FiberContext* context);
+	// Where the inaccessible page of a created fiber sits: [m_Begin, m_End), and m_End is the lowest usable stack byte.
+	struct StackOverflowGuard
+	{
+		void* m_Begin = nullptr;
+		void* m_End = nullptr;
+	};
+	// For the tests that check a stack overflow really lands in this range.
+	StackOverflowGuard GetFiberStackGuard(const FiberContext* context);
 #endif
-}  // namespace jobs::fiber
+} // namespace jobs::fiber

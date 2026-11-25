@@ -7,9 +7,9 @@ REFLECT_DECLARE_MODULE(prismlab_render_core);
 
 namespace render
 {
-bool RegisterRenderReflection(reflect::Registry& registry)
-{
-    REFLECT_MODULE_FUNCTION(prismlab_render_core)(registry);
-    return true;
-}
+	bool RegisterRenderReflection(reflect::Registry& registry)
+	{
+		REFLECT_MODULE_FUNCTION(prismlab_render_core)(registry);
+		return true;
+	}
 }  // namespace render

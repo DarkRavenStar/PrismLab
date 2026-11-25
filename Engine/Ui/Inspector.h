@@ -23,54 +23,59 @@
 
 namespace ui
 {
-enum class InspectorWidget : u8
-{
-    CHECKBOX,
-    DRAG_FLOAT,
-    DRAG_FLOAT_ARRAY,  // f32 name[N]: one row of N drag fields (a position, a scale)
-    DRAG_INT,
-    COMBO,
-    GROUP_BEGIN,  // a nested struct: the rows up to the matching GROUP_END belong to it
-    GROUP_END,
-    READ_ONLY_TEXT,  // statistics, strings, anything without an editor
-};
+	enum class InspectorWidget : u8
+	{
+		CHECKBOX,
+		DRAG_FLOAT,
+		DRAG_FLOAT_ARRAY, // f32 name[N]: one row of N drag fields (a position, a scale)
+		DRAG_INT,
+		COMBO,
+		GROUP_BEGIN, // a nested struct: the rows up to the matching GROUP_END belong to it
+		GROUP_END,
+		READ_ONLY_TEXT, // statistics, strings, anything without an editor
+	};
 
-struct InspectorRow
-{
-    InspectorWidget m_Widget = InspectorWidget::READ_ONLY_TEXT;
-    std::string m_Label;  // "m_SpecularSize" -> "Specular Size"
-    std::string m_FieldPath;  // "m_Position.x": names from the root struct, joined by '.'
-    std::string m_Tooltip;
-    const reflect::TypeInfo* m_FieldType = nullptr;  // null for GROUP_END
-    u32 m_Offset = 0;  // bytes from the root object
-    u32 m_ElementCount = 1;  // DRAG_FLOAT_ARRAY: N
-    f64 m_Minimum = 0.0;
-    f64 m_Maximum = 0.0;  // minimum == maximum == 0: no range
-    f64 m_Step = 0.05;
-    bool m_IsReadOnly = false;
-};
+	struct InspectorRow
+	{
+		InspectorWidget m_Widget = InspectorWidget::READ_ONLY_TEXT;
+		std::string m_Label; // "m_SpecularSize" -> "Specular Size"
+		std::string m_FieldPath; // "m_Position.x": names from the root struct, joined by '.'
+		std::string m_Tooltip;
+		const reflect::TypeInfo* m_FieldType = nullptr; // null for GROUP_END
+		u32 m_Offset = 0; // bytes from the root object
+		u32 m_ElementCount = 1; // DRAG_FLOAT_ARRAY: N
+		f64 m_Minimum = 0.0;
+		f64 m_Maximum = 0.0; // minimum == maximum == 0: no range
+		f64 m_Step = 0.05;
+		bool m_IsReadOnly = false;
+	};
 
-// One user edit of one field, in bytes: enough to apply, undo and redo it without knowing the type.
-struct FieldEdit
-{
-    u64 m_TypeId = 0;  // id of the root struct
-    std::string m_FieldPath;
-    u32 m_Offset = 0;
-    std::vector<u8> m_OldBytes;
-    std::vector<u8> m_NewBytes;
-};
+	// One user edit of one field, in bytes: enough to apply, undo and redo it without knowing the type.
+	struct FieldEdit
+	{
+		u64 m_TypeId = 0; // id of the root struct
+		std::string m_FieldPath;
+		u32 m_Offset = 0;
+		std::vector<u8> m_OldBytes;
+		std::vector<u8> m_NewBytes;
+	};
 
-// Rows of `type` in field order, nested structs as GROUP_BEGIN ... GROUP_END. Transient fields are skipped; containers
-// are listed read-only.
-void BuildInspectorRows(const reflect::TypeInfo& type, std::vector<InspectorRow>& rows);
+	// Rows of `type` in field order, nested structs as GROUP_BEGIN ... GROUP_END. Transient fields are skipped; containers
+	// are listed read-only.
+	void BuildInspectorRows(const reflect::TypeInfo& type, std::vector<InspectorRow>& rows);
 
-// "m_SpecularSize" -> "Specular Size".
-std::string InspectorLabel(const char* fieldName);
+	// "m_SpecularSize" -> "Specular Size".
+	std::string InspectorLabel(const char* fieldName);
 
-// Writes the new (isForward) or old bytes of `edit` into `object`.
-void ApplyFieldEdit(void* object, const FieldEdit& edit, bool isForward);
+	// Writes the new (isForward) or old bytes of `edit` into `object`.
+	void ApplyFieldEdit(void* object, const FieldEdit& edit, bool isForward);
 
-// Draws the rows for `object` (ImGui, inside a window). Appends one FieldEdit per widget the user changed this frame to
-// `edits`; `object` itself is not modified. Returns true when something was appended. `rootTypeId` fills FieldEdit::m_TypeId.
-bool DrawInspector(std::span<const InspectorRow> rows, const void* object, u64 rootTypeId, std::vector<FieldEdit>& edits);
-}  // namespace ui
+	// Draws the rows for `object` (ImGui, inside a window). Appends one FieldEdit per widget the user changed this frame to
+	// `edits`; `object` itself is not modified. Returns true when something was appended. `rootTypeId` fills FieldEdit::m_TypeId.
+	bool DrawInspector(
+		std::span<const InspectorRow> rows,
+		const void* object,
+		u64 rootTypeId,
+		std::vector<FieldEdit>& edits
+	);
+} // namespace ui

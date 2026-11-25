@@ -9,14 +9,14 @@
 
 namespace core
 {
-u64 HashBytes64(const void* data, u64 size, u64 seed)
-{
-    return XXH3_64bits_withSeed(data, static_cast<size_t>(size), seed);
-}
+	u64 HashBytes64(const void* data, u64 size, u64 seed)
+	{
+		return XXH3_64bits_withSeed(data, static_cast<size_t>(size), seed);
+	}
 
-Hash128 HashBytes128(const void* data, u64 size, u64 seed)
-{
-    const XXH128_hash_t hash = XXH3_128bits_withSeed(data, static_cast<size_t>(size), seed);
-    return { .m_Low = hash.low64, .m_High = hash.high64 };
-}
-}  // namespace core
+	Hash128 HashBytes128(const void* data, u64 size, u64 seed)
+	{
+		const XXH128_hash_t hash = XXH3_128bits_withSeed(data, static_cast<size_t>(size), seed);
+		return { .m_Low = hash.low64, .m_High = hash.high64 };
+	}
+} // namespace core

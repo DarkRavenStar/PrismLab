@@ -35,82 +35,88 @@
 
 namespace metagen
 {
-// The same values as entities::AccessMode and entities::Presence (Engine/Entity/Access.h).
-enum class AccessMode : uint8_t
-{
-    NONE,    // filter only (Has / Without)
-    EXISTS,  // OptionalHas, OptHas
-    READ,
-    WRITE,
-    STRUCTURAL,  // Add / Remove of a row system: staged into the command buffer, only the name is checked (PL0003)
-};
+	// The same values as entities::AccessMode and entities::Presence (Engine/Entity/Access.h).
+	enum class AccessMode : uint8_t
+	{
+		NONE, // filter only (Has / Without)
+		EXISTS, // OptionalHas, OptHas
+		READ,
+		WRITE,
+		STRUCTURAL, // Add / Remove of a row system: staged into the command buffer, only the name is checked (PL0003)
+	};
 
-enum class Presence : uint8_t
-{
-    REQUIRED,
-    OPTIONAL_PRESENCE,  // entities::Presence::OPTIONAL; not OPTIONAL here because a Windows header defines that macro
-    EXCLUDED,
-};
+	enum class Presence : uint8_t
+	{
+		REQUIRED,
+		OPTIONAL_PRESENCE, // entities::Presence::OPTIONAL; not OPTIONAL here because a Windows header defines that macro
+		EXCLUDED,
+	};
 
-struct AccessComponent
-{
-    std::string m_Name;  // qualified name when resolved, else as written
-    uint32_t m_Id = 0;   // Fnv1a32 of m_Name
-    AccessMode m_Mode = AccessMode::READ;
-    Presence m_Presence = Presence::REQUIRED;
-    bool m_IsUnknown = false;  // not among the known components (set only when the set was given)
-};
+	struct AccessComponent
+	{
+		std::string m_Name; // qualified name when resolved, else as written
+		uint32_t m_Id = 0; // Fnv1a32 of m_Name
+		AccessMode m_Mode = AccessMode::READ;
+		Presence m_Presence = Presence::REQUIRED;
+		bool m_IsUnknown = false; // not among the known components (set only when the set was given)
+	};
 
-struct AccessSingleton
-{
-    std::string m_Name;
-    uint32_t m_Id = 0;
-    bool m_IsWrite = false;
-};
+	struct AccessSingleton
+	{
+		std::string m_Name;
+		uint32_t m_Id = 0;
+		bool m_IsWrite = false;
+	};
 
-struct SystemAccess
-{
-    std::string m_Name;  // qualified, as the schedule knows it (.Name when given)
-    std::string m_File;
-    uint32_t m_Line = 0;
-    std::string m_Stage;                // as written (quotes removed); empty = the default stage
-    bool m_IsStageConstant = false;     // written as a name (STAGE_REPORT), not as a string: its text is not known here
-    std::vector<std::string> m_After;   // names this system runs after
-    std::vector<std::string> m_Before;  // names this system runs before
-    std::vector<AccessComponent> m_Components;
-    std::vector<AccessSingleton> m_Singletons;
-};
+	struct SystemAccess
+	{
+		std::string m_Name; // qualified, as the schedule knows it (.Name when given)
+		std::string m_File;
+		uint32_t m_Line = 0;
+		std::string m_Stage; // as written (quotes removed); empty = the default stage
+		bool m_IsStageConstant = false; // written as a name (STAGE_REPORT), not as a string: its text is not known here
+		std::vector<std::string> m_After; // names this system runs after
+		std::vector<std::string> m_Before; // names this system runs before
+		std::vector<AccessComponent> m_Components;
+		std::vector<AccessSingleton> m_Singletons;
+	};
 
-// The access of one system as list entries ({ "Write", "PositionComponent" }): the lists of an access-struct system, or the
-// entries read out of the `entities::Access<...>` text of its parameters plus its `R&` singleton parameters. A parameter whose
-// type is an alias or a Definition written elsewhere gives no entries (the parser does not look inside it).
-std::vector<SystemAccessEntry> AccessEntriesOf(const SystemDeclaration& system);
+	// The access of one system as list entries ({ "Write", "PositionComponent" }): the lists of an access-struct system, or the
+	// entries read out of the `entities::Access<...>` text of its parameters plus its `R&` singleton parameters. A parameter whose
+	// type is an alias or a Definition written elsewhere gives no entries (the parser does not look inside it).
+	std::vector<SystemAccessEntry> AccessEntriesOf(const SystemDeclaration& system);
 
-// What the checks need of one system, and nothing else: its names, order designators and access entries. The driver keeps
-// these in its cache manifest, so a SYSTEMS file that did not change is not parsed again for the checks across files.
-struct SystemFacts
-{
-    std::string m_Name;       // unqualified function name
-    std::string m_Namespace;  // named namespaces only
-    std::vector<Attribute> m_Designators;  // only .Name, .Stage, .After and .Before, as written
-    std::vector<SystemAccessEntry> m_Entries;  // AccessEntriesOf the system
-    uint32_t m_Line = 0;
+	// What the checks need of one system, and nothing else: its names, order designators and access entries. The driver keeps
+	// these in its cache manifest, so a SYSTEMS file that did not change is not parsed again for the checks across files.
+	struct SystemFacts
+	{
+		std::string m_Name; // unqualified function name
+		std::string m_Namespace; // named namespaces only
+		std::vector<Attribute> m_Designators; // only .Name, .Stage, .After and .Before, as written
+		std::vector<SystemAccessEntry> m_Entries; // AccessEntriesOf the system
+		uint32_t m_Line = 0;
 
-    std::string QualifiedName() const
-    {
-        return m_Namespace.empty() ? m_Name : m_Namespace + "::" + m_Name;
-    }
-};
+		std::string QualifiedName() const
+		{
+			return m_Namespace.empty() ? m_Name : m_Namespace + "::" + m_Name;
+		}
+	};
 
-SystemFacts FactsOf(const SystemDeclaration& system);
+	SystemFacts FactsOf(const SystemDeclaration& system);
 
-// Fills a table from one system. `knownComponents` (qualified names) resolves each written name innermost namespace first
-// and marks the unresolved as unknown; nullptr = not known, names are kept as written and never unknown.
-SystemAccess BuildSystemAccess(
-    const SystemDeclaration& system, const std::string& file, const std::set<std::string>* knownComponents
-);
-SystemAccess BuildSystemAccess(const SystemFacts& system, const std::string& file, const std::set<std::string>* knownComponents);
+	// Fills a table from one system. `knownComponents` (qualified names) resolves each written name innermost namespace first
+	// and marks the unresolved as unknown; nullptr = not known, names are kept as written and never unknown.
+	SystemAccess BuildSystemAccess(
+		const SystemDeclaration& system,
+		const std::string& file,
+		const std::set<std::string>* knownComponents
+	);
+	SystemAccess BuildSystemAccess(
+		const SystemFacts& system,
+		const std::string& file,
+		const std::set<std::string>* knownComponents
+	);
 
-// The four checks and the warning over all systems of a target, in a stable order (by system, then check).
-std::vector<Diag> CheckAccess(const std::vector<SystemAccess>& systems);
-}  // namespace metagen
+	// The four checks and the warning over all systems of a target, in a stable order (by system, then check).
+	std::vector<Diag> CheckAccess(const std::vector<SystemAccess>& systems);
+} // namespace metagen

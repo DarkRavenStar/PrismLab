@@ -17,13 +17,13 @@
 
 namespace reflect
 {
-// The profiler stores the series name pointer, not a copy: the names live here (a deque never moves its strings).
-struct PlotNames
-{
-    std::deque<std::string> m_Names;
-    std::vector<const FieldInfo*> m_Fields;  // m_Fields[i] is plotted under m_Names[i]
-};
+	// The profiler stores the series name pointer, not a copy: the names live here (a deque never moves its strings).
+	struct PlotNames
+	{
+		std::deque<std::string> m_Names;
+		std::vector<const FieldInfo*> m_Fields; // m_Fields[i] is plotted under m_Names[i]
+	};
 
-// Sends every numeric (bool, integer, float) field of `object` that has the `plot` attribute. Returns how many were sent.
-u32 PlotStats(PlotNames& names, const TypeInfo& type, const void* object);
-}  // namespace reflect
+	// Sends every numeric (bool, integer, float) field of `object` that has the `plot` attribute. Returns how many were sent.
+	u32 PlotStats(PlotNames& names, const TypeInfo& type, const void* object);
+} // namespace reflect

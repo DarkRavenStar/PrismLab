@@ -20,45 +20,45 @@
 
 namespace render
 {
-    // Part of the key: bump it when files are written differently or the key changes (1 was PLTX; 3: the key hashes one
-    // TextureFormat instead of a codec and an sRGB flag).
-    constexpr u32 TEXTURE_CACHE_VERSION = 3;
+	// Part of the key: bump it when files are written differently or the key changes (1 was PLTX; 3: the key hashes one
+	// TextureFormat instead of a codec and an sRGB flag).
+	constexpr u32 TEXTURE_CACHE_VERSION = 3;
 
-    // A 64-bit FNV-1a hash of the source pixels, size, role, format, quality and the cache version: the file name and the stale check.
-    u64 MakeTextureCacheKey(
-        const u8* rgba,
-        u32 width,
-        u32 height,
-        TextureRole role,
-        TextureFormat format,
-        CompressionQuality quality
-    );
+	// A 64-bit FNV-1a hash of the source pixels, size, role, format, quality and the cache version: the file name and the stale check.
+	u64 MakeTextureCacheKey(
+		const u8* rgba,
+		u32 width,
+		u32 height,
+		TextureRole role,
+		TextureFormat format,
+		CompressionQuality quality
+	);
 
-    // The KTX2 file bytes of `texture` carrying `key`; empty when libktx refuses the texture.
-    std::vector<u8> SerializeCompressedTexture(const CompressedTexture& texture, u64 key);
-    // Parses with libktx and validates; false for any damaged, truncated or unsupported file (supercompressed, array, cube,
-    // 3D, or a format PrismLab does not use). `key` receives the stored key.
-    bool ParseCompressedTexture(const u8* bytes, u64 size, CompressedTexture& texture, u64& key);
+	// The KTX2 file bytes of `texture` carrying `key`; empty when libktx refuses the texture.
+	std::vector<u8> SerializeCompressedTexture(const CompressedTexture& texture, u64 key);
+	// Parses with libktx and validates; false for any damaged, truncated or unsupported file (supercompressed, array, cube,
+	// 3D, or a format PrismLab does not use). `key` receives the stored key.
+	bool ParseCompressedTexture(const u8* bytes, u64 size, CompressedTexture& texture, u64& key);
 
-    // <directory>/<key as 16 hex digits>.ktx2
-    std::string TextureCacheFilePath(const std::string& directory, u64 key);
+	// <directory>/<key as 16 hex digits>.ktx2
+	std::string TextureCacheFilePath(const std::string& directory, u64 key);
 
-    bool WriteTextureCacheFile(const std::string& path, const CompressedTexture& texture, u64 key);
-    // false when the file is missing, damaged, or carries another key than `expectedKey`.
-    bool ReadTextureCacheFile(const std::string& path, u64 expectedKey, CompressedTexture& texture);
+	bool WriteTextureCacheFile(const std::string& path, const CompressedTexture& texture, u64 key);
+	// false when the file is missing, damaged, or carries another key than `expectedKey`.
+	bool ReadTextureCacheFile(const std::string& path, u64 expectedKey, CompressedTexture& texture);
 
-    // The cache in one call: when `cacheDirectory` is not empty and holds a valid file for this image and settings it is
-    // loaded, otherwise the image is compressed (options.m_Jobs runs the blocks in parallel) and the file is written.
-    // `wasCached` (optional) reports which one happened. An empty directory disables the cache, and the RGBA8 fallback is never cached.
-    bool LoadOrCompressTexture(
-        const std::string& cacheDirectory,
-        const u8* rgba,
-        u32 width,
-        u32 height,
-        TextureRole role,
-        TextureFormat format,
-        const CompressOptions& options,
-        CompressedTexture& texture,
-        bool* wasCached
-    );
-}  // namespace render
+	// The cache in one call: when `cacheDirectory` is not empty and holds a valid file for this image and settings it is
+	// loaded, otherwise the image is compressed (options.m_Jobs runs the blocks in parallel) and the file is written.
+	// `wasCached` (optional) reports which one happened. An empty directory disables the cache, and the RGBA8 fallback is never cached.
+	bool LoadOrCompressTexture(
+		const std::string& cacheDirectory,
+		const u8* rgba,
+		u32 width,
+		u32 height,
+		TextureRole role,
+		TextureFormat format,
+		const CompressOptions& options,
+		CompressedTexture& texture,
+		bool* wasCached
+	);
+} // namespace render

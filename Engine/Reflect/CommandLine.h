@@ -28,41 +28,40 @@
 namespace reflect
 {
 // One option group: flags starting with `m_Prefix` + '.' write into `m_Object`, which is a `m_TypeName` struct.
-struct CommandLineTarget
-{
-    std::string_view m_Prefix;
-    std::string_view m_TypeName;
-    void* m_Object = nullptr;
-};
+	struct CommandLineTarget
+	{
+		std::string_view m_Prefix;
+		std::string_view m_TypeName;
+		void* m_Object = nullptr;
+	};
 
 // An older flag spelling kept working: "--<m_Flag>" means "--<m_Target>" ("jobs" -> "jobs.worker-thread-count").
-struct CommandLineAlias
-{
-    std::string_view m_Flag;
-    std::string_view m_Target;
-};
+	struct CommandLineAlias
+	{
+		std::string_view m_Flag;
+		std::string_view m_Target;
+	};
 
-struct CommandLineResult
-{
-    bool m_IsOk = true;
-    bool m_WantsHelp = false;  // --help was seen
-    std::string m_Error;  // first problem, one line, when !m_IsOk
-    std::vector<std::string> m_Positional;  // arguments that do not start with "--"
-};
+	struct CommandLineResult
+	{
+		bool m_IsOk = true;
+		bool m_WantsHelp = false;  // --help was seen
+		std::string m_Error;  // first problem, one line, when !m_IsOk
+		std::vector<std::string> m_Positional;  // arguments that do not start with "--"
+	};
 
 // argv[0] is skipped. Stops at the first error; fields set before it keep their values.
-CommandLineResult ParseCommandLine
-(
-    const Registry& registry,
-    int argc,
-    const char* const* argv,
-    std::span<const CommandLineTarget> targets,
-    std::span<const CommandLineAlias> aliases = {}
-);
+	CommandLineResult ParseCommandLine(
+		const Registry& registry,
+		int argc,
+		const char* const* argv,
+		std::span<const CommandLineTarget> targets,
+		std::span<const CommandLineAlias> aliases = {}
+	);
 
 // One line per settable flag: "--prefix.name=<type>  tooltip [min..max]", recursing into nested structs.
-std::string CommandLineHelp(const Registry& registry, std::span<const CommandLineTarget> targets);
+	std::string CommandLineHelp(const Registry& registry, std::span<const CommandLineTarget> targets);
 
 // "m_WorkerThreadCount" -> "worker-thread-count".
-std::string FlagNameOfField(std::string_view fieldName);
+	std::string FlagNameOfField(std::string_view fieldName);
 }  // namespace reflect

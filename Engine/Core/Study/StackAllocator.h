@@ -15,63 +15,63 @@
 
 namespace core
 {
-    enum class StackEnd : u8
-    {
-        FRONT,  // grows from m_Base upwards
-        BACK,  // grows from m_Base + m_Capacity downwards
-    };
+	enum class StackEnd : u8
+	{
+		FRONT, // grows from m_Base upwards
+		BACK, // grows from m_Base + m_Capacity downwards
+	};
 
-    // The most recent back-end blocks are remembered so that freeing the newest one also gives back the alignment
-    // padding that allocating it left above it (the back grows down, so the padding sits between two blocks).
-    constexpr u32 STACK_BACK_BLOCK_HISTORY = 16;
+	// The most recent back-end blocks are remembered so that freeing the newest one also gives back the alignment
+	// padding that allocating it left above it (the back grows down, so the padding sits between two blocks).
+	constexpr u32 STACK_BACK_BLOCK_HISTORY = 16;
 
-    struct StackBackBlock
-    {
-        u64 m_Start = 0;             // offset of the block from m_Base
-        u64 m_PreviousBackSize = 0;  // m_BackSize before the block was allocated: what a free restores
-    };
+	struct StackBackBlock
+	{
+		u64 m_Start = 0; // offset of the block from m_Base
+		u64 m_PreviousBackSize = 0; // m_BackSize before the block was allocated: what a free restores
+	};
 
-    struct StackAllocator
-    {
-        u8* m_Base = nullptr;
-        u64 m_Capacity = 0;
-        u64 m_FrontSize = 0;  // bytes used at the front: [m_Base, m_Base + m_FrontSize)
-        u64 m_BackSize = 0;  // bytes used at the back: [m_Base + m_Capacity - m_BackSize, m_Base + m_Capacity)
-        u64 m_PeakSize = 0;  // highest m_FrontSize + m_BackSize seen
-        StackBackBlock m_BackBlocks[STACK_BACK_BLOCK_HISTORY];  // newest back blocks, oldest first
-        u32 m_BackBlockCount = 0;
-        Allocator m_Backing{};  // where m_Base came from; m_Functions == nullptr when the caller owns the buffer
-    };
+	struct StackAllocator
+	{
+		u8* m_Base = nullptr;
+		u64 m_Capacity = 0;
+		u64 m_FrontSize = 0; // bytes used at the front: [m_Base, m_Base + m_FrontSize)
+		u64 m_BackSize = 0; // bytes used at the back: [m_Base + m_Capacity - m_BackSize, m_Base + m_Capacity)
+		u64 m_PeakSize = 0; // highest m_FrontSize + m_BackSize seen
+		StackBackBlock m_BackBlocks[STACK_BACK_BLOCK_HISTORY]; // newest back blocks, oldest first
+		u32 m_BackBlockCount = 0;
+		Allocator m_Backing{}; // where m_Base came from; m_Functions == nullptr when the caller owns the buffer
+	};
 
-    struct StackMark
-    {
-        StackEnd m_End = StackEnd::FRONT;
-        u64 m_Size = 0;
-    };
+	struct StackMark
+	{
+		StackEnd m_End = StackEnd::FRONT;
+		u64 m_Size = 0;
+	};
 
-    // Takes `capacity` bytes from `backing` (default: the heap). Empty stack (m_Base == nullptr) when that fails.
-    StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
-    StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size);
-    void DestroyStackAllocator(StackAllocator& stack);
+	// Takes `capacity` bytes from `backing` (default: the heap). Empty stack (m_Base == nullptr) when that fails.
+	StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
+	StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size);
+	void DestroyStackAllocator(StackAllocator& stack);
 
-    // Not zeroed. nullptr when the two ends would overlap.
-    void* AllocateFromStack(StackAllocator& stack, StackEnd end, u64 size, u64 alignment = MALLOC_ALIGNMENT);
+	// Not zeroed. nullptr when the two ends would overlap.
+	void* AllocateFromStack(StackAllocator& stack, StackEnd end, u64 size, u64 alignment = MALLOC_ALIGNMENT);
 
-    inline StackMark GetStackMark(const StackAllocator& stack, StackEnd end)
-    {
-        return StackMark{ .m_End = end, .m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize };
-    }
+	inline StackMark GetStackMark(const StackAllocator& stack, StackEnd end)
+	{
+		return StackMark{ .m_End = end, .m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize };
+	}
 
-    void RewindStack(StackAllocator& stack, StackMark mark);
+	void RewindStack(StackAllocator& stack, StackMark mark);
 
-    inline u64 GetStackFreeSize(const StackAllocator& stack)
-    {
-        return stack.m_Capacity - stack.m_FrontSize - stack.m_BackSize;
-    }
+	inline u64 GetStackFreeSize(const StackAllocator& stack)
+	{
+		return stack.m_Capacity - stack.m_FrontSize - stack.m_BackSize;
+	}
 
-    // Allocator views of one end. Free and Resize of that end's most recent block are exact; other frees wait for a rewind.
-    // Back end: exact for the newest STACK_BACK_BLOCK_HISTORY blocks; a block pushed after that many has no record, so its
-    // free also waits for a rewind.
-    Allocator StackFrontAllocator(StackAllocator& stack);
-    Allocator StackBackAllocator(StackAllocator& stack);
-}  // namespace core
+	// Allocator views of one end. Free and Resize of that end's most recent block are exact; other frees wait for a rewind.
+	// Back end: exact for the newest STACK_BACK_BLOCK_HISTORY blocks; a block pushed after that many has no record, so its
+	// free also waits for a rewind.
+	Allocator StackFrontAllocator(StackAllocator& stack);
+	Allocator StackBackAllocator(StackAllocator& stack);
+} // namespace core

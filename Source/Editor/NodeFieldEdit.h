@@ -23,38 +23,38 @@
 
 namespace editor
 {
-// One field of one node: `m_Size` old bytes at m_ByteBegin, the new bytes right after them.
-struct NodeFieldChange
-{
-    u32 m_Node = 0;  // index into the rows the plan was made against
-    u32 m_Offset = 0;  // bytes from the start of NodeSettings
-    u32 m_Size = 0;
-    u32 m_ByteBegin = 0;
-};
+	// One field of one node: `m_Size` old bytes at m_ByteBegin, the new bytes right after them.
+	struct NodeFieldChange
+	{
+		u32 m_Node = 0; // index into the rows the plan was made against
+		u32 m_Offset = 0; // bytes from the start of NodeSettings
+		u32 m_Size = 0;
+		u32 m_ByteBegin = 0;
+	};
 
-struct NodeFieldChanges
-{
-    std::vector<NodeFieldChange> m_Changes;
-    std::vector<u8> m_Bytes;
-    std::string m_Label;  // "Edit Card Width": what the undo menu shows
-    u64 m_CoalesceKey = 0;  // undo::BeginStep coalesce key: equal keys on consecutive edits are one undo step (one drag); 0 = never
-};
+	struct NodeFieldChanges
+	{
+		std::vector<NodeFieldChange> m_Changes;
+		std::vector<u8> m_Bytes;
+		std::string m_Label; // "Edit Card Width": what the undo menu shows
+		u64 m_CoalesceKey =
+			0; // undo::BeginStep coalesce key: equal keys on consecutive edits are one undo step (one drag); 0 = never
+	};
 
-// Reflected path of the field that is exclusive across the document (at most one node is the active one).
-constexpr const char* ACTIVE_FIELD_PATH = "m_IsActive";
+	// Reflected path of the field that is exclusive across the document (at most one node is the active one).
+	constexpr const char* ACTIVE_FIELD_PATH = "m_IsActive";
 
-// Plans `edits` for the node `target`. A one-byte (bool) field also reaches every node of `selectedNodes`; the active field
-// reaches `target` only and clears the flag on the other nodes of `liveNodes`. Changes that would not alter the stored bytes
-// are left out. `rows` is indexed by node; every index in the spans must be valid.
-NodeFieldChanges PlanNodeFieldChanges
-(
-    std::span<const ui::NodeRow> rows,
-    std::span<const u32> liveNodes,
-    u32 target,
-    std::span<const u32> selectedNodes,
-    std::span<const ui::FieldEdit> edits
-);
+	// Plans `edits` for the node `target`. A one-byte (bool) field also reaches every node of `selectedNodes`; the active field
+	// reaches `target` only and clears the flag on the other nodes of `liveNodes`. Changes that would not alter the stored bytes
+	// are left out. `rows` is indexed by node; every index in the spans must be valid.
+	NodeFieldChanges PlanNodeFieldChanges(
+		std::span<const ui::NodeRow> rows,
+		std::span<const u32> liveNodes,
+		u32 target,
+		std::span<const u32> selectedNodes,
+		std::span<const ui::FieldEdit> edits
+	);
 
-// Writes the new (isForward) or the old bytes of every change into the rows.
-void ApplyNodeFieldChanges(std::span<ui::NodeRow> rows, const NodeFieldChanges& changes, bool isForward);
-}  // namespace editor
+	// Writes the new (isForward) or the old bytes of every change into the rows.
+	void ApplyNodeFieldChanges(std::span<ui::NodeRow> rows, const NodeFieldChanges& changes, bool isForward);
+} // namespace editor

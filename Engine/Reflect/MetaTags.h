@@ -41,38 +41,40 @@
 // Fields a //[[meta::...]] comment tag may set. Add a field here to allow a new designator (metagen needs no change).
 namespace meta
 {
-struct Struct
-{
-    bool Inspect = false;
-    bool Hlsl = false;           // a GPU constant-buffer struct: a generator emits the matching HLSL struct (see tools/metagen/README.md)
-    const char* HlslName = "";   // name of that HLSL struct; empty: the C++ name
-    bool HlslStructured = false; // an element of a StructuredBuffer, not a constant buffer: 4-byte packing, no 16-byte rows (Hlsl = true too)
-    const char* DebugName = "";
-    // entity store markers only: the type is also a plain value of non-entity store code, so metagen --lint-components does not report it
-    // held in a variable or created outside a creation call (positional initialisers are still reported). The value
-    // says why, e.g. "the DOD scene's transform rows".
-    const char* CreationLintExempt = "";
-};
+	struct Struct
+	{
+		bool Inspect = false;
+		bool Hlsl =
+			false; // a GPU constant-buffer struct: a generator emits the matching HLSL struct (see tools/metagen/README.md)
+		const char* HlslName = ""; // name of that HLSL struct; empty: the C++ name
+		bool HlslStructured =
+			false; // an element of a StructuredBuffer, not a constant buffer: 4-byte packing, no 16-byte rows (Hlsl = true too)
+		const char* DebugName = "";
+		// entity store markers only: the type is also a plain value of non-entity store code, so metagen --lint-components does not report it
+		// held in a variable or created outside a creation call (positional initialisers are still reported). The value
+		// says why, e.g. "the DOD scene's transform rows".
+		const char* CreationLintExempt = "";
+	};
 
-struct Enum
-{
-    bool Flags = false;
-    const char* DebugName = "";
-};
+	struct Enum
+	{
+		bool Flags = false;
+		const char* DebugName = "";
+	};
 
-struct Property
-{
-    bool Skip = false;       // not reflected at all
-    bool Transient = false;  // reflected, but kept out of serialisation
-    bool Serialize = false;
-    bool EditorOnly = false;
-    const char* DebugName = "";
-    const char* Type = "";   // the real type of an alias the registry cannot see, e.g. "Vec4"
-    const char* Tooltip = "";
-    const char* Label = "";  // editor label; empty: the member name
-    float Min = 0.0f;        // editor range, step and the slider/drag widget choice are read from the attributes
-    float Max = 0.0f;
-    float Step = 0.0f;
-    const char* Widget = "";  // "slider", "drag", "color", ...: a hint, the editor decides what it knows
-};
-}  // namespace meta
+	struct Property
+	{
+		bool Skip = false; // not reflected at all
+		bool Transient = false; // reflected, but kept out of serialisation
+		bool Serialize = false;
+		bool EditorOnly = false;
+		const char* DebugName = "";
+		const char* Type = ""; // the real type of an alias the registry cannot see, e.g. "Vec4"
+		const char* Tooltip = "";
+		const char* Label = ""; // editor label; empty: the member name
+		float Min = 0.0f; // editor range, step and the slider/drag widget choice are read from the attributes
+		float Max = 0.0f;
+		float Step = 0.0f;
+		const char* Widget = ""; // "slider", "drag", "color", ...: a hint, the editor decides what it knows
+	};
+} // namespace meta

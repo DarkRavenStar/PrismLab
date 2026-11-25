@@ -18,35 +18,25 @@
 namespace platform
 {
 #if PLATFORM_TRACE_NATIVE
-    // Names are copied by the system tracer; string literals are cheapest. End matches the last Begin of this thread.
-    void TraceBegin(const char* name);
-    void TraceEnd();
+	// Names are copied by the system tracer; string literals are cheapest. End matches the last Begin of this thread.
+	void TraceBegin(const char* name);
+	void TraceEnd();
 
-    // Sections that start and end on different threads: begin and end share name and cookie.
-    void TraceBeginAsync(const char* name, i32 cookie);
-    void TraceEndAsync(const char* name, i32 cookie);
+	// Sections that start and end on different threads: begin and end share name and cookie.
+	void TraceBeginAsync(const char* name, i32 cookie);
+	void TraceEndAsync(const char* name, i32 cookie);
 
-    // A numeric series shown as a track.
-    void TraceCounter(const char* name, i64 value);
+	// A numeric series shown as a track.
+	void TraceCounter(const char* name, i64 value);
 #else
-    inline void TraceBegin(const char*)
-    {
-    }
+	inline void TraceBegin(const char*) {}
 
-    inline void TraceEnd()
-    {
-    }
+	inline void TraceEnd() {}
 
-    inline void TraceBeginAsync(const char*, i32)
-    {
-    }
+	inline void TraceBeginAsync(const char*, i32) {}
 
-    inline void TraceEndAsync(const char*, i32)
-    {
-    }
+	inline void TraceEndAsync(const char*, i32) {}
 
-    inline void TraceCounter(const char*, i64)
-    {
-    }
+	inline void TraceCounter(const char*, i64) {}
 #endif
-}  // namespace platform
+} // namespace platform

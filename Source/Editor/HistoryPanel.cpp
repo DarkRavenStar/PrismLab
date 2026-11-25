@@ -12,160 +12,174 @@
 
 namespace editor
 {
-namespace
-{
-constexpr f32 COLUMN_WIDTH = 16.0f;  // pixels between two branch columns
-constexpr f32 DOT_RADIUS = 4.5f;
-constexpr f32 LINE_THICKNESS = 1.5f;
-constexpr u64 MILLISECONDS_PER_SECOND = 1000;
-constexpr u64 SECONDS_PER_MINUTE = 60;
-constexpr u64 SECONDS_PER_HOUR = 3600;
+	namespace
+	{
+		constexpr f32 COLUMN_WIDTH = 16.0f;  // pixels between two branch columns
+		constexpr f32 DOT_RADIUS = 4.5f;
+		constexpr f32 LINE_THICKNESS = 1.5f;
+		constexpr u64 MILLISECONDS_PER_SECOND = 1000;
+		constexpr u64 SECONDS_PER_MINUTE = 60;
+		constexpr u64 SECONDS_PER_HOUR = 3600;
 
 // "12 s", "4 min", "2 h": how long ago a step was made.
-void FormatAge(char* text, std::size_t size, u64 ageMs)
-{
-    const u64 seconds = ageMs / MILLISECONDS_PER_SECOND;
-    if (seconds < SECONDS_PER_MINUTE)
-    {
-        std::snprintf(text, size, "%llu s", static_cast<unsigned long long>(seconds));
-    }
-    else if (seconds < SECONDS_PER_HOUR)
-    {
-        std::snprintf(text, size, "%llu min", static_cast<unsigned long long>(seconds / SECONDS_PER_MINUTE));
-    }
-    else
-    {
-        std::snprintf(text, size, "%llu h", static_cast<unsigned long long>(seconds / SECONDS_PER_HOUR));
-    }
-}
-}  // namespace
+		void FormatAge(char* text, std::size_t size, u64 ageMs)
+		{
+			const u64 seconds = ageMs / MILLISECONDS_PER_SECOND;
+			if (seconds < SECONDS_PER_MINUTE)
+			{
+				std::snprintf(text, size, "%llu s", static_cast<unsigned long long>(seconds));
+			}
+			else if (seconds < SECONDS_PER_HOUR)
+			{
+				std::snprintf(text, size, "%llu min", static_cast<unsigned long long>(seconds / SECONDS_PER_MINUTE));
+			}
+			else
+			{
+				std::snprintf(text, size, "%llu h", static_cast<unsigned long long>(seconds / SECONDS_PER_HOUR));
+			}
+		}
+	}  // namespace
 
-HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history)
-{
-    HistoryPanelResult result;
-    const bool canUndo = undo::CanUndo(history);
-    const bool canRedo = undo::CanRedo(history);
-    const bool canLater = history.m_Current + 1 < history.m_Steps.size();
-    auto button = [&result](const char* label, bool isEnabled, HistoryAction action, const char* tooltip)
-    {
-        ImGui::BeginDisabled(!isEnabled);
-        if (ImGui::SmallButton(label))
-        {
-            result.m_Action = action;
-        }
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        {
-            ImGui::SetTooltip("%s", tooltip);
-        }
-        ImGui::SameLine();
-    };
-    button("Undo", canUndo, HistoryAction::UNDO, "Back to the parent state (Ctrl+Z)");
-    button("Redo", canRedo, HistoryAction::REDO, "Down the branch undone last (Ctrl+Shift+Z)");
-    button("Earlier", canUndo || history.m_Current > 0, HistoryAction::EARLIER, "The state made before this one, on any branch (Ctrl+Alt+Z, Vim g-)");
-    button("Later", canLater, HistoryAction::LATER, "The state made after this one, on any branch (Ctrl+Alt+Shift+Z, Vim g+)");
-    ImGui::NewLine();
-    ImGui::TextDisabled
-    (
-        "%u states, %llu KB%s",
-        undo::StepCount(history),
-        static_cast<unsigned long long>(undo::HistoryBytes(history) / 1024),
-        undo::IsModified(history) ? ", modified" : ""
-    );
-    ImGui::Separator();
+	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history)
+	{
+		HistoryPanelResult result;
+		const bool canUndo = undo::CanUndo(history);
+		const bool canRedo = undo::CanRedo(history);
+		const bool canLater = history.m_Current + 1 < history.m_Steps.size();
+		auto button = [&result](const char* label, bool isEnabled, HistoryAction action, const char* tooltip)
+		{
+			ImGui::BeginDisabled(!isEnabled);
+			if (ImGui::SmallButton(label))
+			{
+				result.m_Action = action;
+			}
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			{
+				ImGui::SetTooltip("%s", tooltip);
+			}
+			ImGui::SameLine();
+		};
+		button("Undo", canUndo, HistoryAction::UNDO, "Back to the parent state (Ctrl+Z)");
+		button("Redo", canRedo, HistoryAction::REDO, "Down the branch undone last (Ctrl+Shift+Z)");
+		button
+		(
+			"Earlier",
+			canUndo || history.m_Current > 0,
+			HistoryAction::EARLIER,
+			"The state made before this one, on any branch (Ctrl+Alt+Z, Vim g-)"
+		);
+		button
+		(
+			"Later",
+			canLater,
+			HistoryAction::LATER,
+			"The state made after this one, on any branch (Ctrl+Alt+Shift+Z, Vim g+)"
+		);
+		ImGui::NewLine();
+		ImGui::TextDisabled
+		(
+			"%u states, %llu KB%s",
+			undo::StepCount(history),
+			static_cast<unsigned long long>(undo::HistoryBytes(history) / 1024),
+			undo::IsModified(history) ? ", modified" : ""
+		);
+		ImGui::Separator();
 
-    std::vector<undo::HistoryRow> rows;
-    const u32 columnCount = undo::BuildHistoryRows(history, rows);
-    const f32 graphWidth = static_cast<f32>(columnCount) * COLUMN_WIDTH + COLUMN_WIDTH * 0.5f;
-    const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
-    const u64 now = undo::NowMs(history);
-    const u32 lineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
-    const u32 currentColor = ui::ThemeColor(ui::ColorRole::ACCENT);
-    const u32 savedColor = ui::ThemeColor(ui::ColorRole::STATUS_OK);
-    ImGui::BeginChild("##history_rows");
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    const ImVec2 origin = ImGui::GetCursorScreenPos();
+		std::vector<undo::HistoryRow> rows;
+		const u32 columnCount = undo::BuildHistoryRows(history, rows);
+		const f32 graphWidth = static_cast<f32>(columnCount) * COLUMN_WIDTH + COLUMN_WIDTH * 0.5f;
+		const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
+		const u64 now = undo::NowMs(history);
+		const u32 lineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
+		const u32 currentColor = ui::ThemeColor(ui::ColorRole::ACCENT);
+		const u32 savedColor = ui::ThemeColor(ui::ColorRole::STATUS_OK);
+		ImGui::BeginChild("##history_rows");
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
     // Row index of each step, for the line from a row down to its parent's row.
-    std::vector<u32> rowOfStep(history.m_Steps.size(), 0);
-    for (u32 r = 0; r < rows.size(); ++r)
-    {
-        rowOfStep[rows[r].m_Step] = r;
-    }
-    auto columnX = [&](u32 column)
-    {
-        return origin.x + COLUMN_WIDTH * 0.5f + static_cast<f32>(column) * COLUMN_WIDTH;
-    };
-    auto rowY = [&](u32 row)
-    {
-        return origin.y + (static_cast<f32>(row) + 0.5f) * rowHeight;
-    };
-    for (u32 r = 0; r < rows.size(); ++r)
-    {
-        const undo::HistoryRow& row = rows[r];
-        const undo::UndoStep& step = history.m_Steps[row.m_Step];
-        // The line to the parent: down this row's column, then across to the parent's column at the parent's row.
-        if (step.m_Parent != undo::NO_STEP)
-        {
-            const u32 parentRow = rowOfStep[step.m_Parent];
-            const ImVec2 from(columnX(row.m_Column), rowY(r));
-            const ImVec2 corner(columnX(row.m_Column), rowY(parentRow) - rowHeight * 0.5f);
-            const ImVec2 to(columnX(row.m_ParentColumn), rowY(parentRow));
-            drawList->AddLine(from, corner, lineColor, LINE_THICKNESS);
-            drawList->AddLine(corner, to, lineColor, LINE_THICKNESS);
-        }
-    }
-    for (u32 r = 0; r < rows.size(); ++r)
-    {
-        const undo::HistoryRow& row = rows[r];
-        const undo::UndoStep& step = history.m_Steps[row.m_Step];
-        const ImVec2 dot(columnX(row.m_Column), rowY(r));
-        if (row.m_IsCurrent)
-        {
-            drawList->AddCircleFilled(dot, DOT_RADIUS + 1.0f, currentColor);
-        }
-        else if (row.m_IsOnCurrentPath)
-        {
-            drawList->AddCircleFilled(dot, DOT_RADIUS, lineColor);
-        }
-        else
-        {
-            drawList->AddCircle(dot, DOT_RADIUS, lineColor, 0, LINE_THICKNESS);
-        }
-        ImGui::SetCursorScreenPos(ImVec2(origin.x + graphWidth, origin.y + static_cast<f32>(r) * rowHeight));
-        char age[24];
-        FormatAge(age, sizeof(age), now >= step.m_TimeMs ? now - step.m_TimeMs : 0);
-        char label[160];
-        std::snprintf
-        (
-            label,
-            sizeof(label),
-            "%3u  %s%s##step%u",
-            row.m_Step,
-            step.m_Label,
-            row.m_IsSaved ? "  (saved)" : "",
-            row.m_Step
-        );
-        const u32 textColor = row.m_IsCurrent ? currentColor : (row.m_IsSaved ? savedColor : ImGui::GetColorU32(ImGuiCol_Text));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
-        if (ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)) && !row.m_IsCurrent)
-        {
-            result.m_Action = HistoryAction::JUMP;
-            result.m_Step = row.m_Step;
-        }
-        ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered())
-        {
-            ImGui::SetTooltip
-            (
-                "State %u: %s\n%u change(s), made %s ago\nClick to go to this state.",
-                row.m_Step,
-                step.m_Label,
-                step.m_ChangeCount,
-                age
-            );
-        }
-    }
-    ImGui::EndChild();
-    return result;
-}
-}  // namespace editor
+		std::vector<u32> rowOfStep(history.m_Steps.size(), 0);
+		for (u32 r = 0; r < rows.size(); ++r)
+		{
+			rowOfStep[rows[r].m_Step] = r;
+		}
+		auto columnX = [&](u32 column)
+		{
+			return origin.x + COLUMN_WIDTH * 0.5f + static_cast<f32>(column) * COLUMN_WIDTH;
+		};
+		auto rowY = [&](u32 row)
+		{
+			return origin.y + (static_cast<f32>(row) + 0.5f) * rowHeight;
+		};
+		for (u32 r = 0; r < rows.size(); ++r)
+		{
+			const undo::HistoryRow& row = rows[r];
+			const undo::UndoStep& step = history.m_Steps[row.m_Step];
+			// The line to the parent: down this row's column, then across to the parent's column at the parent's row.
+			if (step.m_Parent != undo::NO_STEP)
+			{
+				const u32 parentRow = rowOfStep[step.m_Parent];
+				const ImVec2 from(columnX(row.m_Column), rowY(r));
+				const ImVec2 corner(columnX(row.m_Column), rowY(parentRow) - rowHeight * 0.5f);
+				const ImVec2 to(columnX(row.m_ParentColumn), rowY(parentRow));
+				drawList->AddLine(from, corner, lineColor, LINE_THICKNESS);
+				drawList->AddLine(corner, to, lineColor, LINE_THICKNESS);
+			}
+		}
+		for (u32 r = 0; r < rows.size(); ++r)
+		{
+			const undo::HistoryRow& row = rows[r];
+			const undo::UndoStep& step = history.m_Steps[row.m_Step];
+			const ImVec2 dot(columnX(row.m_Column), rowY(r));
+			if (row.m_IsCurrent)
+			{
+				drawList->AddCircleFilled(dot, DOT_RADIUS + 1.0f, currentColor);
+			}
+			else if (row.m_IsOnCurrentPath)
+			{
+				drawList->AddCircleFilled(dot, DOT_RADIUS, lineColor);
+			}
+			else
+			{
+				drawList->AddCircle(dot, DOT_RADIUS, lineColor, 0, LINE_THICKNESS);
+			}
+			ImGui::SetCursorScreenPos(ImVec2(origin.x + graphWidth, origin.y + static_cast<f32>(r) * rowHeight));
+			char age[24];
+			FormatAge(age, sizeof(age), now >= step.m_TimeMs ? now - step.m_TimeMs : 0);
+			char label[160];
+			std::snprintf
+			(
+				label,
+				sizeof(label),
+				"%3u  %s%s##step%u",
+				row.m_Step,
+				step.m_Label,
+				row.m_IsSaved ? "  (saved)" : "",
+				row.m_Step
+			);
+			const u32 textColor =
+				row.m_IsCurrent ? currentColor : (row.m_IsSaved ? savedColor : ImGui::GetColorU32(ImGuiCol_Text));
+			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
+			if (ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)) &&
+				!row.m_IsCurrent)
+			{
+				result.m_Action = HistoryAction::JUMP;
+				result.m_Step = row.m_Step;
+			}
+			ImGui::PopStyleColor();
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip
+				(
+					"State %u: %s\n%u change(s), made %s ago\nClick to go to this state.",
+					row.m_Step,
+					step.m_Label,
+					step.m_ChangeCount,
+					age
+				);
+			}
+		}
+		ImGui::EndChild();
+		return result;
+	}
+} // namespace editor

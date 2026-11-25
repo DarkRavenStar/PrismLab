@@ -15,80 +15,80 @@
 
 namespace core
 {
-constexpr u32 FNV1A_32_OFFSET_BASIS = 0x811c9dc5u;
-constexpr u32 FNV1A_32_PRIME = 0x01000193u;
-constexpr u64 FNV1A_64_OFFSET_BASIS = 0xcbf29ce484222325ull;
-constexpr u64 FNV1A_64_PRIME = 0x00000100000001b3ull;
+	constexpr u32 FNV1A_32_OFFSET_BASIS = 0x811c9dc5u;
+	constexpr u32 FNV1A_32_PRIME = 0x01000193u;
+	constexpr u64 FNV1A_64_OFFSET_BASIS = 0xcbf29ce484222325ull;
+	constexpr u64 FNV1A_64_PRIME = 0x00000100000001b3ull;
 
-constexpr u32 Fnv1a32(std::string_view text, u32 seed = FNV1A_32_OFFSET_BASIS)
-{
-    u32 hash = seed;
-    for (char c : text)
-    {
-        hash = (hash ^ static_cast<u8>(c)) * FNV1A_32_PRIME;
-    }
-    return hash;
-}
+	constexpr u32 Fnv1a32(std::string_view text, u32 seed = FNV1A_32_OFFSET_BASIS)
+	{
+		u32 hash = seed;
+		for (char c : text)
+		{
+			hash = (hash ^ static_cast<u8>(c)) * FNV1A_32_PRIME;
+		}
+		return hash;
+	}
 
-constexpr u64 Fnv1a64(std::string_view text, u64 seed = FNV1A_64_OFFSET_BASIS)
-{
-    u64 hash = seed;
-    for (char c : text)
-    {
-        hash = (hash ^ static_cast<u8>(c)) * FNV1A_64_PRIME;
-    }
-    return hash;
-}
+	constexpr u64 Fnv1a64(std::string_view text, u64 seed = FNV1A_64_OFFSET_BASIS)
+	{
+		u64 hash = seed;
+		for (char c : text)
+		{
+			hash = (hash ^ static_cast<u8>(c)) * FNV1A_64_PRIME;
+		}
+		return hash;
+	}
 
-// FNV-1a 64 over the 8 little-endian bytes of `value` (a number fed into a text hash, independent of the host's byte order).
-constexpr u64 Fnv1a64Number(u64 value, u64 seed)
-{
-    u64 hash = seed;
-    for (u32 byte = 0; byte < 8; ++byte)
-    {
-        hash = (hash ^ ((value >> (byte * 8)) & 0xffu)) * FNV1A_64_PRIME;
-    }
-    return hash;
-}
+	// FNV-1a 64 over the 8 little-endian bytes of `value` (a number fed into a text hash, independent of the host's byte order).
+	constexpr u64 Fnv1a64Number(u64 value, u64 seed)
+	{
+		u64 hash = seed;
+		for (u32 byte = 0; byte < 8; ++byte)
+		{
+			hash = (hash ^ ((value >> (byte * 8)) & 0xffu)) * FNV1A_64_PRIME;
+		}
+		return hash;
+	}
 
-// Layout hash of a struct: its size and alignment, then for each field in declaration order its name, its type as
-// spelled in the header (the element type for containers) and its byte offset. Two builds give the same number exactly
-// when those agree, so a saved file can tell whether the struct it was written with is the one reading it.
-// Built in two places that must agree: metagen's generated component rows (entities::ComponentRow::m_LayoutHash, computed by
-// the compiler from sizeof / alignof / offsetof) and reflect::LayoutHashOf (from a reflected TypeInfo at run time).
-constexpr u64 LayoutHashBegin(u64 size, u64 alignment)
-{
-    return Fnv1a64Number(alignment, Fnv1a64Number(size, FNV1A_64_OFFSET_BASIS));
-}
+	// Layout hash of a struct: its size and alignment, then for each field in declaration order its name, its type as
+	// spelled in the header (the element type for containers) and its byte offset. Two builds give the same number exactly
+	// when those agree, so a saved file can tell whether the struct it was written with is the one reading it.
+	// Built in two places that must agree: metagen's generated component rows (entities::ComponentRow::m_LayoutHash, computed by
+	// the compiler from sizeof / alignof / offsetof) and reflect::LayoutHashOf (from a reflected TypeInfo at run time).
+	constexpr u64 LayoutHashBegin(u64 size, u64 alignment)
+	{
+		return Fnv1a64Number(alignment, Fnv1a64Number(size, FNV1A_64_OFFSET_BASIS));
+	}
 
-constexpr u64 LayoutHashField(u64 hash, std::string_view name, std::string_view type, u64 offset)
-{
-    return Fnv1a64Number(offset, Fnv1a64(type, Fnv1a64(name, hash)));
-}
+	constexpr u64 LayoutHashField(u64 hash, std::string_view name, std::string_view type, u64 offset)
+	{
+		return Fnv1a64Number(offset, Fnv1a64(type, Fnv1a64(name, hash)));
+	}
 
-inline u32 Fnv1a32(const void* data, u64 size, u32 seed = FNV1A_32_OFFSET_BASIS)
-{
-    return Fnv1a32(std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)), seed);
-}
+	inline u32 Fnv1a32(const void* data, u64 size, u32 seed = FNV1A_32_OFFSET_BASIS)
+	{
+		return Fnv1a32(std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)), seed);
+	}
 
-inline u64 Fnv1a64(const void* data, u64 size, u64 seed = FNV1A_64_OFFSET_BASIS)
-{
-    return Fnv1a64(std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)), seed);
-}
+	inline u64 Fnv1a64(const void* data, u64 size, u64 seed = FNV1A_64_OFFSET_BASIS)
+	{
+		return Fnv1a64(std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)), seed);
+	}
 
-// XXH3 64-bit hash of a byte range, seeded. Same value on every platform and compiler (it does not depend on endianness or SIMD level).
-u64 HashBytes64(const void* data, u64 size, u64 seed = 0);
+	// XXH3 64-bit hash of a byte range, seeded. Same value on every platform and compiler (it does not depend on endianness or SIMD level).
+	u64 HashBytes64(const void* data, u64 size, u64 seed = 0);
 
-struct Hash128
-{
-    u64 m_Low = 0;
-    u64 m_High = 0;
-    friend bool operator==(const Hash128& a, const Hash128& b)
-    {
-        return a.m_Low == b.m_Low && a.m_High == b.m_High;
-    }
-};
+	struct Hash128
+	{
+		u64 m_Low = 0;
+		u64 m_High = 0;
+		friend bool operator==(const Hash128& a, const Hash128& b)
+		{
+			return a.m_Low == b.m_Low && a.m_High == b.m_High;
+		}
+	};
 
-// XXH3 128-bit hash of a byte range, seeded: for keys that must not collide even across billions of entries (content addressing).
-Hash128 HashBytes128(const void* data, u64 size, u64 seed = 0);
-}  // namespace core
+	// XXH3 128-bit hash of a byte range, seeded: for keys that must not collide even across billions of entries (content addressing).
+	Hash128 HashBytes128(const void* data, u64 size, u64 seed = 0);
+} // namespace core

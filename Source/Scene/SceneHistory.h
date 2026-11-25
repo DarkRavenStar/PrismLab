@@ -22,43 +22,56 @@
 
 namespace scene
 {
-// What a change of SCENE_CHANGES does; UndoChange::m_Op. The target is the node's handle (m_TargetIndex, m_TargetGeneration).
-enum class SceneChangeOp : u16
-{
-    RENAME,  // payload: the characters of the name
-    REPARENT,  // payload: the NodeHandle of the parent (a null handle = a root)
-    SET_LOCAL,  // payload: the bytes of a LocalTransformComponent
-    SET_VISIBLE,  // payload: one byte, 0 or 1
-    COUNT,
-};
+	// What a change of SCENE_CHANGES does; UndoChange::m_Op. The target is the node's handle (m_TargetIndex, m_TargetGeneration).
+	enum class SceneChangeOp : u16
+	{
+		RENAME, // payload: the characters of the name
+		REPARENT, // payload: the NodeHandle of the parent (a null handle = a root)
+		SET_LOCAL, // payload: the bytes of a LocalTransformComponent
+		SET_VISIBLE, // payload: one byte, 0 or 1
+		COUNT,
+	};
 
-// The scene's change domain; bind it to the SceneTables (SceneBindings below) for every undo call.
-extern const undo::ChangeDomain SCENE_CHANGES;
+	// The scene's change domain; bind it to the SceneTables (SceneBindings below) for every undo call.
+	extern const undo::ChangeDomain SCENE_CHANGES;
 
-struct SceneHistory
-{
-    undo::UndoHistory m_Undo = undo::CreateHistory(undo::DEFAULT_STEP_LIMIT);  // oldest steps are pruned past the limit
-};
+	struct SceneHistory
+	{
+		undo::UndoHistory m_Undo =
+			undo::CreateHistory(undo::DEFAULT_STEP_LIMIT); // oldest steps are pruned past the limit
+	};
 
-// A group makes the edits between Begin and End one step (nesting is allowed; the outermost pair counts).
-void BeginHistoryGroup(SceneHistory& history);
-void EndHistoryGroup(SceneTables& scene, SceneHistory& history);  // prunes the oldest steps past the limit
-// Forgets every step; the scene is the new root. Call it after the scene was cleared, loaded or had nodes created or destroyed.
-void ClearHistory(SceneTables& scene, SceneHistory& history);
+	// A group makes the edits between Begin and End one step (nesting is allowed; the outermost pair counts).
+	void BeginHistoryGroup(SceneHistory& history);
+	void EndHistoryGroup(SceneTables& scene, SceneHistory& history); // prunes the oldest steps past the limit
+	// Forgets every step; the scene is the new root. Call it after the scene was cleared, loaded or had nodes created or destroyed.
+	void ClearHistory(SceneTables& scene, SceneHistory& history);
 
-// Each applies the edit to the scene and records it as one step. A no-op edit (same value) records nothing.
-// `isContinuation` folds the edit into the previous step when that was the same kind of edit on the same node (a drag or typing in an
-// inspector widget makes one undo step, not one per frame).
-bool EditRename(SceneTables& scene, SceneHistory& history, NodeHandle node, const std::string& name, bool isContinuation = false);
-SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle node, NodeHandle parent);
-bool EditSetLocal(SceneTables& scene, SceneHistory& history, NodeHandle node, const LocalTransformComponent& local, bool isContinuation = false);
-bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, bool isVisible);
+	// Each applies the edit to the scene and records it as one step. A no-op edit (same value) records nothing.
+	// `isContinuation` folds the edit into the previous step when that was the same kind of edit on the same node (a drag or typing in an
+	// inspector widget makes one undo step, not one per frame).
+	bool EditRename(
+		SceneTables& scene,
+		SceneHistory& history,
+		NodeHandle node,
+		const std::string& name,
+		bool isContinuation = false
+	);
+	SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle node, NodeHandle parent);
+	bool EditSetLocal(
+		SceneTables& scene,
+		SceneHistory& history,
+		NodeHandle node,
+		const LocalTransformComponent& local,
+		bool isContinuation = false
+	);
+	bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, bool isVisible);
 
-bool CanUndo(const SceneHistory& history);
-bool CanRedo(const SceneHistory& history);
-// Undo / redo one step (a whole group at once). False when there is nothing to do; an edit whose node died is skipped.
-bool UndoEdit(SceneTables& scene, SceneHistory& history);
-bool RedoEdit(SceneTables& scene, SceneHistory& history);
-// Moves to any step of the tree (the History panel's click, :undo N). False when the step does not exist or a step is open.
-bool JumpToHistoryStep(SceneTables& scene, SceneHistory& history, u32 step);
-}  // namespace scene
+	bool CanUndo(const SceneHistory& history);
+	bool CanRedo(const SceneHistory& history);
+	// Undo / redo one step (a whole group at once). False when there is nothing to do; an edit whose node died is skipped.
+	bool UndoEdit(SceneTables& scene, SceneHistory& history);
+	bool RedoEdit(SceneTables& scene, SceneHistory& history);
+	// Moves to any step of the tree (the History panel's click, :undo N). False when the step does not exist or a step is open.
+	bool JumpToHistoryStep(SceneTables& scene, SceneHistory& history, u32 step);
+} // namespace scene

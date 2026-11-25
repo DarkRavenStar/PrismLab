@@ -6,8 +6,8 @@
 
 namespace editor
 {
-void ApplyTheme(ImGuiStyle& style)
-{
-    ui::ApplyStyle(style);
-}
+	void ApplyTheme(ImGuiStyle& style)
+	{
+		ui::ApplyStyle(style);
+	}
 }  // namespace editor

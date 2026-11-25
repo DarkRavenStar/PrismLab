@@ -15,33 +15,33 @@
 
 namespace platform::detail
 {
-    // Converts into a caller-owned buffer, with no allocation (the crash handler needs that). False when the path is null,
-    // is not valid UTF-8 or does not fit `capacity` wide characters including the terminator.
-    inline bool ConvertUtf8ToWidePath(const char* path, wchar_t* wide, int capacity)
-    {
-        if (path == nullptr)
-        {
-            return false;
-        }
-        return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, capacity) > 0;
-    }
+	// Converts into a caller-owned buffer, with no allocation (the crash handler needs that). False when the path is null,
+	// is not valid UTF-8 or does not fit `capacity` wide characters including the terminator.
+	inline bool ConvertUtf8ToWidePath(const char* path, wchar_t* wide, int capacity)
+	{
+		if (path == nullptr)
+		{
+			return false;
+		}
+		return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, capacity) > 0;
+	}
 
-    // Converts into a string of any length; false when the path is not valid UTF-8.
-    inline bool ConvertUtf8ToWidePath(const char* path, std::wstring& wide)
-    {
-        if (path == nullptr)
-        {
-            return false;
-        }
-        const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
-        if (length <= 0)
-        {
-            return false;
-        }
-        wide.assign(static_cast<size_t>(length), L'\0');
-        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide.data(), length);
-        wide.resize(static_cast<size_t>(length) - 1);  // drop the terminator the conversion wrote
-        return true;
-    }
-}  // namespace platform::detail
+	// Converts into a string of any length; false when the path is not valid UTF-8.
+	inline bool ConvertUtf8ToWidePath(const char* path, std::wstring& wide)
+	{
+		if (path == nullptr)
+		{
+			return false;
+		}
+		const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
+		if (length <= 0)
+		{
+			return false;
+		}
+		wide.assign(static_cast<size_t>(length), L'\0');
+		MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide.data(), length);
+		wide.resize(static_cast<size_t>(length) - 1); // drop the terminator the conversion wrote
+		return true;
+	}
+} // namespace platform::detail
 #endif

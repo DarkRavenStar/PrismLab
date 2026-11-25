@@ -10,7 +10,7 @@ struct SDL_Texture;
 
 namespace render
 {
-// Creates `texture` on first use and recreates it when the size changes, then uploads `rgba` (width x height x 4, top row
-// first). Returns false when SDL fails. The caller destroys the texture with SDL_DestroyTexture.
-bool UploadRgbaToSdlTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const u8* rgba, u32 width, u32 height);
-}  // namespace render
+	// Creates `texture` on first use and recreates it when the size changes, then uploads `rgba` (width x height x 4, top row
+	// first). Returns false when SDL fails. The caller destroys the texture with SDL_DestroyTexture.
+	bool UploadRgbaToSdlTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const u8* rgba, u32 width, u32 height);
+} // namespace render

@@ -15,37 +15,42 @@
 
 namespace editor
 {
-constexpr u32 SETTINGS_FILE_VERSION = 1;
+	constexpr u32 SETTINGS_FILE_VERSION = 1;
 
-META_STRUCT(inspect, settings)
-struct UserSettings
-{
-    META_PROPERTY(tooltip = "Draw the background grid of the node canvas")
-    bool m_ShowGrid = true;
+	META_STRUCT(inspect, settings)
+	struct UserSettings
+	{
+		META_PROPERTY(tooltip = "Draw the background grid of the node canvas")
+		bool m_ShowGrid = true;
 
-    META_PROPERTY(tooltip = "Draw the minimap of the node canvas")
-    bool m_ShowMinimap = true;
+		META_PROPERTY(tooltip = "Draw the minimap of the node canvas")
+		bool m_ShowMinimap = true;
 
-    META_PROPERTY(tooltip = "Draw the zoom buttons and the status line over the canvas")
-    bool m_ShowOverlays = true;
-};
+		META_PROPERTY(tooltip = "Draw the zoom buttons and the status line over the canvas")
+		bool m_ShowOverlays = true;
+	};
 
-META_STRUCT(settings)
-struct SettingsFile
-{
-    u32 m_Version = SETTINGS_FILE_VERSION;
-    UserSettings m_Settings;
-};
+	META_STRUCT(settings)
+	struct SettingsFile
+	{
+		u32 m_Version = SETTINGS_FILE_VERSION;
+		UserSettings m_Settings;
+	};
 
-// Text of the settings file (pretty-printed). Empty when the registry has no editor::SettingsFile.
-std::string WriteSettingsText(const reflect::Registry& registry, const UserSettings& settings);
-// Parses `text` into `settings`. False with `error` set when the text is not valid JSON of this shape.
-bool ReadSettingsText(const reflect::Registry& registry, std::string_view text, UserSettings& settings, std::string* error);
+	// Text of the settings file (pretty-printed). Empty when the registry has no editor::SettingsFile.
+	std::string WriteSettingsText(const reflect::Registry& registry, const UserSettings& settings);
+	// Parses `text` into `settings`. False with `error` set when the text is not valid JSON of this shape.
+	bool ReadSettingsText(
+		const reflect::Registry& registry,
+		std::string_view text,
+		UserSettings& settings,
+		std::string* error
+	);
 
-bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const UserSettings& settings);
-// False when the file does not exist or does not parse; `settings` is then left as it was.
-bool LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings);
+	bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const UserSettings& settings);
+	// False when the file does not exist or does not parse; `settings` is then left as it was.
+	bool LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings);
 
-UserSettings ReadUserSettings(const ui::CanvasOptions& options);
-void ApplyUserSettings(const UserSettings& settings, ui::CanvasOptions& options);
-}  // namespace editor
+	UserSettings ReadUserSettings(const ui::CanvasOptions& options);
+	void ApplyUserSettings(const UserSettings& settings, ui::CanvasOptions& options);
+} // namespace editor

@@ -41,42 +41,42 @@
 
 namespace reflect
 {
-struct Registry;
-}  // namespace reflect
+	struct Registry;
+} // namespace reflect
 
 namespace undo
 {
-// "PUDO" as a little-endian u32: the first four bytes of a file.
-constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
-constexpr u32 UNDO_FILE_VERSION = 1;
-constexpr u32 UNDO_FILE_NAME_LIMIT = 256;  // longest domain name a file may hold (a larger length is a damaged file)
+	// "PUDO" as a little-endian u32: the first four bytes of a file.
+	constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
+	constexpr u32 UNDO_FILE_VERSION = 1;
+	constexpr u32 UNDO_FILE_NAME_LIMIT = 256; // longest domain name a file may hold (a larger length is a damaged file)
 
-enum class UndoFileStatus : u8
-{
-    OK,
-    STEP_IS_OPEN,  // writing while a step is being recorded
-    UNKNOWN_DOMAIN,  // a change's domain is not in UndoFileContext::m_Domains (writing), or the file names one this build lacks (reading)
-    UNKNOWN_TYPE,  // a value type or field owner is not in the registry (or there is no registry)
-    UNKNOWN_FIELD,  // the field index is out of range or its name hash differs: the struct changed since the file was written
-    BAD_MAGIC,  // not an undo file
-    UNSUPPORTED_VERSION,  // written by a newer build
-    TRUNCATED,  // the data ends before what the header promises
-    MALFORMED,  // an index or a range points outside its table, or the tree is not parent-before-child
-    DOCUMENT_CHANGED,  // the document state the file was saved with is not the one now
-};
+	enum class UndoFileStatus : u8
+	{
+		OK,
+		STEP_IS_OPEN, // writing while a step is being recorded
+		UNKNOWN_DOMAIN, // a change's domain is not in UndoFileContext::m_Domains (writing), or the file names one this build lacks (reading)
+		UNKNOWN_TYPE, // a value type or field owner is not in the registry (or there is no registry)
+		UNKNOWN_FIELD, // the field index is out of range or its name hash differs: the struct changed since the file was written
+		BAD_MAGIC, // not an undo file
+		UNSUPPORTED_VERSION, // written by a newer build
+		TRUNCATED, // the data ends before what the header promises
+		MALFORMED, // an index or a range points outside its table, or the tree is not parent-before-child
+		DOCUMENT_CHANGED, // the document state the file was saved with is not the one now
+	};
 
-const char* GetUndoFileStatusName(UndoFileStatus status);
+	const char* GetUndoFileStatusName(UndoFileStatus status);
 
-struct UndoFileContext
-{
-    std::span<const ChangeDomain* const> m_Domains;  // every domain this build can load, looked up by m_Name
-    const reflect::Registry* m_Registry = nullptr;  // finalized; needed only when a change has a value type or field
-    u64 m_DocumentHash = 0;  // hash of the saved document state; the reader refuses a file with another one
-};
+	struct UndoFileContext
+	{
+		std::span<const ChangeDomain* const> m_Domains; // every domain this build can load, looked up by m_Name
+		const reflect::Registry* m_Registry = nullptr; // finalized; needed only when a change has a value type or field
+		u64 m_DocumentHash = 0; // hash of the saved document state; the reader refuses a file with another one
+	};
 
-// Appends nothing on failure: `bytes` is replaced by the file only when OK is returned.
-UndoFileStatus WriteHistory(const UndoHistory& history, const UndoFileContext& context, std::vector<u8>& bytes);
-// `history` is replaced only when OK is returned. The loaded history is at its saved current state and has no open step; its
-// clock continues after the last saved step, so new edits sort after the old ones in JumpToTime.
-UndoFileStatus ReadHistory(std::span<const u8> bytes, const UndoFileContext& context, UndoHistory& history);
-}  // namespace undo
+	// Appends nothing on failure: `bytes` is replaced by the file only when OK is returned.
+	UndoFileStatus WriteHistory(const UndoHistory& history, const UndoFileContext& context, std::vector<u8>& bytes);
+	// `history` is replaced only when OK is returned. The loaded history is at its saved current state and has no open step; its
+	// clock continues after the last saved step, so new edits sort after the old ones in JumpToTime.
+	UndoFileStatus ReadHistory(std::span<const u8> bytes, const UndoFileContext& context, UndoHistory& history);
+} // namespace undo

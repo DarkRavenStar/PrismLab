@@ -4,6 +4,6 @@
 
 namespace app
 {
-    // "major.minor.patch", for example "0.1.0".
-const char* Version();
+	// "major.minor.patch", for example "0.1.0".
+	const char* Version();
 }  // namespace app

@@ -16,15 +16,15 @@
 
 namespace material
 {
-constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
+	constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
 
-struct HlslOptions
-{
-    bool m_HasSwatchEntry = true; // emit PrismSwatchPS; false: only the functions (the renderer includes the text)
-    // Emit the texture slot declarations and prism_texture (guarded by PRISMLAB_TEXTURE_SLOTS_DECLARED). Off by default:
-    // the renderer puts its own copy ahead of the text (MaterialProgram.cpp, TEXTURE_DECLARATIONS_HLSL). On for a self-contained text.
-    bool m_DeclareTextures = false;
-};
+	struct HlslOptions
+	{
+		bool m_HasSwatchEntry = true; // emit PrismSwatchPS; false: only the functions (the renderer includes the text)
+		// Emit the texture slot declarations and prism_texture (guarded by PRISMLAB_TEXTURE_SLOTS_DECLARED). Off by default:
+		// the renderer puts its own copy ahead of the text (MaterialProgram.cpp, TEXTURE_DECLARATIONS_HLSL). On for a self-contained text.
+		bool m_DeclareTextures = false;
+	};
 
-std::string EmitHlsl(const Ir& ir, const HlslOptions& options = {});
-}  // namespace material
+	std::string EmitHlsl(const Ir& ir, const HlslOptions& options = {});
+} // namespace material
