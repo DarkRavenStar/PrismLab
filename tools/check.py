@@ -66,7 +66,7 @@ ENGINE = ROOT / "Engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
 FORMAT_DIRS = ("Engine", "Source", "tests", "tools/metagen", "tools/codeformat", "docs/style")
-FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules")  # vendored code and build output
+FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules", "golden", "malformed")  # vendored code, build output and test data (formatter goldens, deliberately malformed inputs)
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS

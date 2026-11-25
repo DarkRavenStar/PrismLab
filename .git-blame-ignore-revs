@@ -3,3 +3,5 @@
 8ebe3e01d343df0abea36d20257288b433dc8a68
 # Format all C++ sources after the renames to the coding standard
 6f0f93f932585d194b7fccbb49596ff3a1c916a2
+# Format all C++ sources with tabs, indented namespaces and LF endings
+2e9f9901eda11a6569cef3035d01136e6def1e97
