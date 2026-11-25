@@ -1,4 +1,4 @@
-// examples/layout.cpp -- golden input covering indentation, braces, enums, struct fields, constructor initializers, short functions, column limit, pointers, long calls (interim), brace spacing and includes.
+// examples/layout.cpp -- golden input covering tab indentation, braces, enums, struct fields, constructor initializers, empty bodies, column limit, pointers, long calls (interim), long operator chains, requires clauses, extern "C", brace spacing and includes.
 #include "Render/Device.h"
 #include <vector>
 #include <windows.h>
@@ -39,4 +39,24 @@ void S12(Device &device) {
     auto fn = [&](int x) { return x + 1; };
     const int result = SomeVeryLongFunctionName(firstArgumentValue, secondArgumentValue, thirdArgumentValue, fourthArgument);
 }
+
+extern "C" {
+int ShowcaseVersion(void);
+}
+
+template <typename T>
+requires std::integral<T>
+T Twice(T value) { return value * 2; }
+
+bool LongCondition(int argument) {
+    const bool isReady = true;
+    if (isReady && argument != 1000 && argument != 2000 && argument != 3000 && argument != 4000 && argument != 5000 && argument != 6000) { return true; }
+    return false;
+}
+
+int LongSum(int value) {
+    return value + 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23;
+}
+
+struct Empty {};
 }

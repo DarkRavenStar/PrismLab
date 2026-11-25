@@ -1,8 +1,12 @@
-"""Copy tools/style/.clang-format to the repository root (its only copy). Usage: python -I sync.py"""
+"""Copy tools/style/.clang-format and tools/style/.codeformat to the repository root (their only copies). Usage: python -I sync.py"""
 import pathlib
 import shutil
 
 HERE = pathlib.Path(__file__).resolve().parent
-destination = HERE.parents[1] / ".clang-format"
-shutil.copyfile(HERE / ".clang-format", destination)
-print("wrote", destination)
+ROOT = HERE.parents[1]
+SYNCED_FILES = (".clang-format", ".codeformat")
+
+for name in SYNCED_FILES:
+    destination = ROOT / name
+    shutil.copyfile(HERE / name, destination)
+    print("wrote", destination)

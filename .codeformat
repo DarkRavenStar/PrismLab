@@ -1,0 +1,6 @@
+# .codeformat -- which codeformat passes run (read from the nearest parent folder of the file); the repository root has a copy kept by tools/style/sync.py.
+# blank-between-blocks is off on purpose: where blank lines go between steps is the author's choice.
+# Keys: passes (comma list; see `codeformat --list-passes`), expand_min_fields, matrix_size.
+passes = paren-own-line, trailing-comma, brace-own-line, expand-initializer
+expand_min_fields = 3
+matrix_size = 4

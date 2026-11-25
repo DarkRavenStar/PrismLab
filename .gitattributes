@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+# vendored code and test data keep their own line endings
+thirdparty/** -text
+tools/codeformat/tests/golden/crlf.*.cpp -text
