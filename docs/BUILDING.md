@@ -76,6 +76,18 @@ The Python tools (`check.py`, `toolchains.py`, `compile_shaders.py`, `android.py
 When you call `cmake` directly, export the variables or inherit `prismlab-local` in a preset of your own (the example file has one: `ohos-arm64-local`).
 The running editor reads only the environment, never the file and never a drive path.
 
+The example file holds `<path to ...>` placeholders; replace each one you keep with your own path (the Python tools ignore a value that still starts with `<`, CMake does not).
+A filled `environment` block looks like this (the folders are made up):
+
+```json
+"environment": {
+    "VULKAN_SDK": "C:/Example/VulkanSDK/1.4.321.1",
+    "MINGW_ROOT": "C:/Example/mingw64",
+    "ANDROID_HOME": "C:/Example/Android/Sdk",
+    "ANDROID_NDK_HOME": "C:/Example/Android/Sdk/ndk/28.0.12674087"
+}
+```
+
 | Variable | Program | Used by | If it is missing |
 |---|---|---|---|
 | `VULKAN_SDK` | Vulkan SDK folder (holds `Bin/dxc`, `Bin/spirv-val`, `Include/dxc`) | shader compile, `spirv-val` step, editor | shaders are skipped, GPU tests report SKIP; the editor says "DXC not found: set PRISMLAB_DXC ... or VULKAN_SDK" |
@@ -108,6 +120,10 @@ python -I tools/deps.py status
 `deps.py status` prints one line per dependency, ending in `ok`, `ok (dirty)`, `MISSING (run init)` or `DIFFERENT <commit> != pin <commit>`; the last two make it exit 1.
 In a clone made without `--recursive`, run `git submodule update --init` or `python -I tools/deps.py init`.
 The pins are listed in [deps.tsv](../deps.tsv).
+
+The formatter is the submodule `tools/CodeFormat`.
+A checkout that built the formatter while it still lived in `tools/codeformat` keeps that untracked build output, and on Windows the two names are the same folder, so the submodule update fails.
+Move or delete `tools/codeformat/build` first.
 
 `deps.py init` can copy the objects from local reference clones instead of the network.
 Name them in the untracked file `deps.local.tsv` (lines `name<TAB>folder`) or in the environment variable `PRISMLAB_REF_<NAME>`, for example `PRISMLAB_REF_SDL`.

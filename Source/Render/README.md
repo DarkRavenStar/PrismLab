@@ -452,7 +452,7 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
 |---|---|---|
 | Alpha `MASK` | `alphaMode`, `alphaCutoff` | the pixel shader discards below the cutoff (base colour alpha x factor); masked materials cast alpha-tested shadows (`VSShadowMask` / `PSShadowMask`) |
 | Alpha `BLEND` | `alphaMode` | a second frame graph pass, `Transparent`, draws these instances after the opaque ones: source-alpha blending, depth test on, depth write off, back to front by the distance from the eye to the instance's bounding sphere centre (`SortBackToFront`). The pass loads the colour and depth of `Viewer`, so the compiler merges both into one render pass. Blended surfaces cast no shadow. Blending happens in display space (the tone curve and gamma are applied in the shader), and sorting is per instance, so intersecting or self-overlapping geometry can still sort wrongly |
-| `KHR_texture_transform` | offset, rotation, scale and `texCoord` per texture slot | `SlotUv` applies the 2 x 3 matrix of `TextureTransformMatrix` after choosing UV set 0 or 1 (`TEXCOORD_1` is a second vertex stream, zeros when a primitive has none) |
+| `KHR_texture_transform` | offset, rotation, scale and `texCoord` per texture slot | `SlotUv` applies the 2 x 3 matrix of `TextureTransformMatrix` after choosing UV set 0 or 1 (`TEXCOORD_1` is a second vertex stream; a primitive without it reads a shared zero stream) |
 | Samplers | `ModelSampler`: wrap per axis, min / mag / mip filter, `m_UsesMips` false for glTF `NEAREST` / `LINEAR` minification | one `SDL_GPUSampler` per glTF sampler, chosen per texture slot (a texture without one gets repeat / linear / mips); mip chains are always built |
 | `KHR_materials_emissive_strength` | factor | multiplies the emissive factor on the CPU (`PackPbrMaterial`) |
 | `KHR_materials_ior` | `m_Ior` | `DielectricF0FromIor`: reflectance `((ior - 1) / (ior + 1))^2` replaces the fixed 0.04 |
@@ -469,8 +469,14 @@ Texture registers of the model pixel shader:
 - `t8..t12`: specular, specular colour, clearcoat, clearcoat roughness, clearcoat normal.
 
 That makes 13 samplers (`PbrRegisterOfSlot`).
-Loading: `ViewerSetModel(viewer, model, &jobSystem)` builds the mip chains of all images as one task per image (`BuildModelMipChains`).
+Loading: `ViewerSetModel(viewer, model, &jobSystem)` builds the mip chains of the images that stay RGBA8 as one task per image (`BuildModelMipChains`).
+An image that is block compressed gets no such chain, because the compressor builds its own.
+If compression fails, the viewer builds the RGBA8 chain then.
 GPU uploads stay serial because they record into the device's copy pass.
+
+Vertex streams: the second UV and tangent streams hold only the primitives that have the attribute (`BuildModelVertexStreams`).
+A primitive without one reads zeros from one zero stream that all such primitives share, as large as the largest of them needs.
+So the viewer binds the three streams at each primitive's own byte offsets and draws with base vertex 0.
 
 Not drawn: `KHR_materials_transmission` and the volume / sheen / iridescence / anisotropy extensions are reported by the importer and ignored.
 
@@ -515,7 +521,7 @@ glTF's origin is the top left of the image, and the normal map's green points up
 So the returned sign is the one glTF defines: `bitangent = cross(normal, tangent.xyz) * tangent.w`.
 
 `ModelPrimitive::m_Tangents` holds four floats per vertex.
-It is uploaded as a third vertex stream, `TEXCOORD4`, which is zero where a primitive has none.
+It is uploaded as a third vertex stream, `TEXCOORD4`, which reads as zero for a primitive that has none.
 `Pbr.hlsl` builds the world-space frame from it for the normal map when the normal texture reads UV set 0 without a rotation or scale (`CanUseVertexTangent`).
 It flips the frame on back faces of double-sided surfaces.
 Otherwise it keeps the frame from screen-space derivatives of the transformed UV.

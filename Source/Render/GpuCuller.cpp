@@ -51,6 +51,22 @@ namespace render
 			return GrowBuffer(device, handle, capacity, bytes, usage, name);
 		}
 
+		// Zeroes a new history buffer: nothing was drawn "last frame". When the upload fails the buffer is released, so the next
+		// frame creates and zeroes it again; a kept one would stay undefined memory.
+		bool ZeroNewHistory(GpuCuller& culler)
+		{
+			Device& device = *culler.m_Device;
+			// The record exists: GrowBuffer just made it.
+			const std::vector<u8> zeros(core::FindHandlePoolItem(device.m_Buffers, culler.m_History)->m_Size, 0);
+			if (UploadToBuffer(device, culler.m_History, 0, zeros.data(), static_cast<u32>(zeros.size())))
+			{
+				return true;
+			}
+			DestroyBuffer(device, culler.m_History);
+			culler.m_History = {};
+			return false;
+		}
+
 		u32 StateWords(const GpuCuller& culler)
 		{
 			return culler.m_MeshSlotCount * 3 + CULL_STATE_EXTRA_WORDS;
@@ -360,6 +376,10 @@ namespace render
 					piece.m_First * static_cast<u32>(sizeof(CullRecordGpu)),
 					piece.m_Count * static_cast<u32>(sizeof(CullRecordGpu))
 				);
+				if (target == nullptr)
+				{
+					return false; // the ring could not be recycled: nothing to write into, the caller uploads every row again
+				}
 				PackCullRecords(instances, piece, static_cast<CullRecordGpu*>(target));
 			}
 		}
@@ -373,7 +393,17 @@ namespace render
 			{
 				return false;
 			}
-			UploadToBuffer(device, culler.m_MeshRecords, 0, culler.m_MeshStaging.data(), static_cast<u32>(meshBytes));
+			if (!UploadToBuffer
+				(
+					device,
+					culler.m_MeshRecords,
+					0,
+					culler.m_MeshStaging.data(),
+					static_cast<u32>(meshBytes)
+				))
+			{
+				return false; // the version stays behind: the records upload again next frame
+			}
 			culler.m_MeshVersion = meshes.m_GeometryVersion;
 		}
 		// The outputs: counters per mesh slot, the visible rows (at most one per instance row), one draw per mesh slot.
@@ -394,23 +424,20 @@ namespace render
 			{
 				return false;
 			}
-			if (historyGrowth == BufferGrowth::RECREATED)
+			if (historyGrowth == BufferGrowth::RECREATED && !ZeroNewHistory(culler))
 			{
-				// A new buffer is undefined memory: nothing was drawn "last frame". The record exists: GrowBuffer just made it.
-				const std::vector<u8> zeros(core::FindHandlePoolItem(device.m_Buffers, culler.m_History)->m_Size, 0);
-				UploadToBuffer(device, culler.m_History, 0, zeros.data(), static_cast<u32>(zeros.size()));
+				return false;
 			}
 		}
 		else if (core::IsNullHandle(culler.m_History))
 		{
 			// The kernels bind the history in every mode: a small zeroed one when occlusion was never asked for.
 			if (EnsureBuffer(device, culler.m_History, MIN_BUFFER_BYTES, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory") ==
-				BufferGrowth::FAILED)
+					BufferGrowth::FAILED ||
+				!ZeroNewHistory(culler))
 			{
 				return false;
 			}
-			const std::vector<u8> zeros(MIN_BUFFER_BYTES, 0);
-			UploadToBuffer(device, culler.m_History, 0, zeros.data(), MIN_BUFFER_BYTES);
 		}
 		return true;
 	}

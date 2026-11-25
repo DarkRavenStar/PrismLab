@@ -26,6 +26,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   `list` prints the rows, `run NAME` runs one, `--dry-run` prints the commands without running them, `--selftest` checks the script.
   A new combination is one more line in `matrix.tsv`; the header of the script has the exit codes.
 - `check.py`: configure, build, test, smoke run and manifest check per compiler, plus the format check.
+  A Linux test step that leaves a WSL crash dump in `%TEMP%/wsl-crashes` fails (`wsl_crash_dumps.py`, below).
   It prints a matrix of the results.
   - The format check builds `tools/CodeFormat` once, into `tools/CodeFormat/formatter/build/msvc`.
     `--clean-after` keeps that build.
@@ -62,6 +63,9 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   `--selftest` checks that on a synthetic process table.
   `python -I tools/window_watch.py -- <command>` watches while a command runs.
   It never sends input or touches a window.
+- `wsl_crash_dumps.py`: what `check.py` uses to judge the dumps WSL writes to `%TEMP%/wsl-crashes` while a Linux test step or the sanitizer step runs.
+  A new dump of a program under that step's build folder fails the step, is reported with program, signal and size, and is deleted; files from before the step and files of other programs are kept.
+  `--selftest` checks that on synthetic files, without WSL (also a `lint` step of `check.py`).
 - `toolchains.py`: finds the compilers and CMake presets that `check.py` uses.
   After each MSVC-family configure `check.py` compares `CMAKE_LINKER`, `CMAKE_AR` and the compiler in `CMakeCache.txt` with the Visual Studio pinned in `build/vs-install.txt`; a tool from another install deletes `build/<preset>` and configures once more (logged in the step output), and the summary note shows the MSVC version used.
   `python -I tools/toolchains.py selftest` checks that comparison on synthetic cache text (also a `tools` step of `check.py`).

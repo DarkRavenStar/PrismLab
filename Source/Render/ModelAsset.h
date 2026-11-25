@@ -4,6 +4,7 @@
 // renderer registers into its tables (RegisterModel); nothing here knows about glTF or the GPU.
 #pragma once
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -95,9 +96,43 @@ namespace render
 	};
 	ImageMipChain BuildImageMipChain(const ModelImage& image);
 
-	// Mip chains for every image of the model that decoded (empty chain otherwise). With `jobs` the images run in parallel on the
-	// job system the caller owns (one task per image); without it they run one after the other. Same result either way.
-	std::vector<ImageMipChain> BuildModelMipChains(const ModelAsset& model, jobs::JobSystem* jobs);
+	// Mip chains for the images of the model that decoded and have a non-zero byte in `isChainNeeded` (one byte per image,
+	// FindUncompressedModelImages in TextureCompression.h); every other element is an empty chain, so no memory is spent on it.
+	// With `jobs` the images run in parallel on the job system the caller owns (one task per image); without it they run one
+	// after the other. Same result either way.
+	std::vector<ImageMipChain> BuildModelMipChains(
+		const ModelAsset& model,
+		std::span<const u8> isChainNeeded,
+		jobs::JobSystem* jobs
+	);
+
+	constexpr u32 MODEL_SECOND_UV_FLOATS = 2; // per vertex of ModelPrimitive::m_SecondUv
+	constexpr u32 MODEL_TANGENT_FLOATS = 4; // per vertex of ModelPrimitive::m_Tangents
+
+	// Where one primitive's vertices start, in bytes, in each of the three vertex streams the model viewer binds.
+	struct PrimitiveStreamSlice
+	{
+		u32 m_VertexOffset = 0; // into ModelVertexStreams::m_Vertices
+		u32 m_SecondUvOffset = 0; // into m_SecondUvs; 0 in the zero stream without m_HasSecondUv
+		u32 m_TangentOffset = 0; // into m_Tangents; 0 in the zero stream without m_HasTangents
+		bool m_HasSecondUv = false;
+		bool m_HasTangents = false;
+		bool operator==(const PrimitiveStreamSlice&) const = default;
+	};
+
+	// The vertex data of every primitive of a model, back to back. The two optional streams hold only the primitives that have
+	// the attribute (an array of the wrong size counts as absent). A primitive without it reads zeros from one zero stream all
+	// such primitives share, m_ZeroStreamBytes long: enough for the largest of them.
+	struct ModelVertexStreams
+	{
+		std::vector<Vertex> m_Vertices;
+		std::vector<f32> m_SecondUvs; // MODEL_SECOND_UV_FLOATS per vertex
+		std::vector<f32> m_Tangents; // MODEL_TANGENT_FLOATS per vertex
+		u64 m_ZeroStreamBytes = 0; // 0 when every primitive has both attributes
+		std::vector<PrimitiveStreamSlice> m_Slices; // one per ModelAsset::m_Primitives element
+	};
+	// The offsets are u32: a caller refuses a model whose m_Vertices (the largest stream) does not fit one buffer.
+	ModelVertexStreams BuildModelVertexStreams(const ModelAsset& model);
 
 	// Orders `drawOrder` (indices into `centers`) back to front: farthest from `eye` first, so nearer surfaces blend over farther
 	// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer.

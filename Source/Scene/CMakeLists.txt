@@ -38,6 +38,8 @@ if(PRISMLAB_BUILD_TESTS)
         target_compile_definitions(prismlab_scene_on_entities_tests PRIVATE SCENE_TESTS_BACKEND_ENTITIES)
         # The entity store backend on its own: hierarchy, cascade, tags, lights / cameras / probes, extraction, schedule validation.
         engine_add_tests(prismlab_scene_entities_tests SOURCES Tests/EntitySceneTests.cpp LIBS prismlab::scene)
+        # Its own executable because it replaces the global operator new: a repeated extraction frame allocates nothing.
+        engine_add_tests(prismlab_scene_entities_allocation_tests SOURCES Tests/EntityExtractionAllocationTests.cpp LIBS prismlab::scene)
     endif()
 
     # Not a CTest test: propagation at 10k / 100k / 1M nodes (see BENCHMARKS.md).

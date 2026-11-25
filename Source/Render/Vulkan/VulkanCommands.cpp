@@ -1280,7 +1280,13 @@ namespace render
 			}
 		}
 
-		void BindVulkanVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count)
+		void BindVulkanVertexBuffers(
+			Device& device,
+			u32 firstSlot,
+			const BufferHandle* buffers,
+			u32 count,
+			const u32* byteOffsets
+		)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			VkBuffer native[MAX_VERTEX_SLOTS] = {};
@@ -1295,6 +1301,7 @@ namespace render
 					return;
 				}
 				native[i] = buffer->m_Buffer;
+				offsets[i] = byteOffsets != nullptr ? byteOffsets[i] : 0u;
 			}
 			vkCmdBindVertexBuffers(vk.m_CommandBuffer, firstSlot, boundCount, native, offsets);
 		}

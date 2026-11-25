@@ -68,12 +68,13 @@ namespace render
 		static_assert(PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == SAMPLER_SLOT_FIRST_EXTENSION);
 		static_assert(PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) + 1 == PBR_MODEL_SAMPLER_COUNT);
 		constexpr u32 FRAGMENT_UNIFORM_COUNT_MODEL = 2; // frame constants, material constants
-		constexpr u32 SECOND_UV_STREAM_STRIDE = 2 * sizeof(f32);
+		constexpr u32 SECOND_UV_STREAM_STRIDE = MODEL_SECOND_UV_FLOATS * sizeof(f32);
 		constexpr u32 VERTEX_SLOT_SECOND_UV = 1;
 		constexpr u32 VERTEX_LOCATION_SECOND_UV = 3;
 		constexpr u32 VERTEX_SLOT_TANGENT = 2;
 		constexpr u32 VERTEX_LOCATION_TANGENT = 4;
-		constexpr u32 TANGENT_STREAM_STRIDE = 4 * sizeof(f32);
+		constexpr u32 TANGENT_STREAM_STRIDE = MODEL_TANGENT_FLOATS * sizeof(f32);
+		constexpr u32 MODEL_VERTEX_STREAM_COUNT = 3; // vertices, second UV set, tangents
 
 		// The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: stream 0 is Vertex, stream 1 the second UV set.
 		// Destroys every object of a graph-material set (null handles are skipped by the device).
@@ -89,7 +90,7 @@ namespace render
 			desc.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
 			desc.m_Slots[VERTEX_SLOT_SECOND_UV] = { .m_Stride = SECOND_UV_STREAM_STRIDE, .m_IsPerInstance = false };
 			desc.m_Slots[VERTEX_SLOT_TANGENT] = { .m_Stride = TANGENT_STREAM_STRIDE, .m_IsPerInstance = false };
-			desc.m_SlotCount = 3;
+			desc.m_SlotCount = MODEL_VERTEX_STREAM_COUNT;
 			desc.m_Attributes[0] =
 			{ .m_Location = 0,
 									 .m_Slot = 0,
@@ -116,6 +117,36 @@ namespace render
 									 .m_Format = VertexFormat::FLOAT4,
 									 .m_Offset = 0 };
 			desc.m_AttributeCount = 5;
+		}
+
+		// Binds the three vertex streams where a primitive's vertices start, unless `bound` says they are bound already. The draw
+		// then uses base vertex 0, because a base vertex would move every stream alike. A stream the primitive does not have is
+		// the shared zero stream.
+		void BindModelVertexStreams(
+			Device& device,
+			const ModelViewer& viewer,
+			const PrimitiveStreamSlice& slice,
+			const PrimitiveStreamSlice*& bound
+		)
+		{
+			if (bound != nullptr && *bound == slice)
+			{
+				return;
+			}
+			const BufferHandle buffers[MODEL_VERTEX_STREAM_COUNT] =
+			{
+				viewer.m_Vertices,
+				slice.m_HasSecondUv ? viewer.m_SecondUvs : viewer.m_ZeroStream,
+				slice.m_HasTangents ? viewer.m_TangentStream : viewer.m_ZeroStream,
+			};
+			const u32 byteOffsets[MODEL_VERTEX_STREAM_COUNT] =
+			{
+				slice.m_VertexOffset,
+				slice.m_SecondUvOffset,
+				slice.m_TangentOffset,
+			};
+			BindVertexBuffers(device, 0, buffers, MODEL_VERTEX_STREAM_COUNT, byteOffsets);
+			bound = &slice;
 		}
 
 		SamplerAddressMode ToDevice(SamplerWrap wrap)
@@ -268,20 +299,26 @@ namespace render
 			);
 		}
 
+		// The codecs the viewer may compress model images to: none when compression is off.
+		TextureCodecSupport ViewerCodecSupport(const ModelViewer& viewer)
+		{
+			return viewer.m_IsTextureCompressionEnabled ? QueryTextureCodecSupport(viewer.m_Device->m_Capabilities)
+														: TextureCodecSupport{};
+		}
+
 		// A model image with a full mip chain, compressed to the best format the device samples (BC7/BC5/BC4, ASTC 4x4;
-		// TextureCompression.h) through the cache directory when the viewer has one. Images that stay RGBA8 use the prepared mip
-		// chain (BuildModelMipChains) and are uploaded level by level.
+		// TextureCompression.h) through the cache directory when the viewer has one. Images that stay RGBA8 are uploaded level
+		// by level from `preparedChain` (BuildModelMipChains). An image chosen for compression has an empty prepared chain; its
+		// RGBA8 chain is built here only when compression fails.
 		TextureHandle CreateImageTexture(
 			ModelViewer& viewer,
 			const ModelImage& image,
-			const ImageMipChain& chain,
+			const ImageMipChain& preparedChain,
 			TextureRole role,
 			jobs::JobSystem* jobs
 		)
 		{
-			const TextureCodecSupport support = viewer.m_IsTextureCompressionEnabled
-				? QueryTextureCodecSupport(viewer.m_Device->m_Capabilities)
-				: TextureCodecSupport{};
+			const TextureCodecSupport support = ViewerCodecSupport(viewer);
 			const TextureFormat format =
 				ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
 			if (IsBlockCompressed(format))
@@ -304,6 +341,12 @@ namespace render
 					return CreateTextureFromCompressed(*viewer.m_Device, compressed, "ModelImage");
 				}
 			}
+			ImageMipChain fallbackChain;
+			if (preparedChain.m_Levels.empty())
+			{
+				fallbackChain = BuildImageMipChain(image);
+			}
+			const ImageMipChain& chain = preparedChain.m_Levels.empty() ? fallbackChain : preparedChain;
 			const TextureHandle texture = CreateTexture
 			(
 				*viewer.m_Device,
@@ -356,6 +399,8 @@ namespace render
 			DestroyBuffer(device, viewer.m_Indices);
 			DestroyBuffer(device, viewer.m_SecondUvs);
 			DestroyBuffer(device, viewer.m_TangentStream);
+			DestroyBuffer(device, viewer.m_ZeroStream);
+			viewer.m_ZeroStream = {};
 			viewer.m_TangentStream = {};
 			viewer.m_Vertices = {};
 			viewer.m_Indices = {};
@@ -542,43 +587,17 @@ namespace render
 		{
 			return false;
 		}
-		// One vertex buffer and one index buffer for all primitives; each primitive remembers its slice.
-		std::vector<Vertex> vertices;
-		std::vector<f32> secondUvs; // two floats per vertex, zero where the primitive has no TEXCOORD_1
-		std::vector<f32>
-			tangents; // four floats per vertex, zero where the primitive has no tangents (the shader then derives the frame)
+		// One index buffer for all primitives, and their vertices back to back in the vertex streams (the second UV set and the
+		// tangents only where a primitive has them); each primitive remembers its slices.
+		const ModelVertexStreams streams = BuildModelVertexStreams(model);
 		std::vector<u32> indices;
 		std::vector<ViewerDraw> primitiveSlices(model.m_Primitives.size());
 		for (size_t p = 0; p < model.m_Primitives.size(); ++p)
 		{
 			const MeshGeometry& mesh = model.m_Primitives[p].m_Mesh;
-			primitiveSlices[p].m_BaseVertex = static_cast<i32>(vertices.size());
+			primitiveSlices[p].m_Streams = streams.m_Slices[p];
 			primitiveSlices[p].m_FirstIndex = static_cast<u32>(indices.size());
 			primitiveSlices[p].m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
-			vertices.insert(vertices.end(), mesh.m_Vertices.begin(), mesh.m_Vertices.end());
-			const size_t secondFirst = secondUvs.size();
-			secondUvs.resize(secondFirst + mesh.m_Vertices.size() * 2, 0.0f);
-			const std::vector<f32>& sourceUvs = model.m_Primitives[p].m_SecondUv;
-			if (sourceUvs.size() == mesh.m_Vertices.size() * 2)
-			{
-				std::copy
-				(
-					sourceUvs.begin(),
-					sourceUvs.end(),
-					secondUvs.begin() + static_cast<std::ptrdiff_t>(secondFirst)
-				);
-			}
-			const size_t tangentFirst = tangents.size();
-			tangents.resize(tangentFirst + mesh.m_Vertices.size() * 4, 0.0f);
-			if (model.m_Primitives[p].m_Tangents.size() == mesh.m_Vertices.size() * 4)
-			{
-				std::copy
-				(
-					model.m_Primitives[p].m_Tangents.begin(),
-					model.m_Primitives[p].m_Tangents.end(),
-					tangents.begin() + static_cast<std::ptrdiff_t>(tangentFirst)
-				);
-			}
 			indices.insert(indices.end(), mesh.m_Indices.begin(), mesh.m_Indices.end());
 			// Simplified levels (MeshOptimize.h) follow the full mesh in the shared index buffer and use the same vertices.
 			const ModelPrimitive& source = model.m_Primitives[p];
@@ -594,11 +613,10 @@ namespace render
 				viewer.m_LodErrors.push_back(lod.m_Error);
 			}
 		}
-		// A buffer size is a u32: a model past 4 GiB of vertices (or indices, UVs, tangents) is refused, not truncated.
-		const u64 largestStreamBytes = std::max({ static_cast<u64>(vertices.size()) * sizeof(Vertex),
-												  static_cast<u64>(indices.size()) * sizeof(u32),
-												  static_cast<u64>(secondUvs.size()) * sizeof(f32),
-												  static_cast<u64>(tangents.size()) * sizeof(f32) });
+		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated. The other vertex streams
+		// (second UV set, tangents, zeros) are never larger than the vertex stream.
+		const u64 largestStreamBytes = std::max({ static_cast<u64>(streams.m_Vertices.size()) * sizeof(Vertex),
+												  static_cast<u64>(indices.size()) * sizeof(u32) });
 		if (largestStreamBytes > UINT32_MAX)
 		{
 			CORE_LOG_ERROR
@@ -612,7 +630,7 @@ namespace render
 		(
 			device,
 			{ .m_DebugName = "ViewerVertices",
-			  .m_Size = static_cast<u32>(vertices.size() * sizeof(Vertex)),
+			  .m_Size = static_cast<u32>(streams.m_Vertices.size() * sizeof(Vertex)),
 			  .m_Usage = BUFFER_USAGE_VERTEX }
 		);
 		viewer.m_Indices = CreateBuffer
@@ -622,49 +640,64 @@ namespace render
 			  .m_Size = static_cast<u32>(indices.size() * sizeof(u32)),
 			  .m_Usage = BUFFER_USAGE_INDEX }
 		);
-		viewer.m_SecondUvs = CreateBuffer
-		(
-			device,
-			{ .m_DebugName = "ViewerSecondUvs",
-			  .m_Size = static_cast<u32>(secondUvs.size() * sizeof(f32)),
-			  .m_Usage = BUFFER_USAGE_VERTEX }
-		);
-		viewer.m_TangentStream = CreateBuffer
-		(
-			device,
-			{ .m_DebugName = "ViewerTangents",
-			  .m_Size = static_cast<u32>(tangents.size() * sizeof(f32)),
-			  .m_Usage = BUFFER_USAGE_VERTEX }
-		);
-		// CPU work before the frame starts: the mip chains of all images, one task per image when the app gave a job system.
-		const std::vector<ImageMipChain> mipChains = BuildModelMipChains(model, jobs);
+		// A stream no primitive needs gets no buffer (its size would be 0); no draw binds it.
+		const u32 secondUvBytes = static_cast<u32>(streams.m_SecondUvs.size() * sizeof(f32));
+		const u32 tangentBytes = static_cast<u32>(streams.m_Tangents.size() * sizeof(f32));
+		const u32 zeroBytes = static_cast<u32>(streams.m_ZeroStreamBytes);
+		if (secondUvBytes != 0)
+		{
+			viewer.m_SecondUvs = CreateBuffer
+			(
+				device,
+				{ .m_DebugName = "ViewerSecondUvs", .m_Size = secondUvBytes, .m_Usage = BUFFER_USAGE_VERTEX }
+			);
+		}
+		if (tangentBytes != 0)
+		{
+			viewer.m_TangentStream = CreateBuffer
+			(
+				device,
+				{ .m_DebugName = "ViewerTangents", .m_Size = tangentBytes, .m_Usage = BUFFER_USAGE_VERTEX }
+			);
+		}
+		if (zeroBytes != 0)
+		{
+			viewer.m_ZeroStream = CreateBuffer
+			(
+				device,
+				{ .m_DebugName = "ViewerZeroStream", .m_Size = zeroBytes, .m_Usage = BUFFER_USAGE_VERTEX }
+			);
+		}
+		// CPU work before the frame starts: mip chains only for the images that will be uploaded as RGBA8 (the compressor
+		// builds its own), one task per image when the app gave a job system.
+		const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
+		const std::vector<u8> isUncompressed =
+			FindUncompressedModelImages(model, imageRoles, ViewerCodecSupport(viewer));
+		const std::vector<ImageMipChain> mipChains = BuildModelMipChains(model, isUncompressed, jobs);
 		if (!BeginFrame(device))
 		{
 			return false;
 		}
-		UploadToBuffer
-		(
-			device,
-			viewer.m_SecondUvs,
-			0,
-			secondUvs.data(),
-			static_cast<u32>(secondUvs.size() * sizeof(f32))
-		);
-		UploadToBuffer
-		(
-			device,
-			viewer.m_TangentStream,
-			0,
-			tangents.data(),
-			static_cast<u32>(tangents.size() * sizeof(f32))
-		);
+		if (secondUvBytes != 0)
+		{
+			UploadToBuffer(device, viewer.m_SecondUvs, 0, streams.m_SecondUvs.data(), secondUvBytes);
+		}
+		if (tangentBytes != 0)
+		{
+			UploadToBuffer(device, viewer.m_TangentStream, 0, streams.m_Tangents.data(), tangentBytes);
+		}
+		if (zeroBytes != 0)
+		{
+			const std::vector<u8> zeros(zeroBytes, 0);
+			UploadToBuffer(device, viewer.m_ZeroStream, 0, zeros.data(), zeroBytes);
+		}
 		UploadToBuffer
 		(
 			device,
 			viewer.m_Vertices,
 			0,
-			vertices.data(),
-			static_cast<u32>(vertices.size() * sizeof(Vertex))
+			streams.m_Vertices.data(),
+			static_cast<u32>(streams.m_Vertices.size() * sizeof(Vertex))
 		);
 		UploadToBuffer(device, viewer.m_Indices, 0, indices.data(), static_cast<u32>(indices.size() * sizeof(u32)));
 		// The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
@@ -672,7 +705,6 @@ namespace render
 		const u8 flat[4] = { 128, 128, 255, 255 };
 		UploadToTexture(device, viewer.m_DefaultWhite, white, 1, 1);
 		UploadToTexture(device, viewer.m_DefaultNormal, flat, 1, 1);
-		const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
 		std::vector<TextureHandle> imageTextures(model.m_Images.size());
 		for (size_t i = 0; i < model.m_Images.size(); ++i)
 		{
@@ -1248,19 +1280,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				},
 				[&](const FrameGraphPassContext&)
 				{
-					const BufferHandle vertexBuffers[3] =
-					{ viewer.m_Vertices,
-															viewer.m_SecondUvs,
-															viewer.m_TangentStream };
-					BindVertexBuffers(device, 0, vertexBuffers, 3);
 					BindIndexBuffer(device, viewer.m_Indices);
 					ViewConstantsVertex shadowView = {};
 					shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
 					bool isMaskPipelineBound = false;
 					bool isAnyPipelineBound = false;
+					const PrimitiveStreamSlice* boundStreams = nullptr;
 					for (const ViewerDraw& draw : viewer.m_Draws)
 					{
-						if (!draw.m_IsVisible)
+						if (!draw.m_IsVisible || draw.m_IndexCount == 0)
 						{
 							continue;
 						}
@@ -1308,7 +1336,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							const SamplerHandle sampler = viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]];
 							BindFragmentTextures(device, 0, &base, &sampler, 1);
 						}
-						DrawIndexed(device, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+						BindModelVertexStreams(device, viewer, draw.m_Streams, boundStreams);
+						DrawIndexed(device, draw.m_IndexCount, 1, draw.m_FirstIndex, 0, 0);
 					}
 				}
 			);
@@ -1321,7 +1350,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		std::vector<u32> blendDraws;
 		for (u32 i = 0; i < viewer.m_Draws.size(); ++i)
 		{
-			if (!viewer.m_Draws[i].m_IsVisible)
+			if (!viewer.m_Draws[i].m_IsVisible || viewer.m_Draws[i].m_IndexCount == 0)
 			{
 				continue;
 			}
@@ -1349,9 +1378,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		};
 		const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)
 		{
-			const BufferHandle vertexBuffers[3] = { viewer.m_Vertices, viewer.m_SecondUvs, viewer.m_TangentStream };
-			BindVertexBuffers(device, 0, vertexBuffers, 3);
 			BindIndexBuffer(device, viewer.m_Indices);
+			const PrimitiveStreamSlice* boundStreams = nullptr;
 			// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
 			// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
 			const bool graphDraw = usesGraphMaterial;
@@ -1418,6 +1446,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				);
 				std::memcpy(viewConstants.m_NormalRows, draw.m_NormalRows, sizeof viewConstants.m_NormalRows);
 				PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+				BindModelVertexStreams(device, viewer, draw.m_Streams, boundStreams);
 				TextureHandle bindings[PBR_MODEL_SAMPLER_COUNT];
 				if (graphDraw)
 				{
@@ -1429,7 +1458,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					}
 					fillEnvironment(bindings);
 					BindFragmentTextures(device, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
-					DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
+					DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, 0, 0);
 					continue;
 				}
 				PushFragmentUniforms
@@ -1448,7 +1477,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				}
 				fillEnvironment(bindings);
 				BindFragmentTextures(device, 0, bindings, samplers, PBR_MODEL_SAMPLER_COUNT);
-				DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
+				DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, 0, 0);
 			}
 		};
 

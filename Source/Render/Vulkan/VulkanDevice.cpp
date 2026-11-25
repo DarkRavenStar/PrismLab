@@ -1821,6 +1821,10 @@ namespace render
 				pipeline.m_IsBindless ? VK_NULL_HANDLE : pipeline.m_Layout; // the bindless layout is shared
 			DestroyOrDefer(vk, item);
 			pipeline = VulkanGraphicsPipeline{};
+			if (vk.m_GraphicsPipeline == handle.m_Index)
+			{
+				vk.m_GraphicsPipeline = INVALID_BINDLESS_INDEX; // a draw without a new bind reports it, not the cleared row
+			}
 		}
 
 		bool CreateVulkanComputePipeline(Device& device, ComputePipelineHandle handle, const ComputePipelineDesc& desc)
@@ -1963,6 +1967,10 @@ namespace render
 			item.m_PipelineLayout = pipeline.m_Layout;
 			DestroyOrDefer(vk, item);
 			pipeline = VulkanComputePipeline{};
+			if (vk.m_ComputePipeline == handle.m_Index)
+			{
+				vk.m_ComputePipeline = INVALID_BINDLESS_INDEX; // a dispatch without a new bind reports it, not the cleared row
+			}
 		}
 	} // namespace vulkan
 } // namespace render

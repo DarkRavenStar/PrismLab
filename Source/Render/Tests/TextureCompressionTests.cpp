@@ -286,6 +286,40 @@ TEST_CASE("TextureRoles_FollowMaterialUse")
 	CHECK(roles[4] == TextureRole::NORMAL);
 }
 
+TEST_CASE("TextureMips_OnlyUncompressedModelImagesNeedAnRgba8Chain")
+{
+	ModelAsset model;
+	model.m_Images.resize(4);
+	for (ModelImage& image : model.m_Images)
+	{
+		image.m_Width = 8;
+		image.m_Height = 8;
+		image.m_Rgba.assign(8 * 8 * 4, 128);
+	}
+	model.m_Images[1].m_Width = 6; // not a whole number of blocks
+	model.m_Images[1].m_Rgba.assign(6 * 8 * 4, 128);
+	model.m_Images[2].m_Rgba.clear(); // did not decode: nothing to upload
+	const std::vector<TextureRole> roles =
+		{ TextureRole::COLOR, TextureRole::DATA, TextureRole::DATA, TextureRole::NORMAL };
+
+	// Every codec present: only the image that cannot be block compressed needs a chain.
+	const std::vector<u8> desktop = FindUncompressedModelImages(model, roles, DESKTOP);
+	CHECK((desktop == std::vector<u8>{ 0, 1, 0, 0 }));
+	// Compression off or no codec: every decoded image.
+	const std::vector<u8> none = FindUncompressedModelImages(model, roles, NO_CODECS);
+	CHECK((none == std::vector<u8>{ 1, 1, 0, 1 }));
+	// A codec for one role only: the other roles stay RGBA8.
+	const TextureCodecSupport bc5Only = { .m_Bc5 = true };
+	const std::vector<u8> normalsOnly = FindUncompressedModelImages(model, roles, bc5Only);
+	CHECK((normalsOnly == std::vector<u8>{ 1, 1, 0, 0 }));
+
+	// What the viewer builds from those flags: no RGBA8 chain at all for a compressed image.
+	const std::vector<ImageMipChain> chains = BuildModelMipChains(model, desktop, nullptr);
+	REQUIRE(chains.size() == 4);
+	CHECK((chains[0].m_Levels.empty() && chains[2].m_Levels.empty() && chains[3].m_Levels.empty()));
+	CHECK(chains[1].m_Levels.size() == FullMipCount(6, 8));
+}
+
 TEST_CASE("TextureMips_BoxFilter")
 {
 	// A flat sRGB colour stays that colour on every level.

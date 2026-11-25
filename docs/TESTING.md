@@ -33,7 +33,7 @@ For each selected preset it runs five steps:
 |---|---|
 | `configure` | `cmake --preset <preset>`; cross presets build a host `metagen` first |
 | `build` | `cmake --build --preset <preset>` |
-| `test` | `ctest --preset <preset> -j <up to 8> --timeout 600` |
+| `test` | `ctest --preset <preset> -j <up to 8> --timeout 600`; a preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`, which is then reported and deleted ([wsl_crash_dumps.py](../tools/wsl_crash_dumps.py)) |
 | `smoke` | `prismlab_editor --smoke`, which must print `smoke ok: 3 frames`; cross presets instead check that the material library holds the generated node catalogue |
 | `manifest` | every Windows program has an embedded `asInvoker` manifest and no name Windows takes for an installer (`setup`, `install`, `update`, `patch`, `upgrade`) |
 

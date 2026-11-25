@@ -255,6 +255,24 @@ namespace render
 		return roles;
 	}
 
+	std::vector<u8> FindUncompressedModelImages(
+		const ModelAsset& model,
+		std::span<const TextureRole> roles,
+		const TextureCodecSupport& support
+	)
+	{
+		std::vector<u8> isUncompressed(model.m_Images.size(), 0);
+		const size_t count = std::min(isUncompressed.size(), roles.size());
+		for (size_t i = 0; i < count; ++i)
+		{
+			const ModelImage& image = model.m_Images[i];
+			const TextureFormat format =
+				ChooseTextureFormat(support, roles[i], image.m_IsSrgb, image.m_Width, image.m_Height);
+			isUncompressed[i] = static_cast<u8>(!image.m_Rgba.empty() && !IsBlockCompressed(format));
+		}
+		return isUncompressed;
+	}
+
 	std::vector<MipImage> BuildMipChain(const u8* rgba, u32 width, u32 height, TextureRole role, bool isSrgb)
 	{
 		std::vector<MipImage> chain;

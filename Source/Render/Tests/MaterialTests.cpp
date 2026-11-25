@@ -295,9 +295,10 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	third.m_Height = 4;
 	model.m_Images.push_back(third);
 
-	const std::vector<ImageMipChain> serial = BuildModelMipChains(model, nullptr);
+	const std::vector<u8> allImages = { 1, 1, 1 };
+	const std::vector<ImageMipChain> serial = BuildModelMipChains(model, allImages, nullptr);
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
-	const std::vector<ImageMipChain> parallel = BuildModelMipChains(model, &jobSystem);
+	const std::vector<ImageMipChain> parallel = BuildModelMipChains(model, allImages, &jobSystem);
 	REQUIRE((serial.size() == 3 && parallel.size() == 3));
 	REQUIRE(serial[0].m_Levels.size() == 3); // 4 x 2, 2 x 1, 1 x 1
 	CHECK((serial[0].m_Widths[1] == 2 && serial[0].m_Heights[1] == 1 && serial[0].m_Widths[2] == 1));
@@ -310,6 +311,114 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	const std::vector<u8>& level0 = serial[0].m_Levels[0];
 	const u32 expected = (level0[0] + level0[4] + level0[16] + level0[20] + 2) / 4;
 	CHECK(serial[0].m_Levels[1][0] == expected);
+	// Level 0 is the image itself, and level 2 is made from level 1 (2 x 1: the edge row is read twice).
+	CHECK(level0 == image.m_Rgba);
+	const std::vector<u8>& level1 = serial[0].m_Levels[1];
+	const u32 expectedLast = (2u * level1[0] + 2u * level1[4] + 2) / 4;
+	CHECK(serial[0].m_Levels[2][0] == expectedLast);
+
+	// Only the flagged images get a chain; a short flag list leaves the images past its end without one.
+	const std::vector<u8> thirdImage = { 0, 0, 1 };
+	const std::vector<ImageMipChain> onlyThird = BuildModelMipChains(model, thirdImage, &jobSystem);
+	REQUIRE(onlyThird.size() == 3);
+	CHECK((onlyThird[0].m_Levels.empty() && onlyThird[1].m_Levels.empty()));
+	CHECK(onlyThird[2].m_Levels == serial[2].m_Levels);
+	for (const ImageMipChain& chain : BuildModelMipChains(model, {}, nullptr))
+	{
+		CHECK(chain.m_Levels.empty());
+	}
+}
+
+TEST_CASE("ModelVertexStreamsStoreOnlyTheAttributesAPrimitiveHas")
+{
+	// Three primitives: no optional attribute (3 vertices); UV set 1 and a tangent array of the wrong size, which counts as
+	// none (2 vertices); both (4 vertices). Every float is distinct, so a wrong offset reads a wrong value.
+	constexpr u32 PRIMITIVE_COUNT = 3;
+	const u32 vertexCounts[PRIMITIVE_COUNT] = { 3, 2, 4 };
+	ModelAsset model;
+	f32 value = 1.0f;
+	for (const u32 vertexCount : vertexCounts)
+	{
+		ModelPrimitive primitive;
+		primitive.m_Mesh.m_Vertices.resize(vertexCount);
+		for (Vertex& vertex : primitive.m_Mesh.m_Vertices)
+		{
+			vertex.m_Position[0] = value++;
+		}
+		model.m_Primitives.push_back(primitive);
+	}
+	for (u32 i = 0; i < vertexCounts[1] * MODEL_SECOND_UV_FLOATS; ++i)
+	{
+		model.m_Primitives[1].m_SecondUv.push_back(value++);
+	}
+	model.m_Primitives[1].m_Tangents.assign(MODEL_TANGENT_FLOATS, value++);
+	for (u32 i = 0; i < vertexCounts[2] * MODEL_SECOND_UV_FLOATS; ++i)
+	{
+		model.m_Primitives[2].m_SecondUv.push_back(value++);
+	}
+	for (u32 i = 0; i < vertexCounts[2] * MODEL_TANGENT_FLOATS; ++i)
+	{
+		model.m_Primitives[2].m_Tangents.push_back(value++);
+	}
+
+	const ModelVertexStreams streams = BuildModelVertexStreams(model);
+	REQUIRE(streams.m_Slices.size() == PRIMITIVE_COUNT);
+	CHECK(streams.m_Vertices.size() == 9);
+	CHECK(streams.m_SecondUvs.size() == (2 + 4) * MODEL_SECOND_UV_FLOATS);
+	CHECK(streams.m_Tangents.size() == 4 * MODEL_TANGENT_FLOATS);
+	// The largest need of a primitive without an attribute: the 3 tangents of the first one, 16 bytes each.
+	CHECK(streams.m_ZeroStreamBytes == 48);
+	const PrimitiveStreamSlice& second = streams.m_Slices[1];
+	const PrimitiveStreamSlice& third = streams.m_Slices[2];
+	CHECK((!streams.m_Slices[0].m_HasSecondUv && !streams.m_Slices[0].m_HasTangents));
+	CHECK((second.m_HasSecondUv && !second.m_HasTangents && third.m_HasSecondUv && third.m_HasTangents));
+	CHECK((second.m_VertexOffset == 3 * sizeof(Vertex) && third.m_VertexOffset == 5 * sizeof(Vertex)));
+	CHECK((second.m_SecondUvOffset == 0 && third.m_SecondUvOffset == 2 * MODEL_SECOND_UV_FLOATS * sizeof(f32)));
+	CHECK((second.m_TangentOffset == 0 && third.m_TangentOffset == 0));
+
+	// What a draw reads at each primitive's offsets is the primitive's own data; a missing attribute stays inside the zeros.
+	for (u32 p = 0; p < PRIMITIVE_COUNT; ++p)
+	{
+		const ModelPrimitive& primitive = model.m_Primitives[p];
+		const PrimitiveStreamSlice& slice = streams.m_Slices[p];
+		const size_t firstVertex = slice.m_VertexOffset / sizeof(Vertex);
+		for (u32 v = 0; v < vertexCounts[p]; ++v)
+		{
+			CHECK(streams.m_Vertices[firstVertex + v].m_Position[0] == primitive.m_Mesh.m_Vertices[v].m_Position[0]);
+		}
+		if (slice.m_HasSecondUv)
+		{
+			const size_t first = slice.m_SecondUvOffset / sizeof(f32);
+			for (size_t i = 0; i < primitive.m_SecondUv.size(); ++i)
+			{
+				CHECK(streams.m_SecondUvs[first + i] == primitive.m_SecondUv[i]);
+			}
+		}
+		else
+		{
+			CHECK(slice.m_SecondUvOffset == 0);
+			CHECK(vertexCounts[p] * MODEL_SECOND_UV_FLOATS * sizeof(f32) <= streams.m_ZeroStreamBytes);
+		}
+		if (slice.m_HasTangents)
+		{
+			const size_t first = slice.m_TangentOffset / sizeof(f32);
+			for (size_t i = 0; i < primitive.m_Tangents.size(); ++i)
+			{
+				CHECK(streams.m_Tangents[first + i] == primitive.m_Tangents[i]);
+			}
+		}
+		else
+		{
+			CHECK(slice.m_TangentOffset == 0);
+			CHECK(vertexCounts[p] * MODEL_TANGENT_FLOATS * sizeof(f32) <= streams.m_ZeroStreamBytes);
+		}
+	}
+
+	// A primitive with both attributes needs no zeros.
+	model.m_Primitives.erase(model.m_Primitives.begin(), model.m_Primitives.begin() + 2);
+	const ModelVertexStreams complete = BuildModelVertexStreams(model);
+	CHECK(complete.m_ZeroStreamBytes == 0);
+	CHECK(complete.m_Tangents == model.m_Primitives[0].m_Tangents);
 }
 
 TEST_CASE("BlendedDrawsSortBackToFront")

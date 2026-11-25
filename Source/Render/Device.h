@@ -556,7 +556,14 @@ namespace render
 	bool BeginRenderPass(Device& device, const RenderPassDesc& desc);
 	void EndRenderPass(Device& device);
 	void BindGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline);
-	void BindVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count); // offsets 0
+	// `byteOffsets` (one per buffer) is where each binding starts; nullptr starts every buffer at 0.
+	void BindVertexBuffers(
+		Device& device,
+		u32 firstSlot,
+		const BufferHandle* buffers,
+		u32 count,
+		const u32* byteOffsets = nullptr
+	);
 	void BindIndexBuffer(Device& device, BufferHandle buffer); // 32-bit indices
 	void BindVertexStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
 	void BindFragmentStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);

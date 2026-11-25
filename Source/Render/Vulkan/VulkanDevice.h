@@ -365,7 +365,13 @@ namespace render
 		bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc);
 		void EndVulkanRenderPass(Device& device);
 		void BindVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline);
-		void BindVulkanVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
+		void BindVulkanVertexBuffers(
+			Device& device,
+			u32 firstSlot,
+			const BufferHandle* buffers,
+			u32 count,
+			const u32* byteOffsets
+		);
 		void BindVulkanIndexBuffer(Device& device, BufferHandle buffer);
 		void BindVulkanStorageBuffers(
 			Device& device,

@@ -17,7 +17,9 @@ A test that skipped (ctest: exit code 77) is not a pass: the cell reads PASS+nSK
 --require gpu (default with --compilers all; "--require none" turns it off) a skipped GPU test on a Windows preset fails the
 step, and --require dxc (same default) makes a missing DXC fail the shader step. WSL and Android presets may skip GPU tests.
 Every test runs under a 1 GB per-process commit cap (tools/test_memory_cap.py as CMAKE_TEST_LAUNCHER, Windows presets): a
-test that commits more fails and is named. Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
+test that commits more fails and is named. A Linux test step run through WSL (and the sanitizer step) fails when one of its
+programs leaves a crash dump in %TEMP%/wsl-crashes; the dump is named and deleted (tools/wsl_crash_dumps.py).
+Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
 killed and fails. --sanitizers also runs tools/sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests; slow, never default).
 --tidy also runs clang-tidy with the checks in .clang-tidy over Source/ (findings are a WARN; never default).
 Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, test_cli.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), engine (the engine built on its own
@@ -87,6 +89,7 @@ GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the
 
 
 WINDOW_WATCH = tool_common.load_tool("window_watch")
+WSL_DUMPS = tool_common.load_tool("wsl_crash_dumps")
 
 
 def exe_name(preset, name):
@@ -189,6 +192,23 @@ def test_step_result(preset, info, out, code, require):
     return code, cell, "\n".join(text)
 
 
+def judge_wsl_dumps(seen, build_folders, code, label):
+    """(code, texts) after a step that ran programs of `build_folders` under WSL: wsl_crash_dumps.judge_step on the files of
+    the dump folder that are not in `seen`. The judged names are added to `seen`, so a later step of the same preset judges
+    only what appeared since. The texts that start with '---' are failures, the others notes."""
+    prefixes = tuple(WSL_DUMPS.program_prefix(TOOLCHAINS.wsl_path(build)) for build in build_folders)
+    code, failure, note = WSL_DUMPS.judge_step(WSL_DUMPS.dump_folder(), seen, prefixes, code, label)
+    return code, [text for text in (failure, note) if text]
+
+
+def late_dumps_step(before_run, presets):
+    """(code, output) at the end of a run: the dumps of the run's own programs that are still there, written after the step
+    that crashed had been judged. Other programs' files were reported by the steps and are not named again."""
+    folders = [ROOT / "build" / preset for preset in presets]
+    code, texts = judge_wsl_dumps(set(before_run), folders, 0, "late dumps")
+    return code, "\n".join(text for text in texts if text.startswith("---"))
+
+
 def build_preset(preset, config):
     """The build and test preset that serves `config`: msvc has a Release pair (msvc-release); the other presets build and test their
     own configuration only, and check_config rejects a --config they cannot serve instead of building one and testing another."""
@@ -284,6 +304,8 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
     toolchain_note = ""  # the MSVC version the configured folder uses (reconfigure_stale_cache)
     test_cell = "PASS"
     extra_text = []  # the skipped-test note (not a failure) and failure blocks the test judgement added (start with '---')
+    # WSL dump files that were there before this preset ran a program, plus those a step has judged since.
+    seen_dumps = WSL_DUMPS.list_dumps(WSL_DUMPS.dump_folder()) if wsl else set()
     for step in BUILD_STEPS:
         if step in skip:
             continue
@@ -321,6 +343,10 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
                 extra_text.append(test_text)
             if code == 0 and preset not in ANDROID_PRESETS:
                 note = gltf_samples_note(preset, info, samples)
+            if wsl:
+                code, dump_texts = judge_wsl_dumps(seen_dumps, [ROOT / "build" / preset], code, f"{preset} test")
+                extra_text.extend(dump_texts)
+                out = "\n".join([out, *dump_texts])
         elif step == "smoke":
             if preset in NO_APPS:
                 cells[step] = "n/a"
@@ -333,6 +359,10 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
                 code, out = TOOLCHAINS.invoke(preset, [target, "--smoke"], ROOT, info, STEP_TIMEOUT_SECONDS[step])
             if code == 0 and "smoke ok: 3 frames" not in out:
                 code = 1
+            if wsl:
+                code, dump_texts = judge_wsl_dumps(seen_dumps, [ROOT / "build" / preset], code, f"{preset} smoke")
+                extra_text.extend(text for text in dump_texts if not text.startswith("---"))
+                out = "\n".join([out, *dump_texts])
         elif step == "manifest":
             if wsl or os.name != "nt" or preset in NO_MANIFEST:
                 cells[step] = "n/a"
@@ -496,7 +526,7 @@ def lint_step():
     if helped.returncode != 0 or missing:
         output += f"check --help is missing options {missing} (exit {helped.returncode})\n"
         code += 1
-    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "check_comment_identifiers.py", "include_order.py", "window_watch.py"):
+    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "check_comment_identifiers.py", "include_order.py", "window_watch.py", "wsl_crash_dumps.py"):
         result = run_limited([sys.executable, "-I", str(ROOT / "tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode
@@ -648,8 +678,14 @@ def tidy_step(presets, config):
 
 
 def sanitizers_step():
+    dumps_before = WSL_DUMPS.list_dumps(WSL_DUMPS.dump_folder())
     result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "sanitize.py")], cwd=ROOT, timeout=SANITIZER_STEP_TIMEOUT_SECONDS)
-    return result.returncode, result.stdout + result.stderr
+    code, out = result.returncode, result.stdout + result.stderr
+    if os.name == "nt":  # sanitize.py runs its Linux presets through WSL; elsewhere there is no dump folder to judge
+        folders = [ROOT / "build" / preset for preset in TOOLCHAINS.SANITIZER_PRESETS]
+        code, dump_texts = judge_wsl_dumps(dumps_before, folders, code, "sanitizers")
+        out = "\n".join([out, *dump_texts])
+    return code, out
 
 
 def main():
@@ -701,6 +737,7 @@ def main():
 
     total, failures = time.time(), 0
     rows, texts, step_rows = [], [], []
+    dumps_before_run = WSL_DUMPS.list_dumps(WSL_DUMPS.dump_folder())
     samples = gltf_samples_folder()
     if samples is not None:
         os.environ[GLTF_SAMPLES_ENV] = samples  # inherited by the Windows-native ctest runs
@@ -747,6 +784,17 @@ def main():
         failures += status == "FAIL"
         extras.append((name, status, time.time() - start))
         texts.extend(report(status, out))
+
+    # sanitize.py and the Linux presets run programs through WSL on Windows; elsewhere there is no dump folder to judge.
+    wsl_presets = [preset for preset in presets if TOOLCHAINS.resolve(preset)["wsl"]]
+    if options.sanitizers:
+        wsl_presets += TOOLCHAINS.SANITIZER_PRESETS
+    if os.name == "nt" and wsl_presets:
+        code, out = late_dumps_step(dumps_before_run, wsl_presets)
+        if code != 0:
+            failures += 1
+            extras.append(("dumps", "FAIL", 0.0))
+            texts.append(out)
 
     if watcher is not None:
         culprits = watcher.stop()

@@ -88,9 +88,14 @@ struct Token
 //   Tests and benchmarks live in tests/ and bench/ below it.
 // Checked by: review.
 
-// [file.header] The first line of a file is a comment with its path and a one-line summary.
-//   See the first line of StyleExampleTypes.h.
+// [file.header] The first line of a file is a comment with its repository path, the second a one-sentence summary.
+//   Further lines only for what the file's reader needs.
 //   The long form lives in the generated annotated copy (codeformat annotate, //> lines).
+//   GOOD ->
+//   // Engine/Core/Arena.h
+//   // Arena: linear allocator over one block; free everything at once with ResetArena or rewind to a mark.
+//   // Three backings: a heap block (CreateArena), memory you own (CreateArenaFromBuffer), or reserved address space.
+//   #pragma once
 // Checked by: codeformat (check, later).
 
 // [header.guard] #pragma once, directly after the file header.
@@ -155,6 +160,8 @@ namespace gfx
 //   Template parameters: PascalCase (T for the one obvious type).
 //   Bools read as a question: isVisible, hasChildren, canMerge.
 //   A name is long enough to be understood without its declaration.
+// Checked by: review.
+// [naming.integer] Integer and float type names stay short: u32, i64, f32 (Engine/Core/BasicTypes.h).
 // Checked by: review.
 namespace naming                                  // namespace: lowercase
 {

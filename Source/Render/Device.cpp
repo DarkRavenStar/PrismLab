@@ -1689,11 +1689,17 @@ namespace render
 		SDL_BindGPUGraphicsPipeline(device.m_RenderPass, GetNative(device, pipeline));
 	}
 
-	void BindVertexBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count)
+	void BindVertexBuffers(
+		Device& device,
+		u32 firstSlot,
+		const BufferHandle* buffers,
+		u32 count,
+		const u32* byteOffsets
+	)
 	{
 		if (IsVulkan(device))
 		{
-			vulkan::BindVulkanVertexBuffers(device, firstSlot, buffers, count);
+			vulkan::BindVulkanVertexBuffers(device, firstSlot, buffers, count, byteOffsets);
 			return;
 		}
 		// At most MAX_VERTEX_SLOTS bindings: the array has that many, and SDL reads `boundCount` entries of it.
@@ -1701,7 +1707,8 @@ namespace render
 		SDL_GPUBufferBinding bindings[MAX_VERTEX_SLOTS] = {};
 		for (u32 i = 0; i < boundCount; ++i)
 		{
-			bindings[i] = { .buffer = GetNative(device, buffers[i]), .offset = 0 };
+			const u32 offset = byteOffsets != nullptr ? byteOffsets[i] : 0u;
+			bindings[i] = { .buffer = GetNative(device, buffers[i]), .offset = offset };
 		}
 		SDL_BindGPUVertexBuffers(device.m_RenderPass, firstSlot, bindings, boundCount);
 	}

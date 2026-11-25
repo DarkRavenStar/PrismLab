@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace render
 {
@@ -31,14 +32,13 @@ namespace render
 		{
 			return chain;
 		}
-		std::vector<u8> current = image.m_Rgba;
+		chain.m_Levels.push_back(image.m_Rgba);
 		u32 width = image.m_Width;
 		u32 height = image.m_Height;
 		for (;;)
 		{
 			chain.m_Widths.push_back(width);
 			chain.m_Heights.push_back(height);
-			chain.m_Levels.push_back(current);
 			if (width == 1 && height == 1)
 			{
 				break;
@@ -46,6 +46,7 @@ namespace render
 			const u32 nextWidth = std::max(1u, width / 2);
 			const u32 nextHeight = std::max(1u, height / 2);
 			std::vector<u8> next(static_cast<size_t>(nextWidth) * nextHeight * 4);
+			const std::vector<u8>& current = chain.m_Levels.back(); // valid until `next` is appended below
 			for (u32 y = 0; y < nextHeight; ++y)
 			{
 				for (u32 x = 0; x < nextWidth; ++x)
@@ -66,26 +67,77 @@ namespace render
 					}
 				}
 			}
-			current.swap(next);
+			chain.m_Levels.push_back(std::move(next));
 			width = nextWidth;
 			height = nextHeight;
 		}
 		return chain;
 	}
 
-	std::vector<ImageMipChain> BuildModelMipChains(const ModelAsset& model, jobs::JobSystem* jobs)
+	std::vector<ImageMipChain> BuildModelMipChains(
+		const ModelAsset& model,
+		std::span<const u8> isChainNeeded,
+		jobs::JobSystem* jobs
+	)
 	{
 		std::vector<ImageMipChain> chains(model.m_Images.size());
 		const auto buildRange = [&](u32 begin, u32 end, u32)
 		{
 			for (u32 i = begin; i < end; ++i)
 			{
-				chains[i] = BuildImageMipChain(model.m_Images[i]);  // each task writes its own element
+				if (i < isChainNeeded.size() && isChainNeeded[i] != 0)
+				{
+					chains[i] = BuildImageMipChain(model.m_Images[i]);  // each task writes its own element
+				}
 			}
 		};
 		const u32 count = static_cast<u32>(chains.size());
 		jobs::ParallelFor(jobs, "model mip chains", count, 1, buildRange);
 		return chains;
+	}
+
+	ModelVertexStreams BuildModelVertexStreams(const ModelAsset& model)
+	{
+		ModelVertexStreams streams;
+		streams.m_Slices.resize(model.m_Primitives.size());
+		for (size_t p = 0; p < model.m_Primitives.size(); ++p)
+		{
+			const ModelPrimitive& primitive = model.m_Primitives[p];
+			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
+			PrimitiveStreamSlice& slice = streams.m_Slices[p];
+			slice.m_VertexOffset = static_cast<u32>(streams.m_Vertices.size() * sizeof(Vertex));
+			streams.m_Vertices.insert(streams.m_Vertices.end(), vertices.begin(), vertices.end());
+
+			// Appends the primitive's values to a stream when it has the attribute; otherwise the zero stream has to cover it.
+			const auto addAttribute =
+				[&](const std::vector<f32>& source, u32 floatsPerVertex, std::vector<f32>& stream, u32& offset)
+			{
+				if (source.size() != vertices.size() * floatsPerVertex)
+				{
+					const u64 zeroBytes = static_cast<u64>(vertices.size()) * floatsPerVertex * sizeof(f32);
+					streams.m_ZeroStreamBytes = std::max<u64>(streams.m_ZeroStreamBytes, zeroBytes);
+					return false;
+				}
+				offset = static_cast<u32>(stream.size() * sizeof(f32));
+				stream.insert(stream.end(), source.begin(), source.end());
+				return true;
+			};
+			slice.m_HasSecondUv = addAttribute
+			(
+				primitive.m_SecondUv,
+				MODEL_SECOND_UV_FLOATS,
+				streams.m_SecondUvs,
+				slice.m_SecondUvOffset
+			);
+			slice.m_HasTangents = addAttribute
+			(
+				primitive.m_Tangents,
+				MODEL_TANGENT_FLOATS,
+				streams.m_Tangents,
+				slice.m_TangentOffset
+			);
+		}
+		return streams;
 	}
 
 	void SortBackToFront(std::vector<u32>& drawOrder, const std::vector<core::Vec3>& centers, core::Vec3 eye)

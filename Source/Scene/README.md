@@ -50,7 +50,7 @@ Choosing:
   - `-DPRISMLAB_WITH_ENTITIES=OFF` builds without `engine::entities`. Every scene then runs DOD.
 - Run time: call `scene::SetSceneBackend(scene, SceneBackend::ENTITIES)`.
   The editor takes `--scene-backend=dod|entities` and logs the backend in use.
-- Tests: `prismlab_scene_tests` runs every scene test on DOD, `prismlab_scene_on_entities_tests` the same file with every scene on entity store, `prismlab_scene_entities_tests` the entity store scene on its own.
+- Tests: `prismlab_scene_tests` runs every scene test on DOD, `prismlab_scene_on_entities_tests` the same file with every scene on entity store, `prismlab_scene_entities_tests` the entity store scene on its own, `prismlab_scene_entities_allocation_tests` that a repeated extraction frame takes nothing from the global heap.
 
 ```cpp
 #include <Scene/Scene.h>

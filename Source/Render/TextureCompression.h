@@ -15,6 +15,7 @@
 // Compressed results are stored in a small cache file (TextureCache.h). The reasoning is private (design note, see README).
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include "ModelAsset.h"
@@ -76,6 +77,16 @@ namespace render
 	// any other image -> COLOR when the importer marked it sRGB (ModelImage::m_IsSrgb, e.g. base colour, also when shared), else DATA.
 	// An image that two different kinds of slot share is therefore never NORMAL or SINGLE_CHANNEL.
 	std::vector<TextureRole> ClassifyModelImages(const ModelAsset& model);
+
+	// One byte per image of the model: 1 = the image decoded and ChooseTextureFormat keeps it uncompressed on a device with
+	// `support` (no codec, compression off, or not whole blocks), so the uploader needs its RGBA8 mip chain
+	// (BuildModelMipChains); 0 = it is block compressed (CompressTexture builds its own chain) or there is nothing to upload.
+	// `roles` is ClassifyModelImages(model).
+	std::vector<u8> FindUncompressedModelImages(
+		const ModelAsset& model,
+		std::span<const TextureRole> roles,
+		const TextureCodecSupport& support
+	);
 
 	// One mip level of RGBA8 pixels.
 	struct MipImage

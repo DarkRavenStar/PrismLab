@@ -64,7 +64,7 @@ namespace render
 		u32 m_FirstLod = 0; // into ModelViewer::m_LodRanges
 		u32 m_LodCount = 0; // 0 = no simplified levels
 		f32 m_WorldScale = 1.0f; // largest axis scale of the instance: turns a level's local error into world units
-		i32 m_BaseVertex = 0;
+		PrimitiveStreamSlice m_Streams; // where the primitive's vertices start in each vertex stream; indices count from there
 		u32 m_Material = 0; // index into ModelViewer::m_Materials
 		core::Vec3 m_LocalCenter; // centre of the primitive's bounding sphere in model space
 		core::Vec3 m_WorldCenter; // the same in world space: the sort key of the transparent pass
@@ -116,8 +116,9 @@ namespace render
 		BufferHandle m_Vertices;
 		BufferHandle m_Indices;
 		BufferHandle
-			m_TangentStream; // third vertex stream: tangent (xyz, sign) per vertex, zero where a primitive has none
-		BufferHandle m_SecondUvs; // second vertex stream: TEXCOORD_1 per vertex (zero where a primitive has none)
+			m_TangentStream; // third vertex stream: tangent (xyz, sign), only the primitives that have tangents; may be null
+		BufferHandle m_SecondUvs; // second vertex stream: TEXCOORD_1, only the primitives that have it; may be null
+		BufferHandle m_ZeroStream; // zeros bound as stream 2 or 3 for a primitive without that attribute; may be null
 		std::vector<SamplerHandle>
 			m_Samplers; // one per ModelAsset sampler, then the default; owned, destroyed with the model
 		std::vector<ViewerLodRange> m_LodRanges; // the levels of every primitive, back to back
@@ -158,8 +159,9 @@ namespace render
 	bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 height, const char* shaderDirectory);
 	void DestroyModelViewer(ModelViewer& viewer);
 
-	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. With `jobs` the
-	// mip chains of the images are built in parallel on the caller's job system (BuildModelMipChains); the GPU uploads stay serial.
+	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. With `jobs`
+	// the images are prepared on the caller's job system: the mip chains of the images that stay RGBA8 in parallel
+	// (BuildModelMipChains), the blocks of a compressed image in parallel (CompressTexture); the GPU uploads stay serial.
 	bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs = nullptr);
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.

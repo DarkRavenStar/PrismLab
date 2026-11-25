@@ -24,13 +24,15 @@ PNG_HEADER_BYTES = 26  # signature (8) + IHDR length and type (8) + width, heigh
 # then PATH. No drive letter or install folder is written into the repository. Variables and an example: CMakeUserPresets.example.json.
 USER_PRESETS_FILE = ROOT / "CMakeUserPresets.json"
 LOCAL_PATHS_PRESET = "prismlab-local"  # the hidden configure preset of the user file whose "environment" holds the paths
+PLACEHOLDER_START = "<"  # CMakeUserPresets.example.json writes "<path to ...>": a line copied and not filled in sets nothing
 
 _loaded = {}
 
 
 def read_local_settings(path=USER_PRESETS_FILE):
     """The `environment` of the preset LOCAL_PATHS_PRESET in CMakeUserPresets.json as a dict (empty when the file or the preset
-    is missing or unreadable). Values with a CMake macro are skipped, except ${sourceDir}; a missing file is the normal case."""
+    is missing or unreadable). Values with a CMake macro are skipped, except ${sourceDir}, and so are values that still hold the
+    example file's placeholder (they start with PLACEHOLDER_START); a missing file is the normal case."""
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -39,7 +41,7 @@ def read_local_settings(path=USER_PRESETS_FILE):
     for preset in document.get("configurePresets", []):
         if preset.get("name") == LOCAL_PATHS_PRESET:
             for name, value in (preset.get("environment") or {}).items():
-                if isinstance(value, str) and value:
+                if isinstance(value, str) and value and not value.startswith(PLACEHOLDER_START):
                     value = value.replace("${sourceDir}", ROOT.as_posix())
                     if "$" not in value:
                         settings[name] = value
