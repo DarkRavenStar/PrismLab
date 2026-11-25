@@ -365,6 +365,7 @@ namespace material
 		jobs::Counter m_Pending; // compiles submitted and not finished
 		ShaderServiceStats m_Stats;
 		u64 m_NextTicket = 1;
+		u64 m_NextRevision = 1; // one count for all slots: a ShaderResult::m_Revision names one result of one key
 		u64 m_InstanceId =
 			0; // random per service: temporary file names must differ between processes sharing the work folder
 	};
@@ -505,6 +506,7 @@ namespace material
 				++service.m_Stats.m_Cancelled;
 				return;
 			}
+			slot.m_Result.m_Revision = service.m_NextRevision++; // both outcomes below change the result
 			if (ok)
 			{
 				++service.m_Stats.m_Compiled;
@@ -814,6 +816,8 @@ namespace material
 			}
 			slot.m_Ticket = service.m_NextTicket++;
 			slot.m_IsCancelRequested = std::make_shared<std::atomic<bool>>(false);
+			slot.m_Result.m_Revision =
+				service.m_NextRevision++; // a cache hit or COMPILING: the result changes either way
 			auto cached = service.m_MemoryCache.find(hash);
 			if (cached != service.m_MemoryCache.end())
 			{
@@ -864,6 +868,23 @@ namespace material
 		}
 		*out = found->second.m_Result;
 		return true;
+	}
+
+	ShaderStatus QueryShaderStatus(const ShaderService& service, u64 key, ShaderTarget target)
+	{
+		std::lock_guard<std::mutex> lock(service.m_Mutex);
+		auto found = service.m_Slots.find({ key, static_cast<u8>(target) });
+		if (found == service.m_Slots.end())
+		{
+			return {};
+		}
+		const ShaderResult& result = found->second.m_Result;
+		return
+		{
+			.m_State = result.m_State,
+			.m_Hash = result.m_Hash,
+			.m_Revision = result.m_Revision,
+		};
 	}
 
 	void WaitIdle(ShaderService& service)

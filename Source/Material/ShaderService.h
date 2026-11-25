@@ -7,6 +7,7 @@
 //   material::SubmitShader(*service, { .m_Key = materialId, .m_Hlsl = text, .m_Target = material::ShaderTarget::SPIRV });
 //   material::ShaderResult r;
 //   material::QueryShader(*service, materialId, material::ShaderTarget::SPIRV, &r);  // READY / COMPILING / FAILED + last good
+// A per-frame poll reads QueryShaderStatus (no copy of the blob and error text) and calls QueryShader when it shows news.
 //   material::ShaderServiceDestroy(service);
 // A newer Submit with the same key and target cancels the older request: a queued one is skipped, a running dxc process is
 // terminated, a running in-process compile finishes and its result is discarded.
@@ -59,6 +60,16 @@ namespace material
 		bool m_IsFromCache = false;
 		f32 m_CompileMilliseconds =
 			0.0f; // wall time of the compile call alone (child process: start included), 0 for a cache hit
+		u64 m_Revision = 0; // ShaderStatus::m_Revision of this result
+	};
+
+	// ShaderResult without its blob and error text: what a poll needs to see whether anything happened.
+	struct ShaderStatus
+	{
+		ShaderState m_State = ShaderState::NONE;
+		u64 m_Hash = 0; // ShaderResult::m_Hash
+		// Changes every time the result changes, and no two results of one service share a value; 0 = never submitted.
+		u64 m_Revision = 0;
 	};
 
 	META_STRUCT(inspect)
@@ -115,7 +126,10 @@ namespace material
 
 	// Queues a compile (returns at once). A cache hit completes immediately.
 	void SubmitShader(ShaderService& service, const ShaderRequest& request);
+	// Copies the whole result, blob and error text included; false (and an empty result) for a key never submitted.
 	bool QueryShader(const ShaderService& service, u64 key, ShaderTarget target, ShaderResult* out);
+	// The same lookup under the same lock, copying only the state, hash and revision (no allocation): for per-frame polls.
+	ShaderStatus QueryShaderStatus(const ShaderService& service, u64 key, ShaderTarget target);
 	// Blocks until no request is queued or running (tests, tools).
 	void WaitIdle(ShaderService& service);
 

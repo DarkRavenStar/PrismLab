@@ -47,6 +47,6 @@ Every module has its own README with all its usages, and the measured ones a BEN
 | `Source/Render` | [README](../Source/Render/README.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |
 | `Source/Scene` | [README](../Source/Scene/README.md) | [BENCHMARKS](../Source/Scene/BENCHMARKS.md) |
 | `tools/metagen` | [README](../tools/metagen/README.md) | [BENCHMARKS](../tools/metagen/BENCHMARKS.md) |
-| `tools/codeformat` | [README](../tools/codeformat/README.md) | [BENCHMARKS](../tools/codeformat/BENCHMARKS.md) |
+| `tools/CodeFormat` | [README](../tools/CodeFormat/formatter/README.md) | [BENCHMARKS](../tools/CodeFormat/formatter/BENCHMARKS.md) |
 | `tools/vscode/prismlab-cpp` | [README](../tools/vscode/prismlab-cpp/README.md) | |
 | `platform/android` | [README](../platform/android/README.md) | |

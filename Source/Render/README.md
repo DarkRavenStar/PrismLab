@@ -658,6 +658,7 @@ Binding: both backends use SDL GPU's slot convention, so one SPIR-V blob runs on
 - Fragment shader: sets 2 and 3.
 - Compute: sampled textures and read-only buffers in set 0, read-write storage textures and buffers in set 1, uniforms in set 2.
 The native backend writes a descriptor set once per tuple of resources, such as textures with their samplers, and reuses it every frame.
+It binds a stage's resource set again only when a bound handle or the pipeline changes, a bound resource is destroyed, or a new pass or command buffer begins.
 A uniform push is a copy into a per-frame ring plus a dynamic offset.
 Compute storage textures rest in the `GENERAL` layout on native Vulkan.
 These are the textures with `TextureDesc::m_IsComputeWritable`, such as the Hi-Z levels.

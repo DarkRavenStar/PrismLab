@@ -16,7 +16,7 @@ The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted wh
 5. Useful: `CHECK(x == doctest::Approx(1.0))`, `SUBCASE("name")` for shared setup, `TEST_CASE_TEMPLATE` for several types.
 6. MSVC: `CHECK(stringView == "text")` fails with C2027 (undefined `std::basic_ostream`); add `#include <ostream>` to that test file.
 7. The exit code is 0 or 1, never the failure count (an exit code is taken modulo 256).
-8. Standalone tools (`tools/metagen`, `tools/codeformat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` (default `thirdparty/doctest`) and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
+8. Standalone tools (`tools/metagen`, `tools/CodeFormat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` (default `thirdparty/doctest`) and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
 
 ## Where doctest comes from
 

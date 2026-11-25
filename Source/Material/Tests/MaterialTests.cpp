@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <random>
 #include <string>
@@ -14,6 +15,7 @@
 
 #include "doctest/doctest.h"
 
+#include "Compress/Compress.h"
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
 #include "Material/HlslBackend.h"
@@ -838,6 +840,96 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	ShaderResult disk;
 	QueryShader(*service, 9, ShaderTarget::DXIL, &disk);
 	CHECK((disk.m_State == ShaderState::READY && disk.m_IsFromCache));
+	ShaderServiceDestroy(service);
+	fs::remove_all(cache, ec);
+}
+
+TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
+{
+	// A DXC path that cannot start: with no job system every compile fails at once on this thread, so no DXC is needed.
+	ShaderService* service =
+		ShaderServiceCreate({ .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
+	const ShaderRequest first =
+	{
+		.m_Key = 1,
+		.m_Hlsl = "first",
+		.m_Target = ShaderTarget::SPIRV,
+	};
+	const ShaderRequest second =
+	{
+		.m_Key = 2,
+		.m_Hlsl = "second",
+		.m_Target = ShaderTarget::SPIRV,
+	};
+	CHECK(QueryShaderStatus(*service, 1, ShaderTarget::SPIRV).m_Revision == 0); // never submitted
+
+	SubmitShader(*service, first);
+	const ShaderStatus failed = QueryShaderStatus(*service, 1, ShaderTarget::SPIRV);
+	ShaderResult result;
+	REQUIRE(QueryShader(*service, 1, ShaderTarget::SPIRV, &result));
+	CHECK(failed.m_State == ShaderState::FAILED);
+	CHECK(failed.m_Revision != 0);
+	CHECK((result.m_State == failed.m_State && result.m_Hash == failed.m_Hash));
+	CHECK(result.m_Revision == failed.m_Revision);
+	// Nothing happened between two polls, and another key's submit leaves this one alone.
+	CHECK(QueryShaderStatus(*service, 1, ShaderTarget::SPIRV).m_Revision == failed.m_Revision);
+	SubmitShader(*service, second);
+	CHECK(QueryShaderStatus(*service, 1, ShaderTarget::SPIRV).m_Revision == failed.m_Revision);
+	CHECK(QueryShaderStatus(*service, 2, ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
+	// The same text again fails the same way and still counts as a new result.
+	SubmitShader(*service, first);
+	CHECK(QueryShaderStatus(*service, 1, ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
+	ShaderServiceDestroy(service);
+}
+
+TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
+{
+	// The blob is put into the disk cache by hand, so both submits are cache hits and no DXC is needed.
+	std::random_device entropy;
+	const fs::path cache = fs::temp_directory_path() / ("prismlab_material_tests_hit_" + std::to_string(entropy()));
+	std::error_code ec;
+	ShaderService* service = ShaderServiceCreate
+	(
+		{ .m_CacheDirectory = cache.string(), .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false },
+		nullptr
+	);
+	const ShaderRequest request =
+	{
+		.m_Key = 1,
+		.m_Hlsl = "cached",
+		.m_Target = ShaderTarget::SPIRV,
+	};
+	// The service names a cache file after the request's hash (16 hex digits) and the target.
+	char fileName[32] = {};
+	std::snprintf
+	(
+		fileName,
+		sizeof fileName,
+		"%016llx.spv",
+		static_cast<unsigned long long>(ShaderHash(*service, request))
+	);
+	const std::vector<u8> blob = { 1, 2, 3, 4 };
+	std::vector<u8> packed;
+	REQUIRE(compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK);
+	{
+		std::ofstream file(cache / fileName, std::ios::binary);
+		file.write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+		REQUIRE(file.good());
+	}
+
+	SubmitShader(*service, request);
+	const ShaderStatus first = QueryShaderStatus(*service, 1, ShaderTarget::SPIRV);
+	CHECK(first.m_State == ShaderState::READY);
+	CHECK(first.m_Revision != 0);
+	// A hit on the same text again: state and hash stay, only the revision tells a poll that the result was written.
+	SubmitShader(*service, request);
+	const ShaderStatus second = QueryShaderStatus(*service, 1, ShaderTarget::SPIRV);
+	CHECK((second.m_State == first.m_State && second.m_Hash == first.m_Hash));
+	CHECK(second.m_Revision != first.m_Revision);
+	ShaderResult result;
+	REQUIRE(QueryShader(*service, 1, ShaderTarget::SPIRV, &result));
+	CHECK((result.m_IsFromCache && result.m_Blob == blob));
+	CHECK(result.m_Revision == second.m_Revision);
 	ShaderServiceDestroy(service);
 	fs::remove_all(cache, ec);
 }

@@ -683,6 +683,54 @@ namespace render
 
 		void ForgetCachedSets(VulkanDevice& vk, u64 packedResource)
 		{
+			// The destroyed handle leaves the bound slots, and a stage that held it becomes dirty: the set in the command
+			// buffer names the destroyed resource, so the next draw or dispatch must not keep it, rebound or not.
+			// Building the new set reports an empty texture or buffer slot and skips the call (GetResourceSet); an empty
+			// sampler slot is valid and gets the texture's own sampler.
+			for (StageBindings& stage : vk.m_Stages)
+			{
+				for (BufferHandle& buffer : stage.m_StorageBuffers)
+				{
+					if (PackBuffer(buffer) == packedResource)
+					{
+						buffer = BufferHandle{};
+						stage.m_AreResourcesDirty = true;
+					}
+				}
+				for (TextureHandle& texture : stage.m_Textures)
+				{
+					if (PackTexture(texture) == packedResource)
+					{
+						texture = TextureHandle{};
+						stage.m_AreResourcesDirty = true;
+					}
+				}
+				for (SamplerHandle& sampler : stage.m_Samplers)
+				{
+					if (PackSampler(sampler) == packedResource)
+					{
+						sampler = SamplerHandle{};
+						stage.m_AreResourcesDirty = true;
+					}
+				}
+			}
+			// The compute pass's read-write resources are the compute stage's second set, bound for the whole pass.
+			for (BufferHandle& buffer : vk.m_ComputeReadWrite)
+			{
+				if (PackBuffer(buffer) == packedResource)
+				{
+					buffer = BufferHandle{};
+					vk.m_Stages[STAGE_COMPUTE].m_AreResourcesDirty = true;
+				}
+			}
+			for (TextureHandle& texture : vk.m_ComputeReadWriteTextures)
+			{
+				if (PackTexture(texture) == packedResource)
+				{
+					texture = TextureHandle{};
+					vk.m_Stages[STAGE_COMPUTE].m_AreResourcesDirty = true;
+				}
+			}
 			for (u32 index = 0; index < vk.m_CachedSets.size(); ++index)
 			{
 				CachedDescriptorSet& entry = vk.m_CachedSets[index];
@@ -1199,9 +1247,15 @@ namespace render
 				CORE_LOG_ERROR("render: bind of an invalid graphics pipeline");
 				return;
 			}
+			// Already bound: the command buffer keeps the pipeline and its sets, so nothing becomes dirty. ResetBindings
+			// (new render pass, new command buffer) makes the slot invalid, so the first bind there is always recorded.
+			if (vk.m_GraphicsPipeline == handle.m_Index && vk.m_GraphicsPipelineGeneration == handle.m_Generation)
+			{
+				return;
+			}
 			const VulkanGraphicsPipeline& pipeline = vk.m_GraphicsPipelines[handle.m_Index];
 			vkCmdBindPipeline(vk.m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_Pipeline);
-			if (pipeline.m_IsBindless && vk.m_GraphicsPipeline != handle.m_Index)
+			if (pipeline.m_IsBindless)
 			{
 				vkCmdBindDescriptorSets
 				(
@@ -1216,7 +1270,9 @@ namespace render
 				);
 			}
 			vk.m_GraphicsPipeline = handle.m_Index;
-			// Another pipeline layout: rebind every set at the next draw (the sets themselves come from the cache).
+			vk.m_GraphicsPipelineGeneration = handle.m_Generation;
+			// Another pipeline may have another layout, which disturbs the bound sets: rebind every set at the next draw (the
+			// sets themselves come from the cache). Layouts are not compared for compatibility, so every change counts.
 			for (u32 stage = STAGE_VERTEX; stage <= STAGE_FRAGMENT; ++stage)
 			{
 				vk.m_Stages[stage].m_AreResourcesDirty = true;
@@ -1265,9 +1321,13 @@ namespace render
 			StageBindings& bindings = device.m_Vulkan->m_Stages[stage];
 			for (u32 i = 0; i < count && firstSlot + i < MAX_BOUND_STORAGE_BUFFERS; ++i)
 			{
-				bindings.m_StorageBuffers[firstSlot + i] = buffers[i];
+				BufferHandle& bound = bindings.m_StorageBuffers[firstSlot + i];
+				if (bound != buffers[i])
+				{
+					bound = buffers[i];
+					bindings.m_AreResourcesDirty = true;
+				}
 			}
-			bindings.m_AreResourcesDirty = true;
 		}
 
 		void BindVulkanTextures(
@@ -1282,10 +1342,16 @@ namespace render
 			StageBindings& bindings = device.m_Vulkan->m_Stages[stage];
 			for (u32 i = 0; i < count && firstSlot + i < MAX_BOUND_TEXTURES; ++i)
 			{
-				bindings.m_Textures[firstSlot + i] = textures[i];
-				bindings.m_Samplers[firstSlot + i] = samplers != nullptr ? samplers[i] : SamplerHandle{};
+				TextureHandle& boundTexture = bindings.m_Textures[firstSlot + i];
+				SamplerHandle& boundSampler = bindings.m_Samplers[firstSlot + i];
+				const SamplerHandle sampler = samplers != nullptr ? samplers[i] : SamplerHandle{};
+				if (boundTexture != textures[i] || boundSampler != sampler)
+				{
+					boundTexture = textures[i];
+					boundSampler = sampler;
+					bindings.m_AreResourcesDirty = true;
+				}
 			}
-			bindings.m_AreResourcesDirty = true;
 		}
 
 		void PushVulkanUniforms(Device& device, StageIndex stage, u32 slot, const void* data, u32 size)
@@ -1306,6 +1372,7 @@ namespace render
 			vk.m_FrameDataOffset = offset + size;
 			StageBindings& bindings = vk.m_Stages[stage];
 			bindings.m_UniformOffsets[slot] = offset;
+			// Always dirty, even for equal data: each push takes a new place in the ring, so the dynamic offset changes.
 			bindings.m_AreUniformsDirty = true;
 		}
 
@@ -1483,6 +1550,11 @@ namespace render
 				CORE_LOG_ERROR("render: bind of an invalid compute pipeline");
 				return;
 			}
+			// Already bound in this pass (BeginVulkanComputePass makes the slot invalid): the pipeline and its sets stay.
+			if (vk.m_ComputePipeline == handle.m_Index && vk.m_ComputePipelineGeneration == handle.m_Generation)
+			{
+				return;
+			}
 			vkCmdBindPipeline
 			(
 				vk.m_CommandBuffer,
@@ -1490,6 +1562,7 @@ namespace render
 				vk.m_ComputePipelines[handle.m_Index].m_Pipeline
 			);
 			vk.m_ComputePipeline = handle.m_Index;
+			vk.m_ComputePipelineGeneration = handle.m_Generation;
 			vk.m_Stages[STAGE_COMPUTE].m_AreResourcesDirty = true;
 			vk.m_Stages[STAGE_COMPUTE].m_AreUniformsDirty = true;
 		}

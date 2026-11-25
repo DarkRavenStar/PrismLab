@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "SDL3/SDL.h"
 
@@ -882,6 +883,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		const std::vector<material::Vec4>& params
 	)
 	{
+		// A new submit (possibly to another service), or the message below: the next failed poll copies its text again.
+		viewer.m_GraphErrorRevision = 0;
 		std::string lighting;
 		if (!ReadTextFile(viewer.m_ShaderDirectory + "/PbrLighting.hlsli", lighting))
 		{
@@ -971,6 +974,51 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			return viewer.m_GraphState;
 		}
 		Device& device = *viewer.m_Device;
+		// This runs every frame, so it reads the state and hash only; the blob and error text are copied when they are new.
+		const material::ShaderStatus status = material::QueryShaderStatus
+		(
+			*viewer.m_GraphService,
+			viewer.m_GraphKey * 2 + GRAPH_KEY_PART,
+			MaterialShaderTarget(device)
+		);
+		if (status.m_State == material::ShaderState::COMPILING)
+		{
+			viewer.m_GraphState = MaterialProgramState::COMPILING;
+			return viewer.m_GraphState;
+		}
+		if (status.m_State == material::ShaderState::FAILED)
+		{
+			if (status.m_Revision != viewer.m_GraphErrorRevision)
+			{
+				material::ShaderResult failed;
+				material::QueryShader
+				(
+					*viewer.m_GraphService,
+					viewer.m_GraphKey * 2 + GRAPH_KEY_PART,
+					MaterialShaderTarget(device),
+					&failed
+				);
+				if (failed.m_State == material::ShaderState::FAILED)
+				{
+					viewer.m_GraphError = std::move(failed.m_Error);
+					viewer.m_GraphErrorRevision = failed.m_Revision;
+				}
+			}
+			viewer.m_GraphState = MaterialProgramState::FAILED; // the previous pipeline (last known good) stays
+			return viewer.m_GraphState;
+		}
+		if (status.m_State != material::ShaderState::READY)
+		{
+			return viewer.m_GraphState;
+		}
+		if (!ShouldBuildGraphMaterialPipelines(viewer.m_GraphPipelines, viewer.m_GraphFailedBlobHash, status.m_Hash))
+		{
+			// Either in use already, or its pipelines failed before (the error is kept, the last good set still draws).
+			viewer.m_GraphState = status.m_Hash == viewer.m_GraphFailedBlobHash ? MaterialProgramState::FAILED
+																				: MaterialProgramState::READY;
+			return viewer.m_GraphState;
+		}
+		// Something new to build from: now the blob is copied.
 		material::ShaderResult result;
 		material::QueryShader
 		(
@@ -979,27 +1027,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			MaterialShaderTarget(device),
 			&result
 		);
-		if (result.m_State == material::ShaderState::COMPILING)
+		if (result.m_Revision != status.m_Revision)
 		{
-			viewer.m_GraphState = MaterialProgramState::COMPILING;
-			return viewer.m_GraphState;
-		}
-		if (result.m_State == material::ShaderState::FAILED)
-		{
-			viewer.m_GraphError = result.m_Error;
-			viewer.m_GraphState = MaterialProgramState::FAILED; // the previous pipeline (last known good) stays
-			return viewer.m_GraphState;
-		}
-		if (result.m_State != material::ShaderState::READY)
-		{
-			return viewer.m_GraphState;
-		}
-		if (!ShouldBuildGraphMaterialPipelines(viewer.m_GraphPipelines, viewer.m_GraphFailedBlobHash, result.m_Hash))
-		{
-			// Either in use already, or its pipelines failed before (the error is kept, the last good set still draws).
-			viewer.m_GraphState = result.m_Hash == viewer.m_GraphFailedBlobHash ? MaterialProgramState::FAILED
-																				: MaterialProgramState::READY;
-			return viewer.m_GraphState;
+			return viewer.m_GraphState; // changed since the status query: the next poll starts over
 		}
 		// Built beside the set in use, which stays until every new object exists (SwapGraphMaterialPipelines).
 		GraphMaterialPipelines candidate;

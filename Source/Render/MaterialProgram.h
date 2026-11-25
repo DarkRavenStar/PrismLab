@@ -67,6 +67,8 @@ namespace render
 		u64 m_BlobHash[4] = {};
 		MaterialProgramState m_State = MaterialProgramState::EMPTY;
 		std::string m_Error;
+		u64 m_ErrorRevision =
+			0; // shader result m_Error was last copied from, so a poll copies the text once (0 = none)
 	};
 
 	// The texture slot declarations that precede generated material HLSL (g_Texture0..3, prism_texture); exposed so other

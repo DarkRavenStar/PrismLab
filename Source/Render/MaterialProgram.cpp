@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "SDL3/SDL.h"
 #include "SDL3/SDL_gpu.h"
@@ -319,6 +320,7 @@ float4 prism_texture(uint slot, float2 uv)
 			}
 		}
 		program.m_Service = &service;
+		program.m_ErrorRevision = 0; // revisions are per service
 		program.m_Key = key;
 		program.m_WantsSurfaceDump = withDump;
 		const size_t slots = std::max<size_t>(params.size(), 1);
@@ -362,28 +364,40 @@ float4 prism_texture(uint slot, float2 uv)
 			return program.m_State;
 		}
 		Device& device = *program.m_Device;
-		material::ShaderResult results[PART_COUNT];
+		// This runs every frame, so it reads states and hashes only; blobs and error text are copied when they are new.
+		material::ShaderStatus statuses[PART_COUNT];
 		bool isCompiling = false;
-		bool hasFailed = false;
+		u32 failedPart = PART_COUNT; // the last failed part: its message is the one shown
 		bool hasChanged = false;
 		const u32 partCount = program.m_WantsSurfaceDump ? PART_COUNT : PART_DUMP_VERTEX;
 		for (u32 part = 0; part < partCount; ++part)
 		{
+			statuses[part] =
+				material::QueryShaderStatus(*program.m_Service, program.m_Key * PART_COUNT + part, TargetFor(device));
+			isCompiling |= statuses[part].m_State == material::ShaderState::COMPILING;
+			if (statuses[part].m_State == material::ShaderState::FAILED)
+			{
+				failedPart = part;
+			}
+			hasChanged |= statuses[part].m_State == material::ShaderState::READY &&
+				statuses[part].m_Hash != program.m_BlobHash[part];
+		}
+		const bool hasFailed = failedPart != PART_COUNT;
+		if (hasFailed && statuses[failedPart].m_Revision != program.m_ErrorRevision)
+		{
+			material::ShaderResult failed;
 			material::QueryShader
 			(
 				*program.m_Service,
-				program.m_Key * PART_COUNT + part,
+				program.m_Key * PART_COUNT + failedPart,
 				TargetFor(device),
-				&results[part]
+				&failed
 			);
-			isCompiling |= results[part].m_State == material::ShaderState::COMPILING;
-			if (results[part].m_State == material::ShaderState::FAILED)
+			if (failed.m_State == material::ShaderState::FAILED)
 			{
-				hasFailed = true;
-				program.m_Error = results[part].m_Error;
+				program.m_Error = std::move(failed.m_Error);
+				program.m_ErrorRevision = failed.m_Revision;
 			}
-			hasChanged |= results[part].m_State == material::ShaderState::READY &&
-				results[part].m_Hash != program.m_BlobHash[part];
 		}
 		if (isCompiling)
 		{
@@ -399,6 +413,22 @@ float4 prism_texture(uint slot, float2 uv)
 		{
 			program.m_State = core::IsNullHandle(program.m_LitPipeline) ? program.m_State : MaterialProgramState::READY;
 			return program.m_State;
+		}
+		// Something new to build from: now the blobs are copied.
+		material::ShaderResult results[PART_COUNT];
+		for (u32 part = 0; part < partCount; ++part)
+		{
+			material::QueryShader
+			(
+				*program.m_Service,
+				program.m_Key * PART_COUNT + part,
+				TargetFor(device),
+				&results[part]
+			);
+			if (results[part].m_Revision != statuses[part].m_Revision)
+			{
+				return program.m_State; // changed since the status query: the next poll starts over
+			}
 		}
 		DestroyPipelines(program);
 		program.m_LitVertexShader =

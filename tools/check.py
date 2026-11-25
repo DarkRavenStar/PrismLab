@@ -65,7 +65,8 @@ GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
 ENGINE = ROOT / "Engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-FORMAT_DIRS = ("Engine", "Source", "tests", "tools/metagen", "tools/codeformat", "docs/style")
+# tools/CodeFormat (the formatter submodule) is not listed: it keeps its own style; ensure_codeformat builds it and tools_step tests it.
+FORMAT_DIRS = ("Engine", "Source", "tests", "tools/metagen", "docs/style")
 FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules", "golden", "malformed")  # vendored code, build output and test data (formatter goldens, deliberately malformed inputs)
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
@@ -352,29 +353,31 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
     return cells, time.time() - start, "\n".join(failures + [t for t in extra_text if not t.startswith("---")]), note, step_seconds
 
 
-CODEFORMAT = ROOT / "tools" / "codeformat" / "build" / "msvc" / "Release" / "codeformat.exe"
+CODEFORMAT_FOLDER = ROOT / "tools" / "CodeFormat" / "formatter"  # the formatter inside the CodeFormat submodule (the submodule root also holds the VS Code extension)
+CODEFORMAT = CODEFORMAT_FOLDER / "build" / "msvc" / "Release" / "codeformat.exe"
 
 
 def ensure_codeformat():
-    """Builds the in-tree tools/codeformat (MSVC, Release) once into its own folder tools/codeformat/build/msvc, which
+    """Builds the formatter of the tools/CodeFormat submodule (MSVC, Release) once into tools/CodeFormat/formatter/build/msvc, which
     --clean-after leaves alone; later runs find the executable and build nothing.
     Returns (state, detail): state ok, skip (no MSVC to build it with) or fail (the build failed)."""
-    sources = [*(ROOT / "tools" / "codeformat").glob("src/*"), *(ROOT / "tools" / "codeformat").glob("tests/*.cpp"),
-               ROOT / "tools" / "codeformat" / "CMakeLists.txt"]
+    sources = [*CODEFORMAT_FOLDER.glob("src/*"), *CODEFORMAT_FOLDER.glob("tests/*.cpp"), CODEFORMAT_FOLDER / "CMakeLists.txt"]
     # A binary older than its sources is rebuilt (an old exe once hid a new pass: "unknown pass").
     if CODEFORMAT.exists() and all(path.stat().st_mtime <= CODEFORMAT.stat().st_mtime for path in sources if path.exists()):
         return "ok", ""
     info = TOOLCHAINS.resolve("msvc")
     if not info["found"]:
         return "skip", f"codeformat not built ({CODEFORMAT}) and MSVC is not available to build it: {info['detail']}"
-    folder = ROOT / "tools" / "codeformat"
+    folder = CODEFORMAT_FOLDER
     output = ""
-    for command in (["cmake", "--preset", "msvc"], ["cmake", "--build", "--preset", "msvc", "--config", "Release"]):
+    # The formatter looks for doctest two folders up from its own (its default fits a repository that holds it directly under tools/), so the folder is passed explicitly.
+    doctest = f"-DTOOLS_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
+    for command in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc", "--config", "Release"]):
         code, out = TOOLCHAINS.invoke("msvc", command, folder, info, STEP_TIMEOUT_SECONDS["build"])
         output += out
         if code != 0:
             write_log("codeformat", "build", output)
-            return "fail", "building tools/codeformat failed (build/check-logs/codeformat-build.log):\n" + "\n".join(output.strip().splitlines()[-15:])
+            return "fail", "building tools/CodeFormat/formatter failed (build/check-logs/codeformat-build.log):\n" + "\n".join(output.strip().splitlines()[-15:])
     write_log("codeformat", "build", output)
     return ("ok", "") if CODEFORMAT.exists() else ("fail", f"codeformat build finished but {CODEFORMAT} is missing")
 
@@ -449,7 +452,7 @@ def tools_step():
     if state != "ok":
         return (None if state == "skip" else 1), detail
     output, code, ran, skipped = "", 0, [], []
-    formatter = ROOT / "tools" / "codeformat"
+    formatter = CODEFORMAT_FOLDER
     result = run_limited(["ctest", "--test-dir", str(formatter / "build" / "msvc"), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure"])
     output += result.stdout + result.stderr
     code += result.returncode != 0
@@ -664,7 +667,7 @@ def main():
     parser.add_argument("--enforce-format", action="store_true",
                         help="a file that differs from the formatter's output fails the run (default: reported as WARN, exit code unchanged)")
     parser.add_argument("--format-clang-only", action="store_true",
-                        help="check formatting with clang-format alone; the default is clang-format then codeformat (tools/codeformat)")
+                        help="check formatting with clang-format alone; the default is clang-format then codeformat (tools/CodeFormat)")
     parser.add_argument("--require", default=None,
                         help="capabilities whose skip fails the run: gpu (a skipped GPU test on a Windows preset), dxc (no DXC at build time); "
                              "'none' for nothing. Default: gpu,dxc with --compilers all, else none")

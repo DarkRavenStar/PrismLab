@@ -21,7 +21,7 @@
 //
 // WHO CHECKS WHAT   (the last line of each rule is "Checked by: ...")
 //   clang-format: clang-format with tools/style/standard/.clang-format.
-//   codeformat: tools/codeformat, for what clang-format cannot express (rules in tools/style/standard/.codeformat).
+//   codeformat: tools/CodeFormat, for what clang-format cannot express (rules in tools/style/standard/.codeformat).
 //   review: review only, no tool yet.
 // ====================================================================================================================
 

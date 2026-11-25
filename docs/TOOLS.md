@@ -54,14 +54,18 @@ codeformat --check --clang-format Source/Editor/main.cpp     # exit 1 when a fil
 codeformat --list-passes
 ```
 
-`check.py` builds it once into `tools/codeformat/build/msvc` and runs it as the `format` step.
+`tools/CodeFormat` is a git submodule: run `git submodule update --init tools/CodeFormat` after a clone or checkout.
+`check.py` builds it once into `tools/CodeFormat/formatter/build/msvc` and runs it as the `format` step.
 Differences are a warning until `--enforce-format` is given.
-To build it yourself: `cd tools/codeformat`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
-The program is `tools/codeformat/build/msvc/Release/codeformat.exe`; it is not on `PATH`, so call it by that path or add its folder to `PATH`.
+To build it yourself: `cd tools/CodeFormat/formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
+The program is `tools/CodeFormat/formatter/build/msvc/Release/codeformat.exe`; it is not on `PATH`, so call it by that path or add its folder to `PATH`.
 `codeformat --server` keeps one process alive for editors.
-Read: [tools/codeformat/README.md](../tools/codeformat/README.md), [tools/style/README.md](../tools/style/README.md).
+Read: [tools/CodeFormat/formatter/README.md](../tools/CodeFormat/formatter/README.md), [tools/style/README.md](../tools/style/README.md).
 
 ## The VS Code extension
+
+The recommended extension is `codeformat.codeformat-cpp` (the Code Formatter extension, source in `tools/CodeFormat/vscode`; `.vscode/extensions.json`), whose settings are `codeformat.parts.format`, `.initializers`, `.syntax` and `.lint`.
+The older `tools/vscode/prismlab-cpp` stays in the tree for the PrismLab host tests; do not run both as formatters.
 
 `tools/vscode/prismlab-cpp` sits beside clangd and adds what the code style needs:
 

@@ -121,6 +121,8 @@ material::Query(*service, materialId, material::ShaderTarget::SPIRV, &r);
 material::ShaderServiceDestroy(service);
 ```
 
+- A per-frame poll calls `material::QueryShaderStatus` (state, hash and a revision that changes with every new result).
+  It calls `material::QueryShader`, which copies the blob and the error text, only when the status shows something new.
 - A new `Submit` for the same key and target supersedes the older one.
   Queued requests are dropped, and a running DXC process is terminated. The service polls every 2 ms.
 - Cache key: DXC binary (size and time), target, profile, entry, HLSL text.

@@ -151,6 +151,7 @@ namespace render
 		TextureHandle m_GraphTextures[MATERIAL_TEXTURE_SLOT_COUNT]; // the viewer owns them; empty slots read white
 		MaterialProgramState m_GraphState = MaterialProgramState::EMPTY;
 		std::string m_GraphError;
+		u64 m_GraphErrorRevision = 0; // shader result m_GraphError was last copied from (0 = none)
 	};
 
 	// Loads pbr.{VSModel,PSModel,VSShadow,PSShadow,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.

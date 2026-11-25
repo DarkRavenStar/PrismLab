@@ -29,7 +29,7 @@ Both files share these settings:
 ## Layout that needs codeformat
 
 clang-format cannot produce these.
-The [codeformat](../../codeformat/README.md) passes in [.codeformat](.codeformat) do.
+The [codeformat](../../CodeFormat/formatter/README.md) passes in [.codeformat](.codeformat) do.
 
 | Pass | Layout | What clang-format does instead |
 |---|---|---|
@@ -39,7 +39,7 @@ The [codeformat](../../codeformat/README.md) passes in [.codeformat](.codeformat
 | `blank-between-blocks` | one blank line after the closing `}` of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope (not before `else`, `case`, a closing brace or a preprocessor line) | keeps whatever blank lines exist |
 | `expand-initializer` | a designated initializer with 3 or more fields, or a nested one, is always multi-line; an N x N list of plain values (`matrix_size = 4`) is written one row per line | keeps it on one line if it fits |
 
-Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../codeformat/tests](../../codeformat/tests).
+Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../CodeFormat/formatter/tests](../../CodeFormat/formatter/tests).
 A rule for one operand per line in long conditions is not implemented.
 clang-format fills lines instead.
 

@@ -2,6 +2,7 @@
 // Proves the render systems are real users of the shared job system: results byte-equal to the serial reference at every
 // worker count and steal seed, and the job system's ParallelFor item counter moves by exactly the rows the system owns.
 // A system that looped on its own instead of calling ParallelFor would leave the counter at zero and fail here.
+#include <cmath>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -19,6 +20,16 @@ namespace
 	constexpr u32 SYSTEM_TEST_INSTANCE_COUNT = 20000; // several chunks of CULL_MINIMUM_ITEMS_PER_JOB rows
 	constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
 	constexpr u32 STEAL_SEEDS[] = { 1, 2, 3 };
+	// Below, at and just past the SIMD widths (4 and 8), a scalar tail after full steps, and tables of several cull chunks
+	// whose last chunk is not a whole step (a chunk that lost its first-row offset only shows from the second chunk on).
+	constexpr u32 CULL_TEST_COUNTS[] =
+	{
+		0, 1, 3, 4, 5, 7, 8, 9, 1000, CULL_MINIMUM_ITEMS_PER_JOB + 1, 3 * CULL_MINIMUM_ITEMS_PER_JOB + 5,
+	};
+	// The cull test's box: |x|, |y|, |z| <= this, grown by the radius. Centres are whole numbers and the radius is a half,
+	// so no sphere sits on a plane and every build (fused multiply-add or not) must give the same rows.
+	constexpr f32 CULL_TEST_BOX_HALF_SIZE = 10.0f;
+	constexpr f32 CULL_TEST_RADIUS = 0.5f;
 
 	bool SameItems(const std::vector<DrawItem>& a, const std::vector<DrawItem>& b)
 	{
@@ -57,7 +68,90 @@ namespace
 			DestroyStressScene(m_Scene);
 		}
 	};
+
+	// A table holding only the five columns the cull reads. The centres walk through and past the test box on every axis,
+	// and the pass masks cycle through none, forward only, depth only and both.
+	InstanceTable MakeCullTestTable(u32 count)
+	{
+		InstanceTable table;
+		for (u32 row = 0; row < count; ++row)
+		{
+			table.m_BoundsX.push_back(static_cast<f32>(static_cast<i32>(row * 7 % 31) - 15));
+			table.m_BoundsY.push_back(static_cast<f32>(static_cast<i32>(row * 5 % 27) - 13));
+			table.m_BoundsZ.push_back(static_cast<f32>(static_cast<i32>(row * 3 % 23) - 11));
+			table.m_BoundsRadius.push_back(CULL_TEST_RADIUS);
+			const u32 forward = (row & 1u) != 0 ? PassBit(PassType::FORWARD) : 0u;
+			const u32 depth = (row & 2u) != 0 ? PassBit(PassType::DEPTH) : 0u;
+			table.m_PassMask.push_back(forward | depth);
+		}
+		return table;
+	}
+
+	CullView MakeCullTestView(PassType pass)
+	{
+		CullView view;
+		for (u32 plane = 0; plane < 6; ++plane)
+		{
+			// Two planes per axis, the normals pointing into the box.
+			view.m_Frustum.m_Planes[plane][plane / 2] = (plane & 1u) != 0 ? -1.0f : 1.0f;
+			view.m_Frustum.m_Planes[plane][3] = CULL_TEST_BOX_HALF_SIZE;
+		}
+		view.m_Pass = pass;
+		return view;
+	}
+
+	// The expected rows worked out from the box itself, so the check does not depend on the culling code that the serial
+	// and the parallel path share.
+	std::vector<u32> ExpectedCullRows(const InstanceTable& table, PassType pass)
+	{
+		const f32 limit = CULL_TEST_BOX_HALF_SIZE + CULL_TEST_RADIUS;
+		std::vector<u32> rows;
+		for (u32 row = 0; row < InstanceRowCount(table); ++row)
+		{
+			const bool isInside = std::fabs(table.m_BoundsX[row]) <= limit &&
+				std::fabs(table.m_BoundsY[row]) <= limit && std::fabs(table.m_BoundsZ[row]) <= limit;
+			if (isInside && (table.m_PassMask[row] & PassBit(pass)) != 0)
+			{
+				rows.push_back(row);
+			}
+		}
+		return rows;
+	}
 } // namespace
+
+TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
+{
+	for (const u32 workers : WORKER_COUNTS)
+	{
+		jobs::JobSystem jobSystem(workers);
+		const RenderContext context{ .m_Jobs = &jobSystem };
+		// Reused across the counts, like a frame's scratch: rows of an earlier, larger table must not survive.
+		FrameScratch scratch;
+		std::vector<u32> serialRows;
+		std::vector<u32> parallelRows;
+		for (const u32 count : CULL_TEST_COUNTS)
+		{
+			const InstanceTable table = MakeCullTestTable(count);
+			// No row carries the SWATCH_ENTRY_SOURCE bit: that pass must come out empty.
+			for (const PassType pass : { PassType::FORWARD, PassType::DEPTH, PassType::SWATCH_ENTRY_SOURCE })
+			{
+				CAPTURE(workers);
+				CAPTURE(count);
+				CAPTURE(static_cast<u32>(pass));
+				const CullView view = MakeCullTestView(pass);
+				const std::vector<u32> expectedRows = ExpectedCullRows(table, pass);
+				CullInstances(table, view, serialRows);
+				CullSystem(context, table, view, scratch, parallelRows);
+				CHECK(serialRows == expectedRows);
+				CHECK(parallelRows == expectedRows);
+				if (count > 1 && pass != PassType::SWATCH_ENTRY_SOURCE)
+				{
+					CHECK_FALSE(expectedRows.empty()); // the comparisons above must compare something
+				}
+			}
+		}
+	}
+}
 
 TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 {

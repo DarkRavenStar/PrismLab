@@ -70,7 +70,7 @@ Learning guides under `docs/learn/` and the code they explain point at each othe
   If neither finds it you get an error message that names the setting.
   Nothing else is searched.
 - clang-format 19: looked up in the same order, with the setting `prismlabCpp.clangFormatPath`.
-- `codeformat` built from `tools/codeformat`, on `PATH` or set in `prismlabCpp.codeformatPath`. The four path settings are global and can be overridden per workspace or folder (scope machine-overridable).
+- `codeformat` built from `tools/CodeFormat`, on `PATH` or set in `prismlabCpp.codeformatPath`. The four path settings are global and can be overridden per workspace or folder (scope machine-overridable).
 - Compile flags: `compile_commands.json` or `compile_flags.txt` in a parent folder of the file, or in `prismlabCpp.compileCommandsDir`.
   The default is `-std=c++20`.
 

@@ -19,28 +19,29 @@ namespace render
 			return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
 		}
 
-		// Phase 1 of the cull for rows [begin, end): the library's branch-free test, writing the kept rows to slices[begin + k].
-		// Returns k.
+		// Phase 1 of the cull for rows [begin, end): core::CullSpheres (SIMD, the same test as the serial CullInstances),
+		// writing the kept rows to slices[begin + k]. Returns k.
 		u32 CullChunk(const InstanceTable& table, const CullView& view, u32 begin, u32 end, u32* slices)
 		{
-			const u32 passBit = PassBit(view.m_Pass);
-			const f32* planes = &view.m_Frustum.m_Planes[0][0];
-			const f32* x = table.m_BoundsX.data();
-			const f32* y = table.m_BoundsY.data();
-			const f32* z = table.m_BoundsZ.data();
-			const f32* radius = table.m_BoundsRadius.data();
-			const u32* mask = table.m_PassMask.data();
-			u32 kept = 0;
-			for (u32 i = begin; i < end; ++i)
+			// CullSpheres numbers the rows from the start of the arrays it is given, so it gets the columns offset to `begin`
+			// and the rows are shifted back to table rows afterwards. It writes only inside the chunk's own slice (it needs
+			// room for end - begin entries), so chunks do not touch each other's output.
+			u32* slice = slices + begin;
+			const u32 kept = core::CullSpheres
+			(
+				view.m_Frustum,
+				table.m_BoundsX.data() + begin,
+				table.m_BoundsY.data() + begin,
+				table.m_BoundsZ.data() + begin,
+				table.m_BoundsRadius.data() + begin,
+				table.m_PassMask.data() + begin,
+				PassBit(view.m_Pass),
+				end - begin,
+				slice
+			);
+			for (u32 k = 0; k < kept; ++k)
 			{
-				bool inside = (mask[i] & passBit) != 0;
-				for (u32 p = 0; p < 6; ++p)
-				{
-					const f32* plane = planes + p * 4;
-					inside &= (plane[0] * x[i] + plane[1] * y[i] + plane[2] * z[i] + plane[3] + radius[i]) >= 0.0f;
-				}
-				slices[begin + kept] = i;
-				kept += inside ? 1u : 0u;
+				slice[k] += begin;
 			}
 			return kept;
 		}
@@ -53,7 +54,11 @@ namespace render
 
 	u32 CullMinimumItemsPerJob(u32 count, u32 threadCount)
 	{
-		return ChooseMinimumItemsPerJob(count, threadCount, CULL_MINIMUM_ITEMS_PER_JOB, CULL_CHUNKS_PER_THREAD);
+		const u32 rows =
+			ChooseMinimumItemsPerJob(count, threadCount, CULL_MINIMUM_ITEMS_PER_JOB, CULL_CHUNKS_PER_THREAD);
+		// Whole SIMD steps: every chunk then starts where the serial CullSpheres call starts a step, so a row goes through
+		// the vector lanes or the scalar tail in both alike (they may round differently where multiply-add is fused).
+		return (rows + core::simd::STREAM_WIDTH - 1) / core::simd::STREAM_WIDTH * core::simd::STREAM_WIDTH;
 	}
 
 	void CullSystem(

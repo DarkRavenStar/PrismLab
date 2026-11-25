@@ -32,7 +32,7 @@ WHAT IT CHANGES
     Line endings and indentation are kept; files are read and written as UTF-8 without newline translation. A file that mixes
     CRLF and LF is not touched and is reported.
     Not touched: ThirdParty/ and thirdparty/ folders, build folders, .git, .tooling, tools/metagen/tests and
-    tools/codeformat/tests (golden files), tools/style/examples and expected (formatter goldens), tools/vscode.
+    tools/CodeFormat (the submodule), tools/style/examples and expected (formatter goldens), tools/vscode.
 
 USAGES
     Called by: tools/check.py (lint step: `--selftest` and `--check`), by hand after the rule or a module list changed, and by
@@ -92,7 +92,7 @@ GENERATED_QUOTE_SUFFIX = ".category.inl"
 SKIP_COMPONENTS = ("ThirdParty", "thirdparty", ".git", ".tooling", "node_modules")
 # Repository-relative prefixes (forward slashes) that are never rewritten: golden files and tool fixtures.
 SKIP_PREFIXES = (
-    "tools/metagen/tests/", "tools/codeformat/tests/", "tools/style/examples/", "tools/style/expected/", "tools/vscode/",
+    "tools/metagen/tests/", "tools/CodeFormat/", "tools/style/examples/", "tools/style/expected/", "tools/vscode/",
 )
 EXTENSIONS = (".h", ".hpp", ".cpp", ".inl", ".c", ".cc", ".mm")
 
@@ -392,7 +392,7 @@ def selftest():
             failures.append("mixed line endings were not reported")
         # skipped places
         for rel, skipped in (("Engine/Ui/ThirdParty/freetype/a.h", True), ("thirdparty/sdl/a.h", True), ("build/x.cpp", True),
-                             ("tools/codeformat/build/msvc/x.cpp", True), ("tools/metagen/tests/golden/x.h", True),
+                             ("tools/CodeFormat/formatter/build/msvc/x.cpp", True), ("tools/metagen/tests/golden/x.h", True),
                              ("Engine/Core/Hash.h", False), ("Source/Render/builder/a.h", False)):
             if is_skipped(rel) != skipped:
                 failures.append(f"is_skipped({rel}) != {skipped}")

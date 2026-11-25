@@ -5,7 +5,7 @@ Developer tools of the PrismLab repository.
 ## Programs
 
 - `metagen`: code generator for reflection and tables ([README](metagen/README.md)).
-- `codeformat`: C++ formatter and formatting server ([README](codeformat/README.md)).
+- `codeformat`: C++ formatter and formatting server ([README](CodeFormat/formatter/README.md)).
 - `vscode/prismlab-cpp`: VS Code extension with designated-initializer helpers and formatting ([README](vscode/prismlab-cpp/README.md)).
 - `style`: the coding standard the formatter follows.
 
@@ -27,7 +27,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   A new combination is one more line in `matrix.tsv`; the header of the script has the exit codes.
 - `check.py`: configure, build, test, smoke run and manifest check per compiler, plus the format check.
   It prints a matrix of the results.
-  - The format check builds `tools/codeformat` once, into `tools/codeformat/build/msvc`.
+  - The format check builds `tools/CodeFormat` once, into `tools/CodeFormat/formatter/build/msvc`.
     `--clean-after` keeps that build.
     Files that differ are a WARN line.
     `--enforce-format` makes them fail the run.

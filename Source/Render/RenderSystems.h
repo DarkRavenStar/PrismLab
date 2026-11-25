@@ -40,7 +40,8 @@ namespace render
 	constexpr u32 SORT_PASS_COUNT = (64 + SORT_BITS_PER_PASS - 1) / SORT_BITS_PER_PASS;
 	constexpr u32 SORT_MAX_CHUNKS = 64;
 
-	// Rows per cull job for a table of `count` rows on `threadCount` threads (tests use it to predict the chunk count).
+	// Rows per cull job for a table of `count` rows on `threadCount` threads, a multiple of core::simd::STREAM_WIDTH
+	// (tests use it to predict the chunk count).
 	u32 CullMinimumItemsPerJob(u32 count, u32 threadCount);
 
 	// Same result as CullInstances (rows in table order). Two phases: each chunk compacts its rows into its own slice, the

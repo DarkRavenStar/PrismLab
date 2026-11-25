@@ -176,7 +176,9 @@ namespace render
 			u32 m_BufferSlotMetadata = 0;
 		};
 
-		// State recorded per stage between draws: what is bound, and whether the descriptor sets must be rebuilt.
+		// State recorded per stage between draws: what is bound, and whether the descriptor sets must be bound again. A
+		// bind call sets the resource flag only when a bound handle changes; a pipeline change, a new pass and the
+		// destruction of a bound resource set it too.
 		struct StageBindings
 		{
 			BufferHandle m_StorageBuffers[MAX_BOUND_STORAGE_BUFFERS];
@@ -285,6 +287,10 @@ namespace render
 			u32 m_PassAttachmentCount = 0;
 			u32 m_GraphicsPipeline = INVALID_BINDLESS_INDEX; // slot of the bound pipeline
 			u32 m_ComputePipeline = INVALID_BINDLESS_INDEX;
+			// Handle generations of the two bound pipelines: slot and generation together tell a rebind of the same pipeline
+			// from a new pipeline created in a destroyed one's slot. Meaningful only while the slot above is valid.
+			u32 m_GraphicsPipelineGeneration = 0;
+			u32 m_ComputePipelineGeneration = 0;
 			StageBindings m_Stages[3]; // vertex, fragment, compute
 			BufferHandle m_ComputeReadWrite[MAX_BOUND_STORAGE_BUFFERS];
 			u32 m_ComputeReadWriteCount = 0;
@@ -416,7 +422,8 @@ namespace render
 		void BeginVulkanPlannedBarriers(Device& device);
 		void EndVulkanPlannedBarriers(Device& device);
 		void RecordVulkanTransitions(Device& device, const ResourceTransition* transitions, u32 count);
-		// Purges cached descriptor sets that name the resource (packed handle); called when it is destroyed.
+		// Purges cached descriptor sets that name the resource (packed handle), empties the stage and compute
+		// read-write slots that hold it and marks their stages dirty; called when it is destroyed.
 		void ForgetCachedSets(VulkanDevice& vk, u64 packedResource);
 	} // namespace vulkan
 } // namespace render
