@@ -1,7 +1,9 @@
 // Source/Render/ModelAsset.h
 // A loaded 3D model as plain data (host-free): triangle primitives, metallic-roughness materials, decoded images and a flat list of
-// instances (one per mesh node, with the node's world transform). It is what the glTF importer (GltfImport.h) produces and what the
-// renderer registers into its tables (RegisterModel); nothing here knows about glTF or the GPU.
+// instances (one per primitive of each mesh node, with the node's world transform). The glTF importer (GltfImport.h)
+// produces it. The model viewer (ViewerSetModel) uploads it into its own buffers, textures and draw list, and
+// CreateModelShowcase copies it into the renderer's mesh, material and instance tables. Nothing here knows about glTF
+// or the GPU.
 #pragma once
 
 #include <span>

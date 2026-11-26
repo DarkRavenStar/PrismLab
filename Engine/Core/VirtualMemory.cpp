@@ -4,6 +4,7 @@
 #include "Core/VirtualMemory.h"
 
 #include <cstddef>
+#include <cstdint>
 
 #include "Core/Allocator.h"
 
@@ -19,6 +20,16 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
+
+namespace
+{
+	// True when `size`, rounded up to whole pages, neither wraps u64 nor passes the size_t the system calls take (a
+	// 32-bit target would cut it and map far less than was asked for).
+	bool FitsAddressSpace(u64 size, u64 pageSize)
+	{
+		return size <= static_cast<u64>(SIZE_MAX) - (pageSize - 1);
+	}
+} // namespace
 
 namespace core
 {
@@ -39,6 +50,11 @@ namespace core
 
 	void* ReserveVirtualMemory(u64 size)
 	{
+		if (!FitsAddressSpace(size, GetPageSize()))
+		{
+			return nullptr;
+		}
+
 		const u64 bytes = AlignUp(size ? size : 1, GetPageSize());
 #if defined(_WIN32)
 		return VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE, PAGE_NOACCESS);
@@ -50,6 +66,11 @@ namespace core
 
 	bool CommitVirtualMemory(void* memory, u64 size)
 	{
+		if (!FitsAddressSpace(size, GetPageSize()))
+		{
+			return false;
+		}
+
 		const u64 bytes = AlignUp(size, GetPageSize());
 #if defined(_WIN32)
 		return VirtualAlloc(memory, static_cast<SIZE_T>(bytes), MEM_COMMIT, PAGE_READWRITE) != nullptr;
@@ -60,6 +81,11 @@ namespace core
 
 	bool DecommitVirtualMemory(void* memory, u64 size)
 	{
+		if (!FitsAddressSpace(size, GetPageSize()))
+		{
+			return false;
+		}
+
 		const u64 bytes = AlignUp(size, GetPageSize());
 #if defined(_WIN32)
 		return VirtualFree(memory, static_cast<SIZE_T>(bytes), MEM_DECOMMIT) != 0;
@@ -85,6 +111,13 @@ namespace core
 		mapping = GuardedMapping{};
 		const u64 pageSize = GetPageSize(); // 4 KB, or 16 KB on some arm64
 		const u64 guardSize = guardPageCount * pageSize;
+		// The guard pages and the rounded usable bytes together must fit as well.
+		if (!FitsAddressSpace(usableSize, pageSize) ||
+			guardSize > static_cast<u64>(SIZE_MAX) - AlignUp(usableSize ? usableSize : 1, pageSize))
+		{
+			return false;
+		}
+
 		const u64 usableBytes = AlignUp(usableSize ? usableSize : 1, pageSize);
 		const u64 totalSize = guardSize + usableBytes;
 #if defined(_WIN32)

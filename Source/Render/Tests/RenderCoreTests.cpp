@@ -241,6 +241,67 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 	DestroyMeshTable(meshes);
 }
 
+TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
+{
+	MeshTable meshes = CreateMeshTable(4);
+	const MeshHandle removed = AddMesh(meshes, MakeMesh(MeshShape::CUBE));
+	MaterialTable materials = CreateMaterialTable(4);
+	const MaterialHandle material = AddMaterial(materials, {});
+	InstanceTable instances;
+	const u32 stale = AddInstance
+	(
+		instances,
+		meshes,
+		{
+			.m_Mesh = removed,
+			.m_Material = material,
+			.m_WorldFromLocal = core::Affine{},
+		}
+	);
+
+	// The next mesh takes the freed slot, so only the generation tells the two apart.
+	CHECK(RemoveMesh(meshes, removed));
+	const MeshHandle replacement = AddMesh(meshes, MakeMesh(MeshShape::SPHERE));
+	REQUIRE(replacement.m_Index == removed.m_Index);
+	const u32 live = AddInstance
+	(
+		instances,
+		meshes,
+		{
+			.m_Mesh = replacement,
+			.m_Material = material,
+			.m_WorldFromLocal = core::Affine{},
+		}
+	);
+	ClearDirty(instances.m_DirtyRows);
+	HideInstancesOfRemovedMeshes(instances, meshes);
+
+	FrameScratch scratch;
+	DrawList stream;
+	FrameStats stats;
+	PrepareDrawStream(instances, materials, MakeTestView(), scratch, stream, stats);
+	REQUIRE(stream.m_InstanceRows.size() == 1);
+	CHECK(stream.m_InstanceRows[0] == live);
+
+	// The GPU kernels read the cull records, which are uploaded for dirty rows only.
+	std::vector<RowRange> dirtyRanges;
+	CollectDirtyRanges(instances.m_DirtyRows, InstanceRowCount(instances), dirtyRanges);
+	CHECK_FALSE(dirtyRanges.empty());
+	CullRecordGpu records[2] = {};
+	PackCullRecords(instances, { 0, 2 }, records);
+	CHECK(records[stale].m_PassMask == 0);
+	CHECK(records[live].m_PassMask == PassBit(PassType::FORWARD));
+
+	// The hidden row still belongs to its owner, who frees it once.
+	CHECK(LiveInstanceCount(instances) == 2);
+	RemoveInstance(instances, stale);
+	RemoveInstance(instances, stale);
+	CHECK(LiveInstanceCount(instances) == 1);
+	CHECK(instances.m_FreeRows.size() == 1);
+	DestroyMaterialTable(materials);
+	DestroyMeshTable(meshes);
+}
+
 TEST_CASE("RemovedRowsAreReused")
 {
 	MeshTable meshes = CreateMeshTable(4);

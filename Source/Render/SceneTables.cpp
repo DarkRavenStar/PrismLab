@@ -132,6 +132,7 @@ namespace render
 		ReleaseRange(table.m_FreeIndices, { record->m_FirstIndex, record->m_IndexCount });
 		core::FreeHandle(table.m_Pool, handle);
 		++table.m_GeometryVersion;
+		++table.m_RemovalCount;
 		return true;
 	}
 
@@ -267,11 +268,13 @@ namespace render
 
 	void RemoveInstance(InstanceTable& table, u32 row)
 	{
-		if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
+		// The generation says whether the row is free; the pass mask cannot, a hidden row has mask 0 as well.
+		if (row >= InstanceRowCount(table) || table.m_MeshGeneration[row] == 0)
 		{
 			return;
 		}
 		table.m_PassMask[row] = 0;
+		table.m_MeshGeneration[row] = 0;
 		table.m_BoundsRadius[row] = 0.0f;
 		table.m_FreeRows.push_back(row);
 		MarkDirty(table.m_DirtyRows, row);
@@ -339,6 +342,24 @@ namespace render
 				MarkDirty(table.m_DirtyRows, row);
 			}
 		}
+	}
+
+	void HideInstancesOfRemovedMeshes(InstanceTable& table, const MeshTable& meshes)
+	{
+		if (table.m_SeenMeshRemovalCount == meshes.m_RemovalCount)
+		{
+			return;
+		}
+
+		for (u32 row = 0; row < InstanceRowCount(table); ++row)
+		{
+			if (table.m_PassMask[row] != 0 && FindInstanceMesh(table, meshes, row) == nullptr)
+			{
+				table.m_PassMask[row] = 0;
+				MarkDirty(table.m_DirtyRows, row);
+			}
+		}
+		table.m_SeenMeshRemovalCount = meshes.m_RemovalCount;
 	}
 
 	u32 LiveInstanceCount(const InstanceTable& table)

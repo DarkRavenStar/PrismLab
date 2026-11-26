@@ -72,6 +72,24 @@ TEST_CASE("HeapAndPageAllocatorsAlign")
 	Free(PageAllocator(), pages, GetPageSize(), 1);
 }
 
+TEST_CASE("PageAllocatorRefusesSizesThatWrapWhenRoundedToPages")
+{
+	// Rounded up to whole pages, these sizes pass the end of size_t (and of u64 on a 64-bit target) and come out as a
+	// few bytes or none: the request must fail instead of handing out a tiny block.
+	const Allocator pages = PageAllocator();
+	const u64 sizes[] =
+	{
+		~u64{ 0 },
+		~u64{ 0 } - 1,
+		MAX_ALLOCATION_BYTES - (GetPageSize() - 1) + 1,
+	};
+	for (const u64 size : sizes)
+	{
+		CHECK(Allocate(pages, size, 1) == nullptr);
+		CHECK(AllocateZeroed(pages, size, 1) == nullptr);
+	}
+}
+
 TEST_CASE("AllocationSizesBeyondSizeTAreRejected")
 {
 	// On a 32-bit build a size such as 4 GiB + 4 used to pass the u64 overflow guard and then be truncated to 4 bytes by the
@@ -184,6 +202,60 @@ TEST_CASE("VirtualArenaCommitsOnDemandAndDecommits")
 	u8* again = static_cast<u8*>(AllocateFromArena(arena, 1ull << 20, 16));
 	REQUIRE(again);
 	CHECK(again[100] == 0); // recommitted pages are zero
+	DestroyArena(arena);
+}
+
+TEST_CASE("VirtualMemoryRefusesSizesBeyondTheAddressSpace")
+{
+	// Rounded up to whole pages these sizes wrap, or pass size_t: every call must fail instead of mapping a few bytes.
+	const u64 pageSize = GetPageSize();
+	const u64 sizes[] =
+	{
+		~u64{ 0 },
+		~u64{ 0 } - pageSize + 2,
+	};
+	u8* base = static_cast<u8*>(ReserveVirtualMemory(pageSize));
+	REQUIRE(base);
+	for (const u64 size : sizes)
+	{
+		CHECK(ReserveVirtualMemory(size) == nullptr);
+		CHECK_FALSE(CommitVirtualMemory(base, size));
+		CHECK_FALSE(DecommitVirtualMemory(base, size));
+
+		GuardedMapping mapping;
+		CHECK_FALSE(MapGuardedMemory(size, 1, mapping));
+		CHECK(mapping.m_Base == nullptr);
+
+		Arena arena = CreateVirtualArena(size);
+		CHECK(arena.m_Base == nullptr);
+		CHECK(arena.m_Capacity == 0);
+		DestroyArena(arena);
+	}
+	CHECK(ReleaseVirtualMemory(base, pageSize));
+}
+
+TEST_CASE("DecommitArenaKeepsEveryPageForAKeepSizeThatWouldWrap")
+{
+	Arena arena = CreateVirtualArena(16ull << 20);
+	REQUIRE(arena.m_Base);
+	u8* data = static_cast<u8*>(AllocateFromArena(arena, 1ull << 20, 16));
+	REQUIRE(data);
+	data[0] = 7;
+	const u64 committed = arena.m_CommittedSize;
+
+	// "Keep more than there is" keeps everything. Rounded up to the commit granularity these sizes wrap to 0.
+	const u64 keepSizes[] =
+	{
+		~u64{ 0 },
+		~u64{ 0 } - ARENA_COMMIT_GRANULARITY + 2,
+	};
+	for (const u64 keepSize : keepSizes)
+	{
+		DecommitArena(arena, keepSize);
+		REQUIRE(arena.m_CommittedSize == committed); // stops here: the used bytes would be unreadable below
+	}
+
+	CHECK(data[0] == 7);
 	DestroyArena(arena);
 }
 

@@ -192,6 +192,14 @@ namespace
 		{
 			return nullptr; // would need over-reservation; no caller needs more than a page
 		}
+
+		// Above this the round-up to whole pages wraps u64 (or no longer fits size_t on a 32-bit target, where the cast in
+		// the operating system call would cut it), and the caller would get a block far smaller than it asked for.
+		if (size > core::MAX_ALLOCATION_BYTES - (pageSize - 1))
+		{
+			return nullptr;
+		}
+
 		const u64 bytes = core::AlignUp(size ? size : 1, pageSize);
 		void* memory = core::ReserveVirtualMemory(bytes);
 		if (memory && !core::CommitVirtualMemory(memory, bytes))

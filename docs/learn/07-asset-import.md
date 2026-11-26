@@ -38,7 +38,7 @@ flowchart TB
         m4 -->|"DescribeGraph"| m3
         m3 -->|"ExportMaterialX"| m5[".mtlx text"]
     end
-    g7 --> up["texture upload and mesh tables<br/>(guides 1 and 5)"]
+    g7 --> up["model viewer upload, or<br/>mesh and material tables<br/>(guides 1 and 5)"]
 ```
 
 ## A small example
@@ -79,8 +79,9 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 - [`ImportParsed`](../../Source/Render/GltfImport.cpp#L889) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L479) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
 - [`ImportPrimitive`](../../Source/Render/GltfImport.cpp#L569) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
-- The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L74), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
-  The viewer turns them into [mesh and material table rows](01-dod-tables-and-handles.md) and GPU textures.
+- The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L76), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
+  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L584) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
+  [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L36) is the path into the [mesh, material and instance tables](01-dod-tables-and-handles.md): a mesh per primitive and materials with colour, metallic and roughness only, no textures.
 - The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GltfImportTests.cpp#L244), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GltfImportTests.cpp#L178), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GltfImportTests.cpp#L271).
 
 ### MaterialX

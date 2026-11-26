@@ -231,7 +231,8 @@ namespace render
 			u32 m_QueueFamilies[2] = {}; // graphics, compute: concurrent sharing for buffers when they differ
 			u32 m_QueueFamilyCount = 1;
 			// Errors and warnings reported by the validation layer since creation. Atomic: the layer calls back on the thread that
-			// made the Vulkan call, and pipelines may be built on loader threads.
+			// made the Vulkan call. Pipelines are created on the recording thread today; creating them on other threads would
+			// also need a lock around the device's pipeline pools and set layouts, which have none.
 			std::atomic<u32> m_ValidationMessages{ 0 };
 			bool m_HasDebugUtils = false; // VK_EXT_debug_utils enabled on this instance (names and labels)
 

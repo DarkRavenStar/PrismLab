@@ -70,9 +70,9 @@ Out of memory is a value, not an exception: `CreateHandlePool` returns an empty 
 
 A table is a pool plus the columns that go with it.
 Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/SceneTables.h#L71)).
-The instance table is the SOA example: [`InstanceTable`](../../Source/Render/SceneTables.h#L131) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
+The instance table is the SOA example: [`InstanceTable`](../../Source/Render/SceneTables.h#L134) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
-- [`AddInstance`](../../Source/Render/SceneTables.cpp#L234) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
+- [`AddInstance`](../../Source/Render/SceneTables.cpp#L235) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
 - [`CullInstances`](../../Source/Render/Cull.cpp#L56) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 

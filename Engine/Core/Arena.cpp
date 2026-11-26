@@ -113,9 +113,11 @@ namespace core
 	Arena CreateVirtualArena(u64 reserveSize)
 	{
 		Arena arena;
-		const u64 bytes = AlignUp(reserveSize ? reserveSize : 1, GetPageSize());
-		arena.m_Base = static_cast<u8*>(ReserveVirtualMemory(bytes));
-		arena.m_Capacity = arena.m_Base ? bytes : 0;
+		// The size is rounded after the reservation succeeds: a size that cannot be rounded to whole pages is refused there,
+		// and rounding it first would wrap to a one-page arena of capacity 0.
+		const u64 requested = reserveSize ? reserveSize : 1;
+		arena.m_Base = static_cast<u8*>(ReserveVirtualMemory(requested));
+		arena.m_Capacity = arena.m_Base ? AlignUp(requested, GetPageSize()) : 0;
 		arena.m_OwnsMemory = arena.m_Base != nullptr;
 		arena.m_IsVirtual = arena.m_Base != nullptr;
 		return arena;
@@ -198,7 +200,10 @@ namespace core
 		{
 			return;
 		}
-		u64 keep = AlignUp(arena.m_UsedSize > keepSize ? arena.m_UsedSize : keepSize, ARENA_COMMIT_GRANULARITY);
+		const u64 wanted = arena.m_UsedSize > keepSize ? arena.m_UsedSize : keepSize;
+		// Limited to the reservation before the round-up: a keepSize near the top of u64 would wrap to 0 and decommit
+		// every page, the used ones included.
+		u64 keep = AlignUp(wanted < arena.m_Capacity ? wanted : arena.m_Capacity, ARENA_COMMIT_GRANULARITY);
 		if (keep > arena.m_Capacity)
 		{
 			keep = arena.m_Capacity;

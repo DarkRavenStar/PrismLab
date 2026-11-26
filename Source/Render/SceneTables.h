@@ -83,14 +83,17 @@ namespace render
 		std::vector<GeometryChange> m_GeometryChanges; // oldest first, at most MAX_GEOMETRY_CHANGES
 		u32 m_ChangeLogBaseVersion =
 			0; // a mirror at this version or later can catch up from the log; an older one uploads everything
+		u32 m_RemovalCount =
+			0; // meshes removed so far: an instance table that saw fewer may still draw rows of a removed mesh
 	};
 
 	MeshTable CreateMeshTable(u32 capacity = MAX_MESHES);
 	void DestroyMeshTable(MeshTable& table);
 	// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends.
 	MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data);
-	// Frees the slot and returns the vertex and index ranges to the free lists. Instances still using the handle are rejected
-	// by AddInstance/SetTransform from then on (stale handle); removing them is the caller's job. False for a stale handle.
+	// Frees the slot and returns the vertex and index ranges to the free lists. Instances still using the handle are
+	// rejected by AddInstance/SetTransform from then on (stale handle) and hidden by HideInstancesOfRemovedMeshes;
+	// removing them is the caller's job. False for a stale handle.
 	bool RemoveMesh(MeshTable& table, MeshHandle handle);
 
 	// ------------------------------------------------------------------------------------------------ materials
@@ -138,10 +141,13 @@ namespace render
 		std::vector<u32> m_PassMask; // 0 = row is free (or hidden)
 		std::vector<core::Affine> m_WorldFromLocal;
 		std::vector<u32> m_Mesh; // index into MeshTable::m_Pool
-		std::vector<u32> m_MeshGeneration; // generation of that mesh handle: tells a removed mesh from its slot's next one
+		// Generation of that mesh handle: tells a removed mesh from its slot's next one. 0 (never issued): the row is free.
+		// (A mask of 0 cannot say that: a hidden row has it too.)
+		std::vector<u32> m_MeshGeneration;
 		std::vector<u32> m_Material; // index into MaterialTable::m_Pool
 		std::vector<u32> m_FreeRows;
 		DirtyRows m_DirtyRows;
+		u32 m_SeenMeshRemovalCount = 0; // MeshTable::m_RemovalCount at the last HideInstancesOfRemovedMeshes
 	};
 
 	struct InstanceDesc
@@ -172,6 +178,11 @@ namespace render
 		const core::Affine* worldFromLocal,
 		u32 count
 	);
+	// Clears the pass mask of every row whose mesh was removed and marks those rows dirty, so that no cull (CPU or GPU)
+	// draws them with the mesh that takes the slot next. The rows stay the caller's until RemoveInstance. Call it after
+	// RemoveMesh and before culling or uploading the table (RenderScene does); it returns at once when no mesh was
+	// removed since the last call. A table follows one MeshTable.
+	void HideInstancesOfRemovedMeshes(InstanceTable& table, const MeshTable& meshes);
 	u32 LiveInstanceCount(const InstanceTable& table);
 
 	// ------------------------------------------------------------------------------------------------ GPU records

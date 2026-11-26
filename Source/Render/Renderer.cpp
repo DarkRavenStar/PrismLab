@@ -339,6 +339,9 @@ namespace render
 			return false;
 		}
 
+		// Before either cull path reads the table: rows of a removed mesh would draw the mesh that took its slot.
+		HideInstancesOfRemovedMeshes(instances, meshes);
+
 		// The culling path of this frame: GPU when asked for (and available), or when AUTO and the scene is big enough.
 		// AUTO's threshold is the measured crossover (BENCHMARKS.md); the CPU (DOD) path wins below it and is the only path on mobile.
 		const bool usesGpuCulling = renderer.m_IsGpuCullingReady &&
