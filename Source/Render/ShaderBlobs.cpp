@@ -33,21 +33,19 @@ namespace render
 		return true;
 	}
 
-	bool ReadShaderBlobPair(
+	bool ReadShaderBlobForBackend(
 		const char* directory,
 		const char* shader,
 		const char* entry,
+		bool usesSpirv,
 		std::vector<u8>& spirv,
 		std::vector<u8>& dxil
 	)
 	{
+		spirv.clear();
+		dxil.clear();
 		char name[MAX_BLOB_PATH_LENGTH];
-		std::snprintf(name, sizeof name, "%s.%s.spv", shader, entry);
-		if (!ReadShaderBlob(directory, name, spirv))
-		{
-			return false;
-		}
-		std::snprintf(name, sizeof name, "%s.%s.dxil", shader, entry);
-		return ReadShaderBlob(directory, name, dxil);
+		std::snprintf(name, sizeof name, "%s.%s.%s", shader, entry, usesSpirv ? "spv" : "dxil");
+		return ReadShaderBlob(directory, name, usesSpirv ? spirv : dxil);
 	}
 }  // namespace render

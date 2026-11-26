@@ -164,6 +164,7 @@ They test a sphere against six planes, the same test as `CullInstances`.
 They count the visible instances per mesh.
 They prefix-sum the counts into one indexed indirect draw per mesh slot.
 They scatter the visible rows into that layout.
+The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (4 bytes per row), and the scatter kernel only places the row there.
 The forward pass then issues all draws with one `DrawIndexedIndirectCount` (`vkCmdDrawIndexedIndirectCount` on native Vulkan with the `indirect-count` tier, `SDL_DrawGPUIndexedPrimitivesIndirect` on SDL GPU).
 The CPU never sees the visible set, and only a few hundred bytes of counters come back for the statistics.
 It is a capability tier, and the CPU path is the default:
@@ -175,7 +176,7 @@ const render::GpuCullingProbe probe = render::ProbeGpuCulling(device, shaderDir)
 ```
 
 `prismlab_render --scene stress --cull cpu|gpu|auto` runs either path.
-`prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one.
+`prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
 [BENCHMARKS.md](BENCHMARKS.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
 The probe never recommends the GPU path on mobile platforms.
@@ -305,7 +306,8 @@ When DXC is missing the build passes `--allow-missing`, so it prints SKIP and ex
 Entry points are declared in the HLSL header as `// shader: VSMain vs`.
 GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGpu`, `MaterialGpu`, `CullRecordGpu`, `MeshRecordGpu` in [SceneTables.h](SceneTables.h), `DrawIndexedArguments` in [Device.h](Device.h)) are written by metagen to `GpuStructs.hlsli` in the build folder, and `Forward.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `compile_shaders.py --include-dir`).
 Shader members keep the C++ names (`instance.m_Row0`).
-One reader, [ShaderBlobs.h](ShaderBlobs.h) (`ReadShaderBlob`, `ReadShaderBlobPair`), loads every compiled blob for the renderer, culler, particles, model viewer and text.
+One reader, [ShaderBlobs.h](ShaderBlobs.h) (`ReadShaderBlob`, `ReadShaderBlobForBackend`), loads every compiled blob for the renderer, culler, particles, model viewer and text.
+The culler, particles, model viewer and text renderer read only the format the device's backend takes (`UsesSpirvShaders`); the forward renderer's `LoadShaderBlobs` reads both.
 `Forward.hlsl` is the fixed shader, used when no compiled material is bound.
 
 ### Vulkan binding attributes (`[[vk::binding(0, 2)]]`)
@@ -475,9 +477,9 @@ Texture registers of the model pixel shader:
 - `t8..t12`: specular, specular colour, clearcoat, clearcoat roughness, clearcoat normal.
 
 That makes 13 samplers (`PbrRegisterOfSlot`).
-Loading: `ViewerSetModel(viewer, model, &jobSystem)` builds the mip chains of the images that stay RGBA8 as one task per image (`BuildModelMipChains`).
-An image that is block compressed gets no such chain, because the compressor builds its own.
-If compression fails, the viewer builds the RGBA8 chain then.
+Loading: `ViewerSetModel(viewer, model, &jobSystem)` prepares the images one after the other, each right before its upload (`PrepareModelImage`, [TextureCache.h](TextureCache.h)), so it holds the prepared pixels of one image at a time.
+An image the device takes in a block format is loaded from the cache or compressed, with the blocks in parallel.
+Only an image that stays RGBA8 (compression off, no codec, not whole blocks, or a failed compression) gets an RGBA8 mip chain (`BuildImageMipChain`), with the rows of each level in parallel.
 GPU uploads stay serial because they record into the device's copy pass.
 
 Vertex streams: the second UV and tangent streams hold only the primitives that have the attribute (`BuildModelVertexStreams`).
@@ -792,13 +794,13 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 | `prismlab_render_ui_tests` | the stats panel draws a headless ImGui frame | apps build |
 | `prismlab_render_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | the preview image matches the stored PNG within tolerance, and the frame graph plan of that frame is asserted (1 render pass, 262144 attachment bytes) | needs a GPU and compiled shaders, else SKIP (exit 77) |
 | `prismlab_render_material_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | per fixture (orange metal, checker + Fresnel, the full node set, an image texture; parameters and baked), the generated HLSL on the GPU equals the CPU interpreter (`material::Interpret`) at 1024 points, all 13 surface fields; a parameter edit without recompile follows; a negative control proves the comparison can fail; the lit preview draws; texture slot 0 returns the CPU bilinear sample; the editor feed (`SyncMaterial`: recompile on a new version, values only without a compile, a broken text keeps the last good pipeline) and `EditorPreview` (one texture, renders only on change) | needs metagen (host builds), DXC, a GPU, else SKIP (77) |
-| `prismlab_render_gpu_cull_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | GPU culling equals the CPU: visible count, per-mesh counts and row sets, offsets, indirect arguments, the GPU-written draw count; empty cases | needs a GPU and the compute culling shaders, else SKIP (77) |
+| `prismlab_render_gpu_cull_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | GPU culling equals the CPU: visible count, per-mesh counts and row sets, offsets, indirect arguments, the GPU-written draw count; the row sets of both occlusion phases with a depth test that hides nothing; empty cases | needs a GPU and the compute culling shaders, else SKIP (77) |
 | `prismlab_render_tests` (frame graph prepare) | a culled pass's prepare never runs; two prepares must overlap on two threads (fails if the work runs on the caller's own loop); one job per surviving prepare, also for passes merged into one render pass; no job system runs them in plan order | host-free, every compiler |
 | `prismlab_render_frame_prepare_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | through `ExecuteFrameGraph`: job count, culled pass costs nothing, prepares finish before the first command, recording in plan order on the device thread; `RenderScene`'s CPU path builds its draw stream in the `Forward` prepare job | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_golden_vulkan_without_<tier>`, `prismlab_render_gpu_cull_vulkan_without_<tier>`, `prismlab_render_occlusion_vulkan_without_<tier>`, `prismlab_render_viewer_{lights,alpha,coat}_golden_vulkan_without_all` | native Vulkan with one tier (or all) forced off gives the same image, the same culling result and the same occlusion result | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_caps_vulkan` | the capability report of the native backend prints | needs a Vulkan 1.3 GPU, else SKIP (77) |
-| `prismlab_render_executor_tests` | [Tests/FrameGraphExecutorTests.cpp](Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported; [Tests/ViewerPictureHashTests.cpp](Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs | host-free, apps build |
-| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it once and keeps the data pushed before; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU, else SKIP (77) |
+| `prismlab_render_executor_tests` | [Tests/FrameGraphExecutorTests.cpp](Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported; [Tests/ViewerPictureHashTests.cpp](Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format | host-free, apps build |
+| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it once, keeps the data pushed before, and a dispatch recorded before the growth still reads its constants; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU, else SKIP (77) |
 | `prismlab_render_stress_bench` | the stress path runs end to end | any machine |
 
 Manual test: run `prismlab_render --preview out.png` on each backend and look at the image.

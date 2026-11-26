@@ -198,7 +198,7 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobPair(directory, "Pbr", entry, spirv, dxil))
+			if (!ReadShaderBlobForBackend(directory, "Pbr", entry, UsesSpirvShaders(device), spirv, dxil))
 			{
 				return {};
 			}
@@ -309,46 +309,28 @@ namespace render
 		}
 
 		// A model image with a full mip chain, compressed to the best format the device samples (BC7/BC5/BC4, ASTC 4x4;
-		// TextureCompression.h) through the cache directory when the viewer has one. Images that stay RGBA8 are uploaded level
-		// by level from `preparedChain` (BuildModelMipChains). An image chosen for compression has an empty prepared chain; its
-		// RGBA8 chain is built here only when compression fails.
+		// TextureCompression.h) through the cache directory when the viewer has one; an image that stays RGBA8 is uploaded level
+		// by level. Its prepared pixels (PrepareModelImage) are freed on return.
 		TextureHandle CreateImageTexture(
 			ModelViewer& viewer,
 			const ModelImage& image,
-			const ImageMipChain& preparedChain,
 			TextureRole role,
 			jobs::JobSystem* jobs
 		)
 		{
-			const TextureCodecSupport support = ViewerCodecSupport(viewer);
-			const TextureFormat format =
-				ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
-			if (IsBlockCompressed(format))
+			const PreparedModelImage prepared = PrepareModelImage
+			(
+				viewer.m_TextureCacheDirectory,
+				image,
+				role,
+				ViewerCodecSupport(viewer),
+				{ .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs }
+			);
+			if (!prepared.m_Compressed.m_Levels.empty())
 			{
-				const CompressOptions options = { .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs };
-				CompressedTexture compressed;
-				if (LoadOrCompressTexture
-					(
-						viewer.m_TextureCacheDirectory,
-						image.m_Rgba.data(),
-						image.m_Width,
-						image.m_Height,
-						role,
-						format,
-						options,
-						compressed,
-						nullptr
-					))
-				{
-					return CreateTextureFromCompressed(*viewer.m_Device, compressed, "ModelImage");
-				}
+				return CreateTextureFromCompressed(*viewer.m_Device, prepared.m_Compressed, "ModelImage");
 			}
-			ImageMipChain fallbackChain;
-			if (preparedChain.m_Levels.empty())
-			{
-				fallbackChain = BuildImageMipChain(image);
-			}
-			const ImageMipChain& chain = preparedChain.m_Levels.empty() ? fallbackChain : preparedChain;
+			const ImageMipChain& chain = prepared.m_MipChain;
 			const TextureHandle texture = CreateTexture
 			(
 				*viewer.m_Device,
@@ -672,12 +654,7 @@ namespace render
 				{ .m_DebugName = "ViewerZeroStream", .m_Size = zeroBytes, .m_Usage = BUFFER_USAGE_VERTEX }
 			);
 		}
-		// CPU work before the frame starts: mip chains only for the images that will be uploaded as RGBA8 (the compressor
-		// builds its own), one task per image when the app gave a job system.
 		const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
-		const std::vector<u8> isUncompressed =
-			FindUncompressedModelImages(model, imageRoles, ViewerCodecSupport(viewer));
-		const std::vector<ImageMipChain> mipChains = BuildModelMipChains(model, isUncompressed, jobs);
 		if (!BeginFrame(device))
 		{
 			return false;
@@ -715,7 +692,7 @@ namespace render
 			const ModelImage& image = model.m_Images[i];
 			if (!image.m_Rgba.empty())
 			{
-				imageTextures[i] = CreateImageTexture(viewer, image, mipChains[i], imageRoles[i], jobs);
+				imageTextures[i] = CreateImageTexture(viewer, image, imageRoles[i], jobs);
 				viewer.m_ModelTextures.push_back(imageTextures[i]);
 			}
 		}

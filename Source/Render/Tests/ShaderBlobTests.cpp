@@ -1,0 +1,75 @@
+// Source/Render/Tests/ShaderBlobTests.cpp
+// Host-free tests of the shader blob reader (ShaderBlobs.h): only the file of the backend's format is read. The files
+// are short made-up bytes in a folder of the system's temporary directory; no device is created.
+#include <cstdio>
+#include <filesystem>
+#include <random>
+#include <string>
+#include <system_error>
+#include <vector>
+
+#include "doctest/doctest.h"
+
+#include "Render/Device.h"
+#include "Render/ShaderBlobs.h"
+
+using namespace render;
+
+namespace
+{
+	bool WriteBytes(const std::filesystem::path& path, const std::vector<u8>& bytes)
+	{
+		std::FILE* file = std::fopen(path.string().c_str(), "wb");
+		if (file == nullptr)
+		{
+			return false;
+		}
+		const bool isWritten = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+		return std::fclose(file) == 0 && isWritten;
+	}
+} // namespace
+
+TEST_CASE("ShaderBlobsReadOnlyTheFormatOfTheBackend")
+{
+	// A folder of this run only: two runs at once, or a folder somebody else made, are left alone.
+	std::random_device entropy;
+	const std::filesystem::path directory =
+		std::filesystem::temp_directory_path() / ("prismlab_shader_blob_test_" + std::to_string(entropy()));
+	std::error_code ignored;
+	REQUIRE(std::filesystem::create_directory(directory, ignored));
+	const std::vector<u8> spirvBytes = { 1, 2, 3, 4 };
+	const std::vector<u8> dxilBytes = { 5, 6 };
+	REQUIRE(WriteBytes(directory / "Both.Entry.spv", spirvBytes));
+	REQUIRE(WriteBytes(directory / "Both.Entry.dxil", dxilBytes));
+	REQUIRE(WriteBytes(directory / "SpirvOnly.Entry.spv", spirvBytes));
+	const std::string folder = directory.string();
+
+	// What the vectors held before is gone, also in the one that gets no file.
+	std::vector<u8> spirv = { 9 };
+	std::vector<u8> dxil = { 9 };
+	CHECK(ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", true, spirv, dxil));
+	CHECK(spirv == spirvBytes);
+	CHECK(dxil.empty());
+	CHECK(ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", false, spirv, dxil));
+	CHECK(spirv.empty());
+	CHECK(dxil == dxilBytes);
+
+	// Only the needed file has to exist.
+	CHECK(ReadShaderBlobForBackend(folder.c_str(), "SpirvOnly", "Entry", true, spirv, dxil));
+	CHECK(spirv == spirvBytes);
+	CHECK(!ReadShaderBlobForBackend(folder.c_str(), "SpirvOnly", "Entry", false, spirv, dxil));
+	CHECK((spirv.empty() && dxil.empty()));
+	std::filesystem::remove_all(directory, ignored);
+}
+
+TEST_CASE("ShaderFormatFollowsTheBackendAndItsDriver")
+{
+	Device device;
+	device.m_Backend = DeviceBackend::VULKAN;
+	CHECK(UsesSpirvShaders(device));
+	device.m_Backend = DeviceBackend::SDL_GPU;
+	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "vulkan");
+	CHECK(UsesSpirvShaders(device));
+	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "direct3d12");
+	CHECK(!UsesSpirvShaders(device));
+}

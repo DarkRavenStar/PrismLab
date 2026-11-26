@@ -30,7 +30,7 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobPair(directory, "MsdfText", entry, spirv, dxil))
+			if (!ReadShaderBlobForBackend(directory, "MsdfText", entry, UsesSpirvShaders(device), spirv, dxil))
 			{
 				return {};
 			}

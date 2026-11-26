@@ -102,6 +102,12 @@ namespace core
 		MARK_UNUSED(size);
 		return VirtualFree(memory, 0, MEM_RELEASE) != 0; // the size must be 0 with MEM_RELEASE
 #else
+		// A size that wraps or is cut when rounded would unmap only the first pages of the reservation.
+		if (!FitsAddressSpace(size, GetPageSize()))
+		{
+			return false;
+		}
+
 		return munmap(memory, static_cast<size_t>(AlignUp(size ? size : 1, GetPageSize()))) == 0;
 #endif
 	}

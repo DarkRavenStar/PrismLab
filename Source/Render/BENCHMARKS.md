@@ -119,6 +119,7 @@ It checks that:
 - The indirect arguments (instance count, first instance) are the same per mesh.
 - For every mesh the set of visible rows is the same, not only the count.
 - A pass nobody draws in, an empty frustum and removed rows agree as well.
+- With a depth test that hides nothing, the rows of both occlusion phases agree mesh by mesh.
 The visible counts in the table differ by a handful: 2519 against 2522, 220720 against 220811.
 Spheres exactly on a frustum plane are decided by float rounding, since the GPU fuses multiply-add.
 It is not a different rule.
@@ -139,7 +140,7 @@ It is not a different rule.
     Material is a per-instance id, so draws still merge by mesh, but front-to-back ordering for early-z is lost.
   - A non-deterministic order inside each mesh bucket.
   - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
-  - An extra culling table on the GPU, 32 bytes per instance.
+  - An extra culling table on the GPU, 32 bytes per instance, and 4 bytes per instance for its position in its mesh bucket.
 - Mobile: not tested on a device.
   The CPU path is the default on Android, OpenHarmony and iOS, and the probe never recommends the GPU path there.
   The reasons to expect trouble are the non-zero `first_instance` in indirect draws, slow storage-buffer loads on tile GPUs and atomics throughput.

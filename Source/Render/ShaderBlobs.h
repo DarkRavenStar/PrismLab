@@ -13,12 +13,15 @@ namespace render
 	// Reads `<directory>/<fileName>` whole into `out` (replacing its contents). False, with `out` untouched, when the file cannot be read.
 	bool ReadShaderBlob(const char* directory, const char* fileName, std::vector<u8>& out);
 
-	// Reads the SPIR-V and DXIL blobs of one entry point: `<directory>/<shader>.<entry>.spv` and `.dxil`
-	// (for example shader "Particles", entry "CSSimulate"). False when either is missing.
-	bool ReadShaderBlobPair(
+	// Reads the blob of one entry point that a backend takes (usesSpirv: UsesSpirvShaders, Device.h):
+	// `<directory>/<shader>.<entry>.spv` into `spirv`, or `.dxil` into `dxil` (for example shader "Particles", entry
+	// "CSSimulate"). The other vector is emptied and its file is not opened, so both can be handed to a shader or compute
+	// pipeline description. False when the needed file is missing.
+	bool ReadShaderBlobForBackend(
 		const char* directory,
 		const char* shader,
 		const char* entry,
+		bool usesSpirv,
 		std::vector<u8>& spirv,
 		std::vector<u8>& dxil
 	);

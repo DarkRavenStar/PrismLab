@@ -35,8 +35,20 @@ namespace render
 	constexpr u32 CULL_KERNEL_COUNT = 5; // reset, count, offsets, scatter, history
 	constexpr u32 CULL_PHASE_KERNEL_COUNT = 4; // the first four run per phase, the history kernel once after phase 2
 	constexpr u32 CULL_OUTPUT_SET_COUNT = 2; // phase 1 (or the single phase) and phase 2
-	// After counts / cursors / offsets: total, frustum count, not-occluded count, draw count (the count buffer of the indirect draw).
+	// The state buffer of an output set, in u32 words: one count per mesh slot, one offset per mesh slot, then the extra words
+	// (the draw count is the count buffer of the indirect draw). Shaders/Cull.hlsl holds the same numbers.
+	constexpr u32 CULL_STATE_WORDS_PER_SLOT = 2; // count, offset
 	constexpr u32 CULL_STATE_EXTRA_WORDS = 4;
+	constexpr u32 CULL_STATE_TOTAL = 0; // the extra words, counted from the end of the offsets
+	constexpr u32 CULL_STATE_FRUSTUM_COUNT = 1;
+	constexpr u32 CULL_STATE_NOT_OCCLUDED_COUNT = 2;
+	constexpr u32 CULL_STATE_DRAW_COUNT = 3;
+
+	// Where the extra word `word` (CULL_STATE_TOTAL ...) is in a state buffer; with CULL_STATE_EXTRA_WORDS, the word count.
+	constexpr u32 GpuCullStateExtraWord(u32 meshSlotCount, u32 word)
+	{
+		return meshSlotCount * CULL_STATE_WORDS_PER_SLOT + word;
+	}
 
 	// Which culling path a frame uses. AUTO = the GPU path only when the probe recommends it and the scene is big enough to pay
 	// for it (GPU_CULL_MIN_INSTANCES, from BENCHMARKS.md); the CPU path is the default everywhere and the only one on mobile.
@@ -88,7 +100,7 @@ namespace render
 	// What one phase produces: the counters, the compacted rows and the indirect draws.
 	struct GpuCullOutputs
 	{
-		BufferHandle m_State; // counts, cursors, offsets per mesh slot, then total, frustum count, not-occluded count
+		BufferHandle m_State; // counts and offsets per mesh slot, then the extra words (CULL_STATE_TOTAL ...)
 		BufferHandle m_VisibleRows; // visible instance rows, grouped per mesh
 		BufferHandle m_DrawArguments; // one SDL_GPUIndexedIndirectDrawCommand per mesh slot
 	};
@@ -113,6 +125,9 @@ namespace render
 		GpuCullOutputs
 			m_Outputs[CULL_OUTPUT_SET_COUNT]; // [0]: the single phase or phase 1, [1]: phase 2 (created on demand)
 		BufferHandle m_History; // one u32 per instance row: 1 = drawn / visible last frame (zeroed when created)
+		// One u32 per instance row: the row's position in its mesh's bucket, kept by the count kernel for the scatter kernel of
+		// the same phase. The phases run one after the other, so they share it.
+		BufferHandle m_BucketPositions;
 		TextureHandle m_DummyLevel; // 1x1 R32F bound to pyramid slots nobody reads
 		u32 m_RecordCapacity = 0; // rows
 		u32 m_MeshSlotCount = 0;

@@ -246,6 +246,11 @@ namespace render
 		return GetBackendName(device.m_Backend, device.m_Capabilities.m_Driver);
 	}
 
+	bool UsesSpirvShaders(const Device& device)
+	{
+		return IsVulkan(device) || IsDriver(device, "vulkan");
+	}
+
 	u32 GetValidationMessageCount(const Device& device)
 	{
 		return device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr
@@ -712,7 +717,7 @@ namespace render
 			}
 			return handle;
 		}
-		const bool useSpirv = IsDriver(device, "vulkan");
+		const bool useSpirv = UsesSpirvShaders(device);
 		const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
 		const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
 		if (code == nullptr || size == 0)
@@ -906,7 +911,7 @@ namespace render
 			}
 			return handle;
 		}
-		const bool useSpirv = IsDriver(device, "vulkan");
+		const bool useSpirv = UsesSpirvShaders(device);
 		const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
 		const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
 		if (code == nullptr || size == 0)

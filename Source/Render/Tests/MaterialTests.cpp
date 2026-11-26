@@ -279,7 +279,6 @@ TEST_CASE("ParallelImageDecodingGivesTheSameModel")
 
 TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 {
-	ModelAsset model;
 	ModelImage image;
 	image.m_Width = 4;
 	image.m_Height = 2;
@@ -288,45 +287,46 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	{
 		image.m_Rgba[i] = static_cast<u8>(i * 8);
 	}
-	model.m_Images.push_back(image);
-	model.m_Images.push_back(ModelImage{}); // an image that did not decode has an empty chain
-	ModelImage third = image;
-	third.m_Width = 2;
-	third.m_Height = 4;
-	model.m_Images.push_back(third);
 
-	const std::vector<u8> allImages = { 1, 1, 1 };
-	const std::vector<ImageMipChain> serial = BuildModelMipChains(model, allImages, nullptr);
-	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
-	const std::vector<ImageMipChain> parallel = BuildModelMipChains(model, allImages, &jobSystem);
-	REQUIRE((serial.size() == 3 && parallel.size() == 3));
-	REQUIRE(serial[0].m_Levels.size() == 3); // 4 x 2, 2 x 1, 1 x 1
-	CHECK((serial[0].m_Widths[1] == 2 && serial[0].m_Heights[1] == 1 && serial[0].m_Widths[2] == 1));
-	CHECK(serial[1].m_Levels.empty());
-	for (size_t i = 0; i < 3; ++i)
-	{
-		CHECK(serial[i].m_Levels == parallel[i].m_Levels);
-	}
+	const ImageMipChain serial = BuildImageMipChain(image);
+	REQUIRE(serial.m_Levels.size() == 3); // 4 x 2, 2 x 1, 1 x 1
+	CHECK((serial.m_Widths[1] == 2 && serial.m_Heights[1] == 1 && serial.m_Widths[2] == 1));
 	// Level 1 pixel 0 is the rounded mean of the four source pixels (0,0) (1,0) (0,1) (1,1) per channel.
-	const std::vector<u8>& level0 = serial[0].m_Levels[0];
+	const std::vector<u8>& level0 = serial.m_Levels[0];
 	const u32 expected = (level0[0] + level0[4] + level0[16] + level0[20] + 2) / 4;
-	CHECK(serial[0].m_Levels[1][0] == expected);
+	CHECK(serial.m_Levels[1][0] == expected);
 	// Level 0 is the image itself, and level 2 is made from level 1 (2 x 1: the edge row is read twice).
 	CHECK(level0 == image.m_Rgba);
-	const std::vector<u8>& level1 = serial[0].m_Levels[1];
+	const std::vector<u8>& level1 = serial.m_Levels[1];
 	const u32 expectedLast = (2u * level1[0] + 2u * level1[4] + 2) / 4;
-	CHECK(serial[0].m_Levels[2][0] == expectedLast);
+	CHECK(serial.m_Levels[2][0] == expectedLast);
+	CHECK(BuildImageMipChain(ModelImage{}).m_Levels.empty()); // an image that did not decode has an empty chain
 
-	// Only the flagged images get a chain; a short flag list leaves the images past its end without one.
-	const std::vector<u8> thirdImage = { 0, 0, 1 };
-	const std::vector<ImageMipChain> onlyThird = BuildModelMipChains(model, thirdImage, &jobSystem);
-	REQUIRE(onlyThird.size() == 3);
-	CHECK((onlyThird[0].m_Levels.empty() && onlyThird[1].m_Levels.empty()));
-	CHECK(onlyThird[2].m_Levels == serial[2].m_Levels);
-	for (const ImageMipChain& chain : BuildModelMipChains(model, {}, nullptr))
+	// Tall enough that level 1 is filtered by several jobs, with an odd width and height.
+	ModelImage tall;
+	tall.m_Width = 5;
+	tall.m_Height = MIP_ROWS_PER_JOB * 8 + 3;
+	tall.m_Rgba.resize(static_cast<size_t>(tall.m_Width) * tall.m_Height * 4);
+	for (size_t i = 0; i < tall.m_Rgba.size(); ++i)
 	{
-		CHECK(chain.m_Levels.empty());
+		tall.m_Rgba[i] = static_cast<u8>(i * 7 + i / 31);
 	}
+	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
+	const ImageMipChain tallSerial = BuildImageMipChain(tall);
+	const ImageMipChain tallParallel = BuildImageMipChain(tall, &jobSystem);
+	CHECK(tallSerial.m_Levels == tallParallel.m_Levels);
+	CHECK(tallSerial.m_Widths == tallParallel.m_Widths);
+	CHECK(tallSerial.m_Heights == tallParallel.m_Heights);
+	// The last pixel of level 1 (a row of the last job), from its four source pixels.
+	REQUIRE(tallParallel.m_Levels.size() > 1);
+	const u32 lastX = tall.m_Width / 2 - 1;
+	const u32 lastY = tall.m_Height / 2 - 1;
+	const size_t upperLeft = (static_cast<size_t>(lastY * 2) * tall.m_Width + lastX * 2) * 4;
+	const size_t lowerLeft = upperLeft + static_cast<size_t>(tall.m_Width) * 4;
+	const u32 expectedTall = (tall.m_Rgba[upperLeft] + tall.m_Rgba[upperLeft + 4] + tall.m_Rgba[lowerLeft] +
+		tall.m_Rgba[lowerLeft + 4] + 2u) / 4;
+	const size_t lastPixel = (static_cast<size_t>(lastY) * (tall.m_Width / 2) + lastX) * 4;
+	CHECK(tallParallel.m_Levels[1][lastPixel] == expectedTall);
 }
 
 TEST_CASE("ModelVertexStreamsStoreOnlyTheAttributesAPrimitiveHas")

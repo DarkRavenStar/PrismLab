@@ -439,6 +439,9 @@ namespace render
 	bool CreateDevice(Device& device, const DeviceDesc& desc);
 	void DestroyDevice(Device& device);
 	const char* GetBackendName(const Device& device);
+	// True when CreateShader and CreateComputePipeline take the SPIR-V blob of a description (both Vulkan paths), false when
+	// they take the DXIL blob (SDL GPU on Direct3D 12).
+	bool UsesSpirvShaders(const Device& device);
 
 	BufferHandle CreateBuffer(Device& device, const BufferDesc& desc);
 	void DestroyBuffer(Device& device, BufferHandle handle);

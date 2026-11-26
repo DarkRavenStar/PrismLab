@@ -83,7 +83,7 @@ namespace render
 		std::vector<GeometryChange> m_GeometryChanges; // oldest first, at most MAX_GEOMETRY_CHANGES
 		u32 m_ChangeLogBaseVersion =
 			0; // a mirror at this version or later can catch up from the log; an older one uploads everything
-		u32 m_RemovalCount =
+		u64 m_RemovalCount =
 			0; // meshes removed so far: an instance table that saw fewer may still draw rows of a removed mesh
 	};
 
@@ -147,7 +147,7 @@ namespace render
 		std::vector<u32> m_Material; // index into MaterialTable::m_Pool
 		std::vector<u32> m_FreeRows;
 		DirtyRows m_DirtyRows;
-		u32 m_SeenMeshRemovalCount = 0; // MeshTable::m_RemovalCount at the last HideInstancesOfRemovedMeshes
+		u64 m_SeenMeshRemovalCount = 0; // MeshTable::m_RemovalCount at the last HideInstancesOfRemovedMeshes
 	};
 
 	struct InstanceDesc

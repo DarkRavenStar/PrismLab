@@ -29,10 +29,10 @@ if(PRISMLAB_BUILD_APPS)
         target_include_directories(prismlab_render_ui_tests PRIVATE ${PRISMLAB_RENDER_SOURCE_DIRECTORY})
     endif()
     # Host-free tests of what the GPU library does without a device: the frame graph executor's plan walk (imported
-    # textures only) and the model viewer's picture hash.
+    # textures only), the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp ViewerPictureHashTests.cpp LIBS prismlab::render_gpu
+            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu
         )
     endif()
 

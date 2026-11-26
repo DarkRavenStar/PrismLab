@@ -1,12 +1,15 @@
 // Source/Render/Tests/GpuCullTest.cpp
 // The GPU-driven tier against the CPU path: for the stress scene, the compute culling must produce the same visible
 // set as render::CullInstances, the same per-mesh counts, offsets that are the prefix sum of those counts, and one indirect
-// draw per mesh slot that points at its bucket. Also a pass-mask filter and an empty view.
+// draw per mesh slot that points at its bucket. The same per mesh for the rows of both occlusion phases (with a depth test
+// that hides nothing). Also a pass-mask filter and an empty view.
 //   prismlab_render_gpu_cull_gpu_tests [--backend direct3d12|vulkan] [--instances N]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <vector>
 
 #include "GpuTestSupport.h"
@@ -52,6 +55,186 @@ namespace
 		const bool done = EndFrame(device, {}, nullptr);
 		out = DecodeGpuCull(culler, rawReadback);
 		return recorded && done;
+	}
+
+	// The occlusion phases here run with a depth bias no stored depth can exceed, so the Hi-Z test hides nothing and every set
+	// is known from the frustum and the history alone. What the pyramid hides is OcclusionGpuTest.cpp's subject.
+	constexpr f32 HIDES_NOTHING_DEPTH_BIAS = 1e9f;
+	constexpr u32 UNREAD_DEPTH_SIZE = 64; // depth buffer size the phases are told; no level texture is bound
+	constexpr u32 LEFT_PLANE = 0; // core::Frustum: left, right, bottom, top, near, far
+	// A sphere this close to just touching a plane may be decided differently by the CPU's and the GPU's float rounding. Far
+	// above the rounding of a distance in this scene, far below the distance between instances.
+	constexpr f32 PLANE_ROUNDING_MARGIN = 1e-4f;
+	constexpr f32 PLANE_SHIFT = 4.0f * PLANE_ROUNDING_MARGIN;
+	constexpr u32 PLANE_SHIFT_TRIES = 64;
+
+	// True when a live row's sphere is within the margin of just touching `plane` (normal x, y, z and distance).
+	bool HasSphereTouchingPlane(const InstanceTable& instances, const f32 (&plane)[4])
+	{
+		for (u32 row = 0; row < InstanceRowCount(instances); ++row)
+		{
+			const f32 distance = plane[0] * instances.m_BoundsX[row] + plane[1] * instances.m_BoundsY[row] +
+				plane[2] * instances.m_BoundsZ[row] + plane[3];
+			if (instances.m_PassMask[row] != 0 &&
+				std::abs(distance + instances.m_BoundsRadius[row]) < PLANE_ROUNDING_MARGIN)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// One occlusion frame without drawing: phase 1, phase 2, then the history kernel; `out` holds the two output sets.
+	bool RunOcclusionCull(
+		Device& device,
+		GpuCuller& culler,
+		const StressScene& scene,
+		const CullView& view,
+		GpuCullReadback (&out)[CULL_OUTPUT_SET_COUNT]
+	)
+	{
+		if (!BeginFrame(device))
+		{
+			return false;
+		}
+		GpuCullPyramid pyramid;
+		pyramid.m_LevelCount = 1;
+		pyramid.m_DepthWidth = UNREAD_DEPTH_SIZE;
+		pyramid.m_DepthHeight = UNREAD_DEPTH_SIZE;
+		pyramid.m_DepthBias = HIDES_NOTHING_DEPTH_BIAS;
+		const std::vector<RowRange> noDirtyRanges;
+		bool isRecorded =
+			UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
+		FlushUploads(device);
+		isRecorded = isRecorded && RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_1, nullptr) &&
+			RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_2, &pyramid) &&
+			RecordGpuCullHistory(culler, view, pyramid);
+		GpuCullReadbackBytes rawReadbacks[CULL_OUTPUT_SET_COUNT];
+		for (u32 set = 0; set < CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
+		{
+			QueueGpuCullReadback(culler, rawReadbacks[set], set);
+		}
+		const bool isDone = EndFrame(device, {}, nullptr);
+		for (u32 set = 0; set < CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
+		{
+			out[set] = DecodeGpuCull(culler, rawReadbacks[set]);
+		}
+		return isRecorded && isDone;
+	}
+
+	// True when the result holds exactly `expectedRows` (ascending), each in the bucket of its mesh, with the draw arguments of
+	// that bucket.
+	bool IsSameVisibleSet(
+		const GpuCullReadback& result,
+		const InstanceTable& instances,
+		const std::vector<u32>& expectedRows
+	)
+	{
+		const size_t meshSlotCount = result.m_Counts.size();
+		if (result.m_Total != expectedRows.size() || result.m_Visible.size() != expectedRows.size() ||
+			result.m_Offsets.size() != meshSlotCount || result.m_DrawInstanceCounts.size() != meshSlotCount)
+		{
+			return false;
+		}
+		std::vector<std::vector<u32>> expectedPerMesh(meshSlotCount);
+		for (const u32 row : expectedRows)
+		{
+			if (instances.m_Mesh[row] >= meshSlotCount)
+			{
+				return false;
+			}
+			expectedPerMesh[instances.m_Mesh[row]].push_back(row);
+		}
+		u32 running = 0;
+		for (size_t meshSlot = 0; meshSlot < meshSlotCount; ++meshSlot)
+		{
+			const u32 count = static_cast<u32>(expectedPerMesh[meshSlot].size());
+			if (result.m_Counts[meshSlot] != count || result.m_Offsets[meshSlot] != running ||
+				result.m_DrawInstanceCounts[meshSlot] != count || result.m_DrawFirstInstances[meshSlot] != running)
+			{
+				return false;
+			}
+			std::vector<u32> bucket
+			(
+				result.m_Visible.begin() + running,
+				result.m_Visible.begin() + running + count
+			);
+			std::sort(bucket.begin(), bucket.end()); // the order inside a bucket is not deterministic; the set is
+			if (bucket != expectedPerMesh[meshSlot])
+			{
+				return false;
+			}
+			running += count;
+		}
+		return true;
+	}
+
+	// The sets of both occlusion phases against the CPU cull. A first frame sees a narrower view and writes its history, so in
+	// the second frame the full view's buckets are split between phase 1 (the narrow view's rows) and phase 2 (the others).
+	void CheckOcclusionPhaseSets(
+		Device& device,
+		const char* shaderDirectory,
+		const StressScene& scene,
+		const CullView& view
+	)
+	{
+		CullView narrowView = view;
+		f32 (&movedPlane)[4] = narrowView.m_Frustum.m_Planes[LEFT_PLANE];
+		movedPlane[3] = 0.0f; // the left plane moved from the eye to the lattice's centre
+		// Stepped on until no sphere just touches it: float rounding must not decide a row of an exact comparison.
+		for (u32 attempt = 0;
+			 attempt < PLANE_SHIFT_TRIES && HasSphereTouchingPlane(scene.m_Instances, movedPlane);
+			 ++attempt)
+		{
+			movedPlane[3] += PLANE_SHIFT;
+		}
+		Check(!HasSphereTouchingPlane(scene.m_Instances, movedPlane), "no sphere just touches the moved plane");
+		std::vector<u32> allRows;
+		std::vector<u32> narrowRows;
+		CullInstances(scene.m_Instances, view, allRows);
+		CullInstances(scene.m_Instances, narrowView, narrowRows);
+		std::vector<u32> otherRows;
+		std::set_difference
+		(
+			allRows.begin(),
+			allRows.end(),
+			narrowRows.begin(),
+			narrowRows.end(),
+			std::back_inserter(otherRows)
+		);
+		Check
+		(
+			!narrowRows.empty() && !otherRows.empty() && narrowRows.size() + otherRows.size() == allRows.size(),
+			"the narrower view keeps a part of the full view's rows"
+		);
+
+		GpuCuller culler; // its own: the history starts empty
+		if (!CreateGpuCuller(culler, device, shaderDirectory))
+		{
+			Check(false, "culler for the occlusion phases created");
+			return;
+		}
+		GpuCullReadback first[CULL_OUTPUT_SET_COUNT];
+		Check(RunOcclusionCull(device, culler, scene, narrowView, first), "occlusion frame with an empty history");
+		Check(IsSameVisibleSet(first[0], scene.m_Instances, {}), "phase 1 with an empty history draws nothing");
+		Check
+		(
+			IsSameVisibleSet(first[1], scene.m_Instances, narrowRows),
+			"phase 2 draws the CPU's visible rows, mesh by mesh"
+		);
+		GpuCullReadback second[CULL_OUTPUT_SET_COUNT];
+		Check(RunOcclusionCull(device, culler, scene, view, second), "occlusion frame with a partial history");
+		Check
+		(
+			IsSameVisibleSet(second[0], scene.m_Instances, narrowRows),
+			"phase 1 draws the rows of the history, mesh by mesh"
+		);
+		Check
+		(
+			IsSameVisibleSet(second[1], scene.m_Instances, otherRows),
+			"phase 2 draws the other visible rows, mesh by mesh"
+		);
+		DestroyGpuCuller(culler);
 	}
 
 	// Per-instance materials through both paths: the 32 material variants of the stress scene are chosen per instance by the
@@ -338,6 +521,8 @@ int main(int argc, char** argv)
 		RunGpuCull(device, culler, scene, emptyView, emptyReadback) && emptyReadback.m_Total == 0,
 		"an empty frustum draws nothing"
 	);
+
+	CheckOcclusionPhaseSets(device, shaderDirectory, scene, view);
 
 	// Rows removed on the CPU leave the GPU result too (mask 0).
 	for (u32 row = 0; row < instanceCount; row += 3)

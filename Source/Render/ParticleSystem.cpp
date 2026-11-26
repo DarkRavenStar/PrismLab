@@ -51,7 +51,7 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobPair(directory, "Particles", entry, spirv, dxil))
+			if (!ReadShaderBlobForBackend(directory, "Particles", entry, UsesSpirvShaders(device), spirv, dxil))
 			{
 				return {};
 			}
@@ -80,7 +80,15 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobPair(shaderDirectory, "Particles", KERNEL_NAMES[k], spirv, dxil))
+			if (!ReadShaderBlobForBackend
+				(
+					shaderDirectory,
+					"Particles",
+					KERNEL_NAMES[k],
+					UsesSpirvShaders(device),
+					spirv,
+					dxil
+				))
 			{
 				DestroyParticles(system);
 				return false;

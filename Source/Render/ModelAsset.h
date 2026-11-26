@@ -96,17 +96,10 @@ namespace render
 		std::vector<u32> m_Widths;
 		std::vector<u32> m_Heights;
 	};
-	ImageMipChain BuildImageMipChain(const ModelImage& image);
-
-	// Mip chains for the images of the model that decoded and have a non-zero byte in `isChainNeeded` (one byte per image,
-	// FindUncompressedModelImages in TextureCompression.h); every other element is an empty chain, so no memory is spent on it.
-	// With `jobs` the images run in parallel on the job system the caller owns (one task per image); without it they run one
-	// after the other. Same result either way.
-	std::vector<ImageMipChain> BuildModelMipChains(
-		const ModelAsset& model,
-		std::span<const u8> isChainNeeded,
-		jobs::JobSystem* jobs
-	);
+	constexpr u32 MIP_ROWS_PER_JOB = 16; // rows of the level being filtered, per job
+	// An image without pixels gives an empty chain. With `jobs` the rows of each level are filtered in parallel on the job
+	// system the caller owns; without it on the calling thread. Same result either way.
+	ImageMipChain BuildImageMipChain(const ModelImage& image, jobs::JobSystem* jobs = nullptr);
 
 	constexpr u32 MODEL_SECOND_UV_FLOATS = 2; // per vertex of ModelPrimitive::m_SecondUv
 	constexpr u32 MODEL_TANGENT_FLOATS = 4; // per vertex of ModelPrimitive::m_Tangents

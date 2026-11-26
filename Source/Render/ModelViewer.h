@@ -141,9 +141,9 @@ namespace render
 	bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 height, const char* shaderDirectory);
 	void DestroyModelViewer(ModelViewer& viewer);
 
-	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. With `jobs`
-	// the images are prepared on the caller's job system: the mip chains of the images that stay RGBA8 in parallel
-	// (BuildModelMipChains), the blocks of a compressed image in parallel (CompressTexture); the GPU uploads stay serial.
+	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. The images
+	// are prepared and uploaded one after the other (PrepareModelImage). With `jobs` that work runs on the caller's job system:
+	// the blocks of a compressed image in parallel, or the rows of each level of an RGBA8 mip chain; the GPU uploads stay serial.
 	bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs = nullptr);
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.

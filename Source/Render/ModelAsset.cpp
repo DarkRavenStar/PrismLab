@@ -25,7 +25,7 @@ namespace render
 		return ratio * ratio;
 	}
 
-	ImageMipChain BuildImageMipChain(const ModelImage& image)
+	ImageMipChain BuildImageMipChain(const ModelImage& image, jobs::JobSystem* jobs)
 	{
 		ImageMipChain chain;
 		if (image.m_Rgba.empty() || image.m_Width == 0 || image.m_Height == 0)
@@ -47,53 +47,36 @@ namespace render
 			const u32 nextHeight = std::max(1u, height / 2);
 			std::vector<u8> next(static_cast<size_t>(nextWidth) * nextHeight * 4);
 			const std::vector<u8>& current = chain.m_Levels.back(); // valid until `next` is appended below
-			for (u32 y = 0; y < nextHeight; ++y)
+			const auto filterRows = [&](u32 begin, u32 end, u32)
 			{
-				for (u32 x = 0; x < nextWidth; ++x)
+				for (u32 y = begin; y < end; ++y)  // each task writes its own rows of `next`
 				{
-					for (u32 channel = 0; channel < 4; ++channel)
+					for (u32 x = 0; x < nextWidth; ++x)
 					{
-						u32 sum = 0;
-						for (u32 dy = 0; dy < 2; ++dy)
+						for (u32 channel = 0; channel < 4; ++channel)
 						{
-							for (u32 dx = 0; dx < 2; ++dx)
+							u32 sum = 0;
+							for (u32 dy = 0; dy < 2; ++dy)
 							{
-								const u32 sourceX = std::min(x * 2 + dx, width - 1);
-								const u32 sourceY = std::min(y * 2 + dy, height - 1);
-								sum += current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 + channel];
+								for (u32 dx = 0; dx < 2; ++dx)
+								{
+									const u32 sourceX = std::min(x * 2 + dx, width - 1);
+									const u32 sourceY = std::min(y * 2 + dy, height - 1);
+									sum += current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 + channel];
+								}
 							}
+							next[(static_cast<size_t>(y) * nextWidth + x) * 4 + channel] =
+								static_cast<u8>((sum + 2) / 4);
 						}
-						next[(static_cast<size_t>(y) * nextWidth + x) * 4 + channel] = static_cast<u8>((sum + 2) / 4);
 					}
 				}
-			}
+			};
+			jobs::ParallelFor(jobs, "model mip rows", nextHeight, MIP_ROWS_PER_JOB, filterRows);
 			chain.m_Levels.push_back(std::move(next));
 			width = nextWidth;
 			height = nextHeight;
 		}
 		return chain;
-	}
-
-	std::vector<ImageMipChain> BuildModelMipChains(
-		const ModelAsset& model,
-		std::span<const u8> isChainNeeded,
-		jobs::JobSystem* jobs
-	)
-	{
-		std::vector<ImageMipChain> chains(model.m_Images.size());
-		const auto buildRange = [&](u32 begin, u32 end, u32)
-		{
-			for (u32 i = begin; i < end; ++i)
-			{
-				if (i < isChainNeeded.size() && isChainNeeded[i] != 0)
-				{
-					chains[i] = BuildImageMipChain(model.m_Images[i]);  // each task writes its own element
-				}
-			}
-		};
-		const u32 count = static_cast<u32>(chains.size());
-		jobs::ParallelFor(jobs, "model mip chains", count, 1, buildRange);
-		return chains;
 	}
 
 	ModelVertexStreams BuildModelVertexStreams(const ModelAsset& model)

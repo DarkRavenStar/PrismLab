@@ -61,4 +61,23 @@ namespace render
 		CompressedTexture& texture,
 		bool* wasCached
 	);
+
+	// The pixels of one model image, ready to upload: block compressed, or its RGBA8 mip chain.
+	struct PreparedModelImage
+	{
+		CompressedTexture m_Compressed; // without levels: upload m_MipChain
+		ImageMipChain m_MipChain; // built only when m_Compressed has no levels: no block format, or it failed
+	};
+
+	// What an uploader needs for one image on a device with `support`. Where ChooseTextureFormat names a block format, the
+	// blocks come from the cache or the compressor (LoadOrCompressTexture). The RGBA8 chain (BuildImageMipChain) is built only
+	// when there is no block format (compression off, no codec, not whole blocks) or compressing failed. Both run on
+	// options.m_Jobs. An image without pixels gives neither.
+	PreparedModelImage PrepareModelImage(
+		const std::string& cacheDirectory,
+		const ModelImage& image,
+		TextureRole role,
+		const TextureCodecSupport& support,
+		const CompressOptions& options
+	);
 } // namespace render

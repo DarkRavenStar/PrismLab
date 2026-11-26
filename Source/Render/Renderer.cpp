@@ -640,6 +640,7 @@ namespace render
 		FrameGraphBuffer cullRecordsBuffer;
 		FrameGraphBuffer meshRecordsBuffer;
 		FrameGraphBuffer historyBuffer;
+		FrameGraphBuffer bucketPositionsBuffer;
 		struct OutputBuffers
 		{
 			FrameGraphBuffer m_State;
@@ -653,6 +654,7 @@ namespace render
 			cullRecordsBuffer = importBuffer("CullRecords", culler.m_CullRecords, true);
 			meshRecordsBuffer = importBuffer("CullMeshes", culler.m_MeshRecords, true);
 			historyBuffer = importBuffer("CullHistory", culler.m_History, true);
+			bucketPositionsBuffer = importBuffer("CullBucketPositions", culler.m_BucketPositions, false);
 			for (u32 set = 0; set < (usesOcclusion ? CULL_OUTPUT_SET_COUNT : 1u); ++set)
 			{
 				const char* const suffix = set == 0 ? "" : "Phase2";
@@ -972,6 +974,7 @@ namespace render
 					SetPassType(builder, FrameGraphPassType::COMPUTE);
 					ReadBuffer(builder, cullRecordsBuffer);
 					ReadBuffer(builder, meshRecordsBuffer);
+					WriteBuffer(builder, bucketPositionsBuffer);
 					WriteBuffer(builder, outputBuffers[0].m_State);
 					WriteBuffer(builder, outputBuffers[0].m_VisibleRows);
 					WriteBuffer(builder, outputBuffers[0].m_DrawArguments);
@@ -995,6 +998,7 @@ namespace render
 					ReadBuffer(builder, cullRecordsBuffer);
 					ReadBuffer(builder, meshRecordsBuffer);
 					ReadBuffer(builder, historyBuffer);
+					WriteBuffer(builder, bucketPositionsBuffer);
 					WriteBuffer(builder, outputBuffers[0].m_State);
 					WriteBuffer(builder, outputBuffers[0].m_VisibleRows);
 					WriteBuffer(builder, outputBuffers[0].m_DrawArguments);
@@ -1061,6 +1065,7 @@ namespace render
 					{
 						SampleTexture(builder, hizLevels[level]);
 					}
+					WriteBuffer(builder, bucketPositionsBuffer);
 					WriteBuffer(builder, outputBuffers[1].m_State);
 					WriteBuffer(builder, outputBuffers[1].m_VisibleRows);
 					WriteBuffer(builder, outputBuffers[1].m_DrawArguments);
@@ -1130,7 +1135,9 @@ namespace render
 		{
 			CORE_LOG_ERROR("render: frame graph invalid: %s", DescribeFrameGraph(graph).c_str());
 		}
-		const u32 stateBytes = (renderer.m_GpuCuller.m_MeshSlotCount * 3 + CULL_STATE_EXTRA_WORDS) * 4;
+		const u32 stateBytes =
+			GpuCullStateExtraWord(renderer.m_GpuCuller.m_MeshSlotCount, CULL_STATE_EXTRA_WORDS) *
+			static_cast<u32>(sizeof(u32));
 		if (usesGpuCulling)
 		{
 			// The counters come back with the frame (a few hundred bytes) for the statistics.
@@ -1175,7 +1182,7 @@ namespace render
 					continue;
 				}
 				const u32* state = reinterpret_cast<const u32*>(readbacks[set]->data());
-				stats.m_InstancesVisible += state[3 * slots];
+				stats.m_InstancesVisible += state[GpuCullStateExtraWord(slots, CULL_STATE_TOTAL)];
 				for (u32 m = 0; m < slots; ++m)
 				{
 					stats.m_DrawCalls += state[m] != 0 ? 1u : 0u;
@@ -1184,7 +1191,8 @@ namespace render
 				}
 				if (set == 1)
 				{
-					stats.m_InstancesOccluded = state[3 * slots + 1] - state[3 * slots + 2];
+					stats.m_InstancesOccluded = state[GpuCullStateExtraWord(slots, CULL_STATE_FRUSTUM_COUNT)] -
+						state[GpuCullStateExtraWord(slots, CULL_STATE_NOT_OCCLUDED_COUNT)];
 				}
 			}
 		}

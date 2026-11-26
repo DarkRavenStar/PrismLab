@@ -323,4 +323,40 @@ namespace render
 		}
 		return true;
 	}
+
+	PreparedModelImage PrepareModelImage(
+		const std::string& cacheDirectory,
+		const ModelImage& image,
+		TextureRole role,
+		const TextureCodecSupport& support,
+		const CompressOptions& options
+	)
+	{
+		PreparedModelImage prepared;
+		if (image.m_Rgba.empty())
+		{
+			return prepared;
+		}
+		const TextureFormat format =
+			ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
+		if (IsBlockCompressed(format) &&
+			LoadOrCompressTexture
+			(
+				cacheDirectory,
+				image.m_Rgba.data(),
+				image.m_Width,
+				image.m_Height,
+				role,
+				format,
+				options,
+				prepared.m_Compressed,
+				nullptr
+			))
+		{
+			return prepared;
+		}
+		prepared.m_Compressed = {};
+		prepared.m_MipChain = BuildImageMipChain(image, options.m_Jobs);
+		return prepared;
+	}
 } // namespace render

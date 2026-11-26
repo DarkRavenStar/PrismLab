@@ -22,7 +22,7 @@ namespace render
 		constexpr u32 MIN_BUFFER_BYTES = 256;
 		constexpr u32 DRAW_ARGUMENTS_BYTES = sizeof(DrawIndexedArguments);
 		constexpr u32 READ_ONLY_BUFFER_COUNT = 2; // records, meshes
-		constexpr u32 READ_WRITE_BUFFER_COUNT = 4; // state, visible, args, history
+		constexpr u32 READ_WRITE_BUFFER_COUNT = 5; // state, visible, args, history, bucket positions
 		constexpr u32 HIZ_THREAD_GROUP_SIZE = 8; // Hiz.hlsl: 8 x 8 threads per group
 
 		struct LevelParameters
@@ -69,7 +69,7 @@ namespace render
 
 		u32 StateWords(const GpuCuller& culler)
 		{
-			return culler.m_MeshSlotCount * 3 + CULL_STATE_EXTRA_WORDS;
+			return GpuCullStateExtraWord(culler.m_MeshSlotCount, CULL_STATE_EXTRA_WORDS);
 		}
 
 		// False when one of the three could not be grown.
@@ -169,7 +169,8 @@ namespace render
 			{ outputs.m_State,
 																	  outputs.m_VisibleRows,
 																	  outputs.m_DrawArguments,
-																	  culler.m_History };
+																	  culler.m_History,
+																	  culler.m_BucketPositions };
 			TextureHandle levelBindings[HIZ_MAX_LEVELS];
 			FillPyramidBindings(culler, pyramid, levelBindings);
 			const u32 rowGroups = (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
@@ -218,7 +219,7 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobPair(shaderDir, "Cull", KERNEL_NAMES[k], spirv, dxil))
+			if (!ReadShaderBlobForBackend(shaderDir, "Cull", KERNEL_NAMES[k], UsesSpirvShaders(device), spirv, dxil))
 			{
 				DestroyGpuCuller(culler);
 				return false;
@@ -250,7 +251,7 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobPair(shaderDir, "Hiz", "CSBuildLevel", spirv, dxil))
+			if (!ReadShaderBlobForBackend(shaderDir, "Hiz", "CSBuildLevel", UsesSpirvShaders(device), spirv, dxil))
 			{
 				DestroyGpuCuller(culler);
 				return false;
@@ -321,6 +322,7 @@ namespace render
 			DestroyBuffer(*culler.m_Device, culler.m_CullRecords);
 			DestroyBuffer(*culler.m_Device, culler.m_MeshRecords);
 			DestroyBuffer(*culler.m_Device, culler.m_History);
+			DestroyBuffer(*culler.m_Device, culler.m_BucketPositions);
 			for (GpuCullOutputs& outputs : culler.m_Outputs)
 			{
 				DestroyOutputs(*culler.m_Device, outputs);
@@ -408,6 +410,19 @@ namespace render
 		}
 		// The outputs: counters per mesh slot, the visible rows (at most one per instance row), one draw per mesh slot.
 		if (!EnsureOutputs(culler, culler.m_Outputs[0], rows, ""))
+		{
+			return false;
+		}
+		// Not zeroed: the count kernel writes every row's word before the scatter kernel reads it.
+		const u64 bucketPositionBytes = static_cast<u64>(std::max(rows, 1u)) * sizeof(u32);
+		if (EnsureBuffer
+			(
+				device,
+				culler.m_BucketPositions,
+				bucketPositionBytes,
+				BUFFER_USAGE_COMPUTE_WRITE,
+				"CullBucketPositions"
+			) == BufferGrowth::FAILED)
 		{
 			return false;
 		}
@@ -502,7 +517,7 @@ namespace render
 
 	u32 GpuCullDrawCountOffset(const GpuCuller& culler)
 	{
-		return (culler.m_MeshSlotCount * 3 + 3) * 4;
+		return GpuCullStateExtraWord(culler.m_MeshSlotCount, CULL_STATE_DRAW_COUNT) * static_cast<u32>(sizeof(u32));
 	}
 
 	void QueueGpuCullReadback(GpuCuller& culler, GpuCullReadbackBytes& raw, u32 outputSet)
@@ -533,11 +548,11 @@ namespace render
 		if (raw.m_State.size() >= StateWords(culler) * 4)
 		{
 			out.m_Counts.assign(state, state + slots);
-			out.m_Offsets.assign(state + 2 * slots, state + 3 * slots);
-			out.m_Total = state[3 * slots];
-			out.m_FrustumCount = state[3 * slots + 1];
-			out.m_NotOccludedCount = state[3 * slots + 2];
-			out.m_DrawCount = state[3 * slots + 3];
+			out.m_Offsets.assign(state + slots, state + 2 * slots);
+			out.m_Total = state[GpuCullStateExtraWord(slots, CULL_STATE_TOTAL)];
+			out.m_FrustumCount = state[GpuCullStateExtraWord(slots, CULL_STATE_FRUSTUM_COUNT)];
+			out.m_NotOccludedCount = state[GpuCullStateExtraWord(slots, CULL_STATE_NOT_OCCLUDED_COUNT)];
+			out.m_DrawCount = state[GpuCullStateExtraWord(slots, CULL_STATE_DRAW_COUNT)];
 		}
 		const u32* visible = reinterpret_cast<const u32*>(raw.m_Visible.data());
 		out.m_Visible.assign(visible, visible + std::min<size_t>(out.m_Total, raw.m_Visible.size() / 4));

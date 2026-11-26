@@ -15,8 +15,9 @@
 //     next frame's sweep drops the sets of the destroyed buffers (native Vulkan, dispatches without work groups;
 //     skipped when the shader blobs are not built);
 //   - frame-data ring: two frames that each push more uniform data than the ring holds at creation: the ring grows once,
-//     a slot pushed before the growth keeps its data, and a push that no ring could hold marks its slot until the next
-//     push that fits (native Vulkan, dispatches without work groups; skipped when the shader blobs are not built);
+//     a slot pushed before the growth keeps its data, a dispatch recorded before it copies its constants into a buffer
+//     that holds them after the frame, and a push that no ring could hold marks its slot until the next push that fits
+//     (native Vulkan, that copy is the only dispatch with a work group; skipped when the shader blobs are not built);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
 //   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <cstdio>
@@ -49,6 +50,11 @@ namespace
 	constexpr u32 RING_OVERFLOW_PUSH_COUNT = vulkan::FRAME_DATA_RING_BYTES / vulkan::UNIFORM_SECTION_BYTES + 8;
 	constexpr u32 KEPT_UNIFORM_VALUE = 0x5eed5eedu; // pushed before the ring grows, read back after
 	constexpr u8 FILLING_UNIFORM_BYTE = 0xa5u;
+	constexpr u32 COPIED_CONSTANT_COUNT = 4; // the uint4 that DeviceLimitsTest.hlsl copies
+	// First constant of the copy in the frame that grows the ring and in the one after it. They differ, so values the
+	// first frame left in the buffer cannot satisfy the second.
+	constexpr u32 GROWING_FRAME_CONSTANT = 0xc0de0100u;
+	constexpr u32 REPEATED_FRAME_CONSTANT = 0xc0de0200u;
 	u32 g_FailureCount = 0;
 
 	void Check(bool ok, const char* what)
@@ -282,7 +288,8 @@ namespace
 	{
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
-		if (!ReadShaderBlobPair(shaderDirectory, "Particles", "CSReset", spirv, dxil))
+		const bool usesSpirv = UsesSpirvShaders(device);
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil))
 		{
 			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
 			return;
@@ -344,8 +351,25 @@ namespace
 		std::vector<u8> vertexDxil;
 		std::vector<u8> fragmentSpirv;
 		std::vector<u8> fragmentDxil;
-		if (!ReadShaderBlobPair(shaderDirectory, "Particles", "VSParticle", vertexSpirv, vertexDxil) ||
-			!ReadShaderBlobPair(shaderDirectory, "Particles", "PSParticle", fragmentSpirv, fragmentDxil))
+		const bool usesSpirv = UsesSpirvShaders(device);
+		if (!ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"VSParticle",
+				usesSpirv,
+				vertexSpirv,
+				vertexDxil
+			) ||
+			!ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"PSParticle",
+				usesSpirv,
+				fragmentSpirv,
+				fragmentDxil
+			))
 		{
 			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
 			return;
@@ -509,7 +533,8 @@ namespace
 		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
-		if (!ReadShaderBlobPair(shaderDirectory, "Particles", "CSReset", spirv, dxil))
+		const bool usesSpirv = UsesSpirvShaders(device);
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil))
 		{
 			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
 			return;
@@ -550,9 +575,47 @@ namespace
 		DestroyComputePipeline(device, pipeline);
 	}
 
-	// One frame that pushes more uniform data than the ring holds at creation, with a dispatch (no work groups) before and
-	// after, and then a push that no ring could hold.
-	bool RecordRingOverflow(Device& device, ComputePipelineHandle pipeline, BufferHandle buffer)
+	// The DeviceLimitsTest.hlsl kernel: one read-write buffer and one uniform slot.
+	ComputePipelineDesc MakeCopyPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
+	{
+		return
+		{
+			.m_DebugName = "LimitsCopyPipeline",
+			.m_EntryPoint = "CSCopyConstants",
+			.m_Spirv = spirv.data(),
+			.m_SpirvSize = static_cast<u32>(spirv.size()),
+			.m_Dxil = dxil.data(),
+			.m_DxilSize = static_cast<u32>(dxil.size()),
+			.m_ReadWriteStorageBufferCount = 1,
+			.m_UniformBufferCount = 1,
+		};
+	}
+
+	// True while `buffer` is queued to be destroyed after the open frame's wait.
+	bool IsWaitingForDestroy(const vulkan::VulkanDevice& vk, VkBuffer buffer)
+	{
+		for (const vulkan::DeferredDestroy& item : vk.m_DeferredDestroys)
+		{
+			if (item.m_Buffer == buffer)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// One frame that pushes more uniform data than the ring holds at creation, and then a push that no ring could hold.
+	// Before those pushes it records a copy of its first compute constants (counted up from `firstConstant`) into
+	// `buffer`. The GPU runs that copy after the frame is submitted, so after any growth, and it must still find the
+	// constants in the ring they were pushed into; the buffer is read back and checked when the frame has ended.
+	bool RecordRingOverflow(
+		Device& device,
+		ComputePipelineHandle copyPipeline,
+		ComputePipelineHandle pipeline,
+		BufferHandle buffer,
+		u32 firstConstant
+	)
 	{
 		if (!BeginFrame(device))
 		{
@@ -571,15 +634,21 @@ namespace
 		const vulkan::StageBindings& computeBindings = vk.m_Stages[vulkan::STAGE_COMPUTE];
 		const std::vector<u8> section(vulkan::UNIFORM_SECTION_BYTES, FILLING_UNIFORM_BYTE);
 		const u32 sectionSize = static_cast<u32>(section.size());
-		BindComputePipeline(device, pipeline);
+		u32 earlyConstants[COPIED_CONSTANT_COUNT];
+		for (u32 i = 0; i < COPIED_CONSTANT_COUNT; ++i)
+		{
+			earlyConstants[i] = firstConstant + i;
+		}
+
+		const VkBuffer startRing = vk.m_FrameData.m_Buffer;
 		PushVertexUniforms(device, 0, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE);
+		PushComputeUniforms(device, 0, earlyConstants, sizeof earlyConstants);
+		BindComputePipeline(device, copyPipeline);
+		Dispatch(device, 1, 1, 1); // binds the uniform set of the ring the frame began with
+		BindComputePipeline(device, pipeline);
 		for (u32 i = 0; i < RING_OVERFLOW_PUSH_COUNT; ++i)
 		{
 			PushComputeUniforms(device, 0, section.data(), sectionSize);
-			if (i == 0)
-			{
-				Dispatch(device, 0, 0, 0); // binds the uniform set of the ring the frame began with
-			}
 		}
 
 		Dispatch(device, 0, 0, 0);
@@ -591,6 +660,11 @@ namespace
 		);
 		Check(std::memcmp(last, section.data(), section.size()) == 0, "the last push is in the ring");
 		Check(computeBindings.m_LostUniformSlots == 0, "no push is lost");
+		// The copy read back below cannot show an early destroy by itself, because freed memory can keep its bytes.
+		if (vk.m_FrameData.m_Buffer != startRing)
+		{
+			Check(IsWaitingForDestroy(vk, startRing), "a replaced ring waits for the end of the frame");
+		}
 
 		// The offset is moved to the largest size a ring can have, so the next push finds no room.
 		const u32 usedBytes = vk.m_FrameDataOffset;
@@ -603,7 +677,15 @@ namespace
 		Check(computeBindings.m_LostUniformSlots == 0, "the next push that fits clears the mark");
 		Dispatch(device, 0, 0, 0);
 		EndComputePass(device);
-		return EndFrame(device, {}, nullptr);
+		std::vector<u8> copied;
+		QueueBufferReadback(device, buffer, sizeof earlyConstants, &copied);
+		const bool isSubmitted = EndFrame(device, {}, nullptr);
+		Check(
+			copied.size() == sizeof earlyConstants &&
+				std::memcmp(copied.data(), earlyConstants, sizeof earlyConstants) == 0,
+			"the dispatch recorded first read its constants"
+		);
+		return isSubmitted;
 	}
 
 	// Native Vulkan only: the frame-data ring grows for a frame that does not fit, and stays grown.
@@ -619,7 +701,19 @@ namespace
 		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
-		if (!ReadShaderBlobPair(shaderDirectory, "Particles", "CSReset", spirv, dxil))
+		std::vector<u8> copySpirv;
+		std::vector<u8> copyDxil;
+		const bool usesSpirv = UsesSpirvShaders(device);
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil) ||
+			!ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"DeviceLimitsTest",
+				"CSCopyConstants",
+				usesSpirv,
+				copySpirv,
+				copyDxil
+			))
 		{
 			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
 			return;
@@ -627,6 +721,8 @@ namespace
 
 		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		const ComputePipelineHandle pipeline = CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
+		const ComputePipelineHandle copyPipeline =
+			CreateComputePipeline(device, MakeCopyPipelineDesc(copySpirv, copyDxil));
 		const BufferHandle buffer = CreateBuffer(
 			device,
 			{
@@ -635,17 +731,26 @@ namespace
 				.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
 			}
 		);
-		Check(RecordRingOverflow(device, pipeline, buffer), "a frame with more uniform data than the ring holds");
+		Check
+		(
+			RecordRingOverflow(device, copyPipeline, pipeline, buffer, GROWING_FRAME_CONSTANT),
+			"a frame with more uniform data than the ring holds"
+		);
 		const VkBuffer grownRing = vk.m_FrameData.m_Buffer;
 		const u32 grownCapacity = vk.m_FrameData.m_Capacity;
 		Check(grownCapacity > vulkan::FRAME_DATA_RING_BYTES, "the ring grew");
-		Check(RecordRingOverflow(device, pipeline, buffer), "the same frame again");
+		Check
+		(
+			RecordRingOverflow(device, copyPipeline, pipeline, buffer, REPEATED_FRAME_CONSTANT),
+			"the same frame again"
+		);
 		Check(
 			vk.m_FrameData.m_Buffer == grownRing && vk.m_FrameData.m_Capacity == grownCapacity,
 			"the repeated frame keeps the ring"
 		);
 		DestroyBuffer(device, buffer);
 		DestroyComputePipeline(device, pipeline);
+		DestroyComputePipeline(device, copyPipeline);
 	}
 } // namespace
 

@@ -1,10 +1,11 @@
 // Source/Render/Shaders/Cull.hlsl
 // GPU frustum and Hi-Z occlusion culling and compaction (the GPU-driven capability tier), five small kernels over one resource set:
 //   CSReset    zero the counters
-//   CSCount    one thread per instance: visible? then count it in its mesh's bucket (atomic)
+//   CSCount    one thread per instance: visible? then count it in its mesh's bucket (atomic) and keep, per row, the position the
+//              atomic returned
 //   CSOffsets  one thread: prefix sum over the buckets, write one indexed indirect draw per non-empty mesh slot (compacted),
 //              zero-instance draws after them, and the draw count (read by vkCmdDrawIndexedIndirectCount)
-//   CSScatter  one thread per instance: visible? then write its row at bucket offset + running position (atomic)
+//   CSScatter  one thread per instance: has a position? then write its row at bucket offset + position (no second test)
 //   CSHistory  one thread per instance: remember for the next frame whether it passed frustum and occlusion tests, and count them
 // "Visible" depends on the mode (g_CullParameters.mode):
 //   0  frustum only: the pass bit in the mask and a sphere against six planes (the same test as render::CullInstances)
@@ -47,6 +48,14 @@ static const uint MODE_PHASE_1 = 1;
 static const uint MODE_PHASE_2 = 2;
 static const uint HIZ_BASE_SHIFT = 1;
 static const int HIZ_MAX_SAMPLES_PER_AXIS = 4;  // Occlusion.h: a sphere needing more texels per axis counts as visible
+// The state buffer: one count and one offset per mesh slot, then the extra words (GpuCuller.h holds the same numbers).
+static const uint STATE_WORDS_PER_SLOT = 2;
+static const uint STATE_EXTRA_WORDS = 4;
+static const uint STATE_TOTAL = 0;  // the extra words, counted from the end of the offsets
+static const uint STATE_FRUSTUM_COUNT = 1;
+static const uint STATE_NOT_OCCLUDED_COUNT = 2;
+static const uint STATE_DRAW_COUNT = 3;
+static const uint NOT_IN_BUCKET = 0xffffffffu;  // g_BucketPositions of a row the phase does not draw
 
 #define HIZ_LEVEL(n) \
     [[vk::combinedImageSampler]] Texture2D<float> g_HizLevel##n : register(t##n, space0); \
@@ -56,13 +65,21 @@ HIZ_LEVEL(6) HIZ_LEVEL(7) HIZ_LEVEL(8) HIZ_LEVEL(9) HIZ_LEVEL(10) HIZ_LEVEL(11)
 
 [[vk::binding(12, 0)]] StructuredBuffer<CullRecord> g_CullRecords : register(t12, space0);
 [[vk::binding(13, 0)]] StructuredBuffer<MeshRecord> g_MeshRecords : register(t13, space0);
-// State layout: counts[meshSlotCount], cursors[meshSlotCount], offsets[meshSlotCount], total, frustum count, not-occluded count,
-// draw count (the count buffer of the indirect-count draw).
+// State layout: counts[meshSlotCount], offsets[meshSlotCount], total, frustum count, not-occluded count, draw count (the count
+// buffer of the indirect-count draw).
 [[vk::binding(0, 1)]] RWStructuredBuffer<uint> g_State : register(u0, space1);
 [[vk::binding(1, 1)]] RWStructuredBuffer<uint> g_VisibleRows : register(u1, space1);
 [[vk::binding(2, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments : register(u2, space1);
 [[vk::binding(3, 1)]] RWStructuredBuffer<uint> g_History : register(u3, space1);  // per instance row: 1 = drawn / visible last frame
+// Per instance row, written by CSCount and read by CSScatter of the same phase: the row's position inside its mesh's bucket.
+[[vk::binding(4, 1)]] RWStructuredBuffer<uint> g_BucketPositions : register(u4, space1);
 [[vk::binding(0, 2)]] ConstantBuffer<CullParameters> g_CullParameters : register(b0, space2);
+
+// Where the extra word `word` (STATE_TOTAL ...) is in the state buffer.
+uint StateExtraWord(uint word)
+{
+    return g_CullParameters.meshSlotCount * STATE_WORDS_PER_SLOT + word;
+}
 
 bool IsInFrustum(CullRecord record)
 {
@@ -184,7 +201,7 @@ bool IsVisible(CullRecord record, uint row)
 [numthreads(64, 1, 1)]
 void CSReset(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x < g_CullParameters.meshSlotCount * 3 + 4)
+    if (id.x < StateExtraWord(STATE_EXTRA_WORDS))
     {
         g_State[id.x] = 0;
     }
@@ -198,11 +215,13 @@ void CSCount(uint3 id : SV_DispatchThreadID)
         return;
     }
     const CullRecord record = g_CullRecords[id.x];
+    uint position = NOT_IN_BUCKET;
     if (IsVisible(record, id.x))
     {
-        uint previous;
-        InterlockedAdd(g_State[record.m_Mesh], 1, previous);
+        InterlockedAdd(g_State[record.m_Mesh], 1, position);
     }
+    // Written for every row, so nothing of an earlier phase or frame is left for CSScatter.
+    g_BucketPositions[id.x] = position;
 }
 
 [numthreads(1, 1, 1)]
@@ -214,7 +233,7 @@ void CSOffsets(uint3 id : SV_DispatchThreadID)
     for (uint m = 0; m < slots; ++m)
     {
         const uint count = g_State[m];
-        g_State[2 * slots + m] = running;
+        g_State[slots + m] = running;
         const MeshRecord mesh = g_MeshRecords[m];
         if (mesh.m_IsValid != 0 && count > 0)
         {
@@ -240,10 +259,11 @@ void CSOffsets(uint3 id : SV_DispatchThreadID)
         empty.m_FirstInstance = 0;
         g_DrawArguments[d] = empty;
     }
-    g_State[3 * slots] = running;
-    g_State[3 * slots + 3] = drawCount;
+    g_State[StateExtraWord(STATE_TOTAL)] = running;
+    g_State[StateExtraWord(STATE_DRAW_COUNT)] = drawCount;
 }
 
+// Places the rows CSCount counted. The visibility test is not repeated, so the placed rows are exactly the counted ones.
 [numthreads(64, 1, 1)]
 void CSScatter(uint3 id : SV_DispatchThreadID)
 {
@@ -251,17 +271,17 @@ void CSScatter(uint3 id : SV_DispatchThreadID)
     {
         return;
     }
-    const CullRecord record = g_CullRecords[id.x];
-    if (IsVisible(record, id.x))
+    const uint position = g_BucketPositions[id.x];
+    if (position != NOT_IN_BUCKET)
     {
-        uint position;
-        InterlockedAdd(g_State[g_CullParameters.meshSlotCount + record.m_Mesh], 1, position);
-        g_VisibleRows[g_State[2 * g_CullParameters.meshSlotCount + record.m_Mesh] + position] = id.x;
+        const uint mesh = g_CullRecords[id.x].m_Mesh;
+        g_VisibleRows[g_State[g_CullParameters.meshSlotCount + mesh] + position] = id.x;
     }
 }
 
-// Runs after phase 2 with the final pyramid, over every row: history = in the frustum and not hidden. State slots 3 * slots + 1
-// and + 2 count the frustum-visible and the not-hidden rows (their difference is the occluded count of the statistics).
+// Runs after phase 2 with the final pyramid, over every row: history = in the frustum and not hidden. The state words
+// STATE_FRUSTUM_COUNT and STATE_NOT_OCCLUDED_COUNT count the frustum-visible and the not-hidden rows (their difference is the
+// occluded count of the statistics).
 [numthreads(64, 1, 1)]
 void CSHistory(uint3 id : SV_DispatchThreadID)
 {
@@ -274,11 +294,11 @@ void CSHistory(uint3 id : SV_DispatchThreadID)
     if (IsInFrustum(record))
     {
         uint previous;
-        InterlockedAdd(g_State[3 * g_CullParameters.meshSlotCount + 1], 1, previous);
+        InterlockedAdd(g_State[StateExtraWord(STATE_FRUSTUM_COUNT)], 1, previous);
         if (!IsOccluded(record.m_Sphere))
         {
             remembered = 1;
-            InterlockedAdd(g_State[3 * g_CullParameters.meshSlotCount + 2], 1, previous);
+            InterlockedAdd(g_State[StateExtraWord(STATE_NOT_OCCLUDED_COUNT)], 1, previous);
         }
     }
     g_History[id.x] = remembered;
