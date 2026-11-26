@@ -78,7 +78,7 @@ namespace platform
 
 	// Reads the real topology: sysfs on Linux, Android and HarmonyOS, CPU sets on Windows.
 	// NOT_SUPPORTED when the system does not tell (recent Android versions often hide sysfs from apps).
-	PlatformStatus QueryCpuTopology(CpuTopology& topology);
+	[[nodiscard]] PlatformStatus QueryCpuTopology(CpuTopology& topology);
 
 	// Applies priority, power-throttling opt-in and core placement of `role` to the CALLING thread.
 	// Windows: SetThreadPriority, SetThreadInformation(ThreadPowerThrottling), SetThreadSelectedCpuSets.
@@ -86,7 +86,7 @@ namespace platform
 	// HarmonyOS: OH_QoS_SetThreadQoS (core placement is the system's job there).
 	// Linux: setpriority, sched_setaffinity. PERMISSION_DENIED when the system refuses a raised priority; the other parts
 	// of the call were still applied in that case.
-	PlatformStatus ApplyThreadRole(const PlatformContext& context, ThreadRole role);
+	[[nodiscard]] PlatformStatus ApplyThreadRole(const PlatformContext& context, ThreadRole role);
 
 	// Hook for JobSystemDesc::m_WorkerStartCallback: `platformContext` is a PlatformContext*. Applies
 	// ThreadRole::JOB_WORKER to the calling worker and registers its thread id for the hint session. Errors are ignored
@@ -99,27 +99,27 @@ namespace platform
 	// Names the calling thread for debuggers and system profilers: SetThreadDescription on Windows (looked up at run
 	// time, it exists from Windows 10 1607), PR_SET_NAME on the Linux kernel (Linux, Android, HarmonyOS), which keeps
 	// the first 15 bytes. NOT_SUPPORTED elsewhere or on an older Windows.
-	PlatformStatus SetCurrentThreadName(const char* name);
+	[[nodiscard]] PlatformStatus SetCurrentThreadName(const char* name);
 
 	// ---- Frame hint session (Android ADPF `APerformanceHint`; NOT_SUPPORTED elsewhere) ----------------------------------
 
 	// Records the calling thread for the next CreateFrameHintSession / RefreshFrameHintSessionThreads. Thread safe.
 	// INVALID_ARGUMENT when the table of registered threads is full.
-	PlatformStatus RegisterHintThread(PlatformContext& context);
+	[[nodiscard]] PlatformStatus RegisterHintThread(PlatformContext& context);
 
 	// Target time for one frame in nanoseconds for a refresh rate; 0 for a rate that is not positive. Pure.
 	i64 GetFrameTargetNanoseconds(f32 refreshRateHertz);
 
 	// Creates the session over the registered threads (Android 13, API 33). UNAVAILABLE when no thread is registered,
 	// NOT_SUPPORTED below API 33 or when the device has no hint manager.
-	PlatformStatus CreateFrameHintSession(PlatformContext& context, i64 targetFrameNanoseconds);
+	[[nodiscard]] PlatformStatus CreateFrameHintSession(PlatformContext& context, i64 targetFrameNanoseconds);
 
 	// Re-sends the registered thread list to an existing session (API 34); NOT_SUPPORTED below that.
-	PlatformStatus RefreshFrameHintSessionThreads(PlatformContext& context);
+	[[nodiscard]] PlatformStatus RefreshFrameHintSessionThreads(PlatformContext& context);
 
 	// Call once per frame with the measured time of the frame (CPU side). The system uses it to pick core and frequency.
-	PlatformStatus ReportFrameDuration(PlatformContext& context, i64 actualFrameNanoseconds);
+	[[nodiscard]] PlatformStatus ReportFrameDuration(PlatformContext& context, i64 actualFrameNanoseconds);
 
 	// Prefer low power over speed on the session threads (Android 15, API 35); NOT_SUPPORTED below that.
-	PlatformStatus SetFrameHintPowerEfficiency(PlatformContext& context, bool preferPowerEfficiency);
+	[[nodiscard]] PlatformStatus SetFrameHintPowerEfficiency(PlatformContext& context, bool preferPowerEfficiency);
 } // namespace platform

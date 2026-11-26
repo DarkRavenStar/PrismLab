@@ -26,16 +26,20 @@ namespace platform
 	bool IsValidAssetPath(const char* path);
 
 	// Joins root and path with one '/' into `output`; INVALID_ARGUMENT when the path is invalid or does not fit. Pure.
-	PlatformStatus JoinAssetPath(const char* root, const char* path, char* output, u32 outputCapacity);
+	[[nodiscard]] PlatformStatus JoinAssetPath(const char* root, const char* path, char* output, u32 outputCapacity);
 
 	// NOT_FOUND when the asset does not exist, UNAVAILABLE on a mobile build whose context has no native manager.
-	PlatformStatus OpenAsset(const PlatformContext& context, const char* path, Asset& asset);
+	[[nodiscard]] PlatformStatus OpenAsset(const PlatformContext& context, const char* path, Asset& asset);
 
 	// Reads up to output.size() bytes starting at byte `offset`; bytesRead tells how many arrived (fewer at the end).
-	PlatformStatus ReadAsset(Asset& asset, u64 offset, std::span<u8> output, u64& bytesRead);
+	[[nodiscard]] PlatformStatus ReadAsset(Asset& asset, u64 offset, std::span<u8> output, u64& bytesRead);
 
 	void CloseAsset(Asset& asset);
 
 	// Open, read all, close. For shaders and fonts. The vector is resized to the asset size.
-	PlatformStatus ReadWholeAsset(const PlatformContext& context, const char* path, std::vector<u8>& bytes);
+	[[nodiscard]] PlatformStatus ReadWholeAsset(
+		const PlatformContext& context,
+		const char* path,
+		std::vector<u8>& bytes
+	);
 } // namespace platform

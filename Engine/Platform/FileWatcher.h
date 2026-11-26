@@ -66,12 +66,12 @@ namespace platform
 	};
 
 	// NOT_FOUND when the root does not exist; NOT_SUPPORTED on a platform with no watcher.
-	PlatformStatus CreateFileWatcher(const FileWatcherDesc& desc, FileWatcher& watcher);
+	[[nodiscard]] PlatformStatus CreateFileWatcher(const FileWatcherDesc& desc, FileWatcher& watcher);
 
 	void DestroyFileWatcher(FileWatcher& watcher);
 
 	// Collects what happened since the last poll into `batch` (m_Count 0 when nothing did). Never blocks.
-	PlatformStatus PollFileWatcher(FileWatcher& watcher, FileChangeBatch& batch);
+	[[nodiscard]] PlatformStatus PollFileWatcher(FileWatcher& watcher, FileChangeBatch& batch);
 
 	// Removes repeats in place: one save usually reports several MODIFIED events. Keeps the first change of each
 	// (path, kind) pair and the order of the rest. Pure.

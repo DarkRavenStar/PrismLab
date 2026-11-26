@@ -21,7 +21,7 @@ namespace core
 		void* m_Heap = nullptr;  // mi_heap_t*; nullptr without mimalloc
 	};
 
-	MimallocHeap CreateMimallocHeap();
+	[[nodiscard]] MimallocHeap CreateMimallocHeap();
 	// mi_heap_destroy: frees every block still in the heap without visiting them one by one.
 	void DestroyMimallocHeap(MimallocHeap& heap);
 	// The Allocator over one heap (invalid, m_Functions == nullptr, for an empty heap).

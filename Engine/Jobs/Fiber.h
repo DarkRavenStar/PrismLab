@@ -57,12 +57,12 @@ namespace jobs::fiber
 #if JOBS_HAS_FIBERS
 	// Makes the calling thread a fiber (if it is not one already) and returns its context. Pair with ReleaseThreadFiber
 	// on the same thread. Null when the thread cannot become a fiber.
-	FiberContext* AcquireThreadFiber();
+	[[nodiscard]] FiberContext* AcquireThreadFiber();
 	// Turns the thread back into a plain thread if AcquireThreadFiber converted it, and frees the context.
 	void ReleaseThreadFiber(FiberContext* context);
 	// A new fiber with `stackSize` bytes of stack (address space; pages are committed as the stack grows). It first
 	// runs when something switches to it. Returns null when the stack cannot be allocated.
-	FiberContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument);
+	[[nodiscard]] FiberContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument);
 	// Frees a fiber that is not running.
 	void DestroyFiberContext(FiberContext* context);
 	// Suspends `from` (the fiber running on this thread) and runs `to` on this thread; returns when something switches

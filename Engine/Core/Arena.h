@@ -31,27 +31,27 @@ namespace core
 
 	// Allocates `capacity` zeroed bytes from `backing` (the caller's allocator, never a hidden heap). DestroyArena returns
 	// them to the same allocator.
-	Arena CreateArena(Allocator backing, u64 capacity);
+	[[nodiscard]] Arena CreateArena(Allocator backing, u64 capacity);
 
 	// Wraps memory you own (stack array, static buffer); DestroyArena only clears the struct.
-	Arena CreateArenaFromBuffer(void* memory, u64 size);
+	[[nodiscard]] Arena CreateArenaFromBuffer(void* memory, u64 size);
 
 	// Reserves `reserveSize` bytes of address space and commits pages as allocations reach them. Memory is only used
 	// for what was touched; DecommitArena gives it back. Empty arena (m_Base == nullptr) when the reservation fails.
-	Arena CreateVirtualArena(u64 reserveSize);
+	[[nodiscard]] Arena CreateVirtualArena(u64 reserveSize);
 
 	void DestroyArena(Arena& arena);
 
 	// Returns `size` zeroed bytes aligned to `alignment` (power of two), or nullptr when the arena is full.
-	void* AllocateFromArena(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
+	[[nodiscard]] void* AllocateFromArena(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
 
 	// Same without zeroing (what the Allocator interface returns).
-	void* AllocateFromArenaUninitialized(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
+	[[nodiscard]] void* AllocateFromArenaUninitialized(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
 
 	// Typed array of `count` zeroed elements; T must be trivially destructible (the arena never runs destructors).
 	// nullptr when the arena is full or sizeof(T) * count does not fit in 64 bits.
 	template <typename T>
-	T* AllocateArrayFromArena(Arena& arena, u64 count)
+	[[nodiscard]] T* AllocateArrayFromArena(Arena& arena, u64 count)
 	{
 		static_assert(std::is_trivially_destructible_v<T>);
 		// Same guard as core::AllocateArray: a product that wraps around would hand out less than `count` elements.
@@ -63,7 +63,7 @@ namespace core
 	}
 
 	// Copies `length` characters plus a terminator into the arena. Returns nullptr when full.
-	char* CopyStringToArena(Arena& arena, const char* text, u64 length);
+	[[nodiscard]] char* CopyStringToArena(Arena& arena, const char* text, u64 length);
 
 	inline u64 GetArenaMark(const Arena& arena)
 	{

@@ -8,6 +8,7 @@
 //   core::Push(order, index);  core::SetCount(order, 10);  for (u32 value : order) { ... }
 //   std::span<const u32> view = core::AsSpan(order);
 // Push / Reserve / SetCount return false when the allocator is out of memory and leave the array unchanged.
+// After a successful Reserve, PushReserved adds elements up to that capacity with nothing to check.
 #pragma once
 
 #include <cstring>
@@ -98,7 +99,7 @@ namespace core
 	};
 
 	template <typename T>
-	bool Reserve(Array<T>& array, u64 capacity)
+	[[nodiscard]] bool Reserve(Array<T>& array, u64 capacity)
 	{
 		if (capacity <= array.m_Capacity)
 		{
@@ -127,7 +128,7 @@ namespace core
 
 	// The value parameters do not take part in deduction (std::type_identity_t), so Push(array, 0) works for any T.
 	template <typename T>
-	bool Push(Array<T>& array, const std::type_identity_t<T>& value)
+	[[nodiscard]] bool Push(Array<T>& array, const std::type_identity_t<T>& value)
 	{
 		if (array.m_Count == array.m_Capacity)
 		{
@@ -146,7 +147,7 @@ namespace core
 
 	// Grows with value-initialised elements (`fill` when given) or shrinks (capacity is kept).
 	template <typename T>
-	bool SetCount(Array<T>& array, u64 count, const std::type_identity_t<T>& fill = T{})
+	[[nodiscard]] bool SetCount(Array<T>& array, u64 count, const std::type_identity_t<T>& fill = T{})
 	{
 		if (!Reserve(array, count))
 		{
@@ -158,6 +159,15 @@ namespace core
 		}
 		array.m_Count = count;
 		return true;
+	}
+
+	// A push into room that Reserve made earlier: it cannot allocate, so there is no failure to report (asserted; in a
+	// build without asserts a wrong reservation still grows the array as Push does).
+	template <typename T>
+	void PushReserved(Array<T>& array, const std::type_identity_t<T>& value)
+	{
+		CORE_ASSERT(array.m_Count < array.m_Capacity);
+		MARK_UNUSED(Push(array, value));
 	}
 
 	template <typename T>

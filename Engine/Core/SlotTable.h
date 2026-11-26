@@ -46,15 +46,15 @@ namespace core
 
 	// An empty table (m_Rows == nullptr, m_Capacity == 0) that behaves as full when the allocation fails or the capacity is
 	// above SLOT_MAXIMUM_CAPACITY. The lowest slot is handed out first.
-	SlotTable CreateSlotTable(u32 capacity, Allocator allocator);
+	[[nodiscard]] SlotTable CreateSlotTable(u32 capacity, Allocator allocator);
 	void DestroySlotTable(SlotTable& table);
 
 	// Grows to `newCapacity` slots, keeping every row (and so every handle). The new slots go first on the free list, lowest
 	// index first. False when out of memory (table unchanged).
-	bool GrowSlotTable(SlotTable& table, u32 newCapacity);
+	[[nodiscard]] bool GrowSlotTable(SlotTable& table, u32 newCapacity);
 
 	// FREE -> IN USE. SLOT_INDEX_NONE when no slot is free.
-	u32 AllocateSlot(SlotTable& table);
+	[[nodiscard]] u32 AllocateSlot(SlotTable& table);
 
 	inline bool IsSlotInUse(const SlotTable& table, u32 slot)
 	{

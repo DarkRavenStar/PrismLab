@@ -55,7 +55,7 @@ namespace core
 	// Out of memory is reported by the result: an empty pool (m_Items == nullptr, capacity 0) that behaves as full.
 	// The arrays come from `allocator` (zeroed): systems pass theirs down, there is no default.
 	template <typename T>
-	HandlePool<T> CreateHandlePool(u32 capacity, Allocator allocator)
+	[[nodiscard]] HandlePool<T> CreateHandlePool(u32 capacity, Allocator allocator)
 	{
 		static_assert(std::is_trivially_destructible_v<T>);
 		HandlePool<T> pool;
@@ -84,7 +84,7 @@ namespace core
 
 	// Grows to `newCapacity` slots, keeping every item and handle. False when out of memory (pool unchanged).
 	template <typename T>
-	bool GrowHandlePoolCapacity(HandlePool<T>& pool, u32 newCapacity)
+	[[nodiscard]] bool GrowHandlePoolCapacity(HandlePool<T>& pool, u32 newCapacity)
 	{
 		static_assert(std::is_trivially_copyable_v<T>);
 		const u32 oldCapacity = pool.m_Slots.m_Capacity;
@@ -116,7 +116,7 @@ namespace core
 
 	// Stores `value` in a free slot. Returns a null Handle when the pool is full.
 	template <typename T>
-	Handle<T> AllocateHandle(HandlePool<T>& pool, const T& value = T{})
+	[[nodiscard]] Handle<T> AllocateHandle(HandlePool<T>& pool, const T& value = T{})
 	{
 		const u32 slot = AllocateSlot(pool.m_Slots);
 		if (slot == SLOT_INDEX_NONE)

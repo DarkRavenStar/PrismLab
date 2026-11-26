@@ -1,6 +1,6 @@
 # Engine/Platform/CMakeLists.txt
-# Target engine::platform: thread QoS and core placement, native trace markers, thermal state, bundled assets, virtual memory,
-# file change notification and crash files.
+# Target engine::platform: thread QoS and core placement, native trace markers, thermal state, bundled assets, file reading
+# and writing and crash files. Target engine::platform_study: file change notification, address space and mapped files.
 # The back end is chosen by the compiler's predefined macros (_WIN32, __ANDROID__, __OHOS__, __linux__), not by CMake options.
 set(ENGINE_PLATFORM_PIX_INCLUDE_DIR "" CACHE PATH "Folder holding pix3.h (WinPixEventRuntime); empty = no PIX markers on Windows")
 
@@ -8,18 +8,22 @@ add_library(engine_platform STATIC
     Assets.cpp
     CrashHandler.cpp
     FileRead.cpp
-    FileWatcher.cpp
     FileWrite.cpp
     PlatformContext.cpp
     Thermal.cpp
     ThreadQos.cpp
-    Trace.cpp
-    VirtualMemory.cpp)
+    Trace.cpp)
 add_library(engine::platform ALIAS engine_platform)
 target_include_directories(engine_platform PUBLIC ..)
 target_compile_features(engine_platform PUBLIC cxx_std_20)
 target_link_libraries(engine_platform PUBLIC engine::core)
 engine_target_warnings(engine_platform)
+
+# Working code that only tests exercise (README.md, "Used by"): engine::platform does not contain it.
+add_library(engine_platform_study STATIC FileWatcher.cpp VirtualMemory.cpp)
+add_library(engine::platform_study ALIAS engine_platform_study)
+target_link_libraries(engine_platform_study PUBLIC engine::platform)
+engine_target_warnings(engine_platform_study)
 
 if(ANDROID)
     # Lets the sources name NDK functions newer than the app's minimum API level; each call sits behind __builtin_available.
@@ -34,6 +38,7 @@ if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     # ThreadQos.cpp uses Windows 10 calls (CPU sets, SetThreadInformation); the MinGW headers default to an older target.
     # Only GCC needs it: zig and clang already target Windows 10 and reject a second, differently spelled definition.
     target_compile_definitions(engine_platform PRIVATE _WIN32_WINNT=0x0A00)
+    target_compile_definitions(engine_platform_study PRIVATE _WIN32_WINNT=0x0A00)
 endif()
 
 if(WIN32 AND ENGINE_PLATFORM_PIX_INCLUDE_DIR AND EXISTS "${ENGINE_PLATFORM_PIX_INCLUDE_DIR}/pix3.h")
@@ -49,7 +54,7 @@ if(ENGINE_BUILD_TESTS)
     engine_target_warnings(engine_platform_crash_child)
     engine_embed_manifest(engine_platform_crash_child)
 
-    engine_add_tests(engine_platform_tests LIBS engine::platform engine::jobs
+    engine_add_tests(engine_platform_tests LIBS engine::platform engine::platform_study engine::jobs
                      SOURCES Tests/PlatformTests.cpp Tests/FileWatcherTests.cpp Tests/FileWriteTests.cpp Tests/FileReadTests.cpp Tests/CrashHandlerTests.cpp)
     add_dependencies(engine_platform_tests engine_platform_crash_child)
     target_compile_definitions(engine_platform_tests PRIVATE ENGINE_CRASH_CHILD_PATH="$<TARGET_FILE:engine_platform_crash_child>")

@@ -400,6 +400,45 @@ TEST_CASE("ArrayGrowsInPlaceOnAnArenaAndFreesOnTheHeap")
 	DestroyArena(arena);
 }
 
+TEST_CASE("PushReservedFillsTheReservedRoomWithoutAllocating")
+{
+	constexpr u32 RESERVED_COUNT = 3;
+	AllocationTracker tracker{ .m_Parent = CrtHeapAllocator() };
+	{
+		Array<u32> values(TrackingAllocator(tracker));
+		REQUIRE(Reserve(values, RESERVED_COUNT));
+		const u32* reservedItems = values.m_Items;
+		for (u32 i = 0; i < RESERVED_COUNT; ++i)
+		{
+			PushReserved(values, i);
+		}
+		CHECK(values.m_Count == RESERVED_COUNT);
+		CHECK(values[RESERVED_COUNT - 1] == RESERVED_COUNT - 1);
+		CHECK(values.m_Items == reservedItems);
+		CHECK(tracker.m_Stats.m_AllocationCount == 1);
+	}
+	CHECK(tracker.m_Stats.m_LiveCount == 0);
+}
+
+TEST_CASE("GuardedMemoryPutsTheGuardPagesBelowTheUsableBytes")
+{
+	constexpr u32 GUARD_PAGE_COUNT = 1;
+	const u64 pageSize = GetPageSize();
+	GuardedMapping mapping;
+	// One byte more than three pages: the usable part rounds up to four.
+	REQUIRE(MapGuardedMemory(3 * pageSize + 1, GUARD_PAGE_COUNT, mapping));
+	CHECK(mapping.m_GuardSize == GUARD_PAGE_COUNT * pageSize);
+	CHECK(mapping.m_UsableSize == 4 * pageSize);
+	CHECK(mapping.m_SizeBytes == mapping.m_GuardSize + mapping.m_UsableSize);
+	CHECK(mapping.m_Usable == mapping.m_Base + mapping.m_GuardSize);
+	mapping.m_Usable[0] = 1;
+	mapping.m_Usable[mapping.m_UsableSize - 1] = 2;
+	CHECK((mapping.m_Usable[0] == 1 && mapping.m_Usable[mapping.m_UsableSize - 1] == 2));
+	UnmapGuardedMemory(mapping);
+	CHECK((mapping.m_Base == nullptr && mapping.m_SizeBytes == 0));
+	UnmapGuardedMemory(mapping); // an empty mapping is ignored
+}
+
 TEST_CASE("StdAllocatorDrivesStdContainers")
 {
 	Arena arena = CreateArena(HeapAllocator(), 1 << 20);
@@ -439,8 +478,8 @@ TEST_CASE("VirtualMemoryReserveCommitRelease")
 	REQUIRE(CommitVirtualMemory(base, GetPageSize()));
 	base[0] = 42;
 	CHECK(base[0] == 42);
-	DecommitVirtualMemory(base, GetPageSize());
-	ReleaseVirtualMemory(base, size);
+	CHECK(DecommitVirtualMemory(base, GetPageSize()));
+	CHECK(ReleaseVirtualMemory(base, size));
 }
 
 namespace

@@ -23,14 +23,14 @@ namespace graph
 
 	// Grows the pool to `newCapacity` slots, keeping every handle valid. False when out of memory (pool unchanged).
 	template <typename T>
-	bool GrowHandlePool(core::HandlePool<T>& pool, u32 newCapacity)
+	[[nodiscard]] bool GrowHandlePool(core::HandlePool<T>& pool, u32 newCapacity)
 	{
 		return core::GrowHandlePoolCapacity(pool, newCapacity);
 	}
 
 	// Allocates, growing by doubling when full. Null handle only when out of memory.
 	template <typename T>
-	core::Handle<T> AllocateHandleWithGrowth(core::HandlePool<T>& pool, const T& value = T{})
+	[[nodiscard]] core::Handle<T> AllocateHandleWithGrowth(core::HandlePool<T>& pool, const T& value = T{})
 	{
 		if (pool.m_Slots.m_FreeHead == core::SLOT_INDEX_NONE)
 		{
@@ -47,7 +47,7 @@ namespace graph
 	// Makes sure the next `count` allocations cannot fail (walks at most `count` free-list entries), so a multi-row edit
 	// such as "node plus its sockets" never stops half-way. False when out of memory.
 	template <typename T>
-	bool ReserveFreeSlots(core::HandlePool<T>& pool, u32 count)
+	[[nodiscard]] bool ReserveFreeSlots(core::HandlePool<T>& pool, u32 count)
 	{
 		u32 freeCount = 0;
 		for (u32 slot = pool.m_Slots.m_FreeHead; slot != core::SLOT_INDEX_NONE && freeCount < count;

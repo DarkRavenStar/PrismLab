@@ -21,9 +21,9 @@ It covers:
 | `FileWrite` | used | editor documents and settings, scene JSON |
 | `ThreadQos` | used | the job system (`Engine/Jobs/JobSystem.cpp`) |
 | `Trace` | used | `Engine/Profile/Profile.h` |
-| `VirtualMemory` | study | tests only; the arenas use the smaller `Core/VirtualMemory.h`, this one adds read-only file mapping |
+| `VirtualMemory` | study | tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping |
 | `CrashHandler` | wired next | the editor (crash files next to its logs) |
-| `FileWatcher` | study | tests only; the editor does not watch files yet |
+| `FileWatcher` | study | tests only, in `engine::platform_study`; the editor does not watch files yet |
 | `Thermal` | study | tests and the platform context only; no scheduler reads it yet |
 - atomic file writing
 
@@ -161,12 +161,12 @@ For allocators that reserve a large range once and commit pages as they grow.
 
 | Call | Windows | Linux, Android, HarmonyOS |
 |---|---|---|
-| `ReserveAddressSpace` | `VirtualAlloc(MEM_RESERVE, PAGE_NOACCESS)` | `mmap(PROT_NONE, MAP_NORESERVE)` |
-| `CommitPages` | `VirtualAlloc(MEM_COMMIT, PAGE_READWRITE)` | `mprotect` to read + write |
-| `DecommitPages` | `VirtualFree(MEM_DECOMMIT)` | `madvise(MADV_DONTNEED)` then `mprotect(PROT_NONE)` |
-| `ReleaseAddressSpace` | `VirtualFree(MEM_RELEASE)` | `munmap` |
+| `ReserveAddressSpace` | `core::ReserveVirtualMemory` | `core::ReserveVirtualMemory` |
+| `CommitPages` | `core::CommitVirtualMemory` | `core::CommitVirtualMemory` |
+| `DecommitPages` | `core::DecommitVirtualMemory` | `core::DecommitVirtualMemory` |
+| `ReleaseAddressSpace` | `core::ReleaseVirtualMemory` | `core::ReleaseVirtualMemory` |
 | `MapFileReadOnly` / `UnmapFile` | `CreateFileMappingW`, `MapViewOfFile` | `open`, `mmap(PROT_READ)` |
-| `GetPageSize` | `GetSystemInfo` | `sysconf(_SC_PAGESIZE)` (16 KiB pages exist on newer phones: never assume 4096) |
+| `GetPageSize` | `core::GetPageSize` | `core::GetPageSize` (16 KiB pages exist on newer phones: never assume 4096) |
 
 Offsets and sizes passed to commit and decommit must be multiples of the page size.
 Decommitted memory reads as zero after the next commit.

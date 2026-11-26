@@ -1,6 +1,6 @@
 // Engine/Core/Allocator.cpp
-// HeapAllocator (mimalloc when built with it), CrtHeapAllocator, PageAllocator, Reallocate, CopyString and the virtual
-// memory calls they share.
+// HeapAllocator (mimalloc when built with it), CrtHeapAllocator, PageAllocator (over VirtualMemory.h), Reallocate and
+// CopyString.
 #include "Core/Allocator.h"
 
 #include <cstddef>
@@ -14,17 +14,7 @@
 #include "Core/VirtualMemory.h"
 
 #if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
 #include <malloc.h>
-#else
-#include <sys/mman.h>
-#include <unistd.h>
 #endif
 
 #if defined(CORE_HAS_MIMALLOC) && CORE_HAS_MIMALLOC
@@ -296,21 +286,6 @@ namespace core
 		return Allocator{ .m_Context = nullptr, .m_Functions = &PAGE_FUNCTIONS };
 	}
 
-	u64 GetPageSize()
-	{
-		static const u64 pageSize = []
-		{
-#if defined(_WIN32)
-			SYSTEM_INFO info;
-			GetSystemInfo(&info);
-			return static_cast<u64>(info.dwPageSize);
-#else
-			return static_cast<u64>(sysconf(_SC_PAGESIZE));
-#endif
-		}();
-		return pageSize;
-	}
-
 	void* Reallocate(Allocator allocator, void* memory, u64 oldSize, u64 newSize, u64 alignment)
 	{
 		if (!memory)
@@ -346,47 +321,5 @@ namespace core
 			copy[length] = '\0';
 		}
 		return copy;
-	}
-
-	void* ReserveVirtualMemory(u64 size)
-	{
-		const u64 bytes = AlignUp(size ? size : 1, GetPageSize());
-#if defined(_WIN32)
-		return VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE, PAGE_NOACCESS);
-#else
-		void* memory = mmap(nullptr, static_cast<size_t>(bytes), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-		return memory == MAP_FAILED ? nullptr : memory;
-#endif
-	}
-
-	bool CommitVirtualMemory(void* memory, u64 size)
-	{
-		const u64 bytes = AlignUp(size, GetPageSize());
-#if defined(_WIN32)
-		return VirtualAlloc(memory, static_cast<SIZE_T>(bytes), MEM_COMMIT, PAGE_READWRITE) != nullptr;
-#else
-		return mprotect(memory, static_cast<size_t>(bytes), PROT_READ | PROT_WRITE) == 0;
-#endif
-	}
-
-	void DecommitVirtualMemory(void* memory, u64 size)
-	{
-		const u64 bytes = AlignUp(size, GetPageSize());
-#if defined(_WIN32)
-		VirtualFree(memory, static_cast<SIZE_T>(bytes), MEM_DECOMMIT);
-#else
-		madvise(memory, static_cast<size_t>(bytes), MADV_DONTNEED);
-		mprotect(memory, static_cast<size_t>(bytes), PROT_NONE);
-#endif
-	}
-
-	void ReleaseVirtualMemory(void* memory, u64 size)
-	{
-#if defined(_WIN32)
-		MARK_UNUSED(size);
-		VirtualFree(memory, 0, MEM_RELEASE);
-#else
-		munmap(memory, static_cast<size_t>(AlignUp(size ? size : 1, GetPageSize())));
-#endif
 	}
 } // namespace core

@@ -76,7 +76,8 @@ namespace platform
 		context.m_PerformanceHintSession = nullptr;
 		context.m_ThermalManager = nullptr;
 		context.m_CpuTopology = CpuTopology{};
-		QueryCpuTopology(context.m_CpuTopology);  // NOT_SUPPORTED leaves the topology empty: no core placement
+		// Ignored on purpose: NOT_SUPPORTED leaves the topology empty, which means no core placement.
+		MARK_UNUSED(QueryCpuTopology(context.m_CpuTopology));
 
 #if PLATFORM_IS_ANDROID
 		if (__builtin_available(android 33, *))

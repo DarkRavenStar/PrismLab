@@ -205,9 +205,14 @@ Without mimalloc in the build the scope uses the C runtime heap and its owners f
 ```cpp
 void* base = core::ReserveVirtualMemory(1ull << 30);   // address space only
 core::CommitVirtualMemory(base, 64 * 1024);            // usable, zero-filled
-core::DecommitVirtualMemory(base, 64 * 1024);
+if (!core::DecommitVirtualMemory(base, 64 * 1024)) { /* still committed */ }
 core::ReleaseVirtualMemory(base, 1ull << 30);
+
+core::GuardedMapping stack;                            // guard pages below the usable bytes (fiber stacks)
+if (core::MapGuardedMemory(64 * 1024, 1, stack)) { core::UnmapGuardedMemory(stack); }
 ```
+
+`VirtualMemory.cpp` is the only place in the engine that asks the system for anonymous memory.
 
 ## Arena.h
 

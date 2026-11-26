@@ -34,7 +34,7 @@ namespace core
 	// The arrays come from `allocator` (zeroed); the default is the process heap, which is for tests and tools: systems pass
 	// theirs down (the same shape Arena and the other containers have).
 	template <typename T>
-	Pool<T> CreatePool(u32 capacity, Allocator allocator)
+	[[nodiscard]] Pool<T> CreatePool(u32 capacity, Allocator allocator)
 	{
 		static_assert(std::is_trivially_destructible_v<T>);
 		if (capacity > POOL_MAXIMUM_CAPACITY)
@@ -90,7 +90,7 @@ namespace core
 
 	// Returns the index of a value-initialised slot, or INVALID_POOL_INDEX when full.
 	template <typename T>
-	u32 AllocatePoolSlot(Pool<T>& pool)
+	[[nodiscard]] u32 AllocatePoolSlot(Pool<T>& pool)
 	{
 		if (pool.m_FreeHead == INVALID_POOL_INDEX)
 		{

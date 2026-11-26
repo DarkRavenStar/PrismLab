@@ -26,10 +26,15 @@ namespace core
 	// ---- Blocks that remember their own size and alignment (for callbacks without a size on free or realloc).
 
 	// nullptr when out of memory. The block is aligned to max(alignment, 16).
-	void* AllocateUnsized(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT);
+	[[nodiscard]] void* AllocateUnsized(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT);
 	// memory == nullptr allocates; newSize == 0 frees and returns nullptr; on failure returns nullptr and `memory` stays
 	// valid (C realloc semantics). The alignment must be the one the block was allocated with.
-	void* ReallocateUnsized(Allocator allocator, void* memory, u64 newSize, u64 alignment = MALLOC_ALIGNMENT);
+	[[nodiscard]] void* ReallocateUnsized(
+		Allocator allocator,
+		void* memory,
+		u64 newSize,
+		u64 alignment = MALLOC_ALIGNMENT
+	);
 	void FreeUnsized(Allocator allocator, void* memory); // nullptr is ignored
 	u64 GetUnsizedAllocationSize(const void* memory);
 

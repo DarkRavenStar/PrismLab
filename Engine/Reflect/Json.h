@@ -52,7 +52,12 @@ namespace reflect
 	};
 
 	void WriteJson(std::string& out, const void* object, const TypeInfo& type, const JsonOptions& options = {});
-	JsonResult ReadJson(std::string_view text, void* object, const TypeInfo& type, const JsonOptions& options = {});
+	[[nodiscard]] JsonResult ReadJson(
+		std::string_view text,
+		void* object,
+		const TypeInfo& type,
+		const JsonOptions& options = {}
+	);
 
 // Writer primitives.
 	void BeginJsonObject(JsonWriter& writer);

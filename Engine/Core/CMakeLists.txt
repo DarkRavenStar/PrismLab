@@ -1,7 +1,7 @@
 # Engine/Core/CMakeLists.txt
 # Target engine::core (static library) and its tests.
 add_library(engine_core STATIC Log.cpp Assert.cpp Arena.cpp SlotTable.cpp
-    Hash.cpp Allocator.cpp BinnedHeap.cpp LibraryAllocators.cpp MimallocHeap.cpp MemoryContext.cpp)
+    Hash.cpp Allocator.cpp VirtualMemory.cpp BinnedHeap.cpp LibraryAllocators.cpp MimallocHeap.cpp MemoryContext.cpp)
 add_library(engine::core ALIAS engine_core)
 target_include_directories(engine_core PUBLIC ..)
 target_compile_features(engine_core PUBLIC cxx_std_20)

@@ -66,7 +66,8 @@ namespace jobs
 		{
 			char name[JOB_THREAD_NAME_CAPACITY];
 			std::snprintf(name, sizeof(name), "Job %s %u", role, index);
-			platform::SetCurrentThreadName(name);
+			// Best effort: the name only helps a debugger, and an older Windows answers NOT_SUPPORTED.
+			MARK_UNUSED(platform::SetCurrentThreadName(name));
 			profile::SetThreadName(name);
 		}
 

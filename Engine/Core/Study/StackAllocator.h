@@ -50,12 +50,17 @@ namespace core
 	};
 
 	// Takes `capacity` bytes from `backing` (default: the heap). Empty stack (m_Base == nullptr) when that fails.
-	StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
-	StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size);
+	[[nodiscard]] StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
+	[[nodiscard]] StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size);
 	void DestroyStackAllocator(StackAllocator& stack);
 
 	// Not zeroed. nullptr when the two ends would overlap.
-	void* AllocateFromStack(StackAllocator& stack, StackEnd end, u64 size, u64 alignment = MALLOC_ALIGNMENT);
+	[[nodiscard]] void* AllocateFromStack(
+		StackAllocator& stack,
+		StackEnd end,
+		u64 size,
+		u64 alignment = MALLOC_ALIGNMENT
+	);
 
 	inline StackMark GetStackMark(const StackAllocator& stack, StackEnd end)
 	{

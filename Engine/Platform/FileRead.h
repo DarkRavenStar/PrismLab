@@ -24,9 +24,9 @@ namespace platform
 	//   OUT_OF_MEMORY     the buffer could not grow to the file size;
 	//   IO_ERROR          the read failed part-way (a short read is not a whole file).
 	// On any failure `bytes` is left empty.
-	PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes);
+	[[nodiscard]] PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes);
 
 	// The same for callers that hold the content as std::vector or std::string (text files).
-	PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes);
-	PlatformStatus ReadWholeFile(const char* path, std::string& text);
+	[[nodiscard]] PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes);
+	[[nodiscard]] PlatformStatus ReadWholeFile(const char* path, std::string& text);
 } // namespace platform

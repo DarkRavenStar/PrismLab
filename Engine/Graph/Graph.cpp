@@ -1192,7 +1192,7 @@ namespace graph
 		{
 			if (core::IsSlotInUse(graph.m_Links.m_Pool.m_Slots, l))
 			{
-				core::Push(out, MakeHandle(graph.m_Links.m_Pool, l));
+				core::PushReserved(out, MakeHandle(graph.m_Links.m_Pool, l));
 			}
 		}
 		return true;

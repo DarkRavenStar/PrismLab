@@ -334,7 +334,7 @@ TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still
 			(
 				[&]
 				{
-					platform::RegisterThreadForCrashHandling(handler);
+					CHECK(platform::RegisterThreadForCrashHandling(handler) == platform::PlatformStatus::OK);
 					isRegistered.store(true);
 					while (!mayExit.load())
 					{

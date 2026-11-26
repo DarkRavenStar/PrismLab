@@ -1,8 +1,10 @@
 // Engine/Platform/VirtualMemory.cpp
-// Reserve / commit / decommit and read-only file mapping: Windows (VirtualAlloc, CreateFileMapping) and the
-// Linux kernel family (mmap, mprotect, madvise).
+// Reserve / commit / decommit with status values and range checks over Core/VirtualMemory.h, and read-only file
+// mapping: Windows (CreateFileMapping) and the Linux kernel family (mmap).
 #include "Platform/VirtualMemory.h"
 
+#include "Core/Allocator.h"
+#include "Core/VirtualMemory.h"
 #include "Platform/WidePath.h"
 
 #if PLATFORM_IS_WINDOWS
@@ -19,7 +21,7 @@
 namespace
 {
 	// True when [offset, offset + size) lies inside the region and both are page multiples.
-	[[maybe_unused]] bool IsValidRange(
+	bool IsValidRange(
 		const platform::VirtualRegion& region,
 		u64 offsetBytes,
 		u64 sizeBytes,
@@ -79,19 +81,9 @@ namespace
 
 namespace platform
 {
-#if PLATFORM_IS_WINDOWS
 	u64 GetPageSize()
 	{
-		SYSTEM_INFO info = {};
-		GetSystemInfo(&info);
-		return info.dwPageSize;
-	}
-
-	u64 GetReservationGranularity()
-	{
-		SYSTEM_INFO info = {};
-		GetSystemInfo(&info);
-		return info.dwAllocationGranularity;
+		return core::GetPageSize();
 	}
 
 	PlatformStatus ReserveAddressSpace(u64 sizeBytes, VirtualRegion& region)
@@ -101,12 +93,14 @@ namespace platform
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
 		const u64 rounded = AlignUp(sizeBytes, GetReservationGranularity());
-		void* base = VirtualAlloc(nullptr, static_cast<SIZE_T>(rounded), MEM_RESERVE, PAGE_NOACCESS);
+		void* base = core::ReserveVirtualMemory(rounded);
 		if (base == nullptr)
 		{
-			return GetStatusFromLastError();
+			return PlatformStatus::OUT_OF_MEMORY;
 		}
+
 		region = { .m_Base = base, .m_SizeBytes = rounded };
 		return PlatformStatus::OK;
 	}
@@ -117,10 +111,9 @@ namespace platform
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
 		void* address = static_cast<unsigned char*>(region.m_Base) + offsetBytes;
-		return VirtualAlloc(address, static_cast<SIZE_T>(sizeBytes), MEM_COMMIT, PAGE_READWRITE) != nullptr
-			? PlatformStatus::OK
-			: GetStatusFromLastError();
+		return core::CommitVirtualMemory(address, sizeBytes) ? PlatformStatus::OK : PlatformStatus::OUT_OF_MEMORY;
 	}
 
 	PlatformStatus DecommitPages(const VirtualRegion& region, u64 offsetBytes, u64 sizeBytes)
@@ -129,9 +122,9 @@ namespace platform
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
 		void* address = static_cast<unsigned char*>(region.m_Base) + offsetBytes;
-		return VirtualFree(address, static_cast<SIZE_T>(sizeBytes), MEM_DECOMMIT) ? PlatformStatus::OK
-																				  : GetStatusFromLastError();
+		return core::DecommitVirtualMemory(address, sizeBytes) ? PlatformStatus::OK : PlatformStatus::IO_ERROR;
 	}
 
 	PlatformStatus ReleaseAddressSpace(VirtualRegion& region)
@@ -140,10 +133,18 @@ namespace platform
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
-		const bool didRelease = VirtualFree(region.m_Base, 0, MEM_RELEASE) != 0;  // size must be 0 with MEM_RELEASE
-		const PlatformStatus status = didRelease ? PlatformStatus::OK : GetStatusFromLastError();
+
+		const bool didRelease = core::ReleaseVirtualMemory(region.m_Base, region.m_SizeBytes);
 		region = VirtualRegion{};
-		return status;
+		return didRelease ? PlatformStatus::OK : PlatformStatus::IO_ERROR;
+	}
+
+#if PLATFORM_IS_WINDOWS
+	u64 GetReservationGranularity()
+	{
+		SYSTEM_INFO info = {};
+		GetSystemInfo(&info);
+		return info.dwAllocationGranularity;
 	}
 
 	PlatformStatus MapFileReadOnly(const char* path, MappedFile& file)
@@ -220,73 +221,9 @@ namespace platform
 	}
 
 #elif PLATFORM_HAS_LINUX_KERNEL
-	u64 GetPageSize()
-	{
-		return static_cast<u64>(sysconf(_SC_PAGESIZE));
-	}
-
 	u64 GetReservationGranularity()
 	{
 		return GetPageSize();
-	}
-
-	PlatformStatus ReserveAddressSpace(u64 sizeBytes, VirtualRegion& region)
-	{
-		region = VirtualRegion{};
-		if (sizeBytes == 0)
-		{
-			return PlatformStatus::INVALID_ARGUMENT;
-		}
-		const u64 rounded = AlignUp(sizeBytes, GetReservationGranularity());
-		// PROT_NONE + MAP_NORESERVE: address space only, no commit charge, touching it faults.
-		void* base =
-			mmap(nullptr, static_cast<size_t>(rounded), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-		if (base == MAP_FAILED)
-		{
-			return GetStatusFromErrno();
-		}
-		region = { .m_Base = base, .m_SizeBytes = rounded };
-		return PlatformStatus::OK;
-	}
-
-	PlatformStatus CommitPages(const VirtualRegion& region, u64 offsetBytes, u64 sizeBytes)
-	{
-		if (!IsValidRange(region, offsetBytes, sizeBytes, GetPageSize()))
-		{
-			return PlatformStatus::INVALID_ARGUMENT;
-		}
-		void* address = static_cast<unsigned char*>(region.m_Base) + offsetBytes;
-		return mprotect(address, static_cast<size_t>(sizeBytes), PROT_READ | PROT_WRITE) == 0 ? PlatformStatus::OK
-																							  : GetStatusFromErrno();
-	}
-
-	PlatformStatus DecommitPages(const VirtualRegion& region, u64 offsetBytes, u64 sizeBytes)
-	{
-		if (!IsValidRange(region, offsetBytes, sizeBytes, GetPageSize()))
-		{
-			return PlatformStatus::INVALID_ARGUMENT;
-		}
-		void* address = static_cast<unsigned char*>(region.m_Base) + offsetBytes;
-		// DONTNEED frees the pages (they read back as zero on the next commit); PROT_NONE makes stray access fault.
-		if (madvise(address, static_cast<size_t>(sizeBytes), MADV_DONTNEED) != 0)
-		{
-			return GetStatusFromErrno();
-		}
-		return mprotect(address, static_cast<size_t>(sizeBytes), PROT_NONE) == 0 ? PlatformStatus::OK
-																				 : GetStatusFromErrno();
-	}
-
-	PlatformStatus ReleaseAddressSpace(VirtualRegion& region)
-	{
-		if (region.m_Base == nullptr)
-		{
-			return PlatformStatus::INVALID_ARGUMENT;
-		}
-		const PlatformStatus status = munmap(region.m_Base, static_cast<size_t>(region.m_SizeBytes)) == 0
-			? PlatformStatus::OK
-			: GetStatusFromErrno();
-		region = VirtualRegion{};
-		return status;
 	}
 
 	PlatformStatus MapFileReadOnly(const char* path, MappedFile& file)
@@ -340,35 +277,9 @@ namespace platform
 	}
 
 #else
-	u64 GetPageSize()
-	{
-		return 4096;
-	}
-
 	u64 GetReservationGranularity()
 	{
 		return GetPageSize();
-	}
-
-	PlatformStatus ReserveAddressSpace(u64, VirtualRegion& region)
-	{
-		region = VirtualRegion{};
-		return PlatformStatus::NOT_SUPPORTED;
-	}
-
-	PlatformStatus CommitPages(const VirtualRegion&, u64, u64)
-	{
-		return PlatformStatus::NOT_SUPPORTED;
-	}
-
-	PlatformStatus DecommitPages(const VirtualRegion&, u64, u64)
-	{
-		return PlatformStatus::NOT_SUPPORTED;
-	}
-
-	PlatformStatus ReleaseAddressSpace(VirtualRegion&)
-	{
-		return PlatformStatus::NOT_SUPPORTED;
 	}
 
 	PlatformStatus MapFileReadOnly(const char*, MappedFile& file)

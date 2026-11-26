@@ -114,7 +114,8 @@ int main(int argumentCount, char** arguments)
 		(
 			[&handler]
 			{
-				platform::RegisterThreadForCrashHandling(handler);
+				// Ignored on purpose: it only matters for a stack overflow, and this thread reads a bad pointer.
+				MARK_UNUSED(platform::RegisterThreadForCrashHandling(handler));
 				CrashWithBadPointer();
 			}
 		);

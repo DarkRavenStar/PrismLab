@@ -34,7 +34,7 @@ namespace core
 	};
 
 	// Virtual arenas (Arena.h): `reservePerFrame` is address space, memory is committed as frames use it.
-	FrameArenas CreateFrameArenas(u64 reservePerFrame);
+	[[nodiscard]] FrameArenas CreateFrameArenas(u64 reservePerFrame);
 	void DestroyFrameArenas(FrameArenas& frames);
 	// Advances to the next slot and resets it. Call after the GPU finished the frame that last used that slot.
 	void BeginFrame(FrameArenas& frames);
@@ -67,7 +67,12 @@ namespace core
 
 	// Fills `scratch`: the two tables come from `tables`, every arena reserves `reservePerArena` bytes of address space.
 	// Returns false (and leaves `scratch` empty, everything released) when a table or a reservation fails.
-	bool CreateScratchArenas(ScratchArenas& scratch, Allocator tables, u32 slotCount, u64 reservePerArena);
+	[[nodiscard]] bool CreateScratchArenas(
+		ScratchArenas& scratch,
+		Allocator tables,
+		u32 slotCount,
+		u64 reservePerArena
+	);
 	void DestroyScratchArenas(ScratchArenas& scratch);
 	// The calling thread's scratch arena that is not `conflict` (pass the arena behind the scratch allocator you were
 	// given, or nullptr). Only the thread `threadIndex` may use the result: with asserts on, it asserts that the slot

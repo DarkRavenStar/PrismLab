@@ -480,7 +480,8 @@ TEST_CASE("hint thread registry: the same thread twice counts once; the table ha
 				{
 					std::this_thread::yield();
 				}
-				platform::RegisterHintThread(context);
+				// Ignored on purpose: the threads past the capacity are refused; the count below checks the outcome.
+				MARK_UNUSED(platform::RegisterHintThread(context));
 			}
 		);
 	}
@@ -539,7 +540,7 @@ TEST_CASE("thermal poll (desktop): fills the power fields; the callback fires on
 	// The first poll differs from the initial state only if the power mode differs from the defaults (AC power, no saver).
 	const u32 callsAfterFirstPoll = counter.m_CallCount;
 	CHECK(callsAfterFirstPoll <= 1);
-	platform::PollThermalState(context, state);
+	CHECK(platform::PollThermalState(context, state) == platform::PlatformStatus::OK);
 	CHECK(counter.m_CallCount == callsAfterFirstPoll); // nothing changed between two polls
 #else
 	CHECK((status == platform::PlatformStatus::OK || status == platform::PlatformStatus::NOT_SUPPORTED));

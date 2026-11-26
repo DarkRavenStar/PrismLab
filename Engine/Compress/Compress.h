@@ -58,18 +58,28 @@ namespace compress
 	const char* StatusName(Status status);
 
 	// `out` is replaced by the frame. An empty input gives a frame with no blocks.
-	Status Compress(const void* data, u64 size, const CompressOptions& options, std::vector<u8>& out);
+	[[nodiscard]] Status Compress(const void* data, u64 size, const CompressOptions& options, std::vector<u8>& out);
 
 	// The uncompressed size recorded in the frame header (no decoding).
-	Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size);
+	[[nodiscard]] Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size);
 
 	// `out` is resized to the recorded size and filled. m_BlockSize and m_Level of the options are ignored. The header is
 	// checked against the frame and against m_MaximumOutputBytes before anything is allocated. On any status but OK, `out`
 	// is empty.
 	// The std::vector form keeps std::vector's allocation (out of memory throws inside the vector); use the core::Array form
 	// to get OUT_OF_MEMORY instead: it allocates through the array's own allocator.
-	Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, std::vector<u8>& out);
-	Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, core::Array<u8>& out);
+	[[nodiscard]] Status Decompress(
+		const void* frame,
+		u64 frameSize,
+		const CompressOptions& options,
+		std::vector<u8>& out
+	);
+	[[nodiscard]] Status Decompress(
+		const void* frame,
+		u64 frameSize,
+		const CompressOptions& options,
+		core::Array<u8>& out
+	);
 
 	// Upper bound of the frame Compress can produce for `size` bytes (for callers that reserve).
 	u64 CompressedSizeBound(u64 size, u32 blockSize = DEFAULT_BLOCK_SIZE);

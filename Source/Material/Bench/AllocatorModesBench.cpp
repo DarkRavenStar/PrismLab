@@ -269,7 +269,8 @@ namespace
 		core::Array<u32> values(allocator);
 		for (u32 i = 0; i < ARRAY_PUSH_COUNT; ++i)
 		{
-			core::Push(values, i);
+			// Ignored on purpose: the body measures pushing, and the counts report what was really allocated.
+			MARK_UNUSED(core::Push(values, i));
 		}
 	}
 

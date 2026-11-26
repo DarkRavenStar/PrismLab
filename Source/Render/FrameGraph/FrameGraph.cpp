@@ -758,8 +758,15 @@ namespace render
 	// ------------------------------------------------------------------------------------------------ compiling
 	namespace
 	{
+		// One texture into a list of the two collectors below. CompileFrameGraph reserves its lists for the largest
+		// pass, so nothing allocates there; BuildDebugView's list grows, and out of memory only leaves a texture out
+		// of the debug view, which is why the result is ignored.
+		void AddCollectedTexture(core::Array<FrameGraphTexture>& list, FrameGraphTexture texture)
+		{
+			MARK_UNUSED(core::Push(list, texture));
+		}
+
 		// Textures a pass reads (their contents matter to it).
-		// The lists are reserved by CompileFrameGraph for the largest pass, so these pushes never allocate.
 		void CollectReadTextures(
 			const FrameGraph& graph,
 			const FrameGraphPassRecord& pass,
@@ -769,26 +776,26 @@ namespace render
 			core::Clear(out);
 			for (const FrameGraphTexture t : GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
 			{
-				core::Push(out, t);
+				AddCollectedTexture(out, t);
 			}
 			for (const FrameGraphTexture t : GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures))
 			{
-				core::Push(out, t);
+				AddCollectedTexture(out, t);
 			}
 			for (const FrameGraphAttachment& c : GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 			{
 				if (c.m_Desc.m_KeepsContents)
 				{
-					core::Push(out, c.m_Texture);
+					AddCollectedTexture(out, c.m_Texture);
 				}
 			}
 			if (IsValid(pass.m_DepthAttachment.m_Texture) && pass.m_DepthAttachment.m_Desc.m_KeepsContents)
 			{
-				core::Push(out, pass.m_DepthAttachment.m_Texture);
+				AddCollectedTexture(out, pass.m_DepthAttachment.m_Texture);
 			}
 			if (IsValid(pass.m_ReadbackSource))
 			{
-				core::Push(out, pass.m_ReadbackSource);
+				AddCollectedTexture(out, pass.m_ReadbackSource);
 			}
 		}
 
@@ -802,15 +809,15 @@ namespace render
 			core::Clear(out);
 			for (const FrameGraphAttachment& c : GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 			{
-				core::Push(out, c.m_Texture);
+				AddCollectedTexture(out, c.m_Texture);
 			}
 			if (IsValid(pass.m_DepthAttachment.m_Texture))
 			{
-				core::Push(out, pass.m_DepthAttachment.m_Texture);
+				AddCollectedTexture(out, pass.m_DepthAttachment.m_Texture);
 			}
 			for (const FrameGraphTexture t : GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures))
 			{
-				core::Push(out, t);
+				AddCollectedTexture(out, t);
 			}
 		}
 
@@ -1319,7 +1326,7 @@ namespace render
 			if (needed)
 			{
 				p.m_IsCulled = false;
-				core::Push(passesToVisit, i);
+				core::PushReserved(passesToVisit, i);
 			}
 		}
 		while (passesToVisit.m_Count > 0)
@@ -1336,7 +1343,7 @@ namespace render
 					if (producer.m_IsCulled && Contains(core::AsSpan(writes), r))
 					{
 						producer.m_IsCulled = false;
-						core::Push(passesToVisit, producerIndex);
+						core::PushReserved(passesToVisit, producerIndex);
 					}
 				}
 			}
@@ -1349,7 +1356,7 @@ namespace render
 						ContainsBuffer(GetRows(graph.m_PassWriteBuffers, producer.m_WriteBuffers), r))
 					{
 						producer.m_IsCulled = false;
-						core::Push(passesToVisit, producerIndex);
+						core::PushReserved(passesToVisit, producerIndex);
 					}
 				}
 			}
@@ -1694,7 +1701,7 @@ namespace render
 		{
 			if (!graph.m_Textures[t].m_IsImported && graph.m_Textures[t].m_FirstCompiledPass >= 0)
 			{
-				core::Push(transients, t);
+				core::PushReserved(transients, t);
 			}
 		}
 		// Ties break on the texture index (the order they were pushed in), which is what a stable sort gives; std::sort needs no

@@ -103,13 +103,13 @@ namespace core
 		return (value + alignment - 1) & ~(alignment - 1);
 	}
 
-	inline void* Allocate(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
+	[[nodiscard]] inline void* Allocate(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
 	{
 		return allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
 	}
 
 	// Like Allocate, but every byte is zero. Uses the allocator's zeroed entry when it has one, otherwise memsets.
-	inline void* AllocateZeroed(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
+	[[nodiscard]] inline void* AllocateZeroed(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
 	{
 		if (allocator.m_Functions->m_AllocateZeroed)
 		{
@@ -123,7 +123,13 @@ namespace core
 		return memory;
 	}
 
-	inline bool Resize(Allocator allocator, void* memory, u64 oldSize, u64 newSize, u64 alignment = MALLOC_ALIGNMENT)
+	[[nodiscard]] inline bool Resize(
+		Allocator allocator,
+		void* memory,
+		u64 oldSize,
+		u64 newSize,
+		u64 alignment = MALLOC_ALIGNMENT
+	)
 	{
 		return allocator.m_Functions->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
 	}
@@ -138,10 +144,16 @@ namespace core
 
 	// Resize in place when the allocator can, otherwise allocate, copy min(oldSize, newSize) bytes and free the old
 	// block. Returns nullptr (and leaves `memory` valid) when out of memory. memory == nullptr allocates.
-	void* Reallocate(Allocator allocator, void* memory, u64 oldSize, u64 newSize, u64 alignment = MALLOC_ALIGNMENT);
+	[[nodiscard]] void* Reallocate(
+		Allocator allocator,
+		void* memory,
+		u64 oldSize,
+		u64 newSize,
+		u64 alignment = MALLOC_ALIGNMENT
+	);
 
 	// Copies `length` characters plus a terminator. nullptr when out of memory. Free with Free(allocator, p, length + 1, 1).
-	char* CopyString(Allocator allocator, const char* text, u64 length);
+	[[nodiscard]] char* CopyString(Allocator allocator, const char* text, u64 length);
 
 	// The largest block any backend can address: size_t is 32 bits on 32-bit targets, so a u64 byte count above it would
 	// be truncated by the cast inside the backend, and the caller would write past the short block.
@@ -150,7 +162,7 @@ namespace core
 	// ---- Typed helpers. T must be trivially relocatable in practice; arrays are value-initialised (zero for scalars).
 
 	template <typename T>
-	T* AllocateArrayUninitialized(Allocator allocator, u64 count)
+	[[nodiscard]] T* AllocateArrayUninitialized(Allocator allocator, u64 count)
 	{
 		static_assert(std::is_trivially_default_constructible_v<T>);
 		if (count > MAX_ALLOCATION_BYTES / sizeof(T))
@@ -161,7 +173,7 @@ namespace core
 	}
 
 	template <typename T>
-	T* AllocateArray(Allocator allocator, u64 count)
+	[[nodiscard]] T* AllocateArray(Allocator allocator, u64 count)
 	{
 		static_assert(std::is_trivially_destructible_v<T>, "FreeArray runs no destructors; use Create/Destroy");
 		if (count > MAX_ALLOCATION_BYTES / sizeof(T))
@@ -182,7 +194,7 @@ namespace core
 	// `count` items of raw zero bytes, no constructors run (what calloc gave pools). nullptr when out of memory or too big.
 	// Goes through the allocator's zeroed entry, so a large request on fresh OS pages is not touched.
 	template <typename T>
-	T* AllocateZeroedArray(Allocator allocator, u64 count)
+	[[nodiscard]] T* AllocateZeroedArray(Allocator allocator, u64 count)
 	{
 		static_assert(std::is_trivially_destructible_v<T>);
 		if (count > MAX_ALLOCATION_BYTES / sizeof(T))
@@ -200,7 +212,7 @@ namespace core
 
 	// One object, constructed in place (any type, destructors included). nullptr when out of memory.
 	template <typename T, typename... Arguments>
-	T* Create(Allocator allocator, Arguments&&... arguments)
+	[[nodiscard]] T* Create(Allocator allocator, Arguments&&... arguments)
 	{
 		void* memory = Allocate(allocator, sizeof(T), alignof(T));
 		return memory ? new (memory) T(std::forward<Arguments>(arguments)...) : nullptr;

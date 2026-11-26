@@ -75,8 +75,16 @@ namespace undo
 	};
 
 	// Appends nothing on failure: `bytes` is replaced by the file only when OK is returned.
-	UndoFileStatus WriteHistory(const UndoHistory& history, const UndoFileContext& context, std::vector<u8>& bytes);
+	[[nodiscard]] UndoFileStatus WriteHistory(
+		const UndoHistory& history,
+		const UndoFileContext& context,
+		std::vector<u8>& bytes
+	);
 	// `history` is replaced only when OK is returned. The loaded history is at its saved current state and has no open step; its
 	// clock continues after the last saved step, so new edits sort after the old ones in JumpToTime.
-	UndoFileStatus ReadHistory(std::span<const u8> bytes, const UndoFileContext& context, UndoHistory& history);
+	[[nodiscard]] UndoFileStatus ReadHistory(
+		std::span<const u8> bytes,
+		const UndoFileContext& context,
+		UndoHistory& history
+	);
 } // namespace undo

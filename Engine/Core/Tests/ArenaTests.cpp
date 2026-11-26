@@ -32,7 +32,7 @@ TEST_CASE("ArenaReturnsNullWhenFull")
 TEST_CASE("ArenaRewindAndReset")
 {
 	Arena arena = CreateArena(HeapAllocator(), 128);
-	AllocateFromArena(arena, 16, 1);
+	REQUIRE(AllocateFromArena(arena, 16, 1) != nullptr);
 	const u64 mark = GetArenaMark(arena);
 	u8* scratch = static_cast<u8*>(AllocateFromArena(arena, 32, 1));
 	std::memset(scratch, 0xAB, 32);

@@ -70,7 +70,7 @@ namespace reflect
 	};
 
 	// Replaces the contents of `output`, which grows through its own allocator. `scratch` holds the temporary type lists.
-	BinaryStatus WriteBinary(
+	[[nodiscard]] BinaryStatus WriteBinary(
 		core::Array<u8>& output,
 		const void* object,
 		const TypeInfo& type,
@@ -79,8 +79,13 @@ namespace reflect
 	);
 
 	// Reads and checks only the header, so a caller can branch on the version before reading anything else.
-	BinaryStatus ReadBinaryHeader(std::span<const u8> bytes, BinaryHeader& header);
+	[[nodiscard]] BinaryStatus ReadBinaryHeader(std::span<const u8> bytes, BinaryHeader& header);
 
 	// Reads into `object`, which must be a constructed object of `type`. `scratch` holds the parsed schema.
-	BinaryReadResult ReadBinary(std::span<const u8> bytes, void* object, const TypeInfo& type, core::Allocator scratch);
+	[[nodiscard]] BinaryReadResult ReadBinary(
+		std::span<const u8> bytes,
+		void* object,
+		const TypeInfo& type,
+		core::Allocator scratch
+	);
 } // namespace reflect

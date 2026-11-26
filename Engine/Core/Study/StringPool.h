@@ -30,12 +30,12 @@ namespace core
 	};
 
 	// Out of memory gives an empty pool (m_Characters == nullptr); InternString and FindString then return the null id.
-	StringPool CreateStringPool(u32 initialCharacterCapacity, Allocator allocator);
+	[[nodiscard]] StringPool CreateStringPool(u32 initialCharacterCapacity, Allocator allocator);
 	void DestroyStringPool(StringPool& pool);
 
 	// Interns `text` (copying it on first sight) and returns its id. Text may contain NUL characters; GetStringView keeps
 	// them. Returns the null id (0) for empty text, for text of 4 GiB or more, and when memory runs out (nothing changes).
-	StringId InternString(StringPool& pool, std::string_view text);
+	[[nodiscard]] StringId InternString(StringPool& pool, std::string_view text);
 
 	// The interned text. The pointer is invalidated by the next InternString call (the buffer may grow); keep the id.
 	const char* GetString(const StringPool& pool, StringId id);

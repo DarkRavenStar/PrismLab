@@ -204,7 +204,7 @@ namespace
 			change.m_RelativePath = native.m_Text.m_Items + pending.m_TextOffset;
 			change.m_PathLength = pending.m_PathLength;
 			change.m_Type = pending.m_Type;
-			core::Push(native.m_Changes, change);
+			core::PushReserved(native.m_Changes, change);
 		}
 
 		batch.m_Changes = native.m_Changes.m_Items;

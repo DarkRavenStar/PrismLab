@@ -86,8 +86,9 @@ namespace
 		platform::ApplyJobWorkerRoleCallback(context.m_Platform, workerIndex);
 		if (context.m_CrashHandler != nullptr)
 		{
-			// OUT_OF_MEMORY past CRASH_HANDLER_DEFAULT_MAX_THREADS: the worker then still reports every crash but a stack overflow.
-			platform::RegisterThreadForCrashHandling(*context.m_CrashHandler);
+			// Ignored on purpose: past CRASH_HANDLER_DEFAULT_MAX_THREADS (OUT_OF_MEMORY) the worker still reports every
+			// crash but a stack overflow.
+			MARK_UNUSED(platform::RegisterThreadForCrashHandling(*context.m_CrashHandler));
 		}
 		context.m_StartedCount.fetch_add(1, std::memory_order_relaxed);
 	}

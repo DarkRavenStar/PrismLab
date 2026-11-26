@@ -69,7 +69,7 @@ namespace platform
 
 	// Reads the system now (cheap enough once per second) and, when the state changed, calls the context's callback.
 	// On HarmonyOS the level comes from the last SubmitHarmonyThermalLevel. NOT_SUPPORTED where nothing can be read.
-	PlatformStatus PollThermalState(PlatformContext& context, ThermalState& state);
+	[[nodiscard]] PlatformStatus PollThermalState(PlatformContext& context, ThermalState& state);
 
 	// HarmonyOS only: store the level carried by the THERMAL_LEVEL_CHANGED event. Thread safe; the next poll sees it.
 	void SubmitHarmonyThermalLevel(PlatformContext& context, i32 harmonyThermalLevel);

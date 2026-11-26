@@ -477,8 +477,9 @@ namespace platform
 			return;
 		}
 		PlatformContext& context = *static_cast<PlatformContext*>(platformContext);
-		ApplyThreadRole(context, ThreadRole::JOB_WORKER);
-		RegisterHintThread(context);
+		// Both ignored on purpose (see the header): a refused priority or a full hint table must not stop a worker.
+		MARK_UNUSED(ApplyThreadRole(context, ThreadRole::JOB_WORKER));
+		MARK_UNUSED(RegisterHintThread(context));
 	}
 
 	PlatformStatus RegisterHintThread(PlatformContext& context)

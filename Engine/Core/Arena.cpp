@@ -203,9 +203,10 @@ namespace core
 		{
 			keep = arena.m_Capacity;
 		}
-		if (keep < arena.m_CommittedSize)
+		// A refused decommit leaves the committed size as it was: those pages are still usable.
+		if (keep < arena.m_CommittedSize &&
+			DecommitVirtualMemory(arena.m_Base + keep, arena.m_CommittedSize - keep))
 		{
-			DecommitVirtualMemory(arena.m_Base + keep, arena.m_CommittedSize - keep);
 			arena.m_CommittedSize = keep;
 		}
 	}
