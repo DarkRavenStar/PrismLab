@@ -349,16 +349,16 @@ inline constexpr bool HasFlag(StageFlags flags, StageFlags wanted)
     return (static_cast<u8>(flags) & static_cast<u8>(wanted)) != 0;
 }
 
-// [enum.count] A count or sentinel value is named STRING_COUNT and is not a real value.
+// [enum.count] A count or sentinel value is named COUNT and is not a real value.
 // Checked by: review.
 enum class Stage : u8
 {
     STRUCTURE,
     SIMULATION,
     RENDER,
-    STRING_COUNT,
+    COUNT,
 };
-inline constexpr u32 STAGE_COUNT = static_cast<u32>(Stage::STRING_COUNT);
+inline constexpr u32 STAGE_COUNT = static_cast<u32>(Stage::COUNT);
 
 // --------------------------------------------------------------------------------------------------------------------
 // STRUCTS AND CLASSES  (data-oriented design first)

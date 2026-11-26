@@ -121,7 +121,7 @@ namespace editor
 			EXPORT_MATERIALX,
 			OPEN_DOCUMENT,
 			SAVE_DOCUMENT,
-			STRING_COUNT,
+			COUNT,
 		};
 
 		struct CommandEntry
@@ -292,7 +292,7 @@ namespace editor
 			case Command::SAVE_DOCUMENT:
 				workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
 				break;
-			case Command::STRING_COUNT:
+			case Command::COUNT:
 				break;
 			}
 		}

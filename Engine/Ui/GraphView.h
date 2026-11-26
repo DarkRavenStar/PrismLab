@@ -24,7 +24,7 @@ namespace ui
 		MASK,
 		STRING,
 		UNKNOWN,
-		STRING_COUNT,
+		COUNT,
 	};
 
 	// Meaning of a socket: circle = one value for the material, diamond = varying per pixel, square = resource handle.
@@ -47,7 +47,7 @@ namespace ui
 		SHADER,
 		UTILITY,
 		LAYOUT,
-		STRING_COUNT,
+		COUNT,
 	};
 
 	constexpr u32 NODE_BYPASSED = 1u << 0;

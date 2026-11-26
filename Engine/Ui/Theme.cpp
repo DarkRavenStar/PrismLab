@@ -12,7 +12,7 @@ namespace
 {
 	using namespace ui;
 
-	constexpr ColorRgba PALETTE[static_cast<u32>(ColorRole::STRING_COUNT)] =
+	constexpr ColorRgba PALETTE[static_cast<u32>(ColorRole::COUNT)] =
 	{
 		{ 0.078f, 0.078f, 0.09f, 1.0f },  // CANVAS_BG
 		{ 0.18f, 0.18f, 0.208f, 1.0f },  // CANVAS_DOT
@@ -43,7 +43,7 @@ namespace
 		{ 0.125f, 0.125f, 0.141f, 0.922f },  // OVERLAY_BG
 	};
 
-	constexpr ColorRgba SOCKET_COLORS[static_cast<u32>(SocketType::STRING_COUNT)] =
+	constexpr ColorRgba SOCKET_COLORS[static_cast<u32>(SocketType::COUNT)] =
 	{
 		{ 0.631f, 0.631f, 0.631f, 1.0f },  // FLOAT
 		{ 0.388f, 0.388f, 0.78f, 1.0f },  // VECTOR
@@ -57,7 +57,7 @@ namespace
 		{ 1.0f, 0.42f, 0.42f, 1.0f },  // UNKNOWN
 	};
 
-	constexpr ColorRgba CATEGORY_COLORS[static_cast<u32>(NodeCategory::STRING_COUNT)] =
+	constexpr ColorRgba CATEGORY_COLORS[static_cast<u32>(NodeCategory::COUNT)] =
 	{
 		{ 0.541f, 0.184f, 0.271f, 1.0f },  // OUTPUT
 		{ 0.184f, 0.373f, 0.561f, 1.0f },  // INPUT
@@ -75,12 +75,12 @@ namespace
 															{ 0.184f, 0.71f, 0.627f, 1.0f },
 															{ 0.878f, 0.647f, 0.227f, 1.0f } };
 
-	constexpr const char* SOCKET_TYPE_NAMES[static_cast<u32>(SocketType::STRING_COUNT)] =
+	constexpr const char* SOCKET_TYPE_NAMES[static_cast<u32>(SocketType::COUNT)] =
 	{
 		"Float", "Vector", "Color", "Int", "Bool", "Shader", "Texture", "Mask", "String", "Unknown",
 	};
 
-	constexpr const char* CATEGORY_NAMES[static_cast<u32>(NodeCategory::STRING_COUNT)] =
+	constexpr const char* CATEGORY_NAMES[static_cast<u32>(NodeCategory::COUNT)] =
 	{
 		"Output", "Input", "Texture", "Color", "Vector", "Shader", "Utility", "Layout",
 	};

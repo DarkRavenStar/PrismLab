@@ -183,12 +183,13 @@ namespace ui
 
 	bool LoadFontWithStb(
 		const void* fontData,
-		size_t /*fontSize*/,
+		size_t fontSize,
 		const FontSettings& settings,
 		core::Allocator allocator,
 		LoadedFont& loaded
 	)
 	{
+		MARK_UNUSED(fontSize);
 		const unsigned char* bytes = static_cast<const unsigned char*>(fontData);
 		core::LibraryAllocator adaptor{ .m_Allocator = allocator };
 		stbtt_fontinfo font;
@@ -344,8 +345,9 @@ namespace ui
 
 		// The distance fields: one job per glyph, each writes only its own cell.
 		const u32 glyphCount = static_cast<u32>(works.size());
-		auto generateRange = [&](u32 begin, u32 end, u32 /*chunk*/)
+		auto generateRange = [&](u32 begin, u32 end, u32 chunk)
 		{
+			MARK_UNUSED(chunk);
 			for (u32 i = begin; i < end; ++i)
 			{
 				if (works[i].m_HasOutline)

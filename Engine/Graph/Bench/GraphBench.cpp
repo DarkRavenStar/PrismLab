@@ -36,7 +36,7 @@ namespace
 		DELETE,
 		VALIDATE,
 		TOPO,
-		STRING_COUNT,
+		COUNT,
 	};
 
 	constexpr const char* OPERATION_NAMES[] = { "insert", "delete", "validate", "topo" };
@@ -88,7 +88,7 @@ namespace
 	}
 
 	// One run of the four measurements.
-	void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Operation::STRING_COUNT)])
+	void RunOnce(u32 nodeCount, f64 (&ms)[static_cast<u32>(Operation::COUNT)])
 	{
 		graph::GraphDesc desc;
 		desc.m_TypeRules = graph::MakeTypeRules(1);
@@ -158,7 +158,7 @@ namespace
 	}
 
 	// Best of `repeat` runs per operation; each run builds a fresh graph, so no run profits from another's warm tables.
-	void Measure(u32 nodeCount, u32 repeat, f64 (&best)[static_cast<u32>(Operation::STRING_COUNT)])
+	void Measure(u32 nodeCount, u32 repeat, f64 (&best)[static_cast<u32>(Operation::COUNT)])
 	{
 		for (f64& cell : best)
 		{
@@ -166,9 +166,9 @@ namespace
 		}
 		for (u32 run = 0; run < repeat; ++run)
 		{
-			f64 ms[static_cast<u32>(Operation::STRING_COUNT)] = {};
+			f64 ms[static_cast<u32>(Operation::COUNT)] = {};
 			RunOnce(nodeCount, ms);
-			for (u32 op = 0; op < static_cast<u32>(Operation::STRING_COUNT); ++op)
+			for (u32 op = 0; op < static_cast<u32>(Operation::COUNT); ++op)
 			{
 				best[op] = ms[op] < best[op] ? ms[op] : best[op];
 			}
@@ -218,9 +218,9 @@ int main(int argc, char** argv)
 	std::printf("%-9s %8s | %10s %10s\n", "op", "nodes", "ms", "ns/n");
 	for (u32 nodeCount : sizes)
 	{
-		f64 best[static_cast<u32>(Operation::STRING_COUNT)];
+		f64 best[static_cast<u32>(Operation::COUNT)];
 		Measure(nodeCount, repeat, best);
-		for (u32 op = 0; op < static_cast<u32>(Operation::STRING_COUNT); ++op)
+		for (u32 op = 0; op < static_cast<u32>(Operation::COUNT); ++op)
 		{
 			// ns per node of the graph; delete: per removed node (each removal also takes its links)
 			const u32 perCount =

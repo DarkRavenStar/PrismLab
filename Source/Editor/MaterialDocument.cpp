@@ -39,7 +39,7 @@ namespace
 			return ui::SocketType::COLOR;
 		case material::SocketType::SURFACE:
 			return ui::SocketType::SHADER;
-		case material::SocketType::STRING_COUNT:
+		case material::SocketType::COUNT:
 		default:
 			return ui::SocketType::UNKNOWN;
 		}

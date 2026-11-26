@@ -41,7 +41,7 @@ namespace ui
 		STATUS_WARNING,
 		STATUS_OK,
 		OVERLAY_BACKGROUND, // minimap, zoom buttons, status pill
-		STRING_COUNT,
+		COUNT,
 	};
 
 	u32 ThemeColor(ColorRole role);

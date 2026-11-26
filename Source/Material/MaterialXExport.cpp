@@ -190,7 +190,7 @@ namespace material
 			case Attribute::NORMAL:
 			case Attribute::POSITION:
 			case Attribute::VIEW_DIRECTION:
-			case Attribute::STRING_COUNT:
+			case Attribute::COUNT:
 			default:
 			{
 				const char* category = attribute == Attribute::NORMAL ? "normal"

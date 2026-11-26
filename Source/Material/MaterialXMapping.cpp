@@ -85,7 +85,7 @@ namespace material::mtlx
 			return "color3";
 		case SocketType::SURFACE:
 			return "surfaceshader";
-		case SocketType::STRING_COUNT:
+		case SocketType::COUNT:
 		default:
 			return "float";
 		}
@@ -103,7 +103,7 @@ namespace material::mtlx
 		case SocketType::COLOR:
 			return 3;
 		case SocketType::SURFACE:
-		case SocketType::STRING_COUNT:
+		case SocketType::COUNT:
 		default:
 			return 0;
 		}

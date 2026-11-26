@@ -552,7 +552,7 @@ namespace material
 				return ir.m_ArgumentCount[i] == n;
 			};
 			// The immediate of a call selects its arity, so it is checked before the arity.
-			if (op == Op::CALL && ir.m_Immediate[i] >= static_cast<u32>(Builtin::STRING_COUNT))
+			if (op == Op::CALL && ir.m_Immediate[i] >= static_cast<u32>(Builtin::COUNT))
 			{
 				return fail(i, "builtin index out of range");
 			}
@@ -564,7 +564,7 @@ namespace material
 			switch (op)
 			{
 			case Op::ATTRIBUTE:
-				if (ir.m_Immediate[i] >= static_cast<u32>(Attribute::STRING_COUNT))
+				if (ir.m_Immediate[i] >= static_cast<u32>(Attribute::COUNT))
 				{
 					return fail(i, "attribute index out of range");
 				}

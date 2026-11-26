@@ -15,7 +15,7 @@ namespace material
 	{
 		const char* const SOCKET_TYPE_NAMES[] = { "float", "vec2", "vec3", "color", "surface" };
 		static_assert(
-			sizeof(SOCKET_TYPE_NAMES) / sizeof(SOCKET_TYPE_NAMES[0]) == static_cast<size_t>(SocketType::STRING_COUNT)
+			sizeof(SOCKET_TYPE_NAMES) / sizeof(SOCKET_TYPE_NAMES[0]) == static_cast<size_t>(SocketType::COUNT)
 		);
 
 		void ReportRecordError(std::string* errors, const NodeRecord& record, const std::string& message)
@@ -39,12 +39,12 @@ namespace material
 			SocketTable& sockets = catalog.m_Sockets;
 			for (const SocketRecord& item : list)
 			{
-				if (item.m_Type == SocketType::STRING_COUNT)
+				if (item.m_Type == SocketType::COUNT)
 				{
 					ReportRecordError(errors, record, std::string("socket '") + item.m_Name + "' has no type");
 					return false;
 				}
-				const bool hasAttributeDefault = item.m_DefaultAttribute != Attribute::STRING_COUNT;
+				const bool hasAttributeDefault = item.m_DefaultAttribute != Attribute::COUNT;
 				if (!isInputList && (hasAttributeDefault || item.m_DefaultValue != 0.0f))
 				{
 					ReportRecordError
@@ -183,7 +183,7 @@ namespace material
 			}
 			else
 			{
-				if (record.m_Op.m_Op == Op::STRING_COUNT)
+				if (record.m_Op.m_Op == Op::COUNT)
 				{
 					ReportRecordError(errors, record, "missing op (`op: ADD`, `ops: [...]`)");
 					return false;
@@ -195,7 +195,7 @@ namespace material
 			const Op nodeOp = ops[0].m_Op;
 			if (nodeOp == Op::ATTRIBUTE)
 			{
-				if (record.m_Attribute == Attribute::STRING_COUNT)
+				if (record.m_Attribute == Attribute::COUNT)
 				{
 					ReportRecordError(errors, record, "op ATTRIBUTE needs `attr: UV|NORMAL|POSITION|VIEW_DIRECTION`");
 					return false;
@@ -204,7 +204,7 @@ namespace material
 			}
 			else if (nodeOp == Op::CALL)
 			{
-				if (record.m_Builtin == Builtin::STRING_COUNT || record.m_Hlsl[0] == '\0')
+				if (record.m_Builtin == Builtin::COUNT || record.m_Hlsl[0] == '\0')
 				{
 					ReportRecordError
 					(
@@ -371,7 +371,7 @@ namespace material
 
 	const char* SocketTypeName(SocketType type)
 	{
-		return type < SocketType::STRING_COUNT ? SOCKET_TYPE_NAMES[static_cast<u32>(type)] : "?";
+		return type < SocketType::COUNT ? SOCKET_TYPE_NAMES[static_cast<u32>(type)] : "?";
 	}
 
 	graph::Error AddMaterialNode(
@@ -415,7 +415,7 @@ namespace material
 
 	graph::TypeRules MakeTypeRules()
 	{
-		graph::TypeRules rules = graph::MakeTypeRules(static_cast<u32>(SocketType::STRING_COUNT));
+		graph::TypeRules rules = graph::MakeTypeRules(static_cast<u32>(SocketType::COUNT));
 		auto allow = [&](SocketType from, SocketType to)
 		{
 			graph::AllowTypeConversion

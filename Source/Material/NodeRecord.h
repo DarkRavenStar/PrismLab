@@ -30,13 +30,13 @@ namespace material
 		FRESNEL, // a nodedef with a nodegraph of standard nodes
 		SURFACE, // the OpenPBR surface shader
 		OUTPUT, // surfacematerial
-		STRING_COUNT,
+		COUNT,
 	};
 
 	// `op: ADD` or `op: EXTRACT.1` (an op and its immediate).
 	struct OpRecord
 	{
-		Op m_Op = Op::STRING_COUNT; // STRING_COUNT: the record did not name one
+		Op m_Op = Op::COUNT; // COUNT: the record did not name one
 		u32 m_Immediate = 0;
 	};
 
@@ -44,10 +44,10 @@ namespace material
 	struct SocketRecord
 	{
 		const char* m_Name = "";
-		SocketType m_Type = SocketType::STRING_COUNT;
+		SocketType m_Type = SocketType::COUNT;
 		f32 m_DefaultValue = 0.0f; // repeated over the components
 		Attribute m_DefaultAttribute =
-			Attribute::STRING_COUNT; // `= attr.uv`: the shader input itself; STRING_COUNT = none
+			Attribute::COUNT; // `= attr.uv`: the shader input itself; COUNT = none
 	};
 
 	// One `socket: name` item of `mtlx_inputs` / `mtlx_outputs`.
@@ -69,9 +69,9 @@ namespace material
 		std::span<const SocketRecord> m_Outputs;
 		OpRecord m_Op; // `op`: one op for every output
 		std::span<const OpRecord> m_Ops; // `ops`: one op per output instead
-		Attribute m_Attribute = Attribute::STRING_COUNT; // `attr`, for op ATTRIBUTE
+		Attribute m_Attribute = Attribute::COUNT; // `attr`, for op ATTRIBUTE
 		const char* m_Hlsl = ""; // `hlsl`, for op CALL
-		Builtin m_Builtin = Builtin::STRING_COUNT; // `cpu`, for op CALL
+		Builtin m_Builtin = Builtin::COUNT; // `cpu`, for op CALL
 		const char* m_MaterialXCategory = ""; // `mtlx`
 		const char* m_MaterialXType = ""; // `mtlx_type`
 		MaterialXForm m_MaterialXForm = MaterialXForm::NONE; // `mtlx_form`

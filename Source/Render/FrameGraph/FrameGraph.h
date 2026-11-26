@@ -288,9 +288,9 @@ namespace render
 		BUFFER_WRITE_IN_COMPUTE, // storage writes of a dispatch (counters read and write)
 		BUFFER_READ_IN_TRANSFER, // a copy source
 		BUFFER_WRITE_IN_TRANSFER, // an upload or copy destination
-		STRING_COUNT,
+		COUNT,
 	};
-	inline constexpr u32 FRAME_GRAPH_USAGE_COUNT = static_cast<u32>(FrameGraphUsage::STRING_COUNT);
+	inline constexpr u32 FRAME_GRAPH_USAGE_COUNT = static_cast<u32>(FrameGraphUsage::COUNT);
 
 	// The usage table: one (stages, access, layout) row per usage.
 	ResourceState GetUsageState(FrameGraphUsage usage);

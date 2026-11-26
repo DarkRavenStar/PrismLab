@@ -36,8 +36,9 @@ namespace ui
 			core::FreeUnsized(AllocatorOf(memory), block);
 		}
 
-		void* ReallocateBlock(FT_Memory memory, long /*currentSize*/, long newSize, void* block)
+		void* ReallocateBlock(FT_Memory memory, long currentSize, long newSize, void* block)
 		{
+			MARK_UNUSED(currentSize);
 			return core::ReallocateUnsized(AllocatorOf(memory), block, static_cast<u64>(newSize));
 		}
 

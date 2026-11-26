@@ -64,8 +64,9 @@ namespace editor
 			);
 		}
 
-		void BeginMsdf(const ImDrawList* /*drawList*/, const ImDrawCmd* command)
+		void BeginMsdf(const ImDrawList* drawList, const ImDrawCmd* command)
 		{
+			MARK_UNUSED(drawList);
 			const MsdfHostFont* font = HostFont(command);
 			if (!SDL_SetGPURenderState(font->m_Renderer, font->m_State))
 			{
@@ -73,8 +74,9 @@ namespace editor
 			}
 		}
 
-		void EndMsdf(const ImDrawList* /*drawList*/, const ImDrawCmd* command)
+		void EndMsdf(const ImDrawList* drawList, const ImDrawCmd* command)
 		{
+			MARK_UNUSED(drawList);
 			const MsdfHostFont* font = HostFont(command);
 			SDL_SetGPURenderState(font->m_Renderer, nullptr);
 		}

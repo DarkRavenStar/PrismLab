@@ -50,7 +50,7 @@ namespace editor
 
 	// That rule as the table GraphView::m_TypeCompatibility expects, indexed by the numeric value of ui::SocketType.
 	std::span<const u8> MockSocketCompatibilityTable();
-	constexpr u32 MOCK_SOCKET_TYPE_COUNT = static_cast<u32>(ui::SocketType::STRING_COUNT);
+	constexpr u32 MOCK_SOCKET_TYPE_COUNT = static_cast<u32>(ui::SocketType::COUNT);
 
 	// Case-insensitive substring test; an empty needle matches everything.
 	bool ContainsIgnoreCase(const char* haystack, const char* needle);

@@ -22,7 +22,7 @@ namespace
 
 	graph::TypeRules MakeTypeRules()
 	{
-		const u32 count = static_cast<u32>(ui::SocketType::STRING_COUNT);
+		const u32 count = static_cast<u32>(ui::SocketType::COUNT);
 		graph::TypeRules rules = graph::MakeTypeRules(count, true);
 		for (u32 from = 0; from < count; ++from)
 		{

@@ -265,8 +265,8 @@ TEST_CASE("CatalogueFromMetaRecords")
 TEST_CASE("CatalogueRejectsBadRecords")
 {
 	// Typed rows: an unknown op or socket type cannot be written (a compile error); what is left are missing ones and shapes.
-	static const SocketRecord untypedInput[] = { { "a", SocketType::STRING_COUNT, 0.0f, Attribute::STRING_COUNT } };
-	static const SocketRecord floatOutput[] = { { "r", SocketType::FLOAT, 0.0f, Attribute::STRING_COUNT } };
+	static const SocketRecord untypedInput[] = { { "a", SocketType::COUNT, 0.0f, Attribute::COUNT } };
+	static const SocketRecord floatOutput[] = { { "r", SocketType::FLOAT, 0.0f, Attribute::COUNT } };
 	// Rows are filled by assignment: designated initializers that skip a member warn under clang (-Werror).
 	NodeRecord records[3];
 	records[0].m_Name = "BadType";
@@ -489,10 +489,10 @@ TEST_CASE("ValidateIrRejectsBadImmediatesAndArity")
 	};
 	const Case cases[] =
 	{
-		{ "attribute past the table", Op::ATTRIBUTE, ValueType::F2, static_cast<u32>(Attribute::STRING_COUNT), 0 },
+		{ "attribute past the table", Op::ATTRIBUTE, ValueType::F2, static_cast<u32>(Attribute::COUNT), 0 },
 		{ "extract component 4", Op::EXTRACT, ValueType::F1, 4, 1 },
 		{ "extract past the argument (f2 has x, y)", Op::EXTRACT, ValueType::F1, 2, 1 },
-		{ "builtin past the table", Op::CALL, ValueType::F3, static_cast<u32>(Builtin::STRING_COUNT), 2 },
+		{ "builtin past the table", Op::CALL, ValueType::F3, static_cast<u32>(Builtin::COUNT), 2 },
 		{ "checker with one argument", Op::CALL, ValueType::F3, static_cast<u32>(Builtin::CHECKER), 1 },
 		{ "saturate with two arguments", Op::SATURATE, ValueType::F1, 0, 2 },
 		{ "normalize with no argument", Op::NORMALIZE, ValueType::F2, 0, 0 },

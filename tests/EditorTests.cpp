@@ -101,7 +101,7 @@ TEST_CASE("EditorStressSceneHasTwoHundredNodes")
 	CHECK(view.m_Frames.size() == 6);
 	CHECK(view.m_Links.size() > 150);
 	// all socket types appear
-	bool seen[static_cast<u32>(ui::SocketType::STRING_COUNT)] = {};
+	bool seen[static_cast<u32>(ui::SocketType::COUNT)] = {};
 	for (const ui::SocketRow& s : view.m_Sockets)
 	{
 		seen[static_cast<u32>(s.m_Type)] = true;

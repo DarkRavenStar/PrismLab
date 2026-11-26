@@ -31,7 +31,7 @@ namespace material
 		VEC3,
 		COLOR,
 		SURFACE,
-		STRING_COUNT,
+		COUNT,
 	};
 
 	enum class Op : u8
@@ -56,7 +56,7 @@ namespace material
 		OUTPUT, // args: the surface; exactly one per IR
 		TEXTURE, // args: uv (F2); m_Immediate: texture slot 0..TEXTURE_SLOT_COUNT-1; F3 rgb or F4 rgba of a linear / repeat sample
 		PASS_THROUGH, // catalogue only (Nodes/*.meta `op: PASS_THROUGH`): output = input 0, an unlinked input becomes an editable parameter; never an IR instruction
-		STRING_COUNT,
+		COUNT,
 	};
 
 	// Texture slots per material: Texture2D + SamplerState pairs in fragment set 2 (t0..t3, s0..s3, space2), the renderer's
@@ -69,14 +69,14 @@ namespace material
 		NORMAL, // F3, world space, normalised
 		POSITION, // F3, world space
 		VIEW_DIRECTION, // F3, surface to camera, normalised
-		STRING_COUNT,
+		COUNT,
 	};
 
 	enum class Builtin : u8
 	{
 		CHECKER, // (uv F2, scale F1) -> F3   texture sample stub
 		FRESNEL_SCHLICK, // (ior F1, normal F3, view F3) -> F1
-		STRING_COUNT,
+		COUNT,
 	};
 
 	// OpenPBR metallic-roughness subset, in the order of the SURFACE op's arguments and of MaterialSurface fields.
@@ -89,9 +89,9 @@ namespace material
 		EMISSION_COLOR,
 		GEOMETRY_NORMAL, // a zero vector means "use the interpolated normal"
 		GEOMETRY_OPACITY,
-		STRING_COUNT,
+		COUNT,
 	};
-	constexpr u32 SURFACE_FIELD_COUNT = static_cast<u32>(SurfaceField::STRING_COUNT);
+	constexpr u32 SURFACE_FIELD_COUNT = static_cast<u32>(SurfaceField::COUNT);
 
 	constexpr u32 INVALID_VALUE = 0xffffffffu;
 

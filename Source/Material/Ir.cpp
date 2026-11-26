@@ -35,8 +35,8 @@ namespace material
 											 "sub",   "mul",     "div",       "pow",      "saturate",
 											 "mix",   "dot",     "normalize", "combine3", "extract",
 											 "call",  "surface", "output",    "texture",  "pass" };
-		static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(Op::STRING_COUNT));
-		return op < Op::STRING_COUNT ? NAMES[static_cast<u32>(op)] : "?";
+		static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(Op::COUNT));
+		return op < Op::COUNT ? NAMES[static_cast<u32>(op)] : "?";
 	}
 
 	const char* ValueTypeName(ValueType type)
