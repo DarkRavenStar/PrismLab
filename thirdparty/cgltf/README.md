@@ -11,5 +11,5 @@
 | SHA-256 `LICENSE` | `f619925f80ef862497aaf8e8155ef218fa6a2190055129523ca3df9119a9ba95` |
 
 Vendored as a header, not a submodule: one file, no build.
-`source/render/gltf_import.cpp` is the only place that defines `CGLTF_IMPLEMENTATION`.
+`Source/Render/GltfImport.cpp` is the only place that defines `CGLTF_IMPLEMENTATION`.
 To update: download the new tag's two files, replace them, update this table.

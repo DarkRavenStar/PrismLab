@@ -6,5 +6,7 @@
 | `CascadiaCode.ttf` | Cascadia Code (values, log) | SIL OFL 1.1 | upstream release v2407.24 (`ttf/CascadiaCode.ttf`), see the notices file |
 
 Licence text and copyright notices: [OFL.txt](OFL.txt).
-The editor loads the files from `<executable folder>/fonts/` on every platform (`SDL_LoadFile`, so Android assets work too); the CMake target copies this folder next to the executable on desktop, the Android APK build must put it into the APK assets (`fonts/`).
-If a file is missing, `ui::LoadFonts` falls back to the Windows fonts and then to ImGui's default font.
+The editor (`Source/Editor/main.cpp`) reads `fonts/<file>` through `platform::ReadWholeAsset`, then with `SDL_LoadFile` from the executable's folder.
+On desktop the CMake target copies this folder next to the executable; `tools/android.py` copies it into the APK assets (`fonts/`).
+If a file is missing, the editor logs a warning and `ui::LoadFonts` (`Engine/Ui/Theme.cpp`) falls back:
+a missing bold or monospace font uses the regular one, and a missing regular font uses Dear ImGui's default font.

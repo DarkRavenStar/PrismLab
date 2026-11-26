@@ -10,24 +10,28 @@ Nothing machine specific is stored in the repository.
 The baseline is Android 10 (minSdk 29) and Vulkan 1.1.
 compileSdk and targetSdk are 36.
 For now the editor uses the SDL_Renderer backend, which is OpenGL ES 2 on the emulator.
-The Vulkan renderer comes with the renderer stages.
+The Vulkan renderer runs on Android only in the tool `prismlab_render`, which `tools/android.py render` packages as a render-only APK.
 
 ## Commands
 
 ```
 python -I tools/android.py doctor                 # what was found: SDK, NDK, JDK, AVD, Gradle home
+python -I tools/android.py host --abi x86_64      # generate the Gradle host only
 python -I tools/android.py build --abi x86_64     # generate the host and build the debug APK (Gradle --offline)
 python -I tools/android.py run                    # build, start the AVD headless, install, launch, read logcat, stop the emulator
+python -I tools/android.py render                 # prismlab_render as a render-only APK: device caps and golden checks on the emulator
 ```
 
 Emulator runs are timing-sensitive: run them alone on the machine.
-For a native build without Gradle, set `ANDROID_NDK_HOME` and run `cmake --preset android-arm64`, or `android-x86_64`.
+For a native build without Gradle, configure with `python -I tools/toolchains.py run android-arm64 -- cmake --preset android-arm64`.
+The script finds the NDK, builds `metagen` for this machine and passes both to the preset.
 Build with `python -I tools/toolchains.py run android-arm64 -- cmake --build --preset android-arm64`.
+For the emulator ABI, use `android-x86_64` in both places.
 
 ## What `host` does
 
 1. Runs SDL's `build-scripts/create-android-project.py` from the pinned SDL submodule (`thirdparty/sdl`) for package `org.prismlab.editor`.
-2. Patches the generated `App/build.gradle`.
+2. Patches the generated `app/build.gradle`.
    It sets the SDK levels, the discovered NDK version, the ABI and `-DANDROID_STL=c++_shared`.
    It also points the CMake root at this repository's `CMakeLists.txt`.
    Each replacement is checked, so a changed SDL template fails the build.
