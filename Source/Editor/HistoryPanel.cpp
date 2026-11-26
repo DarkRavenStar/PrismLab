@@ -2,7 +2,6 @@
 #include "Editor/HistoryPanel.h"
 
 #include <cstdio>
-#include <vector>
 
 #include "imgui.h"
 
@@ -40,7 +39,7 @@ namespace editor
 		}
 	}  // namespace
 
-	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history)
+	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history, undo::HistoryLayout& layout)
 	{
 		HistoryPanelResult result;
 		const bool canUndo = undo::CanUndo(history);
@@ -86,9 +85,10 @@ namespace editor
 		);
 		ImGui::Separator();
 
-		std::vector<undo::HistoryRow> rows;
-		const u32 columnCount = undo::BuildHistoryRows(history, rows);
-		const f32 graphWidth = static_cast<f32>(columnCount) * COLUMN_WIDTH + COLUMN_WIDTH * 0.5f;
+		undo::RefreshHistoryRows(history, layout);
+		const std::vector<undo::HistoryRow>& rows = layout.m_Rows;
+		const u32 rowCount = static_cast<u32>(rows.size());
+		const f32 graphWidth = static_cast<f32>(layout.m_ColumnCount) * COLUMN_WIDTH + COLUMN_WIDTH * 0.5f;
 		const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
 		const u64 now = undo::NowMs(history);
 		const u32 lineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
@@ -97,12 +97,6 @@ namespace editor
 		ImGui::BeginChild("##history_rows");
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
-    // Row index of each step, for the line from a row down to its parent's row.
-		std::vector<u32> rowOfStep(history.m_Steps.size(), 0);
-		for (u32 r = 0; r < rows.size(); ++r)
-		{
-			rowOfStep[rows[r].m_Step] = r;
-		}
 		auto columnX = [&](u32 column)
 		{
 			return origin.x + COLUMN_WIDTH * 0.5f + static_cast<f32>(column) * COLUMN_WIDTH;
@@ -111,14 +105,21 @@ namespace editor
 		{
 			return origin.y + (static_cast<f32>(row) + 0.5f) * rowHeight;
 		};
-		for (u32 r = 0; r < rows.size(); ++r)
+		// The lines come first, so the dots lie on them. A line can cross the visible part with both of its rows outside it.
+		const f32 visibleTop = drawList->GetClipRectMin().y - LINE_THICKNESS;
+		const f32 visibleBottom = drawList->GetClipRectMax().y + LINE_THICKNESS;
+		for (u32 r = 0; r < rowCount; ++r)
 		{
 			const undo::HistoryRow& row = rows[r];
 			const undo::UndoStep& step = history.m_Steps[row.m_Step];
 			// The line to the parent: down this row's column, then across to the parent's column at the parent's row.
 			if (step.m_Parent != undo::NO_STEP)
 			{
-				const u32 parentRow = rowOfStep[step.m_Parent];
+				const u32 parentRow = rowCount - 1 - step.m_Parent;
+				if (rowY(r) > visibleBottom || rowY(parentRow) < visibleTop)
+				{
+					continue;
+				}
 				const ImVec2 from(columnX(row.m_Column), rowY(r));
 				const ImVec2 corner(columnX(row.m_Column), rowY(parentRow) - rowHeight * 0.5f);
 				const ImVec2 to(columnX(row.m_ParentColumn), rowY(parentRow));
@@ -126,57 +127,63 @@ namespace editor
 				drawList->AddLine(corner, to, lineColor, LINE_THICKNESS);
 			}
 		}
-		for (u32 r = 0; r < rows.size(); ++r)
+		// Only the rows in view are submitted; all have one height, so the scroll range is that of the whole list.
+		ImGuiListClipper clipper;
+		clipper.Begin(static_cast<int>(rowCount), rowHeight);
+		while (clipper.Step())
 		{
-			const undo::HistoryRow& row = rows[r];
-			const undo::UndoStep& step = history.m_Steps[row.m_Step];
-			const ImVec2 dot(columnX(row.m_Column), rowY(r));
-			if (row.m_IsCurrent)
+			for (u32 r = static_cast<u32>(clipper.DisplayStart); r < static_cast<u32>(clipper.DisplayEnd); ++r)
 			{
-				drawList->AddCircleFilled(dot, DOT_RADIUS + 1.0f, currentColor);
-			}
-			else if (row.m_IsOnCurrentPath)
-			{
-				drawList->AddCircleFilled(dot, DOT_RADIUS, lineColor);
-			}
-			else
-			{
-				drawList->AddCircle(dot, DOT_RADIUS, lineColor, 0, LINE_THICKNESS);
-			}
-			ImGui::SetCursorScreenPos(ImVec2(origin.x + graphWidth, origin.y + static_cast<f32>(r) * rowHeight));
-			char age[24];
-			FormatAge(age, sizeof(age), now >= step.m_TimeMs ? now - step.m_TimeMs : 0);
-			char label[160];
-			std::snprintf
-			(
-				label,
-				sizeof(label),
-				"%3u  %s%s##step%u",
-				row.m_Step,
-				step.m_Label,
-				row.m_IsSaved ? "  (saved)" : "",
-				row.m_Step
-			);
-			const u32 textColor =
-				row.m_IsCurrent ? currentColor : (row.m_IsSaved ? savedColor : ImGui::GetColorU32(ImGuiCol_Text));
-			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
-			if (ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)) &&
-				!row.m_IsCurrent)
-			{
-				result.m_Action = HistoryAction::JUMP;
-				result.m_Step = row.m_Step;
-			}
-			ImGui::PopStyleColor();
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip
+				const undo::HistoryRow& row = rows[r];
+				const undo::UndoStep& step = history.m_Steps[row.m_Step];
+				const ImVec2 dot(columnX(row.m_Column), rowY(r));
+				if (row.m_IsCurrent)
+				{
+					drawList->AddCircleFilled(dot, DOT_RADIUS + 1.0f, currentColor);
+				}
+				else if (row.m_IsOnCurrentPath)
+				{
+					drawList->AddCircleFilled(dot, DOT_RADIUS, lineColor);
+				}
+				else
+				{
+					drawList->AddCircle(dot, DOT_RADIUS, lineColor, 0, LINE_THICKNESS);
+				}
+				ImGui::SetCursorScreenPos(ImVec2(origin.x + graphWidth, origin.y + static_cast<f32>(r) * rowHeight));
+				char age[24];
+				FormatAge(age, sizeof(age), now >= step.m_TimeMs ? now - step.m_TimeMs : 0);
+				char label[160];
+				std::snprintf
 				(
-					"State %u: %s\n%u change(s), made %s ago\nClick to go to this state.",
+					label,
+					sizeof(label),
+					"%3u  %s%s##step%u",
 					row.m_Step,
 					step.m_Label,
-					step.m_ChangeCount,
-					age
+					row.m_IsSaved ? "  (saved)" : "",
+					row.m_Step
 				);
+				const u32 textColor =
+					row.m_IsCurrent ? currentColor : (row.m_IsSaved ? savedColor : ImGui::GetColorU32(ImGuiCol_Text));
+				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
+				if (ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)) &&
+					!row.m_IsCurrent)
+				{
+					result.m_Action = HistoryAction::JUMP;
+					result.m_Step = row.m_Step;
+				}
+				ImGui::PopStyleColor();
+				if (ImGui::IsItemHovered())
+				{
+					ImGui::SetTooltip
+					(
+						"State %u: %s\n%u change(s), made %s ago\nClick to go to this state.",
+						row.m_Step,
+						step.m_Label,
+						step.m_ChangeCount,
+						age
+					);
+				}
 			}
 		}
 		ImGui::EndChild();

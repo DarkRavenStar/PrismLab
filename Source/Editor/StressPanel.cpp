@@ -28,17 +28,24 @@ namespace
 		return std::chrono::duration<f64, std::milli>(Clock::now().time_since_epoch()).count();
 	}
 
-	void RebuildStressScene(StressPanel& panel)
+	// The x / z translation of a 3x4 affine is m_Values[3] and m_Values[11].
+	StressMapBounds MeasureMapBounds(const std::vector<render::StressInstance>& instances)
 	{
-		render::DestroyStressScene(panel.m_Scene);
-		panel.m_Scene = render::StressScene{};
-		const u32 count = STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex];
-		const f64 startMs = NowMs();
-		render::CreateStressScene(panel.m_Scene, { .m_InstanceCount = count }, DEFAULT_ASPECT);
-		panel.m_BuildMs = static_cast<f32>(NowMs() - startMs);
-		panel.m_BuiltInstanceCount = count;
-		panel.m_HistoryWriteIndex = 0;
-		std::fill(std::begin(panel.m_History), std::end(panel.m_History), 0.0f);
+		StressMapBounds bounds =
+		{
+			.m_MinX = 1e30f,
+			.m_MaxX = -1e30f,
+			.m_MinZ = 1e30f,
+			.m_MaxZ = -1e30f,
+		};
+		for (const render::StressInstance& instance : instances)
+		{
+			bounds.m_MinX = std::min(bounds.m_MinX, instance.m_WorldFromLocal.m_Values[3]);
+			bounds.m_MaxX = std::max(bounds.m_MaxX, instance.m_WorldFromLocal.m_Values[3]);
+			bounds.m_MinZ = std::min(bounds.m_MinZ, instance.m_WorldFromLocal.m_Values[11]);
+			bounds.m_MaxZ = std::max(bounds.m_MaxZ, instance.m_WorldFromLocal.m_Values[11]);
+		}
+		return bounds;
 	}
 
 	void FormatOverlay(StressPanel& panel);
@@ -100,24 +107,16 @@ namespace
 		{
 			return;
 		}
-		// bounds of the lattice in x / z (translation of the 3x4 affine: m_V[3], m_V[11])
-		f32 minX = 1e30f, maxX = -1e30f, minZ = 1e30f, maxZ = -1e30f;
-		for (const render::StressInstance& s : instances)
-		{
-			minX = std::min(minX, s.m_WorldFromLocal.m_Values[3]);
-			maxX = std::max(maxX, s.m_WorldFromLocal.m_Values[3]);
-			minZ = std::min(minZ, s.m_WorldFromLocal.m_Values[11]);
-			maxZ = std::max(maxZ, s.m_WorldFromLocal.m_Values[11]);
-		}
+		const StressMapBounds& bounds = panel.m_MapBounds;
 		const f32 pad = 12.0f;
 		const f32 scale = std::min
 		(
-			(size.x - 2.0f * pad) / std::max(maxX - minX, 1.0f),
-			(size.y - 2.0f * pad) / std::max(maxZ - minZ, 1.0f)
+			(size.x - 2.0f * pad) / std::max(bounds.m_MaxX - bounds.m_MinX, 1.0f),
+			(size.y - 2.0f * pad) / std::max(bounds.m_MaxZ - bounds.m_MinZ, 1.0f)
 		);
 		auto toMap = [&](f32 x, f32 z)
 		{
-			return ImVec2(origin.x + pad + (x - minX) * scale, origin.y + pad + (z - minZ) * scale);
+			return ImVec2(origin.x + pad + (x - bounds.m_MinX) * scale, origin.y + pad + (z - bounds.m_MinZ) * scale);
 		};
 		const u32 stride = static_cast<u32>(instances.size()) / MAP_POINT_BUDGET + 1;
 		for (u32 i = 0; i < instances.size(); i += stride) // every instance, faint
@@ -284,6 +283,20 @@ namespace editor
 		DrawMap(panel, mapOrigin, mapSize);
 		ImGui::Dummy(mapSize);
 		ImGui::End();
+	}
+
+	void RebuildStressScene(StressPanel& panel)
+	{
+		render::DestroyStressScene(panel.m_Scene);
+		panel.m_Scene = render::StressScene{};
+		const u32 count = STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex];
+		const f64 startMs = NowMs();
+		render::CreateStressScene(panel.m_Scene, { .m_InstanceCount = count }, DEFAULT_ASPECT);
+		panel.m_BuildMs = static_cast<f32>(NowMs() - startMs);
+		panel.m_MapBounds = MeasureMapBounds(panel.m_Scene.m_SourceInstances);
+		panel.m_BuiltInstanceCount = count;
+		panel.m_HistoryWriteIndex = 0;
+		std::fill(std::begin(panel.m_History), std::end(panel.m_History), 0.0f);
 	}
 
 	void DestroyStressPanel(StressPanel& panel)

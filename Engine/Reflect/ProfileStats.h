@@ -1,7 +1,8 @@
 // Engine/Reflect/ProfileStats.h
 // Profile plots from reflected statistics: every numeric field tagged `plot` (META_PROPERTY(plot)) of a struct becomes
 // one PROFILE_PLOT series named "<Type>.<field>", so a new tagged field shows up in the trace and in Tracy with no other change.
-// Paradigm: DOD. A plain name table owned by the caller plus one free function.
+// Paradigm: DOD. Plain series and name tables owned by the caller plus one free function. The fields of a type are
+// searched at its first call only, so the type must come from a finalized registry.
 //
 // USAGE (once per frame, after the statistics are filled):
 //   static reflect::PlotNames names;                      // keeps the series names alive: Tracy reads them by pointer
@@ -17,11 +18,29 @@
 
 namespace reflect
 {
+	// One numeric field that is sent to the profiler.
+	struct PlotSeries
+	{
+		u32 m_Offset = 0; // bytes from the start of the statistics object
+		TypeCode m_ValueType = TypeCode::NONE;
+	};
+
+	// The series of one reflected type: m_SeriesCount rows of PlotNames::m_Series from m_FirstSeries on.
+	struct PlotTypeSeries
+	{
+		const TypeInfo* m_Type = nullptr;
+		const FieldInfo* m_Fields = nullptr; // the field table the rows were built from
+		u32 m_FieldCount = 0;
+		u32 m_FirstSeries = 0;
+		u32 m_SeriesCount = 0;
+	};
+
 	// The profiler stores the series name pointer, not a copy: the names live here (a deque never moves its strings).
 	struct PlotNames
 	{
 		std::deque<std::string> m_Names;
-		std::vector<const FieldInfo*> m_Fields; // m_Fields[i] is plotted under m_Names[i]
+		std::vector<PlotSeries> m_Series; // m_Series[i] is plotted under m_Names[i]
+		std::vector<PlotTypeSeries> m_Types;
 	};
 
 	// Sends every numeric (bool, integer, float) field of `object` that has the `plot` attribute. Returns how many were sent.

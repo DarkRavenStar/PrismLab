@@ -729,6 +729,10 @@ namespace render
 	};
 
 	FrameGraphDebugView BuildDebugView(const FrameGraph& graph);
+	// A number that changes when something BuildDebugView would show changes, so a UI can tell whether the view it holds is
+	// current without building another: it reads the graph's rows in place and allocates nothing. External handles,
+	// callbacks and the planned transitions are not in the view and not in the number. A field added to the view is added here.
+	u64 HashFrameGraphPlan(const FrameGraph& graph);
 	// The same as readable text (logs, tests, a first editor panel).
 	std::string DescribeFrameGraph(const FrameGraph& graph);
 	const char* LoadOpName(LoadOp op);

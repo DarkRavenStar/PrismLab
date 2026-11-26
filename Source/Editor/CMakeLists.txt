@@ -56,4 +56,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp LIBS prismlab::editor)
     # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).
     target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_TOUR_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Tours/")
+    if(PRISMLAB_WITH_ENTITIES)
+        target_sources(prismlab_editor_document_tests PRIVATE Tests/SchedulePanelTests.cpp)
+    endif()
 endif()

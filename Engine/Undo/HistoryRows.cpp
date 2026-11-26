@@ -1,45 +1,79 @@
 // Engine/Undo/HistoryRows.cpp
 #include "Undo/HistoryRows.h"
 
+#include <cstddef>
+
+namespace
+{
+	// True when layout.m_Rows show `history`.
+	bool IsLayoutCurrent(const undo::UndoHistory& history, const undo::HistoryLayout& layout)
+	{
+		if (layout.m_Parents.size() != history.m_Steps.size() || layout.m_Current != history.m_Current ||
+			layout.m_Saved != history.m_Saved)
+		{
+			return false;
+		}
+
+		for (std::size_t step = 0; step < history.m_Steps.size(); ++step)
+		{
+			if (layout.m_Parents[step] != history.m_Steps[step].m_Parent)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+}  // namespace
+
 namespace undo
 {
 	u32 BuildHistoryRows(const UndoHistory& history, std::vector<HistoryRow>& rows)
 	{
 		const u32 stepCount = static_cast<u32>(history.m_Steps.size());
-		std::vector<u32> columns(stepCount, 0);
-		std::vector<u8> isOnPath(stepCount, 0);
+		rows.assign(stepCount, HistoryRow{});
+		u32 columnCount = 1;
+		// Parents have smaller indices than their children, and of the children of one step the oldest has the smallest:
+		// one pass in creation order sees every parent first, and the oldest child of each before its siblings.
+		for (u32 step = 0; step < stepCount; ++step)
+		{
+			HistoryRow& row = rows[stepCount - 1 - step];
+			row.m_Step = step;
+			row.m_IsCurrent = step == history.m_Current;
+			row.m_IsSaved = step == history.m_Saved;
+			const u32 parent = history.m_Steps[step].m_Parent;
+			if (parent == NO_STEP)
+			{
+				continue; // the root: column 0
+			}
+
+			HistoryRow& parentRow = rows[stepCount - 1 - parent];
+			row.m_Column = parentRow.m_IsColumnContinued ? columnCount++ : parentRow.m_Column;
+			row.m_ParentColumn = parentRow.m_Column;
+			parentRow.m_IsColumnContinued = true;
+		}
+
 		for (u32 step = history.m_Current; step != NO_STEP; step = history.m_Steps[step].m_Parent)
 		{
-			isOnPath[step] = 1;
-		}
-		u32 columnCount = 1;
-    // Parents have smaller indices than their children, so one pass in creation order sees every parent first.
-		for (u32 step = 1; step < stepCount; ++step)
-		{
-			const UndoStep& row = history.m_Steps[step];
-        // The oldest child is the last one in the parent's newest-first sibling list.
-			u32 oldest = history.m_Steps[row.m_Parent].m_FirstChild;
-			while (history.m_Steps[oldest].m_NextSibling != NO_STEP)
-			{
-				oldest = history.m_Steps[oldest].m_NextSibling;
-			}
-			columns[step] = oldest == step ? columns[row.m_Parent] : columnCount++;
-		}
-		rows.clear();
-		rows.reserve(stepCount);
-		for (u32 step = stepCount; step > 0; --step)
-		{
-			const u32 index = step - 1;
-			const u32 parent = history.m_Steps[index].m_Parent;
-			HistoryRow row;
-			row.m_Step = index;
-			row.m_Column = columns[index];
-			row.m_ParentColumn = parent == NO_STEP ? columns[index] : columns[parent];
-			row.m_IsCurrent = index == history.m_Current;
-			row.m_IsSaved = index == history.m_Saved;
-			row.m_IsOnCurrentPath = isOnPath[index] != 0;
-			rows.push_back(row);
+			rows[stepCount - 1 - step].m_IsOnCurrentPath = true;
 		}
 		return columnCount;
+	}
+
+	bool RefreshHistoryRows(const UndoHistory& history, HistoryLayout& layout)
+	{
+		if (IsLayoutCurrent(history, layout))
+		{
+			return false;
+		}
+
+		layout.m_ColumnCount = BuildHistoryRows(history, layout.m_Rows);
+		layout.m_Parents.clear();
+		for (const UndoStep& step : history.m_Steps)
+		{
+			layout.m_Parents.push_back(step.m_Parent);
+		}
+		layout.m_Current = history.m_Current;
+		layout.m_Saved = history.m_Saved;
+		return true;
 	}
 }  // namespace undo

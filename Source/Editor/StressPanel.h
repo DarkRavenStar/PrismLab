@@ -16,6 +16,15 @@ namespace editor
 {
 	constexpr u32 STRESS_HISTORY_LENGTH = 120;
 
+	// The extent of the lattice in x / z, which the top-down map fits into its area.
+	struct StressMapBounds
+	{
+		f32 m_MinX = 0.0f;
+		f32 m_MaxX = 0.0f;
+		f32 m_MinZ = 0.0f;
+		f32 m_MaxZ = 0.0f;
+	};
+
 	struct StressPanel
 	{
 		render::RenderContext
@@ -37,6 +46,7 @@ namespace editor
 		// built lazily when the panel is visible
 		u32 m_BuiltInstanceCount = 0;
 		render::StressScene m_Scene;
+		StressMapBounds m_MapBounds; // of m_Scene, measured when it is built: its instances do not move afterwards
 		render::FrameScratch m_Scratch;
 		render::DrawList m_DrawStream;
 		render::FrameStats m_Stats;
@@ -50,5 +60,7 @@ namespace editor
 	};
 
 	void DrawStressPanel(StressPanel& panel);
+	// Replaces the scene with one of the chosen instance count and clears the timing history (the draw does it when needed).
+	void RebuildStressScene(StressPanel& panel);
 	void DestroyStressPanel(StressPanel& panel);
 } // namespace editor

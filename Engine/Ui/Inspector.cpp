@@ -1,6 +1,7 @@
 // Engine/Ui/Inspector.cpp
 #include "Ui/Inspector.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -17,6 +18,8 @@ namespace ui
 		constexpr f64 DEFAULT_DRAG_STEP = 0.05;
 		constexpr f32 MINIMUM_INTEGER_DRAG_SPEED = 1.0f;
 		constexpr u32 MAXIMUM_ARRAY_DRAG_COUNT = 4;  // a position, a rotation quaternion, a colour
+		// The most bytes one widget reads or changes: a full row of drag fields (a scalar or an enum is smaller).
+		constexpr u32 MAXIMUM_EDITED_BYTES = MAXIMUM_ARRAY_DRAG_COUNT * sizeof(f32);
 
 		f64 NumberAttribute(const reflect::FieldInfo& field, const char* key, f64 fallback)
 		{
@@ -156,8 +159,8 @@ namespace ui
 			}
 		}
 
-// Draws one editable row's widget on a copy of the field's bytes. True when the user changed it.
-		bool DrawEditor(const InspectorRow& row, std::vector<u8>& bytes)
+// Draws one editable row's widget on a copy of the field's first MAXIMUM_EDITED_BYTES bytes. True when the user changed it.
+		bool DrawEditor(const InspectorRow& row, u8* bytes)
 		{
 			switch (row.m_Widget)
 			{
@@ -173,7 +176,7 @@ namespace ui
 			}
 			case InspectorWidget::DRAG_FLOAT:
 			{
-				f32 value = ReadValue<f32>(bytes.data());
+				f32 value = ReadValue<f32>(bytes);
 				if (ImGui::DragFloat
 					(
 						"##v",
@@ -184,7 +187,7 @@ namespace ui
 						"%.3f"
 					))
 				{
-					std::memcpy(bytes.data(), &value, sizeof value);
+					std::memcpy(bytes, &value, sizeof value);
 					return true;
 				}
 				return false;
@@ -194,7 +197,7 @@ namespace ui
 				f32 values[MAXIMUM_ARRAY_DRAG_COUNT];
 				const u32 count =
 					row.m_ElementCount < MAXIMUM_ARRAY_DRAG_COUNT ? row.m_ElementCount : MAXIMUM_ARRAY_DRAG_COUNT;
-				std::memcpy(values, bytes.data(), count * sizeof(f32));
+				std::memcpy(values, bytes, count * sizeof(f32));
 				if (ImGui::DragScalarN
 					(
 						"##v",
@@ -207,7 +210,7 @@ namespace ui
 						"%.3f"
 					))
 				{
-					std::memcpy(bytes.data(), values, count * sizeof(f32));
+					std::memcpy(bytes, values, count * sizeof(f32));
 					return true;
 				}
 				return false;
@@ -215,8 +218,8 @@ namespace ui
 			case InspectorWidget::DRAG_INT:
 			{
 				const bool isSigned = row.m_FieldType->m_Type == reflect::TypeCode::I32;
-				int value = isSigned ? static_cast<int>(ReadValue<i32>(bytes.data()))
-									 : static_cast<int>(ReadValue<u32>(bytes.data()));
+				int value = isSigned ? static_cast<int>(ReadValue<i32>(bytes))
+									 : static_cast<int>(ReadValue<u32>(bytes));
 				const f32 step = static_cast<f32>(row.m_Step);
 				const f32 speed = step < MINIMUM_INTEGER_DRAG_SPEED ? MINIMUM_INTEGER_DRAG_SPEED : step;
 				if (ImGui::DragInt
@@ -231,12 +234,12 @@ namespace ui
 					if (isSigned)
 					{
 						const i32 stored = value;
-						std::memcpy(bytes.data(), &stored, sizeof stored);
+						std::memcpy(bytes, &stored, sizeof stored);
 					}
 					else
 					{
 						const u32 stored = static_cast<u32>(value);
-						std::memcpy(bytes.data(), &stored, sizeof stored);
+						std::memcpy(bytes, &stored, sizeof stored);
 					}
 					return true;
 				}
@@ -245,7 +248,7 @@ namespace ui
 			case InspectorWidget::COMBO:
 			{
 				const reflect::TypeInfo& type = *row.m_FieldType;
-				const i64 current = reflect::ReadEnum(bytes.data(), type);
+				const i64 current = reflect::ReadEnum(bytes, type);
 				const char* currentName = "?";
 				for (u32 index = 0; index < type.m_EnumValueCount; ++index)
 				{
@@ -265,7 +268,7 @@ namespace ui
 								type.m_EnumValues[index].m_Value == current
 							))
 						{
-							reflect::WriteEnum(bytes.data(), type, type.m_EnumValues[index].m_Value);
+							reflect::WriteEnum(bytes, type, type.m_EnumValues[index].m_Value);
 							changed = true;
 						}
 					}
@@ -371,10 +374,16 @@ namespace ui
 			}
 			else
 			{
-				std::vector<u8> oldBytes(address, address + row.m_FieldType->m_Size * row.m_ElementCount);
-				std::vector<u8> newBytes = oldBytes;
-				if (DrawEditor(row, newBytes))
+				const u32 fieldByteCount = row.m_FieldType->m_Size * row.m_ElementCount;
+				const u32 editedByteCount = std::min(fieldByteCount, MAXIMUM_EDITED_BYTES);
+				// The widget works on a copy on the stack: an edit is rare, so the field goes to the heap only when it changed.
+				u8 editedBytes[MAXIMUM_EDITED_BYTES] = {};
+				std::memcpy(editedBytes, address, editedByteCount);
+				if (DrawEditor(row, editedBytes))
 				{
+					std::vector<u8> oldBytes(address, address + fieldByteCount);
+					std::vector<u8> newBytes = oldBytes;
+					std::memcpy(newBytes.data(), editedBytes, editedByteCount);
 					edits.push_back({ .m_TypeId = rootTypeId,
 									  .m_FieldPath = row.m_FieldPath,
 									  .m_Offset = row.m_Offset,

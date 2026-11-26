@@ -12,8 +12,32 @@
 
 #include "Core/Array.h"
 #include "Core/Assert.h"
+#include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 #include "Profile/Profile.h"
+
+namespace
+{
+	// The steps of HashFrameGraphPlan: each folds a run of values into `hash`.
+	u64 HashNumbers(std::span<const u64> values, u64 hash)
+	{
+		return core::HashBytes64(values.data(), values.size_bytes(), hash);
+	}
+
+	u64 HashName(const char* name, u64 hash)
+	{
+		return core::HashBytes64(name, std::strlen(name) + 1, hash); // the terminator keeps two names apart
+	}
+
+	// Rows that are one index each (texture and buffer handles, pass indices), with their count.
+	template <typename Row>
+	u64 HashIndexRows(std::span<const Row> rows, u64 hash)
+	{
+		static_assert(sizeof(Row) == sizeof(u32), "a row with more members needs a hash of its own");
+		const u64 count[] = { rows.size() };
+		return core::HashBytes64(rows.data(), rows.size_bytes(), HashNumbers(count, hash));
+	}
+} // namespace
 
 namespace render
 {
@@ -1890,6 +1914,142 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ looking at it
+	u64 HashFrameGraphPlan(const FrameGraph& graph)
+	{
+		const FrameGraphStats& stats = graph.m_Stats;
+		const u64 planValues[] =
+		{
+			graph.m_Passes.size(),
+			graph.m_Textures.size(),
+			graph.m_Buffers.size(),
+			graph.m_Barriers.size(),
+			graph.m_CompiledPasses.size(),
+			graph.m_Diagnostics.size(),
+			stats.m_DeclaredPassCount,
+			stats.m_CulledPassCount,
+			stats.m_RenderPassCount,
+			stats.m_CopyPassCount,
+			stats.m_ComputePassCount,
+			stats.m_TransferPassCount,
+			stats.m_BufferCount,
+			stats.m_BarrierCount,
+			stats.m_TransitionCount,
+			stats.m_MergedPassCount,
+			stats.m_AttachmentBytes,
+			stats.m_TransientTextureCount,
+			stats.m_TransientBytes,
+			stats.m_UsedPoolSlotCount,
+			stats.m_PoolBytesUsed,
+			stats.m_ErrorCount,
+		};
+		u64 hash = HashNumbers(planValues, 0);
+		for (const FrameGraphDiagnostic& diagnostic : graph.m_Diagnostics)
+		{
+			const u64 code[] = { static_cast<u64>(diagnostic.m_Code) };
+			hash = HashNumbers(code, hash);
+			hash = HashName(diagnostic.m_PassName, hash);
+			hash = HashName(diagnostic.m_TextureName, hash);
+			hash = HashName(diagnostic.m_Message, hash);
+		}
+		for (const FrameGraphPassRecord& pass : graph.m_Passes)
+		{
+			hash = HashName(pass.m_Name, hash);
+			const u64 passValues[] =
+			{
+				static_cast<u64>(pass.m_Type),
+				pass.m_IsCulled,
+				static_cast<u64>(pass.m_CompiledPass),
+				pass.m_ColorAttachments.m_Count,
+				pass.m_DepthAttachment.m_Texture.m_Index,
+				pass.m_DepthAttachment.m_Desc.m_KeepsContents,
+				pass.m_ReadbackSource.m_Index,
+			};
+			hash = HashNumbers(passValues, hash);
+			for (const FrameGraphAttachment& attachment : GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
+			{
+				// A kept attachment is listed among the reads of the pass.
+				const u64 attachmentValues[] = { attachment.m_Texture.m_Index, attachment.m_Desc.m_KeepsContents };
+				hash = HashNumbers(attachmentValues, hash);
+			}
+			hash = HashIndexRows(GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures), hash);
+			hash = HashIndexRows(GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures), hash);
+			hash = HashIndexRows(GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures), hash);
+			hash = HashIndexRows(GetRows(graph.m_PassReadBuffers, pass.m_ReadBuffers), hash);
+			hash = HashIndexRows(GetRows(graph.m_PassWriteBuffers, pass.m_WriteBuffers), hash);
+		}
+		for (const FrameGraphTextureRecord& texture : graph.m_Textures)
+		{
+			hash = HashName(texture.m_Desc.m_DebugName, hash);
+			const u64 textureValues[] =
+			{
+				texture.m_Desc.m_Width,
+				texture.m_Desc.m_Height,
+				static_cast<u64>(texture.m_Desc.m_Format),
+				texture.m_IsImported,
+				texture.m_IsOutput,
+				static_cast<u64>(texture.m_FirstCompiledPass),
+				static_cast<u64>(texture.m_LastCompiledPass),
+				static_cast<u64>(texture.m_PoolSlot),
+			};
+			hash = HashNumbers(textureValues, hash);
+		}
+		for (const FrameGraphBufferRecord& buffer : graph.m_Buffers)
+		{
+			hash = HashName(buffer.m_Desc.m_DebugName, hash);
+			const u64 bufferValues[] =
+			{
+				buffer.m_Desc.m_Size,
+				buffer.m_HasContent,
+				static_cast<u64>(buffer.m_FirstCompiledPass),
+				static_cast<u64>(buffer.m_LastCompiledPass),
+			};
+			hash = HashNumbers(bufferValues, hash);
+		}
+		for (const FrameGraphBarrier& barrier : graph.m_Barriers)
+		{
+			const u64 barrierValues[] =
+			{
+				barrier.m_IsBuffer,
+				barrier.m_Resource,
+				barrier.m_FromCompiledPass,
+				barrier.m_ToCompiledPass,
+				static_cast<u64>(barrier.m_Hazard),
+			};
+			hash = HashNumbers(barrierValues, hash);
+		}
+		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
+		{
+			const u64 compiledValues[] =
+			{
+				static_cast<u64>(compiledPass.m_Type),
+				compiledPass.m_ColorAttachments.m_Count,
+				compiledPass.m_HasDepth,
+			};
+			hash = HashNumbers(compiledValues, hash);
+			hash = HashIndexRows(GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses), hash);
+			const auto hashAttachment = [&](const FrameGraphAttachmentPlan& attachment)
+			{
+				const u64 attachmentValues[] =
+				{
+					attachment.m_Texture.m_Index,
+					static_cast<u64>(attachment.m_LoadOp),
+					static_cast<u64>(attachment.m_StoreOp),
+				};
+				hash = HashNumbers(attachmentValues, hash);
+			};
+			for (const FrameGraphAttachmentPlan& attachment :
+				 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
+			{
+				hashAttachment(attachment);
+			}
+			if (compiledPass.m_HasDepth)
+			{
+				hashAttachment(compiledPass.m_DepthAttachment);
+			}
+		}
+		return hash;
+	}
+
 	FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
 	{
 		FrameGraphDebugView view;

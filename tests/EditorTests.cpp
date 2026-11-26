@@ -1,5 +1,6 @@
 // tests/EditorTests.cpp
 // Editor logic without a window: catalogue lookup and search, MockDocument edits with undo, demo scene integrity.
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -42,7 +43,102 @@ namespace
 		}
 		return true;
 	}
+
+	// One render pass that clears a square imported target of `size` pixels.
+	void BuildOnePassGraph(render::FrameGraph& graph, u32 size)
+	{
+		render::ResetFrameGraph(graph);
+		const render::FrameGraphTexture target = render::ImportTexture
+		(
+			graph,
+			{
+				.m_DebugName = "Target",
+				.m_Width = size,
+				.m_Height = size,
+			},
+			false,
+			0
+		);
+		render::MarkOutput(graph, target);
+		render::AddPass
+		(
+			graph,
+			"Clear",
+			[&](render::FrameGraphPassBuilder& builder)
+			{
+				render::WriteColorAttachment(builder, target, { .m_HasClear = true });
+			},
+			[](const render::FrameGraphPassContext&)
+			{
+			}
+		);
+	}
 }  // namespace
+
+// A live plan is turned into panel rows and texts once; the same plan again builds nothing.
+TEST_CASE("FrameGraphPanelRebuildsOnlyForAChangedLivePlan")
+{
+	editor::FrameGraphPanel panel;
+	render::FrameGraph graph;
+	CHECK(!editor::RefreshLiveFrameGraph(panel, graph)); // no pass yet
+
+	render::FrameGraphPool pool;
+	BuildOnePassGraph(graph, 64);
+	REQUIRE(render::CompileFrameGraph(graph, pool));
+	CHECK(editor::RefreshLiveFrameGraph(panel, graph));
+	CHECK(panel.m_IsLive);
+	REQUIRE(panel.m_TextureTexts.size() == panel.m_View.m_Textures.size());
+	REQUIRE(panel.m_TextureTexts.size() == 1);
+	CHECK(panel.m_TextureTexts[0].m_Bytes == "16.0 KiB");
+	CHECK(panel.m_SummaryText.find("1 passes") != std::string::npos);
+	CHECK(!editor::RefreshLiveFrameGraph(panel, graph));
+
+	// Another plan was shown in between: the live one is built again.
+	editor::SetFrameGraph(panel, editor::MakeDemoFrameGraph(), false);
+	CHECK(panel.m_TextureTexts.size() == panel.m_View.m_Textures.size());
+	CHECK(editor::RefreshLiveFrameGraph(panel, graph));
+
+	BuildOnePassGraph(graph, 128);
+	REQUIRE(render::CompileFrameGraph(graph, pool));
+	CHECK(editor::RefreshLiveFrameGraph(panel, graph));
+	CHECK(panel.m_TextureTexts[0].m_Bytes == "64.0 KiB");
+}
+
+// The stress panel's top-down map reads the lattice extent measured at the build: it must be the extent of the scene it
+// shows, also after a build with another instance count.
+TEST_CASE("StressPanelMeasuresTheMapBoundsOfEachBuiltScene")
+{
+	editor::StressPanel panel;
+	f32 smallerWidth = 0.0f;
+	for (const i32 countIndex : { 0, 1 })
+	{
+		panel.m_InstanceCountIndex = countIndex;
+		editor::RebuildStressScene(panel);
+		const std::vector<render::StressInstance>& instances = panel.m_Scene.m_SourceInstances;
+		REQUIRE(!instances.empty());
+		editor::StressMapBounds expected =
+		{
+			.m_MinX = instances[0].m_WorldFromLocal.m_Values[3],
+			.m_MaxX = instances[0].m_WorldFromLocal.m_Values[3],
+			.m_MinZ = instances[0].m_WorldFromLocal.m_Values[11],
+			.m_MaxZ = instances[0].m_WorldFromLocal.m_Values[11],
+		};
+		for (const render::StressInstance& instance : instances)
+		{
+			expected.m_MinX = std::min(expected.m_MinX, instance.m_WorldFromLocal.m_Values[3]);
+			expected.m_MaxX = std::max(expected.m_MaxX, instance.m_WorldFromLocal.m_Values[3]);
+			expected.m_MinZ = std::min(expected.m_MinZ, instance.m_WorldFromLocal.m_Values[11]);
+			expected.m_MaxZ = std::max(expected.m_MaxZ, instance.m_WorldFromLocal.m_Values[11]);
+		}
+		CHECK(panel.m_MapBounds.m_MinX == expected.m_MinX);
+		CHECK(panel.m_MapBounds.m_MaxX == expected.m_MaxX);
+		CHECK(panel.m_MapBounds.m_MinZ == expected.m_MinZ);
+		CHECK(panel.m_MapBounds.m_MaxZ == expected.m_MaxZ);
+		CHECK(expected.m_MaxX - expected.m_MinX > smallerWidth);
+		smallerWidth = expected.m_MaxX - expected.m_MinX;
+	}
+	editor::DestroyStressPanel(panel);
+}
 
 TEST_CASE("EditorCatalogueLookupAndSearch")
 {

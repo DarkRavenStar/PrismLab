@@ -666,6 +666,70 @@ TEST_CASE("HistoryRowsGiveEachBranchAColumn")
 	CHECK((rows[2].m_Step == 2 && rows[2].m_IsOnCurrentPath && rows[4].m_Step == 0));
 }
 
+TEST_CASE("HistoryRowsKeepTheOldestChildInItsParentsColumn")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	// Three branches from the root (steps 1, 2, 3), then a second step on the middle one.
+	for (i32 branch = 0; branch < 3; ++branch)
+	{
+		SetValue(history, counter, branch + 1, "Branch");
+		undo::Undo(history, bindings);
+	}
+	undo::JumpToStep(history, bindings, 2);
+	SetValue(history, counter, 10, "Continue");
+
+	std::vector<undo::HistoryRow> rows;
+	CHECK(undo::BuildHistoryRows(history, rows) == 3);
+	REQUIRE(rows.size() == 5);
+	CHECK((rows[3].m_Step == 1 && rows[3].m_Column == 0 && rows[3].m_ParentColumn == 0));
+	CHECK((rows[2].m_Step == 2 && rows[2].m_Column == 1 && rows[2].m_ParentColumn == 0));
+	CHECK((rows[1].m_Step == 3 && rows[1].m_Column == 2 && rows[1].m_ParentColumn == 0));
+	CHECK((rows[0].m_Step == 4 && rows[0].m_Column == 1 && rows[0].m_ParentColumn == 1));
+}
+
+// The kept rows are built again after everything that changes one, and at no other time.
+TEST_CASE("HistoryRowsAreBuiltAgainOnlyAfterAChange")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	undo::HistoryLayout layout;
+	CHECK(undo::RefreshHistoryRows(history, layout));
+	CHECK(!undo::RefreshHistoryRows(history, layout));
+
+	BuildBranchedHistory(history, counter, bindings);
+	CHECK(undo::RefreshHistoryRows(history, layout));
+	CHECK((layout.m_Rows.size() == 5 && layout.m_ColumnCount == 2 && layout.m_Rows[0].m_IsCurrent));
+	CHECK(!undo::RefreshHistoryRows(history, layout));
+
+	undo::Undo(history, bindings);
+	CHECK(undo::RefreshHistoryRows(history, layout));
+	CHECK((layout.m_Rows[2].m_IsCurrent && !layout.m_Rows[0].m_IsOnCurrentPath));
+	undo::Redo(history, bindings);
+	CHECK(undo::RefreshHistoryRows(history, layout));
+	undo::JumpToStep(history, bindings, 3);
+	CHECK(undo::RefreshHistoryRows(history, layout));
+	CHECK(layout.m_Rows[1].m_IsCurrent);
+
+	undo::MarkSaved(history);
+	CHECK(undo::RefreshHistoryRows(history, layout));
+	CHECK(layout.m_Rows[1].m_IsSaved);
+	CHECK(!undo::RefreshHistoryRows(history, layout));
+
+	// Another tree with as many steps and the same current and saved state: only the parents differ.
+	undo::UndoHistory other = history;
+	other.m_Steps[4].m_Parent = 3;
+	CHECK(undo::RefreshHistoryRows(other, layout));
+
+	const undo::HistoryRow* storage = layout.m_Rows.data();
+	undo::ClearHistory(history, bindings);
+	CHECK(undo::RefreshHistoryRows(history, layout));
+	CHECK(layout.m_Rows.size() == 1);
+	CHECK(layout.m_Rows.data() == storage); // the storage is kept
+}
+
 TEST_CASE("HistoryMemoryGrowsWithTheEditNotTheData")
 {
 	undo::UndoHistory history = undo::CreateHistory();

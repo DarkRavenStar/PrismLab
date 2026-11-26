@@ -127,7 +127,8 @@ Navigation and `EndCoalescing` (mouse release) end the merge.
 
 `BuildHistoryRows` turns the tree into rows for a panel, the layout of the `undotree` Vim plugin.
 The newest step is at the top, with one column per branch and the parent's column for the connecting line.
-The panel only draws them.
+`RefreshHistoryRows` keeps them between frames and builds them again only when the tree, the current state or the saved state changes.
+The panel only draws the rows in view.
 
 ## Who uses it
 

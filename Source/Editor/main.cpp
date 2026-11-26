@@ -595,7 +595,6 @@ int main(int argc, char** argv)
 	editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
 	modelViewerGpu.m_Context = { .m_Jobs = &jobSystem };
 	f32 previewYaw = 0.0f;
-	std::string lastFrameGraphText;
 	ui::View loggedView = workspace.m_Canvas.m_View;
 	while (isRunning)
 	{
@@ -758,16 +757,11 @@ int main(int argc, char** argv)
 				if (editorPreview.m_IsReady && frameCount % FRAME_GRAPH_REFRESH_FRAMES == 0)
 				{
 					// the renderer's own plan of its last frame replaces the demo graph in the Frame Graph panel
-					const render::FrameGraphDebugView liveView =
-						render::BuildDebugView(editorPreview.m_Preview.m_Renderer.m_FrameGraph);
-					if (!liveView.m_Passes.empty() &&
-						render::DescribeFrameGraph(editorPreview.m_Preview.m_Renderer.m_FrameGraph) !=
-							lastFrameGraphText)
-					{
-						lastFrameGraphText =
-							render::DescribeFrameGraph(editorPreview.m_Preview.m_Renderer.m_FrameGraph);
-						editor::SetFrameGraph(workspace.m_FrameGraphPanel, liveView, true);
-					}
+					editor::RefreshLiveFrameGraph
+					(
+						workspace.m_FrameGraphPanel,
+						editorPreview.m_Preview.m_Renderer.m_FrameGraph
+					);
 				}
 			}
 		}

@@ -64,5 +64,7 @@ if(ENGINE_BUILD_UI)
     if(ENGINE_BUILD_TESTS)
         engine_add_tests(engine_ui_tests LIBS engine::ui SOURCES Tests/CanvasMathTests.cpp Tests/CanvasLogicTests.cpp)
         target_sources(engine_ui_tests PRIVATE Tests/UiReflectionTests.cpp)
+        # Its own executable because it replaces the global operator new: an inspector frame without an edit allocates nothing.
+        engine_add_tests(engine_ui_inspector_allocation_tests LIBS engine::ui SOURCES Tests/InspectorAllocationTests.cpp)
     endif()
 endif()

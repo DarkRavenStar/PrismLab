@@ -60,42 +60,67 @@ namespace reflect
 			}
 		}
 
-		const char* NameOf(PlotNames& names, const TypeInfo& type, const FieldInfo& field)
+		bool IsNumber(TypeCode valueType)
 		{
-			for (size_t i = 0; i < names.m_Fields.size(); ++i)
+			const u64 zero = 0; // as wide as the widest number
+			f64 ignored = 0.0;
+			return ReadNumber(&zero, valueType, &ignored);
+		}
+
+		// Appends one series per numeric field of `type` that has the `plot` attribute. Old series stay: the profiler may
+		// still hold their names.
+		void AppendSeries(PlotNames& names, const TypeInfo& type, PlotTypeSeries& list)
+		{
+			list.m_Fields = type.m_Fields;
+			list.m_FieldCount = type.m_FieldCount;
+			list.m_FirstSeries = static_cast<u32>(names.m_Series.size());
+			for (const FieldInfo& field : Fields(type))
 			{
-				if (names.m_Fields[i] == &field)
+				if (field.m_Container != ContainerType::NONE || field.m_Type == nullptr ||
+					FindAttribute(field.m_Attributes, field.m_AttributeCount, "plot") == nullptr ||
+					!IsNumber(field.m_Type->m_Type))
 				{
-					return names.m_Names[i].c_str();
+					continue;
+				}
+				names.m_Series.push_back({ .m_Offset = field.m_Offset, .m_ValueType = field.m_Type->m_Type });
+				names.m_Names.push_back(std::string(type.m_Name) + "." + field.m_Name);
+			}
+			list.m_SeriesCount = static_cast<u32>(names.m_Series.size()) - list.m_FirstSeries;
+		}
+
+		// The list of `type`, built at its first use and again when the type has another field table.
+		const PlotTypeSeries& SeriesOf(PlotNames& names, const TypeInfo& type)
+		{
+			for (PlotTypeSeries& list : names.m_Types)
+			{
+				if (list.m_Type == &type)
+				{
+					if (list.m_Fields != type.m_Fields || list.m_FieldCount != type.m_FieldCount)
+					{
+						AppendSeries(names, type, list);
+					}
+					return list;
 				}
 			}
-			names.m_Fields.push_back(&field);
-			names.m_Names.push_back(std::string(type.m_Name) + "." + field.m_Name);
-			return names.m_Names.back().c_str();
+			names.m_Types.push_back({ .m_Type = &type });
+			AppendSeries(names, type, names.m_Types.back());
+			return names.m_Types.back();
 		}
 	}  // namespace
 
 	u32 PlotStats(PlotNames& names, const TypeInfo& type, const void* object)
 	{
-		u32 sent = 0;
-		for (const FieldInfo& field : Fields(type))
+		const PlotTypeSeries& list = SeriesOf(names, type);
+		for (u32 i = list.m_FirstSeries; i < list.m_FirstSeries + list.m_SeriesCount; ++i)
 		{
-			if (field.m_Container != ContainerType::NONE || field.m_Type == nullptr ||
-				FindAttribute(field.m_Attributes, field.m_AttributeCount, "plot") == nullptr)
-			{
-				continue;
-			}
+			const PlotSeries& series = names.m_Series[i];
 			f64 value = 0.0;
-			if (!ReadNumber(static_cast<const unsigned char*>(object) + field.m_Offset, field.m_Type->m_Type, &value))
-			{
-				continue;
-			}
-			const char* name = NameOf(names, type, field);
+			ReadNumber(static_cast<const unsigned char*>(object) + series.m_Offset, series.m_ValueType, &value);
+			const char* name = names.m_Names[i].c_str();
 			PROFILE_PLOT(name, value);
 			MARK_UNUSED(name);
 			MARK_UNUSED(value);
-			++sent;
 		}
-		return sent;
+		return list.m_SeriesCount;
 	}
 }  // namespace reflect

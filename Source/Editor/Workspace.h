@@ -21,6 +21,7 @@
 #include "Editor/Tour.h"
 #include "Editor/ViewportSlot.h"
 #include "Ui/Canvas.h"
+#include "Undo/HistoryRows.h"
 
 namespace editor
 {
@@ -112,6 +113,7 @@ namespace editor
 			m_SchedulePanel; // the entity store schedule of the scene backend: systems, access, timeline, frame history
 #endif
 		FrameGraphPanel m_FrameGraphPanel; // the renderer's frame graph plan (demo until a live renderer feeds it)
+		undo::HistoryLayout m_HistoryLayout; // the History panel's rows, built again when the shown history changes
 		TourRun m_Tour; // the guided tour being played (Tour.h); m_Status IDLE when none
 		bool m_IsTourStartPending = false; // a READY tour gets its fresh document at the start of the next frame
 		bool m_IsTourWaitingForSave = false; // "Save first" was chosen: the tour starts once the document is saved

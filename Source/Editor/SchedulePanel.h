@@ -36,6 +36,23 @@ namespace editor
 		std::string m_Writes;
 	};
 
+	// One column of the access matrix: a component or singleton that some system touches.
+	struct SchedulePanelAccessColumn
+	{
+		bool m_IsSingleton = false;
+		u16 m_TypeIndex = 0; // entities::AccessRow::m_TypeIndex
+		std::string m_Label; // "Position", "singleton FrameTime"
+	};
+
+	// One cell of the access matrix: what a system does with the type of a column.
+	enum class ScheduleAccess : u8
+	{
+		NONE,
+		READ,
+		WRITE,
+		READ_WRITE,
+	};
+
 	struct SchedulePanel
 	{
 		// Rebuilt when the schedule changes (system count, node count, stage count).
@@ -43,6 +60,11 @@ namespace editor
 		std::vector<entities::AccessRow> m_AccessRows;
 		std::vector<entities::SystemDependency> m_Dependencies;
 		std::vector<std::string> m_StageNames;
+		// Derived from the rows above by BuildScheduleLookups.
+		std::vector<SchedulePanelAccessColumn> m_AccessColumns; // in the order m_AccessRows first names the types
+		// m_Systems.size() rows of m_AccessColumns.size() cells: row r belongs to m_Systems[r].
+		std::vector<ScheduleAccess> m_AccessCells;
+		std::vector<u32> m_RowOfSystem; // by entities::SystemInfo::m_Id: the index in m_Systems
 		u32 m_BuiltSystemCount = 0;
 		u32 m_BuiltNodeCount = 0;
 
@@ -75,4 +97,8 @@ namespace editor
 	void SampleSchedule(SchedulePanel& panel, const entities::Schedule& schedule);
 	// Rebuilds the row tables from the schedule when its shape changed.
 	void RefreshScheduleRows(SchedulePanel& panel, const entities::Schedule& schedule);
+	// Fills the access matrix and the row lookup from m_Systems and m_AccessRows (RefreshScheduleRows does it).
+	void BuildScheduleLookups(SchedulePanel& panel);
+	// The short name of the system with this id, "?" when the panel has no row for it.
+	const char* ScheduleSystemName(const SchedulePanel& panel, u32 systemId);
 } // namespace editor

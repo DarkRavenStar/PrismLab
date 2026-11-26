@@ -23,6 +23,7 @@ namespace editor
 		constexpr f32 BAR_SATURATION = 0.55f;
 		constexpr f32 BAR_VALUE = 0.75f;
 		constexpr f32 PLOT_HEIGHT = 120.0f;
+		constexpr u32 NO_SCHEDULE_ROW = ~0u; // in SchedulePanel::m_RowOfSystem: a system without a row
 
 // The text after the last "::" ("scene::entities::Compose" -> "Compose").
 		std::string ShortSystemName(const std::string& qualified)
@@ -44,6 +45,19 @@ namespace editor
 				list += ", ";
 			}
 			list += name;
+		}
+
+		// The index of the column of the access row's type, panel.m_AccessColumns.size() when there is none yet.
+		std::size_t FindAccessColumn(const SchedulePanel& panel, const entities::AccessRow& access)
+		{
+			std::size_t index = 0;
+			while (index < panel.m_AccessColumns.size() &&
+				(panel.m_AccessColumns[index].m_IsSingleton != access.m_IsSingleton ||
+					panel.m_AccessColumns[index].m_TypeIndex != access.m_TypeIndex))
+			{
+				++index;
+			}
+			return index;
 		}
 
 		ScheduleSeriesSummary SeriesStats(const f32* values, u32 stride, u32 count)
@@ -168,63 +182,39 @@ namespace editor
 		// One row per system, one column per touched type; "R", "W" or "RW". Writers are drawn warm so contention stands out.
 		void DrawAccessTab(const SchedulePanel& panel)
 		{
-			struct TypeColumn
-			{
-				bool m_IsSingleton = false;
-				u16 m_TypeIndex = 0;
-				const std::string* m_Name = nullptr;
-			};
-			std::vector<TypeColumn> columns;
-			for (const entities::AccessRow& access : panel.m_AccessRows)
-			{
-				const bool known = std::any_of
-				(
-					columns.begin(),
-					columns.end(),
-					[&](const TypeColumn& c)
-					{
-						return c.m_IsSingleton == access.m_IsSingleton && c.m_TypeIndex == access.m_TypeIndex;
-					}
-				);
-				if (!known)
-				{
-					columns.push_back({ access.m_IsSingleton, access.m_TypeIndex, &access.m_Name });
-				}
-			}
 			constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
 				ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_SizingFixedFit;
-			if (columns.empty() || !ImGui::BeginTable("##access", static_cast<int>(columns.size()) + 1, flags))
+			const std::size_t columnCount = panel.m_AccessColumns.size();
+			if (columnCount == 0 || !ImGui::BeginTable("##access", static_cast<int>(columnCount) + 1, flags))
 			{
 				return;
 			}
 			ImGui::TableSetupScrollFreeze(1, 1);
 			ImGui::TableSetupColumn("System");
-			for (const TypeColumn& column : columns)
+			for (const SchedulePanelAccessColumn& column : panel.m_AccessColumns)
 			{
-				const std::string label = (column.m_IsSingleton ? "singleton " : "") + *column.m_Name;
-				ImGui::TableSetupColumn(label.c_str());
+				ImGui::TableSetupColumn(column.m_Label.c_str());
 			}
 			ImGui::TableHeadersRow();
-			for (const SchedulePanelSystemRow& row : panel.m_Systems)
+			for (std::size_t rowIndex = 0; rowIndex < panel.m_Systems.size(); ++rowIndex)
 			{
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(row.m_Name.c_str());
-				for (const TypeColumn& column : columns)
+				ImGui::TextUnformatted(panel.m_Systems[rowIndex].m_Name.c_str());
+				for (std::size_t columnIndex = 0; columnIndex < columnCount; ++columnIndex)
 				{
 					ImGui::TableNextColumn();
-					for (const entities::AccessRow& access : panel.m_AccessRows)
+					const ScheduleAccess access = panel.m_AccessCells[rowIndex * columnCount + columnIndex];
+					if (access == ScheduleAccess::NONE)
 					{
-						if (access.m_System == row.m_System && access.m_IsSingleton == column.m_IsSingleton &&
-							access.m_TypeIndex == column.m_TypeIndex)
-						{
-							const char* text = access.m_IsWrite ? (access.m_IsRead ? "RW" : "W") : "R";
-							const ImVec4 color =
-								access.m_IsWrite ? ImVec4(1.0f, 0.55f, 0.3f, 1.0f) : ImVec4(0.45f, 0.8f, 0.5f, 1.0f);
-							ImGui::TextColored(color, "%s", text);
-							break;
-						}
+						continue;
 					}
+					const char* text = access == ScheduleAccess::READ ? "R"
+						: access == ScheduleAccess::WRITE             ? "W"
+																	  : "RW";
+					const ImVec4 color = access == ScheduleAccess::READ ? ImVec4(0.45f, 0.8f, 0.5f, 1.0f)
+																		: ImVec4(1.0f, 0.55f, 0.3f, 1.0f);
+					ImGui::TextColored(color, "%s", text);
 				}
 			}
 			ImGui::EndTable();
@@ -377,24 +367,13 @@ namespace editor
 			ImGui::TableSetupColumn("Then runs");
 			ImGui::TableSetupColumn("Because");
 			ImGui::TableHeadersRow();
-			auto nameOf = [&](u16 systemId) -> const char*
-			{
-				for (const SchedulePanelSystemRow& row : panel.m_Systems)
-				{
-					if (row.m_System == systemId)
-					{
-						return row.m_Name.c_str();
-					}
-				}
-				return "?";
-			};
 			for (const entities::SystemDependency& edge : panel.m_Dependencies)
 			{
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(nameOf(edge.m_From));
+				ImGui::TextUnformatted(ScheduleSystemName(panel, edge.m_From));
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(nameOf(edge.m_To));
+				ImGui::TextUnformatted(ScheduleSystemName(panel, edge.m_To));
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(edge.m_Reason.c_str());
 			}
@@ -500,11 +479,66 @@ namespace editor
 				return a.m_Stage < b.m_Stage;
 			}
 		);
+		BuildScheduleLookups(panel);
 		// The history rows have one value per system: a new shape starts a new history.
 		panel.m_SystemMs.assign(static_cast<std::size_t>(systemCount) * SCHEDULE_HISTORY_FRAMES, 0.0f);
 		panel.m_FrameMs.fill(0.0f);
 		panel.m_HistoryCount = 0;
 		panel.m_HistoryNext = 0;
+	}
+
+	void BuildScheduleLookups(SchedulePanel& panel)
+	{
+		panel.m_RowOfSystem.assign(panel.m_Systems.size(), NO_SCHEDULE_ROW);
+		for (std::size_t rowIndex = 0; rowIndex < panel.m_Systems.size(); ++rowIndex)
+		{
+			const u32 systemId = panel.m_Systems[rowIndex].m_System;
+			if (systemId >= panel.m_RowOfSystem.size())
+			{
+				panel.m_RowOfSystem.resize(systemId + 1, NO_SCHEDULE_ROW);
+			}
+			panel.m_RowOfSystem[systemId] = static_cast<u32>(rowIndex);
+		}
+
+		panel.m_AccessColumns.clear();
+		for (const entities::AccessRow& access : panel.m_AccessRows)
+		{
+			if (FindAccessColumn(panel, access) == panel.m_AccessColumns.size())
+			{
+				panel.m_AccessColumns.push_back({
+					.m_IsSingleton = access.m_IsSingleton,
+					.m_TypeIndex = access.m_TypeIndex,
+					.m_Label = (access.m_IsSingleton ? "singleton " : "") + access.m_Name,
+				});
+			}
+		}
+
+		const std::size_t columnCount = panel.m_AccessColumns.size();
+		panel.m_AccessCells.assign(panel.m_Systems.size() * columnCount, ScheduleAccess::NONE);
+		for (const entities::AccessRow& access : panel.m_AccessRows)
+		{
+			if (access.m_System >= panel.m_RowOfSystem.size() || panel.m_RowOfSystem[access.m_System] == NO_SCHEDULE_ROW)
+			{
+				continue;
+			}
+			ScheduleAccess& cell = panel.m_AccessCells
+				[panel.m_RowOfSystem[access.m_System] * columnCount + FindAccessColumn(panel, access)];
+			if (cell == ScheduleAccess::NONE) // the first row of a system and type decides
+			{
+				cell = !access.m_IsWrite ? ScheduleAccess::READ
+					: access.m_IsRead    ? ScheduleAccess::READ_WRITE
+										 : ScheduleAccess::WRITE;
+			}
+		}
+	}
+
+	const char* ScheduleSystemName(const SchedulePanel& panel, u32 systemId)
+	{
+		if (systemId >= panel.m_RowOfSystem.size() || panel.m_RowOfSystem[systemId] == NO_SCHEDULE_ROW)
+		{
+			return "?";
+		}
+		return panel.m_Systems[panel.m_RowOfSystem[systemId]].m_Name.c_str();
 	}
 
 	void SampleSchedule(SchedulePanel& panel, const entities::Schedule& schedule)

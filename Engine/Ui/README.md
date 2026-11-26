@@ -94,6 +94,7 @@ They can reach as far as half the field range (`ui::MaxStyleReachEm`).
   - style limits
   - edge sharpness from 0.25x to 8x
   - outline and shadow
+- `engine_ui_inspector_allocation_tests` draws the inspector headless: a frame without an edit allocates nothing, and an edit carries the whole field.
 - `prismlab_render_text_gpu_tests` (`Source/Render/Tests`): the text at 0.25x, 1x and 8x on Direct3D 12 and Vulkan against stored images in `Source/Render/Tests/Golden/msdf_text_zoom_*.png`.
   `prismlab_render_text_gpu_tests --write` writes the images from the CPU reference.
   Exit code 77 means skipped (no GPU or no compiled shaders).

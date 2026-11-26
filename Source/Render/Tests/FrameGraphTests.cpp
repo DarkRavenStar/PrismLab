@@ -950,6 +950,35 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 	CHECK(text.find("1 culled") != std::string::npos);
 }
 
+// The plan hash tells a UI whether the view it holds is current: equal for the same declarations, rebuilt every frame
+// or not, and different when something the view shows differs.
+TEST_CASE("FrameGraphPlanHashFollowsTheDebugView")
+{
+	FrameGraphPool pool;
+	FrameGraph graph;
+	BuildPreviewGraph(graph, true);
+	REQUIRE(CompileFrameGraph(graph, pool));
+	const u64 withReadback = HashFrameGraphPlan(graph);
+
+	BuildPreviewGraph(graph, true);
+	REQUIRE(CompileFrameGraph(graph, pool));
+	CHECK(HashFrameGraphPlan(graph) == withReadback);
+
+	graph.m_Textures[0].m_ExternalHandle += 1; // the view does not show it
+	CHECK(HashFrameGraphPlan(graph) == withReadback);
+
+	graph.m_Textures[0].m_Desc.m_Width += 1;
+	CHECK(HashFrameGraphPlan(graph) != withReadback);
+	graph.m_Textures[0].m_Desc.m_Width -= 1;
+
+	graph.m_Textures[0].m_Desc.m_DebugName = "Renamed";
+	CHECK(HashFrameGraphPlan(graph) != withReadback);
+
+	BuildPreviewGraph(graph, false);
+	REQUIRE(CompileFrameGraph(graph, pool));
+	CHECK(HashFrameGraphPlan(graph) != withReadback);
+}
+
 // ------------------------------------------------------------------------------------------------ planned transitions
 namespace
 {

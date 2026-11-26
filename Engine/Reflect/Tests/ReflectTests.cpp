@@ -437,6 +437,49 @@ TEST_CASE("PlotStatsSendsTaggedNumericFields")
 	CHECK(names.m_Names.size() == 3);
 }
 
+// The `plot` attributes of a type are searched at its first call only; another field table gives a new list.
+TEST_CASE("PlotStatsSearchesTheFieldsOfATypeOnce")
+{
+	REQUIRE(FinalizeTestRegistry());
+	const reflect::TypeInfo* number = reflect::TypeOf<f32>(TestRegistry());
+	REQUIRE(number != nullptr);
+	const reflect::Attribute plot[] = { { "plot", "" } };
+	reflect::FieldInfo fields[2] = {};
+	for (u32 i = 0; i < 2; ++i)
+	{
+		fields[i].m_Name = i == 0 ? "m_First" : "m_Second";
+		fields[i].m_Offset = i * static_cast<u32>(sizeof(f32));
+		fields[i].m_Type = number;
+		fields[i].m_Attributes = plot;
+		fields[i].m_AttributeCount = 1;
+	}
+	reflect::TypeInfo type{};
+	type.m_Name = "Probe";
+	type.m_Fields = fields;
+	type.m_FieldCount = 2;
+	const f32 values[2] = { 1.0f, 2.0f };
+
+	reflect::PlotNames names;
+	CHECK(reflect::PlotStats(names, type, values) == 2);
+	REQUIRE(names.m_Series.size() == 2);
+	CHECK(names.m_Series[1].m_Offset == sizeof(f32));
+	CHECK(names.m_Series[1].m_ValueType == reflect::TypeCode::F32);
+	const char* firstName = names.m_Names[0].c_str();
+
+	fields[1].m_AttributeCount = 0; // not looked at again: both series are still sent
+	CHECK(reflect::PlotStats(names, type, values) == 2);
+	CHECK(names.m_Series.size() == 2);
+
+	reflect::FieldInfo replacedFields[1] = { fields[0] };
+	type.m_Fields = replacedFields;
+	type.m_FieldCount = 1;
+	CHECK(reflect::PlotStats(names, type, values) == 1);
+	CHECK(names.m_Types.size() == 1);
+	CHECK(names.m_Series.size() == 3);
+	CHECK(names.m_Names.size() == 3);
+	CHECK(names.m_Names[0].c_str() == firstName); // the profiler may still read the old names
+}
+
 TEST_CASE("CommentTagsReachTheTables")
 {
 	REQUIRE(FinalizeTestRegistry());

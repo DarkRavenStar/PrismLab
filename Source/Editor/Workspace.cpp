@@ -1786,7 +1786,7 @@ namespace editor
 				ImGui::End();
 				return;
 			}
-			const HistoryPanelResult result = DrawHistoryPanel(*history);
+			const HistoryPanelResult result = DrawHistoryPanel(*history, workspace.m_HistoryLayout);
 			ImGui::End();
 			switch (result.m_Action)
 			{

@@ -59,6 +59,50 @@ namespace
 		panel.m_Names.push_back(text);
 		return panel.m_Names.back().c_str();
 	}
+
+	// The header line, the byte sizes and the shared-slot lists of panel.m_View as text.
+	void FormatPanelTexts(FrameGraphPanel& panel)
+	{
+		const render::FrameGraphStats& stats = panel.m_View.m_Stats;
+		char summary[512];
+		std::snprintf
+		(
+			summary,
+			sizeof(summary),
+			"   %u passes (%u culled, %u merged)   %u render, %u compute, %u transfer, %u copy   %u barriers   attachment "
+			"traffic %s   transients %s -> pool %s (%u slots)",
+			stats.m_DeclaredPassCount,
+			stats.m_CulledPassCount,
+			stats.m_MergedPassCount,
+			stats.m_RenderPassCount,
+			stats.m_ComputePassCount,
+			stats.m_TransferPassCount,
+			stats.m_CopyPassCount,
+			stats.m_BarrierCount,
+			FormatBytes(stats.m_AttachmentBytes).c_str(),
+			FormatBytes(stats.m_TransientBytes).c_str(),
+			FormatBytes(stats.m_PoolBytesUsed).c_str(),
+			stats.m_UsedPoolSlotCount
+		);
+		panel.m_SummaryText = summary;
+		panel.m_TextureTexts.resize(panel.m_View.m_Textures.size());
+		for (std::size_t i = 0; i < panel.m_View.m_Textures.size(); ++i)
+		{
+			const render::FrameGraphDebugTexture& resource = panel.m_View.m_Textures[i];
+			FrameGraphTextureText& text = panel.m_TextureTexts[i];
+			text.m_Bytes = FormatBytes(resource.m_Bytes);
+			text.m_SharesSlotWith.clear();
+			for (const std::string& other : resource.m_SharesSlotWith)
+			{
+				text.m_SharesSlotWith += (text.m_SharesSlotWith.empty() ? "" : ", ") + other;
+			}
+		}
+		panel.m_BufferSizeTexts.resize(panel.m_View.m_Buffers.size());
+		for (std::size_t i = 0; i < panel.m_View.m_Buffers.size(); ++i)
+		{
+			panel.m_BufferSizeTexts[i] = FormatBytes(panel.m_View.m_Buffers[i].m_Size);
+		}
+	}
 }  // namespace
 
 namespace editor
@@ -236,6 +280,8 @@ namespace editor
 	{
 		panel.m_View = view;
 		panel.m_IsLive = live;
+		panel.m_LivePlanHash = 0;
+		FormatPanelTexts(panel);
 		panel.m_Nodes.clear();
 		panel.m_Sockets.clear();
 		panel.m_Links.clear();
@@ -363,6 +409,22 @@ namespace editor
 		panel.m_Options.m_EmptyHint = "No frame graph yet";
 	}
 
+	bool RefreshLiveFrameGraph(FrameGraphPanel& panel, const render::FrameGraph& graph)
+	{
+		if (graph.m_Passes.empty())
+		{
+			return false;
+		}
+		const u64 planHash = render::HashFrameGraphPlan(graph);
+		if (panel.m_IsLive && panel.m_LivePlanHash == planHash)
+		{
+			return false;
+		}
+		SetFrameGraph(panel, render::BuildDebugView(graph), true);
+		panel.m_LivePlanHash = planHash;
+		return true;
+	}
+
 	void DrawFrameGraphPanel(FrameGraphPanel& panel)
 	{
 		if (!ImGui::Begin("Frame Graph"))
@@ -370,26 +432,9 @@ namespace editor
 			ImGui::End();
 			return;
 		}
-		const render::FrameGraphStats& stats = panel.m_View.m_Stats;
 		ImGui::TextDisabled("%s", panel.m_IsLive ? "live renderer" : "demo frame");
 		ImGui::SameLine();
-		ImGui::Text
-		(
-			"   %u passes (%u culled, %u merged)   %u render, %u compute, %u transfer, %u copy   %u barriers   attachment "
-			"traffic %s   transients %s -> pool %s (%u slots)",
-			stats.m_DeclaredPassCount,
-			stats.m_CulledPassCount,
-			stats.m_MergedPassCount,
-			stats.m_RenderPassCount,
-			stats.m_ComputePassCount,
-			stats.m_TransferPassCount,
-			stats.m_CopyPassCount,
-			stats.m_BarrierCount,
-			FormatBytes(stats.m_AttachmentBytes).c_str(),
-			FormatBytes(stats.m_TransientBytes).c_str(),
-			FormatBytes(stats.m_PoolBytesUsed).c_str(),
-			stats.m_UsedPoolSlotCount
-		);
+		ImGui::TextUnformatted(panel.m_SummaryText.c_str());
 		if (!panel.m_View.m_Diagnostics.empty())
 		{
 			ImGui::TextColored
@@ -433,8 +478,10 @@ namespace editor
 			ImGui::TableSetupColumn("Shares slot with");
 			ImGui::TableHeadersRow();
 			const i32 groupCount = static_cast<i32>(std::max<std::size_t>(panel.m_View.m_CompiledPasses.size(), 1));
-			for (const render::FrameGraphDebugTexture& r : panel.m_View.m_Textures)
+			for (std::size_t i = 0; i < panel.m_View.m_Textures.size(); ++i)
 			{
+				const render::FrameGraphDebugTexture& r = panel.m_View.m_Textures[i];
+				const FrameGraphTextureText& text = panel.m_TextureTexts[i];
 				ImGui::TableNextRow();
 				ImGui::TableSetColumnIndex(0);
 				ImGui::TextUnformatted(r.m_Name.c_str());
@@ -448,7 +495,7 @@ namespace editor
 				ImGui::TableSetColumnIndex(2);
 				ImGui::TextUnformatted(render::TextureFormatName(r.m_Format));
 				ImGui::TableSetColumnIndex(3);
-				ImGui::TextUnformatted(FormatBytes(r.m_Bytes).c_str());
+				ImGui::TextUnformatted(text.m_Bytes.c_str());
 				ImGui::TableSetColumnIndex(4);
 				const ImVec2 barOrigin = ImGui::GetCursorScreenPos();
 				const f32 barHeight = ImGui::GetTextLineHeight();
@@ -487,24 +534,20 @@ namespace editor
 					ImGui::TextDisabled("-");
 				}
 				ImGui::TableSetColumnIndex(6);
-				std::string shared;
-				for (const std::string& other : r.m_SharesSlotWith)
-				{
-					shared += (shared.empty() ? "" : ", ") + other;
-				}
-				ImGui::TextUnformatted(shared.c_str());
+				ImGui::TextUnformatted(text.m_SharesSlotWith.c_str());
 			}
 			ImGui::EndTable();
 		}
 		if (!panel.m_View.m_Buffers.empty() && ImGui::CollapsingHeader("Buffers and barriers"))
 		{
-			for (const render::FrameGraphDebugBuffer& b : panel.m_View.m_Buffers)
+			for (std::size_t i = 0; i < panel.m_View.m_Buffers.size(); ++i)
 			{
+				const render::FrameGraphDebugBuffer& b = panel.m_View.m_Buffers[i];
 				ImGui::Text
 				(
 					"%-14s %s  passes %d..%d%s",
 					b.m_Name.c_str(),
-					FormatBytes(b.m_Size).c_str(),
+					panel.m_BufferSizeTexts[i].c_str(),
 					b.m_FirstCompiledPass,
 					b.m_LastCompiledPass,
 					b.m_HasContent ? "  (has content)" : ""
