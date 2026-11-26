@@ -140,19 +140,44 @@ namespace render
 		return streams;
 	}
 
-	void SortBackToFront(std::vector<u32>& drawOrder, const std::vector<core::Vec3>& centers, core::Vec3 eye)
+	void SortBackToFront(
+		std::vector<u32>& drawOrder,
+		const std::vector<core::Vec3>& centers,
+		core::Vec3 eye,
+		std::vector<u32>& mergeScratch
+	)
 	{
-		std::stable_sort
-		(
-			drawOrder.begin(),
-			drawOrder.end(),
-			[&](u32 a, u32 b)
+		const auto isFarther = [&](u32 a, u32 b)
+		{
+			const core::Vec3 offsetA = centers[a] - eye;
+			const core::Vec3 offsetB = centers[b] - eye;
+			return Dot(offsetA, offsetA) > Dot(offsetB, offsetB);
+		};
+		// A bottom-up merge sort over the caller's two buffers, because std::stable_sort takes its temporary buffer from the
+		// heap. std::merge takes from the first run when two draws are equally far, which keeps the sort stable.
+		const size_t count = drawOrder.size();
+		mergeScratch.resize(count);
+		for (size_t runLength = 1; runLength < count; runLength *= 2)
+		{
+			const u32* source = drawOrder.data();
+			for (size_t begin = 0; begin < count; begin += runLength * 2)
 			{
-				const core::Vec3 offsetA = centers[a] - eye;
-				const core::Vec3 offsetB = centers[b] - eye;
-				return Dot(offsetA, offsetA) > Dot(offsetB, offsetB);
+				const size_t middle = std::min(begin + runLength, count);
+				const size_t end = std::min(begin + runLength * 2, count);
+				std::merge
+				(
+					source + begin,
+					source + middle,
+					source + middle,
+					source + end,
+					mergeScratch.data() + begin,
+					isFarther
+				);
 			}
-		);
+
+			// The merged runs become the input of the next pass, and the result after the last one.
+			drawOrder.swap(mergeScratch);
+		}
 	}
 
 	void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3])

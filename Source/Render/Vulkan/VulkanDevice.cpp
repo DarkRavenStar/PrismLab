@@ -10,6 +10,7 @@
 
 #include "SDL3/SDL.h"
 
+#include "../PendingSlots.h"
 #include "VulkanMemory.h"
 #include "offsetAllocator.hpp"
 
@@ -643,7 +644,7 @@ namespace render
 						WriteBindlessTexture(vk, texture);
 					}
 				}
-				MARK_UNUSED(handle);
+				AddPendingLayoutTexture(vk, handle.m_Index);
 				return true;
 			}
 		} // namespace
@@ -1115,6 +1116,7 @@ namespace render
 			CreatePipelineCache(*vk, (tiers & DEVICE_TIER_PIPELINE_CACHE) != 0);
 			vk->m_Buffers.resize(MAX_BUFFERS);
 			vk->m_Textures.resize(MAX_TEXTURES);
+			vk->m_PendingLayoutTextureSlots.reserve(MAX_TEXTURES);
 			vk->m_Shaders.resize(MAX_SHADERS);
 			vk->m_GraphicsPipelines.resize(MAX_GRAPHICS_PIPELINES);
 			vk->m_ComputePipelines.resize(MAX_COMPUTE_PIPELINES);
@@ -1479,6 +1481,19 @@ namespace render
 					 .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
 		}
 
+		void AddPendingLayoutTexture(VulkanDevice& vk, u32 slot)
+		{
+			// Both facts are fixed at creation. A transition of an aliased image could clobber the memory it shares, and a
+			// texture that rests in an attachment layout is only ever written first.
+			const VulkanTexture& texture = vk.m_Textures[slot];
+			const bool isReadAtRest = texture.m_RestingLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+				texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL;
+			if (!texture.m_IsAliased && isReadAtRest)
+			{
+				AddPendingSlot(vk.m_PendingLayoutTextureSlots, slot);
+			}
+		}
+
 		bool CreateVulkanTexture(Device& device, TextureHandle handle, const TextureDesc& desc)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
@@ -1554,6 +1569,7 @@ namespace render
 			item.m_Views[0] = texture.m_View;
 			item.m_Views[1] = texture.m_AttachmentView != texture.m_View ? texture.m_AttachmentView : VK_NULL_HANDLE;
 			DestroyOrDefer(vk, item);
+			RemovePendingSlot(vk.m_PendingLayoutTextureSlots, handle.m_Index);
 			texture = VulkanTexture{};
 		}
 

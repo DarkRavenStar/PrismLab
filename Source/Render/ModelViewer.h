@@ -28,6 +28,7 @@
 #include "PbrConstants.h"
 #include "Renderer.h" // DefaultShaderDirectory: the folder of the compiled shaders next to the executable
 #include "TextureCompression.h"
+#include "ViewerDrawLists.h" // ViewerDraw, ViewerMaterial
 
 #include "Core/BasicTypes.h"
 #include "Material/Ir.h"
@@ -55,31 +56,6 @@ namespace render
 		u32 m_FirstIndex = 0; // into the shared index buffer
 		u32 m_IndexCount = 0;
 		f32 m_Error = 0.0f; // local units
-	};
-
-	struct ViewerDraw
-	{
-		u32 m_FirstIndex = 0;
-		u32 m_IndexCount = 0;
-		u32 m_FirstLod = 0; // into ModelViewer::m_LodRanges
-		u32 m_LodCount = 0; // 0 = no simplified levels
-		f32 m_WorldScale = 1.0f; // largest axis scale of the instance: turns a level's local error into world units
-		PrimitiveStreamSlice m_Streams; // where the primitive's vertices start in each vertex stream; indices count from there
-		u32 m_Material = 0; // index into ModelViewer::m_Materials
-		core::Vec3 m_LocalCenter; // centre of the primitive's bounding sphere in model space
-		core::Vec3 m_WorldCenter; // the same in world space: the sort key of the transparent pass
-		core::Affine m_WorldFromLocal;
-		f32 m_NormalRows[12] = {}; // inverse transpose of the linear part, 3 rows of 4
-		bool m_IsVisible = true; // false: skipped by every pass (a hidden scene node)
-	};
-
-	struct ViewerMaterial
-	{
-		PbrMaterialConstants m_Constants; // what the shader reads (PackPbrMaterial)
-		TextureHandle m_Textures[PBR_TEXTURE_SLOT_COUNT]; // per slot; the defaults when the model has none
-		u32 m_Samplers[PBR_TEXTURE_SLOT_COUNT] = {}; // per slot: index into ModelViewer::m_Samplers
-		AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
-		bool m_IsDoubleSided = false;
 	};
 
 	struct ModelViewer
@@ -126,6 +102,8 @@ namespace render
 		bool m_UsesLods = true; // pick a level per draw by its screen-space error; false always draws the full mesh
 		std::vector<ViewerDraw> m_Draws;
 		std::vector<ViewerMaterial> m_Materials;
+		// refilled by every ViewerRender; kept so that a steady frame allocates nothing for it
+		ViewerDrawLists m_DrawLists;
 		std::vector<TextureHandle> m_ModelTextures; // everything ViewerSetModel created, destroyed with the model
 		// Texture compression of model images (TextureCompression.h). Set before ViewerSetModel; the job system is its argument.
 		bool m_IsTextureCompressionEnabled = true; // false: RGBA8 only (golden images, comparisons)

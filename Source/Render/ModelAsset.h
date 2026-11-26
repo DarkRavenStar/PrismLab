@@ -135,8 +135,14 @@ namespace render
 	ModelVertexStreams BuildModelVertexStreams(const ModelAsset& model);
 
 	// Orders `drawOrder` (indices into `centers`) back to front: farthest from `eye` first, so nearer surfaces blend over farther
-	// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer.
-	void SortBackToFront(std::vector<u32>& drawOrder, const std::vector<core::Vec3>& centers, core::Vec3 eye);
+	// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer. `mergeScratch` is working
+	// storage the caller keeps; the two vectors may trade buffers, and nothing is allocated once both can hold the whole order.
+	void SortBackToFront(
+		std::vector<u32>& drawOrder,
+		const std::vector<core::Vec3>& centers,
+		core::Vec3 eye,
+		std::vector<u32>& mergeScratch
+	);
 
 	// Splits the rotation / scale / translation out of an affine matrix (no shear: scale is the length of each column). `rotation` is a unit
 	// quaternion x y z w. The inverse of composing translation * rotation * scale. A mirroring matrix (negative determinant) gets

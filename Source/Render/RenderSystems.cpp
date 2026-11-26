@@ -221,6 +221,8 @@ namespace render
 				}
 			}
 		);
+		// Until a scatter has run, `from` holds the items in the order of the first scan, so its per-chunk counts still fit.
+		bool hasMovedItems = false;
 		for (u32 pass = 0; pass < SORT_PASS_COUNT; ++pass)
 		{
 			const u32 firstDigit = DigitOf((*from)[0].m_Key, pass);
@@ -234,33 +236,36 @@ namespace render
 			{
 				continue; // every key has the same digit here
 			}
-			// Once an earlier pass moved items, the chunks of `from` hold different keys than at the first scan, so this pass's
-			// per-chunk histogram is counted again on the current order (parallel, one digit only).
-			for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+			if (hasMovedItems)
 			{
-				std::memset
+				// A scatter changed which keys each chunk of `from` holds, so this pass's per-chunk histogram is counted
+				// again on the current order (parallel, one digit only).
+				for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+				{
+					std::memset
+					(
+						&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT],
+						0,
+						SORT_DIGIT_COUNT * sizeof(u32)
+					);
+				}
+				jobs::ParallelFor
 				(
-					&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT],
-					0,
-					SORT_DIGIT_COUNT * sizeof(u32)
+					jobs,
+					"render.sort.histogram.pass",
+					itemCount,
+					minimumItemsPerJob,
+					[&](u32 begin, u32 end, u32 chunk)
+					{
+						u32* histogram =
+							&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT];
+						for (u32 i = begin; i < end; ++i)
+						{
+							++histogram[DigitOf((*from)[i].m_Key, pass)];
+						}
+					}
 				);
 			}
-			jobs::ParallelFor
-			(
-				jobs,
-				"render.sort.histogram.pass",
-				itemCount,
-				minimumItemsPerJob,
-				[&](u32 begin, u32 end, u32 chunk)
-				{
-					u32* histogram =
-						&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT];
-					for (u32 i = begin; i < end; ++i)
-					{
-						++histogram[DigitOf((*from)[i].m_Key, pass)];
-					}
-				}
-			);
 			// Serial prefix over digit x chunk: the part that does not shrink with more workers.
 			u32 running = 0;
 			for (u32 digit = 0; digit < SORT_DIGIT_COUNT; ++digit)
@@ -290,6 +295,7 @@ namespace render
 				}
 			);
 			std::swap(from, to);
+			hasMovedItems = true;
 		}
 		if (from != &items)
 		{

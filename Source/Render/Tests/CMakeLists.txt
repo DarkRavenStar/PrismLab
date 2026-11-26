@@ -4,8 +4,10 @@
 # Variables and targets of the parent folder that this file uses: PRISMLAB_RENDER_SOURCE_DIRECTORY, prismlab::render_gpu,
 # prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(tests)).
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp LIBS prismlab::render_import engine::core_study)
+    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp LIBS prismlab::render_import engine::core_study)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/shaders")
+    # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
+    engine_add_tests(prismlab_render_draw_list_allocation_tests SOURCES ViewerDrawListAllocationTests.cpp LIBS prismlab::render_core)
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
     engine_add_benchmark(prismlab_render_dod_parallel_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/bench/DodParallelBench.cpp LIBS prismlab::render_core)

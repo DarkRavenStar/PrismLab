@@ -47,6 +47,12 @@ namespace
 		return true;
 	}
 
+	struct SortPassCase
+	{
+		u64 m_KeyMask = 0;
+		u32 m_MovingPassCount = 0;
+	};
+
 	struct SystemFixture
 	{
 		StressScene m_Scene;
@@ -181,6 +187,53 @@ TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 			CHECK(stream.m_InstanceRows == referenceStream.m_InstanceRows);
 			CHECK(stats.m_InstancesVisible == referenceStats.m_InstancesVisible);
 			CHECK(stats.m_DrawCalls == referenceStats.m_DrawCalls);
+		}
+	}
+}
+
+TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
+{
+	// The key bits decide which passes see differing digits, and so which passes move items.
+	constexpr u64 DIGIT_MASK = SORT_DIGIT_COUNT - 1;
+	constexpr SortPassCase CASES[] =
+	{
+		{ .m_KeyMask = 0, .m_MovingPassCount = 0 },
+		// The first pass is skipped: the one moving pass still uses the counts of the first scan.
+		{ .m_KeyMask = DIGIT_MASK << (3 * SORT_BITS_PER_PASS), .m_MovingPassCount = 1 },
+		{ .m_KeyMask = DIGIT_MASK | (DIGIT_MASK << (2 * SORT_BITS_PER_PASS)), .m_MovingPassCount = 2 },
+		{ .m_KeyMask = ~0ull, .m_MovingPassCount = SORT_PASS_COUNT },
+	};
+	constexpr u32 ITEM_COUNT = 3 * SORT_MINIMUM_CHUNK_ITEMS + 5; // several chunks, the last one shorter
+	constexpr u64 KEY_SCRAMBLE = 0x9E3779B97F4A7C15ull; // odd: consecutive rows differ in every digit
+	for (const u32 workers : WORKER_COUNTS)
+	{
+		jobs::JobSystem jobSystem(workers);
+		const RenderContext context{ .m_Jobs = &jobSystem };
+		for (const SortPassCase& sortCase : CASES)
+		{
+			CAPTURE(workers);
+			CAPTURE(sortCase.m_MovingPassCount);
+			std::vector<DrawItem> items;
+			for (u32 row = 0; row < ITEM_COUNT; ++row)
+			{
+				DrawItem item{};
+				item.m_Key = (row * KEY_SCRAMBLE) & sortCase.m_KeyMask;
+				item.m_InstanceRow = row;
+				items.push_back(item);
+			}
+			std::vector<DrawItem> expected = items;
+			std::vector<DrawItem> expectedScratch;
+			SortDrawItems(expected, expectedScratch);
+			FrameScratch scratch;
+			const jobs::JobStats before = jobs::GetJobStats(jobSystem);
+			SortSystem(context, items, scratch);
+			const jobs::JobStats after = jobs::GetJobStats(jobSystem);
+			CHECK(SameItems(items, expected));
+			// The first scan, one scatter per moving pass, and one count for each moving pass after the first.
+			const u32 moving = sortCase.m_MovingPassCount;
+			const u32 calls = moving == 0 ? 1 : 2 * moving;
+			CHECK(after.m_ParallelForCallCount - before.m_ParallelForCallCount == calls);
+			CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == static_cast<u64>(calls) * ITEM_COUNT);
 		}
 	}
 }

@@ -96,17 +96,25 @@ namespace render
 			void DefineUntouchedLayouts(VulkanDevice& vk)
 			{
 				const bool isComputeQueue = vk.m_RecordingQueue == &vk.m_Compute;
-				for (VulkanTexture& texture : vk.m_Textures)
+				u32 keptCount = 0; // the slots that stay pending move to the front, in their order
+				for (const u32 slot : vk.m_PendingLayoutTextureSlots)
 				{
-					const bool isReadable =
-						(texture.m_RestingLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && !isComputeQueue) ||
-						texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL;
-					if (texture.m_Image != VK_NULL_HANDLE && texture.m_Layout == VK_IMAGE_LAYOUT_UNDEFINED &&
-						!texture.m_IsAliased && isReadable)
+					VulkanTexture& texture = vk.m_Textures[slot];
+					// An upload, a pass or a planned barrier has given it a layout since it was listed: nothing is owed.
+					if (texture.m_Image == VK_NULL_HANDLE || texture.m_Layout != VK_IMAGE_LAYOUT_UNDEFINED)
 					{
-						Transition(vk.m_CommandBuffer, texture, texture.m_RestingLayout);
+						continue;
 					}
+
+					if (texture.m_RestingLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && isComputeQueue)
+					{
+						vk.m_PendingLayoutTextureSlots[keptCount++] = slot; // waits for the graphics queue
+						continue;
+					}
+
+					Transition(vk.m_CommandBuffer, texture, texture.m_RestingLayout);
 				}
+				vk.m_PendingLayoutTextureSlots.resize(keptCount);
 			}
 
 			// Planned barriers: true when the frame graph recorded the transitions of the pass that begins now (RecordVulkanTransitions),
@@ -1871,6 +1879,11 @@ namespace render
 																				.layerCount =
 																					VK_REMAINING_ARRAY_LAYERS } });
 					texture->m_Layout = newLayout;
+					// The frame graph's texture rows never end in UNDEFINED; a caller's own row could.
+					if (newLayout == VK_IMAGE_LAYOUT_UNDEFINED)
+					{
+						AddPendingLayoutTexture(vk, transition.m_Texture.m_Index);
+					}
 					continue;
 				}
 				VulkanBuffer* buffer =

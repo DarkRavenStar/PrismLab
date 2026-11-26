@@ -227,6 +227,10 @@ namespace render
 			// Resources, indexed by HandlePool slot.
 			std::vector<VulkanBuffer> m_Buffers;
 			std::vector<VulkanTexture> m_Textures;
+			// Slots of m_Textures that may still need their first layout (PendingSlots.h; MAX_TEXTURES reserved), so a pass
+			// does not scan the table. A slot leaves at the next pass that finds or gives it a layout, or with its texture.
+			// No lock, like the tables: textures are created and destroyed on the recording thread only.
+			std::vector<u32> m_PendingLayoutTextureSlots;
 			std::vector<VulkanShader> m_Shaders;
 			std::vector<VulkanGraphicsPipeline> m_GraphicsPipelines;
 			std::vector<VulkanComputePipeline> m_ComputePipelines;
@@ -324,6 +328,9 @@ namespace render
 		void DestroyVulkanBuffer(Device& device, BufferHandle handle);
 		bool CreateVulkanTexture(Device& device, TextureHandle handle, const TextureDesc& desc);
 		void DestroyVulkanTexture(Device& device, TextureHandle handle);
+		// Call when the texture in `slot` is left in UNDEFINED. It is listed only if a pass owes it a first layout: it is not
+		// aliased and it rests in a layout shaders read it in.
+		void AddPendingLayoutTexture(VulkanDevice& vk, u32 slot);
 		// Aliasing tier: a texture placed at `offset` inside `allocation` (memory owned by the caller).
 		bool CreateVulkanAliasedTexture(
 			Device& device,

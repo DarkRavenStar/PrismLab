@@ -426,11 +426,12 @@ TEST_CASE("BlendedDrawsSortBackToFront")
 	// Centres at z = 5, 1, 3, 3 seen from the origin: farthest first, the two equal ones keep their order.
 	const std::vector<core::Vec3> centers = { { 0, 0, 5 }, { 0, 0, 1 }, { 0, 0, 3 }, { 0, 0, -3 } };
 	std::vector<u32> order = { 1, 3, 2, 0 };
-	SortBackToFront(order, centers, { 0, 0, 0 });
+	std::vector<u32> mergeScratch;
+	SortBackToFront(order, centers, { 0, 0, 0 }, mergeScratch);
 	CHECK((order == std::vector<u32>{ 0, 3, 2, 1 }));
 	// From the other side the order flips.
 	order = { 0, 1, 2, 3 };
-	SortBackToFront(order, centers, { 0, 0, 10 });
+	SortBackToFront(order, centers, { 0, 0, 10 }, mergeScratch);
 	CHECK((order.front() == 3 && order.back() == 0));
 }
 

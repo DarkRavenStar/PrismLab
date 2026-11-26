@@ -1343,27 +1343,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			);
 		}
 
-		// Opaque and alpha-masked draws in model order; alpha-blended draws sorted back to front by the distance from the eye to the
-		// centre of each instance's bounding sphere (nearest last, so it blends over the farther ones). A graph material replaces
-		// every model material and is opaque, so with one all draws are in the first list.
-		std::vector<u32> opaqueDraws;
-		std::vector<u32> blendDraws;
-		for (u32 i = 0; i < viewer.m_Draws.size(); ++i)
-		{
-			if (!viewer.m_Draws[i].m_IsVisible || viewer.m_Draws[i].m_IndexCount == 0)
-			{
-				continue;
-			}
-			const bool isBlended =
-				!usesGraphMaterial && viewer.m_Materials[viewer.m_Draws[i].m_Material].m_AlphaMode == AlphaMode::BLEND;
-			(isBlended ? blendDraws : opaqueDraws).push_back(i);
-		}
-		std::vector<core::Vec3> drawCenters(viewer.m_Draws.size());
-		for (size_t i = 0; i < viewer.m_Draws.size(); ++i)
-		{
-			drawCenters[i] = viewer.m_Draws[i].m_WorldCenter;
-		}
-		SortBackToFront(blendDraws, drawCenters, eye);
+		BuildViewerDrawListsSystem(viewer.m_DrawLists, viewer.m_Draws, viewer.m_Materials, usesGraphMaterial, eye);
 
 		// Pixels one world unit covers at distance 1, for the level of detail choice.
 		const f32 lodPixelsPerWorldUnit =
@@ -1529,10 +1509,10 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					Draw(device, 3, 1, 0, 0);
 				}
 				// 2. The opaque and alpha-masked instances: one indexed draw per instance.
-				recordDraws(opaqueDraws, false);
+				recordDraws(viewer.m_DrawLists.m_OpaqueDraws, false);
 			}
 		);
-		if (!blendDraws.empty())
+		if (!viewer.m_DrawLists.m_BlendDraws.empty())
 		{
 			// The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque pass wrote
 			// (the blend pipelines have depth writes off). The compiler merges it into the Viewer render pass.
@@ -1551,7 +1531,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				},
 				[&](const FrameGraphPassContext&)
 				{
-					recordDraws(blendDraws, true);
+					recordDraws(viewer.m_DrawLists.m_BlendDraws, true);
 				}
 			);
 		}
