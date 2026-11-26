@@ -46,7 +46,7 @@ namespace core
 		pool.m_Allocator = allocator;
 		pool.m_Capacity = capacity; // DestroyPool frees by it; an empty result is reset to 0 by the failure paths below
 		// Stop at the first failed allocation: allocating the other arrays after one failed would commit memory for nothing
-		// (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile, 2026-11-18).
+		// (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile).
 		pool.m_Items = AllocateZeroedArray<T>(allocator, slotCount);
 		if (!pool.m_Items)
 		{

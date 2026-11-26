@@ -29,8 +29,7 @@ build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
 | `stress` | 200 nodes of every socket type, frames and reroutes; the status bar shows the frame time ([picture](screenshots/stress.png)) |
 | `empty` | an empty canvas |
 
-Without `--scene` the editor opens `pbr`, or `material` when the build has no material catalogue.
-A build without the material library (reflection off, as on Android) offers only `material`, `stress`, `showcase` and `empty`.
+Without `--scene` the editor opens `pbr`, or `material` when the material catalogue cannot be built.
 
 Things to try:
 
@@ -66,7 +65,7 @@ python -I tools/scene_screenshots.py --compilers msvc                           
 ```
 
 `--after N` renders N frames before the picture is taken (default 8).
-`--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `stress` or `stress-3d`.
+`--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `schedule`, `schedule-timeline`, `schedule-history` (builds with the entity store scene backend), `stress`, `stress-3d` or `stress-viewport`.
 The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 
 ## Editor flags
@@ -98,7 +97,7 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 ## prismlab_render
 
 The renderer without the editor: no window and no input, everything offscreen.
-It is what the GPU tests run, and the way to benchmark the renderer.
+The golden-picture GPU tests run it, and it is the way to benchmark the renderer.
 
 ```powershell
 build/msvc/bin/Debug/prismlab_render.exe --caps                                              # backend, device and every Vulkan tier with its state

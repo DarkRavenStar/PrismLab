@@ -26,18 +26,18 @@ namespace graph
 {
 	// ---- Data layout (data layout) -------------------------------------------------------------------------------------
 	// Each table is a core::HandlePool (it owns the slot bookkeeping: generation, in-use flag, free list) plus one
-	// std::vector per column, all indexed by the handle's slot index. The pool's own `items` array holds the empty tag type,
-	// so the real data lives in the columns (structure of arrays): a pass that only needs `sockets.node` touches only
-	// that column. Slots of removed rows leave holes; loops scan `m_InUse`, which is one byte per slot.
+	// std::vector per column, all indexed by the handle's slot index. The pool's own `m_Items` array holds the empty tag type,
+	// so the real data lives in the columns (structure of arrays): a pass that only needs `m_Sockets.m_Node` touches only
+	// that column. Slots of removed rows leave holes; loops skip them with core::IsSlotInUse.
 	//
 	// Adjacency is stored inside the tables as intrusive singly linked lists of slot indices (INVALID_SLOT_INDEX terminates):
-	//   node.firstSocket -> socket.nextSocket -> ...          the node's sockets in creation order
-	//   socket.firstFromLink -> link.nextFromLink -> ...      links leaving this socket
-	//   socket.firstToLink -> link.nextToLink -> ...          links entering this socket
+	//   m_FirstSocket -> m_NextSocket -> ...                  the node's sockets in creation order
+	//   m_FirstFromLink -> m_NextFromLink -> ...              links leaving this socket
+	//   m_FirstToLink -> m_NextToLink -> ...                  links entering this socket
 	// A hop is one array load by index.
 	constexpr u32 INVALID_SLOT_INDEX = core::INVALID_HANDLE_POOL_INDEX;
 
-	// Nodes: one slot per node. firstSocket is the head of the intrusive socket list; visitStamp is scratch.
+	// Nodes: one slot per node. m_FirstSocket is the head of the intrusive socket list; m_VisitStamp is scratch.
 	struct NodeTable
 	{
 		core::HandlePool<NodeTag> m_Pool;

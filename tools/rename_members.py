@@ -2,7 +2,7 @@
 
 WHAT IT IS FOR
     Plain component names carry no `m_` prefix: `m_X m_Y m_Z m_W` become `x y z w` and colour `m_R m_G m_B m_A` become
-    `r g b a`. Several branches are in flight, so the rename is applied once, later, by this tool; running it again on
+    `r g b a`. The rename is applied by this tool; running it again on
     a tree that is already renamed changes nothing.
 
 USAGE (from the repository root)

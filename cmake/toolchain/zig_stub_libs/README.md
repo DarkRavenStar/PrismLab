@@ -1,7 +1,7 @@
 # zig stub libraries
 
 `mincore.lib`, `libmincore.a` and `libmincore.dll.a` are empty `ar` archives made for this repository; they contain no code from any other project.
-Each is 72 bytes: the archive signature `!<arch>\n` followed by one empty symbol-table member (name `/`, size 0).
+Each is 72 bytes: the archive signature `!<arch>\n` followed by one empty symbol-table member (name `/`, size 4: a symbol count of 0).
 
 ## Why they exist
 
@@ -16,10 +16,8 @@ From this folder, this produces the same bytes (the six header fields are the ar
 ```
 python -I -c "
 f = lambda s, n: s.ljust(n).encode()
-d = b'!<arch>\n' + f('/', 16) + f('0', 12) + f('0', 6) + f('0', 6) + f('0', 8) + f('4', 10) + b'`\n' + bytes(4)
+d = b'!<arch>\n' + f('/', 16) + f('0', 12) + f('0', 6) + f('0', 6) + f('0', 8) + f('4', 10) + b'\x60\n' + bytes(4)
 [open(n, 'wb').write(d) for n in ('mincore.lib', 'libmincore.a', 'libmincore.dll.a')]"
 ```
 
 Check the result with `zig build-exe` on a program that links SDL3 for `x86_64-windows-gnu`.
-
-Added in commit 1a0ce982 ("Fix feat/port-proof builds on zig and OpenHarmony: a stub for SDL main's mincore import library ...").

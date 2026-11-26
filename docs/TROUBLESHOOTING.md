@@ -5,7 +5,7 @@ First, two commands that answer most questions:
 
 ```powershell
 python -I tools/toolchains.py list     # every preset: found, or why not
-python -I tools/deps.py status         # every submodule: present, at its pin, clean
+python -I tools/deps.py status         # every dependency in deps.tsv: present, at its pin, clean
 ```
 
 The log of every step of a check run is in `build/check-logs/<preset>-<step>.log`.
@@ -61,7 +61,6 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 | the editor opens with a broken or squashed panel layout | an old `imgui.ini` | `--reset-layout`, or View > Reset panel layout |
 | `--profile` prints that the build has no Tracy | the build was configured with `ENGINE_PROFILER=native` or `off` | reconfigure with `-DENGINE_PROFILER=tracy` |
 | a headless run needs a display | `--renderer` was given, which needs a real window | leave `--renderer` out for headless runs |
-| the Inspector says reflection is not built in | the Android build, where `metagen` cannot run on the target | expected: the hand-written inspector is used there |
 
 ## IntelliSense and editors
 

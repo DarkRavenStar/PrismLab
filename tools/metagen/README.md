@@ -52,7 +52,7 @@ struct Light
 | In the type tables | Each designator becomes a `reflect::Attribute` (key `Serialize`, value `true`; string values lose their quotes). `Skip = true` drops the member, `Transient = true` keeps it out of serialisation, `Type = "Vec4"` names an alias's real type (the macro flags `skip`, `transient`, `type = Vec4`). |
 | Errors | Unknown tag (`meta::strukt`), item that is not `.Name = value`, `meta::property` outside a struct or at the end of one or before a function, `meta::struct` / `meta::enum` inside a struct or function, a tag without `]]` on its line. All with `path:line:col`; cases in [tests/malformed](tests/malformed) (`comment_*.h`). |
 | Macro form | `META_STRUCT(...)`, `META_ENUM(...)`, `META_PROPERTY(...)` keep working, also in the same file; free-form `key = value` arguments (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`), no type check. |
-| Supported designators today | `meta::Property`: `Skip`, `Transient`, `Serialize`, `EditorOnly`, `DebugName`, `Label`, `Tooltip`, `Type`, `Min`, `Max`, `Step`, `Widget`. `meta::Struct`: `Inspect`, `Hlsl`, `HlslName`, `DebugName`, `CreationLintExempt` (entity store markers only, see "entity store markers"). `meta::Enum`: `Flags`, `DebugName`. Every one reaches the type tables as a string attribute through the one generic path (`reflect::FindAttribute`); no type has special cases. |
+| Supported designators today | `meta::Property`: `Skip`, `Transient`, `Serialize`, `EditorOnly`, `DebugName`, `Label`, `Tooltip`, `Type`, `Min`, `Max`, `Step`, `Widget`. `meta::Struct`: `Inspect`, `Hlsl`, `HlslName`, `HlslStructured`, `DebugName`, `CreationLintExempt` (entity store markers only, see "entity store markers"). `meta::Enum`: `Flags`, `DebugName`. Every one reaches the type tables as a string attribute through the one generic path (`reflect::FindAttribute`); no type has special cases. |
 | Layer-by-layer use (render settings, lights, camera, job desc, stats, documents) | Tag the struct and its members; the editor reads `Label`/`Min`/`Max`/`Step`/`Widget`, the serialiser honours `Skip`/`Transient`/`Serialize`. Nothing else is needed per type. |
 | GPU constant buffers | `//[[meta::struct[.Hlsl = true, .HlslName = "LightData"]]]` makes metagen lay the members out as an HLSL constant buffer (4-byte `f32` / `i32` / `u32`, `Vec2` / `Vec3` / `Vec4`, `Mat4`; a vector never straddles a 16-byte row, a matrix starts a row) and store the HLSL text as the type attribute `HlslSource` (`reflect::FindAttribute(type, "HlslSource")`; `HlslName` renames the struct). The generated file `static_assert`s every member offset and the total size (a multiple of 16) against that layout, so a C++ struct that does not match fails to compile: add explicit padding members. A C array of 2 to 4 `f32` / `i32` / `u32` (`f32 m_Row[4]`) maps to the vector of that width (`float4`). Not supported yet, with an error: other arrays, `std::vector`, other member types. A consumer writes `HlslSource` into the shader build; nothing is per type. `--hlsl-header <file>` (CMake: `metagen_target(... HLSL_HEADER GpuStructs.hlsli)`) writes every such struct of the target, sorted by C++ name, as one HLSL include, so a shader declares no GPU struct by hand. `.HlslStructured = true` marks an element of a StructuredBuffer instead of a constant buffer: members pack to 4 bytes with no 16-byte row rule and the size is not rounded up (a 20-byte `DrawIndexedArguments`). HLSL members keep the C++ member names (`m_Row0`). |
 | Editor | The Code Formatter extension colours the tag, completes the unused designators and shows their types ([README](../CodeFormat/vscode/README.md)). |
@@ -98,7 +98,8 @@ void ExtractRenderInstancesSystem(entities::Query<entities::Access<...>> rendera
 ```
 
 ```cmake
-metagen_target(prismlab_scene HEADERS Entity/EntityComponents.h SYSTEMS Entity/EntitySystems.cpp COMPONENTS)
+metagen_target(prismlab_scene HEADERS Transform.h Scene.h Entity/EntityComponents.h Entity/EntityScene.h Entity/EntitySystems.h
+               SYSTEMS Entity/EntitySystems.cpp COMPONENTS INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 ```
 
 What metagen reads, and what it leaves to the compiler:
@@ -122,7 +123,7 @@ Row systems (a switch per system): with `.AccessStruct = true` the system takes 
 A group exists only when the system lists something for it, so an undeclared access is a plain missing-member compile error on the call line.
 `.Add`, `.Remove` and `.Destroy` make the generated system a command writer (a `COMMANDS` parameter in its `RawParam` table, so the schedule flushes its buffer at the stage's sync point); they add no query entry.
 metagen writes the struct into `<stem>.access.inl` (every `SYSTEMS` input gets one, so CMake knows the name; the input includes it before its systems), with a `static_assert` on the category of each listed type, and the chunk function into `<stem>.systems.inl`: constant access rows (`constexpr entities::RawComponentAccess ACCESS_<name>[]`), one `ResolveColumnsRaw`, and a row loop that makes the `<Name>Row` from the column pointers and calls the system.
-No template is instantiated for the system except `CommandBuffer::AddInPlace<T>` for an `.Add` entry; what it does not declare is not a member ([Engine/Entity/README.md](../../Engine/Entity/README.md), "Row systems").
+Apart from per-type id helpers, the only templates instantiated are `CommandBuffer::AddInPlace<T>` and `Remove<T>` for `.Add` and `.Remove` entries; what it does not declare is not a member ([Engine/Entity/README.md](../../Engine/Entity/README.md), "Row systems").
 The member name is the type's last name without its `Component`, `Singleton` or `Tag` suffix; a type without a suffix is spelled through an alias (`<Name>Row_<Member>`), because a class may not redeclare a name it already used.
 Errors: the lists without the switch, a parameter other than `const <Name>Row&`, no component in `.Write` / `.Read` / `.Has`, `.Destroy` other than `true`, a type listed twice in the query lists, the structural lists or the singleton lists, two types that give one member name in one of those.
 The checks across systems (below) read `.OptWrite` as a write, `.OptRead` as a read, and `.Add` / `.Remove` only for the unknown-name check (PL0003): staged changes are ordered by the flush and never race.
@@ -140,7 +141,7 @@ A finding is one line in the compiler format (`path(line): error PL0001: text`, 
 
 | Code | Type | Meaning |
 |---|---|---|
-| PL0001 | error | two systems of one stage write one component or singleton with no order (`.After` / `.Before`, followed transitively), and their queries can overlap |
+| PL0001 | error | two systems of one stage write one component (and their queries can overlap) or one singleton, with no order (`.After` / `.Before`, followed transitively) |
 | PL0002 | error | one system writes a component and also lists it in `Without` |
 | PL0003 | error | a component name that no header of the target declares (only with `--components`; names resolve from the innermost namespace outward) |
 | PL0004 | warning | one singleton is written by systems of two different stages |
@@ -169,11 +170,11 @@ metagen --out-dir <dir> [options] <inputs...> [@response-file]
                          <target>.components.natvis and category/<header>.category.inl (see "entity store markers")
   --systems <file>       a file with //[[meta::system]] tags (repeatable): <stem>.systems.inl and MetaRegisterSystems_<target>
                          (see "Systems")
-  --list-outputs         print <input><TAB><output file> for every file a run would write, then exit (nothing is read or written);
+  --list-outputs         print <input><TAB><output file> for every per-input output, then exit (nothing is read or written);
                          metagen is the one place that chooses output names (a header whose stem another input shares is named by its include path)
   --expect-output <input> <file>
                          (repeatable) a name the build system declared; a name metagen chooses differently is an error before anything is written
-                         (cmake/Metagen.cmake must know the names while configuring, before this tool exists, so it passes them here)
+                         (Engine/Reflect/Cmake/Metagen.cmake must know the names while configuring, before this tool exists, so it passes them here)
   --time                 one line: files, cache hits, parsed, written, errors, milliseconds
   -v, --verbose          print every written file
 metagen --lint-components --marked <header>... [--creation-call <name>...] [--stamp <file>] <files...>
@@ -195,8 +196,7 @@ $env:METAGEN_UPDATE_GOLDEN = "1"; build\msvc\Release\metagen_tests.exe   # rewri
 build\msvc\Release\metagen_bench.exe --synthetic build\bench 100 # 100 synthetic headers: cold/warm/touched/per file
 ```
 
-To compare the runtime of the two variants, run `python -I Engine/Reflect/Bench/measure.py` from the folder that holds the `engine` checkout.
-It builds Release per compiler.
+To compare the runtime of the two variants, configure with `-DENGINE_REFLECT_BENCH=ON` and run `engine_reflect_bench_table` and `engine_reflect_bench_template`.
 It is a timing run, so keep the machine otherwise idle.
 Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_tests_*` run with `ctest` on every matrix compiler.
 
@@ -210,12 +210,11 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
   - a golden input in [tests/golden](tests/golden)
   - a malformed case in [tests/malformed](tests/malformed), whose first line is `// expect: <error text>`
 - A new `.meta` record kind needs no tool change.
-- **Typed rows (metagen 1.5.0):** a `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` record in the same `.meta` file turns every `@<kind>` record into a designated initializer of `ns::Row` (a `const` array in the generated file, registered with `reflect::AddTypedRecords`, read with `reflect::FindTypedRecords<Row>`), so no program parses the record text at start-up.
+- **Typed rows (metagen 1.7.0):** a `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` record in the same `.meta` file turns every `@<kind>` record into a designated initializer of `ns::Row` (a `const` array in the generated file, registered with `reflect::AddTypedRecords`, read with `reflect::FindTypedRecords<Row>`), so no program parses the record text at start-up.
   Words that name an enumerator become `Enum::UPPERCASE_WORD`: the C++ compiler rejects an unknown name.
   Field types (`string`, `enum`, `op`, `ops`, `sockets`, `names`) are listed in [src/TypedRecords.cpp](src/TypedRecords.cpp); a key outside the schema, a repeated key or a value of the wrong shape is a metagen error at the record's line.
   Records of a kind without a schema stay generic string trees. Worked example: `Source/Material/Nodes/material_nodes.meta` and `Source/Material/NodeRecord.h`; golden `tests/golden/typed_nodes.meta`.
-  Records are generic trees.
-  The consumer reads them with `reflect::FindRecords(registry, "kind")`.
+  A consumer reads generic records with `reflect::FindRecords(registry, "kind")`.
 - Bump `TOOL_VERSION` in `Metagen.h` whenever the generated text changes for the same input: it is part of every cache key.
 
 ## Files

@@ -36,7 +36,7 @@ enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
 
 `Tokenize(..., commentTags = true)` turns a first-on-line `//[[ ... ]]` comment into a `COMMENT_TAG` token.
 `ParseHeader` turns the flag on only when `HasCommentTags` finds `//[[` in the text.
-Untagged headers therefore still cost one pass.
+Untagged headers are therefore never tokenised.
 `HeaderParser` reads the token where it reads a `META_*` identifier.
 Both forms end up as the same `Attribute` lists, so the emitters and the runtime are unchanged.
 The generated file checks each tag: the designators are assigned to a `meta::Property` (or `Struct`, `Enum`) object inside a `static_assert` lambda.
@@ -57,8 +57,8 @@ The tags are therefore macros that expand to nothing.
 ### HeaderParser
 
 - Each file is handled independently of every other file.
-- A `memchr`-driven search for `META_` decides whether the file has tags at all.
-  Untagged headers cost one pass of libc's vectorised `memchr`.
+- A pre-scan for `//[[`, `META_` and the entity store marker names decides whether the file has tags at all.
+  Untagged headers cost only these text searches.
 - Only then is the whole file tokenised.
   Comments and strings are skipped, so `META_` inside them is not a tag.
 - Namespaces are tracked by brace matching.
@@ -79,7 +79,7 @@ The tags are therefore macros that expand to nothing.
   - template member types other than `std::vector` / `std::array`
   - `#if` inside a tagged body
   - unknown `META_*` tags (typos)
-- Every case has a file in [tests/malformed](tests/malformed).
+- Most cases have a file in [tests/malformed](tests/malformed).
 - There is no preprocessor, no includes and no AST.
   A member's C++ type is never interpreted by metagen.
   The generated code uses `sizeof` / `decltype` on the member itself.
@@ -89,8 +89,8 @@ The tags are therefore macros that expand to nothing.
 
 - `<stem>.meta.cpp` per input, also for untagged inputs, so CMake knows every output at configure time.
 - `<target>.registry.meta.cpp` with `MetaRegister_<target>(reflect::Registry&)`, which calls each file's function.
-- No generated header is needed by users.
-  Nothing generated is included from a header, so there is no header cascade.
+- Reflection users need no generated header.
+  Only a header with entity store markers includes a generated file, its `.category.inl`.
   A hot-reloaded module simply calls its register function again, and the same id replaces the old tables.
 - Registration is an explicit call, not static constructors.
   The linker drops static-library object files without referenced symbols.
@@ -127,7 +127,7 @@ The tags are therefore macros that expand to nothing.
 ### Runtime variants (both generated from the same parse)
 
 - (a) **table**: plain arrays `reflect::FieldInfo { name, name hash, spelled element type, offset, element size, count, container, flags, vector ops, attributes }` and one `reflect::TypeInfo` per type.
-  Field types are resolved by spelled name in `reflect::Finalize`.
+  Field types are resolved by spelled name in `reflect::FinalizeRegistry`.
   The search runs from the owner's namespace outwards like C++ lookup, with builtin aliases (`float`, `uint32_t`, `int`).
   Every element size is checked against the resolved type.
 - (b) **template**: one type list per struct, `reflect::tmpl::Struct<T, "name", "ns", Attrs, Field<&T::x, "x", offsetof(T, x), flags, Attrs>...>`.

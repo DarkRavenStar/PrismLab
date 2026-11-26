@@ -16,7 +16,7 @@ Measurements for `ShaderService`'s two compile paths.
   The operating system's file cache is not dropped, so a cold child process is cold for the process, not for the disk.
 - Warm = batches of 16 compiles after that.
   - "warm 1st" is the first batch.
-  - "warm wall" is the best of 5 further batches.
+  - "warm wall" is the best of the first batch and 5 further batches.
   - "ms/compile" is warm wall divided by 16.
   - "mean call" is the mean time inside the compile call.
 

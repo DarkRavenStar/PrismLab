@@ -29,7 +29,7 @@ Required on every platform:
 | Ninja | any recent | the generator of every preset; it must be on `PATH` |
 | Python | 3 | the build, test and Android scripts in `tools/` |
 | A C++20 compiler | see [Presets](#presets) | |
-| Git | any | the four submodules (SDL3, Dear ImGui, doctest, mimalloc) |
+| Git | any | the five submodules (SDL3, Dear ImGui, doctest, mimalloc, CodeFormat) |
 
 Needed for the GPU parts:
 
@@ -68,7 +68,7 @@ Your folders differ from ours, so every program is found the same way, in this o
 1. the environment variable named below (the Vulkan SDK installer sets `VULKAN_SDK` for you);
 2. your per-user file `CMakeUserPresets.json`, CMake's own untracked file for settings that belong to one PC (it is in `.gitignore`);
 3. `PATH`;
-4. for LLVM and ccache only, the folder their installer uses below `%ProgramFiles%` or `%ChocolateyInstall%`.
+4. for ccache, the folder its installer uses below `%ChocolateyInstall%`; LLVM is looked for in the Visual Studio copy and `%ProgramFiles%\LLVM` before `PATH`.
 
 To use the file, copy [CMakeUserPresets.example.json](../CMakeUserPresets.example.json) to `CMakeUserPresets.json` in the repository root and keep the lines you need.
 The values sit in the `environment` of the hidden preset `prismlab-local`.
@@ -92,12 +92,12 @@ A filled `environment` block looks like this (the folders are made up):
 |---|---|---|---|
 | `VULKAN_SDK` | Vulkan SDK folder (holds `Bin/dxc`, `Bin/spirv-val`, `Include/dxc`) | shader compile, `spirv-val` step, editor | shaders are skipped, GPU tests report SKIP; the editor says "DXC not found: set PRISMLAB_DXC ... or VULKAN_SDK" |
 | `PRISMLAB_DXC` | the `dxc` executable itself, when it is not under `VULKAN_SDK` | `compile_shaders.py`, editor | as above |
-| `PRISMLAB_DXIL_DIR` | folder with `dxil.dll` (Windows SDK `Redist/D3D/x64`) | editor | `%WindowsSdkDir%`, then `%ProgramFiles(x86)%\Windows Kits`; without it Direct3D 12 may reject unsigned DXIL |
+| `PRISMLAB_DXIL_DIR` | folder with `dxil.dll` (Windows SDK `Redist/D3D/x64`) | editor | `%WindowsSdkDir%`, then the Windows Kits root in the registry, then `%ProgramFiles(x86)%\Windows Kits\10`; without it Direct3D 12 may reject unsigned DXIL |
 | `MINGW_ROOT` | MinGW-w64 folder holding `bin/gcc.exe` | preset `window` | `gcc` on `PATH`; `toolchains.py list` says "MinGW-w64 gcc not found (set MINGW_ROOT ...)" |
-| `LLVM_ROOT` | LLVM folder holding `bin/clang++.exe` | presets `clang-cl`, `clang` | the Visual Studio copy, `PATH`, `%ProgramFiles%\LLVM` |
+| `LLVM_ROOT` | LLVM folder holding `bin/clang++.exe` | preset `clang` | the Visual Studio copy, `%ProgramFiles%\LLVM`, `PATH` |
 | `ZIG_ROOT` | folder with `zig.exe` | preset `zig` | `zig` on `PATH` |
-| `CCACHE` | `ccache.exe` | preset `window` | `PATH`, `%ChocolateyInstall%in`, else no ccache |
-| `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | Android SDK and NDK | `android-*` presets, `android.py` | the newest NDK under the SDK; the preset is reported missing |
+| `CCACHE` | `ccache.exe` | preset `window` | `PATH`, `%ChocolateyInstall%\bin`, else no ccache |
+| `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | Android SDK and NDK | `android-*` presets, `android.py` | the SDK in `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
 | `JAVA_HOME` | JDK 17 or 21 | `android.py` | `%ProgramFiles%\Eclipse Adoptium`, `%ProgramFiles%\Java`, `/usr/lib/jvm` |
 | `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | preset `ohos-arm64` | the preset is reported missing |
 | `PRISMLAB_WSL_DISTRO` | name of a WSL distribution | `linux-gcc`, `linux-clang` | the first distribution that has the compiler |
@@ -122,10 +122,7 @@ In a clone made without `--recursive`, run `git submodule update --init` or `pyt
 The pins are listed in [deps.tsv](../deps.tsv).
 
 The formatter is the submodule `tools/CodeFormat`.
-A checkout that built the formatter while it still lived in `tools/codeformat` keeps that untracked build output, and on Windows the two names are the same folder, so the submodule update fails.
-Move or delete `tools/codeformat/build` first.
 The editor extension is in that submodule too, in `tools/CodeFormat/vscode`.
-A checkout that built the extension while it lived in `tools/vscode/prismlab-cpp` keeps untracked build output there; delete `tools/vscode`.
 
 `deps.py init` can copy the objects from local reference clones instead of the network.
 Name them in the untracked file `deps.local.tsv` (lines `name<TAB>folder`) or in the environment variable `PRISMLAB_REF_<NAME>`, for example `PRISMLAB_REF_SDL`.
@@ -151,7 +148,7 @@ Every preset sets `ENGINE_WARNINGS_AS_ERRORS=ON` and writes `compile_commands.js
 Single-config presets build `Debug`; the multi-config presets take `--config` and default to `Debug` in their build and test presets.
 
 Committed presets name compilers only (`cl`, `gcc`, `clang++`, `zig`).
-Where each compiler lives is found by [tools/toolchains.py](../tools/toolchains.py): an environment variable first, then `PATH`, then the usual install folders.
+Where each compiler lives is found by [tools/toolchains.py](../tools/toolchains.py): an environment variable first, then `PATH` and the usual install folders (for LLVM the install folders come before `PATH`).
 `python -I tools/toolchains.py run <preset> -- <command>` runs any command inside a preset's environment (the Visual Studio environment, the MinGW `PATH`, or WSL).
 
 ## Windows
@@ -286,13 +283,13 @@ python -I tools/toolchains.py run ohos-arm64 -- cmake --build build/ohos-apps --
 From a Visual Studio developer prompt (or with `..\tools\vsdev.cmd` before each command):
 
 ```powershell
-cd engine
+cd Engine
 cmake --preset msvc
 cmake --build --preset msvc
 ctest --preset msvc
 ```
 
-`tools/check.py` runs this build as its `engine` step whenever `msvc` is among the compilers, so the engine never starts to depend on PrismLab.
+`tools/check.py` runs this build as its `engine` step whenever `msvc` is among the compilers (not with `--fast`), so the engine never starts to depend on PrismLab.
 
 ## Build options
 
@@ -314,8 +311,8 @@ Pass an option at configure time: `cmake --preset msvc -DPRISMLAB_SCENE_BACKEND=
 | Variable | Read by | Meaning |
 |---|---|---|
 | `PRISMLAB_DXC` | `compile_shaders.py`, the editor | path of `dxc` |
-| `PRISMLAB_DXIL_DIR` | the editor | folder with `dxil.dll` (else `%WindowsSdkDir%` and `%ProgramFiles(x86)%\Windows Kits`) |
-| `VULKAN_SDK` | `compile_shaders.py`, `check.py` | DXC and `spirv-val` |
+| `PRISMLAB_DXIL_DIR` | the editor | folder with `dxil.dll` (else `%WindowsSdkDir%` and `%ProgramFiles(x86)%\Windows Kits\10`) |
+| `VULKAN_SDK` | `compile_shaders.py`, `check.py`, the editor, CMake | DXC and `spirv-val` |
 | `MINGW_ROOT`, `LLVM_ROOT`, `ZIG_ROOT`, `CCACHE` | `toolchains.py` | where MinGW GCC, LLVM, zig and ccache are |
 | `PRISMLAB_WSL_DISTRO` | `toolchains.py` | WSL distribution for the Linux presets |
 | `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `ANDROID_NDK_HOME`, `JAVA_HOME`, `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | `android.py`, `toolchains.py` | Android SDK, NDK, JDK, emulator images, Gradle cache |

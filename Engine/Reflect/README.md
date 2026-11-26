@@ -25,7 +25,7 @@ The tags are in [MetaTags.h](MetaTags.h).
 | Look up | `FindField(type, "m_Scale")`, `FindEnumValue(type, "RED")`, `FindAttribute(f.m_Attributes, f.m_AttributeCount, "min")` |
 | Enums as numbers | `ReadEnum(ptr, type)`, `WriteEnum(ptr, type, value)` |
 | Table records | `FindRecords(registry, "node")`, `FindEntry(record, "inputs")` ([Registry.h](Registry.h) `Record`, `MetaValue`) |
-| JSON | `WriteJson(text, &obj, *type, { .m_Pretty = true })`, `ReadJson(text, &obj, *type)` returns `{ m_Ok, m_Offset, m_Message }` ([Json.h](Json.h)) |
+| JSON | `WriteJson(text, &obj, *type, { .m_UsePrettyPrint = true })`, `ReadJson(text, &obj, *type)` returns `{ m_IsOk, m_Offset, m_Message }` ([Json.h](Json.h)) |
 | Binary | `WriteBinary(bytes, &obj, *type, { .m_DocumentVersion = 3 }, scratch)`, `ReadBinary(core::AsSpan(bytes), &obj, *type, scratch)` returns `{ m_Status, m_Offset, m_DocumentVersion }` ([Binary.h](Binary.h)) |
 | Hot reload | call the module's `MetaRegister_<target>` again: same ids replace the old tables; then `FinalizeRegistry` |
 
@@ -172,15 +172,15 @@ Which to use and why: [tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RU
   Run with `ctest`.
 - `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without `tools/metagen`.
   Each configure must fail with the message that says how to get a metagen.
-- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](Bench/), with a 200-struct fixture from `make_fixture.py`.
-  `python -I Bench/measure.py` measures both variants per compiler.
-  Its `binary_*` and `bulk_*` lines compare the binary format with JSON.
+- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](Bench/), with the 200-struct fixture `Fixture200.h`.
+  `engine_reflect_bench_table` and `engine_reflect_bench_template` print the runtime numbers.
+  Their `binary_*` and `bulk_*` lines compare the binary format with JSON.
 
 ## Manual test
 
 1. Build the engine (`cmake --preset msvc`, `cmake --build --preset msvc` in a VS developer shell) and run `ctest --preset msvc`: `engine_reflect_tests_table`, `engine_reflect_tests_template` and `metagen_tests` pass.
 2. Add `f32 m_Extra = 0.0f;` to `Transform` in `Tests/ReflectTestTypes.h` and build.
-   The build log shows `metagen engine_reflect_tests_table (table)` and recompiles `reflect_test_types.meta.cpp`.
+   The build log shows `metagen engine_reflect_tests_table (table)` rewrites `ReflectTestTypes.meta.cpp` and recompiles the batch file that includes it (`engine_reflect_tests_table.batch0.meta.cpp`).
    `FieldsInDeclarationOrder` now fails on the field count.
    Revert the change.
 3. Touch `Tests/ReflectTestNodes.meta` without changing it and build.

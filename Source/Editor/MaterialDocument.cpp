@@ -493,7 +493,7 @@ namespace editor
 			material::HlslOptions options;
 			std::string hlsl = material::EmitHlsl(ir, options);
 			const bool hasTextChanged =
-				hlsl != m_Result.m_Hlsl; // value edits change m_Params only: the renderer keeps its pipeline
+				hlsl != m_Result.m_Hlsl; // value edits change m_Parameters only: the renderer keeps its pipeline
 			m_Result.m_Parameters.clear();
 			for (const material::Vec4& p : ir.m_Parameters)
 			{

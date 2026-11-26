@@ -3,7 +3,7 @@
 Types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, ListSpan, StringPool, FNV-1a and XXH3 hashes.
 Link with `target_link_libraries(app PRIVATE engine::core)`.
 Include headers as `#include <Core/<header>.h>`.
-No function or type in this library picks a heap for you: every create function and container takes the `Allocator` it uses, and an `Array` or `StdAllocator` cannot be made without one.
+No function or type in this library picks a heap for you: every create function and container that takes heap memory takes the `Allocator` it uses (virtual arenas and mimalloc heaps take none), and an `Array` or `StdAllocator` cannot be made without one.
 Everything is in `namespace core` except the `u8 .. f64` aliases.
 Style: public data structs plus free functions, and no exceptions.
 Failures are return values (`nullptr`, `false`, null handle).
@@ -17,7 +17,8 @@ State of every module of the library, so nothing that no program calls is mistak
 |---|---|---|
 | Allocator, Arena, Array, StdAllocator, LibraryAllocators, MemoryContext (frame and scratch memory), VirtualMemory | used | graph, material, reflect, compress, render, editor |
 | HandlePool, SlotTable | used | graph, render tables, device |
-| BinnedHeap, MimallocHeap | used | `HeapAllocator()` back ends chosen by `PRISMLAB_HEAP`; the allocator benchmark |
+| BinnedHeap | used | `HeapAllocator()` back end chosen by `PRISMLAB_HEAP`; the allocator benchmark |
+| `MimallocHeap.h` | no application caller | tests |
 | ListSpan, Hash, Math, Simd, Log, Assert | used | everything |
 | `Study/StackAllocator.h` | study | tests, allocator benchmark |
 | `Study/BlockPool.h` | study | tests, allocator benchmark |
@@ -25,7 +26,7 @@ State of every module of the library, so nothing that no program calls is mistak
 | `Study/StringPool.h` | study | tests |
 | `Study/TrackingAllocator.h` | study | tests (leak and byte counting for every module that takes an allocator), allocator benchmark |
 
-## types.h
+## BasicTypes.h
 
 `u8 u16 u32 u64`, `i8 i16 i32 i64`, `f32 f64` (global aliases).
 
@@ -45,7 +46,7 @@ When disabled the condition is not evaluated.
 ## Log.h
 
 ```cpp
-CORE_LOG_INFO("loaded %u nodes from %s", count, path);   // TRACE DEBUG INFO WARN ERROR
+CORE_LOG_INFO("loaded %u nodes from %s", count, path);   // TRACE DEBUG INFO WARNING ERROR
 core::SetMinimumLogLevel(core::LogLevel::DEBUG);                  // default INFO
 core::SetLogSink(MySink, &userData);                      // MySink(user, level, message); nullptr = stderr
 core::LogContext mine{ .m_MinimumLevel = core::LogLevel::TRACE, .m_Sink = MySink, .m_SinkUserData = &userData };
@@ -58,7 +59,7 @@ Lines are cut at 1023 characters.
 ## Allocator.h: allocators are passed down
 
 Every function that allocates takes the allocators it needs as parameters, the way Zig's `std.mem.Allocator` and Unity DOTS' `Allocator.Temp`, `TempJob` and `Persistent` work.
-`core::Allocator` is a 16-byte value: a context pointer and a pointer to a table of three functions (allocate, resize in place, free).
+`core::Allocator` is a 16-byte value: a context pointer and a pointer to a table of functions (allocate, resize in place, free, and an optional zeroed allocate).
 Free is sized: the caller passes the size and alignment back, so arenas, pools and the heap need no per-block header.
 
 ```cpp
@@ -73,7 +74,7 @@ void* grown = core::Reallocate(allocator, p, oldSize, newSize, 16);    // in pla
 | Allocator | Header | Use for | Thread-safe |
 |---|---|---|---|
 | `HeapAllocator()` | Allocator.h | general memory: mimalloc when built with `ENGINE_MIMALLOC_DIR`, else the C runtime heap | yes |
-| `CrtHeapAllocator()` | Allocator.h | malloc and free (aligned variants above 16 bytes); the reference for measurements | yes |
+| `CrtHeapAllocator()` | Allocator.h | malloc and free (aligned variants above `alignof(std::max_align_t)`); the reference for measurements | yes |
 | `BinnedHeapAllocator(heap)` | BinnedHeap.h | our general-purpose heap: 40 size classes in 64 KiB spans, pages above 32 KiB; kept to compare with mimalloc | yes |
 | `PageAllocator()` | Allocator.h | large blocks straight from the OS (VirtualAlloc, mmap); Resize succeeds only when the page count stays the same | yes |
 | `ArenaAllocator(arena)` | Arena.h | temporaries freed together; free and resize of the newest block are exact | no |
@@ -263,10 +264,10 @@ core::FreeHandle(pool, h);                                         // bumps the 
 core::IsNullHandle(h);  core::IsHandleValid(pool, h);
 ```
 
-`Handle<T>` is `{ u32 index; u32 generation; }`, 8 bytes, generation 0 is never issued (default handle = null).
+`Handle<T>` is `{ u32 m_Index; u32 m_Generation; }`, 8 bytes, generation 0 is never issued (default handle = null).
 Handles of different `T` do not convert.
-The generation is 32 bits and wraps after 2^32 releases of one slot, skipping 0.
-Capacity is fixed at creation; `Graph/HandlePoolLifecycle.h` grows a pool and adds the retired state.
+The generation is 32 bits and wraps after 2^32 - 1 releases of one slot, skipping 0.
+Capacity is fixed unless the owner grows it (`GrowHandlePoolCapacity`); `Graph/HandlePoolLifecycle.h` adds growth by doubling and retire / revive / release calls on handles.
 A `HandlePool<T>` is `T* m_Items` plus a `core::SlotTable m_Slots`.
 
 ## SlotTable.h
@@ -295,7 +296,7 @@ int Sum(core::ListSpan<int> values);
 Sum({ 1, 2, 3 });  Sum(array);  Sum(std::span<const int>(vec));
 ```
 
-`{ const T* data; u32 count; }` with `begin/end/operator[]/Empty`.
+`{ const T* m_Data; u32 m_Count; }` with `begin/end/operator[]/IsEmpty`.
 Use as a by-value parameter only: a span built from a braced list dangles after the call.
 Use `std::span` for stored ranges.
 
@@ -337,7 +338,7 @@ Vectors, matrices, affine transforms, spheres, boxes and frustum culling.
 Matrices are stored as rows (`m_Values[row * 4 + column]`).
 They use the column-vector convention, `clip = M * p`.
 The hot functions have a SIMD path.
-The plain C++ version of each stays available as `core::scalar::<Name>`.
+The plain C++ version stays available as `core::scalar::<Name>`; `ComposeAffines`, `TransformSpheres` and the `Vec3` array form compare against the single-item one.
 The tests compare against it as the reference.
 
 ```cpp
@@ -436,7 +437,7 @@ core::DestroyStackAllocator(stack);
 
 Either end returns nullptr when the two ends would overlap.
 Freeing the newest back-end block gives back its alignment padding too.
-The stack remembers the newest 16 back-end blocks; an older or unrecorded block is released by a rewind.
+The stack records up to 16 live back-end blocks; a block allocated while 16 are recorded is released only by a rewind.
 
 ## Study/BlockPool.h
 
@@ -460,6 +461,6 @@ core::CheckGuards(tracker);          // guard bytes are also checked on every fr
 
 ## Tests
 
-`engine_core_tests` (CTest name the same): `hash`, `arena`, `pool`, `handle_pool`, `list_span`, `string_pool`, log and assert, the three math layers above and the allocators.
+`engine_core_tests` (CTest name the same): hashes, arena, pools, handle pool, slot table, list span, string pool, log and assert, the three math layers above and the allocators.
 The allocator tests cover alignment, in-place resize, rewind, double-ended collisions and pool exhaustion.
 They also cover tracking counts, leaks and guards, frame and scratch arenas, and `Array` and `StdAllocator` in both modes.

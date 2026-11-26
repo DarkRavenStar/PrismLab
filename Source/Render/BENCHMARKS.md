@@ -3,7 +3,7 @@
 Measured on 2026-11-01 with MSVC 19.40 in Release (`/O2`).
 The machine has an Intel Core i7-14700KF with 28 logical processors, an NVIDIA GeForce RTX 4070 and Windows 11.
 Nothing else was running.
-Reproduce: `python -I Tools/check.py --compilers msvc` builds the tool.
+Reproduce: `python -I tools/check.py --compilers msvc` builds the tool.
 For Release use `cmake --build build/msvc --config Release --target prismlab_render`, then `prismlab_render --scene stress --bench --instances N --frames 200`.
 
 ## What is measured
@@ -15,7 +15,7 @@ The shapes are cube, sphere, torus, cylinder and plane.
 The camera sits just outside the volume and orbits 0.01 rad per frame.
 Roughly a quarter of the instances is visible, and the visible set changes every frame.
 Median of 200 frames after 3 warm-up frames, milliseconds.
-The data is [SceneTables.h](SceneTables.h) + [Cull.h](Cull.h): one struct of arrays, one branch-free loop over four bound arrays and the pass mask.
+The data is [SceneTables.h](SceneTables.h) + [Cull.h](Cull.h): one struct of arrays, one `core::CullSpheres` call over four bounds arrays and the pass mask (the numbers below were measured with the earlier scalar loop).
 "build" is the time to add every instance (`AddInstance` x N).
 
 ## CPU
@@ -34,7 +34,7 @@ The first differed by under 10 % in every row.
 
 ### What the numbers say
 
-- The cull is one tight loop over four float arrays: 0.32 ms for 100k instances.
+- The cull (then a scalar loop over four float arrays) is tight: 0.32 ms for 100k instances.
 - Adding 100k instances costs 8 ms, because the table is filled row by row.
 - Everything is far below a frame: 0.63 ms is 4 % of a 16.7 ms frame at 100k instances.
   The CPU-driven path is not the limit here. The GPU wall time below is.
@@ -110,7 +110,7 @@ Both are for 10240 dirty rows.
 
 ### Equality of the two paths
 
-`prismlab_render_gpu_cull_*` (both backends) compares the GPU result with `CullInstances` for the 20k stress scene.
+`prismlab_render_gpu_cull_*` (every backend) compares the GPU result with `CullInstances` for the 20k stress scene.
 It checks that:
 
 - The visible count is the same.
@@ -130,7 +130,7 @@ It is not a different rule.
   Below that the CPU path is as fast or faster (10k: 0.22 against 0.27 ms) and simpler.
   `CullMode::AUTO` switches at `GPU_CULL_MIN_INSTANCES` = 30000, and only where the probe recommends it.
 - What it buys is mostly CPU time: 6.7 ms per frame at 1M instances for a single-threaded CPU cull.
-  A parallel CPU cull would cost part of that back.
+  A parallel CPU cull (measured below) costs part of that back.
   One needing about 0.27 ms for 100k at 8 workers would need about 2.7 ms at 1M if it scaled.
   So the GPU path frees one core and about half the frame at 1M instances.
   At 1M the GPU path's 6.5 ms is the rasterization of 64 million triangles.
@@ -138,7 +138,7 @@ It is not a different rule.
   - No sort by material or depth. The CPU path's keys are not applied.
     Material is a per-instance id, so draws still merge by mesh, but front-to-back ordering for early-z is lost.
   - A non-deterministic order inside each mesh bucket.
-  - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued.
+  - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
   - An extra culling table on the GPU, 32 bytes per instance.
 - Mobile: not tested on a device.
   The CPU path is the default on Android, OpenHarmony and iOS, and the probe never recommends the GPU path there.
@@ -161,7 +161,7 @@ It is not a different rule.
 
 `prismlab_render --scene stress --instances N --frames 100 --cull cpu|gpu [--occlusion on] --backend vulkan|direct3d12`, 1280 x 720, on the same machine as above, 2026-11-07.
 The scene is the stress lattice and camera of the tables above.
-The camera sits just outside one face of a componentIndex volume, so much of the frustum is hidden behind the near instances.
+The camera sits just outside one face of a dense volume, so much of the frustum is hidden behind the near instances.
 This is a Debug build of the tool, MinGW GCC with the `window` preset.
 The shaders are the same in any build, so only the CPU columns are inflated.
 The CPU path costs 4.1 ms at 100k here against 0.64 ms in the Release table above.
@@ -194,7 +194,7 @@ Direct3D 12 at 100k: GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts
 - The drawn count includes instances that phase 1 drew from last frame's history and this frame's depth then hides.
   They are counted in the stats panel's "occluded" too, so `drawn + occluded` can exceed the frustum count while a view settles.
 - A scene where nothing hides anything gains nothing and pays the cost above: `--occlusion` is off by default.
-- Conservative, as tested: `prismlab_render_occlusion_gpu_tests` (both backends) renders a wall over a field of spheres with the camera turning.
+- Conservative, as tested: `prismlab_render_occlusion_gpu_tests` (every backend) renders a wall over a field of spheres with the camera turning.
   It compares every picture with the frustum-only picture.
   The mean difference is 0.000, and 765 of 1657 frustum-visible instances were hidden over the run.
 
@@ -216,12 +216,12 @@ The CPU does none of the per-particle work.
   It covers simulation and drawing together.
   GPU-only milliseconds are not measurable because SDL GPU has no timestamp queries, so this is wall time and includes the wait.
 - The live count is only read back for the statistics and the test.
-  In `gpu_cull_test`, after 40 steps 19,997 of 20,000 are alive on both backends.
+  In `prismlab_render_gpu_cull_gpu_tests`, after 40 steps 19,997 of 20,000 are alive on both backends.
   The draw command's instance count equals the counter, two runs agree, and probability 0 keeps all dead.
-- SDL GPU cannot express here: a draw count from a GPU buffer, blending, and timestamps.
+- SDL GPU cannot express here: a draw count from a GPU buffer, and timestamps.
   The live count is the instance count of one command, which works because there is one particle mesh.
-  The device wrapper has no blend state, so particles are opaque discs.
-  The compute passes are not frame graph passes yet.
+  The particle pipeline does not enable blending, so particles are opaque discs.
+  The three compute passes run inside one `Particles` frame graph pass; their buffers are not graph resources.
 
 ## Native Vulkan against SDL GPU
 

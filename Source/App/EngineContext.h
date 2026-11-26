@@ -3,7 +3,7 @@
 // Paradigm: DOD. A plain record of non-owning pointers; the application (editor main, CLI main, a test) creates the
 // JobSystem and the reflection Registry, keeps them alive, and passes this struct (or a narrower per-system context
 // built from it) to the code that needs them. Forward declarations only: including this header links nothing.
-// Who builds it: Source/Editor/main.cpp. Who reads it: editor::Workspace and, package by package, the render, asset and
+// Who builds it: Source/Editor/main.cpp. Who reads it: editor::Workspace and the render, asset and
 // material systems (docs/ARCHITECTURE.md in the repository lists which layer takes which part).
 #pragma once
 

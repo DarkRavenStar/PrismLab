@@ -36,7 +36,7 @@ int main()
 
 | State | Cost of one `PROFILE_ZONE` |
 |---|---|
-| Tracy not started, statistics off | two relaxed atomic loads |
+| Tracy not started, statistics off | two atomic loads |
 | Tracy started, no viewer connected | the loads plus one more check inside Tracy |
 | Tracy connected | two timer reads and a write into Tracy's per-thread queue |
 | Zone statistics on | two `steady_clock` reads and one slot in a flat array |

@@ -5,7 +5,7 @@
 # prismlab_render_import (prismlab::render_import): editor-time asset work on the same layer: glTF import, image decode (PNG, JPEG,
 # EXR), tangents, mesh optimisation, texture compression and its cache, IBL bake. It links the vendored codecs and encoders.
 # The GPU side (device, shaders, material preview, the prismlab_render tool) is added below when the apps are built.
-# The files still sit in one folder; moving them into Core/, import/ and gpu/ waits for the coordinated file-move wave.
+# The sources of each library are listed in its add_library call.
 add_library(
     prismlab_render_core STATIC
     Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp ModelShowcase.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp

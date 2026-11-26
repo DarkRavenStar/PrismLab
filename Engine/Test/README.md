@@ -1,6 +1,6 @@
 # Engine/Test: test framework
 
-All tests use [doctest](https://github.com/doctest/doctest) (MIT, v2.5.3, pinned commit in prismlab's `deps.tsv`).
+All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, v2.5.3, pinned commit in prismlab's `deps.tsv`); the GPU test programs have their own `main`.
 The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted when the last module was converted.
 
 ## Writing tests

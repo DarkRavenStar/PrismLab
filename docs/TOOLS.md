@@ -86,14 +86,12 @@ Build and install it (Node.js and npm needed):
 cd tools/CodeFormat/vscode
 npm ci --ignore-scripts
 npm run compile
-New-Item -ItemType Directory -Force dist          # the package script does not create it
 npm run package                                   # writes dist/codeformat-cpp.vsix
 code --install-extension dist/codeformat-cpp.vsix
 ```
 
 The extension looks for `codeformat` on `PATH`; otherwise set `codeformat.codeformatPath` to the program built above.
-A `codeformat` built before the YAML settings file reads it without any warning and applies its own default rules, so use only a build from the pinned submodule.
-If the extension `prismlab.prismlab-cpp` is still installed, remove it with `code --uninstall-extension prismlab.prismlab-cpp`; its `prismlabCpp.` settings are still read where the `codeformat.` one is not set.
+Use only a `codeformat` built from the pinned submodule.
 `npm run test:unit` runs the unit tests; `check.py` runs them too when Node and the installed packages are present.
 `npm run test:host:prismlab` runs the extension on a PrismLab checkout named by `CODEFORMAT_HOST_REPO`; it opens a VS Code window, so it only runs with `CODEFORMAT_ALLOW_WINDOW=1`.
 Read: [tools/CodeFormat/vscode/README.md](../tools/CodeFormat/vscode/README.md).
@@ -123,7 +121,7 @@ With another preset, change `CompilationDatabase` in your local `.clangd` to `bu
 | [vsdev.cmd](../tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`tools\vsdev.cmd cmake --preset msvc`) |
 
 Every lint script has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.
-[tools/README.md](../tools/README.md) has the details of each.
+[tools/README.md](../tools/README.md) has more details on several of them.
 
 ## Writing your own tool
 

@@ -17,7 +17,7 @@ target_include_directories(engine_msdfgen SYSTEM PUBLIC "${ENGINE_MSDFGEN_DIR}")
 target_compile_definitions(engine_msdfgen PUBLIC MSDFGEN_PUBLIC= MSDFGEN_USE_CPP11)
 target_compile_features(engine_msdfgen PUBLIC cxx_std_20)
 
-# FreeType 2.14.3 (FTL, ThirdParty/freetype): glyph outlines, metrics and kerning for the atlas. Only what outline loading needs is built
+# FreeType 2.14.3 (FTL, ThirdParty/freetype): glyph outlines and metrics for the atlas. Only what outline loading needs is built
 # (TrueType and CFF drivers with their helper modules, see ThirdParty/freetype/include/freetype/config/ftmodule.h); third-party C,
 # compiled without our warning flags. The library gets its memory from the allocator the caller passes (FT_New_Library).
 enable_language(C)

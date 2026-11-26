@@ -2,14 +2,14 @@
 
 Each layer in a few lines: what it is for, the smallest useful example, and where its full documentation is.
 Lower layers come first; a module may use only modules in its own or a lower layer ([ARCHITECTURE.md](ARCHITECTURE.md#layers)).
-Every engine module is a CMake target `engine::<module>`, a folder `Engine/<module>`, a namespace `<module>::`, and headers included as `#include <module/File.h>`.
+Every engine module is a CMake target `engine::<module>`, a folder `Engine/<Module>`, a namespace `<module>::`, and headers included as `#include <Module/File.h>`.
 
 ## Contents
 
 | Layer | Module | Page |
 |---|---|---|
-| 0 | [core](#core) | [Engine/Core](../Engine/Core/README.md) |
-| 1 | [platform](#platform), [profile](#profile) | [Engine/Platform](../Engine/Platform/README.md), [Engine/Profile](../Engine/Profile/README.md) |
+| 0 | [core](#core), [platform](#platform) | [Engine/Core](../Engine/Core/README.md), [Engine/Platform](../Engine/Platform/README.md) |
+| 1 | [profile](#profile) | [Engine/Profile](../Engine/Profile/README.md) |
 | 2 | [jobs](#jobs) | [Engine/Jobs](../Engine/Jobs/README.md) |
 | 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [entities](#entities), [compress](#compress) | [Engine/Reflect](../Engine/Reflect/README.md), [tools/metagen](../tools/metagen/README.md), [Engine/Undo](../Engine/Undo/README.md), [Engine/Entity](../Engine/Entity/README.md), [Engine/Compress](../Engine/Compress/README.md) |
 | 4 | [graph](#graph), [ui](#ui) | [Engine/Graph](../Engine/Graph/README.md), [Engine/Ui](../Engine/Ui/README.md) |
@@ -20,7 +20,7 @@ The rules every layer follows: data in public structs, behaviour in free functio
 
 ## core
 
-Types (`u8` to `f64`), assertions, logging, allocators that the caller passes down, arenas and pools, generational handles, a string pool, hashing, and vector and matrix math with SIMD.
+Types (`u8` to `f64`), assertions, logging, allocators that the caller passes down, arenas and pools, generational handles, hashing, and vector and matrix math with SIMD.
 
 ```cpp
 #include <Core/Assert.h>
@@ -31,7 +31,7 @@ CORE_ASSERT_MESSAGE(ptr != nullptr, "texture must be loaded");
 CORE_LOG_INFO("loaded %u meshes", meshCount);
 ```
 
-Allocators are values passed into every function that allocates, so a frame arena, a tracking allocator or a mimalloc heap can be swapped in without touching the callee.
+Allocators are values passed into every function that allocates, so a frame arena or a mimalloc heap can be swapped in without touching the callee.
 Read: [Engine/Core/README.md](../Engine/Core/README.md) (every container and allocator with an example), [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md).
 
 ## platform
@@ -74,7 +74,7 @@ Read: [Engine/Profile/README.md](../Engine/Profile/README.md).
 
 ## jobs
 
-A work-stealing job system: per-thread deques, counters owned by the caller, a `Wait` that runs other jobs while it waits, a lane for blocking work (file reads, shader compiles), and an inline mode with zero workers for debugging.
+A work-stealing job system: per-thread deques, counters owned by the caller, a `Wait` that runs other jobs while it waits, a lane for blocking work (shader compiles), and an inline mode with zero workers for debugging.
 
 ```cpp
 #include <Jobs/JobSystem.h>
@@ -152,7 +152,7 @@ Systems declare their access in their parameter types; the schedule, its paralle
 void Integrate(entities::Entity<entities::Access<entities::Write<PositionComponent>, entities::Read<VelocityComponent>, entities::Without<FrozenTag>>> e,
                const FixedTimeSingleton& time)
 {
-    e.Get<PositionComponent>().x += e.Get<VelocityComponent>().x * time.m_Step;
+    e.Get<PositionComponent>().x += e.Get<VelocityComponent>().x * time.m_Delta;
 }
 
 jobs::JobSystem jobs(8);
@@ -270,6 +270,6 @@ Read: [Source/Scene/README.md](../Source/Scene/README.md), [Source/Scene/BENCHMA
 
 ## The applications
 
-`Source/Editor` and `Source/Cli` create the services (one job system and one reflection registry), pass them down in an `app::EngineContext`, and own the main loop.
+`Source/Editor` creates the services (one job system and one reflection registry), passes them down in an `app::EngineContext`, and owns the main loop; `Source/Cli` is a one-shot tool that builds only a reflection registry.
 Nothing below them knows about them.
 [ARCHITECTURE.md](ARCHITECTURE.md#adding-a-system) explains how to add a system that fits this structure.

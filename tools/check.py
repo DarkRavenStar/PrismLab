@@ -635,7 +635,7 @@ def report_failure_tail(status, out, name=None):
 
 
 def report_format(status, out, options):
-    # Files that differ are a WARN until a coordinated format wave (the coding-standard layout is not approved yet):
+    # Files that differ are a WARN by default;
     # --enforce-format makes them a FAIL. A formatter that cannot be built is always a FAIL.
     if status == "WARN":
         return ["format: " + out.strip().splitlines()[0].replace("need formatting", "differ") + " (not enforced; --enforce-format fails the run)"]

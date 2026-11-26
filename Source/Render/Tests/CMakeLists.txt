@@ -2,7 +2,7 @@
 # The test targets and CTest entries of Source/Render: host-free doctest programs, the frame graph benchmark, and (with the apps)
 # the GPU test programs and the prismlab_render picture cases. Every target keeps the name it had in Source/Render/CMakeLists.txt.
 # Variables and targets of the parent folder that this file uses: PRISMLAB_RENDER_SOURCE_DIRECTORY, prismlab::render_gpu,
-# prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(tests)).
+# prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(Tests)).
 if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp LIBS prismlab::render_import engine::core_study)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/shaders")

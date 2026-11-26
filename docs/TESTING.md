@@ -18,7 +18,7 @@ This page explains both, how golden images are kept up to date, the sanitizer ru
 ## The check script
 
 ```powershell
-python -I tools/check.py --fast                 # while working: msvc only (linux-gcc off Windows), plus the format and lint steps
+python -I tools/check.py --fast                 # while working: msvc only (linux-gcc off Windows), without the Release build and the standalone engine step
 python -I tools/check.py                        # the default compiler: window (MinGW GCC) on Windows, linux-gcc elsewhere
 python -I tools/check.py --compilers msvc,clang # a list of presets
 python -I tools/check.py --compilers all        # every preset: run this before a commit
@@ -37,13 +37,15 @@ For each selected preset it runs five steps:
 | `smoke` | `prismlab_editor --smoke`, which must print `smoke ok: 3 frames`; cross presets instead check that the material library holds the generated node catalogue |
 | `manifest` | every Windows program has an embedded `asInvoker` manifest and no name Windows takes for an installer (`setup`, `install`, `update`, `patch`, `upgrade`) |
 
+With `msvc` selected (not with `--fast`) a second row, `msvc-rel`, configures and builds Release.
+
 Then, once per run:
 
 | Step | What it does |
 |---|---|
-| `format` | `clang-format`, then [codeformat](../tools/CodeFormat/formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `tools/metagen` and `docs/style` (the formatter's own sources in the `tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP without `clang-format` |
-| `lint` | [check_layers.py](../tools/check_layers.py) (no link to a higher layer), [check_integration.py](../tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected) |
-| `tools` | the codeformat golden tests and `test_cli.py`, the metagen tests, and the unit tests of the VS Code extension in `tools/CodeFormat/vscode` when Node, npm and its installed packages are present |
+| `format` | `clang-format`, then [codeformat](../tools/CodeFormat/formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `tools/metagen` and `docs/style` (the formatter's own sources in the `tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (no MSVC), or with `--format-clang-only` and no `clang-format` |
+| `lint` | [check_layers.py](../tools/check_layers.py) (no link to a higher layer), [check_integration.py](../tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, and `include_order.py --check` |
+| `tools` | the codeformat golden tests and `test_cli.py`, `tools/style/test_golden.py`, `toolchains.py selftest`, and the unit tests of the VS Code extension in `tools/CodeFormat/vscode` when Node, npm and its installed packages are present |
 | `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
 | `engine` | the engine built and tested on its own with MSVC (only when `msvc` is selected, not with `--fast`) |
 | `windows` | fails when any build or test process opened a visible window: every check runs in the background |
@@ -52,10 +54,11 @@ Then, once per run:
 
 | Flag | Effect |
 |---|---|
-| `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no standalone engine step |
+| `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build and no standalone engine step |
 | `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `tools/toolchains.py` except the sanitizer ones |
 | `--config Release` | Release, for `msvc` only; every other preset has a Debug build and test preset only (default `Debug`) |
-| `--skip a,b` | skip once-per-run steps by name: `format`, `lint`, `tools`, `spirv`, `engine`, `windows`, `sanitizers` |
+| `--skip a,b` | skip once-per-run steps by name: `format`, `lint`, `tools`, `spirv`, `engine`, `windows`, `sanitizers`, `release`, `tidy` |
+| `--tidy` | also run the clang-tidy step |
 | `--require gpu,dxc` | a skipped GPU test on a Windows preset fails, and a missing DXC fails the shader step; on by default with `--compilers all`; `--require none` turns it off |
 | `--allow-missing a,b` | these presets may be absent (SKIP); any other requested preset that is not installed fails as `MISSING` |
 | `--enforce-format` | formatting differences fail the run |
@@ -116,7 +119,7 @@ Every engine module has a test program (`engine_<module>_tests`); PrismLab's own
 Three lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration` and `prismlab_check_reflected_types`.
 
 A test program can run on its own, which is the fastest way to step through one test.
-Every test program uses [doctest](https://github.com/doctest/doctest) ([Engine/Test](../Engine/Test/README.md)): `-tc=<name>` runs one test case and `-ltc` lists them.
+Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Engine/Test](../Engine/Test/README.md)): `-tc=<name>` runs one test case and `-ltc` lists them; the GPU test programs have their own `main` and take `--backend <name>`.
 `metagen_tests` and `codeformat_tests` (tools) are doctest programs too; `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
 
 `entities` also has compile-fail tests: small programs that must not compile, each checked against the expected compiler message.
@@ -130,9 +133,9 @@ Each one is registered once per backend, with the backend in its name:
 |---|---|
 | `_direct3d12` | SDL GPU on Direct3D 12 |
 | `_sdlgpu-vulkan` | SDL GPU on Vulkan |
-| `_vulkan` | the native Vulkan 1.3 backend |
+| `_vulkan` | the native Vulkan 1.3 backend (`prismlab_editor_screenshot_gpu_vulkan` is SDL GPU) |
 
-Native Vulkan tests also run with each feature tier turned off (`_vulkan_without_<tier>`), so every fallback path is tested on a GPU that has the feature.
+The preview golden, GPU culling and occlusion tests also run with each feature tier turned off (`_vulkan_without_<tier>`), and some viewer pictures with all tiers off, so those fallback paths are tested on a GPU that has the feature.
 
 A GPU test exits with 77 when it cannot run: no such device, or no compiled shaders (no DXC at build time).
 CTest reports that as skipped, and the check table as `PASS+<n>SKIP`.
@@ -181,7 +184,7 @@ build/msvc/bin/Release/jobs_bench.exe
 |---|---|---|
 | Memory | `prismlab_material_allocator_bench` | [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md) |
 | Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Engine/Jobs/BENCHMARKS.md](../Engine/Jobs/BENCHMARKS.md) |
-| entity store | `engine_entities_bench`, `engine_entities_create_bench`, `engine_entities_iter_bench`, `engine_entities_schedule_bench`, `prismlab_scene_entities_bench` | [Engine/Entity/BENCHMARKS.md](../Engine/Entity/BENCHMARKS.md) |
+| entity store | `engine_entities_bench`, `engine_entities_create_bench`, `engine_entities_iter_bench`, `engine_entities_schedule_bench`, `prismlab_scene_entities_bench` (the `engine_entities_*` ones need `-DENGINE_ENTITIES_BENCH=ON`) | [Engine/Entity/BENCHMARKS.md](../Engine/Entity/BENCHMARKS.md) |
 | Scene | `prismlab_scene_propagation_bench` (`--backend both` for DOD against entity store) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
@@ -190,7 +193,7 @@ build/msvc/bin/Release/jobs_bench.exe
 
 How to read the result pages:
 
-- Each page starts with the machine, compiler, configuration, date and commit it was measured on; numbers from another machine are only comparable in ratio.
+- Each page names the machine, compiler, configuration and date of its measurements, many also the commit; numbers from another machine are only comparable in ratio.
 - A row is the median or the best of several runs; the page says which.
   Medians describe a typical frame, the best run the cost without noise.
 - Tables with a thread count show scaling: compare a row across thread counts, not across tables measured on different days.

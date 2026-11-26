@@ -32,10 +32,10 @@ Large assets do: pass `m_Jobs`.
 
 ## zstd copy
 
-The folders `common/`, `Compress/`, `decompress/` and `zstd.h`, `zstd_errors.h` of zstd 1.5.7 (commit f8745da), taken unchanged from the copy the Godot engine vendors.
+The folders `common/`, `compress/`, `decompress/` and `zstd.h`, `zstd_errors.h` of zstd 1.5.7 (commit f8745da), taken unchanged from the copy the Godot engine vendors.
 The x86-64 assembly Huffman decoder, `huf_decompress_amd64.S`, is not included, and `ZSTD_DISABLE_ASM` is set.
 So every compiler builds the same C: MSVC, GCC, clang, zig and Android.
-The `zstdmt_compress.c`, `pool.c` and `threading.c` files are in the folder but compile to stubs without `ZSTD_MULTITHREAD`.
+`pool.c` and `threading.c` are in the folder but compile to stubs without `ZSTD_MULTITHREAD`; `zstdmt_compress.c` is compiled too, but its context cannot be created.
 
 ## Test
 

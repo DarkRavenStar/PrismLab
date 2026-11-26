@@ -92,7 +92,7 @@ Commands:
 | `JUMP_TO_STEP` | Returns to the state right after step `m_TourStep`, even when it is on another branch of the history. |
 
 Highlight targets: `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, or `node:N` for tour node N.
-A highlighted panel that is a hidden tab is brought to the front when the step is shown.
+A highlighted `history`, `inspector` or `library` panel that is a hidden tab is brought to the front when the step is shown.
 
 ## Checks
 
@@ -111,7 +111,7 @@ A wrong name shows "This step could not run: ..." in the tour window and leaves 
   The build copies them next to the editor executable (`<exe folder>/tours/`), the way it copies the fonts.
 - [node_editor_basics.tour.json](../Source/Editor/Tours/node_editor_basics.tour.json) builds a small material.
   It then undoes a value, makes a second branch and jumps back between the two.
-- To add a tour to the Help menu, add a `menuItem` in `DrawMenuBar` ([Workspace.cpp](../Source/Editor/Workspace.cpp)), as `START_TOUR` does for the basics tour.
+- To add a tour to the Help menu, add a `menuItem` in `DrawMenuBar` ([Workspace.cpp](../Source/Editor/Workspace.cpp)), as `START_TOUR` does for the basics tour, with a command that calls `StartTourFromPath`.
 
 ## Testing a tour
 
@@ -122,10 +122,10 @@ It checks:
 - the values after the undo, branch and jump steps;
 - that Back and then Next replay the same states.
 
-A new tour can be checked the same way: read it with `ReadTourFile`, then call `BeginTour` on a fresh document and `TourNext` until it finishes.
+A new tour can be checked the same way: read it with `ReadTourFile`, then call `StartTour`, `BeginTour` on a fresh document and `TourNext` until it finishes.
 
 To see a step without clicking, render it headless:
 
 ```
-prismlab_editor --tour tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
+build/<preset>/bin/<config>/prismlab_editor --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
 ```

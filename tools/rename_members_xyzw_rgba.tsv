@@ -1,6 +1,6 @@
 # Rename map for tools/rename_members.py: type<TAB>old field<TAB>new field.
-# User rule 2026-11-20: standard vector and colour component names carry no m_ prefix.
-# Every type below declares the field (the tool checks this); built from the declarers found on fix/batch12-golden b05469f.
+# Standard vector and colour component names carry no m_ prefix.
+# Every type below declares the field (the tool checks this).
 # metagen malformed fixtures keep their text (their expected messages quote it):
 !skip	tools/metagen/tests/malformed/
 #

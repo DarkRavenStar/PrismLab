@@ -81,7 +81,7 @@ undo::Undo(history, bindings);
 ```
 
 A graph is a value that can move, so a stored pointer to it would dangle; a binding is made fresh for each call.
-Before any byte is written, the walk checks that every domain on its path is bound (`UNBOUND_DOMAIN` otherwise), so a step is never half applied.
+Before a step writes any byte, the walk checks that every domain the step touches is bound (`UNBOUND_DOMAIN` otherwise), so a step is never half applied; a jump stops at that step.
 
 ## Recording
 
@@ -113,10 +113,10 @@ Navigation and `EndCoalescing` (mouse release) end the merge.
   `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75`.
 - [Gdb/undo_printers.py](Gdb/undo_printers.py) shows the same rows in GDB.
   Load it with `source Engine/Undo/Gdb/undo_printers.py`, or in a VS Code `cppdbg` launch configuration:
-  `"setupCommands": [{ "text": "source ${workspaceFolder}/engine/undo/gdb/undo_printers.py" }]`.
+  `"setupCommands": [{ "text": "source ${workspaceFolder}/Engine/Undo/Gdb/undo_printers.py" }]`.
 - [Lldb/undo_formatters.py](Lldb/undo_formatters.py) shows the same rows in LLDB (macOS, Android Studio, CodeLLDB, lldb-dap).
   Load it with `command script import Engine/Undo/Lldb/undo_formatters.py`, or for CodeLLDB in a launch configuration:
-  `"initCommands": ["command script import ${workspaceFolder}/engine/undo/lldb/undo_formatters.py"]`.
+  `"initCommands": ["command script import ${workspaceFolder}/Engine/Undo/Lldb/undo_formatters.py"]`.
   It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Engine/Undo/Lldb/undo_formatters.py --selftest` checks the row texts without a debugger.
 - Without either, the rows still read: labels and paths are char arrays, names are one pointer away.
 
@@ -135,6 +135,7 @@ The panel only draws the rows in view.
 | User | Domain | What it records |
 |---|---|---|
 | [Engine/Graph](../Graph/README.md) | `graph::GRAPH_CHANGES` | node, socket and link rows (structural edits, handles kept) |
+| [Source/Scene](../../Source/Scene/README.md) | `scene::SCENE_CHANGES` | node name, parent, local transform and visibility |
 | the editor's graph document | `editor::GRAPH_DOCUMENT_CHANGES` | node layout, socket values, frames, node settings |
 | the editor's plain-array document | `editor::MOCK_DOCUMENT_CHANGES` | its row tables (`RecordRowsDiff`) |
 | a settings struct | `undo::OBJECT_FIELDS` | reflected fields |
@@ -150,7 +151,7 @@ The panel only draws the rows in view.
 - The saved form ([UndoFile.h](UndoFile.h), Vim's undofile) fits only the document state it was saved with.
   A live history holds pointers to static domain and type tables; the file stores domain names, type ids and field indexes with a name hash, and the reader looks them up again (`UndoFileContext`).
   A change names a row, slot or handle of the data, so the file also carries a hash of the saved document (`m_DocumentHash`) and is refused with `DOCUMENT_CHANGED` when the document is not the same.
-  Wired in the editor as helpers beside the document file (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo`); the material graph does not use them yet, because its changes name graph slots and generations that a graph rebuilt from the file does not reproduce.
+  The editor has helpers beside the document file, called only by its tests so far (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo`); the material graph does not use them yet, because its changes name graph slots and generations that a graph rebuilt from the file does not reproduce.
 
 ## Tests
 

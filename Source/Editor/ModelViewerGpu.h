@@ -41,7 +41,7 @@ namespace editor
 		material::ShaderService* m_ShaderService =
 			nullptr; // compiles the graph's HLSL on the job system's blocking lane
 		u64 m_GraphVersion = 0; // MaterialResult::m_Version last submitted to the viewer
-		std::vector<f32> m_GraphParameters; // MaterialResult::m_Params last sent, to find value edits
+		std::vector<f32> m_GraphParameters; // MaterialResult::m_Parameters last sent, to find value edits
 		SDL_Texture* m_Texture = nullptr;
 		std::vector<u8> m_Pixels;
 		std::vector<render::LightHandle> m_PanelLights; // the lights made from the panel's list, replaced every frame

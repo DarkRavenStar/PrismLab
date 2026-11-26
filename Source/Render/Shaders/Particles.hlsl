@@ -5,7 +5,7 @@
 //   CSSimulate  one thread per particle: move a live particle (or respawn a dead one with some probability), and append every
 //               live particle to the list of live ones (atomic counter)
 //   CSDrawArguments      one thread: turn the counter into the instance count of the indirect draw command
-//   VSParticle / PSParticle   draw the live list as quads (opaque cut-out discs: the device wrapper has no blending yet)
+//   VSParticle / PSParticle   draw the live list as quads (opaque cut-out discs: the pipeline does not enable blending)
 // Resource slots follow SDL GPU: compute read-write storage u0.. space1, compute uniforms b0 space2; vertex read-only storage
 // t0.. space0, vertex uniforms b0 space1.
 //

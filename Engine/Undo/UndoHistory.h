@@ -18,7 +18,7 @@
 // USAGE:
 //   undo::UndoHistory history = undo::CreateHistory();
 //   undo::BeginStep(history, "Move", undo::NO_COALESCE_KEY);
-//   undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, 0, ...);      // or RecordChange / RecordRowsDiff / a domain's own
+//   undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, ...);     // or RecordChange / RecordRowsDiff / a domain's own
 //   undo::EndStep(history);
 //   const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &object } };
 //   undo::Undo(history, bindings);   undo::Redo(history, bindings);   undo::JumpToStep(history, bindings, 3);

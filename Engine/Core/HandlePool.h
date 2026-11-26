@@ -61,13 +61,13 @@ namespace core
 		HandlePool<T> pool;
 		// A capacity the slot table cannot index is refused before anything is allocated: an allocator may hand out a huge block
 		// lazily (mimalloc on Linux does for 4 TiB), and the zero fill below would then touch every page until the machine runs
-		// out of memory (WSL took 16 GB in seconds, 2026-11-21).
+		// out of memory (WSL took 16 GB in seconds).
 		if (capacity > SLOT_MAXIMUM_CAPACITY)
 		{
 			return {};
 		}
 		// Stop at the first failed allocation: allocating the other arrays after one failed would commit memory for nothing
-		// (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile, 2026-11-18).
+		// (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile).
 		pool.m_Items = AllocateZeroedArray<T>(allocator, capacity ? capacity : 1);
 		if (!pool.m_Items)
 		{

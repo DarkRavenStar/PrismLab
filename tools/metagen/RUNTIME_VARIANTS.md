@@ -1,7 +1,7 @@
 # Runtime variants: table and template
 
 Both variants come from the same metagen parse of the same headers and fill the same `reflect::TypeInfo` / `FieldInfo` tables (design: [HOW_IT_WORKS.md](HOW_IT_WORKS.md), "Runtime variants").
-(a) **table**: plain descriptor arrays with `offsetof`, field types resolved by spelled name in `reflect::Finalize`.
+(a) **table**: plain descriptor arrays with `offsetof`, field types resolved by spelled name in `reflect::FinalizeRegistry`.
 (b) **template**: one `reflect::tmpl::Struct<T, ..., Field<&T::x, ...>...>` type list per struct.
 Templates deduce types and sizes from member pointers.
 They unroll per-type JSON writer and reader functions.
@@ -22,9 +22,9 @@ It is tested on every compiler (`engine_reflect_tests_template`).
 
 The benchmark lives in [Engine/Reflect/Bench](../../Engine/Reflect/Bench).
 It builds the same 200-struct fixture in both variants.
-The fixture is [Fixture200.h](../../Engine/Reflect/Bench/Fixture200.h), made by `make_fixture.py`.
+The fixture is [Fixture200.h](../../Engine/Reflect/Bench/Fixture200.h).
 Each struct has 10 fields: floats, ints, bool, string, nested struct, enum, fixed array, vector.
-The run is `python -I Engine/Reflect/Bench/measure.py` (Release, Ninja, best of 3 compiles and best of 5 runs), 2026-11-01.
+The numbers are from Release builds with Ninja (best of 3 compiles and best of 5 runs), 2026-11-01.
 
 | compiler | variant | compile fixture .meta.cpp (s) | fixture .obj (KB) | exe (KB) | register + Finalize | iterate 10k objects | lookup by name | write JSON 10k | read JSON 10k | write, generic walk | read, generic walk |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -52,8 +52,8 @@ The linker throws most of it away: the exe is 846 KB versus 410 KB.
 | Run time: registration | 0.15-0.19 ms for 203 types (200 fixture structs, `Vec3`, `Color`, `World`): names resolved and sizes checked in `Finalize` | 0.02 ms: ids precomputed; sizes are checked by the compiler instead |
 | Compile time (200 structs) | 1.6 s on all three compilers | 4.7-5.4 s: three times longer, per header, on every rebuild of a changed header |
 | Size | 0.4 MB object, small exe | 2.8-30 MB object, exe up to twice as large |
-| Debugger | `FIELDS_rt__scene__Transform` is a plain array: watch it, read name, offset, type name per row; generic JSON code is one function to step through | the same tables exist at run time, but they are built inside `TypeStorage<Struct<...>>` whose name fills a screen; stepping into JSON goes through fold expressions and one instantiation per field |
-| Error messages | metagen errors name the file and line; a wrong field type is a `Finalize` line ("reflect_test::scene::Node::x: type 'Foo' is not reflected ...") at start-up | a wrong type fails at compile time (good), but as a template instantiation error several screens long; a type-name mismatch is a `static_assert` with a clear message |
+| Debugger | `FIELDS_reflect_test__scene__Transform` is a plain array: watch it, read name, offset, type name per row; generic JSON code is one function to step through | the same tables exist at run time, but they are built inside `TypeStorage<Struct<...>>` whose name fills a screen; stepping into JSON goes through fold expressions and one instantiation per field |
+| Error messages | metagen errors name the file and line; a wrong field type is a `FinalizeRegistry` line ("reflect_test::scene::Node::x: type 'Foo' is not reflected ...") at start-up | a wrong type fails at compile time (good), but as a template instantiation error several screens long; a type-name mismatch is a `static_assert` with a clear message |
 | Readability of generated code | one row per field, column header comment, `offsetof` / `sizeof` visible | one compact type list per struct; readable only with [TemplateReflection.h](../../Engine/Reflect/TemplateReflection.h) in mind |
 | Coupling | generated file needs `Registry.h` (and `VectorOperations.h` for vectors) | needs `TemplateReflection.h` (templates, `<tuple>`, `<array>`) in every generated file |
 | Portability risk | `offsetof` on non-standard-layout types (warning silenced per file, see HOW_IT_WORKS.md) | the same, plus `TypeNameOf<T>` parsing `__FUNCSIG__` / `__PRETTY_FUNCTION__` (a `static_assert` in every generated table checks it on all seven host compilers) |
@@ -65,8 +65,6 @@ The target should not change its reflected headers often, because the compile co
 
 ## Re-measure
 
-```powershell
-python -I Engine/Reflect/Bench/measure.py --compilers msvc,clang-cl,clang --out results.md
-```
+Configure with `-DENGINE_REFLECT_BENCH=ON` and run `engine_reflect_bench_table` and `engine_reflect_bench_template` for the runtime numbers.
 
-This is a timing run: start it when no build, game test or capture is running. Build folders: `Engine/build/bench-<compiler>`.
+This is a timing run, so keep the machine otherwise idle.

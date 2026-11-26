@@ -7,7 +7,7 @@
 //   * compile culls passes that do not contribute to an output, validates read-before-write, merges adjacent passes that use
 //     the same attachments into one render pass, derives each attachment's load / store op (a transient that nobody reads
 //     later is never stored: on a tile GPU it never leaves tile memory), and assigns transient textures to pool slots by
-//     lifetime (equal format and size, disjoint lifetimes share one slot: pool reuse; true memory aliasing is not implemented);
+//     lifetime (equal format and size, disjoint lifetimes share one slot; memory aliasing across slots: PlanAliasing below);
 //   * compute and transfer passes: buffers are graph resources (imported, with a size), a compute pass reads and writes buffers and
 //     storage textures and samples textures; the plan derives the barriers between passes (read after write, write after
 //     read, write after write) and refuses a read of something nobody wrote;

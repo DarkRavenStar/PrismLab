@@ -44,12 +44,12 @@ namespace ui
 		1.0f; // below one the edge ramp is wider than a pixel and text would blur (msdfgen README)
 	constexpr u32 NO_CODEPOINT = 0;
 
-	// Which library reads the glyph outlines, metrics and kerning of the font. Both give the same atlas for TrueType fonts (tested).
+	// Which library reads the glyph outlines and metrics of the font. Both give the same atlas for TrueType fonts (tested).
 	META_ENUM()
 	enum class GlyphOutlineBackend : u8
 	{
 		FREETYPE, // FreeType 2.14.3 (Engine/Ui/ThirdParty/freetype): TrueType and CFF outlines, memory through the passed allocator
-		STB_TRUETYPE, // stb_truetype (public domain): one header, TrueType and basic CFF; allocates with the C heap
+		STB_TRUETYPE, // stb_truetype (public domain): one header, TrueType and basic CFF; memory through the passed allocator
 	};
 
 	// Atlas generation settings. Reflected (inspector, JSON).
@@ -107,7 +107,7 @@ namespace ui
 	{
 		u32 m_LeftCodepoint = NO_CODEPOINT;
 		u32 m_RightCodepoint = NO_CODEPOINT;
-		f32 m_AdvanceEm = 0.0f; // added to the advance of the left glyph (only the font's legacy 'kern' table is read)
+		f32 m_AdvanceEm = 0.0f; // added to the left glyph's advance ('kern' table or GPOS pairs, read by stb)
 	};
 
 	// The generated atlas. Plain data: build it once, upload m_Pixels to a texture, keep it for the layout.
@@ -128,8 +128,8 @@ namespace ui
 	// Builds the atlas from the TrueType/OpenType file in memory (TrueType outlines and CFF outlines both work). The glyph fields are
 	// generated in parallel on `jobs` (the caller's job system; nullptr = on the calling thread). The result does not depend on the
 	// job system: the same bytes either way. Returns false for an unreadable font, an empty code point range or an atlas that
-	// would exceed FontSettings::m_MaxAtlasSize. `allocator` is the memory FreeType uses while it reads the font (FontSettings::
-	// m_OutlineBackend = FREETYPE; stb_truetype always uses the C heap); everything it allocates is released before the call returns.
+	// would exceed FontSettings::m_MaxAtlasSize. `allocator` is the memory the font libraries (FreeType,
+	// stb_truetype) use while they read the font; everything they allocate is released before the call returns.
 	bool BuildMsdfAtlas(
 		const void* fontData,
 		size_t fontSize,

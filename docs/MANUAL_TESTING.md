@@ -44,7 +44,7 @@ Debugging: Run and Debug > `window: editor (gdb)` (needs `gdb` on PATH, it comes
 python -I tools/check.py
 ```
 
-Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`.
+Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
 Expected: all PASS. If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
 `--compilers all` runs the same for every compiler and takes about 4 minutes.
 `msvc` can fail to link while a stuck `prismlab_render_material_gpu_tests.exe` from an earlier run is still alive. Check with `tasklist`.
@@ -90,9 +90,9 @@ python -I tools/scene_screenshots.py --compilers window,linux-gcc
 ```
 
 `--smoke` prints `smoke ok: 3 frames, driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
-The screenshot command prints `screenshot written: ... (1920x1080)`.
+The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
 Open the PNG and compare it with [showcase.png](screenshots/showcase.png).
-`tools/scene_screenshots.py` renders all four scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
+`tools/scene_screenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
 Interaction demos. The app fakes the pointer for one frame, so no input injection is needed. Compare each result with its committed picture:
 
 ```
@@ -106,7 +106,7 @@ Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_e
 
 ## 6. Material editor and renderer
 
-In the editor (`--scene material`), select the Principled BSDF node and change Base Color / Roughness in the Inspector.
+In the editor (`--scene pbr`), select the Rgb or Value node and change its colour or value in the Inspector.
 The chip at the top right shows the compile result (`Compile: OK ... ms`).
 The editor compiles the material graph.
 The scene `pbr` is the default of `--smoke`. It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.
@@ -126,10 +126,10 @@ build\window\bin\Debug\prismlab_render.exe --scene stress --bench --instances 10
 
 Expect:
 
-- `driver direct3d12`. A real window-less D3D12 device is created, so the GPU is used.
+- `--caps` prints the backend and driver (native Vulkan when its probe passes, else SDL GPU). A real window-less device is created, so the GPU is used.
 - A lit sphere PNG.
 - A 10000-instance PNG with about 2500 visible. [render_stress_10000.png](screenshots/render_stress_10000.png) is the committed one.
-- A table of CPU times for 1000, 10000 and 100000 instances.
+- A table with one row of CPU times for 100000 instances.
 
 Material pictures: [render_material_checker_fresnel.png](screenshots/render_material_checker_fresnel.png), [render_material_orange_metal.png](screenshots/render_material_orange_metal.png).
 
@@ -152,7 +152,7 @@ Command line (no window):
 ```
 build\window\bin\Debug\prismlab_cli.exe --export-mtlx build\sample.mtlx
 build\window\bin\Debug\prismlab_cli.exe --import-mtlx build\sample.mtlx --export-mtlx build\again.mtlx --hlsl build\sample.hlsl
-build\window\bin\Debug\prismlab_cli.exe --import-mtlx source\material\tests\mtlx\standard_surface.mtlx
+build\window\bin\Debug\prismlab_cli.exe --import-mtlx Source\Material\Tests\Mtlx\standard_surface.mtlx
 ```
 
 Expect `exported`, then `imported ...: 8 nodes, 7 links, 0 warnings` and `compile: ok`.
@@ -178,7 +178,7 @@ python -I tools/android.py run --abi x86_64 --args "--scene showcase" --touch
 The command does the following:
 
 - Builds the APK.
-- Starts the headless emulator `PrismLab_API_36_ATD_x86_64`.
+- Starts the first emulator image found, headless (`--avd NAME` picks one).
 - Installs and launches the editor.
 - Takes a screenshot.
 - Injects a two-finger pinch and drag.
@@ -191,7 +191,7 @@ Pictures:
 - [android_showcase_touch.png](screenshots/android_showcase_touch.png) is the view after the pinch and drag. It shows 165 percent, and the zoom comes from SDL's own pinch event.
 
 The log is `build/android-logs/logcat-x86_64.txt`.
-arm64: `python -I tools/android.py build --abi arm64-v8a` builds the APK. There is no arm64 emulator image, so it has not been run.
+arm64: `python -I tools/android.py build --abi arm64-v8a` builds the APK. The script runs only x86_64 on the emulator, so the arm64 APK has not been run.
 Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
 
 ## 9. Linux (WSL)
@@ -218,12 +218,12 @@ A first build in WSL takes about 2 to 3 minutes.
 Headless, no window: `python -I tools/check.py --compilers msvc` runs two things.
 
 - `prismlab_scene_tests`: hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill and renderer extraction.
-- `prismlab_editor --selftest`. Its last eight cases click, ctrl-click, rename (F2), drag-reparent and undo rows of the Outliner. They also round-trip the scene through reflected JSON.
+- `prismlab_editor --selftest`. Its last nine cases click, ctrl-click, rename (F2), drag-reparent and undo rows of the Outliner. They also round-trip the scene through reflected JSON.
 
 Expect `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
 
 By hand, with a window (check by eye): start `prismlab_editor`.
-The Outliner dock is on the left, under the Library. It shows the built-in model as `Model` with one child per sphere.
+The Outliner dock is on the left, under the Library. It shows the built-in model as `material grid` with one child per sphere.
 
 1. Click a row: it highlights, the section under the tree shows the node (name, position, rotation, scale, visible).
 2. Drag a position value in that section. Each drag is one Undo step, and the Model Viewer picture moves the sphere.
@@ -238,7 +238,7 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
 
 ## Undo tree and History panel
 
-1. Start the editor on the material scene and open View > History. It sits as a tab beside the Log.
+1. Start the editor on the material scene and open View > History (undo tree). It sits as a tab beside the Log.
 2. Move a node, change a value on a card, then press Ctrl+Z once.
    The History panel still lists the undone step, as an empty dot.
 3. Change another value.
@@ -272,5 +272,5 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
 
 ## What is not testable yet
 
-- OpenHarmony (last).
+- OpenHarmony.
 - Real touch screen, real Android device (on a device), iOS.

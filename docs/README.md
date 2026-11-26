@@ -27,7 +27,7 @@ Start with the task you have; each page links on to the detail.
 
 ## Module documentation
 
-Every module has its own README with all its usages, and the measured ones a BENCHMARKS page.
+Each engine module and library has its own README with its usages, and the measured ones a BENCHMARKS page.
 
 | Module | README | Benchmarks |
 |---|---|---|

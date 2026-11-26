@@ -1020,7 +1020,7 @@ namespace jobs
 	}
 
 	// Wake a sleeper only if one exists, so submit stays cheap when everyone is busy. The fence pairs with the one in
-	// WorkerMain (store-buffer pattern): either the sleeper sees our job, or we see the sleeper (and, in Futex mode, the
+	// WaitForWork (store-buffer pattern): either the sleeper sees our job, or we see the sleeper (and, in Futex mode, the
 	// cleared m_IsWakePending). The CondVar sleep timeout covers anything this reasoning misses.
 	void WakeAfterPush(JobSystem& system)
 	{
@@ -1618,13 +1618,13 @@ namespace jobs
 	}
 
 	// Worker loop, three stages per iteration: (1) TryRunOne, (2) poll AnyQueued up to WORKER_IDLE_POLL_COUNT times (cheap
-	// wake-up for bursts), (3) sleep on the condition variable.
-	// Sleeper scheme: m_Sleepers is raised under the sleep mutex, then a seq_cst fence, then the queues are re-checked; the
-	// submitter does push, seq_cst fence, read m_Sleepers (store-buffer pattern), so either the worker sees the new job
-	// or the submitter sees the sleeper. The 2 ms timeout is the backstop for anything that reasoning misses.
-	// m_WakePending fix: SubmitJob used to notify_one for every job while any worker counted as asleep, so a burst of 64
+	// wake-up for bursts), (3) sleep (wait-on-address or the condition variable, JobWakeType).
+	// Condition variable sleeper scheme: m_SleeperCount is raised under the sleep mutex, then a seq_cst fence, then the
+	// queues are re-checked; the submitter does push, seq_cst fence, read m_SleeperCount (store-buffer pattern), so either
+	// the worker sees the new job or the submitter sees the sleeper. The 2 ms timeout is the backstop for what that misses.
+	// m_IsWakePending fix: SubmitJob used to notify_one for every job while any worker counted as asleep, so a burst of 64
 	// jobs made about 64 futex wake calls on the submitter (see README "Wake-up cost: burst latency and its fix").
-	// Now only the submit that flips the flag false -> true notifies; the woken worker (justWoke) passes the wake-up on if
+	// Now only the submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if
 	// work is still queued, and both going to sleep and leaving the wait clear the flag so a stale one never mutes submits.
 	void WorkerMain(JobSystem& system, u32 threadIndex)
 	{
@@ -1698,8 +1698,8 @@ namespace jobs
 		if (system.m_WakeType == JobWakeType::WAIT_ON_ADDRESS)
 		{
 			// No mutex and no timeout: the epoch read before the queue check closes the gap a timeout would cover.
-			// The submitter pushes, fences, then reads m_Sleepers and m_IsWakePending; we raise m_Sleepers, clear
-			// m_WakePending, read the epoch, fence, then check the queues. Either we see the job, or the submitter sees
+			// The submitter pushes, fences, then reads m_SleeperCount and m_IsWakePending; we raise m_SleeperCount, clear
+			// m_IsWakePending, read the epoch, fence, then check the queues. Either we see the job, or the submitter sees
 			// us and a cleared flag and bumps the epoch, and a bump after our read makes wait() return at once. If the
 			// submitter instead sees a flag another submitter set after our clear, that submitter's bump comes later
 			// still: either our epoch read is older (wait returns) or it saw the bump and with it that job (release /
@@ -1720,7 +1720,7 @@ namespace jobs
 		system.m_SleeperCount.fetch_add(1, std::memory_order_relaxed);
 		// A flag left set by a notification nobody consumed would silence later submits; going to sleep resets it.
 		system.m_IsWakePending.store(false, std::memory_order_relaxed);
-		std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with the fence in SubmitJob
+		std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with the fence in WakeAfterPush
 		if (!system.m_ShouldQuit.load(std::memory_order_relaxed) && !HasQueuedJobs(system))
 		{
 			system.m_SleepState->m_ConditionVariable.wait_for

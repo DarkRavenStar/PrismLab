@@ -28,7 +28,7 @@ Run (Release):
 ```
 cmake --preset msvc
 cmake --build --preset msvc-release --target prismlab_material_allocator_bench
-build/msvc/bin/Release/prismlab_allocator_bench --repeat 50
+build/msvc/bin/Release/prismlab_material_allocator_bench --repeat 50
 ```
 
 ## Results

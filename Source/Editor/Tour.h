@@ -15,7 +15,7 @@
 //   editor::BeginTour(run, *freshDocument);        // after the caller made a fresh document of file.m_Scene
 //   editor::TourNext(run, *freshDocument);  editor::TourBack(run, *freshDocument);
 // Who calls it: Workspace.cpp (Help: Tour menu, the overlay), main.cpp (--app.tour-path), the tests.
-// Writing a tour: docs/guides/writing_tours.md.
+// Writing a tour: docs/WRITING_TOURS.md.
 #pragma once
 
 #include <string>

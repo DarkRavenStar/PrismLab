@@ -5,7 +5,7 @@ Theme, semantic colours, fonts and the zoomable node canvas on Dear ImGui, plus 
 | Target | What | Needs |
 |---|---|---|
 | `engine::ui_text` | MSDF glyph atlas, text layout, text style, CPU reference of the text shader | `engine::core`, `engine::reflect`, `engine::jobs` (private) |
-| `engine::ui` | `Theme`, `Canvas`, `CanvasDraw`, the Dear ImGui text adapter | `engine::ui_text`, a target named `imgui` (`ENGINE_BUILD_UI=ON`) |
+| `engine::ui` | `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, the Dear ImGui text adapter | `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`) |
 
 ## Crisp text at any zoom (MSDF)
 
@@ -24,7 +24,7 @@ Weight, outline and shadow are offsets of the same distance, so they cost one ex
 
 ui::MsdfAtlas atlas;
 jobs::JobSystem jobSystem(3);                       // the caller's job system; pass nullptr to build on this thread
-bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem, atlas);
+bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem, atlas, core::HeapAllocator());
 ```
 
 - `FontSettings` (reflected) holds these settings:
@@ -43,6 +43,7 @@ bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
 
 ```cpp
 #include <Ui/MsdfCanvasText.h>
+#include <Ui/Theme.h>
 
 ui::MsdfTextBackend backend;
 backend.m_Atlas = &atlas;
@@ -72,7 +73,7 @@ ui::AppendTextQuads(atlas, "Roughness", 16.0f * zoom, x, baselineY, 0xfff2f2f2u,
 // 4 vertices per glyph, indices 0 1 2 0 2 3; draw with MsdfText.hlsl (VSMsdfText / PSMsdfText)
 ```
 
-`render::MsdfTextRenderer` does this on an SDL GPU device (Direct3D 12 and Vulkan).
+`render::MsdfTextRenderer` does this on a `render::Device` (the SDL GPU backend on Direct3D 12 or Vulkan, and the native Vulkan backend).
 It lives in `Source/Render/Ui/MsdfTextRenderer.h`.
 `ui::RasterizeTextQuads` draws the same quads on the CPU with the same math as the shader (`ui::ShadeMsdfPixel`), for tests and tools without a GPU.
 
@@ -102,7 +103,7 @@ They can reach as far as half the field range (`ui::MaxStyleReachEm`).
 ### Third-party code
 
 - [msdfgen](ThirdParty/msdfgen): MIT, generator only.
-- [FreeType](ThirdParty/freetype): FTL. It provides glyph outlines, metrics and kerning, and is the default source.
+- [FreeType](ThirdParty/freetype): FTL. It provides glyph outlines and metrics, and is the default source.
 - [stb_truetype](ThirdParty/stb_truetype): public domain or MIT. It does the same job and is kept beside FreeType.
 
 See [ThirdParty/README.md](ThirdParty/README.md).

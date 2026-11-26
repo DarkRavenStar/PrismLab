@@ -32,7 +32,7 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
 |---|---|---|
 | warm run of the repository < 10 ms | 2.6 ms in process; 11.8 ms as a process, of which 8.0 ms is process start | met for metagen's work; the process start is outside what the tool can change (one process per target per build, never per file) |
 | cold run < 100 ms | 18.8 ms (repository), 36 ms (100 headers) | met; 1000 headers take 348 ms (the repository is far from that) |
-| typical header < 1 ms | 0.06 ms per tagged header, untagged headers cost one memchr pass | met; only the 200-struct fixture (57 KB, 2000 fields) takes 1.9 ms |
+| typical header < 1 ms | 0.06 ms per tagged header, untagged headers cost only the tag pre-scans | met; only the 200-struct fixture (57 KB, 2000 fields) takes 1.9 ms |
 
 ## What the time goes to, and what changed
 
@@ -46,10 +46,10 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
   Writing 1001 new files dominates the 1000-header cold run.
 - Parse + emit is about 60 us for a 3.4 KB header with 10 tagged structs.
   The tokenizer skips comments with `memchr`.
-  Untagged headers stop after the `memchr` search for `META_`.
+  Untagged headers stop after the pre-scans for `//[[`, `META_` and the entity store markers.
 - Repeated warm runs vary (max 8.4 ms against a 2.6 ms median for the repository): Windows file-system caching and background processes, not the tool.
 
-## Profiles and scaling (2026-11-01, tools fb9574e)
+## Profiles and scaling (2026-11-01)
 
 Machine: Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, Samsung 990 PRO 2 TB NVMe, Windows 11 Home 10.0.26200, NTFS, Microsoft Defender on.
 Build: MSVC 19.40, Release.
@@ -58,7 +58,7 @@ Corpus: synthetic headers from `metagen_bench`, each with 10 tagged structs × 9
 
 Commands (PowerShell, from `tools\metagen`, after a Release build of the `msvc` preset):
 
-- Run them while no build or game test is running.
+- Run them while the machine is otherwise idle.
 - `$env:TRACY` is the folder of the Tracy 0.14.1 release, the one holding `bin` and `src`.
 
 ```powershell
@@ -154,7 +154,7 @@ It does not today, see the next tables.
   The file count, not the bytes, is therefore the likely limit.
   No disk counters were recorded.
 
-## Compile cost and batching (2026-11-02, tools f849c38, engine 7732eb8)
+## Compile cost and batching (2026-11-02)
 
 Same machine as above.
 MSVC 19.40 Release (`/O2`), Ninja, nothing else running.
@@ -228,4 +228,4 @@ Edit = one header gains a field, rebuild.
 | `HasHeaderTags` (`META_`, memchr for 'M') | 1.01 ms | 17.6 GB/s | 9 |
 | `HasCommentTags` (`//[[`, memchr for '[') | 0.50 ms | 35.8 GB/s | 1 |
 
-The comment-tag pre-scan is twice as fast: '[' is rarer in C++ headers than 'M'. Untagged headers keep costing one pass of memchr.
+The comment-tag pre-scan is twice as fast: '[' is rarer in C++ headers than 'M'. Untagged headers still stop after the tag pre-scans.

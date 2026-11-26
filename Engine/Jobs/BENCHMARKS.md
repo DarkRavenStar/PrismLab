@@ -11,17 +11,17 @@ The defaults of `JobSystemDesc` are the first three rows.
 | Choice | Pick | Why |
 |---|---|---|
 | Queue | `JobQueueType::CHASE_LEV_DEQUE` | 1.7 to 6.5 times cheaper than the spin-locked deque for one producer at 4 to 28 threads (tiny), and it runs recursive fork-join |
-| Wake | `JobWakeType::WAIT_ON_ADDRESS` | no timeout polling; against `CondVar` (tables `chaselev` and `chaselev+futex+split`) ahead in fan-out from 16 threads up (10 to 12 against 12 to 14 us) and mixed in tiny jobs (14 percent faster at 4 threads, 33 percent slower at 8) |
+| Wake | `JobWakeType::WAIT_ON_ADDRESS` | no timeout polling; against `CONDITION_VARIABLE` (tables `chaselev` and `chaselev+futex+split`) ahead in fan-out from 16 threads up (10 to 12 against 12 to 14 us) and mixed in tiny jobs (14 percent faster at 4 threads, 33 percent slower at 8) |
 | ParallelFor | `ParallelForType::LAZY_BINARY_SPLITTING` | 9 to 18 ns per chunk instead of 106 to 1,633 at 2 to 28 threads: most chunks never touch a queue |
 | Not a default | `JobQueueType::SHARED_RING_BUFFER` | the cheapest for one producer (69 to 81 ns per job at 4 to 28 threads), but it cannot run jobs that submit and wait (see "Known limits") |
-| Wait (default) | `JobWaitType::HELP` | help-while-wait: as fast or faster in every throughput test, and in frame-shaped work from 12 threads up ("Fiber wait", "Frame-shaped work") |
+| Wait (default) | `JobWaitType::HELP` | help-while-wait: as fast or faster in most throughput tests, and in frame-shaped work from 12 threads up ("Fiber wait", "Frame-shaped work") |
 | Not a default | `JobWaitType::SUSPEND_FIBER` | shorter frame tails at 4 and 8 threads and about half the 99th-percentile wait-to-resume latency inside long jobs; see "When to choose which" |
 
 At 4 to 28 threads the defaults beat the original design, `baseline`, in every test.
 Most tests are several times faster.
 At 2 threads tiny-own is slower (76 against 63 ns) and tiny-batch is level.
-Recursive fork-join (`fib`) also beats engine main 5f3c214, the code before the variants.
-It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against 5f3c214").
+Recursive fork-join (`fib`) also beats the earlier code, from before the variants.
+It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against the earlier code").
 
 ## Machine and method
 
@@ -37,8 +37,8 @@ It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against 5f
 ### The tables
 
 - One table per variant, named `queue+wake+parallel-for[+wait]` with the arguments `jobs_bench` takes.
-- `baseline` is the original design: `SpinLock`, `CondVar`, `EagerChunks`.
-- Variants without a wake or ParallelFor part use `CondVar` and `EagerChunks`.
+- `baseline` is the original design: `SPIN_LOCKED_DEQUE`, `CONDITION_VARIABLE`, `ONE_JOB_PER_CHUNK`.
+- Variants without a wake or ParallelFor part use `CONDITION_VARIABLE` and `ONE_JOB_PER_CHUNK`.
 - Variants without a wait part use `HELP`.
 
 ### How the results are checked
@@ -61,13 +61,13 @@ The tests are stricter. They run every variant at 1 and 8 workers ([JobsTests.cp
 | `JobQueueType::CHASE_LEV_DEQUE` | One lock-free work-stealing deque per thread (Chase and Lev 2005, in the C11 form of Le et al. 2013): the owner pushes with a release store and pops with one fence; only popping the last job and stealing cost a compare-and-swap. |
 | `JobQueueType::SHARED_RING_BUFFER` | One bounded lock-free ring for all threads (Vyukov's MPMC queue, a sequence number per cell): FIFO, nothing to steal. |
 | `JobWakeType::CONDITION_VARIABLE` | Idle workers sleep on a condition variable with a short timeout (the original). |
-| `JobWakeType::WAIT_ON_ADDRESS` | Idle workers sleep in `std::atomic::wait` on a wake counter; one wake per push, chained: the woken worker wakes the next if work is left. |
+| `JobWakeType::WAIT_ON_ADDRESS` | Idle workers sleep in `std::atomic::wait` on a wake counter; at most one wake in flight, chained: the woken worker wakes the next if work is left. |
 | `ParallelForType::ONE_JOB_PER_CHUNK` | `ParallelFor` submits one job per chunk up front (the original). |
 | `ParallelForType::ONE_JOB_PER_CHUNK_BATCHED` | The same jobs, submitted 64 at a time through `SubmitBatch`: one counter add, one publish and one wake per batch. |
 | `ParallelForType::LAZY_BINARY_SPLITTING` | The caller runs the range itself and, whenever its own queue is empty, submits the upper half of what is left as one job (lazy binary splitting); thieves split what they take the same way. |
 
 Records stay fixed 64-byte rows in every variant: no allocation per job.
-`SubmitBatch(jobs, count)` is new public API in every variant.
+`SubmitBatch(system, jobs, count)` is public API in every variant.
 `MakeJob` builds the rows for it.
 
 The wait kinds (`JobSystemDesc::m_WaitType`):
@@ -81,7 +81,7 @@ The wait kinds (`JobSystemDesc::m_WaitType`):
 
 [jobs_sweep.py](Bench/jobs_sweep.py), one process per cell, best of 5 repeats.
 One cell is an outlier: `spin+futex+split` fib at 28 threads (2.79 ms) was one slow process.
-The interleaved runs in "Recursive fork-join against 5f3c214" put the spin-locked deque at 1.21 ms there.
+The interleaved runs in "Recursive fork-join against the earlier code" put the spin-locked deque at 1.21 ms there.
 
 ### baseline (spin / condvar / eager)
 
@@ -181,17 +181,17 @@ The interleaved runs in "Recursive fork-join against 5f3c214" put the spin-locke
 | 24 | 214.6 | 208.5 | 189.7 | 13.5 | 13.03 | 1.424 |
 | 28 | 205.3 | 212.6 | 190.9 | 18.8 | 11.25 | 1.278 |
 
-## Recursive fork-join against 5f3c214
+## Recursive fork-join against the earlier code
 
 fib(27) alone, the same source built against each version and run interleaved.
 Each cell is the best time in ms over 7 rounds of 9 to 21 runs per process:
 
 | Build | 1 thread | 8 threads | 28 threads |
 |---|---|---|---|
-| engine main 5f3c214 (spin-locked deque, help) | 10.75 | 2.94 | 1.21 |
-| this code, `SpinLock` | 10.84 | 2.98 | 1.22 |
-| this code, `ChaseLev` (the default) | 10.84 | 2.82 | 1.14 |
-| this code, `ChaseLev` + `SUSPEND_FIBER` | 10.84 | 2.87 | 1.32 |
+| earlier code (spin-locked deque, help) | 10.75 | 2.94 | 1.21 |
+| this code, `SPIN_LOCKED_DEQUE` | 10.84 | 2.98 | 1.22 |
+| this code, `CHASE_LEV_DEQUE` (the default) | 10.84 | 2.82 | 1.14 |
+| this code, `CHASE_LEV_DEQUE` + `SUSPEND_FIBER` | 10.84 | 2.87 | 1.32 |
 
 Inline mode (1 thread) runs the same code for every queue and wait kind.
 
@@ -204,11 +204,11 @@ From the tables above (`chaselev+futex+split+fiber` against `chaselev+futex+spli
   At 2 threads they are 22 to 27 percent slower (96 and 97 against 78 and 76 ns per job).
 - fib(27): level up to 8 threads, 3 to 16 percent slower at 12 to 28 threads.
 
-In these throughput tests it is never faster.
+In these throughput tests it is rarely faster.
 Frame-shaped work, where it can be, is the next section.
 Not measured on Linux, Android and HarmonyOS (the hand-written switch).
 
-## Run on the merged branch
+## Later run
 
 - `jobs_bench 7`: 7 workers, so 8 threads.
 - Variant `chaselev` + `futex` + `split`, best of 5.
@@ -225,7 +225,7 @@ The code is the job system with the fork-join rework, the blocking lane, the job
 The fib column is the total time of the benchmark's fork-join test.
 Its "ns/job" figure divides that total by a different job count, so it is not repeated here.
 Both runs agree with the tables above.
-The fiber wait is within 4 percent of `HELP` on every test but fan-out/in, where it is 7 percent faster.
+The fiber wait is within 5 percent of `HELP` on every test but fan-out/in, where it is 7 percent faster.
 It is no clear gain.
 
 ## Reading the tables
@@ -264,8 +264,8 @@ The fan-out / fan-in test shows that case.
 
 ### ParallelFor
 
-With `EagerChunks` every one of the 65,536 chunks is a queued job and pays the one-producer cost above.
-With `SplitHalves` a thread runs chunks in a plain loop.
+With `ONE_JOB_PER_CHUNK` every one of the 65,536 chunks is a queued job and pays the one-producer cost above.
+With `LAZY_BINARY_SPLITTING` a thread runs chunks in a plain loop.
 It splits only when its own queue has run dry.
 So a whole run makes a few hundred queue operations instead of 65,536.
 What remains per chunk is the loop and the job body.
@@ -281,7 +281,7 @@ At 28 threads Chase-Lev with futex wake-up takes 12 us per round, the original d
 
 Each job submits two and waits, so almost every job is pushed and popped by one thread, and thieves only take the oldest (largest) subtrees.
 The default runs fib(27) 6.4 times faster at 16 threads than in inline mode and 9.4 times faster at 28 threads.
-Going from 16 to 28 threads adds 12 threads but only 1.4 times the speed.
+Going from 16 to 28 threads adds 12 threads but only 1.5 times the speed.
 That fits with those threads landing on efficiency cores and on the second hardware thread of busy performance cores.
 Both are slower than a performance core of its own.
 The benchmark does not pin threads, so the core type each thread ran on is not recorded.
@@ -290,7 +290,7 @@ They differ only by a constant cost per job.
 
 ## Known limits
 
-- `SharedRingBuffer` cannot run recursive fork-join with `JobWaitType::HELP`.
+- `JobQueueType::SHARED_RING_BUFFER` cannot run recursive fork-join with `JobWaitType::HELP`.
   `Wait` helps by taking the oldest queued job.
   In a recursion that is a high-level node that submits and waits again.
   So the help-while-wait stack grows with the number of queued jobs instead of the recursion depth.
@@ -493,7 +493,7 @@ Each column has 5 runs, given as median and then range in brackets.
 From the engine folder, after building `jobs_bench` in Release with the `msvc` preset:
 
 ```
-python -I Jobs/Bench/jobs_sweep.py build/msvc/jobs/Release/jobs_bench.exe --csv sweep.csv --markdown sweep.md
+python -I Jobs/Bench/jobs_sweep.py build/msvc/Jobs/Release/jobs_bench.exe --csv sweep.csv --markdown sweep.md
 ```
 
 One cell by hand: `jobs_bench 27 chaselev futex split` (27 workers + the producer = 28 threads).

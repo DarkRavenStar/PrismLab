@@ -9,7 +9,7 @@ It holds:
 - Links to glTF nodes and to the renderer's instance table.
 - A JSON file, written and read through `Engine/Reflect`.
 
-Target `prismlab::scene` links `prismlab::render_core`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`.
+Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`.
 It also links `engine::entities` when `PRISMLAB_WITH_ENTITIES` is on.
 It is host-free, so it builds and tests with every preset.
 The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../Editor/OutlinerPanel.h)) is the user interface on top of it.
@@ -36,12 +36,12 @@ In both cases the tables are the document (file, undo, outliner rows, renderer l
 | Storage of the frame data | runtime columns of `SceneTables`, rows sorted by depth | one entity per row in an `entities::World` (archetype columns), plus `SourceRowComponent` |
 | Propagation | one `ParallelFor` per hierarchy level | one system, the hierarchy pass: a depth-ordered index of the entities, walked band by band, each band serial or split across the same `jobs::JobSystem` |
 | Structural edit | counting sort of the rows at the next flush | the same flush, then the mirror is rebuilt |
-| Depth limit | `MAX_HIERARCHY_DEPTH` (4096) | none |
+| Depth limit | `MAX_HIERARCHY_DEPTH` (4096) | the same for `SceneTables` edits; none in a standalone `EntityScene` |
 
 Use the DOD tables when every row has the same shape and the work is one pass per level.
 The editor scene is like that today. See [BENCHMARKS.md](BENCHMARKS.md).
 Use the entity store form when objects carry optional data and systems select by it.
-`EntityScene` keeps lights, cameras, probes and renderable meshes as components and selection and hover as tags. The destroy cascade, the propagation and the extraction are systems, and their order comes from their read / write sets.
+`EntityScene` keeps lights, cameras, probes and renderable meshes as components and selection and hover as tags. The destroy cascade, the propagation and the extraction are systems, one per schedule stage (`Structure`, `Propagate`, `Extract`).
 
 Choosing:
 
@@ -124,7 +124,7 @@ A flush with nothing to do costs one flag test.
 
 The saved columns are the reflected part of `SceneTables`.
 They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`.
-Everything in `SceneRuntime` is recomputed: world matrices, depths, handle map, dirty flags, selection and render rows.
+Nothing in `SceneRuntime` is saved: world matrices, depths, handle map, dirty flags, selection and render rows.
 
 ## Usages
 
@@ -148,7 +148,7 @@ scene::SetSelected(scene, child, true);  scene::CollectSelection(scene, handles)
 scene::SceneCheck check = scene::CheckInvariants(scene);       // after a flush; used by the tests
 ```
 
-Undo / redo on the undo tree of Engine/Undo (`history.m_Undo`; undoing and then editing keeps the old branch; structural changes that remove or create nodes clear the history, because older steps hold handles):
+Undo / redo on the undo tree of Engine/Undo (`history.m_Undo`; undoing and then editing keeps the old branch; after nodes are destroyed or loaded, call `scene::ClearHistory(scene, history)`, because older steps hold handles):
 
 ```cpp
 #include <Scene/SceneHistory.h>
@@ -197,6 +197,7 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
   - Permute it in `FlushStructure` (`PermuteColumn`).
   - Clear it in `ClearScene`.
   - Size-check it in `CheckSavedColumns`.
+  - Move it in `SceneFromJson` ([SceneJson.cpp](SceneJson.cpp)).
 - A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](Scene.cpp).
   Rows of one level are independent, so a row may read its parent's row and write only its own.
 - A new undoable edit: a `SceneChangeOp` value (and its name in `SCENE_OP_NAMES`), a case in `ApplySceneChange` and an `Edit...` function in [SceneHistory.cpp](SceneHistory.cpp).

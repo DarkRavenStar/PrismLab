@@ -53,7 +53,7 @@ namespace jobs
 
 	// Number of unfinished jobs in a group. The caller owns it (stack, member, pool): no shared_ptr, no allocation.
 	// It must outlive every job submitted with it, which Wait() guarantees. It reads zero exactly when all are done.
-	// DOD: one atomic integer, no ownership logic; SubmitJob adds one per job, RunJob subtracts one when the job returns.
+	// DOD: two counts and a waiter pointer, no ownership logic; SubmitJob adds one per job, RunJob subtracts it on return.
 	// Inline mode never increments it, so it always reads "done" there.
 	// JobWaitType::SUSPEND_FIBER only: a fiber parked in Wait() adds COUNTER_WAITER_BIT to m_PendingCount and leaves
 	// itself in m_SuspendedWaiter, and the job that brings the count back to that flag alone resumes it (JobSystem.cpp).
@@ -217,8 +217,8 @@ namespace jobs
 		u32 m_StealSeed = 1;
 		// Defaults: the fastest correct combination in BENCHMARKS.md (1.7 to 6.5 times cheaper single-producer jobs, 9 to
 		// 18 ns per ParallelFor chunk instead of 106 to 1,633, 7 times faster fan-out / fan-in at 28 threads), and recursive
-		// fork-join 5 percent faster than the spin-locked deque of engine main 5f3c214 (BENCHMARKS.md, "Recursive
-		// fork-join against 5f3c214"). JobWaitType::SUSPEND_FIBER is opt-in: it never measured faster than HELP.
+		// fork-join 5 percent faster than the earlier spin-locked deque (BENCHMARKS.md, "Recursive
+		// fork-join against the earlier code"). JobWaitType::SUSPEND_FIBER is opt-in: it never measured faster than HELP.
 		// The four methods default to DefaultJobPolicy(), which is the list above unless start-up code or PRISMLAB_JOB_POLICY changed it.
 		JobQueueType m_QueueType = DefaultJobPolicy().m_QueueType;
 		JobWakeType m_WakeType = DefaultJobPolicy().m_WakeType;
@@ -396,7 +396,7 @@ namespace jobs
 	// Queues function(); `counter` (may be null) counts it until it returns. `function` must be trivially copyable and fit
 	// the payload: capture references, pointers and small values. Inline mode runs it right here, in submission order.
 	// The record is written once, in place: going through MakeJob's return value made MSVC build it in one stack temporary
-	// and copy it into a second, reading back fields it had just stored (BENCHMARKS.md, "Recursive fork-join against 5f3c214").
+	// and copy into a second, reading back just-stored fields (BENCHMARKS.md, "Recursive fork-join against the earlier code").
 	template <typename Function>
 	void Submit(JobSystem& system, const char* name, Counter* counter, Function function)
 	{

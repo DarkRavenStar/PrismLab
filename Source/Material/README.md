@@ -16,7 +16,7 @@ engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SOA) --Optimize (fold, 
 [Nodes/material_nodes.meta](Nodes/material_nodes.meta): 23 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
 - `material::RegisterNodeRecords(registry)` adds the records.
 - `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SOA rows. Each bad record gives one error line.
-- `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `kind`.
+- `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `m_Type`.
 Types:
 
 - Value, Rgb, TextureCoordinate, GeometryNormal, ViewDirection.
@@ -28,12 +28,12 @@ Types:
 - OpenPbrSurface, with the inputs base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal and geometry_opacity.
 - MaterialOutput.
 
-A new node that lowers to existing ops is one record. A new op touches [Ir.h](Ir.h), `Lower`, `EvaluateOp` ([Compiler.cpp](Compiler.cpp)), [HlslBackend.cpp](HlslBackend.cpp) and `kOps` in [NodeCatalog.cpp](NodeCatalog.cpp).
+A new node that lowers to existing ops is one record. A new op touches [Ir.h](Ir.h), `Lower`, `EvaluateOp` ([Compiler.cpp](Compiler.cpp)), and [HlslBackend.cpp](HlslBackend.cpp).
 
 ## Building a material graph
 
 ```cpp
-graph::Graph g = graph::CreateGraph({ .rules = material::MakeTypeRules() });   // float -> vec2/vec3/color, color <-> vec3
+graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });   // float -> vec2/vec3/color, color <-> vec3
 graph::NodeHandle mix;
 material::AddMaterialNode(g, catalogue, material::FindNodeType(catalogue, "MixColor"), &mix);   // sockets in catalogue order
 material::SocketDefaults defaults;                                                         // values typed into unlinked inputs
@@ -54,10 +54,10 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 
 - `m_BakeDefaults = false` is the editor mode.
   Every unlinked input becomes a parameter slot `float4 g_MaterialParams[slot]`.
-  `ir.m_Params` holds the initial values, and `ir.m_ParamSource[slot]` holds the node and input the slot edits.
+  `ir.m_Parameters` holds the initial values, and `ir.m_ParameterSource[slot]` holds the node and input the slot edits.
   Changing a value means writing that slot of the constant buffer. No recompile is needed.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
-- Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `UNLINKED_REQUIRED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`.
+- Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`, `OUT_OF_MEMORY`.
 - `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHlsl`.
   A folded value such as `0 ^ -1` is infinite, and HLSL text has no spelling for it.
   The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.
@@ -66,8 +66,8 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 
 ## CPU reference
 
-`material::Interpret(ir, inputs, params, values, &surface)` evaluates every instruction (`values[i]` = value of instruction `i`, for the term inspector) and fills a `MaterialSurface`. `params` empty = `ir.m_Params`.
-Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material::Texture` entries. They are RGBA8, rows top to bottom.
+`material::Interpret(ir, inputs, params, values, &surface)` evaluates every instruction (`values[i]` = value of instruction `i`, for the term inspector) and fills a `MaterialSurface`. `params` empty = `ir.m_Parameters`.
+Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material::Rgba8Image` entries. They are RGBA8, rows top to bottom.
 `nullptr`, or an entry without pixels, reads white like the renderer's empty slots.
 `material::SampleTexture(texture, u, v)` is the sampler. It is bilinear with repeat, and texel centres are at `(i + 0.5) / size`.
 `EvaluateOp` is the only definition of each op.
@@ -87,20 +87,20 @@ The HLSL text is self-contained. Contract:
 struct MaterialInputs  { float2 uv; float3 normal; float3 position; float3 view; };   // world space, normalised
 struct MaterialSurface { float3 base_color; float base_metalness; float specular_roughness; float specular_ior;
                          float3 emission_color; float3 geometry_normal; float geometry_opacity; };
-cbuffer MaterialParams : register(b0, space3) { float4 g_MaterialParams[N]; };   // N = max(1, ir.m_Params.size())
+cbuffer MaterialParams : register(b0, space3) { float4 g_MaterialParams[N]; };   // N = max(1, ir.m_Parameters.size())
 MaterialSurface EvaluateMaterial(MaterialInputs input);
 float4 prism_texture(uint slot, float2 uv);   // called by the TEXTURE op; declared by the host or by m_DeclareTextures
-float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: one light + ambient (HlslOptions::m_SwatchEntry)
+float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: one light + ambient (HlslOptions::m_HasSwatchEntry)
 // PrismSwatchVaryings: SV_Position, TEXCOORD0 uv, TEXCOORD1 normal, TEXCOORD2 worldPosition, TEXCOORD3 view
 ```
 
 - `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers. It is DXIL space3, and DXC maps it to SPIR-V set 3, binding 0.
   The renderer tests check this at run time against SDL main at commit dedb925 (2026-10-25).
   The expected call is `SDL_PushGPUFragmentUniformData(cmd, 0, params, size)`.
-- The renderer can include the text without the swatch entry (`EmitHlsl(ir, { .m_SwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
+- The renderer can include the text without the swatch entry (`EmitHlsl(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
 - Textures: each material has four Texture2D + sampler pairs in fragment set 2.
   The renderer's layout is in [../Render/MaterialProgram.h](../Render/MaterialProgram.h).
-  `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE`, with `m_Imm` = slot and one f2 argument. It is emitted as `prism_texture(slot, uv).xyz`.
+  `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE`, with `m_Immediate` = slot and one f2 argument. It is emitted as `prism_texture(slot, uv).xyz`.
   Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, changing it changes the text and recompiles.
   The slots are `Texture2D g_Texture0..3 : register(t0..t3, space2)` with `SamplerState g_Sampler0..3 : register(s0..s3, space2)` (combined image samplers in SPIR-V).
   `EmitHlsl` leaves them out by default, because the renderer puts its own declarations ahead of the text.
@@ -111,23 +111,23 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 ### ShaderService: async compile, cancellation, last known good, cache
 
 ```cpp
-material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDir = userCacheDir + "/shaders" });  // DXC: FindDxc()
-material::Submit(*service, { .m_Key = materialId, .m_Hlsl = hlsl, .m_Target = material::ShaderTarget::SPIRV,
-                             .m_Entry = "PrismSwatchPS", .m_Profile = "ps_6_0" });
+material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = userCacheDir + "/shaders" }, &jobSystem);  // DXC: FindDxc()
+material::SubmitShader(*service, { .m_Key = materialId, .m_Hlsl = hlsl, .m_Target = material::ShaderTarget::SPIRV,
+                                   .m_EntryPoint = "PrismSwatchPS", .m_Profile = "ps_6_0" });
 material::ShaderResult r;                       // every frame, no blocking
-material::Query(*service, materialId, material::ShaderTarget::SPIRV, &r);
+material::QueryShader(*service, materialId, material::ShaderTarget::SPIRV, &r);
 // r.m_State: COMPILING / READY / FAILED; r.m_Blob: the last good DXIL or SPIR-V (kept while a newer one compiles or failed)
-// r.m_Error: DXC's message for FAILED; r.m_Hash: content hash of the blob; r.m_FromCache
+// r.m_Error: DXC's message for FAILED; r.m_Hash: content hash of the blob; r.m_IsFromCache
 material::ShaderServiceDestroy(service);
 ```
 
 - A per-frame poll calls `material::QueryShaderStatus` (state, hash and a revision that changes with every new result).
   It calls `material::QueryShader`, which copies the blob and the error text, only when the status shows something new.
-- A new `Submit` for the same key and target supersedes the older one.
-  Queued requests are dropped, and a running DXC process is terminated. The service polls every 2 ms.
+- A new `SubmitShader` for the same key and target supersedes the older one.
+  Queued requests are dropped. A running DXC child process is terminated (polled every 2 ms); a running in-process compile finishes and its result is discarded.
 - Cache key: DXC binary (size and time), target, profile, entry, HLSL text.
   Without a cache folder, Linux and Android make a new private folder (`mkdtemp`, mode 0700) under the user's cache folder for DXC's temporary files and remove it at destroy.
-  The cache is in memory plus `<m_CacheDir>/<hash>.dxil|.spv`. A hit completes inside `Submit`.
+  The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`. A hit completes inside `SubmitShader`.
 - DXC compiles in this process by default.
   `dxcompiler` is loaded once, with one `IDxcCompiler3` per compiling thread ([DxcInProcess.h](DxcInProcess.h)).
   `ShaderServiceDesc::m_UseInProcessCompiler = false` uses the dxc child process instead.
@@ -138,10 +138,9 @@ material::ShaderServiceDestroy(service);
   The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
   The `PATH` of the editor process is never changed.
 - SPIR-V targets Vulkan 1.1, the Android baseline.
-- DXIL is unsigned.
+- DXIL is signed only when a `dxil.dll` is found (see above).
   The Vulkan SDK's DXC has no `dxil.dll`.
-  D3D12 accepts unsigned DXIL only in developer mode.
-  Signing needs Microsoft's `dxil.dll`, which is a separate download.
+  Signing needs Microsoft's `dxil.dll`.
 - `material::WaitIdle(*service)` blocks until nothing is queued or running. Tests and tools use it.
 - `material::Stats` counts compiles, cache hits, cancellations and failures.
 
@@ -236,14 +235,14 @@ A new form needs a case in the writer and the reader.
 - Import maps two shaders onto `OpenPbrSurface`:
   - `standard_surface`: `base` x `base_color`, `metalness`, `specular_roughness`, `specular_IOR`, `emission` x `emission_color`, `normal`, and `opacity` as colour.
   - `gltf_pbr`: `base_color`, `metallic`, `roughness`, `ior`, `emissive` x `emissive_strength`, `normal`, `alpha`.
-  - A weight of 1 or 0 is folded. Any other weight becomes a `MultiplyColor` node.
+  - A weight of 1 or 0, or a constant weight on a constant colour, is folded. Otherwise it becomes a `MultiplyColor` node.
   - Absent inputs take the default of that shader's nodedef, not PrismLab's.
   Inputs of any of the three shaders that PrismLab has no socket for (coat, fuzz, transmission, ...) warn unless they are a `*_weight` of 0.
 - A file with several materials imports the first one, or the one named in `ImportOptions::m_MaterialName`.
   It imports the nodes that material uses and says which were left.
   A file without a `surfacematerial` gets a `MaterialOutput`.
   Nodes inside plain `nodegraph` elements are read, through `nodegraph` + `output` connections.
-  Nodegraphs that implement a `nodedef`, `interfacename` inputs and `xi:include` are not followed. They give a warning.
+  Nodegraphs that implement a `nodedef`, `interfacename` inputs and `xi:include` are not followed. A warning appears where something refers to them.
 - The writer and reader agree on every fixture, and the interpreter results match after a round trip.
   The output has not been loaded into another MaterialX tool.
   Three points are assumed and not checked against MaterialX's own sources:
@@ -297,7 +296,7 @@ The service starts no thread of its own.
 | 2000 | 0.396 ms | 0.365 ms | 0.796 ms | 1.557 ms | 4499 | 184 KB |
 
 DXC (Vulkan SDK 1.4.321.1) for the 200-node material: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3.
-These times include the child process start.
+These 2026-11-01 times include the child process start.
 The in-process path and its split of start-up from compile time are in [BENCHMARKS.md](BENCHMARKS.md).
 The compiler front end is negligible next to DXC.
 The cache and the parameter slots are what keep editing interactive.

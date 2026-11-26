@@ -10,6 +10,7 @@ It covers:
 - virtual memory
 - file change notification
 - crash files
+- atomic file writing
 
 ## Used by
 
@@ -19,13 +20,13 @@ It covers:
 |---|---|---|
 | `Assets` and `PlatformContext` | used | the editor (`Source/Editor/main.cpp`) |
 | `FileWrite` | used | editor documents and settings, scene JSON |
+| `FileRead` | used | editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers |
 | `ThreadQos` | used | the job system (`Engine/Jobs/JobSystem.cpp`) |
 | `Trace` | used | `Engine/Profile/Profile.h` |
 | `VirtualMemory` | study | tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping |
-| `CrashHandler` | wired next | the editor (crash files next to its logs) |
+| `CrashHandler` | used | the editor (`Source/Editor/main.cpp`; crash files in its preferences folder) |
 | `FileWatcher` | study | tests only, in `engine::platform_study`; the editor does not watch files yet |
 | `Thermal` | study | tests and the platform context only; no scheduler reads it yet |
-- atomic file writing
 
 SDL stays responsible for the window, input, audio and the app lifecycle.
 This module only adds the calls SDL has no equivalent for.
@@ -33,14 +34,14 @@ This module only adds the calls SDL has no equivalent for.
 Each call has a desktop implementation for Windows and Linux, and two mobile ones.
 The compiler's predefined macros choose between them at compile time: `_WIN32`, `__ANDROID__`, `__OHOS__` and `__linux__`.
 Headers include no platform header.
-Every call returns a `platform::PlatformStatus`.
+Calls that can fail return a `platform::PlatformStatus`.
 The values are `OK`, `NOT_SUPPORTED`, `UNAVAILABLE`, `NOT_FOUND`, `INVALID_ARGUMENT`, `OUT_OF_MEMORY`, `PERMISSION_DENIED` and `IO_ERROR`.
 Nothing throws.
 There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
 > **Status:** the Android and HarmonyOS back ends are written against the Android NDK r29 and OpenHarmony SDK 5.1.1 headers.
 > They have not run on a device yet.
-> The desktop paths and all pure logic have unit tests (`Tests/PlatformTests.cpp`).
+> The desktop paths and all pure logic have unit tests (`Tests/`).
 > The file watcher and crash files work on Windows and Linux, with real folders and real crashes, and they compile for Android and HarmonyOS.
 
 ## Start-up
@@ -102,7 +103,7 @@ platform::ReportFrameDuration(platformContext, frameNanoseconds);
 `SetFrameHintPowerEfficiency` prefers low power and needs API 35.
 Calls above the device's API level return `NOT_SUPPORTED`.
 The NDK functions are called behind `__builtin_available`.
-Other platforms return `NOT_SUPPORTED` for the whole session group.
+Other platforms return `NOT_SUPPORTED` for the session calls (`RegisterHintThread` still records the thread).
 
 ### Trace markers (`Trace.h`)
 
@@ -136,7 +137,7 @@ When level, battery mode or power saver changed, the context's `ThermalChangedCa
 | Windows | `GetSystemPowerStatus` (battery, battery saver); the level stays `UNKNOWN` |
 | Linux | `NOT_SUPPORTED` |
 
-The renderer turns the state into a resolution factor with the pure function `platform::GetRenderScale(state, ThermalPolicy)`.
+A renderer can turn the state into a resolution factor (only tests call it so far) with the pure function `platform::GetRenderScale(state, ThermalPolicy)`.
 The factor is the smallest of a per-level table, a ramp over the headroom forecast and a power-saver cap.
 It never goes below `m_MinimumScale`.
 
@@ -211,7 +212,7 @@ jobs::Submit(jobSystem, "PollShaderChanges", &counter, [&watcher]
 The paths stay valid until the next poll.
 `OVERFLOWED` means the system dropped changes (a large burst): treat everything as changed.
 A renamed file gives `RENAMED_FROM` and `RENAMED_TO`.
-Moving it out of the watched folder gives only `RENAMED_FROM`.
+Moving it out of the watched folder gives only `RENAMED_FROM` on Linux; Windows reports `REMOVED`.
 
 | Platform | Maps to |
 |---|---|
@@ -268,7 +269,7 @@ A thread that did not register cannot report a stack overflow on Linux, because 
 Windows `__fastfail` (some C runtime checks and security cookies) ends the process before any handler runs, so it leaves no dump.
 A stack overflow on a job fiber is untested on both platforms.
 Memory reads during a crash use `process_vm_readv`.
-If a system forbids it, the report still has the signal and registers, but no modules or frames.
+If a system forbids it, the report still has the signal and registers, but no modules, and no frames beyond the program counter (and, on ARM64, the link register).
 
 ## Build
 
@@ -278,8 +279,8 @@ On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEA
 On HarmonyOS it links `qos`, `hitrace_ndk.z` and `rawfile.z`.
 Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`).
 `Tests/FileWriteTests.cpp` writes into a folder under the system temp directory: a new file, a replaced file, a missing folder and a target that cannot be replaced.
-It starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.
-It also watches a real folder under the system temp directory.
+`Tests/CrashHandlerTests.cpp` starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.
+`Tests/FileWatcherTests.cpp` watches a real folder under the system temp directory.
 
 ## Manual test
 

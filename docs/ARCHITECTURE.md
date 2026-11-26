@@ -15,7 +15,7 @@ The [status table](#status) at the end says which parts are implemented.
 - **One description, many uses.** A type is described once, in its header.
   The build generates what other parts need from that description: inspector panels, JSON, undo records, command-line flags, interchange mappings and GPU struct layouts.
 - **Shared systems are used, not wrapped.** Every parallel loop goes through the job system.
-  Every editable type goes through reflection, and every pass goes through the frame graph.
+  Every editable type goes through reflection, and every scene pass goes through the frame graph.
   Every system records profile zones.
   There is no second, private way to do the same thing.
 - **Loose coupling.** Systems exchange tables and handles, not pointers into each other's internals.
@@ -26,9 +26,9 @@ The [status table](#status) at the end says which parts are implemented.
 
 | Layer | Modules | Responsibility |
 |---|---|---|
-| 0 | `Engine/Core` | fixed-width types, assertions, logging, arenas and pools, generational handles, string pool, hashing, vector and matrix math |
-| 1a | `Engine/Platform` | what SDL does not cover on Windows, Android and HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, virtual memory |
-| 1b | `Engine/Profile` | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `Engine/Platform` trace markers |
+| 0 | `Engine/Core` | fixed-width types, assertions, logging, arenas and pools, generational handles, hashing, vector and matrix math |
+| 0 | `Engine/Platform` | what SDL does not cover on Windows, Linux, Android and HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, virtual memory |
+| 1 | `Engine/Profile` | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `Engine/Platform` trace markers |
 | 2 | `Engine/Jobs` | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
 | 3a | `Engine/Reflect` | generated type tables, attributes, JSON |
 | 3b | `Engine/Undo` | the undo tree: steps, changes and a payload arena as plain tables, branch navigation, reflected field changes |
@@ -65,8 +65,8 @@ flowchart TD
     scene["6 scene: editor scene as tables or entity store"]
     reflect["3a reflect: type tables, attributes, JSON"]
     jobs["2 jobs: job system, blocking lane"]
-    platform["1a platform: thread roles, trace markers, thermal, assets, virtual memory"]
-    profile["1b profile: zones, frames, plots"]
+    platform["0 platform: thread roles, trace markers, thermal, assets, virtual memory"]
+    profile["1 profile: zones, frames, plots"]
     core["0 core: types, memory, handles, math"]
     metagen["metagen (build time)"]
 
@@ -103,10 +103,10 @@ Every module may also use the layers below the ones it points at.
 
 ### The dependency rule
 
-1. A module may link only to modules in the same or a lower layer (`tools/layers.toml`). Links inside one layer exist (`Source/Scene` uses `render_core` and `Engine/Entity`) and must not form a cycle.
+1. A module may link only to modules in the same or a lower layer (`tools/layers.toml`). Links inside one layer exist (`Engine/Undo` uses `Engine/Reflect`) and must not form a cycle.
 2. Engine modules (`Engine/`) never include a header from `Source/`.
-3. Only layer 6 and above include SDL GPU or Vulkan headers, and only `Device.cpp`, `MaterialProgram.cpp` and `Source/Render/Vulkan` use them. Only `Engine/Ui`, the editor and the render UI panels include Dear ImGui.
-4. Generated code depends only on `Engine/Reflect` and on the header it was generated from.
+3. Only layer 6 and above include SDL GPU or Vulkan headers, and only `Device.cpp`, `Source/Render/Vulkan` and the editor's `MsdfTextHost.cpp` call them. Only `Engine/Ui`, the editor and the render UI panels include Dear ImGui.
+4. Generated code depends only on `Engine/Reflect` (and `Engine/Entity` for component and system tables) and on the header it was generated from.
 
 `tools/check_layers.py` reads the `target_link_libraries` calls of every `CMakeLists.txt` and compares them with the layer table; `tools/check.py` and CTest run it, so a new dependency that points up fails the check.
 
@@ -117,8 +117,8 @@ The application owns one instance of each shared service and destroys them in re
 | Service | Created by | Lifetime |
 |---|---|---|
 | `jobs::JobSystem` | the application, from a `JobSystemDesc` (worker count from settings or the command line) | the whole process |
-| `reflect::Registry` | the application; each module's generated `MetaRegister_<target>` adds its types, then `Finalize` resolves them | the whole process, read-only after start-up |
-| `platform::PlatformContext` | the application, after SDL init (asset root, native asset manager on mobile) | the whole process |
+| `reflect::Registry` | the application; each module's generated `MetaRegister_<target>` adds its types, then `FinalizeRegistry` resolves them | the whole process, read-only after start-up |
+| `platform::PlatformContext` | the application, after SDL init (asset root) | the whole process |
 | Tracy client | the application (`--profile`), before the job system | from start-up to exit, after the job system |
 | zone statistics | the application (`--zone-summary <file>`) | from start-up to exit |
 | `render::Device` | the application, after the window | until shutdown |
@@ -132,7 +132,8 @@ Services reach systems through context structs that name exactly what a system m
 struct EngineContext
 {
     jobs::JobSystem* m_Jobs = nullptr;
-    const reflect::Registry* m_Registry = nullptr;  // null when reflection is not built in
+    const reflect::Registry* m_Registry = nullptr;  // null when the caller has no registry (some tests)
+    const core::MemoryContext* m_Memory = nullptr;  // persistent heap and scratch arenas; null = heap only
 };
 
 // What the renderer's CPU systems need, and nothing else.
@@ -141,7 +142,7 @@ struct RenderContext
     jobs::JobSystem* m_Jobs = nullptr;
 };
 
-void UpdateInstanceSystem(const RenderContext& context, render::InstanceTable& instances, std::span<const render::RowRange> dirtyRanges);
+void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, FrameScratch& scratch);
 ```
 
 Consequences:
@@ -161,7 +162,7 @@ Consequences:
 - **Handles.** Rows that can be removed are addressed by 32-bit index plus 32-bit generation (`core::HandlePool`).
   A stale handle is detected instead of silently reading a reused row.
 - **Free functions.** Systems are free functions over tables.
-  They are named after what they update (`UpdateInstanceSystem`, `CullSystem`).
+  They are named after what they update (`CullSystem`, `SortSystem`).
   They take a context struct plus the tables they read and write.
 - **Dirty rows.** Tables track changed rows (`DirtyRows`, version counters), and systems process only dirty ranges.
   The same ranges drive GPU uploads.
@@ -172,7 +173,7 @@ Consequences:
 ## Jobs
 
 All CPU parallelism goes through the one `jobs::JobSystem`.
-No module creates its own threads. A test checks that `std::thread`, `std::async` and `std::jthread` appear only inside `Engine/Jobs`.
+No module creates its own threads, and a test checks that `std::thread`, `std::async` and `std::jthread` appear only inside `Engine/Jobs`, apart from the exceptions in `tools/integration_allowlist.toml` (such as the crash handler and tests).
 The build-time tools (`metagen`, `codeformat`) are the exception.
 They are standalone programs with no engine dependency and keep their own small thread pools.
 
@@ -180,7 +181,7 @@ They are standalone programs with no engine dependency and keep their own small 
 
 | Work | Layer | Shape | State |
 |---|---|---|---|
-| Frustum culling of instance rows, per view (camera, each shadow view) | render core | `ParallelFor` over rows; each chunk writes its own slice of visible rows, merged in chunk order | implemented: `CullSystem` ("render.cull") in [RenderSystems.cpp](../Source/Render/RenderSystems.cpp) |
+| Frustum culling of instance rows, for the camera view | render core | `ParallelFor` over rows; each chunk writes its own slice of visible rows, merged in chunk order | implemented: `CullSystem` ("render.cull") in [RenderSystems.cpp](../Source/Render/RenderSystems.cpp) |
 | Packing dirty instance, material and cull rows into upload buffers | render core | `ParallelFor` over dirty ranges; every range writes a disjoint part of the upload buffer | planned |
 | Draw-item build, sort and draw-stream build | render core | per-chunk work plus merge; one draw stream per pass, built in parallel | implemented for items and the radix sort (`DrawItemSystem`, `SortSystem`); one stream per pass in parallel is planned |
 | glTF import: per-primitive processing, tangents, mesh optimisation | render core | one job range per primitive or mesh after the serial parse | implemented: [GltfImport.cpp](../Source/Render/GltfImport.cpp), [Tangents.cpp](../Source/Render/Tangents.cpp), [MeshOptimize.cpp](../Source/Render/MeshOptimize.cpp) |
@@ -237,7 +238,7 @@ A typical editor frame:
    These run as jobs, and compiles go to the blocking lane.
 3. Scene systems update transforms, lights and instance rows (jobs).
 4. The frame graph is declared and compiled.
-   The CPU preparation of every pass that survived culling runs as jobs: culling per view, draw streams and upload packing.
+   The CPU preparation of every pass that survived culling runs as jobs: culling and draw streams.
 5. GPU passes are recorded in plan order on the thread that owns the SDL GPU device, from the data step 4 produced, and submitted.
 6. Panels draw.
    The frame mark closes the profile frame.
@@ -247,7 +248,7 @@ A typical editor frame:
 Every job carries a name (`Job::m_Name`, a string literal).
 The job system opens a profile zone with that name around each job it runs, on the thread that runs it.
 A captured trace therefore shows, per worker, which system's chunks ran where, and idle time between jobs.
-`JobStats` (executed, stolen, steal misses, inline overflows) is a plain struct; the stats panel reads it.
+`JobStats` (executed, stolen, steal misses, overflow-queued jobs, `ParallelFor` calls and items) is a plain struct, read with `jobs::GetJobStats`.
 
 ## Reflection
 
@@ -274,44 +275,42 @@ struct RenderSettings
 
 The designators are fields of plain structs in `Reflect/MetaTags.h`, and the generated code compiles each tag against them.
 A misspelt designator or a value of the wrong type is therefore a compile error.
-Types of the layers below reflection (`core`, `profile`, `jobs`) are tagged in their own headers.
+Types of the layers below reflection (`core`, `profile`, `jobs`) are not tagged yet.
 Tagging a lower type is planned to put its generated table in a separate library so that the lower module never links `Engine/Reflect`; no such `<module>_reflect` target exists yet (`tools/reflected_types_allow.toml` lists the lower types that are not reflected).
 
 ### What is reflected
 
 | Type | Examples | Used by |
 |---|---|---|
-| Settings | render settings, IBL and sky descriptions, particle and stress-scene descriptions, `JobSystemDesc`, shader service and device descriptions | inspector, JSON settings file, command-line flags |
-| Scene rows | light records, camera, material parameters | inspector, undo, JSON documents |
-| Statistics | frame statistics, frame graph statistics, `JobStats`, shader service and canvas statistics | read-only inspector panels, profile plots |
-| Debug views | frame graph plan and debug view | the frame graph panel |
-| Documents | graph nodes, sockets, links, frames, node parameters | save and load, undo, MaterialX mapping |
+| Settings | light, shadow and occlusion settings, IBL and sky descriptions, particle and stress-scene descriptions, shader service description, editor settings and options | inspector, JSON settings file (editor settings), command-line flags (editor and CLI options) |
+| Scene rows | light records, scene nodes, material parameters | inspector, undo, JSON documents |
+| Statistics | frame statistics, frame graph statistics, shader service and canvas statistics | read-only inspector panels, profile plots |
+| Debug views | frame graph statistics | the frame graph panel |
+| Documents | document nodes, links, input values, node settings | save and load, undo, MaterialX mapping |
 | Catalogues | material node kinds (`.meta` records) | node library, compiler, MaterialX mapping |
-| GPU structs | instance, material, cull and mesh rows, light and camera constants | generated HLSL, layout checks |
+| GPU structs | instance, material, cull and mesh rows, indirect draw arguments | generated HLSL, layout checks |
 
 ### Uses
 
 - **Inspector.** One generic inspector walks a `TypeInfo` and draws a widget per field.
-  It chooses the widget from the field type and the `Widget`, `Min`, `Max`, `Step`, `Label` and `Tooltip` attributes.
-  No panel contains hand-written widgets for a reflected type.
-  Statistics panels are the same inspector in read-only mode.
+  It chooses the widget from the field type and the `Min`, `Max`, `Step` and `Tooltip` attributes.
+  The stats, model viewer and frame graph panels still draw their own widgets (see the status table).
 - **JSON documents and settings.** Documents, user settings and scene descriptions are written and read by `reflect::WriteJson` and `ReadJson`.
   Fields are matched by name, unknown fields are skipped and missing fields keep their default, so files survive added and removed fields.
   `Transient` fields are never written.
 - **Undo diffs.** An edit to a reflected field is recorded as one change in the undo tree ([Engine/Undo](../Engine/Undo/README.md)).
   The change points at the field's type and field info, holds the field path, and the old and new bytes of that field.
   Applying or reverting it is a generic function over the type table.
-  Every inspector edit is therefore undoable without per-type command code, and an edit takes the memory of the field, not of the document.
+  Node settings edits are therefore undoable without per-type command code, and an edit takes the memory of the field, not of the document.
 - **Command-line flags.** The editor and the CLI derive their flags from reflected option structs: `--app.worker-thread-count=4`, `--app.screenshot-path=out.png` (the editor's group is `app`, `Source/Editor/AppOptions.h`).
   The help text comes from the `Tooltip` attributes, and the parser checks types and ranges from the same table.
 - **MaterialX mapping.** Each node record in the catalogue carries the MaterialX node name and the mapping of its inputs and outputs.
   Import and export read one table that cannot drift from the node definitions.
-- **HLSL structs for GPU data (not implemented yet; tags are parsed today).** A struct tagged `.Hlsl = true` is meant to get a generated HLSL declaration (`*.gen.hlsli`) that shaders include instead of a hand-copied struct.
-  The planned generator maps `f32` to `float`, `core::Vec4` to `float4`, and matrices to `float4x4` (row major, as the C++ side stores them).
-  It would place members in 16-byte rows so that no member straddles a row.
-  It writes explicit padding members.
-  The same pass emits `static_assert(sizeof(...))` and `static_assert(offsetof(...))` lines for the C++ side, so a reordered or resized member fails the build on both sides.
-  A GPU test writes known values through each struct and reads them back from a compute shader.
+- **HLSL structs for GPU data.** A struct tagged `.Hlsl = true` gets a generated HLSL declaration in `GpuStructs.hlsli`, which shaders include instead of a hand-copied struct.
+  The generator maps `f32` to `float`, `core::Vec4` to `float4` and `Mat4` to `float4x4`.
+  It lays members out in constant-buffer rows, or tightly with `.HlslStructured = true`.
+  The same pass emits `static_assert` lines for size and offsets, so a reordered or resized member fails the build.
+  A host test (`GpuLayoutTests.cpp`) checks that the shaders include the file.
 
 ## Profiling
 
@@ -320,7 +319,7 @@ Tagging a lower type is planned to put its generated table in a separate library
   The main loop calls `PROFILE_FRAME`.
 - Statistics structs are reflected.
   One generic function sends the fields tagged for plotting as `PROFILE_PLOT` values each frame.
-  A new counter therefore appears in the trace and in the stats panel without extra code.
+  A new tagged counter in `FrameStats` therefore appears in the trace without extra code.
 - Tracy is the profiler, compiled in by default (CMake `ENGINE_PROFILER=tracy`).
   `--profile` starts it; connect the Tracy viewer to 127.0.0.1 ([Engine/Profile/README.md](../Engine/Profile/README.md)).
   `--zone-summary <file>` writes a per-zone timing table at exit, with no viewer needed.
@@ -330,7 +329,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 
 ## Frame graph
 
-The frame graph is the only way GPU work is scheduled.
+The scene renderer and the model viewer schedule their passes through the frame graph.
 Each frame, the renderer declares passes and the resources they read and write.
 Compiling the graph does the following:
 - It culls passes that contribute to no output.
@@ -339,10 +338,10 @@ Compiling the graph does the following:
 - It derives load and store operations.
 - It assigns transient textures to pool slots by lifetime.
 
-- **Pass kinds.** There are three.
+- **Pass kinds.** There are four.
   Render passes have colour and depth attachments.
   Compute passes are dispatches that read and write storage buffers and textures, such as GPU culling and the Hi-Z depth pyramid.
-  Transfer passes are uploads and copies.
+  Transfer passes are uploads; copy passes read a texture back to the CPU.
   Buffers are graph resources with a size.
   A compute pass writes the visible-instance buffer, and a render pass draws from it.
   Their declared reads and writes order them, not call order alone.
@@ -351,8 +350,8 @@ Compiling the graph does the following:
   A culled pass costs no CPU time at all.
   Preparation writes only the pass's own outputs (a draw stream, an upload slice), so the jobs stay independent.
 - **Recording.** GPU recording runs in plan order on the thread that owns the device, reading only data that preparation produced.
-- **Debug data.** The compiled plan and the debug view are plain reflected data.
-  The frame graph panel shows them through the generic inspector and a timeline view.
+- **Debug data.** The compiled plan and the debug view are plain data; `FrameGraphStats` is reflected.
+  The frame graph panel draws them with its own views.
 - **Testing.** Planning has no GPU dependency and is tested on every compiler.
   Offscreen golden-image tests cover the executor.
 
@@ -377,7 +376,7 @@ SDL GPU maps to these drivers:
 Shaders are written once in HLSL and compiled by DXC to DXIL and SPIR-V.
 The device takes the format its backend needs.
 A new target that has Vulkan and an SDL port needs no platform code outside SDL.
-The window, input, file access and the GPU device come from SDL.
+The window, input and file access come from SDL; the GPU device is SDL GPU's or the native Vulkan backend's.
 
 | Platform | GPU backend through SDL | Status |
 |---|---|---|
@@ -414,10 +413,10 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 | Comment-tag syntax with compile-time checked designators | partial |
 | Generic inspector for all reflected types | partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in `Engine/Ui` drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets |
 | JSON documents and settings through reflection | partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents and the scene go through `reflect::WriteJson` / `ReadJson` (`DocumentFile.cpp`, `SceneJson.cpp`) |
-| Field-level undo through reflection | done: `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Engine/Undo](../Engine/Undo/README.md)) |
+| Field-level undo through reflection | implemented in `Engine/Undo`, not called by the editor yet (node settings use `NodeFieldEdit.cpp`, scene edits `SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Engine/Undo](../Engine/Undo/README.md)) |
 | Command-line flags from reflected options | in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (`--cli.import-mtlx` has a CTest) |
 | MaterialX import and export | partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code |
-| HLSL struct generation with layout checks | not implemented (tags parsed today) |
+| HLSL struct generation with layout checks | implemented: `GpuStructs.hlsli` with `static_assert` layout checks |
 | Frame graph render passes, transient pool, pass merging | implemented |
 | Compute and transfer passes, buffer resources | partial |
 | CPU preparation callbacks in the frame graph | implemented (the renderer's CPU path; the model viewer has no prepare step and no job system yet) |

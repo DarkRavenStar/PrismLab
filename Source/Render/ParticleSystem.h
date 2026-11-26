@@ -8,8 +8,8 @@
 //   ...  DestroyParticles(particles);
 // Or by hand: RecordParticles(system, dt) between BeginFrame and the render pass, DrawParticles inside the pass.
 // What SDL GPU cannot do here (BENCHMARKS.md): the draw count comes from a CPU-side constant (one command), there is no
-// DrawIndirectCount, so the live count is only the instance count of that one command; blending is not available in the device
-// wrapper, so particles are opaque discs.
+// DrawIndirectCount, so the live count is only the instance count of that one command; the particle pipeline does not enable
+// blending, so particles are opaque discs.
 #pragma once
 
 #include "Device.h"

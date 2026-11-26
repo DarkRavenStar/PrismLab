@@ -46,7 +46,7 @@ From the header comment of [UndoHistory.h](../../Engine/Undo/UndoHistory.h#L18):
 ```cpp
 undo::UndoHistory history = undo::CreateHistory();
 undo::BeginStep(history, "Move", undo::NO_COALESCE_KEY);
-undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, 0, ...);    // or RecordChange / RecordRowsDiff / a domain's own
+undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, ...);    // or RecordChange / RecordRowsDiff / a domain's own
 undo::EndStep(history);
 
 const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &object } };   // which data each domain edits, for this call
@@ -62,14 +62,14 @@ A non-zero key merges consecutive edits with the same key into one step, which i
 
 ### The tables
 
-- [`UndoStep`](../../Engine/Undo/UndoHistory.h#L110): label, parent, first child, next sibling, redo child, depth, the range of its changes and its time.
+- [`UndoStep`](../../Engine/Undo/UndoHistory.h#L113): label, parent, first child, next sibling, redo child, depth, the range of its changes and its time.
   A step's index is the order it was made in, so the History panel is a plain loop.
-- [`UndoChange`](../../Engine/Undo/UndoHistory.h#L125): the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
-- [`UndoHistory`](../../Engine/Undo/UndoHistory.h#L142): the three vectors plus `m_Current`, `m_Saved` and the open step.
+- [`UndoChange`](../../Engine/Undo/UndoHistory.h#L128): the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
+- [`UndoHistory`](../../Engine/Undo/UndoHistory.h#L145): the three vectors plus `m_Current`, `m_Saved` and the open step.
   Nothing is removed until `ClearHistory`, or `PruneHistory` when `m_StepLimit` is set: it drops the oldest states and the branches made from them, and the next-oldest state becomes the root.
-- [`ChangeDomain`](../../Engine/Undo/UndoHistory.h#L91): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release`.
+- [`ChangeDomain`](../../Engine/Undo/UndoHistory.h#L95): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release`.
   A null `m_Apply` means "patch these bytes into the resolved target", which is enough for plain structs.
-- [`DomainBinding`](../../Engine/Undo/UndoHistory.h#L100): a domain and the pointer to its data for one call.
+- [`DomainBinding`](../../Engine/Undo/UndoHistory.h#L106): a domain and the pointer to its data for one call.
 
 The tree can be saved beside its document and loaded again ([UndoFile.h](../../Engine/Undo/UndoFile.h)): pointers become names and ids, and a hash of the document keeps a stale history from patching the wrong data.
 
@@ -78,32 +78,32 @@ Rows read in the debugger without help, since labels and paths are character arr
 
 ### Recording and moving
 
-- [`BeginStep`](../../Engine/Undo/UndoHistory.cpp#L215) and [`EndStep`](../../Engine/Undo/UndoHistory.cpp#L252) bracket an edit; nested pairs make one step.
+- [`BeginStep`](../../Engine/Undo/UndoHistory.cpp#L331) and [`EndStep`](../../Engine/Undo/UndoHistory.cpp#L368) bracket an edit; nested pairs make one step.
   An empty step is dropped.
-- [`RecordChange`](../../Engine/Undo/UndoHistory.cpp#L321) appends a row and copies the old and new bytes into the arena.
-- [`Undo`](../../Engine/Undo/UndoHistory.cpp#L380) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
-- [`JumpToStep`](../../Engine/Undo/UndoHistory.cpp#L424) is the tree part: find the common ancestor with [`CommonAncestor`](../../Engine/Undo/UndoHistory.cpp#L548), undo up to it, then redo down the path.
-- [`ApplyFieldChange`](../../Engine/Undo/UndoHistory.cpp#L616) is the generic byte patch.
-- Before any byte is written, every domain on the path must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and changes nothing ([`UnboundDomainChangesNothing`](../../Engine/Undo/Tests/UndoTests.cpp#L273)).
+- [`RecordChange`](../../Engine/Undo/UndoHistory.cpp#L437) appends a row and copies the old and new bytes into the arena.
+- [`Undo`](../../Engine/Undo/UndoHistory.cpp#L501) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
+- [`JumpToStep`](../../Engine/Undo/UndoHistory.cpp#L545) is the tree part: find the common ancestor with [`CommonAncestor`](../../Engine/Undo/UndoHistory.cpp#L672), undo up to it, then redo down the path.
+- [`ApplyFieldChange`](../../Engine/Undo/UndoHistory.cpp#L742) is the generic byte patch.
+- Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Engine/Undo/Tests/UndoTests.cpp#L289)).
 
 ### How the graph uses it
 
-[`graph::Graph`](../../Engine/Graph/Graph.h#L111) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Engine/Graph/Graph.cpp#L934).
-Its operations are [`GraphOp`](../../Engine/Graph/Graph.h#L95): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Engine/Graph/GraphTypes.h) as its bytes.
-[`ApplyGraphChange`](../../Engine/Graph/Graph.cpp#L355) is the domain's `m_Apply`.
-Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Engine/Graph/Graph.cpp#L310), so the node comes back with the same index and generation, and the later steps that name it still work.
+[`graph::Graph`](../../Engine/Graph/Graph.h#L112) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Engine/Graph/Graph.cpp#L1003).
+Its operations are [`GraphOp`](../../Engine/Graph/Graph.h#L96): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Engine/Graph/GraphTypes.h) as its bytes.
+[`ApplyGraphChange`](../../Engine/Graph/Graph.cpp#L368) is the domain's `m_Apply`.
+Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Engine/Graph/Graph.cpp#L320), so the node comes back with the same index and generation, and the later steps that name it still work.
 `m_Release` frees the retired rows when the history is cleared.
 Several edits can be one step: `BeginCommandGroup`, `EndCommandGroup`, or `CancelCommandGroup` to abandon a half-failed multi-part edit without leaving a step.
 
 ### Guided tours
 
 A tour is a list of steps played on a fresh document, and it uses the tree directly: going back one tour step is `JumpToStep` to the state before it.
-[`StartTour`](../../Source/Editor/Tour.cpp#L281) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
+[`StartTour`](../../Source/Editor/Tour.cpp#L298) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
 The state is `IsModified` against `m_Saved`.
 
 ## Try it
 
-- Read [UndoTests.cpp](../../Engine/Undo/Tests/UndoTests.cpp#L95): `UndoAfterEditKeepsTheOldBranch` is the picture above as `TEST_CHECK` lines.
+- Read [UndoTests.cpp](../../Engine/Undo/Tests/UndoTests.cpp#L108): `UndoAfterEditKeepsTheOldBranch` is the picture above as `CHECK` lines.
 - Open a `UndoHistory` in the debugger with the natvis; click through `m_Steps` and `m_Changes`.
 - Delete a node in a test graph, undo, and compare the handle before and after: it is equal, not just equivalent.
 
@@ -112,9 +112,9 @@ The state is `IsModified` against `m_Saved`.
 The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
 Everything works without it.
 
-- On GitHub, a link ending in `#L424` opens the file at that line.
+- On GitHub, a link ending in `#L545` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Engine/Undo/UndoHistory.cpp:424` from the repository root.
+- From a terminal, run `code -g Engine/Undo/UndoHistory.cpp:545` from the repository root.
 - A header line `// Guide: docs/learn/06-undo-tree.md` is a plain path: copy it into `Ctrl+P`.
 - Without Visual Studio or GDB, read the tables as plain rows: print `history.m_Steps` and `history.m_Changes` with any debugger.
 - `python -I tools/check_doc_links.py` checks that every link in the guides still points at the code it names.

@@ -17,7 +17,7 @@ Run (Release):
 ```
 cmake --preset msvc
 cmake --build --preset msvc-release --target prismlab_scene_propagation_bench
-build/msvc/bin/Release/scene_bench.exe [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
+build/msvc/bin/Release/prismlab_scene_propagation_bench.exe [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
 ```
 
 ## Transform propagation (`UpdateTransforms`)
@@ -127,7 +127,7 @@ Reading the tables:
   - 6 to 7 times on a full serial update. At 1 000 000 nodes that is 8.9 against 54 ms.
   - 4 to 6 times with 8 workers. That is 1.7 against 10 ms.
   - 4 to 16 times on a sparse edit.
-  - The reason is that the mirror pushes and writes back every row, and each level is two systems (gather, compose) instead of one pass.
+  - The reason is that the mirror pushes and writes back every row, and each level was two systems (gather, compose) instead of one pass.
 - The entity store backend scales with workers as the DOD one does.
   On the wide shape at 1 000 000 nodes it takes 54 ms serial and 10 ms with 8 workers.
 - A structural edit rebuilds the whole mirror.
@@ -144,7 +144,7 @@ Same machine and compiler as above, with nothing else running.
 `before` is commit `ef00c81`: a `DepthLevel<L>` tag and a gather and a compose system per level, at most 32 levels.
 `after` is commit `7e1e2375`: one depth-ordered index and one system, in its default `AUTO` mode.
 `dod` is the DOD kernel of the same `after` run, for scale.
-`scene_bench --repeat 7 --backend both --sizes 10000,100000,1000000`, best of 7, in milliseconds.
+`prismlab_scene_propagation_bench --repeat 7 --backend both --sizes 10000,100000,1000000`, best of 7, in milliseconds.
 `(fallback)` marks a `before` row that ran the DOD kernel because the scene was deeper than 32 levels.
 
 | Shape | Nodes | Levels | serial full before | serial full after | 8w full before | 8w full after | 8w sparse before | 8w sparse after | dod 8w full |
@@ -195,7 +195,7 @@ Reading the tables:
 - A structural edit is 1.1 to 1.3 times faster.
 - The flat shape at 1 000 000 nodes is 1.4 times slower with 8 workers (5.9 against 8.1 ms) and 1.3 times slower on a sparse edit.
   One band holds every object.
-  **Unverified** cause: the pass finds each object's columns through the entity table, where the old system walked the archetype chunks in order.
+  Likely cause, not verified: the pass finds each object's columns through the entity table, where the old system walked the archetype chunks in order.
 - The 1000-chain shape now runs on the entity store backend instead of the DOD kernel.
   It is 1.4 to 2.2 times slower than the DOD kernel there (15.6 against 8.9 ms at 1 000 000 nodes, 8 workers): in `AUTO` a band under `HIERARCHY_PARALLEL_MIN_ROWS` (8192) objects runs on one thread, and each of the 1000 bands holds 1000.
 - The entity store backend is still slower than the DOD kernel on every shape: 1.4 to 5.4 times slower with 8 workers (8.0 against 1.6 ms at 1 000 000 nodes, wide), 1.2 times on the scene's moved frame at 8 workers.

@@ -30,7 +30,7 @@ Read them in order the first time, then jump to the one you need.
 
 ## How the guides and the code point at each other
 
-- A guide links to code with an ordinary Markdown link and a line fragment, for example [`CommandOp`](../../Engine/Entity/CommandBuffer.h#L40).
+- A guide links to code with an ordinary Markdown link and a line fragment, for example [`CommandOp`](../../Engine/Entity/CommandBuffer.h#L61).
 - The main header of a subsystem points at its guide in the second line of the file:
 
   ```cpp
@@ -51,7 +51,7 @@ Without the extension:
   A path in a code comment is plain text there; copy it into the address bar after the branch name, or use the file finder (press `t` on a repository page).
 - In VS Code, press Ctrl+P, paste the path, and press Enter; then Ctrl+G and the line number jumps to the line.
   Any editor with a "go to file" command works the same way.
-- From a terminal, `code -g Engine/Entity/CommandBuffer.h:40` opens the file at the line (run it from the repository root).
+- From a terminal, `code -g Engine/Entity/CommandBuffer.h:61` opens the file at the line (run it from the repository root).
 - The widely used alternative for code comments is a full link to the file on GitHub, for example `// https://github.com/<owner>/<repo>/blob/<commit>/docs/learn/02-entities.md`.
   It works in every editor and in a browser, but it breaks when the file moves and it is long, which is why the short relative form is the default here.
 

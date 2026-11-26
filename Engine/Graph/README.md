@@ -17,8 +17,8 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
 
 | Target | Folder | Namespace | What |
 |---|---|---|---|
-| `engine::graph` | [graph](.) | `graph::` | graph tables, shared types, command stack |
-| `engine_graph_tests` | [tests](tests) | | CTest |
+| `engine::graph` | [graph](.) | `graph::` | graph tables, shared types, undo/redo |
+| `engine_graph_tests` | [Tests](Tests) | | CTest |
 | `engine_graph_bench` | [bench](Bench/GraphBench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (ON when the engine is the top-level project) |
 
 ## Files
@@ -44,16 +44,16 @@ graph::TypeRules rules = graph::MakeTypeRules(3);          // 3 types, each acce
 graph::AllowTypeConversion(rules, FLOAT, VEC3);          // a float output may feed a vec3 input (broadcast)
 graph::AllowTypeConversion(rules, COLOR, VEC3);
 
-graph::Graph g = graph::CreateGraph({ .nodeCapacity = 256, .rules = rules });   // tables grow by doubling
+graph::Graph g = graph::CreateGraph({ .m_NodeCapacity = 256, .m_TypeRules = rules });   // tables grow by doubling
 ...
 graph::DestroyGraph(g);
 ```
 
 `GraphDesc` has these fields:
 
-- `nodeCapacity`, `socketCapacity`, `linkCapacity`: initial sizes.
-- `rules`: the socket type rules.
-- `recordHistory`: default true. False means no undo, and removed rows are freed at once.
+- `m_NodeCapacity`, `m_SocketCapacity`, `m_LinkCapacity`: initial sizes.
+- `m_TypeRules`: the socket type rules.
+- `m_ShouldRecordHistory`: default true. False means no undo, and removed rows are freed at once.
 
 `MakeTypeRules(count, false)` allows several links into one input, the "multi-input" sockets.
 The same pair twice is still `LINK_EXISTS`.
@@ -64,7 +64,7 @@ The same pair twice is still `LINK_EXISTS`.
 const graph::SocketTypeId inputs[] = { FLOAT, VEC3 };
 const graph::SocketTypeId outputs[] = { COLOR };
 graph::NodeHandle mix;
-if (graph::AddNode(g, { .kind = MIX_TYPE, .param = 0.5f, .inputs = inputs, .outputs = outputs }, &mix) != graph::Error::NONE)
+if (graph::AddNode(g, { .m_Type = MIX_TYPE, .m_Parameter = 0.5f, .m_InputTypes = inputs, .m_OutputTypes = outputs }, &mix) != graph::Error::NONE)
 {
     // INVALID_ARGUMENT (unknown type id) or OUT_OF_MEMORY
 }
@@ -92,13 +92,13 @@ After a removal every copy of the handle fails `IsValid` and every call taking i
 ```cpp
 graph::IsValid(g, node);  graph::IsValid(g, socket);  graph::IsValid(g, link);
 graph::NodeCount(g);  graph::SocketCount(g);  graph::LinkCount(g);
-graph::NodeRecord n;   graph::GetNode(g, node, &n);      // n.kind, n.param
-graph::SocketRecord s; graph::GetSocket(g, socket, &s);  // s.node, s.type, s.direction, s.slot
-graph::LinkRecord l;   graph::GetLink(g, link, &l);      // l.from, l.to
+graph::NodeRecord n;   graph::GetNode(g, node, &n);      // n.m_Type, n.m_Parameter
+graph::SocketRecord s; graph::GetSocket(g, socket, &s);  // s.m_Node, s.m_Type, s.m_Direction, s.m_Position
+graph::LinkRecord l;   graph::GetLink(g, link, &l);      // l.m_FromSocket, l.m_ToSocket
 std::vector<graph::NodeHandle> all; graph::ListNodes(g, all);   // also ListSockets, ListLinks; ascending index
 ```
 
-The tables are public structs, so a system that needs speed reads the columns directly, for example `g.sockets.type[socket.index]` after an `IsValid` check.
+The tables are public structs, so a system that needs speed reads the columns directly, for example `g.m_Sockets.m_Type[socket.m_Index]` after an `IsValid` check.
 
 ### Topological order
 
@@ -128,7 +128,7 @@ graph::ValidationIssue issues[32];
 const u32 count = graph::Validate(g, issues, 32);   // returns the total; writes at most 32
 for (u32 i = 0; i < count && i < 32; ++i)
 {
-    Report(graph::ErrorName(issues[i].error), issues[i].link, issues[i].node);
+    Report(graph::ErrorName(issues[i].m_Error), issues[i].m_Link, issues[i].m_Node);
 }
 ```
 
@@ -137,8 +137,8 @@ for (u32 i = 0; i < count && i < 32; ++i)
 - `DANGLING_LINK`: an end socket no longer exists.
 - `DIRECTION_MISMATCH`.
 - `TYPE_MISMATCH`: for example after `SetTypeRules` tightened the rules.
-- `INPUT_OCCUPIED`: with `node` set to the input's node.
-- `CYCLE`: one issue, with `node` on or behind the cycle.
+- `INPUT_OCCUPIED`: with `m_Node` set to the input's node.
+- `CYCLE`: one issue, with `m_Node` on or behind the cycle.
 
 Graphs edited only through `AddLink` stay valid.
 The checks matter for the loader path:
@@ -197,7 +197,7 @@ The order of links inside a socket's adjacency list is not part of the state and
 
 1. Pick the next `SocketTypeId`.
    `MAX_SOCKET_TYPES` is 64.
-   Widen `TypeRules::accepts` from `u64` to raise it.
+   Widen `TypeRules::m_AcceptedTypeMasks` from `u64` to raise it.
 2. Create the rules with the new count: `MakeTypeRules(count)`.
 3. Allow conversions with `AllowTypeConversion(rules, from, to)`.
    A type always accepts itself.
@@ -227,7 +227,7 @@ The function reads what earlier levels wrote and writes only data of its own nod
 
 ## Tests
 
-`engine_graph_tests` (CTest) runs [api_tests.cpp](Tests/api_tests.cpp) and [SupportTests.cpp](Tests/SupportTests.cpp).
+`engine_graph_tests` (CTest) runs [api_tests.cpp](Tests/api_tests.cpp) and [SupportTests.cpp](Tests/SupportTests.cpp) and [LevelTests.cpp](Tests/LevelTests.cpp).
 The API tests cover:
 
 - stale handles after removal and after slot reuse
@@ -254,4 +254,4 @@ cmake --preset msvc && cmake --build --preset msvc --target engine_graph_tests &
 
 `engine_graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
 `engine_graph_dod_parallel_bench` measures what `jobs::ParallelFor` gives the read-only passes.
-Run the Release build: `build/<preset>/graph/Release/graph_bench` (options `--repeat N`, `--sizes 1000,10000`).
+Run the Release build from the `Engine` folder: `build/<preset>/Graph/Release/engine_graph_bench` (options `--repeat N`, `--sizes 1000,10000`).

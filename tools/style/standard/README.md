@@ -1,15 +1,14 @@
 # Layout rules of the coding standard
 
-[CodingStandard.h](../../../docs/style/CodingStandard.h) and [CodingStandard.cpp](../../../docs/style/CodingStandard.cpp) show the layout the project uses.
+[CodingStandard.h](../../../docs/style/CodingStandard.h) and [CodingStandard.cpp](../../../docs/style/CodingStandard.cpp) show the layout this configuration produces.
 This folder holds the formatter configuration that produces it: [.clang-format](.clang-format) and [.codeformat](.codeformat).
-The root `.clang-format` ([../.clang-format](../.clang-format)) is the older layout.
-The files here differ from it in three options.
+The root `.clang-format` (a copy of [../.clang-format](../.clang-format)) is the current layout; this folder holds the older 4-space one.
+The files here differ from it in many options; some are listed below.
 
 ## clang-format options
 
 | Option | Root file | This folder | Effect |
 |---|---|---|---|
-| `NamespaceIndentation` | `None` | `All` | everything inside a namespace is indented |
 | `SeparateDefinitionBlocks` | default (`Leave`) | `Always` | one blank line between function definitions |
 | `BreakBeforeBinaryOperators` | `None` | `NonAssignment` | long conditions break before `&&` and `\|\|` |
 
@@ -17,7 +16,6 @@ Both files share these settings:
 
 - enums never on one line (`AllowShortEnumsOnASingleLine: false`)
 - Allman braces
-- 4 spaces
 - 120 columns
 - `Cpp11BracedListStyle: false`
 - leading-comma constructor initializers

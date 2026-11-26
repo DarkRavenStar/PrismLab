@@ -11,8 +11,8 @@
 //   if (m != nullptr && m->m_Version != 0)
 //   {
 //       SDL_Texture* t = render::UpdateEditorPreview(preview, renderer, { .m_Version = m->m_Version, .m_Hlsl = &m->m_Hlsl,
-//                                                                         .m_Params = &m->m_Params });
-//       slot.m_Texture = reinterpret_cast<u64>(t); slot.m_Width = slot.m_Height = render::EDITOR_PREVIEW_SIZE;
+//                                                                         .m_Parameters = &m->m_Parameters });
+//       slot.m_TextureId = reinterpret_cast<u64>(t); slot.m_Width = slot.m_Height = render::EDITOR_PREVIEW_SIZE;
 //   }
 #pragma once
 
@@ -37,7 +37,7 @@ namespace render
 	{
 		u64 m_Version = 0; // editor::MaterialResult::m_Version
 		const std::string* m_Hlsl = nullptr; // MaterialResult::m_Hlsl (EmitHlsl text, swatch entry included)
-		const std::vector<f32>* m_Parameters = nullptr; // MaterialResult::m_Params, 4 floats per slot
+		const std::vector<f32>* m_Parameters = nullptr; // MaterialResult::m_Parameters, 4 floats per slot
 		MeshShape m_Shape = MeshShape::SPHERE;
 		f32 m_Yaw = 0.0f; // radians, e.g. driven by the panel's mouse drag
 	};

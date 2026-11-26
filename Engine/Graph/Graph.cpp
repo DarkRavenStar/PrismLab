@@ -364,7 +364,7 @@ namespace graph
 
 		// Undo and redo write rows back from the records; the same functions run for the first "do" where possible.
 		// ApplyGraphChange is the GRAPH_CHANGES domain's m_Apply: REVERT undoes one change, APPLY redoes it. Both bump
-		// structureVersion (or dataVersion for SET_NODE_DATA), so the topologicalOrder cache notices undo and redo too.
+		// m_StructureVersion (or m_DataVersion for SET_NODE_DATA), so the topological order cache notices undo and redo too.
 		undo::UndoError ApplyGraphChange(
 			void* context,
 			const undo::UndoHistory& history,
@@ -550,7 +550,7 @@ namespace graph
 			return false;
 		}
 
-		// Called by TopologicalOrder when builtVersion != structureVersion (the version counter is what makes the cache lazy).
+		// Called by TopologicalOrder when m_BuiltVersion != m_StructureVersion (the version counter is what makes the cache lazy).
 		// Kahn's algorithm. Ready nodes wait in a min-heap of slot indices, so the order depends only on which nodes and
 		// links exist, never on list order or insertion history (undo then redo yields the same order).
 		// Benchmark "topologicalOrder" and "validate" (GraphBench.cpp) time this function.

@@ -6,7 +6,7 @@
 //
 // USAGE (renderer side): `const editor::MaterialResult* m = workspace.m_Document->Material();` after DrawWorkspace; when
 // m->m_Version changed, rebuild the preview pipeline from m->m_Hlsl and upload m->m_Parameters as the material constant buffer
-// (Source/Material/README.md "Shader API"). While m->m_Ok is false the fields are the last good compile.
+// (Source/Material/README.md "Shader API"). While m->m_IsOk is false the fields are the last good compile.
 #pragma once
 
 #include <array>

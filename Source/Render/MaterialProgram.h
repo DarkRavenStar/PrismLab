@@ -10,11 +10,11 @@
 //   vertex   storage slot 0  instance records                                  register(t0, space0)
 // Texture slots: fragment set 2, sampled textures first: Texture2D g_Texture0..3 : register(t0..t3, space2) with
 // SamplerState g_Sampler0..3 : register(s0..s3, space2), declared as combined image samplers for SPIR-V. Generated HLSL
-// samples with prism_texture(slot, uv), declared ahead of it. The IR has no texture op yet (ImageTexture is still the checker
-// stub), so the contract is exercised by tests only.
+// samples with prism_texture(slot, uv), declared ahead of it. ImageTexture compiles to the IR's
+// texture op, which samples these slots.
 //
 // USAGE:
-//   material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = cacheDir });
+//   material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = cacheDir }, &jobSystem);
 //   render::MaterialProgram program;
 //   render::SubmitMaterial(program, device, *service, materialId, ir);   // returns at once
 //   while (render::PollMaterial(program) == render::MaterialProgramState::COMPILING) { /* draw with the last good one */ }

@@ -5,7 +5,7 @@
 //   std::string text;
 //   reflect::WriteJson(text, &transform, *reflect::TypeOf<Transform>(registry));
 //   reflect::JsonResult r = reflect::ReadJson(text, &transform, *type);
-//   if (!r.m_Ok) { printf("%s at offset %u\n", r.m_Message.c_str(), r.m_Offset); }
+//   if (!r.m_IsOk) { printf("%s at offset %u\n", r.m_Message.c_str(), r.m_Offset); }
 // Format: structs are objects keyed by field name, enums are value-name strings (numbers when no name matches),
 // arrays and vectors are arrays, floats use the shortest round-trip form. Reading ignores unknown keys and keeps
 // the current value of missing ones. TRANSIENT fields are neither written nor read.
