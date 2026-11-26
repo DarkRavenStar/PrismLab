@@ -19,34 +19,97 @@ namespace
 	constexpr f32 INSPECTOR_ROWS = 7.0f; // frame heights reserved under the tree for the inspector block
 	constexpr f32 MIN_TREE_ROWS = 8.0f; // text lines the tree keeps even in a short window
 	constexpr const char* DRAG_PAYLOAD_TYPE = "SCENE_NODE";
+	// The tree item of a row; the renamed row has its own, and with it its own open state.
+	constexpr const char* NODE_ROW_LABEL = "##node";
+	constexpr const char* RENAME_ROW_LABEL = "##rename";
 	constexpr f32 VISIBILITY_COLUMN_WIDTH = 28.0f;
 	constexpr f32 ROOT_DROP_MIN_HEIGHT = 24.0f;
 
 	using scene::NO_ROW;
 	using scene::NodeHandle;
 
-	// Children lists of the rows (first child / next sibling), rebuilt every frame the tree is drawn: two arrays, O(rows).
-	struct TreeLinks
+	// The child links of the rows (first child / next sibling): two arrays, O(rows), rebuilt when the scene rows changed.
+	void BuildTreeLinks(editor::OutlinerTree& tree, const scene::SceneTables& sceneTables)
 	{
-		std::vector<u32> m_FirstChild;
-		std::vector<u32> m_NextSibling;
-		u32 m_FirstRoot = NO_ROW;
-	};
-
-	TreeLinks BuildTreeLinks(scene::SceneTables& sceneTables)
-	{
-		const u32 rowCount = scene::NodeCount(sceneTables);
-		TreeLinks links;
-		links.m_FirstChild.assign(rowCount, NO_ROW);
-		links.m_NextSibling.assign(rowCount, NO_ROW);
+		const u32 rowCount = static_cast<u32>(sceneTables.m_Parents.size());
+		tree.m_FirstChild.assign(rowCount, NO_ROW);
+		tree.m_NextSibling.assign(rowCount, NO_ROW);
+		tree.m_FirstRoot = NO_ROW;
 		for (u32 row = rowCount; row-- > 0;) // backwards, so siblings come out in row order
 		{
 			const u32 parent = sceneTables.m_Parents[row];
-			u32& head = parent == NO_ROW ? links.m_FirstRoot : links.m_FirstChild[parent];
-			links.m_NextSibling[row] = head;
+			u32& head = parent == NO_ROW ? tree.m_FirstRoot : tree.m_FirstChild[parent];
+			tree.m_NextSibling[row] = head;
 			head = row;
 		}
-		return links;
+	}
+
+	// Lists the lines top to bottom: a depth-first walk that does not enter closed nodes. The ImGui id stack follows the
+	// path of each node (its index, then its item label), so an open state is stored under the id of that path: a node
+	// that moves to another parent starts open again.
+	void ListTreeLines(editor::OutlinerPanel& panel)
+	{
+		editor::OutlinerTree& tree = panel.m_Tree;
+		const scene::SceneTables& sceneTables = panel.m_Scene;
+		const ImGuiStorage& openStates = *ImGui::GetStateStorage();
+		tree.m_Lines.clear();
+		u32 depth = 0;
+		u32 row = tree.m_FirstRoot;
+		while (row != NO_ROW)
+		{
+			const NodeHandle node = scene::HandleAt(sceneTables, row);
+			const char* label = node == panel.m_Renaming ? RENAME_ROW_LABEL : NODE_ROW_LABEL;
+			ImGui::PushID(static_cast<int>(node.m_Index));
+			const ImGuiID openStateId = ImGui::GetID(label);
+			// Open unless the user closed it.
+			const bool isOpen = tree.m_FirstChild[row] != NO_ROW && openStates.GetInt(openStateId, 1) != 0;
+			tree.m_Lines.push_back
+			({
+				.m_Row = row,
+				.m_Depth = depth,
+				.m_OpenStateId = openStateId,
+				.m_IsOpen = isOpen,
+			});
+			if (isOpen)
+			{
+				ImGui::PushID(label);
+				row = tree.m_FirstChild[row];
+				++depth;
+				continue;
+			}
+			ImGui::PopID();
+			// Back up past every last child, closing the two ids of each ancestor that is left.
+			while (tree.m_NextSibling[row] == NO_ROW && sceneTables.m_Parents[row] != NO_ROW)
+			{
+				row = sceneTables.m_Parents[row];
+				--depth;
+				ImGui::PopID();
+				ImGui::PopID();
+			}
+			row = tree.m_NextSibling[row];
+		}
+		tree.m_Renaming = panel.m_Renaming;
+		tree.m_AreLinesOutOfDate = false;
+		++tree.m_LineBuildCount;
+	}
+
+	// Brings the kept tree up to date: the links when the scene rows changed, the lines then and also when a node was
+	// opened or closed or another node is renamed. A frame without any of these costs three comparisons.
+	void UpdateTree(editor::OutlinerPanel& panel)
+	{
+		editor::OutlinerTree& tree = panel.m_Tree;
+		scene::NodeCount(panel.m_Scene); // flushes: the links are built from the current rows
+		const u64 structureVersion = panel.m_Scene.m_Runtime.m_StructureVersion;
+		if (tree.m_StructureVersion != structureVersion)
+		{
+			BuildTreeLinks(tree, panel.m_Scene);
+			tree.m_StructureVersion = structureVersion;
+			tree.m_AreLinesOutOfDate = true;
+		}
+		if (tree.m_AreLinesOutOfDate || tree.m_Renaming != panel.m_Renaming)
+		{
+			ListTreeLines(panel);
+		}
 	}
 
 	void SetStatus(editor::OutlinerPanel& panel, const char* text)
@@ -72,34 +135,27 @@ namespace
 		return "";
 	}
 
-	struct RowContext
+	// False once an edit has moved the scene rows after the tree was listed: its row numbers are stale until the next frame.
+	bool IsTreeCurrent(const editor::OutlinerPanel& panel)
 	{
-		editor::OutlinerPanel* m_Panel = nullptr;
-		const TreeLinks* m_Links = nullptr;
-		u32 m_DrawnRows = 0;
-	};
-
-	void DrawRow(RowContext& context, u32 row);
-
-	void DrawChildren(RowContext& context, u32 row)
-	{
-		for (u32 child = context.m_Links->m_FirstChild[row]; child != NO_ROW;
-			 child = context.m_Links->m_NextSibling[child])
-		{
-			DrawRow(context, child);
-		}
+		return panel.m_Tree.m_StructureVersion == panel.m_Scene.m_Runtime.m_StructureVersion;
 	}
 
-	void DrawRow(RowContext& context, u32 row)
+	void DrawRow(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line)
 	{
-		editor::OutlinerPanel& panel = *context.m_Panel;
 		scene::SceneTables& sceneTables = panel.m_Scene;
+		const u32 row = line.m_Row;
 		const NodeHandle node = scene::HandleAt(sceneTables, row);
-		const bool hasChildren = context.m_Links->m_FirstChild[row] != NO_ROW;
-		++context.m_DrawnRows;
+		const bool hasChildren = panel.m_Tree.m_FirstChild[row] != NO_ROW;
+		const f32 indent = ImGui::GetStyle().IndentSpacing * static_cast<f32>(line.m_Depth);
+		if (line.m_Depth > 0) // Indent(0) would mean one default step
+		{
+			ImGui::Indent(indent);
+		}
 		ImGui::PushID(static_cast<int>(node.m_Index));
-		ImGuiTreeNodeFlags flags =
-			ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen;
+		// The lines are a flat list, so no tree scope is pushed; the open state stays under the id of the node's path.
+		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth |
+			ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_NoTreePushOnOpen;
 		flags |= hasChildren ? 0 : ImGuiTreeNodeFlags_Leaf;
 		flags |= sceneTables.m_Runtime.m_IsSelected[row] ? ImGuiTreeNodeFlags_Selected : 0;
 		const bool isRenaming = panel.m_Renaming == node;
@@ -107,7 +163,8 @@ namespace
 		const ImVec2 rowCursor = ImGui::GetCursorScreenPos();
 		if (isRenaming)
 		{
-			isOpen = ImGui::TreeNodeEx("##rename", flags | ImGuiTreeNodeFlags_AllowOverlap, "%s", "");
+			ImGui::SetNextItemStorageID(line.m_OpenStateId);
+			isOpen = ImGui::TreeNodeEx(RENAME_ROW_LABEL, flags | ImGuiTreeNodeFlags_AllowOverlap, "%s", "");
 			ImGui::SameLine();
 			if (panel.m_ShouldFocusRename)
 			{
@@ -137,7 +194,8 @@ namespace
 			{
 				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 			}
-			isOpen = ImGui::TreeNodeEx("##node", flags, "%s", sceneTables.m_Names[row].c_str());
+			ImGui::SetNextItemStorageID(line.m_OpenStateId);
+			isOpen = ImGui::TreeNodeEx(NODE_ROW_LABEL, flags, "%s", sceneTables.m_Names[row].c_str());
 			if (isHidden)
 			{
 				ImGui::PopStyleColor();
@@ -151,14 +209,19 @@ namespace
 				editor::OutlinerBeginRename(panel, node);
 			}
 		}
+		if (hasChildren && isOpen != line.m_IsOpen)
+		{
+			panel.m_Tree.m_AreLinesOutOfDate = true; // opened or closed: listed again next frame
+		}
 		// Where the row is on screen: the cursor before the row and the width of the window's content area.
 		panel.m_RowRects.push_back({ .m_Node = node,
 									 .m_MinX = rowCursor.x,
 									 .m_MinY = rowCursor.y,
 									 .m_MaxX = ImGui::GetItemRectMax().x,
 									 .m_MaxY = rowCursor.y + ImGui::GetTextLineHeight() });
-		if (ImGui::BeginPopupContextItem("##context"))
+		if (IsTreeCurrent(panel) && ImGui::BeginPopupContextItem("##context"))
 		{
+			panel.m_ContextNode = node;
 			if (ImGui::MenuItem("Add child"))
 			{
 				editor::OutlinerAddNode(panel, node, "New node");
@@ -178,13 +241,13 @@ namespace
 			}
 			ImGui::EndPopup();
 		}
-		if (ImGui::BeginDragDropSource())
+		if (IsTreeCurrent(panel) && ImGui::BeginDragDropSource())
 		{
 			ImGui::SetDragDropPayload(DRAG_PAYLOAD_TYPE, &node, sizeof(node));
 			ImGui::TextUnformatted(sceneTables.m_Names[row].c_str());
 			ImGui::EndDragDropSource();
 		}
-		if (ImGui::BeginDragDropTarget())
+		if (IsTreeCurrent(panel) && ImGui::BeginDragDropTarget())
 		{
 			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE))
 			{
@@ -196,18 +259,68 @@ namespace
 			ImGui::EndDragDropTarget();
 		}
 		// The visibility toggle at the right edge of the row.
-		ImGui::SameLine(ImGui::GetWindowWidth() - VISIBILITY_COLUMN_WIDTH - ImGui::GetStyle().ScrollbarSize);
-		bool isVisible = sceneTables.m_IsVisible[row] != 0;
-		if (ImGui::Checkbox("##visible", &isVisible))
+		if (IsTreeCurrent(panel))
 		{
-			scene::EditSetVisible(sceneTables, panel.m_History, node, isVisible);
-		}
-		if (isOpen)
-		{
-			DrawChildren(context, row);
-			ImGui::TreePop();
+			ImGui::SameLine(ImGui::GetWindowWidth() - VISIBILITY_COLUMN_WIDTH - ImGui::GetStyle().ScrollbarSize);
+			bool isVisible = sceneTables.m_IsVisible[row] != 0;
+			if (ImGui::Checkbox("##visible", &isVisible))
+			{
+				scene::EditSetVisible(sceneTables, panel.m_History, node, isVisible);
+			}
 		}
 		ImGui::PopID();
+		if (line.m_Depth > 0)
+		{
+			ImGui::Unindent(indent);
+		}
+	}
+
+	void IncludeNodeLine(editor::OutlinerPanel& panel, NodeHandle node, ImGuiListClipper& clipper)
+	{
+		const u32 row = scene::RowOf(panel.m_Scene, node);
+		if (row == NO_ROW)
+		{
+			return;
+		}
+		for (size_t line = 0; line < panel.m_Tree.m_Lines.size(); ++line)
+		{
+			if (panel.m_Tree.m_Lines[line].m_Row == row)
+			{
+				clipper.IncludeItemByIndex(static_cast<int>(line));
+				return;
+			}
+		}
+	}
+
+	// Draws the lines in view. The renamed node, a dragged one and the one whose context menu is open are submitted
+	// wherever they are, because ImGui drops the text field, the drag preview or the menu of an item that is not.
+	void DrawTreeRows(editor::OutlinerPanel& panel)
+	{
+		UpdateTree(panel);
+		NodeHandle dragged;
+		if (const ImGuiPayload* payload = ImGui::GetDragDropPayload();
+			payload != nullptr && payload->IsDataType(DRAG_PAYLOAD_TYPE))
+		{
+			std::memcpy(&dragged, payload->Data, sizeof(dragged));
+		}
+		const NodeHandle heldNodes[] = { panel.m_Renaming, dragged, panel.m_ContextNode };
+		panel.m_ContextNode = {}; // set again by the row whose menu is still open
+		ImGuiListClipper clipper;
+		clipper.Begin(static_cast<int>(panel.m_Tree.m_Lines.size()));
+		for (const NodeHandle node : heldNodes)
+		{
+			IncludeNodeLine(panel, node, clipper);
+		}
+		while (clipper.Step())
+		{
+			for (int line = clipper.DisplayStart; line < clipper.DisplayEnd; ++line)
+			{
+				if (IsTreeCurrent(panel))
+				{
+					DrawRow(panel, panel.m_Tree.m_Lines[static_cast<size_t>(line)]);
+				}
+			}
+		}
 	}
 
 	void DrawToolbar(editor::OutlinerPanel& panel)
@@ -349,7 +462,7 @@ namespace editor
 		panel.m_Renaming = {};
 		panel.m_ModelKey = key;
 		panel.m_ModelInstanceCount = static_cast<u32>(model.m_Instances.size());
-		panel.m_SceneVersionSent = 0;
+		panel.m_TransformVersionSent = 0;
 		panel.m_Status = "scene from " + (key.empty() ? std::string("the built-in model") : key);
 		return true;
 	}
@@ -429,14 +542,8 @@ namespace editor
 	{
 		std::vector<NodeHandle> selection;
 		scene::CollectSelection(panel.m_Scene, selection);
-		for (NodeHandle node : selection)
-		{
-			scene::DestroyNode
-			(
-				panel.m_Scene,
-				node
-			); // a node already gone with an earlier subtree is skipped by the stale check
-		}
+		// One batch: a selected node inside another selected subtree goes with it, and the rows are flushed once.
+		scene::DestroyNodes(panel.m_Scene, selection);
 		if (!selection.empty())
 		{
 			scene::ClearHistory(panel.m_Scene, panel.m_History);
@@ -494,12 +601,14 @@ namespace editor
 		}
 		HandleShortcuts(panel);
 		DrawToolbar(panel);
-		ImGui::TextDisabled
-		(
-			"%u nodes, %u selected",
-			scene::NodeCount(panel.m_Scene),
-			scene::SelectionCount(panel.m_Scene)
-		);
+		const u32 nodeCount = scene::NodeCount(panel.m_Scene); // flushes
+		// Counting the selected rows is O(rows): only after an edit (every selection change counts as one).
+		if (panel.m_SelectionCountVersion != panel.m_Scene.m_Runtime.m_Version)
+		{
+			panel.m_SelectionCount = scene::SelectionCount(panel.m_Scene);
+			panel.m_SelectionCountVersion = panel.m_Scene.m_Runtime.m_Version;
+		}
+		ImGui::TextDisabled("%u nodes, %u selected", nodeCount, panel.m_SelectionCount);
 		if (!panel.m_Status.empty())
 		{
 			ImGui::SameLine();
@@ -516,13 +625,8 @@ namespace editor
 		if (ImGui::BeginChild("##tree", ImVec2(0.0f, treeHeight), ImGuiChildFlags_Borders))
 		{
 			panel.m_RowRects.clear();
-			const TreeLinks links = BuildTreeLinks(panel.m_Scene);
-			RowContext context = { .m_Panel = &panel, .m_Links = &links };
-			for (u32 root = links.m_FirstRoot; root != NO_ROW; root = links.m_NextSibling[root])
-			{
-				DrawRow(context, root);
-			}
-			panel.m_DrawnRowCount = context.m_DrawnRows;
+			DrawTreeRows(panel);
+			panel.m_DrawnRowCount = static_cast<u32>(panel.m_RowRects.size());
 			// The empty area below the tree: drop a row here to make it a root.
 			const f32 rest = std::max(ROOT_DROP_MIN_HEIGHT, ImGui::GetContentRegionAvail().y);
 			ImGui::InvisibleButton("##root-drop", ImVec2(-1.0f, rest));

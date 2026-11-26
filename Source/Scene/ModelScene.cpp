@@ -163,10 +163,22 @@ namespace scene
 			}
 			else if (runtime.m_WorldChanged[row])
 			{
-				render::SetTransform(instances, meshes, renderRow, runtime.m_Worlds[row]);
-				++stats.m_Updated;
+				runtime.m_MovedRenderRows.push_back(renderRow);
+				runtime.m_MovedWorlds.push_back(runtime.m_Worlds[row]);
 			}
 		}
+		// Applied after the walk: each moved row belongs to one node, so no add or remove above touches it.
+		stats.m_Updated = static_cast<u32>(runtime.m_MovedRenderRows.size());
+		render::SetTransforms
+		(
+			instances,
+			meshes,
+			runtime.m_MovedRenderRows.data(),
+			runtime.m_MovedWorlds.data(),
+			stats.m_Updated
+		);
+		runtime.m_MovedRenderRows.clear();
+		runtime.m_MovedWorlds.clear();
 		return stats;
 	}
 

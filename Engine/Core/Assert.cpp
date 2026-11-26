@@ -24,6 +24,9 @@ namespace core
 			std::abort();
 		}
 
+		// Process-wide on purpose, not a field of a context: CORE_ASSERT takes no context and has to report during static
+		// initialisation and on any thread, before an application has built one. Constant-initialised, so it is valid
+		// before any constructor runs. SetAssertHandler is not synchronised: call it while no other thread can assert.
 		AssertHandler g_AssertHandler = DefaultAssertHandler;
 	}  // namespace
 

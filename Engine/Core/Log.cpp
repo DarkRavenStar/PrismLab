@@ -15,6 +15,8 @@ namespace core
 	{
 		constexpr int LOG_LINE_CAPACITY = 1024;
 
+		// The one process-wide log: CORE_LOG_* takes no context, so a line logged before an application exists (or by the
+		// assert handler) needs a log that is already there. Constant-initialised. Code that is passed a context uses LogTo.
 		LogContext g_DefaultContext;
 
 		void DefaultSink(void*, LogLevel level, const char* message)

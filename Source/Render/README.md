@@ -34,6 +34,7 @@ render::RenderPreview(preview, rgba);
 For your own scene, fill a `MeshTable`, a `MaterialTable` and an `InstanceTable` with `AddMesh`, `AddMaterial` and `AddInstance`.
 Make a `CullView` with `MakeCullView(viewProj, cameraPosition, farDistance, pass)` and call `RenderScene` with a `Renderer`.
 Only dirty rows of the instance table go to the GPU, and `SetTransform` marks them.
+In Visual Studio and VS Code (`cppvsdbg`), [scenetables.natvis](scenetables.natvis) shows an `InstanceTable` as one line per instance.
 Tests and tools can run without a host: `PrepareDrawStream` gives the `DrawList`, and `RunDrawList(stream, sink)` decodes it into `SetPipeline / SetMesh / Draw` calls.
 
 Command line, with no window and no input. Windows needs the Vulkan SDK for DXC when the shaders are built:

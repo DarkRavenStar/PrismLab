@@ -61,11 +61,30 @@ namespace scene
 			runtime.m_FreeSlots.push_back(slot);
 		}
 
+		// Destroys one row: its handle goes stale at once and its InstanceTable row is queued for removal; the row itself
+		// goes at the next flush.
+		void MarkRowDead(SceneRuntime& runtime, u32 row)
+		{
+			runtime.m_IsDead[row] = 1;
+			FreeSlot(runtime, runtime.m_Slots[row]);
+			if (runtime.m_RenderRows[row] != NO_LINK)
+			{
+				runtime.m_RemovedRenderRows.push_back(runtime.m_RenderRows[row]);
+			}
+		}
+
+		// An edit that can change what is drawn: both counters move.
+		void CountTransformEdit(SceneRuntime& runtime)
+		{
+			++runtime.m_Version;
+			++runtime.m_TransformVersion;
+		}
+
 		void Touch(SceneTables& scene, u32 row)
 		{
 			scene.m_Runtime.m_LocalDirty[row] = 1;
 			scene.m_Runtime.m_HasDirtyRows = true;
-			++scene.m_Runtime.m_Version;
+			CountTransformEdit(scene.m_Runtime);
 		}
 
 		// out[newRow[r]] = in[r] for the rows that survive.
@@ -161,7 +180,7 @@ namespace scene
 		{
 			scene.m_Runtime.m_HasDirtyRows = false;
 			scene.m_Runtime.m_HasChangedRows = true;
-			++scene.m_Runtime.m_Version;
+			CountTransformEdit(scene.m_Runtime);
 		}
 
 		void ResetRuntimeColumns(SceneRuntime& runtime, u32 rowCount)
@@ -219,7 +238,7 @@ namespace scene
 		runtime.m_IsDead.push_back(0);
 		runtime.m_IsStructureDirty = true;
 		runtime.m_HasDirtyRows = true;
-		++runtime.m_Version;
+		CountTransformEdit(runtime);
 		return handle;
 	}
 
@@ -283,30 +302,79 @@ namespace scene
 			return;
 		}
 		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
-		runtime.m_IsDead[firstRow] = 1;
-		FreeSlot(runtime, runtime.m_Slots[firstRow]);
-		if (runtime.m_RenderRows[firstRow] != NO_LINK)
-		{
-			runtime.m_RemovedRenderRows.push_back(runtime.m_RenderRows[firstRow]);
-		}
+		MarkRowDead(runtime, firstRow);
 		u32 deadCount = 1;
 		for (u32 row = firstRow + 1; row < rowCount; ++row)
 		{
 			const u32 parent = scene.m_Parents[row];
 			if (parent != NO_ROW && runtime.m_IsDead[parent])
 			{
-				runtime.m_IsDead[row] = 1;
-				FreeSlot(runtime, runtime.m_Slots[row]);
-				if (runtime.m_RenderRows[row] != NO_LINK)
-				{
-					runtime.m_RemovedRenderRows.push_back(runtime.m_RenderRows[row]);
-				}
+				MarkRowDead(runtime, row);
 				++deadCount;
 			}
 		}
 		runtime.m_DeadCount += deadCount;
 		runtime.m_IsStructureDirty = true;
-		++runtime.m_Version;
+		CountTransformEdit(runtime);
+	}
+
+	void DestroyNodes(SceneTables& scene, std::span<const NodeHandle> nodes)
+	{
+		FlushStructure(scene);
+		SceneRuntime& runtime = scene.m_Runtime;
+		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
+		const u32 nodeCount = static_cast<u32>(nodes.size());
+		// Per row: the first entry of `nodes` that is the row or one of its ancestors (the call of DestroyNode that
+		// would take it), nodeCount for a row that stays.
+		std::vector<u32> owners(rowCount, nodeCount);
+		for (u32 index = 0; index < nodeCount; ++index)
+		{
+			const u32 row = RowOfNoFlush(runtime, nodes[index]);
+			if (row != NO_ROW)
+			{
+				owners[row] = std::min(owners[row], index);
+			}
+		}
+		// Parents are in earlier rows, so one forward pass hands every owner down its subtree.
+		std::vector<u32> ownerStarts(static_cast<size_t>(nodeCount) + 1, 0);
+		u32 deadCount = 0;
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			const u32 parent = scene.m_Parents[row];
+			if (parent != NO_ROW)
+			{
+				owners[row] = std::min(owners[row], owners[parent]);
+			}
+			if (owners[row] != nodeCount)
+			{
+				++ownerStarts[owners[row] + 1];
+				++deadCount;
+			}
+		}
+		if (deadCount == 0)
+		{
+			return;
+		}
+		// Counting sort by owner, rows ascending inside one: the order one DestroyNode after the other frees them in.
+		for (u32 index = 1; index <= nodeCount; ++index)
+		{
+			ownerStarts[index] += ownerStarts[index - 1];
+		}
+		std::vector<u32> deadRows(deadCount);
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			if (owners[row] != nodeCount)
+			{
+				deadRows[ownerStarts[owners[row]]++] = row;
+			}
+		}
+		for (u32 row : deadRows)
+		{
+			MarkRowDead(runtime, row);
+		}
+		runtime.m_DeadCount += deadCount;
+		runtime.m_IsStructureDirty = true;
+		CountTransformEdit(runtime);
 	}
 
 	void FlushStructure(SceneTables& scene)
@@ -430,7 +498,7 @@ namespace scene
 		runtime.m_LevelStarts = std::move(levelStarts);
 		runtime.m_DeadCount = 0;
 		runtime.m_IsStructureDirty = false;
-		++runtime.m_Version;
+		CountTransformEdit(runtime);
 		++runtime.m_StructureVersion;
 	}
 
@@ -467,6 +535,7 @@ namespace scene
 		runtime.m_HasChangedRows = false;
 		runtime.m_DeadCount = 0;
 		runtime.m_Version = version;
+		++runtime.m_TransformVersion;
 		++runtime.m_StructureVersion;
 	}
 
@@ -808,7 +877,7 @@ namespace scene
 	{
 		std::fill(scene.m_Runtime.m_LocalDirty.begin(), scene.m_Runtime.m_LocalDirty.end(), u8{ 1 });
 		scene.m_Runtime.m_HasDirtyRows = true;
-		++scene.m_Runtime.m_Version;
+		CountTransformEdit(scene.m_Runtime);
 	}
 
 	const core::Affine& WorldOf(SceneTables& scene, NodeHandle node)
@@ -953,7 +1022,7 @@ namespace scene
 		runtime.m_IsStructureDirty = true;
 		runtime.m_HasDirtyRows = true;
 		runtime.m_HasChangedRows = false;
-		++runtime.m_Version;
+		CountTransformEdit(runtime);
 		FlushStructure(scene);
 		return CheckInvariants(scene);
 	}

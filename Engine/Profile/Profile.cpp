@@ -20,7 +20,8 @@ namespace profile
 {
 	namespace
 	{
-		// One recorded zone. A flat array of these is the whole recorder; in the debugger, g_Zones,g_ZoneCapacity shows it.
+		// One recorded zone. A flat array of these is the whole recording; in the debugger,
+		// g_ZoneRecorder.m_Zones,[g_ZoneRecorder.m_ZoneCapacity] shows it.
 		struct RecordedZone
 		{
 			const char* m_Name;
@@ -28,23 +29,30 @@ namespace profile
 			u64 m_DurationMicroseconds;
 		};
 
-		RecordedZone* g_Zones = nullptr;
-		u32 g_ZoneCapacity = 0;
-		// u64, so the slot counter cannot wrap back into the array however long a collection runs (a u32 did after 2^32 zones
-		// and overwrote early slots).
-		std::atomic<u64> g_ZoneCount{ 0 };
-		std::atomic<u32> g_DroppedZoneCount{ 0 };
-		// Threads inside RecordZone right now. EndZoneStatistics waits for it to reach zero before it frees g_Zones: the switch
-		// is turned off first, so a recorder that enters afterwards sees "off" and leaves (the store-load pairing below).
-		std::atomic<u32> g_ActiveRecorderCount{ 0 };
+		struct ZoneRecorder
+		{
+			RecordedZone* m_Zones = nullptr;
+			u32 m_ZoneCapacity = 0;
+			// u64, so the slot counter cannot wrap back into the array however long a collection runs (a u32 did after 2^32
+			// zones and overwrote early slots).
+			std::atomic<u64> m_ZoneCount{ 0 };
+			std::atomic<u32> m_DroppedZoneCount{ 0 };
+			// Threads inside RecordZone right now. EndZoneStatistics waits for it to reach zero before it frees m_Zones: the
+			// switch is turned off first, so a recorder that enters afterwards sees "off" and leaves (the store-load pairing
+			// below).
+			std::atomic<u32> m_ActiveRecorderCount{ 0 };
+		};
+
+		// One per process, not passed down: PROFILE_ZONE and the job system record from any thread with no context at hand.
+		ZoneRecorder g_ZoneRecorder;
 
 		const std::chrono::steady_clock::time_point g_ClockOrigin = std::chrono::steady_clock::now();
 
 		// Zones written so far, capped at the capacity (claimed slots beyond it were dropped).
-		u32 RecordedZoneCount()
+		u32 RecordedZoneCount(const ZoneRecorder& recorder)
 		{
-			const u64 count = g_ZoneCount.load(std::memory_order_acquire);
-			return count < g_ZoneCapacity ? static_cast<u32>(count) : g_ZoneCapacity;
+			const u64 count = recorder.m_ZoneCount.load(std::memory_order_acquire);
+			return count < recorder.m_ZoneCapacity ? static_cast<u32>(count) : recorder.m_ZoneCapacity;
 		}
 
 		// Numerator of the percentile SummarizeZones reports beside the median, over 100.
@@ -124,7 +132,7 @@ namespace profile
 
 	u32 DroppedZoneCount()
 	{
-		return g_DroppedZoneCount.load();
+		return g_ZoneRecorder.m_DroppedZoneCount.load();
 	}
 
 	bool BeginZoneStatistics(u32 zoneCapacity)
@@ -133,14 +141,16 @@ namespace profile
 		{
 			return false;
 		}
-		g_Zones = static_cast<RecordedZone*>(std::calloc(zoneCapacity ? zoneCapacity : 1, sizeof(RecordedZone)));
-		if (g_Zones == nullptr)
+		ZoneRecorder& recorder = g_ZoneRecorder;
+		recorder.m_Zones =
+			static_cast<RecordedZone*>(std::calloc(zoneCapacity ? zoneCapacity : 1, sizeof(RecordedZone)));
+		if (recorder.m_Zones == nullptr)
 		{
 			return false;
 		}
-		g_ZoneCapacity = zoneCapacity;
-		g_ZoneCount.store(0);
-		g_DroppedZoneCount.store(0);
+		recorder.m_ZoneCapacity = zoneCapacity;
+		recorder.m_ZoneCount.store(0);
+		recorder.m_DroppedZoneCount.store(0);
 		detail::g_IsCollectingZoneStatistics.store(true, std::memory_order_seq_cst);
 		return true;
 	}
@@ -151,15 +161,16 @@ namespace profile
 		{
 			return false;
 		}
-		// A recorder that read "on" before the exchange is counted in g_ActiveRecorderCount (it counts itself before it
-		// reads the switch, both seq_cst), so once the count is zero no thread can still write into g_Zones.
-		while (g_ActiveRecorderCount.load(std::memory_order_seq_cst) != 0)
+		// A recorder that read "on" before the exchange is counted in m_ActiveRecorderCount (it counts itself before it
+		// reads the switch, both seq_cst), so once the count is zero no thread can still write into m_Zones.
+		ZoneRecorder& recorder = g_ZoneRecorder;
+		while (recorder.m_ActiveRecorderCount.load(std::memory_order_seq_cst) != 0)
 		{
 			std::this_thread::yield();
 		}
-		std::free(g_Zones);
-		g_Zones = nullptr;
-		g_ZoneCapacity = 0;
+		std::free(recorder.m_Zones);
+		recorder.m_Zones = nullptr;
+		recorder.m_ZoneCapacity = 0;
 		return true;
 	}
 
@@ -169,15 +180,17 @@ namespace profile
 		{
 			return 0;
 		}
-		const u32 eventCount = RecordedZoneCount();
+		const ZoneRecorder& recorder = g_ZoneRecorder;
+		const u32 eventCount = RecordedZoneCount(recorder);
 		std::vector<ZoneDuration> durations;
 		durations.reserve(eventCount);
 		for (u32 i = 0; i < eventCount; ++i)
 		{
-			if (g_Zones[i].m_Name != nullptr) // a slot taken but not written yet holds no name
+			const RecordedZone& zone = recorder.m_Zones[i];
+			if (zone.m_Name != nullptr) // a slot taken but not written yet holds no name
 			{
-				durations.push_back(ZoneDuration{ .m_Name = g_Zones[i].m_Name,
-												  .m_DurationMicroseconds = g_Zones[i].m_DurationMicroseconds });
+				durations.push_back(ZoneDuration{ .m_Name = zone.m_Name,
+												  .m_DurationMicroseconds = zone.m_DurationMicroseconds });
 			}
 		}
 		std::sort
@@ -270,21 +283,22 @@ namespace profile
 
 	void RecordZone(const char* name, u64 startMicroseconds, u64 durationMicroseconds)
 	{
-		g_ActiveRecorderCount.fetch_add(1, std::memory_order_seq_cst);
+		ZoneRecorder& recorder = g_ZoneRecorder;
+		recorder.m_ActiveRecorderCount.fetch_add(1, std::memory_order_seq_cst);
 		if (detail::g_IsCollectingZoneStatistics.load(std::memory_order_seq_cst))
 		{
-			const u64 slot = g_ZoneCount.fetch_add(1, std::memory_order_relaxed);
-			if (slot < g_ZoneCapacity)
+			const u64 slot = recorder.m_ZoneCount.fetch_add(1, std::memory_order_relaxed);
+			if (slot < recorder.m_ZoneCapacity)
 			{
-				g_Zones[slot] = RecordedZone{ .m_Name = name,
-											  .m_StartMicroseconds = startMicroseconds,
-											  .m_DurationMicroseconds = durationMicroseconds };
+				recorder.m_Zones[slot] = RecordedZone{ .m_Name = name,
+													   .m_StartMicroseconds = startMicroseconds,
+													   .m_DurationMicroseconds = durationMicroseconds };
 			}
 			else
 			{
-				g_DroppedZoneCount.fetch_add(1, std::memory_order_relaxed);
+				recorder.m_DroppedZoneCount.fetch_add(1, std::memory_order_relaxed);
 			}
 		}
-		g_ActiveRecorderCount.fetch_sub(1, std::memory_order_release);
+		recorder.m_ActiveRecorderCount.fetch_sub(1, std::memory_order_release);
 	}
 } // namespace profile

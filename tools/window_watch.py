@@ -12,6 +12,9 @@ descendant wsl.exe was seen during the run (the bridge is not our child, so with
 The bridge's own "Input Capture Window" never counts, and toolchains.invoke unsets DISPLAY and WAYLAND_DISPLAY for WSL runs.
 Ancestors of the watching process (the host application, the terminal, the shell) and unrelated processes never count:
 their windows are listed as "other" (the host application's own window once was reported as a child's).
+Windows reuses process ids and a process keeps the id of its parent after that parent has exited, so a process joins the
+descendants only when it did not start before the process that now holds its parent id (another program's game window once
+was reported as ours this way).
 Windows that were already open at the start are ignored. check.py uses WindowWatcher for its "windows" step.
 Exit code of the command line form = the command's exit code, or 99 when a culprit window appeared and the command passed.
 Windows only; on other systems the watcher reports nothing.
@@ -34,6 +37,7 @@ INVALID_HANDLE = (1 << (8 * struct.calcsize("P"))) - 1  # INVALID_HANDLE_VALUE a
 WSLG_BRIDGE_TITLES = ("Input Capture Window",)  # the bridge's own helper window, shown whenever a WSL session starts; not a Linux app
 WSL_LAUNCHER_NAMES = ("wsl.exe", "wslhost.exe", "wslrelay.exe")  # our own children that start a Linux session
 MAX_PATH_CHARS = 1024
+FILETIME_HIGH_SHIFT = 32  # bits of the low word of a FILETIME
 
 if IS_WINDOWS:
     import ctypes
@@ -68,6 +72,22 @@ if IS_WINDOWS:
     kernel32.Process32FirstW.restype = wintypes.BOOL
     kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
     kernel32.Process32NextW.restype = wintypes.BOOL
+    kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    kernel32.GetProcessTimes.restype = wintypes.BOOL
+
+
+def creation_time(pid):
+    """Start time of a running process in Windows file time units, or None when it cannot be read (exited, access denied)."""
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return None
+    created, exited, kernel_time, user_time = (wintypes.FILETIME() for _ in range(4))
+    read = kernel32.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited), ctypes.byref(kernel_time),
+                                    ctypes.byref(user_time))
+    kernel32.CloseHandle(handle)
+    if not read:
+        return None
+    return (created.dwHighDateTime << FILETIME_HIGH_SHIFT) | created.dwLowDateTime
 
 
 def process_table():
@@ -96,9 +116,15 @@ def ancestors_of(table, pid):
     return found
 
 
-def descendants_of(table, root_pid, known=None):
+def descendants_of(table, root_pid, known=None, started=None, start_time_of=None):
     """Pids below `root_pid`, plus `known` ones whose process may have exited (their children can live on).
-    Ancestors of root_pid are never added: a process that is both listed as a child and an ancestor is a reused pid."""
+    Ancestors of root_pid are never added: a process that is both listed as a child and an ancestor is a reused pid.
+    `start_time_of(pid)` returns a start time or None; `started` keeps the times of the members between calls. A process
+    that started before its listed parent is not a child of it (its real parent exited and the id was reused); when
+    either time is unknown the process counts as a child."""
+    started = {} if started is None else started
+    if start_time_of and root_pid not in started:
+        started[root_pid] = start_time_of(root_pid)
     below = dict(known or {root_pid: None})
     below[root_pid] = None
     barred = ancestors_of(table, root_pid)
@@ -107,6 +133,12 @@ def descendants_of(table, root_pid, known=None):
         changed = False
         for pid, (parent, _) in table.items():
             if parent in below and pid not in below and pid not in barred:
+                if start_time_of:
+                    child_start = start_time_of(pid)
+                    parent_start = started.get(parent)
+                    if child_start is not None and parent_start is not None and child_start < parent_start:
+                        continue
+                    started[pid] = child_start
                 below[pid] = parent
                 changed = True
     return below
@@ -145,6 +177,21 @@ def selftest():
     cyclic = dict(table)
     cyclic[1] = (12, "host.exe")
     assert 1 not in descendants_of(cyclic, 10), "an ancestor joined the descendants"
+    # Process 30 lists 11 as its parent but started before 11 did: 11 is a reused id, so 30 and its child 31 stay out.
+    reused = dict(table)
+    reused[30] = (11, "launcher.exe")
+    reused[31] = (30, "game.exe")
+    start_times = {10: 100, 11: 200, 12: 300, 13: 300, 30: 50, 31: 400}
+    started = {}
+    assert set(descendants_of(reused, 10, started=started, start_time_of=start_times.get)) == {10, 11, 12, 13}
+    # A member that has exited keeps its recorded time, so a later pass still judges its children by it.
+    del reused[11]
+    known = {10: None, 11: 10}
+    assert 30 not in descendants_of(reused, 10, known, started, start_times.get), "an older process joined an exited child"
+    reused[32] = (11, "child.exe")
+    start_times[32] = 500
+    assert 32 in descendants_of(reused, 10, known, started, start_times.get), "a real child of an exited member was lost"
+    assert 30 in descendants_of(reused, 10, known, {}, lambda pid: None), "unknown times must count as a child"
     print("window_watch selftest ok")
     return 0
 
@@ -207,6 +254,7 @@ class WindowWatcher:
         # pid -> parent pid of every process seen below root_pid; survives the child exiting (its own children may live on),
         # but an entry is dropped when a live process with that pid has another parent (the pid was reused).
         self._children = {self.root_pid: None}
+        self._started = {}  # pid -> start time of the members of _children
 
     def start(self):
         if not IS_WINDOWS:
@@ -233,7 +281,8 @@ class WindowWatcher:
         for pid in [p for p, parent in self._children.items()
                     if p != self.root_pid and p in table and table[p][0] != parent]:
             del self._children[pid]  # the pid was reused by a process with another parent
-        self._children = descendants_of(table, self.root_pid, self._children)
+            self._started.pop(pid, None)
+        self._children = descendants_of(table, self.root_pid, self._children, self._started, creation_time)
         if any(name.lower() in WSL_LAUNCHER_NAMES for pid, (_, name) in table.items() if pid in self._children):
             self._has_wsl_child = True
         for hwnd, (pid, title, klass, width, height) in visible_windows().items():

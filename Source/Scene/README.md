@@ -118,6 +118,7 @@ It stays valid when rows move and goes stale when the node is destroyed.
 
 Rows move only in `FlushStructure`, which every row reader calls first.
 `CreateNode` appends, `SetParent` edits the parent column, and `DestroyNode` marks the subtree.
+`DestroyNodes` destroys many nodes with one flush, in the order `DestroyNode` would take them one by one.
 The flush then removes dead rows and counting-sorts by depth in O(rows).
 A flush with nothing to do costs one flag test.
 

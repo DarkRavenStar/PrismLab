@@ -9,6 +9,16 @@ if(PRISMLAB_BUILD_TESTS)
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
     engine_add_tests(prismlab_render_draw_list_allocation_tests SOURCES ViewerDrawListAllocationTests.cpp LIBS prismlab::render_core)
 
+    # The debugger views (framegraph.natvis, scenetables.natvis): well-formed, in the schema subset the project's views use.
+    # Whether they read right is checked by hand in a debugger.
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(
+        NAME prismlab_render_natvis
+        COMMAND "${Python3_EXECUTABLE}" -I "${ENGINE_DIR}/Entity/Tests/Generated/check_natvis.py"
+                "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/FrameGraph/framegraph.natvis"
+                "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/scenetables.natvis"
+    )
+
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
     engine_add_benchmark(prismlab_render_dod_parallel_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/bench/DodParallelBench.cpp LIBS prismlab::render_core)
 endif()

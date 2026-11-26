@@ -274,6 +274,53 @@ TEST_CASE("HandlesGoStaleOnDestroyAndSlotsAreReused")
 	CHECK(again.m_Generation > 1);
 }
 
+TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
+{
+	Random random;
+	SceneTables batch = NewTestScene();
+	const std::vector<NodeHandle> nodes = BuildRandomScene(batch, random, 300);
+	FlushStructure(batch);
+	for (u32 row = 0; row < batch.m_Parents.size(); ++row)
+	{
+		batch.m_Runtime.m_RenderRows[row] = row; // stand-ins for extracted rows: the removal list records them
+	}
+	SceneTables oneByOne = batch; // the same rows and handles
+
+	// Unordered picks, so descendants come before ancestors too; then a repeated and a null handle.
+	std::vector<NodeHandle> doomed;
+	for (u32 pick = 0; pick < 40; ++pick)
+	{
+		doomed.push_back(nodes[random.Below(static_cast<u32>(nodes.size()))]);
+	}
+	doomed.push_back(doomed.front());
+	doomed.push_back({});
+
+	const u64 structureVersion = batch.m_Runtime.m_StructureVersion;
+	DestroyNodes(batch, doomed);
+	FlushStructure(batch);
+	for (NodeHandle node : doomed)
+	{
+		DestroyNode(oneByOne, node);
+	}
+	FlushStructure(oneByOne);
+
+	CHECK(batch.m_Runtime.m_StructureVersion == structureVersion + 1);
+	CHECK(batch.m_Parents.size() < nodes.size());
+	CHECK(batch.m_Parents == oneByOne.m_Parents);
+	CHECK(batch.m_Names == oneByOne.m_Names);
+	CHECK(batch.m_Runtime.m_Slots == oneByOne.m_Runtime.m_Slots);
+	CHECK(batch.m_Runtime.m_SlotGenerations == oneByOne.m_Runtime.m_SlotGenerations);
+	CHECK(batch.m_Runtime.m_FreeSlots == oneByOne.m_Runtime.m_FreeSlots);
+	CHECK(batch.m_Runtime.m_RemovedRenderRows == oneByOne.m_Runtime.m_RemovedRenderRows);
+	const SceneCheck check = CheckInvariants(batch);
+	CHECK_MESSAGE(check.m_IsValid, check.m_Message.c_str());
+
+	// Nothing left to take: no edit is counted.
+	const u64 version = batch.m_Runtime.m_Version;
+	DestroyNodes(batch, doomed);
+	CHECK(batch.m_Runtime.m_Version == version);
+}
+
 // ------------------------------------------------------------------------------------------------ propagation
 TEST_CASE("PropagationMatchesTheSerialReferenceInlineAndWithWorkers")
 {
@@ -381,6 +428,52 @@ TEST_CASE("SelectionFollowsRowsThroughReorders")
 	CHECK(IsSelected(scene, nodes[3]));
 	ClearSelection(scene);
 	CHECK(SelectionCount(scene) == 0);
+}
+
+TEST_CASE("TransformVersionIgnoresSelectionAndNames")
+{
+	SceneTables scene = NewTestScene();
+	const NodeHandle parent = CreateNode(scene, { .m_Name = "parent" });
+	const NodeHandle child = CreateNode(scene, { .m_Parent = parent, .m_Name = "child" });
+	UpdateTransformsSerial(scene);
+	const SceneRuntime& runtime = scene.m_Runtime;
+
+	// The viewer link re-exports the matrices when this moves: a selection or a rename must leave it alone.
+	u64 version = runtime.m_Version;
+	u64 transformVersion = runtime.m_TransformVersion;
+	SetSelected(scene, child, true);
+	ClearSelection(scene);
+	CHECK(SetName(scene, child, "renamed"));
+	UpdateTransformsSerial(scene);
+	CHECK(runtime.m_TransformVersion == transformVersion);
+	CHECK(runtime.m_Version > version);
+
+	// Every edit that changes what ExportInstanceWorlds returns moves it.
+	auto isCounted = [&]()
+	{
+		const bool isTransformCounted = runtime.m_TransformVersion > transformVersion;
+		const bool isEditCounted = runtime.m_Version > version;
+		version = runtime.m_Version;
+		transformVersion = runtime.m_TransformVersion;
+		return isTransformCounted && isEditCounted;
+	};
+	isCounted(); // takes the current numbers
+	CHECK(SetLocal(scene, child, {}));
+	CHECK(isCounted());
+	UpdateTransformsSerial(scene);
+	CHECK(isCounted());
+	CHECK(SetVisible(scene, parent, false));
+	CHECK(isCounted());
+	MarkAllDirty(scene);
+	CHECK(isCounted());
+	CHECK(SetParent(scene, child, {}) == SceneResult::OK);
+	CHECK(isCounted());
+	FlushStructure(scene);
+	CHECK(isCounted());
+	DestroyNode(scene, child);
+	CHECK(isCounted());
+	ClearScene(scene);
+	CHECK(isCounted());
 }
 
 // ------------------------------------------------------------------------------------------------ reflection
@@ -845,6 +938,9 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 	const u32 parentRow = scene.m_Runtime.m_RenderRows[RowOf(scene, handles[0])];
 	REQUIRE(parentRow != NO_LINK);
 	CHECK(instances.m_WorldFromLocal[parentRow].m_Values[3] == 10.0f);
+	// The moved rows went through the batch scratch of the scene: it holds their capacity and is empty again.
+	CHECK(scene.m_Runtime.m_MovedWorlds.capacity() >= 2);
+	CHECK(scene.m_Runtime.m_MovedRenderRows.empty());
 
 	// Hiding the parent hides the child too: both rows go back; showing adds them again.
 	SetVisible(scene, handles[0], false);

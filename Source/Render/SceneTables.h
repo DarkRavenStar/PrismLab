@@ -138,6 +138,7 @@ namespace render
 		std::vector<u32> m_PassMask; // 0 = row is free (or hidden)
 		std::vector<core::Affine> m_WorldFromLocal;
 		std::vector<u32> m_Mesh; // index into MeshTable::m_Pool
+		std::vector<u32> m_MeshGeneration; // generation of that mesh handle: tells a removed mesh from its slot's next one
 		std::vector<u32> m_Material; // index into MaterialTable::m_Pool
 		std::vector<u32> m_FreeRows;
 		DirtyRows m_DirtyRows;
@@ -159,9 +160,11 @@ namespace render
 	// Returns the row, or INVALID_ROW when the mesh handle is stale. Rows stay put until RemoveInstance frees them.
 	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc);
 	void RemoveInstance(InstanceTable& table, u32 row);
+	// Skips a row that is out of range or free, and a row whose mesh was removed (stale handle): the row keeps its old
+	// transform and bounds. A row index carries no generation, so a row that was freed and handed out again is written.
 	void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal);
-	// The same for `count` rows at once: rows[i] gets worldFromLocal[i]. Same result as `count` SetTransform calls (rows that are
-	// out of range or free are skipped); the bounds of up to 64 rows are computed together with core::TransformSpheres.
+	// The same for `count` rows at once: rows[i] gets worldFromLocal[i]. Same result as `count` SetTransform calls (the same
+	// rows are skipped); the bounds of up to 64 rows are computed together with core::TransformSpheres.
 	void SetTransforms(
 		InstanceTable& table,
 		const MeshTable& meshes,

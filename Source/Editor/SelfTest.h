@@ -4,10 +4,46 @@
 // delete and undo are exercised headless. Each step checks the document or canvas state afterwards.
 #pragma once
 
+#include <string>
+
 #include "Editor/Workspace.h"
 
 namespace editor
 {
+	// What a canvas test remembers between its input frames and its check.
+	struct SelfTestCaseMemory
+	{
+		ui::Vec2 m_From; // drag endpoints, fixed when the drag starts (a dragged node moves its own header)
+		ui::Vec2 m_To;
+		ui::Vec2 m_WorldPoint;
+		ui::Vec2 m_Pan;
+		ui::Vec2 m_NodePosition;
+		f32 m_Zoom = 1.0f;
+		size_t m_LinkCount = 0;
+		size_t m_NodeCount = 0;
+		u32 m_SelectedCount = 0;
+	};
+
+	// The scene the outliner tests share: Rig(Arm(Hand), Leg) and Prop. The handles are kept so the checks name nodes, not rows.
+	struct SelfTestOutlinerNodes
+	{
+		scene::NodeHandle m_Rig;
+		scene::NodeHandle m_Arm;
+		scene::NodeHandle m_Hand;
+		scene::NodeHandle m_Leg;
+		scene::NodeHandle m_Prop;
+		ui::Vec2 m_DragFrom;
+		ui::Vec2 m_DragTo;
+	};
+
+	// Both histories as they were just before the Ctrl+Z that must undo the scene only.
+	struct SelfTestHistoryRouting
+	{
+		std::string m_UndoLabel;
+		bool m_CanRedo = false;
+		u32 m_SceneUndoCount = 0;
+	};
+
 	struct SelfTest
 	{
 		u32 m_CaseIndex = 0;
@@ -16,6 +52,9 @@ namespace editor
 		u32 m_PassedCount = 0;
 		u32 m_FailedCount = 0;
 		bool m_IsDone = false;
+		SelfTestCaseMemory m_Case;
+		SelfTestOutlinerNodes m_Outliner;
+		SelfTestHistoryRouting m_HistoryRouting;
 	};
 
 	// Queues this frame's input; call before ImGui::NewFrame.

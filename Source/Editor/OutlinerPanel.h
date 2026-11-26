@@ -46,6 +46,31 @@ namespace editor
 		f32 m_MaxY = 0.0f;
 	};
 
+	// One line of the tree: a scene row at its depth.
+	struct OutlinerTreeLine
+	{
+		u32 m_Row = scene::NO_ROW;
+		u32 m_Depth = 0;
+		u32 m_OpenStateId = 0; // the ImGuiID the open state is stored under, made from the path of the node
+		bool m_IsOpen = false; // it has children and they are listed after it
+	};
+
+	constexpr u64 OUTLINER_VERSION_NONE = ~0ull; // matches no version of the scene: not computed yet
+
+	// The tree as plain lists, kept between frames: the child links of the scene rows and the lines that are open to
+	// view. DrawOutlinerPanel rebuilds what is out of date and draws only the lines in view.
+	struct OutlinerTree
+	{
+		std::vector<u32> m_FirstChild; // per scene row, scene::NO_ROW for none
+		std::vector<u32> m_NextSibling; // per scene row
+		std::vector<OutlinerTreeLine> m_Lines; // top to bottom
+		u32 m_FirstRoot = scene::NO_ROW;
+		u64 m_StructureVersion = OUTLINER_VERSION_NONE; // SceneRuntime::m_StructureVersion of the links
+		scene::NodeHandle m_Renaming; // the lines were listed while this node was renamed
+		bool m_AreLinesOutOfDate = true; // a node was opened or closed
+		u32 m_LineBuildCount = 0; // how often the lines were listed (tests)
+	};
+
 	struct OutlinerPanel
 	{
 		// True in the frame the focused Outliner handled an undo or redo key. The workspace reads and clears it, so one key press
@@ -69,9 +94,13 @@ namespace editor
 			m_ModelKey; // what the scene was filled from ("" = the built-in grid, otherwise the glTF path); "\x01" = nothing yet
 		bool m_WasInspectorEdited =
 			false; // the inspector changed a value last frame: the next change continues the same undo step
-		u64 m_SceneVersionSent = 0; // m_Scene.m_Runtime.m_Version when the host last sent the matrices to the viewer
+		u64 m_TransformVersionSent = 0; // m_Scene.m_Runtime.m_TransformVersion when the viewer last got the matrices
 		u32 m_ModelInstanceCount = 0; // ModelAsset::m_Instances.size() of the model the scene links to
-		u32 m_DrawnRowCount = 0; // rows the tree drew last frame (tests)
+		OutlinerTree m_Tree;
+		scene::NodeHandle m_ContextNode; // the node whose context menu was open last frame
+		u32 m_SelectionCount = 0; // selected rows, as of m_SelectionCountVersion
+		u64 m_SelectionCountVersion = OUTLINER_VERSION_NONE; // SceneRuntime::m_Version
+		u32 m_DrawnRowCount = 0; // rows the tree drew last frame: the ones in view (tests)
 		std::vector<OutlinerRowRect> m_RowRects; // the rows drawn last frame, for the selftest
 	};
 

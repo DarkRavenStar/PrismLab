@@ -28,22 +28,22 @@ namespace
 	{
 		Workspace& m_Workspace;
 		ImGuiIO& m_Io;
+		SelfTestCaseMemory& m_Case; // the three memories live in the SelfTest that runs the cases
+		SelfTestOutlinerNodes& m_Outliner;
+		SelfTestHistoryRouting& m_HistoryRouting;
 	};
 
-	// Memory shared between the input phase and the check of one test.
-	struct CaseMemory
+	TestContext MakeTestContext(SelfTest& test, Workspace& workspace, ImGuiIO& io)
 	{
-		ui::Vec2 m_From; // drag endpoints, fixed when the drag starts (a dragged node moves its own header)
-		ui::Vec2 m_To;
-		ui::Vec2 m_WorldPoint;
-		ui::Vec2 m_Pan;
-		ui::Vec2 m_NodePosition;
-		f32 m_Zoom = 1.0f;
-		size_t m_LinkCount = 0;
-		size_t m_NodeCount = 0;
-		u32 m_SelectedCount = 0;
-	};
-	CaseMemory g_CaseMemory;
+		return TestContext
+		{
+			.m_Workspace = workspace,
+			.m_Io = io,
+			.m_Case = test.m_Case,
+			.m_Outliner = test.m_Outliner,
+			.m_HistoryRouting = test.m_HistoryRouting,
+		};
+	}
 
 	ui::Vec2 ToScreen(const TestContext& context, ui::Vec2 world)
 	{
@@ -190,8 +190,8 @@ namespace
 		if (caseFrame == 2)
 		{
 			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-			g_CaseMemory.m_WorldPoint = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, MousePoint(context));
-			g_CaseMemory.m_Zoom = canvas.m_View.m_Zoom;
+			context.m_Case.m_WorldPoint = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, MousePoint(context));
+			context.m_Case.m_Zoom = canvas.m_View.m_Zoom;
 			context.m_Io.AddMouseWheelEvent(0.0f, 3.0f);
 		}
 	}
@@ -200,8 +200,9 @@ namespace
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 		const ui::Vec2 after = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, MousePoint(context));
-		return IsNear(after.x, g_CaseMemory.m_WorldPoint.x, 0.05f) &&
-			IsNear(after.y, g_CaseMemory.m_WorldPoint.y, 0.05f) && canvas.m_View.m_Zoom > g_CaseMemory.m_Zoom * 1.2f;
+		const SelfTestCaseMemory& before = context.m_Case;
+		return IsNear(after.x, before.m_WorldPoint.x, 0.05f) && IsNear(after.y, before.m_WorldPoint.y, 0.05f) &&
+			canvas.m_View.m_Zoom > before.m_Zoom * 1.2f;
 	}
 
 	void PrePan(TestContext& context, i32 caseFrame)
@@ -209,16 +210,16 @@ namespace
 		FitViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
 		{
-			g_CaseMemory.m_Pan = context.m_Workspace.m_Canvas.m_View.m_Pan;
+			context.m_Case.m_Pan = context.m_Workspace.m_Canvas.m_View.m_Pan;
 		}
 		if (caseFrame == 1)
 		{
-			g_CaseMemory.m_From = FindEmptyPoint(context);
-			g_CaseMemory.m_To = g_CaseMemory.m_From + ui::Vec2{ 90.0f, 45.0f };
+			context.m_Case.m_From = FindEmptyPoint(context);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 90.0f, 45.0f };
 		}
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Middle, g_CaseMemory.m_From, g_CaseMemory.m_To);
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Middle, context.m_Case.m_From, context.m_Case.m_To);
 		}
 	}
 
@@ -226,8 +227,8 @@ namespace
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 		const f32 zoom = canvas.m_View.m_Zoom;
-		return IsNear(canvas.m_View.m_Pan.x, g_CaseMemory.m_Pan.x - 90.0f / zoom, 1.0f / zoom + 0.5f) &&
-			IsNear(canvas.m_View.m_Pan.y, g_CaseMemory.m_Pan.y - 45.0f / zoom, 1.0f / zoom + 0.5f);
+		return IsNear(canvas.m_View.m_Pan.x, context.m_Case.m_Pan.x - 90.0f / zoom, 1.0f / zoom + 0.5f) &&
+			IsNear(canvas.m_View.m_Pan.y, context.m_Case.m_Pan.y - 45.0f / zoom, 1.0f / zoom + 0.5f);
 	}
 
 	void PreMoveNode(TestContext& context, i32 caseFrame)
@@ -235,28 +236,28 @@ namespace
 		ZoomViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
 		{
-			g_CaseMemory.m_NodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
-			g_CaseMemory.m_Zoom = context.m_Workspace.m_Canvas.m_View.m_Zoom;
-			g_CaseMemory.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
-			g_CaseMemory.m_To = g_CaseMemory.m_From + ui::Vec2{ 60.0f, 36.0f };
+			context.m_Case.m_NodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+			context.m_Case.m_Zoom = context.m_Workspace.m_Canvas.m_View.m_Zoom;
+			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 60.0f, 36.0f };
 		}
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, g_CaseMemory.m_From, g_CaseMemory.m_To);
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
 		}
 	}
 
 	bool PostMoveNode(TestContext& context)
 	{
 		const ui::Vec2 nodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
-		const f32 z = g_CaseMemory.m_Zoom;
-		const bool moved = IsNear(nodePosition.x - g_CaseMemory.m_NodePosition.x, 60.0f / z, TOLERANCE_PIXELS / z) &&
-			IsNear(nodePosition.y - g_CaseMemory.m_NodePosition.y, 36.0f / z, TOLERANCE_PIXELS / z);
+		const f32 z = context.m_Case.m_Zoom;
+		const bool moved = IsNear(nodePosition.x - context.m_Case.m_NodePosition.x, 60.0f / z, TOLERANCE_PIXELS / z) &&
+			IsNear(nodePosition.y - context.m_Case.m_NodePosition.y, 36.0f / z, TOLERANCE_PIXELS / z);
 		const bool oneUndoStep = context.m_Workspace.m_Document->CanUndo() &&
 			std::string(context.m_Workspace.m_Document->UndoLabel()) == "Move";
 		context.m_Workspace.m_Document->Undo();
 		const ui::Vec2 undone = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
-		return moved && oneUndoStep && undone == g_CaseMemory.m_NodePosition;
+		return moved && oneUndoStep && undone == context.m_Case.m_NodePosition;
 	}
 
 	void PreConnect(TestContext& context, i32 caseFrame)
@@ -264,17 +265,17 @@ namespace
 		ZoomViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
 		{
-			g_CaseMemory.m_LinkCount = LinkCount(context);
+			context.m_Case.m_LinkCount = LinkCount(context);
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
 			const u32 from = view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket; // Value output (float)
 			const ui::NodeRow& principled = view.m_Nodes[SCENE_PRINCIPLED_NODE];
 			const u32 to = principled.m_FirstSocket + principled.m_OutputCount + 1; // Metallic input (float)
-			g_CaseMemory.m_From = SocketPoint(context, from);
-			g_CaseMemory.m_To = SocketPoint(context, to);
+			context.m_Case.m_From = SocketPoint(context, from);
+			context.m_Case.m_To = SocketPoint(context, to);
 		}
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, g_CaseMemory.m_From, g_CaseMemory.m_To);
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
 		}
 	}
 
@@ -289,7 +290,7 @@ namespace
 			found =
 				found || (l.m_ToSocket == metallic && l.m_FromSocket == view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket);
 		}
-		return found && view.m_Links.size() == g_CaseMemory.m_LinkCount + 1;
+		return found && view.m_Links.size() == context.m_Case.m_LinkCount + 1;
 	}
 
 	void PreRejectIncompatible(TestContext& context, i32 caseFrame)
@@ -297,22 +298,22 @@ namespace
 		ZoomViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
 		{
-			g_CaseMemory.m_LinkCount = LinkCount(context);
+			context.m_Case.m_LinkCount = LinkCount(context);
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
 			const u32 from = view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket; // Value output (float)
 			const u32 shaderInput = view.m_Nodes[10].m_FirstSocket; // Material Output: Surface (shader)
-			g_CaseMemory.m_From = SocketPoint(context, from);
-			g_CaseMemory.m_To = SocketPoint(context, shaderInput);
+			context.m_Case.m_From = SocketPoint(context, from);
+			context.m_Case.m_To = SocketPoint(context, shaderInput);
 		}
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, g_CaseMemory.m_From, g_CaseMemory.m_To);
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
 		}
 	}
 
 	bool PostRejectIncompatible(TestContext& context)
 	{
-		return LinkCount(context) == g_CaseMemory.m_LinkCount && !context.m_Workspace.m_IsSearchOpen;
+		return LinkCount(context) == context.m_Case.m_LinkCount && !context.m_Workspace.m_IsSearchOpen;
 	}
 
 	void PreDropOnEmpty(TestContext& context, i32 caseFrame)
@@ -320,24 +321,24 @@ namespace
 		ZoomViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
 		{
-			g_CaseMemory.m_LinkCount = LinkCount(context);
+			context.m_Case.m_LinkCount = LinkCount(context);
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
 			const ui::NodeRow& p = view.m_Nodes[SCENE_PRINCIPLED_NODE];
 			const u32 baseColor =
 				p.m_FirstSocket + p.m_OutputCount; // linked from Mix Color: dragging picks the link up
-			g_CaseMemory.m_From = SocketPoint(context, baseColor);
-			g_CaseMemory.m_To = FindEmptyPoint(context);
+			context.m_Case.m_From = SocketPoint(context, baseColor);
+			context.m_Case.m_To = FindEmptyPoint(context);
 		}
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, g_CaseMemory.m_From, g_CaseMemory.m_To);
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
 		}
 	}
 
 	bool PostDropOnEmpty(TestContext& context)
 	{
 		// The picked-up link is removed and the add-node search opens, filtered by the dragged colour link.
-		return LinkCount(context) == g_CaseMemory.m_LinkCount - 1 && context.m_Workspace.m_IsSearchOpen &&
+		return LinkCount(context) == context.m_Case.m_LinkCount - 1 && context.m_Workspace.m_IsSearchOpen &&
 			context.m_Workspace.m_SearchFromSocket != ui::INVALID_INDEX;
 	}
 
@@ -365,22 +366,22 @@ namespace
 		{
 			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 			const ui::Rect both = ui::RectUnion(canvas.m_NodeLayouts[0].m_Rect, canvas.m_NodeLayouts[1].m_Rect);
-			g_CaseMemory.m_From = ToScreen(context, { both.min.x - 14.0f, both.min.y - 14.0f });
-			g_CaseMemory.m_To = ToScreen(context, { both.max.x + 6.0f, both.max.y + 6.0f });
+			context.m_Case.m_From = ToScreen(context, { both.min.x - 14.0f, both.min.y - 14.0f });
+			context.m_Case.m_To = ToScreen(context, { both.max.x + 6.0f, both.max.y + 6.0f });
 		}
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, g_CaseMemory.m_From, g_CaseMemory.m_To);
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
 		}
 	}
 
 	bool PostBoxSelect(TestContext& context)
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-		g_CaseMemory.m_SelectedCount = ui::SelectedNodeCount(canvas);
-		g_CaseMemory.m_NodeCount = NodeCount(context);
-		return canvas.m_IsNodeSelected[0] && canvas.m_IsNodeSelected[1] && g_CaseMemory.m_SelectedCount >= 2 &&
-			g_CaseMemory.m_SelectedCount < g_CaseMemory.m_NodeCount;
+		context.m_Case.m_SelectedCount = ui::SelectedNodeCount(canvas);
+		context.m_Case.m_NodeCount = NodeCount(context);
+		return canvas.m_IsNodeSelected[0] && canvas.m_IsNodeSelected[1] && context.m_Case.m_SelectedCount >= 2 &&
+			context.m_Case.m_SelectedCount < context.m_Case.m_NodeCount;
 	}
 
 	void PreDelete(TestContext& context, i32 caseFrame)
@@ -397,7 +398,7 @@ namespace
 
 	bool PostDelete(TestContext& context)
 	{
-		return NodeCount(context) == g_CaseMemory.m_NodeCount - g_CaseMemory.m_SelectedCount &&
+		return NodeCount(context) == context.m_Case.m_NodeCount - context.m_Case.m_SelectedCount &&
 			context.m_Workspace.m_Document->CanUndo();
 	}
 
@@ -417,7 +418,7 @@ namespace
 
 	bool PostUndoKey(TestContext& context)
 	{
-		return NodeCount(context) == g_CaseMemory.m_NodeCount && context.m_Workspace.m_Document->CanRedo();
+		return NodeCount(context) == context.m_Case.m_NodeCount && context.m_Workspace.m_Document->CanRedo();
 	}
 
 	void PreShiftA(TestContext& context, i32 caseFrame)
@@ -464,19 +465,6 @@ namespace
 	}
 
 	// ------------------------------------------------------------------------------------------------ outliner
-	// A known scene: Rig(Arm(Hand), Leg) and Prop. The handles are kept so the checks name nodes, not rows.
-	struct OutlinerFixture
-	{
-		scene::NodeHandle m_Rig;
-		scene::NodeHandle m_Arm;
-		scene::NodeHandle m_Hand;
-		scene::NodeHandle m_Leg;
-		scene::NodeHandle m_Prop;
-		ui::Vec2 m_DragFrom;
-		ui::Vec2 m_DragTo;
-	};
-	OutlinerFixture g_Outliner;
-
 	const OutlinerRowRect* FindOutlinerRow(const TestContext& context, scene::NodeHandle node)
 	{
 		for (const OutlinerRowRect& rect : context.m_Workspace.m_OutlinerPanel.m_RowRects)
@@ -519,11 +507,12 @@ namespace
 		panel.m_ModelKey = "selftest";
 		panel.m_ModelInstanceCount = 0;
 		panel.m_Active = {};
-		g_Outliner.m_Rig = scene::CreateNode(panel.m_Scene, { .m_Name = "Rig" });
-		g_Outliner.m_Arm = scene::CreateNode(panel.m_Scene, { .m_Parent = g_Outliner.m_Rig, .m_Name = "Arm" });
-		g_Outliner.m_Hand = scene::CreateNode(panel.m_Scene, { .m_Parent = g_Outliner.m_Arm, .m_Name = "Hand" });
-		g_Outliner.m_Leg = scene::CreateNode(panel.m_Scene, { .m_Parent = g_Outliner.m_Rig, .m_Name = "Leg" });
-		g_Outliner.m_Prop = scene::CreateNode(panel.m_Scene, { .m_Name = "Prop" });
+		SelfTestOutlinerNodes& nodes = context.m_Outliner;
+		nodes.m_Rig = scene::CreateNode(panel.m_Scene, { .m_Name = "Rig" });
+		nodes.m_Arm = scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Rig, .m_Name = "Arm" });
+		nodes.m_Hand = scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Arm, .m_Name = "Hand" });
+		nodes.m_Leg = scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Rig, .m_Name = "Leg" });
+		nodes.m_Prop = scene::CreateNode(panel.m_Scene, { .m_Name = "Prop" });
 	}
 
 	bool PostOutlinerSetup(TestContext& context)
@@ -535,7 +524,7 @@ namespace
 	void PreOutlinerClick(TestContext& context, i32 caseFrame)
 	{
 		ui::Vec2 point;
-		if (caseFrame == 0 && OutlinerRowPoint(context, g_Outliner.m_Arm, point))
+		if (caseFrame == 0 && OutlinerRowPoint(context, context.m_Outliner.m_Arm, point))
 		{
 			MoveMouse(context, point);
 		}
@@ -552,14 +541,15 @@ namespace
 	bool PostOutlinerClick(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return scene::SelectionCount(panel.m_Scene) == 1 && scene::IsSelected(panel.m_Scene, g_Outliner.m_Arm) &&
-			panel.m_Active == g_Outliner.m_Arm;
+		const scene::NodeHandle arm = context.m_Outliner.m_Arm;
+		return scene::SelectionCount(panel.m_Scene) == 1 && scene::IsSelected(panel.m_Scene, arm) &&
+			panel.m_Active == arm;
 	}
 
 	void PreOutlinerCtrlClick(TestContext& context, i32 caseFrame)
 	{
 		ui::Vec2 point;
-		if (caseFrame == 0 && OutlinerRowPoint(context, g_Outliner.m_Leg, point))
+		if (caseFrame == 0 && OutlinerRowPoint(context, context.m_Outliner.m_Leg, point))
 		{
 			MoveMouse(context, point);
 		}
@@ -578,8 +568,9 @@ namespace
 	bool PostOutlinerCtrlClick(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return scene::SelectionCount(panel.m_Scene) == 2 && scene::IsSelected(panel.m_Scene, g_Outliner.m_Arm) &&
-			scene::IsSelected(panel.m_Scene, g_Outliner.m_Leg);
+		const SelfTestOutlinerNodes& nodes = context.m_Outliner;
+		return scene::SelectionCount(panel.m_Scene) == 2 && scene::IsSelected(panel.m_Scene, nodes.m_Arm) &&
+			scene::IsSelected(panel.m_Scene, nodes.m_Leg);
 	}
 
 	// F2 renames the active node (the leg, clicked last): the text box opens, the typed name replaces the old one, Enter commits.
@@ -610,7 +601,7 @@ namespace
 	bool PostOutlinerRename(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return OutlinerNameOf(panel, g_Outliner.m_Leg) == "Foot" && panel.m_History.m_Undo.m_Current == 1 &&
+		return OutlinerNameOf(panel, context.m_Outliner.m_Leg) == "Foot" && panel.m_History.m_Undo.m_Current == 1 &&
 			panel.m_Renaming.m_Generation == 0;
 	}
 
@@ -618,16 +609,16 @@ namespace
 	{
 		if (caseFrame == 0)
 		{
-			OutlinerRowPoint(context, g_Outliner.m_Hand, g_Outliner.m_DragFrom);
-			OutlinerRowPoint(context, g_Outliner.m_Prop, g_Outliner.m_DragTo);
+			OutlinerRowPoint(context, context.m_Outliner.m_Hand, context.m_Outliner.m_DragFrom);
+			OutlinerRowPoint(context, context.m_Outliner.m_Prop, context.m_Outliner.m_DragTo);
 		}
-		Drag(context, caseFrame, 0, g_Outliner.m_DragFrom, g_Outliner.m_DragTo);
+		Drag(context, caseFrame, 0, context.m_Outliner.m_DragFrom, context.m_Outliner.m_DragTo);
 	}
 
 	bool PostOutlinerDrag(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return scene::ParentOf(panel.m_Scene, g_Outliner.m_Hand) == g_Outliner.m_Prop &&
+		return scene::ParentOf(panel.m_Scene, context.m_Outliner.m_Hand) == context.m_Outliner.m_Prop &&
 			panel.m_History.m_Undo.m_Current == 2 && scene::CheckInvariants(panel.m_Scene).m_IsValid;
 	}
 
@@ -642,23 +633,15 @@ namespace
 	bool PostOutlinerUndo(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return scene::ParentOf(panel.m_Scene, g_Outliner.m_Hand) == g_Outliner.m_Arm &&
-			scene::CanRedo(panel.m_History) && OutlinerNameOf(panel, g_Outliner.m_Leg) == "Foot";
+		return scene::ParentOf(panel.m_Scene, context.m_Outliner.m_Hand) == context.m_Outliner.m_Arm &&
+			scene::CanRedo(panel.m_History) && OutlinerNameOf(panel, context.m_Outliner.m_Leg) == "Foot";
 	}
 
 	// Ctrl+Z with the Outliner focused undoes the scene edit and nothing in the material graph (one key press, one document).
-	struct HistoryRoutingMemory
-	{
-		std::string m_UndoLabel;
-		bool m_CanRedo = false;
-		u32 m_SceneUndoCount = 0;
-	};
-	HistoryRoutingMemory g_HistoryRouting;
-
 	void PreOutlinerUndoKey(TestContext& context, i32 caseFrame)
 	{
 		ui::Vec2 point;
-		if (caseFrame == 0 && OutlinerRowPoint(context, g_Outliner.m_Prop, point))
+		if (caseFrame == 0 && OutlinerRowPoint(context, context.m_Outliner.m_Prop, point))
 		{
 			MoveMouse(context, point);
 		}
@@ -673,9 +656,9 @@ namespace
 		if (caseFrame == 4)
 		{
 			const IDocument& document = *context.m_Workspace.m_Document;
-			g_HistoryRouting.m_UndoLabel = document.UndoLabel();
-			g_HistoryRouting.m_CanRedo = document.CanRedo();
-			g_HistoryRouting.m_SceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
+			context.m_HistoryRouting.m_UndoLabel = document.UndoLabel();
+			context.m_HistoryRouting.m_CanRedo = document.CanRedo();
+			context.m_HistoryRouting.m_SceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
 		}
@@ -689,9 +672,10 @@ namespace
 	bool PostOutlinerUndoKey(TestContext& context)
 	{
 		const IDocument& document = *context.m_Workspace.m_Document;
-		return g_HistoryRouting.m_SceneUndoCount > 0 &&
-			context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current == g_HistoryRouting.m_SceneUndoCount - 1 &&
-			g_HistoryRouting.m_UndoLabel == document.UndoLabel() && g_HistoryRouting.m_CanRedo == document.CanRedo();
+		const SelfTestHistoryRouting& before = context.m_HistoryRouting;
+		const u32 sceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
+		return before.m_SceneUndoCount > 0 && sceneUndoCount == before.m_SceneUndoCount - 1 &&
+			before.m_UndoLabel == document.UndoLabel() && before.m_CanRedo == document.CanRedo();
 	}
 
 	// Move the arm and the hand, let the frame loop propagate (the job path), and check the hand's world matrix follows the arm.
@@ -702,16 +686,16 @@ namespace
 			OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 			scene::LocalTransformComponent local;
 			local.m_Position[0] = 5.0f;
-			scene::EditSetLocal(panel.m_Scene, panel.m_History, g_Outliner.m_Arm, local);
+			scene::EditSetLocal(panel.m_Scene, panel.m_History, context.m_Outliner.m_Arm, local);
 			local.m_Position[1] = 2.0f;
-			scene::EditSetLocal(panel.m_Scene, panel.m_History, g_Outliner.m_Hand, local);
+			scene::EditSetLocal(panel.m_Scene, panel.m_History, context.m_Outliner.m_Hand, local);
 		}
 	}
 
 	bool PostOutlinerPropagate(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		const core::Affine& world = scene::WorldOf(panel.m_Scene, g_Outliner.m_Hand);
+		const core::Affine& world = scene::WorldOf(panel.m_Scene, context.m_Outliner.m_Hand);
 		return IsNear(world.m_Values[3], 10.0f, 1e-4f) && IsNear(world.m_Values[7], 2.0f, 1e-4f);
 	}
 
@@ -728,22 +712,22 @@ namespace
 		const u64 checksum = scene::SceneChecksum(panel.m_Scene);
 		if (panel.m_Registry == nullptr)
 		{
-			g_CaseMemory.m_LinkCount = 0;
+			context.m_Case.m_LinkCount = 0;
 			return;
 		}
 		const std::string text = scene::SceneToJson(panel.m_Scene, *panel.m_Registry);
 		scene::SceneTables loaded;
 		const scene::SceneCheck result = scene::SceneFromJson(loaded, text, *panel.m_Registry);
 		scene::UpdateTransformsSerial(loaded);
-		g_CaseMemory.m_LinkCount = !text.empty() && result.m_IsValid && scene::NodeCount(loaded) == nodeCount &&
+		context.m_Case.m_LinkCount = !text.empty() && result.m_IsValid && scene::NodeCount(loaded) == nodeCount &&
 				scene::SceneChecksum(loaded) == checksum
 			? 1
 			: 0;
 	}
 
-	bool PostOutlinerJson(TestContext&)
+	bool PostOutlinerJson(TestContext& context)
 	{
-		return g_CaseMemory.m_LinkCount == 1;
+		return context.m_Case.m_LinkCount == 1;
 	}
 
 	const SelfTestCase CASES[] =
@@ -804,7 +788,8 @@ namespace editor
 	{
 		ImGuiIO& io = ImGui::GetIO();
 		io.ConfigInputTrickleEventQueue = false;
-		TestContext context{ workspace, io };
+		SelfTest unused;
+		TestContext context = MakeTestContext(unused, workspace, io);
 		constexpr i32 DEMO_START_FRAME = 6;
 		if (frame < DEMO_START_FRAME)
 		{
@@ -885,7 +870,7 @@ namespace editor
 		{
 			return;
 		}
-		TestContext context{ workspace, io };
+		TestContext context = MakeTestContext(test, workspace, io);
 		CASES[test.m_CaseIndex].m_Pre(context, test.m_FrameInTest);
 	}
 
@@ -906,7 +891,7 @@ namespace editor
 		{
 			return;
 		}
-		TestContext context{ workspace, ImGui::GetIO() };
+		TestContext context = MakeTestContext(test, workspace, ImGui::GetIO());
 		const bool isPassed = current.m_Post(context);
 		std::printf("  [%s] %s\n", isPassed ? "PASS" : "FAIL", current.m_Name);
 		(isPassed ? test.m_PassedCount : test.m_FailedCount) += 1;

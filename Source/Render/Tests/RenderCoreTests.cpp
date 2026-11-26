@@ -180,6 +180,67 @@ TEST_CASE("StaleMeshHandleIsRejected")
 	DestroyMeshTable(meshes);
 }
 
+TEST_CASE("TransformsOfARemovedMeshAreSkipped")
+{
+	constexpr f32 MOVED_X = 5.0f;
+	MeshTable meshes = CreateMeshTable(4);
+	const MeshHandle removed = AddMesh(meshes, MakeMesh(MeshShape::CUBE));
+	const MeshHandle kept = AddMesh(meshes, MakeMesh(MeshShape::CUBE));
+	MaterialTable materials = CreateMaterialTable(4);
+	const MaterialHandle material = AddMaterial(materials, {});
+	InstanceTable instances;
+	const u32 stale = AddInstance
+	(
+		instances,
+		meshes,
+		{
+			.m_Mesh = removed,
+			.m_Material = material,
+			.m_WorldFromLocal = core::Affine{},
+		}
+	);
+	const u32 live = AddInstance
+	(
+		instances,
+		meshes,
+		{
+			.m_Mesh = kept,
+			.m_Material = material,
+			.m_WorldFromLocal = core::Affine{},
+		}
+	);
+	const f32 staleBoundsX = instances.m_BoundsX[stale];
+	const f32 staleBoundsRadius = instances.m_BoundsRadius[stale];
+	const f32 liveBoundsX = instances.m_BoundsX[live];
+
+	// The next mesh takes the freed slot, so only the generation tells the two apart.
+	CHECK(RemoveMesh(meshes, removed));
+	const MeshHandle replacement = AddMesh(meshes, MakeMesh(MeshShape::SPHERE));
+	REQUIRE(replacement.m_Index == removed.m_Index);
+
+	const core::Affine moved = core::MakeAffine({ MOVED_X, 0.0f, 0.0f }, 0.0f, 1.0f);
+	ClearDirty(instances.m_DirtyRows);
+	SetTransform(instances, meshes, stale, moved);
+	std::vector<RowRange> dirtyRanges;
+	CollectDirtyRanges(instances.m_DirtyRows, InstanceRowCount(instances), dirtyRanges);
+	CHECK(dirtyRanges.empty());
+	CHECK(instances.m_BoundsX[stale] == staleBoundsX);
+	CHECK(instances.m_BoundsRadius[stale] == staleBoundsRadius);
+	CHECK(instances.m_WorldFromLocal[stale].m_Values[3] == 0.0f);
+
+	// A batch skips the stale row and still moves the live one that shares it.
+	const u32 rows[2] = { stale, live };
+	const core::Affine transforms[2] = { moved, moved };
+	SetTransforms(instances, meshes, rows, transforms, 2);
+	CHECK(instances.m_BoundsX[stale] == staleBoundsX);
+	CHECK(instances.m_BoundsRadius[stale] == staleBoundsRadius);
+	CHECK(instances.m_WorldFromLocal[stale].m_Values[3] == 0.0f);
+	CHECK(instances.m_WorldFromLocal[live].m_Values[3] == MOVED_X);
+	CHECK(std::fabs(instances.m_BoundsX[live] - (liveBoundsX + MOVED_X)) < 1e-4f);
+	DestroyMaterialTable(materials);
+	DestroyMeshTable(meshes);
+}
+
 TEST_CASE("RemovedRowsAreReused")
 {
 	MeshTable meshes = CreateMeshTable(4);

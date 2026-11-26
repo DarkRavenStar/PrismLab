@@ -126,6 +126,7 @@ namespace
 		table.m_PassMask.resize(count);
 		table.m_WorldFromLocal.resize(count);
 		table.m_Mesh.resize(count);
+		table.m_MeshGeneration.resize(count);
 		table.m_Material.resize(count);
 		jobs::ParallelFor
 		(
@@ -151,6 +152,7 @@ namespace
 					table.m_WorldFromLocal[row] = source.m_WorldFromLocal;
 					table.m_PassMask[row] = PassBit(PassType::FORWARD);
 					table.m_Mesh[row] = mesh.m_Index;
+					table.m_MeshGeneration[row] = mesh.m_Generation;
 					table.m_Material[row] = scene.m_MaterialHandles[source.m_Material].m_Index;
 				}
 			}
@@ -164,7 +166,7 @@ namespace
 	{
 		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
 			a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
-			a.m_Material == b.m_Material &&
+			a.m_MeshGeneration == b.m_MeshGeneration && a.m_Material == b.m_Material &&
 			std::memcmp
 			(
 				a.m_WorldFromLocal.data(),

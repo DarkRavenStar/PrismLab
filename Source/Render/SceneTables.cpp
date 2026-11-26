@@ -218,6 +218,17 @@ namespace render
 			table.m_WorldFromLocal[row] = transform;
 			MarkDirty(table.m_DirtyRows, row);
 		}
+
+		// The mesh a live row draws, or nullptr when that mesh was removed (its slot may hold another mesh by now).
+		const MeshRecord* FindInstanceMesh(const InstanceTable& table, const MeshTable& meshes, u32 row)
+		{
+			const MeshHandle handle
+			{
+				.m_Index = table.m_Mesh[row],
+				.m_Generation = table.m_MeshGeneration[row],
+			};
+			return core::FindHandlePoolItem(meshes.m_Pool, handle);
+		}
 	} // namespace
 
 	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc)
@@ -243,10 +254,12 @@ namespace render
 			table.m_PassMask.push_back(0);
 			table.m_WorldFromLocal.emplace_back();
 			table.m_Mesh.push_back(0);
+			table.m_MeshGeneration.push_back(0);
 			table.m_Material.push_back(0);
 		}
 		table.m_PassMask[row] = desc.m_PassMask;
 		table.m_Mesh[row] = desc.m_Mesh.m_Index;
+		table.m_MeshGeneration[row] = desc.m_Mesh.m_Generation;
 		table.m_Material[row] = desc.m_Material.m_Index;
 		WriteRow(table, *mesh, row, desc.m_WorldFromLocal);
 		return row;
@@ -270,7 +283,13 @@ namespace render
 		{
 			return;
 		}
-		WriteRow(table, meshes.m_Pool.m_Items[table.m_Mesh[row]], row, worldFromLocal);
+
+		const MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
+		if (mesh == nullptr)
+		{
+			return;
+		}
+		WriteRow(table, *mesh, row, worldFromLocal);
 	}
 
 	void SetTransforms(
@@ -297,8 +316,14 @@ namespace render
 				{
 					continue;
 				}
+
+				const MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
+				if (mesh == nullptr)
+				{
+					continue;
+				}
 				chunkRows[inChunk] = row;
-				localSpheres[inChunk] = meshes.m_Pool.m_Items[table.m_Mesh[row]].m_BoundingSphere;
+				localSpheres[inChunk] = mesh->m_BoundingSphere;
 				transforms[inChunk] = worldFromLocal[index];
 				++inChunk;
 			}

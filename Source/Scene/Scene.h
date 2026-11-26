@@ -22,6 +22,7 @@
 // row numbers do not.
 #pragma once
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -125,11 +126,18 @@ namespace scene
 		std::vector<u32> m_SlotGenerations;
 		std::vector<u32> m_FreeSlots;
 		std::vector<u32> m_RemovedRenderRows; // InstanceTable rows of destroyed nodes, released by the next extraction
+		// Scratch of ExtractToInstances (ModelScene.cpp): the moved InstanceTable rows and their matrices, in step, for one
+		// render::SetTransforms call. Empty between calls; the capacity is kept.
+		std::vector<u32> m_MovedRenderRows;
+		std::vector<core::Affine> m_MovedWorlds;
 		bool m_IsStructureDirty = false;
 		bool m_HasDirtyRows = false;
 		bool m_HasChangedRows = false; // some m_WorldChanged byte is 1
 		u32 m_DeadCount = 0;
-		u64 m_Version = 0; // bumped by every edit: panels and the renderer link compare it to know when to refresh
+		u64 m_Version = 0; // bumped by every edit: panels compare it to know when to refresh
+		// Bumped by the edits that can change world matrices, visibility, the rows or their model links (what
+		// ExportInstanceWorlds returns), so not by a selection or a rename: the renderer link compares this one.
+		u64 m_TransformVersion = 0;
 		u64 m_StructureVersion =
 			0; // bumped when rows were added, removed or reordered (the entity store mirror rebuilds on a change)
 		SceneBackend m_Backend = DEFAULT_SCENE_BACKEND;
@@ -175,6 +183,9 @@ namespace scene
 	SceneResult SetParent(SceneTables& scene, NodeHandle child, NodeHandle parent);
 	// The node and its whole subtree go; their handles are stale at once, the rows go at the next flush.
 	void DestroyNode(SceneTables& scene, NodeHandle node);
+	// DestroyNode for each of `nodes` in turn (stale, repeated and nested ones allowed), with the same order of freed
+	// handle slots and render rows, but with one flush and one pass over the rows instead of one per node.
+	void DestroyNodes(SceneTables& scene, std::span<const NodeHandle> nodes);
 	// Removes dead rows, orders rows by depth, rebuilds the level table and the handle map. Cheap when nothing changed.
 	void FlushStructure(SceneTables& scene);
 	// Forgets all nodes and handles (the arrays keep their capacity).

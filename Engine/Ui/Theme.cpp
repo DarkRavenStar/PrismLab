@@ -85,6 +85,9 @@ namespace
 		"Output", "Input", "Texture", "Color", "Vector", "Shader", "Utility", "Layout",
 	};
 
+	// The calls that take no ui::Context use the current one, as Dear ImGui's calls use ImGui's: draw code deep inside a
+	// panel has no context to pass on. An application owns its context and makes it current (SetCurrentContext); the
+	// built-in one serves tools and tests that never do. UI thread only.
 	Context g_BuiltInContext;
 	Context* g_CurrentContext = nullptr;  // nullptr: g_BuiltInContext
 

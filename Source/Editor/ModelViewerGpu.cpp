@@ -76,7 +76,7 @@ namespace
 		{
 			// The outliner shows (and edits) the model's node hierarchy; its world matrices are sent to the viewer every frame they change.
 			SetOutlinerModel(*outliner, model, path);
-			outliner->m_SceneVersionSent = 0;
+			outliner->m_TransformVersionSent = 0;
 		}
 		return true;
 	}
@@ -255,7 +255,8 @@ namespace editor
 			LoadEnvironment(gpu, panel);
 		}
 		gpu.m_IsLoaded = true;
-		if (outliner != nullptr && outliner->m_SceneVersionSent != outliner->m_Scene.m_Runtime.m_Version)
+		if (outliner != nullptr &&
+			outliner->m_TransformVersionSent != outliner->m_Scene.m_Runtime.m_TransformVersion)
 		{
 			// The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
 			scene::ExportInstanceWorlds
@@ -266,7 +267,7 @@ namespace editor
 				gpu.m_SceneShown
 			);
 			render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
-			outliner->m_SceneVersionSent = outliner->m_Scene.m_Runtime.m_Version;
+			outliner->m_TransformVersionSent = outliner->m_Scene.m_Runtime.m_TransformVersion;
 		}
 		UpdateLights(gpu, request);
 		UpdateGraphMaterial(gpu, panel, material);
