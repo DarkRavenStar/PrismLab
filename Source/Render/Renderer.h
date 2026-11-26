@@ -32,7 +32,7 @@ namespace render
 		std::vector<u8> m_BindlessAddressFragmentSpirv;
 	};
 
-	// Reads Forward.VSMain.{spv,dxil} and Forward.PSMain.{spv,dxil} (written by Tools/compile_shaders.py) from `directory`.
+	// Reads Forward.VSMain.{spv,dxil} and Forward.PSMain.{spv,dxil} (written by tools/compile_shaders.py) from `directory`.
 	bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs);
 	// <folder of the executable>/shaders
 	void DefaultShaderDirectory(char* out, u32 size);

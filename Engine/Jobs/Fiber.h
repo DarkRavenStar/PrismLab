@@ -26,7 +26,7 @@
 #define JOBS_FIBER_BACKEND_UCONTEXT 3
 
 #if defined(PRISMLAB_SANITIZE_BUILD)
-// A sanitizer build (Cmake/Sanitizers.cmake) switches stacks without the __sanitizer_start_switch_fiber / __tsan_switch_to_fiber
+// A sanitizer build (cmake/Sanitizers.cmake) switches stacks without the __sanitizer_start_switch_fiber / __tsan_switch_to_fiber
 // annotations, which gives false stack errors: no backend, so JobWaitType::SUSPEND_FIBER runs as HELP and every fiber test still
 // runs (as a help wait) under the sanitizers instead of being skipped by a ctest filter.
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_NONE

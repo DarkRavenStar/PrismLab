@@ -17,7 +17,7 @@
             "displayName": "Windows default and IDE database: MinGW GCC + Ninja + ccache, every module including ui",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/window",
-            "toolchainFile": "${sourceDir}/cmake/toolchain/gcc_x86_64-pc-windows.cmake",
+            "toolchainFile": "${sourceDir}/Cmake/Toolchain/gcc_x86_64-pc-windows.cmake",
             "cacheVariables": {
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CMAKE_BUILD_TYPE": "Debug",

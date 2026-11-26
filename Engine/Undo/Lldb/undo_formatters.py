@@ -6,7 +6,7 @@ for LLDB: macOS, Android Studio, CodeLLDB in VS Code, lldb-dap.
 Load it once per session:
     (lldb) command script import Engine/Undo/Lldb/undo_formatters.py
 or from ~/.lldbinit, or for CodeLLDB in .vscode/launch.json:
-    "initCommands": ["command script import ${workspaceFolder}/engine/undo/lldb/undo_formatters.py"]
+    "initCommands": ["command script import ${workspaceFolder}/Engine/Undo/Lldb/undo_formatters.py"]
 
 Then `frame variable history` shows "current 4, saved 0, 5 steps, 4 changes, 96 bytes" and expands to one child per step
 ("[step 4] <- current") and one per change ("[change 0] m_Roughness: 0.5 -> 0.25"; the old and new value are typed when the

@@ -6,7 +6,7 @@ Why it is needed: a Chase-Lev slot (jobs::JobSlot) is eight atomic words, so a r
 Load it once per session:
     (gdb) source Engine/Jobs/Gdb/jobs_printers.py
 or in .vscode/launch.json of a gdb configuration:
-    "setupCommands": [{ "text": "source ${workspaceFolder}/engine/jobs/gdb/jobs_printers.py" }]
+    "setupCommands": [{ "text": "source ${workspaceFolder}/Engine/Jobs/Gdb/jobs_printers.py" }]
 
 Then `print system` shows "3 workers, CHASE_LEV_DEQUE" and expands to [queues] (one row per thread: [0] the creating thread,
 [i] worker i, the last the foreign-thread queue in CHASE_LEV_DEQUE mode) and [thread stats]; `print system.m_Queues[1]`

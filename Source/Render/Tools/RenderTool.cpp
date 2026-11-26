@@ -22,7 +22,7 @@
 // compiled shaders. --caps prints the backend, the device and every tier with its state.
 // --stdout-file PATH                    write the output to PATH and end it with EXIT=<code> (an Android app has no console)
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
-//                                         so a run on a device can be pulled and looked at (Tools/android.py render)
+//                                         so a run on a device can be pulled and looked at (tools/android.py render)
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -38,7 +38,7 @@
 #include "GpuTestSupport.h"
 #ifdef __ANDROID__
 // On Android this file is the SDL main library of a render-only APK: SDL_main.h turns main() into SDL_main(), which SDL's
-// Java host calls (Tools/android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
+// Java host calls (tools/android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
 #include "SDL3/SDL_main.h"
 #endif
 #include "Core/Log.h"

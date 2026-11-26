@@ -38,7 +38,7 @@ namespace render
 	// only culls less at such settings. Cull.hlsl mirrors this value.
 	constexpr u32 HIZ_MAX_SAMPLES_PER_AXIS = 4;
 
-	// The occlusion settings of a renderer. Reflected (Tools/metagen, Engine/Reflect): the inspector and JSON read the field table.
+	// The occlusion settings of a renderer. Reflected (tools/metagen, Engine/Reflect): the inspector and JSON read the field table.
 	META_STRUCT(inspect)
 	struct OcclusionSettings
 	{

@@ -477,7 +477,7 @@ namespace metagen
 		// Serial: names. Every input gets its output files here, and nothing is read or written, so `--list-outputs` can print the same
 		// names a run would write. The output is <stem>.meta.cpp; when two inputs share a stem (Core/BasicTypes.h, Graph/GraphTypes.h), each of
 		// them uses its include path without the extension made an identifier instead (core_types.meta.cpp).
-		// cmake/Metagen.cmake must know the names at configure time, before this tool exists, so it repeats the rule and hands its names
+		// Cmake/Metagen.cmake must know the names at configure time, before this tool exists, so it repeats the rule and hands its names
 		// to --expect-output; a mismatch is reported by CheckExpectedOutputs below instead of showing up as a missing build output.
 		std::vector<Job> NameJobs(const RunOptions& options, int& exitCode)
 		{
@@ -538,7 +538,7 @@ namespace metagen
 				if (options.m_EmitComponents && !job.m_IsTable)
 				{
 					// The include path without its extension (Scene/Entity/EntityComponents), or the plain file stem for a header
-					// outside the include root; cmake/Metagen.cmake applies the same rule.
+					// outside the include root; Cmake/Metagen.cmake applies the same rule.
 					std::string base =
 						job.m_IncludePath == job.m_Input ? fs::path(job.m_Input).stem().string() : job.m_IncludePath;
 					const size_t dot = base.find_last_of('.');
@@ -552,7 +552,7 @@ namespace metagen
 						NormalizePath(fs::path(options.m_OutputDirectory) / "category" / job.m_CategoryInclude);
 				}
 			}
-			// SYSTEMS inputs: <stem>.systems.inl, named by the plain stem (cmake/Metagen.cmake uses the same rule); two of them with
+			// SYSTEMS inputs: <stem>.systems.inl, named by the plain stem (Cmake/Metagen.cmake uses the same rule); two of them with
 			// one stem, or one file listed both as a header and as a systems file, is an error.
 			std::set<std::string> systemStemsSeen;
 			for (const std::string& input : options.m_SystemInputs)
@@ -621,7 +621,7 @@ namespace metagen
 					std::fprintf
 					(
 						stderr,
-						"%s: error: the build system expects the output '%s', but metagen names %s (cmake/Metagen.cmake and the naming rule of "
+						"%s: error: the build system expects the output '%s', but metagen names %s (Cmake/Metagen.cmake and the naming rule of "
 						"tools/metagen/src/Driver.cpp differ)\n",
 						input.c_str(),
 						output.c_str(),

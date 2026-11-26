@@ -75,18 +75,18 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 - [`JobSystem`](../../Engine/Jobs/JobSystem.h#L306) is the record (public fields, free functions); [`Submit`](../../Engine/Jobs/JobSystem.h#L401) erases a lambda into a `Job`.
 - [`SubmitBlocking`](../../Engine/Jobs/JobSystem.h#L414) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L843).
-- [`Wait`](../../Engine/Jobs/JobSystem.h#L447) is declared here; its body is [`jobs::Wait`](../../Engine/Jobs/JobSystem.cpp#L1458).
-- [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L479) wraps [`ParallelForErased`](../../Engine/Jobs/JobSystem.cpp#L2061).
+- [`Wait`](../../Engine/Jobs/JobSystem.h#L447) is declared here; its body is [`jobs::Wait`](../../Engine/Jobs/JobSystem.cpp#L1459).
+- [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L479) wraps [`ParallelForErased`](../../Engine/Jobs/JobSystem.cpp#L2062).
 - [`IsolationScope`](../../Engine/Jobs/JobSystem.h#L559) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 
-The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Engine/Jobs/JobSystem.cpp#L320), [`ChaseLevPop`](../../Engine/Jobs/JobSystem.cpp#L346), [`ChaseLevSteal`](../../Engine/Jobs/JobSystem.cpp#L388)).
+The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Engine/Jobs/JobSystem.cpp#L321), [`ChaseLevPop`](../../Engine/Jobs/JobSystem.cpp#L347), [`ChaseLevSteal`](../../Engine/Jobs/JobSystem.cpp#L389)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
-[`TryPopJob`](../../Engine/Jobs/JobSystem.cpp#L530) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+[`TryPopJob`](../../Engine/Jobs/JobSystem.cpp#L531) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Engine/Jobs/JobSystem.cpp#L540) is the loop of a worker; [`RunJob`](../../Engine/Jobs/JobSystem.cpp#L514) runs one and counts the counter down.
+[`WorkerMain`](../../Engine/Jobs/JobSystem.cpp#L541) is the loop of a worker; [`RunJob`](../../Engine/Jobs/JobSystem.cpp#L515) runs one and counts the counter down.
 
 ### A real use
 

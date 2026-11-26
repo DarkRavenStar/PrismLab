@@ -539,7 +539,7 @@ int main(int argc, char** argv)
 	const reflect::TypeInfo* frameStatsType = reflect::FindType(registry, "render::FrameStats");
 	const reflect::TypeInfo* canvasStatsType = reflect::FindType(registry, "ui::CanvasStats");
 	// Bundled tours sit next to the executable (copied by the build), like the fonts.
-	const std::string tourFolder = std::string(basePath ? basePath : "") + "Tours/";
+	const std::string tourFolder = std::string(basePath ? basePath : "") + "tours/";
 	options.m_Workspace.m_TourFolder = tourFolder.c_str();
 	editor::InitializeWorkspace(workspace, options.m_Workspace, engine);
 	// Persistent user settings (Editor/Settings.h): loaded now, saved at exit. Headless runs never read or write the file.

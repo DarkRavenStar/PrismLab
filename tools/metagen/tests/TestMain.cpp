@@ -1670,7 +1670,7 @@ namespace
 		CHECK_FMT(!noSemicolon.m_Diagnostics.empty(), "a missing ';' after the body is reported");
 	}
 
-	// The names of the outputs: --list-outputs prints what a run would write, and --expect-output (what cmake/Metagen.cmake passes)
+	// The names of the outputs: --list-outputs prints what a run would write, and --expect-output (what Cmake/Metagen.cmake passes)
 	// turns a disagreement about a name into an error before anything is written. Two headers with one stem take their include path.
 	void TestOutputNames()
 	{

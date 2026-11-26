@@ -1,7 +1,7 @@
 # Engine/Reflect/Bench/measure.py
 # Table-versus-template comparison numbers for tools/metagen/RUNTIME_VARIANTS.md: per compiler, a Release build of the
 # engine with ENGINE_REFLECT_BENCH=ON, then for each variant the clean compile time of the generated fixture
-# (fixture_200.meta.cpp, best of 3), its object size, the executable size, and the runtime lines of the bench.
+# (Fixture200.meta.cpp, best of 3), its object size, the executable size, and the runtime lines of the bench.
 #
 # Usage (from any folder; a timing run: keep the machine otherwise idle):
 #   python -I Engine/Reflect/Bench/measure.py [--compilers msvc,clang-cl,clang] [--out results.md]
@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent.parent
-TOOLCHAINS = ENGINE.parent / "prismlab" / "tools" / "toolchains.py"
+TOOLCHAINS = ENGINE.parent / "tools" / "toolchains.py"
 COMPILERS = {"msvc": "cl", "clang-cl": "clang-cl", "clang": "clang++"}
 COMPILE_REPEATS = 3
 
@@ -28,7 +28,9 @@ def run(preset, args, cwd):
 def measure(preset):
     build = ENGINE / "build" / f"bench-{preset}"
     configure = ["cmake", "-S", str(ENGINE), "-B", str(build), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                 f"-DCMAKE_CXX_COMPILER={COMPILERS[preset]}", "-DENGINE_REFLECT_BENCH=ON", "-DENGINE_BUILD_TESTS=OFF"]
+                 f"-DCMAKE_CXX_COMPILER={COMPILERS[preset]}", "-DENGINE_REFLECT_BENCH=ON", "-DENGINE_BUILD_TESTS=OFF",
+                 # The fixture's generated file must be a translation unit of its own, not part of a batch file.
+                 "-DREFLECT_METAGEN_BATCH_SIZE=1"]
     for step in (configure, ["cmake", "--build", str(build)]):
         result = run(preset, step, ENGINE)
         if result.returncode != 0:
@@ -37,7 +39,7 @@ def measure(preset):
     rows = {}
     for variant in ("table", "template"):
         target = f"engine_reflect_bench_{variant}"
-        objects = list(build.rglob(f"{target}.dir/**/fixture_200.meta.cpp.obj")) + list(build.rglob(f"{target}.dir/**/fixture_200.meta.cpp.o"))
+        objects = list(build.rglob(f"{target}.dir/**/Fixture200.meta.cpp.obj")) + list(build.rglob(f"{target}.dir/**/Fixture200.meta.cpp.o"))
         if not objects:
             raise SystemExit(f"{preset}: object of the {variant} fixture not found")
         obj = objects[0]

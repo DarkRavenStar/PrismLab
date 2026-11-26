@@ -85,13 +85,13 @@ The comment form uses designators in any order, and the generated check assigns 
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../tools/metagen/src/Emit.cpp#L135) writes the compile-time check of comment tags.
 - [`EmitHlslLayoutChecks`](../../tools/metagen/src/Emit.cpp#L157) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
-  [`InstanceGpu`](../../Source/Render/SceneTables.h#L177) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
+  [`InstanceGpu`](../../Source/Render/SceneTables.h#L180) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 - A second runtime variant (`template`) emits `reflect::tmpl::Struct<...>` with fast JSON paths from the same parse; both fill the same tables ([tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RUNTIME_VARIANTS.md)).
 
 ### The build
 
 [`metagen_target`](../../Engine/Reflect/Cmake/Metagen.cmake#L44) is the CMake function: one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
-The render core uses it in [Source/Render/CMakeLists.txt](../../Source/Render/CMakeLists.txt#L35).
+The render core uses it in [Source/Render/CMakeLists.txt](../../Source/Render/CMakeLists.txt#L38).
 Registration is an explicit function, `MetaRegister_<target>(registry)`, never a static constructor that the linker could drop; hot reload just calls it again.
 
 ### The run-time side

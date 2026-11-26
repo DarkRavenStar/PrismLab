@@ -22,7 +22,7 @@ Material preview from the editor (no window needed, the editor uploads the pixel
 render::Device device;
 render::CreateDevice(device, {});                       // native Vulkan when the probe passes, else SDL GPU
 render::ShaderBlobs blobs;
-render::LoadShaderBlobs("<exe folder>/shaders", blobs);  // written by Tools/compile_shaders.py next to the executable
+render::LoadShaderBlobs("<exe folder>/shaders", blobs);  // written by tools/compile_shaders.py next to the executable
 render::MaterialPreview preview;
 render::CreateMaterialPreview(preview, device, blobs, 256, { .m_Jobs = &jobSystem });
 render::SetPreviewShape(preview, render::MeshShape::SPHERE);

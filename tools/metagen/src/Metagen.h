@@ -5,7 +5,7 @@
 // USAGE: see ../README.md. Pipeline per file (independent of every other file): read, hash (content + tool version +
 //        options) against the cache manifest, quick memmem for "META_" / "@", tokenize, parse only the tagged
 //        declarations, emit <stem>.meta.cpp, write only when the bytes changed. One serial step writes the registry.
-// CALLED BY: Main.cpp (command line), tests/test_main.cpp (golden, malformed, fuzz), bench/bench.cpp.
+// CALLED BY: Main.cpp (command line), tests/TestMain.cpp (golden, malformed, fuzz), bench/Bench.cpp.
 // EXTENDING: a new tag is a new branch in ParseHeader (ParseHeader.cpp) and a new emitter case (Emit.cpp); a new
 //            runtime variant is a new RuntimeVariant value and an Emit* function.
 #pragma once
