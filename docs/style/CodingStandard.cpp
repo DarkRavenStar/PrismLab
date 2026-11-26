@@ -345,7 +345,7 @@ namespace layout
 
     // [init.order] Fields appear in declaration order (C++ requires it).
     // The editor offers only the fields after the last one written.
-    // The editor sorts on request (prismlab-cpp extension, field order).
+    // The editor sorts on request (Code Formatter extension, field order).
     // Checked by: codeformat (via the extension and a codemod).
     TextureDesc OrderedFields()
     {
@@ -403,7 +403,7 @@ namespace layout
     // [flow.blank] A blank line between unrelated if blocks.
     // Related checks of one value stay together.
     // A blank line after a block's closing brace when something else follows, except for else/else if.
-    // Checked by: codeformat (blank-between-blocks).
+    // Not checked by a tool: where blank lines go is the author's choice (.codeformat, BlankBetweenBlocks: false).
     u32 UnrelatedBlocks(const NodeTable& nodes, u32 id)
     {
         if (nodes.m_Types.empty())

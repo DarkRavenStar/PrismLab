@@ -86,8 +86,7 @@ It leads to:
   - A profiler (Tracy, or in-process zone statistics).
 - **Tools** (`tools/`):
   - `metagen`, the code generator.
-  - `codeformat`, the formatter.
-  - A VS Code extension.
+  - `codeformat`, the formatter, and its VS Code extension.
   - The Python scripts that build and test every platform.
 
 | | | |

@@ -43,7 +43,7 @@ Then, once per run:
 |---|---|
 | `format` | `clang-format`, then [codeformat](../tools/CodeFormat/formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `tools/metagen` and `docs/style` (the formatter's own sources in the `tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP without `clang-format` |
 | `lint` | [check_layers.py](../tools/check_layers.py) (no link to a higher layer), [check_integration.py](../tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected) |
-| `tools` | the codeformat golden tests and `test_cli.py`, the metagen tests, and the VS Code extension's unit tests when Node and npm are present |
+| `tools` | the codeformat golden tests and `test_cli.py`, the metagen tests, and the unit tests of the VS Code extension in `tools/CodeFormat/vscode` when Node, npm and its installed packages are present |
 | `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
 | `engine` | the engine built and tested on its own with MSVC (only when `msvc` is selected, not with `--fast`) |
 | `windows` | fails when any build or test process opened a visible window: every check runs in the background |

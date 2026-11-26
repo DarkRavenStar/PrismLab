@@ -2,7 +2,8 @@
 
 `.clang-format` is the machine-readable half of the code style in `docs/style/README.md`.
 It targets clang-format 19.1.5, which Visual Studio 2022 ships.
-`codeformat` (settings in `.codeformat`, copied to the root by `sync.py`) adds what clang-format cannot do.
+`codeformat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`; copied to the root by `sync.py`) adds what clang-format cannot do.
+Its keys are listed in the [formatter README](../CodeFormat/formatter/README.md).
 Run order: `clang-format`, then `codeformat`.
 The layout of the coding standard (namespace indentation, blank lines between definitions) is in [standard/](standard/README.md).
 These two files are the source of truth.
@@ -22,7 +23,7 @@ Run `python -I sync.py` to update them.
 | `BreakConstructorInitializers: BeforeComma`, `PackConstructorInitializers: Never` | leading-comma initializers |
 | `ColumnLimit: 120` | column limit |
 | `PointerAlignment: Left`, `ReferenceAlignment: Pointer` | `T* p`, `T& r` |
-| `AlignAfterOpenBracket: BlockIndent`, `BinPackArguments/Parameters: false`, `AllowAll*OnNextLine: false` | `name(` / one argument per line / `)`; codeformat pass `paren-own-line` then gives a call its `(` on its own line |
+| `AlignAfterOpenBracket: BlockIndent`, `BinPackArguments/Parameters: false`, `AllowAll*OnNextLine: false` | `name(` / one argument per line / `)`; codeformat pass `paren-own-line` then puts the `(` of a list with five or more arguments on its own line |
 | `AlignOperands: DontAlign`, `BreakBeforeBinaryOperators: None` | a long chain ends each line with the operator and continues one tab in |
 | `Cpp11BracedListStyle: false` | `{ 1, 2, 3 }` |
 | `AllowShortEnumsOnASingleLine: false` | one enum value per line |
@@ -30,17 +31,27 @@ Run `python -I sync.py` to update them.
 | `ReflowComments: false`, `AlignTrailingComments: Leave` | comments are never touched |
 | `IndentCaseLabels: false`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine`, `IndentRequiresClause: true` | layout details of the project style |
 
-clang-format cannot enforce these (some are left to the author on purpose):
+clang-format cannot do these; codeformat does, as set in `.codeformat`:
+
+| Key | Layout |
+|---|---|
+| `ParenOwnLine`, `ParenOwnLineMinArguments: 5` | `(` on its own line for a wrapped call or declaration with five or more arguments or parameters; a shorter list keeps `name(`, and so does a definition with a body |
+| `TrailingComma` | a comma after the last element of a multi-line braced list |
+| `BraceOwnLine` | `{` of a multi-line initializer after `=` or `return` on its own line |
+| `ExpandInitializer` | a one-line designated initializer with three or more fields, a one-line list that holds a braced list and a 4 x 4 matrix are expanded |
+| `RequiresBraceOwnLine` | the braces of a requires-expression on their own lines |
+| `ConstructorEmptyBody` | an empty constructor body after two or more initializers is `{` / `}` on own lines; after one initializer ` {}` |
+| `TemplateArgsOwnLine` | a wrapped template argument list is `name` / `<` / one argument per line / `>` |
+| `KeepAuthorBreaks`, `OneOperandPerLine` | the line breaks the author chose in chains, ternaries, method chains, one-line lambdas and plain-value lists are kept (whole-file runs only) |
+| `TokenPasteSpaces` | one space on each side of `##` |
+| `TrailingCommentAbove` | a trailing comment that makes a line longer than 120 columns moves above its statement |
+
+Neither tool enforces these (some are left to the author on purpose):
 
 - member prefix, function naming, field order, file header (checked in review)
-- a long chain written one operand per line when it would fit on a line (clang-format fills the line)
-- one element per line for a wrapped list of braced elements (`{ "a", 1 }, { "b", 2 }`)
-- `{` of a multi-line requires expression on its own line
 - `struct Tag {};` on one line (clang-format splits the brace)
-- `{` / `}` on their own lines for a constructor with an initializer list and an empty body (clang-format joins them to `{}`)
-- a wrapped template argument list as `name` / `<` / one argument per line / `>`
-- `(` of a wrapped declaration: it stays on the name line (`paren-own-line` also moves it for declarations that end in `);`)
-- trailing comma in multi-line braced lists (codeformat pass `trailing-comma`)
+- where a wrapped right-hand side starts (`AssignmentRhsOwnLine: false`)
+- blank lines between steps (`BlankBetweenBlocks` and `BlankLineGroups` are off)
 
 ## Test
 

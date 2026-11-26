@@ -1,5 +1,5 @@
 // Source/Material/Ir.h
-// Material IR: SSA in SoA tables. Instruction i defines value i; operands are earlier values (indices into the same
+// Material IR: SSA in SOA tables. Instruction i defines value i; operands are earlier values (indices into the same
 // table) listed in m_Arguments. Every instruction keeps the graph node and socket it came from (diagnostics, term inspector).
 // USAGE: produced by Lower (Compiler.h), rewritten by Optimize, read by Interpret, EmitHlsl and DumpIr.
 #pragma once

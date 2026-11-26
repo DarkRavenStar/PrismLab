@@ -36,6 +36,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -90,6 +91,8 @@ GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the
 
 WINDOW_WATCH = tool_common.load_tool("window_watch")
 WSL_DUMPS = tool_common.load_tool("wsl_crash_dumps")
+REPORTED_DUMPS = set()  # names of the dump files this run has reported as its own; the end-of-run sweep skips them
+NOTED_DUMPS = set()  # names of other programs' dump files this run has listed once
 
 
 def exe_name(preset, name):
@@ -197,16 +200,17 @@ def judge_wsl_dumps(seen, build_folders, code, label):
     the dump folder that are not in `seen`. The judged names are added to `seen`, so a later step of the same preset judges
     only what appeared since. The texts that start with '---' are failures, the others notes."""
     prefixes = tuple(WSL_DUMPS.program_prefix(TOOLCHAINS.wsl_path(build)) for build in build_folders)
-    code, failure, note = WSL_DUMPS.judge_step(WSL_DUMPS.dump_folder(), seen, prefixes, code, label)
+    code, failure, note = WSL_DUMPS.judge_step(WSL_DUMPS.dump_folder(), seen, prefixes, code, label, REPORTED_DUMPS, NOTED_DUMPS)
     return code, [text for text in (failure, note) if text]
 
 
 def late_dumps_step(before_run, presets):
     """(code, output) at the end of a run: the dumps of the run's own programs that are still there, written after the step
-    that crashed had been judged. Other programs' files were reported by the steps and are not named again."""
+    that crashed had been judged, and a note on other programs' files that no step has listed. A dump a step already
+    reported (one that could not be deleted) and a file a step already listed are not named again."""
     folders = [ROOT / "build" / preset for preset in presets]
-    code, texts = judge_wsl_dumps(set(before_run), folders, 0, "late dumps")
-    return code, "\n".join(text for text in texts if text.startswith("---"))
+    code, texts = judge_wsl_dumps(set(before_run) | REPORTED_DUMPS, folders, 0, "late dumps")
+    return code, "\n".join(texts)
 
 
 def build_preset(preset, config):
@@ -312,6 +316,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
         if broken:
             continue
         code, out = None, ""
+        log_only = []  # texts that go into the step's log and are printed through extra_text, so not in the failure tail
         step_start = time.time()
         if step == "configure":
             arguments = ["cmake", "--preset", preset]
@@ -345,8 +350,8 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
                 note = gltf_samples_note(preset, info, samples)
             if wsl:
                 code, dump_texts = judge_wsl_dumps(seen_dumps, [ROOT / "build" / preset], code, f"{preset} test")
-                extra_text.extend(dump_texts)
-                out = "\n".join([out, *dump_texts])
+                extra_text.extend(dump_texts)  # a failure block prints whole, however many dumps it lists
+                log_only = dump_texts
         elif step == "smoke":
             if preset in NO_APPS:
                 cells[step] = "n/a"
@@ -369,7 +374,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
                 continue
             code, out = manifest_problems(preset, config)
         step_seconds[step] = time.time() - step_start
-        write_log(preset, step, out)
+        write_log(preset, step, "\n".join([out, *log_only]))
         cells[step] = (test_cell if step == "test" else "PASS") if code == 0 else "FAIL"
         if step == "test" and code != 0:
             failures.extend(t for t in extra_text if t.startswith("---"))
@@ -385,6 +390,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
 
 CODEFORMAT_FOLDER = ROOT / "tools" / "CodeFormat" / "formatter"  # the formatter inside the CodeFormat submodule (the submodule root also holds the VS Code extension)
 CODEFORMAT = CODEFORMAT_FOLDER / "build" / "msvc" / "Release" / "codeformat.exe"
+CODEFORMAT_EXTENSION = ROOT / "tools" / "CodeFormat" / "vscode"  # the formatter's VS Code extension, in the same submodule
 
 
 def ensure_codeformat():
@@ -487,7 +493,10 @@ def tools_step():
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("codeformat tests")
-    result = run_limited([sys.executable, "-I", str(formatter / "tests" / "test_cli.py"), str(CODEFORMAT)])
+    # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
+    # it, and these tests expect the default passes, not this repository's settings.
+    with tempfile.TemporaryDirectory() as empty_folder:
+        result = run_limited([sys.executable, "-I", str(formatter / "tests" / "test_cli.py"), str(CODEFORMAT)], cwd=empty_folder)
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("codeformat test_cli.py")
@@ -497,15 +506,14 @@ def tools_step():
         output += result.stdout + result.stderr
         code += result.returncode != 0
         ran.append("style test_golden.py")
-    extension = ROOT / "tools" / "vscode" / "prismlab-cpp"
     node = shutil.which("node")
     npm = shutil.which("npm")
     if not node or not npm:
         skipped.append("VS Code extension tests (node or npm not on PATH)")
-    elif not (extension / "node_modules").is_dir():
-        skipped.append("VS Code extension tests (npm install not run in tools/vscode/prismlab-cpp)")
+    elif not (CODEFORMAT_EXTENSION / "node_modules").is_dir():
+        skipped.append("VS Code extension tests (npm install not run in tools/CodeFormat/vscode)")
     else:
-        result = run_limited([npm, "run", "test:unit"], cwd=extension)
+        result = run_limited([npm, "run", "test:unit"], cwd=CODEFORMAT_EXTENSION)
         output += result.stdout + result.stderr
         code += result.returncode != 0
         ran.append("vscode unit tests")
@@ -794,6 +802,7 @@ def main():
         if code != 0:
             failures += 1
             extras.append(("dumps", "FAIL", 0.0))
+        if out:
             texts.append(out)
 
     if watcher is not None:

@@ -68,4 +68,4 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 | Symptom | Cause | Fix |
 |---|---|---|
 | clangd shows "Unknown type name 'u8'" or "undeclared identifier 'core'" in every header | clangd found no compile database: `.clangd` points at `build/window`, or clangd started before the database existed | configure `window` (or point `CompilationDatabase` in `.clangd` at your preset's folder), then run **clangd: Restart language server**; reopening files does not help |
-| Format Document undoes the open-parenthesis-on-its-own-line layout | `clang-format` ran alone | use the PrismLab C++ extension, which runs `clang-format` then `codeformat` ([TOOLS.md](TOOLS.md#the-vs-code-extension)) |
+| Format Document undoes the open-parenthesis-on-its-own-line layout | `clang-format` ran alone | use the Code Formatter extension, which runs `clang-format` then `codeformat` ([TOOLS.md](TOOLS.md#the-vs-code-extension)) |

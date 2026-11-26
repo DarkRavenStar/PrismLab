@@ -58,12 +58,15 @@ def size_text(path):
         return "size unknown"
 
 
-def judge_step(folder, before, prefixes, code, label):
+def judge_step(folder, before, prefixes, code, label, reported=None, noted=None):
     """Judges the files that appeared in `folder` since `before` (list_dumps). `prefixes` (one program_prefix, or a tuple of
     them for a step that uses several build folders) tell the step's own programs apart. The names judged here are added to
-    `before`, so a later call with the same set reports only newer files. Returns (code, failure text, note): the code is non-zero when the step's own programs left a dump (those
-    files are deleted), the failure text starts with '---' like check.py's other failure blocks, and the note lists the new
-    files that were kept. Either text is empty when there is nothing to say."""
+    `before`, so a later call with the same set reports only newer files, and the names reported as the step's own are also
+    added to `reported` when it is given. A kept file whose name is in `noted` is left out of the note, and the names the
+    note lists are added to it. Returns (code, failure text, note): the code is non-zero when the step's own
+    programs left a dump (those files are deleted) or when the folder could not be read, so nothing was checked; the
+    failure text starts with '---' like check.py's other failure blocks, and the note lists the new files that were kept.
+    Either text is empty when there is nothing to say."""
     prefixes = (prefixes,) if isinstance(prefixes, str) else tuple(prefixes)
     own, kept = [], []
     names, unreadable = scan_dumps(folder)
@@ -75,7 +78,10 @@ def judge_step(folder, before, prefixes, code, label):
         match = DUMP_NAME.match(name)
         prefix = None if match is None else next((p for p in prefixes if match["program"].startswith(p)), None)
         if prefix is None:
-            kept.append(f"{name} ({size})")
+            if noted is None or name not in noted:
+                kept.append(f"{name} ({size})")
+            if noted is not None:
+                noted.add(name)
             continue
         try:
             path.unlink()
@@ -84,14 +90,17 @@ def judge_step(folder, before, prefixes, code, label):
             state = f"NOT deleted: {error}"
         program = match["program"][len(prefix):]
         own.append(f"{program} (pid {match['pid']}, signal {match['signal']}, {size}, {state})")
+        if reported is not None:
+            reported.add(name)
     failure, note = "", ""
     if own:
         code = code or 1
         failure = f"--- {label}: {len(own)} WSL crash dump(s) from this step in {folder}:\n" + "\n".join(own)
     if kept:
         note = f"{label}: {len(kept)} new file(s) in {folder} from other programs, kept: " + ", ".join(kept)
-    if unreadable:
-        note = f"{label}: {folder} could not be read, crash dumps were not checked: {unreadable}"
+    if unreadable:  # nothing was listed, so there is no other text to keep
+        code = code or 1
+        failure = f"--- {label}: {folder} could not be read, crash dumps were not checked: {unreadable}"
     return code, failure, note
 
 
@@ -133,13 +142,21 @@ def selftest():
         expect(other_preset in note and other_project in note, "other programs' dumps are reported")
         expect((folder / other_preset).exists() and (folder / other_project).exists(), "other programs' dumps stay")
 
+        noted = {other_preset}
+        code, failure, note = judge_step(folder, set(), "/nothing_", 0, "late", noted=noted)
+        expect(other_preset not in note and other_project in note, "a file already noted is not listed again")
+        expect(other_project in noted, "the listed names are collected")
+        expect(judge_step(folder, set(), "/nothing_", 0, "late", noted=noted) == (0, "", ""), "a second look is quiet")
+
         expect(judge_step(folder, list_dumps(folder), prefix, 0, "step") == (0, "", ""), "nothing new, nothing to say")
         expect(judge_step(folder, list_dumps(folder), prefix, 8, "step")[0] == 8, "a failed step keeps its exit code")
 
         sanitizer = program_prefix("/mnt/c/work/repo/build/linux-clang-asan-ubsan")
         before = list_dumps(folder) - {other_preset}
-        code, failure, note = judge_step(folder, before, (prefix, sanitizer), 0, "sanitizers")
+        reported = set()
+        code, failure, note = judge_step(folder, before, (prefix, sanitizer), 0, "sanitizers", reported)
         expect(code != 0 and "bin_Debug_crash_child" in failure, "any of several build folders counts as the step's own")
+        expect(reported == {other_preset}, "only the names reported as the step's own are collected")
 
         expect(judge_step(folder, before, (prefix, sanitizer), 0, "again") == (0, "", ""), "a file is judged only once")
 
@@ -147,7 +164,8 @@ def selftest():
         not_a_folder.write_bytes(b"file")
         expect(list_dumps(not_a_folder) == set(), "an unreadable folder lists as empty")
         code, failure, note = judge_step(not_a_folder, set(), prefix, 0, "step")
-        expect(code == 0 and failure == "" and "could not be read" in note, "an unreadable folder is a note, not a crash")
+        expect(code != 0 and failure.startswith("--- step:") and "could not be read" in failure, "an unreadable folder fails the step")
+        expect(judge_step(not_a_folder, set(), prefix, 8, "step")[0] == 8, "an unreadable folder keeps a failed step's code")
     for failure in failures:
         print("selftest failed:", failure)
     print("wsl_crash_dumps selftest: " + ("failed" if failures else "ok"))

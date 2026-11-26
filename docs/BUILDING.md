@@ -124,6 +124,8 @@ The pins are listed in [deps.tsv](../deps.tsv).
 The formatter is the submodule `tools/CodeFormat`.
 A checkout that built the formatter while it still lived in `tools/codeformat` keeps that untracked build output, and on Windows the two names are the same folder, so the submodule update fails.
 Move or delete `tools/codeformat/build` first.
+The editor extension is in that submodule too, in `tools/CodeFormat/vscode`.
+A checkout that built the extension while it lived in `tools/vscode/prismlab-cpp` keeps untracked build output there; delete `tools/vscode`.
 
 `deps.py init` can copy the objects from local reference clones instead of the network.
 Name them in the untracked file `deps.local.tsv` (lines `name<TAB>folder`) or in the environment variable `PRISMLAB_REF_<NAME>`, for example `PRISMLAB_REF_SDL`.

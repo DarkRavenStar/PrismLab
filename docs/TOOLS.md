@@ -45,7 +45,8 @@ Read: [tools/metagen/README.md](../tools/metagen/README.md) (tags, every option,
 
 ## codeformat: the formatter
 
-A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for long calls, trailing commas in multi-line initializers, and the other passes of the [coding standard](style/README.md).
+A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped lists of five or more arguments, trailing commas in multi-line initializers, and the other passes of the [coding standard](style/README.md).
+Its settings are the YAML file `.codeformat` at the repository root, a copy of `tools/style/.codeformat` ([tools/style/README.md](../tools/style/README.md) lists what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 
 ```powershell
@@ -53,6 +54,8 @@ codeformat -i --clang-format Source/Editor/main.cpp          # format files in p
 codeformat --check --clang-format Source/Editor/main.cpp     # exit 1 when a file would change
 codeformat --list-passes
 ```
+
+Run it from inside the repository: the command line reads the `.codeformat` at or above the folder it runs in.
 
 `tools/CodeFormat` is a git submodule: run `git submodule update --init tools/CodeFormat` after a clone or checkout.
 `check.py` builds it once into `tools/CodeFormat/formatter/build/msvc` and runs it as the `format` step.
@@ -64,29 +67,36 @@ Read: [tools/CodeFormat/formatter/README.md](../tools/CodeFormat/formatter/READM
 
 ## The VS Code extension
 
-The recommended extension is `codeformat.codeformat-cpp` (the Code Formatter extension, source in `tools/CodeFormat/vscode`; `.vscode/extensions.json`), whose settings are `codeformat.parts.format`, `.initializers`, `.syntax` and `.lint`.
-The older `tools/vscode/prismlab-cpp` stays in the tree for the PrismLab host tests; do not run both as formatters.
+The extension comes with the formatter: its source is in `tools/CodeFormat/vscode`, its id is `codeformat.codeformat-cpp` (the one `.vscode/extensions.json` recommends) and its settings start with `codeformat.`.
+Its initializer, tag and formatting helpers work in a project that has a `.codeformat` file, which this repository has at its root.
 
-`tools/vscode/prismlab-cpp` sits beside clangd and adds what the code style needs:
+It sits beside clangd and adds what the code style needs:
 
-- completion of designated initializers in declaration order (`.` inside `{ ... }`), and a command that sorts them;
+- completion of designated initializers in declaration order (`.` inside `{ ... }`), and a command that sorts them (also on save, as a setting);
 - the struct type as an inlay hint before an anonymous `{` argument;
-- Format Document and Format Selection through `clang-format`, then `codeformat`;
-- colouring and completion inside `//[[meta::...]]` tags;
+- Format Document and Format Selection through `clang-format`, then `codeformat`, and an information mark on each range that formatting would change;
+- colouring and completion inside `//[[meta::...]]` tags, and colours for a name whose `(` or `<` stands alone on the next line;
 - clickable links between the learning guides in [docs/learn](learn/README.md) and the code.
+
+The settings `codeformat.parts.format`, `.initializers`, `.syntax` and `.lint` switch each part off.
 
 Build and install it (Node.js and npm needed):
 
 ```powershell
-cd tools/vscode/prismlab-cpp
+cd tools/CodeFormat/vscode
 npm ci --ignore-scripts
 npm run compile
-npm run package                                   # writes dist/prismlab-cpp.vsix
-code --install-extension dist/prismlab-cpp.vsix
+New-Item -ItemType Directory -Force dist          # the package script does not create it
+npm run package                                   # writes dist/codeformat-cpp.vsix
+code --install-extension dist/codeformat-cpp.vsix
 ```
 
-`npm test` runs its unit tests; `check.py` runs them too when Node and the installed packages are present.
-Read: [tools/vscode/prismlab-cpp/README.md](../tools/vscode/prismlab-cpp/README.md).
+The extension looks for `codeformat` on `PATH`; otherwise set `codeformat.codeformatPath` to the program built above.
+A `codeformat` built before the YAML settings file reads it without any warning and applies its own default rules, so use only a build from the pinned submodule.
+If the extension `prismlab.prismlab-cpp` is still installed, remove it with `code --uninstall-extension prismlab.prismlab-cpp`; its `prismlabCpp.` settings are still read where the `codeformat.` one is not set.
+`npm run test:unit` runs the unit tests; `check.py` runs them too when Node and the installed packages are present.
+`npm run test:host:prismlab` runs the extension on a PrismLab checkout named by `CODEFORMAT_HOST_REPO`; it opens a VS Code window, so it only runs with `CODEFORMAT_ALLOW_WINDOW=1`.
+Read: [tools/CodeFormat/vscode/README.md](../tools/CodeFormat/vscode/README.md).
 
 The repository also has VS Code tasks and launch configurations in `.vscode/` (configure, build, test, run, debug with gdb or the Visual Studio debugger); [MANUAL_TESTING.md](MANUAL_TESTING.md#2-vs-code-tasks-terminal--run-task) lists them.
 Every preset writes `build/<preset>/compile_commands.json`; clangd reads the one named in `.clangd`, `build/window`.

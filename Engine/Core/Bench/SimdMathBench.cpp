@@ -233,7 +233,7 @@ int main(int argc, char** argv)
 				g_Sink += outX[elements / 2];
 			}
 		);
-		Report("TransformPoints (SoA)", scalarNs, simdNs);
+		Report("TransformPoints (SOA)", scalarNs, simdNs);
 	}
 	{
 		const f64 scalarNs = Measure

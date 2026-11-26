@@ -47,7 +47,7 @@ clang-format fills lines instead.
 
 ```powershell
 clang-format -i --style=file:tools/style/standard/.clang-format <file>
-codeformat -i <file>          # reads .codeformat from the file's folder or a parent
+codeformat --config=tools/style/standard/.codeformat -i <file>   # without --config: the .codeformat at or above the current folder
 ```
 
 `codeformat --clang-format` runs both in a loop until the text stops changing.

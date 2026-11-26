@@ -15,7 +15,7 @@ A plain index survives growth, but after the row is freed and reused, an old ind
 
 ## The idea
 
-1. **Struct of arrays (SoA).** One array per field, all indexed by the same row.
+1. **Struct of arrays (SOA).** One array per field, all indexed by the same row.
    A loop that needs only the bounds reads only the bounds arrays.
 2. **Generational handle.** The name of a row is `{ index, generation }`.
    Freeing the row bumps the generation, so every old copy of the handle fails the check instead of reading someone else's data.
@@ -70,7 +70,7 @@ Out of memory is a value, not an exception: `CreateHandlePool` returns an empty 
 
 A table is a pool plus the columns that go with it.
 Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/SceneTables.h#L51)).
-The instance table is the SoA example: [`InstanceTable`](../../Source/Render/SceneTables.h#L104) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
+The instance table is the SOA example: [`InstanceTable`](../../Source/Render/SceneTables.h#L104) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
 - [`AddInstance`](../../Source/Render/SceneTables.cpp#L127) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
 - [`CullInstances`](../../Source/Render/Cull.cpp#L55) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.

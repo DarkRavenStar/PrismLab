@@ -80,7 +80,7 @@ SpacesInContainerLiterals: false
 BreakTemplateDeclarations: Yes
 
 # Wrapping: a call that does not fit is `name(` / one argument per line one tab in / `)` alone (the codeformat pass `paren-own-line` then
-# moves `(` of a call to its own line); a long chain ends each line with the operator and continues one tab in.
+# moves the `(` of a list with five or more arguments to its own line); a long chain ends each line with the operator and continues one tab in.
 AlignAfterOpenBracket: BlockIndent
 AlignOperands: DontAlign
 BreakBeforeBinaryOperators: None

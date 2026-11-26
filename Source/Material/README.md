@@ -7,7 +7,7 @@ The tests run on the host compilers. Where DXC exists, they compile DXIL and SPI
 The renderer tests cover GPU execution and golden images. They use the API below.
 
 ```text
-engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SoA) --Optimize (fold, CSE, DCE)--> +--> Interpret (CPU reference)
+engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SOA) --Optimize (fold, CSE, DCE)--> +--> Interpret (CPU reference)
                                                                                              +--> EmitHlsl --ShaderService (DXC)--> DXIL | SPIR-V
 ```
 
@@ -15,7 +15,7 @@ engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SoA) --Optimize (fold, 
 
 [Nodes/material_nodes.meta](Nodes/material_nodes.meta): 23 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
 - `material::RegisterNodeRecords(registry)` adds the records.
-- `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SoA rows. Each bad record gives one error line.
+- `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SOA rows. Each bad record gives one error line.
 - `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `kind`.
 Types:
 

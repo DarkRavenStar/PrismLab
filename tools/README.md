@@ -6,7 +6,7 @@ Developer tools of the PrismLab repository.
 
 - `metagen`: code generator for reflection and tables ([README](metagen/README.md)).
 - `codeformat`: C++ formatter and formatting server ([README](CodeFormat/formatter/README.md)).
-- `vscode/prismlab-cpp`: VS Code extension with designated-initializer helpers and formatting ([README](vscode/prismlab-cpp/README.md)).
+- `CodeFormat/vscode`: the formatter's VS Code extension, with designated-initializer helpers and formatting ([README](CodeFormat/vscode/README.md)).
 - `style`: the coding standard the formatter follows.
 
 ## Scripts
@@ -51,7 +51,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   - Every test runs under a 1 GB per-process commit cap (`test_memory_cap.py`, set as `CMAKE_TEST_LAUNCHER` on the Windows presets).
     A test that commits more fails and is named in a `memory cap` block.
   - Every step has a time limit (`STEP_TIMEOUT_SECONDS`); a step that runs over is killed with its process tree and fails.
-  - A `tools` step runs the codeformat unit tests and `test_cli.py`, and the VS Code extension unit tests when Node and `npm install` are present (otherwise the reason is printed).
+  - A `tools` step runs the codeformat unit tests and `test_cli.py`, and the unit tests of the VS Code extension in `CodeFormat/vscode` when Node and its installed packages are present (otherwise the reason is printed).
   - `--sanitizers` also runs `sanitize.py`.
 - `test_memory_cap.py`: runs one command inside a Windows Job Object that caps its commit; `python -I tools/test_memory_cap.py --limit-mb 1024 -- <command>`.
 - `sanitize.py` (`sanitize.bat`): builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `cmake/Sanitizers.cmake`) and runs `ctest -L "stress|fuzz"`.

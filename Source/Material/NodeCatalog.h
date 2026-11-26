@@ -35,7 +35,7 @@ namespace material
 		LINK_REQUIRED, // must be linked (surface inputs)
 	};
 
-	// Sockets of all kinds in one SoA table; a kind owns the range [m_InputBegin, +m_InputCount) and the outputs after it.
+	// Sockets of all kinds in one SOA table; a kind owns the range [m_InputBegin, +m_InputCount) and the outputs after it.
 	struct SocketTable
 	{
 		std::vector<std::string> m_Name;

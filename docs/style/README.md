@@ -17,12 +17,12 @@ This page summarises the rules and says what enforces each.
 | `ListSpan<T>` | available in `Engine/Core` | - |
 | column limit | 120 | `.clang-format` |
 | pointers | `T* p`, `T& r` | `.clang-format` |
-| long designated initializers | function name, then `(` on its own line, one argument per line, `)` on its own line (codeformat pass `paren-own-line`; clangd semantic highlighting colours the call even with `(` on the next line); the `AlignAfterOpenBracket: BlockIndent` layout, aligned `=` and named-descriptor variants are also allowed | clang-format, codeformat for the `(` placement |
-| hover | the struct type of an anonymous `{ ... }` argument is visible through clangd hover and parameter-name inlay hints; the prismlab-cpp extension adds a type inlay hint before `{` | VS Code settings, extension |
+| long designated initializers | a wrapped call is the function name, `(`, one argument per line, `)` on its own line; with five or more arguments `(` goes on its own line too (codeformat pass `paren-own-line`; clangd semantic highlighting colours the call even with `(` on the next line); the `AlignAfterOpenBracket: BlockIndent` layout, aligned `=` and named-descriptor variants are also allowed | clang-format, codeformat for the `(` placement |
+| hover | the struct type of an anonymous `{ ... }` argument is visible through clangd hover and parameter-name inlay hints; the Code Formatter extension adds a type inlay hint before `{` | VS Code settings, extension |
 | short designated initializers | one line or block both allowed | - |
 | braces spacing | spaces inside braces: `{ 1, 2, 3 }` (`Cpp11BracedListStyle: false`, clang-format 19.1.5) | `.clang-format` |
-| reflection tags | comment lines `//[[meta::struct[...]]]`, `//[[meta::enum[...]]]`, `//[[meta::property[.Name = value, ...]]]` above the declaration; one property per line unless the combined line stays short; designators are fields of `meta::Struct` / `meta::Enum` / `meta::Property`, type-checked by the generated code; the macro form keeps working | metagen (`tools/metagen/README.md`), prismlab-cpp colouring |
-| field order | completion in declaration order offering only later fields, plus safe reorder on save, plus a codemod that updates every initializer when a struct's declaration order changes | prismlab-cpp extension, codeformat, metagen index |
+| reflection tags | comment lines `//[[meta::struct[...]]]`, `//[[meta::enum[...]]]`, `//[[meta::property[.Name = value, ...]]]` above the declaration; one property per line unless the combined line stays short; designators are fields of `meta::Struct` / `meta::Enum` / `meta::Property`, type-checked by the generated code; the macro form keeps working | metagen (`tools/metagen/README.md`), Code Formatter extension colouring |
+| field order | completion in declaration order offering only later fields, plus safe reorder on save, plus a codemod that updates every initializer when a struct's declaration order changes | Code Formatter extension, codeformat, metagen index |
 | file header | short: path and one-line summary; fully commented copies generated on demand | review |
 
 Layout produced by the project `.clang-format` plus `AlignAfterOpenBracket: BlockIndent` and `Cpp11BracedListStyle: false`:

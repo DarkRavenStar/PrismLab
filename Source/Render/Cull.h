@@ -1,5 +1,5 @@
 // Source/Render/Cull.h
-// CPU frame preparation: frustum cull over the SoA bounds, 64-bit sort keys, a stable radix sort and the
+// CPU frame preparation: frustum cull over the SOA bounds, 64-bit sort keys, a stable radix sort and the
 // delta-encoded draw stream.
 #pragma once
 

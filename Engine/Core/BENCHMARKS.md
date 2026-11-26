@@ -76,7 +76,7 @@ Times are ns per element:
 | Mat4 x Mat4 (chain) | 11.205 | 4.142 | x2.71 |
 | Mat4 x Vec4 (single call) | 0.893 | 0.883 | x1.01 (both are the plain code, see below) |
 | TransformVec4s (Vec4[]) | 2.407 | 0.962 | x2.50 |
-| TransformPoints (SoA) | 1.163 | 0.441 | x2.64 |
+| TransformPoints (SOA) | 1.163 | 0.441 | x2.64 |
 | TransformPoints (Vec3[]) | 1.382 | 0.744 | x1.86 |
 | TransformSpheres | 13.698 | 10.524 | x1.30 |
 | ComposeAffines | 12.919 | 3.745 | x3.45 |
