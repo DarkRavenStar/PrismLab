@@ -95,6 +95,11 @@ namespace platform
 		}
 
 		const u64 rounded = AlignUp(sizeBytes, GetReservationGranularity());
+		if (rounded < sizeBytes)
+		{
+			return PlatformStatus::INVALID_ARGUMENT; // rounding up passed the largest u64
+		}
+
 		void* base = core::ReserveVirtualMemory(rounded);
 		if (base == nullptr)
 		{

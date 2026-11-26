@@ -432,13 +432,12 @@ namespace editor
 	void RefreshScheduleRows(SchedulePanel& panel, const entities::Schedule& schedule)
 	{
 		const u32 systemCount = static_cast<u32>(schedule.Systems().size());
-		if (panel.m_BuiltSystemCount == systemCount && panel.m_BuiltNodeCount == schedule.NodeCount() &&
-			systemCount != 0)
+		if (panel.m_BuiltNumber == schedule.BuildNumber() && panel.m_BuiltSystemCount == systemCount)
 		{
 			return;
 		}
+		panel.m_BuiltNumber = schedule.BuildNumber();
 		panel.m_BuiltSystemCount = systemCount;
-		panel.m_BuiltNodeCount = schedule.NodeCount();
 		panel.m_StageNames = schedule.Stages();
 		panel.m_Systems.clear();
 		panel.m_AccessRows.clear();
@@ -480,7 +479,7 @@ namespace editor
 			}
 		);
 		BuildScheduleLookups(panel);
-		// The history rows have one value per system: a new shape starts a new history.
+		// The history rows have one value per system of this graph: a new build starts a new history.
 		panel.m_SystemMs.assign(static_cast<std::size_t>(systemCount) * SCHEDULE_HISTORY_FRAMES, 0.0f);
 		panel.m_FrameMs.fill(0.0f);
 		panel.m_HistoryCount = 0;

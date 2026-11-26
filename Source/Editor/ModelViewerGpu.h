@@ -51,9 +51,15 @@ namespace editor
 		std::vector<u8> m_SceneShown;
 		f32 m_Yaw = 0.6f;
 		u64 m_LastTicks = 0;
+		// The picture m_Texture holds: render::HashViewerPicture of the render that made it. While m_HasPicture and the
+		// number is the same, nothing is rendered, read back or uploaded.
+		u64 m_PictureHash = 0;
+		bool m_HasPicture = false;
+		u64 m_RenderCount = 0; // pictures rendered and uploaded so far
 	};
 
-	// Renders one picture for `panel`'s request and returns the texture (nullptr without a GPU). Load errors go to panel.m_Status.
+	// Renders a picture for `panel`'s request when it would differ from the one the texture holds, and returns the texture
+	// (nullptr without a GPU). Load errors go to panel.m_Status.
 	// `material` is the open document's compiled material (nullptr when it has none); it is used when the request asks for it.
 	// `outliner` (optional) is filled from the loaded model and sends its world matrices and visibility to the viewer.
 	SDL_Texture* UpdateModelViewerGpu(
@@ -63,5 +69,8 @@ namespace editor
 		const MaterialResult* material,
 		OutlinerPanel* outliner = nullptr
 	);
+	// The window renderer lost what its textures held (SDL_EVENT_RENDER_TARGETS_RESET or _DEVICE_RESET): the next update
+	// renders and uploads again.
+	void InvalidateModelViewerPicture(ModelViewerGpu& gpu);
 	void DestroyModelViewerGpu(ModelViewerGpu& gpu);
 } // namespace editor

@@ -10,6 +10,13 @@
 //   - bound pipelines: binding the graphics or compute pipeline already bound leaves the sets clean; a pipeline
 //     created in a destroyed one's slot and the first bind of a new pass are recorded (native Vulkan, no draw or
 //     dispatch; skipped when the shader blobs are not built);
+//   - descriptor-set cache: two frames that each bind more distinct resource sets than the cache holds record every
+//     dispatch, the cache stays at its capacity, the repeated frame hits the cached sets and creates no pool, and the
+//     next frame's sweep drops the sets of the destroyed buffers (native Vulkan, dispatches without work groups;
+//     skipped when the shader blobs are not built);
+//   - frame-data ring: two frames that each push more uniform data than the ring holds at creation: the ring grows once,
+//     a slot pushed before the growth keeps its data, and a push that no ring could hold marks its slot until the next
+//     push that fits (native Vulkan, dispatches without work groups; skipped when the shader blobs are not built);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
 //   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <cstdio>
@@ -36,6 +43,12 @@ namespace
 	// Resource counts of the Particles.hlsl entry points the pipeline checks build from.
 	constexpr u32 PARTICLE_READ_WRITE_BUFFER_COUNT = 4; // CSReset's set: particles, live list, counter, draw arguments
 	constexpr u32 PARTICLE_VERTEX_BUFFER_COUNT = 2; // VSParticle: particles, live list
+	constexpr u32 DISTINCT_SET_COUNT = 10000; // resource sets of one frame, above the descriptor-set cache's capacity
+	constexpr u32 DISTINCT_BUFFER_COUNT = 101; // pairs of them make DISTINCT_SET_COUNT different sets
+	// Full-section uniform pushes of one frame: a few more than the frame-data ring holds at creation.
+	constexpr u32 RING_OVERFLOW_PUSH_COUNT = vulkan::FRAME_DATA_RING_BYTES / vulkan::UNIFORM_SECTION_BYTES + 8;
+	constexpr u32 KEPT_UNIFORM_VALUE = 0x5eed5eedu; // pushed before the ring grows, read back after
+	constexpr u8 FILLING_UNIFORM_BYTE = 0xa5u;
 	u32 g_FailureCount = 0;
 
 	void Check(bool ok, const char* what)
@@ -247,6 +260,22 @@ namespace
 		DestroyBuffer(device, buffer);
 	}
 
+	// The Particles.hlsl kernel with PARTICLE_READ_WRITE_BUFFER_COUNT read-write buffers and one uniform slot.
+	ComputePipelineDesc MakeResetPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
+	{
+		return
+		{
+			.m_DebugName = "LimitsComputePipeline",
+			.m_EntryPoint = "CSReset",
+			.m_Spirv = spirv.data(),
+			.m_SpirvSize = static_cast<u32>(spirv.size()),
+			.m_Dxil = dxil.data(),
+			.m_DxilSize = static_cast<u32>(dxil.size()),
+			.m_ReadWriteStorageBufferCount = PARTICLE_READ_WRITE_BUFFER_COUNT,
+			.m_UniformBufferCount = 1,
+		};
+	}
+
 	// Binding the compute pipeline already bound records nothing, so the compute sets stay clean; the slot and the
 	// generation together decide "already bound". The flag is cleared by hand where a dispatch would clear it.
 	void CheckBoundComputePipelineIsKept(Device& device, const char* shaderDirectory)
@@ -258,15 +287,7 @@ namespace
 			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
 			return;
 		}
-		const ComputePipelineDesc desc =
-		{ .m_DebugName = "LimitsComputePipeline",
-		  .m_EntryPoint = "CSReset",
-		  .m_Spirv = spirv.data(),
-		  .m_SpirvSize = static_cast<u32>(spirv.size()),
-		  .m_Dxil = dxil.data(),
-		  .m_DxilSize = static_cast<u32>(dxil.size()),
-		  .m_ReadWriteStorageBufferCount = PARTICLE_READ_WRITE_BUFFER_COUNT,
-		  .m_UniformBufferCount = 1 };
+		const ComputePipelineDesc desc = MakeResetPipelineDesc(spirv, dxil);
 		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		vulkan::StageBindings& bindings = device.m_Vulkan->m_Stages[vulkan::STAGE_COMPUTE];
 		const ComputePipelineHandle first = CreateComputePipeline(device, desc);
@@ -442,6 +463,190 @@ namespace
 		CheckBoundComputePipelineIsKept(device, shaderDirectory);
 		CheckBoundGraphicsPipelineIsKept(device, shaderDirectory);
 	}
+	// One frame of DISTINCT_SET_COUNT compute passes, each with its own pair of read-write buffers, so each dispatch
+	// asks for another resource set. The dispatches have no work groups: only the sets and the barriers are recorded.
+	bool RecordDistinctSets(Device& device, ComputePipelineHandle pipeline, const std::vector<BufferHandle>& buffers)
+	{
+		if (!BeginFrame(device))
+		{
+			return false;
+		}
+
+		bool areRecorded = true;
+		for (u32 i = 0; i < DISTINCT_SET_COUNT; ++i)
+		{
+			const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
+			{
+				buffers[i % DISTINCT_BUFFER_COUNT],
+				buffers[i / DISTINCT_BUFFER_COUNT],
+				buffers[0],
+				buffers[0],
+			};
+			if (!BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
+			{
+				areRecorded = false;
+				break;
+			}
+
+			BindComputePipeline(device, pipeline);
+			Dispatch(device, 0, 0, 0);
+			EndComputePass(device);
+		}
+
+		return EndFrame(device, {}, nullptr) && areRecorded;
+	}
+
+	// Native Vulkan only: more distinct resource sets than the cache holds, in one frame and again in the next.
+	void CheckDescriptorSetCacheStaysBounded(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			return;
+		}
+
+		std::printf("Descriptor-set cache\n");
+		char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+		if (!ReadShaderBlobPair(shaderDirectory, "Particles", "CSReset", spirv, dxil))
+		{
+			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			return;
+		}
+
+		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const ComputePipelineHandle pipeline = CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
+		std::vector<BufferHandle> buffers;
+		for (u32 i = 0; i < DISTINCT_BUFFER_COUNT; ++i)
+		{
+			buffers.push_back(CreateBuffer(
+				device,
+				{
+					.m_DebugName = "LimitsCacheBuffer",
+					.m_Size = BUFFER_BYTES,
+					.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
+				}
+			));
+		}
+
+		Check(RecordDistinctSets(device, pipeline, buffers), "a frame with more sets than the cache holds");
+		const u32 cachedCount = GetCachedSetCount(vk.m_DescriptorSetCache);
+		const std::size_t poolCount = vk.m_FramePools.size();
+		Check(cachedCount <= vulkan::CACHED_DESCRIPTOR_SETS, "the cache stays within its capacity");
+		Check(device.m_DescriptorSetCacheMissesThisFrame == DISTINCT_SET_COUNT, "every distinct set is a miss");
+		Check(RecordDistinctSets(device, pipeline, buffers), "the same frame again");
+		Check(device.m_DescriptorSetCacheHitsThisFrame == cachedCount, "every cached set is hit");
+		Check(GetCachedSetCount(vk.m_DescriptorSetCache) == cachedCount, "the cache did not grow");
+		Check(vk.m_FramePools.size() == poolCount, "the repeated frame creates no descriptor pool");
+		for (const BufferHandle buffer : buffers)
+		{
+			DestroyBuffer(device, buffer);
+		}
+
+		// Every set names a buffer destroyed just now.
+		Check(BeginFrame(device) && EndFrame(device, {}, nullptr), "the frame after the destroys");
+		Check(GetCachedSetCount(vk.m_DescriptorSetCache) == 0, "destroyed buffers leave no cached set");
+		DestroyComputePipeline(device, pipeline);
+	}
+
+	// One frame that pushes more uniform data than the ring holds at creation, with a dispatch (no work groups) before and
+	// after, and then a push that no ring could hold.
+	bool RecordRingOverflow(Device& device, ComputePipelineHandle pipeline, BufferHandle buffer)
+	{
+		if (!BeginFrame(device))
+		{
+			return false;
+		}
+
+		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer, buffer, buffer, buffer };
+		if (!BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
+		{
+			EndFrame(device, {}, nullptr);
+			return false;
+		}
+
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const vulkan::StageBindings& vertexBindings = vk.m_Stages[vulkan::STAGE_VERTEX];
+		const vulkan::StageBindings& computeBindings = vk.m_Stages[vulkan::STAGE_COMPUTE];
+		const std::vector<u8> section(vulkan::UNIFORM_SECTION_BYTES, FILLING_UNIFORM_BYTE);
+		const u32 sectionSize = static_cast<u32>(section.size());
+		BindComputePipeline(device, pipeline);
+		PushVertexUniforms(device, 0, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE);
+		for (u32 i = 0; i < RING_OVERFLOW_PUSH_COUNT; ++i)
+		{
+			PushComputeUniforms(device, 0, section.data(), sectionSize);
+			if (i == 0)
+			{
+				Dispatch(device, 0, 0, 0); // binds the uniform set of the ring the frame began with
+			}
+		}
+
+		Dispatch(device, 0, 0, 0);
+		const u8* kept = vk.m_FrameData.m_Memory + vertexBindings.m_UniformOffsets[0];
+		const u8* last = vk.m_FrameData.m_Memory + computeBindings.m_UniformOffsets[0];
+		Check(
+			std::memcmp(kept, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE) == 0,
+			"a slot pushed before the growth keeps its data"
+		);
+		Check(std::memcmp(last, section.data(), section.size()) == 0, "the last push is in the ring");
+		Check(computeBindings.m_LostUniformSlots == 0, "no push is lost");
+
+		// The offset is moved to the largest size a ring can have, so the next push finds no room.
+		const u32 usedBytes = vk.m_FrameDataOffset;
+		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
+		PushComputeUniforms(device, 0, section.data(), sectionSize);
+		Check(computeBindings.m_LostUniformSlots == 1u, "a push that no ring can hold marks its slot");
+		Dispatch(device, 0, 0, 0); // skipped: it would read the lost slot
+		vk.m_FrameDataOffset = usedBytes;
+		PushComputeUniforms(device, 0, section.data(), sectionSize);
+		Check(computeBindings.m_LostUniformSlots == 0, "the next push that fits clears the mark");
+		Dispatch(device, 0, 0, 0);
+		EndComputePass(device);
+		return EndFrame(device, {}, nullptr);
+	}
+
+	// Native Vulkan only: the frame-data ring grows for a frame that does not fit, and stays grown.
+	void CheckFrameDataRingGrows(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			return;
+		}
+
+		std::printf("Frame-data ring\n");
+		char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+		if (!ReadShaderBlobPair(shaderDirectory, "Particles", "CSReset", spirv, dxil))
+		{
+			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			return;
+		}
+
+		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const ComputePipelineHandle pipeline = CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
+		const BufferHandle buffer = CreateBuffer(
+			device,
+			{
+				.m_DebugName = "LimitsRingBuffer",
+				.m_Size = BUFFER_BYTES,
+				.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
+			}
+		);
+		Check(RecordRingOverflow(device, pipeline, buffer), "a frame with more uniform data than the ring holds");
+		const VkBuffer grownRing = vk.m_FrameData.m_Buffer;
+		const u32 grownCapacity = vk.m_FrameData.m_Capacity;
+		Check(grownCapacity > vulkan::FRAME_DATA_RING_BYTES, "the ring grew");
+		Check(RecordRingOverflow(device, pipeline, buffer), "the same frame again");
+		Check(
+			vk.m_FrameData.m_Buffer == grownRing && vk.m_FrameData.m_Capacity == grownCapacity,
+			"the repeated frame keeps the ring"
+		);
+		DestroyBuffer(device, buffer);
+		DestroyComputePipeline(device, pipeline);
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -463,6 +668,8 @@ int main(int argc, char** argv)
 	CheckUnchangedBindsStayClean(device);
 	CheckDestroyedReadWriteResourcesLeaveTheSets(device);
 	CheckBoundPipelinesAreKept(device);
+	CheckDescriptorSetCacheStaysBounded(device);
+	CheckFrameDataRingGrows(device);
 	const u32 validationMessages = GetValidationMessageCount(device);
 	std::printf("  validation messages: %u\n", validationMessages);
 	Check(validationMessages == 0, "no validation messages");

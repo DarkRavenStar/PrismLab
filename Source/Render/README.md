@@ -81,6 +81,8 @@ Passes declare what they touch:
   The pool persists across frames and releases slots idle for 8 frames (`TrimPool`).
 
 `FrameGraphStats` records passes, culled, merged, render passes, copies, attachment bytes (loads plus stores), transient and pool bytes.
+It also records `m_CompileOperationCount`, the rows and pool slots compile looked at.
+Compile finds writers and readers through one table per resource and keeps free pool slots in lists, so this count grows with the declarations; a test builds 500 passes over 1,000 resources and holds it under a ceiling.
 `BuildDebugView(graph)` returns plain data for the editor to draw.
 It holds the passes with culled and merged flags.
 It holds the resources with their lifetimes and shared slots.
@@ -390,6 +392,7 @@ A real environment that works today is a Radiance `.hdr`, for example a 1k Poly 
 `Pbr.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
 The colour ones use sRGB formats, and the mip chains are made on the CPU.
 It builds the tangent frame from screen-space derivatives, and ends with exposure, a filmic curve and display gamma.
+The viewer pushes the frame constants once per pipeline bind, and a material's constants and textures only when a draw has another material than the draw before (pushes and bindings last until the render pass ends, [Device.h](Device.h)).
 Not done:
 
 - KHR_materials_transmission, volume, sheen, iridescence, anisotropy and unlit. The importer warns about them.
@@ -418,6 +421,8 @@ An edit builds its pipelines beside the ones in use and swaps only when all of t
 A failed build leaves the last good material on screen, and the failed shader is not rebuilt every frame.
 `ViewerSetGraphParameter` edits values without a recompile.
 `ViewerSetGraphTexture` fills the `prism_texture` slots.
+`HashViewerPicture` is a number over everything the picture depends on ([ModelViewer.h](ModelViewer.h) lists the inputs).
+The editor renders, reads back and uploads the viewer's picture only when that number changes.
 The graph's base colour, metalness, roughness, index of refraction, emission and normal go through the same `ShadePbr` as glTF materials.
 The index of refraction becomes the dielectric reflectance.
 So graph and glTF look the same under one environment.
@@ -665,8 +670,14 @@ Binding: both backends use SDL GPU's slot convention, so one SPIR-V blob runs on
 - Fragment shader: sets 2 and 3.
 - Compute: sampled textures and read-only buffers in set 0, read-write storage textures and buffers in set 1, uniforms in set 2.
 The native backend writes a descriptor set once per tuple of resources, such as textures with their samplers, and reuses it every frame.
+The sets are kept in a table of fixed capacity ([DescriptorSetCache.h](DescriptorSetCache.h), `CACHED_DESCRIPTOR_SETS`); when it or its pool is full, the set unused longest is freed.
+A destroyed buffer, texture or sampler is only listed; one sweep over the table, before the next lookup or at `BeginFrame`, removes the sets of all of them.
+A set the recording frame has bound is never freed or rewritten before the GPU has finished that frame: when one frame binds more distinct sets than the cache holds, the rest come from per-frame pools that `BeginFrame` resets.
+`Device::m_DescriptorSetCacheHitsThisFrame` and `m_DescriptorSetCacheMissesThisFrame` count the lookups.
 It binds a stage's resource set again only when a bound handle or the pipeline changes, a bound resource is destroyed, or a new pass or command buffer begins.
 A uniform push is a copy into a per-frame ring plus a dynamic offset.
+When a frame's pushes do not fit, the ring grows ([FrameDataRing.h](FrameDataRing.h): doubled up to `MAX_FRAME_DATA_RING_BYTES`) and stays that large: the slots keep their offsets and data, the sets over the ring are written anew, and the old ring goes after the frame's wait.
+If it cannot grow, the push is logged and the draws and dispatches that would read its slot are skipped.
 Compute storage textures rest in the `GENERAL` layout on native Vulkan.
 These are the textures with `TextureDesc::m_IsComputeWritable`, such as the Hi-Z levels.
 Compute writes them and later passes sample them without a transition.
@@ -769,6 +780,8 @@ The native Vulkan backend only has to fill `TextureCodecSupport`.
 | `prismlab_render_tests` (tangents) | [Tests/TangentTests.cpp](Tests/TangentTests.cpp): the tangent follows the UV direction and the bitangent points up the image, a mirrored island flips the sign not the bitangent, unit tangents orthogonal to the normals with split seams on a sphere, UV set 1, only normal-mapped primitives without tangents are processed (serial equals parallel), the importer generates tangents or keeps the file's | host-free, every compiler |
 | `prismlab_render_draw_list_allocation_tests` | [Tests/ViewerDrawListAllocationTests.cpp](Tests/ViewerDrawListAllocationTests.cpp): the model viewer's draw lists ([ViewerDrawLists.h](ViewerDrawLists.h)) keep opaque draws in model order and sort blended draws back to front with ties in model order; a repeated frame takes nothing from the global heap | host-free, every compiler |
 | `prismlab_render_tests` (pending slots) | [Tests/PendingSlotsTests.cpp](Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage | host-free, every compiler |
+| `prismlab_render_tests` (descriptor-set cache) | [Tests/DescriptorSetCacheTests.cpp](Tests/DescriptorSetCacheTests.cpp): the table ([DescriptorSetCache.h](DescriptorSetCache.h)) stays at its capacity over 10,000 distinct sets without new storage, gives up the set unused longest but none of the open frame, tells layouts and resource counts apart, agrees with a plain list through adds and removals, drops every set of the destroyed resources in one sweep so none is found again, and asks for a sweep when its list of them is full | host-free, every compiler |
+| `prismlab_render_tests` (frame-data ring) | [Tests/FrameDataRingTests.cpp](Tests/FrameDataRingTests.cpp): where a uniform push starts, how far the ring ([FrameDataRing.h](FrameDataRing.h)) grows for a push that does not fit, and when no ring can hold it | host-free, every compiler |
 | `prismlab_render_viewer_normal_golden_direct3d12`, `_vulkan` | the bump sphere with vertex tangents equals the same scene with the derivative frame (mean difference under 3 of 255) and the stored image | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_tests` (mesh optimisation) | [Tests/MeshOptimizeTests.cpp](Tests/MeshOptimizeTests.cpp): a shuffled sphere keeps its triangle set and loses more than half its ACMR (figures printed), the second UV stream follows the vertex remap, LOD levels shrink with growing error and valid indices, `SelectLod` picks the coarsest level under the pixel limit, serial and job-system runs give the same primitives, the importer optimises unless told not to | host-free, every compiler |
 | `prismlab_render_tests` (materials) | hand-written `.gltf` files in [Tests/MaterialTests.cpp](Tests/MaterialTests.cpp): alpha modes and cutoff, texture transform and its UV set override, sampler wrap and filter mapping, `TEXCOORD_1`, emissive strength / IOR / specular / clearcoat values and defaults, the transmission warning, the packed GPU constants and texture registers, `TextureTransformMatrix` against the specification, back-to-front sorting, mip chains with and without a job system, parallel decoding equal to serial, reflected material structs round-trip through JSON | host-free, every compiler |
@@ -784,8 +797,8 @@ The native Vulkan backend only has to fill `TextureCodecSupport`.
 | `prismlab_render_frame_prepare_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | through `ExecuteFrameGraph`: job count, culled pass costs nothing, prepares finish before the first command, recording in plan order on the device thread; `RenderScene`'s CPU path builds its draw stream in the `Forward` prepare job | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_golden_vulkan_without_<tier>`, `prismlab_render_gpu_cull_vulkan_without_<tier>`, `prismlab_render_occlusion_vulkan_without_<tier>`, `prismlab_render_viewer_{lights,alpha,coat}_golden_vulkan_without_all` | native Vulkan with one tier (or all) forced off gives the same image, the same culling result and the same occlusion result | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_caps_vulkan` | the capability report of the native backend prints | needs a Vulkan 1.3 GPU, else SKIP (77) |
-| `prismlab_render_executor_tests` | [Tests/FrameGraphExecutorTests.cpp](Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported | host-free, apps build |
-| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU, else SKIP (77) |
+| `prismlab_render_executor_tests` | [Tests/FrameGraphExecutorTests.cpp](Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported; [Tests/ViewerPictureHashTests.cpp](Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs | host-free, apps build |
+| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it once and keeps the data pushed before; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU, else SKIP (77) |
 | `prismlab_render_stress_bench` | the stress path runs end to end | any machine |
 
 Manual test: run `prismlab_render --preview out.png` on each backend and look at the image.

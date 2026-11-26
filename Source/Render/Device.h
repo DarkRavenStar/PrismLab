@@ -402,6 +402,9 @@ namespace render
 		u32 m_RingFlushesThisFrame = 0;
 		u32 m_DrawCallsThisFrame = 0; // draw commands recorded (an indirect multi-draw counts once)
 		u32 m_DispatchesThisFrame = 0;
+		// Native Vulkan: resource-set lookups of the frame that found a cached descriptor set, and those that wrote one.
+		u32 m_DescriptorSetCacheHitsThisFrame = 0;
+		u32 m_DescriptorSetCacheMissesThisFrame = 0;
 
 		// Timestamps tier: GPU time of the last finished frame (BeginFrame to EndFrame) and of its named scopes.
 		double m_LastFrameGpuMilliseconds = 0.0;

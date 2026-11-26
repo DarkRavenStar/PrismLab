@@ -612,6 +612,12 @@ int main(int argc, char** argv)
 			{
 				isRunning = false;
 			}
+
+			if (event.type == SDL_EVENT_RENDER_TARGETS_RESET || event.type == SDL_EVENT_RENDER_DEVICE_RESET)
+			{
+				// The model viewer uploads only a changed picture: tell it the one it uploaded may be gone.
+				editor::InvalidateModelViewerPicture(modelViewerGpu);
+			}
 		}
 		const u64 startMicros = profile::CurrentTimeMicroseconds();
 		const f32 deltaSeconds = static_cast<f32>(startMicros - previousMicros) * 1.0e-6f;

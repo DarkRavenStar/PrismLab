@@ -1,13 +1,84 @@
 // Source/Editor/Tests/SchedulePanelTests.cpp
-// The entity store Schedule panel's access matrix and system name lookup, built from hand-written rows (no entity store world, no window).
+// The entity store Schedule panel without a window: its access matrix and system name lookup, built from hand-written rows, and
+// its refresh from a schedule that was built again or replaced.
 #include <string>
 #include <vector>
 
 #include "doctest/doctest.h"
 
+#include "Entity/EntityComponentStore.h"
+#include "Entity/SystemRaw.h"
 #include "Editor/SchedulePanel.h"
+#include "Jobs/JobSystem.h"
 
 using editor::ScheduleAccess;
+
+namespace
+{
+	void RunNothingChunk(entities::SystemRunState&)
+	{
+	}
+
+	// Two systems that declare no access and do nothing.
+	void RegisterIdleSystems(entities::Schedule& schedule)
+	{
+		for (const char* name : { "First", "Second" })
+		{
+			entities::RawSystemDesc desc;
+			desc.m_Desc.m_Name = name;
+			desc.m_RunChunk = &RunNothingChunk;
+			entities::AddSystemRaw(schedule, desc);
+		}
+	}
+} // namespace
+
+TEST_CASE("SchedulePanelRefreshesForARebuiltOrReplacedSchedule")
+{
+	jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
+	entities::EntityComponentStore core(jobs);
+	entities::Schedule schedule(core);
+	RegisterIdleSystems(schedule);
+	REQUIRE(schedule.Build());
+
+	editor::SchedulePanel panel;
+	editor::RefreshScheduleRows(panel, schedule);
+	REQUIRE(panel.m_Systems.size() == 2);
+	// A changed name shows whether the rows were made again.
+	panel.m_Systems[0].m_Name = "stale";
+
+	// Build has nothing to do, so the rows stay.
+	const u64 firstNumber = schedule.BuildNumber();
+	REQUIRE(schedule.Build());
+	CHECK(schedule.BuildNumber() == firstNumber);
+	editor::RefreshScheduleRows(panel, schedule);
+	CHECK(panel.m_Systems[0].m_Name == "stale");
+
+	// Built again, with the same systems and nodes.
+	const u32 nodeCount = schedule.NodeCount();
+	schedule.RequestRebuild();
+	REQUIRE(schedule.Build());
+	CHECK(schedule.NodeCount() == nodeCount);
+	CHECK(schedule.BuildNumber() != firstNumber);
+	editor::RefreshScheduleRows(panel, schedule);
+	REQUIRE(panel.m_Systems.size() == 2);
+	CHECK(panel.m_Systems[0].m_Name == "First");
+
+	// Another schedule of the same shape.
+	panel.m_Systems[0].m_Name = "stale";
+	entities::Schedule replacement(core);
+	RegisterIdleSystems(replacement);
+	REQUIRE(replacement.Build());
+	CHECK(replacement.NodeCount() == nodeCount);
+	CHECK(replacement.BuildNumber() != schedule.BuildNumber());
+	editor::RefreshScheduleRows(panel, replacement);
+	REQUIRE(panel.m_Systems.size() == 2);
+	CHECK(panel.m_Systems[0].m_Name == "First");
+
+	// Schedules that were never built differ too.
+	const entities::Schedule unbuilt(core);
+	const entities::Schedule alsoUnbuilt(core);
+	CHECK(unbuilt.BuildNumber() != alsoUnbuilt.BuildNumber());
+}
 
 TEST_CASE("SchedulePanelBuildsTheAccessMatrixAndTheNames")
 {

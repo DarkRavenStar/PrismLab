@@ -55,7 +55,7 @@ namespace editor
 
 	struct SchedulePanel
 	{
-		// Rebuilt when the schedule changes (system count, node count, stage count).
+		// Rebuilt when the schedule was built again or is another one (entities::Schedule::BuildNumber), or has more systems.
 		std::vector<SchedulePanelSystemRow> m_Systems;
 		std::vector<entities::AccessRow> m_AccessRows;
 		std::vector<entities::SystemDependency> m_Dependencies;
@@ -65,8 +65,8 @@ namespace editor
 		// m_Systems.size() rows of m_AccessColumns.size() cells: row r belongs to m_Systems[r].
 		std::vector<ScheduleAccess> m_AccessCells;
 		std::vector<u32> m_RowOfSystem; // by entities::SystemInfo::m_Id: the index in m_Systems
-		u32 m_BuiltSystemCount = 0;
-		u32 m_BuiltNodeCount = 0;
+		u64 m_BuiltNumber = 0; // entities::Schedule::BuildNumber() the rows were made from, 0 = no rows yet
+		u32 m_BuiltSystemCount = 0; // systems can be registered after a refresh of a schedule that was never built
 
 		// Frame history, a ring. m_SystemMs holds SCHEDULE_HISTORY_FRAMES rows of m_Systems.size() values.
 		std::array<f32, SCHEDULE_HISTORY_FRAMES> m_FrameMs{};
@@ -95,7 +95,7 @@ namespace editor
 
 	// Takes the schedule's numbers of the frame that just ran into the ring (call at most once per frame; the draw does it).
 	void SampleSchedule(SchedulePanel& panel, const entities::Schedule& schedule);
-	// Rebuilds the row tables from the schedule when its shape changed.
+	// Rebuilds the row tables, and starts a new history, when the schedule was built again or is another one.
 	void RefreshScheduleRows(SchedulePanel& panel, const entities::Schedule& schedule);
 	// Fills the access matrix and the row lookup from m_Systems and m_AccessRows (RefreshScheduleRows does it).
 	void BuildScheduleLookups(SchedulePanel& panel);

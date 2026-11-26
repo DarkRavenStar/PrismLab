@@ -8,7 +8,7 @@
 # The files still sit in one folder; moving them into Core/, import/ and gpu/ waits for the coordinated file-move wave.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp ModelShowcase.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp
+    Mesh.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp ModelShowcase.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)

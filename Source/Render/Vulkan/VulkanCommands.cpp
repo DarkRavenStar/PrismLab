@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "../FrameDataRing.h"
 #include "../TextureFormatInfo.h"
 #include "VulkanDevice.h"
 #include "VulkanMemory.h"
@@ -19,8 +20,8 @@ namespace render
 	{
 		namespace
 		{
-			constexpr u64 FNV_OFFSET = 14695981039346656037ull;
-			constexpr u64 FNV_PRIME = 1099511628211ull;
+			// Cached sets given up for one allocation from the cache pool before the set is taken from a frame pool instead.
+			constexpr u32 MAX_EVICTIONS_PER_ALLOCATION = 32;
 			constexpr u32 INDEXED_INDIRECT_STRIDE = sizeof(VkDrawIndexedIndirectCommand);
 			constexpr u64 WAIT_FOREVER = ~0ull;
 			constexpr double NANOSECONDS_PER_MILLISECOND = 1.0e6;
@@ -200,7 +201,7 @@ namespace render
 				{
 					return false;
 				}
-				FlushMapped(vk, vk.m_FrameDataAllocation, 0, vk.m_FrameDataOffset);
+				FlushMapped(vk, vk.m_FrameData.m_Allocation, 0, vk.m_FrameDataOffset);
 				VkSemaphoreSubmitInfo wait =
 				{ .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
 											   .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT };
@@ -287,25 +288,107 @@ namespace render
 				{
 					u32 offsets[MAX_UNIFORM_SLOTS] = {};
 					std::memcpy(offsets, stage.m_UniformOffsets, sizeof offsets);
+					const u32 lostSlots = stage.m_LostUniformSlots;
 					stage = StageBindings{};
 					std::memcpy(stage.m_UniformOffsets, offsets, sizeof offsets);
+					stage.m_LostUniformSlots = lostSlots;
 				}
 				vk.m_ComputeReadWriteCount = 0;
 				vk.m_ComputeReadWriteTextureCount = 0;
 			}
 
-			u64 HashResources(u32 setLayout, const u64* resources, u32 count)
+			// Frees the cached set that has gone unused longest, which gives back its row and its room in the cache pool. False
+			// when the open frame has used every cached set.
+			// Invariant: a set the open frame has bound is neither freed nor rewritten before the GPU has finished that frame.
+			// The set freed here was last bound in an earlier frame, and with one frame in flight a frame records only after
+			// every earlier one was waited for (EndVulkanFrame; no frame begins after a failed wait).
+			bool EvictCachedSet(VulkanDevice& vk)
 			{
-				u64 hash = FNV_OFFSET ^ setLayout;
-				for (u32 i = 0; i < count; ++i)
+				const u32 row = EvictOldestCachedSet(vk.m_DescriptorSetCache, vk.m_FrameIndex);
+				if (row == NO_CACHED_SET)
 				{
-					hash = (hash ^ resources[i]) * FNV_PRIME;
+					return false;
 				}
-				return hash;
+
+				vkFreeDescriptorSets(vk.m_Device, vk.m_CachePool, 1, &vk.m_CachedSets[row]);
+				vk.m_CachedSets[row] = VK_NULL_HANDLE;
+				return true;
 			}
 
-			// The descriptor set of `setLayout` for these resources: from the cache when it was written before (no descriptor writes in
-			// steady state), else allocated and written once. Returns VK_NULL_HANDLE when a resource is invalid.
+			// Takes the cached sets of every destroyed resource out of the table in one pass and queues them: the open frame may
+			// have bound one, so they are freed after its wait. Runs before every lookup, so no destroyed resource's set is
+			// bound again.
+			void SweepCachedSets(VulkanDevice& vk)
+			{
+				SweepRetiredResources(vk.m_DescriptorSetCache);
+				for (const u32 row : vk.m_DescriptorSetCache.m_SweptRows)
+				{
+					DeferredDestroy item;
+					item.m_CachedSet = vk.m_CachedSets[row];
+					vk.m_DeferredDestroys.push_back(item);
+					vk.m_CachedSets[row] = VK_NULL_HANDLE;
+				}
+
+				vk.m_DescriptorSetCache.m_SweptRows.clear();
+			}
+
+			// VK_NULL_HANDLE when the pool has no room.
+			VkDescriptorSet TryAllocateSet(VulkanDevice& vk, VkDescriptorPool pool, VkDescriptorSetLayout layout)
+			{
+				const VkDescriptorSetAllocateInfo allocate =
+				{
+					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+					.descriptorPool = pool,
+					.descriptorSetCount = 1,
+					.pSetLayouts = &layout,
+				};
+				VkDescriptorSet set = VK_NULL_HANDLE;
+				const bool isAllocated = vkAllocateDescriptorSets(vk.m_Device, &allocate, &set) == VK_SUCCESS;
+				return isAllocated ? set : VK_NULL_HANDLE;
+			}
+
+			// A set from the cache pool, with a free row in the table for it. VK_NULL_HANDLE when the sets of the open frame
+			// leave no row or no room.
+			VkDescriptorSet AllocateCacheableSet(VulkanDevice& vk, VkDescriptorSetLayout layout)
+			{
+				if (vk.m_DescriptorSetCache.m_FreeCachedSets.empty() && !EvictCachedSet(vk))
+				{
+					return VK_NULL_HANDLE;
+				}
+
+				// The pool can fill before the table does: it counts descriptors, and sets differ in how many they hold.
+				VkDescriptorSet set = TryAllocateSet(vk, vk.m_CachePool, layout);
+				for (u32 i = 0; i < MAX_EVICTIONS_PER_ALLOCATION && set == VK_NULL_HANDLE && EvictCachedSet(vk); ++i)
+				{
+					set = TryAllocateSet(vk, vk.m_CachePool, layout);
+				}
+
+				return set;
+			}
+
+			// A set that lives until the next BeginFrame. When the pool in use is full the next one is taken, and added on
+			// first need: a frame that binds more sets than the cache holds still draws, and when it repeats no pool is created.
+			VkDescriptorSet AllocateFrameSet(VulkanDevice& vk, VkDescriptorSetLayout layout)
+			{
+				VkDescriptorSet set = TryAllocateSet(vk, vk.m_FramePools[vk.m_FramePoolIndex], layout);
+				while (set == VK_NULL_HANDLE)
+				{
+					const bool isNewPool = vk.m_FramePoolIndex + 1 == vk.m_FramePools.size();
+					if (isNewPool && !AddFrameDescriptorPool(vk))
+					{
+						break;
+					}
+
+					set = TryAllocateSet(vk, vk.m_FramePools[++vk.m_FramePoolIndex], layout);
+					if (isNewPool)
+					{
+						break; // when an empty pool refuses, another one would not do better
+					}
+				}
+
+				return set;
+			}
+
 			// What one resource set binds, in binding order.
 			struct SetResources
 			{
@@ -319,14 +402,18 @@ namespace render
 				u32 m_BufferCount = 0;
 			};
 
+			// The descriptor set of `setLayout` for these resources: from the cache when it was written before (no descriptor
+			// writes in steady state), else allocated and written once. Returns VK_NULL_HANDLE when a resource is invalid.
 			VkDescriptorSet GetResourceSet(Device& device, u32 setLayout, const SetResources& bound)
 			{
 				VulkanDevice& vk = *device.m_Vulkan;
-				u64 resources[2 * MAX_BOUND_TEXTURES + MAX_BOUND_STORAGE_TEXTURES + MAX_BOUND_STORAGE_BUFFERS] = {};
 				const u32 textureCount = bound.m_TextureCount;
 				const u32 imageCount = textureCount + bound.m_StorageTextureCount; // first binding after the images
 				const u32 count = imageCount + bound.m_BufferCount; // descriptor writes
-				const u32 keyCount = count + textureCount; // the cache key adds the sampler of each sampled texture
+				DescriptorSetKey key;
+				key.m_SetLayout = setLayout;
+				key.m_ResourceCount = count + textureCount; // the cache key adds the sampler of each sampled texture
+				u64* resources = key.m_Resources;
 				for (u32 i = 0; i < textureCount; ++i)
 				{
 					resources[count + i] =
@@ -344,17 +431,15 @@ namespace render
 				{
 					resources[imageCount + i] = PackBuffer(bound.m_Buffers[i]);
 				}
-				const u64 hash = HashResources(setLayout, resources, keyCount);
-				const auto found = vk.m_CachedSetIndex.find(hash);
-				if (found != vk.m_CachedSetIndex.end())
+				SweepCachedSets(vk);
+				const u32 cachedRow = FindCachedSet(vk.m_DescriptorSetCache, key, vk.m_FrameIndex);
+				if (cachedRow != NO_CACHED_SET)
 				{
-					const CachedDescriptorSet& entry = vk.m_CachedSets[found->second];
-					if (entry.m_SetLayout == setLayout && entry.m_ResourceCount == keyCount &&
-						std::memcmp(entry.m_Resources, resources, keyCount * sizeof(u64)) == 0)
-					{
-						return entry.m_Set;
-					}
+					++device.m_DescriptorSetCacheHitsThisFrame;
+					return vk.m_CachedSets[cachedRow];
 				}
+
+				++device.m_DescriptorSetCacheMissesThisFrame;
 				VkDescriptorImageInfo images[MAX_BOUND_TEXTURES + MAX_BOUND_STORAGE_TEXTURES] = {};
 				VkDescriptorBufferInfo bufferInfos[MAX_BOUND_STORAGE_BUFFERS] = {};
 				VkWriteDescriptorSet
@@ -422,49 +507,38 @@ namespace render
 											   .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
 											   .pBufferInfo = &bufferInfos[i] };
 				}
-				VkDescriptorSetAllocateInfo allocate =
-				{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-														 .descriptorPool = vk.m_CachePool,
-														 .descriptorSetCount = 1,
-														 .pSetLayouts = &vk.m_SetLayouts[setLayout].m_Layout };
-				VkDescriptorSet set = VK_NULL_HANDLE;
-				bool isCached = vkAllocateDescriptorSets(vk.m_Device, &allocate, &set) == VK_SUCCESS;
-				if (!isCached)
+				const VkDescriptorSetLayout layout = vk.m_SetLayouts[setLayout].m_Layout;
+				VkDescriptorSet set = AllocateCacheableSet(vk, layout);
+				const bool isCacheable = set != VK_NULL_HANDLE;
+				if (!isCacheable)
 				{
-					allocate.descriptorPool = vk.m_FramePool; // cache full: a set for this frame only
-					if (vkAllocateDescriptorSets(vk.m_Device, &allocate, &set) != VK_SUCCESS)
+					set = AllocateFrameSet(vk, layout);
+					if (set == VK_NULL_HANDLE)
 					{
 						CORE_LOG_ERROR("render: out of Vulkan descriptor sets");
 						return VK_NULL_HANDLE;
 					}
 				}
+
 				for (u32 i = 0; i < count; ++i)
 				{
 					writes[i].dstSet = set;
 				}
 				vkUpdateDescriptorSets(vk.m_Device, count, writes, 0, nullptr);
-				if (isCached)
+				if (isCacheable)
 				{
-					u32 index = 0;
-					if (!vk.m_FreeCachedSets.empty())
-					{
-						index = vk.m_FreeCachedSets.back();
-						vk.m_FreeCachedSets.pop_back();
-					}
-					else
-					{
-						index = static_cast<u32>(vk.m_CachedSets.size());
-						vk.m_CachedSets.emplace_back();
-					}
-					CachedDescriptorSet& entry = vk.m_CachedSets[index];
-					entry.m_SetLayout = setLayout;
-					entry.m_ResourceCount = keyCount;
-					std::memcpy(entry.m_Resources, resources, keyCount * sizeof(u64));
-					entry.m_Set = set;
-					vk.m_CachedSetIndex[hash] =
-						index; // a hash collision replaces the older entry (it stays valid, just uncached)
+					const u32 row = AddCachedSet(vk.m_DescriptorSetCache, key, vk.m_FrameIndex);
+					vk.m_CachedSets[row] = set;
 				}
+
 				return set;
+			}
+
+			// The shaders read a slot whose last push found no room in the frame-data ring.
+			bool IsReadingLostUniform(const StageBindings& bindings, const SetLayoutKey& uniformKey)
+			{
+				const u32 readSlots = (1u << uniformKey.m_UniformCount) - 1;
+				return (bindings.m_LostUniformSlots & readSlots) != 0;
 			}
 
 			bool FlushGraphicsBindings(Device& device)
@@ -491,6 +565,11 @@ namespace render
 				for (const auto& stageSets : stages)
 				{
 					StageBindings& bindings = vk.m_Stages[stageSets.m_Stage];
+					if (IsReadingLostUniform(bindings, pipeline.m_SetKeys[stageSets.m_UniformSet]))
+					{
+						return false; // the push has logged why
+					}
+
 					const SetLayoutKey& resourceKey = pipeline.m_SetKeys[stageSets.m_ResourceSet];
 					if (bindings.m_AreResourcesDirty &&
 						(resourceKey.m_SamplerCount + resourceKey.m_StorageBufferCount) > 0)
@@ -553,6 +632,11 @@ namespace render
 				}
 				const VulkanComputePipeline& pipeline = vk.m_ComputePipelines[vk.m_ComputePipeline];
 				StageBindings& bindings = vk.m_Stages[STAGE_COMPUTE];
+				if (IsReadingLostUniform(bindings, pipeline.m_SetKeys[COMPUTE_SET_UNIFORMS]))
+				{
+					return false; // the push has logged why
+				}
+
 				if (bindings.m_AreResourcesDirty)
 				{
 					VkDescriptorSet sets[2] = {};
@@ -739,34 +823,9 @@ namespace render
 					vk.m_Stages[STAGE_COMPUTE].m_AreResourcesDirty = true;
 				}
 			}
-			for (u32 index = 0; index < vk.m_CachedSets.size(); ++index)
+			if (RetireCachedResource(vk.m_DescriptorSetCache, packedResource))
 			{
-				CachedDescriptorSet& entry = vk.m_CachedSets[index];
-				if (entry.m_Set == VK_NULL_HANDLE)
-				{
-					continue;
-				}
-				bool isUsed = false;
-				for (u32 r = 0; r < entry.m_ResourceCount; ++r)
-				{
-					isUsed = isUsed || entry.m_Resources[r] == packedResource;
-				}
-				if (!isUsed)
-				{
-					continue;
-				}
-				const u64 hash = HashResources(entry.m_SetLayout, entry.m_Resources, entry.m_ResourceCount);
-				const auto found = vk.m_CachedSetIndex.find(hash);
-				if (found != vk.m_CachedSetIndex.end() && found->second == index)
-				{
-					vk.m_CachedSetIndex.erase(found);
-				}
-				DeferredDestroy item;
-				item.m_CachedSet = entry.m_Set;
-				vk.m_DeferredDestroys.push_back(item
-				); // freed after the frame's wait (or at once by the caller's flush)
-				entry = CachedDescriptorSet{};
-				vk.m_FreeCachedSets.push_back(index);
+				SweepCachedSets(vk);
 			}
 		}
 
@@ -779,6 +838,7 @@ namespace render
 				CORE_LOG_ERROR("render: the Vulkan device is lost; no new frame");
 				return false;
 			}
+			SweepCachedSets(vk); // before the destroys run, so the swept sets are freed with them
 			RunDeferredDestroys(vk);
 			++vk.m_FrameIndex;
 			vkResetCommandPool(vk.m_Device, vk.m_Graphics.m_Pool, 0);
@@ -788,7 +848,11 @@ namespace render
 				vkResetCommandPool(vk.m_Device, vk.m_Compute.m_Pool, 0);
 				vk.m_Compute.m_UsedCommandBuffers = 0;
 			}
-			vkResetDescriptorPool(vk.m_Device, vk.m_FramePool, 0);
+			for (VkDescriptorPool pool : vk.m_FramePools)
+			{
+				vkResetDescriptorPool(vk.m_Device, pool, 0);
+			}
+			vk.m_FramePoolIndex = 0;
 			vk.m_FrameDataOffset = 0;
 			vk.m_ComputeWaitValue = 0;
 			for (StageBindings& stage : vk.m_Stages)
@@ -1377,16 +1441,25 @@ namespace render
 				CORE_LOG_ERROR("render: uniform push to slot %u of %u bytes is out of range", slot, size);
 				return;
 			}
-			const u32 offset = (vk.m_FrameDataOffset + vk.m_UniformAlignment - 1) & ~(vk.m_UniformAlignment - 1);
-			if (offset + UNIFORM_SECTION_BYTES > FRAME_DATA_RING_BYTES)
+			StageBindings& bindings = vk.m_Stages[stage];
+			const u64 alignedOffset = AlignFrameDataOffset(vk.m_FrameDataOffset, vk.m_UniformAlignment);
+			// The descriptor's whole range lies in the ring, however little is pushed.
+			const u64 requiredBytes = alignedOffset + UNIFORM_SECTION_BYTES;
+			if (requiredBytes > vk.m_FrameData.m_Capacity && !GrowFrameDataRing(vk, requiredBytes))
 			{
-				CORE_LOG_ERROR("render: the frame-data ring (%u bytes) is full", FRAME_DATA_RING_BYTES);
+				CORE_LOG_ERROR(
+					"render: the frame-data ring (%u bytes) is full and cannot grow",
+					vk.m_FrameData.m_Capacity
+				);
+				bindings.m_LostUniformSlots |= 1u << slot;
 				return;
 			}
-			std::memcpy(vk.m_FrameDataMemory + offset, data, size);
+
+			const u32 offset = static_cast<u32>(alignedOffset);
+			std::memcpy(vk.m_FrameData.m_Memory + offset, data, size);
 			vk.m_FrameDataOffset = offset + size;
-			StageBindings& bindings = vk.m_Stages[stage];
 			bindings.m_UniformOffsets[slot] = offset;
+			bindings.m_LostUniformSlots &= ~(1u << slot);
 			// Always dirty, even for equal data: each push takes a new place in the ring, so the dynamic offset changes.
 			bindings.m_AreUniformsDirty = true;
 		}

@@ -4,7 +4,7 @@
 // PageAllocator, fiber stacks and platform::ReserveAddressSpace all go through these calls.
 // USAGE:
 //   void* base = core::ReserveVirtualMemory(1ull << 30);        // 1 GiB of address space, no physical memory yet
-//   core::CommitVirtualMemory(base, 64 * 1024);                  // first 64 KiB usable (zero-filled)
+//   if (base == nullptr || !core::CommitVirtualMemory(base, 64 * 1024)) { /* refused */ }  // first 64 KiB, zeroed
 //   core::ReleaseVirtualMemory(base, 1ull << 30);
 //   core::GuardedMapping stack;
 //   if (core::MapGuardedMemory(64 * 1024, 1, stack)) { ... core::UnmapGuardedMemory(stack); }  // 1 guard page below

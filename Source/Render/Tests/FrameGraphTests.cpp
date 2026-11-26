@@ -1377,6 +1377,260 @@ TEST_CASE("MergedPassesShareOneSetOfTransitions")
 	CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
 }
 
+TEST_CASE("EveryEarlierWriterOfAReadTextureSurvives")
+{
+	// Two passes write the texture before it is sampled: both stay, not only the newer one. A pass that writes it after the
+	// last read is of no use to anyone.
+	FrameGraph graph;
+	FrameGraphPool pool;
+	ResetFrameGraph(graph);
+	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+	MarkOutput(graph, target);
+	FrameGraphTexture shared;
+	const auto noExecute = [](const FrameGraphPassContext&)
+	{
+	};
+	AddPass
+	(
+		graph,
+		"First",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			shared = CreateTransientTexture(builder, MakeTextureDesc("Shared"));
+			WriteColorAttachment(builder, shared, { .m_HasClear = true });
+		},
+		noExecute
+	);
+	AddPass
+	(
+		graph,
+		"Second",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			WriteColorAttachment(builder, shared, { .m_HasClear = true });
+		},
+		noExecute
+	);
+	AddPass
+	(
+		graph,
+		"Compose",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			SampleTexture(builder, shared);
+			WriteColorAttachment(builder, target, {});
+		},
+		noExecute
+	);
+	AddPass
+	(
+		graph,
+		"TooLate",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			WriteColorAttachment(builder, shared, { .m_HasClear = true });
+		},
+		noExecute
+	);
+	REQUIRE(CompileFrameGraph(graph, pool));
+	CHECK(!graph.m_Passes[0].m_IsCulled);
+	CHECK(!graph.m_Passes[1].m_IsCulled);
+	CHECK(!graph.m_Passes[2].m_IsCulled);
+	CHECK(graph.m_Passes[3].m_IsCulled);
+}
+
+TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
+{
+	FrameGraph graph;
+	FrameGraphPool pool;
+	const auto noExecute = [](const FrameGraphPassContext&)
+	{
+	};
+
+	// Frame 1: three textures alive together fill slots 0, 1 and 2.
+	ResetFrameGraph(graph);
+	const FrameGraphTexture firstTarget = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+	MarkOutput(graph, firstTarget);
+	FrameGraphTexture together[3];
+	for (FrameGraphTexture& texture : together)
+	{
+		AddPass
+		(
+			graph,
+			"Draw",
+			[&](FrameGraphPassBuilder& builder)
+			{
+				texture = CreateTransientTexture(builder, MakeTextureDesc("Together"));
+				WriteColorAttachment(builder, texture, { .m_HasClear = true });
+			},
+			noExecute
+		);
+	}
+	AddPass
+	(
+		graph,
+		"Compose",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			for (const FrameGraphTexture texture : together)
+			{
+				SampleTexture(builder, texture);
+			}
+			WriteColorAttachment(builder, firstTarget, {});
+		},
+		noExecute
+	);
+	REQUIRE(CompileFrameGraph(graph, pool));
+	REQUIRE(pool.m_Slots.size() == 3);
+	for (u32 i = 0; i < 3; ++i)
+	{
+		CHECK(graph.m_Textures[together[i].m_Index].m_PoolSlot == static_cast<i32>(i));
+	}
+
+	// Frame 2: a chain A -> B -> C -> D. A is free again when C starts and B when D starts, and each takes the lowest free
+	// slot: A 0, B 1, C 0 (0 and 2 are free), D 1. The wider texture matches no slot and grows the pool.
+	ResetFrameGraph(graph);
+	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+	MarkOutput(graph, target);
+	FrameGraphTexture chain[4];
+	FrameGraphTexture wide;
+	for (u32 i = 0; i < 4; ++i)
+	{
+		AddPass
+		(
+			graph,
+			"Chain",
+			[&](FrameGraphPassBuilder& builder)
+			{
+				if (i > 0)
+				{
+					SampleTexture(builder, chain[i - 1]);
+				}
+				chain[i] = CreateTransientTexture(builder, MakeTextureDesc("Link"));
+				WriteColorAttachment(builder, chain[i], { .m_HasClear = true });
+			},
+			noExecute
+		);
+	}
+	AddPass
+	(
+		graph,
+		"Widen",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			SampleTexture(builder, chain[3]);
+			wide = CreateTransientTexture(builder, MakeTextureDesc("Wide", TextureFormat::RGBA16F));
+			WriteColorAttachment(builder, wide, { .m_HasClear = true });
+		},
+		noExecute
+	);
+	AddPass
+	(
+		graph,
+		"Present",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			SampleTexture(builder, wide);
+			WriteColorAttachment(builder, target, {});
+		},
+		noExecute
+	);
+	REQUIRE(CompileFrameGraph(graph, pool));
+	CHECK(graph.m_Textures[chain[0].m_Index].m_PoolSlot == 0);
+	CHECK(graph.m_Textures[chain[1].m_Index].m_PoolSlot == 1);
+	CHECK(graph.m_Textures[chain[2].m_Index].m_PoolSlot == 0);
+	CHECK(graph.m_Textures[chain[3].m_Index].m_PoolSlot == 1);
+	CHECK(graph.m_Textures[wide.m_Index].m_PoolSlot == 3);
+	CHECK(pool.m_Slots.size() == 4);
+}
+
+namespace
+{
+	constexpr u32 SCALE_PASS_COUNT = 500;
+	constexpr u32 SCALE_TRANSIENT_COUNT = SCALE_PASS_COUNT - 1; // plus the imported target: 500 textures
+	constexpr u32 SCALE_BUFFER_COUNT = 500;
+	// The graph below declares about 2,000 resource rows over 1,000 resources, and compile counts about 16,000 operations.
+	// A compile that searches the earlier passes for each read counts more than 100,000 while culling alone, and one that
+	// searches the pool for each transient looks at more than 100,000 slots.
+	constexpr u64 SCALE_OPERATION_CEILING = 25'000;
+
+	// A chain of render passes, each sampling what the one before drew, and a last pass that samples every one of them:
+	// every pass survives, nothing merges and no two transients can share a slot.
+	void BuildScaleGraph(FrameGraph& graph, std::vector<FrameGraphTexture>& transients)
+	{
+		ResetFrameGraph(graph);
+		transients.assign(SCALE_TRANSIENT_COUNT, FrameGraphTexture{});
+		const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+		MarkOutput(graph, target);
+		std::vector<FrameGraphBuffer> buffers(SCALE_BUFFER_COUNT);
+		for (FrameGraphBuffer& buffer : buffers)
+		{
+			buffer = ImportBuffer(graph, { .m_DebugName = "Table", .m_Size = 64 }, true, 0);
+		}
+		const auto noExecute = [](const FrameGraphPassContext&)
+		{
+		};
+		for (u32 i = 0; i < SCALE_TRANSIENT_COUNT; ++i)
+		{
+			AddPass
+			(
+				graph,
+				"Link",
+				[&](FrameGraphPassBuilder& builder)
+				{
+					if (i > 0)
+					{
+						SampleTexture(builder, transients[i - 1]);
+					}
+					ReadBuffer(builder, buffers[i]);
+					transients[i] = CreateTransientTexture(builder, MakeTextureDesc("Link"));
+					WriteColorAttachment(builder, transients[i], { .m_HasClear = true });
+				},
+				noExecute
+			);
+		}
+		AddPass
+		(
+			graph,
+			"Gather",
+			[&](FrameGraphPassBuilder& builder)
+			{
+				for (const FrameGraphTexture texture : transients)
+				{
+					SampleTexture(builder, texture);
+				}
+				ReadBuffer(builder, buffers[SCALE_BUFFER_COUNT - 1]);
+				WriteColorAttachment(builder, target, {});
+			},
+			noExecute
+		);
+	}
+} // namespace
+
+TEST_CASE("CompileWorkGrowsWithTheDeclarationsNotTheirSquare")
+{
+	FrameGraph graph;
+	FrameGraphPool pool;
+	std::vector<FrameGraphTexture> transients;
+	// The first frame grows the pool, the second finds every slot there and takes them from the free lists.
+	for (u32 frame = 0; frame < 2; ++frame)
+	{
+		BuildScaleGraph(graph, transients);
+		REQUIRE(CompileFrameGraph(graph, pool));
+		REQUIRE(graph.m_Passes.size() == SCALE_PASS_COUNT);
+		CHECK(graph.m_Stats.m_CulledPassCount == 0);
+		CHECK(graph.m_Stats.m_RenderPassCount == SCALE_PASS_COUNT);
+		CHECK(graph.m_Stats.m_UsedPoolSlotCount == SCALE_TRANSIENT_COUNT);
+		CHECK(pool.m_Slots.size() == SCALE_TRANSIENT_COUNT);
+		for (u32 i = 0; i < SCALE_TRANSIENT_COUNT; ++i)
+		{
+			CHECK(graph.m_Textures[transients[i].m_Index].m_PoolSlot == static_cast<i32>(i));
+		}
+		CHECK(graph.m_Stats.m_CompileOperationCount >= SCALE_PASS_COUNT); // it counts
+		CHECK(graph.m_Stats.m_CompileOperationCount <= SCALE_OPERATION_CEILING);
+	}
+}
+
 TEST_CASE("ASteadyFrameDeclaresAndCompilesWithoutHeapAllocations")
 {
 	// The per-frame arena the real renderer passes down (core::GetFrameAllocator), here over a static buffer so it cannot touch

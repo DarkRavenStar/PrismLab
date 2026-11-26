@@ -86,7 +86,10 @@ void* grown = core::Reallocate(allocator, p, oldSize, newSize, 16);    // in pla
 
 ```cpp
 core::Array<u32> order(scratch);                      // Zig ArrayList: trivially copyable T, frees in its destructor
-core::Push(order, 7);  core::Reserve(order, 1000);  core::SetCount(order, 10, 0u);  core::AsSpan(order);
+if (!core::Reserve(order, 1000)) { /* out of memory */ }
+core::PushReserved(order, 7);                         // inside the reserved capacity: nothing to check
+if (!core::Push(order, 8) || !core::SetCount(order, 10, 0u)) { /* out of memory */ }
+core::AsSpan(order);
 core::StdUnorderedMap<u64, u32> seen(16, {}, {}, core::StdAllocator<std::pair<const u64, u32>>(scratch));
 core::StdString key{ core::StdAllocator<char>(scratch) };   // and StdVector<T>
 ```
@@ -204,7 +207,7 @@ Without mimalloc in the build the scope uses the C runtime heap and its owners f
 
 ```cpp
 void* base = core::ReserveVirtualMemory(1ull << 30);   // address space only
-core::CommitVirtualMemory(base, 64 * 1024);            // usable, zero-filled
+if (base == nullptr || !core::CommitVirtualMemory(base, 64 * 1024)) { /* refused; else usable, zero-filled */ }
 if (!core::DecommitVirtualMemory(base, 64 * 1024)) { /* still committed */ }
 core::ReleaseVirtualMemory(base, 1ull << 30);
 

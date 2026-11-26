@@ -6,6 +6,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <span>
 
 #include "../RenderSystems.h"
@@ -821,16 +822,27 @@ namespace render
 			}
 		}
 
-		bool ContainsBuffer(std::span<const FrameGraphBuffer> list, FrameGraphBuffer buffer)
+		// Per resource while validation walks the surviving passes in order: the first and the newest pass that writes it,
+		// -1 = none so far. A pass notes its writes before its reads are checked, so "an earlier pass wrote it" is a first
+		// writer in front of the pass and "this pass writes it" is the newest writer being the pass itself.
+		struct ResourceWriters
 		{
-			for (const FrameGraphBuffer b : list)
+			i32 m_FirstWriter = -1;
+			i32 m_LastWriter = -1;
+		};
+
+		void NoteWriter(ResourceWriters& writers, i32 pass)
+		{
+			if (writers.m_FirstWriter < 0)
 			{
-				if (b.m_Index == buffer.m_Index)
-				{
-					return true;
-				}
+				writers.m_FirstWriter = pass;
 			}
-			return false;
+			writers.m_LastWriter = pass;
+		}
+
+		bool HasEarlierWriter(const ResourceWriters& writers, i32 pass)
+		{
+			return writers.m_FirstWriter >= 0 && writers.m_FirstWriter < pass;
 		}
 
 		bool Contains(std::span<const FrameGraphTexture> list, FrameGraphTexture texture)
@@ -873,6 +885,224 @@ namespace render
 		bool HaveSameSizeAndFormat(const FrameGraphTextureDesc& a, const FrameGraphTextureDesc& b)
 		{
 			return a.m_Width == b.m_Width && a.m_Height == b.m_Height && a.m_Format == b.m_Format;
+		}
+
+		// A total order over size and format (names do not take part), for the binary search of the free slot groups.
+		bool IsOrderedBeforeBySizeAndFormat(const FrameGraphTextureDesc& a, const FrameGraphTextureDesc& b)
+		{
+			if (a.m_Width != b.m_Width)
+			{
+				return a.m_Width < b.m_Width;
+			}
+
+			if (a.m_Height != b.m_Height)
+			{
+				return a.m_Height < b.m_Height;
+			}
+
+			return a.m_Format < b.m_Format;
+		}
+
+		// ------------------------------------------------------------------------------------------------ free pool slots
+		// Compile gives each transient, in the order of first use, the lowest-numbered free slot of its size and format, else
+		// the lowest-numbered released slot, else a new one. First uses only move forward, so a slot that is free stays free
+		// until it is taken: the free slots are kept in one min-heap per size and format and the taken ones in a heap ordered
+		// by the compiled pass they are busy until, and no transient has to look through the whole pool.
+
+		// The free slots of one size and format: a min-heap of slot indices (the lowest on top) in rows
+		// [m_FirstRow, m_FirstRow + m_FreeCount) of FreeSlotLists::m_FreeRows.
+		struct FreeSlotGroup
+		{
+			FrameGraphTextureDesc m_Desc; // size and format; the name is not used
+			u32 m_FirstRow = 0;
+			u32 m_RowCapacity = 0; // the slots of this size and format the pool had plus the transients that may add one
+			u32 m_FreeCount = 0;
+		};
+
+		struct BusySlot
+		{
+			i32 m_BusyUntilCompiledPass = -1;
+			u32 m_Slot = 0;
+			u32 m_Group = 0;
+		};
+
+		// The temporaries of one compile's slot assignment, all in the frame allocator.
+		struct FreeSlotLists
+		{
+			explicit FreeSlotLists(core::Allocator frame)
+				: m_Groups(frame)
+				, m_FreeRows(frame)
+				, m_BusySlots(frame)
+				, m_ReleasedSlots(frame)
+			{}
+
+			core::Array<FreeSlotGroup> m_Groups; // ordered by IsOrderedBeforeBySizeAndFormat, one per pair a transient has
+			core::Array<u32> m_FreeRows; // the heaps of all groups
+			core::Array<BusySlot> m_BusySlots; // a min-heap: the slot that is free first on top
+			core::Array<u32> m_ReleasedSlots; // slots without a texture (TrimPool), ascending
+			u32 m_NextReleasedSlot = 0;
+		};
+
+		bool IsFreeLater(const BusySlot& a, const BusySlot& b)
+		{
+			return a.m_BusyUntilCompiledPass > b.m_BusyUntilCompiledPass;
+		}
+
+		// The group of `desc`'s size and format, or the group count when no transient has them.
+		u32 FindFreeSlotGroup(const FreeSlotLists& lists, const FrameGraphTextureDesc& desc)
+		{
+			const FreeSlotGroup* found = std::lower_bound
+			(
+				lists.m_Groups.begin(),
+				lists.m_Groups.end(),
+				desc,
+				[](const FreeSlotGroup& group, const FrameGraphTextureDesc& wanted)
+				{
+					return IsOrderedBeforeBySizeAndFormat(group.m_Desc, wanted);
+				}
+			);
+			if (found == lists.m_Groups.end() || !HaveSameSizeAndFormat(found->m_Desc, desc))
+			{
+				return static_cast<u32>(lists.m_Groups.m_Count);
+			}
+			return static_cast<u32>(found - lists.m_Groups.begin());
+		}
+
+		// Sorts the pool as it enters the frame (every slot free) into the lists. False when the allocator is out of memory.
+		bool BuildFreeSlotLists(
+			const FrameGraph& graph,
+			const FrameGraphPool& pool,
+			std::span<const u32> transients,
+			FreeSlotLists& lists,
+			u64& operationCount
+		)
+		{
+			if (!core::Reserve(lists.m_Groups, transients.size()) ||
+				!core::Reserve(lists.m_BusySlots, transients.size()) ||
+				!core::Reserve(lists.m_ReleasedSlots, pool.m_Slots.size()))
+			{
+				return false;
+			}
+			for (const u32 transient : transients)
+			{
+				core::PushReserved(
+					lists.m_Groups,
+					{ .m_Desc = graph.m_Textures[transient].m_Desc, .m_RowCapacity = 1 }
+				);
+			}
+			std::sort
+			(
+				lists.m_Groups.begin(),
+				lists.m_Groups.end(),
+				[](const FreeSlotGroup& a, const FreeSlotGroup& b)
+				{
+					return IsOrderedBeforeBySizeAndFormat(a.m_Desc, b.m_Desc);
+				}
+			);
+			// One group per size and format: the equal rows are neighbours now and add up.
+			u64 groupCount = 0;
+			for (const FreeSlotGroup& group : lists.m_Groups)
+			{
+				if (groupCount != 0 && HaveSameSizeAndFormat(lists.m_Groups[groupCount - 1].m_Desc, group.m_Desc))
+				{
+					lists.m_Groups[groupCount - 1].m_RowCapacity += group.m_RowCapacity;
+					continue;
+				}
+				lists.m_Groups[groupCount] = group;
+				++groupCount;
+			}
+			lists.m_Groups.m_Count = groupCount;
+			const u32 slotCount = static_cast<u32>(pool.m_Slots.size());
+			for (u32 s = 0; s < slotCount; ++s)
+			{
+				if (!pool.m_Slots[s].m_IsAlive)
+				{
+					core::PushReserved(lists.m_ReleasedSlots, s);
+					continue;
+				}
+				const u32 group = FindFreeSlotGroup(lists, pool.m_Slots[s].m_Desc);
+				if (group < lists.m_Groups.m_Count)
+				{
+					++lists.m_Groups[group].m_RowCapacity;
+				}
+			}
+			u32 rowCount = 0;
+			for (FreeSlotGroup& group : lists.m_Groups)
+			{
+				group.m_FirstRow = rowCount;
+				rowCount += group.m_RowCapacity;
+			}
+			if (!core::SetCount(lists.m_FreeRows, rowCount))
+			{
+				return false;
+			}
+			// Pushed in ascending order, so every group's rows are a valid min-heap as they are.
+			for (u32 s = 0; s < slotCount; ++s)
+			{
+				if (!pool.m_Slots[s].m_IsAlive)
+				{
+					continue;
+				}
+				const u32 groupIndex = FindFreeSlotGroup(lists, pool.m_Slots[s].m_Desc);
+				if (groupIndex < lists.m_Groups.m_Count)
+				{
+					FreeSlotGroup& group = lists.m_Groups[groupIndex];
+					lists.m_FreeRows[group.m_FirstRow + group.m_FreeCount] = s;
+					++group.m_FreeCount;
+				}
+			}
+			operationCount += transients.size() + slotCount;
+			return true;
+		}
+
+		// Moves every slot whose last user ran before `firstCompiledPass` back to the free slots of its group.
+		void ReleaseFinishedSlots(FreeSlotLists& lists, i32 firstCompiledPass, u64& operationCount)
+		{
+			while (lists.m_BusySlots.m_Count != 0 && lists.m_BusySlots[0].m_BusyUntilCompiledPass < firstCompiledPass)
+			{
+				std::pop_heap(lists.m_BusySlots.begin(), lists.m_BusySlots.end(), IsFreeLater);
+				const BusySlot finished = lists.m_BusySlots[lists.m_BusySlots.m_Count - 1];
+				--lists.m_BusySlots.m_Count;
+				FreeSlotGroup& group = lists.m_Groups[finished.m_Group];
+				CORE_ASSERT(group.m_FreeCount < group.m_RowCapacity);
+				u32* rows = lists.m_FreeRows.m_Items + group.m_FirstRow;
+				rows[group.m_FreeCount] = finished.m_Slot;
+				++group.m_FreeCount;
+				std::push_heap(rows, rows + group.m_FreeCount, std::greater<u32>());
+				++operationCount;
+			}
+		}
+
+		// The slot a transient of group `groupIndex` takes over, or -1 when the pool has to grow.
+		i32 TakeFreeSlot(FreeSlotLists& lists, u32 groupIndex, u64& operationCount)
+		{
+			++operationCount;
+			FreeSlotGroup& group = lists.m_Groups[groupIndex];
+			if (group.m_FreeCount != 0)
+			{
+				u32* rows = lists.m_FreeRows.m_Items + group.m_FirstRow;
+				std::pop_heap(rows, rows + group.m_FreeCount, std::greater<u32>());
+				--group.m_FreeCount;
+				return static_cast<i32>(rows[group.m_FreeCount]);
+			}
+
+			if (lists.m_NextReleasedSlot < lists.m_ReleasedSlots.m_Count) // a released slot: take it over
+			{
+				return static_cast<i32>(lists.m_ReleasedSlots[lists.m_NextReleasedSlot++]);
+			}
+
+			return -1;
+		}
+
+		// False when the allocator is out of memory (it cannot be: BuildFreeSlotLists reserved a row per transient).
+		bool MarkSlotBusy(FreeSlotLists& lists, const BusySlot& busy)
+		{
+			if (!core::Push(lists.m_BusySlots, busy))
+			{
+				return false;
+			}
+			std::push_heap(lists.m_BusySlots.begin(), lists.m_BusySlots.end(), IsFreeLater);
+			return true;
 		}
 
 		LoadOp DeriveLoadOp(const FrameGraphAttachmentDesc& desc)
@@ -1236,12 +1466,15 @@ namespace render
 		}
 		core::Array<FrameGraphTexture> reads(frame);
 		core::Array<FrameGraphTexture> writes(frame);
-		core::Array<FrameGraphTexture> earlierWrites(frame);
-		core::Array<u32> passesToVisit(frame);
+		core::Array<u8> isTextureWanted(frame); // culling: a needed pass reads the texture
+		core::Array<ResourceWriters> textureWriters(frame);
+		core::Array<ResourceWriters> bufferWriters(frame);
+		core::Array<i32> lastReadingCompiledPass(frame); // per texture, -1 = no surviving pass reads it
 		core::Array<u32> transients(frame);
 		if (!core::Reserve(reads, largestPassTextureCount) || !core::Reserve(writes, largestPassTextureCount) ||
-			!core::Reserve(earlierWrites, largestPassTextureCount) || !core::Reserve(passesToVisit, passCount) ||
-			!core::Reserve(transients, textureCount))
+			!core::SetCount(isTextureWanted, textureCount) || !core::SetCount(textureWriters, textureCount) ||
+			!core::SetCount(bufferWriters, graph.m_Buffers.size()) ||
+			!core::SetCount(lastReadingCompiledPass, textureCount, -1) || !core::Reserve(transients, textureCount))
 		{
 			AddDiagnostic
 			(
@@ -1255,12 +1488,26 @@ namespace render
 			return false;
 		}
 
+		// Every look compile takes at a pass's resource rows is counted (the pass itself once, plus each row), so that a
+		// search through all passes or all slots shows up in FrameGraphStats::m_CompileOperationCount.
+		u64& operationCount = graph.m_Stats.m_CompileOperationCount;
+		const auto collectReads = [&](const FrameGraphPassRecord& pass)
+		{
+			CollectReadTextures(graph, pass, reads);
+			operationCount += 1 + reads.m_Count;
+		};
+		const auto collectWrites = [&](const FrameGraphPassRecord& pass)
+		{
+			CollectWrittenTextures(graph, pass, writes);
+			operationCount += 1 + writes.m_Count;
+		};
+
 		// 0. handles
 		bool areHandlesValid = true;
 		for (const FrameGraphPassRecord& p : graph.m_Passes)
 		{
-			CollectReadTextures(graph, p, reads);
-			CollectWrittenTextures(graph, p, writes);
+			collectReads(p);
+			collectWrites(p);
 			for (const core::Array<FrameGraphTexture>* list : { &reads, &writes })
 			{
 				for (const FrameGraphTexture t : *list)
@@ -1285,6 +1532,7 @@ namespace render
 		{
 			const std::span<const FrameGraphBuffer> readBuffers = GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers);
 			const std::span<const FrameGraphBuffer> writeBuffers = GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers);
+			operationCount += readBuffers.size() + writeBuffers.size();
 			for (const std::span<const FrameGraphBuffer> list : { readBuffers, writeBuffers })
 			{
 				for (const FrameGraphBuffer b : list)
@@ -1311,54 +1559,30 @@ namespace render
 		}
 
 		// 1. culling: passes that write an output or have a side effect are needed, and so is every earlier writer of what a
-		//    needed pass reads (declaration order is the timeline: only writers declared before the reader count).
-		for (u32 i = 0; i < passCount; ++i)
+		//    needed pass reads (declaration order is the timeline: only writers declared before the reader count). One walk
+		//    from the last pass to the first does it: when a pass is looked at, every pass that could read its work has been
+		//    decided, and isTextureWanted marks what the needed ones among them read. Every earlier writer counts, not only
+		//    the last one, so a mark stays. Buffers need no mark: they are imported, what a pass writes there outlives the
+		//    frame, so every pass that writes one is needed anyway.
+		for (u32 i = passCount; i-- > 0;)
 		{
 			FrameGraphPassRecord& p = graph.m_Passes[i];
-			bool needed = p.m_HasSideEffect;
-			CollectWrittenTextures(graph, p, writes);
+			bool needed = p.m_HasSideEffect || p.m_WriteBuffers.m_Count != 0;
+			collectWrites(p);
 			for (const FrameGraphTexture w : writes)
 			{
-				needed |= graph.m_Textures[w.m_Index].m_IsOutput;
+				needed |= graph.m_Textures[w.m_Index].m_IsOutput || isTextureWanted[w.m_Index] != 0;
 			}
-			needed |=
-				p.m_WriteBuffers.m_Count != 0; // buffers are imported: what a pass writes there outlives the frame
-			if (needed)
+
+			if (!needed)
 			{
-				p.m_IsCulled = false;
-				core::PushReserved(passesToVisit, i);
+				continue;
 			}
-		}
-		while (passesToVisit.m_Count > 0)
-		{
-			const u32 consumer = passesToVisit[passesToVisit.m_Count - 1];
-			--passesToVisit.m_Count;
-			CollectReadTextures(graph, graph.m_Passes[consumer], reads);
+			p.m_IsCulled = false;
+			collectReads(p);
 			for (const FrameGraphTexture r : reads)
 			{
-				for (u32 producerIndex = 0; producerIndex < consumer; ++producerIndex)
-				{
-					FrameGraphPassRecord& producer = graph.m_Passes[producerIndex];
-					CollectWrittenTextures(graph, producer, writes);
-					if (producer.m_IsCulled && Contains(core::AsSpan(writes), r))
-					{
-						producer.m_IsCulled = false;
-						core::PushReserved(passesToVisit, producerIndex);
-					}
-				}
-			}
-			for (const FrameGraphBuffer r : GetRows(graph.m_PassReadBuffers, graph.m_Passes[consumer].m_ReadBuffers))
-			{
-				for (u32 producerIndex = 0; producerIndex < consumer; ++producerIndex)
-				{
-					FrameGraphPassRecord& producer = graph.m_Passes[producerIndex];
-					if (producer.m_IsCulled &&
-						ContainsBuffer(GetRows(graph.m_PassWriteBuffers, producer.m_WriteBuffers), r))
-					{
-						producer.m_IsCulled = false;
-						core::PushReserved(passesToVisit, producerIndex);
-					}
-				}
+				isTextureWanted[r.m_Index] = 1;
 			}
 		}
 		for (const FrameGraphPassRecord& p : graph.m_Passes)
@@ -1374,22 +1598,25 @@ namespace render
 			{
 				continue;
 			}
-			CollectReadTextures(graph, p, reads);
-			CollectWrittenTextures(graph, p, writes);
+			const i32 pass = static_cast<i32>(i);
+			collectReads(p);
+			collectWrites(p);
+			for (const FrameGraphTexture w : writes)
+			{
+				NoteWriter(textureWriters[w.m_Index], pass);
+			}
+
+			for (const FrameGraphBuffer w : GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers))
+			{
+				NoteWriter(bufferWriters[w.m_Index], pass);
+			}
+			operationCount += static_cast<u64>(p.m_ReadBuffers.m_Count) + p.m_WriteBuffers.m_Count;
+
 			for (const FrameGraphTexture r : reads)
 			{
 				const FrameGraphTextureRecord& texture = graph.m_Textures[r.m_Index];
-				bool written = texture.m_IsImported && texture.m_HasContent;
-				for (u32 producerIndex = 0; producerIndex < i && !written; ++producerIndex)
-				{
-					const FrameGraphPassRecord& earlier = graph.m_Passes[producerIndex];
-					if (earlier.m_IsCulled)
-					{
-						continue;
-					}
-					CollectWrittenTextures(graph, earlier, earlierWrites);
-					written = Contains(core::AsSpan(earlierWrites), r);
-				}
+				const bool written = (texture.m_IsImported && texture.m_HasContent) ||
+					HasEarlierWriter(textureWriters[r.m_Index], pass);
 				if (!written)
 				{
 					AddDiagnostic
@@ -1406,7 +1633,7 @@ namespace render
 			}
 			for (const FrameGraphTexture s : GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
 			{
-				if (Contains(core::AsSpan(writes), s))
+				if (textureWriters[s.m_Index].m_LastWriter == pass)
 				{
 					AddDiagnostic
 					(
@@ -1423,13 +1650,7 @@ namespace render
 			for (const FrameGraphBuffer r : GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers))
 			{
 				const FrameGraphBufferRecord& buffer = graph.m_Buffers[r.m_Index];
-				bool written = buffer.m_HasContent;
-				for (u32 producerIndex = 0; producerIndex < i && !written; ++producerIndex)
-				{
-					const FrameGraphPassRecord& earlier = graph.m_Passes[producerIndex];
-					written = !earlier.m_IsCulled &&
-						ContainsBuffer(GetRows(graph.m_PassWriteBuffers, earlier.m_WriteBuffers), r);
-				}
+				const bool written = buffer.m_HasContent || HasEarlierWriter(bufferWriters[r.m_Index], pass);
 				if (!written)
 				{
 					AddDiagnostic
@@ -1443,8 +1664,7 @@ namespace render
 						buffer.m_Desc.m_DebugName
 					);
 				}
-				if (ContainsBuffer(GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers), r) &&
-					p.m_Type == FrameGraphPassType::RENDER)
+				if (bufferWriters[r.m_Index].m_LastWriter == pass && p.m_Type == FrameGraphPassType::RENDER)
 				{
 					AddDiagnostic
 					(
@@ -1545,6 +1765,7 @@ namespace render
 					AppendCompiledRow(graph.m_CompiledDeclaredPasses, lastCompiledPass.m_DeclaredPasses, i);
 					for (const FrameGraphTexture s : GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
 					{
+						operationCount += lastCompiledPass.m_SampledTextures.m_Count;
 						if (!Contains(GetRows(graph.m_CompiledSampledTextures, lastCompiledPass.m_SampledTextures), s))
 						{
 							AppendCompiledRow(graph.m_CompiledSampledTextures, lastCompiledPass.m_SampledTextures, s);
@@ -1596,7 +1817,8 @@ namespace render
 			}
 		}
 
-		// 4. lifetimes in groups: from the first group that touches a texture to the last
+		// 4. lifetimes in groups: from the first group that touches a texture to the last. The passes are walked in the order
+		//    of their groups, so the last read noted per texture is its newest (step 5 asks for it).
 		for (u32 i = 0; i < passCount; ++i)
 		{
 			const FrameGraphPassRecord& p = graph.m_Passes[i];
@@ -1604,8 +1826,13 @@ namespace render
 			{
 				continue;
 			}
-			CollectReadTextures(graph, p, reads);
-			CollectWrittenTextures(graph, p, writes);
+			collectReads(p);
+			collectWrites(p);
+			for (const FrameGraphTexture r : reads)
+			{
+				lastReadingCompiledPass[r.m_Index] = p.m_CompiledPass;
+			}
+
 			for (const core::Array<FrameGraphTexture>* list : { &reads, &writes })
 			{
 				for (const FrameGraphTexture t : *list)
@@ -1639,6 +1866,7 @@ namespace render
 			}
 			const std::span<const FrameGraphBuffer> readBuffers = GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers);
 			const std::span<const FrameGraphBuffer> writeBuffers = GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers);
+			operationCount += readBuffers.size() + writeBuffers.size();
 			for (const std::span<const FrameGraphBuffer> list : { readBuffers, writeBuffers })
 			{
 				for (const FrameGraphBuffer b : list)
@@ -1664,16 +1892,8 @@ namespace render
 			const auto deriveStoreOp = [&](FrameGraphAttachmentPlan& attachment)
 			{
 				const FrameGraphTextureRecord& texture = graph.m_Textures[attachment.m_Texture.m_Index];
-				bool usedLater = texture.m_IsOutput || texture.m_IsImported;
-				for (u32 later = g + 1; later < graph.m_CompiledPasses.size() && !usedLater; ++later)
-				{
-					for (const u32 passIndex :
-						 GetRows(graph.m_CompiledDeclaredPasses, graph.m_CompiledPasses[later].m_DeclaredPasses))
-					{
-						CollectReadTextures(graph, graph.m_Passes[passIndex], reads);
-						usedLater |= Contains(core::AsSpan(reads), attachment.m_Texture);
-					}
-				}
+				const bool usedLater = texture.m_IsOutput || texture.m_IsImported ||
+					lastReadingCompiledPass[attachment.m_Texture.m_Index] > static_cast<i32>(g);
 				attachment.m_StoreOp = usedLater ? StoreOp::STORE : StoreOp::DONT_CARE;
 				const u64 bytes = TextureBytes(texture.m_Desc);
 				graph.m_Stats.m_AttachmentBytes +=
@@ -1717,28 +1937,28 @@ namespace render
 				return firstA != firstB ? firstA < firstB : a < b;
 			}
 		);
+		FreeSlotLists freeSlots(frame);
+		if (!BuildFreeSlotLists(graph, pool, core::AsSpan(transients), freeSlots, operationCount))
+		{
+			AddDiagnostic
+			(
+				graph,
+				FrameGraphDiagnostic::Code::OUT_OF_MEMORY,
+				"",
+				"",
+				"out of frame memory while assigning pool slots"
+			);
+			graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+			return false;
+		}
 		for (const u32 t : transients)
 		{
 			FrameGraphTextureRecord& texture = graph.m_Textures[t];
 			graph.m_Stats.m_TransientBytes += TextureBytes(texture.m_Desc);
 			++graph.m_Stats.m_TransientTextureCount;
-			i32 chosen = -1;
-			for (size_t s = 0; s < pool.m_Slots.size() && chosen < 0; ++s)
-			{
-				const FrameGraphPoolSlot& slot = pool.m_Slots[s];
-				if (slot.m_IsAlive && slot.m_BusyUntilCompiledPass < texture.m_FirstCompiledPass &&
-					HaveSameSizeAndFormat(slot.m_Desc, texture.m_Desc))
-				{
-					chosen = static_cast<i32>(s);
-				}
-			}
-			for (size_t s = 0; s < pool.m_Slots.size() && chosen < 0; ++s)
-			{
-				if (!pool.m_Slots[s].m_IsAlive) // a released slot: take it over
-				{
-					chosen = static_cast<i32>(s);
-				}
-			}
+			ReleaseFinishedSlots(freeSlots, texture.m_FirstCompiledPass, operationCount);
+			const u32 group = FindFreeSlotGroup(freeSlots, texture.m_Desc); // every transient has one
+			i32 chosen = TakeFreeSlot(freeSlots, group, operationCount);
 			if (chosen < 0)
 			{
 				pool.m_Slots.emplace_back();
@@ -1751,6 +1971,17 @@ namespace render
 			slot.m_BusyUntilCompiledPass = texture.m_LastCompiledPass;
 			++slot.m_UseCountThisFrame;
 			texture.m_PoolSlot = chosen;
+			const bool isQueued = MarkSlotBusy
+			(
+				freeSlots,
+				{
+					.m_BusyUntilCompiledPass = texture.m_LastCompiledPass,
+					.m_Slot = static_cast<u32>(chosen),
+					.m_Group = group,
+				}
+			);
+			CORE_ASSERT(isQueued); // a row per transient is reserved
+			MARK_UNUSED(isQueued); // read only by the assert, which a Release build compiles out
 		}
 		for (FrameGraphPoolSlot& slot : pool.m_Slots)
 		{
@@ -1851,7 +2082,8 @@ namespace render
 			{
 				continue;
 			}
-			CollectReadTextures(graph, p, reads);
+			collectReads(p);
+			operationCount += static_cast<u64>(p.m_ReadBuffers.m_Count) + p.m_WriteBuffers.m_Count;
 			for (const FrameGraphTexture t : reads)
 			{
 				note(false, t.m_Index, p.m_CompiledPass, false);
@@ -1860,7 +2092,7 @@ namespace render
 			{
 				note(true, b.m_Index, p.m_CompiledPass, false);
 			}
-			CollectWrittenTextures(graph, p, writes);
+			collectWrites(p);
 			for (const FrameGraphTexture t : writes)
 			{
 				note(false, t.m_Index, p.m_CompiledPass, true);

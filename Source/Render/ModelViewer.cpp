@@ -15,6 +15,7 @@
 #include "TextureCache.h"
 #include "TextureUpload.h"
 
+#include "Core/Hash.h"
 #include "Core/Log.h"
 #include "Platform/FileRead.h"
 #include "Profile/Profile.h"
@@ -29,6 +30,7 @@ namespace render
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_FRAME = 0;
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_MATERIAL = 1;
 		constexpr u32 GRAPH_UNIFORM_SLOT_FRAME = 1;  // the generated material's parameter block owns slot 0
+		constexpr u32 NO_BOUND_MATERIAL = ~0u;       // a pass that has put no material's constants and textures in place
 		constexpr u32 SAMPLER_SLOT_SPECULAR = 5;
 		constexpr u32 SAMPLER_SLOT_BRDF = 6;
 
@@ -568,6 +570,7 @@ namespace render
 	)
 	{
 		const size_t count = std::min(viewer.m_Draws.size(), worlds.size());
+		++viewer.m_ContentRevision;
 		for (size_t i = 0; i < count; ++i)
 		{
 			ViewerDraw& draw = viewer.m_Draws[i];
@@ -583,6 +586,7 @@ namespace render
 		PROFILE_ZONE("render::ViewerSetModel");
 		Device& device = *viewer.m_Device;
 		ReleaseModel(viewer);
+		++viewer.m_ContentRevision;
 		if (model.m_Instances.empty())
 		{
 			return false;
@@ -790,6 +794,7 @@ namespace render
 	{
 		PROFILE_ZONE("render::ViewerSetEnvironment");
 		Device& device = *viewer.m_Device;
+		++viewer.m_ContentRevision;
 		DestroyTexture(device, viewer.m_SpecularCube);
 		DestroyTexture(device, viewer.m_BrdfLut);
 		viewer.m_SpecularCube = CreateTexture
@@ -980,6 +985,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			return false;
 		}
+		++viewer.m_ContentRevision;
 		DestroyTexture(device, viewer.m_GraphTextures[slot]);
 		viewer.m_GraphTextures[slot] = CreateTexture
 		(
@@ -1171,6 +1177,73 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		return ViewerPollGraphMaterial(viewer);
 	}
 
+	u64 HashViewerPicture(const ModelViewer& viewer, const ViewerCamera& view)
+	{
+		// ModelViewer.h lists the inputs; an input added to ViewerRender is added there and here.
+		const auto handleNumber = [](auto handle)
+		{
+			return (static_cast<u64>(handle.m_Index) << 32) | handle.m_Generation;
+		};
+		const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
+		const u64 numbers[] =
+		{
+			viewer.m_Width,
+			viewer.m_Height,
+			viewer.m_ContentRevision,
+			viewer.m_Draws.size(),
+			viewer.m_UsesLods,
+			usesGraphMaterial,
+			viewer.m_GraphPipelines.m_BlobHash,
+			handleNumber(viewer.m_GraphPipelines.m_Pipeline),
+			handleNumber(viewer.m_GraphPipelines.m_PipelineBothSides),
+			viewer.m_Shadow.m_IsEnabled,
+			viewer.m_Shadow.m_Resolution,
+			viewer.m_Shadow.m_PcfRadius,
+			handleNumber(viewer.m_ColorTarget),
+			handleNumber(viewer.m_ShadowMap),
+			handleNumber(viewer.m_SpecularCube),
+			handleNumber(viewer.m_BrdfLut),
+			handleNumber(viewer.m_DefaultWhite),
+			handleNumber(viewer.m_DefaultNormal),
+			viewer.m_SpecularMipCount,
+		};
+		u64 hash = core::HashBytes64(numbers, sizeof numbers);
+		for (const TextureHandle texture : viewer.m_GraphTextures)
+		{
+			const u64 number[] = { handleNumber(texture) };
+			hash = core::HashBytes64(number, sizeof number, hash);
+		}
+
+		const f32 values[] =
+		{
+			view.m_Yaw,
+			view.m_Pitch,
+			view.m_DistanceScale,
+			view.m_FieldOfView,
+			view.m_Exposure,
+			viewer.m_Shadow.m_DepthBiasTexels,
+			viewer.m_Shadow.m_NormalBiasTexels,
+			viewer.m_BoundingSphere.m_Center.x,
+			viewer.m_BoundingSphere.m_Center.y,
+			viewer.m_BoundingSphere.m_Center.z,
+			viewer.m_BoundingSphere.m_Radius,
+		};
+		hash = core::HashBytes64(values, sizeof values, hash);
+		hash = core::HashBytes64
+		(
+			viewer.m_GraphParameters.data(),
+			viewer.m_GraphParameters.size() * sizeof(f32),
+			hash
+		);
+
+		// The rows are rows of floats without padding, and PackLights zeroes the unused ones.
+		ShaderLights lights;
+		PackLights(viewer.m_Lights, lights);
+		const u64 lightCount[] = { lights.m_Count };
+		hash = core::HashBytes64(lightCount, sizeof lightCount, hash);
+		return core::HashBytes64(lights.m_Lights, sizeof lights.m_Lights, hash);
+	}
+
 	bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>* pixels)
 	{
 		PROFILE_ZONE("render::ViewerRender");
@@ -1285,6 +1358,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
 					bool isMaskPipelineBound = false;
 					bool isAnyPipelineBound = false;
+					u32 boundMaterial = NO_BOUND_MATERIAL; // of the masked draws
 					const PrimitiveStreamSlice* boundStreams = nullptr;
 					for (const ViewerDraw& draw : viewer.m_Draws)
 					{
@@ -1307,6 +1381,18 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							);
 							isMaskPipelineBound = isMasked;
 							isAnyPipelineBound = true;
+							if (isMasked)
+							{
+								// The mask shader reads nothing from slot 0, below its material's slot; the frame data fills
+								// it, once for every bind of the pipeline.
+								PushFragmentUniforms
+								(
+									device,
+									FRAGMENT_UNIFORM_SLOT_FRAME,
+									&frameConstants,
+									sizeof frameConstants
+								);
+							}
 						}
 						std::memcpy
 						(
@@ -1315,16 +1401,11 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							sizeof shadowView.m_WorldRows
 						);
 						PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &shadowView, sizeof shadowView);
-						if (isMasked)
+						if (isMasked && draw.m_Material != boundMaterial)
 						{
-							// The alpha test reads the material's base colour texture, alpha factor and cutoff (slot 0 is unused here).
-							PushFragmentUniforms
-							(
-								device,
-								FRAGMENT_UNIFORM_SLOT_FRAME,
-								&frameConstants,
-								sizeof frameConstants
-							);
+							// The alpha test reads the material's base colour texture, alpha factor and cutoff. Both stay
+							// in place across the opaque pipeline: pushes and bindings last until the pass ends (Device.h).
+							boundMaterial = draw.m_Material;
 							PushFragmentUniforms
 							(
 								device,
@@ -1349,13 +1430,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		const f32 lodPixelsPerWorldUnit =
 			static_cast<f32>(viewer.m_Height) / (2.0f * std::tan(view.m_FieldOfView * 0.5f));
 
-		// Records the draws of `order`: model materials (constants, 13 textures with their own samplers) or the graph material.
 		const auto fillEnvironment = [&](TextureHandle* bindings)
 		{
 			bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_SpecularCube;
 			bindings[SAMPLER_SLOT_BRDF] = viewer.m_BrdfLut;
 			bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
 		};
+		// Records the draws of `order`: model materials (constants, 13 textures with their own samplers) or the graph material.
+		// The frame data goes in once per pipeline bind, a model material only when a draw has another one than the draw
+		// before, and the graph material's textures once. Pushes and bindings last until the render pass ends (Device.h),
+		// also across a pipeline change, so what a draw skips is still in place.
 		const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)
 		{
 			BindIndexBuffer(device, viewer.m_Indices);
@@ -1372,6 +1456,20 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			const u32 frameSlot = graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
 			bool bothSides = false;
 			bool pipelineChanged = true;
+			u32 boundMaterial = NO_BOUND_MATERIAL;
+			// Every draw of a graph material samples the same textures: its slots that hold one, white in the others.
+			TextureHandle graphBindings[VIEWER_TEXTURE_SLOT_COUNT];
+			if (graphDraw)
+			{
+				for (u32 slot = 0; slot < PBR_CORE_TEXTURE_COUNT; ++slot)
+				{
+					const bool hasTexture = slot < MATERIAL_TEXTURE_SLOT_COUNT &&
+						core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) != nullptr;
+					graphBindings[slot] = hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
+				}
+				fillEnvironment(graphBindings);
+			}
+
 			BindGraphicsPipeline(device, singleSided);
 			for (const u32 drawIndex : order)
 			{
@@ -1415,6 +1513,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							viewer.m_GraphParameters.data(),
 							static_cast<u32>(viewer.m_GraphParameters.size() * sizeof(f32))
 						);
+						BindFragmentTextures(device, 0, graphBindings, VIEWER_TEXTURE_SLOT_COUNT);
 					}
 					pipelineChanged = false;
 				}
@@ -1427,36 +1526,27 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				std::memcpy(viewConstants.m_NormalRows, draw.m_NormalRows, sizeof viewConstants.m_NormalRows);
 				PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
 				BindModelVertexStreams(device, viewer, draw.m_Streams, boundStreams);
-				TextureHandle bindings[PBR_MODEL_SAMPLER_COUNT];
-				if (graphDraw)
+				if (!graphDraw && draw.m_Material != boundMaterial)
 				{
-					for (u32 slot = 0; slot < 5; ++slot)
+					boundMaterial = draw.m_Material;
+					PushFragmentUniforms
+					(
+						device,
+						FRAGMENT_UNIFORM_SLOT_MATERIAL,
+						&material.m_Constants,
+						sizeof material.m_Constants
+					);
+					TextureHandle bindings[PBR_MODEL_SAMPLER_COUNT];
+					SamplerHandle
+						samplers[PBR_MODEL_SAMPLER_COUNT] = {}; // the environment keeps the textures' own samplers
+					for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 					{
-						const bool hasTexture = slot < MATERIAL_TEXTURE_SLOT_COUNT &&
-							core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) != nullptr;
-						bindings[slot] = hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
+						bindings[PbrRegisterOfSlot(slot)] = material.m_Textures[slot];
+						samplers[PbrRegisterOfSlot(slot)] = viewer.m_Samplers[material.m_Samplers[slot]];
 					}
 					fillEnvironment(bindings);
-					BindFragmentTextures(device, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
-					DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, 0, 0);
-					continue;
+					BindFragmentTextures(device, 0, bindings, samplers, PBR_MODEL_SAMPLER_COUNT);
 				}
-				PushFragmentUniforms
-				(
-					device,
-					FRAGMENT_UNIFORM_SLOT_MATERIAL,
-					&material.m_Constants,
-					sizeof material.m_Constants
-				);
-				SamplerHandle
-					samplers[PBR_MODEL_SAMPLER_COUNT] = {}; // the environment keeps the textures' own samplers
-				for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
-				{
-					bindings[PbrRegisterOfSlot(slot)] = material.m_Textures[slot];
-					samplers[PbrRegisterOfSlot(slot)] = viewer.m_Samplers[material.m_Samplers[slot]];
-				}
-				fillEnvironment(bindings);
-				BindFragmentTextures(device, 0, bindings, samplers, PBR_MODEL_SAMPLER_COUNT);
 				DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, 0, 0);
 			}
 		};

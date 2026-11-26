@@ -354,6 +354,10 @@ namespace render
 		u32 m_UsedPoolSlotCount = 0;
 		u64 m_PoolBytesUsed = 0; // what the used slots hold, after reuse
 		u32 m_ErrorCount = 0;
+		// The work compile did to find what depends on what: one per pass and resource row each time it looks at them, one
+		// per pool slot it sorts into the free lists or moves between them (the planned transitions are not counted). It grows
+		// with the declarations, not with their square; the scale test holds it under a ceiling.
+		u64 m_CompileOperationCount = 0;
 	};
 
 	// The pool of transient textures that persists across frames. A slot is a texture description plus a "busy until" marker that
@@ -731,7 +735,9 @@ namespace render
 	FrameGraphDebugView BuildDebugView(const FrameGraph& graph);
 	// A number that changes when something BuildDebugView would show changes, so a UI can tell whether the view it holds is
 	// current without building another: it reads the graph's rows in place and allocates nothing. External handles,
-	// callbacks and the planned transitions are not in the view and not in the number. A field added to the view is added here.
+	// callbacks and the planned transitions are not in the view and not in the number. m_CompileOperationCount measures
+	// compile, not the plan (it differs with what the pool held before), so it is left out too. Any other field added to the
+	// view is added here.
 	u64 HashFrameGraphPlan(const FrameGraph& graph);
 	// The same as readable text (logs, tests, a first editor panel).
 	std::string DescribeFrameGraph(const FrameGraph& graph);

@@ -9,7 +9,8 @@
 //
 // USAGE:
 //   platform::FileWatcher watcher;
-//   platform::CreateFileWatcher({ .m_RootDirectory = "shaders", .m_Allocator = allocator }, watcher);
+//   const platform::FileWatcherDesc desc{ .m_RootDirectory = "shaders", .m_Allocator = allocator };
+//   if (platform::CreateFileWatcher(desc, watcher) != platform::PlatformStatus::OK) { return; }
 //   platform::FileChangeBatch batch;
 //   if (platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::OK)
 //   {

@@ -10,6 +10,7 @@
 
 #include "SDL3/SDL.h"
 
+#include "../FrameDataRing.h"
 #include "../PendingSlots.h"
 #include "VulkanMemory.h"
 #include "offsetAllocator.hpp"
@@ -173,6 +174,134 @@ namespace render
 				return false;
 			}
 
+			// A pool for `maxSets` resource sets of the compat layouts.
+			bool CreateDescriptorPool(
+				VulkanDevice& vk,
+				u32 maxSets,
+				VkDescriptorPoolCreateFlags flags,
+				VkDescriptorPool* pool
+			)
+			{
+				const VkDescriptorPoolSize poolSizes[] =
+				{
+					{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, CACHED_DESCRIPTOR_SETS * 4 },
+					{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, CACHED_DESCRIPTOR_SETS },
+					{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, CACHED_DESCRIPTOR_SETS * 4 },
+				};
+				const VkDescriptorPoolCreateInfo info =
+				{
+					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+					.flags = flags,
+					.maxSets = maxSets,
+					.poolSizeCount = static_cast<u32>(sizeof poolSizes / sizeof poolSizes[0]),
+					.pPoolSizes = poolSizes,
+				};
+				return vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, pool) == VK_SUCCESS;
+			}
+
+			bool IsUniformOnly(const SetLayoutKey& key)
+			{
+				return key.m_UniformCount > 0 && key.m_SamplerCount == 0 && key.m_StorageImageCount == 0 &&
+					key.m_StorageBufferCount == 0;
+			}
+
+			void DestroyFrameDataRing(VulkanDevice& vk, FrameDataRing& ring)
+			{
+				if (ring.m_SetPool != VK_NULL_HANDLE)
+				{
+					vkDestroyDescriptorPool(vk.m_Device, ring.m_SetPool, vk.m_AllocationCallbacks);
+				}
+
+				DestroyMappedBuffer(vk, ring.m_Buffer, ring.m_Allocation);
+				ring = FrameDataRing{};
+			}
+
+			// A ring of `capacity` bytes with an empty pool for the uniform-only sets; false, with nothing left behind, on failure.
+			bool CreateFrameDataRing(VulkanDevice& vk, u32 capacity, FrameDataRing& ring)
+			{
+				ring.m_Buffer = CreateMappedBuffer
+				(
+					vk,
+					capacity,
+					VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+					&ring.m_Allocation,
+					reinterpret_cast<void**>(&ring.m_Memory),
+					"FrameData"
+				);
+				if (ring.m_Buffer == VK_NULL_HANDLE)
+				{
+					return false;
+				}
+
+				const VkDescriptorPoolSize poolSize =
+				{
+					.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+					.descriptorCount = UNIFORM_ONLY_SET_CAPACITY * MAX_UNIFORM_SLOTS,
+				};
+				const VkDescriptorPoolCreateInfo info =
+				{
+					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+					.maxSets = UNIFORM_ONLY_SET_CAPACITY,
+					.poolSizeCount = 1,
+					.pPoolSizes = &poolSize,
+				};
+				if (vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, &ring.m_SetPool) != VK_SUCCESS)
+				{
+					ring.m_SetPool = VK_NULL_HANDLE;
+					DestroyFrameDataRing(vk, ring);
+					return false;
+				}
+
+				ring.m_Capacity = capacity;
+				return true;
+			}
+
+			// The one set of a uniform-only layout: every binding points at the ring's buffer, and draws pass dynamic offsets.
+			VkDescriptorSet AllocateUniformSet(
+				VulkanDevice& vk,
+				const FrameDataRing& ring,
+				VkDescriptorSetLayout layout,
+				u32 uniformCount
+			)
+			{
+				const VkDescriptorSetAllocateInfo allocate =
+				{
+					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+					.descriptorPool = ring.m_SetPool,
+					.descriptorSetCount = 1,
+					.pSetLayouts = &layout,
+				};
+				VkDescriptorSet set = VK_NULL_HANDLE;
+				if (vkAllocateDescriptorSets(vk.m_Device, &allocate, &set) != VK_SUCCESS)
+				{
+					return VK_NULL_HANDLE;
+				}
+
+				VkDescriptorBufferInfo buffers[MAX_UNIFORM_SLOTS] = {};
+				VkWriteDescriptorSet writes[MAX_UNIFORM_SLOTS] = {};
+				for (u32 i = 0; i < uniformCount; ++i)
+				{
+					buffers[i] =
+					{
+						.buffer = ring.m_Buffer,
+						.offset = 0,
+						.range = UNIFORM_SECTION_BYTES,
+					};
+					writes[i] =
+					{
+						.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+						.dstSet = set,
+						.dstBinding = i,
+						.descriptorCount = 1,
+						.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+						.pBufferInfo = &buffers[i],
+					};
+				}
+
+				vkUpdateDescriptorSets(vk.m_Device, uniformCount, writes, 0, nullptr);
+				return set;
+			}
+
 			u32 FindOrCreateSetLayout(VulkanDevice& vk, const SetLayoutKey& key)
 			{
 				for (u32 i = 0; i < vk.m_SetLayouts.size(); ++i)
@@ -215,37 +344,16 @@ namespace render
 				SetLayoutEntry entry;
 				entry.m_Key = key;
 				vkCreateDescriptorSetLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &entry.m_Layout);
-				// A uniform-only layout gets its one set now: every binding points at the frame-data ring; draws pass dynamic offsets.
-				if (key.m_UniformCount > 0 && key.m_SamplerCount == 0 && key.m_StorageImageCount == 0 &&
-					key.m_StorageBufferCount == 0)
+				// A uniform-only layout gets its one set now.
+				if (IsUniformOnly(key))
 				{
-					const VkDescriptorSetAllocateInfo allocate =
-					{ .sType =
-																	   VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-																   .descriptorPool = vk.m_CachePool,
-																   .descriptorSetCount = 1,
-																   .pSetLayouts = &entry.m_Layout };
-					vkAllocateDescriptorSets(vk.m_Device, &allocate, &entry.m_UniformSet);
-					VkDescriptorBufferInfo buffers[MAX_UNIFORM_SLOTS] = {};
-					VkWriteDescriptorSet writes[MAX_UNIFORM_SLOTS] = {};
-					for (u32 i = 0; i < key.m_UniformCount; ++i)
+					entry.m_UniformSet = AllocateUniformSet(vk, vk.m_FrameData, entry.m_Layout, key.m_UniformCount);
+					if (entry.m_UniformSet == VK_NULL_HANDLE)
 					{
-						buffers[i] =
-						{
-							.buffer = vk.m_FrameData,
-							.offset = 0,
-							.range = UNIFORM_SECTION_BYTES,
-						};
-						writes[i] =
-						{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-									  .dstSet = entry.m_UniformSet,
-									  .dstBinding = i,
-									  .descriptorCount = 1,
-									  .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
-									  .pBufferInfo = &buffers[i] };
+						CORE_LOG_ERROR("render: no Vulkan descriptor set for %u uniform slots", key.m_UniformCount);
 					}
-					vkUpdateDescriptorSets(vk.m_Device, key.m_UniformCount, writes, 0, nullptr);
 				}
+
 				vk.m_SetLayouts.push_back(entry);
 				return static_cast<u32>(vk.m_SetLayouts.size() - 1);
 			}
@@ -1008,45 +1116,24 @@ namespace render
 			}
 
 			// Descriptor pools: cached sets (freed one by one) and per-frame sets (reset every frame).
-			const VkDescriptorPoolSize poolSizes[] =
-			{
-				{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, CACHED_DESCRIPTOR_SETS * 4 },
-				{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, CACHED_DESCRIPTOR_SETS },
-				{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, CACHED_DESCRIPTOR_SETS * 4 },
-				{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, CACHED_DESCRIPTOR_SETS },
-			};
-			VkDescriptorPoolCreateInfo poolInfo =
-			{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-													.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-													.maxSets = CACHED_DESCRIPTOR_SETS,
-													.poolSizeCount =
-														static_cast<u32>(sizeof poolSizes / sizeof poolSizes[0]),
-													.pPoolSizes = poolSizes };
-			if (vkCreateDescriptorPool(vk->m_Device, &poolInfo, vk->m_AllocationCallbacks, &vk->m_CachePool) !=
-				VK_SUCCESS)
-			{
-				return fail("descriptor pool creation failed");
-			}
-			poolInfo.flags = 0;
-			poolInfo.maxSets = FRAME_DESCRIPTOR_SETS;
-			if (vkCreateDescriptorPool(vk->m_Device, &poolInfo, vk->m_AllocationCallbacks, &vk->m_FramePool) !=
-				VK_SUCCESS)
+			if (!CreateDescriptorPool(
+					*vk,
+					CACHED_DESCRIPTOR_SETS,
+					VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+					&vk->m_CachePool
+				) ||
+				!AddFrameDescriptorPool(*vk))
 			{
 				return fail("descriptor pool creation failed");
 			}
 
+			CreateDescriptorSetCache(vk->m_DescriptorSetCache, CACHED_DESCRIPTOR_SETS);
+			vk->m_CachedSets.assign(CACHED_DESCRIPTOR_SETS, VK_NULL_HANDLE);
+
 			// Frame data (uniform pushes) and the upload ring: persistently mapped, CPU-written.
 			vk->m_UniformAlignment =
 				std::max<u32>(16u, static_cast<u32>(vk->m_Properties.limits.minUniformBufferOffsetAlignment));
-			vk->m_FrameData = CreateMappedBuffer
-			(
-				*vk,
-				FRAME_DATA_RING_BYTES,
-				VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-				&vk->m_FrameDataAllocation,
-				reinterpret_cast<void**>(&vk->m_FrameDataMemory),
-				"FrameData"
-			);
+			const bool hasFrameData = CreateFrameDataRing(*vk, FRAME_DATA_RING_BYTES, vk->m_FrameData);
 			vk->m_UploadRing = CreateMappedBuffer
 			(
 				*vk,
@@ -1056,7 +1143,7 @@ namespace render
 				reinterpret_cast<void**>(&device.m_UploadRingMemory),
 				"UploadRing"
 			);
-			if (vk->m_FrameData == VK_NULL_HANDLE || vk->m_UploadRing == VK_NULL_HANDLE)
+			if (!hasFrameData || vk->m_UploadRing == VK_NULL_HANDLE)
 			{
 				return fail("frame data or upload ring allocation failed");
 			}
@@ -1245,11 +1332,11 @@ namespace render
 				{
 					vkDestroyDescriptorPool(vk->m_Device, vk->m_CachePool, vk->m_AllocationCallbacks);
 				}
-				if (vk->m_FramePool != VK_NULL_HANDLE)
+				for (VkDescriptorPool pool : vk->m_FramePools)
 				{
-					vkDestroyDescriptorPool(vk->m_Device, vk->m_FramePool, vk->m_AllocationCallbacks);
+					vkDestroyDescriptorPool(vk->m_Device, pool, vk->m_AllocationCallbacks);
 				}
-				DestroyMappedBuffer(*vk, vk->m_FrameData, vk->m_FrameDataAllocation);
+				DestroyFrameDataRing(*vk, vk->m_FrameData);
 				DestroyMappedBuffer(*vk, vk->m_UploadRing, vk->m_UploadRingAllocation);
 				DestroyAllocator(*vk);
 				DestroyQueue(*vk, vk->m_Graphics);
@@ -1304,6 +1391,10 @@ namespace render
 				{
 					vkFreeDescriptorSets(vk.m_Device, vk.m_CachePool, 1, &item.m_CachedSet);
 				}
+				if (item.m_DescriptorPool != VK_NULL_HANDLE)
+				{
+					vkDestroyDescriptorPool(vk.m_Device, item.m_DescriptorPool, vk.m_AllocationCallbacks);
+				}
 				if (item.m_Sampler != VK_NULL_HANDLE)
 				{
 					vkDestroySampler(vk.m_Device, item.m_Sampler, vk.m_AllocationCallbacks);
@@ -1351,6 +1442,86 @@ namespace render
 				}
 			}
 		} // namespace
+
+		bool AddFrameDescriptorPool(VulkanDevice& vk)
+		{
+			VkDescriptorPool pool = VK_NULL_HANDLE;
+			if (!CreateDescriptorPool(vk, FRAME_DESCRIPTOR_SETS, 0, &pool))
+			{
+				return false;
+			}
+
+			vk.m_FramePools.push_back(pool);
+			return true;
+		}
+
+		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes)
+		{
+			const u32 capacity =
+				ComputeFrameDataCapacity(vk.m_FrameData.m_Capacity, requiredBytes, MAX_FRAME_DATA_RING_BYTES);
+			FrameDataRing grown;
+			if (capacity == 0 || !CreateFrameDataRing(vk, capacity, grown))
+			{
+				return false;
+			}
+
+			// Every new set before anything is replaced, in the order of the layouts.
+			VkDescriptorSet sets[UNIFORM_ONLY_SET_CAPACITY] = {};
+			u32 setCount = 0;
+			for (const SetLayoutEntry& entry : vk.m_SetLayouts)
+			{
+				if (!IsUniformOnly(entry.m_Key))
+				{
+					continue;
+				}
+
+				const VkDescriptorSet set = setCount < UNIFORM_ONLY_SET_CAPACITY
+					? AllocateUniformSet(vk, grown, entry.m_Layout, entry.m_Key.m_UniformCount)
+					: VK_NULL_HANDLE;
+				if (set == VK_NULL_HANDLE)
+				{
+					DestroyFrameDataRing(vk, grown);
+					return false;
+				}
+
+				sets[setCount++] = set;
+			}
+
+			// Recorded commands go on reading the old ring through the old sets.
+			FlushMapped(vk, vk.m_FrameData.m_Allocation, 0, vk.m_FrameDataOffset);
+			// Draws to come read the new ring at the same offsets, so what each slot points at moves over. Reading mapped memory
+			// is slow, and this happens only when the ring grows.
+			for (const StageBindings& stage : vk.m_Stages)
+			{
+				for (const u32 offset : stage.m_UniformOffsets)
+				{
+					std::memcpy(grown.m_Memory + offset, vk.m_FrameData.m_Memory + offset, UNIFORM_SECTION_BYTES);
+				}
+			}
+
+			DeferredDestroy old;
+			old.m_Buffer = vk.m_FrameData.m_Buffer;
+			old.m_Allocation = vk.m_FrameData.m_Allocation;
+			old.m_DescriptorPool = vk.m_FrameData.m_SetPool;
+			vk.m_FrameData = grown;
+			u32 nextSet = 0;
+			for (SetLayoutEntry& entry : vk.m_SetLayouts)
+			{
+				if (IsUniformOnly(entry.m_Key))
+				{
+					entry.m_UniformSet = sets[nextSet++];
+				}
+			}
+
+			for (StageBindings& stage : vk.m_Stages)
+			{
+				stage.m_AreUniformsDirty = true;
+			}
+
+			DestroyOrDefer(vk, old);
+			CORE_LOG_INFO("render: the frame-data ring grew to %u bytes", capacity);
+			return true;
+		}
 
 		// ------------------------------------------------------------------------------------------------ resources
 		bool CreateVulkanBuffer(Device& device, BufferHandle handle, const BufferDesc& desc)

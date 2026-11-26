@@ -127,9 +127,11 @@ namespace
 	void UpdateLights(ModelViewerGpu& gpu, const ModelViewerRequest& request)
 	{
 		constexpr f32 SPOT_INNER_FRACTION = 0.7f; // inner cone as a fraction of the outer cone
-		for (const render::LightHandle handle : gpu.m_PanelLights)
+		// Newest first: the light table reuses the slot freed last, so each light gets its slot back and the packed order
+		// (and with it the shadow caster and the picture hash) stays the same from frame to frame.
+		for (size_t i = gpu.m_PanelLights.size(); i-- > 0;)
 		{
-			render::ViewerRemoveLight(gpu.m_Viewer, handle);
+			render::ViewerRemoveLight(gpu.m_Viewer, gpu.m_PanelLights[i]);
 		}
 		gpu.m_PanelLights.clear();
 		render::ViewerSetModelLightsEnabled(gpu.m_Viewer, request.m_UsesModelLights);
@@ -281,8 +283,15 @@ namespace editor
 		render::ViewerCamera view;
 		view.m_Yaw = gpu.m_Yaw + request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
 		view.m_Exposure = request.m_Exposure;
-		if (render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels))
+		// A compile that finished since the last frame swaps the pipelines here, so that the hash sees it.
+		render::ViewerPollGraphMaterial(gpu.m_Viewer);
+		const u64 pictureHash = render::HashViewerPicture(gpu.m_Viewer, view);
+		if (gpu.m_HasPicture && gpu.m_PictureHash == pictureHash)
 		{
+			return gpu.m_Texture; // the same picture again: no render, readback or upload
+		}
+		// A failed render or upload leaves m_HasPicture false: the next frame tries again.
+		gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
 			render::UploadRgbaToSdlTexture
 			(
 				renderer,
@@ -291,8 +300,17 @@ namespace editor
 				MODEL_VIEWER_PICTURE_SIZE,
 				MODEL_VIEWER_PICTURE_SIZE
 			);
+		if (gpu.m_HasPicture)
+		{
+			gpu.m_PictureHash = pictureHash;
+			++gpu.m_RenderCount;
 		}
 		return gpu.m_Texture;
+	}
+
+	void InvalidateModelViewerPicture(ModelViewerGpu& gpu)
+	{
+		gpu.m_HasPicture = false;
 	}
 
 	void DestroyModelViewerGpu(ModelViewerGpu& gpu)

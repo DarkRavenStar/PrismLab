@@ -1162,6 +1162,8 @@ namespace render
 		PROFILE_ZONE("render::BeginFrame");
 		device.m_DrawCallsThisFrame = 0;
 		device.m_DispatchesThisFrame = 0;
+		device.m_DescriptorSetCacheHitsThisFrame = 0;
+		device.m_DescriptorSetCacheMissesThisFrame = 0;
 		if (IsVulkan(device))
 		{
 			device.m_PendingCopies.clear();

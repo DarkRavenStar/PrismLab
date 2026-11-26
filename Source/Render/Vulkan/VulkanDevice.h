@@ -4,7 +4,8 @@
 // handle names both the shared record (size, format) and the Vulkan objects.
 //
 // Binding: compat layouts mirror SDL GPU's sets (see Device.h) so every SPIR-V blob runs on both backends; descriptor sets for
-// a tuple of resources are written once and cached. Bindless pipelines use one global heap set plus push constants.
+// a tuple of resources are written once and cached (DescriptorSetCache.h: a fixed capacity, the set unused longest goes
+// first). Bindless pipelines use one global heap set plus push constants.
 // Synchronisation: one frame in flight; pass-boundary memory barriers; one tracked layout per image (attachments move to the
 // attachment layout for a pass and back to their resting layout after it; compute storage textures rest in GENERAL, where
 // they are both written and sampled).
@@ -12,9 +13,9 @@
 
 #include <atomic>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
+#include "../DescriptorSetCache.h"
 #include "../Device.h"
 #include "VulkanLoader.h"
 
@@ -33,10 +34,16 @@ namespace render
 {
 	namespace vulkan
 	{
-		constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u; // uniform pushes of one frame
+		// Uniform pushes of one frame: the frame-data ring at creation, and the size it never grows beyond.
+		constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u;
+		constexpr u32 MAX_FRAME_DATA_RING_BYTES = 256u * 1024u * 1024u;
 		constexpr u32 UNIFORM_SECTION_BYTES = 4096; // range of each dynamic uniform descriptor (the size SDL GPU uses)
-		constexpr u32 CACHED_DESCRIPTOR_SETS = 4096;
-		constexpr u32 FRAME_DESCRIPTOR_SETS = 4096;
+		constexpr u32 CACHED_DESCRIPTOR_SETS = 4096; // rows of the resource-set cache
+		constexpr u32 FRAME_DESCRIPTOR_SETS = 4096; // sets of each pool for sets that live one frame
+		constexpr u32 SHADER_STAGE_COUNT = 3; // vertex, fragment, compute (StageIndex)
+		// Uniform-only set layouts that can exist (a stage and a count of uniform slots), each with one set in the pool of the
+		// frame-data ring.
+		constexpr u32 UNIFORM_ONLY_SET_CAPACITY = SHADER_STAGE_COUNT * MAX_UNIFORM_SLOTS;
 		constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
 		constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS; // frame begin/end, then begin/end per scope
 
@@ -123,8 +130,8 @@ namespace render
 		{
 			SetLayoutKey m_Key;
 			VkDescriptorSetLayout m_Layout = VK_NULL_HANDLE;
-			VkDescriptorSet m_UniformSet =
-				VK_NULL_HANDLE; // uniform-only layouts: one set over the frame-data ring, written once
+			// Uniform-only layouts: one set over the frame-data ring, written anew when the ring grows.
+			VkDescriptorSet m_UniformSet = VK_NULL_HANDLE;
 		};
 
 		struct VulkanGraphicsPipeline
@@ -144,16 +151,6 @@ namespace render
 			SetLayoutKey m_SetKeys[COMPUTE_SET_COUNT];
 		};
 
-		// A descriptor set written once for one tuple of resources (Aaltonen: immutable bind groups), reused every frame.
-		struct CachedDescriptorSet
-		{
-			u32 m_SetLayout = 0;
-			u32 m_ResourceCount = 0;
-			// Packed handles in binding order: sampled textures, storage textures, buffers; then the samplers of the sampled textures.
-			u64 m_Resources[2 * MAX_BOUND_TEXTURES + MAX_BOUND_STORAGE_TEXTURES + MAX_BOUND_STORAGE_BUFFERS] = {};
-			VkDescriptorSet m_Set = VK_NULL_HANDLE;
-		};
-
 		// Objects whose last use may still be in the recorded command buffer: destroyed after the frame's wait.
 		struct DeferredDestroy
 		{
@@ -165,6 +162,7 @@ namespace render
 			VkPipelineLayout m_PipelineLayout = VK_NULL_HANDLE;
 			VkShaderModule m_Module = VK_NULL_HANDLE;
 			VkDescriptorSet m_CachedSet = VK_NULL_HANDLE;
+			VkDescriptorPool m_DescriptorPool = VK_NULL_HANDLE; // of a replaced frame-data ring, with its uniform sets
 			VkSampler m_Sampler = VK_NULL_HANDLE;
 			VmaAllocation m_AliasingBlock = nullptr; // freed after the images placed in it
 			// Bindless heap slots, freed with the image or buffer: a slot reused at once would let a resource created later in the
@@ -185,8 +183,21 @@ namespace render
 			TextureHandle m_Textures[MAX_BOUND_TEXTURES];
 			SamplerHandle m_Samplers[MAX_BOUND_TEXTURES]; // per texture slot; invalid = the texture's own sampler kind
 			u32 m_UniformOffsets[MAX_UNIFORM_SLOTS] = {};
+			// A bit for each uniform slot whose last push found no room in the ring: draws and dispatches that read one are skipped.
+			u32 m_LostUniformSlots = 0;
 			bool m_AreResourcesDirty = true;
 			bool m_AreUniformsDirty = true;
+		};
+
+		// The buffer uniform pushes are bumped into (persistently mapped, written by the CPU) and the pool of the uniform-only
+		// sets that point at it. A larger ring replaces all of it (GrowFrameDataRing).
+		struct FrameDataRing
+		{
+			VkBuffer m_Buffer = VK_NULL_HANDLE;
+			VmaAllocation m_Allocation = nullptr;
+			u8* m_Memory = nullptr;
+			VkDescriptorPool m_SetPool = VK_NULL_HANDLE;
+			u32 m_Capacity = 0; // bytes of m_Buffer
 		};
 
 		struct CommandQueue
@@ -242,11 +253,15 @@ namespace render
 			// Compat binding.
 			std::vector<SetLayoutEntry> m_SetLayouts;
 			u32 m_EmptySetLayout = 0;
-			VkDescriptorPool m_CachePool = VK_NULL_HANDLE; // cached resource sets and uniform sets (freed individually)
-			VkDescriptorPool m_FramePool = VK_NULL_HANDLE; // per-frame sets (reset at BeginFrame)
-			std::vector<CachedDescriptorSet> m_CachedSets;
-			std::unordered_map<u64, u32> m_CachedSetIndex; // hash of (layout, resources) -> m_CachedSets index
-			std::vector<u32> m_FreeCachedSets; // reusable m_CachedSets indices
+			VkDescriptorPool m_CachePool = VK_NULL_HANDLE; // cached resource sets (freed individually)
+			// A resource set is written once for one tuple of resources (Aaltonen: immutable bind groups) and reused every
+			// frame; it is freed, never rewritten. The table says which row holds which tuple, m_CachedSets has the row's set.
+			DescriptorSetCache m_DescriptorSetCache;
+			std::vector<VkDescriptorSet> m_CachedSets; // CACHED_DESCRIPTOR_SETS rows, VK_NULL_HANDLE where empty
+			// Sets the cache cannot take (the open frame has used every row): they live until the next BeginFrame resets the
+			// pools. A pool is added when the earlier ones are full, and kept for later frames.
+			std::vector<VkDescriptorPool> m_FramePools;
+			u32 m_FramePoolIndex = 0; // the pool sets are taken from now
 
 			// Bindless heap.
 			VkDescriptorSetLayout m_HeapLayout = VK_NULL_HANDLE;
@@ -259,10 +274,8 @@ namespace render
 			OffsetAllocator::Allocator* m_BufferIndices = nullptr;
 
 			// Frame data: uniform pushes, bump-allocated, host-visible, read through dynamic uniform descriptors.
-			VkBuffer m_FrameData = VK_NULL_HANDLE;
-			VmaAllocation m_FrameDataAllocation = nullptr;
-			u8* m_FrameDataMemory = nullptr;
-			u32 m_FrameDataOffset = 0;
+			FrameDataRing m_FrameData;
+			u32 m_FrameDataOffset = 0; // bytes the open frame has used
 			u32 m_UniformAlignment = 256;
 
 			// Upload ring (Device::m_UploadRingMemory points into it).
@@ -295,7 +308,7 @@ namespace render
 			// from a new pipeline created in a destroyed one's slot. Meaningful only while the slot above is valid.
 			u32 m_GraphicsPipelineGeneration = 0;
 			u32 m_ComputePipelineGeneration = 0;
-			StageBindings m_Stages[3]; // vertex, fragment, compute
+			StageBindings m_Stages[SHADER_STAGE_COUNT]; // indexed by StageIndex
 			BufferHandle m_ComputeReadWrite[MAX_BOUND_STORAGE_BUFFERS];
 			u32 m_ComputeReadWriteCount = 0;
 			TextureHandle m_ComputeReadWriteTextures[MAX_BOUND_STORAGE_TEXTURES];
@@ -357,6 +370,13 @@ namespace render
 		}
 		void DestroyVulkanComputePipeline(Device& device, ComputePipelineHandle handle);
 		void SetObjectName(const VulkanDevice& vk, VkObjectType type, u64 object, const char* name);
+		// Appends a pool to m_FramePools; false when it cannot be created.
+		bool AddFrameDescriptorPool(VulkanDevice& vk);
+		// Replaces the frame-data ring by one that holds `requiredBytes`, with the uniform sets over it, and marks the stages'
+		// uniforms to be bound again. The slots keep their offsets and data. The old ring and its sets go after the frame's wait.
+		// False, with the old ring still in place, when that is more than MAX_FRAME_DATA_RING_BYTES or a Vulkan object cannot
+		// be created.
+		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes);
 		VkFormat ToVulkanFormat(TextureFormat format);
 		// The image create info CreateVulkanTexture would use (aliasing: memory requirements of a texture before placing it).
 		VkImageCreateInfo MakeImageInfo(const VulkanDevice& vk, const TextureDesc& desc);
@@ -435,8 +455,9 @@ namespace render
 		void BeginVulkanPlannedBarriers(Device& device);
 		void EndVulkanPlannedBarriers(Device& device);
 		void RecordVulkanTransitions(Device& device, const ResourceTransition* transitions, u32 count);
-		// Purges cached descriptor sets that name the resource (packed handle), empties the stage and compute
-		// read-write slots that hold it and marks their stages dirty; called when it is destroyed.
+		// Called when a resource (packed handle) is destroyed: empties the stage and compute read-write slots that hold it,
+		// marks their stages dirty and lists it for the cache's next sweep, which removes the cached descriptor sets naming it
+		// before another set is looked up.
 		void ForgetCachedSets(VulkanDevice& vk, u64 packedResource);
 	} // namespace vulkan
 } // namespace render

@@ -131,6 +131,10 @@ namespace render
 		MaterialProgramState m_GraphState = MaterialProgramState::EMPTY;
 		std::string m_GraphError;
 		u64 m_GraphErrorRevision = 0; // shader result m_GraphError was last copied from (0 = none)
+		// Moved by every Viewer* call that replaces or edits data of the picture that HashViewerPicture does not read itself:
+		// the model, the environment, the instance transforms and visibility, a graph texture. Code that writes that data
+		// (m_Draws, m_Materials, m_Samplers, the LOD tables, the buffers and textures) another way moves it too.
+		u64 m_ContentRevision = 0;
 	};
 
 	// Loads pbr.{VSModel,PSModel,VSShadow,PSShadow,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.
@@ -185,4 +189,24 @@ namespace render
 
 	// Draws one frame; `pixels` (optional) receives the RGBA8 picture.
 	bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>* pixels);
+
+	// A number over everything the picture of ViewerRender(viewer, view) depends on: while it is unchanged, another render
+	// gives the same picture, so a caller that kept the last one need not render. It reads the viewer, allocates nothing
+	// and makes no device call. The inputs, and where each one is in the number:
+	//   * picture size                                   m_Width, m_Height
+	//   * camera (an orbit and an environment rotation are its yaw), field of view, exposure      every ViewerCamera field
+	//   * model: geometry, images, materials, samplers, levels of detail                          m_ContentRevision
+	//   * instance transforms and visibility (the editor's scene)                                 m_ContentRevision
+	//   * environment: specular cube, BRDF table, irradiance, mip count                           m_ContentRevision, handles
+	//   * level-of-detail switch, bounding sphere (camera fit and shadow fit)                     their values
+	//   * lights: the packed rows the shader reads, which also name the shadow caster and its direction (not the light
+	//     handles: lights removed and added again with the same values leave the picture as it is)
+	//   * shadow settings and the shadow map (a new resolution is a new texture)                  their values, handle
+	//   * material graph: in use or not, the pipelines built from the newest compiled shader, its parameter block, its
+	//     textures                                       the flag, blob hash and handles, the values, m_ContentRevision
+	//   * the colour target and default textures (a new device or viewer)                         handles
+	// Nothing in the shaders depends on time, and the model and its textures are uploaded in full before their call
+	// returns. A compile that finished is in the number only after ViewerPollGraphMaterial built its pipelines, so poll
+	// first. Whatever the caller copies the picture to (a window texture the system can lose) is its own to track.
+	u64 HashViewerPicture(const ModelViewer& viewer, const ViewerCamera& view);
 } // namespace render
