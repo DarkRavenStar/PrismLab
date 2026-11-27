@@ -427,5 +427,10 @@ TEST_CASE("crash handler: a crash writes a complete file, headless")
 	{
 		CheckCrash("prismlab_crash_thread", "thread", SIGSEGV, "SIGSEGV");
 	}
+
+	SUBCASE("breakpoint")
+	{
+		CheckCrash("prismlab_crash_trap", "trap", SIGTRAP, "SIGTRAP");
+	}
 #endif
 }

@@ -335,6 +335,7 @@ TEST_CASE("assets (desktop): open, read ranges, size, missing file, bad path")
 	CHECK(asset.m_Native == nullptr);
 
 	CHECK(platform::OpenAsset(context, "data/missing.bin", asset) == platform::PlatformStatus::NOT_FOUND);
+	CHECK(platform::OpenAsset(context, "data", asset) == platform::PlatformStatus::NOT_FOUND); // a folder
 	CHECK(platform::OpenAsset(context, "../escape.bin", asset) == platform::PlatformStatus::INVALID_ARGUMENT);
 	CHECK
 	(
@@ -424,6 +425,7 @@ TEST_CASE("thread roles (desktop): applying a role never crashes and never repor
 
 	// Run on a fresh thread so the test runner's own thread keeps its priority.
 	std::vector<platform::PlatformStatus> results;
+	platform::PlatformStatus nameStatus = platform::PlatformStatus::OK;
 	std::thread worker
 	(
 		[&]()
@@ -433,9 +435,13 @@ TEST_CASE("thread roles (desktop): applying a role never crashes and never repor
 				results.push_back(platform::ApplyThreadRole(context, static_cast<platform::ThreadRole>(role)));
 			}
 			platform::ApplyJobWorkerRoleCallback(&context, 0);
+			// A name longer than the platform keeps is cut, not refused.
+			const std::string longName(100, 'n');
+			nameStatus = platform::SetCurrentThreadName(longName.c_str());
 		}
 	);
 	worker.join();
+	CHECK(nameStatus != platform::PlatformStatus::INVALID_ARGUMENT);
 	REQUIRE(results.size() == static_cast<std::size_t>(platform::ThreadRole::THREAD_ROLE_COUNT));
 	for (const platform::PlatformStatus status : results)
 	{

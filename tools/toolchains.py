@@ -108,9 +108,9 @@ def find_ninja():
 
 def find_visual_studio():
     """The Visual Studio installation every MSVC-family build of this build folder uses. The first one found is written to
-    build/vs-install.txt and reused while it still exists: before this, a lookup that found no 17.x install (while an installer
-    held it, or after one more Visual Studio appeared) silently fell back to the newest, and one build folder ended up with
-    objects of MSVC 14.40 linked by MSVC 14.50 (LNK1236 "corrupt or invalid COFF sections", 2026-11-20). If the pinned install
+    build/vs-install.txt and reused while it still exists: without the pin, a lookup that finds no 17.x install (while an
+    installer holds it, or after one more Visual Studio appears) falls back to the newest, and one build folder ends up with
+    objects of one MSVC linked by another (LNK1236 "corrupt or invalid COFF sections"). If the pinned install
     is gone the search runs again and the new choice is pinned; the stale objects then need `rmdir build\\msvc`."""
     pinned = pinned_visual_studio()
     if pinned is not None:

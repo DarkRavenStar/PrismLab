@@ -164,6 +164,9 @@ namespace jobs
 	// rejects a larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
 	constexpr u32 MAXIMUM_BLOCKING_THREAD_COUNT = 64;
 	constexpr u32 MAXIMUM_LANE_QUEUE_CAPACITY = 1u << 20;
+	// The largest per-thread queue CreateJobSystem makes (a power of two); a larger JobSystemDesc::m_QueueCapacity is
+	// lowered to it. Above 2^31 the round-up to a power of two would never end.
+	constexpr u32 MAXIMUM_QUEUE_CAPACITY = 1u << 20;
 
 	// The run-time choices that change cost and never change results, as one plain record. A JobSystemDesc takes its four
 	// method fields from the process-wide default policy (DefaultJobPolicy), which starts as the measured best mixture

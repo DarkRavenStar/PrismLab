@@ -92,6 +92,16 @@ TEST_CASE("HandlePoolGrowRefusesCapacityAboveTheLimitBeforeAllocating")
 	DestroyHandlePool(pool);
 }
 
+TEST_CASE("HandlePoolAndSlotTableWithoutAnAllocatorRefuseToGrow")
+{
+	// What a failed creation returns: empty, behaving as full.
+	HandlePool<u32> pool;
+	CHECK_FALSE(GrowHandlePoolCapacity(pool, 4));
+	CHECK(pool.m_Slots.m_Capacity == 0);
+	CHECK_FALSE(GrowSlotTable(pool.m_Slots, 4));
+	DestroyHandlePool(pool);
+}
+
 TEST_CASE("HandlePoolTakesEveryByteFromItsAllocator")
 {
 	struct Row

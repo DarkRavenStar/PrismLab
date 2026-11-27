@@ -94,7 +94,8 @@ namespace core
 		}
 		// Refused before the item array is allocated, as CreateHandlePool does: GrowSlotTable would refuse it later, after the
 		// allocator had already committed up to 4 Gi items.
-		if (newCapacity > SLOT_MAXIMUM_CAPACITY)
+		// A pool whose creation failed has no allocator to grow with.
+		if (newCapacity > SLOT_MAXIMUM_CAPACITY || !IsValid(pool.m_Slots.m_Allocator))
 		{
 			return false;
 		}

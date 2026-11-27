@@ -3,7 +3,7 @@
 """Usage: python -I tools/test_memory_cap.py [--limit-mb N] [--report FILE] -- <test command...>
 
 check.py hands this script to CMake as CMAKE_TEST_LAUNCHER, so every ctest test target runs through it.
-Why: on 2026-11-18 two pool tests committed 20 GB and 36 GB and grew the pagefile by 24 GB. No test may commit more than
+Why: a runaway test can commit tens of gigabytes and grow the pagefile until the machine stalls. No test may commit more than
 1 GB (DEFAULT_LIMIT_MB). The cap is JOB_OBJECT_LIMIT_PROCESS_MEMORY, so an allocation past it fails inside the test (the
 test then fails by itself) and, in any case, the peak commit of the heaviest process is read back after the run:
 a peak above the cap, or a nonzero exit while the peak is within 5 percent of the cap, makes this launcher print

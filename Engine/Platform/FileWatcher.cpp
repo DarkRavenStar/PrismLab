@@ -553,6 +553,12 @@ namespace
 				{
 					result = AddSubtreeWatches(native, childRelative, childLength, reportFiles);
 				}
+
+				// A child removed between lstat and its watch is normal: its siblings still need their watches.
+				if (result == PlatformStatus::NOT_FOUND)
+				{
+					result = PlatformStatus::OK;
+				}
 			}
 			else if (reportFiles &&
 					 !AppendChange(native, FileChangeType::ADDED, childRelative, childLength, nullptr, 0))

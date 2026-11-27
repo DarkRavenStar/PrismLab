@@ -2,8 +2,7 @@
 """Integration lint: bypass rules that keep systems on the shared job system and reflection registry.
 
 Usage: python -I tools/check_integration.py [--selftest]
-Every file tools/integration_rules/<topic>.toml holds [[rule]] tables (one file per topic, so topics never
-edit the same file):
+Every file tools/integration_rules/<topic>.toml holds [[rule]] tables, one file per topic:
     name        short id shown in the report
     pattern     regular expression searched in each line of each matching file
     paths       glob list (repository-relative, forward slashes; * crosses folders) of files to scan

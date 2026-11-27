@@ -4,8 +4,9 @@
 
 For each compiler and each scene it runs
   prismlab_editor --scene <scene> --screenshot build/screenshots/<compiler>-<scene>.png --after N
-(dummy video driver, software renderer: no window, no input), then checks that the file is a PNG of the expected size
-and not one flat colour. Prints one row per compiler and scene; the exit code is the number of failures.
+(dummy video driver, software renderer: no window, no input), then checks that the file is a PNG and not one flat colour
+(the size is printed, not checked). Prints one row per compiler and scene; the exit code is the number of failures,
+and a compiler whose toolchain is missing counts as one.
 This is the headless-run evidence for desktop platforms; results go to docs/PLATFORM_STATUS.md.
 """
 import argparse
@@ -70,7 +71,9 @@ def main():
     for preset in options.compilers.split(","):
         info = toolchains.resolve(preset)
         if not info["found"]:
-            print(f"{preset:<12}{'-':<10}{'SKIP':<8}{'':<12}{'':>6}  {info['detail']}")
+            # A requested preset that cannot run is a failure: nothing of it was rendered.
+            print(f"{preset:<12}{'-':<10}{'MISSING':<8}{'':<12}{'':>6}  {info['detail']}")
+            failures += 1
             continue
         exe_dir = ROOT / "build" / preset / "bin" / options.config
         exe = exe_dir / ("prismlab_editor.exe" if preset in WINDOWS_PRESETS and os.name == "nt" else "prismlab_editor")

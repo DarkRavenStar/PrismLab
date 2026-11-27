@@ -384,7 +384,7 @@ namespace core::simd
 			a,
 			[](f32 x, f32)
 			{
-				return x < 0.0f ? -x : x;
+				return std::fabs(x); // clears the sign bit of -0 too, like the vector backends
 			}
 		);
 	}

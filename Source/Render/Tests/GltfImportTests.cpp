@@ -285,6 +285,61 @@ TEST_CASE("AccessorWhoseBufferHasNoDataSkipsThePrimitive")
 	CHECK(HasWarningContaining(report, "could not be read"));
 }
 
+TEST_CASE("HugeAccessorCountInABufferWithoutDataSkipsThePrimitive")
+{
+	// A buffer without bytes may declare any length, so a count that fits it is bounded by nothing in the file: sizing
+	// the vertex array by it would run out of memory.
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce
+	(
+		text,
+		"\"uri\": \"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=\" }",
+		"\"name\": \"no data\" }"
+	);
+	ReplaceOnce(text, "\"byteLength\": 44,", "\"byteLength\": 12000000000000000,");
+	ReplaceOnce(text, "\"byteLength\": 36,", "\"byteLength\": 12000000000000000,");
+	ReplaceOnce(text, "\"count\": 3, \"type\": \"VEC3\"", "\"count\": 1000000000000000, \"type\": \"VEC3\"");
+	ModelAsset model;
+	GltfReport report;
+	CHECK(!ImportGltfText(text.c_str(), model, report));
+	CHECK(HasWarningContaining(report, "could not be read"));
+}
+
+TEST_CASE("AccessorCountThatWrapsTheByteRangeFailsTheImport")
+{
+	// 2^62 positions of 12 bytes: the last byte's offset wraps to 0 in 64 bits, which an unchecked range test accepts.
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce(text, "\"count\": 3, \"type\": \"VEC3\"", "\"count\": 4611686018427387904, \"type\": \"VEC3\"");
+	ModelAsset model;
+	GltfReport report;
+	CHECK(!ImportGltfText(text.c_str(), model, report));
+	CHECK(report.m_Error.find("failed validation") != std::string::npos);
+}
+
+TEST_CASE("LongNodeChainImportsInOrder")
+{
+	// Each node is the only child of the one before: an importer that recurses per node runs out of call stack.
+	constexpr u32 CHAIN_LENGTH = 20000;
+	std::string nodes;
+	for (u32 i = 0; i + 1 < CHAIN_LENGTH; ++i)
+	{
+		nodes += "{ \"children\": [ " + std::to_string(i + 1) + " ] }, ";
+	}
+	nodes += "{ \"mesh\": 0 } ],";
+	std::string text = TRIANGLE_GLTF;
+	const size_t begin = text.find("\"nodes\": [\n");
+	const size_t end = text.find("\"meshes\"");
+	REQUIRE((begin != std::string::npos && end != std::string::npos));
+	text.replace(begin, end - begin, "\"nodes\": [ " + nodes + "\n  ");
+	ModelAsset model;
+	GltfReport report;
+	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	REQUIRE(model.m_Nodes.size() == CHAIN_LENGTH);
+	CHECK(model.m_Nodes[CHAIN_LENGTH - 1].m_Parent == CHAIN_LENGTH - 2);
+	REQUIRE(model.m_Instances.size() == 1);
+	CHECK(model.m_Instances[0].m_Node == CHAIN_LENGTH - 1);
+}
+
 TEST_CASE("ImageUsedAsColourAndDataIsReported")
 {
 	// One image as the emissive colour (sRGB) and as the occlusion map (linear): it is decoded once, so one of the two

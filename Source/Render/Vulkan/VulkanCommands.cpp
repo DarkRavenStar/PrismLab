@@ -754,6 +754,11 @@ namespace render
 			// ended on the compute queue would never write its end query.
 			void CloseOpenGpuTimers(VulkanDevice& vk)
 			{
+				if (vk.m_CommandBuffer == VK_NULL_HANDLE)
+				{
+					return;
+				}
+
 				const u32 stackDepth = std::min(vk.m_TimerDepth, MAX_GPU_TIMERS);
 				for (u32 level = 0; level < stackDepth; ++level)
 				{
@@ -1184,6 +1189,12 @@ namespace render
 				CORE_LOG_ERROR("render: a pass is already open");
 				return false;
 			}
+			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
+			{
+				// A failed submit or section switch (a lost device, for one): the rest of the frame records nothing.
+				CORE_LOG_ERROR("render: no command buffer for a render pass");
+				return false;
+			}
 			DefineUntouchedLayouts(vk);
 			if (!ConsumePlannedPassEntry(vk))
 			{
@@ -1468,6 +1479,10 @@ namespace render
 		void PushVulkanConstants(Device& device, const void* data, u32 size)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
+			{
+				return;
+			}
 			if (!HasTier(device.m_Capabilities, DEVICE_TIER_BINDLESS) || size > PUSH_CONSTANT_BYTES)
 			{
 				CORE_LOG_ERROR
@@ -1582,6 +1597,11 @@ namespace render
 				CORE_LOG_ERROR("render: compute pass cannot begin here");
 				return false;
 			}
+			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
+			{
+				CORE_LOG_ERROR("render: no command buffer for a compute pass");
+				return false;
+			}
 			DefineUntouchedLayouts(vk);
 			for (u32 i = 0; i < readWriteTextureCount; ++i)
 			{
@@ -1682,7 +1702,7 @@ namespace render
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			if (!HasTier(device.m_Capabilities, DEVICE_TIER_ASYNC_COMPUTE) || vk.m_RecordingQueue != &vk.m_Graphics ||
-				vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen)
+				vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen || vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return;
 			}
@@ -1727,7 +1747,7 @@ namespace render
 		void PushVulkanDebugGroup(Device& device, const char* name)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
-			if (!vk.m_HasDebugUtils || name == nullptr || name[0] == 0)
+			if (!vk.m_HasDebugUtils || vk.m_CommandBuffer == VK_NULL_HANDLE || name == nullptr || name[0] == 0)
 			{
 				return;
 			}
@@ -1738,7 +1758,7 @@ namespace render
 		void PopVulkanDebugGroup(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
-			if (vk.m_HasDebugUtils)
+			if (vk.m_HasDebugUtils && vk.m_CommandBuffer != VK_NULL_HANDLE)
 			{
 				vkCmdEndDebugUtilsLabelEXT(vk.m_CommandBuffer);
 			}
@@ -1748,7 +1768,8 @@ namespace render
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			if (vk.m_TimestampPool == VK_NULL_HANDLE || vk.m_TimerCount >= MAX_GPU_TIMERS ||
-				vk.m_TimerDepth >= MAX_GPU_TIMERS || vk.m_RecordingQueue != &vk.m_Graphics)
+				vk.m_TimerDepth >= MAX_GPU_TIMERS || vk.m_RecordingQueue != &vk.m_Graphics ||
+				vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				// Not timed, but still counted so the matching EndGpuTimer pops this scope and no other. Deeper than the stack holds,
 				// only the depth counts (the open scope at the top of the stack keeps its timer).
@@ -1781,7 +1802,8 @@ namespace render
 			--vk.m_TimerDepth;
 			const u32 timer =
 				vk.m_TimerDepth < MAX_GPU_TIMERS ? vk.m_TimerStack[vk.m_TimerDepth] : INVALID_BINDLESS_INDEX;
-			if (timer == INVALID_BINDLESS_INDEX || vk.m_RecordingQueue != &vk.m_Graphics)
+			if (timer == INVALID_BINDLESS_INDEX || vk.m_RecordingQueue != &vk.m_Graphics ||
+				vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return;
 			}
@@ -1910,6 +1932,10 @@ namespace render
 			if (vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen)
 			{
 				CORE_LOG_ERROR("render: planned transitions recorded inside a pass");
+				return;
+			}
+			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
+			{
 				return;
 			}
 			vk.m_IsPassEntryPlanned = true; // even with no rows: the plan says the next pass needs no barrier

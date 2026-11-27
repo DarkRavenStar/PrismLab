@@ -1,6 +1,6 @@
 // Engine/Platform/Tests/CrashChild.cpp
 // A small program that crashes on purpose; Tests/CrashHandlerTests.cpp starts it and inspects what it leaves behind.
-//   engine_platform_crash_child <output folder> <access|abort|divide|stack|thread|exit>
+//   engine_platform_crash_child <output folder> <access|abort|divide|stack|thread|trap|exit> (trap: not on Windows)
 #include <cstdlib>
 #include <cstring>
 #include <thread>
@@ -50,6 +50,20 @@ namespace
 		volatile int result = dividend / divisor;
 		MARK_UNUSED(result);
 	}
+
+#if !defined(_WIN32)
+	// A breakpoint instruction, as a debugger break or a trap check emits it.
+	void CrashWithBreakpoint()
+	{
+#if defined(__x86_64__) || defined(__i386__)
+		__asm__ __volatile__("int3");
+#elif defined(__aarch64__)
+		__asm__ __volatile__("brk #0");
+#else
+		__builtin_trap();
+#endif
+	}
+#endif
 
 #if defined(_MSC_VER) && !defined(__clang__)
 	__declspec(noinline)
@@ -121,6 +135,12 @@ int main(int argumentCount, char** arguments)
 		);
 		worker.join();
 	}
+#if !defined(_WIN32)
+	else if (std::strcmp(kind, "trap") == 0)
+	{
+		CrashWithBreakpoint();
+	}
+#endif
 	else if (std::strcmp(kind, "exit") == 0)
 	{
 		platform::UninstallCrashHandler(handler);

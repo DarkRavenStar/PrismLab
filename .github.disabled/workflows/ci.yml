@@ -1,5 +1,5 @@
-# .github/workflows/ci.yml
-# CI for the day a remote exists (not run yet): the Windows msvc and window (MinGW GCC) trees and Linux gcc and clang.
+# .github.disabled/workflows/ci.yml
+# Disabled CI workflow (rename .github.disabled to .github to run it): the Windows msvc and window (MinGW GCC) trees and Linux gcc and clang.
 # Every job is `python tools/check.py --compilers <preset>`; warnings are errors in all presets.
 name: ci
 

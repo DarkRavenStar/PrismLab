@@ -163,7 +163,8 @@ namespace undo
 			parent.m_FirstChild = row.m_NextSibling;
 			if (parent.m_RedoChild == step)
 			{
-				parent.m_RedoChild = parent.m_FirstChild;
+				// Redo keeps following the branch it followed before this step was opened.
+				parent.m_RedoChild = history.m_RedoChildBeforeOpenStep;
 			}
 			if (history.m_Current == step)
 			{
@@ -373,6 +374,7 @@ namespace undo
 		row.m_NextSibling = currentRow.m_FirstChild;
 		history.m_Steps.push_back(row);
 		UndoStep& parent = history.m_Steps[current];
+		history.m_RedoChildBeforeOpenStep = parent.m_RedoChild;
 		parent.m_FirstChild = step;
 		parent.m_RedoChild = step;
 		history.m_Current = step;
@@ -782,6 +784,10 @@ namespace undo
 				return UndoError::APPLY_FAILED;
 			}
 			const reflect::VectorOperations& operations = *change.m_Field->m_VectorOperations;
+			if (bytes.size() % operations.m_ElementSize != 0)
+			{
+				return UndoError::APPLY_FAILED; // part of an element would be written past the end
+			}
 			const u64 count = bytes.size() / operations.m_ElementSize;
 			operations.m_Resize(destination, count);
 			if (count > 0)

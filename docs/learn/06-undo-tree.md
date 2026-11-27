@@ -78,20 +78,20 @@ Rows read in the debugger without help, since labels and paths are character arr
 
 ### Recording and moving
 
-- [`BeginStep`](../../Engine/Undo/UndoHistory.cpp#L331) and [`EndStep`](../../Engine/Undo/UndoHistory.cpp#L368) bracket an edit; nested pairs make one step.
+- [`BeginStep`](../../Engine/Undo/UndoHistory.cpp#L346) and [`EndStep`](../../Engine/Undo/UndoHistory.cpp#L383) bracket an edit; nested pairs make one step.
   An empty step is dropped.
-- [`RecordChange`](../../Engine/Undo/UndoHistory.cpp#L437) appends a row and copies the old and new bytes into the arena.
-- [`Undo`](../../Engine/Undo/UndoHistory.cpp#L501) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
-- [`JumpToStep`](../../Engine/Undo/UndoHistory.cpp#L545) is the tree part: find the common ancestor with [`CommonAncestor`](../../Engine/Undo/UndoHistory.cpp#L672), undo up to it, then redo down the path.
-- [`ApplyFieldChange`](../../Engine/Undo/UndoHistory.cpp#L742) is the generic byte patch.
+- [`RecordChange`](../../Engine/Undo/UndoHistory.cpp#L452) appends a row and copies the old and new bytes into the arena.
+- [`Undo`](../../Engine/Undo/UndoHistory.cpp#L516) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
+- [`JumpToStep`](../../Engine/Undo/UndoHistory.cpp#L560) is the tree part: find the common ancestor with [`CommonAncestor`](../../Engine/Undo/UndoHistory.cpp#L687), undo up to it, then redo down the path.
+- [`ApplyFieldChange`](../../Engine/Undo/UndoHistory.cpp#L757) is the generic byte patch.
 - Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Engine/Undo/Tests/UndoTests.cpp#L289)).
 
 ### How the graph uses it
 
-[`graph::Graph`](../../Engine/Graph/Graph.h#L112) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Engine/Graph/Graph.cpp#L1003).
+[`graph::Graph`](../../Engine/Graph/Graph.h#L112) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Engine/Graph/Graph.cpp#L1020).
 Its operations are [`GraphOp`](../../Engine/Graph/Graph.h#L96): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Engine/Graph/GraphTypes.h) as its bytes.
-[`ApplyGraphChange`](../../Engine/Graph/Graph.cpp#L368) is the domain's `m_Apply`.
-Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Engine/Graph/Graph.cpp#L320), so the node comes back with the same index and generation, and the later steps that name it still work.
+[`ApplyGraphChange`](../../Engine/Graph/Graph.cpp#L377) is the domain's `m_Apply`.
+Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Engine/Graph/Graph.cpp#L329), so the node comes back with the same index and generation, and the later steps that name it still work.
 `m_Release` frees the retired rows when the history is cleared.
 Several edits can be one step: `BeginCommandGroup`, `EndCommandGroup`, or `CancelCommandGroup` to abandon a half-failed multi-part edit without leaving a step.
 
@@ -112,9 +112,9 @@ The state is `IsModified` against `m_Saved`.
 The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
 Everything works without it.
 
-- On GitHub, a link ending in `#L545` opens the file at that line.
+- On GitHub, a link ending in `#L560` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Engine/Undo/UndoHistory.cpp:545` from the repository root.
+- From a terminal, run `code -g Engine/Undo/UndoHistory.cpp:560` from the repository root.
 - A header line `// Guide: docs/learn/06-undo-tree.md` is a plain path: copy it into `Ctrl+P`.
 - Without Visual Studio or GDB, read the tables as plain rows: print `history.m_Steps` and `history.m_Changes` with any debugger.
 - `python -I tools/check_doc_links.py` checks that every link in the guides still points at the code it names.

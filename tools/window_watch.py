@@ -46,7 +46,7 @@ if IS_WINDOWS:
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     # Every handle is pointer sized: without argtypes/restype ctypes passes and returns a 32 bit int, which overflowed at
-    # kernel32.Process32FirstW(snapshot, ...) on 64 bit Windows (2026-11-18).
+    # kernel32.Process32FirstW(snapshot, ...) on 64 bit Windows.
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
     kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE

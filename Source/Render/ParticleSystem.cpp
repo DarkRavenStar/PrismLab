@@ -20,6 +20,10 @@ namespace render
 	{
 		constexpr u32 READ_WRITE_BUFFER_COUNT = 4;  // particles, alive list, counter, draw arguments
 		const char* const KERNEL_NAMES[PARTICLE_KERNEL_COUNT] = { "CSReset", "CSSimulate", "CSDrawArguments" };
+		// The groups one dispatch may have along one axis on every device (Vulkan's guaranteed maxComputeWorkGroupCount,
+		// D3D12's limit): the simulation is one dispatch over every particle.
+		constexpr u32 MAX_DISPATCH_GROUPS = 65535;
+		constexpr u32 MAX_PARTICLES = MAX_DISPATCH_GROUPS * PARTICLE_THREADS_PER_GROUP;
 
 		struct SimulationParameters
 		{
@@ -76,6 +80,14 @@ namespace render
 		system = ParticleSystem{};
 		system.m_Device = &device;
 		system.m_Desc = desc;
+		// Before the buffer sizes below: capacity * PARTICLE_BYTES wraps in u32 for a large capacity, and the kernels
+		// would then write past a small buffer.
+		if (desc.m_Capacity > MAX_PARTICLES)
+		{
+			CORE_LOG_ERROR("render: %u particles asked for, at most %u are possible", desc.m_Capacity, MAX_PARTICLES);
+			DestroyParticles(system);
+			return false;
+		}
 		for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
 		{
 			std::vector<u8> spirv;
@@ -207,8 +219,8 @@ namespace render
 		if (!system.m_IsInitialized)
 		{
 			const u16 quad[6] = { 0, 1, 2, 2, 1, 3 };
-			UploadToBuffer(device, system.m_QuadIndices, 0, quad, sizeof quad);
-			system.m_IsInitialized = true;
+			// A failed upload is tried again at the next step: the draw would read undefined indices.
+			system.m_IsInitialized = UploadToBuffer(device, system.m_QuadIndices, 0, quad, sizeof quad);
 		}
 		FlushUploads(device);
 		const ParticleDesc& desc = system.m_Desc;

@@ -61,7 +61,8 @@ namespace core
 		{
 			return true;
 		}
-		if (newCapacity > SLOT_MAXIMUM_CAPACITY)
+		// A table whose creation failed has no allocator to grow with.
+		if (newCapacity > SLOT_MAXIMUM_CAPACITY || !IsValid(table.m_Allocator))
 		{
 			return false;
 		}

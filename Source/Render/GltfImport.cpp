@@ -552,6 +552,94 @@ namespace render
 			}
 		}
 
+		// Elements an accessor without a buffer view may have: its values are zeros (plus the sparse substitutes), so the
+		// file's size does not bound its count.
+		constexpr cgltf_size MAX_ELEMENTS_WITHOUT_BUFFER_VIEW = cgltf_size{ 1 } << 24;
+
+		// True when memory for the accessor's elements may be reserved: its bytes are there (then IsEveryRangeInside and
+		// cgltf_validate have bounded the count by the file), or it has no buffer view and a modest count.
+		bool IsAccessorCountBacked(const cgltf_accessor& accessor)
+		{
+			return accessor.buffer_view != nullptr ? cgltf_buffer_view_data(accessor.buffer_view) != nullptr
+												   : accessor.count <= MAX_ELEMENTS_WITHOUT_BUFFER_VIEW;
+		}
+
+		// True when `count` elements of `elementBytes`, `stride` apart from `offset` on, end inside `totalBytes`. Written
+		// without sums or products of the file's numbers, which can wrap.
+		bool IsRangeInside(
+			cgltf_size offset,
+			cgltf_size count,
+			cgltf_size stride,
+			cgltf_size elementBytes,
+			cgltf_size totalBytes
+		)
+		{
+			if (count == 0)
+			{
+				return offset <= totalBytes;
+			}
+			return stride != 0 && offset <= totalBytes && elementBytes <= totalBytes - offset &&
+				count - 1 <= (totalBytes - offset - elementBytes) / stride;
+		}
+
+		// cgltf_validate adds and multiplies offsets, strides and counts without overflow checks, then reads index data by
+		// them: huge values wrap around and pass. This runs before it and refuses them.
+		bool IsEveryRangeInside(const cgltf_data& gltf)
+		{
+			for (cgltf_size i = 0; i < gltf.buffer_views_count; ++i)
+			{
+				const cgltf_buffer_view& view = gltf.buffer_views[i];
+				if (view.buffer == nullptr || !IsRangeInside(view.offset, view.size, 1, 1, view.buffer->size))
+				{
+					return false;
+				}
+			}
+			for (cgltf_size i = 0; i < gltf.accessors_count; ++i)
+			{
+				const cgltf_accessor& accessor = gltf.accessors[i];
+				const cgltf_size elementBytes = cgltf_calc_size(accessor.type, accessor.component_type);
+				if (accessor.buffer_view != nullptr &&
+					!IsRangeInside
+					(
+						accessor.offset,
+						accessor.count,
+						accessor.stride,
+						elementBytes,
+						accessor.buffer_view->size
+					))
+				{
+					return false;
+				}
+				if (!accessor.is_sparse)
+				{
+					continue;
+				}
+				const cgltf_accessor_sparse& sparse = accessor.sparse;
+				const cgltf_size indexBytes = cgltf_component_size(sparse.indices_component_type);
+				if (sparse.indices_buffer_view == nullptr || sparse.values_buffer_view == nullptr ||
+					!IsRangeInside
+					(
+						sparse.indices_byte_offset,
+						sparse.count,
+						indexBytes,
+						indexBytes,
+						sparse.indices_buffer_view->size
+					) ||
+					!IsRangeInside
+					(
+						sparse.values_byte_offset,
+						sparse.count,
+						elementBytes,
+						elementBytes,
+						sparse.values_buffer_view->size
+					))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
 		// Reads `components` floats per element of `accessor` into `values`; false when cgltf could not read all of them (the buffer
 		// has no data, as with an EXT_meshopt_compression fallback buffer, or a component type it cannot convert). cgltf returns 0
 		// then without writing, so an unchecked call would leave the previous attribute's numbers in a reused buffer.
@@ -621,6 +709,11 @@ namespace render
 					" could not be read (a buffer without data, for example a compressed stream) was skipped";
 				return false;
 			};
+			// Before any array is sized by the positions' count. Every other attribute is used only with the same count.
+			if (!IsAccessorCountBacked(*positions))
+			{
+				return unreadable("POSITION");
+			}
 			std::vector<f32> values;
 			MeshGeometry& mesh = primitive.m_Mesh;
 			mesh.m_Vertices.resize(vertexCount);
@@ -669,6 +762,10 @@ namespace render
 			{
 				// Widened to u32; 0 read means the index buffer has no data (or is sparse, which glTF forbids for indices).
 				constexpr cgltf_size INDEX_BYTES = sizeof(u32);
+				if (source.indices->buffer_view == nullptr || !IsAccessorCountBacked(*source.indices))
+				{
+					return unreadable("index list");
+				}
 				mesh.m_Indices.resize(source.indices->count);
 				if (source.indices->count != 0 &&
 					cgltf_accessor_unpack_indices
@@ -755,9 +852,9 @@ namespace render
 			context.m_Model->m_Lights.push_back(light);
 		}
 
-		void ImportNode(ImportContext& context, const cgltf_node& node, u32 parentIndex)
+		// One node without its children; returns its index in ModelAsset::m_Nodes.
+		u32 ImportOneNode(ImportContext& context, const cgltf_node& node, u32 parentIndex)
 		{
-			// The node itself first, so parents precede children in ModelAsset::m_Nodes.
 			const u32 nodeIndex = static_cast<u32>(context.m_Model->m_Nodes.size());
 			{
 				ModelNode modelNode;
@@ -825,9 +922,28 @@ namespace render
 			{
 				Warn(context, "a skin was ignored (the mesh is drawn in its bind pose)");
 			}
-			for (cgltf_size c = 0; c < node.children_count; ++c)
+			return nodeIndex;
+		}
+
+		// `root` and everything below it, each node before its children and the children in file order, so parents precede
+		// children in ModelAsset::m_Nodes. On its own stack: a file may chain more nodes than the call stack has room for.
+		void ImportNodeTree(ImportContext& context, const cgltf_node& root)
+		{
+			struct PendingNode
 			{
-				ImportNode(context, *node.children[c], nodeIndex);
+				const cgltf_node* m_Node = nullptr;
+				u32 m_Parent = NO_INDEX;
+			};
+			std::vector<PendingNode> pending{ { .m_Node = &root, .m_Parent = NO_INDEX } };
+			while (!pending.empty())
+			{
+				const PendingNode next = pending.back();
+				pending.pop_back();
+				const u32 nodeIndex = ImportOneNode(context, *next.m_Node, next.m_Parent);
+				for (cgltf_size c = next.m_Node->children_count; c-- > 0;)
+				{
+					pending.push_back({ .m_Node = next.m_Node->children[c], .m_Parent = nodeIndex });
+				}
 			}
 		}
 
@@ -922,7 +1038,7 @@ namespace render
 			{
 				for (cgltf_size n = 0; n < scene->nodes_count; ++n)
 				{
-					ImportNode(context, *scene->nodes[n], NO_INDEX);
+					ImportNodeTree(context, *scene->nodes[n]);
 				}
 			}
 			else
@@ -931,7 +1047,7 @@ namespace render
 				{
 					if (data.nodes[n].parent == nullptr)
 					{
-						ImportNode(context, data.nodes[n], NO_INDEX);
+						ImportNodeTree(context, data.nodes[n]);
 					}
 				}
 			}
@@ -1024,7 +1140,7 @@ namespace render
 				? "a buffer of the glTF file could not be loaded"
 				: "a buffer URI ('" + bufferScope.m_RefusedUri + "') is outside the model's folder and was not read";
 		}
-		else if (cgltf_validate(parsed) != cgltf_result_success)
+		else if (!IsEveryRangeInside(*parsed) || cgltf_validate(parsed) != cgltf_result_success)
 		{
 			report.m_Error = "the glTF file failed validation";
 		}

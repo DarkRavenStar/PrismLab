@@ -196,14 +196,20 @@ namespace
 
 	bool BinnedResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
 	{
-		MARK_UNUSED(context);
+		core::BinnedHeap& heap = *static_cast<core::BinnedHeap*>(context);
 		const u32 oldClass = core::GetBinnedHeapClass(oldSize, alignment);
 		const u32 newClass = core::GetBinnedHeapClass(newSize, alignment);
 		if (oldClass != core::BINNED_HEAP_CLASS_COUNT || newClass != core::BINNED_HEAP_CLASS_COUNT)
 		{
 			return oldClass == newClass; // same block size: nothing to do
 		}
-		return core::Resize(core::PageAllocator(), memory, oldSize, newSize, alignment);
+		if (!core::Resize(core::PageAllocator(), memory, oldSize, newSize, alignment))
+		{
+			return false;
+		}
+		// The block is freed with its new size, so the count follows it (unsigned arithmetic also covers a shrink).
+		heap.m_LargeBytes.fetch_add(newSize - oldSize, std::memory_order_relaxed);
+		return true;
 	}
 
 	void BinnedFree(void* context, void* memory, u64 size, u64 alignment)
@@ -238,7 +244,8 @@ namespace core
 	{
 		CORE_ASSERT(IsPowerOfTwo(alignment));
 		u64 request = size ? size : 1;
-		if (alignment > SMALL_STEP)
+		// A larger request is a large block already, and above 2^63 the round-up would never end.
+		if (alignment > SMALL_STEP && request <= BINNED_HEAP_LARGEST_CLASS)
 		{
 			// Power-of-two classes are naturally aligned inside page-aligned spans (Allocate refuses > page size).
 			request = RoundUpToPowerOfTwo(request > alignment ? request : alignment);

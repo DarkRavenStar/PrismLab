@@ -12,6 +12,11 @@ namespace
 	void* HeapAllocate(void* context, u64 size, u64 alignment)
 	{
 		CORE_ASSERT(core::IsPowerOfTwo(alignment));
+		if (size > core::MAX_ALLOCATION_BYTES)
+		{
+			return nullptr; // would be truncated to a short block below
+		}
+
 		return mi_heap_malloc_aligned
 		(
 			static_cast<mi_heap_t*>(context),
@@ -23,6 +28,11 @@ namespace
 	void* HeapAllocateZeroed(void* context, u64 size, u64 alignment)
 	{
 		CORE_ASSERT(core::IsPowerOfTwo(alignment));
+		if (size > core::MAX_ALLOCATION_BYTES)
+		{
+			return nullptr; // would be truncated to a short block below
+		}
+
 		return mi_heap_zalloc_aligned
 		(
 			static_cast<mi_heap_t*>(context),

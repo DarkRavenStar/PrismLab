@@ -154,6 +154,7 @@ namespace undo
 		u32 m_OpenDepth = 0; // nesting of BeginStep; the outermost pair makes the step
 		bool m_IsReopened = false; // the open step is an earlier step that coalesced (RecordChange merges into it)
 		u32 m_ReopenedChangeCount = 0; // changes the reopened step had before this edit (CancelStep keeps them)
+		u32 m_RedoChildBeforeOpenStep = NO_STEP; // the parent's redo child before BeginStep (restored when dropped)
 		u64 m_StartTicks = 0; // steady clock at CreateHistory (milliseconds)
 		u32 m_StepLimit = NO_STEP_LIMIT; // most steps kept besides the root; PruneHistory enforces it (Vim undolevels)
 		bool m_IsPruning = false; // true during PruneHistory's m_Release calls (later changes survive)

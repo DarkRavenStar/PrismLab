@@ -150,13 +150,14 @@ namespace core
 	template <typename T>
 	[[nodiscard]] bool SetCount(Array<T>& array, u64 count, const std::type_identity_t<T>& fill = T{})
 	{
+		const T copy = fill; // `fill` may live in the block that Reserve moves
 		if (!Reserve(array, count))
 		{
 			return false;
 		}
 		for (u64 i = array.m_Count; i < count; ++i)
 		{
-			array.m_Items[i] = fill;
+			array.m_Items[i] = copy;
 		}
 		array.m_Count = count;
 		return true;

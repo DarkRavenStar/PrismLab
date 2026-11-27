@@ -51,7 +51,7 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 TOOLCHAINS = tool_common.load_tool("toolchains")
 STEP_TIMEOUT_SECONDS = TOOLCHAINS.STEP_TIMEOUT_SECONDS
-MEMORY_CAP_MB = tool_common.load_tool("test_memory_cap").DEFAULT_LIMIT_MB  # per-process commit cap of every test (2026-11-18: two pool tests committed 20 GB and 36 GB)
+MEMORY_CAP_MB = tool_common.load_tool("test_memory_cap").DEFAULT_LIMIT_MB  # per-process commit cap of every test: a runaway test must not exhaust memory
 TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share the "gpu" RESOURCE_LOCK so they stay serial
 # ctest --timeout: the default limit of a test with no TIMEOUT property of its own. The slowest test takes about a minute;
 # without a limit, a test stuck on a dialog or a deadlock would block the whole run for hours.
@@ -342,7 +342,8 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
             cells[step] = "n/a"
             continue
         elif step == "test":
-            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", build_preset(preset, config), "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS)]), ROOT, info, STEP_TIMEOUT_SECONDS[step])
+            # --no-tests=error: ctest exits 0 when nothing is registered (a stale cache with the tests off would read PASS).
+            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", build_preset(preset, config), "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS), "--no-tests=error"]), ROOT, info, STEP_TIMEOUT_SECONDS[step])
             code, test_cell, test_text = test_step_result(preset, info, out, code, require)
             if test_text:
                 extra_text.append(test_text)
@@ -480,16 +481,17 @@ def run_limited(command, cwd=None, timeout=EXTRA_STEP_TIMEOUT_SECONDS):
 
 
 def tools_step():
-    """Unit tests of the in-tree tools, which no ctest run reaches (they would otherwise never run): the codeformat golden tests and
-    test_cli.py with the codeformat built by ensure_codeformat, the metagen tests when built, and the VS Code extension's unit
-    tests when Node and its installed dependencies are present. Returns (code or None for SKIP, output): the first line says
-    which parts ran and which were skipped, with the reason."""
+    """Unit tests of the in-tree tools that this tree's ctest run does not reach (they would otherwise never run): the codeformat
+    golden tests and test_cli.py with the codeformat built by ensure_codeformat, tools/style/test_golden.py, the toolchains
+    selftest, and the VS Code extension's unit tests when Node and its installed dependencies are present. (metagen_tests run in
+    the test step.) Returns (code or None for SKIP, output): the first line says which parts ran and which were skipped, with
+    the reason."""
     state, detail = ensure_codeformat()
     if state != "ok":
         return (None if state == "skip" else 1), detail
     output, code, ran, skipped = "", 0, [], []
     formatter = CODEFORMAT_FOLDER
-    result = run_limited(["ctest", "--test-dir", str(formatter / "build" / "msvc"), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure"])
+    result = run_limited(["ctest", "--test-dir", str(formatter / "build" / "msvc"), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"])
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("codeformat tests")
@@ -526,9 +528,10 @@ def tools_step():
 
 
 def lint_step():
-    """Layer check, integration lint, reflected-type lint and comment-name lint (tools/check_*.py), each with its selftest, and the include rule (tools/include_order.py --selftest and --check)."""
+    """Layer check, integration lint, reflected-type lint and comment-name lint (tools/check_*.py), each with its selftest, the
+    include rule (tools/include_order.py --selftest and --check) and the learning-guide links (tools/check_doc_links.py)."""
     output, code = "", 0
-    # Every option the documentation promises must be on the parser (2026-11-18: --require was documented but never added).
+    # Every option the documentation promises must be on the parser.
     helped = run_limited([sys.executable, "-I", str(Path(__file__).resolve()), "--help"])
     missing = [name for name in ("--require", "--allow-missing", "--sanitizers", "--compilers") if name not in helped.stdout]
     if helped.returncode != 0 or missing:
@@ -542,6 +545,10 @@ def lint_step():
     result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "include_order.py"), "--check"])
     output += result.stdout + result.stderr
     code += result.returncode
+    # The learning guides (docs/learn): every link resolves and a link on a code name still finds it at its line.
+    result = run_limited([sys.executable, "-I", str(ROOT / "tools" / "check_doc_links.py")], cwd=ROOT)
+    output += result.stdout + result.stderr
+    code += result.returncode
     return code, output
 
 
@@ -551,7 +558,7 @@ ANONYMOUS_NAMESPACE_PASS = "move-anonymous-namespace"
 
 
 def anonymous_namespace_report():
-    """Report only (the formatting wave that moves the blocks has not run): the .cpp files that have an anonymous namespace
+    """Report only (it never fails the run): the .cpp files that have an anonymous namespace
     inside a named one, found by the codeformat pass of that name in check mode. Returns (count or None, listing text)."""
     state, detail = ensure_codeformat()
     if state != "ok":
@@ -607,7 +614,7 @@ def engine_step():
     output = ""
     # The same folder the engine preset names (`${sourceDir}/../thirdparty/doctest`), passed explicitly so the step does not depend on the preset's relative path.
     doctest = f"-DENGINE_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
-    for cmd in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc", "--timeout", str(TEST_TIMEOUT_SECONDS)]):
+    for cmd in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc", "--timeout", str(TEST_TIMEOUT_SECONDS), "--no-tests=error"]):
         code, out = TOOLCHAINS.invoke("msvc", cmd, ENGINE, info, STEP_TIMEOUT_SECONDS["build"])
         output += out
         if code != 0:
@@ -723,6 +730,8 @@ def main():
                         help="also run clang-tidy with .clang-tidy over Source/ (needs a built preset's compile_commands.json); findings are a WARN")
     parser.add_argument("-v", "--verbose", action="store_true")
     options = parser.parse_args()
+    if options.tidy and options.clean_after:
+        sys.exit("--tidy reads the build folders after the matrix: leave out --clean-after")
     if options.require is None:
         options.require = ",".join(REQUIRABLE) if options.compilers == "all" else "none"
     require = set(filter(None, options.require.split(","))) - {"none"}
@@ -736,6 +745,8 @@ def main():
     if options.fast:
         skip.add("engine")  # the standalone engine build runs in the full matrix
     presets = list(TOOLCHAINS.PRESETS) if options.compilers == "all" else [PRESET_ALIASES.get(c, c) for c in options.compilers.split(",") if c]
+    if not presets:
+        sys.exit("--compilers names no preset: nothing would be built or tested")
     for preset in presets:
         if preset not in TOOLCHAINS.PRESETS:
             sys.exit(f"unknown compiler {preset}; known: {', '.join(TOOLCHAINS.PRESETS)}")
@@ -745,6 +756,7 @@ def main():
 
     total, failures = time.time(), 0
     rows, texts, step_rows = [], [], []
+    cleaned_spirv = []  # spirv-val results of the build folders --clean-after deleted
     dumps_before_run = WSL_DUMPS.list_dumps(WSL_DUMPS.dump_folder())
     samples = gltf_samples_folder()
     if samples is not None:
@@ -756,6 +768,8 @@ def main():
         failures += sum(1 for v in cells.values() if v == "FAIL") + (1 if set(cells.values()) == {"MISSING"} else 0)
         rows.append((preset, cells, seconds, note))
         if options.clean_after and "FAIL" not in cells.values():
+            if "spirv" not in skip:
+                cleaned_spirv.append(spirv_step([preset], options.config))  # its blobs are gone after the next line
             shutil.rmtree(ROOT / "build" / preset, ignore_errors=True)
         step_rows.append((preset, step_seconds))
         if text:
@@ -771,6 +785,14 @@ def main():
         if text:
             texts.append(text)
 
+    def spirv_report_step():
+        """The folders that are still there, joined with the results of those --clean-after deleted."""
+        results = [*cleaned_spirv, spirv_step(presets, options.config)]
+        ran = [result for result in results if result[0] is not None]
+        if not ran:
+            return results[-1]
+        return max(code for code, _ in ran), "".join(out for _, out in ran)
+
     extras = []
     # One table of the steps that run after the compiler matrix: (name, enabled, function(options, presets) -> (code or None, output), report).
     # A code of None is SKIP; `report` turns (status, output) into the lines printed above the table.
@@ -780,7 +802,7 @@ def main():
         ("tools", True, tools_step, report_tools),
         ("sanitizers", options.sanitizers, sanitizers_step, lambda status, out: report_failure_tail(status, out, "sanitizers")),
         ("tidy", options.tidy, lambda: tidy_step(presets, options.config), lambda status, out: report_failure_tail(status, out, "tidy")),
-        ("spirv", True, lambda: spirv_step(presets, options.config), report_spirv),
+        ("spirv", True, spirv_report_step, report_spirv),
         ("engine", "msvc" in presets, engine_step, lambda status, out: report_failure_tail(status, out, "engine")),
     )
     for name, enabled, function, report in steps:

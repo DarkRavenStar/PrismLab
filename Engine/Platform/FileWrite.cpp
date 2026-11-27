@@ -26,6 +26,8 @@ namespace
 	{
 		switch (error)
 		{
+		case EINVAL:
+			return PlatformStatus::INVALID_ARGUMENT;
 		case ENOENT:
 		case ENOTDIR:
 			return PlatformStatus::NOT_FOUND;
@@ -43,8 +45,12 @@ namespace
 	std::FILE* OpenForWrite(const std::string& path)
 	{
 		std::wstring widePath;
-		return platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath) ? _wfopen(widePath.c_str(), L"wb")
-																			   : nullptr;
+		if (!platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
+		{
+			errno = EINVAL;
+			return nullptr;
+		}
+		return _wfopen(widePath.c_str(), L"wb");
 	}
 
 	bool FlushToDisk(std::FILE* file)

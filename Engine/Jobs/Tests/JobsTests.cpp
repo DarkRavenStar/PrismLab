@@ -329,6 +329,13 @@ TEST_CASE("JobsFullRingLosesNoJob")
 	CHECK(runCount.load() == 10000); // nothing is lost when a ring is full
 }
 
+// A capacity no queue can have is lowered, as the lane capacities are, instead of looping in the round-up.
+TEST_CASE("JobsQueueCapacityIsLimited")
+{
+	const jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 0, .m_QueueCapacity = ~0u });
+	CHECK(system.m_Queues[0].m_IndexMask == jobs::MAXIMUM_QUEUE_CAPACITY - 1);
+}
+
 // Determinism guard: m_StealSeed only changes which victim a thief picks first, so the result must be identical.
 TEST_CASE("JobsStealSeedsChangeOrderNotResult")
 {

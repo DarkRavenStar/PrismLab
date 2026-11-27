@@ -51,7 +51,8 @@ namespace render
 
 		bool EnsureCapacity(MsdfTextRenderer& renderer, u32 glyphCount)
 		{
-			if (glyphCount <= renderer.m_GlyphCapacity && !core::IsNullHandle(renderer.m_Vertices))
+			if (glyphCount <= renderer.m_GlyphCapacity && !core::IsNullHandle(renderer.m_Vertices) &&
+				!core::IsNullHandle(renderer.m_Indices))
 			{
 				return true;
 			}

@@ -17,6 +17,8 @@
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
+#elif !PLATFORM_IS_ANDROID && !PLATFORM_IS_HARMONY
+#include <sys/stat.h>
 #endif
 
 namespace
@@ -290,6 +292,15 @@ namespace platform
 		{
 			return PlatformStatus::NOT_FOUND;
 		}
+#if !PLATFORM_IS_WINDOWS
+		// POSIX fopen opens a folder and then reports an absurd size. A folder is no asset, as on the other back ends.
+		struct stat fileInfo;
+		if (fstat(fileno(file), &fileInfo) == 0 && S_ISDIR(fileInfo.st_mode))
+		{
+			std::fclose(file);
+			return PlatformStatus::NOT_FOUND;
+		}
+#endif
 		if (!SeekFile(file, 0, SEEK_END))
 		{
 			std::fclose(file);
@@ -299,7 +310,7 @@ namespace platform
 		if (size < 0)
 		{
 			std::fclose(file);
-			return PlatformStatus::IO_ERROR;  // a directory or a device
+			return PlatformStatus::IO_ERROR;  // a device or a pipe
 		}
 		asset.m_Native = file;
 		asset.m_SizeBytes = static_cast<u64>(size);

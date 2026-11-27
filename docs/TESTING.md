@@ -44,7 +44,7 @@ Then, once per run:
 | Step | What it does |
 |---|---|
 | `format` | `clang-format`, then [codeformat](../tools/CodeFormat/formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `tools/metagen` and `docs/style` (the formatter's own sources in the `tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (no MSVC), or with `--format-clang-only` and no `clang-format` |
-| `lint` | [check_layers.py](../tools/check_layers.py) (no link to a higher layer), [check_integration.py](../tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, and `include_order.py --check` |
+| `lint` | [check_layers.py](../tools/check_layers.py) (no link to a higher layer), [check_integration.py](../tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, `include_order.py --check`, and [check_doc_links.py](../tools/check_doc_links.py) (the links of the learning guides) |
 | `tools` | the codeformat golden tests and `test_cli.py`, `tools/style/test_golden.py`, `toolchains.py selftest`, and the unit tests of the VS Code extension in `tools/CodeFormat/vscode` when Node, npm and its installed packages are present |
 | `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
 | `engine` | the engine built and tested on its own with MSVC (only when `msvc` is selected, not with `--fast`) |
@@ -63,7 +63,7 @@ Then, once per run:
 | `--allow-missing a,b` | these presets may be absent (SKIP); any other requested preset that is not installed fails as `MISSING` |
 | `--enforce-format` | formatting differences fail the run |
 | `--format-clang-only` | check formatting with `clang-format` alone |
-| `--clean-after` | delete each preset's build folder once all its steps passed, for a nearly full disk |
+| `--clean-after` | delete each preset's build folder once all its steps passed (its SPIR-V blobs are validated first), for a nearly full disk; not together with `--tidy` |
 | `--sanitizers` | also run [sanitize.py](#sanitizers) (slow) |
 | `-v` | print the output of every step |
 

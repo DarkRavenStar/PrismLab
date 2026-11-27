@@ -177,7 +177,12 @@ def bump(deps):
 def main():
     if len(sys.argv) < 2 or sys.argv[1] not in ("init", "status", "link", "pin", "bump"):
         sys.exit(__doc__)
-    deps = [d for d in load_dependencies() if len(sys.argv) < 3 or d["name"] in sys.argv[2:]]
+    known = load_dependencies()
+    names = [d["name"] for d in known]
+    unknown = [name for name in sys.argv[2:] if name not in names]
+    if unknown:
+        sys.exit(f"deps.py: unknown dependency {', '.join(unknown)}; known: {', '.join(names)}")
+    deps = [d for d in known if len(sys.argv) < 3 or d["name"] in sys.argv[2:]]
     result = {"init": init, "status": status, "link": link, "pin": pin, "bump": bump}[sys.argv[1]](deps)
     sys.exit(result or 0)
 

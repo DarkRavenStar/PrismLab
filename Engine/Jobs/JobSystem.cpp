@@ -622,7 +622,7 @@ namespace jobs
 		CORE_ASSERT(reinterpret_cast<std::uintptr_t>(system.m_Queues) % CACHE_LINE_BYTES == 0);
 		CORE_ASSERT(reinterpret_cast<std::uintptr_t>(system.m_ThreadStats) % CACHE_LINE_BYTES == 0);
 		system.m_SleepState = new SleepState;
-		const u32 capacity = RoundUpToPowerOfTwo(desc.m_QueueCapacity);
+		const u32 capacity = RoundUpToPowerOfTwo(std::min(desc.m_QueueCapacity, MAXIMUM_QUEUE_CAPACITY));
 		if (UsesSharedRing(system))
 		{
 			// One ring for everybody, SHARED_RING_CAPACITY_MULTIPLIER per-thread rings' worth: a single producer gets more room than its

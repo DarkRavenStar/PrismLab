@@ -143,6 +143,26 @@ TEST_CASE("RedoFollowsTheBranchYouCameFrom")
 	CHECK(undo::SelectRedoChild(history, 2, 1) == undo::UndoError::NO_SUCH_STEP);
 }
 
+TEST_CASE("ADroppedStepLeavesTheRedoBranchAsItWas")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	BuildBranchedHistory(history, counter, bindings);
+	// Leave Redo at state 2 pointing at the older branch (step 3), not the newest one.
+	REQUIRE(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	// An edit that records nothing, and one that is cancelled, make no step and change no branch.
+	undo::BeginStep(history, "Nothing");
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	CHECK(history.m_Steps[2].m_RedoChild == 3);
+	undo::BeginStep(history, "Cancelled");
+	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+	CHECK(history.m_Steps[2].m_RedoChild == 3);
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK((history.m_Current == 3 && counter.m_Value == 30));
+}
+
 TEST_CASE("JumpAcrossBranchesEqualsReplaying")
 {
 	undo::UndoHistory history = undo::CreateHistory();
@@ -553,6 +573,16 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	const u32 badParent = 3;
 	std::memcpy(damaged.data() + secondStepParent, &badParent, sizeof(badParent));
 	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
+	// Tree links recording never makes: they would send a walk past the table or round in a circle. The u32 fields
+	// after the parent are the first child, the next sibling, the redo child, the depth and the first change.
+	const u32 itself = 1;
+	for (u32 field = 1; field <= 5; ++field)
+	{
+		damaged = bytes;
+		const u32 badValue = field >= 4 ? 100 : itself;
+		std::memcpy(damaged.data() + secondStepParent + field * sizeof(u32), &badValue, sizeof(badValue));
+		CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
+	}
 }
 
 TEST_CASE("ReflectedDiffRoundTripsEveryFieldKind")
@@ -779,6 +809,25 @@ TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
 	CHECK(SameMaterial(restarted, before));
 	REQUIRE(undo::Redo(loaded, bindings) == undo::UndoError::NONE);
 	CHECK(SameMaterial(restarted, after));
+	// A vector payload that is not whole elements is refused by the reader and by the apply: writing it would run past
+	// the end of the resized vector.
+	undo::UndoHistory damaged = history;
+	for (undo::UndoChange& change : damaged.m_Changes)
+	{
+		if (change.m_Encoding == undo::PayloadEncoding::VECTOR)
+		{
+			change.m_NewSize -= 1;
+			CHECK
+			(
+				undo::ApplyFieldChange(&restarted, damaged, change, undo::ApplyDirection::APPLY) ==
+				undo::UndoError::APPLY_FAILED
+			);
+		}
+	}
+	CHECK(SameMaterial(restarted, after));
+	std::vector<u8> damagedBytes;
+	REQUIRE(undo::WriteHistory(damaged, context, damagedBytes) == undo::UndoFileStatus::OK);
+	CHECK(undo::ReadHistory(damagedBytes, context, loaded) == undo::UndoFileStatus::MALFORMED);
 	// Without the registry the types cannot be named: the write refuses instead of saving pointers.
 	context.m_Registry = nullptr;
 	CHECK(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::UNKNOWN_TYPE);

@@ -115,6 +115,8 @@ TEST_CASE("SimdVectorOperationsMatchScalarMath")
 	CHECK((out[0] == -0.75f && out[1] == -8.0f && out[2] == 0.0625f && out[3] == -64.0f));
 	simd::Store(out, simd::Abs(simd::Load(b)));
 	CHECK((out[0] == 0.5f && out[1] == 4.0f && out[2] == 0.25f && out[3] == 8.0f));
+	simd::Store(out, simd::Abs(simd::Splat(-0.0f)));
+	CHECK_FALSE(std::signbit(out[0])); // every backend clears the sign of a negative zero
 	simd::Store(out, simd::Sqrt(simd::Set(4.0f, 9.0f, 0.0f, 2.25f)));
 	CHECK((out[0] == 2.0f && out[1] == 3.0f && out[2] == 0.0f && out[3] == 1.5f));
 	// GreaterEqual: lanes 0, 2 and 3 true (1.5 >= -0.5, 0.25 >= 0.25, 8 >= -8); lane 1 false (-2 < 4).

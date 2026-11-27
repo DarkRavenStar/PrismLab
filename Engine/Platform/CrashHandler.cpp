@@ -967,7 +967,8 @@ namespace
 
 		// Returning re-executes a faulting instruction, which now reaches the previous handler. A signal that was sent
 		// (abort, kill) has no instruction to repeat, so it is sent again; it stays pending until this handler returns.
-		if (information->si_code <= 0)
+		// The same holds for a breakpoint: x86 reports it after the instruction, so returning would run on past the crash.
+		if (information->si_code <= 0 || signalNumber == SIGTRAP)
 		{
 			raise(signalNumber);
 		}

@@ -96,7 +96,8 @@ def row_steps(name, extra_args, preset, jobs, cache_file):
         configure += ["-C", cache_file.as_posix()]
     configure += extra_args
     build = ["cmake", "--build", build_dir] + (["-j", str(jobs)] if jobs > 0 else [])
-    test = ["ctest", "--test-dir", build_dir, "--output-on-failure", "--timeout", str(TEST_TIMEOUT_SECONDS)]
+    # --no-tests=error: ctest exits 0 when nothing is registered, and a row that tests nothing must not pass.
+    test = ["ctest", "--test-dir", build_dir, "--output-on-failure", "--timeout", str(TEST_TIMEOUT_SECONDS), "--no-tests=error"]
     return [("configure", configure), ("build", build), ("test", test)]
 
 

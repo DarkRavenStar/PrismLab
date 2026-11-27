@@ -103,8 +103,41 @@ namespace undo
 			return false;
 		}
 
-		// True when every index and range of the tables stays inside them and the tree has its parent before its children
-		// (PruneHistory and the navigation walks rely on both).
+		// True when the tree links of step `index` have the shape recording makes: a parent one level up, the children after
+		// their step, the next sibling an older child of the same parent, Redo pointing at a child. Walks that follow these
+		// links then end and stay inside the table. The parent of `index` is already known to come before it.
+		bool IsTreeLinkValid(const std::vector<UndoStep>& steps, u32 index)
+		{
+			const UndoStep& step = steps[index];
+			const bool isRoot = index == ROOT_STEP;
+			if (step.m_Depth != (isRoot ? 0 : steps[step.m_Parent].m_Depth + 1))
+			{
+				return false;
+			}
+			const auto isChild = [&steps, index](u32 child)
+			{
+				return child == NO_STEP || (child > index && child < steps.size() && steps[child].m_Parent == index);
+			};
+			const u32 sibling = step.m_NextSibling;
+			const bool isSiblingValid = sibling == NO_STEP ||
+				(!isRoot && sibling < index && sibling != ROOT_STEP && steps[sibling].m_Parent == step.m_Parent);
+			return isChild(step.m_FirstChild) && isChild(step.m_RedoChild) && isSiblingValid;
+		}
+
+		// A vector payload holds whole elements; another size would be written past the end of the resized vector.
+		bool IsVectorPayloadValid(const UndoChange& change)
+		{
+			if (change.m_Encoding != PayloadEncoding::VECTOR || change.m_Field == nullptr ||
+				change.m_Field->m_VectorOperations == nullptr)
+			{
+				return true;
+			}
+			const u64 elementSize = change.m_Field->m_VectorOperations->m_ElementSize;
+			return change.m_OldSize % elementSize == 0 && change.m_NewSize % elementSize == 0;
+		}
+
+		// True when every index and range of the tables stays inside them, each step's changes follow the previous step's,
+		// and the tree has its parent before its children (PruneHistory and the navigation walks rely on all three).
 		bool IsConsistent(const UndoHistory& history)
 		{
 			const u64 stepCount = history.m_Steps.size();
@@ -115,26 +148,26 @@ namespace undo
 			{
 				return false;
 			}
-			const auto isStepOrNone = [stepCount](u32 step)
-			{
-				return step == NO_STEP || step < stepCount;
-			};
+			u64 changesBefore = 0;
 			for (u32 i = 0; i < stepCount; ++i)
 			{
 				const UndoStep& step = history.m_Steps[i];
 				const bool isParentValid = i == ROOT_STEP ? step.m_Parent == NO_STEP : step.m_Parent < i;
-				if (!isParentValid || !isStepOrNone(step.m_FirstChild) || !isStepOrNone(step.m_NextSibling) ||
-					!isStepOrNone(step.m_RedoChild) ||
-					static_cast<u64>(step.m_FirstChange) + step.m_ChangeCount > changeCount)
+				if (!isParentValid || !IsTreeLinkValid(history.m_Steps, i) || step.m_FirstChange != changesBefore)
 				{
 					return false;
 				}
+				changesBefore += step.m_ChangeCount;
+			}
+			if (changesBefore != changeCount)
+			{
+				return false;
 			}
 			for (const UndoChange& change : history.m_Changes)
 			{
 				if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
 					static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount ||
-					change.m_Encoding > PayloadEncoding::VECTOR ||
+					change.m_Encoding > PayloadEncoding::VECTOR || !IsVectorPayloadValid(change) ||
 					(change.m_Domain->m_OpCount > 0 && change.m_Op >= change.m_Domain->m_OpCount))
 				{
 					return false;

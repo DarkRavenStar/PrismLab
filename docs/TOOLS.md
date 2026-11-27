@@ -115,12 +115,13 @@ With another preset, change `CompilationDatabase` in your local `.clangd` to `bu
 | [check_integration.py](../tools/check_integration.py) | no code bypasses the job system, the reflection registry or the other shared systems ([rules](../tools/integration_rules)) |
 | [check_comment_identifiers.py](../tools/check_comment_identifiers.py) | every `m_Name` in a header comment exists in the code |
 | [check_reflected_types.py](../tools/check_reflected_types.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
+| [check_doc_links.py](../tools/check_doc_links.py) | the links of the learning guides resolve and still name the code they point at |
 | [test_memory_cap.py](../tools/test_memory_cap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [window_watch.py](../tools/window_watch.py) | logs every window a command and its children open; the check run fails on any |
 | [symbolize_crash.py](../tools/symbolize_crash.py) | turns a crash file from `Engine/Platform` into function names |
 | [vsdev.cmd](../tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`tools\vsdev.cmd cmake --preset msvc`) |
 
-Every lint script has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.
+Every lint script except `check_doc_links.py` has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.
 [tools/README.md](../tools/README.md) has more details on several of them.
 
 ## Writing your own tool

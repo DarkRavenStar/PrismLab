@@ -100,6 +100,12 @@ TEST_CASE("WriteFileAtomically onto a target that cannot be replaced keeps the o
 }
 
 #if PLATFORM_IS_WINDOWS
+TEST_CASE("WriteFileAtomically refuses a path that is not valid UTF-8 (Windows)")
+{
+	const std::vector<u8> none;
+	CHECK(platform::WriteFileAtomically("\xff.txt", none) == platform::PlatformStatus::INVALID_ARGUMENT);
+}
+
 TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (Windows)")
 {
 	WriteTestFolder folder("prismlab_filewrite_readonly");

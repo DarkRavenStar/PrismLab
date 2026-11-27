@@ -81,6 +81,12 @@ namespace core
 
 	bool DecommitVirtualMemory(void* memory, u64 size)
 	{
+		// VirtualFree reads a size of 0 at the start of a reservation as "decommit all of it".
+		if (size == 0)
+		{
+			return true;
+		}
+
 		if (!FitsAddressSpace(size, GetPageSize()))
 		{
 			return false;

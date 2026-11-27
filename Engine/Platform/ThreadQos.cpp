@@ -456,7 +456,8 @@ namespace platform
 		constexpr int THREAD_NAME_CAPACITY = 64; // characters kept, the NUL included; longer names are cut
 		wchar_t wideName[THREAD_NAME_CAPACITY] = {};
 		const int length = MultiByteToWideChar(CP_UTF8, 0, name, -1, wideName, THREAD_NAME_CAPACITY - 1);
-		if (length == 0)
+		// A longer name fails the conversion after filling the buffer; the zero in the last element still ends it.
+		if (length == 0 && GetLastError() != ERROR_INSUFFICIENT_BUFFER)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}

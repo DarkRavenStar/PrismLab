@@ -234,6 +234,18 @@ TEST_CASE("VirtualMemoryRefusesSizesBeyondTheAddressSpace")
 	CHECK(ReleaseVirtualMemory(base, pageSize));
 }
 
+TEST_CASE("DecommittingNoBytesKeepsTheReservationCommitted")
+{
+	const u64 pageSize = GetPageSize();
+	u8* base = static_cast<u8*>(ReserveVirtualMemory(pageSize));
+	REQUIRE(base);
+	REQUIRE(CommitVirtualMemory(base, pageSize));
+	base[0] = 7;
+	CHECK(DecommitVirtualMemory(base, 0));
+	CHECK(base[0] == 7); // the page is still readable
+	CHECK(ReleaseVirtualMemory(base, pageSize));
+}
+
 TEST_CASE("DecommitArenaKeepsEveryPageForAKeepSizeThatWouldWrap")
 {
 	Arena arena = CreateVirtualArena(16ull << 20);
@@ -472,6 +484,32 @@ TEST_CASE("ArrayGrowsInPlaceOnAnArenaAndFreesOnTheHeap")
 	DestroyArena(arena);
 }
 
+TEST_CASE("SetCountTakesAFillValueThatLivesInTheArray")
+{
+	// Never resizes in place and overwrites every freed block, so a reference into the old block reads the pattern.
+	const AllocatorFunctions overwritingFunctions =
+	{
+		.m_Allocate = [](void*, u64 size, u64 alignment)
+		{
+			return Allocate(CrtHeapAllocator(), size, alignment);
+		},
+		.m_Resize = [](void*, void*, u64, u64, u64)
+		{
+			return false;
+		},
+		.m_Free = [](void*, void* memory, u64 size, u64 alignment)
+		{
+			std::memset(memory, 0xdd, static_cast<size_t>(size));
+			Free(CrtHeapAllocator(), memory, size, alignment);
+		},
+	};
+	Array<u32> values(Allocator{ .m_Context = nullptr, .m_Functions = &overwritingFunctions });
+	REQUIRE(Reserve(values, 1));
+	REQUIRE(Push(values, 7));
+	REQUIRE(SetCount(values, 16, values[0])); // grows, so the block holding the fill value is freed
+	CHECK(values[15] == 7);
+}
+
 TEST_CASE("PushReservedFillsTheReservedRoomWithoutAllocating")
 {
 	constexpr u32 RESERVED_COUNT = 3;
@@ -686,8 +724,26 @@ TEST_CASE("BinnedHeapClassTable")
 		previous = classSize;
 	}
 	CHECK(GetBinnedHeapClass(BINNED_HEAP_LARGEST_CLASS + 1, 1) == BINNED_HEAP_CLASS_COUNT);
+	CHECK(GetBinnedHeapClass(~0ull, 64) == BINNED_HEAP_CLASS_COUNT); // no power of two holds it: still returns
 	CHECK(GetBinnedHeapClassSize(GetBinnedHeapClass(24, 64)) == 64); // aligned requests round up to a power of two
 	CHECK(GetBinnedHeapClassSize(GetBinnedHeapClass(3000, 1024)) == 4096);
+}
+
+TEST_CASE("BinnedHeapCountsALargeBlockResizedInPlace")
+{
+	BinnedHeap binned;
+	InitBinnedHeap(binned);
+	const Allocator heap = BinnedHeapAllocator(binned);
+	// Both sizes take the same number of pages, with 4 KB and with 16 KB pages, so the block stays where it is.
+	constexpr u64 FIRST_SIZE = 40000;
+	constexpr u64 RESIZED_SIZE = 40960;
+	void* block = Allocate(heap, FIRST_SIZE);
+	REQUIRE(block);
+	REQUIRE(Resize(heap, block, FIRST_SIZE, RESIZED_SIZE));
+	CHECK(binned.m_LargeBytes.load() == RESIZED_SIZE);
+	Free(heap, block, RESIZED_SIZE);
+	CHECK(binned.m_LargeBytes.load() == 0);
+	DestroyBinnedHeap(binned);
 }
 
 TEST_CASE("UnsizedBlocksRememberTheirSize")

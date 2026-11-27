@@ -16,6 +16,7 @@
 #include "offsetAllocator.hpp"
 
 #include "Core/Log.h"
+#include "Platform/FileWrite.h"
 
 namespace render
 {
@@ -604,7 +605,13 @@ namespace render
 				std::vector<u8> data(size);
 				if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, data.data()) == VK_SUCCESS)
 				{
-					SDL_SaveFile(vk.m_PipelineCachePath.c_str(), data.data(), size);
+					// Atomic: a cut file would still pass the header check at the next start and reach the driver.
+					data.resize(size);
+					if (platform::WriteFileAtomically(vk.m_PipelineCachePath.c_str(), data) !=
+						platform::PlatformStatus::OK)
+					{
+						CORE_LOG_ERROR("render: the pipeline cache could not be saved");
+					}
 				}
 			}
 
