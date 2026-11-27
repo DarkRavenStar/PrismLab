@@ -23,6 +23,10 @@
 
 namespace editor
 {
+	// Hash of one constant or parameter value, part of the key of the node thumbnail cache: it covers every bit of the
+	// four components, so different values do not share a thumbnail.
+	u64 HashPreviewValue(const material::Vec4& value);
+
 	// False when the node catalogue did not build from the generated records (an error in Source/Material/Nodes/*.meta): the material scenes do not exist.
 	bool IsMaterialSceneAvailable();
 	// "pbr": a small OpenPBR material (checker, tint, Fresnel, roughness). "pbr_error": the same with the output unlinked,

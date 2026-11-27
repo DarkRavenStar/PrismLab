@@ -831,7 +831,8 @@ namespace render
 				gpuOutputs != nullptr ? gpuOutputs->m_VisibleRows : renderer.m_InstanceRows,
 			};
 			BindVertexBuffers(device, 0, vertexBuffers, 2);
-			BindIndexBuffer(device, renderer.m_Indices);
+			// The scene tables' shared index buffer is 32-bit: one indirect draw list spans all its meshes.
+			BindIndexBuffer(device, renderer.m_Indices, IndexType::UINT32);
 			if (gpuOutputs != nullptr)
 			{
 				// One indexed indirect draw per non-empty mesh slot; with the indirect-count tier the GPU-written count bounds the

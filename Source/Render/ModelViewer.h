@@ -91,6 +91,7 @@ namespace render
 		// Model.
 		BufferHandle m_Vertices;
 		BufferHandle m_Indices;
+		IndexType m_IndexType = IndexType::UINT32; // of m_Indices: 16-bit when every primitive of the model fits
 		BufferHandle
 			m_TangentStream; // third vertex stream: tangent (xyz, sign), only the primitives that have tangents; may be null
 		BufferHandle m_SecondUvs; // second vertex stream: TEXCOORD_1, only the primitives that have it; may be null

@@ -156,6 +156,7 @@ namespace undo
 		u32 m_ReopenedChangeCount = 0; // changes the reopened step had before this edit (CancelStep keeps them)
 		u64 m_StartTicks = 0; // steady clock at CreateHistory (milliseconds)
 		u32 m_StepLimit = NO_STEP_LIMIT; // most steps kept besides the root; PruneHistory enforces it (Vim undolevels)
+		bool m_IsPruning = false; // true during PruneHistory's m_Release calls (later changes survive)
 	};
 
 	// Description of one change for RecordChange (everything but the bytes).
@@ -189,6 +190,9 @@ namespace undo
 	// Call it after EndStep (the recording functions have no bindings, so they cannot release). Returns the steps dropped.
 	void SetStepLimit(UndoHistory& history, u32 limit);
 	u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
+	// True when `change`, a row of history.m_Changes, belongs to a step between the root and the current state. For a
+	// m_Release called while m_IsPruning is set (ClearHistory and CancelStep forget every change they pass).
+	bool IsChangeApplied(const UndoHistory& history, const UndoChange& change);
 
 	// ---- Recording -----------------------------------------------------------------------------------------------------
 	// Opens a step on top of the current state. Nests: only the outermost BeginStep / EndStep pair makes a step (inner labels

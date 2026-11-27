@@ -164,7 +164,7 @@ namespace render
 			device,
 			{
 				.m_DebugName = "ParticlesQuad",
-				.m_Size = 6 * 4,
+				.m_Size = 6 * static_cast<u32>(sizeof(u16)),
 				.m_Usage = BUFFER_USAGE_INDEX,
 			}
 		);
@@ -206,7 +206,7 @@ namespace render
 		Device& device = *system.m_Device;
 		if (!system.m_IsInitialized)
 		{
-			const u32 quad[6] = { 0, 1, 2, 2, 1, 3 };
+			const u16 quad[6] = { 0, 1, 2, 2, 1, 3 };
 			UploadToBuffer(device, system.m_QuadIndices, 0, quad, sizeof quad);
 			system.m_IsInitialized = true;
 		}
@@ -279,7 +279,7 @@ namespace render
 		PushVertexUniforms(device, 0, &constants, sizeof constants);
 		const BufferHandle storage[2] = { system.m_Particles, system.m_LiveIndices };
 		BindVertexStorageBuffers(device, 0, storage, 2);
-		BindIndexBuffer(device, system.m_QuadIndices);
+		BindIndexBuffer(device, system.m_QuadIndices, IndexType::UINT16);
 		DrawIndexedIndirect(device, system.m_DrawArguments, 0, 1);
 	}
 

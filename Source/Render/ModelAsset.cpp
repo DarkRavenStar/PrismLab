@@ -2,8 +2,11 @@
 #include "ModelAsset.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
+
+#include "SrgbConversion.h"
 
 namespace render
 {
@@ -33,6 +36,8 @@ namespace render
 			return chain;
 		}
 		chain.m_Levels.push_back(image.m_Rgba);
+		// Looked up once, here: the jobs below only read it.
+		const std::array<f32, SRGB_DECODE_TABLE_SIZE>& decode = SrgbDecodeTable();
 		u32 width = image.m_Width;
 		u32 height = image.m_Height;
 		for (;;)
@@ -55,18 +60,24 @@ namespace render
 					{
 						for (u32 channel = 0; channel < 4; ++channel)
 						{
+							// sRGB-encoded colour is averaged in linear light; alpha and data are averaged as stored.
+							const bool isLinearLight = image.m_IsSrgb && channel < 3;
 							u32 sum = 0;
+							f32 linearSum = 0.0f;
 							for (u32 dy = 0; dy < 2; ++dy)
 							{
 								for (u32 dx = 0; dx < 2; ++dx)
 								{
 									const u32 sourceX = std::min(x * 2 + dx, width - 1);
 									const u32 sourceY = std::min(y * 2 + dy, height - 1);
-									sum += current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 + channel];
+									const u8 value =
+										current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 + channel];
+									sum += value;
+									linearSum += decode[value];
 								}
 							}
 							next[(static_cast<size_t>(y) * nextWidth + x) * 4 + channel] =
-								static_cast<u8>((sum + 2) / 4);
+								isLinearLight ? LinearToSrgb8(linearSum * 0.25f) : static_cast<u8>((sum + 2) / 4);
 						}
 					}
 				}

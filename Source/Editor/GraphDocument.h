@@ -166,6 +166,12 @@ namespace editor
 		}
 		// Forgets the undo tree (after building or loading a document): the current state becomes the saved root.
 		void ResetGraphHistory();
+		// Closes an edit's undo step, then drops the oldest states past the history's step limit.
+		void EndEditStep()
+		{
+			undo::EndStep(m_Graph.m_History);
+			undo::PruneHistory(m_Graph.m_History, MakeBindings());
+		}
 		// After a navigation: frame titles point at the restored strings, the view is rebuilt.
 		bool FinishNavigation(undo::UndoError error);
 		// Record the sidecar row of `slot` against its copy taken before the edit (only the changed bytes).

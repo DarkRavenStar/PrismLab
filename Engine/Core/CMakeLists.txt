@@ -14,6 +14,12 @@ engine_target_warnings(engine_core_study)
 # xxHash (XXH3, BSD-2-Clause): one header, used in Hash.cpp only; a SYSTEM include so its warnings are not ours.
 target_include_directories(engine_core SYSTEM PRIVATE ThirdParty/xxhash)
 engine_target_warnings(engine_core)
+
+# The debugger view of handles, slot tables and handle pools (core.natvis). An INTERFACE source reaches every executable
+# that links engine::core, and CMake passes a .natvis source to the MSVC-style linker as /NATVIS (like Engine/Jobs).
+if(MSVC)
+    target_sources(engine_core INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/core.natvis")
+endif()
 # Default core::AllocatorMode (Core/Allocator.h); MemoryContext::m_Mode can still be changed at run time.
 set(PRISMLAB_ALLOCATORS "passed" CACHE STRING "Default allocator mode: passed (arenas handed down) or global (heap)")
 set_property(CACHE PRISMLAB_ALLOCATORS PROPERTY STRINGS passed global)
@@ -61,6 +67,14 @@ if(ENGINE_BUILD_TESTS)
         Tests/HashTests.cpp Tests/ArenaTests.cpp Tests/PoolTests.cpp Tests/HandlePoolTests.cpp Tests/SlotTableTests.cpp
         Tests/ListSpanTests.cpp Tests/StringPoolTests.cpp Tests/LogAssertTests.cpp Tests/MathTests.cpp
         Tests/SimdMathTests.cpp Tests/MathIdentityTests.cpp Tests/MathKnownValueTests.cpp Tests/AllocatorTests.cpp)
+
+    # The debugger view (core.natvis): well-formed, in the schema subset the project's views use.
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(
+        NAME engine_core_natvis
+        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/../Entity/Tests/Generated/check_natvis.py"
+                "${CMAKE_CURRENT_SOURCE_DIR}/core.natvis"
+    )
 endif()
 
 # Benchmark, not registered with CTest: the scalar reference against the SIMD paths of Core/Math.h.

@@ -578,9 +578,12 @@ namespace render
 		const ModelVertexStreams streams = BuildModelVertexStreams(model);
 		std::vector<u32> indices;
 		std::vector<ViewerDraw> primitiveSlices(model.m_Primitives.size());
+		// Indices are relative to their primitive's slices: the largest primitive decides the whole buffer's type.
+		size_t largestVertexCount = 0;
 		for (size_t p = 0; p < model.m_Primitives.size(); ++p)
 		{
 			const MeshGeometry& mesh = model.m_Primitives[p].m_Mesh;
+			largestVertexCount = std::max(largestVertexCount, mesh.m_Vertices.size());
 			primitiveSlices[p].m_Streams = streams.m_Slices[p];
 			primitiveSlices[p].m_FirstIndex = static_cast<u32>(indices.size());
 			primitiveSlices[p].m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
@@ -599,10 +602,11 @@ namespace render
 				viewer.m_LodErrors.push_back(lod.m_Error);
 			}
 		}
+		viewer.m_IndexType = ChooseIndexType(largestVertexCount);
 		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated. The other vertex streams
 		// (second UV set, tangents, zeros) are never larger than the vertex stream.
 		const u64 largestStreamBytes = std::max({ static_cast<u64>(streams.m_Vertices.size()) * sizeof(Vertex),
-												  static_cast<u64>(indices.size()) * sizeof(u32) });
+												  static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType) });
 		if (largestStreamBytes > UINT32_MAX)
 		{
 			CORE_LOG_ERROR
@@ -623,7 +627,7 @@ namespace render
 		(
 			device,
 			{ .m_DebugName = "ViewerIndices",
-			  .m_Size = static_cast<u32>(indices.size() * sizeof(u32)),
+			  .m_Size = static_cast<u32>(indices.size() * IndexBytes(viewer.m_IndexType)),
 			  .m_Usage = BUFFER_USAGE_INDEX }
 		);
 		// A stream no primitive needs gets no buffer (its size would be 0); no draw binds it.
@@ -680,7 +684,8 @@ namespace render
 			streams.m_Vertices.data(),
 			static_cast<u32>(streams.m_Vertices.size() * sizeof(Vertex))
 		);
-		UploadToBuffer(device, viewer.m_Indices, 0, indices.data(), static_cast<u32>(indices.size() * sizeof(u32)));
+		const std::vector<u8> indexBytes = PackIndices(indices, viewer.m_IndexType);
+		UploadToBuffer(device, viewer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size()));
 		// The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
 		const u8 white[4] = { 255, 255, 255, 255 };
 		const u8 flat[4] = { 128, 128, 255, 255 };
@@ -1330,7 +1335,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				},
 				[&](const FrameGraphPassContext&)
 				{
-					BindIndexBuffer(device, viewer.m_Indices);
+					BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
 					ViewConstantsVertex shadowView = {};
 					shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
 					bool isMaskPipelineBound = false;
@@ -1419,7 +1424,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		// also across a pipeline change, so what a draw skips is still in place.
 		const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)
 		{
-			BindIndexBuffer(device, viewer.m_Indices);
+			BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
 			const PrimitiveStreamSlice* boundStreams = nullptr;
 			// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
 			// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.

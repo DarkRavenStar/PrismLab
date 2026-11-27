@@ -27,16 +27,33 @@ namespace
 		const bool isWritten = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
 		return std::fclose(file) == 0 && isWritten;
 	}
+
+	constexpr int DIRECTORY_NAME_ATTEMPTS = 16; // random names tried before the test gives up
+
+	// A folder this call created in the system's temporary directory, so two runs at once, or a folder somebody else made,
+	// are left alone. A name that is taken is replaced by a new one; empty when no attempt created a folder.
+	std::filesystem::path CreateOwnTemporaryDirectory()
+	{
+		std::random_device entropy;
+		for (int attempt = 0; attempt < DIRECTORY_NAME_ATTEMPTS; ++attempt)
+		{
+			const std::filesystem::path directory =
+				std::filesystem::temp_directory_path() / ("prismlab_shader_blob_test_" + std::to_string(entropy()));
+			std::error_code error;
+			if (std::filesystem::create_directory(directory, error))
+			{
+				return directory;
+			}
+		}
+		return {};
+	}
 } // namespace
 
 TEST_CASE("ShaderBlobsReadOnlyTheFormatOfTheBackend")
 {
-	// A folder of this run only: two runs at once, or a folder somebody else made, are left alone.
-	std::random_device entropy;
-	const std::filesystem::path directory =
-		std::filesystem::temp_directory_path() / ("prismlab_shader_blob_test_" + std::to_string(entropy()));
+	const std::filesystem::path directory = CreateOwnTemporaryDirectory();
+	REQUIRE(!directory.empty());
 	std::error_code ignored;
-	REQUIRE(std::filesystem::create_directory(directory, ignored));
 	const std::vector<u8> spirvBytes = { 1, 2, 3, 4 };
 	const std::vector<u8> dxilBytes = { 5, 6 };
 	REQUIRE(WriteBytes(directory / "Both.Entry.spv", spirvBytes));

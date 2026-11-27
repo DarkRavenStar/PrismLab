@@ -53,6 +53,7 @@ namespace
 		}
 	};
 
+#if !PLATFORM_IS_MOBILE
 	std::string MakePatternText(u32 length)
 	{
 		std::string text(length, ' ');
@@ -62,6 +63,7 @@ namespace
 		}
 		return text;
 	}
+#endif // !PLATFORM_IS_MOBILE
 } // namespace
 
 TEST_CASE("asset paths: accepted and rejected forms")

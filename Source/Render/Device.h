@@ -18,6 +18,7 @@
 
 #include <vector>
 
+#include "IndexData.h"
 #include "RenderFormat.h"
 #include "ResourceState.h"
 
@@ -570,7 +571,7 @@ namespace render
 		u32 count,
 		const u32* byteOffsets = nullptr
 	);
-	void BindIndexBuffer(Device& device, BufferHandle buffer); // 32-bit indices
+	void BindIndexBuffer(Device& device, BufferHandle buffer, IndexType indexType);
 	void BindVertexStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
 	void BindFragmentStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
 	// Each texture with its own sampler (TextureResource::m_Sampler on SDL GPU; the same sampler kinds on Vulkan).

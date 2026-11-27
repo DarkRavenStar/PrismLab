@@ -31,6 +31,7 @@ namespace render
 		TextureHandle m_AtlasTexture;
 		BufferHandle m_Vertices;
 		BufferHandle m_Indices;
+		IndexType m_IndexType = IndexType::UINT32; // of m_Indices, chosen from the glyph capacity
 		u32 m_GlyphCapacity = 0;
 	};
 

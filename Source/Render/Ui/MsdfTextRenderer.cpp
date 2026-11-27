@@ -63,6 +63,8 @@ namespace render
 			}
 			DestroyBuffer(device, renderer.m_Vertices);
 			DestroyBuffer(device, renderer.m_Indices);
+			// By capacity, not by the glyphs of one call: the type stays with the buffer.
+			renderer.m_IndexType = ChooseIndexType(static_cast<size_t>(capacity) * ui::VERTICES_PER_GLYPH);
 			renderer.m_Vertices = CreateBuffer
 			(
 				device,
@@ -74,7 +76,7 @@ namespace render
 			(
 				device,
 				{ .m_DebugName = "MsdfTextIndices",
-				  .m_Size = capacity * ui::INDICES_PER_GLYPH * static_cast<u32>(sizeof(u32)),
+				  .m_Size = capacity * ui::INDICES_PER_GLYPH * IndexBytes(renderer.m_IndexType),
 				  .m_Usage = BUFFER_USAGE_INDEX }
 			);
 			renderer.m_GlyphCapacity = capacity;
@@ -201,13 +203,14 @@ namespace render
 				vertices.data(),
 				static_cast<u32>(vertices.size() * TEXT_VERTEX_STRIDE)
 			);
+			const std::vector<u8> indexBytes = PackIndices(indices, renderer.m_IndexType);
 			UploadToBuffer
 			(
 				device,
 				renderer.m_Indices,
 				0,
-				indices.data(),
-				static_cast<u32>(indices.size() * sizeof(u32))
+				indexBytes.data(),
+				static_cast<u32>(indexBytes.size())
 			);
 		}
 		FlushUploads(device); // the buffers must be on the GPU before the pass reads them
@@ -231,7 +234,7 @@ namespace render
 			const ui::TextUniforms uniforms = ui::BuildTextUniforms(*renderer.m_Atlas, style);
 			BindGraphicsPipeline(device, renderer.m_Pipeline);
 			BindVertexBuffers(device, 0, &renderer.m_Vertices, 1);
-			BindIndexBuffer(device, renderer.m_Indices);
+			BindIndexBuffer(device, renderer.m_Indices, renderer.m_IndexType);
 			BindFragmentTextures(device, 0, &renderer.m_AtlasTexture, 1);
 			PushVertexUniforms(device, VERTEX_UNIFORM_SLOT, viewport, sizeof viewport);
 			PushFragmentUniforms(device, FRAGMENT_UNIFORM_SLOT, &uniforms, sizeof uniforms);

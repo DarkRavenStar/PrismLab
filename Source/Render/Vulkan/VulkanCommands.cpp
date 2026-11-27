@@ -1378,7 +1378,7 @@ namespace render
 			vkCmdBindVertexBuffers(vk.m_CommandBuffer, firstSlot, boundCount, native, offsets);
 		}
 
-		void BindVulkanIndexBuffer(Device& device, BufferHandle handle)
+		void BindVulkanIndexBuffer(Device& device, BufferHandle handle, IndexType indexType)
 		{
 			const VulkanBuffer* buffer = FindBuffer(device, handle);
 			if (buffer == nullptr)
@@ -1386,7 +1386,8 @@ namespace render
 				CORE_LOG_ERROR("render: index buffer is not a valid buffer");
 				return;
 			}
-			vkCmdBindIndexBuffer(device.m_Vulkan->m_CommandBuffer, buffer->m_Buffer, 0, VK_INDEX_TYPE_UINT32);
+			const VkIndexType nativeType = indexType == IndexType::UINT16 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
+			vkCmdBindIndexBuffer(device.m_Vulkan->m_CommandBuffer, buffer->m_Buffer, 0, nativeType);
 		}
 
 		void BindVulkanStorageBuffers(

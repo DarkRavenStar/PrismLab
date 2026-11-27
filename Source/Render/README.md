@@ -480,6 +480,7 @@ That makes 13 samplers (`PbrRegisterOfSlot`).
 Loading: `ViewerSetModel(viewer, model, &jobSystem)` prepares the images one after the other, each right before its upload (`PrepareModelImage`, [TextureCache.h](TextureCache.h)), so it holds the prepared pixels of one image at a time.
 An image the device takes in a block format is loaded from the cache or compressed, with the blocks in parallel.
 Only an image that stays RGBA8 (compression off, no codec, not whole blocks, or a failed compression) gets an RGBA8 mip chain (`BuildImageMipChain`), with the rows of each level in parallel.
+That chain averages sRGB colour in linear light, as the compressor's chain does.
 GPU uploads stay serial because they record into the device's copy pass.
 
 Vertex streams: the second UV and tangent streams hold only the primitives that have the attribute (`BuildModelVertexStreams`).

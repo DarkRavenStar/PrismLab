@@ -3,12 +3,14 @@
 // upload bands and buffer growth.
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 #include "doctest/doctest.h"
 
 #include "Render/BufferGrowth.h"
 #include "Render/Cull.h"
+#include "Render/IndexData.h"
 #include "Render/Mesh.h"
 #include "Render/SceneTables.h"
 #include "Render/StressScene.h"
@@ -693,4 +695,45 @@ TEST_CASE("BufferGrowthIsIntegerAndDoesNotWrap")
 	CHECK((grown >= 3 * GIB && grown <= MAX_GROWN_BUFFER_BYTES));
 	// Above the maximum the request comes back as is, so GrowBuffer sees it and refuses it.
 	CHECK(ComputeGrownCapacity(5 * GIB) == 5 * GIB);
+}
+
+TEST_CASE("SixteenBitIndicesStopBeforeThePrimitiveRestartValue")
+{
+	CHECK(ChooseIndexType(0) == IndexType::UINT16);
+	CHECK(ChooseIndexType(65535) == IndexType::UINT16); // last index 65534
+	CHECK(ChooseIndexType(65536) == IndexType::UINT32); // last index 65535 would be the restart value
+	CHECK(ChooseIndexType(65537) == IndexType::UINT32);
+	CHECK(RESTART_INDEX_16_BIT == 65535u);
+	CHECK(IndexBytes(IndexType::UINT16) == 2);
+	CHECK(IndexBytes(IndexType::UINT32) == 4);
+}
+
+TEST_CASE("PackedIndicesKeepTheirValues")
+{
+	const std::vector<u32> shortValues = { 0, 1, 255, 256, 65534 };
+	const std::vector<u8> shortBytes = PackIndices(shortValues, IndexType::UINT16);
+	REQUIRE(shortBytes.size() == shortValues.size() * sizeof(u16));
+	for (size_t i = 0; i < shortValues.size(); ++i)
+	{
+		u16 value = 0;
+		std::memcpy(&value, shortBytes.data() + i * sizeof(u16), sizeof(u16));
+		CHECK(value == shortValues[i]);
+	}
+
+	const std::vector<u32> longValues = { 0, 65534, 65535, 65536, 0x12345678u };
+	const std::vector<u8> longBytes = PackIndices(longValues, IndexType::UINT32);
+	REQUIRE(longBytes.size() == longValues.size() * sizeof(u32));
+	CHECK(std::memcmp(longBytes.data(), longValues.data(), longBytes.size()) == 0);
+
+	CHECK(PackIndices({}, IndexType::UINT16).empty());
+	CHECK(PackIndices({}, IndexType::UINT32).empty());
+}
+
+TEST_CASE("ProceduralMeshesFitSixteenBitIndices")
+{
+	for (u32 s = 0; s < COUNT; ++s)
+	{
+		const MeshGeometry mesh = MakeMesh(static_cast<MeshShape>(s));
+		CHECK(ChooseIndexType(mesh.m_Vertices.size()) == IndexType::UINT16);
+	}
 }

@@ -99,8 +99,8 @@ TEST_CASE("UiRectHelpers")
 TEST_CASE("UiLinkCurveEndpointsAndHandles")
 {
 	const ui::Bezier curve = ui::MakeLinkCurve({ 0.0f, 0.0f }, { 1000.0f, 100.0f });
-	CHECK(curve.p0 == ui::Vec2(0.0f, 0.0f));
-	CHECK(curve.p3 == ui::Vec2(1000.0f, 100.0f));
+	CHECK(curve.p0 == ui::Vec2{ 0.0f, 0.0f });
+	CHECK(curve.p3 == ui::Vec2{ 1000.0f, 100.0f });
 	CHECK(IsNear(curve.p1.x, ui::MAX_LINK_HANDLE_LENGTH)); // long link: handle clamped
 	CHECK(IsNear(curve.p2.x, 1000.0f - ui::MAX_LINK_HANDLE_LENGTH));
 	const ui::Bezier shortCurve = ui::MakeLinkCurve({ 0.0f, 0.0f }, { 20.0f, 0.0f });

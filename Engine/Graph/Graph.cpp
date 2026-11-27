@@ -221,6 +221,14 @@ namespace graph
 			undo::RecordChange(graph.m_History, desc, oldBytes, newBytes);
 		}
 
+		// Drops the oldest states past the history's step limit; does nothing while a step is open. Changes of a
+		// document's own domains need no binding here: only the graph's changes keep something to release.
+		void PruneGraphHistory(Graph& graph)
+		{
+			const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
+			undo::PruneHistory(graph.m_History, bindings);
+		}
+
 		// Every public edit is one undo step, or part of the step a group (or a document) has open: Begin / End nest.
 		struct EditStep
 		{
@@ -240,6 +248,7 @@ namespace graph
 				if (m_IsRecording)
 				{
 					undo::EndStep(m_Graph.m_History);
+					PruneGraphHistory(m_Graph);
 				}
 			}
 			EditStep(const EditStep&) = delete;
@@ -445,18 +454,26 @@ namespace graph
 			return undo::UndoError::NONE;
 		}
 
-		// The GRAPH_CHANGES domain's m_Release: the history forgets `change` (ClearHistory, a cancelled group), so the rows it
-		// names can never come back. FreeRetiredHandle refuses a live row and a handle of an older generation, so calling it for
-		// every handle the change names frees exactly the rows that are retired, and calling it twice is harmless.
+		// The GRAPH_CHANGES domain's m_Release: the history forgets `change` (ClearHistory, a cancelled group, pruning).
+		// FreeRetiredHandle refuses a live row and a handle of an older generation, so calling it twice is harmless.
+		// ClearHistory and CancelStep leave nothing that could bring a named row back. Pruning keeps later changes, so it
+		// frees only what no kept change can revive: the rows of an undone add (a dropped branch) and of an applied removal
+		// (now permanent).
 		void ReleaseGraphChange(void* context, const undo::UndoHistory& history, const undo::UndoChange& change)
 		{
 			Graph& graph = *static_cast<Graph*>(context);
-			switch (static_cast<GraphOp>(change.m_Op))
+			const GraphOp op = static_cast<GraphOp>(change.m_Op);
+			const bool isRemoval = op == GraphOp::REMOVE_NODE || op == GraphOp::REMOVE_LINK;
+			if (history.m_IsPruning && isRemoval != undo::IsChangeApplied(history, change))
+			{
+				return;
+			}
+			switch (op)
 			{
 			case GraphOp::ADD_NODE:
 			case GraphOp::REMOVE_NODE:
 			{
-				const std::span<const u8> bytes = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_NODE
+				const std::span<const u8> bytes = op == GraphOp::ADD_NODE
 					? undo::NewBytes(history, change)
 					: undo::OldBytes(history, change);
 				for (size_t i = 0; i < SocketRecordCount(bytes); ++i)
@@ -1046,7 +1063,12 @@ namespace graph
 
 	Error EndCommandGroup(Graph& graph)
 	{
-		return undo::EndStep(graph.m_History) == undo::UndoError::NONE ? Error::NONE : Error::INVALID_ARGUMENT;
+		if (undo::EndStep(graph.m_History) != undo::UndoError::NONE)
+		{
+			return Error::INVALID_ARGUMENT;
+		}
+		PruneGraphHistory(graph);
+		return Error::NONE;
 	}
 
 	Error CancelCommandGroup(Graph& graph)

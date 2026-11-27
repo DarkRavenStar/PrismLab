@@ -277,6 +277,26 @@ TEST_CASE("ParallelImageDecodingGivesTheSameModel")
 	CHECK((serial.m_Images[0].m_Rgba[7] == 255 && serial.m_Images[0].m_Rgba[15] == 128));
 }
 
+TEST_CASE("MipChainsAverageSrgbColourInLinearLight")
+{
+	// Two black and two white texels, with the same values in alpha.
+	ModelImage checker;
+	checker.m_Width = 2;
+	checker.m_Height = 2;
+	checker.m_Rgba = { 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0 };
+	checker.m_IsSrgb = true;
+	const ImageMipChain srgb = BuildImageMipChain(checker);
+	REQUIRE(srgb.m_Levels.size() == 2);
+	// Half of the light is 188 in sRGB; alpha is not colour and stays the plain mean.
+	CHECK((srgb.m_Levels[1][0] == 188 && srgb.m_Levels[1][1] == 188 && srgb.m_Levels[1][2] == 188));
+	CHECK(srgb.m_Levels[1][3] == 128);
+
+	checker.m_IsSrgb = false;
+	const ImageMipChain stored = BuildImageMipChain(checker);
+	REQUIRE(stored.m_Levels.size() == 2);
+	CHECK((stored.m_Levels[1][0] == 128 && stored.m_Levels[1][3] == 128));
+}
+
 TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 {
 	ModelImage image;

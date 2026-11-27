@@ -459,6 +459,20 @@ core::ReportLeaks(tracker);          // one warning per live block (serial, size
 core::CheckGuards(tracker);          // guard bytes are also checked on every free
 ```
 
+## Debugger views
+
+[core.natvis](core.natvis) (Visual Studio, and VS Code with `cppvsdbg`) is linked into every PDB that uses `engine::core`, so there is nothing to install: build a configuration with debug information using an MSVC-style linker, stop in the debugger and expand the value in Locals or Watch.
+
+| Type | What the debugger shows |
+| --- | --- |
+| `Handle<T>` | `index:generation`, or `null` |
+| `SlotTable` | in use, capacity and first free slot; `[slots]` has one row per slot: in use, retired, or free with the next free slot |
+| `HandlePool<T>` | items in use and capacity; `[items]` has the item of every slot in use or retired, named by slot and generation; `slot table` opens the rows |
+
+`[items]` lists 1000 entries at a time.
+There is no GDB or LLDB version of these views.
+`engine_core_natvis` (CTest) checks that the file is well-formed and uses only natvis elements the schema allows; whether the views read right is checked by hand in a debugger.
+
 ## Tests
 
 `engine_core_tests` (CTest name the same): hashes, arena, pools, handle pool, slot table, list span, string pool, log and assert, the three math layers above and the allocators.

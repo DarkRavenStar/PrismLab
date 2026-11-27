@@ -65,13 +65,13 @@
             "name": "linux-clang-asan-ubsan",
             "displayName": "Linux clang with AddressSanitizer and UBSan (WSL), driven by tools/sanitize.py",
             "inherits": "single-config",
-            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "PRISMLAB_SANITIZE": "address;undefined" }
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON", "PRISMLAB_SANITIZE": "address;undefined" }
         },
         {
             "name": "linux-clang-tsan",
             "displayName": "Linux clang with ThreadSanitizer (WSL), driven by tools/sanitize.py",
             "inherits": "single-config",
-            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "PRISMLAB_SANITIZE": "thread" }
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON", "PRISMLAB_SANITIZE": "thread" }
         },
         {
             "name": "android-arm64",
@@ -112,13 +112,13 @@
             "name": "linux-gcc",
             "displayName": "Linux GCC (WSL)",
             "inherits": "single-config",
-            "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++", "SDL_X11_XTEST": "OFF" }
+            "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON" }
         },
         {
             "name": "linux-clang",
             "displayName": "Linux clang (WSL)",
             "inherits": "single-config",
-            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF" }
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON" }
         }
     ],
     "buildPresets": [

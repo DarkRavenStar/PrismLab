@@ -1720,15 +1720,17 @@ namespace render
 		SDL_BindGPUVertexBuffers(device.m_RenderPass, firstSlot, bindings, boundCount);
 	}
 
-	void BindIndexBuffer(Device& device, BufferHandle buffer)
+	void BindIndexBuffer(Device& device, BufferHandle buffer, IndexType indexType)
 	{
 		if (IsVulkan(device))
 		{
-			vulkan::BindVulkanIndexBuffer(device, buffer);
+			vulkan::BindVulkanIndexBuffer(device, buffer, indexType);
 			return;
 		}
 		const SDL_GPUBufferBinding binding = { .buffer = GetNative(device, buffer), .offset = 0 };
-		SDL_BindGPUIndexBuffer(device.m_RenderPass, &binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+		const SDL_GPUIndexElementSize elementSize =
+			indexType == IndexType::UINT16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT;
+		SDL_BindGPUIndexBuffer(device.m_RenderPass, &binding, elementSize);
 	}
 
 	void BindVertexStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count)

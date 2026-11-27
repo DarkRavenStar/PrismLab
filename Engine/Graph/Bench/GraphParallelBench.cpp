@@ -231,6 +231,27 @@ namespace
 														   : graph::INVALID_SLOT_INDEX;
 	}
 
+	// Atomic updates of plain counters. Why not std::atomic_ref alone: the libc++ of some mobile toolchains does not
+	// have it yet; those compilers have the builtins it wraps.
+	void IncrementRelaxed(u32& value)
+	{
+#if defined(__cpp_lib_atomic_ref)
+		std::atomic_ref<u32>(value).fetch_add(1, std::memory_order_relaxed);
+#else
+		__atomic_fetch_add(&value, 1u, __ATOMIC_RELAXED);
+#endif
+	}
+
+	// Returns the value before the decrement.
+	u32 DecrementAcquireRelease(u32& value)
+	{
+#if defined(__cpp_lib_atomic_ref)
+		return std::atomic_ref<u32>(value).fetch_sub(1, std::memory_order_acq_rel);
+#else
+		return __atomic_fetch_sub(&value, 1u, __ATOMIC_ACQ_REL);
+#endif
+	}
+
 	void ComputeInDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
 	{
 		inDegree.assign(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
@@ -274,7 +295,7 @@ namespace
 						const u32 node = LinkTargetNode(g, l);
 						if (node != graph::INVALID_SLOT_INDEX)
 						{
-							std::atomic_ref<u32>(inDegree[node]).fetch_add(1, std::memory_order_relaxed);
+							IncrementRelaxed(inDegree[node]);
 						}
 					}
 				}
@@ -364,8 +385,7 @@ namespace
 							{
 								const u32 target = LinkTargetNode(g, l);
 								if (target != graph::INVALID_SLOT_INDEX &&
-									std::atomic_ref<u32>(scratch.m_InDegree[target])
-											.fetch_sub(1, std::memory_order_acq_rel) == 1)
+									DecrementAcquireRelease(scratch.m_InDegree[target]) == 1)
 								{
 									next.push_back(target);
 								}

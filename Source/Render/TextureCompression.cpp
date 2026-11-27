@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "PbrConstants.h"
+#include "SrgbConversion.h"
 #include "TextureEncoders.h"
 
 #include "Jobs/JobSystem.h"
@@ -20,50 +21,9 @@ namespace
 	constexpr u32 USE_NORMAL = 1u << 2;
 	constexpr u32 USE_OCCLUSION = 1u << 3;
 
-	constexpr u32 SRGB_LINEAR_TABLE_SIZE = 4096;  // linear -> sRGB lookup resolution
 	constexpr f32 CHANNEL_MAX = 255.0f;
 	constexpr u32 CHANNEL_COUNT = 4;
 	constexpr f64 IDENTICAL_PSNR = 99.0;
-
-	f32 SrgbToLinear(f32 encoded)
-	{
-		return encoded <= 0.04045f ? encoded / 12.92f : std::pow((encoded + 0.055f) / 1.055f, 2.4f);
-	}
-
-	f32 LinearToSrgb(f32 linear)
-	{
-		return linear <= 0.0031308f ? linear * 12.92f : 1.055f * std::pow(linear, 1.0f / 2.4f) - 0.055f;
-	}
-
-	const std::array<f32, 256>& SrgbDecodeTable()
-	{
-		static const std::array<f32, 256> table = []
-		{
-			std::array<f32, 256> values = {};
-			for (u32 i = 0; i < values.size(); ++i)
-			{
-				values[i] = SrgbToLinear(static_cast<f32>(i) / CHANNEL_MAX);
-			}
-			return values;
-		}();
-		return table;
-	}
-
-	u8 LinearToSrgb8(f32 linear)
-	{
-		static const std::array<u8, SRGB_LINEAR_TABLE_SIZE + 1> table = []
-		{
-			std::array<u8, SRGB_LINEAR_TABLE_SIZE + 1> values = {};
-			for (u32 i = 0; i < values.size(); ++i)
-			{
-				const f32 encoded = LinearToSrgb(static_cast<f32>(i) / static_cast<f32>(SRGB_LINEAR_TABLE_SIZE));
-				values[i] = static_cast<u8>(std::lround(std::clamp(encoded, 0.0f, 1.0f) * CHANNEL_MAX));
-			}
-			return values;
-		}();
-		const f32 clamped = std::clamp(linear, 0.0f, 1.0f);
-		return table[static_cast<size_t>(std::lround(clamped * static_cast<f32>(SRGB_LINEAR_TABLE_SIZE)))];
-	}
 
 	u8 ToByte(f32 unit)
 	{
@@ -78,7 +38,7 @@ namespace
 		next.m_Height = std::max(1u, source.m_Height / 2);
 		next.m_Rgba.resize(static_cast<size_t>(next.m_Width) * next.m_Height * CHANNEL_COUNT);
 		const bool linearLight = isSrgb && role == render::TextureRole::COLOR;
-		const std::array<f32, 256>& decode = SrgbDecodeTable();
+		const std::array<f32, render::SRGB_DECODE_TABLE_SIZE>& decode = render::SrgbDecodeTable();
 		for (u32 y = 0; y < next.m_Height; ++y)
 		{
 			for (u32 x = 0; x < next.m_Width; ++x)
@@ -102,7 +62,7 @@ namespace
 				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 				{
 					const f32 average = sum[c] * 0.25f;
-					destination[c] = (linearLight && c < 3) ? LinearToSrgb8(average) : ToByte(average);
+					destination[c] = (linearLight && c < 3) ? render::LinearToSrgb8(average) : ToByte(average);
 				}
 				if (role == render::TextureRole::NORMAL)
 				{

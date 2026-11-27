@@ -120,8 +120,8 @@ TEST_CASE("UiDragOffsetMovesOnlySelectedNodes")
 	state.m_DragType = ui::DragType::MOVE;
 	state.m_DragDelta = { 30.0f, 12.0f };
 	ui::ComputeLayout(state, g.View());
-	CHECK(state.m_NodeLayouts[0].m_Rect.min == ui::Vec2(30.0f, 12.0f));
-	CHECK(state.m_NodeLayouts[1].m_Rect.min == ui::Vec2(400.0f, 0.0f));
+	CHECK(state.m_NodeLayouts[0].m_Rect.min == ui::Vec2{ 30.0f, 12.0f });
+	CHECK(state.m_NodeLayouts[1].m_Rect.min == ui::Vec2{ 400.0f, 0.0f });
 }
 
 TEST_CASE("UiSelectionHelpers")

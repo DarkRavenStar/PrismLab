@@ -327,6 +327,36 @@ TEST_CASE("TextureMips_OnlyAnImageThatStaysRgba8GetsAnRgba8Chain")
 	CHECK((nothing.m_Compressed.m_Levels.empty() && nothing.m_MipChain.m_Levels.empty()));
 }
 
+TEST_CASE("TextureMips_BothChainsAgreeOnSrgbColour")
+{
+	// The uncompressed upload and the compressor's input must hold the same levels. Sides that are powers of two and uneven
+	// values, so that every level mixes different colours.
+	ModelImage image;
+	image.m_Width = 16;
+	image.m_Height = 8;
+	image.m_IsSrgb = true;
+	image.m_Rgba.resize(static_cast<size_t>(image.m_Width) * image.m_Height * 4);
+	for (size_t i = 0; i < image.m_Rgba.size(); ++i)
+	{
+		image.m_Rgba[i] = static_cast<u8>(i * 37 + i / 11);
+	}
+	const ImageMipChain uncompressed = BuildImageMipChain(image);
+	const std::vector<MipImage> compressorInput =
+		BuildMipChain(image.m_Rgba.data(), image.m_Width, image.m_Height, TextureRole::COLOR, true);
+	REQUIRE(uncompressed.m_Levels.size() == compressorInput.size());
+	for (size_t level = 0; level < compressorInput.size(); ++level)
+	{
+		REQUIRE(uncompressed.m_Levels[level].size() == compressorInput[level].m_Rgba.size());
+		u32 differentColorCount = 0; // colour channels only: the two paths round a half-way alpha mean on their own
+		for (size_t i = 0; i < uncompressed.m_Levels[level].size(); ++i)
+		{
+			differentColorCount +=
+				(i % 4 != 3 && uncompressed.m_Levels[level][i] != compressorInput[level].m_Rgba[i]) ? 1u : 0u;
+		}
+		CHECK(differentColorCount == 0);
+	}
+}
+
 TEST_CASE("TextureMips_BoxFilter")
 {
 	// A flat sRGB colour stays that colour on every level.

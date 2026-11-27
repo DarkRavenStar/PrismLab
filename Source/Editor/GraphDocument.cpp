@@ -539,7 +539,7 @@ namespace editor
 		undo::BeginStep(m_Graph.m_History, "Add node");
 		const u32 slot =
 			CreateNode(row, kindIndex, toRows(kind.m_Outputs), toRows(kind.m_Inputs), &outputTypes, &inputTypes);
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 		EnsureView();
 		for (u32 i = 0; i < m_NodeHandles.size(); ++i)
@@ -562,7 +562,7 @@ namespace editor
 		const ui::SocketRow socket{ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} };
 		undo::BeginStep(m_Graph.m_History, "Add reroute");
 		const u32 slot = CreateNode(row, ui::INVALID_INDEX, { socket }, { socket });
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 		EnsureView();
 		for (u32 i = 0; i < m_NodeHandles.size(); ++i)
@@ -602,7 +602,7 @@ namespace editor
 			}
 			RecordFrames(beforeFrames, beforeTitles);
 		}
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -655,7 +655,7 @@ namespace editor
 			BumpRevision();
 			return false;
 		}
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 		return true;
 	}
@@ -669,7 +669,7 @@ namespace editor
 		}
 		undo::BeginStep(m_Graph.m_History, "Disconnect");
 		graph::RemoveLink(m_Graph, m_LinkHandles[link]);
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -722,7 +722,7 @@ namespace editor
 			RebindFrameTitles();
 			RecordFrames(beforeFrames, beforeTitles);
 		}
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -740,7 +740,7 @@ namespace editor
 				RecordNodeRow(slot, before);
 			}
 		}
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -762,7 +762,7 @@ namespace editor
 			}
 			RecordNodeRow(handle.m_Index, before);
 		}
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -778,7 +778,7 @@ namespace editor
 		const ui::NodeRow before = m_Sidecar.m_Nodes[handle.m_Index];
 		m_Sidecar.m_Nodes[handle.m_Index].m_Width = width;
 		RecordNodeRow(handle.m_Index, before);
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -828,7 +828,7 @@ namespace editor
 				{ bytes + change.m_Size, change.m_Size }
 			);
 		}
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -853,7 +853,7 @@ namespace editor
 		const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
 		m_Sidecar.m_Sockets[slot].m_Value = value;
 		RecordSocketRow(slot, before);
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -869,7 +869,7 @@ namespace editor
 		const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
 		m_Sidecar.m_Sockets[slot].m_Color = color;
 		RecordSocketRow(slot, before);
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 
@@ -910,7 +910,7 @@ namespace editor
 		RebindFrameTitles();
 		undo::BeginStep(m_Graph.m_History, "Frame");
 		RecordFrames(beforeFrames, beforeTitles);
-		undo::EndStep(m_Graph.m_History);
+		EndEditStep();
 		BumpRevision();
 	}
 

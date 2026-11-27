@@ -125,6 +125,10 @@ float HizTexel(uint level, uint x, uint y)
 // The Hi-Z test of Occlusion.cpp (ProjectSphere, SelectHizLevel, HizFarthestDepth, IsSphereOccluded).
 bool IsOccluded(float4 sphere)
 {
+    if (g_CullParameters.levelCount == 0)
+    {
+        return false;  // no pyramid: nothing can hide the sphere, and the bound level slots hold nothing that was ever written
+    }
     float2 minPixel = float2(1e30, 1e30);
     float2 maxPixel = float2(-1e30, -1e30);
     float nearest = 1e30;

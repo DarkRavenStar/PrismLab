@@ -146,7 +146,8 @@ The panel only draws the rows in view.
   `m_StepLimit` (`SetStepLimit`, `CreateHistory(limit)`; 0 = unlimited, `DEFAULT_STEP_LIMIT` = 1000 like Vim's `undolevels`) caps the steps besides the root.
   `PruneHistory(history, bindings)` runs after `EndStep`: it drops the oldest state (the root with every branch made from it, releasing each change through `m_Release`), makes the next state on the way to the current one the root, and rebuilds the rows and the byte arena, so memory comes back and step numbers change.
   It never drops below the current state, so a tree whose current state is near the root can stay above the limit.
-  The scene and the plain-array document use the default limit; the graph's own history is not pruned yet.
+  The scene, the plain-array document and the graph use the default limit.
+While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving change can still bring back, and asks `IsChangeApplied` which side of the current state a change is on.
   Payload offsets are 32-bit, so the arena must stay below 4 GB (pruning keeps it small).
 - The saved form ([UndoFile.h](UndoFile.h), Vim's undofile) fits only the document state it was saved with.
   A live history holds pointers to static domain and type tables; the file stores domain names, type ids and field indexes with a name hash, and the reader looks them up again (`UndoFileContext`).

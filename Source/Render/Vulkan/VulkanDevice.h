@@ -400,7 +400,7 @@ namespace render
 			u32 count,
 			const u32* byteOffsets
 		);
-		void BindVulkanIndexBuffer(Device& device, BufferHandle buffer);
+		void BindVulkanIndexBuffer(Device& device, BufferHandle buffer, IndexType indexType);
 		void BindVulkanStorageBuffers(
 			Device& device,
 			StageIndex stage,

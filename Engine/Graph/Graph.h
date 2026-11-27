@@ -10,7 +10,8 @@
 //      version the cached topological order belongs to, so TopologicalOrder rebuilds lazily and only when needed.
 //   3. Undo / redo through the undo tree (Engine/Undo, domain GRAPH_CHANGES) and RETIRED rows (HandlePoolLifecycle.h): a
 //      removed row keeps its slot, so undo brings back the same handle and later changes still point at the right objects.
-//      No branch of the tree is ever dropped, so a retired row stays retired until ClearHistory releases it.
+//      A retired row stays retired until the history forgets the change that could bring it back (ClearHistory, a
+//      cancelled group, or pruning past the step limit, undo::DEFAULT_STEP_LIMIT by default).
 // Who calls it: the prismlab editor (Source/Editor/GraphDocument.h) and the material code
 // (Source/Material/NodeCatalog.h, Compiler.h), plus the tests and the benchmark in Engine/Graph.
 #pragma once
@@ -115,8 +116,8 @@ namespace graph
 		SocketTable m_Sockets;
 		LinkTable m_Links;
 		TypeRules m_TypeRules;
-		undo::UndoHistory m_History =
-			undo::CreateHistory(); // may also hold changes of other domains (a document's own)
+		undo::UndoHistory m_History = // may also hold changes of other domains (a document's own)
+			undo::CreateHistory(undo::DEFAULT_STEP_LIMIT);
 		bool m_ShouldRecordHistory = true;
 		u64 m_StructureVersion = 0; // bumps on add/remove of nodes, sockets, links (topology may have changed)
 		u64 m_DataVersion = 0; // bumps on SetNodeType/SetNodeParameter (values changed, topology did not)

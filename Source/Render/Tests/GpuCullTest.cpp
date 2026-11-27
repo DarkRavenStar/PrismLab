@@ -27,6 +27,8 @@ namespace
 {
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 	u32 g_FailureCount = 0;
+	constexpr u32 DEFAULT_INSTANCE_COUNT = 20000; // scene size without --instances
+	constexpr u32 PHASE_2_OUTPUT_SET = 1; // the output set occlusion phase 2 writes (GpuCuller::m_Outputs)
 
 	void Check(bool ok, const char* what)
 	{
@@ -122,6 +124,37 @@ namespace
 		return isRecorded && isDone;
 	}
 
+	// Occlusion phase 2 alone, with no pyramid; `out` holds its output set.
+	bool RunPhase2WithoutPyramid(
+		Device& device,
+		GpuCuller& culler,
+		const StressScene& scene,
+		const CullView& view,
+		GpuCullReadback& out
+	)
+	{
+		if (!BeginFrame(device))
+		{
+			return false;
+		}
+		const std::vector<RowRange> noDirtyRanges;
+		bool isRecorded =
+			UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
+		FlushUploads(device);
+		isRecorded = isRecorded && RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_2, nullptr);
+		GpuCullReadbackBytes rawReadback;
+		if (isRecorded)
+		{
+			QueueGpuCullReadback(culler, rawReadback, PHASE_2_OUTPUT_SET);
+		}
+		const bool isDone = EndFrame(device, {}, nullptr);
+		if (isRecorded)
+		{
+			out = DecodeGpuCull(culler, rawReadback);
+		}
+		return isRecorded && isDone;
+	}
+
 	// True when the result holds exactly `expectedRows` (ascending), each in the bucket of its mesh, with the draw arguments of
 	// that bucket.
 	bool IsSameVisibleSet(
@@ -204,9 +237,20 @@ namespace
 		);
 		Check
 		(
-			!narrowRows.empty() && !otherRows.empty() && narrowRows.size() + otherRows.size() == allRows.size(),
-			"the narrower view keeps a part of the full view's rows"
+			narrowRows.size() + otherRows.size() == allRows.size(),
+			"the narrower view keeps only rows of the full view"
 		);
+		// A handful of instances can all fall on one side of the moved plane, and then one phase has no rows to prove anything
+		// with. The default scene has enough of them, so there an empty side is a failure.
+		const bool isSplit = !narrowRows.empty() && !otherRows.empty();
+		if (isSplit || InstanceRowCount(scene.m_Instances) >= DEFAULT_INSTANCE_COUNT)
+		{
+			Check(isSplit, "the narrower view keeps a part of the full view's rows");
+		}
+		else
+		{
+			std::printf("    split check skipped: the two views give no non-empty split of these instances\n");
+		}
 
 		GpuCuller culler; // its own: the history starts empty
 		if (!CreateGpuCuller(culler, device, shaderDirectory))
@@ -214,6 +258,18 @@ namespace
 			Check(false, "culler for the occlusion phases created");
 			return;
 		}
+		// First, while the history is still empty (this phase does not write it): without a pyramid every row of the view passes.
+		GpuCullReadback withoutPyramid;
+		Check
+		(
+			RunPhase2WithoutPyramid(device, culler, scene, view, withoutPyramid),
+			"occlusion phase 2 without a pyramid"
+		);
+		Check
+		(
+			IsSameVisibleSet(withoutPyramid, scene.m_Instances, allRows),
+			"phase 2 without a pyramid hides nothing"
+		);
 		GpuCullReadback first[CULL_OUTPUT_SET_COUNT];
 		Check(RunOcclusionCull(device, culler, scene, narrowView, first), "occlusion frame with an empty history");
 		Check(IsSameVisibleSet(first[0], scene.m_Instances, {}), "phase 1 with an empty history draws nothing");
@@ -406,7 +462,7 @@ int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	render::gputest::CommonOptions options;
-	u32 instanceCount = 20000;
+	u32 instanceCount = DEFAULT_INSTANCE_COUNT;
 	for (int i = 1; i < argc; ++i)
 	{
 		if (render::gputest::ParseCommonOption(argc, argv, i, options))

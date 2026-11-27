@@ -273,6 +273,7 @@ namespace undo
 			}
 		}
 		// Forget what is dropped, and the new root's own changes (their effect is now the data the history starts from).
+		history.m_IsPruning = true;
 		for (u32 step = 0; step < stepCount; ++step)
 		{
 			if (newIndex[step] == NO_STEP || step == newRoot)
@@ -280,7 +281,7 @@ namespace undo
 				ReleaseChanges(history, bindings, StepChanges(history, step));
 			}
 		}
-		UndoHistory pruned;
+		UndoHistory pruned; // replaces `history` below, so m_IsPruning is false again
 		pruned.m_Steps.reserve(keptCount);
 		const u32 rootDepth = history.m_Steps[newRoot].m_Depth;
 		const auto remap = [&newIndex](u32 old)
@@ -326,6 +327,20 @@ namespace undo
 		pruned.m_StepLimit = history.m_StepLimit;
 		history = std::move(pruned);
 		return stepCount - keptCount;
+	}
+
+	bool IsChangeApplied(const UndoHistory& history, const UndoChange& change)
+	{
+		const u32 index = static_cast<u32>(&change - history.m_Changes.data());
+		for (u32 step = history.m_Current; step != NO_STEP; step = history.m_Steps[step].m_Parent)
+		{
+			const UndoStep& row = history.m_Steps[step];
+			if (index >= row.m_FirstChange && index < row.m_FirstChange + row.m_ChangeCount)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void BeginStep(UndoHistory& history, const char* label, u64 coalesceKey)

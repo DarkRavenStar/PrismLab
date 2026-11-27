@@ -8,7 +8,8 @@ target_link_libraries(engine_graph PUBLIC engine::core engine::profile engine::j
 engine_target_warnings(engine_graph)
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_graph_tests LIBS engine::graph SOURCES Tests/api_tests.cpp Tests/SupportTests.cpp Tests/LevelTests.cpp)
+    engine_add_tests(engine_graph_tests LIBS engine::graph SOURCES Tests/api_tests.cpp Tests/SupportTests.cpp Tests/LevelTests.cpp
+        Tests/PruneTests.cpp)
 endif()
 
 # Benchmark executable, not registered with CTest: build/<preset>/Graph/Release/engine_graph_bench (Engine tree).

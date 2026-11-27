@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 #include "Material/HlslBackend.h"
 #include "Material/MaterialX.h"
@@ -151,16 +152,6 @@ namespace
 		return hash * 0x100000001b3ull;
 	}
 
-	u64 BitsOf(const material::Vec4& v)
-	{
-		u32 bits[4];
-		std::memcpy(&bits[0], &v.x, 4);
-		std::memcpy(&bits[1], &v.y, 4);
-		std::memcpy(&bits[2], &v.z, 4);
-		std::memcpy(&bits[3], &v.w, 4);
-		return (static_cast<u64>(bits[0]) << 32 | bits[1]) ^ (static_cast<u64>(bits[2]) << 17 | bits[3]);
-	}
-
 // Encodes linear 0..1 to display values (gamma 2.2), packed in ImGui's colour layout.
 	u32 EncodeDisplayColor(f32 r, f32 g, f32 b)
 	{
@@ -174,6 +165,12 @@ namespace
 
 namespace editor
 {
+	u64 HashPreviewValue(const material::Vec4& value)
+	{
+		static_assert(sizeof(material::Vec4) == 4 * sizeof(f32), "padding bytes would enter the hash");
+		return core::HashBytes64(&value, sizeof(value));
+	}
+
 	bool IsMaterialSceneAvailable()
 	{
 		return GetMaterialNodeLibrary().m_IsValid;
@@ -290,11 +287,11 @@ namespace editor
 			);
 			if (ir.m_Op[i] == material::Op::CONSTANT)
 			{
-				h = HashCombine64(h, BitsOf(ir.m_Constants[ir.m_Immediate[i]]));
+				h = HashCombine64(h, HashPreviewValue(ir.m_Constants[ir.m_Immediate[i]]));
 			}
 			else if (ir.m_Op[i] == material::Op::PARAMETER)
 			{
-				h = HashCombine64(h, BitsOf(ir.m_Parameters[ir.m_Immediate[i]]));
+				h = HashCombine64(h, HashPreviewValue(ir.m_Parameters[ir.m_Immediate[i]]));
 			}
 			else
 			{
