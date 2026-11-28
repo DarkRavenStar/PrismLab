@@ -216,11 +216,11 @@ namespace render
 	{
 		PROFILE_ZONE("render::RecordParticles");
 		Device& device = *system.m_Device;
+		bool areQuadIndicesQueued = true;
 		if (!system.m_IsInitialized)
 		{
 			const u16 quad[6] = { 0, 1, 2, 2, 1, 3 };
-			// A failed upload is tried again at the next step: the draw would read undefined indices.
-			system.m_IsInitialized = UploadToBuffer(device, system.m_QuadIndices, 0, quad, sizeof quad);
+			areQuadIndicesQueued = UploadToBuffer(device, system.m_QuadIndices, 0, quad, sizeof quad);
 		}
 		FlushUploads(device);
 		const ParticleDesc& desc = system.m_Desc;
@@ -238,7 +238,7 @@ namespace render
 		params.m_Spawn[2] = desc.m_RespawnProbability;
 		params.m_Spawn[3] = desc.m_FloorHeight;
 		params.m_ParticleCount = std::max(desc.m_Capacity, 1u);
-		params.m_Tick = system.m_Tick++;
+		params.m_Tick = system.m_Tick;
 		const BufferHandle readWrite[READ_WRITE_BUFFER_COUNT] =
 		{
 			system.m_Particles,
@@ -262,6 +262,10 @@ namespace render
 			Dispatch(device, groups[k], 1, 1);
 			EndComputePass(device);
 		}
+		// Only after every kernel was recorded: the draw reads arguments the last one writes, and the simulation clears
+		// the particles at tick 0. A step that failed, or whose quad upload failed, is made up by the next one.
+		++system.m_Tick;
+		system.m_IsInitialized = system.m_IsInitialized || areQuadIndicesQueued;
 		if (readbackCount)
 		{
 			QueueBufferReadback(device, system.m_Counter, 4, &system.m_CounterReadback);
@@ -280,7 +284,7 @@ namespace render
 		PROFILE_ZONE("render::DrawParticles");
 		if (!system.m_IsInitialized)
 		{
-			return; // the quad indices and the particle buffers are not uploaded yet; recording tries again
+			return; // no step was recorded in full yet (quad indices, particles, draw arguments); recording tries again
 		}
 
 		DrawConstants constants = {};

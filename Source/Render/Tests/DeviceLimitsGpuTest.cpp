@@ -18,6 +18,12 @@
 //     a slot pushed before the growth keeps its data, a dispatch recorded before it copies its constants into a buffer
 //     that holds them after the frame, and a push that no ring could hold marks its slot until the next push that fits
 //     (native Vulkan, that copy is the only dispatch with a work group; skipped when the shader blobs are not built);
+//   - broken binds: after a bind of a dead vertex or index buffer the draws that would read the buffer bound before it
+//     are not recorded (native Vulkan; skipped when the shader blobs are not built);
+//   - failed particle step: a step recorded outside a frame leaves the system not drawable and at tick 0 (native Vulkan;
+//     skipped when the shader blobs are not built);
+//   - particle capacity: more particles than one dispatch can simulate are refused (skipped when the shader blobs are
+//     not built: without them every creation fails);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
 //   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <cstdio>
@@ -27,14 +33,21 @@
 #include "GpuTestSupport.h"
 
 #include "Render/Device.h"
+#include "Render/ParticleSystem.h"
 #include "Render/Renderer.h" // DefaultShaderDirectory
 #include "Render/ShaderBlobs.h"
 #include "Render/Vulkan/VulkanDevice.h"
 
 using namespace render;
 
+// 1 where the build has to make the shader blobs (Tests/CMakeLists.txt).
+#ifndef PRISMLAB_HAS_SHADER_BLOBS
+#define PRISMLAB_HAS_SHADER_BLOBS 0
+#endif
+
 namespace
 {
+	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 	constexpr u32 RESOURCE_COUNT = 200; // above the old caps of 64, well below the new ones
 	constexpr u32 TEXTURE_SIZE = 4;
@@ -50,17 +63,37 @@ namespace
 	constexpr u32 RING_OVERFLOW_PUSH_COUNT = vulkan::FRAME_DATA_RING_BYTES / vulkan::UNIFORM_SECTION_BYTES + 8;
 	constexpr u32 KEPT_UNIFORM_VALUE = 0x5eed5eedu; // pushed before the ring grows, read back after
 	constexpr u8 FILLING_UNIFORM_BYTE = 0xa5u;
+	constexpr u32 MAX_DISPATCH_GROUPS = 65535; // along one axis, guaranteed by Vulkan and Direct3D 12
+	// Times PARTICLE_BYTES this is 2^32 + 32768: a small buffer in 32 bits.
+	constexpr u32 WRAPPING_PARTICLE_CAPACITY = 134217728u + 1024u;
+	constexpr u32 UNIFORM_BYTES = 96; // the draw constants of Particles.hlsl
 	constexpr u32 COPIED_CONSTANT_COUNT = 4; // the uint4 that DeviceLimitsTest.hlsl copies
 	// First constant of the copy in the frame that grows the ring and in the one after it. They differ, so values the
 	// first frame left in the buffer cannot satisfy the second.
 	constexpr u32 GROWING_FRAME_CONSTANT = 0xc0de0100u;
 	constexpr u32 REPEATED_FRAME_CONSTANT = 0xc0de0200u;
 	u32 g_FailureCount = 0;
+	bool g_HasSkippedSection = false;
 
 	void Check(bool ok, const char* what)
 	{
 		std::printf("  %s: %s\n", what, ok ? "ok" : "FAIL");
 		g_FailureCount += ok ? 0u : 1u;
+	}
+
+	// For a section that found no shader blob: a failed check where the build has to make them, else a skipped section,
+	// which the exit code reports.
+	void ReportMissingShaderBlobs()
+	{
+		if constexpr (ARE_SHADER_BLOBS_REQUIRED)
+		{
+			Check(false, "shader blobs of this build");
+		}
+		else
+		{
+			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			g_HasSkippedSection = true;
+		}
 	}
 
 	BufferHandle CreateSmallBuffer(Device& device)
@@ -266,6 +299,75 @@ namespace
 		DestroyBuffer(device, buffer);
 	}
 
+	// One particle more than one dispatch simulates, and a count whose buffer size wraps in 32 bits to a small one.
+	// The shaders must be there, or the refusal could come from the missing blobs.
+	void CheckTooManyParticlesAreRefused(Device& device)
+	{
+		std::printf("Particle capacity\n");
+		char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", UsesSpirvShaders(device), spirv, dxil))
+		{
+			ReportMissingShaderBlobs();
+			return;
+		}
+
+		constexpr u32 REFUSED_CAPACITIES[] =
+		{
+			MAX_DISPATCH_GROUPS * PARTICLE_THREADS_PER_GROUP + 1,
+			WRAPPING_PARTICLE_CAPACITY,
+		};
+		for (const u32 capacity : REFUSED_CAPACITIES)
+		{
+			ParticleSystem system;
+			const bool isCreated = CreateParticles(system, device, { .m_Capacity = capacity }, shaderDirectory);
+			Check(!isCreated && core::IsNullHandle(system.m_Particles), "too many particles are refused");
+			DestroyParticles(system);
+		}
+	}
+
+	// Native Vulkan only: outside a frame no compute pass can begin, so the step fails after the quad upload was queued.
+	// The system must not count that as its first step, or the draw would read arguments no kernel wrote.
+	void CheckFailedParticleStepIsNotDrawn(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			return;
+		}
+		std::printf("Failed particle step\n");
+		char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", UsesSpirvShaders(device), spirv, dxil))
+		{
+			ReportMissingShaderBlobs();
+			return;
+		}
+
+		ParticleSystem system;
+		if (!CreateParticles(system, device, { .m_Capacity = PARTICLE_THREADS_PER_GROUP }, shaderDirectory))
+		{
+			Check(false, "particles created");
+			return;
+		}
+		Check(!RecordParticles(system, 0.0f, false), "a step without a frame fails");
+		Check(!system.m_IsInitialized && system.m_Tick == 0, "the failed step is not the first step");
+		if (BeginFrame(device))
+		{
+			Check(RecordParticles(system, 0.0f, false), "a step inside a frame is recorded");
+			Check(system.m_IsInitialized && system.m_Tick == 1, "it is the first step");
+			Check(EndFrame(device, {}, nullptr), "frame submitted");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+		DestroyParticles(system);
+	}
+
 	// The Particles.hlsl kernel with PARTICLE_READ_WRITE_BUFFER_COUNT read-write buffers and one uniform slot.
 	ComputePipelineDesc MakeResetPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
 	{
@@ -291,7 +393,7 @@ namespace
 		const bool usesSpirv = UsesSpirvShaders(device);
 		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil))
 		{
-			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			ReportMissingShaderBlobs();
 			return;
 		}
 		const ComputePipelineDesc desc = MakeResetPipelineDesc(spirv, dxil);
@@ -371,7 +473,7 @@ namespace
 				fragmentDxil
 			))
 		{
-			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			ReportMissingShaderBlobs();
 			return;
 		}
 		const ShaderHandle vertexShader = CreateShader
@@ -474,6 +576,106 @@ namespace
 		DestroyShader(device, fragmentShader);
 	}
 
+	// Native Vulkan only: a bind that names a dead buffer must not leave the draws reading the one bound before it. The
+	// draws have no indices or vertices, so only whether they are recorded is checked.
+	void CheckBrokenBindsSkipDraws(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			return;
+		}
+		std::printf("Broken binds\n");
+		char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle", UsesSpirvShaders(device), spirv, dxil))
+		{
+			ReportMissingShaderBlobs();
+			return;
+		}
+
+		ParticleSystem particles; // only for its shaders and storage buffers
+		if (!CreateParticles(particles, device, { .m_Capacity = PARTICLE_THREADS_PER_GROUP }, shaderDirectory))
+		{
+			Check(false, "particles created");
+			return;
+		}
+
+		const BufferHandle live = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "LimitsLiveGeometry",
+			  .m_Size = BUFFER_BYTES,
+			  .m_Usage = BUFFER_USAGE_INDEX | BUFFER_USAGE_VERTEX }
+		);
+		const BufferHandle dead = CreateSmallBuffer(device);
+		DestroyBuffer(device, dead);
+		const TextureHandle target = CreateSmallTexture(device);
+		RenderPassDesc passDesc;
+		passDesc.m_DebugName = "LimitsBrokenBindPass";
+		passDesc.m_ColorCount = 1;
+		passDesc.m_Colors[0] = { .m_Texture = target };
+		GraphicsPipelineDesc pipelineDesc;
+		pipelineDesc.m_DebugName = "LimitsBrokenBindPipeline";
+		pipelineDesc.m_VertexShader = particles.m_VertexShader;
+		pipelineDesc.m_FragmentShader = particles.m_FragmentShader;
+		pipelineDesc.m_DepthFormat = TextureFormat::NONE;
+		pipelineDesc.m_IsDepthTestEnabled = false;
+		pipelineDesc.m_IsDepthWriteEnabled = false;
+		const GraphicsPipelineHandle pipeline = CreateGraphicsPipeline(device, pipelineDesc);
+		if (BeginFrame(device))
+		{
+			if (BeginRenderPass(device, passDesc))
+			{
+				const BufferHandle storage[2] = { particles.m_Particles, particles.m_LiveIndices };
+				const u8 constants[UNIFORM_BYTES] = {};
+				BindGraphicsPipeline(device, pipeline);
+				PushVertexUniforms(device, 0, constants, sizeof constants);
+				BindVertexStorageBuffers(device, 0, storage, 2);
+				const auto isDrawRecorded = [&device](bool isIndexed)
+				{
+					const u32 before = device.m_DrawCallsThisFrame;
+					if (isIndexed)
+					{
+						DrawIndexed(device, 0, 0, 0, 0, 0);
+					}
+					else
+					{
+						Draw(device, 0, 0, 0, 0);
+					}
+					return device.m_DrawCallsThisFrame != before;
+				};
+				BindIndexBuffer(device, live, IndexType::UINT16);
+				Check(isDrawRecorded(true), "a draw after good binds is recorded");
+				BindIndexBuffer(device, dead, IndexType::UINT16);
+				Check(!isDrawRecorded(true), "a dead index buffer stops indexed draws");
+				Check(isDrawRecorded(false), "a draw without indices still runs");
+				BindIndexBuffer(device, live, IndexType::UINT16);
+				Check(isDrawRecorded(true), "a good index buffer lets them run again");
+				BindVertexBuffers(device, 0, &dead, 1, nullptr);
+				BindIndexBuffer(device, live, IndexType::UINT16);
+				Check(!isDrawRecorded(true) && !isDrawRecorded(false), "a dead vertex buffer stops every draw");
+				BindVertexBuffers(device, 0, &live, 1, nullptr);
+				Check(isDrawRecorded(true), "a good vertex buffer lets them run again");
+				EndRenderPass(device);
+			}
+			else
+			{
+				Check(false, "BeginRenderPass");
+			}
+			Check(EndFrame(device, {}, nullptr), "frame submitted");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+		DestroyGraphicsPipeline(device, pipeline);
+		DestroyTexture(device, target);
+		DestroyBuffer(device, live);
+		DestroyParticles(particles);
+	}
+
 	// Native Vulkan only: the early return of the two pipeline binds.
 	void CheckBoundPipelinesAreKept(Device& device)
 	{
@@ -536,7 +738,7 @@ namespace
 		const bool usesSpirv = UsesSpirvShaders(device);
 		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil))
 		{
-			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			ReportMissingShaderBlobs();
 			return;
 		}
 
@@ -715,7 +917,7 @@ namespace
 				copyDxil
 			))
 		{
-			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			ReportMissingShaderBlobs();
 			return;
 		}
 
@@ -769,15 +971,24 @@ int main(int argc, char** argv)
 	}
 	std::printf("Device limits on %s\n", GetBackendName(device));
 	CheckCaps(device);
+	CheckTooManyParticlesAreRefused(device);
+	CheckFailedParticleStepIsNotDrawn(device);
 	CheckBindlessSlotsWaitForTheFrame(device);
 	CheckUnchangedBindsStayClean(device);
 	CheckDestroyedReadWriteResourcesLeaveTheSets(device);
 	CheckBoundPipelinesAreKept(device);
+	CheckBrokenBindsSkipDraws(device);
 	CheckDescriptorSetCacheStaysBounded(device);
 	CheckFrameDataRingGrows(device);
 	const u32 validationMessages = GetValidationMessageCount(device);
 	std::printf("  validation messages: %u\n", validationMessages);
 	Check(validationMessages == 0, "no validation messages");
 	DestroyDevice(device);
-	return render::gputest::FinishTest(g_FailureCount);
+	const int exitCode = render::gputest::FinishTest(g_FailureCount);
+	if (exitCode == 0 && g_HasSkippedSection)
+	{
+		std::printf("SKIP: at least one section did not run\n");
+		return EXIT_SKIPPED;
+	}
+	return exitCode;
 }

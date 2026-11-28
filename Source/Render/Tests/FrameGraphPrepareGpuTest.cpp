@@ -18,18 +18,40 @@
 
 using namespace render;
 
+// 1 where the build has to make the shader blobs (Tests/CMakeLists.txt).
+#ifndef PRISMLAB_HAS_SHADER_BLOBS
+#define PRISMLAB_HAS_SHADER_BLOBS 0
+#endif
+
 namespace
 {
+	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
 	constexpr u32 TARGET_SIZE = 64;
 	constexpr u32 STRESS_INSTANCE_COUNT = 2000;
 	u32 g_FailureCount = 0;
+	bool g_HasSkippedSection = false;
 
 	void Check(bool ok, const char* what)
 	{
 		std::printf("  %s: %s\n", what, ok ? "ok" : "FAIL");
 		g_FailureCount += ok ? 0u : 1u;
+	}
+
+	// For a section that found no shader blob: a failed check where the build has to make them, else a skipped section,
+	// which the exit code reports.
+	void ReportMissingShaderBlobs()
+	{
+		if constexpr (ARE_SHADER_BLOBS_REQUIRED)
+		{
+			Check(false, "shader blobs of this build");
+		}
+		else
+		{
+			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			g_HasSkippedSection = true;
+		}
 	}
 
 	void CheckExecutor(Device& device, jobs::JobSystem& jobSystem)
@@ -164,7 +186,7 @@ namespace
 		Renderer renderer;
 		if (!LoadShaderBlobs(shaderDirectory, blobs))
 		{
-			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
+			ReportMissingShaderBlobs();
 			return;
 		}
 
@@ -226,5 +248,11 @@ int main(int argc, char** argv)
 		CheckRenderer(device, shaderDirectory, jobSystem);
 	}
 	DestroyDevice(device);
-	return render::gputest::FinishTest(g_FailureCount);
+	const int exitCode = render::gputest::FinishTest(g_FailureCount);
+	if (exitCode == 0 && g_HasSkippedSection)
+	{
+		std::printf("SKIP: at least one section did not run\n");
+		return EXIT_SKIPPED;
+	}
+	return exitCode;
 }

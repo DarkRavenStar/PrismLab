@@ -344,7 +344,8 @@ namespace render
 
 		// The culling path of this frame: GPU when asked for (and available), or when AUTO and the scene is big enough.
 		// AUTO's threshold is the measured crossover (BENCHMARKS.md); the CPU (DOD) path wins below it and is the only path on mobile.
-		const bool usesGpuCulling = renderer.m_IsGpuCullingReady &&
+		// More rows than one dispatch covers (MAX_CULL_ROWS) take the CPU path whatever was asked for.
+		const bool usesGpuCulling = renderer.m_IsGpuCullingReady && InstanceRowCount(instances) <= MAX_CULL_ROWS &&
 			(renderer.m_CullMode == CullMode::GPU ||
 			 (renderer.m_CullMode == CullMode::AUTO && InstanceRowCount(instances) >= GPU_CULL_MIN_INSTANCES));
 		const bool usesOcclusion = usesGpuCulling && renderer.m_Occlusion.m_IsEnabled;

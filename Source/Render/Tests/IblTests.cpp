@@ -7,6 +7,7 @@
 #include "doctest/doctest.h"
 
 #include "Render/Ibl.h"
+#include "Render/ImageDecode.h"
 
 using namespace render;
 
@@ -170,4 +171,77 @@ TEST_CASE("HalfFloatConversionMatchesIeee")
 	CHECK(FloatToHalf(6.103515625e-5f) == 0x0400); // the smallest normal half
 	CHECK(FloatToHalf(5.9604645e-8f) == 0x0001); // the smallest subnormal half
 	CHECK(FloatToHalf(1.0e-9f) == 0); // below it: zero
+}
+
+TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
+{
+	// A header alone: the attributes every OpenEXR file must have, with one half channel and no pixel data.
+	const auto makeHeader = [](i32 width, i32 height)
+	{
+		std::vector<u8> bytes = { 0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0 }; // magic number, version 2, no flags
+		const auto addText = [&bytes](const char* text)
+		{
+			do
+			{
+				bytes.push_back(static_cast<u8>(*text));
+			} while (*text++ != '\0');
+		};
+		const auto addInt = [&bytes](i32 value)
+		{
+			for (u32 shift = 0; shift < 32; shift += 8)
+			{
+				bytes.push_back(static_cast<u8>(static_cast<u32>(value) >> shift)); // little endian
+			}
+		};
+		const auto addAttribute = [&](const char* name, const char* type, i32 size)
+		{
+			addText(name);
+			addText(type);
+			addInt(size);
+		};
+		addAttribute("channels", "chlist", 19);
+		addText("R");
+		addInt(1); // half
+		addInt(0); // linear flag and reserved bytes
+		addInt(1); // x sampling
+		addInt(1); // y sampling
+		bytes.push_back(0); // end of the channel list
+		addAttribute("compression", "compression", 1);
+		bytes.push_back(0); // none
+		for (const char* window : { "dataWindow", "displayWindow" })
+		{
+			addAttribute(window, "box2i", 16);
+			addInt(0);
+			addInt(0);
+			addInt(width - 1);
+			addInt(height - 1);
+		}
+		addAttribute("lineOrder", "lineOrder", 1);
+		bytes.push_back(0);
+		constexpr i32 ONE_AS_FLOAT_BITS = 0x3f800000;
+		addAttribute("pixelAspectRatio", "float", 4);
+		addInt(ONE_AS_FLOAT_BITS);
+		addAttribute("screenWindowCenter", "v2f", 8);
+		addInt(0);
+		addInt(0);
+		addAttribute("screenWindowWidth", "float", 4);
+		addInt(ONE_AS_FLOAT_BITS);
+		bytes.push_back(0); // end of the header
+		return bytes;
+	};
+
+	const std::vector<u8> atTheLimit = makeHeader(8192, 8192);
+	CHECK(render::IsExrWithinPixelLimit(atTheLimit.data(), atTheLimit.size()));
+	const std::vector<u8> oneRowMore = makeHeader(8192, 8193);
+	CHECK(!render::IsExrWithinPixelLimit(oneRowMore.data(), oneRowMore.size()));
+
+	const std::vector<u8> huge = makeHeader(100000, 100000);
+	CHECK(!render::IsExrWithinPixelLimit(huge.data(), huge.size()));
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<f32> rgb;
+	CHECK(!render::DecodeExrImage(huge.data(), huge.size(), width, height, rgb));
+	CHECK(rgb.empty());
+
+	CHECK(!render::IsExrWithinPixelLimit(nullptr, 0));
 }

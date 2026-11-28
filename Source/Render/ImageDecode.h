@@ -45,6 +45,11 @@ namespace render
 		core::Allocator allocator
 	);
 
-	// Linear float RGB from an OpenEXR file's bytes (scanline or tiled, ZIP/PIZ/RLE/none; half or float channels); false otherwise.
+	// True when the bytes start with an OpenEXR header whose data window holds at most MAX_DECODED_IMAGE_PIXELS pixels.
+	// Reads the header only.
+	bool IsExrWithinPixelLimit(const u8* data, u64 size);
+
+	// Linear float RGB from an OpenEXR file's bytes (scanline or tiled, ZIP/PIZ/RLE/none; half or float channels); false
+	// otherwise, and for an image with more than MAX_DECODED_IMAGE_PIXELS pixels (checked from the header).
 	bool DecodeExrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb);
 } // namespace render

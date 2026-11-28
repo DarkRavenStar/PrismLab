@@ -32,6 +32,9 @@
 namespace render
 {
 	constexpr u32 CULL_THREADS_PER_GROUP = 64; // threads per group in Cull.hlsl
+	// The most instance rows the kernels take: one dispatch covers them all, and every device guarantees only 65535 groups
+	// along one axis (Vulkan maxComputeWorkGroupCount, Direct3D 12).
+	constexpr u32 MAX_CULL_ROWS = 65535u * CULL_THREADS_PER_GROUP;
 	constexpr u32 CULL_KERNEL_COUNT = 5; // reset, count, offsets, scatter, history
 	constexpr u32 CULL_PHASE_KERNEL_COUNT = 4; // the first four run per phase, the history kernel once after phase 2
 	constexpr u32 CULL_OUTPUT_SET_COUNT = 2; // phase 1 (or the single phase) and phase 2
@@ -147,7 +150,8 @@ namespace render
 	// Uploads the cull records of `ranges` (all rows when `allRows`) and the mesh infos, growing the GPU buffers as needed. Needs
 	// a frame (BeginFrame). `meshVersion` is MeshTable::m_GeometryVersion.
 	// `needsSecondPhase` also creates the second output set and the visibility history (occlusion culling).
-	// False (and logged) when a buffer could not be grown: nothing of the failed table is uploaded, so do not record the cull.
+	// False (and logged) when a buffer could not be grown or the table has more than MAX_CULL_ROWS rows: nothing of the
+	// failed table is uploaded, so do not record the cull.
 	bool UploadCullTables(
 		GpuCuller& culler,
 		const MeshTable& meshes,

@@ -343,6 +343,11 @@ namespace render
 		PROFILE_ZONE("render::UploadCullTables");
 		Device& device = *culler.m_Device;
 		const u32 rows = InstanceRowCount(instances);
+		if (rows > MAX_CULL_ROWS)
+		{
+			CORE_LOG_ERROR("render: %u instance rows, GPU culling takes at most %u", rows, MAX_CULL_ROWS);
+			return false;
+		}
 		// In u64: the byte size of the rows can pass 4 GiB, which wrapped in u32 while the uploads below used full offsets.
 		const BufferGrowth growth = EnsureBuffer
 		(

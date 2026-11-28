@@ -299,6 +299,10 @@ namespace render
 			// deferred destroys stay queued (DestroyVulkanDevice runs them after vkDeviceWaitIdle) and no new frame begins.
 			bool m_IsDeviceLost = false;
 			bool m_IsRenderPassOpen = false;
+			// Set by a bind that named a dead buffer: the command buffer still holds the one bound before, so draws that would
+			// read it are skipped until a bind of that slot succeeds.
+			u32 m_BrokenVertexSlots = 0; // one bit per vertex buffer slot
+			bool m_IsIndexBindingBroken = false;
 			bool m_IsComputePassOpen = false;
 			u64 m_ComputeWaitValue = 0; // the next graphics submission waits for this compute timeline value
 			TextureHandle m_PassAttachments[MAX_COLOR_ATTACHMENTS + 1];
@@ -419,8 +423,9 @@ namespace render
 		);
 		void PushVulkanUniforms(Device& device, StageIndex stage, u32 slot, const void* data, u32 size);
 		void PushVulkanConstants(Device& device, const void* data, u32 size);
-		void VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
-		void VulkanDrawIndexed(
+		// The draws return false when nothing was recorded (a broken binding, no pipeline, a lost uniform slot).
+		bool VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
+		bool VulkanDrawIndexed(
 			Device& device,
 			u32 indexCount,
 			u32 instanceCount,
@@ -428,8 +433,8 @@ namespace render
 			i32 vertexOffset,
 			u32 firstInstance
 		);
-		void VulkanDrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
-		void VulkanDrawIndexedIndirectCount(
+		bool VulkanDrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
+		bool VulkanDrawIndexedIndirectCount(
 			Device& device,
 			BufferHandle arguments,
 			u32 offset,

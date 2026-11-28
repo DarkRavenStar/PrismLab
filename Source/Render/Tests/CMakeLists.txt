@@ -158,6 +158,13 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_device_limits_vulkan_validation
                 COMMAND prismlab_render_device_limits_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
             )
+            # Where the shader step may not skip (PRISMLAB_REQUIRE_DXC) a build has the blobs, so these two programs fail a
+            # section that finds none. Elsewhere they report such a section as a skip (exit code 77).
+            if(PRISMLAB_REQUIRE_DXC AND TARGET prismlab_render_shaders AND NOT ANDROID)
+                foreach(target prismlab_render_frame_prepare_gpu_tests prismlab_render_device_limits_gpu_tests)
+                    target_compile_definitions(${target} PRIVATE PRISMLAB_HAS_SHADER_BLOBS=1)
+                endforeach()
+            endif()
             # Hi-Z occlusion culling: conservative (never culls what the picture shows), per backend.
             prismlab_add_gpu_test(prismlab_render_occlusion_gpu_tests SOURCES OcclusionGpuTest.cpp NAME_PREFIX prismlab_render_occlusion)
             # MSDF canvas text at 0.25x, 1x and 8x: CPU reference, GPU and stored goldens, per backend.

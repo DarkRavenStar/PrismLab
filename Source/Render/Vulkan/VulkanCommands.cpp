@@ -295,6 +295,8 @@ namespace render
 				}
 				vk.m_ComputeReadWriteCount = 0;
 				vk.m_ComputeReadWriteTextureCount = 0;
+				vk.m_BrokenVertexSlots = 0;
+				vk.m_IsIndexBindingBroken = false;
 			}
 
 			// Frees the cached set that has gone unused longest, which gives back its row and its room in the cache pool. False
@@ -620,6 +622,14 @@ namespace render
 					bindings.m_AreUniformsDirty = false;
 				}
 				return true;
+			}
+
+			// For an indexed draw: false while a failed bind left the index buffer or a vertex slot pointing at the buffer
+			// bound before it (the bind has logged why), else the descriptor sets are bound like for any draw.
+			bool PrepareIndexedDraw(Device& device)
+			{
+				const VulkanDevice& vk = *device.m_Vulkan;
+				return !vk.m_IsIndexBindingBroken && vk.m_BrokenVertexSlots == 0 && FlushGraphicsBindings(device);
 			}
 
 			bool FlushComputeBindings(Device& device)
@@ -1375,18 +1385,21 @@ namespace render
 			VkBuffer native[MAX_VERTEX_SLOTS] = {};
 			VkDeviceSize offsets[MAX_VERTEX_SLOTS] = {};
 			const u32 boundCount = std::min(count, MAX_VERTEX_SLOTS); // the arrays hold MAX_VERTEX_SLOTS entries
+			const u32 slotBits = ((1u << boundCount) - 1u) << firstSlot;
 			for (u32 i = 0; i < boundCount; ++i)
 			{
 				const VulkanBuffer* buffer = FindBuffer(device, buffers[i]);
 				if (buffer == nullptr)
 				{
 					CORE_LOG_ERROR("render: vertex buffer slot %u is not a valid buffer", firstSlot + i);
+					vk.m_BrokenVertexSlots |= slotBits; // none of the call's slots is bound
 					return;
 				}
 				native[i] = buffer->m_Buffer;
 				offsets[i] = byteOffsets != nullptr ? byteOffsets[i] : 0u;
 			}
 			vkCmdBindVertexBuffers(vk.m_CommandBuffer, firstSlot, boundCount, native, offsets);
+			vk.m_BrokenVertexSlots &= ~slotBits;
 		}
 
 		void BindVulkanIndexBuffer(Device& device, BufferHandle handle, IndexType indexType)
@@ -1395,10 +1408,12 @@ namespace render
 			if (buffer == nullptr)
 			{
 				CORE_LOG_ERROR("render: index buffer is not a valid buffer");
+				device.m_Vulkan->m_IsIndexBindingBroken = true;
 				return;
 			}
 			const VkIndexType nativeType = indexType == IndexType::UINT16 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
 			vkCmdBindIndexBuffer(device.m_Vulkan->m_CommandBuffer, buffer->m_Buffer, 0, nativeType);
+			device.m_Vulkan->m_IsIndexBindingBroken = false;
 		}
 
 		void BindVulkanStorageBuffers(
@@ -1495,15 +1510,17 @@ namespace render
 			vkCmdPushConstants(vk.m_CommandBuffer, vk.m_BindlessPipelineLayout, VK_SHADER_STAGE_ALL, 0, size, data);
 		}
 
-		void VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance)
+		bool VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance)
 		{
-			if (FlushGraphicsBindings(device))
+			if (device.m_Vulkan->m_BrokenVertexSlots != 0 || !FlushGraphicsBindings(device))
 			{
-				vkCmdDraw(device.m_Vulkan->m_CommandBuffer, vertexCount, instanceCount, firstVertex, firstInstance);
+				return false;
 			}
+			vkCmdDraw(device.m_Vulkan->m_CommandBuffer, vertexCount, instanceCount, firstVertex, firstInstance);
+			return true;
 		}
 
-		void VulkanDrawIndexed(
+		bool VulkanDrawIndexed(
 			Device& device,
 			u32 indexCount,
 			u32 instanceCount,
@@ -1512,37 +1529,41 @@ namespace render
 			u32 firstInstance
 		)
 		{
-			if (FlushGraphicsBindings(device))
+			if (!PrepareIndexedDraw(device))
 			{
-				vkCmdDrawIndexed
-				(
-					device.m_Vulkan->m_CommandBuffer,
-					indexCount,
-					instanceCount,
-					firstIndex,
-					vertexOffset,
-					firstInstance
-				);
+				return false;
 			}
+			vkCmdDrawIndexed
+			(
+				device.m_Vulkan->m_CommandBuffer,
+				indexCount,
+				instanceCount,
+				firstIndex,
+				vertexOffset,
+				firstInstance
+			);
+			return true;
 		}
 
-		void VulkanDrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount)
+		bool VulkanDrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount)
 		{
 			const VulkanBuffer* buffer = FindBuffer(device, arguments);
-			if (buffer != nullptr && FlushGraphicsBindings(device))
+			if (buffer == nullptr || !PrepareIndexedDraw(device))
 			{
-				vkCmdDrawIndexedIndirect
-				(
-					device.m_Vulkan->m_CommandBuffer,
-					buffer->m_Buffer,
-					offset,
-					drawCount,
-					INDEXED_INDIRECT_STRIDE
-				);
+				return false;
 			}
+			vkCmdDrawIndexedIndirect
+			(
+				device.m_Vulkan->m_CommandBuffer,
+				buffer->m_Buffer,
+				offset,
+				drawCount,
+				INDEXED_INDIRECT_STRIDE
+			);
+			return true;
 		}
 
-		void VulkanDrawIndexedIndirectCount(
+		bool VulkanDrawIndexedIndirectCount(
 			Device& device,
 			BufferHandle arguments,
 			u32 offset,
@@ -1553,9 +1574,9 @@ namespace render
 		{
 			const VulkanBuffer* buffer = FindBuffer(device, arguments);
 			const VulkanBuffer* count = FindBuffer(device, countBuffer);
-			if (buffer == nullptr || !FlushGraphicsBindings(device))
+			if (buffer == nullptr || !PrepareIndexedDraw(device))
 			{
-				return;
+				return false;
 			}
 			if (count != nullptr && HasTier(device.m_Capabilities, DEVICE_TIER_INDIRECT_COUNT))
 			{
@@ -1569,7 +1590,7 @@ namespace render
 					maxDrawCount,
 					INDEXED_INDIRECT_STRIDE
 				);
-				return;
+				return true;
 			}
 			vkCmdDrawIndexedIndirect
 			(
@@ -1579,6 +1600,7 @@ namespace render
 				maxDrawCount,
 				INDEXED_INDIRECT_STRIDE
 			);
+			return true;
 		}
 
 		// ------------------------------------------------------------------------------------------------ compute

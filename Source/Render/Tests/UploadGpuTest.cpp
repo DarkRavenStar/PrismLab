@@ -8,7 +8,8 @@
 //     width as bufferRowLength, which the copy rules forbid for a width that is not a whole number of blocks);
 //   - uploads to destroyed (stale) buffers and textures: skipped, the frame still completes (SDL GPU passed NULL to the
 //     driver);
-//   - a range past the end of a buffer, for an upload and for a readback: refused, no out-of-range copy is recorded.
+//   - a range past the end of a buffer, for an upload and for a readback: refused, no out-of-range copy is recorded;
+//   - an upload to a size, mip or layer the texture does not have: refused, no copy is queued.
 //   prismlab_render_upload_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
 #include <cstdio>
@@ -18,6 +19,7 @@
 #include "GpuTestSupport.h"
 
 #include "Render/Device.h"
+#include "Render/Ibl.h" // CUBE_FACE_COUNT
 #include "Render/TextureFormatInfo.h"
 
 using namespace render;
@@ -336,6 +338,67 @@ namespace
 		Check(EndFrame(device, {}, nullptr), "the frame completes");
 	}
 
+	void TestLevelsTheTextureDoesNotHave(Device& device)
+	{
+		std::printf("uploads to levels a texture does not have\n");
+		const TextureHandle flat = CreateTexture
+		(
+			device,
+			{ .m_DebugName = "UploadTestLevels",
+			  .m_Width = SMALL_TEXTURE_SIZE,
+			  .m_Height = SMALL_TEXTURE_SIZE,
+			  .m_Format = TextureFormat::RGBA8,
+			  .m_IsSampledOnly = true }
+		);
+		const TextureHandle cube = CreateTexture
+		(
+			device,
+			{ .m_DebugName = "UploadTestCubeLevels",
+			  .m_Width = SMALL_TEXTURE_SIZE,
+			  .m_Height = SMALL_TEXTURE_SIZE,
+			  .m_Format = TextureFormat::RGBA8,
+			  .m_Type = TextureType::TEXTURE_CUBE,
+			  .m_IsSampledOnly = true }
+		);
+		if (core::IsNullHandle(flat) || core::IsNullHandle(cube) || !BeginFrame(device))
+		{
+			Check(false, "textures created and frame begun");
+			DestroyTexture(device, flat);
+			DestroyTexture(device, cube);
+			return;
+		}
+
+		constexpr u32 SIZE = SMALL_TEXTURE_SIZE;
+		// Room for a level twice as wide, so only the level itself is wrong.
+		const std::vector<u8> pixels(static_cast<size_t>(SIZE) * SIZE * 4 * 2, 0);
+		const u32 bytes = static_cast<u32>(pixels.size());
+		const size_t queuedCount = device.m_PendingCopies.size();
+		Check
+		(
+			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE * 2, SIZE, 0, 0),
+			"a level wider than the texture is refused"
+		);
+		Check
+		(
+			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE / 2, SIZE / 2, 1, 0),
+			"a mip the texture does not have is refused"
+		);
+		Check
+		(
+			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE, SIZE, 0, 1),
+			"a second layer of a flat texture is refused"
+		);
+		Check
+		(
+			!UploadToTextureLevel(device, cube, pixels.data(), bytes, SIZE, SIZE, 0, CUBE_FACE_COUNT),
+			"a seventh cube face is refused"
+		);
+		Check(device.m_PendingCopies.size() == queuedCount, "no copy was queued");
+		Check(EndFrame(device, {}, nullptr), "the frame completes");
+		DestroyTexture(device, flat);
+		DestroyTexture(device, cube);
+	}
+
 	void TestRangesPastTheBufferEnd(Device& device)
 	{
 		std::printf("uploads and readbacks past the end of a buffer\n");
@@ -398,6 +461,7 @@ int main(int argc, char** argv)
 	std::printf("uploads on %s\n", GetBackendName(device));
 	TestStaleDestinations(device);
 	TestRangesPastTheBufferEnd(device);
+	TestLevelsTheTextureDoesNotHave(device);
 	TestHalfFloatTarget(device);
 	TestBlockCompressedMips(device);
 	TestManyRingRecycles(device);

@@ -456,6 +456,35 @@ namespace
 			DestroyParticles(silent);
 		}
 	}
+
+	// A table of one row more than a dispatch covers is refused before anything is grown or uploaded.
+	void CheckTooManyRowsAreRefused(Device& device, GpuCuller& culler, const MeshTable& meshes)
+	{
+		constexpr u32 ROW_COUNT = MAX_CULL_ROWS + 1;
+		InstanceTable instances;
+		instances.m_BoundsX.resize(ROW_COUNT);
+		instances.m_BoundsY.resize(ROW_COUNT);
+		instances.m_BoundsZ.resize(ROW_COUNT);
+		instances.m_BoundsRadius.resize(ROW_COUNT);
+		instances.m_PassMask.resize(ROW_COUNT);
+		instances.m_Mesh.resize(ROW_COUNT);
+		instances.m_MeshGeneration.resize(ROW_COUNT);
+		instances.m_Material.resize(ROW_COUNT);
+		if (!BeginFrame(device))
+		{
+			Check(false, "frame begun");
+			return;
+		}
+
+		const u32 uploadedRows = culler.m_RowCount;
+		const std::vector<RowRange> noDirtyRanges;
+		Check
+		(
+			!UploadCullTables(culler, meshes, instances, true, noDirtyRanges) && culler.m_RowCount == uploadedRows,
+			"more instance rows than one dispatch covers are refused"
+		);
+		Check(EndFrame(device, {}, nullptr), "the frame completes");
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -596,6 +625,7 @@ int main(int argc, char** argv)
 
 	CompareRenderedPaths(device, shaderDirectory, instanceCount);
 	CheckParticles(device, shaderDirectory);
+	CheckTooManyRowsAreRefused(device, culler, scene.m_Meshes);
 	// PRISMLAB_PLANNED_BARRIERS=1 (the *_planned test): every planned layout agreed with the backend's own tracking.
 	Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");
 	DestroyStressScene(scene);

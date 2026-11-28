@@ -37,8 +37,8 @@ namespace render
 		BufferHandle m_Counter;
 		BufferHandle m_DrawArguments;
 		BufferHandle m_QuadIndices;
-		bool m_IsInitialized = false; // the buffers were cleared by the first RecordParticles
-		u32 m_Tick = 0;
+		bool m_IsInitialized = false; // a RecordParticles recorded the quad upload and every kernel: the draw may run
+		u32 m_Tick = 0; // steps recorded in full: the simulation clears the particles at tick 0
 		std::vector<u8> m_CounterReadback; // the live count of the last submitted frame (4 bytes) once EndFrame has run
 	};
 

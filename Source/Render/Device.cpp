@@ -11,6 +11,7 @@
 #include "SDL3/SDL.h"
 #include "SDL3/SDL_gpu.h"
 
+#include "Ibl.h" // CUBE_FACE_COUNT
 #include "TextureFormatInfo.h"
 #include "Vulkan/VulkanDevice.h"
 #include "Vulkan/VulkanMemory.h"
@@ -1357,6 +1358,25 @@ namespace render
 		{
 			return false;
 		}
+		// The copy is recorded later: a level the texture does not have would only show up as a GPU fault.
+		const u32 layerCount = texture->m_Type == TextureType::TEXTURE_CUBE ? CUBE_FACE_COUNT : 1u;
+		if (mip >= texture->m_MipLevels || layer >= layerCount || width != std::max(1u, texture->m_Width >> mip) ||
+			height != std::max(1u, texture->m_Height >> mip))
+		{
+			CORE_LOG_ERROR
+			(
+				"render: upload of %ux%u to mip %u, layer %u refused: the texture is %ux%u, mips %u, layers %u",
+				width,
+				height,
+				mip,
+				layer,
+				texture->m_Width,
+				texture->m_Height,
+				texture->m_MipLevels,
+				layerCount
+			);
+			return false;
+		}
 		const u64 levelBytes = TextureLevelBytes(texture->m_Format, width, height);
 		if (levelBytes == 0 || bytes < levelBytes)
 		{
@@ -1832,12 +1852,14 @@ namespace render
 
 	void Draw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance)
 	{
-		++device.m_DrawCallsThisFrame;
 		if (IsVulkan(device))
 		{
-			vulkan::VulkanDraw(device, vertexCount, instanceCount, firstVertex, firstInstance);
+			const bool isRecorded =
+				vulkan::VulkanDraw(device, vertexCount, instanceCount, firstVertex, firstInstance);
+			device.m_DrawCallsThisFrame += isRecorded ? 1u : 0u;
 			return;
 		}
+		++device.m_DrawCallsThisFrame;
 		SDL_DrawGPUPrimitives(device.m_RenderPass, vertexCount, instanceCount, firstVertex, firstInstance);
 	}
 
@@ -1850,12 +1872,21 @@ namespace render
 		u32 firstInstance
 	)
 	{
-		++device.m_DrawCallsThisFrame;
 		if (IsVulkan(device))
 		{
-			vulkan::VulkanDrawIndexed(device, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+			const bool isRecorded = vulkan::VulkanDrawIndexed
+			(
+				device,
+				indexCount,
+				instanceCount,
+				firstIndex,
+				vertexOffset,
+				firstInstance
+			);
+			device.m_DrawCallsThisFrame += isRecorded ? 1u : 0u;
 			return;
 		}
+		++device.m_DrawCallsThisFrame;
 		SDL_DrawGPUIndexedPrimitives
 		(
 			device.m_RenderPass,
@@ -1869,12 +1900,13 @@ namespace render
 
 	void DrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount)
 	{
-		++device.m_DrawCallsThisFrame;
 		if (IsVulkan(device))
 		{
-			vulkan::VulkanDrawIndexedIndirect(device, arguments, offset, drawCount);
+			const bool isRecorded = vulkan::VulkanDrawIndexedIndirect(device, arguments, offset, drawCount);
+			device.m_DrawCallsThisFrame += isRecorded ? 1u : 0u;
 			return;
 		}
+		++device.m_DrawCallsThisFrame;
 		SDL_DrawGPUIndexedPrimitivesIndirect(device.m_RenderPass, GetNative(device, arguments), offset, drawCount);
 	}
 
@@ -1887,12 +1919,21 @@ namespace render
 		u32 maxDrawCount
 	)
 	{
-		++device.m_DrawCallsThisFrame;
 		if (IsVulkan(device))
 		{
-			vulkan::VulkanDrawIndexedIndirectCount(device, arguments, offset, countBuffer, countOffset, maxDrawCount);
+			const bool isRecorded = vulkan::VulkanDrawIndexedIndirectCount
+			(
+				device,
+				arguments,
+				offset,
+				countBuffer,
+				countOffset,
+				maxDrawCount
+			);
+			device.m_DrawCallsThisFrame += isRecorded ? 1u : 0u;
 			return;
 		}
+		++device.m_DrawCallsThisFrame;
 		// SDL GPU has no count buffer: the worst case is drawn, unused commands carry zero instances.
 		SDL_DrawGPUIndexedPrimitivesIndirect(device.m_RenderPass, GetNative(device, arguments), offset, maxDrawCount);
 	}
