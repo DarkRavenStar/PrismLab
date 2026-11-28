@@ -285,6 +285,35 @@ TEST_CASE("file watcher: folders created during a queue overflow are watched")
 	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "late/inside.txt"));
 }
 
+TEST_CASE("file watcher: a folder moved out of the root during a queue overflow is no longer watched")
+{
+	const std::filesystem::path outside =
+		std::filesystem::temp_directory_path() / "prismlab_watcher_overflow_moved_out";
+	std::error_code ignored;
+	std::filesystem::remove_all(outside, ignored); // left by an interrupted run
+	WatchedFolder folder("prismlab_watcher_overflow_moved", true);
+	std::filesystem::create_directories(folder.m_Path / "moved");
+	REQUIRE(folder.WaitFor(platform::FileChangeType::ADDED, "moved"));
+	folder.PollQuietly(); // lets the watch on the folder be set up first
+
+	if (!FillEventQueue(folder))
+	{
+		return;
+	}
+
+	std::filesystem::rename(folder.m_Path / "moved", outside); // its event is dropped: the queue is full
+	REQUIRE(folder.WaitFor(platform::FileChangeType::OVERFLOWED, ""));
+	folder.PollQuietly();
+	folder.m_Seen.clear();
+
+	std::FILE* file = std::fopen((outside / "inside.txt").string().c_str(), "wb");
+	REQUIRE(file != nullptr);
+	std::fclose(file);
+	folder.PollQuietly();
+	CHECK_FALSE(folder.HasSeenPath("moved/inside.txt"));
+	std::filesystem::remove_all(outside, ignored);
+}
+
 TEST_CASE("file watcher: a queue overflow survives a root that may no longer be read")
 {
 	if (geteuid() == 0)
@@ -312,6 +341,38 @@ TEST_CASE("file watcher: a queue overflow survives a root that may no longer be 
 	// Every poll requires OK, the one that rescans the root after the overflow included.
 	CHECK(folder.WaitFor(platform::FileChangeType::OVERFLOWED, ""));
 	std::filesystem::permissions(folder.m_Path, std::filesystem::perms::owner_all, ignored);
+}
+
+TEST_CASE("file watcher: a folder that becomes readable is watched")
+{
+	if (geteuid() == 0)
+	{
+		MESSAGE("skipped: the root user may read every folder");
+		return;
+	}
+
+	const char* name = "prismlab_watcher_readable_later";
+	std::error_code ignored;
+	std::filesystem::permissions
+	(
+		std::filesystem::temp_directory_path() / name / "closed",
+		std::filesystem::perms::owner_all,
+		ignored
+	); // left by an interrupted run
+	WatchedFolder folder(name, true);
+	const std::filesystem::path closed = folder.m_Path / "closed";
+	std::filesystem::create_directories(closed);
+	std::filesystem::permissions(closed, std::filesystem::perms::none);
+	// The folder cannot be read when its creation is polled, so it gets no watch here.
+	REQUIRE(folder.WaitFor(platform::FileChangeType::ADDED, "closed"));
+	folder.PollQuietly();
+	folder.m_Seen.clear();
+
+	std::filesystem::permissions(closed, std::filesystem::perms::owner_all);
+	REQUIRE(folder.WaitFor(platform::FileChangeType::MODIFIED, "closed"));
+	folder.m_Seen.clear();
+	folder.WriteFile("closed/inside.txt", "x");
+	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "closed/inside.txt"));
 }
 
 TEST_CASE("file watcher: an unreadable folder is skipped")

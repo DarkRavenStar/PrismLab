@@ -239,7 +239,8 @@ def __lldb_init_module(debugger, internal_dict):
     module = __name__
     debugger.HandleCommand('type summary add -w undo -F %s.step_summary_provider "undo::UndoStep"' % module)
     debugger.HandleCommand('type summary add -w undo -F %s.change_summary_provider "undo::UndoChange"' % module)
-    debugger.HandleCommand('type summary add -w undo -F %s.history_summary_provider "undo::UndoHistory"' % module)
+    # -e keeps the synthetic children listed under the summary line; without it LLDB prints the summary alone.
+    debugger.HandleCommand('type summary add -w undo -e -F %s.history_summary_provider "undo::UndoHistory"' % module)
     debugger.HandleCommand('type synthetic add -w undo -l %s.UndoHistoryChildren "undo::UndoHistory"' % module)
     debugger.HandleCommand("type category enable undo")
 

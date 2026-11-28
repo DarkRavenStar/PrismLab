@@ -626,16 +626,22 @@ namespace
 		pipelineDesc.m_DepthFormat = TextureFormat::NONE;
 		pipelineDesc.m_IsDepthTestEnabled = false;
 		pipelineDesc.m_IsDepthWriteEnabled = false;
-		const GraphicsPipelineHandle pipeline = CreateGraphicsPipeline(device, pipelineDesc);
+		const GraphicsPipelineHandle pipeline = CreateGraphicsPipeline(device, pipelineDesc); // no vertex input
+		// The same shaders with vertex slot 0 declared, so that this pipeline reads the slot.
+		pipelineDesc.m_DebugName = "LimitsBrokenSlotPipeline";
+		pipelineDesc.m_Slots[0] = { .m_Stride = UNIFORM_BYTES };
+		pipelineDesc.m_SlotCount = 1;
+		const GraphicsPipelineHandle slotPipeline = CreateGraphicsPipeline(device, pipelineDesc);
 		if (BeginFrame(device))
 		{
 			if (BeginRenderPass(device, passDesc))
 			{
 				const BufferHandle storage[2] = { particles.m_Particles, particles.m_LiveIndices };
 				const u8 constants[UNIFORM_BYTES] = {};
-				BindGraphicsPipeline(device, pipeline);
+				BindGraphicsPipeline(device, slotPipeline);
 				PushVertexUniforms(device, 0, constants, sizeof constants);
 				BindVertexStorageBuffers(device, 0, storage, 2);
+				BindVertexBuffers(device, 0, &live, 1, nullptr);
 				const auto isDrawRecorded = [&device](bool isIndexed)
 				{
 					const u32 before = device.m_DrawCallsThisFrame;
@@ -658,7 +664,18 @@ namespace
 				Check(isDrawRecorded(true), "a good index buffer lets them run again");
 				BindVertexBuffers(device, 0, &dead, 1, nullptr);
 				BindIndexBuffer(device, live, IndexType::UINT16);
-				Check(!isDrawRecorded(true) && !isDrawRecorded(false), "a dead vertex buffer stops every draw");
+				Check
+				(
+					!isDrawRecorded(true) && !isDrawRecorded(false),
+					"a dead vertex buffer stops the draws of a pipeline that reads it"
+				);
+				BindGraphicsPipeline(device, pipeline);
+				Check
+				(
+					isDrawRecorded(true) && isDrawRecorded(false),
+					"a dead vertex buffer leaves a pipeline without vertex input drawing"
+				);
+				BindGraphicsPipeline(device, slotPipeline);
 				BindVertexBuffers(device, 0, &live, 1, nullptr);
 				Check(isDrawRecorded(true), "a good vertex buffer lets them run again");
 
@@ -668,9 +685,12 @@ namespace
 				EndRenderPass(device);
 				if (BeginRenderPass(device, passDesc))
 				{
-					BindGraphicsPipeline(device, pipeline);
+					BindGraphicsPipeline(device, slotPipeline);
 					BindVertexStorageBuffers(device, 0, storage, 2);
 					Check(!isDrawRecorded(false), "a dead vertex buffer still stops draws in the next pass");
+					BindGraphicsPipeline(device, pipeline);
+					Check(isDrawRecorded(false), "a draw without vertex input runs in the next pass");
+					BindGraphicsPipeline(device, slotPipeline);
 					BindVertexBuffers(device, 0, &live, 1, nullptr);
 					Check(isDrawRecorded(false), "a good vertex buffer lets draws without indices run");
 					Check(!isDrawRecorded(true), "a dead index buffer still stops indexed draws in the next pass");
@@ -693,6 +713,7 @@ namespace
 		{
 			Check(false, "BeginFrame");
 		}
+		DestroyGraphicsPipeline(device, slotPipeline);
 		DestroyGraphicsPipeline(device, pipeline);
 		DestroyTexture(device, target);
 		DestroyBuffer(device, live);

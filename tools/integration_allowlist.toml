@@ -24,6 +24,11 @@ reason = "one writer thread feeds the pipe the test reads, because opening eithe
 
 [[allow]]
 rule = "no-raw-threads"
+path = "Engine/Platform/Tests/FileWriteTests.cpp"
+reason = "two threads the test starts itself save one path at the same time, to prove each save has its own temporary file; the platform layer sits below the job system"
+
+[[allow]]
+rule = "no-raw-threads"
 path = "Engine/Platform/Tests/CrashChild.cpp"
 reason = "test child that crashes on a second thread on purpose, to prove the crash handler covers threads it did not start"
 

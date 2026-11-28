@@ -607,8 +607,14 @@ namespace render
 				{
 					// Atomic: a cut file would still pass the header check at the next start and reach the driver.
 					data.resize(size);
-					if (platform::WriteFileAtomically(vk.m_PipelineCachePath.c_str(), data) !=
-						platform::PlatformStatus::OK)
+					const platform::PlatformStatus saved = platform::WriteFileAtomically
+					(
+						vk.m_PipelineCachePath.c_str(),
+						data,
+						platform::FailedReplaceOp::REMOVE_TEMPORARY
+					);
+
+					if (saved != platform::PlatformStatus::OK)
 					{
 						CORE_LOG_ERROR("render: the pipeline cache could not be saved");
 					}
@@ -1879,6 +1885,7 @@ namespace render
 			VkVertexInputBindingDescription bindings[MAX_VERTEX_SLOTS] = {};
 			for (u32 i = 0; i < desc.m_SlotCount; ++i)
 			{
+				pipeline.m_VertexSlotMask |= 1u << i;
 				bindings[i] =
 				{ .binding = i,
 								.stride = desc.m_Slots[i].m_Stride,

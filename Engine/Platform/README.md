@@ -174,11 +174,15 @@ Decommitted memory reads as zero after the next commit.
 
 ### Atomic file writing (`FileWrite.h`)
 
-`platform::WriteFileAtomically(path, bytes)` writes `<path>.tmp`, flushes it to the disk and renames it over `path`.
+`platform::WriteFileAtomically(path, bytes)` writes `<path>.<process id>-<sequence>.tmp`, flushes it to the disk and renames it over `path`.
+Every call has its own temporary file, so two threads or processes that save one path never mix their bytes.
+When the final rename is refused the temporary file stays; a caller that can make the content again (a cache) passes `FailedReplaceOp::REMOVE_TEMPORARY`.
+On Windows a rename can be refused while another writer replaces the same target.
 On Windows the rename is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`; elsewhere it is `rename`.
 A crash or a full disk during the save leaves the old file whole.
 If the write or flush fails, the temporary file is removed.
 If only the replace fails (the target is read-only, or another program holds it open without share-delete), the temporary file stays so the new content is not lost, and the call returns `PERMISSION_DENIED`.
+Each such attempt leaves one file of its own.
 Outside Windows the new file keeps the permissions of the file it replaces, where the file system allows it.
 The paths are UTF-8.
 The editor uses it for documents, settings, MaterialX export and scenes.
@@ -212,8 +216,8 @@ jobs::Submit(jobSystem, "PollShaderChanges", &counter, [&watcher]
 
 The paths stay valid until the next poll.
 `OVERFLOWED` means the system dropped changes (a large burst): treat everything as changed.
-A recursive Linux watcher scans the tree again after an overflow, so folders created during the burst are watched.
-A sub-folder that may not be read stays unwatched; an unreadable root is `PERMISSION_DENIED`.
+A recursive Linux watcher scans the tree again after an overflow, so folders created during the burst are watched and folders moved out of the root no longer are.
+A sub-folder that may not be read stays unwatched until a change of its permissions makes it readable; an unreadable root is `PERMISSION_DENIED`.
 A renamed file gives `RENAMED_FROM` and `RENAMED_TO`.
 Moving it out of the watched folder gives only `RENAMED_FROM` on Linux; Windows reports `REMOVED`.
 

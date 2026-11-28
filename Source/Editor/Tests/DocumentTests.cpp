@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 #include "doctest/doctest.h"
 
 #include "Editor/DocumentFile.h"
@@ -376,8 +380,9 @@ TEST_CASE("MockDocumentRefusesAnUnknownNodeKind")
 // ------------------------------------------------------------------------------------------------ saves, load diagnostics, history
 namespace
 {
-	// A path under the working directory that no other test uses; removed by the test.
-	const char* const ATOMIC_SAVE_PATH = "document_tests_atomic.prismdoc";
+	// A folder under the working directory that no other test uses; removed by the test.
+	const char* const ATOMIC_SAVE_FOLDER = "document_tests_atomic";
+	const char* const ATOMIC_SAVE_PATH = "document_tests_atomic/atomic.prismdoc";
 
 	std::string ReadTextFile(const char* path)
 	{
@@ -396,6 +401,68 @@ namespace
 		std::fclose(file);
 		return text;
 	}
+
+	// A save makes a new temporary file and renames it over the target. Windows refuses to replace a read-only file;
+	// other systems refuse a new file in a folder without write permission.
+	void SetSaveBlocked(const std::filesystem::path& target, bool isBlocked)
+	{
+#if defined(_WIN32)
+		const std::filesystem::path& locked = target;
+#else
+		const std::filesystem::path locked = target.parent_path();
+#endif
+		const std::filesystem::perms writeBits = std::filesystem::perms::owner_write |
+			std::filesystem::perms::group_write | std::filesystem::perms::others_write;
+		std::error_code ignored; // nothing to unlock before the first save
+		std::filesystem::permissions
+		(
+			locked,
+			writeBits,
+			isBlocked ? std::filesystem::perm_options::remove : std::filesystem::perm_options::add,
+			ignored
+		);
+	}
+
+	bool CanBlockSaves()
+	{
+#if defined(_WIN32)
+		return true;
+#else
+		return geteuid() != 0; // root writes in spite of the permissions
+#endif
+	}
+
+	// A refused rename keeps its temporary file; the test removes it before it counts what a good save leaves.
+	void RemoveTemporaryFiles(const std::filesystem::path& folder)
+	{
+		std::vector<std::filesystem::path> temporaryFiles;
+
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		{
+			if (entry.path().extension() == ".tmp")
+			{
+				temporaryFiles.push_back(entry.path());
+			}
+		}
+
+		for (const std::filesystem::path& temporaryFile : temporaryFiles)
+		{
+			std::filesystem::remove(temporaryFile);
+		}
+	}
+
+	u32 CountEntries(const std::filesystem::path& folder)
+	{
+		u32 count = 0;
+
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		{
+			static_cast<void>(entry);
+			++count;
+		}
+
+		return count;
+	}
 } // namespace
 
 TEST_CASE("DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten")
@@ -404,31 +471,37 @@ TEST_CASE("DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten")
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
 	std::string error;
+	SetSaveBlocked(ATOMIC_SAVE_PATH, false); // a run that stopped half way may have left it blocked
+	std::filesystem::remove_all(ATOMIC_SAVE_FOLDER);
+	std::filesystem::create_directories(ATOMIC_SAVE_FOLDER);
 	REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
 	const std::string saved = ReadTextFile(ATOMIC_SAVE_PATH);
 	REQUIRE(!saved.empty());
 
-	// Block the temporary file the save writes first (a folder has its name). The save must fail without touching the target:
-	// the old code opened the target itself with "wb", so it succeeded and replaced the file in place.
-	const std::string temporaryPath = std::string(ATOMIC_SAVE_PATH) + ".tmp";
-	std::filesystem::create_directories(temporaryPath);
 	const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
 	const std::vector<u8> none;
 	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&width, 1));
-	CHECK(!SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
-	CHECK(error.find("cannot write") != std::string::npos);
-	CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == saved);
-	std::filesystem::remove_all(temporaryPath);
+
+	// A save that cannot finish must fail without touching the target.
+	if (CanBlockSaves())
+	{
+		SetSaveBlocked(ATOMIC_SAVE_PATH, true);
+		CHECK(!SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
+		CHECK(error.find("cannot write") != std::string::npos);
+		CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == saved);
+		SetSaveBlocked(ATOMIC_SAVE_PATH, false);
+		RemoveTemporaryFiles(ATOMIC_SAVE_FOLDER);
+	}
 
 	// With the way clear the save goes through and nothing is left beside it; the file loads and saves to the same bytes.
 	REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH, &error));
-	CHECK(!std::filesystem::exists(temporaryPath));
+	CHECK(CountEntries(ATOMIC_SAVE_FOLDER) == 1);
 	std::unique_ptr<MaterialDocument> loaded = LoadDocumentFile(registry, ATOMIC_SAVE_PATH, &error);
 	REQUIRE(loaded != nullptr);
 	const std::string written = ReadTextFile(ATOMIC_SAVE_PATH);
 	REQUIRE(SaveDocumentFile(registry, *loaded, ATOMIC_SAVE_PATH, &error));
 	CHECK(ReadTextFile(ATOMIC_SAVE_PATH) == written); // load, save, byte-compare round trip
-	std::remove(ATOMIC_SAVE_PATH);
+	std::filesystem::remove_all(ATOMIC_SAVE_FOLDER);
 }
 
 TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")

@@ -91,6 +91,8 @@ namespace editor
 		bool m_ShouldFocusRename = false;
 		char m_ScenePath[OUTLINER_PATH_CAPACITY] = "scene.json";
 		std::string m_Status;
+		std::vector<std::string> m_OwnScenePaths; // the scene files this panel loaded or saved for the model it shows
+		bool m_IsSaveConfirmPending = false; // Save would replace another file: the toolbar asks
 		bool m_HasUnsavedEdits = false; // the scene changed since it was filled, saved or loaded
 		bool m_IsLoadConfirmPending = false; // Load was pressed over unsaved edits: the toolbar asks
 		bool m_IsModelChangeWaiting = false; // another model would drop unsaved edits: the toolbar offers it
@@ -136,7 +138,12 @@ namespace editor
 	); // destroys the selected subtrees; the history is cleared (handles die)
 	bool OutlinerUndo(OutlinerPanel& panel);
 	bool OutlinerRedo(OutlinerPanel& panel);
-	bool OutlinerSave(OutlinerPanel& panel); // m_ScenePath, through reflection
+	bool OutlinerSave(OutlinerPanel& panel); // m_ScenePath, through reflection, without asking
+	// True when a file is at m_ScenePath that this panel neither loaded nor saved: a save would lose its content.
+	bool OutlinerWouldReplaceForeignFile(const OutlinerPanel& panel);
+	// The Save button: saves at once unless that would replace such a file, else only sets m_IsSaveConfirmPending and
+	// returns false.
+	bool OutlinerRequestSave(OutlinerPanel& panel);
 	bool OutlinerLoad(OutlinerPanel& panel); // replaces the scene and clears the history, without asking
 	// The Load button: loads at once when nothing is unsaved, else only sets m_IsLoadConfirmPending and returns false.
 	bool OutlinerRequestLoad(OutlinerPanel& panel);

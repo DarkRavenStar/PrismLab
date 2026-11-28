@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -57,6 +58,24 @@ namespace
 		const std::vector<u8> bytes(text.begin(), text.end());
 		return platform::WriteFileAtomically(utf8Path.c_str(), bytes);
 	}
+
+	// How many entries the folder holds: a temporary file left beside the target is one more.
+	u32 CountEntries(const std::filesystem::path& folder)
+	{
+		u32 count = 0;
+
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		{
+			static_cast<void>(entry);
+			++count;
+		}
+
+		return count;
+	}
+
+	constexpr u32 SAVES_PER_THREAD = 100;
+	constexpr size_t LONG_CONTENT_BYTES = 256 * 1024;
+	constexpr size_t SHORT_CONTENT_BYTES = 64 * 1024;
 } // namespace
 
 TEST_CASE("WriteFileAtomically creates a new file and leaves no temporary file")
@@ -65,7 +84,35 @@ TEST_CASE("WriteFileAtomically creates a new file and leaves no temporary file")
 	const std::filesystem::path target = folder.m_Path / "new.txt";
 	CHECK(Save(target, "hello") == platform::PlatformStatus::OK);
 	CHECK(ReadText(target) == "hello");
-	CHECK(!std::filesystem::exists(target.string() + platform::ATOMIC_WRITE_TEMPORARY_SUFFIX));
+	CHECK(CountEntries(folder.m_Path) == 1);
+}
+
+TEST_CASE("two threads saving one path")
+{
+	WriteTestFolder folder("prismlab_filewrite_two_threads");
+	const std::filesystem::path target = folder.m_Path / "shared.txt";
+	const std::string longContent(LONG_CONTENT_BYTES, 'a');
+	const std::string shortContent(SHORT_CONTENT_BYTES, 'b');
+	u32 longSaves = 0;
+	u32 shortSaves = 0;
+
+	// A save may be refused here (Windows, while the other thread replaces the target), so successes are counted.
+	const auto saveRepeatedly = [&target](const std::string& content, u32& successes)
+	{
+		for (u32 i = 0; i < SAVES_PER_THREAD; ++i)
+		{
+			successes += Save(target, content) == platform::PlatformStatus::OK ? 1 : 0;
+		}
+	};
+
+	std::thread other(saveRepeatedly, std::cref(shortContent), std::ref(shortSaves));
+	saveRepeatedly(longContent, longSaves);
+	other.join();
+
+	CHECK(longSaves + shortSaves > 0);
+	const std::string written = ReadText(target);
+	const bool isOneOfThem = written == longContent || written == shortContent;
+	CHECK(isOneOfThem);
 }
 
 TEST_CASE("WriteFileAtomically replaces an existing file, also with an empty content")
@@ -97,6 +144,15 @@ TEST_CASE("WriteFileAtomically onto a target that cannot be replaced keeps the o
 	WriteText(blocked / "inside.txt", "keep");
 	CHECK(Save(blocked, "new") != platform::PlatformStatus::OK);
 	CHECK(ReadText(blocked / "inside.txt") == "keep");
+	CHECK(CountEntries(folder.m_Path) == 2); // the blocked folder and the kept temporary file
+
+	const std::string utf8Path = blocked.generic_string();
+	const std::vector<u8> bytes = { 'n' };
+	CHECK(
+		platform::WriteFileAtomically(utf8Path.c_str(), bytes, platform::FailedReplaceOp::REMOVE_TEMPORARY) !=
+		platform::PlatformStatus::OK
+	);
+	CHECK(CountEntries(folder.m_Path) == 2); // this attempt left nothing behind
 }
 
 #if !PLATFORM_IS_WINDOWS

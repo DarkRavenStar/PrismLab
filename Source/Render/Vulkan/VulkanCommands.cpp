@@ -626,12 +626,24 @@ namespace render
 				return true;
 			}
 
-			// For an indexed draw: false while a failed bind left the index buffer or a vertex slot pointing at the buffer
-			// bound before it (the bind has logged why), else the descriptor sets are bound like for any draw.
+			// The bound pipeline reads a vertex slot that a failed bind left pointing at the buffer bound before it.
+			bool IsReadingBrokenVertexSlot(const VulkanDevice& vk)
+			{
+				return vk.m_GraphicsPipeline != INVALID_BINDLESS_INDEX &&
+					(vk.m_BrokenVertexSlots & vk.m_GraphicsPipelines[vk.m_GraphicsPipeline].m_VertexSlotMask) != 0;
+			}
+
+			// False while a failed bind left a vertex slot the pipeline reads broken (the bind has logged why), else the
+			// descriptor sets are bound.
+			bool PrepareDraw(Device& device)
+			{
+				return !IsReadingBrokenVertexSlot(*device.m_Vulkan) && FlushGraphicsBindings(device);
+			}
+
+			// The same for an indexed draw, which also needs the last index buffer bind to have worked.
 			bool PrepareIndexedDraw(Device& device)
 			{
-				const VulkanDevice& vk = *device.m_Vulkan;
-				return !vk.m_IsIndexBindingBroken && vk.m_BrokenVertexSlots == 0 && FlushGraphicsBindings(device);
+				return !device.m_Vulkan->m_IsIndexBindingBroken && PrepareDraw(device);
 			}
 
 			bool FlushComputeBindings(Device& device)
@@ -1514,7 +1526,7 @@ namespace render
 
 		bool VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance)
 		{
-			if (device.m_Vulkan->m_BrokenVertexSlots != 0 || !FlushGraphicsBindings(device))
+			if (!PrepareDraw(device))
 			{
 				return false;
 			}

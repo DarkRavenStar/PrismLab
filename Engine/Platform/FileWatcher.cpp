@@ -96,6 +96,7 @@ namespace
 		i32 m_WatchDescriptor = -1;
 		u32 m_DirectoryOffset = 0;
 		u32 m_DirectoryLength = 0;
+		bool m_IsSeen = true; // false during a rescan until the scan finds the directory
 	};
 #endif
 } // namespace
@@ -457,6 +458,11 @@ namespace
 			}
 		}
 
+		if (watched != nullptr)
+		{
+			watched->m_IsSeen = true;
+		}
+
 		// An unchanged path is not stored again, so that repeated scans do not grow the text block.
 		if (watched != nullptr && watched->m_DirectoryLength == relativeLength &&
 			std::memcmp(native.m_DirectoryText.m_Items + watched->m_DirectoryOffset, relativeDirectory, relativeLength) ==
@@ -592,6 +598,20 @@ namespace
 		return result;
 	}
 
+	bool HasWatchForPath(const FileWatcherNative& native, const char* relative, u32 relativeLength)
+	{
+		for (const WatchRow& row : native.m_Watches)
+		{
+			if (row.m_DirectoryLength == relativeLength &&
+				std::memcmp(native.m_DirectoryText.m_Items + row.m_DirectoryOffset, relative, relativeLength) == 0)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	const WatchRow* FindWatch(const FileWatcherNative& native, int descriptor)
 	{
 		for (const WatchRow& row : native.m_Watches)
@@ -618,6 +638,49 @@ namespace
 		}
 	}
 
+	// Ends the watch of one row. The last row takes its place.
+	void EndWatch(FileWatcherNative& native, u64 index)
+	{
+		inotify_rm_watch(native.m_InotifyDescriptor, native.m_Watches.m_Items[index].m_WatchDescriptor);
+		native.m_Watches.m_Items[index] = native.m_Watches.m_Items[native.m_Watches.m_Count - 1];
+		--native.m_Watches.m_Count;
+	}
+
+	// Scans the whole tree again, because dropped events may have hidden new and moved directories. A watch whose
+	// directory the scan does not find (moved out of the root, or no longer readable) ends: it would report under a path
+	// that is no longer its own. Only those watches end, since each ending queues an event of its own, and ending all of
+	// them could overflow the queue again.
+	PlatformStatus RescanWatches(FileWatcherNative& native)
+	{
+		for (WatchRow& row : native.m_Watches)
+		{
+			row.m_IsSeen = row.m_DirectoryLength == 0; // the root, which the scan starts from and does not add
+		}
+
+		const PlatformStatus status = AddSubtreeWatches(native, "", 0, false);
+
+		if (status != PlatformStatus::OK)
+		{
+			return status; // an unfinished scan says nothing about the directories it did not reach
+		}
+
+		u64 index = 0;
+
+		while (index < native.m_Watches.m_Count)
+		{
+			if (native.m_Watches.m_Items[index].m_IsSeen)
+			{
+				++index;
+			}
+			else
+			{
+				EndWatch(native, index);
+			}
+		}
+
+		return PlatformStatus::OK;
+	}
+
 	// After a directory is moved away its watches would keep reporting under the old path, so they end here.
 	// If it moved within the root, the IN_MOVED_TO that follows adds new watches.
 	void RemoveWatchesUnder(FileWatcherNative& native, const char* relative, u32 relativeLength)
@@ -635,9 +698,7 @@ namespace
 
 			if (isUnder)
 			{
-				inotify_rm_watch(native.m_InotifyDescriptor, row.m_WatchDescriptor);
-				native.m_Watches.m_Items[index] = native.m_Watches.m_Items[native.m_Watches.m_Count - 1];
-				--native.m_Watches.m_Count;
+				EndWatch(native, index);
 				continue;
 			}
 
@@ -684,9 +745,9 @@ namespace
 				return PlatformStatus::OK;
 			}
 
-			// The dropped events may include the creation of directories: scan again so that each of them has a watch.
-			// A directory that vanished or may no longer be read is skipped, as for a new directory below.
-			const PlatformStatus status = AddSubtreeWatches(native, "", 0, false);
+			// The dropped events may include the creation or the move of directories. A directory that vanished or may no
+			// longer be read is skipped, as for a new directory below.
+			const PlatformStatus status = RescanWatches(native);
 			const bool isSkipped =
 				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
 			return isSkipped ? PlatformStatus::OK : status;
@@ -742,9 +803,14 @@ namespace
 			return PlatformStatus::OK;
 		}
 
-		const bool isNewDirectory = (event.mask & IN_ISDIR) != 0 && (event.mask & (IN_CREATE | IN_MOVED_TO)) != 0;
+		const bool isDirectory = (event.mask & IN_ISDIR) != 0;
+		const bool isNewDirectory = isDirectory && (event.mask & (IN_CREATE | IN_MOVED_TO)) != 0;
+		// A directory skipped because it could not be read gets its watch when its attributes change. One that has a
+		// watch is left alone, so that later changes of its attributes do not report its files again.
+		const bool isUnwatchedDirectory = isDirectory && (event.mask & IN_ATTRIB) != 0 &&
+			!HasWatchForPath(native, relative, relativeLength);
 
-		if (isNewDirectory && native.m_IsRecursive)
+		if ((isNewDirectory || isUnwatchedDirectory) && native.m_IsRecursive)
 		{
 			PlatformStatus status = AddWatch(native, relative, relativeLength);
 

@@ -2196,7 +2196,13 @@ namespace editor
 				if (isSceneUnsaved)
 				{
 					const OutlinerPanel& outliner = workspace.m_OutlinerPanel;
-					ImGui::Text("Save writes the scene to %s", outliner.m_ScenePath);
+					ImGui::Text
+					(
+						OutlinerWouldReplaceForeignFile(outliner)
+							? "Save replaces the file %s, which the Outliner did not load or write."
+							: "Save writes the scene to %s",
+						outliner.m_ScenePath
+					);
 					if (outliner.m_Status.starts_with("save: ")) // the Outliner is behind this popup
 					{
 						ImGui::TextUnformatted(outliner.m_Status.c_str());

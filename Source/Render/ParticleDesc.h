@@ -12,7 +12,7 @@ namespace render
 	META_STRUCT(inspect)
 	struct ParticleDesc
 	{
-		META_PROPERTY(min = 1, max = 16777216, tooltip = "Particles in the pool")
+		META_PROPERTY(min = 1, max = 4194240, tooltip = "Particles in the pool")
 		u32 m_Capacity = 65536;
 		META_PROPERTY(ui.drag, step = 0.05f, tooltip = "World position the particles spawn around")
 		f32 m_EmitterPosition[3] = { 0.0f, 0.0f, 0.0f };

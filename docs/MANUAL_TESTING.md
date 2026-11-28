@@ -287,6 +287,9 @@ By hand, with a window (check by eye).
 10. Where the file dialog does not block the window: move a node, choose File > New: Empty and press Save.
     Leave the dialog open, press Discard in the popup, then confirm the dialog with an existing file.
     The file stays as it was, and the Log says that nothing was written.
+11. Start where `scene.json` already exists, press Add in the Outliner and then Save.
+    The Outliner offers "Replace file" and Cancel, and the file stays as it was until "Replace file" is pressed.
+    A second Save writes at once.
 
 ## Guided tour
 

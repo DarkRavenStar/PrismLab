@@ -2,6 +2,9 @@
 // The Outliner tree, drawn headless (no renderer backend): only the rows in view are submitted, and the kept lines are
 // listed again only after a change of the rows, of an open state or of the renamed node.
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 #include "doctest/doctest.h"
@@ -54,6 +57,12 @@ namespace
 			}
 		}
 		return false;
+	}
+
+	std::string ReadTextFile(const char* path)
+	{
+		std::ifstream stream(path, std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
 	}
 } // namespace
 
@@ -175,4 +184,50 @@ TEST_CASE("OutlinerRefusesModelOverUnsavedEdits")
 	REQUIRE(editor::OutlinerSave(panel));
 	CHECK(editor::OutlinerMayTakeModel(panel, "third.gltf", true));
 	std::remove(SCENE_PATH);
+}
+
+TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
+{
+	constexpr const char* FOREIGN_PATH = "outliner_replace_tests_foreign.json";
+	constexpr const char* FREE_PATH = "outliner_replace_tests_free.json";
+	constexpr const char* FOREIGN_TEXT = "somebody else's file";
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	std::filesystem::remove(FREE_PATH);
+	std::ofstream(FOREIGN_PATH, std::ios::binary | std::ios::trunc) << FOREIGN_TEXT;
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", FOREIGN_PATH);
+	editor::OutlinerAddNode(panel, {}, "mine");
+
+	// The Save button only asks: the file and the unsaved edit stay.
+	CHECK(!editor::OutlinerRequestSave(panel));
+	CHECK(panel.m_IsSaveConfirmPending);
+	CHECK(panel.m_HasUnsavedEdits);
+	CHECK(ReadTextFile(FOREIGN_PATH) == FOREIGN_TEXT);
+
+	// "Replace file". The file is then the panel's own, and Save does not ask again.
+	REQUIRE(editor::OutlinerSave(panel));
+	CHECK(!panel.m_IsSaveConfirmPending);
+	CHECK(ReadTextFile(FOREIGN_PATH) != FOREIGN_TEXT);
+	editor::OutlinerAddNode(panel, {}, "more");
+	CHECK(editor::OutlinerRequestSave(panel));
+
+	// A path without a file is written at once.
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", FREE_PATH);
+	CHECK(editor::OutlinerRequestSave(panel));
+
+	// A loaded file is the panel's own too.
+	editor::OutlinerPanel loader;
+	editor::BindOutliner(loader, { .m_Registry = &registry });
+	std::snprintf(loader.m_ScenePath, sizeof(loader.m_ScenePath), "%s", FOREIGN_PATH);
+	CHECK(editor::OutlinerWouldReplaceForeignFile(loader));
+	REQUIRE(editor::OutlinerLoad(loader));
+	CHECK(editor::OutlinerRequestSave(loader));
+
+	std::filesystem::remove(FOREIGN_PATH);
+	std::filesystem::remove(FREE_PATH);
 }

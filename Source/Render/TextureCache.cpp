@@ -261,7 +261,8 @@ namespace render
 			return false;
 		}
 		// Atomic: a crash while saving never leaves a half-written entry that the cache would then trust.
-		return platform::WriteFileAtomically(path.c_str(), bytes) == platform::PlatformStatus::OK;
+		return platform::WriteFileAtomically(path.c_str(), bytes, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
+			platform::PlatformStatus::OK;
 	}
 
 	bool ReadTextureCacheFile(const std::string& path, u64 expectedKey, CompressedTexture& texture)

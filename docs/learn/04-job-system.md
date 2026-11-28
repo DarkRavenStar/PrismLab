@@ -65,19 +65,19 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 ### The records
 
-- [`Job`](../../Engine/Jobs/JobSystem.h#L246): the 64-byte row, with a `static_assert` on its size.
+- [`Job`](../../Engine/Jobs/JobSystem.h#L247): the 64-byte row, with a `static_assert` on its size.
   The comment above [`JOB_SIZE_BYTES`](../../Engine/Jobs/JobSystem.h#L46) says why it is a fixed record.
-- [`Counter`](../../Engine/Jobs/JobSystem.h#L60): a pending count, a background count and a waiter pointer, 16 bytes.
-- [`JobSystemDesc`](../../Engine/Jobs/JobSystem.h#L211): the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md).
+- [`Counter`](../../Engine/Jobs/JobSystem.h#L61): a pending count, a background count and a waiter pointer, 16 bytes.
+- [`JobSystemDesc`](../../Engine/Jobs/JobSystem.h#L212): the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md).
 
 ### The calls
 
-- [`JobSystem`](../../Engine/Jobs/JobSystem.h#L306) is the record (public fields, free functions); [`Submit`](../../Engine/Jobs/JobSystem.h#L401) erases a lambda into a `Job`.
-- [`SubmitBlocking`](../../Engine/Jobs/JobSystem.h#L414) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
+- [`JobSystem`](../../Engine/Jobs/JobSystem.h#L307) is the record (public fields, free functions); [`Submit`](../../Engine/Jobs/JobSystem.h#L402) erases a lambda into a `Job`.
+- [`SubmitBlocking`](../../Engine/Jobs/JobSystem.h#L415) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L843).
-- [`Wait`](../../Engine/Jobs/JobSystem.h#L447) is declared here; its body is [`jobs::Wait`](../../Engine/Jobs/JobSystem.cpp#L1459).
-- [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L479) wraps [`ParallelForErased`](../../Engine/Jobs/JobSystem.cpp#L2062).
-- [`IsolationScope`](../../Engine/Jobs/JobSystem.h#L559) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+- [`Wait`](../../Engine/Jobs/JobSystem.h#L448) is declared here; its body is [`jobs::Wait`](../../Engine/Jobs/JobSystem.cpp#L1459).
+- [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L480) wraps [`ParallelForErased`](../../Engine/Jobs/JobSystem.cpp#L2062).
+- [`IsolationScope`](../../Engine/Jobs/JobSystem.h#L560) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 
@@ -115,7 +115,7 @@ Everything works without it.
 
 - On GitHub, a link ending in `#L211` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Engine/Jobs/JobSystem.h:211` from the repository root.
+- From a terminal, run `code -g Engine/Jobs/JobSystem.h:212` from the repository root.
 - A header line `// Guide: docs/learn/04-job-system.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
 

@@ -52,7 +52,8 @@ namespace jobs
 	constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
 
 	// Number of unfinished jobs in a group. The caller owns it (stack, member, pool): no shared_ptr, no allocation.
-	// It must outlive every job submitted with it, which Wait() guarantees. It reads zero exactly when all are done.
+	// It must outlive every job submitted with it, which Wait() guarantees. When several threads or jobs wait on one
+	// counter, it must outlive every one of those Wait calls. It reads zero exactly when all are done.
 	// DOD: two counts and a waiter pointer, no ownership logic; SubmitJob adds one per job, RunJob subtracts it on return.
 	// Inline mode never increments it, so it always reads "done" there.
 	// JobWaitType::SUSPEND_FIBER only: a fiber parked in Wait() adds COUNTER_WAITER_BIT to m_PendingCount and leaves

@@ -140,6 +140,7 @@ namespace render
 			VkPipelineLayout m_Layout = VK_NULL_HANDLE;
 			u32 m_SetLayouts[COMPAT_SET_COUNT] = {}; // indices into VulkanDevice::m_SetLayouts
 			SetLayoutKey m_SetKeys[COMPAT_SET_COUNT];
+			u32 m_VertexSlotMask = 0; // one bit per vertex buffer slot the pipeline reads
 			bool m_IsBindless = false;
 		};
 

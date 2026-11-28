@@ -118,6 +118,25 @@ namespace
 		panel.m_Status = text;
 	}
 
+	std::filesystem::path ScenePathOf(const editor::OutlinerPanel& panel) // m_ScenePath is UTF-8
+	{
+		return std::filesystem::path(reinterpret_cast<const char8_t*>(panel.m_ScenePath));
+	}
+
+	bool IsOwnScenePath(const editor::OutlinerPanel& panel)
+	{
+		return std::find(panel.m_OwnScenePaths.begin(), panel.m_OwnScenePaths.end(), panel.m_ScenePath) !=
+			panel.m_OwnScenePaths.end();
+	}
+
+	void RememberOwnScenePath(editor::OutlinerPanel& panel)
+	{
+		if (!IsOwnScenePath(panel))
+		{
+			panel.m_OwnScenePaths.emplace_back(panel.m_ScenePath);
+		}
+	}
+
 	const char* ResultText(scene::SceneResult result)
 	{
 		switch (result)
@@ -355,7 +374,7 @@ namespace
 		ImGui::SameLine();
 		if (ImGui::Button("Save"))
 		{
-			editor::OutlinerSave(panel);
+			editor::OutlinerRequestSave(panel);
 		}
 		ImGui::SameLine();
 		if (!panel.m_IsLoadConfirmPending)
@@ -383,8 +402,23 @@ namespace
 		{
 			panel.m_IsModelChangeAllowed = true;
 		}
+		if (panel.m_IsSaveConfirmPending)
+		{
+			if (ImGui::Button("Replace file"))
+			{
+				editor::OutlinerSave(panel);
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Cancel##save"))
+			{
+				panel.m_IsSaveConfirmPending = false;
+			}
+		}
 		ImGui::SetNextItemWidth(-1.0f);
-		ImGui::InputText("##path", panel.m_ScenePath, sizeof(panel.m_ScenePath));
+		if (ImGui::InputText("##path", panel.m_ScenePath, sizeof(panel.m_ScenePath)))
+		{
+			panel.m_IsSaveConfirmPending = false; // the question was about the path before this change
+		}
 	}
 
 	void HandleShortcuts(editor::OutlinerPanel& panel)
@@ -485,10 +519,12 @@ namespace editor
 		panel.m_Active = {};
 		panel.m_Renaming = {};
 		panel.m_ModelKey = key;
+		panel.m_OwnScenePaths.clear(); // those files hold another model's scene: Save asks before replacing one
 		panel.m_ModelInstanceCount = static_cast<u32>(model.m_Instances.size());
 		panel.m_TransformVersionSent = 0;
 		panel.m_HasUnsavedEdits = false;
 		panel.m_IsLoadConfirmPending = false;
+		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
 		panel.m_IsModelChangeAllowed = false;
 		panel.m_Status = "scene from " + (key.empty() ? std::string("the built-in model") : key);
@@ -618,17 +654,35 @@ namespace editor
 			panel.m_Status = "save: " + error;
 			return false;
 		}
+		RememberOwnScenePath(panel);
 		panel.m_HasUnsavedEdits = false;
 		panel.m_IsLoadConfirmPending = false;
+		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
 		panel.m_IsModelChangeAllowed = false;
 		// The full path: a relative one lands in the working directory, wherever that is.
 		std::error_code pathError;
-		const std::filesystem::path scenePath(reinterpret_cast<const char8_t*>(panel.m_ScenePath));
-		const std::u8string fullPath = std::filesystem::absolute(scenePath, pathError).u8string();
+		const std::u8string fullPath = std::filesystem::absolute(ScenePathOf(panel), pathError).u8string();
 		panel.m_Status = std::string("saved ") +
 			(pathError ? panel.m_ScenePath : reinterpret_cast<const char*>(fullPath.c_str()));
 		return true;
+	}
+
+	bool OutlinerWouldReplaceForeignFile(const OutlinerPanel& panel)
+	{
+		std::error_code ignored; // a path that cannot be looked at counts as free: the save then reports why it fails
+		return !IsOwnScenePath(panel) && std::filesystem::exists(ScenePathOf(panel), ignored);
+	}
+
+	bool OutlinerRequestSave(OutlinerPanel& panel)
+	{
+		if (OutlinerWouldReplaceForeignFile(panel))
+		{
+			panel.m_IsSaveConfirmPending = true;
+			panel.m_IsLoadConfirmPending = false; // one question at a time
+			return false;
+		}
+		return OutlinerSave(panel);
 	}
 
 	bool OutlinerLoad(OutlinerPanel& panel)
@@ -643,8 +697,10 @@ namespace editor
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
 		panel.m_Active = {};
 		panel.m_Renaming = {};
+		RememberOwnScenePath(panel);
 		panel.m_HasUnsavedEdits = false;
 		panel.m_IsLoadConfirmPending = false;
+		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
 		panel.m_IsModelChangeAllowed = false;
 		panel.m_Status = std::string("loaded ") + panel.m_ScenePath;
@@ -657,6 +713,7 @@ namespace editor
 		if (panel.m_HasUnsavedEdits)
 		{
 			panel.m_IsLoadConfirmPending = true;
+			panel.m_IsSaveConfirmPending = false; // one question at a time
 			return false;
 		}
 		return OutlinerLoad(panel);

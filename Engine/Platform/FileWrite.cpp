@@ -2,6 +2,7 @@
 // Atomic file replacement (see FileWrite.h). Windows uses the wide API with UTF-8 paths; everything else uses stdio and rename.
 #include "Platform/FileWrite.h"
 
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <string>
@@ -21,6 +22,26 @@
 namespace
 {
 	using platform::PlatformStatus;
+
+	// Numbers the saves of this process, so that two threads saving one path never share a temporary file.
+	std::atomic<u32> s_TemporarySequence = 0;
+
+	u32 GetProcessNumber()
+	{
+#if PLATFORM_IS_WINDOWS
+		return static_cast<u32>(GetCurrentProcessId());
+#else
+		return static_cast<u32>(getpid());
+#endif
+	}
+
+	// `<target>.<process id>-<sequence><suffix>`: no other save, in this or another process, writes to the same name.
+	std::string MakeTemporaryPath(const std::string& target)
+	{
+		const u32 sequence = s_TemporarySequence.fetch_add(1, std::memory_order_relaxed);
+		return target + '.' + std::to_string(GetProcessNumber()) + '-' + std::to_string(sequence) +
+			platform::ATOMIC_WRITE_TEMPORARY_SUFFIX;
+	}
 
 	// Maps the errno of a failed open to the module's status values.
 	PlatformStatus StatusFromOpenError(int error)
@@ -129,14 +150,14 @@ namespace
 
 namespace platform
 {
-	PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes)
+	PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes, FailedReplaceOp failedReplace)
 	{
 		if (path == nullptr || path[0] == '\0')
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 		const std::string target = path;
-		const std::string temporary = target + ATOMIC_WRITE_TEMPORARY_SUFFIX;
+		const std::string temporary = MakeTemporaryPath(target);
 		std::FILE* file = OpenForWrite(temporary);
 		if (file == nullptr)
 		{
@@ -153,11 +174,14 @@ namespace platform
 			RemoveFile(temporary);
 			return PlatformStatus::IO_ERROR;
 		}
-		return ReplaceTarget
-		(
-			temporary,
-			target
-		); // on failure the temporary file stays: it holds the only copy of the new content
+		const PlatformStatus replaced = ReplaceTarget(temporary, target);
+
+		if (replaced != PlatformStatus::OK && failedReplace == FailedReplaceOp::REMOVE_TEMPORARY)
+		{
+			RemoveFile(temporary);
+		}
+
+		return replaced;
 	}
 
 	PlatformStatus WriteFileAtomically(const char* path, std::string_view text)

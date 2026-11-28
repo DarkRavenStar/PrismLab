@@ -9,6 +9,10 @@
 #include <string>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 #include "doctest/doctest.h"
 
 #include "Jobs/JobSystem.h"
@@ -623,6 +627,71 @@ TEST_CASE("NodeRecordRoundTripsThroughJson")
 	CHECK((!back.m_IsVisible && back.m_ModelInstance == 3 && back.m_SourceNode == NO_LINK));
 }
 
+namespace
+{
+	// A save makes a new temporary file and renames it over the target. Windows refuses to replace a read-only file;
+	// other systems refuse a new file in a folder without write permission.
+	void SetSaveBlocked(const std::filesystem::path& target, bool isBlocked)
+	{
+#if defined(_WIN32)
+		const std::filesystem::path& locked = target;
+#else
+		const std::filesystem::path locked = target.parent_path();
+#endif
+		const std::filesystem::perms writeBits = std::filesystem::perms::owner_write |
+			std::filesystem::perms::group_write | std::filesystem::perms::others_write;
+		std::error_code ignored; // nothing to unlock before the first save
+		std::filesystem::permissions
+		(
+			locked,
+			writeBits,
+			isBlocked ? std::filesystem::perm_options::remove : std::filesystem::perm_options::add,
+			ignored
+		);
+	}
+
+	bool CanBlockSaves()
+	{
+#if defined(_WIN32)
+		return true;
+#else
+		return geteuid() != 0; // root writes in spite of the permissions
+#endif
+	}
+
+	// A refused rename keeps its temporary file; the test removes it before it counts what a good save leaves.
+	void RemoveTemporaryFiles(const std::filesystem::path& folder)
+	{
+		std::vector<std::filesystem::path> temporaryFiles;
+
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		{
+			if (entry.path().extension() == ".tmp")
+			{
+				temporaryFiles.push_back(entry.path());
+			}
+		}
+
+		for (const std::filesystem::path& temporaryFile : temporaryFiles)
+		{
+			std::filesystem::remove(temporaryFile);
+		}
+	}
+
+	u32 CountEntries(const std::filesystem::path& folder)
+	{
+		u32 count = 0;
+
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		{
+			static_cast<void>(entry);
+			++count;
+		}
+
+		return count;
+	}
+} // namespace
+
 TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 {
 	SceneRegistry registry;
@@ -636,14 +705,19 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 	CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", &error));
 	CHECK(!error.empty());
 
-	// The save goes through a temporary file: when that file cannot be made, the old scene file stays as it was.
-	// Each backend's test executable gets its own file: ctest runs prismlab_scene_tests and prismlab_scene_on_entities_tests in
-	// parallel in the same folder, and a shared name made one fail with "File exists" on the other's temporary file.
+	// The save goes through a temporary file: when it cannot finish, the old scene file stays as it was.
+	// Each backend's test executable gets its own folder: ctest runs prismlab_scene_tests and
+	// prismlab_scene_on_entities_tests in parallel in the same working directory.
 #if defined(SCENE_TESTS_BACKEND_ENTITIES)
-	const char* const path = "scene_tests_atomic_entities.json";
+	const char* const folder = "scene_tests_atomic_entities";
+	const char* const path = "scene_tests_atomic_entities/scene.json";
 #else
-	const char* const path = "scene_tests_atomic.json";
+	const char* const folder = "scene_tests_atomic";
+	const char* const path = "scene_tests_atomic/scene.json";
 #endif
+	SetSaveBlocked(path, false); // a run that stopped half way may have left it blocked
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder);
 	REQUIRE(SaveSceneFile(scene, registry.m_Registry, path, &error));
 	std::string saved;
 	{
@@ -657,9 +731,15 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 		}
 		std::fclose(file);
 	}
-	const std::string temporaryPath = std::string(path) + ".tmp";
-	std::filesystem::create_directories(temporaryPath);
 	CreateNode(scene, { .m_Name = "second" });
+
+	if (!CanBlockSaves())
+	{
+		std::filesystem::remove_all(folder);
+		return;
+	}
+
+	SetSaveBlocked(path, true);
 	CHECK(!SaveSceneFile(scene, registry.m_Registry, path, &error));
 	std::string after;
 	{
@@ -674,8 +754,12 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 		std::fclose(file);
 	}
 	CHECK(after == saved);
-	std::filesystem::remove_all(temporaryPath);
-	std::remove(path);
+	SetSaveBlocked(path, false);
+	RemoveTemporaryFiles(folder);
+
+	REQUIRE(SaveSceneFile(scene, registry.m_Registry, path, &error));
+	CHECK(CountEntries(folder) == 1);
+	std::filesystem::remove_all(folder);
 }
 
 // ------------------------------------------------------------------------------------------------ history

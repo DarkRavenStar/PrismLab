@@ -86,7 +86,7 @@ struct Token
 // [file.layout] include/ and src/ are merged.
 //   A module is one folder holding its headers and sources side by side.
 //   Example: Render/TextureCache.h and Render/TextureCache.cpp.
-//   Tests and benchmarks live in tests/ and bench/ below it.
+//   Tests and benchmarks live in Tests/ and Bench/ below it.
 // Checked by: review.
 
 // [file.header] The first line of a file is a comment with its repository path, the second a one-sentence summary.
