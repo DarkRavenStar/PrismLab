@@ -70,8 +70,12 @@ namespace
 	constexpr f32 PLANE_SHIFT = 4.0f * PLANE_ROUNDING_MARGIN;
 	constexpr u32 PLANE_SHIFT_TRIES = 64;
 
-	// True when a live row's sphere is within the margin of just touching `plane` (normal x, y, z and distance).
-	bool HasSphereTouchingPlane(const InstanceTable& instances, const f32 (&plane)[4])
+	constexpr u32 FRUSTUM_PLANE_COUNT = 6;
+	constexpr u32 NO_TOUCHING_ROW = ~0u;
+
+	// The first live row whose sphere is within the margin of just touching `plane` (normal x, y, z and distance), else
+	// NO_TOUCHING_ROW.
+	u32 FindSphereTouchingPlane(const InstanceTable& instances, const f32 (&plane)[4])
 	{
 		for (u32 row = 0; row < InstanceRowCount(instances); ++row)
 		{
@@ -80,10 +84,33 @@ namespace
 			if (instances.m_PassMask[row] != 0 &&
 				std::abs(distance + instances.m_BoundsRadius[row]) < PLANE_ROUNDING_MARGIN)
 			{
-				return true;
+				return row;
 			}
 		}
-		return false;
+		return NO_TOUCHING_ROW;
+	}
+
+	// Steps each plane of `frustum` outwards until no sphere just touches it: float rounding must not decide a row of an
+	// exact comparison. A plane that is still touched after PLANE_SHIFT_TRIES steps fails the test, naming plane and row.
+	void MovePlanesOffTouchingSpheres(const InstanceTable& instances, core::Frustum& frustum)
+	{
+		bool isClear = true;
+		for (u32 plane = 0; plane < FRUSTUM_PLANE_COUNT; ++plane)
+		{
+			f32 (&values)[4] = frustum.m_Planes[plane];
+			u32 row = FindSphereTouchingPlane(instances, values);
+			for (u32 attempt = 0; attempt < PLANE_SHIFT_TRIES && row != NO_TOUCHING_ROW; ++attempt)
+			{
+				values[3] += PLANE_SHIFT;
+				row = FindSphereTouchingPlane(instances, values);
+			}
+			if (row != NO_TOUCHING_ROW)
+			{
+				std::printf("    the sphere of row %u still just touches plane %u\n", row, plane);
+				isClear = false;
+			}
+		}
+		Check(isClear, "no sphere just touches a frustum plane");
 	}
 
 	// One occlusion frame without drawing: phase 1, phase 2, then the history kernel; `out` holds the two output sets.
@@ -212,16 +239,8 @@ namespace
 	)
 	{
 		CullView narrowView = view;
-		f32 (&movedPlane)[4] = narrowView.m_Frustum.m_Planes[LEFT_PLANE];
-		movedPlane[3] = 0.0f; // the left plane moved from the eye to the lattice's centre
-		// Stepped on until no sphere just touches it: float rounding must not decide a row of an exact comparison.
-		for (u32 attempt = 0;
-			 attempt < PLANE_SHIFT_TRIES && HasSphereTouchingPlane(scene.m_Instances, movedPlane);
-			 ++attempt)
-		{
-			movedPlane[3] += PLANE_SHIFT;
-		}
-		Check(!HasSphereTouchingPlane(scene.m_Instances, movedPlane), "no sphere just touches the moved plane");
+		narrowView.m_Frustum.m_Planes[LEFT_PLANE][3] = 0.0f; // the left plane moved from the eye to the lattice's centre
+		MovePlanesOffTouchingSpheres(scene.m_Instances, narrowView.m_Frustum);
 		std::vector<u32> allRows;
 		std::vector<u32> narrowRows;
 		CullInstances(scene.m_Instances, view, allRows);
@@ -520,8 +539,9 @@ int main(int argc, char** argv)
 	std::printf("GPU culling on %s, %u instances\n", GetBackendName(device), instanceCount);
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = instanceCount }, 16.0f / 9.0f);
-	const CullView view =
+	CullView view =
 		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	MovePlanesOffTouchingSpheres(scene.m_Instances, view.m_Frustum); // before every comparison that uses this view
 
 	// CPU reference: visible rows in row order, grouped by mesh.
 	std::vector<u32> cpuRows;

@@ -3,8 +3,7 @@
 //
 // Why our own recorder still exists next to Tracy: Tracy keeps its data in a viewer or tracy-capture process, reached
 // over a socket, so a test or a benchmark cannot ask it "how long did each job take" from inside the process. The
-// recorder is that answer and nothing more: zone durations in a flat array, summarised on request. The Chrome-trace
-// JSON writer that used to live here is gone; Tracy's timeline replaces it.
+// recorder provides only that: zone durations in a flat array, summarised on request. Timelines come from Tracy.
 #include "Profile/Profile.h"
 
 #include <algorithm>

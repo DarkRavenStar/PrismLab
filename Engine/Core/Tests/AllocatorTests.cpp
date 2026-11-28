@@ -92,9 +92,9 @@ TEST_CASE("PageAllocatorRefusesSizesThatWrapWhenRoundedToPages")
 
 TEST_CASE("AllocationSizesBeyondSizeTAreRejected")
 {
-	// On a 32-bit build a size such as 4 GiB + 4 used to pass the u64 overflow guard and then be truncated to 4 bytes by the
-	// backend's size_t cast. The 64-bit host cannot reach that case, so it checks the limit and the typed helpers' guard;
-	// the 32-bit case runs where size_t is 32 bits.
+	// On a 32-bit build a size such as 4 GiB + 4 could pass a u64-only overflow guard and then be truncated to 4 bytes
+	// by the backend's size_t cast. The 64-bit host cannot reach that case, so it checks the limit and the typed
+	// helpers' guard; the 32-bit case runs where size_t is 32 bits.
 	CHECK(MAX_ALLOCATION_BYTES == static_cast<u64>(~size_t{ 0 }));
 	Allocator heap = HeapAllocator();
 	CHECK(AllocateArray<u32>(heap, MAX_ALLOCATION_BYTES / sizeof(u32) + 1) == nullptr);

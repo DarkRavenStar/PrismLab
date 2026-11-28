@@ -5,8 +5,9 @@ add_library(engine_core STATIC Log.cpp Assert.cpp Arena.cpp SlotTable.cpp
 add_library(engine::core ALIAS engine_core)
 target_include_directories(engine_core PUBLIC ..)
 target_compile_features(engine_core PUBLIC cxx_std_20)
-# Teaching and measuring code with no caller in the applications (Core/README.md, "Used by"): stack and block allocators, the
-# fixed-capacity pools, the string pool and the byte-counting allocator. Only tests and benchmarks link it; engine::core does not.
+# Example and benchmark code with no caller in the applications (Core/README.md, "Used by"): stack and block allocators,
+# the fixed-capacity pools, the string pool and the byte-counting allocator. Only tests and benchmarks link it;
+# engine::core does not.
 add_library(engine_core_study STATIC Study/StackAllocator.cpp Study/BlockPool.cpp Study/StringPool.cpp Study/TrackingAllocator.cpp)
 add_library(engine::core_study ALIAS engine_core_study)
 target_link_libraries(engine_core_study PUBLIC engine::core)

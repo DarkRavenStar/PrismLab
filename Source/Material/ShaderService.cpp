@@ -60,9 +60,9 @@ namespace material
 		};
 
 #ifdef _WIN32
-		// The environment of this process with `folder` put in front of PATH, as the double-NUL-terminated block CreateProcess takes. Only
-		// the child sees it: the PATH of this process is not touched (it used to be edited with SDL_setenv_unsafe, which other threads may
-		// be reading).
+		// The environment of this process with `folder` put in front of PATH, as the double-NUL-terminated block
+		// CreateProcess takes. Only the child sees it: the PATH of this process is not touched (editing it, as
+		// SDL_setenv_unsafe does, is unsafe while other threads may be reading it).
 		std::vector<char> EnvironmentBlockWithPathFirst(const std::string& folder)
 		{
 			std::vector<char> block;

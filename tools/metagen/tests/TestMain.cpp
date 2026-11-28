@@ -790,7 +790,7 @@ namespace
 	}
 
 	// Only R, u8R, uR, UR and LR open a raw string. An identifier that merely ends in R (BAR"x") is an identifier followed
-	// by an ordinary string; it used to start a raw string and search the rest of the file for '('.
+	// by an ordinary string; it must not start a raw string (which would search the rest of the file for '(').
 	void TestRawStringPrefixes()
 	{
 		const metagen::LexResult plain = metagen::Tokenize("int BAR\"x\"; int y;", false);

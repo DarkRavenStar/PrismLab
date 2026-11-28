@@ -344,6 +344,20 @@ namespace
 		}
 	}
 
+	// Keeps the next button on the row of the last one when it fits there; in a narrow dock it starts a new row.
+	void SameLineIfButtonFits(const char* label)
+	{
+		const ImGuiStyle& style = ImGui::GetStyle();
+		// The cursor already stands at the start of the next row, so this is the right edge of the window's content.
+		const f32 rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+		const f32 buttonWidth = ImGui::CalcTextSize(label, nullptr, true).x + style.FramePadding.x * 2.0f;
+
+		if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + buttonWidth <= rightEdge)
+		{
+			ImGui::SameLine();
+		}
+	}
+
 	void DrawToolbar(editor::OutlinerPanel& panel)
 	{
 		ImGui::BeginDisabled(!scene::CanUndo(panel.m_History));
@@ -352,31 +366,31 @@ namespace
 			editor::OutlinerUndo(panel);
 		}
 		ImGui::EndDisabled();
-		ImGui::SameLine();
+		SameLineIfButtonFits("Redo");
 		ImGui::BeginDisabled(!scene::CanRedo(panel.m_History));
 		if (ImGui::Button("Redo"))
 		{
 			editor::OutlinerRedo(panel);
 		}
 		ImGui::EndDisabled();
-		ImGui::SameLine();
+		SameLineIfButtonFits("Add");
 		if (ImGui::Button("Add"))
 		{
 			std::vector<NodeHandle> selection;
 			scene::CollectSelection(panel.m_Scene, selection);
 			editor::OutlinerAddNode(panel, selection.empty() ? NodeHandle{} : selection.front(), "New node");
 		}
-		ImGui::SameLine();
+		SameLineIfButtonFits("Delete");
 		if (ImGui::Button("Delete"))
 		{
 			editor::OutlinerDeleteSelection(panel);
 		}
-		ImGui::SameLine();
+		SameLineIfButtonFits("Save");
 		if (ImGui::Button("Save"))
 		{
 			editor::OutlinerRequestSave(panel);
 		}
-		ImGui::SameLine();
+		SameLineIfButtonFits(panel.m_IsLoadConfirmPending ? "Discard and load" : "Load");
 		if (!panel.m_IsLoadConfirmPending)
 		{
 			if (ImGui::Button("Load"))
@@ -391,7 +405,7 @@ namespace
 				panel.m_IsLoadConfirmPending = false;
 				editor::OutlinerLoad(panel);
 			}
-			ImGui::SameLine();
+			SameLineIfButtonFits("Cancel");
 			if (ImGui::Button("Cancel"))
 			{
 				panel.m_IsLoadConfirmPending = false;
@@ -408,7 +422,7 @@ namespace
 			{
 				editor::OutlinerSave(panel);
 			}
-			ImGui::SameLine();
+			SameLineIfButtonFits("Cancel##save");
 			if (ImGui::Button("Cancel##save"))
 			{
 				panel.m_IsSaveConfirmPending = false;

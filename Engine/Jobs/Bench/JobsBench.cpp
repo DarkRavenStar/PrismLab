@@ -33,7 +33,7 @@ namespace
 // Per-thread counters for tiny-own, one cache line each so the job body touches no shared line.
 #if defined(_MSC_VER)
 #pragma warning(push)
-#pragma warning(disable : 4324)  // "structure was padded due to alignment specifier": the padding is the point
+#pragma warning(disable : 4324)  // "structure was padded due to alignment specifier": the padding is intentional
 #endif
 	struct alignas(jobs::CACHE_LINE_BYTES) PaddedJobCounter
 	{

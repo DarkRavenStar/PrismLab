@@ -915,7 +915,7 @@ namespace editor
 				ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND),
 				6.0f
 			);
-			const char* title = "none";
+			const char* title = "no active node";
 			if (slot.m_TextureId != 0 && slot.m_Width > 0 && slot.m_Height > 0)
 			{
 				// letterbox: keep the aspect ratio, centre the image
@@ -963,7 +963,7 @@ namespace editor
 								  encode(material->m_BaseColor[1]),
 								  encode(material->m_BaseColor[2]),
 								  1.0f };
-					title = material->m_IsOk ? "material result" : "material (last good compile)";
+					title = MaterialPreviewTitle(*material);
 				}
 				const ImVec2 center(origin.x + available.x * 0.5f, origin.y + available.y * 0.5f);
 				const f32 radius = std::max(std::min(available.x, available.y) * 0.36f, 10.0f);
@@ -2616,8 +2616,9 @@ namespace editor
 					(
 						workspace,
 						LogLevel::ERR,
-						"Material does not compile: %u diagnostic(s), showing the last good result",
-						material->m_ErrorCount
+						"Material does not compile: %u diagnostic(s)%s",
+						material->m_ErrorCount,
+						HasGoodCompile(*material) ? ", showing the last good result" : ""
 					);
 				}
 				workspace.m_LastCompileVersion = material->m_Version;

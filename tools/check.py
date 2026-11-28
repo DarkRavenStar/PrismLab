@@ -221,7 +221,7 @@ def build_preset(preset, config):
 
 
 def config_problem(preset, config):
-    """None when the preset can serve --config, else why not (it used to build Debug and then look for Release binaries)."""
+    """None when the preset can serve --config, else why not."""
     if config == "Debug" or (preset == "msvc" and config == "Release"):
         return None
     return f"{preset} has no {config} build and test preset (only Debug, and Release for msvc): leave out --config"

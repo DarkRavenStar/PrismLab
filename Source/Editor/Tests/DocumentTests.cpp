@@ -352,6 +352,48 @@ TEST_CASE("TwoMaterialDocumentsNeverShareAResultVersion")
 	CHECK(first->Material()->m_Version != second->Material()->m_Version);
 }
 
+TEST_CASE("PreviewTitleNamesALastGoodCompileOnlyWhenThereIsOne")
+{
+	REQUIRE(IsMaterialSceneAvailable());
+	// The scene whose output was never linked has not compiled once.
+	const std::unique_ptr<IDocument> unlinked = MakeMaterialScene("pbr_error");
+	REQUIRE(unlinked != nullptr);
+	unlinked->Update();
+	REQUIRE(!unlinked->Material()->m_IsOk);
+	CHECK(!HasGoodCompile(*unlinked->Material()));
+	CHECK(std::string(MaterialPreviewTitle(*unlinked->Material())) == "material (does not compile)");
+
+	const std::unique_ptr<MaterialDocument> document = MakePbr();
+	REQUIRE(document != nullptr);
+	document->Update();
+	REQUIRE(document->Material()->m_IsOk);
+	CHECK(std::string(MaterialPreviewTitle(*document->Material())) == "material result");
+
+	// Unlink the material output (the scene's active node): the compile fails and the earlier result stays.
+	const ui::GraphView view = document->View();
+	u32 outputLink = static_cast<u32>(view.m_Links.size());
+	for (const ui::NodeRow& node : view.m_Nodes)
+	{
+		if ((node.m_Flags & ui::NODE_ACTIVE) == 0)
+		{
+			continue;
+		}
+		const u32 socketEnd = node.m_FirstSocket + node.m_OutputCount + node.m_InputCount;
+		for (u32 link = 0; link < view.m_Links.size(); ++link)
+		{
+			if (view.m_Links[link].m_ToSocket >= node.m_FirstSocket && view.m_Links[link].m_ToSocket < socketEnd)
+			{
+				outputLink = link;
+			}
+		}
+	}
+	REQUIRE(outputLink < view.m_Links.size());
+	document->Disconnect(outputLink);
+	document->Update();
+	REQUIRE(!document->Material()->m_IsOk);
+	CHECK(std::string(MaterialPreviewTitle(*document->Material())) == "material (last good compile)");
+}
+
 TEST_CASE("MockDocumentAppliesFieldEdits")
 {
 	std::unique_ptr<IDocument> mock = MakeSceneWithBackend("showcase", false);
@@ -512,7 +554,7 @@ TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 	REQUIRE(!good.m_Links.empty());
 	std::string error;
 
-	// A second link into an input that already has one used to load as "OK" with the last link winning.
+	// A second link into an input that already has one must not load as "OK" with the last link winning.
 	DocumentFile doubled = good;
 	DocumentLink extra = good.m_Links[0];
 	extra.m_FromNode = (extra.m_FromNode + 1) % static_cast<u32>(good.m_Nodes.size());

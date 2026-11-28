@@ -76,8 +76,8 @@ Things to try on any scene:
 | middle-button drag (or two fingers on a touch screen) | pan |
 | left-drag on empty canvas | box select; left-drag a node moves it |
 | drag from a socket and drop on empty canvas | the Inspector text says this creates a connected node; the half-way drag is [demo_link.png](screenshots/demo_link.png) |
-| `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node, command palette ([palette.png](screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
-| type in the Library search box | the list filters ([search.png](screenshots/search.png)) |
+| `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node (typing in its popup filters the node types: [search.png](screenshots/search.png)), command palette ([palette.png](screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
+| type in the Library search box | the list filters |
 | click a node | the Inspector (right) shows its inputs, edit a value there and watch the node card |
 | Ctrl+click the node width in the Inspector, type 100000, press Enter | the value stays inside its range and becomes 480 |
 | View menu | Minimap, Grid, zoom controls; "Reset panel layout" restores the docking layout |
@@ -94,7 +94,7 @@ python -I tools/scene_screenshots.py --compilers window,linux-gcc
 The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
 Open the PNG and compare it with [showcase.png](screenshots/showcase.png).
 `tools/scene_screenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
-Interaction demos. The app fakes the pointer for one frame, so no input injection is needed. Compare each result with its committed picture:
+Interaction demos. The app fakes the pointer for one frame, so no input injection is needed. Compare each result with its committed picture.
 
 ```
 build\window\bin\Debug\prismlab_editor.exe --demo link  --screenshot build\screenshots\m_link.png  --after 20  # demo_link.png
@@ -190,6 +190,8 @@ Pictures:
 - [android_showcase.png](screenshots/android_showcase.png) is the view before.
 - [android_showcase_touch.png](screenshots/android_showcase_touch.png) is the view after the pinch and drag. It shows 165 percent, and the zoom comes from SDL's own pinch event.
 
+Both Android pictures come from an earlier build, so their compile chip and panels differ from what the program shows now.
+
 The log is `build/android-logs/logcat-x86_64.txt`.
 arm64: `python -I tools/android.py build --abi arm64-v8a` builds the APK. The script runs only x86_64 on the emulator, so the arm64 APK has not been run.
 Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
@@ -203,7 +205,7 @@ wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build
 
 Expect two PASS rows, because tests and smoke run in Linux.
 Then expect `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`.
-The picture matches [linux_showcase.png](screenshots/linux_showcase.png), which looks the same as the Windows one but is rendered by the Linux build.
+[linux_showcase.png](screenshots/linux_showcase.png) is this scene rendered by an earlier Linux build, so its compile chip, tabs and left side differ from what the program shows now.
 The `pbr` scene rendered in WSL is [linux_pbr.png](screenshots/linux_pbr.png).
 `python -I tools/scene_screenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 A first build in WSL takes about 2 to 3 minutes.

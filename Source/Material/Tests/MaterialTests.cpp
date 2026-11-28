@@ -189,8 +189,8 @@ namespace
 		return text;
 	}
 
-	// Compares with Tests/Golden/<name>. A missing golden FAILS (a deleted file used to be rewritten from the current output and
-	// pass, so a regression could never show). MATERIAL_UPDATE_GOLDEN=1 rewrites the files, but never under ctest (which sets
+	// Compares with Tests/Golden/<name>. A missing golden FAILS (rewriting a deleted file from the current output would
+	// hide a regression). MATERIAL_UPDATE_GOLDEN=1 rewrites the files, but never under ctest (which sets
 	// DASHBOARD_TEST_FROM_CTEST for every test process): the update is a deliberate run by hand, reviewed in the diff.
 	bool MatchesGolden(const char* name, const std::string& text)
 	{

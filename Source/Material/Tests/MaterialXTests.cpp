@@ -60,8 +60,8 @@ namespace
 		return ReadText(fs::path(PRISMLAB_MATERIAL_TEST_DIRECTORY) / "Mtlx" / name);
 	}
 
-	// Compares with Tests/Golden/<name>. A missing golden FAILS (a deleted file used to be rewritten from the current output and
-	// pass, so a regression could never show). MATERIAL_UPDATE_GOLDEN=1 rewrites the files, but never under ctest (which sets
+	// Compares with Tests/Golden/<name>. A missing golden FAILS (rewriting a deleted file from the current output would
+	// hide a regression). MATERIAL_UPDATE_GOLDEN=1 rewrites the files, but never under ctest (which sets
 	// DASHBOARD_TEST_FROM_CTEST for every test process): the update is a deliberate run by hand, reviewed in the diff.
 	bool MatchesGolden(const char* name, const std::string& text)
 	{
@@ -532,7 +532,7 @@ TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 	}
 }
 
-// A boolean reads as 0 or 1 (it used to warn "cannot be read"); nan, inf, hex floats and trailing text are not numbers.
+// A boolean reads as 0 or 1 (without a warning); nan, inf, hex floats and trailing text are not numbers.
 TEST_CASE("ImportReadsBooleansAndRejectsNonFiniteNumbers")
 {
 	auto importMetalness = [](const char* type, const char* value, MaterialDescription& d, Report& report)
@@ -679,9 +679,9 @@ TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")
 	}
 }
 
-// What the importer used to drop without a word: inputs no import step reads (an image's
+// What the importer must report: inputs no import step reads (an image's
 // `default`, a third input on a two-input node, a surfacematerial's `displacementshader`), an output name the node does
-// not have, a texture slot past the last one, a second node with an existing name. Each is a WARNING now, and what is kept
+// not have, a texture slot past the last one, a second node with an existing name. Each is a WARNING, and what is kept
 // survives an export and a second import unchanged and without warnings.
 TEST_CASE("ImportReportsWhatItDropsAndTheRestRoundTrips")
 {

@@ -203,7 +203,7 @@ Two-phase occlusion on top of the GPU-driven tier (`renderer.m_Occlusion.m_IsEna
 4. `UpdateHistory` re-tests every instance with the final pyramid and stores the result for the next frame.
    It also counts frustum-visible and hidden instances for the statistics.
 
-Why it is conservative: an instance is dropped only when it is behind depth that this frame's phase 1 really drew.
+Why it is conservative: an instance is dropped only when it is behind depth that this frame's phase 1 drew.
 So a camera that moved or an object that appeared cannot make it disappear wrongly.
 The history decides only how much work phase 1 and phase 2 share.
 The first frame has an empty history.

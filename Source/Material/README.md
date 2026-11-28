@@ -181,7 +181,7 @@ On export, a node kind without a mapping gives a warning, and the written docume
 On import, an unsupported node, input or value gives a warning that names it. The input it fed stays at its default.
 These are warnings too:
 - an input of an imported node that no import step reads (an image's `default` or `layer`, a third input on a two-input node, a `surfacematerial`'s `displacementshader`); an input with neither a value nor a connection says nothing and is not listed;
-- an `output` name the source node does not have (it used to read the first output);
+- an `output` name the source node does not have;
 - a `prismlab-slot-<n>` file past the last slot (slot 3 is used);
 - a second element with the name of an earlier one in the same parent (the library keeps the first);
 - an `xi:include` (never followed: files are not opened on behalf of a document).

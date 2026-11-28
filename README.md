@@ -8,7 +8,7 @@ PrismLab compiles it to HLSL (DXIL and SPIR-V) and shows the result live in a vi
 ![Material graph with a live PBR preview](docs/screenshots/pbr_live.png)
 
 The picture above is the editor's `pbr` scene.
-Every screenshot in this repository can be made again without a display: `prismlab_editor --scene pbr --screenshot out.png` renders headless and writes one PNG (see [docs/RUNNING.md](docs/RUNNING.md)).
+The editor takes screenshots without a display: `prismlab_editor --scene pbr --screenshot out.png` renders headless and writes one PNG (see [docs/RUNNING.md](docs/RUNNING.md)).
 
 ## Quick start
 

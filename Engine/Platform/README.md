@@ -14,7 +14,7 @@ It covers:
 
 ## Used by
 
-`used` has a caller in an application or another library, `wired next` is planned to get one, `study` is working code that only tests exercise.
+`used` has a caller in an application or another library, `wired next` has no application caller yet, `study` is working code that only tests exercise.
 
 | Module | State | Used by |
 |---|---|---|

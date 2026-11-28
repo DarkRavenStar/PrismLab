@@ -485,8 +485,7 @@ namespace jobs
 
 	// ---- The scheduler steps ----------------------------------------------------------------------------------------------
 	// Free functions on the JobSystem record. The public ones are declared in JobSystem.h; these are the internal steps,
-	// declared here because they call each other in both directions. They used to be private member functions; the
-	// code is unchanged, `system` replaces `this`.
+	// declared here because they call each other in both directions.
 
 	// True when queue `index` uses the spin-locked ring code (every queue in SPIN_LOCKED_DEQUE mode, else the foreign queue).
 	inline bool IsLockedQueue(const JobSystem& system, u32 index)
@@ -1622,10 +1621,10 @@ namespace jobs
 	// Condition variable sleeper scheme: m_SleeperCount is raised under the sleep mutex, then a seq_cst fence, then the
 	// queues are re-checked; the submitter does push, seq_cst fence, read m_SleeperCount (store-buffer pattern), so either
 	// the worker sees the new job or the submitter sees the sleeper. The 2 ms timeout is the backstop for what that misses.
-	// m_IsWakePending fix: SubmitJob used to notify_one for every job while any worker counted as asleep, so a burst of 64
-	// jobs made about 64 futex wake calls on the submitter (see README "Wake-up cost: burst latency and its fix").
-	// Now only the submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if
-	// work is still queued, and both going to sleep and leaving the wait clear the flag so a stale one never mutes submits.
+	// m_IsWakePending: notifying for every job while any worker counts as asleep would make a burst of 64 jobs cost
+	// about 64 futex wake calls on the submitter (see README "Wake-up cost: burst latency and its fix"). Now only the
+	// submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if work
+	// is still queued, and both going to sleep and leaving the wait clear the flag so a stale one never mutes submits.
 	void WorkerMain(JobSystem& system, u32 threadIndex)
 	{
 		t_ThreadSlot.m_SystemId = system.m_SystemId;

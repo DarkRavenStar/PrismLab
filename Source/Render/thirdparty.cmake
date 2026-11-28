@@ -44,7 +44,7 @@ set(PRISMLAB_LIBKTX_PRIVATE_INCLUDES
 target_include_directories(prismlab_libktx SYSTEM PRIVATE ${PRISMLAB_LIBKTX_PRIVATE_INCLUDES})
 target_compile_definitions(prismlab_libktx PUBLIC LIBKTX KHRONOS_STATIC)
 target_link_libraries(prismlab_libktx PRIVATE engine_zstd prismlab_miniz engine::core)
-# Our KTX2 writer: our code, so it gets our warning flags (it used to sit inside the third-party target above).
+# Our KTX2 writer: our code, so it gets our warning flags.
 add_library(prismlab_ktx2_writer STATIC ${CMAKE_CURRENT_SOURCE_DIR}/TextureKtx2Writer.cpp)
 target_include_directories(prismlab_ktx2_writer SYSTEM PRIVATE ${PRISMLAB_LIBKTX_PRIVATE_INCLUDES})
 target_link_libraries(prismlab_ktx2_writer PUBLIC prismlab_libktx PRIVATE engine::core)

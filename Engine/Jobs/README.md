@@ -20,7 +20,7 @@ Target `engine::jobs` (links `engine::core`, `engine::profile`).
 - Idle threads steal from the front of another deque (FIFO: the oldest job is usually the biggest) starting at a random victim.
 - A `Counter` counts unfinished jobs of a group.
   `Wait(counter)` runs any available job, not only the group's, until it hits zero.
-  That is what makes nested parallelism safe: a job may `ParallelFor` and wait without starving the pool.
+  This makes nested parallelism safe: a job may `ParallelFor` and wait without starving the pool.
 - `m_WorkerThreadCount == 0` is inline mode: `Submit` runs the job on the spot, execution order equals submission order, one thread, easy to step through.
 - A push that finds its ring full puts the jobs that did not fit in an overflow list.
   Every thread takes from that list after its own deque.
@@ -236,7 +236,7 @@ Compare a median against "Choosing a minimumItemsPerJob" to see whether a system
 | `std::function` per job | fixed 64-byte `Job` record with a type-erased function pointer | no heap allocation per job |
 | `shared_ptr<JobCounter>` per group | caller-owned `Counter` | no allocation, no atomic refcount traffic, lifetime is explicit |
 | mutex-protected `std::deque` | lock-free Chase-Lev deque (the spin-locked ring is a benchmark-only variant) | numbers in [BENCHMARKS.md](BENCHMARKS.md) |
-| thieves probe `self+1, self+2, ...` | random start victim per thread (`m_StealSeed`) | idle threads no longer pile onto the same neighbour |
+| thieves probe `self+1, self+2, ...` | random start victim per thread (`m_StealSeed`) | idle threads do not all probe the same neighbour |
 | one global `queued_` atomic | per-queue size + a sleeper count, fenced | no shared counter touched on every push and pop |
 | a thread-local index shared by all systems | index valid only for the system that set it | a worker of system A that uses system B no longer corrupts its identity |
 | full queue: unbounded growth | full ring: the jobs that do not fit go to an overflow list | memory grows only while a ring is full; no job runs before the rest of its batch is queued |
@@ -318,7 +318,7 @@ Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2
 ## Fiber wait (`JobWaitType::SUSPEND_FIBER`)
 
 Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default: on the measured suite it is slower than helping (numbers and verdict in [BENCHMARKS.md](BENCHMARKS.md), "Fiber wait").
-What it buys is bounded stacks.
+The benefit is bounded stack use.
 With `HELP`, a job that waits runs the next job on top of its own frame.
 So a wait inside a wait inside a wait nests stacks.
 With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues on another fiber.
@@ -378,7 +378,7 @@ A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](B
 
 ## Extending
 
-- A new parallel helper: build it on `ParallelFor` so waiting, zone names and inline mode come for free (for example `ParallelForEach` over a `std::vector`).
+- A new parallel helper: build it on `ParallelFor` which already provides waiting, zone names and inline mode (for example `ParallelForEach` over a `std::vector`).
 - A different queue: change `JobQueue` in [JobSystemTypes.h](JobSystemTypes.h), and `PushJobs`, `SubmitJob`, `TryPopOwnJob`, `TryPopJob`, `IsQueueEmpty` and the row allocation in `CreateJobSystem` in [JobSystem.cpp](JobSystem.cpp).
   The public vocabulary stays.
 - A new method or policy field: add the enumerator behind `JOBS_ENABLE_VARIANTS` (a method that is not the measured best), add its row to the name tables at the end of [JobSystem.cpp](JobSystem.cpp), and add it to the lists at the top of the variant section in [JobsTests.cpp](Tests/JobsTests.cpp) so every loop covers it.

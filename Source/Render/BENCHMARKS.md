@@ -130,7 +130,7 @@ It is not a different rule.
   Frame wall time is 16 % lower at 30k, 24 % at 50k, 34 % at 100k and 51 % at 1M.
   Below that the CPU path is as fast or faster (10k: 0.22 against 0.27 ms) and simpler.
   `CullMode::AUTO` switches at `GPU_CULL_MIN_INSTANCES` = 30000, and only where the probe recommends it.
-- What it buys is mostly CPU time: 6.7 ms per frame at 1M instances for a single-threaded CPU cull.
+- The gain is mostly CPU time: 6.7 ms per frame at 1M instances for a single-threaded CPU cull.
   A parallel CPU cull (measured below) costs part of that back.
   One needing about 0.27 ms for 100k at 8 workers would need about 2.7 ms at 1M if it scaled.
   So the GPU path frees one core and about half the frame at 1M instances.

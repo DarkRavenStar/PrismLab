@@ -1,7 +1,7 @@
 # Learning guides
 
-Short guides that teach one part of the code, from the problem to the real code.
-They are written the way you would explain the code to yourself a month from now: what is the problem, what is the smallest example, what does the picture look like, and then where exactly is it in the source.
+Short guides, each explaining one part of the code.
+Each guide states the problem, shows a diagram and a small example, then points to the source.
 Each guide links to the code it explains, and the code points back at its guide.
 
 ## The guides, in reading order

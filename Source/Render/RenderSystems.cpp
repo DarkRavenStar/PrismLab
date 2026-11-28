@@ -1,6 +1,6 @@
 // Source/Render/RenderSystems.cpp
-// The render systems: the library versions of the parallel cull, key build and radix sort that the benchmark
-// Source/Render/Bench/DodParallelBench.cpp used to hold. See RenderSystems.h for the contract.
+// The render systems: parallel cull, key build and radix sort.
+// See RenderSystems.h for the contract.
 #include "RenderSystems.h"
 
 #include <algorithm>

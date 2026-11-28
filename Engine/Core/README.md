@@ -11,7 +11,7 @@ Failures are return values (`nullptr`, `false`, null handle).
 ## Used by
 
 State of every module of the library, so nothing that no program calls is mistaken for part of the engine.
-`used` has a caller in an application (`prismlab`, the editor or the render tool), `wired next` is planned to get one, `study` is teaching and measuring code: it builds as `engine::core_study` (folder `Study/`), is linked only by tests and benchmarks, and `engine::core` does not contain it.
+`used` has a caller in an application (`prismlab`, the editor or the render tool), `wired next` has no application caller yet, `study` is example and benchmark code: it builds as `engine::core_study` (folder `Study/`), is linked only by tests and benchmarks, and `engine::core` does not contain it.
 
 | Module | State | Used by |
 |---|---|---|
@@ -160,7 +160,7 @@ Every heap passes the same tests (`EveryHeapPassesTheSameTests`).
 
 ### Third-party libraries take our allocators
 
-Libraries sit under our interface, never the other way round.
+Libraries are used behind PrismLab's interfaces.
 mimalloc is reached only through `core::Allocator`, with no malloc override.
 Libraries with allocation callbacks get one of our allocators through `LibraryAllocators.h`.
 
@@ -182,7 +182,7 @@ const VkAllocationCallbacks callbacks = core::MakeVulkanAllocationCallbacks(adap
 
 These callbacks free without a size, so each block carries a 16-byte header.
 The functions are `AllocateUnsized`, `ReallocateUnsized` and `FreeUnsized`.
-Our own code passes sizes and never pays for the header.
+PrismLab code passes sizes, so it has no header cost.
 libktx, basis_universal and astcenc have no runtime allocation callbacks.
 SDL has none either, since its `SDL_SetMemoryFunctions` is process-wide.
 Give these libraries caller-owned buffers where their API allows.

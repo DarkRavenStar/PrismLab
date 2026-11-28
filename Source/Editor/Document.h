@@ -37,7 +37,9 @@ namespace editor
 	{
 		u64 m_Version =
 			0; // a new number whenever a successful compile changed the HLSL text (value edits only change m_Parameters)
-		bool m_IsOk = false; // the newest edit compiled; when false the fields below are the last good result
+		// The newest edit compiled. When false the fields below are the last good result, or still the defaults if no compile
+		// has succeeded (HasGoodCompile).
+		bool m_IsOk = false;
 		u32 m_ErrorCount = 0; // diagnostics of the newest edit
 		u32 m_InstructionCount = 0;
 		f32 m_CompileMs = 0.0f;
@@ -48,6 +50,22 @@ namespace editor
 		f32 m_Roughness = 0.0f;
 		f32 m_Emission[3] = {};
 	};
+
+	// Whether any compile of the document succeeded: m_Version stays 0 until the first one.
+	inline bool HasGoodCompile(const MaterialResult& result)
+	{
+		return result.m_Version != 0;
+	}
+
+	// Title of the viewport's CPU placeholder: which compile its sphere shows.
+	inline const char* MaterialPreviewTitle(const MaterialResult& result)
+	{
+		if (result.m_IsOk)
+		{
+			return "material result";
+		}
+		return HasGoodCompile(result) ? "material (last good compile)" : "material (does not compile)";
+	}
 
 	class IDocument
 	{

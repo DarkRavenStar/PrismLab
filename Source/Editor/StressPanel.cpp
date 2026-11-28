@@ -231,7 +231,8 @@ namespace editor
 			StepStressFrame(panel);
 		}
 		const render::FrameStats& s = panel.m_Stats;
-		ImGui::Text
+		// Wrapped: the dock is often narrower than these two lines.
+		ImGui::TextWrapped
 		(
 			"instances %u   visible %u (%.1f%%)   draws %u   pipeline changes %u   mesh changes %u   stream %u words",
 			s.m_InstancesTotal,
@@ -242,7 +243,7 @@ namespace editor
 			s.m_MeshChanges,
 			s.m_StreamWords
 		);
-		ImGui::Text
+		ImGui::TextWrapped
 		(
 			"CPU %.3f ms   cull %.3f   sort %.3f   stream %.3f   (scene build %.1f ms)",
 			static_cast<double>(s.m_CpuMs),

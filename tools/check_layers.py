@@ -73,7 +73,7 @@ def selftest(layers):
         if len(found) != 1 or "engine_jobs" not in found[0]:
             print("selftest failed: the fixture's upward link was not reported:", found)
             return 1
-        # A library missing from layers.toml is a violation too (it used to be skipped silently).
+        # A library missing from layers.toml is a violation too.
         (fixture / "CMakeLists.txt").write_text("add_library(brand_new_library STATIC a.cpp)\n", encoding="utf-8")
         found = check_tree(fixture, layers)
         if len(found) != 1 or "brand_new_library" not in found[0]:

@@ -1,7 +1,8 @@
 # Importing assets: glTF and MaterialX
 
 Files from outside are untrusted input.
-This guide follows two imports from the file's bytes to the tables the rest of the engine uses, and shows the one rule both share: a third-party library parses, our code owns the result as plain data.
+This guide follows two imports from the file's bytes to the tables the rest of the engine uses.
+In both, a third-party library parses the file and PrismLab stores the result as plain data.
 
 ## The problem
 

@@ -50,8 +50,8 @@ namespace render
 	}
 
 	// What: writes the table rows whose bounding sphere is inside all six frustum planes and whose pass mask has this pass.
-	// Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask), which is the
-	// point of the struct-of-arrays layout: the loop streams 20 bytes per row instead of dragging whole instances through cache.
+	// Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask).
+	// The struct-of-arrays layout lets the loop read 20 bytes per row instead of whole instances.
 	// The result is in row order (stable), which the CPU/GPU equality test (GpuCullTest.cpp) relies on.
 	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows)
 	{
@@ -59,7 +59,7 @@ namespace render
 		const u32 count = InstanceRowCount(table);
 		visibleRows.resize(count);
 		// The test itself lives in core::CullSpheres (SIMD, 4 or 8 spheres per step; Core/Math.h): same formula and the same
-		// row order as the scalar loop that was here, so the CPU/GPU equality test still holds.
+		// row order as a scalar loop, which the CPU/GPU equality test relies on.
 		const u32 visibleCount = core::CullSpheres
 		(
 			view.m_Frustum,

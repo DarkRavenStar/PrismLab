@@ -14,7 +14,7 @@ A row lists only what has been run.
 
 There is no macOS or iOS preset, and neither platform has been built or run.
 
-| Platform | Level | Date | Command | Evidence |
+| Platform | Level | Date | Command | Output |
 |---|---|---|---|---|
 | Windows, MinGW GCC (`window`, default tree) | headless run | 2026-11-01 | `python -I tools/check.py` and `python -I tools/scene_screenshots.py --compilers window` | unit tests and `--smoke` PASS; all 4 scenes rendered headless: `build/screenshots/window-<scene>.png`; GPU golden-image rows are in `Source/Render` |
 | Windows, MSVC | headless run | 2026-11-01 | `python -I tools/check.py --compilers msvc` and `python -I tools/scene_screenshots.py --compilers msvc` | tests, smoke, `asInvoker` manifest check PASS; `build/screenshots/msvc-<scene>.png` |
@@ -40,8 +40,8 @@ SDL's synthesized mouse events are dropped while a two-finger gesture runs.
 
 Emulator test: `platform/android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
 The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas. The app logs each canvas view change.
-The log shows zoom 0.620 -> 2.325, clamped at 2.5. The screenshot shows 248%.
-Then it shows pan 627.6,411.2 -> 564.0,418.3.
+The log shows `pinch out zoom 0.620 -> 1.550 (OK)` (the zoom stops at 2.5), then a `two-finger drag: pan ... (OK)` line.
+The committed picture [android_showcase_touch.png](screenshots/android_showcase_touch.png), taken after both gestures, shows 165 percent.
 Not covered:
 
 - The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator. Android reports those devices as inoperable until their display exists.
