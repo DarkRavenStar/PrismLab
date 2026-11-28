@@ -136,6 +136,39 @@ namespace
 			}
 		}
 	};
+
+#if PLATFORM_HAS_LINUX_KERNEL
+	// Overflows the watcher's event queue: one event per new file and no poll in between. False, with the reason as a
+	// message, when the queue limit does not allow that.
+	bool FillEventQueue(const WatchedFolder& folder)
+	{
+		u32 queueLimit = 0;
+		std::FILE* limitFile = std::fopen("/proc/sys/fs/inotify/max_queued_events", "rb");
+
+		if (limitFile != nullptr)
+		{
+			if (std::fscanf(limitFile, "%u", &queueLimit) != 1)
+			{
+				queueLimit = 0;
+			}
+
+			std::fclose(limitFile);
+		}
+
+		if (queueLimit == 0 || queueLimit > MAXIMUM_TESTED_QUEUE_LIMIT)
+		{
+			MESSAGE("skipped: the inotify queue limit is unknown or too large to fill");
+			return false;
+		}
+
+		for (u32 i = 0; i <= queueLimit; ++i)
+		{
+			folder.WriteFile(("filler" + std::to_string(i)).c_str(), "");
+		}
+
+		return true;
+	}
+#endif
 } // namespace
 
 TEST_CASE("file watcher: bad roots are reported")
@@ -236,31 +269,11 @@ TEST_CASE("file watcher: sub-folders are recursive by default, and new ones are 
 #if PLATFORM_HAS_LINUX_KERNEL
 TEST_CASE("file watcher: folders created during a queue overflow are watched")
 {
-	u32 queueLimit = 0;
-	std::FILE* limitFile = std::fopen("/proc/sys/fs/inotify/max_queued_events", "rb");
-
-	if (limitFile != nullptr)
-	{
-		if (std::fscanf(limitFile, "%u", &queueLimit) != 1)
-		{
-			queueLimit = 0;
-		}
-
-		std::fclose(limitFile);
-	}
-
-	if (queueLimit == 0 || queueLimit > MAXIMUM_TESTED_QUEUE_LIMIT)
-	{
-		MESSAGE("skipped: the inotify queue limit is unknown or too large to fill");
-		return;
-	}
-
 	WatchedFolder folder("prismlab_watcher_overflow", true);
 
-	// One event per new file and no poll in between: the queue is full before the folder is created.
-	for (u32 i = 0; i <= queueLimit; ++i)
+	if (!FillEventQueue(folder))
 	{
-		folder.WriteFile(("filler" + std::to_string(i)).c_str(), "");
+		return;
 	}
 
 	std::filesystem::create_directories(folder.m_Path / "late");
@@ -270,6 +283,35 @@ TEST_CASE("file watcher: folders created during a queue overflow are watched")
 	folder.m_Seen.clear();
 	folder.WriteFile("late/inside.txt", "x");
 	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "late/inside.txt"));
+}
+
+TEST_CASE("file watcher: a queue overflow survives a root that may no longer be read")
+{
+	if (geteuid() == 0)
+	{
+		MESSAGE("skipped: the root user may read every folder");
+		return;
+	}
+
+	const char* name = "prismlab_watcher_overflow_unreadable";
+	std::error_code ignored;
+	std::filesystem::permissions
+	(
+		std::filesystem::temp_directory_path() / name,
+		std::filesystem::perms::owner_all,
+		ignored
+	); // left by an interrupted run
+	WatchedFolder folder(name, true);
+
+	if (!FillEventQueue(folder))
+	{
+		return;
+	}
+
+	std::filesystem::permissions(folder.m_Path, std::filesystem::perms::none);
+	// Every poll requires OK, the one that rescans the root after the overflow included.
+	CHECK(folder.WaitFor(platform::FileChangeType::OVERFLOWED, ""));
+	std::filesystem::permissions(folder.m_Path, std::filesystem::perms::owner_all, ignored);
 }
 
 TEST_CASE("file watcher: an unreadable folder is skipped")

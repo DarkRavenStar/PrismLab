@@ -208,6 +208,74 @@ namespace
 		}
 		return nodes;
 	}
+
+	template <typename T>
+	void AppendSlotRows(const core::HandlePool<T>& pool, std::vector<u32>& out)
+	{
+		out.push_back(pool.m_Slots.m_Count);
+		for (u32 slot = 0; slot < pool.m_Slots.m_Capacity; ++slot)
+		{
+			out.push_back(pool.m_Slots.m_Rows[slot].m_Generation);
+			out.push_back(pool.m_Slots.m_Rows[slot].m_NextFreeOrState);
+		}
+	}
+
+	// What reviving a node writes, retired rows included (a Snapshot sees live rows only): slot states, socket lists,
+	// socket owners and the structure version.
+	std::vector<u32> TakeTables(const graph::Graph& g)
+	{
+		std::vector<u32> tables = { static_cast<u32>(graph::StructureVersion(g)) };
+		AppendSlotRows(g.m_Nodes.m_Pool, tables);
+		AppendSlotRows(g.m_Sockets.m_Pool, tables);
+		AppendSlotRows(g.m_Links.m_Pool, tables);
+		tables.insert(tables.end(), g.m_Nodes.m_FirstSocket.begin(), g.m_Nodes.m_FirstSocket.end());
+		tables.insert(tables.end(), g.m_Sockets.m_NextSocket.begin(), g.m_Sockets.m_NextSocket.end());
+		for (const NodeHandle node : g.m_Sockets.m_Node)
+		{
+			tables.push_back(node.m_Index);
+			tables.push_back(node.m_Generation);
+		}
+		return tables;
+	}
+
+	// Damages the second socket record of the newest change (a node change) in several ways. Each time the change must be
+	// refused with the tables as they were. The payload is intact again afterwards.
+	void CheckDamagedNodeReviveIsRefused(
+		graph::Graph& g,
+		undo::ApplyDirection direction,
+		NodeHandle liveNode,
+		SocketHandle foreignSocket
+	)
+	{
+		const undo::UndoChange change = g.m_History.m_Changes.back();
+		const u32 payloadBegin = direction == undo::ApplyDirection::APPLY ? change.m_NewBegin : change.m_OldBegin;
+		const size_t firstOffset = payloadBegin + sizeof(graph::NodeRecord);
+		const size_t secondOffset = firstOffset + sizeof(graph::SocketRecord);
+		graph::SocketRecord first;
+		graph::SocketRecord intact;
+		std::memcpy(&first, g.m_History.m_Bytes.data() + firstOffset, sizeof(first));
+		std::memcpy(&intact, g.m_History.m_Bytes.data() + secondOffset, sizeof(intact));
+
+		graph::SocketRecord staleHandle = intact;
+		++staleHandle.m_Socket.m_Generation;
+		const graph::SocketRecord namedTwice = first;
+		graph::SocketRecord wrongNode = intact;
+		wrongNode.m_Node = liveNode;
+		graph::SocketRecord socketOfAnotherNode = intact;
+		socketOfAnotherNode.m_Socket = foreignSocket;
+
+		const std::vector<u32> tables = TakeTables(g);
+		for (const graph::SocketRecord& damaged : { staleHandle, namedTwice, wrongNode, socketOfAnotherNode })
+		{
+			std::memcpy(g.m_History.m_Bytes.data() + secondOffset, &damaged, sizeof(damaged));
+			CHECK
+			(
+				graph::GRAPH_CHANGES.m_Apply(&g, g.m_History, change, direction) == undo::UndoError::APPLY_FAILED
+			);
+			REQUIRE(TakeTables(g) == tables);
+		}
+		std::memcpy(g.m_History.m_Bytes.data() + secondOffset, &intact, sizeof(intact));
+	}
 } // namespace
 
 TEST_CASE("AddNodeAndQuery")
@@ -605,6 +673,33 @@ TEST_CASE("DamagedGraphChangesAreRefused")
 		}
 	}
 	CHECK(g.m_Nodes.m_Pool.m_Slots.m_Count == nodeCount);
+	graph::DestroyGraph(g);
+}
+
+TEST_CASE("RefusedNodeReviveLeavesTheGraphUnchanged")
+{
+	graph::Graph g = MakeGraph();
+	const NodeHandle a = AddMath(g);
+	const NodeHandle b = AddMath(g);
+	const NodeHandle c = AddMath(g);
+	REQUIRE(Link(g, a, b) == Error::NONE);
+	const SocketHandle foreignSocket = Out(g, c);
+	REQUIRE(graph::RemoveNode(g, c) == Error::NONE); // a retired socket that is not a's or d's
+	const Snapshot before = Take(g);
+
+	// Undo of a node removal.
+	REQUIRE(graph::RemoveNode(g, a) == Error::NONE);
+	CheckDamagedNodeReviveIsRefused(g, undo::ApplyDirection::REVERT, b, foreignSocket);
+	REQUIRE(graph::Undo(g) == Error::NONE); // the intact payload still applies
+	CHECK(Same(Take(g), before));
+
+	// Redo of a node add.
+	AddMath(g);
+	const Snapshot added = Take(g);
+	REQUIRE(graph::Undo(g) == Error::NONE);
+	CheckDamagedNodeReviveIsRefused(g, undo::ApplyDirection::APPLY, b, foreignSocket);
+	REQUIRE(graph::Redo(g) == Error::NONE);
+	CHECK(Same(Take(g), added));
 	graph::DestroyGraph(g);
 }
 

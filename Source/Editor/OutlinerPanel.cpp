@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 
 #include "imgui.h"
 
@@ -266,6 +267,7 @@ namespace
 			if (ImGui::Checkbox("##visible", &isVisible))
 			{
 				scene::EditSetVisible(sceneTables, panel.m_History, node, isVisible);
+				panel.m_HasUnsavedEdits = true;
 			}
 		}
 		ImGui::PopID();
@@ -356,9 +358,30 @@ namespace
 			editor::OutlinerSave(panel);
 		}
 		ImGui::SameLine();
-		if (ImGui::Button("Load"))
+		if (!panel.m_IsLoadConfirmPending)
 		{
-			editor::OutlinerLoad(panel);
+			if (ImGui::Button("Load"))
+			{
+				editor::OutlinerRequestLoad(panel);
+			}
+		}
+		else
+		{
+			if (ImGui::Button("Discard and load"))
+			{
+				panel.m_IsLoadConfirmPending = false;
+				editor::OutlinerLoad(panel);
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Cancel"))
+			{
+				panel.m_IsLoadConfirmPending = false;
+			}
+		}
+		// On a line of its own: the narrow dock would cut it off beside the other buttons.
+		if (panel.m_IsModelChangeWaiting && ImGui::Button("Discard edits and show the model"))
+		{
+			panel.m_IsModelChangeAllowed = true;
 		}
 		ImGui::SetNextItemWidth(-1.0f);
 		ImGui::InputText("##path", panel.m_ScenePath, sizeof(panel.m_ScenePath));
@@ -426,6 +449,7 @@ namespace
 			{
 				scene::EditSetVisible(panel.m_Scene, panel.m_History, panel.m_Active, record.m_IsVisible);
 			}
+			panel.m_HasUnsavedEdits = true;
 		}
 		panel.m_WasInspectorEdited = isChanged;
 	}
@@ -463,8 +487,22 @@ namespace editor
 		panel.m_ModelKey = key;
 		panel.m_ModelInstanceCount = static_cast<u32>(model.m_Instances.size());
 		panel.m_TransformVersionSent = 0;
+		panel.m_HasUnsavedEdits = false;
+		panel.m_IsLoadConfirmPending = false;
+		panel.m_IsModelChangeWaiting = false;
+		panel.m_IsModelChangeAllowed = false;
 		panel.m_Status = "scene from " + (key.empty() ? std::string("the built-in model") : key);
 		return true;
+	}
+
+	bool OutlinerMayTakeModel(OutlinerPanel& panel, std::string_view key, bool isLoadDue)
+	{
+		// The key the scene was filled from keeps the scene (SetOutlinerModel), so it loses nothing.
+		const bool isHeld =
+			isLoadDue && key != panel.m_ModelKey && panel.m_HasUnsavedEdits && !panel.m_IsModelChangeAllowed;
+		panel.m_IsModelChangeWaiting = isHeld;
+		panel.m_IsModelChangeAllowed = false;
+		return isLoadDue && !isHeld;
 	}
 
 	void UpdateOutliner(OutlinerPanel& panel)
@@ -513,13 +551,16 @@ namespace editor
 	{
 		const NodeHandle node = panel.m_Renaming;
 		panel.m_Renaming = {};
-		return scene::EditRename(panel.m_Scene, panel.m_History, node, panel.m_RenameBuffer);
+		const bool isRenamed = scene::EditRename(panel.m_Scene, panel.m_History, node, panel.m_RenameBuffer);
+		panel.m_HasUnsavedEdits = panel.m_HasUnsavedEdits || isRenamed;
+		return isRenamed;
 	}
 
 	scene::SceneResult OutlinerReparent(OutlinerPanel& panel, NodeHandle node, NodeHandle newParent)
 	{
 		const scene::SceneResult result = scene::EditReparent(panel.m_Scene, panel.m_History, node, newParent);
 		SetStatus(panel, ResultText(result));
+		panel.m_HasUnsavedEdits = panel.m_HasUnsavedEdits || result == scene::SceneResult::OK;
 		return result;
 	}
 
@@ -534,6 +575,7 @@ namespace editor
 		if (node.m_Generation != 0)
 		{
 			OutlinerSelect(panel, node, false);
+			panel.m_HasUnsavedEdits = true;
 		}
 		return node;
 	}
@@ -549,17 +591,22 @@ namespace editor
 			scene::ClearHistory(panel.m_Scene, panel.m_History);
 			panel.m_Active = {};
 			panel.m_Renaming = {};
+			panel.m_HasUnsavedEdits = true;
 		}
 	}
 
 	bool OutlinerUndo(OutlinerPanel& panel)
 	{
-		return scene::UndoEdit(panel.m_Scene, panel.m_History);
+		const bool isUndone = scene::UndoEdit(panel.m_Scene, panel.m_History);
+		panel.m_HasUnsavedEdits = panel.m_HasUnsavedEdits || isUndone;
+		return isUndone;
 	}
 
 	bool OutlinerRedo(OutlinerPanel& panel)
 	{
-		return scene::RedoEdit(panel.m_Scene, panel.m_History);
+		const bool isRedone = scene::RedoEdit(panel.m_Scene, panel.m_History);
+		panel.m_HasUnsavedEdits = panel.m_HasUnsavedEdits || isRedone;
+		return isRedone;
 	}
 
 	bool OutlinerSave(OutlinerPanel& panel)
@@ -571,7 +618,16 @@ namespace editor
 			panel.m_Status = "save: " + error;
 			return false;
 		}
-		panel.m_Status = std::string("saved ") + panel.m_ScenePath;
+		panel.m_HasUnsavedEdits = false;
+		panel.m_IsLoadConfirmPending = false;
+		panel.m_IsModelChangeWaiting = false;
+		panel.m_IsModelChangeAllowed = false;
+		// The full path: a relative one lands in the working directory, wherever that is.
+		std::error_code pathError;
+		const std::filesystem::path scenePath(reinterpret_cast<const char8_t*>(panel.m_ScenePath));
+		const std::u8string fullPath = std::filesystem::absolute(scenePath, pathError).u8string();
+		panel.m_Status = std::string("saved ") +
+			(pathError ? panel.m_ScenePath : reinterpret_cast<const char*>(fullPath.c_str()));
 		return true;
 	}
 
@@ -587,9 +643,23 @@ namespace editor
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
 		panel.m_Active = {};
 		panel.m_Renaming = {};
+		panel.m_HasUnsavedEdits = false;
+		panel.m_IsLoadConfirmPending = false;
+		panel.m_IsModelChangeWaiting = false;
+		panel.m_IsModelChangeAllowed = false;
 		panel.m_Status = std::string("loaded ") + panel.m_ScenePath;
 		// The loaded nodes link to model instances by index; the renderer keeps the model it has.
 		return true;
+	}
+
+	bool OutlinerRequestLoad(OutlinerPanel& panel)
+	{
+		if (panel.m_HasUnsavedEdits)
+		{
+			panel.m_IsLoadConfirmPending = true;
+			return false;
+		}
+		return OutlinerLoad(panel);
 	}
 
 	void DrawOutlinerPanel(OutlinerPanel& panel)

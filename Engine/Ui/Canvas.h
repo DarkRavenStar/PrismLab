@@ -87,7 +87,9 @@ namespace ui
 		u32 m_ActiveNode = INVALID_INDEX;
 
 		DragType m_DragType = DragType::NONE;
-		u32 m_DragSocketCount = 0; // sockets and links of the view when a link drag began (CancelStaleDrag)
+		// Revision, sockets and links of the view when a link drag began (CancelStaleDrag).
+		u32 m_DragRevision = 0;
+		u32 m_DragSocketCount = 0;
 		u32 m_DragLinkCount = 0;
 		Vec2 m_DragStart; // screen position where the drag began
 		Vec2 m_DragDelta; // world offset applied to the selection while moving

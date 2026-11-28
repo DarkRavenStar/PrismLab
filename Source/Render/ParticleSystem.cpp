@@ -222,6 +222,9 @@ namespace render
 			const u16 quad[6] = { 0, 1, 2, 2, 1, 3 };
 			areQuadIndicesQueued = UploadToBuffer(device, system.m_QuadIndices, 0, quad, sizeof quad);
 		}
+		// Without a command buffer (native Vulkan outside a frame) the copy stays pending and the step fails below. That
+		// is safe: nothing records the copy before the next BeginFrame, which drops it and rewinds the ring, and the
+		// system stays uninitialized, so the next step uploads the indices again.
 		FlushUploads(device);
 		const ParticleDesc& desc = system.m_Desc;
 		SimulationParameters params = {};

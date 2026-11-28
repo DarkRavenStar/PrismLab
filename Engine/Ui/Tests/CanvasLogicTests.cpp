@@ -22,6 +22,7 @@ namespace
 					 std::span<const ui::LinkRow>(m_Links),
 					 std::span<const ui::FrameRow>(m_Frames),
 					 {},
+					 0,
 					 0 };
 		}
 	};
@@ -186,6 +187,15 @@ TEST_CASE("UiLinkDragEndsWhenTheGraphChangesUnderIt")
 	ui::CancelStaleDrag(state, view);
 	CHECK(state.m_DragType == ui::DragType::LINK); // nothing changed: the drag goes on
 	CHECK(state.m_PressedNode == 2u);
+
+	ui::GraphView changed = view; // as after a node was replaced: equal counts, other rows behind the same indices
+	changed.m_Revision = view.m_Revision + 1;
+	ui::CancelStaleDrag(state, changed);
+	CHECK(state.m_DragType == ui::DragType::NONE);
+	CHECK(state.m_LinkSourceSocket == ui::INVALID_INDEX);
+	CHECK(state.m_PressedNode == 2u); // node presses are only forgotten when the node is gone
+	state.m_DragType = ui::DragType::LINK;
+	state.m_LinkSourceSocket = 4;
 
 	ui::GraphView smaller = view; // as after deleting the reroute node during the drag
 	smaller.m_Nodes = view.m_Nodes.first(2);

@@ -92,7 +92,7 @@ total       PASS                                                                
 | Cell | Meaning |
 |---|---|
 | `PASS` | the step passed |
-| `PASS+<n>SKIP` | it passed, but n tests skipped (exit code 77, for example a GPU test without a suitable adapter); the skipped names are listed above the table |
+| `PASS+<n>SKIP` | it passed, but n tests skipped (exit code 77, for example a GPU test without a suitable adapter), or for the `tools` step n of its parts did not run (for example no MSVC to build codeformat); what was skipped is listed above the table |
 | `FAIL` | the step failed; its log names the cause |
 | `MISSING` | the preset's toolchain is not installed ([BUILDING.md](BUILDING.md#prerequisites)); counts as a failure unless named in `--allow-missing` |
 | `SKIP` | not run, with the reason printed |

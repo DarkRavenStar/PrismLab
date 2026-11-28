@@ -79,6 +79,7 @@ Things to try on any scene:
 | `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node, command palette ([palette.png](screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
 | type in the Library search box | the list filters ([search.png](screenshots/search.png)) |
 | click a node | the Inspector (right) shows its inputs, edit a value there and watch the node card |
+| Ctrl+click the node width in the Inspector, type 100000, press Enter | the value stays inside its range and becomes 480 |
 | View menu | Minimap, Grid, zoom controls; "Reset panel layout" restores the docking layout |
 
 ## 5. Headless runs and screenshots
@@ -96,10 +97,10 @@ Open the PNG and compare it with [showcase.png](screenshots/showcase.png).
 Interaction demos. The app fakes the pointer for one frame, so no input injection is needed. Compare each result with its committed picture:
 
 ```
-build\window\bin\Debug\prismlab_editor.exe --demo link  --screenshot build\screenshots\m_link.png  --after 6   # demo_link.png
-build\window\bin\Debug\prismlab_editor.exe --demo box   --screenshot build\screenshots\m_box.png   --after 6   # demo_box.png
-build\window\bin\Debug\prismlab_editor.exe --demo hover --screenshot build\screenshots\m_hover.png --after 6   # demo_hover.png
-build\window\bin\Debug\prismlab_editor.exe --demo menu  --screenshot build\screenshots\m_menu.png  --after 6   # demo_menu.png
+build\window\bin\Debug\prismlab_editor.exe --demo link  --screenshot build\screenshots\m_link.png  --after 20  # demo_link.png
+build\window\bin\Debug\prismlab_editor.exe --demo box   --screenshot build\screenshots\m_box.png   --after 20  # demo_box.png
+build\window\bin\Debug\prismlab_editor.exe --demo hover --screenshot build\screenshots\m_hover.png --after 20  # demo_hover.png
+build\window\bin\Debug\prismlab_editor.exe --demo menu  --screenshot build\screenshots\m_menu.png  --after 20  # demo_menu.png
 ```
 
 Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_editor.exe --selftest` (prints one line per check, then a summary).
@@ -231,9 +232,14 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
    Drag it onto the empty area below the tree. It becomes a root.
    Dropping a row onto its own subtree shows `reparent: the new parent is inside the node's own subtree` and changes nothing.
 5. Untick the checkbox at the right of a row: the node and its children disappear from the Model Viewer.
-6. Save, then change something, then Load. The scene file `scene.json` restores the saved state. Its path is in the box in the panel.
+6. Save, then change something, then Load. The toolbar asks first: Cancel keeps the change, Discard and load restores the saved state from the scene file `scene.json`.
+   The path is in the box in the panel, and the line above the tree shows the full path after a save (Save replaces the file without asking).
    Delete and Add clear the Undo history.
 7. Pick a `.gltf`/`.glb` in the Model Viewer panel: the Outliner shows the file's node hierarchy.
+8. Change something in the Outliner without saving, then pick another model:
+   the scene and the picture stay, and the Outliner shows "Discard edits and show the model".
+   Press Save or that button: the chosen model appears.
+   Picking the previous model again instead removes the button and keeps the change.
 
 ## Undo tree and History panel
 
@@ -252,6 +258,35 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
 7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Graph.m_History`.
    `[steps]` and `[changes]` list the rows with labels and typed values ([Engine/Undo/undo.natvis](../Engine/Undo/undo.natvis)).
    For GDB, see [Engine/Undo/README.md](../Engine/Undo/README.md).
+
+## Unsaved changes
+
+By hand, with a window (check by eye).
+
+1. Start `prismlab_editor --scene pbr`, move a node, then close the window.
+   The popup "Unsaved changes" offers Save, Discard and Cancel.
+2. Press Cancel (or Escape).
+   The editor stays open with the move, and the status bar still shows `*`.
+3. Choose File > Quit, File > New: Empty, File > Open document... and File > Import MaterialX... in turn, and press Cancel each time.
+   The same popup comes before each of them, and before the file dialog.
+4. Choose File > New: Empty, press Save and close the file dialog without a file.
+   The popup stays.
+   Press Save again and choose a file:
+   the document is saved, then the empty scene opens.
+5. Start with `--scene showcase` (a scene that cannot be saved), move a node and close the window:
+   Save is greyed out.
+6. Minimize the editor with unsaved changes and close it from the taskbar:
+   the window comes back with the popup.
+7. Scripted runs never ask:
+   `--smoke`, `--screenshot`, `--selftest` and `--demo` exit as before.
+8. Change only the Outliner scene (press Add) and close the window:
+   the popup names the Outliner scene and the file Save writes it to, and Save writes it and closes the editor.
+   File > New: Empty does not ask about the scene, because it keeps it.
+9. Change the scene and the material document, close the window and press Save:
+   the scene is written, the save dialog asks for the document file, and the editor closes after both are saved.
+10. Where the file dialog does not block the window: move a node, choose File > New: Empty and press Save.
+    Leave the dialog open, press Discard in the popup, then confirm the dialog with an existing file.
+    The file stays as it was, and the Log says that nothing was written.
 
 ## Guided tour
 

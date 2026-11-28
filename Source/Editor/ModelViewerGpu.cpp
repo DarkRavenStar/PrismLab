@@ -19,6 +19,8 @@ namespace
 
 	constexpr f32 ORBIT_RADIANS_PER_SECOND = 0.5f;
 	constexpr f32 DEGREES_TO_RADIANS = 3.14159265f / 180.0f;
+	constexpr const char* NO_MODEL_PATH = "\x01"; // as m_LoadedModelPath: matches no requested path
+	constexpr const char* MODEL_WAITING_STATUS = "model: the Outliner has unsaved edits, save or discard them there";
 
 	bool CreateModelViewerGpu(ModelViewerGpu& gpu)
 	{
@@ -246,10 +248,24 @@ namespace editor
 			return gpu.m_Texture;
 		}
 		const ModelViewerRequest& request = panel.m_Request;
-		if (!gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath)
+		const bool isLoadDue = !gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath;
+		// A new model replaces the Outliner scene: over unsaved edits it waits until the user saves or discards them.
+		if (outliner == nullptr ? isLoadDue : OutlinerMayTakeModel(*outliner, request.m_ModelPath, isLoadDue))
 		{
 			gpu.m_LoadedModelPath = request.m_ModelPath; // set before loading: a bad file is not retried every frame
 			LoadModel(gpu, panel, outliner);
+		}
+		else if (!gpu.m_IsLoaded)
+		{
+			gpu.m_LoadedModelPath = NO_MODEL_PATH; // every choice stays due, the built-in model too
+		}
+		if (outliner != nullptr && outliner->m_IsModelChangeWaiting)
+		{
+			panel.m_Status = MODEL_WAITING_STATUS;
+		}
+		else if (panel.m_Status == MODEL_WAITING_STATUS)
+		{
+			panel.m_Status.clear(); // the old model was chosen again
 		}
 		if (!gpu.m_IsLoaded || gpu.m_LoadedEnvironmentPath != request.m_EnvironmentPath)
 		{

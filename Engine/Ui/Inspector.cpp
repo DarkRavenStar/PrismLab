@@ -162,6 +162,9 @@ namespace ui
 // Draws one editable row's widget on a copy of the field's first MAXIMUM_EDITED_BYTES bytes. True when the user changed it.
 		bool DrawEditor(const InspectorRow& row, u8* bytes)
 		{
+			// A declared range also holds for a typed value (Ctrl+click), not only for a drag.
+			const ImGuiSliderFlags rangeFlags =
+				row.m_Maximum > row.m_Minimum ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None;
 			switch (row.m_Widget)
 			{
 			case InspectorWidget::CHECKBOX:
@@ -184,7 +187,8 @@ namespace ui
 						static_cast<f32>(row.m_Step),
 						static_cast<f32>(row.m_Minimum),
 						static_cast<f32>(row.m_Maximum),
-						"%.3f"
+						"%.3f",
+						rangeFlags
 					))
 				{
 					std::memcpy(bytes, &value, sizeof value);
@@ -228,7 +232,9 @@ namespace ui
 						&value,
 						speed,
 						static_cast<int>(row.m_Minimum),
-						static_cast<int>(row.m_Maximum)
+						static_cast<int>(row.m_Maximum),
+						"%d",
+						rangeFlags
 					))
 				{
 					if (isSigned)

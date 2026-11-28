@@ -1,6 +1,8 @@
 // Source/Editor/DocumentFile.cpp
 #include "Editor/DocumentFile.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "Core/Hash.h"
@@ -14,6 +16,9 @@ namespace editor
 	namespace
 	{
 		const char* const LOADED_DOCUMENT_NAME = "Material: opened document";  // documents keep the pointer
+		// The range the inspector offers (the META_PROPERTY of NodeSettings::m_Width).
+		constexpr f32 MINIMUM_NODE_WIDTH = 160.0f;
+		constexpr f32 MAXIMUM_NODE_WIDTH = 480.0f;
 
 		void SetError(std::string* error, const std::string& text)
 		{
@@ -198,6 +203,23 @@ namespace editor
 				return false;
 			}
 		}
+		// Fit and the minimap compute their bounds from the frames: one NaN or infinity breaks both.
+		for (size_t i = 0; i < file.m_Frames.size(); ++i)
+		{
+			const DocumentFrame& frame = file.m_Frames[i];
+			const bool isPositionFinite = std::isfinite(frame.m_Position[0]) && std::isfinite(frame.m_Position[1]);
+			const bool isSizeFinite = std::isfinite(frame.m_Size[0]) && std::isfinite(frame.m_Size[1]);
+			if (!isPositionFinite || !isSizeFinite || frame.m_Size[0] < 0.0f || frame.m_Size[1] < 0.0f)
+			{
+				SetError
+				(
+					error,
+					"frame " + std::to_string(i) +
+						" has a position or size that is not a finite number, or a negative size"
+				);
+				return false;
+			}
+		}
 		return true;
 	}
 
@@ -245,7 +267,11 @@ namespace editor
 		}
 		for (u32 i = 0; i < file.m_Nodes.size(); ++i)
 		{
-			document->SetStoredNodeSettings(i, file.m_Nodes[i].m_Settings);
+			NodeSettings settings = file.m_Nodes[i].m_Settings;
+			settings.m_Width = std::isfinite(settings.m_Width)
+				? std::clamp(settings.m_Width, MINIMUM_NODE_WIDTH, MAXIMUM_NODE_WIDTH)
+				: NodeSettings{}.m_Width;
+			document->SetStoredNodeSettings(i, settings);
 		}
 		for (const DocumentFrame& saved : file.m_Frames)
 		{

@@ -1,8 +1,8 @@
 // Source/Editor/ModelViewerPanel.h
 // "Model Viewer" dock panel: the editor side of the renderer's PBR model viewer (glTF model, image based lighting, a material
 // graph assigned to the model). The panel only holds the user's choices (ModelViewerRequest) and the picture the host got back;
-// the host (main.cpp) hands the request to the renderer once the renderer's viewer API exists and stores the texture here, the
-// same split as the Renderer Stress panel and StressGpu.h. Until then the panel lists the files and shows "no renderer yet".
+// the host (main.cpp) hands the request to the renderer (ModelViewerGpu.h) and stores the texture here, the same split
+// as the Renderer Stress panel and StressGpu.h. Without a picture the panel says what it needs.
 //
 // Asset folders are never committed: they come from the environment variables PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS
 // (a folder each; models .gltf/.glb, environments Radiance .hdr), or from the folder fields in the panel.

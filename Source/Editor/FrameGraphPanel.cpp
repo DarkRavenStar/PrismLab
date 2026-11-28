@@ -457,6 +457,7 @@ namespace editor
 								   std::span<const ui::LinkRow>(panel.m_Links),
 								   std::span<const ui::FrameRow>(panel.m_Frames),
 								   {},
+								   0,
 								   0 };
 		ui::DrawCanvas(panel.m_Canvas, graph, panel.m_Options, panel.m_Events); // read only: the events are ignored
 		ImGui::EndChild();

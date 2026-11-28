@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -14,11 +15,14 @@
 
 #include "Editor/DocumentFile.h"
 #include "Editor/MaterialDocument.h"
+#include "Editor/MaterialXFile.h"
 #include "Editor/NodeFieldEdit.h"
 #include "Editor/NodeSettings.h"
 #include "Editor/NodeSettingsInspector.h"
+#include "Editor/Settings.h"
 #include "Graph/GraphTypes.h"
 #include "Material/Ir.h"
+#include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Json.h"
 
@@ -717,4 +721,89 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 	CHECK(undo::StepCount(refused) == 1);
 	std::filesystem::remove_all(directory);
 	CHECK(!LoadUndoFile(refused, context, documentPath.c_str(), &error)); // no file
+}
+
+TEST_CASE("SettingsFileThatCannotBeReadIsToldApartFromAMissingOne")
+{
+	const reflect::Registry& registry = TestRegistry();
+	const char* const path = "document_tests_settings.json";
+	std::remove(path);
+	UserSettings settings;
+	CHECK(LoadSettingsFile(registry, path, settings) == SettingsLoadStatus::ABSENT);
+	std::FILE* file = std::fopen(path, "wb");
+	REQUIRE(file != nullptr);
+	std::fputs("{", file);
+	std::fclose(file);
+	settings.m_ShowGrid = false;
+	CHECK(LoadSettingsFile(registry, path, settings) == SettingsLoadStatus::UNREADABLE);
+	CHECK(!settings.m_ShowGrid); // left as it was
+	REQUIRE(SaveSettingsFile(registry, path, settings));
+	UserSettings loaded;
+	CHECK(LoadSettingsFile(registry, path, loaded) == SettingsLoadStatus::LOADED);
+	CHECK(!loaded.m_ShowGrid);
+	std::remove(path);
+}
+
+TEST_CASE("MaterialXImportReportsSkippedLinks")
+{
+	if (!IsMaterialSceneAvailable())
+	{
+		return;
+	}
+	const u32 mix = material::FindNodeType(MaterialCatalogue(), "MixColor");
+	REQUIRE(mix != material::INVALID_TYPE);
+	material::MaterialDescription description;
+	description.m_Nodes.push_back({ mix, { 0.0f, 0.0f } });
+	description.m_Nodes.push_back({ mix, { 300.0f, 0.0f } });
+	description.m_Links.push_back({ 0, 0, 1, 1 });
+	description.m_Links.push_back({ 1, 0, 0, 1 }); // closes a cycle: the graph refuses it
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(OpenImportedMaterial(*workspace, description, "cycle", 0));
+	CHECK(workspace->m_Document->View().m_Links.size() == 1);
+	REQUIRE(workspace->m_Log.size() >= 2);
+	const LogLine& warning = workspace->m_Log[workspace->m_Log.size() - 2];
+	CHECK(warning.m_Level == LogLevel::WARN);
+	CHECK(warning.m_Text.find("1 link(s) were left out") != std::string::npos);
+	CHECK(workspace->m_Log.back().m_Text.find("2 nodes, 1 links, 1 warnings") != std::string::npos);
+}
+
+TEST_CASE("DocumentFileLimitsTheNodeWidth")
+{
+	if (!IsMaterialSceneAvailable())
+	{
+		return;
+	}
+	DocumentFile file;
+	file.m_Nodes.resize(2);
+	file.m_Nodes[0].m_Type = "MixColor";
+	file.m_Nodes[0].m_Settings.m_Width = 100000.0f;
+	file.m_Nodes[1].m_Type = "MixColor";
+	file.m_Nodes[1].m_Settings.m_Width = WIDTH_A;
+	std::string error;
+	const std::unique_ptr<MaterialDocument> document = BuildDocumentFromFile(file, nullptr, &error, nullptr);
+	REQUIRE(document != nullptr);
+	CHECK(document->StoredNodeSettings(0).m_Width == 480.0f);
+	CHECK(document->StoredNodeSettings(1).m_Width == WIDTH_A);
+}
+
+TEST_CASE("DocumentFileRefusesFramesThatBreakTheView")
+{
+	if (!IsMaterialSceneAvailable())
+	{
+		return;
+	}
+	DocumentFile file;
+	file.m_Frames.resize(1);
+	file.m_Frames[0].m_Size[0] = 100.0f;
+	file.m_Frames[0].m_Size[1] = 100.0f;
+	std::string error;
+	CHECK(ValidateDocumentFile(file, &error));
+	file.m_Frames[0].m_Size[1] = std::numeric_limits<f32>::quiet_NaN();
+	CHECK(!ValidateDocumentFile(file, &error));
+	CHECK(error.find("frame 0 has a position or size") != std::string::npos);
+	file.m_Frames[0].m_Size[1] = -1.0f;
+	CHECK(!ValidateDocumentFile(file, &error));
+	file.m_Frames[0].m_Size[1] = 100.0f;
+	file.m_Frames[0].m_Position[0] = std::numeric_limits<f32>::infinity();
+	CHECK(!ValidateDocumentFile(file, &error));
 }

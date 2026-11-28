@@ -11,6 +11,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "App/EngineContext.h"
@@ -90,6 +91,10 @@ namespace editor
 		bool m_ShouldFocusRename = false;
 		char m_ScenePath[OUTLINER_PATH_CAPACITY] = "scene.json";
 		std::string m_Status;
+		bool m_HasUnsavedEdits = false; // the scene changed since it was filled, saved or loaded
+		bool m_IsLoadConfirmPending = false; // Load was pressed over unsaved edits: the toolbar asks
+		bool m_IsModelChangeWaiting = false; // another model would drop unsaved edits: the toolbar offers it
+		bool m_IsModelChangeAllowed = false; // that offer was taken: the next load may replace the scene
 		std::string
 			m_ModelKey; // what the scene was filled from ("" = the built-in grid, otherwise the glTF path); "\x01" = nothing yet
 		bool m_WasInspectorEdited =
@@ -112,6 +117,11 @@ namespace editor
 	// a no-op when the scene was already filled from the same key, so an edited scene survives the viewer re-reading the same file.
 	bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key);
 
+	// The host asks every frame before it loads the model `key`; `isLoadDue` says that it has not tried that key yet.
+	// True: load it now. False when no load is due, and while the load would drop unsaved edits: the toolbar then
+	// offers "Discard edits and show the model", and one press allows one load.
+	bool OutlinerMayTakeModel(OutlinerPanel& panel, std::string_view key, bool isLoadDue);
+
 	// Once per frame: propagates the transforms (job when m_Jobs is set).
 	void UpdateOutliner(OutlinerPanel& panel);
 
@@ -127,7 +137,9 @@ namespace editor
 	bool OutlinerUndo(OutlinerPanel& panel);
 	bool OutlinerRedo(OutlinerPanel& panel);
 	bool OutlinerSave(OutlinerPanel& panel); // m_ScenePath, through reflection
-	bool OutlinerLoad(OutlinerPanel& panel);
+	bool OutlinerLoad(OutlinerPanel& panel); // replaces the scene and clears the history, without asking
+	// The Load button: loads at once when nothing is unsaved, else only sets m_IsLoadConfirmPending and returns false.
+	bool OutlinerRequestLoad(OutlinerPanel& panel);
 
 	// The Outliner window (ImGui). The inspector section and save / load read the reflected scene types.
 	void DrawOutlinerPanel(OutlinerPanel& panel);

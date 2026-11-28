@@ -1538,6 +1538,7 @@ namespace ui
 				else if (canvasState.m_HoveredSocket != INVALID_INDEX)
 				{
 					canvasState.m_DragType = DragType::LINK;
+					canvasState.m_DragRevision = graphView.m_Revision;
 					canvasState.m_DragSocketCount = static_cast<u32>(graphView.m_Sockets.size());
 					canvasState.m_DragLinkCount = static_cast<u32>(graphView.m_Links.size());
 					canvasState.m_LinkSourceSocket = canvasState.m_HoveredSocket;

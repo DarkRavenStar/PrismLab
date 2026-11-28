@@ -1,10 +1,16 @@
 // Source/Editor/Tests/OutlinerPanelTests.cpp
 // The Outliner tree, drawn headless (no renderer backend): only the rows in view are submitted, and the kept lines are
 // listed again only after a change of the rows, of an open state or of the renamed node.
+#include <cstdio>
+#include <string>
+
 #include "doctest/doctest.h"
 #include "imgui.h"
 
+#include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
+#include "Material/NodeCatalog.h"
+#include "Reflect/Registry.h"
 
 namespace
 {
@@ -108,4 +114,65 @@ TEST_CASE("OutlinerDrawsTheRowsInViewFromAKeptTree")
 	CHECK(IsDrawn(panel, last));
 
 	ImGui::DestroyContext(context);
+}
+
+TEST_CASE("OutlinerRemembersUnsavedEdits")
+{
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", "outliner_tests_scene.json");
+	CHECK(!panel.m_HasUnsavedEdits);
+	editor::OutlinerAddNode(panel, {}, "kept");
+	CHECK(panel.m_HasUnsavedEdits);
+	REQUIRE(editor::OutlinerSave(panel));
+	CHECK(!panel.m_HasUnsavedEdits);
+	// Load over an unsaved edit only asks: the edit is still there.
+	editor::OutlinerAddNode(panel, {}, "unsaved");
+	CHECK(!editor::OutlinerRequestLoad(panel));
+	CHECK(panel.m_IsLoadConfirmPending);
+	CHECK(scene::NodeCount(panel.m_Scene) == 2);
+	// "Discard and load".
+	REQUIRE(editor::OutlinerLoad(panel));
+	CHECK(!panel.m_HasUnsavedEdits);
+	CHECK(!panel.m_IsLoadConfirmPending);
+	CHECK(scene::NodeCount(panel.m_Scene) == 1);
+	CHECK(editor::OutlinerRequestLoad(panel)); // nothing unsaved: loads at once
+	std::remove("outliner_tests_scene.json");
+}
+
+TEST_CASE("OutlinerRefusesModelOverUnsavedEdits")
+{
+	constexpr const char* SCENE_PATH = "outliner_model_tests_scene.json";
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", SCENE_PATH);
+	panel.m_ModelKey = "first.gltf";
+	CHECK(editor::OutlinerMayTakeModel(panel, "second.gltf", true)); // nothing unsaved
+	editor::OutlinerAddNode(panel, {}, "unsaved");
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	CHECK(panel.m_IsModelChangeWaiting);
+	CHECK(editor::OutlinerMayTakeModel(panel, "first.gltf", true)); // the model of the scene keeps the edits
+	CHECK(!panel.m_IsModelChangeWaiting);
+	// Choosing the loaded model again withdraws the offer.
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	CHECK(!editor::OutlinerMayTakeModel(panel, "first.gltf", false));
+	CHECK(!panel.m_IsModelChangeWaiting);
+	// "Discard edits and show the model" allows one load.
+	panel.m_IsModelChangeAllowed = true;
+	CHECK(editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	CHECK(!editor::OutlinerMayTakeModel(panel, "third.gltf", true));
+	// A save lets the waiting model through.
+	REQUIRE(editor::OutlinerSave(panel));
+	CHECK(editor::OutlinerMayTakeModel(panel, "third.gltf", true));
+	std::remove(SCENE_PATH);
 }

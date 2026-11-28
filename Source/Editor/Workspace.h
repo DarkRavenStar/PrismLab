@@ -53,6 +53,8 @@ namespace editor
 		const char* m_TourFolder = "";        // folder of the bundled tours (<exe folder>/tours/), for Help > Tours
 		const char* m_TourPath = "";          // start this tour on the first frames (screenshots, demos)
 		i32 m_TourStepCount = 0;              // with m_TourPath: press Next this many times at start
+		// The command line drives the run: nothing asks, so nothing waits for an answer.
+		bool m_IsScripted = false;
 	};
 
 // What the File menu asked the window host to do (it opens the file dialog and clears the request).
@@ -65,9 +67,28 @@ namespace editor
 		SAVE_DOCUMENT,
 	};
 
+	// A request that throws the open document away (a quit also the Outliner scene). With unsaved changes it waits for
+	// an answer (popup).
+	enum class DiscardAction : u8
+	{
+		NONE,
+		QUIT,
+		NEW_SCENE,
+		OPEN_DOCUMENT,
+		IMPORT_MATERIALX,
+	};
+
+	enum class DiscardAnswer : u8
+	{
+		SAVE,
+		DISCARD,
+		CANCEL,
+	};
+
 	struct Workspace
 	{
 		std::unique_ptr<IDocument> m_Document;
+		u32 m_DocumentSerial = 0; // ReplaceDocument adds one: tells documents apart, which revisions do not
 		ui::CanvasState m_Canvas;
 		ui::CanvasEvents m_Events;
 		ui::CanvasOptions m_CanvasOptions;
@@ -82,7 +103,14 @@ namespace editor
 
 		bool m_ShouldResetLayout = true;
 		bool m_IsStartupApplied = false;
+		std::string m_StartupFailure; // what the command line asked for and did not get; a scripted run fails on it
 		std::string m_PendingScene;
+
+		DiscardAction m_PendingDiscard = DiscardAction::NONE; // the request the "Unsaved changes" popup asks about
+		std::string m_PendingDiscardScene; // the scene of a pending NEW_SCENE
+		bool m_IsDiscardWaitingForSave = false; // "Save" was chosen: the request runs once the document is saved
+		u32 m_DiscardAllowedRevision = 0; // document revision when the last request was allowed to run
+		u32 m_DiscardAllowedSerial = 0; // m_DocumentSerial of that moment: another document may reach the same revision
 
     // add-node search popup
 		bool m_IsSearchOpen = false;
@@ -100,13 +128,14 @@ namespace editor
 
 		bool m_IsContextMenuOpen = false;
 		u32 m_ContextMenuNode = ui::INVALID_INDEX;
+		u32 m_ContextMenuRevision = 0; // document revision m_ContextMenuNode belongs to
 		ui::Vec2 m_ContextMenuWorldPosition;
 
 		ui::Vec2 m_GraphCenterWorld;  // world point at the middle of the canvas, where library clicks add nodes
 		ViewportSlot m_Viewport;  // see ViewportSlot.h
 		StressPanel m_StressPanel;  // the renderer stress scene culled live
-		ModelViewerPanel
-			m_ModelViewerPanel; // glTF + PBR + IBL viewer controls; the picture comes from the renderer when it lands
+		// glTF + PBR + IBL viewer controls; the picture comes from the renderer (ModelViewerGpu.h)
+		ModelViewerPanel m_ModelViewerPanel;
 		OutlinerPanel m_OutlinerPanel; // the editor scene as a tree: select, rename, reparent, undo, save / load
 #ifdef PRISMLAB_WITH_ENTITIES
 		SchedulePanel
@@ -134,7 +163,8 @@ namespace editor
 	// False (and the open document stays) when no scene has that name.
 	bool LoadScene(Workspace& workspace, const char* name);
 	// Puts `document` in place of the open one and drops everything that refers to the old one by index (selection,
-	// drag, popups, a begun tour). Every path that opens a document goes through here.
+	// drag, popups, a begun tour, a save or export that still waits for its dialog). Every path that opens a document
+	// goes through here.
 	void ReplaceDocument(Workspace& workspace, std::unique_ptr<IDocument> document);
 	// The renderer's slot in the Viewport panel (ViewportSlot.h).
 	inline ViewportSlot& GetViewport(Workspace& workspace)
@@ -142,6 +172,30 @@ namespace editor
 		return workspace.m_Viewport;
 	}
 	void LogToWorkspace(Workspace& workspace, LogLevel level, const char* format, ...);
+	// False once the document changed under the open canvas context menu; the menu then closes.
+	bool IsContextMenuCurrent(const Workspace& workspace);
+
+	// Every quit, new scene, open and import goes through here. When nothing is lost or the run is scripted, it runs
+	// the request (sets m_IsQuitRequested, m_PendingScene or m_FileRequest) and returns true; else it keeps the request
+	// pending, changes nothing and returns false. `sceneName` is read for NEW_SCENE only.
+	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* sceneName);
+	// The popup's buttons. SAVE keeps the request pending: for a quit it writes an unsaved Outliner scene to its path, and
+	// it asks the host for the save dialog of an unsaved document (not for a document that cannot be saved). DISCARD runs
+	// the request, CANCEL drops it.
+	void AnswerDiscardQuestion(Workspace& workspace, DiscardAnswer answer);
+	// Runs a request that waits for a save once nothing it would lose is unsaved. Called every frame.
+	void FinishDiscardAfterSave(Workspace& workspace);
+	// For the path chosen in an open or import dialog: false (and the question comes back) when the document got
+	// unsaved changes after the request was allowed, or another document with unsaved changes replaced it, because the
+	// dialog does not block the editor on every platform.
+	bool IsReplacementStillAllowed(Workspace& workspace, DiscardAction action);
+
+	// The request the host opens a file dialog for now, taken from m_FileRequest. NONE while a dialog is open or its
+	// answer is unread (`isDialogBusy`): the request then waits.
+	FileRequest TakeFileRequest(Workspace& workspace, bool isDialogBusy);
+	// For the path chosen in a save or export dialog: false (with a warning in the log) when another document replaced
+	// the one that was open when the dialog was shown. `documentSerial` is m_DocumentSerial of that moment.
+	bool IsSaveStillAllowed(Workspace& workspace, u32 documentSerial);
 
 	// Reads a tour file and starts it: asks to save first when the open document has unsaved changes (popup), then opens a
 	// fresh document of the tour's scene. False when the file cannot be read (reason in the log).

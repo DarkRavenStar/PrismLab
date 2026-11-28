@@ -22,6 +22,7 @@ namespace editor
 		size_t m_LinkCount = 0;
 		size_t m_NodeCount = 0;
 		u32 m_SelectedCount = 0;
+		bool m_HasLinkDragStarted = false;
 	};
 
 	// The scene the outliner tests share: Rig(Arm(Hand), Leg) and Prop. The handles are kept so the checks name nodes, not rows.
@@ -62,6 +63,9 @@ namespace editor
 	// Checks the state after DrawWorkspace; advances to the next test when the current one is finished.
 	void SelfTestAfterFrame(SelfTest& test, Workspace& workspace);
 
+	// Whether DemoBeforeFrame knows the name. The demos, like the self test, address the nodes of the material scene by
+	// index: run them on no other scene.
+	bool IsDemoName(const char* demoName);
 	// Holds one interaction for a screenshot (`--demo link|box|hover|menu`): input for frame `frame`, called before ImGui::NewFrame.
 	// The mouse button stays down, so the picture shows the interaction in progress.
 	void DemoBeforeFrame(const char* demoName, i32 frame, Workspace& workspace);

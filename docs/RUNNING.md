@@ -59,13 +59,14 @@ build/msvc/bin/Debug/prismlab_editor.exe --smoke                                
 build/msvc/bin/Debug/prismlab_editor.exe --selftest                                         # scripted canvas checks, one line each, then a summary
 build/msvc/bin/Debug/prismlab_editor.exe --scene pbr --screenshot out.png                   # one PNG, 1920x1080 by default
 build/msvc/bin/Debug/prismlab_editor.exe --scene showcase --screenshot out.png --after 5 --size 1600x900
-build/msvc/bin/Debug/prismlab_editor.exe --demo link --screenshot link.png --after 6        # a scripted interaction: link, box, hover, menu
+build/msvc/bin/Debug/prismlab_editor.exe --demo link --screenshot link.png --after 20       # a scripted interaction: link, box, hover, menu
 build/msvc/bin/Debug/prismlab_editor.exe --open history --screenshot history.png            # focus a panel first
 python -I tools/scene_screenshots.py --compilers msvc                                       # every scene, checked, into build/screenshots
 ```
 
 `--after N` renders N frames before the picture is taken (default 8).
 `--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `schedule`, `schedule-timeline`, `schedule-history` (builds with the entity store scene backend), `stress`, `stress-3d` or `stress-viewport`.
+A headless run exits with 1 when the `--open` name is unknown or the `--tour` file cannot be played.
 The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 
 ## Editor flags

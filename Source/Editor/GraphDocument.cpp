@@ -283,7 +283,7 @@ namespace editor
 		return
 		{ std::span<const ui::NodeRow>(m_ViewNodes),    std::span<const ui::SocketRow>(m_ViewSockets),
 				 std::span<const ui::LinkRow>(m_ViewLinks),    std::span<const ui::FrameRow>(m_Sidecar.m_Frames),
-				 std::span<const u8>(m_ViewTypeCompatibility), m_Graph.m_TypeRules.m_TypeCount };
+				 std::span<const u8>(m_ViewTypeCompatibility), m_Graph.m_TypeRules.m_TypeCount, m_Revision };
 	}
 
 	u32 GraphDocument::NodeTypeIndex(u32 node) const

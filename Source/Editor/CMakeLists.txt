@@ -56,6 +56,21 @@ if(NOT ANDROID)
                      -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
     set_tests_properties(prismlab_editor_screenshot_unwritable_exits_1 PROPERTIES RESOURCE_LOCK gpu)
     # Both are refused before a window or a GPU device exists.
+    # A tour or a panel that was asked for and is not there must fail a scripted run.
+    add_test(NAME prismlab_editor_missing_tour_exits_1
+             COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Tour:"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--tour;no_such.tour.json"
+                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_missing_tour_after_1_exits_1
+             COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Tour:"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--screenshot;${CMAKE_BINARY_DIR}/smoke_screenshot_tour.png;--after;1;--tour;no_such.tour.json"
+                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_unknown_panel_exits_1
+             COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Unknown panel"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--open;no-such-panel"
+                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    set_tests_properties(prismlab_editor_missing_tour_exits_1 prismlab_editor_missing_tour_after_1_exits_1
+        prismlab_editor_unknown_panel_exits_1 PROPERTIES RESOURCE_LOCK gpu)
     add_test(NAME prismlab_editor_unknown_scene_exits_2
              COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown scene"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--scene;no-such-scene"
@@ -67,6 +82,14 @@ if(NOT ANDROID)
     add_test(NAME prismlab_editor_selftest_other_scene_exits_2
              COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--selftest;--scene;empty"
+                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_demo_other_scene_exits_2
+             COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;link;--scene;empty"
+                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_unknown_demo_exits_2
+             COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown demo"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;no-such-demo"
                      -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
 endif()
 

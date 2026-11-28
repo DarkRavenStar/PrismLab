@@ -685,8 +685,11 @@ namespace
 			}
 
 			// The dropped events may include the creation of directories: scan again so that each of them has a watch.
+			// A directory that vanished or may no longer be read is skipped, as for a new directory below.
 			const PlatformStatus status = AddSubtreeWatches(native, "", 0, false);
-			return status == PlatformStatus::NOT_FOUND ? PlatformStatus::OK : status;
+			const bool isSkipped =
+				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+			return isSkipped ? PlatformStatus::OK : status;
 		}
 
 		if ((event.mask & IN_IGNORED) != 0) // the kernel dropped the watch: its directory went away

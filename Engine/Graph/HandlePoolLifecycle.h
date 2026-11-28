@@ -72,6 +72,19 @@ namespace graph
 		return core::RetireSlot(pool.m_Slots, handle.m_Index, handle.m_Generation);
 	}
 
+	// True when ReviveHandle would succeed: the slot is retired and the handle is of its current life. Reads only, so a
+	// change with several rows can check all of them before it revives the first.
+	template <typename T>
+	[[nodiscard]] bool IsHandleRetired(const core::HandlePool<T>& pool, core::Handle<T> handle)
+	{
+		if (handle.m_Index >= pool.m_Slots.m_Capacity)
+		{
+			return false;
+		}
+		const core::SlotRow& row = pool.m_Slots.m_Rows[handle.m_Index];
+		return row.m_NextFreeOrState == core::SLOT_STATE_RETIRED && row.m_Generation == handle.m_Generation;
+	}
+
 	// Retired -> in use, same handle. False for a slot that is not retired; the generation check catches a handle from an
 	// older life of the slot.
 	template <typename T>

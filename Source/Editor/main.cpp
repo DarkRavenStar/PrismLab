@@ -56,6 +56,7 @@
 namespace
 {
 	constexpr int SMOKE_FRAME_COUNT = 3;
+	constexpr int STARTUP_TOUR_FRAME_COUNT = 2; // a --tour is applied in the second frame
 	constexpr int WINDOW_WIDTH = 1280;
 	constexpr int WINDOW_HEIGHT = 720;
 	constexpr int SCREENSHOT_WIDTH = 1920;
@@ -348,21 +349,30 @@ int main(int argc, char** argv)
 	{
 		return exitCode;
 	}
-	if (options.m_IsSelfTest && !options.m_HasScene)
+	const bool isDemo = options.m_DemoName[0] != '\0';
+	if (isDemo && !editor::IsDemoName(options.m_DemoName))
+	{
+		std::fprintf(stderr, "prismlab_editor: unknown demo '%s'\n", options.m_DemoName);
+		return 2;
+	}
+	const bool usesMaterialNodes = options.m_IsSelfTest || isDemo;
+	if (usesMaterialNodes && !options.m_HasScene)
 	{
 		options.m_Workspace.m_Scene =
 			"material"; // the scripted checks address the nodes of the material scene by index
 	}
 	const bool isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr;
+	// No question may stop a run that the command line drives (a --demo plays in a window).
+	options.m_Workspace.m_IsScripted = isHeadless || isDemo;
 	// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
 	if (isHeadless && options.m_HasScene && editor::MakeScene(options.m_Workspace.m_Scene) == nullptr)
 	{
 		std::fprintf(stderr, "prismlab_editor: unknown scene '%s'\n", options.m_Workspace.m_Scene);
 		return 2;
 	}
-	if (options.m_IsSelfTest && std::strcmp(options.m_Workspace.m_Scene, "material") != 0)
+	if (usesMaterialNodes && std::strcmp(options.m_Workspace.m_Scene, "material") != 0)
 	{
-		std::fprintf(stderr, "prismlab_editor: the self test runs on the material scene only\n");
+		std::fprintf(stderr, "prismlab_editor: the self test and the demos run on the material scene only\n");
 		return 2;
 	}
 	if (isHeadless && options.m_RendererName == nullptr)
@@ -571,9 +581,17 @@ int main(int argc, char** argv)
 			settingsPath = std::string(preferencesFolder) + "settings.json";
 			SDL_free(preferencesFolder);
 			editor::UserSettings userSettings = editor::ReadUserSettings(workspace.m_CanvasOptions);
-			if (editor::LoadSettingsFile(registry, settingsPath.c_str(), userSettings))
+			const editor::SettingsLoadStatus settingsStatus =
+				editor::LoadSettingsFile(registry, settingsPath.c_str(), userSettings);
+			if (settingsStatus == editor::SettingsLoadStatus::LOADED)
 			{
 				editor::ApplyUserSettings(userSettings, workspace.m_CanvasOptions);
+			}
+			else if (settingsStatus == editor::SettingsLoadStatus::UNREADABLE)
+			{
+				// Saving at exit would replace what the user wrote with the defaults.
+				CORE_LOG_WARNING("settings not read, left as they are: %s", settingsPath.c_str());
+				settingsPath.clear();
 			}
 		}
 	}
@@ -582,6 +600,11 @@ int main(int argc, char** argv)
 	int frameCount = 0;
 	int targetFrameCount =
 		options.m_ScreenshotPath ? options.m_ScreenshotAfterFrames : (options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0);
+	// A shorter screenshot run would end before the tour is read and pass over one that is missing.
+	if (options.m_ScreenshotPath && options.m_Workspace.m_TourPath[0] != '\0')
+	{
+		targetFrameCount = std::max(targetFrameCount, STARTUP_TOUR_FRAME_COUNT);
+	}
 	bool isRunning = true;
 	bool hasScreenshotFailed = false;
 	std::vector<float> canvasMillis;
@@ -597,6 +620,7 @@ int main(int argc, char** argv)
 		bool m_IsOpen = false; // a dialog is showing
 		bool m_IsReady = false; // a path was chosen
 		editor::FileRequest m_Request = editor::FileRequest::NONE;
+		u32 m_DocumentSerial = 0; // Workspace::m_DocumentSerial when the dialog was shown
 		std::string m_Path;
 	} fileDialog;
 	auto onFileChosen = [](void* userdata, const char* const* fileList, int)
@@ -631,7 +655,17 @@ int main(int argc, char** argv)
 			ImGui_ImplSDL3_ProcessEvent(&event);
 			if (event.type == SDL_EVENT_QUIT)
 			{
-				isRunning = false;
+#ifdef __ANDROID__
+				isRunning = false; // the activity is going away and waits for this thread: nothing can be asked
+#else
+				// The window close request. With unsaved changes the editor asks first and quits later through
+				// m_IsQuitRequested; a minimized window comes back so that the question can be seen.
+				if (!editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "") &&
+					(SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0)
+				{
+					SDL_RestoreWindow(window);
+				}
+#endif
 			}
 
 			if (event.type == SDL_EVENT_RENDER_TARGETS_RESET || event.type == SDL_EVENT_RENDER_DEVICE_RESET)
@@ -671,15 +705,19 @@ int main(int argc, char** argv)
 		if (workspace.m_FileRequest != editor::FileRequest::NONE)
 		{
 			const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
-			if (!fileDialog.m_IsOpen)
+			// One dialog at a time; an unread answer still needs the fields a new dialog would write over.
+			const editor::FileRequest request =
+				editor::TakeFileRequest(workspace, fileDialog.m_IsOpen || fileDialog.m_IsReady);
+			if (request != editor::FileRequest::NONE)
 			{
 				static const SDL_DialogFileFilter MATERIALX_FILTERS[] = { { "MaterialX (*.mtlx)", "mtlx" } };
 				static const SDL_DialogFileFilter DOCUMENT_FILTERS[] =
 				{ { "PrismLab document (*.prismdoc)",
 																		   editor::DOCUMENT_FILE_EXTENSION } };
 				fileDialog.m_IsOpen = true;
-				fileDialog.m_Request = workspace.m_FileRequest;
-				switch (workspace.m_FileRequest)
+				fileDialog.m_Request = request;
+				fileDialog.m_DocumentSerial = workspace.m_DocumentSerial;
+				switch (request)
 				{
 				case editor::FileRequest::IMPORT_MATERIALX:
 					SDL_ShowOpenFileDialog(onFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, nullptr, false);
@@ -695,35 +733,48 @@ int main(int argc, char** argv)
 					break;
 				}
 			}
-			workspace.m_FileRequest = editor::FileRequest::NONE;
 		}
 		{
 			std::string chosenPath;
 			editor::FileRequest chosenRequest = editor::FileRequest::NONE;
+			u32 chosenDocumentSerial = 0;
 			{
 				const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
 				if (fileDialog.m_IsReady)
 				{
 					chosenPath = fileDialog.m_Path;
 					chosenRequest = fileDialog.m_Request;
+					chosenDocumentSerial = fileDialog.m_DocumentSerial;
 					fileDialog.m_IsReady = false;
 				}
 			}
 			if (chosenRequest == editor::FileRequest::IMPORT_MATERIALX)
 			{
-				editor::ImportMaterialXFile(workspace, chosenPath.c_str());
+				if (editor::IsReplacementStillAllowed(workspace, editor::DiscardAction::IMPORT_MATERIALX))
+				{
+					editor::ImportMaterialXFile(workspace, chosenPath.c_str());
+				}
 			}
 			else if (chosenRequest == editor::FileRequest::EXPORT_MATERIALX)
 			{
-				editor::ExportMaterialXFile(workspace, chosenPath.c_str());
+				if (editor::IsSaveStillAllowed(workspace, chosenDocumentSerial))
+				{
+					editor::ExportMaterialXFile(workspace, chosenPath.c_str());
+				}
 			}
 			else if (chosenRequest == editor::FileRequest::OPEN_DOCUMENT)
 			{
-				editor::OpenDocumentFromPath(workspace, chosenPath.c_str());
+				if (editor::IsReplacementStillAllowed(workspace, editor::DiscardAction::OPEN_DOCUMENT))
+				{
+					editor::OpenDocumentFromPath(workspace, chosenPath.c_str());
+				}
 			}
 			else if (chosenRequest == editor::FileRequest::SAVE_DOCUMENT)
 			{
-				editor::SaveDocumentToPath(workspace, chosenPath.c_str());
+				if (editor::IsSaveStillAllowed(workspace, chosenDocumentSerial))
+				{
+					editor::SaveDocumentToPath(workspace, chosenPath.c_str());
+				}
 			}
 		}
 		if (!options.m_IsSmokeRun)
@@ -919,6 +970,11 @@ int main(int argc, char** argv)
 	}
 	if (hasScreenshotFailed)
 	{
+		return 1;
+	}
+	if (isHeadless && !workspace.m_StartupFailure.empty())
+	{
+		std::fprintf(stderr, "prismlab_editor: %s\n", workspace.m_StartupFailure.c_str());
 		return 1;
 	}
 	if (options.m_IsSelfTest)

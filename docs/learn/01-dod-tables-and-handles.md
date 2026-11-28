@@ -87,7 +87,7 @@ Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `
 [`Graph`](../../Engine/Graph/Graph.h#L112) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
-[`RetireHandle`](../../Engine/Graph/HandlePoolLifecycle.h#L70) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Engine/Graph/HandlePoolLifecycle.h#L78) can bring the same handle back.
+[`RetireHandle`](../../Engine/Graph/HandlePoolLifecycle.h#L70) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Engine/Graph/HandlePoolLifecycle.h#L91) can bring the same handle back.
 That is how undo restores a deleted node with its old identity (see [the undo guide](06-undo-tree.md)).
 
 ## Try it

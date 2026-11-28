@@ -169,6 +169,10 @@ namespace render
 			bool BeginCommandBuffer(VulkanDevice& vk, CommandQueue& queue)
 			{
 				vk.m_RecordingQueue = &queue;
+				// Vertex and index bindings last as long as the command buffer, across its render passes, so a failed bind is
+				// forgotten only here, not in ResetBindings.
+				vk.m_BrokenVertexSlots = 0;
+				vk.m_IsIndexBindingBroken = false;
 				if (queue.m_UsedCommandBuffers >= MAX_COMMAND_BUFFERS_PER_FRAME)
 				{
 					CORE_LOG_ERROR
@@ -295,8 +299,6 @@ namespace render
 				}
 				vk.m_ComputeReadWriteCount = 0;
 				vk.m_ComputeReadWriteTextureCount = 0;
-				vk.m_BrokenVertexSlots = 0;
-				vk.m_IsIndexBindingBroken = false;
 			}
 
 			// Frees the cached set that has gone unused longest, which gives back its row and its room in the cache pool. False

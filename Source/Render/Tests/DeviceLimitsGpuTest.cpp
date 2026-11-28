@@ -19,9 +19,9 @@
 //     that holds them after the frame, and a push that no ring could hold marks its slot until the next push that fits
 //     (native Vulkan, that copy is the only dispatch with a work group; skipped when the shader blobs are not built);
 //   - broken binds: after a bind of a dead vertex or index buffer the draws that would read the buffer bound before it
-//     are not recorded (native Vulkan; skipped when the shader blobs are not built);
-//   - failed particle step: a step recorded outside a frame leaves the system not drawable and at tick 0 (native Vulkan;
-//     skipped when the shader blobs are not built);
+//     are not recorded, in the next pass of the frame too (native Vulkan; skipped when the shader blobs are not built);
+//   - failed particle step: a step recorded outside a frame leaves the system not drawable and at tick 0, and the next
+//     frame drops the upload it left pending (native Vulkan; skipped when the shader blobs are not built);
 //   - particle capacity: more particles than one dispatch can simulate are refused (skipped when the shader blobs are
 //     not built: without them every creation fails);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
@@ -353,10 +353,13 @@ namespace
 			Check(false, "particles created");
 			return;
 		}
+		const size_t queuedBefore = device.m_PendingCopies.size();
 		Check(!RecordParticles(system, 0.0f, false), "a step without a frame fails");
+		Check(device.m_PendingCopies.size() == queuedBefore + 1, "its quad index upload stays pending");
 		Check(!system.m_IsInitialized && system.m_Tick == 0, "the failed step is not the first step");
 		if (BeginFrame(device))
 		{
+			Check(device.m_PendingCopies.empty(), "the next frame drops the pending upload");
 			Check(RecordParticles(system, 0.0f, false), "a step inside a frame is recorded");
 			Check(system.m_IsInitialized && system.m_Tick == 1, "it is the first step");
 			Check(EndFrame(device, {}, nullptr), "frame submitted");
@@ -658,7 +661,27 @@ namespace
 				Check(!isDrawRecorded(true) && !isDrawRecorded(false), "a dead vertex buffer stops every draw");
 				BindVertexBuffers(device, 0, &live, 1, nullptr);
 				Check(isDrawRecorded(true), "a good vertex buffer lets them run again");
+
+				// The command buffer keeps the earlier buffers across passes, so a failed bind still counts in the next one.
+				BindVertexBuffers(device, 0, &dead, 1, nullptr);
+				BindIndexBuffer(device, dead, IndexType::UINT16);
 				EndRenderPass(device);
+				if (BeginRenderPass(device, passDesc))
+				{
+					BindGraphicsPipeline(device, pipeline);
+					BindVertexStorageBuffers(device, 0, storage, 2);
+					Check(!isDrawRecorded(false), "a dead vertex buffer still stops draws in the next pass");
+					BindVertexBuffers(device, 0, &live, 1, nullptr);
+					Check(isDrawRecorded(false), "a good vertex buffer lets draws without indices run");
+					Check(!isDrawRecorded(true), "a dead index buffer still stops indexed draws in the next pass");
+					BindIndexBuffer(device, live, IndexType::UINT16);
+					Check(isDrawRecorded(true), "a good index buffer lets indexed draws run");
+					EndRenderPass(device);
+				}
+				else
+				{
+					Check(false, "second BeginRenderPass");
+				}
 			}
 			else
 			{

@@ -47,9 +47,20 @@ namespace editor
 		std::string* error
 	);
 
+	enum class SettingsLoadStatus : u8
+	{
+		LOADED,
+		ABSENT, // there is no file: saving makes one
+		UNREADABLE, // there is a file that cannot be read or parsed: the caller leaves it as it is
+	};
+
 	bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const UserSettings& settings);
-	// False when the file does not exist or does not parse; `settings` is then left as it was.
-	bool LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings);
+	// `settings` is changed only on LOADED.
+	[[nodiscard]] SettingsLoadStatus LoadSettingsFile(
+		const reflect::Registry& registry,
+		const char* path,
+		UserSettings& settings
+	);
 
 	UserSettings ReadUserSettings(const ui::CanvasOptions& options);
 	void ApplyUserSettings(const UserSettings& settings, ui::CanvasOptions& options);

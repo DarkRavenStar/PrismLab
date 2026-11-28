@@ -68,20 +68,25 @@ namespace editor
 		return platform::WriteFileAtomically(path, bytes) == platform::PlatformStatus::OK;
 	}
 
-	bool LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
+	SettingsLoadStatus LoadSettingsFile(
+		const reflect::Registry& registry,
+		const char* path,
+		UserSettings& settings
+	)
 	{
 		std::string text;
-		if (platform::ReadWholeFile(path, text) != platform::PlatformStatus::OK)
+		const platform::PlatformStatus status = platform::ReadWholeFile(path, text);
+		if (status == platform::PlatformStatus::NOT_FOUND)
 		{
-			return false;
+			return SettingsLoadStatus::ABSENT;
 		}
 		UserSettings loaded = settings;
-		if (!ReadSettingsText(registry, text, loaded, nullptr))
+		if (status != platform::PlatformStatus::OK || !ReadSettingsText(registry, text, loaded, nullptr))
 		{
-			return false;
+			return SettingsLoadStatus::UNREADABLE;
 		}
 		settings = loaded;
-		return true;
+		return SettingsLoadStatus::LOADED;
 	}
 
 	UserSettings ReadUserSettings(const ui::CanvasOptions& options)

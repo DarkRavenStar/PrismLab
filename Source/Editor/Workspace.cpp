@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <utility>
 
 #include "Core/Log.h"
 #include "Editor/DocumentFile.h"
@@ -269,25 +270,25 @@ namespace editor
 				workspace.m_ShouldResetLayout = true;
 				break;
 			case Command::SCENE_MATERIAL:
-				workspace.m_PendingScene = "material";
+				RequestDiscard(workspace, DiscardAction::NEW_SCENE, "material");
 				break;
 			case Command::SCENE_STRESS:
-				workspace.m_PendingScene = "stress";
+				RequestDiscard(workspace, DiscardAction::NEW_SCENE, "stress");
 				break;
 			case Command::SCENE_SHOWCASE:
-				workspace.m_PendingScene = "showcase";
+				RequestDiscard(workspace, DiscardAction::NEW_SCENE, "showcase");
 				break;
 			case Command::SCENE_EMPTY:
-				workspace.m_PendingScene = "empty";
+				RequestDiscard(workspace, DiscardAction::NEW_SCENE, "empty");
 				break;
 			case Command::IMPORT_MATERIALX:
-				workspace.m_FileRequest = FileRequest::IMPORT_MATERIALX;
+				RequestDiscard(workspace, DiscardAction::IMPORT_MATERIALX, "");
 				break;
 			case Command::EXPORT_MATERIALX:
 				workspace.m_FileRequest = FileRequest::EXPORT_MATERIALX;
 				break;
 			case Command::OPEN_DOCUMENT:
-				workspace.m_FileRequest = FileRequest::OPEN_DOCUMENT;
+				RequestDiscard(workspace, DiscardAction::OPEN_DOCUMENT, "");
 				break;
 			case Command::SAVE_DOCUMENT:
 				workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
@@ -407,7 +408,7 @@ namespace editor
 				ImGui::Separator();
 				if (ImGui::MenuItem("Quit", "Alt+F4"))
 				{
-					workspace.m_IsQuitRequested = true;
+					RequestDiscard(workspace, DiscardAction::QUIT, "");
 				}
 				ImGui::EndMenu();
 			}
@@ -1175,6 +1176,7 @@ namespace editor
 				workspace.m_IsContextMenuOpen = true;
 				workspace.m_ContextMenuNode = events.m_ContextMenuNode;
 				workspace.m_ContextMenuWorldPosition = events.m_ClickWorldPosition;
+				workspace.m_ContextMenuRevision = document.Revision();
 				ImGui::OpenPopup("##graph_context");
 			}
 		}
@@ -1231,7 +1233,13 @@ namespace editor
 			}
 			if (ImGui::BeginPopup("##graph_context"))
 			{
-				const bool isOnNode = workspace.m_ContextMenuNode != ui::INVALID_INDEX;
+				// An undo by key under the open menu can put another node behind the same index.
+				const bool isCurrent = IsContextMenuCurrent(workspace);
+				if (!isCurrent)
+				{
+					ImGui::CloseCurrentPopup();
+				}
+				const bool isOnNode = isCurrent && workspace.m_ContextMenuNode != ui::INVALID_INDEX;
 				if (ImGui::MenuItem("Add node...", "Shift+A"))
 				{
 					OpenSearch(workspace, workspace.m_ContextMenuWorldPosition, ui::INVALID_INDEX);
@@ -1637,7 +1645,8 @@ namespace editor
 		void HandleGlobalShortcuts(Workspace& workspace)
 		{
 			ImGuiIO& io = ImGui::GetIO();
-			if (io.WantTextInput)
+			// Undo behind the "Unsaved changes" popup would change the document the popup asks about.
+			if (io.WantTextInput || workspace.m_PendingDiscard != DiscardAction::NONE)
 			{
 				workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed = false;
 				return;
@@ -1665,6 +1674,29 @@ namespace editor
 				workspace.m_PaletteQuery[0] = '\0';
 				workspace.m_PaletteIndex = 0;
 			}
+		}
+
+		// The names ApplyStartupOptions acts on ("" asks for nothing). Checked before the first frame, so that a short
+		// run cannot pass over a name nobody handles.
+		bool IsStartupPanelName(const char* name)
+		{
+			static const char* const WHOLE_NAMES[] = { "", "framegraph", "history", "palette", "search" };
+			static const char* const PREFIXES[] = { "schedule", "model-viewer", "stress" };
+			for (const char* wholeName : WHOLE_NAMES)
+			{
+				if (std::strcmp(name, wholeName) == 0)
+				{
+					return true;
+				}
+			}
+			for (const char* prefix : PREFIXES)
+			{
+				if (std::strncmp(name, prefix, std::strlen(prefix)) == 0)
+				{
+					return true;
+				}
+			}
+			return false;
 		}
 
 		// Selection and view requests from the command line, applied once the canvas knows its size (second frame).
@@ -2082,6 +2114,127 @@ namespace editor
 			}
 		}
 
+		constexpr const char* DISCARD_POPUP_TITLE = "Unsaved changes";
+
+		void ClearDiscardQuestion(Workspace& workspace)
+		{
+			workspace.m_PendingDiscard = DiscardAction::NONE;
+			workspace.m_PendingDiscardScene.clear();
+			workspace.m_IsDiscardWaitingForSave = false;
+		}
+
+		// The Outliner scene is lost by a quit only: a new, opened or imported document leaves it alone.
+		bool IsOutlinerSceneAtStake(const Workspace& workspace, DiscardAction action)
+		{
+			return action == DiscardAction::QUIT && workspace.m_OutlinerPanel.m_HasUnsavedEdits;
+		}
+
+		bool HasUnsavedWork(const Workspace& workspace, DiscardAction action)
+		{
+			return workspace.m_Document->IsModified() || IsOutlinerSceneAtStake(workspace, action);
+		}
+
+		// Runs a request that was allowed: nothing is unsaved, or the user answered.
+		void PerformDiscard(Workspace& workspace, DiscardAction action, const std::string& sceneName)
+		{
+			workspace.m_DiscardAllowedRevision = workspace.m_Document->Revision();
+			workspace.m_DiscardAllowedSerial = workspace.m_DocumentSerial;
+			switch (action)
+			{
+			case DiscardAction::QUIT:
+				workspace.m_IsQuitRequested = true;
+				break;
+			case DiscardAction::NEW_SCENE:
+				workspace.m_PendingScene = sceneName;
+				break;
+			case DiscardAction::OPEN_DOCUMENT:
+				workspace.m_FileRequest = FileRequest::OPEN_DOCUMENT;
+				break;
+			case DiscardAction::IMPORT_MATERIALX:
+				workspace.m_FileRequest = FileRequest::IMPORT_MATERIALX;
+				break;
+			case DiscardAction::NONE:
+				break;
+			}
+		}
+
+		void RunPendingDiscard(Workspace& workspace)
+		{
+			const DiscardAction action = workspace.m_PendingDiscard;
+			const std::string sceneName = workspace.m_PendingDiscardScene;
+			ClearDiscardQuestion(workspace);
+			PerformDiscard(workspace, action, sceneName);
+		}
+
+		// The modal that stands between unsaved changes and a quit, new scene, open or import.
+		void DrawDiscardQuestion(Workspace& workspace)
+		{
+			if (workspace.m_PendingDiscard == DiscardAction::NONE)
+			{
+				return;
+			}
+			if (!ImGui::IsPopupOpen(DISCARD_POPUP_TITLE))
+			{
+				ImGui::OpenPopup(DISCARD_POPUP_TITLE);
+			}
+			if (!ImGui::BeginPopupModal(DISCARD_POPUP_TITLE, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			{
+				return;
+			}
+			FinishDiscardAfterSave(workspace);
+			if (workspace.m_PendingDiscard != DiscardAction::NONE)
+			{
+				const bool isDocumentUnsaved = workspace.m_Document->IsModified();
+				const bool isSceneUnsaved = IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard);
+				const char* unsaved = "The open document has unsaved changes.";
+				if (isSceneUnsaved)
+				{
+					unsaved = isDocumentUnsaved ? "The open document and the Outliner scene have unsaved changes."
+												: "The Outliner scene has unsaved changes.";
+				}
+				ImGui::TextUnformatted(unsaved);
+				if (isSceneUnsaved)
+				{
+					const OutlinerPanel& outliner = workspace.m_OutlinerPanel;
+					ImGui::Text("Save writes the scene to %s", outliner.m_ScenePath);
+					if (outliner.m_Status.starts_with("save: ")) // the Outliner is behind this popup
+					{
+						ImGui::TextUnformatted(outliner.m_Status.c_str());
+					}
+				}
+				const char* question = workspace.m_PendingDiscard == DiscardAction::QUIT
+					? "Save before the editor closes?"
+					: "Save them before the document is closed?";
+				if (workspace.m_IsDiscardWaitingForSave && isDocumentUnsaved)
+				{
+					question = "Waiting for the save. Press Save to choose the file again.";
+				}
+				ImGui::TextUnformatted(question);
+				ImGui::Spacing();
+				ImGui::BeginDisabled(!isSceneUnsaved && !CanSaveDocument(workspace));
+				if (ImGui::Button("Save"))
+				{
+					AnswerDiscardQuestion(workspace, DiscardAnswer::SAVE);
+				}
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				if (ImGui::Button("Discard"))
+				{
+					AnswerDiscardQuestion(workspace, DiscardAnswer::DISCARD);
+				}
+				ImGui::SameLine();
+				if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+				{
+					AnswerDiscardQuestion(workspace, DiscardAnswer::CANCEL);
+				}
+			}
+			if (workspace.m_PendingDiscard == DiscardAction::NONE)
+			{
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndPopup();
+		}
+
 		// --app.tour-path: start the tour on the first frame and press Next m_TourStepCount times (screenshots).
 		void ApplyStartupTour(Workspace& workspace)
 		{
@@ -2089,9 +2242,18 @@ namespace editor
 			{
 				return;
 			}
-			if (StartTourFromPath(workspace, workspace.m_Options.m_TourPath) && workspace.m_IsTourStartPending)
+			if (!StartTourFromPath(workspace, workspace.m_Options.m_TourPath))
+			{
+				workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
+			}
+			else if (workspace.m_IsTourStartPending)
 			{
 				BeginPendingTour(workspace);
+				if (workspace.m_Tour.m_Status == TourStatus::IDLE)
+				{
+					workspace.m_StartupFailure = workspace.m_Log.back().m_Text; // the tour's scene did not load
+					return;
+				}
 				for (i32 i = 0; i < workspace.m_Options.m_TourStepCount; ++i)
 				{
 					if (!TourNext(workspace.m_Tour, *workspace.m_Document))
@@ -2104,6 +2266,10 @@ namespace editor
 							i,
 							workspace.m_Tour.m_Error.c_str()
 						);
+						if (!workspace.m_Tour.m_Error.empty()) // empty: the tour has fewer steps than asked for
+						{
+							workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
+						}
 						break;
 					}
 				}
@@ -2162,9 +2328,122 @@ namespace editor
 		workspace.m_ShouldScrollLogToEnd = true;
 	}
 
+	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* sceneName)
+	{
+		if (workspace.m_Options.m_IsScripted || !HasUnsavedWork(workspace, action))
+		{
+			ClearDiscardQuestion(workspace);
+			PerformDiscard(workspace, action, sceneName);
+			return true;
+		}
+		// An unanswered tour question gives way: two popups cannot both be asked.
+		if (workspace.m_Tour.m_Status == TourStatus::NEEDS_SAVE_DECISION)
+		{
+			AnswerSaveDecision(workspace.m_Tour, false);
+			workspace.m_IsTourWaitingForSave = false;
+			workspace.m_ShouldOpenTourQuestion = false;
+		}
+		// A second request (the window is closed while another one waits) replaces the first;
+		// a chosen save stays chosen.
+		workspace.m_PendingDiscard = action;
+		workspace.m_PendingDiscardScene = sceneName;
+		return false;
+	}
+
+	void AnswerDiscardQuestion(Workspace& workspace, DiscardAnswer answer)
+	{
+		if (workspace.m_PendingDiscard == DiscardAction::NONE)
+		{
+			return;
+		}
+		switch (answer)
+		{
+		case DiscardAnswer::SAVE:
+		{
+			// The scene has a path of its own and is written at once; the document needs the host's save dialog.
+			const bool isSceneSaved = IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard) &&
+				OutlinerSave(workspace.m_OutlinerPanel);
+			if (workspace.m_Document->IsModified() && CanSaveDocument(workspace))
+			{
+				workspace.m_IsDiscardWaitingForSave = true;
+				workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
+			}
+			else if (isSceneSaved && !workspace.m_Document->IsModified())
+			{
+				workspace.m_IsDiscardWaitingForSave = true; // nothing is left: the request runs in the next frame
+			}
+			break;
+		}
+		case DiscardAnswer::DISCARD:
+			RunPendingDiscard(workspace);
+			break;
+		case DiscardAnswer::CANCEL:
+			ClearDiscardQuestion(workspace);
+			break;
+		}
+	}
+
+	void FinishDiscardAfterSave(Workspace& workspace)
+	{
+		if (workspace.m_IsDiscardWaitingForSave && !HasUnsavedWork(workspace, workspace.m_PendingDiscard))
+		{
+			RunPendingDiscard(workspace);
+		}
+	}
+
+	bool IsReplacementStillAllowed(Workspace& workspace, DiscardAction action)
+	{
+		const bool isAllowedState = workspace.m_DocumentSerial == workspace.m_DiscardAllowedSerial &&
+			workspace.m_Document->Revision() == workspace.m_DiscardAllowedRevision;
+		if (workspace.m_Options.m_IsScripted || !workspace.m_Document->IsModified() || isAllowedState)
+		{
+			return true;
+		}
+		LogToWorkspace(workspace, LogLevel::WARN, "The document changed while the file dialog was open: answer again");
+		RequestDiscard(workspace, action, "");
+		return false;
+	}
+
+	FileRequest TakeFileRequest(Workspace& workspace, bool isDialogBusy)
+	{
+		if (isDialogBusy)
+		{
+			return FileRequest::NONE;
+		}
+		return std::exchange(workspace.m_FileRequest, FileRequest::NONE);
+	}
+
+	bool IsSaveStillAllowed(Workspace& workspace, u32 documentSerial)
+	{
+		if (documentSerial == workspace.m_DocumentSerial)
+		{
+			return true;
+		}
+		LogToWorkspace
+		(
+			workspace,
+			LogLevel::WARN,
+			"Nothing written: another document was opened while the file dialog was open"
+		);
+		return false;
+	}
+
+	bool IsContextMenuCurrent(const Workspace& workspace)
+	{
+		return workspace.m_Document->Revision() == workspace.m_ContextMenuRevision;
+	}
+
 	void ReplaceDocument(Workspace& workspace, std::unique_ptr<IDocument> document)
 	{
 		workspace.m_Document = std::move(document);
+		++workspace.m_DocumentSerial;
+		ClearDiscardQuestion(workspace); // the question was about the document that is gone
+		// So was a save or export that still waits for its dialog.
+		if (workspace.m_FileRequest == FileRequest::SAVE_DOCUMENT ||
+			workspace.m_FileRequest == FileRequest::EXPORT_MATERIALX)
+		{
+			workspace.m_FileRequest = FileRequest::NONE;
+		}
 		workspace.m_Canvas.m_IsNodeSelected.clear();
 		workspace.m_Canvas.m_IsFrameSelected.clear();
 		workspace.m_Canvas.m_IsFitPending = true;
@@ -2275,6 +2554,11 @@ namespace editor
 				LogLevel::WARN,
 				"Inspector: reflection not built in, using the hand-written panel"
 			);
+		}
+		if (!IsStartupPanelName(options.m_OpenPanel))
+		{
+			LogToWorkspace(workspace, LogLevel::ERR, "Unknown panel '%s'", options.m_OpenPanel);
+			workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
 		}
 		LoadScene(workspace, options.m_Scene);
 		if (!workspace.m_Document)
@@ -2389,6 +2673,7 @@ namespace editor
 		DrawSearchPopup(workspace);
 		DrawCommandPalette(workspace);
 		DrawTourOverlay(workspace);
+		DrawDiscardQuestion(workspace);
 		++workspace.m_FrameIndex;
 	}
 } // namespace editor

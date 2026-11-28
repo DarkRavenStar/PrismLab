@@ -45,7 +45,8 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   - Ends with a `windows` step that fails when a build or test child process opened a visible window.
     The checks are background-only.
     `--skip windows` turns the step off.
-  - `--selftest` checks the script's own judgements (merged step results, SKIP) and builds nothing; the `tools` step runs it.
+  - `--selftest` checks the script's own judgements (merged step results, SKIP, partial passes) and builds nothing; the `tools` step runs it.
+  - A `tools` step that passed while some of its parts could not run reads `PASS+<n>SKIP`; the line above the table names them.
   - A requested compiler or toolchain that is not installed fails the run (cell `MISSING`).
     `--allow-missing a,b` lets the named presets be absent (they print `SKIP`).
   - A skipped test (exit code 77, for example a GPU test without an adapter) is not a pass: the cell reads `PASS+<n>SKIP` and the skipped names are listed.

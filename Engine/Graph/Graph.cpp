@@ -315,10 +315,18 @@ namespace graph
 			AppendSocketToNodeList(graph, record.m_Node.m_Index, index);
 		}
 
-		// False, with nothing written, when the record names no live node or no retired socket slot.
+		// True when the record names a retired socket slot whose row still belongs to the record's node (a retired row keeps
+		// its columns). Reads only.
+		[[nodiscard]] bool IsSocketRecordRevivable(const Graph& graph, const SocketRecord& record)
+		{
+			return IsHandleRetired(graph.m_Sockets.m_Pool, record.m_Socket) &&
+				graph.m_Sockets.m_Node[record.m_Socket.m_Index] == record.m_Node;
+		}
+
+		// False, with nothing written, when the record names no live node or no retired socket slot of that node.
 		[[nodiscard]] bool ReviveSocket(Graph& graph, const SocketRecord& record)
 		{
-			if (!core::IsHandleValid(graph.m_Nodes.m_Pool, record.m_Node) ||
+			if (!core::IsHandleValid(graph.m_Nodes.m_Pool, record.m_Node) || !IsSocketRecordRevivable(graph, record) ||
 				!ReviveHandle(graph.m_Sockets.m_Pool, record.m_Socket))
 			{
 				return false;
@@ -341,26 +349,54 @@ namespace graph
 			MARK_UNUSED(retired);
 		}
 
-		// False when a record's handle cannot be revived; the rows revived before it stay (the walk stops there).
+		// True when every row of a node's records can be revived: the node slot is retired, each socket record names this
+		// node and a retired socket slot of it, and no socket slot is named twice. Reads only.
+		[[nodiscard]] bool AreNodeRecordsRevivable(
+			const Graph& graph,
+			const NodeRecord& nodeRecord,
+			std::span<const SocketRecord> socketRecords
+		)
+		{
+			if (!IsHandleRetired(graph.m_Nodes.m_Pool, nodeRecord.m_Node))
+			{
+				return false;
+			}
+			std::vector<u32> socketSlots;
+			socketSlots.reserve(socketRecords.size());
+			for (const SocketRecord& socket : socketRecords)
+			{
+				if (socket.m_Node != nodeRecord.m_Node || !IsSocketRecordRevivable(graph, socket))
+				{
+					return false;
+				}
+				socketSlots.push_back(socket.m_Socket.m_Index);
+			}
+			std::sort(socketSlots.begin(), socketSlots.end());
+			return std::adjacent_find(socketSlots.begin(), socketSlots.end()) == socketSlots.end();
+		}
+
+		// False, with nothing written, when any record cannot be revived (a damaged change): all are checked first.
 		[[nodiscard]] bool ReviveNodeRows(
 			Graph& graph,
 			const NodeRecord& nodeRecord,
 			std::span<const SocketRecord> socketRecords
 		)
 		{
-			if (!ReviveHandle(graph.m_Nodes.m_Pool, nodeRecord.m_Node))
+			if (!AreNodeRecordsRevivable(graph, nodeRecord, socketRecords))
 			{
 				return false;
 			}
+			const bool isNodeRevived = ReviveHandle(graph.m_Nodes.m_Pool, nodeRecord.m_Node);
+			CORE_ASSERT(isNodeRevived);
+			MARK_UNUSED(isNodeRevived);
 			graph.m_Nodes.m_Type[nodeRecord.m_Node.m_Index] = nodeRecord.m_Type;
 			graph.m_Nodes.m_Parameter[nodeRecord.m_Node.m_Index] = nodeRecord.m_Parameter;
 			graph.m_Nodes.m_FirstSocket[nodeRecord.m_Node.m_Index] = INVALID_SLOT_INDEX;
 			for (const SocketRecord& socket : socketRecords)
 			{
-				if (!ReviveSocket(graph, socket))
-				{
-					return false;
-				}
+				const bool isSocketRevived = ReviveSocket(graph, socket);
+				CORE_ASSERT(isSocketRevived);
+				MARK_UNUSED(isSocketRevived);
 			}
 			return true;
 		}

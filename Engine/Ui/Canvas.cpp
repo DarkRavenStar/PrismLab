@@ -251,8 +251,10 @@ namespace ui
 			state.m_PressedNode = INVALID_INDEX;
 		}
 
+		// The counts also protect a view that never sets its revision from an index past its rows.
 		if (state.m_DragType == DragType::LINK &&
-			(state.m_DragSocketCount != graph.m_Sockets.size() || state.m_DragLinkCount != graph.m_Links.size()))
+			(state.m_DragRevision != graph.m_Revision || state.m_DragSocketCount != graph.m_Sockets.size() ||
+			 state.m_DragLinkCount != graph.m_Links.size()))
 		{
 			state.m_DragType = DragType::NONE;
 			state.m_LinkSourceSocket = INVALID_INDEX;

@@ -63,22 +63,46 @@ namespace editor
 		{
 			return false;
 		}
-		std::unique_ptr<MaterialDocument> document = MakeMaterialDocument(description, IMPORTED_DOCUMENT_NAME);
+		return OpenImportedMaterial(workspace, description, label, report.Count(material::Severity::WARNING));
+	}
+
+	bool OpenImportedMaterial(
+		Workspace& workspace,
+		const material::MaterialDescription& description,
+		const char* label,
+		u32 warningCount
+	)
+	{
+		u32 skippedLinkCount = 0;
+		std::unique_ptr<MaterialDocument> document =
+			MakeMaterialDocument(description, IMPORTED_DOCUMENT_NAME, &skippedLinkCount);
 		if (!document)
 		{
 			LogToWorkspace(workspace, LogLevel::ERR, "MaterialX import: the document could not be created");
 			return false;
 		}
 		ReplaceDocument(workspace, std::move(document));
+		if (skippedLinkCount > 0)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"MaterialX %s: %u link(s) were left out because the graph refuses them",
+				label,
+				skippedLinkCount
+			);
+			++warningCount;
+		}
 		LogToWorkspace
 		(
 			workspace,
-			report.Count(material::Severity::WARNING) ? LogLevel::WARN : LogLevel::OK,
+			warningCount > 0 ? LogLevel::WARN : LogLevel::OK,
 			"MaterialX %s imported: %u nodes, %u links, %u warnings",
 			label,
 			static_cast<unsigned>(description.m_Nodes.size()),
-			static_cast<unsigned>(description.m_Links.size()),
-			report.Count(material::Severity::WARNING)
+			static_cast<unsigned>(description.m_Links.size()) - skippedLinkCount,
+			warningCount
 		);
 		return true;
 	}

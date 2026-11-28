@@ -160,6 +160,23 @@ TEST_CASE("DocumentsKeepTheUndoneBranchAndJumpAcrossIt")
 	}
 }
 
+TEST_CASE("TheViewNamesTheDocumentRevision")
+{
+	for (bool useGraph : BACKENDS)
+	{
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 node = 0;
+		document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+		const u32 edited = document->View().m_Revision;
+		CHECK(edited == document->Revision());
+		REQUIRE(document->Undo());
+		REQUIRE(document->Redo()); // the same rows and counts, but an index kept across this may not be trusted
+		CHECK(document->View().m_Revision != edited);
+		CHECK(document->View().m_Revision == document->Revision());
+	}
+}
+
 TEST_CASE("SavedStateTracksTheTreeNotTheEditCount")
 {
 	for (bool useGraph : BACKENDS)
@@ -228,10 +245,11 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 		REQUIRE(TourNext(run, *document)); // a new branch
 		CHECK(InputValue(*document, surface, "Roughness") == ROUGH_ROUGHNESS);
 		const undo::UndoHistory& history = *document->History();
-		CHECK(undo::ChildCount(history, run.m_StateBefore[STEP_GLOSSY]) == 2); // two values made from one state
+		const u32 beforeGlossy = undo::FindStepById(history, run.m_StateBefore[STEP_GLOSSY]);
+		CHECK(undo::ChildCount(history, beforeGlossy) == 2); // two values made from one state
 		REQUIRE(TourNext(run, *document)); // jump to the first branch
 		CHECK(InputValue(*document, surface, "Roughness") == GLOSSY_ROUGHNESS);
-		CHECK(history.m_Current == run.m_StateAfter[STEP_GLOSSY]);
+		CHECK(history.m_Current == undo::FindStepById(history, run.m_StateAfter[STEP_GLOSSY]));
 		REQUIRE(TourNext(run, *document)); // the last step: text only
 		CHECK(run.m_Status == TourStatus::FINISHED);
 		CHECK(!TourNext(run, *document));
@@ -292,6 +310,154 @@ TEST_CASE("ReplacingTheDocumentStopsABegunTour")
 	workspace->m_Tour.m_Status = TourStatus::READY; // not begun: the load is the tour's own fresh document
 	LoadScene(*workspace, "empty");
 	CHECK(workspace->m_Tour.m_Status == TourStatus::READY);
+}
+
+TEST_CASE("ModifiedDocumentAsksBeforeItIsDiscarded")
+{
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(LoadScene(*workspace, "showcase"));
+	// Nothing unsaved: every request runs at once.
+	CHECK(RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	CHECK(workspace->m_IsQuitRequested);
+	workspace->m_IsQuitRequested = false;
+
+	const u32 node = 0;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	const IDocument* const edited = workspace->m_Document.get();
+	const u32 editedRevision = edited->Revision();
+	// Unsaved changes: the request waits and nothing else changes, also after Cancel.
+	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	CHECK(!RequestDiscard(*workspace, DiscardAction::OPEN_DOCUMENT, ""));
+	CHECK(!RequestDiscard(*workspace, DiscardAction::IMPORT_MATERIALX, ""));
+	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, "empty"));
+	CHECK(workspace->m_PendingDiscard == DiscardAction::NEW_SCENE);
+	AnswerDiscardQuestion(*workspace, DiscardAnswer::CANCEL);
+	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
+	CHECK(!workspace->m_IsQuitRequested);
+	CHECK(workspace->m_PendingScene.empty());
+	CHECK(workspace->m_FileRequest == FileRequest::NONE);
+	CHECK(workspace->m_Document.get() == edited);
+	CHECK((edited->Revision() == editedRevision && edited->IsModified()));
+	// A showcase scene cannot be saved: Save does nothing and the question stays.
+	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, "empty"));
+	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
+	CHECK((workspace->m_PendingDiscard == DiscardAction::NEW_SCENE && !workspace->m_IsDiscardWaitingForSave));
+	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
+	CHECK(workspace->m_PendingScene == "empty");
+	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
+	// The allowed request holds for the state it was allowed for, not for a later edit made while a dialog is open.
+	CHECK(IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 10.0f });
+	CHECK(!IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
+	CHECK(workspace->m_PendingDiscard == DiscardAction::OPEN_DOCUMENT);
+	// A saved document needs no answer any more.
+	workspace->m_IsDiscardWaitingForSave = true;
+	FinishDiscardAfterSave(*workspace);
+	CHECK(workspace->m_PendingDiscard == DiscardAction::OPEN_DOCUMENT); // still unsaved
+	workspace->m_Document->MarkSaved();
+	FinishDiscardAfterSave(*workspace);
+	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
+	CHECK(workspace->m_FileRequest == FileRequest::OPEN_DOCUMENT);
+}
+
+TEST_CASE("QuitAsksAboutUnsavedOutlinerEdits")
+{
+	constexpr const char* SCENE_PATH = "quit_tests_scene.json";
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(LoadScene(*workspace, "showcase"));
+	OutlinerPanel& outliner = workspace->m_OutlinerPanel;
+	outliner.m_Registry = &Registry();
+	std::snprintf(outliner.m_ScenePath, sizeof(outliner.m_ScenePath), "%s", SCENE_PATH);
+	OutlinerAddNode(outliner, {}, "unsaved");
+	REQUIRE(!workspace->m_Document->IsModified());
+	// A new document leaves the Outliner scene alone: nothing to ask.
+	CHECK(RequestDiscard(*workspace, DiscardAction::NEW_SCENE, "empty"));
+	// A quit loses it: the question comes, and Cancel keeps everything.
+	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	CHECK(!workspace->m_IsQuitRequested);
+	AnswerDiscardQuestion(*workspace, DiscardAnswer::CANCEL);
+	CHECK(outliner.m_HasUnsavedEdits);
+	// Save writes the scene without a file dialog, and then the quit runs.
+	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
+	CHECK(!outliner.m_HasUnsavedEdits);
+	CHECK(workspace->m_FileRequest == FileRequest::NONE);
+	FinishDiscardAfterSave(*workspace);
+	CHECK(workspace->m_IsQuitRequested);
+	workspace->m_IsQuitRequested = false;
+	// With an unsaved document that cannot be saved too, Save writes the scene and the question stays.
+	OutlinerAddNode(outliner, {}, "again");
+	const u32 node = 0;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
+	FinishDiscardAfterSave(*workspace);
+	CHECK(!outliner.m_HasUnsavedEdits);
+	CHECK(workspace->m_PendingDiscard == DiscardAction::QUIT);
+	CHECK(!workspace->m_IsQuitRequested);
+	std::remove(SCENE_PATH);
+}
+
+TEST_CASE("ALateSaveDialogAnswerDoesNotWriteAnotherDocument")
+{
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(LoadScene(*workspace, "empty"));
+	const u32 serial = workspace->m_DocumentSerial;
+	CHECK(IsSaveStillAllowed(*workspace, serial));
+	// A request made while a dialog is open waits for it.
+	workspace->m_FileRequest = FileRequest::OPEN_DOCUMENT;
+	CHECK(TakeFileRequest(*workspace, true) == FileRequest::NONE);
+	CHECK(workspace->m_FileRequest == FileRequest::OPEN_DOCUMENT);
+	CHECK(TakeFileRequest(*workspace, false) == FileRequest::OPEN_DOCUMENT);
+	CHECK(workspace->m_FileRequest == FileRequest::NONE);
+	// Another document: a waiting save is dropped, and the open dialog's answer writes nothing.
+	workspace->m_FileRequest = FileRequest::SAVE_DOCUMENT;
+	REQUIRE(LoadScene(*workspace, "showcase"));
+	CHECK(workspace->m_FileRequest == FileRequest::NONE);
+	CHECK(!IsSaveStillAllowed(*workspace, serial));
+}
+
+TEST_CASE("AnAllowedReplacementDoesNotCoverAnotherDocument")
+{
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(LoadScene(*workspace, "showcase"));
+	const u32 node = 0;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	CHECK(!RequestDiscard(*workspace, DiscardAction::OPEN_DOCUMENT, ""));
+	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
+	CHECK(IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
+	// While the dialog is open another document arrives, and the same edit brings it to the allowed revision.
+	REQUIRE(LoadScene(*workspace, "showcase"));
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	REQUIRE(workspace->m_Document->IsModified());
+	REQUIRE(workspace->m_Document->Revision() == workspace->m_DiscardAllowedRevision);
+	CHECK(!IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
+	CHECK(workspace->m_PendingDiscard == DiscardAction::OPEN_DOCUMENT);
+}
+
+TEST_CASE("ScriptedRunsNeverAskBeforeDiscarding")
+{
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	workspace->m_Options.m_IsScripted = true;
+	REQUIRE(LoadScene(*workspace, "showcase"));
+	const u32 node = 0;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	REQUIRE(workspace->m_Document->IsModified());
+	CHECK(RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	CHECK(workspace->m_IsQuitRequested);
+	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
+}
+
+TEST_CASE("TheContextMenuGoesStaleWhenTheDocumentChanges")
+{
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(LoadScene(*workspace, "showcase"));
+	const u32 node = 0;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_ContextMenuRevision = workspace->m_Document->Revision(); // what opening the menu stores
+	CHECK(IsContextMenuCurrent(*workspace));
+	REQUIRE(workspace->m_Document->Undo());
+	CHECK(!IsContextMenuCurrent(*workspace));
 }
 
 TEST_CASE("LoadingAnUnknownSceneKeepsTheDocument")

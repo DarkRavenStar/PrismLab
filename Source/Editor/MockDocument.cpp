@@ -79,7 +79,8 @@ namespace editor
 				 std::span<const ui::LinkRow>(m_Rows.m_Links),
 				 std::span<const ui::FrameRow>(m_Rows.m_Frames),
 				 MockSocketCompatibilityTable(),
-				 MOCK_SOCKET_TYPE_COUNT };
+				 MOCK_SOCKET_TYPE_COUNT,
+			 m_Revision };
 	}
 
 	void MockDocument::RebindFrameTitles()

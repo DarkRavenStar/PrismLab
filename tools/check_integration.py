@@ -11,10 +11,12 @@ Every file tools/integration_rules/<topic>.toml holds [[rule]] tables, one file 
     message     why the pattern is a bypass and what to use instead
 Lines whose first non-blank characters are // are ignored (comments may name what is forbidden). Exit code = violations.
 A rule whose paths and extensions match no file at all is a violation too: after a folder rename it would guard nothing.
+That is judged only on git's list of files: a tree without one (a source archive) may lack whole folders.
 --selftest first proves the checker reports a fixture violation and such a rule, and honours an allowlist and comments.
 """
 import fnmatch
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,14 +29,15 @@ FORBIDDEN = "Global" + "Registry"  # spelled in two parts so this file does not 
 
 
 def list_files(root):
+    """(names, is_tracked_list): the files git tracks under root, or without such a list every file found on disk."""
     try:
         out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True).stdout
         names = [n for n in out.decode("utf-8").split("\0") if n]
         if names:
-            return names
+            return names, True
     except (OSError, subprocess.CalledProcessError):
         pass
-    return [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
+    return [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts], False
 
 
 def load_rules(root):
@@ -60,16 +63,17 @@ def matches(name, globs):
 
 
 def check(root, files=None):
-    """Violations in `files`. None checks the whole tree, and then also reports a rule that matches no file."""
-    is_whole_tree = files is None
-    files = list_files(root) if is_whole_tree else files
+    """Violations in `files`. None checks the whole tree, and then, on git's list, also reports a rule that matches no file."""
+    reports_unmatched = False
+    if files is None:
+        files, reports_unmatched = list_files(root)
     problems = []
     allowed = load_allowlist(root)
     for rule in load_rules(root):
         pattern = re.compile(rule["pattern"])
         extensions = tuple(rule.get("extensions", DEFAULT_EXTENSIONS))
         scope = [name for name in files if name.endswith(extensions) and matches(name, rule["paths"])]
-        if is_whole_tree and not scope:
+        if reports_unmatched and not scope:
             problems.append(f"tools/integration_rules/{rule['file']}: rule {rule['name']} matches no file")
         for name in scope:
             if matches(name, rule.get("exclude", [])) or (rule["name"], name) in allowed:
@@ -108,11 +112,18 @@ def selftest():
         (fixture / "tools" / "integration_rules" / "u.toml").write_text(
             f'[[rule]]\nname = "empty"\npattern = "{FORBIDDEN}"\npaths = ["Nowhere/*"]\nmessage = "m"\n', encoding="utf-8"
         )
-        found = check(fixture)
-        unmatched = [problem for problem in found if problem.endswith("matches no file")]
-        if unmatched != ["tools/integration_rules/u.toml: rule empty matches no file"]:
-            print("selftest failed (rule that matches no file):", found)
-            return 1
+        expected = ["tools/integration_rules/u.toml: rule empty matches no file"]
+        # The fixture without a git list first, then the same files tracked by git, where git is installed.
+        cases = ((False, []), (True, expected)) if shutil.which("git") else ((False, []),)
+        for is_tracked, wanted in cases:
+            if is_tracked:
+                for arguments in (["init", "-q"], ["add", "-A"]):
+                    subprocess.run(["git", "-C", str(fixture), *arguments], capture_output=True, check=True)
+            found = check(fixture)
+            unmatched = [problem for problem in found if problem.endswith("matches no file")]
+            if unmatched != wanted:
+                print(f"selftest failed (rule that matches no file, git list {is_tracked}):", found)
+                return 1
     return 0
 
 

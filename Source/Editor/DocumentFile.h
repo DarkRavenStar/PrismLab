@@ -84,7 +84,8 @@ namespace editor
 	// The content of an open material document (nodes in view order, so m_Nodes[i] is canvas node i).
 	DocumentFile DescribeDocumentFile(const MaterialDocument& document);
 	// Checks `file` against the catalogue (kinds exist, indices and socket positions are in range, no two links feed one input, the
-	// links form no cycle, version is not newer than this build); false with the first problem in `error`.
+	// links form no cycle, version is not newer than this build, frames are finite with no negative size); false with
+	// the first problem in `error`.
 	bool ValidateDocumentFile(const DocumentFile& file, std::string* error);
 	// A new document from `file` (validated first); null with `error` set when it cannot be built. `name` must outlive the document.
 	// `skippedLinkCount` (optional) receives the links the graph refused after validation (a type rule): they are not in the document.

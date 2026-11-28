@@ -121,5 +121,8 @@ namespace ui
 		// so the two can never disagree. Empty = only equal type ids connect.
 		std::span<const u8> m_TypeCompatibility;
 		u32 m_TypeCount = 0;
+		// A new value whenever the document changes (an edit, undo, redo): an index kept from an earlier view may name
+		// another row then, even when every count is the same. A view that never changes leaves it 0.
+		u32 m_Revision = 0;
 	};
 } // namespace ui

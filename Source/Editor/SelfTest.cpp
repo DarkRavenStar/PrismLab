@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "imgui.h"
@@ -23,6 +24,7 @@ namespace
 	constexpr u32 SCENE_VALUE_NODE = 7; // material scene: Value
 	constexpr u32 SCENE_PRINCIPLED_NODE = 8;
 	constexpr u32 SCENE_MIX_NODE = 6;
+	constexpr u32 SCENE_OUTPUT_NODE = 10; // Material Output
 
 	struct TestContext
 	{
@@ -301,7 +303,7 @@ namespace
 			context.m_Case.m_LinkCount = LinkCount(context);
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
 			const u32 from = view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket; // Value output (float)
-			const u32 shaderInput = view.m_Nodes[10].m_FirstSocket; // Material Output: Surface (shader)
+			const u32 shaderInput = view.m_Nodes[SCENE_OUTPUT_NODE].m_FirstSocket; // Surface (shader)
 			context.m_Case.m_From = SocketPoint(context, from);
 			context.m_Case.m_To = SocketPoint(context, shaderInput);
 		}
@@ -309,11 +311,17 @@ namespace
 		{
 			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
 		}
+		// Nothing changing proves a refusal only when a link was being dragged.
+		if (context.m_Workspace.m_Canvas.m_DragType == ui::DragType::LINK)
+		{
+			context.m_Case.m_HasLinkDragStarted = true;
+		}
 	}
 
 	bool PostRejectIncompatible(TestContext& context)
 	{
-		return LinkCount(context) == context.m_Case.m_LinkCount && !context.m_Workspace.m_IsSearchOpen;
+		return context.m_Case.m_HasLinkDragStarted && LinkCount(context) == context.m_Case.m_LinkCount &&
+			!context.m_Workspace.m_IsSearchOpen;
 	}
 
 	void PreDropOnEmpty(TestContext& context, i32 caseFrame)
@@ -784,6 +792,19 @@ namespace
 
 namespace editor
 {
+	bool IsDemoName(const char* demoName)
+	{
+		static const char* const DEMO_NAMES[] = { "link", "box", "hover", "menu" };
+		for (const char* name : DEMO_NAMES)
+		{
+			if (std::strcmp(demoName, name) == 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	void DemoBeforeFrame(const char* demo, i32 frame, Workspace& workspace)
 	{
 		ImGuiIO& io = ImGui::GetIO();
@@ -801,6 +822,10 @@ namespace editor
 			ZoomViewOnFirstFrame(context, 0);
 		}
 		const ui::GraphView view = workspace.m_Document->View();
+		if (view.m_Nodes.size() <= SCENE_PRINCIPLED_NODE)
+		{
+			return; // another document was opened during a demo in a window: the node numbers mean nothing there
+		}
 		if (std::string(demo) == "link") // drag a float link from Value toward Metallic, stopped half way
 		{
 			const ui::NodeRow& p = view.m_Nodes[SCENE_PRINCIPLED_NODE];

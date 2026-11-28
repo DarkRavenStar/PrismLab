@@ -493,7 +493,7 @@ def tools_step():
     golden tests and test_cli.py with the codeformat built by ensure_codeformat, tools/style/test_golden.py, the toolchains
     selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
     present. (metagen_tests run in the test step.) A host that cannot build codeformat still runs the parts that do not need it. Returns (code, output): the
-    first line says which parts ran and which were skipped, with the reason."""
+    first line says which parts ran and which were skipped, with the reason (tools_status reads that line)."""
     state, detail = ensure_codeformat()
     if state == "fail":
         return 1, detail
@@ -512,7 +512,8 @@ def tools_step():
         code += result.returncode != 0
         ran.append("codeformat test_cli.py")
     else:
-        skipped.append("codeformat tests and test_cli.py (" + " ".join(detail.split()) + ")")
+        # ';' separates the skipped parts in the summary line, so the reason must not hold one.
+        skipped.append("codeformat tests and test_cli.py (" + " ".join(detail.replace(";", ",").split()) + ")")
     golden = ROOT / "tools" / "style" / "test_golden.py"
     # test_golden.py needs clang-format from PATH, not codeformat. A host that can build codeformat must have it too.
     if golden.exists() and state != "ok" and not shutil.which("clang-format"):
@@ -660,6 +661,14 @@ def step_status(name, code, options):
     return "WARN" if name == "format" and code == 1 and not options.enforce_format else "FAIL"
 
 
+def partial_status(status, out):
+    """The table cell of a step whose output starts with a 'ran: ...; skipped: a; b' line (tools_step): a pass with skipped
+    parts reads PASS+nSKIP, as a test cell does. It is not a failure, and every other status is kept."""
+    first = out.strip().splitlines()[0] if out.strip() else ""
+    skipped = first.partition("; skipped: ")[2] if first.startswith("ran:") else ""
+    return f"PASS+{len(skipped.split('; '))}SKIP" if status == "PASS" and skipped else status
+
+
 def failure_tail(name, out):
     return f"--- {name} (last 25 lines)\n" + "\n".join(out.strip().splitlines()[-25:])
 
@@ -738,6 +747,9 @@ def selftest():
         ("one failed part fails the step", merge_step_results([(0, "a"), (1, "c")])[0], 1),
         ("all parts skipped keep the last reason", merge_step_results(skipped), (None, "y")),
         ("no result code reads SKIP", step_status("format", None, None), "SKIP"),
+        ("a pass with skipped parts is not a plain PASS", partial_status("PASS", "ran: a; skipped: b (no x); c\nlog"), "PASS+2SKIP"),
+        ("a pass with every part run reads PASS", partial_status("PASS", "ran: a, b\nlog; skipped: in a log line"), "PASS"),
+        ("a failure with skipped parts stays FAIL", partial_status("FAIL", "ran: a; skipped: b"), "FAIL"),
     )
     failures = 0
     for name, found, expected in expectations:
@@ -857,7 +869,7 @@ def main():
         code, out = function()
         status = step_status(name, code, options)
         failures += status == "FAIL"
-        extras.append((name, status, time.time() - start))
+        extras.append((name, partial_status(status, out), time.time() - start))
         texts.extend(report(status, out))
 
     # sanitize.py and the Linux presets run programs through WSL on Windows; elsewhere there is no dump folder to judge.
