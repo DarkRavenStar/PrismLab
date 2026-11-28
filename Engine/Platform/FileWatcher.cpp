@@ -402,7 +402,11 @@ namespace
 				return error == ERROR_ACCESS_DENIED ? PlatformStatus::PERMISSION_DENIED : PlatformStatus::IO_ERROR;
 			}
 
-			AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0);
+			if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
+			{
+				return PlatformStatus::OUT_OF_MEMORY;
+			}
+
 			return IssueRead(native);
 		}
 
@@ -441,6 +445,26 @@ namespace
 			return GetStatusFromErrno();
 		}
 
+		// inotify returns the same descriptor for a directory it already watches.
+		WatchRow* watched = nullptr;
+
+		for (WatchRow& row : native.m_Watches)
+		{
+			if (row.m_WatchDescriptor == descriptor)
+			{
+				watched = &row;
+				break;
+			}
+		}
+
+		// An unchanged path is not stored again, so that repeated scans do not grow the text block.
+		if (watched != nullptr && watched->m_DirectoryLength == relativeLength &&
+			std::memcmp(native.m_DirectoryText.m_Items + watched->m_DirectoryOffset, relativeDirectory, relativeLength) ==
+				0)
+		{
+			return PlatformStatus::OK;
+		}
+
 		const u32 offset = static_cast<u32>(native.m_DirectoryText.m_Count);
 
 		if (!core::SetCount(native.m_DirectoryText, offset + relativeLength + 1))
@@ -455,15 +479,11 @@ namespace
 
 		native.m_DirectoryText.m_Items[offset + relativeLength] = '\0';
 
-		// inotify returns the same descriptor for a directory it already watches: update that row.
-		for (WatchRow& row : native.m_Watches)
+		if (watched != nullptr) // the directory moved: its row takes the new path
 		{
-			if (row.m_WatchDescriptor == descriptor)
-			{
-				row.m_DirectoryOffset = offset;
-				row.m_DirectoryLength = relativeLength;
-				return PlatformStatus::OK;
-			}
+			watched->m_DirectoryOffset = offset;
+			watched->m_DirectoryLength = relativeLength;
+			return PlatformStatus::OK;
 		}
 
 		WatchRow row;
@@ -554,8 +574,9 @@ namespace
 					result = AddSubtreeWatches(native, childRelative, childLength, reportFiles);
 				}
 
-				// A child removed between lstat and its watch is normal: its siblings still need their watches.
-				if (result == PlatformStatus::NOT_FOUND)
+				// A child that this user may not read, or one removed between lstat and its watch, is skipped: its
+				// siblings still need their watches.
+				if (result == PlatformStatus::NOT_FOUND || result == PlatformStatus::PERMISSION_DENIED)
 				{
 					result = PlatformStatus::OK;
 				}
@@ -653,9 +674,19 @@ namespace
 	{
 		if ((event.mask & IN_Q_OVERFLOW) != 0)
 		{
-			return AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0)
-				? PlatformStatus::OK
-				: PlatformStatus::OUT_OF_MEMORY;
+			if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
+			{
+				return PlatformStatus::OUT_OF_MEMORY;
+			}
+
+			if (!native.m_IsRecursive)
+			{
+				return PlatformStatus::OK;
+			}
+
+			// The dropped events may include the creation of directories: scan again so that each of them has a watch.
+			const PlatformStatus status = AddSubtreeWatches(native, "", 0, false);
+			return status == PlatformStatus::NOT_FOUND ? PlatformStatus::OK : status;
 		}
 
 		if ((event.mask & IN_IGNORED) != 0) // the kernel dropped the watch: its directory went away
@@ -719,8 +750,11 @@ namespace
 				status = AddSubtreeWatches(native, relative, relativeLength, true);
 			}
 
-			// A directory that vanished between the event and the scan is normal.
-			return status == PlatformStatus::NOT_FOUND ? PlatformStatus::OK : status;
+			// A directory that vanished between the event and the scan, or that this user may not read, stays unwatched.
+			// Any other failure ends the poll.
+			const bool isSkipped =
+				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+			return isSkipped ? PlatformStatus::OK : status;
 		}
 
 		return PlatformStatus::OK;

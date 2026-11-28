@@ -99,6 +99,20 @@ TEST_CASE("WriteFileAtomically onto a target that cannot be replaced keeps the o
 	CHECK(ReadText(blocked / "inside.txt") == "keep");
 }
 
+#if !PLATFORM_IS_WINDOWS
+TEST_CASE("WriteFileAtomically keeps the target's permissions (POSIX)")
+{
+	WriteTestFolder folder("prismlab_filewrite_permissions");
+	const std::filesystem::path target = folder.m_Path / "private.txt";
+	WriteText(target, "old");
+	const std::filesystem::perms ownerOnly = std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
+	std::filesystem::permissions(target, ownerOnly);
+	CHECK(Save(target, "new") == platform::PlatformStatus::OK);
+	CHECK(ReadText(target) == "new");
+	CHECK(std::filesystem::status(target).permissions() == ownerOnly);
+}
+#endif
+
 #if PLATFORM_IS_WINDOWS
 TEST_CASE("WriteFileAtomically refuses a path that is not valid UTF-8 (Windows)")
 {

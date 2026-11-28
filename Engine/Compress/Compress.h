@@ -16,6 +16,7 @@
 //   if (compress::Decompress(packed.data(), packed.size(), { .m_Jobs = jobSystem }, restored) != compress::Status::OK) { ... }
 // FRAME LAYOUT (little endian): u32 magic 'PLZ1', u64 uncompressed size, u32 block size, u32 block count, block count x u32
 // compressed size, then the compressed blocks back to back. Every block but the last holds exactly block-size bytes.
+// Each block is a zstd frame with a 32-bit checksum of its plain bytes, so a damaged block is CORRUPT.
 #pragma once
 
 #include <vector>
@@ -30,6 +31,7 @@ namespace compress
 	constexpr i32 DEFAULT_LEVEL = 3; // zstd default: fast, a few times smaller on shader blobs
 	constexpr u32 DEFAULT_BLOCK_SIZE = 256u * 1024u;
 	constexpr u32 MIN_BLOCK_SIZE = 4096u;
+	constexpr u32 MAX_BLOCK_SIZE = 1u << 30; // a compressed block must fit the u32 size table
 	constexpr u32 FRAME_MAGIC = 0x315a4c50u; // "PLZ1"
 	// Decompress refuses a frame that records more plain bytes than this unless the caller raises it: the size field comes
 	// from the file, so without a cap a 20-byte frame could ask for terabytes. 1 GiB is far above any blob the engine stores
@@ -39,7 +41,7 @@ namespace compress
 	struct CompressOptions
 	{
 		i32 m_Level = DEFAULT_LEVEL; // zstd level, 1 (fastest) to 19; clamped to what the library supports
-		u32 m_BlockSize = DEFAULT_BLOCK_SIZE; // raised to MIN_BLOCK_SIZE when smaller; only used by Compress
+		u32 m_BlockSize = DEFAULT_BLOCK_SIZE; // clamped to MIN_BLOCK_SIZE .. MAX_BLOCK_SIZE; only used by Compress
 		jobs::JobSystem* m_Jobs = nullptr; // blocks run as parallel tasks on it; null = one after the other
 		core::Allocator m_Allocator = core::HeapAllocator(); // for zstd contexts; thread-safe when m_Jobs is set
 		u64 m_MaximumOutputBytes =

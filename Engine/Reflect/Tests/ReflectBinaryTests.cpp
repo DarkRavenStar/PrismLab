@@ -573,6 +573,41 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		CHECK(readBack.m_Items.empty());
 	}
 
+	SUBCASE("nested vectors that are each below the local limit and together above it")
+	{
+		// Types: 0 (the root) a vector of type 1, type 1 a vector of type 2, type 2 a struct with no fields. The second
+		// inner vector alone is exactly the limit; the first one and the outer one are already counted against it, so
+		// the read stops after allocating one small element.
+		constexpr u64 LOCAL_BYTE_LIMIT = 1ull << 30;
+		const u64 setsHash = TypeInfoOf<binary::HoldsKilobyteSets>().m_Fields[0].m_NameHash;
+		const u64 itemsHash = TypeInfoOf<binary::HoldsKilobytes>().m_Fields[0].m_NameHash;
+		std::vector<u8> schema;
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 0); // root is type 0
+		AppendVarint(schema, 3); // three types
+		const u64 nameHashes[] = { setsHash, itemsHash };
+		for (u32 type = 0; type < 2; ++type)
+		{
+			schema.push_back(TYPE_STRUCT);
+			AppendVarint(schema, 1); // one field
+			AppendU64(schema, nameHashes[type]);
+			schema.push_back(CONTAINER_VECTOR);
+			schema.push_back(TYPE_STRUCT);
+			AppendVarint(schema, type + 1); // of the next type
+		}
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 0); // no fields
+		std::vector<u8> payload;
+		AppendVarint(payload, 2); // two sets
+		AppendVarint(payload, 1);
+		AppendVarint(payload, LOCAL_BYTE_LIMIT / sizeof(binary::KilobyteElement));
+
+		binary::HoldsKilobyteSets readBack;
+		CHECK(FromBytes(MakeFile(schema, payload), readBack) == reflect::BinaryStatus::MALFORMED);
+		REQUIRE(readBack.m_Sets.size() == 2);
+		CHECK(readBack.m_Sets[1].m_Items.empty());
+	}
+
 	SUBCASE("a struct containing itself by value")
 	{
 		const std::vector<u8> bytes = MakeFile(MakeOneFieldSchema(1, CONTAINER_NONE, TYPE_STRUCT, true), {});

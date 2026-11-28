@@ -182,6 +182,7 @@ namespace undo
 			}
 			history.m_Changes.resize(row.m_FirstChange);
 			history.m_Bytes.resize(byteEnd);
+			history.m_NextStepId = row.m_Id; // never a state anyone could return to
 			history.m_Steps.pop_back();
 		}
 
@@ -192,6 +193,61 @@ namespace undo
 			const u32 begin = static_cast<u32>(history.m_Bytes.size());
 			history.m_Bytes.insert(history.m_Bytes.end(), bytes.begin(), bytes.end());
 			return begin;
+		}
+
+		// Copies the new side of a kept change of the reopened step, once per edit, before the edit writes over it.
+		void KeepReopenedChange(UndoHistory& history, u32 changeIndex)
+		{
+			for (const ReopenedChange& saved : history.m_ReopenedChanges)
+			{
+				if (saved.m_Change == changeIndex)
+				{
+					return;
+				}
+			}
+			const UndoChange& change = history.m_Changes[changeIndex];
+			const std::span<const u8> bytes = NewBytes(history, change);
+			const ReopenedChange saved =
+			{
+				.m_Change = changeIndex,
+				.m_NewBegin = change.m_NewBegin,
+				.m_NewSize = change.m_NewSize,
+				.m_SavedBegin = static_cast<u32>(history.m_ReopenedBytes.size()),
+			};
+			history.m_ReopenedBytes.insert(history.m_ReopenedBytes.end(), bytes.begin(), bytes.end());
+			history.m_ReopenedChanges.push_back(saved);
+		}
+
+		// Gives every kept change the open edit wrote over its earlier new bytes again, writes them into the data (in
+		// the order a redo would) and cuts the arena back to its size before the edit.
+		void RestoreReopenedChanges(UndoHistory& history, std::span<const DomainBinding> bindings)
+		{
+			std::sort
+			(
+				history.m_ReopenedChanges.begin(),
+				history.m_ReopenedChanges.end(),
+				[](const ReopenedChange& first, const ReopenedChange& second)
+				{
+					return first.m_Change < second.m_Change;
+				}
+			);
+			for (const ReopenedChange& saved : history.m_ReopenedChanges)
+			{
+				UndoChange& change = history.m_Changes[saved.m_Change];
+				change.m_NewBegin = saved.m_NewBegin;
+				change.m_NewSize = saved.m_NewSize;
+				if (saved.m_NewSize > 0)
+				{
+					std::memcpy
+					(
+						history.m_Bytes.data() + saved.m_NewBegin,
+						history.m_ReopenedBytes.data() + saved.m_SavedBegin,
+						saved.m_NewSize
+					);
+				}
+				ApplyChange(history, bindings, change, ApplyDirection::APPLY);
+			}
+			history.m_Bytes.resize(history.m_ReopenedByteCount);
 		}
 
 		// The same place as an earlier change of the step: its old bytes (the value before the drag) stay, the new ones are replaced.
@@ -221,8 +277,15 @@ namespace undo
 		ReleaseChanges(history, bindings, history.m_Changes);
 		const u64 startTicks = history.m_StartTicks;
 		const u32 stepLimit = history.m_StepLimit;
+		u32 nextStepId = history.m_NextStepId;
+		UndoStep root = MakeRoot();
+		if (nextStepId > 1)
+		{
+			root.m_Id = nextStepId++; // steps were made: the new root must not answer to the id of a forgotten state
+		}
 		history = UndoHistory{};
-		history.m_Steps.push_back(MakeRoot());
+		history.m_Steps.push_back(root);
+		history.m_NextStepId = nextStepId;
 		history.m_StartTicks = startTicks;
 		history.m_StepLimit = stepLimit;
 		history.m_Steps[ROOT_STEP].m_TimeMs = NowMs(history);
@@ -326,6 +389,7 @@ namespace undo
 		pruned.m_Saved = history.m_Saved == NO_STEP ? NO_STEP : newIndex[history.m_Saved];
 		pruned.m_StartTicks = history.m_StartTicks;
 		pruned.m_StepLimit = history.m_StepLimit;
+		pruned.m_NextStepId = history.m_NextStepId;
 		history = std::move(pruned);
 		return stepCount - keptCount;
 	}
@@ -361,6 +425,9 @@ namespace undo
 			history.m_OpenStep = current;
 			history.m_IsReopened = true;
 			history.m_ReopenedChangeCount = currentRow.m_ChangeCount;
+			history.m_ReopenedByteCount = static_cast<u32>(history.m_Bytes.size());
+			history.m_ReopenedChanges.clear();
+			history.m_ReopenedBytes.clear();
 			return;
 		}
 		const u32 step = static_cast<u32>(history.m_Steps.size());
@@ -371,6 +438,7 @@ namespace undo
 		row.m_FirstChange = static_cast<u32>(history.m_Changes.size());
 		row.m_TimeMs = NowMs(history);
 		row.m_CoalesceKey = coalesceKey;
+		row.m_Id = history.m_NextStepId++;
 		row.m_NextSibling = currentRow.m_FirstChild;
 		history.m_Steps.push_back(row);
 		UndoStep& parent = history.m_Steps[current];
@@ -410,8 +478,8 @@ namespace undo
 		}
 		const u32 step = history.m_OpenStep;
 		const bool wasReopened = history.m_IsReopened;
-		// A reopened (coalescing) step keeps the changes it had before this edit; only the ones appended since are dropped.
-		// (New bytes merged into an older change of the drag stay: the drag's earlier frames are not recorded separately.)
+		// A reopened (coalescing) step keeps the changes it had before this edit: the ones appended since are dropped,
+		// and the ones this edit merged new bytes into get their earlier bytes back.
 		const u32 keep = wasReopened ? history.m_ReopenedChangeCount : 0;
 		const std::span<const UndoChange> changes = StepChanges(history, step).subspan(keep);
 		for (std::size_t i = changes.size(); i > 0; --i)
@@ -425,13 +493,9 @@ namespace undo
 		if (wasReopened)
 		{
 			UndoStep& row = history.m_Steps[step];
-			if (row.m_ChangeCount > keep)
-			{
-				const UndoChange& first = history.m_Changes[row.m_FirstChange + keep];
-				history.m_Bytes.resize(std::min(first.m_OldBegin, first.m_NewBegin));
-				history.m_Changes.resize(row.m_FirstChange + keep);
-				row.m_ChangeCount = keep;
-			}
+			history.m_Changes.resize(row.m_FirstChange + keep);
+			row.m_ChangeCount = keep;
+			RestoreReopenedChanges(history, bindings);
 			return UndoError::NONE;
 		}
 		DropNewestStep(history);
@@ -474,6 +538,10 @@ namespace undo
 				UndoChange& change = history.m_Changes[i];
 				if (IsSameSlot(change, desc))
 				{
+					if (i < row.m_FirstChange + history.m_ReopenedChangeCount)
+					{
+						KeepReopenedChange(history, i);
+					}
 					if (newSize == change.m_NewSize)
 					{
 						if (newSize > 0)
@@ -484,7 +552,8 @@ namespace undo
 					else
 					{
 						// Another size (text being typed): the new bytes go to the end of the arena, which belongs to this
-						// step since the reopened step is the newest. The previous new bytes stay as a hole until it is dropped.
+						// step since the reopened step is the newest. The previous new bytes stay as a hole until it is
+						// dropped or the edit is cancelled.
 						change.m_NewBegin = AppendBytes(history, newBytes);
 						change.m_NewSize = newSize;
 					}
@@ -673,6 +742,24 @@ namespace undo
 	u32 StepCount(const UndoHistory& history)
 	{
 		return static_cast<u32>(history.m_Steps.size());
+	}
+
+	u32 FindStepById(const UndoHistory& history, u32 id)
+	{
+		// Rows are in creation order and ids rise with them.
+		const auto found = std::lower_bound
+		(
+			history.m_Steps.begin(),
+			history.m_Steps.end(),
+			id,
+			[](const UndoStep& step, u32 wanted)
+			{
+				return step.m_Id < wanted;
+			}
+		);
+		return found != history.m_Steps.end() && found->m_Id == id
+			? static_cast<u32>(found - history.m_Steps.begin())
+			: NO_STEP;
 	}
 
 	u32 ChildCount(const UndoHistory& history, u32 step)

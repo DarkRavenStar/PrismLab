@@ -221,10 +221,20 @@ namespace graph
 			undo::RecordChange(graph.m_History, desc, oldBytes, newBytes);
 		}
 
-		// Drops the oldest states past the history's step limit; does nothing while a step is open. Changes of a
-		// document's own domains need no binding here: only the graph's changes keep something to release.
+		// Pruning rebuilds the whole history, so the graph waits until the steps are this fraction of the limit above
+		// it: one rebuild then pays for many edits.
+		constexpr u32 PRUNE_SLACK_DIVISOR = 8;
+
+		// Drops the oldest states, down to the history's step limit, once the history is past the limit by more than
+		// the slack; does nothing while a step is open. Changes of a document's own domains need no binding here: only
+		// the graph's changes keep something to release.
 		void PruneGraphHistory(Graph& graph)
 		{
+			const u64 limit = graph.m_History.m_StepLimit;
+			if (undo::StepCount(graph.m_History) - 1 <= limit + limit / PRUNE_SLACK_DIVISOR)
+			{
+				return;
+			}
 			const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
 			undo::PruneHistory(graph.m_History, bindings);
 		}
@@ -266,14 +276,17 @@ namespace graph
 		}
 
 		// Revive = undo of retire: the same handle becomes live again and the row is rewritten from the command record.
-		void ReviveLink(Graph& graph, const LinkRecord& record)
+		// False, with nothing written, when the record's handle names no retired slot (a damaged change).
+		[[nodiscard]] bool ReviveLink(Graph& graph, const LinkRecord& record)
 		{
-			const bool revived = ReviveHandle(graph.m_Links.m_Pool, record.m_Link);
-			CORE_ASSERT(revived);
-			MARK_UNUSED(revived);
+			if (!ReviveHandle(graph.m_Links.m_Pool, record.m_Link))
+			{
+				return false;
+			}
 			graph.m_Links.m_FromSocket[record.m_Link.m_Index] = record.m_FromSocket;
 			graph.m_Links.m_ToSocket[record.m_Link.m_Index] = record.m_ToSocket;
 			AddLinkToSocketLists(graph, record.m_Link.m_Index);
+			return true;
 		}
 
 		// `alone` = the socket leaves a live node (ADD_SOCKET undo); otherwise the whole node retires and keeps its list.
@@ -302,12 +315,16 @@ namespace graph
 			AppendSocketToNodeList(graph, record.m_Node.m_Index, index);
 		}
 
-		void ReviveSocket(Graph& graph, const SocketRecord& record)
+		// False, with nothing written, when the record names no live node or no retired socket slot.
+		[[nodiscard]] bool ReviveSocket(Graph& graph, const SocketRecord& record)
 		{
-			const bool revived = ReviveHandle(graph.m_Sockets.m_Pool, record.m_Socket);
-			CORE_ASSERT(revived);
-			MARK_UNUSED(revived);
+			if (!core::IsHandleValid(graph.m_Nodes.m_Pool, record.m_Node) ||
+				!ReviveHandle(graph.m_Sockets.m_Pool, record.m_Socket))
+			{
+				return false;
+			}
 			WriteSocket(graph, record);
+			return true;
 		}
 
 		// Retires the node and all its sockets, which keep their list order (so a revive finds them as they were). It does
@@ -324,18 +341,28 @@ namespace graph
 			MARK_UNUSED(retired);
 		}
 
-		void ReviveNodeRows(Graph& graph, const NodeRecord& nodeRecord, std::span<const SocketRecord> socketRecords)
+		// False when a record's handle cannot be revived; the rows revived before it stay (the walk stops there).
+		[[nodiscard]] bool ReviveNodeRows(
+			Graph& graph,
+			const NodeRecord& nodeRecord,
+			std::span<const SocketRecord> socketRecords
+		)
 		{
-			const bool revived = ReviveHandle(graph.m_Nodes.m_Pool, nodeRecord.m_Node);
-			CORE_ASSERT(revived);
-			MARK_UNUSED(revived);
+			if (!ReviveHandle(graph.m_Nodes.m_Pool, nodeRecord.m_Node))
+			{
+				return false;
+			}
 			graph.m_Nodes.m_Type[nodeRecord.m_Node.m_Index] = nodeRecord.m_Type;
 			graph.m_Nodes.m_Parameter[nodeRecord.m_Node.m_Index] = nodeRecord.m_Parameter;
 			graph.m_Nodes.m_FirstSocket[nodeRecord.m_Node.m_Index] = INVALID_SLOT_INDEX;
 			for (const SocketRecord& socket : socketRecords)
 			{
-				ReviveSocket(graph, socket);
+				if (!ReviveSocket(graph, socket))
+				{
+					return false;
+				}
 			}
+			return true;
 		}
 
 		// Takes every link off the node's sockets (recording each when history is on), then retires the node and sockets.
@@ -371,6 +398,39 @@ namespace graph
 
 		// ---- Undo changes --------------------------------------------------------------------------------------------------
 
+		// True when the payload of `change` lies inside the arena and has the size the records of its op need.
+		bool IsPayloadValid(const undo::UndoHistory& history, const undo::UndoChange& change)
+		{
+			const u64 byteCount = history.m_Bytes.size();
+			if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
+				static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount)
+			{
+				return false;
+			}
+			const auto isNodePayload = [](size_t size)
+			{
+				return size >= sizeof(NodeRecord) && (size - sizeof(NodeRecord)) % sizeof(SocketRecord) == 0;
+			};
+			switch (static_cast<GraphOp>(change.m_Op))
+			{
+			case GraphOp::ADD_NODE:
+				return isNodePayload(change.m_NewSize);
+			case GraphOp::REMOVE_NODE:
+				return isNodePayload(change.m_OldSize);
+			case GraphOp::ADD_SOCKET:
+				return change.m_NewSize == sizeof(SocketRecord);
+			case GraphOp::ADD_LINK:
+				return change.m_NewSize == sizeof(LinkRecord);
+			case GraphOp::REMOVE_LINK:
+				return change.m_OldSize == sizeof(LinkRecord);
+			case GraphOp::SET_NODE_DATA:
+				return change.m_OldSize == sizeof(NodeRecord) && change.m_NewSize == sizeof(NodeRecord);
+			case GraphOp::COUNT:
+				break;
+			}
+			return false;
+		}
+
 		// Undo and redo write rows back from the records; the same functions run for the first "do" where possible.
 		// ApplyGraphChange is the GRAPH_CHANGES domain's m_Apply: REVERT undoes one change, APPLY redoes it. Both bump
 		// m_StructureVersion (or m_DataVersion for SET_NODE_DATA), so the topological order cache notices undo and redo too.
@@ -382,6 +442,10 @@ namespace graph
 		)
 		{
 			Graph& graph = *static_cast<Graph*>(context);
+			if (!IsPayloadValid(history, change))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
 			const bool isForward = direction == undo::ApplyDirection::APPLY;
 			switch (static_cast<GraphOp>(change.m_Op))
 			{
@@ -399,10 +463,17 @@ namespace graph
 					{
 						sockets[i] = ReadRecord<SocketRecord>(bytes, sizeof(NodeRecord) + i * sizeof(SocketRecord));
 					}
-					ReviveNodeRows(graph, node, sockets);
+					if (!ReviveNodeRows(graph, node, sockets))
+					{
+						return undo::UndoError::APPLY_FAILED;
+					}
 				}
 				else
 				{
+					if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
+					{
+						return undo::UndoError::APPLY_FAILED;
+					}
 					RetireNodeRows(graph, node.m_Node); // its links are separate REMOVE_LINK changes, already retired
 				}
 				break;
@@ -412,10 +483,17 @@ namespace graph
 				const SocketRecord socket = ReadRecord<SocketRecord>(undo::NewBytes(history, change), 0);
 				if (isForward)
 				{
-					ReviveSocket(graph, socket);
+					if (!ReviveSocket(graph, socket))
+					{
+						return undo::UndoError::APPLY_FAILED;
+					}
 				}
 				else
 				{
+					if (!IsSocketValid(graph, socket.m_Socket))
+					{
+						return undo::UndoError::APPLY_FAILED;
+					}
 					RetireSocket(graph, socket.m_Socket, true);
 				}
 				break;
@@ -431,10 +509,17 @@ namespace graph
 				);
 				if (isAdd == isForward)
 				{
-					ReviveLink(graph, link);
+					if (!ReviveLink(graph, link))
+					{
+						return undo::UndoError::APPLY_FAILED;
+					}
 				}
 				else
 				{
+					if (!core::IsHandleValid(graph.m_Links.m_Pool, link.m_Link))
+					{
+						return undo::UndoError::APPLY_FAILED;
+					}
 					RetireLink(graph, link.m_Link);
 				}
 				break;
@@ -442,6 +527,10 @@ namespace graph
 			case GraphOp::SET_NODE_DATA:
 			{
 				const NodeRecord node = ReadRecord<NodeRecord>(undo::BytesToWrite(history, change, direction), 0);
+				if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
 				graph.m_Nodes.m_Type[node.m_Node.m_Index] = node.m_Type;
 				graph.m_Nodes.m_Parameter[node.m_Node.m_Index] = node.m_Parameter;
 				++graph.m_DataVersion;
@@ -462,6 +551,10 @@ namespace graph
 		void ReleaseGraphChange(void* context, const undo::UndoHistory& history, const undo::UndoChange& change)
 		{
 			Graph& graph = *static_cast<Graph*>(context);
+			if (!IsPayloadValid(history, change))
+			{
+				return;
+			}
 			const GraphOp op = static_cast<GraphOp>(change.m_Op);
 			const bool isRemoval = op == GraphOp::REMOVE_NODE || op == GraphOp::REMOVE_LINK;
 			if (history.m_IsPruning && isRemoval != undo::IsChangeApplied(history, change))

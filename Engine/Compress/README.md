@@ -23,6 +23,7 @@ if (compress::Decompress(packed.data(), packed.size(), { .m_Jobs = &jobSystem },
 
 Little endian: `u32` magic `PLZ1`, `u64` uncompressed size, `u32` block size, `u32` block count, one `u32` compressed size per block, then the blocks.
 Every block but the last holds exactly one block size of plain data, so a reader can decode any block alone.
+Each block carries zstd's 32-bit checksum of its plain bytes, so a block damaged on disk is `CORRUPT` instead of wrong data with `OK`.
 
 ## Where it is used
 

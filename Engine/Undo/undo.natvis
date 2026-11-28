@@ -10,7 +10,7 @@
 
   <Type Name="undo::UndoStep">
     <DisplayString Condition="m_Parent == 0xffffffff">{m_Label,sb}  (root)</DisplayString>
-    <DisplayString>{m_Label,sb}  parent {m_Parent}  {m_ChangeCount} changes  at {m_TimeMs} ms</DisplayString>
+    <DisplayString>{m_Label,sb}  id {m_Id}  parent {m_Parent}  {m_ChangeCount} changes  at {m_TimeMs} ms</DisplayString>
   </Type>
 
   <Type Name="undo::ChangeDomain">

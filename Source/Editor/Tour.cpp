@@ -22,10 +22,11 @@ namespace editor
 			return reflect::FindType(registry, TOUR_FILE_TYPE_NAME);
 		}
 
+		// The id of the undo-tree state the document is in.
 		u32 CurrentState(const IDocument& document)
 		{
 			const undo::UndoHistory* history = document.History();
-			return history != nullptr ? history->m_Current : 0;
+			return history != nullptr ? history->m_Steps[history->m_Current].m_Id : 0;
 		}
 
 		bool Fail(TourRun& run, const char* format, const char* detail)
@@ -34,6 +35,19 @@ namespace editor
 			std::snprintf(text, sizeof(text), format, detail);
 			run.m_Error = text;
 			return false;
+		}
+
+		// Jumps to the state with this id. False with m_Error: the history no longer holds it, or the jump failed
+		// (`jumpError`).
+		bool JumpToState(TourRun& run, IDocument& document, u32 state, const char* jumpError)
+		{
+			const undo::UndoHistory* history = document.History();
+			const u32 step = history != nullptr ? undo::FindStepById(*history, state) : undo::NO_STEP;
+			if (step == undo::NO_STEP)
+			{
+				return Fail(run, "%s", "the tour state is gone (the history was cleared)");
+			}
+			return document.JumpToStep(step) || Fail(run, "%s", jumpError);
 		}
 
 // View index of the tour node `node`, or NO_TOUR_INDEX.
@@ -175,8 +189,7 @@ namespace editor
 				{
 					return Fail(run, "tour step %s has not been applied", std::to_string(target).c_str());
 				}
-				return document.JumpToStep(run.m_StateAfter[static_cast<u32>(target)]) ||
-					Fail(run, "%s", "the jump failed");
+				return JumpToState(run, document, run.m_StateAfter[static_cast<u32>(target)], "the jump failed");
 			}
 			}
 			return Fail(run, "%s", "unknown command");
@@ -343,9 +356,9 @@ namespace editor
 		const bool canReplay = run.m_StateBefore[next] == before && run.m_StateAfter[next] != NO_TOUR_INDEX;
 		if (canReplay)
 		{
-			if (!document.JumpToStep(run.m_StateAfter[next]))
+			if (!JumpToState(run, document, run.m_StateAfter[next], "the redo of this step failed"))
 			{
-				return Fail(run, "%s", "the redo of this step failed");
+				return false;
 			}
 		}
 		else
@@ -381,9 +394,9 @@ namespace editor
 			return false;
 		}
 		const u32 shown = run.m_ShownStep;
-		if (!document.JumpToStep(run.m_StateBefore[shown]))
+		if (!JumpToState(run, document, run.m_StateBefore[shown], "going back failed"))
 		{
-			return Fail(run, "%s", "going back failed");
+			return false;
 		}
 		run.m_Status = TourStatus::RUNNING;
 		run.m_ShownStep = shown == 0 ? NO_TOUR_INDEX : shown - 1;
@@ -400,8 +413,7 @@ namespace editor
 
 	bool ReturnToTour(TourRun& run, IDocument& document)
 	{
-		return document.JumpToStep(run.m_ExpectedState) ||
-			Fail(run, "%s", "the tour state is gone (the history was cleared)");
+		return JumpToState(run, document, run.m_ExpectedState, "the return to the tour failed");
 	}
 
 	void StopTour(TourRun& run)

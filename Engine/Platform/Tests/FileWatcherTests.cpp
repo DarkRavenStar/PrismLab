@@ -14,11 +14,18 @@
 #include "Jobs/JobSystem.h"
 #include "Platform/FileWatcher.h"
 
+#if PLATFORM_HAS_LINUX_KERNEL
+#include <unistd.h>
+#endif
+
 namespace
 {
 	constexpr std::chrono::milliseconds POLL_INTERVAL{ 5 };
 	constexpr std::chrono::seconds EVENT_TIMEOUT{ 10 };
 	constexpr std::chrono::milliseconds QUIET_PERIOD{ 200 }; // for tests that check something does NOT arrive
+#if PLATFORM_HAS_LINUX_KERNEL
+	constexpr u32 MAXIMUM_TESTED_QUEUE_LIMIT = 100000; // the overflow test creates one file per queue slot
+#endif
 
 	struct RecordedChange
 	{
@@ -225,6 +232,81 @@ TEST_CASE("file watcher: sub-folders are recursive by default, and new ones are 
 		CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "programs/new.hlsl"));
 	}
 }
+
+#if PLATFORM_HAS_LINUX_KERNEL
+TEST_CASE("file watcher: folders created during a queue overflow are watched")
+{
+	u32 queueLimit = 0;
+	std::FILE* limitFile = std::fopen("/proc/sys/fs/inotify/max_queued_events", "rb");
+
+	if (limitFile != nullptr)
+	{
+		if (std::fscanf(limitFile, "%u", &queueLimit) != 1)
+		{
+			queueLimit = 0;
+		}
+
+		std::fclose(limitFile);
+	}
+
+	if (queueLimit == 0 || queueLimit > MAXIMUM_TESTED_QUEUE_LIMIT)
+	{
+		MESSAGE("skipped: the inotify queue limit is unknown or too large to fill");
+		return;
+	}
+
+	WatchedFolder folder("prismlab_watcher_overflow", true);
+
+	// One event per new file and no poll in between: the queue is full before the folder is created.
+	for (u32 i = 0; i <= queueLimit; ++i)
+	{
+		folder.WriteFile(("filler" + std::to_string(i)).c_str(), "");
+	}
+
+	std::filesystem::create_directories(folder.m_Path / "late");
+	REQUIRE(folder.WaitFor(platform::FileChangeType::OVERFLOWED, ""));
+	CHECK_FALSE(folder.HasSeenPath("late"));
+
+	folder.m_Seen.clear();
+	folder.WriteFile("late/inside.txt", "x");
+	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "late/inside.txt"));
+}
+
+TEST_CASE("file watcher: an unreadable folder is skipped")
+{
+	if (geteuid() == 0)
+	{
+		MESSAGE("skipped: the root user may read every folder");
+		return;
+	}
+
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_watcher_unreadable";
+	const std::filesystem::path locked = root / "locked";
+	std::error_code ignored;
+	std::filesystem::permissions(locked, std::filesystem::perms::owner_all, ignored); // left by an interrupted run
+	std::filesystem::remove_all(root, ignored);
+	std::filesystem::create_directories(locked);
+	std::filesystem::permissions(locked, std::filesystem::perms::none);
+
+	platform::FileWatcher watcher;
+	platform::FileWatcherDesc desc;
+	const std::string rootText = root.generic_string();
+	desc.m_RootDirectory = rootText.c_str();
+	CHECK(platform::CreateFileWatcher(desc, watcher) == platform::PlatformStatus::OK);
+
+	// A second unreadable folder, created while watching, must not fail the poll either.
+	std::filesystem::create_directories(root / "locked_later");
+	std::filesystem::permissions(root / "locked_later", std::filesystem::perms::none);
+	platform::FileChangeBatch batch;
+	CHECK(platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::OK);
+	CHECK(batch.m_Count > 0);
+
+	platform::DestroyFileWatcher(watcher);
+	std::filesystem::permissions(locked, std::filesystem::perms::owner_all, ignored);
+	std::filesystem::permissions(root / "locked_later", std::filesystem::perms::owner_all, ignored);
+	std::filesystem::remove_all(root, ignored);
+}
+#endif
 
 TEST_CASE("file watcher: non-recursive mode ignores sub-folders")
 {

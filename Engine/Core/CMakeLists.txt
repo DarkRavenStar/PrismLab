@@ -68,6 +68,12 @@ if(ENGINE_BUILD_TESTS)
         Tests/ListSpanTests.cpp Tests/StringPoolTests.cpp Tests/LogAssertTests.cpp Tests/MathTests.cpp
         Tests/SimdMathTests.cpp Tests/MathIdentityTests.cpp Tests/MathKnownValueTests.cpp Tests/AllocatorTests.cpp)
 
+    # The SIMD tests again on the scalar fallback of Core/Simd.h, which no supported target selects by itself. Only these
+    # test files include Math.h in this executable, so no other translation unit holds a different copy of its inline code.
+    engine_add_tests(engine_core_simd_scalar_tests LIBS engine::core SOURCES
+        Tests/SimdMathTests.cpp Tests/MathIdentityTests.cpp Tests/MathKnownValueTests.cpp)
+    target_compile_definitions(engine_core_simd_scalar_tests PRIVATE PRISMLAB_SIMD_FORCE_SCALAR=1)
+
     # The debugger view (core.natvis): well-formed, in the schema subset the project's views use.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(

@@ -12,6 +12,13 @@
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
+#if PLATFORM_HAS_LINUX_KERNEL
+#include <cstdio>
+#include <thread>
+
+#include <sys/stat.h>
+#endif
+
 namespace
 {
 	// "prismlab_" + u-umlaut + "_test" as UTF-8 bytes (written as escapes so the source file stays ASCII).
@@ -46,6 +53,42 @@ namespace
 			return std::string(path.begin(), path.end());
 		}
 	};
+
+#if PLATFORM_HAS_LINUX_KERNEL
+	constexpr size_t PIPE_TEST_BYTES = 1024 * 1024; // 64 read chunks
+	constexpr u32 MOST_PIPE_ALLOCATIONS = 16;       // doubling needs fewer, one growth per chunk needs about 64
+
+	// The heap, counting its allocations and never resizing in place, so that every growth of an array shows.
+	struct CountedHeap
+	{
+		core::Allocator m_Heap;
+		u32 m_AllocationCount = 0;
+	};
+
+	void* CountedAllocate(void* context, u64 size, u64 alignment)
+	{
+		CountedHeap& counted = *static_cast<CountedHeap*>(context);
+		++counted.m_AllocationCount;
+		return core::Allocate(counted.m_Heap, size, alignment);
+	}
+
+	bool CountedResize(void*, void*, u64, u64, u64)
+	{
+		return false;
+	}
+
+	void CountedFree(void* context, void* memory, u64 size, u64 alignment)
+	{
+		core::Free(static_cast<CountedHeap*>(context)->m_Heap, memory, size, alignment);
+	}
+
+	constexpr core::AllocatorFunctions COUNTED_HEAP_FUNCTIONS =
+	{
+		.m_Allocate = CountedAllocate,
+		.m_Resize = CountedResize,
+		.m_Free = CountedFree,
+	};
+#endif
 } // namespace
 
 TEST_CASE("ReadWholeFile reads back what WriteFileAtomically wrote under a non-ASCII folder")
@@ -105,6 +148,39 @@ TEST_CASE("ReadWholeFile reports a missing file, a folder and a bad path, and le
 	// A folder opens on some platforms and fails on others; it must never report OK with a bogus file.
 	CHECK(platform::ReadWholeFile(folder.FileUtf8("").c_str(), text) != platform::PlatformStatus::OK);
 }
+
+#if PLATFORM_HAS_LINUX_KERNEL
+TEST_CASE("ReadWholeFile grows an array geometrically while reading a pipe (Linux)")
+{
+	ReadTestFolder folder("prismlab_read_pipe");
+	const std::string path = folder.FileUtf8("pipe");
+	REQUIRE(mkfifo(path.c_str(), S_IRUSR | S_IWUSR) == 0);
+	const std::vector<u8> sent(PIPE_TEST_BYTES, u8{ 7 });
+
+	// Opening either end of a pipe waits for the other one, so the writer runs beside the read.
+	std::thread writer
+	(
+		[&path, &sent]
+		{
+			std::FILE* file = std::fopen(path.c_str(), "wb");
+
+			if (file != nullptr)
+			{
+				std::fwrite(sent.data(), 1, sent.size(), file);
+				std::fclose(file);
+			}
+		}
+	);
+	CountedHeap counted{ .m_Heap = core::HeapAllocator() };
+	core::Array<u8> received(core::Allocator{ &counted, &COUNTED_HEAP_FUNCTIONS });
+	const platform::PlatformStatus status = platform::ReadWholeFile(path.c_str(), received);
+	writer.join();
+
+	CHECK(status == platform::PlatformStatus::OK);
+	CHECK(std::vector<u8>(received.begin(), received.end()) == sent);
+	CHECK(counted.m_AllocationCount <= MOST_PIPE_ALLOCATIONS);
+}
+#endif
 
 #if PLATFORM_IS_WINDOWS
 TEST_CASE("ReadWholeFile rejects a path that is not valid UTF-8 (Windows)")

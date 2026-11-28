@@ -195,14 +195,14 @@ namespace compress
 
 	u64 CompressedSizeBound(u64 size, u32 blockSize)
 	{
-		blockSize = std::max(blockSize, MIN_BLOCK_SIZE);
+		blockSize = std::clamp(blockSize, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE);
 		const u64 blockCount = BlockCountFor(size, blockSize);
 		return HEADER_FIXED_SIZE + blockCount * 4 + blockCount * ZSTD_compressBound(blockSize);
 	}
 
 	Status Compress(const void* data, u64 size, const CompressOptions& options, std::vector<u8>& out)
 	{
-		const u32 blockSize = std::max(options.m_BlockSize, MIN_BLOCK_SIZE);
+		const u32 blockSize = std::clamp(options.m_BlockSize, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE);
 		const u64 blockCount64 = BlockCountFor(size, blockSize);
 		if (blockCount64 > MAX_BLOCK_COUNT)
 		{
@@ -220,26 +220,30 @@ namespace compress
 			blockCount,
 			[&](u32 begin, u32 end)
 			{
-				// One context per task chunk, reused for every block of the chunk.
+				// One context per task chunk, reused for every block of the chunk (the parameters stay set on it).
 				ZSTD_CCtx* context = ZSTD_createCCtx_advanced(MakeCustomMemory(adaptor));
+				// Each block ends with a checksum of its plain bytes: without it a changed byte can decode to the right
+				// length with the wrong content.
+				const bool isContextReady = context != nullptr &&
+					!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, level)) &&
+					!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_checksumFlag, 1));
 				for (u32 block = begin; block < end; ++block)
 				{
 					const u64 offset = static_cast<u64>(block) * blockSize;
 					const u64 length = std::min<u64>(blockSize, size - offset);
 					blocks[block].resize(ZSTD_compressBound(static_cast<size_t>(length)));
-					if (context == nullptr)
+					if (!isContextReady)
 					{
 						failed[block] = 1;
 						continue;
 					}
-					const size_t written = ZSTD_compressCCtx
+					const size_t written = ZSTD_compress2
 					(
 						context,
 						blocks[block].data(),
 						blocks[block].size(),
 						input + offset,
-						static_cast<size_t>(length),
-						level
+						static_cast<size_t>(length)
 					);
 					if (ZSTD_isError(written))
 					{

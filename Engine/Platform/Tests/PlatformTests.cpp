@@ -17,6 +17,16 @@
 #include "Platform/Trace.h"
 #include "Platform/VirtualMemory.h"
 
+#if PLATFORM_IS_WINDOWS
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN // without it windows.h defines `small` and other everyday words
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace
 {
 	// A folder under the system temp directory with a few files, removed at the end of the test.
@@ -555,6 +565,45 @@ TEST_CASE("thermal poll (desktop): fills the power fields; the callback fires on
 #endif
 	platform::DestroyPlatformContext(context);
 }
+
+#if PLATFORM_IS_WINDOWS
+TEST_CASE("thread names (Windows): a long name is cut between characters")
+{
+	using GetThreadDescriptionFunction = HRESULT(WINAPI*)(HANDLE, PWSTR*);
+	const GetThreadDescriptionFunction getThreadDescription = reinterpret_cast<GetThreadDescriptionFunction>
+	(
+		reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription"))
+	);
+
+	if (getThreadDescription == nullptr)
+	{
+		MESSAGE("skipped: this Windows has no thread descriptions");
+		return;
+	}
+
+	// 62 letters, then a character of two UTF-16 units: only its first half would fit in the 63 units kept.
+	const std::string name = std::string(62, 'n') + "\xF0\x9F\x98\x80" + std::string(37, 'n');
+	std::wstring readBack;
+	std::thread worker
+	(
+		[&name, &readBack, getThreadDescription]
+		{
+			if (platform::SetCurrentThreadName(name.c_str()) == platform::PlatformStatus::OK)
+			{
+				PWSTR description = nullptr;
+
+				if (SUCCEEDED(getThreadDescription(GetCurrentThread(), &description)))
+				{
+					readBack = description;
+					LocalFree(description);
+				}
+			}
+		}
+	);
+	worker.join();
+	CHECK(readBack == std::wstring(62, L'n'));
+}
+#endif
 
 TEST_CASE("trace markers (desktop): callable from any thread, no tracer needed")
 {

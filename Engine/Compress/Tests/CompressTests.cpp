@@ -119,7 +119,7 @@ TEST_CASE("BadFramesAreRejectedWithoutCrashing")
 	CHECK(GetDecompressedSize(nullptr, 0, size) == Status::NOT_A_FRAME);
 	// Truncated: the table says more bytes than the frame holds.
 	CHECK(Decompress(packed.data(), packed.size() - 5, {}, out) == Status::CORRUPT);
-	// A flipped byte inside a block: zstd reports it (its blocks carry checksums only when asked; a size or format error shows up).
+	// Flipped bytes inside a block: a size or format error shows up, and else the block's checksum differs.
 	std::vector<u8> damaged = packed;
 	for (size_t i = packed.size() / 2; i < packed.size() / 2 + 64; ++i)
 	{
@@ -127,11 +127,24 @@ TEST_CASE("BadFramesAreRejectedWithoutCrashing")
 	}
 	std::vector<u8> decoded;
 	const Status status = Decompress(damaged.data(), damaged.size(), {}, decoded);
-	CHECK((status == Status::CORRUPT || decoded != input)); // never the original bytes
+	CHECK((status == Status::CORRUPT && decoded.empty()));
 	// A header that lies about the block count.
 	std::vector<u8> lying = packed;
 	lying[16] ^= 1u;
 	CHECK(Decompress(lying.data(), lying.size(), {}, out) == Status::CORRUPT);
+}
+
+// Noise is stored as it is, so one changed byte decodes to the right length: only the checksum can tell.
+TEST_CASE("ADamagedByteOfStoredDataIsCorrupt")
+{
+	const std::vector<u8> noise = MakeNoise(100000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(noise.data(), noise.size(), {}, packed) == Status::OK);
+	std::vector<u8> damaged = packed;
+	damaged[damaged.size() / 2] ^= 0x01u;
+	std::vector<u8> out;
+	CHECK(Decompress(damaged.data(), damaged.size(), {}, out) == Status::CORRUPT);
+	CHECK(out.empty());
 }
 
 // A 20-byte frame whose size field is all ones: the old block-count check wrapped to 0 == 0 and passed, and the output
@@ -153,6 +166,21 @@ TEST_CASE("HeaderSizeThatWrapsTheBlockCountIsCorrupt")
 	core::Array<u8> array(core::HeapAllocator());
 	CHECK(Decompress(frame, sizeof frame, {}, array) == Status::CORRUPT);
 	CHECK(array.m_Count == 0);
+}
+
+// A block above MAX_BLOCK_SIZE could compress to more bytes than the u32 size table holds.
+TEST_CASE("HugeBlockSizeIsLowered")
+{
+	constexpr u32 BLOCK_SIZE_OFFSET = 12; // magic, then the u64 plain size
+	const std::vector<u8> input = MakeNoise(100);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 0xffffffffu }, packed) == Status::OK);
+	u32 blockSize = 0;
+	std::memcpy(&blockSize, packed.data() + BLOCK_SIZE_OFFSET, sizeof(blockSize));
+	CHECK(blockSize == MAX_BLOCK_SIZE);
+	std::vector<u8> restored;
+	REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
+	CHECK(restored == input);
 }
 
 // A consistent frame that records more bytes than the caller allows is refused before anything is allocated.

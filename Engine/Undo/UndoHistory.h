@@ -122,6 +122,7 @@ namespace undo
 		u32 m_ChangeCount = 0;
 		u64 m_TimeMs = 0; // milliseconds since CreateHistory when the step was recorded
 		u64 m_CoalesceKey = NO_COALESCE_KEY; // equal nonzero keys on consecutive edits merge into this step
+		u32 m_Id = 0; // names the state while pruning renumbers the rows (FindStepById); rises with the row index
 	};
 
 	// One change of one step: what it touched, who applies it, and where its old and new bytes are.
@@ -142,6 +143,15 @@ namespace undo
 		u32 m_NewSize = 0;
 	};
 
+	// A change of a reopened step as it was before the open edit first wrote over its new bytes (CancelStep restores).
+	struct ReopenedChange
+	{
+		u32 m_Change = 0; // row of UndoHistory::m_Changes
+		u32 m_NewBegin = 0; // where its new bytes were in m_Bytes
+		u32 m_NewSize = 0;
+		u32 m_SavedBegin = 0; // the copy of those bytes: m_ReopenedBytes[m_SavedBegin, m_SavedBegin + m_NewSize)
+	};
+
 	struct UndoHistory
 	{
 		std::vector<UndoStep>
@@ -154,10 +164,14 @@ namespace undo
 		u32 m_OpenDepth = 0; // nesting of BeginStep; the outermost pair makes the step
 		bool m_IsReopened = false; // the open step is an earlier step that coalesced (RecordChange merges into it)
 		u32 m_ReopenedChangeCount = 0; // changes the reopened step had before this edit (CancelStep keeps them)
+		u32 m_ReopenedByteCount = 0; // size of m_Bytes before this edit (CancelStep cuts back to it)
+		std::vector<ReopenedChange> m_ReopenedChanges; // the kept changes this edit wrote over, in the order it did
+		std::vector<u8> m_ReopenedBytes; // their new bytes from before this edit
 		u32 m_RedoChildBeforeOpenStep = NO_STEP; // the parent's redo child before BeginStep (restored when dropped)
 		u64 m_StartTicks = 0; // steady clock at CreateHistory (milliseconds)
 		u32 m_StepLimit = NO_STEP_LIMIT; // most steps kept besides the root; PruneHistory enforces it (Vim undolevels)
 		bool m_IsPruning = false; // true during PruneHistory's m_Release calls (later changes survive)
+		u32 m_NextStepId = 1; // UndoStep::m_Id of the next new step (the first root has 0)
 	};
 
 	// Description of one change for RecordChange (everything but the bytes).
@@ -177,7 +191,7 @@ namespace undo
 	// ---- Life time -----------------------------------------------------------------------------------------------------
 	UndoHistory CreateHistory(u32 stepLimit = NO_STEP_LIMIT);
 	// Forgets every step but a new root (the current data). Each change is first passed to its domain's m_Release.
-	// The step limit stays.
+	// The step limit stays. When steps were forgotten, the new root has an id none of them had.
 	void ClearHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
 
 	// ---- Pruning -------------------------------------------------------------------------------------------------------
@@ -185,7 +199,8 @@ namespace undo
 	// the root is removed, the child on the way to the current state becomes the new root (its changes are now part of the data
 	// and are forgotten), and every other branch of the old root is dropped with all its steps. Each forgotten change is passed to
 	// its domain's m_Release first (the graph frees the rows only that change kept alive), then the rows and the byte arena are
-	// rebuilt without the dropped parts, so the memory comes back and the 32-bit payload offsets restart. Step numbers change.
+	// rebuilt without the dropped parts, so the memory comes back and the 32-bit payload offsets restart. Step numbers
+	// change; step ids (UndoStep::m_Id) stay, so a caller that remembers a state keeps its id.
 	// Stops at the current state: the steps below it (the redo side) are never dropped, so the tree can stay above the limit
 	// when the current state is near the root. Does nothing while a step is open or the limit is NO_STEP_LIMIT.
 	// Call it after EndStep (the recording functions have no bindings, so they cannot release). Returns the steps dropped.
@@ -203,7 +218,8 @@ namespace undo
 	// Closes the step. A step without changes is dropped (the current state stays where it was). NO_OPEN_STEP when none is open.
 	UndoError EndStep(UndoHistory& history);
 	// Reverts the open step's changes (newest first), releases and drops them, closes every nesting level. A failed
-	// multi-part edit leaves no step behind. NO_OPEN_STEP when none is open.
+	// multi-part edit leaves no step behind. A reopened (coalescing) step stays as it was before this edit: changes
+	// merged into older ones are written back too. NO_OPEN_STEP when none is open.
 	UndoError CancelStep(UndoHistory& history, std::span<const DomainBinding> bindings);
 	bool IsStepOpen(const UndoHistory& history);
 	// Ends a drag: the current step no longer merges with the next edit of the same key (mouse release, a tour step).
@@ -235,6 +251,9 @@ namespace undo
 	const char* UndoLabel(const UndoHistory& history); // label of the step Undo reverts, or ""
 	const char* RedoLabel(const UndoHistory& history); // label of the step Redo applies, or ""
 	u32 StepCount(const UndoHistory& history); // the root included
+	// The row of the step with this UndoStep::m_Id, or NO_STEP when the history no longer holds it (pruned, cleared).
+	// The id of a step that was dropped before it got a change (empty or cancelled) is given to the next new step.
+	u32 FindStepById(const UndoHistory& history, u32 id);
 	u32 ChildCount(const UndoHistory& history, u32 step);
 	u32 CommonAncestor(const UndoHistory& history, u32 first, u32 second);
 	std::span<const UndoChange> StepChanges(const UndoHistory& history, u32 step);

@@ -240,7 +240,9 @@ namespace core::simd
 	inline u32 MoveMask(Float4 mask)
 	{
 		const uint32x4_t bits = vshrq_n_u32(vreinterpretq_u32_f32(mask.m_Native), 31); // 1 where the lane is all ones
-		const uint32x4_t weights = { 1u, 2u, 4u, 8u };
+		// Loaded from an array: MSVC declares the NEON vector types as unions, so a brace list of lanes does not compile.
+		const u32 weightLanes[4] = { 1u, 2u, 4u, 8u };
+		const uint32x4_t weights = vld1q_u32(weightLanes);
 		return vaddvq_u32(vmulq_u32(bits, weights));
 	}
 	inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)

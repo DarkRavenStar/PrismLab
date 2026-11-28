@@ -1,13 +1,16 @@
 // Engine/Test/QuietCrashDialogs.cpp
 // Compiled into every test executable (an INTERFACE source of engine::quiet_crash_dialogs, which engine::test and
 // engine::doctest link). A failed assert, abort() or crash then ends the test with an error code and a message on
-// stderr, which ctest records, instead of a dialog box that waits for a click: on 2026-11-18 a clang Debug test's
-// "Debug Error! abort() has been called" box blocked a test run for 7.5 hours.
-// Only the Microsoft C runtime opens such boxes; elsewhere this file compiles to nothing.
-#if defined(_WIN32) && defined(_MSC_VER)
+// stderr, which ctest records, instead of a dialog box that waits for a click. A box such as the Debug C runtime's
+// "Debug Error! abort() has been called" blocks an unattended test run until its timeout.
+// Every Windows build turns off the system's own boxes; only a build against the Microsoft C runtime has the runtime's
+// boxes too. Elsewhere this file compiles to nothing.
+#if defined(_WIN32)
 #include <windows.h>
+#if defined(_MSC_VER)
 #include <crtdbg.h>
 #include <stdlib.h>
+#endif
 
 namespace
 {
@@ -18,6 +21,7 @@ namespace
 			// No Windows Error Reporting box after a crash and no "insert a disk" box; child processes inherit the mode.
 			SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 
+#if defined(_MSC_VER)
 			// abort() still prints its message and exits with code 3, but does not call Windows Error Reporting.
 			_set_abort_behavior(0, _CALL_REPORTFAULT);
 
@@ -29,6 +33,7 @@ namespace
 			_CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
 			_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
 			_CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+#endif
 		}
 	};
 

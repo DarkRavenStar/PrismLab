@@ -72,8 +72,12 @@ namespace
 		if (__builtin_available(android 31, *))
 		{
 			const f32 headroom = AThermal_getThermalHeadroom(manager, static_cast<int>(HEADROOM_FORECAST_SECONDS));
-			// NaN means "unsupported on this device"; keep the unknown marker then.
-			state.m_HeadroomForecast = headroom == headroom ? headroom : platform::THERMAL_HEADROOM_UNKNOWN;
+			// NaN means "unsupported on this device" or "asked again too soon" (faster than about once per second), so the
+			// last forecast stays; on a device without support that is the unknown marker the state starts with.
+			if (headroom == headroom)
+			{
+				state.m_HeadroomForecast = headroom;
+			}
 		}
 		return didRead;
 #elif PLATFORM_IS_HARMONY

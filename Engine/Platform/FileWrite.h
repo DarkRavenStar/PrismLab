@@ -27,6 +27,7 @@ namespace platform
 	//   IO_ERROR          write, flush or close failed (disk full).
 	// On any failure before the replace the temporary file is removed and the target is untouched. When only the replace
 	// fails the temporary file stays, so the new content is not lost; the old target is untouched.
+	// Elsewhere than Windows the new file keeps the permissions of the file it replaces, where the file system allows it.
 	[[nodiscard]] PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes);
 
 	// The same for text: no copy into a byte vector first.

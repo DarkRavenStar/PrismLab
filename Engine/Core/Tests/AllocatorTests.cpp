@@ -103,6 +103,10 @@ TEST_CASE("AllocationSizesBeyondSizeTAreRejected")
 	{
 		CHECK(Allocate(heap, 0x1'0000'0004ull, 4) == nullptr);
 		CHECK(AllocateZeroed(heap, 0x1'0000'0004ull, 4) == nullptr);
+		void* block = Allocate(heap, 16, 4);
+		REQUIRE(block != nullptr);
+		CHECK_FALSE(Resize(heap, block, 16, 0x1'0000'0014ull, 4)); // truncated, this would read as a growth to 20 bytes
+		Free(heap, block, 16, 4);
 	}
 }
 

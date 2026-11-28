@@ -34,6 +34,28 @@ TEST_CASE("GraphHistoryHasTheDefaultStepLimit")
 	graph::DestroyGraph(g);
 }
 
+TEST_CASE("PruningWaitsForSomeStepsPastTheLimit")
+{
+	constexpr u32 LIMIT = 16;
+	constexpr u32 MOST_STEPS = LIMIT + LIMIT / 8; // besides the root
+	graph::Graph g = MakeLimitedGraph(LIMIT);
+	const NodeHandle node = Add(g); // edit 1
+	for (u32 edit = 2; edit <= 3 * LIMIT; ++edit)
+	{
+		REQUIRE(graph::SetNodeParameter(g, node, static_cast<f32>(edit)) == Error::NONE);
+		CHECK(undo::StepCount(g.m_History) - 1 <= MOST_STEPS);
+		if (edit == MOST_STEPS)
+		{
+			CHECK(undo::StepCount(g.m_History) - 1 == MOST_STEPS); // past the limit, not pruned yet
+		}
+		if (edit == MOST_STEPS + 1)
+		{
+			CHECK(undo::StepCount(g.m_History) - 1 == LIMIT); // pruned down to the limit
+		}
+	}
+	graph::DestroyGraph(g);
+}
+
 TEST_CASE("PruningReleasesTheRowOfAForgottenRemoval")
 {
 	graph::Graph g = MakeLimitedGraph(1);

@@ -45,6 +45,10 @@ namespace
 	{
 		MARK_UNUSED(context);
 		MARK_UNUSED(alignment);
+		if (newSize > core::MAX_ALLOCATION_BYTES)
+		{
+			return false; // would be truncated to a smaller size below
+		}
 		if (newSize <= oldSize)
 		{
 			return true;

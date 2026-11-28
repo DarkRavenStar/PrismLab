@@ -87,8 +87,8 @@ A corrupt file returns a status and never crashes.
 Every length is checked against the bytes that remain, and nesting is limited as in JSON.
 A schema whose struct contains itself by value is `MALFORMED`.
 The object may be partly modified when reading fails.
-As with JSON, a corrupt count can make `std::vector` allocate up to the element size times the number of stored bytes.
-Check the size of untrusted files first.
+All vectors of one binary read together allocate at most 1 GiB of elements; a file that asks for more is `MALFORMED`.
+That is still much memory for a corrupt count to ask for, so check the size of untrusted files first.
 
 You cannot map the file and use it in place: strings and vectors are packed inline, and `ReadBinary` builds normal objects.
 

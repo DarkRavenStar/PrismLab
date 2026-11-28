@@ -15,14 +15,18 @@
 //
 // File layout (little-endian, written with memcpy of plain integers, one field after the other, no padding):
 //   u32 magic "PUDO" | u32 version | u64 document hash | u32 step count | u32 change count | u32 byte count
-//   u32 current | u32 saved | u32 step limit | u32 domain count, then per domain: u32 length, the name bytes
+//   u32 current | u32 saved | u32 step limit | u32 domain count | u32 next step id
+//   per domain: u32 length, the name bytes
 //   steps:   label[LABEL_CAPACITY], parent, first child, next sibling, redo child, depth, first change, change count (u32 each),
-//            time (u64), coalesce key (u64)
+//            time (u64), coalesce key (u64), id (u32)
 //   changes: domain index (u32 into the domain table), op (u16), encoding (u8), target index, target generation (u32 each),
 //            value type id (u64, 0 = none), field owner id (u64, 0 = none), field index (u32), field name hash (u64),
 //            path[PATH_CAPACITY], offset, old begin, old size, new begin, new size (u32 each)
 //   bytes:   the payload arena
-// A new field goes at the end of its record with a new UNDO_FILE_VERSION; a reader refuses a newer version.
+//   u64 checksum: core::Fnv1a64 of every byte before it
+// The checksum finds accidental damage (a changed offset or payload would patch the wrong bytes); it is no protection
+// against a file made to do harm. A new field goes at the end of its record with a new UNDO_FILE_VERSION; a reader
+// reads its own version only and refuses every other one.
 //
 // USAGE:
 //   const undo::ChangeDomain* const domains[] = { &MY_CHANGES, &undo::OBJECT_FIELDS };
@@ -48,7 +52,8 @@ namespace undo
 {
 	// "PUDO" as a little-endian u32: the first four bytes of a file.
 	constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
-	constexpr u32 UNDO_FILE_VERSION = 1;
+	constexpr u32 UNDO_FILE_VERSION = 2;
+	constexpr u32 UNDO_FILE_CHECKSUM_BYTES = sizeof(u64); // the checksum at the end of a file
 	constexpr u32 UNDO_FILE_NAME_LIMIT = 256; // longest domain name a file may hold (a larger length is a damaged file)
 
 	enum class UndoFileStatus : u8
@@ -59,9 +64,9 @@ namespace undo
 		UNKNOWN_TYPE, // a value type or field owner is not in the registry (or there is no registry)
 		UNKNOWN_FIELD, // the field index is out of range or its name hash differs: the struct changed since the file was written
 		BAD_MAGIC, // not an undo file
-		UNSUPPORTED_VERSION, // written by a newer build
+		UNSUPPORTED_VERSION, // written in another version of the format (an older or a newer build)
 		TRUNCATED, // the data ends before what the header promises
-		MALFORMED, // an index or a range points outside its table, or the tree is not parent-before-child
+		MALFORMED, // the checksum differs, an index or range leaves its table, or the tree is not parent-before-child
 		DOCUMENT_CHANGED, // the document state the file was saved with is not the one now
 	};
 

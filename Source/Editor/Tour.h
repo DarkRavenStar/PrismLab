@@ -97,10 +97,11 @@ namespace editor
 		TourFile m_File;
 		TourStatus m_Status = TourStatus::IDLE;
 		u32 m_ShownStep = NO_TOUR_INDEX; // the step whose text is on screen (applied); NO_TOUR_INDEX = the introduction
-		std::vector<u32> m_StateBefore; // per tour step: the undo-tree state before Next applied it
-		std::vector<u32> m_StateAfter; // per tour step: the undo-tree state after it (NO_TOUR_INDEX until applied)
+		// Undo-tree states are held by id (undo::UndoStep::m_Id): pruning renumbers the steps.
+		std::vector<u32> m_StateBefore; // per tour step: the id of the state before Next applied it
+		std::vector<u32> m_StateAfter; // per tour step: the id of the state after it (NO_TOUR_INDEX until applied)
 		std::vector<u32> m_NodeViewIndex; // per tour node: its index in the document view
-		u32 m_ExpectedState = 0; // the undo-tree state the tour left the document in
+		u32 m_ExpectedState = 0; // the id of the undo-tree state the tour left the document in
 		std::string m_Error; // why the last Next failed (unknown node type, socket name, ...)
 	};
 

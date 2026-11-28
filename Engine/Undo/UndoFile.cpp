@@ -6,6 +6,7 @@
 #include <string>
 #include <type_traits>
 
+#include "Core/Hash.h"
 #include "Reflect/Registry.h"
 
 namespace undo
@@ -137,7 +138,8 @@ namespace undo
 		}
 
 		// True when every index and range of the tables stays inside them, each step's changes follow the previous step's,
-		// and the tree has its parent before its children (PruneHistory and the navigation walks rely on all three).
+		// the tree has its parent before its children (PruneHistory and the navigation walks rely on all three) and the
+		// step ids rise with the rows and stay below the next one (FindStepById).
 		bool IsConsistent(const UndoHistory& history)
 		{
 			const u64 stepCount = history.m_Steps.size();
@@ -153,7 +155,10 @@ namespace undo
 			{
 				const UndoStep& step = history.m_Steps[i];
 				const bool isParentValid = i == ROOT_STEP ? step.m_Parent == NO_STEP : step.m_Parent < i;
-				if (!isParentValid || !IsTreeLinkValid(history.m_Steps, i) || step.m_FirstChange != changesBefore)
+				const bool isIdValid = step.m_Id < history.m_NextStepId &&
+					(i == ROOT_STEP || step.m_Id > history.m_Steps[i - 1].m_Id);
+				if (!isParentValid || !isIdValid || !IsTreeLinkValid(history.m_Steps, i) ||
+					step.m_FirstChange != changesBefore)
 				{
 					return false;
 				}
@@ -264,6 +269,7 @@ namespace undo
 		writer.Put<u32>(history.m_Saved);
 		writer.Put<u32>(history.m_StepLimit);
 		writer.Put<u32>(static_cast<u32>(context.m_Domains.size()));
+		writer.Put<u32>(history.m_NextStepId);
 		for (const ChangeDomain* domain : context.m_Domains)
 		{
 			const std::size_t length = std::strlen(domain->m_Name);
@@ -282,6 +288,7 @@ namespace undo
 			writer.Put<u32>(step.m_ChangeCount);
 			writer.Put<u64>(step.m_TimeMs);
 			writer.Put<u64>(step.m_CoalesceKey);
+			writer.Put<u32>(step.m_Id);
 		}
 		for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
 		{
@@ -304,6 +311,7 @@ namespace undo
 			writer.Put<u32>(change.m_NewSize);
 		}
 		writer.PutBytes(history.m_Bytes.data(), history.m_Bytes.size());
+		writer.Put<u64>(core::Fnv1a64(file.data(), file.size()));
 		bytes = std::move(file);
 		return UndoFileStatus::OK;
 	}
@@ -316,6 +324,26 @@ namespace undo
 			return reader.m_IsFailed ? UndoFileStatus::TRUNCATED : UndoFileStatus::BAD_MAGIC;
 		}
 		const u32 version = reader.Get<u32>();
+		if (reader.m_IsFailed)
+		{
+			return UndoFileStatus::TRUNCATED;
+		}
+		if (version != UNDO_FILE_VERSION)
+		{
+			return UndoFileStatus::UNSUPPORTED_VERSION;
+		}
+		if (bytes.size() - reader.m_Position < UNDO_FILE_CHECKSUM_BYTES)
+		{
+			return UndoFileStatus::TRUNCATED;
+		}
+		// Everything but the checksum is parsed, and only after the checksum matched it.
+		reader.m_Bytes = bytes.first(bytes.size() - UNDO_FILE_CHECKSUM_BYTES);
+		u64 checksum = 0;
+		std::memcpy(&checksum, bytes.data() + reader.m_Bytes.size(), UNDO_FILE_CHECKSUM_BYTES);
+		if (checksum != core::Fnv1a64(reader.m_Bytes.data(), reader.m_Bytes.size()))
+		{
+			return UndoFileStatus::MALFORMED;
+		}
 		const u64 documentHash = reader.Get<u64>();
 		const u32 stepCount = reader.Get<u32>();
 		const u32 changeCount = reader.Get<u32>();
@@ -325,20 +353,17 @@ namespace undo
 		loaded.m_Saved = reader.Get<u32>();
 		loaded.m_StepLimit = reader.Get<u32>();
 		const u32 domainCount = reader.Get<u32>();
+		loaded.m_NextStepId = reader.Get<u32>();
 		if (reader.m_IsFailed)
 		{
 			return UndoFileStatus::TRUNCATED;
-		}
-		if (version > UNDO_FILE_VERSION)
-		{
-			return UndoFileStatus::UNSUPPORTED_VERSION;
 		}
 		if (documentHash != context.m_DocumentHash)
 		{
 			return UndoFileStatus::DOCUMENT_CHANGED;
 		}
 		// The counts come from the file: bound them by the bytes that are there before reserving anything.
-		constexpr std::size_t MIN_STEP_BYTES = LABEL_CAPACITY + 7 * sizeof(u32) + 2 * sizeof(u64);
+		constexpr std::size_t MIN_STEP_BYTES = LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
 		constexpr std::size_t MIN_CHANGE_BYTES = PATH_CAPACITY + 30;
 		if (stepCount > bytes.size() / MIN_STEP_BYTES || changeCount > bytes.size() / MIN_CHANGE_BYTES ||
 			byteCount > bytes.size() || domainCount > bytes.size())
@@ -388,6 +413,7 @@ namespace undo
 			step.m_ChangeCount = reader.Get<u32>();
 			step.m_TimeMs = reader.Get<u64>();
 			step.m_CoalesceKey = reader.Get<u64>();
+			step.m_Id = reader.Get<u32>();
 		}
 		loaded.m_Changes.resize(changeCount);
 		for (UndoChange& change : loaded.m_Changes)
@@ -454,7 +480,7 @@ namespace undo
 		{
 			return UndoFileStatus::TRUNCATED;
 		}
-		if (reader.m_Position != bytes.size())
+		if (reader.m_Position != reader.m_Bytes.size())
 		{
 			return UndoFileStatus::MALFORMED; // trailing bytes: not a file this version wrote
 		}

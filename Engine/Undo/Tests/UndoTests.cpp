@@ -12,6 +12,7 @@
 
 #include "UndoTestTypes.h"
 
+#include "Core/Hash.h"
 #include "Reflect/Registry.h"
 #include "Undo/HistoryRows.h"
 #include "Undo/UndoFile.h"
@@ -103,6 +104,14 @@ namespace
 	}
 
 	const undo::ChangeDomain COUNTED_FIELDS = { .m_Name = "counted fields", .m_Release = &CountRelease };
+
+	// Writes the checksum of a deliberately damaged file again, so the reader reaches the check meant for the damage.
+	void SealUndoFile(std::vector<u8>& file)
+	{
+		const std::size_t bodyBytes = file.size() - undo::UNDO_FILE_CHECKSUM_BYTES;
+		const u64 checksum = core::Fnv1a64(file.data(), bodyBytes);
+		std::memcpy(file.data() + bodyBytes, &checksum, sizeof(checksum));
+	}
 } // namespace
 
 TEST_CASE("UndoAfterEditKeepsTheOldBranch")
@@ -268,6 +277,60 @@ TEST_CASE("CoalescingTakesNewBytesOfAnotherSize")
 	CHECK(material.m_Name == "copper");
 	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
 	CHECK(material.m_Name == "copp");
+}
+
+TEST_CASE("CancellingAReopenedStepPutsItsMergedChangesBack")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	undo_test::Material material;
+	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &material } };
+	const reflect::FieldInfo* name = reflect::FindField(MaterialType(), "m_Name");
+	const reflect::FieldInfo* roughness = reflect::FindField(MaterialType(), "m_Roughness");
+	REQUIRE((name != nullptr && roughness != nullptr));
+	constexpr u64 EDIT_KEY = 9;
+	const auto rename = [&](const char* text)
+	{
+		const std::string before = material.m_Name;
+		material.m_Name = text;
+		undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, *name, name->m_Offset, &before, &material.m_Name);
+	};
+	undo::BeginStep(history, "Edit", EDIT_KEY);
+	rename("brass");
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	const std::size_t byteCount = history.m_Bytes.size();
+
+	// The reopened edit appends a change of another field, then writes over the older one: same length, then longer.
+	undo::BeginStep(history, "Edit", EDIT_KEY);
+	const f32 oldRoughness = material.m_Roughness;
+	material.m_Roughness = 0.25f;
+	undo::RecordFieldChange
+	(
+		history,
+		&undo::OBJECT_FIELDS,
+		{},
+		*roughness,
+		roughness->m_Offset,
+		&oldRoughness,
+		&material.m_Roughness
+	);
+	rename("steel");
+	rename("polished steel");
+	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+
+	CHECK((material.m_Name == "brass" && material.m_Roughness == oldRoughness));
+	REQUIRE((history.m_Changes.size() == 1 && history.m_Bytes.size() == byteCount));
+	CHECK(history.m_Changes[0].m_NewBegin + history.m_Changes[0].m_NewSize <= history.m_Bytes.size());
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(material.m_Name == "copper");
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(material.m_Name == "brass");
+
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_Registry = &TestRegistry(), .m_DocumentHash = 1 };
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+	undo::UndoHistory loaded;
+	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
 }
 
 TEST_CASE("EmptyStepsAndCancelLeaveNoStep")
@@ -470,6 +533,33 @@ TEST_CASE("RecordingKeepsWorkingAfterPrune")
 	CHECK(!undo::CanUndo(history)); // the fourth-newest state is the root: older ones are gone
 }
 
+TEST_CASE("AStepIdNamesTheSameStateAfterPruningAndClearing")
+{
+	undo::UndoHistory history = undo::CreateHistory(3);
+	Counter counter;
+	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	SetValue(history, counter, 1, "first");
+	const u32 firstId = history.m_Steps[history.m_Current].m_Id;
+	SetValue(history, counter, 2, "second");
+	SetValue(history, counter, 3, "remembered");
+	const u32 id = history.m_Steps[history.m_Current].m_Id;
+	SetValue(history, counter, 4, "fourth");
+	SetValue(history, counter, 5, "fifth");
+	REQUIRE(undo::PruneHistory(history, bindings) == 2);
+	const u32 step = undo::FindStepById(history, id);
+	REQUIRE(step != undo::NO_STEP);
+	CHECK(std::strcmp(history.m_Steps[step].m_Label, "remembered") == 0);
+	REQUIRE(undo::JumpToStep(history, bindings, step) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 3);
+	CHECK(undo::FindStepById(history, firstId) == undo::NO_STEP);
+
+	undo::ClearHistory(history, bindings);
+	CHECK(undo::FindStepById(history, id) == undo::NO_STEP);
+	CHECK(undo::FindStepById(history, 0) == undo::NO_STEP);
+	SetValue(history, counter, 6, "after clearing");
+	CHECK(history.m_Steps[1].m_Id > history.m_Steps[0].m_Id);
+}
+
 TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 {
 	undo::UndoHistory history = undo::CreateHistory();
@@ -504,9 +594,11 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 		(
 			(std::strcmp(a.m_Label, b.m_Label) == 0 && a.m_Parent == b.m_Parent && a.m_FirstChild == b.m_FirstChild &&
 			 a.m_NextSibling == b.m_NextSibling && a.m_RedoChild == b.m_RedoChild &&
-			 a.m_FirstChange == b.m_FirstChange && a.m_ChangeCount == b.m_ChangeCount && a.m_TimeMs == b.m_TimeMs)
+			 a.m_FirstChange == b.m_FirstChange && a.m_ChangeCount == b.m_ChangeCount && a.m_TimeMs == b.m_TimeMs &&
+			 a.m_Id == b.m_Id)
 		);
 	}
+		CHECK(loaded.m_NextStepId == history.m_NextStepId);
 	CHECK(undo::NowMs(loaded) >= loaded.m_Steps.back().m_TimeMs); // the clock continues after the saved steps
 
 	// The restarted program has the document in its saved state (40); the loaded tree walks both branches.
@@ -556,7 +648,11 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	damaged[4] = static_cast<u8>(undo::UNDO_FILE_VERSION + 1); // a newer version
 	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::UNSUPPORTED_VERSION);
 	damaged = bytes;
-	damaged.push_back(0);
+	damaged[4] = static_cast<u8>(undo::UNDO_FILE_VERSION - 1); // an older version
+	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::UNSUPPORTED_VERSION);
+	damaged = bytes;
+	damaged.insert(damaged.end() - undo::UNDO_FILE_CHECKSUM_BYTES, u8{ 0 }); // bytes after the payload arena
+	SealUndoFile(damaged);
 	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
 	// Every shorter file is refused, never read past its end.
 	for (std::size_t length = 0; length < bytes.size(); ++length)
@@ -566,12 +662,13 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	}
 	// A parent that comes after its child breaks the order the walks rely on.
 	damaged = bytes;
-	const std::size_t headerBytes = 4 + 4 + 8 + 4 * 7; // magic, version, hash, and seven u32 counts and states
+	const std::size_t headerBytes = 4 + 4 + 8 + 4 * 8; // magic, version, hash, and eight u32 counts and states
 	const std::size_t domainTableBytes = sizeof(u32) + std::strlen(undo::OBJECT_FIELDS.m_Name);
-	const std::size_t stepBytes = undo::LABEL_CAPACITY + 7 * sizeof(u32) + 2 * sizeof(u64);
+	const std::size_t stepBytes = undo::LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
 	const std::size_t secondStepParent = headerBytes + domainTableBytes + stepBytes + undo::LABEL_CAPACITY;
 	const u32 badParent = 3;
 	std::memcpy(damaged.data() + secondStepParent, &badParent, sizeof(badParent));
+	SealUndoFile(damaged);
 	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
 	// Tree links recording never makes: they would send a walk past the table or round in a circle. The u32 fields
 	// after the parent are the first child, the next sibling, the redo child, the depth and the first change.
@@ -581,7 +678,35 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 		damaged = bytes;
 		const u32 badValue = field >= 4 ? 100 : itself;
 		std::memcpy(damaged.data() + secondStepParent + field * sizeof(u32), &badValue, sizeof(badValue));
+		SealUndoFile(damaged);
 		CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
+	}
+	// A step id that does not rise with the rows would send FindStepById to the wrong state. It ends the record.
+	damaged = bytes;
+	const std::size_t secondStepId = headerBytes + domainTableBytes + 2 * stepBytes - sizeof(u32);
+	const u32 rootId = 0;
+	std::memcpy(damaged.data() + secondStepId, &rootId, sizeof(rootId));
+	SealUndoFile(damaged);
+	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
+}
+
+// One changed byte anywhere, a change offset or a payload byte included, is refused: it would patch the wrong data.
+TEST_CASE("SavedHistoryRefusesAFileWithOneChangedByte")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	BuildBranchedHistory(history, counter, bindings);
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 11 };
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+	undo::UndoHistory loaded;
+	for (std::size_t position = 0; position < bytes.size(); ++position)
+	{
+		std::vector<u8> damaged = bytes;
+		damaged[position] ^= 0x01;
+		CHECK(undo::ReadHistory(damaged, context, loaded) != undo::UndoFileStatus::OK);
 	}
 }
 

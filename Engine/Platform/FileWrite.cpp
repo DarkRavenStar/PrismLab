@@ -14,6 +14,7 @@
 #else
 #include <cstdlib>
 
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -86,9 +87,23 @@ namespace
 																			  : PlatformStatus::PERMISSION_DENIED;
 	}
 #else
+	constexpr mode_t PERMISSION_BITS = 07777; // read, write, execute, set-id and sticky bits
+
 	std::FILE* OpenForWrite(const std::string& path)
 	{
 		return std::fopen(path.c_str(), "wb");
+	}
+
+	// The new file replaces the target, so it takes the target's permissions before any content is written to it. A
+	// refused change is ignored: some file systems have no permissions, and the save matters more than keeping them.
+	void CopyPermissions(const std::string& targetPath, std::FILE* file)
+	{
+		struct stat information;
+
+		if (stat(targetPath.c_str(), &information) == 0 && S_ISREG(information.st_mode))
+		{
+			fchmod(fileno(file), information.st_mode & PERMISSION_BITS);
+		}
 	}
 
 	bool FlushToDisk(std::FILE* file)
@@ -127,6 +142,9 @@ namespace platform
 		{
 			return StatusFromOpenError(errno);
 		}
+#if !PLATFORM_IS_WINDOWS
+		CopyPermissions(target, file);
+#endif
 		const bool isWritten = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
 		const bool isFlushed = isWritten && FlushToDisk(file);
 		const bool isClosed = std::fclose(file) == 0;

@@ -179,6 +179,7 @@ On Windows the rename is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFIL
 A crash or a full disk during the save leaves the old file whole.
 If the write or flush fails, the temporary file is removed.
 If only the replace fails (the target is read-only, or another program holds it open without share-delete), the temporary file stays so the new content is not lost, and the call returns `PERMISSION_DENIED`.
+Outside Windows the new file keeps the permissions of the file it replaces, where the file system allows it.
 The paths are UTF-8.
 The editor uses it for documents, settings, MaterialX export and scenes.
 
@@ -211,6 +212,8 @@ jobs::Submit(jobSystem, "PollShaderChanges", &counter, [&watcher]
 
 The paths stay valid until the next poll.
 `OVERFLOWED` means the system dropped changes (a large burst): treat everything as changed.
+A recursive Linux watcher scans the tree again after an overflow, so folders created during the burst are watched.
+A sub-folder that may not be read stays unwatched; an unreadable root is `PERMISSION_DENIED`.
 A renamed file gives `RENAMED_FROM` and `RENAMED_TO`.
 Moving it out of the watched folder gives only `RENAMED_FROM` on Linux; Windows reports `REMOVED`.
 
@@ -222,7 +225,8 @@ Moving it out of the watched folder gives only `RENAMED_FROM` on Linux; Windows 
 
 The watch's event buffer and path tables come from `FileWatcherDesc::m_Allocator`.
 
-**Limits.** On Android, apps can only watch folders they can read, such as their own storage.
+**Limits.**
+On Android, apps can only watch folders they can read, such as their own storage.
 The assets inside an APK are not files, so hot reload there needs a pushed development folder.
 On Linux the number of watches is limited by `/proc/sys/fs/inotify/max_user_watches`.
 Exceeding it is `OUT_OF_MEMORY`.
@@ -285,5 +289,7 @@ Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`).
 ## Manual test
 
 1. Build `engine_platform_tests` and run it: the `file watcher` and `crash handler` cases pass and no window or dialog appears.
-2. Run `engine_platform_crash_child <folder> access` by hand. On Windows, open the `.dmp` in Visual Studio with the program's `.pdb`: the stack shows `CrashWithBadPointer`. On Linux, run `tools/symbolize_crash.py` on the `.txt`: frame 0 names `CrashWithBadPointer`.
+2. Run `engine_platform_crash_child <folder> access` by hand.
+   On Windows, open the `.dmp` in Visual Studio with the program's `.pdb`: the stack shows `CrashWithBadPointer`.
+   On Linux, run `tools/symbolize_crash.py` on the `.txt`: frame 0 names `CrashWithBadPointer`.
 3. Run a program that polls a watcher on a folder and save a file there from an editor: one `MODIFIED` after `CollapseFileChanges` per poll.

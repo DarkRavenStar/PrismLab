@@ -133,7 +133,7 @@ namespace material
 			// The child inherits only these handles. With plain bInheritHandles = TRUE it would inherit every inheritable
 			// handle of this process, including a file another compile thread has open for writing at that moment (CRT fopen
 			// handles are inheritable): that thread's DXC then fails to open its own source with a sharing violation for as
-			// long as this child runs ("being used by another process", the intermittent material golden failure, 2026-11-02).
+			// long as this child runs ("being used by another process"), which fails compiles intermittently.
 			HANDLE inherited[2] = { nullDevice, output };
 			const DWORD inheritedCount = output == nullDevice ? 1u : 2u;
 			SIZE_T listSize = 0;

@@ -146,12 +146,14 @@ The panel only draws the rows in view.
   `m_StepLimit` (`SetStepLimit`, `CreateHistory(limit)`; 0 = unlimited, `DEFAULT_STEP_LIMIT` = 1000 like Vim's `undolevels`) caps the steps besides the root.
   `PruneHistory(history, bindings)` runs after `EndStep`: it drops the oldest state (the root with every branch made from it, releasing each change through `m_Release`), makes the next state on the way to the current one the root, and rebuilds the rows and the byte arena, so memory comes back and step numbers change.
   It never drops below the current state, so a tree whose current state is near the root can stay above the limit.
+  Code that remembers a state across edits keeps its `UndoStep::m_Id`, which pruning keeps, and asks `FindStepById` for the row.
   The scene, the plain-array document and the graph use the default limit.
 While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving change can still bring back, and asks `IsChangeApplied` which side of the current state a change is on.
   Payload offsets are 32-bit, so the arena must stay below 4 GB (pruning keeps it small).
 - The saved form ([UndoFile.h](UndoFile.h), Vim's undofile) fits only the document state it was saved with.
   A live history holds pointers to static domain and type tables; the file stores domain names, type ids and field indexes with a name hash, and the reader looks them up again (`UndoFileContext`).
   A change names a row, slot or handle of the data, so the file also carries a hash of the saved document (`m_DocumentHash`) and is refused with `DOCUMENT_CHANGED` when the document is not the same.
+  The file ends with a checksum of its bytes, so accidental damage is `MALFORMED` before anything is parsed, and a file of another format version is `UNSUPPORTED_VERSION`.
   The editor has helpers beside the document file, called only by its tests so far (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo`); the material graph does not use them yet, because its changes name graph slots and generations that a graph rebuilt from the file does not reproduce.
 
 ## Tests

@@ -213,6 +213,13 @@ namespace reflect_test::binary
 		std::vector<KilobyteElement> m_Items;
 	};
 
+	// Vectors of vectors: the local bytes of all of them together are bounded, not only each one's.
+	META_STRUCT()
+	struct HoldsKilobyteSets
+	{
+		std::vector<HoldsKilobytes> m_Sets;
+	};
+
 	META_STRUCT()
 	struct Mixed
 	{

@@ -9,6 +9,7 @@
 #include "Platform/PlatformContext.h"
 
 #if PLATFORM_IS_WINDOWS
+#include <string>
 #include <vector>
 
 #include <windows.h>
@@ -454,15 +455,30 @@ namespace platform
 			return PlatformStatus::NOT_SUPPORTED;
 		}
 		constexpr int THREAD_NAME_CAPACITY = 64; // characters kept, the NUL included; longer names are cut
-		wchar_t wideName[THREAD_NAME_CAPACITY] = {};
-		const int length = MultiByteToWideChar(CP_UTF8, 0, name, -1, wideName, THREAD_NAME_CAPACITY - 1);
-		// A longer name fails the conversion after filling the buffer; the zero in the last element still ends it.
-		if (length == 0 && GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+		// The whole name is converted and then cut: what a conversion into a short buffer leaves behind is not documented.
+		const int neededLength = MultiByteToWideChar(CP_UTF8, 0, name, -1, nullptr, 0); // the NUL included
+		if (neededLength == 0)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
-		return SUCCEEDED(setThreadDescription(GetCurrentThread(), wideName)) ? PlatformStatus::OK
-																			 : PlatformStatus::UNAVAILABLE;
+		std::wstring wideName(static_cast<size_t>(neededLength), L'\0');
+		if (MultiByteToWideChar(CP_UTF8, 0, name, -1, wideName.data(), neededLength) == 0)
+		{
+			return PlatformStatus::INVALID_ARGUMENT;
+		}
+		size_t keptLength = static_cast<size_t>(neededLength) - 1;
+		if (keptLength > THREAD_NAME_CAPACITY - 1)
+		{
+			keptLength = THREAD_NAME_CAPACITY - 1;
+			// A cut between the two halves of a surrogate pair would leave half a character.
+			if (IS_HIGH_SURROGATE(wideName[keptLength - 1]))
+			{
+				--keptLength;
+			}
+		}
+		wideName.resize(keptLength);
+		return SUCCEEDED(setThreadDescription(GetCurrentThread(), wideName.c_str())) ? PlatformStatus::OK
+																					 : PlatformStatus::UNAVAILABLE;
 #elif PLATFORM_HAS_LINUX_KERNEL
 		return prctl(PR_SET_NAME, name, 0, 0, 0) == 0 ? PlatformStatus::OK : PlatformStatus::INVALID_ARGUMENT;
 #else

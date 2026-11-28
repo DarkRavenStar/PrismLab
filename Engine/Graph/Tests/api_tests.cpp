@@ -4,6 +4,7 @@
 // its links, a topological order that is valid / cached / deterministic, undo and redo restoring the exact state (same
 // handles, same values), groups, redo clearing, Validate for each error kind, slot reuse without history, and table growth.
 #include <algorithm>
+#include <cstring>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -566,6 +567,44 @@ TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
 	CHECK(graph::IsValid(g, d));
 	REQUIRE(graph::Undo(g) == Error::NONE);
 	CHECK(Same(Take(g), before));
+	graph::DestroyGraph(g);
+}
+
+TEST_CASE("DamagedGraphChangesAreRefused")
+{
+	graph::Graph g = MakeGraph();
+	AddMath(g);
+	const u32 nodeCount = g.m_Nodes.m_Pool.m_Slots.m_Count;
+	undo::UndoHistory history;
+	undo::UndoChange change;
+	change.m_Domain = &graph::GRAPH_CHANGES;
+	change.m_Op = static_cast<u16>(graph::GraphOp::ADD_NODE);
+	// A payload shorter than one record: the socket count would wrap to a huge number.
+	history.m_Bytes.assign(1, 0);
+	change.m_NewSize = 1;
+	CHECK
+	(
+		graph::GRAPH_CHANGES.m_Apply(&g, history, change, undo::ApplyDirection::APPLY) ==
+		undo::UndoError::APPLY_FAILED
+	);
+	graph::GRAPH_CHANGES.m_Release(&g, history, change);
+	// A whole record whose handle names a slot the table does not have.
+	graph::NodeRecord record{};
+	record.m_Node.m_Index = 0x7fffffffu;
+	record.m_Node.m_Generation = 1;
+	history.m_Bytes.assign(sizeof(record), 0);
+	std::memcpy(history.m_Bytes.data(), &record, sizeof(record));
+	change.m_NewSize = static_cast<u32>(sizeof(record));
+	for (const graph::GraphOp op : { graph::GraphOp::ADD_NODE, graph::GraphOp::SET_NODE_DATA })
+	{
+		change.m_Op = static_cast<u16>(op);
+		change.m_OldSize = op == graph::GraphOp::SET_NODE_DATA ? change.m_NewSize : 0;
+		for (const undo::ApplyDirection direction : { undo::ApplyDirection::APPLY, undo::ApplyDirection::REVERT })
+		{
+			CHECK(graph::GRAPH_CHANGES.m_Apply(&g, history, change, direction) == undo::UndoError::APPLY_FAILED);
+		}
+	}
+	CHECK(g.m_Nodes.m_Pool.m_Slots.m_Count == nodeCount);
 	graph::DestroyGraph(g);
 }
 

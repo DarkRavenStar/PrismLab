@@ -158,6 +158,18 @@ namespace platform
 			bytes,
 			[](core::Array<u8>& array, u64 count)
 			{
+				// A stream of unknown size grows chunk by chunk and SetCount reserves exactly what it is asked for, so a
+				// partly filled array doubles its capacity here instead of being copied once per chunk.
+				if (array.m_Count > 0 && count > array.m_Capacity)
+				{
+					const u64 doubled = array.m_Capacity * 2;
+
+					if (!core::Reserve(array, count > doubled ? count : doubled))
+					{
+						return false;
+					}
+				}
+
 				return core::SetCount(array, count);
 			},
 			[](core::Array<u8>& array)
