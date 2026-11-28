@@ -10,7 +10,8 @@ Every file tools/integration_rules/<topic>.toml holds [[rule]] tables, one file 
     extensions  optional list, default .cpp .h .hpp .hlsl .hlsli .cmake
     message     why the pattern is a bypass and what to use instead
 Lines whose first non-blank characters are // are ignored (comments may name what is forbidden). Exit code = violations.
---selftest first proves the checker reports a fixture violation and honours an allowlist and comments.
+A rule whose paths and extensions match no file at all is a violation too: after a folder rename it would guard nothing.
+--selftest first proves the checker reports a fixture violation and such a rule, and honours an allowlist and comments.
 """
 import fnmatch
 import re
@@ -59,14 +60,19 @@ def matches(name, globs):
 
 
 def check(root, files=None):
-    files = files if files is not None else list_files(root)
+    """Violations in `files`. None checks the whole tree, and then also reports a rule that matches no file."""
+    is_whole_tree = files is None
+    files = list_files(root) if is_whole_tree else files
     problems = []
     allowed = load_allowlist(root)
     for rule in load_rules(root):
         pattern = re.compile(rule["pattern"])
         extensions = tuple(rule.get("extensions", DEFAULT_EXTENSIONS))
-        for name in files:
-            if not name.endswith(extensions) or not matches(name, rule["paths"]) or matches(name, rule.get("exclude", [])) or (rule["name"], name) in allowed:
+        scope = [name for name in files if name.endswith(extensions) and matches(name, rule["paths"])]
+        if is_whole_tree and not scope:
+            problems.append(f"tools/integration_rules/{rule['file']}: rule {rule['name']} matches no file")
+        for name in scope:
+            if matches(name, rule.get("exclude", [])) or (rule["name"], name) in allowed:
                 continue
             path = root / name
             if not path.is_file():
@@ -98,6 +104,14 @@ def selftest():
         found = check(fixture, ["Source/bad.cpp", "Source/allowed.cpp", "Source/note.cpp", "Source/listed.cpp"])
         if len(found) != 1 or not found[0].startswith("Source/bad.cpp:1:"):
             print("selftest failed:", found)
+            return 1
+        (fixture / "tools" / "integration_rules" / "u.toml").write_text(
+            f'[[rule]]\nname = "empty"\npattern = "{FORBIDDEN}"\npaths = ["Nowhere/*"]\nmessage = "m"\n', encoding="utf-8"
+        )
+        found = check(fixture)
+        unmatched = [problem for problem in found if problem.endswith("matches no file")]
+        if unmatched != ["tools/integration_rules/u.toml: rule empty matches no file"]:
+            print("selftest failed (rule that matches no file):", found)
             return 1
     return 0
 

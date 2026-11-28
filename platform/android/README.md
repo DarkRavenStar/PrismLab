@@ -60,5 +60,5 @@ The scripts download nothing. If Gradle needs a plugin that is not in the cache,
 | arm64-v8a | builds at most | built, never run (the emulator image is x86_64) |
 | Real device | device | not tested yet |
 
-The emulator is `PrismLab_API_36_ATD_x86_64`.
-It runs the app on API 36 although the baseline is API 29, because no API 29 system image is installed.
+`tools/android.py` starts the first virtual device (AVD) by name in the AVD folder, or the one given with `--avd NAME`.
+The emulator results above are from an API 36 x86_64 image, although the baseline is API 29: no API 29 image has been run.

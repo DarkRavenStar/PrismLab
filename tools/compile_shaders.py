@@ -7,6 +7,7 @@ C++ structs tagged .Hlsl = true; a change to a .hlsli there also rebuilds the bl
 Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
 An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless and
 buffer-address shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
+A line that starts with "// shader:" and is not in one of these forms is an error: its blob would silently be missing.
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
 DXC is found through --dxc, the PRISMLAB_DXC environment variable (the one the C++ side reads too), $VULKAN_SDK/Bin, then PATH
 (tools/tool_common.py find_vulkan_tool; both variables can also come from CMakeUserPresets.json).
@@ -18,7 +19,7 @@ Up to date means: newer than the shader and every .hlsli beside it, and built by
 with the same flags (a hash of this script, where the flags are written). That pair is kept in <output>/compile_shaders.stamp; when
 it differs, every blob is rebuilt, so a DXC upgrade or a flag change never leaves stale blobs behind.
 The DXC processes are independent and run in parallel (one per CPU core).
-Exit code 0 = ok or skipped on request, 1 = a compile error, 2 = DXC missing without --allow-missing.
+Exit code 0 = ok or skipped on request, 1 = a compile error or a bad entry line, 2 = DXC missing without --allow-missing.
 """
 import argparse
 import concurrent.futures
@@ -40,6 +41,7 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 
 ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)(\s+vulkan1\.3)?\s*$", re.MULTILINE)
+ENTRY_LINE_RE = re.compile(r"^\s*//\s*shader:.*$", re.MULTILINE)  # every line meant as an entry line, right or wrong
 EXIT_DXC_MISSING = 2
 STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
 STAMP_FILE_NAME = "compile_shaders.stamp"  # in the output folder: which DXC and flags built the blobs there
@@ -125,8 +127,13 @@ def main():
     for include in sorted(Path(args.source_dir).glob("*.hlsli")):
         (out_dir / include.name).write_bytes(include.read_bytes())
     jobs = []  # (source, entry, stage, spirv, out, target_env) of every blob to build
+    bad_lines = 0  # entry lines ENTRY_RE rejects
     for source in sorted(Path(args.source_dir).glob("*.hlsl")):
         text = source.read_text(encoding="utf-8")
+        for line in (found.strip() for found in ENTRY_LINE_RE.findall(text)):
+            if not ENTRY_RE.match(line):
+                print(f"FAIL {source.name}: not an entry line: {line}")
+                bad_lines += 1
         # A shader is as new as its newest include (the .hlsli files beside it).
         include_folders = [Path(args.source_dir)] + [Path(folder) for folder in args.include_dir]
         newest = max([source.stat().st_mtime] + [include.stat().st_mtime for folder in include_folders for include in folder.glob("*.hlsli")])
@@ -142,15 +149,16 @@ def main():
         results = list(pool.map(lambda job: compile_one(dxc, env, args.include_dir, *job), jobs))
     built = sum(1 for ok in results if ok)
     failed = len(results) - built
-    if failed == 0:
+    if failed == 0 and bad_lines == 0:
         stamp_path.write_text(stamp, encoding="utf-8")
-    elif stamp_path.is_file():
+    elif failed and stamp_path.is_file():
         stamp_path.unlink()  # a failed blob is missing or stale: the next run rebuilds everything
     print(
         f"compile_shaders: dxc {dxc}, dxil.dll {'in ' + str(dxil_dir) if dxil_dir else 'not found'}, "
-        f"built {built}, failed {failed}, {PARALLEL_COMPILES} at once{'' if is_stamp_current else ', new stamp: all rebuilt'}"
+        f"built {built}, failed {failed}, bad entry lines {bad_lines}, {PARALLEL_COMPILES} at once"
+        f"{'' if is_stamp_current else ', new stamp: all rebuilt'}"
     )
-    return 1 if failed else 0
+    return 1 if failed or bad_lines else 0
 
 
 if __name__ == "__main__":

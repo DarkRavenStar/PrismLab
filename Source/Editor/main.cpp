@@ -170,7 +170,16 @@ namespace
 		options.m_ScreenshotAfterFrames = std::max(storage.m_ScreenshotAfterFrames, 1);
 		if (!storage.m_Size.empty())
 		{
-			std::sscanf(storage.m_Size.c_str(), "%dx%d", &options.m_Width, &options.m_Height);
+			char trailing = '\0'; // anything after the height makes the third conversion succeed
+			const int fieldCount =
+				std::sscanf(storage.m_Size.c_str(), "%dx%d%c", &options.m_Width, &options.m_Height, &trailing);
+			if (fieldCount != 2 || options.m_Width <= 0 || options.m_Height <= 0)
+			{
+				const char* const sizeText = storage.m_Size.c_str();
+				std::fprintf(stderr, "prismlab_editor: --size expects WIDTHxHEIGHT, got '%s'\n", sizeText);
+				*exitCode = 2;
+				return false;
+			}
 		}
 		if (!storage.m_Scene.empty())
 		{
@@ -345,6 +354,17 @@ int main(int argc, char** argv)
 			"material"; // the scripted checks address the nodes of the material scene by index
 	}
 	const bool isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr;
+	// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
+	if (isHeadless && options.m_HasScene && editor::MakeScene(options.m_Workspace.m_Scene) == nullptr)
+	{
+		std::fprintf(stderr, "prismlab_editor: unknown scene '%s'\n", options.m_Workspace.m_Scene);
+		return 2;
+	}
+	if (options.m_IsSelfTest && std::strcmp(options.m_Workspace.m_Scene, "material") != 0)
+	{
+		std::fprintf(stderr, "prismlab_editor: the self test runs on the material scene only\n");
+		return 2;
+	}
 	if (isHeadless && options.m_RendererName == nullptr)
 	{
 		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy"); // no display needed (an explicit --renderer needs a real window)
@@ -563,6 +583,7 @@ int main(int argc, char** argv)
 	int targetFrameCount =
 		options.m_ScreenshotPath ? options.m_ScreenshotAfterFrames : (options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0);
 	bool isRunning = true;
+	bool hasScreenshotFailed = false;
 	std::vector<float> canvasMillis;
 	std::vector<float> frameMillis;
 	u32 visibleNodeCount = 0;
@@ -822,6 +843,7 @@ int main(int argc, char** argv)
 			else
 			{
 				std::printf("screenshot FAILED: %s\n", options.m_ScreenshotPath);
+				hasScreenshotFailed = true;
 			}
 		}
 		SDL_RenderPresent(renderer);
@@ -842,6 +864,9 @@ int main(int argc, char** argv)
 			isRunning = false;
 		}
 	}
+
+	const char* const videoDriverName = SDL_GetCurrentVideoDriver(); // read while SDL is still running
+	const std::string videoDriver = videoDriverName != nullptr ? videoDriverName : "(none)";
 
 	if (options.m_ShouldReportTiming)
 	{
@@ -892,6 +917,10 @@ int main(int argc, char** argv)
 		}
 		profile::EndZoneStatistics();
 	}
+	if (hasScreenshotFailed)
+	{
+		return 1;
+	}
 	if (options.m_IsSelfTest)
 	{
 		return selftest.m_IsDone && selftest.m_FailedCount == 0 ? 0 : 1;
@@ -903,7 +932,7 @@ int main(int argc, char** argv)
 		(
 			"smoke ok: %d frames, driver %s, scene %s, crash folder %s, workers started %u of %u\n",
 			frameCount,
-			"dummy",
+			videoDriver.c_str(),
 			options.m_Workspace.m_Scene,
 			crashFolder.empty() ? "(none)" : crashFolder.c_str(),
 			workerStart.m_StartedCount.load(std::memory_order_relaxed),

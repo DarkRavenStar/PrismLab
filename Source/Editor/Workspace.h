@@ -131,7 +131,11 @@ namespace editor
 	void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine);
 	// Submits every panel for one ImGui frame. `framesPerSecond` is shown in the status bar.
 	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond);
-	void LoadScene(Workspace& workspace, const char* name);
+	// False (and the open document stays) when no scene has that name.
+	bool LoadScene(Workspace& workspace, const char* name);
+	// Puts `document` in place of the open one and drops everything that refers to the old one by index (selection,
+	// drag, popups, a begun tour). Every path that opens a document goes through here.
+	void ReplaceDocument(Workspace& workspace, std::unique_ptr<IDocument> document);
 	// The renderer's slot in the Viewport panel (ViewportSlot.h).
 	inline ViewportSlot& GetViewport(Workspace& workspace)
 	{

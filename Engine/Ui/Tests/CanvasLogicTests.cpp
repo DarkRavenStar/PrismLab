@@ -173,6 +173,29 @@ TEST_CASE("UiSocketCompatibilityComesFromTheViewsTable")
 	CHECK(!ui::CanConnectSockets(view, 0, 99));
 }
 
+TEST_CASE("UiLinkDragEndsWhenTheGraphChangesUnderIt")
+{
+	const TinyGraph graph = MakeTinyGraph();
+	const ui::GraphView view = graph.View();
+	ui::CanvasState state;
+	state.m_DragType = ui::DragType::LINK;
+	state.m_DragSocketCount = 5;
+	state.m_DragLinkCount = 1;
+	state.m_LinkSourceSocket = 4;
+	state.m_PressedNode = 2;
+	ui::CancelStaleDrag(state, view);
+	CHECK(state.m_DragType == ui::DragType::LINK); // nothing changed: the drag goes on
+	CHECK(state.m_PressedNode == 2u);
+
+	ui::GraphView smaller = view; // as after deleting the reroute node during the drag
+	smaller.m_Nodes = view.m_Nodes.first(2);
+	smaller.m_Sockets = view.m_Sockets.first(3);
+	ui::CancelStaleDrag(state, smaller);
+	CHECK(state.m_DragType == ui::DragType::NONE);
+	CHECK(state.m_LinkSourceSocket == ui::INVALID_INDEX);
+	CHECK(state.m_PressedNode == ui::INVALID_INDEX);
+}
+
 TEST_CASE("UiPaletteSemantics")
 {
 	// Colours are packed ImU32 (R in the low byte): the accent is blue, the error is red.

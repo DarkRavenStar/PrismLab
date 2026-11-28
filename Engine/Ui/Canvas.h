@@ -87,6 +87,8 @@ namespace ui
 		u32 m_ActiveNode = INVALID_INDEX;
 
 		DragType m_DragType = DragType::NONE;
+		u32 m_DragSocketCount = 0; // sockets and links of the view when a link drag began (CancelStaleDrag)
+		u32 m_DragLinkCount = 0;
 		Vec2 m_DragStart; // screen position where the drag began
 		Vec2 m_DragDelta; // world offset applied to the selection while moving
 		u32 m_LinkSourceSocket = INVALID_INDEX; // socket the live link comes from
@@ -155,6 +157,10 @@ namespace ui
 
 	// The same for two sockets of the view (output first).
 	bool CanConnectSockets(const GraphView& graph, u32 outputSocket, u32 inputSocket);
+
+	// The graph can change under a held drag (undo or delete by key). Ends a link drag whose socket and link indices
+	// may name something else now, and forgets a pressed node that is gone. DrawCanvas calls it before it reads them.
+	void CancelStaleDrag(CanvasState& state, const GraphView& graph);
 
 	// Rebuilds the per-frame caches in `state` (layout, socket positions, link lookup, bounds).
 	void ComputeLayout(CanvasState& state, const GraphView& graph);

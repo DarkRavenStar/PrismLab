@@ -69,11 +69,7 @@ namespace editor
 			LogToWorkspace(workspace, LogLevel::ERR, "MaterialX import: the document could not be created");
 			return false;
 		}
-		workspace.m_Document = std::move(document);
-		workspace.m_Canvas.m_IsNodeSelected.clear();
-		workspace.m_Canvas.m_IsFrameSelected.clear();
-		workspace.m_Canvas.m_IsFitPending = true;
-		workspace.m_Canvas.m_DragType = ui::DragType::NONE;
+		ReplaceDocument(workspace, std::move(document));
 		LogToWorkspace
 		(
 			workspace,

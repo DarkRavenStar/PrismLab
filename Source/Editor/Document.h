@@ -36,7 +36,7 @@ namespace editor
 	struct MaterialResult
 	{
 		u64 m_Version =
-			0; // increases when the HLSL text of a successful compile changed (value edits only change m_Parameters)
+			0; // a new number whenever a successful compile changed the HLSL text (value edits only change m_Parameters)
 		bool m_IsOk = false; // the newest edit compiled; when false the fields below are the last good result
 		u32 m_ErrorCount = 0; // diagnostics of the newest edit
 		u32 m_InstructionCount = 0;

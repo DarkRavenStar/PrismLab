@@ -133,6 +133,30 @@ TEST_CASE("DocumentFileKeepsNodeSettings")
 	CHECK(!loaded->StoredNodeSettings(0).m_IsCollapsed);
 }
 
+TEST_CASE("DocumentFileKeepsFrames")
+{
+	std::unique_ptr<MaterialDocument> document = MakePbr();
+	REQUIRE(document != nullptr);
+	const reflect::Registry& registry = TestRegistry();
+	const std::vector<u8> selection = { 1, 1 };
+	const size_t frameCount = document->View().m_Frames.size();
+	document->WrapInFrame(selection, "Kept frame");
+	REQUIRE(document->View().m_Frames.size() == frameCount + 1);
+
+	std::string error;
+	const std::string text = WriteDocumentText(registry, DescribeDocumentFile(*document));
+	DocumentFile parsed;
+	REQUIRE(ReadDocumentText(registry, text, parsed, &error));
+	std::unique_ptr<MaterialDocument> loaded = BuildDocumentFromFile(parsed, "loaded", &error);
+	REQUIRE(loaded != nullptr);
+	const ui::GraphView view = loaded->View();
+	REQUIRE(view.m_Frames.size() == frameCount + 1);
+	const ui::FrameRow& frame = view.m_Frames[frameCount];
+	CHECK(std::string(frame.m_Title) == "Kept frame");
+	CHECK(frame.m_Size.x == document->View().m_Frames[frameCount].m_Size.x);
+	CHECK(!loaded->CanUndo());
+}
+
 TEST_CASE("DocumentFileSavesAndLoadsAFile")
 {
 	std::unique_ptr<MaterialDocument> document = MakePbr();
@@ -305,6 +329,19 @@ TEST_CASE("NodeFieldChangesStoreOnlyTheChangedBytes")
 	const ui::FieldEdit same = WidthEdit(DEFAULT_WIDTH, DEFAULT_WIDTH);
 	CHECK(PlanNodeFieldChanges(rows, live, 1, std::span<const u32>(), std::span<const ui::FieldEdit>(&same, 1))
 			  .m_Changes.empty());
+}
+
+TEST_CASE("TwoMaterialDocumentsNeverShareAResultVersion")
+{
+	const std::unique_ptr<IDocument> first = MakeScene("pbr");
+	const std::unique_ptr<IDocument> second = MakeScene("pbr");
+	REQUIRE(first != nullptr);
+	REQUIRE(second != nullptr);
+	first->Update();
+	second->Update();
+	REQUIRE(first->Material()->m_Version != 0);
+	REQUIRE(second->Material()->m_Version != 0);
+	CHECK(first->Material()->m_Version != second->Material()->m_Version);
 }
 
 TEST_CASE("MockDocumentAppliesFieldEdits")

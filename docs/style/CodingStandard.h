@@ -39,7 +39,7 @@
 // LAYOUT AND LANGUAGE
 // --------------------------------------------------------------------------------------------------------------------
 
-// [basic.layout] 4 spaces, never tabs.
+// [basic.layout] Tabs for indentation and continuation, 4 columns wide.
 //   Allman braces.
 //   120 columns.
 //   LF line ends, UTF-8, one final newline.
@@ -78,7 +78,8 @@ struct Token
 // [file.name] File names are PascalCase and name what they hold.
 //   This folder's own example is StyleExampleTypes.h, included below.
 //   One header and its .cpp share the stem (HandlePool.h / HandlePool.cpp).
-//   Folders are lowercase.
+//   Folders under Engine/ and Source/ are PascalCase.
+//   The top-level cmake/, docs/, platform/, tests/, thirdparty/ and tools/ keep their lowercase names.
 //   GOOD ->  #include "StyleExampleTypes.h"      (Core/HandlePool.h, Render/TextureCache.cpp, Editor/ThemeColors.h)
 //   BAD  ->  #include "style_example_types.h"    (HandlePool.h, types.h)
 

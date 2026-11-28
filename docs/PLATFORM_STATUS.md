@@ -12,6 +12,8 @@ The levels, lowest first:
 
 A row lists only what has been run.
 
+There is no macOS or iOS preset, and neither platform has been built or run.
+
 | Platform | Level | Date | Command | Evidence |
 |---|---|---|---|---|
 | Windows, MinGW GCC (`window`, default tree) | headless run | 2026-11-01 | `python -I tools/check.py` and `python -I tools/scene_screenshots.py --compilers window` | unit tests and `--smoke` PASS; all 4 scenes rendered headless: `build/screenshots/window-<scene>.png`; GPU golden-image rows are in `Source/Render` |

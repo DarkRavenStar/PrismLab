@@ -3,6 +3,7 @@
 #include "Editor/MaterialDocument.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 
@@ -18,6 +19,10 @@
 namespace
 {
 	using namespace editor;
+
+	// One count for all documents: the renderer keeps its pipeline while MaterialResult::m_Version stays the same, so
+	// the first result of a newly opened document must not repeat a number of the document before it.
+	std::atomic<u64> lastMaterialVersion{ 0 };
 
 	struct MaterialNodeLibrary
 	{
@@ -515,7 +520,7 @@ namespace editor
 			if (hasTextChanged)
 			{
 				m_Result.m_Hlsl = std::move(hlsl);
-				++m_Result.m_Version;
+				m_Result.m_Version = ++lastMaterialVersion;
 			}
 		}
 		m_Result.m_CompileMs = static_cast<f32>(profile::CurrentTimeMicroseconds() - start) * 0.001f;

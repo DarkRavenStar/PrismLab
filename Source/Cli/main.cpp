@@ -253,6 +253,11 @@ int main(int argc, char** argv)
 	{
 		return parseResult;
 	}
+	if (arguments.m_HlslPath && !arguments.m_ImportPath)
+	{
+		std::fprintf(stderr, "error: --hlsl needs --import-mtlx\n%s", USAGE);
+		return EXIT_USAGE;
+	}
 	if (!arguments.m_ImportPath && !arguments.m_ExportPath)
 	{
 		std::printf("%s", USAGE);

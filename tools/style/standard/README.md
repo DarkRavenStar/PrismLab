@@ -27,15 +27,15 @@ Both files share these settings:
 ## Layout that needs codeformat
 
 clang-format cannot produce these.
-The [codeformat](../../CodeFormat/formatter/README.md) passes in [.codeformat](.codeformat) do.
+The [codeformat](../../CodeFormat/formatter/README.md) keys in [.codeformat](.codeformat) switch on the passes that do.
 
-| Pass | Layout | What clang-format does instead |
+| Key | Layout | What clang-format does instead |
 |---|---|---|
-| `paren-own-line` | `(` on its own line for a multi-line call | puts `(` at the end of the name line |
-| `trailing-comma` | a comma after the last element of a multi-line braced list | keeps an existing comma, never adds one |
-| `brace-own-line` | `{` on its own line after `=` and after `return` when the list spans several lines; one-line lists stay | joins to `= {` and `return {` |
-| `blank-between-blocks` | one blank line after the closing `}` of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope (not before `else`, `case`, a closing brace or a preprocessor line) | keeps whatever blank lines exist |
-| `expand-initializer` | a designated initializer with 3 or more fields, or a nested one, is always multi-line; an N x N list of plain values (`matrix_size = 4`) is written one row per line | keeps it on one line if it fits |
+| `ParenOwnLine: CallsAndDeclarations` | `(` on its own line for a multi-line call | puts `(` at the end of the name line |
+| `TrailingComma: true` | a comma after the last element of a multi-line braced list | keeps an existing comma, never adds one |
+| `BraceOwnLine: true` | `{` on its own line after `=` and after `return` when the list spans several lines; one-line lists stay | joins to `= {` and `return {` |
+| `BlankBetweenBlocks: true` | one blank line after the closing `}` of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope (not before `else`, `case`, a closing brace or a preprocessor line) | keeps whatever blank lines exist |
+| `ExpandInitializer` (`MinFields: 3`, `MatrixSize: 4`) | a designated initializer with 3 or more fields, or a nested one, is always multi-line; an N x N list of plain values (`MatrixSize`) is written one row per line | keeps it on one line if it fits |
 
 Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../CodeFormat/formatter/tests](../../CodeFormat/formatter/tests).
 A rule for one operand per line in long conditions is not implemented.

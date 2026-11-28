@@ -9,6 +9,7 @@ files, the command line and the profile plots can read it, or be listed in tools
 the HEADERS of a metagen_target() call of some CMakeLists.txt, or its tags generate nothing.
 Exit code = number of untagged, unlisted structs plus tagged headers no target generates (plus self-test failures).
 """
+import os
 import re
 import subprocess
 import sys
@@ -62,13 +63,19 @@ def generated_headers(root):
     return listed
 
 
+def is_listed(name, listed):
+    """Path membership by the file system's own rule: Windows ignores letter case, and there the folder's case on disk (what
+    resolve() returns) can differ from the case git tracks."""
+    return os.path.normcase(name) in {os.path.normcase(path) for path in listed}
+
+
 def find_ungenerated(root):
     """Tagged headers that no metagen_target() generates code for."""
     listed = generated_headers(root)
     problems = []
     for name in list_headers(root):
         text = (root / name).read_text(encoding="utf-8", errors="replace")
-        if any(TAG.match(line) for line in text.split("\n")) and name not in listed:
+        if any(TAG.match(line) for line in text.split("\n")) and not is_listed(name, listed):
             problems.append(f"{name}: has reflection tags but is in no metagen_target(... HEADERS ...); its tags generate nothing")
     return problems
 
@@ -92,6 +99,10 @@ def selftest():
         if len(found) != 1 or not found[0].startswith("Source/c.h"):
             print("selftest failed (ungenerated):", found)
             return 1
+    ignores_case = os.path.normcase("A") == os.path.normcase("a")
+    if is_listed("Engine/A.h", {"engine/A.h"}) != ignores_case:
+        print("selftest failed: header paths must compare as the file system compares them")
+        return 1
     return 0
 
 

@@ -133,7 +133,26 @@ def status(deps):
     return 1 if bad else 0
 
 
+def written_by_link(text):
+    """True when `text` is a preset file that `link` wrote and nobody added to: every configure preset is "<base>-local",
+    inheriting <base>, and sets nothing but PRISMLAB_DEP_* cache variables, and there is no other section or preset."""
+    try:
+        document = json.loads(text)
+        presets = document["configurePresets"]
+        names = {preset["name"] for preset in presets}
+        return (bool(presets) and set(document) <= {"version", "configurePresets", "buildPresets", "testPresets"}
+                and all(set(preset) == {"name", "inherits", "cacheVariables"} and preset["name"] == f'{preset["inherits"]}-local'
+                        and all(name.startswith("PRISMLAB_DEP_") for name in preset["cacheVariables"]) for preset in presets)
+                and all(preset["name"] in names for section in ("buildPresets", "testPresets") for preset in document.get(section, [])))
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 def link(deps):
+    target = ROOT / "CMakeUserPresets.json"
+    # The same file holds a user's own settings (tool folders copied from CMakeUserPresets.example.json): never overwrite those.
+    if target.exists() and not written_by_link(target.read_text(encoding="utf-8")):
+        sys.exit("deps.py link: CMakeUserPresets.json holds your own settings; move it aside first")
     variables = {f'PRISMLAB_DEP_{d["name"].upper()}_DIR': d["reference"] for d in deps if d["reference"]}
     if not variables:
         sys.exit("deps.py link: no reference clones known; set PRISMLAB_REF_<NAME> or list them in deps.local.tsv")
@@ -147,7 +166,7 @@ def link(deps):
             build["configuration"] = test["configuration"] = "Debug"
         presets["buildPresets"].append(build)
         presets["testPresets"].append(test)
-    (ROOT / "CMakeUserPresets.json").write_text(json.dumps(presets, indent=4) + "\n", encoding="utf-8")
+    target.write_text(json.dumps(presets, indent=4) + "\n", encoding="utf-8")
     print("wrote CMakeUserPresets.json (uncommitted): presets window-local, msvc-local, clang-cl-local, linux-gcc-local")
 
 

@@ -1,6 +1,6 @@
 // Source/Editor/DocumentFile.h
 // Save and load of a material document as versioned JSON, through Engine/Reflect: the file is a reflected struct tree
-// (DocumentFile -> DocumentNode, DocumentLink, DocumentValue, with the reflected NodeSettings nested in each node), written
+// (DocumentFile -> DocumentNode, DocumentLink, DocumentValue, DocumentFrame; NodeSettings nested in each node), written
 // and read by reflect::WriteJson / ReadJson. There is no hand-written serialiser; a new field in these structs or in
 // NodeSettings.h is in the file after a rebuild. Reading skips unknown keys and keeps defaults for missing ones, so files of
 // older builds load; a file with a newer m_Version than this build reads is refused (ValidateDocumentFile).
@@ -31,7 +31,7 @@
 
 namespace editor
 {
-	constexpr u32 DOCUMENT_FILE_VERSION = 1;
+	constexpr u32 DOCUMENT_FILE_VERSION = 2; // 2 adds m_Frames: a build that reads only 1 refuses the file instead of dropping them
 	constexpr const char* DOCUMENT_TYPE_MATERIAL = "material"; // DocumentFile::m_Type of a material graph
 	constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
 
@@ -62,6 +62,15 @@ namespace editor
 	};
 
 	META_STRUCT(document)
+	struct DocumentFrame
+	{
+		std::string m_Title;
+		f32 m_Position[2] = { 0.0f, 0.0f }; // canvas units
+		f32 m_Size[2] = { 0.0f, 0.0f };
+		u32 m_NestingDepth = 0; // picks the hue (ui::FrameRow)
+	};
+
+	META_STRUCT(document)
 	struct DocumentFile
 	{
 		u32 m_Version = DOCUMENT_FILE_VERSION;
@@ -69,6 +78,7 @@ namespace editor
 		std::vector<DocumentNode> m_Nodes;
 		std::vector<DocumentLink> m_Links;
 		std::vector<DocumentValue> m_Values;
+		std::vector<DocumentFrame> m_Frames; // missing in older files: no frames
 	};
 
 	// The content of an open material document (nodes in view order, so m_Nodes[i] is canvas node i).

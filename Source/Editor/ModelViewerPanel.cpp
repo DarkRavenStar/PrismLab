@@ -244,7 +244,7 @@ namespace editor
 			(
 				panel.m_IsRendererAvailable
 					? "waiting for the first picture"
-					: "no renderer viewer yet (glTF + PBR + IBL are being built in the renderer)"
+					: "no 3D picture: it needs a GPU device and the compiled viewer shaders (see the log)"
 			);
 		}
 		ImGui::End();

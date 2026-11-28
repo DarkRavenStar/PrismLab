@@ -2,6 +2,7 @@
 # One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
 """Usage: python -I tools/check.py [--fast] [--clean-after] [--enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
                                 [--require gpu,dxc] [--allow-missing a,b] [--sanitizers] [--tidy] [-v]
+       python -I tools/check.py --selftest    # checks this script's own judgements; starts nothing
 
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step; no standalone engine step).
 Run --compilers all once before committing.
@@ -226,6 +227,11 @@ def config_problem(preset, config):
     return f"{preset} has no {config} build and test preset (only Debug, and Release for msvc): leave out --config"
 
 
+def free_gigabytes():
+    """Free space of the disk that holds the tree: the build folders grow on it, and the step logs record what each one took."""
+    return shutil.disk_usage(ROOT).free / 1024 ** 3
+
+
 def write_log(preset, step, text):
     LOGS.mkdir(parents=True, exist_ok=True)
     (LOGS / f"{preset}-{step}.log").write_text(text, encoding="utf-8")
@@ -318,6 +324,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
         code, out = None, ""
         log_only = []  # texts that go into the step's log and are printed through extra_text, so not in the failure tail
         step_start = time.time()
+        free_before = free_gigabytes()
         if step == "configure":
             arguments = ["cmake", "--preset", preset]
             if preset in WINDOWS_PRESETS and os.name == "nt":
@@ -375,7 +382,8 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
                 continue
             code, out = manifest_problems(preset, config)
         step_seconds[step] = time.time() - step_start
-        write_log(preset, step, "\n".join([out, *log_only]))
+        disk_line = f"disk: {free_before:.1f} GB free before, {free_gigabytes():.1f} GB after"
+        write_log(preset, step, "\n".join([out, *log_only, disk_line]))
         cells[step] = (test_cell if step == "test" else "PASS") if code == 0 else "FAIL"
         if step == "test" and code != 0:
             failures.extend(t for t in extra_text if t.startswith("---"))
@@ -483,27 +491,33 @@ def run_limited(command, cwd=None, timeout=EXTRA_STEP_TIMEOUT_SECONDS):
 def tools_step():
     """Unit tests of the in-tree tools that this tree's ctest run does not reach (they would otherwise never run): the codeformat
     golden tests and test_cli.py with the codeformat built by ensure_codeformat, tools/style/test_golden.py, the toolchains
-    selftest, and the VS Code extension's unit tests when Node and its installed dependencies are present. (metagen_tests run in
-    the test step.) Returns (code or None for SKIP, output): the first line says which parts ran and which were skipped, with
-    the reason."""
+    selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
+    present. (metagen_tests run in the test step.) A host that cannot build codeformat still runs the parts that do not need it. Returns (code, output): the
+    first line says which parts ran and which were skipped, with the reason."""
     state, detail = ensure_codeformat()
-    if state != "ok":
-        return (None if state == "skip" else 1), detail
+    if state == "fail":
+        return 1, detail
     output, code, ran, skipped = "", 0, [], []
-    formatter = CODEFORMAT_FOLDER
-    result = run_limited(["ctest", "--test-dir", str(formatter / "build" / "msvc"), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"])
-    output += result.stdout + result.stderr
-    code += result.returncode != 0
-    ran.append("codeformat tests")
-    # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
-    # it, and these tests expect the default passes, not this repository's settings.
-    with tempfile.TemporaryDirectory() as empty_folder:
-        result = run_limited([sys.executable, "-I", str(formatter / "tests" / "test_cli.py"), str(CODEFORMAT)], cwd=empty_folder)
-    output += result.stdout + result.stderr
-    code += result.returncode != 0
-    ran.append("codeformat test_cli.py")
+    if state == "ok":
+        formatter = CODEFORMAT_FOLDER
+        result = run_limited(["ctest", "--test-dir", str(formatter / "build" / "msvc"), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"])
+        output += result.stdout + result.stderr
+        code += result.returncode != 0
+        ran.append("codeformat tests")
+        # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
+        # it, and these tests expect the default passes, not this repository's settings.
+        with tempfile.TemporaryDirectory() as empty_folder:
+            result = run_limited([sys.executable, "-I", str(formatter / "tests" / "test_cli.py"), str(CODEFORMAT)], cwd=empty_folder)
+        output += result.stdout + result.stderr
+        code += result.returncode != 0
+        ran.append("codeformat test_cli.py")
+    else:
+        skipped.append("codeformat tests and test_cli.py (" + " ".join(detail.split()) + ")")
     golden = ROOT / "tools" / "style" / "test_golden.py"
-    if golden.exists():
+    # test_golden.py needs clang-format from PATH, not codeformat. A host that can build codeformat must have it too.
+    if golden.exists() and state != "ok" and not shutil.which("clang-format"):
+        skipped.append("style test_golden.py (clang-format not on PATH)")
+    elif golden.exists():
         result = run_limited([sys.executable, "-I", str(golden)], cwd=ROOT)
         output += result.stdout + result.stderr
         code += result.returncode != 0
@@ -523,6 +537,10 @@ def tools_step():
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("toolchains selftest")
+    result = run_limited([sys.executable, "-I", str(Path(__file__).resolve()), "--selftest"], cwd=ROOT)
+    output += result.stdout + result.stderr
+    code += result.returncode != 0
+    ran.append("check.py selftest")
     summary = "ran: " + ", ".join(ran) + ("; skipped: " + "; ".join(skipped) if skipped else "")
     return code, summary + "\n" + output
 
@@ -622,6 +640,15 @@ def engine_step():
     return 0, output
 
 
+def merge_step_results(results):
+    """One (code or None, output) for a step that ran in several parts: skipped parts are left out and the worst code of the
+    others wins; when every part was skipped, the last result (its reason)."""
+    ran = [result for result in results if result[0] is not None]
+    if not ran:
+        return results[-1]
+    return max(code for code, _ in ran), "".join(out for _, out in ran)
+
+
 def step_status(name, code, options):
     """SKIP for a None code, PASS for 0; format differences are a WARN unless --enforce-format; everything else FAIL."""
     if code is None:
@@ -703,6 +730,24 @@ def sanitizers_step():
     return code, out
 
 
+def selftest():
+    """Judgements of this script on synthetic results: no build and no child process. Returns the exit code."""
+    skipped = [(None, "x"), (None, "y")]
+    expectations = (
+        ("a skipped part does not hide a passed one", merge_step_results([(0, "a"), (None, "b")]), (0, "a")),
+        ("one failed part fails the step", merge_step_results([(0, "a"), (1, "c")])[0], 1),
+        ("all parts skipped keep the last reason", merge_step_results(skipped), (None, "y")),
+        ("no result code reads SKIP", step_status("format", None, None), "SKIP"),
+    )
+    failures = 0
+    for name, found, expected in expectations:
+        if found != expected:
+            print(f"selftest failed: {name}: {found!r}, expected {expected!r}")
+            failures += 1
+    print("check selftest: " + ("failed" if failures else "ok"))
+    return 1 if failures else 0
+
+
 def main():
     # Captured tool output can hold characters the console code page lacks (a check mark from a test runner crashed the summary under cp1252).
     for stream in (sys.stdout, sys.stderr):
@@ -729,7 +774,10 @@ def main():
     parser.add_argument("--tidy", action="store_true",
                         help="also run clang-tidy with .clang-tidy over Source/ (needs a built preset's compile_commands.json); findings are a WARN")
     parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--selftest", action="store_true", help="check this script's own judgements and exit; builds nothing")
     options = parser.parse_args()
+    if options.selftest:
+        return selftest()
     if options.tidy and options.clean_after:
         sys.exit("--tidy reads the build folders after the matrix: leave out --clean-after")
     if options.require is None:
@@ -762,6 +810,7 @@ def main():
     if samples is not None:
         os.environ[GLTF_SAMPLES_ENV] = samples  # inherited by the Windows-native ctest runs
     watcher = WINDOW_WATCH.WindowWatcher().start() if "windows" not in skip else None
+    print(f"disk: {free_gigabytes():.1f} GB free at the start", flush=True)
     for preset in presets:
         cells, seconds, text, note, step_seconds = check_compiler(preset, options.config, skip, options.verbose, samples, require, allow_missing)
         # A missing toolchain counts as one failed step (all its cells read MISSING).
@@ -787,11 +836,7 @@ def main():
 
     def spirv_report_step():
         """The folders that are still there, joined with the results of those --clean-after deleted."""
-        results = [*cleaned_spirv, spirv_step(presets, options.config)]
-        ran = [result for result in results if result[0] is not None]
-        if not ran:
-            return results[-1]
-        return max(code for code, _ in ran), "".join(out for _, out in ran)
+        return merge_step_results([*cleaned_spirv, spirv_step(presets, options.config)])
 
     extras = []
     # One table of the steps that run after the compiler matrix: (name, enabled, function(options, presets) -> (code or None, output), report).
@@ -844,6 +889,7 @@ def main():
     print(f"{'step sec':<12}" + "".join(f"{s:<{CELL_WIDTH}}" for s in BUILD_STEPS))
     for preset, step_seconds in step_rows:
         print(f"{preset:<12}" + "".join(f"{step_seconds[s]:<{CELL_WIDTH}.1f}" if s in step_seconds else f"{'-':<{CELL_WIDTH}}" for s in BUILD_STEPS))
+    print(f"disk: {free_gigabytes():.1f} GB free at the end")
     print(f"{'total':<12}{'FAIL' if failures else 'PASS':<{CELL_WIDTH}}{'':<{CELL_WIDTH * len(BUILD_STEPS) - CELL_WIDTH}}{time.time() - total:>6.1f}  failed steps: {failures}")
     return failures
 

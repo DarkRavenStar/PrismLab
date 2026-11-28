@@ -18,6 +18,7 @@
 #include "Editor/DocumentFile.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Tour.h"
+#include "Editor/Workspace.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"
 #include "Undo/UndoHistory.h"
@@ -273,6 +274,33 @@ TEST_CASE("TourAsksBeforeReplacingUnsavedWork")
 	document->MarkSaved(); // what a successful save does
 	CHECK(AnswerSaveDecision(run, true) == TourStatus::READY);
 	CHECK(!document->IsModified());
+}
+
+TEST_CASE("ReplacingTheDocumentStopsABegunTour")
+{
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	LoadScene(*workspace, "empty");
+	constexpr TourStatus BEGUN[] = { TourStatus::RUNNING, TourStatus::FINISHED, TourStatus::NEEDS_SAVE_DECISION };
+	for (const TourStatus status : BEGUN)
+	{
+		workspace->m_Tour.m_Status = status;
+		workspace->m_IsTourWaitingForSave = true;
+		LoadScene(*workspace, "showcase");
+		CHECK(workspace->m_Tour.m_Status == TourStatus::IDLE);
+		CHECK(!workspace->m_IsTourWaitingForSave);
+	}
+	workspace->m_Tour.m_Status = TourStatus::READY; // not begun: the load is the tour's own fresh document
+	LoadScene(*workspace, "empty");
+	CHECK(workspace->m_Tour.m_Status == TourStatus::READY);
+}
+
+TEST_CASE("LoadingAnUnknownSceneKeepsTheDocument")
+{
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(LoadScene(*workspace, "empty"));
+	const IDocument* const before = workspace->m_Document.get();
+	CHECK(!LoadScene(*workspace, "no-such-scene"));
+	CHECK(workspace->m_Document.get() == before);
 }
 
 TEST_CASE("EditsBetweenTourStepsStayAsABranch")

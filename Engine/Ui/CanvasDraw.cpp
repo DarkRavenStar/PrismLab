@@ -1429,6 +1429,7 @@ namespace ui
 		const bool hovered = ImGui::IsItemHovered();
 		const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) || hovered;
 
+		CancelStaleDrag(canvasState, graphView);
 		ComputeLayout(canvasState, graphView);
 		canvasState.m_Stats.m_NodeCount = static_cast<u32>(graphView.m_Nodes.size());
 		canvasState.m_Stats.m_LinkCount = static_cast<u32>(graphView.m_Links.size());
@@ -1537,6 +1538,8 @@ namespace ui
 				else if (canvasState.m_HoveredSocket != INVALID_INDEX)
 				{
 					canvasState.m_DragType = DragType::LINK;
+					canvasState.m_DragSocketCount = static_cast<u32>(graphView.m_Sockets.size());
+					canvasState.m_DragLinkCount = static_cast<u32>(graphView.m_Links.size());
 					canvasState.m_LinkSourceSocket = canvasState.m_HoveredSocket;
 					canvasState.m_DetachedLink = INVALID_INDEX;
 					const u32 feedingLink = canvasState.m_SocketInputLinks[canvasState.m_HoveredSocket];

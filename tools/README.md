@@ -20,7 +20,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
   `--dry-run` prints what would change (default), `--check` exits 1 when a file would change (a `check.py` lint step), `--apply` rewrites the files, `--selftest` checks the rules and that `.clang-format` `IncludeCategories` give the same groups.
   A quoted include that a same-named file next to the includer would shadow stays angled and is listed; `*.systems.inl`, `*.access.inl` and `*.category.inl` includes keep their position. The header of the script has the rules and exit codes.
 - `test_matrix.py` (`test_matrix.bat`) with `matrix.tsv`: the option matrix.
-  Each row of `matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, entity store layers, precompiled header, job queues, scene backend, build type); the script configures, builds and tests the tree again for it in `build/matrix/<name>`.
+  Each row of `matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, entity store layers, precompiled header, job queues, job method variants, scene backend, build type); the script configures, builds and tests the tree again for it in `build/matrix/<name>`.
   It writes only under `build/`, so run it in a folder you build in: `python -I tools/test_matrix.py all`.
   A full matrix run takes long and uses the whole machine, so start it from your own build runner.
   `list` prints the rows, `run NAME` runs one, `--dry-run` prints the commands without running them, `--selftest` checks the script.
@@ -38,11 +38,14 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
     The note column says `gltf samples: exercised` or `not exercised`.
     A machine without such a row reports `not exercised`.
   - Prints the seconds of every step.
+  - Reports free disk space: one line at the start and one above the total, and a `disk:` line at the end of every compiler step log with the free space before and after that step.
+    It is a report only; no step fails because of it.
   - `ctest` runs with `-j`.
     Tests that use a GPU device share the `gpu` resource lock, so they run one at a time.
   - Ends with a `windows` step that fails when a build or test child process opened a visible window.
     The checks are background-only.
     `--skip windows` turns the step off.
+  - `--selftest` checks the script's own judgements (merged step results, SKIP) and builds nothing; the `tools` step runs it.
   - A requested compiler or toolchain that is not installed fails the run (cell `MISSING`).
     `--allow-missing a,b` lets the named presets be absent (they print `SKIP`).
   - A skipped test (exit code 77, for example a GPU test without an adapter) is not a pass: the cell reads `PASS+<n>SKIP` and the skipped names are listed.
@@ -52,6 +55,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
     A test that commits more fails and is named in a `memory cap` block.
   - Every step has a time limit (`STEP_TIMEOUT_SECONDS`); a step that runs over is killed with its process tree and fails.
   - A `tools` step runs the codeformat unit tests, `test_cli.py` and `style/test_golden.py`, and the unit tests of the VS Code extension in `CodeFormat/vscode` when Node and its installed packages are present (otherwise the reason is printed).
+    Without MSVC to build codeformat its tests are skipped and named, and the other parts still run.
   - `--sanitizers` also runs `sanitize.py`.
 - `test_memory_cap.py`: runs one command inside a Windows Job Object that caps its commit; `python -I tools/test_memory_cap.py --limit-mb 1024 -- <command>`.
 - `sanitize.py` (`sanitize.bat`): builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `cmake/Sanitizers.cmake`) and runs `ctest -L "stress|fuzz"`.

@@ -278,6 +278,11 @@ namespace render
 	)
 	{
 		PROFILE_ZONE("render::DrawParticles");
+		if (!system.m_IsInitialized)
+		{
+			return; // the quad indices and the particle buffers are not uploaded yet; recording tries again
+		}
+
 		DrawConstants constants = {};
 		constants.m_ViewProjection = viewProjection;
 		constants.m_CameraRight[0] = right.x;

@@ -950,6 +950,14 @@ namespace editor
 		return slot < m_Sidecar.m_Nodes.size() ? ReadNodeSettings(m_Sidecar.m_Nodes[slot]) : NodeSettings{};
 	}
 
+	void GraphDocument::AddStoredFrame(const ui::FrameRow& frame, const std::string& title)
+	{
+		m_Sidecar.m_FrameTitles.push_back(title);
+		m_Sidecar.m_Frames.push_back(frame);
+		RebindFrameTitles();
+		BumpRevision();
+	}
+
 	void GraphDocument::SetStoredNodeSettings(u32 node, const NodeSettings& settings)
 	{
 		const graph::NodeHandle handle = NodeAt(node);

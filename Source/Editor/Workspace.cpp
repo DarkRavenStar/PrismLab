@@ -479,12 +479,13 @@ namespace editor
 				ImGui::EndMenu();
 			}
 			// right side: compile status chip
-			char chipText[96] = "Compile: OK 3.2 ms (mock)";
-			u32 chipColor = ui::ThemeColor(ui::ColorRole::STATUS_OK);
+			char chipText[96] = "Compile: not a material graph";
+			u32 chipColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
 			if (const MaterialResult* material = workspace.m_Document->Material())
 			{
 				if (material->m_IsOk)
 				{
+					chipColor = ui::ThemeColor(ui::ColorRole::STATUS_OK);
 					std::snprintf
 					(
 						chipText,
@@ -780,7 +781,8 @@ namespace editor
 			const ui::GraphView view = workspace.m_Document->View();
 			std::vector<u32> selectedNodes;
 			CollectSelectedNodes(workspace.m_Canvas, selectedNodes);
-			if (selectedNodes.empty())
+			// The selection is sized by the canvas: with the Graph panel hidden it can still name nodes that are gone.
+			if (selectedNodes.empty() || selectedNodes.front() >= view.m_Nodes.size())
 			{
 				ImGui::Spacing();
 				ImGui::TextDisabled("No node selected");
@@ -886,13 +888,6 @@ namespace editor
 				{
 					DrawInspectorSocket(workspace, view, row.m_FirstSocket + s, false);
 				}
-			}
-			if (ImGui::CollapsingHeader("Compiled term", ImGuiTreeNodeFlags_None))
-			{
-				ImGui::PushFont(fonts.m_Monospace, 14.0f);
-				ImGui::TextDisabled("t%u = %s(", node, row.m_Title);
-				ImGui::TextDisabled("  ...)  ; term inspector arrives with the compiler");
-				ImGui::PopFont();
 			}
 			ImGui::End();
 		}
@@ -1270,9 +1265,9 @@ namespace editor
 		void ConnectNewNode(Workspace& workspace, u32 newNode, u32 fromSocket)
 		{
 			const ui::GraphView view = workspace.m_Document->View();
-			if (fromSocket >= view.m_Sockets.size())
+			if (fromSocket >= view.m_Sockets.size() || newNode >= view.m_Nodes.size())
 			{
-				return;
+				return; // newNode is INVALID_INDEX when the document refused the node
 			}
 			// Which side did the dragged link start on?
 			bool fromOutput = false;
@@ -1828,7 +1823,11 @@ namespace editor
 			{
 				return;
 			}
-			LoadScene(workspace, run.m_File.m_Scene.c_str());
+			if (!LoadScene(workspace, run.m_File.m_Scene.c_str()))
+			{
+				StopTour(run); // without its fresh document the tour would edit the open one
+				return;
+			}
 			BeginTour(run, *workspace.m_Document);
 			workspace.m_TourFocusedStep = NO_TOUR_INDEX;
 			LogToWorkspace
@@ -2025,6 +2024,7 @@ namespace editor
 				if (ImGui::Button("Return to the tour"))
 				{
 					ReturnToTour(run, document);
+					ui::ClearSelection(workspace.m_Canvas); // the indices name nodes of the state just left
 				}
 			}
 			else
@@ -2162,21 +2162,42 @@ namespace editor
 		workspace.m_ShouldScrollLogToEnd = true;
 	}
 
-	void LoadScene(Workspace& workspace, const char* name)
+	void ReplaceDocument(Workspace& workspace, std::unique_ptr<IDocument> document)
+	{
+		workspace.m_Document = std::move(document);
+		workspace.m_Canvas.m_IsNodeSelected.clear();
+		workspace.m_Canvas.m_IsFrameSelected.clear();
+		workspace.m_Canvas.m_IsFitPending = true;
+		workspace.m_Canvas.m_InitialMinZoom = INITIAL_MIN_ZOOM;
+		workspace.m_Canvas.m_DragType = ui::DragType::NONE;
+		// The popups name sockets and nodes of the old document by index.
+		workspace.m_IsSearchOpen = false;
+		workspace.m_SearchFromSocket = ui::INVALID_INDEX;
+		workspace.m_ContextMenuNode = ui::INVALID_INDEX;
+		// A tour keeps node indices and history states of the document it runs on. A READY tour has not begun yet: this
+		// replacement is the fresh document it asked for.
+		if (workspace.m_Tour.m_Status != TourStatus::READY)
+		{
+			StopTour(workspace.m_Tour);
+			workspace.m_IsTourStartPending = false;
+			workspace.m_IsTourWaitingForSave = false;
+			workspace.m_ShouldOpenTourQuestion = false;
+		}
+	}
+
+	bool LoadScene(Workspace& workspace, const char* name)
 	{
 		std::unique_ptr<IDocument> document = MakeScene(name);
 		if (!document)
 		{
 			LogToWorkspace(workspace, LogLevel::ERR, "Unknown scene '%s'", name);
-			return;
+			return false;
 		}
-		workspace.m_Document = std::move(document);
-		workspace.m_Canvas.m_IsNodeSelected.clear();
-		workspace.m_Canvas.m_IsFrameSelected.clear();
-		workspace.m_Canvas.m_IsFitPending = true;
-		workspace.m_Canvas.m_InitialMinZoom =
-			std::strcmp(name, "stress") == 0 ? 0.0f : INITIAL_MIN_ZOOM; // stress opens zoomed out
-		workspace.m_Canvas.m_DragType = ui::DragType::NONE;
+		ReplaceDocument(workspace, std::move(document));
+		if (std::strcmp(name, "stress") == 0)
+		{
+			workspace.m_Canvas.m_InitialMinZoom = 0.0f; // stress opens zoomed out
+		}
 		const ui::GraphView view = workspace.m_Document->View();
 		LogToWorkspace
 		(
@@ -2188,6 +2209,7 @@ namespace editor
 			static_cast<unsigned>(view.m_Links.size()),
 			static_cast<unsigned>(view.m_Frames.size())
 		);
+		return true;
 	}
 
 	void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine)

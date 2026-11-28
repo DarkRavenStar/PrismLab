@@ -103,6 +103,16 @@ namespace editor
 				{ value.m_Node, value.m_Input, { value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w } }
 			);
 		}
+		for (const ui::FrameRow& frame : document.View().m_Frames)
+		{
+			file.m_Frames.push_back
+			(
+				{ frame.m_Title,
+				  { frame.m_Position.x, frame.m_Position.y },
+				  { frame.m_Size.x, frame.m_Size.y },
+				  frame.m_NestingDepth }
+			);
+		}
 		return file;
 	}
 
@@ -236,6 +246,14 @@ namespace editor
 		for (u32 i = 0; i < file.m_Nodes.size(); ++i)
 		{
 			document->SetStoredNodeSettings(i, file.m_Nodes[i].m_Settings);
+		}
+		for (const DocumentFrame& saved : file.m_Frames)
+		{
+			ui::FrameRow frame;
+			frame.m_Position = { saved.m_Position[0], saved.m_Position[1] };
+			frame.m_Size = { saved.m_Size[0], saved.m_Size[1] };
+			frame.m_NestingDepth = static_cast<u8>(saved.m_NestingDepth);
+			document->AddStoredFrame(frame, saved.m_Title);
 		}
 		document->ResetHistory();
 		return document;
@@ -442,11 +460,7 @@ namespace editor
 				static_cast<unsigned>(skippedLinkCount)
 			);
 		}
-		workspace.m_Document = std::move(document);
-		workspace.m_Canvas.m_IsNodeSelected.clear();
-		workspace.m_Canvas.m_IsFrameSelected.clear();
-		workspace.m_Canvas.m_IsFitPending = true;
-		workspace.m_Canvas.m_DragType = ui::DragType::NONE;
+		ReplaceDocument(workspace, std::move(document));
 		LogToWorkspace(workspace, LogLevel::OK, "Opened %s", path);
 		return true;
 	}

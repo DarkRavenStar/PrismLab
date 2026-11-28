@@ -244,6 +244,22 @@ namespace ui
 		return static_cast<u32>(std::count(state.m_IsNodeSelected.begin(), state.m_IsNodeSelected.end(), u8(1)));
 	}
 
+	void CancelStaleDrag(CanvasState& state, const GraphView& graph)
+	{
+		if (state.m_PressedNode != INVALID_INDEX && state.m_PressedNode >= graph.m_Nodes.size())
+		{
+			state.m_PressedNode = INVALID_INDEX;
+		}
+
+		if (state.m_DragType == DragType::LINK &&
+			(state.m_DragSocketCount != graph.m_Sockets.size() || state.m_DragLinkCount != graph.m_Links.size()))
+		{
+			state.m_DragType = DragType::NONE;
+			state.m_LinkSourceSocket = INVALID_INDEX;
+			state.m_DetachedLink = INVALID_INDEX;
+		}
+	}
+
 	void FitView(CanvasState& state, const GraphView& graph, bool selectionOnly)
 	{
 		ComputeLayout(state, graph);

@@ -126,6 +126,9 @@ namespace editor
 		NodeSettings StoredNodeSettingsOfSlot(u32 slot) const;
 		// Writes the settings of a node without an undo entry (loading a document; follow with ResetHistory).
 		void SetStoredNodeSettings(u32 node, const NodeSettings& settings);
+		// Appends a frame without an undo entry (loading a document; follow with ResetHistory). `title` is copied and
+		// replaces frame.m_Title.
+		void AddStoredFrame(const ui::FrameRow& frame, const std::string& title);
 
 		// GRAPH_DOCUMENT_CHANGES's m_Apply: writes one side of a document change into the sidecar of the bound document.
 		static undo::UndoError ApplyDocumentChange(

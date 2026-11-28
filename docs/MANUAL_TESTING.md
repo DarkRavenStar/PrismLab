@@ -63,7 +63,7 @@ build\window\bin\Debug\prismlab_editor.exe --scene empty
 
 | Scene | What you should see | Picture |
 |---|---|---|
-| `material` | the "copper" material: 12 nodes, 13 links, two frames (Procedural colour, Surface detail), node thumbnails, preview sphere bottom left, log bottom right | [material.png](screenshots/material.png) |
+| `material` | the "copper" material: 12 nodes, 13 links, two frames (Procedural colour, Surface detail), node thumbnails, preview sphere bottom left, the log and history tabs bottom right | [material.png](screenshots/material.png) |
 | `showcase` | every card state in a frame: selected, errored, bypassed, collapsed, with preview; 15 nodes, 4 links | [showcase.png](screenshots/showcase.png) |
 | `stress` | 200 nodes of all socket types, frames and reroutes; status bar shows the frame time | [stress.png](screenshots/stress.png) |
 | `empty` | an empty canvas, the library on the left | (none committed) |
@@ -113,8 +113,7 @@ The scene `pbr` is the default of `--smoke`. It shows 8 nodes: OpenPbrSurface, M
 The compile chip reads `Compile: OK 0.22 ms, 16 instr`, and the log line is `Compiled material: 16 instructions`.
 Screenshots are in `docs/screenshots/pbr*.png`.
 Command: `build\window\bin\Debug\prismlab_editor.exe --scene pbr --screenshot build\screenshots\m_pbr.png --after 8`.
-In the committed screenshots of the older scenes the preview is still the stub.
-Their log says "Compiler and renderer are not connected yet".
+In the headless screenshots of the older scenes the preview is a CPU placeholder.
 The renderer tool and its tests exercise the compiled-material GPU path. Run them to see the results:
 
 ```

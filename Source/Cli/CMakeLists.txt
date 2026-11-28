@@ -40,3 +40,5 @@ add_test(NAME prismlab_cli_compile_failure_exits_1
 # The flags come from the reflected struct: --help lists them, an unknown flag is a usage error.
 prismlab_add_cli_test(prismlab_cli_help 0 "--cli.import-mtlx" --help)
 prismlab_add_cli_test(prismlab_cli_unknown_flag 2 "no-such-flag" --no-such-flag)  # exit code 2 = usage error, not a crash
+prismlab_add_cli_test(prismlab_cli_hlsl_without_import 2 "--hlsl needs --import-mtlx"
+                      --export-mtlx ${CMAKE_BINARY_DIR}/cli_hlsl_without_import.mtlx --hlsl ${CMAKE_BINARY_DIR}/cli_unused.hlsl)
