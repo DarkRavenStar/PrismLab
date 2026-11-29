@@ -24,7 +24,7 @@ namespace
 		}
 		char shaderDirectory[512];
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-		if (!render::LoadShaderBlobs(shaderDirectory, gpu.m_ShaderBlobs))
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(gpu.m_Device), gpu.m_ShaderBlobs))
 		{
 			CORE_LOG_INFO("stress picture: shaders not found in %s", shaderDirectory);
 			render::DestroyDevice(gpu.m_Device);

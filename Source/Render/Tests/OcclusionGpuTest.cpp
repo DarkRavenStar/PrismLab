@@ -9,6 +9,8 @@
 //   * from the third frame of a static view on, the history holds only the not-hidden instances: drawn + occluded = the CPU's
 //     frustum-visible count, exactly (a repeat after a turn too, as the history of the frame before is the same view);
 //   * every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
+// Before the frames, the pyramid alone: for depth buffers of odd and even sizes, every level the compute kernel builds
+// (Shaders/Hiz.hlsl) equals the CPU's (BuildHizPyramid) byte for byte, the edge texels of odd sizes included.
 //   prismlab_render_occlusion_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
 #include <cmath>
@@ -24,6 +26,7 @@
 #include "Render/Device.h"
 #include "Render/GpuCuller.h"
 #include "Render/Mesh.h"
+#include "Render/Occlusion.h"
 #include "Render/RenderSystems.h"
 #include "Render/Renderer.h"
 #include "Render/SceneTables.h"
@@ -59,6 +62,142 @@ namespace
 		a.m_Values[10] = sz;
 		a.m_Values[11] = z;
 		return a;
+	}
+
+	struct DepthSize
+	{
+		u32 m_Width = 0;
+		u32 m_Height = 0;
+	};
+
+	// Depth buffer sizes the GPU pyramid is compared at.
+	constexpr DepthSize PYRAMID_TEST_SIZES[] =
+	{
+		{ .m_Width = 1, .m_Height = 1 }, // a single texel
+		{ .m_Width = 2, .m_Height = 1 }, // a single row
+		{ .m_Width = 1, .m_Height = 7 }, // a single column
+		{ .m_Width = 5, .m_Height = 3 }, // odd on both sides
+		{ .m_Width = 65, .m_Height = 33 }, // odd on several levels
+		{ .m_Width = 181, .m_Height = 113 }, // odd and even levels mixed
+		{ .m_Width = 192, .m_Height = 192 }, // even for six levels
+	};
+
+	// Depth values in [0, 1) that differ from texel to texel and are the same in every run (xorshift): a level built from other
+	// texels than its block's differs from the reference.
+	std::vector<f32> MakeDepthPattern(u32 width, u32 height)
+	{
+		std::vector<f32> depth(static_cast<size_t>(width) * height);
+		u32 state = 0x9e3779b9u;
+		for (f32& value : depth)
+		{
+			state ^= state << 13;
+			state ^= state >> 17;
+			state ^= state << 5;
+			value = static_cast<f32>(state >> 8) / 16777216.0f; // 24 bits: every value is exact in a float
+		}
+		return depth;
+	}
+
+	// True when every level the compute kernel builds for a depth buffer of this size equals BuildHizPyramid's.
+	bool IsGpuPyramidEqualToCpu(Device& device, GpuCuller& culler, const DepthSize& size)
+	{
+		const std::vector<f32> depth = MakeDepthPattern(size.m_Width, size.m_Height);
+		HizPyramid reference;
+		BuildHizPyramid(depth.data(), size.m_Width, size.m_Height, reference);
+		// The source stands in for the depth buffer: it has the same nearest, clamping sampler and, unlike it, takes an upload.
+		const TextureHandle source = CreateTexture
+		(
+			device,
+			{ .m_DebugName = "HizTestDepth",
+			  .m_Width = size.m_Width,
+			  .m_Height = size.m_Height,
+			  .m_Format = TextureFormat::R32F,
+			  .m_IsComputeWritable = true }
+		);
+		TextureHandle levels[HIZ_MAX_LEVELS];
+		bool isOk = !core::IsNullHandle(source);
+		for (u32 level = 0; level < reference.m_LevelCount; ++level)
+		{
+			levels[level] = CreateTexture
+			(
+				device,
+				{ .m_DebugName = "HizTestLevel",
+				  .m_Width = reference.m_Width[level],
+				  .m_Height = reference.m_Height[level],
+				  .m_Format = TextureFormat::R32F,
+				  .m_IsComputeWritable = true }
+			);
+			isOk = isOk && !core::IsNullHandle(levels[level]);
+		}
+		if (isOk && BeginFrame(device))
+		{
+			isOk = UploadToTextureLevel
+			(
+				device,
+				source,
+				depth.data(),
+				static_cast<u32>(depth.size() * sizeof(f32)),
+				size.m_Width,
+				size.m_Height,
+				0,
+				0
+			);
+			FlushUploads(device);
+			for (u32 level = 0; level < reference.m_LevelCount && isOk; ++level)
+			{
+				isOk = RecordHizLevel
+				(
+					culler,
+					level == 0 ? source : levels[level - 1],
+					level == 0 ? size.m_Width : reference.m_Width[level - 1],
+					level == 0 ? size.m_Height : reference.m_Height[level - 1],
+					levels[level],
+					reference.m_Width[level],
+					reference.m_Height[level]
+				);
+			}
+			isOk = EndFrame(device, {}, nullptr) && isOk;
+		}
+		else
+		{
+			isOk = false;
+		}
+		// One frame per level: a frame reads back one texture.
+		for (u32 level = 0; level < reference.m_LevelCount && isOk; ++level)
+		{
+			std::vector<u8> bytes;
+			isOk = BeginFrame(device) && EndFrame(device, levels[level], &bytes);
+			const size_t expectedSize = reference.m_Levels[level].size() * sizeof(f32);
+			isOk = isOk && bytes.size() == expectedSize &&
+				std::memcmp(bytes.data(), reference.m_Levels[level].data(), expectedSize) == 0;
+			if (!isOk)
+			{
+				std::printf("    depth %u x %u: level %u differs\n", size.m_Width, size.m_Height, level);
+			}
+		}
+		for (TextureHandle& level : levels)
+		{
+			DestroyTexture(device, level);
+		}
+		DestroyTexture(device, source);
+		return isOk;
+	}
+
+	void CheckGpuPyramids(Device& device, const char* shaderDirectory)
+	{
+		GpuCuller culler;
+		if (!CreateGpuCuller(culler, device, shaderDirectory))
+		{
+			Check(false, "culler for the pyramid comparison created");
+			return;
+		}
+		bool areAllEqual = true;
+		for (const DepthSize& size : PYRAMID_TEST_SIZES)
+		{
+			areAllEqual &= IsGpuPyramidEqualToCpu(device, culler, size);
+		}
+		Check(areAllEqual, "every GPU pyramid level equals the CPU's, at odd and even depth sizes");
+		DestroyGpuCuller(culler);
 	}
 
 	struct OcclusionScene
@@ -163,7 +302,7 @@ namespace
 	)
 	{
 		ShaderBlobs blobs;
-		if (!LoadShaderBlobs(shaderDirectory, blobs) ||
+		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context) ||
 			!EnableGpuCulling(renderer, shaderDirectory))
 		{
@@ -242,6 +381,7 @@ int main(int argc, char** argv)
 		"renderer with occlusion culling created"
 	);
 	std::printf("Hi-Z occlusion on %s\n", GetBackendName(device));
+	CheckGpuPyramids(device, shaderDirectory);
 	OcclusionScene scene;
 	BuildScene(scene);
 

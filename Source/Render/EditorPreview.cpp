@@ -29,7 +29,7 @@ namespace render
 			}
 			char shaderDirectory[512];
 			DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-			if (!LoadShaderBlobs(shaderDirectory, preview.m_Blobs) ||
+			if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(preview.m_Device), preview.m_Blobs) ||
 				!CreateMaterialPreview
 				(
 					preview.m_Preview,

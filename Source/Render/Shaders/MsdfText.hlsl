@@ -38,7 +38,7 @@ struct VertexInput
 {
     float2 position : TEXCOORD0;  // pixels, y down
     float2 uv : TEXCOORD1;
-    uint color : TEXCOORD2;  // ABGR, red in the low byte (Dear ImGui order)
+    float4 color : TEXCOORD2;  // four bytes read as 0 to 1; red is the low byte of ui::TextVertex::m_Color (Dear ImGui order)
 };
 
 struct VertexOutput
@@ -53,11 +53,7 @@ VertexOutput VSMsdfText(VertexInput input)
     VertexOutput output;
     output.clip = float4(input.position.x / g_View.viewport.x * 2.0 - 1.0, 1.0 - input.position.y / g_View.viewport.y * 2.0, 0.0, 1.0);
     output.uv = input.uv;
-    output.color = float4(
-        float(input.color & 255u),
-        float((input.color >> 8u) & 255u),
-        float((input.color >> 16u) & 255u),
-        float((input.color >> 24u) & 255u)) / 255.0;
+    output.color = input.color;
     return output;
 }
 

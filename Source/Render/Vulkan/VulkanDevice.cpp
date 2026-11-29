@@ -39,6 +39,10 @@ namespace render
 			constexpr u32 BINDLESS_BINDING_SAMPLERS = 1;
 			constexpr u32 BINDLESS_BINDING_BUFFERS = 2;
 			constexpr float NO_MIP_CLAMP = 1000.0f; // max LOD of the linear samplers (SDL GPU's value)
+			// What the wave-ops tier needs in compute shaders: electing one lane is a basic subgroup operation, counting and
+			// ranking lanes and reading the first lane's value are ballot operations.
+			constexpr VkSubgroupFeatureFlags WAVE_OPS_SUBGROUP_OPERATIONS =
+				VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_BALLOT_BIT;
 
 			// OffsetAllocator's memory callbacks (thirdparty/offset_allocator, local patch) over a core::Allocator.
 			void* AllocateFromCore(void* user, size_t size, size_t alignment)
@@ -633,6 +637,12 @@ namespace render
 					return VK_FORMAT_R32G32B32A32_SFLOAT;
 				case VertexFormat::UINT1:
 					return VK_FORMAT_R32_UINT;
+				case VertexFormat::SHORT2_NORM:
+					return VK_FORMAT_R16G16_SNORM;
+				case VertexFormat::HALF2:
+					return VK_FORMAT_R16G16_SFLOAT;
+				case VertexFormat::UBYTE4_NORM:
+					return VK_FORMAT_R8G8B8A8_UNORM;
 				}
 				return VK_FORMAT_UNDEFINED;
 			}
@@ -984,9 +994,14 @@ namespace render
 			FeatureChain supported;
 			LinkFeatureChain(supported, hasLocalReadExtension);
 			vkGetPhysicalDeviceFeatures2(chosen, &supported.m_Features2);
+			VkPhysicalDeviceSubgroupProperties subgroupProperties =
+			{
+				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
+			};
 			VkPhysicalDeviceVulkan12Properties properties12 =
 			{
 				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
+				.pNext = &subgroupProperties,
 			};
 			VkPhysicalDeviceProperties2 properties2 =
 			{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
@@ -1035,6 +1050,11 @@ namespace render
 			if (useDebugUtils)
 			{
 				probed |= DEVICE_TIER_DEBUG_LABELS;
+			}
+			if ((subgroupProperties.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0 &&
+				(subgroupProperties.supportedOperations & WAVE_OPS_SUBGROUP_OPERATIONS) == WAVE_OPS_SUBGROUP_OPERATIONS)
+			{
+				probed |= DEVICE_TIER_WAVE_OPS;
 			}
 			Capabilities& capabilities = device.m_Capabilities;
 			capabilities.m_ProbedTiers = probed;
@@ -1630,7 +1650,9 @@ namespace render
 			}
 			else if (desc.m_IsComputeWritable)
 			{
-				usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+				// Compute writes it; uploads (tests give a kernel known input) and readbacks copy to and from it.
+				usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+					VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 			}
 			else if (isDepth)
 			{
@@ -2129,6 +2151,9 @@ namespace render
 											   .addressModeU = toAddress(desc.m_AddressU),
 											   .addressModeV = toAddress(desc.m_AddressV),
 											   .addressModeW = toAddress(desc.m_AddressW),
+											   .compareEnable = desc.m_IsComparison ? VK_TRUE : VK_FALSE,
+											   .compareOp = desc.m_IsComparison ? VK_COMPARE_OP_LESS_OR_EQUAL
+												   : VK_COMPARE_OP_NEVER,
 											   .maxLod = desc.m_UsesMips ? VK_LOD_CLAMP_NONE : 0.0f };
 			VkSampler sampler = VK_NULL_HANDLE;
 			if (vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler) != VK_SUCCESS)

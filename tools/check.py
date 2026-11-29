@@ -152,7 +152,7 @@ def skipped_tests(ctest_output):
 
 def gpu_test_names(preset, info):
     """Names of the tests that hold the gpu RESOURCE_LOCK (ctest --show-only=json-v1); None when the list cannot be read (the
-    caller must not read that as "no GPU tests": an unreadable list used to switch --require gpu off)."""
+    caller must not read that as "no GPU tests", which would switch --require gpu off)."""
     code, out = TOOLCHAINS.invoke(preset, ["ctest", "--preset", preset, "--show-only=json-v1"], ROOT, info, EXTRA_STEP_TIMEOUT_SECONDS)
     start = out.find("{")
     if code != 0 or start < 0:

@@ -2,8 +2,11 @@
 // Host-free tests of the glTF material gaps: alpha modes, KHR_texture_transform, samplers, UV set 1, the KHR material
 // extensions, the GPU constants a material packs into, parallel image decoding and mip chains. The glTF files are written out
 // in this source (a 3-vertex buffer and two 2 x 2 PNGs embedded as data URIs); nothing is downloaded.
+#include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -11,7 +14,9 @@
 
 #include "Jobs/JobSystem.h"
 #include "Render/GltfImport.h"
+#include "Render/Ibl.h"
 #include "Render/ModelAsset.h"
+#include "Render/PackedVertex.h"
 #include "Render/PbrConstants.h"
 
 using namespace render;
@@ -21,6 +26,23 @@ namespace
 	bool Near(f32 a, f32 b, f32 tolerance = 1e-5f)
 	{
 		return std::fabs(a - b) <= tolerance;
+	}
+
+	// The angle between two directions of any length, in 64 bits: the arc cosine of a 32-bit dot product cannot tell angles
+	// of a few hundredths of a degree apart.
+	f64 AngleInDegrees(core::Vec3 a, core::Vec3 b)
+	{
+		const f64 first[3] = { a.x, a.y, a.z };
+		const f64 second[3] = { b.x, b.y, b.z };
+		const f64 cross[3] =
+		{
+			first[1] * second[2] - first[2] * second[1],
+			first[2] * second[0] - first[0] * second[2],
+			first[0] * second[1] - first[1] * second[0],
+		};
+		const f64 sine = std::sqrt(cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]);
+		const f64 cosine = first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
+		return std::atan2(sine, cosine) * (180.0 / std::numbers::pi);
 	}
 
 	std::string Base64(const std::vector<u8>& bytes)
@@ -243,6 +265,32 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	CHECK((Near(glass.m_EmissiveCutoff[0], 1.5f) && Near(glass.m_EmissiveCutoff[1], 0.75f))); // factor x strength 3
 	CHECK((Near(glass.m_SpecularColor[2], 0.7f) && Near(glass.m_Clearcoat[0], 0.8f) && Near(glass.m_Clearcoat[2], 0.7f))
 	);
+	// The feature bits: what the pixel shader may skip. A base colour texture asks for none of them.
+	const auto featuresOf = [](const PbrMaterialConstants& constants)
+	{
+		return std::bit_cast<u32>(constants.m_Dielectric[3]);
+	};
+	CHECK(featuresOf(plain) == 0);
+	CHECK(featuresOf(cutout) == 0);
+	CHECK(featuresOf(glass) == (PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL));
+	// Each bit on its own, on a material that has nothing else.
+	ModelMaterial single = model.m_Materials[0];
+	single.m_NormalTexture.m_Image = 0;
+	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_NORMAL_MAP);
+	single = model.m_Materials[0];
+	single.m_SpecularColorTexture.m_Image = 0;
+	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_SPECULAR);
+	single = model.m_Materials[0];
+	single.m_SpecularTexture.m_Image = 0;
+	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_SPECULAR);
+	// A coat normal map without a coat asks for nothing; with a coat factor it asks for both.
+	single = model.m_Materials[0];
+	single.m_ClearcoatNormalTexture.m_Image = 0;
+	CHECK(featuresOf(PackPbrMaterial(single)) == 0);
+	single.m_ClearcoatFactor = 0.5f;
+	CHECK(featuresOf(PackPbrMaterial(single)) == (PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL));
+	single.m_ClearcoatNormalTexture.m_Image = NO_INDEX;
+	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_CLEARCOAT);
 	// The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
 	CHECK((PbrRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == 8));
 	CHECK((PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 && PBR_MODEL_SAMPLER_COUNT == 13));
@@ -349,10 +397,59 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	CHECK(tallParallel.m_Levels[1][lastPixel] == expectedTall);
 }
 
-TEST_CASE("ModelVertexStreamsStoreOnlyTheAttributesAPrimitiveHas")
+TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
+{
+	constexpr u32 SPHERE_DIRECTIONS = 10000;
+	constexpr f32 GOLDEN_ANGLE = 2.39996323f; // radians; spreads the points of the spiral evenly over the sphere
+	constexpr f64 LARGEST_ALLOWED_ERROR_DEGREES = 0.01;
+	std::vector<core::Vec3> directions;
+	for (u32 i = 0; i < SPHERE_DIRECTIONS; ++i)
+	{
+		const f32 z = 1.0f - 2.0f * (static_cast<f32>(i) + 0.5f) / static_cast<f32>(SPHERE_DIRECTIONS);
+		const f32 radius = std::sqrt(1.0f - z * z);
+		const f32 angle = static_cast<f32>(i) * GOLDEN_ANGLE;
+		directions.push_back({ radius * std::cos(angle), radius * std::sin(angle), z });
+	}
+	// The axes, and directions next to -Z in all four quadrants: they land on the corners of the octahedral square, one of
+	// which is the code for "no tangent".
+	for (const f32 sign : { 1.0f, -1.0f })
+	{
+		directions.push_back({ sign, 0.0f, 0.0f });
+		directions.push_back({ 0.0f, sign, 0.0f });
+		directions.push_back({ 0.0f, 0.0f, sign });
+		directions.push_back({ sign * 1e-7f, 1e-7f, -1.0f });
+		directions.push_back({ sign * 1e-7f, -1e-7f, -1.0f });
+	}
+
+	f64 largestError = 0.0;
+	u32 wrongSigns = 0;
+	u32 lostTangents = 0;
+	for (const core::Vec3 direction : directions)
+	{
+		for (const f32 bitangentSign : { 1.0f, -1.0f })
+		{
+			Vertex vertex;
+			vertex.m_Normal[0] = direction.x;
+			vertex.m_Normal[1] = direction.y;
+			vertex.m_Normal[2] = direction.z;
+			const f32 tangent[MODEL_TANGENT_FLOATS] = { direction.x, direction.y, direction.z, bitangentSign };
+			const PackedVertex packed = PackVertex(vertex, nullptr, tangent);
+			largestError = std::max(largestError, AngleInDegrees(direction, DecodeOctahedral(packed.m_Normal)));
+			largestError = std::max(largestError, AngleInDegrees(direction, DecodeOctahedral(packed.m_Tangent)));
+			wrongSigns += ((packed.m_Tangent[1] & 1) != 0) == (bitangentSign < 0.0f) ? 0u : 1u;
+			lostTangents +=
+				packed.m_Tangent[0] == PACKED_NO_TANGENT && packed.m_Tangent[1] == PACKED_NO_TANGENT ? 1u : 0u;
+		}
+	}
+	CHECK(largestError < LARGEST_ALLOWED_ERROR_DEGREES);
+	CHECK(wrongSigns == 0);
+	CHECK(lostTangents == 0);
+}
+
+TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 {
 	// Three primitives: no optional attribute (3 vertices); UV set 1 and a tangent array of the wrong size, which counts as
-	// none (2 vertices); both (4 vertices). Every float is distinct, so a wrong offset reads a wrong value.
+	// none (2 vertices); both (4 vertices). Every position and texture coordinate is distinct and exact as a half float.
 	constexpr u32 PRIMITIVE_COUNT = 3;
 	const u32 vertexCounts[PRIMITIVE_COUNT] = { 3, 2, 4 };
 	ModelAsset model;
@@ -364,81 +461,67 @@ TEST_CASE("ModelVertexStreamsStoreOnlyTheAttributesAPrimitiveHas")
 		for (Vertex& vertex : primitive.m_Mesh.m_Vertices)
 		{
 			vertex.m_Position[0] = value++;
+			vertex.m_Position[1] = value++;
+			vertex.m_Position[2] = value++;
+			vertex.m_Normal[1] = 1.0f;
+			vertex.m_Uv[0] = value++;
+			vertex.m_Uv[1] = -value++;
 		}
 		model.m_Primitives.push_back(primitive);
 	}
-	for (u32 i = 0; i < vertexCounts[1] * MODEL_SECOND_UV_FLOATS; ++i)
+	for (u32 p = 1; p < PRIMITIVE_COUNT; ++p)
 	{
-		model.m_Primitives[1].m_SecondUv.push_back(value++);
+		for (u32 i = 0; i < vertexCounts[p] * MODEL_SECOND_UV_FLOATS; ++i)
+		{
+			model.m_Primitives[p].m_SecondUv.push_back(value++);
+		}
 	}
-	model.m_Primitives[1].m_Tangents.assign(MODEL_TANGENT_FLOATS, value++);
-	for (u32 i = 0; i < vertexCounts[2] * MODEL_SECOND_UV_FLOATS; ++i)
+	model.m_Primitives[1].m_Tangents.assign(MODEL_TANGENT_FLOATS, 1.0f);
+	for (u32 v = 0; v < vertexCounts[2]; ++v)
 	{
-		model.m_Primitives[2].m_SecondUv.push_back(value++);
+		const f32 tangent[MODEL_TANGENT_FLOATS] = { 1.0f, 0.0f, 0.0f, -1.0f };
+		model.m_Primitives[2].m_Tangents.insert
+		(
+			model.m_Primitives[2].m_Tangents.end(),
+			tangent,
+			tangent + MODEL_TANGENT_FLOATS
+		);
 	}
-	for (u32 i = 0; i < vertexCounts[2] * MODEL_TANGENT_FLOATS; ++i)
-	{
-		model.m_Primitives[2].m_Tangents.push_back(value++);
-	}
+	// A tangent without a length is none.
+	model.m_Primitives[2].m_Tangents[0] = 0.0f;
 
-	const ModelVertexStreams streams = BuildModelVertexStreams(model);
-	REQUIRE(streams.m_Slices.size() == PRIMITIVE_COUNT);
-	CHECK(streams.m_Vertices.size() == 9);
-	CHECK(streams.m_SecondUvs.size() == (2 + 4) * MODEL_SECOND_UV_FLOATS);
-	CHECK(streams.m_Tangents.size() == 4 * MODEL_TANGENT_FLOATS);
-	// The largest need of a primitive without an attribute: the 3 tangents of the first one, 16 bytes each.
-	CHECK(streams.m_ZeroStreamBytes == 48);
-	const PrimitiveStreamSlice& second = streams.m_Slices[1];
-	const PrimitiveStreamSlice& third = streams.m_Slices[2];
-	CHECK((!streams.m_Slices[0].m_HasSecondUv && !streams.m_Slices[0].m_HasTangents));
-	CHECK((second.m_HasSecondUv && !second.m_HasTangents && third.m_HasSecondUv && third.m_HasTangents));
-	CHECK((second.m_VertexOffset == 3 * sizeof(Vertex) && third.m_VertexOffset == 5 * sizeof(Vertex)));
-	CHECK((second.m_SecondUvOffset == 0 && third.m_SecondUvOffset == 2 * MODEL_SECOND_UV_FLOATS * sizeof(f32)));
-	CHECK((second.m_TangentOffset == 0 && third.m_TangentOffset == 0));
-
-	// What a draw reads at each primitive's offsets is the primitive's own data; a missing attribute stays inside the zeros.
+	const PackedModelVertices packed = PackModelVertices(model);
+	CHECK((packed.m_BaseVertices == std::vector<u32>{ 0, 3, 5 }));
+	REQUIRE(packed.m_Vertices.size() == 9);
 	for (u32 p = 0; p < PRIMITIVE_COUNT; ++p)
 	{
 		const ModelPrimitive& primitive = model.m_Primitives[p];
-		const PrimitiveStreamSlice& slice = streams.m_Slices[p];
-		const size_t firstVertex = slice.m_VertexOffset / sizeof(Vertex);
 		for (u32 v = 0; v < vertexCounts[p]; ++v)
 		{
-			CHECK(streams.m_Vertices[firstVertex + v].m_Position[0] == primitive.m_Mesh.m_Vertices[v].m_Position[0]);
-		}
-		if (slice.m_HasSecondUv)
-		{
-			const size_t first = slice.m_SecondUvOffset / sizeof(f32);
-			for (size_t i = 0; i < primitive.m_SecondUv.size(); ++i)
+			const Vertex& source = primitive.m_Mesh.m_Vertices[v];
+			const PackedVertex& vertex = packed.m_Vertices[packed.m_BaseVertices[p] + v];
+			CHECK(std::memcmp(vertex.m_Position, source.m_Position, sizeof vertex.m_Position) == 0);
+			CHECK(AngleInDegrees(DecodeOctahedral(vertex.m_Normal), { 0.0f, 1.0f, 0.0f }) < 0.01);
+			CHECK((vertex.m_Uv0[0] == FloatToHalf(source.m_Uv[0]) && vertex.m_Uv0[1] == FloatToHalf(source.m_Uv[1])));
+			const bool hasSecondUv = !primitive.m_SecondUv.empty();
+			for (u32 axis = 0; axis < MODEL_SECOND_UV_FLOATS; ++axis)
 			{
-				CHECK(streams.m_SecondUvs[first + i] == primitive.m_SecondUv[i]);
+				const u16 expected =
+					hasSecondUv ? FloatToHalf(primitive.m_SecondUv[v * MODEL_SECOND_UV_FLOATS + axis]) : u16{ 0 };
+				CHECK(vertex.m_Uv1[axis] == expected);
 			}
-		}
-		else
-		{
-			CHECK(slice.m_SecondUvOffset == 0);
-			CHECK(vertexCounts[p] * MODEL_SECOND_UV_FLOATS * sizeof(f32) <= streams.m_ZeroStreamBytes);
-		}
-		if (slice.m_HasTangents)
-		{
-			const size_t first = slice.m_TangentOffset / sizeof(f32);
-			for (size_t i = 0; i < primitive.m_Tangents.size(); ++i)
+
+			const bool hasTangent = p == 2 && v > 0;
+			const bool isMarkedAsNone =
+				vertex.m_Tangent[0] == PACKED_NO_TANGENT && vertex.m_Tangent[1] == PACKED_NO_TANGENT;
+			CHECK(isMarkedAsNone != hasTangent);
+			if (hasTangent)
 			{
-				CHECK(streams.m_Tangents[first + i] == primitive.m_Tangents[i]);
+				CHECK(AngleInDegrees(DecodeOctahedral(vertex.m_Tangent), { 1.0f, 0.0f, 0.0f }) < 0.01);
+				CHECK((vertex.m_Tangent[1] & 1) != 0);
 			}
-		}
-		else
-		{
-			CHECK(slice.m_TangentOffset == 0);
-			CHECK(vertexCounts[p] * MODEL_TANGENT_FLOATS * sizeof(f32) <= streams.m_ZeroStreamBytes);
 		}
 	}
-
-	// A primitive with both attributes needs no zeros.
-	model.m_Primitives.erase(model.m_Primitives.begin(), model.m_Primitives.begin() + 2);
-	const ModelVertexStreams complete = BuildModelVertexStreams(model);
-	CHECK(complete.m_ZeroStreamBytes == 0);
-	CHECK(complete.m_Tangents == model.m_Primitives[0].m_Tangents);
 }
 
 TEST_CASE("BlendedDrawsSortBackToFront")

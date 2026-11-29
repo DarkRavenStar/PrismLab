@@ -20,6 +20,9 @@ namespace render
 	{
 		constexpr u32 READ_WRITE_BUFFER_COUNT = 4;  // particles, alive list, counter, draw arguments
 		const char* const KERNEL_NAMES[PARTICLE_KERNEL_COUNT] = { "CSReset", "CSSimulate", "CSDrawArguments" };
+		constexpr u32 SIMULATE_KERNEL = 1; // the simulate kernel's place in KERNEL_NAMES: the one that runs a thread per particle
+		// Loaded in that place instead when the device has the wave-ops tier: the same step, one atomic add per wave.
+		const char* const WAVE_SIMULATE_KERNEL_NAME = "CSSimulateWave";
 		// The groups one dispatch may have along one axis on every device (Vulkan's guaranteed maxComputeWorkGroupCount,
 		// D3D12's limit): the simulation is one dispatch over every particle.
 		constexpr u32 MAX_DISPATCH_GROUPS = 65535;
@@ -88,15 +91,18 @@ namespace render
 			DestroyParticles(system);
 			return false;
 		}
+		const bool usesWaveOps = HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS);
 		for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
 		{
+			const char* const entry =
+				k == SIMULATE_KERNEL && usesWaveOps ? WAVE_SIMULATE_KERNEL_NAME : KERNEL_NAMES[k];
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
 			if (!ReadShaderBlobForBackend
 				(
 					shaderDirectory,
 					"Particles",
-					KERNEL_NAMES[k],
+					entry,
 					UsesSpirvShaders(device),
 					spirv,
 					dxil
@@ -108,8 +114,8 @@ namespace render
 			system.m_Kernels[k] = CreateComputePipeline
 			(
 				device,
-				{ .m_DebugName = KERNEL_NAMES[k],
-				  .m_EntryPoint = KERNEL_NAMES[k],
+				{ .m_DebugName = entry,
+				  .m_EntryPoint = entry,
 				  .m_Spirv = spirv.data(),
 				  .m_SpirvSize = static_cast<u32>(spirv.size()),
 				  .m_Dxil = dxil.data(),
@@ -117,7 +123,7 @@ namespace render
 				  .m_ReadOnlyStorageBufferCount = 0,
 				  .m_ReadWriteStorageBufferCount = READ_WRITE_BUFFER_COUNT,
 				  .m_UniformBufferCount = 1,
-				  .m_ThreadCountX = k == 1 ? PARTICLE_THREADS_PER_GROUP : 1u,
+				  .m_ThreadCountX = k == SIMULATE_KERNEL ? PARTICLE_THREADS_PER_GROUP : 1u,
 				  .m_ThreadCountY = 1,
 				  .m_ThreadCountZ = 1 }
 			);

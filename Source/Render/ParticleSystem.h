@@ -43,6 +43,7 @@ namespace render
 	};
 
 	// Loads Particles.{CSReset,CSSimulate,CSDrawArguments,VSParticle,PSParticle}.{spv,dxil} from `shaderDirectory`; false when missing.
+	// With the wave-ops tier (native Vulkan) CSSimulateWave.spv takes CSSimulate's place.
 	bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc& desc, const char* shaderDirectory);
 	void DestroyParticles(ParticleSystem& system);
 

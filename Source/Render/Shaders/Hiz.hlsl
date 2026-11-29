@@ -27,16 +27,11 @@ void CSBuildLevel(uint3 id : SV_DispatchThreadID)
         return;
     }
     const float2 sourceSize = float2(g_Level.sourceWidth, g_Level.sourceHeight);
-    const uint2 lastTexel = uint2(g_Level.sourceWidth - 1, g_Level.sourceHeight - 1);
-    float farthest = 0.0;
-    for (uint dy = 0; dy < 2; ++dy)
-    {
-        for (uint dx = 0; dx < 2; ++dx)
-        {
-            const uint2 texel = min(id.xy * 2 + uint2(dx, dy), lastTexel);
-            const float2 uv = (float2(texel) + 0.5) / sourceSize;  // texel centre: the nearest sampler returns exactly this texel
-            farthest = max(farthest, g_Source.SampleLevel(g_SourceSampler, uv, 0));
-        }
-    }
-    g_Destination[id.xy] = farthest;
+    // One gather returns the four texels around a point; the point is the corner the block's four texels share, half a texel from
+    // each of their centres. At the right and bottom edge of an odd size the block reaches one texel past the source, and the
+    // source's sampler clamps to the edge (depth and compute-written textures get a nearest, clamping sampler), so the edge texel
+    // is returned again, as the min() of BuildHizPyramid does.
+    const float2 uv = (float2(id.xy * 2) + 1.0) / sourceSize;
+    const float4 block = g_Source.GatherRed(g_SourceSampler, uv);
+    g_Destination[id.xy] = max(max(block.x, block.y), max(block.z, block.w));
 }

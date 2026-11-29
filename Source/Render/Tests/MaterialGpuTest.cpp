@@ -1116,7 +1116,8 @@ int main(int argc, char** argv)
 	}
 	char shaderDir[512];
 	DefaultShaderDirectory(shaderDir, sizeof shaderDir);
-	if (!LoadShaderBlobs(shaderDir, context.m_Blobs) || !device.m_Capabilities.m_SupportsRgba32FColor)
+	if (!LoadShaderBlobs(shaderDir, UsesSpirvShaders(device), context.m_Blobs) ||
+		!device.m_Capabilities.m_SupportsRgba32FColor)
 	{
 		std::printf("SKIP: fixed shaders not compiled or no RGBA32F colour target\n");
 		DestroyDevice(device);

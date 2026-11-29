@@ -8,6 +8,46 @@
 
 #include "SrgbConversion.h"
 
+namespace
+{
+	f32 SquaredDistance(core::Vec3 a, core::Vec3 b)
+	{
+		const core::Vec3 offset = a - b;
+		return Dot(offset, offset);
+	}
+
+	// A stable bottom-up merge sort of `drawOrder` over the caller's two buffers, because std::stable_sort takes its temporary
+	// buffer from the heap. `comesFirst(a, b)` is true when draw a belongs before draw b.
+	template <typename Comparison>
+	void MergeSortDrawOrder(std::vector<u32>& drawOrder, std::vector<u32>& mergeScratch, Comparison comesFirst)
+	{
+		const size_t count = drawOrder.size();
+		mergeScratch.resize(count);
+		for (size_t runLength = 1; runLength < count; runLength *= 2)
+		{
+			const u32* source = drawOrder.data();
+			for (size_t begin = 0; begin < count; begin += runLength * 2)
+			{
+				const size_t middle = std::min(begin + runLength, count);
+				const size_t end = std::min(begin + runLength * 2, count);
+				// std::merge takes from the first run when neither draw comes first, which keeps the sort stable.
+				std::merge
+				(
+					source + begin,
+					source + middle,
+					source + middle,
+					source + end,
+					mergeScratch.data() + begin,
+					comesFirst
+				);
+			}
+
+			// The merged runs become the input of the next pass, and the result after the last one.
+			drawOrder.swap(mergeScratch);
+		}
+	}
+} // namespace
+
 namespace render
 {
 	void TextureTransformMatrix(const ModelTextureSlot& slot, f32 (&matrix)[6])
@@ -90,50 +130,6 @@ namespace render
 		return chain;
 	}
 
-	ModelVertexStreams BuildModelVertexStreams(const ModelAsset& model)
-	{
-		ModelVertexStreams streams;
-		streams.m_Slices.resize(model.m_Primitives.size());
-		for (size_t p = 0; p < model.m_Primitives.size(); ++p)
-		{
-			const ModelPrimitive& primitive = model.m_Primitives[p];
-			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
-			PrimitiveStreamSlice& slice = streams.m_Slices[p];
-			slice.m_VertexOffset = static_cast<u32>(streams.m_Vertices.size() * sizeof(Vertex));
-			streams.m_Vertices.insert(streams.m_Vertices.end(), vertices.begin(), vertices.end());
-
-			// Appends the primitive's values to a stream when it has the attribute; otherwise the zero stream has to cover it.
-			const auto addAttribute =
-				[&](const std::vector<f32>& source, u32 floatsPerVertex, std::vector<f32>& stream, u32& offset)
-			{
-				if (source.size() != vertices.size() * floatsPerVertex)
-				{
-					const u64 zeroBytes = static_cast<u64>(vertices.size()) * floatsPerVertex * sizeof(f32);
-					streams.m_ZeroStreamBytes = std::max<u64>(streams.m_ZeroStreamBytes, zeroBytes);
-					return false;
-				}
-				offset = static_cast<u32>(stream.size() * sizeof(f32));
-				stream.insert(stream.end(), source.begin(), source.end());
-				return true;
-			};
-			slice.m_HasSecondUv = addAttribute
-			(
-				primitive.m_SecondUv,
-				MODEL_SECOND_UV_FLOATS,
-				streams.m_SecondUvs,
-				slice.m_SecondUvOffset
-			);
-			slice.m_HasTangents = addAttribute
-			(
-				primitive.m_Tangents,
-				MODEL_TANGENT_FLOATS,
-				streams.m_Tangents,
-				slice.m_TangentOffset
-			);
-		}
-		return streams;
-	}
-
 	void SortBackToFront(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
@@ -143,35 +139,23 @@ namespace render
 	{
 		const auto isFarther = [&](u32 a, u32 b)
 		{
-			const core::Vec3 offsetA = centers[a] - eye;
-			const core::Vec3 offsetB = centers[b] - eye;
-			return Dot(offsetA, offsetA) > Dot(offsetB, offsetB);
+			return SquaredDistance(centers[a], eye) > SquaredDistance(centers[b], eye);
 		};
-		// A bottom-up merge sort over the caller's two buffers, because std::stable_sort takes its temporary buffer from the
-		// heap. std::merge takes from the first run when two draws are equally far, which keeps the sort stable.
-		const size_t count = drawOrder.size();
-		mergeScratch.resize(count);
-		for (size_t runLength = 1; runLength < count; runLength *= 2)
-		{
-			const u32* source = drawOrder.data();
-			for (size_t begin = 0; begin < count; begin += runLength * 2)
-			{
-				const size_t middle = std::min(begin + runLength, count);
-				const size_t end = std::min(begin + runLength * 2, count);
-				std::merge
-				(
-					source + begin,
-					source + middle,
-					source + middle,
-					source + end,
-					mergeScratch.data() + begin,
-					isFarther
-				);
-			}
+		MergeSortDrawOrder(drawOrder, mergeScratch, isFarther);
+	}
 
-			// The merged runs become the input of the next pass, and the result after the last one.
-			drawOrder.swap(mergeScratch);
-		}
+	void SortFrontToBack(
+		std::vector<u32>& drawOrder,
+		const std::vector<core::Vec3>& centers,
+		core::Vec3 eye,
+		std::vector<u32>& mergeScratch
+	)
+	{
+		const auto isNearer = [&](u32 a, u32 b)
+		{
+			return SquaredDistance(centers[a], eye) < SquaredDistance(centers[b], eye);
+		};
+		MergeSortDrawOrder(drawOrder, mergeScratch, isNearer);
 	}
 
 	void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3])

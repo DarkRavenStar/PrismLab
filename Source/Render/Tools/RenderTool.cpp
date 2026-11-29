@@ -387,7 +387,8 @@ namespace
 		}
 		char defaultDirectory[512];
 		DefaultShaderDirectory(defaultDirectory, sizeof defaultDirectory);
-		if (!LoadShaderBlobs(options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDirectory, blobs))
+		const char* shaderDirectory = options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDirectory;
+		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs))
 		{
 			DestroyDevice(device);
 			std::printf("SKIP: shaders not compiled (DXC missing?)\n");

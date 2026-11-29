@@ -1,7 +1,8 @@
 // Source/Scene/Bench/SceneBench.cpp
 // prismlab_scene_propagation_bench: transform propagation of the scene tables at 10k / 100k / 1M nodes.
 //
-// Usage: prismlab_scene_propagation_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8] [--backend dod|entities|both]
+// Usage: prismlab_scene_propagation_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
+//                                         [--backend dod|entities|entities-native|both]
 // Best of N runs (default 7). Not a CTest test; build in Release and run with nothing else running.
 // Paradigm: DOD. Free functions over the public tables of Scene.h; the only class used is jobs::JobSystem.
 //
@@ -14,15 +15,24 @@
 // --backend runs part 1 on SceneBackend::DOD, ::ENTITIES (the Engine/Entity mirror, Scene/Entity/EntityMirror.h) or both (default dod); a
 // row that ran the DOD kernel on the entity store backend (a build without Engine/Entity) prints "dod-fallback". Part 3 (with entities or both) measures a structural edit: one
 // node created and destroyed, each followed by UpdateTransforms (the DOD flush re-sorts rows, the entity store mirror is rebuilt).
+// --backend entities-native (builds with Engine/Entity) runs part 1 on an EntityScene driven directly, without the scene tables and the
+// mirror between them: the same tree and columns, timing Update alone (the edits before it are not timed). "same" compares
+// its world matrices with the DOD kernel's.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "Jobs/JobSystem.h"
 #include "Scene/Scene.h"
+#if defined(SCENE_BENCH_HAS_ENTITIES)
+	#include "Core/Hash.h"
+	#include "Scene/Entity/EntityScene.h"
+	#include "Scene/Entity/EntitySystems.h"
+#endif
 
 using namespace scene;
 
@@ -91,6 +101,23 @@ namespace
 		return local;
 	}
 
+	// The creation index of node i's parent in `shape`, NO_ROW for a root. A parent is always created before its children.
+	u32 ParentIndexOf(Shape shape, u32 i)
+	{
+		switch (shape)
+		{
+		case Shape::FLAT:
+			break;
+		case Shape::WIDE:
+			return i == 0 ? NO_ROW : (i - 1) / 16;
+		case Shape::NARROW:
+			return i == 0 ? NO_ROW : (i - 1) / 2;
+		case Shape::CHAINS:
+			return i < CHAIN_COUNT ? NO_ROW : i - CHAIN_COUNT;
+		}
+		return NO_ROW;
+	}
+
 	// Builds a scene in level order (so the first flush moves nothing) and returns the handles in creation order.
 	std::vector<NodeHandle> BuildScene(SceneTables& scene, Shape shape, u32 count)
 	{
@@ -102,20 +129,8 @@ namespace
 		{
 			NodeDesc desc;
 			desc.m_Local = MakeLocal(rng);
-			switch (shape)
-			{
-			case Shape::FLAT:
-				break;
-			case Shape::WIDE:
-				desc.m_Parent = i == 0 ? NodeHandle{} : handles[(i - 1) / 16];
-				break;
-			case Shape::NARROW:
-				desc.m_Parent = i == 0 ? NodeHandle{} : handles[(i - 1) / 2];
-				break;
-			case Shape::CHAINS:
-				desc.m_Parent = i < CHAIN_COUNT ? NodeHandle{} : handles[i - CHAIN_COUNT];
-				break;
-			}
+			const u32 parent = ParentIndexOf(shape, i);
+			desc.m_Parent = parent == NO_ROW ? NodeHandle{} : handles[parent];
 			handles.push_back(CreateNode(scene, desc));
 		}
 		FlushStructure(scene);
@@ -133,6 +148,18 @@ namespace
 			best = std::min(best, NowMs() - start);
 		}
 		return best;
+	}
+
+	// The nodes the "sparse" column edits: SPARSE_PERCENT of the scene (at least one), the same on every call.
+	std::vector<u32> SparsePicks(u32 count)
+	{
+		Rng rng;
+		std::vector<u32> picks(std::max(1u, count / 100 * SPARSE_PERCENT));
+		for (u32& pick : picks)
+		{
+			pick = rng.Next() % count;
+		}
+		return picks;
 	}
 
 	// ------------------------------------------------------------------------------------------------ part 1
@@ -173,13 +200,7 @@ namespace
 					UpdateTransforms(scene, jobs);
 				}
 			);
-			Rng rng;
-			const u32 sparseCount = std::max(1u, count / 100 * SPARSE_PERCENT);
-			std::vector<u32> picks(sparseCount);
-			for (u32& pick : picks)
-			{
-				pick = rng.Next() % count;
-			}
+			const std::vector<u32> picks = SparsePicks(count);
 			const f64 sparse = BestOf
 			(
 				repeat,
@@ -211,6 +232,168 @@ namespace
 			backend == SceneBackend::ENTITIES && scene.m_Runtime.m_EntityFallbackCount != 0 ? " dod-fallback" : ""
 		);
 	}
+
+#if defined(SCENE_BENCH_HAS_ENTITIES)
+	// ------------------------------------------------------------------------------------------------ part 1, EntityScene
+	// Best of `repeat` runs of `function`; `prepare` runs before each one, outside the timed region.
+	template <typename Prepare, typename Function>
+	f64 BestOfPrepared(u32 repeat, Prepare prepare, Function function)
+	{
+		f64 best = 1e30;
+		for (u32 i = 0; i < repeat; ++i)
+		{
+			prepare();
+			const f64 start = NowMs();
+			function();
+			best = std::min(best, NowMs() - start);
+		}
+		return best;
+	}
+
+	// The tree BuildScene builds, as EntityScene objects: the same creation (level) order and local transforms, no meshes.
+	std::vector<entities::EntityHandle> BuildEntityScene(EntityScene& scene, Shape shape, u32 count)
+	{
+		Rng rng;
+		std::vector<entities::EntityHandle> handles;
+		handles.reserve(count);
+		for (u32 i = 0; i < count; ++i)
+		{
+			ObjectDesc desc;
+			desc.m_Local = MakeLocal(rng);
+			const u32 parent = ParentIndexOf(shape, i);
+			desc.m_Parent = parent == NO_ROW ? entities::INVALID_ENTITY : handles[parent];
+			handles.push_back(CreateObject(scene, desc));
+		}
+		return handles;
+	}
+
+	// Writes one object's local transform again, which marks it dirty without changing its value.
+	void TouchLocal(EntityScene& scene, entities::EntityHandle object)
+	{
+		const LocalTransformComponent local = *GetLocalTransform(scene, object);
+		SetLocalTransform(scene, object, local);
+	}
+
+	// What WorldChecksum returns when each object of `objects` holds the world matrix of the node in `nodes` with the same
+	// creation index.
+	u64 ExpectedWorldChecksum(
+		SceneTables& reference,
+		const std::vector<NodeHandle>& nodes,
+		const std::vector<entities::EntityHandle>& objects
+	)
+	{
+		std::vector<std::pair<u32, u32>> byEntity; // (entity index, creation index): WorldChecksum's order
+		byEntity.reserve(objects.size());
+		for (u32 i = 0; i < objects.size(); ++i)
+		{
+			byEntity.emplace_back(objects[i].m_Index, i);
+		}
+		std::sort(byEntity.begin(), byEntity.end());
+		u64 hash = core::FNV1A_64_OFFSET_BASIS;
+		for (const auto& [entityIndex, creationIndex] : byEntity)
+		{
+			const core::Affine& world = reference.m_Runtime.m_Worlds[RowOf(reference, nodes[creationIndex])];
+			hash = core::Fnv1a64(&entityIndex, sizeof(entityIndex), hash);
+			hash = core::Fnv1a64(world.m_Values, sizeof(world.m_Values), hash);
+		}
+		return hash;
+	}
+
+	// Part 1 on an EntityScene driven directly. An EntityScene is bound to one job system, so every worker count builds its own.
+	void RunNativeEntity(Shape shape, u32 count, u32 repeat, const std::vector<u32>& workerCounts)
+	{
+		SceneTables reference;
+		SetSceneBackend(reference, SceneBackend::DOD);
+		const std::vector<NodeHandle> nodes = BuildScene(reference, shape, count);
+		UpdateTransformsSerial(reference);
+		bool isSame = true;
+		{
+			jobs::JobSystem inlineJobs({ .m_WorkerThreadCount = 0 });
+			EntityScene scene(inlineJobs);
+			const std::vector<entities::EntityHandle> objects = BuildEntityScene(scene, shape, count);
+			HierarchyOrderSingleton& order = entities::GetSingleton<HierarchyOrderSingleton>(scene.m_World);
+			order.m_Mode = HierarchyPassMode::SERIAL;
+			Update(scene, 0.0f); // first full pass
+			order.m_ChangedOnly = false;
+			const f64 full = BestOfPrepared
+			(
+				repeat,
+				[&]()
+				{
+					for (const entities::EntityHandle object : objects)
+					{
+						TouchLocal(scene, object);
+					}
+				},
+				[&]()
+				{
+					Update(scene, 0.0f);
+				}
+			);
+			std::printf
+			(
+				"entities-native %-12s %8u nodes %4u levels | serial full %8.3f ms |",
+				ShapeName(shape),
+				count,
+				static_cast<u32>(order.m_BandStarts.size()) - 1,
+				full
+			);
+			isSame = WorldChecksum(scene) == ExpectedWorldChecksum(reference, nodes, objects);
+		}
+		for (u32 workers : workerCounts)
+		{
+			jobs::JobSystem jobs({ .m_WorkerThreadCount = workers });
+			EntityScene scene(jobs);
+			const std::vector<entities::EntityHandle> objects = BuildEntityScene(scene, shape, count);
+			HierarchyOrderSingleton& order = entities::GetSingleton<HierarchyOrderSingleton>(scene.m_World);
+			Update(scene, 0.0f);
+			order.m_ChangedOnly = false;
+			const f64 full = BestOfPrepared
+			(
+				repeat,
+				[&]()
+				{
+					for (const entities::EntityHandle object : objects)
+					{
+						TouchLocal(scene, object);
+					}
+				},
+				[&]()
+				{
+					Update(scene, 0.0f);
+				}
+			);
+			isSame = isSame && WorldChecksum(scene) == ExpectedWorldChecksum(reference, nodes, objects);
+			order.m_ChangedOnly = true;
+			const std::vector<u32> picks = SparsePicks(count);
+			const f64 sparse = BestOfPrepared
+			(
+				repeat,
+				[&]()
+				{
+					for (u32 pick : picks)
+					{
+						TouchLocal(scene, objects[pick]);
+					}
+				},
+				[&]()
+				{
+					Update(scene, 0.0f);
+				}
+			);
+			const f64 idle = BestOf
+			(
+				repeat,
+				[&]()
+				{
+					Update(scene, 0.0f);
+				}
+			);
+			std::printf(" %uw full %8.3f sparse %8.3f idle %6.4f |", workers, full, sparse, idle);
+		}
+		std::printf(" %s\n", isSame ? "same" : "DIFFERENT");
+	}
+#endif
 
 	// ------------------------------------------------------------------------------------------------ part 3
 	// One structural edit pair per sample: create a node under a root, propagate, destroy it, propagate.
@@ -494,6 +677,9 @@ int main(int argc, char** argv)
 	std::vector<u32> sizes = { 10000, 100000, 1000000 };
 	std::vector<u32> workers = { 0, 4, 8 };
 	std::vector<SceneBackend> backends = { SceneBackend::DOD };
+#if defined(SCENE_BENCH_HAS_ENTITIES)
+	bool runsNativeEntity = false;
+#endif
 	for (int i = 1; i + 1 < argc; i += 2)
 	{
 		if (std::strcmp(argv[i], "--repeat") == 0)
@@ -515,6 +701,13 @@ int main(int argc, char** argv)
 			{
 				backends = { SceneBackend::DOD, SceneBackend::ENTITIES };
 			}
+#if defined(SCENE_BENCH_HAS_ENTITIES)
+			else if (std::strcmp(argv[i + 1], "entities-native") == 0)
+			{
+				backends.clear();
+				runsNativeEntity = true;
+			}
+#endif
 			else if (ParseSceneBackend(argv[i + 1], backend))
 			{
 				backends = { backend };
@@ -536,6 +729,12 @@ int main(int argc, char** argv)
 			{
 				RunShipped(shape, size, repeat, workers, backend);
 			}
+#if defined(SCENE_BENCH_HAS_ENTITIES)
+			if (runsNativeEntity)
+			{
+				RunNativeEntity(shape, size, repeat, workers);
+			}
+#endif
 		}
 	}
 	std::printf("\nPart 2: how the parent matrix is found, full recompute, ms\n");

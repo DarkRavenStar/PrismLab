@@ -3,6 +3,7 @@
 `prismlab_scene_propagation_bench` ([Bench/SceneBench.cpp](Bench/SceneBench.cpp)) is not a CTest entry.
 It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
 It runs on the DOD backend, and on the entity store backend with `--backend both`.
+`--backend entities-native` measures an `EntityScene` driven directly, without the scene tables and the mirror between them: the same trees and columns, with the `Update` call alone timed.
 Machine and build:
 
 - Intel Core i7-14700KF with 20 cores and 28 logical processors.

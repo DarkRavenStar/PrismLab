@@ -3,7 +3,7 @@
 // authored against (the specification says to use MikkTSpace when a file has no tangents). Host-free, tested on every compiler.
 // How it fits the engine rules:
 //   - Data: tangents are one more per-vertex array of the primitive (ModelPrimitive::m_Tangents, four floats: xyz and the
-//     bitangent sign), next to the second UV array; the viewer uploads it as a vertex stream.
+//     bitangent sign), next to the second UV array; the viewer packs it into its vertex (PackedVertex.h).
 //   - Parallel work: GenerateModelTangents runs one task per primitive on the job system the caller passes (MikkTSpace keeps no
 //     global state, so primitives are independent); without one they run in order, with the same result.
 //   - Memory: MikkTSpace uses the C heap for its scratch arrays during a call and has no allocator hook; nothing it allocates

@@ -1,7 +1,37 @@
 // Source/Render/PbrConstants.cpp
 #include "PbrConstants.h"
 
+#include <bit>
 #include <cstring>
+
+namespace
+{
+	u32 PbrFeaturesOf(const render::ModelMaterial& material)
+	{
+		u32 features = 0;
+		if (material.m_NormalTexture.m_Image != render::NO_INDEX)
+		{
+			features |= render::PBR_FEATURE_NORMAL_MAP;
+		}
+
+		if (material.m_SpecularTexture.m_Image != render::NO_INDEX ||
+			material.m_SpecularColorTexture.m_Image != render::NO_INDEX)
+		{
+			features |= render::PBR_FEATURE_SPECULAR;
+		}
+
+		if (material.m_ClearcoatFactor > 0.0f)
+		{
+			features |= render::PBR_FEATURE_CLEARCOAT;
+			if (material.m_ClearcoatNormalTexture.m_Image != render::NO_INDEX)
+			{
+				features |= render::PBR_FEATURE_CLEARCOAT_NORMAL;
+			}
+		}
+
+		return features;
+	}
+} // namespace
 
 namespace render
 {
@@ -50,6 +80,8 @@ namespace render
 		constants.m_Dielectric[0] = DielectricF0FromIor(material.m_Ior);
 		constants.m_Dielectric[1] = material.m_SpecularFactor;
 		constants.m_Dielectric[2] = material.m_AlphaMode == AlphaMode::BLEND ? 1.0f : 0.0f;
+		// The bits travel as they are: nothing computes with this float, the shader reads it back with asuint.
+		constants.m_Dielectric[3] = std::bit_cast<f32>(PbrFeaturesOf(material));
 		std::memcpy(constants.m_SpecularColor, material.m_SpecularColor, sizeof material.m_SpecularColor);
 		constants.m_Clearcoat[0] = material.m_ClearcoatFactor;
 		constants.m_Clearcoat[1] = material.m_ClearcoatRoughness;

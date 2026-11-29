@@ -189,7 +189,7 @@ void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
 	CountedFree(memory);
 }
 
-TEST_CASE("ViewerDrawListsKeepModelOrderAndSortBlendedDrawsBackToFront")
+TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 {
 	const std::vector<ViewerMaterial> materials = MakeMaterials();
 	std::vector<ViewerDraw> draws =
@@ -197,7 +197,7 @@ TEST_CASE("ViewerDrawListsKeepModelOrderAndSortBlendedDrawsBackToFront")
 		MakeDraw(BLEND_MATERIAL, 1.0f), // 0: the nearest blended draw
 		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
 		MakeDraw(BLEND_MATERIAL, 5.0f), // 2: as far as draw 4
-		MakeDraw(MASKED_MATERIAL, 9.0f), // 3: masked draws are not sorted
+		MakeDraw(MASKED_MATERIAL, 9.0f), // 3: masked draws are in the opaque list
 		MakeDraw(BLEND_MATERIAL, -5.0f), // 4
 		MakeDraw(OPAQUE_MATERIAL, 4.0f), // 5: hidden
 		MakeDraw(BLEND_MATERIAL, 8.0f), // 6: no indices
@@ -214,13 +214,42 @@ TEST_CASE("ViewerDrawListsKeepModelOrderAndSortBlendedDrawsBackToFront")
 
 	// The same lists again, seen from the far side: refilled, not appended to.
 	BuildViewerDrawListsSystem(lists, draws, materials, false, { 0.0f, 0.0f, 10.0f });
-	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1, 3 }));
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 3, 1 }));
 	CHECK((lists.m_BlendDraws == std::vector<u32>{ 4, 0, 7, 2, 8 }));
 
 	// A graph material replaces every model material and is opaque.
 	BuildViewerDrawListsSystem(lists, draws, materials, true, { 0.0f, 0.0f, 0.0f });
-	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 1, 2, 3, 4, 7, 8 }));
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 1, 7, 2, 4, 8, 3 }));
 	CHECK(lists.m_BlendDraws.empty());
+}
+
+TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
+{
+	std::vector<ViewerMaterial> materials = MakeMaterials();
+	std::vector<ViewerDraw> draws =
+	{
+		MakeDraw(OPAQUE_MATERIAL, 3.0f), // 0
+		MakeDraw(OPAQUE_MATERIAL, 1.0f), // 1
+		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 2
+	};
+
+	ViewerDrawLists lists;
+	BuildViewerDrawListsSystem(lists, draws, materials, false, { 0.0f, 0.0f, 0.0f });
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1, 2, 0 }));
+
+	const u32 doubleSidedMaterial = static_cast<u32>(materials.size());
+	ViewerMaterial doubleSided;
+	doubleSided.m_IsDoubleSided = true;
+	materials.push_back(doubleSided);
+	draws.push_back(MakeDraw(doubleSidedMaterial, 4.0f)); // 3
+	draws.push_back(MakeDraw(doubleSidedMaterial, 0.5f)); // 4: the nearest draw of all
+	draws.push_back(MakeDraw(MASKED_MATERIAL, -2.0f)); // 5: as far as draw 2, so it stays behind it
+	BuildViewerDrawListsSystem(lists, draws, materials, false, { 0.0f, 0.0f, 0.0f });
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1, 2, 5, 0, 4, 3 }));
+
+	// A graph material has one pipeline for every surface: the distance alone orders the draws.
+	BuildViewerDrawListsSystem(lists, draws, materials, true, { 0.0f, 0.0f, 0.0f });
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 4, 1, 2, 5, 0, 3 }));
 }
 
 TEST_CASE("ViewerRepeatedDrawListFrameDoesNotAllocate")

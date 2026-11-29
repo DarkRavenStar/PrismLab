@@ -105,35 +105,19 @@ namespace render
 	constexpr u32 MODEL_SECOND_UV_FLOATS = 2; // per vertex of ModelPrimitive::m_SecondUv
 	constexpr u32 MODEL_TANGENT_FLOATS = 4; // per vertex of ModelPrimitive::m_Tangents
 
-	// Where one primitive's vertices start, in bytes, in each of the three vertex streams the model viewer binds.
-	struct PrimitiveStreamSlice
-	{
-		u32 m_VertexOffset = 0; // into ModelVertexStreams::m_Vertices
-		u32 m_SecondUvOffset = 0; // into m_SecondUvs; 0 in the zero stream without m_HasSecondUv
-		u32 m_TangentOffset = 0; // into m_Tangents; 0 in the zero stream without m_HasTangents
-		bool m_HasSecondUv = false;
-		bool m_HasTangents = false;
-		bool operator==(const PrimitiveStreamSlice&) const = default;
-	};
-
-	// The vertex data of every primitive of a model, back to back. The two optional streams hold only the primitives that have
-	// the attribute (an array of the wrong size counts as absent). A primitive without it reads zeros from one zero stream all
-	// such primitives share, m_ZeroStreamBytes long: enough for the largest of them.
-	struct ModelVertexStreams
-	{
-		std::vector<Vertex> m_Vertices;
-		std::vector<f32> m_SecondUvs; // MODEL_SECOND_UV_FLOATS per vertex
-		std::vector<f32> m_Tangents; // MODEL_TANGENT_FLOATS per vertex
-		u64 m_ZeroStreamBytes = 0; // 0 when every primitive has both attributes
-		std::vector<PrimitiveStreamSlice> m_Slices; // one per ModelAsset::m_Primitives element
-	};
-	// The offsets are u32: a caller refuses a model whose m_Vertices (the largest stream) does not fit one buffer.
-	ModelVertexStreams BuildModelVertexStreams(const ModelAsset& model);
-
 	// Orders `drawOrder` (indices into `centers`) back to front: farthest from `eye` first, so nearer surfaces blend over farther
 	// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer. `mergeScratch` is working
 	// storage the caller keeps; the two vectors may trade buffers, and nothing is allocated once both can hold the whole order.
 	void SortBackToFront(
+		std::vector<u32>& drawOrder,
+		const std::vector<core::Vec3>& centers,
+		core::Vec3 eye,
+		std::vector<u32>& mergeScratch
+	);
+
+	// Orders `drawOrder` front to back: nearest to `eye` first, so the depth test can reject the pixels of farther opaque
+	// surfaces before they are shaded. Stable, with the same working storage as SortBackToFront.
+	void SortFrontToBack(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,

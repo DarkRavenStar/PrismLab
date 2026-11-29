@@ -4,6 +4,7 @@
 //   CSReset     zero the live counter
 //   CSSimulate  one thread per particle: move a live particle (or respawn a dead one with some probability), and append every
 //               live particle to the list of live ones (atomic counter)
+//               CSSimulateWave does the same with one atomic add per wave, on devices with the wave-ops tier
 //   CSDrawArguments      one thread: turn the counter into the instance count of the indirect draw command
 //   VSParticle / PSParticle   draw the live list as quads (opaque cut-out discs: the pipeline does not enable blending)
 // Resource slots follow SDL GPU: compute read-write storage u0.. space1, compute uniforms b0 space2; vertex read-only storage
@@ -11,6 +12,7 @@
 //
 // shader: CSReset cs
 // shader: CSSimulate cs
+// shader: CSSimulateWave cs vulkan1.3
 // shader: CSDrawArguments cs
 // shader: VSParticle vs
 // shader: PSParticle ps
@@ -64,14 +66,9 @@ void CSReset(uint3 id : SV_DispatchThreadID)
     g_Counter[0] = 0;
 }
 
-[numthreads(64, 1, 1)]
-void CSSimulate(uint3 id : SV_DispatchThreadID)
+// One step of one particle: move it when it is live, otherwise maybe respawn it. True when it is live afterwards.
+bool StepParticle(uint index)
 {
-    const uint index = id.x;
-    if (index >= g_CullParameters.particleCount)
-    {
-        return;
-    }
     Particle particle = g_Particles[index];
     if (g_CullParameters.tick == 0)
     {
@@ -102,11 +99,48 @@ void CSSimulate(uint3 id : SV_DispatchThreadID)
         particle.lifetime = g_CullParameters.spawn.x * (0.5 + Random(index, g_CullParameters.tick, 6));
     }
     g_Particles[index] = particle;
-    if (particle.lifetime > 0.0)
+    return particle.lifetime > 0.0;
+}
+
+[numthreads(64, 1, 1)]
+void CSSimulate(uint3 id : SV_DispatchThreadID)
+{
+    const uint index = id.x;
+    if (index >= g_CullParameters.particleCount)
+    {
+        return;
+    }
+    if (StepParticle(index))
     {
         uint slot;
         InterlockedAdd(g_Counter[0], 1, slot);
         g_LiveIndices[slot] = index;
+    }
+}
+
+// The same step with one atomic add per wave instead of one per live particle: the wave counts its live lanes, its first lane
+// reserves that many slots of the list, and each live lane takes the slot of its rank among them. Threads past the particle
+// count do not return early: they run the wave operations too, as lanes that are not live.
+[numthreads(64, 1, 1)]
+void CSSimulateWave(uint3 id : SV_DispatchThreadID)
+{
+    const uint index = id.x;
+    bool isLive = false;
+    if (index < g_CullParameters.particleCount)
+    {
+        isLive = StepParticle(index);
+    }
+    const uint waveLiveCount = WaveActiveCountBits(isLive);
+    uint waveFirstSlot = 0;
+    if (WaveIsFirstLane())
+    {
+        InterlockedAdd(g_Counter[0], waveLiveCount, waveFirstSlot);
+    }
+    waveFirstSlot = WaveReadLaneFirst(waveFirstSlot);
+    const uint rank = WavePrefixCountBits(isLive);
+    if (isLive)
+    {
+        g_LiveIndices[waveFirstSlot + rank] = index;
     }
 }
 

@@ -1,0 +1,163 @@
+// Source/Render/PackedVertex.cpp
+// Packing of the model viewer's vertex; see PackedVertex.h.
+#include "PackedVertex.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "Ibl.h"
+
+namespace
+{
+	constexpr f32 LARGEST_HALF = 65504.0f; // a larger value would become infinity
+	constexpr f32 MIN_TANGENT_LENGTH_SQUARED = 0.25f;
+
+	// The point of the square [-1, 1]^2 that stands for `direction` (PackedVertex.h, EncodeOctahedral).
+	void ProjectOntoOctahedron(core::Vec3 direction, f32 (&point)[2])
+	{
+		point[0] = 0.0f;
+		point[1] = 0.0f;
+		const f32 norm = std::fabs(direction.x) + std::fabs(direction.y) + std::fabs(direction.z);
+		if (!(norm > 0.0f) || !std::isfinite(norm))
+		{
+			return;
+		}
+
+		const f32 x = direction.x / norm;
+		const f32 y = direction.y / norm;
+		if (direction.z >= 0.0f)
+		{
+			point[0] = x;
+			point[1] = y;
+			return;
+		}
+
+		point[0] = (1.0f - std::fabs(y)) * (x >= 0.0f ? 1.0f : -1.0f);
+		point[1] = (1.0f - std::fabs(x)) * (y >= 0.0f ? 1.0f : -1.0f);
+	}
+
+	// The signed 16-bit code nearest to a value of -1 to 1.
+	i16 ToSnorm16(f32 value)
+	{
+		return static_cast<i16>(std::lround(std::clamp(value, -1.0f, 1.0f) * render::SNORM16_MAX));
+	}
+
+	// The same among the codes whose lowest bit is as asked: less than one step from the value.
+	i16 ToSnorm16WithLowestBit(f32 value, bool isLowestBitSet)
+	{
+		const f32 scaled = std::clamp(value, -1.0f, 1.0f) * render::SNORM16_MAX;
+		i32 code = static_cast<i32>(std::lround(scaled));
+		if (((code & 1) != 0) != isLowestBitSet)
+		{
+			code += scaled >= static_cast<f32>(code) ? 1 : -1;
+			// Past an end of the range: the neighbour on the other side has the same lowest bit.
+			if (code > render::SNORM16_MAX)
+			{
+				code -= 2;
+			}
+			else if (code < -render::SNORM16_MAX)
+			{
+				code += 2;
+			}
+		}
+		return static_cast<i16>(code);
+	}
+
+	void PackUv(const f32* uv, u16 (&packed)[2])
+	{
+		for (u32 axis = 0; axis < 2; ++axis)
+		{
+			packed[axis] = render::FloatToHalf(std::clamp(uv[axis], -LARGEST_HALF, LARGEST_HALF));
+		}
+	}
+} // namespace
+
+namespace render
+{
+	void EncodeOctahedral(core::Vec3 direction, i16 (&code)[2])
+	{
+		f32 point[2];
+		ProjectOntoOctahedron(direction, point);
+		code[0] = ToSnorm16(point[0]);
+		code[1] = ToSnorm16(point[1]);
+	}
+
+	core::Vec3 DecodeOctahedral(const i16 (&code)[2])
+	{
+		const f32 x = std::max(static_cast<f32>(code[0]) / SNORM16_MAX, -1.0f);
+		const f32 y = std::max(static_cast<f32>(code[1]) / SNORM16_MAX, -1.0f);
+		core::Vec3 direction = { x, y, 1.0f - std::fabs(x) - std::fabs(y) };
+		const f32 fold = std::clamp(-direction.z, 0.0f, 1.0f);
+		direction.x += direction.x >= 0.0f ? -fold : fold;
+		direction.y += direction.y >= 0.0f ? -fold : fold;
+		return Normalize(direction);
+	}
+
+	PackedVertex PackVertex(const Vertex& vertex, const f32* secondUv, const f32* tangent)
+	{
+		PackedVertex packed;
+		std::memcpy(packed.m_Position, vertex.m_Position, sizeof packed.m_Position);
+		EncodeOctahedral({ vertex.m_Normal[0], vertex.m_Normal[1], vertex.m_Normal[2] }, packed.m_Normal);
+		PackUv(vertex.m_Uv, packed.m_Uv0);
+		if (secondUv != nullptr)
+		{
+			PackUv(secondUv, packed.m_Uv1);
+		}
+
+		if (tangent == nullptr)
+		{
+			return packed;
+		}
+		const core::Vec3 direction = { tangent[0], tangent[1], tangent[2] };
+		if (!(Dot(direction, direction) > MIN_TANGENT_LENGTH_SQUARED))
+		{
+			return packed;
+		}
+
+		f32 point[2];
+		ProjectOntoOctahedron(direction, point);
+		packed.m_Tangent[0] = ToSnorm16(point[0]);
+		packed.m_Tangent[1] = ToSnorm16WithLowestBit(point[1], tangent[3] < 0.0f);
+		// The code that means "no tangent" is a corner of the square. All four corners stand for the same direction (0, 0, -1),
+		// so a tangent that lands on it takes the neighbouring corner, which keeps the second value and with it the sign.
+		if (packed.m_Tangent[0] == PACKED_NO_TANGENT && packed.m_Tangent[1] == PACKED_NO_TANGENT)
+		{
+			packed.m_Tangent[0] = SNORM16_MAX;
+		}
+		return packed;
+	}
+
+	PackedModelVertices PackModelVertices(const ModelAsset& model)
+	{
+		PackedModelVertices packed;
+		size_t vertexCount = 0;
+		for (const ModelPrimitive& primitive : model.m_Primitives)
+		{
+			vertexCount += primitive.m_Mesh.m_Vertices.size();
+		}
+		packed.m_Vertices.reserve(vertexCount);
+		packed.m_BaseVertices.reserve(model.m_Primitives.size());
+
+		for (const ModelPrimitive& primitive : model.m_Primitives)
+		{
+			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
+			const bool hasSecondUv = primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
+			const bool hasTangents = primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
+			packed.m_BaseVertices.push_back(static_cast<u32>(packed.m_Vertices.size()));
+			for (size_t v = 0; v < vertices.size(); ++v)
+			{
+				packed.m_Vertices.push_back
+				(
+					PackVertex
+					(
+						vertices[v],
+						hasSecondUv ? primitive.m_SecondUv.data() + v * MODEL_SECOND_UV_FLOATS : nullptr,
+						hasTangents ? primitive.m_Tangents.data() + v * MODEL_TANGENT_FLOATS : nullptr
+					)
+				);
+			}
+		}
+		return packed;
+	}
+} // namespace render

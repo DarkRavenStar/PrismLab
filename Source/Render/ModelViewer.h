@@ -78,6 +78,7 @@ namespace render
 			m_ModelLights; // the table entries that came from the model; replaced with the next model
 		ShadowSettings m_Shadow;
 		TextureHandle m_ShadowMap; // D32F depth target, sampled by the forward pass
+		SamplerHandle m_ShadowSampler; // compares with the shadow map's depths (PbrLighting.hlsli, ShadowVisibility)
 		ShaderHandle m_ShadowVertexShader;
 		ShaderHandle m_ShadowFragmentShader;
 		GraphicsPipelineHandle m_ShadowPipeline;
@@ -89,13 +90,9 @@ namespace render
 		FrameGraphPool m_FrameGraphPool;
 		FrameGraphGpuPool m_FrameGraphGpuPool;
 		// Model.
-		BufferHandle m_Vertices;
+		BufferHandle m_Vertices; // PackedVertex (PackedVertex.h), the primitives back to back
 		BufferHandle m_Indices;
 		IndexType m_IndexType = IndexType::UINT32; // of m_Indices: 16-bit when every primitive of the model fits
-		BufferHandle
-			m_TangentStream; // third vertex stream: tangent (xyz, sign), only the primitives that have tangents; may be null
-		BufferHandle m_SecondUvs; // second vertex stream: TEXCOORD_1, only the primitives that have it; may be null
-		BufferHandle m_ZeroStream; // zeros bound as stream 2 or 3 for a primitive without that attribute; may be null
 		std::vector<SamplerHandle>
 			m_Samplers; // one per ModelAsset sampler, then the default; owned, destroyed with the model
 		std::vector<ViewerLodRange> m_LodRanges; // the levels of every primitive, back to back

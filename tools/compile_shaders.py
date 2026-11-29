@@ -5,8 +5,8 @@
 --include-dir adds a folder DXC searches for #include (repeatable): the shaders include GpuStructs.hlsli, which metagen writes from the
 C++ structs tagged .Hlsl = true; a change to a .hlsli there also rebuilds the blobs.
 Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
-An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless and
-buffer-address shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
+An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless,
+buffer-address and wave-operation shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
 A line that starts with "// shader:" and is not in one of these forms is an error: its blob would silently be missing.
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
 DXC is found through --dxc, the PRISMLAB_DXC environment variable (the one the C++ side reads too), $VULKAN_SDK/Bin, then PATH

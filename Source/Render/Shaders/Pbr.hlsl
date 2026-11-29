@@ -31,12 +31,19 @@ struct ViewConstantsVertex
 // Mirror of PbrMaterialConstants in PbrConstants.h (offsets pinned there by static_asserts).
 #define PBR_TEXTURE_SLOT_COUNT 10
 
+// Mirrors of the PBR_FEATURE_* bits of PbrConstants.h, read from dielectric.w. A material without a bit skips that part's
+// texture samples and tangent frame.
+static const uint PBR_FEATURE_NORMAL_MAP = 1;
+static const uint PBR_FEATURE_SPECULAR = 2;
+static const uint PBR_FEATURE_CLEARCOAT = 4;
+static const uint PBR_FEATURE_CLEARCOAT_NORMAL = 8;
+
 struct MaterialConstants
 {
     float4 baseColor;
     float4 metallicRoughnessNormalOcclusion;  // x metallic, y roughness, z normal scale, w occlusion strength
     float4 emissiveCutoff;  // rgb emissive factor x strength, w alpha cutoff (negative = no alpha test)
-    float4 dielectric;  // x reflectance at normal incidence (from the IOR), y specular factor, z 1 = BLEND (write alpha)
+    float4 dielectric;  // x reflectance at normal incidence (from the IOR), y specular factor, z 1 = BLEND (write alpha), w feature bits (a uint)
     float4 specularColor;  // rgb
     float4 clearcoat;  // x factor, y roughness, z normal scale
     float4 uvTransform[PBR_TEXTURE_SLOT_COUNT * 2];  // per slot: (m0, m1, m3, m4), then (tx, ty, UV set, unused)
@@ -67,14 +74,18 @@ struct MaterialConstants
 [[vk::combinedImageSampler]] Texture2D g_ClearcoatNormal : register(t12, space2);
 [[vk::combinedImageSampler]] SamplerState g_ClearcoatNormalSampler : register(s12, space2);
 
+// Mirror of PackedVertex in PackedVertex.h.
 struct VertexInput
 {
     float3 position : TEXCOORD0;
-    float3 normal : TEXCOORD1;
+    float2 normal : TEXCOORD1;  // octahedral
     float2 uv : TEXCOORD2;
-    float2 uv1 : TEXCOORD3;  // second vertex stream, zero when the model has no TEXCOORD_1
-    float4 tangent : TEXCOORD4;  // third vertex stream: xyz tangent, w bitangent sign; zero when the model has none
+    float2 uv1 : TEXCOORD3;  // zero when the model has no TEXCOORD_1
+    float2 tangent : TEXCOORD4;  // octahedral, with the bitangent sign; read it with DecodeTangent
 };
+
+// Mirror of PACKED_NO_TANGENT in PackedVertex.h: both values of the tangent code of a vertex without a tangent.
+static const int PACKED_NO_TANGENT = -32767;
 
 struct VertexOutput
 {
@@ -95,19 +106,43 @@ float2 SlotUv(uint slot, float2 uv0, float2 uv1)
     return float2(dot(matrixRows.xy, uv), dot(matrixRows.zw, uv)) + translationSet.xy;
 }
 
+// The unit direction of an octahedral code (EncodeOctahedral in PackedVertex.h): the corners of the square [-1, 1]^2 fold
+// back under the octahedron |x| + |y| + |z| = 1.
+float3 OctahedralDecode(float2 code)
+{
+    float3 direction = float3(code, 1.0 - abs(code.x) - abs(code.y));
+    const float fold = saturate(-direction.z);
+    direction.x += direction.x >= 0.0 ? -fold : fold;
+    direction.y += direction.y >= 0.0 ? -fold : fold;
+    return normalize(direction);
+}
+
+// xyz the unit tangent, w the bitangent sign (the lowest bit of the 16-bit y value); all zero for a vertex without a tangent.
+float4 DecodeTangent(float2 code)
+{
+    const int2 bits = int2(round(code * 32767.0));
+    if (bits.x == PACKED_NO_TANGENT && bits.y == PACKED_NO_TANGENT)
+    {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    return float4(OctahedralDecode(code), (bits.y & 1) != 0 ? -1.0 : 1.0);
+}
+
 VertexOutput VSModel(VertexInput input)
 {
     const float4 local = float4(input.position, 1.0);
     const float3 world = float3(dot(g_View.worldRow0, local), dot(g_View.worldRow1, local), dot(g_View.worldRow2, local));
-    const float3 normal = float3(dot(g_View.normalRow0.xyz, input.normal), dot(g_View.normalRow1.xyz, input.normal), dot(g_View.normalRow2.xyz, input.normal));
+    const float3 localNormal = OctahedralDecode(input.normal);
+    const float4 localTangent = DecodeTangent(input.tangent);
+    const float3 normal = float3(dot(g_View.normalRow0.xyz, localNormal), dot(g_View.normalRow1.xyz, localNormal), dot(g_View.normalRow2.xyz, localNormal));
     VertexOutput output;
     output.clip = mul(g_View.viewProjection, float4(world, 1.0));
     output.worldPosition = world;
     output.worldNormal = normal;
     output.uv = input.uv;
     output.uv1 = input.uv1;
-    const float3 worldTangent = float3(dot(g_View.worldRow0.xyz, input.tangent.xyz), dot(g_View.worldRow1.xyz, input.tangent.xyz), dot(g_View.worldRow2.xyz, input.tangent.xyz));
-    output.worldTangent = float4(worldTangent, input.tangent.w);
+    const float3 worldTangent = float3(dot(g_View.worldRow0.xyz, localTangent.xyz), dot(g_View.worldRow1.xyz, localTangent.xyz), dot(g_View.worldRow2.xyz, localTangent.xyz));
+    output.worldTangent = float4(worldTangent, localTangent.w);
     return output;
 }
 
@@ -184,21 +219,32 @@ float4 PSModel(VertexOutput input) : SV_Target0
     {
         geometricNormal = -geometricNormal;  // double-sided surfaces: shade the side that faces the camera
     }
-    const float2 normalUv = SlotUv(2, input.uv, input.uv1);
-    const float2 normalSample = g_Normal.Sample(g_NormalSampler, normalUv).xy * 2.0 - 1.0;
-    float3 normal;
-    if (CanUseVertexTangent(2, input.worldTangent))
+    // The feature bits come from the material's constants, so every pixel of a draw takes the same side of the branches below
+    // and the samples inside them keep their screen-space derivatives.
+    const uint features = asuint(g_Material.dielectric.w);
+    float3 normal = geometricNormal;
+    if ((features & PBR_FEATURE_NORMAL_MAP) != 0)
     {
-        normal = PerturbedNormalFromTangent(geometricNormal, input.worldTangent, isBackFacing, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
-    }
-    else
-    {
-        normal = PerturbedNormal(geometricNormal, input.worldPosition, normalUv, isBackFacing, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
+        const float2 normalUv = SlotUv(2, input.uv, input.uv1);
+        const float2 normalSample = g_Normal.Sample(g_NormalSampler, normalUv).xy * 2.0 - 1.0;
+        if (CanUseVertexTangent(2, input.worldTangent))
+        {
+            normal = PerturbedNormalFromTangent(geometricNormal, input.worldTangent, isBackFacing, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
+        }
+        else
+        {
+            normal = PerturbedNormal(geometricNormal, input.worldPosition, normalUv, isBackFacing, normalSample, g_Material.metallicRoughnessNormalOcclusion.z);
+        }
     }
 
     // KHR_materials_specular on top of the IOR: strength from the alpha channel, colour from the colour texture.
-    const float specularStrength = g_Material.dielectric.y * g_SpecularStrength.Sample(g_SpecularStrengthSampler, SlotUv(5, input.uv, input.uv1)).a;
-    const float3 specularColor = g_Material.specularColor.rgb * g_SpecularColor.Sample(g_SpecularColorSampler, SlotUv(6, input.uv, input.uv1)).rgb;
+    float specularStrength = g_Material.dielectric.y;
+    float3 specularColor = g_Material.specularColor.rgb;
+    if ((features & PBR_FEATURE_SPECULAR) != 0)
+    {
+        specularStrength *= g_SpecularStrength.Sample(g_SpecularStrengthSampler, SlotUv(5, input.uv, input.uv1)).a;
+        specularColor *= g_SpecularColor.Sample(g_SpecularColorSampler, SlotUv(6, input.uv, input.uv1)).rgb;
+    }
 
     PbrSurface surface;
     surface.baseColor = baseColor.rgb;
@@ -209,11 +255,21 @@ float4 PSModel(VertexOutput input) : SV_Target0
     surface.occlusion = occlusion;
     surface.emissive = emissive;
     // KHR_materials_clearcoat: weight from red, roughness from green, its own normal map.
-    surface.clearcoat = saturate(g_Material.clearcoat.x * g_Clearcoat.Sample(g_ClearcoatSampler, SlotUv(7, input.uv, input.uv1)).r);
-    surface.clearcoatRoughness = clamp(g_Material.clearcoat.y * g_ClearcoatRoughness.Sample(g_ClearcoatRoughnessSampler, SlotUv(8, input.uv, input.uv1)).g, 0.04, 1.0);
-    const float2 coatUv = SlotUv(9, input.uv, input.uv1);
-    const float2 coatNormalSample = g_ClearcoatNormal.Sample(g_ClearcoatNormalSampler, coatUv).xy * 2.0 - 1.0;
-    surface.clearcoatNormal = PerturbedNormal(geometricNormal, input.worldPosition, coatUv, isBackFacing, coatNormalSample, g_Material.clearcoat.z);
+    surface.clearcoat = 0.0;
+    surface.clearcoatRoughness = 0.04;
+    surface.clearcoatNormal = normal;
+    if ((features & PBR_FEATURE_CLEARCOAT) != 0)
+    {
+        surface.clearcoat = saturate(g_Material.clearcoat.x * g_Clearcoat.Sample(g_ClearcoatSampler, SlotUv(7, input.uv, input.uv1)).r);
+        surface.clearcoatRoughness = clamp(g_Material.clearcoat.y * g_ClearcoatRoughness.Sample(g_ClearcoatRoughnessSampler, SlotUv(8, input.uv, input.uv1)).g, 0.04, 1.0);
+        surface.clearcoatNormal = geometricNormal;  // a coat without its own normal map lies flat on the surface
+        if ((features & PBR_FEATURE_CLEARCOAT_NORMAL) != 0)
+        {
+            const float2 coatUv = SlotUv(9, input.uv, input.uv1);
+            const float2 coatNormalSample = g_ClearcoatNormal.Sample(g_ClearcoatNormalSampler, coatUv).xy * 2.0 - 1.0;
+            surface.clearcoatNormal = PerturbedNormal(geometricNormal, input.worldPosition, coatUv, isBackFacing, coatNormalSample, g_Material.clearcoat.z);
+        }
+    }
 
     const float3 color = ShadePbrSurface(surface, input.worldPosition, normal, view);
     // Alpha only matters to the blended pipeline; the opaque ones have blending off and the target keeps alpha 1.

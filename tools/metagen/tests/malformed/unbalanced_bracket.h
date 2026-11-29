@@ -1,3 +1,3 @@
 // expect: unbalanced ']' in a member of m
-// Found by the fuzz test (TestFuzz) after a rename changed its seed text: a `]` without `[` used to throw.
+// A case of the kind the fuzz test (TestFuzz) makes: a `]` without `[` is reported as an error and must not throw.
 namespace n{META_STRUCT("")struct m{]}

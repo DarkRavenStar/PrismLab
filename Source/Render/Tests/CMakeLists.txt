@@ -182,7 +182,7 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_occlusion_vulkan_planned COMMAND prismlab_render_occlusion_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
             )
             # The tiers off, for the programs that report a culling result.
-            foreach(tier bindless buffer-address indirect-count transient aliasing async-compute timestamps pipeline-cache all)
+            foreach(tier bindless buffer-address indirect-count transient aliasing async-compute timestamps pipeline-cache wave-ops all)
                 prismlab_add_gpu_case(
                     prismlab_render_golden_vulkan_without_${tier}
                     COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/Golden/preview_sphere.png" --backend vulkan --disable-tier ${tier}

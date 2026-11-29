@@ -184,7 +184,7 @@ namespace
 		constexpr u32 SIZE = 96;
 		ShaderBlobs blobs;
 		Renderer renderer;
-		if (!LoadShaderBlobs(shaderDirectory, blobs))
+		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs))
 		{
 			ReportMissingShaderBlobs();
 			return;

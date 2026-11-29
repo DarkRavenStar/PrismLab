@@ -43,13 +43,21 @@ namespace render
 		return slot < PBR_CORE_TEXTURE_COUNT ? slot : slot + PBR_ENVIRONMENT_REGISTER_COUNT;
 	}
 
+	// The parts of a material the pixel shader has to work for, one bit each, stored in PbrMaterialConstants::m_Dielectric[3].
+	// With a bit clear Pbr.hlsl (which declares the same constants) skips the texture samples and the tangent frame of that part.
+	constexpr u32 PBR_FEATURE_NORMAL_MAP = 1; // the normal slot names an image
+	constexpr u32 PBR_FEATURE_SPECULAR = 2; // the specular strength or the specular colour slot names an image
+	constexpr u32 PBR_FEATURE_CLEARCOAT = 4; // the clearcoat factor is above 0
+	constexpr u32 PBR_FEATURE_CLEARCOAT_NORMAL = 8; // clearcoat, and the clearcoat normal slot names an image
+
 	struct PbrMaterialConstants
 	{
 		f32 m_BaseColor[4];
 		f32 m_MetalRoughNormalOcclusion[4]; // metallic, roughness, normal scale, occlusion strength
 		f32 m_EmissiveCutoff[4]; // rgb emissive factor x emissive strength, alpha cutoff (NO_ALPHA_TEST = none)
-		f32 m_Dielectric
-			[4]; // reflectance at normal incidence from the IOR, specular factor, 1 = BLEND (alpha is written), unused
+		// reflectance at normal incidence from the IOR, specular factor, 1 = BLEND (alpha is written), feature bits (u32
+		// stored in the float)
+		f32 m_Dielectric[4];
 		f32 m_SpecularColor[4]; // rgb
 		f32 m_Clearcoat[4]; // factor, roughness, normal scale, unused
 		f32 m_UvTransform[PBR_TEXTURE_SLOT_COUNT * 2][4]; // per slot: (m0, m1, m3, m4) then (tx, ty, UV set, unused)
@@ -65,6 +73,7 @@ namespace render
 	// The texture of `slot` in `material`.
 	const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot);
 
-	// Fills every member from the material (factors, IOR to reflectance, emissive strength, alpha mode, per-slot UV transform).
+	// Fills every member from the material (factors, IOR to reflectance, emissive strength, alpha mode, feature bits,
+	// per-slot UV transform).
 	PbrMaterialConstants PackPbrMaterial(const ModelMaterial& material);
 } // namespace render

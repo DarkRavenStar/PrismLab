@@ -698,7 +698,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 	REQUIRE(registry.m_IsReady);
 	SceneTables scene = NewTestScene();
 	CreateNode(scene, { .m_Name = "keep" });
-	// A null error pointer used to be written through (a crash) on every failure path.
+	// A null error pointer is allowed: a failure path that writes through it crashes here.
 	CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", nullptr));
 	CHECK(!SaveSceneFile(scene, registry.m_Registry, "no_such_scene_folder/scene.json", nullptr));
 	std::string error;

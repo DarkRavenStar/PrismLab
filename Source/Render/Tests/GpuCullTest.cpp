@@ -2,7 +2,8 @@
 // The GPU-driven tier against the CPU path: for the stress scene, the compute culling must produce the same visible
 // set as render::CullInstances, the same per-mesh counts, offsets that are the prefix sum of those counts, and one indirect
 // draw per mesh slot that points at its bucket. The same per mesh for the rows of both occlusion phases (with a depth test
-// that hides nothing). Also a pass-mask filter and an empty view.
+// that hides nothing). Also a pass-mask filter and an empty view, and the GPU particles: with the wave-ops tier, the wave
+// simulate kernel keeps the same live list as the per-particle one.
 //   prismlab_render_gpu_cull_gpu_tests [--backend direct3d12|vulkan] [--instances N]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
 #include <cmath>
@@ -325,7 +326,7 @@ namespace
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		const RenderContext renderContext{ .m_Jobs = &jobSystem };
 		Renderer renderer;
-		if (!LoadShaderBlobs(shaderDirectory, blobs) ||
+		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
 			!EnableGpuCulling(renderer, shaderDirectory))
 		{
@@ -474,6 +475,78 @@ namespace
 			Check(ParticleLiveCount(silent) == 0, "a respawn probability of zero keeps every particle dead");
 			DestroyParticles(silent);
 		}
+	}
+
+	// The live particles of the last step in ascending order: the first live-count entries of the list read back. False when
+	// fewer bytes than that came back. The list's own order depends on which atomic add ran first.
+	bool ReadSortedLiveList(const ParticleSystem& system, const std::vector<u8>& listBytes, std::vector<u32>& liveRows)
+	{
+		const u32 count = ParticleLiveCount(system);
+		if (static_cast<size_t>(count) * sizeof(u32) > listBytes.size())
+		{
+			return false;
+		}
+		liveRows.resize(count);
+		std::memcpy(liveRows.data(), listBytes.data(), count * sizeof(u32));
+		std::sort(liveRows.begin(), liveRows.end());
+		return true;
+	}
+
+	// The wave simulate kernel against the per-particle one: of two systems with the same description, one created with the
+	// wave-ops tier and one with it switched off, both hold the same live particles after every step. The capacity is no
+	// multiple of the thread group size, so the last group has threads past the particle count.
+	void CheckWaveSimulation(Device& device, const char* shaderDirectory)
+	{
+		if (!HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS))
+		{
+			std::printf("    wave simulation comparison skipped: the wave-ops tier is off\n");
+			return;
+		}
+		constexpr u32 CAPACITY = 20011;
+		constexpr u32 LIST_BYTES = CAPACITY * static_cast<u32>(sizeof(u32));
+		constexpr u32 STEP_COUNT = 100;
+		const ParticleDesc desc = { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f };
+		ParticleSystem withWaves;
+		ParticleSystem perParticle;
+		const u32 tiers = device.m_Capabilities.m_Tiers;
+		bool isEqual = CreateParticles(withWaves, device, desc, shaderDirectory);
+		device.m_Capabilities.m_Tiers = tiers & ~DEVICE_TIER_WAVE_OPS; // the kernel is chosen at creation
+		isEqual = CreateParticles(perParticle, device, desc, shaderDirectory) && isEqual;
+		device.m_Capabilities.m_Tiers = tiers;
+		std::vector<u32> withWavesRows;
+		std::vector<u32> perParticleRows;
+		for (u32 step = 0; step < STEP_COUNT && isEqual; ++step)
+		{
+			std::vector<u8> withWavesBytes;
+			std::vector<u8> perParticleBytes;
+			isEqual = BeginFrame(device) && RecordParticles(withWaves, 1.0f / 60.0f, true) &&
+				RecordParticles(perParticle, 1.0f / 60.0f, true);
+			if (isEqual)
+			{
+				QueueBufferReadback(device, withWaves.m_LiveIndices, LIST_BYTES, &withWavesBytes);
+				QueueBufferReadback(device, perParticle.m_LiveIndices, LIST_BYTES, &perParticleBytes);
+			}
+			isEqual = EndFrame(device, {}, nullptr) && isEqual;
+			isEqual = isEqual && ReadSortedLiveList(withWaves, withWavesBytes, withWavesRows) &&
+				ReadSortedLiveList(perParticle, perParticleBytes, perParticleRows) && withWavesRows == perParticleRows;
+			if (!isEqual)
+			{
+				std::printf
+				(
+					"    step %u: %u live with waves, %u without\n",
+					step,
+					ParticleLiveCount(withWaves),
+					ParticleLiveCount(perParticle)
+				);
+			}
+		}
+		Check
+		(
+			isEqual && withWavesRows.size() > 100,
+			"the wave kernel keeps the live count and live list of the per-particle kernel over 100 steps"
+		);
+		DestroyParticles(withWaves);
+		DestroyParticles(perParticle);
 	}
 
 	// A table of one row more than a dispatch covers is refused before anything is grown or uploaded.
@@ -645,6 +718,7 @@ int main(int argc, char** argv)
 
 	CompareRenderedPaths(device, shaderDirectory, instanceCount);
 	CheckParticles(device, shaderDirectory);
+	CheckWaveSimulation(device, shaderDirectory);
 	CheckTooManyRowsAreRefused(device, culler, scene.m_Meshes);
 	// PRISMLAB_PLANNED_BARRIERS=1 (the *_planned test): every planned layout agreed with the backend's own tracking.
 	Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");

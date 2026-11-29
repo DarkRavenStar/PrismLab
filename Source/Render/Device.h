@@ -156,6 +156,9 @@ namespace render
 		SamplerAddressMode m_AddressV = SamplerAddressMode::REPEAT;
 		SamplerAddressMode m_AddressW = SamplerAddressMode::REPEAT;
 		bool m_UsesMips = true; // false: only mip 0 is read (a glTF minification filter without a mipmap part)
+		// A comparison sampler (HLSL SamplerComparisonState) for a sampled depth texture: SampleCmp and GatherCmp give 1 for
+		// a texel when their reference value is less than or equal to it, else 0.
+		bool m_IsComparison = false;
 	};
 
 	struct SamplerResource
@@ -216,6 +219,9 @@ namespace render
 		FLOAT3,
 		FLOAT4,
 		UINT1,
+		SHORT2_NORM, // two signed 16-bit values, read as -1 to 1
+		HALF2, // two half floats
+		UBYTE4_NORM, // four bytes, read as 0 to 1; the first byte is x
 	};
 
 	struct VertexSlot
@@ -303,7 +309,8 @@ namespace render
 		DEVICE_TIER_TIMESTAMPS = 1u << 7, // GPU timestamps: frame and scope times
 		DEVICE_TIER_PIPELINE_CACHE = 1u << 8, // VkPipelineCache loaded from and saved to disk
 		DEVICE_TIER_DEBUG_LABELS = 1u << 9, // VK_EXT_debug_utils object names and command labels
-		DEVICE_TIER_COUNT = 10,
+		DEVICE_TIER_WAVE_OPS = 1u << 10, // basic and ballot subgroup operations in compute shaders (HLSL wave functions)
+		DEVICE_TIER_COUNT = 11,
 	};
 
 	const char* GetTierName(u32 tierBit); // "bindless", "buffer-address", ...; nullptr for an unknown bit

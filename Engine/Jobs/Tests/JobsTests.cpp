@@ -2218,8 +2218,8 @@ TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
 	}
 }
 
-// Destroying the system while a running job is about to call SubmitBlocking. The destructor used to free the blocking
-// lane before it told the workers to stop, so the job read freed memory (meaningful under AddressSanitizer; the MSVC
+// Destroying the system while a running job is about to call SubmitBlocking. The destructor has to stop and join the
+// workers before it frees the blocking lane, or the job reads freed memory (meaningful under AddressSanitizer; the MSVC
 // debug heap usually crashes on it). Submitting during destruction breaks the contract and asserts; it must still be
 // safe: the late job runs and its counter reaches zero.
 TEST_CASE("JobsDestroyWhileAJobSubmitsBlockingWork")
@@ -2606,7 +2606,8 @@ TEST_CASE("JobsPolicyDefaultsAreTheMeasuredBest")
 
 TEST_CASE("JobSystemLowersLaneSizesFromAHandBuiltDesc")
 {
-	// Used to throw std::bad_alloc from `new Job[...]` (64 GB) and terminate the process.
+	// Lane sizes this large must be lowered: a `new Job[...]` of the size as written (64 GB) throws std::bad_alloc and
+	// terminates the process.
 	jobs::JobSystem system(jobs::JobSystemDesc{
 		.m_WorkerThreadCount = 2,
 		.m_BlockingThreadCount = 1000000,

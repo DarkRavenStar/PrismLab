@@ -34,5 +34,26 @@ namespace render
 		}
 
 		SortBackToFront(lists.m_BlendDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);
+		SortFrontToBack(lists.m_OpaqueDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);
+		// A graph material draws every surface with one pipeline.
+		if (usesGraphMaterial)
+		{
+			return;
+		}
+
+		// Single-sided draws before double-sided ones, each group still front to back: the two kinds of material have their own
+		// pipeline, so the opaque pass changes it once at most.
+		lists.m_SortScratch.clear();
+		for (const bool isDoubleSided : { false, true })
+		{
+			for (const u32 drawIndex : lists.m_OpaqueDraws)
+			{
+				if (materials[draws[drawIndex].m_Material].m_IsDoubleSided == isDoubleSided)
+				{
+					lists.m_SortScratch.push_back(drawIndex);
+				}
+			}
+		}
+		lists.m_OpaqueDraws.swap(lists.m_SortScratch);
 	}
 } // namespace render

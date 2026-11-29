@@ -73,6 +73,12 @@ namespace render
 				return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
 			case VertexFormat::UINT1:
 				return SDL_GPU_VERTEXELEMENTFORMAT_UINT;
+			case VertexFormat::SHORT2_NORM:
+				return SDL_GPU_VERTEXELEMENTFORMAT_SHORT2_NORM;
+			case VertexFormat::HALF2:
+				return SDL_GPU_VERTEXELEMENTFORMAT_HALF2;
+			case VertexFormat::UBYTE4_NORM:
+				return SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
 			}
 			return SDL_GPU_VERTEXELEMENTFORMAT_INVALID;
 		}
@@ -141,6 +147,7 @@ namespace render
 			{ DEVICE_TIER_TIMESTAMPS, "timestamps" },
 			{ DEVICE_TIER_PIPELINE_CACHE, "pipeline-cache" },
 			{ DEVICE_TIER_DEBUG_LABELS, "debug-labels" },
+			{ DEVICE_TIER_WAVE_OPS, "wave-ops" },
 		};
 
 		void UnmapRing(Device& device)
@@ -637,8 +644,8 @@ namespace render
 		SDL_GPUSampler* sampler = nullptr;
 		if ((isDepth && desc.m_IsSampledDepth) || desc.m_IsComputeWritable)
 		{
-			// Depth (shadow point taps, Hi-Z build) and compute-written float data (Hi-Z levels) are read with exact texel values:
-			// nearest, clamped. The shadow filter is in the shader; not every GPU filters 32-bit float.
+			// Depth (Hi-Z build) and compute-written float data (Hi-Z levels) are read with exact texel values: nearest,
+			// clamped; not every GPU filters 32-bit float. A shadow map is bound with a comparison sampler of its user.
 			SDL_GPUSamplerCreateInfo samplerInfo = {};
 			samplerInfo.min_filter = SDL_GPU_FILTER_NEAREST;
 			samplerInfo.mag_filter = SDL_GPU_FILTER_NEAREST;
@@ -1009,6 +1016,8 @@ namespace render
 		info.address_mode_v = toAddress(desc.m_AddressV);
 		info.address_mode_w = toAddress(desc.m_AddressW);
 		info.max_lod = desc.m_UsesMips ? SAMPLER_MAX_LOD : 0.0f;
+		info.enable_compare = desc.m_IsComparison;
+		info.compare_op = desc.m_IsComparison ? SDL_GPU_COMPAREOP_LESS_OR_EQUAL : SDL_GPU_COMPAREOP_INVALID;
 		SDL_GPUSampler* native = SDL_CreateGPUSampler(device.m_Native, &info);
 		if (native == nullptr)
 		{

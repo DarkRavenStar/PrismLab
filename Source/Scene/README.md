@@ -75,11 +75,12 @@ It reads one data-oriented index, the `HierarchyOrderSingleton` singleton ([Enti
 - `m_ParentSlot` gives each slot its parent's slot.
 - `m_BandStarts` splits the slots into depth bands.
 - `m_World`, `m_Changed` and `m_IsShown` hold each slot's result, so a child reads its parent's matrix from a dense array instead of through a handle.
+- `m_LocalDirty` holds each slot's dirty flag, so the pass finds a clean slot without reaching its entity.
 
 The index is rebuilt only after a create, a reparent or a destroy: one counting pass over `ParentComponent` and one breadth-first walk from the roots.
-A transform edit only records the first band that has work.
+A transform edit only marks its slot dirty and records the first band that has work.
 The pass then walks the bands in order from that band.
-A clean object whose parent did not move keeps its matrix.
+A clean object whose parent did not move keeps its matrix, and its components are touched only to clear the changed flag of the last pass.
 Every other object computes parent world times local and writes its `WorldTransformComponent` and `TransformStateComponent`.
 
 Inside one band no slot reads another, so a band can be split across jobs.

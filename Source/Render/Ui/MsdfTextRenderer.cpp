@@ -124,7 +124,7 @@ namespace render
 		pipeline.m_Attributes[2] =
 		{ .m_Location = VERTEX_LOCATION_COLOR,
 									 .m_Slot = 0,
-									 .m_Format = VertexFormat::UINT1,
+									 .m_Format = VertexFormat::UBYTE4_NORM,
 									 .m_Offset = offsetof(ui::TextVertex, m_Color) };
 		pipeline.m_ColorFormat = targetFormat;
 		pipeline.m_DepthFormat = TextureFormat::NONE;

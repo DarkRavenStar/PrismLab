@@ -40,7 +40,8 @@ struct FrameConstantsFragment
 [[vk::combinedImageSampler]] Texture2D g_BrdfLut : register(t6, space2);
 [[vk::combinedImageSampler]] SamplerState g_BrdfLutSampler : register(s6, space2);
 [[vk::combinedImageSampler]] Texture2D<float> g_ShadowMap : register(t7, space2);
-[[vk::combinedImageSampler]] SamplerState g_ShadowMapSampler : register(s7, space2);
+// Nearest, clamped, less or equal (SamplerDesc::m_IsComparison).
+[[vk::combinedImageSampler]] SamplerComparisonState g_ShadowMapSampler : register(s7, space2);
 
 float3 IrradianceFromSh(float3 n)
 {
@@ -68,7 +69,8 @@ float3 ToDisplay(float3 linearColor)
 }
 
 // Fraction of the light that reaches worldPosition through the shadow map: the receiver is moved along its normal (more at
-// grazing angles) and compared with a (2r+1)^2 box of point taps. 1 outside the map or when no shadow map is valid.
+// grazing angles) and compared with a (2r+1)^2 box of texels, four texels per gather. 1 outside the map or when no shadow
+// map is valid.
 float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 {
     if (g_Frame.shadowParameters.w < 0.5)
@@ -85,17 +87,26 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
         return 1.0;
     }
     const int radius = (int)g_Frame.lightInfo.y;
+    // The texel the receiver falls into, in whole texels: the box is centred on it.
+    const float2 centerTexel = floor(uv / g_Frame.shadowParameters.z);
     float lit = 0.0;
-    for (int y = -radius; y <= radius; ++y)
+    // A gather compares the four texels of a 2 x 2 block. radius + 1 blocks per axis cover one texel more than the box is
+    // wide, so the last column and the last row of blocks count only their first texels: every texel of the box counts once.
+    for (int y = -radius; y <= radius; y += 2)
     {
-        for (int x = -radius; x <= radius; ++x)
+        const float hasSecondRow = y < radius ? 1.0 : 0.0;
+        for (int x = -radius; x <= radius; x += 2)
         {
-            const float stored = g_ShadowMap.SampleLevel(g_ShadowMapSampler, uv + float2(x, y) * g_Frame.shadowParameters.z, 0);
-            lit += receiverDepth <= stored ? 1.0 : 0.0;
+            const float hasSecondColumn = x < radius ? 1.0 : 0.0;
+            // The corner the four texels share: half a texel from each of their centres, so rounding cannot pick others.
+            const float2 corner = (centerTexel + float2(x, y) + 1.0) * g_Frame.shadowParameters.z;
+            const float4 passed = g_ShadowMap.GatherCmpRed(g_ShadowMapSampler, corner, receiverDepth);
+            // Gather order as (column, row) of the block: x (0, 1), y (1, 1), z (1, 0), w (0, 0).
+            lit += dot(passed, float4(hasSecondRow, hasSecondColumn * hasSecondRow, hasSecondColumn, 1.0));
         }
     }
-    const float taps = (float)((2 * radius + 1) * (2 * radius + 1));
-    return lit / taps;
+    const float texelCount = (float)((2 * radius + 1) * (2 * radius + 1));
+    return lit / texelCount;
 }
 
 // Everything the lighting needs about one surface point. Reflectance of the dielectric part is given per channel (f0) and for

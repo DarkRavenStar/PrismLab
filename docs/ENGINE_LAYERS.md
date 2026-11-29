@@ -217,7 +217,7 @@ The GPU half is one device API over two backends: native Vulkan 1.3 and SDL GPU 
 render::Device device;
 render::CreateDevice(device, {});                        // native Vulkan when its probe passes, else SDL GPU
 render::ShaderBlobs blobs;
-render::LoadShaderBlobs("<program folder>/shaders", blobs);
+render::LoadShaderBlobs("<program folder>/shaders", render::UsesSpirvShaders(device), blobs);
 render::MaterialPreview preview;
 render::RenderContext renderContext{ .m_Jobs = &jobSystem };   // the application's job system
 render::CreateMaterialPreview(preview, device, blobs, 256, renderContext);

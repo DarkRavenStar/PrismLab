@@ -1,8 +1,10 @@
 // Source/Render/Occlusion.h
 // Hi-Z occlusion culling, the host-free part: the depth pyramid layout, the projection of a bounding sphere to a screen
-// rectangle with its nearest depth, the pyramid level choice, and a CPU reference of the whole test. The compute kernels in
-// Shaders/Cull.hlsl (CSCount, CSHistory) and Shaders/Hiz.hlsl (CSBuildLevel) follow these functions line by line;
-// Tests/OcclusionTests.cpp checks the maths here, Tests/GpuCullTest.cpp checks that the GPU result is conservative.
+// rectangle with its nearest depth, the pyramid level choice, and a CPU reference of the whole test. The compute kernels follow
+// these functions: Shaders/Cull.hlsl (CSCount, CSHistory) line by line, Shaders/Hiz.hlsl (CSBuildLevel) with one gather per
+// 2 x 2 block of BuildHizPyramid.
+// Tests/OcclusionTests.cpp checks the maths here; Tests/OcclusionGpuTest.cpp compares the GPU's pyramid with this one byte for
+// byte and checks that GPU culling is conservative.
 //
 // The pyramid: level 0 is half the depth resolution (each texel holds the FARTHEST depth of a 2x2 block of the depth buffer),
 // level n + 1 holds the farthest depth of 2x2 texels of level n, down to a 1x1 level. One texel of level n therefore covers

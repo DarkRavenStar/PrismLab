@@ -163,17 +163,36 @@ namespace render
 		std::snprintf(out, size, "%sshaders", base ? base : "./");
 	}
 
-	bool LoadShaderBlobs(const char* directory, ShaderBlobs& blobs)
+	bool LoadShaderBlobs(const char* directory, bool usesSpirv, ShaderBlobs& blobs)
 	{
-		const bool ok = ReadShaderBlob(directory, "Forward.VSMain.spv", blobs.m_VertexSpirv) &&
-			ReadShaderBlob(directory, "Forward.VSMain.dxil", blobs.m_VertexDxil) &&
-			ReadShaderBlob(directory, "Forward.PSMain.spv", blobs.m_FragmentSpirv) &&
-			ReadShaderBlob(directory, "Forward.PSMain.dxil", blobs.m_FragmentDxil);
+		blobs = ShaderBlobs{};
+		const bool ok =
+			ReadShaderBlobForBackend
+			(
+				directory,
+				"Forward",
+				"VSMain",
+				usesSpirv,
+				blobs.m_VertexSpirv,
+				blobs.m_VertexDxil
+			) &&
+			ReadShaderBlobForBackend
+			(
+				directory,
+				"Forward",
+				"PSMain",
+				usesSpirv,
+				blobs.m_FragmentSpirv,
+				blobs.m_FragmentDxil
+			);
 		// Optional: only the native Vulkan backend with the bindless tier uses them.
-		ReadShaderBlob(directory, "ForwardBindless.VSBindlessHeap.spv", blobs.m_BindlessHeapVertexSpirv);
-		ReadShaderBlob(directory, "ForwardBindless.PSBindlessHeap.spv", blobs.m_BindlessHeapFragmentSpirv);
-		ReadShaderBlob(directory, "ForwardBindless.VSBindlessAddress.spv", blobs.m_BindlessAddressVertexSpirv);
-		ReadShaderBlob(directory, "ForwardBindless.PSBindlessAddress.spv", blobs.m_BindlessAddressFragmentSpirv);
+		if (usesSpirv)
+		{
+			ReadShaderBlob(directory, "ForwardBindless.VSBindlessHeap.spv", blobs.m_BindlessHeapVertexSpirv);
+			ReadShaderBlob(directory, "ForwardBindless.PSBindlessHeap.spv", blobs.m_BindlessHeapFragmentSpirv);
+			ReadShaderBlob(directory, "ForwardBindless.VSBindlessAddress.spv", blobs.m_BindlessAddressVertexSpirv);
+			ReadShaderBlob(directory, "ForwardBindless.PSBindlessAddress.spv", blobs.m_BindlessAddressFragmentSpirv);
+		}
 		if (!ok)
 		{
 			CORE_LOG_WARNING

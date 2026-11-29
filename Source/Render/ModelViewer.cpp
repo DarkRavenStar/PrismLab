@@ -11,6 +11,7 @@
 
 #include "SDL3/SDL.h"
 
+#include "PackedVertex.h"
 #include "ShaderBlobs.h"
 #include "TextureCache.h"
 #include "TextureUpload.h"
@@ -70,15 +71,9 @@ namespace render
 		static_assert(PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == SAMPLER_SLOT_FIRST_EXTENSION);
 		static_assert(PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) + 1 == PBR_MODEL_SAMPLER_COUNT);
 		constexpr u32 FRAGMENT_UNIFORM_COUNT_MODEL = 2; // frame constants, material constants
-		constexpr u32 SECOND_UV_STREAM_STRIDE = MODEL_SECOND_UV_FLOATS * sizeof(f32);
-		constexpr u32 VERTEX_SLOT_SECOND_UV = 1;
 		constexpr u32 VERTEX_LOCATION_SECOND_UV = 3;
-		constexpr u32 VERTEX_SLOT_TANGENT = 2;
 		constexpr u32 VERTEX_LOCATION_TANGENT = 4;
-		constexpr u32 TANGENT_STREAM_STRIDE = MODEL_TANGENT_FLOATS * sizeof(f32);
-		constexpr u32 MODEL_VERTEX_STREAM_COUNT = 3; // vertices, second UV set, tangents
 
-		// The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: stream 0 is Vertex, stream 1 the second UV set.
 		// Destroys every object of a graph-material set (null handles are skipped by the device).
 		void DestroyGraphMaterialPipelines(Device& device, const GraphMaterialPipelines& pipelines)
 		{
@@ -87,68 +82,38 @@ namespace render
 			DestroyShader(device, pipelines.m_FragmentShader);
 		}
 
+		// The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: one stream of PackedVertex, the
+		// attributes at the locations of VertexInput in Shaders/Pbr.hlsl.
 		void FillModelVertexLayout(GraphicsPipelineDesc& desc)
 		{
-			desc.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
-			desc.m_Slots[VERTEX_SLOT_SECOND_UV] = { .m_Stride = SECOND_UV_STREAM_STRIDE, .m_IsPerInstance = false };
-			desc.m_Slots[VERTEX_SLOT_TANGENT] = { .m_Stride = TANGENT_STREAM_STRIDE, .m_IsPerInstance = false };
-			desc.m_SlotCount = MODEL_VERTEX_STREAM_COUNT;
+			desc.m_Slots[0] = { .m_Stride = sizeof(PackedVertex), .m_IsPerInstance = false };
+			desc.m_SlotCount = 1;
 			desc.m_Attributes[0] =
 			{ .m_Location = 0,
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::FLOAT3,
-									 .m_Offset = offsetof(Vertex, m_Position) };
+									 .m_Offset = offsetof(PackedVertex, m_Position) };
 			desc.m_Attributes[1] =
 			{ .m_Location = 1,
 									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT3,
-									 .m_Offset = offsetof(Vertex, m_Normal) };
+									 .m_Format = VertexFormat::SHORT2_NORM,
+									 .m_Offset = offsetof(PackedVertex, m_Normal) };
 			desc.m_Attributes[2] =
 			{ .m_Location = 2,
 									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT2,
-									 .m_Offset = offsetof(Vertex, m_Uv) };
+									 .m_Format = VertexFormat::HALF2,
+									 .m_Offset = offsetof(PackedVertex, m_Uv0) };
 			desc.m_Attributes[3] =
 			{ .m_Location = VERTEX_LOCATION_SECOND_UV,
-									 .m_Slot = VERTEX_SLOT_SECOND_UV,
-									 .m_Format = VertexFormat::FLOAT2,
-									 .m_Offset = 0 };
+									 .m_Slot = 0,
+									 .m_Format = VertexFormat::HALF2,
+									 .m_Offset = offsetof(PackedVertex, m_Uv1) };
 			desc.m_Attributes[4] =
 			{ .m_Location = VERTEX_LOCATION_TANGENT,
-									 .m_Slot = VERTEX_SLOT_TANGENT,
-									 .m_Format = VertexFormat::FLOAT4,
-									 .m_Offset = 0 };
+									 .m_Slot = 0,
+									 .m_Format = VertexFormat::SHORT2_NORM,
+									 .m_Offset = offsetof(PackedVertex, m_Tangent) };
 			desc.m_AttributeCount = 5;
-		}
-
-		// Binds the three vertex streams where a primitive's vertices start, unless `bound` says they are bound already. The draw
-		// then uses base vertex 0, because a base vertex would move every stream alike. A stream the primitive does not have is
-		// the shared zero stream.
-		void BindModelVertexStreams(
-			Device& device,
-			const ModelViewer& viewer,
-			const PrimitiveStreamSlice& slice,
-			const PrimitiveStreamSlice*& bound
-		)
-		{
-			if (bound != nullptr && *bound == slice)
-			{
-				return;
-			}
-			const BufferHandle buffers[MODEL_VERTEX_STREAM_COUNT] =
-			{
-				viewer.m_Vertices,
-				slice.m_HasSecondUv ? viewer.m_SecondUvs : viewer.m_ZeroStream,
-				slice.m_HasTangents ? viewer.m_TangentStream : viewer.m_ZeroStream,
-			};
-			const u32 byteOffsets[MODEL_VERTEX_STREAM_COUNT] =
-			{
-				slice.m_VertexOffset,
-				slice.m_SecondUvOffset,
-				slice.m_TangentOffset,
-			};
-			BindVertexBuffers(device, 0, buffers, MODEL_VERTEX_STREAM_COUNT, byteOffsets);
-			bound = &slice;
 		}
 
 		SamplerAddressMode ToDevice(SamplerWrap wrap)
@@ -381,14 +346,8 @@ namespace render
 			viewer.m_ModelTextures.clear();
 			DestroyBuffer(device, viewer.m_Vertices);
 			DestroyBuffer(device, viewer.m_Indices);
-			DestroyBuffer(device, viewer.m_SecondUvs);
-			DestroyBuffer(device, viewer.m_TangentStream);
-			DestroyBuffer(device, viewer.m_ZeroStream);
-			viewer.m_ZeroStream = {};
-			viewer.m_TangentStream = {};
 			viewer.m_Vertices = {};
 			viewer.m_Indices = {};
-			viewer.m_SecondUvs = {};
 			for (const SamplerHandle sampler : viewer.m_Samplers)
 			{
 				DestroySampler(device, sampler);
@@ -469,6 +428,19 @@ namespace render
 			  .m_Format = TextureFormat::D32F,
 			  .m_IsSampledDepth = true }
 		);
+		viewer.m_ShadowSampler = CreateSampler
+		(
+			device,
+			{ .m_DebugName = "ViewerShadowCompare",
+			  .m_MinFilter = SamplerFilterMode::NEAREST,
+			  .m_MagFilter = SamplerFilterMode::NEAREST,
+			  .m_MipFilter = SamplerFilterMode::NEAREST,
+			  .m_AddressU = SamplerAddressMode::CLAMP_TO_EDGE,
+			  .m_AddressV = SamplerAddressMode::CLAMP_TO_EDGE,
+			  .m_AddressW = SamplerAddressMode::CLAMP_TO_EDGE,
+			  .m_UsesMips = false,
+			  .m_IsComparison = true }
+		);
 		viewer.m_ModelPipeline = CreateGraphicsPipeline(device, modelPipeline);
 		modelPipeline.m_DebugName = "pbr model double sided";
 		modelPipeline.m_IsBackFaceCullingEnabled = false;
@@ -498,6 +470,7 @@ namespace render
 			!core::IsNullHandle(viewer.m_ModelPipelineDoubleSided) &&
 			!core::IsNullHandle(viewer.m_BackgroundPipeline) && !core::IsNullHandle(viewer.m_ColorTarget) &&
 			!core::IsNullHandle(viewer.m_ShadowPipeline) && !core::IsNullHandle(viewer.m_ShadowMap) &&
+			!core::IsNullHandle(viewer.m_ShadowSampler) &&
 			!core::IsNullHandle(viewer.m_ShadowMaskPipeline) && !core::IsNullHandle(viewer.m_BlendPipeline) &&
 			!core::IsNullHandle(viewer.m_BlendPipelineDoubleSided);
 		if (!ok)
@@ -519,6 +492,7 @@ namespace render
 			DestroyTexture(device, viewer.m_DefaultNormal);
 			DestroyTexture(device, viewer.m_ColorTarget);
 			DestroyTexture(device, viewer.m_ShadowMap);
+			DestroySampler(device, viewer.m_ShadowSampler);
 			DestroyGraphicsPipeline(device, viewer.m_ShadowPipeline);
 			DestroyShader(device, viewer.m_ShadowVertexShader);
 			DestroyShader(device, viewer.m_ShadowFragmentShader);
@@ -573,18 +547,17 @@ namespace render
 		{
 			return false;
 		}
-		// One index buffer for all primitives, and their vertices back to back in the vertex streams (the second UV set and the
-		// tangents only where a primitive has them); each primitive remembers its slices.
-		const ModelVertexStreams streams = BuildModelVertexStreams(model);
+		// One index buffer and one vertex buffer for all primitives; each primitive remembers its first index and vertex.
+		const PackedModelVertices packed = PackModelVertices(model);
 		std::vector<u32> indices;
 		std::vector<ViewerDraw> primitiveSlices(model.m_Primitives.size());
-		// Indices are relative to their primitive's slices: the largest primitive decides the whole buffer's type.
+		// Indices count from their primitive's first vertex: the largest primitive decides the whole buffer's type.
 		size_t largestVertexCount = 0;
 		for (size_t p = 0; p < model.m_Primitives.size(); ++p)
 		{
 			const MeshGeometry& mesh = model.m_Primitives[p].m_Mesh;
 			largestVertexCount = std::max(largestVertexCount, mesh.m_Vertices.size());
-			primitiveSlices[p].m_Streams = streams.m_Slices[p];
+			primitiveSlices[p].m_BaseVertex = static_cast<i32>(packed.m_BaseVertices[p]);
 			primitiveSlices[p].m_FirstIndex = static_cast<u32>(indices.size());
 			primitiveSlices[p].m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
 			indices.insert(indices.end(), mesh.m_Indices.begin(), mesh.m_Indices.end());
@@ -603,16 +576,16 @@ namespace render
 			}
 		}
 		viewer.m_IndexType = ChooseIndexType(largestVertexCount);
-		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated. The other vertex streams
-		// (second UV set, tangents, zeros) are never larger than the vertex stream.
-		const u64 largestStreamBytes = std::max({ static_cast<u64>(streams.m_Vertices.size()) * sizeof(Vertex),
-												  static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType) });
-		if (largestStreamBytes > UINT32_MAX)
+		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated.
+		const u64 vertexBytes = static_cast<u64>(packed.m_Vertices.size()) * sizeof(PackedVertex);
+		const u64 largestBufferBytes =
+			std::max(vertexBytes, static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType));
+		if (largestBufferBytes > UINT32_MAX)
 		{
 			CORE_LOG_ERROR
 			(
 				"render: the model needs a %llu-byte buffer, more than a buffer can hold",
-				static_cast<unsigned long long>(largestStreamBytes)
+				static_cast<unsigned long long>(largestBufferBytes)
 			);
 			return false;
 		}
@@ -620,7 +593,7 @@ namespace render
 		(
 			device,
 			{ .m_DebugName = "ViewerVertices",
-			  .m_Size = static_cast<u32>(streams.m_Vertices.size() * sizeof(Vertex)),
+			  .m_Size = static_cast<u32>(vertexBytes),
 			  .m_Usage = BUFFER_USAGE_VERTEX }
 		);
 		viewer.m_Indices = CreateBuffer
@@ -630,60 +603,12 @@ namespace render
 			  .m_Size = static_cast<u32>(indices.size() * IndexBytes(viewer.m_IndexType)),
 			  .m_Usage = BUFFER_USAGE_INDEX }
 		);
-		// A stream no primitive needs gets no buffer (its size would be 0); no draw binds it.
-		const u32 secondUvBytes = static_cast<u32>(streams.m_SecondUvs.size() * sizeof(f32));
-		const u32 tangentBytes = static_cast<u32>(streams.m_Tangents.size() * sizeof(f32));
-		const u32 zeroBytes = static_cast<u32>(streams.m_ZeroStreamBytes);
-		if (secondUvBytes != 0)
-		{
-			viewer.m_SecondUvs = CreateBuffer
-			(
-				device,
-				{ .m_DebugName = "ViewerSecondUvs", .m_Size = secondUvBytes, .m_Usage = BUFFER_USAGE_VERTEX }
-			);
-		}
-		if (tangentBytes != 0)
-		{
-			viewer.m_TangentStream = CreateBuffer
-			(
-				device,
-				{ .m_DebugName = "ViewerTangents", .m_Size = tangentBytes, .m_Usage = BUFFER_USAGE_VERTEX }
-			);
-		}
-		if (zeroBytes != 0)
-		{
-			viewer.m_ZeroStream = CreateBuffer
-			(
-				device,
-				{ .m_DebugName = "ViewerZeroStream", .m_Size = zeroBytes, .m_Usage = BUFFER_USAGE_VERTEX }
-			);
-		}
 		const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
 		if (!BeginFrame(device))
 		{
 			return false;
 		}
-		if (secondUvBytes != 0)
-		{
-			UploadToBuffer(device, viewer.m_SecondUvs, 0, streams.m_SecondUvs.data(), secondUvBytes);
-		}
-		if (tangentBytes != 0)
-		{
-			UploadToBuffer(device, viewer.m_TangentStream, 0, streams.m_Tangents.data(), tangentBytes);
-		}
-		if (zeroBytes != 0)
-		{
-			const std::vector<u8> zeros(zeroBytes, 0);
-			UploadToBuffer(device, viewer.m_ZeroStream, 0, zeros.data(), zeroBytes);
-		}
-		UploadToBuffer
-		(
-			device,
-			viewer.m_Vertices,
-			0,
-			streams.m_Vertices.data(),
-			static_cast<u32>(streams.m_Vertices.size() * sizeof(Vertex))
-		);
+		UploadToBuffer(device, viewer.m_Vertices, 0, packed.m_Vertices.data(), static_cast<u32>(vertexBytes));
 		const std::vector<u8> indexBytes = PackIndices(indices, viewer.m_IndexType);
 		UploadToBuffer(device, viewer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size()));
 		// The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
@@ -1336,12 +1261,12 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				[&](const FrameGraphPassContext&)
 				{
 					BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
+					BindVertexBuffers(device, 0, &viewer.m_Vertices, 1);
 					ViewConstantsVertex shadowView = {};
 					shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
 					bool isMaskPipelineBound = false;
 					bool isAnyPipelineBound = false;
 					u32 boundMaterial = NO_BOUND_MATERIAL; // of the masked draws
-					const PrimitiveStreamSlice* boundStreams = nullptr;
 					for (const ViewerDraw& draw : viewer.m_Draws)
 					{
 						if (!draw.m_IsVisible || draw.m_IndexCount == 0)
@@ -1399,8 +1324,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							const SamplerHandle sampler = viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]];
 							BindFragmentTextures(device, 0, &base, &sampler, 1);
 						}
-						BindModelVertexStreams(device, viewer, draw.m_Streams, boundStreams);
-						DrawIndexed(device, draw.m_IndexCount, 1, draw.m_FirstIndex, 0, 0);
+						DrawIndexed(device, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
 					}
 				}
 			);
@@ -1412,11 +1336,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		const f32 lodPixelsPerWorldUnit =
 			static_cast<f32>(viewer.m_Height) / (2.0f * std::tan(view.m_FieldOfView * 0.5f));
 
-		const auto fillEnvironment = [&](TextureHandle* bindings)
+		// The shadow map alone needs a sampler of the viewer; the other slots keep what `samplers` holds.
+		const auto fillEnvironment = [&](TextureHandle* bindings, SamplerHandle* samplers)
 		{
 			bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_SpecularCube;
 			bindings[SAMPLER_SLOT_BRDF] = viewer.m_BrdfLut;
 			bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
+			samplers[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowSampler;
 		};
 		// Records the draws of `order`: model materials (constants, 13 textures with their own samplers) or the graph material.
 		// The frame data goes in once per pipeline bind, a model material only when a draw has another one than the draw
@@ -1425,7 +1351,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)
 		{
 			BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
-			const PrimitiveStreamSlice* boundStreams = nullptr;
+			BindVertexBuffers(device, 0, &viewer.m_Vertices, 1);
 			// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
 			// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
 			const bool graphDraw = usesGraphMaterial;
@@ -1441,6 +1367,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			u32 boundMaterial = NO_BOUND_MATERIAL;
 			// Every draw of a graph material samples the same textures: its slots that hold one, white in the others.
 			TextureHandle graphBindings[VIEWER_TEXTURE_SLOT_COUNT];
+			SamplerHandle graphSamplers[VIEWER_TEXTURE_SLOT_COUNT] = {};
 			if (graphDraw)
 			{
 				for (u32 slot = 0; slot < PBR_CORE_TEXTURE_COUNT; ++slot)
@@ -1449,7 +1376,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 						core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) != nullptr;
 					graphBindings[slot] = hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
 				}
-				fillEnvironment(graphBindings);
+				fillEnvironment(graphBindings, graphSamplers);
 			}
 
 			BindGraphicsPipeline(device, singleSided);
@@ -1495,7 +1422,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							viewer.m_GraphParameters.data(),
 							static_cast<u32>(viewer.m_GraphParameters.size() * sizeof(f32))
 						);
-						BindFragmentTextures(device, 0, graphBindings, VIEWER_TEXTURE_SLOT_COUNT);
+						BindFragmentTextures(device, 0, graphBindings, graphSamplers, VIEWER_TEXTURE_SLOT_COUNT);
 					}
 					pipelineChanged = false;
 				}
@@ -1507,7 +1434,6 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				);
 				std::memcpy(viewConstants.m_NormalRows, draw.m_NormalRows, sizeof viewConstants.m_NormalRows);
 				PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
-				BindModelVertexStreams(device, viewer, draw.m_Streams, boundStreams);
 				if (!graphDraw && draw.m_Material != boundMaterial)
 				{
 					boundMaterial = draw.m_Material;
@@ -1519,17 +1445,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 						sizeof material.m_Constants
 					);
 					TextureHandle bindings[PBR_MODEL_SAMPLER_COUNT];
-					SamplerHandle
-						samplers[PBR_MODEL_SAMPLER_COUNT] = {}; // the environment keeps the textures' own samplers
+					SamplerHandle samplers[PBR_MODEL_SAMPLER_COUNT] = {}; // an empty one: the texture's own sampler
 					for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 					{
 						bindings[PbrRegisterOfSlot(slot)] = material.m_Textures[slot];
 						samplers[PbrRegisterOfSlot(slot)] = viewer.m_Samplers[material.m_Samplers[slot]];
 					}
-					fillEnvironment(bindings);
+					fillEnvironment(bindings, samplers);
 					BindFragmentTextures(device, 0, bindings, samplers, PBR_MODEL_SAMPLER_COUNT);
 				}
-				DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, 0, 0);
+				DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
 			}
 		};
 
@@ -1572,12 +1497,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					{
 						bindings[slot] = viewer.m_DefaultWhite;
 					}
-					fillEnvironment(bindings);
+					SamplerHandle samplers[VIEWER_TEXTURE_SLOT_COUNT] = {};
+					fillEnvironment(bindings, samplers);
 					BindGraphicsPipeline(device, viewer.m_BackgroundPipeline);
 					// Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
 					PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
 					PushFragmentUniforms(device, FRAGMENT_UNIFORM_SLOT_FRAME, &frameConstants, sizeof frameConstants);
-					BindFragmentTextures(device, 0, bindings, VIEWER_TEXTURE_SLOT_COUNT);
+					BindFragmentTextures(device, 0, bindings, samplers, VIEWER_TEXTURE_SLOT_COUNT);
 					Draw(device, 3, 1, 0, 0);
 				}
 				// 2. The opaque and alpha-masked instances: one indexed draw per instance.
