@@ -31,7 +31,7 @@
 // attributes as the macro form (`Serialize = true` stores key `Serialize`, value `true`); Skip, Transient and
 // Type = "Alias" map onto the macro flags `skip`, `transient` and `type = Alias`. Grammar and rules: tools/metagen/README.md.
 // entity store components are not tagged here: they carry the markers ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON()
-// (Engine/Entity/ComponentCategory.h), whose arguments are the designators of meta::Struct below.
+// (Engine/Entities/ComponentCategory.h), whose arguments are the designators of meta::Struct below.
 #pragma once
 
 #define META_STRUCT(...)

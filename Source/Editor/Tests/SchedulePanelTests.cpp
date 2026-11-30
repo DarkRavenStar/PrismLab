@@ -6,8 +6,8 @@
 
 #include "doctest/doctest.h"
 
-#include "Entity/EntityComponentStore.h"
-#include "Entity/SystemRaw.h"
+#include "Entities/EntityComponentStore.h"
+#include "Entities/SystemRaw.h"
 #include "Editor/SchedulePanel.h"
 #include "Jobs/JobSystem.h"
 

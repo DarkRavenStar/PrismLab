@@ -10,7 +10,7 @@
 #include "Platform/FileWrite.h"
 #include "Reflect/Json.h"
 #if defined(PRISMLAB_WITH_ENTITIES)
-#include "Entity/ReflectedFieldTypes.h"
+#include "Entities/ReflectedFieldTypes.h"
 #endif
 
 REFLECT_DECLARE_MODULE(prismlab_scene);

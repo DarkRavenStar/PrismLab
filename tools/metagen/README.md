@@ -59,7 +59,7 @@ struct Light
 
 ## entity store markers (`ENTITIES_COMPONENT()`, `ENTITIES_TAG()`, `ENTITIES_SINGLETON()`)
 
-An entity store type is marked by an empty macro on the line above it ([Engine/Entity/ComponentCategory.h](../../Engine/Entity/ComponentCategory.h)); metagen reads the word, the compiler sees nothing, and the struct stays an aggregate.
+An entity store type is marked by an empty macro on the line above it ([Engine/Entities/ComponentCategory.h](../../Engine/Entities/ComponentCategory.h)); metagen reads the word, the compiler sees nothing, and the struct stays an aggregate.
 
 ```cpp
 ENTITIES_COMPONENT(.Inspect = true)          // the arguments are meta::Struct designators, type-checked like a comment tag
@@ -80,14 +80,14 @@ struct FixedTimeSingleton { f32 m_Delta = 1.0f / 60.0f; };
 
 ### The creation lint (`--lint-components`)
 
-`metagen --lint-components --marked <header>... [--creation-call <name>...] [--stamp <file>] <files...>` checks that marked types are created only as designated values handed to a creation call ([src/LintComponents.cpp](src/LintComponents.cpp); the rule and the findings: [Engine/Entity/README.md](../../Engine/Entity/README.md), "Creating components").
+`metagen --lint-components --marked <header>... [--creation-call <name>...] [--stamp <file>] <files...>` checks that marked types are created only as designated values handed to a creation call ([src/LintComponents.cpp](src/LintComponents.cpp); the rule and the findings: [Engine/Entities/README.md](../../Engine/Entities/README.md), "Creating components").
 It parses the marked headers for the types, tokenizes each file, and follows namespaces and `using namespace` lines, so a test-local `ProbeComponent` is not the marked `scene::ProbeComponent`.
 CMake: `metagen_component_lint(<name> MARKED <headers> FILES <files> [CREATION_CALLS <names>])` ([Engine/Reflect/Cmake/Metagen.cmake](../../Engine/Reflect/Cmake/Metagen.cmake)), a target built with `ALL` that fails the build with `file:line:col: error: ... [rule]`.
 
 ## Systems (`//[[meta::system]]`)
 
-An entity store system is a free function; its parameter types declare its access ([Engine/Entity/README.md](../../Engine/Entity/README.md), "Registering and scheduling").
-metagen turns a tagged system into the code `entities::AddSystem<&fn>` would instantiate, as plain text: one chunk function, one table of parameters and one constant row registered by `entities::AddSystemRow` ([Engine/Entity/SystemRaw.h](../../Engine/Entity/SystemRaw.h)).
+An entity store system is a free function; its parameter types declare its access ([Engine/Entities/README.md](../../Engine/Entities/README.md), "Registering and scheduling").
+metagen turns a tagged system into the code `entities::AddSystem<&fn>` would instantiate, as plain text: one chunk function, one table of parameters and one constant row registered by `entities::AddSystemRow` ([Engine/Entities/SystemRaw.h](../../Engine/Entities/SystemRaw.h)).
 
 ```cpp
 // Source/Scene/Entity/EntitySystems.cpp (listed under SYSTEMS)
@@ -106,7 +106,7 @@ What metagen reads, and what it leaves to the compiler:
 - The tag's designators: `Name`, `Stage`, `After`, `Before`, `ForceSerial`, `ChunkRows`, `Parallel` (`AUTO` / `ALWAYS` / `NEVER`), `Exclusive`, `Unused`, and for row systems `AccessStruct`, `Write`, `Read`, `Has`, `Without`, `OptRead`, `OptWrite`, `OptHas`, `Add`, `Remove`, `Destroy`, `WriteSingleton`, `ReadSingleton` (below). An unknown designator is an error. The values are pasted into the generated constant row (`entities::RawSystemRow`) as written, inside the system's namespace, so a wrong value type is a compile error on the generated line and a constant (`STAGE_EXTRACT`) works; name and stage must be string constants, not `std::string` expressions.
 - The function: `[static|inline] void Name(parameters) [noexcept]`, a body or `;`, at namespace scope, an anonymous namespace allowed.
 - Each parameter's kind from its spelling: `entities::Entity<...>`, `Query<...>`, `ArchetypeView<...>`, `ChunkColumns<...>`, `WorldView<...>` (by value or `const&`), `entities::Commands`, and anything else as a resource, which must be `R&` (write) or `const R&` (read).
-- Not the contents of `Access<...>`: the generated table asks the compiler for the rows (`Definition::ComponentRows()`, a `constexpr` array per distinct `Access` in [Engine/Entity/Access.h](../../Engine/Entity/Access.h)), so ids, names, modes and tags come from the types themselves and cannot drift.
+- Not the contents of `Access<...>`: the generated table asks the compiler for the rows (`Definition::ComponentRows()`, a `constexpr` array per distinct `Access` in [Engine/Entities/Access.h](../../Engine/Entities/Access.h)), so ids, names, modes and tags come from the types themselves and cannot drift.
 - Errors, each with file and line: a function template, an alias as a parameter type (metagen cannot see through it), a return type other than `void`, a pointer or `&&` parameter, two iterated parameters, a tag inside a type, a system tag in a `HEADERS` input, a reflected type in a `SYSTEMS` input.
 
 What it writes:
@@ -123,12 +123,12 @@ Row systems (a switch per system): with `.AccessStruct = true` the system takes 
 A group exists only when the system lists something for it, so an undeclared access is a plain missing-member compile error on the call line.
 `.Add`, `.Remove` and `.Destroy` make the generated system a command writer (a `COMMANDS` parameter in its `RawParam` table, so the schedule flushes its buffer at the stage's sync point); they add no query entry.
 metagen writes the struct into `<stem>.access.inl` (every `SYSTEMS` input gets one, so CMake knows the name; the input includes it before its systems), with a `static_assert` on the category of each listed type, and the chunk function into `<stem>.systems.inl`: constant access rows (`constexpr entities::RawComponentAccess ACCESS_<name>[]`), one `ResolveColumnsRaw`, and a row loop that makes the `<Name>Row` from the column pointers and calls the system.
-Apart from per-type id helpers, the only templates instantiated are `CommandBuffer::AddInPlace<T>` and `Remove<T>` for `.Add` and `.Remove` entries; what it does not declare is not a member ([Engine/Entity/README.md](../../Engine/Entity/README.md), "Row systems").
+Apart from per-type id helpers, the only templates instantiated are `CommandBuffer::AddInPlace<T>` and `Remove<T>` for `.Add` and `.Remove` entries; what it does not declare is not a member ([Engine/Entities/README.md](../../Engine/Entities/README.md), "Row systems").
 The member name is the type's last name without its `Component`, `Singleton` or `Tag` suffix; a type without a suffix is spelled through an alias (`<Name>Row_<Member>`), because a class may not redeclare a name it already used.
 Errors: the lists without the switch, a parameter other than `const <Name>Row&`, no component in `.Write` / `.Read` / `.Has`, `.Destroy` other than `true`, a type listed twice in the query lists, the structural lists or the singleton lists, two types that give one member name in one of those.
 The checks across systems (below) read `.OptWrite` as a write, `.OptRead` as a read, and `.Add` / `.Remove` only for the unknown-name check (PL0003): staged changes are ordered by the flush and never race.
-The helpers are out-of-line functions of `Engine/Entity/SystemRaw.cpp`, so a system compiles only its own loop.
-Sizes and compile times against the template path: [Engine/Entity/BENCHMARKS.md](../../Engine/Entity/BENCHMARKS.md), "Compile time per system".
+The helpers are out-of-line functions of `Engine/Entities/SystemRaw.cpp`, so a system compiles only its own loop.
+Sizes and compile times against the template path: [Engine/Entities/BENCHMARKS.md](../../Engine/Entities/BENCHMARKS.md), "Compile time per system".
 
 ### Checks across systems and compiler-format diagnostics
 

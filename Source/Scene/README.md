@@ -20,7 +20,7 @@ The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../Editor/OutlinerP
 | [Scene.h](Scene.h) / [Scene.cpp](Scene.cpp) | `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks |
 | [SceneHistory.h](SceneHistory.h) / [SceneHistory.cpp](SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups |
 | [ModelScene.h](ModelScene.h) / [ModelScene.cpp](ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
-| [Entity/EntityScene.h](Entity/EntityScene.h) / [Entity/EntityScene.cpp](Entity/EntityScene.cpp) | `EntityScene`: the same scene on `Engine/Entity` (objects as entities; lights, cameras, probes and meshes as optional components; `SelectedTag` / `HoveredTag` tags; destroy cascade; extraction into the renderer's `InstanceTable`) |
+| [Entity/EntityScene.h](Entity/EntityScene.h) / [Entity/EntityScene.cpp](Entity/EntityScene.cpp) | `EntityScene`: the same scene on `Engine/Entities` (objects as entities; lights, cameras, probes and meshes as optional components; `SelectedTag` / `HoveredTag` tags; destroy cascade; extraction into the renderer's `InstanceTable`) |
 | [Entity/EntityComponents.h](Entity/EntityComponents.h), [Entity/EntitySystems.h](Entity/EntitySystems.h) / [Entity/EntitySystems.cpp](Entity/EntitySystems.cpp) | its components, stages and systems (destroy cascade, hierarchy pass, extraction) |
 | [Entity/EntityMirror.h](Entity/EntityMirror.h) / [Entity/EntityMirror.cpp](Entity/EntityMirror.cpp) | `SceneBackend::ENTITIES`: `SceneTables` rows mirrored into an `EntityScene`, propagated by its schedule, written back |
 | [SceneJson.h](SceneJson.h) / [SceneJson.cpp](SceneJson.cpp) | save and load through reflection |
@@ -57,7 +57,7 @@ Choosing:
 #include <Scene/Entity/EntityScene.h>
 
 scene::SceneTables tables;
-scene::SetSceneBackend(tables, scene::SceneBackend::ENTITIES);  // same API, propagation through Engine/Entity
+scene::SetSceneBackend(tables, scene::SceneBackend::ENTITIES);  // same API, propagation through Engine/Entities
 scene::UpdateTransforms(tables, jobs);
 
 scene::EntityScene world(jobs);                               // the entity store scene on its own

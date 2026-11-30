@@ -89,7 +89,7 @@ namespace metagen
 		std::string m_UnderlyingType; // enums: the explicit underlying type, "" if none
 		std::vector<Attribute> m_Attributes;
 		std::vector<TagCheck> m_TagChecks; // from comment tags
-		// The entity store marker above the struct (Engine/Entity/ComponentCategory.h): "" when there is none, else "DATA"
+		// The entity store marker above the struct (Engine/Entities/ComponentCategory.h): "" when there is none, else "DATA"
 		// (ENTITIES_COMPONENT), "TAG" (ENTITIES_TAG) or "SINGLETON" (ENTITIES_SINGLETON), the name of the entities::ComponentCategory value.
 		std::string m_EntityCategory;
 		uint32_t m_HlslSize =
@@ -132,7 +132,7 @@ namespace metagen
 
 	// entity store systems: a free function tagged //[[meta::system[.Stage = ..., ...]]] (SYSTEMS inputs only, see EmitSystemsFile).
 	// The parser records each parameter's kind from its spelling and keeps the type text; it does not look inside an
-	// Access<...>: the compiler turns the declared types into rows (entities::Definition::ComponentRows(), Engine/Entity/Access.h).
+	// Access<...>: the compiler turns the declared types into rows (entities::Definition::ComponentRows(), Engine/Entities/Access.h).
 	enum class SystemParamType : uint8_t
 	{
 		ENTITY, // entities::Entity<D>: the iterated row, one call per entity
@@ -236,7 +236,7 @@ namespace metagen
 		std::string m_Stem; // file stem made into an identifier
 		std::string m_SourcePath; // for comments and record source info
 		bool m_EmitComponents =
-			false; // --components: entity store component rows (Engine/Entity/ComponentRow.h) for marked components
+			false; // --components: entity store component rows (Engine/Entities/ComponentRow.h) for marked components
 	};
 
 	// Generated <stem>.meta.cpp text for one parsed file.
@@ -300,7 +300,7 @@ namespace metagen
 		return hash;
 	}
 
-	// 32-bit FNV-1a (same as core::Fnv1a32): the entity store component id of a qualified name (Engine/Entity/ComponentRow.h).
+	// 32-bit FNV-1a (same as core::Fnv1a32): the entity store component id of a qualified name (Engine/Entities/ComponentRow.h).
 	constexpr uint32_t Fnv1a32(std::string_view text, uint32_t hash = 0x811c9dc5u)
 	{
 		for (char c : text)
@@ -314,7 +314,7 @@ namespace metagen
 	// ENTITIES_SINGLETON() types get only their category constant (a singleton has no row).
 	bool IsComponent(const TypeDeclaration& type);
 
-	// The naming rule of entity store types (Engine/Entity/README.md, "Components"): the marker is the truth and the name carries the
+	// The naming rule of entity store types (Engine/Entities/README.md, "Components"): the marker is the truth and the name carries the
 	// category as a suffix, ...Component for ENTITIES_COMPONENT(), ...Tag for ENTITIES_TAG(), ...Singleton for ENTITIES_SINGLETON().
 	// Returns "" when `type` follows it, else the warning text; the driver prints it as `path:line:1: warning:` and the run
 	// still succeeds.

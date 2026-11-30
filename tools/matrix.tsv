@@ -6,9 +6,9 @@ alloc-global-crt	PRISMLAB_ALLOCATORS=global (heap by default, no arenas handed d
 heap-binned-native	PRISMLAB_HEAP=binned (own size-class heap) with ENGINE_PROFILER=native (no Tracy)	-DPRISMLAB_HEAP=binned -DENGINE_PROFILER=native
 profiler-off-scalar	ENGINE_PROFILER=off (PROFILE_* macros compile to nothing) with the scalar SIMD fallback	-DENGINE_PROFILER=off -DCMAKE_CXX_FLAGS=-DPRISMLAB_SIMD_FORCE_SCALAR=1
 entities-no-systems-template	ENGINE_ENTITIES_SYSTEMS=OFF (data layer only) with metagen variant template and one generated file per translation unit	-DENGINE_ENTITIES_SYSTEMS=OFF -DREFLECT_METAGEN_VARIANT=template -DREFLECT_METAGEN_BATCH_SIZE=1
-entities-pch-components512	ENGINE_ENTITIES_PCH=ON (precompiled Entity/Entity.h) with ENTITIES_MAX_COMPONENT_TYPES=512	-DENGINE_ENTITIES_PCH=ON -DCMAKE_CXX_FLAGS=-DECS_MAX_COMPONENT_TYPES=512
+entities-pch-components512	ENGINE_ENTITIES_PCH=ON (precompiled Entities/Entity.h) with ENTITIES_MAX_COMPONENT_TYPES=512	-DENGINE_ENTITIES_PCH=ON -DCMAKE_CXX_FLAGS=-DECS_MAX_COMPONENT_TYPES=512
 jobs-mutex-queues	ENGINE_JOBS_MUTEX_QUEUES=ON (std::mutex deques instead of spin locks)	-DENGINE_JOBS_MUTEX_QUEUES=ON
 jobs-production-only	ENGINE_JOBS_ENABLE_VARIANTS=OFF (the shipped job methods only; no variant tests or benchmarks)	-DENGINE_JOBS_ENABLE_VARIANTS=OFF
 release	CMAKE_BUILD_TYPE=Release (optimised, NDEBUG)	-DCMAKE_BUILD_TYPE=Release
-scene-backend-entities	PRISMLAB_SCENE_BACKEND=entities (a new scene starts on the Engine/Entity mirror)	-DPRISMLAB_SCENE_BACKEND=entities
+scene-backend-entities	PRISMLAB_SCENE_BACKEND=entities (a new scene starts on the Engine/Entities mirror)	-DPRISMLAB_SCENE_BACKEND=entities
 without-entities-backend	PRISMLAB_WITH_ENTITIES=OFF (the app does not link engine::entities, every scene runs DOD)	-DPRISMLAB_WITH_ENTITIES=OFF

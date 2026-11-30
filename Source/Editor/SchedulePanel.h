@@ -19,8 +19,8 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
-#include "Entity/Schedule.h"
-#include "Entity/ScheduleRows.h"
+#include "Entities/Schedule.h"
+#include "Entities/ScheduleRows.h"
 
 namespace editor
 {

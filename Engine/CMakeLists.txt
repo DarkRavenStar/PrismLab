@@ -45,10 +45,10 @@ add_subdirectory(Profile)
 add_subdirectory(Jobs)
 add_subdirectory(Compress)
 add_subdirectory(Graph)
-add_subdirectory(Entity)
+add_subdirectory(Entities)
 add_subdirectory(Reflect)
 if(ENGINE_BUILD_TESTS AND ENGINE_ENTITIES_SYSTEMS)
-    add_subdirectory(Entity/Tests/Generated)  # needs metagen_target() from Engine/Reflect, so it comes after it
+    add_subdirectory(Entities/Tests/Generated)  # needs metagen_target() from Engine/Reflect, so it comes after it
 endif()
 add_subdirectory(Undo)
 if(ENGINE_BUILD_UI)

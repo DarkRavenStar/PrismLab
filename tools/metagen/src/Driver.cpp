@@ -244,7 +244,7 @@ namespace metagen
 				return;
 			}
 			// entity store markers: in a COMPONENTS run the category constants go to <include path>.category.inl, which the header itself
-			// includes as its last line, so every file that sees the types sees the constants (Engine/Entity/ComponentCategory.h).
+			// includes as its last line, so every file that sees the types sees the constants (Engine/Entities/ComponentCategory.h).
 			for (const TypeDeclaration& type : model.m_Types)
 			{
 				if (type.m_EntityCategory.empty())

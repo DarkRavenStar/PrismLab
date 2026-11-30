@@ -12,10 +12,10 @@
 // found four ways: (A) parent row index, the shipped layout; (B) parent slot of a handle, one extra indirection through the slot
 // table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks to its
 // root (the cost of not keeping rows sorted). All four produce the same matrices (checked by checksum).
-// --backend runs part 1 on SceneBackend::DOD, ::ENTITIES (the Engine/Entity mirror, Scene/Entity/EntityMirror.h) or both (default dod); a
-// row that ran the DOD kernel on the entity store backend (a build without Engine/Entity) prints "dod-fallback". Part 3 (with entities or both) measures a structural edit: one
+// --backend runs part 1 on SceneBackend::DOD, ::ENTITIES (the Engine/Entities mirror, Scene/Entity/EntityMirror.h) or both (default dod); a
+// row that ran the DOD kernel on the entity store backend (a build without Engine/Entities) prints "dod-fallback". Part 3 (with entities or both) measures a structural edit: one
 // node created and destroyed, each followed by UpdateTransforms (the DOD flush re-sorts rows, the entity store mirror is rebuilt).
-// --backend entities-native (builds with Engine/Entity) runs part 1 on an EntityScene driven directly, without the scene tables and the
+// --backend entities-native (builds with Engine/Entities) runs part 1 on an EntityScene driven directly, without the scene tables and the
 // mirror between them: the same tree and columns, timing Update alone (the edits before it are not timed). "same" compares
 // its world matrices with the DOD kernel's.
 #include <algorithm>

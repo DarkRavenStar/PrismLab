@@ -3,7 +3,7 @@
 # (name avoids setup/install/update/patch/upgrade).
 add_library(prismlab_editor_lib STATIC Theme.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp)
 if(PRISMLAB_WITH_ENTITIES)
-    target_sources(prismlab_editor_lib PRIVATE SchedulePanel.cpp)  # entity store Schedule panel (Engine/Entity is linked through prismlab::scene)
+    target_sources(prismlab_editor_lib PRIVATE SchedulePanel.cpp)  # entity store Schedule panel (Engine/Entities is linked through prismlab::scene)
 endif()
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)

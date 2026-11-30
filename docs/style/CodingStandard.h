@@ -654,8 +654,8 @@ inline u32 SquareExample(u32 value)
 //   is a //-comment, so every tool may ignore it; the Code Formatter extension colours the tag name, designators and values.
 //   Details and errors: tools/metagen/README.md; design: tools/metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.
 //   entity store types are not tagged here: they carry the markers ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() above the
-//   struct (Engine/Entity/ComponentCategory.h) and are created only as designated values handed to a creation call,
-//   commands.Add(entity, LightComponent{ .m_Intensity = 2.0f }) (Engine/Entity/README.md, "Creating components").
+//   struct (Engine/Entities/ComponentCategory.h) and are created only as designated values handed to a creation call,
+//   commands.Add(entity, LightComponent{ .m_Intensity = 2.0f }) (Engine/Entities/README.md, "Creating components").
 // Checked by: metagen (designators and value types, at compile time; metagen --lint-components for entity store creation), review.
 //[[meta::struct[.Inspect = true]]]
 struct Light

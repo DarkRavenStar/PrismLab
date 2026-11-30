@@ -281,7 +281,7 @@ namespace metagen
 			writer << "\n";
 		}
 
-		// ---- entity store component rows (EmitOptions::m_EmitComponents; Engine/Entity/ComponentRow.h is the runtime side)
+		// ---- entity store component rows (EmitOptions::m_EmitComponents; Engine/Entities/ComponentRow.h is the runtime side)
 
 		// The lifetime functions of one component: plain functions, so a debugger steps into readable code. Each is referenced
 		// by the row (even where the row stores nullptr for a tag or a trivially destructible type), so none is unused.
@@ -502,7 +502,7 @@ namespace metagen
 			writer << "};\n";
 			return name + ", " + std::to_string(values.size());
 		}
-		// ---- entity store systems (EmitSystemsFile; Engine/Entity/SystemRaw.h is the runtime side)
+		// ---- entity store systems (EmitSystemsFile; Engine/Entities/SystemRaw.h is the runtime side)
 
 		// The groups of a generated row (<Name>Row, EmitAccessFile), in declaration order: the row's designated initializer
 		// (EmitAccessStructSystem) must follow it. A group exists only when the system lists something for it, so `row.Add` of a
@@ -855,7 +855,7 @@ namespace metagen
 
 		// The constant row of one system (entities::RawSystemRow) and its one-line registration function. A row of plain values,
 		// not a SystemDesc: building SystemDesc's strings inline cost most of the compile time of a generated system (measured,
-		// Engine/Entity/BENCHMARKS.md "Compile time per system"); AddSystemRow builds them once, out of line. The designated
+		// Engine/Entities/BENCHMARKS.md "Compile time per system"); AddSystemRow builds them once, out of line. The designated
 		// initializers follow RawSystemRow's member order.
 		void EmitSystemRegistration(Writer& writer, const SystemDeclaration& system)
 		{
@@ -971,12 +971,12 @@ namespace metagen
 		}
 		if (options.m_EmitComponents)
 		{
-			writer << "#include <Entity/ComponentRow.h>\n";
+			writer << "#include <Entities/ComponentRow.h>\n";
 		}
 		if (!components.empty())
 		{
 			writer << "#include <Core/Hash.h>\n";
-			writer << "#include <Entity/TypeRegistry.h>\n";
+			writer << "#include <Entities/TypeRegistry.h>\n";
 		}
 		writer << "#include <Reflect/Registry.h>\n";
 		writer << typed.m_Includes;
@@ -1078,7 +1078,7 @@ namespace metagen
 			}
 			if (!components.empty())
 			{
-				writer << "// ---- entity store component rows (Engine/Entity/ComponentRow.h)\n";
+				writer << "// ---- entity store component rows (Engine/Entities/ComponentRow.h)\n";
 				for (const TypeDeclaration* type : components)
 				{
 					EmitComponentFunctions(writer, *type, MakeIdentifier(type->QualifiedName()));
@@ -1185,7 +1185,7 @@ namespace metagen
 		writer << "// the systems directly (the compiler may inline them; systems in an anonymous namespace work).\n";
 		writer << "// MetaRegisterSystem_<name>(schedule) registers one system; " << function << "\n";
 		writer << "// registers all of them in file order and is called by MetaRegisterSystems_" << target << ".\n";
-		writer << "#include <Entity/SystemRaw.h>\n";
+		writer << "#include <Entities/SystemRaw.h>\n";
 		writer << "\n";
 		writer << "#include <iterator>\n";
 		writer << "#include <type_traits>\n";
@@ -1361,7 +1361,7 @@ namespace metagen
 			   << options.m_SourcePath << ". Do not edit.\n";
 		writer << "// The row struct of every system of " << options.m_SourcePath
 			   << " tagged .AccessStruct = true: what the\n";
-		writer << "// system declared and nothing else (Engine/Entity/README.md, \"Row systems\"). Included by "
+		writer << "// system declared and nothing else (Engine/Entities/README.md, \"Row systems\"). Included by "
 			   << options.m_SourcePath << "\n";
 		writer << "// before its systems; " << options.m_Stem
 			   << ".systems.inl makes one per row and calls the system.\n";
@@ -1376,8 +1376,8 @@ namespace metagen
 			return std::move(writer.m_Out);
 		}
 		writer << "\n";
-		writer << "#include <Entity/CommandBuffer.h>\n";
-		writer << "#include <Entity/ComponentCategory.h>\n";
+		writer << "#include <Entities/CommandBuffer.h>\n";
+		writer << "#include <Entities/ComponentCategory.h>\n";
 		for (const SystemDeclaration& system : model.m_Systems)
 		{
 			if (!system.IsAccessStruct())
@@ -1428,7 +1428,7 @@ namespace metagen
 			writer << "        return m_Entity;\n";
 			writer << "    }\n";
 			writer << "};\n";
-			// The category of each listed type (Engine/Entity/ComponentCategory.h): metagen reads one file at a time and does not
+			// The category of each listed type (Engine/Entities/ComponentCategory.h): metagen reads one file at a time and does not
 			// know what another header marked, so the compiler compares. An unmarked type passes, as in Access<...>.
 			for (const SystemAccessEntry& entry : system.m_AccessEntries)
 			{
@@ -1481,11 +1481,11 @@ namespace metagen
 		writer << "// Rewritten only when files are added to or removed from the target.\n";
 		if (emitComponents)
 		{
-			writer << "#include <Entity/ComponentRow.h>\n";
+			writer << "#include <Entities/ComponentRow.h>\n";
 		}
 		if (!systemStems.empty())
 		{
-			writer << "#include <Entity/SystemRaw.h>\n";
+			writer << "#include <Entities/SystemRaw.h>\n";
 		}
 		writer << "#include <Reflect/Registry.h>\n";
 		writer << "\n";
@@ -1597,10 +1597,10 @@ namespace metagen
 		writer << "// " << options.m_Stem << ".category.inl - generated by " << TOOL_VERSION << " from "
 			   << options.m_SourcePath << ". Do not edit.\n";
 		writer << "// The entity store category of every type of " << options.m_SourcePath
-			   << " marked ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() (Engine/Entity/ComponentCategory.h).\n";
+			   << " marked ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() (Engine/Entities/ComponentCategory.h).\n";
 		writer
 			<< "// Included as the last line of that header, at global scope, so every file that sees the types sees the\n";
-		writer << "// constants, and Read<T> / Write<T> / ReadSingleton<T> (Engine/Entity/Access.h) check them.\n";
+		writer << "// constants, and Read<T> / Write<T> / ReadSingleton<T> (Engine/Entities/Access.h) check them.\n";
 		writer << "#pragma once\n";
 		bool anyMarker = false;
 		for (const TypeDeclaration& type : model.m_Types)
@@ -1612,7 +1612,7 @@ namespace metagen
 			return std::move(writer.m_Out);
 		}
 		writer << "\n";
-		writer << "#include <Entity/ComponentCategory.h>\n";
+		writer << "#include <Entities/ComponentCategory.h>\n";
 		writer << "\n";
 		writer << "#include <type_traits>\n";
 		for (const TypeDeclaration& type : model.m_Types)

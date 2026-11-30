@@ -66,7 +66,7 @@ ROOT = Path(__file__).resolve().parent.parent
 INCLUDE_ROOTS = ("Engine", "Source", "tools/common", ".")
 # Modules: the first path component of a project header (the folders directly under Engine/ and Source/).
 PROJECT_PREFIXES = (
-    "Core/", "Entity/", "Jobs/", "Reflect/", "Platform/", "Profile/", "Ui/", "Undo/", "Graph/", "Compress/", "Test/",
+    "Core/", "Entities/", "Jobs/", "Reflect/", "Platform/", "Profile/", "Ui/", "Undo/", "Graph/", "Compress/", "Test/",
     "App/", "Cli/", "Editor/", "Material/", "Render/", "Scene/",
 )
 # Vendored libraries included by a library path; quoted, group 4.
@@ -378,10 +378,10 @@ def selftest():
         if len(shadow_stats.shadowed) != 1 or shadow_stats.quoted != 1:
             failures.append(f"shadow: {shadow_stats.shadowed} quoted {shadow_stats.quoted}")
         # generated includes: .systems.inl and .access.inl stay in place and end a run; .category.inl is quoted, not moved
-        generated = ('#include <Entity/Entity.h>\n#include <b>\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
+        generated = ('#include <Entities/Entity.h>\n#include <b>\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
                      '#include <Scene/Y.category.inl>\n#include <Core/Z.h>\n')
         expect("generated", run(generated, "Source/Render/Renderer.cpp"),
-               '#include <b>\n\n#include "Entity/Entity.h"\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
+               '#include <b>\n\n#include "Entities/Entity.h"\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
                '#include "Scene/Y.category.inl"\n#include "Core/Z.h"\n')
         # line endings: CRLF kept, a mixed file is left alone
         expect("crlf", run("#include <b>\r\n#include <a>\r\n", "a.h"), "#include <a>\r\n#include <b>\r\n")

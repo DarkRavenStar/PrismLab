@@ -18,8 +18,8 @@
 #   parsing Registry.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a
 #   batch of 16 compiles in about the time of one file (tools/metagen/BENCHMARKS.md, "Compile cost"). The generated
 #   files themselves are unchanged and stay readable; an edit to one header recompiles its batch.
-# - COMPONENTS: structs marked ENTITIES_COMPONENT() or ENTITIES_TAG() (Engine/Entity/ComponentCategory.h) also get an entity store component
-#   row (Engine/Entity/ComponentRow.h) and the target gets MetaRegisterComponents_<target>(entities::World&) and
+# - COMPONENTS: structs marked ENTITIES_COMPONENT() or ENTITIES_TAG() (Engine/Entities/ComponentCategory.h) also get an entity store component
+#   row (Engine/Entities/ComponentRow.h) and the target gets MetaRegisterComponents_<target>(entities::World&) and
 #   <target>.components.natvis, the Visual Studio view of the archetypes of these components (linked into every
 #   executable that links the target). The target must link engine::entities. Every header gets
 #   <out>/category/<include path without extension>.category.inl with the entities::COMPONENT_CATEGORY constants of its
@@ -32,7 +32,7 @@
 #   <stem>.systems.inl in the output folder, which is a private include folder of the target: the file includes it after
 #   its last tagged system (#include "Systems.systems.inl"), so the generated chunk functions call the systems directly.
 #   It also gets <stem>.access.inl, the structs of its .AccessStruct = true systems, which it includes before them. The target gets
-#   MetaRegisterSystems_<target>(entities::Schedule&) (ENTITIES_DECLARE_SYSTEM_MODULE in Engine/Entity/SystemRaw.h), registering the
+#   MetaRegisterSystems_<target>(entities::Schedule&) (ENTITIES_DECLARE_SYSTEM_MODULE in Engine/Entities/SystemRaw.h), registering the
 #   systems in SYSTEMS order and tag order. The target must link engine::entities. See tools/metagen/README.md, "Systems".
 
 set(REFLECT_METAGEN_VARIANT "table" CACHE STRING "Default metagen runtime variant: table or template")
@@ -219,7 +219,7 @@ endfunction()
 # metagen_component_lint(<name> MARKED <headers...> FILES <files...> [CREATION_CALLS <names...>])
 # A target, built with ALL, that runs `metagen --lint-components` (tools/metagen/src/LintComponents.cpp) over FILES and
 # fails the build with file:line when a type marked in MARKED is created positionally, by parentheses, held in a named
-# value, or outside a creation call (Engine/Entity/README.md, "Creating components"). CREATION_CALLS adds function names that
+# value, or outside a creation call (Engine/Entities/README.md, "Creating components"). CREATION_CALLS adds function names that
 # take a new component value besides the entity store's own (Add, AddComponent, Spawn, SpawnRow, PutSingleton, PutSingleton).
 # It reruns when metagen or any listed file changes; a clean run touches a stamp.
 function(metagen_component_lint name)

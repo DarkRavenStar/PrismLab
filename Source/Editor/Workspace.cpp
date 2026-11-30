@@ -20,7 +20,7 @@
 #include "Profile/Profile.h"
 #include "Render/ModelAsset.h"
 #ifdef PRISMLAB_WITH_ENTITIES
-#include "Entity/World.h"
+#include "Entities/World.h"
 #include "Scene/Entity/EntityMirror.h"
 #endif
 #include "imgui.h"

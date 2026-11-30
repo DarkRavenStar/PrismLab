@@ -35,7 +35,7 @@
 
 namespace metagen
 {
-	// The same values as entities::AccessMode and entities::Presence (Engine/Entity/Access.h).
+	// The same values as entities::AccessMode and entities::Presence (Engine/Entities/Access.h).
 	enum class AccessMode : uint8_t
 	{
 		NONE, // filter only (Has / Without)

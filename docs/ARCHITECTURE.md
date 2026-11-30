@@ -32,7 +32,7 @@ The [status table](#status) at the end says which parts are implemented.
 | 2 | `Engine/Jobs` | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
 | 3a | `Engine/Reflect` | generated type tables, attributes, JSON |
 | 3b | `Engine/Undo` | the undo tree: steps, changes and a payload arena as plain tables, branch navigation, reflected field changes |
-| 3c | `Engine/Compress`, `Engine/Entity` | block-parallel zstd compression on top of the job system; archetype entity store with access-derived scheduling |
+| 3c | `Engine/Compress`, `Engine/Entities` | block-parallel zstd compression on top of the job system; archetype entity store with access-derived scheduling |
 | 4 | `Engine/Graph`, `Engine/Ui` | typed node graph recording its edits in the undo tree; immediate-mode node canvas, theme and the reflected inspector |
 | 5 | `Source/Material`, `Source/Render` (core) | material graph to IR, optimiser, CPU interpreter, HLSL backend, shader service; scene tables, culling, draw streams, frame graph planning, glTF, images, lights |
 | 6 | `Source/Render` (GPU), `Source/Scene` | the editor scene as DOD tables or as an entity store world; GPU device over two backends (native Vulkan 1.3, SDL GPU), frame graph executor, GPU culling, IBL, particles, previews |
@@ -106,7 +106,7 @@ Every module may also use the layers below the ones it points at.
 1. A module may link only to modules in the same or a lower layer (`tools/layers.toml`). Links inside one layer exist (`Engine/Undo` uses `Engine/Reflect`) and must not form a cycle.
 2. Engine modules (`Engine/`) never include a header from `Source/`.
 3. Only layer 6 and above include SDL GPU or Vulkan headers, and only `Device.cpp`, `Source/Render/Vulkan` and the editor's `MsdfTextHost.cpp` call them. Only `Engine/Ui`, the editor and the render UI panels include Dear ImGui.
-4. Generated code depends only on `Engine/Reflect` (and `Engine/Entity` for component and system tables) and on the header it was generated from.
+4. Generated code depends only on `Engine/Reflect` (and `Engine/Entities` for component and system tables) and on the header it was generated from.
 
 `tools/check_layers.py` reads the `target_link_libraries` calls of every `CMakeLists.txt` and compares them with the layer table; `tools/check.py` and CTest run it, so a new dependency that points up fails the check.
 
@@ -399,7 +399,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 
 | Part | State |
 |---|---|
-| Layers 0 to 6 as libraries with tests, plus `Engine/Entity`, `Engine/Compress` and `Source/Scene` | implemented |
+| Layers 0 to 6 as libraries with tests, plus `Engine/Entities`, `Engine/Compress` and `Source/Scene` | implemented |
 | Dependency check | `tools/check_layers.py` (table in `tools/layers.toml`) runs in `tools/check.py` and CTest; fails on a link to a higher layer |
 | Context structs instead of the global registry | in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out. The material node library of the editor still builds its own registry |
 | Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems and the material compile system |

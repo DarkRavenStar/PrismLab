@@ -38,7 +38,7 @@ Each engine module and library has its own README with its usages, and the measu
 | `Engine/Jobs` | [README](../Engine/Jobs/README.md) | [BENCHMARKS](../Engine/Jobs/BENCHMARKS.md) |
 | `Engine/Reflect` | [README](../Engine/Reflect/README.md) | |
 | `Engine/Undo` | [README](../Engine/Undo/README.md) | |
-| `Engine/Entity` | [README](../Engine/Entity/README.md) | [BENCHMARKS](../Engine/Entity/BENCHMARKS.md) |
+| `Engine/Entities` | [README](../Engine/Entities/README.md) | [BENCHMARKS](../Engine/Entities/BENCHMARKS.md) |
 | `Engine/Compress` | [README](../Engine/Compress/README.md) | |
 | `Engine/Graph` | [README](../Engine/Graph/README.md) | |
 | `Engine/Ui` | [README](../Engine/Ui/README.md) | |

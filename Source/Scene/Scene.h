@@ -13,8 +13,8 @@
 //
 // Two backends run the per-frame part (propagation of world matrices and visibility); the tables stay the document in both:
 //   SceneBackend::DOD  the level-order kernel below (ParallelFor per level),
-//   SceneBackend::ENTITIES  an Engine/Entity world mirrors the rows (Scene/Entity/EntityMirror.h) and its hierarchy pass propagates (any
-//                      depth); a build without Engine/Entity (PRISMLAB_WITH_ENTITIES off) falls back to DOD.
+//   SceneBackend::ENTITIES  an Engine/Entities world mirrors the rows (Scene/Entity/EntityMirror.h) and its hierarchy pass propagates (any
+//                      depth); a build without Engine/Entities (PRISMLAB_WITH_ENTITIES off) falls back to DOD.
 // The default comes from the CMake option PRISMLAB_SCENE_BACKEND (dod or entities); SetSceneBackend switches one scene at run time.
 //
 // Rows move only inside FlushStructure (Update and every row reader call it): CreateNode appends, SetParent edits the parent
@@ -55,7 +55,7 @@ namespace scene
 	enum class SceneBackend : u8
 	{
 		DOD, // the level-order kernel in Scene.cpp
-		ENTITIES, // the Engine/Entity mirror (Scene/Entity/EntityMirror.h)
+		ENTITIES, // the Engine/Entities mirror (Scene/Entity/EntityMirror.h)
 	};
 
 #if defined(PRISMLAB_SCENE_BACKEND_ENTITIES)
@@ -142,7 +142,7 @@ namespace scene
 			0; // bumped when rows were added, removed or reordered (the entity store mirror rebuilds on a change)
 		SceneBackend m_Backend = DEFAULT_SCENE_BACKEND;
 		u32 m_EntityFallbackCount =
-			0; // entity store propagations that ran on the DOD kernel instead (too deep, or no Engine/Entity in the build)
+			0; // entity store propagations that ran on the DOD kernel instead (too deep, or no Engine/Entities in the build)
 		EntityMirrorSlot m_EntityMirror;
 	};
 

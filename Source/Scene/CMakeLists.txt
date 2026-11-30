@@ -15,8 +15,8 @@ if(PRISMLAB_WITH_ENTITIES)
     endif()
 endif()
 # SceneTables, NodeRecord and LocalTransformComponent are reflected (inspector, JSON). With the entity store backend, the components of
-# Entity/EntityComponents.h (and LocalTransformComponent) also get generated component rows (COMPONENTS; Engine/Entity/ComponentRow.h), and the
-# tagged systems of Entity/EntitySystems.cpp get generated registration (SYSTEMS; Engine/Entity/SystemRaw.h).
+# Entity/EntityComponents.h (and LocalTransformComponent) also get generated component rows (COMPONENTS; Engine/Entities/ComponentRow.h), and the
+# tagged systems of Entity/EntitySystems.cpp get generated registration (SYSTEMS; Engine/Entities/SystemRaw.h).
 # The singletons of Entity/EntityScene.h and Entity/EntitySystems.h are inputs too: ENTITIES_SINGLETON() without designators only sets the category, so their
 # pointer and std::vector members are not read, and the category constants come from the generated <header>.category.inl.
 if(PRISMLAB_WITH_ENTITIES)

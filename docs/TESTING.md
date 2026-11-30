@@ -184,7 +184,7 @@ build/msvc/bin/Release/jobs_bench.exe
 |---|---|---|
 | Memory | `prismlab_material_allocator_bench` | [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md) |
 | Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Engine/Jobs/BENCHMARKS.md](../Engine/Jobs/BENCHMARKS.md) |
-| entity store | `engine_entities_bench`, `engine_entities_create_bench`, `engine_entities_iter_bench`, `engine_entities_schedule_bench`, `prismlab_scene_entities_bench` (the `engine_entities_*` ones need `-DENGINE_ENTITIES_BENCH=ON`) | [Engine/Entity/BENCHMARKS.md](../Engine/Entity/BENCHMARKS.md) |
+| entity store | `engine_entities_bench`, `engine_entities_create_bench`, `engine_entities_iter_bench`, `engine_entities_schedule_bench`, `prismlab_scene_entities_bench` (the `engine_entities_*` ones need `-DENGINE_ENTITIES_BENCH=ON`) | [Engine/Entities/BENCHMARKS.md](../Engine/Entities/BENCHMARKS.md) |
 | Scene | `prismlab_scene_propagation_bench` (`--backend both` for DOD against entity store) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
