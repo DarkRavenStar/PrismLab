@@ -18,6 +18,8 @@ namespace render
 	{
 		META_PROPERTY(min = 1, max = 1000000, tooltip = "Instances in the stress scene")
 		u32 m_InstanceCount = 10000;
+		META_PROPERTY(min = 0, max = 4096, tooltip = "0 means one mesh per primitive shape")
+		u32 m_MeshCount = 0;
 		META_PROPERTY(min = 1, max = 256, tooltip = "Distinct material variants")
 		u32 m_MaterialVariantCount = 32;
 		META_PROPERTY(tooltip = "Seed of the deterministic placement")
@@ -42,6 +44,7 @@ namespace render
 		MaterialTable m_Materials;
 		InstanceTable m_Instances;
 		MeshHandle m_Shapes[COUNT];
+		std::vector<MeshHandle> m_MeshSlots;
 		std::vector<MaterialHandle> m_MaterialHandles;
 		std::vector<StressInstance> m_SourceInstances;  // what the scene was built from
 		core::Mat4 m_ViewProjection;
@@ -50,7 +53,7 @@ namespace render
 	};
 
 // Meshes + materials only (shared by both fills).
-	void CreateStressAssets(StressScene& scene, u32 materialVariants);
+	void CreateStressAssets(StressScene& scene, u32 materialVariants, u32 meshCount = 0);
 	void CreateStressScene(StressScene& scene, const StressDesc& desc, f32 aspect);
 	void DestroyStressScene(StressScene& scene);
 

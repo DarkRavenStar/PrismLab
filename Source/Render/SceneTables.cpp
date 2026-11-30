@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "HalfFloat.h"
+
 namespace render
 {
 // ------------------------------------------------------------------------------------------------ meshes
@@ -169,24 +171,39 @@ namespace render
 	void MarkDirty(DirtyRows& dirty, u32 row)
 	{
 		const u32 block = row / DIRTY_BLOCK_ROWS;
-		const u32 word = block / 64;
-		if (word >= dirty.m_Bits.size())
+		if (block >= dirty.m_BlockVersions.size())
 		{
-			dirty.m_Bits.resize(word + 1, 0);
+			dirty.m_BlockVersions.resize(block + 1, 0);
 		}
-		dirty.m_Bits[word] |= u64{ 1 } << (block % 64);
+		dirty.m_BlockVersions[block] = dirty.m_Version;
 	}
 
-	void CollectDirtyRanges(const DirtyRows& dirty, u32 rowCount, std::vector<RowRange>& ranges)
+	bool IsNewDirtyRowsReader(const DirtyRows& dirty, const DirtyRowsReader& reader)
+	{
+		// A reader of this table has always seen less than the version the table stamps now; one that claims more was reading
+		// a table that lived at the same address before (rebuilt in place).
+		return reader.m_Table != &dirty || reader.m_SeenVersion >= dirty.m_Version;
+	}
+
+	void CollectDirtyRanges(const DirtyRows& dirty, const DirtyRowsReader& reader, u32 rowCount, std::vector<RowRange>& ranges)
 	{
 		ranges.clear();
+		if (IsNewDirtyRowsReader(dirty, reader))
+		{
+			if (rowCount > 0)
+			{
+				ranges.push_back({ 0, rowCount });
+			}
+			return;
+		}
+
 		const u32 blockCount = (rowCount + DIRTY_BLOCK_ROWS - 1) / DIRTY_BLOCK_ROWS;
+		const u32 storedBlocks = static_cast<u32>(dirty.m_BlockVersions.size());
 		u32 runStart = INVALID_ROW;
 		for (u32 block = 0; block <= blockCount; ++block)
 		{
-			const u32 word = block / 64;
 			const bool isDirty =
-				block < blockCount && word < dirty.m_Bits.size() && ((dirty.m_Bits[word] >> (block % 64)) & 1u) != 0;
+				block < blockCount && block < storedBlocks && dirty.m_BlockVersions[block] > reader.m_SeenVersion;
 			if (isDirty && runStart == INVALID_ROW)
 			{
 				runStart = block;
@@ -201,9 +218,18 @@ namespace render
 		}
 	}
 
+	void MarkDirtyRowsSeen(DirtyRows& dirty, DirtyRowsReader& reader)
+	{
+		// Changes up to now carry versions <= m_Version; from here on they carry m_Version + 1 and up, which this reader has
+		// not seen. A 64-bit version does not wrap in practice (one step per read).
+		reader.m_SeenVersion = dirty.m_Version;
+		reader.m_Table = &dirty;
+		++dirty.m_Version;
+	}
+
 	void ClearDirty(DirtyRows& dirty)
 	{
-		std::fill(dirty.m_Bits.begin(), dirty.m_Bits.end(), u64{ 0 });
+		std::fill(dirty.m_BlockVersions.begin(), dirty.m_BlockVersions.end(), u64{ 0 });
 	}
 
 	// ------------------------------------------------------------------------------------------------ instances
@@ -380,6 +406,28 @@ namespace render
 			std::memcpy(gpu.m_Row2, m + 8, sizeof(gpu.m_Row2));
 			gpu.m_Material = table.m_Material[row];
 			gpu.m_Padding[0] = gpu.m_Padding[1] = gpu.m_Padding[2] = 0;
+		}
+	}
+
+	void PackInstancesPackedGpu(const InstanceTable& table, RowRange range, InstancePackedGpu* out)
+	{
+		const auto pair = [](f32 low, f32 high)
+		{
+			return static_cast<u32>(FloatToHalf(low)) | (static_cast<u32>(FloatToHalf(high)) << 16);
+		};
+		for (u32 i = 0; i < range.m_Count; ++i)
+		{
+			const u32 row = range.m_First + i;
+			const f32* m = table.m_WorldFromLocal[row].m_Values; // three rows of four: linear part, then translation in .w
+			InstancePackedGpu& gpu = out[i];
+			gpu.m_Translation[0] = m[3];
+			gpu.m_Translation[1] = m[7];
+			gpu.m_Translation[2] = m[11];
+			gpu.m_LinearHalves[0] = pair(m[0], m[1]);
+			gpu.m_LinearHalves[1] = pair(m[2], m[4]);
+			gpu.m_LinearHalves[2] = pair(m[5], m[6]);
+			gpu.m_LinearHalves[3] = pair(m[8], m[9]);
+			gpu.m_LastLinearAndMaterial = static_cast<u32>(FloatToHalf(m[10])) | (table.m_Material[row] << 16);
 		}
 	}
 

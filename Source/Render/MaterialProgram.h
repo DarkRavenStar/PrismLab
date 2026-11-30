@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "Device.h"
+#include "MaterialCompile.h" // MaterialProgramState
 #include "Renderer.h"
 
 #include "Core/BasicTypes.h"
@@ -39,38 +40,25 @@ namespace render
 	constexpr u32 TEXTURE_SLOT_COUNT = MATERIAL_TEXTURE_SLOT_COUNT;
 	constexpr u32 SURFACE_DUMP_MODE_COUNT = 4; // four RGBA32F renders carry the 13 surface fields
 
-	enum class MaterialProgramState : u8
+	// The device objects a material draws with: built beside the set in use, which they replace when all of them exist.
+	struct MaterialPipelines
 	{
-		EMPTY, // nothing submitted
-		COMPILING, // the latest submit is still compiling (a previous good pipeline, if any, stays in use)
-		READY,
-		FAILED, // the latest submit failed; m_Error has DXC's message, the previous good pipeline stays
-	};
-
-	struct MaterialProgram
-	{
-		Device* m_Device = nullptr;
-		material::ShaderService* m_Service = nullptr;
-		u64 m_Key = 0;
-		bool m_WantsSurfaceDump = false;
-		std::vector<f32> m_Parameters; // the packed constant block that matches the pipelines in use
-		std::vector<material::ParameterPlace> m_ParameterPlaces; // where each slot sits in m_Parameters
-		std::vector<f32>
-			m_PendingParameters; // the block of the newest submit; becomes m_Parameters when its pipelines are ready
-		std::vector<material::ParameterPlace> m_PendingParameterPlaces; // of m_PendingParameters, taken over with it
 		ShaderHandle m_LitVertexShader;
 		ShaderHandle m_LitFragmentShader;
 		ShaderHandle m_DumpVertexShader;
 		ShaderHandle m_DumpFragmentShader;
 		GraphicsPipelineHandle m_LitPipeline;
-		GraphicsPipelineHandle m_DumpPipeline;
+		GraphicsPipelineHandle m_DumpPipeline; // with a surface dump only
+	};
+
+	struct MaterialProgram
+	{
+		Device* m_Device = nullptr;
+		// The submits of this material: state, compiler or pipeline error, and the parameter block (MaterialCompile.h).
+		MaterialCompile m_Compile;
+		MaterialPipelines m_Pipelines; // the last good set; a failed compile or build leaves it in place
 		TextureHandle m_Textures[TEXTURE_SLOT_COUNT]; // bound to the material's texture slots; empty ones read white
 		TextureHandle m_WhiteTexture; // 1 x 1 white, made by SubmitMaterial
-		u64 m_BlobHash[4] = {};
-		MaterialProgramState m_State = MaterialProgramState::EMPTY;
-		std::string m_Error;
-		u64 m_ErrorRevision =
-			0; // shader result m_Error was last copied from, so a poll copies the text once (0 = none)
 	};
 
 	// The texture slot declarations that precede generated material HLSL (g_Texture0..3, prism_texture); exposed so other

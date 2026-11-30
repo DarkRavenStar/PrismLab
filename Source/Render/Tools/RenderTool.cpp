@@ -15,8 +15,12 @@
 //                                           the procedural sky (--sun-scale S multiplies its illuminance), a point light, a spot
 //                                           light; --shadow on|off, --shadow-size N
 //   --viewer lit-grid                       the material grid above a ground plane with a cube (for shadows)
+//   --viewer grid|model.glb --bench [--frames F] [--instances N] [--size N] [--screenshot out.png]
+//                                           CPU time per frame of the viewer by stage (median, p95) over F frames of an
+//                                           orbiting camera; N repeats the model's instances on a lattice
 //   --lods N                                simplified levels (meshoptimizer) per primitive of an imported model; the viewer picks one per draw
-//   --scene stress [--instances N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
+//   --scene stress [--instances N] [--meshes N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
+//   --frame-slots 1|2                       frame slots asked of the device (SDL GPU keeps one)
 // --backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan picks the GPU backend (default: native Vulkan when the probe passes, else
 // SDL GPU); --disable-tier bindless,indirect-count,... forces tier fallbacks (native Vulkan); --shaders DIR points at the
 // compiled shaders. --caps prints the backend, the device and every tier with its state.
@@ -78,6 +82,7 @@ namespace
 	constexpr u32 TOOL_WORKER_COUNT = 2; // workers of the tool's own job system
 	constexpr u32 BENCH_WARMUP_FRAMES = 3;
 	constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f; // radians; the visible set changes a little every frame
+	constexpr u32 VIEWER_BENCH_MAX_INSTANCES = 1000000; // above this --instances is a mistake (a negative number, say)
 
 	struct FormatOptions
 	{
@@ -88,6 +93,7 @@ namespace
 		const char* m_ViewerModel = nullptr; // grid or a glTF path
 		u32 m_ParticleCount = 0; // --particles N: a GPU particle fountain in the stress scene
 		const char* m_Models = nullptr; // --models a.glb,b.glb: the stress scene made of these models (showcase)
+		bool m_WasMeshesSpecified = false;
 		const char* m_Environment = "sky";
 		const char* m_ViewerGoldenPath = nullptr;
 		const char* m_ViewerLightsGoldenPath = nullptr;
@@ -108,10 +114,13 @@ namespace
 		const char* m_ScreenshotPath = nullptr;
 		const char* m_Backend = nullptr;
 		u32 m_DisabledTiers = 0; // --disable-tier
+		u32 m_FrameSlotCount = 0; // --frame-slots
 		const char* m_ShaderDirectory = nullptr;
 		std::string m_Shape = "sphere";
 		u32 m_Size = 256;
 		u32 m_InstanceCount = 10000;
+		bool m_HasInstanceCount = false; // --instances was given (the viewer benchmark keeps the model's own otherwise)
+		u32 m_MeshCount = 0;
 		u32 m_FrameCount = 60;
 		u32 m_Width = 1280;
 		u32 m_Height = 720;
@@ -121,6 +130,7 @@ namespace
 		bool m_IsOcclusionOn =
 			false; // --occlusion on|off: two-phase Hi-Z occlusion culling (needs the GPU culling path)
 		bool m_PrintFrameGraph = false; // --frame-graph: print the frame graph plan of the last frame
+		bool m_UsesPackedInstances = false; // --packed-instances on|off: the 32-byte instance record (Renderer.h)
 		MaterialRecord m_Material;
 	};
 
@@ -162,6 +172,11 @@ namespace
 			else if (arg == "--models" && hasValue)
 			{
 				options.m_Models = argv[++i];
+			}
+			else if (arg == "--meshes" && hasValue)
+			{
+				options.m_MeshCount = static_cast<u32>(std::atoi(argv[++i]));
+				options.m_WasMeshesSpecified = true;
 			}
 			else if (arg == "--viewer" && hasValue)
 			{
@@ -247,6 +262,10 @@ namespace
 			{
 				g_ActualDirectory = argv[++i];
 			}
+			else if (arg == "--frame-slots" && hasValue)
+			{
+				options.m_FrameSlotCount = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+			}
 			else if (arg == "--disable-tier" && hasValue)
 			{
 				options.m_DisabledTiers |= ParseTierList(argv[++i]);
@@ -267,6 +286,7 @@ namespace
 			else if (arg == "--instances" && hasValue)
 			{
 				options.m_InstanceCount = static_cast<u32>(std::atoi(argv[++i]));
+				options.m_HasInstanceCount = true;
 			}
 			else if (arg == "--frames" && hasValue)
 			{
@@ -283,6 +303,10 @@ namespace
 			else if (arg == "--occlusion" && hasValue)
 			{
 				options.m_IsOcclusionOn = std::strcmp(argv[++i], "on") == 0;
+			}
+			else if (arg == "--packed-instances" && hasValue)
+			{
+				options.m_UsesPackedInstances = std::strcmp(argv[++i], "on") == 0;
 			}
 			else if (arg == "--frame-graph")
 			{
@@ -374,6 +398,7 @@ namespace
 					.m_Backend = options.m_Backend,
 					.m_DisabledTiers = options.m_DisabledTiers,
 					.m_IsDebugMode = false,
+					.m_FrameSlotCount = options.m_FrameSlotCount,
 				}
 			))
 		{
@@ -717,14 +742,49 @@ namespace
 
 	constexpr u32 VIEWER_WORKER_THREADS = 3; // job system threads for loading a model in this tool
 
-	// Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size).
+	// What the viewer benchmark collects.
+	struct ViewerBenchRun
+	{
+		std::vector<ViewerFrameCost> m_Frames; // the measured frames, warm-up left out
+		u32 m_InstanceCount = 0;
+	};
+
+	// The benchmark's frames: the camera orbits from the --yaw it starts at. With --screenshot one more frame, outside the
+	// measurement, is read back into `rgba`.
+	bool RenderViewerBenchFrames(
+		const FormatOptions& options,
+		ModelViewer& viewer,
+		ViewerCamera view,
+		std::vector<u8>& rgba,
+		ViewerBenchRun& run
+	)
+	{
+		run.m_Frames.reserve(options.m_FrameCount);
+		for (u32 frame = 0; frame < options.m_FrameCount + BENCH_WARMUP_FRAMES; ++frame)
+		{
+			view.m_Yaw = options.m_Yaw + BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame);
+			if (!ViewerRender(viewer, view, nullptr))
+			{
+				return false;
+			}
+			if (frame >= BENCH_WARMUP_FRAMES)
+			{
+				run.m_Frames.push_back(viewer.m_FrameCost);
+			}
+		}
+		return options.m_ScreenshotPath == nullptr || ViewerRender(viewer, view, &rgba);
+	}
+
+	// Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size). With `benchmark` it renders the
+	// benchmark's frames instead of one picture.
 	int RenderViewer(
 		const FormatOptions& options,
 		const char* modelName,
 		const char* environment,
 		u32 size,
 		std::vector<u8>& rgba,
-		std::string& backend
+		std::string& backend,
+		ViewerBenchRun* benchmark = nullptr
 	)
 	{
 		Device device;
@@ -735,6 +795,7 @@ namespace
 					.m_Backend = options.m_Backend,
 					.m_DisabledTiers = options.m_DisabledTiers,
 					.m_IsDebugMode = false,
+					.m_FrameSlotCount = options.m_FrameSlotCount,
 				}
 			))
 		{
@@ -817,6 +878,14 @@ namespace
 				optimized.m_LodLevelCount
 			);
 		}
+		if (benchmark != nullptr)
+		{
+			if (options.m_HasInstanceCount)
+			{
+				RepeatModelInstances(model, std::max(options.m_InstanceCount, 1u));
+			}
+			benchmark->m_InstanceCount = static_cast<u32>(model.m_Instances.size());
+		}
 		BakedIbl ibl;
 		const bool ready = BuildEnvironment(environment, ibl) && ViewerSetModel(viewer, model, &jobSystem) &&
 			ViewerSetEnvironment(viewer, ibl);
@@ -830,7 +899,9 @@ namespace
 		{
 			ApplyLightOption(viewer, options.m_Light, model.m_BoundingSphere, options.m_SunScale);
 		}
-		const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) && ViewerRender(viewer, view, &rgba) &&
+		const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) &&
+			(benchmark != nullptr ? RenderViewerBenchFrames(options, viewer, view, rgba, *benchmark)
+								  : ViewerRender(viewer, view, &rgba)) &&
 			ArePlannedLayoutsConsistent(device);
 		backend = GetBackendName(device);
 		DestroyModelViewer(viewer);
@@ -1028,6 +1099,91 @@ namespace
 		return values[(values.size() * 95 + 99) / 100 - 1];
 	}
 
+	// ------------------------------------------------------------------------------------------------ viewer benchmark
+	struct ViewerBenchStage
+	{
+		const char* m_Name = "";
+		f32 ViewerFrameCost::* m_Milliseconds = nullptr;
+	};
+
+	constexpr ViewerBenchStage VIEWER_BENCH_STAGES[] =
+	{
+		{ .m_Name = "setup (camera, lights, shadow fit)", .m_Milliseconds = &ViewerFrameCost::m_SetupMs },
+		{ .m_Name = "begin frame", .m_Milliseconds = &ViewerFrameCost::m_BeginFrameMs },
+		{ .m_Name = "draw lists", .m_Milliseconds = &ViewerFrameCost::m_DrawListMs },
+		{ .m_Name = "frame graph (declare, compile)", .m_Milliseconds = &ViewerFrameCost::m_GraphMs },
+		{ .m_Name = "record commands", .m_Milliseconds = &ViewerFrameCost::m_RecordMs },
+		{ .m_Name = "submit and GPU wait", .m_Milliseconds = &ViewerFrameCost::m_SubmitMs },
+		{ .m_Name = "total", .m_Milliseconds = &ViewerFrameCost::m_TotalMs },
+	};
+
+	int RunViewerBench(const FormatOptions& options)
+	{
+		if (options.m_HasInstanceCount && options.m_InstanceCount > VIEWER_BENCH_MAX_INSTANCES)
+		{
+			std::fprintf(stderr, "prismlab_render: --instances is at most %u here\n", VIEWER_BENCH_MAX_INSTANCES);
+			return 2;
+		}
+		std::vector<u8> rgba;
+		std::string backend;
+		ViewerBenchRun run;
+		if (const int code = RenderViewer
+			(
+				options,
+				options.m_ViewerModel,
+				options.m_Environment,
+				options.m_Size,
+				rgba,
+				backend,
+				&run
+			))
+		{
+			return code;
+		}
+		const ViewerFrameCost& last = run.m_Frames.back(); // --frames is at least 1
+		std::printf
+		(
+			"viewer bench %s on %s: %u x %u pixels, %u instances, %u frames after %u warm-up frames\n",
+			options.m_ViewerModel,
+			backend.c_str(),
+			options.m_Size,
+			options.m_Size,
+			run.m_InstanceCount,
+			static_cast<u32>(run.m_Frames.size()),
+			BENCH_WARMUP_FRAMES
+		);
+		std::printf("| CPU stage | median ms | p95 ms |\n");
+		std::printf("|---|---:|---:|\n");
+		std::vector<f32> values;
+		for (const ViewerBenchStage& stage : VIEWER_BENCH_STAGES)
+		{
+			values.clear();
+			for (const ViewerFrameCost& frame : run.m_Frames)
+			{
+				values.push_back(frame.*stage.m_Milliseconds);
+			}
+			std::printf("| %s | %.4f | %.4f |\n", stage.m_Name, Median(values), Percentile95(values));
+		}
+		std::printf
+		(
+			"last frame: %u draw calls, %u uniform pushes, %llu vertex uniform bytes, %llu fragment uniform bytes\n",
+			last.m_DrawCalls,
+			last.m_UniformPushes,
+			static_cast<unsigned long long>(last.m_VertexUniformBytes),
+			static_cast<unsigned long long>(last.m_FragmentUniformBytes)
+		);
+		if (options.m_ScreenshotPath != nullptr)
+		{
+			if (!SavePng(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size))
+			{
+				std::fprintf(stderr, "prismlab_render: cannot write %s\n", options.m_ScreenshotPath);
+				return 1;
+			}
+			std::printf("screenshot %s\n", options.m_ScreenshotPath);
+		}
+		return 0;
+	}
+
 	struct BenchResult
 	{
 		const char* m_Label = "";
@@ -1097,7 +1253,7 @@ namespace
 
 	int RunStressBench(const FormatOptions& options)
 	{
-		const StressDesc desc = { .m_InstanceCount = options.m_InstanceCount };
+		const StressDesc desc = { .m_InstanceCount = options.m_InstanceCount, .m_MeshCount = options.m_MeshCount };
 		const f32 aspect = static_cast<f32>(options.m_Width) / static_cast<f32>(options.m_Height);
 		StressScene scene;
 		const f64 buildStart = GetTimeInSeconds();
@@ -1185,7 +1341,7 @@ namespace
 		{
 			return code;
 		}
-		const StressDesc desc = { .m_InstanceCount = options.m_InstanceCount };
+		const StressDesc desc = { .m_InstanceCount = options.m_InstanceCount, .m_MeshCount = options.m_MeshCount };
 		const f32 aspect = static_cast<f32>(options.m_Width) / static_cast<f32>(options.m_Height);
 		StressScene scene;
 		if (const int code = MakeSceneForRun(options, scene, desc, aspect))
@@ -1223,6 +1379,12 @@ namespace
 			if (options.m_IsOcclusionOn && renderer.m_CullMode == CullMode::CPU)
 			{
 				std::printf("--occlusion on needs --cull gpu (or auto): occlusion culling is part of the GPU path\n");
+			}
+			renderer.m_UsesPackedInstances = options.m_UsesPackedInstances;
+			if (options.m_UsesPackedInstances &&
+				(core::IsNullHandle(renderer.m_PackedPipeline) || !core::IsNullHandle(renderer.m_BindlessPipeline)))
+			{
+				std::printf("--packed-instances on has no effect: no packed pipeline, or the bindless pipeline draws\n");
 			}
 		}
 		// --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
@@ -1393,6 +1555,16 @@ namespace
 int RunTool(int argc, char** argv)
 {
 	const FormatOptions options = ParseOptions(argc, argv);
+	if (options.m_MeshCount > MAX_MESHES)
+	{
+		std::fprintf(stderr, "prismlab_render: --meshes must be at most %u\n", MAX_MESHES);
+		return 2;
+	}
+	if (options.m_WasMeshesSpecified && options.m_Models != nullptr)
+	{
+		std::fprintf(stderr, "prismlab_render: --meshes cannot be used with --models\n");
+		return 2;
+	}
 	if (options.m_PrintCapabilities)
 	{
 		Device device;
@@ -1403,6 +1575,7 @@ int RunTool(int argc, char** argv)
 					.m_Backend = options.m_Backend,
 					.m_DisabledTiers = options.m_DisabledTiers,
 					.m_IsDebugMode = false,
+					.m_FrameSlotCount = options.m_FrameSlotCount,
 				}
 			))
 		{
@@ -1453,14 +1626,9 @@ int RunTool(int argc, char** argv)
 	{
 		return RunViewerGolden(options);
 	}
-	if (options.m_ViewerModel != nullptr && options.m_IsBenchmark)
-	{
-		std::fprintf(stderr, "the viewer has no benchmark mode; --bench works with --scene stress\n");
-		return 2;
-	}
 	if (options.m_ViewerModel != nullptr)
 	{
-		return RunViewer(options);
+		return options.m_IsBenchmark ? RunViewerBench(options) : RunViewer(options);
 	}
 	if (options.m_PreviewPath != nullptr)
 	{
@@ -1475,7 +1643,7 @@ int RunTool(int argc, char** argv)
 	(
 		stderr,
 		"usage: prismlab_render --caps | --preview out.png | --golden-check g.png [--write] | --scene stress "
-		"[--bench|--screenshot out.png]\n"
+		"[--instances N] [--meshes N] [--frames F] [--bench|--screenshot out.png]\n"
 	);
 	return 2;
 }

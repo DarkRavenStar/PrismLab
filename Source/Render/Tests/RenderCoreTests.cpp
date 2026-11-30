@@ -12,6 +12,7 @@
 #include "Render/Cull.h"
 #include "Render/IndexData.h"
 #include "Render/Mesh.h"
+#include "Render/ModelAsset.h"
 #include "Render/SceneTables.h"
 #include "Render/StressScene.h"
 #include "Render/TextureFormatInfo.h"
@@ -129,19 +130,73 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 TEST_CASE("DirtyRangesMergeAndClip")
 {
 	DirtyRows dirty;
+	DirtyRowsReader reader;
 	std::vector<RowRange> ranges;
-	CollectDirtyRanges(dirty, 1000, ranges);
+	CollectDirtyRanges(dirty, reader, 1000, ranges); // a new reader gets every row
+	REQUIRE(ranges.size() == 1);
+	CHECK((ranges[0].m_First == 0 && ranges[0].m_Count == 1000));
+	MarkDirtyRowsSeen(dirty, reader);
+	CollectDirtyRanges(dirty, reader, 1000, ranges);
 	CHECK(ranges.empty());
 	MarkDirty(dirty, 0);
 	MarkDirty(dirty, DIRTY_BLOCK_ROWS + 3); // the next block: merges with block 0
 	MarkDirty(dirty, DIRTY_BLOCK_ROWS * 3); // block 3: a separate run
-	CollectDirtyRanges(dirty, 3 * DIRTY_BLOCK_ROWS + 10, ranges);
+	CollectDirtyRanges(dirty, reader, 3 * DIRTY_BLOCK_ROWS + 10, ranges);
 	REQUIRE(ranges.size() == 2);
 	CHECK((ranges[0].m_First == 0 && ranges[0].m_Count == 2 * DIRTY_BLOCK_ROWS));
 	CHECK((ranges[1].m_First == 3 * DIRTY_BLOCK_ROWS && ranges[1].m_Count == 10)); // clipped to the row count
-	ClearDirty(dirty);
-	CollectDirtyRanges(dirty, 3 * DIRTY_BLOCK_ROWS + 10, ranges);
+	MarkDirtyRowsSeen(dirty, reader);
+	CollectDirtyRanges(dirty, reader, 3 * DIRTY_BLOCK_ROWS + 10, ranges);
 	CHECK(ranges.empty());
+}
+
+// Two GPU mirrors of one instance table: each must get every change, whatever order they read in.
+TEST_CASE("TwoReadersOfOneTableEachSeeEveryChange")
+{
+	constexpr u32 ROW_COUNT = 4 * DIRTY_BLOCK_ROWS;
+	DirtyRows dirty;
+	DirtyRowsReader first;
+	DirtyRowsReader second;
+	std::vector<RowRange> ranges;
+	MarkDirtyRowsSeen(dirty, first);
+	MarkDirtyRowsSeen(dirty, second);
+
+	// A change both have not seen; the first reader copies it, the second must still get it.
+	MarkDirty(dirty, DIRTY_BLOCK_ROWS + 1);
+	CollectDirtyRanges(dirty, first, ROW_COUNT, ranges);
+	REQUIRE(ranges.size() == 1);
+	CHECK((ranges[0].m_First == DIRTY_BLOCK_ROWS && ranges[0].m_Count == DIRTY_BLOCK_ROWS));
+	MarkDirtyRowsSeen(dirty, first);
+	CollectDirtyRanges(dirty, first, ROW_COUNT, ranges);
+	CHECK(ranges.empty());
+
+	// A change after the first reader's read: the second reader gets both blocks, the first only the new one.
+	MarkDirty(dirty, 3 * DIRTY_BLOCK_ROWS);
+	CollectDirtyRanges(dirty, second, ROW_COUNT, ranges);
+	REQUIRE(ranges.size() == 2);
+	CHECK(ranges[0].m_First == DIRTY_BLOCK_ROWS);
+	CHECK(ranges[1].m_First == 3 * DIRTY_BLOCK_ROWS);
+	MarkDirtyRowsSeen(dirty, second);
+	CollectDirtyRanges(dirty, first, ROW_COUNT, ranges);
+	REQUIRE(ranges.size() == 1);
+	CHECK(ranges[0].m_First == 3 * DIRTY_BLOCK_ROWS);
+
+	// A reader that did not mark its read (a failed upload) gets the same rows again.
+	CollectDirtyRanges(dirty, first, ROW_COUNT, ranges);
+	CHECK(ranges.size() == 1);
+	MarkDirtyRowsSeen(dirty, first);
+	CollectDirtyRanges(dirty, first, ROW_COUNT, ranges);
+	CHECK(ranges.empty());
+	CollectDirtyRanges(dirty, second, ROW_COUNT, ranges);
+	CHECK(ranges.empty());
+
+	// A table rebuilt in place (same address, versions start over): the reader is new to it and gets every row.
+	dirty = DirtyRows{};
+	MarkDirty(dirty, 0);
+	CHECK(IsNewDirtyRowsReader(dirty, first));
+	CollectDirtyRanges(dirty, first, ROW_COUNT, ranges);
+	REQUIRE(ranges.size() == 1);
+	CHECK((ranges[0].m_First == 0 && ranges[0].m_Count == ROW_COUNT));
 }
 
 TEST_CASE("StaleMeshHandleIsRejected")
@@ -221,10 +276,11 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 	REQUIRE(replacement.m_Index == removed.m_Index);
 
 	const core::Affine moved = core::MakeAffine({ MOVED_X, 0.0f, 0.0f }, 0.0f, 1.0f);
-	ClearDirty(instances.m_DirtyRows);
+	DirtyRowsReader reader;
+	MarkDirtyRowsSeen(instances.m_DirtyRows, reader);
 	SetTransform(instances, meshes, stale, moved);
 	std::vector<RowRange> dirtyRanges;
-	CollectDirtyRanges(instances.m_DirtyRows, InstanceRowCount(instances), dirtyRanges);
+	CollectDirtyRanges(instances.m_DirtyRows, reader, InstanceRowCount(instances), dirtyRanges);
 	CHECK(dirtyRanges.empty());
 	CHECK(instances.m_BoundsX[stale] == staleBoundsX);
 	CHECK(instances.m_BoundsRadius[stale] == staleBoundsRadius);
@@ -275,7 +331,8 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 			.m_WorldFromLocal = core::Affine{},
 		}
 	);
-	ClearDirty(instances.m_DirtyRows);
+	DirtyRowsReader reader;
+	MarkDirtyRowsSeen(instances.m_DirtyRows, reader);
 	HideInstancesOfRemovedMeshes(instances, meshes);
 
 	FrameScratch scratch;
@@ -287,7 +344,7 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 
 	// The GPU kernels read the cull records, which are uploaded for dirty rows only.
 	std::vector<RowRange> dirtyRanges;
-	CollectDirtyRanges(instances.m_DirtyRows, InstanceRowCount(instances), dirtyRanges);
+	CollectDirtyRanges(instances.m_DirtyRows, reader, InstanceRowCount(instances), dirtyRanges);
 	CHECK_FALSE(dirtyRanges.empty());
 	CullRecordGpu records[2] = {};
 	PackCullRecords(instances, { 0, 2 }, records);
@@ -554,6 +611,49 @@ TEST_CASE("DrawStreamGroupsByMeshAndIsDeltaEncoded")
 	DestroyStressScene(scene);
 }
 
+TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
+{
+	constexpr u32 INSTANCE_COUNT = 2000;
+	constexpr u32 MESH_COUNT = 64;
+	StressScene scene;
+	CreateStressScene(scene, { .m_InstanceCount = INSTANCE_COUNT, .m_MeshCount = MESH_COUNT }, 1.0f);
+
+	std::vector<MeshRecordGpu> packedMeshes;
+	PackMeshRecordsGpu(scene.m_Meshes, packedMeshes);
+	REQUIRE(packedMeshes.size() == MESH_COUNT);
+	for (u32 row = 0; row < INSTANCE_COUNT; ++row)
+	{
+		const u32 mesh = scene.m_Instances.m_Mesh[row];
+		const u32 shape = scene.m_SourceInstances[row].m_Shape;
+		const MeshGeometry shapeGeometry = MakeMesh(static_cast<MeshShape>(shape));
+		CHECK(scene.m_Meshes.m_Pool.m_Items[mesh].m_IndexCount == shapeGeometry.m_Indices.size());
+	}
+
+	CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	for (u32 plane = 0; plane < 6; ++plane)
+	{
+		view.m_Frustum.m_Planes[plane][3] = 1e9f;
+	}
+	FrameScratch scratch;
+	DrawList stream;
+	FrameStats stats;
+	PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
+	CHECK(stats.m_InstancesVisible == INSTANCE_COUNT);
+	CHECK(stream.m_DrawCount == MESH_COUNT);
+	DestroyStressScene(scene);
+
+	CreateStressScene(scene, { .m_InstanceCount = INSTANCE_COUNT, .m_MeshCount = 0 }, 1.0f);
+	view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	for (u32 plane = 0; plane < 6; ++plane)
+	{
+		view.m_Frustum.m_Planes[plane][3] = 1e9f;
+	}
+	PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
+	CHECK(stats.m_InstancesVisible == INSTANCE_COUNT);
+	CHECK(stream.m_DrawCount == COUNT);
+	DestroyStressScene(scene);
+}
+
 TEST_CASE("EmptyViewMakesAnEmptyStream")
 {
 	StressScene scene;
@@ -738,4 +838,79 @@ TEST_CASE("ProceduralMeshesFitSixteenBitIndices")
 		const MeshGeometry mesh = MakeMesh(static_cast<MeshShape>(s));
 		CHECK(ChooseIndexType(mesh.m_Vertices.size()) == IndexType::UINT16);
 	}
+}
+
+TEST_CASE("RepeatedModelInstancesStandApart")
+{
+	ModelAsset model = MakeMaterialGridModel(2, 2);
+	const std::vector<ModelInstance> original = model.m_Instances;
+	const f32 originalRadius = model.m_BoundingSphere.m_Radius;
+	constexpr u32 COUNT_WITH_A_PARTIAL_COPY = 11; // two whole copies of the four spheres and three of a third
+	RepeatModelInstances(model, COUNT_WITH_A_PARTIAL_COPY);
+	REQUIRE(model.m_Instances.size() == COUNT_WITH_A_PARTIAL_COPY);
+	for (size_t i = 0; i < model.m_Instances.size(); ++i)
+	{
+		const ModelInstance& instance = model.m_Instances[i];
+		CHECK(instance.m_Primitive == original[i % original.size()].m_Primitive);
+		// The same instance of two copies is at least the model's diameter apart.
+		for (size_t other = i % original.size(); other < i; other += original.size())
+		{
+			f32 squaredDistance = 0.0f;
+			for (const u32 element : { 3u, 7u, 11u }) // the translation of the 3x4 matrix
+			{
+				const f32 offset = instance.m_WorldFromLocal.m_Values[element] -
+					model.m_Instances[other].m_WorldFromLocal.m_Values[element];
+				squaredDistance += offset * offset;
+			}
+			CHECK(std::sqrt(squaredDistance) >= originalRadius * 2.0f);
+		}
+	}
+	CHECK(model.m_BoundingSphere.m_Radius > originalRadius);
+
+	RepeatModelInstances(model, 3);
+	CHECK(model.m_Instances.size() == 3);
+}
+
+TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
+{
+	// IEEE half to float, the reverse of FloatToHalf (normal and subnormal values; the stress scene has no infinities).
+	const auto halfToFloat = [](u32 half)
+	{
+		const f32 sign = (half & 0x8000u) != 0 ? -1.0f : 1.0f;
+		const int exponent = static_cast<int>((half >> 10) & 0x1fu);
+		const f32 mantissa = static_cast<f32>(half & 0x3ffu);
+		return exponent == 0 ? sign * std::ldexp(mantissa, -24) : sign * std::ldexp(1024.0f + mantissa, exponent - 25);
+	};
+	constexpr f32 HALF_RELATIVE_ERROR = 1.0f / 2048.0f; // half of the 10-bit mantissa step
+	constexpr f32 HALF_SMALLEST_NORMAL = 6.103515625e-5f; // 2^-14: FloatToHalf may flush smaller values to zero
+	StressScene scene;
+	CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT, .m_MaterialVariantCount = 32 }, 1.0f);
+	const u32 rowCount = InstanceRowCount(scene.m_Instances);
+	std::vector<InstancePackedGpu> packed(rowCount);
+	PackInstancesPackedGpu(scene.m_Instances, { 0, rowCount }, packed.data());
+	// Where each linear element sits: word, and 0 for the low half or 16 for the high half (SceneTables.h InstancePackedGpu).
+	constexpr u32 LINEAR_INDEX[9] = { 0, 1, 2, 4, 5, 6, 8, 9, 10 };
+	bool isTranslationExact = true;
+	bool isMaterialKept = true;
+	bool isLinearClose = true;
+	for (u32 row = 0; row < rowCount; ++row)
+	{
+		const f32* m = scene.m_Instances.m_WorldFromLocal[row].m_Values;
+		const InstancePackedGpu& record = packed[row];
+		isTranslationExact = isTranslationExact && record.m_Translation[0] == m[3] && record.m_Translation[1] == m[7] &&
+			record.m_Translation[2] == m[11];
+		isMaterialKept = isMaterialKept && (record.m_LastLinearAndMaterial >> 16) == scene.m_Instances.m_Material[row];
+		for (u32 e = 0; e < 9; ++e)
+		{
+			const u32 word = e < 8 ? record.m_LinearHalves[e / 2] : record.m_LastLinearAndMaterial;
+			const u32 half = e < 8 && (e % 2) == 1 ? word >> 16 : word & 0xffffu;
+			const f32 expected = m[LINEAR_INDEX[e]];
+			isLinearClose = isLinearClose &&
+				std::fabs(halfToFloat(half) - expected) <= std::fabs(expected) * HALF_RELATIVE_ERROR + HALF_SMALLEST_NORMAL;
+		}
+	}
+	CHECK(isTranslationExact);
+	CHECK(isMaterialKept);
+	CHECK(isLinearClose);
+	DestroyStressScene(scene);
 }

@@ -77,13 +77,22 @@ namespace render
 		return camera;
 	}
 
-	void CreateStressAssets(StressScene& scene, u32 materialVariants)
+	void CreateStressAssets(StressScene& scene, u32 materialVariants, u32 meshCount)
 	{
 		scene.m_Meshes = CreateMeshTable();
 		scene.m_Materials = CreateMaterialTable();
-		for (u32 shape = 0; shape < COUNT; ++shape)
+		const u32 slotCount = meshCount > COUNT ? meshCount : COUNT;
+		scene.m_MeshSlots.clear();
+		scene.m_MeshSlots.reserve(slotCount);
+		for (u32 slot = 0; slot < slotCount; ++slot)
 		{
-			scene.m_Shapes[shape] = AddMesh(scene.m_Meshes, MakeMesh(static_cast<MeshShape>(shape)));
+			const u32 shape = slot % COUNT;
+			const MeshHandle mesh = AddMesh(scene.m_Meshes, MakeMesh(static_cast<MeshShape>(shape)));
+			scene.m_MeshSlots.push_back(mesh);
+			if (slot < COUNT)
+			{
+				scene.m_Shapes[shape] = mesh;
+			}
 		}
 		RandomGenerator rng{ 12345u };
 		scene.m_MaterialHandles.clear();
@@ -101,17 +110,22 @@ namespace render
 
 	void CreateStressScene(StressScene& scene, const StressDesc& desc, f32 aspect)
 	{
-		CreateStressAssets(scene, desc.m_MaterialVariantCount);
+		CreateStressAssets(scene, desc.m_MaterialVariantCount, desc.m_MeshCount);
 		scene.m_SourceInstances = GenerateStressInstances(desc);
 		scene.m_Instances = {};
 		scene.m_Instances.m_BoundsX.reserve(desc.m_InstanceCount);
-		for (const StressInstance& source : scene.m_SourceInstances)
+		for (u32 i = 0; i < scene.m_SourceInstances.size(); ++i)
 		{
+			const StressInstance& source = scene.m_SourceInstances[i];
+			const u32 slotsOfShape = desc.m_MeshCount > COUNT
+				? 1 + (desc.m_MeshCount - 1 - source.m_Shape) / COUNT
+				: 1;
+			const u32 slot = source.m_Shape + COUNT * (i % slotsOfShape);
 			AddInstance
 			(
 				scene.m_Instances,
 				scene.m_Meshes,
-				{ .m_Mesh = scene.m_Shapes[source.m_Shape],
+				{ .m_Mesh = scene.m_MeshSlots[slot],
 				  .m_Material = scene.m_MaterialHandles[source.m_Material],
 				  .m_WorldFromLocal = source.m_WorldFromLocal }
 			);

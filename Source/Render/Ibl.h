@@ -10,6 +10,8 @@
 
 #include <vector>
 
+#include "HalfFloat.h" // FloatToHalf: the float tables are uploaded as half-float textures
+
 #include "Core/BasicTypes.h"
 #include "Core/Math.h"
 #include "Reflect/MetaTags.h"
@@ -109,10 +111,6 @@ namespace render
 
 	// Builds irradiance SH, prefiltered specular mips and the BRDF table from `source`.
 	void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out);
-
-	// IEEE half precision (round to nearest even, saturates to infinity, flushes values below the smallest half to zero) for
-	// uploading the float tables as half-float textures.
-	u16 FloatToHalf(f32 value);
 
 	// One texel of TextureFormat::RG11B10F, red in the low bits: every channel has the exponent range of a half and no sign,
 	// with 6 mantissa bits for red and green and 5 for blue. Rounds to nearest even. Negative values and NaN become 0;

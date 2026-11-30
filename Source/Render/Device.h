@@ -12,12 +12,13 @@
 // SPIR-V blob runs on both. Native Vulkan adds the bindless model (GraphicsPipelineDesc::m_IsBindless, PushConstants,
 // GetBindlessIndex, GetBufferAddress) behind capability tiers.
 //
-// Frame model (one frame in flight, kept simple on purpose): BeginFrame -> Upload* (into a temporary upload ring, copied by
-// one copy pass) -> record passes -> EndFrame (submit, wait). Several frames in flight are a later stage.
+// Frame model: BeginFrame (selects a frame slot) -> Upload* (into a temporary upload ring, copied by one copy pass) ->
+// record passes -> EndFrame (submit, wait). EndFrame waits for the GPU with any slot count.
 #pragma once
 
 #include <vector>
 
+#include "FrameSlots.h"
 #include "IndexData.h"
 #include "RenderFormat.h"
 #include "ResourceState.h"
@@ -353,6 +354,13 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ device
+
+	// One frame slot: the frame recorded into it.
+	struct FrameSlot
+	{
+		u64 m_FrameNumber = 0; // Device::m_FrameNumber at the BeginFrame that used this slot; 0 = never used
+	};
+
 	struct UploadCopy
 	{
 		u32 m_SourceOffset = 0;
@@ -372,6 +380,13 @@ namespace render
 	{
 		BufferHandle m_Source;
 		u32 m_Size = 0;
+		std::vector<u8>* m_Destination = nullptr;
+	};
+
+	// Mip 0 of a texture copied to the CPU at the end of the frame (readbacks, screenshots, tests): see QueueTextureReadback.
+	struct TextureReadback
+	{
+		TextureHandle m_Source;
 		std::vector<u8>* m_Destination = nullptr;
 	};
 
@@ -395,6 +410,13 @@ namespace render
 		core::HandlePool<ComputePipelineResource> m_ComputePipelines;
 		core::HandlePool<SamplerResource> m_Samplers;
 		std::vector<BufferReadback> m_BufferReadbacks; // queued by QueueBufferReadback, executed by EndFrame
+		std::vector<TextureReadback> m_TextureReadbacks; // queued by QueueTextureReadback (and EndFrame's own argument)
+		// Frames in flight (FrameSlots.h): the slots, the slot of the open frame and the newest frames begun and completed.
+		u32 m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
+		u32 m_CurrentFrameSlot = 0; // slot of the open (or last) frame
+		u64 m_FrameNumber = 0; // BeginFrame calls so far, failed ones included
+		u64 m_CompletedFrameNumber = 0; // newest frame whose GPU work the CPU saw finish
+		FrameSlot m_FrameSlots[FRAME_SLOT_COUNT];
 		bool m_OwnsVideoSubsystem = false;
 
 		// Temporary upload ring: persistent CPU-visible memory, mapped for the frame, written by bump allocation.
@@ -441,12 +463,17 @@ namespace render
 		// variable PRISMLAB_PLANNED_BARRIERS=1 turns it on for any device (the golden tests run both ways). SDL GPU inserts its
 		// own barriers and ignores the switch.
 		bool m_ShouldUsePlannedBarriers = false;
+		// Frames in flight: 0 = DEFAULT_FRAME_SLOT_COUNT, clamped to FRAME_SLOT_COUNT; PRISMLAB_FRAME_SLOTS overrides it.
+		u32 m_FrameSlotCount = 0;
 	};
 
 	// Returns false (and logs) when no GPU device could be created.
 	bool CreateDevice(Device& device, const DeviceDesc& desc);
 	void DestroyDevice(Device& device);
 	const char* GetBackendName(const Device& device);
+	u32 GetFrameSlotCount(const Device& device);
+	u32 GetCurrentFrameSlot(const Device& device);
+	u64 GetCompletedFrameNumber(const Device& device);
 	// True when CreateShader and CreateComputePipeline take the SPIR-V blob of a description (both Vulkan paths), false when
 	// they take the DXIL blob (SDL GPU on Direct3D 12).
 	bool UsesSpirvShaders(const Device& device);
@@ -465,6 +492,11 @@ namespace render
 	void DestroySampler(Device& device, SamplerHandle handle);
 	// Copies the first `size` bytes of `source` into `*out` when EndFrame has waited for the GPU (the frame's work is done by then).
 	void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* destination);
+	// Copies the tightly packed pixels of mip 0 of `source` (the layout of EndFrame's colour readback) into `*destination` when
+	// EndFrame has waited for the GPU. Every queued texture is copied after the frame's passes, in queue order, so a frame may
+	// read back several textures (a frame graph's readback passes: QueueFrameGraphReadbacks). Refused (logged) for a texture
+	// that does not exist or whose level does not fit a transfer buffer.
+	void QueueTextureReadback(Device& device, TextureHandle source, std::vector<u8>* destination);
 
 	// Bindless tier: the heap index written once when the resource was created (INVALID_BINDLESS_INDEX without the tier).
 	// Textures: index into the sampled-image array, and the same index into the sampler array (the texture's own sampler).
@@ -524,7 +556,7 @@ namespace render
 	void FlushUploads(Device& device);
 	// Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed
 	// pixels of mip 0 of `readTexture` after the frame's passes (TextureLevelBytes of its format: RGBA8 4, RGBA16F 8, RGBA32F 16
-	// bytes per pixel; whole blocks for a block-compressed format).
+	// bytes per pixel; whole blocks for a block-compressed format). It is queued after the textures of QueueTextureReadback.
 	bool EndFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
 
 	// ------------------------------------------------------------------------------------------------ commands

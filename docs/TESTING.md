@@ -171,7 +171,7 @@ The flags are in [cmake/Sanitizers.cmake](../cmake/Sanitizers.cmake).
 
 ## Benchmarks
 
-Benchmarks are programs, not CTest entries (except a short `prismlab_render_stress_bench` smoke run).
+Benchmarks are programs, not CTest entries (except the short smoke runs `prismlab_render_stress_bench` and `prismlab_render_viewer_bench`).
 Measure in Release with nothing else running, in the Visual Studio environment (a developer prompt, or `tools\vsdev.cmd` before each command):
 
 ```powershell
@@ -188,6 +188,7 @@ build/msvc/bin/Release/jobs_bench.exe
 | Scene | `prismlab_scene_propagation_bench` (`--backend both` for DOD against entity store) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
+| Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](../Source/Render/README.md) |
 | metagen | `metagen_bench` | [tools/metagen/BENCHMARKS.md](../tools/metagen/BENCHMARKS.md) |
 | codeformat | `codeformat_bench` | [tools/CodeFormat/formatter/BENCHMARKS.md](../tools/CodeFormat/formatter/BENCHMARKS.md) |
 

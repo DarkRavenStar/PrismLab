@@ -107,6 +107,7 @@ build/msvc/bin/Debug/prismlab_render.exe --viewer grid --screenshot grid.png    
 build/msvc/bin/Debug/prismlab_render.exe --viewer model.glb --env sky --screenshot model.png   # any glTF 2.0 file (.gltf or .glb)
 build/msvc/bin/Debug/prismlab_render.exe --viewer lit-grid --light sun --shadow on --screenshot lit.png
 build/msvc/bin/Debug/prismlab_render.exe --scene stress --instances 100000 --frames 200 --bench
+build/msvc/bin/Release/prismlab_render.exe --viewer grid --bench --frames 600 --instances 5000  # the viewer's CPU time per frame, by stage
 build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Golden/preview_sphere.png
 ```
 
@@ -124,6 +125,7 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--particles N`, `--models a.glb,b.glb` | GPU particles; models instanced in the stress scene |
 | `--lods N` | simplified levels of detail per primitive of an imported model |
 | `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench` | the stress scene and its benchmark; `--frame-graph` prints the frame graph plan |
+| `--viewer ... --bench`, `--frames F`, `--instances N` | the model viewer's benchmark: CPU milliseconds per frame by stage ([Source/Render/README.md](../Source/Render/README.md)) |
 | `--golden-check FILE`, `--viewer-golden FILE`, ... `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
 | `--actual-dir DIR` | golden checks also save the rendered image in DIR |
 | `--stdout-file FILE` | write the output to a file and end it with `EXIT=<code>` (for Android, which has no console) |

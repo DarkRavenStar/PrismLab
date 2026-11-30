@@ -113,10 +113,11 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 
 ```cpp
 material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = userCacheDir + "/shaders" }, &jobSystem);  // DXC: FindDxc()
-material::SubmitShader(*service, { .m_Key = materialId, .m_Hlsl = hlsl, .m_Target = material::ShaderTarget::SPIRV,
+const material::ShaderKey key = { .m_Material = materialId };
+material::SubmitShader(*service, { .m_Key = key, .m_Hlsl = hlsl, .m_Target = material::ShaderTarget::SPIRV,
                                    .m_EntryPoint = "PrismSwatchPS", .m_Profile = "ps_6_0" });
 material::ShaderResult r;                       // every frame, no blocking
-material::QueryShader(*service, materialId, material::ShaderTarget::SPIRV, &r);
+material::QueryShader(*service, key, material::ShaderTarget::SPIRV, &r);
 // r.m_State: COMPILING / READY / FAILED; r.m_Blob: the last good DXIL or SPIR-V (kept while a newer one compiles or failed)
 // r.m_Error: DXC's message for FAILED; r.m_Hash: content hash of the blob; r.m_IsFromCache
 material::ShaderServiceDestroy(service);
@@ -124,6 +125,8 @@ material::ShaderServiceDestroy(service);
 
 - A per-frame poll calls `material::QueryShaderStatus` (state, hash and a revision that changes with every new result).
   It calls `material::QueryShader`, which copies the blob and the error text, only when the status shows something new.
+- A key (`material::ShaderKey`) is a record: the requester, its material number and the part.
+  Two users of one service therefore never share a result slot, whatever numbers they use.
 - A new `SubmitShader` for the same key and target supersedes the older one.
   Queued requests are dropped. A running DXC child process is terminated (polled every 2 ms); a running in-process compile finishes and its result is discarded.
 - Cache key: DXC binary (size and time), target, profile, entry, HLSL text.

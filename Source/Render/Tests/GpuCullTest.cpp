@@ -407,6 +407,151 @@ namespace
 		DestroyRenderer(renderer);
 	}
 
+	// Two renderers mirror one instance table (two views of one scene): rows moved after both have drawn must reach both GPU
+	// copies, whichever renders first. With shared dirty bits the first renderer cleared them and the second drew the old
+	// positions.
+	void CheckTwoRenderersShareOneTable(Device& device, const char* shaderDirectory, u32 instances)
+	{
+		std::printf("two renderers share one instance table, %u instances\n", instances);
+		constexpr u32 SIZE = 128;
+		constexpr f32 MOVE_X = 0.7f; // world units: well over a pixel at this size and distance
+		constexpr f32 MOVE_Y = 0.4f;
+		ShaderBlobs blobs;
+		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+		const RenderContext renderContext{ .m_Jobs = &jobSystem };
+		Renderer first;
+		Renderer second;
+		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
+			!CreateRenderer(first, device, SIZE, SIZE, blobs, renderContext) ||
+			!CreateRenderer(second, device, SIZE, SIZE, blobs, renderContext))
+		{
+			Check(false, "two renderers created");
+			DestroyRenderer(first);
+			return;
+		}
+		first.m_CullMode = CullMode::CPU;
+		second.m_CullMode = CullMode::CPU;
+		StressScene scene;
+		CreateStressScene(scene, { .m_InstanceCount = instances }, 1.0f);
+		const CullView cullView =
+			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		ViewParameters view;
+		view.m_ViewProjection = scene.m_ViewProjection;
+		view.m_CameraPosition = scene.m_CameraPosition;
+		FrameStats stats;
+		std::vector<u8> before;
+		std::vector<u8> firstImage;
+		std::vector<u8> secondImage;
+		const auto draw = [&](Renderer& renderer, std::vector<u8>& image)
+		{
+			return RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image);
+		};
+		Check(draw(first, before) && draw(second, secondImage), "both renderers draw the scene");
+		Check(before == secondImage, "before the move both draw the same picture");
+
+		// Move every row, then let the first renderer copy the change before the second one reads the table.
+		const u32 rowCount = InstanceRowCount(scene.m_Instances);
+		std::vector<u32> rows(rowCount);
+		std::vector<core::Affine> transforms(rowCount);
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			rows[row] = row;
+			transforms[row] = scene.m_Instances.m_WorldFromLocal[row];
+			transforms[row].m_Values[3] += MOVE_X;
+			transforms[row].m_Values[7] += MOVE_Y;
+		}
+		SetTransforms(scene.m_Instances, scene.m_Meshes, rows.data(), transforms.data(), rowCount);
+		Check(draw(first, firstImage), "the first renderer draws the moved scene");
+		Check(draw(second, secondImage), "the second renderer draws the moved scene");
+		Check(stats.m_DirtyRowsUploaded == rowCount, "the second renderer uploads every moved row too");
+		Check(firstImage != before, "the move changes the picture");
+		Check(firstImage == secondImage, "both renderers draw the moved rows where they are now");
+		DestroyStressScene(scene);
+		DestroyRenderer(second);
+		DestroyRenderer(first);
+	}
+
+	// The 32-byte packed instance record (Renderer::m_UsesPackedInstances) against the 64-byte one: the same picture up to half
+	// precision in the linear part, and a switch of record in either direction uploads every row again.
+	void ComparePackedInstances(Device& device, const char* shaderDirectory, u32 instances)
+	{
+		std::printf("packed versus 64-byte instance record picture, %u instances\n", instances);
+		constexpr u32 SIZE = 192;
+		constexpr u32 OFF_PIXEL_THRESHOLD = 24; // channel difference that counts a pixel as off, as in CompareRenderedPaths
+		ShaderBlobs blobs;
+		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+		const RenderContext renderContext{ .m_Jobs = &jobSystem };
+		Renderer renderer;
+		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
+			!CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext))
+		{
+			Check(false, "renderer created");
+			return;
+		}
+		Check(!core::IsNullHandle(renderer.m_PackedPipeline), "the packed-record pipeline exists");
+		if (!core::IsNullHandle(renderer.m_BindlessPipeline))
+		{
+			// The bindless pipeline reads InstanceGpu, so the switch has no effect on this backend.
+			std::printf("    skipped: the bindless pipeline draws this backend's frames\n");
+			DestroyRenderer(renderer);
+			return;
+		}
+		renderer.m_CullMode = CullMode::CPU;
+		StressScene scene;
+		CreateStressScene(scene, { .m_InstanceCount = instances, .m_MaterialVariantCount = 32 }, 1.0f);
+		const CullView cullView =
+			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		ViewParameters view;
+		view.m_ViewProjection = scene.m_ViewProjection;
+		view.m_CameraPosition = scene.m_CameraPosition;
+		const u32 rowCount = InstanceRowCount(scene.m_Instances);
+		FrameStats stats;
+		std::vector<u8> fullImage;
+		std::vector<u8> packedImage;
+		std::vector<u8> fullAgainImage;
+		const auto draw = [&](bool usesPackedInstances, std::vector<u8>& image)
+		{
+			renderer.m_UsesPackedInstances = usesPackedInstances;
+			return RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image);
+		};
+		Check(draw(false, fullImage), "the 64-byte record renders");
+		Check(draw(true, packedImage), "the packed record renders");
+		Check(stats.m_DirtyRowsUploaded == rowCount, "the switch to the packed record uploads every row");
+		Check(renderer.m_AreInstancesPacked, "the instance buffer holds the packed record");
+		Check(draw(false, fullAgainImage), "the 64-byte record renders again");
+		Check(stats.m_DirtyRowsUploaded == rowCount, "the switch back uploads every row");
+		Check(fullAgainImage == fullImage, "and draws the first picture again");
+		Check(fullImage.size() == packedImage.size() && !fullImage.empty(), "both pictures have the same size");
+		u64 sum = 0;
+		u32 offPixelCount = 0;
+		for (size_t p = 0; p + 3 < fullImage.size() && p < packedImage.size(); p += 4)
+		{
+			u32 worst = 0;
+			for (u32 c = 0; c < 3; ++c)
+			{
+				const u32 d =
+					static_cast<u32>(std::abs(static_cast<int>(fullImage[p + c]) - static_cast<int>(packedImage[p + c])));
+				sum += d;
+				worst = std::max(worst, d);
+			}
+			offPixelCount += worst > OFF_PIXEL_THRESHOLD ? 1u : 0u;
+		}
+		const f64 pixels = static_cast<f64>(SIZE) * SIZE;
+		const f64 mean = static_cast<f64>(sum) / (pixels * 3.0);
+		std::printf
+		(
+			"    mean channel difference %.3f, pixels off by more than %u: %.3f %%, instance bytes %u -> %u\n",
+			mean,
+			OFF_PIXEL_THRESHOLD,
+			offPixelCount / pixels * 100.0,
+			static_cast<u32>(rowCount * sizeof(InstanceGpu)),
+			static_cast<u32>(rowCount * sizeof(InstancePackedGpu))
+		);
+		Check(mean < 1.5 && offPixelCount / pixels < 0.01, "the packed record draws the same picture");
+		DestroyStressScene(scene);
+		DestroyRenderer(renderer);
+	}
+
 	// GPU particles: the simulation, the live list and the indirect draw arguments come out of compute kernels. After a number of
 	// steps some particles are alive but not all; the instance count of the draw command equals the live counter; the run is
 	// deterministic (a second system gives the same count); a respawn probability of zero keeps everything dead.
@@ -717,6 +862,8 @@ int main(int argc, char** argv)
 	);
 
 	CompareRenderedPaths(device, shaderDirectory, instanceCount);
+	CheckTwoRenderersShareOneTable(device, shaderDirectory, instanceCount);
+	ComparePackedInstances(device, shaderDirectory, instanceCount);
 	CheckParticles(device, shaderDirectory);
 	CheckWaveSimulation(device, shaderDirectory);
 	CheckTooManyRowsAreRefused(device, culler, scene.m_Meshes);

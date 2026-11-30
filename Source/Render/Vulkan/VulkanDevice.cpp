@@ -1287,7 +1287,7 @@ namespace render
 				// Idle, or lost: either way nothing the GPU was given is still in use (the Vulkan spec lets a lost device's objects be
 				// destroyed), so what was held back after a failed wait goes now.
 				vk->m_IsDeviceLost = false;
-				RunDeferredDestroys(*vk);
+				RunDeferredDestroys(*vk, EVERY_FRAME_FINISHED);
 				SavePipelineCache(*vk);
 				for (u32 i = 0; i < vk->m_GraphicsPipelines.size(); ++i)
 				{
@@ -1331,7 +1331,7 @@ namespace render
 						DestroyVulkanBuffer(device, { .m_Index = i, .m_Generation = 0 });
 					}
 				}
-				RunDeferredDestroys(*vk);
+				RunDeferredDestroys(*vk, EVERY_FRAME_FINISHED);
 				for (VkSampler sampler : vk->m_Samplers)
 				{
 					if (sampler != VK_NULL_HANDLE)
@@ -1404,14 +1404,24 @@ namespace render
 			UnloadFunctions();
 		}
 
-		void RunDeferredDestroys(VulkanDevice& vk)
+		void QueueDeferredDestroy(VulkanDevice& vk, const DeferredDestroy& item)
+		{
+			CORE_ASSERT(vk.m_DeferredDestroyFrames.empty() || vk.m_DeferredDestroyFrames.back() <= vk.m_FrameIndex);
+			vk.m_DeferredDestroys.push_back(item);
+			vk.m_DeferredDestroyFrames.push_back(vk.m_FrameIndex);
+		}
+
+		void RunDeferredDestroys(VulkanDevice& vk, u64 completedFrame)
 		{
 			if (vk.m_IsDeviceLost)
 			{
 				return; // the GPU may still use them; DestroyVulkanDevice runs them after vkDeviceWaitIdle
 			}
-			for (const DeferredDestroy& item : vk.m_DeferredDestroys)
+			const u32 rowCount = static_cast<u32>(vk.m_DeferredDestroyFrames.size());
+			const u32 count = CountFinishedRows(vk.m_DeferredDestroyFrames.data(), rowCount, completedFrame);
+			for (u32 row = 0; row < count; ++row)
 			{
+				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
 				if (item.m_Pipeline != VK_NULL_HANDLE)
 				{
 					vkDestroyPipeline(vk.m_Device, item.m_Pipeline, vk.m_AllocationCallbacks);
@@ -1452,9 +1462,11 @@ namespace render
 					DestroyMappedBuffer(vk, item.m_Buffer, item.m_Allocation);
 				}
 			}
+
 			// Blocks last: the images placed in them were destroyed above (a block is queued after its images).
-			for (const DeferredDestroy& item : vk.m_DeferredDestroys)
+			for (u32 row = 0; row < count; ++row)
 			{
+				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
 				FreeAliasingBlock(vk, item.m_AliasingBlock);
 				if (item.m_TextureSlot != INVALID_BINDLESS_INDEX && vk.m_TextureIndices != nullptr)
 				{
@@ -1465,18 +1477,18 @@ namespace render
 					vk.m_BufferIndices->free({ .offset = item.m_BufferSlot, .metadata = item.m_BufferSlotMetadata });
 				}
 			}
-			vk.m_DeferredDestroys.clear();
+			vk.m_DeferredDestroys.erase(vk.m_DeferredDestroys.begin(), vk.m_DeferredDestroys.begin() + count);
+			vk.m_DeferredDestroyFrames.erase(vk.m_DeferredDestroyFrames.begin(), vk.m_DeferredDestroyFrames.begin() + count);
 		}
 
 		namespace
 		{
 			void DestroyOrDefer(VulkanDevice& vk, const DeferredDestroy& item)
 			{
-				vk.m_DeferredDestroys.push_back(item);
-				if (!vk.m_IsFrameOpen)
-				{
-					RunDeferredDestroys(vk); // outside a frame the GPU is idle (EndFrame waits)
-				}
+				QueueDeferredDestroy(vk, item);
+				// Goes at once when the frame it was last usable in has finished (between frames with one slot), else with
+				// that frame.
+				RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
 			}
 		} // namespace
 

@@ -132,6 +132,11 @@ namespace render
 	// Fills m_Bounds from the instances' primitive bounds.
 	void ComputeModelBounds(ModelAsset& model);
 
+	// Gives the model exactly `instanceCount` instances for load tests: copies of its instance list side by side on a cubic
+	// lattice (the first copy stays where it is, the last may be partial, a smaller count drops instances from the end), and
+	// new bounds. A model without instances stays empty. Lights are not copied.
+	void RepeatModelInstances(ModelAsset& model, u32 instanceCount);
+
 	// The classic material test: a grid of spheres, metallic 0 to 1 down the rows, roughness 0.05 to 1 along the columns, one
 	// base colour. Needs no file, so it is the golden image and the viewer's built-in model.
 	ModelAsset MakeMaterialGridModel(u32 columns, u32 rows);

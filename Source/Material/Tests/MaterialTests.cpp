@@ -761,7 +761,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 		(
 			*service,
 			{
-				.m_Key = 1,
+				.m_Key = { .m_Material = 1 },
 				.m_Hlsl = hlsl,
 				.m_Target = target,
 			}
@@ -771,7 +771,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
 		ShaderResult r;
-		REQUIRE(QueryShader(*service, 1, target, &r));
+		REQUIRE(QueryShader(*service, { .m_Material = 1 }, target, &r));
 		CHECK_MESSAGE(r.m_State == ShaderState::READY, r.m_Error.c_str());
 		CHECK(r.m_Blob.size() > 100);
 		if (target == ShaderTarget::SPIRV && r.m_Blob.size() >= 4)
@@ -785,13 +785,13 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	(
 		*service,
 		{
-			.m_Key = 2,
+			.m_Key = { .m_Material = 2 },
 			.m_Hlsl = hlsl,
 			.m_Target = ShaderTarget::SPIRV,
 		}
 	);
 	ShaderResult again;
-	QueryShader(*service, 2, ShaderTarget::SPIRV, &again);
+	QueryShader(*service, { .m_Material = 2 }, ShaderTarget::SPIRV, &again);
 	CHECK((again.m_State == ShaderState::READY && again.m_IsFromCache));
 
 	// Broken HLSL: FAILED with DXC's message, the last good blob stays.
@@ -799,14 +799,14 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	(
 		*service,
 		{
-			.m_Key = 1,
+			.m_Key = { .m_Material = 1 },
 			.m_Hlsl = hlsl + "\n#error broken on purpose\n",
 			.m_Target = ShaderTarget::SPIRV,
 		}
 	);
 	WaitIdle(*service);
 	ShaderResult failed;
-	QueryShader(*service, 1, ShaderTarget::SPIRV, &failed);
+	QueryShader(*service, { .m_Material = 1 }, ShaderTarget::SPIRV, &failed);
 	CHECK(failed.m_State == ShaderState::FAILED);
 	CHECK(failed.m_Error.find("broken on purpose") != std::string::npos);
 	CHECK(!failed.m_Blob.empty());
@@ -818,7 +818,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 		(
 			*service,
 			{
-				.m_Key = 3,
+				.m_Key = { .m_Material = 3 },
 				.m_Hlsl = hlsl + "\n// edit " + std::to_string(i) + "\n",
 				.m_Target = ShaderTarget::DXIL,
 			}
@@ -826,7 +826,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	}
 	WaitIdle(*service);
 	ShaderResult last;
-	QueryShader(*service, 3, ShaderTarget::DXIL, &last);
+	QueryShader(*service, { .m_Material = 3 }, ShaderTarget::DXIL, &last);
 	CHECK(last.m_State == ShaderState::READY);
 	CHECK
 	(
@@ -835,7 +835,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 		(
 			*service,
 			{
-				.m_Key = 3,
+				.m_Key = { .m_Material = 3 },
 				.m_Hlsl = hlsl + "\n// edit 5\n",
 				.m_Target = ShaderTarget::DXIL,
 			}
@@ -859,7 +859,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 			(
 				*service,
 				{
-					.m_Key = 4,
+					.m_Key = { .m_Material = 4 },
 					.m_Hlsl = textured,
 					.m_Target = target,
 				}
@@ -869,7 +869,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 		for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 		{
 			ShaderResult r;
-			REQUIRE(QueryShader(*service, 4, target, &r));
+			REQUIRE(QueryShader(*service, { .m_Material = 4 }, target, &r));
 			CHECK_MESSAGE(r.m_State == ShaderState::READY, r.m_Error.c_str());
 		}
 	}
@@ -883,13 +883,13 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	(
 		*service,
 		{
-			.m_Key = 9,
+			.m_Key = { .m_Material = 9 },
 			.m_Hlsl = hlsl,
 			.m_Target = ShaderTarget::DXIL,
 		}
 	);
 	ShaderResult disk;
-	QueryShader(*service, 9, ShaderTarget::DXIL, &disk);
+	QueryShader(*service, { .m_Material = 9 }, ShaderTarget::DXIL, &disk);
 	CHECK((disk.m_State == ShaderState::READY && disk.m_IsFromCache));
 	ShaderServiceDestroy(service);
 	fs::remove_all(cache, ec);
@@ -902,34 +902,34 @@ TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
 		ShaderServiceCreate({ .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
 	const ShaderRequest first =
 	{
-		.m_Key = 1,
+		.m_Key = { .m_Material = 1 },
 		.m_Hlsl = "first",
 		.m_Target = ShaderTarget::SPIRV,
 	};
 	const ShaderRequest second =
 	{
-		.m_Key = 2,
+		.m_Key = { .m_Material = 2 },
 		.m_Hlsl = "second",
 		.m_Target = ShaderTarget::SPIRV,
 	};
-	CHECK(QueryShaderStatus(*service, 1, ShaderTarget::SPIRV).m_Revision == 0); // never submitted
+	CHECK(QueryShaderStatus(*service, { .m_Material = 1 }, ShaderTarget::SPIRV).m_Revision == 0); // never submitted
 
 	SubmitShader(*service, first);
-	const ShaderStatus failed = QueryShaderStatus(*service, 1, ShaderTarget::SPIRV);
+	const ShaderStatus failed = QueryShaderStatus(*service, { .m_Material = 1 }, ShaderTarget::SPIRV);
 	ShaderResult result;
-	REQUIRE(QueryShader(*service, 1, ShaderTarget::SPIRV, &result));
+	REQUIRE(QueryShader(*service, { .m_Material = 1 }, ShaderTarget::SPIRV, &result));
 	CHECK(failed.m_State == ShaderState::FAILED);
 	CHECK(failed.m_Revision != 0);
 	CHECK((result.m_State == failed.m_State && result.m_Hash == failed.m_Hash));
 	CHECK(result.m_Revision == failed.m_Revision);
 	// Nothing happened between two polls, and another key's submit leaves this one alone.
-	CHECK(QueryShaderStatus(*service, 1, ShaderTarget::SPIRV).m_Revision == failed.m_Revision);
+	CHECK(QueryShaderStatus(*service, { .m_Material = 1 }, ShaderTarget::SPIRV).m_Revision == failed.m_Revision);
 	SubmitShader(*service, second);
-	CHECK(QueryShaderStatus(*service, 1, ShaderTarget::SPIRV).m_Revision == failed.m_Revision);
-	CHECK(QueryShaderStatus(*service, 2, ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
+	CHECK(QueryShaderStatus(*service, { .m_Material = 1 }, ShaderTarget::SPIRV).m_Revision == failed.m_Revision);
+	CHECK(QueryShaderStatus(*service, { .m_Material = 2 }, ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
 	// The same text again fails the same way and still counts as a new result.
 	SubmitShader(*service, first);
-	CHECK(QueryShaderStatus(*service, 1, ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
+	CHECK(QueryShaderStatus(*service, { .m_Material = 1 }, ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
 	ShaderServiceDestroy(service);
 }
 
@@ -946,7 +946,7 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 	);
 	const ShaderRequest request =
 	{
-		.m_Key = 1,
+		.m_Key = { .m_Material = 1 },
 		.m_Hlsl = "cached",
 		.m_Target = ShaderTarget::SPIRV,
 	};
@@ -969,20 +969,76 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 	}
 
 	SubmitShader(*service, request);
-	const ShaderStatus first = QueryShaderStatus(*service, 1, ShaderTarget::SPIRV);
+	const ShaderStatus first = QueryShaderStatus(*service, { .m_Material = 1 }, ShaderTarget::SPIRV);
 	CHECK(first.m_State == ShaderState::READY);
 	CHECK(first.m_Revision != 0);
 	// A hit on the same text again: state and hash stay, only the revision tells a poll that the result was written.
 	SubmitShader(*service, request);
-	const ShaderStatus second = QueryShaderStatus(*service, 1, ShaderTarget::SPIRV);
+	const ShaderStatus second = QueryShaderStatus(*service, { .m_Material = 1 }, ShaderTarget::SPIRV);
 	CHECK((second.m_State == first.m_State && second.m_Hash == first.m_Hash));
 	CHECK(second.m_Revision != first.m_Revision);
 	ShaderResult result;
-	REQUIRE(QueryShader(*service, 1, ShaderTarget::SPIRV, &result));
+	REQUIRE(QueryShader(*service, { .m_Material = 1 }, ShaderTarget::SPIRV, &result));
 	CHECK((result.m_IsFromCache && result.m_Blob == blob));
 	CHECK(result.m_Revision == second.m_Revision);
 	ShaderServiceDestroy(service);
 	fs::remove_all(cache, ec);
+}
+
+TEST_CASE("ShaderKeysThatDifferInOneFieldKeepTheirOwnResults")
+{
+	// A DXC path that cannot start and no job system, as above: every submit fails at once and writes its own result.
+	ShaderService* service =
+		ShaderServiceCreate({ .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
+	// Part 2 of material 1 of the material programs and material 3 of the model viewer were both the number 6 while the
+	// callers computed `material * parts + part`: the second submit replaced the first one's result.
+	const ShaderKey keys[] =
+	{
+		{
+			.m_Requester = ShaderRequester::MATERIAL_PROGRAM,
+			.m_Material = 1,
+			.m_Part = 2,
+		},
+		{
+			.m_Requester = ShaderRequester::MODEL_VIEWER,
+			.m_Material = 3,
+		},
+		{
+			.m_Requester = ShaderRequester::MODEL_VIEWER,
+			.m_Material = 1,
+			.m_Part = 2,
+		},
+		{
+			.m_Requester = ShaderRequester::MATERIAL_PROGRAM,
+			.m_Material = 1,
+			.m_Part = 3,
+		},
+		{
+			.m_Requester = ShaderRequester::MATERIAL_PROGRAM,
+			.m_Material = 2,
+			.m_Part = 2,
+		},
+	};
+	std::vector<u64> revisions;
+	for (const ShaderKey& key : keys)
+	{
+		CHECK(QueryShaderStatus(*service, key, ShaderTarget::SPIRV).m_Revision == 0); // not taken by an earlier key
+		SubmitShader
+		(
+			*service,
+			{
+				.m_Key = key,
+				.m_Hlsl = "text " + std::to_string(revisions.size()),
+				.m_Target = ShaderTarget::SPIRV,
+			}
+		);
+		revisions.push_back(QueryShaderStatus(*service, key, ShaderTarget::SPIRV).m_Revision);
+	}
+	for (size_t i = 0; i < revisions.size(); ++i)
+	{
+		CHECK(QueryShaderStatus(*service, keys[i], ShaderTarget::SPIRV).m_Revision == revisions[i]);
+	}
+	ShaderServiceDestroy(service);
 }
 
 // ---- MaterialX round trip of the graph fixtures (the parser and file tests are in MaterialXTests.cpp)
@@ -1256,7 +1312,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 		(
 			*process,
 			{
-				.m_Key = 1,
+				.m_Key = { .m_Material = 1 },
 				.m_Hlsl = hlsl,
 				.m_Target = target,
 			}
@@ -1265,7 +1321,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 		(
 			*inProcess,
 			{
-				.m_Key = 1,
+				.m_Key = { .m_Material = 1 },
 				.m_Hlsl = hlsl,
 				.m_Target = target,
 			}
@@ -1274,7 +1330,8 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 		WaitIdle(*inProcess);
 		ShaderResult a;
 		ShaderResult b;
-		REQUIRE((QueryShader(*process, 1, target, &a) && QueryShader(*inProcess, 1, target, &b)));
+		const ShaderKey key = { .m_Material = 1 };
+		REQUIRE((QueryShader(*process, key, target, &a) && QueryShader(*inProcess, key, target, &b)));
 		CHECK_MESSAGE(a.m_State == ShaderState::READY, a.m_Error.c_str());
 		CHECK_MESSAGE(b.m_State == ShaderState::READY, b.m_Error.c_str());
 		CHECK((!a.m_Blob.empty() && a.m_Blob == b.m_Blob));
@@ -1285,14 +1342,14 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	(
 		*inProcess,
 		{
-			.m_Key = 9,
+			.m_Key = { .m_Material = 9 },
 			.m_Hlsl = hlsl + "\n#error broken on purpose\n",
 			.m_Target = ShaderTarget::SPIRV,
 		}
 	);
 	WaitIdle(*inProcess);
 	ShaderResult failed;
-	QueryShader(*inProcess, 9, ShaderTarget::SPIRV, &failed);
+	QueryShader(*inProcess, { .m_Material = 9 }, ShaderTarget::SPIRV, &failed);
 	CHECK((failed.m_State == ShaderState::FAILED && failed.m_Error.find("broken on purpose") != std::string::npos));
 	CHECK(failed.m_Blob.empty());
 	// Eight distinct texts at once: all ready, equal to the process results, and no more compiler instances than compiles that overlapped.
@@ -1303,7 +1360,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 		(
 			*process,
 			{
-				.m_Key = 100 + i,
+				.m_Key = { .m_Material = 100 + i },
 				.m_Hlsl = text,
 				.m_Target = ShaderTarget::SPIRV,
 			}
@@ -1312,7 +1369,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 		(
 			*inProcess,
 			{
-				.m_Key = 100 + i,
+				.m_Key = { .m_Material = 100 + i },
 				.m_Hlsl = text,
 				.m_Target = ShaderTarget::SPIRV,
 			}
@@ -1326,8 +1383,8 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 		ShaderResult b;
 		REQUIRE
 		(
-			(QueryShader(*process, 100 + i, ShaderTarget::SPIRV, &a) &&
-			 QueryShader(*inProcess, 100 + i, ShaderTarget::SPIRV, &b))
+			(QueryShader(*process, { .m_Material = 100 + i }, ShaderTarget::SPIRV, &a) &&
+			 QueryShader(*inProcess, { .m_Material = 100 + i }, ShaderTarget::SPIRV, &b))
 		);
 		CHECK((a.m_State == ShaderState::READY && b.m_State == ShaderState::READY && a.m_Blob == b.m_Blob));
 	}

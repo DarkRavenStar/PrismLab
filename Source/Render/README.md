@@ -10,7 +10,7 @@ Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 |---|---|---|
 | `prismlab::render_core` | [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [FrameGraph/FrameGraph.h](FrameGraph/FrameGraph.h), [RenderFormat.h](RenderFormat.h) | no SDL, no GPU, no third-party library: builds and tests with every compiler |
 | `prismlab::render_import` | [GltfImport.h](GltfImport.h), [ImageDecode.h](ImageDecode.h), [Tangents.h](Tangents.h), [MeshOptimize.h](MeshOptimize.h), [TextureCompression.h](TextureCompression.h), [TextureCache.h](TextureCache.h), [Ibl.h](Ibl.h) | `render_core` and the vendored cgltf, stb, miniz, bc7enc, astcenc, libktx, meshoptimizer, MikkTSpace: editor-time asset work |
-| `prismlab::render_gpu` | [Device.h](Device.h), [Vulkan/VulkanDevice.h](Vulkan/VulkanDevice.h), [Renderer.h](Renderer.h), [MaterialPreview.h](MaterialPreview.h), [MaterialProgram.h](MaterialProgram.h), [Shaders/Forward.hlsl](Shaders/Forward.hlsl) | SDL3, `prismlab::material`, vendored Vulkan headers and VulkanMemoryAllocator (apps build) |
+| `prismlab::render_gpu` | [Device.h](Device.h), [Vulkan/VulkanDevice.h](Vulkan/VulkanDevice.h), [Renderer.h](Renderer.h), [MaterialPreview.h](MaterialPreview.h), [MaterialProgram.h](MaterialProgram.h), [MaterialCompile.h](MaterialCompile.h), [Shaders/Forward.hlsl](Shaders/Forward.hlsl) | SDL3, `prismlab::material`, vendored Vulkan headers and VulkanMemoryAllocator (apps build) |
 | `prismlab::render_ui` | [Ui/StatsPanel.h](Ui/StatsPanel.h) | ImGui |
 | `prismlab_render` | [Tools/RenderTool.cpp](Tools/RenderTool.cpp) | the command-line tool |
 
@@ -35,6 +35,8 @@ render::RenderPreview(preview, rgba);
 For your own scene, fill a `MeshTable`, a `MaterialTable` and an `InstanceTable` with `AddMesh`, `AddMaterial` and `AddInstance`.
 Make a `CullView` with `MakeCullView(viewProj, cameraPosition, farDistance, pass)` and call `RenderScene` with a `Renderer`.
 Only dirty rows of the instance table go to the GPU, and `SetTransform` marks them.
+Several renderers can mirror one instance table: `SetTransform` stamps the changed 256-row block with the table's version, and each renderer keeps its own `DirtyRowsReader`, so one renderer's upload does not hide the change from the others.
+An experiment, off by default: `renderer.m_UsesPackedInstances = true` (`prismlab_render --packed-instances on`) uploads the 32-byte `InstancePackedGpu` (translation in floats, the 3x3 linear part in halves, a 16-bit material id) instead of the 64-byte `InstanceGpu`; only the fixed-shader pipeline reads it, so the bindless pipeline and compiled materials keep the 64-byte record.
 After `RemoveMesh`, `RenderScene` hides the rows that still use that mesh; code that culls without it calls `HideInstancesOfRemovedMeshes` first.
 In Visual Studio and VS Code (`cppvsdbg`), [scenetables.natvis](scenetables.natvis) shows an `InstanceTable` as one line per instance.
 Tests and tools can run without a host: `PrepareDrawStream` gives the `DrawList`, and `RunDrawList(stream, sink)` decodes it into `SetPipeline / SetMesh / Draw` calls.
@@ -49,6 +51,11 @@ prismlab_render --scene stress --bench --instances 100000 --frames 200          
 prismlab_render --scene stress --instances 10000 --frames 60 --animate 1 --screenshot out.png      # GPU
 prismlab_render --scene stress --instances 100000 --frames 100 --cull gpu --occlusion on        # GPU culling with Hi-Z occlusion
 ```
+
+Use `--meshes N` with the stress scene to register N mesh slots (up to 4096) while keeping each instance's shape geometry.
+For example, `--meshes 64` creates 64 draws when all of them are visible.
+Values from 0 through the primitive shape count keep the default of one mesh per shape.
+This option cannot be combined with `--models`.
 
 ## Frame graph ([FrameGraph/FrameGraph.h](FrameGraph/FrameGraph.h))
 
@@ -106,7 +113,9 @@ The preview is exactly one render pass whose only attachment traffic is storing 
 `prismlab_render --golden-check` asserts it: 1 pass, width x height x 4 bytes.
 Pass kinds are `RENDER`, `COPY` (readback), `COMPUTE` and `TRANSFER`, set with `SetPassType`.
 A readback's copy to the CPU is recorded by `EndFrame`, after every pass, so the texture it reads lives to the end of the frame: no later pass takes over its pool slot.
-The executor runs a readback pass's callback at its place in the plan and lists every readback texture in `FrameGraphExecuteResult::m_ReadbackTextures`; `EndFrame` copies one (`m_ReadbackTexture`, the last).
+The executor runs a readback pass's callback at its place in the plan and lists every readback texture in `FrameGraphExecuteResult::m_ReadbackTextures`.
+`QueueFrameGraphReadbacks(device, result, pixels)` between `ExecuteFrameGraph` and `EndFrame` copies them all: `pixels[i]` holds the texture of readback `i` (a device-level `QueueTextureReadback` does the same for any texture).
+A caller that reads one texture may still pass `m_ReadbackTexture` (the last) to `EndFrame`.
 A compute or transfer pass is never merged.
 The executor gives its callback no render pass, so `m_NativeRenderPass` is null.
 A compute callback records its own compute passes (`BeginComputePass`), and the `Uploads` transfer pass runs `FlushUploads`.
@@ -244,6 +253,10 @@ A material graph becomes pixels in four steps:
 4. `material::ShaderService` compiles it with DXC into DXIL or SPIR-V.
    DXIL is for Direct3D 12 and is signed. SPIR-V is for Vulkan 1.1.
    Compilation is asynchronous and cached, and the last known good result is kept.
+
+Steps 3 and 4 end in one compile step, [MaterialCompile.h](MaterialCompile.h), which the model viewer's graph material uses too.
+It submits one request per shader, polls without copying, offers new blobs once, remembers a build that failed and keeps the parameter block of the shaders in use apart from the block of the newest submit.
+The caller creates the pipelines beside the ones in use and swaps them only when all of them exist.
 
 ```cpp
 material::ShaderService* service = material::ShaderServiceCreate({}, &jobSystem);
@@ -400,6 +413,8 @@ A real environment that works today is a Radiance `.hdr`, for example a 1k Poly 
 The colour ones use sRGB formats, and the mip chains are made on the CPU.
 It builds the tangent frame from the vertex tangents when it can (see Tangents), else from screen-space derivatives, and ends with exposure, a filmic curve and display gamma.
 The viewer pushes the frame constants once per pipeline bind, and a material's constants and textures only when a draw has another material than the draw before (pushes and bindings last until the render pass ends, [Device.h](Device.h)).
+The vertex constants are two blocks: the camera (128 bytes, vertex slot 0) goes in once per pass, and each draw pushes only its instance's transform (96 bytes, slot 1).
+`ModelViewer::m_FrameCost` counts the draws, the pushes and the bytes of the last `ViewerRender`.
 Not done:
 
 - KHR_materials_transmission, volume, sheen, iridescence, anisotropy and unlit. The importer warns about them.
@@ -419,12 +434,24 @@ prismlab_render --viewer-coat-golden Tests/Golden/viewer_clearcoat_transform.png
 The golden is a 7 x 5 grid of spheres in the procedural sky, with roughness along the columns and metallic down the rows.
 CTest `prismlab_render_viewer_golden_<backend>` checks every backend against one stored image within a tolerance.
 Screenshots of real models: [WaterBottle](../../docs/screenshots/render_viewer_waterbottle.png), [FlightHelmet](../../docs/screenshots/render_viewer_flighthelmet.png), the grid [render_viewer_material_grid.png](../../docs/screenshots/render_viewer_material_grid.png).
+
+Benchmark of the viewer (offscreen, no window; use a Release build for numbers):
+
+```
+prismlab_render --viewer grid|lit-grid|model.glb --bench [--frames 200] [--instances 5000] [--size 512x512] [--backend vulkan|direct3d12] [--screenshot out.png]
+```
+
+It prints the median and the 95th percentile, in milliseconds, of the CPU time of each stage of `ViewerRender` over `--frames` frames (default 60) of an orbiting camera, after 3 warm-up frames.
+The stages are setup, begin frame, draw lists, frame graph, recording, and submit with the wait for the GPU; the last row is the whole call.
+It also prints the draw calls, uniform pushes and uniform bytes of the last frame (`ModelViewer::m_FrameCost`).
+`--instances` repeats the model's instances on a lattice ([RepeatModelInstances](ModelAsset.h)); without it the model is drawn as loaded.
+
 The viewer can show a material graph.
 `ViewerSetGraphMaterial(viewer, service, key, materialHlsl, params, parameterPlaces)` compiles the generated surface from `material::EmitHlsl` together with [Shaders/PbrLighting.hlsli](Shaders/PbrLighting.hlsli).
 The result is one pixel shader, `PSGraph`, built on the shader service's threads.
 `ViewerUseGraphMaterial` switches the draw to it.
 An edit builds its pipelines beside the ones in use and swaps only when all of them exist ([GraphMaterialPipelines.h](GraphMaterialPipelines.h)).
-A failed build leaves the last good material on screen, and the failed shader is not rebuilt every frame.
+A failed build leaves the last good material on screen, and the compile step ([MaterialCompile.h](MaterialCompile.h)) does not offer the failed shader again.
 `ViewerSetGraphParameter` edits values without a recompile.
 `ViewerSetGraphTexture` fills the `prism_texture` slots.
 `HashViewerPicture` is a number over everything the picture depends on ([ModelViewer.h](ModelViewer.h) lists the inputs).
@@ -687,6 +714,12 @@ Choice at start-up: with no `--backend` and `CreateDevice(device, {})`, native V
 Otherwise SDL GPU is used, and `--caps` prints why.
 SDL stays in charge of the window, input and the Vulkan loader on every platform.
 
+Frames: a device counts its frames and keeps one or two frame slots ([FrameSlots.h](FrameSlots.h)).
+`DeviceDesc::m_FrameSlotCount` (`--frame-slots`) asks for the count, and one is the default.
+`PRISMLAB_FRAME_SLOTS` overrides the count for every device.
+SDL GPU keeps one slot.
+`EndFrame` waits for the GPU with any slot count, so one frame is in flight.
+
 Binding: both backends use SDL GPU's slot convention, so one SPIR-V blob runs on both.
 
 - Vertex shader: textures and storage buffers in set 0, uniforms in set 1.
@@ -826,6 +859,7 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 | `prismlab_render_executor_tests` | [Tests/FrameGraphExecutorTests.cpp](Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported; [Tests/ViewerPictureHashTests.cpp](Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format | host-free, apps build |
 | `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it, then rolls over at the same size when needed, keeps every stage slot and makes an earlier dispatch read its constants; a push that cannot fit after rollover is logged, its draws and dispatches are skipped, and `EndFrame` returns false; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_stress_bench` | the stress path runs end to end | any machine |
+| `prismlab_render_viewer_bench` | the viewer benchmark runs end to end (the material grid, 100 instances) | needs a GPU and compiled shaders, else SKIP (77) |
 
 Manual test: run `prismlab_render --preview out.png` on each backend and look at the image.
 A lit orange sphere on a dark background is right.
@@ -843,7 +877,7 @@ The renderer has these limits:
 - The editor creates a separate GPU device for the model viewer, the stress view and the material preview, and shows their pictures by reading them back to the CPU.
 - Native Vulkan and SDL GPU share one device file that branches on the backend call by call.
 - Textures are compressed on the CPU.
-- A rollover of the frame-data ring does not submit the recorded work, so each replaced ring stays allocated until the frame ends.
+- A rollover of the frame-data ring does not submit the recorded work at once: the next pass that begins submits it, waits and frees the replaced rings. One pass that needs more than two rollovers (`MAX_FRAME_DATA_ROLLOVERS`) loses its later uniform pushes, and `EndFrame` returns false.
 - The model viewer stores texture coordinates as half floats: from 32 upwards the step is 1/32 of a texture repeat or coarser, so widely tiled textures shift.
 - The model viewer draws opaque surfaces front to back, single-sided before double-sided; what the extra material binds of that order cost is not measured.
 

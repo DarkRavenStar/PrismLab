@@ -4,8 +4,8 @@
 // merged into it record their draws in order. A pool slot that is never loaded, stored, sampled or read back this frame is
 // created transient (lazily allocated memory on native Vulkan with the transient tier: on a tile GPU it stays on chip).
 // Compute and transfer passes get no render pass: their callbacks record compute passes (or run the uploads) themselves, in
-// declaration order, between the render passes. Readback passes name the texture the caller copies out after the frame
-// (Device EndFrame); their callbacks run at their place in the plan, outside any render pass (to note what is read back). The frame's command buffer must already exist (BeginFrame) and uploads must be flushed.
+// declaration order, between the render passes. Readback passes name the textures the caller copies out after the frame
+// (QueueFrameGraphReadbacks, then Device EndFrame); their callbacks run at their place in the plan, outside any render pass (to note what is read back). The frame's command buffer must already exist (BeginFrame) and uploads must be flushed.
 // CPU work first: the prepare callback of every surviving pass runs as one job on context.m_Jobs (RunFrameGraphPrepares) and
 // the executor waits for all of them; only then does it record, in plan order, on the calling thread (the one that owns the
 // device). Recording stays there because Device keeps one command buffer and one set of binding state per frame.
@@ -54,8 +54,8 @@ namespace render
 	struct FrameGraphExecuteResult
 	{
 		bool m_Ok = false;
-		// Every readback pass's texture, in plan order. EndFrame copies one texture to the CPU; a frame with several readbacks
-		// copies m_ReadbackTexture (the last) and the caller reads the others in later frames.
+		// Every readback pass's texture, in plan order. QueueFrameGraphReadbacks has EndFrame copy them all; a caller that reads
+		// one texture may still pass m_ReadbackTexture (the last) to EndFrame.
 		std::vector<TextureHandle> m_ReadbackTextures;
 		TextureHandle m_ReadbackTexture; // the last of m_ReadbackTextures, null when there was none
 		u32 m_PreparedPassCount = 0; // prepare callbacks that ran this frame (one job each when there is a job system)
@@ -77,6 +77,14 @@ namespace render
 		FrameGraphGpuPool& gpuPool,
 		Device& device,
 		const RenderContext& context
+	);
+	// Queues every readback texture of `result` (QueueTextureReadback) in plan order: after EndFrame, `pixels[i]` holds the tightly
+	// packed mip 0 of result.m_ReadbackTextures[i]. `pixels` is resized first and must not change size until EndFrame (the device
+	// keeps pointers to its rows). Call between ExecuteFrameGraph and EndFrame.
+	void QueueFrameGraphReadbacks(
+		Device& device,
+		const FrameGraphExecuteResult& result,
+		std::vector<std::vector<u8>>& pixels
 	);
 	// TrimPool, then destroys the GPU textures of the released slots.
 	void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device);

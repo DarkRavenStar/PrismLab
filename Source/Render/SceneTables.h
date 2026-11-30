@@ -120,14 +120,36 @@ namespace render
 	void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record);
 
 	// ------------------------------------------------------------------------------------------------ dirty rows
+	// Why versions and not dirty bits: several readers (GPU mirrors of one table, each in its own renderer) must each see every
+	// change. A reader that cleared shared bits would hide the changes from the others, so each reader keeps the version it has
+	// seen and the table is never cleared by a reader. One reader costs one counter step per read.
 	struct DirtyRows
 	{
-		std::vector<u64> m_Bits; // one bit per block of DIRTY_BLOCK_ROWS rows
+		// Per block of DIRTY_BLOCK_ROWS rows: the m_Version at which a row of the block last changed (0 = no change pending).
+		std::vector<u64> m_BlockVersions;
+		u64 m_Version = 1; // stamped by MarkDirty; MarkDirtyRowsSeen moves it on, so later changes carry a higher version
+	};
+
+	// What one reader of a table has seen: blocks stamped after m_SeenVersion changed since its last read. A new reader sees
+	// every block that ever changed.
+	struct DirtyRowsReader
+	{
+		u64 m_SeenVersion = 0;
+		// The table read last. A reader handed another table (a rebuilt scene, a moved table) gets every row once: its version
+		// says nothing about that table. Only compared, never dereferenced.
+		const DirtyRows* m_Table = nullptr;
 	};
 
 	void MarkDirty(DirtyRows& dirty, u32 row);
-	// Merges neighbouring dirty blocks into runs of rows, clipped to `rowCount`.
-	void CollectDirtyRanges(const DirtyRows& dirty, u32 rowCount, std::vector<RowRange>& ranges);
+	// True when `reader` has not read this table yet, or read another one: it needs every row, not only the changed ones.
+	bool IsNewDirtyRowsReader(const DirtyRows& dirty, const DirtyRowsReader& reader);
+	// The blocks `reader` has not seen yet, neighbours merged into runs of rows, clipped to `rowCount` (every row for a new
+	// reader, see IsNewDirtyRowsReader). Reads only.
+	void CollectDirtyRanges(const DirtyRows& dirty, const DirtyRowsReader& reader, u32 rowCount, std::vector<RowRange>& ranges);
+	// `reader` has copied every change so far: its next CollectDirtyRanges returns only what changes after this call. Other
+	// readers are not affected. Skip it when the copy failed, so the next read returns the same rows again.
+	void MarkDirtyRowsSeen(DirtyRows& dirty, DirtyRowsReader& reader);
+	// Drops every pending change for every reader (a table built in one go, tests, CPU-only benchmarks).
 	void ClearDirty(DirtyRows& dirty);
 
 	// ------------------------------------------------------------------------------------------------ instances
@@ -198,6 +220,21 @@ namespace render
 	};
 	static_assert(sizeof(InstanceGpu) == 64);
 
+	// 32 bytes per instance, the packed alternative to InstanceGpu (Renderer::m_UsesPackedInstances, off by default): the 3x3
+	// linear part as nine halves, two per word in row order (m00 m01 | m02 m10 | m11 m12 | m20 m21), the translation as three
+	// floats, then m22 in the low half of the last word and the material id in its high half (16 bits: MAX_MATERIALS).
+	// The linear part keeps a half's 11-bit mantissa (about 3 decimal digits), the translation full float precision.
+	// Member order follows the HLSL packing rules: the uint4 fills one 16-byte register, the float3 and the last uint the next.
+	//[[meta::struct[.Hlsl = true]]]
+	struct InstancePackedGpu
+	{
+		u32 m_LinearHalves[4];
+		f32 m_Translation[3];
+		u32 m_LastLinearAndMaterial;
+	};
+	static_assert(sizeof(InstancePackedGpu) == 32);
+	static_assert(MAX_MATERIALS <= 65536, "the packed record keeps the material id in 16 bits");
+
 	// 32 bytes per material: base colour + metallic, roughness + padding.
 	//[[meta::struct[.Hlsl = true]]]
 	struct MaterialGpu
@@ -230,6 +267,7 @@ namespace render
 	static_assert(sizeof(MeshRecordGpu) == 16);
 
 	void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out);
+	void PackInstancesPackedGpu(const InstanceTable& table, RowRange range, InstancePackedGpu* out);
 	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out);
 	// One MeshRecordGpu per pool slot up to the highest slot in use.
 	void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out);

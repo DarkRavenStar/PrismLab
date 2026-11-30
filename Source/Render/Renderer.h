@@ -30,6 +30,9 @@ namespace render
 		std::vector<u8> m_BindlessHeapFragmentSpirv;
 		std::vector<u8> m_BindlessAddressVertexSpirv;
 		std::vector<u8> m_BindlessAddressFragmentSpirv;
+		// The vertex shader of the packed instance record (ForwardPacked.VSMainPacked, optional): Renderer::m_UsesPackedInstances.
+		std::vector<u8> m_PackedVertexSpirv;
+		std::vector<u8> m_PackedVertexDxil;
 	};
 
 	// Reads Forward.VSMain and Forward.PSMain (written by tools/compile_shaders.py) from `directory` in the one format the
@@ -72,6 +75,13 @@ namespace render
 		GraphicsPipelineHandle m_BindlessPipeline;
 		bool m_UsesBufferAddresses = false; // the bindless pipeline reads the tables through buffer addresses
 		BufferHandle m_FrameData; // the frame constants as a storage buffer (bindless pipeline)
+		// Experiment switch, off by default: upload the 32-byte InstancePackedGpu instead of the 64-byte InstanceGpu and draw
+		// with ForwardPacked.VSMainPacked. Used only by the fixed-shader pipeline (m_Pipeline): the bindless pipeline and a
+		// compiled material read InstanceGpu, so those frames keep the 64-byte record whatever this says.
+		bool m_UsesPackedInstances = false;
+		ShaderHandle m_PackedVertexShader;
+		GraphicsPipelineHandle m_PackedPipeline; // m_Pipeline with the packed vertex shader (null when its blob is missing)
+		bool m_AreInstancesPacked = false; // the record m_Instances holds now: a change of record uploads every row
 		// GPU mirror of the CPU tables.
 		BufferHandle m_Vertices;
 		BufferHandle m_Indices;
@@ -80,7 +90,7 @@ namespace render
 		BufferHandle m_InstanceRows; // per-draw-order list of instance rows (instance-rate vertex attribute)
 		u32 m_VertexBytes = 0;
 		u32 m_IndexBytes = 0;
-		u32 m_InstanceCapacity = 0; // rows
+		u32 m_InstanceCapacityBytes = 0; // of m_Instances (the rows it holds depend on the record, see m_AreInstancesPacked)
 		u32 m_MaterialBytes = 0;
 		u32 m_InstanceRowsCapacity = 0;
 		u32 m_GeometryVersion =
@@ -100,6 +110,7 @@ namespace render
 			m_Occlusion; // GPU culling only: two-phase Hi-Z occlusion (GpuCuller.h) when m_Occlusion.m_IsEnabled
 		std::vector<u8> m_SecondStateReadback; // counters of the occlusion phase 2
 		bool m_AreInstancesStale = false; // an upload failed part way: the next frame uploads every instance row
+		DirtyRowsReader m_InstanceReader; // the instance-table changes this renderer's GPU copy already holds
 		bool m_IsGpuCullerStale = true; // the culler's tables are behind the instance table (CPU frames do not feed it)
 		std::vector<u8> m_StateReadback;
 		MaterialBinding m_MaterialBinding; // set by the material preview; a null pipeline means the fixed shader

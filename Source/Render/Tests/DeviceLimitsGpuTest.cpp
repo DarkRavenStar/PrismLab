@@ -15,7 +15,9 @@
 //     next frame's sweep drops the sets of the destroyed buffers (native Vulkan, dispatches without work groups;
 //     skipped when the shader blobs are not built);
 //   - frame-data ring: growth keeps earlier slot data, same-size rollover packs all stages and preserves a pending dispatch,
-//     and a push that still cannot fit is marked lost and makes EndFrame return false (native Vulkan; skipped without shaders);
+//     and a push that still cannot fit is marked lost and makes EndFrame return false; a frame with one rollover in each of
+//     more passes than the rollover limit loses nothing, because a pass after a rollover submits and frees the replaced rings
+//     (native Vulkan; skipped without shaders);
 //   - broken binds: after a bind of a dead vertex or index buffer the draws that would read the buffer bound before it
 //     are not recorded, in the next pass of the frame too (native Vulkan; skipped when the shader blobs are not built);
 //   - failed particle step: a step recorded outside a frame leaves the system not drawable and at tick 0, and the next
@@ -24,6 +26,7 @@
 //     not built: without them every creation fails);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
 //   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -72,6 +75,9 @@ namespace
 	constexpr u32 REPEATED_FRAME_CONSTANT = 0xc0de0200u;
 	// Added to a frame's constants for its dispatch after a rollover, so the two dispatches copy different values.
 	constexpr u32 LATE_CONSTANT_DIFFERENCE = 0x1000u;
+	// First constant of the frame that rolls the ring over in each of its passes; each pass adds its index times this step.
+	constexpr u32 ACROSS_PASSES_CONSTANT = 0xc0de0300u;
+	constexpr u32 ACROSS_PASSES_STEP = 0x10u;
 	u32 g_FailureCount = 0;
 	bool g_HasSkippedSection = false;
 
@@ -1036,6 +1042,58 @@ namespace
 		Check(EndFrame(device, {}, nullptr), "the next frame returns true");
 	}
 
+	// More rollovers in one frame than MAX_FRAME_DATA_ROLLOVERS, one in each pass: a pass that begins after a rollover submits
+	// the recorded work, waits for it and frees the replaced rings, so the count starts again and no push is lost. Before, the
+	// frame's third rollover lost its push and EndFrame returned false.
+	void CheckRolloversAcrossPasses(Device& device, ComputePipelineHandle copyPipeline, BufferHandle buffer)
+	{
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		if (!BeginFrame(device))
+		{
+			Check(false, "the frame with a rollover per pass begins");
+			return;
+		}
+		constexpr u32 PASS_COUNT = vulkan::MAX_FRAME_DATA_ROLLOVERS + 1;
+		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer, buffer, buffer, buffer };
+		u32 constants[COPIED_CONSTANT_COUNT] = {};
+		bool isEveryPushKept = true;
+		bool isEveryRingReplaced = true;
+		u32 highestRolloverCount = 0;
+		for (u32 pass = 0; pass < PASS_COUNT; ++pass)
+		{
+			if (!BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
+			{
+				Check(false, "a compute pass of the frame with a rollover per pass begins");
+				EndFrame(device, {}, nullptr);
+				return;
+			}
+			for (u32 i = 0; i < COPIED_CONSTANT_COUNT; ++i)
+			{
+				constants[i] = ACROSS_PASSES_CONSTANT + pass * ACROSS_PASSES_STEP + i;
+			}
+			const VkBuffer ringBefore = vk.m_FrameData.m_Buffer;
+			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES; // the ring is full: this push rolls it over
+			PushComputeUniforms(device, 0, constants, sizeof constants);
+			isEveryPushKept = isEveryPushKept && vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0;
+			isEveryRingReplaced = isEveryRingReplaced && vk.m_FrameData.m_Buffer != ringBefore;
+			highestRolloverCount = std::max(highestRolloverCount, vk.m_FrameDataRolloverCount);
+			BindComputePipeline(device, copyPipeline);
+			Dispatch(device, 1, 1, 1);
+			EndComputePass(device);
+		}
+		std::vector<u8> copied;
+		QueueBufferReadback(device, buffer, sizeof constants, &copied);
+		Check(isEveryPushKept, "a rollover in each pass loses no push");
+		Check(isEveryRingReplaced, "each pass rolls the ring over");
+		Check(highestRolloverCount == 1u, "a pass after a rollover starts the frame's rollover count again");
+		Check(EndFrame(device, {}, nullptr), "the frame with a rollover per pass returns true");
+		Check
+		(
+			copied.size() == sizeof constants && std::memcmp(copied.data(), constants, sizeof constants) == 0,
+			"the last pass's dispatch read its constants"
+		);
+	}
+
 	// Native Vulkan only: the frame-data ring grows, rolls over at the same size, and reports an irrecoverable lost push.
 	void CheckFrameDataRingGrows(Device& device)
 	{
@@ -1101,6 +1159,7 @@ namespace
 		);
 		Check(vk.m_FrameData.m_Capacity == grownCapacity, "the repeated frame keeps the ring capacity");
 		CheckLostFrameDataPush(device, pipeline, buffer);
+		CheckRolloversAcrossPasses(device, copyPipeline, buffer);
 		DestroyBuffer(device, lateBuffer);
 		DestroyBuffer(device, buffer);
 		DestroyComputePipeline(device, pipeline);

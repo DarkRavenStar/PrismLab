@@ -4,7 +4,7 @@
 # Variables and targets of the parent folder that this file uses: PRISMLAB_RENDER_SOURCE_DIRECTORY, prismlab::render_gpu,
 # prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(Tests)).
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp LIBS prismlab::render_import engine::core_study)
+    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp LIBS prismlab::render_import engine::core_study)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
     engine_add_tests(prismlab_render_draw_list_allocation_tests SOURCES ViewerDrawListAllocationTests.cpp LIBS prismlab::render_core)
@@ -29,10 +29,10 @@ if(PRISMLAB_BUILD_APPS)
         target_include_directories(prismlab_render_ui_tests PRIVATE ${PRISMLAB_RENDER_SOURCE_DIRECTORY})
     endif()
     # Host-free tests of what the GPU library does without a device: the frame graph executor's plan walk (imported
-    # textures only), the model viewer's picture hash and the shader blob reader.
+    # textures only), the material compile step, the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu
+            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp MaterialCompileTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu
         )
     endif()
 
@@ -148,6 +148,10 @@ if(PRISMLAB_BUILD_APPS)
             prismlab_add_gpu_test(
                 prismlab_render_frame_prepare_gpu_tests SOURCES FrameGraphPrepareGpuTest.cpp NAME_PREFIX prismlab_render_frame_prepare
             )
+            prismlab_add_gpu_test(
+                prismlab_render_frame_slots_gpu_tests SOURCES FrameSlotsGpuTest.cpp NAME_PREFIX prismlab_render_frame_slots
+                LIBS prismlab_vulkan_thirdparty
+            )
             # Resource caps, bindless slot lifetime inside a frame and the validation message count, per backend.
             prismlab_add_gpu_test(
                 prismlab_render_device_limits_gpu_tests SOURCES DeviceLimitsGpuTest.cpp NAME_PREFIX prismlab_render_device_limits
@@ -197,5 +201,6 @@ if(PRISMLAB_BUILD_APPS)
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)
         set_tests_properties(prismlab_render_stress_bench PROPERTIES TIMEOUT 60 RESOURCE_LOCK gpu)
+        prismlab_add_gpu_case(prismlab_render_viewer_bench COMMAND prismlab_render --viewer grid --bench --instances 100 --frames 5)
     endif()
 endif()

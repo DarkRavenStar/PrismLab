@@ -185,6 +185,16 @@ namespace render
 				blobs.m_FragmentSpirv,
 				blobs.m_FragmentDxil
 			);
+		// Optional: the packed instance record experiment (Renderer::m_UsesPackedInstances).
+		ReadShaderBlobForBackend
+		(
+			directory,
+			"ForwardPacked",
+			"VSMainPacked",
+			usesSpirv,
+			blobs.m_PackedVertexSpirv,
+			blobs.m_PackedVertexDxil
+		);
 		// Optional: only the native Vulkan backend with the bindless tier uses them.
 		if (usesSpirv)
 		{
@@ -286,6 +296,26 @@ namespace render
 		pipeline.m_AttributeCount = 4;
 		renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		CreateBindlessPipeline(renderer, blobs, pipeline);
+		if (!blobs.m_PackedVertexSpirv.empty() || !blobs.m_PackedVertexDxil.empty())
+		{
+			renderer.m_PackedVertexShader = CreateShader
+			(
+				device,
+				{ .m_DebugName = "forward.VSMainPacked",
+				  .m_Stage = ShaderStage::VERTEX,
+				  .m_EntryPoint = "VSMainPacked",
+				  .m_Spirv = blobs.m_PackedVertexSpirv.data(),
+				  .m_SpirvSize = static_cast<u32>(blobs.m_PackedVertexSpirv.size()),
+				  .m_Dxil = blobs.m_PackedVertexDxil.data(),
+				  .m_DxilSize = static_cast<u32>(blobs.m_PackedVertexDxil.size()),
+				  .m_StorageBufferCount = 1,
+				  .m_UniformBufferCount = 1 }
+			);
+			GraphicsPipelineDesc packed = pipeline;
+			packed.m_DebugName = "forwardPacked";
+			packed.m_VertexShader = renderer.m_PackedVertexShader;
+			renderer.m_PackedPipeline = CreateGraphicsPipeline(device, packed);
+		}
 		const bool ok = !core::IsNullHandle(renderer.m_ColorTarget) && !core::IsNullHandle(renderer.m_Pipeline);
 		if (!ok)
 		{
@@ -311,6 +341,8 @@ namespace render
 			DestroyBuffer(device, renderer.m_Materials);
 			DestroyBuffer(device, renderer.m_InstanceRows);
 			DestroyGraphicsPipeline(device, renderer.m_Pipeline);
+			DestroyGraphicsPipeline(device, renderer.m_PackedPipeline);
+			DestroyShader(device, renderer.m_PackedVertexShader);
 			DestroyGraphicsPipeline(device, renderer.m_BindlessPipeline);
 			DestroyShader(device, renderer.m_BindlessVertexShader);
 			DestroyShader(device, renderer.m_BindlessFragmentShader);
@@ -368,10 +400,15 @@ namespace render
 			(renderer.m_CullMode == CullMode::GPU ||
 			 (renderer.m_CullMode == CullMode::AUTO && InstanceRowCount(instances) >= GPU_CULL_MIN_INSTANCES));
 		const bool usesOcclusion = usesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
+		// The packed instance record only where the fixed-shader pipeline draws: the bindless pipeline and a compiled material
+		// read the 64-byte InstanceGpu.
+		const bool usesPackedInstances = renderer.m_UsesPackedInstances && !core::IsNullHandle(renderer.m_PackedPipeline) &&
+			core::IsNullHandle(renderer.m_BindlessPipeline) && core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 
 		// --- sync the GPU mirror of the tables: only what changed
 		// Why: the tables live in CPU memory (the source of truth, edited by the app); the GPU holds a copy. A version number per
-		// table says "geometry/materials changed", and 256-row dirty blocks (SceneTables.h DirtyRows) say which instance rows changed, so
+		// table says "geometry/materials changed", and the versions of 256-row blocks (SceneTables.h DirtyRows, read through this
+		// renderer's own DirtyRowsReader) say which instance rows changed since this renderer last copied them, so
 		// a static scene uploads nothing and a moving one uploads only the moved blocks, packed straight into the upload ring.
 		const f64 syncStart = GetTimeInSeconds();
 		u32 dirtyRows = 0;
@@ -510,13 +547,14 @@ namespace render
 				renderer.m_MaterialVersion = materials.m_Version;
 			}
 			const u32 rowCount = InstanceRowCount(instances);
-			const u64 needBytes = static_cast<u64>(rowCount) * sizeof(InstanceGpu);
-			u32 capacityBytes = renderer.m_InstanceCapacity * static_cast<u32>(sizeof(InstanceGpu));
+			const u32 recordBytes =
+				static_cast<u32>(usesPackedInstances ? sizeof(InstancePackedGpu) : sizeof(InstanceGpu));
+			const u64 needBytes = static_cast<u64>(rowCount) * recordBytes;
 			const BufferGrowth instanceGrowth = GrowBuffer
 			(
 				device,
 				renderer.m_Instances,
-				capacityBytes,
+				renderer.m_InstanceCapacityBytes,
 				needBytes,
 				BUFFER_USAGE_STORAGE_READ,
 				"Instances"
@@ -525,30 +563,34 @@ namespace render
 			{
 				return AbandonFrame(device);
 			}
-			const bool recreated = instanceGrowth == BufferGrowth::RECREATED || renderer.m_AreInstancesStale;
+			// A renderer that never read this table (or read another one) has no version to compare: it uploads every row. So does
+			// a switch between the 64-byte and the packed record: every row the buffer holds has the other layout.
+			const bool recreated = instanceGrowth == BufferGrowth::RECREATED || renderer.m_AreInstancesStale ||
+				IsNewDirtyRowsReader(instances.m_DirtyRows, renderer.m_InstanceReader) ||
+				renderer.m_AreInstancesPacked != usesPackedInstances;
 			renderer.m_AreInstancesStale = false;
-			renderer.m_InstanceCapacity = capacityBytes / static_cast<u32>(sizeof(InstanceGpu));
+			renderer.m_AreInstancesPacked = usesPackedInstances;
 			if (recreated)
 			{
 				renderer.m_RowRanges.assign(1, { 0, rowCount }); // a new buffer holds nothing: upload every row
 			}
 			else
 			{
-				CollectDirtyRanges(instances.m_DirtyRows, rowCount, renderer.m_RowRanges);
+				CollectDirtyRanges(instances.m_DirtyRows, renderer.m_InstanceReader, rowCount, renderer.m_RowRanges);
 			}
 			for (const RowRange& range : renderer.m_RowRanges)
 			{
 				// Pack straight into the upload ring, in pieces that fit it.
-				constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(InstanceGpu) / 2;
-				for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
+				const u32 pieceRows = UPLOAD_RING_BYTES / recordBytes / 2;
+				for (u32 done = 0; done < range.m_Count; done += pieceRows)
 				{
-					const RowRange piece = { range.m_First + done, std::min(PIECE_ROWS, range.m_Count - done) };
+					const RowRange piece = { range.m_First + done, std::min(pieceRows, range.m_Count - done) };
 					void* target = BeginUploadToBuffer
 					(
 						device,
 						renderer.m_Instances,
-						piece.m_First * static_cast<u32>(sizeof(InstanceGpu)),
-						piece.m_Count * static_cast<u32>(sizeof(InstanceGpu))
+						piece.m_First * recordBytes,
+						piece.m_Count * recordBytes
 					);
 					if (target == nullptr)
 					{
@@ -557,7 +599,14 @@ namespace render
 						renderer.m_AreInstancesStale = true;
 						return AbandonFrame(device);
 					}
-					PackInstancesGpu(instances, piece, static_cast<InstanceGpu*>(target));
+					if (usesPackedInstances)
+					{
+						PackInstancesPackedGpu(instances, piece, static_cast<InstancePackedGpu*>(target));
+					}
+					else
+					{
+						PackInstancesGpu(instances, piece, static_cast<InstanceGpu*>(target));
+					}
 				}
 				dirtyRows += range.m_Count;
 			}
@@ -580,7 +629,8 @@ namespace render
 			}
 			renderer.m_IsGpuCullerStale =
 				!usesGpuCulling ? renderer.m_IsGpuCullingReady : false; // a CPU frame leaves the culler behind
-			ClearDirty(instances.m_DirtyRows);
+			// This renderer's copy is current; other renderers mirroring the same table still see these changes.
+			MarkDirtyRowsSeen(instances.m_DirtyRows, renderer.m_InstanceReader);
 		}
 
 		// --- the per-draw instance row list (CPU path). Its contents come from the Forward pass's prepare job, so the buffer is sized
@@ -627,7 +677,7 @@ namespace render
 		//       GPU culling, one of
 		//         Cull (compute)                   frustum only: reset, count, offsets, scatter
 		//         CullPhase1 -> Forward ->         what was drawn last frame, drawn first (depth and colour cleared)
-		//         HizLevel0..n (compute) ->        the depth pyramid, one level per pass
+		//         HizLevel0..n (compute) ->        the depth pyramid, one level per pass, each also into the atlas
 		//         CullPhase2 -> UpdateHistory ->   the rest tested against the pyramid; the history for the next frame
 		//         ForwardPhase2                    loads colour and depth, draws what phase 2 found
 		//     (CPU culling has just the Forward pass)
@@ -816,7 +866,8 @@ namespace render
 				BindGraphicsPipeline
 				(
 					device,
-					hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline : renderer.m_Pipeline
+					hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline
+									   : (usesPackedInstances ? renderer.m_PackedPipeline : renderer.m_Pipeline)
 				);
 				PushVertexUniforms(device, 0, &constants, sizeof constants);
 			}
@@ -956,6 +1007,9 @@ namespace render
 		};
 
 		FrameGraphTexture hizLevels[HIZ_MAX_LEVELS];
+		FrameGraphTexture hizAtlas; // every level in one texture: what the culling kernels read
+		const u32 hizLevelCount = HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
+		const HizAtlasLayout hizAtlasLayout = MakeHizAtlasLayout(renderer.m_Width, renderer.m_Height, hizLevelCount);
 		const auto recordCull = [&](GpuCullPhase phase, const GpuCullPyramid* levels)
 		{
 			const f64 cullStart = GetTimeInSeconds();
@@ -968,15 +1022,11 @@ namespace render
 		const auto resolvePyramid = [&](const FrameGraphPassContext& context)
 		{
 			GpuCullPyramid resolved;
-			resolved.m_LevelCount =
-				HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
+			resolved.m_Atlas = ResolveGraphTexture(context, hizAtlas);
+			resolved.m_LevelCount = hizLevelCount;
 			resolved.m_DepthWidth = renderer.m_Width;
 			resolved.m_DepthHeight = renderer.m_Height;
 			resolved.m_DepthBias = renderer.m_Occlusion.m_DepthBias;
-			for (u32 level = 0; level < resolved.m_LevelCount; ++level)
-			{
-				resolved.m_Levels[level] = ResolveGraphTexture(context, hizLevels[level]);
-			}
 			return resolved;
 		};
 
@@ -1030,8 +1080,7 @@ namespace render
 				}
 			);
 			addForwardPass("Forward", true, 0, false);
-			const u32 levelCount =
-				HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
+			const u32 levelCount = hizLevelCount;
 			for (u32 level = 0; level < levelCount; ++level)
 			{
 				char name[32];
@@ -1053,6 +1102,18 @@ namespace render
 							  .m_Format = TextureFormat::R32F }
 						);
 						WriteStorageTexture(builder, hizLevels[level]);
+						if (level == 0)
+						{
+							hizAtlas = CreateTransientTexture
+							(
+								builder,
+								{ .m_DebugName = "HizAtlas",
+								  .m_Width = hizAtlasLayout.m_Width,
+								  .m_Height = hizAtlasLayout.m_Height,
+								  .m_Format = TextureFormat::R32F }
+							);
+						}
+						WriteStorageTexture(builder, hizAtlas); // each level fills its own rectangle
 					},
 					[&, level](const FrameGraphPassContext& context)
 					{
@@ -1065,7 +1126,10 @@ namespace render
 							level == 0 ? renderer.m_Height : HizLevelExtent(renderer.m_Height, level - 1),
 							ResolveGraphTexture(context, hizLevels[level]),
 							HizLevelExtent(renderer.m_Width, level),
-							HizLevelExtent(renderer.m_Height, level)
+							HizLevelExtent(renderer.m_Height, level),
+							ResolveGraphTexture(context, hizAtlas),
+							hizAtlasLayout.m_OriginX[level],
+							hizAtlasLayout.m_OriginY[level]
 						);
 						stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - start) * 1000.0);
 						stats.m_CpuMs = stats.m_CullMs;
@@ -1082,10 +1146,7 @@ namespace render
 					ReadBuffer(builder, cullRecordsBuffer);
 					ReadBuffer(builder, meshRecordsBuffer);
 					ReadBuffer(builder, historyBuffer);
-					for (u32 level = 0; level < levelCount; ++level)
-					{
-						SampleTexture(builder, hizLevels[level]);
-					}
+					SampleTexture(builder, hizAtlas);
 					WriteBuffer(builder, bucketPositionsBuffer);
 					WriteBuffer(builder, outputBuffers[1].m_State);
 					WriteBuffer(builder, outputBuffers[1].m_VisibleRows);
@@ -1105,10 +1166,7 @@ namespace render
 				{
 					SetPassType(builder, FrameGraphPassType::COMPUTE);
 					ReadBuffer(builder, cullRecordsBuffer);
-					for (u32 level = 0; level < levelCount; ++level)
-					{
-						SampleTexture(builder, hizLevels[level]);
-					}
+					SampleTexture(builder, hizAtlas);
 					WriteBuffer(builder, historyBuffer);
 					WriteBuffer(builder, outputBuffers[1].m_State); // the frustum / not-occluded counters
 				},

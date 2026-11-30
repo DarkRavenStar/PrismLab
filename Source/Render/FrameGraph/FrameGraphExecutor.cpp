@@ -395,7 +395,7 @@ namespace render
 			}
 			if (group.m_Type == FrameGraphPassType::COPY)
 			{
-				// The copy itself is recorded by EndFrame; every readback is kept (not only the last) and its callback runs here.
+				// The copies are recorded by EndFrame (QueueFrameGraphReadbacks queues them all); the callback runs here.
 				result.m_ReadbackTexture = FindGpuTexture(graph, gpuPool, group.m_ReadbackSource);
 				result.m_ReadbackTextures.push_back(result.m_ReadbackTexture);
 			}
@@ -455,6 +455,21 @@ namespace render
 		}
 		result.m_Ok = true;
 		return result;
+	}
+
+	void QueueFrameGraphReadbacks(
+		Device& device,
+		const FrameGraphExecuteResult& result,
+		std::vector<std::vector<u8>>& pixels
+	)
+	{
+		// Resized before any pointer is handed out: a later resize would move the rows the device writes into.
+		pixels.resize(result.m_ReadbackTextures.size());
+		for (size_t i = 0; i < result.m_ReadbackTextures.size(); ++i)
+		{
+			pixels[i].clear();
+			QueueTextureReadback(device, result.m_ReadbackTextures[i], &pixels[i]);
+		}
 	}
 
 	void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device)

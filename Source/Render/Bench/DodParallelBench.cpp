@@ -157,9 +157,9 @@ namespace
 				}
 			}
 		);
-		// The dirty bits are shared words (64 blocks each): set serially, one store per word.
+		// Every block changed at the table's current version: one store per block, set serially after the parallel fill.
 		const u32 blockCount = (count + DIRTY_BLOCK_ROWS - 1) / DIRTY_BLOCK_ROWS;
-		table.m_DirtyRows.m_Bits.assign((blockCount + 63) / 64, ~u64{ 0 });
+		table.m_DirtyRows.m_BlockVersions.assign(blockCount, table.m_DirtyRows.m_Version);
 	}
 
 	bool SameColumns(const InstanceTable& a, const InstanceTable& b)

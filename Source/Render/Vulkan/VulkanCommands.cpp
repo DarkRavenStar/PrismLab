@@ -301,6 +301,57 @@ namespace render
 				vk.m_ComputeReadWriteTextureCount = 0;
 			}
 
+			// A new command buffer has nothing bound: what the device tracks as bound is recorded again at the next draw or dispatch.
+			// Unlike ResetBindings, the bound resources stay (a compute pass's storage bindings made before it began, say).
+			void MarkBindingsUnrecorded(VulkanDevice& vk)
+			{
+				vk.m_GraphicsPipeline = INVALID_BINDLESS_INDEX;
+				vk.m_ComputePipeline = INVALID_BINDLESS_INDEX;
+				for (StageBindings& stage : vk.m_Stages)
+				{
+					stage.m_AreResourcesDirty = true;
+					stage.m_AreUniformsDirty = true;
+				}
+			}
+
+			// At a pass boundary of a frame whose frame-data ring has rolled over: submits the work recorded so far, waits for it
+			// and frees what waits for the frame's end, the replaced rings among it, so the rollover count starts again. A frame
+			// then loses a uniform push only when one pass needs more than MAX_FRAME_DATA_ROLLOVERS rollovers. Only on the
+			// graphics queue (as RecycleVulkanUploadRing); false when the submit or the wait failed.
+			bool RecycleRolledOverFrameData(Device& device)
+			{
+				VulkanDevice& vk = *device.m_Vulkan;
+				if (vk.m_FrameDataRolloverCount == 0 || vk.m_RecordingQueue != &vk.m_Graphics ||
+					vk.m_CommandBuffer == VK_NULL_HANDLE)
+				{
+					return true;
+				}
+				FlushVulkanUploads(device);
+				CommandQueue& queue = *vk.m_RecordingQueue;
+				if (!SubmitRecording(vk) || !WaitForQueue(vk, queue))
+				{
+					CORE_LOG_ERROR("render: the frame-data rings could not be recycled (submit or wait failed)");
+					return false;
+				}
+				vkResetCommandPool(vk.m_Device, queue.m_Pool, 0);
+				queue.m_UsedCommandBuffers = 0;
+				if (!BeginCommandBuffer(vk, queue))
+				{
+					return false;
+				}
+				MarkBindingsUnrecorded(vk);
+				device.m_UploadRingOffset = 0; // the copies of the upload ring ran in the finished work
+				// The GPU is idle, so every queued destroy goes now, the open frame's too: the replaced rings among them.
+				RunDeferredDestroys(vk, vk.m_FrameIndex);
+				CORE_LOG_INFO
+				(
+					"render: %u frame-data ring rollovers were submitted and their rings freed",
+					vk.m_FrameDataRolloverCount
+				);
+				vk.m_FrameDataRolloverCount = 0;
+				return true;
+			}
+
 			// Frees the cached set that has gone unused longest, which gives back its row and its room in the cache pool. False
 			// when the open frame has used every cached set.
 			// Invariant: a set the open frame has bound is neither freed nor rewritten before the GPU has finished that frame.
@@ -329,7 +380,7 @@ namespace render
 				{
 					DeferredDestroy item;
 					item.m_CachedSet = vk.m_CachedSets[row];
-					vk.m_DeferredDestroys.push_back(item);
+					QueueDeferredDestroy(vk, item);
 					vk.m_CachedSets[row] = VK_NULL_HANDLE;
 				}
 
@@ -868,7 +919,7 @@ namespace render
 				return false;
 			}
 			SweepCachedSets(vk); // before the destroys run, so the swept sets are freed with them
-			RunDeferredDestroys(vk);
+			RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
 			++vk.m_FrameIndex;
 			vkResetCommandPool(vk.m_Device, vk.m_Graphics.m_Pool, 0);
 			vk.m_Graphics.m_UsedCommandBuffers = 0;
@@ -999,6 +1050,7 @@ namespace render
 				CORE_LOG_ERROR("render: the upload ring could not be recycled (submit or wait failed)");
 				return false;
 			}
+			vk.m_CompletedFrameIndex = vk.m_FrameIndex - 1;
 			// Everything this queue was given this frame is finished, so its command buffers can be reused: a frame may recycle the
 			// ring any number of times (each recycle took one of the MAX_COMMAND_BUFFERS_PER_FRAME before). The timestamp reset and
 			// the frame-start timestamp were in the first buffer and have executed; later timestamps go into the new buffers.
@@ -1013,7 +1065,7 @@ namespace render
 			return true;
 		}
 
-		bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback)
+		bool EndVulkanFrame(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			if (vk.m_RecordingQueue == &vk.m_Compute)
@@ -1025,38 +1077,31 @@ namespace render
 				// A failed recycle or section switch left nothing to record into: the frame is lost, but the device stays usable.
 				CORE_LOG_ERROR("render: the frame has no command buffer to end");
 				device.m_BufferReadbacks.clear();
+				device.m_TextureReadbacks.clear();
 				vk.m_IsFrameOpen = false;
 				if (vkDeviceWaitIdle(vk.m_Device) != VK_SUCCESS)
 				{
 					vk.m_IsDeviceLost = true; // RunDeferredDestroys then holds the destroys back
 				}
-				RunDeferredDestroys(vk);
+				else
+				{
+					vk.m_CompletedFrameIndex = vk.m_FrameIndex;
+				}
+				RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
 				return false;
 			}
 			std::vector<PendingReadback> readbacks;
-			if (colorReadback != nullptr)
+			// Queued texture readbacks, in queue order, after every pass of the frame. A texture destroyed since the request is
+			// skipped; the size fit in u32 when it was queued (QueueTextureReadback; 16384 x 16384 RGBA32F is 4 GiB).
+			for (const TextureReadback& request : device.m_TextureReadbacks)
 			{
-				VulkanTexture* texture = FindTexture(device, readbackTexture);
-				const TextureResource* record = core::FindHandlePoolItem(device.m_Textures, readbackTexture);
-				if (texture != nullptr && record != nullptr)
-				{
-					// In u64 (16384 x 16384 RGBA32F is 4 GiB, which wrapped to 0 in u32); the size SDL GPU reads back too.
-					const u64 levelBytes = TextureLevelBytes(record->m_Format, record->m_Width, record->m_Height);
-					if (levelBytes == 0 || levelBytes > UINT32_MAX)
-					{
-						CORE_LOG_ERROR
-						(
-							"render: a readback of %llu bytes is not supported",
-							static_cast<unsigned long long>(levelBytes)
-						);
-						texture = nullptr;
-					}
-				}
+				VulkanTexture* texture = FindTexture(device, request.m_Source);
+				const TextureResource* record = core::FindHandlePoolItem(device.m_Textures, request.m_Source);
 				if (texture != nullptr && record != nullptr)
 				{
 					const u32 size =
 						static_cast<u32>(TextureLevelBytes(record->m_Format, record->m_Width, record->m_Height));
-					PendingReadback readback = CreateReadback(vk, size, colorReadback);
+					PendingReadback readback = CreateReadback(vk, size, request.m_Destination);
 					if (readback.m_Buffer == VK_NULL_HANDLE)
 					{
 						// The staging allocation failed: a copy into VK_NULL_HANDLE is undefined, so the frame goes without the pixels.
@@ -1086,6 +1131,7 @@ namespace render
 					}
 				}
 			}
+			device.m_TextureReadbacks.clear();
 			if (!device.m_BufferReadbacks.empty())
 			{
 				FullBarrier(vk.m_CommandBuffer);
@@ -1129,12 +1175,26 @@ namespace render
 			}
 			const bool isSubmitted = SubmitRecording(vk);
 			const bool isDone = isSubmitted && WaitForGraphics(vk);
-			if (!isSubmitted && vkDeviceWaitIdle(vk.m_Device) != VK_SUCCESS)
+			if (isDone)
+			{
+				device.m_CompletedFrameNumber = device.m_FrameNumber;
+				vk.m_CompletedFrameIndex = vk.m_FrameIndex;
+			}
+
+			if (!isSubmitted)
 			{
 				// The last submission failed, but work submitted earlier in the frame (before a ring recycle or an async-compute
 				// section) may still run: the deferred destroys below may go only once that work is done.
-				vk.m_IsDeviceLost = true;
+				if (vkDeviceWaitIdle(vk.m_Device) != VK_SUCCESS)
+				{
+					vk.m_IsDeviceLost = true;
+				}
+				else
+				{
+					vk.m_CompletedFrameIndex = vk.m_FrameIndex;
+				}
 			}
+
 			vk.m_IsFrameOpen = false;
 			for (PendingReadback& readback : readbacks)
 			{
@@ -1150,7 +1210,7 @@ namespace render
 					DeferredDestroy item;
 					item.m_Buffer = readback.m_Buffer;
 					item.m_Allocation = readback.m_Allocation;
-					vk.m_DeferredDestroys.push_back(item);
+					QueueDeferredDestroy(vk, item);
 					continue;
 				}
 				DestroyMappedBuffer(vk, readback.m_Buffer, readback.m_Allocation);
@@ -1202,7 +1262,7 @@ namespace render
 					PROFILE_PLOT("gpu frame ms", device.m_LastFrameGpuMilliseconds);
 				}
 			}
-			RunDeferredDestroys(vk);
+			RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
 			return isDone && !vk.m_HasLostFrameData;
 		}
 
@@ -1215,6 +1275,7 @@ namespace render
 				CORE_LOG_ERROR("render: a pass is already open");
 				return false;
 			}
+			RecycleRolledOverFrameData(device); // a failure leaves no command buffer, refused below
 			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				// A failed submit or section switch (a lost device, for one): the rest of the frame records nothing.
@@ -1645,6 +1706,7 @@ namespace render
 				CORE_LOG_ERROR("render: compute pass cannot begin here");
 				return false;
 			}
+			RecycleRolledOverFrameData(device); // a failure leaves no command buffer, refused below
 			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				CORE_LOG_ERROR("render: no command buffer for a compute pass");

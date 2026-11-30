@@ -10,6 +10,8 @@
 
 namespace
 {
+	constexpr f32 REPEAT_SPACING_IN_DIAMETERS = 1.1f; // between the copies of RepeatModelInstances
+
 	f32 SquaredDistance(core::Vec3 a, core::Vec3 b)
 	{
 		const core::Vec3 offset = a - b;
@@ -255,6 +257,34 @@ namespace render
 			radius = std::fmax(radius, Length(sphere.m_Center - centre) + sphere.m_Radius);
 		}
 		model.m_BoundingSphere = { .m_Center = centre, .m_Radius = radius };
+	}
+
+	void RepeatModelInstances(ModelAsset& model, u32 instanceCount)
+	{
+		const size_t baseCount = model.m_Instances.size();
+		if (baseCount == 0)
+		{
+			return;
+		}
+		const size_t copyCount = (instanceCount + baseCount - 1) / baseCount;
+		size_t side = 1; // copies along each axis of the lattice
+		while (side * side * side < copyCount)
+		{
+			++side;
+		}
+		const f32 spacing = std::fmax(model.m_BoundingSphere.m_Radius, 1e-3f) * 2.0f * REPEAT_SPACING_IN_DIAMETERS;
+		model.m_Instances.reserve(instanceCount);
+		for (size_t i = baseCount; i < instanceCount; ++i)
+		{
+			const size_t copy = i / baseCount;
+			ModelInstance instance = model.m_Instances[i % baseCount];
+			instance.m_WorldFromLocal.m_Values[3] += spacing * static_cast<f32>(copy % side);
+			instance.m_WorldFromLocal.m_Values[7] += spacing * static_cast<f32>(copy / side % side);
+			instance.m_WorldFromLocal.m_Values[11] += spacing * static_cast<f32>(copy / (side * side));
+			model.m_Instances.push_back(instance);
+		}
+		model.m_Instances.resize(instanceCount);
+		ComputeModelBounds(model);
 	}
 
 	ModelAsset MakeLitGridModel(u32 columns, u32 rows)

@@ -115,7 +115,17 @@ namespace
 			  .m_IsComputeWritable = true }
 		);
 		TextureHandle levels[HIZ_MAX_LEVELS];
-		bool isOk = !core::IsNullHandle(source);
+		const HizAtlasLayout layout = MakeHizAtlasLayout(size.m_Width, size.m_Height, reference.m_LevelCount);
+		const TextureHandle atlas = CreateTexture
+		(
+			device,
+			{ .m_DebugName = "HizTestAtlas",
+			  .m_Width = layout.m_Width,
+			  .m_Height = layout.m_Height,
+			  .m_Format = TextureFormat::R32F,
+			  .m_IsComputeWritable = true }
+		);
+		bool isOk = !core::IsNullHandle(source) && !core::IsNullHandle(atlas);
 		for (u32 level = 0; level < reference.m_LevelCount; ++level)
 		{
 			levels[level] = CreateTexture
@@ -153,7 +163,10 @@ namespace
 					level == 0 ? size.m_Height : reference.m_Height[level - 1],
 					levels[level],
 					reference.m_Width[level],
-					reference.m_Height[level]
+					reference.m_Height[level],
+					atlas,
+					layout.m_OriginX[level],
+					layout.m_OriginY[level]
 				);
 			}
 			isOk = EndFrame(device, {}, nullptr) && isOk;
@@ -161,6 +174,31 @@ namespace
 		else
 		{
 			isOk = false;
+		}
+		// The atlas the occlusion test reads: every level's rectangle holds that level.
+		if (isOk)
+		{
+			std::vector<u8> bytes;
+			isOk = BeginFrame(device) && EndFrame(device, atlas, &bytes) &&
+				bytes.size() == static_cast<size_t>(layout.m_Width) * layout.m_Height * sizeof(f32);
+			for (u32 level = 0; level < reference.m_LevelCount && isOk; ++level)
+			{
+				for (u32 y = 0; y < reference.m_Height[level] && isOk; ++y)
+				{
+					const size_t atlasTexel =
+						static_cast<size_t>(layout.m_OriginY[level] + y) * layout.m_Width + layout.m_OriginX[level];
+					isOk = std::memcmp
+					(
+						bytes.data() + atlasTexel * sizeof(f32),
+						reference.m_Levels[level].data() + static_cast<size_t>(y) * reference.m_Width[level],
+						reference.m_Width[level] * sizeof(f32)
+					) == 0;
+				}
+				if (!isOk)
+				{
+					std::printf("    depth %u x %u: level %u differs in the atlas\n", size.m_Width, size.m_Height, level);
+				}
+			}
 		}
 		// One frame per level: a frame reads back one texture.
 		for (u32 level = 0; level < reference.m_LevelCount && isOk; ++level)
@@ -179,6 +217,7 @@ namespace
 		{
 			DestroyTexture(device, level);
 		}
+		DestroyTexture(device, atlas);
 		DestroyTexture(device, source);
 		return isOk;
 	}

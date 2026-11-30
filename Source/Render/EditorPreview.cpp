@@ -73,7 +73,7 @@ namespace render
 			*input.m_Parameters,
 			*input.m_ParameterPlaces
 		);
-		if (core::IsNullHandle(preview.m_Program.m_LitPipeline))
+		if (core::IsNullHandle(preview.m_Program.m_Pipelines.m_LitPipeline))
 		{
 			return preview.m_Texture; // first compile still running: nothing to draw with yet
 		}
@@ -82,11 +82,12 @@ namespace render
 			SetPreviewShape(preview.m_Preview, input.m_Shape);
 		}
 		// The pipeline stamp changes when a compile finished (the new pipelines read the new parameter layout).
-		const u32 stamp =
-			preview.m_Program.m_LitPipeline.m_Index * 4096u + preview.m_Program.m_LitPipeline.m_Generation;
+		const u32 stamp = preview.m_Program.m_Pipelines.m_LitPipeline.m_Index * 4096u +
+			preview.m_Program.m_Pipelines.m_LitPipeline.m_Generation;
 		const bool changed = preview.m_RenderedVersion != input.m_Version || stamp != preview.m_RenderedPipelineStamp ||
-			preview.m_RenderedParameters != preview.m_Program.m_Parameters || preview.m_RenderedYaw != input.m_Yaw ||
-			preview.m_RenderedShape != input.m_Shape || preview.m_Texture == nullptr;
+			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
+			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedShape != input.m_Shape ||
+			preview.m_Texture == nullptr;
 		if (!changed)
 		{
 			return preview.m_Texture;
@@ -102,7 +103,7 @@ namespace render
 				EDITOR_PREVIEW_SIZE
 			))
 		{
-			preview.m_RenderedParameters = preview.m_Program.m_Parameters;
+			preview.m_RenderedParameters = preview.m_Program.m_Compile.m_Parameters;
 			preview.m_RenderedVersion = input.m_Version;
 			preview.m_RenderedYaw = input.m_Yaw;
 			preview.m_RenderedShape = input.m_Shape;

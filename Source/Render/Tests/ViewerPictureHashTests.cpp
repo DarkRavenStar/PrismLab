@@ -33,9 +33,9 @@ namespace
 			m_Viewer.m_ShadowMap = { .m_Index = 2, .m_Generation = 1 };
 			m_Viewer.m_SpecularCube = { .m_Index = 3, .m_Generation = 1 };
 			m_Viewer.m_BrdfLut = { .m_Index = 4, .m_Generation = 1 };
-			m_Viewer.m_GraphParameters = { 1.0f, 0.5f, 0.25f, 1.0f };
+			m_Viewer.m_GraphCompile.m_Parameters = { 1.0f, 0.5f, 0.25f, 1.0f };
 			// One four-component slot: a parameter edit writes only where the material in use placed a slot.
-			m_Viewer.m_GraphParameterPlaces = { material::ParameterPlace{} };
+			m_Viewer.m_GraphCompile.m_ParameterPlaces = { material::ParameterPlace{} };
 			m_Viewer.m_Lights = CreateLightTable();
 			AddBothLights();
 		}

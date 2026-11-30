@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "SDL3/SDL.h"
@@ -19,6 +20,11 @@ namespace render::gputest
 		if (std::strcmp(argv[i], "--backend") == 0)
 		{
 			options.m_Backend = argv[++i];
+			return true;
+		}
+		if (std::strcmp(argv[i], "--frame-slots") == 0)
+		{
+			options.m_FrameSlotCount = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
 			return true;
 		}
 		if (std::strcmp(argv[i], "--disable-tier") == 0)
@@ -38,6 +44,7 @@ namespace render::gputest
 					.m_Backend = options.m_Backend,
 					.m_DisabledTiers = options.m_DisabledTiers,
 					.m_IsDebugMode = false,
+					.m_FrameSlotCount = options.m_FrameSlotCount,
 				}
 			))
 		{

@@ -25,6 +25,7 @@ namespace render
 		i32 m_BaseVertex = 0; // the primitive's first vertex in the vertex buffer; indices count from there
 		u32 m_Material = 0; // index into ModelViewer::m_Materials
 		core::Vec3 m_LocalCenter; // centre of the primitive's bounding sphere in model space
+		f32 m_LocalRadius = 0.0f; // radius of the primitive's bounding sphere in model space
 		core::Vec3 m_WorldCenter; // the same in world space: the sort key of the transparent pass
 		core::Affine m_WorldFromLocal;
 		f32 m_NormalRows[12] = {}; // inverse transpose of the linear part, 3 rows of 4
@@ -63,4 +64,7 @@ namespace render
 		bool usesGraphMaterial,
 		core::Vec3 eye
 	);
+
+	// Encloses visible draw spheres while preserving the original sphere exactly when it already contains them.
+	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const ViewerDraw> draws);
 } // namespace render

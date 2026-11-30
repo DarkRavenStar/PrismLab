@@ -11,6 +11,7 @@
 
 #include "SDL3/SDL.h"
 
+#include "Cull.h" // GetTimeInSeconds
 #include "PackedVertex.h"
 #include "ShaderBlobs.h"
 #include "TextureCache.h"
@@ -28,6 +29,8 @@ namespace render
 		constexpr f32 VIEWER_CLEAR_COLOR[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		constexpr f32 FIT_MARGIN = 1.08f;  // how much room the model gets around its bounding sphere
 		constexpr u32 VERTEX_UNIFORM_SLOT_VIEW = 0;
+		constexpr u32 VERTEX_UNIFORM_SLOT_DRAW = 1;
+		constexpr u32 VERTEX_UNIFORM_COUNT_MODEL = 2; // view constants, draw constants
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_FRAME = 0;
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_MATERIAL = 1;
 		constexpr u32 GRAPH_UNIFORM_SLOT_FRAME = 1;  // the generated material's parameter block owns slot 0
@@ -40,10 +43,15 @@ namespace render
 		{
 			core::Mat4 m_ViewProjection;
 			core::Mat4 m_InverseViewProjection;
+		};
+		static_assert(sizeof(ViewConstantsVertex) == 128);
+
+		struct DrawConstantsVertex
+		{
 			f32 m_WorldRows[12];
 			f32 m_NormalRows[12];
 		};
-		static_assert(sizeof(ViewConstantsVertex) == 224);
+		static_assert(sizeof(DrawConstantsVertex) == 96);
 
 		struct FrameConstantsFragment
 		{
@@ -372,7 +380,8 @@ namespace render
 		viewer.m_Width = width;
 		viewer.m_ShaderDirectory = shaderDirectory;
 		viewer.m_Height = height;
-		viewer.m_ModelVertexShader = LoadShader(device, shaderDirectory, "VSModel", ShaderStage::VERTEX, 1, 0);
+		viewer.m_ModelVertexShader =
+			LoadShader(device, shaderDirectory, "VSModel", ShaderStage::VERTEX, VERTEX_UNIFORM_COUNT_MODEL, 0);
 		viewer.m_ModelFragment = LoadShader
 		(
 			device,
@@ -383,10 +392,11 @@ namespace render
 			PBR_MODEL_SAMPLER_COUNT
 		);
 		viewer.m_Lights = CreateLightTable();
-		viewer.m_ShadowVertexShader = LoadShader(device, shaderDirectory, "VSShadow", ShaderStage::VERTEX, 1, 0);
+		viewer.m_ShadowVertexShader =
+			LoadShader(device, shaderDirectory, "VSShadow", ShaderStage::VERTEX, VERTEX_UNIFORM_COUNT_MODEL, 0);
 		viewer.m_ShadowFragmentShader = LoadShader(device, shaderDirectory, "PSShadow", ShaderStage::FRAGMENT, 0, 0);
 		viewer.m_ShadowMaskVertexShader =
-			LoadShader(device, shaderDirectory, "VSShadowMask", ShaderStage::VERTEX, 1, 0);
+			LoadShader(device, shaderDirectory, "VSShadowMask", ShaderStage::VERTEX, VERTEX_UNIFORM_COUNT_MODEL, 0);
 		viewer.m_ShadowMaskFragmentShader =
 			LoadShader(device, shaderDirectory, "PSShadowMask", ShaderStage::FRAGMENT, FRAGMENT_UNIFORM_COUNT_MODEL, 1);
 		viewer.m_BackgroundVertex = LoadShader(device, shaderDirectory, "VSBackground", ShaderStage::VERTEX, 1, 0);
@@ -531,10 +541,12 @@ namespace render
 		{
 			ViewerDraw& draw = viewer.m_Draws[i];
 			draw.m_WorldFromLocal = worlds[i];
+			draw.m_WorldScale = core::MaxAxisScale(worlds[i]);
 			ComputeNormalRows(worlds[i], draw.m_NormalRows);
 			draw.m_WorldCenter = core::TransformPoint(worlds[i], draw.m_LocalCenter);
 			draw.m_IsVisible = i >= shown.size() || shown[i] != 0;
 		}
+		viewer.m_GrownBoundingSphere = GrowViewerBoundingSphere(viewer.m_BoundingSphere, viewer.m_Draws);
 	}
 
 	bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs)
@@ -681,11 +693,13 @@ namespace render
 			draw.m_WorldFromLocal = instance.m_WorldFromLocal;
 			draw.m_WorldScale = core::MaxAxisScale(instance.m_WorldFromLocal);
 			draw.m_LocalCenter = model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center;
+			draw.m_LocalRadius = model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Radius;
 			draw.m_WorldCenter = core::TransformPoint(instance.m_WorldFromLocal, draw.m_LocalCenter);
 			ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
 			viewer.m_Draws.push_back(draw);
 		}
 		viewer.m_BoundingSphere = model.m_BoundingSphere;
+		viewer.m_GrownBoundingSphere = viewer.m_BoundingSphere;
 		for (const LightRecord& light : model.m_Lights)
 		{
 			const LightHandle handle = AddLight(viewer.m_Lights, light);
@@ -810,7 +824,33 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 }
 )";
 
-		constexpr u32 GRAPH_KEY_PART = 0;
+		f32 GetMilliseconds(f64 fromSeconds, f64 toSeconds)
+		{
+			return static_cast<f32>((toSeconds - fromSeconds) * 1000.0);
+		}
+
+		// Every uniform push of ViewerRender goes through these three, so ViewerFrameCost counts all of them.
+		void PushVertexConstants(Device& device, ViewerFrameCost& cost, u32 slot, const void* data, u32 size)
+		{
+			PushVertexUniforms(device, slot, data, size);
+			++cost.m_UniformPushes;
+			cost.m_VertexUniformBytes += size;
+		}
+
+		void PushFragmentConstants(Device& device, ViewerFrameCost& cost, u32 slot, const void* data, u32 size)
+		{
+			PushFragmentUniforms(device, slot, data, size);
+			++cost.m_UniformPushes;
+			cost.m_FragmentUniformBytes += size;
+		}
+
+		void PushDrawConstants(Device& device, ViewerFrameCost& cost, const ViewerDraw& draw)
+		{
+			DrawConstantsVertex constants;
+			std::memcpy(constants.m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof constants.m_WorldRows);
+			std::memcpy(constants.m_NormalRows, draw.m_NormalRows, sizeof constants.m_NormalRows);
+			PushVertexConstants(device, cost, VERTEX_UNIFORM_SLOT_DRAW, &constants, sizeof constants);
+		}
 
 		bool ReadTextFile(const std::string& path, std::string& out)
 		{
@@ -827,50 +867,33 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		const std::vector<material::ParameterPlace>& parameterPlaces
 	)
 	{
-		// A new submit (possibly to another service), or the message below: the next failed poll copies its text again.
-		viewer.m_GraphErrorRevision = 0;
 		std::string lighting;
 		if (!ReadTextFile(viewer.m_ShaderDirectory + "/PbrLighting.hlsli", lighting))
 		{
-			viewer.m_GraphState = MaterialProgramState::FAILED;
-			viewer.m_GraphError = "PbrLighting.hlsli not found in the shader directory";
+			SetMaterialCompileFailure(viewer.m_GraphCompile, "PbrLighting.hlsli not found in the shader directory");
 			return;
-		}
-		viewer.m_GraphService = &service;
-		viewer.m_GraphKey = key;
-		viewer.m_GraphPendingParameterPlaces = parameterPlaces;
-		viewer.m_GraphPendingParameters = material::PackParameterBlock(parameterPlaces, params);
-		if (core::IsNullHandle(viewer.m_GraphPipelines.m_Pipeline))
-		{
-			// nothing draws with an older layout yet
-			viewer.m_GraphParameters = viewer.m_GraphPendingParameters;
-			viewer.m_GraphParameterPlaces = viewer.m_GraphPendingParameterPlaces;
 		}
 		// The frame constants of the viewer take fragment slot 1 here: slot 0 belongs to the generated MaterialParams block.
 		const std::string text = "#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" +
 			lighting + MaterialTextureDeclarations() + materialHlsl + GRAPH_MATERIAL_WRAPPER_HLSL;
-		material::SubmitShader
+		const MaterialCompilePart part = { .m_EntryPoint = "PSGraph", .m_Profile = "ps_6_0" };
+		SubmitMaterialCompile
 		(
+			viewer.m_GraphCompile,
 			service,
-			{ .m_Key = key * 2 + GRAPH_KEY_PART,
-			  .m_Hlsl = text,
-			  .m_Target = MaterialShaderTarget(*viewer.m_Device),
-			  .m_EntryPoint = "PSGraph",
-			  .m_Profile = "ps_6_0" }
+			material::ShaderRequester::MODEL_VIEWER,
+			key,
+			MaterialShaderTarget(*viewer.m_Device),
+			text,
+			{ &part, 1 },
+			params,
+			parameterPlaces
 		);
-		viewer.m_GraphState = MaterialProgramState::COMPILING;
 	}
 
 	void ViewerSetGraphParameter(ModelViewer& viewer, u32 slot, const material::Vec4& value)
 	{
-		if (slot < viewer.m_GraphParameterPlaces.size())
-		{
-			material::WriteParameter(viewer.m_GraphParameters, viewer.m_GraphParameterPlaces[slot], value);
-		}
-		if (slot < viewer.m_GraphPendingParameterPlaces.size())
-		{
-			material::WriteParameter(viewer.m_GraphPendingParameters, viewer.m_GraphPendingParameterPlaces[slot], value);
-		}
+		SetMaterialCompileParameter(viewer.m_GraphCompile, slot, value);
 	}
 
 	void ViewerUseGraphMaterial(ModelViewer& viewer, bool use)
@@ -907,68 +930,17 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 
 	MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
 	{
-		if (viewer.m_GraphService == nullptr || viewer.m_GraphState == MaterialProgramState::EMPTY)
+		if (!PollMaterialCompile(viewer.m_GraphCompile))
 		{
-			return viewer.m_GraphState;
-		}
-		Device& device = *viewer.m_Device;
-		// This runs every frame, so it reads the state and hash only; the blob and error text are copied when they are new.
-		const material::ShaderStatus status = material::QueryShaderStatus
-		(
-			*viewer.m_GraphService,
-			viewer.m_GraphKey * 2 + GRAPH_KEY_PART,
-			MaterialShaderTarget(device)
-		);
-		if (status.m_State == material::ShaderState::COMPILING)
-		{
-			viewer.m_GraphState = MaterialProgramState::COMPILING;
-			return viewer.m_GraphState;
-		}
-		if (status.m_State == material::ShaderState::FAILED)
-		{
-			if (status.m_Revision != viewer.m_GraphErrorRevision)
-			{
-				material::ShaderResult failed;
-				material::QueryShader
-				(
-					*viewer.m_GraphService,
-					viewer.m_GraphKey * 2 + GRAPH_KEY_PART,
-					MaterialShaderTarget(device),
-					&failed
-				);
-				if (failed.m_State == material::ShaderState::FAILED)
-				{
-					viewer.m_GraphError = std::move(failed.m_Error);
-					viewer.m_GraphErrorRevision = failed.m_Revision;
-				}
-			}
-			viewer.m_GraphState = MaterialProgramState::FAILED; // the previous pipeline (last known good) stays
-			return viewer.m_GraphState;
-		}
-		if (status.m_State != material::ShaderState::READY)
-		{
-			return viewer.m_GraphState;
-		}
-		if (!ShouldBuildGraphMaterialPipelines(viewer.m_GraphPipelines, viewer.m_GraphFailedBlobHash, status.m_Hash))
-		{
-			// Either in use already, or its pipelines failed before (the error is kept, the last good set still draws).
-			viewer.m_GraphState = status.m_Hash == viewer.m_GraphFailedBlobHash ? MaterialProgramState::FAILED
-																				: MaterialProgramState::READY;
-			return viewer.m_GraphState;
+			return viewer.m_GraphCompile.m_State;
 		}
 		// Something new to build from: now the blob is copied.
 		material::ShaderResult result;
-		material::QueryShader
-		(
-			*viewer.m_GraphService,
-			viewer.m_GraphKey * 2 + GRAPH_KEY_PART,
-			MaterialShaderTarget(device),
-			&result
-		);
-		if (result.m_Revision != status.m_Revision)
+		if (!CopyMaterialCompileResults(viewer.m_GraphCompile, { &result, 1 }))
 		{
-			return viewer.m_GraphState; // changed since the status query: the next poll starts over
+			return viewer.m_GraphCompile.m_State; // changed since the poll: the next one starts over
 		}
+		Device& device = *viewer.m_Device;
 		// Built beside the set in use, which stays until every new object exists (SwapGraphMaterialPipelines).
 		GraphMaterialPipelines candidate;
 		candidate.m_BlobHash = result.m_Hash;
@@ -998,19 +970,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			candidate.m_PipelineBothSides = CreateGraphicsPipeline(device, model);
 		}
 		GraphMaterialPipelines retired;
-		const bool isSwapped =
-			SwapGraphMaterialPipelines(viewer.m_GraphPipelines, candidate, viewer.m_GraphFailedBlobHash, retired);
+		const bool isSwapped = SwapGraphMaterialPipelines(viewer.m_GraphPipelines, candidate, retired);
 		DestroyGraphMaterialPipelines(device, retired); // the replaced set, or the candidate's partial objects
-		if (!isSwapped)
-		{
-			viewer.m_GraphState = MaterialProgramState::FAILED;
-			viewer.m_GraphError = "pipeline creation failed (the previous material stays)";
-			return viewer.m_GraphState;
-		}
-		viewer.m_GraphParameters = viewer.m_GraphPendingParameters;
-		viewer.m_GraphParameterPlaces = viewer.m_GraphPendingParameterPlaces;
-		viewer.m_GraphState = MaterialProgramState::READY;
-		return viewer.m_GraphState;
+		FinishMaterialCompile
+		(
+			viewer.m_GraphCompile,
+			{ &result, 1 },
+			isSwapped,
+			"pipeline creation failed (the previous material stays)"
+		);
+		return viewer.m_GraphCompile.m_State;
 	}
 
 	LightHandle ViewerAddLight(ModelViewer& viewer, const LightRecord& light)
@@ -1071,9 +1040,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 
 	MaterialProgramState ViewerWaitGraphMaterial(ModelViewer& viewer)
 	{
-		if (viewer.m_GraphService != nullptr)
+		if (viewer.m_GraphCompile.m_Service != nullptr)
 		{
-			material::WaitIdle(*viewer.m_GraphService);
+			material::WaitIdle(*viewer.m_GraphCompile.m_Service);
 		}
 		return ViewerPollGraphMaterial(viewer);
 	}
@@ -1130,12 +1099,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			viewer.m_BoundingSphere.m_Radius,
 		};
 		hash = core::HashBytes64(values, sizeof values, hash);
-		hash = core::HashBytes64
-		(
-			viewer.m_GraphParameters.data(),
-			viewer.m_GraphParameters.size() * sizeof(f32),
-			hash
-		);
+		const std::vector<f32>& graphParameters = viewer.m_GraphCompile.m_Parameters;
+		hash = core::HashBytes64(graphParameters.data(), graphParameters.size() * sizeof(f32), hash);
 
 		// The rows are rows of floats without padding, and PackLights zeroes the unused ones.
 		ShaderLights lights;
@@ -1153,8 +1118,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			return false;
 		}
+		ViewerFrameCost& cost = viewer.m_FrameCost;
+		cost = {};
+		const f64 setupStart = GetTimeInSeconds();
 		// Orbit camera: looks at the centre of the model's bounding sphere from a distance that fits it.
 		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
+		const f32 grownExtent = core::Length(viewer.m_GrownBoundingSphere.m_Center - viewer.m_BoundingSphere.m_Center) +
+			viewer.m_GrownBoundingSphere.m_Radius;
 		const f32 distance = radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
 		const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
 		const core::Vec3 eye = orbitCenter +
@@ -1169,8 +1139,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			(
 				view.m_FieldOfView,
 				aspect,
-				std::fmax(distance - radius * 2.0f, radius * 0.05f),
-				distance + radius * 4.0f
+				std::fmax(distance - std::fmax(radius * 2.0f, grownExtent), radius * 0.05f),
+				distance + std::fmax(radius * 4.0f, grownExtent)
 			),
 			LookAt(eye, orbitCenter, { 0.0f, 1.0f, 0.0f })
 		);
@@ -1195,8 +1165,12 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			if (const LightRecord* caster = FindLight(viewer.m_Lights, lights.m_ShadowCaster))
 			{
-				shadowFit =
-					FitDirectionalShadow(caster->m_Direction, viewer.m_BoundingSphere, viewer.m_Shadow.m_Resolution);
+				shadowFit = FitDirectionalShadow
+				(
+					caster->m_Direction,
+					viewer.m_GrownBoundingSphere,
+					viewer.m_Shadow.m_Resolution
+				);
 			}
 		}
 		const bool hasShadow = shadowFit.m_Resolution != 0;
@@ -1212,10 +1186,14 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 
 		ViewerPollGraphMaterial(viewer);
 		const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
+		const f64 beginFrameStart = GetTimeInSeconds();
+		cost.m_SetupMs = GetMilliseconds(setupStart, beginFrameStart);
 		if (!BeginFrame(device))
 		{
 			return false;
 		}
+		const f64 graphStart = GetTimeInSeconds();
+		cost.m_BeginFrameMs = GetMilliseconds(beginFrameStart, graphStart);
 		FrameGraph& graph = viewer.m_FrameGraph;
 		ResetFrameGraph(graph);
 		const FrameGraphTexture target = ImportTexture
@@ -1257,7 +1235,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
 					BindVertexBuffers(device, 0, &viewer.m_Vertices, 1);
 					ViewConstantsVertex shadowView = {};
-					shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
+					shadowView.m_ViewProjection = shadowFit.m_ViewProjection; // the light is the camera of this pass
 					bool isMaskPipelineBound = false;
 					bool isAnyPipelineBound = false;
 					u32 boundMaterial = NO_BOUND_MATERIAL; // of the masked draws
@@ -1280,36 +1258,44 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 								device,
 								isMasked ? viewer.m_ShadowMaskPipeline : viewer.m_ShadowPipeline
 							);
+							if (!isAnyPipelineBound)
+							{
+								// Once for the pass: a push lasts until the pass ends (Device.h), also across pipelines.
+								PushVertexConstants
+								(
+									device,
+									cost,
+									VERTEX_UNIFORM_SLOT_VIEW,
+									&shadowView,
+									sizeof shadowView
+								);
+							}
 							isMaskPipelineBound = isMasked;
 							isAnyPipelineBound = true;
 							if (isMasked)
 							{
 								// The mask shader reads nothing from slot 0, below its material's slot; the frame data fills
 								// it, once for every bind of the pipeline.
-								PushFragmentUniforms
+								PushFragmentConstants
 								(
 									device,
+									cost,
 									FRAGMENT_UNIFORM_SLOT_FRAME,
 									&frameConstants,
 									sizeof frameConstants
 								);
 							}
 						}
-						std::memcpy
-						(
-							shadowView.m_WorldRows,
-							draw.m_WorldFromLocal.m_Values,
-							sizeof shadowView.m_WorldRows
-						);
-						PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &shadowView, sizeof shadowView);
+						PushDrawConstants(device, cost, draw);
 						if (isMasked && draw.m_Material != boundMaterial)
 						{
 							// The alpha test reads the material's base colour texture, alpha factor and cutoff. Both stay
 							// in place across the opaque pipeline: pushes and bindings last until the pass ends (Device.h).
 							boundMaterial = draw.m_Material;
-							PushFragmentUniforms
+							PushFragmentConstants
 							(
 								device,
+								cost,
 								FRAGMENT_UNIFORM_SLOT_MATERIAL,
 								&material.m_Constants,
 								sizeof material.m_Constants
@@ -1319,12 +1305,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							BindFragmentTextures(device, 0, &base, &sampler, 1);
 						}
 						DrawIndexed(device, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+						++cost.m_DrawCalls;
 					}
 				}
 			);
 		}
 
+		const f64 drawListStart = GetTimeInSeconds();
 		BuildViewerDrawListsSystem(viewer.m_DrawLists, viewer.m_Draws, viewer.m_Materials, usesGraphMaterial, eye);
+		cost.m_DrawListMs = GetMilliseconds(drawListStart, GetTimeInSeconds());
 
 		// Pixels one world unit covers at distance 1, for the level of detail choice.
 		const f32 lodPixelsPerWorldUnit =
@@ -1339,9 +1328,10 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			samplers[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowSampler;
 		};
 		// Records the draws of `order`: model materials (constants, 13 textures with their own samplers) or the graph material.
-		// The frame data goes in once per pipeline bind, a model material only when a draw has another one than the draw
-		// before, and the graph material's textures once. Pushes and bindings last until the render pass ends (Device.h),
-		// also across a pipeline change, so what a draw skips is still in place.
+		// The camera goes in once per pass (the background's push serves the opaque draws), the frame data once per pipeline
+		// bind, a model material only when a draw has another one than the draw before, the graph material's textures once,
+		// and the instance transform for every draw. Pushes and bindings last until the render pass ends (Device.h), also
+		// across a pipeline change, so what a draw skips is still in place.
 		const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)
 		{
 			BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
@@ -1374,6 +1364,11 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			}
 
 			BindGraphicsPipeline(device, singleSided);
+			if (isBlendPass)
+			{
+				// The background pushed the camera for the opaque draws; this pass does not count on being merged with theirs.
+				PushVertexConstants(device, cost, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+			}
 			for (const u32 drawIndex : order)
 			{
 				const ViewerDraw& draw = viewer.m_Draws[drawIndex];
@@ -1406,34 +1401,29 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				}
 				if (pipelineChanged)
 				{
-					PushFragmentUniforms(device, frameSlot, &frameConstants, sizeof frameConstants);
+					PushFragmentConstants(device, cost, frameSlot, &frameConstants, sizeof frameConstants);
 					if (graphDraw)
 					{
-						PushFragmentUniforms
+						PushFragmentConstants
 						(
 							device,
+							cost,
 							0,
-							viewer.m_GraphParameters.data(),
-							static_cast<u32>(viewer.m_GraphParameters.size() * sizeof(f32))
+							viewer.m_GraphCompile.m_Parameters.data(),
+							static_cast<u32>(viewer.m_GraphCompile.m_Parameters.size() * sizeof(f32))
 						);
 						BindFragmentTextures(device, 0, graphBindings, graphSamplers, VIEWER_TEXTURE_SLOT_COUNT);
 					}
 					pipelineChanged = false;
 				}
-				std::memcpy
-				(
-					viewConstants.m_WorldRows,
-					draw.m_WorldFromLocal.m_Values,
-					sizeof viewConstants.m_WorldRows
-				);
-				std::memcpy(viewConstants.m_NormalRows, draw.m_NormalRows, sizeof viewConstants.m_NormalRows);
-				PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+				PushDrawConstants(device, cost, draw);
 				if (!graphDraw && draw.m_Material != boundMaterial)
 				{
 					boundMaterial = draw.m_Material;
-					PushFragmentUniforms
+					PushFragmentConstants
 					(
 						device,
+						cost,
 						FRAGMENT_UNIFORM_SLOT_MATERIAL,
 						&material.m_Constants,
 						sizeof material.m_Constants
@@ -1449,6 +1439,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					BindFragmentTextures(device, 0, bindings, samplers, PBR_MODEL_SAMPLER_COUNT);
 				}
 				DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
+				++cost.m_DrawCalls;
 			}
 		};
 
@@ -1495,10 +1486,18 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					fillEnvironment(bindings, samplers);
 					BindGraphicsPipeline(device, viewer.m_BackgroundPipeline);
 					// Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
-					PushVertexUniforms(device, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
-					PushFragmentUniforms(device, FRAGMENT_UNIFORM_SLOT_FRAME, &frameConstants, sizeof frameConstants);
+					PushVertexConstants(device, cost, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+					PushFragmentConstants
+					(
+						device,
+						cost,
+						FRAGMENT_UNIFORM_SLOT_FRAME,
+						&frameConstants,
+						sizeof frameConstants
+					);
 					BindFragmentTextures(device, 0, bindings, samplers, VIEWER_TEXTURE_SLOT_COUNT);
 					Draw(device, 3, 1, 0, 0);
+					++cost.m_DrawCalls;
 				}
 				// 2. The opaque and alpha-masked instances: one indexed draw per instance.
 				recordDraws(viewer.m_DrawLists.m_OpaqueDraws, false);
@@ -1543,7 +1542,10 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			);
 		}
 		FrameGraphExecuteResult executed;
-		if (CompileFrameGraph(graph, viewer.m_FrameGraphPool))
+		const bool isGraphValid = CompileFrameGraph(graph, viewer.m_FrameGraphPool);
+		const f64 recordStart = GetTimeInSeconds();
+		cost.m_GraphMs = GetMilliseconds(graphStart, recordStart) - cost.m_DrawListMs;
+		if (isGraphValid)
 		{
 			// The viewer's passes have no prepare step and it holds no job system.
 			executed =
@@ -1554,6 +1556,12 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			CORE_LOG_ERROR("render: viewer frame graph invalid: %s", DescribeFrameGraph(graph).c_str());
 		}
-		return EndFrame(device, executed.m_ReadbackTexture, pixels) && executed.m_Ok;
+		const f64 submitStart = GetTimeInSeconds();
+		cost.m_RecordMs = GetMilliseconds(recordStart, submitStart);
+		const bool isSubmitted = EndFrame(device, executed.m_ReadbackTexture, pixels);
+		const f64 frameEnd = GetTimeInSeconds();
+		cost.m_SubmitMs = GetMilliseconds(submitStart, frameEnd);
+		cost.m_TotalMs = GetMilliseconds(setupStart, frameEnd);
+		return isSubmitted && executed.m_Ok;
 	}
 } // namespace render

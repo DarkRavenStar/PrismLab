@@ -7,6 +7,7 @@
 // shader: VSMain vs
 // shader: PSMain ps
 
+#include "ForwardInterface.hlsli"
 #include "ForwardShading.hlsli"
 
 // InstanceGpu (m_Row0..m_Row2: the 3x4 world-from-local transform, translation in .w; m_Material) and MaterialGpu
@@ -15,35 +16,10 @@
 
 [[vk::binding(0, 0)]] StructuredBuffer<InstanceGpu> g_Instances : register(t0, space0);
 
-struct FrameConstants
-{
-    row_major float4x4 viewProjection;
-    float4 cameraPosition;
-    float4 lightDirection;  // direction the light travels
-    float4 lightColor;
-    float4 ambientColor;
-};
-
 // The same constants are pushed to both stages; SDL puts fragment uniforms in a different set / space than vertex ones.
 [[vk::binding(0, 1)]] ConstantBuffer<FrameConstants> g_Frame : register(b0, space1);
 [[vk::binding(0, 3)]] ConstantBuffer<FrameConstants> g_FrameFragment : register(b0, space3);
 [[vk::binding(0, 2)]] StructuredBuffer<MaterialGpu> g_Materials : register(t0, space2);
-
-struct VertexInput
-{
-    float3 position : TEXCOORD0;
-    float3 normal : TEXCOORD1;
-    float2 uv : TEXCOORD2;
-    uint instanceRow : TEXCOORD3;
-};
-
-struct VertexOutput
-{
-    float4 clip : SV_Position;
-    float3 worldPosition : TEXCOORD0;
-    float3 worldNormal : TEXCOORD1;
-    nointerpolation uint material : TEXCOORD2;
-};
 
 VertexOutput VSMain(VertexInput input)
 {

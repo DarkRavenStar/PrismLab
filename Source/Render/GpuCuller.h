@@ -14,7 +14,8 @@
 //   * the order inside a mesh bucket is not deterministic (atomics), and the CPU sort by material and depth is lost.
 //
 // Hi-Z occlusion (two phases, see Shaders/Cull.hlsl and Occlusion.h): phase 1 culls with the frustum and draws what was drawn last
-// frame (the visibility history), the depth that drew is reduced to a pyramid (one compute pass per level), phase 2 tests the other
+// frame (the visibility history), the depth that drew is reduced to a pyramid (one compute pass per level, every level also
+// copied into one atlas texture that the test reads), phase 2 tests the other
 // instances against that pyramid and draws what turns out visible, and a last kernel stores the history for the next frame.
 // The passes are recorded by the renderer as frame graph compute passes (Renderer.cpp); the Record* functions below are the bodies.
 #pragma once
@@ -108,10 +109,11 @@ namespace render
 		BufferHandle m_DrawArguments; // one SDL_GPUIndexedIndirectDrawCommand per mesh slot
 	};
 
-	// The depth pyramid the occlusion test reads (the levels are the frame graph's transient textures of this frame).
+	// The depth pyramid the occlusion test reads: every level in one atlas texture (Occlusion.h HizAtlasLayout), a transient
+	// texture of the frame graph written by every level's pass.
 	struct GpuCullPyramid
 	{
-		TextureHandle m_Levels[HIZ_MAX_LEVELS];
+		TextureHandle m_Atlas;
 		u32 m_LevelCount = 0;
 		u32 m_DepthWidth = 0;
 		u32 m_DepthHeight = 0;
@@ -131,7 +133,7 @@ namespace render
 		// One u32 per instance row: the row's position in its mesh's bucket, kept by the count kernel for the scatter kernel of
 		// the same phase. The phases run one after the other, so they share it.
 		BufferHandle m_BucketPositions;
-		TextureHandle m_DummyLevel; // 1x1 R32F bound to pyramid slots nobody reads
+		TextureHandle m_DummyLevel; // 1x1 R32F bound to the pyramid slot when there is no pyramid (nobody reads it then)
 		u32 m_RecordCapacity = 0; // rows
 		u32 m_MeshSlotCount = 0;
 		u32 m_RowCount = 0; // rows uploaded
@@ -167,7 +169,8 @@ namespace render
 	bool RecordGpuCullPhase(GpuCuller& culler, const CullView& view, GpuCullPhase phase, const GpuCullPyramid* pyramid);
 	// The history kernel: after phase 2, with the final pyramid. Writes culler.m_History and the counters in outputs [1].
 	bool RecordGpuCullHistory(GpuCuller& culler, const CullView& view, const GpuCullPyramid& pyramid);
-	// One pyramid level: the farthest value of every 2 x 2 block of `source` (the depth buffer or the level below) into `destination`.
+	// One pyramid level: the farthest value of every 2 x 2 block of `source` (the depth buffer or the level below) into
+	// `destination` and into `atlas` at (atlasOriginX, atlasOriginY), the level's place in MakeHizAtlasLayout.
 	bool RecordHizLevel(
 		GpuCuller& culler,
 		TextureHandle source,
@@ -175,7 +178,10 @@ namespace render
 		u32 sourceHeight,
 		TextureHandle destination,
 		u32 destinationWidth,
-		u32 destinationHeight
+		u32 destinationHeight,
+		TextureHandle atlas,
+		u32 atlasOriginX,
+		u32 atlasOriginY
 	);
 	// The single-phase tier in one call: uploads flushed, then FRUSTUM_ONLY (what the test and the first version used).
 	bool RecordGpuCull(GpuCuller& culler, const CullView& view);

@@ -4,6 +4,47 @@
 
 namespace render
 {
+	namespace
+	{
+		// How far outside the sphere a draw may reach, as a part of the model's radius, and still count as inside: the model's
+		// sphere and a draw's sphere come from separate float calculations, so an unmoved draw can miss by a rounding error.
+		constexpr f32 BOUNDS_RELATIVE_TOLERANCE = 1e-5f;
+	}
+
+	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const ViewerDraw> draws)
+	{
+		const f32 tolerance = modelSphere.m_Radius * BOUNDS_RELATIVE_TOLERANCE;
+		core::Sphere grownSphere = modelSphere;
+		for (const ViewerDraw& draw : draws)
+		{
+			if (!draw.m_IsVisible)
+			{
+				continue;
+			}
+
+			const f32 drawRadius = draw.m_LocalRadius * draw.m_WorldScale;
+			const core::Vec3 offset = draw.m_WorldCenter - grownSphere.m_Center;
+			const f32 distance = std::sqrt(core::Dot(offset, offset));
+			if (distance + drawRadius <= grownSphere.m_Radius + tolerance)
+			{
+				continue;
+			}
+
+			// The draw holds the whole sphere: its own sphere is the answer. The formula below would leave part of it out.
+			if (distance + grownSphere.m_Radius <= drawRadius)
+			{
+				grownSphere = { .m_Center = draw.m_WorldCenter, .m_Radius = drawRadius };
+				continue;
+			}
+
+			// Neither holds the other, so the centres are apart (distance > 0): the smallest sphere around both.
+			const f32 newRadius = (grownSphere.m_Radius + distance + drawRadius) * 0.5f;
+			grownSphere.m_Center = grownSphere.m_Center + offset * ((newRadius - grownSphere.m_Radius) / distance);
+			grownSphere.m_Radius = newRadius;
+		}
+		return grownSphere;
+	}
+
 	void BuildViewerDrawListsSystem(
 		ViewerDrawLists& lists,
 		std::span<const ViewerDraw> draws,

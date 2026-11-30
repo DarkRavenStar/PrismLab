@@ -15,11 +15,12 @@ namespace render::gputest
 	// Exit code of a program that could not run (no device, shaders not compiled): CTest SKIP_RETURN_CODE in Source/Render/Tests/CMakeLists.txt.
 	constexpr int EXIT_SKIPPED = 77;
 
-	// The options every program takes: --backend <name> and --disable-tier <list|all> (repeatable; native Vulkan only).
+	// The options every program takes: --backend <name>, --frame-slots 1|2 and --disable-tier <list|all> (repeatable; native Vulkan only).
 	struct CommonOptions
 	{
 		const char* m_Backend = nullptr;
 		u32 m_DisabledTiers = 0;
+		u32 m_FrameSlotCount = 0;
 	};
 
 	// Consumes argv[i] (and its value, advancing `i`) when it is one of the common options; false when it is the program's own.

@@ -2,7 +2,7 @@
 // Metallic-roughness PBR with image based lighting, for the model viewer (ModelViewer.h): glTF material textures, the
 // environment as irradiance (9 spherical-harmonics coefficients), a GGX-prefiltered specular cube map and the split-sum BRDF
 // table, then exposure, a filmic tone curve and display gamma (the colour target is plain UNORM).
-// Resource slots follow the SDL GPU convention: vertex uniforms b0/space1 (set 1); fragment samplers t/s space2 (set 2),
+// Resource slots follow the SDL GPU convention: vertex uniforms b/space1 (set 1); fragment samplers t/s space2 (set 2),
 // fragment uniforms b/space3 (set 3).
 //
 // shader: VSModel vs
@@ -16,10 +16,16 @@
 
 #include "PbrLighting.hlsli"
 
+// Pushed once per pass: the camera, or in the shadow pass the light's view-projection (the inverse is the background's).
 struct ViewConstantsVertex
 {
     row_major float4x4 viewProjection;
     row_major float4x4 inverseViewProjection;
+};
+
+// Pushed for every draw: the instance's transform.
+struct DrawConstantsVertex
+{
     float4 worldRow0;  // 3x4 world-from-local, translation in .w
     float4 worldRow1;
     float4 worldRow2;
@@ -50,6 +56,7 @@ struct MaterialConstants
 };
 
 [[vk::binding(0, 1)]] ConstantBuffer<ViewConstantsVertex> g_View : register(b0, space1);
+[[vk::binding(1, 1)]] ConstantBuffer<DrawConstantsVertex> g_Draw : register(b1, space1);
 [[vk::binding(1, 3)]] ConstantBuffer<MaterialConstants> g_Material : register(b1, space3);
 
 [[vk::combinedImageSampler]] Texture2D g_BaseColor : register(t0, space2);
@@ -131,17 +138,17 @@ float4 DecodeTangent(float2 code)
 VertexOutput VSModel(VertexInput input)
 {
     const float4 local = float4(input.position, 1.0);
-    const float3 world = float3(dot(g_View.worldRow0, local), dot(g_View.worldRow1, local), dot(g_View.worldRow2, local));
+    const float3 world = float3(dot(g_Draw.worldRow0, local), dot(g_Draw.worldRow1, local), dot(g_Draw.worldRow2, local));
     const float3 localNormal = OctahedralDecode(input.normal);
     const float4 localTangent = DecodeTangent(input.tangent);
-    const float3 normal = float3(dot(g_View.normalRow0.xyz, localNormal), dot(g_View.normalRow1.xyz, localNormal), dot(g_View.normalRow2.xyz, localNormal));
+    const float3 normal = float3(dot(g_Draw.normalRow0.xyz, localNormal), dot(g_Draw.normalRow1.xyz, localNormal), dot(g_Draw.normalRow2.xyz, localNormal));
     VertexOutput output;
     output.clip = mul(g_View.viewProjection, float4(world, 1.0));
     output.worldPosition = world;
     output.worldNormal = normal;
     output.uv = input.uv;
     output.uv1 = input.uv1;
-    const float3 worldTangent = float3(dot(g_View.worldRow0.xyz, localTangent.xyz), dot(g_View.worldRow1.xyz, localTangent.xyz), dot(g_View.worldRow2.xyz, localTangent.xyz));
+    const float3 worldTangent = float3(dot(g_Draw.worldRow0.xyz, localTangent.xyz), dot(g_Draw.worldRow1.xyz, localTangent.xyz), dot(g_Draw.worldRow2.xyz, localTangent.xyz));
     output.worldTangent = float4(worldTangent, localTangent.w);
     return output;
 }
@@ -280,7 +287,7 @@ float4 PSModel(VertexOutput input) : SV_Target0
 float4 VSShadow(VertexInput input) : SV_Position
 {
     const float4 local = float4(input.position, 1.0);
-    const float3 world = float3(dot(g_View.worldRow0, local), dot(g_View.worldRow1, local), dot(g_View.worldRow2, local));
+    const float3 world = float3(dot(g_Draw.worldRow0, local), dot(g_Draw.worldRow1, local), dot(g_Draw.worldRow2, local));
     return mul(g_View.viewProjection, float4(world, 1.0));
 }
 
@@ -301,7 +308,7 @@ struct ShadowMaskOutput
 ShadowMaskOutput VSShadowMask(VertexInput input)
 {
     const float4 local = float4(input.position, 1.0);
-    const float3 world = float3(dot(g_View.worldRow0, local), dot(g_View.worldRow1, local), dot(g_View.worldRow2, local));
+    const float3 world = float3(dot(g_Draw.worldRow0, local), dot(g_Draw.worldRow1, local), dot(g_Draw.worldRow2, local));
     ShadowMaskOutput output;
     output.clip = mul(g_View.viewProjection, float4(world, 1.0));
     output.uv = input.uv;

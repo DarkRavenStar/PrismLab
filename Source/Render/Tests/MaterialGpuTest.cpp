@@ -384,7 +384,7 @@ namespace
 		Check(context, state == MaterialProgramState::READY, "compiled by DXC and pipelines created");
 		if (state != MaterialProgramState::READY)
 		{
-			std::printf("    %s\n", program.m_Error.c_str());
+			std::printf("    %s\n", program.m_Compile.m_Error.c_str());
 			DestroyMaterial(program);
 			return;
 		}
@@ -394,7 +394,7 @@ namespace
 		Check(context, dumped, "surface dump on the GPU");
 		if (dumped)
 		{
-			const Comparison c = CompareWithInterpreter(ir, program.m_Parameters, gpu, context.m_CpuTextures);
+			const Comparison c = CompareWithInterpreter(ir, program.m_Compile.m_Parameters, gpu, context.m_CpuTextures);
 			std::printf
 			(
 				"    %u values compared per field set, max error %.2e\n",
@@ -412,10 +412,11 @@ namespace
 			SetMaterialParameter(program, 0, edited);
 			std::vector<SurfaceSample> after;
 			const bool again = DumpSurface(program, GRID_SIZE, after);
-			const Comparison c = CompareWithInterpreter(ir, program.m_Parameters, after, context.m_CpuTextures);
+			const Comparison c =
+				CompareWithInterpreter(ir, program.m_Compile.m_Parameters, after, context.m_CpuTextures);
 			Check(context, again && c.m_MismatchCount == 0, "parameter edit without recompile matches the interpreter");
 			// Negative control: against the unedited parameters the same GPU samples must differ, or the comparison proves nothing.
-			std::vector<f32> originalParameters(program.m_Parameters);
+			std::vector<f32> originalParameters(program.m_Compile.m_Parameters);
 			originalParameters[0] = ir.m_Parameters[0].x;
 			const Comparison control =
 				CompareWithInterpreter(ir, originalParameters, after, context.m_CpuTextures, false);
@@ -525,7 +526,7 @@ namespace
 		Check(context, state == MaterialProgramState::READY, "compiled with the texture declarations");
 		if (state != MaterialProgramState::READY)
 		{
-			std::printf("    %s\n", program.m_Error.c_str());
+			std::printf("    %s\n", program.m_Compile.m_Error.c_str());
 			DestroyMaterial(program);
 			return;
 		}
@@ -696,7 +697,7 @@ namespace
 		Check
 		(
 			context,
-			failedState == MaterialProgramState::FAILED && !program.m_Error.empty(),
+			failedState == MaterialProgramState::FAILED && !program.m_Compile.m_Error.empty(),
 			"a broken text fails with the compiler's message"
 		);
 		Check(context, renderCenterPixel() == second, "the last good pipeline keeps drawing after the failure");
@@ -862,6 +863,22 @@ namespace
 		std::vector<u8> graphMaterialImage;
 		std::vector<u8> edited;
 		Check(context, ViewerRender(viewer, view, &ownMaterialsImage), "renders with the model's own materials");
+		// This model casts no shadow and has nothing blended: one camera push, then the transform of every instance.
+		constexpr u64 VIEW_CONSTANT_BYTES = 128; // ViewConstantsVertex of Shaders/Pbr.hlsl
+		constexpr u64 DRAW_CONSTANT_BYTES = 96; // DrawConstantsVertex
+		const u64 instances = grid.m_Instances.size();
+		Check
+		(
+			context,
+			viewer.m_FrameCost.m_DrawCalls == instances + 1,
+			"one draw per instance and one for the background"
+		);
+		Check
+		(
+			context,
+			viewer.m_FrameCost.m_VertexUniformBytes == VIEW_CONSTANT_BYTES + instances * DRAW_CONSTANT_BYTES,
+			"the camera's constants are pushed once, not with every draw"
+		);
 		ViewerSetGraphMaterial
 		(
 			viewer,
@@ -876,7 +893,7 @@ namespace
 		(
 			context,
 			state == MaterialProgramState::READY,
-			("graph material compiled: " + viewer.m_GraphError).c_str()
+			("graph material compiled: " + viewer.m_GraphCompile.m_Error).c_str()
 		);
 		ViewerUseGraphMaterial(viewer, true);
 		Check(context, ViewerRender(viewer, view, &graphMaterialImage), "renders with the graph material");

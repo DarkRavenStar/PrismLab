@@ -252,6 +252,54 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 4, 1, 2, 5, 0, 3 }));
 }
 
+TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")
+{
+	core::Sphere modelSphere = { { 1.0f, 2.0f, 3.0f }, 5.0f };
+	ViewerDraw draw;
+	draw.m_WorldCenter = { 1.0f, 2.0f, 3.0f };
+	draw.m_LocalRadius = 2.0f;
+	const core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	CHECK(grownSphere.m_Center.x == modelSphere.m_Center.x);
+	CHECK(grownSphere.m_Center.y == modelSphere.m_Center.y);
+	CHECK(grownSphere.m_Center.z == modelSphere.m_Center.z);
+	CHECK(grownSphere.m_Radius == modelSphere.m_Radius);
+}
+
+TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
+{
+	const core::Sphere modelSphere = { { 0.0f, 0.0f, 0.0f }, 1.0f };
+	ViewerDraw draw;
+	draw.m_LocalRadius = 1.0f;
+	draw.m_WorldScale = 10.0f;
+	core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	CHECK(grownSphere.m_Radius >= 10.0f);
+	CHECK
+	(
+		core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius * draw.m_WorldScale <=
+		grownSphere.m_Radius
+	);
+
+	draw.m_WorldCenter = { 100.0f, 0.0f, 0.0f };
+	draw.m_WorldScale = 1.0f;
+	grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	CHECK(core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius <= grownSphere.m_Radius);
+	CHECK(grownSphere.m_Radius > modelSphere.m_Radius);
+
+	// A large draw off centre holds the whole model sphere: a sphere between the two would cut the draw.
+	draw.m_WorldCenter = { 5.0f, 0.0f, 0.0f };
+	draw.m_WorldScale = 10.0f;
+	grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	CHECK(grownSphere.m_Center.x == draw.m_WorldCenter.x);
+	CHECK(grownSphere.m_Radius == 10.0f);
+
+	draw.m_IsVisible = false;
+	grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	CHECK(grownSphere.m_Center.x == modelSphere.m_Center.x);
+	CHECK(grownSphere.m_Center.y == modelSphere.m_Center.y);
+	CHECK(grownSphere.m_Center.z == modelSphere.m_Center.z);
+	CHECK(grownSphere.m_Radius == modelSphere.m_Radius);
+}
+
 TEST_CASE("ViewerRepeatedDrawListFrameDoesNotAllocate")
 {
 	const std::vector<ViewerMaterial> materials = MakeMaterials();

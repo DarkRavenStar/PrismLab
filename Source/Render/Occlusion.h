@@ -31,7 +31,7 @@ namespace jobs
 
 namespace render
 {
-	constexpr u32 HIZ_MAX_LEVELS = 12; // levels the shaders bind (one texture each); 12 reach 1x1 for sizes up to 8192
+	constexpr u32 HIZ_MAX_LEVELS = 12; // most pyramid levels; 12 reach 1x1 for sizes up to 8192
 	constexpr u32 HIZ_BASE_SHIFT = 1; // level 0 texel = 2 x 2 depth pixels
 	constexpr f32 HIZ_DEPTH_BIAS = 1e-5f; // slack against depth rounding: hidden only when behind by more than this
 	// Most pyramid texels read per axis for one sphere. With every level the chosen level covers a sphere with 2 x 2 texels; when
@@ -72,6 +72,20 @@ namespace render
 	u32 HizLevelExtent(u32 fullSize, u32 level);
 	// Levels needed to reach a 1x1 level for a depth buffer of this size, at most `maxLevels` (and HIZ_MAX_LEVELS).
 	u32 HizLevelCount(u32 width, u32 height, u32 maxLevels = HIZ_MAX_LEVELS);
+
+	// The GPU test reads the pyramid from one R32F texture that holds every level (an atlas): level 0 at the top left, levels 1
+	// and up stacked from the top in a column to its right. Why: one texture binding serves any level, so the occlusion test
+	// computes a texel position instead of choosing among twelve bindings. Shaders/Cull.hlsl (HizAtlasOrigin) computes the same
+	// origins; Tests/OcclusionTests.cpp checks that no two levels overlap.
+	struct HizAtlasLayout
+	{
+		u32 m_Width = 0;
+		u32 m_Height = 0;
+		u32 m_OriginX[HIZ_MAX_LEVELS] = {};
+		u32 m_OriginY[HIZ_MAX_LEVELS] = {};
+	};
+
+	HizAtlasLayout MakeHizAtlasLayout(u32 width, u32 height, u32 levelCount);
 
 	// A sphere as the depth buffer sees it.
 	struct SphereScreenBounds

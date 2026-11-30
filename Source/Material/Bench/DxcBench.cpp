@@ -56,7 +56,7 @@ namespace
 			SubmitShader
 			(
 				service,
-				{ .m_Key = seed + i,
+				{ .m_Key = { .m_Material = seed + i },
 				  .m_Hlsl = hlsl + "\n// batch " + std::to_string(seed + i) + "\n",
 				  .m_Target = target }
 			);
@@ -69,7 +69,7 @@ namespace
 		for (u32 i = 0; i < count; ++i)
 		{
 			ShaderResult result;
-			QueryShader(service, seed + i, target, &result);
+			QueryShader(service, { .m_Material = seed + i }, target, &result);
 			timing.m_IsOk = timing.m_IsOk && result.m_State == ShaderState::READY;
 			sum += static_cast<double>(result.m_CompileMilliseconds);
 		}
@@ -77,7 +77,7 @@ namespace
 		if (!timing.m_IsOk)
 		{
 			ShaderResult failed;
-			QueryShader(service, seed, target, &failed);
+			QueryShader(service, { .m_Material = seed }, target, &failed);
 			std::printf("compile failed: %s\n", failed.m_Error.c_str());
 		}
 		return timing;

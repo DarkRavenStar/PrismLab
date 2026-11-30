@@ -191,16 +191,14 @@ float4 prism_texture(uint slot, float2 uv)
 		constexpr u32 FLOATS_PER_SLOT = 4;
 		constexpr u32 DUMP_CHANNELS = 4;
 
-		const char* PartEntry(u32 part)
+		constexpr MaterialCompilePart PARTS[PART_COUNT] =
 		{
-			static const char* const ENTRIES[PART_COUNT] = { "VSLit", "MaterialPS", "VSDump", "DumpPS" };
-			return ENTRIES[part];
-		}
-
-		const char* PartProfile(u32 part)
-		{
-			return (part == PART_LIT_VERTEX || part == PART_DUMP_VERTEX) ? "vs_6_0" : "ps_6_0";
-		}
+			{ .m_EntryPoint = "VSLit", .m_Profile = "vs_6_0" },
+			{ .m_EntryPoint = "MaterialPS", .m_Profile = "ps_6_0" },
+			{ .m_EntryPoint = "VSDump", .m_Profile = "vs_6_0" },
+			{ .m_EntryPoint = "DumpPS", .m_Profile = "ps_6_0" },
+		};
+		static_assert(PART_COUNT <= MAX_MATERIAL_COMPILE_PARTS);
 
 		material::ShaderTarget TargetFor(const Device& device)
 		{
@@ -236,18 +234,14 @@ float4 prism_texture(uint slot, float2 uv)
 			);
 		}
 
-		void DestroyPipelines(MaterialProgram& program)
+		void DestroyPipelines(Device& device, const MaterialPipelines& pipelines)
 		{
-			DestroyGraphicsPipeline(*program.m_Device, program.m_LitPipeline);
-			DestroyGraphicsPipeline(*program.m_Device, program.m_DumpPipeline);
-			DestroyShader(*program.m_Device, program.m_LitVertexShader);
-			DestroyShader(*program.m_Device, program.m_LitFragmentShader);
-			DestroyShader(*program.m_Device, program.m_DumpVertexShader);
-			DestroyShader(*program.m_Device, program.m_DumpFragmentShader);
-			program.m_LitPipeline = {};
-			program.m_DumpPipeline = {};
-			program.m_LitVertexShader = program.m_LitFragmentShader = program.m_DumpVertexShader =
-				program.m_DumpFragmentShader = {};
+			DestroyGraphicsPipeline(device, pipelines.m_LitPipeline);
+			DestroyGraphicsPipeline(device, pipelines.m_DumpPipeline);
+			DestroyShader(device, pipelines.m_LitVertexShader);
+			DestroyShader(device, pipelines.m_LitFragmentShader);
+			DestroyShader(device, pipelines.m_DumpVertexShader);
+			DestroyShader(device, pipelines.m_DumpFragmentShader);
 		}
 
 		// One slot of an editor parameter list (FLOATS_PER_SLOT floats per slot).
@@ -345,115 +339,39 @@ float4 prism_texture(uint slot, float2 uv)
 				EndFrame(device, {}, nullptr);
 			}
 		}
-		program.m_Service = &service;
-		program.m_ErrorRevision = 0; // revisions are per service
-		program.m_Key = key;
-		program.m_WantsSurfaceDump = withDump;
-		program.m_PendingParameterPlaces = parameterPlaces;
-		program.m_PendingParameters = material::PackParameterBlock(parameterPlaces, params);
-		if (core::IsNullHandle(program.m_LitPipeline))
-		{
-			// nothing is drawing yet: no older layout to keep consistent
-			program.m_Parameters = program.m_PendingParameters;
-			program.m_ParameterPlaces = program.m_PendingParameterPlaces;
-		}
 		const std::string hlsl = std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
-		for (u32 part = 0; part < PART_COUNT; ++part)
-		{
-			if (!withDump && part >= PART_DUMP_VERTEX)
-			{
-				continue;
-			}
-			material::SubmitShader
-			(
-				service,
-				{ .m_Key = key * PART_COUNT + part,
-				  .m_Hlsl = hlsl,
-				  .m_Target = TargetFor(device),
-				  .m_EntryPoint = PartEntry(part),
-				  .m_Profile = PartProfile(part) }
-			);
-		}
-		program.m_State = MaterialProgramState::COMPILING;
+		SubmitMaterialCompile
+		(
+			program.m_Compile,
+			service,
+			material::ShaderRequester::MATERIAL_PROGRAM,
+			key,
+			TargetFor(device),
+			hlsl,
+			std::span<const MaterialCompilePart>(PARTS, withDump ? PART_COUNT : PART_DUMP_VERTEX),
+			params,
+			parameterPlaces
+		);
 	}
 
 	MaterialProgramState PollMaterial(MaterialProgram& program)
 	{
-		if (program.m_Service == nullptr || program.m_State == MaterialProgramState::EMPTY)
+		if (!PollMaterialCompile(program.m_Compile))
 		{
-			return program.m_State;
-		}
-		Device& device = *program.m_Device;
-		// This runs every frame, so it reads states and hashes only; blobs and error text are copied when they are new.
-		material::ShaderStatus statuses[PART_COUNT];
-		bool isCompiling = false;
-		u32 failedPart = PART_COUNT; // the last failed part: its message is the one shown
-		bool hasChanged = false;
-		const u32 partCount = program.m_WantsSurfaceDump ? PART_COUNT : PART_DUMP_VERTEX;
-		for (u32 part = 0; part < partCount; ++part)
-		{
-			statuses[part] =
-				material::QueryShaderStatus(*program.m_Service, program.m_Key * PART_COUNT + part, TargetFor(device));
-			isCompiling |= statuses[part].m_State == material::ShaderState::COMPILING;
-			if (statuses[part].m_State == material::ShaderState::FAILED)
-			{
-				failedPart = part;
-			}
-			hasChanged |= statuses[part].m_State == material::ShaderState::READY &&
-				statuses[part].m_Hash != program.m_BlobHash[part];
-		}
-		const bool hasFailed = failedPart != PART_COUNT;
-		if (hasFailed && statuses[failedPart].m_Revision != program.m_ErrorRevision)
-		{
-			material::ShaderResult failed;
-			material::QueryShader
-			(
-				*program.m_Service,
-				program.m_Key * PART_COUNT + failedPart,
-				TargetFor(device),
-				&failed
-			);
-			if (failed.m_State == material::ShaderState::FAILED)
-			{
-				program.m_Error = std::move(failed.m_Error);
-				program.m_ErrorRevision = failed.m_Revision;
-			}
-		}
-		if (isCompiling)
-		{
-			program.m_State = MaterialProgramState::COMPILING;
-			return program.m_State;
-		}
-		if (hasFailed)
-		{
-			program.m_State = MaterialProgramState::FAILED; // the previous pipelines (last known good) stay in use
-			return program.m_State;
-		}
-		if (!hasChanged)
-		{
-			program.m_State = core::IsNullHandle(program.m_LitPipeline) ? program.m_State : MaterialProgramState::READY;
-			return program.m_State;
+			return program.m_Compile.m_State;
 		}
 		// Something new to build from: now the blobs are copied.
 		material::ShaderResult results[PART_COUNT];
-		for (u32 part = 0; part < partCount; ++part)
+		if (!CopyMaterialCompileResults(program.m_Compile, results))
 		{
-			material::QueryShader
-			(
-				*program.m_Service,
-				program.m_Key * PART_COUNT + part,
-				TargetFor(device),
-				&results[part]
-			);
-			if (results[part].m_Revision != statuses[part].m_Revision)
-			{
-				return program.m_State; // changed since the status query: the next poll starts over
-			}
+			return program.m_Compile.m_State; // changed since the poll: the next one starts over
 		}
-		DestroyPipelines(program);
-		program.m_LitVertexShader =
+		Device& device = *program.m_Device;
+		const bool wantsSurfaceDump = program.m_Compile.m_PartCount > PART_DUMP_VERTEX;
+		MaterialPipelines candidate; // built beside the set in use, which stays until every new object exists
+		candidate.m_LitVertexShader =
 			MakeShader(device, results[PART_LIT_VERTEX].m_Blob, ShaderStage::VERTEX, "MaterialLitVS", "VSLit", 1, 1, 0);
-		program.m_LitFragmentShader = MakeShader
+		candidate.m_LitFragmentShader = MakeShader
 		(
 			device,
 			results[PART_LIT_PIXEL].m_Blob,
@@ -466,8 +384,8 @@ float4 prism_texture(uint slot, float2 uv)
 		);
 		GraphicsPipelineDesc lit;
 		lit.m_DebugName = "materialLit";
-		lit.m_VertexShader = program.m_LitVertexShader;
-		lit.m_FragmentShader = program.m_LitFragmentShader;
+		lit.m_VertexShader = candidate.m_LitVertexShader;
+		lit.m_FragmentShader = candidate.m_LitFragmentShader;
 		lit.m_Slots[0] = { .m_Stride = sizeof(f32) * 8, .m_IsPerInstance = false };
 		lit.m_Slots[1] = { .m_Stride = sizeof(u32), .m_IsPerInstance = true };
 		lit.m_SlotCount = 2;
@@ -500,11 +418,11 @@ float4 prism_texture(uint slot, float2 uv)
 			.m_Offset = 0,
 		};
 		lit.m_AttributeCount = 4;
-		program.m_LitPipeline = CreateGraphicsPipeline(device, lit);
-		bool ok = !core::IsNullHandle(program.m_LitPipeline);
-		if (program.m_WantsSurfaceDump)
+		candidate.m_LitPipeline = CreateGraphicsPipeline(device, lit);
+		bool ok = !core::IsNullHandle(candidate.m_LitPipeline);
+		if (wantsSurfaceDump)
 		{
-			program.m_DumpVertexShader = MakeShader
+			candidate.m_DumpVertexShader = MakeShader
 			(
 				device,
 				results[PART_DUMP_VERTEX].m_Blob,
@@ -515,7 +433,7 @@ float4 prism_texture(uint slot, float2 uv)
 				0,
 				0
 			);
-			program.m_DumpFragmentShader = MakeShader
+			candidate.m_DumpFragmentShader = MakeShader
 			(
 				device,
 				results[PART_DUMP_PIXEL].m_Blob,
@@ -528,38 +446,34 @@ float4 prism_texture(uint slot, float2 uv)
 			);
 			GraphicsPipelineDesc dump;
 			dump.m_DebugName = "materialDump";
-			dump.m_VertexShader = program.m_DumpVertexShader;
-			dump.m_FragmentShader = program.m_DumpFragmentShader;
+			dump.m_VertexShader = candidate.m_DumpVertexShader;
+			dump.m_FragmentShader = candidate.m_DumpFragmentShader;
 			dump.m_ColorFormat = TextureFormat::RGBA32F;
 			dump.m_DepthFormat = TextureFormat::NONE;
 			dump.m_IsDepthTestEnabled = false;
 			dump.m_IsDepthWriteEnabled = false;
 			dump.m_IsBackFaceCullingEnabled = false;
-			program.m_DumpPipeline = CreateGraphicsPipeline(device, dump);
-			ok &= !core::IsNullHandle(program.m_DumpPipeline);
+			candidate.m_DumpPipeline = CreateGraphicsPipeline(device, dump);
+			ok &= !core::IsNullHandle(candidate.m_DumpPipeline);
 		}
-		for (u32 part = 0; part < partCount; ++part)
-		{
-			program.m_BlobHash[part] = results[part].m_Hash;
-		}
-		program.m_State = ok ? MaterialProgramState::READY : MaterialProgramState::FAILED;
 		if (ok)
 		{
-			program.m_Parameters = program.m_PendingParameters; // the new pipelines read the new layout
-			program.m_ParameterPlaces = program.m_PendingParameterPlaces;
+			DestroyPipelines(device, program.m_Pipelines);
+			program.m_Pipelines = candidate;
 		}
-		if (!ok)
+		else
 		{
-			program.m_Error = "pipeline creation failed (see the log)";
+			DestroyPipelines(device, candidate);
 		}
-		return program.m_State;
+		FinishMaterialCompile(program.m_Compile, results, ok, "pipeline creation failed (see the log)");
+		return program.m_Compile.m_State;
 	}
 
 	MaterialProgramState WaitMaterial(MaterialProgram& program)
 	{
-		if (program.m_Service != nullptr)
+		if (program.m_Compile.m_Service != nullptr)
 		{
-			material::WaitIdle(*program.m_Service);
+			material::WaitIdle(*program.m_Compile.m_Service);
 		}
 		return PollMaterial(program);
 	}
@@ -578,7 +492,7 @@ float4 prism_texture(uint slot, float2 uv)
 	{
 		if (hlsl.empty())
 		{
-			return program.m_State;
+			return program.m_Compile.m_State;
 		}
 		if (version != feed.m_Version)
 		{
@@ -594,22 +508,16 @@ float4 prism_texture(uint slot, float2 uv)
 		{
 			// Values only: no recompile. The block of the pipelines in use and the pending one are both kept current,
 			// each at its own places.
-			WriteSlots(program.m_Parameters, program.m_ParameterPlaces, params);
-			WriteSlots(program.m_PendingParameters, program.m_PendingParameterPlaces, params);
+			MaterialCompile& compile = program.m_Compile;
+			WriteSlots(compile.m_Parameters, compile.m_ParameterPlaces, params);
+			WriteSlots(compile.m_PendingParameters, compile.m_PendingParameterPlaces, params);
 		}
 		return PollMaterial(program);
 	}
 
 	void SetMaterialParameter(MaterialProgram& program, u32 slot, const material::Vec4& value)
 	{
-		if (slot < program.m_ParameterPlaces.size())
-		{
-			material::WriteParameter(program.m_Parameters, program.m_ParameterPlaces[slot], value);
-		}
-		if (slot < program.m_PendingParameterPlaces.size())
-		{
-			material::WriteParameter(program.m_PendingParameters, program.m_PendingParameterPlaces[slot], value);
-		}
+		SetMaterialCompileParameter(program.m_Compile, slot, value);
 	}
 
 	void SetMaterialTexture(MaterialProgram& program, u32 slot, TextureHandle texture)
@@ -624,7 +532,7 @@ float4 prism_texture(uint slot, float2 uv)
 	{
 		if (program.m_Device != nullptr)
 		{
-			DestroyPipelines(program);
+			DestroyPipelines(*program.m_Device, program.m_Pipelines);
 			DestroyTexture(*program.m_Device, program.m_WhiteTexture);
 		}
 		program = MaterialProgram{};
@@ -633,10 +541,11 @@ float4 prism_texture(uint slot, float2 uv)
 	MaterialBinding MakeMaterialBinding(const MaterialProgram& program)
 	{
 		MaterialBinding result =
-		{ .m_Pipeline = program.m_LitPipeline,
+		{ .m_Pipeline = program.m_Pipelines.m_LitPipeline,
 								   .m_Textures = {},
-								   .m_Parameters = program.m_Parameters.data(),
-								   .m_ParameterBytes = static_cast<u32>(program.m_Parameters.size() * sizeof(f32)) };
+								   .m_Parameters = program.m_Compile.m_Parameters.data(),
+								   .m_ParameterBytes =
+									   static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32)) };
 		for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
 		{
 			result.m_Textures[slot] =
@@ -668,7 +577,7 @@ float4 prism_texture(uint slot, float2 uv)
 	bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>& out)
 	{
 		PROFILE_ZONE("render::DumpSurface");
-		if (program.m_Device == nullptr || core::IsNullHandle(program.m_DumpPipeline) ||
+		if (program.m_Device == nullptr || core::IsNullHandle(program.m_Pipelines.m_DumpPipeline) ||
 			!program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
 		{
 			return false;
@@ -712,13 +621,13 @@ float4 prism_texture(uint slot, float2 uv)
 				ok = false;
 				break;
 			}
-			BindGraphicsPipeline(device, program.m_DumpPipeline);
+			BindGraphicsPipeline(device, program.m_Pipelines.m_DumpPipeline);
 			PushFragmentUniforms
 			(
 				device,
 				0,
-				program.m_Parameters.data(),
-				static_cast<u32>(program.m_Parameters.size() * sizeof(f32))
+				program.m_Compile.m_Parameters.data(),
+				static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32))
 			);
 			const f32 constants[4] = { static_cast<f32>(mode), 0.0f, 0.0f, 0.0f };
 			PushFragmentUniforms(device, 1, constants, sizeof constants);

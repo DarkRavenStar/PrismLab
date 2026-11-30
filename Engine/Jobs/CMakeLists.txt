@@ -33,6 +33,16 @@ endif()
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_jobs_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsTests.cpp)
 
+    # Separate executable: this test replaces global allocation operators and must not share them with other tests.
+    if(NOT PRISMLAB_SANITIZE)
+        add_executable(engine_jobs_global_new_test Tests/JobSystemGlobalNewTest.cpp)
+        target_link_libraries(engine_jobs_global_new_test PRIVATE engine::jobs engine::profile)
+        target_compile_features(engine_jobs_global_new_test PRIVATE cxx_std_20)
+        engine_target_warnings(engine_jobs_global_new_test)
+        engine_embed_manifest(engine_jobs_global_new_test)
+        add_test(NAME engine_jobs_global_new_test COMMAND engine_jobs_global_new_test)
+    endif()
+
     # The stress scenarios under the process default policy: `PRISMLAB_JOB_POLICY=blocking=0 engine_jobs_stress_tests` runs them
     # under another combination with no rebuild (see JobPolicy in JobSystem.h and the "Job policy" section of README.md).
     engine_add_tests(engine_jobs_stress_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsStressTests.cpp)

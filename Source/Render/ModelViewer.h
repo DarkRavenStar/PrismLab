@@ -22,6 +22,7 @@
 #include "GraphMaterialPipelines.h"
 #include "Ibl.h"
 #include "Lights.h"
+#include "MaterialCompile.h"
 #include "MaterialProgram.h"
 #include "MeshOptimize.h"
 #include "ModelAsset.h"
@@ -56,6 +57,23 @@ namespace render
 		u32 m_FirstIndex = 0; // into the shared index buffer
 		u32 m_IndexCount = 0;
 		f32 m_Error = 0.0f; // local units
+	};
+
+	// What the last ViewerRender gave the device, and the CPU time of its stages in the order they run (m_DrawListMs falls
+	// inside the graph stage and is not counted in m_GraphMs).
+	struct ViewerFrameCost
+	{
+		u32 m_DrawCalls = 0; // the background triangle included
+		u32 m_UniformPushes = 0;
+		u64 m_VertexUniformBytes = 0; // payload of the pushes, without the device's alignment
+		u64 m_FragmentUniformBytes = 0;
+		f32 m_SetupMs = 0.0f; // camera, lights, shadow fit, graph material poll
+		f32 m_BeginFrameMs = 0.0f;
+		f32 m_DrawListMs = 0.0f; // BuildViewerDrawListsSystem
+		f32 m_GraphMs = 0.0f; // declaring and compiling the frame graph
+		f32 m_RecordMs = 0.0f; // the passes' commands (ExecuteFrameGraph)
+		f32 m_SubmitMs = 0.0f; // EndFrame: submit, the wait for the GPU and the readback when pixels are asked for
+		f32 m_TotalMs = 0.0f; // the whole call
 	};
 
 	struct ModelViewer
@@ -109,7 +127,8 @@ namespace render
 		std::string m_TextureCacheDirectory; // compressed files are kept here (TextureCache.h); empty = no cache
 		TextureHandle m_DefaultWhite; // base colour, metal-rough, occlusion, emissive
 		TextureHandle m_DefaultNormal;
-		core::Sphere m_BoundingSphere;
+		core::Sphere m_BoundingSphere; // of the model as loaded: the orbit centre and the camera distance
+		core::Sphere m_GrownBoundingSphere; // grown to hold every shown draw: the clip planes and the shadow
 		// Environment.
 		TextureHandle m_SpecularCube;
 		TextureHandle m_BrdfLut;
@@ -117,24 +136,16 @@ namespace render
 		u32 m_SpecularMipCount = 1;
 		// Material graph (ViewerSetGraphMaterial): the generated surface lit by the same image based lighting.
 		std::string m_ShaderDirectory;
-		material::ShaderService* m_GraphService = nullptr;
-		u64 m_GraphKey = 0;
+		// The submits of the graph material: state, error and parameter block (MaterialCompile.h).
+		MaterialCompile m_GraphCompile;
 		bool m_UsesGraphMaterial = false;
-		std::vector<f32> m_GraphParameters; // the packed constant block of the pipeline in use
-		std::vector<material::ParameterPlace> m_GraphParameterPlaces; // where each slot sits in m_GraphParameters
-		std::vector<f32> m_GraphPendingParameters; // of the newest submit
-		std::vector<material::ParameterPlace> m_GraphPendingParameterPlaces; // of m_GraphPendingParameters
 		GraphMaterialPipelines m_GraphPipelines; // the last good set; a failed rebuild leaves it in place
-		u64 m_GraphFailedBlobHash =
-			0; // blob whose pipelines could not be built, so it is not rebuilt every frame (0 = none)
 		TextureHandle m_GraphTextures[MATERIAL_TEXTURE_SLOT_COUNT]; // the viewer owns them; empty slots read white
-		MaterialProgramState m_GraphState = MaterialProgramState::EMPTY;
-		std::string m_GraphError;
-		u64 m_GraphErrorRevision = 0; // shader result m_GraphError was last copied from (0 = none)
 		// Moved by every Viewer* call that replaces or edits data of the picture that HashViewerPicture does not read itself:
 		// the model, the environment, the instance transforms and visibility, a graph texture. Code that writes that data
 		// (m_Draws, m_Materials, m_Samplers, the LOD tables, the buffers and textures) another way moves it too.
 		u64 m_ContentRevision = 0;
+		ViewerFrameCost m_FrameCost; // of the last ViewerRender
 	};
 
 	// Loads pbr.{VSModel,PSModel,VSShadow,PSShadow,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.

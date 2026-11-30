@@ -114,12 +114,27 @@ int main(int argc, char** argv)
 			SubmitShader
 			(
 				*service,
-				{ .m_Key = static_cast<u64>(r + 1),
+				{ .m_Key = { .m_Material = static_cast<u64>(r + 1) },
 				  .m_Hlsl = hlsl200 + "\n// run " + std::to_string(r) + "\n",
 				  .m_Target = target }
 			);
 			WaitIdle(*service);
-			best = std::min(best, NowSeconds() - t0);
+			const double seconds = NowSeconds() - t0; // taken before the result is looked at, which is not timed
+			ShaderResult result;
+			QueryShader(*service, { .m_Material = static_cast<u64>(r + 1) }, target, &result);
+			if (result.m_State != ShaderState::READY)
+			{
+				std::printf
+				(
+					"dxc %s compile %d failed: %s\n",
+					target == ShaderTarget::DXIL ? "DXIL" : "SPIR-V",
+					r + 1,
+					result.m_Error.c_str()
+				);
+				ShaderServiceDestroy(service);
+				return 1;
+			}
+			best = std::min(best, seconds);
 		}
 		std::printf
 		(

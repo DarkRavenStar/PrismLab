@@ -14,6 +14,7 @@
 #include <map>
 #include <mutex>
 #include <random>
+#include <tuple>
 #include <unordered_map>
 
 #include "Compress/Compress.h"
@@ -330,7 +331,13 @@ namespace material
 			return target == ShaderTarget::DXIL ? ".dxil" : ".spv";
 		}
 
-		using ResultKey = std::pair<u64, u8>;
+		// A ShaderKey and a target as the ordered key of the result table.
+		using ResultKey = std::tuple<ShaderRequester, u64, u32, ShaderTarget>;
+
+		ResultKey MakeResultKey(const ShaderKey& key, ShaderTarget target)
+		{
+			return { key.m_Requester, key.m_Material, key.m_Part, target };
+		}
 
 		struct ResultSlot
 		{
@@ -500,7 +507,7 @@ namespace material
 			}
 
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
-			ResultSlot& slot = service.m_Slots[{ request.m_Key, static_cast<u8>(request.m_Target) }];
+			ResultSlot& slot = service.m_Slots[MakeResultKey(request.m_Key, request.m_Target)];
 			if (cancelled || slot.m_Ticket != job.m_Ticket)
 			{
 				++service.m_Stats.m_Cancelled;
@@ -809,7 +816,7 @@ namespace material
 		CompileJob* job = nullptr;
 		{
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
-			ResultSlot& slot = service.m_Slots[{ request.m_Key, static_cast<u8>(request.m_Target) }];
+			ResultSlot& slot = service.m_Slots[MakeResultKey(request.m_Key, request.m_Target)];
 			if (slot.m_IsCancelRequested)
 			{
 				slot.m_IsCancelRequested->store(true); // supersede the previous request
@@ -857,10 +864,10 @@ namespace material
 		}
 	}
 
-	bool QueryShader(const ShaderService& service, u64 key, ShaderTarget target, ShaderResult* out)
+	bool QueryShader(const ShaderService& service, const ShaderKey& key, ShaderTarget target, ShaderResult* out)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
-		auto found = service.m_Slots.find({ key, static_cast<u8>(target) });
+		auto found = service.m_Slots.find(MakeResultKey(key, target));
 		if (found == service.m_Slots.end())
 		{
 			*out = ShaderResult{};
@@ -870,10 +877,10 @@ namespace material
 		return true;
 	}
 
-	ShaderStatus QueryShaderStatus(const ShaderService& service, u64 key, ShaderTarget target)
+	ShaderStatus QueryShaderStatus(const ShaderService& service, const ShaderKey& key, ShaderTarget target)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
-		auto found = service.m_Slots.find({ key, static_cast<u8>(target) });
+		auto found = service.m_Slots.find(MakeResultKey(key, target));
 		if (found == service.m_Slots.end())
 		{
 			return {};

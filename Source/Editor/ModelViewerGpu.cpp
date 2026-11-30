@@ -223,9 +223,9 @@ namespace
 			gpu.m_GraphParameters = material->m_Parameters;
 		}
 		render::ViewerUseGraphMaterial(gpu.m_Viewer, usesGraphMaterial);
-		if (usesGraphMaterial && gpu.m_Viewer.m_GraphState == render::MaterialProgramState::FAILED)
+		if (usesGraphMaterial && gpu.m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::FAILED)
 		{
-			panel.m_Status = "material graph: " + gpu.m_Viewer.m_GraphError;
+			panel.m_Status = "material graph: " + gpu.m_Viewer.m_GraphCompile.m_Error;
 		}
 	}
 } // namespace

@@ -1,12 +1,13 @@
 // Source/Material/ShaderService.h
 // Asynchronous HLSL -> DXIL / SPIR-V compilation with DXC, a content-hash shader cache (memory + disk), cancellation
-// of superseded requests and last-known-good results per material key.
+// of superseded requests and last-known-good results per shader key.
 // USAGE:
 //   material::ShaderServiceDesc desc { .m_CacheDirectory = "<user cache folder>/shaders" };   // m_DxcPath empty: FindDxc()
 //   material::ShaderService* service = material::ShaderServiceCreate(desc, &jobSystem);
-//   material::SubmitShader(*service, { .m_Key = materialId, .m_Hlsl = text, .m_Target = material::ShaderTarget::SPIRV });
+//   const material::ShaderKey key = { .m_Material = materialId };
+//   material::SubmitShader(*service, { .m_Key = key, .m_Hlsl = text, .m_Target = material::ShaderTarget::SPIRV });
 //   material::ShaderResult r;
-//   material::QueryShader(*service, materialId, material::ShaderTarget::SPIRV, &r);  // READY / COMPILING / FAILED + last good
+//   material::QueryShader(*service, key, material::ShaderTarget::SPIRV, &r);  // READY / COMPILING / FAILED + last good
 // A per-frame poll reads QueryShaderStatus (no copy of the blob and error text) and calls QueryShader when it shows news.
 //   material::ShaderServiceDestroy(service);
 // A newer Submit with the same key and target cancels the older request: a queued one is skipped, a running dxc process is
@@ -42,9 +43,26 @@ namespace material
 		FAILED, // the latest request failed (m_Error); m_Blob is the last good one, if any
 	};
 
+	// Which part of the application a request comes from. Each numbers its materials on its own, so the number
+	// alone does not say which material is meant once two of them share a service.
+	enum class ShaderRequester : u8
+	{
+		DIRECT, // a caller of the service itself: tools, tests, benchmarks
+		MATERIAL_PROGRAM, // render::MaterialProgram
+		MODEL_VIEWER, // the graph material of render::ModelViewer
+	};
+
+	// Names one result slot. The three fields stay separate: a number computed from them can name two different slots.
+	struct ShaderKey
+	{
+		ShaderRequester m_Requester = ShaderRequester::DIRECT;
+		u64 m_Material = 0; // the requester's own material number
+		u32 m_Part = 0; // which of the material's shaders (entry points)
+	};
+
 	struct ShaderRequest
 	{
-		u64 m_Key = 0; // material id: requests with the same key and target supersede each other
+		ShaderKey m_Key{}; // requests with the same key and target supersede each other
 		std::string m_Hlsl{};
 		ShaderTarget m_Target = ShaderTarget::SPIRV;
 		std::string m_EntryPoint = "PrismSwatchPS";
@@ -127,9 +145,9 @@ namespace material
 	// Queues a compile (returns at once). A cache hit completes immediately.
 	void SubmitShader(ShaderService& service, const ShaderRequest& request);
 	// Copies the whole result, blob and error text included; false (and an empty result) for a key never submitted.
-	bool QueryShader(const ShaderService& service, u64 key, ShaderTarget target, ShaderResult* out);
+	bool QueryShader(const ShaderService& service, const ShaderKey& key, ShaderTarget target, ShaderResult* out);
 	// The same lookup under the same lock, copying only the state, hash and revision (no allocation): for per-frame polls.
-	ShaderStatus QueryShaderStatus(const ShaderService& service, u64 key, ShaderTarget target);
+	ShaderStatus QueryShaderStatus(const ShaderService& service, const ShaderKey& key, ShaderTarget target);
 	// Blocks until no request is queued or running (tests, tools).
 	void WaitIdle(ShaderService& service);
 

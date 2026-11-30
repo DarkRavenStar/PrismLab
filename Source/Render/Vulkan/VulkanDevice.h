@@ -37,7 +37,9 @@ namespace render
 		// Uniform pushes of one frame: the frame-data ring at creation, and the size it never grows beyond.
 		constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u;
 		constexpr u32 MAX_FRAME_DATA_RING_BYTES = 256u * 1024u * 1024u;
-		// Rollovers of one frame. Each replaced ring is held until the frame's wait, so this bounds what a frame holds.
+		// Rollovers between two waits. Each replaced ring is held until the GPU has finished with it, so this bounds what a frame
+		// holds. A pass that begins after a rollover submits the recorded work and waits, which frees the replaced rings and starts
+		// the count again (RecycleRolledOverFrameData): only one pass that needs more rollovers than this loses a push.
 		constexpr u32 MAX_FRAME_DATA_ROLLOVERS = 2;
 		constexpr u32 UNIFORM_SECTION_BYTES = 4096; // range of each dynamic uniform descriptor (the size SDL GPU uses)
 		constexpr u32 CACHED_DESCRIPTOR_SETS = 4096; // rows of the resource-set cache
@@ -281,7 +283,7 @@ namespace render
 			// Frame data: uniform pushes, bump-allocated, host-visible, read through dynamic uniform descriptors.
 			FrameDataRing m_FrameData;
 			u32 m_FrameDataOffset = 0; // bytes the open frame has used
-			u32 m_FrameDataRolloverCount = 0; // of the open frame, at most MAX_FRAME_DATA_ROLLOVERS
+			u32 m_FrameDataRolloverCount = 0; // since the frame began or the last recycle, at most MAX_FRAME_DATA_ROLLOVERS
 			bool m_HasLostFrameData = false; // a push found no room after growth and rollover, so EndFrame returns false
 			u32 m_UniformAlignment = 256;
 
@@ -325,7 +327,10 @@ namespace render
 			TextureHandle m_ComputeReadWriteTextures[MAX_BOUND_STORAGE_TEXTURES];
 			u32 m_ComputeReadWriteTextureCount = 0;
 			u64 m_FrameIndex = 0; // counts BeginVulkanFrame calls
+			u64 m_CompletedFrameIndex = 0; // newest m_FrameIndex whose work the CPU saw finish
 			std::vector<DeferredDestroy> m_DeferredDestroys;
+			// Per row of m_DeferredDestroys: the m_FrameIndex after whose completion the row may go (never decreasing).
+			std::vector<u64> m_DeferredDestroyFrames;
 			// Planned barriers (BeginPlannedBarriers): inside the bracket, pass boundaries are synchronized by RecordTransitions;
 			// m_IsPassEntryPlanned says the transitions for the next pass were just recorded (consumed by the next Begin*Pass).
 			bool m_IsInPlannedBarriers = false;
@@ -395,11 +400,14 @@ namespace render
 		VkFormat ToVulkanFormat(TextureFormat format);
 		// The image create info CreateVulkanTexture would use (aliasing: memory requirements of a texture before placing it).
 		VkImageCreateInfo MakeImageInfo(const VulkanDevice& vk, const TextureDesc& desc);
-		void RunDeferredDestroys(VulkanDevice& vk);
+		// Queues `item` behind the open (or last) frame: freed once that frame finished (RunDeferredDestroys).
+		void QueueDeferredDestroy(VulkanDevice& vk, const DeferredDestroy& item);
+		// Frees the queued rows whose frame is at most `completedFrame`; nothing while the device is lost.
+		void RunDeferredDestroys(VulkanDevice& vk, u64 completedFrame);
 
 		// ------------------------------------------------------------------------------------------------ VulkanCommands.cpp
 		bool BeginVulkanFrame(Device& device);
-		bool EndVulkanFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
+		bool EndVulkanFrame(Device& device); // copies Device::m_TextureReadbacks and m_BufferReadbacks, submits, waits
 		void FlushVulkanUploads(Device& device);
 		// The upload ring is full: record the pending copies, submit, wait, reset the command pool, start a new command buffer and
 		// the ring over. False when the submit, the wait or the new command buffer failed (the upload is then refused).

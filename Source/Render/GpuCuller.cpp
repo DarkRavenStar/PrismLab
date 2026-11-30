@@ -23,15 +23,22 @@ namespace render
 		constexpr u32 DRAW_ARGUMENTS_BYTES = sizeof(DrawIndexedArguments);
 		constexpr u32 READ_ONLY_BUFFER_COUNT = 2; // records, meshes
 		constexpr u32 READ_WRITE_BUFFER_COUNT = 5; // state, visible, args, history, bucket positions
+		constexpr u32 PYRAMID_SAMPLER_COUNT = 1; // Cull.hlsl: the pyramid atlas, every level in one texture
 		constexpr u32 HIZ_THREAD_GROUP_SIZE = 8; // Hiz.hlsl: 8 x 8 threads per group
+		constexpr u32 HIZ_WRITTEN_TEXTURE_COUNT = 2; // Hiz.hlsl: the level's own texture and the pyramid atlas
 
+		// Mirrors LevelParameters in Shaders/Hiz.hlsl (same field order, padded to a float4 multiple).
 		struct LevelParameters
 		{
 			u32 m_SourceWidth;
 			u32 m_SourceHeight;
 			u32 m_DestinationWidth;
 			u32 m_DestinationHeight;
+			u32 m_AtlasOriginX;
+			u32 m_AtlasOriginY;
+			u32 m_Padding[2];
 		};
+		static_assert(sizeof(LevelParameters) == 32, "Hiz.hlsl LevelParameters is two float4");
 
 		const char* const KERNEL_NAMES[CULL_KERNEL_COUNT] =
 		{ "CSReset",
@@ -116,20 +123,12 @@ namespace render
 			DestroyBuffer(device, outputs.m_DrawArguments);
 		}
 
-		// Fills the 12 pyramid sampler slots: the frame's levels, the dummy texture where there is none.
-		void FillPyramidBindings(
-			const GpuCuller& culler,
-			const GpuCullPyramid* pyramid,
-			TextureHandle (&bindings)[HIZ_MAX_LEVELS]
-		)
+		// The texture of the pyramid sampler slot: the frame's atlas, the dummy texture when there is none.
+		TextureHandle PyramidBinding(const GpuCuller& culler, const GpuCullPyramid* pyramid)
 		{
-			const Device& device = *culler.m_Device;
-			for (u32 level = 0; level < HIZ_MAX_LEVELS; ++level)
-			{
-				const bool hasLevel = pyramid != nullptr && level < pyramid->m_LevelCount &&
-					core::FindHandlePoolItem(device.m_Textures, pyramid->m_Levels[level]) != nullptr;
-				bindings[level] = hasLevel ? pyramid->m_Levels[level] : culler.m_DummyLevel;
-			}
+			const bool hasAtlas = pyramid != nullptr && pyramid->m_LevelCount > 0 &&
+				core::FindHandlePoolItem(culler.m_Device->m_Textures, pyramid->m_Atlas) != nullptr;
+			return hasAtlas ? pyramid->m_Atlas : culler.m_DummyLevel;
 		}
 
 		// Records one compute pass per listed kernel over the culler's resources.
@@ -171,8 +170,7 @@ namespace render
 																	  outputs.m_DrawArguments,
 																	  culler.m_History,
 																	  culler.m_BucketPositions };
-			TextureHandle levelBindings[HIZ_MAX_LEVELS];
-			FillPyramidBindings(culler, pyramid, levelBindings);
+			const TextureHandle pyramidBinding = PyramidBinding(culler, pyramid);
 			const u32 rowGroups = (culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
 			const u32 resetGroups = (StateWords(culler) + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
 			// Native Vulkan with the async-compute tier: a phase that reads no pyramid of this frame (frustum only, occlusion phase 1)
@@ -196,7 +194,7 @@ namespace render
 					break;
 				}
 				BindComputePipeline(device, culler.m_Kernels[k]);
-				BindComputeTextures(device, 0, levelBindings, HIZ_MAX_LEVELS);
+				BindComputeTextures(device, 0, &pyramidBinding, PYRAMID_SAMPLER_COUNT);
 				BindComputeStorageBuffers(device, 0, readOnly, READ_ONLY_BUFFER_COUNT);
 				PushComputeUniforms(device, 0, &parameters, sizeof parameters);
 				Dispatch(device, std::max(groups, 1u), 1, 1);
@@ -236,7 +234,7 @@ namespace render
 				  .m_DxilSize = static_cast<u32>(dxil.size()),
 				  .m_ReadOnlyStorageBufferCount = READ_ONLY_BUFFER_COUNT,
 				  .m_ReadWriteStorageBufferCount = READ_WRITE_BUFFER_COUNT,
-				  .m_SamplerCount = HIZ_MAX_LEVELS,
+				  .m_SamplerCount = PYRAMID_SAMPLER_COUNT,
 				  .m_UniformBufferCount = 1,
 				  .m_ThreadCountX = threads,
 				  .m_ThreadCountY = 1,
@@ -266,7 +264,7 @@ namespace render
 				  .m_Dxil = dxil.data(),
 				  .m_DxilSize = static_cast<u32>(dxil.size()),
 				  .m_SamplerCount = 1,
-				  .m_ReadWriteStorageTextureCount = 1,
+				  .m_ReadWriteStorageTextureCount = HIZ_WRITTEN_TEXTURE_COUNT,
 				  .m_UniformBufferCount = 1,
 				  .m_ThreadCountX = HIZ_THREAD_GROUP_SIZE,
 				  .m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
@@ -484,22 +482,36 @@ namespace render
 		u32 sourceHeight,
 		TextureHandle destination,
 		u32 destinationWidth,
-		u32 destinationHeight
+		u32 destinationHeight,
+		TextureHandle atlas,
+		u32 atlasOriginX,
+		u32 atlasOriginY
 	)
 	{
 		PROFILE_ZONE("render::RecordHizLevel");
 		Device& device = *culler.m_Device;
 		if (core::FindHandlePoolItem(device.m_Textures, source) == nullptr ||
-			core::FindHandlePoolItem(device.m_Textures, destination) == nullptr)
+			core::FindHandlePoolItem(device.m_Textures, destination) == nullptr ||
+			core::FindHandlePoolItem(device.m_Textures, atlas) == nullptr)
 		{
 			return false;
 		}
-		if (!BeginComputePass(device, &destination, 1, nullptr, 0))
+		const TextureHandle written[HIZ_WRITTEN_TEXTURE_COUNT] = { destination, atlas };
+		if (!BeginComputePass(device, written, HIZ_WRITTEN_TEXTURE_COUNT, nullptr, 0))
 		{
 			CORE_LOG_ERROR("render: Hi-Z compute pass failed");
 			return false;
 		}
-		const LevelParameters parameters = { sourceWidth, sourceHeight, destinationWidth, destinationHeight };
+		const LevelParameters parameters =
+		{
+			.m_SourceWidth = sourceWidth,
+			.m_SourceHeight = sourceHeight,
+			.m_DestinationWidth = destinationWidth,
+			.m_DestinationHeight = destinationHeight,
+			.m_AtlasOriginX = atlasOriginX,
+			.m_AtlasOriginY = atlasOriginY,
+			.m_Padding = {},
+		};
 		BindComputePipeline(device, culler.m_HizKernel);
 		BindComputeTextures(device, 0, &source, 1);
 		PushComputeUniforms(device, 0, &parameters, sizeof parameters);

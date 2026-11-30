@@ -1,0 +1,208 @@
+// Source/Render/Tests/MaterialCompileTests.cpp
+// Host-free tests of the material compile step (MaterialCompile.h). They need no DXC and no GPU: the "compiled" blobs are put
+// into the shader service's disk cache by hand, so a submit of a cached text is ready at once and any other text fails at once
+// (the DXC path cannot start, and without a job system a compile runs on the submitting thread).
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "doctest/doctest.h"
+
+#include "Compress/Compress.h"
+#include "Render/MaterialCompile.h"
+
+namespace fs = std::filesystem;
+using namespace render;
+
+namespace
+{
+	constexpr MaterialCompilePart PARTS[2] =
+	{
+		{ .m_EntryPoint = "VSTest", .m_Profile = "vs_6_0" },
+		{ .m_EntryPoint = "PSTest", .m_Profile = "ps_6_0" },
+	};
+	constexpr u64 MATERIAL_NUMBER = 7;
+	constexpr f32 FIRST_VALUE = 0.25f;
+	constexpr f32 SECOND_VALUE = 0.75f;
+
+	// A shader service over a temporary cache folder, removed with the fixture.
+	struct CachedShaders
+	{
+		fs::path m_Folder;
+		material::ShaderService* m_Service = nullptr;
+
+		CachedShaders()
+		{
+			std::random_device entropy;
+			m_Folder = fs::temp_directory_path() / ("prismlab_material_compile_tests_" + std::to_string(entropy()));
+			const material::ShaderServiceDesc desc =
+			{
+				.m_CacheDirectory = m_Folder.string(),
+				.m_DxcPath = "prismlab_no_such_dxc",
+				.m_UseInProcessCompiler = false,
+			};
+			m_Service = material::ShaderServiceCreate(desc, nullptr);
+		}
+
+		~CachedShaders()
+		{
+			material::ShaderServiceDestroy(m_Service);
+			std::error_code error;
+			fs::remove_all(m_Folder, error);
+		}
+
+		CachedShaders(const CachedShaders&) = delete;
+		CachedShaders& operator=(const CachedShaders&) = delete;
+
+		// Puts a blob for one part of `hlsl` where the service looks for it: a file named after the request's hash.
+		bool Add(const std::string& hlsl, u32 part)
+		{
+			const material::ShaderRequest request =
+			{
+				.m_Hlsl = hlsl,
+				.m_Target = material::ShaderTarget::SPIRV,
+				.m_EntryPoint = PARTS[part].m_EntryPoint,
+				.m_Profile = PARTS[part].m_Profile,
+			};
+			char fileName[32] = {};
+			std::snprintf
+			(
+				fileName,
+				sizeof fileName,
+				"%016llx.spv",
+				static_cast<unsigned long long>(material::ShaderHash(*m_Service, request))
+			);
+			const std::vector<u8> blob = { 1, 2, 3, static_cast<u8>(part) };
+			std::vector<u8> packed;
+			if (compress::Compress(blob.data(), blob.size(), {}, packed) != compress::Status::OK)
+			{
+				return false;
+			}
+			std::ofstream file(m_Folder / fileName, std::ios::binary);
+			file.write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+			return file.good();
+		}
+	};
+
+	// Submits both parts of `hlsl` with one parameter slot that holds `value`.
+	void Submit(MaterialCompile& compile, CachedShaders& shaders, const std::string& hlsl, f32 value)
+	{
+		SubmitMaterialCompile
+		(
+			compile,
+			*shaders.m_Service,
+			material::ShaderRequester::MATERIAL_PROGRAM,
+			MATERIAL_NUMBER,
+			material::ShaderTarget::SPIRV,
+			hlsl,
+			PARTS,
+			{ material::Vec4{ value } },
+			{ material::ParameterPlace{} }
+		);
+	}
+
+	// Polls, and builds (successfully or not) when the poll offers new shaders; true when it did.
+	bool PollAndBuild(MaterialCompile& compile, bool isBuilt)
+	{
+		if (!PollMaterialCompile(compile))
+		{
+			return false;
+		}
+		material::ShaderResult results[2];
+		REQUIRE(CopyMaterialCompileResults(compile, results));
+		CHECK((results[0].m_Blob.size() == 4 && results[0].m_Blob[3] == 0 && results[1].m_Blob[3] == 1));
+		FinishMaterialCompile(compile, results, isBuilt, "the build failed");
+		return true;
+	}
+} // namespace
+
+TEST_CASE("MaterialCompileOffersNewShadersOnce")
+{
+	CachedShaders shaders;
+	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
+	MaterialCompile compile;
+	CHECK(!PollMaterialCompile(compile)); // never submitted
+	CHECK(compile.m_State == MaterialProgramState::EMPTY);
+
+	Submit(compile, shaders, "first", FIRST_VALUE);
+	REQUIRE(compile.m_Parameters.size() >= 1);
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE); // nothing drew before: in use at once
+	CHECK(PollAndBuild(compile, true));
+	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(!PollAndBuild(compile, true)); // already in use
+	CHECK(compile.m_State == MaterialProgramState::READY);
+}
+
+TEST_CASE("TheSameTextWithOtherValuesNeedsNoBuildAndTakesTheValues")
+{
+	CachedShaders shaders;
+	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
+	MaterialCompile compile;
+	Submit(compile, shaders, "first", FIRST_VALUE);
+	REQUIRE(PollAndBuild(compile, true));
+
+	Submit(compile, shaders, "first", SECOND_VALUE);
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE); // until the poll says the shaders are the ones in use
+	CHECK(!PollAndBuild(compile, true));
+	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(compile.m_Parameters[0] == SECOND_VALUE);
+	// A later value edit stays: the submitted block is taken over once.
+	SetMaterialCompileParameter(compile, 0, material::Vec4{ FIRST_VALUE });
+	CHECK(!PollAndBuild(compile, true));
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
+}
+
+TEST_CASE("AFailedMaterialCompileKeepsWhatIsInUse")
+{
+	CachedShaders shaders;
+	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
+	MaterialCompile compile;
+	Submit(compile, shaders, "first", FIRST_VALUE);
+	REQUIRE(PollAndBuild(compile, true));
+
+	// One part of the new text compiles (cached), the other cannot.
+	REQUIRE(shaders.Add("half", 0));
+	Submit(compile, shaders, "half", SECOND_VALUE);
+	CHECK(!PollAndBuild(compile, true));
+	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(!compile.m_Error.empty());
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
+
+	// Going back to the text in use needs no build.
+	Submit(compile, shaders, "first", FIRST_VALUE);
+	CHECK(!PollAndBuild(compile, true));
+	CHECK(compile.m_State == MaterialProgramState::READY);
+}
+
+TEST_CASE("AFailedBuildIsNotOfferedAgain")
+{
+	CachedShaders shaders;
+	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
+	REQUIRE((shaders.Add("second", 0) && shaders.Add("second", 1)));
+	MaterialCompile compile;
+	Submit(compile, shaders, "first", FIRST_VALUE);
+	REQUIRE(PollAndBuild(compile, true));
+
+	Submit(compile, shaders, "second", SECOND_VALUE);
+	CHECK(PollAndBuild(compile, false));
+	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(compile.m_Error == "the build failed");
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
+	CHECK(!PollAndBuild(compile, false)); // the next frame does not build it again
+	CHECK(compile.m_State == MaterialProgramState::FAILED);
+
+	// A compiler failure in between shows its own message; the text that could not be built shows the build's again.
+	Submit(compile, shaders, "uncached", SECOND_VALUE);
+	CHECK(!PollAndBuild(compile, false));
+	CHECK(compile.m_Error != "the build failed");
+	Submit(compile, shaders, "second", SECOND_VALUE);
+	CHECK(!PollAndBuild(compile, false));
+	CHECK(compile.m_Error == "the build failed");
+
+	Submit(compile, shaders, "first", FIRST_VALUE);
+	CHECK(!PollAndBuild(compile, false));
+	CHECK(compile.m_State == MaterialProgramState::READY);
+}
