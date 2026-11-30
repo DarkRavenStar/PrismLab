@@ -1016,6 +1016,18 @@ namespace
 		return values[values.size() / 2];
 	}
 
+	// Nearest-rank 95th percentile: 95 of 100 values are at or below it.
+	f32 Percentile95(std::vector<f32> values)
+	{
+		if (values.empty())
+		{
+			return 0.0f;
+		}
+
+		std::sort(values.begin(), values.end());
+		return values[(values.size() * 95 + 99) / 100 - 1];
+	}
+
 	struct BenchResult
 	{
 		const char* m_Label = "";
@@ -1328,6 +1340,14 @@ namespace
 				Median(upload),
 				Median(gpuFrameMs)
 			);
+			// 0.000 for the GPU on a backend without timestamps.
+			std::printf
+			(
+				"p95 CPU %.3f ms, frame wall time %.3f ms, GPU %.3f ms\n",
+				Percentile95(cpuMs),
+				Percentile95(gpuFrameMs),
+				Percentile95(gpuTimestampMs)
+			);
 			// GPU time between the first and last command of the frame (timestamps tier); "n/a" without timestamps (SDL GPU).
 			if (HasTier(device.m_Capabilities, DEVICE_TIER_TIMESTAMPS))
 			{
@@ -1432,6 +1452,11 @@ int RunTool(int argc, char** argv)
 	if (options.m_ViewerGoldenPath != nullptr)
 	{
 		return RunViewerGolden(options);
+	}
+	if (options.m_ViewerModel != nullptr && options.m_IsBenchmark)
+	{
+		std::fprintf(stderr, "the viewer has no benchmark mode; --bench works with --scene stress\n");
+		return 2;
 	}
 	if (options.m_ViewerModel != nullptr)
 	{

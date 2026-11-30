@@ -280,14 +280,11 @@ namespace
 		bool report = true
 	)
 	{
+		const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
 		std::vector<material::Vec4> params(ir.m_Parameters.size());
 		for (size_t i = 0; i < params.size(); ++i)
 		{
-			params[i] =
-			{ gpuParameters[i * 4],
-						  gpuParameters[i * 4 + 1],
-						  gpuParameters[i * 4 + 2],
-						  gpuParameters[i * 4 + 3] };
+			params[i] = material::ReadParameter(gpuParameters, places[i]);
 		}
 		Comparison c;
 		std::vector<material::Vec4> values;
@@ -521,6 +518,7 @@ namespace
 			context.m_NextKey++,
 			hlsl,
 			ir.m_Parameters,
+			material::PlaceParameters(ir),
 			true
 		);
 		const MaterialProgramState state = WaitMaterial(program);
@@ -631,6 +629,7 @@ namespace
 			Check(context, false, "preview created");
 			return;
 		}
+		const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
 		MaterialProgram program;
 		MaterialFeed feed;
 		const auto renderCenterPixel = [&]()
@@ -641,12 +640,12 @@ namespace
 			return std::array<int, 3>{ rgba[at], rgba[at + 1], rgba[at + 2] };
 		};
 		constexpr u64 KEY = 900;
-		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params);
+		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places);
 		material::WaitIdle(*context.m_ShaderService);
 		Check
 		(
 			context,
-			SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params) ==
+			SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places) ==
 				MaterialProgramState::READY,
 			"version 1 compiled and ready"
 		);
@@ -659,7 +658,7 @@ namespace
 		{
 			v = 0.15f;
 		}
-		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, edited);
+		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, edited, places);
 		const std::array<int, 3> second = renderCenterPixel();
 		Check(context, second != firstPicture, "same version, other values: the picture changes");
 		Check
@@ -669,7 +668,18 @@ namespace
 			"same version: no compile started"
 		);
 
-		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 2, "this is not hlsl", edited);
+		SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			2,
+			"this is not hlsl",
+			edited,
+			places
+		);
 		material::WaitIdle(*context.m_ShaderService);
 		const MaterialProgramState failedState = SyncMaterial
 		(
@@ -680,7 +690,8 @@ namespace
 			KEY,
 			2,
 			"this is not hlsl",
-			edited
+			edited,
+			places
 		);
 		Check
 		(
@@ -690,12 +701,12 @@ namespace
 		);
 		Check(context, renderCenterPixel() == second, "the last good pipeline keeps drawing after the failure");
 
-		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params);
+		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params, places);
 		material::WaitIdle(*context.m_ShaderService);
 		Check
 		(
 			context,
-			SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params) ==
+			SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params, places) ==
 				MaterialProgramState::READY,
 			"version 3 recovers"
 		);
@@ -744,11 +755,13 @@ namespace
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		EditorPreview preview;
 		preview.m_Context = { .m_Jobs = &jobSystem };
+		const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
 		EditorPreviewInput input =
 		{
 			.m_Version = 1,
 			.m_Hlsl = &hlsl,
 			.m_Parameters = &params,
+			.m_ParameterPlaces = &places,
 		};
 		SDL_Texture* texture = nullptr;
 		for (int attempt = 0; attempt < 400 && texture == nullptr; ++attempt) // the compile runs in the background
@@ -855,7 +868,8 @@ namespace
 			*context.m_ShaderService,
 			4242,
 			material::EmitHlsl(ir, { .m_HasSwatchEntry = false }),
-			ir.m_Parameters
+			ir.m_Parameters,
+			material::PlaceParameters(ir)
 		);
 		const MaterialProgramState state = ViewerWaitGraphMaterial(viewer);
 		Check

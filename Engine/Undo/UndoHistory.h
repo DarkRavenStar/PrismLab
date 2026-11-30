@@ -20,7 +20,7 @@
 //   undo::BeginStep(history, "Move", undo::NO_COALESCE_KEY);
 //   undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, ...);     // or RecordChange / RecordRowsDiff / a domain's own
 //   undo::EndStep(history);
-//   const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &object } };
+//   const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, object, objectType) };
 //   undo::Undo(history, bindings);   undo::Redo(history, bindings);   undo::JumpToStep(history, bindings, 3);
 //
 // In the debugger every row reads without help: labels and field paths are char arrays, the domain and the value type
@@ -59,7 +59,9 @@ namespace undo
 		STEP_IS_OPEN, // navigation while a step is being recorded
 		NO_OPEN_STEP, // EndStep / CancelStep without BeginStep
 		UNBOUND_DOMAIN, // a change's domain has no binding in this call
-		APPLY_FAILED, // a domain refused a change: a bug (asserted); the walk stops there
+		// A step holds a generic patch that does not suit its target (nothing of the step is written), or a domain
+		// refused a change: a bug (asserted). The walk stops there.
+		APPLY_FAILED,
 	};
 
 	enum class ApplyDirection : u8
@@ -83,9 +85,18 @@ namespace undo
 	// Writes one side of `change` into the data of the domain. `context` is the pointer bound to the domain for this call.
 	using ApplyChangeFunction =
 		UndoError (*)(void* context, const UndoHistory& history, const UndoChange& change, ApplyDirection direction);
+	// The object a generic patch may write. Nothing outside its m_Size bytes is written.
+	struct PatchTarget
+	{
+		void* m_Object = nullptr;
+		u32 m_Size = 0; // bytes of the object
+		// The reflected type of the object, which strings and vectors need. Null: plain bytes, byte patches only.
+		const reflect::TypeInfo* m_Type = nullptr;
+	};
+
 	// The object a byte patch targets (generic apply), from the change's target index and generation. Null function: the
-	// bound context itself is the object.
-	using ResolveTargetFunction = void* (*)(void* context, const UndoChange& change);
+	// bound context itself is the object, described by DomainBinding::m_ObjectSize and m_ObjectType.
+	using ResolveTargetFunction = PatchTarget (*)(void* context, const UndoChange& change);
 	// Called for every change the history forgets (ClearHistory, CancelStep), after it was reverted when it was applied:
 	// the place to release what only the history kept alive (the graph frees retired rows here). Optional.
 	using ReleaseChangeFunction = void (*)(void* context, const UndoHistory& history, const UndoChange& change);
@@ -107,7 +118,23 @@ namespace undo
 	{
 		const ChangeDomain* m_Domain = nullptr;
 		void* m_Context = nullptr;
+		// For a domain without m_Apply and m_Resolve: the object at m_Context, as PatchTarget::m_Size and m_Type.
+		u32 m_ObjectSize = 0; // 0: no patch that writes a byte is accepted
+		const reflect::TypeInfo* m_ObjectType = nullptr;
 	};
+
+	// The binding of such a domain to `object`; `type` is its reflected type, needed for string and vector changes.
+	template <typename T>
+	DomainBinding BindObject(const ChangeDomain* domain, T& object, const reflect::TypeInfo* type = nullptr)
+	{
+		return
+		{
+			.m_Domain = domain,
+			.m_Context = &object,
+			.m_ObjectSize = static_cast<u32>(sizeof(T)),
+			.m_ObjectType = type,
+		};
+	}
 
 	// One state of the data. Row i of UndoHistory::m_Steps; i is the creation order (Vim's sequence number).
 	struct UndoStep
@@ -270,16 +297,23 @@ namespace undo
 	bool IsModified(const UndoHistory& history);
 
 	// ---- Generic apply -------------------------------------------------------------------------------------------------
-	// Writes one side of a byte, string or vector change into `object` (the target the domain resolved). Used by every
+	// Writes one side of a byte, string or vector change into `target` (the object the domain resolved). Used by every
 	// domain without its own m_Apply; a domain with its own m_Apply may call it for its plain field changes.
+	// APPLY_FAILED, with nothing written, unless the change suits the target:
+	//   a byte patch ends inside the object; with m_Field it holds no more than that field, which is plain data;
+	//   a string or vector change names a std::string field, or a std::vector field of plain elements;
+	//   in a reflected target, m_Field is where m_Offset says (nested structs and arrays of structs included),
+	//   and a byte patch without a field needs a type that is plain data as a whole;
+	//   a target without a type takes byte patches only.
 	UndoError ApplyFieldChange(
-		void* object,
+		const PatchTarget& target,
 		const UndoHistory& history,
 		const UndoChange& change,
 		ApplyDirection direction
 	);
 
-	// The built-in domain for "fields of one object": target unused, the bound context is the object, payloads are byte,
-	// string or vector patches. The inspector of a settings struct uses it with RecordFieldChange / RecordReflectedDiff.
+	// The built-in domain for "fields of one object": target unused, the bound context is the object
+	// (BindObject), payloads are byte, string or vector patches. The inspector of a settings struct uses it with
+	// RecordFieldChange / RecordReflectedDiff.
 	extern const ChangeDomain OBJECT_FIELDS;
 } // namespace undo

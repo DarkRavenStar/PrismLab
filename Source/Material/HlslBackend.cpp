@@ -178,6 +178,19 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		{
 			return "v" + std::to_string(id);
 		}
+
+		// The slot's components inside its row of the constant block; a whole row needs no swizzle.
+		std::string ParameterExpression(ParameterPlace place)
+		{
+			std::string expression =
+				"g_MaterialParams[" + std::to_string(place.m_FirstFloat / PARAMETER_ROW_FLOATS) + "]";
+			if (place.m_ComponentCount < PARAMETER_ROW_FLOATS)
+			{
+				expression += "." +
+					std::string("xyzw").substr(place.m_FirstFloat % PARAMETER_ROW_FLOATS, place.m_ComponentCount);
+			}
+			return expression;
+		}
 	} // namespace
 
 	std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
@@ -187,10 +200,9 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		{
 			out += TEXTURE_DECLARATIONS_HLSL;
 		}
-		const size_t parameterCount =
-			ir.m_Parameters.size() > 0 ? ir.m_Parameters.size() : 1; // HLSL has no zero-size arrays
+		const std::vector<ParameterPlace> places = PlaceParameters(ir);
 		out += "\ncbuffer MaterialParams : register(b0, space3)\n{\n    float4 g_MaterialParams[" +
-			std::to_string(parameterCount) + "];\n};\n\n";
+			std::to_string(ParameterRowCount(places)) + "];\n};\n\n";
 		out += "MaterialSurface EvaluateMaterial(MaterialInputs input)\n{\n";
 		static const char* const ATTRIBUTES[] = { "input.uv", "input.normal", "input.position", "input.view" };
 		static const char* const BUILTINS[] = { "prism_checker", "prism_fresnel_schlick" };
@@ -213,7 +225,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 				expression = ConstantLiteral(ir.m_Constants[ir.m_Immediate[i]], type);
 				break;
 			case Op::PARAMETER:
-				expression = "g_MaterialParams[" + std::to_string(ir.m_Immediate[i]) + "]" + Swizzle(type);
+				expression = ParameterExpression(places[ir.m_Immediate[i]]);
 				break;
 			case Op::ATTRIBUTE:
 				expression = ATTRIBUTES[ir.m_Immediate[i]];

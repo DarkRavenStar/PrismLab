@@ -281,3 +281,26 @@ All three backends drew the same number of visible instances and 5 draws in ever
   The cause is unknown.
 - With 5 draws per frame the scene hardly exercises recording, which is where a thinner native backend would be expected to help.
   A scene with many draws is not measured.
+
+## Planned barriers (native Vulkan)
+
+Measured on 2026-11-30 with MSVC 19.40 in Release on an NVIDIA GeForce RTX 4070 (driver 610.88), 960 x 540, 200 frames.
+Each cell is `off / on` in milliseconds: the median over 9 runs per side, alternated, of each run's median or 95th percentile.
+Reproduce: `prismlab_render --scene stress --instances N --frames 200 --size 960x540 --backend vulkan --cull cpu|gpu [--occlusion on]`, with `PRISMLAB_PLANNED_BARRIERS=0` and `1`.
+
+| scene | CPU median | CPU p95 | frame wall median | frame wall p95 | GPU median | GPU p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| 2000, CPU culling | 0.018 / 0.017 | 0.019 / 0.018 | 0.128 / 0.115 | 0.153 / 0.150 | 0.046 / 0.041 | 0.047 / 0.042 |
+| 20000, CPU culling | 0.100 / 0.100 | 0.116 / 0.122 | 0.340 / 0.344 | 0.416 / 0.418 | 0.177 / 0.172 | 0.184 / 0.180 |
+| 2000, GPU culling | 0.024 / 0.021 | 0.055 / 0.046 | 0.174 / 0.157 | 0.208 / 0.189 | 0.120 / 0.107 | 0.130 / 0.113 |
+| 20000, GPU culling | 0.024 / 0.025 | 0.055 / 0.058 | 0.310 / 0.304 | 0.340 / 0.345 | 0.254 / 0.243 | 0.264 / 0.257 |
+| 20000, GPU culling, occlusion | 0.044 / 0.048 | 0.092 / 0.085 | 0.389 / 0.331 | 0.464 / 0.400 | 0.315 / 0.246 | 0.341 / 0.287 |
+
+### What the numbers say
+
+- With the planned barriers, GPU and frame wall times rose by at most 1.5 % (95th percentile frame wall time, 20000 instances with GPU culling), and most fell.
+- With Hi-Z occlusion the median GPU time is 22 % lower and the median frame wall time 15 % lower.
+- Three CPU values rose by more than 5 %, by 3 to 6 microseconds: 20000 instances with CPU culling (95th percentile, 5.2 %), with GPU culling (95th percentile, 5.5 %), and with occlusion (median, 9.1 %).
+  The runs with the barriers off differ among themselves by 48 % to 56 % in those three values, so this measurement cannot tell such a difference from noise.
+- The limit for turning the barriers on by default was that no value may be more than 5 % slower, so they stay off.
+- The native Vulkan render tests passed with synchronization validation, barriers off and on, with no hazard reported.

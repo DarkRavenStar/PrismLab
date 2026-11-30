@@ -501,6 +501,7 @@ namespace editor
 			{
 				m_Result.m_Parameters.insert(m_Result.m_Parameters.end(), { p.x, p.y, p.z, p.w });
 			}
+			m_Result.m_ParameterPlaces = material::PlaceParameters(ir);
 			m_Result.m_InstructionCount = ir.Count();
 			material::MaterialInputs inputs;
 			inputs.m_Uv = { 0.5f, 0.5f, 0.0f, 0.0f };

@@ -1,7 +1,7 @@
 // Source/Render/FrameDataRing.h
 // The sizes of the native Vulkan backend's frame-data ring: the buffer uniform pushes are bumped into, from its start in
 // every frame. When a push does not fit, the backend moves to a larger ring and keeps it, so a frame that fits takes no
-// new memory. Host-free, so it is tested without a GPU.
+// new memory; a ring that cannot grow is replaced by a fresh one of the same size. Host-free, tested without a GPU.
 #pragma once
 
 #include <algorithm>

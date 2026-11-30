@@ -196,6 +196,50 @@ namespace render
 			scale = sumScale / static_cast<f32>(sampleCount);
 			bias = sumBias / static_cast<f32>(sampleCount);
 		}
+
+		constexpr u32 RED_GREEN_MANTISSA_BITS = 6;
+		constexpr u32 BLUE_MANTISSA_BITS = 5;
+		constexpr u32 GREEN_SHIFT = 11; // red takes bits 0..10
+		constexpr u32 BLUE_SHIFT = 22; // green takes bits 11..21
+
+		// A float as an unsigned small float: 5 exponent bits (the bias of a half) above `mantissaBits` of mantissa.
+		u32 PackUnsignedSmallFloat(f32 value, u32 mantissaBits)
+		{
+			if (!(value > 0.0f)) // zero, negative or NaN
+			{
+				return 0;
+			}
+			const u32 largest = (30u << mantissaBits) | ((1u << mantissaBits) - 1u);
+			u32 bits;
+			std::memcpy(&bits, &value, sizeof bits);
+			const i32 exponent = static_cast<i32>(bits >> 23) - 127 + 15;
+			if (exponent >= 31) // too large, infinity included
+			{
+				return largest;
+			}
+			u32 mantissa = bits & 0x7fffffu;
+			u32 shift = 23 - mantissaBits;
+			u32 exponentBits = 0;
+			if (exponent <= 0) // a subnormal result: shift the implicit one in
+			{
+				shift += static_cast<u32>(1 - exponent);
+				if (shift > 24) // below half of the smallest subnormal
+				{
+					return 0;
+				}
+				mantissa |= 0x800000u;
+			}
+			else
+			{
+				exponentBits = static_cast<u32>(exponent) << mantissaBits;
+			}
+			const u32 kept = mantissa >> shift;
+			const u32 remainder = mantissa & ((1u << shift) - 1u);
+			const u32 halfway = 1u << (shift - 1u);
+			const u32 roundUp = (remainder > halfway || (remainder == halfway && (kept & 1u))) ? 1u : 0u;
+			// rounding may carry into the exponent, and from the largest exponent into infinity
+			return std::min(exponentBits + kept + roundUp, largest);
+		}
 	} // namespace
 
 	core::Vec3 EvaluateSky(const SkyDesc& sky, core::Vec3 direction)
@@ -365,6 +409,13 @@ namespace render
 		const u32 remainder = mantissa & 0x1fffu;
 		half += (remainder > 0x1000u || (remainder == 0x1000u && (half & 1u))) ? 1u : 0u; // may carry into the exponent
 		return static_cast<u16>(half);
+	}
+
+	u32 PackRg11B10(f32 red, f32 green, f32 blue)
+	{
+		return PackUnsignedSmallFloat(red, RED_GREEN_MANTISSA_BITS) |
+			(PackUnsignedSmallFloat(green, RED_GREEN_MANTISSA_BITS) << GREEN_SHIFT) |
+			(PackUnsignedSmallFloat(blue, BLUE_MANTISSA_BITS) << BLUE_SHIFT);
 	}
 
 	u32 SpecularMipSize(const BakedIbl& ibl, u32 mip)

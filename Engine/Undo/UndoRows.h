@@ -136,6 +136,10 @@ namespace undo
 		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
 		if (change.m_TargetIndex == WHOLE_TABLE)
 		{
+			if (bytes.size() % sizeof(T) != 0)
+			{
+				return UndoError::APPLY_FAILED; // part of a row would be written past the end
+			}
 			rows.resize(bytes.size() / sizeof(T));
 			if (!bytes.empty())
 			{

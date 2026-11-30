@@ -828,6 +828,7 @@ int main(int argc, char** argv)
 				input.m_Version = material->m_Version;
 				input.m_Hlsl = &material->m_Hlsl;
 				input.m_Parameters = &material->m_Parameters;
+				input.m_ParameterPlaces = &material->m_ParameterPlaces;
 				input.m_Yaw = previewYaw;
 				SDL_Texture* texture = render::UpdateEditorPreview(editorPreview, renderer, input);
 				slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));

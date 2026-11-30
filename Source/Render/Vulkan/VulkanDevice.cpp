@@ -808,6 +808,10 @@ namespace render
 				return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
 			case TextureFormat::ASTC_4X4_SRGB:
 				return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
+			case TextureFormat::RG16F:
+				return VK_FORMAT_R16G16_SFLOAT;
+			case TextureFormat::RG11B10F:
+				return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
 			case TextureFormat::NONE:
 				break;
 			}
@@ -1488,71 +1492,140 @@ namespace render
 			return true;
 		}
 
+		namespace
+		{
+			bool ReplaceFrameDataRing(VulkanDevice& vk, u32 capacity, bool arePackedSlots)
+			{
+				FrameDataRing grown;
+				if (!CreateFrameDataRing(vk, capacity, grown))
+				{
+					return false;
+				}
+
+				// Every new set before anything is replaced, in the order of the layouts.
+				VkDescriptorSet sets[UNIFORM_ONLY_SET_CAPACITY] = {};
+				u32 setCount = 0;
+				for (const SetLayoutEntry& entry : vk.m_SetLayouts)
+				{
+					if (!IsUniformOnly(entry.m_Key))
+					{
+						continue;
+					}
+
+					const VkDescriptorSet set = setCount < UNIFORM_ONLY_SET_CAPACITY
+						? AllocateUniformSet(vk, grown, entry.m_Layout, entry.m_Key.m_UniformCount)
+						: VK_NULL_HANDLE;
+					if (set == VK_NULL_HANDLE)
+					{
+						DestroyFrameDataRing(vk, grown);
+						return false;
+					}
+
+					sets[setCount++] = set;
+				}
+
+				// Recorded commands go on reading the old ring through the old sets.
+				const u32 flushSize = std::min(vk.m_FrameDataOffset, vk.m_FrameData.m_Capacity);
+				FlushMapped(vk, vk.m_FrameData.m_Allocation, 0, flushSize);
+				// Draws to come read the new ring, so what each slot points at moves over: to the same offsets, or packed at its
+				// start. Reading mapped memory is slow, and this happens only when the ring is replaced.
+				u32 packedOffsets[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS] = {};
+				u64 cursor = 0;
+				if (arePackedSlots)
+				{
+					for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
+					{
+						for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
+						{
+							cursor = AlignFrameDataOffset(cursor, vk.m_UniformAlignment);
+							if (cursor + UNIFORM_SECTION_BYTES > capacity)
+							{
+								DestroyFrameDataRing(vk, grown);
+								return false;
+							}
+							packedOffsets[stageIndex][slot] = static_cast<u32>(cursor);
+							std::memcpy(
+								grown.m_Memory + cursor,
+								vk.m_FrameData.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
+								UNIFORM_SECTION_BYTES
+							);
+							cursor += UNIFORM_SECTION_BYTES;
+						}
+					}
+				}
+				else
+				{
+					for (const StageBindings& stage : vk.m_Stages)
+					{
+						for (const u32 offset : stage.m_UniformOffsets)
+						{
+							const u8* old = vk.m_FrameData.m_Memory + offset;
+							std::memcpy(grown.m_Memory + offset, old, UNIFORM_SECTION_BYTES);
+						}
+					}
+				}
+
+				DeferredDestroy old;
+				old.m_Buffer = vk.m_FrameData.m_Buffer;
+				old.m_Allocation = vk.m_FrameData.m_Allocation;
+				old.m_DescriptorPool = vk.m_FrameData.m_SetPool;
+				vk.m_FrameData = grown;
+				if (arePackedSlots)
+				{
+					for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
+					{
+						for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
+						{
+							vk.m_Stages[stageIndex].m_UniformOffsets[slot] = packedOffsets[stageIndex][slot];
+						}
+					}
+					vk.m_FrameDataOffset = static_cast<u32>(cursor);
+				}
+				u32 nextSet = 0;
+				for (SetLayoutEntry& entry : vk.m_SetLayouts)
+				{
+					if (IsUniformOnly(entry.m_Key))
+					{
+						entry.m_UniformSet = sets[nextSet++];
+					}
+				}
+				for (StageBindings& stage : vk.m_Stages)
+				{
+					stage.m_AreUniformsDirty = true;
+				}
+				DestroyOrDefer(vk, old);
+				return true;
+			}
+		} // namespace
+
 		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes)
 		{
 			const u32 capacity =
 				ComputeFrameDataCapacity(vk.m_FrameData.m_Capacity, requiredBytes, MAX_FRAME_DATA_RING_BYTES);
-			FrameDataRing grown;
-			if (capacity == 0 || !CreateFrameDataRing(vk, capacity, grown))
+			if (capacity == 0 || !ReplaceFrameDataRing(vk, capacity, false))
 			{
 				return false;
 			}
 
-			// Every new set before anything is replaced, in the order of the layouts.
-			VkDescriptorSet sets[UNIFORM_ONLY_SET_CAPACITY] = {};
-			u32 setCount = 0;
-			for (const SetLayoutEntry& entry : vk.m_SetLayouts)
-			{
-				if (!IsUniformOnly(entry.m_Key))
-				{
-					continue;
-				}
-
-				const VkDescriptorSet set = setCount < UNIFORM_ONLY_SET_CAPACITY
-					? AllocateUniformSet(vk, grown, entry.m_Layout, entry.m_Key.m_UniformCount)
-					: VK_NULL_HANDLE;
-				if (set == VK_NULL_HANDLE)
-				{
-					DestroyFrameDataRing(vk, grown);
-					return false;
-				}
-
-				sets[setCount++] = set;
-			}
-
-			// Recorded commands go on reading the old ring through the old sets.
-			FlushMapped(vk, vk.m_FrameData.m_Allocation, 0, vk.m_FrameDataOffset);
-			// Draws to come read the new ring at the same offsets, so what each slot points at moves over. Reading mapped memory
-			// is slow, and this happens only when the ring grows.
-			for (const StageBindings& stage : vk.m_Stages)
-			{
-				for (const u32 offset : stage.m_UniformOffsets)
-				{
-					std::memcpy(grown.m_Memory + offset, vk.m_FrameData.m_Memory + offset, UNIFORM_SECTION_BYTES);
-				}
-			}
-
-			DeferredDestroy old;
-			old.m_Buffer = vk.m_FrameData.m_Buffer;
-			old.m_Allocation = vk.m_FrameData.m_Allocation;
-			old.m_DescriptorPool = vk.m_FrameData.m_SetPool;
-			vk.m_FrameData = grown;
-			u32 nextSet = 0;
-			for (SetLayoutEntry& entry : vk.m_SetLayouts)
-			{
-				if (IsUniformOnly(entry.m_Key))
-				{
-					entry.m_UniformSet = sets[nextSet++];
-				}
-			}
-
-			for (StageBindings& stage : vk.m_Stages)
-			{
-				stage.m_AreUniformsDirty = true;
-			}
-
-			DestroyOrDefer(vk, old);
 			CORE_LOG_INFO("render: the frame-data ring grew to %u bytes", capacity);
+			return true;
+		}
+
+		bool RollOverFrameDataRing(VulkanDevice& vk)
+		{
+			if (vk.m_FrameDataRolloverCount >= MAX_FRAME_DATA_ROLLOVERS)
+			{
+				return false;
+			}
+
+			const u32 capacity = vk.m_FrameData.m_Capacity;
+			if (!ReplaceFrameDataRing(vk, capacity, true))
+			{
+				return false;
+			}
+
+			++vk.m_FrameDataRolloverCount;
+			CORE_LOG_INFO("render: the frame-data ring rolled over at %u bytes", capacity);
 			return true;
 		}
 

@@ -14,6 +14,7 @@
 #include <deque>
 #include <mutex>
 
+#include "Core/StdAllocator.h"
 #include "Jobs/JobSystem.h"
 
 namespace jobs
@@ -201,8 +202,12 @@ namespace jobs
 	// the common path. Every thread takes from it (TryPopJob) right after its own deque, before stealing.
 	struct OverflowLane
 	{
+		explicit OverflowLane(core::Allocator allocator)
+			: m_Jobs(core::StdAllocator<Job>(allocator))
+		{}
+
 		std::mutex m_Mutex;
-		std::deque<Job> m_Jobs; // FIFO; under m_Mutex
+		std::deque<Job, core::StdAllocator<Job>> m_Jobs; // FIFO; under m_Mutex
 		std::atomic<u32> m_QueuedCount{ 0 }; // written under m_Mutex; read without the lock to skip an empty list
 	};
 

@@ -10,6 +10,7 @@
 
 #include "Core/Assert.h"
 #include "Reflect/Registry.h"
+#include "Undo/UndoReflect.h"
 
 namespace undo
 {
@@ -55,6 +56,96 @@ namespace undo
 			return nullptr;
 		}
 
+		// True when `type` holds `field` where a patch of `size` bytes at `offset` expects it: at any depth of
+		// nested structs and in the elements of fixed arrays of structs. A byte patch may cover a part of the field;
+		// a string or a vector starts where the field does.
+		bool HasFieldAt(
+			const reflect::TypeInfo& type,
+			const reflect::FieldInfo& field,
+			PayloadEncoding encoding,
+			u32 offset,
+			u64 size
+		)
+		{
+			for (const reflect::FieldInfo& member : reflect::Fields(type))
+			{
+				if (offset < member.m_Offset)
+				{
+					continue;
+				}
+				const u32 inMember = offset - member.m_Offset;
+				if (member.m_Container == reflect::ContainerType::VECTOR)
+				{
+					// The elements are not inside the object: only the vector itself can be patched.
+					if (&member == &field && inMember == 0)
+					{
+						return true;
+					}
+					continue;
+				}
+				const u64 memberSize = static_cast<u64>(member.m_ElementSize) * member.m_Count;
+				if (&member == &field &&
+					(encoding == PayloadEncoding::BYTES ? inMember + size <= memberSize : inMember == 0))
+				{
+					return true;
+				}
+				const bool isInStruct = member.m_Type != nullptr &&
+					member.m_Type->m_Type == reflect::TypeCode::STRUCT && inMember < memberSize;
+				if (isInStruct && HasFieldAt(*member.m_Type, field, encoding, inMember % member.m_ElementSize, size))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// True when writing `size` payload bytes of `change` stays inside the target, and writes a string or a
+		// vector only where the reflected type of the target has that field (the rules of ApplyFieldChange).
+		bool IsPatchValid(const PatchTarget& target, const UndoChange& change, u64 size)
+		{
+			if (target.m_Object == nullptr || change.m_Offset > target.m_Size ||
+				(target.m_Type != nullptr && target.m_Type->m_Size > target.m_Size))
+			{
+				return false;
+			}
+			const bool isBytes = change.m_Encoding == PayloadEncoding::BYTES;
+			if (isBytes && size > target.m_Size - change.m_Offset)
+			{
+				return false;
+			}
+
+			if (change.m_Field == nullptr)
+			{
+				return isBytes && (target.m_Type == nullptr || IsTriviallyCopyable(*target.m_Type));
+			}
+
+			if (!IsPayloadValidForField(*change.m_Field, change.m_Encoding, size))
+			{
+				return false;
+			}
+
+			if (target.m_Type == nullptr)
+			{
+				return isBytes;
+			}
+			return HasFieldAt(*target.m_Type, *change.m_Field, change.m_Encoding, change.m_Offset, size);
+		}
+
+		// The object a generic patch of `change` writes: the resolved one, else the bound one.
+		PatchTarget ResolveTarget(const DomainBinding& binding, const UndoChange& change)
+		{
+			if (change.m_Domain->m_Resolve != nullptr)
+			{
+				return change.m_Domain->m_Resolve(binding.m_Context, change);
+			}
+			return
+			{
+				.m_Object = binding.m_Context,
+				.m_Size = binding.m_ObjectSize,
+				.m_Type = binding.m_ObjectType,
+			};
+		}
+
 		UndoError ApplyChange(
 			const UndoHistory& history,
 			std::span<const DomainBinding> bindings,
@@ -72,37 +163,52 @@ namespace undo
 			{
 				return domain.m_Apply(binding->m_Context, history, change, direction);
 			}
-			void* object =
-				domain.m_Resolve != nullptr ? domain.m_Resolve(binding->m_Context, change) : binding->m_Context;
-			if (object == nullptr)
-			{
-				return UndoError::APPLY_FAILED;
-			}
-			return ApplyFieldChange(object, history, change, direction);
+			return ApplyFieldChange(ResolveTarget(*binding, change), history, change, direction);
 		}
 
-		// Every domain of the step must be bound before any change is written, so a step is never left half applied because a
-		// binding was missing.
-		UndoError CheckBindings(const UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
+		// Checks the whole step before any change is written, so a step is never left half applied: every domain is bound,
+		// and every generic patch suits its target. Where the step also holds a domain with its own m_Apply, which may
+		// create what a later m_Resolve looks up, only the patches of bound objects are checked here.
+		UndoError CheckStep(
+			const UndoHistory& history,
+			std::span<const DomainBinding> bindings,
+			u32 step,
+			ApplyDirection direction
+		)
 		{
+			bool hasOwnApply = false;
 			for (const UndoChange& change : StepChanges(history, step))
 			{
 				if (FindBinding(bindings, change.m_Domain) == nullptr)
 				{
 					return UndoError::UNBOUND_DOMAIN;
 				}
+				hasOwnApply = hasOwnApply || change.m_Domain->m_Apply != nullptr;
+			}
+			for (const UndoChange& change : StepChanges(history, step))
+			{
+				const ChangeDomain& domain = *change.m_Domain;
+				if (domain.m_Apply != nullptr || (domain.m_Resolve != nullptr && hasOwnApply))
+				{
+					continue;
+				}
+				const PatchTarget target = ResolveTarget(*FindBinding(bindings, change.m_Domain), change);
+				if (!IsPatchValid(target, change, BytesToWrite(history, change, direction).size()))
+				{
+					return UndoError::APPLY_FAILED;
+				}
 			}
 			return UndoError::NONE;
 		}
 
-		// Reverts the changes of `step`, newest first. The bindings are checked first, so a failure here is a domain bug: it is
-		// asserted and the walk stops (no rollback: a rollback could fail the same way).
+		// Reverts the changes of `step`, newest first. The step is checked first, so a failure after that is a domain bug: it
+		// is asserted and the walk stops (no rollback: a rollback could fail the same way).
 		UndoError RevertStep(const UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
 		{
-			const UndoError bound = CheckBindings(history, bindings, step);
-			if (bound != UndoError::NONE)
+			const UndoError checked = CheckStep(history, bindings, step, ApplyDirection::REVERT);
+			if (checked != UndoError::NONE)
 			{
-				return bound;
+				return checked;
 			}
 			const std::span<const UndoChange> changes = StepChanges(history, step);
 			for (std::size_t i = changes.size(); i > 0; --i)
@@ -120,10 +226,10 @@ namespace undo
 		// Applies the changes of `step`, oldest first (same failure rule as RevertStep).
 		UndoError ApplyStep(const UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
 		{
-			const UndoError bound = CheckBindings(history, bindings, step);
-			if (bound != UndoError::NONE)
+			const UndoError checked = CheckStep(history, bindings, step, ApplyDirection::APPLY);
+			if (checked != UndoError::NONE)
 			{
-				return bound;
+				return checked;
 			}
 			for (const UndoChange& change : StepChanges(history, step))
 			{
@@ -844,14 +950,18 @@ namespace undo
 	}
 
 	UndoError ApplyFieldChange(
-		void* object,
+		const PatchTarget& target,
 		const UndoHistory& history,
 		const UndoChange& change,
 		ApplyDirection direction
 	)
 	{
 		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
-		u8* const destination = static_cast<u8*>(object) + change.m_Offset;
+		if (!IsPatchValid(target, change, bytes.size()))
+		{
+			return UndoError::APPLY_FAILED;
+		}
+		u8* const destination = static_cast<u8*>(target.m_Object) + change.m_Offset;
 		switch (change.m_Encoding)
 		{
 		case PayloadEncoding::BYTES:
@@ -866,15 +976,7 @@ namespace undo
 			return UndoError::NONE;
 		case PayloadEncoding::VECTOR:
 		{
-			if (change.m_Field == nullptr || change.m_Field->m_VectorOperations == nullptr)
-			{
-				return UndoError::APPLY_FAILED;
-			}
 			const reflect::VectorOperations& operations = *change.m_Field->m_VectorOperations;
-			if (bytes.size() % operations.m_ElementSize != 0)
-			{
-				return UndoError::APPLY_FAILED; // part of an element would be written past the end
-			}
 			const u64 count = bytes.size() / operations.m_ElementSize;
 			operations.m_Resize(destination, count);
 			if (count > 0)

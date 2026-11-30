@@ -710,7 +710,7 @@ namespace render
 			{ .m_DebugName = "EnvironmentSpecular",
 			  .m_Width = ibl.m_SpecularSize,
 			  .m_Height = ibl.m_SpecularSize,
-			  .m_Format = TextureFormat::RGBA16F,
+			  .m_Format = TextureFormat::RG11B10F,
 			  .m_Type = TextureType::TEXTURE_CUBE,
 			  .m_MipLevels = ibl.m_SpecularMipCount,
 			  .m_IsSampledOnly = true }
@@ -721,32 +721,33 @@ namespace render
 			{ .m_DebugName = "BrdfTable",
 			  .m_Width = ibl.m_LutSize,
 			  .m_Height = ibl.m_LutSize,
-			  .m_Format = TextureFormat::RGBA16F,
+			  .m_Format = TextureFormat::RG16F,
 			  .m_IsSampledOnly = true }
 		);
 		if (core::IsNullHandle(viewer.m_SpecularCube) || core::IsNullHandle(viewer.m_BrdfLut) || !BeginFrame(device))
 		{
 			return false;
 		}
-		std::vector<u16> half;
+		std::vector<u32> packed; // one RG11B10F word per texel of a face; the source's fourth float is not stored
 		for (u32 mip = 0; mip < ibl.m_SpecularMipCount; ++mip)
 		{
 			const u32 size = SpecularMipSize(ibl, mip);
-			const size_t faceFloats = static_cast<size_t>(size) * size * 4;
-			half.resize(faceFloats);
+			const size_t faceTexels = static_cast<size_t>(size) * size;
+			packed.resize(faceTexels);
 			for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 			{
-				const f32* source = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip) + faceFloats * face;
-				for (size_t i = 0; i < faceFloats; ++i)
+				const f32* source =
+					ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip) + faceTexels * 4 * face;
+				for (size_t i = 0; i < faceTexels; ++i)
 				{
-					half[i] = FloatToHalf(source[i]);
+					packed[i] = PackRg11B10(source[i * 4 + 0], source[i * 4 + 1], source[i * 4 + 2]);
 				}
 				UploadToTextureLevel
 				(
 					device,
 					viewer.m_SpecularCube,
-					half.data(),
-					static_cast<u32>(faceFloats * 2),
+					packed.data(),
+					static_cast<u32>(packed.size() * sizeof(u32)),
 					size,
 					size,
 					mip,
@@ -754,19 +755,17 @@ namespace render
 				);
 			}
 		}
-		half.assign(static_cast<size_t>(ibl.m_LutSize) * ibl.m_LutSize * 4, 0);
-		for (size_t i = 0; i < static_cast<size_t>(ibl.m_LutSize) * ibl.m_LutSize; ++i)
+		std::vector<u16> half(ibl.m_BrdfLut.size()); // scale and bias of each texel, the table's own layout
+		for (size_t i = 0; i < half.size(); ++i)
 		{
-			half[i * 4 + 0] = FloatToHalf(ibl.m_BrdfLut[i * 2 + 0]);
-			half[i * 4 + 1] = FloatToHalf(ibl.m_BrdfLut[i * 2 + 1]);
-			half[i * 4 + 3] = FloatToHalf(1.0f);
+			half[i] = FloatToHalf(ibl.m_BrdfLut[i]);
 		}
 		UploadToTextureLevel
 		(
 			device,
 			viewer.m_BrdfLut,
 			half.data(),
-			static_cast<u32>(half.size() * 2),
+			static_cast<u32>(half.size() * sizeof(u16)),
 			ibl.m_LutSize,
 			ibl.m_LutSize,
 			0,
@@ -824,7 +823,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		material::ShaderService& service,
 		u64 key,
 		const std::string& materialHlsl,
-		const std::vector<material::Vec4>& params
+		const std::vector<material::Vec4>& params,
+		const std::vector<material::ParameterPlace>& parameterPlaces
 	)
 	{
 		// A new submit (possibly to another service), or the message below: the next failed poll copies its text again.
@@ -838,18 +838,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		}
 		viewer.m_GraphService = &service;
 		viewer.m_GraphKey = key;
-		const size_t slots = std::max<size_t>(params.size(), 1);
-		viewer.m_GraphPendingParameters.assign(slots * 4, 0.0f);
-		for (size_t i = 0; i < params.size(); ++i)
-		{
-			viewer.m_GraphPendingParameters[i * 4 + 0] = params[i].x;
-			viewer.m_GraphPendingParameters[i * 4 + 1] = params[i].y;
-			viewer.m_GraphPendingParameters[i * 4 + 2] = params[i].z;
-			viewer.m_GraphPendingParameters[i * 4 + 3] = params[i].w;
-		}
+		viewer.m_GraphPendingParameterPlaces = parameterPlaces;
+		viewer.m_GraphPendingParameters = material::PackParameterBlock(parameterPlaces, params);
 		if (core::IsNullHandle(viewer.m_GraphPipelines.m_Pipeline))
 		{
-			viewer.m_GraphParameters = viewer.m_GraphPendingParameters; // nothing draws with an older layout yet
+			// nothing draws with an older layout yet
+			viewer.m_GraphParameters = viewer.m_GraphPendingParameters;
+			viewer.m_GraphParameterPlaces = viewer.m_GraphPendingParameterPlaces;
 		}
 		// The frame constants of the viewer take fragment slot 1 here: slot 0 belongs to the generated MaterialParams block.
 		const std::string text = "#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" +
@@ -868,15 +863,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 
 	void ViewerSetGraphParameter(ModelViewer& viewer, u32 slot, const material::Vec4& value)
 	{
-		for (std::vector<f32>* block : { &viewer.m_GraphParameters, &viewer.m_GraphPendingParameters })
+		if (slot < viewer.m_GraphParameterPlaces.size())
 		{
-			if (slot * 4 + 3 < block->size())
-			{
-				(*block)[slot * 4 + 0] = value.x;
-				(*block)[slot * 4 + 1] = value.y;
-				(*block)[slot * 4 + 2] = value.z;
-				(*block)[slot * 4 + 3] = value.w;
-			}
+			material::WriteParameter(viewer.m_GraphParameters, viewer.m_GraphParameterPlaces[slot], value);
+		}
+		if (slot < viewer.m_GraphPendingParameterPlaces.size())
+		{
+			material::WriteParameter(viewer.m_GraphPendingParameters, viewer.m_GraphPendingParameterPlaces[slot], value);
 		}
 	}
 
@@ -1015,6 +1008,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			return viewer.m_GraphState;
 		}
 		viewer.m_GraphParameters = viewer.m_GraphPendingParameters;
+		viewer.m_GraphParameterPlaces = viewer.m_GraphPendingParameterPlaces;
 		viewer.m_GraphState = MaterialProgramState::READY;
 		return viewer.m_GraphState;
 	}

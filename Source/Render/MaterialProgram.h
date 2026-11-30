@@ -53,9 +53,11 @@ namespace render
 		material::ShaderService* m_Service = nullptr;
 		u64 m_Key = 0;
 		bool m_WantsSurfaceDump = false;
-		std::vector<f32> m_Parameters; // float4 per slot: the block that matches the pipelines in use
+		std::vector<f32> m_Parameters; // the packed constant block that matches the pipelines in use
+		std::vector<material::ParameterPlace> m_ParameterPlaces; // where each slot sits in m_Parameters
 		std::vector<f32>
 			m_PendingParameters; // the block of the newest submit; becomes m_Parameters when its pipelines are ready
+		std::vector<material::ParameterPlace> m_PendingParameterPlaces; // of m_PendingParameters, taken over with it
 		ShaderHandle m_LitVertexShader;
 		ShaderHandle m_LitFragmentShader;
 		ShaderHandle m_DumpVertexShader;
@@ -81,7 +83,7 @@ namespace render
 	std::string BuildMaterialHlsl(const material::Ir& ir);
 
 	// The same with the material HLSL given as text (EmitHlsl without the swatch entry, or hand-written against the contract),
-	// and the initial parameter block.
+	// and the initial parameter values, one per slot, with the places the text reads them from (material::PlaceParameters).
 	void SubmitMaterialHlsl(
 		MaterialProgram& program,
 		Device& device,
@@ -89,6 +91,7 @@ namespace render
 		u64 key,
 		const std::string& materialHlsl,
 		const std::vector<material::Vec4>& parameters,
+		const std::vector<material::ParameterPlace>& parameterPlaces,
 		bool wantsSurfaceDump
 	);
 
@@ -122,7 +125,7 @@ namespace render
 	};
 
 	// `hlsl` may include the swatch entry (EmitHlsl default); the wrapper names do not clash with it. Empty `hlsl` = nothing to
-	// do yet. `params` is 4 floats per slot. Returns the program state.
+	// do yet. `params` is 4 floats per slot, `parameterPlaces` where `hlsl` reads each slot. Returns the program state.
 	MaterialProgramState SyncMaterial(
 		MaterialProgram& program,
 		MaterialFeed& feed,
@@ -131,7 +134,8 @@ namespace render
 		u64 key,
 		u64 version,
 		const std::string& hlsl,
-		const std::vector<f32>& parameters
+		const std::vector<f32>& parameters,
+		const std::vector<material::ParameterPlace>& parameterPlaces
 	);
 
 	// One sample of every OpenPBR surface field, as the GPU evaluated it.

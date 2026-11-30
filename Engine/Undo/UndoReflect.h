@@ -10,7 +10,8 @@
 //   undo::BeginStep(history, "Edit settings");
 //   undo::RecordReflectedDiff(history, &undo::OBJECT_FIELDS, {}, *reflect::TypeOf<Settings>(registry), &before, &settings);
 //   undo::EndStep(history);
-//   const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &settings } };
+//   const undo::DomainBinding bindings[] =
+//       { undo::BindObject(&undo::OBJECT_FIELDS, settings, reflect::TypeOf<Settings>(registry)) };
 //   undo::Undo(history, bindings);
 //
 // What is recorded per field: builtin values, enums and fixed arrays of plain data as bytes; std::string as its text;
@@ -38,6 +39,10 @@ namespace undo
 
 	// True when values of `type` can be copied as bytes (no std::string or std::vector inside, at any depth).
 	bool IsTriviallyCopyable(const reflect::TypeInfo& type);
+
+	// True when `size` payload bytes in `encoding` can be written into `field`: any text into a std::string,
+	// whole elements into a std::vector of plain data, at most the field's own bytes into a field of plain data.
+	bool IsPayloadValidForField(const reflect::FieldInfo& field, PayloadEncoding encoding, u64 size);
 
 	// Compares `before` and `after` (both of `type`) field by field and records one change per changed field.
 	// `pathPrefix` starts every m_Path ("m_Settings." gives "m_Settings.m_Roughness"); `baseOffset` is added to every

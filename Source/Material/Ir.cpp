@@ -2,10 +2,84 @@
 // IR helpers: append, names, the text dump used by golden tests.
 #include "Material/Ir.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace material
 {
+	std::vector<ParameterPlace> PlaceParameters(const Ir& ir)
+	{
+		std::vector<u32> componentCounts(ir.m_Parameters.size(), 0);
+		for (u32 i = 0; i < ir.Count(); ++i)
+		{
+			if (ir.m_Op[i] == Op::PARAMETER && ir.m_Immediate[i] < componentCounts.size())
+			{
+				u32& componentCount = componentCounts[ir.m_Immediate[i]];
+				componentCount = std::max(componentCount, ComponentCount(ir.m_Type[i]));
+			}
+		}
+		std::vector<ParameterPlace> places(componentCounts.size());
+		u32 nextFloat = 0;
+		for (size_t slot = 0; slot < places.size(); ++slot)
+		{
+			const u32 componentCount = componentCounts[slot] != 0 ? componentCounts[slot] : PARAMETER_ROW_FLOATS;
+			if (nextFloat % PARAMETER_ROW_FLOATS + componentCount > PARAMETER_ROW_FLOATS)
+			{
+				nextFloat += PARAMETER_ROW_FLOATS - nextFloat % PARAMETER_ROW_FLOATS;
+			}
+			places[slot] =
+			{
+				.m_FirstFloat = nextFloat,
+				.m_ComponentCount = componentCount,
+			};
+			nextFloat += componentCount;
+		}
+		return places;
+	}
+
+	u32 ParameterRowCount(const std::vector<ParameterPlace>& places)
+	{
+		if (places.empty())
+		{
+			return 1;
+		}
+		const ParameterPlace& last = places.back();
+		return (last.m_FirstFloat + last.m_ComponentCount + PARAMETER_ROW_FLOATS - 1) / PARAMETER_ROW_FLOATS;
+	}
+
+	void WriteParameter(std::vector<f32>& block, ParameterPlace place, const Vec4& value)
+	{
+		if (place.m_FirstFloat + place.m_ComponentCount > block.size())
+		{
+			return;
+		}
+		const f32 components[PARAMETER_ROW_FLOATS] = { value.x, value.y, value.z, value.w };
+		std::copy(components, components + place.m_ComponentCount, block.begin() + place.m_FirstFloat);
+	}
+
+	Vec4 ReadParameter(const std::vector<f32>& block, ParameterPlace place)
+	{
+		f32 components[PARAMETER_ROW_FLOATS] = {};
+		if (place.m_FirstFloat + place.m_ComponentCount <= block.size())
+		{
+			std::copy_n(block.begin() + place.m_FirstFloat, place.m_ComponentCount, components);
+		}
+		return { components[0], components[1], components[2], components[3] };
+	}
+
+	std::vector<f32> PackParameterBlock(
+		const std::vector<ParameterPlace>& places,
+		const std::vector<Vec4>& values
+	)
+	{
+		std::vector<f32> block(static_cast<size_t>(ParameterRowCount(places)) * PARAMETER_ROW_FLOATS, 0.0f);
+		for (size_t slot = 0; slot < places.size() && slot < values.size(); ++slot)
+		{
+			WriteParameter(block, places[slot], values[slot]);
+		}
+		return block;
+	}
+
 	u32 Argument(const Ir& ir, u32 value, u32 index)
 	{
 		return ir.m_Arguments[ir.m_ArgumentBegin[value] + index];

@@ -25,6 +25,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 
 // JOBS_ENABLE_VARIANTS: 1 adds the benchmark-only enumerators below (SPIN_LOCKED_DEQUE, SHARED_RING_BUFFER, CONDITION_VARIABLE,
@@ -159,10 +160,10 @@ namespace jobs
 	// SubmitBackground: jobs queued for the background lane; a submit that finds the lane full runs the job on the caller.
 	constexpr u32 DEFAULT_BACKGROUND_QUEUE_CAPACITY = 1024;
 
-	// The largest values the policy and CreateJobSystem accept for the blocking thread count and the two lane capacities. A job
-	// system allocates a ring of 64-byte jobs per lane and starts one thread per blocking thread with `new`, which throws when the
-	// request is huge, and nothing in the core catches it: PRISMLAB_JOB_POLICY=background=999999999 asked for 64 GB. ParseJobPolicy
-	// rejects a larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
+	// The largest values the policy and CreateJobSystem accept for the blocking thread count and the two lane
+	// capacities. A job system allocates a ring of 64-byte jobs per lane and starts one thread per blocking thread, and
+	// a failed allocation aborts: PRISMLAB_JOB_POLICY=background=999999999 asked for 64 GB. ParseJobPolicy rejects a
+	// larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
 	constexpr u32 MAXIMUM_BLOCKING_THREAD_COUNT = 64;
 	constexpr u32 MAXIMUM_LANE_QUEUE_CAPACITY = 1u << 20;
 	// The largest per-thread queue CreateJobSystem makes (a power of two); a larger JobSystemDesc::m_QueueCapacity is
@@ -243,6 +244,11 @@ namespace jobs
 		bool m_ShouldRecordJobZones = true;
 		WorkerStartCallback m_WorkerStartCallback = nullptr; // null = workers start without a hook
 		void* m_WorkerStartUserData = nullptr;
+		// Every row of the system (queues, statistics, lanes, thread rows, fiber records) comes from it. It must be
+		// thread-safe (workers create fibers and the overflow list grows on any thread) and stay valid until
+		// DestroyJobSystem returns. A failed allocation logs and aborts, except a fiber record or stack, where the
+		// thread helps instead. Thread stacks and what std::thread allocates do not go through it.
+		core::Allocator m_Allocator = core::HeapAllocator();
 	};
 
 	// Fixed 64-byte record. `Run` receives the payload; the lambda type is erased into that one function pointer.
@@ -319,7 +325,8 @@ namespace jobs
 		JobSystem(const JobSystem&) = delete;
 		JobSystem& operator=(const JobSystem&) = delete;
 
-		std::vector<std::thread> m_WorkerThreads;
+		std::thread* m_WorkerThreads = nullptr; // [m_WorkerThreadCount] worker thread rows
+		u32 m_WorkerThreadCount = 0;
 		// m_Queues and m_ThreadStats hold m_QueueCount + 1 rows each: the main thread, every worker, and one extra queue that
 		// only CHASE_LEV_DEQUE mode uses (for threads that are neither the creator nor a worker).
 		JobQueue* m_Queues = nullptr; // [0] = main, [i] = worker i; allocated aligned, see JobSystem.cpp
@@ -344,7 +351,9 @@ namespace jobs
 		std::atomic<u32> m_WakeCounter{ 0 }; // WAIT_ON_ADDRESS: bumped by every wake; sleepers wait for it to change
 		SleepState* m_SleepState = nullptr;
 		BlockingJobQueue* m_BlockingLane = nullptr; // null in inline mode and with 0 blocking threads
-		std::vector<std::thread> m_BlockingThreads;
+		std::thread* m_BlockingThreads = nullptr; // [m_BlockingThreadCount] blocking thread rows
+		u32 m_BlockingThreadCount = 0;
+		core::Allocator m_Allocator{}; // set by CreateJobSystem from the desc
 		BackgroundJobQueue* m_BackgroundLane = nullptr; // null in inline mode and with a capacity of 0
 		OverflowLane* m_OverflowLane = nullptr; // null in inline mode (which has no rings)
 		bool m_ShouldRecordJobZones = true;
@@ -504,7 +513,7 @@ namespace jobs
 
 	inline u32 WorkerCount(const JobSystem& system)
 	{
-		return static_cast<u32>(system.m_WorkerThreads.size());
+		return system.m_WorkerThreadCount;
 	}
 
 	inline u32 ThreadCount(const JobSystem& system)
@@ -514,7 +523,7 @@ namespace jobs
 
 	inline bool IsInlineMode(const JobSystem& system)
 	{
-		return system.m_WorkerThreads.empty();
+		return system.m_WorkerThreadCount == 0;
 	}
 
 	// 0 for the main thread and for any thread that is not a worker of this system, 1..N for workers.
@@ -531,7 +540,7 @@ namespace jobs
 	// Slots a core::ScratchArenas table for this system needs: ThreadCount plus the blocking threads.
 	inline u32 ScratchSlotCount(const JobSystem& system)
 	{
-		return ThreadCount(system) + static_cast<u32>(system.m_BlockingThreads.size());
+		return ThreadCount(system) + system.m_BlockingThreadCount;
 	}
 
 	// Summed over threads; the counts are cumulative. Relaxed reads, so a call made while jobs run is a snapshot.

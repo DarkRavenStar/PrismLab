@@ -120,8 +120,10 @@ namespace render
 		material::ShaderService* m_GraphService = nullptr;
 		u64 m_GraphKey = 0;
 		bool m_UsesGraphMaterial = false;
-		std::vector<f32> m_GraphParameters; // float4 per slot of the pipeline in use
+		std::vector<f32> m_GraphParameters; // the packed constant block of the pipeline in use
+		std::vector<material::ParameterPlace> m_GraphParameterPlaces; // where each slot sits in m_GraphParameters
 		std::vector<f32> m_GraphPendingParameters; // of the newest submit
+		std::vector<material::ParameterPlace> m_GraphPendingParameterPlaces; // of m_GraphPendingParameters
 		GraphMaterialPipelines m_GraphPipelines; // the last good set; a failed rebuild leaves it in place
 		u64 m_GraphFailedBlobHash =
 			0; // blob whose pipelines could not be built, so it is not rebuilt every frame (0 = none)
@@ -155,7 +157,8 @@ namespace render
 	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl);
 
 	// ---- material graph: replaces the model's own materials with a compiled graph (Source/Material), lit by the environment.
-	// `materialHlsl` is material::EmitHlsl text (swatch entry or not), `params` its parameter block. The compile runs on the
+	// `materialHlsl` is material::EmitHlsl text (swatch entry or not), `params` one value per slot, `parameterPlaces` where
+	// the text reads each (material::PlaceParameters). The compile runs on the
 	// service's threads; the previous pipeline (or the model's own materials) keeps drawing until the new one is ready. Needs the
 	// shader directory of CreateModelViewer to contain PbrLighting.hlsli (compile_shaders.py copies it there).
 	void ViewerSetGraphMaterial(
@@ -163,7 +166,8 @@ namespace render
 		material::ShaderService& service,
 		u64 key,
 		const std::string& materialHlsl,
-		const std::vector<material::Vec4>& parameters
+		const std::vector<material::Vec4>& parameters,
+		const std::vector<material::ParameterPlace>& parameterPlaces
 	);
 	// Binds an RGBA8 image to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture); runs its own short frame.
 	bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height);

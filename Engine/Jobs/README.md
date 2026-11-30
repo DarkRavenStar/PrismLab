@@ -376,6 +376,15 @@ The isolation region was folded into `t_ThreadSlot` because a second thread-loca
 A `static_assert` in [JobSystem.cpp](JobSystem.cpp) keeps the first three whole lines, so two threads never write to one line.
 A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](BENCHMARKS.md), "Per-thread records").
 
+## Memory
+
+Every row of a job system comes from `JobSystemDesc::m_Allocator` (`core::HeapAllocator()` by default): the queues and their rings, the per-thread statistics, the lanes, the thread tables, the sleep state, and the fiber rows and records.
+The allocator must be thread-safe, because workers create fibers and the overflow list grows on any thread.
+It must stay valid until `DestroyJobSystem` returns, and everything taken from it is given back by then.
+A failed allocation logs and aborts, except a fiber record or stack: then the thread helps while it waits, as with `JobWaitType::HELP`.
+Thread stacks, fiber stacks and what `std::thread` allocates do not go through it.
+That holds when another thread than the creator destroys the system; on Windows the creator then stays a fiber (`SUSPEND_FIBER` only).
+
 ## Extending
 
 - A new parallel helper: build it on `ParallelFor` which already provides waiting, zone names and inline mode (for example `ParallelForEach` over a `std::vector`).
@@ -393,6 +402,8 @@ A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](B
 - Destroying the system drops jobs still queued: wait on your counters first.
 - Inside an `IsolationScope`, a push onto a full ring still runs the job on the submitter: only that thread may take a job of its region.
 - A full blocking or background queue still runs the job on the caller.
+- A thread in `Wait` runs other jobs, spins and yields; it never sleeps, so a long wait with nothing to run keeps a core busy.
+- Planned, not built: a wait that sleeps after spinning, jobs that start after another job finishes, and a queue for work that must run on the main thread.
 - `JobQueueType::SHARED_RING_BUFFER` cannot run jobs that submit and wait, as in recursive fork-join.
   Help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([BENCHMARKS.md](BENCHMARKS.md), "Known limits").
 - Zone names are string literals.

@@ -39,8 +39,12 @@ namespace render
 		BC4, // BC4_R_UNORM: one channel
 		ASTC_4X4, // ASTC_4x4_UNORM
 		ASTC_4X4_SRGB, // ASTC_4x4_UNORM_SRGB
+		// Small float formats of the environment lighting textures, sampled-only here (new values go at the end: the
+		// texture cache keys on the number).
+		RG16F, // R16G16_FLOAT: two channels (the BRDF table)
+		RG11B10F, // R11G11B10 unsigned float, red in the low bits: HDR colour without sign or alpha (the specular cube)
 	};
-	constexpr u32 TEXTURE_FORMAT_COUNT = static_cast<u32>(TextureFormat::ASTC_4X4_SRGB) + 1;
+	constexpr u32 TEXTURE_FORMAT_COUNT = static_cast<u32>(TextureFormat::RG11B10F) + 1;
 
 	// What happens to an attachment's contents when a render pass begins.
 	enum class LoadOp : u8
@@ -122,6 +126,8 @@ namespace render
 		detail::Compressed(TextureFormat::BC4, "BC4", detail::BC4_BYTES_PER_BLOCK, false),
 		detail::Compressed(TextureFormat::ASTC_4X4, "ASTC_4X4", detail::BC_ASTC_BYTES_PER_BLOCK, false),
 		detail::Compressed(TextureFormat::ASTC_4X4_SRGB, "ASTC_4X4_SRGB", detail::BC_ASTC_BYTES_PER_BLOCK, true),
+		detail::Uncompressed(TextureFormat::RG16F, "RG16F", 4),
+		detail::Uncompressed(TextureFormat::RG11B10F, "RG11B10F", 4),
 	};
 	static_assert(
 		sizeof TEXTURE_FORMAT_INFO / sizeof TEXTURE_FORMAT_INFO[0] == TEXTURE_FORMAT_COUNT,
@@ -176,8 +182,8 @@ namespace render
 		return GetTextureFormatInfo(format).m_Name;
 	}
 
-	// Bytes of one pixel of an uncompressed format (RGBA8: 4, RGBA16F: 8, RGBA32F: 16, D32F and R32F: 4); 0 for a
-	// block-compressed format, whose pixels have no whole byte size.
+	// Bytes of one pixel of an uncompressed format (RGBA8, D32F, R32F, RG16F and RG11B10F: 4, RGBA16F: 8, RGBA32F: 16);
+	// 0 for a block-compressed format, whose pixels have no whole byte size.
 	constexpr u32 BytesPerPixel(TextureFormat format)
 	{
 		const TextureFormatInfo& info = GetTextureFormatInfo(format);

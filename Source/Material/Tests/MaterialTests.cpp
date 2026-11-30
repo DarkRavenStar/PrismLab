@@ -373,6 +373,57 @@ TEST_CASE("ParameterEditNeedsNoRecompile")
 	CHECK(IsNearlyEqual(surface.m_BaseColor.y, 0.8f + 0.2f * fresnel));
 }
 
+TEST_CASE("ParametersPackByConstantBufferRows")
+{
+	const auto appendParameter = [](Ir& ir, ValueType type, const Vec4& value)
+	{
+		ir.m_Parameters.push_back(value);
+		AppendInstruction(ir, Op::PARAMETER, type, {}, static_cast<u32>(ir.m_Parameters.size() - 1), {});
+	};
+	Ir ir;
+	appendParameter(ir, ValueType::F1, { 1.0f, 0.0f, 0.0f, 0.0f });
+	appendParameter(ir, ValueType::F3, { 2.0f, 3.0f, 4.0f, 0.0f });
+	appendParameter(ir, ValueType::F1, { 5.0f, 0.0f, 0.0f, 0.0f });
+
+	const std::vector<ParameterPlace> places = PlaceParameters(ir);
+	REQUIRE(places.size() == 3);
+	CHECK(places[0].m_FirstFloat == 0u);
+	CHECK(places[1].m_FirstFloat == 1u);
+	CHECK(places[2].m_FirstFloat == 4u);
+	CHECK(ParameterRowCount(places) == 2u);
+	std::vector<f32> block = PackParameterBlock(places, ir.m_Parameters);
+	const std::vector<f32> packed = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.0f, 0.0f, 0.0f };
+	CHECK(block == packed);
+	const std::string hlsl = EmitHlsl(ir);
+	CHECK(hlsl.find("float4 g_MaterialParams[2];") != std::string::npos);
+	CHECK(hlsl.find("float v0 = g_MaterialParams[0].x;") != std::string::npos);
+	CHECK(hlsl.find("float3 v1 = g_MaterialParams[0].yzw;") != std::string::npos);
+	CHECK(hlsl.find("float v2 = g_MaterialParams[1].x;") != std::string::npos);
+
+	// An edit stays inside the slot's own components, whatever the value holds beyond them.
+	WriteParameter(block, places[0], { 9.0f, 9.0f, 9.0f, 9.0f });
+	const std::vector<f32> edited = { 9.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.0f, 0.0f, 0.0f };
+	CHECK(block == edited);
+	const Vec4 middle = ReadParameter(block, places[1]);
+	CHECK(middle.x == 2.0f);
+	CHECK(middle.z == 4.0f);
+	CHECK(middle.w == 0.0f);
+
+	// A value that does not fit in the rest of a row starts the next one; a whole row is read without a swizzle.
+	Ir straddling;
+	appendParameter(straddling, ValueType::F3, {});
+	appendParameter(straddling, ValueType::F2, {});
+	appendParameter(straddling, ValueType::F4, {});
+	const std::vector<ParameterPlace> straddlingPlaces = PlaceParameters(straddling);
+	CHECK(straddlingPlaces[1].m_FirstFloat == 4u);
+	CHECK(straddlingPlaces[2].m_FirstFloat == 8u);
+	CHECK(ParameterRowCount(straddlingPlaces) == 3u);
+	CHECK(EmitHlsl(straddling).find("float4 v2 = g_MaterialParams[2];") != std::string::npos);
+
+	CHECK(ParameterRowCount(PlaceParameters(Ir{})) == 1u);
+	CHECK(PackParameterBlock({}, {}).size() == PARAMETER_ROW_FLOATS);
+}
+
 TEST_CASE("SourceMappingPointsAtNodes")
 {
 	Fixture f;

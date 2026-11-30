@@ -18,6 +18,7 @@
 
 #include <climits>  // any C library header: defines __GLIBC__ on glibc, which the choice below reads
 
+#include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 
 #define JOBS_FIBER_BACKEND_NONE 0
@@ -55,14 +56,26 @@ namespace jobs::fiber
 	using FiberEntry = void (*)(void* argument);
 
 #if JOBS_HAS_FIBERS
-	// Makes the calling thread a fiber (if it is not one already) and returns its context. Pair with ReleaseThreadFiber
-	// on the same thread. Null when the thread cannot become a fiber.
-	[[nodiscard]] FiberContext* AcquireThreadFiber();
-	// Turns the thread back into a plain thread if AcquireThreadFiber converted it, and frees the context.
+	// Makes the calling thread a fiber (if it is not one already) and returns its context, a record from `allocator`.
+	// Pair with ReleaseThreadFiber on the same thread. Null when the thread cannot become a fiber or the record cannot
+	// be allocated.
+	[[nodiscard]] FiberContext* AcquireThreadFiber(core::Allocator allocator);
+	// Turns the thread back into a plain thread if AcquireThreadFiber converted it, and gives the record back to its
+	// allocator.
 	void ReleaseThreadFiber(FiberContext* context);
+	// For the context of a thread that is not the caller: gives the record back to its allocator and leaves that thread
+	// as it is (on Windows it stays a fiber, which needs nothing from the record).
+	void FreeThreadFiberRecord(FiberContext* context);
 	// A new fiber with `stackSize` bytes of stack (address space; pages are committed as the stack grows). It first
-	// runs when something switches to it. Returns null when the stack cannot be allocated.
-	[[nodiscard]] FiberContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument);
+	// runs when something switches to it. The record comes from `allocator`, the stack from the operating system.
+	// Returns null when either cannot be allocated.
+	[[nodiscard]] FiberContext* CreateFiberContext
+	(
+		core::Allocator allocator,
+		u32 stackSize,
+		FiberEntry entry,
+		void* argument
+	);
 	// Frees a fiber that is not running.
 	void DestroyFiberContext(FiberContext* context);
 	// Suspends `from` (the fiber running on this thread) and runs `to` on this thread; returns when something switches

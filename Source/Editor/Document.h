@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Material/Ir.h"
 #include "Ui/GraphView.h"
 #include "Ui/Inspector.h"
 
@@ -32,7 +33,8 @@ namespace editor
 	struct NodeType;
 
 	// Result of compiling the document as a material (material documents only). The renderer consumes it: m_Hlsl is the
-	// self-contained text of Source/Material (EvaluateMaterial), m_Parameters the constant buffer (float4 per slot).
+	// self-contained text of Source/Material (EvaluateMaterial), m_Parameters one float4 per slot, m_ParameterPlaces where
+	// the text reads each slot in its constant buffer.
 	struct MaterialResult
 	{
 		u64 m_Version =
@@ -45,6 +47,7 @@ namespace editor
 		f32 m_CompileMs = 0.0f;
 		std::string m_Hlsl;
 		std::vector<f32> m_Parameters; // 4 floats per slot
+		std::vector<material::ParameterPlace> m_ParameterPlaces; // one per slot, belongs to m_Hlsl
 		f32 m_BaseColor[3] = {}; // CPU interpreter, centre of the surface (placeholder viewport, tests)
 		f32 m_Metalness = 0.0f;
 		f32 m_Roughness = 0.0f;

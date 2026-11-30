@@ -339,7 +339,7 @@ namespace editor
 			std::size_t at = 0;
 			auto read = [&](void* data, std::size_t size)
 			{
-				if (at + size > bytes.size())
+				if (size > bytes.size() - at)
 				{
 					return false;
 				}
@@ -352,25 +352,34 @@ namespace editor
 			{
 				return false;
 			}
-			frames.resize(count);
-			titles.resize(count);
-			for (ui::FrameRow& frame : frames)
+
+			// Every frame takes a row and a title length at least, so a larger count cannot be true.
+			if (count > (bytes.size() - at) / (sizeof(ui::FrameRow) + sizeof(u32)))
+			{
+				return false;
+			}
+			std::vector<ui::FrameRow> decodedFrames(count);
+			std::vector<std::string> decodedTitles(count);
+			for (ui::FrameRow& frame : decodedFrames)
 			{
 				if (!read(&frame, sizeof(frame)))
 				{
 					return false;
 				}
 			}
-			for (std::string& title : titles)
+
+			for (std::string& title : decodedTitles)
 			{
 				u32 length = 0;
-				if (!read(&length, sizeof(length)) || at + length > bytes.size())
+				if (!read(&length, sizeof(length)) || length > bytes.size() - at)
 				{
 					return false;
 				}
 				title.assign(reinterpret_cast<const char*>(bytes.data() + at), length);
 				at += length;
 			}
+			frames = std::move(decodedFrames);
+			titles = std::move(decodedTitles);
 			return true;
 		}
 	} // namespace
@@ -411,8 +420,16 @@ namespace editor
 			}
 			ui::NodeRow& row = sidecar.m_Nodes[change.m_TargetIndex];
 			NodeSettings settings = ReadNodeSettings(row);
-			const undo::UndoError error = undo::ApplyFieldChange(&settings, history, change, direction);
-			WriteNodeSettings(row, settings);
+			const undo::PatchTarget target =
+			{
+				.m_Object = &settings,
+				.m_Size = sizeof(NodeSettings),
+			};
+			const undo::UndoError error = undo::ApplyFieldChange(target, history, change, direction);
+			if (error == undo::UndoError::NONE)
+			{
+				WriteNodeSettings(row, settings);
+			}
 			return error;
 		}
 		case GraphDocumentOp::FRAMES:

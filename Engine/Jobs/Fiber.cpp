@@ -1,6 +1,6 @@
 // Engine/Jobs/Fiber.cpp
 // Backends of Fiber.h: Windows fibers, a hand-written x86-64 / AArch64 switch, or glibc ucontext (JOBS_FIBER_BACKEND).
-// Paradigm: DOD. Free functions over one heap record per fiber.
+// Paradigm: DOD. Free functions over one record per fiber, taken from the caller's allocator.
 #include "Fiber.h"
 
 #if JOBS_HAS_FIBERS
@@ -78,6 +78,7 @@ namespace jobs::fiber
 {
 	struct FiberContext
 	{
+		core::Allocator m_Allocator{}; // the record came from it and goes back to it
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		void* m_Handle = nullptr; // fiber handle from ConvertThreadToFiber / CreateFiberEx / GetCurrentFiber
 		bool m_IsConvertedThread = false; // AcquireThreadFiber converted the thread: release converts it back
@@ -92,9 +93,15 @@ namespace jobs::fiber
 		void* m_Argument = nullptr;
 	};
 
-	FiberContext* AcquireThreadFiber()
+	FiberContext* AcquireThreadFiber(core::Allocator allocator)
 	{
-		FiberContext* context = new FiberContext;
+		FiberContext* context = core::Create<FiberContext>(allocator);
+		if (context == nullptr)
+		{
+			return nullptr;
+		}
+
+		context->m_Allocator = allocator;
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		if (IsThreadAFiber())
 		{
@@ -108,7 +115,7 @@ namespace jobs::fiber
 		}
 		if (context->m_Handle == nullptr)
 		{
-			delete context;
+			core::Destroy(context->m_Allocator, context);
 			return nullptr;
 		}
 #endif
@@ -124,12 +131,23 @@ namespace jobs::fiber
 			ConvertFiberToThread();
 		}
 #endif
-		delete context;
+		core::Destroy(context->m_Allocator, context);
 	}
 
-	FiberContext* CreateFiberContext(u32 stackSize, FiberEntry entry, void* argument)
+	void FreeThreadFiberRecord(FiberContext* context)
 	{
-		FiberContext* context = new FiberContext;
+		core::Destroy(context->m_Allocator, context);
+	}
+
+	FiberContext* CreateFiberContext(core::Allocator allocator, u32 stackSize, FiberEntry entry, void* argument)
+	{
+		FiberContext* context = core::Create<FiberContext>(allocator);
+		if (context == nullptr)
+		{
+			return nullptr;
+		}
+
+		context->m_Allocator = allocator;
 		context->m_Entry = entry;
 		context->m_Argument = argument;
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
@@ -137,13 +155,13 @@ namespace jobs::fiber
 		context->m_Handle = CreateFiberEx(0, stackSize, FIBER_FLAG_FLOAT_SWITCH, RunFiberEntry, context);
 		if (context->m_Handle == nullptr)
 		{
-			delete context;
+			core::Destroy(context->m_Allocator, context);
 			return nullptr;
 		}
 #elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
 		if (!core::MapGuardedMemory(stackSize, STACK_GUARD_PAGE_COUNT, context->m_StackMapping))
 		{
-			delete context;
+			core::Destroy(context->m_Allocator, context);
 			return nullptr;
 		}
 		// Build the frame JobsFiberSwitch pops, so that the first switch to this fiber "returns" into the trampoline
@@ -169,13 +187,13 @@ namespace jobs::fiber
 #else
 		if (!core::MapGuardedMemory(stackSize, STACK_GUARD_PAGE_COUNT, context->m_StackMapping))
 		{
-			delete context;
+			core::Destroy(context->m_Allocator, context);
 			return nullptr;
 		}
 		if (getcontext(&context->m_Context) != 0)
 		{
 			core::UnmapGuardedMemory(context->m_StackMapping);
-			delete context;
+			core::Destroy(context->m_Allocator, context);
 			return nullptr;
 		}
 		context->m_Context.uc_stack.ss_sp = context->m_StackMapping.m_Usable;
@@ -201,7 +219,7 @@ namespace jobs::fiber
 #else
 		core::UnmapGuardedMemory(context->m_StackMapping); // empty for a thread fiber
 #endif
-		delete context;
+		core::Destroy(context->m_Allocator, context);
 	}
 
 	void SwitchFiber(FiberContext* from, FiberContext* to)

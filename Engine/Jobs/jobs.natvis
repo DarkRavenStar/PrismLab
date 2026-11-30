@@ -132,8 +132,8 @@
       <Item Name="wake">m_WakeType</Item>
       <Item Name="system id">m_SystemId</Item>
       <Item Name="quitting">m_ShouldQuit</Item>
-      <Item Name="worker threads">m_WorkerThreads</Item>
-      <Item Name="blocking threads">m_BlockingThreads</Item>
+      <Item Name="worker threads" Condition="m_WorkerThreadCount != 0">m_WorkerThreads,[m_WorkerThreadCount]</Item>
+      <Item Name="blocking threads" Condition="m_BlockingThreadCount != 0">m_BlockingThreads,[m_BlockingThreadCount]</Item>
     </Expand>
   </Type>
 

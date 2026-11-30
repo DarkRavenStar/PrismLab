@@ -207,7 +207,8 @@ namespace
 				*gpu.m_ShaderService,
 				material->m_Version,
 				material->m_Hlsl,
-				parameters
+				parameters,
+				material->m_ParameterPlaces
 			);
 			gpu.m_GraphVersion = material->m_Version;
 			gpu.m_GraphParameters = material->m_Parameters;

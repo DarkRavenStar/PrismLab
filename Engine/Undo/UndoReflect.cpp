@@ -162,6 +162,27 @@ namespace undo
 		}
 	}
 
+	bool IsPayloadValidForField(const reflect::FieldInfo& field, PayloadEncoding encoding, u64 size)
+	{
+		if (field.m_Type == nullptr)
+		{
+			return false;
+		}
+
+		switch (encoding)
+		{
+		case PayloadEncoding::BYTES:
+			return IsFieldTriviallyCopyable(field) && size <= static_cast<u64>(field.m_ElementSize) * field.m_Count;
+		case PayloadEncoding::STRING:
+			return field.m_Container == reflect::ContainerType::NONE &&
+				field.m_Type->m_Type == reflect::TypeCode::STRING;
+		case PayloadEncoding::VECTOR:
+			return field.m_Container == reflect::ContainerType::VECTOR && field.m_VectorOperations != nullptr &&
+				IsTriviallyCopyable(*field.m_Type) && size % field.m_VectorOperations->m_ElementSize == 0;
+		}
+		return false;
+	}
+
 	RecordedDiff RecordReflectedDiff(
 		UndoHistory& history,
 		const ChangeDomain* domain,

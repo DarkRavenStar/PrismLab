@@ -55,6 +55,10 @@ namespace render
 				return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM;
 			case TextureFormat::ASTC_4X4_SRGB:
 				return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB;
+			case TextureFormat::RG16F:
+				return SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+			case TextureFormat::RG11B10F:
+				return SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT;
 			case TextureFormat::NONE:
 				break;
 			}

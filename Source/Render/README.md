@@ -283,7 +283,7 @@ preview.m_Context = { .m_Jobs = &jobSystem };
 const editor::MaterialResult* m = workspace.m_Document->Material();
 if (m && m->m_Version != 0)
 {
-    SDL_Texture* t = render::UpdateEditorPreview(preview, renderer, { .m_Version = m->m_Version, .m_Hlsl = &m->m_Hlsl, .m_Parameters = &m->m_Parameters });
+    SDL_Texture* t = render::UpdateEditorPreview(preview, renderer, { .m_Version = m->m_Version, .m_Hlsl = &m->m_Hlsl, .m_Parameters = &m->m_Parameters, .m_ParameterPlaces = &m->m_ParameterPlaces });
     slot.m_TextureId = reinterpret_cast<u64>(t);
     slot.m_Width = slot.m_Height = render::EDITOR_PREVIEW_SIZE;
 }
@@ -389,6 +389,7 @@ The models the tests use and their licences, taken from each model's own README 
 A `ModelAsset` (glTF or the built-in material grid) drawn with metallic-roughness PBR and image based lighting, orbit camera, offscreen.
 `Ibl.h` builds the lighting on the CPU, deterministically, so D3D12 and Vulkan get the same bytes.
 It makes 9 spherical-harmonics coefficients for diffuse, a GGX-prefiltered specular cube with one roughness per mip and importance sampling, and the split-sum BRDF table.
+The viewer uploads the cube as RG11B10F (red, green and blue, no sign, negative values become 0) and the table as RG16F, 4 bytes per texel each (`PackRg11B10`, `FloatToHalf`).
 The environment is the procedural sky or an equirectangular Radiance `.hdr` image.
 OpenEXR files load through tinyexr ([thirdparty/tinyexr](../../thirdparty/tinyexr/README.md), `DecodeExrImage`), but only with the compressions tinyexr knows: none, RLE, ZIP and PIZ.
 An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header.
@@ -419,7 +420,7 @@ The golden is a 7 x 5 grid of spheres in the procedural sky, with roughness alon
 CTest `prismlab_render_viewer_golden_<backend>` checks every backend against one stored image within a tolerance.
 Screenshots of real models: [WaterBottle](../../docs/screenshots/render_viewer_waterbottle.png), [FlightHelmet](../../docs/screenshots/render_viewer_flighthelmet.png), the grid [render_viewer_material_grid.png](../../docs/screenshots/render_viewer_material_grid.png).
 The viewer can show a material graph.
-`ViewerSetGraphMaterial(viewer, service, key, materialHlsl, params)` compiles the generated surface from `material::EmitHlsl` together with [Shaders/PbrLighting.hlsli](Shaders/PbrLighting.hlsli).
+`ViewerSetGraphMaterial(viewer, service, key, materialHlsl, params, parameterPlaces)` compiles the generated surface from `material::EmitHlsl` together with [Shaders/PbrLighting.hlsli](Shaders/PbrLighting.hlsli).
 The result is one pixel shader, `PSGraph`, built on the shader service's threads.
 `ViewerUseGraphMaterial` switches the draw to it.
 An edit builds its pipelines beside the ones in use and swaps only when all of them exist ([GraphMaterialPipelines.h](GraphMaterialPipelines.h)).
@@ -699,7 +700,9 @@ A set the recording frame has bound is never freed or rewritten before the GPU h
 It binds a stage's resource set again only when a bound handle or the pipeline changes, a bound resource is destroyed, or a new pass or command buffer begins.
 A uniform push is a copy into a per-frame ring plus a dynamic offset.
 When a frame's pushes do not fit, the ring grows ([FrameDataRing.h](FrameDataRing.h): doubled up to `MAX_FRAME_DATA_RING_BYTES`) and stays that large: the slots keep their offsets and data, the sets over the ring are written anew, and the old ring goes after the frame's wait.
-If it cannot grow, the push is logged and the draws and dispatches that would read its slot are skipped.
+If it cannot grow, it is replaced by a fresh ring of the same size with every stage's slot data packed at its start.
+A frame does that at most `MAX_FRAME_DATA_ROLLOVERS` times, because each replaced ring is held until the frame's wait.
+Only when that fails too is the push logged, the draws and dispatches that would read the slot skipped, and `EndFrame` false.
 Compute storage textures rest in the `GENERAL` layout on native Vulkan.
 These are the textures with `TextureDesc::m_IsComputeWritable`, such as the Hi-Z levels.
 Compute writes them and later passes sample them without a transition.
@@ -821,7 +824,7 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 | `prismlab_render_golden_vulkan_without_<tier>`, `prismlab_render_gpu_cull_vulkan_without_<tier>`, `prismlab_render_occlusion_vulkan_without_<tier>`, `prismlab_render_viewer_{lights,alpha,coat}_golden_vulkan_without_all` | native Vulkan with one tier (or all) forced off gives the same image, the same culling result and the same occlusion result | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_caps_vulkan` | the capability report of the native backend prints | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_executor_tests` | [Tests/FrameGraphExecutorTests.cpp](Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported; [Tests/ViewerPictureHashTests.cpp](Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format | host-free, apps build |
-| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it once, keeps the data pushed before, and a dispatch recorded before the growth still reads its constants; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it, then rolls over at the same size when needed, keeps every stage slot and makes an earlier dispatch read its constants; a push that cannot fit after rollover is logged, its draws and dispatches are skipped, and `EndFrame` returns false; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_stress_bench` | the stress path runs end to end | any machine |
 
 Manual test: run `prismlab_render --preview out.png` on each backend and look at the image.
@@ -837,5 +840,26 @@ The renderer has these limits:
 - GPU-driven culling is opt-in (`Renderer::m_CullMode`), not the default. A scene with more than `MAX_CULL_ROWS` instance rows (4194240) is culled on the CPU.
 - Placed-resource aliasing exists only on native Vulkan. SDL GPU has pool reuse.
 - The native backend renders offscreen only, with no swapchain yet. By default its barriers are full memory barriers at pass boundaries; the planned transitions above are behind a switch.
+- The editor creates a separate GPU device for the model viewer, the stress view and the material preview, and shows their pictures by reading them back to the CPU.
+- Native Vulkan and SDL GPU share one device file that branches on the backend call by call.
+- Textures are compressed on the CPU.
+- A rollover of the frame-data ring does not submit the recorded work, so each replaced ring stays allocated until the frame ends.
+- The model viewer stores texture coordinates as half floats: from 32 upwards the step is 1/32 of a texture repeat or coarser, so widely tiled textures shift.
+- The model viewer draws opaque surfaces front to back, single-sided before double-sided; what the extra material binds of that order cost is not measured.
+
 Android: `render_core` and `render_gpu` compile.
 `tools/android.py render` runs `prismlab_render` and its shaders on the device as a render-only APK (see [PLATFORM_STATUS.md](../../docs/PLATFORM_STATUS.md)).
+
+### Planned work
+
+These are not built yet:
+
+- Two frames in flight, so the CPU no longer waits for the GPU every frame.
+- One GPU device and one shader service for the whole editor.
+- Planned barriers on by default on native Vulkan, once the CPU time is shown to stay within 5 % ([BENCHMARKS.md](BENCHMARKS.md), "Planned barriers").
+- One draw path: the model viewer as passes of the shared renderer.
+- One backend function table in place of the per-call Vulkan and SDL GPU branches.
+- Texture encoders on GPU compute, if measurements show a need.
+- A frame-data ring rollover that submits, waits and reuses the ring.
+- Full-precision texture coordinates for models whose coordinates are large.
+- The opaque draw order measured against grouping by material.

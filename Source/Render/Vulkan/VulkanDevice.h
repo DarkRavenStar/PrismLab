@@ -37,6 +37,8 @@ namespace render
 		// Uniform pushes of one frame: the frame-data ring at creation, and the size it never grows beyond.
 		constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u;
 		constexpr u32 MAX_FRAME_DATA_RING_BYTES = 256u * 1024u * 1024u;
+		// Rollovers of one frame. Each replaced ring is held until the frame's wait, so this bounds what a frame holds.
+		constexpr u32 MAX_FRAME_DATA_ROLLOVERS = 2;
 		constexpr u32 UNIFORM_SECTION_BYTES = 4096; // range of each dynamic uniform descriptor (the size SDL GPU uses)
 		constexpr u32 CACHED_DESCRIPTOR_SETS = 4096; // rows of the resource-set cache
 		constexpr u32 FRAME_DESCRIPTOR_SETS = 4096; // sets of each pool for sets that live one frame
@@ -191,7 +193,8 @@ namespace render
 		};
 
 		// The buffer uniform pushes are bumped into (persistently mapped, written by the CPU) and the pool of the uniform-only
-		// sets that point at it. A larger ring replaces all of it (GrowFrameDataRing).
+		// sets that point at it. Another ring replaces all of it: a larger one (GrowFrameDataRing) or, when it cannot grow, a
+		// fresh one of the same size (RollOverFrameDataRing).
 		struct FrameDataRing
 		{
 			VkBuffer m_Buffer = VK_NULL_HANDLE;
@@ -278,6 +281,8 @@ namespace render
 			// Frame data: uniform pushes, bump-allocated, host-visible, read through dynamic uniform descriptors.
 			FrameDataRing m_FrameData;
 			u32 m_FrameDataOffset = 0; // bytes the open frame has used
+			u32 m_FrameDataRolloverCount = 0; // of the open frame, at most MAX_FRAME_DATA_ROLLOVERS
+			bool m_HasLostFrameData = false; // a push found no room after growth and rollover, so EndFrame returns false
 			u32 m_UniformAlignment = 256;
 
 			// Upload ring (Device::m_UploadRingMemory points into it).
@@ -383,6 +388,10 @@ namespace render
 		// False, with the old ring still in place, when that is more than MAX_FRAME_DATA_RING_BYTES or a Vulkan object cannot
 		// be created.
 		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes);
+		// The same replacement at the current capacity, with every stage's slots packed at the new ring's start: the way on
+		// when the ring cannot grow. False, with the old ring still in place, when the frame has had
+		// MAX_FRAME_DATA_ROLLOVERS, a Vulkan object cannot be created or the slots do not fit.
+		bool RollOverFrameDataRing(VulkanDevice& vk);
 		VkFormat ToVulkanFormat(TextureFormat format);
 		// The image create info CreateVulkanTexture would use (aliasing: memory requirements of a texture before placing it).
 		VkImageCreateInfo MakeImageInfo(const VulkanDevice& vk, const TextureDesc& desc);

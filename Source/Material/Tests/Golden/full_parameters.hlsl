@@ -44,7 +44,7 @@ float prism_fresnel_schlick(float ior, float3 n, float3 v)
 
 cbuffer MaterialParams : register(b0, space3)
 {
-    float4 g_MaterialParams[14];
+    float4 g_MaterialParams[5];
 };
 
 MaterialSurface EvaluateMaterial(MaterialInputs input)
@@ -52,32 +52,32 @@ MaterialSurface EvaluateMaterial(MaterialInputs input)
     float2 v0 = input.uv;
     float v1 = g_MaterialParams[0].x;
     float3 v2 = prism_checker(v0, v1);
-    float v3 = g_MaterialParams[1].x;
+    float v3 = g_MaterialParams[0].y;
     float3 v4 = input.normal;
     float3 v5 = input.view;
     float v6 = prism_fresnel_schlick(v3, v4, v5);
-    float3 v7 = g_MaterialParams[2].xyz;
+    float3 v7 = g_MaterialParams[1].xyz;
     float3 v8 = lerp(v2, v7, v6);
-    float v9 = g_MaterialParams[3].x;
-    float v10 = g_MaterialParams[4].x;
+    float v9 = g_MaterialParams[1].w;
+    float v10 = g_MaterialParams[2].x;
     float v11 = prism_div(v9, v10);
-    float v12 = g_MaterialParams[5].x;
-    float v13 = g_MaterialParams[6].x;
+    float v12 = g_MaterialParams[2].y;
+    float v13 = g_MaterialParams[2].z;
     float v14 = prism_pow(v12, v13);
-    float v15 = g_MaterialParams[7].x;
+    float v15 = g_MaterialParams[2].w;
     float v16 = v14 + v15;
     float v17 = saturate(v16);
-    float v18 = g_MaterialParams[8].x;
-    float v19 = g_MaterialParams[9].x;
-    float v20 = g_MaterialParams[10].x;
+    float v18 = g_MaterialParams[3].x;
+    float v19 = g_MaterialParams[3].y;
+    float v20 = g_MaterialParams[3].z;
     float3 v21 = float3(v18, v19, v20);
     float3 v22 = prism_normalize(v21);
     float v23 = v22.x;
     float v24 = dot(v4, v5);
-    float v25 = g_MaterialParams[11].x;
+    float v25 = g_MaterialParams[3].w;
     float3 v26 = float3(v23, v24, v25);
-    float v27 = g_MaterialParams[12].x;
-    float v28 = g_MaterialParams[13].x;
+    float v27 = g_MaterialParams[4].x;
+    float v28 = g_MaterialParams[4].y;
     MaterialSurface v29;
     v29.base_color = v8;
     v29.base_metalness = v11;

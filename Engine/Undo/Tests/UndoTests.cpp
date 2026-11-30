@@ -118,7 +118,7 @@ TEST_CASE("UndoAfterEditKeepsTheOldBranch")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	CHECK(undo::StepCount(history) == 5); // root + 4 steps: nothing was thrown away
 	CHECK((history.m_Current == 4 && counter.m_Value == 40));
@@ -133,7 +133,7 @@ TEST_CASE("RedoFollowsTheBranchYouCameFrom")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
 	CHECK(counter.m_Value == 20);
@@ -156,7 +156,7 @@ TEST_CASE("ADroppedStepLeavesTheRedoBranchAsItWas")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	// Leave Redo at state 2 pointing at the older branch (step 3), not the newest one.
 	REQUIRE(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
@@ -176,7 +176,7 @@ TEST_CASE("JumpAcrossBranchesEqualsReplaying")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	const i32 expected[] = { 0, 10, 20, 30, 40 };
 	const u32 order[] = { 3, 0, 4, 1, 3, 4, 2 };
@@ -193,7 +193,7 @@ TEST_CASE("EarlierAndLaterWalkCreationOrder")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	REQUIRE(undo::Earlier(history, bindings, 1) == undo::UndoError::NONE); // g-: 4 -> 3, another branch
 	CHECK((history.m_Current == 3 && counter.m_Value == 30));
@@ -211,7 +211,7 @@ TEST_CASE("JumpToTimeFindsTheNewestStepAtThatTime")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	// The rows are plain data: give the steps known times (seconds apart) instead of waiting.
 	const u64 times[] = { 0, 1000, 2000, 3000, 4000 };
@@ -231,7 +231,7 @@ TEST_CASE("CoalescingMergesOneDragIntoOneStep")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	constexpr u64 DRAG_KEY = 7;
 	for (i32 value = 1; value <= 50; ++value)
 	{
@@ -260,7 +260,7 @@ TEST_CASE("CoalescingTakesNewBytesOfAnotherSize")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	undo_test::Material material;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &material } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, material, &MaterialType()) };
 	const reflect::FieldInfo* name = reflect::FindField(MaterialType(), "m_Name");
 	REQUIRE(name != nullptr);
 	constexpr u64 TYPING_KEY = 3;
@@ -283,7 +283,7 @@ TEST_CASE("CancellingAReopenedStepPutsItsMergedChangesBack")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	undo_test::Material material;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &material } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, material, &MaterialType()) };
 	const reflect::FieldInfo* name = reflect::FindField(MaterialType(), "m_Name");
 	const reflect::FieldInfo* roughness = reflect::FindField(MaterialType(), "m_Roughness");
 	REQUIRE((name != nullptr && roughness != nullptr));
@@ -337,7 +337,7 @@ TEST_CASE("EmptyStepsAndCancelLeaveNoStep")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &COUNTED_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
 	undo::BeginStep(history, "Nothing");
 	CHECK(undo::EndStep(history) == undo::UndoError::NONE);
 	CHECK((undo::StepCount(history) == 1 && !undo::CanUndo(history)));
@@ -382,7 +382,7 @@ TEST_CASE("SavedStateMakesModified")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	CHECK(!undo::IsModified(history));
 	SetValue(history, counter, 1, "One");
 	CHECK(undo::IsModified(history));
@@ -398,7 +398,7 @@ TEST_CASE("ClearHistoryReleasesEveryChange")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &COUNTED_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
 	for (i32 value = 1; value <= 3; ++value)
 	{
 		undo::ChangeDesc desc;
@@ -423,7 +423,11 @@ TEST_CASE("PruneDropsTheOldestStatesAndOtherBranchesOfTheOldRoot")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &COUNTED_FIELDS, &counter }, { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] =
+	{
+		undo::BindObject(&COUNTED_FIELDS, counter),
+		undo::BindObject(&undo::OBJECT_FIELDS, counter),
+	};
 	// 0 -> 1 -> 2 -> 3, and a branch 0 -> 4 made from the root after undoing everything.
 	SetValue(history, counter, 10, "one");
 	SetValue(history, counter, 20, "two");
@@ -469,7 +473,7 @@ TEST_CASE("PruneReleasesTheForgottenChangesAndKeepsTheRedoSide")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &COUNTED_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
 	for (i32 value = 1; value <= 5; ++value)
 	{
 		undo::ChangeDesc desc;
@@ -501,7 +505,7 @@ TEST_CASE("PruneNeverDropsBelowTheCurrentState")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	for (i32 value = 1; value <= 6; ++value)
 	{
 		SetValue(history, counter, value, "step");
@@ -518,7 +522,7 @@ TEST_CASE("RecordingKeepsWorkingAfterPrune")
 {
 	undo::UndoHistory history = undo::CreateHistory(3);
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	for (i32 value = 1; value <= 20; ++value)
 	{
 		SetValue(history, counter, value, "step");
@@ -537,7 +541,7 @@ TEST_CASE("AStepIdNamesTheSameStateAfterPruningAndClearing")
 {
 	undo::UndoHistory history = undo::CreateHistory(3);
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	SetValue(history, counter, 1, "first");
 	const u32 firstId = history.m_Steps[history.m_Current].m_Id;
 	SetValue(history, counter, 2, "second");
@@ -564,7 +568,7 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	undo::MarkSaved(history);
 	undo::SetStepLimit(history, 50);
@@ -604,7 +608,7 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 	// The restarted program has the document in its saved state (40); the loaded tree walks both branches.
 	Counter restarted;
 	restarted.m_Value = 40;
-	const undo::DomainBinding restartedBindings[] = { { &undo::OBJECT_FIELDS, &restarted } };
+	const undo::DomainBinding restartedBindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, restarted) };
 	REQUIRE(undo::JumpToStep(loaded, restartedBindings, 3) == undo::UndoError::NONE);
 	CHECK(restarted.m_Value == 30);
 	REQUIRE(undo::JumpToStep(loaded, restartedBindings, 0) == undo::UndoError::NONE);
@@ -617,7 +621,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
 	undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 11 };
@@ -695,7 +699,7 @@ TEST_CASE("SavedHistoryRefusesAFileWithOneChangedByte")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
 	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 11 };
@@ -736,7 +740,7 @@ TEST_CASE("ReflectedDiffRoundTripsEveryFieldKind")
 	CHECK((
 		history.m_Changes[0].m_ValueType != nullptr && std::strcmp(history.m_Changes[0].m_ValueType->m_Name, "f32") == 0
 	));
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &material } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, material, &MaterialType()) };
 	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
 	CHECK(SameMaterial(material, before));
 	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
@@ -805,7 +809,7 @@ TEST_CASE("HistoryRowsGiveEachBranchAColumn")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	BuildBranchedHistory(history, counter, bindings);
 	undo::MarkSaved(history);
 	std::vector<undo::HistoryRow> rows;
@@ -825,7 +829,7 @@ TEST_CASE("HistoryRowsKeepTheOldestChildInItsParentsColumn")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	// Three branches from the root (steps 1, 2, 3), then a second step on the middle one.
 	for (i32 branch = 0; branch < 3; ++branch)
 	{
@@ -849,7 +853,7 @@ TEST_CASE("HistoryRowsAreBuiltAgainOnlyAfterAChange")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	undo::HistoryLayout layout;
 	CHECK(undo::RefreshHistoryRows(history, layout));
 	CHECK(!undo::RefreshHistoryRows(history, layout));
@@ -929,7 +933,7 @@ TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
 		CHECK(loaded.m_Changes[i].m_Field == history.m_Changes[i].m_Field);
 	}
 	undo_test::Material restarted = after;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &restarted } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, restarted, &MaterialType()) };
 	REQUIRE(undo::Undo(loaded, bindings) == undo::UndoError::NONE);
 	CHECK(SameMaterial(restarted, before));
 	REQUIRE(undo::Redo(loaded, bindings) == undo::UndoError::NONE);
@@ -937,6 +941,12 @@ TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
 	// A vector payload that is not whole elements is refused by the reader and by the apply: writing it would run past
 	// the end of the resized vector.
 	undo::UndoHistory damaged = history;
+	const undo::PatchTarget target =
+	{
+		.m_Object = &restarted,
+		.m_Size = sizeof(restarted),
+		.m_Type = &MaterialType(),
+	};
 	for (undo::UndoChange& change : damaged.m_Changes)
 	{
 		if (change.m_Encoding == undo::PayloadEncoding::VECTOR)
@@ -944,7 +954,7 @@ TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
 			change.m_NewSize -= 1;
 			CHECK
 			(
-				undo::ApplyFieldChange(&restarted, damaged, change, undo::ApplyDirection::APPLY) ==
+				undo::ApplyFieldChange(target, damaged, change, undo::ApplyDirection::APPLY) ==
 				undo::UndoError::APPLY_FAILED
 			);
 		}
@@ -956,4 +966,165 @@ TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
 	// Without the registry the types cannot be named: the write refuses instead of saving pointers.
 	context.m_Registry = nullptr;
 	CHECK(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::UNKNOWN_TYPE);
+}
+
+// A loaded change is written back from its field's description, so the reader refuses a payload the field cannot take.
+TEST_CASE("SavedHistoryRefusesAPayloadThatDoesNotSuitItsField")
+{
+	const reflect::FieldInfo* const roughness = reflect::FindField(MaterialType(), "m_Roughness");
+	const reflect::FieldInfo* const tags = reflect::FindField(MaterialType(), "m_Tags");
+	REQUIRE((roughness != nullptr && tags != nullptr));
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context =
+	{
+		.m_Domains = domains,
+		.m_Registry = &TestRegistry(),
+		.m_DocumentHash = 7,
+	};
+	// Writes a history of one change with `size` payload bytes on each side and reads it back.
+	const auto load = [&context](const reflect::FieldInfo* field, undo::PayloadEncoding encoding, std::size_t size)
+	{
+		undo::UndoHistory history = undo::CreateHistory();
+		undo::ChangeDesc desc;
+		desc.m_Domain = &undo::OBJECT_FIELDS;
+		desc.m_Encoding = encoding;
+		desc.m_Field = field;
+		const std::vector<u8> payload(size, u8{ 1 });
+		undo::RecordChange(history, desc, payload, payload);
+		std::vector<u8> bytes;
+		REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+		undo::UndoHistory loaded;
+		return undo::ReadHistory(bytes, context, loaded);
+	};
+	CHECK(load(roughness, undo::PayloadEncoding::BYTES, sizeof(f32)) == undo::UndoFileStatus::OK);
+	// More bytes than the field holds.
+	CHECK(load(roughness, undo::PayloadEncoding::BYTES, 2 * sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
+	// Text or elements for a field that is no string and no vector, or for no field at all.
+	CHECK(load(roughness, undo::PayloadEncoding::STRING, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
+	CHECK(load(roughness, undo::PayloadEncoding::VECTOR, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
+	CHECK(load(nullptr, undo::PayloadEncoding::STRING, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
+	CHECK(load(nullptr, undo::PayloadEncoding::VECTOR, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
+	// Whole elements, but of a type whose bytes cannot be copied.
+	CHECK(load(tags, undo::PayloadEncoding::VECTOR, sizeof(std::string)) == undo::UndoFileStatus::MALFORMED);
+}
+
+// A loaded change carries any offset and field, so the apply checks both against the object before it writes.
+TEST_CASE("AGenericPatchNeverLeavesItsObject")
+{
+	struct Guarded
+	{
+		Counter m_Target;
+		u32 m_Guard = 0;
+	};
+	undo::UndoHistory history = undo::CreateHistory();
+	const i32 value = 7;
+	const std::span<const u8> valueBytes(reinterpret_cast<const u8*>(&value), sizeof(value));
+	// Records a change of the OBJECT_FIELDS domain that writes `value` and applies it to `target`.
+	const auto apply = [&history, valueBytes](const undo::PatchTarget& target, undo::ChangeDesc desc)
+	{
+		desc.m_Domain = &undo::OBJECT_FIELDS;
+		undo::RecordChange(history, desc, valueBytes, valueBytes);
+		return undo::ApplyFieldChange(target, history, history.m_Changes.back(), undo::ApplyDirection::APPLY);
+	};
+
+	Guarded guarded;
+	const undo::PatchTarget counter =
+	{
+		.m_Object = &guarded.m_Target,
+		.m_Size = sizeof(guarded.m_Target),
+	};
+	// Just past the object, and across its end.
+	CHECK(apply(counter, { .m_Offset = sizeof(Counter) }) == undo::UndoError::APPLY_FAILED);
+	CHECK(apply(counter, { .m_Offset = sizeof(Counter) - 1 }) == undo::UndoError::APPLY_FAILED);
+	CHECK((guarded.m_Target.m_Value == 0 && guarded.m_Guard == 0));
+	CHECK(apply(counter, {}) == undo::UndoError::NONE);
+	CHECK(guarded.m_Target.m_Value == value);
+
+	const reflect::FieldInfo* const roughness = reflect::FindField(MaterialType(), "m_Roughness");
+	const reflect::FieldInfo* const weights = reflect::FindField(MaterialType(), "m_Weights");
+	const reflect::FieldInfo* const name = reflect::FindField(MaterialType(), "m_Name");
+	REQUIRE((roughness != nullptr && weights != nullptr && name != nullptr));
+	undo_test::Material material;
+	const undo_test::Material unchanged = material;
+	const undo::PatchTarget typed =
+	{
+		.m_Object = &material,
+		.m_Size = sizeof(material),
+		.m_Type = &MaterialType(),
+	};
+	const undo::PatchTarget untyped =
+	{
+		.m_Object = &material,
+		.m_Size = sizeof(material),
+	};
+	// A field that is not at the offset.
+	CHECK(apply(typed, { .m_Field = roughness, .m_Offset = weights->m_Offset }) == undo::UndoError::APPLY_FAILED);
+	// Bytes without a field into a type that holds strings.
+	CHECK(apply(typed, { .m_Offset = roughness->m_Offset }) == undo::UndoError::APPLY_FAILED);
+	// Text without a field, and text into a target whose type cannot vouch for a string.
+	const undo::ChangeDesc text = { .m_Encoding = undo::PayloadEncoding::STRING, .m_Offset = name->m_Offset };
+	CHECK(apply(typed, text) == undo::UndoError::APPLY_FAILED);
+	undo::ChangeDesc namedText = text;
+	namedText.m_Field = name;
+	CHECK(apply(untyped, namedText) == undo::UndoError::APPLY_FAILED);
+	CHECK(SameMaterial(material, unchanged));
+	CHECK(apply(typed, namedText) == undo::UndoError::NONE);
+	CHECK(material.m_Name.size() == sizeof(value));
+}
+
+// One patch of a step that does not suit its object refuses the whole step, in both directions.
+TEST_CASE("AStepWithABadPatchWritesNothing")
+{
+	struct Triple
+	{
+		i32 m_Values[3] = {};
+	};
+	undo::UndoHistory history = undo::CreateHistory();
+	const i32 before = 0;
+	const i32 after = 7;
+	const std::span<const u8> beforeBytes(reinterpret_cast<const u8*>(&before), sizeof(before));
+	const std::span<const u8> afterBytes(reinterpret_cast<const u8*>(&after), sizeof(after));
+	undo::BeginStep(history, "Edit three values");
+	// The last value is recorded second, so each direction meets a good patch before the bad one.
+	for (const u32 index : { 0u, 2u, 1u })
+	{
+		undo::ChangeDesc desc;
+		desc.m_Domain = &undo::OBJECT_FIELDS;
+		desc.m_Offset = index * static_cast<u32>(sizeof(i32));
+		undo::RecordChange(history, desc, beforeBytes, afterBytes);
+	}
+	undo::EndStep(history);
+
+	Triple triple = { .m_Values = { after, after, after } };
+	const undo::DomainBinding whole[] = { undo::BindObject(&undo::OBJECT_FIELDS, triple) };
+	undo::DomainBinding part = whole[0];
+	part.m_ObjectSize = static_cast<u32>(2 * sizeof(i32)); // the last value lies outside
+	const undo::DomainBinding shortened[] = { part };
+
+	CHECK(undo::Undo(history, shortened) == undo::UndoError::APPLY_FAILED);
+	CHECK((triple.m_Values[0] == after && triple.m_Values[1] == after && triple.m_Values[2] == after));
+	REQUIRE(undo::Undo(history, whole) == undo::UndoError::NONE);
+	CHECK(undo::Redo(history, shortened) == undo::UndoError::APPLY_FAILED);
+	CHECK((triple.m_Values[0] == before && triple.m_Values[1] == before && triple.m_Values[2] == before));
+	REQUIRE(undo::Redo(history, whole) == undo::UndoError::NONE);
+	CHECK((triple.m_Values[0] == after && triple.m_Values[1] == after && triple.m_Values[2] == after));
+}
+
+// A whole-table payload that is not whole rows is refused: copying it would write past the table.
+TEST_CASE("AWholeTableOfPartRowsIsRefused")
+{
+	static const undo::ChangeDomain ROWS = { .m_Name = "part rows" };
+	undo::UndoHistory history = undo::CreateHistory();
+	std::vector<u32> rows(4);
+	const u8 payload[sizeof(u32) + 1] = {};
+	undo::ChangeDesc desc;
+	desc.m_Domain = &ROWS;
+	desc.m_TargetIndex = undo::WHOLE_TABLE;
+	undo::RecordChange(history, desc, payload, payload);
+	CHECK
+	(
+		undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::APPLY) ==
+		undo::UndoError::APPLY_FAILED
+	);
+	CHECK(rows.size() == 4);
 }

@@ -37,7 +37,7 @@ namespace material
 	enum class Op : u8
 	{
 		CONSTANT, // m_Immediate: index into Ir::m_Constants
-		PARAMETER, // m_Immediate: parameter slot (float4 in the material constant buffer); editable without recompiling
+		PARAMETER, // m_Immediate: parameter slot (placed by PlaceParameters); editable without recompiling
 		ATTRIBUTE, // m_Immediate: Attribute
 		SPLAT, // F1 -> FN broadcast, or F3/F4 type change (COLOR <-> VEC3 is free)
 		ADD,
@@ -131,6 +131,30 @@ namespace material
 			return static_cast<u32>(m_Op.size());
 		}
 	};
+
+	// ---- the material constant block: what the generated HLSL reads as float4 g_MaterialParams[rows]. Parameter values stay
+	// one Vec4 per slot on the CPU; in the block each slot takes only the components its type has.
+	constexpr u32 PARAMETER_ROW_FLOATS = 4; // one 16-byte constant-buffer row
+
+	struct ParameterPlace
+	{
+		u32 m_FirstFloat = 0; // row * PARAMETER_ROW_FLOATS + first component
+		u32 m_ComponentCount = PARAMETER_ROW_FLOATS;
+	};
+
+	// One place per slot of ir.m_Parameters, in slot order. A value never crosses a row (the constant-buffer rule), so it
+	// starts a new row when the rest of the current one is too small. A slot no instruction reads keeps a whole row.
+	std::vector<ParameterPlace> PlaceParameters(const Ir& ir);
+	u32 ParameterRowCount(const std::vector<ParameterPlace>& places); // at least 1: HLSL has no zero-size arrays
+	// Copies the components the slot has into the block; the neighbours in the row stay. A block too small for the place is
+	// left alone.
+	void WriteParameter(std::vector<f32>& block, ParameterPlace place, const Vec4& value);
+	Vec4 ReadParameter(const std::vector<f32>& block, ParameterPlace place); // components the slot does not have read 0
+	// The whole block, ParameterRowCount rows; `values` holds one entry per place.
+	std::vector<f32> PackParameterBlock(
+		const std::vector<ParameterPlace>& places,
+		const std::vector<Vec4>& values
+	);
 
 	u32 Argument(const Ir& ir, u32 value, u32 index);
 	u32 ComponentCount(ValueType type); // F1..F4 -> 1..4, SURFACE -> 0

@@ -53,9 +53,10 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 ```
 
 - `m_BakeDefaults = false` is the editor mode.
-  Every unlinked input becomes a parameter slot `float4 g_MaterialParams[slot]`.
-  `ir.m_Parameters` holds the initial values, and `ir.m_ParameterSource[slot]` holds the node and input the slot edits.
-  Changing a value means writing that slot of the constant buffer. No recompile is needed.
+  Every unlinked input becomes a parameter slot in the constant buffer `float4 g_MaterialParams[rows]`.
+  `ir.m_Parameters` holds the initial values (one `Vec4` per slot), and `ir.m_ParameterSource[slot]` holds the node and input the slot edits.
+  `material::PlaceParameters(ir)` gives each slot its row and first component: a slot takes the components of its type and never crosses a 16-byte row.
+  `PackParameterBlock` builds the buffer from the values, and `WriteParameter` writes one slot into it. No recompile is needed.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
 - Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`, `OUT_OF_MEMORY`.
 - `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHlsl`.
@@ -87,7 +88,7 @@ The HLSL text is self-contained. Contract:
 struct MaterialInputs  { float2 uv; float3 normal; float3 position; float3 view; };   // world space, normalised
 struct MaterialSurface { float3 base_color; float base_metalness; float specular_roughness; float specular_ior;
                          float3 emission_color; float3 geometry_normal; float geometry_opacity; };
-cbuffer MaterialParams : register(b0, space3) { float4 g_MaterialParams[N]; };   // N = max(1, ir.m_Parameters.size())
+cbuffer MaterialParams : register(b0, space3) { float4 g_MaterialParams[N]; };   // N = ParameterRowCount(PlaceParameters(ir))
 MaterialSurface EvaluateMaterial(MaterialInputs input);
 float4 prism_texture(uint slot, float2 uv);   // called by the TEXTURE op; declared by the host or by m_DeclareTextures
 float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: one light + ambient (HlslOptions::m_HasSwatchEntry)

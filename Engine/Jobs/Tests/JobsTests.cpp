@@ -1020,9 +1020,15 @@ namespace
 		action.sa_flags = SA_SIGINFO | SA_ONSTACK;
 		sigaction(SIGSEGV, &action, nullptr);
 		sigaction(SIGBUS, &action, nullptr);
-		jobs::fiber::FiberContext* const threadFiber = jobs::fiber::AcquireThreadFiber();
+		jobs::fiber::FiberContext* const threadFiber = jobs::fiber::AcquireThreadFiber(core::HeapAllocator());
 		jobs::fiber::FiberContext* const overflowing =
-			jobs::fiber::CreateFiberContext(GUARD_TEST_FIBER_STACK_SIZE, OverflowingFiberEntry, nullptr);
+			jobs::fiber::CreateFiberContext
+			(
+				core::HeapAllocator(),
+				GUARD_TEST_FIBER_STACK_SIZE,
+				OverflowingFiberEntry,
+				nullptr
+			);
 		g_GuardUnderTest = jobs::fiber::GetFiberStackGuard(overflowing);
 		jobs::fiber::SwitchFiber(threadFiber, overflowing);
 		_exit(CHILD_EXIT_NO_FAULT);
@@ -1047,7 +1053,13 @@ TEST_CASE("JobsFiberStackOverflowFaultsInTheGuardPage")
 TEST_CASE("JobsFiberStackBytesAboveTheGuardAreUsable")
 {
 	jobs::fiber::FiberContext* const fiber =
-		jobs::fiber::CreateFiberContext(GUARD_TEST_FIBER_STACK_SIZE, IgnoreFiberEntry, nullptr);
+		jobs::fiber::CreateFiberContext
+		(
+			core::HeapAllocator(),
+			GUARD_TEST_FIBER_STACK_SIZE,
+			IgnoreFiberEntry,
+			nullptr
+		);
 	REQUIRE(fiber != nullptr);
 	const jobs::fiber::StackOverflowGuard guard = jobs::fiber::GetFiberStackGuard(fiber);
 	CHECK(guard.m_End > guard.m_Begin);
@@ -2606,8 +2618,7 @@ TEST_CASE("JobsPolicyDefaultsAreTheMeasuredBest")
 
 TEST_CASE("JobSystemLowersLaneSizesFromAHandBuiltDesc")
 {
-	// Lane sizes this large must be lowered: a `new Job[...]` of the size as written (64 GB) throws std::bad_alloc and
-	// terminates the process.
+	// Lane sizes this large must be lowered: the allocation of the size as written (64 GB) fails and the system aborts.
 	jobs::JobSystem system(jobs::JobSystemDesc{
 		.m_WorkerThreadCount = 2,
 		.m_BlockingThreadCount = 1000000,
@@ -2628,6 +2639,106 @@ TEST_CASE("JobSystemLowersLaneSizesFromAHandBuiltDesc")
 	);
 	jobs::Wait(system, counter);
 	CHECK(ran.load() == 1);
+}
+
+namespace
+{
+	// An allocator that counts what a job system takes and gives back; atomics, because workers allocate too.
+	struct AllocationCounts
+	{
+		std::atomic<u64> m_AllocationCount{ 0 };
+		std::atomic<u64> m_OutstandingBytes{ 0 };
+	};
+
+	void* AllocateCounted(void* context, u64 size, u64 alignment)
+	{
+		AllocationCounts& counts = *static_cast<AllocationCounts*>(context);
+		counts.m_AllocationCount.fetch_add(1);
+		counts.m_OutstandingBytes.fetch_add(size);
+		return core::Allocate(core::HeapAllocator(), size, alignment);
+	}
+
+	bool ResizeCounted(void*, void*, u64, u64, u64)
+	{
+		return false;
+	}
+
+	void FreeCounted(void* context, void* memory, u64 size, u64 alignment)
+	{
+		static_cast<AllocationCounts*>(context)->m_OutstandingBytes.fetch_sub(size);
+		core::Free(core::HeapAllocator(), memory, size, alignment);
+	}
+
+	constexpr core::AllocatorFunctions COUNTING_ALLOCATOR_FUNCTIONS =
+	{
+		.m_Allocate = AllocateCounted,
+		.m_Resize = ResizeCounted,
+		.m_Free = FreeCounted,
+	};
+} // namespace
+
+TEST_CASE("JobSystemTakesItsMemoryFromTheDescAllocator")
+{
+	const jobs::JobSystemDesc defaultDesc;
+	CHECK(defaultDesc.m_Allocator.m_Context == core::HeapAllocator().m_Context);
+	CHECK(defaultDesc.m_Allocator.m_Functions == core::HeapAllocator().m_Functions);
+
+	// More jobs than the queues of 8 hold, so the overflow list allocates too.
+	constexpr u32 JOB_COUNT = 64;
+	AllocationCounts counts;
+	for (jobs::JobSystemDesc desc : MakeAllVariantDescs(2, 8))
+	{
+		desc.m_BlockingThreadCount = 1;
+		desc.m_BackgroundQueueCapacity = 8;
+		desc.m_Allocator = core::Allocator{ .m_Context = &counts, .m_Functions = &COUNTING_ALLOCATOR_FUNCTIONS };
+		const u64 countBefore = counts.m_AllocationCount.load();
+		{
+			jobs::JobSystem system(desc);
+			std::atomic<u32> ran{ 0 };
+			jobs::Counter counter;
+			const auto count = [&ran]
+			{
+				ran.fetch_add(1);
+			};
+			for (u32 i = 0; i < JOB_COUNT; ++i)
+			{
+				jobs::Submit(system, "counted", &counter, count);
+			}
+			jobs::SubmitBlocking(system, "counted blocking", &counter, count);
+			jobs::SubmitBackground(system, "counted background", &counter, count);
+			jobs::Wait(system, counter);
+			CHECK(ran.load() == JOB_COUNT + 2);
+			// Jobs that wait inside jobs create fibers under SUSPEND_FIBER; the shared ring cannot run them.
+			if (!IsSharedRingQueue(desc.m_QueueType))
+			{
+				CHECK(Fibonacci(system, 10) == 55);
+			}
+		}
+		CHECK(counts.m_AllocationCount.load() > countBefore);
+		CHECK(counts.m_OutstandingBytes.load() == 0);
+	}
+}
+
+// The creator's fiber record is the one row a thread other than the creator cannot release by converting back.
+TEST_CASE("JobSystemDestroyedOffItsCreatorThreadGivesEveryByteBack")
+{
+	AllocationCounts counts;
+	jobs::JobSystemDesc desc;
+	desc.m_WorkerThreadCount = 1;
+	desc.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER;
+	desc.m_Allocator = core::Allocator{ .m_Context = &counts, .m_Functions = &COUNTING_ALLOCATOR_FUNCTIONS };
+	std::unique_ptr<jobs::JobSystem> system;
+	std::thread creator
+	(
+		[&system, &desc]
+		{
+			system = std::make_unique<jobs::JobSystem>(desc);
+		}
+	);
+	creator.join();
+	CHECK(counts.m_OutstandingBytes.load() > 0);
+	system.reset();
+	CHECK(counts.m_OutstandingBytes.load() == 0);
 }
 
 TEST_CASE("JobsPolicyTextRoundTripsAndRejectsUnknownNames")

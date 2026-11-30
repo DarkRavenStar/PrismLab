@@ -68,9 +68,20 @@ const undo::ChangeDomain GRAPH_CHANGES = {
 };
 ```
 
-A domain without `m_Apply` gets the generic byte patch (`undo::ApplyFieldChange`).
+A domain without `m_Apply` gets the generic patch (`undo::ApplyFieldChange`).
 That copies the bytes, a string or a vector into the target at `m_Offset`.
-`m_Resolve` turns the change's target into the object; without it, the bound context is the object.
+The target is an `undo::PatchTarget`: the object, its size and, when it is reflected, its type.
+`m_Resolve` turns the change's target into one; without it, the bound context is the object, and the binding gives its size and type (`undo::BindObject`).
+A step is checked before it is written: where a generic patch does not suit its object, the call returns `APPLY_FAILED` and nothing of the step changes.
+
+The patch is checked against the target before anything is written, and refused with `APPLY_FAILED` unless:
+
+- a byte patch ends inside the object, and with a field it holds no more than that field, which is plain data;
+- a string or vector patch names a `std::string` field, or a `std::vector` field of plain elements (whole elements only);
+- in a reflected target, the field is where `m_Offset` says (nested structs and arrays of structs included), and a byte patch without a field needs a type that is plain data as a whole;
+- a target without a type takes byte patches only.
+
+A domain with its own `m_Apply` gives its payload its own meaning and checks it itself.
 
 The history never stores a pointer to the data.
 Each call that walks the tree gets the data as **bindings**:
@@ -78,10 +89,15 @@ Each call that walks the tree gets the data as **bindings**:
 ```cpp
 const undo::DomainBinding bindings[] = { { &graph::GRAPH_CHANGES, &m_Graph }, { &DOCUMENT_CHANGES, this } };
 undo::Undo(history, bindings);
+
+// A domain without m_Apply: the binding also says how large the object is, and its type for strings and vectors.
+const undo::DomainBinding objectBindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, settings, settingsType) };
 ```
 
 A graph is a value that can move, so a stored pointer to it would dangle; a binding is made fresh for each call.
-Before a step writes any byte, the walk checks that every domain the step touches is bound (`UNBOUND_DOMAIN` otherwise), so a step is never half applied; a jump stops at that step.
+Before a step writes any byte, the walk checks that every domain the step touches is bound (`UNBOUND_DOMAIN` otherwise), so a missing binding never leaves a step half applied; a jump stops at that step.
+Only the bindings are checked ahead.
+A change refused while it is applied (`APPLY_FAILED`: a domain bug or a damaged history) is asserted, and the walk stops there without rolling back the changes already written.
 
 ## Recording
 
@@ -154,6 +170,9 @@ While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving ch
   A live history holds pointers to static domain and type tables; the file stores domain names, type ids and field indexes with a name hash, and the reader looks them up again (`UndoFileContext`).
   A change names a row, slot or handle of the data, so the file also carries a hash of the saved document (`m_DocumentHash`) and is refused with `DOCUMENT_CHANGED` when the document is not the same.
   The file ends with a checksum of its bytes, so accidental damage is `MALFORMED` before anything is parsed, and a file of another format version is `UNSUPPORTED_VERSION`.
+  The reader also checks every index and range of the tables and, for a domain without `m_Apply`, that both payloads of a change suit its field in their encoding (`MALFORMED` otherwise).
+  Offsets are checked when a change is applied, because the file does not say what the target is.
+  The values themselves are not checked: bytes patched into a `bool`, an enum or a domain's own rows are written as the file holds them.
   The editor has helpers beside the document file, called only by its tests so far (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo`); the material graph does not use them yet, because its changes name graph slots and generations that a graph rebuilt from the file does not reproduce.
 
 ## Tests
@@ -168,6 +187,7 @@ While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving ch
 - cancel, unbound domains, and the saved state;
 - release on clear;
 - pruning: the oldest states and their branches go, the redo side stays, releases are counted;
-- the saved form: round trip with branches, a changed document, an old build, every truncation, a reflected type and field;
+- the saved form: round trip with branches, a changed document, an old build, every truncation, a reflected type and field, a payload that does not suit its field;
+- refused patches: past or across the end of the object, a field that is not at the offset, a whole table of part rows;
 - a reflected round trip of every field kind;
 - rows diffs, the panel rows, and memory per edit.

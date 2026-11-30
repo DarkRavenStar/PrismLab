@@ -56,7 +56,8 @@ namespace render
 		{
 			CreateEditorPreview(preview);
 		}
-		if (!preview.m_IsReady || input.m_Hlsl == nullptr || input.m_Parameters == nullptr || input.m_Hlsl->empty())
+		if (!preview.m_IsReady || input.m_Hlsl == nullptr || input.m_Parameters == nullptr ||
+			input.m_ParameterPlaces == nullptr || input.m_Hlsl->empty())
 		{
 			return preview.m_Texture; // whatever was last good (nullptr at first)
 		}
@@ -69,7 +70,8 @@ namespace render
 			PREVIEW_MATERIAL_KEY,
 			input.m_Version,
 			*input.m_Hlsl,
-			*input.m_Parameters
+			*input.m_Parameters,
+			*input.m_ParameterPlaces
 		);
 		if (core::IsNullHandle(preview.m_Program.m_LitPipeline))
 		{

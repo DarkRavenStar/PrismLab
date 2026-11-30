@@ -8,6 +8,7 @@
 
 #include "Core/Hash.h"
 #include "Reflect/Registry.h"
+#include "Undo/UndoReflect.h"
 
 namespace undo
 {
@@ -137,6 +138,25 @@ namespace undo
 			return change.m_OldSize % elementSize == 0 && change.m_NewSize % elementSize == 0;
 		}
 
+		// A domain without its own m_Apply is written back by ApplyFieldChange, so both sides must suit the
+		// field in their encoding; only a byte patch may go without a field. The place inside the target is checked
+		// when it is applied: the file does not say what the target is. A domain with m_Apply gives its payload its
+		// own meaning.
+		bool IsFieldPayloadValid(const UndoChange& change)
+		{
+			if (change.m_Domain->m_Apply != nullptr)
+			{
+				return true;
+			}
+
+			if (change.m_Field == nullptr)
+			{
+				return change.m_Encoding == PayloadEncoding::BYTES;
+			}
+			return IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize) &&
+				IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_NewSize);
+		}
+
 		// True when every index and range of the tables stays inside them, each step's changes follow the previous step's,
 		// the tree has its parent before its children (PruneHistory and the navigation walks rely on all three) and the
 		// step ids rise with the rows and stay below the next one (FindStepById).
@@ -173,6 +193,7 @@ namespace undo
 				if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
 					static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount ||
 					change.m_Encoding > PayloadEncoding::VECTOR || !IsVectorPayloadValid(change) ||
+					!IsFieldPayloadValid(change) ||
 					(change.m_Domain->m_OpCount > 0 && change.m_Op >= change.m_Domain->m_OpCount))
 				{
 					return false;

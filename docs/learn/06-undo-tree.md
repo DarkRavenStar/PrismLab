@@ -49,7 +49,8 @@ undo::BeginStep(history, "Move", undo::NO_COALESCE_KEY);
 undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, ...);    // or RecordChange / RecordRowsDiff / a domain's own
 undo::EndStep(history);
 
-const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &object } };   // which data each domain edits, for this call
+// which data each domain edits, for this call (the object, its size and, for strings and vectors, its reflected type)
+const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, object, objectType) };
 undo::Undo(history, bindings);
 undo::Redo(history, bindings);
 undo::JumpToStep(history, bindings, 3);
@@ -62,14 +63,14 @@ A non-zero key merges consecutive edits with the same key into one step, which i
 
 ### The tables
 
-- [`UndoStep`](../../Engine/Undo/UndoHistory.h#L113): label, parent, first child, next sibling, redo child, depth, the range of its changes and its time.
+- [`UndoStep`](../../Engine/Undo/UndoHistory.h#L138): label, parent, first child, next sibling, redo child, depth, the range of its changes and its time.
   A step's index is the order it was made in, so the History panel is a plain loop.
-- [`UndoChange`](../../Engine/Undo/UndoHistory.h#L128): the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
-- [`UndoHistory`](../../Engine/Undo/UndoHistory.h#L145): the three vectors plus `m_Current`, `m_Saved` and the open step.
+- [`UndoChange`](../../Engine/Undo/UndoHistory.h#L153): the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
+- [`UndoHistory`](../../Engine/Undo/UndoHistory.h#L180): the three vectors plus `m_Current`, `m_Saved` and the open step.
   Nothing is removed until `ClearHistory`, or `PruneHistory` when `m_StepLimit` is set: it drops the oldest states and the branches made from them, and the next-oldest state becomes the root.
-- [`ChangeDomain`](../../Engine/Undo/UndoHistory.h#L95): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release`.
-  A null `m_Apply` means "patch these bytes into the resolved target", which is enough for plain structs.
-- [`DomainBinding`](../../Engine/Undo/UndoHistory.h#L106): a domain and the pointer to its data for one call.
+- [`ChangeDomain`](../../Engine/Undo/UndoHistory.h#L104): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release`.
+  A null `m_Apply` means "patch these bytes into the resolved target", which is enough for plain structs and reflected objects.
+- [`DomainBinding`](../../Engine/Undo/UndoHistory.h#L115): a domain and the pointer to its data for one call; for a domain without `m_Apply`, the object's size and type too.
 
 The tree can be saved beside its document and loaded again ([UndoFile.h](../../Engine/Undo/UndoFile.h)): pointers become names and ids, and a hash of the document keeps a stale history from patching the wrong data.
 
@@ -78,12 +79,12 @@ Rows read in the debugger without help, since labels and paths are character arr
 
 ### Recording and moving
 
-- [`BeginStep`](../../Engine/Undo/UndoHistory.cpp#L411) and [`EndStep`](../../Engine/Undo/UndoHistory.cpp#L453) bracket an edit; nested pairs make one step.
+- [`BeginStep`](../../Engine/Undo/UndoHistory.cpp#L489) and [`EndStep`](../../Engine/Undo/UndoHistory.cpp#L531) bracket an edit; nested pairs make one step.
   An empty step is dropped.
-- [`RecordChange`](../../Engine/Undo/UndoHistory.cpp#L518) appends a row and copies the old and new bytes into the arena.
-- [`Undo`](../../Engine/Undo/UndoHistory.cpp#L587) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
-- [`JumpToStep`](../../Engine/Undo/UndoHistory.cpp#L631) is the tree part: find the common ancestor with [`CommonAncestor`](../../Engine/Undo/UndoHistory.cpp#L776), undo up to it, then redo down the path.
-- [`ApplyFieldChange`](../../Engine/Undo/UndoHistory.cpp#L846) is the generic byte patch.
+- [`RecordChange`](../../Engine/Undo/UndoHistory.cpp#L596) appends a row and copies the old and new bytes into the arena.
+- [`Undo`](../../Engine/Undo/UndoHistory.cpp#L665) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
+- [`JumpToStep`](../../Engine/Undo/UndoHistory.cpp#L709) is the tree part: find the common ancestor with [`CommonAncestor`](../../Engine/Undo/UndoHistory.cpp#L854), undo up to it, then redo down the path.
+- [`ApplyFieldChange`](../../Engine/Undo/UndoHistory.cpp#L924) is the generic patch: it writes only what fits the target object and its reflected type.
 - Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Engine/Undo/Tests/UndoTests.cpp#L372)).
 
 ### How the graph uses it
@@ -103,7 +104,7 @@ The state is `IsModified` against `m_Saved`.
 
 ## Try it
 
-- Read [UndoTests.cpp](../../Engine/Undo/Tests/UndoTests.cpp#L108): `UndoAfterEditKeepsTheOldBranch` is the picture above as `CHECK` lines.
+- Read [UndoTests.cpp](../../Engine/Undo/Tests/UndoTests.cpp#L117): `UndoAfterEditKeepsTheOldBranch` is the picture above as `CHECK` lines.
 - Open a `UndoHistory` in the debugger with the natvis; click through `m_Steps` and `m_Changes`.
 - Delete a node in a test graph, undo, and compare the handle before and after: it is equal, not just equivalent.
 

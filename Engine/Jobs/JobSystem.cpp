@@ -39,6 +39,7 @@
 
 #include "Core/Assert.h"
 #include "Core/MemoryContext.h"
+#include "Core/StdAllocator.h"
 #include "Jobs/JobSystemTypes.h"
 #include "Platform/ThreadQos.h"
 #include "Profile/Profile.h"
@@ -58,6 +59,59 @@ namespace jobs
 {
 	namespace
 	{
+		// `count` rows from the system's allocator, each default-initialised as new T[count] did (rows hold atomics,
+		// mutexes or threads). Null for a count of 0; logs and aborts when there is no memory.
+		template <typename T>
+		T* AllocateRows(core::Allocator allocator, u64 count)
+		{
+			if (count == 0)
+			{
+				return nullptr;
+			}
+
+			if (count > core::MAX_ALLOCATION_BYTES / sizeof(T))
+			{
+				core::ReportStdAllocatorOutOfMemory(core::MAX_ALLOCATION_BYTES);
+			}
+			T* rows = static_cast<T*>(core::Allocate(allocator, sizeof(T) * count, alignof(T)));
+			if (rows == nullptr)
+			{
+				core::ReportStdAllocatorOutOfMemory(sizeof(T) * count);
+			}
+			for (u64 i = 0; i < count; ++i)
+			{
+				::new (static_cast<void*>(rows + i)) T;
+			}
+			return rows;
+		}
+
+		// Destroys and frees what AllocateRows returned for the same count.
+		template <typename T>
+		void FreeRows(core::Allocator allocator, T* rows, u64 count)
+		{
+			if (rows == nullptr)
+			{
+				return;
+			}
+			for (u64 i = 0; i < count; ++i)
+			{
+				rows[i].~T();
+			}
+			core::Free(allocator, rows, sizeof(T) * count, alignof(T));
+		}
+
+		// One record from the system's allocator, released with core::Destroy; logs and aborts when there is no memory.
+		template <typename T, typename... Arguments>
+		T* CreateRecord(core::Allocator allocator, Arguments&&... arguments)
+		{
+			T* record = core::Create<T>(allocator, std::forward<Arguments>(arguments)...);
+			if (record == nullptr)
+			{
+				core::ReportStdAllocatorOutOfMemory(sizeof(T));
+			}
+			return record;
+		}
+
 		// Room for a job thread's name ("Job worker 27"); Linux keeps 15 bytes of it, which these names fit.
 		constexpr std::size_t JOB_THREAD_NAME_CAPACITY = 32;
 
@@ -592,6 +646,8 @@ namespace jobs
 			system.m_QueueCount == 0,
 			"CreateJobSystem on a system that is running: DestroyJobSystem it first"
 		);
+		system.m_Allocator = desc.m_Allocator;
+		const core::Allocator allocator = system.m_Allocator;
 		system.m_QueueCount = desc.m_WorkerThreadCount + 1;
 		system.m_StealSeed = desc.m_StealSeed ? desc.m_StealSeed : 1;
 		system.m_QueueType = ProductionMethodOrRequested(desc.m_QueueType, JobQueueType::CHASE_LEV_DEQUE);
@@ -615,20 +671,20 @@ namespace jobs
 		}
 		system.m_ScannedQueueCount =
 			system.m_QueueCount + (system.m_QueueType == JobQueueType::CHASE_LEV_DEQUE ? 1 : 0);
-		system.m_Queues = new JobQueue[system.m_QueueCount + 1];
-		system.m_ThreadStats = new JobThreadStats[system.m_QueueCount + 1];
-		// Over-aligned new[] is C++17; this catches a toolchain or replaced operator new that ignores the alignment.
+		system.m_Queues = AllocateRows<JobQueue>(allocator, system.m_QueueCount + 1);
+		system.m_ThreadStats = AllocateRows<JobThreadStats>(allocator, system.m_QueueCount + 1);
+		// This catches an allocator that ignores the alignment of the rows.
 		CORE_ASSERT(reinterpret_cast<std::uintptr_t>(system.m_Queues) % CACHE_LINE_BYTES == 0);
 		CORE_ASSERT(reinterpret_cast<std::uintptr_t>(system.m_ThreadStats) % CACHE_LINE_BYTES == 0);
-		system.m_SleepState = new SleepState;
+		system.m_SleepState = CreateRecord<SleepState>(allocator);
 		const u32 capacity = RoundUpToPowerOfTwo(std::min(desc.m_QueueCapacity, MAXIMUM_QUEUE_CAPACITY));
 		if (UsesSharedRing(system))
 		{
 			// One ring for everybody, SHARED_RING_CAPACITY_MULTIPLIER per-thread rings' worth: a single producer gets more room than its
 			// own deque would give it, without 128 bytes x capacity x threads (16 MB at 28 threads) per system.
 			const u32 cellCount = RoundUpToPowerOfTwo(capacity * SHARED_RING_CAPACITY_MULTIPLIER);
-			system.m_SharedRing = new SharedRingBuffer;
-			system.m_SharedRing->m_Cells = new RingCell[cellCount];
+			system.m_SharedRing = CreateRecord<SharedRingBuffer>(allocator);
+			system.m_SharedRing->m_Cells = AllocateRows<RingCell>(allocator, cellCount);
 			system.m_SharedRing->m_IndexMask = cellCount - 1;
 			for (u32 i = 0; i < cellCount; ++i)
 			{
@@ -645,11 +701,11 @@ namespace jobs
 			{
 				if (IsLockedQueue(system, i))
 				{
-					system.m_Queues[i].m_Ring = new Job[capacity];
+					system.m_Queues[i].m_Ring = AllocateRows<Job>(allocator, capacity);
 				}
 				else
 				{
-					system.m_Queues[i].m_Slots = new JobSlot[capacity];
+					system.m_Queues[i].m_Slots = AllocateRows<JobSlot>(allocator, capacity);
 				}
 				system.m_Queues[i].m_IndexMask = capacity - 1;
 			}
@@ -661,17 +717,18 @@ namespace jobs
 		system.m_ShouldRecordJobZones = desc.m_ShouldRecordJobZones;
 		if (desc.m_WorkerThreadCount != 0)
 		{
-			system.m_OverflowLane = new OverflowLane;
+			system.m_OverflowLane = CreateRecord<OverflowLane>(allocator, allocator);
 		}
-		// A desc built by hand can ask for more than the policy parser accepts: lower it instead of letting `new` throw.
+		// A desc built by hand can ask for more than the policy parser accepts: lower it instead of aborting on the
+		// allocation.
 		const u32 blockingThreadCount = std::min(desc.m_BlockingThreadCount, MAXIMUM_BLOCKING_THREAD_COUNT);
 		const u32 blockingQueueCapacity = std::min(desc.m_BlockingQueueCapacity, MAXIMUM_LANE_QUEUE_CAPACITY);
 		const u32 backgroundQueueCapacity = std::min(desc.m_BackgroundQueueCapacity, MAXIMUM_LANE_QUEUE_CAPACITY);
 		if (desc.m_WorkerThreadCount != 0 && blockingThreadCount != 0)
 		{
-			system.m_BlockingLane = new BlockingJobQueue;
+			system.m_BlockingLane = CreateRecord<BlockingJobQueue>(allocator);
 			system.m_BlockingLane->m_Capacity = blockingQueueCapacity != 0 ? blockingQueueCapacity : 1;
-			system.m_BlockingLane->m_Ring = new Job[system.m_BlockingLane->m_Capacity];
+			system.m_BlockingLane->m_Ring = AllocateRows<Job>(allocator, system.m_BlockingLane->m_Capacity);
 		}
 		if (desc.m_WorkerThreadCount != 0 && backgroundQueueCapacity != 0)
 		{
@@ -679,17 +736,22 @@ namespace jobs
 			const u32 maxWorkers = workerCount > 1 ? workerCount - 1 : 1;
 			const u32 shareWorkers = workerCount * DEFAULT_BACKGROUND_WORKER_PERCENT / 100;
 			const u32 defaultLimit = shareWorkers < 1 ? 1 : (shareWorkers > maxWorkers ? maxWorkers : shareWorkers);
-			system.m_BackgroundLane = new BackgroundJobQueue;
+			system.m_BackgroundLane = CreateRecord<BackgroundJobQueue>(allocator);
 			system.m_BackgroundLane->m_Capacity = backgroundQueueCapacity;
-			system.m_BackgroundLane->m_Ring = new Job[system.m_BackgroundLane->m_Capacity];
+			system.m_BackgroundLane->m_Ring = AllocateRows<Job>(allocator, system.m_BackgroundLane->m_Capacity);
 			system.m_BackgroundLane->m_WorkerLimit =
 				desc.m_BackgroundWorkerLimit != 0 ? desc.m_BackgroundWorkerLimit : defaultLimit;
 		}
 		// Workers start last: every queue exists before anyone can steal.
-		system.m_WorkerThreads.reserve(desc.m_WorkerThreadCount);
+		// Both thread tables and their counts are complete before the first thread reads them.
+		system.m_WorkerThreads = AllocateRows<std::thread>(allocator, desc.m_WorkerThreadCount);
+		system.m_WorkerThreadCount = desc.m_WorkerThreadCount;
+		const u32 startedBlockingThreadCount = system.m_BlockingLane != nullptr ? blockingThreadCount : 0;
+		system.m_BlockingThreads = AllocateRows<std::thread>(allocator, startedBlockingThreadCount);
+		system.m_BlockingThreadCount = startedBlockingThreadCount;
 		for (u32 i = 0; i < desc.m_WorkerThreadCount; ++i)
 		{
-			system.m_WorkerThreads.emplace_back
+			system.m_WorkerThreads[i] = std::thread
 			(
 				[&system, i, startCallback = desc.m_WorkerStartCallback, startUserData = desc.m_WorkerStartUserData]
 				{
@@ -702,22 +764,18 @@ namespace jobs
 				}
 			);
 		}
-		if (system.m_BlockingLane != nullptr)
+		for (u32 i = 0; i < system.m_BlockingThreadCount; ++i)
 		{
-			system.m_BlockingThreads.reserve(blockingThreadCount);
-			for (u32 i = 0; i < blockingThreadCount; ++i)
-			{
-				// Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
-				const u32 scratchSlot = system.m_QueueCount + i;
-				system.m_BlockingThreads.emplace_back
-				(
-					[&system, scratchSlot, i]
-					{
-						NameJobThread("blocking", i);
-						BlockingThreadMain(system, scratchSlot);
-					}
-				);
-			}
+			// Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
+			const u32 scratchSlot = system.m_QueueCount + i;
+			system.m_BlockingThreads[i] = std::thread
+			(
+				[&system, scratchSlot, i]
+				{
+					NameJobThread("blocking", i);
+					BlockingThreadMain(system, scratchSlot);
+				}
+			);
 		}
 	}
 
@@ -748,22 +806,24 @@ namespace jobs
 			}
 			system.m_SleepState->m_ConditionVariable.notify_all();
 		}
-		for (std::thread& thread : system.m_WorkerThreads)
+		for (u32 i = 0; i < system.m_WorkerThreadCount; ++i)
 		{
-			thread.join();
+			system.m_WorkerThreads[i].join();
 		}
 		StopBlockingLane(system);
 		if (system.m_FiberThreads)
 		{
 			DestroyFiberThreads(system);
 		}
-		delete system.m_OverflowLane; // after every thread joined; queued jobs are dropped like the ones in the rings
+		const core::Allocator allocator = system.m_Allocator;
+		// after every thread joined; queued jobs are dropped like the ones in the rings
+		core::Destroy(allocator, system.m_OverflowLane);
 		system.m_OverflowLane = nullptr;
 		if (system.m_BackgroundLane != nullptr)
 		{
-			delete[] system.m_BackgroundLane
-				->m_Ring; // after the workers joined; queued jobs are dropped like normal ones
-			delete system.m_BackgroundLane;
+			// after the workers joined; queued jobs are dropped like normal ones
+			FreeRows(allocator, system.m_BackgroundLane->m_Ring, system.m_BackgroundLane->m_Capacity);
+			core::Destroy(allocator, system.m_BackgroundLane);
 		}
 		if (t_ThreadSlot.m_SystemId == system.m_SystemId)
 		{
@@ -771,20 +831,26 @@ namespace jobs
 		}
 		for (u32 i = 0; i <= system.m_QueueCount; ++i)
 		{
-			delete[] system.m_Queues[i].m_Ring;
-			delete[] system.m_Queues[i].m_Slots;
+			const u64 capacity = static_cast<u64>(system.m_Queues[i].m_IndexMask) + 1;
+			FreeRows(allocator, system.m_Queues[i].m_Ring, capacity);
+			FreeRows(allocator, system.m_Queues[i].m_Slots, capacity);
 		}
 		if (system.m_SharedRing)
 		{
-			delete[] system.m_SharedRing->m_Cells;
-			delete system.m_SharedRing;
+			FreeRows(allocator, system.m_SharedRing->m_Cells, system.m_SharedRing->m_IndexMask + 1);
+			core::Destroy(allocator, system.m_SharedRing);
 		}
-		delete[] system.m_Queues;
-		delete[] system.m_ThreadStats;
-		delete system.m_SleepState;
+		FreeRows(allocator, system.m_Queues, system.m_QueueCount + 1);
+		FreeRows(allocator, system.m_ThreadStats, system.m_QueueCount + 1);
+		core::Destroy(allocator, system.m_SleepState);
+		FreeRows(allocator, system.m_WorkerThreads, system.m_WorkerThreadCount);
+		FreeRows(allocator, system.m_BlockingThreads, system.m_BlockingThreadCount);
 		// Back to the empty record a default-constructed JobSystem is, so CreateJobSystem may run on it again.
-		system.m_WorkerThreads.clear();
-		system.m_BlockingThreads.clear();
+		system.m_WorkerThreads = nullptr;
+		system.m_BlockingThreads = nullptr;
+		system.m_WorkerThreadCount = 0;
+		system.m_BlockingThreadCount = 0;
+		system.m_Allocator = core::Allocator{};
 		system.m_Queues = nullptr;
 		system.m_ThreadStats = nullptr;
 		system.m_SharedRing = nullptr;
@@ -807,7 +873,7 @@ namespace jobs
 			return;
 		}
 		BlockingJobQueue& lane = *system.m_BlockingLane;
-		std::deque<Counter*> droppedCounters;
+		core::StdVector<Counter*> droppedCounters{ core::StdAllocator<Counter*>(system.m_Allocator) };
 		{
 			std::lock_guard<std::mutex> lock(lane.m_Mutex);
 			lane.m_ShouldQuit = true;
@@ -822,12 +888,12 @@ namespace jobs
 		{
 			CompleteJobCounter(counter);
 		}
-		for (std::thread& thread : system.m_BlockingThreads)
+		for (u32 i = 0; i < system.m_BlockingThreadCount; ++i)
 		{
-			thread.join();
+			system.m_BlockingThreads[i].join();
 		}
-		delete[] lane.m_Ring;
-		delete system.m_BlockingLane;
+		FreeRows(system.m_Allocator, lane.m_Ring, lane.m_Capacity);
+		core::Destroy(system.m_Allocator, system.m_BlockingLane);
 		system.m_BlockingLane = nullptr; // a late SubmitBlocking (a broken contract) then runs on its caller
 	}
 
@@ -860,7 +926,7 @@ namespace jobs
 	// The submitter always pushes onto its OWN queue, so the common push never contends with other threads' pushes.
 	void SubmitJob(JobSystem& system, const Job& job)
 	{
-		if (system.m_WorkerThreads.empty())
+		if (system.m_WorkerThreadCount == 0)
 		{
 			// Inline mode: run here, in submission order. The counter was never incremented, so it still reads "done".
 			Job copy = job;
@@ -913,7 +979,7 @@ namespace jobs
 	// Called by user code (and by ParallelFor in EagerBatches mode). The same steps as SubmitJob, each paid once per batch.
 	void SubmitBatch(JobSystem& system, const Job* batch, u32 count)
 	{
-		if (system.m_WorkerThreads.empty())
+		if (system.m_WorkerThreadCount == 0)
 		{
 			for (u32 i = 0; i < count; ++i)
 			{
@@ -1526,7 +1592,7 @@ namespace jobs
 	{
 		const IsolationRegion previous = t_ThreadSlot.m_Isolation;
 		const u32 self = OwnQueueIndex(system);
-		const bool canQueueJobs = !system.m_WorkerThreads.empty() &&
+		const bool canQueueJobs = system.m_WorkerThreadCount != 0 &&
 			system.m_QueueType == JobQueueType::CHASE_LEV_DEQUE && !IsLockedQueue(system, self);
 		t_ThreadSlot.m_Isolation = IsolationRegion{
 			.m_SystemId = system.m_SystemId,
@@ -1634,7 +1700,7 @@ namespace jobs
 		if (system.m_FiberThreads != nullptr)
 		{
 			FiberThread& fiberThread = system.m_FiberThreads[threadIndex];
-			fiberThread.m_ThreadFiber.m_Context = fiber::AcquireThreadFiber();
+			fiberThread.m_ThreadFiber.m_Context = fiber::AcquireThreadFiber(system.m_Allocator);
 			if (fiberThread.m_ThreadFiber.m_Context != nullptr)
 			{
 				fiberThread.m_RunningFiber = &fiberThread.m_ThreadFiber;
@@ -1750,19 +1816,21 @@ namespace jobs
 #if JOBS_HAS_FIBERS
 	void CreateFiberThreads(JobSystem& system)
 	{
-		system.m_FiberThreads = new FiberThread[system.m_QueueCount];
+		system.m_FiberThreads = AllocateRows<FiberThread>(system.m_Allocator, system.m_QueueCount);
 		for (u32 i = 0; i < system.m_QueueCount; ++i)
 		{
 			FiberThread& fiberThread = system.m_FiberThreads[i];
 			fiberThread.m_System = &system;
 			fiberThread.m_ThreadIndex = i;
 			fiberThread.m_ThreadFiber.m_Owner = &fiberThread;
-			fiberThread.m_PooledFibers = new SuspendedFiber[system.m_FibersPerThread];
-			fiberThread.m_FreeFibers = new SuspendedFiber*[system.m_FibersPerThread + 1]; // + the worker's own fiber
+			fiberThread.m_PooledFibers = AllocateRows<SuspendedFiber>(system.m_Allocator, system.m_FibersPerThread);
+			// + 1: the worker's own fiber
+			const u64 freeCapacity = static_cast<u64>(system.m_FibersPerThread) + 1;
+			fiberThread.m_FreeFibers = AllocateRows<SuspendedFiber*>(system.m_Allocator, freeCapacity);
 		}
 		// The creator (thread 0) becomes a fiber now; workers convert themselves in WorkerMain.
 		FiberThread& creator = system.m_FiberThreads[0];
-		creator.m_ThreadFiber.m_Context = fiber::AcquireThreadFiber();
+		creator.m_ThreadFiber.m_Context = fiber::AcquireThreadFiber(system.m_Allocator);
 		creator.m_RunningFiber = creator.m_ThreadFiber.m_Context != nullptr ? &creator.m_ThreadFiber : nullptr;
 	}
 
@@ -1776,19 +1844,25 @@ namespace jobs
 			{
 				fiber::DestroyFiberContext(fiberThread.m_PooledFibers[k].m_Context);
 			}
-			delete[] fiberThread.m_PooledFibers;
-			delete[] fiberThread.m_FreeFibers;
+			FreeRows(system.m_Allocator, fiberThread.m_PooledFibers, system.m_FibersPerThread);
+			const u64 freeCapacity = static_cast<u64>(system.m_FibersPerThread) + 1;
+			FreeRows(system.m_Allocator, fiberThread.m_FreeFibers, freeCapacity);
 		}
 		FiberThread& creator = system.m_FiberThreads[0];
 		if (creator.m_ThreadFiber.m_Context != nullptr)
 		{
-			// Converting back is only right on the creator thread; elsewhere the creator stays a fiber (Windows only).
+			// Converting back is only right on the creator thread; elsewhere the creator stays a fiber (Windows only)
+			// and only its record is given back.
 			if (std::this_thread::get_id() == system.m_CreatorThreadId)
 			{
 				fiber::ReleaseThreadFiber(creator.m_ThreadFiber.m_Context);
 			}
+			else
+			{
+				fiber::FreeThreadFiberRecord(creator.m_ThreadFiber.m_Context);
+			}
 		}
-		delete[] system.m_FiberThreads;
+		FreeRows(system.m_Allocator, system.m_FiberThreads, system.m_QueueCount);
 		system.m_FiberThreads = nullptr;
 	}
 
@@ -1952,7 +2026,13 @@ namespace jobs
 			return nullptr;
 		}
 		SuspendedFiber& created = fiberThread.m_PooledFibers[fiberThread.m_CreatedFiberCount];
-		created.m_Context = fiber::CreateFiberContext(system.m_FiberStackSize, FiberMain, &fiberThread);
+		created.m_Context = fiber::CreateFiberContext
+		(
+			system.m_Allocator,
+			system.m_FiberStackSize,
+			FiberMain,
+			&fiberThread
+		);
 		if (created.m_Context == nullptr)
 		{
 			return nullptr;
@@ -2080,7 +2160,7 @@ namespace jobs
 		// Clamped to [1, count]: 0 means 1, and a minimumItemsPerJob above the count is one chunk of `count` items.
 		minimumItemsPerJob = minimumItemsPerJob == 0 ? 1 : (minimumItemsPerJob > count ? count : minimumItemsPerJob);
 		const u32 chunkCount = ComputeChunkCount(count, minimumItemsPerJob);
-		if (chunkCount == 1 || systemPointer == nullptr || systemPointer->m_WorkerThreads.empty())
+		if (chunkCount == 1 || systemPointer == nullptr || systemPointer->m_WorkerThreadCount == 0)
 		{
 			// Not worth a job: run the chunks here, in order (this is also the inline-mode and the no-system path).
 			for (u32 chunk = 0; chunk < chunkCount; ++chunk)

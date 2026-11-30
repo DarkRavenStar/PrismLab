@@ -638,6 +638,8 @@ TEST_CASE("BytesPerPixelMatchesTheFormats")
 	CHECK(BytesPerPixel(TextureFormat::RGBA16F) == 8); // SDL read back 4 bytes per RGBA16F pixel before
 	CHECK(BytesPerPixel(TextureFormat::RGBA32F) == 16);
 	CHECK(BytesPerPixel(TextureFormat::R32F) == 4);
+	CHECK(BytesPerPixel(TextureFormat::RG16F) == 4);
+	CHECK(BytesPerPixel(TextureFormat::RG11B10F) == 4);
 	CHECK(BytesPerPixel(TextureFormat::D32F) == 4);
 	CHECK(BytesPerPixel(TextureFormat::BC7) == 0); // block-compressed: no whole bytes per pixel
 	CHECK(BytesPerPixel(TextureFormat::NONE) == 0);

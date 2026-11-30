@@ -249,6 +249,30 @@ float4 prism_texture(uint slot, float2 uv)
 			program.m_LitVertexShader = program.m_LitFragmentShader = program.m_DumpVertexShader =
 				program.m_DumpFragmentShader = {};
 		}
+
+		// One slot of an editor parameter list (FLOATS_PER_SLOT floats per slot).
+		material::Vec4 SlotValue(const std::vector<f32>& params, size_t slot)
+		{
+			const f32* value = &params[slot * FLOATS_PER_SLOT];
+			return { value[0], value[1], value[2], value[3] };
+		}
+
+		// Writes the whole list into a block at that block's places; a list of another slot count belongs to another layout.
+		void WriteSlots(
+			std::vector<f32>& block,
+			const std::vector<material::ParameterPlace>& places,
+			const std::vector<f32>& params
+		)
+		{
+			if (params.size() / FLOATS_PER_SLOT != places.size())
+			{
+				return;
+			}
+			for (size_t slot = 0; slot < places.size(); ++slot)
+			{
+				material::WriteParameter(block, places[slot], SlotValue(params, slot));
+			}
+		}
 	} // namespace
 
 	const char* MaterialTextureDeclarations()
@@ -284,6 +308,7 @@ float4 prism_texture(uint slot, float2 uv)
 			key,
 			material::EmitHlsl(ir, { .m_HasSwatchEntry = false }),
 			ir.m_Parameters,
+			material::PlaceParameters(ir),
 			withDump
 		);
 	}
@@ -295,6 +320,7 @@ float4 prism_texture(uint slot, float2 uv)
 		u64 key,
 		const std::string& materialHlsl,
 		const std::vector<material::Vec4>& params,
+		const std::vector<material::ParameterPlace>& parameterPlaces,
 		bool withDump
 	)
 	{
@@ -323,19 +349,13 @@ float4 prism_texture(uint slot, float2 uv)
 		program.m_ErrorRevision = 0; // revisions are per service
 		program.m_Key = key;
 		program.m_WantsSurfaceDump = withDump;
-		const size_t slots = std::max<size_t>(params.size(), 1);
-		program.m_PendingParameters.assign(slots * FLOATS_PER_SLOT, 0.0f);
-		for (size_t i = 0; i < params.size(); ++i)
-		{
-			program.m_PendingParameters[i * 4 + 0] = params[i].x;
-			program.m_PendingParameters[i * 4 + 1] = params[i].y;
-			program.m_PendingParameters[i * 4 + 2] = params[i].z;
-			program.m_PendingParameters[i * 4 + 3] = params[i].w;
-		}
+		program.m_PendingParameterPlaces = parameterPlaces;
+		program.m_PendingParameters = material::PackParameterBlock(parameterPlaces, params);
 		if (core::IsNullHandle(program.m_LitPipeline))
 		{
-			program.m_Parameters =
-				program.m_PendingParameters; // nothing is drawing yet: no older layout to keep consistent
+			// nothing is drawing yet: no older layout to keep consistent
+			program.m_Parameters = program.m_PendingParameters;
+			program.m_ParameterPlaces = program.m_PendingParameterPlaces;
 		}
 		const std::string hlsl = std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
 		for (u32 part = 0; part < PART_COUNT; ++part)
@@ -526,6 +546,7 @@ float4 prism_texture(uint slot, float2 uv)
 		if (ok)
 		{
 			program.m_Parameters = program.m_PendingParameters; // the new pipelines read the new layout
+			program.m_ParameterPlaces = program.m_PendingParameterPlaces;
 		}
 		if (!ok)
 		{
@@ -551,7 +572,8 @@ float4 prism_texture(uint slot, float2 uv)
 		u64 key,
 		u64 version,
 		const std::string& hlsl,
-		const std::vector<f32>& params
+		const std::vector<f32>& params,
+		const std::vector<material::ParameterPlace>& parameterPlaces
 	)
 	{
 		if (hlsl.empty())
@@ -563,39 +585,30 @@ float4 prism_texture(uint slot, float2 uv)
 			std::vector<material::Vec4> slots(params.size() / FLOATS_PER_SLOT);
 			for (size_t i = 0; i < slots.size(); ++i)
 			{
-				slots[i] = { params[i * 4], params[i * 4 + 1], params[i * 4 + 2], params[i * 4 + 3] };
+				slots[i] = SlotValue(params, i);
 			}
-			SubmitMaterialHlsl(program, device, service, key, hlsl, slots, false);
+			SubmitMaterialHlsl(program, device, service, key, hlsl, slots, parameterPlaces, false);
 			feed.m_Version = version;
 		}
 		else
 		{
-			// Values only: no recompile. The block of the pipelines in use and the pending one are both kept current.
-			if (params.size() == program.m_Parameters.size())
-			{
-				program.m_Parameters = params;
-			}
-			if (params.size() == program.m_PendingParameters.size())
-			{
-				program.m_PendingParameters = params;
-			}
+			// Values only: no recompile. The block of the pipelines in use and the pending one are both kept current,
+			// each at its own places.
+			WriteSlots(program.m_Parameters, program.m_ParameterPlaces, params);
+			WriteSlots(program.m_PendingParameters, program.m_PendingParameterPlaces, params);
 		}
 		return PollMaterial(program);
 	}
 
 	void SetMaterialParameter(MaterialProgram& program, u32 slot, const material::Vec4& value)
 	{
-		if ((slot + 1) * FLOATS_PER_SLOT > program.m_Parameters.size())
+		if (slot < program.m_ParameterPlaces.size())
 		{
-			return;
+			material::WriteParameter(program.m_Parameters, program.m_ParameterPlaces[slot], value);
 		}
-		const f32 values[4] = { value.x, value.y, value.z, value.w };
-		for (std::vector<f32>* block : { &program.m_Parameters, &program.m_PendingParameters })
+		if (slot < program.m_PendingParameterPlaces.size())
 		{
-			if ((slot + 1) * FLOATS_PER_SLOT <= block->size())
-			{
-				std::copy(values, values + 4, block->begin() + slot * FLOATS_PER_SLOT);
-			}
+			material::WriteParameter(program.m_PendingParameters, program.m_PendingParameterPlaces[slot], value);
 		}
 	}
 

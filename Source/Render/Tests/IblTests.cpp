@@ -2,6 +2,7 @@
 // Host-free tests of the image based lighting construction: cube addressing, the SH irradiance of a constant and of a sky
 // environment, the prefiltered specular mips, the BRDF table and the equirectangular conversion.
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -171,6 +172,34 @@ TEST_CASE("HalfFloatConversionMatchesIeee")
 	CHECK(FloatToHalf(6.103515625e-5f) == 0x0400); // the smallest normal half
 	CHECK(FloatToHalf(5.9604645e-8f) == 0x0001); // the smallest subnormal half
 	CHECK(FloatToHalf(1.0e-9f) == 0); // below it: zero
+}
+
+TEST_CASE("Rg11B10PackingPutsRedLowAndRoundsEachChannel")
+{
+	// 1.0 is exponent 15 above 6 mantissa bits (red, green) or 5 (blue); red takes the low bits.
+	CHECK(PackRg11B10(1.0f, 0.0f, 0.0f) == 0x3c0u);
+	CHECK(PackRg11B10(0.0f, 1.0f, 0.0f) == 0x3c0u << 11);
+	CHECK(PackRg11B10(0.0f, 0.0f, 1.0f) == 0x1e0u << 22);
+	CHECK(PackRg11B10(1.0f, 0.5f, 2.0f) == (0x3c0u | (0x380u << 11) | (0x200u << 22)));
+	// No sign and no NaN: both are 0.
+	CHECK(PackRg11B10(-1.0f, -0.0f, std::numeric_limits<f32>::quiet_NaN()) == 0u);
+	// Too bright stays finite: the largest number of each channel, also where only rounding would reach infinity.
+	constexpr u32 LARGEST = 0x7bfu | (0x7bfu << 11) | (0x3dfu << 22);
+	CHECK(PackRg11B10(65024.0f, 65024.0f, 64512.0f) == LARGEST);
+	CHECK(PackRg11B10(1.0e6f, std::numeric_limits<f32>::infinity(), 65500.0f) == LARGEST);
+	CHECK(PackRg11B10(65535.0f, 65400.0f, 65100.0f) == LARGEST);
+	// Smallest normal (2^-14) and smallest subnormals (2^-20, blue 2^-19); far below them is 0.
+	CHECK(PackRg11B10(6.103515625e-5f, 0.0f, 0.0f) == 0x40u);
+	CHECK(PackRg11B10(9.5367431640625e-7f, 0.0f, 0.0f) == 1u);
+	CHECK(PackRg11B10(0.0f, 0.0f, 1.9073486328125e-6f) == 1u << 22);
+	CHECK(PackRg11B10(1.0e-9f, 1.0e-9f, 1.0e-9f) == 0u);
+	// Nearest, ties to even: 1 + 1/128 and 1 + 3/128 lie halfway between two red values.
+	CHECK(PackRg11B10(1.0078125f, 0.0f, 0.0f) == 0x3c0u);
+	CHECK(PackRg11B10(1.0234375f, 0.0f, 0.0f) == 0x3c2u);
+	CHECK(PackRg11B10(1.01f, 0.0f, 0.0f) == 0x3c1u);
+	CHECK(PackRg11B10(0.0f, 0.0f, 1.015625f) == 0x1e0u << 22);
+	// Rounding carries into the exponent: just under 2 becomes 2.
+	CHECK(PackRg11B10(1.999f, 0.0f, 0.0f) == 0x400u);
 }
 
 TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")

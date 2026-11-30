@@ -883,6 +883,8 @@ namespace render
 			}
 			vk.m_FramePoolIndex = 0;
 			vk.m_FrameDataOffset = 0;
+			vk.m_FrameDataRolloverCount = 0;
+			vk.m_HasLostFrameData = false;
 			vk.m_ComputeWaitValue = 0;
 			for (StageBindings& stage : vk.m_Stages)
 			{
@@ -1201,7 +1203,7 @@ namespace render
 				}
 			}
 			RunDeferredDestroys(vk);
-			return isDone;
+			return isDone && !vk.m_HasLostFrameData;
 		}
 
 		// ------------------------------------------------------------------------------------------------ render passes
@@ -1483,17 +1485,27 @@ namespace render
 				return;
 			}
 			StageBindings& bindings = vk.m_Stages[stage];
-			const u64 alignedOffset = AlignFrameDataOffset(vk.m_FrameDataOffset, vk.m_UniformAlignment);
+			u64 alignedOffset = AlignFrameDataOffset(vk.m_FrameDataOffset, vk.m_UniformAlignment);
 			// The descriptor's whole range lies in the ring, however little is pushed.
-			const u64 requiredBytes = alignedOffset + UNIFORM_SECTION_BYTES;
+			u64 requiredBytes = alignedOffset + UNIFORM_SECTION_BYTES;
 			if (requiredBytes > vk.m_FrameData.m_Capacity && !GrowFrameDataRing(vk, requiredBytes))
 			{
-				CORE_LOG_ERROR(
-					"render: the frame-data ring (%u bytes) is full and cannot grow",
-					vk.m_FrameData.m_Capacity
-				);
-				bindings.m_LostUniformSlots |= 1u << slot;
-				return;
+				// A fresh ring of the same size takes the bound slots, and the push follows them.
+				if (RollOverFrameDataRing(vk))
+				{
+					alignedOffset = AlignFrameDataOffset(vk.m_FrameDataOffset, vk.m_UniformAlignment);
+					requiredBytes = alignedOffset + UNIFORM_SECTION_BYTES;
+				}
+				if (requiredBytes > vk.m_FrameData.m_Capacity)
+				{
+					CORE_LOG_ERROR(
+						"render: the frame-data ring (%u bytes) is full and cannot grow or roll over",
+						vk.m_FrameData.m_Capacity
+					);
+					bindings.m_LostUniformSlots |= 1u << slot;
+					vk.m_HasLostFrameData = true;
+					return;
+				}
 			}
 
 			const u32 offset = static_cast<u32>(alignedOffset);

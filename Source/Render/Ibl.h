@@ -111,8 +111,14 @@ namespace render
 	void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out);
 
 	// IEEE half precision (round to nearest even, saturates to infinity, flushes values below the smallest half to zero) for
-	// uploading the float tables as RGBA16F textures.
+	// uploading the float tables as half-float textures.
 	u16 FloatToHalf(f32 value);
+
+	// One texel of TextureFormat::RG11B10F, red in the low bits: every channel has the exponent range of a half and no sign,
+	// with 6 mantissa bits for red and green and 5 for blue. Rounds to nearest even. Negative values and NaN become 0;
+	// anything above the channel's largest finite number (65024, blue 64512), infinity too, becomes that number, so a very
+	// bright texel never turns into infinity.
+	u32 PackRg11B10(f32 red, f32 green, f32 blue);
 
 	// Offset in floats of mip `mip` inside BakedIbl::m_PrefilteredSpecular, and its edge in texels.
 	u64 SpecularMipOffset(const BakedIbl& ibl, u32 mip);

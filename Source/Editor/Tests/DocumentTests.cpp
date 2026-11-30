@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "doctest/doctest.h"
 
 #include "Editor/DocumentFile.h"
+#include "Editor/GraphDocument.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/MaterialXFile.h"
 #include "Editor/NodeFieldEdit.h"
@@ -29,6 +31,7 @@
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Json.h"
+#include "Undo/UndoHistory.h"
 
 using namespace editor;
 
@@ -87,6 +90,37 @@ namespace
 	{
 		std::unique_ptr<IDocument> scene = MakeMaterialScene("pbr");
 		return std::unique_ptr<MaterialDocument>(static_cast<MaterialDocument*>(scene.release()));
+	}
+
+	// The bytes of `value` at the end of `bytes`, to build an undo payload by hand.
+	template <typename T>
+	void AppendValueBytes(std::vector<u8>& bytes, const T& value)
+	{
+		const u8* const begin = reinterpret_cast<const u8*>(&value);
+		bytes.insert(bytes.end(), begin, begin + sizeof(value));
+	}
+
+	// Applies one change of the document's own undo domain with `payload` on both sides, as a loaded history would.
+	undo::UndoError ApplyDocumentPayload(
+		GraphDocument& document,
+		GraphDocumentOp op,
+		size_t offset,
+		std::span<const u8> payload
+	)
+	{
+		undo::UndoHistory history = undo::CreateHistory();
+		undo::ChangeDesc desc;
+		desc.m_Domain = &GRAPH_DOCUMENT_CHANGES;
+		desc.m_Op = static_cast<u16>(op);
+		desc.m_Offset = static_cast<u32>(offset);
+		undo::RecordChange(history, desc, payload, payload);
+		return GraphDocument::ApplyDocumentChange
+		(
+			&document,
+			history,
+			history.m_Changes[0],
+			undo::ApplyDirection::APPLY
+		);
 	}
 } // namespace
 
@@ -797,7 +831,7 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 	};
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
-	const undo::DomainBinding bindings[] = { { &undo::OBJECT_FIELDS, &counter } };
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	for (i32 value = 1; value <= 3; ++value)
 	{
 		undo::BeginStep(history, "Set", undo::NO_COALESCE_KEY);
@@ -921,4 +955,57 @@ TEST_CASE("DocumentFileRefusesFramesThatBreakTheView")
 	file.m_Frames[0].m_Size[1] = 100.0f;
 	file.m_Frames[0].m_Position[0] = std::numeric_limits<f32>::infinity();
 	CHECK(!ValidateDocumentFile(file, &error));
+}
+
+TEST_CASE("DocumentUndoRefusesASettingsPatchPastTheSettings")
+{
+	REQUIRE(IsMaterialSceneAvailable());
+	std::unique_ptr<MaterialDocument> document = MakePbr();
+	REQUIRE(document != nullptr);
+	std::vector<u8> payload;
+	AppendValueBytes(payload, WIDTH_B);
+	// The change targets node slot 0: inside the settings it is written.
+	CHECK
+	(
+		ApplyDocumentPayload(*document, GraphDocumentOp::NODE_SETTINGS, offsetof(NodeSettings, m_Width), payload) ==
+		undo::UndoError::NONE
+	);
+	CHECK(document->StoredNodeSettingsOfSlot(0).m_Width == WIDTH_B);
+	CHECK
+	(
+		ApplyDocumentPayload(*document, GraphDocumentOp::NODE_SETTINGS, sizeof(NodeSettings), payload) ==
+		undo::UndoError::APPLY_FAILED
+	);
+}
+
+TEST_CASE("DocumentUndoKeepsTheFramesWhenAPayloadEndsEarly")
+{
+	REQUIRE(IsMaterialSceneAvailable());
+	std::unique_ptr<MaterialDocument> document = MakePbr();
+	REQUIRE(document != nullptr);
+	const std::vector<u8> selection = { 1, 1 };
+	document->WrapInFrame(selection, "First");
+	document->WrapInFrame(selection, "Second");
+	const size_t frameCount = document->View().m_Frames.size();
+	REQUIRE(frameCount >= 2);
+
+	// A frame count the payload cannot hold.
+	std::vector<u8> payload;
+	AppendValueBytes(payload, u32{ 1000 });
+	CHECK(ApplyDocumentPayload(*document, GraphDocumentOp::FRAMES, 0, payload) == undo::UndoError::APPLY_FAILED);
+	REQUIRE(document->View().m_Frames.size() == frameCount);
+
+	// One whole frame row, then a title length with no characters behind it.
+	payload.clear();
+	AppendValueBytes(payload, u32{ 1 });
+	AppendValueBytes(payload, ui::FrameRow{});
+	AppendValueBytes(payload, u32{ 100 });
+	CHECK(ApplyDocumentPayload(*document, GraphDocumentOp::FRAMES, 0, payload) == undo::UndoError::APPLY_FAILED);
+	REQUIRE(document->View().m_Frames.size() == frameCount);
+	CHECK(std::string(document->View().m_Frames[frameCount - 1].m_Title) == "Second");
+
+	// A recorded frame table still decodes.
+	REQUIRE(document->Undo());
+	REQUIRE(document->View().m_Frames.size() == frameCount - 1);
+	CHECK(std::string(document->View().m_Frames[frameCount - 2].m_Title) == "First");
 }

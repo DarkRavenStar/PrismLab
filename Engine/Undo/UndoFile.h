@@ -66,7 +66,9 @@ namespace undo
 		BAD_MAGIC, // not an undo file
 		UNSUPPORTED_VERSION, // written in another version of the format (an older or a newer build)
 		TRUNCATED, // the data ends before what the header promises
-		MALFORMED, // the checksum differs, an index or range leaves its table, or the tree is not parent-before-child
+		// The checksum differs, an index or range leaves its table, the tree is not parent-before-child, or a
+		// payload does not suit its field (UndoHistory.h, ApplyFieldChange).
+		MALFORMED,
 		DOCUMENT_CHANGED, // the document state the file was saved with is not the one now
 	};
 

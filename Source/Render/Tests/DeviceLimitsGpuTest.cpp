@@ -14,10 +14,8 @@
 //     dispatch, the cache stays at its capacity, the repeated frame hits the cached sets and creates no pool, and the
 //     next frame's sweep drops the sets of the destroyed buffers (native Vulkan, dispatches without work groups;
 //     skipped when the shader blobs are not built);
-//   - frame-data ring: two frames that each push more uniform data than the ring holds at creation: the ring grows once,
-//     a slot pushed before the growth keeps its data, a dispatch recorded before it copies its constants into a buffer
-//     that holds them after the frame, and a push that no ring could hold marks its slot until the next push that fits
-//     (native Vulkan, that copy is the only dispatch with a work group; skipped when the shader blobs are not built);
+//   - frame-data ring: growth keeps earlier slot data, same-size rollover packs all stages and preserves a pending dispatch,
+//     and a push that still cannot fit is marked lost and makes EndFrame return false (native Vulkan; skipped without shaders);
 //   - broken binds: after a bind of a dead vertex or index buffer the draws that would read the buffer bound before it
 //     are not recorded, in the next pass of the frame too (native Vulkan; skipped when the shader blobs are not built);
 //   - failed particle step: a step recorded outside a frame leaves the system not drawable and at tick 0, and the next
@@ -72,6 +70,8 @@ namespace
 	// first frame left in the buffer cannot satisfy the second.
 	constexpr u32 GROWING_FRAME_CONSTANT = 0xc0de0100u;
 	constexpr u32 REPEATED_FRAME_CONSTANT = 0xc0de0200u;
+	// Added to a frame's constants for its dispatch after a rollover, so the two dispatches copy different values.
+	constexpr u32 LATE_CONSTANT_DIFFERENCE = 0x1000u;
 	u32 g_FailureCount = 0;
 	bool g_HasSkippedSection = false;
 
@@ -860,6 +860,7 @@ namespace
 		ComputePipelineHandle copyPipeline,
 		ComputePipelineHandle pipeline,
 		BufferHandle buffer,
+		BufferHandle lateBuffer,
 		u32 firstConstant
 	)
 	{
@@ -912,20 +913,50 @@ namespace
 			Check(IsWaitingForDestroy(vk, startRing), "a replaced ring waits for the end of the frame");
 		}
 
-		// The offset is moved to the largest size a ring can have, so the next push finds no room.
-		const u32 usedBytes = vk.m_FrameDataOffset;
+		const VkBuffer oldBuffer = vk.m_FrameData.m_Buffer;
+		const u32 oldCapacity = vk.m_FrameData.m_Capacity;
 		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 		PushComputeUniforms(device, 0, section.data(), sectionSize);
-		Check(computeBindings.m_LostUniformSlots == 1u, "a push that no ring can hold marks its slot");
-		Dispatch(device, 0, 0, 0); // skipped: it would read the lost slot
-		vk.m_FrameDataOffset = usedBytes;
-		PushComputeUniforms(device, 0, section.data(), sectionSize);
-		Check(computeBindings.m_LostUniformSlots == 0, "the next push that fits clears the mark");
+		Check(vk.m_FrameData.m_Buffer != oldBuffer, "rollover replaces the ring buffer");
+		Check(vk.m_FrameData.m_Capacity == oldCapacity, "rollover keeps the ring capacity");
+		Check(computeBindings.m_LostUniformSlots == 0, "rollover loses no slot");
+		Check(IsWaitingForDestroy(vk, oldBuffer), "the old ring waits for the frame");
+		kept = vk.m_FrameData.m_Memory + vertexBindings.m_UniformOffsets[0];
+		last = vk.m_FrameData.m_Memory + computeBindings.m_UniformOffsets[0];
+		Check(std::memcmp(kept, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE) == 0, "rollover keeps vertex data");
+		Check(std::memcmp(last, section.data(), section.size()) == 0, "rollover keeps the compute section");
+		Check(vk.m_FrameDataOffset <= vk.m_FrameData.m_Capacity, "rollover offset stays in the ring");
 		Dispatch(device, 0, 0, 0);
 		EndComputePass(device);
+
+		const BufferHandle lateBound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
+			{ lateBuffer, lateBuffer, lateBuffer, lateBuffer };
+		if (!BeginComputePass(device, nullptr, 0, lateBound, PARTICLE_READ_WRITE_BUFFER_COUNT))
+		{
+			EndFrame(device, {}, nullptr);
+			return false;
+		}
+		u32 lateConstants[COPIED_CONSTANT_COUNT];
+		for (u32 i = 0; i < COPIED_CONSTANT_COUNT; ++i)
+		{
+			lateConstants[i] = firstConstant + i + LATE_CONSTANT_DIFFERENCE;
+		}
+		PushComputeUniforms(device, 0, lateConstants, sizeof lateConstants);
+		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
+		PushVertexUniforms(device, 0, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE);
+		BindComputePipeline(device, copyPipeline);
+		Dispatch(device, 1, 1, 1);
+		EndComputePass(device);
 		std::vector<u8> copied;
+		std::vector<u8> lateCopied;
 		QueueBufferReadback(device, buffer, sizeof earlyConstants, &copied);
+		QueueBufferReadback(device, lateBuffer, sizeof lateConstants, &lateCopied);
 		const bool isSubmitted = EndFrame(device, {}, nullptr);
+		Check(
+			lateCopied.size() == sizeof lateConstants &&
+				std::memcmp(lateCopied.data(), lateConstants, sizeof lateConstants) == 0,
+			"the dispatch after rollover read its late constants"
+		);
 		Check(
 			copied.size() == sizeof earlyConstants &&
 				std::memcmp(copied.data(), earlyConstants, sizeof earlyConstants) == 0,
@@ -934,7 +965,78 @@ namespace
 		return isSubmitted;
 	}
 
-	// Native Vulkan only: the frame-data ring grows for a frame that does not fit, and stays grown.
+	void CheckLostFrameDataPush(Device& device, ComputePipelineHandle pipeline, BufferHandle buffer)
+	{
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		if (!BeginFrame(device))
+		{
+			Check(false, "lost frame-data setup begins");
+			return;
+		}
+		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer, buffer, buffer, buffer };
+		if (!BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
+		{
+			EndFrame(device, {}, nullptr);
+			Check(false, "lost frame-data compute pass begins");
+			return;
+		}
+		const VkBuffer oldBuffer = vk.m_FrameData.m_Buffer;
+		const u32 savedCapacity = vk.m_FrameData.m_Capacity;
+		vk.m_FrameData.m_Capacity = vulkan::UNIFORM_SECTION_BYTES;
+		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
+		const u32 uniform = 1;
+		PushComputeUniforms(device, 0, &uniform, sizeof uniform);
+		Check(vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 1u, "an impossible rollover marks its slot lost");
+		Check(vk.m_FrameData.m_Buffer == oldBuffer, "a failed replacement keeps the ring buffer");
+		vk.m_FrameData.m_Capacity = savedCapacity;
+		// Real rollovers use the frame's limit; a push after the limit is lost although the ring could be replaced.
+		for (u32 rollover = 0; rollover < vulkan::MAX_FRAME_DATA_ROLLOVERS; ++rollover)
+		{
+			const VkBuffer previousBuffer = vk.m_FrameData.m_Buffer;
+			const u32 previousRolloverCount = vk.m_FrameDataRolloverCount;
+			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
+			PushVertexUniforms(device, 0, &uniform, sizeof uniform);
+			Check(vk.m_Stages[vulkan::STAGE_VERTEX].m_LostUniformSlots == 0u, "a permitted rollover loses no push");
+			Check(vk.m_FrameData.m_Buffer != previousBuffer, "a permitted rollover replaces the ring buffer");
+			Check(
+				vk.m_FrameDataRolloverCount == previousRolloverCount + 1,
+				"a permitted rollover increments the frame counter"
+			);
+		}
+		const VkBuffer lastBuffer = vk.m_FrameData.m_Buffer;
+		const u32 offsetAfterRollovers = vk.m_FrameDataOffset;
+		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
+		PushVertexUniforms(device, 0, &uniform, sizeof uniform);
+		Check(vk.m_Stages[vulkan::STAGE_VERTEX].m_LostUniformSlots == 1u, "a push past the last rollover is lost");
+		Check(vk.m_FrameData.m_Buffer == lastBuffer, "no ring is replaced past the last rollover");
+		// The offset of the last ring, which a rollover changed from the one the frame started with.
+		vk.m_FrameDataOffset = offsetAfterRollovers;
+		BindComputePipeline(device, pipeline);
+		Dispatch(device, 0, 0, 0);
+		PushComputeUniforms(device, 0, &uniform, sizeof uniform);
+		Check(vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0, "a later fitting push clears the lost mark");
+		EndComputePass(device);
+		Check(!EndFrame(device, {}, nullptr), "a frame with a lost uniform push returns false");
+		Check(BeginFrame(device), "the next frame begins");
+		Check(vk.m_FrameDataRolloverCount == 0u, "the next frame resets the rollover counter");
+		if (BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
+		{
+			const VkBuffer previousBuffer = vk.m_FrameData.m_Buffer;
+			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
+			PushComputeUniforms(device, 0, &uniform, sizeof uniform);
+			Check(vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0u, "the next frame permits a rollover");
+			Check(vk.m_FrameData.m_Buffer != previousBuffer, "the next frame rollover replaces the ring buffer");
+			Check(vk.m_FrameDataRolloverCount == 1u, "the next frame counts its rollover");
+			EndComputePass(device);
+		}
+		else
+		{
+			Check(false, "the next frame compute pass begins");
+		}
+		Check(EndFrame(device, {}, nullptr), "the next frame returns true");
+	}
+
+	// Native Vulkan only: the frame-data ring grows, rolls over at the same size, and reports an irrecoverable lost push.
 	void CheckFrameDataRingGrows(Device& device)
 	{
 		if (device.m_Backend != DeviceBackend::VULKAN)
@@ -977,23 +1079,29 @@ namespace
 				.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
 			}
 		);
+		const BufferHandle lateBuffer = CreateBuffer(
+			device,
+			{
+				.m_DebugName = "LimitsLateRingBuffer",
+				.m_Size = BUFFER_BYTES,
+				.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
+			}
+		);
 		Check
 		(
-			RecordRingOverflow(device, copyPipeline, pipeline, buffer, GROWING_FRAME_CONSTANT),
+			RecordRingOverflow(device, copyPipeline, pipeline, buffer, lateBuffer, GROWING_FRAME_CONSTANT),
 			"a frame with more uniform data than the ring holds"
 		);
-		const VkBuffer grownRing = vk.m_FrameData.m_Buffer;
 		const u32 grownCapacity = vk.m_FrameData.m_Capacity;
 		Check(grownCapacity > vulkan::FRAME_DATA_RING_BYTES, "the ring grew");
 		Check
 		(
-			RecordRingOverflow(device, copyPipeline, pipeline, buffer, REPEATED_FRAME_CONSTANT),
+			RecordRingOverflow(device, copyPipeline, pipeline, buffer, lateBuffer, REPEATED_FRAME_CONSTANT),
 			"the same frame again"
 		);
-		Check(
-			vk.m_FrameData.m_Buffer == grownRing && vk.m_FrameData.m_Capacity == grownCapacity,
-			"the repeated frame keeps the ring"
-		);
+		Check(vk.m_FrameData.m_Capacity == grownCapacity, "the repeated frame keeps the ring capacity");
+		CheckLostFrameDataPush(device, pipeline, buffer);
+		DestroyBuffer(device, lateBuffer);
 		DestroyBuffer(device, buffer);
 		DestroyComputePipeline(device, pipeline);
 		DestroyComputePipeline(device, copyPipeline);
