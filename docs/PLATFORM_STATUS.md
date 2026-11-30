@@ -16,7 +16,7 @@ There is no macOS or iOS preset, and neither platform has been built or run.
 
 | Platform | Level | Date | Command | Output |
 |---|---|---|---|---|
-| Windows, MinGW GCC (`window`, default tree) | headless run | 2026-11-01 | `python -I tools/check.py` and `python -I tools/scene_screenshots.py --compilers window` | unit tests and `--smoke` PASS; all 4 scenes rendered headless: `build/screenshots/window-<scene>.png`; GPU golden-image rows are in `Source/Render` |
+| Windows, MinGW GCC (`window`, default tree) | headless run | 2026-11-01 | `python -I tools/check.py` and `python -I tools/scene_screenshots.py --compilers window` | unit tests and `--smoke` PASS; the 4 scenes the tool had then rendered headless: `build/screenshots/window-<scene>.png`; GPU golden-image rows are in `Source/Render` |
 | Windows, MSVC | headless run | 2026-11-01 | `python -I tools/check.py --compilers msvc` and `python -I tools/scene_screenshots.py --compilers msvc` | tests, smoke, `asInvoker` manifest check PASS; `build/screenshots/msvc-<scene>.png` |
 | Windows, clang-cl, clang++ | headless run | 2026-11-01 | `python -I tools/check.py --compilers clang-cl,clang` | tests, smoke, manifest PASS (last full matrix run, 2026-11-02, `check.py --compilers all`); the scenes were not rendered |
 | Windows, zig c++ | unit tests | 2026-11-01 | `python -I tools/check.py --compilers zig` | libraries, tests and the SDL/ImGui editor build; `--smoke` and a showcase screenshot ran (2026-11-01, `build/zig-app`); `python -I tools/check.py --compilers zig` PASS (configure, build, test, smoke) |

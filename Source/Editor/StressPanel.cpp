@@ -11,6 +11,7 @@
 
 #include "Profile/Profile.h"
 #include "Ui/Theme.h"
+#include "Ui/Tooltip.h"
 
 namespace
 {
@@ -216,15 +217,25 @@ namespace editor
 		}
 		ImGui::SetNextItemWidth(130.0f);
 		ImGui::Combo("Instances", &panel.m_InstanceCountIndex, STRESS_COUNT_LABELS, 4);
+		ui::ItemTooltip
+		(
+			"Number of instances in the test scene, 1 000 to 100 000; a change rebuilds the scene and restarts the CPU "
+			"plot."
+		);
 		ImGui::SameLine();
 		ImGui::Checkbox("Orbit", &panel.m_IsOrbiting);
+		ui::ItemTooltip("Move the camera around the scene; it moves only while Run is on.");
 		ImGui::SameLine();
 		ImGui::Checkbox("Run", &panel.m_IsRunning);
+		ui::ItemTooltip("Cull, sort and stream a new frame every time; when off, the last frame stays.");
 		ImGui::RadioButton("Map", &panel.m_DisplayMode, 0);
+		ui::ItemTooltip("Show the scene as a top-down map in this panel.");
 		ImGui::SameLine();
 		ImGui::RadioButton("3D", &panel.m_DisplayMode, 1);
+		ui::ItemTooltip("Show the renderer's 3D picture in this panel; needs a GPU.");
 		ImGui::SameLine();
 		ImGui::Checkbox("Viewport", &panel.m_ShowsInViewport);
+		ui::ItemTooltip("Also show the 3D picture, with its statistics, in the Viewport panel.");
 		panel.m_WantsPicture = panel.m_DisplayMode == 1 || panel.m_ShowsInViewport;
 		if (panel.m_IsRunning || panel.m_FrameCount == 0)
 		{

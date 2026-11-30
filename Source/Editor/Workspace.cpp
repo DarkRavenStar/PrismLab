@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <utility>
 
 #include "Core/Log.h"
@@ -28,6 +29,7 @@
 #include "imgui_internal.h"
 
 #include "Ui/Theme.h"
+#include "Ui/Tooltip.h"
 #include "Undo/UndoHistory.h"
 
 namespace editor
@@ -44,6 +46,10 @@ namespace editor
 		constexpr std::size_t LOG_CAPACITY = 400;
 		constexpr f32 PALETTE_WIDTH = 580.0f;
 		constexpr u32 SEARCH_VISIBLE_ROWS = 10;
+		constexpr std::size_t LIBRARY_TOOLTIP_CAPACITY = 512;
+		constexpr const char* PREVIEW_NODE_TOOLTIP =
+			"Make this the preview node, one at a time (Ctrl+Shift+click on the canvas). "
+			"The viewport of a material graph keeps showing the material.";
 		constexpr f32 HEADING_FONT_SIZE = 15.0f;
 		constexpr f32 ROW_HEIGHT = 26.0f;
 		constexpr f32 INITIAL_MIN_ZOOM = 0.62f; // small scenes open readable (cropped) instead of fitted at 35 percent
@@ -130,35 +136,185 @@ namespace editor
 			Command m_Command;
 			const char* m_Name;
 			const char* m_Shortcut;
+			const char* m_Tooltip;
 		};
 
 		const CommandEntry COMMANDS[] =
 		{
-			{ Command::UNDO, "Edit: Undo", "Ctrl+Z" },
-			{ Command::REDO, "Edit: Redo", "Ctrl+Shift+Z" },
-			{ Command::EARLIER, "Edit: Earlier state (any branch)", "Ctrl+Alt+Z" },
-			{ Command::LATER, "Edit: Later state (any branch)", "Ctrl+Alt+Shift+Z" },
-			{ Command::SHOW_HISTORY, "View: History (undo tree)", "" },
-			{ Command::START_TOUR, "Help: Tour - node editor basics", "" },
-			{ Command::ADD_NODE, "Node: Add node...", "Shift+A" },
-			{ Command::DELETE_SELECTION, "Node: Delete selection", "X" },
-			{ Command::BYPASS, "Node: Bypass selection", "M" },
-			{ Command::FRAME_SELECTION, "Node: Frame selection", "Ctrl+J" },
-			{ Command::SELECT_ALL, "Select: All", "A" },
-			{ Command::FIT_ALL, "View: Fit all", "Home" },
-			{ Command::FIT_SELECTION, "View: Fit selection", "." },
-			{ Command::TOGGLE_MINIMAP, "View: Toggle minimap", "" },
-			{ Command::TOGGLE_GRID, "View: Toggle grid", "" },
-			{ Command::RESET_LAYOUT, "View: Reset panel layout", "" },
-			{ Command::SCENE_MATERIAL, "Scene: Material (copper)", "" },
-			{ Command::SCENE_STRESS, "Scene: Stress (200 nodes)", "" },
-			{ Command::SCENE_SHOWCASE, "Scene: Showcase (card states)", "" },
-			{ Command::SCENE_EMPTY, "Scene: Empty", "" },
-			{ Command::IMPORT_MATERIALX, "File: Import MaterialX...", "" },
-			{ Command::EXPORT_MATERIALX, "File: Export MaterialX...", "" },
-			{ Command::OPEN_DOCUMENT, "File: Open document...", "" },
-			{ Command::SAVE_DOCUMENT, "File: Save document...", "" },
+			{
+				.m_Command = Command::UNDO,
+				.m_Name = "Edit: Undo",
+				.m_Shortcut = "Ctrl+Z",
+				.m_Tooltip = "Take back the last edit of the open document (Ctrl+Z).",
+			},
+			{
+				.m_Command = Command::REDO,
+				.m_Name = "Edit: Redo",
+				.m_Shortcut = "Ctrl+Shift+Z",
+				.m_Tooltip = "Apply the edit that was undone last again (Ctrl+Shift+Z or Ctrl+Y).",
+			},
+			{
+				.m_Command = Command::EARLIER,
+				.m_Name = "Edit: Earlier state (any branch)",
+				.m_Shortcut = "Ctrl+Alt+Z",
+				.m_Tooltip = "Go to the state made before this one, on any undo branch (Ctrl+Alt+Z).",
+			},
+			{
+				.m_Command = Command::LATER,
+				.m_Name = "Edit: Later state (any branch)",
+				.m_Shortcut = "Ctrl+Alt+Shift+Z",
+				.m_Tooltip = "Go to the state made after this one, on any undo branch (Ctrl+Alt+Shift+Z).",
+			},
+			{
+				.m_Command = Command::SHOW_HISTORY,
+				.m_Name = "View: History (undo tree)",
+				.m_Shortcut = "",
+				.m_Tooltip = "Bring the History panel, which shows the undo tree, to the front.",
+			},
+			{
+				.m_Command = Command::START_TOUR,
+				.m_Name = "Help: Tour - node editor basics",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start the guided tour that builds a graph step by step in a fresh document; asks first when yours "
+					"has unsaved changes.",
+			},
+			{
+				.m_Command = Command::ADD_NODE,
+				.m_Name = "Node: Add node...",
+				.m_Shortcut = "Shift+A",
+				.m_Tooltip = "Search the node catalogue and add the chosen node to the graph (Shift+A).",
+			},
+			{
+				.m_Command = Command::DELETE_SELECTION,
+				.m_Name = "Node: Delete selection",
+				.m_Shortcut = "X",
+				.m_Tooltip = "Remove the selected nodes with their links, and the selected frames (X or Delete).",
+			},
+			{
+				.m_Command = Command::BYPASS,
+				.m_Name = "Node: Bypass selection",
+				.m_Shortcut = "M",
+				.m_Tooltip =
+					"Toggle the bypass mark of the selected nodes: the cards are dimmed; the compiled material does "
+					"not change yet (M).",
+			},
+			{
+				.m_Command = Command::FRAME_SELECTION,
+				.m_Name = "Node: Frame selection",
+				.m_Shortcut = "Ctrl+J",
+				.m_Tooltip = "Draw a new frame around the selected nodes (Ctrl+J).",
+			},
+			{
+				.m_Command = Command::SELECT_ALL,
+				.m_Name = "Select: All",
+				.m_Shortcut = "A",
+				.m_Tooltip = "Select every node and frame of the graph (A).",
+			},
+			{
+				.m_Command = Command::FIT_ALL,
+				.m_Name = "View: Fit all",
+				.m_Shortcut = "Home",
+				.m_Tooltip =
+					"Move and zoom the graph view to show every node and frame, at 100 percent zoom at most (Home).",
+			},
+			{
+				.m_Command = Command::FIT_SELECTION,
+				.m_Name = "View: Fit selection",
+				.m_Shortcut = ".",
+				.m_Tooltip =
+					"Move and zoom the graph view to show the selected nodes, at 100 percent zoom at most (period "
+					"key).",
+			},
+			{
+				.m_Command = Command::TOGGLE_MINIMAP,
+				.m_Name = "View: Toggle minimap",
+				.m_Shortcut = "",
+				.m_Tooltip = "Show or hide the small map of the whole graph on the canvas.",
+			},
+			{
+				.m_Command = Command::TOGGLE_GRID,
+				.m_Name = "View: Toggle grid",
+				.m_Shortcut = "",
+				.m_Tooltip = "Show or hide the background grid of the canvas.",
+			},
+			{
+				.m_Command = Command::RESET_LAYOUT,
+				.m_Name = "View: Reset panel layout",
+				.m_Shortcut = "",
+				.m_Tooltip = "Put the panels back into the default dock layout.",
+			},
+			{
+				.m_Command = Command::SCENE_MATERIAL,
+				.m_Name = "Scene: Material (copper)",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Replace the open document with the copper material graph; asks first when there are unsaved "
+					"changes.",
+			},
+			{
+				.m_Command = Command::SCENE_STRESS,
+				.m_Name = "Scene: Stress (200 nodes)",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Replace the open document with a 200-node test graph; asks first when there are unsaved changes.",
+			},
+			{
+				.m_Command = Command::SCENE_SHOWCASE,
+				.m_Name = "Scene: Showcase (card states)",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Replace the open document with a graph that shows the node card states; asks first when there are "
+					"unsaved changes.",
+			},
+			{
+				.m_Command = Command::SCENE_EMPTY,
+				.m_Name = "Scene: Empty",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Replace the open document with an empty graph; asks first when there are unsaved changes.",
+			},
+			{
+				.m_Command = Command::IMPORT_MATERIALX,
+				.m_Name = "File: Import MaterialX...",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Open a MaterialX file (.mtlx) as a new material graph; what cannot be mapped is listed in the "
+					"Log.",
+			},
+			{
+				.m_Command = Command::EXPORT_MATERIALX,
+				.m_Name = "File: Export MaterialX...",
+				.m_Shortcut = "",
+				.m_Tooltip = "Write the open material graph to a MaterialX file (.mtlx).",
+			},
+			{
+				.m_Command = Command::OPEN_DOCUMENT,
+				.m_Name = "File: Open document...",
+				.m_Shortcut = "",
+				.m_Tooltip = "Open a saved material graph (.prismdoc); asks first when there are unsaved changes.",
+			},
+			{
+				.m_Command = Command::SAVE_DOCUMENT,
+				.m_Name = "File: Save document...",
+				.m_Shortcut = "",
+				.m_Tooltip = "Save the open material graph to a .prismdoc file; other graphs cannot be saved.",
+			},
 		};
+		static_assert(std::size(COMMANDS) == static_cast<std::size_t>(Command::COUNT));
+
+		// The tooltip of a command: menus, the context menu and the command palette show the same text.
+		const char* CommandTooltip(Command command)
+		{
+			for (const CommandEntry& entry : COMMANDS)
+			{
+				if (entry.m_Command == command)
+				{
+					return entry.m_Tooltip;
+				}
+			}
+			return "";
+		}
 
 		void OpenSearch(Workspace& workspace, ui::Vec2 worldPosition, u32 fromSocket)
 		{
@@ -392,6 +548,7 @@ namespace editor
 				{
 					RunCommand(workspace, command);
 				}
+				ui::ItemTooltip(CommandTooltip(command));
 			};
 			if (ImGui::BeginMenu("File"))
 			{
@@ -410,7 +567,15 @@ namespace editor
 				{
 					RequestDiscard(workspace, DiscardAction::QUIT, "");
 				}
+				ui::ItemTooltip
+				(
+					"Close the editor; asks first when the document or the Outliner scene has unsaved changes (Alt+F4)."
+				);
 				ImGui::EndMenu();
+			}
+			else
+			{
+				ui::ItemTooltip("New, open and save a material graph, MaterialX import and export, quit.");
 			}
 			if (ImGui::BeginMenu("Edit"))
 			{
@@ -426,6 +591,7 @@ namespace editor
 				{
 					RunCommand(workspace, Command::UNDO);
 				}
+				ui::ItemTooltip(CommandTooltip(Command::UNDO));
 				std::snprintf
 				(
 					label,
@@ -437,6 +603,7 @@ namespace editor
 				{
 					RunCommand(workspace, Command::REDO);
 				}
+				ui::ItemTooltip(CommandTooltip(Command::REDO));
 				menuItem("Earlier state", Command::EARLIER, "Ctrl+Alt+Z");
 				menuItem("Later state", Command::LATER, "Ctrl+Alt+Shift+Z");
 				ImGui::Separator();
@@ -444,18 +611,29 @@ namespace editor
 				menuItem("Delete", Command::DELETE_SELECTION, "X");
 				ImGui::EndMenu();
 			}
+			else
+			{
+				ui::ItemTooltip("Undo, redo, move through the undo tree, select and delete.");
+			}
 			if (ImGui::BeginMenu("View"))
 			{
 				menuItem("Fit all", Command::FIT_ALL, "Home");
 				menuItem("Fit selection", Command::FIT_SELECTION, ".");
 				ImGui::Separator();
 				ImGui::MenuItem("Minimap", nullptr, &workspace.m_CanvasOptions.m_ShowMinimap);
+				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_MINIMAP));
 				ImGui::MenuItem("Grid", nullptr, &workspace.m_CanvasOptions.m_ShowGrid);
+				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_GRID));
 				ImGui::MenuItem("Zoom controls and status", nullptr, &workspace.m_CanvasOptions.m_ShowOverlays);
+				ui::ItemTooltip("Show or hide the zoom buttons and the status text on the canvas.");
 				menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
 				ImGui::Separator();
 				menuItem("Reset panel layout", Command::RESET_LAYOUT, "");
 				ImGui::EndMenu();
+			}
+			else
+			{
+				ui::ItemTooltip("Fit the graph view, show or hide the canvas helpers, reset the panel layout.");
 			}
 			if (ImGui::BeginMenu("Node"))
 			{
@@ -463,6 +641,10 @@ namespace editor
 				menuItem("Bypass", Command::BYPASS, "M");
 				menuItem("Frame selection", Command::FRAME_SELECTION, "Ctrl+J");
 				ImGui::EndMenu();
+			}
+			else
+			{
+				ui::ItemTooltip("Add a node, or bypass or frame the selected nodes.");
 			}
 			if (ImGui::BeginMenu("Help"))
 			{
@@ -472,12 +654,17 @@ namespace editor
 					workspace.m_WasPaletteJustOpened = true;
 					workspace.m_PaletteQuery[0] = '\0';
 				}
+				ui::ItemTooltip("Search the commands by name and run one (Ctrl+P).");
 				if (ImGui::BeginMenu("Tours"))
 				{
 					menuItem("Node editor basics", Command::START_TOUR, "");
 					ImGui::EndMenu();
 				}
 				ImGui::EndMenu();
+			}
+			else
+			{
+				ui::ItemTooltip("The command palette and the guided tours.");
 			}
 			// right side: compile status chip
 			char chipText[96] = "Compile: not a material graph";
@@ -598,6 +785,10 @@ namespace editor
 				workspace.m_LibraryFilter,
 				sizeof(workspace.m_LibraryFilter)
 			);
+			ui::ItemTooltip
+			(
+				"List only the nodes whose name, category or description contains this text; letter case is ignored."
+			);
 			ImGui::Spacing();
 			const std::vector<NodeType>& kinds = workspace.m_Document->NodeTypes();
 			const bool isFiltering = workspace.m_LibraryFilter[0] != '\0';
@@ -650,6 +841,10 @@ namespace editor
 					ui::NodeCategoryColor(category),
 					3.0f
 				);
+				ui::ItemTooltip
+				(
+					"Show or hide the nodes of this category; while a search is typed, matching categories stay open."
+				);
 				if (!isOpen)
 				{
 					continue;
@@ -676,10 +871,15 @@ namespace editor
 						ImGui::TextUnformatted(kind.m_Name);
 						ImGui::EndDragDropSource();
 					}
-					if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-					{
-						ImGui::SetTooltip("%s", kind.m_Description);
-					}
+					char tooltip[LIBRARY_TOOLTIP_CAPACITY];
+					std::snprintf
+					(
+						tooltip,
+						sizeof(tooltip),
+						"%s\nClick to add it at the centre of the graph view, or drag it onto the graph.",
+						kind.m_Description
+					);
+					ui::ItemTooltip(tooltip);
 					ImDrawList* rowDrawList = ImGui::GetWindowDrawList();
 					const f32 centerY = rowMin.y + (ROW_HEIGHT - 2.0f) * 0.5f;
 					rowDrawList->AddText
@@ -744,6 +944,7 @@ namespace editor
 				{
 					workspace.m_Document->SetSocketColor(socketIndex, { channels[0], channels[1], channels[2], 1.0f });
 				}
+				ui::ItemTooltip("Colour of this unlinked input; click to open the colour picker.");
 			}
 			else if (socket.m_Type == ui::SocketType::BOOL)
 			{
@@ -752,6 +953,7 @@ namespace editor
 				{
 					workspace.m_Document->SetSocketValue(socketIndex, isOn ? 1.0f : 0.0f);
 				}
+				ui::ItemTooltip("Value of this unlinked input: on or off.");
 			}
 			else if (socket.m_Type == ui::SocketType::INT)
 			{
@@ -760,6 +962,10 @@ namespace editor
 				{
 					workspace.m_Document->SetSocketValue(socketIndex, static_cast<f32>(value));
 				}
+				ui::ItemTooltip
+				(
+					"Whole number of this unlinked input; drag to change it, double-click to type. No range limit."
+				);
 			}
 			else
 			{
@@ -768,6 +974,11 @@ namespace editor
 				{
 					workspace.m_Document->SetSocketValue(socketIndex, value);
 				}
+				ui::ItemTooltip
+				(
+					"Value of this unlinked input; drag to change it in steps of 0.005, double-click to type. No range "
+					"limit."
+				);
 			}
 			ImGui::PopID();
 		}
@@ -790,7 +1001,8 @@ namespace editor
 				ImGui::Spacing();
 				ImGui::TextWrapped
 				(
-					"Click a node to edit its inputs here. Drag from a socket onto empty canvas to create a connected node."
+					"Click a node to edit its inputs here. Drag from a socket onto empty canvas to create a connected "
+					"node."
 				);
 				ImGui::End();
 				return;
@@ -848,8 +1060,9 @@ namespace editor
 				// Generated from the NodeSettings type table (Engine/Reflect): add a tagged field there and it shows up here.
 				NodeSettings settings = ReadNodeSettings(row);
 				std::vector<ui::FieldEdit> edits;
-				if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen) &&
-					DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, settings, edits))
+				const bool isNodeSectionOpen = ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen);
+				ui::ItemTooltip("Show or hide the settings of the node itself.");
+				if (isNodeSectionOpen && DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, settings, edits))
 				{
 					// Field-level undo: the document keeps the bytes of each changed field (flags reach the whole selection).
 					workspace.m_Document->EditNodeFields(node, workspace.m_Canvas.m_IsNodeSelected, edits);
@@ -864,28 +1077,35 @@ namespace editor
 				{
 					workspace.m_Document->ToggleFlag(workspace.m_Canvas.m_IsNodeSelected, ui::NODE_SHOW_PREVIEW);
 				}
+				ui::ItemTooltip("Show a thumbnail inside the card of each selected node.");
 				ImGui::SameLine();
 				if (ImGui::Checkbox("Bypass", &bypass))
 				{
 					workspace.m_Document->ToggleFlag(workspace.m_Canvas.m_IsNodeSelected, ui::NODE_BYPASSED);
 				}
+				ui::ItemTooltip(CommandTooltip(Command::BYPASS));
 				ImGui::SameLine();
 				if (ImGui::Checkbox("Preview this", &active))
 				{
 					workspace.m_Document->SetActiveNode(active ? node : ui::INVALID_INDEX);
 				}
+				ui::ItemTooltip(PREVIEW_NODE_TOOLTIP);
 			}
 			ImGui::Spacing();
-			if (row.m_InputCount > 0 && ImGui::CollapsingHeader("Inputs", ImGuiTreeNodeFlags_DefaultOpen))
+			if (row.m_InputCount > 0)
 			{
-				for (u32 s = 0; s < row.m_InputCount; ++s)
+				const bool isOpen = ImGui::CollapsingHeader("Inputs", ImGuiTreeNodeFlags_DefaultOpen);
+				ui::ItemTooltip("Show or hide the inputs; a linked input takes its value from the link.");
+				for (u32 s = 0; isOpen && s < row.m_InputCount; ++s)
 				{
 					DrawInspectorSocket(workspace, view, row.m_FirstSocket + row.m_OutputCount + s, true);
 				}
 			}
-			if (row.m_OutputCount > 0 && ImGui::CollapsingHeader("Outputs", ImGuiTreeNodeFlags_DefaultOpen))
+			if (row.m_OutputCount > 0)
 			{
-				for (u32 s = 0; s < row.m_OutputCount; ++s)
+				const bool isOpen = ImGui::CollapsingHeader("Outputs", ImGuiTreeNodeFlags_DefaultOpen);
+				ui::ItemTooltip("Show or hide the output sockets and their types.");
+				for (u32 s = 0; isOpen && s < row.m_OutputCount; ++s)
 				{
 					DrawInspectorSocket(workspace, view, row.m_FirstSocket + s, false);
 				}
@@ -1059,6 +1279,7 @@ namespace editor
 			{
 				workspace.m_Log.clear();
 			}
+			ui::ItemTooltip("Remove every line from the Log.");
 			ImGui::Separator();
 			ImGui::BeginChild("##log_lines", ImVec2(0, 0), ImGuiChildFlags_None);
 			ImGui::PushFont(ui::GetFonts().m_Monospace, 14.0f);
@@ -1244,23 +1465,28 @@ namespace editor
 				{
 					OpenSearch(workspace, workspace.m_ContextMenuWorldPosition, ui::INVALID_INDEX);
 				}
+				ui::ItemTooltip(CommandTooltip(Command::ADD_NODE));
 				ImGui::Separator();
 				if (ImGui::MenuItem("Bypass", "M", false, isOnNode))
 				{
 					RunCommand(workspace, Command::BYPASS);
 				}
+				ui::ItemTooltip(CommandTooltip(Command::BYPASS));
 				if (ImGui::MenuItem("Frame selection", "Ctrl+J", false, isOnNode))
 				{
 					RunCommand(workspace, Command::FRAME_SELECTION);
 				}
+				ui::ItemTooltip(CommandTooltip(Command::FRAME_SELECTION));
 				if (ImGui::MenuItem("Preview this node", nullptr, false, isOnNode))
 				{
 					workspace.m_Document->SetActiveNode(workspace.m_ContextMenuNode);
 				}
+				ui::ItemTooltip(PREVIEW_NODE_TOOLTIP);
 				if (ImGui::MenuItem("Delete", "X", false, isOnNode))
 				{
 					RunCommand(workspace, Command::DELETE_SELECTION);
 				}
+				ui::ItemTooltip(CommandTooltip(Command::DELETE_SELECTION));
 				ImGui::EndPopup();
 			}
 			ApplyCanvasEvents(workspace, view);
@@ -1401,6 +1627,11 @@ namespace editor
 				{
 					workspace.m_SearchIndex = 0;
 				}
+				ui::ItemTooltip
+				(
+					"Type part of a node's name, category or description. Up and Down choose, Enter adds, Escape "
+					"closes."
+				);
 				if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 				{
 					workspace.m_SearchIndex = std::min(workspace.m_SearchIndex + 1, static_cast<i32>(hits.size()) - 1);
@@ -1427,6 +1658,7 @@ namespace editor
 					{
 						chosen = static_cast<i32>(row);
 					}
+					ui::ItemTooltip(kind.m_Description);
 					ImDrawList* drawList = ImGui::GetWindowDrawList();
 					const f32 centerY = origin.y + (ROW_HEIGHT - 2.0f) * 0.5f;
 					drawList->AddRectFilled
@@ -1549,6 +1781,7 @@ namespace editor
 				{
 					workspace.m_PaletteIndex = 0;
 				}
+				ui::ItemTooltip("Type part of a command name. Up and Down choose, Enter runs, Escape closes.");
 				ImGui::PopFont();
 				if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 				{
@@ -1581,6 +1814,7 @@ namespace editor
 					{
 						chosen = static_cast<i32>(row);
 					}
+					ui::ItemTooltip(command.m_Tooltip);
 					ImDrawList* drawList = ImGui::GetWindowDrawList();
 					const f32 centerY = origin.y + ROW_HEIGHT * 0.5f - ImGui::GetFontSize() * 0.5f;
 					const u32 textColor = isEnabled ? ui::ThemeColor(ui::ColorRole::TEXT)
@@ -1963,6 +2197,10 @@ namespace editor
 					ImGui::CloseCurrentPopup();
 				}
 				ImGui::EndDisabled();
+				ui::ItemTooltip
+				(
+					"Choose a file for the open document, then start the tour. Only a material graph can be saved."
+				);
 				ImGui::SameLine();
 				if (ImGui::Button("Discard and start"))
 				{
@@ -1970,12 +2208,14 @@ namespace editor
 					workspace.m_IsTourStartPending = true;
 					ImGui::CloseCurrentPopup();
 				}
+				ui::ItemTooltip("Start the tour in a fresh document and drop the unsaved changes.");
 				ImGui::SameLine();
 				if (ImGui::Button("Cancel"))
 				{
 					AnswerSaveDecision(run, false);
 					ImGui::CloseCurrentPopup();
 				}
+				ui::ItemTooltip("Keep the open document and do not start the tour.");
 				ImGui::EndPopup();
 			}
 			if (workspace.m_IsTourWaitingForSave && run.m_Status == TourStatus::NEEDS_SAVE_DECISION &&
@@ -2018,6 +2258,7 @@ namespace editor
 					workspace.m_IsTourWaitingForSave = false;
 					AnswerSaveDecision(run, false);
 				}
+				ui::ItemTooltip("Do not start the tour; the open document stays.");
 				ImGui::End();
 				return;
 			}
@@ -2058,6 +2299,7 @@ namespace editor
 					ReturnToTour(run, document);
 					ui::ClearSelection(workspace.m_Canvas); // the indices name nodes of the state just left
 				}
+				ui::ItemTooltip("Go back to the state the shown step made; your edits stay in the History.");
 			}
 			else
 			{
@@ -2068,6 +2310,7 @@ namespace editor
 					ui::ClearSelection(workspace.m_Canvas);
 				}
 				ImGui::EndDisabled();
+				ui::ItemTooltip("Return the graph to the state before the shown step and show the step before it.");
 				ImGui::SameLine();
 				ImGui::BeginDisabled(run.m_Status == TourStatus::FINISHED);
 				if (ImGui::Button(run.m_ShownStep == NO_TOUR_INDEX ? "Start" : "Next"))
@@ -2076,9 +2319,12 @@ namespace editor
 					ui::ClearSelection(workspace.m_Canvas);
 				}
 				ImGui::EndDisabled();
+				ui::ItemTooltip("Show the next step and make its change to the graph.");
 			}
 			ImGui::SameLine();
-			if (ImGui::Button(run.m_Status == TourStatus::FINISHED ? "Close" : "Stop") || !isOpen)
+			const bool isStopPressed = ImGui::Button(run.m_Status == TourStatus::FINISHED ? "Close" : "Stop");
+			ui::ItemTooltip("End the tour and close its window; the graph stays as it is.");
+			if (isStopPressed || !isOpen)
 			{
 				StopTour(run);
 			}
@@ -2223,13 +2469,17 @@ namespace editor
 					AnswerDiscardQuestion(workspace, DiscardAnswer::SAVE);
 				}
 				ImGui::EndDisabled();
+				ui::ItemTooltip("Save the unsaved work, then carry on with what you asked for.");
 				ImGui::SameLine();
 				if (ImGui::Button("Discard"))
 				{
 					AnswerDiscardQuestion(workspace, DiscardAnswer::DISCARD);
 				}
+				ui::ItemTooltip("Carry on and lose the unsaved changes.");
 				ImGui::SameLine();
-				if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+				const bool isCancelPressed = ImGui::Button("Cancel");
+				ui::ItemTooltip("Keep everything open and do nothing (Escape).");
+				if (isCancelPressed || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 				{
 					AnswerDiscardQuestion(workspace, DiscardAnswer::CANCEL);
 				}

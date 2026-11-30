@@ -9,6 +9,8 @@
 
 #include "imgui.h"
 
+#include "Ui/Tooltip.h"
+
 namespace ui
 {
 	namespace
@@ -356,7 +358,9 @@ namespace ui
 			if (row.m_Widget == InspectorWidget::GROUP_BEGIN)
 			{
 				ImGui::PushID(row.m_FieldPath.c_str());
-				if (ImGui::TreeNodeEx(row.m_Label.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+				const bool isGroupOpen = ImGui::TreeNodeEx(row.m_Label.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+				ItemTooltip(row.m_Tooltip.c_str());
+				if (isGroupOpen)
 				{
 					++openGroupDepth;
 				}
@@ -397,10 +401,7 @@ namespace ui
 									  .m_NewBytes = std::move(newBytes) });
 				}
 			}
-			if (!row.m_Tooltip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-			{
-				ImGui::SetTooltip("%s", row.m_Tooltip.c_str());
-			}
+			ItemTooltip(row.m_Tooltip.c_str());
 			ImGui::PopID();
 		}
     // A group left open by a malformed row list must not leak ImGui state.

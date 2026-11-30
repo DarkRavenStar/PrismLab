@@ -103,6 +103,8 @@ build\window\bin\Debug\prismlab_editor.exe --demo hover --screenshot build\scree
 build\window\bin\Debug\prismlab_editor.exe --demo menu  --screenshot build\screenshots\m_menu.png  --after 20  # demo_menu.png
 ```
 
+The committed pictures are [demo_link.png](screenshots/demo_link.png), [demo_box.png](screenshots/demo_box.png), [demo_hover.png](screenshots/demo_hover.png) and [demo_menu.png](screenshots/demo_menu.png).
+
 Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_editor.exe --selftest` (prints one line per check, then a summary).
 
 ## 6. Material editor and renderer

@@ -14,6 +14,8 @@
 #include "Editor/OutlinerPanel.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"
+#include "Scene/SceneJson.h"
+#include "Ui/Inspector.h"
 
 namespace
 {
@@ -22,6 +24,7 @@ namespace
 	constexpr f32 DISPLAY_SIZE = 800.0f;
 	constexpr f32 WINDOW_SIZE = 600.0f;
 	constexpr f32 ARROW_OFFSET = 6.0f; // pixels from the left edge of a row to its open / close arrow
+	constexpr f32 VISIBILITY_COLUMN = 28.0f; // VISIBILITY_COLUMN_WIDTH of OutlinerPanel.cpp
 	constexpr f32 SECONDS_PER_FRAME = 1.0f; // longer than the double-click time: two clicks stay two clicks
 
 	void DrawFrame(editor::OutlinerPanel& panel)
@@ -33,18 +36,24 @@ namespace
 		ImGui::Render();
 	}
 
-	// Clicks the arrow of the first drawn row, one input event per frame, then draws the frame that lists the result.
-	void ClickFirstArrow(editor::OutlinerPanel& panel)
+	// Clicks one point, one input event per frame, then draws the frame that lists the result.
+	void ClickAt(editor::OutlinerPanel& panel, ImVec2 position)
 	{
-		const editor::OutlinerRowRect rect = panel.m_RowRects.front();
 		ImGuiIO& io = ImGui::GetIO();
-		io.AddMousePosEvent(rect.m_MinX + ARROW_OFFSET, (rect.m_MinY + rect.m_MaxY) * 0.5f);
+		io.AddMousePosEvent(position.x, position.y);
 		DrawFrame(panel);
 		io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
 		DrawFrame(panel);
 		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 		DrawFrame(panel);
 		DrawFrame(panel);
+	}
+
+	// Clicks the arrow of the first drawn row.
+	void ClickFirstArrow(editor::OutlinerPanel& panel)
+	{
+		const editor::OutlinerRowRect rect = panel.m_RowRects.front();
+		ClickAt(panel, ImVec2(rect.m_MinX + ARROW_OFFSET, (rect.m_MinY + rect.m_MaxY) * 0.5f));
 	}
 
 	bool IsDrawn(const editor::OutlinerPanel& panel, scene::NodeHandle node)
@@ -123,6 +132,72 @@ TEST_CASE("OutlinerDrawsTheRowsInViewFromAKeptTree")
 	CHECK(IsDrawn(panel, last));
 
 	ImGui::DestroyContext(context);
+}
+
+// The checkbox lies on top of the row, which spans the window: the click has to reach the checkbox, not the row.
+TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = SECONDS_PER_FRAME;
+	unsigned char* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Name = "box" });
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+	REQUIRE(panel.m_RowRects.size() == 1);
+
+	// The panel draws the checkbox VISIBILITY_COLUMN and one scrollbar width left of the tree window's right edge.
+	const editor::OutlinerRowRect rect = panel.m_RowRects.front();
+	const ImGuiStyle& style = ImGui::GetStyle();
+	const f32 checkboxHalfSize = (ImGui::GetFontSize() + style.FramePadding.y * 2.0f) * 0.5f;
+	const f32 checkboxLeft = rect.m_MaxX + style.WindowPadding.x - VISIBILITY_COLUMN - style.ScrollbarSize;
+	ClickAt(panel, ImVec2(checkboxLeft + checkboxHalfSize, (rect.m_MinY + rect.m_MaxY) * 0.5f));
+
+	scene::NodeRecord record;
+	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	CHECK(!record.m_IsVisible);
+	CHECK(!scene::IsSelected(panel.m_Scene, node)); // the row under the checkbox did not take the click
+
+	ImGui::DestroyContext(context);
+}
+
+// The two types the editor shows in an inspector: a new field without a tooltip fails here.
+TEST_CASE("EveryInspectorFieldHasATooltip")
+{
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	const reflect::TypeInfo* types[] =
+	{
+		reflect::FindType(registry, "editor::NodeSettings"),
+		scene::NodeRecordType(registry),
+	};
+	for (const reflect::TypeInfo* type : types)
+	{
+		REQUIRE(type != nullptr);
+		std::vector<ui::InspectorRow> rows;
+		ui::BuildInspectorRows(*type, rows);
+		CHECK(!rows.empty());
+		for (const ui::InspectorRow& row : rows)
+		{
+			if (row.m_Widget != ui::InspectorWidget::GROUP_END)
+			{
+				INFO(row.m_FieldPath);
+				CHECK(!row.m_Tooltip.empty());
+			}
+		}
+	}
 }
 
 TEST_CASE("OutlinerRemembersUnsavedEdits")

@@ -14,6 +14,7 @@
 #include "Reflect/Registry.h"
 #include "Scene/ModelScene.h"
 #include "Scene/SceneJson.h"
+#include "Ui/Tooltip.h"
 
 namespace
 {
@@ -181,10 +182,13 @@ namespace
 		const bool isRenaming = panel.m_Renaming == node;
 		bool isOpen = false;
 		const ImVec2 rowCursor = ImGui::GetCursorScreenPos();
+		// The visibility checkbox (and the name field) drawn over the row take their own clicks. The item call, not only
+		// the tree node flag, so that IsItemClicked below answers false for a click on the checkbox.
+		ImGui::SetNextItemAllowOverlap();
 		if (isRenaming)
 		{
 			ImGui::SetNextItemStorageID(line.m_OpenStateId);
-			isOpen = ImGui::TreeNodeEx(RENAME_ROW_LABEL, flags | ImGuiTreeNodeFlags_AllowOverlap, "%s", "");
+			isOpen = ImGui::TreeNodeEx(RENAME_ROW_LABEL, flags, "%s", "");
 			ImGui::SameLine();
 			if (panel.m_ShouldFocusRename)
 			{
@@ -206,6 +210,7 @@ namespace
 			{
 				panel.m_Renaming = {}; // clicked away or Escape: keep the old name
 			}
+			ui::ItemTooltip("New name of the node: Enter keeps it; clicking away or Escape keeps the old name.");
 		}
 		else
 		{
@@ -228,6 +233,11 @@ namespace
 			{
 				editor::OutlinerBeginRename(panel, node);
 			}
+			ui::ItemTooltip
+			(
+				"Click selects, Ctrl+click adds or removes, double-click renames. Drag onto a node to make it a child; "
+				"right-click for more."
+			);
 		}
 		if (hasChildren && isOpen != line.m_IsOpen)
 		{
@@ -246,19 +256,23 @@ namespace
 			{
 				editor::OutlinerAddNode(panel, node, "New node");
 			}
+			ui::ItemTooltip("Add a node named New node under this one. This clears the Outliner undo history.");
 			if (ImGui::MenuItem("Rename", "F2"))
 			{
 				editor::OutlinerBeginRename(panel, node);
 			}
+			ui::ItemTooltip("Type a new name for this node (F2).");
 			if (ImGui::MenuItem("Make root", nullptr, false, sceneTables.m_Parents[row] != NO_ROW))
 			{
 				editor::OutlinerReparent(panel, node, {});
 			}
+			ui::ItemTooltip("Detach this node from its parent, so it becomes a top-level node.");
 			if (ImGui::MenuItem("Delete", "Del"))
 			{
 				editor::OutlinerSelect(panel, node, false);
 				editor::OutlinerDeleteSelection(panel);
 			}
+			ui::ItemTooltip("Delete this node and everything under it (Del). This clears the Outliner undo history.");
 			ImGui::EndPopup();
 		}
 		if (IsTreeCurrent(panel) && ImGui::BeginDragDropSource())
@@ -288,6 +302,7 @@ namespace
 				scene::EditSetVisible(sceneTables, panel.m_History, node, isVisible);
 				panel.m_HasUnsavedEdits = true;
 			}
+			ui::ItemTooltip("Show or hide this node and everything under it; Outliner Undo takes it back.");
 		}
 		ImGui::PopID();
 		if (line.m_Depth > 0)
@@ -366,6 +381,7 @@ namespace
 			editor::OutlinerUndo(panel);
 		}
 		ImGui::EndDisabled();
+		ui::ItemTooltip("Take back the last Outliner edit (Ctrl+Z while the Outliner has the focus).");
 		SameLineIfButtonFits("Redo");
 		ImGui::BeginDisabled(!scene::CanRedo(panel.m_History));
 		if (ImGui::Button("Redo"))
@@ -373,6 +389,10 @@ namespace
 			editor::OutlinerRedo(panel);
 		}
 		ImGui::EndDisabled();
+		ui::ItemTooltip
+		(
+			"Apply the undone Outliner edit again (Ctrl+Shift+Z or Ctrl+Y while the Outliner has the focus)."
+		);
 		SameLineIfButtonFits("Add");
 		if (ImGui::Button("Add"))
 		{
@@ -380,16 +400,29 @@ namespace
 			scene::CollectSelection(panel.m_Scene, selection);
 			editor::OutlinerAddNode(panel, selection.empty() ? NodeHandle{} : selection.front(), "New node");
 		}
+		ui::ItemTooltip
+		(
+			"Add a node named New node under the first selected node, or at the top level. This clears the Outliner "
+			"undo history."
+		);
 		SameLineIfButtonFits("Delete");
 		if (ImGui::Button("Delete"))
 		{
 			editor::OutlinerDeleteSelection(panel);
 		}
+		ui::ItemTooltip
+		(
+			"Delete the selected nodes and everything under them (Del). This clears the Outliner undo history."
+		);
 		SameLineIfButtonFits("Save");
 		if (ImGui::Button("Save"))
 		{
 			editor::OutlinerRequestSave(panel);
 		}
+		ui::ItemTooltip
+		(
+			"Write the scene to the file named below; asks before replacing a file this panel did not load or write."
+		);
 		SameLineIfButtonFits(panel.m_IsLoadConfirmPending ? "Discard and load" : "Load");
 		if (!panel.m_IsLoadConfirmPending)
 		{
@@ -397,6 +430,11 @@ namespace
 			{
 				editor::OutlinerRequestLoad(panel);
 			}
+			ui::ItemTooltip
+			(
+				"Read the scene from the file named below; asks first if there are unsaved edits. This clears the "
+				"Outliner undo history."
+			);
 		}
 		else
 		{
@@ -405,16 +443,22 @@ namespace
 				panel.m_IsLoadConfirmPending = false;
 				editor::OutlinerLoad(panel);
 			}
+			ui::ItemTooltip("Load the file and lose the unsaved edits.");
 			SameLineIfButtonFits("Cancel");
 			if (ImGui::Button("Cancel"))
 			{
 				panel.m_IsLoadConfirmPending = false;
 			}
+			ui::ItemTooltip("Keep the current scene and do not load.");
 		}
 		// On a line of its own: the narrow dock would cut it off beside the other buttons.
-		if (panel.m_IsModelChangeWaiting && ImGui::Button("Discard edits and show the model"))
+		if (panel.m_IsModelChangeWaiting)
 		{
-			panel.m_IsModelChangeAllowed = true;
+			if (ImGui::Button("Discard edits and show the model"))
+			{
+				panel.m_IsModelChangeAllowed = true;
+			}
+			ui::ItemTooltip("Replace the unsaved scene with the nodes of the newly chosen model.");
 		}
 		if (panel.m_IsSaveConfirmPending)
 		{
@@ -422,17 +466,20 @@ namespace
 			{
 				editor::OutlinerSave(panel);
 			}
+			ui::ItemTooltip("Overwrite the file named below with this scene.");
 			SameLineIfButtonFits("Cancel##save");
 			if (ImGui::Button("Cancel##save"))
 			{
 				panel.m_IsSaveConfirmPending = false;
 			}
+			ui::ItemTooltip("Leave the file as it is and do not save.");
 		}
 		ImGui::SetNextItemWidth(-1.0f);
 		if (ImGui::InputText("##path", panel.m_ScenePath, sizeof(panel.m_ScenePath)))
 		{
 			panel.m_IsSaveConfirmPending = false; // the question was about the path before this change
 		}
+		ui::ItemTooltip("File that Save writes and Load reads; a relative path starts at the working directory.");
 	}
 
 	void HandleShortcuts(editor::OutlinerPanel& panel)

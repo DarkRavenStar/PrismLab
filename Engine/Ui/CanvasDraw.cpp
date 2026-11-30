@@ -1955,6 +1955,25 @@ namespace ui
 				);
 				ImGui::EndTooltip();
 			}
+			else if (isOverZoomIn)
+			{
+				ImGui::SetTooltip("Zoom in on the centre by three wheel steps (zoom range 10 to 250 percent).");
+			}
+			else if (isOverZoomOut)
+			{
+				ImGui::SetTooltip("Zoom out from the centre by three wheel steps (zoom range 10 to 250 percent).");
+			}
+			else if (isOverFitButton)
+			{
+				ImGui::SetTooltip("Fit all: show every node and frame, at 100 percent zoom at most (Home).");
+			}
+			else if (isOverMinimap)
+			{
+				ImGui::SetTooltip
+				(
+					"Map of the graph; the box is the visible part. Click or drag to move the view there."
+				);
+			}
 		}
 		canvasState.m_Stats.m_CpuMilliseconds =
 			static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicroseconds) * 0.001f;

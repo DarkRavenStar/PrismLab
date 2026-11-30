@@ -9,6 +9,7 @@
 #include "imgui.h"
 
 #include "Ui/Theme.h"
+#include "Ui/Tooltip.h"
 
 namespace
 {
@@ -539,7 +540,13 @@ namespace editor
 			}
 			ImGui::EndTable();
 		}
-		if (!panel.m_View.m_Buffers.empty() && ImGui::CollapsingHeader("Buffers and barriers"))
+		bool areBuffersOpen = false;
+		if (!panel.m_View.m_Buffers.empty())
+		{
+			areBuffersOpen = ImGui::CollapsingHeader("Buffers and barriers");
+			ui::ItemTooltip("Show the buffers with the passes that use them, and the barriers between passes.");
+		}
+		if (areBuffersOpen)
 		{
 			for (std::size_t i = 0; i < panel.m_View.m_Buffers.size(); ++i)
 			{

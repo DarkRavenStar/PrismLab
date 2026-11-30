@@ -5,7 +5,7 @@ Theme, semantic colours, fonts and the zoomable node canvas on Dear ImGui, plus 
 | Target | What | Needs |
 |---|---|---|
 | `engine::ui_text` | MSDF glyph atlas, text layout, text style, CPU reference of the text shader | `engine::core`, `engine::reflect`, `engine::jobs` (private) |
-| `engine::ui` | `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, the Dear ImGui text adapter | `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`) |
+| `engine::ui` | `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, the Dear ImGui text adapter | `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`) |
 
 ## Crisp text at any zoom (MSDF)
 
@@ -84,6 +84,12 @@ Lengths are in em, so a style scales with the zoom.
 They can reach as far as half the field range (`ui::MaxStyleReachEm`).
 `ui::ClampTextStyle` enforces that limit.
 `ui::StyleReachEm` is the margin to add to every quad so effects are not cut off.
+
+### Tooltips
+
+Rest the pointer on a control of the editor to read what it does, with its range and its keyboard shortcut.
+In code, call `ui::ItemTooltip("...")` ([Tooltip.h](Tooltip.h)) right after the widget; it also covers disabled items.
+A reflected field shown by the inspector gets its text from `META_PROPERTY(tooltip = "...")`.
 
 ### Tests
 

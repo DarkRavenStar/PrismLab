@@ -9,6 +9,8 @@
 
 #include "imgui.h"
 
+#include "Ui/Tooltip.h"
+
 namespace editor
 {
 	namespace
@@ -595,23 +597,40 @@ namespace editor
 		const bool hasStartupTab = panel.m_StartupTab >= 0;
 		if (ImGui::BeginTabBar("##scheduletabs"))
 		{
-			if (ImGui::BeginTabItem("Systems", nullptr, StartupTabFlags(panel, 0)))
+			const bool isSystemsOpen = ImGui::BeginTabItem("Systems", nullptr, StartupTabFlags(panel, 0));
+			ui::ItemTooltip
+			(
+				"Each system in stage order: what it reads and writes, its times in ms, its thread, chunks and rows."
+			);
+			if (isSystemsOpen)
 			{
 				DrawSystemsTab(panel, *schedule);
 				ImGui::EndTabItem();
 			}
-			if (ImGui::BeginTabItem("Access", nullptr, StartupTabFlags(panel, 1)))
+			const bool isAccessOpen = ImGui::BeginTabItem("Access", nullptr, StartupTabFlags(panel, 1));
+			ui::ItemTooltip
+			(
+				"Which system reads (R), writes (W) or reads and writes (RW) each component and singleton."
+			);
+			if (isAccessOpen)
 			{
 				DrawAccessTab(panel);
 				ImGui::EndTabItem();
 			}
-			if (ImGui::BeginTabItem("Timeline", nullptr, StartupTabFlags(panel, 2)))
+			const bool isTimelineOpen = ImGui::BeginTabItem("Timeline", nullptr, StartupTabFlags(panel, 2));
+			ui::ItemTooltip
+			(
+				"When each system of the last captured frame ran on each thread, and which systems wait for which."
+			);
+			if (isTimelineOpen)
 			{
 				DrawTimeline(panel, *schedule);
 				DrawDependencies(panel);
 				ImGui::EndTabItem();
 			}
-			if (ImGui::BeginTabItem("History", nullptr, StartupTabFlags(panel, 3)))
+			const bool isHistoryOpen = ImGui::BeginTabItem("History", nullptr, StartupTabFlags(panel, 3));
+			ui::ItemTooltip("Time of the whole schedule per frame in ms, with minimum, average and maximum.");
+			if (isHistoryOpen)
 			{
 				DrawHistoryTab(panel);
 				ImGui::EndTabItem();

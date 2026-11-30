@@ -96,8 +96,13 @@ namespace scene
 	META_STRUCT(inspect)
 	struct NodeRecord
 	{
+		META_PROPERTY(tooltip = "Name of the node; rename it in the Outliner tree with F2 or a double-click")
 		std::string m_Name;
+
+		META_PROPERTY(tooltip = "Transform relative to the parent: scale first, then rotation, then translation")
 		LocalTransformComponent m_Local;
+
+		META_PROPERTY(tooltip = "Show this node; switching it off also hides everything under it")
 		bool m_IsVisible = true;
 
 		META_PROPERTY(tooltip = "Index of the model instance this node draws, 4294967295 for none")

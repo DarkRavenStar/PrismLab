@@ -15,13 +15,13 @@ namespace editor
 		META_PROPERTY(tooltip = "Show a thumbnail of the result inside the card")
 		bool m_ShowThumbnail = false;
 
-		META_PROPERTY(tooltip = "Pass the first input through without evaluating this node")
+		META_PROPERTY(tooltip = "Mark the node as bypassed: the card is dimmed; the compiled material does not change yet (M)")
 		bool m_IsBypassed = false;
 
 		META_PROPERTY(tooltip = "Show only the header of the card")
 		bool m_IsCollapsed = false;
 
-		META_PROPERTY(tooltip = "The viewport and the preview show the result of this node")
+		META_PROPERTY(tooltip = "Make this the preview node, one at a time (Ctrl+Shift+click). Only the plain Viewport placeholder follows it")
 		bool m_IsActive = false;
 
 		META_PROPERTY(ui.drag, min = 160.0f, max = 480.0f, step = 1.0f, tooltip = "Card width in canvas units")

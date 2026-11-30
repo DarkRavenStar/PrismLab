@@ -76,10 +76,12 @@ namespace editor
 			"The state made after this one, on any branch (Ctrl+Alt+Shift+Z, Vim g+)"
 		);
 		ImGui::NewLine();
+		const u32 stateCount = undo::StepCount(history);
 		ImGui::TextDisabled
 		(
-			"%u states, %llu KB%s",
-			undo::StepCount(history),
+			"%u %s, %llu KB%s",
+			stateCount,
+			stateCount == 1 ? "state" : "states",
 			static_cast<unsigned long long>(undo::HistoryBytes(history) / 1024),
 			undo::IsModified(history) ? ", modified" : ""
 		);
