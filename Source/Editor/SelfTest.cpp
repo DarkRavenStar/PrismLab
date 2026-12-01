@@ -24,6 +24,7 @@ namespace
 	constexpr i32 DRAG_STEPS = 6;
 	constexpr i32 DRAG_FRAMES = DRAG_STEPS + 4;
 	constexpr f32 TOLERANCE_PIXELS = 1.5f;
+	constexpr f32 REJECT_VIEW_SHIFT = 80.0f; // world units; takes the target of a refused link out of the edge pan zone
 	constexpr u32 SCENE_VALUE_NODE = 7; // material scene: Value
 	constexpr u32 SCENE_PRINCIPLED_NODE = 8;
 	constexpr u32 SCENE_MIX_NODE = 6;
@@ -36,6 +37,7 @@ namespace
 		SelfTestCaseMemory& m_Case; // the three memories live in the SelfTest that runs the cases
 		SelfTestOutlinerNodes& m_Outliner;
 		SelfTestHistoryRouting& m_HistoryRouting;
+		const WidgetProbe& m_Probe;
 	};
 
 	TestContext MakeTestContext(SelfTest& test, Workspace& workspace, ImGuiIO& io)
@@ -47,6 +49,7 @@ namespace
 			.m_Case = test.m_Case,
 			.m_Outliner = test.m_Outliner,
 			.m_HistoryRouting = test.m_HistoryRouting,
+			.m_Probe = test.m_Probe,
 		};
 	}
 
@@ -301,12 +304,19 @@ namespace
 	void PreRejectIncompatible(TestContext& context, i32 caseFrame)
 	{
 		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 0)
+		{
+			// Material Output lies near the right edge of that view, where a held drag pans: look further right.
+			context.m_Workspace.m_Canvas.m_View.m_Pan.x += REJECT_VIEW_SHIFT;
+		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Case.m_LinkCount = LinkCount(context);
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
 			const u32 from = view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket; // Value output (float)
-			const u32 shaderInput = view.m_Nodes[SCENE_OUTPUT_NODE].m_FirstSocket; // Surface (shader)
+			// Volume (shader), fed by Emission: a float output may not replace that link.
+			const u32 shaderInput = view.m_Nodes[SCENE_OUTPUT_NODE].m_FirstSocket + 1;
 			context.m_Case.m_From = SocketPoint(context, from);
 			context.m_Case.m_To = SocketPoint(context, shaderInput);
 		}
@@ -323,8 +333,21 @@ namespace
 
 	bool PostRejectIncompatible(TestContext& context)
 	{
+		// An accepted link would replace the one into Volume and leave the count: the two ends are looked at too.
+		const ui::GraphView view = context.m_Workspace.m_Document->View();
+		const u32 volume = view.m_Nodes[SCENE_OUTPUT_NODE].m_FirstSocket + 1;
+		const bool isValueLinked = std::any_of
+		(
+			view.m_Links.begin(),
+			view.m_Links.end(),
+			[&](const ui::LinkRow& link)
+			{
+				return link.m_ToSocket == volume &&
+					link.m_FromSocket == view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket;
+			}
+		);
 		return context.m_Case.m_HasLinkDragStarted && LinkCount(context) == context.m_Case.m_LinkCount &&
-			!context.m_Workspace.m_IsSearchOpen;
+			!isValueLinked && !context.m_Workspace.m_IsSearchOpen;
 	}
 
 	void PreDropOnEmpty(TestContext& context, i32 caseFrame)
@@ -348,9 +371,32 @@ namespace
 
 	bool PostDropOnEmpty(TestContext& context)
 	{
-		// The picked-up link is removed and the add-node search opens, filtered by the dragged colour link.
-		return LinkCount(context) == context.m_Case.m_LinkCount - 1 && context.m_Workspace.m_IsSearchOpen &&
-			context.m_Workspace.m_SearchFromSocket != ui::INVALID_INDEX;
+		// The picked-up link is removed and nothing else happens.
+		return LinkCount(context) == context.m_Case.m_LinkCount - 1 && !context.m_Workspace.m_IsSearchOpen;
+	}
+
+	void PreDropNewLinkOnEmpty(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			context.m_Case.m_LinkCount = LinkCount(context);
+			const ui::GraphView view = context.m_Workspace.m_Document->View();
+			context.m_Case.m_Socket = view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket; // Value output (float)
+			context.m_Case.m_From = SocketPoint(context, context.m_Case.m_Socket);
+			context.m_Case.m_To = FindEmptyPoint(context);
+		}
+		if (caseFrame >= 1)
+		{
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+		}
+	}
+
+	bool PostDropNewLinkOnEmpty(TestContext& context)
+	{
+		// The add-node search opens, filtered by the dragged float link; no link changes.
+		return LinkCount(context) == context.m_Case.m_LinkCount && context.m_Workspace.m_IsSearchOpen &&
+			context.m_Workspace.m_SearchFromSocket == context.m_Case.m_Socket;
 	}
 
 	void PreEscape(TestContext& context, i32 caseFrame)
@@ -670,9 +716,10 @@ namespace
 	bool PostFineFieldDrag(TestContext& context)
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-		const bool isSelectionKept =
-			ui::SelectedNodeCount(canvas) == 1 && canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] != 0;
-		return IsOneFieldDrag(context, 100.0f * 0.0005f) && isSelectionKept;
+		// The press selects the node whose value it changes; with Shift it joins the selection instead of replacing it.
+		const bool isNodeAdded = ui::SelectedNodeCount(canvas) == 2 &&
+			canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] != 0 && canvas.m_IsNodeSelected[SCENE_MIX_NODE] != 0;
+		return IsOneFieldDrag(context, 100.0f * 0.0005f) && isNodeAdded;
 	}
 
 	constexpr i32 DOUBLE_CLICK_FRAME = 2;
@@ -826,7 +873,7 @@ namespace
 
 	const ResetButtonRect* FindResetButton(const TestContext& context, u32 socket)
 	{
-		for (const ResetButtonRect& button : context.m_Workspace.m_ResetButtonRects)
+		for (const ResetButtonRect& button : context.m_Probe.m_ResetButtonRects)
 		{
 			if (button.m_Socket == socket)
 			{
@@ -955,7 +1002,7 @@ namespace
 		}
 		if (caseFrame == 10)
 		{
-			context.m_Case.m_To = ui::RectCenter(context.m_Workspace.m_ContextResetRect);
+			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ContextResetRect);
 		}
 		if (caseFrame >= 10)
 		{
@@ -972,6 +1019,7 @@ namespace
 	constexpr u32 SCENE_IMAGE_NODE = 3;
 	constexpr u32 SCENE_NORMAL_MAP_NODE = 5;
 	constexpr u32 SCENE_DETAIL_FRAME = 1; // "Surface detail", around the image and the normal map
+	constexpr u32 SCENE_REROUTE_NODE = 11; // between Value and Principled, inside the box over Mix Color and Value
 
 	// A left drag with a modifier key held (ImGuiMod_None: no key).
 	void ModifiedDrag(TestContext& context, i32 caseFrame, ImGuiKey modifier, ui::Vec2 from, ui::Vec2 to)
@@ -1087,8 +1135,11 @@ namespace
 
 	bool PostShiftBox(TestContext& context)
 	{
-		return IsBoxSelected(context, SCENE_MIX_NODE) && IsBoxSelected(context, SCENE_VALUE_NODE) &&
-			IsBoxSelected(context, SCENE_PRINCIPLED_NODE);
+		return context.m_Case.m_IsStartRight &&
+			IsSelectionExactly(
+				context,
+				{ SCENE_MIX_NODE, SCENE_VALUE_NODE, SCENE_PRINCIPLED_NODE, SCENE_REROUTE_NODE }
+			);
 	}
 
 	// Ctrl inverts what the box covers against the selection at the press: Mix Color leaves, Value joins.
@@ -1436,6 +1487,90 @@ namespace
 			SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value;
 	}
 
+	void PreUndoValueSelection(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			ChangeMixFactor(context);
+			MoveMouse
+			(
+				context,
+				context.m_Workspace.m_Canvas.m_ScreenOrigin +
+				ui::Vec2{ context.m_Workspace.m_Canvas.m_ScreenSize.x - 12.0f, 12.0f }
+			);
+		}
+		if (caseFrame == 1)
+		{
+			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		}
+		if (caseFrame == 2)
+		{
+			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		}
+		if (caseFrame == 3)
+		{
+			SelectNodes(context, { SCENE_VALUE_NODE }); // after the click: its release still sets the selection
+		}
+		if (caseFrame == 4)
+		{
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+			context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
+		}
+		if (caseFrame == 5)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_Z, false);
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		}
+	}
+
+	bool PostUndoValueSelection(TestContext& context)
+	{
+		return SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value &&
+			IsSelectionExactly(context, { SCENE_MIX_NODE });
+	}
+
+	void PreUndoAddedNodeSelection(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			MoveMouse
+			(
+				context,
+				context.m_Workspace.m_Canvas.m_ScreenOrigin +
+				ui::Vec2{ context.m_Workspace.m_Canvas.m_ScreenSize.x - 12.0f, 12.0f }
+			);
+		}
+		if (caseFrame == 1)
+		{
+			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		}
+		if (caseFrame == 2)
+		{
+			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		}
+		if (caseFrame == 3)
+		{
+			SelectNodes(context, { SCENE_MIX_NODE }); // after the click: its release still sets the selection
+			context.m_Case.m_NodeCount = NodeCount(context);
+			context.m_Workspace.m_Document->AddNode(0, { 800.0f, 800.0f });
+		}
+		if (caseFrame == 4)
+		{
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+			context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
+		}
+		if (caseFrame == 5)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_Z, false);
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		}
+	}
+
+	bool PostUndoAddedNodeSelection(TestContext& context)
+	{
+		return NodeCount(context) == context.m_Case.m_NodeCount && IsSelectionExactly(context, { SCENE_MIX_NODE });
+	}
+
 	// ------------------------------------------------------------------------------------------------ outliner
 	const OutlinerRowRect* FindOutlinerRow(const TestContext& context, scene::NodeHandle node)
 	{
@@ -1490,7 +1625,21 @@ namespace
 	bool PostOutlinerSetup(TestContext& context)
 	{
 		const OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return panel.m_DrawnRowCount == 5 && panel.m_RowRects.size() == 5;
+		if (panel.m_DrawnRowCount != 5 || panel.m_RowRects.size() != 5)
+		{
+			return false;
+		}
+		const SelfTestOutlinerNodes& nodes = context.m_Outliner;
+		const scene::NodeHandle expected[] = { nodes.m_Rig, nodes.m_Arm, nodes.m_Hand, nodes.m_Leg, nodes.m_Prop };
+		const u32 depths[] = { 0, 1, 2, 1, 0 };
+		for (u32 index = 0; index < 5; ++index)
+		{
+			if (panel.m_RowRects[index].m_Node != expected[index] || panel.m_Tree.m_Lines[index].m_Depth != depths[index])
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	void PreOutlinerClick(TestContext& context, i32 caseFrame)
@@ -1630,6 +1779,7 @@ namespace
 			const IDocument& document = *context.m_Workspace.m_Document;
 			context.m_HistoryRouting.m_UndoLabel = document.UndoLabel();
 			context.m_HistoryRouting.m_CanRedo = document.CanRedo();
+			context.m_HistoryRouting.m_Revision = document.Revision();
 			context.m_HistoryRouting.m_SceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
@@ -1647,7 +1797,8 @@ namespace
 		const SelfTestHistoryRouting& before = context.m_HistoryRouting;
 		const u32 sceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
 		return before.m_SceneUndoCount > 0 && sceneUndoCount == before.m_SceneUndoCount - 1 &&
-			before.m_UndoLabel == document.UndoLabel() && before.m_CanRedo == document.CanRedo();
+			before.m_UndoLabel == document.UndoLabel() && before.m_CanRedo == document.CanRedo() &&
+			before.m_Revision == document.Revision();
 	}
 
 	// Move the arm and the hand, let the frame loop propagate (the job path), and check the hand's world matrix follows the arm.
@@ -1715,10 +1866,14 @@ namespace
 		  4 + DRAG_FRAMES,
 		  PreRejectIncompatible,
 		  PostRejectIncompatible },
-		{ "dragging a linked input to empty canvas picks the link up and opens the filtered search",
+		{ "dragging a linked input to empty canvas removes its link and opens no search",
 		  4 + DRAG_FRAMES,
 		  PreDropOnEmpty,
 		  PostDropOnEmpty },
+		{ "dragging an output to empty canvas opens the filtered search",
+		  4 + DRAG_FRAMES,
+		  PreDropNewLinkOnEmpty,
+		  PostDropNewLinkOnEmpty },
 		{ "escape closes the search popup", 6, PreEscape, PostEscape },
 		{ "box select selects the nodes it touches", 4 + DRAG_FRAMES, PreBoxSelect, PostBoxSelect },
 		{ "X deletes the selection", 6, PreDelete, PostDelete },
@@ -1801,6 +1956,8 @@ namespace
 		  6,
 		  PreViewportHover,
 		  PostViewportHover },
+		{ "Ctrl+Z of a value edit selects the node that changed", 6, PreUndoValueSelection, PostUndoValueSelection },
+		{ "Ctrl+Z of an added node keeps the selection", 6, PreUndoAddedNodeSelection, PostUndoAddedNodeSelection },
 		{ "outliner: the scene is drawn as a tree", 4, PreOutlinerSetup, PostOutlinerSetup },
 		{ "outliner: clicking a row selects it", 6, PreOutlinerClick, PostOutlinerClick },
 		{ "outliner: ctrl-click adds a row to the selection", 6, PreOutlinerCtrlClick, PostOutlinerCtrlClick },
@@ -1927,6 +2084,8 @@ namespace editor
 		{
 			return;
 		}
+		workspace.m_Probe = &test.m_Probe;
+
 		if (test.m_WarmupFrames < WARMUP_FRAMES)
 		{
 			return;
@@ -1961,6 +2120,7 @@ namespace editor
 		if (test.m_CaseIndex >= CASE_COUNT)
 		{
 			test.m_IsDone = true;
+			workspace.m_Probe = nullptr;
 			std::printf("selftest: %u passed, %u failed\n", test.m_PassedCount, test.m_FailedCount);
 		}
 	}

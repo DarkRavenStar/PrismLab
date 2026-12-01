@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <vector>
 
+#include "Editor/FileHandling.h"
+#include "Editor/Workspace.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/Json.h"
@@ -89,18 +91,25 @@ namespace editor
 		return SettingsLoadStatus::LOADED;
 	}
 
-	UserSettings ReadUserSettings(const ui::CanvasOptions& options)
+	UserSettings ReadUserSettings(const Workspace& workspace)
 	{
 		return
-		{ .m_ShowGrid = options.m_ShowGrid,
-				 .m_ShowMinimap = options.m_ShowMinimap,
-				 .m_ShowOverlays = options.m_ShowOverlays };
+		{
+			.m_ShowGrid = workspace.m_CanvasOptions.m_ShowGrid,
+			.m_ShowMinimap = workspace.m_CanvasOptions.m_ShowMinimap,
+			.m_ShowOverlays = workspace.m_CanvasOptions.m_ShowOverlays,
+			.m_RecentFiles = workspace.m_RecentFiles,
+			.m_AutosaveIntervalSeconds = workspace.m_AutosaveIntervalSeconds,
+		};
 	}
 
-	void ApplyUserSettings(const UserSettings& settings, ui::CanvasOptions& options)
+	void ApplyUserSettings(const UserSettings& settings, Workspace& workspace)
 	{
-		options.m_ShowGrid = settings.m_ShowGrid;
-		options.m_ShowMinimap = settings.m_ShowMinimap;
-		options.m_ShowOverlays = settings.m_ShowOverlays;
+		workspace.m_CanvasOptions.m_ShowGrid = settings.m_ShowGrid;
+		workspace.m_CanvasOptions.m_ShowMinimap = settings.m_ShowMinimap;
+		workspace.m_CanvasOptions.m_ShowOverlays = settings.m_ShowOverlays;
+		workspace.m_RecentFiles = settings.m_RecentFiles;
+		CleanRecentFiles(workspace.m_RecentFiles);
+		workspace.m_AutosaveIntervalSeconds = ValidAutosaveInterval(settings.m_AutosaveIntervalSeconds);
 	}
 } // namespace editor

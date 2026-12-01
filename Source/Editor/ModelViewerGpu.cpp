@@ -53,6 +53,7 @@ namespace
 	// Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
 	bool LoadModel(ModelViewerGpu& gpu, ModelViewerPanel& panel, OutlinerPanel* outliner)
 	{
+		panel.m_Status.clear();
 		render::ModelAsset model;
 		const char* path = panel.m_Request.m_ModelPath;
 		if (path[0] == '\0')
@@ -71,6 +72,7 @@ namespace
 		}
 		if (!render::ViewerSetModel(gpu.m_Viewer, model))
 		{
+			panel.m_Status = "model: viewer rejected the model";
 			return false;
 		}
 		if (outliner != nullptr)

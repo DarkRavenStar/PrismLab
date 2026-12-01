@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -607,6 +608,46 @@ TEST_CASE("BadSceneFilesAreRefusedAndLeaveTheSceneAlone")
 	}
 }
 
+TEST_CASE("RotationsFromFilesAreRefusedOrRepaired")
+{
+	SceneTables scene;
+	CreateNode(scene, {});
+	CHECK(CheckSavedColumns(scene).m_IsValid);
+	scene.m_Locals[0].m_Rotation[1] = std::numeric_limits<f32>::quiet_NaN();
+	CHECK_FALSE(CheckSavedColumns(scene).m_IsValid);
+	scene.m_Locals[0].m_Rotation[1] = std::numeric_limits<f32>::infinity();
+	CHECK_FALSE(CheckSavedColumns(scene).m_IsValid);
+	scene.m_Locals[0].m_Rotation[1] = 0.0f;
+	scene.m_Locals[0].m_Rotation[3] = 0.0f;
+	CHECK(CheckSavedColumns(scene).m_IsValid); // zero: a load repairs it
+
+	f32 offUnit[4] = { 0.5f, 0.0f, 0.0f, 0.5f };
+	RepairRotation(offUnit);
+	CHECK(offUnit[0] == doctest::Approx(0.70710678f));
+	CHECK(offUnit[3] == doctest::Approx(0.70710678f));
+
+	f32 noRotation[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	RepairRotation(noRotation);
+	CHECK(noRotation[3] == 1.0f);
+}
+
+TEST_CASE("ASceneSavedWithAZeroRotationLoadsWithTheIdentity")
+{
+	SceneRegistry registry;
+	REQUIRE(registry.m_IsReady);
+	SceneTables scene = NewTestScene();
+	LocalTransformComponent zero;
+	zero.m_Rotation[3] = 0.0f;
+	CreateNode(scene, { .m_Name = "zero", .m_Local = zero });
+	const std::string text = SceneToJson(scene, registry.m_Registry);
+
+	SceneTables loaded = NewTestScene();
+	const SceneCheck result = SceneFromJson(loaded, text, registry.m_Registry);
+	REQUIRE(result.m_IsValid);
+	REQUIRE(loaded.m_Locals.size() == 1);
+	CHECK(loaded.m_Locals[0].m_Rotation[3] == 1.0f);
+}
+
 TEST_CASE("NodeRecordRoundTripsThroughJson")
 {
 	SceneRegistry registry;
@@ -963,6 +1004,40 @@ TEST_CASE("GltfNodesFillTheSceneAndMatchTheImportedWorlds")
 	CHECK(std::fabs(record.m_Local.m_Rotation[1] - 0.7071068f) < MATRIX_TOLERANCE);
 }
 
+TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
+{
+	// A chain two nodes longer than the scene allows, then a root of its own with one child.
+	constexpr u32 CHAIN_LENGTH = MAX_HIERARCHY_DEPTH + 2;
+	constexpr u32 LATER_ROOT = CHAIN_LENGTH;
+	constexpr u32 LATER_CHILD = CHAIN_LENGTH + 1;
+	render::ModelAsset model;
+	model.m_Nodes.resize(CHAIN_LENGTH + 2);
+	for (u32 node = 1; node < CHAIN_LENGTH; ++node)
+	{
+		model.m_Nodes[node].m_Parent = node - 1;
+	}
+	model.m_Nodes[LATER_CHILD].m_Parent = LATER_ROOT;
+	// The first node past the limit carries two instances: neither it nor a node for the second one may appear.
+	model.m_Instances.resize(2);
+	model.m_Instances[0].m_Node = MAX_HIERARCHY_DEPTH;
+	model.m_Instances[1].m_Node = MAX_HIERARCHY_DEPTH;
+
+	SceneTables scene = NewTestScene();
+	std::vector<NodeHandle> handles;
+	CHECK(FillSceneFromModel(scene, model, &handles) == MAX_HIERARCHY_DEPTH + 2);
+	CHECK(handles[MAX_HIERARCHY_DEPTH - 1].m_Generation != 0);
+	CHECK(handles[MAX_HIERARCHY_DEPTH].m_Generation == 0);
+	CHECK(handles[MAX_HIERARCHY_DEPTH + 1].m_Generation == 0);
+	REQUIRE(handles[LATER_ROOT].m_Generation != 0);
+	CHECK(ParentOf(scene, handles[LATER_CHILD]) == handles[LATER_ROOT]);
+	u32 rootCount = 0;
+	for (const u32 parent : scene.m_Parents)
+	{
+		rootCount += parent == NO_ROW ? 1u : 0u;
+	}
+	CHECK(rootCount == 2);
+}
+
 TEST_CASE("BuiltInModelsBecomeARootWithOneNodePerInstance")
 {
 	const render::ModelAsset model = render::MakeMaterialGridModel(3, 2);
@@ -1011,6 +1086,16 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 	UpdateTransforms(scene, jobs);
 	stats = ExtractToInstances(scene, binding, instances, meshes);
 	CHECK((stats.m_Added == 0 && stats.m_Updated == 0 && stats.m_Removed == 0));
+	const u32 childRow = RowOf(scene, handles[1]);
+	const u32 childLink = scene.m_ModelInstances[childRow];
+	scene.m_ModelInstances[childRow] = NO_LINK;
+	stats = ExtractToInstances(scene, binding, instances, meshes);
+	CHECK(stats.m_Removed == 1);
+	CHECK(render::LiveInstanceCount(instances) == 1);
+	scene.m_ModelInstances[childRow] = childLink;
+	stats = ExtractToInstances(scene, binding, instances, meshes);
+	CHECK(stats.m_Added == 1);
+	CHECK(render::LiveInstanceCount(instances) == 2);
 
 	// Moving the parent moves both instances (the child follows).
 	LocalTransformComponent moved = {};

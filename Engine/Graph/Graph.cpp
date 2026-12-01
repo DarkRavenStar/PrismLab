@@ -1214,6 +1214,11 @@ namespace graph
 		const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
 		if (undo::CancelStep(graph.m_History, bindings) != undo::UndoError::NONE)
 		{
+			// An open step would refuse every later undo and redo, so each level of it is ended, changes and all.
+			while (undo::IsStepOpen(graph.m_History))
+			{
+				EndCommandGroup(graph);
+			}
 			return Error::INVALID_ARGUMENT;
 		}
 		// A graph without history recorded nothing, so the group's edits are still in the tables.

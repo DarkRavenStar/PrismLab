@@ -135,6 +135,8 @@ namespace editor
 		}
 		GrowSidecar(node.m_Index + 1, socketSlotCount);
 		m_Sidecar.m_Nodes[node.m_Index] = row;
+		// A slot comes back once the history forgets its node, so the key counts up instead of naming the slot.
+		m_Sidecar.m_Nodes[node.m_Index].m_Key = ++m_LastNodeKey;
 		m_Sidecar.m_Nodes[node.m_Index].m_OutputCount = static_cast<u16>(outputs.size());
 		m_Sidecar.m_Nodes[node.m_Index].m_InputCount = static_cast<u16>(inputs.size());
 		m_Sidecar.m_NodeTypes[node.m_Index] = kind;
@@ -420,7 +422,7 @@ namespace editor
 				return undo::UndoError::APPLY_FAILED;
 			}
 			ui::NodeRow& row = sidecar.m_Nodes[change.m_TargetIndex];
-			NodeSettings settings = ReadNodeSettings(row);
+			NodeSettings settings = ReadStoredNodeSettings(row);
 			const undo::PatchTarget target =
 			{
 				.m_Object = &settings,
@@ -570,6 +572,43 @@ namespace editor
 		return ui::INVALID_INDEX;
 	}
 
+	u32 GraphDocument::AddLinkedNode(u32 kindIndex, ui::Vec2 pos, u32 fromSocket)
+	{
+		EnsureView();
+		if (kindIndex >= m_Types->size() || fromSocket >= m_SocketHandles.size())
+		{
+			return AddNode(kindIndex, pos);
+		}
+
+		// Adding the node rebuilds the view: the dragged socket is found again by its handle.
+		const graph::SocketHandle dragged = m_SocketHandles[fromSocket];
+		undo::BeginStep(m_Graph.m_History, "Add node"); // the steps of AddNode and Connect join this one
+		const u32 node = AddNode(kindIndex, pos);
+		const ui::GraphView view = View();
+		u32 draggedSocket = ui::INVALID_INDEX;
+
+		for (u32 socket = 0; socket < m_SocketHandles.size(); ++socket)
+		{
+			if (m_SocketHandles[socket] == dragged)
+			{
+				draggedSocket = socket;
+			}
+		}
+
+		ui::LinkRow link;
+		const bool isRefused =
+			FindLinkToNode(view, node, draggedSocket, link) && !Connect(link.m_FromSocket, link.m_ToSocket);
+		if (isRefused && !undo::IsStepOpen(m_Graph.m_History))
+		{
+			// A refused link cancels the whole open step, the node with it: add the node alone.
+			return AddNode(kindIndex, pos);
+		}
+
+		// A step that could not be cancelled is still open and holds the node: it is closed like any other.
+		EndEditStep();
+		return node;
+	}
+
 	u32 GraphDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
 	{
 		ui::NodeRow row;
@@ -624,6 +663,45 @@ namespace editor
 		BumpRevision();
 	}
 
+	bool GraphDocument::InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta)
+	{
+		EnsureView();
+		const graph::NodeHandle node = NodeAt(insert.m_Node);
+		if (node.m_Generation == 0 || insert.m_Link >= m_ViewLinks.size() ||
+			insert.m_InputSocket >= m_SocketHandles.size() || insert.m_OutputSocket >= m_SocketHandles.size())
+		{
+			return false;
+		}
+
+		const ui::LinkRow replaced = m_ViewLinks[insert.m_Link];
+		const graph::SocketHandle from = m_SocketHandles[replaced.m_FromSocket];
+		const graph::SocketHandle to = m_SocketHandles[replaced.m_ToSocket];
+		const graph::SocketHandle input = m_SocketHandles[insert.m_InputSocket];
+		const graph::SocketHandle output = m_SocketHandles[insert.m_OutputSocket];
+
+		undo::BeginStep(m_Graph.m_History, "Insert node");
+		const ui::NodeRow before = m_Sidecar.m_Nodes[node.m_Index];
+		m_Sidecar.m_Nodes[node.m_Index].m_Position = before.m_Position + delta;
+		RecordNodeRow(node.m_Index, before);
+		graph::RemoveLink(m_Graph, m_LinkHandles[insert.m_Link]);
+		graph::Error error = graph::AddLink(m_Graph, from, input, nullptr);
+		if (error == graph::Error::NONE)
+		{
+			error = graph::AddLink(m_Graph, output, to, nullptr);
+		}
+
+		if (error != graph::Error::NONE)
+		{
+			CancelEditStep(); // the node and the link are back where they were
+			BumpRevision();
+			return false;
+		}
+
+		EndEditStep();
+		BumpRevision();
+		return true;
+	}
+
 	bool GraphDocument::Connect(u32 outputSocket, u32 inputSocket)
 	{
 		return ConnectReplacing(outputSocket, inputSocket, ui::INVALID_INDEX, "Connect");
@@ -668,8 +746,7 @@ namespace editor
 		const graph::Error error = graph::AddLink(m_Graph, from, to, nullptr);
 		if (error != graph::Error::NONE)
 		{
-			// A failed edit leaves no step: the step is reverted and dropped, so the moved and the replaced link are back.
-			undo::CancelStep(m_Graph.m_History, MakeBindings());
+			CancelEditStep(); // the moved and the replaced link are back
 			BumpRevision();
 			return false;
 		}
@@ -678,15 +755,29 @@ namespace editor
 		return true;
 	}
 
-	void GraphDocument::Disconnect(u32 link)
+	void GraphDocument::DisconnectLinks(std::span<const u32> links)
 	{
 		EnsureView();
-		if (link >= m_LinkHandles.size())
+		std::vector<graph::LinkHandle> removedLinks;
+		for (u32 link : links)
+		{
+			if (link < m_LinkHandles.size())
+			{
+				removedLinks.push_back(m_LinkHandles[link]);
+			}
+		}
+
+		if (removedLinks.empty())
 		{
 			return;
 		}
+
 		undo::BeginStep(m_Graph.m_History, "Disconnect");
-		graph::RemoveLink(m_Graph, m_LinkHandles[link]);
+		for (graph::LinkHandle handle : removedLinks)
+		{
+			graph::RemoveLink(m_Graph, handle); // a handle named twice is stale the second time: nothing happens
+		}
+
 		EndEditStep();
 		BumpRevision();
 	}
@@ -962,6 +1053,11 @@ namespace editor
 			{
 				m_Sidecar.m_Sockets[slot].m_Value = declaration.m_Value;
 			}
+
+			if (before.m_Type == ui::SocketType::VECTOR)
+			{
+				m_Sidecar.m_Sockets[slot].m_Color = declaration.m_Color;
+			}
 			RecordSocketRow(slot, before);
 		}
 		EndEditStep();
@@ -1001,7 +1097,7 @@ namespace editor
 
 	NodeSettings GraphDocument::StoredNodeSettingsOfSlot(u32 slot) const
 	{
-		return slot < m_Sidecar.m_Nodes.size() ? ReadNodeSettings(m_Sidecar.m_Nodes[slot]) : NodeSettings{};
+		return slot < m_Sidecar.m_Nodes.size() ? ReadStoredNodeSettings(m_Sidecar.m_Nodes[slot]) : NodeSettings{};
 	}
 
 	void GraphDocument::AddStoredFrame(const ui::FrameRow& frame, const std::string& title)

@@ -19,9 +19,17 @@ namespace
 	const std::vector<std::string> MODEL_EXTENSIONS = { ".gltf", ".glb" };
 	const std::vector<std::string> ENVIRONMENT_EXTENSIONS = { ".hdr" };
 
+	// Names go to ImGui and to the platform file functions, which both take UTF-8; path::string() would use the Windows
+	// code page and throws on a name that does not fit it.
+	std::string ToUtf8(const std::filesystem::path& path)
+	{
+		const std::u8string text = path.u8string();
+		return { reinterpret_cast<const char*>(text.data()), text.size() };
+	}
+
 	std::string LowercaseExtension(const std::filesystem::path& path)
 	{
-		std::string extension = path.extension().string();
+		std::string extension = ToUtf8(path.extension());
 		std::transform
 		(
 			extension.begin(),
@@ -177,7 +185,9 @@ namespace editor
 			return;
 		}
 		std::error_code error;
-		for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+		const std::filesystem::path folderPath(reinterpret_cast<const char8_t*>(folder));
+
+		for (const auto& entry : std::filesystem::directory_iterator(folderPath, error))
 		{
 			if (!entry.is_regular_file(error))
 			{
@@ -186,7 +196,7 @@ namespace editor
 			const std::string extension = LowercaseExtension(entry.path());
 			if (std::find(extensions.begin(), extensions.end(), extension) != extensions.end())
 			{
-				names.push_back(entry.path().filename().string());
+				names.push_back(ToUtf8(entry.path().filename()));
 			}
 		}
 		std::sort(names.begin(), names.end());

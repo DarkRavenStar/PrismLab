@@ -1,7 +1,7 @@
 # Source/Editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp)
+add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp)
 if(PRISMLAB_WITH_ENTITIES)
     target_sources(prismlab_editor_lib PRIVATE SchedulePanel.cpp)  # entity store Schedule panel (Engine/Entities is linked through prismlab::scene)
 endif()
@@ -71,8 +71,12 @@ if(NOT ANDROID)
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Unknown panel"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--open;no-such-panel"
                      -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_unknown_scene_backend_exits_1
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Unknown scene backend"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--scene-backend;no-such-backend"
+                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
     set_tests_properties(prismlab_editor_missing_tour_exits_1 prismlab_editor_missing_tour_after_1_exits_1
-        prismlab_editor_unknown_panel_exits_1 PROPERTIES RESOURCE_LOCK gpu)
+        prismlab_editor_unknown_panel_exits_1 prismlab_editor_unknown_scene_backend_exits_1 PROPERTIES RESOURCE_LOCK gpu)
     add_test(NAME prismlab_editor_unknown_scene_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown scene"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--scene;no-such-scene"
@@ -98,7 +102,7 @@ endif()
 # Headless tests of the document file, of field-level undo (they need the generated node catalogue) and of the Outliner tree.
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp
-        Tests/PreviewHashTests.cpp LIBS prismlab::editor)
+        Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp LIBS prismlab::editor)
     # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).
     target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_TOUR_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Tours/")
     if(PRISMLAB_WITH_ENTITIES)

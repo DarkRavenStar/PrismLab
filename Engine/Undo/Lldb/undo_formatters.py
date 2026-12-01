@@ -29,7 +29,7 @@ except ImportError:  # the pure functions and --selftest work without a debugger
 
 NO_STEP = 0xFFFFFFFF
 MAX_TEXT_BYTES = 256  # longest payload text shown on a row; the rest is cut with "..."
-MAX_ROWS = 100000  # children offered for one history; a damaged count must not hang the debugger
+MAX_ROWS = 100000  # rows of one table offered as children; a damaged count must not hang the debugger
 
 # reflect::TypeCode name and byte size -> struct format of the value (little-endian machines, as the engine assumes).
 _FORMATS = {
@@ -63,11 +63,12 @@ def history_summary(current, saved, step_count, change_count, byte_count):
         current, "none" if saved == NO_STEP else str(saved), step_count, change_count, byte_count)
 
 
-def decode_payload(encoding, type_code, raw):
+def decode_payload(encoding, type_code, raw, size=None):
     """One side of a change as text: the characters for STRING, the typed value for a builtin, else the byte count.
 
     `encoding` is the PayloadEncoding name (BYTES, STRING, VECTOR), `type_code` the reflect::TypeCode name of the value
-    type ("" when the change has none), `raw` the payload bytes.
+    type ("" when the change has none), `raw` the payload bytes, or their start when they are long: `size` is then the
+    length of the whole payload.
     """
     if encoding == "STRING":
         text = bytes(raw[:MAX_TEXT_BYTES]).decode("utf-8", errors="replace")
@@ -77,7 +78,12 @@ def decode_payload(encoding, type_code, raw):
         if fmt is not None:
             value = struct.unpack("<" + fmt, bytes(raw))[0]
             return "%g" % value if fmt in ("f", "d") else str(value)
-    return "%d bytes" % len(raw)
+    return "%d bytes" % (len(raw) if size is None else size)
+
+
+def row_count(element_count):
+    """How many rows of a table of that many elements are offered as children."""
+    return min(element_count, MAX_ROWS)
 
 
 def change_row_name(index, path, old_text, new_text):
@@ -133,7 +139,7 @@ def _vector(vector):
         size = element_type.GetByteSize()
         first = begin.GetValueAsUnsigned()
         count = (end.GetValueAsUnsigned() - first) // size if size else 0
-        return first, min(count, MAX_ROWS), element_type
+        return first, count, element_type
     return 0, 0, None
 
 
@@ -164,7 +170,8 @@ def _payload(history, change, begin_name, size_name):
     value_type = change.GetChildMemberWithName("m_ValueType")
     if value_type.IsValid() and value_type.GetValueAsUnsigned() != 0:
         type_code = (value_type.Dereference().GetChildMemberWithName("m_Type").GetValue() or "").split("::")[-1]
-    return decode_payload(encoding.split("::")[-1], type_code, _read(history, arena + begin, min(size, MAX_TEXT_BYTES + 1)))
+    raw = _read(history, arena + begin, min(size, MAX_TEXT_BYTES + 1))
+    return decode_payload(encoding.split("::")[-1], type_code, raw, size)
 
 
 def step_summary_provider(value, internal_dict):
@@ -207,8 +214,8 @@ class UndoHistoryChildren:
         self.update()
 
     def update(self):
-        self.step_count = _vector(self.value.GetChildMemberWithName("m_Steps"))[1]
-        self.change_count = _vector(self.value.GetChildMemberWithName("m_Changes"))[1]
+        self.step_count = row_count(_vector(self.value.GetChildMemberWithName("m_Steps"))[1])
+        self.change_count = row_count(_vector(self.value.GetChildMemberWithName("m_Changes"))[1])
         return False
 
     def has_children(self):
@@ -274,6 +281,9 @@ def _selftest():
     check("struct bytes", decode_payload("BYTES", "STRUCT", b"\x00" * 12), "12 bytes")
     check("no type", decode_payload("BYTES", "", b"\x00\x00\x00\x00"), "4 bytes")
     check("size mismatch", decode_payload("BYTES", "F32", b"\x00\x00"), "2 bytes")
+    check("long bytes", decode_payload("BYTES", "", b"\x00" * (MAX_TEXT_BYTES + 1), 200000), "200000 bytes")
+    check("rows", row_count(5), 5)
+    check("rows capped", row_count(MAX_ROWS + 1), MAX_ROWS)
     check("bad utf-8", decode_payload("STRING", "", b"\xff"), '"�"')
     check("step row", step_row_name(4, 4), "[step 4]  <- current")
     check("step row other", step_row_name(3, 4), "[step 3]")

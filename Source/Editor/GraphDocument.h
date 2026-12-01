@@ -4,9 +4,9 @@
 // lives in a UI sidecar indexed by handle slot. One undo tree holds both: the graph records its rows into
 // m_Graph.m_History (domain graph::GRAPH_CHANGES) and the document records its sidecar edits into the same tree (domain
 // GRAPH_DOCUMENT_CHANGES), so one undo step can hold a graph edit and the layout that goes with it.
-// Sidecar rows are recorded as targeted byte ranges by slot (no copy of the sidecar per step). A slot is never reused while
-// the history lives (removed graph rows stay retired until the history is cleared), so the first write of a new node's
-// row needs no record: undoing the add hides the node, and its row is still there for the redo.
+// Sidecar rows are recorded as targeted byte ranges by slot (no copy of the sidecar per step). A slot is not reused while
+// the history can bring its row back (removed graph rows stay retired until the history forgets them), so the first write
+// of a new node's row needs no record: undoing the add hides the node, and its row is still there for the redo.
 #pragma once
 
 #include <string>
@@ -65,10 +65,12 @@ namespace editor
 		}
 
 		u32 AddNode(u32 kind, ui::Vec2 pos) override;
+		u32 AddLinkedNode(u32 kind, ui::Vec2 pos, u32 fromSocket) override;
 		u32 AddReroute(ui::Vec2 pos, ui::SocketType type) override;
 		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
+		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override;
 		bool Connect(u32 outputSocket, u32 inputSocket) override;
-		void Disconnect(u32 link) override;
+		void DisconnectLinks(std::span<const u32> links) override;
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
 		void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) override;
 		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
@@ -122,8 +124,8 @@ namespace editor
 
 		// Settings of the node at view index `node` as stored (not the decorated row the canvas draws), for saving a document.
 		NodeSettings StoredNodeSettings(u32 node) const;
-		// The same by node slot (the handle index of the graph node), which does not move when the view list has nodes the
-		// description skips (a reroute has no catalogue kind).
+		// By node slot (the handle index of the graph node), which does not move when the view list has nodes the
+		// description skips (a reroute has no catalogue kind). A default width stays 0 here, for the file.
 		NodeSettings StoredNodeSettingsOfSlot(u32 slot) const;
 		// Writes the settings of a node without an undo entry (loading a document; follow with ResetHistory).
 		void SetStoredNodeSettings(u32 node, const NodeSettings& settings);
@@ -176,6 +178,15 @@ namespace editor
 			undo::EndStep(m_Graph.m_History);
 			undo::PruneHistory(m_Graph.m_History, MakeBindings());
 		}
+		// A refused edit leaves no step: the open step is reverted and dropped.
+		void CancelEditStep()
+		{
+			if (undo::CancelStep(m_Graph.m_History, MakeBindings()) != undo::UndoError::NONE)
+			{
+				// A step that cannot be reverted stays open: closed here, it is an ordinary step and undo keeps working.
+				EndEditStep();
+			}
+		}
 		// After a navigation: frame titles point at the restored strings, the view is rebuilt.
 		bool FinishNavigation(undo::UndoError error);
 		// Record the sidecar row of `slot` against its copy taken before the edit (only the changed bytes).
@@ -212,6 +223,7 @@ namespace editor
 		graph::Graph m_Graph;
 		Sidecar m_Sidecar;
 		u32 m_Revision = 1;
+		u32 m_LastNodeKey = 0; // ui::NodeRow::m_Key of the newest node
 
 		// View cache, rebuilt when m_Revision changed.
 		mutable u32 m_BuiltRevision = 0;

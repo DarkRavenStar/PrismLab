@@ -9,6 +9,11 @@ reason = "tests the OS thread roles (QoS, core placement) of threads the test st
 
 [[allow]]
 rule = "no-raw-threads"
+path = "Engine/Core/Tests/AllocatorTests.cpp"
+reason = "tests that tracking allocator statistics stay consistent while a thread the test starts itself allocates; Engine/Core sits below the job system, so the test cannot use jobs"
+
+[[allow]]
+rule = "no-raw-threads"
 path = "Engine/Profile/Tests/ProfileTests.cpp"
 reason = "tests that ending zone statistics is safe while threads the test starts itself still record; Engine/Profile sits below the job system (Engine/Jobs links it), so the test cannot use jobs"
 

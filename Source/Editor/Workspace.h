@@ -10,6 +10,7 @@
 #include "App/EngineContext.h"
 #include "Core/BasicTypes.h"
 #include "Editor/Document.h"
+#include "Editor/FileHandling.h"
 #include "Editor/FrameGraphPanel.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/NodeSettingsInspector.h"
@@ -75,6 +76,7 @@ namespace editor
 		QUIT,
 		NEW_SCENE,
 		OPEN_DOCUMENT,
+		OPEN_RECENT_DOCUMENT,
 		IMPORT_MATERIALX,
 	};
 
@@ -85,18 +87,29 @@ namespace editor
 		CANCEL,
 	};
 
-	// A reset button the Inspector drew in the last frame, for the selftest. The "Reset all inputs" button has no
-	// socket.
+	// A reset button the Inspector drew. The "Reset all inputs" button has no socket.
 	struct ResetButtonRect
 	{
 		u32 m_Socket = ui::INVALID_INDEX;
 		ui::Rect m_Rect;
 	};
 
+	// Where widgets were drawn, for a caller that clicks them without seeing the screen (the selftest). Filled only
+	// while Workspace::m_Probe points at it.
+	struct WidgetProbe
+	{
+		std::vector<ResetButtonRect> m_ResetButtonRects; // the Inspector's, of the last frame
+		ui::Rect m_ContextResetRect; // "Reset to default" item of the open canvas context menu
+	};
+
 	struct Workspace
 	{
 		std::unique_ptr<IDocument> m_Document;
 		u32 m_DocumentSerial = 0; // ReplaceDocument adds one: tells documents apart, which revisions do not
+		std::string m_DocumentPath; // the file Save writes without asking; empty until a save or an open names one
+		std::vector<std::string> m_RecentFiles; // opened or saved, newest first (FileHandling.h); a user setting
+		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS; // AUTOSAVE_OFF: none; a user setting
+		AutosaveState m_Autosave; // writes nothing until EnableAutosave names a folder
 		ui::CanvasState m_Canvas;
 		ui::CanvasEvents m_Events;
 		ui::CanvasOptions m_CanvasOptions;
@@ -113,9 +126,10 @@ namespace editor
 		bool m_IsStartupApplied = false;
 		std::string m_StartupFailure; // what the command line asked for and did not get; a scripted run fails on it
 		std::string m_PendingScene;
+		std::string m_PendingOpenPath; // an allowed recent file, opened at the start of the next frame
 
 		DiscardAction m_PendingDiscard = DiscardAction::NONE; // the request the "Unsaved changes" popup asks about
-		std::string m_PendingDiscardScene; // the scene of a pending NEW_SCENE
+		std::string m_PendingDiscardTarget; // the scene of a pending NEW_SCENE, the file of OPEN_RECENT_DOCUMENT
 		bool m_IsDiscardWaitingForSave = false; // "Save" was chosen: the request runs once the document is saved
 		u32 m_DiscardAllowedRevision = 0; // document revision when the last request was allowed to run
 		u32 m_DiscardAllowedSerial = 0; // m_DocumentSerial of that moment: another document may reach the same revision
@@ -139,8 +153,7 @@ namespace editor
 		u32 m_ContextMenuSocket = ui::INVALID_INDEX; // input whose value field the menu was opened on
 		u32 m_ContextMenuRevision = 0; // document revision m_ContextMenuNode and m_ContextMenuSocket belong to
 		ui::Vec2 m_ContextMenuWorldPosition;
-		ui::Rect m_ContextResetRect; // "Reset to default" item of the open context menu (selftest)
-		std::vector<ResetButtonRect> m_ResetButtonRects;
+		WidgetProbe* m_Probe = nullptr; // not owned; null: widget rectangles are not recorded
 
 		ui::Vec2 m_GraphCenterWorld;  // world point at the middle of the canvas, where library clicks add nodes
 		ViewportSlot m_Viewport;  // see ViewportSlot.h
@@ -158,6 +171,7 @@ namespace editor
 		bool m_IsTourStartPending = false; // a READY tour gets its fresh document at the start of the next frame
 		bool m_IsTourWaitingForSave = false; // "Save first" was chosen: the tour starts once the document is saved
 		bool m_ShouldOpenTourQuestion = false; // open the save / discard / cancel popup this frame
+		u32 m_TourSaveState = NO_TOUR_INDEX; // while waiting for the save: the id of the undo-tree state to be saved
 		u32 m_TourFocusedStep = NO_TOUR_INDEX; // the step whose highlighted panel was brought to the front
 		u64 m_LastCompileVersion = 0;
 		u32 m_LastErrorCount = 0;
@@ -174,8 +188,8 @@ namespace editor
 	// False (and the open document stays) when no scene has that name.
 	bool LoadScene(Workspace& workspace, const char* name);
 	// Puts `document` in place of the open one and drops everything that refers to the old one by index (selection,
-	// drag, popups, a begun tour, a save or export that still waits for its dialog). Every path that opens a document
-	// goes through here.
+	// drag, popups, a begun tour, a save or export that still waits for its dialog, the file path of Save). Every path
+	// that opens a document goes through here.
 	void ReplaceDocument(Workspace& workspace, std::unique_ptr<IDocument> document);
 	// The renderer's slot in the Viewport panel (ViewportSlot.h).
 	inline ViewportSlot& GetViewport(Workspace& workspace)
@@ -183,22 +197,25 @@ namespace editor
 		return workspace.m_Viewport;
 	}
 	void LogToWorkspace(Workspace& workspace, LogLevel level, const char* format, ...);
+	// True when "Delete selection" has something to remove: a selected node or a selected frame.
+	bool CanDeleteSelection(const Workspace& workspace);
 	// False once the document changed under the open canvas context menu; the menu then closes.
 	bool IsContextMenuCurrent(const Workspace& workspace);
 
 	// Every quit, new scene, open and import goes through here. When nothing is lost or the run is scripted, it runs
-	// the request (sets m_IsQuitRequested, m_PendingScene or m_FileRequest) and returns true; else it keeps the request
-	// pending, changes nothing and returns false. `sceneName` is read for NEW_SCENE only.
-	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* sceneName);
+	// the request (sets m_IsQuitRequested, m_PendingScene, m_PendingOpenPath or m_FileRequest) and returns true; else it
+	// keeps the request pending, changes nothing and returns false. `target` is the scene name of NEW_SCENE and the file
+	// of OPEN_RECENT_DOCUMENT; the other requests do not read it.
+	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* target);
 	// The popup's buttons. SAVE keeps the request pending: for a quit it writes an unsaved Outliner scene to its path, and
-	// it asks the host for the save dialog of an unsaved document (not for a document that cannot be saved). DISCARD runs
-	// the request, CANCEL drops it.
+	// it saves an unsaved document as SaveOpenDocument does: to its file, else through the host's save dialog (not for a
+	// document that cannot be saved). DISCARD runs the request, CANCEL drops it.
 	void AnswerDiscardQuestion(Workspace& workspace, DiscardAnswer answer);
 	// Runs a request that waits for a save once nothing it would lose is unsaved. Called every frame.
 	void FinishDiscardAfterSave(Workspace& workspace);
 	// For the path chosen in an open or import dialog: false (and the question comes back) when the document got
 	// unsaved changes after the request was allowed, or another document with unsaved changes replaced it, because the
-	// dialog does not block the editor on every platform.
+	// dialog does not block the editor on every platform. Also false while the editor asks whether to quit.
 	bool IsReplacementStillAllowed(Workspace& workspace, DiscardAction action);
 
 	// The request the host opens a file dialog for now, taken from m_FileRequest. NONE while a dialog is open or its
@@ -213,4 +230,10 @@ namespace editor
 	bool StartTourFromPath(Workspace& workspace, const char* path);
 	// The bundled tour "Node editor basics" (<m_TourFolder>/node_editor_basics.tour.json).
 	bool StartDefaultTour(Workspace& workspace);
+	// "Save first" on the tour question: saves the document as SaveOpenDocument does; the tour then waits for that save.
+	void SaveBeforeTour(Workspace& workspace);
+	// Runs a tour that waits for a save once the document is saved. When undo, redo or a history jump brought the
+	// document to a state saved earlier instead, the tour is dropped: starting it would replace the document, and with it
+	// the changes that can still be redone. Called every frame.
+	void FinishTourAfterSave(Workspace& workspace);
 } // namespace editor

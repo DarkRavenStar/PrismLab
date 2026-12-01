@@ -139,14 +139,19 @@ namespace undo
 		}
 
 		// A domain without its own m_Apply is written back by ApplyFieldChange, so both sides must suit the
-		// field in their encoding; only a byte patch may go without a field. The place inside the target is checked
-		// when it is applied: the file does not say what the target is. A domain with m_Apply gives its payload its
-		// own meaning.
+		// field in their encoding; only a byte patch may go without a field, and its sides are equally long (one
+		// range is written back and forth). The place inside the target is checked when it is applied: the file does
+		// not say what the target is. A domain with m_Apply gives its payload its own meaning.
 		bool IsFieldPayloadValid(const UndoChange& change)
 		{
 			if (change.m_Domain->m_Apply != nullptr)
 			{
 				return true;
+			}
+
+			if (change.m_Encoding == PayloadEncoding::BYTES && change.m_OldSize != change.m_NewSize)
+			{
+				return false;
 			}
 
 			if (change.m_Field == nullptr)
@@ -494,6 +499,10 @@ namespace undo
 					return UndoFileStatus::UNKNOWN_FIELD;
 				}
 				change.m_Field = &owner->m_Fields[fieldIndex];
+				if (change.m_ValueType != nullptr && change.m_ValueType != change.m_Field->m_Type)
+				{
+					return UndoFileStatus::UNKNOWN_FIELD;
+				}
 			}
 		}
 		const std::span<const u8> payload = reader.GetBytes(byteCount);
@@ -513,9 +522,10 @@ namespace undo
 		// A fresh clock that starts after the last saved step, so the times of old and new steps stay in order.
 		const UndoHistory fresh = CreateHistory();
 		u64 lastTimeMs = 0;
-		for (const UndoStep& step : loaded.m_Steps)
+		for (UndoStep& step : loaded.m_Steps)
 		{
 			lastTimeMs = std::max(lastTimeMs, step.m_TimeMs);
+			step.m_CoalesceKey = NO_COALESCE_KEY; // the drag that could merge into it ended before the file was read
 		}
 		loaded.m_StartTicks = fresh.m_StartTicks - lastTimeMs;
 		history = std::move(loaded);

@@ -94,6 +94,21 @@ TEST_CASE("UiLayoutTracksLinks")
 	CHECK(state.m_SocketInputLinks[2] == ui::INVALID_INDEX);
 }
 
+TEST_CASE("UiLayoutIgnoresLinksWithAnEndNoCardOwns")
+{
+	TinyGraph g = MakeTinyGraph();
+	g.m_Nodes[0].m_OutputCount = 0; // socket 0, one end of the link, now belongs to no card
+	g.m_Nodes[2].m_FirstSocket = 100; // past the end of the sockets
+	ui::CanvasState state;
+	ui::ComputeLayout(state, g.View());
+	CHECK(state.m_SocketOwnerNodes[0] == ui::INVALID_INDEX);
+	CHECK(!ui::HasOwnedEnds(state, g.m_Links[0]));
+	CHECK(state.m_SocketInputLinks[1] == ui::INVALID_INDEX);
+	CHECK(state.m_IsSocketLinked[1] == 0);
+	CHECK(ui::HasOwnedEnds(state, { .m_FromSocket = 1, .m_ToSocket = 2 }));
+	CHECK(!ui::HasOwnedEnds(state, { .m_FromSocket = 1, .m_ToSocket = 99 }));
+}
+
 TEST_CASE("UiHitTestNodeSocketFrame")
 {
 	const TinyGraph g = MakeTinyGraph();
@@ -110,6 +125,22 @@ TEST_CASE("UiHitTestNodeSocketFrame")
 	);
 	CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, -40.0f }) == 0);
 	CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, 100.0f }) == ui::INVALID_INDEX);
+}
+
+TEST_CASE("UiARerouteHalfPicksItsSocket")
+{
+	const TinyGraph g = MakeTinyGraph(); // the reroute's output is socket 3, its input socket 4
+	ui::CanvasState state;
+	ui::ComputeLayout(state, g.View());
+	const ui::Vec2 center = state.m_SocketPositions[3];
+	CHECK(ui::HitTestSocket(state, g.View(), center, 10.0f) == 3u);
+	CHECK(ui::HitTestSocket(state, g.View(), { center.x + 4.0f, center.y }, 10.0f) == 3u);
+	CHECK(ui::HitTestSocket(state, g.View(), { center.x - 4.0f, center.y }, 10.0f) == 4u);
+	// A dragged link takes the side it can end on, whichever half it is over.
+	CHECK(ui::LinkTargetSocket(state, g.View(), 3, 0) == 4u); // from an output
+	CHECK(ui::LinkTargetSocket(state, g.View(), 4, 1) == 3u); // from an input
+	CHECK(ui::LinkTargetSocket(state, g.View(), 2, 0) == 2u); // not a reroute
+	CHECK(ui::LinkTargetSocket(state, g.View(), ui::INVALID_INDEX, 0) == ui::INVALID_INDEX);
 }
 
 TEST_CASE("UiDragOffsetMovesOnlySelectedNodes")
@@ -193,9 +224,12 @@ TEST_CASE("UiLinkDragEndsWhenTheGraphChangesUnderIt")
 	ui::CancelStaleDrag(state, changed);
 	CHECK(state.m_DragType == ui::DragType::NONE);
 	CHECK(state.m_LinkSourceSocket == ui::INVALID_INDEX);
-	CHECK(state.m_PressedNode == 2u); // node presses are only forgotten when the node is gone
+	// A press is a row index. After any change of the graph the same index may name another node (a delete and an
+	// undo keep the counts), so a stale drag forgets the pressed node too: a move would otherwise move that other node.
+	CHECK(state.m_PressedNode == ui::INVALID_INDEX);
 	state.m_DragType = ui::DragType::LINK;
 	state.m_LinkSourceSocket = 4;
+	state.m_PressedNode = 2;
 
 	ui::GraphView smaller = view; // as after deleting the reroute node during the drag
 	smaller.m_Nodes = view.m_Nodes.first(2);
@@ -204,6 +238,27 @@ TEST_CASE("UiLinkDragEndsWhenTheGraphChangesUnderIt")
 	CHECK(state.m_DragType == ui::DragType::NONE);
 	CHECK(state.m_LinkSourceSocket == ui::INVALID_INDEX);
 	CHECK(state.m_PressedNode == ui::INVALID_INDEX);
+}
+
+TEST_CASE("UiMoveAndBoxDragsEndWhenTheGraphChangesUnderThem")
+{
+	const TinyGraph graph = MakeTinyGraph();
+	for (const ui::DragType type : { ui::DragType::MOVE, ui::DragType::BOX_SELECT })
+	{
+		ui::CanvasState state;
+		state.m_DragType = type;
+		state.m_DragSocketCount = 5;
+		state.m_DragLinkCount = 1;
+		state.m_DragDelta = { 30.0f, 12.0f };
+		ui::GraphView view = graph.View();
+		ui::CancelStaleDrag(state, view);
+		CHECK(state.m_DragType == type); // nothing changed: the drag goes on
+
+		view.m_Revision += 1; // such as an undo by key during the drag
+		ui::CancelStaleDrag(state, view);
+		CHECK(state.m_DragType == ui::DragType::NONE);
+		CHECK(state.m_DragDelta == ui::Vec2{});
+	}
 }
 
 TEST_CASE("UiValueFieldsBelongToUnlinkedInputsWithAValue")
@@ -254,6 +309,14 @@ TEST_CASE("UiValueEditSurvivesItsOwnChangeOnly")
 	CHECK(state.m_DragType == ui::DragType::NONE);
 	CHECK(state.m_ValueEdit.m_Type == ui::ValueEditType::NONE);
 
+	state.m_DragType = ui::DragType::VALUE;
+	ui::BeginValueEdit(state, view, 2, ui::ValueEditType::DRAG);
+	state.m_ValueEdit.m_IsOwnChangePending = true;
+	view.m_Revision += 2; // the reported value and, before the next frame, an undo by key
+	ui::CancelStaleDrag(state, view);
+	CHECK(state.m_DragType == ui::DragType::NONE);
+	CHECK(state.m_ValueEdit.m_Type == ui::ValueEditType::NONE);
+
 	ui::BeginValueEdit(state, view, 2, ui::ValueEditType::COLOR_PICKER);
 	state.m_ValueEdit.m_IsOwnChangePending = true;
 	view.m_Links = {}; // other counts: the socket index may name something else
@@ -296,6 +359,11 @@ TEST_CASE("UiContextsKeepTheirOwnFonts")
 	CHECK(ui::GetFonts().m_Regular == contextB.m_Fonts.m_Regular);
 	ui::SetCurrentContext(nullptr);
 	CHECK((&ui::GetCurrentContext() != &contextA && &ui::GetCurrentContext() != &contextB));
+	// A backend is only stored, so a distinct address stands in for one; passing null afterwards takes it out again.
+	static int msdfBackend = 0;
+	const ui::MsdfTextBackend* backend = reinterpret_cast<const ui::MsdfTextBackend*>(&msdfBackend);
+	ui::SetMsdfText(contextA, backend, backend, backend);
+	REQUIRE(contextA.m_Fonts.m_MsdfRegular == backend);
 	ui::SetMsdfText(contextA, nullptr, nullptr, nullptr);
 	CHECK(contextA.m_Fonts.m_MsdfRegular == nullptr);
 }

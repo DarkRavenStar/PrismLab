@@ -20,6 +20,8 @@ namespace scene
 			{
 				local.m_Rotation[i] = node.m_Rotation[i];
 			}
+
+			RepairRotation(local.m_Rotation);
 			return local;
 		}
 
@@ -84,13 +86,25 @@ namespace scene
 			{
 				const render::ModelNode& source = model.m_Nodes[n];
 				const std::vector<u32>& carried = instancesOfNode[n];
+				const bool hasParent = source.m_Parent != render::NO_INDEX;
+				// A node under a left out one is left out too: with a null parent it would become a root.
+				if (hasParent && nodeHandles[source.m_Parent].m_Generation == 0)
+				{
+					continue;
+				}
+
 				NodeDesc desc;
-				desc.m_Parent = source.m_Parent != render::NO_INDEX ? nodeHandles[source.m_Parent] : NodeHandle{};
+				desc.m_Parent = hasParent ? nodeHandles[source.m_Parent] : NodeHandle{};
 				desc.m_Name = source.m_Name.empty() ? "Node " + std::to_string(n) : source.m_Name;
 				desc.m_Local = LocalFromNode(source);
 				desc.m_SourceNode = n;
 				desc.m_ModelInstance = carried.empty() ? NO_LINK : carried[0];
 				nodeHandles[n] = CreateNode(scene, desc);
+				if (nodeHandles[n].m_Generation == 0) // past the depth limit
+				{
+					continue;
+				}
+
 				for (size_t k = 1; k < carried.size(); ++k)
 				{
 					CreateNode
@@ -132,11 +146,25 @@ namespace scene
 		for (u32 row = 0; row < scene.m_Parents.size(); ++row)
 		{
 			const u32 link = scene.m_ModelInstances[row];
+			u32& renderRow = runtime.m_RenderRows[row];
 			if (link == NO_LINK || link >= model.m_Instances.size())
 			{
+				if (renderRow != NO_LINK)
+				{
+					render::RemoveInstance(instances, renderRow);
+					renderRow = NO_LINK;
+					runtime.m_RenderLinks[row] = NO_LINK;
+					++stats.m_Removed;
+				}
 				continue;
 			}
-			u32& renderRow = runtime.m_RenderRows[row];
+			if (renderRow != NO_LINK && runtime.m_RenderLinks[row] != link)
+			{
+				render::RemoveInstance(instances, renderRow);
+				renderRow = NO_LINK;
+				runtime.m_RenderLinks[row] = NO_LINK;
+				++stats.m_Removed;
+			}
 			const bool isShown = runtime.m_IsShown[row] != 0;
 			if (renderRow == NO_LINK)
 			{
@@ -154,6 +182,7 @@ namespace scene
 					  .m_WorldFromLocal = runtime.m_Worlds[row] }
 				);
 				++stats.m_Added;
+				runtime.m_RenderLinks[row] = link;
 			}
 			else if (!isShown)
 			{

@@ -28,6 +28,13 @@ namespace editor
 		return settings;
 	}
 
+	NodeSettings ReadStoredNodeSettings(const ui::NodeRow& row)
+	{
+		NodeSettings settings = ReadNodeSettings(row);
+		settings.m_Width = row.m_Width;
+		return settings;
+	}
+
 	void WriteNodeSettings(ui::NodeRow& row, const NodeSettings& settings)
 	{
 		const auto setFlag = [&row](u32 flag, bool isOn)

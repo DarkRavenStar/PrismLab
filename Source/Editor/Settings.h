@@ -7,15 +7,18 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Editor/FileHandling.h"
 #include "Reflect/MetaTags.h"
 #include "Reflect/Registry.h"
-#include "Ui/Canvas.h"
 
 namespace editor
 {
 	constexpr u32 SETTINGS_FILE_VERSION = 1;
+
+	struct Workspace;
 
 	META_STRUCT(inspect, settings)
 	struct UserSettings
@@ -28,6 +31,12 @@ namespace editor
 
 		META_PROPERTY(tooltip = "Draw the zoom buttons and the status line over the canvas")
 		bool m_ShowOverlays = true;
+
+		META_PROPERTY(tooltip = "Documents opened or saved, newest first (File > Open recent)")
+		std::vector<std::string> m_RecentFiles;
+
+		META_PROPERTY(tooltip = "Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off")
+		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
 	};
 
 	META_STRUCT(settings)
@@ -62,6 +71,7 @@ namespace editor
 		UserSettings& settings
 	);
 
-	UserSettings ReadUserSettings(const ui::CanvasOptions& options);
-	void ApplyUserSettings(const UserSettings& settings, ui::CanvasOptions& options);
+	// The settings as the workspace holds them now, and the loaded ones put into it.
+	UserSettings ReadUserSettings(const Workspace& workspace);
+	void ApplyUserSettings(const UserSettings& settings, Workspace& workspace);
 } // namespace editor

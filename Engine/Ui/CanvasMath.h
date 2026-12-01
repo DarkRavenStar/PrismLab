@@ -38,6 +38,8 @@ namespace ui
 	constexpr f32 MIN_ZOOM = 0.1f;
 	constexpr f32 MAX_ZOOM = 2.5f;
 	constexpr f32 ZOOM_STEP_FACTOR = 1.1f; // per wheel notch
+	// World units on each axis: far beyond any graph, small enough that grid positions stay exact in f32.
+	constexpr f32 MAX_PAN_DISTANCE = 1.0e6f;
 
 	// Screen position = origin + (world - pan) * zoom. `origin` is the top-left corner of the canvas on screen.
 	struct View
@@ -54,6 +56,8 @@ namespace ui
 	View ZoomAtCursor(const View& view, Vec2 origin, Vec2 cursor, f32 steps);
 	// Pan so that world point `world` is at the centre of a canvas of `screenSize`.
 	View CenterViewOn(const View& view, Vec2 screenSize, Vec2 world);
+	// The view with its pan within MAX_PAN_DISTANCE of the origin; a component that is not finite becomes 0.
+	View ClampViewPan(const View& view);
 	// View that shows `world` fully inside `screenSize` minus `margin` pixels; zoom clamped to [MIN_ZOOM, maxZoom].
 	View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom);
 
@@ -76,4 +80,6 @@ namespace ui
 	f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b);
 	// Distance from `p` to the curve, sampled with `segments` straight pieces.
 	f32 DistanceToBezier(const Bezier& curve, Vec2 p, u32 segmentCount);
+	// Whether the curve, sampled with `segmentCount` straight pieces, runs through `rect`.
+	bool DoesBezierCrossRect(const Bezier& curve, const Rect& rect, u32 segmentCount);
 } // namespace ui

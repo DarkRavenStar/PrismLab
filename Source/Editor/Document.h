@@ -28,6 +28,11 @@ namespace core
 	struct MemoryContext;
 } // namespace core
 
+namespace ui
+{
+	struct LinkInsert;
+} // namespace ui
+
 namespace editor
 {
 	struct NodeType;
@@ -99,10 +104,25 @@ namespace editor
 		}
 
 		virtual u32 AddNode(u32 kind, ui::Vec2 pos) = 0; // returns the new node index
+		// AddNode for a link dragged from `fromSocket` and dropped on empty canvas: the node and its link (FindLinkToNode) are
+		// one undo step. When no socket fits, or `fromSocket` is no socket (ui::INVALID_INDEX), the node is added alone.
+		virtual u32 AddLinkedNode(u32 kind, ui::Vec2 pos, u32 fromSocket) = 0;
 		virtual u32 AddReroute(ui::Vec2 pos, ui::SocketType type) = 0;
 		virtual void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) = 0;
+		// Moves a node by `delta` and puts it into a link (a node dropped on a link): the link gives way to one from its
+		// output into the node and one from the node to its input, all as one undo step ("Insert node"). A refused insert
+		// (a row that does not exist, type rules, cycle) changes nothing, the node's position included. Returns whether it
+		// happened.
+		virtual bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) = 0;
 		virtual bool Connect(u32 outputSocket, u32 inputSocket) = 0; // replaces a link already feeding the input
-		virtual void Disconnect(u32 link) = 0;
+		// Removes the links `links`, indices into the current view: one undo step, however many they are. An index past the
+		// end or named twice is skipped; with nothing to remove there is no step.
+		virtual void DisconnectLinks(std::span<const u32> links) = 0;
+		void Disconnect(u32 link)
+		{
+			DisconnectLinks({ &link, 1 });
+		}
+
 		// Moves the link `link` to feed `inputSocket` from `outputSocket` (a link dragged off its input onto another input): one
 		// undo step ("Move link"). A refused target (type rules, cycle) changes nothing: the old link stays and the history
 		// keeps its length. Returns whether the move happened.
@@ -145,6 +165,26 @@ namespace editor
 
 	// True when the input is unlinked and holds something else than that default.
 	bool CanResetSocket(const IDocument& document, const ui::GraphView& view, u32 socket);
+
+	// Per input of view node `node`: 1 when a link ends on it. One pass over the links.
+	std::vector<u8> FindLinkedInputs(const ui::GraphView& view, u32 node);
+
+	// The inputs of view node `node` that CanResetSocket accepts, as view socket indices in order. `linkedInputs` is
+	// FindLinkedInputs of that node. For callers that ask every frame: no search through all nodes and links per input.
+	std::vector<u32> FindResettableInputs(
+		const IDocument& document,
+		const ui::GraphView& view,
+		u32 node,
+		std::span<const u8> linkedInputs
+	);
+
+	// The link from `fromSocket` to view node `node`: to its first socket on the other side that fits. False when none
+	// does, or when `fromSocket` is not a socket of another node.
+	bool FindLinkToNode(const ui::GraphView& view, u32 node, u32 fromSocket, ui::LinkRow& link);
+
+	// The scene of File > New document: a surface linked to the material output (MakeNewMaterialDocument), which can be
+	// saved. The plain-array backend and a build without the material catalogue give the "empty" scene.
+	constexpr const char* NEW_DOCUMENT_SCENE = "untitled";
 
 	// Demo scenes by name: "material", "stress", "showcase", "empty". Returns nullptr for an unknown name.
 	std::unique_ptr<IDocument> MakeScene(const char* name); // backed by engine::graph

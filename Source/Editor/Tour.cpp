@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "Editor/Document.h"
 #include "Editor/MockNodeTypes.h"
@@ -48,14 +49,6 @@ namespace editor
 				return Fail(run, "%s", "the tour state is gone (the history was cleared)");
 			}
 			return document.JumpToStep(step) || Fail(run, "%s", jumpError);
-		}
-
-// View index of the tour node `node`, or NO_TOUR_INDEX.
-		u32 NodeView(const TourRun& run, i32 node)
-		{
-			return node >= 0 && static_cast<u32>(node) < run.m_NodeViewIndex.size()
-				? run.m_NodeViewIndex[static_cast<u32>(node)]
-				: NO_TOUR_INDEX;
 		}
 
 		// Index of the socket called `name` among the outputs (or inputs) of view node `viewNode`, as a view socket index.
@@ -118,17 +111,17 @@ namespace editor
 				{
 					number += run.m_File.m_Steps[i].m_Command == TourCommand::ADD_NODE ? 1 : 0;
 				}
-				if (run.m_NodeViewIndex.size() <= number)
+				if (run.m_NodeKeys.size() <= number)
 				{
-					run.m_NodeViewIndex.resize(number + 1, NO_TOUR_INDEX);
+					run.m_NodeKeys.resize(number + 1, 0);
 				}
-				run.m_NodeViewIndex[number] = node;
+				run.m_NodeKeys[number] = document.View().m_Nodes[node].m_Key;
 				return true;
 			}
 			case TourCommand::CONNECT:
 			{
-				const u32 from = FindSocket(document, NodeView(run, step.m_Node), step.m_Output, false);
-				const u32 to = FindSocket(document, NodeView(run, step.m_ToNode), step.m_Input, true);
+				const u32 from = FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Output, false);
+				const u32 to = FindSocket(document, TourNodeViewIndex(run, document, step.m_ToNode), step.m_Input, true);
 				if (from == NO_TOUR_INDEX || to == NO_TOUR_INDEX)
 				{
 					return Fail
@@ -143,7 +136,7 @@ namespace editor
 			}
 			case TourCommand::SET_VALUE:
 			{
-				const u32 socket = FindSocket(document, NodeView(run, step.m_Node), step.m_Input, true);
+				const u32 socket = FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Input, true);
 				if (socket == NO_TOUR_INDEX)
 				{
 					return Fail(run, "no input '%s'", step.m_Input.c_str());
@@ -154,7 +147,7 @@ namespace editor
 			}
 			case TourCommand::MOVE_NODE:
 			{
-				const u32 node = NodeView(run, step.m_Node);
+				const u32 node = TourNodeViewIndex(run, document, step.m_Node);
 				if (node == NO_TOUR_INDEX)
 				{
 					return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
@@ -169,7 +162,7 @@ namespace editor
 			}
 			case TourCommand::SET_ACTIVE:
 			{
-				const u32 node = NodeView(run, step.m_Node);
+				const u32 node = TourNodeViewIndex(run, document, step.m_Node);
 				if (node == NO_TOUR_INDEX)
 				{
 					return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
@@ -310,6 +303,17 @@ namespace editor
 
 	TourStatus StartTour(TourRun& run, const TourFile& file, bool isDocumentModified)
 	{
+		// A second request while the question is open still has the first run behind it.
+		const TourStatus playing =
+			run.m_Status == TourStatus::NEEDS_SAVE_DECISION ? run.m_InterruptedStatus : run.m_Status;
+
+		if (isDocumentModified && (playing == TourStatus::RUNNING || playing == TourStatus::FINISHED))
+		{
+			run.m_PendingFile = file;
+			run.m_InterruptedStatus = playing;
+			run.m_Status = TourStatus::NEEDS_SAVE_DECISION;
+			return run.m_Status;
+		}
 		run = TourRun{};
 		run.m_File = file;
 		run.m_Status = isDocumentModified ? TourStatus::NEEDS_SAVE_DECISION : TourStatus::READY;
@@ -322,7 +326,24 @@ namespace editor
 		{
 			return run.m_Status;
 		}
-		run.m_Status = shouldStart ? TourStatus::READY : TourStatus::IDLE;
+
+		if (run.m_InterruptedStatus == TourStatus::IDLE)
+		{
+			run.m_Status = shouldStart ? TourStatus::READY : TourStatus::IDLE;
+		}
+		else if (shouldStart)
+		{
+			TourFile file = std::move(run.m_PendingFile);
+			run = TourRun{};
+			run.m_File = std::move(file);
+			run.m_Status = TourStatus::READY;
+		}
+		else
+		{
+			run.m_Status = run.m_InterruptedStatus;
+			run.m_InterruptedStatus = TourStatus::IDLE;
+			run.m_PendingFile = TourFile{};
+		}
 		return run.m_Status;
 	}
 
@@ -333,7 +354,7 @@ namespace editor
 		run.m_ShownStep = NO_TOUR_INDEX;
 		run.m_StateBefore.assign(stepCount, NO_TOUR_INDEX);
 		run.m_StateAfter.assign(stepCount, NO_TOUR_INDEX);
-		run.m_NodeViewIndex.clear();
+		run.m_NodeKeys.clear();
 		run.m_ExpectedState = CurrentState(document);
 		run.m_Error.clear();
 	}
@@ -419,6 +440,25 @@ namespace editor
 	void StopTour(TourRun& run)
 	{
 		run = TourRun{};
+	}
+
+	u32 TourNodeViewIndex(const TourRun& run, const IDocument& document, i32 node)
+	{
+		if (node < 0 || static_cast<u32>(node) >= run.m_NodeKeys.size() || run.m_NodeKeys[static_cast<u32>(node)] == 0)
+		{
+			return NO_TOUR_INDEX;
+		}
+		const u32 key = run.m_NodeKeys[static_cast<u32>(node)];
+		const ui::GraphView view = document.View();
+
+		for (u32 index = 0; index < view.m_Nodes.size(); ++index)
+		{
+			if (view.m_Nodes[index].m_Key == key)
+			{
+				return index;
+			}
+		}
+		return NO_TOUR_INDEX;
 	}
 
 	const TourStep* ShownTourStep(const TourRun& run)

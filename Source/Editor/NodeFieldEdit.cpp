@@ -39,7 +39,7 @@ namespace editor
 			const std::vector<u8>& newBytes
 		)
 		{
-			const NodeSettings current = ReadNodeSettings(row);
+			const NodeSettings current = ReadStoredNodeSettings(row);
 			const u32 size = static_cast<u32>(newBytes.size());
 			if (offset + size > sizeof(NodeSettings) ||
 				std::memcmp(reinterpret_cast<const u8*>(&current) + offset, newBytes.data(), size) == 0)
@@ -113,7 +113,7 @@ namespace editor
 		for (size_t step = 0; step < count; ++step)
 		{
 			const NodeFieldChange& change = changes.m_Changes[isForward ? step : count - 1 - step];
-			NodeSettings settings = ReadNodeSettings(rows[change.m_Node]);
+			NodeSettings settings = ReadStoredNodeSettings(rows[change.m_Node]);
 			const u8* bytes = changes.m_Bytes.data() + change.m_ByteBegin + (isForward ? change.m_Size : 0);
 			std::memcpy(reinterpret_cast<u8*>(&settings) + change.m_Offset, bytes, change.m_Size);
 			WriteNodeSettings(rows[change.m_Node], settings);

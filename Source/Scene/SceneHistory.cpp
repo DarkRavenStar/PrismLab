@@ -116,8 +116,9 @@ namespace scene
 				}
 				NodeHandle parent;
 				std::memcpy(&parent, bytes.data(), sizeof(parent));
-				SetParent(scene, node, parent);
-				return undo::UndoError::NONE;
+				return SetParent(scene, node, parent) == SceneResult::OK
+					? undo::UndoError::NONE
+					: undo::UndoError::APPLY_FAILED;
 			}
 			case SceneChangeOp::SET_LOCAL:
 			{

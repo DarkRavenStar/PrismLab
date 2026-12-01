@@ -52,6 +52,7 @@ namespace editor
 	{
 		std::string m_UndoLabel;
 		bool m_CanRedo = false;
+		u32 m_Revision = 0; // of the graph document: any undo or redo of it moves this
 		u32 m_SceneUndoCount = 0;
 	};
 
@@ -66,6 +67,7 @@ namespace editor
 		SelfTestCaseMemory m_Case;
 		SelfTestOutlinerNodes m_Outliner;
 		SelfTestHistoryRouting m_HistoryRouting;
+		WidgetProbe m_Probe; // the workspace fills it while the test runs
 	};
 
 	// Queues this frame's input; call before ImGui::NewFrame.

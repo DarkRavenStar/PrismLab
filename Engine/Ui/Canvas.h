@@ -28,6 +28,15 @@ namespace ui
 	constexpr f32 FRAME_HEADER_HEIGHT = 28.0f;
 	constexpr f32 GRID_SPACING = 24.0f;
 	constexpr f32 FIT_MARGIN = 48.0f; // pixels kept free around the graph by FitView
+	// A move, box select or link drag pans the view while the cursor is this near an edge of the canvas, or beyond it:
+	// the speed grows from nothing at the inner side of the zone to its full value at the edge.
+	constexpr f32 EDGE_PAN_ZONE = 32.0f; // pixels
+	constexpr f32 EDGE_PAN_SPEED = 900.0f; // pixels per second at and beyond the edge
+	constexpr f32 EDGE_PAN_MAX_FRAME_SECONDS = 0.1f; // a longer frame pans no further than this
+	constexpr i32 NO_DRAG_CANCEL = -1; // CanvasState::m_DragCancelFrame without a request
+	// Frames after RequestDragCancel in which queued left presses may still arrive: Dear ImGui hands a touch press out a
+	// frame after the position it was made at, and its release a frame after that.
+	constexpr i32 DRAG_CANCEL_SETTLE_FRAMES = 3;
 
 	// The value field on the row of an unlinked input: it starts at this fraction of the card width, ends this far from
 	// the right edge and reaches this fraction of a row above and below the socket.
@@ -73,7 +82,7 @@ namespace ui
 		SELECT_ONLY, // no key: a click or a drag of an unselected node selects only it
 		ADD, // Shift: the node joins the selection
 		TOGGLE, // Ctrl: a click toggles it; a drag adds it
-		SET_ACTIVE, // Ctrl+Shift: the node becomes the previewed one, the selection stays
+		SET_ACTIVE, // Ctrl+Shift: the node becomes the previewed one, the selection stays; only a selected node drags
 	};
 
 	// How a box select combines what it covers with the selection that existed at the press.
@@ -124,9 +133,29 @@ namespace ui
 		u32 m_LinkCount = 0;
 		bool m_IsOwnChangePending = false; // the canvas reported a value: the next revision change is expected
 		bool m_IsPopupOpenRequested = false; // typed input and colour picker are popups
+		f32 m_StartValue = 0.0f; // value when the edit began: a cancelled drag reports it back
 		f32 m_DragValue = 0.0f; // unrounded value of a number drag
 		f32 m_DragMouseX = 0.0f; // mouse position already applied to m_DragValue
 		char m_Text[32] = {}; // buffer of the typed input
+	};
+
+	// A clicked link, with the revision, sockets and links of the view its index belongs to.
+	struct LinkSelection
+	{
+		u32 m_Link = INVALID_INDEX;
+		u32 m_Revision = 0;
+		u32 m_SocketCount = 0;
+		u32 m_LinkCount = 0;
+	};
+
+	// A node put into a link: the link's output feeds m_InputSocket of the node and m_OutputSocket of the node feeds the
+	// link's input. No link is meant while m_Link is INVALID_INDEX.
+	struct LinkInsert
+	{
+		u32 m_Link = INVALID_INDEX; // index of the link in GraphView::m_Links
+		u32 m_Node = INVALID_INDEX;
+		u32 m_InputSocket = INVALID_INDEX;
+		u32 m_OutputSocket = INVALID_INDEX;
 	};
 
 	struct CanvasState
@@ -141,16 +170,27 @@ namespace ui
 		std::vector<u8> m_IsNodeSelected;
 		std::vector<u8> m_IsFrameSelected;
 		u32 m_ActiveNode = INVALID_INDEX;
+		// The selected link stands alone: a selected node or frame and any change of the view drop it. Set it with
+		// SelectLink and read it with SelectedLink.
+		LinkSelection m_LinkSelection;
 
 		DragType m_DragType = DragType::NONE;
-		// Revision, sockets and links of the view when a link drag began (CancelStaleDrag).
+		// Revision, sockets and links of the view when a link drag, move or box select began (CancelStaleDrag).
 		u32 m_DragRevision = 0;
 		u32 m_DragSocketCount = 0;
 		u32 m_DragLinkCount = 0;
+		// Set by the press: what the press itself makes the document change (the active node) may move the revision once.
+		bool m_IsDragChangeExpected = false;
+		i32 m_DragCancelFrame = NO_DRAG_CANCEL; // Dear ImGui frame count at a RequestDragCancel still in force
 		Vec2 m_DragStart; // screen position where the drag began
+		// The same point in the world: a move and a box select hold on to it while the wheel zooms the view under them.
+		Vec2 m_DragStartWorld;
 		Vec2 m_DragDelta; // world offset applied to the selection while moving
+		LinkInsert m_InsertTarget; // the link a release of the running move puts the node into, drawn highlighted
 		u32 m_LinkSourceSocket = INVALID_INDEX; // socket the live link comes from
 		u32 m_DetachedLink = INVALID_INDEX; // link picked up from an input, removed when the drag ends
+		// Socket under a press with Alt alone: a release without a drag removes its links.
+		u32 m_BreakSocket = INVALID_INDEX;
 
 		u32 m_PressedNode = INVALID_INDEX; // node under the cursor when the left button went down
 		NodeClickOp m_NodeClickOp = NodeClickOp::SELECT_ONLY; // of that press
@@ -159,8 +199,12 @@ namespace ui
 		bool m_WasDragged = false; // the press turned into a drag (moved past the click threshold)
 		std::vector<u8> m_BoxBaseNodes; // selection before a box select started
 		std::vector<u8> m_BoxBaseFrames;
+		LinkSelection m_BoxBaseLink;
+		// Link under the press that started a box select: a release without a drag selects it.
+		u32 m_PressedLink = INVALID_INDEX;
 
 		u32 m_HoveredNode = INVALID_INDEX;
+		// During a link drag over a card's body: the socket a release there connects (BodyDropSocket).
 		u32 m_HoveredSocket = INVALID_INDEX;
 		u32 m_HoveredLink = INVALID_INDEX;
 		u32 m_HoveredFrame = INVALID_INDEX;
@@ -173,6 +217,9 @@ namespace ui
 		std::vector<u32> m_SocketInputLinks; // for inputs: index of the link feeding it, else NONE
 		std::vector<u8> m_IsSocketLinked; // 1 when any link touches the socket
 		Rect m_Bounds; // union of all nodes and frames
+		// The world rectangle the minimap showed when its drag began. It stays fixed for the whole drag: a mapping that
+		// followed the view being dragged would move the view further on every frame.
+		Rect m_MinimapWorld;
 		CanvasStats m_Stats;
 	};
 
@@ -189,12 +236,17 @@ namespace ui
 		std::vector<u32> m_MovedNodes; // a finished move of the selection by m_MoveDelta
 		std::vector<u32> m_MovedFrames;
 		Vec2 m_MoveDelta;
+		// That move released the only moved node on a link it fits into: move and insert are one change.
+		LinkInsert m_NodeInsert;
 		std::vector<LinkRow> m_AddedLinks;
-		std::vector<u32> m_RemovedLinks; // link indices (a link dragged off its input and released on empty canvas)
+		// Link indices, all removed by one gesture: a link dragged off its input and released on empty canvas, the selected
+		// link deleted by key, or an Alt click on a link or on a socket (all its links).
+		std::vector<u32> m_RemovedLinks;
 		// A link picked up from its input and dropped on another input: one move, so the document makes one undo step and a
 		// refused target keeps the old link.
 		std::vector<LinkMove> m_MovedLinks;
-		bool m_WasLinkDroppedOnEmpty = false; // a dragged link was released on empty canvas: open the add-node search
+		// A new link (not one picked up from an input) was released on empty canvas: open the add-node search.
+		bool m_WasLinkDroppedOnEmpty = false;
 		u32 m_DroppedLinkSocket = INVALID_INDEX;
 		Vec2 m_DropWorldPosition;
 		bool m_WasEmptyDoubleClicked = false;
@@ -226,10 +278,13 @@ namespace ui
 	// The same for two sockets of the view (output first).
 	bool CanConnectSockets(const GraphView& graph, u32 outputSocket, u32 inputSocket);
 
-	// The graph can change under a held drag (undo or delete by key). Ends a link drag or a value edit whose socket and
-	// link indices may name something else now, and forgets a pressed node that is gone. DrawCanvas calls it before it
-	// reads them.
+	// The graph can change under a held drag (undo or delete by key). Ends a link drag, move, box select or value edit
+	// whose node, socket and link indices may name something else now, and forgets a pressed node that is gone.
+	// DrawCanvas calls it before it reads them.
 	void CancelStaleDrag(CanvasState& state, const GraphView& graph);
+
+	// Ends the running drag: nothing is reported and the selection stays as it is.
+	void EndDrag(CanvasState& state);
 
 	// Starts editing the value field of `socket`; the change the edit itself makes to the view does not cancel it.
 	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type);
@@ -240,10 +295,36 @@ namespace ui
 	// Rebuilds the per-frame caches in `state` (layout, socket positions, link lookup, bounds).
 	void ComputeLayout(CanvasState& state, const GraphView& graph);
 
+	// True when both ends of `link` are sockets of some card. The canvas ignores any other link: it has no end to be
+	// drawn from or dragged back to. Valid after ComputeLayout.
+	bool HasOwnedEnds(const CanvasState& state, const LinkRow& link);
+
 	// Hit tests in world space; return NONE when nothing is hit. Valid after ComputeLayout.
 	u32 HitTestNode(const CanvasState& state, const GraphView& graph, Vec2 world);
+	// A reroute's sockets share its centre: left of it is the input, the centre and right of it the output.
 	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, Vec2 world, f32 radius);
 	u32 HitTestFrameHeader(const GraphView& graph, Vec2 world);
+
+	// The socket a link dragged from `sourceSocket` can end on when `hitSocket` is under the cursor. A reroute stands
+	// for its side opposite to the source, wherever it is hit; any other socket stands for itself.
+	u32 LinkTargetSocket(const CanvasState& state, const GraphView& graph, u32 hitSocket, u32 sourceSocket);
+
+	// The socket of `node` that a link dragged from `sourceSocket` connects to when it is released on the card away from
+	// its sockets: from an output the first input that takes it and has no link, from an input the first output that
+	// feeds it. INVALID_INDEX when nothing fits or `node` is the one the link comes from.
+	u32 BodyDropSocket(const CanvasState& state, const GraphView& graph, u32 node, u32 sourceSocket);
+
+	// The link that view node `node`, shown at `nodeRect`, can be put into: of the links running through that rectangle
+	// whose output an input of the node takes and whose input an output of the node feeds, the one nearest to `cursor`.
+	// Its first such sockets are used. A node that has a link of its own goes into none. Valid after ComputeLayout.
+	LinkInsert FindLinkInsert
+	(
+		const CanvasState& state,
+		const GraphView& graph,
+		u32 node,
+		const Rect& nodeRect,
+		Vec2 cursor
+	);
 
 	// Value fields: an unlinked input with a value, on a card that shows its rows.
 	bool HasValueField(const CanvasState& state, const GraphView& graph, u32 socket);
@@ -253,10 +334,21 @@ namespace ui
 	// The input whose field is under `world` on the topmost card there; NONE too when the zoom hides the fields.
 	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world);
 
+	// Clears the node, frame and link selection.
 	void ClearSelection(CanvasState& state);
 	void SelectAll(CanvasState& state, const GraphView& graph);
 	u32 SelectedNodeCount(const CanvasState& state);
+	// Selects one link of `graph` in place of every other selection.
+	void SelectLink(CanvasState& state, const GraphView& graph, u32 link);
+	// The selected link as an index into `graph`; INVALID_INDEX when there is none, when the view has changed since the
+	// link was selected, or while a node or a frame is selected.
+	u32 SelectedLink(const CanvasState& state, const GraphView& graph);
 	void FitView(CanvasState& state, const GraphView& graph, bool selectionOnly);
+
+	// Takes back what the left button is doing, as Escape does, ahead of a release the user did not mean (a second
+	// finger turns a one-finger drag into a gesture). Call it in the current Dear ImGui context where that release is
+	// queued; left presses still waiting in the input queue start nothing either.
+	void RequestDragCancel(CanvasState& state);
 
 	// Draws the canvas into the current ImGui window (fills the available content region) and handles input.
 	void DrawCanvas(CanvasState& state, const GraphView& graph, const CanvasOptions& options, CanvasEvents& events);

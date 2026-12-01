@@ -3,7 +3,8 @@
 // (DocumentFile -> DocumentNode, DocumentLink, DocumentValue, DocumentFrame; NodeSettings nested in each node), written
 // and read by reflect::WriteJson / ReadJson. There is no hand-written serialiser; a new field in these structs or in
 // NodeSettings.h is in the file after a rebuild. Reading skips unknown keys and keeps defaults for missing ones, so files of
-// older builds load; a file with a newer m_Version than this build reads is refused (ValidateDocumentFile).
+// older builds load; a file with a newer m_Version than this build reads is refused (ValidateDocumentFile). m_Version and
+// m_Type are required (ReadDocumentText): other JSON does not open as an empty document.
 // Nodes are stored by catalogue name (not row), links and values by node index and socket position, so the file survives a
 // reordered catalogue. The undo history is not part of this file: UndoFilePath / SaveUndoFile / LoadUndoFile write it beside
 // the document (Vim undofile, Engine/Undo/UndoFile.h). The material graph does not use them yet: its history names graph slots and
@@ -150,8 +151,23 @@ namespace editor
 	struct Workspace;
 
 	// The File menu's Open / Save: the open material document to or from `path`, outcome in the workspace log. Open replaces the
-	// workspace's document and clears the selection; a file that cannot be read leaves it as it was.
+	// workspace's document and clears the selection; a file that cannot be read leaves it as it was. Both put `path` first
+	// in the recent files and make it the file of Save (Workspace::m_DocumentPath), except an open that left links out.
 	bool CanSaveDocument(const Workspace& workspace);
 	bool SaveDocumentToPath(Workspace& workspace, const char* path);
 	bool OpenDocumentFromPath(Workspace& workspace, const char* path);
+	// File > Save: writes the document to its file. Without one, or when that write fails, asks the host for the save
+	// dialog (Workspace::m_FileRequest).
+	void SaveOpenDocument(Workspace& workspace);
+	// File > Open recent: asks about unsaved changes, then OpenRecentDocument runs at the start of the next frame. A file
+	// that is not there is not asked about: it leaves the recent list, with a message in the log.
+	void RequestOpenRecentDocument(Workspace& workspace, const char* path);
+	// OpenDocumentFromPath for an entry of the recent list, with the same check for a file that is gone.
+	bool OpenRecentDocument(Workspace& workspace, const char* path);
+	// Timed autosave (FileHandling.h). EnableAutosave names the folder of the autosave files, which must exist, and logs
+	// it; without that call nothing is written. UpdateAutosave runs every frame: when an autosave is due it writes the open
+	// material graph there, atomically and on the calling thread. The document's file stays as it is and the document
+	// stays modified. A successful save removes the autosave file. Scripted runs write nothing.
+	void EnableAutosave(Workspace& workspace, const char* folder, u64 sessionId);
+	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds);
 } // namespace editor

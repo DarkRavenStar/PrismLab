@@ -188,6 +188,7 @@ namespace scene
 			runtime.m_Worlds.assign(rowCount, core::Affine{});
 			runtime.m_Depths.assign(rowCount, 0);
 			runtime.m_RenderRows.assign(rowCount, NO_LINK);
+			runtime.m_RenderLinks.assign(rowCount, NO_LINK);
 			runtime.m_LocalDirty.assign(rowCount, 1);
 			runtime.m_WorldChanged.assign(rowCount, 0);
 			runtime.m_IsShown.assign(rowCount, 1);
@@ -231,6 +232,7 @@ namespace scene
 		runtime.m_Slots.push_back(handle.m_Index);
 		runtime.m_Depths.push_back(0);
 		runtime.m_RenderRows.push_back(NO_LINK);
+		runtime.m_RenderLinks.push_back(NO_LINK);
 		runtime.m_LocalDirty.push_back(1);
 		runtime.m_WorldChanged.push_back(0);
 		runtime.m_IsShown.push_back(1);
@@ -482,6 +484,7 @@ namespace scene
 			PermuteColumn(runtime.m_Slots, newRow, aliveCount);
 			PermuteColumn(runtime.m_Depths, newRow, aliveCount);
 			PermuteColumn(runtime.m_RenderRows, newRow, aliveCount);
+			PermuteColumn(runtime.m_RenderLinks, newRow, aliveCount);
 			PermuteColumn(runtime.m_LocalDirty, newRow, aliveCount);
 			PermuteColumn(runtime.m_WorldChanged, newRow, aliveCount);
 			PermuteColumn(runtime.m_IsShown, newRow, aliveCount);
@@ -552,6 +555,7 @@ namespace scene
 		runtime.m_Slots.reserve(rowCapacity);
 		runtime.m_Depths.reserve(rowCapacity);
 		runtime.m_RenderRows.reserve(rowCapacity);
+		runtime.m_RenderLinks.reserve(rowCapacity);
 		runtime.m_LocalDirty.reserve(rowCapacity);
 		runtime.m_WorldChanged.reserve(rowCapacity);
 		runtime.m_IsShown.reserve(rowCapacity);
@@ -975,21 +979,52 @@ namespace scene
 			{
 				return { .m_IsValid = false, .m_Message = "row " + std::to_string(row) + " has an invalid parent" };
 			}
-		}
-		// Cycle and depth check: every walk up must end at a root within MAX_HIERARCHY_DEPTH steps.
-		for (u32 row = 0; row < rows; ++row)
-		{
-			u64 steps = 0;
-			for (u32 up = row; up != NO_ROW; up = scene.m_Parents[up])
+
+			// A zero rotation passes: it can be edited and saved, and the load turns it into the identity (RepairRotation).
+			if (!IsFiniteRotation(scene.m_Locals[row].m_Rotation))
 			{
-				if (++steps > MAX_HIERARCHY_DEPTH)
-				{
-					return
-					{ .m_IsValid = false,
-							 .m_Message = "the parent column has a cycle or is deeper than MAX_HIERARCHY_DEPTH" };
-				}
+				return
+				{ .m_IsValid = false,
+						 .m_Message = "row " + std::to_string(row) + " has a rotation that is not finite" };
 			}
 		}
+
+		// Each row's chain is walked once: rows above an already measured row reuse its length. Walking up from every row on
+		// its own would cost rows times depth. 0 = not measured yet; a root has length 1.
+		const char* const BAD_CHAIN = "the parent column has a cycle or is deeper than MAX_HIERARCHY_DEPTH";
+		std::vector<u32> chainLengths(rows, 0);
+		std::vector<u32> chain;
+
+		for (u32 row = 0; row < rows; ++row)
+		{
+			chain.clear();
+			u32 up = row;
+
+			while (up != NO_ROW && chainLengths[up] == 0)
+			{
+				// A cycle never reaches a root or a measured row, so it ends here too.
+				if (chain.size() >= MAX_HIERARCHY_DEPTH)
+				{
+					return { .m_IsValid = false, .m_Message = BAD_CHAIN };
+				}
+
+				chain.push_back(up);
+				up = scene.m_Parents[up];
+			}
+
+			u32 length = up == NO_ROW ? 0 : chainLengths[up];
+
+			if (chain.size() + length > MAX_HIERARCHY_DEPTH)
+			{
+				return { .m_IsValid = false, .m_Message = BAD_CHAIN };
+			}
+
+			for (size_t i = chain.size(); i-- > 0;)
+			{
+				chainLengths[chain[i]] = ++length;
+			}
+		}
+
 		return {};
 	}
 

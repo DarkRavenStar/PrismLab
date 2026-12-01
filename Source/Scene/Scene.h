@@ -120,6 +120,7 @@ namespace scene
 		std::vector<u32> m_Slots; // row -> handle slot
 		std::vector<u32> m_Depths; // 0 for roots
 		std::vector<u32> m_RenderRows; // row in the renderer's InstanceTable, NO_LINK before extraction
+		std::vector<u32> m_RenderLinks; // model-instance link represented by each render row
 		std::vector<u8> m_LocalDirty; // 1 = recompute this row's world matrix
 		std::vector<u8> m_WorldChanged; // 1 = the world matrix or visibility changed in the last propagation
 		std::vector<u8> m_IsShown; // own visibility and every ancestor's
@@ -250,7 +251,8 @@ namespace scene
 	// Hierarchy invariants: column sizes agree, every parent row is before its child, depths follow parents and are non-decreasing,
 	// the level table matches, every slot maps to its row and back, no cycles. A loaded file must pass this.
 	SceneCheck CheckInvariants(const SceneTables& scene);
-	// Checks only the saved columns: version, equal lengths, parents in range, no cycle, depth limit. No runtime state needed.
+	// Checks only the saved columns: version, equal lengths, parents in range, finite rotations, no cycle, depth limit. No
+	// runtime state needed.
 	SceneCheck CheckSavedColumns(const SceneTables& scene);
 	// Rebuilds the runtime arrays from the saved columns (after ReadJson): validates them, sorts if needed, allocates handles
 	// (generations of earlier handles are kept, so they stay stale), marks every row dirty.

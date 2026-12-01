@@ -703,6 +703,42 @@ TEST_CASE("CancelCommandGroupOnAGraphWithoutHistoryReportsThatTheEditsStay")
 	graph::DestroyGraph(g);
 }
 
+// A change of a domain the graph does not bind, as a document records its own, cannot be reverted here.
+TEST_CASE("CancelCommandGroupThatCannotRevertClosesTheGroupAsAStep")
+{
+	graph::Graph g = MakeGraph();
+	const u32 oldValue = 0;
+	u32 documentValue = 1;
+	undo::ChangeDesc desc;
+	desc.m_Domain = &undo::OBJECT_FIELDS;
+	graph::BeginCommandGroup(g);
+	graph::BeginCommandGroup(g); // nested: both levels close
+	const NodeHandle a = AddMath(g);
+	undo::RecordChange
+	(
+		g.m_History,
+		desc,
+		{ reinterpret_cast<const u8*>(&oldValue), sizeof(u32) },
+		{ reinterpret_cast<const u8*>(&documentValue), sizeof(u32) }
+	);
+	CHECK(graph::CancelCommandGroup(g) == Error::INVALID_ARGUMENT);
+	CHECK(!undo::IsStepOpen(g.m_History));
+	CHECK(graph::IsValid(g, a)); // nothing was reverted
+	// The step is a normal one: with every domain bound it undoes and redoes.
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &graph::GRAPH_CHANGES, .m_Context = &g },
+		undo::BindObject(&undo::OBJECT_FIELDS, documentValue),
+	};
+	REQUIRE(undo::Undo(g.m_History, bindings) == undo::UndoError::NONE);
+	CHECK(!graph::IsValid(g, a));
+	CHECK(documentValue == 0u);
+	REQUIRE(undo::Redo(g.m_History, bindings) == undo::UndoError::NONE);
+	CHECK(graph::IsValid(g, a));
+	CHECK(documentValue == 1u);
+	graph::DestroyGraph(g);
+}
+
 TEST_CASE("SettingAnUnchangedNodeValueRecordsNoStep")
 {
 	graph::Graph g = MakeGraph();

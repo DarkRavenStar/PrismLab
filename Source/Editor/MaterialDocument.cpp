@@ -99,6 +99,22 @@ namespace
 		return declaration;
 	}
 
+	// Whether the components a vector input reads differ. Only a loaded or imported value can do that: the card edits one
+	// number, which stands for every component of a vector that has equal ones.
+	bool HasDifferingComponents(material::SocketType type, const ui::ColorRgba& components)
+	{
+		if (type == material::SocketType::VEC2)
+		{
+			return components.r != components.g;
+		}
+
+		if (type == material::SocketType::VEC3)
+		{
+			return components.r != components.g || components.r != components.b;
+		}
+		return false;
+	}
+
 	MaterialNodeLibrary BuildMaterialNodeLibrary()
 	{
 		MaterialNodeLibrary kit;
@@ -380,19 +396,16 @@ namespace editor
 				}
 			}
 		}
-		// The surface at the centre of the grid (the colour shown on surface nodes).
-		material::MaterialSurface center;
-		{
-			std::vector<material::Vec4> values;
-			material::Interpret
-			(
-				ir,
-				material::ImagePixelInputs(THUMBNAIL_SIZE / 2, THUMBNAIL_SIZE / 2, THUMBNAIL_SIZE, THUMBNAIL_SIZE),
-				{},
-				values,
-				&center
-			);
-		}
+		// Every value at the centre of the grid: a surface node shows its own base colour there.
+		std::vector<material::Vec4> centerValues;
+		material::Interpret
+		(
+			ir,
+			material::ImagePixelInputs(THUMBNAIL_SIZE / 2, THUMBNAIL_SIZE / 2, THUMBNAIL_SIZE, THUMBNAIL_SIZE),
+			{},
+			centerValues,
+			nullptr
+		);
 		for (u32 nodeSlot = 0; nodeSlot < slotCount; ++nodeSlot)
 		{
 			if (resultInstruction[nodeSlot] == material::INVALID_VALUE)
@@ -401,8 +414,10 @@ namespace editor
 			}
 			if (ir.m_Type[resultInstruction[nodeSlot]] == material::ValueType::SURFACE)
 			{
-				m_NodeSurfaceColors[nodeSlot] =
-					EncodeDisplayColor(center.m_BaseColor.x, center.m_BaseColor.y, center.m_BaseColor.z);
+				const u32 argument = ir.m_ArgumentBegin[resultInstruction[nodeSlot]] +
+					static_cast<u32>(material::SurfaceField::BASE_COLOR);
+				const material::Vec4& baseColor = centerValues[ir.m_Arguments[argument]];
+				m_NodeSurfaceColors[nodeSlot] = EncodeDisplayColor(baseColor.x, baseColor.y, baseColor.z);
 			}
 			else if (ir.m_Type[resultInstruction[nodeSlot]] != material::ValueType::NONE)
 			{
@@ -435,9 +450,16 @@ namespace editor
 				const graph::SocketHandle socket = graph::FindSocket(m_Graph, handle, graph::Direction::INPUT, i);
 				const ui::SocketRow& row = m_Sidecar.m_Sockets[socket.m_Index];
 				material::Vec4 defaultValue{ row.m_Value, row.m_Value, row.m_Value, row.m_Value };
-				if (catalog.m_Sockets.m_Type[catalogSocket] == material::SocketType::COLOR)
+				const material::SocketType type = catalog.m_Sockets.m_Type[catalogSocket];
+				if (type == material::SocketType::COLOR)
 				{
 					defaultValue = { row.m_Color.r, row.m_Color.g, row.m_Color.b, 1.0f };
+				}
+				else if (HasDifferingComponents(type, row.m_Color))
+				{
+					// The number is x; the other components stay as the document got them.
+					defaultValue.y = row.m_Color.g;
+					defaultValue.z = row.m_Color.b;
 				}
 				material::SetDefault(defaults, socket, defaultValue);
 			}
@@ -571,6 +593,23 @@ namespace editor
 		return document;
 	}
 
+	std::unique_ptr<MaterialDocument> MakeNewMaterialDocument()
+	{
+		const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
+		if (!kit.m_IsValid)
+		{
+			return nullptr;
+		}
+
+		auto document = std::make_unique<MaterialDocument>("Material: untitled", &kit.m_NodeTypes, &kit.m_TypeRules);
+		const u32 surface = document->AddSceneNode("OpenPbrSurface", { 0.0f, 0.0f });
+		const u32 output = document->AddSceneNode("MaterialOutput", { 320.0f, 0.0f });
+		document->ConnectByName(surface, "surface", output, "surface");
+		document->SetActiveNode(output);
+		document->ResetHistory();
+		return document;
+	}
+
 	const material::NodeCatalog& MaterialCatalogue()
 	{
 		return GetMaterialNodeLibrary().m_Catalogue;
@@ -635,17 +674,23 @@ namespace editor
 			const ui::NodeRow& row = view.m_Nodes[viewNode[value.m_Node]];
 			const u32 socket = row.m_FirstSocket + row.m_OutputCount + value.m_Input;
 			const u32 kind = description.m_Nodes[value.m_Node].m_Type;
-			if (catalog.m_Sockets.m_Type[catalog.m_InputBegin[kind] + value.m_Input] == material::SocketType::COLOR)
+			const material::SocketType type = catalog.m_Sockets.m_Type[catalog.m_InputBegin[kind] + value.m_Input];
+			const ui::ColorRgba components = { value.m_Value.x, value.m_Value.y, value.m_Value.z, 1.0f };
+
+			if (type == material::SocketType::COLOR)
 			{
-				document->SetSocketColor(socket, { value.m_Value.x, value.m_Value.y, value.m_Value.z, 1.0f });
+				document->SetSocketColor(socket, components);
 			}
 			else
 			{
-				document->SetSocketValue
-				(
-					socket,
-					value.m_Value.x
-				); // float; vec2 / vec3 inputs hold one value for all components
+				document->SetSocketValue(socket, value.m_Value.x);
+			}
+
+			if (type == material::SocketType::VEC2 || type == material::SocketType::VEC3)
+			{
+				// Equal components need no copy. The declared colour then replaces one an earlier value of this input left.
+				const ui::ColorRgba& declared = kit.m_NodeTypes[kind].m_Inputs[value.m_Input].m_Color;
+				document->SetSocketColor(socket, HasDifferingComponents(type, components) ? components : declared);
 			}
 		}
 		document->ResetHistory();

@@ -98,6 +98,13 @@ namespace scene
 		{
 			return saved;
 		}
+
+		// A file written by hand or by another program may hold rotations off unit length.
+		for (LocalTransformComponent& local : incoming.m_Locals)
+		{
+			RepairRotation(local.m_Rotation);
+		}
+
 		// Build the runtime of the incoming scene aside first: if that fails, `scene` has not been touched. Only then is the
 		// old content cleared (which keeps its handle generations, so old handles go stale) and the new columns moved in.
 		const SceneCheck prepared = RebuildRuntime(incoming);

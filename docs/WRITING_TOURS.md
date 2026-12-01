@@ -91,7 +91,7 @@ Commands:
 | `REDO` | One redo down the branch that was undone last, like Ctrl+Shift+Z. |
 | `JUMP_TO_STEP` | Returns to the state right after step `m_TourStep`, even when it is on another branch of the history. |
 
-Highlight targets: `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, or `node:N` for tour node N.
+Highlight targets: `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, `menu` (the menu bar), or `node:N` for tour node N.
 A highlighted `history`, `inspector` or `library` panel that is a hidden tab is brought to the front when the step is shown.
 
 ## Checks

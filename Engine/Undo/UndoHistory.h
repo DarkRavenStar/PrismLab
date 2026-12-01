@@ -218,7 +218,8 @@ namespace undo
 	// ---- Life time -----------------------------------------------------------------------------------------------------
 	UndoHistory CreateHistory(u32 stepLimit = NO_STEP_LIMIT);
 	// Forgets every step but a new root (the current data). Each change is first passed to its domain's m_Release.
-	// The step limit stays. When steps were forgotten, the new root has an id none of them had.
+	// The step limit stays. When steps were forgotten, the new root has an id none of them had. Modified data stays
+	// modified (IsModified) until the next MarkSaved.
 	void ClearHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
 
 	// ---- Pruning -------------------------------------------------------------------------------------------------------
@@ -228,6 +229,8 @@ namespace undo
 	// its domain's m_Release first (the graph frees the rows only that change kept alive), then the rows and the byte arena are
 	// rebuilt without the dropped parts, so the memory comes back and the 32-bit payload offsets restart. Step numbers
 	// change; step ids (UndoStep::m_Id) stay, so a caller that remembers a state keeps its id.
+	// The state before the current one stays while the current state and its redo side fit under the limit below it, so the
+	// newest edit can still be undone: then the oldest branches beside the current state's are dropped instead.
 	// Stops at the current state: the steps below it (the redo side) are never dropped, so the tree can stay above the limit
 	// when the current state is near the root. Does nothing while a step is open or the limit is NO_STEP_LIMIT.
 	// Call it after EndStep (the recording functions have no bindings, so they cannot release). Returns the steps dropped.
@@ -246,7 +249,13 @@ namespace undo
 	UndoError EndStep(UndoHistory& history);
 	// Reverts the open step's changes (newest first), releases and drops them, closes every nesting level. A failed
 	// multi-part edit leaves no step behind. A reopened (coalescing) step stays as it was before this edit: changes
-	// merged into older ones are written back too. NO_OPEN_STEP when none is open.
+	// merged into older ones are written back too. NO_OPEN_STEP when none is open. What it writes is checked first, as
+	// for Undo and Redo (the changes to revert, and those of them a reopened step keeps and applies again): when that
+	// check returns UNBOUND_DOMAIN or APPLY_FAILED, nothing is written and the step stays open.
+	// A change the check cannot see into (a domain's own m_Apply, or an m_Resolve target beside one) may still be refused
+	// (a bug, asserted). The error is returned and the data may be left part way: the step stays open when a revert is
+	// refused, and is closed, holding its changes from before this edit, when a kept change is refused as it is applied
+	// again.
 	UndoError CancelStep(UndoHistory& history, std::span<const DomainBinding> bindings);
 	bool IsStepOpen(const UndoHistory& history);
 	// Ends a drag: the current step no longer merges with the next edit of the same key (mouse release, a tour step).
@@ -254,7 +263,9 @@ namespace undo
 	// Appends one change to the open step; with no step open, it is its own step labelled `desc.m_Path`. In a reopened
 	// (coalescing) step a change with the same domain, op, target, offset and encoding gets the new bytes instead (its old
 	// bytes stay). Byte patches (as many old bytes as new ones) may cover another range in each edit: one inside an earlier
-	// patch of the target is written into it, one that reaches outside is appended as a patch covering both.
+	// patch of the target is written into it, one that reaches outside is appended as a patch covering both (as it was
+	// recorded when the two name different fields). A change of a whole table (UndoRows.h, WHOLE_TABLE) and a change of
+	// one row of the same domain and op keep their order: nothing merges back past the other.
 	void RecordChange(
 		UndoHistory& history,
 		const ChangeDesc& desc,
@@ -269,7 +280,7 @@ namespace undo
 	UndoError Earlier(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count); // g-, :earlier N
 	UndoError Later(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count); // g+, :later N
 	// The newest step recorded at or before `timeMs` (milliseconds since CreateHistory); :earlier 10s is
-	// JumpToTime(history, bindings, NowMs(history) - 10000).
+	// JumpToTime(history, bindings, TimeAgoMs(history, 10000)).
 	UndoError JumpToTime(UndoHistory& history, std::span<const DomainBinding> bindings, u64 timeMs);
 	// Which branch Redo follows from `step` (undotree's branch switch without moving). NO_SUCH_STEP when `child` is not a child.
 	UndoError SelectRedoChild(UndoHistory& history, u32 step, u32 child);
@@ -292,9 +303,11 @@ namespace undo
 	std::span<const u8> BytesToWrite(const UndoHistory& history, const UndoChange& change, ApplyDirection direction);
 	const char* OpName(const UndoChange& change); // the domain's name of m_Op, or ""
 	u64 NowMs(const UndoHistory& history); // milliseconds since CreateHistory
+	u64 TimeAgoMs(const UndoHistory& history, u64 durationMs); // NowMs less the duration; 0 for a younger history
 	u64 HistoryBytes(const UndoHistory& history); // memory held by the rows and the arena
 
 	// Saved state: MarkSaved after a successful save; IsModified compares the current state with it (Vim's 'modified').
+	// A change recorded, or taken back by CancelStep, in a step that was saved while open makes it modified again.
 	void MarkSaved(UndoHistory& history);
 	bool IsModified(const UndoHistory& history);
 

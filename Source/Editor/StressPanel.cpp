@@ -237,7 +237,8 @@ namespace editor
 		ImGui::Checkbox("Viewport", &panel.m_ShowsInViewport);
 		ui::ItemTooltip("Also show the 3D picture, with its statistics, in the Viewport panel.");
 		panel.m_WantsPicture = panel.m_DisplayMode == 1 || panel.m_ShowsInViewport;
-		if (panel.m_IsRunning || panel.m_FrameCount == 0)
+		if (panel.m_IsRunning || panel.m_FrameCount == 0 ||
+			panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
 		{
 			StepStressFrame(panel);
 		}

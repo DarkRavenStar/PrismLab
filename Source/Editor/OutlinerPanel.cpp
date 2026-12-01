@@ -619,7 +619,12 @@ namespace editor
 		}
 		scene::ClearScene(panel.m_Scene);
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
-		scene::FillSceneFromModel(panel.m_Scene, model);
+		std::vector<scene::NodeHandle> importedNodes;
+		scene::FillSceneFromModel(panel.m_Scene, model, &importedNodes);
+		const bool isImportComplete = std::all_of(importedNodes.begin(), importedNodes.end(), [](scene::NodeHandle node)
+		{
+			return node.m_Generation != 0;
+		});
 		panel.m_Active = {};
 		panel.m_Renaming = {};
 		panel.m_ModelKey = key;
@@ -631,7 +636,9 @@ namespace editor
 		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
 		panel.m_IsModelChangeAllowed = false;
-		panel.m_Status = "scene from " + (key.empty() ? std::string("the built-in model") : key);
+		panel.m_Status = isImportComplete
+			? "scene from " + (key.empty() ? std::string("the built-in model") : key)
+			: "model hierarchy exceeds the scene depth limit";
 		return true;
 	}
 

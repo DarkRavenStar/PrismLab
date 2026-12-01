@@ -62,12 +62,15 @@ namespace undo
 		STEP_IS_OPEN, // writing while a step is being recorded
 		UNKNOWN_DOMAIN, // a change's domain is not in UndoFileContext::m_Domains (writing), or the file names one this build lacks (reading)
 		UNKNOWN_TYPE, // a value type or field owner is not in the registry (or there is no registry)
-		UNKNOWN_FIELD, // the field index is out of range or its name hash differs: the struct changed since the file was written
+		// The struct changed since the file was written: the field index is out of range, its name hash differs, or its
+		// type is not the change's value type.
+		UNKNOWN_FIELD,
 		BAD_MAGIC, // not an undo file
 		UNSUPPORTED_VERSION, // written in another version of the format (an older or a newer build)
 		TRUNCATED, // the data ends before what the header promises
 		// The checksum differs, an index or range leaves its table, the tree is not parent-before-child, or a
-		// payload does not suit its field (UndoHistory.h, ApplyFieldChange).
+		// payload does not suit its field (UndoHistory.h, ApplyFieldChange; the two sides of a generic byte patch must
+		// also be equally long).
 		MALFORMED,
 		DOCUMENT_CHANGED, // the document state the file was saved with is not the one now
 	};
@@ -88,7 +91,8 @@ namespace undo
 		std::vector<u8>& bytes
 	);
 	// `history` is replaced only when OK is returned. The loaded history is at its saved current state and has no open step; its
-	// clock continues after the last saved step, so new edits sort after the old ones in JumpToTime.
+	// clock continues after the last saved step, so new edits sort after the old ones in JumpToTime. No loaded step
+	// coalesces with a later edit.
 	[[nodiscard]] UndoFileStatus ReadHistory(
 		std::span<const u8> bytes,
 		const UndoFileContext& context,

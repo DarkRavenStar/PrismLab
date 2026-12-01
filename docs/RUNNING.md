@@ -42,16 +42,25 @@ Things to try:
 | click an on/off box or a colour on a card | toggle it, pick a colour |
 | Reset in the Inspector, or right click on a value on a card | back to the default of the node type |
 | left-drag on empty canvas, also inside a frame | box select; Shift adds, Ctrl inverts, Alt removes |
+| click a link, then `X` or `Delete` | remove that link |
+| `Alt`+click a link or a socket | remove that link, or every link of the socket |
 | click a node, Shift+click, Ctrl+click | select only it, add it, toggle it |
 | left-drag a node | move the selection (Ctrl: snap to the grid) |
+| drop a dragged node on a link | insert it into the link: one node, without links of its own, with an input and an output that fit |
 | Ctrl+Shift+click a node | preview that node |
 | `A` or `Ctrl+A`, `Alt+A` | select all, select none |
-| drag from a socket and drop on empty canvas | create a connected node |
+| drag from an output or an unlinked input and drop on empty canvas | create a connected node |
+| drag a linked input and drop on empty canvas | remove its link |
+| drag a link and drop on a node's body | connect its first free input that fits (dragging from an input: its first output that fits) |
+| hold a node, box or link drag at an edge of the canvas | pan toward that edge, faster the closer the cursor is to it |
 | `Shift+A`, `Ctrl+P` | add a node, command palette |
 | `X`, `M` | delete, bypass |
 | `Ctrl+J`, `Home`, `.` | frame the selection, fit all, fit the selection |
 | `Ctrl+Z`, `Ctrl+Shift+Z` | undo and redo; the History panel shows the undo tree and its branches |
 | click a node | the Inspector shows its inputs; edit a value and watch the node and the preview |
+| `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | new material document, open a document, save it (the first save asks for a name, later ones write the same file; File > Save document as... picks another); not while a text field has the keyboard |
+| File > Open recent | the last 10 documents opened or saved, newest first; kept in the user settings file |
+| File > Autosave | every 2 minutes by default, Off or another interval; unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings, which the Log names and the next save removes. The settings file field `m_AutosaveIntervalSeconds` takes any value (0 is off, at least 10 otherwise) |
 | File > Import MaterialX..., Export MaterialX... | MaterialX interchange |
 | Help > Tours | guided tours that build a graph step by step ([WRITING_TOURS.md](WRITING_TOURS.md)) |
 | View menu | mini map, grid, zoom, "Reset panel layout" |
@@ -74,7 +83,7 @@ python -I tools/scene_screenshots.py --compilers msvc                           
 
 `--after N` renders N frames before the picture is taken (default 8).
 `--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `schedule`, `schedule-timeline`, `schedule-history` (builds with the entity store scene backend), `stress`, `stress-3d` or `stress-viewport`.
-A headless run exits with 1 when the `--open` name is unknown or the `--tour` file cannot be played.
+A headless run exits with 1 when the `--open` name is not one of these, the `--scene-backend` name is unknown or not in the build, or the `--tour` file cannot be played.
 The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 
 ## Editor flags

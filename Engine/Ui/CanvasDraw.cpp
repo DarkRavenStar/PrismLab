@@ -23,13 +23,17 @@ namespace
 	constexpr f32 PI = 3.14159265f;
 	constexpr f32 GRID_MIN_SCREEN_SPACING = 14.0f;
 	constexpr u32 GRID_MAJOR_INTERVAL = 4;
+	// More than a screen holds at GRID_MIN_SCREEN_SPACING; it ends the grid loops for any view.
+	constexpr u32 MAX_GRID_DOTS_PER_AXIS = 1024;
 	constexpr f32 CLICK_THRESHOLD_PIXELS = 4.0f;
 	constexpr f32 LINK_WIDTH = 2.2f;
 	constexpr f32 LINK_HOVER_DISTANCE = 7.0f;
 	constexpr u32 LINK_HOVER_SEGMENTS = 20;
 	constexpr u32 LINK_ALPHA = 205;
+	constexpr f32 SELECTED_LINK_OUTLINE_WIDTH = 5.0f; // pixels an outline adds to the width of a marked link
 	constexpr f32 MINIMAP_WIDTH = 210.0f;
 	constexpr f32 MINIMAP_HEIGHT = 140.0f;
+	constexpr f32 MINIMAP_WORLD_PADDING = 30.0f; // world units around what the minimap shows
 	constexpr f32 OVERLAY_MARGIN = 12.0f;
 	constexpr f32 ZOOM_BUTTON_SIZE = 28.0f;
 	constexpr u32 MINIMAP_NODE_BUDGET = 1500;
@@ -154,6 +158,13 @@ namespace
 			->AddBezierCubic(ToImVec2(c.p0), ToImVec2(c.p1), ToImVec2(c.p2), ToImVec2(c.p3), color, width);
 	}
 
+	// How many of the positions start, start + spacing, ... lie up to `end`, at most MAX_GRID_DOTS_PER_AXIS.
+	u32 GridDotCount(f32 start, f32 end, f32 spacing)
+	{
+		const f32 count = std::floor((end - start) / spacing) + 1.0f;
+		return static_cast<u32>(std::clamp(count, 0.0f, static_cast<f32>(MAX_GRID_DOTS_PER_AXIS)));
+	}
+
 	void DrawGrid(const Painter& painter)
 	{
 		PROFILE_ZONE("ui.grid");
@@ -164,17 +175,29 @@ namespace
 			spacing *= 2.0f;
 			majorEvery = std::max(majorEvery / 2, 1u);
 		}
-		const f32 startX = std::floor(painter.m_VisibleWorldRect.min.x / spacing) * spacing;
-		const f32 startY = std::floor(painter.m_VisibleWorldRect.min.y / spacing) * spacing;
+		const Rect& visible = painter.m_VisibleWorldRect;
+		if (!std::isfinite(spacing) || !std::isfinite(visible.min.x) || !std::isfinite(visible.min.y) ||
+			!std::isfinite(visible.max.x) || !std::isfinite(visible.max.y))
+		{
+			return;
+		}
+
+		const f32 startX = std::floor(visible.min.x / spacing) * spacing;
+		const f32 startY = std::floor(visible.min.y / spacing) * spacing;
+		// Counted loops: far from the origin a step can be too small to change an f32 position.
+		const u32 columnCount = GridDotCount(startX, visible.max.x, spacing);
+		const u32 rowCount = GridDotCount(startY, visible.max.y, spacing);
 		const u32 dotColor = ThemeColor(ColorRole::CANVAS_DOT);
 		const u32 majorDotColor = ThemeColor(ColorRole::CANVAS_DOT_MAJOR);
 		const f32 minorDotHalfSize = 0.9f;
 		const f32 majorDotHalfSize = 1.3f;
-		for (f32 y = startY; y <= painter.m_VisibleWorldRect.max.y; y += spacing)
+		for (u32 row = 0; row < rowCount; ++row)
 		{
+			const f32 y = startY + static_cast<f32>(row) * spacing;
 			const i32 gridY = static_cast<i32>(std::lround(y / spacing));
-			for (f32 x = startX; x <= painter.m_VisibleWorldRect.max.x; x += spacing)
+			for (u32 column = 0; column < columnCount; ++column)
 			{
+				const f32 x = startX + static_cast<f32>(column) * spacing;
 				const i32 gridX = static_cast<i32>(std::lround(x / spacing));
 				const bool isMajor =
 					gridX % static_cast<i32>(majorEvery) == 0 && gridY % static_cast<i32>(majorEvery) == 0;
@@ -883,6 +906,11 @@ namespace
 		for (u32 socketOffset = 0; socketOffset < socketCount; ++socketOffset)
 		{
 			const u32 socketIndex = node.m_FirstSocket + socketOffset;
+			if (socketIndex >= painter.m_Graph->m_Sockets.size())
+			{
+				break; // a card that claims more sockets than the view has
+			}
+
 			const SocketRow& socket = painter.m_Graph->m_Sockets[socketIndex];
 			const bool isOutput = socketOffset < node.m_OutputCount;
 			const ImVec2 socketScreenPosition = painter.ToScreen(canvasState.m_SocketPositions[socketIndex]);
@@ -998,8 +1026,9 @@ namespace
 		const CanvasState& canvasState = *painter.m_State;
 		const NodeRow& node = painter.m_Graph->m_Nodes[index];
 		const ImVec2 c = painter.ToScreen(RectCenter(canvasState.m_NodeLayouts[index].m_Rect));
+		const bool hasOutput = node.m_OutputCount > 0 && node.m_FirstSocket < painter.m_Graph->m_Sockets.size();
 		const SocketType type =
-			node.m_OutputCount > 0 ? painter.m_Graph->m_Sockets[node.m_FirstSocket].m_Type : SocketType::FLOAT;
+			hasOutput ? painter.m_Graph->m_Sockets[node.m_FirstSocket].m_Type : SocketType::FLOAT;
 		const f32 radius = painter.ToScreenLength(REROUTE_SIZE * 0.5f);
 		const bool selected = canvasState.m_IsNodeSelected[index] != 0;
 		painter.m_DrawList->AddCircleFilled
@@ -1030,10 +1059,11 @@ namespace
 		const Rect screenRect =
 			ExpandRect({ FromImVec2(ToImVec2(painter.m_Origin)), painter.m_Origin + canvasState.m_ScreenSize }, 40.0f);
 		u32 visibleLinkCount = 0;
+		const u32 selectedLink = SelectedLink(canvasState, graphView);
 		for (u32 linkIndex = 0; linkIndex < graphView.m_Links.size(); ++linkIndex)
 		{
 			const LinkRow& link = graphView.m_Links[linkIndex];
-			if (link.m_FromSocket >= graphView.m_Sockets.size() || link.m_ToSocket >= graphView.m_Sockets.size())
+			if (!HasOwnedEnds(canvasState, link))
 			{
 				continue;
 			}
@@ -1058,11 +1088,13 @@ namespace
 			++visibleLinkCount;
 			const SocketType fromType = graphView.m_Sockets[link.m_FromSocket].m_Type;
 			const SocketType toType = graphView.m_Sockets[link.m_ToSocket].m_Type;
-			const bool hot = canvasState.m_HoveredLink == linkIndex;
+			// The selected link and the one a moved node is about to go into are outlined.
+			const bool isOutlined = selectedLink == linkIndex || canvasState.m_InsertTarget.m_Link == linkIndex;
+			const bool hot = isOutlined || canvasState.m_HoveredLink == linkIndex;
 			const u32 fromNode = canvasState.m_SocketOwnerNodes[link.m_FromSocket];
 			const u32 toNode = canvasState.m_SocketOwnerNodes[link.m_ToSocket];
-			const bool isHighlighted = (fromNode != INVALID_INDEX && canvasState.m_IsNodeSelected[fromNode]) ||
-				(toNode != INVALID_INDEX && canvasState.m_IsNodeSelected[toNode]);
+			const bool isHighlighted =
+				canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
 			const u32 alpha = hot || isHighlighted ? 255 : LINK_ALPHA;
 			const f32 width =
 				std::max(LINK_WIDTH * painter.m_Zoom, 1.0f) * (hot ? 1.6f : (isHighlighted ? 1.3f : 1.0f));
@@ -1070,10 +1102,25 @@ namespace
 				WithAlpha(hot ? MixColors(SocketColor(fromType), PACKED_WHITE, 0.35f) : SocketColor(fromType), alpha);
 			if (!painter.m_ShowDetail)
 			{
+				if (isOutlined)
+				{
+					painter.m_DrawList->AddLine
+					(
+						ToImVec2(from),
+						ToImVec2(to),
+						ThemeColor(ColorRole::SELECTION),
+						1.0f + SELECTED_LINK_OUTLINE_WIDTH
+					);
+				}
+
 				painter.m_DrawList->AddLine(ToImVec2(from), ToImVec2(to), fromColor, 1.0f);
 				continue;
 			}
-			if (isHighlighted || hot)
+			if (isOutlined)
+			{
+				StrokeBezier(painter, curve, ThemeColor(ColorRole::SELECTION), width + SELECTED_LINK_OUTLINE_WIDTH);
+			}
+			else if (isHighlighted || hot)
 			{
 				StrokeBezier(painter, curve, WithAlpha(PACKED_BLACK, 80), width + 3.0f);
 			}
@@ -1102,7 +1149,7 @@ namespace
 		for (u32 l = 0; l < graphView.m_Links.size(); ++l)
 		{
 			const LinkRow& link = graphView.m_Links[l];
-			if (link.m_FromSocket >= graphView.m_Sockets.size() || link.m_ToSocket >= graphView.m_Sockets.size())
+			if (!HasOwnedEnds(canvasState, link))
 			{
 				continue;
 			}
@@ -1179,6 +1226,12 @@ namespace
 		Rect m_World;
 	};
 
+	// The world rectangle the minimap shows when no minimap drag holds it still.
+	Rect MinimapShownWorld(const CanvasState& canvasState, const Rect& viewWorld)
+	{
+		return ExpandRect(RectUnion(canvasState.m_Bounds, viewWorld), MINIMAP_WORLD_PADDING);
+	}
+
 	MinimapTransform MakeMinimapTransform(
 		const CanvasState& canvasState,
 		const Rect& minimapRect,
@@ -1186,7 +1239,9 @@ namespace
 	)
 	{
 		MinimapTransform map;
-		map.m_World = ExpandRect(RectUnion(canvasState.m_Bounds, viewWorld), 30.0f);
+		map.m_World = canvasState.m_DragType == DragType::MINIMAP
+			? canvasState.m_MinimapWorld
+			: MinimapShownWorld(canvasState, viewWorld);
 		const Vec2 worldSize = RectSize(map.m_World);
 		const Vec2 minimapSize = RectSize(minimapRect);
 		map.m_Scale = std::min
@@ -1373,15 +1428,26 @@ namespace
 		const u32 sourceSocket = canvasState.m_LinkSourceSocket;
 		if (targetSocket == INVALID_INDEX)
 		{
-			// Released on empty canvas (not over another node): offer to create a node there.
+			// Released on empty canvas (not over another node). A picked-up link is only removed; a new one offers to
+			// create a node there.
 			if (canvasState.m_DetachedLink != INVALID_INDEX)
 			{
 				events.m_RemovedLinks.push_back(canvasState.m_DetachedLink);
 			}
-			events.m_WasLinkDroppedOnEmpty = true;
-			events.m_DroppedLinkSocket = sourceSocket;
+			else
+			{
+				events.m_WasLinkDroppedOnEmpty = true;
+				events.m_DroppedLinkSocket = sourceSocket;
+			}
+
 			return;
 		}
+		if (canvasState.m_DetachedLink != INVALID_INDEX &&
+			targetSocket == graphView.m_Links[canvasState.m_DetachedLink].m_ToSocket)
+		{
+			return; // a picked-up link put back on its own input: nothing changed
+		}
+
 		const NodeRow& fromNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[sourceSocket]];
 		const bool fromIsOutput = (sourceSocket - fromNode.m_FirstSocket) < fromNode.m_OutputCount;
 		const NodeRow& toNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[targetSocket]];
@@ -1411,9 +1477,99 @@ namespace
 		return std::fabs(screenDelta.x) > CLICK_THRESHOLD_PIXELS || std::fabs(screenDelta.y) > CLICK_THRESHOLD_PIXELS;
 	}
 
+	// The socket the dragged link takes on the hovered card's body. A picked-up link over the card it was picked from
+	// takes none, so that letting go there does not move it to another input.
+	u32 HoveredBodyDropSocket(const CanvasState& canvasState, const GraphView& graphView)
+	{
+		const u32 node = canvasState.m_HoveredNode;
+		if (canvasState.m_DetachedLink < graphView.m_Links.size())
+		{
+			const u32 pickedFrom = graphView.m_Links[canvasState.m_DetachedLink].m_ToSocket;
+			if (pickedFrom < canvasState.m_SocketOwnerNodes.size() &&
+				canvasState.m_SocketOwnerNodes[pickedFrom] == node)
+			{
+				return INVALID_INDEX;
+			}
+		}
+
+		return BodyDropSocket(canvasState, graphView, node, canvasState.m_LinkSourceSocket);
+	}
+
+	// The link the running move would put its node into: only a node that is moved by itself goes into one.
+	// `layoutShift` is what the move added to its offset since the cached layout was computed.
+	LinkInsert FindMoveInsert(
+		const CanvasState& canvasState,
+		const GraphView& graphView,
+		Vec2 layoutShift,
+		Vec2 mouseWorld
+	)
+	{
+		const u32 node = canvasState.m_PressedNode;
+		const std::vector<u8>& frames = canvasState.m_IsFrameSelected;
+		if (node >= canvasState.m_IsNodeSelected.size() || !canvasState.m_IsNodeSelected[node] ||
+			SelectedNodeCount(canvasState) != 1 || std::find(frames.begin(), frames.end(), u8(1)) != frames.end())
+		{
+			return {};
+		}
+
+		Rect nodeRect = canvasState.m_NodeLayouts[node].m_Rect;
+		nodeRect.min = nodeRect.min + layoutShift;
+		nodeRect.max = nodeRect.max + layoutShift;
+		return FindLinkInsert(canvasState, graphView, node, nodeRect, mouseWorld);
+	}
+
+	// The keys that turn a click on a link or a socket into removing it (reference engine's graph editor): Alt alone.
+	bool IsBreakClickHeld(const ImGuiIO& io)
+	{
+		return io.KeyAlt && !io.KeyCtrl && !io.KeyShift;
+	}
+
+	void ReportSocketLinkRemoval(const GraphView& graphView, u32 socket, CanvasEvents& events)
+	{
+		for (u32 link = 0; link < graphView.m_Links.size(); ++link)
+		{
+			if (graphView.m_Links[link].m_FromSocket == socket || graphView.m_Links[link].m_ToSocket == socket)
+			{
+				events.m_RemovedLinks.push_back(link);
+			}
+		}
+	}
+
 	void PanByScreenDelta(CanvasState& canvasState, Vec2 screenDelta)
 	{
 		canvasState.m_View.m_Pan = canvasState.m_View.m_Pan - screenDelta * (1.0f / canvasState.m_View.m_Zoom);
+	}
+
+	// How deep a cursor at `position` is in the edge zones of a canvas side from `low` to `high`: from -1 (at or beyond
+	// `low`) through 0 (in neither zone) to 1 (at or beyond `high`).
+	f32 EdgeZoneDepth(f32 position, f32 low, f32 high)
+	{
+		const f32 depthAtLow = std::clamp((low + EDGE_PAN_ZONE - position) / EDGE_PAN_ZONE, 0.0f, 1.0f);
+		const f32 depthAtHigh = std::clamp((position - high + EDGE_PAN_ZONE) / EDGE_PAN_ZONE, 0.0f, 1.0f);
+		return depthAtHigh - depthAtLow;
+	}
+
+	// A move, box select or link drag held at an edge of the canvas brings what lies beyond that edge into view.
+	void PanAtCanvasEdge(CanvasState& canvasState, const ImGuiIO& io, Vec2 mouseScreen)
+	{
+		const DragType type = canvasState.m_DragType;
+		const bool isGraphDrag = type == DragType::MOVE || type == DragType::BOX_SELECT || type == DragType::LINK;
+		if (!isGraphDrag || !canvasState.m_WasDragged || !ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
+			!ImGui::IsMousePosValid())
+		{
+			return;
+		}
+
+		const Vec2 low = canvasState.m_ScreenOrigin;
+		const Vec2 high = low + canvasState.m_ScreenSize;
+		const Vec2 depth =
+		{
+			EdgeZoneDepth(mouseScreen.x, low.x, high.x),
+			EdgeZoneDepth(mouseScreen.y, low.y, high.y),
+		};
+		const f32 seconds = std::min(io.DeltaTime, EDGE_PAN_MAX_FRAME_SECONDS);
+		// The graph moves away from the edge, so that the view moves toward it.
+		PanByScreenDelta(canvasState, depth * (-EDGE_PAN_SPEED * seconds));
 	}
 
 	// Reports a right click (a right release without a drag) on what is hovered; an unselected node becomes selected.
@@ -1473,15 +1629,29 @@ namespace
 		}
 	}
 
+	// Starts a drag that holds row indices of the drawn view: CancelStaleDrag compares what is recorded here.
+	void BeginGraphDrag(CanvasState& canvasState, const GraphView& graphView, DragType type)
+	{
+		canvasState.m_DragType = type;
+		canvasState.m_DragRevision = graphView.m_Revision;
+		canvasState.m_DragSocketCount = static_cast<u32>(graphView.m_Sockets.size());
+		canvasState.m_DragLinkCount = static_cast<u32>(graphView.m_Links.size());
+		canvasState.m_IsDragChangeExpected = true;
+	}
+
 	// The left button went down on the hovered node. A plain or Shift press selects at once; Ctrl waits for the release
 	// (toggle) or for a drag (add).
-	void PressNode(CanvasState& canvasState, NodeClickOp op, CanvasEvents& events)
+	void PressNode(CanvasState& canvasState, const GraphView& graphView, NodeClickOp op, CanvasEvents& events)
 	{
 		const u32 node = canvasState.m_HoveredNode;
 		if (op == NodeClickOp::SET_ACTIVE)
 		{
 			events.m_NewActiveNode = node;
 			canvasState.m_ActiveNode = node;
+			if (!canvasState.m_IsNodeSelected[node])
+			{
+				return; // outside the selection the gesture only picks the previewed node: there is nothing to drag
+			}
 		}
 		else if (op == NodeClickOp::ADD)
 		{
@@ -1495,7 +1665,7 @@ namespace
 		}
 		canvasState.m_NodeClickOp = op;
 		canvasState.m_PressedNode = node;
-		canvasState.m_DragType = DragType::MOVE;
+		BeginGraphDrag(canvasState, graphView, DragType::MOVE);
 	}
 
 	// The press on a node ended without a drag.
@@ -1514,18 +1684,43 @@ namespace
 		}
 	}
 
+	// A press on a value field selects its node, so that the Inspector shows what is being edited. A selected node keeps
+	// the selection as it is; with Shift or Ctrl the node is added to it.
+	void SelectPressedValueNode(CanvasState& canvasState, u32 node, bool isAdding, CanvasEvents& events)
+	{
+		if (node >= canvasState.m_IsNodeSelected.size() || canvasState.m_IsNodeSelected[node])
+		{
+			return;
+		}
+
+		if (!isAdding)
+		{
+			ClearSelection(canvasState);
+		}
+
+		canvasState.m_IsNodeSelected[node] = 1;
+		events.m_HasSelectionChanged = true;
+	}
+
 	// A left press on empty canvas; the caller has set where the drag began.
-	void BeginBoxSelect(CanvasState& canvasState, BoxSelectOp op, CanvasEvents& events)
+	void BeginBoxSelect(
+		CanvasState& canvasState,
+		const GraphView& graphView,
+		BoxSelectOp op,
+		CanvasEvents& events
+	)
 	{
 		canvasState.m_BoxSelectOp = op;
 		canvasState.m_BoxBaseNodes = canvasState.m_IsNodeSelected;
 		canvasState.m_BoxBaseFrames = canvasState.m_IsFrameSelected;
+		canvasState.m_BoxBaseLink = canvasState.m_LinkSelection;
+		canvasState.m_PressedLink = canvasState.m_HoveredLink;
 		if (op == BoxSelectOp::REPLACE)
 		{
 			ClearSelection(canvasState);
 			events.m_HasSelectionChanged = true;
 		}
-		canvasState.m_DragType = DragType::BOX_SELECT;
+		BeginGraphDrag(canvasState, graphView, DragType::BOX_SELECT);
 	}
 
 	bool IsNumberType(SocketType type)
@@ -1538,6 +1733,31 @@ namespace
 		events.m_EditedValueSocket = socket;
 		events.m_EditedValue = value;
 		canvasState.m_ValueEdit.m_IsOwnChangePending = true;
+	}
+
+	// Escape or a right click takes the running drag back: nothing moves or connects, a box select gives back the earlier
+	// selection and a value drag reports the value it began with.
+	void CancelDrag(CanvasState& canvasState, const GraphView& graphView, CanvasEvents& events)
+	{
+		if (canvasState.m_DragType == DragType::VALUE)
+		{
+			const ValueFieldEdit& edit = canvasState.m_ValueEdit;
+			if (edit.m_Type == ValueEditType::DRAG && edit.m_Socket < graphView.m_Sockets.size() &&
+				graphView.m_Sockets[edit.m_Socket].m_Value != edit.m_StartValue)
+			{
+				ReportValue(canvasState, edit.m_Socket, edit.m_StartValue, events);
+			}
+			EndValueEdit(canvasState);
+		}
+
+		if (canvasState.m_DragType == DragType::BOX_SELECT)
+		{
+			canvasState.m_IsNodeSelected = canvasState.m_BoxBaseNodes;
+			canvasState.m_IsFrameSelected = canvasState.m_BoxBaseFrames;
+			canvasState.m_LinkSelection = canvasState.m_BoxBaseLink;
+			events.m_HasSelectionChanged = true;
+		}
+		EndDrag(canvasState);
 	}
 
 	// The left button is held on a value field: numbers follow the horizontal drag; a release without a drag toggles a
@@ -1600,6 +1820,22 @@ namespace
 		}
 	}
 
+	// Reports the typed text as the socket's value when it is a number that differs from what the input started with.
+	void ReportTypedValue(CanvasState& canvasState, const SocketRow& socket, CanvasEvents& events)
+	{
+		const ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		char unchangedText[sizeof(edit.m_Text)];
+		FormatValueText(unchangedText, sizeof(unchangedText), socket);
+		char* textEnd = nullptr;
+		const f32 parsed = std::strtof(edit.m_Text, &textEnd);
+		const bool isNewNumber =
+			textEnd != edit.m_Text && std::isfinite(parsed) && std::strcmp(edit.m_Text, unchangedText) != 0;
+		if (isNewNumber)
+		{
+			ReportValue(canvasState, edit.m_Socket, socket.m_Type == SocketType::INT ? std::round(parsed) : parsed, events);
+		}
+	}
+
 	// Returns false when the typed input is finished: Enter commits the text, Escape drops it.
 	bool DrawValueTextInput(CanvasState& canvasState, const SocketRow& socket, CanvasEvents& events)
 	{
@@ -1617,16 +1853,7 @@ namespace
 		{
 			return !ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 		}
-		char unchangedText[sizeof(edit.m_Text)];
-		FormatValueText(unchangedText, sizeof(unchangedText), socket);
-		char* textEnd = nullptr;
-		const f32 parsed = std::strtof(edit.m_Text, &textEnd);
-		const bool isNewNumber =
-			textEnd != edit.m_Text && std::isfinite(parsed) && std::strcmp(edit.m_Text, unchangedText) != 0;
-		if (isNewNumber)
-		{
-			ReportValue(canvasState, edit.m_Socket, isWholeNumber ? std::round(parsed) : parsed, events);
-		}
+		ReportTypedValue(canvasState, socket, events);
 		return false;
 	}
 
@@ -1642,12 +1869,18 @@ namespace
 		}
 	}
 
+	// A typed input and a colour picker live in a popup.
+	bool IsPopupValueEdit(const ValueFieldEdit& edit)
+	{
+		return edit.m_Type == ValueEditType::TEXT_INPUT || edit.m_Type == ValueEditType::COLOR_PICKER;
+	}
+
 	// The popup of a typed input or a colour picker, under its field. It closes when the edit ends, and a click outside
-	// it ends the edit.
+	// it ends the edit, keeping what was typed.
 	void DrawValuePopup(CanvasState& canvasState, const GraphView& graphView, CanvasEvents& events)
 	{
 		ValueFieldEdit& edit = canvasState.m_ValueEdit;
-		bool isPopupEdit = edit.m_Type == ValueEditType::TEXT_INPUT || edit.m_Type == ValueEditType::COLOR_PICKER;
+		bool isPopupEdit = IsPopupValueEdit(edit);
 		if (isPopupEdit && !HasValueField(canvasState, graphView, edit.m_Socket))
 		{
 			EndValueEdit(canvasState);
@@ -1666,6 +1899,12 @@ namespace
 		{
 			if (isPopupEdit)
 			{
+				// Closed from outside, such as by a click elsewhere: only Escape drops what was typed.
+				if (edit.m_Type == ValueEditType::TEXT_INPUT && !ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+				{
+					ReportTypedValue(canvasState, graphView.m_Sockets[edit.m_Socket], events);
+				}
+
 				EndValueEdit(canvasState);
 			}
 			return;
@@ -1709,6 +1948,11 @@ namespace
 
 namespace ui
 {
+	void RequestDragCancel(CanvasState& state)
+	{
+		state.m_DragCancelFrame = ImGui::GetFrameCount();
+	}
+
 	void DrawCanvas(
 		CanvasState& canvasState,
 		const GraphView& graphView,
@@ -1742,6 +1986,12 @@ namespace ui
 
 		CancelStaleDrag(canvasState, graphView);
 		ComputeLayout(canvasState, graphView);
+		// A selection that no longer holds is forgotten, so that it cannot come back later.
+		if (SelectedLink(canvasState, graphView) == INVALID_INDEX)
+		{
+			canvasState.m_LinkSelection = {};
+		}
+
 		canvasState.m_Stats.m_NodeCount = static_cast<u32>(graphView.m_Nodes.size());
 		canvasState.m_Stats.m_LinkCount = static_cast<u32>(graphView.m_Links.size());
 		if (canvasState.m_IsFitPending)
@@ -1772,6 +2022,12 @@ namespace ui
 			ComputeLayout(canvasState, graphView);
 		}
 
+		// Before the cursor's world position is read, so that what is being dragged stays with the cursor.
+		PanAtCanvasEdge(canvasState, io, mouseScreen);
+
+		// Bounded before the frame reads it, whoever set it (the caller, a fit, the wheel, an edge pan).
+		canvasState.m_View = ClampViewPan(canvasState.m_View);
+
 		const Vec2 mouseWorld = ScreenToWorld(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen);
 		const bool isIdle = canvasState.m_DragType == DragType::NONE || canvasState.m_DragType == DragType::LINK ||
 			(canvasState.m_DragType == DragType::RIGHT_BUTTON && !canvasState.m_WasDragged);
@@ -1801,6 +2057,16 @@ namespace ui
 			canvasState.m_HoveredSocket =
 				painter.m_ShowDetail ? HitTestSocket(canvasState, graphView, mouseWorld, socketRadius) : INVALID_INDEX;
 			canvasState.m_HoveredNode = HitTestNode(canvasState, graphView, mouseWorld);
+			if (canvasState.m_DragType == DragType::LINK)
+			{
+				canvasState.m_HoveredSocket = LinkTargetSocket
+				(
+					canvasState,
+					graphView,
+					canvasState.m_HoveredSocket,
+					canvasState.m_LinkSourceSocket
+				);
+			}
 			if (canvasState.m_HoveredSocket != INVALID_INDEX)
 			{
 				canvasState.m_HoveredNode = canvasState.m_SocketOwnerNodes[canvasState.m_HoveredSocket];
@@ -1809,6 +2075,12 @@ namespace ui
 			{
 				canvasState.m_HoveredValueSocket = HitTestValueField(canvasState, graphView, mouseWorld);
 			}
+			else if (canvasState.m_WasDragged || IsPastClickThreshold(mouseScreen - canvasState.m_DragStart))
+			{
+				// Over a card's body the live link snaps to the socket a release connects.
+				canvasState.m_HoveredSocket = HoveredBodyDropSocket(canvasState, graphView);
+			}
+
 			if (canvasState.m_HoveredNode == INVALID_INDEX)
 			{
 				canvasState.m_HoveredFrame = HitTestFrameHeader(graphView, mouseWorld);
@@ -1820,18 +2092,42 @@ namespace ui
 			}
 		}
 
+		// --- cancel -----------------------------------------------------------------------------------------------
+		// A requested cancel lasts while the left button is still down, and for the frames its queued events need.
+		const bool isCancelRequested = canvasState.m_DragCancelFrame != NO_DRAG_CANCEL &&
+			(ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
+			 ImGui::GetFrameCount() - canvasState.m_DragCancelFrame <= DRAG_CANCEL_SETTLE_FRAMES);
+		if (!isCancelRequested)
+		{
+			canvasState.m_DragCancelFrame = NO_DRAG_CANCEL;
+		}
+
+		// The right button of a right drag is that drag itself, so only Escape cancels it. A request leaves a pan alone:
+		// the gesture that asked for it pans with the middle button.
+		const bool isDragCancelled = canvasState.m_DragType != DragType::NONE &&
+			((isCancelRequested && canvasState.m_DragType != DragType::PAN) ||
+			 ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+			 (canvasState.m_DragType != DragType::RIGHT_BUTTON && ImGui::IsMouseClicked(ImGuiMouseButton_Right)));
+		if (isDragCancelled)
+		{
+			CancelDrag(canvasState, graphView, events);
+			ComputeLayout(canvasState, graphView); // the cards of a cancelled move are drawn where they were
+		}
+
 		// --- mouse press ------------------------------------------------------------------------------------------
 		const bool isSpaceHeld = ImGui::IsKeyDown(ImGuiKey_Space);
+		const bool isLeftPressed = !isCancelRequested && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+		const bool isLeftDoubleClicked = !isCancelRequested && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 		if (hovered && canvasState.m_DragType == DragType::NONE)
 		{
-			if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) ||
-				(ImGui::IsMouseClicked(ImGuiMouseButton_Left) && isSpaceHeld))
+			if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) || (isLeftPressed && isSpaceHeld))
 			{
 				canvasState.m_DragType = DragType::PAN;
 			}
-			else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+			else if (isLeftPressed)
 			{
 				canvasState.m_DragStart = mouseScreen;
+				canvasState.m_DragStartWorld = mouseWorld;
 				canvasState.m_WasDragged = false;
 				canvasState.m_DragDelta = {};
 				if (isOverZoomIn || isOverZoomOut)
@@ -1850,16 +2146,19 @@ namespace ui
 				}
 				else if (isOverMinimap)
 				{
+					canvasState.m_MinimapWorld = MinimapShownWorld
+					(
+						canvasState,
+						VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize)
+					);
 					canvasState.m_DragType = DragType::MINIMAP;
 				}
 				else if (canvasState.m_HoveredSocket != INVALID_INDEX)
 				{
-					canvasState.m_DragType = DragType::LINK;
-					canvasState.m_DragRevision = graphView.m_Revision;
-					canvasState.m_DragSocketCount = static_cast<u32>(graphView.m_Sockets.size());
-					canvasState.m_DragLinkCount = static_cast<u32>(graphView.m_Links.size());
+					BeginGraphDrag(canvasState, graphView, DragType::LINK);
 					canvasState.m_LinkSourceSocket = canvasState.m_HoveredSocket;
 					canvasState.m_DetachedLink = INVALID_INDEX;
+					canvasState.m_BreakSocket = IsBreakClickHeld(io) ? canvasState.m_HoveredSocket : INVALID_INDEX;
 					const u32 feedingLink = canvasState.m_SocketInputLinks[canvasState.m_HoveredSocket];
 					if (feedingLink != INVALID_INDEX) // picking up the end of an existing link: drag its source instead
 					{
@@ -1871,6 +2170,13 @@ namespace ui
 				{
 					// A press on a value field never moves the node and never starts a box select.
 					const u32 socket = canvasState.m_HoveredValueSocket;
+					SelectPressedValueNode
+					(
+						canvasState,
+						canvasState.m_SocketOwnerNodes[socket],
+						io.KeyShift || io.KeyCtrl,
+						events
+					);
 					if (IsValueFieldEditable(graphView.m_Sockets[socket].m_Type))
 					{
 						BeginValueEdit(canvasState, graphView, socket, ValueEditType::DRAG);
@@ -1880,7 +2186,7 @@ namespace ui
 				}
 				else if (canvasState.m_HoveredNode != INVALID_INDEX)
 				{
-					PressNode(canvasState, NodeClickOpFromKeys(io), events);
+					PressNode(canvasState, graphView, NodeClickOpFromKeys(io), events);
 				}
 				else if (canvasState.m_HoveredFrame != INVALID_INDEX)
 				{
@@ -1890,22 +2196,21 @@ namespace ui
 					}
 					SelectFrameWithChildren(canvasState, graphView, canvasState.m_HoveredFrame);
 					canvasState.m_PressedNode = INVALID_INDEX;
-					canvasState.m_DragType = DragType::MOVE;
+					BeginGraphDrag(canvasState, graphView, DragType::MOVE);
 					events.m_HasSelectionChanged = true;
 				}
 				else
 				{
-					BeginBoxSelect(canvasState, BoxSelectOpFromKeys(io), events);
+					BeginBoxSelect(canvasState, graphView, BoxSelectOpFromKeys(io), events);
 				}
 			}
-			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && canvasState.m_HoveredNode == INVALID_INDEX &&
+			if (isLeftDoubleClicked && canvasState.m_HoveredNode == INVALID_INDEX &&
 				canvasState.m_HoveredSocket == INVALID_INDEX && !isOverOverlay)
 			{
 				events.m_WasEmptyDoubleClicked = true;
 				events.m_ClickWorldPosition = mouseWorld;
 			}
-			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !isSpaceHeld &&
-				canvasState.m_HoveredValueSocket != INVALID_INDEX &&
+			if (isLeftDoubleClicked && !isSpaceHeld && canvasState.m_HoveredValueSocket != INVALID_INDEX &&
 				IsNumberType(graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type))
 			{
 				EndValueEdit(canvasState);
@@ -1913,17 +2218,20 @@ namespace ui
 			}
 		}
 		// A left press that closes a popup (a menu, the add-node search) does not count as hovering the canvas. On empty
-		// canvas it still starts a box select; nothing is hit-tested for hover under a popup, so it is tested here.
+		// canvas it still starts a box select; nothing is hit-tested for hover under a popup, so it is tested here. The
+		// press that closes the popup of a value only ends that edit: the selection stays.
 		if (!hovered && isHoveredBelowPopup && canvasState.m_DragType == DragType::NONE && !isOverOverlay &&
-			!isSpaceHeld && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+			!isSpaceHeld && !IsPopupValueEdit(canvasState.m_ValueEdit) && isLeftPressed &&
 			HitTestNode(canvasState, graphView, mouseWorld) == INVALID_INDEX &&
 			HitTestFrameHeader(graphView, mouseWorld) == INVALID_INDEX)
 		{
 			canvasState.m_DragStart = mouseScreen;
+			canvasState.m_DragStartWorld = mouseWorld;
 			canvasState.m_WasDragged = false;
-			BeginBoxSelect(canvasState, BoxSelectOpFromKeys(io), events);
+			BeginBoxSelect(canvasState, graphView, BoxSelectOpFromKeys(io), events);
 		}
-		if (canvasState.m_DragType == DragType::NONE && isHoveredBelowPopup && !isOverOverlay &&
+		// The right click that cancelled a drag starts nothing, so its release opens no menu.
+		if (!isDragCancelled && canvasState.m_DragType == DragType::NONE && isHoveredBelowPopup && !isOverOverlay &&
 			ImGui::IsMouseClicked(ImGuiMouseButton_Right))
 		{
 			canvasState.m_DragType = DragType::RIGHT_BUTTON;
@@ -1972,9 +2280,9 @@ namespace ui
 			break;
 		case DragType::MOVE:
 		{
-			Vec2 delta = (mouseScreen - canvasState.m_DragStart) * (1.0f / canvasState.m_View.m_Zoom);
-			if (std::fabs(delta.x) * canvasState.m_View.m_Zoom > CLICK_THRESHOLD_PIXELS ||
-				std::fabs(delta.y) * canvasState.m_View.m_Zoom > CLICK_THRESHOLD_PIXELS)
+			Vec2 delta = mouseWorld - canvasState.m_DragStartWorld;
+			// A click is judged on the screen: zooming under a still cursor does not turn a press into a drag.
+			if (IsPastClickThreshold(mouseScreen - canvasState.m_DragStart))
 			{
 				canvasState.m_WasDragged = true;
 			}
@@ -1993,12 +2301,18 @@ namespace ui
 					{ std::round(delta.x / SNAP_STEP) * SNAP_STEP,
 							  std::round(delta.y / SNAP_STEP) * SNAP_STEP };
 				}
+				const Vec2 layoutShift = delta - canvasState.m_DragDelta;
 				canvasState.m_DragDelta = delta;
+				// Nothing is put into a link by a release outside the canvas or on an overlay.
+				canvasState.m_InsertTarget = hovered && !isOverOverlay
+					? FindMoveInsert(canvasState, graphView, layoutShift, mouseWorld)
+					: LinkInsert{};
 			}
 			if (!isLeftButtonDown)
 			{
 				if (canvasState.m_WasDragged)
 				{
+					events.m_NodeInsert = canvasState.m_InsertTarget;
 					for (u32 i = 0; i < canvasState.m_IsNodeSelected.size(); ++i)
 					{
 						if (canvasState.m_IsNodeSelected[i])
@@ -2021,17 +2335,19 @@ namespace ui
 				}
 				canvasState.m_DragType = DragType::NONE;
 				canvasState.m_DragDelta = {};
+				canvasState.m_InsertTarget = {};
 				canvasState.m_PressedNode = INVALID_INDEX;
 			}
 			break;
 		}
 		case DragType::BOX_SELECT:
 		{
-			const Rect box = MakeRectFromCorners
-			(
-				ScreenToWorld(canvasState.m_View, canvasState.m_ScreenOrigin, canvasState.m_DragStart),
-				mouseWorld
-			);
+			if (IsPastClickThreshold(mouseScreen - canvasState.m_DragStart))
+			{
+				canvasState.m_WasDragged = true;
+			}
+
+			const Rect box = MakeRectFromCorners(canvasState.m_DragStartWorld, mouseWorld);
 			for (u32 i = 0; i < canvasState.m_IsNodeSelected.size(); ++i)
 			{
 				const u8 wasSelected = i < canvasState.m_BoxBaseNodes.size() ? canvasState.m_BoxBaseNodes[i] : u8(0);
@@ -2049,27 +2365,50 @@ namespace ui
 			}
 			if (!isLeftButtonDown)
 			{
+				// A click on a link selects it, or removes it with Alt; the same press with a drag was a box select.
+				if (!canvasState.m_WasDragged && canvasState.m_PressedLink < graphView.m_Links.size())
+				{
+					if (canvasState.m_BoxSelectOp == BoxSelectOp::REPLACE)
+					{
+						SelectLink(canvasState, graphView, canvasState.m_PressedLink);
+					}
+					else if (canvasState.m_BoxSelectOp == BoxSelectOp::REMOVE)
+					{
+						events.m_RemovedLinks.push_back(canvasState.m_PressedLink);
+					}
+				}
+
 				events.m_HasSelectionChanged = true;
 				canvasState.m_DragType = DragType::NONE;
+				canvasState.m_PressedLink = INVALID_INDEX;
 			}
 			break;
 		}
 		case DragType::LINK:
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			if (IsPastClickThreshold(mouseScreen - canvasState.m_DragStart))
+			{
+				canvasState.m_WasDragged = true;
+			}
+
 			if (!isLeftButtonDown)
 			{
-				u32 targetSocket = canvasState.m_HoveredSocket;
-				if (targetSocket == INVALID_INDEX && canvasState.m_HoveredNode == INVALID_INDEX)
+				const u32 targetSocket = canvasState.m_HoveredSocket;
+				// Nothing is hovered outside the canvas, under another window or on an overlay either: a release there
+				// leaves the graph as it was.
+				const bool isOverEmptyCanvas = hovered && !isOverOverlay && canvasState.m_HoveredNode == INVALID_INDEX;
+				if (!canvasState.m_WasDragged && canvasState.m_BreakSocket != INVALID_INDEX)
 				{
-					FinishLink(canvasState, graphView, INVALID_INDEX, events);
+					ReportSocketLinkRemoval(graphView, canvasState.m_BreakSocket, events);
 				}
-				else if (targetSocket != INVALID_INDEX)
+				else if (targetSocket != INVALID_INDEX || isOverEmptyCanvas)
 				{
 					FinishLink(canvasState, graphView, targetSocket, events);
 				}
 				canvasState.m_DragType = DragType::NONE;
 				canvasState.m_LinkSourceSocket = INVALID_INDEX;
 				canvasState.m_DetachedLink = INVALID_INDEX;
+				canvasState.m_BreakSocket = INVALID_INDEX;
 			}
 			break;
 		case DragType::MINIMAP:
@@ -2080,8 +2419,18 @@ namespace ui
 				overlays.m_Minimap,
 				VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize)
 			);
-			canvasState.m_View =
-				CenterViewOn(canvasState.m_View, canvasState.m_ScreenSize, MinimapToWorld(map, mouseScreen));
+			if (ImGui::IsMousePosValid())
+			{
+				// A cursor outside the minimap stands for its nearest edge.
+				const Vec2 cursor =
+				{
+					std::clamp(mouseScreen.x, overlays.m_Minimap.min.x, overlays.m_Minimap.max.x),
+					std::clamp(mouseScreen.y, overlays.m_Minimap.min.y, overlays.m_Minimap.max.y),
+				};
+				canvasState.m_View =
+					CenterViewOn(canvasState.m_View, canvasState.m_ScreenSize, MinimapToWorld(map, cursor));
+			}
+
 			if (!isLeftButtonDown)
 			{
 				canvasState.m_DragType = DragType::NONE;
@@ -2094,9 +2443,7 @@ namespace ui
 		}
 
 		// --- keys ---------------------------------------------------------------------------------------------------
-		const bool isValuePopupOpen = canvasState.m_ValueEdit.m_Type == ValueEditType::TEXT_INPUT ||
-			canvasState.m_ValueEdit.m_Type == ValueEditType::COLOR_PICKER;
-		if (isFocused && !io.WantTextInput && !isValuePopupOpen)
+		if (isFocused && !io.WantTextInput && !IsPopupValueEdit(canvasState.m_ValueEdit))
 		{
 			if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
 			{
@@ -2118,7 +2465,16 @@ namespace ui
 			}
 			if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_X, false))
 			{
-				events.m_IsDeleteRequested = true;
+				const u32 selectedLink = SelectedLink(canvasState, graphView);
+				if (selectedLink != INVALID_INDEX)
+				{
+					events.m_RemovedLinks.push_back(selectedLink);
+					canvasState.m_LinkSelection = {};
+				}
+				else
+				{
+					events.m_IsDeleteRequested = true;
+				}
 			}
 			if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_A, false))
 			{
@@ -2134,6 +2490,8 @@ namespace ui
 				events.m_IsFrameSelectionRequested = true;
 			}
 		}
+
+		canvasState.m_View = ClampViewPan(canvasState.m_View); // a drag, a button or a key may have moved it
 
 		// --- draw -------------------------------------------------------------------------------------------------
 		drawList->PushClipRect(origin, ImVec2(origin.x + canvasSize.x, origin.y + canvasSize.y), true);
@@ -2217,7 +2575,9 @@ namespace ui
 
 		if (canvasState.m_DragType == DragType::BOX_SELECT)
 		{
-			const Rect box = MakeRectFromCorners(canvasState.m_DragStart, mouseScreen);
+			const Vec2 start =
+				WorldToScreen(canvasState.m_View, canvasState.m_ScreenOrigin, canvasState.m_DragStartWorld);
+			const Rect box = MakeRectFromCorners(start, mouseScreen);
 			drawList->AddRectFilled
 			(
 				ToImVec2(box.min),
@@ -2281,6 +2641,11 @@ namespace ui
 						: socket.m_Shape == SocketShape::SQUARE ? "resource handle"
 																: "varying per pixel"
 				);
+				if (canvasState.m_IsSocketLinked[canvasState.m_HoveredSocket])
+				{
+					ImGui::TextDisabled("Alt click removes its links.");
+				}
+
 				ImGui::EndTooltip();
 			}
 			else if (canvasState.m_HoveredValueSocket != INVALID_INDEX)
@@ -2308,6 +2673,7 @@ namespace ui
 					graphView.m_Nodes[canvasState.m_SocketOwnerNodes[link.m_FromSocket]].m_Title,
 					graphView.m_Nodes[canvasState.m_SocketOwnerNodes[link.m_ToSocket]].m_Title
 				);
+				ImGui::TextDisabled("Click selects it; Delete or X then removes it. Alt click removes it at once.");
 				ImGui::EndTooltip();
 			}
 			else if (isOverZoomIn)

@@ -281,7 +281,7 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 	{
 		sheared.m_Values[column] *= 2.0f;
 	}
-	const Sphere unit{ .m_Radius = 1.0f }; // at the origin
+	const Sphere unit{ .m_Center = {}, .m_Radius = 1.0f }; // at the origin
 	CHECK(TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
 	CHECK(scalar::TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
 	// Perpendicular axes keep the exact scale.

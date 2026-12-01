@@ -368,7 +368,20 @@ namespace editor
 			{
 				if (!reader.m_IsOutput && reader.m_Pass > writer.m_Pass && reader.m_Name == writer.m_Name)
 				{
-					panel.m_Links.push_back({ writer.m_Socket, reader.m_Socket });
+					bool hasLaterWriter = false;
+					for (const ResourceSocket& candidate : resourceSockets)
+					{
+						if (candidate.m_IsOutput && candidate.m_Name == writer.m_Name &&
+							candidate.m_Pass > writer.m_Pass && candidate.m_Pass < reader.m_Pass)
+						{
+							hasLaterWriter = true;
+							break;
+						}
+					}
+					if (!hasLaterWriter)
+					{
+						panel.m_Links.push_back({ writer.m_Socket, reader.m_Socket });
+					}
 				}
 			}
 		}
@@ -541,7 +554,7 @@ namespace editor
 			ImGui::EndTable();
 		}
 		bool areBuffersOpen = false;
-		if (!panel.m_View.m_Buffers.empty())
+		if (!panel.m_View.m_Buffers.empty() || !panel.m_View.m_Barriers.empty())
 		{
 			areBuffersOpen = ImGui::CollapsingHeader("Buffers and barriers");
 			ui::ItemTooltip("Show the buffers with the passes that use them, and the barriers between passes.");

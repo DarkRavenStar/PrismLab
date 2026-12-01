@@ -4,8 +4,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <system_error>
 
 #include "Core/Hash.h"
+#include "Core/Log.h"
+#include "Editor/FileHandling.h"
 #include "Editor/Workspace.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
@@ -31,6 +35,56 @@ namespace editor
 		bool ReadWholeFile(const char* path, std::string& text)
 		{
 			return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
+		}
+
+		// The document as a file at `path`, written atomically.
+		bool WriteDocumentFile(
+			const reflect::Registry& registry,
+			const MaterialDocument& document,
+			const char* path,
+			platform::FailedReplaceOp failedReplace,
+			std::string* error
+		)
+		{
+			const std::string text = WriteDocumentText(registry, DescribeDocumentFile(document));
+			if (text.empty())
+			{
+				SetError(error, "editor::DocumentFile is not registered");
+				return false;
+			}
+			const std::vector<u8> bytes(text.begin(), text.end());
+			const platform::PlatformStatus status = platform::WriteFileAtomically(path, bytes, failedReplace);
+			if (status != platform::PlatformStatus::OK)
+			{
+				SetError(error, std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")");
+				return false;
+			}
+			return true;
+		}
+
+		// Removes the autosave file that a save made useless. `path` is UTF-8.
+		void RemoveAutosaveFile(Workspace& workspace, const std::string& path)
+		{
+			std::error_code error;
+			std::filesystem::remove(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), error);
+			if (error)
+			{
+				LogToWorkspace(workspace, LogLevel::WARN, "Autosave file not removed: %s", path.c_str());
+			}
+		}
+
+		// False when the recent file at `path` is gone: it leaves the list, and the log says so. `path` must not be an
+		// entry of that list.
+		bool CheckRecentFileExists(Workspace& workspace, const char* path)
+		{
+			if (!IsFileMissing(path))
+			{
+				return true;
+			}
+
+			LogToWorkspace(workspace, LogLevel::WARN, "Not there any more, removed from the recent files: %s", path);
+			RemoveRecentFile(workspace.m_RecentFiles, path);
+			return false;
 		}
 
 		// True when following the links from some node leads back to it. Kahn's algorithm: nodes with no incoming link are peeled
@@ -203,6 +257,15 @@ namespace editor
 				return false;
 			}
 		}
+		for (size_t i = 0; i < file.m_Nodes.size(); ++i)
+		{
+			const DocumentNode& node = file.m_Nodes[i];
+			if (!std::isfinite(node.m_Position[0]) || !std::isfinite(node.m_Position[1]))
+			{
+				SetError(error, "node " + std::to_string(i) + " has a position that is not a finite number");
+				return false;
+			}
+		}
 		// Fit and the minimap compute their bounds from the frames: one NaN or infinity breaks both.
 		for (size_t i = 0; i < file.m_Frames.size(); ++i)
 		{
@@ -268,9 +331,12 @@ namespace editor
 		for (u32 i = 0; i < file.m_Nodes.size(); ++i)
 		{
 			NodeSettings settings = file.m_Nodes[i].m_Settings;
-			settings.m_Width = std::isfinite(settings.m_Width)
-				? std::clamp(settings.m_Width, MINIMUM_NODE_WIDTH, MAXIMUM_NODE_WIDTH)
-				: NodeSettings{}.m_Width;
+			if (settings.m_Width != 0.0f) // 0 stands for the default card width
+			{
+				settings.m_Width = std::isfinite(settings.m_Width)
+					? std::clamp(settings.m_Width, MINIMUM_NODE_WIDTH, MAXIMUM_NODE_WIDTH)
+					: NodeSettings{}.m_Width;
+			}
 			document->SetStoredNodeSettings(i, settings);
 		}
 		for (const DocumentFrame& saved : file.m_Frames)
@@ -312,12 +378,23 @@ namespace editor
 			return false;
 		}
 		DocumentFile parsed;
+		// Every document names its version and its type. Missing keys keep their value, so with the defaults in place `{}`
+		// or another program's JSON would open as an empty material, and the next save would write over that file.
+		parsed.m_Version = 0;
+		parsed.m_Type.clear();
 		const reflect::JsonResult result = reflect::ReadJson(text, &parsed, *fileType);
 		if (!result.m_IsOk)
 		{
 			SetError(error, result.m_Message + " at offset " + std::to_string(result.m_Offset));
 			return false;
 		}
+
+		if (parsed.m_Version == 0 || parsed.m_Type.empty())
+		{
+			SetError(error, "not a document: m_Version or m_Type is missing");
+			return false;
+		}
+
 		file = std::move(parsed);
 		return true;
 	}
@@ -387,20 +464,7 @@ namespace editor
 		std::string* error
 	)
 	{
-		const std::string text = WriteDocumentText(registry, DescribeDocumentFile(document));
-		if (text.empty())
-		{
-			SetError(error, "editor::DocumentFile is not registered");
-			return false;
-		}
-		const std::vector<u8> bytes(text.begin(), text.end());
-		const platform::PlatformStatus status = platform::WriteFileAtomically(path, bytes);
-		if (status != platform::PlatformStatus::OK)
-		{
-			SetError(error, std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")");
-			return false;
-		}
-		return true;
+		return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error);
 	}
 
 	std::unique_ptr<MaterialDocument> LoadDocumentFile(
@@ -456,6 +520,16 @@ namespace editor
 		workspace.m_Document->MarkSaved(
 		); // the undo tree remembers the saved state: IsModified() is false until the next edit
 		LogToWorkspace(workspace, LogLevel::OK, "Saved %s", path);
+		// Last: `path` may be the text of m_DocumentPath itself.
+		workspace.m_DocumentPath = std::string(path);
+		AddRecentFile(workspace.m_RecentFiles, workspace.m_DocumentPath);
+		const std::string autosavePath =
+			TakeAutosaveToRemove(workspace.m_Autosave, workspace.m_DocumentSerial, workspace.m_DocumentPath);
+		if (!autosavePath.empty())
+		{
+			RemoveAutosaveFile(workspace, autosavePath);
+		}
+
 		return true;
 	}
 
@@ -486,8 +560,95 @@ namespace editor
 				static_cast<unsigned>(skippedLinkCount)
 			);
 		}
+		// Copied first: `path` may be the text of m_DocumentPath, which ReplaceDocument clears.
+		const std::string openedPath = path;
 		ReplaceDocument(workspace, std::move(document));
-		LogToWorkspace(workspace, LogLevel::OK, "Opened %s", path);
+		LogToWorkspace(workspace, LogLevel::OK, "Opened %s", openedPath.c_str());
+		AddRecentFile(workspace.m_RecentFiles, openedPath);
+		if (skippedLinkCount == 0)
+		{
+			workspace.m_DocumentPath = openedPath;
+		}
+		else
+		{
+			LogToWorkspace(workspace, LogLevel::WARN, "Save asks for a file name, so that this file stays complete");
+		}
+
 		return true;
+	}
+
+	void SaveOpenDocument(Workspace& workspace)
+	{
+		if (!workspace.m_DocumentPath.empty() && SaveDocumentToPath(workspace, workspace.m_DocumentPath.c_str()))
+		{
+			return;
+		}
+
+		workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
+	}
+
+	void RequestOpenRecentDocument(Workspace& workspace, const char* path)
+	{
+		const std::string recentPath = path; // `path` may be an entry of the list the check changes
+		if (CheckRecentFileExists(workspace, recentPath.c_str()))
+		{
+			RequestDiscard(workspace, DiscardAction::OPEN_RECENT_DOCUMENT, recentPath.c_str());
+		}
+	}
+
+	bool OpenRecentDocument(Workspace& workspace, const char* path)
+	{
+		const std::string recentPath = path;
+		return CheckRecentFileExists(workspace, recentPath.c_str()) &&
+			OpenDocumentFromPath(workspace, recentPath.c_str());
+	}
+
+	void EnableAutosave(Workspace& workspace, const char* folder, u64 sessionId)
+	{
+		workspace.m_Autosave.m_Folder = folder;
+		workspace.m_Autosave.m_SessionId = sessionId;
+		LogToWorkspace(workspace, LogLevel::INFO, "Autosave files go to %s", folder);
+	}
+
+	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds)
+	{
+		AutosaveState& state = workspace.m_Autosave;
+		if (workspace.m_Options.m_IsScripted || state.m_Folder.empty() || !CanSaveDocument(workspace))
+		{
+			return;
+		}
+
+		const AutosaveDocument openDocument
+		{
+			.m_Serial = workspace.m_DocumentSerial,
+			.m_Revision = workspace.m_Document->Revision(),
+			.m_IsModified = workspace.m_Document->IsModified(),
+		};
+		if (!AdvanceAutosaveTimer(state, openDocument, workspace.m_AutosaveIntervalSeconds, elapsedSeconds))
+		{
+			return;
+		}
+
+		const std::string path =
+			AutosaveFilePath(state.m_Folder, workspace.m_DocumentPath, state.m_SessionId, openDocument.m_Serial);
+		const MaterialDocument& document = static_cast<const MaterialDocument&>(*workspace.m_Document);
+		std::string error;
+		// A failed write is tried again after the next interval; its temporary file is not kept.
+		if (!WriteDocumentFile
+		(
+			*workspace.m_Engine.m_Registry,
+			document,
+			path.c_str(),
+			platform::FailedReplaceOp::REMOVE_TEMPORARY,
+			&error
+		))
+		{
+			LogToWorkspace(workspace, LogLevel::WARN, "Autosave: %s", error.c_str());
+			return;
+		}
+
+		RecordAutosave(state, openDocument, path);
+		LogToWorkspace(workspace, LogLevel::INFO, "Autosaved to %s", path.c_str());
+		CORE_LOG_INFO("autosaved to %s", path.c_str());
 	}
 } // namespace editor

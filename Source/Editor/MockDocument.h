@@ -62,10 +62,12 @@ namespace editor
 		}
 
 		u32 AddNode(u32 kind, ui::Vec2 position) override;
+		u32 AddLinkedNode(u32 kind, ui::Vec2 position, u32 fromSocket) override;
 		u32 AddReroute(ui::Vec2 position, ui::SocketType type) override;
 		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
+		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override;
 		bool Connect(u32 outputSocket, u32 inputSocket) override;
-		void Disconnect(u32 link) override;
+		void DisconnectLinks(std::span<const u32> links) override;
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
 		void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) override;
 		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
@@ -145,6 +147,9 @@ namespace editor
 			EditScope& operator=(const EditScope&) = delete;
 		};
 
+		// The row changes of an edit, called inside its EditScope. `kindIndex` is a valid index of MockNodeTypes().
+		u32 AppendNode(u32 kindIndex, ui::Vec2 position);
+		void ReplaceInputLink(u32 outputSocket, u32 inputSocket);
 		void RebindFrameTitles(); // FrameRow titles point into m_FrameTitles; fix them after copies
 		bool FinishNavigation(undo::UndoError error);
 		undo::DomainBinding Binding()
@@ -157,5 +162,6 @@ namespace editor
 		MockGraphRows m_Before; // the rows when the open edit began (scratch of EditScope)
 		undo::UndoHistory m_History = undo::CreateHistory(undo::DEFAULT_STEP_LIMIT);
 		u32 m_Revision = 0;
+		u32 m_LastNodeKey = 0;
 	};
 } // namespace editor

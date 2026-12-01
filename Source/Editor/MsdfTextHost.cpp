@@ -80,6 +80,22 @@ namespace editor
 			const MsdfHostFont* font = HostFont(command);
 			SDL_SetGPURenderState(font->m_Renderer, nullptr);
 		}
+
+		// Frees what one font holds and leaves it empty.
+		void ReleaseFont(MsdfHostFont& font)
+		{
+			if (font.m_State != nullptr)
+			{
+				SDL_DestroyGPURenderState(font.m_State);
+			}
+
+			if (font.m_Texture != nullptr)
+			{
+				SDL_DestroyTexture(font.m_Texture);
+			}
+
+			font = MsdfHostFont{};
+		}
 	} // namespace
 
 	bool InitMsdfTextHost(
@@ -121,7 +137,8 @@ namespace editor
 					core::HeapAllocator()
 				))
 			{
-				continue; // this font stays on ImGui's bitmap glyphs
+				ReleaseFont(font); // this font stays on ImGui's bitmap glyphs
+				continue;
 			}
 			font.m_Texture = SDL_CreateTexture
 			(
@@ -140,6 +157,7 @@ namespace editor
 					static_cast<int>(font.m_Atlas.m_Width * 4)
 				))
 			{
+				ReleaseFont(font);
 				continue;
 			}
 			SDL_SetTextureScaleMode(font.m_Texture, SDL_SCALEMODE_LINEAR);
@@ -149,6 +167,7 @@ namespace editor
 			font.m_State = SDL_CreateGPURenderState(renderer, &stateInfo);
 			if (font.m_State == nullptr)
 			{
+				ReleaseFont(font);
 				continue;
 			}
 			const ui::TextUniforms uniforms = ui::BuildTextUniforms(font.m_Atlas, style);
@@ -172,15 +191,7 @@ namespace editor
 	{
 		for (MsdfHostFont& font : host.m_Fonts)
 		{
-			if (font.m_State != nullptr)
-			{
-				SDL_DestroyGPURenderState(font.m_State);
-			}
-			if (font.m_Texture != nullptr)
-			{
-				SDL_DestroyTexture(font.m_Texture);
-			}
-			font = MsdfHostFont{};
+			ReleaseFont(font);
 		}
 		if (host.m_Shader != nullptr && host.m_Device != nullptr)
 		{

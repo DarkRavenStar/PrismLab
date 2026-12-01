@@ -81,11 +81,17 @@ Things to try on any scene:
 | the Reset button beside a changed input in the Inspector, "Reset all inputs", or right click on a value on a card | back to the default of the node type, as one undo step |
 | left-drag on empty canvas, also inside a frame | box select, replacing the selection; a click there clears it |
 | Shift, Ctrl or Alt held at the start of a box | the box adds to the selection, inverts what it covers, or removes it |
+| click a link, then `X` or `Delete` | the clicked link is outlined and the node selection is cleared; the key removes that link as one undo step; a drag that starts on a link is a box select |
+| `Alt`+click a link; `Alt`+click a socket with links | the link is removed; every link of the socket is removed, as one undo step. `Alt` held while dragging a box still removes from the selection |
 | click a node; Shift+click; Ctrl+click | selects only it; adds it; toggles it |
 | left-drag a node | a selected node moves the whole selection, as one undo step; an unselected one is selected alone first, or added with Shift or Ctrl; Ctrl held while moving snaps to the grid |
+| drag one node without links onto a link | the link is outlined; the release puts the node into it (its first fitting input and output) and moves it, as one undo step; a node that has a link, several nodes, and a node no end of which fits are only moved |
 | Ctrl+Shift+click a node | it becomes the previewed node; the selection stays |
 | `A` or `Ctrl+A`; `Alt+A` | select all; select none |
-| drag from a socket and drop on empty canvas | the Inspector text says this creates a connected node; the half-way drag is [demo_link.png](screenshots/demo_link.png) |
+| drag from an output or an unlinked input and drop on empty canvas | the add-node search opens and the chosen node is connected; the half-way drag is [demo_link.png](screenshots/demo_link.png) |
+| drag a linked input and drop on empty canvas | its link is removed, as one undo step, and nothing else opens |
+| drag a link and drop on a node's body | the live link snaps to the first free input that fits (dragging from an input: the first output that fits) and connects there, as one undo step; with nothing that fits, and on the node a link was picked up from, nothing changes |
+| drag a node, a box or a link to an edge of the canvas, or beyond it, and hold still | within 32 pixels of the edge the view pans toward it, slowly at first and at full speed from the edge on; the dragged nodes and the box stay with the cursor; the pan stays after the release or `Escape` |
 | `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node (typing in its popup filters the node types: [search.png](screenshots/search.png)), command palette ([palette.png](screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
 | type in the Library search box | the list filters |
 | click a node | the Inspector (right) shows its inputs, edit a value there and watch the node card |
@@ -266,12 +272,59 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
    The canvas shows that state, and the dot of the clicked row is filled.
    Ctrl+Shift+Z from its parent now follows this branch.
 5. Ctrl+Alt+Z and Ctrl+Alt+Shift+Z walk the states in the order they were made, across branches (Vim's `g-` and `g+`).
-6. Save the document (File > Save document...).
+6. Save the document (File > Save document, or Ctrl+S).
    The status bar loses its `*`, and the saved row reads `(saved)`.
    Any edit or undo brings the `*` back.
 7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Graph.m_History`.
    `[steps]` and `[changes]` list the rows with labels and typed values ([Engine/Undo/undo.natvis](../Engine/Undo/undo.natvis)).
    For GDB, see [Engine/Undo/README.md](../Engine/Undo/README.md).
+
+## File shortcuts
+
+By hand, with a window (check by eye).
+
+1. Start `prismlab_editor --scene pbr`, move a node and press Ctrl+S.
+   A save dialog asks for a file; after it the status bar loses its `*`.
+2. Move a node and press Ctrl+S again.
+   The same file is written without a dialog, and the Log says `Saved` with its path.
+3. Press Ctrl+N.
+   A new material document opens: a surface linked to the output.
+4. Move a node and press Ctrl+O, then Ctrl+N.
+   Each time the popup "Unsaved changes" comes first; Cancel keeps the document.
+5. Click into the Library search box and press Ctrl+S, Ctrl+O and Ctrl+N.
+   Nothing happens while the field has the keyboard.
+6. File > Save document as... asks for a new file, and later saves write that one.
+7. Start with `--scene showcase` and press Ctrl+S.
+   The Log says that only a material graph can be saved.
+
+## Recent files
+
+By hand, with a window (check by eye).
+
+1. Start `prismlab_editor --scene pbr`, save the document as `first.prismdoc`, then use File > Save document as...
+   with `second.prismdoc`.
+2. File > Open recent lists `second.prismdoc` above `first.prismdoc`, each once.
+3. Move a node and choose `first.prismdoc` there.
+   The popup "Unsaved changes" comes first; Discard opens the file, which moves to the top of the list.
+4. Quit and start again: the list is still there.
+5. Delete `second.prismdoc` outside the editor and choose it in the list.
+   The Log says that it is gone, the list drops it, and the open document stays.
+
+## Autosave
+
+By hand, with a window (check by eye).
+
+1. Start `prismlab_editor --scene pbr`.
+   The Log says where autosave files go.
+2. Choose File > Autosave > Every minute, move a node and wait a minute.
+   The Log says `Autosaved to` with a file ending in `_autosave.prismdoc`, and the status bar keeps its `*`.
+3. Wait another minute without an edit: no new line appears.
+4. Open the autosave file with File > Open document... in a second editor: it shows the moved node.
+5. Save in the first editor: the autosave file is gone, and the file you saved holds the change.
+6. Choose Off, move a node and wait: nothing is written.
+   Quit and start again: Off is still chosen.
+7. An autosave file stays after a crash or after discarded changes.
+   The editor does not offer to recover it; open it with File > Open document... and delete it when done.
 
 ## Unsaved changes
 

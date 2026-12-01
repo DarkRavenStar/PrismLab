@@ -71,7 +71,8 @@ namespace ui
 		SocketShape m_Shape = SocketShape::CIRCLE;
 		bool m_HasValue = true; // unlinked inputs show an inline value field
 		f32 m_Value = 0.0f; // FLOAT/INT/BOOL display value; 0..1 also drives the fill bar
-		ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f }; // COLOR display value
+		// COLOR display value. The material document also keeps the components of a VECTOR input here.
+		ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };
 		// The document's own socket type id, the index into GraphView::m_TypeCompatibility. NO_TYPE_ID = the numeric value of
 		// m_Type (documents that use the widget's own socket types need not fill it).
 		u32 m_TypeId = NO_TYPE_ID;
@@ -93,6 +94,8 @@ namespace ui
 		// document and valid until its next mutation. nullptr = draw the m_PreviewColor placeholder.
 		const u32* m_PreviewPixels = nullptr;
 		u32 m_PreviewResolution = 0;
+		// The name of a node that stays the same across undo and redo, while its row index may move; 0 = no key.
+		u32 m_Key = 0;
 	};
 
 	// A link from an output socket to an input socket (indices into the socket array).

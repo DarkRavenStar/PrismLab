@@ -97,6 +97,10 @@ namespace editor
 		material::MaterialContext m_Context; // the application's job system, set by the workspace; null = inline
 	};
 
+	// The graph of File > New document: a surface linked to the material output, so that it compiles, with an empty undo
+	// history. Null when IsMaterialSceneAvailable() is false.
+	std::unique_ptr<MaterialDocument> MakeNewMaterialDocument();
+
 	// A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build
 	// has no material catalogue or the description names a kind it does not have. `name` must outlive the document.
 	// A link the graph refuses (type rule, cycle, second link into one input) is left out; `skippedLinkCount` (optional) receives how many.

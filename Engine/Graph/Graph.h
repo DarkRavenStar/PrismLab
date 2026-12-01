@@ -157,8 +157,10 @@ namespace graph
 	void BeginCommandGroup(Graph& graph, const char* label = "Edit graph");
 	Error EndCommandGroup(Graph& graph);
 	// Abandons the open group: its edits are reverted and leave no undo step (a failed multi-step edit). Closes the group.
-	// INVALID_ARGUMENT when no group is open. NO_HISTORY on a graph without history: the group is closed, but nothing
-	// was recorded, so its edits stay.
+	// INVALID_ARGUMENT when no group is open, and when undo::CancelStep cannot revert the edits (the group also holds
+	// changes of a document's own domain, which is not bound here, or a change is refused): the group is then closed all
+	// the same, at every nesting level, and its changes stay as a normal undo step. NO_HISTORY on a graph without
+	// history: the group is closed, but nothing was recorded, so its edits stay.
 	Error CancelCommandGroup(Graph& graph);
 
 	// ---- Queries -------------------------------------------------------------------------------------------------------

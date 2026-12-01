@@ -106,15 +106,21 @@ namespace editor
 		);
 		if (drawn)
 		{
-			render::UploadRgbaToSdlTexture
+			if (render::UploadRgbaToSdlTexture
 			(
 				renderer,
 				gpu.m_Texture,
 				gpu.m_Pixels.data(),
 				STRESS_PICTURE_WIDTH,
 				STRESS_PICTURE_HEIGHT
-			);
-			++gpu.m_PictureCount;
+			))
+			{
+				++gpu.m_PictureCount;
+			}
+			else
+			{
+				CORE_LOG_WARNING("stress picture: texture upload failed: %s", SDL_GetError());
+			}
 		}
 		return gpu.m_Texture;
 	}

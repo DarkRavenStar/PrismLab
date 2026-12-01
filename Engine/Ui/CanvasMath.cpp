@@ -13,6 +13,53 @@ namespace
 	{
 		return std::min(std::max(value, low), high);
 	}
+
+	f32 ClampPanComponent(f32 value)
+	{
+		return std::isfinite(value) ? Clamp(value, -MAX_PAN_DISTANCE, MAX_PAN_DISTANCE) : 0.0f;
+	}
+
+	// Liang-Barsky: the part of the segment from `a` to `b` that lies between all four sides is not empty.
+	bool DoesSegmentCrossRect(Vec2 a, Vec2 b, const Rect& rect)
+	{
+		constexpr u32 SIDE_COUNT = 4;
+		const Vec2 step = b - a;
+		// Per side: how fast the segment leaves through it, and how far inside of it `a` is.
+		const f32 outwardSteps[SIDE_COUNT] = { -step.x, step.x, -step.y, step.y };
+		const f32 insideDistances[SIDE_COUNT] =
+		{
+			a.x - rect.min.x,
+			rect.max.x - a.x,
+			a.y - rect.min.y,
+			rect.max.y - a.y,
+		};
+		f32 enter = 0.0f;
+		f32 leave = 1.0f;
+		for (u32 side = 0; side < SIDE_COUNT; ++side)
+		{
+			if (outwardSteps[side] == 0.0f)
+			{
+				if (insideDistances[side] < 0.0f)
+				{
+					return false;
+				}
+
+				continue;
+			}
+
+			const f32 crossing = insideDistances[side] / outwardSteps[side];
+			if (outwardSteps[side] < 0.0f)
+			{
+				enter = std::max(enter, crossing);
+			}
+			else
+			{
+				leave = std::min(leave, crossing);
+			}
+		}
+
+		return enter <= leave;
+	}
 }  // namespace
 
 namespace ui
@@ -82,6 +129,13 @@ namespace ui
 		return out;
 	}
 
+	View ClampViewPan(const View& view)
+	{
+		View out = view;
+		out.m_Pan = { ClampPanComponent(view.m_Pan.x), ClampPanComponent(view.m_Pan.y) };
+		return out;
+	}
+
 	View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom)
 	{
 		const Vec2 size = RectSize(world);
@@ -144,5 +198,23 @@ namespace ui
 			previous = next;
 		}
 		return bestDistance;
+	}
+
+	bool DoesBezierCrossRect(const Bezier& curve, const Rect& rect, u32 segmentCount)
+	{
+		const u32 sampleCount = std::max(segmentCount, 1u);
+		Vec2 previous = curve.p0;
+		for (u32 i = 1; i <= sampleCount; ++i)
+		{
+			const Vec2 next = EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
+			if (DoesSegmentCrossRect(previous, next, rect))
+			{
+				return true;
+			}
+
+			previous = next;
+		}
+
+		return false;
 	}
 }  // namespace ui

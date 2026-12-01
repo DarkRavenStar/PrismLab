@@ -33,6 +33,9 @@ namespace editor
 
 // Settings of a node as the canvas row shows them.
 	NodeSettings ReadNodeSettings(const ui::NodeRow& row);
+	// The settings as the row stores them: a width of 0, which stands for the default width, stays 0. Undo steps are
+	// made from and applied to these, so that they put back exactly what was there.
+	NodeSettings ReadStoredNodeSettings(const ui::NodeRow& row);
 	// The inverse of ReadNodeSettings: stores `settings` in the row (flags and width). It does not clear the active flag of other
 	// nodes; PlanNodeFieldChanges (NodeFieldEdit.h) records those as changes of their own.
 	void WriteNodeSettings(ui::NodeRow& row, const NodeSettings& settings);

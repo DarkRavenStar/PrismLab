@@ -100,9 +100,15 @@ namespace editor
 		// Undo-tree states are held by id (undo::UndoStep::m_Id): pruning renumbers the steps.
 		std::vector<u32> m_StateBefore; // per tour step: the id of the state before Next applied it
 		std::vector<u32> m_StateAfter; // per tour step: the id of the state after it (NO_TOUR_INDEX until applied)
-		std::vector<u32> m_NodeViewIndex; // per tour node: its index in the document view
+		// Per tour node: the key of the node the tour added (ui::NodeRow::m_Key), 0 until added. View indices are not
+		// kept: they move or name another node after an undo or a delete (TourNodeViewIndex looks the node up).
+		std::vector<u32> m_NodeKeys;
 		u32 m_ExpectedState = 0; // the id of the undo-tree state the tour left the document in
 		std::string m_Error; // why the last Next failed (unknown node type, socket name, ...)
+		// While the save question is asked over a run that was playing: the tour asked for, and the state to go back to on
+		// cancel (IDLE: no run was playing).
+		TourFile m_PendingFile;
+		TourStatus m_InterruptedStatus = TourStatus::IDLE;
 	};
 
 	// Reads and checks a tour file (version, command arguments). False with `error` set when it cannot be used.
@@ -111,8 +117,10 @@ namespace editor
 	std::string WriteTourText(const reflect::Registry& registry, const TourFile& file);
 
 	// First call of a tour: NEEDS_SAVE_DECISION when `isDocumentModified`, else READY. The run holds a copy of `file`.
+	// A run that is playing is replaced only when the new tour is READY: until then it is kept.
 	TourStatus StartTour(TourRun& run, const TourFile& file, bool isDocumentModified);
-	// The save question answered: `shouldStart` false (cancel) ends the run, true (saved or discarded) makes it READY.
+	// The save question answered: true (saved or discarded) makes the new tour READY. False (cancel) drops it and goes
+	// back to the run that was playing, or to IDLE when there was none.
 	TourStatus AnswerSaveDecision(TourRun& run, bool shouldStart);
 	// The caller made a fresh document for the tour: the run starts on its current state, showing the introduction.
 	void BeginTour(TourRun& run, IDocument& document);
@@ -126,6 +134,9 @@ namespace editor
 	bool IsTourOffPath(const TourRun& run, const IDocument& document);
 	bool ReturnToTour(TourRun& run, IDocument& document);
 	void StopTour(TourRun& run);
+	// Index in the document view of tour node `node`; NO_TOUR_INDEX when the document does not hold it (not added yet,
+	// undone, deleted).
+	u32 TourNodeViewIndex(const TourRun& run, const IDocument& document, i32 node);
 	// The step on screen, or null at the introduction.
 	const TourStep* ShownTourStep(const TourRun& run);
 } // namespace editor

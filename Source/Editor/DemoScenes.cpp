@@ -274,6 +274,12 @@ namespace editor
 		{
 			return MakeMaterialScene(name);
 		}
+		const bool isNewDocument = std::strcmp(name, NEW_DOCUMENT_SCENE) == 0;
+		if (isNewDocument && useGraph && IsMaterialSceneAvailable())
+		{
+			return MakeNewMaterialDocument();
+		}
+
 		std::unique_ptr<MockDocument> mock;
 		if (std::strcmp(name, "material") == 0)
 		{
@@ -287,7 +293,7 @@ namespace editor
 		{
 			mock = BuildShowcaseScene();
 		}
-		else if (std::strcmp(name, "empty") == 0)
+		else if (std::strcmp(name, "empty") == 0 || isNewDocument)
 		{
 			mock = std::make_unique<MockDocument>("Empty");
 		}

@@ -39,7 +39,8 @@ namespace scene
 	// Appends the model to the scene: one node per ModelAsset node (parents first), named after the glTF node, local transform from
 	// its translation / rotation / scale, source node set. A node with several mesh instances keeps the first and gets one child per
 	// extra instance. A model without nodes (built-in models) becomes a "Model" root with one node per instance. Returns the number
-	// of nodes created. `handles` (optional) receives the handle of each ModelAsset node.
+	// of nodes created. `handles` (optional) receives the handle of each ModelAsset node. A node past the scene's depth limit
+	// (MAX_HIERARCHY_DEPTH) is left out with its descendants, and its handle is null.
 	u32 FillSceneFromModel(
 		SceneTables& scene,
 		const render::ModelAsset& model,

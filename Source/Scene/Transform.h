@@ -54,6 +54,53 @@ namespace scene
 		out[3] = std::cos(half);
 	}
 
+	// A rotation whose squared length differs from 1 by no more than this is kept as it is.
+	constexpr f32 ROTATION_LENGTH_TOLERANCE = 1.0e-4f;
+
+	inline f32 RotationLengthSquared(const f32 (&rotation)[4])
+	{
+		return rotation[0] * rotation[0] + rotation[1] * rotation[1] + rotation[2] * rotation[2] +
+			rotation[3] * rotation[3];
+	}
+
+	// False for a quaternion with a part that is not finite, or so large that its squared length is not.
+	inline bool IsFiniteRotation(const f32 (&rotation)[4])
+	{
+		return std::isfinite(RotationLengthSquared(rotation));
+	}
+
+	// False for a zero quaternion and for one that is not finite.
+	inline bool IsUsableRotation(const f32 (&rotation)[4])
+	{
+		return IsFiniteRotation(rotation) && RotationLengthSquared(rotation) > 0.0f;
+	}
+
+	// For rotations that come from a file: one off unit length is scaled back to it, and one that is no rotation becomes
+	// the identity. LocalMatrix does not do this, so propagation pays nothing for it.
+	inline void RepairRotation(f32 (&rotation)[4])
+	{
+		if (!IsUsableRotation(rotation))
+		{
+			rotation[0] = 0.0f;
+			rotation[1] = 0.0f;
+			rotation[2] = 0.0f;
+			rotation[3] = 1.0f;
+			return;
+		}
+
+		const f32 lengthSquared = RotationLengthSquared(rotation);
+
+		if (std::fabs(lengthSquared - 1.0f) > ROTATION_LENGTH_TOLERANCE)
+		{
+			const f32 inverseLength = 1.0f / std::sqrt(lengthSquared);
+
+			for (f32& part : rotation)
+			{
+				part *= inverseLength;
+			}
+		}
+	}
+
 	// The 3x4 matrix of a local transform (core::Affine layout: m_Values[row * 4 + column], column 3 = translation).
 	inline core::Affine LocalMatrix(const LocalTransformComponent& local)
 	{

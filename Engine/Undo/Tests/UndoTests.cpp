@@ -170,6 +170,36 @@ namespace
 		return std::memcmp(a.m_Bytes, b.m_Bytes, sizeof(a.m_Bytes)) == 0;
 	}
 
+	bool SameTable(const std::vector<DragRow>& a, const std::vector<DragRow>& b)
+	{
+		return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(DragRow)) == 0;
+	}
+
+	// Sets the first byte of the first row and records the difference as a change of operation `op`.
+	void SetFirstByte(undo::UndoHistory& history, std::vector<DragRow>& rows, u16 op, u8 value)
+	{
+		const DragRow before = rows[0];
+		rows[0].m_Bytes[0] = value;
+		undo::RecordRowDiff(history, &DRAG_ROWS, op, 0, "rows[0]", before, rows[0]);
+	}
+
+	// One frame of a coalesced drag that leaves the table as `next`.
+	void DragTable(undo::UndoHistory& history, std::vector<DragRow>& rows, const std::vector<DragRow>& next)
+	{
+		undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+		undo::RecordRowsDiff
+		(
+			history,
+			&DRAG_ROWS,
+			0,
+			"rows",
+			std::span<const DragRow>(rows),
+			std::span<const DragRow>(next)
+		);
+		undo::EndStep(history);
+		rows = next;
+	}
+
 	// Writes the checksum of a deliberately damaged file again, so the reader reaches the check meant for the damage.
 	void SealUndoFile(std::vector<u8>& file)
 	{
@@ -290,6 +320,15 @@ TEST_CASE("JumpToTimeFindsTheNewestStepAtThatTime")
 	CHECK((history.m_Current == 0 && counter.m_Value == 0));
 	REQUIRE(undo::JumpToTime(history, bindings, 99999) == undo::UndoError::NONE);
 	CHECK(history.m_Current == 4);
+}
+
+TEST_CASE("TimeAgoStopsAtTheStartOfAYoungHistory")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	CHECK(undo::TimeAgoMs(history, ~u64{ 0 }) == 0);
+	history.m_StartTicks -= 20000; // as if made twenty seconds ago
+	CHECK(undo::TimeAgoMs(history, 10000) >= 10000);
+	CHECK(undo::TimeAgoMs(history, 10000) <= undo::NowMs(history));
 }
 
 TEST_CASE("CoalescingMergesOneDragIntoOneStep")
@@ -488,6 +527,185 @@ TEST_CASE("CancellingAReopenedStepPutsItsMergedChangesBack")
 	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
 }
 
+// A later change of the step may overlap the one a cancelled edit wrote into: the data goes back to what the whole
+// step held, not to the older change alone.
+TEST_CASE("CancellingADragKeepsTheLaterChangesOfItsStep")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	std::vector<DragRow> rows(1);
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+	};
+	undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+	SetFirstByte(history, rows, 0, 1);
+	SetFirstByte(history, rows, 1, 2);
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+	SetFirstByte(history, rows, 0, 3);
+	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+	CHECK(rows[0].m_Bytes[0] == 2);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(rows[0].m_Bytes[0] == 0);
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(rows[0].m_Bytes[0] == 2);
+}
+
+TEST_CASE("CancelWithAnUnboundDomainChangesNothing")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	std::vector<DragRow> rows(1);
+	const undo::DomainBinding both[] =
+	{
+		undo::BindObject(&undo::OBJECT_FIELDS, counter),
+		{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+	};
+	undo::BeginStep(history, "Edit both");
+	SetValue(history, counter, 5, "Set");
+	SetFirstByte(history, rows, 0, 1);
+	const std::span<const undo::DomainBinding> onlyRows(both + 1, 1);
+	CHECK(undo::CancelStep(history, onlyRows) == undo::UndoError::UNBOUND_DOMAIN);
+	CHECK(counter.m_Value == 5);
+	CHECK(rows[0].m_Bytes[0] == 1);
+	CHECK(undo::IsStepOpen(history));
+	CHECK(history.m_Changes.size() == 2);
+	REQUIRE(undo::CancelStep(history, both) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 0);
+	CHECK(rows[0].m_Bytes[0] == 0);
+	CHECK(!undo::IsStepOpen(history));
+	CHECK(undo::StepCount(history) == 1);
+}
+
+// The older edit left new bytes that hold no whole element of the vector, so they cannot be applied again.
+TEST_CASE("CancelChecksTheKeptChangesBeforeItWritesAnything")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	undo_test::Material material;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, material, &MaterialType()) };
+	const reflect::FieldInfo* const layers = reflect::FindField(MaterialType(), "m_Layers");
+	REQUIRE(layers != nullptr);
+	undo::ChangeDesc desc;
+	desc.m_Domain = &undo::OBJECT_FIELDS;
+	desc.m_Encoding = undo::PayloadEncoding::VECTOR;
+	desc.m_Field = layers;
+	desc.m_Offset = layers->m_Offset;
+	constexpr u64 EDIT_KEY = 9;
+	const u8 partOfAnElement[3] = { 1, 2, 3 };
+	undo::BeginStep(history, "Edit", EDIT_KEY);
+	undo::RecordChange(history, desc, {}, partOfAnElement);
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+
+	material.m_Layers = { 7 };
+	undo::BeginStep(history, "Edit", EDIT_KEY);
+	undo::RecordChange(history, desc, {}, { reinterpret_cast<const u8*>(material.m_Layers.data()), sizeof(u32) });
+	CHECK(undo::CancelStep(history, bindings) == undo::UndoError::APPLY_FAILED);
+	REQUIRE(material.m_Layers.size() == 1);
+	CHECK(material.m_Layers[0] == 7u);
+	CHECK(undo::IsStepOpen(history));
+	REQUIRE(history.m_Changes.size() == 1);
+	CHECK(history.m_Changes[0].m_NewSize == sizeof(u32));
+	CHECK(undo::EndStep(history) == undo::UndoError::NONE);
+}
+
+TEST_CASE("ARowDragDoesNotMergeBackAcrossANewRow")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	std::vector<DragRow> rows(3);
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+	};
+	const std::vector<DragRow> start = rows;
+	std::vector<DragRow> next = rows;
+	next[0].m_Bytes[0] = 1;
+	DragTable(history, rows, next);
+	next.push_back({});
+	DragTable(history, rows, next);
+	next[0].m_Bytes[0] = 2;
+	DragTable(history, rows, next);
+	CHECK(undo::StepCount(history) == 2);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameTable(rows, start));
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameTable(rows, next));
+}
+
+TEST_CASE("ATableResizeDoesNotMergeBackAcrossARowEdit")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	std::vector<DragRow> rows(3);
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+	};
+	const std::vector<DragRow> start = rows;
+	std::vector<DragRow> next = rows;
+	next.push_back({});
+	DragTable(history, rows, next);
+	next[3].m_Bytes[0] = 1;
+	DragTable(history, rows, next);
+	next.pop_back();
+	DragTable(history, rows, next);
+	CHECK(undo::StepCount(history) == 2);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameTable(rows, start));
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameTable(rows, next));
+}
+
+// The reflected target holds strings, so a patch without its field would be refused.
+TEST_CASE("OverlappingPatchesOfAReflectedObjectStillUndo")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	undo_test::Material material;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, material, &MaterialType()) };
+	const reflect::FieldInfo* const weights = reflect::FindField(MaterialType(), "m_Weights");
+	const reflect::FieldInfo* const base = reflect::FindField(MaterialType(), "m_Base");
+	REQUIRE(weights != nullptr);
+	REQUIRE(base != nullptr);
+	const reflect::FieldInfo* const green = reflect::FindField(*base->m_Type, "g");
+	REQUIRE(green != nullptr);
+	// One frame of a drag: fills `size` bytes of the object at `offset`, inside `field`.
+	const auto drag = [&](const reflect::FieldInfo& field, u32 offset, u32 size, u8 value)
+	{
+		u8* const bytes = reinterpret_cast<u8*>(&material) + offset;
+		const std::vector<u8> oldBytes(bytes, bytes + size);
+		std::memset(bytes, value, size);
+		undo::ChangeDesc desc;
+		desc.m_Domain = &undo::OBJECT_FIELDS;
+		desc.m_Field = &field;
+		desc.m_Offset = offset;
+		undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+		undo::RecordChange(history, desc, oldBytes, { bytes, size });
+		undo::EndStep(history);
+	};
+	const undo_test::Material start = material;
+
+	SUBCASE("two ranges of one field become one patch of it")
+	{
+		drag(*weights, weights->m_Offset, 4, 0x11);
+		drag(*weights, weights->m_Offset + 2, 4, 0x22);
+		CHECK(history.m_Changes.back().m_Field == weights);
+		CHECK(history.m_Changes.back().m_NewSize == 6);
+	}
+
+	SUBCASE("ranges of two fields stay as they were recorded")
+	{
+		drag(*green, base->m_Offset + green->m_Offset, green->m_ElementSize, 0x11);
+		drag(*base, base->m_Offset, base->m_ElementSize, 0x22);
+		CHECK(history.m_Changes.back().m_Field == base);
+		CHECK(history.m_Changes.back().m_NewSize == base->m_ElementSize);
+	}
+
+	const undo_test::Material end = material;
+	CHECK(undo::StepCount(history) == 2);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameMaterial(material, start));
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameMaterial(material, end));
+}
+
 TEST_CASE("EmptyStepsAndCancelLeaveNoStep")
 {
 	undo::UndoHistory history = undo::CreateHistory();
@@ -546,6 +764,52 @@ TEST_CASE("SavedStateMakesModified")
 	undo::Undo(history, bindings);
 	CHECK(undo::IsModified(history));
 	undo::Redo(history, bindings);
+	CHECK(!undo::IsModified(history));
+}
+
+TEST_CASE("ASaveDuringAStepDoesNotCoverWhatChangesAfterIt")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	// Saved halfway through a step: what is recorded after that was not saved.
+	undo::BeginStep(history, "Two edits");
+	SetValue(history, counter, 1, "One");
+	undo::MarkSaved(history);
+	CHECK(!undo::IsModified(history));
+	SetValue(history, counter, 2, "Two");
+	CHECK(undo::IsModified(history));
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	CHECK(undo::IsModified(history));
+	// Saved with nothing recorded after it: the step is the saved state.
+	undo::BeginStep(history, "One edit");
+	SetValue(history, counter, 3, "Three");
+	undo::MarkSaved(history);
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	CHECK(!undo::IsModified(history));
+	// A cancel takes back what the save saw.
+	constexpr u64 DRAG_KEY = 4;
+	SetValue(history, counter, 4, "Drag", DRAG_KEY);
+	undo::BeginStep(history, "Drag", DRAG_KEY);
+	SetValue(history, counter, 5, "Drag");
+	undo::MarkSaved(history);
+	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 4);
+	CHECK(undo::IsModified(history));
+}
+
+TEST_CASE("ClearHistoryKeepsUnsavedDataModified")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	SetValue(history, counter, 1, "One");
+	undo::ClearHistory(history, bindings);
+	CHECK(undo::IsModified(history));
+	undo::ClearHistory(history, bindings);
+	CHECK(undo::IsModified(history));
+	undo::MarkSaved(history);
+	undo::ClearHistory(history, bindings);
 	CHECK(!undo::IsModified(history));
 }
 
@@ -671,6 +935,54 @@ TEST_CASE("PruneNeverDropsBelowTheCurrentState")
 	CHECK(undo::PruneHistory(history, bindings) == 1); // only the old root can go
 	CHECK((undo::StepCount(history) == 6 && history.m_Current == 0));
 	CHECK(undo::PruneHistory(history, bindings) == 0); // the current state is the root now: nothing more to drop
+}
+
+TEST_CASE("PruneKeepsTheUndoOfAnEditMadeAfterGoingBackToTheOldestState")
+{
+	undo::UndoHistory history = undo::CreateHistory(3);
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	for (i32 value = 1; value <= 4; ++value)
+	{
+		SetValue(history, counter, value, "old branch");
+	}
+	REQUIRE(undo::JumpToStep(history, bindings, 0) == undo::UndoError::NONE);
+	SetValue(history, counter, 99, "newest");
+
+	// The old branch (4 steps) does not fit beside the new edit: it goes, the state before the edit stays.
+	CHECK(undo::PruneHistory(history, bindings) == 4);
+	REQUIRE(undo::CanUndo(history));
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK((counter.m_Value == 0 && undo::StepCount(history) == 2));
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 99);
+}
+
+TEST_CASE("PruneDropsTheOldestBranchBesideTheNewestEditFirst")
+{
+	undo::UndoHistory history = undo::CreateHistory(4);
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	// Three branches from the root: steps 1-3 (oldest), steps 4-5, and step 6.
+	for (i32 value = 1; value <= 3; ++value)
+	{
+		SetValue(history, counter, value, "oldest");
+	}
+	REQUIRE(undo::JumpToStep(history, bindings, 0) == undo::UndoError::NONE);
+	SetValue(history, counter, 11, "newer");
+	SetValue(history, counter, 12, "newer");
+	REQUIRE(undo::JumpToStep(history, bindings, 0) == undo::UndoError::NONE);
+	SetValue(history, counter, 99, "newest");
+
+	CHECK(undo::PruneHistory(history, bindings) == 3);
+	REQUIRE((undo::StepCount(history) == 4 && history.m_Current == 3));
+	CHECK(undo::ChildCount(history, 0) == 2);
+	REQUIRE(undo::JumpToStep(history, bindings, 2) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 12);
+	REQUIRE(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 99);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 0);
 }
 
 TEST_CASE("RecordingKeepsWorkingAfterPrune")
@@ -819,6 +1131,30 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 		const std::span<const u8> prefix(bytes.data(), length);
 		CHECK(undo::ReadHistory(prefix, context, target) != undo::UndoFileStatus::OK);
 	}
+	// A shorter body under a checksum that matches it gets past the checksum: the parser's own bounds refuse it.
+	const std::size_t bodyBytes = bytes.size() - undo::UNDO_FILE_CHECKSUM_BYTES;
+	constexpr std::size_t MAGIC_AND_VERSION_BYTES = 2 * sizeof(u32);
+	for (std::size_t length = 0; length < bodyBytes; ++length)
+	{
+		CAPTURE(length);
+		damaged = bytes;
+		damaged.resize(length + undo::UNDO_FILE_CHECKSUM_BYTES);
+		SealUndoFile(damaged);
+		const undo::UndoFileStatus status = undo::ReadHistory(damaged, context, target);
+		CHECK(status != undo::UndoFileStatus::OK);
+		if (length >= MAGIC_AND_VERSION_BYTES)
+		{
+			const bool isRefusedByBounds =
+				status == undo::UndoFileStatus::TRUNCATED || status == undo::UndoFileStatus::MALFORMED;
+			CHECK(isRefusedByBounds);
+		}
+	}
+
+	// One payload byte short: only the bound of the payload arena can see it.
+	damaged = bytes;
+	damaged.resize(bytes.size() - 1);
+	SealUndoFile(damaged);
+	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::TRUNCATED);
 	// A parent that comes after its child breaks the order the walks rely on.
 	damaged = bytes;
 	const std::size_t headerBytes = 4 + 4 + 8 + 4 * 8; // magic, version, hash, and eight u32 counts and states
@@ -1046,15 +1382,30 @@ TEST_CASE("HistoryRowsAreBuiltAgainOnlyAfterAChange")
 
 TEST_CASE("HistoryMemoryGrowsWithTheEditNotTheData")
 {
+	constexpr u32 ROW_COUNT = 256; // a table far larger than one edit of it
+	constexpr u32 EDIT_COUNT = 1000;
+	constexpr u32 EDITED_BYTES = 4;
 	undo::UndoHistory history = undo::CreateHistory();
-	Counter counter;
-	for (i32 i = 0; i < 1000; ++i)
+	std::vector<DragRow> rows(ROW_COUNT);
+	for (u32 edit = 0; edit < EDIT_COUNT; ++edit)
 	{
-		SetValue(history, counter, i, "Set");
+		const std::vector<DragRow> before = rows;
+		// A value the row does not hold yet, so all the edited bytes differ.
+		std::memset(rows[edit % ROW_COUNT].m_Bytes, static_cast<int>(edit % 250 + 1), EDITED_BYTES);
+		undo::RecordRowsDiff
+		(
+			history,
+			&DRAG_ROWS,
+			0,
+			"rows",
+			std::span<const DragRow>(before),
+			std::span<const DragRow>(rows)
+		);
 	}
-	const u64 perStep = sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + 2 * sizeof(i32);
-	CHECK(undo::HistoryBytes(history) <= 1001 * perStep);
-	CHECK(history.m_Bytes.size() == 1000 * 2 * sizeof(i32));
+	const u64 perStep = sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + 2 * EDITED_BYTES;
+	CHECK(undo::StepCount(history) == EDIT_COUNT + 1);
+	CHECK(undo::HistoryBytes(history) <= (EDIT_COUNT + 1) * perStep);
+	CHECK(history.m_Bytes.size() == EDIT_COUNT * 2 * EDITED_BYTES);
 }
 
 TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
@@ -1161,6 +1512,62 @@ TEST_CASE("SavedHistoryRefusesAPayloadThatDoesNotSuitItsField")
 	CHECK(load(nullptr, undo::PayloadEncoding::VECTOR, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
 	// Whole elements, but of a type whose bytes cannot be copied.
 	CHECK(load(tags, undo::PayloadEncoding::VECTOR, sizeof(std::string)) == undo::UndoFileStatus::MALFORMED);
+}
+
+// A field that kept its place and name but changed its type must not take the old bytes.
+TEST_CASE("SavedHistoryRefusesAFieldOfAnotherType")
+{
+	const reflect::FieldInfo* const roughness = reflect::FindField(MaterialType(), "m_Roughness");
+	const reflect::FieldInfo* const layers = reflect::FindField(MaterialType(), "m_Layers");
+	REQUIRE(roughness != nullptr);
+	REQUIRE(layers != nullptr);
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context =
+	{
+		.m_Domains = domains,
+		.m_Registry = &TestRegistry(),
+		.m_DocumentHash = 9,
+	};
+	undo::UndoHistory history = undo::CreateHistory();
+	undo::ChangeDesc desc;
+	desc.m_Domain = &undo::OBJECT_FIELDS;
+	desc.m_Field = roughness;
+	desc.m_ValueType = roughness->m_Type;
+	const std::vector<u8> payload(sizeof(f32), u8{ 1 });
+	undo::RecordChange(history, desc, payload, payload);
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+	undo::UndoHistory loaded;
+	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+	// As a file written while the field had the other type names it.
+	history.m_Changes[0].m_ValueType = layers->m_Type;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::UNKNOWN_FIELD);
+}
+
+TEST_CASE("ALoadedStepIsNotReopenedAndItsBytePatchesHaveEqualSides")
+{
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 3 };
+	constexpr u64 DRAG_KEY = 6;
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	SetValue(history, counter, 1, "Drag", DRAG_KEY);
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+	undo::UndoHistory loaded;
+	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+	SetValue(loaded, counter, 2, "Drag", DRAG_KEY);
+	CHECK(undo::StepCount(loaded) == 3);
+
+	// Four old bytes and eight new ones: undo could not put back what redo writes.
+	undo::UndoHistory uneven = undo::CreateHistory();
+	undo::ChangeDesc desc;
+	desc.m_Domain = &undo::OBJECT_FIELDS;
+	const u8 payload[8] = {};
+	undo::RecordChange(uneven, desc, { payload, 4 }, { payload, 8 });
+	REQUIRE(undo::WriteHistory(uneven, context, bytes) == undo::UndoFileStatus::OK);
+	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::MALFORMED);
 }
 
 // A loaded change carries any offset and field, so the apply checks both against the object before it writes.

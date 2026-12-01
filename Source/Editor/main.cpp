@@ -52,6 +52,7 @@
 #include "Render/EditorPreview.h"
 #include "Render/RenderReflection.h"
 #include "Render/RenderSystems.h"
+#include "Ui/Canvas.h"
 #include "Ui/Theme.h"
 
 namespace
@@ -261,8 +262,9 @@ namespace
 
 	// Two-finger gestures: SDL's pinch event zooms (wheel notches) and the finger centre pans (middle button held), see Editor/TouchGestures.h.
 	// One finger stays with SDL's touch-to-mouse mapping (left button). While a gesture runs, SDL's synthesized mouse
-	// events are dropped so they do not fight the gesture. Returns true when the event was consumed.
-	bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io)
+	// events are dropped so they do not fight the gesture. A gesture takes back what the first finger was dragging on the
+	// canvas. Returns true when the event was consumed.
+	bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io, ui::CanvasState& canvas)
 	{
 		editor::TouchPhase phase = editor::TouchPhase::MOVE;
 		switch (event.type)
@@ -301,7 +303,8 @@ namespace
 		);
 		if (result.m_HasGestureStarted)
 		{
-			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); // drop the first finger's left drag
+			ui::RequestDragCancel(canvas); // a plain release would commit the first finger's drag
+			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 			io.AddMousePosEvent(result.m_CenterX, result.m_CenterY);
 			io.AddMouseButtonEvent(ImGuiMouseButton_Middle, true);
 		}
@@ -581,13 +584,20 @@ int main(int argc, char** argv)
 		if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
 		{
 			settingsPath = std::string(preferencesFolder) + "settings.json";
+			// Autosave files go beside the settings, a folder the user can write to. A demo drives itself: no files.
+			if (!options.m_Workspace.m_IsScripted)
+			{
+				SDL_Time startTime = 0; // stays 0 without a clock: the autosave names then repeat between runs
+				SDL_GetCurrentTime(&startTime);
+				editor::EnableAutosave(workspace, preferencesFolder, static_cast<u64>(SDL_NS_TO_MS(startTime)));
+			}
 			SDL_free(preferencesFolder);
-			editor::UserSettings userSettings = editor::ReadUserSettings(workspace.m_CanvasOptions);
+			editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
 			const editor::SettingsLoadStatus settingsStatus =
 				editor::LoadSettingsFile(registry, settingsPath.c_str(), userSettings);
 			if (settingsStatus == editor::SettingsLoadStatus::LOADED)
 			{
-				editor::ApplyUserSettings(userSettings, workspace.m_CanvasOptions);
+				editor::ApplyUserSettings(userSettings, workspace);
 			}
 			else if (settingsStatus == editor::SettingsLoadStatus::UNREADABLE)
 			{
@@ -624,13 +634,22 @@ int main(int argc, char** argv)
 		editor::FileRequest m_Request = editor::FileRequest::NONE;
 		u32 m_DocumentSerial = 0; // Workspace::m_DocumentSerial when the dialog was shown
 		std::string m_Path;
-	} fileDialog;
+		std::string m_Error; // why the last dialog failed, until it is logged
+	};
+	// On the heap: a dialog still showing at quit may answer after this function's locals are gone.
+	std::unique_ptr<FileDialogResult> fileDialogOwner = std::make_unique<FileDialogResult>();
+	FileDialogResult& fileDialog = *fileDialogOwner;
 	auto onFileChosen = [](void* userdata, const char* const* fileList, int)
 	{
 		FileDialogResult& result = *static_cast<FileDialogResult*>(userdata);
 		const std::lock_guard<std::mutex> lock(result.m_Mutex);
 		result.m_IsOpen = false;
-		if (fileList && fileList[0]) // null = error, empty list = cancelled
+		if (fileList == nullptr) // an error; an empty list is a cancel
+		{
+			const char* reason = SDL_GetError(); // SDL keeps the message per thread: it is read on this one
+			result.m_Error = reason[0] != '\0' ? reason : "no reason reported";
+		}
+		else if (fileList[0] != nullptr)
 		{
 			result.m_Path = fileList[0];
 			result.m_IsReady = true;
@@ -649,7 +668,7 @@ int main(int argc, char** argv)
 		SDL_Event event;
 		while (SDL_PollEvent(&event))
 		{
-			if (HandleTouch(touch, event, io))
+			if (HandleTouch(touch, event, io, workspace.m_Canvas))
 			{
 				continue; // consumed by a two-finger gesture
 			}
@@ -705,19 +724,25 @@ int main(int argc, char** argv)
 		}
 		if (workspace.m_FileRequest != editor::FileRequest::NONE)
 		{
-			const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
-			// One dialog at a time; an unread answer still needs the fields a new dialog would write over.
-			const editor::FileRequest request =
-				editor::TakeFileRequest(workspace, fileDialog.m_IsOpen || fileDialog.m_IsReady);
+			editor::FileRequest request = editor::FileRequest::NONE;
+			{
+				const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+				// One dialog at a time; an unread answer still needs the fields a new dialog would write over.
+				request = editor::TakeFileRequest(workspace, fileDialog.m_IsOpen || fileDialog.m_IsReady);
+				if (request != editor::FileRequest::NONE)
+				{
+					fileDialog.m_IsOpen = true;
+					fileDialog.m_Request = request;
+					fileDialog.m_DocumentSerial = workspace.m_DocumentSerial;
+				}
+			}
+			// Shown without the lock: SDL calls the callback from inside the call when it cannot show a dialog.
 			if (request != editor::FileRequest::NONE)
 			{
 				static const SDL_DialogFileFilter MATERIALX_FILTERS[] = { { "MaterialX (*.mtlx)", "mtlx" } };
 				static const SDL_DialogFileFilter DOCUMENT_FILTERS[] =
 				{ { "PrismLab document (*.prismdoc)",
 																		   editor::DOCUMENT_FILE_EXTENSION } };
-				fileDialog.m_IsOpen = true;
-				fileDialog.m_Request = request;
-				fileDialog.m_DocumentSerial = workspace.m_DocumentSerial;
 				switch (request)
 				{
 				case editor::FileRequest::IMPORT_MATERIALX:
@@ -739,8 +764,10 @@ int main(int argc, char** argv)
 			std::string chosenPath;
 			editor::FileRequest chosenRequest = editor::FileRequest::NONE;
 			u32 chosenDocumentSerial = 0;
+			std::string dialogError;
 			{
 				const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+				dialogError.swap(fileDialog.m_Error);
 				if (fileDialog.m_IsReady)
 				{
 					chosenPath = fileDialog.m_Path;
@@ -749,6 +776,19 @@ int main(int argc, char** argv)
 					fileDialog.m_IsReady = false;
 				}
 			}
+
+			if (!dialogError.empty())
+			{
+				CORE_LOG_ERROR("file dialog failed: %s", dialogError.c_str());
+				editor::LogToWorkspace
+				(
+					workspace,
+					editor::LogLevel::ERR,
+					"File dialog failed: %s",
+					dialogError.c_str()
+				);
+			}
+
 			if (chosenRequest == editor::FileRequest::IMPORT_MATERIALX)
 			{
 				if (editor::IsReplacementStillAllowed(workspace, editor::DiscardAction::IMPORT_MATERIALX))
@@ -846,6 +886,14 @@ int main(int argc, char** argv)
 					);
 				}
 			}
+			else
+			{
+				// Nothing to render, such as in an empty scene: the picture of an earlier frame must not stay.
+				slot.m_TextureId = 0;
+				slot.m_Width = 0;
+				slot.m_Height = 0;
+				slot.m_OverlayText[0] = '\0';
+			}
 		}
 		if (options.m_IsSelfTest)
 		{
@@ -875,7 +923,8 @@ int main(int argc, char** argv)
 				loggedView = view;
 			}
 		}
-		if (frameCount > TIMING_WARMUP_FRAMES)
+		// Collected for the report only: without it a long session would grow two samples a frame.
+		if (options.m_ShouldReportTiming && frameCount > TIMING_WARMUP_FRAMES)
 		{
 			canvasMillis.push_back(workspace.m_Canvas.m_Stats.m_CpuMilliseconds);
 			frameMillis.push_back(cpuMillis);
@@ -916,6 +965,15 @@ int main(int argc, char** argv)
 			(options.m_IsSelfTest && selftest.m_IsDone))
 		{
 			isRunning = false;
+		}
+	}
+
+	{
+		const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+		if (fileDialog.m_IsOpen)
+		{
+			// Never freed: SDL has no way to close the dialog, and its callback writes here whenever it is answered.
+			MARK_UNUSED(fileDialogOwner.release());
 		}
 	}
 
@@ -961,7 +1019,11 @@ int main(int argc, char** argv)
 	SDL_DestroyWindow(window);
 	if (!settingsPath.empty())
 	{
-		editor::SaveSettingsFile(registry, settingsPath.c_str(), editor::ReadUserSettings(workspace.m_CanvasOptions));
+		const editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
+		if (!editor::SaveSettingsFile(registry, settingsPath.c_str(), userSettings))
+		{
+			CORE_LOG_ERROR("settings not saved: %s", settingsPath.c_str());
+		}
 	}
 	SDL_Quit();
 	if (options.m_ZoneSummaryPath)
