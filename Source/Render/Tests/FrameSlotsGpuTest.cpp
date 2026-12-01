@@ -222,10 +222,12 @@ namespace
 int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
-	if (SDL_getenv(FRAME_SLOTS_ENVIRONMENT) != nullptr)
+	// The environment wins over a requested slot count (a whole run switched with it), and this program is about the
+	// requested count: it drops the variable from its own environment.
+	if (!SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), FRAME_SLOTS_ENVIRONMENT))
 	{
-		std::printf("SKIP: %s overrides the requested frame slot count\n", FRAME_SLOTS_ENVIRONMENT);
-		return gputest::EXIT_SKIPPED;
+		std::printf("FAIL: cannot drop %s from the environment: %s\n", FRAME_SLOTS_ENVIRONMENT, SDL_GetError());
+		return 1;
 	}
 	gputest::CommonOptions options;
 	for (int i = 1; i < argc; ++i)

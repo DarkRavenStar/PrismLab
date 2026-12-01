@@ -10,12 +10,18 @@
 
 namespace
 {
-	// Source of DirtyRows::m_TableId; 0 is never handed out, so a reader that read nothing matches no table.
-	std::atomic<u64> g_NextDirtyRowsTableId{ 1 };
+	// Source of the m_TableId of every table; 0 is never handed out, so a reader that read nothing matches no table.
+	std::atomic<u64> g_NextTableId{ 1 };
 }
 
 namespace render
 {
+// ------------------------------------------------------------------------------------------------ table identity
+	u64 NextTableId()
+	{
+		return g_NextTableId.fetch_add(1, std::memory_order_relaxed);
+	}
+
 // ------------------------------------------------------------------------------------------------ meshes
 	MeshTable CreateMeshTable(u32 capacity)
 	{
@@ -175,11 +181,6 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ dirty rows
-	u64 NextDirtyRowsTableId()
-	{
-		return g_NextDirtyRowsTableId.fetch_add(1, std::memory_order_relaxed);
-	}
-
 	void MarkDirty(DirtyRows& dirty, u32 row)
 	{
 		const u32 block = row / DIRTY_BLOCK_ROWS;
@@ -323,7 +324,8 @@ namespace render
 
 	void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal)
 	{
-		if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
+		// As in RemoveInstance: the generation says whether the row is free, a hidden row (mask 0) takes transforms.
+		if (row >= InstanceRowCount(table) || table.m_MeshGeneration[row] == 0)
 		{
 			return;
 		}
@@ -356,7 +358,7 @@ namespace render
 			for (; index < count && inChunk < CHUNK_ROWS; ++index)
 			{
 				const u32 row = rows[index];
-				if (row >= InstanceRowCount(table) || table.m_PassMask[row] == 0)
+				if (row >= InstanceRowCount(table) || table.m_MeshGeneration[row] == 0)
 				{
 					continue;
 				}

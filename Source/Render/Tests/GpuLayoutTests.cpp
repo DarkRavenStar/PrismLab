@@ -3,6 +3,7 @@
 // and the size against the HLSL layout, the type table carries the HLSL text (attribute HlslSource), and the build writes every
 // such text to GpuStructs.hlsli, which the shaders include. This test checks the tags exist and that no shader declares a hand
 // copy any more (host-free: no GPU, only the shader source files).
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <string>
@@ -48,6 +49,36 @@ namespace
 		return false;
 	}
 
+	// True when a table load of the bindless shader names a number as its offset: `, 16)` or `+ 48)`.
+	bool HasLiteralOffset(const std::string& text)
+	{
+		const char* const loads[] = { "LoadHeap(", "LoadHeapUint(", "LoadAddress(", "LoadAddressUint(" };
+		for (const char* load : loads)
+		{
+			for (size_t at = text.find(load); at != std::string::npos; at = text.find(load, at + 1))
+			{
+				const size_t lineEnd = std::min(text.find('\n', at), text.size());
+				const size_t comma = text.find(", ", at);
+				if (comma >= lineEnd)
+				{
+					continue;
+				}
+
+				const std::string offset = text.substr(comma + 2, lineEnd - comma - 2);
+				const bool startsWithNumber = !offset.empty() && std::isdigit(static_cast<unsigned char>(offset[0]));
+				const size_t plus = offset.find("+ ");
+				const bool addsNumber = plus != std::string::npos && plus + 2 < offset.size() &&
+					std::isdigit(static_cast<unsigned char>(offset[plus + 2])) &&
+					offset.find(" * BINDLESS_", plus) == std::string::npos;
+				if (startsWithNumber || addsNumber)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	struct GpuStructCase
 	{
 		const char* m_CppName; // reflected name
@@ -59,6 +90,18 @@ namespace
 	// The include the build writes next to the generated reflection (metagen --hlsl-header, Source/Render/CMakeLists.txt).
 	constexpr const char* GENERATED_STRUCTS_INCLUDE = "GpuStructs.hlsli";
 } // namespace
+
+// ForwardBindless.hlsl reads raw bytes: its offsets come from the include Renderer.cpp checks against the C++ structs,
+// so the shader must not state an offset or a row size of its own.
+TEST_CASE("BindlessShaderReadsTheTablesAtTheSharedOffsets")
+{
+	const std::string shaderText =
+		ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
+	REQUIRE(!shaderText.empty());
+	CHECK(shaderText.find("#include \"BindlessTableLayout.hlsli\"") != std::string::npos);
+	CHECK(!HasLiteralOffset(shaderText));
+	CHECK(shaderText.find("min(material, g_Push.materialCount - 1)") != std::string::npos);
+}
 
 TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 {

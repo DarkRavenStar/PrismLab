@@ -528,7 +528,8 @@ namespace render
 		}
 
 		// Appends one row to `rows` for the newest pass's range `range`. Only the newest pass may declare: its rows must stay
-		// contiguous (an older builder used after the next BeginPass would interleave them).
+		// contiguous (an older builder used after the next BeginPass would interleave them). Such a row is dropped and the
+		// pass is marked, in every build type, so that compile reports it.
 		template <typename Row>
 		void AppendPassRow(
 			const FrameGraphPassBuilder& builder,
@@ -537,12 +538,12 @@ namespace render
 			const Row& row
 		)
 		{
-			MARK_UNUSED(builder); // read only by the assert, which a Release build compiles out
-			CORE_ASSERT_MESSAGE
-			(
-				builder.m_PassIndex + 1 == builder.m_Graph->m_Passes.size(),
-				"frame graph: declare inside the pass's setup"
-			);
+			if (builder.m_PassIndex + 1 != builder.m_Graph->m_Passes.size())
+			{
+				builder.m_Graph->m_Passes[builder.m_PassIndex].m_HasLateDeclaration = true;
+				return;
+			}
+
 			if (range.m_Count == 0)
 			{
 				range.m_First = static_cast<u32>(rows.size());
@@ -1502,10 +1503,23 @@ namespace render
 			operationCount += 1 + writes.m_Count;
 		};
 
-		// 0. handles
+		// 0. declarations and handles
 		bool areHandlesValid = true;
 		for (const FrameGraphPassRecord& p : graph.m_Passes)
 		{
+			if (p.m_HasLateDeclaration)
+			{
+				AddDiagnostic
+				(
+					graph,
+					FrameGraphDiagnostic::Code::DECLARATION_OUTSIDE_SETUP,
+					p.m_Name,
+					"?",
+					"pass declared a resource after a later pass had begun: declare inside the pass's setup"
+				);
+				areHandlesValid = false;
+			}
+
 			collectReads(p);
 			collectWrites(p);
 			for (const core::Array<FrameGraphTexture>* list : { &reads, &writes })
@@ -1525,6 +1539,19 @@ namespace render
 						areHandlesValid = false;
 					}
 				}
+			}
+			// A default handle is not in the collected reads, and the copy's size comes from its source: check it here.
+			if (p.m_Type == FrameGraphPassType::COPY && !IsValid(p.m_ReadbackSource))
+			{
+				AddDiagnostic
+				(
+					graph,
+					FrameGraphDiagnostic::Code::INVALID_TEXTURE_HANDLE,
+					p.m_Name,
+					"?",
+					"copy pass has no texture to read back"
+				);
+				areHandlesValid = false;
 			}
 		}
 		const u32 bufferCount = static_cast<u32>(graph.m_Buffers.size());
@@ -1854,6 +1881,15 @@ namespace render
 			if (!p.m_IsCulled && p.m_Type == FrameGraphPassType::COPY && IsValid(p.m_ReadbackSource))
 			{
 				graph.m_Textures[p.m_ReadbackSource.m_Index].m_LastCompiledPass = lastCompiledPass;
+			}
+		}
+
+		// So does a texture marked as an output: its contents are wanted after the last pass.
+		for (FrameGraphTextureRecord& texture : graph.m_Textures)
+		{
+			if (texture.m_IsOutput && texture.m_FirstCompiledPass >= 0)
+			{
+				texture.m_LastCompiledPass = lastCompiledPass;
 			}
 		}
 

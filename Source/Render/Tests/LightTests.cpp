@@ -135,7 +135,7 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 	const core::Vec3 direction = core::Normalize({ -0.4f, -1.0f, -0.3f });
 	const ShadowFit fit = FitDirectionalShadow(direction, bounds, 1024);
 	REQUIRE(fit.m_Resolution == 1024);
-	CHECK(Near(fit.m_WorldUnitsPerTexel, 8.0f / 1024.0f));
+	CHECK(Near(fit.m_WorldUnitsPerTexel, 8.0f / 1023.0f));
 	// Sample points on the sphere: every one is inside x, y in [-1, 1] and depth in [0, 1].
 	const core::Vec3 axes[6] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
 	for (const core::Vec3& axis : axes)
@@ -155,6 +155,45 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 		core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius * 1.9f);
 	CHECK(caster.z >= 0.0f);
 	CHECK(Near(fit.m_DepthRange, bounds.m_Radius * (3.0f + SHADOW_DEPTH_MARGIN - 1.0f), 1e-3f));
+}
+
+TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
+{
+	// A coarse map and centres between texel borders: the snapped box must still hold the whole sphere.
+	const core::Vec3 direction = { 0.0f, -1.0f, 0.0f };
+	const u32 resolution = 8;
+	const f32 radius = 2.0f;
+	constexpr u32 CENTRE_COUNT = 16;
+	constexpr u32 RING_POINT_COUNT = 64;
+	constexpr f32 FULL_TURN = 6.28318531f;
+	for (u32 step = 0; step < CENTRE_COUNT; ++step)
+	{
+		const f32 offset = 0.077f * static_cast<f32>(step);
+		const core::Sphere bounds =
+		{
+			.m_Center = { offset, 0.0f, -1.3f * offset },
+			.m_Radius = radius,
+		};
+		const ShadowFit fit = FitDirectionalShadow(direction, bounds, resolution);
+		REQUIRE(fit.m_Resolution == resolution);
+		// The light looks straight down, so the silhouette of the sphere is its circle in the xz plane.
+		for (u32 point = 0; point < RING_POINT_COUNT; ++point)
+		{
+			const f32 angle = FULL_TURN * static_cast<f32>(point) / static_cast<f32>(RING_POINT_COUNT);
+			const core::Vec3 onRing =
+				bounds.m_Center + core::Vec3{ std::cos(angle) * radius, 0.0f, std::sin(angle) * radius };
+			const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, onRing);
+			CHECK(std::fabs(ndc.x) <= 1.0f + TOLERANCE);
+			CHECK(std::fabs(ndc.y) <= 1.0f + TOLERANCE);
+		}
+	}
+
+	const core::Sphere atOrigin =
+	{
+		.m_Center = {},
+		.m_Radius = radius,
+	};
+	CHECK(FitDirectionalShadow(direction, atOrigin, MIN_SHADOW_RESOLUTION - 1).m_Resolution == 0);
 }
 
 TEST_CASE("ShadowFitSnapsToWholeTexels")

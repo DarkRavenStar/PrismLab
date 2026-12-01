@@ -282,6 +282,23 @@ namespace render
 		return true;
 	}
 
+	void NoteParticleFrameEnd(ParticleSystem& system, bool isSubmitted)
+	{
+		if (system.m_IsFirstStepSubmitted || system.m_Tick == 0)
+		{
+			return;
+		}
+
+		if (isSubmitted)
+		{
+			system.m_IsFirstStepSubmitted = true;
+			return;
+		}
+
+		system.m_Tick = 0;
+		system.m_IsInitialized = false;
+	}
+
 	void DrawParticles(
 		ParticleSystem& system,
 		Device& device,

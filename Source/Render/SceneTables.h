@@ -23,6 +23,11 @@ namespace render
 	constexpr u32 MAX_MATERIALS = 65536;  // 16 bits of the sort key
 	constexpr u32 PIPELINE_OPAQUE = 0;
 
+// ------------------------------------------------------------------------------------------------ table identity
+	// A number no table had before, from one counter shared by all tables. A GPU mirror remembers it beside the version
+	// it copied: versions count the changes of one table and say nothing about another.
+	u64 NextTableId();
+
 // Which passes draw an instance: a bit per PassType in InstanceTable::m_PassMask.
 	enum class PassType : u8
 	{
@@ -70,6 +75,7 @@ namespace render
 
 	struct MeshTable
 	{
+		u64 m_TableId = NextTableId(); // a table rebuilt or swapped in takes another one
 		core::HandlePool<MeshRecord> m_Pool;
 		std::vector<Vertex>
 			m_Vertices; // all meshes, back to back; ranges of removed meshes are holes listed in m_FreeVertices
@@ -110,6 +116,7 @@ namespace render
 
 	struct MaterialTable
 	{
+		u64 m_TableId = NextTableId();
 		core::HandlePool<MaterialRecord> m_Pool;
 		u32 m_Version = 0; // bumped on every add / change: the GPU copy is re-uploaded whole (materials are few)
 	};
@@ -120,9 +127,6 @@ namespace render
 	void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record);
 
 	// ------------------------------------------------------------------------------------------------ dirty rows
-	// A number no table had before, from one counter shared by all tables.
-	u64 NextDirtyRowsTableId();
-
 	// Why versions and not dirty bits: several readers (GPU mirrors of one table, each in its own renderer) must each see every
 	// change. A reader that cleared shared bits would hide the changes from the others, so each reader keeps the version it has
 	// seen and the table is never cleared by a reader. One reader costs one counter step per read.
@@ -130,7 +134,7 @@ namespace render
 	{
 		// Names this table's lifetime: a table rebuilt at the same address (`rows = DirtyRows{}`) takes a new one, so no
 		// reader of the earlier table counts as a reader of this one, even after another reader moved the version on.
-		u64 m_TableId = NextDirtyRowsTableId();
+		u64 m_TableId = NextTableId();
 		// Per block of DIRTY_BLOCK_ROWS rows: the m_Version at which a row of the block last changed (0 = no change pending).
 		std::vector<u64> m_BlockVersions;
 		u64 m_Version = 1; // stamped by MarkDirty; MarkDirtyRowsSeen moves it on, so later changes carry a higher version
@@ -196,7 +200,8 @@ namespace render
 	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc);
 	void RemoveInstance(InstanceTable& table, u32 row);
 	// Skips a row that is out of range or free, and a row whose mesh was removed (stale handle): the row keeps its old
-	// transform and bounds. A row index carries no generation, so a row that was freed and handed out again is written.
+	// transform and bounds. A hidden row (pass mask 0) is written, so it is in place when it is shown again. A row index
+	// carries no generation, so a row that was freed and handed out again is written.
 	void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal);
 	// The same for `count` rows at once: rows[i] gets worldFromLocal[i]. Same result as `count` SetTransform calls (the same
 	// rows are skipped); the bounds of up to 64 rows are computed together with core::TransformSpheres.

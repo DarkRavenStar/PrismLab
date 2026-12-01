@@ -203,6 +203,8 @@ namespace render
 		FrameGraphRange m_StorageReadTextures; // rows of m_PassStorageReadTextures
 		FrameGraphRange m_StorageWriteTextures; // rows of m_PassStorageWriteTextures
 		bool m_HasSideEffect = false;
+		// A builder of this pass was used after a later pass began: the row was dropped and compile fails.
+		bool m_HasLateDeclaration = false;
 		FrameGraphPrepareFunction m_Prepare = nullptr; // null = the pass has no CPU work before recording
 		void* m_PrepareData = nullptr;
 		FrameGraphExecuteFunction m_Execute = nullptr;
@@ -221,6 +223,7 @@ namespace render
 			INVALID_TEXTURE_HANDLE, // a handle that does not belong to this frame's graph
 			INVALID_BUFFER_HANDLE, // the same for a buffer
 			OUT_OF_MEMORY, // the frame allocator passed to CompileFrameGraph ran out
+			DECLARATION_OUTSIDE_SETUP, // a pass declared a resource after a later pass had begun
 		};
 		Code m_Code = Code::READ_BEFORE_WRITE;
 		// All three point into the graph's storage (or at a literal): a diagnostic is a plain row, valid until ResetFrameGraph.

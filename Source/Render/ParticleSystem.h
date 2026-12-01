@@ -38,6 +38,7 @@ namespace render
 		BufferHandle m_DrawArguments;
 		BufferHandle m_QuadIndices;
 		bool m_IsInitialized = false; // a RecordParticles recorded the quad upload and every kernel: the draw may run
+		bool m_IsFirstStepSubmitted = false; // the frame that recorded the tick 0 clear reached the GPU
 		u32 m_Tick = 0; // steps recorded in full: the simulation clears the particles at tick 0
 		std::vector<u8> m_CounterReadback; // the live count of the last submitted frame (4 bytes) once EndFrame has run
 	};
@@ -50,6 +51,11 @@ namespace render
 	// Records the three compute passes for a step of `seconds`; needs BeginFrame and must run outside a render pass. Also uploads
 	// the clear state and the quad index buffer the first time. `readbackCount` queues the live-count readback.
 	bool RecordParticles(ParticleSystem& system, f32 timeStep, bool readsBackLiveCount);
+
+	// Tells the system what EndFrame returned for a frame that may have recorded a step (RenderScene does it; a caller of
+	// RecordParticles calls it after its own EndFrame). Until one such frame was submitted, a failed one makes the next
+	// step the first again: the clear and the quad upload recorded in it never ran.
+	void NoteParticleFrameEnd(ParticleSystem& system, bool isSubmitted);
 
 	// Draws the live particles inside a render pass of the forward target (indirect, one command). `right` and `up` are the
 	// camera's axes in world space.

@@ -3,6 +3,7 @@
 #include "Renderer.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -12,6 +13,7 @@
 #include "BufferGrowth.h"
 #include "ParticleSystem.h"
 #include "ShaderBlobs.h"
+#include "Shaders/BindlessTableLayout.hlsli"
 
 #include "Core/Log.h"
 #include "Profile/Profile.h"
@@ -30,6 +32,23 @@ namespace render
 			f32 m_AmbientColor[4];
 		};
 		static_assert(sizeof(FrameConstants) == 128);
+
+// ForwardBindless.hlsl reads the three tables as raw bytes at the offsets of BindlessTableLayout.hlsli.
+		static_assert(sizeof(InstanceGpu) == BINDLESS_INSTANCE_BYTES);
+		static_assert(offsetof(InstanceGpu, m_Row0) == BINDLESS_INSTANCE_ROW0_OFFSET);
+		static_assert(offsetof(InstanceGpu, m_Row1) == BINDLESS_INSTANCE_ROW1_OFFSET);
+		static_assert(offsetof(InstanceGpu, m_Row2) == BINDLESS_INSTANCE_ROW2_OFFSET);
+		static_assert(offsetof(InstanceGpu, m_Material) == BINDLESS_INSTANCE_MATERIAL_OFFSET);
+		static_assert(sizeof(MaterialGpu) == BINDLESS_MATERIAL_BYTES);
+		static_assert(offsetof(MaterialGpu, m_BaseColorMetallic) == BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
+		static_assert(offsetof(MaterialGpu, m_RoughnessPadding) == BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+		static_assert(sizeof(FrameConstants) == BINDLESS_FRAME_BYTES);
+		static_assert(offsetof(FrameConstants, m_ViewProjection) == BINDLESS_FRAME_VIEW_PROJECTION_OFFSET);
+		static_assert(sizeof(core::Mat4) == 4 * BINDLESS_MATRIX_ROW_BYTES);
+		static_assert(offsetof(FrameConstants, m_CameraPosition) == BINDLESS_FRAME_CAMERA_POSITION_OFFSET);
+		static_assert(offsetof(FrameConstants, m_LightDirection) == BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET);
+		static_assert(offsetof(FrameConstants, m_LightColor) == BINDLESS_FRAME_LIGHT_COLOR_OFFSET);
+		static_assert(offsetof(FrameConstants, m_AmbientColor) == BINDLESS_FRAME_AMBIENT_COLOR_OFFSET);
 
 		constexpr u32 MIN_BUFFER_BYTES = 256;  // SDL does not accept empty buffers
 		constexpr u32 VERTEX_STRIDE = sizeof(Vertex);
@@ -63,7 +82,7 @@ namespace render
 			u32 m_InstanceBuffer = 0;
 			u32 m_MaterialBuffer = 0;
 			u32 m_FrameBuffer = 0;
-			u32 m_Padding = 0;
+			u32 m_MaterialCount = 1; // rows of the material table, at least 1: the pixel shader clamps the id to it
 		};
 		static_assert(sizeof(BindlessPushConstants) == 40);
 
@@ -417,6 +436,19 @@ namespace render
 			// Sizes in u64 and growth through GrowBuffer (BufferGrowth.h): a table whose buffer cannot be grown is not uploaded
 			// (its version stays, so the next frame tries again) and the frame ends without drawing, instead of copying into a
 			// buffer that does not exist.
+			// Another table than the one copied last (a new scene): its versions mean nothing here, upload it whole.
+			if (renderer.m_MeshTableId != meshes.m_TableId)
+			{
+				renderer.m_MeshTableId = meshes.m_TableId;
+				renderer.m_GeometryVersion = NO_GEOMETRY_VERSION;
+			}
+
+			if (renderer.m_MaterialTableId != materials.m_TableId)
+			{
+				renderer.m_MaterialTableId = materials.m_TableId;
+				renderer.m_MaterialVersion = NO_MATERIAL_VERSION;
+			}
+
 			if (renderer.m_GeometryVersion != meshes.m_GeometryVersion)
 			{
 				const u64 vertexCount = meshes.m_Vertices.size();
@@ -806,8 +838,19 @@ namespace render
 				FlushUploads(device); // the tables must be on the GPU before the passes below read them
 			}
 		);
+		// The particle system owns these buffers. The graph knows them so that it orders the simulation's writes before the
+		// forward pass's draw reads them. The quad indices are not listed: their upload brings its own barriers.
+		FrameGraphBuffer particlesBuffer;
+		FrameGraphBuffer particleIndicesBuffer;
+		FrameGraphBuffer particleCounterBuffer;
+		FrameGraphBuffer particleArgumentsBuffer;
 		if (renderer.m_Particles != nullptr)
 		{
+			const ParticleSystem& particles = *renderer.m_Particles;
+			particlesBuffer = importBuffer("Particles", particles.m_Particles, true);
+			particleIndicesBuffer = importBuffer("ParticlesAlive", particles.m_LiveIndices, true);
+			particleCounterBuffer = importBuffer("ParticlesCounter", particles.m_Counter, true);
+			particleArgumentsBuffer = importBuffer("ParticlesArgs", particles.m_DrawArguments, true);
 			AddPass
 			(
 				graph,
@@ -815,8 +858,12 @@ namespace render
 				[&](FrameGraphPassBuilder& builder)
 				{
 					SetPassType(builder, FrameGraphPassType::COMPUTE);
-					MarkSideEffect(builder
-					); // the system owns its buffers: no graph edges, but it must run before the draw
+					for (const FrameGraphBuffer output :
+						 { particlesBuffer, particleIndicesBuffer, particleCounterBuffer, particleArgumentsBuffer })
+					{
+						writeIf(builder, output);
+					}
+					MarkSideEffect(builder); // the counter is read back even when no pass draws the particles
 				},
 				[&](const FrameGraphPassContext&)
 				{
@@ -859,6 +906,7 @@ namespace render
 				push.m_InstanceBuffer = GetBindlessIndex(device, renderer.m_Instances);
 				push.m_MaterialBuffer = GetBindlessIndex(device, renderer.m_Materials);
 				push.m_FrameBuffer = GetBindlessIndex(device, renderer.m_FrameData);
+				push.m_MaterialCount = static_cast<u32>(std::max<size_t>(renderer.m_MaterialStaging.size(), 1));
 				PushConstants(device, &push, sizeof push);
 			}
 			else
@@ -970,6 +1018,14 @@ namespace render
 						 { instancesBuffer, materialsBuffer, verticesBuffer, indicesBuffer, frameDataBuffer })
 					{
 						readIf(builder, input);
+					}
+					if (drawsParticles)
+					{
+						for (const FrameGraphBuffer input :
+							 { particlesBuffer, particleIndicesBuffer, particleArgumentsBuffer })
+						{
+							readIf(builder, input);
+						}
 					}
 					if (phaseSet >= 0)
 					{
@@ -1234,7 +1290,13 @@ namespace render
 		stats.m_RenderPasses = graph.m_Stats.m_RenderPassCount;
 		stats.m_ComputePasses = graph.m_Stats.m_ComputePassCount;
 		stats.m_AttachmentBytes = graph.m_Stats.m_AttachmentBytes;
-		const bool ok = EndFrame(device, executed.m_ReadbackTexture, readback) && executed.m_Ok;
+		const bool isSubmitted = EndFrame(device, executed.m_ReadbackTexture, readback);
+		if (renderer.m_Particles != nullptr)
+		{
+			NoteParticleFrameEnd(*renderer.m_Particles, isSubmitted);
+		}
+
+		const bool ok = isSubmitted && executed.m_Ok;
 		if (usesGpuCulling && renderer.m_StateReadback.size() >= stateBytes)
 		{
 			// The counters of this frame (EndFrame has waited for the GPU): drawn instances, draw calls and triangles over the phases.

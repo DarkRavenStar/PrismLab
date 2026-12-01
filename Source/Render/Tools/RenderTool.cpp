@@ -64,6 +64,11 @@
 #include "Render/StressScene.h"
 #include "Render/Tangents.h"
 
+// 1 in a build whose shader step may not skip (Tests/CMakeLists.txt): missing shaders are then a failure, not a skip.
+#ifndef PRISMLAB_HAS_SHADER_BLOBS
+#define PRISMLAB_HAS_SHADER_BLOBS 0
+#endif
+
 using namespace render;
 
 namespace
@@ -82,7 +87,7 @@ namespace
 	constexpr u32 TOOL_WORKER_COUNT = 2; // workers of the tool's own job system
 	constexpr u32 BENCH_WARMUP_FRAMES = 3;
 	constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f; // radians; the visible set changes a little every frame
-	constexpr u32 VIEWER_BENCH_MAX_INSTANCES = 1000000; // above this --instances is a mistake (a negative number, say)
+	constexpr u32 MAX_INSTANCE_COUNT = 1000000; // the largest scene --instances may ask for
 
 	struct FormatOptions
 	{
@@ -120,6 +125,7 @@ namespace
 		u32 m_Size = 256;
 		u32 m_InstanceCount = 10000;
 		bool m_HasInstanceCount = false; // --instances was given (the viewer benchmark keeps the model's own otherwise)
+		bool m_HasBadInstanceCount = false; // --instances was not a number from 0 to MAX_INSTANCE_COUNT
 		u32 m_MeshCount = 0;
 		u32 m_FrameCount = 60;
 		u32 m_Width = 1280;
@@ -144,6 +150,20 @@ namespace
 			}
 		}
 		return MeshShape::SPHERE;
+	}
+
+	// The value of --instances: a whole number from 0 to MAX_INSTANCE_COUNT. False for anything else, which leaves `count`.
+	bool ParseInstanceCount(const char* text, u32& count)
+	{
+		char* end = nullptr;
+		const long long value = std::strtoll(text, &end, 10);
+		if (end == text || *end != 0 || value < 0 || value > static_cast<long long>(MAX_INSTANCE_COUNT))
+		{
+			return false;
+		}
+
+		count = static_cast<u32>(value);
+		return true;
 	}
 
 	FormatOptions ParseOptions(int argc, char** argv)
@@ -285,7 +305,7 @@ namespace
 			}
 			else if (arg == "--instances" && hasValue)
 			{
-				options.m_InstanceCount = static_cast<u32>(std::atoi(argv[++i]));
+				options.m_HasBadInstanceCount |= !ParseInstanceCount(argv[++i], options.m_InstanceCount);
 				options.m_HasInstanceCount = true;
 			}
 			else if (arg == "--frames" && hasValue)
@@ -372,20 +392,42 @@ namespace
 		return true;
 	}
 
-	// Planned barriers (PRISMLAB_PLANNED_BARRIERS=1, the *_planned golden tests): the run fails when a planned transition's layout
-	// disagreed with the layout the backend tracked (the picture may still be right, because the backend corrects it).
-	bool ArePlannedLayoutsConsistent(const Device& device)
+	// The verdict on a run that rendered, taken before the device is destroyed. It fails when the validation layer
+	// reported anything (PRISMLAB_VULKAN_VALIDATION=1) or, with planned barriers (PRISMLAB_PLANNED_BARRIERS=1), when a
+	// planned transition's layout disagreed with the one the backend tracked. The picture may still be right then.
+	bool IsDeviceRunClean(const Device& device)
 	{
-		if (device.m_PlannedLayoutMismatchCount == 0)
+		bool isClean = true;
+		if (device.m_PlannedLayoutMismatchCount != 0)
 		{
-			return true;
+			std::printf
+			(
+				"FAIL: %u planned transition layout(s) disagreed with the backend\n",
+				device.m_PlannedLayoutMismatchCount
+			);
+			isClean = false;
 		}
-		std::printf
-		(
-			"FAIL: %u planned transition layout(s) disagreed with the backend\n",
-			device.m_PlannedLayoutMismatchCount
-		);
-		return false;
+
+		const u32 validationMessageCount = GetValidationMessageCount(device);
+		if (validationMessageCount != 0)
+		{
+			std::printf("FAIL: the validation layer reported %u message(s)\n", validationMessageCount);
+			isClean = false;
+		}
+		return isClean;
+	}
+
+	// The exit code when the shaders cannot be loaded. A build that requires them (PRISMLAB_HAS_SHADER_BLOBS) has them, so
+	// there it is a failure; elsewhere (no DXC) the run is skipped.
+	int ReportMissingShaders()
+	{
+#if PRISMLAB_HAS_SHADER_BLOBS
+		std::printf("FAIL: shaders not loaded, although this build compiles them\n");
+		return 1;
+#else
+		std::printf("SKIP: shaders not compiled (DXC missing?)\n");
+		return EXIT_SKIPPED;
+#endif
 	}
 
 	// Opens the device and loads the shaders; returns EXIT_SKIPPED-compatible failure codes.
@@ -416,8 +458,7 @@ namespace
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs))
 		{
 			DestroyDevice(device);
-			std::printf("SKIP: shaders not compiled (DXC missing?)\n");
-			return EXIT_SKIPPED;
+			return ReportMissingShaders();
 		}
 		if (IsUsingPlannedBarriers(device))
 		{
@@ -488,7 +529,8 @@ namespace
 		SetPreviewMaterial(preview, options.m_Material);
 		SetPreviewYaw(preview, GOLDEN_YAW);
 		std::vector<u8> rgba;
-		const bool ok = RenderPreview(preview, rgba) && SavePng(outputPath, rgba, options.m_Size, options.m_Size);
+		const bool ok = RenderPreview(preview, rgba) && SavePng(outputPath, rgba, options.m_Size, options.m_Size) &&
+			IsDeviceRunClean(device);
 		if (options.m_PrintFrameGraph)
 		{
 			std::printf("%s", DescribeFrameGraph(preview.m_Renderer.m_FrameGraph).c_str());
@@ -615,7 +657,7 @@ namespace
 			static_cast<unsigned long long>(EXPECTED_ATTACHMENT_BYTES),
 			planOk ? "ok" : "FAIL"
 		);
-		if (!planOk || !ArePlannedLayoutsConsistent(device))
+		if (!planOk || !IsDeviceRunClean(device))
 		{
 			DestroyDevice(device);
 			return 1;
@@ -819,9 +861,8 @@ namespace
 				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
 			))
 		{
-			std::printf("SKIP: viewer shaders not compiled (DXC missing?)\n");
 			DestroyDevice(device);
-			return EXIT_SKIPPED;
+			return ReportMissingShaders();
 		}
 		// The app owns the job system: image decoding and mip generation of the model run on it.
 		jobs::JobSystem jobSystem({ .m_WorkerThreadCount = VIEWER_WORKER_THREADS });
@@ -902,7 +943,7 @@ namespace
 		const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) &&
 			(benchmark != nullptr ? RenderViewerBenchFrames(options, viewer, view, rgba, *benchmark)
 								  : ViewerRender(viewer, view, &rgba)) &&
-			ArePlannedLayoutsConsistent(device);
+			IsDeviceRunClean(device);
 		backend = GetBackendName(device);
 		DestroyModelViewer(viewer);
 		DestroyDevice(device);
@@ -1119,11 +1160,6 @@ namespace
 
 	int RunViewerBench(const FormatOptions& options)
 	{
-		if (options.m_HasInstanceCount && options.m_InstanceCount > VIEWER_BENCH_MAX_INSTANCES)
-		{
-			std::fprintf(stderr, "prismlab_render: --instances is at most %u here\n", VIEWER_BENCH_MAX_INSTANCES);
-			return 2;
-		}
 		std::vector<u8> rgba;
 		std::string backend;
 		ViewerBenchRun run;
@@ -1545,6 +1581,7 @@ namespace
 			DestroyParticles(particles);
 			renderer.m_Particles = nullptr;
 		}
+		ok = IsDeviceRunClean(device) && ok;
 		DestroyRenderer(renderer);
 		DestroyStressScene(scene);
 		DestroyDevice(device);
@@ -1555,6 +1592,12 @@ namespace
 int RunTool(int argc, char** argv)
 {
 	const FormatOptions options = ParseOptions(argc, argv);
+	if (options.m_HasBadInstanceCount)
+	{
+		std::fprintf(stderr, "prismlab_render: --instances must be a number from 0 to %u\n", MAX_INSTANCE_COUNT);
+		return 2;
+	}
+
 	if (options.m_MeshCount > MAX_MESHES)
 	{
 		std::fprintf(stderr, "prismlab_render: --meshes must be at most %u\n", MAX_MESHES);

@@ -27,6 +27,7 @@ namespace render
 	constexpr f32 DEFAULT_SPOT_OUTER_CONE = 0.78539816f; // glTF default: pi / 4
 	constexpr f32 DEFAULT_SPOT_INNER_CONE = 0.0f; // glTF default
 	constexpr u32 DEFAULT_SHADOW_RESOLUTION = 2048;
+	constexpr u32 MIN_SHADOW_RESOLUTION = 2; // one texel of the map is the room the centre snapping needs
 	constexpr f32 MIN_CONE_COSINE_RANGE =
 		0.001f; // KHR_lights_punctual reference: keeps 1 / (cos inner - cos outer) finite
 	constexpr f32 MIN_LIGHT_DISTANCE =
@@ -159,6 +160,7 @@ namespace render
 	// ------------------------------------------------------------------------------------------------ shadow map
 	// A directional light's orthographic shadow map around a bounding sphere. The texel size is fixed by the sphere radius and the
 	// resolution; the centre is snapped to whole texels in light space, so a moving or rotating camera never makes edges shimmer.
+	// The box is one texel wider than the sphere, so the whole sphere stays inside it wherever the centre falls in its texel.
 	struct ShadowFit
 	{
 		core::Mat4
@@ -167,6 +169,7 @@ namespace render
 		f32 m_DepthRange = 0.0f; // world distance from the near to the far plane (converts a depth bias to metres)
 		u32 m_Resolution = 0;
 	};
-	// `direction` is the way the light travels. Returns a zero ShadowFit (m_Resolution 0) for a zero direction, radius or resolution.
+	// `direction` is the way the light travels. Returns a zero ShadowFit (m_Resolution 0) for a zero direction or radius, or a
+	// resolution below MIN_SHADOW_RESOLUTION.
 	ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds, u32 resolution);
 } // namespace render

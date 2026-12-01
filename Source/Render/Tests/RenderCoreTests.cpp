@@ -310,6 +310,47 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 	DestroyMeshTable(meshes);
 }
 
+TEST_CASE("AHiddenRowTakesNewTransforms")
+{
+	constexpr f32 MOVED_X = 5.0f;
+	MeshTable meshes = CreateMeshTable(2);
+	const MeshHandle mesh = AddMesh(meshes, MakeMesh(MeshShape::CUBE));
+	MaterialTable materials = CreateMaterialTable(2);
+	const MaterialHandle material = AddMaterial(materials, {});
+	InstanceTable instances;
+	const InstanceDesc hiddenDesc =
+	{
+		.m_Mesh = mesh,
+		.m_Material = material,
+		.m_WorldFromLocal = core::Affine{},
+		.m_PassMask = 0,
+	};
+	const u32 rows[2] =
+	{
+		AddInstance(instances, meshes, hiddenDesc),
+		AddInstance(instances, meshes, hiddenDesc),
+	};
+	const f32 boundsX = instances.m_BoundsX[rows[0]];
+
+	// One row through each of the two writers.
+	const core::Affine moved = core::MakeAffine({ MOVED_X, 0.0f, 0.0f }, 0.0f, 1.0f);
+	SetTransform(instances, meshes, rows[0], moved);
+	SetTransforms(instances, meshes, &rows[1], &moved, 1);
+	for (const u32 row : rows)
+	{
+		CHECK(instances.m_WorldFromLocal[row].m_Values[3] == MOVED_X);
+		CHECK(std::fabs(instances.m_BoundsX[row] - (boundsX + MOVED_X)) < 1e-4f);
+		CHECK(instances.m_PassMask[row] == 0);
+	}
+
+	// A freed row is still left alone.
+	RemoveInstance(instances, rows[0]);
+	SetTransform(instances, meshes, rows[0], core::Affine{});
+	CHECK(instances.m_WorldFromLocal[rows[0]].m_Values[3] == MOVED_X);
+	DestroyMaterialTable(materials);
+	DestroyMeshTable(meshes);
+}
+
 TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 {
 	MeshTable meshes = CreateMeshTable(4);

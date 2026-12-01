@@ -153,6 +153,14 @@ VertexOutput VSModel(VertexInput input)
     return output;
 }
 
+// The tangent space direction a normal map stores, with its scale applied (not normalized). Maps keep x and y only, so z
+// is rebuilt from the sample as stored and the scale stretches x and y afterwards, as glTF's normalTexture.scale does.
+float3 TangentSpaceNormal(float2 tangentSample, float scale)
+{
+    const float z = sqrt(saturate(1.0 - dot(tangentSample, tangentSample)));
+    return float3(tangentSample * scale, z);
+}
+
 // Surface normal with the normal map applied; the tangent frame comes from screen-space derivatives of position and uv, so
 // the vertex format needs no tangents (glTF says to do this when a file has none).
 float3 PerturbedNormal(float3 geometricNormal, float3 worldPosition, float2 uv, bool isBackFacing, float2 tangentSample, float scale)
@@ -177,7 +185,7 @@ float3 PerturbedNormal(float3 geometricNormal, float3 worldPosition, float2 uv, 
         tangent = -tangent;
         bitangent = -bitangent;
     }
-    const float3 local = float3(tangentSample * scale, sqrt(saturate(1.0 - dot(tangentSample * scale, tangentSample * scale))));
+    const float3 local = TangentSpaceNormal(tangentSample, scale);
     return normalize(tangent * local.x + bitangent * local.y + geometricNormal * local.z);
 }
 
@@ -189,8 +197,7 @@ float3 PerturbedNormalFromTangent(float3 geometricNormal, float4 worldTangent, b
     const float3 tangent = normalize(worldTangent.xyz - geometricNormal * dot(geometricNormal, worldTangent.xyz));
     const float3 bitangent = cross(geometricNormal, tangent) * worldTangent.w;
     const float3 frameTangent = isBackFacing ? -tangent : tangent;
-    const float2 xy = tangentSample * scale;
-    const float3 local = float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
+    const float3 local = TangentSpaceNormal(tangentSample, scale);
     return normalize(frameTangent * local.x + bitangent * local.y + geometricNormal * local.z);
 }
 

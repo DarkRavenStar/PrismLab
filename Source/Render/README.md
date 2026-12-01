@@ -617,7 +617,7 @@ So glTF materials, which use `Pbr.hlsl`, get the same result as compiled materia
   `--light sun` adds a directional light of the same direction and illuminance on top, for sharp shading and shadows.
 - **Shadows.** The first enabled directional light with `m_CastsShadow` renders a depth-only `Shadow` frame graph pass.
   Its target is an imported D32F texture of `ShadowSettings::m_Resolution`, 2048 by default, and the `Viewer` pass samples it.
-  `FitDirectionalShadow` fits an orthographic box to the model's bounding sphere and snaps its centre to whole texels.
+  `FitDirectionalShadow` fits an orthographic box to the model's bounding sphere, one texel wider than the sphere, and snaps its centre to whole texels.
   So the map does not shimmer when the camera or the model moves.
   The pixel shader moves the receiver along its normal, less where the surface faces the light.
   It subtracts a constant depth bias and averages the comparisons with a `(2r+1)^2` box of texels (PCF).

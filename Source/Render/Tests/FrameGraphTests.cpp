@@ -653,6 +653,103 @@ TEST_CASE("AReadbackSourceIsNeverAliasedByALaterPass")
 	CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
 }
 
+TEST_CASE("AnOutputTransientIsNeverAliasedByALaterPass")
+{
+	// An output is wanted after the last pass: a later transient of the same size and format must not take over its slot.
+	FrameGraph graph;
+	FrameGraphPool pool;
+	ResetFrameGraph(graph);
+	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+	MarkOutput(graph, target);
+	FrameGraphTexture kept;
+	FrameGraphTexture later;
+	AddPass
+	(
+		graph,
+		"Draw",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			kept = CreateTransientTexture(builder, MakeTextureDesc("Kept"));
+			WriteColorAttachment(builder, kept, { .m_HasClear = true });
+		},
+		[](const FrameGraphPassContext&)
+		{
+		}
+	);
+	MarkOutput(graph, kept);
+	AddPass
+	(
+		graph,
+		"Later",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			later = CreateTransientTexture(builder, MakeTextureDesc("Later"));
+			WriteColorAttachment(builder, later, { .m_HasClear = true });
+		},
+		[](const FrameGraphPassContext&)
+		{
+		}
+	);
+	AddPass
+	(
+		graph,
+		"Final",
+		[&](FrameGraphPassBuilder& builder)
+		{
+			SampleTexture(builder, later);
+			WriteColorAttachment(builder, target, {});
+		},
+		[](const FrameGraphPassContext&)
+		{
+		}
+	);
+	REQUIRE(CompileFrameGraph(graph, pool));
+	const FrameGraphTextureRecord& keptRecord = graph.m_Textures[kept.m_Index];
+	CHECK(keptRecord.m_LastCompiledPass == static_cast<i32>(graph.m_CompiledPasses.size()) - 1);
+	CHECK(keptRecord.m_PoolSlot != graph.m_Textures[later.m_Index].m_PoolSlot);
+	CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
+}
+
+TEST_CASE("ACopyPassWithoutASourceFailsCompile")
+{
+	FrameGraph graph;
+	FrameGraphPool pool;
+	ResetFrameGraph(graph);
+	AddPass
+	(
+		graph,
+		"Readback",
+		[](FrameGraphPassBuilder& builder)
+		{
+			ReadbackTexture(builder, FrameGraphTexture{});
+		},
+		[](const FrameGraphPassContext&)
+		{
+		}
+	);
+	CHECK_FALSE(CompileFrameGraph(graph, pool));
+	CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::INVALID_TEXTURE_HANDLE) != nullptr);
+}
+
+TEST_CASE("ADeclarationAfterTheNextPassBeganFailsCompile")
+{
+	FrameGraph graph;
+	FrameGraphPool pool;
+	ResetFrameGraph(graph);
+	const FrameGraphBuffer rows = ImportBuffer(graph, { .m_DebugName = "Rows" }, true, 1);
+	FrameGraphPassBuilder first = BeginPass(graph, "First");
+	MarkSideEffect(first);
+	FrameGraphPassBuilder second = BeginPass(graph, "Second");
+	MarkSideEffect(second);
+	ReadBuffer(first, rows);
+	CHECK(graph.m_PassReadBuffers.empty()); // the late row is dropped, not given to another pass
+	CHECK_FALSE(CompileFrameGraph(graph, pool));
+	const FrameGraphDiagnostic* diagnostic =
+		FindDiagnostic(graph, FrameGraphDiagnostic::Code::DECLARATION_OUTSIDE_SETUP);
+	REQUIRE(diagnostic != nullptr);
+	CHECK(std::strcmp(diagnostic->m_PassName, "First") == 0);
+}
+
 TEST_CASE("DifferentFormatsOrSizesDoNotShareASlot")
 {
 	FrameGraph graph;

@@ -32,7 +32,7 @@ if(PRISMLAB_BUILD_APPS)
     # textures only), the material compile step, the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp MaterialCompileTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu
+            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu
         )
     endif()
 
@@ -44,9 +44,13 @@ if(PRISMLAB_BUILD_APPS)
         set(PRISMLAB_GPU_SKIP_EXIT_CODE 77)
         set(PRISMLAB_GPU_TEST_TIMEOUT_SECONDS 60)
         set(PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS 120)  # the viewer pictures render several frames
-        # One CTest entry:  prismlab_add_gpu_case(<test name> COMMAND <exe> <args...> [TIMEOUT s] [ENVIRONMENT VAR=value])
+        # Native Vulkan: load the validation layer (when installed) and its synchronisation checks.
+        set(PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT
+            PRISMLAB_VULKAN_VALIDATION=1 VK_LAYER_VALIDATE_SYNC=1 VK_KHRONOS_VALIDATION_VALIDATE_SYNC=1
+        )
+        # One CTest entry:  prismlab_add_gpu_case(<test name> COMMAND <exe> <args...> [TIMEOUT s] [ENVIRONMENT VAR=value ...])
         function(prismlab_add_gpu_case name)
-            cmake_parse_arguments(ARG "" "TIMEOUT;ENVIRONMENT" "COMMAND" ${ARGN})
+            cmake_parse_arguments(ARG "" "TIMEOUT" "COMMAND;ENVIRONMENT" ${ARGN})
             if(NOT ARG_TIMEOUT)
                 set(ARG_TIMEOUT ${PRISMLAB_GPU_TEST_TIMEOUT_SECONDS})
             endif()
@@ -152,6 +156,17 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_frame_slots_gpu_tests SOURCES FrameSlotsGpuTest.cpp NAME_PREFIX prismlab_render_frame_slots
                 LIBS prismlab_vulkan_thirdparty
             )
+            # The same with PRISMLAB_FRAME_SLOTS set around it: the program checks the requested counts all the same. No skip
+            # exit code here, so a program that gives up because of the variable fails.
+            add_test(
+                NAME prismlab_render_frame_slots_vulkan_environment
+                COMMAND prismlab_render_frame_slots_gpu_tests --backend vulkan
+            )
+            set_tests_properties(
+                prismlab_render_frame_slots_vulkan_environment
+                PROPERTIES ENVIRONMENT PRISMLAB_FRAME_SLOTS=1 SKIP_REGULAR_EXPRESSION "SKIP: no GPU device"
+                           TIMEOUT ${PRISMLAB_GPU_TEST_TIMEOUT_SECONDS} RESOURCE_LOCK gpu
+            )
             # Resource caps, bindless slot lifetime inside a frame and the validation message count, per backend.
             prismlab_add_gpu_test(
                 prismlab_render_device_limits_gpu_tests SOURCES DeviceLimitsGpuTest.cpp NAME_PREFIX prismlab_render_device_limits
@@ -162,13 +177,44 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_device_limits_vulkan_validation
                 COMMAND prismlab_render_device_limits_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
             )
-            # Where the shader step may not skip (PRISMLAB_REQUIRE_DXC) a build has the blobs, so these two programs fail a
-            # section that finds none. Elsewhere they report such a section as a skip (exit code 77).
+            # CPU culling with particles (the barriers between their compute passes and the draw) and the tables of two scenes,
+            # per backend; on native Vulkan again with the planned barriers under synchronisation validation.
+            prismlab_add_gpu_test(
+                prismlab_render_renderer_gpu_tests SOURCES RendererGpuTest.cpp NAME_PREFIX prismlab_render_renderer
+            )
+            prismlab_add_gpu_case(
+                prismlab_render_renderer_vulkan_sync_validation COMMAND prismlab_render_renderer_gpu_tests --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
+            # Where the shader step may not skip (PRISMLAB_REQUIRE_DXC) a build has the blobs, so these programs fail a
+            # section (or a picture) that finds none. Elsewhere they report it as a skip (exit code 77).
             if(PRISMLAB_REQUIRE_DXC AND TARGET prismlab_render_shaders AND NOT ANDROID)
-                foreach(target prismlab_render_frame_prepare_gpu_tests prismlab_render_device_limits_gpu_tests)
+                foreach(target prismlab_render_frame_prepare_gpu_tests prismlab_render_device_limits_gpu_tests
+                        prismlab_render_renderer_gpu_tests prismlab_render)
                     target_compile_definitions(${target} PRIVATE PRISMLAB_HAS_SHADER_BLOBS=1)
                 endforeach()
+                # prismlab_render in such a build: a picture run that cannot load its shaders fails and is not skipped.
+                foreach(option golden-check viewer-golden)
+                    string(REPLACE "-" "_" optionName "${option}")
+                    set(test prismlab_render_missing_shaders_${optionName}_vulkan)
+                    add_test(
+                        NAME ${test}
+                        COMMAND prismlab_render --${option} "${CMAKE_CURRENT_BINARY_DIR}/unused.png" --backend vulkan
+                                --shaders "${CMAKE_CURRENT_BINARY_DIR}/no_shaders_here"
+                    )
+                    set_tests_properties(
+                        ${test}
+                        PROPERTIES PASS_REGULAR_EXPRESSION "FAIL: shaders not loaded" SKIP_REGULAR_EXPRESSION "SKIP: no GPU device"
+                                   TIMEOUT ${PRISMLAB_GPU_TEST_TIMEOUT_SECONDS} RESOURCE_LOCK gpu
+                    )
+                endforeach()
             endif()
+            # Planned barriers with synchronisation validation: any message fails the run.
+            prismlab_add_gpu_case(
+                prismlab_render_golden_vulkan_sync_validation
+                COMMAND prismlab_render --golden-check "${CMAKE_CURRENT_SOURCE_DIR}/Golden/preview_sphere.png" --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
             # Hi-Z occlusion culling: conservative (never culls what the picture shows), per backend.
             prismlab_add_gpu_test(prismlab_render_occlusion_gpu_tests SOURCES OcclusionGpuTest.cpp NAME_PREFIX prismlab_render_occlusion)
             # MSDF canvas text at 0.25x, 1x and 8x: CPU reference, GPU and stored goldens, per backend.
@@ -201,6 +247,17 @@ if(PRISMLAB_BUILD_APPS)
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)
         set_tests_properties(prismlab_render_stress_bench PROPERTIES TIMEOUT 60 RESOURCE_LOCK gpu)
+        # An --instances value outside the range is an argument error, not a scene of billions of rows.
+        foreach(instanceCount -1 1000001)
+            add_test(
+                NAME prismlab_render_rejects_instances_${instanceCount}
+                COMMAND prismlab_render --scene stress --bench --instances ${instanceCount} --frames 1
+            )
+            set_tests_properties(
+                prismlab_render_rejects_instances_${instanceCount}
+                PROPERTIES PASS_REGULAR_EXPRESSION "--instances must be a number from 0 to" TIMEOUT 60
+            )
+        endforeach()
         prismlab_add_gpu_case(prismlab_render_viewer_bench COMMAND prismlab_render --viewer grid --bench --instances 100 --frames 5)
     endif()
 endif()

@@ -390,7 +390,7 @@ namespace render
 				PackCullRecords(instances, piece, static_cast<CullRecordGpu*>(target));
 			}
 		}
-		if (culler.m_MeshVersion != meshes.m_GeometryVersion)
+		if (culler.m_MeshTableId != meshes.m_TableId || culler.m_MeshVersion != meshes.m_GeometryVersion)
 		{
 			PackMeshRecordsGpu(meshes, culler.m_MeshStaging);
 			culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
@@ -411,6 +411,7 @@ namespace render
 			{
 				return false; // the version stays behind: the records upload again next frame
 			}
+			culler.m_MeshTableId = meshes.m_TableId;
 			culler.m_MeshVersion = meshes.m_GeometryVersion;
 		}
 		// The outputs: counters per mesh slot, the visible rows (at most one per instance row), one draw per mesh slot.

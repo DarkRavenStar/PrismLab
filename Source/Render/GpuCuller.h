@@ -137,6 +137,7 @@ namespace render
 		u32 m_RowCount = 0; // rows uploaded
 		std::vector<MeshRecordGpu> m_MeshStaging;
 		u32 m_MeshVersion = 0xffffffffu;
+		u64 m_MeshTableId = 0; // MeshTable::m_TableId the mesh records were packed from (0 = none yet)
 	};
 
 	// Loads Cull.CS*.{spv,dxil} and Hiz.CSBuildLevel.{spv,dxil} from `shaderDir` and creates the pipelines. False (nothing created) when the blobs or the

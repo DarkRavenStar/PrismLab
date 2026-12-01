@@ -44,6 +44,7 @@ namespace render
 	void DefaultShaderDirectory(char* out, u32 size);
 
 	constexpr u32 NO_GEOMETRY_VERSION = 0xffffffffu; // a renderer that has uploaded no mesh geometry yet
+	constexpr u32 NO_MATERIAL_VERSION = 0xffffffffu; // the same for the material table
 
 	// Replaces the fixed forward pixel shader with a compiled material (MaterialProgram.h): the pipeline, and the bytes of the
 	// material parameter block that go to fragment uniform slot 0 (the frame constants then move to slot 1).
@@ -95,7 +96,9 @@ namespace render
 		u32 m_InstanceRowsCapacity = 0;
 		u32 m_GeometryVersion =
 			NO_GEOMETRY_VERSION; // MeshTable::m_GeometryVersion the GPU buffers hold; later changes come from its log
-		u32 m_MaterialVersion = 0xffffffffu;
+		u32 m_MaterialVersion = NO_MATERIAL_VERSION;
+		u64 m_MeshTableId = 0; // MeshTable::m_TableId that m_GeometryVersion counts for (0 = none yet)
+		u64 m_MaterialTableId = 0; // the same for MaterialTable and m_MaterialVersion
 		FrameGraph m_FrameGraph; // rebuilt every frame
 		FrameGraphPool m_FrameGraphPool; // transient texture slots, persists across frames
 		FrameGraphGpuPool m_FrameGraphGpuPool; // their GPU textures

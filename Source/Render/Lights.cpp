@@ -219,7 +219,7 @@ namespace render
 	{
 		ShadowFit fit;
 		const core::Vec3 forward = core::Normalize(direction);
-		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f || resolution == 0)
+		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f || resolution < MIN_SHADOW_RESOLUTION)
 		{
 			return fit;
 		}
@@ -235,7 +235,9 @@ namespace render
 			viewMatrix.m_Values[i] = view[i];
 		}
 		const f32 radius = bounds.m_Radius;
-		const f32 texel = 2.0f * radius / static_cast<f32>(resolution);
+		// Snapping moves the box up to one texel below the centre, so it is one texel wider than the sphere: the sphere then
+		// spans resolution - 1 texels and the box all of them.
+		const f32 texel = 2.0f * radius / static_cast<f32>(resolution - 1);
 		const core::Vec3 centerInLight = core::ProjectPoint(viewMatrix, bounds.m_Center);
 		const f32 snappedX = std::floor(centerInLight.x / texel) * texel;
 		const f32 snappedY = std::floor(centerInLight.y / texel) * texel;
@@ -246,9 +248,9 @@ namespace render
 		const core::Mat4 projection = core::Orthographic
 		(
 			snappedX - radius,
-			snappedX + radius,
+			snappedX + radius + texel,
 			snappedY - radius,
-			snappedY + radius,
+			snappedY + radius + texel,
 			nearPlane,
 			farPlane
 		);

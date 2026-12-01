@@ -11,12 +11,8 @@
 // shader: VSBindlessAddress vs vulkan1.3
 // shader: PSBindlessAddress ps vulkan1.3
 
+#include "BindlessTableLayout.hlsli"
 #include "ForwardShading.hlsli"
-
-// Byte layouts of the tables (the same as Forward.hlsl and Renderer.cpp): InstanceGpu 64 bytes, MaterialGpu 32 bytes,
-// FrameConstants 128 bytes (row-major view-projection, then camera position, light direction, light colour, ambient).
-static const uint INSTANCE_BYTES = 64;
-static const uint MATERIAL_BYTES = 32;
 
 struct BindlessPushConstants
 {
@@ -26,7 +22,7 @@ struct BindlessPushConstants
     uint instanceBuffer;  // heap indices (heap variant)
     uint materialBuffer;
     uint frameBuffer;
-    uint padding;
+    uint materialCount;  // rows of the material table, at least 1
 };
 
 [[vk::push_constant]] BindlessPushConstants g_Push;
@@ -81,53 +77,59 @@ VertexOutput TransformVertex(VertexInput input, float4 row0, float4 row1, float4
     return output;
 }
 
+// The byte offset of a material row. An id past the table reads its last row, not whatever lies behind the buffer.
+uint MaterialOffset(uint material)
+{
+    return min(material, g_Push.materialCount - 1) * BINDLESS_MATERIAL_BYTES;
+}
+
 VertexOutput VSBindlessHeap(VertexInput input)
 {
-    const uint instance = input.instanceRow * INSTANCE_BYTES;
+    const uint instance = input.instanceRow * BINDLESS_INSTANCE_BYTES;
     const float4x4 viewProjection = float4x4
     (
-        LoadHeap(g_Push.frameBuffer, 0),
-        LoadHeap(g_Push.frameBuffer, 16),
-        LoadHeap(g_Push.frameBuffer, 32),
-        LoadHeap(g_Push.frameBuffer, 48)
+        LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET),
+        LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES),
+        LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES),
+        LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES)
     );
     return TransformVertex
     (
         input,
-        LoadHeap(g_Push.instanceBuffer, instance),
-        LoadHeap(g_Push.instanceBuffer, instance + 16),
-        LoadHeap(g_Push.instanceBuffer, instance + 32),
-        LoadHeapUint(g_Push.instanceBuffer, instance + 48),
+        LoadHeap(g_Push.instanceBuffer, instance + BINDLESS_INSTANCE_ROW0_OFFSET),
+        LoadHeap(g_Push.instanceBuffer, instance + BINDLESS_INSTANCE_ROW1_OFFSET),
+        LoadHeap(g_Push.instanceBuffer, instance + BINDLESS_INSTANCE_ROW2_OFFSET),
+        LoadHeapUint(g_Push.instanceBuffer, instance + BINDLESS_INSTANCE_MATERIAL_OFFSET),
         viewProjection
     );
 }
 
 VertexOutput VSBindlessAddress(VertexInput input)
 {
-    const uint instance = input.instanceRow * INSTANCE_BYTES;
+    const uint instance = input.instanceRow * BINDLESS_INSTANCE_BYTES;
     const float4x4 viewProjection = float4x4
     (
-        LoadAddress(g_Push.frame, 0),
-        LoadAddress(g_Push.frame, 16),
-        LoadAddress(g_Push.frame, 32),
-        LoadAddress(g_Push.frame, 48)
+        LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET),
+        LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES),
+        LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES),
+        LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES)
     );
     return TransformVertex
     (
         input,
-        LoadAddress(g_Push.instances, instance),
-        LoadAddress(g_Push.instances, instance + 16),
-        LoadAddress(g_Push.instances, instance + 32),
-        LoadAddressUint(g_Push.instances, instance + 48),
+        LoadAddress(g_Push.instances, instance + BINDLESS_INSTANCE_ROW0_OFFSET),
+        LoadAddress(g_Push.instances, instance + BINDLESS_INSTANCE_ROW1_OFFSET),
+        LoadAddress(g_Push.instances, instance + BINDLESS_INSTANCE_ROW2_OFFSET),
+        LoadAddressUint(g_Push.instances, instance + BINDLESS_INSTANCE_MATERIAL_OFFSET),
         viewProjection
     );
 }
 
 float4 PSBindlessHeap(VertexOutput input) : SV_Target0
 {
-    const uint material = input.material * MATERIAL_BYTES;
-    const float4 baseColorMetallic = LoadHeap(g_Push.materialBuffer, material);
-    const float4 roughnessPadding = LoadHeap(g_Push.materialBuffer, material + 16);
+    const uint material = MaterialOffset(input.material);
+    const float4 baseColorMetallic = LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
+    const float4 roughnessPadding = LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
     return ShadeForward
     (
         baseColorMetallic.rgb,
@@ -135,18 +137,18 @@ float4 PSBindlessHeap(VertexOutput input) : SV_Target0
         roughnessPadding.x,
         input.worldNormal,
         input.worldPosition,
-        LoadHeap(g_Push.frameBuffer, 64).xyz,
-        LoadHeap(g_Push.frameBuffer, 80).xyz,
-        LoadHeap(g_Push.frameBuffer, 96).xyz,
-        LoadHeap(g_Push.frameBuffer, 112).xyz
+        LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_CAMERA_POSITION_OFFSET).xyz,
+        LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET).xyz,
+        LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_LIGHT_COLOR_OFFSET).xyz,
+        LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_AMBIENT_COLOR_OFFSET).xyz
     );
 }
 
 float4 PSBindlessAddress(VertexOutput input) : SV_Target0
 {
-    const uint material = input.material * MATERIAL_BYTES;
-    const float4 baseColorMetallic = LoadAddress(g_Push.materials, material);
-    const float4 roughnessPadding = LoadAddress(g_Push.materials, material + 16);
+    const uint material = MaterialOffset(input.material);
+    const float4 baseColorMetallic = LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
+    const float4 roughnessPadding = LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
     return ShadeForward
     (
         baseColorMetallic.rgb,
@@ -154,9 +156,9 @@ float4 PSBindlessAddress(VertexOutput input) : SV_Target0
         roughnessPadding.x,
         input.worldNormal,
         input.worldPosition,
-        LoadAddress(g_Push.frame, 64).xyz,
-        LoadAddress(g_Push.frame, 80).xyz,
-        LoadAddress(g_Push.frame, 96).xyz,
-        LoadAddress(g_Push.frame, 112).xyz
+        LoadAddress(g_Push.frame, BINDLESS_FRAME_CAMERA_POSITION_OFFSET).xyz,
+        LoadAddress(g_Push.frame, BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET).xyz,
+        LoadAddress(g_Push.frame, BINDLESS_FRAME_LIGHT_COLOR_OFFSET).xyz,
+        LoadAddress(g_Push.frame, BINDLESS_FRAME_AMBIENT_COLOR_OFFSET).xyz
     );
 }
